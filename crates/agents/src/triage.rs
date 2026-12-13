@@ -4,38 +4,11 @@
 use crate::key::{id, strip_control};
 use crate::refusal::TRIAGE_FORBIDDEN;
 use crate::session::Refused;
-use crate::setup;
 
 /// The role word of a triager session (data: `agents.role.set`).
 pub const ROLE: &str = "inbox-triager";
 /// Prefix of the pseudo work item; reserved to `agents.inbox.triage`.
 pub const RESERVED: &str = "triage-";
-/// No built-in tool: the triager has the MCP tools below only (B-8).
-pub const TOOLS: &str = "";
-/// The actions a verified triager may call; every other one is refused.
-pub const ALLOWED: [&str; 4] = [
-    "agents.epic.list",
-    "agents.progress.list",
-    "inbox.list",
-    "inbox.propose",
-];
-
-/// Permission rules of a triager session: one exact `mcp__anvil__<tool>` per `ALLOWED` action.
-pub fn allow_rules() -> Vec<String> {
-    ALLOWED
-        .map(|a| format!("mcp__anvil__{}", a.replace('.', "_")))
-        .into()
-}
-
-/// Permission rules of a confined role (`setup`, `inbox-triager`), `None` for any other.
-pub fn confined(role: &str) -> Option<Vec<String>> {
-    match role {
-        setup::ROLE => Some(setup::allow_rules()),
-        ROLE => Some(allow_rules()),
-        _ => None,
-    }
-}
-
 /// The pseudo work item of the triager of `repo`.
 pub fn chantier_of(repo: &str) -> String {
     format!("{RESERVED}{}", &id("", repo)[..12])
@@ -51,26 +24,6 @@ fn forbidden(message: String) -> Refused {
         id: TRIAGE_FORBIDDEN,
         message,
     }
-}
-
-/// Deny by default: `Ok` for the actions of `ALLOWED` only.
-pub fn check_allowed(action: &str) -> Result<(), Refused> {
-    if ALLOWED.contains(&action) {
-        return Ok(());
-    }
-    Err(forbidden(format!("a triager may not call {action}")))
-}
-
-/// Gate of a session proven by its token with `role` (`setup` has its own, `setup::check_allowed`):
-/// the triager reaches `ALLOWED` only; any other session is refused `inbox.propose` (B-4).
-pub fn check_confined(role: &str, action: &str) -> Result<(), Refused> {
-    if role == ROLE {
-        return check_allowed(action);
-    }
-    if action == "inbox.propose" {
-        return Err(forbidden(format!("{role} may not call {action}")));
-    }
-    Ok(())
 }
 
 /// The role `inbox-triager` is taken with `agents.inbox.triage` only: it alone carries `--restricted`.

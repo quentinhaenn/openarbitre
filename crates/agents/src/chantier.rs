@@ -7,7 +7,7 @@ use crate::key::{id, strip_control};
 use crate::pilot::Malformed;
 use crate::refusal::{
     CHANTIER_ENDED, PHASE_INVALID, PHASE_NOT_VALIDATED, PHASE_ROLE_REFUSED,
-    PHASE_TRANSITION_REFUSED, Refusal,
+    PHASE_TRANSITION_REFUSED, ROLE_HAS_NO_CARD, Refusal,
 };
 use crate::session::valid_name;
 use crate::wake::NOTE_MAX;
@@ -139,6 +139,13 @@ pub fn validate_cycle(specs: &[Spec]) -> Result<(), Refusal> {
             return Err(invalid(
                 at("roles"),
                 "1 to 8 distinct words [a-z0-9-], 1 to 32 characters",
+            ));
+        }
+        if let Some(r) = s.roles.iter().find(|r| !crate::card::has_card(r)) {
+            return Err(Refusal::new(
+                ROLE_HAS_NO_CARD,
+                &at("roles"),
+                format!("no role card for {r}"),
             ));
         }
     }

@@ -11,20 +11,9 @@ use crate::session::Refused;
 pub const ROLE: &str = "setup";
 /// Prefix of the pseudo work item; reserved to `agents.setup.start`.
 pub const RESERVED: &str = "setup-";
-/// The only built-in tools of a setup session (read-only).
-pub const TOOLS: &str = "Read,Grep,Glob";
 /// Hard count limit per setup round (RG-78-4).
 pub const ROUND_KNOWLEDGE: usize = 70;
 pub const ROUND_EPICS: usize = 35;
-/// The actions a verified session of role `setup` may call; every other one is refused.
-pub const ALLOWED: [&str; 5] = [
-    "anvil.kg.search",
-    "anvil.kg.read",
-    "anvil.project.list",
-    "agents.setup.submit",
-    "agents.setup.show",
-];
-
 /// Accepted knowledge kinds with their class; the validation and the prompt read this.
 pub const KINDS: [(&str, &str); 4] = [
     ("convention", "convention"),
@@ -36,13 +25,6 @@ pub const KINDS: [(&str, &str); 4] = [
 /// The kinds as the prompt lists them: `convention, trap, finding, structure`.
 pub fn kind_list() -> String {
     KINDS.map(|(k, _)| k).join(", ")
-}
-
-/// Permission rules of a setup session: one exact `mcp__anvil__<tool>` per `ALLOWED` action.
-pub fn allow_rules() -> Vec<String> {
-    ALLOWED
-        .map(|a| format!("mcp__anvil__{}", a.replace('.', "_")))
-        .into()
 }
 
 /// 12 hex characters of FNV-1a over `project`, a NUL and the canonical `repo`.
@@ -65,17 +47,6 @@ fn refused(id: &'static str, message: impl Into<String>) -> Refused {
         id,
         message: message.into(),
     }
-}
-
-/// Deny by default (RG-78-3): `Ok` for the actions of `ALLOWED` only.
-pub fn check_allowed(action: &str) -> Result<(), Refused> {
-    if ALLOWED.contains(&action) {
-        return Ok(());
-    }
-    Err(refused(
-        SETUP_FORBIDDEN,
-        format!("a setup session may not call {action}"),
-    ))
 }
 
 /// The role `setup` is taken with `agents.setup.start` only: it alone carries `--restricted`.

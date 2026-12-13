@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::card::Mode;
+
 use crate::launcher::{
     Capability, LaunchError, LaunchSpec, Launcher, Observation, Read as Answer, ReadError, Resumed,
 };
@@ -106,12 +108,10 @@ pub fn launch_args(spec: &LaunchSpec) -> Vec<String> {
         ]
         .map(String::from),
     );
-    // a confined (setup) session has no UI to answer a prompt: unlisted tools are refused (ST-96)
     a.push(
-        if spec.tools.is_some() {
-            "dontAsk"
-        } else {
-            "default"
+        match spec.mode {
+            Mode::Auto => "auto",
+            Mode::DontAsk => "dontAsk",
         }
         .into(),
     );
@@ -377,7 +377,9 @@ impl Launcher for ClaudeCode {
         scrub(&mut cmd)
             .args(launch_args(&spec))
             .current_dir(&spec.copy)
-            .envs(spec.env.iter().cloned());
+            // the daemon keeps the env of this call: identity goes in the files only (ST-192 D-6)
+            .env_remove("ANVIL_SESSION")
+            .env_remove("ANVIL_SESSION_TOKEN");
         let (stdout, short) = match run(cmd, LAUNCH_TIMEOUT) {
             Ran::Done {
                 ok: true, stdout, ..

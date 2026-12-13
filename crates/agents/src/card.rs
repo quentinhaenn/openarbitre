@@ -1,6 +1,7 @@
 //! Role cards (ST-192): what each agent role may see and do, as data. Pure: no store, no tool.
 //! Specs: `.ctdd/stories/ST-192/01_story.md`; law: `laws/agents.law`.
-// SKELETON: the data is final, the functions are stubs that return wrong values (ST-192 T-1).
+// ponytail: the digest is FNV-1a (`key::id`): it detects an edit of compiled-in data, not an attacker; sha2 if cards ever come from a file.
+// Ceiling: cards confine Anvil actions (MCP and a proven CLI), not Bash, files or network (ST-141).
 
 use crate::refusal::{PERMISSIONS_NOT_ACCEPTED, ROLE_FORBIDDEN, ROLE_HAS_NO_CARD};
 use crate::refusal::{SETUP_FORBIDDEN, TRIAGE_FORBIDDEN};
@@ -38,14 +39,16 @@ pub struct RoleCard {
 pub fn role_has_no_card(role: &str) -> Refused {
     Refused {
         id: ROLE_HAS_NO_CARD,
-        message: role.to_string(),
+        message: format!("no role card for {role}"),
     }
 }
 
 pub fn permissions_not_accepted(role: &str, project: &str) -> Refused {
     Refused {
         id: PERMISSIONS_NOT_ACCEPTED,
-        message: format!("{role} {project}"),
+        message: format!(
+            "the {role} permissions are not accepted for project {project}: accept them in Settings > Agents"
+        ),
     }
 }
 
@@ -64,11 +67,12 @@ impl CardGate<'_> {
         orchestrates: &str,
         stored: Option<&str>,
     ) -> Result<&'static RoleCard, Refused> {
-        let _ = (orchestrates, stored);
-        Err(Refused {
-            id: "",
-            message: String::new(),
-        })
+        let card = card_of(self.role, orchestrates).ok_or_else(|| role_has_no_card(self.role))?;
+        if card_accepted(card, stored) {
+            Ok(card)
+        } else {
+            Err(permissions_not_accepted(card.role, self.project))
+        }
     }
 }
 
@@ -281,73 +285,110 @@ pub const CARDS: [RoleCard; 12] = [
 /// The card of a session of `role` (`orchestrates` is the record's field), `None` for a role
 /// word outside the table (RG-192-1).
 pub fn card_of(role: &str, orchestrates: &str) -> Option<&'static RoleCard> {
-    let _ = (role, orchestrates);
-    None
+    let name = match (role, orchestrates) {
+        ("my-agent", _) => return None,
+        ("orchestrator", "my:agent") => "my-agent",
+        _ => role,
+    };
+    CARDS.iter().find(|c| c.role == name)
 }
 
 /// Whether the role word has a card (law REF-01).
 pub fn has_card(role: &str) -> bool {
-    let _ = role;
-    false
+    card_of(role, "").is_some()
 }
 
 /// `mcp__anvil__<action>` per action, in card order (RG-192-3, 13).
 pub fn allow_rules(card: &RoleCard) -> Vec<String> {
-    let _ = card;
-    Vec::new()
+    card.actions
+        .iter()
+        .map(|a| format!("mcp__anvil__{}", a.replace('.', "_")))
+        .collect()
 }
 
 /// `["Bash(gh:*)", "Bash(anvil:*)"]` for an `auto` card, none for `dontAsk` (RG-192-3).
 pub fn deny_rules(card: &RoleCard) -> Vec<String> {
-    let _ = card;
-    Vec::new()
+    match card.mode {
+        Mode::Auto => vec!["Bash(gh:*)".into(), "Bash(anvil:*)".into()],
+        Mode::DontAsk => Vec::new(),
+    }
 }
 
 /// The text the digest hashes (RG-192-8).
 pub fn canonical(card: &RoleCard) -> String {
-    let _ = card;
-    String::new()
+    let mode = match card.mode {
+        Mode::Auto => "auto",
+        Mode::DontAsk => "dontAsk",
+    };
+    let mut lines = vec![
+        card.role.to_string(),
+        mode.to_string(),
+        card.tools.unwrap_or("-").to_string(),
+        card.output.to_string(),
+        card.question.to_string(),
+    ];
+    lines.extend(allow_rules(card));
+    lines.extend(deny_rules(card).iter().map(|d| format!("deny {d}")));
+    lines.extend(card.actions.iter().map(|a| a.to_string()));
+    lines.join("\n")
 }
 
 /// 16 lowercase hex: `key::id("", canonical(card))` (RG-192-8).
 pub fn digest(card: &RoleCard) -> String {
-    let _ = card;
-    String::new()
+    crate::key::id("", &canonical(card))
 }
 
 /// Whether `action` is one of the card's (law INV-02, REF-03).
 pub fn card_allows(card: &RoleCard, action: &str) -> bool {
-    let _ = (card, action);
-    false
+    card.actions.contains(&action)
 }
 
 /// Whether `tools/list` of a session of this card shows `action` (law INV-02).
 pub fn listed_for(card: &RoleCard, action: &str) -> bool {
-    let _ = (card, action);
-    false
+    card_allows(card, action)
 }
 
 /// Whether `stored` (the digest the project accepted) is the card's current digest.
 pub fn card_accepted(card: &RoleCard, stored: Option<&str>) -> bool {
-    let _ = (card, stored);
-    false
+    stored == Some(digest(card).as_str())
 }
 
 /// `Ok` for an action of the card; else the card's refusal (RG-192-7).
 pub fn check_action(card: &RoleCard, action: &str) -> Result<(), Refused> {
-    let _ = (card, action);
-    Ok(())
+    if card_allows(card, action) {
+        return Ok(());
+    }
+    let message = match card.refusal {
+        SETUP_FORBIDDEN => format!("a setup session may not call {action}"),
+        TRIAGE_FORBIDDEN => format!("a triager may not call {action}"),
+        _ => format!("a session of role {} may not call {action}", card.role),
+    };
+    Err(Refused {
+        id: card.refusal,
+        message,
+    })
 }
 
 /// The first instruction line naming the output and the question actions (RG-192-12).
 pub fn lead(card: &RoleCard) -> String {
-    let _ = card;
-    String::new()
+    let tool = |a: &str| format!("mcp__anvil__{}", a.replace('.', "_"));
+    if card.output == card.question {
+        format!("Your output and question action is {}.", tool(card.output))
+    } else {
+        format!(
+            "Your output action is {}. Your question action is {}.",
+            tool(card.output),
+            tool(card.question)
+        )
+    }
 }
 
 /// The launch prompt: the lead, a blank line, then `prompt`; the lead alone when `prompt` is
 /// empty (RG-192-12).
 pub fn launch_prompt(card: &RoleCard, prompt: &str) -> String {
-    let _ = (card, prompt);
-    String::new()
+    if prompt.is_empty() {
+        lead(card)
+    } else {
+        format!("{}\n\n{prompt}", lead(card))
+    }
 }

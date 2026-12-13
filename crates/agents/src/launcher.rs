@@ -42,7 +42,7 @@ pub struct LaunchSpec {
     pub sandbox: bool,
     pub settings_file: String,
     pub mcp_config: String,
-    /// Identity of the session; passed to the process, never on a command line.
+    // TEMPORARY: kept only because `agents_orchestrator_tests.rs:162` reads it; ClaudeCode never applies it (ST-192 D-6).
     pub env: Vec<(String, String)>,
     pub prompt: Option<String>,
     pub max_budget_usd: Option<String>,

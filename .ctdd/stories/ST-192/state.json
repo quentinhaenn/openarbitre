@@ -70,32 +70,44 @@
       "started": "2026-12-13T09:00:00+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "mode in the launch (tests-first)"
+      "status": "done",
+      "note": "mode in the launch (tests-first)",
+      "at": "2026-12-13T13:00:00+00:00",
+      "started": "2026-12-13T12:30:00+00:00"
     },
     "T-3b": {
-      "status": "todo",
-      "note": "no identity in launch env (tests-first)"
+      "status": "done",
+      "note": "no identity in launch env; LaunchSpec.env kept temporarily (agents_orchestrator_tests.rs:162 reads it)",
+      "at": "2026-12-13T13:00:00+00:00",
+      "started": "2026-12-13T12:30:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "launch gate (tests-first)"
+      "status": "done",
+      "note": "launch gate (tests-first)",
+      "at": "2026-12-13T13:00:00+00:00",
+      "started": "2026-12-13T12:30:00+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "acceptance actions (tests-first)"
+      "status": "done",
+      "note": "acceptance actions (tests-first)",
+      "at": "2026-12-13T13:00:00+00:00",
+      "started": "2026-12-13T12:30:00+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "dispatch, tools/list, stamp (tests-first)"
+      "status": "done",
+      "note": "dispatch, tools/list, stamp (tests-first)",
+      "at": "2026-12-13T13:00:00+00:00",
+      "started": "2026-12-13T12:30:00+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "migration of setup and triage"
+      "status": "done",
+      "note": "migration of setup and triage",
+      "at": "2026-12-13T13:00:00+00:00",
+      "started": "2026-12-13T12:30:00+00:00"
     },
     "T-9": {
       "status": "todo",
-      "note": "contract, law tags (story session)"
+      "note": "contract and glossary written; law tags by the story session"
     },
     "T-8": {
       "status": "todo",

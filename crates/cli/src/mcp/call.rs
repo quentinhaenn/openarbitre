@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use anvil_agents::card::RoleCard;
 #[cfg(all(test, feature = "test-actions"))]
 use anvil_agents::card::{CARDS, card_of, check_action};
 use anvil_core::{ActionDescriptor, ActionError, Author, Principal, Value, decode, encode};
@@ -61,12 +62,50 @@ pub fn to_json(v: &Value) -> Json {
     serde_json::from_str(&encode(v)).expect("canonical JSON is JSON")
 }
 
-/// The `tools/list` entries for the current enabled state; never creates the store (P-12).
+/// The role card a `tools/list` caller is held to: `None` for the pilot and an unproven caller;
+/// `Some(None)` for a proven session without a card. Opens an existing store only (P-12).
+fn card_of_caller(
+    modules: &Modules,
+    store: Option<&anvil_sqlite::SqliteStore>,
+) -> Result<Option<Option<&'static RoleCard>>, ActionError> {
+    let (Some(me), Some(store)) = (crate::call::caller(), store) else {
+        return Ok(None);
+    };
+    if !modules::ids(modules).contains(&"agents") {
+        return Ok(None);
+    }
+    let view = anvil_core::ModuleStore::new(
+        store,
+        "agents",
+        Author::Assistant,
+        &crate::clock::SystemClock,
+    );
+    Ok(match store::block_on(modules::who(&view, Some(&me)))?? {
+        modules::Who::Unproven => None,
+        modules::Who::Card(c) | modules::Who::Mismatch(Some(c), _) => Some(Some(c)),
+        modules::Who::Stale(_) | modules::Who::NoCard(_) | modules::Who::Mismatch(None, _) => {
+            Some(None)
+        }
+    })
+}
+
+/// The `tools/list` entries for the current enabled state; never creates the store (P-12). A
+/// proven session sees its card's actions, in card order (RG-192-6).
 pub fn list(modules: &Modules, store_flag: Option<&str>) -> Result<Vec<Json>, ActionError> {
-    let (_, enabled) = crate::locate(store_flag, modules)?;
+    let (located, enabled) = crate::locate(store_flag, modules)?;
     let catalog = modules::catalog(modules, |m| enabled.contains(m))
         .expect("a subset of a valid build is valid");
-    Ok(tools::listed(&catalog)
+    let all = tools::listed(&catalog);
+    let shown: Vec<&ActionDescriptor> = match card_of_caller(modules, located.handle.as_ref())? {
+        None => all,
+        Some(None) => Vec::new(),
+        Some(Some(card)) => card
+            .actions
+            .iter()
+            .filter_map(|n| all.iter().copied().find(|a| a.name == *n))
+            .collect(),
+    };
+    Ok(shown
         .into_iter()
         .map(|a| {
             json!({

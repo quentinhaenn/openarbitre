@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anvil_agents::adapters::claude_code::tool_name;
+use anvil_agents::card::{self, RoleCard, card_of};
 use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
 use anvil_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
 use anvil_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
@@ -338,6 +339,8 @@ pub(super) struct Rec {
     /// `pilot` when the pilot stopped it by hand, `agent` when a session did, else empty (RG-138-4).
     #[allow(dead_code)] // skeleton: read by ST-138 T-4
     pub(super) stopped_by: String,
+    /// Digest of the role card at launch (ST-192 RG-192-17).
+    pub(super) card: String,
     /// Difficulty tier `1|2|3` of a routed launch, else empty (ST-138).
     pub(super) tier: String,
 }
@@ -402,6 +405,7 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             phase: t("phase"),
             round: t("round").parse().unwrap_or(0),
             stopped_by: t("stopped_by"),
+            card: t("card"),
             tier: t("tier"),
         });
     }
@@ -530,21 +534,44 @@ pub(crate) async fn proven<S: Store>(
     }))
 }
 
-/// Whether `caller_id` is a session proven by its token whose role is `setup` (ST-78).
-pub(crate) async fn is_setup<S: Store>(
-    view: &ModuleStore<'_, S>,
-    caller_id: Option<&str>,
-) -> Result<bool, ActionError> {
-    let by = caller(view, caller_id).await?;
-    Ok(by.is_some_and(|r| r.role == setup::ROLE))
+/// How a caller stands against the role cards (ST-192 RG-192-6, 7, 17).
+pub(crate) enum Who {
+    /// The pilot, no session, or an identity no session started.
+    Unproven,
+    /// A started session, wrong token: the card of its record, and the refusal.
+    Mismatch(Option<&'static RoleCard>, ActionError),
+    /// Proven, its role has no card.
+    NoCard(String),
+    /// Proven, its card changed since it started.
+    Stale(&'static RoleCard),
+    Card(&'static RoleCard),
 }
 
-/// The role of `caller_id` when it is a session proven by its token (ST-94).
-pub(crate) async fn role_of<S: Store>(
+pub(crate) async fn who<S: Store>(
     view: &ModuleStore<'_, S>,
     caller_id: Option<&str>,
-) -> Result<Option<String>, ActionError> {
-    Ok(caller(view, caller_id).await?.map(|r| r.role))
+) -> Result<Who, ActionError> {
+    let Some(c) = caller_id else {
+        return Ok(Who::Unproven);
+    };
+    let rec = recs(view).await?.into_iter().find(|r| r.id == c);
+    let card = rec.as_ref().and_then(|r| card_of(&r.role, &r.orchestrates));
+    let stored = rec.as_ref().map(|r| r.digest.as_str());
+    Ok(match (identify(stored, claimed_digest().as_deref()), rec) {
+        (Identity::Verified, Some(r)) => match card {
+            None => Who::NoCard(r.role),
+            Some(k) if r.card == card::digest(k) => Who::Card(k),
+            Some(k) => Who::Stale(k),
+        },
+        (Identity::Mismatch, _) => {
+            let e = refuse(
+                "identity_mismatch",
+                format!("{c} is a started session and the token presented is not its own"),
+            );
+            Who::Mismatch(card, e)
+        }
+        _ => Who::Unproven,
+    })
 }
 
 fn read_at_path(data: &Path) -> PathBuf {
@@ -616,8 +643,6 @@ struct Start {
     machine: bool,
     /// `(key, project)` of a setup launch (ST-78): no gate, no cap, `setup` stamped on the record.
     setup: Option<(String, String)>,
-    /// Confined session (`--restricted --tools`), else `None`.
-    tools: Option<String>,
 }
 
 fn start_of(input: &Value) -> Start {
@@ -634,8 +659,14 @@ fn start_of(input: &Value) -> Start {
         orchestrates: String::new(),
         machine: false,
         setup: None,
-        tools: None,
     }
+}
+
+/// The pseudo-project of a launch whose repository is in no project (ST-192 Q-4).
+pub(super) const UNASSIGNED: &str = "unassigned";
+
+fn as_refusal(r: anvil_agents::session::Refused) -> ActionError {
+    refuse(r.id, r.message)
 }
 
 fn opt(s: &str) -> Option<String> {
@@ -650,7 +681,7 @@ pub(super) fn write_files(
     store: &Path,
     sandbox: bool,
     allow: &[String],
-    _deny: &[String],
+    deny: &[String],
 ) -> std::io::Result<(PathBuf, PathBuf)> {
     let env = json!({"ANVIL_SESSION": id, TOKEN_VAR: token});
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
@@ -667,6 +698,9 @@ pub(super) fn write_files(
     }
     if !allow.is_empty() {
         settings["permissions"] = json!({"allow": allow});
+        if !deny.is_empty() {
+            settings["permissions"]["deny"] = json!(deny);
+        }
     }
     let (mcp_file, settings_file) = (dir.join("mcp.json"), dir.join("settings.json"));
     private_write(&mcp_file, &mcp.to_string())?;
@@ -799,7 +833,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             role: setup::ROLE.into(),
             prompt: setup::prompt(project, repo),
             setup: Some((key.into(), project.into())),
-            tools: Some(setup::TOOLS.into()),
             ..start_of(&Value::Object(Default::default()))
         };
         self.launch_of(ask, ctx).await
@@ -817,7 +850,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             repo: repo.into(),
             role: triage::ROLE.into(),
             prompt: triage::prompt(repo),
-            tools: Some(triage::TOOLS.into()),
             ..start_of(&Value::Object(Default::default()))
         };
         self.launch_of(ask, ctx).await
@@ -873,6 +905,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Err(refuse("chantier_invalid", "chantier must match [a-z0-9-]+"));
         }
         validate_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
+        let card = self.launch_card(ctx, &ask).await?;
+        ask.prompt = card::launch_prompt(card, &ask.prompt);
         if !ask.effort.is_empty() {
             validate_effort(&ask.effort).map_err(|r| refuse(r.id, r.message))?;
         }
@@ -916,6 +950,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             base,
             sandbox,
             parent: by.as_ref().map(|c| c.id.clone()).unwrap_or_default(),
+            card: card::digest(card),
         };
         let (created, routed, coding) = self.reserve(ctx, &ask, &rec, &data, &pick).await?;
         if let Some(c) = coding {
@@ -923,9 +958,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, &rec.base, &store);
         }
         (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
-        // the triager has no memory tool (ST-94)
-        let memory = caps.contains(&Capability::Memory) && ask.role != triage::ROLE;
-        let spec = match self.make_copy(&ask, &rec, &store, &data, memory).await {
+        let memory = caps.contains(&Capability::Memory);
+        let spec = match self
+            .make_copy(&ask, &rec, card, &store, &data, memory)
+            .await
+        {
             Ok(spec) => spec,
             Err(e) => return self.undo(ctx, &ask, &rec, &data, created, e).await,
         };
@@ -936,6 +973,51 @@ impl<R: anvil_core::Repo> Agents<R> {
                 self.undo(ctx, &ask, &rec, &data, created, why).await
             }
         }
+    }
+
+    /// The role card of a launch, accepted for the launch's project (RG-192-5, 10), before anything exists.
+    async fn launch_card<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        ask: &Start,
+    ) -> Result<&'static RoleCard, ActionError> {
+        let card = card_of(&ask.role, &ask.orchestrates)
+            .ok_or_else(|| as_refusal(card::role_has_no_card(&ask.role)))?;
+        let project = if !ask.orchestrates.is_empty() {
+            match ask.orchestrates.as_str() {
+                orchestrator::MY_AGENT => UNASSIGNED.to_string(),
+                p => p.to_string(),
+            }
+        } else if ask.setup.is_some() {
+            UNASSIGNED.to_string()
+        } else {
+            let reg = scope::Registry(ctx.projects);
+            match reg.owners(&ask.repo) {
+                0 => UNASSIGNED.to_string(),
+                1 => scope::ProjectOf::of_repo(&reg, &ask.repo).unwrap_or_default(),
+                _ => {
+                    return Err(refuse(
+                        "project_ambiguous",
+                        format!("{} belongs to more than one project", ask.repo),
+                    ));
+                }
+            }
+        };
+        let stored = ctx
+            .store
+            .state(
+                super::card::CAT,
+                &anvil_agents::key::scoped(&project, card.role),
+            )
+            .await
+            .map_err(map_store)?
+            .and_then(|st| st.text("digest"));
+        let gate = card::CardGate {
+            role: &ask.role,
+            project: &project,
+        };
+        gate.check(&ask.orchestrates, stored.as_deref())
+            .map_err(as_refusal)
     }
 
     /// The store file: the data directory's own under test, else the process's.
@@ -1074,6 +1156,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("digest", token_digest(&rec.token)),
             ("sandbox", if rec.sandbox { "1" } else { "0" }.into()),
             ("started_at", now.to_string()),
+            ("card", rec.card.clone()),
         ];
         let created = !new.is_empty();
         let mut fields = [fields, key].concat();
@@ -1094,6 +1177,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         &self,
         ask: &Start,
         rec: &Reserved,
+        card: &RoleCard,
         store: &Path,
         data: &Path,
         memory: bool,
@@ -1114,10 +1198,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         added.map_err(|e| failed(format!("{e:?}")))?;
         let dir = data.join("sessions").join(&rec.id);
-        // the only call site: rules of a confined role (ST-96, ST-94), none otherwise
-        let allow = triage::confined(&ask.role).unwrap_or_default();
+        let (allow, deny) = (card::allow_rules(card), card::deny_rules(card));
         let (mcp, settings) =
-            write_files(&dir, &rec.id, &rec.token, store, rec.sandbox, &allow, &[])
+            write_files(&dir, &rec.id, &rec.token, store, rec.sandbox, &allow, &deny)
                 .map_err(|e| failed(format!("session files: {e}")))?;
         Ok(LaunchSpec {
             name: tool_name(&rec.id),
@@ -1131,10 +1214,14 @@ impl<R: anvil_core::Repo> Agents<R> {
                 ("ANVIL_SESSION".into(), rec.id.clone()),
                 (TOKEN_VAR.into(), rec.token.clone()),
             ],
-            prompt: launch_message(&ask.prompt, memory),
+            // the memory line only for a card that writes memory (RG-192-12)
+            prompt: launch_message(
+                &ask.prompt,
+                memory && card::card_allows(card, "anvil.kg.node.add"),
+            ),
             max_budget_usd: None,
-            tools: ask.tools.clone(),
-            mode: Default::default(),
+            tools: card.tools.map(String::from),
+            mode: card.mode,
         })
     }
 
@@ -1521,6 +1608,8 @@ struct Reserved {
     base: String,
     sandbox: bool,
     parent: String,
+    /// Digest of the role card, stamped on the record.
+    card: String,
 }
 
 /// The alert a state shows in a listing, else empty.
