@@ -250,7 +250,7 @@ const fn cycle(role: &'static str, actions: &'static [CardAction], output: CardA
 const SUBMIT: CardAction = "agents.chantier.submit";
 const SAY: CardAction = "agents.orchestrator.say";
 
-/// The 12 cards, in table order (RG-192-1; the sheet says 11 but lists 12 roles).
+/// The 12 cards, in table order (RG-192-1).
 pub const CARDS: [RoleCard; 12] = [
     cycle("planner", &PLANNER, SUBMIT),
     cycle("specificateur", &PLANNER, SUBMIT),

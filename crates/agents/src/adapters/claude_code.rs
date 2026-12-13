@@ -55,7 +55,10 @@ pub fn inherited_to_remove(vars: &[(&str, &str)]) -> Vec<String> {
         .filter(|k| {
             let up = k.to_uppercase();
             !KEEP.contains(&up.as_str())
-                && (MARKS.iter().any(|m| up.contains(m)) || up.ends_with("_KEY"))
+                && (MARKS.iter().any(|m| up.contains(m))
+                    || up.ends_with("_KEY")
+                    // a session id lives in the files only: the daemon keeps what it inherits (ST-192 D-6)
+                    || up == "ANVIL_SESSION")
         })
         .map(String::from)
         .collect()
@@ -376,10 +379,7 @@ impl Launcher for ClaudeCode {
         let mut cmd = Command::new(&self.bin);
         scrub(&mut cmd)
             .args(launch_args(&spec))
-            .current_dir(&spec.copy)
-            // the daemon keeps the env of this call: identity goes in the files only (ST-192 D-6)
-            .env_remove("ANVIL_SESSION")
-            .env_remove("ANVIL_SESSION_TOKEN");
+            .current_dir(&spec.copy);
         let (stdout, short) = match run(cmd, LAUNCH_TIMEOUT) {
             Ran::Done {
                 ok: true, stdout, ..

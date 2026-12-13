@@ -112,6 +112,26 @@ fn scrub_from_marks_the_removals_on_the_command() {
     assert_eq!(removed, ["GH_TOKEN"]);
 }
 
+// CTDD: RG-192-19
+#[test]
+fn every_call_of_the_tool_drops_the_session_identity() {
+    let mut cmd = std::process::Command::new("claude");
+    scrub_from(
+        &mut cmd,
+        [
+            ("ANVIL_SESSION", "s-1"),
+            ("ANVIL_SESSION_TOKEN", "t"),
+            ("ANVIL_HOME", "/h"),
+        ],
+    );
+    let removed: Vec<_> = cmd
+        .get_envs()
+        .filter(|(_, v)| v.is_none())
+        .map(|(k, _)| k.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(removed, ["ANVIL_SESSION", "ANVIL_SESSION_TOKEN"]);
+}
+
 #[test]
 fn a_dash_led_message_is_prefixed_with_a_space() {
     assert_eq!(

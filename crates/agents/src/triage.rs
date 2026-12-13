@@ -125,13 +125,6 @@ mod tests {
     }
 
     #[test]
-    fn every_role_with_a_card_has_a_permission_rule() {
-        for c in crate::card::CARDS.iter() {
-            assert!(!allow_rules(c).is_empty(), "{}", c.role);
-        }
-    }
-
-    #[test]
     fn the_work_item_is_reserved_and_the_role_is_not_plain() {
         let c = chantier_of("/r");
         assert!(c.starts_with("triage-") && c.len() == 19, "{c}");

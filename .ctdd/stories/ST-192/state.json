@@ -1,5 +1,5 @@
 {
-  "feature": "ST-192 \u2014 Role cards: what each agent role may see and do",
+  "feature": "ST-192 — Role cards: what each agent role may see and do",
   "started_at": "2026-12-13T00:00:00+00:00",
   "source": "pilot decisions D-1..D-3, component interaction pass (2026-12-13)",
   "cycle": "full",
@@ -47,7 +47,9 @@
       "status": "pending"
     },
     "8_review": {
-      "status": "pending"
+      "status": "in_progress",
+      "file": ".ctdd/stories/ST-192/07_review.md",
+      "note": "PR 1 reviewed; PR 2 (Settings UI T-8, live test T-10) to come"
     }
   },
   "tasks": {
@@ -106,8 +108,9 @@
       "started": "2026-12-13T12:30:00+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "contract and glossary written; law tags by the story session"
+      "status": "done",
+      "note": "contract, glossary, law tags (PR 1)",
+      "at": "2026-12-13T06:38:30+01:00"
     },
     "T-8": {
       "status": "todo",
