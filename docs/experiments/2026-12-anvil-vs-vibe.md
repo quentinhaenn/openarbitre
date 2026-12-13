@@ -1,39 +1,45 @@
 # Experiment: three stories with and without Anvil (2026-12)
 
-Each story is built twice from the same commit of `main`: once through the Anvil cycle and tools, once by the pilot vibe coding with plain Claude Code. Three stories, compared one by one. Qualitative: n = 3 is no statistical proof and is reported as such.
+Each story is built twice from the same commit of `main`: once through the Anvil cycle and tools, once by the pilot with Claude Code set up the way a competent engineer would, without Anvil. Three stories, compared one by one. Qualitative: n = 3 is no statistical proof and is reported as such.
 
 ## Arms
 
-| | Anvil arm | Vibe arm |
+| | Anvil arm | Engineer arm |
 |---|---|---|
 | Who drives | the C-TDD cycle (sheet, devil's advocate, red tests, fresh coder), pilot arbitrates | the pilot, prompting Claude Code |
-| Tools | `kg`, `code`, `law`, `diff`, AGENTS.md, skills, Anvil MCP | `claude --safe-mode` (no CLAUDE.md, skills, plugins, hooks, MCP) |
-| Models | per AGENTS.md (Sonnet, Haiku) | the pilot's choice, recorded |
-| Input | the brief below, identical for both arms | same |
-| Branch | `exp/<story>-anvil` | `exp/<story>-vibe` |
+| Instructions | the repository's `AGENTS.md` | `AGENTS.engineer.md` (below): the pilot's engineering rules, no C-TDD cycle, no role split |
+| Tools | Anvil (`kg`, `code`, `law`, `diff`), its store, its MCP, the cycle skills | Claude Code with no skills (`--disable-slash-commands`) and no MCP (`--strict-mcp-config`); the user's global CLAUDE.md and plugins stay, as in daily work |
+| Repository | its own fresh clone | its own fresh clone, with `.ctdd/` and `.claude/` deleted, `AGENTS.md` replaced by `AGENTS.engineer.md`, no Anvil store |
+| Branch | `exp/<story>-anvil` | `exp/<story>-engineer` |
 
-Each arm runs in its own worktree from the same base commit; neither reads the other's branch. AGENTS.md still sits in the vibe worktree as a file: the vibe arm does not open it on purpose.
+Both clones start at the same commit of `main`, in separate directories; neither fetches the other's branch. `laws/` stays in both: it is product source (E-1 is about it).
+
+### `AGENTS.engineer.md`
+
+The pilot's engineering rules, kept from `AGENTS.md`: read before writing (trace the flow, reuse what exists); KISS, YAGNI, DRY, SOLID with restraint; modules depend on the foundation only; comments say what, the why goes in the PR; tests must be able to fail (break the code once, no hollow assertions, a boundary case per behaviour); boy-scout rule; protected `main`, draft PR, trade-offs in the body; the fast local checks (`cargo fmt --check`, clippy `-D warnings`, `cargo nextest run` on the touched crates); everything in English. Removed: the C-TDD cycle and its phases, `state.json`, tests-first by a fresh coder, model per role, the frozen-contract and zone rules.
 
 ## Bias controls
 
-- **Order**: story 1 Anvil first, story 2 vibe first, story 3 both at once.
-- **Blind review**: a fresh session gets both diffs as `A` and `B` (assignment by coin flip, recorded after scoring) and scores them against the acceptance criteria. The pilot does not pick a favourite before the scores.
-- **Merge rule (fixed in advance)**: the better blind score merges; the other branch is kept, not deleted. A tie merges the smaller diff.
+- **Order**: story 1 Anvil first, story 2 engineer first, story 3 both at once.
+- **Blind quality score**: a fresh session gets both diffs as `A` and `B` (coin flip, revealed after scoring) and scores code and tests against the acceptance criteria.
+- **Merge rule (fixed in advance)**: the better blind score merges; the other branch is kept. A tie merges the smaller diff.
+- The pilot's own times are not blind (the pilot drove the engineer arm): reported as such.
 
 ## Measures, per story and arm
 
 | Measure | How |
 |---|---|
-| Cost | input/output tokens and dollars, summed from the session transcripts' `usage` |
-| Wall time | first prompt to the last commit |
-| Pilot time | number of pilot interventions (arbitrations, prompts) and minutes, noted by the pilot |
-| Acceptance | each criterion met or not, by the blind review |
-| Defects | defects found by the blind review, by severity |
-| Test strength | `cargo mutants` on the touched files of both branches (this experiment only; mutation is suspended for the sprint) |
-| Diff size | lines added and removed, files touched |
-| Appropriation | a few days later, the pilot explains each version's trade-offs without reading the code; scored against the diff |
+| End-to-end time | first pilot message to the PR ready, from the session timestamps |
+| Pilot messages | number of messages the pilot writes to reach the end, from the transcripts |
+| Time to find the place | during review, the pilot's time to locate where the change lives and what it touches, noted by the pilot |
+| PR review time | the pilot's review, start to end, noted by the pilot |
+| Decisions | the decisions taken during the story (by whom, where they are written), listed from the transcripts and the PR |
+| Understanding (appropriation) | right after the review: the pilot justifies the code without rereading it (what each part does, why this choice, whether it meets what was wanted); a fresh session asks the questions from the diff and scores the answers against it |
+| Code and test quality | the blind score; `cargo mutants` on the touched files of both branches (this experiment only) |
+| Validity | acceptance criteria met, local checks green, defects found by the blind score |
+| Cost (secondary) | tokens from the transcripts' `usage`, recorded automatically |
 
-Results go in a table at the end of this file, one row per story and arm, filled after each story.
+Results go in the table at the end, filled after each story.
 
 ## Stories (briefs given to both arms)
 
@@ -58,9 +64,9 @@ The full suite takes about 3.5 min; most PRs touch one area.
 - AC-1 Given a git range, a command lists the tests reached by the changed code, through the code graph (`TestedBy` links and callers).
 - AC-2 A change to a file with no known test, or to a `Cargo.toml`, falls back to the whole crate (never silently runs nothing).
 - AC-3 The list can be passed to `cargo nextest` as a filter.
-- AC-4 On three past PRs, the selected tests include every test that failed on that PR before its fix.
+- AC-4 On past PRs, the selected tests include every test that failed on that PR before its fix.
 
 ## Results
 
-| Story | Arm | Tokens | $ | Wall | Pilot (n / min) | AC met | Defects | Mutants caught | Diff | Appropriation |
-|---|---|---|---|---|---|---|---|---|---|---|
+| Story | Arm | End-to-end | Pilot msgs | Find place | Review | Decisions | Understanding | Quality | Mutants caught | Validity | Tokens |
+|---|---|---|---|---|---|---|---|---|---|---|---|
