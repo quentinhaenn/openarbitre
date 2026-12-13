@@ -138,55 +138,324 @@ pub struct HistoryRow {
 }
 
 /// RG-196-1: a tracked file a reader may read.
-pub fn readable(_path: &str, _bytes: u64) -> bool {
-    todo!("RG-196-1")
+pub fn readable(path: &str, bytes: u64) -> bool {
+    let segs: Vec<&str> = path.split('/').collect();
+    let name = segs[segs.len() - 1];
+    let generated = segs[..segs.len() - 1]
+        .iter()
+        .any(|d| matches!(*d, "dist" | "node_modules" | "target"));
+    let binary = name.rsplit_once('.').is_some_and(|(_, ext)| {
+        matches!(
+            ext,
+            "png" | "jpg" | "jpeg" | "gif" | "ico" | "woff" | "woff2" | "pdf" | "wasm"
+        )
+    });
+    !generated && !name.ends_with(".lock") && !binary && bytes <= FILE_BYTES_MAX
 }
 
 /// RG-196-23: the file type of a path, first match wins.
-pub fn ftype(_path: &str) -> &'static str {
-    todo!("RG-196-23")
+pub fn ftype(path: &str) -> &'static str {
+    let segs: Vec<&str> = path.split('/').collect();
+    let name = segs[segs.len() - 1];
+    let dirs = &segs[..segs.len() - 1];
+    if path.starts_with("laws/") || path.starts_with("docs/contract/") || name.ends_with(".law") {
+        return "specs";
+    }
+    let test_name = ["_tests.rs", "_test.rs", ".test.ts", ".test.tsx"]
+        .iter()
+        .any(|s| name.ends_with(s));
+    if test_name || dirs.iter().any(|d| *d == "tests" || *d == "e2e") {
+        return "tests";
+    }
+    if name.ends_with(".md") || name.ends_with(".txt") {
+        return "docs";
+    }
+    let config_ext = [".toml", ".json", ".yml", ".yaml"]
+        .iter()
+        .any(|s| name.ends_with(s));
+    if config_ext || name == "Makefile" || path.starts_with("scripts/") {
+        return "config";
+    }
+    "code"
+}
+
+/// Start group of a path: `crates/<x>`, else its first segment, `.` at the root.
+fn start_group(path: &str) -> String {
+    let segs: Vec<&str> = path.split('/').collect();
+    if segs.len() == 1 {
+        return ".".into();
+    }
+    if segs[0] == "crates" && segs.len() >= 3 {
+        return format!("{}/{}", segs[0], segs[1]);
+    }
+    if segs[0] == ".ctdd" && segs.len() >= 4 && segs[1] == "stories" {
+        return format!("{}/{}/{}", segs[0], segs[1], segs[2]);
+    }
+    segs[0].into()
+}
+
+/// Kind of a unit from its scope (`.` is `code`, as are the laws).
+fn kind_of(scope: &str) -> &'static str {
+    if scope == ".ctdd" || scope.starts_with(".ctdd/") {
+        "ctdd"
+    } else if scope == "docs" || scope.starts_with("docs/") {
+        "docs"
+    } else {
+        "code"
+    }
+}
+
+fn unit_of(scope: &str, files: &[(String, u64)], direct: bool, oversize: bool) -> Unit {
+    let batches = FTYPES
+        .iter()
+        .filter_map(|t| {
+            let files: Vec<(String, u64)> = files
+                .iter()
+                .filter(|f| ftype(&f.0) == *t)
+                .cloned()
+                .collect();
+            (!files.is_empty()).then_some(Batch { ftype: t, files })
+        })
+        .collect();
+    Unit {
+        scope: scope.into(),
+        kind: kind_of(scope),
+        off: scope.starts_with(".ctdd/stories/"),
+        oversize,
+        direct,
+        batches,
+    }
+}
+
+/// Splits `prefix` by sub-directory while it is over `UNIT_BYTES_MAX` (RG-196-2).
+fn split(prefix: &str, files: Vec<(String, u64)>, out: &mut Vec<Unit>) {
+    let rel = |p: &str| -> String {
+        if prefix == "." {
+            p.to_string()
+        } else {
+            p[prefix.len() + 1..].to_string()
+        }
+    };
+    let total: u64 = files.iter().map(|f| f.1).sum();
+    let has_subs = files.iter().any(|f| rel(&f.0).contains('/'));
+    if total <= UNIT_BYTES_MAX || !has_subs {
+        out.push(unit_of(prefix, &files, false, total > UNIT_BYTES_MAX));
+        return;
+    }
+    let mut direct = Vec::new();
+    let mut subs: BTreeMap<String, Vec<(String, u64)>> = BTreeMap::new();
+    for f in files {
+        match rel(&f.0).split_once('/') {
+            None => direct.push(f),
+            Some((first, _)) => {
+                let sub = if prefix == "." {
+                    first.to_string()
+                } else {
+                    format!("{prefix}/{first}")
+                };
+                subs.entry(sub).or_default().push(f);
+            }
+        }
+    }
+    if !direct.is_empty() {
+        let bytes: u64 = direct.iter().map(|f| f.1).sum();
+        out.push(unit_of(prefix, &direct, true, bytes > UNIT_BYTES_MAX));
+    }
+    for (sub, files) in subs {
+        split(&sub, files, out);
+    }
 }
 
 /// RG-196-2: the units of the tracked `(path, bytes)` pairs, readable ones only, sorted by path.
-pub fn units(_files: &[(String, u64)]) -> Vec<Unit> {
-    todo!("RG-196-2")
+pub fn units(files: &[(String, u64)]) -> Vec<Unit> {
+    let mut groups: BTreeMap<String, Vec<(String, u64)>> = BTreeMap::new();
+    for (p, n) in files.iter().filter(|(p, n)| readable(p, *n)) {
+        groups
+            .entry(start_group(p))
+            .or_default()
+            .push((p.clone(), *n));
+    }
+    let mut out = Vec::new();
+    for (scope, mut files) in groups {
+        files.sort();
+        split(&scope, files, &mut out);
+    }
+    out.sort_by(|a, b| a.scope.cmp(&b.scope));
+    out
 }
 
 /// Whether `path` is in `scope` (`.` is the files at the root).
-pub fn in_scope(_scope: &str, _path: &str) -> bool {
-    todo!("RG-196-14")
+pub fn in_scope(scope: &str, path: &str) -> bool {
+    if scope == "." {
+        return !path.contains('/');
+    }
+    path.strip_prefix(scope).is_some_and(|r| r.starts_with('/'))
 }
 
 /// RG-196-3: `low = overhead + bytes / 4`, `high = overhead + bytes / 3 + OUTPUT_TOKENS_MAX`.
-pub fn estimate(_bytes: u64) -> Estimate {
-    todo!("RG-196-3")
+pub fn estimate(bytes: u64) -> Estimate {
+    Estimate {
+        low: SESSION_OVERHEAD_TOKENS + bytes / 4,
+        high: SESSION_OVERHEAD_TOKENS + bytes / 3 + OUTPUT_TOKENS_MAX,
+    }
+}
+
+fn status(statuses: &Statuses, scope: &str, ftype: &str) -> Status {
+    statuses
+        .get(&(scope.to_string(), ftype.to_string()))
+        .cloned()
+        .unwrap_or(Status {
+            state: BatchState::Never,
+            changed: BTreeSet::new(),
+        })
+}
+
+/// The files of a batch still to read, by state (RG-196-15).
+fn unread_of<'a>(b: &'a Batch, st: &Status) -> Vec<&'a (String, u64)> {
+    match st.state {
+        BatchState::Never | BatchState::Cut => b.files.iter().collect(),
+        BatchState::Done => b
+            .files
+            .iter()
+            .filter(|f| st.changed.contains(&f.0))
+            .collect(),
+        BatchState::Running => Vec::new(),
+    }
 }
 
 /// RG-196-3: the plan rows and the total over the startable batches that still have unread bytes.
-pub fn plan(_units: &[Unit], _statuses: &Statuses) -> Plan {
-    todo!("RG-196-3")
+pub fn plan(units: &[Unit], statuses: &Statuses) -> Plan {
+    let mut out = Vec::new();
+    // (unread bytes, batch bytes) of each startable batch with unread bytes.
+    let mut startable: Vec<(u64, u64)> = Vec::new();
+    for u in units {
+        let mut batches = Vec::new();
+        for b in &u.batches {
+            let st = status(statuses, &u.scope, b.ftype);
+            let unread_bytes: u64 = unread_of(b, &st).iter().map(|f| f.1).sum();
+            if !u.off && unread_bytes > 0 {
+                startable.push((unread_bytes, b.bytes()));
+            }
+            batches.push(PlanBatch {
+                ftype: b.ftype,
+                state: st.state,
+                files: b.files.len(),
+                bytes: b.bytes(),
+                unread_bytes,
+                estimate: estimate(b.bytes()),
+            });
+        }
+        out.push(PlanUnit {
+            scope: u.scope.clone(),
+            kind: u.kind,
+            off: u.off,
+            oversize: u.oversize,
+            batches,
+        });
+    }
+    startable.sort_by_key(|b| std::cmp::Reverse(b.0));
+    let truncated = startable.len() > BATCHES_MAX;
+    startable.truncate(BATCHES_MAX);
+    let total = startable
+        .iter()
+        .fold(Estimate { low: 0, high: 0 }, |t, (_, bytes)| {
+            let e = estimate(*bytes);
+            Estimate {
+                low: t.low + e.low,
+                high: t.high + e.high,
+            }
+        });
+    Plan {
+        units: out,
+        total,
+        truncated,
+    }
 }
 
 /// RG-196-15: per non-`off` unit with unread bytes, in unit order. Unread files are those of
 /// `Never` and `Cut` batches plus the `changed` ones of `Done` batches; a `Running` batch has
 /// none. Listed not-anchored first, then by bytes (largest first), then by path.
-pub fn unread(
-    _units: &[Unit],
-    _statuses: &Statuses,
-    _anchored: &BTreeSet<String>,
-) -> Vec<UnitUnread> {
-    todo!("RG-196-15")
+pub fn unread(units: &[Unit], statuses: &Statuses, anchored: &BTreeSet<String>) -> Vec<UnitUnread> {
+    let mut out = Vec::new();
+    for u in units.iter().filter(|u| !u.off) {
+        let mut files: Vec<&(String, u64)> = Vec::new();
+        for b in &u.batches {
+            let st = status(statuses, &u.scope, b.ftype);
+            files.extend(unread_of(b, &st));
+        }
+        if files.is_empty() {
+            continue;
+        }
+        files.sort_by(|a, b| {
+            anchored
+                .contains(&a.0)
+                .cmp(&anchored.contains(&b.0))
+                .then(b.1.cmp(&a.1))
+                .then(a.0.cmp(&b.0))
+        });
+        out.push(UnitUnread {
+            scope: u.scope.clone(),
+            unread_bytes: files.iter().map(|f| f.1).sum(),
+            unread: files
+                .iter()
+                .take(UNREAD_ROWS_MAX)
+                .map(|f| f.0.clone())
+                .collect(),
+        });
+    }
+    out
 }
 
 /// RG-196-14: hot files in `scope` from `git log` text in the `LOG_ARGS` format, ranked by
 /// commit count then path, at most `HISTORY_ROWS_MAX`.
-pub fn history_rows(_log: &str, _scope: &str) -> Vec<HistoryRow> {
-    todo!("RG-196-14")
+pub fn history_rows(log: &str, scope: &str) -> Vec<HistoryRow> {
+    let mut rows: BTreeMap<String, HistoryRow> = BTreeMap::new();
+    let mut commit: Option<(CommitRef, u64)> = None;
+    for line in log.lines() {
+        if let Some(rest) = line.strip_prefix('@') {
+            let mut it = rest.splitn(3, '\t');
+            let sha = it.next().unwrap_or("").to_string();
+            let ts = it.next().and_then(|t| t.parse().ok()).unwrap_or(0);
+            let subject = it.next().unwrap_or("").to_string();
+            commit = Some((CommitRef { sha, subject }, ts));
+            continue;
+        }
+        let Some((c, ts)) = &commit else { continue };
+        let fields: Vec<&str> = line.split('\t').collect();
+        // A rename or copy counts its new path.
+        let path = match fields.first().and_then(|s| s.chars().next()) {
+            Some('R' | 'C') => fields.get(2),
+            _ => fields.get(1),
+        };
+        let Some(path) = path else { continue };
+        if !in_scope(scope, path) {
+            continue;
+        }
+        let row = rows.entry(path.to_string()).or_insert_with(|| HistoryRow {
+            file: path.to_string(),
+            commits: 0,
+            last: 0,
+            shas: Vec::new(),
+        });
+        row.commits += 1;
+        row.last = row.last.max(*ts);
+        if row.shas.len() < HISTORY_SHAS_MAX {
+            row.shas.push(c.clone());
+        }
+    }
+    let mut v: Vec<HistoryRow> = rows.into_values().collect();
+    v.sort_by(|a, b| b.commits.cmp(&a.commits).then(a.file.cmp(&b.file)));
+    v.truncate(HISTORY_ROWS_MAX);
+    v
 }
 
 /// RG-196-24: `None` when the stored blob id still is the current one, else `changed` or `missing`.
-pub fn stale_reason(_stored: &str, _current: Option<&str>) -> Option<&'static str> {
-    todo!("RG-196-24")
+pub fn stale_reason(stored: &str, current: Option<&str>) -> Option<&'static str> {
+    match current {
+        None => Some("missing"),
+        Some(c) if c == stored => None,
+        Some(_) => Some("changed"),
+    }
 }
 
 #[cfg(test)]
