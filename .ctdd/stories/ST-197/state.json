@@ -124,9 +124,11 @@
       "at": "2026-12-13T11:04:17+00:00"
     },
     "T-16": {
-      "status": "todo",
-      "note": "waiting: contract, glossary, law verify; live test deferred (needs PR 2 actions)",
-      "pr": 3
+      "status": "done",
+      "note": "docs: docs/contract/ST-197.md, glossary rows, state; PR 3 part",
+      "pr": 3,
+      "started": "2026-12-13T11:49:05+00:00",
+      "at": "2026-12-13T11:49:05+00:00"
     },
     "T-17": {
       "status": "todo",
