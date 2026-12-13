@@ -199,11 +199,21 @@ fn the_settings_of_a_plain_and_a_setup_session_are_unchanged() {
         ("trusted", "yes"),
     ];
     f.call("agents.trust.set", &trust).unwrap();
-    f.call(
-        "agents.setup.start",
-        &[("project", "acme"), ("repo", f.repo.as_str())],
-    )
-    .unwrap();
+    // RG-196-13: the dispatch joins the registry names; the repository is declared as `r`
+    let mut input = object([
+        ("project", Value::Str("acme".into())),
+        ("repo", Value::Str(f.repo.clone())),
+    ]);
+    if let Value::Object(o) = &mut input {
+        o.insert(
+            "declared".into(),
+            Value::List(vec![Value::Str(f.repo.clone())]),
+        );
+        o.insert("names".into(), Value::List(vec![Value::Str("r".into())]));
+    }
+    let ctx = f.ctx();
+    let run: LocalBoxFuture<'_, _> = f.agents.execute("agents.setup.start", input, &ctx);
+    block_on(run).expect("ready").unwrap();
     f.triage().unwrap();
     let (plain, setup, triage) = (f.settings_of(0), f.settings_of(1), f.settings_of(2));
     // every launch writes its card's rules (RG-192-3)

@@ -170,6 +170,7 @@ impl Git {
             &[
                 "log",
                 &since,
+                // same as `LOG_ARGS` in `crates/agents/src/setup_units.rs`
                 "--name-status",
                 "--format=@%H%x09%ct%x09%s",
                 "--",

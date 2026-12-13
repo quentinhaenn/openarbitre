@@ -17,6 +17,7 @@ pub const HISTORY_SHAS_MAX: usize = 5;
 pub const FTYPES: [&str; 5] = ["code", "tests", "docs", "specs", "config"];
 /// `git log` arguments `history_rows` parses: `@<sha>TAB<unix seconds>TAB<subject>`, then
 /// one `<status>TAB<path>` line per file (`R<n>TAB<old>TAB<new>` for a rename: the new path counts).
+// Same as `LOG_ARGS` in `crates/sources/src/git.rs` (agents cannot depend on sources).
 pub const LOG_ARGS: [&str; 2] = ["--name-status", "--format=@%H%x09%ct%x09%s"];
 
 /// The readable files of one file type inside one unit: one reader run (RG-196-23).

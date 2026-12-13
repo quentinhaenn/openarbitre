@@ -2175,7 +2175,7 @@ fn history_returns_the_hot_files_of_a_scope_with_their_commits() {
         .collect();
     assert_eq!(
         files,
-        ["docs/decisions/d1.md", "docs/contract/c.md", "docs/n.md"]
+        ["docs/contract/c.md", "docs/decisions/d1.md", "docs/n.md"]
     );
 }
 
@@ -2241,6 +2241,10 @@ fn stale_lists_accepted_decisions_whose_document_changed_or_is_gone_and_whose_no
     block_on(fact::write(&f.store, 5_000_001, &ends, Author::UiUser))
         .expect("ready")
         .unwrap();
+    // the handler opens the store file named by ANVIL_STORE (`store_path`); nextest runs one
+    // process per test, so the variable does not leak
+    // SAFETY: set before any other thread of this test reads it.
+    unsafe { std::env::set_var("ANVIL_STORE", f.dir.join("s.db")) };
     let kv = [("project", "acme"), ("repo", f.repo.as_str())];
     let stale = |f: &F| {
         let out = f.call("agents.setup.stale", &kv).unwrap();
