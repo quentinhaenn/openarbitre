@@ -1,8 +1,8 @@
 {
-  "feature": "ST-196 — Exhaustive project setup: knowledge that covers the codebase",
+  "feature": "ST-196 \u2014 Exhaustive project setup: knowledge that covers the codebase",
   "started_at": "2026-12-13T00:00:00+00:00",
   "source": "pilot need 2026-12-13",
-  "current_phase": 4,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
@@ -28,11 +28,49 @@
       "status": "pending",
       "note": "devil's advocate on the plan (depth: full)"
     },
-    "6_skeleton": { "status": "pending" },
-    "7_implementation": { "status": "pending" },
-    "8_review": { "status": "pending" }
+    "6_skeleton": {
+      "status": "done",
+      "note": "PR 1 skeleton and red tests (T-1..T-5); the coder makes them green without touching a test"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
   },
-  "tasks": {},
+  "tasks": {
+    "T-1": {
+      "status": "in_progress",
+      "note": "setup_units.rs skeleton + red tests (units, ftype, estimate, plan, unread)",
+      "at": "2026-12-13T10:27:10+00:00",
+      "started": "2026-12-13T10:27:10+00:00"
+    },
+    "T-2": {
+      "status": "in_progress",
+      "note": "setup.rs: record_key, parse_for, parse_answer, reader_prompt, is_duplicate; unscoped prompt and tests adapted to RG-196-27",
+      "at": "2026-12-13T10:27:10+00:00",
+      "started": "2026-12-13T10:27:10+00:00"
+    },
+    "T-3": {
+      "status": "in_progress",
+      "note": "git.rs log_files/object_exists/rev_parse, history_rows, stale_reason, memory anchored_files: red tests",
+      "at": "2026-12-13T10:27:10+00:00",
+      "started": "2026-12-13T10:27:10+00:00"
+    },
+    "T-4": {
+      "status": "in_progress",
+      "note": "agents_setup.rs: start batch, setup_ingest, mark key/rejected/nodes, trust revoke: red tests; existing unscoped tests moved to epics",
+      "at": "2026-12-13T10:27:10+00:00",
+      "started": "2026-12-13T10:27:10+00:00"
+    },
+    "T-5": {
+      "status": "in_progress",
+      "note": "plan/history/unread/stale descriptors real, handlers todo: red tests",
+      "at": "2026-12-13T10:27:10+00:00",
+      "started": "2026-12-13T10:27:10+00:00"
+    }
+  },
   "ddd_zone": "full",
   "da_max_iterations": 3
 }

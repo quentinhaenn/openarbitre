@@ -20,7 +20,16 @@ pub const START: &str = "agents.setup.start";
 pub const SUBMIT: &str = "agents.setup.submit";
 pub const SHOW: &str = "agents.setup.show";
 pub const MARK: &str = "agents.setup.mark";
-pub const NAMES: [&str; 5] = [TRUST_SET, START, SUBMIT, SHOW, MARK];
+pub const PLAN: &str = "agents.setup.plan";
+pub const HISTORY: &str = "agents.setup.history";
+pub const UNREAD: &str = "agents.setup.unread";
+pub const STALE: &str = "agents.setup.stale";
+pub const NAMES: [&str; 9] = [
+    TRUST_SET, START, SUBMIT, SHOW, MARK, PLAN, HISTORY, UNREAD, STALE,
+];
+/// The actions whose input gets the project's `declared` repositories and registry `names`
+/// joined in by the dispatch (`with_declared`).
+const JOINED: [&str; 6] = [SHOW, START, PLAN, HISTORY, UNREAD, STALE];
 
 const TRUST: &str = "trust";
 /// Dropped rows kept on a record (`ponytail:` ceiling on rows that are not knowledge).
@@ -55,12 +64,40 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     // Row fields are text, except the typed ones named here.
     let rows = |fields: &[&str]| {
         let props = fields.iter().map(|&k| match k {
-            "files" | "stories" => prop(k, "Row field.", false, list(string(None))),
-            "exists" => prop(k, "Row field.", false, Schema::Boolean),
-            "index" => prop(k, "Row field.", false, int()),
+            "files" | "stories" | "symbols" | "unread" => {
+                prop(k, "Row field.", false, list(string(None)))
+            }
+            "exists" | "unverified" => prop(k, "Row field.", false, Schema::Boolean),
+            "index" | "commits" | "last" | "bytes" | "unread_bytes" | "files_n" => {
+                prop(k, "Row field.", false, int())
+            }
+            "evidence" => {
+                let one = Schema::Object(vec![
+                    word("kind", "Evidence kind.", true),
+                    word("ref", "Evidence reference.", true),
+                ]);
+                prop(k, "Row field.", false, list(one))
+            }
+            "shas" => {
+                let one = Schema::Object(vec![
+                    word("sha", "Commit id.", true),
+                    word("subject", "Subject.", true),
+                ]);
+                prop(k, "Row field.", false, list(one))
+            }
             _ => word(k, "Row field.", false),
         });
         list(Schema::Object(props.collect()))
+    };
+    let tokens = || {
+        Schema::Object(vec![
+            prop("input", "Input tokens, cache reads included.", true, int()),
+            prop("output", "Output tokens.", true, int()),
+        ])
+    };
+    let limits = || {
+        let l = |k: &str| prop(k, "Entries.", true, list(string(None)));
+        Schema::Object(vec![l("judge"), l("context"), l("should_have")])
     };
     let counts = vec![
         prop("knowledge", "Knowledge items kept.", true, int()),
@@ -91,7 +128,18 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "knowledge",
             "Knowledge items.",
             true,
-            rows(&["id", "kind", "class", "text", "files", "state"]),
+            rows(&[
+                "id",
+                "kind",
+                "class",
+                "text",
+                "files",
+                "state",
+                "symbols",
+                "evidence",
+                "unverified",
+                "node",
+            ]),
         ),
         prop(
             "epics",
@@ -113,8 +161,126 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             true,
             rows(&["what", "index", "reason"]),
         ),
+        word(
+            "scope",
+            "Unit prefix of a batch record, empty for the unscoped one.",
+            false,
+        ),
+        word(
+            "ftype",
+            "File type of a batch record, empty for the unscoped one.",
+            false,
+        ),
+        word(
+            "repo_key",
+            "Setup key of the repository (trust is read with it).",
+            false,
+        ),
+        word("head", "Commit the batch started from.", false),
+        word("reason", "Why a batch ended cut.", false),
+        prop("usage", "Tokens the run used.", false, tokens()),
+        prop("limits", "Reading limits of the batch.", false, limits()),
     ];
+    let estimate = || {
+        Schema::Object(vec![
+            prop("low", "Tokens.", true, int()),
+            prop("high", "Tokens.", true, int()),
+        ])
+    };
+    let plan_out = vec![
+        prop(
+            "units",
+            "Units with their batches.",
+            true,
+            list(Schema::Object(vec![
+                word("scope", "Unit prefix.", true),
+                word("kind", "code, docs or ctdd.", true),
+                prop("off", "Started on demand only.", true, Schema::Boolean),
+                prop(
+                    "oversize",
+                    "Over the unit cap with nothing to split.",
+                    true,
+                    Schema::Boolean,
+                ),
+                prop(
+                    "batches",
+                    "One per file type.",
+                    true,
+                    list(Schema::Object(vec![
+                        word("ftype", "File type.", true),
+                        word("state", "never, running, done or cut.", true),
+                        prop("files", "Files.", true, int()),
+                        prop("bytes", "Bytes.", true, int()),
+                        prop("unread_bytes", "Bytes still to read.", true, int()),
+                        prop("estimate", "Tokens of one run.", true, estimate()),
+                    ])),
+                ),
+            ])),
+        ),
+        prop(
+            "total_estimate",
+            "Tokens of the startable batches.",
+            true,
+            estimate(),
+        ),
+        prop(
+            "truncated",
+            "More batches than one run takes.",
+            true,
+            Schema::Boolean,
+        ),
+    ];
+    let repo_input = |extra: Vec<Property>| {
+        let mut v = vec![
+            named("project", "Project name, 1 to 64 characters."),
+            named("repo", "Absolute path of the repository."),
+        ];
+        v.extend(extra);
+        v
+    };
     vec![
+        action(
+            PLAN,
+            "Units, file types, batch states and token estimates of a repository; no model.",
+            repo_input(vec![]),
+            plan_out,
+        ),
+        action(
+            HISTORY,
+            "Hot files of a scope from git (commits and shas), last 12 months.",
+            repo_input(vec![named(
+                "scope",
+                "Unit prefix, or . for the root files.",
+            )]),
+            vec![prop(
+                "rows",
+                "Hot files, most commits first.",
+                true,
+                rows(&["file", "commits", "last", "shas"]),
+            )],
+        ),
+        action(
+            UNREAD,
+            "Unread files per unit, largest first; no ratio.",
+            repo_input(vec![]),
+            vec![prop(
+                "units",
+                "Units with unread files.",
+                true,
+                rows(&["scope", "unread_bytes", "unread"]),
+            )],
+        ),
+        action(
+            STALE,
+            "Accepted decisions whose cited document changed or is gone.",
+            repo_input(vec![]),
+            vec![prop(
+                "items",
+                "Decisions to re-read.",
+                true,
+                rows(&["item", "doc", "reason", "text"]),
+            )],
+        ),
         mutating(action(
             SUBMIT,
             "Appends a proposal (knowledge, epics) to the setup record; writes nothing else.",
@@ -145,11 +311,18 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         ),
         pilot(action(
             MARK,
-            "Marks proposal items as applied (what the pilot wrote).",
+            "Marks proposal items applied or rejected (what the pilot decided).",
             vec![
                 named("project", "Project name, 1 to 64 characters."),
                 named("repo", "Absolute path of the repository."),
-                lines("applied", "Item ids (k1, e2), 1 or more."),
+                word(
+                    "key",
+                    "Setup record key; absent means the unscoped record.",
+                    false,
+                ),
+                lines("applied", "Item ids (k1, e2) to apply."),
+                lines("rejected", "Item ids to reject."),
+                lines("nodes", "<item id>=<kg node id> of the items just applied."),
             ],
             vec![
                 prop("marked", "Ids newly marked.", true, list(string(None))),
@@ -175,13 +348,23 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         )),
         pilot(action(
             START,
-            "Starts the confined, read-only setup session of a trusted repository.",
+            "Starts the confined setup session of a trusted repository, or, with a scope and a file \
+             type, one reader batch.",
             vec![
                 named("project", "Project name, 1 to 64 characters."),
                 named("repo", "Absolute path of the repository."),
+                word(
+                    "scope",
+                    "Unit prefix of a batch (agents.setup.plan).",
+                    false,
+                ),
+                word("ftype", "File type of the batch.", false),
             ],
             started
-                .map(|k| word(k, "As agents.session.launch, plus the setup key.", true))
+                .map(|k| {
+                    let must = k == "key" || k == "project";
+                    word(k, "As agents.session.launch, plus the setup key.", must)
+                })
                 .to_vec(),
         )),
     ]
@@ -289,6 +472,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 }
             }
             MARK => self.setup_mark(input, ctx).await,
+            PLAN => self.setup_plan(input, ctx).await,
+            HISTORY => self.setup_history(input, ctx).await,
+            UNREAD => self.setup_unread(input, ctx).await,
+            STALE => self.setup_stale(input, ctx).await,
             _ => self.setup_start(input, ctx).await,
         }
     }
@@ -722,6 +909,65 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 }
 
+impl<R: anvil_core::Repo> Agents<R> {
+    /// RG-196-3, 16: units and batches of the repository at its registry path (never the working
+    /// directory), states from the records, `unread_bytes` with the files changed since each
+    /// done batch's head, no model.
+    async fn setup_plan<S: Store>(
+        &self,
+        _input: &Value,
+        _ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        todo!("RG-196-3, 16")
+    }
+
+    /// RG-196-14: hot files of `scope` from `Git::log_files` and `setup_units::history_rows`.
+    async fn setup_history<S: Store>(
+        &self,
+        _input: &Value,
+        _ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        todo!("RG-196-14")
+    }
+
+    /// RG-196-15, 16: `setup_units::unread` over the records, `changed_between` and
+    /// `anvil_memory::kg::context::anchored_files`.
+    async fn setup_unread<S: Store>(
+        &self,
+        _input: &Value,
+        _ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        todo!("RG-196-15, 16")
+    }
+
+    /// RG-196-24: accepted `decision` items (state `applied`, a stored `node`) whose node is
+    /// active and whose cited document's blob, stored at submit, differs from `HEAD:<path>`.
+    async fn setup_stale<S: Store>(
+        &self,
+        _input: &Value,
+        _ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        todo!("RG-196-24")
+    }
+
+    /// RG-196-4, 6 to 12, 17: the checks and the append of one proposal to the record `key`
+    /// under the lock: `rules::parse_for` (mode by key), files against the tracked listing of the
+    /// record's repository (`file_unknown`, `files_missing`), symbols against its codegraph
+    /// (`symbol_unknown`), evidence (`evidence_unknown`), duplicates over every record of the
+    /// repository and the active kg statements on the same files, `REPO_PENDING_MAX`
+    /// (`setup_full`), blob ids of cited documents at the record's `head`; trust is read with
+    /// the record's `repo_key`. Shared by `setup_submit` (unscoped session) and the reader run.
+    #[allow(dead_code)] // ponytail: called by setup_submit once wired (T-4) and by PR 2's runner
+    pub(super) async fn setup_ingest<S: Store>(
+        &self,
+        _key: &str,
+        _proposal: &str,
+        _ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        todo!("RG-196-4, 6 to 12, 17, 25")
+    }
+}
+
 #[cfg(test)]
 #[path = "agents_setup_tests.rs"]
 mod tests;
@@ -733,7 +979,7 @@ pub(crate) fn with_declared(
     mut input: Value,
     store: &anvil_sqlite::SqliteStore,
 ) -> Value {
-    if name != SHOW {
+    if !JOINED.contains(&name) {
         return input;
     }
     let project = s(&input, "project");

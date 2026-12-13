@@ -158,6 +158,24 @@ fn tree_of_copy(dir: &str, path: &str) -> Result<Option<String>, PortError> {
 }
 
 impl Git {
+    /// `git log --since=<since> --name-status` in `anvil_agents::setup_units::LOG_ARGS` format,
+    /// limited to `scope` (`.` is the whole tree), newest commit first (RG-196-14).
+    pub fn log_files(_repo: &str, _since: &str, _scope: &str) -> Result<String, PortError> {
+        todo!("RG-196-14")
+    }
+
+    /// Whether `sha` (7 to 40 hex, nothing else) names exactly one commit: a tree or blob prefix,
+    /// an ambiguous or an absent one is `false` (RG-196-10).
+    pub fn object_exists(_repo: &str, _sha: &str) -> bool {
+        todo!("RG-196-10")
+    }
+
+    /// Git blob id of `<rev>:<path>`, `None` when absent or when `rev` or `path` could pass for
+    /// an option (RG-196-24).
+    pub fn rev_parse(_repo: &str, _rev: &str, _path: &str) -> Option<String> {
+        todo!("RG-196-24")
+    }
+
     /// Root of the working copy that contains `dir`, `None` outside any.
     pub fn toplevel(dir: &str) -> Option<String> {
         let top = git(dir, &["rev-parse", "--show-toplevel"]).ok()?;

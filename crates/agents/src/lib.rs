@@ -27,6 +27,7 @@ pub mod router;
 pub mod session;
 pub mod settings;
 pub mod setup;
+pub mod setup_units;
 pub mod sheet;
 pub mod story;
 pub mod triage;

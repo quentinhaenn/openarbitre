@@ -33,6 +33,18 @@ pub struct ContextPick {
     pub freshness: Freshness,
 }
 
+/// RG-196-15: the paths of repository `repo` that an active node anchors: `file:<repo>:<path>`
+/// reached by a `concerns` (decision, hypothesis, finding) or `applies_to` (convention) edge from
+/// a stored node of a `readable` scope that is not withdrawn and is the head of its `supersedes`
+/// chain. A symbol, another repository's file or a withdrawn or superseded node anchors nothing.
+pub async fn anchored_files<S: Store + EdgeIndex>(
+    _store: &S,
+    _readable: &[String],
+    _repo: &str,
+) -> Result<alloc::collections::BTreeSet<String>, StoreError> {
+    todo!("RG-196-15")
+}
+
 /// Seeds: `symbols` (`sym:` ids), `files` (`file:` ids), `dirs` (`file:<repo>:<dir>`: every indexed
 /// file under it, component-wise), `project` (a `project:` id). Freshness of a pick: over its
 /// `concerns` anchors, `Unresolved` if one is gone, else `ToRecheck` if one changed, else `Fresh`.
