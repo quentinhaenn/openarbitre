@@ -1,6 +1,7 @@
 //! ST-38a T-7: the Claude Code adapter on recorded fixtures (R-1, R-2); no process is started.
 
 use anvil_agents::adapters::claude_code::*;
+use anvil_agents::card::{CARDS, Mode};
 use anvil_agents::launcher::{LaunchError, LaunchSpec, ReadError};
 use anvil_agents::session::{State, map_observation};
 
@@ -111,6 +112,26 @@ fn scrub_from_marks_the_removals_on_the_command() {
     assert_eq!(removed, ["GH_TOKEN"]);
 }
 
+// CTDD: RG-192-19
+#[test]
+fn every_call_of_the_tool_drops_the_session_identity() {
+    let mut cmd = std::process::Command::new("claude");
+    scrub_from(
+        &mut cmd,
+        [
+            ("ANVIL_SESSION", "s-1"),
+            ("ANVIL_SESSION_TOKEN", "t"),
+            ("ANVIL_HOME", "/h"),
+        ],
+    );
+    let removed: Vec<_> = cmd
+        .get_envs()
+        .filter(|(_, v)| v.is_none())
+        .map(|(k, _)| k.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(removed, ["ANVIL_SESSION", "ANVIL_SESSION_TOKEN"]);
+}
+
 #[test]
 fn a_dash_led_message_is_prefixed_with_a_space() {
     assert_eq!(
@@ -188,13 +209,9 @@ fn the_argument_vector_is_exact_and_never_carries_the_token() {
         sandbox: true,
         settings_file: "/d/sessions/s-1/settings.json".into(),
         mcp_config: "/d/sessions/s-1/mcp.json".into(),
-        env: vec![
-            ("ANVIL_SESSION".into(), "s-1".into()),
-            ("ANVIL_SESSION_TOKEN".into(), "SECRET-TOKEN".into()),
-        ],
         prompt: Some("--do it".into()),
-        max_budget_usd: None,
-        tools: None,
+        mode: Mode::Auto,
+        ..LaunchSpec::default()
     };
     let args = launch_args(&spec);
     assert_eq!(
@@ -215,12 +232,20 @@ fn the_argument_vector_is_exact_and_never_carries_the_token() {
             "--setting-sources",
             "project",
             "--permission-mode",
-            "default",
+            "auto",
             "--",
             "--do it",
         ]
     );
     assert!(!args.join(" ").contains("SECRET-TOKEN"));
+    let dont_ask = LaunchSpec {
+        mode: Mode::DontAsk,
+        ..spec.clone()
+    };
+    assert_eq!(
+        launch_args(&dont_ask)[14..16],
+        ["--permission-mode", "dontAsk"]
+    );
     assert!(!args.iter().any(|a| a.contains("bypass")));
 }
 
@@ -257,8 +282,21 @@ fn tools_add_restricted_and_the_list_once_and_none_adds_neither() {
     let mode =
         |a: &[String]| a[a.iter().position(|x| x == "--permission-mode").unwrap() + 1].clone();
     assert_eq!(mode(&args), "dontAsk");
+    // the default mode fails closed (RG-192-2): never `default`
     let plain = launch_args(&LaunchSpec::default());
-    assert_eq!(mode(&plain), "default");
+    assert_eq!(mode(&plain), "dontAsk");
+    let auto = launch_args(&LaunchSpec {
+        mode: Mode::Auto,
+        ..LaunchSpec::default()
+    });
+    assert_eq!(mode(&auto), "auto");
+    assert_eq!(
+        mode(&launch_args(&LaunchSpec {
+            mode: Mode::Auto,
+            ..confined
+        })),
+        "auto"
+    );
     assert!(!plain.contains(&"--restricted".to_string()));
     assert!(!plain.iter().any(|a| a.starts_with("--tools")));
 }
@@ -276,4 +314,46 @@ fn an_empty_tool_list_is_one_non_empty_argument_and_stays_confined() {
     assert_eq!(args[at..at + 2], ["--restricted", "--tools="]);
     let mode = args.iter().position(|x| x == "--permission-mode").unwrap();
     assert_eq!(args[mode + 1], "dontAsk");
+}
+
+/// The mode word after `--permission-mode`.
+fn mode_word(args: &[String]) -> &str {
+    let at = args
+        .iter()
+        .position(|a| a == "--permission-mode")
+        .expect("a mode");
+    &args[at + 1]
+}
+
+// CTDD: INV-01, RG-192-2, RG-192-4
+#[test]
+fn no_card_launches_in_mode_default_and_tools_follow_the_card() {
+    for c in &CARDS {
+        let spec = LaunchSpec {
+            name: "an-s".into(),
+            prompt: Some("go".into()),
+            mode: c.mode,
+            tools: c.tools.map(String::from),
+            ..LaunchSpec::default()
+        };
+        let args = launch_args(&spec);
+        let want = if c.mode == Mode::Auto {
+            "auto"
+        } else {
+            "dontAsk"
+        };
+        assert_eq!(mode_word(&args), want, "{}", c.role);
+        assert!(!args.iter().any(|a| a == "default"), "{}: {args:?}", c.role);
+        assert_eq!(
+            args.contains(&"--restricted".to_string()),
+            c.tools.is_some(),
+            "{}",
+            c.role
+        );
+        let tools: Vec<&String> = args.iter().filter(|a| a.starts_with("--tools")).collect();
+        match c.tools {
+            Some(t) => assert_eq!(tools, [&format!("--tools={t}")], "{}", c.role),
+            None => assert!(tools.is_empty(), "{}", c.role),
+        }
+    }
 }

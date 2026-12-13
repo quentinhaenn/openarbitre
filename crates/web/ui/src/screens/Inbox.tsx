@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { list, post, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { inboxNew } from '../counters.ts'
-import { acceptAllInput, acceptInput, backgroundTasks, captureDefault, checkDraft, cleanText, contextOf, DRAFT, exportMd, inboxStep, inScopeRows, KINDS, type Kind, NEEDS, proposalLine, reposOf, runEach, sections, TEXT_MAX, tickAll, toFrictions, TRIAGE, TRIAGE_AGENT, type Friction } from '../inbox.ts'
+import { acceptAllInput, acceptInput, backgroundTasks, captureDefault, checkDraft, cleanText, contextOf, DRAFT, exportMd, handOffered, inboxStep, inScopeRows, KINDS, type Kind, NEEDS, proposalLine, reposOf, runEach, sections, TEXT_MAX, tickAll, toFrictions, TRIAGE, TRIAGE_AGENT, type Friction } from '../inbox.ts'
 import { needsWindow } from '../orchestrator.ts'
 import { NO_PROJECT } from '../projects.ts'
 import { ACTION, absolute, finished, toStories } from '../progress.ts'
@@ -201,7 +201,7 @@ function Row({ f, triage, hand, why, proposal, cur, picked, onPick, extra }: { f
   const accept = f.proposal ? proposal : undefined
   const items = [
     ...(accept ? [{ label: 'Edit', onClick: accept.edit }, { label: 'Dismiss', onClick: accept.dismiss, disabled: !!why, title: why ?? undefined }] : []),
-    ...(triage && hand ? [{ label: 'Hand to an agent', onClick: hand.open, disabled: !!hand.why, title: hand.why ?? undefined }] : []),
+    ...(hand && handOffered(f) ? [{ label: 'Hand to an agent', onClick: hand.open, disabled: !!hand.why, title: hand.why ?? undefined }] : []),
     ...(triage ? TRIAGE.filter((t) => accept || t.to !== 'story').map((t) => ({ label: t.label, onClick: () => triage(t.to), disabled: !!why, title: why ?? undefined })) : []),
   ]
   return (
@@ -370,7 +370,7 @@ export function Inbox() {
               )}
               <ul className="divide-y divide-line border-t border-line">
                 {refine.map((f) => (
-                  <Row key={f.id} f={f} picked={group.includes(f.id)} onPick={canEdit ? () => setGroup((g) => (g.includes(f.id) ? g.filter((y) => y !== f.id) : [...g, f.id])) : undefined}
+                  <Row key={f.id} f={f} picked={group.includes(f.id)} hand={{ why: handWhy, open: () => setHanding(f) }} onPick={canEdit ? () => setGroup((g) => (g.includes(f.id) ? g.filter((y) => y !== f.id) : [...g, f.id])) : undefined}
                     extra={<span className="flex gap-2">
                       {canEdit && <Button size="sm" disabled={!!win} title={win ?? undefined} onClick={() => setRefining(f)}>Refine</Button>}
                       <Button size="sm" disabled={!!win} title={win ?? undefined} onClick={() => void say(s.run('inbox.triage', { id: f.id, to: 'backlog' }))}>To the backlog</Button>

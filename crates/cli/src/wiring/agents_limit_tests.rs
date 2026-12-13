@@ -64,9 +64,11 @@ fn writes(f: &Fx) -> Vec<(String, String)> {
     let all = block_on(f.store.writes_since(Position::START))
         .expect("ready")
         .expect("writes");
+    // the acceptance of the role cards is the fixture's, not a write of the action under test
     let ids = all
         .into_iter()
-        .map(|(_, w)| (w.record.category, w.record.id));
+        .map(|(_, w)| (w.record.category, w.record.id))
+        .filter(|(c, _)| c != "card");
     ids.collect()
 }
 
@@ -356,7 +358,7 @@ fn the_launch_settings_gain_the_status_line_and_nothing_else_row_18() {
     let dir = std::env::temp_dir().join(format!("anvil-wf-{}", std::process::id()));
     let store = std::path::Path::new("/st/s.db");
     let (_, file) =
-        super::super::session::write_files(&dir, "s-1", "tok", store, true, &[]).unwrap();
+        super::super::session::write_files(&dir, "s-1", "tok", store, true, &[], &[]).unwrap();
     let got: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let exe = std::env::current_exe().unwrap().display().to_string();
@@ -375,9 +377,10 @@ fn the_launch_settings_gain_the_status_line_and_nothing_else_row_18() {
 fn the_allow_rules_land_in_the_settings_and_match_the_mcp_tool_names() {
     let dir = std::env::temp_dir().join(format!("anvil-allow-{}", std::process::id()));
     let store = std::path::Path::new("/st/s.db");
-    let rules = anvil_agents::setup::allow_rules();
+    let card = anvil_agents::card::card_of("setup", "").unwrap();
+    let rules = anvil_agents::card::allow_rules(card);
     let (mcp, file) =
-        super::super::session::write_files(&dir, "s-1", "tok", store, false, &rules).unwrap();
+        super::super::session::write_files(&dir, "s-1", "tok", store, false, &rules, &[]).unwrap();
     let read = |f| -> serde_json::Value {
         serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap()
     };
@@ -389,11 +392,33 @@ fn the_allow_rules_land_in_the_settings_and_match_the_mcp_tool_names() {
         .keys()
         .next()
         .unwrap();
-    for a in anvil_agents::setup::ALLOWED {
+    for a in card.actions {
         let want = format!("mcp__{server}__{}", crate::mcp::tools::tool_name(a));
         assert!(rules.contains(&want), "{want}");
     }
-    assert_eq!(rules.len(), anvil_agents::setup::ALLOWED.len());
+    assert_eq!(rules.len(), 5);
+}
+
+// CTDD: RG-192-3
+#[test]
+fn the_deny_rules_land_in_the_settings_beside_the_allow_rules_and_only_when_given() {
+    let dir = std::env::temp_dir().join(format!("anvil-deny-{}", std::process::id()));
+    let store = std::path::Path::new("/st/s.db");
+    let allow = vec!["mcp__anvil__agents_report".to_string()];
+    let deny = vec!["Bash(gh:*)".to_string(), "Bash(anvil:*)".to_string()];
+    let read = |f: std::path::PathBuf| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap()
+    };
+    let (_, file) =
+        super::super::session::write_files(&dir, "s-1", "tok", store, false, &allow, &deny)
+            .unwrap();
+    assert_eq!(
+        read(file)["permissions"],
+        json!({"allow": allow, "deny": ["Bash(gh:*)", "Bash(anvil:*)"]})
+    );
+    let (_, file) =
+        super::super::session::write_files(&dir, "s-2", "tok", store, false, &allow, &[]).unwrap();
+    assert_eq!(read(file)["permissions"], json!({"allow": allow}));
 }
 
 #[test]

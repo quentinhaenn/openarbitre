@@ -34,7 +34,63 @@ pub fn git(dir: &std::path::Path, args: &[&str]) {
     assert!(out.status.success(), "{args:?}: {out:?}");
 }
 
-pub fn ctx(tag: &str) -> Ctx {
+/// The pilot's acceptance of a card for `project`, as `agents.card.accept` records it
+/// (ST-192 RG-192-9): the fields of `agents/card/<scoped(project, role)>`.
+/// The card stamp a session of `role` carries when launched with the current card.
+pub fn stamp_of(role: &str) -> String {
+    anvil_agents::card::card_of(role, "p")
+        .map(anvil_agents::card::digest)
+        .unwrap_or_default()
+}
+
+pub fn plant_card(store: &std::path::Path, project: &str, role: &str, digest: &str) {
+    use anvil_agents::key::scoped;
+    let s = SqliteStore::open(store, &Options::default()).unwrap();
+    let record = RecordId {
+        module: "agents".into(),
+        category: "card".into(),
+        id: scoped(project, role),
+    };
+    let fields = [
+        ("project", project),
+        ("role", role),
+        ("digest", digest),
+        ("at", "1"),
+    ];
+    let lcs: Vec<LocalChange> = fields
+        .iter()
+        .map(|(k, v)| LocalChange {
+            record: record.clone(),
+            change: Change::field(k, v.as_bytes()),
+            author: Author::System,
+        })
+        .collect();
+    ready(s.apply_local(NOW, &lcs)).expect("plant card");
+}
+
+/// Every card accepted for `project` (the current digests).
+pub fn accept_cards(store: &std::path::Path, project: &str) {
+    for c in &anvil_agents::card::CARDS {
+        plant_card(store, project, c.role, &anvil_agents::card::digest(c));
+    }
+}
+
+/// The latest text of `field` of the record `agents/<category>/<id>`, `None` when never written.
+pub fn field_of(store: &std::path::Path, category: &str, id: &str, field: &str) -> Option<String> {
+    snapshot(store).0.iter().rev().find_map(|(_, w)| {
+        let same =
+            w.record.module == "agents" && w.record.category == category && w.record.id == id;
+        match (&w.change, same) {
+            (Change::Field { name, value }, true) if name.0 == field => {
+                Some(String::from_utf8_lossy(&value.0).into_owned())
+            }
+            _ => None,
+        }
+    })
+}
+
+/// `ctx` with no card accepted: for the tests of the gate itself.
+pub fn ctx_bare(tag: &str) -> Ctx {
     let home = tmp(tag);
     let copy = home.join("copy dir");
     std::fs::create_dir_all(&copy).unwrap();
@@ -52,6 +108,34 @@ pub fn ctx(tag: &str) -> Ctx {
     };
     assert_eq!(c.go(&["module", "enable", "--module", "agents"]).0, 0);
     c
+}
+
+/// `ctx_bare` with the cards accepted for the test project `p` and for `unassigned`.
+pub fn ctx(tag: &str) -> Ctx {
+    let c = ctx_bare(tag);
+    accept_cards(&c.store, "p");
+    accept_cards(&c.store, "unassigned");
+    c
+}
+
+/// The token of `session`: read from the settings file the launch passed (`--settings`), the
+/// only place the identity is left once the launch env carries none (ST-192 RG-192-19).
+pub fn settings_token(argv_log: &str, session: &str) -> String {
+    let line = argv_log
+        .lines()
+        .find(|l| l.contains(&format!("--name an-{session} ")))
+        .unwrap_or_else(|| panic!("no launch line for {session}: {argv_log}"));
+    let words: Vec<&str> = line.split(' ').collect();
+    let at = words
+        .iter()
+        .position(|w| *w == "--settings")
+        .expect("--settings");
+    let text = std::fs::read_to_string(words[at + 1]).expect("settings file");
+    let v: Json = serde_json::from_str(&text).unwrap();
+    v["env"]["ANVIL_SESSION_TOKEN"]
+        .as_str()
+        .expect("token")
+        .to_string()
 }
 
 impl Ctx {

@@ -397,14 +397,21 @@ fn seed_session(f: &Fx, id: &str, role: &str) {
         category: "session".into(),
         id: id.into(),
     };
-    let changes: Vec<LocalChange> = [("digest", digest.as_str()), ("role", role)]
-        .iter()
-        .map(|(k, v)| LocalChange {
-            record: record.clone(),
-            change: Change::field(k, v.as_bytes()),
-            author: Author::System,
-        })
-        .collect();
+    let stamp = anvil_agents::card::card_of(role, "")
+        .map(anvil_agents::card::digest)
+        .unwrap_or_default();
+    let changes: Vec<LocalChange> = [
+        ("digest", digest.as_str()),
+        ("role", role),
+        ("card", stamp.as_str()),
+    ]
+    .iter()
+    .map(|(k, v)| LocalChange {
+        record: record.clone(),
+        change: Change::field(k, v.as_bytes()),
+        author: Author::System,
+    })
+    .collect();
     store::block_on(f.store.apply_local(1_000, &changes))
         .expect("poll")
         .expect("session record");

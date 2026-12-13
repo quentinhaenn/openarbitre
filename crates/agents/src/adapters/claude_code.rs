@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use crate::card::Mode;
+
 use crate::launcher::{
     Capability, LaunchError, LaunchSpec, Launcher, Observation, Read as Answer, ReadError, Resumed,
 };
@@ -53,7 +55,10 @@ pub fn inherited_to_remove(vars: &[(&str, &str)]) -> Vec<String> {
         .filter(|k| {
             let up = k.to_uppercase();
             !KEEP.contains(&up.as_str())
-                && (MARKS.iter().any(|m| up.contains(m)) || up.ends_with("_KEY"))
+                && (MARKS.iter().any(|m| up.contains(m))
+                    || up.ends_with("_KEY")
+                    // a session id lives in the files only: the daemon keeps what it inherits (ST-192 D-6)
+                    || up == "ANVIL_SESSION")
         })
         .map(String::from)
         .collect()
@@ -106,12 +111,10 @@ pub fn launch_args(spec: &LaunchSpec) -> Vec<String> {
         ]
         .map(String::from),
     );
-    // a confined (setup) session has no UI to answer a prompt: unlisted tools are refused (ST-96)
     a.push(
-        if spec.tools.is_some() {
-            "dontAsk"
-        } else {
-            "default"
+        match spec.mode {
+            Mode::Auto => "auto",
+            Mode::DontAsk => "dontAsk",
         }
         .into(),
     );
@@ -376,8 +379,7 @@ impl Launcher for ClaudeCode {
         let mut cmd = Command::new(&self.bin);
         scrub(&mut cmd)
             .args(launch_args(&spec))
-            .current_dir(&spec.copy)
-            .envs(spec.env.iter().cloned());
+            .current_dir(&spec.copy);
         let (stdout, short) = match run(cmd, LAUNCH_TIMEOUT) {
             Ran::Done {
                 ok: true, stdout, ..

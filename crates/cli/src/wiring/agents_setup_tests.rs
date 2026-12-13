@@ -28,8 +28,10 @@ fn fixture(tag: &str) -> F {
     let sim = SimLauncher::new();
     let sim_repo = SimRepo::default();
     sim_repo.add(&repo, "main", "h1");
+    let store = crate::store::open(&dir.join("s.db")).expect("store");
+    super::super::chantier::tests::accept_cards(&store, &["p", "unassigned"]);
     F {
-        store: crate::store::open(&dir.join("s.db")).expect("store"),
+        store,
         agents: Agents::new(sim_repo, SimForge::default())
             .with_data(dir.join("data"))
             .with_launcher(sim.clone()),
@@ -231,7 +233,7 @@ fn a_trusted_start_launches_one_confined_session_of_role_setup() {
     assert_eq!(launched[0].tools.as_deref(), Some("Read,Grep,Glob"));
     let settings = std::fs::read_to_string(&launched[0].settings_file).unwrap();
     let settings: serde_json::Value = serde_json::from_str(&settings).unwrap();
-    let want = anvil_agents::setup::allow_rules();
+    let want = anvil_agents::card::allow_rules(anvil_agents::card::card_of("setup", "").unwrap());
     assert_eq!(settings["permissions"], serde_json::json!({"allow": want}));
     assert!(
         launched[0]
@@ -1050,7 +1052,7 @@ fn the_dispatch_joins_the_declared_repositories_of_the_project() {
 }
 
 #[test]
-fn a_session_of_another_role_gets_settings_without_permissions() {
+fn a_session_of_another_role_gets_its_cards_permissions() {
     let f = fixture("plain-settings");
     let kv = [
         ("chantier", "c1"),
@@ -1060,7 +1062,16 @@ fn a_session_of_another_role_gets_settings_without_permissions() {
     f.call("agents.session.launch", &kv).unwrap();
     let spec = f.sim.launched().pop().unwrap();
     let text = std::fs::read_to_string(&spec.settings_file).unwrap();
-    assert!(!text.contains("permissions"), "{text}");
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let sw = anvil_agents::card::card_of("story-writer", "").unwrap();
+    assert_eq!(
+        v["permissions"]["allow"],
+        serde_json::json!(anvil_agents::card::allow_rules(sw))
+    );
+    assert_eq!(
+        v["permissions"]["deny"],
+        serde_json::json!(anvil_agents::card::deny_rules(sw))
+    );
     assert_eq!(spec.tools, None);
 }
 
@@ -1083,4 +1094,22 @@ fn setup_stays_sonnet_whatever_the_tiers() {
     let id = txt(&out, "session");
     assert_eq!(f.field("session", &id, "model_source"), "role");
     assert_eq!(f.field("session", &id, "tier"), "");
+}
+
+// CTDD: RG-192-10
+#[test]
+fn a_setup_launch_reads_the_acceptance_of_unassigned_not_of_its_project() {
+    let f = fixture("card-setup");
+    f.trust(&f.repo, "yes").unwrap();
+    super::super::chantier::tests::stale_card(&f.store, "unassigned", "setup");
+    let e = f.start().unwrap_err();
+    assert_eq!(e.id(), "permissions_not_accepted");
+    assert!(
+        e.message()
+            .contains("the setup permissions are not accepted for project unassigned:"),
+        "{}",
+        e.message()
+    );
+    assert!(f.sim.launched().is_empty());
+    assert!(f.ids("setup").is_empty(), "nothing left behind");
 }

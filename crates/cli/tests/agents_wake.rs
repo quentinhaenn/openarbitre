@@ -115,13 +115,7 @@ impl Fx {
     }
 
     fn token_of(&self, session: &str) -> String {
-        let log = self.log("env.log");
-        let line = log.lines().find(|l| l.starts_with(&format!("{session} ")));
-        line.expect("an env line")
-            .split(' ')
-            .nth(1)
-            .unwrap()
-            .to_string()
+        settings_token(&self.log("argv.log"), session)
     }
 
     /// What the tool lists: `(id, name, extra JSON fields)`.
@@ -200,7 +194,8 @@ fn a_session_resumes_only_its_own_chantiers_sessions_row_30() {
         &["agents", "session", "resume", "--id", &a],
         &[("ANVIL_SESSION", &b), ("ANVIL_SESSION_TOKEN", &token)],
     );
-    assert_eq!((code, failure(&d).2.as_str()), (1, "resume_not_allowed"));
+    // ST-192: only the orchestrator card lists `agents.session.resume`; a story-writer is refused first (was `resume_not_allowed`)
+    assert_eq!((code, failure(&d).2.as_str()), (1, "role_forbidden"));
     assert_eq!(f.log("resume.log"), "");
     // the pilot may
     let d = f.ok(&["agents", "session", "resume", "--id", &a]);
