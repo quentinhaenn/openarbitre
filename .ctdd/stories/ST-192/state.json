@@ -1,9 +1,9 @@
 {
-  "feature": "ST-192 — Role cards: what each agent role may see and do",
+  "feature": "ST-192 \u2014 Role cards: what each agent role may see and do",
   "started_at": "2026-12-13T00:00:00+00:00",
   "source": "pilot decisions D-1..D-3, component interaction pass (2026-12-13)",
   "cycle": "full",
-  "current_phase": 2,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
@@ -28,13 +28,15 @@
       "validated": "2026-12-13 (pilot, chat; Q-1 amended: deny gh, prs_list)"
     },
     "4_devil_advocate": {
-      "status": "in_progress"
+      "status": "done",
+      "file": ".ctdd/stories/ST-192/05_da_review.md",
+      "note": "findings applied to the sheet, decisions D-4..D-10 (orchestrator, to confirm)"
     },
     "5_plan": {
       "status": "validated",
       "file": ".ctdd/stories/ST-192/01_story.md",
       "zones": ".ctdd/stories/ST-192/zones.toml",
-      "note": "one PR, T-1..T-9",
+      "note": "two PRs: PR 1 T-0..T-7 + T-9, PR 2 T-8 + T-10",
       "validated": "2026-12-13 (pilot, chat; Q-1 amended: deny gh, prs_list)"
     },
     "6_skeleton": {
@@ -48,17 +50,25 @@
     }
   },
   "tasks": {
+    "T-0": {
+      "status": "todo",
+      "note": "fixtures, story session"
+    },
     "T-1": {
       "status": "todo",
-      "note": "card.rs skeleton (tests-first)"
+      "note": "card.rs skeleton (story session)"
     },
     "T-2": {
       "status": "todo",
-      "note": "card tests (tests-first)"
+      "note": "card tests (story session)"
     },
     "T-3": {
       "status": "todo",
       "note": "mode in the launch (tests-first)"
+    },
+    "T-3b": {
+      "status": "todo",
+      "note": "no identity in launch env (tests-first)"
     },
     "T-4": {
       "status": "todo",
@@ -70,19 +80,23 @@
     },
     "T-6": {
       "status": "todo",
-      "note": "dispatch and tools/list (tests-first)"
+      "note": "dispatch, tools/list, stamp (tests-first)"
     },
     "T-7": {
       "status": "todo",
       "note": "migration of setup and triage"
     },
-    "T-8": {
-      "status": "todo",
-      "note": "interface, Settings cards"
-    },
     "T-9": {
       "status": "todo",
-      "note": "contract, law tags, live test"
+      "note": "contract, law tags (story session)"
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "PR 2 interface"
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "PR 2 live test (story session)"
     }
   },
   "ddd_zone": "full"
