@@ -7,14 +7,14 @@ Each story is built twice from the same commit of `main`: once through the Anvil
 | | Anvil arm | Engineer arm |
 |---|---|---|
 | Who drives | the C-TDD cycle (sheet, devil's advocate, red tests, fresh coder), pilot arbitrates | the pilot, prompting Claude Code |
-| Instructions | the repository's `AGENTS.md` | `AGENTS.engineer.md` (below): the pilot's engineering rules, no C-TDD cycle, no role split |
+| Instructions | the repository's `AGENTS.md` | `AGENTS.engineer.md` (`docs/experiments/AGENTS.engineer.md`): the pilot's engineering rules, no C-TDD cycle, no role split |
 | Tools | Anvil (`kg`, `code`, `law`, `diff`), its store, its MCP, the cycle skills | Claude Code with no skills (`--disable-slash-commands`) and no MCP (`--strict-mcp-config`); the user's global CLAUDE.md and plugins stay, as in daily work |
-| Repository | its own fresh clone | its own fresh clone, with `.ctdd/` and `.claude/` deleted, `AGENTS.md` replaced by `AGENTS.engineer.md`, no Anvil store |
+| Repository | a worktree of the pilot's checkout, fresh session | its own fresh clone outside the checkout (no project memory), with `.ctdd/` and `.claude/` deleted, `AGENTS.md` replaced by `AGENTS.engineer.md`, no Anvil store |
 | Branch | `exp/<story>-anvil` | `exp/<story>-engineer` |
 
 The engineer arm may build and run `anvil` only as the product under change (its tests, the command the story is about), never as a navigation or knowledge tool: the code graph and the knowledge graph are what the Anvil arm brings.
 
-Both clones start at the same commit of `main`, in separate directories; neither fetches the other's branch. `laws/` stays in both: it is product source (E-1 is about it).
+Both arms start at the same commit of `main`, in separate directories; neither reads the other's branch. `laws/` stays in both: it is product source (E-1 is about it).
 
 ### `AGENTS.engineer.md`
 
