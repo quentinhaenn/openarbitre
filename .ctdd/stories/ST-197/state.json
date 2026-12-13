@@ -110,16 +110,18 @@
       "pr": 2
     },
     "T-14": {
-      "status": "in_progress",
-      "note": "skeleton + red tests: SqliteStore::backup_to, crate::backup, anvil.store.backup; serve wiring left to the coder",
+      "status": "done",
+      "note": "backup_to (VACUUM INTO), crate::backup, anvil.store.backup, serve start copy; green",
       "pr": 3,
-      "started": "2026-12-13T12:00:00+00:00"
+      "started": "2026-12-13T12:00:00+00:00",
+      "at": "2026-12-13T11:04:17+00:00"
     },
     "T-15": {
-      "status": "in_progress",
-      "note": "skeleton + red tests: Chantier::last_submitter, close_merged, with_close hook; prs.merge head_ref value left to the coder",
+      "status": "done",
+      "note": "last_submitter, close_merged and with_close hook, prs.merge head_ref; green",
       "pr": 3,
-      "started": "2026-12-13T12:00:00+00:00"
+      "started": "2026-12-13T12:00:00+00:00",
+      "at": "2026-12-13T11:04:17+00:00"
     },
     "T-16": {
       "status": "todo",

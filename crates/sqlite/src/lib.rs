@@ -224,8 +224,15 @@ pub enum BackupError {
 impl SqliteStore {
     /// Consistent copy of the store at `path` (`VACUUM INTO`, works on a store in use); refuses an
     /// existing file. ST-197 RG-197-14.
-    pub fn backup_to(&self, _path: &Path) -> Result<(), BackupError> {
-        todo!("ST-197 T-14: VACUUM INTO, Exists when the file is there")
+    pub fn backup_to(&self, path: &Path) -> Result<(), BackupError> {
+        if path.exists() {
+            return Err(BackupError::Exists);
+        }
+        self.conn
+            .borrow()
+            .execute("VACUUM INTO ?1", [path.to_string_lossy()])
+            .map(|_| ())
+            .map_err(|e| BackupError::Failed(e.to_string()))
     }
 }
 

@@ -618,6 +618,7 @@ impl Prs {
             ("environment", Value::Str(env.into())),
             ("locator", Value::Str(locator.into())),
             ("merge_sha", Value::Str(merge_sha)),
+            ("head_ref", Value::Str(pr.head_ref.clone())),
             ("recorded", Value::Bool(recorded)),
             ("decision_check", Value::Str(check.into())),
         ]))

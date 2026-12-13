@@ -4,7 +4,7 @@
 use anvil_core::{ActionDescriptor, ActionError, Value};
 
 use super::memory::{pilot, word};
-use super::{Env, action};
+use super::{Env, action, object};
 
 pub const NAME: &str = "anvil.store.backup";
 
@@ -17,8 +17,9 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ))]
 }
 
-pub fn execute(_input: Value, _env: &Env<'_>) -> Result<Value, ActionError> {
-    todo!("ST-197 T-14: crate::backup::backup(env.store, day_of(env.clock.now()))")
+pub fn execute(_input: Value, env: &Env<'_>) -> Result<Value, ActionError> {
+    let path = crate::backup::backup(env.store, crate::backup::day_of(env.clock.now()))?;
+    Ok(object([("path", Value::Str(path.display().to_string()))]))
 }
 
 #[cfg(test)]

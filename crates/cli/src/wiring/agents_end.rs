@@ -15,7 +15,7 @@ use anvil_agents::resource::{
 use anvil_core::{Author, Clock, ForgeKind, ForgeState, PortError, ProjectRef, Repo};
 use anvil_sqlite::SqliteStore;
 
-use super::chantier::{CAT, Stored, close_item, load, read_stored, write_stored};
+use super::chantier::{CAT, Stored, close_item, load, load_of, read_stored, write_stored};
 use super::session::{Rec, lock, recs};
 use super::*;
 
@@ -526,11 +526,11 @@ impl<R: Repo> Agents<R> {
         let st = match abandon {
             Some(end) => {
                 st.rec.live().map_err(to_error)?;
-                self.settle_end(ctx, st, end).await?
+                settle_end(ctx, st, end).await?
             }
             None if st.rec.end == End::None => {
                 let end = self.ended_state(&st).await.map_err(to_error)?;
-                self.settle_end(ctx, st, end).await?
+                settle_end(ctx, st, end).await?
             }
             None => st,
         };
@@ -565,28 +565,6 @@ impl<R: Repo> Agents<R> {
                 None => "the review is not merged".to_string(),
             };
             not(why)
-        })
-    }
-
-    /// Writes the final state and closes the open decision item in one batch.
-    async fn settle_end<S: Store>(
-        &self,
-        ctx: &Context<'_, S>,
-        st: Stored,
-        end: End,
-    ) -> Result<Stored, ActionError> {
-        let by = ctx.principal.session().unwrap_or("pilot").to_string();
-        let next = st.rec.finish(end, &by, ctx.clock.now());
-        let (items, _) = ctx.store.items().await.map_err(map_store)?;
-        let ops = close_item(&items, &st.decision);
-        let mut fields = next.fields();
-        fields.push(("decision", String::new()));
-        fields.push(("ended_at", ctx.clock.now().to_string()));
-        pilot::write(ctx, &record(CAT, &st.key, fields), &ops).await?;
-        Ok(Stored {
-            rec: next,
-            decision: String::new(),
-            ..st
         })
     }
 
@@ -745,9 +723,29 @@ impl<R: Repo> Agents<R> {
     }
 }
 
+/// Writes the final state and closes the open decision item in one batch.
+async fn settle_end<S: Store>(
+    ctx: &Context<'_, S>,
+    st: Stored,
+    end: End,
+) -> Result<Stored, ActionError> {
+    let by = ctx.principal.session().unwrap_or("pilot").to_string();
+    let next = st.rec.finish(end, &by, ctx.clock.now());
+    let (items, _) = ctx.store.items().await.map_err(map_store)?;
+    let ops = close_item(&items, &st.decision);
+    let mut fields = next.fields();
+    fields.push(("decision", String::new()));
+    fields.push(("ended_at", ctx.clock.now().to_string()));
+    pilot::write(ctx, &record(CAT, &st.key, fields), &ops).await?;
+    Ok(Stored {
+        rec: next,
+        decision: String::new(),
+        ..st
+    })
+}
+
 /// What a merge did to the work item of its head branch (ST-197 RG-197-13).
 #[derive(Debug, Clone, PartialEq, Eq)]
-#[allow(dead_code)] // skeleton: `with_close` uses it (T-15), then drop the allows
 pub(crate) enum Closed {
     /// No work item matched, or it was already ended.
     Nothing,
@@ -761,35 +759,86 @@ pub(crate) enum Closed {
 
 impl Closed {
     /// `close_not_ready` or `close_failed`, the warning the merge output carries.
-    #[allow(dead_code)]
     pub(crate) fn warning(&self) -> Option<&'static str> {
-        todo!("ST-197 T-15")
+        match self {
+            Closed::NotReady(_) => Some("close_not_ready"),
+            Closed::Failed(_) => Some("close_failed"),
+            Closed::Nothing | Closed::Ended(_) => None,
+        }
     }
 }
 
 /// Ends the work item whose last `submitted` entry was made by the session whose branch is
 /// `head_ref`, when `Chantier::gate` passes: the final state only, no git write, no cleanup
 /// pass (that stays `agents.chantier.end`). Same lock as `end_run` (`data`).
-#[allow(dead_code)]
 pub(crate) async fn close_merged<S: Store>(
-    _ctx: &Context<'_, S>,
-    _data: &Path,
-    _head_ref: &str,
+    ctx: &Context<'_, S>,
+    data: &Path,
+    head_ref: &str,
 ) -> Closed {
-    todo!("ST-197 T-15")
+    if head_ref.is_empty() {
+        return Closed::Nothing;
+    }
+    let Ok(all) = recs(&ctx.store).await else {
+        return Closed::Failed(String::new());
+    };
+    let Some(rec) = all.into_iter().find(|r| r.branch == head_ref) else {
+        return Closed::Nothing;
+    };
+    let Ok(_lock) = lock(data) else {
+        return Closed::Failed(rec.chantier);
+    };
+    let reg = scope::Registry(ctx.projects);
+    let Ok(Some(st)) = load_of(&ctx.store, &reg, &rec.repo, &rec.chantier).await else {
+        return Closed::Failed(rec.chantier);
+    };
+    if st.rec.end != End::None || st.rec.last_submitter() != Some(rec.id.as_str()) {
+        return Closed::Nothing;
+    }
+    if st.rec.gate(&rec.chantier).is_err() {
+        return Closed::NotReady(rec.chantier);
+    }
+    match settle_end(ctx, st, End::Ended).await {
+        Ok(_) => Closed::Ended(rec.chantier),
+        Err(_) => Closed::Failed(rec.chantier),
+    }
 }
 
 /// After `prs.merge` (the `with_triage` pattern in `call::execute`): reads `head_ref` of the
 /// output, runs `close_merged`, adds `warnings` when there is one. Any other action, a failed
 /// merge or an output without `head_ref` passes through.
 pub(crate) fn with_close(
-    _name: &str,
-    r: crate::cli::Outcome,
-    _store: &SqliteStore,
-    _author: Author,
-    _clock: &dyn Clock,
-    _projects: &[ProjectRef],
+    name: &str,
+    mut r: crate::cli::Outcome,
+    store: &SqliteStore,
+    author: Author,
+    clock: &dyn Clock,
+    projects: &[ProjectRef],
 ) -> crate::cli::Outcome {
+    if name != "prs.merge" {
+        return r;
+    }
+    let Ok(Value::Object(out)) = &r else {
+        return r;
+    };
+    let Some(Value::Str(head)) = out.get("head_ref") else {
+        return r;
+    };
+    let head = head.clone();
+    let ctx = Context {
+        author,
+        clock,
+        store: ModuleStore::new(store, "agents", author, clock),
+        ai: None,
+        principal: anvil_core::Principal::Pilot,
+        projects,
+    };
+    let data = exec::data_dir(store.path());
+    let closed = crate::store::block_on(close_merged(&ctx, &data, &head))
+        .unwrap_or(Closed::Failed(String::new()));
+    if let (Some(w), Ok(Value::Object(o))) = (closed.warning(), &mut r) {
+        o.insert("warnings".into(), Value::List(vec![Value::Str(w.into())]));
+    }
     r
 }
 

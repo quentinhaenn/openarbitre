@@ -213,7 +213,13 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
     }
     // Never created by `serve` (P-12).
     match store::open_existing(&path) {
-        Ok(Some(_)) => {}
+        Ok(Some(store)) => {
+            // Daily copy (RG-197-14); a failure is printed, never fails the start.
+            let now = anvil_core::Clock::now(&crate::clock::SystemClock);
+            if let Err(e) = crate::backup::at_start(&store, now) {
+                eprintln!("backup: {}", e.message());
+            }
+        }
         Ok(None) => {
             let msg = format!(
                 "no store at {}: run any anvil command once to create it",
