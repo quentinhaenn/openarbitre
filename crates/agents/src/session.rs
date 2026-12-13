@@ -126,6 +126,8 @@ pub enum Alert {
     /// The conversation ended on a usage-limit rejection (ST-43 RG-ST43-3.2); the stored text
     /// adds the lift time.
     LimitHit,
+    /// The turn ended with nothing handed back (ST-194).
+    EndedWithoutReturn,
 }
 
 impl Alert {
@@ -138,6 +140,7 @@ impl Alert {
             Alert::ReplyUndelivered => "reply not delivered",
             Alert::ReplyFailed => "reply failed",
             Alert::LimitHit => "limit hit",
+            Alert::EndedWithoutReturn => "ended without returning",
         }
     }
 }
@@ -149,6 +152,17 @@ pub fn alert_transition(prev: Option<State>, new: State) -> Option<Alert> {
         State::NotFound if prev != Some(new) => Some(Alert::NotFound),
         _ => None,
     }
+}
+
+/// ST-194: an idle session ended its turn with nothing returned (no submit, gesture or report);
+/// a confined role or an orchestrator never raises it.
+pub fn ended_without_return(
+    _state: State,
+    _confined: bool,
+    _orchestrator: bool,
+    _returned: bool,
+) -> bool {
+    false // skeleton
 }
 
 /// A refusal of a start: stable error id and message.

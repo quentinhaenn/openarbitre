@@ -20,8 +20,8 @@ use anvil_agents::role::{
 use anvil_agents::router::{self, Tiers};
 use anvil_agents::session::{
     Alert, Identity, State, T_READ_SECS, Tracked, Update, branch_name, check_cap, check_start,
-    copy_path, identify, launch_message, plan_poll, scoped_copy_path, state_now, valid_name,
-    watched_rules,
+    copy_path, ended_without_return, identify, launch_message, plan_poll, scoped_copy_path,
+    state_now, valid_name, watched_rules,
 };
 use anvil_agents::settings::SessionSettings;
 use anvil_agents::setup;
@@ -1203,6 +1203,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let limits = super::limit::open_limits(&ctx.store).await?;
         let now = ctx.clock.now();
         let ask_of = asks(&super::waiting(&ctx.store).await?);
+        let returned = returned_ids(&ctx.store).await?;
         let rows = recs_now(&ctx.store, &data, now)
             .await?
             .into_iter()
@@ -1217,7 +1218,17 @@ impl<R: anvil_core::Repo> Agents<R> {
                     .iter()
                     .map(|w| Value::Str(format!("{}: {}", w.rule, w.reason)))
                     .collect();
-                let alert = alert_word(state);
+                let ended = ended_without_return(
+                    state,
+                    triage::confined(&r.role).is_some(),
+                    !r.orchestrates.is_empty(),
+                    returned.contains(&r.id),
+                );
+                let alert = if ended {
+                    Alert::EndedWithoutReturn.as_str()
+                } else {
+                    alert_word(state)
+                };
                 let text = |v: &str| Value::Str(v.into());
                 let mut row = vec![
                     ("id", text(&r.id)),
@@ -1518,6 +1529,14 @@ struct Reserved {
     base: String,
     sandbox: bool,
     parent: String,
+}
+
+/// Sessions that handed something back since launch: a `submitted` entry of their work item,
+/// a gesture they deposited, a report (ST-194 T-2).
+async fn returned_ids<S: Store>(
+    _view: &ModuleStore<'_, S>,
+) -> Result<std::collections::BTreeSet<String>, ActionError> {
+    Ok(Default::default()) // skeleton
 }
 
 /// The alert a state shows in a listing, else empty.

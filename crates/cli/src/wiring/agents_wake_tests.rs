@@ -1301,3 +1301,6 @@ fn an_orchestrator_is_reached_even_when_the_submitter_is_gone_and_nobody_means_n
 
 #[path = "agents_shown_tests.rs"]
 mod shown_tests;
+
+#[path = "agents_ended_tests.rs"]
+mod ended_tests;
