@@ -12,7 +12,8 @@ use anvil_agents::resource::{
     CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, copy_verdict,
     release_pass, same_path, scoped_chantier_of_path, session_verdict, space,
 };
-use anvil_core::{ForgeKind, ForgeState, PortError, Repo};
+use anvil_core::{Author, Clock, ForgeKind, ForgeState, PortError, ProjectRef, Repo};
+use anvil_sqlite::SqliteStore;
 
 use super::chantier::{CAT, Stored, close_item, load, read_stored, write_stored};
 use super::session::{Rec, lock, recs};
@@ -744,6 +745,54 @@ impl<R: Repo> Agents<R> {
     }
 }
 
+/// What a merge did to the work item of its head branch (ST-197 RG-197-13).
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(dead_code)] // skeleton: `with_close` uses it (T-15), then drop the allows
+pub(crate) enum Closed {
+    /// No work item matched, or it was already ended.
+    Nothing,
+    /// The work item (its name) is now `ended`.
+    Ended(String),
+    /// Matched, but a phase is not validated: unchanged.
+    NotReady(String),
+    /// Matched and ready, but the write failed: unchanged.
+    Failed(String),
+}
+
+impl Closed {
+    /// `close_not_ready` or `close_failed`, the warning the merge output carries.
+    #[allow(dead_code)]
+    pub(crate) fn warning(&self) -> Option<&'static str> {
+        todo!("ST-197 T-15")
+    }
+}
+
+/// Ends the work item whose last `submitted` entry was made by the session whose branch is
+/// `head_ref`, when `Chantier::gate` passes: the final state only, no git write, no cleanup
+/// pass (that stays `agents.chantier.end`). Same lock as `end_run` (`data`).
+#[allow(dead_code)]
+pub(crate) async fn close_merged<S: Store>(
+    _ctx: &Context<'_, S>,
+    _data: &Path,
+    _head_ref: &str,
+) -> Closed {
+    todo!("ST-197 T-15")
+}
+
+/// After `prs.merge` (the `with_triage` pattern in `call::execute`): reads `head_ref` of the
+/// output, runs `close_merged`, adds `warnings` when there is one. Any other action, a failed
+/// merge or an output without `head_ref` passes through.
+pub(crate) fn with_close(
+    _name: &str,
+    r: crate::cli::Outcome,
+    _store: &SqliteStore,
+    _author: Author,
+    _clock: &dyn Clock,
+    _projects: &[ProjectRef],
+) -> crate::cli::Outcome {
+    r
+}
+
 fn unknown() -> ActionError {
     to_error(Refusal::new(
         anvil_agents::refusal::CHANTIER_UNKNOWN,
@@ -768,6 +817,10 @@ fn report(name: &str, st: &Stored, out: &Outcome) -> Output {
 #[cfg(test)]
 #[path = "agents_end_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "agents_end_close_tests.rs"]
+mod close_tests;
 
 #[cfg(test)]
 #[path = "agents_end_real_tests.rs"]

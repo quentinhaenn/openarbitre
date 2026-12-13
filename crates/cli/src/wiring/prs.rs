@@ -871,6 +871,18 @@ impl<S: Store> Module<S> for Prs {
                         true,
                         string(None),
                     ),
+                    prop(
+                        "head_ref",
+                        "Head branch of the merged pull request.",
+                        false,
+                        string(None),
+                    ),
+                    prop(
+                        "warnings",
+                        "close_not_ready or close_failed: the work item of the branch was not ended.",
+                        false,
+                        list(string(None)),
+                    ),
                 ],
             )),
         ]

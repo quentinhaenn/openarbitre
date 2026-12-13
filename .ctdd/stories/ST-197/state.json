@@ -28,7 +28,8 @@
       "note": "four PRs, merge order PR 3, PR 1, PR 2, PR 4"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "in_progress",
+      "note": "PR 3 skeleton and red tests written; PR 1, PR 2, PR 4 not started"
     },
     "7_implementation": {
       "status": "pending"
@@ -109,18 +110,20 @@
       "pr": 2
     },
     "T-14": {
-      "status": "todo",
-      "note": "backup (TF)",
-      "pr": 3
+      "status": "in_progress",
+      "note": "skeleton + red tests: SqliteStore::backup_to, crate::backup, anvil.store.backup; serve wiring left to the coder",
+      "pr": 3,
+      "started": "2026-12-13T12:00:00+00:00"
     },
     "T-15": {
-      "status": "todo",
-      "note": "close at merge (TF)",
-      "pr": 3
+      "status": "in_progress",
+      "note": "skeleton + red tests: Chantier::last_submitter, close_merged, with_close hook; prs.merge head_ref value left to the coder",
+      "pr": 3,
+      "started": "2026-12-13T12:00:00+00:00"
     },
     "T-16": {
       "status": "todo",
-      "note": "contract final, law verify, live test",
+      "note": "waiting: contract, glossary, law verify; live test deferred (needs PR 2 actions)",
       "pr": 3
     },
     "T-17": {

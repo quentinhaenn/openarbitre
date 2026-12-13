@@ -1,4 +1,7 @@
 mod calendar_cmd;
+// Skeleton (ST-197 T-14): `anvil.store.backup` and `serve` are wired by the coder.
+#[allow(dead_code)]
+mod backup;
 mod call;
 mod cli;
 mod clock;
