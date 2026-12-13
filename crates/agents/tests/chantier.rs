@@ -228,12 +228,12 @@ fn amend_rows_18_to_21() {
     assert_eq!(id(fresh().amend(&[], 7)), PHASE_INVALID);
     assert!(c.amend(&[], 7).unwrap().next.all_validated());
     // a name already validated
-    let clash = [Spec::new("specs", &["x"], true)];
+    let clash = [Spec::new("specs", &["planner"], true)];
     let e = c.amend(&clash, 7).unwrap_err();
     assert_eq!((e.id, e.field.as_str()), (PHASE_INVALID, "phases[0].name"));
     // 12 phases in all
     let many: Vec<Spec> = (0..10)
-        .map(|i| Spec::new(&format!("p{i}"), &["r"], true))
+        .map(|i| Spec::new(&format!("p{i}"), &["planner"], true))
         .collect();
     assert_eq!(id(c.amend(&many, 7)), PHASE_INVALID); // 3 validated + 10 > 12
     assert!(c.amend(&many[..9], 7).is_ok());
@@ -241,7 +241,7 @@ fn amend_rows_18_to_21() {
 
 #[test]
 fn cycle_validation_boundaries_row_8() {
-    let p = |i: usize| Spec::new(&format!("p{i}"), &["r"], true);
+    let p = |i: usize| Spec::new(&format!("p{i}"), &["planner"], true);
     assert_eq!(validate_cycle(&(0..12).map(p).collect::<Vec<_>>()), Ok(()));
     assert_eq!(
         id(validate_cycle(&(0..13).map(p).collect::<Vec<_>>())),
@@ -255,7 +255,19 @@ fn cycle_validation_boundaries_row_8() {
         validate_cycle(&empty_roles).unwrap_err().field,
         "phases[0].roles"
     );
-    let roles = |n: usize| (0..n).map(|i| format!("r{i}")).collect::<Vec<_>>();
+    // role words of cards (ST-192: a cycle names no role without a card)
+    let words = [
+        "planner",
+        "specificateur",
+        "architecte",
+        "story-writer",
+        "devil-advocate",
+        "skeleton",
+        "codeur",
+        "reviewer",
+        "orchestrator",
+    ];
+    let roles = |n: usize| words[..n].iter().map(|w| w.to_string()).collect::<Vec<_>>();
     let with = |n| Spec {
         name: "a".into(),
         roles: roles(n),
@@ -263,15 +275,19 @@ fn cycle_validation_boundaries_row_8() {
     };
     assert_eq!(validate_cycle(&[with(8)]), Ok(()));
     assert_eq!(id(validate_cycle(&[with(9)])), PHASE_INVALID);
-    let name = |n: usize| Spec::new(&"a".repeat(n), &["r"], true);
+    let name = |n: usize| Spec::new(&"a".repeat(n), &["planner"], true);
     assert_eq!(validate_cycle(&[name(32)]), Ok(()));
     assert_eq!(id(validate_cycle(&[name(33)])), PHASE_INVALID);
     assert_eq!(
-        id(validate_cycle(&[Spec::new("Bad", &["r"], true)])),
+        id(validate_cycle(&[Spec::new("Bad", &["planner"], true)])),
         PHASE_INVALID
     );
     assert_eq!(
-        id(validate_cycle(&[Spec::new("a", &["r", "r"], true)])),
+        id(validate_cycle(&[Spec::new(
+            "a",
+            &["planner", "planner"],
+            true
+        )])),
         PHASE_INVALID
     );
     assert_eq!(
@@ -304,7 +320,7 @@ fn finish_is_final_and_every_transition_refuses_row_72() {
     assert_eq!(f.history.last().unwrap().kind, "ended");
     assert_eq!(id(f.reopen("review", 10)), CHANTIER_ENDED);
     assert_eq!(
-        id(f.amend(&[Spec::new("x", &["r"], true)], 10)),
+        id(f.amend(&[Spec::new("x", &["planner"], true)], 10)),
         CHANTIER_ENDED
     );
     assert_eq!(id(f.submit("reviewer", "s", 10)), CHANTIER_ENDED);
@@ -359,7 +375,7 @@ fn stored_cycle_round_trip_and_invalid_is_rejected() {
     assert!(decode_specs("garbage").is_err());
     // well-formed JSON but 13 phases: no longer a valid cycle
     let big: Vec<Spec> = (0..13)
-        .map(|i| Spec::new(&format!("p{i}"), &["r"], true))
+        .map(|i| Spec::new(&format!("p{i}"), &["planner"], true))
         .collect();
     assert!(decode_specs(&encode_specs(&big)).is_err());
 }
@@ -418,7 +434,7 @@ proptest! {
                     c.reopen(&name, now)
                 }
                 Op::Amend(n) => {
-                    let list: Vec<Spec> = (0..*n).map(|i| Spec::new(&format!("n{t}-{i}"), &["r"], i % 2 == 0)).collect();
+                    let list: Vec<Spec> = (0..*n).map(|i| Spec::new(&format!("n{t}-{i}"), &["planner"], i % 2 == 0)).collect();
                     c.amend(&list, now)
                 }
             };
@@ -679,4 +695,24 @@ fn resume_on_an_in_progress_phase_needs_idle_and_bumps_the_round_rg_76_6() {
         id(c.decide_in("back-story", "", true, None, 6)),
         PHASE_TRANSITION_REFUSED
     );
+}
+
+// CTDD: RG-192-18
+#[test]
+fn a_cycle_naming_a_role_without_a_card_is_refused_at_declaration() {
+    let with = |roles: &[&str]| validate_cycle(&[Spec::new("a", roles, true)]);
+    let e = with(&["planner", "developer"]).unwrap_err();
+    assert_eq!(
+        (e.id, e.field.as_str()),
+        ("role_has_no_card", "phases[0].roles")
+    );
+    // `my-agent` is a card name, not a role word of a session
+    assert_eq!(with(&["my-agent"]).unwrap_err().id, "role_has_no_card");
+    // a card role on every place of a phase, and every role word of the table, passes
+    assert_eq!(with(&["planner", "reviewer"]), Ok(()));
+    for role in ["setup", "inbox-triager", "orchestrator", "story-writer"] {
+        assert_eq!(with(&[role]), Ok(()), "{role}");
+    }
+    // the shape errors keep coming first
+    assert_eq!(with(&[]).unwrap_err().id, PHASE_INVALID);
 }

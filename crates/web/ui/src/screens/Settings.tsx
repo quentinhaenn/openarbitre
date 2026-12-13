@@ -1,12 +1,13 @@
 // Settings (frame set, Safety first): real where a pilot setting action exists; the rest greyed.
 import { Bell, Boxes, Bot, FileText, Fingerprint, Globe, Layers, Palette, Shield, Info } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useStore } from '../store.tsx'
+import { useProjects, useStore } from '../store.tsx'
 import { useRoute } from '../route.ts'
-import { describe, label, note } from '../modules.ts'
+import { describe, label, note, offSentence } from '../modules.ts'
+import { acceptInput, acceptTargets, allAccepted, cardless, cardsOf, CEILING, type CardRow } from '../cards.ts'
 import { Button, Card, ChipInput, ConfirmButton, cx, Field, NotYet } from '../ui.tsx'
 import { Environments } from './Environments.tsx'
-import type { GreyedId } from '../greyed.ts'
+import { availability, type GreyedId } from '../greyed.ts'
 import { hasSecret, pilot, read, type Result } from '../api.ts'
 import { canSave, presenceMinutesInput, readTargets, toneOf, type TargetsRead } from '../settings.ts'
 import { canDeclare, declareInput, EFFORTS, MODELS, pinsOf, rolesOf, tierInput, tiersOf, unsetInput, type Pin, type RoleRow, type TierRow } from '../agentSettings.ts'
@@ -178,6 +179,62 @@ function Agents() {
           </div>
         ))}
       </Card>
+      <RoleCards declared={pins?.map((p) => p.role) ?? null} />
+    </>
+  )
+}
+
+/** Role cards per project (`agents.card.list`) with Accept (`agents.card.accept`); declared roles without a card are listed under each. */
+function RoleCards({ declared }: { declared: string[] | null }) {
+  const s = useStore()
+  const { data: projects } = useProjects()
+  const [byProject, setByProject] = useState<Record<string, CardRow[] | null>>({})
+  const readable = availability(s.catalogue, ['agents.card.list'], s.modules).real
+  const canAccept = availability(s.catalogue, ['agents.card.accept'], s.modules).real
+  const targets = acceptTargets(projects?.projects.map((p) => p.name) ?? [])
+  const key = targets.map((t) => t.project).join('\n')
+  const load = (project: string) => void read('agents.card.list', { project }).then((r) => setByProject((m) => ({ ...m, [project]: cardsOf(r, s.modules) })))
+  useEffect(() => {
+    if (readable) targets.forEach((t) => load(t.project))
+  }, [key, readable])
+  const accept = (project: string) => {
+    const input = acceptInput(project)
+    if (input) void s.setting('agents.card.accept', input).then(() => load(project))
+  }
+  if (!readable) return <Card><p className="px-5 py-3 text-[13px] text-soft">This server cannot show role cards: it lacks agents.card.list.</p></Card>
+  return (
+    <>
+      {targets.map((t) => {
+        const rows = byProject[t.project]
+        const missing = rows && declared ? cardless(declared, rows) : []
+        return (
+          <Card key={t.project} className="overflow-hidden">
+            <div className="flex items-center gap-3 px-5 pt-4 pb-2">
+              <p className="flex-1 font-medium">{t.label}</p>
+              {rows && !allAccepted(rows) && <Button size="sm" disabled={!canAccept} onClick={() => accept(t.project)}>Accept</Button>}
+            </div>
+            <p className="px-5 pb-2 text-xs text-soft">{CEILING}</p>
+            {rows === undefined && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">Reading the cards…</p>}
+            {rows === null && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">The cards could not be read.</p>}
+            {rows?.length === 0 && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">No card for this project.</p>}
+            {rows?.map((c) => (
+              <div key={c.role} className="space-y-1 border-t border-line px-5 py-3 text-[13px]">
+                <p className="font-medium">{c.role} <span className="text-xs font-normal text-soft">{c.mode}</span></p>
+                <p className="text-xs text-soft">Tools: {c.tools || 'none'}</p>
+                <ul className="space-y-0.5">
+                  {c.actions.map((a) => (
+                    <li key={a.name}>{a.name}{a.offModule && <span className="ml-2 text-xs text-error">{offSentence(a.offModule)}</span>}</li>
+                  ))}
+                </ul>
+                <p className="text-xs text-soft">Output: {c.output}</p>
+                <p className="text-xs text-soft">Question: {c.question}</p>
+                <p className="text-xs text-soft">Digest {c.digest}</p>
+              </div>
+            ))}
+            {missing.length > 0 && <p className="border-t border-line px-5 py-3 text-xs text-soft">Declared roles without a card: {missing.join(', ')}</p>}
+          </Card>
+        )
+      })}
     </>
   )
 }

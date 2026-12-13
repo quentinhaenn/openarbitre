@@ -3,7 +3,6 @@
 //! `agents_setup.rs` and in `agents_setup_live.rs`.
 mod support;
 
-use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
 use serde_json::{Value as Json, json};
 use support::memory::*;
 use support::surfaces::mcp::Client;
@@ -11,16 +10,7 @@ use support::*;
 
 /// What the pilot's setup start stores on the session record, here by hand: the role.
 fn set_role(f: &Fx, session: &str, role: &str) {
-    let lc = LocalChange {
-        record: RecordId {
-            module: "agents".into(),
-            category: "session".into(),
-            id: session.into(),
-        },
-        change: Change::field("role", role.as_bytes()),
-        author: Author::System,
-    };
-    ready(f.store().apply_local(1, &[lc])).expect("role");
+    f.set_role(session, role);
 }
 
 fn client(f: &Fx, id: &str, token: &str) -> Client {
@@ -46,7 +36,8 @@ fn a_setup_session_reaches_the_allowed_actions_and_nothing_else() {
     let add = json!({"class": "finding", "statement": "x"});
     let launch = json!({"chantier": "c1", "repo": f.c.copy(), "role": "story-writer"});
 
-    // any other role: the same calls pass the gate (and meet their own rules)
+    // a role whose card lists the call: it passes the gate (and meets its own rules)
+    set_role(&f, &session, "orchestrator");
     let mut c = client(&f, &session, &token);
     assert_eq!(id(&c.call("agents_epic_list", json!({}))), None);
     drop(c);

@@ -220,6 +220,9 @@ fn a_bound_session_reads_its_own_project_only() {
     f.declare("tmp", &[&stray]);
     let (s1, t1) = f.launch("c1");
     let (_, s3, t3) = f.launch_on("c3", &stray, &[]);
+    // only the setup card lists `anvil.project.list` (ST-192): the bound sessions hold it here
+    f.set_role(&s1, "setup");
+    f.set_role(&s3, "setup");
     f.undeclare("tmp");
     let mine = deposit(&f, &[], &f.c.copy(), "Merge mine", &[]);
     let theirs = deposit(&f, &[], &other, "Merge theirs", &[]);
@@ -381,4 +384,53 @@ fn project_list_on_300_requests_and_50_sessions() {
     let d = list(&f, &[]);
     println!("project list, 300 requests, 50 sessions: {:?}", t.elapsed());
     assert_eq!(d["projects"][0]["waiting"], 150);
+}
+
+/// `(refusal id, message)` of a refused launch.
+fn refusal(r: (i32, Json)) -> (String, String) {
+    assert_eq!(r.0, 1, "{}", r.1);
+    let e = &r.1["error"];
+    (
+        e["id"].as_str().unwrap().into(),
+        e["message"].as_str().unwrap().into(),
+    )
+}
+
+// CTDD: RG-192-10
+#[test]
+fn a_launch_needs_the_acceptance_of_the_project_its_repository_belongs_to() {
+    let f = fx("card-project");
+    let other = f.repo("other");
+    f.declare("q", &[&other]);
+    let stale = |project: &str| {
+        support::agents::plant_card(&f.c.store, project, "story-writer", "0000000000000000")
+    };
+    // p accepted, q accepted: both launch, each on its own repository
+    f.launch_on("c1", &other, &[]);
+    f.launch_on("c2", &f.c.copy(), &[]);
+    // q's acceptance goes stale: only q's repository is refused, and the message names q
+    stale("q");
+    let (id, message) = refusal(f.launch_raw("c3", &other));
+    assert_eq!(id, "permissions_not_accepted");
+    assert_eq!(
+        message,
+        "the story-writer permissions are not accepted for project q: accept them in Settings > Agents"
+    );
+    f.launch_on("c4", &f.c.copy(), &[]);
+}
+
+// CTDD: RG-192-10
+#[test]
+fn a_repository_in_no_project_is_read_under_unassigned_before_the_existing_gate() {
+    let f = fx("card-unassigned");
+    let stray = f.repo("stray");
+    // unassigned accepted: the card gate passes, the existing project gate then refuses the repository
+    let (id, _) = refusal(f.launch_raw("c1", &stray));
+    assert_eq!(id, "project_required");
+    support::agents::plant_card(&f.c.store, "unassigned", "story-writer", "0000000000000000");
+    let (id, message) = refusal(f.launch_raw("c2", &stray));
+    assert_eq!(id, "permissions_not_accepted");
+    assert!(message.contains("for project unassigned:"), "{message}");
+    // a repository of a project is untouched by the pseudo-project
+    f.launch_on("c3", &f.c.copy(), &[]);
 }

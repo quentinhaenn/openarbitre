@@ -119,6 +119,32 @@ fn a_project_cannot_be_named_global() {
     assert!(ready(ops::projects(&f.store)).unwrap().is_empty());
 }
 
+// CTDD: RG-192-9
+#[test]
+fn a_project_cannot_be_named_unassigned_the_pseudo_project_of_the_role_cards() {
+    let f = fx();
+    let ctx = f.ctx("", Author::UiUser);
+    let e = ready(ops::set_project(
+        &f.store,
+        &ctx,
+        "unassigned",
+        "employer",
+        &["r9".into()],
+    ))
+    .unwrap_err();
+    assert_eq!(refused(e), "memory_invalid");
+    assert!(ready(ops::projects(&f.store)).unwrap().is_empty());
+    // a name that only starts with it is a name
+    ready(ops::set_project(
+        &f.store,
+        &ctx,
+        "unassigned-x",
+        "employer",
+        &["r9".into()],
+    ))
+    .unwrap();
+}
+
 // --- stable repository names (chantier 3 follow-up 1) ---
 
 fn set_named(f: &Fx, project: &str, repos: &[&str], names: &[&str]) -> Result<(), Failure> {

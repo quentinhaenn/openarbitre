@@ -29,6 +29,17 @@ pub(super) trait ProjectOf {
 /// `ProjectOf` over `Context.projects`, repos compared by canonical path.
 pub(super) struct Registry<'a>(pub &'a [ProjectRef]);
 
+impl Registry<'_> {
+    /// How many projects own `repo`.
+    pub(super) fn owners(&self, repo: &str) -> usize {
+        let same = crate::modules::foundation::memory::same_dir;
+        self.0
+            .iter()
+            .filter(|p| p.repos.iter().any(|r| same(r, repo)))
+            .count()
+    }
+}
+
 impl ProjectOf for Registry<'_> {
     fn of_repo(&self, repo: &str) -> Option<String> {
         if repo.is_empty() {

@@ -181,3 +181,5 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | triager | session of role `inbox-triager` (ST-94): confined to `inbox.list`, `inbox.propose` and the read-only `agents.epic.list`, `agents.progress.list` (ST-104), `agents.inbox.triage` |
 | origin | the note text, copied by the story writer under `## Origin` of the story sheet (ST-94) |
 | critical path (ST-86 PR 4) | in the forecast read, the chain of declared dependencies (`after` on a story, `agents.epic.open`) with the greatest total forecast minutes ending at a story of a milestone; its stories are `critical`, the others have slack. The pilot's serial queue does not make a story critical. No dependency declared: the longest single story. |
+| role card (ST-192) | `anvil_agents::card::RoleCard`: the one declaration of a role (mode, built-in tools, visible MCP actions, output and question actions); allow and deny rules derive from it |
+| card digest (ST-192) | `card::digest`: FNV-1a of a card's canonical text (mode, tools, actions, rules); the pilot accepts it per project (`agents.card.accept`), the launch compares it, the session record stamps it (`card`) |

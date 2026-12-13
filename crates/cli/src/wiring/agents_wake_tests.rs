@@ -37,8 +37,10 @@ fn fresh(tag: &str) -> W {
 fn w_with(tag: &str, sim: SimLauncher) -> W {
     let dir = std::env::temp_dir().join(format!("anvil-wake-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
+    let store = crate::store::open(&dir.join("s.db")).expect("store");
+    super::super::chantier::tests::accept_cards(&store, &["p1", "unassigned"]);
     W {
-        store: crate::store::open(&dir.join("s.db")).expect("store"),
+        store,
         dir,
         clock: SimClock::new(1_000_000),
         sim,
@@ -1301,3 +1303,6 @@ fn an_orchestrator_is_reached_even_when_the_submitter_is_gone_and_nobody_means_n
 
 #[path = "agents_shown_tests.rs"]
 mod shown_tests;
+
+#[path = "agents_ended_tests.rs"]
+mod ended_tests;

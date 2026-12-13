@@ -601,3 +601,22 @@ fn adopt_returns_the_moves_and_nothing_with_two_projects() {
     assert!(run(adopt(&view(&f), &two)).unwrap().is_empty());
     let _ = val(&[], &[]);
 }
+
+// CTDD: RG-192-10
+#[test]
+fn a_launch_for_a_repo_in_two_projects_is_refused_project_ambiguous_and_leaves_nothing() {
+    let mut f = fx("sc-ambiguous");
+    let (ra, _) = two(&mut f);
+    f.projects[1].repos.push(ra.clone());
+    let before = f.session_ids();
+    let kv = [
+        ("chantier", "st-1"),
+        ("repo", ra.as_str()),
+        ("role", "story-writer"),
+    ];
+    let e = f.run("agents.session.launch", &kv, &[]).unwrap_err();
+    assert_eq!(e.id(), "project_ambiguous");
+    assert!(e.message().contains(&ra), "{}", e.message());
+    assert_eq!(f.session_ids(), before);
+    assert!(f.sim.launched().is_empty());
+}

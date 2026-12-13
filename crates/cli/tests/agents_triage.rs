@@ -3,23 +3,13 @@
 //! tests of `agents_triage_tests.rs`.
 mod support;
 
-use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
 use serde_json::{Value as Json, json};
 use support::memory::*;
 use support::surfaces::mcp::Client;
 use support::*;
 
 fn set_role(f: &Fx, session: &str, role: &str) {
-    let lc = LocalChange {
-        record: RecordId {
-            module: "agents".into(),
-            category: "session".into(),
-            id: session.into(),
-        },
-        change: Change::field("role", role.as_bytes()),
-        author: Author::System,
-    };
-    ready(f.store().apply_local(1, &[lc])).expect("role");
+    f.set_role(session, role);
 }
 
 fn client(f: &Fx, vars: &[(&str, &str)]) -> Client {
@@ -49,11 +39,13 @@ fn a_triager_reaches_four_actions_and_no_other_session_proposes() {
     ];
 
     // a plain session: it keeps inbox.list and is refused inbox.propose
+    // a story-writer card lists neither (ST-192: `role_forbidden`; was `inbox_list` open and
+    // `inbox_propose` refused `triage_forbidden`)
     let mut c = client(&f, &who);
-    assert_eq!(id(&c.call("inbox_list", json!({}))), None);
+    assert_eq!(id(&c.call("inbox_list", json!({}))), Some("role_forbidden"));
     assert_eq!(
         id(&c.call("inbox_propose", propose.clone())),
-        Some("triage_forbidden")
+        Some("role_forbidden")
     );
     drop(c);
 

@@ -1,0 +1,50 @@
+{
+  "feature": "ST-194 — Alert a session that ended its turn without returning",
+  "started_at": "2026-12-13T00:00:00+00:00",
+  "source": "pilot friction, component interaction pass (2026-12-12)",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-194/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "skipped"
+    },
+    "5_plan": {
+      "status": "skipped"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-194/07_review.md"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "ended_without_return rule"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "returned_ids + list alert"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "UI: alert on every session card"
+    }
+  },
+  "ddd_zone": "gen"
+}

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Result } from './api.ts'
-import { acceptAllInput, backgroundTasks, captureDefault, inboxStep, inScopeRows, acceptInput, checkDraft, contextOf, exportMd, isCaptureKey, isDone, moveCur, proposalLine, reposOf, runEach, sections, storyOf, targetsOf, tickAll, toFrictions, triageKey, type Friction } from './inbox.ts'
+import { acceptAllInput, backgroundTasks, captureDefault, inboxStep, inScopeRows, acceptInput, checkDraft, contextOf, exportMd, handOffered, isCaptureKey, isDone, moveCur, proposalLine, reposOf, runEach, sections, storyOf, targetsOf, tickAll, toFrictions, triageKey, type Friction } from './inbox.ts'
 
 const fr = (id: string, status: string, at: number, ref?: string): Friction => ({ id, text: id, at, status, kind: 'friction', ref })
 
@@ -210,4 +210,15 @@ test('background tasks: live triage-agent sessions only', () => {
   const s = (id: string, role: string, state: string) => ({ id, role, state, tool: '', chantier: '', branch: '', copy: '', alert: '', watched: [], parent: '', orchestrates: '' })
   const out = backgroundTasks([s('1', 'inbox-triager', 'active'), s('2', 'inbox-triager', 'stopped'), s('3', 'coder', 'active'), s('4', 'inbox-triager', 'waiting_permission')])
   assert.deepEqual(out, [{ id: '1', line: 'Triage agent: Working' }, { id: '4', line: 'Triage agent: Waiting for your permission' }])
+})
+
+test('hand-off: offered on a new row and on an unlinked story row only', () => {
+  assert.equal(handOffered(fr('a', 'new', 1)), true)
+  assert.equal(handOffered(fr('b', 'story', 1)), true)
+  assert.equal(handOffered(fr('c', 'story', 1, 'ST-90')), false)
+  assert.equal(handOffered(fr('d', 'story', 1, '#123')), false)
+})
+
+test('hand-off: none on a backlog, dropped or done row', () => {
+  for (const s of ['backlog', 'drop', 'done']) assert.equal(handOffered(fr('x', s, 1)), false, s)
 })

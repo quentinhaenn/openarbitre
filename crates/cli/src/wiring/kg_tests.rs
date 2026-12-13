@@ -204,9 +204,20 @@ impl Fx {
             id: id.into(),
         };
         let digest = hex(&Sha256::digest(TOKEN.as_bytes()));
+        // a card role: the dispatcher gates every proven session by its card (ST-192)
+        let role = if orchestrates.is_some() {
+            "orchestrator"
+        } else {
+            "story-writer"
+        };
+        let stamp = anvil_agents::card::card_of(role, orchestrates.unwrap_or(""))
+            .map(anvil_agents::card::digest)
+            .unwrap_or_default();
         let mut fields = vec![
             ("repo", self.p.to_str().unwrap()),
             ("digest", digest.as_str()),
+            ("role", role),
+            ("card", stamp.as_str()),
         ];
         fields.extend(orchestrates.map(|o| ("orchestrates", o)));
         let changes: Vec<LocalChange> = fields
@@ -802,7 +813,8 @@ fn my_agent_reads_every_scope_of_every_environment_and_writes_none() {
     for id in [&in_p, &in_q, &in_h, &in_env] {
         assert_eq!(text(&ok(f.call(&me, "read", &[("id", s(id))])), "id"), *id);
     }
-    // Every write is refused, whatever the scope named.
+    // Every write is refused, whatever the scope named: the my-agent card lists no write
+    // action (ST-192), so the dispatcher refuses before the memory scope rule.
     for scope in [
         ("project", "P"),
         ("project", "Q"),
@@ -817,13 +829,13 @@ fn my_agent_reads_every_scope_of_every_environment_and_writes_none() {
         ];
         assert_eq!(
             refused(f.call(&me, "node.add", &input)),
-            "kg_scope_forbidden",
+            "role_forbidden",
             "{scope:?}"
         );
     }
     assert_eq!(
         refused(f.call(&me, "withdraw", &[("id", s(&in_q))])),
-        "kg_scope_forbidden"
+        "role_forbidden"
     );
     // Boundary: a plain session of `p` still sees its own project only.
     let plain = ok(f.call(&agent("sess-p"), "search", &[("words", s("needle"))]));

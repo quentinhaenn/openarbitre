@@ -370,3 +370,29 @@ fn a_new_copy_path_gains_the_project_segment_st134() {
         scoped_copy_path("/d", "other", "st-1", "s-1")
     );
 }
+
+#[test]
+fn ended_without_return_needs_idle_unconfined_non_orchestrator_and_nothing_returned_st194() {
+    let f = ended_without_return;
+    assert!(f(State::Inactive, false, false, false));
+    assert!(!f(State::Inactive, false, false, true), "returned");
+    assert!(!f(State::Inactive, true, false, false), "confined role");
+    assert!(!f(State::Inactive, false, true, false), "orchestrator");
+    for s in [
+        State::Active,
+        State::WaitingPermission,
+        State::Stopped,
+        State::NotFound,
+        State::Unknown,
+    ] {
+        assert!(!f(s, false, false, false), "{s:?}");
+    }
+}
+
+#[test]
+fn the_new_alert_reads_ended_without_returning_st194() {
+    assert_eq!(
+        Alert::EndedWithoutReturn.as_str(),
+        "ended without returning"
+    );
+}
