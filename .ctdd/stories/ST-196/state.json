@@ -1,0 +1,76 @@
+{
+  "feature": "ST-196 — Exhaustive project setup: knowledge that covers the codebase",
+  "started_at": "2026-12-13T00:00:00+00:00",
+  "source": "pilot need 2026-12-13",
+  "current_phase": 6,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-196/01_story.md",
+      "note": "full cycle (touches the confined setup session and the executor's launch limits); phases 1 to 4 in one sheet"
+    },
+    "2_specs": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-196/01_story.md",
+      "questions_for_quentin": []
+    },
+    "3_archi": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-196/01_story.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-196/01_story.md",
+      "zones": ".ctdd/stories/ST-196/zones.toml",
+      "note": "3 PRs: T-1..T-5 (engine), T-6..T-7 (session surface, contract), T-8..T-11 (interface, live, calibration); pilot answers 2026-12-13 recorded as D-1..D-8; end-of-story knowledge step proposed as ST-198"
+    },
+    "5_da": {
+      "status": "pending",
+      "note": "devil's advocate on the plan (depth: full)"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "note": "PR 1 skeleton and red tests (T-1..T-5); the coder makes them green without touching a test"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "setup_units.rs green: 18/18 units tests",
+      "at": "2026-12-13T11:59:45.473700+00:00",
+      "started": "2026-12-13T10:27:10+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "setup.rs green: record_key, parse_for (mode rules), parse_answer, reader_prompt, is_duplicate, unscoped prompt; decision rule gated to parse_for",
+      "at": "2026-12-13T11:59:45.473700+00:00",
+      "started": "2026-12-13T10:27:10+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "git.rs log_files/object_exists/rev_parse/tracked, kg anchored_files green",
+      "at": "2026-12-13T11:59:45.473700+00:00",
+      "started": "2026-12-13T10:27:10+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "green after test fixes (d157e568)",
+      "at": "2026-12-13T12:10:09+00:00",
+      "started": "2026-12-13T10:27:10+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "green after test fixes (d157e568)",
+      "at": "2026-12-13T12:10:09+00:00",
+      "started": "2026-12-13T10:27:10+00:00"
+    }
+  },
+  "ddd_zone": "full",
+  "da_max_iterations": 3
+}

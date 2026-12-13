@@ -158,6 +158,57 @@ fn tree_of_copy(dir: &str, path: &str) -> Result<Option<String>, PortError> {
 }
 
 impl Git {
+    /// `git log --since=<since> --name-status` in `anvil_agents::setup_units::LOG_ARGS` format,
+    /// limited to `scope` (`.` is the whole tree), newest commit first (RG-196-14).
+    pub fn log_files(repo: &str, since: &str, scope: &str) -> Result<String, PortError> {
+        if scope.starts_with('-') {
+            return Err(PortError::Failed("not a path".into()));
+        }
+        let since = format!("--since={since}");
+        git(
+            repo,
+            &[
+                "log",
+                &since,
+                // same as `LOG_ARGS` in `crates/agents/src/setup_units.rs`
+                "--name-status",
+                "--format=@%H%x09%ct%x09%s",
+                "--",
+                scope,
+            ],
+        )
+    }
+
+    /// Whether `sha` (7 to 40 hex, nothing else) names exactly one commit: a tree or blob prefix,
+    /// an ambiguous or an absent one is `false` (RG-196-10).
+    pub fn object_exists(repo: &str, sha: &str) -> bool {
+        let hex = (7..=40).contains(&sha.len()) && sha.bytes().all(|c| c.is_ascii_hexdigit());
+        hex && git(repo, &["cat-file", "-e", &format!("{sha}^{{commit}}")]).is_ok()
+    }
+
+    /// Git blob id of `<rev>:<path>`, `None` when absent, not a file, or when `rev` or `path`
+    /// could pass for an option (RG-196-24).
+    pub fn rev_parse(repo: &str, rev: &str, path: &str) -> Option<String> {
+        if rev.starts_with('-') || path.is_empty() || path.starts_with('-') {
+            return None;
+        }
+        let spec = format!("{rev}:{path}");
+        let id = git(repo, &["rev-parse", "--verify", "-q", &spec]).ok()?;
+        let id = id.trim().to_string();
+        let kind = git(repo, &["cat-file", "-t", &id]).ok()?;
+        (kind.trim() == "blob").then_some(id)
+    }
+
+    /// Tracked files of the working copy (`git ls-files`), untracked ones left out (RG-196-1).
+    pub fn tracked(repo: &str) -> Result<Vec<String>, PortError> {
+        let out = git(repo, &["ls-files", "-z"])?;
+        Ok(out
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect())
+    }
+
     /// Root of the working copy that contains `dir`, `None` outside any.
     pub fn toplevel(dir: &str) -> Option<String> {
         let top = git(dir, &["rev-parse", "--show-toplevel"]).ok()?;

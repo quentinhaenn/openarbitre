@@ -33,6 +33,52 @@ pub struct ContextPick {
     pub freshness: Freshness,
 }
 
+/// RG-196-15: the paths of repository `repo` that an active node anchors: `file:<repo>:<path>`
+/// reached by a `concerns` (decision, hypothesis, finding) or `applies_to` (convention) edge from
+/// a stored node of a `readable` scope that is not withdrawn and is the head of its `supersedes`
+/// chain. A symbol, another repository's file or a withdrawn or superseded node anchors nothing.
+pub async fn anchored_files<S: Store + EdgeIndex>(
+    store: &S,
+    readable: &[String],
+    repo: &str,
+) -> Result<alloc::collections::BTreeSet<String>, StoreError> {
+    let prefix = format!("file:{repo}:");
+    let anchors: [(Rel, &[Class]); 2] = [
+        (
+            Rel::Concerns,
+            &[Class::Decision, Class::Hypothesis, Class::Finding],
+        ),
+        (Rel::AppliesTo, &[Class::Convention]),
+    ];
+    let mut out = alloc::collections::BTreeSet::new();
+    for file in store.refs_with_prefix(&prefix).await? {
+        for scope in readable {
+            for (rel, classes) in anchors {
+                for class in classes {
+                    let bucket = Bucket {
+                        node: &file,
+                        scope,
+                        rel: rel.name(),
+                        dir: Dir::In,
+                        class: class.name(),
+                    };
+                    let mut after = None;
+                    while let Some(row) = store.next(&bucket, after.as_ref()).await? {
+                        if let Some(info) = store.node_info(&row.other).await?
+                            && !info.withdrawn
+                            && info.head == row.other
+                        {
+                            out.insert(String::from(&file[prefix.len()..]));
+                        }
+                        after = Some(row);
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// Seeds: `symbols` (`sym:` ids), `files` (`file:` ids), `dirs` (`file:<repo>:<dir>`: every indexed
 /// file under it, component-wise), `project` (a `project:` id). Freshness of a pick: over its
 /// `concerns` anchors, `Unresolved` if one is gone, else `ToRecheck` if one changed, else `Fresh`.
