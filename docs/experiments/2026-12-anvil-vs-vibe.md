@@ -12,6 +12,8 @@ Each story is built twice from the same commit of `main`: once through the Anvil
 | Repository | its own fresh clone | its own fresh clone, with `.ctdd/` and `.claude/` deleted, `AGENTS.md` replaced by `AGENTS.engineer.md`, no Anvil store |
 | Branch | `exp/<story>-anvil` | `exp/<story>-engineer` |
 
+The engineer arm may build and run `anvil` only as the product under change (its tests, the command the story is about), never as a navigation or knowledge tool: the code graph and the knowledge graph are what the Anvil arm brings.
+
 Both clones start at the same commit of `main`, in separate directories; neither fetches the other's branch. `laws/` stays in both: it is product source (E-1 is about it).
 
 ### `AGENTS.engineer.md`
@@ -31,7 +33,8 @@ The pilot's engineering rules, kept from `AGENTS.md`: read before writing (trace
 |---|---|
 | End-to-end time | first pilot message to the PR ready, from the session timestamps |
 | Pilot messages | number of messages the pilot writes to reach the end, from the transcripts |
-| Time to find the place | during review, the pilot's time to locate where the change lives and what it touches, noted by the pilot |
+| Time to find the place (agent) | at the start, the agent's time and tool calls until its first edit in a file the final diff keeps, from the transcripts |
+| Time to find the place (pilot) | during review, the pilot's time to locate where the change lives and what it touches, noted by the pilot |
 | PR review time | the pilot's review, start to end, noted by the pilot |
 | Decisions | the decisions taken during the story (by whom, where they are written), listed from the transcripts and the PR |
 | Understanding (appropriation) | right after the review: the pilot justifies the code without rereading it (what each part does, why this choice, whether it meets what was wanted); a fresh session asks the questions from the diff and scores the answers against it |
@@ -64,9 +67,9 @@ The full suite takes about 3.5 min; most PRs touch one area.
 - AC-1 Given a git range, a command lists the tests reached by the changed code, through the code graph (`TestedBy` links and callers).
 - AC-2 A change to a file with no known test, or to a `Cargo.toml`, falls back to the whole crate (never silently runs nothing).
 - AC-3 The list can be passed to `cargo nextest` as a filter.
-- AC-4 On past PRs, the selected tests include every test that failed on that PR before its fix.
+- AC-4 On two past breakages given in the brief (the change that broke `main` before #473, and one more prepared before the story starts, identical for both arms), the selected tests include every test that failed.
 
 ## Results
 
-| Story | Arm | End-to-end | Pilot msgs | Find place | Review | Decisions | Understanding | Quality | Mutants caught | Validity | Tokens |
-|---|---|---|---|---|---|---|---|---|---|---|---|
+| Story | Arm | End-to-end | Pilot msgs | Find place (agent) | Find place (pilot) | Review | Decisions | Understanding | Quality | Mutants caught | Validity | Tokens |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
