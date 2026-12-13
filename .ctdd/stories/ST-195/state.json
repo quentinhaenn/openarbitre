@@ -15,8 +15,8 @@
     "8_review": { "status": "todo" }
   },
   "tasks": {
-    "T-1": { "status": "todo", "note": "handOffered in inbox.ts" },
-    "T-2": { "status": "todo", "note": "Inbox.tsx: Row and To refine rows use it" }
+    "T-1": { "status": "done", "note": "handOffered in inbox.ts" },
+    "T-2": { "status": "done", "note": "Inbox.tsx: Row and To refine rows use it" }
   },
   "ddd_zone": "gen"
 }
