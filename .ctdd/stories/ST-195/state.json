@@ -3,20 +3,44 @@
   "started_at": "2026-12-13T00:00:00+00:00",
   "source": "pilot friction, component interaction pass (2026-12-13)",
   "cycle": "light",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
-    "1_story": { "status": "done", "file": ".ctdd/stories/ST-195/01_story.md" },
-    "2_specs": { "status": "skipped" },
-    "3_architecture": { "status": "skipped" },
-    "4_devil_advocate": { "status": "skipped" },
-    "5_plan": { "status": "skipped" },
-    "6_skeleton": { "status": "in_progress" },
-    "7_implementation": { "status": "todo" },
-    "8_review": { "status": "todo" }
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-195/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "skipped"
+    },
+    "5_plan": {
+      "status": "skipped"
+    },
+    "6_skeleton": {
+      "status": "done"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-195/07_review.md"
+    }
   },
   "tasks": {
-    "T-1": { "status": "done", "note": "handOffered in inbox.ts" },
-    "T-2": { "status": "done", "note": "Inbox.tsx: Row and To refine rows use it" }
+    "T-1": {
+      "status": "done",
+      "note": "handOffered in inbox.ts"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "Inbox.tsx: Row and To refine rows use it"
+    }
   },
   "ddd_zone": "gen"
 }
