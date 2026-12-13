@@ -11,6 +11,10 @@
 \allow work_task.state InProgress \becomes Blocked
 \allow work_task.state Blocked \becomes InProgress
 \allow work_task.state Done \becomes InProgress
+\allow work_task.state Todo \becomes Removed
+\allow work_task.state InProgress \becomes Removed
+\allow work_task.state Blocked \becomes Removed
+\allow work_task.state Done \becomes Removed
 
 \invariant INV-01 "A task that is in progress or done has a start time"
 \forall work_task \in work_story.work_tasks

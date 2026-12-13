@@ -11,31 +11,21 @@
     },
     "2_specs": {
       "status": "to_validate",
-      "file": ".ctdd/stories/ST-197/01_story.md",
-      "questions_for_quentin": [
-        "Q-1",
-        "Q-2",
-        "Q-3",
-        "Q-4",
-        "Q-5",
-        "Q-6",
-        "Q-7",
-        "Q-8",
-        "Q-9"
-      ]
+      "file": ".ctdd/stories/ST-197/01_story.md"
     },
     "3_architecture": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-197/01_story.md"
     },
     "4_devil_advocate": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-197/05_da_review.md"
     },
     "5_plan": {
       "status": "to_validate",
       "file": ".ctdd/stories/ST-197/01_story.md",
       "zones": ".ctdd/stories/ST-197/zones.toml",
-      "note": "three PRs: PR 1 T-1..T-7, PR 2 T-8..T-13, PR 3 T-14..T-16"
+      "note": "four PRs, merge order PR 3, PR 1, PR 2, PR 4"
     },
     "6_skeleton": {
       "status": "pending"
@@ -49,7 +39,7 @@
   },
   "plan": {
     "effort": "L: three PRs, Full zones (chantier, precheck, submit gate)",
-    "delivery": "PR 1 tasks/progress/lock, PR 2 documents, PR 3 close at merge and backup",
+    "delivery": "PR 3 close at merge and backup, PR 1 tasks/progress/lock, PR 2 documents, PR 4 generated files and hooks",
     "watch": "in-flight stories on state.json; judge still reads zones.toml from the repo; ST-192 cards"
   },
   "tasks": {
@@ -132,6 +122,21 @@
       "status": "todo",
       "note": "contract final, law verify, live test",
       "pr": 3
+    },
+    "T-17": {
+      "status": "todo",
+      "note": "files sync, check, adopt (TF)",
+      "pr": 4
+    },
+    "T-18": {
+      "status": "todo",
+      "note": "hooks (TF)",
+      "pr": 4
+    },
+    "T-19": {
+      "status": "todo",
+      "note": "docs",
+      "pr": 4
     }
   },
   "ddd_zone": "full"
