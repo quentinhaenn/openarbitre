@@ -10,6 +10,14 @@
 - E-1 starts Anvil first, E-2 Engineer first. Start E-3 together, log contention and any queue for the pilot. Flip a separate coin per pair for review order. Keep both drafts out of detailed pilot review until both arms stop. Freeze their heads before judging. Avoid merging until both results and delayed probes for that pair are recorded.
 - **The pilot's existing knowledge is legitimate in both arms.** Prompt, explain architecture and point to files as in everyday work. No artificial amnesia or message quota. Only knowledge acquired from the other run is off limits. Log leaks, previous exposure to solutions and their likely effect. Send newly needed product clarifications verbatim to both and record timing. Do not copy implementation hints, paths learned during the first run, diffs, transcripts or feedback across arms. Keep independent agents, context and histories.
 
+## Setup in practice
+
+- **Assistance build**: `cargo install --path crates/cli --root ~/.anvil-exp` at the pair's product SHA, used by the Anvil arm as `~/.anvil-exp/bin/anvil` (MCP and CLI); its SHA goes in each run record. Product builds stay in each arm's own `target/`.
+- **Engineer clone**: setup changes never enter Git history: `git sparse-checkout` hides `.ctdd/` and `.claude/`, and `git update-index --skip-worktree AGENTS.md` before `AGENTS.engineer.md` is copied over it.
+- **Private material**: `~/Perso/exp-private/<story>/` (outside both working directories and the Anvil store): private checks, faults, questions, run records, raw logs, hashes.
+- **Pilot clock**: the timer page `Anvil · Temps pilote` (activities, markers, unexpected returns), exported to CSV into the private folder after every session.
+- **Main during a pair**: no merge until the pair's delayed probes; a failure the story fixes stays on `main` meanwhile (E-1: `law verify`, already failing before the study).
+
 ## Conditions
 
 Use exp/<story>-anvil and exp/<story>-engineer. Keep laws/ and all product sources in both. Reproduce the baseline behavior and smoke checks before starting. If setup alone changes the behavior, resolve or report it before comparing.
