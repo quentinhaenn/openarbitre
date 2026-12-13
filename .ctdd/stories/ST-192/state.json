@@ -113,8 +113,10 @@
       "at": "2026-12-13T06:38:30+01:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "PR 2 interface"
+      "status": "in_progress",
+      "note": "PR 2 interface: cards.ts skeleton and red tests done, coder next",
+      "at": "2026-12-13T15:00:00+00:00",
+      "started": "2026-12-13T15:00:00+00:00"
     },
     "T-10": {
       "status": "todo",
