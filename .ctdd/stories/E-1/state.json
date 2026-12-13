@@ -88,14 +88,14 @@
       "at": "2026-12-13T19:00:00Z"
     },
     "T-4": {
-      "status": "todo",
-      "note": "verifier: rt.rs, verdict.rs (fresh coder)",
-      "at": "2026-12-13T19:00:00Z"
+      "status": "done",
+      "note": "commit a7ce99df",
+      "at": "2026-12-13T19:50:00Z"
     },
     "T-4b": {
-      "status": "todo",
-      "note": "call.rs tools/list through listed_for (fresh coder)",
-      "at": "2026-12-13T19:00:00Z"
+      "status": "done",
+      "note": "commit a7ce99df",
+      "at": "2026-12-13T19:50:00Z"
     },
     "T-5": {
       "status": "done",
@@ -103,19 +103,19 @@
       "at": "2026-12-13T19:00:00Z"
     },
     "T-6": {
-      "status": "todo",
-      "note": "docs, law compile, law verify",
-      "at": "2026-12-13T19:00:00Z"
+      "status": "done",
+      "note": "lang.md, spec regenerated, law verify 6 PASS exit 0",
+      "at": "2026-12-13T19:50:00Z"
     },
     "T-7": {
-      "status": "todo",
-      "note": "mutation demo",
-      "at": "2026-12-13T19:00:00Z"
+      "status": "done",
+      "note": "10 of 10 mutations detected, table in 06_skeleton.md",
+      "at": "2026-12-13T19:50:00Z"
     },
     "T-8": {
-      "status": "todo",
-      "note": "local checks",
-      "at": "2026-12-13T19:00:00Z"
+      "status": "done",
+      "note": "fmt, clippy clean; ctdd 111/111, agents 446/446, anvil 1570/1572 (2 serve_agent alias failures, unrelated)",
+      "at": "2026-12-13T20:15:00Z"
     }
   }
 }
