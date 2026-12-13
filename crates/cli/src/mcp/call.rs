@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 #[cfg(all(test, feature = "test-actions"))]
-use anvil_agents::{setup, triage};
+use anvil_agents::card::{CARDS, card_of, check_action};
 use anvil_core::{ActionDescriptor, ActionError, Author, Principal, Value, decode, encode};
 use serde_json::{Value as Json, json};
 
@@ -162,7 +162,7 @@ mod tests {
     }
 
     /// Deny by default (ST-78 RG-78-3): a new action is refused to a setup session until the list
-    /// names it; the literal list below changes only with `setup::ALLOWED`.
+    /// names it; the literal list below changes only with the setup card.
     #[test]
     fn the_catalogue_is_refused_to_a_setup_session_but_for_the_allowed_actions() {
         let c = modules::catalog(&modules::all(), |_| true).unwrap();
@@ -170,7 +170,7 @@ mod tests {
             .actions()
             .iter()
             .map(|a| a.name.as_str())
-            .filter(|n| setup::check_allowed(n).is_ok())
+            .filter(|n| check_action(card_of("setup", "").unwrap(), n).is_ok())
             .collect();
         let mut want = vec![
             "agents.setup.show",
@@ -187,7 +187,7 @@ mod tests {
         assert!(refused > 100, "{refused}");
     }
 
-    /// Twin of the setup test (ST-94): a triager reaches `triage::ALLOWED` and nothing else.
+    /// Twin of the setup test (ST-94): a triager reaches its card and nothing else.
     #[test]
     fn the_catalogue_is_refused_to_a_triager_but_for_the_four_allowed_actions() {
         let c = modules::catalog(&modules::all(), |_| true).unwrap();
@@ -195,7 +195,7 @@ mod tests {
             .actions()
             .iter()
             .map(|a| a.name.as_str())
-            .filter(|n| triage::check_confined(triage::ROLE, n).is_ok())
+            .filter(|n| check_action(card_of("inbox-triager", "").unwrap(), n).is_ok())
             .collect();
         got.sort();
         assert_eq!(
@@ -207,6 +207,36 @@ mod tests {
                 "inbox.propose"
             ]
         );
+    }
+
+    /// RG-192-13: every action a card lists exists in the catalogue, is not pilot-only, and is
+    /// all the card lets through.
+    #[test]
+    fn every_card_action_exists_and_is_not_pilot_only() {
+        let c = modules::catalog(&modules::all(), |_| true).unwrap();
+        for card in CARDS.iter() {
+            let mut got: Vec<&str> = c
+                .actions()
+                .iter()
+                .filter(|a| check_action(card, &a.name).is_ok())
+                .map(|a| a.name.as_str())
+                .collect();
+            let mut want: Vec<&str> = card.actions.to_vec();
+            got.sort();
+            want.sort();
+            assert_eq!(got, want, "{}", card.role);
+            for a in c
+                .actions()
+                .iter()
+                .filter(|a| want.contains(&a.name.as_str()))
+            {
+                assert!(
+                    !a.pilot_only,
+                    "{} lists the pilot-only {}",
+                    card.role, a.name
+                );
+            }
+        }
     }
 
     #[test]

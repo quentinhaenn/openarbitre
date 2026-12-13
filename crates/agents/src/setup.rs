@@ -320,8 +320,11 @@ mod tests {
 
     #[test]
     fn only_the_five_actions_are_allowed() {
-        for a in ALLOWED {
-            assert_eq!(check_allowed(a), Ok(()), "{a}");
+        use crate::card::{card_of, check_action};
+        let card = card_of(ROLE, "").unwrap();
+        assert_eq!(card.actions.len(), 5);
+        for a in card.actions {
+            assert_eq!(check_action(card, a), Ok(()), "{a}");
         }
         for a in [
             "agents.epic.open",
@@ -332,9 +335,12 @@ mod tests {
             "anvil.kg.search.x",
             "",
         ] {
-            assert_eq!(check_allowed(a).unwrap_err().id, "setup_forbidden", "{a}");
+            assert_eq!(
+                check_action(card, a).unwrap_err().id,
+                "setup_forbidden",
+                "{a}"
+            );
         }
-        assert_eq!(ALLOWED.len(), 5);
     }
 
     #[test]
@@ -391,7 +397,13 @@ mod tests {
             let w = w.trim_end_matches('.').replace('_', ".");
             if w.starts_with("anvil.") || w.starts_with("agents.") {
                 named += 1;
-                assert!(ALLOWED.contains(&w.as_str()), "{w}");
+                assert!(
+                    crate::card::card_of(ROLE, "")
+                        .unwrap()
+                        .actions
+                        .contains(&w.as_str()),
+                    "{w}"
+                );
             }
         }
         assert_eq!(named, 3);
@@ -400,7 +412,7 @@ mod tests {
     #[test]
     fn the_allow_rules_are_the_five_exact_tool_names() {
         assert_eq!(
-            allow_rules(),
+            crate::card::allow_rules(crate::card::card_of(ROLE, "").unwrap()),
             [
                 "mcp__anvil__anvil_kg_search",
                 "mcp__anvil__anvil_kg_read",

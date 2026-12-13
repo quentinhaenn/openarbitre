@@ -3,7 +3,7 @@
   "started_at": "2026-12-13T00:00:00+00:00",
   "source": "pilot decisions D-1..D-3, component interaction pass (2026-12-13)",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 7,
   "phases": {
     "1_story": {
       "status": "done",
@@ -40,7 +40,8 @@
       "validated": "2026-12-13 (pilot, chat; Q-1 amended: deny gh, prs_list)"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "note": "PR 1 skeleton and red tests (T-0..T-2); PR 2 tasks later"
     },
     "7_implementation": {
       "status": "pending"
@@ -51,16 +52,22 @@
   },
   "tasks": {
     "T-0": {
-      "status": "todo",
-      "note": "fixtures, story session"
+      "status": "done",
+      "note": "fixtures, story session",
+      "at": "2026-12-13T12:00:00+00:00",
+      "started": "2026-12-13T09:00:00+00:00"
     },
     "T-1": {
-      "status": "todo",
-      "note": "card.rs skeleton (story session)"
+      "status": "done",
+      "note": "card.rs skeleton (story session)",
+      "at": "2026-12-13T12:00:00+00:00",
+      "started": "2026-12-13T09:00:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "card tests (story session)"
+      "status": "done",
+      "note": "card tests (story session)",
+      "at": "2026-12-13T12:00:00+00:00",
+      "started": "2026-12-13T09:00:00+00:00"
     },
     "T-3": {
       "status": "todo",

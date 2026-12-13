@@ -87,6 +87,43 @@ pub(crate) fn legacy_specs() -> Vec<Spec> {
     ]
 }
 
+/// The pilot accepted every role card for each of `projects` (ST-192 RG-192-9): what a launch
+/// reads. Fixtures call it for the projects their repositories belong to, and `unassigned`.
+pub(crate) fn accept_cards(store: &anvil_sqlite::SqliteStore, projects: &[&str]) {
+    let clock = SimClock::new(1);
+    let view = ModuleStore::new(store, "agents", Author::UiUser, &clock);
+    for project in projects {
+        for c in &anvil_agents::card::CARDS {
+            let key = anvil_agents::key::scoped(project, c.role);
+            let fields = vec![
+                ("project", project.to_string()),
+                ("role", c.role.to_string()),
+                ("digest", anvil_agents::card::digest(c)),
+                ("at", "1".to_string()),
+            ];
+            block_on(view.apply(&record("card", &key, fields)))
+                .unwrap()
+                .unwrap();
+        }
+    }
+}
+
+/// The acceptance of `role` for `project` is out of date (another digest than the card's).
+pub(crate) fn stale_card(store: &anvil_sqlite::SqliteStore, project: &str, role: &str) {
+    let clock = SimClock::new(1);
+    let view = ModuleStore::new(store, "agents", Author::UiUser, &clock);
+    let key = anvil_agents::key::scoped(project, role);
+    let fields = vec![
+        ("project", project.to_string()),
+        ("role", role.to_string()),
+        ("digest", "0000000000000000".to_string()),
+        ("at", "1".to_string()),
+    ];
+    block_on(view.apply(&record("card", &key, fields)))
+        .unwrap()
+        .unwrap();
+}
+
 pub(crate) fn fx(tag: &str) -> Fx {
     let f = fx_builtin(tag);
     f.put_field("cycle", "default", "phases", &encode_specs(&legacy_specs()));
@@ -108,6 +145,7 @@ pub(crate) fn fx_builtin(tag: &str) -> Fx {
         .with_docker(docker.clone())
         .with_launcher(sim.clone())
         .with_data(dir.clone());
+    accept_cards(&store, &["p", "unassigned"]);
     Fx {
         dir,
         store,
@@ -363,10 +401,14 @@ fn a_changed_file_in_a_copy_changes_nothing_row_5() {
 fn the_repository_cycle_beats_the_default_which_beats_the_builtin_row_6() {
     let f = fx("cycles");
     let dflt = f
-        .run(CYCLE_SET, &[], &[("phase", &["a=r1", "b=r2:auto"])])
+        .run(
+            CYCLE_SET,
+            &[],
+            &[("phase", &["a=planner", "b=skeleton:auto"])],
+        )
         .unwrap();
     assert_eq!(txt(&dflt, "scope"), "default");
-    f.open("d", "r1").unwrap();
+    f.open("d", "planner").unwrap();
     assert_eq!(f.stored("d").source, "default");
     assert!(!f.get("d").phases[1].pilot);
     let one: &[&str] = &["only=story-writer"];
@@ -403,11 +445,11 @@ fn a_corrupt_stored_cycle_gives_the_builtin_and_a_problem_row_7() {
 #[test]
 fn a_malformed_cycle_is_refused_with_the_field_and_nothing_is_stored_row_8() {
     let f = fx_builtin("malformed");
-    let many: Vec<String> = (0..13).map(|i| format!("p{i}=r")).collect();
+    let many: Vec<String> = (0..13).map(|i| format!("p{i}=planner")).collect();
     let many: Vec<&str> = many.iter().map(String::as_str).collect();
     let cases: [(&[&str], &str); 4] = [
         (&many, "phases"),
-        (&["a=r", "a=r"], "phases[1].name"),
+        (&["a=planner", "a=planner"], "phases[1].name"),
         (&["a="], "phases[0].roles"),
         (&["nonsense"], "phase[0]"),
     ];
@@ -519,7 +561,11 @@ fn amend_replaces_the_unvalidated_suffix_and_supersedes_the_item_rows_18_to_22()
     let empty = g.run(AMEND, &[("chantier", "d")], &[("phase", &[])]);
     assert_eq!(refused(empty), "phase_invalid");
     // 21: a name already validated
-    let clash = f.run(AMEND, &[("chantier", "c")], &[("phase", &["specs=x"])]);
+    let clash = f.run(
+        AMEND,
+        &[("chantier", "c")],
+        &[("phase", &["specs=planner"])],
+    );
     assert_eq!(refused(clash), "phase_invalid");
 }
 
@@ -1320,7 +1366,7 @@ impl Fx {
         self.run("agents.role.set", &kv, &[]).unwrap();
     }
 
-    fn session_ids(&self) -> Vec<String> {
+    pub(crate) fn session_ids(&self) -> Vec<String> {
         let ctx = self.ctx(None);
         let all = block_on(recs(&ctx.store)).unwrap().unwrap();
         all.into_iter().map(|r| r.id).collect()
@@ -1375,7 +1421,11 @@ fn validating_the_sheet_launches_da_once_on_its_model_at_the_stored_base() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].model.as_deref(), Some("opus"));
     let prompt = sent[0].prompt.clone().unwrap();
-    assert!(prompt.starts_with("Work item st-9, phase da, round 1, role devil-advocate.\n"));
+    let lead = led(
+        "devil-advocate",
+        "Work item st-9, phase da, round 1, role devil-advocate.\n",
+    );
+    assert!(prompt.starts_with(&lead), "{prompt}");
     assert!(
         prompt.contains("- .ctdd/stories/ST-9/01_story.md\n"),
         "{prompt}"
@@ -1390,6 +1440,52 @@ fn validating_the_sheet_launches_da_once_on_its_model_at_the_stored_base() {
         ("da", 1, COMMIT)
     );
     assert_eq!(rec.role, "devil-advocate");
+}
+
+// CTDD: RG-192-3, RG-192-17
+#[test]
+fn a_launch_carries_the_cards_mode_rules_and_stamp() {
+    use anvil_agents::card::{Mode, allow_rules, card_of, deny_rules, digest};
+    let f = fx_builtin("machine-card");
+    f.declare("devil-advocate", "opus");
+    let id = txt(&f.validated(STD_X, "full"), "launched");
+    let card = card_of("devil-advocate", "").unwrap();
+    let spec = &f.sim.launched()[0];
+    assert_eq!((spec.mode, spec.tools.as_deref()), (Mode::Auto, None));
+    let settings = std::fs::read_to_string(&spec.settings_file).unwrap();
+    let settings: serde_json::Value = serde_json::from_str(&settings).unwrap();
+    assert_eq!(
+        settings["permissions"],
+        serde_json::json!({"allow": allow_rules(card), "deny": deny_rules(card)})
+    );
+    assert_eq!(
+        deny_rules(card),
+        ["Bash(gh:*)".to_string(), "Bash(anvil:*)".to_string()]
+    );
+    assert_eq!(f.field("session", &id, "card"), digest(card));
+}
+
+// CTDD: REF-02, DA-13
+#[test]
+fn a_machine_launch_without_accepted_permissions_is_refused_by_its_id_and_the_phase_stays() {
+    let f = fx_builtin("machine-unaccepted");
+    f.put_field(
+        "card",
+        &anvil_agents::key::scoped("p", "devil-advocate"),
+        "digest",
+        "0000000000000000",
+    );
+    let out = f.validated(STD_X, "full");
+    assert_eq!(txt(&out, "launched"), "");
+    assert_eq!(txt(&out, "launch_refused"), "permissions_not_accepted");
+    assert_eq!(f.sim.launched().len(), 0);
+    let da = &f.get("st-9").phases[1];
+    assert_eq!((da.name.as_str(), da.state), ("da", P::InProgress));
+    assert_eq!(
+        f.session_ids().len(),
+        1,
+        "no session record of the refused launch"
+    );
 }
 
 #[test]
@@ -1472,7 +1568,11 @@ fn back_code_with_a_note_launches_codeur_round_2_on_the_branch_tip() {
     // the sheet's own launch is not here: validated() ran before the machine had a session
     let last = sent.last().unwrap();
     let prompt = last.prompt.clone().unwrap();
-    assert!(prompt.starts_with("Work item st-9, phase code, round 2, role codeur.\n"));
+    let lead = led(
+        "codeur",
+        "Work item st-9, phase code, round 2, role codeur.\n",
+    );
+    assert!(prompt.starts_with(&lead), "{prompt}");
     let note = "Pilot's note: cover the edge\nReview: .ctdd/stories/ST-9/07_review.md\n";
     assert!(prompt.contains(note), "{prompt}");
     let start = f.agents.repo.worktree_start(&f.root(), &last.copy);
@@ -2692,8 +2792,18 @@ fn memory_block(id: &str, statement: &str) -> String {
     format!("Memory:\n```\n{id} (file, fresh): {statement}\n```\n")
 }
 
+/// The launch message of `role`: its lead, a blank line, then `prompt` (ST-192).
+fn led(role: &str, prompt: &str) -> String {
+    anvil_agents::card::launch_prompt(anvil_agents::card::card_of(role, "").unwrap(), prompt)
+}
+
+/// A codeur launch message: lead, prompt, then the memory line (its card writes memory).
 fn with_memory_line(prompt: &str) -> String {
-    format!("{prompt}\n\n{}", anvil_agents::session::MEMORY_LINE)
+    format!(
+        "{}\n\n{}",
+        led("codeur", prompt),
+        anvil_agents::session::MEMORY_LINE
+    )
 }
 
 impl Fx {
@@ -2907,5 +3017,6 @@ fn a_reviewer_launch_has_no_pack() {
         .agents
         .launch_machine("st-9", &root, "reviewer", &base, msg, &ctx);
     block_on(run).expect("ready").unwrap();
-    assert_eq!(f.sent_prompt(), Some(with_memory_line(msg)));
+    // the reviewer card lists no memory write: the lead and the message, no memory line
+    assert_eq!(f.sent_prompt(), Some(led("reviewer", msg)));
 }

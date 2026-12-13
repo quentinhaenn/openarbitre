@@ -103,10 +103,16 @@ pub fn prompt(repo: &str) -> String {
 mod tests {
     use super::*;
 
+    use crate::card::{allow_rules, card_of, check_action};
+
+    fn card() -> &'static crate::card::RoleCard {
+        card_of(ROLE, "").unwrap()
+    }
+
     #[test]
     fn the_surface_is_four_read_or_propose_actions_and_no_built_in_tool() {
         assert_eq!(
-            ALLOWED,
+            card().actions,
             [
                 "agents.epic.list",
                 "agents.progress.list",
@@ -114,9 +120,9 @@ mod tests {
                 "inbox.propose"
             ]
         );
-        assert_eq!(TOOLS, "");
+        assert_eq!(card().tools, Some(""));
         assert_eq!(
-            allow_rules(),
+            allow_rules(card()),
             [
                 "mcp__anvil__agents_epic_list",
                 "mcp__anvil__agents_progress_list",
@@ -140,35 +146,36 @@ mod tests {
             "agents.progress.listx",
             "plan.list",
         ] {
-            assert_eq!(check_allowed(a).unwrap_err().id, "triage_forbidden", "{a}");
+            assert_eq!(
+                check_action(card(), a).unwrap_err().id,
+                "triage_forbidden",
+                "{a}"
+            );
         }
-        for a in ALLOWED {
-            assert!(check_allowed(a).is_ok(), "{a}");
+        for a in card().actions {
+            assert!(check_action(card(), a).is_ok(), "{a}");
         }
-        assert_eq!(
-            check_confined(ROLE, "agents.setup.show").unwrap_err().id,
-            "triage_forbidden"
-        );
     }
 
     #[test]
-    fn another_session_may_not_propose_but_keeps_its_other_actions() {
+    fn another_role_may_not_propose_and_its_card_decides_the_rest() {
+        let story = card_of("story-writer", "").unwrap();
         assert_eq!(
-            check_confined("story-writer", "inbox.propose")
-                .unwrap_err()
-                .id,
-            "triage_forbidden"
+            check_action(story, "inbox.propose").unwrap_err().id,
+            "role_forbidden"
         );
-        assert!(check_confined("story-writer", "inbox.list").is_ok());
-        assert!(check_confined("story-writer", "agents.report").is_ok());
+        assert_eq!(
+            check_action(story, "inbox.list").unwrap_err().id,
+            "role_forbidden"
+        );
+        assert!(check_action(story, "agents.report").is_ok());
     }
 
     #[test]
-    fn confined_roles_are_setup_and_the_triager_only() {
-        assert_eq!(confined("setup"), Some(setup::allow_rules()));
-        assert_eq!(confined(ROLE), Some(allow_rules()));
-        assert_eq!(confined("story-writer"), None);
-        assert_eq!(confined(""), None);
+    fn every_role_with_a_card_has_a_permission_rule() {
+        for c in crate::card::CARDS.iter() {
+            assert!(!allow_rules(c).is_empty(), "{}", c.role);
+        }
     }
 
     #[test]
@@ -196,7 +203,7 @@ mod tests {
                 || w.starts_with("anvil.")
                 || w.starts_with("plan.")
             {
-                assert!(ALLOWED.contains(&w), "{w}");
+                assert!(card().actions.contains(&w), "{w}");
                 named.push(w.to_string());
             }
         }

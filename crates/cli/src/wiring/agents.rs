@@ -22,6 +22,11 @@ use anvil_core::{
 use super::foundation::{action, list, mutating, object, prop, string, text as input_text};
 use crate::store::{map_apply, map_item, map_store};
 
+#[path = "agents_card.rs"]
+mod card;
+#[cfg(test)]
+#[path = "agents_card_tests.rs"]
+mod card_tests;
 #[path = "agents_chantier.rs"]
 mod chantier;
 #[path = "agents_dates.rs"]
@@ -938,6 +943,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(dates::descriptors())
         .chain(setup::descriptors())
         .chain(subs::descriptors())
+        .chain(card::descriptors())
         .collect()
     }
 
@@ -996,6 +1002,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 dates::SET => self.dates_set(&input, ctx).await,
                 n if setup::NAMES.contains(&n) => self.setup_action(n, &input, ctx).await,
                 n if subs::NAMES.contains(&n) => self.subs_action(n, &input, ctx).await,
+                n if card::NAMES.contains(&n) => self.card_call(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,
                 exec::INTERRUPT => self.interrupt(&input, ctx).await,
                 exec::RECOVER => self.recover(ctx).await,

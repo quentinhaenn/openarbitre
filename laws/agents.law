@@ -16,13 +16,14 @@
 \ensure role_card.output \in role_card.actions \and role_card.question \in role_card.actions
 
 \refusal REF-01 "No launch for a role without a card"
-\when \not has_card(launch_gate.role)
+\when \not has_card(card_gate.role)
 \reject \with role_has_no_card
 
 \refusal REF-02 "No launch without the accepted current digest of the card, for the project of the launch"
-\when \not card_accepted(launch_gate.project, launch_gate.role)
+\when \not card_accepted(card_gate.project, card_gate.role)
 \reject \with permissions_not_accepted
 
-\refusal REF-03 "A call outside the card of a proven session is refused with the card's refusal id"
+% setup and inbox-triager keep their own ids (setup_forbidden, triage_forbidden): RoleCard.refusal.
+\refusal REF-03 "A call outside the card of a proven session is refused"
 \when \not card_allows(role_card, card_action)
-\reject \with card_refusal
+\reject \with role_forbidden

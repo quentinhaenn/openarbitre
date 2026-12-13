@@ -650,6 +650,7 @@ pub(super) fn write_files(
     store: &Path,
     sandbox: bool,
     allow: &[String],
+    _deny: &[String],
 ) -> std::io::Result<(PathBuf, PathBuf)> {
     let env = json!({"ANVIL_SESSION": id, TOKEN_VAR: token});
     let exe = std::env::current_exe()?.to_string_lossy().into_owned();
@@ -1115,8 +1116,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         let dir = data.join("sessions").join(&rec.id);
         // the only call site: rules of a confined role (ST-96, ST-94), none otherwise
         let allow = triage::confined(&ask.role).unwrap_or_default();
-        let (mcp, settings) = write_files(&dir, &rec.id, &rec.token, store, rec.sandbox, &allow)
-            .map_err(|e| failed(format!("session files: {e}")))?;
+        let (mcp, settings) =
+            write_files(&dir, &rec.id, &rec.token, store, rec.sandbox, &allow, &[])
+                .map_err(|e| failed(format!("session files: {e}")))?;
         Ok(LaunchSpec {
             name: tool_name(&rec.id),
             copy: rec.copy.clone(),
@@ -1132,6 +1134,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             prompt: launch_message(&ask.prompt, memory),
             max_budget_usd: None,
             tools: ask.tools.clone(),
+            mode: Default::default(),
         })
     }
 

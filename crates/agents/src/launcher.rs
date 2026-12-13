@@ -48,6 +48,8 @@ pub struct LaunchSpec {
     pub max_budget_usd: Option<String>,
     /// `Some(list)`: a confined session (`--restricted --tools <list>`, ST-78 RG-78-3).
     pub tools: Option<String>,
+    /// Permission mode of the launch, from the role's card (ST-192 RG-192-2).
+    pub mode: crate::card::Mode,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

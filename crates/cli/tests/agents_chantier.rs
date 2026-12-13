@@ -18,6 +18,7 @@ F="$FAKE_CLAUDE_DIR"
 case "$1" in
   --bg)
     echo "$ANVIL_SESSION $ANVIL_SESSION_TOKEN" >> "$F/env.log"
+    echo "$*" >> "$F/args.log"
     if [ -f "$F/refuse" ]; then echo 'Error: nope' >&2; exit 1; fi
     n=$(( $(cat "$F/agents.ndjson" 2>/dev/null | wc -l) + 1 ))
     printf '{"id":"fk%s","name":"%s","kind":"background","status":"busy","state":"blocked"}\n' "$n" "$3" >> "$F/agents.ndjson"
@@ -138,14 +139,8 @@ impl Fx {
     }
 
     fn token_of(&self, session: &str) -> String {
-        let log = std::fs::read_to_string(self.dir.join("env.log")).unwrap_or_default();
-        let prefix = format!("{session} ");
-        let line = log.lines().find(|l| l.starts_with(&prefix));
-        line.unwrap_or_else(|| panic!("no env line for {session}: {log}"))
-            .split(' ')
-            .nth(1)
-            .unwrap()
-            .to_string()
+        let log = std::fs::read_to_string(self.dir.join("args.log")).unwrap_or_default();
+        settings_token(&log, session)
     }
 
     /// As the session `id`: `(exit code, data or error)`.
@@ -255,7 +250,9 @@ fn a_session_of_another_work_item_cannot_hand_this_one_over() {
 }
 
 #[test]
-fn a_session_gives_the_review_once_and_the_pilot_may_change_it_row_40() {
+fn a_session_cannot_give_the_review_no_card_lists_it_and_the_pilot_may_row_40() {
+    // ST-192: no role card lists `agents.chantier.review`, so a session is refused by its card
+    // (was: a session gave it once, `review_set` on a second value)
     let f = fx("review");
     let a = session_of(&f.launch("alpha", "story-writer"));
     let give = |loc: &'static str| {
@@ -270,12 +267,10 @@ fn a_session_gives_the_review_once_and_the_pilot_may_change_it_row_40() {
         ]
     };
     let (code, d) = f.as_session(&a, &give("acme/app#1"));
+    assert_eq!((code, failure(&d).2.as_str()), (1, "role_forbidden"));
+    assert_eq!(f.show("alpha")["review"], "");
+    let (code, d) = f.run(&give("acme/app#1"), &[]);
     assert_eq!(code, 0, "{d}");
-    let (code, _) = f.as_session(&a, &give("acme/app#1"));
-    assert_eq!(code, 0, "the same value again is not a change");
-    let (code, d) = f.as_session(&a, &give("acme/app#2"));
-    assert_eq!((code, failure(&d).2.as_str()), (1, "review_set"));
-    assert_eq!(f.show("alpha")["review"], "acme/app#1");
     let (code, d) = f.run(&give("acme/app#2"), &[]);
     assert_eq!(code, 0, "{d}");
     assert_eq!(f.show("alpha")["review"], "acme/app#2");

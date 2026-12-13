@@ -29,9 +29,11 @@ fn fixture(tag: &str) -> F {
     let repo = SimRepo::default();
     repo.add(&path, "main", "h1");
     let sim = SimLauncher::new();
+    let store = crate::store::open(&dir.join("s.db")).expect("store");
+    super::super::chantier::tests::accept_cards(&store, &["p", "unassigned"]);
     F {
         repo: path,
-        store: crate::store::open(&dir.join("s.db")).expect("store"),
+        store,
         agents: Agents::new(repo, SimForge::default())
             .with_data(dir.clone())
             .with_launcher(sim.clone()),
@@ -112,7 +114,8 @@ fn a_start_launches_one_confined_triager_with_no_built_in_tool() {
         anvil_agents::triage::prompt(&f.repo)
     );
     let settings = f.settings_of(0);
-    let want = anvil_agents::triage::allow_rules();
+    let want =
+        anvil_agents::card::allow_rules(anvil_agents::card::card_of("inbox-triager", "").unwrap());
     assert_eq!(settings["permissions"], serde_json::json!({"allow": want}));
     assert_eq!(f.field(&session, "role"), "inbox-triager");
     assert_eq!(f.field(&session, "repo"), f.repo);

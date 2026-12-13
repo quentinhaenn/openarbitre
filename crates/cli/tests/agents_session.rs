@@ -42,7 +42,15 @@ struct Fx {
 }
 
 fn fx(tag: &str) -> Fx {
-    let c = ctx(tag);
+    built(ctx(tag))
+}
+
+/// A fixture where no card is accepted yet.
+fn fx_bare(tag: &str) -> Fx {
+    built(ctx_bare(tag))
+}
+
+fn built(c: Ctx) -> Fx {
     c.own_repo();
     let dir = c.store.parent().unwrap().join("fake");
     std::fs::create_dir_all(&dir).unwrap();
@@ -152,12 +160,7 @@ impl Fx {
     }
 
     fn token_of(&self, session: &str) -> String {
-        let log = self.log("env.log");
-        let line = log
-            .lines()
-            .find(|l| l.starts_with(&format!("{session} ")))
-            .unwrap_or_else(|| panic!("no env line for {session}: {log}"));
-        line.split(' ').nth(1).unwrap().to_string()
+        settings_token(&self.log("argv.log"), session)
     }
 
     fn worktrees(&self) -> usize {
@@ -305,11 +308,16 @@ fn a_start_makes_one_copy_one_branch_and_a_session_that_is_unknown_until_polled(
     // the exact argument vector, in the copy; the identity is in the environment only
     let home = f.c.store.parent().unwrap().display().to_string();
     let want = format!(
-        "--bg --name an-{ia} --model haiku --effort low --strict-mcp-config --mcp-config {home}/sessions/{ia}/mcp.json --settings {home}/sessions/{ia}/settings.json --setting-sources project --permission-mode default -- do work"
+        "--bg --name an-{ia} --model haiku --effort low --strict-mcp-config --mcp-config {home}/sessions/{ia}/mcp.json --settings {home}/sessions/{ia}/settings.json --setting-sources project --permission-mode auto -- Your output action is mcp__anvil__agents_report. Your question action is mcp__anvil__agents_gesture_decide."
     );
     assert_eq!(
         f.log("argv.log").lines().find(|l| l.starts_with("--bg")),
         Some(want.as_str())
+    );
+    // the prompt follows the lead after a blank line (RG-192-12)
+    assert!(
+        f.log("argv.log")
+            .contains("agents_gesture_decide.\n\ndo work\n")
     );
     let token = f.token_of(ia);
     assert_eq!(token.len(), 32);
@@ -457,6 +465,15 @@ fn a_sandboxed_session_cannot_start_one_without_sandbox() {
     assert!(
         settings.contains(r#""sandbox":{"enabled":true}"#),
         "{settings}"
+    );
+    // only an orchestrator launches sessions (ST-192 D-9): the parent holds that card
+    f.put(
+        "session",
+        ia,
+        &[
+            ("role", "orchestrator"),
+            ("card", &stamp_of("orchestrator")),
+        ],
     );
     let token = f.token_of(ia);
     let by = [
@@ -649,12 +666,13 @@ fn stop_keeps_the_copy_refuses_the_dead_the_strangers_and_a_copy_in_use() {
         b["session"].as_str().unwrap(),
         c["session"].as_str().unwrap(),
     );
-    // a session of another chantier cannot stop it; one of the same chantier can
+    // ST-192: no card lists `agents.session.stop`, so a session cannot stop one at all, whether
+    // of another chantier (was `stop_not_allowed`) or of the same one (was allowed)
     let tb = f.token_of(ib);
     let by_b = [("ANVIL_SESSION", ib), ("ANVIL_SESSION_TOKEN", tb.as_str())];
     assert_eq!(
         f.refused(&["agents", "session", "stop", "--id", ia], &by_b),
-        "stop_not_allowed"
+        "role_forbidden"
     );
     assert_eq!(f.log("stop.log"), "");
     // a gesture authorized in the copy holds it
@@ -700,7 +718,11 @@ fn stop_keeps_the_copy_refuses_the_dead_the_strangers_and_a_copy_in_use() {
     f.c.close(&gid);
     let tc = f.token_of(ic);
     let by_c = [("ANVIL_SESSION", ic), ("ANVIL_SESSION_TOKEN", tc.as_str())];
-    let d = f.run(&["agents", "session", "stop", "--id", ia], &by_c).1;
+    assert_eq!(
+        f.refused(&["agents", "session", "stop", "--id", ia], &by_c),
+        "role_forbidden"
+    );
+    let d = f.run(&["agents", "session", "stop", "--id", ia], &[]).1;
     assert_eq!(d["state"], "stopped", "{d}");
     assert_eq!(f.log("stop.log").trim(), "fk1");
     assert_eq!(f.row(ia)["state"], "stopped");
@@ -1001,6 +1023,15 @@ fn the_sandbox_follows_the_parent_over_the_setting_and_the_pilot_gets_the_settin
     let a = f.launch("alpha", &["--sandbox", "no"]);
     let ia = a["session"].as_str().unwrap();
     assert_eq!(f.row(ia)["sandbox"], "no sandbox");
+    // only an orchestrator launches sessions (ST-192 D-9): the parent holds that card
+    f.put(
+        "session",
+        ia,
+        &[
+            ("role", "orchestrator"),
+            ("card", &stamp_of("orchestrator")),
+        ],
+    );
     let token = f.token_of(ia);
     let by = [
         ("ANVIL_SESSION", ia),
@@ -1026,4 +1057,164 @@ fn the_session_limit_is_the_pilots_alone() {
     assert_eq!((code, failure(&d).2.as_str()), (1, "pilot_only"));
     let help = support::run(&mut f.c.cmd(&["agents", "settings", "--help"], &[]));
     assert!(!help.stdout.contains("session-limit"), "{}", help.stdout);
+}
+
+// CTDD: RG-192-19
+#[test]
+fn a_launch_gives_the_tool_no_identity_in_its_environment_only_in_its_files() {
+    let f = fx("no-env");
+    let a = f.launch("alpha", &[]);
+    let ia = a["session"].as_str().unwrap();
+    // a launch by a session runs in a process that holds the parent's identity: still none passed
+    f.put(
+        "session",
+        ia,
+        &[
+            ("role", "orchestrator"),
+            ("card", &stamp_of("orchestrator")),
+        ],
+    );
+    let token = f.token_of(ia);
+    let by = [
+        ("ANVIL_SESSION", ia),
+        ("ANVIL_SESSION_TOKEN", token.as_str()),
+    ];
+    let (code, d) = f.run(&f.launch_args("beta", &[]), &by);
+    assert_eq!(code, 0, "{d}");
+    // the fake logs "$ANVIL_SESSION $ANVIL_SESSION_TOKEN" of each launch: both empty
+    assert_eq!(f.log("env.log"), " \n \n");
+    // the identity is in the settings file and the tool-server config, with the token
+    let home = f.c.store.parent().unwrap().display().to_string();
+    let settings = std::fs::read_to_string(format!("{home}/sessions/{ia}/settings.json")).unwrap();
+    let settings: Json = serde_json::from_str(&settings).unwrap();
+    assert_eq!(settings["env"]["ANVIL_SESSION"], ia);
+    assert_eq!(settings["env"]["ANVIL_SESSION_TOKEN"], token.as_str());
+    let mcp = std::fs::read_to_string(format!("{home}/sessions/{ia}/mcp.json")).unwrap();
+    let mcp: Json = serde_json::from_str(&mcp).unwrap();
+    assert_eq!(mcp["mcpServers"]["anvil"]["env"]["ANVIL_SESSION"], ia);
+}
+
+// CTDD: RG-192-3
+#[test]
+fn the_settings_file_carries_the_cards_allow_rules_and_its_deny_rules() {
+    let f = fx("settings-rules");
+    let a = f.launch("alpha", &[]);
+    let ia = a["session"].as_str().unwrap();
+    let home = f.c.store.parent().unwrap().display().to_string();
+    let text = std::fs::read_to_string(format!("{home}/sessions/{ia}/settings.json")).unwrap();
+    let s: Json = serde_json::from_str(&text).unwrap();
+    let card = anvil_agents::card::card_of("story-writer", "").unwrap();
+    assert_eq!(
+        s["permissions"]["allow"],
+        serde_json::json!(anvil_agents::card::allow_rules(card))
+    );
+    assert_eq!(
+        s["permissions"]["allow"][0],
+        "mcp__anvil__agents_chantier_submit"
+    );
+    assert_eq!(s["permissions"]["allow"][1], "mcp__anvil__agents_report");
+    assert_eq!(
+        s["permissions"]["deny"],
+        serde_json::json!(["Bash(gh:*)", "Bash(anvil:*)"])
+    );
+}
+
+// CTDD: REF-01, RG-192-5
+#[test]
+fn a_role_without_a_card_is_refused_before_anything_and_leaves_nothing_behind() {
+    let f = fx("no-card");
+    let before = f.c.writes();
+    for role in ["developer", "coder"] {
+        let (code, d) = launch_with(&f, "alpha", role, &[]);
+        assert_eq!(
+            (code, failure(&d).2.as_str()),
+            (1, "role_has_no_card"),
+            "{role}"
+        );
+        assert_eq!(d["error"]["message"], format!("no role card for {role}"));
+        f.nothing_left();
+        assert_eq!(f.c.writes(), before, "{role}: the store is unchanged");
+    }
+    assert_eq!(f.log("argv.log").matches("--bg").count(), 0);
+    // the phase gate comes after: a card role of another phase is refused by it, not by the card
+    f.launch("alpha", &[]);
+    let (code, d) = launch_with(&f, "alpha", "codeur", &[]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "phase_role_refused"));
+}
+
+// CTDD: REF-02, RG-192-10
+#[test]
+fn a_launch_needs_its_card_accepted_for_the_project_of_its_repository() {
+    let f = fx_bare("not-accepted");
+    let store = &f.c.store;
+    let planner = anvil_agents::card::card_of("planner", "").unwrap();
+    let launch = || launch_with(&f, "alpha", "story-writer", &[]);
+    let refused_now = |what: &str| {
+        let before = f.c.writes();
+        let (code, d) = launch();
+        assert_eq!(
+            (code, failure(&d).2.as_str()),
+            (1, "permissions_not_accepted"),
+            "{what}: {d}"
+        );
+        assert_eq!(
+            d["error"]["message"],
+            "the story-writer permissions are not accepted for project p: accept them in Settings > Agents",
+            "{what}"
+        );
+        f.nothing_left();
+        assert_eq!(f.c.writes(), before, "{what}: nothing written");
+    };
+    refused_now("nothing accepted");
+    // another project's acceptance, the unassigned one, another role's, a stale digest: no
+    accept_cards(store, "other");
+    accept_cards(store, "unassigned");
+    refused_now("other projects");
+    plant_card(store, "p", "planner", &anvil_agents::card::digest(planner));
+    refused_now("another role");
+    plant_card(store, "p", "story-writer", "0000000000000000");
+    refused_now("a stale digest");
+    plant_card(
+        store,
+        "p",
+        "story-writer",
+        &anvil_agents::card::digest(planner),
+    );
+    refused_now("another card's digest");
+    // the current digest, for that role and that project, opens the launch
+    let card = anvil_agents::card::card_of("story-writer", "").unwrap();
+    plant_card(
+        store,
+        "p",
+        "story-writer",
+        &anvil_agents::card::digest(card),
+    );
+    let (code, d) = launch();
+    assert_eq!(code, 0, "{d}");
+}
+
+// CTDD: RG-192-12
+#[test]
+fn a_launch_message_starts_with_the_lead_then_a_blank_line_then_the_prompt_and_the_memory_line() {
+    let f = fx("lead");
+    f.launch("alpha", &["--prompt", "do work"]);
+    let lead = "Your output action is mcp__anvil__agents_report. Your question action is mcp__anvil__agents_gesture_decide.";
+    let log = f.log("argv.log");
+    let at = log.find("-- ").expect("the prompt");
+    let message = &log[at + 3..];
+    let memory = anvil_agents::session::MEMORY_LINE;
+    // story-writer lists `anvil.kg.node.add`: the memory line follows
+    assert!(
+        message.starts_with(&format!("{lead}\n\ndo work\n\n{memory}")),
+        "{message}"
+    );
+    // no prompt: the lead alone (then the memory line), never nothing
+    f.launch("beta", &[]);
+    let log = f.log("argv.log");
+    let last = log.rfind("-- ").expect("a second prompt");
+    assert!(
+        log[last + 3..].starts_with(&format!("{lead}\n\n{memory}")),
+        "{}",
+        &log[last..]
+    );
 }

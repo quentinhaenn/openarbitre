@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use anvil_agents::launcher::{Capability, Mode, SimLauncher};
 use anvil_core::{Author, LocalBoxFuture, Module, ModuleStore, SimClock, SimForge, SimRepo};
 
+use super::chantier::tests::{accept_cards, stale_card};
 use super::session::{caller_with, token_digest};
 use super::*;
 use crate::store::block_on;
@@ -39,8 +40,10 @@ fn o(tag: &str) -> O {
 fn o_with(tag: &str, sim: SimLauncher) -> O {
     let dir = std::env::temp_dir().join(format!("anvil-orch-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
+    let store = crate::store::open(&dir.join("s.db")).expect("store");
+    super::super::chantier::tests::accept_cards(&store, &["p", "unassigned", "acme", "beta"]);
     O {
-        store: crate::store::open(&dir.join("s.db")).expect("store"),
+        store,
         agents: agents_on(&dir, &sim),
         clock: SimClock::new(1_000_000),
         dir,
@@ -277,14 +280,18 @@ fn a_start_creates_the_session_with_its_fields_and_no_work_item_record_row_1() {
         assert_eq!(f.field("session", &id, k), want, "{k}");
     }
     assert!(f.ids("chantier").is_empty(), "no work item record");
-    // the first instruction is the prompt of the project, then the memory line
+    // the lead first (output and question actions), then the prompt of the project; no memory line:
+    // the orchestrator card lists no memory write (ST-192 RG-192-12)
     let spec = f.sim.launched().pop().unwrap();
     let prompt = spec.prompt.unwrap();
+    let lead = "Your output action is mcp__anvil__agents_orchestrator_say. \
+Your question action is mcp__anvil__agents_gesture_decide.\n\nYou are the orchestrator of the project acme. ";
+    assert!(prompt.starts_with(lead), "{prompt}");
+    assert!(prompt.contains("agents.orchestrator.say"));
     assert!(
-        prompt.starts_with("You are the orchestrator of the project acme. "),
+        !prompt.contains(anvil_agents::session::MEMORY_LINE),
         "{prompt}"
     );
-    assert!(prompt.contains("agents.orchestrator.say"));
 }
 
 #[test]
@@ -445,6 +452,7 @@ fn a_project_name_is_checked_before_anything_is_created_row_9() {
     for bad in ["", &"a".repeat(65), "a\u{7}b"] {
         assert_eq!(refused(f.start(bad)), "project_invalid", "{bad:?}");
     }
+    accept_cards(&f.store, &[&"a".repeat(64)]);
     f.started(&"a".repeat(64));
     assert_eq!(f.ids("session").len(), 1);
     assert_eq!(f.sim.launched().len(), 1);
@@ -1301,4 +1309,41 @@ fn the_orchestrator_launches_tier_two() {
     );
     assert_eq!(f.field("session", &id, "model_source"), "router");
     assert_eq!(f.field("session", &id, "tier"), "2");
+}
+
+// CTDD: RG-192-10
+#[test]
+fn an_orchestrator_launch_reads_the_acceptance_of_the_project_it_orchestrates() {
+    let f = o("card-orchestrator");
+    stale_card(&f.store, "acme", "orchestrator");
+    let e = f.start(ACME).unwrap_err();
+    assert_eq!(e.id(), "permissions_not_accepted");
+    assert_eq!(
+        e.message(),
+        "the orchestrator permissions are not accepted for project acme: accept them in Settings > Agents"
+    );
+    assert!(f.sim.launched().is_empty());
+    assert!(
+        f.start("beta").is_ok(),
+        "another project's acceptance is its own"
+    );
+}
+
+// CTDD: RG-192-10
+#[test]
+fn my_agent_is_read_under_unassigned_whatever_the_projects() {
+    let f = o("card-my-agent");
+    stale_card(&f.store, "unassigned", "my-agent");
+    let e = f.start("my:agent").unwrap_err();
+    assert_eq!(e.id(), "permissions_not_accepted");
+    assert!(
+        e.message()
+            .contains("the my-agent permissions are not accepted for project unassigned:"),
+        "{}",
+        e.message()
+    );
+    assert!(
+        f.start(ACME).is_ok(),
+        "the orchestrator of acme is another card"
+    );
 }

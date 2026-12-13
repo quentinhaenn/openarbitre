@@ -16,6 +16,7 @@ F="$FAKE_CLAUDE_DIR"
 case "$1" in
   --bg)
     echo "$ANVIL_SESSION $ANVIL_SESSION_TOKEN" >> "$F/env.log"
+    echo "$*" >> "$F/args.log"
     n=$(( $(cat "$F/agents.ndjson" 2>/dev/null | wc -l) + 1 ))
     printf '{"id":"fk%s","name":"%s","kind":"background","status":"busy","state":"blocked"}\n' "$n" "$3" >> "$F/agents.ndjson"
     echo "backgrounded · fk$n · $3"
@@ -77,12 +78,9 @@ impl Fx {
         let (code, d) = self.run(&args, &[]);
         assert_eq!(code, 0, "{d}");
         let id = d["session"].as_str().unwrap().to_string();
-        let log = std::fs::read_to_string(self.dir.join("env.log")).unwrap();
-        let line = log
-            .lines()
-            .find(|l| l.starts_with(&format!("{id} ")))
-            .unwrap();
-        (id, line.split(' ').nth(1).unwrap().to_string())
+        let log = std::fs::read_to_string(self.dir.join("args.log")).unwrap();
+        let token = settings_token(&log, &id);
+        (id, token)
     }
 
     fn as_session(&self, args: &[&str], id: &str, token: &str) -> (i32, Json) {
@@ -115,7 +113,11 @@ impl Fx {
         self.put(
             "session",
             &id,
-            &[("orchestrates", project), ("role", "orchestrator")],
+            &[
+                ("orchestrates", project),
+                ("role", "orchestrator"),
+                ("card", &stamp_of("orchestrator")),
+            ],
         );
         (id, token)
     }
@@ -181,10 +183,11 @@ fn a_proven_orchestrator_says_and_lists_row_33_35() {
     let (code, d) = say(&a, &token, "Plan ready");
     assert_eq!(code, 0, "{d}");
     assert!(d["message"].as_str().unwrap().starts_with("m-"));
-    // a story session, the pilot, a wrong token
+    // a story session is refused by its card (ST-192: `role_forbidden`, was `not_orchestrator`),
+    // the pilot by the handler, a wrong token by its identity
     assert_eq!(
         code_of(&say(&story, &story_token, "x")),
-        (1, "not_orchestrator".into())
+        (1, "role_forbidden".into())
     );
     let args = ["agents", "orchestrator", "say", "--text", "x"];
     assert_eq!(code_of(&f.run(&args, &[])), (1, "not_orchestrator".into()));
@@ -240,16 +243,26 @@ fn the_plain_launch_refuses_the_role_and_the_reserved_name_even_to_a_proven_sess
         }
     };
     let (story, token) = f.launch("alpha");
+    let (orch, orch_token) = f.orchestrator("acme");
     assert_eq!(
         code_of(&run(&launch("beta", "orchestrator"), None)),
         (1, "use_orchestrator_start".into())
     );
-    for who in [None, Some((story.as_str(), token.as_str()))] {
+    // the orchestrator keeps `agents.session.launch` (ST-192 D-9); a story session has none
+    for who in [None, Some((orch.as_str(), orch_token.as_str()))] {
         let r = run(&launch("orch-0724d383f4f6", "story-writer"), who);
         assert_eq!(code_of(&r), (1, "chantier_invalid".into()));
     }
+    let r = run(
+        &launch("orch-0724d383f4f6", "story-writer"),
+        Some((story.as_str(), token.as_str())),
+    );
+    assert_eq!(code_of(&r), (1, "role_forbidden".into()));
     let sessions = f.c.rows("agents", "session");
-    assert_eq!(sessions, 1, "only the story session exists");
+    assert_eq!(
+        sessions, 2,
+        "only the story and the orchestrator sessions exist"
+    );
 }
 
 #[test]
@@ -272,12 +285,13 @@ fn the_orchestrator_deposits_no_merge_gesture_but_other_scopes_rows_65_66() {
         f.as_session(&args, who.0, who.1)
     };
     let gestures = f.c.rows("agents", "gesture");
-    let r = deposit("merge", "Merge PR 36 of app", (&a, &token));
-    assert_eq!(code_of(&r), (1, "orchestrator_no_merge".into()));
+    // the orchestrator card lists no `authorize` (ST-192): refused by the card, whatever the scope
+    for scope in ["merge", "production"] {
+        let r = deposit(scope, "Merge PR 36 of app", (&a, &token));
+        assert_eq!(code_of(&r), (1, "role_forbidden".into()), "{scope}");
+    }
     assert_eq!(f.c.rows("agents", "gesture"), gestures, "no gesture stored");
-    // another scope, and a story session's merge
-    let r = deposit("production", "Deploy app to production", (&a, &token));
-    assert_eq!(r.0, 0, "{}", r.1);
+    // a story session deposits it, merge scope included
     let r = deposit("merge", "Merge PR 37 of app", (&story, &story_token));
     assert_eq!(r.0, 0, "{}", r.1);
 }
