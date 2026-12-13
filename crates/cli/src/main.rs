@@ -1,3 +1,4 @@
+mod backup;
 mod calendar_cmd;
 mod call;
 mod cli;

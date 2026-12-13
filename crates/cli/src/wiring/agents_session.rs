@@ -306,7 +306,7 @@ pub(super) struct Rec {
     pub(super) role: String,
     pub(super) repo: String,
     pub(super) base: String,
-    branch: String,
+    pub(super) branch: String,
     pub(super) copy: String,
     model: String,
     /// `None` on a session started before ST-38b.

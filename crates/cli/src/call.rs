@@ -131,6 +131,12 @@ pub(crate) fn execute(
             store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)
         }
     };
+    let r = if action.name == "prs.merge" {
+        let projects = projects_of("agents", store);
+        modules::with_close(&action.name, r, store, author, clock, &projects)
+    } else {
+        r
+    };
     let r = modules::prs_triage::with_triage(&action.name, r, store, author, clock);
     settle(action, r)
 }

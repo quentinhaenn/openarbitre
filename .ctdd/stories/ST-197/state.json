@@ -1,0 +1,150 @@
+{
+  "feature": "ST-197 \u2014 Work state and cycle documents in the store, no more state.json",
+  "started_at": "2026-12-13T00:00:00+00:00",
+  "source": "pilot decisions D-1..D-8, component interaction pass (2026-12-12/13)",
+  "cycle": "full",
+  "current_phase": 6,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-197/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-197/01_story.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-197/01_story.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-197/05_da_review.md"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-197/01_story.md",
+      "zones": ".ctdd/stories/ST-197/zones.toml",
+      "note": "four PRs, merge order PR 3, PR 1, PR 2, PR 4"
+    },
+    "6_skeleton": {
+      "status": "in_progress",
+      "note": "PR 3 skeleton and red tests written; PR 1, PR 2, PR 4 not started"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "L: three PRs, Full zones (chantier, precheck, submit gate)",
+    "delivery": "PR 3 close at merge and backup, PR 1 tasks/progress/lock, PR 2 documents, PR 4 generated files and hooks",
+    "watch": "in-flight stories on state.json; judge still reads zones.toml from the repo; ST-192 cards"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "rules and task law (TF)",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "records and actions (TF)",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "progress from the store (TF)",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "precheck tasks (TF)",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "lock in the store (TF)",
+      "pr": 1
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "interface (Gen)",
+      "pr": 1
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "contract, docs, fixtures",
+      "pr": 1
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "document rules (TF)",
+      "pr": 2
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "doc actions (TF)",
+      "pr": 2
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "documents and verdicts from the store (TF)",
+      "pr": 2
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "prechecks read revisions (TF)",
+      "pr": 2
+    },
+    "T-12": {
+      "status": "todo",
+      "note": "role cards and launch lines",
+      "pr": 2
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "interface and docs (Gen)",
+      "pr": 2
+    },
+    "T-14": {
+      "status": "done",
+      "note": "backup_to (VACUUM INTO), crate::backup, anvil.store.backup, serve start copy; green",
+      "pr": 3,
+      "started": "2026-12-13T12:00:00+00:00",
+      "at": "2026-12-13T11:04:17+00:00"
+    },
+    "T-15": {
+      "status": "done",
+      "note": "last_submitter, close_merged and with_close hook, prs.merge head_ref; green",
+      "pr": 3,
+      "started": "2026-12-13T12:00:00+00:00",
+      "at": "2026-12-13T11:04:17+00:00"
+    },
+    "T-16": {
+      "status": "done",
+      "note": "docs: docs/contract/ST-197.md, glossary rows, state; PR 3 part",
+      "pr": 3,
+      "started": "2026-12-13T11:49:05+00:00",
+      "at": "2026-12-13T11:49:05+00:00"
+    },
+    "T-17": {
+      "status": "todo",
+      "note": "files sync, check, adopt (TF)",
+      "pr": 4
+    },
+    "T-18": {
+      "status": "todo",
+      "note": "hooks (TF)",
+      "pr": 4
+    },
+    "T-19": {
+      "status": "todo",
+      "note": "docs",
+      "pr": 4
+    }
+  },
+  "ddd_zone": "full"
+}

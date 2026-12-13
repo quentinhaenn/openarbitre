@@ -716,3 +716,24 @@ fn a_cycle_naming_a_role_without_a_card_is_refused_at_declaration() {
     // the shape errors keep coming first
     assert_eq!(with(&[]).unwrap_err().id, PHASE_INVALID);
 }
+
+#[test]
+fn the_last_submitter_is_the_last_session_whatever_the_phase_st_197() {
+    assert_eq!(fresh().last_submitter(), None, "nothing submitted");
+    let c = upto(2);
+    assert_eq!(c.last_submitter(), Some("s-1"));
+    let w = c.submit("planner", "s-a", 6).unwrap().next;
+    assert_eq!(w.last_submitter(), Some("s-a"), "a later phase wins");
+    let back = w.decide("resume", 7).unwrap().next;
+    assert_eq!(
+        back.last_submitter(),
+        Some("s-a"),
+        "a resume is not a submit"
+    );
+    let again = back.submit("planner", "s-b", 8).unwrap().next;
+    assert_eq!(
+        again.last_submitter(),
+        Some("s-b"),
+        "the latest of the same phase"
+    );
+}

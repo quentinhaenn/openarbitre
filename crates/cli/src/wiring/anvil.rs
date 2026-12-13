@@ -13,6 +13,8 @@ use anvil_sqlite::SqliteStore;
 use super::{Modules, get, ids};
 use crate::store::{block_on, map_apply, wait};
 
+#[path = "anvil_backup.rs"]
+mod backup;
 #[path = "anvil_dirs.rs"]
 mod dirs;
 #[path = "anvil_environment.rs"]
@@ -236,6 +238,7 @@ pub fn descriptors(toggleable: &[&str]) -> Vec<ActionDescriptor> {
             ],
         )));
     }
+    all.extend(backup::descriptors());
     all.extend(dirs::descriptors());
     all.extend(environment::descriptors());
     all.extend(forecast::descriptors());
@@ -263,6 +266,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         }
         "anvil.module.list" => list_modules(env),
         n if pilot::NAMES.contains(&n) => pilot::execute(n, input, env),
+        backup::NAME => backup::execute(input, env),
         dirs::NAME | dirs::SUGGEST => dirs::execute(name, &input, env),
         n if environment::NAMES.contains(&n) => environment::execute(n, input, env),
         project::NAME => project::execute(name, input, env),
