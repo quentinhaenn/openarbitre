@@ -72,7 +72,7 @@ impl CardGate<'_> {
     }
 }
 
-const PLANNER: [CardAction; 16] = [
+const PLANNER: [CardAction; 17] = [
     "agents.chantier.submit",
     "agents.gesture.decide",
     "agents.reply",
@@ -89,8 +89,9 @@ const PLANNER: [CardAction; 16] = [
     "code.impact",
     "law.status",
     "law.compile",
+    "agents.push.list",
 ];
-const ARCHITECTE: [CardAction; 15] = [
+const ARCHITECTE: [CardAction; 16] = [
     "agents.chantier.submit",
     "agents.gesture.decide",
     "agents.reply",
@@ -106,8 +107,9 @@ const ARCHITECTE: [CardAction; 15] = [
     "code.symbol",
     "code.impact",
     "law.status",
+    "agents.push.list",
 ];
-const STORY_WRITER: [CardAction; 16] = [
+const STORY_WRITER: [CardAction; 17] = [
     "agents.chantier.submit",
     "agents.report",
     "agents.gesture.decide",
@@ -124,8 +126,9 @@ const STORY_WRITER: [CardAction; 16] = [
     "code.symbol",
     "code.impact",
     "law.status",
+    "agents.push.list",
 ];
-const DEVIL_ADVOCATE: [CardAction; 13] = [
+const DEVIL_ADVOCATE: [CardAction; 14] = [
     "agents.chantier.submit",
     "agents.gesture.decide",
     "agents.reply",
@@ -139,8 +142,9 @@ const DEVIL_ADVOCATE: [CardAction; 13] = [
     "code.symbol",
     "code.impact",
     "law.status",
+    "agents.push.list",
 ];
-const SKELETON: [CardAction; 17] = [
+const SKELETON: [CardAction; 18] = [
     "agents.chantier.submit",
     "agents.gesture.decide",
     "agents.reply",
@@ -158,8 +162,9 @@ const SKELETON: [CardAction; 17] = [
     "law.status",
     "law.verify",
     "diff.summarize",
+    "agents.push.list",
 ];
-const REVIEWER: [CardAction; 17] = [
+const REVIEWER: [CardAction; 19] = [
     "agents.chantier.submit",
     "agents.gesture.decide",
     "agents.reply",
@@ -177,8 +182,10 @@ const REVIEWER: [CardAction; 17] = [
     "law.status",
     "law.verify",
     "prs.list",
+    "agents.chantier.review",
+    "agents.push.list",
 ];
-const ORCHESTRATOR: [CardAction; 14] = [
+const ORCHESTRATOR: [CardAction; 19] = [
     "agents.orchestrator.say",
     "agents.gesture.decide",
     "agents.reply",
@@ -193,8 +200,13 @@ const ORCHESTRATOR: [CardAction; 14] = [
     "agents.session.list",
     "agents.epic.list",
     "prs.list",
+    "agents.session.stop",
+    "agents.session.resume",
+    "agents.gesture.authorize",
+    "agents.gesture.by-hand",
+    "agents.push.list",
 ];
-const MY_AGENT: [CardAction; 8] = [
+const MY_AGENT: [CardAction; 9] = [
     "agents.orchestrator.say",
     "agents.gesture.decide",
     "agents.reply",
@@ -203,6 +215,7 @@ const MY_AGENT: [CardAction; 8] = [
     "anvil.kg.context-for",
     "anvil.memory.project.list",
     "prs.list",
+    "agents.push.list",
 ];
 const SETUP: [CardAction; 5] = [
     "anvil.kg.search",

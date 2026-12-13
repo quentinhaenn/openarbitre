@@ -666,7 +666,7 @@ fn stop_keeps_the_copy_refuses_the_dead_the_strangers_and_a_copy_in_use() {
         b["session"].as_str().unwrap(),
         c["session"].as_str().unwrap(),
     );
-    // ST-192: no card lists `agents.session.stop`, so a session cannot stop one at all, whether
+    // ST-192: only the orchestrator card lists `agents.session.stop`; a story-writer cannot stop one at all, whether
     // of another chantier (was `stop_not_allowed`) or of the same one (was allowed)
     let tb = f.token_of(ib);
     let by_b = [("ANVIL_SESSION", ib), ("ANVIL_SESSION_TOKEN", tb.as_str())];

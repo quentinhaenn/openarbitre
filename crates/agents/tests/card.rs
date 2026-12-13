@@ -31,6 +31,15 @@ fn card(role: &str) -> &'static RoleCard {
 
 /// The sheet's visible actions of `role`, in order (table, then the pilot's amendments).
 fn want_actions(role: &str) -> Vec<&'static str> {
+    let mut v = want_base(role);
+    // D-12: every auto card reads its pushes
+    if !matches!(role, "setup" | "inbox-triager") {
+        v.push("agents.push.list");
+    }
+    v
+}
+
+fn want_base(role: &str) -> Vec<&'static str> {
     let submit: &[&str] = &["agents.chantier.submit"];
     let cycle = |more: &[&[&'static str]]| -> Vec<&'static str> {
         let mut v = [submit, &Q, &G, &K].concat();
@@ -55,7 +64,12 @@ fn want_actions(role: &str) -> Vec<&'static str> {
         .concat(),
         "devil-advocate" => cycle(&[&C, &["law.status"]]),
         "skeleton" | "codeur" => with_w(&["law.status", "law.verify", "diff.summarize"]),
-        "reviewer" => with_w(&["law.status", "law.verify", "prs.list"]),
+        "reviewer" => with_w(&[
+            "law.status",
+            "law.verify",
+            "prs.list",
+            "agents.chantier.review",
+        ]),
         "orchestrator" => [
             &["agents.orchestrator.say"][..],
             &Q,
@@ -69,6 +83,10 @@ fn want_actions(role: &str) -> Vec<&'static str> {
                 "agents.session.list",
                 "agents.epic.list",
                 "prs.list",
+                "agents.session.stop",
+                "agents.session.resume",
+                "agents.gesture.authorize",
+                "agents.gesture.by-hand",
             ],
         ]
         .concat(),
@@ -212,7 +230,7 @@ fn allow_rules_are_one_per_action_in_card_order_and_setup_and_triage_keep_today_
         ]
     );
     let p = allow_rules(card("planner"));
-    assert_eq!(p.len(), 16);
+    assert_eq!(p.len(), 17);
     assert_eq!(p[0], "mcp__anvil__agents_chantier_submit");
     assert_eq!(p[4], "mcp__anvil__agents_gesture_by-hand");
     assert_eq!(p[7], "mcp__anvil__anvil_kg_context-for");
@@ -288,7 +306,7 @@ fn the_digest_is_the_fnv_of_a_canonical_text_with_a_known_value() {
     );
     assert!(
         m.contains(
-            "mcp__anvil__prs_list\ndeny Bash(gh:*)\ndeny Bash(anvil:*)\nagents.orchestrator.say\n"
+            "mcp__anvil__agents_push_list\ndeny Bash(gh:*)\ndeny Bash(anvil:*)\nagents.orchestrator.say\n"
         ),
         "{m}"
     );

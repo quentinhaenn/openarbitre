@@ -194,7 +194,7 @@ fn a_session_resumes_only_its_own_chantiers_sessions_row_30() {
         &["agents", "session", "resume", "--id", &a],
         &[("ANVIL_SESSION", &b), ("ANVIL_SESSION_TOKEN", &token)],
     );
-    // ST-192: no card lists `agents.session.resume`; the card refuses first (was `resume_not_allowed`)
+    // ST-192: only the orchestrator card lists `agents.session.resume`; a story-writer is refused first (was `resume_not_allowed`)
     assert_eq!((code, failure(&d).2.as_str()), (1, "role_forbidden"));
     assert_eq!(f.log("resume.log"), "");
     // the pilot may
@@ -231,8 +231,11 @@ fn a_session_reads_only_its_own_pushes_without_the_text_and_the_pilot_all_of_the
         &["agents", "push", "list"],
         &[("ANVIL_SESSION", &a), ("ANVIL_SESSION_TOKEN", &token)],
     );
-    // ST-192: no card lists `agents.push.list`: a session reads no push (was: its own, no text)
-    assert_eq!((code, failure(&d).2.as_str()), (1, "role_forbidden"));
+    assert_eq!(code, 0, "{d}");
+    let rows = d["pushes"].as_array().unwrap();
+    let ids: Vec<&str> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["push-a", "push-p"]);
+    assert!(rows.iter().all(|r| r.get("text").is_none()), "{rows:?}");
     assert!(!d.to_string().contains("for b"));
     // a wrong token is a mismatch, not a list
     let (code, d) = f.run(

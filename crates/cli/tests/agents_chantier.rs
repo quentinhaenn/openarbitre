@@ -250,9 +250,8 @@ fn a_session_of_another_work_item_cannot_hand_this_one_over() {
 }
 
 #[test]
-fn a_session_cannot_give_the_review_no_card_lists_it_and_the_pilot_may_row_40() {
-    // ST-192: no role card lists `agents.chantier.review`, so a session is refused by its card
-    // (was: a session gave it once, `review_set` on a second value)
+fn the_reviewer_gives_the_review_once_another_role_is_refused_and_the_pilot_may_change_it_row_40() {
+    // ST-192 D-12: only the reviewer card lists `agents.chantier.review`
     let f = fx("review");
     let a = session_of(&f.launch("alpha", "story-writer"));
     let give = |loc: &'static str| {
@@ -269,8 +268,15 @@ fn a_session_cannot_give_the_review_no_card_lists_it_and_the_pilot_may_row_40() 
     let (code, d) = f.as_session(&a, &give("acme/app#1"));
     assert_eq!((code, failure(&d).2.as_str()), (1, "role_forbidden"));
     assert_eq!(f.show("alpha")["review"], "");
-    let (code, d) = f.run(&give("acme/app#1"), &[]);
+    f.plant("session", &a, "role", "reviewer");
+    f.plant("session", &a, "card", &stamp_of("reviewer"));
+    let (code, d) = f.as_session(&a, &give("acme/app#1"));
     assert_eq!(code, 0, "{d}");
+    let (code, _) = f.as_session(&a, &give("acme/app#1"));
+    assert_eq!(code, 0, "the same value again is not a change");
+    let (code, d) = f.as_session(&a, &give("acme/app#2"));
+    assert_eq!((code, failure(&d).2.as_str()), (1, "review_set"));
+    assert_eq!(f.show("alpha")["review"], "acme/app#1");
     let (code, d) = f.run(&give("acme/app#2"), &[]);
     assert_eq!(code, 0, "{d}");
     assert_eq!(f.show("alpha")["review"], "acme/app#2");

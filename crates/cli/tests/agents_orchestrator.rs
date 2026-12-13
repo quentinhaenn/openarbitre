@@ -285,13 +285,13 @@ fn the_orchestrator_deposits_no_merge_gesture_but_other_scopes_rows_65_66() {
         f.as_session(&args, who.0, who.1)
     };
     let gestures = f.c.rows("agents", "gesture");
-    // the orchestrator card lists no `authorize` (ST-192): refused by the card, whatever the scope
-    for scope in ["merge", "production"] {
-        let r = deposit(scope, "Merge PR 36 of app", (&a, &token));
-        assert_eq!(code_of(&r), (1, "role_forbidden".into()), "{scope}");
-    }
+    // the orchestrator card lists `authorize` (ST-192 D-12): the handler's refusal stays reachable
+    let r = deposit("merge", "Merge PR 36 of app", (&a, &token));
+    assert_eq!(code_of(&r), (1, "orchestrator_no_merge".into()));
     assert_eq!(f.c.rows("agents", "gesture"), gestures, "no gesture stored");
-    // a story session deposits it, merge scope included
+    // another scope, and a story session's merge
+    let r = deposit("production", "Deploy app to production", (&a, &token));
+    assert_eq!(r.0, 0, "{}", r.1);
     let r = deposit("merge", "Merge PR 37 of app", (&story, &story_token));
     assert_eq!(r.0, 0, "{}", r.1);
 }

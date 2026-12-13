@@ -101,6 +101,12 @@ fn call(env: &Env, a: &Json) -> Called {
     Cli.call(env, a["name"].as_str().expect("name"), &input_of(a))
 }
 
+/// `law.verify` runs the tagged cargo tests (minutes, over the 10 s call bound); it is covered by
+/// `wiring/law_tests.rs`.
+fn runs_tests(a: &Json) -> bool {
+    a["name"] == "law.verify"
+}
+
 fn names(m: &ModuleInfo) -> BTreeSet<String> {
     m.actions
         .iter()
@@ -158,7 +164,7 @@ fn checks_3_4_data_kept_and_namespace_isolated() {
     let c = fresh("conf-34", &o);
     for m in toggleable(&c) {
         let after_setup = last_position(&c.store);
-        for a in &m.actions {
+        for a in m.actions.iter().filter(|a| !runs_tests(a)) {
             call(&c, a);
         }
         for w in records_written_after(&c.store, after_setup) {
@@ -185,7 +191,7 @@ fn check_5_every_subset_works_alone() {
     };
     for subset in subsets(all.len()) {
         for m in subset.iter().map(|&i| &all[i]) {
-            for a in &m.actions {
+            for a in m.actions.iter().filter(|a| !runs_tests(a)) {
                 let full = copy(&base, "conf-5-full");
                 let part = copy(&base, "conf-5-part");
                 for (i, other) in all.iter().enumerate() {
@@ -215,7 +221,7 @@ fn check_6_network_cut() {
     }
     assert!(o.take().is_empty(), "foundation actions tried the network");
     for m in toggleable(&c) {
-        for a in &m.actions {
+        for a in m.actions.iter().filter(|a| !runs_tests(a)) {
             let r = call(&c, a);
             let seen = o.take();
             let declared = !a["requires_network"].as_array().expect("list").is_empty();
@@ -240,7 +246,7 @@ fn check_6_network_open() {
     let c = fresh("conf-6-open", &o);
     assert!(o.take().is_empty(), "foundation actions tried the network");
     for m in toggleable(&c) {
-        for a in &m.actions {
+        for a in m.actions.iter().filter(|a| !runs_tests(a)) {
             let kinds: Vec<_> = a["requires_network"]
                 .as_array()
                 .expect("list")
@@ -308,7 +314,7 @@ fn check_7_parity_across_surfaces() {
         assert!(cli.is_subset(mcp), "CLI within MCP");
     }
     for m in toggleable(&base) {
-        for a in &m.actions {
+        for a in m.actions.iter().filter(|a| !runs_tests(a)) {
             let name = a["name"].as_str().expect("name");
             let calls: Vec<_> = seen
                 .iter()
