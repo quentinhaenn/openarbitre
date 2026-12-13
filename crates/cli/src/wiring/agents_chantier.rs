@@ -271,6 +271,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Error id when the machine's launch was refused, else empty.",
                     false,
                 ),
+                word(
+                    "launch_refused_message",
+                    "Message of that refusal, else empty.",
+                    false,
+                ),
             ],
         )),
         pilot(action(
@@ -292,6 +297,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 word(
                     "launch_refused",
                     "Error id when the machine's launch was refused, else empty.",
+                    false,
+                ),
+                word(
+                    "launch_refused_message",
+                    "Message of that refusal, else empty.",
                     false,
                 ),
             ],
@@ -1403,7 +1413,7 @@ impl<R: anvil_core::Repo> Agents<R> {
 
     /// The machine's launch after a pilot decision, outside the lock the decision took (a launch
     /// takes it again). Its refusal never undoes the decision: the phase stays `in_progress`,
-    /// the id is returned as `launch_refused` and the pilot can launch by hand (RG-76-3).
+    /// the id and message are returned as `launch_refused`, `launch_refused_message` and the pilot can launch by hand (RG-76-3).
     async fn launch_next<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -1413,17 +1423,18 @@ impl<R: anvil_core::Repo> Agents<R> {
         out: &mut Output,
     ) {
         let story = story_of(name).map(|(id, _)| id);
-        let (mut started, mut refused) = (String::new(), String::new());
+        let (mut started, mut refused, mut why) = (String::new(), String::new(), String::new());
         if let Some(l) = next_launch(next, name, story.as_deref()) {
             let run = self.launch_machine(name, repo, &l.role, &l.base, &l.message, ctx);
             match run.await {
                 Ok(o) => started = input_text(&o, "session").unwrap_or_default().to_string(),
-                Err(e) => refused = e.id().to_string(),
+                Err(e) => (refused, why) = (e.id().to_string(), e.message().to_string()),
             }
         }
         if let Value::Object(o) = out {
             o.insert("launched".into(), Value::Str(started));
             o.insert("launch_refused".into(), Value::Str(refused));
+            o.insert("launch_refused_message".into(), Value::Str(why));
         }
     }
 

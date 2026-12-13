@@ -26,6 +26,7 @@ Spike (2026-12-13): a `claude --bg` session with `--strict-mcp-config --setting-
 - D-10 (DA-18) Two PRs, each mergeable alone: PR 1 = T-0..T-7 and T-9 (cards, mode, gate, acceptance actions, dispatch, migration, contract, law, DA-20; accept through the pilot route until the screen lands); PR 2 = T-8 (Settings) and the live check T-10.
 - D-11 (orchestrator, night of 2026-12-13, to confirm) Conformance: `law.verify` runs the tagged cargo tests (minutes, over the 10 s call bound), so it is exempt from the conformance generic call set (`runs_tests` in `tests/conformance.rs`); `wiring/law_tests.rs` covers it.
 - D-12 (orchestrator, night of 2026-12-13, to confirm) No capability loss from the cards: `agents_chantier_review` on the reviewer card; `agents_session_stop`, `agents_session_resume`, `agents_gesture_authorize`, `agents_gesture_by-hand` on the orchestrator card (so `orchestrator_no_merge` stays reachable); `agents_push_list` on every `auto` card.
+- D-13 (pilot, 2026-12-13) Review follow-ups F-2 and F-3 decided. F-2: a refused machine launch keeps its refusal message in `launch_refused_message` beside `launch_refused` (add-only; amends RG-192-10 as written), so the pilot sees which project to accept. F-3: the seven cycle cards (planner, specificateur, architecte, devil-advocate, skeleton, codeur, reviewer) get `agents.report` and `agents.chantier.show` back, right after `agents.chantier.submit`; `agents.chantier.list`, `anvil.project.list` and the other `anvil.memory.*` reads stay off the cycle cards.
 
 ## Need
 

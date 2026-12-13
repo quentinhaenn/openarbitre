@@ -337,3 +337,27 @@ fn accepting_is_the_pilots_alone_refused_to_the_command_line_and_to_a_session() 
     let help = support::run(&mut f.c.cmd(&["agents", "card", "--help"], &[]));
     assert!(!help.stdout.contains("\n  accept"), "{}", help.stdout);
 }
+
+// CTDD: RG-192-7, D-13 (F-3)
+#[test]
+fn a_cycle_role_may_report_and_show_a_chantier_but_not_list_them() {
+    let f = fx("card-report-show");
+    for (n, role) in ["planner", "reviewer"].into_iter().enumerate() {
+        let chantier = format!("c{n}");
+        let (s, t) = session_as(&f, &chantier, role, "");
+        let mut c = client(&f, &s, &t, &[]);
+        for (tool, input) in [
+            ("agents_report", json!({})),
+            ("agents_chantier_show", json!({"chantier": chantier})),
+        ] {
+            let r = c.call(tool, input);
+            assert_ne!(id(&r), Some("role_forbidden"), "{role} {tool}: {r}");
+        }
+        let r = c.call("agents_chantier_list", json!({}));
+        assert_eq!(id(&r), Some("role_forbidden"), "{role}: {r}");
+        assert_eq!(
+            message(&r),
+            format!("a session of role {role} may not call agents.chantier.list")
+        );
+    }
+}

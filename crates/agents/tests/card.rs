@@ -36,6 +36,19 @@ fn want_actions(role: &str) -> Vec<&'static str> {
     if !matches!(role, "setup" | "inbox-triager") {
         v.push("agents.push.list");
     }
+    // D-13 (F-3): the seven cycle cards read their chantier and report, right after submit
+    if matches!(
+        role,
+        "planner"
+            | "specificateur"
+            | "architecte"
+            | "devil-advocate"
+            | "skeleton"
+            | "codeur"
+            | "reviewer"
+    ) {
+        v.splice(1..1, ["agents.report", "agents.chantier.show"]);
+    }
     v
 }
 

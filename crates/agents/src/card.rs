@@ -76,8 +76,10 @@ impl CardGate<'_> {
     }
 }
 
-const PLANNER: [CardAction; 17] = [
+const PLANNER: [CardAction; 19] = [
     "agents.chantier.submit",
+    "agents.report",
+    "agents.chantier.show",
     "agents.gesture.decide",
     "agents.reply",
     "agents.gesture.authorize",
@@ -95,8 +97,10 @@ const PLANNER: [CardAction; 17] = [
     "law.compile",
     "agents.push.list",
 ];
-const ARCHITECTE: [CardAction; 16] = [
+const ARCHITECTE: [CardAction; 18] = [
     "agents.chantier.submit",
+    "agents.report",
+    "agents.chantier.show",
     "agents.gesture.decide",
     "agents.reply",
     "agents.gesture.authorize",
@@ -132,8 +136,10 @@ const STORY_WRITER: [CardAction; 17] = [
     "law.status",
     "agents.push.list",
 ];
-const DEVIL_ADVOCATE: [CardAction; 14] = [
+const DEVIL_ADVOCATE: [CardAction; 16] = [
     "agents.chantier.submit",
+    "agents.report",
+    "agents.chantier.show",
     "agents.gesture.decide",
     "agents.reply",
     "agents.gesture.authorize",
@@ -148,8 +154,10 @@ const DEVIL_ADVOCATE: [CardAction; 14] = [
     "law.status",
     "agents.push.list",
 ];
-const SKELETON: [CardAction; 18] = [
+const SKELETON: [CardAction; 20] = [
     "agents.chantier.submit",
+    "agents.report",
+    "agents.chantier.show",
     "agents.gesture.decide",
     "agents.reply",
     "agents.gesture.authorize",
@@ -168,8 +176,10 @@ const SKELETON: [CardAction; 18] = [
     "diff.summarize",
     "agents.push.list",
 ];
-const REVIEWER: [CardAction; 19] = [
+const REVIEWER: [CardAction; 21] = [
     "agents.chantier.submit",
+    "agents.report",
+    "agents.chantier.show",
     "agents.gesture.decide",
     "agents.reply",
     "agents.gesture.authorize",
