@@ -73,6 +73,7 @@ mod shown;
 mod subs;
 #[path = "agents_wake.rs"]
 mod wake;
+pub(crate) use end::with_close;
 pub(crate) use session::{Proven, Who, proven, session_facts, who};
 pub(crate) use setup::with_declared;
 

@@ -212,6 +212,30 @@ impl SqliteStore {
     }
 }
 
+/// Why `SqliteStore::backup_to` wrote no copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BackupError {
+    /// The target file exists; it is never overwritten.
+    Exists,
+    /// The copy could not be made (message of the engine).
+    Failed(String),
+}
+
+impl SqliteStore {
+    /// Consistent copy of the store at `path` (`VACUUM INTO`, works on a store in use); refuses an
+    /// existing file. ST-197 RG-197-14.
+    pub fn backup_to(&self, path: &Path) -> Result<(), BackupError> {
+        if path.exists() {
+            return Err(BackupError::Exists);
+        }
+        self.conn
+            .borrow()
+            .execute("VACUUM INTO ?1", [path.to_string_lossy()])
+            .map(|_| ())
+            .map_err(|e| BackupError::Failed(e.to_string()))
+    }
+}
+
 /// Moves the "checked up to" marker forward (never back); writes nothing when unchanged.
 fn advance(conn: &Connection, top: i64) -> Result<(), StoreError> {
     conn.execute("UPDATE device SET checked = ?1 WHERE checked < ?1", [top])

@@ -176,10 +176,11 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | lock | `Lock` (`Locked`, `Unlocked`, `Unreadable`), read by `serve/lock.rs` |
 | block environment, calendar sync (ST-15b) | block environment = the one environment of the projects of a block's items, else the block is `unresolved` (not written, left alone); calendar sync = `plan.blocks.preview` (read) and `plan.blocks.apply` (`pilot_only`), which write each block to the `primary` of its environment's explicitly bound account |
 | write target, kind (ST-15b) | write target = `primary` of an account bound explicitly (`implicit == false`) to an environment, never the union read; kind = `focusTime`, or a plain busy event on an account that refuses it |
-||||||| 1fef7f27
 | proposal | fields `proposal_to/_text/_ref/_by/_at` of a `new` inbox item (ST-94); `inbox.propose` writes, `inbox.accept` applies text and ref, `inbox.dismiss` clears |
 | triager | session of role `inbox-triager` (ST-94): confined to `inbox.list`, `inbox.propose` and the read-only `agents.epic.list`, `agents.progress.list` (ST-104), `agents.inbox.triage` |
 | origin | the note text, copied by the story writer under `## Origin` of the story sheet (ST-94) |
 | critical path (ST-86 PR 4) | in the forecast read, the chain of declared dependencies (`after` on a story, `agents.epic.open`) with the greatest total forecast minutes ending at a story of a milestone; its stories are `critical`, the others have slack. The pilot's serial queue does not make a story critical. No dependency declared: the longest single story. |
 | role card (ST-192) | `anvil_agents::card::RoleCard`: the one declaration of a role (mode, built-in tools, visible MCP actions, output and question actions); allow and deny rules derive from it |
 | card digest (ST-192) | `card::digest`: FNV-1a of a card's canonical text (mode, tools, actions, rules); the pilot accepts it per project (`agents.card.accept`), the launch compares it, the session record stamps it (`card`) |
+| backup (ST-197) | `SqliteStore::backup_to` (`VACUUM INTO`), `crate::backup` (`<store>.<YYYY-MM-DD>.bak`, 7 kept), action `anvil.store.backup` |
+| close at merge (ST-197) | `close_merged` in `wiring/agents_end.rs`, run by `with_close` after `prs.merge`: ends the work item when the branch's session is the last submitter and `Chantier::gate` passes; the release stays in `agents.chantier.end` |

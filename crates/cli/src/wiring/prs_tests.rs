@@ -997,3 +997,12 @@ fn starting_a_connect_drops_the_snapshot_of_that_environment() {
     connected(&mut f, "employer", "emp");
     assert_eq!(field(&f.list(), "status"), Value::Str("never".into()));
 }
+
+#[test]
+fn the_merge_answer_names_the_head_branch_st_197() {
+    // ST-197 RG-197-13: `with_close` matches the work item on it.
+    let f = fixture("head-ref");
+    f.bind("employer", "emp");
+    let out = f.merge().expect("merged");
+    assert_eq!(field(&out, "head_ref"), Value::Str("x".into()));
+}

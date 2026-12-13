@@ -341,6 +341,12 @@ impl Chantier {
         last.map(|e| e.by.as_str())
     }
 
+    /// The session that made the last `submitted` entry, whatever the phase (ST-197 RG-197-13).
+    pub fn last_submitter(&self) -> Option<&str> {
+        let last = self.history.iter().rev().find(|e| e.kind == "submitted");
+        last.map(|e| e.by.as_str())
+    }
+
     /// Index of the first phase that is not validated.
     pub fn current(&self) -> Option<usize> {
         self.phases.iter().position(|p| p.state != State::Validated)

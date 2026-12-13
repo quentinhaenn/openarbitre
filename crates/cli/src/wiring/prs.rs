@@ -618,6 +618,7 @@ impl Prs {
             ("environment", Value::Str(env.into())),
             ("locator", Value::Str(locator.into())),
             ("merge_sha", Value::Str(merge_sha)),
+            ("head_ref", Value::Str(pr.head_ref.clone())),
             ("recorded", Value::Bool(recorded)),
             ("decision_check", Value::Str(check.into())),
         ]))
@@ -870,6 +871,18 @@ impl<S: Store> Module<S> for Prs {
                         "checked, not_available or overridden.",
                         true,
                         string(None),
+                    ),
+                    prop(
+                        "head_ref",
+                        "Head branch of the merged pull request.",
+                        false,
+                        string(None),
+                    ),
+                    prop(
+                        "warnings",
+                        "close_not_ready or close_failed: the work item of the branch was not ended.",
+                        false,
+                        list(string(None)),
                     ),
                 ],
             )),
