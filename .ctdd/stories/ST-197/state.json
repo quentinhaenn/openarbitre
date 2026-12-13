@@ -3,18 +3,18 @@
   "started_at": "2026-12-13T00:00:00+00:00",
   "source": "pilot decisions D-1..D-8, component interaction pass (2026-12-12/13)",
   "cycle": "full",
-  "current_phase": 4,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
       "file": ".ctdd/stories/ST-197/01_story.md"
     },
     "2_specs": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-197/01_story.md"
     },
     "3_architecture": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-197/01_story.md"
     },
     "4_devil_advocate": {
@@ -22,7 +22,7 @@
       "file": ".ctdd/stories/ST-197/05_da_review.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-197/01_story.md",
       "zones": ".ctdd/stories/ST-197/zones.toml",
       "note": "four PRs, merge order PR 3, PR 1, PR 2, PR 4"

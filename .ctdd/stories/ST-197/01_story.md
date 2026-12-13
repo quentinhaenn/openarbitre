@@ -29,6 +29,7 @@ Component interaction pass (2026-12-12/13). Today every story's work state is a 
 - D-16 (pilot, 2026-12-13) A merge is matched to its work item on the exact copy branch recorded at launch; the later PR action adds the PR locator and matching uses it first.
 - D-18 (pilot, 2026-12-13) Without a store, `anvil story files check` passes with a notice; the two files stay hand-edited and `adopt` turns them into a revision for the next Anvil user.
 - D-17 (pilot, 2026-12-13) `at` and `started` are stored as ms and rendered as ISO text.
+- D-19 (pilot, 2026-12-13) Both state machines approved as written: the task machine, with `Removed` reachable from every state on replan (a kept task keeps its status and `started`); the document machine, with `Closed` from open, waiting and approved, and closed to open.
 
 ## Need
 
