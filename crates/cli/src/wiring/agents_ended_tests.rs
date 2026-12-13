@@ -71,3 +71,17 @@ fn a_busy_session_is_not_alerted_st194() {
     w.refresh();
     assert_eq!(alert(&w, "s-a"), "");
 }
+
+#[test]
+fn a_report_point_of_its_work_item_clears_it_st194() {
+    let w = w("ended-6");
+    idle(&w, "s-a", "c", "story-writer");
+    idle(&w, "s-b", "other", "story-writer");
+    w.call(
+        "agents.report",
+        &[("chantier", "c"), ("point", "k=a point")],
+    )
+    .unwrap();
+    assert_eq!(alert(&w, "s-a"), "");
+    assert_eq!(alert(&w, "s-b"), "ended without returning");
+}
