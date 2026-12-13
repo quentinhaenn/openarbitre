@@ -99,11 +99,20 @@ pub fn list(modules: &Modules, store_flag: Option<&str>) -> Result<Vec<Json>, Ac
     let shown: Vec<&ActionDescriptor> = match card_of_caller(modules, located.handle.as_ref())? {
         None => all,
         Some(None) => Vec::new(),
-        Some(Some(card)) => card
-            .actions
-            .iter()
-            .filter_map(|n| all.iter().copied().find(|a| a.name == *n))
-            .collect(),
+        Some(Some(card)) => {
+            let mut v: Vec<&ActionDescriptor> = all
+                .iter()
+                .copied()
+                .filter(|a| anvil_agents::card::listed_for(card, &a.name))
+                .collect();
+            v.sort_by_key(|a| {
+                card.actions
+                    .iter()
+                    .position(|n| *n == a.name)
+                    .unwrap_or(usize::MAX)
+            });
+            v
+        }
     };
     Ok(shown
         .into_iter()

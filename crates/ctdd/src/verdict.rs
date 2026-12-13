@@ -1,5 +1,6 @@
 //! One verdict per rule from the spec, the hit records and the test outcomes (lang 9.2, L-11, L-24).
 use crate::{ast::Rigor, diag::Diagnostic, spec::Spec};
+use alloc::collections::BTreeSet;
 use alloc::{format, string::String, vec::Vec};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,19 +57,21 @@ pub fn records(text: &str) -> (Vec<Record>, Vec<Diagnostic>) {
         }
         let f: Vec<&str> = line.split('\t').collect();
         let rec = match f.as_slice() {
-            ["call", id] if !id.is_empty() => Some((Line::Call, id, None)),
-            ["hit", id] if !id.is_empty() => Some((Line::Hit, id, None)),
+            ["call", id] if !id.is_empty() => Some((Line::Call, id, None, None)),
+            ["hit", id, key] if !id.is_empty() && !key.is_empty() => {
+                Some((Line::Hit, id, None, Some(String::from(*key))))
+            }
             ["example", id, n] if !id.is_empty() => {
-                n.parse().ok().map(|n| (Line::Example, id, Some(n)))
+                n.parse().ok().map(|n| (Line::Example, id, Some(n), None))
             }
             _ => None,
         };
         match rec {
-            Some((line, id, example)) => out.push(Record {
+            Some((line, id, example, case)) => out.push(Record {
                 line,
                 id: String::from(*id),
                 example,
-                case: None,
+                case,
             }),
             None => diags.push(Diagnostic {
                 code: "record_malformed",
@@ -111,7 +114,9 @@ pub fn verdicts(
                 v.detail = String::from("law changed since the .spec");
             } else {
                 let mine = records.iter().filter(|r| r.id == rule.id);
-                let hits = mine.clone().filter(|r| r.line == Line::Hit).count();
+                let cases: BTreeSet<&str> =
+                    mine.clone().filter_map(|r| r.case.as_deref()).collect();
+                let hits = cases.len();
                 let min = usize::try_from(rule.min_activations).unwrap_or(usize::MAX);
                 let mut why: Vec<String> = Vec::new();
                 if hits < min {
@@ -123,7 +128,7 @@ pub fn verdicts(
                     }
                 }
                 if why.is_empty() {
-                    v.detail = format!("{hits} hits");
+                    v.detail = format!("{hits} cases");
                     v.blocking = false;
                 } else {
                     v.kind = Kind::Vacuous;

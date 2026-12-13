@@ -59,12 +59,15 @@ fn write_line(line: &str) {
     }
 }
 
-/// Returns `guard`; records a `call` line and, when it holds, a `hit` line carrying the case key.
-// E-1 skeleton: the key is not written yet (T-4).
-pub fn when(id: &str, _case: &str, guard: bool) -> bool {
+/// Returns `guard`; records a `call` line and, when it holds, a `hit` line with the case key.
+pub fn when(id: &str, case: &str, guard: bool) -> bool {
+    assert!(
+        !case.is_empty() && !case.contains(['\t', '\n', '\r']),
+        "when: bad case key"
+    );
     write_line(&format!("call\t{id}"));
     if guard {
-        write_line(&format!("hit\t{id}"));
+        write_line(&format!("hit\t{id}\t{case}"));
     }
     guard
 }
