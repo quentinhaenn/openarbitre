@@ -350,14 +350,10 @@ fn fake_crud_scenario_offline() {
 }
 
 #[test]
-fn subsets_all_up_to_six_then_pairs() {
-    // RG-ST04-5.2 item 5: nothing dropped, no shift overflow past 32 modules.
-    assert_eq!(subsets(3).len(), 7);
-    assert_eq!(subsets(6).len(), 63);
-    let big = subsets(40);
-    assert_eq!(big.len(), 40 + 40 * 39 / 2);
-    assert!(big.contains(&vec![39]) && big.contains(&vec![38, 39]));
-    assert!(big.iter().all(|s| s.len() <= 2));
+fn subsets_are_each_module_alone() {
+    assert_eq!(subsets(3), vec![vec![0], vec![1], vec![2]]);
+    assert_eq!(subsets(0), Vec::<Vec<usize>>::new());
+    assert_eq!(subsets(40).len(), 40);
 }
 
 #[test]

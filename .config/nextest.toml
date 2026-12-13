@@ -1,0 +1,6 @@
+# `cargo nextest` settings (AGENTS.md, "Before pushing").
+
+# law tests run `cargo test` themselves and miss their reads under load: each runs alone.
+[[profile.default.overrides]]
+filter = 'test(/^modules::law::/)'
+threads-required = 'num-cpus'
