@@ -1,75 +1,110 @@
-# Experiment: three stories with and without Anvil (2026-12)
+# Anvil and everyday Claude Code — paired field study, December 2026
 
-Each story is built twice from the same commit of `main`: once through the Anvil cycle and tools, once by the pilot with Claude Code set up the way a competent engineer would, without Anvil. Three stories, compared one by one. Qualitative: n = 3 is no statistical proof and is reported as such.
+**Question.** On my own project, does the complete Anvil workflow reduce my active attention per valid, reviewable change while preserving code quality and my ability to explain and modify it? Three paired stories, six fresh starts, one experienced pilot. Report each pair individually. This cannot identify the effect of one component, predict performance on another product or establish statistical significance.
 
-## Arms
+## Before either arm starts
 
-| | Anvil arm | Engineer arm |
-|---|---|---|
-| Who drives | the C-TDD cycle (sheet, devil's advocate, red tests, fresh coder), pilot arbitrates | the pilot, prompting Claude Code |
-| Instructions | the repository's `AGENTS.md` | `AGENTS.engineer.md` (`docs/experiments/AGENTS.engineer.md`): the pilot's engineering rules, no C-TDD cycle, no role split |
-| Tools | Anvil (`kg`, `code`, `law`, `diff`), its store, its MCP, the cycle skills | Claude Code with no skills (`--disable-slash-commands`) and no MCP (`--strict-mcp-config`); the user's global CLAUDE.md and plugins stay, as in daily work |
-| Repository | a worktree of the pilot's checkout, fresh session | its own fresh clone outside the checkout (no project memory), with `.ctdd/` and `.claude/` deleted, `AGENTS.md` replaced by `AGENTS.engineer.md`, no Anvil store |
-| Branch | `exp/<story>-anvil` | `exp/<story>-engineer` |
+- Freeze this protocol revision, both prompts, common brief, acceptance fixtures, judge instructions, challenge questions and private checks. Record their hashes and preparation time. Keep private checks and answers outside both working directories and the knowledge store. Use a neutral evaluator to prepare them if available. If a run has already started, mark it exploratory, keep the original conditions and record unavailable measures as NA. Never reconstruct attention from gaps in a chat.
+- Pin one product SHA per pair (initial baseline 3fb3bba6), and one **assistance** build of Anvil for all six runs. Log its SHA, configuration and store starting state. Separate product builds and test data from this installation. Record Claude Code version, model and effort, role overrides, plugins, enabled tools, cache warmth, machine, concurrency and any throttling. Use the same primary model, machine and comparable build caches. Record unavoidable differences.
+- Set an equal time budget and retry policy for both arms before starting. Include retries and failed attempts. At cutoff retain the partial result and mark unfinished. No extending only the promising run.
+- E-1 starts Anvil first, E-2 Engineer first. Start E-3 together, log contention and any queue for the pilot. Flip a separate coin per pair for review order. Keep both drafts out of detailed pilot review until both arms stop. Freeze their heads before judging. Avoid merging until both results and delayed probes for that pair are recorded.
+- **The pilot's existing knowledge is legitimate in both arms.** Prompt, explain architecture and point to files as in everyday work. No artificial amnesia or message quota. Only knowledge acquired from the other run is off limits. Log leaks, previous exposure to solutions and their likely effect. Send newly needed product clarifications verbatim to both and record timing. Do not copy implementation hints, paths learned during the first run, diffs, transcripts or feedback across arms. Keep independent agents, context and histories.
 
-The engineer arm may build and run `anvil` only as the product under change (its tests, the command the story is about), never as a navigation or knowledge tool: the code graph and the knowledge graph are what the Anvil arm brings.
+## Conditions
 
-Both arms start at the same commit of `main`, in separate directories; neither reads the other's branch. `laws/` stays in both: it is product source (E-1 is about it).
+Use exp/<story>-anvil and exp/<story>-engineer. Keep laws/ and all product sources in both. Reproduce the baseline behavior and smoke checks before starting. If setup alone changes the behavior, resolve or report it before comparing.
 
-### `AGENTS.engineer.md`
+**Anvil.** Fresh worktree, repository AGENTS.md, applicable C-TDD cycle, role split, skills, store, MCP and kg/code/law/diff tools. Pilot arbitrates. Record actual tools used, including unsuccessful calls, what changed as a result and a transcript reference. Do not require gratuitous calls.
 
-The pilot's engineering rules, kept from `AGENTS.md`: read before writing (trace the flow, reuse what exists); KISS, YAGNI, DRY, SOLID with restraint; modules depend on the foundation only; comments say what, the why goes in the PR; tests must be able to fail (break the code once, no hollow assertions, a boundary case per behaviour); boy-scout rule; protected `main`, draft PR, trade-offs in the body; the fast local checks (`cargo fmt --check`, clippy `-D warnings`, `cargo nextest run` on the touched crates); everything in English. Removed: the C-TDD cycle and its phases, `state.json`, tests-first by a fresh coder, model per role, the frozen-contract and zone rules.
+**Engineer.** Fresh clone outside the project, fresh Claude Code session driven by the same pilot. Use [AGENTS.engineer.md](AGENTS.engineer.md) as AGENTS.md. Keep global personal instructions and everyday plugins. Exclude project memory, .ctdd/, .claude/, Anvil store, skills and MCP. Start with --disable-slash-commands and --strict-mcp-config, verify effective tools and record exceptions. Allow ordinary search, editor, Git and tests. Building and running Anvil as the product under test is allowed, including observing the changed command. Using it to navigate, plan, recall or review is excluded. No mandated cycle, role split or tests-first order.
 
-## Bias controls
+Keep preparation changes local and separate. Record a setup inventory. Stage only intended deliverables by explicit paths. Verify the proposed merge diff against the common SHA excludes setup deletions, instruction replacements, timing logs and private checks. Reapply the product patch to a clean copy of the common SHA and run the same evaluation checks there. Retain method artifacts separately for cost and usefulness, including any required in the eventual PR.
 
-- **Order**: story 1 Anvil first, story 2 engineer first, story 3 both at once.
-- **Blind quality score**: a fresh session gets both diffs as `A` and `B` (coin flip, revealed after scoring) and scores code and tests against the acceptance criteria.
-- **Merge rule (fixed in advance)**: the better blind score merges; the other branch is kept. A tie merges the smaller diff.
-- The pilot's own times are not blind (the pilot drove the engineer arm): reported as such.
+## Timing and evidence
 
-## Measures, per story and arm
+Use one pilot attention clock across all arms. Log timestamp with timezone, story, arm, activity and optional note at every transition. A new activity ends the previous one. Stop on any switch away, including breaks and unrelated work. If switching directly between arms, stop one and start the other at the same instant. Record omissions and corrections explicitly. Keep raw logs private.
 
-| Measure | How |
+| Event or interval | Operational definition |
 |---|---|
-| End-to-end time | first pilot message to the PR ready, from the session timestamps |
-| Pilot messages | number of messages the pilot writes to reach the end, from the transcripts |
-| Time to find the place (agent) | at the start, the agent's time and tool calls until its first edit in a file the final diff keeps, from the transcripts |
-| Time to find the place (pilot) | during review, the pilot's time to locate where the change lives and what it touches, noted by the pilot |
-| PR review time | the pilot's review, start to end, noted by the pilot |
-| Decisions | the decisions taken during the story (by whom, where they are written), listed from the transcripts and the PR |
-| Understanding (appropriation) | right after the review: the pilot justifies the code without rereading it (what each part does, why this choice, whether it meets what was wanted); a fresh session asks the questions from the diff and scores the answers against it |
-| Code and test quality | the blind score; `cargo mutants` on the touched files of both branches (this experiment only) |
-| Validity | acceptance criteria met, local checks green, defects found by the blind score |
-| Cost (secondary) | tokens from the transcripts' `usage`, recorded automatically |
+| Setup | Separate common research overhead (judge preparation, scoring, timing, quizzes) from necessary arm-specific setup. Record one-time install separately from recurring work. |
+| Active pilot | Sum non-overlapping recurring setup, framing/prompts, steering/permissions, fixes, review and necessary rework through the pilot's verdict. Include reading, thinking and typing. Exclude passive waits and research-only work. |
+| Waiting pilot | Time the pilot actually waits for this run with no other activity. If doing other work, stop waiting. Never add waits to active time. |
+| Agent blocked | From an explicit blocking request until reply or cancellation, from transcripts. Union overlapping intervals within the arm. Do not count ordinary messages or sum this with pilot time. |
+| Interruptions | Count unplanned returns prompted by a request after leaving the story. Record a marker on return. Count planned returns and total pilot messages separately. |
+| Delivery | First pilot message to first ready PR with stated checks, or cutoff. Record both wall time and any external outage. Separately log time to final verdict and all rework. |
+| Agent navigation | From first message to first correct location, first correct impact identification and first useful product/test edit, separately. Count calls up to each. Require explicit transcript evidence verified against the solution. A coincidental search hit or story edit does not count. Missing evidence is NA. |
+| Pilot navigation | Within review, mark when the pilot can name the relevant location and affected behavior. Verify against the diff. Record prior familiarity and reopened files. This is a subset of review. |
+| Autonomy | Union of observed intervals of productive agent work without active pilot involvement. Exclude idle/blocked time. NA if activity boundaries are unavailable. |
+| Usage | Aggregate unique requests across parent and child sessions by model, including input, output, cache reads and writes. Record estimated price basis or NA. Keep judging costs separate. |
 
-Results go in the table at the end, filled after each story.
+**Example.** 09:00 framing, 09:03 away, 09:12 unexpected return to steer, 09:14 waiting, 09:16 away, 09:30 review, 09:32 location identified, 09:36 stop. Active = 3 + 2 + 6 = 11 min. Waiting = 2 min. Review = 6 min including 2 min locating. One interruption. A request at 09:08 answered at 09:14 adds 6 min of agent blocking on its own timeline.
 
-## Stories (briefs given to both arms)
+## Evaluation frozen before launch
 
-### E-1 `law verify` passes on main (bug, S)
+1. **Validity gate.** Check each AC independently on the frozen head. Require common local checks (fmt, clippy with warnings denied, nextest on touched crates with all features, applicable doctests/UI tests), private regressions and no weakened checks. Record baseline failures separately. A broken, unfinished or unverified submission cannot win on speed. Preserve the first result before any repair. Record repair cost and retest.
+2. **Blind review.** Randomize A/B independently from order. Give a fresh judge the same brief, base source, sanitized code/test patches and normalized check evidence. Strip identifying metadata and method-only files without altering product code. No branch names, PR narratives or timing. Score independently before comparing. For each category award full credit minus evidenced deductions (minor 1, material 5, major 10, floor zero). Cite file/line or reproducer and impact for each, no double deduction. Lock scores, then ask for arm guesses and confidence before revealing identities.
+3. **Common challenges.** Apply identical precommitted behavioral faults to equivalent locations in clean evaluation copies. Count a kill only for the expected behavioral failure. Separate compilation failures, timeouts, equivalent and inapplicable cases. Also run cargo mutants on touched production files in both arms for this study only. Report killed, survived and exclusions with denominators. Different diffs generate different mutants.
+4. **Pilot review.** Use each arm's normal review tools, record active minutes and reopened sources. List decisions, actor, rationale, evidence and whether the pilot had to reconstruct it. Keep the second review flagged for familiarity.
+5. **Understanding.** Immediately after each review and again 48–72 hours later without notes or tools, ask equivalent prewritten questions about location, behavior, rationale, alternative and regression test. A fresh evaluator scores each 0 wrong/absent, 1 partial, 2 correct with evidence from code or recorded reasoning. Use parallel wording at delay. Withhold answers until both delayed probes. Log intervening exposure. Then allow normal arm tools for a small matched change on separate copies. Time to correct location and first passing change, record correctness. Report recall and assisted recovery separately. One pilot can transfer learning even with fresh sessions.
+6. **Decision.** Report validity first, then paired active minutes, quality and delayed understanding side by side. Record trade-offs explicitly. If both valid, prefer higher blind quality for merge, then smaller production diff (added + deleted lines, excluding generated files), then pilot decision with reason. If neither valid, merge neither. Follow normal PR review. A merge winner does not establish a workflow winner.
 
-On `main`, `anvil law verify` exits 1: `INV-01..03` and `REF-01..03` of `laws/agents.law` report `VACUOUS 0 of 10`, so these laws check nothing.
-- AC-1 `anvil law verify` exits 0 on `main`.
-- AC-2 Each of the six laws is exercised by at least one generated case, and still fails when the code it covers is broken (show one break per law).
-- AC-3 A law that no case exercises is still reported `VACUOUS` (the check is not weakened to pass).
+| Blind rubric | Maximum |
+|---|---:|
+| Functional correctness and edge cases | 30 |
+| Test relevance and fault detection | 25 |
+| Simplicity and maintainability | 15 |
+| Architectural fit and reuse | 15 |
+| Robustness and errors | 10 |
+| Scope discipline | 5 |
 
-### E-2 `code symbol` structured and ranked (tool, S/M)
+## Common briefs
 
-`anvil code symbol` helps agents find a symbol but its output is noisy text.
-- AC-1 A structured output (JSON) per match: symbol name, kind, file, line, enclosing module.
-- AC-2 Matches are ranked: exact name before partial, definitions before references, then by path; the order is stable.
-- AC-3 The text output stays readable for a person and lists the same matches in the same order.
-- AC-4 A name with no match returns an empty list and exit 0.
+### E-1 — Make law verify meaningful (bug, S)
 
-### E-3 Run only the tests a diff reaches (feature, M)
+At the reported baseline the six agents laws give VACUOUS 0 of 10. Capture actual output before starting.
 
-The full suite takes about 3.5 min; most PRs touch one area.
-- AC-1 Given a git range, a command lists the tests reached by the changed code, through the code graph (`TestedBy` links and callers).
-- AC-2 A change to a file with no known test, or to a `Cargo.toml`, falls back to the whole crate (never silently runs nothing).
-- AC-3 The list can be passed to `cargo nextest` as a filter.
-- AC-4 On two past breakages given in the brief (the change that broke `main` before #473, and one more prepared before the story starts, identical for both arms), the selected tests include every test that failed.
+- AC-1: anvil law verify exits 0 on the candidate. Keep all six rules and existing minimums (10 each), tagged checks and Full rigor.
+- AC-2: exercise each law with generated cases. Show traceable activations from real behavior, including distinct relevant inputs or states. Repeating an identical observation or writing synthetic hits is insufficient. Demonstrate one behavior-breaking change per law and its detection.
+- AC-3: an unexercised law still reports blocking VACUOUS. A below-threshold control also blocks. The evaluator separately prepares six private faults, one per law, before either run.
 
-## Results
+### E-2 — Structured and ranked code symbol (tool, S/M)
 
-| Story | Arm | End-to-end | Pilot msgs | Find place (agent) | Find place (pilot) | Review | Decisions | Understanding | Quality | Mutants caught | Validity | Tokens |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
+The action already exposes matches with id, kind, file and line and an empty list for unknown names (crates/cli/src/wiring/code.rs:193–211 and code_tests.rs:269–292). Record existing CLI JSON/text behavior. Preserve existing fields and consumers.
+
+- AC-1: expose JSON matches with explicit name, enclosing module, kind, file, one-based line and definition/reference distinction. Include resolvable references to matched definitions. Specify the root module and unresolved-reference convention in the shared fixture.
+- AC-2: exact names before partial, then definitions before references, then path, line and stable identifier. Repeat queries give the same order.
+- AC-3: readable text lists the same matches in the same order. Freeze a small fixture before launch. For query parse, include a parse definition in b.rs, a reference in a.rs and a parse_more definition in a.rs. Expect those three in that order. Include same-name definitions in different modules.
+- AC-4: no match returns an empty list and exit 0. Verify both CLI modes.
+
+### E-3 — Select tests reached by a diff (feature, M)
+
+Record full-suite time on the same machine and cache state. Before starting, freeze two real reproductions with named runtime test failures, at least one additional hidden case, and three ordinary localized changes with known reachable tests. Supply both public reproductions to both arms. Save base/head SHAs, commands, observed failure IDs, suite sizes and expected scope. If unavailable, postpone E-3.
+
+- AC-1: given a Git range, list tests reached through TestedBy links and callers. Include indirect coverage.
+- AC-2: for a file with unknown coverage or a changed Cargo.toml, fall back to the affected crate, or workspace if ownership is ambiguous. Never silently run nothing.
+- AC-3: produce a usable nextest filter. Verify actual selected IDs and execution.
+- AC-4: include every observed failing test on public and private runtime regressions. Treat the pre-#473 missing triage::confined build failure separately. Require a build check that surfaces it even without runnable tests. An empty failure set is no evidence of recall.
+- AC-5: on at least two of the three localized changes select a strict subset of the full suite while retaining known affected tests. Report selected/total, graph and selection overhead, execution and total elapsed vs full run on comparable caches. A universal all-tests filter fails.
+
+## One record per run
+
+Copy this sheet privately before each run. Keep both arms' files out of the other context. Publish only redacted results after the pair is locked. Use NA with a reason for missing data.
+
+- Story, arm, order, review order, protocol/product/tool SHAs, prompt and fixture hashes, conditions, budgets, setup inventory:
+- First message, ready/cutoff, final verdict, active minutes by activity, waits, agent blocked, autonomy, interruptions, messages:
+- Agent location / impact / useful edit (times, calls and evidence), pilot location, review minutes and files reopened:
+- Decisions and rationale, actor, where recorded, components used and concrete effect:
+- AC and check results, hidden cases, blind breakdown and deductions, judge guess, faults killed/eligible, mutants, exclusions, rework:
+- Immediate /10, delayed /10, recovery minutes and correctness, exposure and deviations:
+- Usage by model, cost basis, research overhead and raw log references:
+
+| Story | Arm | Valid | Active min | Wall min | Interruptions | Review min | Quality /100 | Now /10 | Delayed /10 | Recovery min | Cost |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| E-1 | Anvil | | | | | | | | | | |
+| E-1 | Engineer | | | | | | | | | | |
+| E-2 | Anvil | | | | | | | | | | |
+| E-2 | Engineer | | | | | | | | | | |
+| E-3 | Anvil | | | | | | | | | | |
+| E-3 | Engineer | | | | | | | | | | |
+
+For each pair report Anvil minus Engineer, missingness, contamination and one concrete event explaining the difference. State separately whether attention fell, quality held and understanding held. If they disagree, report a trade-off. Do not pool the three tasks into a causal claim.
