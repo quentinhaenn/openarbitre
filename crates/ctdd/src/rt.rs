@@ -59,8 +59,9 @@ fn write_line(line: &str) {
     }
 }
 
-/// Returns `guard`; records a `call` line and, when it holds, a `hit` line.
-pub fn when(id: &str, guard: bool) -> bool {
+/// Returns `guard`; records a `call` line and, when it holds, a `hit` line carrying the case key.
+// E-1 skeleton: the key is not written yet (T-4).
+pub fn when(id: &str, _case: &str, guard: bool) -> bool {
     write_line(&format!("call\t{id}"));
     if guard {
         write_line(&format!("hit\t{id}"));

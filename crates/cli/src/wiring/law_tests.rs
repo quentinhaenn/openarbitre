@@ -89,8 +89,13 @@ fn errors_are_printed_with_line_and_column() {
 
 const FULL_LAW: &str = "\\domain pricing\n\\rigor Full\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50% \\and profile \\in [Employee, Management]\n\\reject \\with authorization_required\n";
 const HEAD: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Employee, Management }\npub const AUTHORIZATION_REQUIRED: &str = \"authorization_required\";\n";
-const GOOD: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    for e in anvil_ctdd::rt::examples(\"REF-01\") {\n        e.get(\"discount\");\n    }\n    for _ in 0..10 {\n        anvil_ctdd::rt::when(\"REF-01\", true);\n    }\n}\n";
-const IDLE: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    anvil_ctdd::rt::when(\"REF-01\", false);\n}\n";
+/// A fixture test: `n` hits on `keys` distinct cases (E-1: the verdict counts distinct case keys).
+fn fixture(keys: usize, hits: usize) -> String {
+    format!(
+        "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {{\n    for e in anvil_ctdd::rt::examples(\"REF-01\") {{\n        e.get(\"discount\");\n    }}\n    for i in 0..{hits} {{\n        anvil_ctdd::rt::when(\"REF-01\", &format!(\"discount-{{}}\", i % {keys}), true);\n    }}\n}}\n"
+    )
+}
+const IDLE: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    anvil_ctdd::rt::when(\"REF-01\", \"discount-0\", false);\n}\n";
 
 /// A repository with the crate `pricing` (runtime on), the law and its compiled spec, committed.
 fn rt_repo(tag: &str, test: &str) -> PathBuf {
@@ -141,7 +146,7 @@ fn lines(v: &Value) -> Vec<String> {
 
 #[test]
 fn verify_passes_a_rule_exercised_enough() {
-    let d = rt_repo("verify-pass", GOOD);
+    let d = rt_repo("verify-pass", &fixture(10, 10));
     let v = verify(&d).expect("no blocking verdict");
     assert!(
         lines(&v).iter().any(|l| l.starts_with("REF-01 PASS")),
@@ -156,6 +161,24 @@ fn verify_blocks_a_vacuous_rule_in_full() {
     let e = verify(&d).expect_err("vacuous blocks in Full");
     assert!(e.message().contains("REF-01 VACUOUS"), "{}", e.message());
     assert!(e.message().contains("0 of 10"), "{}", e.message());
+}
+
+// E-1 RG-E1-4. RED until T-4: ten hits of one case still count ten.
+#[test]
+fn verify_blocks_ten_hits_of_one_case() {
+    let d = rt_repo("verify-repeat", &fixture(1, 10));
+    let e = verify(&d).expect_err("one case repeated is vacuous in Full");
+    assert!(e.message().contains("REF-01 VACUOUS"), "{}", e.message());
+    assert!(e.message().contains("1 of 10"), "{}", e.message());
+}
+
+// E-1 RG-E1-4. Green already (9 hits, 9 cases): kept as the below-threshold control.
+#[test]
+fn verify_blocks_nine_distinct_cases() {
+    let d = rt_repo("verify-nine", &fixture(9, 9));
+    let e = verify(&d).expect_err("nine cases are vacuous in Full");
+    assert!(e.message().contains("REF-01 VACUOUS"), "{}", e.message());
+    assert!(e.message().contains("9 of 10"), "{}", e.message());
 }
 
 #[test]
@@ -184,7 +207,7 @@ fn outcome_maps_to_its_check() {
 
 #[test]
 fn verify_refuses_on_drift_before_running() {
-    let d = rt_repo("verify-drift", GOOD);
+    let d = rt_repo("verify-drift", &fixture(10, 10));
     std::fs::write(
         d.join("laws/pricing.law"),
         FULL_LAW.replace("> 50%", "> 51%"),
@@ -327,7 +350,7 @@ fn status_names_the_stories_whose_skeleton_lock_holds_the_domain() {
 
 #[test]
 fn verify_stores_its_verdicts_per_repository_and_status_reads_them() {
-    let d = rt_repo("status-verdict", GOOD);
+    let d = rt_repo("status-verdict", &fixture(10, 10));
     git(
         &d,
         &[

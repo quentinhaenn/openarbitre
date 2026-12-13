@@ -1,0 +1,121 @@
+{
+  "feature": "E-1 \u2014 Make law verify meaningful: the agents laws are exercised by real, distinct cases",
+  "started_at": "2026-12-13T17:50:00Z",
+  "source": "docs/experiments/2026-12-anvil-vs-engineer.md, E-1 common brief (Anvil arm)",
+  "cycle": "full",
+  "decisions": {
+    "D-1": "pilot 2026-12-13: fix in the verifier and the tests; rt::when carries a case key, the verdict counts distinct cases",
+    "D-2": "pilot 2026-12-13: full cycle (card.rs and crates/ctdd are Full zones)",
+    "D-3": "pilot 2026-12-13: mcp/call.rs tools/list filters through listed_for (production wired to the law term), card order kept",
+    "D-4": "pilot 2026-12-13: Q-1 and Q-2 accepted as recommended"
+  },
+  "baseline": "anvil law verify at 54cded29: INV-01..REF-03 VACUOUS 0 of 10, exit 1",
+  "current_phase": 6,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/E-1/01_story.md",
+      "debut": "2026-12-13T18:03:00Z",
+      "portes": [
+        {
+          "ouverte": "2026-12-13T18:02:04Z",
+          "fermee": "2026-12-13T18:02:50Z"
+        }
+      ],
+      "fin": "2026-12-13T18:06:16Z"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/E-1/01_story.md",
+      "fin": "2026-12-13T18:06:16Z"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/E-1/01_story.md",
+      "fin": "2026-12-13T18:06:16Z"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/E-1/01_story.md",
+      "fin": "2026-12-13T18:06:16Z",
+      "debut_v2": "2026-12-13T18:12:04Z",
+      "fin_v2": "2026-12-13T18:14:30Z"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/E-1/05_da_review.md",
+      "iteration": 2,
+      "debut": "2026-12-13T18:06:16Z",
+      "verdict_v1": "BLOCKED F-1..F-4",
+      "portes": [
+        {
+          "ouverte": "2026-12-13T18:10:47Z",
+          "fermee": "2026-12-13T18:12:04Z"
+        }
+      ],
+      "verdict": "GO with fixes N-1..N-4",
+      "fin": "2026-12-13T18:14:30Z"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "file": ".ctdd/stories/E-1/06_skeleton.md",
+      "fin": "2026-12-13T19:00:00Z"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending",
+      "file": ".ctdd/stories/E-1/07_review.md"
+    }
+  },
+  "ddd_zone": "core",
+  "da_max_iterations": 3,
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "skeleton: when(id,case,guard), Record.case",
+      "at": "2026-12-13T19:00:00Z"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "ctdd red tests written",
+      "at": "2026-12-13T19:00:00Z"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "law_tests fixtures REPEAT/NINE/IDLE/GOOD written",
+      "at": "2026-12-13T19:00:00Z"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "verifier: rt.rs, verdict.rs (fresh coder)",
+      "at": "2026-12-13T19:00:00Z"
+    },
+    "T-4b": {
+      "status": "todo",
+      "note": "call.rs tools/list through listed_for (fresh coder)",
+      "at": "2026-12-13T19:00:00Z"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "six generated-case tests written, green on production",
+      "at": "2026-12-13T19:00:00Z"
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "docs, law compile, law verify",
+      "at": "2026-12-13T19:00:00Z"
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "mutation demo",
+      "at": "2026-12-13T19:00:00Z"
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "local checks",
+      "at": "2026-12-13T19:00:00Z"
+    }
+  }
+}

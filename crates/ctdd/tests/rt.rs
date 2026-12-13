@@ -29,13 +29,40 @@ fn when_returns_the_guard_and_records() {
     dir();
     let got: Vec<bool> = [true, false, true]
         .into_iter()
-        .map(|g| rt::when("REF-01", g))
+        .enumerate()
+        .map(|(i, g)| rt::when("REF-01", &format!("c{i}"), g))
         .collect();
     assert_eq!(got, vec![true, false, true]);
     let l = lines("REF-01");
     assert_eq!(l.iter().filter(|f| f[0] == "call").count(), 3, "{l:?}");
     assert_eq!(l.iter().filter(|f| f[0] == "hit").count(), 2, "{l:?}");
-    assert!(l.iter().all(|f| f.len() == 2), "{l:?}");
+    assert!(
+        l.iter().filter(|f| f[0] == "call").all(|f| f.len() == 2),
+        "{l:?}"
+    );
+    // E-1 RG-E1-1. RED until T-4: the hit line carries no key yet.
+    let hits: Vec<&Vec<String>> = l.iter().filter(|f| f[0] == "hit").collect();
+    assert_eq!(
+        hits,
+        vec![&["hit", "REF-01", "c0"], &["hit", "REF-01", "c2"]],
+        "{l:?}"
+    );
+}
+
+// E-1 RG-E1-1. RED until T-4: nothing validates the key yet.
+#[test]
+#[should_panic(expected = "bad case key")]
+fn an_empty_case_key_panics() {
+    rt::when("REF-02", "", true);
+}
+
+// E-1 RG-E1-1. RED until T-4.
+#[test]
+fn a_case_key_with_tab_or_newline_panics() {
+    for bad in ["a\tb", "a\nb", "a\rb"] {
+        let r = std::panic::catch_unwind(|| rt::when("REF-03", bad, true));
+        assert!(r.is_err(), "{bad:?}");
+    }
 }
 
 #[test]

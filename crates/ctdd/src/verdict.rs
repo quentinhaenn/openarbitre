@@ -16,6 +16,8 @@ pub struct Record {
     pub id: String,
     /// Set for `Example` lines.
     pub example: Option<usize>,
+    /// Case key of a `Hit` line (E-1).
+    pub case: Option<String>,
 }
 
 /// A test result; `test` is the check id as in `\checks` (`rust:pricing::tests::a`).
@@ -66,6 +68,7 @@ pub fn records(text: &str) -> (Vec<Record>, Vec<Diagnostic>) {
                 line,
                 id: String::from(*id),
                 example,
+                case: None,
             }),
             None => diags.push(Diagnostic {
                 code: "record_malformed",
