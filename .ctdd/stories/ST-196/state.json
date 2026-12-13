@@ -1,0 +1,38 @@
+{
+  "feature": "ST-196 — Exhaustive project setup: knowledge that covers the codebase",
+  "started_at": "2026-12-13T00:00:00+00:00",
+  "source": "pilot need 2026-12-13",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-196/01_story.md",
+      "note": "full cycle (touches the confined setup session and the executor's launch limits); phases 1 to 4 in one sheet"
+    },
+    "2_specs": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-196/01_story.md",
+      "questions_for_quentin": ["Q-1", "Q-2", "Q-3", "Q-4", "Q-5", "Q-6", "Q-7"]
+    },
+    "3_archi": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-196/01_story.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-196/01_story.md",
+      "zones": ".ctdd/stories/ST-196/zones.toml",
+      "note": "3 PRs: T-1..T-6 (engine), T-7..T-9 (session surface), T-10..T-11 (interface, contract, live)"
+    },
+    "5_da": {
+      "status": "pending",
+      "note": "devil's advocate on the plan (depth: full)"
+    },
+    "6_skeleton": { "status": "pending" },
+    "7_implementation": { "status": "pending" },
+    "8_review": { "status": "pending" }
+  },
+  "tasks": {},
+  "ddd_zone": "full",
+  "da_max_iterations": 3
+}

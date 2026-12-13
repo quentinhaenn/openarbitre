@@ -1,0 +1,19 @@
+# ST-196 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full (by omission): crates/memory/src/*.rs (the read of anchored files, T-3), the launch path of
+# crates/cli/src/wiring/agents_session.rs (untouched), crates/web/ui/src/setup.ts (Full by an earlier story).
+Std = [
+  "crates/agents/src/setup.rs",
+  "crates/agents/src/setup_units.rs",
+  "crates/agents/src/refusal.rs",
+  "crates/agents/src/lib.rs",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/wiring/agents_setup.rs",
+  "crates/cli/src/wiring/agents_setup_tests.rs",
+  "crates/cli/src/wiring/code.rs",
+  "crates/sources/src/git.rs",
+]
+Gen = [
+  "crates/web/ui/src/screens/SetupPanel.tsx",
+  "crates/web/ui/src/screens/Project.tsx",
+  "crates/web/ui/src/setupCoverage.ts",
+]
