@@ -1,5 +1,5 @@
 {
-  "feature": "E-1 \u2014 Make law verify meaningful: the agents laws are exercised by real, distinct cases",
+  "feature": "E-1 — Make law verify meaningful: the agents laws are exercised by real, distinct cases",
   "started_at": "2026-12-13T17:50:00Z",
   "source": "docs/experiments/2026-12-anvil-vs-engineer.md, E-1 common brief (Anvil arm)",
   "cycle": "full",
@@ -10,7 +10,7 @@
     "D-4": "pilot 2026-12-13: Q-1 and Q-2 accepted as recommended"
   },
   "baseline": "anvil law verify at 54cded29: INV-01..REF-03 VACUOUS 0 of 10, exit 1",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -62,11 +62,15 @@
       "fin": "2026-12-13T19:00:00Z"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "fin": "2026-12-13T18:42:02Z"
     },
     "8_review": {
-      "status": "pending",
-      "file": ".ctdd/stories/E-1/07_review.md"
+      "status": "done",
+      "file": ".ctdd/stories/E-1/07_review.md",
+      "debut": "2026-12-13T18:42:02Z",
+      "verdict": "APPROVED WITH FIXES",
+      "fin": "2026-12-13T19:30:00Z"
     }
   },
   "ddd_zone": "core",
@@ -117,5 +121,6 @@
       "note": "fmt, clippy clean; ctdd 111/111, agents 446/446, anvil 1570/1572 (2 serve_agent alias failures, unrelated)",
       "at": "2026-12-13T20:15:00Z"
     }
-  }
+  },
+  "known_failures": "anvil::serve_agent json_output_carries_the_four_keys and install_writes_... fail on this machine: serve/mod.rs:165 adds an 'alias' key when the host has one; untouched by E-1"
 }

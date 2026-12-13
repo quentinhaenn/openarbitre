@@ -119,7 +119,6 @@ fn listed(c: &mut Client) -> Vec<String> {
 }
 
 // CTDD: INV-02, RG-E1-5
-// Green today; the `listed_for` mutation only fails it once T-4b routes `tools/list` through it.
 #[test]
 fn inv_02_the_real_tools_list_shows_exactly_the_actions_the_card_declares() {
     let f = fx("e1-inv-02");
@@ -247,6 +246,7 @@ fn ref_02_a_launch_needs_the_current_digest_accepted_for_its_own_project() {
                 ("other", vec![(project, digest(other))], false),
                 ("stale", vec![(project, stale.clone())], false),
                 ("upper", vec![(project, upper.clone())], false),
+                // Accepted only in another project: guards the project in `key::scoped`.
                 ("current-elsewhere", vec![(elsewhere, d.clone())], false),
                 ("current", vec![(project, d.clone())], true),
             ];

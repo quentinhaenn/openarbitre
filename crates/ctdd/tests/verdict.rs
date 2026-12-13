@@ -70,7 +70,7 @@ fn ten_hits_and_both_examples_pass() {
     );
 }
 
-// E-1 RG-E1-3. RED until T-4: hits are counted, not distinct cases.
+// E-1 RG-E1-3.
 #[test]
 fn ten_hits_of_one_case_count_once_and_are_vacuous() {
     let mut r: Vec<Record> = (0..10).map(|_| hit("REF-01", "same")).collect();
@@ -159,7 +159,7 @@ fn records_of_other_rules_do_not_count() {
 
 #[test]
 fn a_malformed_record_line_is_skipped_and_reported() {
-    // E-1 RG-E1-2. RED until T-4: the three-field hit is not parsed yet.
+    // E-1 RG-E1-2.
     let good = "call\tREF-01\nhit\tREF-01\tcase-a\nexample\tREF-01\t1\n";
     let (clean, d) = records(good);
     assert_eq!(d, vec![]);
@@ -177,7 +177,7 @@ fn a_malformed_record_line_is_skipped_and_reported() {
     assert_eq!((d[0].code, d[0].line), ("record_malformed", 2));
 }
 
-// E-1 RG-E1-2. RED until T-4: the old two-field hit and an empty key are still accepted or mis-parsed.
+// E-1 RG-E1-2.
 #[test]
 fn a_hit_without_a_key_or_with_an_empty_one_is_malformed() {
     let (r, d) = records("hit\tREF-01\nhit\tREF-01\t\nhit\tREF-01\tk\n");

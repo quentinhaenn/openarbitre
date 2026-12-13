@@ -163,7 +163,7 @@ fn verify_blocks_a_vacuous_rule_in_full() {
     assert!(e.message().contains("0 of 10"), "{}", e.message());
 }
 
-// E-1 RG-E1-4. RED until T-4: ten hits of one case still count ten.
+// E-1 RG-E1-4.
 #[test]
 fn verify_blocks_ten_hits_of_one_case() {
     let d = rt_repo("verify-repeat", &fixture(1, 10));

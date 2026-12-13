@@ -40,7 +40,7 @@ fn when_returns_the_guard_and_records() {
         l.iter().filter(|f| f[0] == "call").all(|f| f.len() == 2),
         "{l:?}"
     );
-    // E-1 RG-E1-1. RED until T-4: the hit line carries no key yet.
+    // E-1 RG-E1-1.
     let hits: Vec<&Vec<String>> = l.iter().filter(|f| f[0] == "hit").collect();
     assert_eq!(
         hits,
@@ -49,14 +49,14 @@ fn when_returns_the_guard_and_records() {
     );
 }
 
-// E-1 RG-E1-1. RED until T-4: nothing validates the key yet.
+// E-1 RG-E1-1.
 #[test]
 #[should_panic(expected = "bad case key")]
 fn an_empty_case_key_panics() {
     rt::when("REF-02", "", true);
 }
 
-// E-1 RG-E1-1. RED until T-4.
+// E-1 RG-E1-1.
 #[test]
 fn a_case_key_with_tab_or_newline_panics() {
     for bad in ["a\tb", "a\nb", "a\rb"] {

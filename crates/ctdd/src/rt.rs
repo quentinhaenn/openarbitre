@@ -59,6 +59,7 @@ fn write_line(line: &str) {
     }
 }
 
+// ponytail: a test can still forge distinct keys; review checks keys come from the inputs given to production (E-1 D-4).
 /// Returns `guard`; records a `call` line and, when it holds, a `hit` line with the case key.
 pub fn when(id: &str, case: &str, guard: bool) -> bool {
     assert!(
