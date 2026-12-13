@@ -69,3 +69,10 @@ Leftovers checked: the old setup/triage constants and checks are gone. `setup::r
 - Stale "the sheet says 11" comment removed.
 - Wrong cases tried: card gate in `confined` → `Ok(())`: 5 tests fail; a stale card let through: `a_launch_stamps_the_card_digest_and_a_session_with_another_digest_is_refused` fails. F-1 clause not mutated: the new test asserts the exact removed list, so dropping the clause leaves only the token and fails it.
 - To the pilot: F-2 (refusal message on machine launches), F-3 (actions lost beyond D-12). Follow-ups: F-4, F-5 (PR body), F-7, over-engineering list.
+
+## PR 2a — Settings > Agents (T-8), review by the story session
+
+- Coder diff: `cards.ts`, `Settings.tsx` (`RoleCards`), `inputs.cases.ts` and its golden; no test file touched.
+- One card block per project plus "Without a project (my agent, setup)"; Accept through `s.setting` (pilot route, presence handled there), shown only while some card is not accepted; ceiling sentence beside it; actions of a disabled module marked.
+- Wrong cases tried: `allAccepted` true on no card → 1 test fails; unassigned row label changed → 1 test fails.
+- Not tried in a browser. T-10 (live test) goes in its own PR: this one unblocks launches first.
