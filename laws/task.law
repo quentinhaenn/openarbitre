@@ -1,0 +1,21 @@
+% Tasks of a story in the store (ST-197). Code: crates/agents/src/work.rs.
+\domain task
+\rigor Full
+
+\transition TR-01 "Life of a task"
+\forall work_task \in work_story.work_tasks
+\initial work_task.state = Todo
+\allow work_task.state Todo \becomes InProgress
+\allow work_task.state Todo \becomes Blocked
+\allow work_task.state InProgress \becomes Done
+\allow work_task.state InProgress \becomes Blocked
+\allow work_task.state Blocked \becomes InProgress
+\allow work_task.state Done \becomes InProgress
+
+\invariant INV-01 "A task that is in progress or done has a start time"
+\forall work_task \in work_story.work_tasks
+\ensure work_task.state \in [InProgress, Done] \implies work_task.started > 0
+
+\refusal REF-01 "A task skips no step: todo to done is refused"
+\when work_task.state = Todo \and work_task.next = Done
+\reject \with task_transition_refused

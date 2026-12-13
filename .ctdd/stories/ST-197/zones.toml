@@ -1,0 +1,18 @@
+# ST-197 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full by scripts/full-paths.toml: chantier.rs, agents_chantier.rs, agents_session.rs.
+# precheck.rs (gate on submit) and the new work.rs / agents_work.rs: Full by omission.
+Std = [
+  "crates/agents/src/refusal.rs",
+  "crates/cli/src/wiring/agents_progress.rs",
+  "crates/cli/src/wiring/agents_phase_docs.rs",
+  "crates/cli/src/wiring/law.rs",
+  "crates/cli/src/wiring/agents.rs",
+  "crates/cli/src/modules.rs",
+]
+Gen = [
+  "crates/web/ui/src/progress.ts",
+  "crates/web/ui/src/screens/Story.tsx",
+  "crates/web/ui/src/inputs.cases.ts",
+  "docs/**",
+  "AGENTS.md",
+]
