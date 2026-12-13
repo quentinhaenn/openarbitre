@@ -77,11 +77,17 @@ fn a_report_point_of_its_work_item_clears_it_st194() {
     let w = w("ended-6");
     idle(&w, "s-a", "c", "story-writer");
     idle(&w, "s-b", "other", "story-writer");
-    w.call(
-        "agents.report",
-        &[("chantier", "c"), ("point", "k=a point")],
-    )
-    .unwrap();
+    // `point` is a list input: `W::call` only builds strings.
+    let mut input = val(&[("chantier", "c")]);
+    if let Value::Object(o) = &mut input {
+        o.insert(
+            "point".into(),
+            Value::List(vec![Value::Str("k=a point".into())]),
+        );
+    }
+    let (agents, ctx) = (w.agents(), w.ctx());
+    let run: LocalBoxFuture<'_, _> = agents.execute("agents.report", input, &ctx);
+    block_on(run).expect("ready").unwrap();
     assert_eq!(alert(&w, "s-a"), "");
     assert_eq!(alert(&w, "s-b"), "ended without returning");
 }

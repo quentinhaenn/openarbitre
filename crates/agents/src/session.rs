@@ -157,12 +157,12 @@ pub fn alert_transition(prev: Option<State>, new: State) -> Option<Alert> {
 /// ST-194: an idle session ended its turn with nothing returned (no submit, gesture or report);
 /// a confined role or an orchestrator never raises it.
 pub fn ended_without_return(
-    _state: State,
-    _confined: bool,
-    _orchestrator: bool,
-    _returned: bool,
+    state: State,
+    confined: bool,
+    orchestrator: bool,
+    returned: bool,
 ) -> bool {
-    false // skeleton
+    state == State::Inactive && !confined && !orchestrator && !returned
 }
 
 /// A refusal of a start: stable error id and message.

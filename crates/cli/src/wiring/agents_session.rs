@@ -1203,72 +1203,70 @@ impl<R: anvil_core::Repo> Agents<R> {
         let limits = super::limit::open_limits(&ctx.store).await?;
         let now = ctx.clock.now();
         let ask_of = asks(&super::waiting(&ctx.store).await?);
-        let returned = returned_ids(&ctx.store).await?;
-        let rows = recs_now(&ctx.store, &data, now)
-            .await?
-            .into_iter()
-            .map(|(r, state)| {
-                // the transcript is read for a running session only (RG-ST70-3.1)
-                let sign = (state == State::Active && !r.tool_session.is_empty())
-                    .then(|| self.launcher.last_sign(&r.tool_session))
-                    .flatten();
-                let age = sign.map(|t| now.saturating_sub(t));
-                let word = shown(state, ask_of.get(&r.id).copied(), age);
-                let watched = watched_rules(&caps, r.vocabulary_unknown, !r.links.is_empty())
-                    .iter()
-                    .map(|w| Value::Str(format!("{}: {}", w.rule, w.reason)))
-                    .collect();
-                let ended = ended_without_return(
-                    state,
-                    triage::confined(&r.role).is_some(),
-                    !r.orchestrates.is_empty(),
-                    returned.contains(&r.id),
-                );
-                let alert = if ended {
-                    Alert::EndedWithoutReturn.as_str()
-                } else {
-                    alert_word(state)
-                };
-                let text = |v: &str| Value::Str(v.into());
-                let mut row = vec![
-                    ("id", text(&r.id)),
-                    ("chantier", text(&r.chantier)),
-                    ("role", text(&r.role)),
-                    ("model_assigned", text(&assigned_text(&r))),
-                    ("model_effective", text(effective_text(&r))),
-                    (
-                        "model_source",
-                        text(r.model_source.map_or("", ModelSource::as_str)),
-                    ),
-                    ("model_gap", text(if r.gap { "yes" } else { "no" })),
-                    ("tier", text(&r.tier)),
-                    ("parent", text(&r.parent)),
-                    ("orchestrates", text(&r.orchestrates)),
-                    ("state", text(state.as_str())),
-                    ("sandbox", text(sandbox_text(r.sandbox))),
-                    ("alert", text(alert)),
-                    ("tool", text(&r.tool)),
-                    ("copy", text(&r.copy)),
-                    ("branch", text(&r.branch)),
-                    ("base", text(&r.base)),
-                    ("watched", Value::List(watched)),
-                    ("alerts", Value::Int(r.alerts.len() as i64)),
-                    (
-                        "links",
-                        Value::List(r.links.iter().map(link_value).collect()),
-                    ),
-                    (
-                        "pending_replies",
-                        Value::Int(waiting.iter().filter(|s| **s == r.id).count() as i64),
-                    ),
-                    ("limit", super::limit::limit_value(limits.get(&r.id))),
-                    ("shown", text(word.as_str())),
-                ];
-                if let Some(a) = age.filter(|_| word == Shown::Silent) {
-                    row.push(("silent_secs", Value::Int((a / 1000) as i64)));
-                }
-                object(row)
-            });
+        let listed = recs_now(&ctx.store, &data, now).await?;
+        let returned = returned_ids(&ctx.store, &listed).await?;
+        let rows = listed.into_iter().map(|(r, state)| {
+            // the transcript is read for a running session only (RG-ST70-3.1)
+            let sign = (state == State::Active && !r.tool_session.is_empty())
+                .then(|| self.launcher.last_sign(&r.tool_session))
+                .flatten();
+            let age = sign.map(|t| now.saturating_sub(t));
+            let word = shown(state, ask_of.get(&r.id).copied(), age);
+            let watched = watched_rules(&caps, r.vocabulary_unknown, !r.links.is_empty())
+                .iter()
+                .map(|w| Value::Str(format!("{}: {}", w.rule, w.reason)))
+                .collect();
+            let ended = ended_without_return(
+                state,
+                triage::confined(&r.role).is_some(),
+                !r.orchestrates.is_empty(),
+                returned.contains(&r.id),
+            );
+            let alert = if ended {
+                Alert::EndedWithoutReturn.as_str()
+            } else {
+                alert_word(state)
+            };
+            let text = |v: &str| Value::Str(v.into());
+            let mut row = vec![
+                ("id", text(&r.id)),
+                ("chantier", text(&r.chantier)),
+                ("role", text(&r.role)),
+                ("model_assigned", text(&assigned_text(&r))),
+                ("model_effective", text(effective_text(&r))),
+                (
+                    "model_source",
+                    text(r.model_source.map_or("", ModelSource::as_str)),
+                ),
+                ("model_gap", text(if r.gap { "yes" } else { "no" })),
+                ("tier", text(&r.tier)),
+                ("parent", text(&r.parent)),
+                ("orchestrates", text(&r.orchestrates)),
+                ("state", text(state.as_str())),
+                ("sandbox", text(sandbox_text(r.sandbox))),
+                ("alert", text(alert)),
+                ("tool", text(&r.tool)),
+                ("copy", text(&r.copy)),
+                ("branch", text(&r.branch)),
+                ("base", text(&r.base)),
+                ("watched", Value::List(watched)),
+                ("alerts", Value::Int(r.alerts.len() as i64)),
+                (
+                    "links",
+                    Value::List(r.links.iter().map(link_value).collect()),
+                ),
+                (
+                    "pending_replies",
+                    Value::Int(waiting.iter().filter(|s| **s == r.id).count() as i64),
+                ),
+                ("limit", super::limit::limit_value(limits.get(&r.id))),
+                ("shown", text(word.as_str())),
+            ];
+            if let Some(a) = age.filter(|_| word == Shown::Silent) {
+                row.push(("silent_secs", Value::Int((a / 1000) as i64)));
+            }
+            object(row)
+        });
         Ok(object([("sessions", Value::List(rows.collect()))]))
     }
 
@@ -1534,9 +1532,39 @@ struct Reserved {
 /// Sessions that handed something back since launch: a `submitted` entry of their work item,
 /// a gesture they deposited, a report (ST-194 T-2).
 async fn returned_ids<S: Store>(
-    _view: &ModuleStore<'_, S>,
+    view: &ModuleStore<'_, S>,
+    sessions: &[(Rec, State)],
 ) -> Result<std::collections::BTreeSet<String>, ActionError> {
-    Ok(Default::default()) // skeleton
+    let mut out = std::collections::BTreeSet::new();
+    let mut reported = std::collections::BTreeSet::new();
+    for (_, st) in view.records("gesture").await.map_err(map_store)? {
+        let session = st.text("session").unwrap_or_default();
+        if !session.is_empty() {
+            out.insert(session);
+        }
+        if st.text("form").as_deref() == Some("point") {
+            reported.insert(st.text("chantier").unwrap_or_default());
+        }
+    }
+    for (r, _) in sessions {
+        // ponytail: report points carry no session; per-session attribution needs a field (ST-194)
+        if reported.contains(&r.chantier) {
+            out.insert(r.id.clone());
+            continue;
+        }
+        let Some(work) = super::chantier::load(view, &r.chantier).await? else {
+            continue;
+        };
+        if work
+            .rec
+            .history
+            .iter()
+            .any(|e| e.kind == "submitted" && e.by == r.id)
+        {
+            out.insert(r.id.clone());
+        }
+    }
+    Ok(out)
 }
 
 /// The alert a state shows in a listing, else empty.
