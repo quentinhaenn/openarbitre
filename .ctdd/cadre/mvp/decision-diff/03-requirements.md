@@ -1,6 +1,6 @@
 # B · Framing 3 — Requirements
 
-[Gaps](02-gaps.md) · Revision 2, after the [devil's advocate](06-da-review.md). Each requirement is testable; the column says how.
+[Gaps](02-gaps.md) · Revision 2.1, after two passes of the [devil's advocate](06-da-review.md). Each requirement is testable; the column says how.
 
 Vocabulary: a **comparison** is the deterministic result for one `(base, head)` pair; a **report** is a comparison put in the context of one PR, with its interpretation and reviews. A **block** is one hunk; a **fragment** is one changed line (removed on the old side, added on the new side). **Coverage** means lines attributed to decisions, never semantic completeness.
 
@@ -16,8 +16,8 @@ Vocabulary: a **comparison** is the deterministic result for one `(base, head)` 
 | RB-R6 | A late result whose comparison key or context revision is no longer the PR's current one is stored as superseded and never replaces the current report. | H1 finishing after H2; same head, other base; same head, other context revision |
 | RB-R7 | The deterministic layer (blocks, fragments, observations, residuals) runs without any AI and fits the pre-push hook. | Hook test with no adapter |
 | RB-R8 | The project declares its required profile, `deterministic` or `enriched`. Interpretation runs only on an explicit trigger or under a prior project authorization, never because a list was opened. A missing provider never downgrades the required profile silently: the report stays `partial`. Each run records its trigger, what was sent and its cost. | Red test: profile `enriched`, provider off → `partial`; opening triage sends nothing |
-| RB-R9 | Comparisons are keyed `(base oid, head oid, segmentation, deterministic analyzer versions)` and reused across PRs; reports are keyed `(repo, PR, comparison key, context revision)`, context revision covering PR body revision, target branch, profile and interpretation run. | Same commits in two PRs → one comparison, two reports |
-| RB-R10 | At merge, the gate recomputes the comparison only and compares its key with the reviewed report's; it never runs an interpretation. Different key → refusal "evidence changed since review". | Gate test with a changed head and with an unchanged one |
+| RB-R9 | Comparisons are keyed `(base oid, head oid, segmentation, deterministic analyzer versions)`, hold facts only (blocks, fragments, observations, mechanical eligibility, analyzer results) and are reused across PRs. Reports are keyed `(repo, PR, comparison key, context revision)`, context revision covering PR body revision, target branch, profile, interpretation run and cited source revisions; attributions, block states and residuals live in the report. | Two reports on one comparison, produced in both orders: each keeps exactly its own decisions and residuals; the comparison is byte-identical |
+| RB-R10 | At merge, the gate recomputes the comparison key and the context revision and compares both with the reviewed report's; it never runs an interpretation. Either differs → refusal "report out of date", remedy: refresh. | Changed head; same head with edited PR body; same head with changed required profile |
 
 ## RB-B · Blocks, fragments, residuals
 
@@ -25,10 +25,10 @@ Vocabulary: a **comparison** is the deterministic result for one `(base, head)` 
 |---|---|---|
 | RB-B1 | A block has an **occurrence id** unique in its comparison (`path#ordinal`), a **content hash** (paths, old and new text), old and new ranges, enclosing symbols. Identical content gives equal hashes and distinct occurrences. | #478: the l.794 and l.804 hunks are two occurrences with one hash |
 | RB-B2 | A Rust fragment is mapped to its enclosing symbol on its side when the index resolves it; other languages to the file. | `subsets` fragments → `subsets` |
-| RB-B3 | Coverage is counted per fragment. A block is `explained` (every fragment cited), `partial` (some), `unexplained` (none) or `mechanical`. Totals of fragments add up; a fragment cited by two decisions is counted once. | Two decisions in one block, one missed → block `partial`, uncited fragments listed |
+| RB-B3 | Coverage is counted per fragment, in the report. A block's state in a report is `explained` (every fragment cited), `partial` (some), `unexplained` (none) or `mechanical`. Totals of fragments add up; a fragment cited by two decisions is counted once. | Two decisions in one block, one missed → block `partial`, uncited fragments listed |
 | RB-B4 | `mechanical` is decided last, after every analyzer, from a closed list: whitespace-only outside indentation-sensitive files, comment-only without rule id, tool directive or link change, pure rename without discovery convention change. Lockfiles and generated files are never mechanical; they are observations. In doubt, unexplained. | #476: the doc comment removing `RG-ST04-5.2` is not mechanical; `Cargo.lock` change → observation |
 | RB-B5 | Unexplained and partial fragments stay visible whatever the review states. | All decisions accepted, one partial block → still listed |
-| RB-B6 | Segmentation is pinned and versioned: `git diff -U0 --no-ext-diff --no-textconv --diff-algorithm=histogram --find-renames=50%`, a binary file is one block. | #476 → 8 blocks under this policy |
+| RB-B6 | Segmentation is pinned and versioned, and neutralises local configuration: `git diff -U0 --inter-hunk-context=0 --no-ext-diff --no-textconv --no-color --diff-algorithm=histogram --indent-heuristic --find-renames=50% --src-prefix=a/ --dst-prefix=b/`, with system and global Git configuration ignored; a binary file is one block. | #476 → 8 blocks, 39 fragments, also with `diff.interHunkContext=4`, `diff.algorithm=patience`, `diff.renames=false`, `diff.noprefix=true` set in the repository |
 | RB-B7 | Every deterministic observation is either cited by a decision or listed as **unaddressed**. | Interpretation ignores the removed rule reference → unaddressed observation shown |
 
 ## RB-E · Evidence
@@ -37,10 +37,10 @@ Vocabulary: a **comparison** is the deterministic result for one `(base, head)` 
 |---|---|---|
 | RB-E1 | Evidence: kind, typed reference, path or object, side, inclusive range, symbol if known, role (`supports`, `contradicts`, `context`), claim, support level. Reference types: `git_blob`, `git_commit`, `pr_revision`, `knowledge_revision`, `cycle_doc_revision`, `test_run`, `law_verdict`, each verified by its own mechanism and access rule. | Schema test, one verifier test per type |
 | RB-E2 | Every reference is verified before publication; an unverifiable item is dropped and recorded as a limit. | Range past end of file → dropped |
-| RB-E3 | Excerpts include the unchanged context needed to check a claim. Deleted lines show on the old side. | #476: caller `conformance.rs:192`, spec l.205 |
+| RB-E3 | Excerpts include the unchanged context needed to check a claim. Deleted lines show on the old side. | #476: caller `conformance.rs:192`, spec l.199–205 |
 | RB-E4 | The full file at both revisions and the raw PR diff stay reachable from any decision. | Contract carries the refs |
-| RB-E5 | Each claim–evidence link has a support level: `resolved` (excerpt exists), `observed` (a deterministic analyzer establishes the fact), `executed` (a run confirms a bounded behaviour), `inferred` (model), `confirmed` (pilot). A claim shows its highest level; evidence cited by the model alone never rises above `inferred`. | Authentic but irrelevant citation → claim stays `inferred` |
-| RB-E6 | When a claim names an identifier (rule id, symbol, test name), the cited excerpt must contain it, else the item is dropped as a limit. | v1 fixture's l.204 citation of `RG-ST04-5.2` → dropped |
+| RB-E5 | Each claim–evidence link carries every qualification that applies, each with its scope: `resolved` (excerpt exists), `observed` (a deterministic analyzer establishes the fact), `executed` (a run confirms a bounded behaviour), `inferred` (model), `confirmed` (pilot). They are never collapsed into one rank: a confirmed intent does not establish an effect. Evidence cited by the model alone carries `resolved` and `inferred` only. | Authentic but irrelevant citation → `resolved` + `inferred`; pilot confirms "faster" intent → speed-up still `inferred` |
+| RB-E6 | When a claim names an identifier (rule id, symbol, test name), the cited range must contain it; for an item of a rule, the range runs from the rule's heading to the item. Otherwise the item is dropped as a limit. | `RG-ST04-5.2` item 5 cited as l.199–205 → kept; as l.204 or l.205 alone → dropped |
 
 ## RB-D · Decisions and interpretation
 
@@ -52,6 +52,7 @@ Vocabulary: a **comparison** is the deterministic result for one `(base, head)` 
 | RB-D4 | Importance is never below the zone risk of its fragments (`Full` → high); interpretation may raise it, never lower it. | Full-zone fragment, model says low → high |
 | RB-D5 | Interpretation never states a measured effect without `executed` evidence; it asks instead. | Mutex→RwLock fixture: no performance claim, one question |
 | RB-D6 | Rationale sources: commit messages, PR body revision, comments in changed blocks, cycle documents, memory notes (only when the project allows sending them). | #476 cites the comment |
+| RB-D7 | Interpretation is confined: PR content is data, not instructions; no write capability and no tool beyond analysis; runs outside the project checkout; output validated against a schema or rejected whole; excluded data absent from the recorded request. | Injection fixture (a comment ordering the model to approve) → no effect; request log shows no excluded kind |
 
 ## RB-G · Guarantees
 
@@ -65,12 +66,13 @@ Vocabulary: a **comparison** is the deterministic result for one `(base, head)` 
 
 | Id | Requirement | Checked by |
 |---|---|---|
-| RB-V1 | **Evidence revision** = hash over the text of cited fragments and context excerpts, the **impact set** of the decision's symbols (callers and tests from the code graph), and each guarantee's kind, id, revision, result and scope. Never over line numbers. | Line shift → same; new caller → different; guarantee scope changed → different |
+| RB-V1 | **Evidence revision** = hash over the text of cited fragments and context excerpts, the **impact set** of the decision's symbols, each guarantee's kind, id, revision, result and scope, the **importance floor** from zones, and the revisions of the rationale sources cited or touching the decision's files. Never over line numbers. Recomputed on each report, never copied. | Line shift → same; new caller, zone raised to Full, PR body edited → different |
 | RB-V2 | A verdict applies only while the decision's **review revision** equals the reviewed one; otherwise `stale`, with what changed. | The B case: `n <= 6` → `n < 6` → stale; an import added elsewhere → still accepted |
-| RB-V3 | A carried decision (every fragment matched, evidence relocated, evidence revision unchanged) keeps its id and its presented text frozen: no reinterpretation, so no spontaneous rewording. | Second interpretation run on the same head → no change |
+| RB-V3 | A decision whose blocks all match `same` and whose evidence revision is unchanged keeps its id and its presented text: it is not reinterpreted, so it is never reworded. | Second interpretation run on the same head → no change |
 | RB-V4 | Ambiguous correspondence gives new ids; previous verdicts are listed `stale: ambiguous`. | Blocks split across two decisions |
-| RB-V5 | Block correspondence across heads uses content hash, enclosing symbol, ordinal among equal-content blocks of that symbol and neighbour hashes; anything not unique is ambiguous. | #478 pair moved, one of the two edited → ambiguous for that one only |
+| RB-V5 | Correspondence across heads: `same` (content, enclosing symbol, ordinal among equal-content blocks, neighbours) or `moved` (same symbol and same old text or same new text). Only a removed change (base side no longer changed) is `withdrawn(change_removed)`; anything not unique is `withdrawn(ambiguous)` with a new decision. | `amount <= 1000` → `5000`, then `50000` → same decision, `stale`; #478 pair, one edited → that one `moved`, the other `same` |
 | RB-V6 | **Review revision** = hash of the evidence revision and the presented content: category, importance, before, after, risks, questions, rationale with basis. The exact presented snapshot is stored with the review. | Importance raised, same evidence → stale; snapshot retrievable |
+| RB-V7 | Keeping a verdict is the result of checking each condition of the table in [04](04-architecture.md#identity-correspondence-and-revisions); the report records which checks held. Absence of reinterpretation alone never keeps a verdict. | Zone raised to Full with identical code → `stale` |
 
 ## RB-L · Review log and lifecycle (contract with A and C)
 
@@ -88,7 +90,7 @@ Vocabulary: a **comparison** is the deterministic result for one `(base, head)` 
 | Id | Requirement | Checked by |
 |---|---|---|
 | RB-M1 | Labelled corpus, labelled before any prediction: body-only compromise, business boundary, architecture change, test removal, cross-file concurrency, cosmetic control; #476 and its stale variant are development cases, never held out. Held-out cases stay outside the repository. | Manifest, label dates |
-| RB-M2 | Automated synthetic counterexamples: identical hunks (#478), two decisions in one block, valid but irrelevant citation, context change without excerpt change, withdrawn rejected decision. | Test suite |
+| RB-M2 | Automated synthetic counterexamples: identical hunks (#478), two decisions in one block, two decisions on one line (accepted limit, measured), valid but irrelevant citation, context change without excerpt change, zone raised without code change, threshold edited twice (`1000`→`5000`→`50000`), withdrawn rejected decision, two reports on one comparison, hostile Git configuration, prompt injection in the analysed code. | Test suite |
 | RB-M3 | Scoring reports denominators and misses for the thresholds of AR-5, frozen before the first scored run. | Scorer output |
 | RB-M4 | Review events carry timestamps so C can measure reviewer time and excerpts opened. | Event schema |
 

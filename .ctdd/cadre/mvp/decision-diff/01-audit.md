@@ -63,7 +63,7 @@
 
 ## Replaying the worked case (#476, `87f4fefe..2ee6b939`)
 
-Eight hunks in five files with `-U0` (six with Git's default three lines of context: the block count depends on the diff options). What today's extractor would report, by reading the detectors: one `config` decision for the new `.config/nextest.toml`; the `subsets` change is a body-only change of a function whose signature is unchanged, so **no decision**. The removed doc comment cited `RG-ST04-5.2 item 5`; [ST-04 specs](../../../stories/ST-04/02_specs.md) l.205 still require "each subset of the toggleable modules … pairs only above 6". The change contradicts a recorded `@Invariant` and nothing says so.
+Eight hunks in five files with `-U0` (six with Git's default three lines of context: the block count depends on the diff options). What today's extractor would report, by reading the detectors: one `config` decision for the new `.config/nextest.toml`; the `subsets` change is a body-only change of a function whose signature is unchanged, so **no decision**. The removed doc comment cited `RG-ST04-5.2 item 5`; [ST-04 specs](../../../stories/ST-04/02_specs.md) l.205 (rule heading l.199) still require "each subset of the toggleable modules … pairs only above 6". The change contradicts a recorded `@Invariant` and nothing says so.
 
 ## Identical hunks (#478, `3d25983b`)
 
