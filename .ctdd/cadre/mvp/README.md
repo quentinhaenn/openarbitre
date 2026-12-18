@@ -36,6 +36,14 @@ The labels A1–C7 are proposed work packages. They reserve no story numbers. Sp
 
 Agree on sample inputs and outputs first. A owns work and session rules, B owns extraction and review evidence, C owns presentation. Keep cross-module contracts in the foundation where required. Assign one integrator per shared path before concurrent edits to wiring, schemas or the application shell. When blocked, continue independent packages and surface the exact decision needed. No shared mutable checkout or test store.
 
+## Risks for the cross-workstream review
+
+Trace the same change through A, B and C during the joint design review. Record the evidence, remaining uncertainty and owner for each risk. Replay the scenario during the integrated rehearsal before claiming observed behaviour.
+
+- [ ] **A — The state machine diverges from real agent work.** Interrupt a session while clarification is pending, resume elsewhere and deliver a late reply from the old session. Trace the actual entry points and persisted events. Check which task resumes, who may act and why the obsolete reply cannot advance it.
+- [ ] **B — A persuasive explanation hides a consequential decision.** Put a lock change and a change to access rights in one hunk. Explain only the lock. Check that the exact omitted authorization change remains discoverable as uncovered evidence and that the report exposes the review consequence.
+- [ ] **C — A polished screen gives the pilot false confidence.** Show that partial report, then revise the head after a rejection and withdraw the change. Ask the pilot to locate the uncovered code, explain the product impact, identify which verdict still applies and say what action is safe. Compare the answer with the diff and event history.
+
 ## Integrated exit and handoff to the study
 
 - [ ] A, B and C each provide the exit evidence in their brief. Record the tested SHA, owner, checks and unresolved limits.
