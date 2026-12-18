@@ -91,6 +91,7 @@ const FULL_LAW: &str = "\\domain pricing\n\\rigor Full\n\n\\refusal REF-01 \"No 
 const HEAD: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Employee, Management }\npub const AUTHORIZATION_REQUIRED: &str = \"authorization_required\";\n";
 const GOOD: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    for e in anvil_ctdd::rt::examples(\"REF-01\") {\n        e.get(\"discount\");\n    }\n    for _ in 0..10 {\n        anvil_ctdd::rt::when(\"REF-01\", true);\n    }\n}\n";
 const IDLE: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    anvil_ctdd::rt::when(\"REF-01\", false);\n}\n";
+const SHORT: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    for e in anvil_ctdd::rt::examples(\"REF-01\") {\n        e.get(\"discount\");\n    }\n    for d in 51..60 {\n        anvil_ctdd::rt::when(\"REF-01\", d > 50);\n    }\n}\n";
 
 /// A repository with the crate `pricing` (runtime on), the law and its compiled spec, committed.
 fn rt_repo(tag: &str, test: &str) -> PathBuf {
@@ -156,6 +157,17 @@ fn verify_blocks_a_vacuous_rule_in_full() {
     let e = verify(&d).expect_err("vacuous blocks in Full");
     assert!(e.message().contains("REF-01 VACUOUS"), "{}", e.message());
     assert!(e.message().contains("0 of 10"), "{}", e.message());
+}
+
+#[test]
+fn verify_blocks_a_rule_one_hit_below_its_minimum() {
+    let d = rt_repo("verify-short", SHORT);
+    let e = verify(&d).expect_err("below the minimum blocks in Full");
+    assert!(
+        e.message().contains("REF-01 VACUOUS 9 of 10"),
+        "{}",
+        e.message()
+    );
 }
 
 #[test]

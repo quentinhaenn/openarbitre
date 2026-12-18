@@ -8,6 +8,7 @@
 \resolve role_card.mode rust:anvil-agents::card::RoleCard::mode exact
 \obligation holds \min_activations 10
 \checks rust:anvil-agents::tests::card::the_mode_has_two_variants_and_defaults_to_the_strict_one
+\checks rust:anvil-agents::tests::card_laws::every_card_a_launch_reaches_starts_in_auto_or_dont_ask
 \checks rust:anvil-agents::tests::claude_code::no_card_launches_in_mode_default_and_tools_follow_the_card
 \rule INV-02 \hash b6f2d6c524fb92b6f679debb50c708f01a721be278566e927c531ab5512e91ec
 \canonical \invariant INV-02 \forall role_card \forall card_action \ensure listed_for(role_card, card_action) \implies card_allows(role_card, card_action)
@@ -18,6 +19,7 @@
 \resolve role_card rust:anvil-agents::card::RoleCard exact
 \obligation holds \min_activations 10
 \checks rust:anvil-agents::tests::card::only_the_actions_of_the_card_pass_and_are_listed
+\checks rust:anvil-agents::tests::card_laws::a_listed_action_is_one_the_card_allows
 \checks rust:anvil::tests::agents_card::a_proven_session_lists_exactly_its_cards_actions_in_card_order
 \rule INV-03 \hash ed3424fc9376774e8b10c629b5c63df4fb9a0e04d691b72ed600edfa82a6104a
 \canonical \invariant INV-03 \forall role_card \ensure role_card.output \in role_card.actions \and role_card.question \in role_card.actions
@@ -28,6 +30,7 @@
 \resolve role_card.question rust:anvil-agents::card::RoleCard::question exact
 \obligation holds \min_activations 10
 \checks rust:anvil-agents::tests::card::a_card_names_its_output_and_question_among_its_actions
+\checks rust:anvil-agents::tests::card_laws::every_card_lets_through_its_output_and_question
 \rule REF-01 \hash 75017f417e1fbb9da78ccb33cb26b7bd4bf120a517d826c7a3ef41abbd66e9dd
 \canonical \refusal REF-01 \when \not has_card(card_gate.role) \reject \with role_has_no_card
 \resolve card_gate rust:anvil-agents::card::CardGate exact
@@ -36,6 +39,7 @@
 \resolve role_has_no_card rust:anvil-agents::refusal::ROLE_HAS_NO_CARD exact
 \obligation refuse_and_unchanged \min_activations 10
 \checks rust:anvil-agents::tests::card::a_launch_for_a_role_without_a_card_is_refused_no_role_card
+\checks rust:anvil-agents::tests::card_laws::a_launch_of_a_role_without_a_card_is_refused_whatever_its_digest
 \checks rust:anvil::tests::agents_session::a_role_without_a_card_is_refused_before_anything_and_leaves_nothing_behind
 \rule REF-02 \hash f0a79e5a5fb0d7d7e11b973fa4c3843e66ad78a0cbf448d8277aac92152ace43
 \canonical \refusal REF-02 \when \not card_accepted(card_gate.project, card_gate.role) \reject \with permissions_not_accepted
@@ -47,6 +51,7 @@
 \obligation refuse_and_unchanged \min_activations 10
 \checks rust:anvil-agents::tests::card::a_launch_needs_the_current_digest_accepted_for_its_project
 \checks rust:anvil-agents::tests::card::the_orchestrator_of_my_agent_is_gated_on_the_my_agent_card_by_name
+\checks rust:anvil-agents::tests::card_laws::a_launch_without_the_current_digest_accepted_is_refused
 \checks rust:anvil::tests::agents_card::card_list_marks_a_card_accepted_only_for_its_current_digest_in_that_project
 \checks rust:anvil::tests::agents_session::a_launch_needs_its_card_accepted_for_the_project_of_its_repository
 \checks rust:anvil::wiring::agents_chantier_tests::a_machine_launch_without_accepted_permissions_is_refused_by_its_id_and_the_phase_stays
@@ -60,5 +65,6 @@
 \obligation refuse_and_unchanged \min_activations 10
 \checks rust:anvil-agents::tests::card::an_action_outside_the_card_is_refused_with_the_cards_id_and_message
 \checks rust:anvil-agents::tests::card::only_the_actions_of_the_card_pass_and_are_listed
+\checks rust:anvil-agents::tests::card_laws::a_call_outside_the_card_is_refused_with_the_cards_id
 \checks rust:anvil::tests::agents_card::a_call_outside_the_card_is_refused_before_the_handler_with_the_cards_id
 \checks rust:anvil::tests::agents_card::the_orchestrator_launches_and_my_agent_may_not
