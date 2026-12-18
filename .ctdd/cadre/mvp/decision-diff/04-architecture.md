@@ -1,160 +1,191 @@
 # B · Framing 4 — Architecture and shared contracts
 
-[Requirements](03-requirements.md) · All logic in `anvil-diff` (foundation rule); joins with memory, agents and PR snapshots in CLI wiring, because `anvil-diff` may depend only on `anvil-core`, `anvil-codegraph`, `anvil-ctdd`.
+[Requirements](03-requirements.md) · Revision 2, after the [devil's advocate](06-da-review.md). All logic in `anvil-diff` (foundation rule). Joins with memory, agents, PR snapshots and the AI adapter happen in CLI wiring: `anvil-diff` may depend only on `anvil-core`, `anvil-codegraph`, `anvil-ctdd`.
 
 ## Pipeline
 
 ```
-pin ──► inventory ──► observe ──► interpret? ──► verify ──► account ──► publish
-         (blocks)     (analyzers   (Ai port,     (refs vs    (residuals,
-                       in parallel) new blocks    Git objects) revisions)
-                                    only)
+           deterministic profile (hook, merge, triage)                 enriched profile (explicit trigger)
+pin ─► segment ─► observe ─► verify ─► account ─► COMPARISON  ─►  interpret ─► verify ─► account ─► REPORT
+       (blocks,   (analyzers           (fragments,                (new fragments            (decisions,
+       fragments)  in parallel)         residuals)                  only)                    revisions)
 ```
 
-1. **Pin** (wiring → `anvil-diff`): repo, PR, requested base = PR `baseRefOid` from the triage snapshot, else default branch; head; resolved merge base; contract version. Report key = `(head, resolved base, contract)`.
-2. **Inventory** (`blocks.rs`, new): hunks of `base..head` trees, renames detected; per block `id = sha256(path_old, path_new, old_text, new_text)[..16]` (no line numbers, so a block keeps its id across heads); Rust symbol by `ids_in_file` + span; closed mechanical classification (RB-B4).
-3. **Observe** — independent analyzers, each returning `{status, limits, observations}`:
-   - `structural` — existing `extract` (five detectors), unchanged;
-   - `impact` — existing `radius`, now attached to blocks (callers, tests per symbol);
-   - `rules` — rule ids removed between old and new text, spec line lookup (RB-G2);
-   - `tests` — removed tests, assertion count per changed test (RB-G3);
-   - `laws` — existing `untested_rules` from `anvil_ctdd::contract`;
-   - `rationale` (wiring) — commit messages, PR body, memory notes for touched files (`context_for`), passed in as data.
-4. **Interpret** (`interpret.rs`, new; `Ai` port injected by wiring): only blocks not covered by a carried-over decision (RB-V3). Optional: absent, timed out or over budget → limit, blocks stay unexplained.
-5. **Verify** (`evidence.rs`, new): every cited range resolved against the pinned blob; text extracted from Git, never from the AI answer; unverifiable items dropped with a limit (RB-E2).
-6. **Account**: residuals (RB-B3), importance floor from zones (RB-D4), evidence revisions (RB-V1).
-7. **Publish**: store `REPORT/<head>/<base>`; the PR's current head comes from the triage snapshot, so a report for another head reads as superseded (RB-R6).
-
-The pre-push hook runs steps 1–3, 5–7 (status `partial`, limit `interpretation: pending`). Opening the review or the triage runs step 4 and republishes.
+1. **Pin** (wiring): repo, PR, requested base = PR `baseRefOid` from the triage snapshot, else default branch; head; merge base; segmentation policy; profile; PR context revision (body hash and target branch from the snapshot).
+2. **Segment** (`blocks.rs`, new): policy of RB-B6; block occurrences, content hashes, fragments, enclosing symbols (`ids_in_file` + span).
+3. **Observe** — independent analyzers, each `{status, limits, observations}`: `structural` (existing extract), `impact` (existing radius, per symbol), `rules` (rule ids removed, spec line), `tests` (removed tests, assertion counts), `laws` (`anvil_ctdd` verdict kinds kept), `files` (lockfile, generated, binary, rename observations).
+4. **Verify** (`evidence.rs`, new): every reference resolved by its type's verifier; identifier check (RB-E6); text always taken from the source, never from the model.
+5. **Account**: mechanical classification last (RB-B4), fragment coverage, unaddressed observations, importance floor from zones.
+6. **COMPARISON** stored `COMPARISON/<comparison key>` and reused by every PR with the same pair.
+7. **Interpret** (`interpret.rs`, new, `Ai` port): only on an explicit trigger or a project authorization (RB-R8); input is the fragments not covered by carried decisions, their context, observations and declared rationale; output proposals go through steps 4–5 again.
+8. **REPORT** stored `REPORT/<pr>/<report key>`, plus `CURRENT/<pr>` pointing at the report whose comparison key and context revision match the PR now. A late result that does not match is kept as superseded (RB-R6).
 
 ## Report contract (v1)
 
 ```text
-Report     { schema: 1, repo, pr?, base: {requested_ref, requested_oid, resolved},
-             head, status: complete|partial|unavailable, reason?,
-             analyzers: [{name, version, status: ok|failed|skipped|pending, limits: [text]}],
-             decisions?: [Decision], blocks: [Block], residuals: Residuals,
-             previous?: {head, report_key} }
-Block      { id, path, old_path?, old: Range?, new: Range?, symbols: {old?, new?},
-             class: linked|mechanical|unexplained, mechanical_reason?, decisions: [id] }
-Range      { start, end }                                   // inclusive, 1-based
-Decision   { id, revision, category, importance: high|normal|low,
-             before: Stmt, after: Stmt, rationale: Stmt|unknown, alternatives: [Stmt],
-             risks: [Stmt], questions: [text], symbols: [text], users?: text,
-             blocks: [block id], evidence: [Evidence], guarantees: [Guarantee],
-             review: {state, verdict_at?, actor?, reviewed_revision?, reason?, changed?: Changed} }
-Stmt       { text, basis: observed|recorded|inferred, source?: Ref }
-Evidence   { kind: changed|context|spec|test|law|rationale, ref: Ref, path, side: old|new,
-             range: Range, symbol?, role: supports|contradicts|context, claim: text }
-Ref        { object: blob|commit, oid }
-Guarantee  { kind: test|law, id, revision, result: passed|failed|not_run|none, scope: text }
-Residuals  { total, linked, mechanical, unexplained }      // linked+mechanical+unexplained = total
-Changed    { blocks_added: [id], blocks_removed: [id], evidence_changed: [path:range] }
+Comparison { key, base: {requested_ref, requested_oid, resolved}, head, segmentation,
+             analyzers: [{name, version, status: ok|failed|skipped, limits}],
+             blocks: [Block], observations: [Observation] }
+Report     { schema: 1, key, repo, pr, comparison: key, context_revision, profile: deterministic|enriched,
+             status: complete|partial|unavailable, reason?, interpretation?: {run, trigger, sent: [kind], cost},
+             decisions?: [Decision], residuals: Residuals, unaddressed: [observation id],
+             withdrawn: [WithdrawnDecision] }
+Block      { occurrence: "path#n", content, path, old_path?, old?: Range, new?: Range,
+             symbols: {old?, new?}, fragments: [Fragment],
+             state: explained|partial|unexplained|mechanical, mechanical_reason? }
+Fragment   { id: "path#n:side:line", side: old|new, line, cited_by: [decision id] }
+Range      { start, end }                                        // inclusive, 1-based
+Observation{ id, analyzer, kind, fragments: [fragment id], text, evidence: [Evidence] }
+Decision   { id, evidence_revision, review_revision, category, importance: high|normal|low,
+             before: Stmt, after: Stmt, rationale: Stmt|unknown, alternatives, risks: [Stmt],
+             questions, symbols, users?, fragments: [fragment id], observations: [id],
+             evidence: [Evidence], guarantees: [Guarantee], impact: {callers, tests},
+             review: {state, reviewed_revision?, actor?, at?, reason?, changed?: Changed} }
+Stmt       { text, basis: observed|executed|declared|confirmed|inferred, source?: Ref,
+             support: resolved|observed|executed|inferred|confirmed }
+Evidence   { kind: changed|context|spec|test|law|rationale, ref: Ref, path?, side?, range?,
+             symbol?, role: supports|contradicts|context, claim, support }
+Ref        { type: git_blob|git_commit|pr_revision|knowledge_revision|cycle_doc_revision
+                   |test_run|law_verdict, id, revision }
+Guarantee  { kind: law|invariant|test, id, revision, scope,
+             result: pass|fail|vacuous|missing|drift|respected|weakened|violated
+                    |passed|failed|not_run|none }
+Residuals  { fragments: {total, cited, mechanical, uncited}, blocks: {explained, partial, unexplained, mechanical} }
+WithdrawnDecision { id, last_state, reason: all_fragments_gone|ambiguous, acknowledged: bool }
+Changed    { fragments_added, fragments_removed, evidence_changed, impact_changed, presented_changed }
 ```
 
-Every block appears once in `blocks`; a decision only points to blocks, so a block cited by two decisions is counted once.
-
-## Evidence revision and identity across heads
+## Identity, correspondence and revisions
 
 ```text
-revision(d) = "1:" + sha256( sort( [ e.kind, e.path, e.side, sha256(text(e)) ] for e in d.evidence
-                                 ++ [ g.kind, g.id, g.result ]            for g in d.guarantees ) )[..16]
+content(b)       = sha256(path_old, path_new, old_text, new_text)
+match(b, prev)   = prev blocks with same content and same enclosing symbol;
+                   if several: same ordinal among them and same neighbour content hashes;
+                   unique → corresponds, else ambiguous                         (RB-V5)
 
-carry(prev_report, new_blocks):
-  for d in prev_report.decisions:
-     if every b in d.blocks has the same id in new_blocks:
-        e' = relocate(d.evidence)            # find the same text in the new blob; unique match only
-        keep d.id, evidence e', recompute revision        # same text → same revision
-     else: d goes back to interpretation with its surviving blocks
-  after interpretation, a new decision inherits an old id only when it holds
-  exactly the surviving blocks of one old decision; otherwise new id and the old
-  verdict is reported stale: ambiguous (RB-V4)
+evidence_revision(d) = sha256(sort(
+      [text of each cited fragment and context excerpt]
+   ++ [d.impact.callers, d.impact.tests]                                       # new caller → change
+   ++ [g.kind, g.id, g.revision, g.result, g.scope for g in d.guarantees]))
+
+review_revision(d) = sha256(evidence_revision(d), category, importance,
+                            before, after, risks, questions, rationale, bases)
+
+carry(prev_report, new comparison):
+  for d in prev decisions:
+     corresponding = fragments of d matched in new blocks
+     if none             → withdrawn(all_fragments_gone)
+     elif all, relocated, and evidence_revision unchanged
+                         → carried: same id, presented text frozen, same review_revision
+     else                → to interpretation with its corresponding fragments;
+                           the new decision keeps d.id only if it holds exactly them, else
+                           new id and d is withdrawn(ambiguous)
 ```
 
-- A line shift: blocks keep their ids (no line numbers), evidence text is found again, revision unchanged, verdict still applies, ranges updated.
-- `n <= 6` → `n < 6` on a new head: the block's new text changes, so its id changes, the decision is reinterpreted, its revision changes, the verdict becomes `stale` with `Changed.blocks_added/removed`.
-- Generated prose never enters the revision, so rewording by a second interpretation cannot invalidate a verdict.
+Consequences:
+- Line shift: fragments correspond, texts equal, impact unchanged → verdict still applies, ranges updated.
+- `n <= 6` → `n < 6`: the fragment text changes → reinterpreted → new review revision → `stale`.
+- Reworded output on the same evidence cannot happen: carried decisions are not reinterpreted.
+- Importance raised, risk added, guarantee scope changed, new caller → review revision changes → `stale`.
 
 ## Review state
 
 ```text
-state(d, log) = latest = last review in log for d.id
-  none                                        → to_review
-  latest.revision != d.revision               → stale (changed = diff of the two evidence sets)
-  latest.verdict = clarification_requested
-        and an answer is recorded             → to_review (answer attached)
-  otherwise                                   → latest.verdict
+state(d, log):
+  latest = last verdict for d.id
+  none                                         → to_review
+  latest.review_revision != d.review_revision  → stale (Changed computed from the stored snapshot)
+  latest = clarification_requested, answered   → to_review (answer attached)
+  otherwise                                    → latest.verdict
+withdrawn decisions keep their last state; a withdrawn rejection waits for `acknowledged`.
 ```
 
-Review log: `REVIEW/<pr>/<decision>/<hlc>` append-only, actor from the core principal. `diff.review` refuses when the submitted head or revision is not current (RB-L5).
+Log: `REVIEW/<pr>/<decision>/<hlc>`, append-only, actor from the core principal, presented snapshot stored with each verdict.
 
 ## Review events shared with A
 
-B emits, A owns transitions and the agent side, C renders. To agree in A2/B1:
-
-| Event | Payload | Owner of the effect |
+| Event | Payload | Rules |
 |---|---|---|
-| `decision.reviewed` | pr, decision, revision, head, verdict, reason?, actor, at | B stores; A: `rejected` → rework for the work item |
-| `decision.clarification_requested` | same + question | A routes the question to the work item's session, survives restart |
-| `decision.clarified` | pr, decision, answer ref (text or new head), at | B attaches the answer; a new head re-runs the report |
-| `report.published` | pr, head, status, counts | C refreshes; A may gate a phase on it |
+| `decision.reviewed` | event id, pr, decision, review revision, head, verdict, reason?, actor, at | `rejected` → A hands the reason to the work item as rework |
+| `decision.clarification_requested` | event id, **request id**, pr, decision, review revision, question, actor, at | A routes to the work item's session when one exists; the request survives restarts |
+| `decision.clarified` | event id, request id, responder (session id or human actor), answer (text or new head), at | Idempotent on event id. Answer to a non-current revision → history only. No session → any human author answers from the UI |
+| `report.published` | pr, report key, status, profile, counts | C refreshes; A may gate a phase on it |
 
-## Merge gate (proposal, AR-2)
+## Merge gate (AR-2)
 
-`gate.rs` refuses unless the report of the shown head is `complete`, no decision is `rejected`, `stale` or `clarification_requested`, and every `high` decision is `accepted`. "Merge anyway" with a reason stays and is recorded. Unexplained blocks are shown, not blocking.
+The gate recomputes the comparison only (RB-R10), then reads independent dimensions. Today `override_reason` allows "a failed decision summary only" ([prs.rs](../../../../crates/cli/src/wiring/prs.rs) l.189), which covers violated rules and rejected decisions.
 
-## Outputs for C (C6 prototype before extraction works)
+| Dimension | Refusal, no override | Refusal, override with recorded reason | Warning only |
+|---|---|---|---|
+| Freshness | comparison key ≠ reviewed report's; head ≠ head shown; unreadable | — | — |
+| Invariants | — | `violated` (as today) | `weakened` (as today) |
+| Laws | — | `fail`, `drift`, `vacuous`, `missing` | — |
+| Tests | — | `failed` | `not_run` |
+| Analysis | — | report not `complete` for the required profile | — |
+| Human review | — | `rejected` (as today), `stale`, `clarification_requested`, a `high` decision not `accepted` | `normal`/`low` decisions `to_review` |
+| Withdrawn | rejected and not `acknowledged` (acknowledging is one click) | — | — |
+| Residuals | — | uncited fragments or unaddressed observations in a `Full` zone | elsewhere |
 
-The five examples below are the B1 fixtures, published as JSON with the B story's specs. Abbreviated here.
+An override is per refusal reason, recorded with the merge. Accepting a decision never changes a guarantee's result.
 
-**1. Complete — #476** (`87f4fefe..2ee6b939`, 8 blocks, 2 decisions, 0 unexplained):
+## AI adapter (AR-10)
+
+- **Proposal:** an `Ai` implementation in CLI wiring that runs the local `claude` binary headless, as the agents module already locates it ([claude_code.rs](../../../../crates/agents/src/adapters/claude_code.rs) l.43). No new dependency, no key handling in Anvil, the pilot's own account.
+- **Work it implies:** inject `ai: Some(..)` for the interpret action ([call.rs](../../../../crates/cli/src/call.rs) l.129); declare `requires_network` on it; timeout and one retry; offline → `failed`, the profile is not met.
+- **Data policy:** sent by default: fragments, context excerpts and declared rationale of the same repository. Memory notes and cycle documents only if the project allows. Never transcripts, secrets files or paths outside the repository. Each run records what kinds were sent and its cost.
+
+## Outputs for C (prototype before extraction works)
+
+Published as JSON fixtures in the first PR (B.1). Abbreviated.
+
+**1. #476, enriched, complete** (`87f4fefe..2ee6b939`, 8 blocks):
 
 ```json
-{ "schema": 1, "pr": 476, "head": "2ee6b939", "status": "complete",
-  "base": {"requested_ref": "main", "requested_oid": "87f4fefe", "resolved": "87f4fefe"},
+{ "schema": 1, "pr": 476, "profile": "enriched", "status": "complete",
   "decisions": [{
     "id": "d-subsets", "category": "test", "importance": "high",
-    "before": {"text": "Check 5 runs every non-empty subset of modules up to 6, singles and pairs above (63 runs for 6 modules).", "basis": "observed"},
-    "after":  {"text": "Check 5 runs each module alone (6 runs for 6 modules).", "basis": "observed"},
-    "rationale": {"text": "pilot, 2026-12-13; was every subset, then pairs, over 11 minutes", "basis": "recorded",
-                  "source": {"object": "blob", "oid": "<support/conformance.rs@2ee6b939>"}},
-    "risks": [{"text": "Interactions between two enabled modules are no longer checked.", "basis": "inferred"}],
+    "before": {"text": "Check 5 runs every non-empty subset of modules up to 6, singles and pairs above (63 runs for 6 modules).", "basis": "observed", "support": "observed"},
+    "after":  {"text": "Check 5 runs each module alone (6 runs for 6 modules).", "basis": "observed", "support": "observed"},
+    "rationale": {"text": "pilot, 2026-12-13; was every subset, then pairs, over 11 minutes", "basis": "declared",
+                  "source": {"type": "git_blob", "id": "crates/cli/tests/support/conformance.rs", "revision": "2ee6b939"}},
+    "risks": [{"text": "Interactions between two enabled modules are no longer checked.", "basis": "inferred", "support": "inferred"}],
     "questions": ["Is losing interaction coverage acceptable?", "Should RG-ST04-5.2 item 5 be amended?",
                   "What is the measured speed-up? No run is attached."],
-    "blocks": ["b-doc", "b-body", "b-test"],
+    "observations": ["o-rule-removed-RG-ST04-5.2"],
     "evidence": [
-      {"kind": "changed", "path": "crates/cli/tests/support/conformance.rs", "side": "old", "range": {"start": 70, "end": 79}, "symbol": "subsets", "role": "supports", "claim": "before"},
-      {"kind": "changed", "path": "crates/cli/tests/support/conformance.rs", "side": "new", "range": {"start": 70, "end": 72}, "symbol": "subsets", "role": "supports", "claim": "after"},
-      {"kind": "context", "path": "crates/cli/tests/conformance.rs", "side": "new", "range": {"start": 192, "end": 192}, "role": "context", "claim": "only caller"},
-      {"kind": "changed", "path": "crates/cli/tests/conformance.rs", "side": "old", "range": {"start": 353, "end": 360}, "role": "supports", "claim": "old assertions 7 and 63 removed"},
-      {"kind": "spec", "path": ".ctdd/stories/ST-04/02_specs.md", "side": "new", "range": {"start": 204, "end": 204}, "role": "contradicts", "claim": "RG-ST04-5.2 item 5 still requires each subset"}],
+      {"kind": "changed", "path": "crates/cli/tests/support/conformance.rs", "side": "old", "range": {"start": 68, "end": 79}, "symbol": "subsets", "role": "supports", "claim": "before", "support": "observed"},
+      {"kind": "changed", "path": "crates/cli/tests/support/conformance.rs", "side": "new", "range": {"start": 68, "end": 72}, "symbol": "subsets", "role": "supports", "claim": "after", "support": "observed"},
+      {"kind": "context", "path": "crates/cli/tests/conformance.rs", "side": "new", "range": {"start": 192, "end": 192}, "role": "context", "claim": "only caller", "support": "observed"},
+      {"kind": "spec", "path": ".ctdd/stories/ST-04/02_specs.md", "side": "new", "range": {"start": 205, "end": 205}, "role": "contradicts", "claim": "RG-ST04-5.2 item 5 still requires each subset", "support": "observed"}],
     "guarantees": [{"kind": "test", "id": "subsets_are_each_module_alone", "revision": "2ee6b939", "result": "not_run", "scope": "subset list only, not check 5 itself"}],
-    "review": {"state": "to_review"}
-  }, {
-    "id": "d-nextest", "category": "operational", "importance": "normal",
-    "before": {"text": "Local checks run cargo test.", "basis": "observed"},
-    "after":  {"text": "Local checks run cargo nextest; law tests run alone; doctests run separately for anvil-core only.", "basis": "observed"},
-    "rationale": {"text": "law tests miss their reads under load", "basis": "recorded"},
-    "questions": ["Do crates other than anvil-core have doctests that nextest now skips?"],
-    "blocks": ["b-nextest", "b-agents-44", "b-agents-55", "b-make-2", "b-make-6"],
-    "review": {"state": "to_review"} }],
-  "residuals": {"total": 8, "linked": 8, "mechanical": 0, "unexplained": 0} }
+    "review": {"state": "to_review"} },
+   { "id": "d-nextest", "category": "operational", "importance": "normal",
+     "after": {"text": "Local checks run cargo nextest; law tests run alone; doctests run separately for anvil-core only.", "basis": "observed", "support": "observed"},
+     "questions": ["Do crates other than anvil-core have doctests that nextest now skips?"],
+     "review": {"state": "to_review"} }],
+  "residuals": {"fragments": {"total": 39, "cited": 39, "mechanical": 0, "uncited": 0},
+                "blocks": {"explained": 8, "partial": 0, "unexplained": 0, "mechanical": 0}},
+  "unaddressed": [] }
 ```
 
-**2. Complete, zero decisions** — a comment-only PR: `decisions: []`, every block `mechanical` with reason `comment-only`, residuals `{total: 3, linked: 0, mechanical: 3, unexplained: 0}`.
+(Fragment total to be computed by the fixture generator; 39 = 17 added + 22 removed lines per `git diff --stat`.)
 
-**3. Partial** — interpretation pending (hook) or AI unreachable: `status: partial`, analyzer `interpret` `pending|failed`, structural decisions only, other blocks `unexplained`. The UI must never show it as reviewed-complete.
+**2. Same PR, deterministic profile, complete:** one decision `config` for `.config/nextest.toml`, one observation `o-rule-removed-RG-ST04-5.2` **unaddressed**, blocks of `subsets` and its test `unexplained`. Shows what the pilot sees without the model.
 
-**4. Unavailable** — more than 300 changed files: `status: unavailable`, `reason: change_too_large`, no `decisions` key, `blocks` empty, residuals absent.
+**3. Partial:** profile `enriched` required, adapter offline: `status: partial`, limit `interpret: failed (offline)`, content of example 2.
 
-**5. Stale verdict** — #476 accepted at `2ee6b939`; a new head turns `(0..n).map(|i| vec![i])` into `(1..n)`: `d-subsets` has a new revision, `review: {state: "stale", reviewed_revision: "1:…", changed: {blocks_added: ["b-body'"], blocks_removed: ["b-body"]}}`. A second new head that only adds an import above keeps `accepted` with updated ranges.
+**4. Unavailable:** more than 300 changed files: no `decisions`, no residuals, `reason: change_too_large`.
+
+**5. Stale and withdrawn:** #476 accepted; a new head turns the body into `(1..n)`: `d-subsets` `stale`, `changed.fragments_added/removed` set. A further head that reverts the whole change: `d-subsets` in `withdrawn` with `last_state: stale`.
+
+**6. Two decisions in one block** (synthetic, DA-B02): `is_admin` → `is_authenticated` and `lock()` → `read()` in one hunk; the model explains only the lock: block `partial`, the authorization fragment uncited.
 
 ## Boundaries
 
 | Concern | Owner | Where |
 |---|---|---|
-| Report, blocks, evidence, revision, review log, state function | B | `crates/diff` |
-| Inputs from PR snapshot, memory, AI, events to agents | B (integrator of `wiring/diff.rs`) | `crates/cli/src/wiring/diff.rs` |
-| Merge gate rule | B, Full zone | `crates/cli/src/serve/gate.rs` |
-| Transitions, routing clarification and rework to sessions | A | `crates/agents`, agents wiring |
-| Screens, excerpt rendering, time and reopen measures | C | `crates/web/ui` (B keeps `review.ts` mapping compiling until C6 replaces it) |
+| Comparison, report, evidence, revisions, review log, state function | B | `crates/diff` |
+| Pinning inputs, AI adapter, rationale joins, events to agents | B (integrator of `wiring/diff.rs`, `call.rs` injection) | `crates/cli` |
+| Gate table | B, Full zone | `crates/cli/src/serve/gate.rs`, `wiring/prs.rs` override reasons |
+| Transitions, routing clarification and rework, cycle documents in the store (ST-197) | A | `crates/agents`, agents wiring |
+| Screens, wording ("complete" never as "fully covered"), time and reopen measures | C | `crates/web/ui`; B keeps `review.ts` compiling until C6 |

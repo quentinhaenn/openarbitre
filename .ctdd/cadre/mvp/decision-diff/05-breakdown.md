@@ -1,56 +1,52 @@
-# B · Framing 5 — Epic and story
+# B · Framing 5 — Epic and stories
 
-[Architecture](04-architecture.md) · Pilot guidance (2026-12-19): do not over-split; one epic and one PR when reviewable.
+[Architecture](04-architecture.md) · Revision 2. Pilot guidance (2026-12-19): do not over-split; one epic and one PR when reviewable. The devil's advocate argues the single PR is not reviewable ([06](06-da-review.md), §4); AR-11 asks the pilot.
 
-## One epic, one story, one PR
+## Recommended: one epic, three stories, three PRs
 
-**Epic B — Decision Diff.** A reviewer follows each decision of a PR to its exact excerpts, its supporting and contradicting evidence, and what stays unexplained; a verdict holds only for the evidence it was given on.
+**Epic B — Decision Diff.** A reviewer follows each decision of a PR to its exact excerpts, its supporting and contradicting evidence and what stays unexplained; a verdict holds only for what the pilot was shown.
 
-**Story (id allocated at launch) — Decisions with evidence, bound reviews.** Full C-TDD cycle: the story touches `Full` paths (`crates/diff/src/{lib,summary}.rs`, `crates/cli/src/serve/gate.rs`), so the devil's advocate runs on the plan. One PR holds plan and code.
+Why not one PR: the scope holds a new segmentation model, an AI adapter that does not exist yet (`ai: None`), revision matching, a persistence change, a gate change and a cross-module protocol, over several `Full` paths. Each story below has an exit that can be judged alone. Each runs the full C-TDD cycle (Full zones); the devil's advocate reviews each plan.
 
-Brief packages are tasks of this story, not stories:
+| Story (ids at launch) | Scope | Requirements | Waits on | Exit |
+|---|---|---|---|---|
+| **B.1 Facts and evidence** | Contract types and fixtures for C; segmentation, occurrences, fragments; analyzers `rules`, `tests`, `files`, `impact` per symbol, `laws` with ctdd kinds; reference types and verifiers; mechanical last; comparison store and keys; deterministic profile; `review.ts` kept compiling | RB-R1–R7, R9, RB-B*, RB-E*, RB-D3–D4, RB-G*, RB-M2 (deterministic part) | approval | #476 → 8 blocks, 39 fragments, rule observation pointing at l.205; #478 occurrences distinct; nothing lost; fixtures published |
+| **B.2 Interpretation** | `Ai` adapter (AR-10), injection and data policy, explicit trigger and authorization, grouping into decisions, rationale bases, support levels, carry-over and correspondence, evidence revision, report store, scored run | RB-R8, RB-D1–D2, D5–D6, RB-E5–E6, RB-V1, V3–V5, RB-M1, M3 | B.1; pilot labels | Corpus scored against frozen thresholds; synthetic counterexamples green; limits documented |
+| **B.3 Review and governance** | Review revision and snapshot, append-only log, state function, withdrawn and acknowledgement, events and clarification with A, gate table, merge recheck | RB-V2, V6, RB-L*, RB-R10, RB-M4 | B.2; A2 events agreed | No stale verdict applied silently; clarification round trip with A5; gate table tested row by row |
 
-| Brief | Task in the plan (indicative, the planner refines) | Requirements | Waits on |
+**Pilot task — labels.** Label the corpus before B.2 runs anything on it; held-out cases outside the repository.
+
+**C gets data early.** B.1's fixtures are the first task of B.1; C reads them from the branch before the merge. The six examples of [04](04-architecture.md#outputs-for-c-prototype-before-extraction-works) suffice for C2.
+
+**Parallelism.** B.2's adapter and data-policy tasks can start with B.1 (no shared file); grouping waits for B.1's contract. B.3's state function can be written against fixtures while A2 settles the events.
+
+## Fallback if the pilot keeps one PR (AR-11)
+
+One story, tasks in the order above, and the split rule of revision 1: B.3's tasks leave for a second PR if A2 is late or the diff stops being reviewable.
+
+## Exit of the epic (from the brief)
+
+- [ ] #476 replayed in both profiles; every excerpt checked against its object; navigation decision → raw diff → residuals.
+- [ ] Scored run with denominators and misses against thresholds frozen beforehand.
+- [ ] Partial analysis, stale revision, body-only change, misleading rationale, valid but irrelevant citation, two decisions in one block, approval invalidation, withdrawn rejection: tested.
+- [ ] One real clarification through A and one review through C (integrated rehearsal).
+
+## Arbitrations for the pilot
+
+| Id | Question | Recommendation | DA |
 |---|---|---|---|
-| B1 | Contract types, the five fixtures of [04](04-architecture.md#outputs-for-c-c6-prototype-before-extraction-works) as JSON | RB-R1–R3, RB-E1, RB-D1 | approval |
-| B3 | Block inventory and mechanical classes | RB-B1–B5 | B1 |
-| B3 | Analyzers `rules`, `tests`; `impact` attached to blocks; per-analyzer status | RB-G1–G3, RB-R2, RB-R4 | B1 |
-| B4 | Evidence verification, relocation, revision | RB-E2–E4, RB-V1, RB-V3, RB-V4 | blocks |
-| B4 | Interpretation through the `Ai` port, deterministic fallback | RB-D2–D6, RB-R7 | evidence |
-| — | Pinning, storage, supersession, wiring inputs (PR base, rationale, memory) | RB-R1, RB-R5, RB-R6 | B1 |
-| B5 | Review log, state function, events | RB-V2, RB-L1–L5 | A2 events agreed |
-| B5 | Merge gate | AR-2 | state function |
-| — | Keep `review.ts` mapping compiling (locations kept), no new screen | RB-E4 | contract |
-| B2 | Scorer on the B corpus, one scored run | RB-M1–M3 | pilot labels |
-| exit | #476 replay, partial, stale, body-only, misleading rationale, invalidation cases | brief exit list | all |
-
-**Pilot task, outside the PR — B2 labels.** Label the corpus before any prediction exists; held-out cases kept outside the repository. Proposed corpus in AR-5.
-
-**C gets the examples now.** The five examples in [04](04-architecture.md) are enough for C2/C6 prototypes once approved; the full JSON fixtures land in the story's first task and C reads them from the branch before the merge.
-
-**Split rule.** If A2's events are not agreed when the story reaches its B5 tasks, or the diff stops being reviewable, the B5 tasks move to a second story and PR. Nothing else is split.
-
-**Size.** L. The cost driver is the pilot: arbitrations below, then about two hours of labelling.
-
-## Exit (from the brief)
-
-- [ ] #476 replayed: 8 blocks, 2 decisions, the `RG-ST04-5.2` contradiction shown, every excerpt checked against the Git object, navigation decision → raw diff → residuals.
-- [ ] Scored run on the B corpus with denominators and misses, against thresholds frozen beforehand.
-- [ ] Partial analysis, stale revision, body-only change, misleading rationale and approval invalidation exercised by tests; an empty report never reads as safe.
-- [ ] One real clarification through A and one review through C (with A5/C6, integrated rehearsal).
-
-## Arbitrations for the pilot (step 7)
-
-| Id | Question | Recommendation | Why |
-|---|---|---|---|
-| AR-1 | Use the `Ai` port to group blocks into decisions and write before/after? | Yes, labelled `inferred`, every reference verified, deterministic fallback, residuals never decided by the AI | Without it, business, authorization and concurrency decisions stay unreachable (G-1); the safeguards keep it short of an oracle (C-1) |
-| AR-2 | Merge gate: block unless the report is complete and every `high` decision accepted, none rejected, stale or awaiting clarification? | Yes, "merge anyway" with reason kept | Today a `to_review` decision lets the merge through (G-9) |
-| AR-3 | Transcripts as evidence? | Out of the MVP | No permission model yet (C-5) |
-| AR-4 | ST-26: close T-6..T-8 (labelling 40 cases at category/file level)? | Close as superseded by B2; keep the harness | Those labels cannot measure decisions or excerpts (G-13) |
-| AR-5 | Corpus and thresholds | 8 cases: #476, its stale variant, one real body-only compromise, one business boundary, one architecture change, one test removal, a synthetic Mutex→RwLock fixture, one cosmetic control; 3 held out. Thresholds: important decisions found ≥ 80 %, zero logic block classified mechanical, residual totals exact, zero unverifiable excerpt published | Small and labelled in ~2 h; thresholds target what the pilot must trust |
-| AR-6 | Symbol mapping beyond Rust? | No; other languages get blocks with file-level anchors | YAGNI; blocks already guarantee nothing escapes |
-| AR-7 | Interpretation on push or on demand? | On demand; the hook stores the deterministic report | Cost and latency per push (C-4) |
+| AR-1 | Interpretation by the model to group fragments into decisions? | Yes, with adapter contract, data policy, support levels separating evidence from interpretation | ✅ with those conditions |
+| AR-2 | Gate | The table in [04](04-architecture.md#merge-gate-ar-2): only freshness and an unacknowledged withdrawn rejection refuse without override; everything else overridable with a recorded reason, per reason. Stricter than today on stale, clarification, unaccepted `high`, laws and Full-zone residuals | 🔴 in v1, rewritten |
+| AR-3 | Transcripts | Out of the MVP; reference types stay open | ✅ |
+| AR-4 | ST-26 | Close only the labelling task G-3 and T-6/T-7; keep the 40 cases, harness and scorer for the structural analyzer | 🟠 → adopted |
+| AR-5 | Corpus and thresholds | 8 cases (3 held out, #476 and its variant never held out) + automated counterexamples. Thresholds: important recall ≥ 80 %, review-worthy precision ≥ 70 %, known critical decision missed = 0, critical claim shown as established when inferred = 0, sufficient excerpts ≥ 80 %, logic fragment classed mechanical = 0, unverifiable reference published = 0, fragment accounting exact | 🟠 → adopted |
+| AR-6 | Symbols beyond Rust | No; other fragments anchored to the file, limit shown | ✅ |
+| AR-7 | When interpretation runs | Explicit trigger or prior project authorization; never on opening a list; cost logged | ✅ |
+| AR-8 | Coverage unit | The changed line (fragment); blocks `explained`, `partial`, `unexplained`, `mechanical`; deterministic observations must be addressed | new |
+| AR-9 | What makes a verdict stale | Any change of the review revision: fragment or context text, impact set, guarantee result, revision or scope, category, importance, before, after, risks, questions, rationale. No editorial exemption: carried decisions are never reworded | new |
+| AR-10 | Adapter | Local `claude` binary headless, behind the `Ai` port, built in CLI wiring; data policy of 04; offline = profile not met | new |
+| AR-11 | One PR or three | Three stories, three PRs, one epic | DA: ✗ single PR |
 
 ## Side finding
 
-#476 (merged) contradicts `RG-ST04-5.2` item 5 in [ST-04 specs](../../../stories/ST-04/02_specs.md) l.204: the spec still requires each subset. Either amend the rule or restore the check; outside B's scope.
+#476 (merged) contradicts `RG-ST04-5.2` item 5 in [ST-04 specs](../../../stories/ST-04/02_specs.md) l.205. Amend the rule or restore the check; outside B's scope.

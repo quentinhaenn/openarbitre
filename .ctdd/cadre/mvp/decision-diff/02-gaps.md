@@ -28,12 +28,29 @@
 | C-1 | "A general-purpose semantic oracle is outside the MVP" vs. finding business, authorization and concurrency decisions. | Interpretation proposes, never certifies: every cited reference is verified mechanically against the Git object, inferences are labelled, residuals are computed deterministically, and the report stays usable without it (RB-D, AR-1). |
 | C-2 | "Stable identity" vs. a regrouping interpretation that can change from one run to the next. | Identity is carried by block content: decisions whose blocks are unchanged are carried over without re-interpretation; ambiguous correspondence asks for re-review (RB-V, [04](04-architecture.md#identity-across-heads)). |
 | C-3 | "Incidental line movement keeps traceability" vs. "meaningful evidence changes invalidate approval": the current digest delivers the first only by ignoring everything. | Fingerprint the cited text, relocate by content. A line shift keeps the text; a changed condition changes it (RB-V). |
-| C-4 | The pre-push hook runs `summarize` on every push; an interpretation call per push is slow and costly. | Two layers: the hook stores the deterministic report; interpretation runs on demand (review opened, triage) and only on new blocks (RB-R7). |
+| C-4 | The pre-push hook runs `summarize` on every push; an interpretation call per push is slow and costly. | Two layers: the hook stores the deterministic comparison; interpretation runs on an explicit trigger or a prior project authorization, only on new fragments (RB-R7, RB-R8). |
 | C-5 | "Transcript references must respect project permissions" with no permission model for transcripts in the store. | Out of the MVP (AR-3). Recorded intent comes from Git, specs, comments and memory notes. |
 | C-6 | Exit measures include reviewer time and lines reopened, which B cannot observe; the UI can. | B emits review events with timestamps; C instruments opened excerpts (RB-M3). |
 | C-7 | cycle.md l.34 names the states (proposed, accepted, rejected, clarification requested, stale) and gives A the transitions; the brief gives B "meaningful changes". | B computes the evidence revision and staleness; A owns transitions and the agent side of clarification; C owns the screen. Shared event list in [04](04-architecture.md#review-events-shared-with-a). |
 | C-8 | "Agree on thresholds before scoring" but none are proposed. | Proposal in AR-5, frozen before the first scored run. |
 | C-9 | The ST-25 set excludes PRs touching `crates/diff`, yet the worked case #476 and future B PRs are this repository's own. | The B corpus is separate from ST-25; dogfooding on B's own PRs is a rehearsal, not a scored case. |
+
+## Added in revision 2 (devil's advocate, [06](06-da-review.md))
+
+| # | Gap or contradiction | Resolution |
+|---|---|---|
+| G-15 | Identical hunks in one file share a content hash (#478). | Occurrence id, content hash and correspondence kept apart (RB-B1, RB-V5) |
+| G-16 | A block can hold two decisions; "block cited" hides the one missed. | Coverage unit is the changed line; partial blocks (RB-B3, AR-8) |
+| G-17 | A resolved reference does not show that it supports the claim; the v1 #476 fixture itself cited the wrong spec line. | Support levels, identifier check on cited excerpts (RB-E5, RB-E6) |
+| G-18 | The revision ignores what the pilot was shown (claim, importance, risks, guarantee scope) and new callers. | Evidence revision with impact set, review revision with the presented snapshot (RB-V1, RB-V6) |
+| G-19 | The v1 gate proposal dropped invariants and C-TDD verdict kinds. | Independent dimensions, exhaustive gate table (04, AR-2) |
+| G-20 | AI optional in design, mandatory in practice through the gate; no adapter, `ai: None`, no network declared. | Analysis profiles, explicit trigger, adapter decision (RB-R8, AR-10) |
+| G-21 | Block count depends on diff options. | Pinned segmentation policy (RB-B6) |
+| G-22 | Rationale sources are not Git objects; agent-declared and pilot-confirmed intent are merged. | Typed references, basis split (RB-E1, RB-D2) |
+| G-23 | Clarification answers cannot be correlated; no rule without a session. | Request ids, idempotency, late-answer rule (04 events) |
+| G-24 | Key `(head, base, contract)` vs storage `REPORT/<head>/<base>`; one commit in two PRs. | Comparison result vs PR report (RB-R9) |
+| G-25 | The gate recomputes at merge; a deterministic rerun could replace the enriched report. | Merge rechecks the comparison, never reinterprets (RB-R10) |
+| G-26 | A decision that loses all its blocks has no state; a rejected one could vanish. | `withdrawn`, `ambiguous`, acknowledgement of a withdrawn rejection (RB-L6) |
 
 ## Not a gap
 

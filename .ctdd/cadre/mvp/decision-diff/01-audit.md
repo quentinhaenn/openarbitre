@@ -1,6 +1,6 @@
 # B · Framing 1 — Audit of the existing code
 
-[Brief](../decision-diff.md) · Read on `main` at `225e5c23`, 2026-12-19. Nothing was run; every fact below was read in code.
+[Brief](../decision-diff.md) · Read on `main` at `225e5c23`, 2026-12-19. Revision 2 adds what the devil's advocate verified ([06](06-da-review.md)).
 
 ## Pipeline today
 
@@ -26,7 +26,7 @@
 - `Decision` (mod.rs l.108): id `<category>:<subject>` (no content, no line), category, template summary, a line-free **substance digest** (`1:<hex>`), origin (`Structural` only), files, `locations: Vec<(file, line)>`, then risk (zones) and coverage (invariants report).
 - **Invisible:** body and logic changes (`case_12_body_only_decides_nothing`, [extract_cases.rs](../../../../crates/diff/tests/extract_cases.rs) l.322), private items, removed or weakened tests, concurrency, business and authorization conditions, non-Rust code, cross-file relations. Comment-only and whitespace changes are suppressed on purpose.
 - **Limits:** more than 300 changed files → `change_too_large`. One unreadable changed file → `decisions_unreadable` for the whole PR (lib.rs l.196). No per-analyzer status.
-- **No interpretation.** No call to the `Ai` port ([core/ai.rs](../../../../crates/core/src/ai.rs): one structured request, one structured answer, errors `NotConfigured|Unreachable|KeyRefused|Timeout`). Summaries are deterministic templates.
+- **No interpretation, no adapter.** The CLI builds every module context with `ai: None` ([call.rs](../../../../crates/cli/src/call.rs) l.123–131); no crate implements the port; diff actions declare no network (`requires_network` empty, wiring/diff.rs l.455). The agents module already launches the `claude` binary ([adapters/claude_code.rs](../../../../crates/agents/src/adapters/claude_code.rs) l.43). No call to the `Ai` port ([core/ai.rs](../../../../crates/core/src/ai.rs): one structured request, one structured answer, errors `NotConfigured|Unreachable|KeyRefused|Timeout`). Summaries are deterministic templates.
 
 ## Summary and the review digest
 
@@ -42,6 +42,8 @@
 - **Write check.** `diff.review` refuses `review_stale` unless the stored summary of that head has the same id and digest.
 - **Resolution.** `applies` (verdict.rs l.160) = same id and same digest; the head is ignored. `resolve` (l.167) carries an approval to any head where the pair recurs; reviews matching nothing become `stale_reviews`, shown as a banner.
 - **Consequence, the B case.** Same files, same summary, condition changed on a new head: same digest, the old approval resolves as `accepted`. Nothing detects it, and the change produces no decision anyway when it is body-only. The A case (line shift) keeps the approval only because the digest ignores lines.
+- **Gate recomputes.** Before a merge, `with_decision` (gate.rs l.405–423) calls `diff.summarize` for the PR and the head shown.
+- **C-TDD verdicts** are `Pass`, `Fail`, `Vacuous`, `Missing`, `Drift` ([ctdd verdict.rs](../../../../crates/ctdd/src/verdict.rs) l.29–35); invariant rules are `respected`, `weakened`, `violated`.
 - **Gate** ([gate.rs](../../../../crates/cli/src/serve/gate.rs) l.316, 362–405): "unreadable" if the summary's head differs from the head shown; only `rejected` decisions and violated rules block the merge. `to_review` does not block. "Merge anyway" with a reason exists in the UI.
 - **No clarify or rework path** bound to a decision. `grep -i clarif crates/agents/src` is empty. Existing pilot paths are phase-level (`chantier.rs` decide/reopen), question replies (`reply.rs`) and a link "Open the agent's request" to the cockpit.
 
@@ -61,4 +63,8 @@
 
 ## Replaying the worked case (#476, `87f4fefe..2ee6b939`)
 
-Eight changed blocks in five files. What today's extractor would report, by reading the detectors: one `config` decision for the new `.config/nextest.toml`; the `subsets` change is a body-only change of a function whose signature is unchanged, so **no decision**. The removed doc comment cited `RG-ST04-5.2 item 5`; [ST-04 specs](../../../stories/ST-04/02_specs.md) l.204 still require "each subset of the toggleable modules … pairs only above 6". The change contradicts a recorded `@Invariant` and nothing says so.
+Eight hunks in five files with `-U0` (six with Git's default three lines of context: the block count depends on the diff options). What today's extractor would report, by reading the detectors: one `config` decision for the new `.config/nextest.toml`; the `subsets` change is a body-only change of a function whose signature is unchanged, so **no decision**. The removed doc comment cited `RG-ST04-5.2 item 5`; [ST-04 specs](../../../stories/ST-04/02_specs.md) l.205 still require "each subset of the toggleable modules … pairs only above 6". The change contradicts a recorded `@Invariant` and nothing says so.
+
+## Identical hunks (#478, `3d25983b`)
+
+`crates/cli/src/wiring/agents_setup_tests.rs` holds two hunks with the same path, old text and new text (`["k1"]` → `["e1"]`, l.794 and l.804, same test function) and several more identical pairs (`f.mark(&["k1"])`). Content alone cannot identify a hunk.
