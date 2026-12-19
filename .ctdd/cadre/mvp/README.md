@@ -1,6 +1,6 @@
 # Anvil MVP — general orchestrator's log
 
-19 December 2026 · Planning baseline `cbe0c9e7` (#484) · **A and B approved and on `main`; A × B × C review concluded favourable ([cross-review-abc.md](cross-review-abc.md)); C consolidated, contract sync in progress; one pilot decision left (XR-17); launch gate closed**
+19 December 2026 · Planning baseline `cbe0c9e7` (#484) · **A and B approved and on `main`; A × B × C review concluded favourable ([cross-review-abc.md](cross-review-abc.md)); C consolidated and synchronised (`03ea9aeb`); pilot decisions left: XR-17, XR-19, C's approval; launch gate closed**
 
 The pilot wants to compare a usable Anvil MVP with the way they already run multiple agents through the everyday **orchestre** harness. All three workstreams define the treatment. Running the comparison earlier would answer a different question.
 
@@ -20,9 +20,9 @@ The product goal is to delegate execution while retaining the ability to underst
 |---|---|---|---|---|---|
 | [A · Cycle](cycle.md) | approved | Revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation) (`68760df7`) | 3.4 `a14819f2`, **on `main`** (#488 merged `d903fde7`) | — | A × B × C conclusion |
 | [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (`f9129cfa`) | 2.4 `cb9acab5`, **on `main`** (#486 merged `76a66ab5`) | — | A × B × C conclusion |
-| [C · Workshop](workshop.md) | to_validate | Direction G chosen by the pilot (G3 reference, G1 and G2 variants), 2026-12-19; breakdown not yet approved | consolidated `f2fb768f` (#489), six MVP stories; independent Codex review favourable; sync on A 3.4, B 2.4 and DA-C22..C26 in progress | contract sync (§4 of the review), XR-18; P-1, P-5 | Sync, orchestrator check, pilot approval |
+| [C · Workshop](workshop.md) | to_validate | Direction G chosen by the pilot (G3 reference, G1 and G2 variants), 2026-12-19; breakdown not yet approved | `03ea9aeb` (#489): consolidated `f2fb768f` (independent Codex review favourable) + contract sync on A 3.4, B 2.4, DA-C22..C26, XR-18 | P-1, P-5 | Pilot approval |
 | A × B | validated | [cross-review-ab.md](cross-review-ab.md), arbitrations validated 2026-12-19 (`766f543f`) | — | contract task | — |
-| A × B × C | concluded, favourable | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | XR-17 (pilot), XR-18 (C), XR-15 (before scoring) | Pilot decides XR-17 |
+| A × B × C | concluded, favourable | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | XR-17 (pilot), XR-19 (A, pilot to send), XR-15 (before scoring) | Pilot decides XR-17, XR-19 |
 
 Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..C.6) reserve no story numbers. Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 
@@ -34,7 +34,7 @@ Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..
 
 **Frozen at launch:** objectives; responsibilities; contracts ([contracts.md](contracts.md)); authorization rules (who may act, presence, non-overridable gate rows); identities and revisions; the five scenarios; navigation (four places, the work item frame, depth layers); direction G. **Evolving:** detailed composition of decisions; specialised visualisations; materials, textures, animations; ergonomic adjustments. A change to a frozen item reopens the affected contract row and is recorded in the log.
 
-**Freeze proposal (to approve with C's breakdown).** Scope: A S-A1..S-A6 (3.4), B B.1..B.3 and Q-B1 (2.4, plus `repo.files`/`repo.file` in B.1 if XR-17 is confirmed), C C.1..C.6 (`f2fb768f` and its sync), the contract task. Contracts: [contracts.md](contracts.md) as of this revision, every row *defined* once C's sync lands. Scenarios S1–S5 and their fixtures. Out: the deferred list above and C.7. After approval, a change to scope or to a contract row needs a pilot decision recorded here.
+**Freeze proposal (to approve with C's breakdown).** Scope: A S-A1..S-A6 (3.4), B B.1..B.3 and Q-B1 (2.4, plus `repo.files`/`repo.file` in B.1 if XR-17 is confirmed), C C.1..C.6 (`03ea9aeb`), the contract task. Contracts: [contracts.md](contracts.md) as of this revision, every row *defined* once C's sync lands. Scenarios S1–S5 and their fixtures. Out: the deferred list above and C.7. After approval, a change to scope or to a contract row needs a pilot decision recorded here.
 
 ## Scenarios and coverage
 
@@ -52,11 +52,11 @@ Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..
 
 | Stream | Requests ([cross-review-abc.md §4](cross-review-abc.md#4-correction-requests-to-transmit)) |
 |---|---|
-| A | Done in 3.4 (`a14819f2`): XR-01, XR-02, XR-05 |
+| A | Done in 3.4 (`a14819f2`): XR-01, XR-02, XR-05. Proposed: XR-19 (band owner of a rejected item while its correction runs) |
 | B | Done in 2.4 (`cb9acab5`): XR-04, XR-06, XR-07, XR-08 |
-| C | XR-03, 09, 11–14, 16 resolved in `f2fb768f`. Due in the current sync: 08 rows on A 3.4 and B 2.4, P-2/P-3 closed, C.4 cut line dropped, XR-18 (diagram inventory), K-2 deferred, S1–S5 named as epic-exit journeys |
+| C | Done in `03ea9aeb`: XR-03, 09, 11–14, 16, 18; contracts on A 3.4 and B 2.4 |
 | Orchestrator | XR-15 comparable measures in the new protocol; contract task scope |
-| Pilot | To decide: XR-17 owner of the repository read (recommended B, B.1). Then C's breakdown with P-1 (runes), P-5 (palette). Decided 2026-12-19: XR-01, XR-09, XR-10 |
+| Pilot | To decide: XR-17 owner of the repository read (recommended B, B.1); sending XR-19 to A. Then C's breakdown with P-1 (runes), P-5 (palette). Decided 2026-12-19: XR-01, XR-09, XR-10 |
 
 ## Dependencies and parallelism
 
@@ -116,7 +116,7 @@ Recorded with evidence in [cross-review-ab.md](cross-review-ab.md) and [cross-re
 
 - [ ] **A — The state machine diverges from real agent work.** S4 on the real launcher (R3).
 - [ ] **B — A persuasive explanation hides a consequential decision.** S2 (R2), S3 (R1).
-- [ ] **C — A polished screen gives the pilot false confidence.** S2-V1, S1-V9, S5 acceptance 2, C-X cases; diagrams promised as images until XR-18 lands.
+- [ ] **C — A polished screen gives the pilot false confidence.** S2-V1, S1-V9, S5 acceptance 2, C-X cases; diagram inventory corrected (XR-18).
 - [ ] **Composition — two subsystems right locally, wrong together.** AB-04, S4-V3, S4 acceptance 1, S5 step 3 (XR-17).
 
 ## Conditions to prepare the experiment
@@ -148,3 +148,4 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-19 | A | A 3.4 (`a14819f2`) applies XR-01 (`law.check` read-only without presence, `law.save` pilot-only, no commit, S-A5 PR 1), XR-02, XR-05; facts rechecked in code. | A × B × C conclusion on C's consolidated revision. |
 | 2026-12-19 | A, B | Pilot asked to merge the validated framings: #488 merged (`d903fde7`), #486 merged (`76a66ab5`), merge commits; #487 rebased on `main`. Launch gate stays closed. | C's consolidated revision, then the A × B × C conclusion on this PR. |
 | 2026-12-19 | A × B × C | Review concluded favourable on A 3.4, B 2.4, C `f2fb768f` (independent Codex review of C favourable). XR-01..14, 16 resolved; XR-17 opened (no action reads a repository file at a revision; S5 needs it; proposed `repo.files`/`repo.file` on `checkout::tree_files`/`blob_at`, owner B in B.1); XR-18 opened (20 PlantUML sources, 3 PNG; C to correct K-6, RC-K6, C.6 exit). Contracts, scenarios and freeze proposal updated. | Pilot decides XR-17; C's sync checked; pilot approves C. |
+| 2026-12-19 | C | C sync `03ea9aeb` checked: contracts on A 3.4 and B 2.4, P-2/P-3 closed, cut line dropped, XR-18 applied, K-2 deferred, S1–S5 as journeys, DA-C22..C26 answered. C raised a seam, recorded as XR-19: a rejected item stays under *Yours* with no action while its correction runs (S4 step 4). | Pilot: XR-17, XR-19, C's approval. |
