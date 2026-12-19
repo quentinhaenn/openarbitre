@@ -1,6 +1,6 @@
 # B · Framing 5 — Epic and stories
 
-[Architecture](04-architecture.md) · Revision 2.2. Pilot guidance (2026-12-19): do not over-split; one epic and one PR when reviewable. The devil's advocate argued the single PR is not reviewable and validated three PRs on its second pass ([06](06-da-review.md)); AR-11 asks the pilot.
+[Architecture](04-architecture.md) · Revision 2.2, **validated by the pilot on 2026-12-19** (see below). Pilot guidance (2026-12-19): do not over-split; one epic and one PR when reviewable. The devil's advocate argued the single PR is not reviewable and validated three PRs on its second pass ([06](06-da-review.md)); AR-11 asks the pilot.
 
 ## Recommended: one epic, three stories, three PRs
 
@@ -36,7 +36,7 @@ One story, tasks in the order above, and the split rule of revision 1: B.3's tas
 | Id | Question | Recommendation | DA v1 → v2 |
 |---|---|---|---|
 | AR-1 | Interpretation by the model to group fragments into decisions? | Yes, with adapter contract, data policy, support levels separating evidence from interpretation | ✅ → ✅ |
-| AR-2 | Gate | The table in [04](04-architecture.md#merge-gate-ar-2): only freshness and an outstanding human rejection (through stale, withdrawn or inherited) refuse without override; everything else overridable with a recorded reason, per reason. Stricter than today on stale, clarification, unaccepted `high`, laws and Full-zone residuals | 🔴 → 🟠 principle validated; context freshness added in 2.1 |
+| AR-2 | Gate | The table in [04](04-architecture.md#merge-gate-ar-2): only freshness and a human rejection (current, or outstanding through stale, withdrawn or inherited) refuse without override; `rejected` is never overridable; everything else overridable with a recorded reason, per reason. Stricter than today on stale, clarification, unaccepted `high`, laws and Full-zone residuals | 🔴 → 🟠 principle validated; context freshness added in 2.1 |
 | AR-3 | Transcripts | Out of the MVP; reference types stay open | ✅ → ✅ |
 | AR-4 | ST-26 | Close only the labelling task G-3 and T-6/T-7; keep the 40 cases, harness and scorer for the structural analyzer | 🟠 → ✅ |
 | AR-5 | Corpus and thresholds | 8 cases (3 held out, #476 and its variant never held out) + automated counterexamples. Thresholds: important recall ≥ 80 %, review-worthy precision ≥ 70 %, known critical decision missed = 0, critical claim shown as established when inferred = 0, sufficient excerpts ≥ 80 %, logic fragment classed mechanical = 0, unverifiable reference published = 0, fragment accounting exact. Exploratory criteria, not a validated benchmark | 🟠 → ✅ |
@@ -46,6 +46,10 @@ One story, tasks in the order above, and the split rule of revision 1: B.3's tas
 | AR-9 | What makes a verdict stale | Any change of the review revision: fragment or context text, impact set, guarantee result, revision or scope, category, importance, before, after, risks, questions, rationale. No editorial exemption: kept decisions are never reworded. Keeping is checked condition by condition (04 table) | new → 🟠 algorithm fixed in 2.1 |
 | AR-10 | Adapter | Local `claude` binary headless, behind the `Ai` port, built in CLI wiring; data policy and confinement of 04; offline = profile not met | new → 🟠 confinement added in 2.1 |
 | AR-11 | One PR or three | Three stories, three PRs, one epic | ✗ single PR → ✅ |
+
+## Pilot validation
+
+2026-12-19, pilot in the framing session, on revision 2.2 (`a07d77b8`): AR-1 to AR-11 approved as recommended, breakdown B.1/B.2/B.3 approved. Two precisions integrated without a new framing iteration: `rejected` removed from the overridable reasons of the gate (AR-2); counterexample added to DA-B21, a rejected decision split into two successors of which one is accepted keeps the rejection on the other (RB-L6, RB-M2). Framing of B is closed subject to the cross-workstream review with A and C. No implementation is launched.
 
 ## Side finding
 

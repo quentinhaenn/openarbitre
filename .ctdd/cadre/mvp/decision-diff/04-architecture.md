@@ -116,6 +116,7 @@ verdict applies ⇔ review_revision equals the reviewed one; the report records 
 | Correspondence uncertain, including equal-content blocks not matched one to one | New decision, previous one `withdrawn(ambiguous)` |
 | Fragments reordered (`validate; persist` → `persist; validate`) | `stale` |
 | Rejected, then changed, then removed | `withdrawn`, rejection outstanding until a human clears it |
+| Rejected, split into two successors, one accepted | The other successor still carries the rejection |
 | Change removed (base side no longer changed) | `withdrawn(change_removed)` |
 
 A line shift matches `same`, the evidence text and context are unchanged, so the verdict stays and ranges update.
@@ -129,10 +130,12 @@ state(d, log):
   latest.review_revision != d.review_revision  → stale (Changed computed from the stored snapshot)
   latest = clarification_requested, answered   → to_review (answer attached)
   otherwise                                    → latest.verdict
-rejection(lineage) = the latest human verdict on d or any predecessor is `rejected`
+rejection(d) = the latest human verdict on d, else inherited from its predecessor, is `rejected`
   it survives stale, withdrawn and ambiguous: successors of an ambiguous decision inherit it,
-  shown as "rejected earlier, re-review"; only a later human verdict on the lineage
-  (accepted, rejected, acknowledged) clears it — never an agent's revision.
+  shown as "rejected earlier, re-review"; only a later human verdict on that same decision
+  (accepted, rejected, acknowledged) clears it — never an agent's revision, never a verdict
+  on a sibling: a rejected decision split into two successors, one accepted → the other
+  still carries the rejection.
 ```
 
 Log: `REVIEW/<pr>/<decision>/<hlc>`, append-only, actor from the core principal, presented snapshot stored with each verdict.
@@ -157,7 +160,7 @@ The gate recomputes the comparison key and the context revision (RB-R10), then r
 | Laws | — | `fail`, `drift`, `vacuous`, `missing` | — |
 | Tests | — | `failed` | `not_run` |
 | Analysis | — | report not `complete` for the required profile | — |
-| Human review | — | `rejected` (as today), `stale`, `clarification_requested`, a `high` decision not `accepted` | `normal`/`low` decisions `to_review` |
+| Human review | `rejected` (stricter than today: covered by the Rejections row, never overridable) | `stale`, `clarification_requested`, a `high` decision not `accepted` | `normal`/`low` decisions `to_review` |
 | Rejections | any lineage with an outstanding rejection (stale, withdrawn or inherited by a successor) not cleared by a later human verdict | — | — |
 | Residuals | — | uncited fragments or unaddressed observations in a `Full` zone | elsewhere |
 

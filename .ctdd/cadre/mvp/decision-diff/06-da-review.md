@@ -86,4 +86,6 @@ Verdict: favourable to B.1/B.2/B.3 and to framing A and C; no new full iteration
 | DA-B20 | Sorting excerpt texts hides a reordering (`validate; persist` → `persist; validate`) | Excerpts hashed in file order; reordering → `stale` | RB-V1, 04 step 2 |
 | DA-B21 | A rejection can vanish through rejected → stale → withdrawn | Rejection held by the lineage, inherited by ambiguous successors, cleared only by a later human verdict; gate row "Rejections" | RB-L6, 04 review state and gate |
 
+Pilot precision (2026-12-19, at validation): a rejected decision split into two successors, one accepted, keeps the rejection on the other; `rejected` is never overridable at the gate.
+
 DA-B21 is the point to confront with A (rework and agent revisions) and C (how an outstanding rejection is shown) in the cross-workstream review.
