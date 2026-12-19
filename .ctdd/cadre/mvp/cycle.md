@@ -2,6 +2,8 @@
 
 [General orchestrator](README.md) · Proposed breakdown for pilot review · Baseline `cbe0c9e7`
 
+**Framing (revision 1, 2026-12-19, on `225e5c23`):** [audit](cycle/01-audit.md) · [gaps](cycle/02-gaps.md) · [requirements and state machines](cycle/03-requirements.md) · [architecture and contracts with B and C](cycle/04-architecture.md) · [epic, stories and arbitrations](cycle/05-breakdown.md). The devil's advocate review will be recorded in `cycle/06-da-review.md`.
+
 **Outcome.** The pilot can delegate a story, see who owes the next action and why, recover after interruption and verify which guarantees hold for the current revision. Failure or silence by an agent must never count as validation.
 
 ## Starting point
