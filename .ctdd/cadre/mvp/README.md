@@ -30,7 +30,7 @@ Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..
 
 **In.** A: the six stories (S-A1..S-A6). B: B.1 facts and evidence, B.2 interpretation, B.3 review and governance, joint task Q-B1. C: direction G (treatment G3 by default), four places **Needs you · Work · Laws · Knowledge**, C.1 foundations and documents, C.2 Needs you, C.3 review by decision, C.4 laws reader, editor and Bench, C.5 the work item (pull requests, terminal, thread, sessions), and Knowledge as a read place on the existing actions (XR-09). C-TDD highlighting identical in reading and editing. Reuse of existing features first.
 
-**Deferred until after the experiment.** Ask Anvil; automatic knowledge enrichment; general behaviour simulation and rule evaluation (A-C7); advanced graph and knowledge map; Agenda and load; specialised business visualisations (optional, never an MVP condition); Mermaid rendering if XR-10 is accepted; ST-197 PR 4; notifications outside the browser; one pilot on several devices.
+**Deferred until after the experiment.** Ask Anvil; automatic knowledge enrichment; general behaviour simulation and rule evaluation (A-C7); advanced graph and knowledge map; Agenda and load; specialised business visualisations (optional, never an MVP condition); Mermaid rendering (XR-10, decided); ST-197 PR 4; notifications outside the browser; one pilot on several devices.
 
 **Frozen at launch:** objectives; responsibilities; contracts ([contracts.md](contracts.md)); authorization rules (who may act, presence, non-overridable gate rows); identities and revisions; the five scenarios; navigation (four places, the work item frame, depth layers); direction G. **Evolving:** detailed composition of decisions; specialised visualisations; materials, textures, animations; ergonomic adjustments. A change to a frozen item reopens the affected contract row and is recorded in the log.
 
@@ -54,7 +54,7 @@ Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..
 | B | XR-04 requests on a fragment set; XR-06 `review_summary(pr)`; XR-07 allowed review actions; XR-08 excerpt, snapshot, gate and refresh reads |
 | C | XR-03, XR-09, XR-11, XR-12, XR-13, XR-14, XR-16; S1–S5 as epic-exit journeys; C-X cases referenced |
 | Orchestrator | XR-15 comparable measures in the new protocol; contract task scope |
-| Pilot | XR-10 Mermaid; confirm XR-01 owner and XR-09 placement |
+| Pilot | Decided 2026-12-19: XR-01 owner A (S-A5); XR-09 Knowledge read place in C on existing actions; XR-10 Mermaid as labelled source |
 
 ## Dependencies and parallelism
 
@@ -139,3 +139,4 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-19 | A × B | Pilot validated Q-B1..Q-B6 and the common merge matrix as written in [cross-review-ab.md](cross-review-ab.md). | A applies its corrections (revision 3.3); review with C. |
 | 2026-12-19 | A | A revision 3.3 (`ecb19393`) applies column A of [cross-review-ab.md](cross-review-ab.md); facts rechecked by A, no disagreement. Contract task (`line_map`, common fixtures) to land before S-A1 and B.1. | Review with C. |
 | 2026-12-19 | A × B × C | Pilot set the final framing frame: direction G (G3 reference), four places with Knowledge back in the MVP, deferred items listed. Five common scenarios, contracts index and provisional review written; 16 objections (XR-01..XR-16), 3 blocking: `law.check`/`law.save` unowned, no request on an unexplained line, Knowledge without owner. | Transmit correction requests; conclude on C's consolidated revision. |
+| 2026-12-19 | A × B × C | Pilot decided XR-01 (A owns `law.check` and `law.save`, S-A5), XR-09 (Knowledge as a read place in C on existing actions), XR-10 (Mermaid as labelled source). Requests sent to A and B. | A and B apply; C after consolidation. |
