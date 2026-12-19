@@ -24,9 +24,9 @@ h1 { font: 30px/1.2 var(--read); font-weight: 400; margin: 0 0 6px }
 </head>
 <body>
 <p class="runhead">Anvil · Workshop framing · round 2 · 2026-12-19</p>
-<h1>Four directions, one set of data</h1>
-<p class="lede">Each direction shows the nine views the pilot asked for, on the fictional project Atlas: what needs you, a review by decision, laws, pull requests and CI, agenda and load, knowledge, terminals, talk with agents, and Ask Anvil about the screen. The bar at the bottom right switches theme, ornament level (0 to 3) and motion. The shared visual language is on the <a href="specimen.html">specimen page</a>. Details and trade-offs: <a href="README.md">README</a>.</p>
-<div class="rec"><b>Recommendation:</b> D's identity on B's structure. D gives the room (lintel with the day's load, pillar of places, hearth of agents, lore wall for Ask and Talk); B the working structure inside; A the reading surfaces; C its instruments when the data supports them. The pilot chooses.</div>
+<h1>Four directions and two hybrids, one set of data</h1>
+<p class="lede">Each page shows the nine views the pilot asked for, on the fictional project Atlas: what needs you, a review by decision, laws, pull requests and CI, agenda and load, knowledge, terminals, talk with agents, and Ask Anvil about the screen. The bar at the bottom right switches theme, ornament level (0 to 3) and motion. The shared visual language is on the <a href="specimen.html">specimen page</a>. Details and trade-offs: <a href="README.md">README</a>.</p>
+<div class="rec"><b>Round 3:</b> the recommendation is built twice, as E and F: one structure, dressed in D's identity and in A's. <b>Recommendation:</b> D's identity on B's structure. D gives the room (lintel with the day's load, pillar of places, hearth of agents, lore wall for Ask and Talk); B the working structure inside; A the reading surfaces; C its instruments when the data supports them. The pilot chooses.</div>
 <div id="dirs"></div>
 <script src="kit.js"></script>
 <script>
@@ -35,6 +35,8 @@ const D = [
   ['b-workbench', 'B · Workbench, the smithy', 'An instrument for volume. A stone rail of places, list, object frame with four depths, an inspector with Inspect, Talk and Ask, a forge dock of terminals and a status line with queue, CI, agents and load.', 'forge'],
   ['c-bench', 'C · Bench, the assay', 'Behaviour first, measured like an assayer. Navigation by the pilot\'s questions, consequences and comparisons, a balance for the day\'s load, a pipeline of PRs, a constellation of knowledge, a control desk of terminals and talk.', 'forge'],
   ['d-relic', 'D · Relic, the drowned forge', 'The free direction. A bronze lintel with the day as a primstav, a stone pillar of places, the object on the anvil, a lore wall for Ask and Talk, the hearth where agents glow, PRs as blades on a rack, laws as runestones.', 'forge'],
+  ['e-hybrid-relic', 'E · Hybrid, Relic identity', 'The recommendation built: B\'s structure (list, frame with four depths, inspector, dock, status), A\'s reading surfaces, C\'s instruments, dressed in D\'s identity: lintel with the day\'s staff, stone pillar, lore wall, hearth of agents.', 'forge'],
+  ['f-hybrid-folio', 'F · Hybrid, elven identity', 'The same structure and behaviour as E, dressed in A\'s elven identity: chapters in a running head, the contents of each chapter as the list, the open leaf, the margin for notes, letters and the scribe, the scriptorium of agents.', 'parchment'],
 ]
 const V = [['pilot', 'Needs you'], ['review', 'Review'], ['law', 'Laws'], ['pulls', 'Pull requests'], ['agenda', 'Agenda'], ['knowledge', 'Knowledge'], ['terminals', 'Terminals'], ['chat', 'Talk'], ['review&ask=1', 'Ask Anvil']]
 const T = [['pilot', 'Needs you'], ['pulls', 'Pull requests'], ['agenda', 'Agenda'], ['law', 'Laws']]

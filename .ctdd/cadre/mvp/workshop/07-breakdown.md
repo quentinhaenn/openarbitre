@@ -10,7 +10,7 @@
 
 ## Before launch (pilot, not a story)
 
-1. **Choose the direction** among A, B, C, D or the recommended combination (C-AR-7), and answer the other arbitrations below.
+1. **Choose the direction** among A to F; E and F are the recommended combination in two identities (C-AR-7, C-AR-16), and answer the other arbitrations below.
 2. **One 30-minute session on the prototypes.** Explain the #476 decision, the #33 unexplained line and the 12:01 outcome. Note what had to be reopened. The result adjusts C.2–C.4 scope and C-AR-3. It is not scored.
 3. Contracts A-C1…A-C5 and B-C1…B-C8 are acknowledged by A and B, or answered with a counter-proposal.
 
@@ -162,3 +162,4 @@ One integrator owns `App.tsx`, `route.ts` and `pilotWrites.ts` across C stories 
 | **C-AR-13** | Runes for states and registers | Yes everywhere a state is shown, always with its word; Lucide stays for chevrons, close and search. Loaded runes (Othala, Algiz, Sowilo, Tiwaz, Hagal) are excluded. |
 | **C-AR-14** | Default ornament level | 2 (plates, knots, vines) on reading places, 0 on the editor, terminals and talk; 3 only for the brand plate and empty states until paint time is measured on the Mac |
 | **C-AR-15** | Round-2 modules in the MVP | Pull requests, terminals, Talk, Ask Anvil, the load line and Agenda's day and week: MVP. Anvil's load proposals and the knowledge map: after the study, unless A-C8 and A-C12 arrive early |
+| **C-AR-16** | Identity as a theme family (round 3): offer both the Relic identity (E) and the elven identity (F) over one structure? | One identity in the MVP, chosen by the pilot between E and F; the other becomes a theme after the study. Both share tokens, components and layout; the identity changes materials, type treatment, names and where places sit (pillar or running head). Supporting both doubles visual checks (two identities × two palettes), which is the cost to weigh. |

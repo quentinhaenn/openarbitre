@@ -14,9 +14,11 @@
 | `b-workbench.html` | Direction B, Workbench |
 | `c-bench.html` | Direction C, Bench |
 | `d-relic.html` | Direction D, Relic (the free direction) |
-| `captures/` | Each direction: eight views at 1440×900 in its default theme, Needs you and Laws in the other theme, Ask Anvil open, Needs you at 390×844 |
+| `e-hybrid-relic.html` | Round 3: the recommended hybrid in D's identity |
+| `f-hybrid-folio.html` | Round 3: the same hybrid in A's elven identity |
+| `captures/` | Each direction and hybrid: eight views at 1440×900 in its default theme, Needs you and Laws in the other theme, Ask Anvil open, Needs you at 390×844 |
 
-URL parameters, same for all four: `?view=pilot|review|law|pulls|agenda|knowledge|terminals|chat`, `&ask=1` (Ask Anvil open), `&theme=forge|parchment`, `&orn=0|1|2|3`, `&still=1` (no motion).
+URL parameters, same for all six: `?view=pilot|review|law|pulls|agenda|knowledge|terminals|chat`, `&ask=1` (Ask Anvil open), `&theme=forge|parchment`, `&orn=0|1|2|3`, `&still=1` (no motion).
 
 ## Round 2: what changed (pilot feedback, 2026-12-19)
 
@@ -41,6 +43,21 @@ Same data and kit. They differ in metaphor, organisation and how much material s
 | **Default theme · ornament** | Parchment · 2 | Forge · 2 | Forge · 1 | Forge · 3 |
 | **Best at** | Reading a decision or a law; calm | Daily volume; keyboard; never losing the place | Showing consequences and measured comparisons | Identity: it looks like the logo; load and agents always in sight |
 | **Weak at** | Volume; slower to act | Dense; an IDE first | Comparisons need data that rarely exists (B-C5, A-C7) | Heaviest paint; metaphors to learn (rack, hearth, primstav); level 3 to measure |
+
+## Round 3: the hybrid, twice (pilot feedback, 2026-12-19)
+
+The pilot found the round-2 recommendation right and A's elven identity strong enough to stand as a theme of its own. E and F build the recommendation with **one structure and one behaviour**, in two identities:
+
+| Region | Structure (common) | E · Relic identity | F · Elven identity |
+|---|---|---|---|
+| Chrome | Brand, project, places, today's load, presence, Ask | Bronze lintel, the day as a primstav | Running head, chapters, an almanac line |
+| Places | Needs you, Review, Pull requests, Laws, Knowledge, Agenda | Stone pillar of bronze roundels, carved names | Chapters in the running head |
+| List | B's list pane | Rows on stone, laws as runestones | The chapter's contents, numbered § |
+| Object | B's frame, layers 1–4; A's reading prose; C's instruments | The object on the anvil (stone tablet) | The open leaf (vellum), illuminated initial |
+| Side panel | Inspect, Talk, Ask | The lore wall | The margin: notes, letters, the scribe |
+| Bottom | Agents, terminals, status | The hearth, agents as embers | The scriptorium, a colophon |
+
+Read them side by side: what differs is only the identity. If the pilot keeps both, the identity becomes a theme family (C-AR-16).
 
 ## Recommendation (C-AR-7, revised)
 
