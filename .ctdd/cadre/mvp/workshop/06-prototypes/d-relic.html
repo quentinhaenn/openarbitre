@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="forge" data-orn="3">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anvil · Direction D · Relic</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Direction D: the drowned forge. Lintel (brand, day staff), pillar (places), anvil (one object), lore wall (ask, speak), hearth (agents). */
+body { height: 100dvh; overflow: hidden; display: grid; grid-template: "lintel lintel lintel" auto "pillar hall lore" minmax(0, 1fr) "pillar hearth lore" auto / 92px minmax(0, 1fr) 360px }
+html[data-orn="2"] .lintel, html[data-orn="3"] .lintel { background: linear-gradient(180deg, rgba(20,14,6,.35), rgba(20,14,6,.55)), var(--tx-mottle), var(--tx-grain), linear-gradient(165deg, #4A3720, #2E2213 55%, #221A0E); background-size: auto, 420px, 180px, auto }
+.lintel { grid-area: lintel; display: flex; align-items: center; gap: 18px; padding: 8px 16px; border-radius: 0; border-width: 0 0 1px }
+.lintel .mark { display: flex; align-items: center; gap: 10px }
+.lintel .mark .carved { font-size: 19px; letter-spacing: .2em; color: inherit }
+.lintel .proj { font: 13px var(--ui); opacity: .85; line-height: 1.25 }
+.lintel .proj b { font: 500 14px var(--read); display: block; opacity: 1 }
+.lintel .right { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 13px }
+.lintel button.lb { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 5px; height: 30px; padding: 0 10px; display: inline-flex; gap: 6px; align-items: center; cursor: pointer; opacity: .9 }
+.lintel button.lb:hover { opacity: 1; background: rgba(255,255,255,.06) }
+/* Day staff (primstav): the pilot's day as a notched staff */
+.staff { flex: 1; min-width: 260px; max-width: 640px; display: grid; gap: 3px }
+.staff .bar { position: relative; height: 18px; border-top: 1.5px solid currentColor; opacity: .95 }
+.staff .tick { position: absolute; top: -1px; width: 1px; height: 6px; background: currentColor; opacity: .55 }
+.staff .ev { position: absolute; top: 3px; height: 9px; border-radius: 1px }
+.staff .ev.meeting { background: currentColor; opacity: .9 } .staff .ev.focus { border: 1px solid currentColor; opacity: .7 } .staff .ev.routine, .staff .ev.off { border-bottom: 1px dotted currentColor; opacity: .5 }
+.staff .now { position: absolute; top: -6px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #F0CC85; box-shadow: 0 0 8px 2px rgba(240,204,133,.55) }
+.staff .lab { display: flex; justify-content: space-between; font: 11px var(--ui); opacity: .75 }
+.staff .load { font: 12.5px var(--ui); display: flex; gap: 10px; align-items: center; cursor: pointer; background: none; border: 0; color: inherit; padding: 0 }
+html[data-orn="0"] .staff .now, html[data-orn="1"] .staff .now { background: var(--attention); box-shadow: none }
+html[data-orn="0"] .lintel .st.need, html[data-orn="1"] .lintel .st.need { color: var(--attention) }
+.plate .st.need { color: #F0CC85 } .plate .st.calm { color: inherit; opacity: .8 }
+
+/* Pillar */
+.pillar { grid-area: pillar; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 12px 6px; border-right: 1px solid var(--rule); overflow: auto }
+.pl { display: grid; justify-items: center; gap: 4px; padding: 9px 2px 8px; border: 0; background: none; cursor: pointer; color: var(--text-secondary); border-radius: 6px; position: relative }
+.pl:hover { color: var(--text); background: color-mix(in srgb, var(--hover) 70%, transparent) }
+.pl .rd { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--inlay); background: var(--bg); position: relative }
+html[data-orn="2"] .pl .rd, html[data-orn="3"] .pl .rd { background: var(--tx-mottle), radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--bronze) 45%, var(--bg)), var(--bg) 70%); background-size: 200px, auto; box-shadow: inset 0 1px 0 rgba(255,236,190,.2), 0 1px 2px rgba(0,0,0,.4) }
+.pl .rd .g { width: 19px; height: 19px }
+.pl .w { font: 500 12px/1.1 var(--ui); text-align: center }
+.pl .cnt { position: absolute; top: 2px; right: 8px; display: inline-flex; gap: 2px; align-items: center; font: 500 11px var(--ui); color: var(--attention); background: var(--bg); padding: 0 3px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--attention) 50%, transparent) }
+.pl .cnt .rn { width: 7px; height: 10px; stroke-width: 2 }
+.pl[aria-current=page] { color: var(--text) }
+.pl[aria-current=page] .rd { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent) }
+.pl[aria-current=page]::before { content: ''; position: absolute; left: -6px; top: 14px; bottom: 14px; width: 3px; background: var(--nav-active-bar); border-radius: 0 2px 2px 0 }
+
+/* Hall: the focused place */
+.hall { grid-area: hall; overflow: auto; padding: 26px 36px 40px }
+.hall > .inner { max-width: 980px; margin: 0 auto }
+.rh { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px }
+.rh .plain { font: 13px var(--ui); color: var(--text-secondary) }
+.lede { margin: 6px 0 0; max-width: 720px }
+.sect { margin-top: 26px }
+.sect > h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px }
+
+/* The anvil: one object in focus */
+.anvil { position: relative; margin-top: 18px; padding: 24px 28px 22px; border: 1px solid var(--bronze); border-radius: 4px 4px 14px 14px; box-shadow: var(--shadow-1) }
+.anvil .kind { display: flex; gap: 10px; align-items: center; margin-bottom: 10px }
+.anvil .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule); align-items: center }
+.gist { display: grid; gap: 9px; margin-top: 14px }
+.blocks { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+.next { border-top: 1px solid var(--rule) }
+.nx { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 6px; border-bottom: 1px solid var(--rule); cursor: pointer; background: none; border-left: 0; border-right: 0; border-top: 0; width: 100%; text-align: left }
+.nx:hover, .nx:focus-visible { background: color-mix(in srgb, var(--hover) 60%, transparent) }
+.nx .g { color: var(--text-secondary); margin-top: 3px }
+.nx .ti { font: 17px/1.3 var(--read) }
+.nx .why { grid-column: 2 / 4; font: 14px var(--ui); color: var(--text-secondary) }
+.nx .age { font: 13px var(--ui); color: var(--text-secondary); white-space: nowrap }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px }
+.line { padding: 8px 0; border-bottom: 1px solid var(--rule); display: grid; gap: 2px }
+.line .t { font: 15px var(--ui) }
+
+/* Assay (review) */
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--rule); margin: 16px 0 0; overflow-x: auto }
+.tabs button { border: 0; background: none; cursor: pointer; padding: 9px 14px; font: 15px var(--ui); color: var(--text-secondary); border-bottom: 2px solid transparent; white-space: nowrap; display: inline-flex; gap: 6px; align-items: center }
+.tabs button[aria-selected=true] { color: var(--text); border-bottom-color: var(--action) }
+.colophon { margin: 16px 0; padding: 12px 16px; border-left: 3px solid var(--inlay); background: color-mix(in srgb, var(--surface) 70%, transparent) }
+.decl { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 0 }
+.decl button { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--border-strong); background: var(--surface); border-radius: 6px; padding: 7px 12px; cursor: pointer; font: 14px var(--ui); color: var(--text) }
+.decl button[aria-pressed=true] { border-color: var(--action); box-shadow: inset 0 -2px 0 var(--action) }
+.ba { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; margin-top: 14px }
+.ba > div { padding: 12px 14px } .ba > div + div { border-left: 1px solid var(--rule) }
+.ba .runhead { display: block; margin-bottom: 6px }
+.wit { padding: 12px 0; border-bottom: 1px solid var(--rule); display: grid; gap: 6px }
+.wit .role { font: 500 12px var(--sc); letter-spacing: .06em; display: inline-flex; gap: 6px; align-items: center }
+.wit .role.contra { color: var(--attention) }
+.mark { margin-top: 20px; padding: 14px 16px; border: 1px dashed var(--border-strong); border-radius: 6px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center }
+.mark input { flex: 1; min-width: 220px; height: 32px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); padding: 0 9px }
+
+/* Runestones (laws) */
+.stones { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 18px }
+.rstone { position: relative; text-align: left; cursor: pointer; padding: 22px 16px 14px; border: 1px solid var(--border-strong); border-radius: 60px 60px 6px 6px / 34px 34px 6px 6px; background: var(--surface); color: var(--text); display: grid; gap: 8px; align-content: start }
+.rstone[aria-pressed=true] { border-color: var(--bronze); box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 30%, transparent), var(--shadow-1) }
+.rstone .id { font: 500 15px var(--display); letter-spacing: .1em; color: var(--bronze-ink); text-align: center }
+.rstone .kind { text-align: center; font: 12px var(--sc); color: var(--text-secondary); letter-spacing: .06em }
+.rstone .words { font: 15.5px/1.4 var(--read) }
+.meter { height: 5px; border-radius: 3px; background: var(--track); overflow: hidden } .meter i { display: block; height: 100%; background: var(--bronze) }
+.amend { display: grid; gap: 8px; margin-top: 16px }
+.amend .cur { font: 16px/1.45 var(--read); color: var(--text-secondary); text-decoration: line-through }
+.toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0 }
+.saymsg { font: 13.5px var(--ui); color: var(--text-secondary); min-height: 1em }
+.bench { width: 100%; border-collapse: collapse; margin-top: 8px; font: 14px var(--ui) }
+.bench th { text-align: left; font: 500 12px var(--sc); letter-spacing: .05em; color: var(--text-secondary); padding: 6px 8px; border-bottom: 1px solid var(--rule) }
+.bench td { padding: 7px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
+.bench .chg { box-shadow: inset 0 -2px 0 var(--inlay) }
+.axis { position: relative; height: 46px; margin: 14px 0 4px; border-bottom: 1.5px solid var(--text-secondary) }
+.axis .b { position: absolute; bottom: -4px; top: 0; border-left: 1.5px dashed var(--inlay) }
+.axis .b span { position: absolute; top: -2px; left: 6px; font: 12px var(--ui); color: var(--text-secondary); white-space: nowrap }
+.axis .pt { position: absolute; bottom: -6px; width: 11px; height: 11px; margin-left: -5.5px; border-radius: 50%; border: 2px solid var(--text); background: var(--bg) }
+.axis .pt.s { background: var(--success); border-color: var(--success) }
+.axis .grace { position: absolute; bottom: 0; height: 10px; background: color-mix(in srgb, var(--verdigris) 35%, transparent) }
+.axl { display: flex; justify-content: space-between; font: 12px var(--ui); color: var(--text-secondary) }
+
+/* The rack (pull requests) */
+.rack { margin-top: 18px; border-top: 1px solid var(--rule) }
+.rack .hd, .rack .pr { display: grid; grid-template-columns: minmax(200px, 1.3fr) repeat(5, minmax(56px, 1fr)); align-items: center }
+.rack .hd { font: 500 12px var(--sc); letter-spacing: .06em; color: var(--text-secondary); padding: 8px 0; border-bottom: 1px solid var(--rule) }
+.rack .hd span { text-align: center }
+.rack .pr { padding: 12px 0 10px; border-bottom: 1px solid var(--rule); cursor: pointer; background: none; border-left: 0; border-right: 0; border-top: 0; width: 100%; text-align: left; color: var(--text) }
+.rack .pr:hover, .rack .pr[aria-pressed=true] { background: color-mix(in srgb, var(--hover) 60%, transparent) }
+.rack .who { display: grid; gap: 3px; padding-right: 12px }
+.rack .who .ti { font: 16px/1.3 var(--read) }
+.blade { grid-column: 2 / 7; position: relative; height: 12px; margin: 0 6px }
+.blade i { position: absolute; left: 0; top: 2px; height: 8px; border-radius: 1px 5px 5px 1px; background: linear-gradient(90deg, var(--bronze), var(--gold)) }
+.blade i.cold { background: repeating-linear-gradient(90deg, var(--border-strong) 0 6px, transparent 6px 10px) }
+.blade i.broken { clip-path: polygon(0 0, 92% 0, 100% 40%, 94% 60%, 100% 100%, 0 100%); background: var(--border-strong) }
+.blade b { position: absolute; top: -1px; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); background: var(--bg); border: 1.5px solid var(--gold) }
+.prmeta { grid-column: 1 / 7; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 8px; font: 13px var(--ui); color: var(--text-secondary) }
+.checks { display: inline-flex; gap: 10px; flex-wrap: wrap }
+.prdetail { margin: 6px 0 16px; padding: 14px 16px; border-left: 3px solid var(--inlay); background: color-mix(in srgb, var(--surface) 70%, transparent); display: grid; gap: 6px }
+.prdetail .ck { display: grid; grid-template-columns: 150px 1fr; gap: 8px; font: 14px var(--ui) }
+
+/* Primstav (agenda) */
+.measure { margin-top: 34px }
+.trough { position: relative; height: 40px; border: 1.5px solid var(--border-strong); border-radius: 3px; display: flex; overflow: visible; background: var(--surface) }
+.trough .pour { height: 100%; border-right: 1px solid var(--bg); display: grid; place-items: center; font: 12px var(--ui); color: var(--on-action); overflow: hidden; white-space: nowrap; transition: width .3s }
+.trough .pour.must { background: color-mix(in srgb, var(--bronze) 85%, var(--bg)) } .trough .pour.may { background: color-mix(in srgb, var(--verdigris) 75%, var(--bg)) }
+.trough .pour.over { background: repeating-linear-gradient(135deg, var(--attention) 0 5px, transparent 5px 9px); color: var(--text) }
+.trough .cap { position: absolute; top: -10px; bottom: -10px; border-left: 2px solid var(--text) }
+.trough .cap span { position: absolute; top: -18px; left: -30px; font: 12px var(--ui); white-space: nowrap }
+.rem { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; padding: 12px 0; border-bottom: 1px solid var(--rule); align-items: start }
+.rem .n { font: 500 15px var(--display); color: var(--bronze-ink) }
+.rem.done { opacity: .55 }
+.week { margin-top: 12px; overflow-x: auto }
+.week table { border-collapse: collapse; width: 100%; min-width: 640px; font: 13px var(--ui) }
+.week th { font: 500 12px var(--sc); color: var(--text-secondary); text-align: left; padding: 4px; border-bottom: 1px solid var(--rule) }
+.week th.today { color: var(--text); box-shadow: inset 0 -2px 0 var(--gold) }
+.week td { padding: 6px 4px; border-bottom: 1px solid var(--rule); position: relative }
+.week .seg { display: block; height: 18px; border-radius: 2px; background: color-mix(in srgb, var(--verdigris) 45%, transparent); font: 11.5px/18px var(--ui); padding: 0 5px; white-space: nowrap; overflow: hidden }
+.week .seg.blk { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--attention) 40%, transparent) 0 5px, transparent 5px 9px); outline: 1px solid var(--attention) }
+.dayline { display: grid; grid-template-columns: 64px 1fr; gap: 0 12px; font: 14px var(--ui) }
+.dayline > div { padding: 6px 0; border-bottom: 1px solid var(--rule) }
+.dayline .h { font: 13px var(--ui); color: var(--text-secondary) }
+.dayline .nowrow { box-shadow: inset 0 -2px 0 var(--attention) }
+
+/* Lore (knowledge) */
+.lore { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 22px; margin-top: 14px }
+.sky { width: 100%; height: auto; border: 1px solid var(--rule); border-radius: 6px; background: var(--surface) }
+html[data-theme=forge] .sky { background: radial-gradient(ellipse at 40% 40%, #15263A, #0A1622) }
+.sky .e { stroke: var(--inlay); stroke-width: 1.2 }
+.sky .nd { cursor: pointer }
+.sky .nd circle, .sky .nd rect, .sky .nd path { fill: var(--bg); stroke: var(--gold); stroke-width: 1.6 }
+html[data-theme=parchment] .sky .nd circle, html[data-theme=parchment] .sky .nd rect, html[data-theme=parchment] .sky .nd path { stroke: var(--bronze) }
+.sky .nd.hit circle, .sky .nd.hit rect, .sky .nd.hit path { fill: var(--gold) }
+.sky .nd.sel circle, .sky .nd.sel rect, .sky .nd.sel path { stroke-width: 3 }
+.sky text { font: 13px var(--ui); fill: var(--text) }
+.entry { padding: 18px 20px; border: 1px solid var(--rule); border-radius: 6px }
+
+/* Lore wall (right) */
+.wall { grid-area: lore; border-left: 1px solid var(--rule); display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0 }
+.wall .wt { display: flex; border-bottom: 1px solid var(--rule) }
+.wall .wt button { flex: 1; border: 0; background: none; padding: 11px 8px; cursor: pointer; font: 500 14px var(--ui); color: var(--text-secondary); display: inline-flex; gap: 6px; justify-content: center; align-items: center; border-bottom: 2px solid transparent }
+.wall .wt button[aria-selected=true] { color: var(--text); border-bottom-color: var(--action) }
+.wall .wt .wclose { flex: 0; display: none; border: 0; background: none; cursor: pointer; padding: 0 12px; color: var(--text-secondary); align-items: center }
+.wall .wb { overflow: auto; padding: 18px 18px 24px }
+.wall .panel { position: relative; padding: 16px 16px 14px; border: 1px solid var(--inlay); border-radius: 4px }
+.threads { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px }
+.threads button { border: 1px solid var(--border-strong); background: var(--surface); border-radius: 14px; padding: 3px 10px; font: 13px var(--ui); cursor: pointer; display: inline-flex; gap: 6px; align-items: center; color: var(--text) }
+.threads button[aria-pressed=true] { border-color: var(--action); color: var(--action) }
+
+/* Hearth (agents, terminals) */
+.hearth { grid-area: hearth; border-top: 1px solid var(--rule); position: relative }
+.hearth .coals { padding-right: 520px !important; display: flex; gap: 8px; padding: 9px 14px; overflow-x: auto; align-items: center }
+.hearth .coals .lbl { font: 500 11.5px var(--display); letter-spacing: .14em; color: var(--bronze-ink); margin-right: 4px; white-space: nowrap }
+.coal { display: grid; grid-template-columns: auto auto; gap: 0 8px; align-items: center; text-align: left; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; min-width: 200px; max-width: 260px; color: var(--text) }
+.coal .l { grid-column: 1 / 3; font: 12.5px var(--ui); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.coal .r { font: 500 14px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+html[data-orn="2"] .coal, html[data-orn="3"] .coal { background: radial-gradient(120% 140% at 0% 100%, rgba(240,150,60,var(--heat)), transparent 60%), var(--surface) }
+.coal[aria-pressed=true] { border-color: var(--action) }
+.hearth .fire { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; padding: 0 14px 12px; max-height: 300px; overflow: auto }
+.hearth.closed .fire { display: none }
+
+/* Narrow */
+@media (max-width: 1180px) { body { grid-template-columns: 84px minmax(0, 1fr) 0 } .wall { display: none } .wall.open { display: grid; position: fixed; right: 0; top: 0; bottom: 0; width: min(380px, 100vw); z-index: 40; background: var(--bg); box-shadow: var(--shadow-2) } .staff .bar, .staff .lab { display: none } .staff { min-width: 0 } .wclose { display: inline-flex !important } }
+@media (max-width: 760px) {
+  .proto-bar { bottom: 84px }
+  .staff { order: 5; flex-basis: 100%; max-width: none } .staff .load { flex-wrap: wrap; text-align: left; gap: 2px 8px } .lintel .right { margin-left: auto }
+  body { height: auto; overflow: auto; display: block; padding-bottom: 76px }
+  .lintel { flex-wrap: wrap; gap: 8px 12px } .lintel .right .hide-n { display: none }
+  .pillar { position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; flex-direction: row; overflow-x: auto; padding: 4px; border-right: 0; border-top: 1px solid var(--rule); background: var(--sidebar) }
+  .pl { min-width: 72px } .pl .rd { width: 32px; height: 32px } .pl[aria-current=page]::before { left: 14px; right: 14px; top: -4px; bottom: auto; height: 3px; width: auto }
+  .hall { padding: 18px 14px 30px; overflow: visible } .t-hero { font-size: 25px }
+  .anvil { padding: 18px 16px } .cols, .ba, .lore { grid-template-columns: 1fr } .ba > div + div { border-left: 0; border-top: 1px solid var(--rule) }
+  .stones { grid-template-columns: 1fr } .rack { overflow-x: auto } .rack .hd, .rack .pr { min-width: 600px }
+  .hearth .fire { grid-template-columns: 1fr }
+  .stmt { flex-direction: column; gap: 2px } .stmt .reg { min-width: 0 }
+}
+</style>
+</head>
+<body>
+<header class="lintel plate cracked" id="lintel"></header>
+<nav class="pillar stone" id="pillar" aria-label="Places"></nav>
+<main class="hall" id="hall"><div class="inner" id="inner"></div></main>
+<aside class="wall stone" id="wall" aria-label="Lore wall"></aside>
+<section class="hearth" id="hearth" aria-label="Hearth: agents at work"></section>
+<div class="sr" aria-live="polite" id="live"></div>
+<script src="fixtures.js"></script>
+<script src="kit.js"></script>
+<script>
+{
+const A = ANVIL, K = KIT, { esc, glyph, rune, st, stmt, hallmark } = K
+const $ = (id) => document.getElementById(id)
+const say = (t) => { $('live').textContent = t }
+const q = new URLSearchParams(location.search)
+const PLACES = [
+  ['pilot', 'watch', 'Needs you', 'The Anvil'], ['review', 'review', 'Review', 'The Assay'], ['pulls', 'pulls', 'Pull requests', 'The Rack'],
+  ['law', 'law', 'Laws', 'Runestones'], ['knowledge', 'knowledge', 'Knowledge', 'The Lore'], ['agenda', 'agenda', 'Agenda', 'The Primstav'], ['terminals', 'terminal', 'Terminals', 'The Hearth'],
+]
+const S = {
+  view: q.get('view') || 'pilot', ask: 'k1', pr: 476, dec: 'd-subsets', rule: 'REF-01', wall: q.get('view') === 'chat' ? 'speak' : 'ask', thread: 'c-spec',
+  hearth: q.get('view') === 'terminals' ? 't-coder-at11' : null, said: {}, applied: new Set(), dismissed: new Set(), node: 'n-grace', prOpen: 33, edit: false, spec: false, verified: false,
+}
+if (S.view === 'chat') S.view = 'pilot'
+if (S.view === 'terminals') S.view = 'pilot', S.hearth = 't-coder-at11'
+const KINDS = { decide: ['scale', 'decide'], review: ['lens', 'review'], unblock: ['key', 'unblock'], recheck: ['recheck', 'recheck'] }
+const mins = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+
+// ---------- Lintel: brand, project, day staff, presence, ask ----------
+function lintel() {
+  const D0 = 480, D1 = 1080, pct = (t) => ((mins(t) - D0) / (D1 - D0)) * 100
+  const ag = A.agenda, demand = ag.demand.filter((d) => !gone(d.id)).reduce((s, d) => s + d.minutes - (d.id === 'p31' && S.applied.has('o2') ? 15 : 0), 0), over = demand - ag.capacity.minutes
+  return `<div class="mark">${glyph('anvil', 'lg')}<span class="carved">ANVIL</span></div>
+  <div class="proj"><b>Atlas</b>${esc(A.project.worktree)}</div>
+  <div class="staff" aria-label="Your day, 8:00 to 18:00">
+    <div class="bar">${[...Array(11)].map((_, i) => `<span class="tick" style="left:${i * 10}%"></span>`).join('')}
+      ${ag.today.map((e) => `<span class="ev ${e.kind}" style="left:${pct(e.from)}%;width:${pct(e.to) - pct(e.from)}%" title="${esc(e.from + '–' + e.to + ' ' + e.what)}"></span>`).join('')}
+      <span class="now" style="left:${pct(A.now)}%" title="now, ${A.now}"></span></div>
+    <div class="lab"><span>8:00</span><span>10:00</span><span>12:00</span><span>14:00</span><span>16:00</span><span>18:00</span></div>
+    <button class="load" data-go="agenda">${st(over > 0 ? 'need' : 'pass', over > 0 ? `${over} min of review over` : 'review load fits')}<span>${demand} min asked · ${ag.capacity.minutes} left · next: call with security officer 16:00</span></button>
+  </div>
+  <div class="right"><span class="hide-n">${st('idle', 'Touch ID window closed')}</span><button class="lb" data-wall="ask" aria-label="Ask Anvil about this screen">${glyph('ask')}Ask <kbd style="color:inherit;border-color:currentColor">/</kbd></button></div>`
+}
+// ---------- Pillar ----------
+function pillar() {
+  const cnt = { pilot: A.asks.length - (S.said.k5 ? 1 : 0), review: 3, pulls: A.pulls.filter((p) => p.state === 'open' || p.state === 'draft').length, agenda: null, law: 1 }
+  return PLACES.map(([v, g, w]) => `<button class="pl" data-go="${v}" ${S.view === v || (v === 'terminals' && S.hearth && S.view === 'pilot' && false) ? 'aria-current="page"' : ''}>
+    <span class="rd">${glyph(g)}</span><span class="w">${w}</span>${cnt[v] ? `<span class="cnt" title="${cnt[v]} need you">${rune('need')}${cnt[v]}</span>` : ''}</button>`).join('')
+}
+const head = (v, lead) => { const p = PLACES.find((x) => x[0] === v); return `<div class="rh"><span class="runhead">${p[3]}</span><span class="plain">${p[2]}</span></div>${lead || ''}` }
+
+// ---------- The Anvil (what needs me) ----------
+function viewPilot() {
+  const asks = A.asks.filter((k) => !S.said[k.id]), k = asks.find((x) => x.id === S.ask) || asks[0]
+  const verbs = { accept: ['Accept the proposal', 'primary'], reject: ['Reject…', 'risky'], ask: ['Ask spec-writer', ''], open: ['Open the review', 'primary'], answer: ['Answer the question', 'primary'], redirect: ['Redirect the session', ''] }
+  const top = k ? `<article class="anvil stone knots ${S.fresh ? 'quench' : ''}" aria-label="On the anvil">${K.knots()}
+    <div class="kind">${glyph(KINDS[k.kind][0])}<span class="runhead">${KINDS[k.kind][1]}${k.critical ? ' · critical' : ''}</span>${k.critical ? st('need', 'critical') : ''}<span class="t-meta" style="margin-left:auto">${esc(k.from)} · waiting ${k.age}</span></div>
+    <h1 class="t-hero">${esc(k.title)}</h1><p class="t-lead lede">${esc(k.reason)}</p>
+    <div class="gist">${k.gist.map((g) => stmt(g)).join('')}</div>
+    ${k.blocks.length ? `<div class="blocks">${st('blocked', 'blocks')}${k.blocks.map((b) => `<span class="chip">${esc(b)}</span>`).join('')}</div>` : ''}
+    <div class="acts">${k.actions.map((a) => `<button class="btn ${verbs[a][1]}" data-act="${a}">${verbs[a][0]}</button>`).join('')}<span class="t-fine">A decision asks for Touch ID at the button.</span></div></article>` : `<p class="t-lead">Nothing waits on you.</p>`
+  const rest = asks.filter((x) => x !== k)
+  return `${head('pilot', `<p class="t-meta">${asks.length} things wait on you · ${A.underway.length} agents working · ${A.waiting.length} waiting on others · ordered by consequence</p>`)}${top}
+  <section class="sect"><h2 class="runhead">Next on the anvil</h2><div class="next">${rest.map((x) => `<button class="nx" data-ask="${x.id}">${glyph(KINDS[x.kind][0])}<span class="ti">${x.critical ? st('need', 'critical') + ' ' : ''}${esc(x.title)}</span><span class="age">${x.age}</span><span class="why">${esc(x.reason)}${x.blocks.length ? ` · blocks ${x.blocks.length}` : ''}</span></button>`).join('')}</div></section>
+  ${K.vine()}
+  <div class="cols"><section><h2 class="runhead">Waiting on others</h2>${A.waiting.map((w) => `<div class="line"><span class="t">${esc(w.title)}</span><span class="t-meta">${st('waiting', 'waits for ' + w.who)} · ${w.since}${w.note ? ' · ' + esc(w.note) : ''}</span></div>`).join('')}</section>
+  <section><h2 class="runhead">In the forge</h2>${A.underway.map((u) => `<div class="line"><span class="t">${esc(u.role)} · ${esc(u.item)}</span><span class="t-meta">${st('running', u.phase)} · last: ${esc(u.last)}, ${u.ago} ago</span></div>`).join('')}</section></div>
+  <details class="sect"><summary class="runhead" style="cursor:pointer">Settled today · ${A.settled.length}</summary>${A.settled.map((s) => `<div class="line"><span class="t">${esc(s.title)}</span><span class="t-meta">${st('pass', s.how)} · ${s.at}</span></div>`).join('')}</details>`
+}
+
+// ---------- The Assay (review) ----------
+function viewReview() {
+  const tabs = [[476, 'Conformance check'], [33, 'Share access'], [29, 'Upload limit']]
+  let body = ''
+  if (S.pr === 29) {
+    const R = A.report29
+    body = `<h1 class="t-hero">${esc(R.title)}</h1><p class="t-lead lede">You accepted this at ${R.accepted.at} on ${R.accepted.head}. The head has moved to ${R.now.head} and the limit changed.</p>
+    <div class="colophon">${st('stale', 'stale since your acceptance')} <span class="t-meta">· evidence changed · wording changed · impact unchanged</span></div>
+    <div class="ba"><div><span class="runhead">You accepted</span>${stmt({ r: 'fact', t: R.accepted.text, by: 'presented at ' + R.accepted.head })}</div><div><span class="runhead">Now</span>${stmt({ r: 'fact', t: R.now.text, by: 'observed at ' + R.now.head })}</div></div>
+    <div class="sect">${K.excerpt({ path: 'src/upload.rs', side: 'new', range: [17, 17], lines: R.lines }, false)}</div>
+    <div class="mark"><span class="runhead">Your mark</span><button class="btn primary">Accept again</button><button class="btn risky">Reject…</button><button class="btn">Ask coder</button></div>`
+  } else {
+    const R = S.pr === 33 ? A.report33 : A.report476, ac = R.accounting
+    const decs = R.decisions.map((d) => [d.id, d.title, d.importance]).concat(R.unexplained?.length ? [['unexpl', 'Lines no decision explains', 'Full zone']] : [])
+    const d = R.decisions.find((x) => x.id === S.dec)
+    let dec = ''
+    if (S.dec === 'unexpl' && R.unexplained) {
+      const u = R.unexplained[0]
+      dec = `<div class="sect"><div class="kind" style="display:flex;gap:10px;align-items:center">${hallmark('B', 'fail', 'unexplained · Full zone')}</div>
+      <h2 class="t-title" style="margin-top:10px">Line 43 changes who may share a document</h2>
+      <div class="gist">${stmt({ r: 'unknown', t: 'No decision cites line 43. Why the check changed is recorded nowhere.' })}${stmt({ r: 'reading', t: 'Any signed-in reader may now share a document.', by: 'Anvil reads · not established' })}${stmt({ r: 'fact', t: 'The merge is refused while a Full-zone line is unexplained. An override needs a reason.', by: 'merge gate' })}</div>
+      <div class="sect">${K.excerpt({ path: u.path, side: 'new', range: [41, 44], lines: u.lines })}</div>
+      <div class="mark"><span class="runhead">Your mark</span><button class="btn">Ask coder why</button><button class="btn risky">Override the gate…</button><span class="t-fine">An override is recorded with your reason.</span></div></div>`
+    } else if (d) {
+      const ev = [...(d.evidence || [])].sort((a, b) => (a.role === 'contradicts' ? -1 : b.role === 'contradicts' ? 1 : 0))
+      const RR = { contradicts: ['broken', 'contra'], supports: ['holds', ''], context: ['still', ''] }
+      const done = S.said[d.id]
+      dec = `<div class="sect"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="runhead">${esc(d.category)} · ${d.importance} importance</span>${st(done ? 'pass' : 'need', done || 'to review')}</div>
+      <h2 class="t-title" style="margin-top:8px">${esc(d.title)}</h2>
+      <div class="ba"><div><span class="runhead">Before</span>${stmt(d.before, 'compact')}</div><div><span class="runhead">After</span>${stmt(d.after, 'compact')}</div></div>
+      <div class="gist" style="margin-top:16px">${stmt(d.rationale)}${d.risks.map((r) => stmt(r)).join('')}${d.questions.map((t) => stmt({ r: 'unknown', t })).join('')}</div>
+      <div class="sect"><h3 class="runhead">Guarantees</h3>${d.guarantees.map((g) => `<div>${hallmark(g.kind, g.result, (g.id === 'none' ? '' : g.id + ' · ') + 'scope: ' + g.scope)}</div>`).join('')}</div>
+      <div class="sect"><h3 class="runhead">Witnesses · ${ev.length} · against first</h3>${ev.map((e) => `<div class="wit"><span class="role ${RR[e.role][1]}">${rune(RR[e.role][0])}${e.role}</span><span class="t-lead" style="font-size:16px">${esc(e.claim)}</span><span class="t-fine">${e.q.map(esc).join(' · ')}</span>${K.excerpt(e)}</div>`).join('') || '<p class="t-meta">No witness cited.</p>'}</div>
+      <div class="mark" id="mark">${done ? `<span class="${S.struck ? 'strike' : ''}">${hallmark('✓', 'pass', done + ' · 12:07 · review revision r-4c1e')}</span><button class="btn quiet" data-undo="${d.id}">Change your mark</button>`
+        : `<span class="runhead">Your mark</span><button class="btn primary" data-verb="accept">Accept <kbd>a</kbd></button><button class="btn risky" data-verb="reject">Reject… <kbd>r</kbd></button><button class="btn" data-verb="ask">Ask <kbd>c</kbd></button><span class="t-fine">Covers what is shown here, at head ${R.head}.</span>`}</div></div>`
+    }
+    body = `<h1 class="t-hero">${esc(R.title)}</h1>
+    <div class="colophon">${st('pass', 'All analyzers ran')} <span class="t-meta">· ${R.profile} · ${R.base} → ${R.head} · ${ac.total} changed lines: ${ac.cited} cited, ${ac.uncited} unexplained${R.zone ? ' · Full zone' : ''}</span>
+      <div class="t-fine" style="margin-top:4px">A complete report means the expected analyzers finished. It does not mean every decision was found. <a href="#" onclick="return false">Raw diff</a></div></div>
+    <div class="decl" role="group" aria-label="Decisions">${decs.map(([id, t, imp]) => `<button data-dec="${id}" aria-pressed="${S.dec === id}">${id === 'unexpl' ? st('fail', '') : st(S.said[id] ? 'pass' : 'need', '')}${esc(t)} <span class="t-fine">${imp}</span></button>`).join('')}</div>${dec}`
+  }
+  return `${head('review')}<div class="tabs" role="tablist">${tabs.map(([n, t]) => `<button role="tab" data-pr="${n}" aria-selected="${S.pr === n}">${glyph('pulls', 'sm')}#${n} ${t}</button>`).join('')}</div><div class="sect">${body}</div>`
+}
+
+// ---------- Runestones (laws) ----------
+function benchHTML() {
+  const B = A.bench, x = (t) => ((mins(t) - mins('11:40')) / 50) * 100
+  const P = { executed: ['fact', 'executed'], generated: ['fact', 'generated'], evaluated: ['torch', 'evaluated'], entered: ['word', 'entered'], declared: ['word', 'declared'] }
+  const prov = (s) => `<span class="st calm">${rune(P[s][0])}${P[s][1]}</span>`
+  const out = (v) => st(v === 'served' ? 'pass' : 'closed', v)
+  return `<h3 class="runhead">The bench · ${esc(B.question)}</h3>
+  <div class="axis" role="img" aria-label="Time axis 11:40 to 12:30: end time 12:00, grace ends 12:15">
+    <span class="grace" style="left:${x('12:00')}%;width:${x('12:15') - x('12:00')}%"></span>
+    <span class="b" style="left:${x('12:00')}%"><span>12:00 end time</span></span><span class="b" style="left:${x('12:15')}%"><span>12:15 grace ends</span></span>
+    ${B.rows.filter((r) => r.what === 'next page').map((r) => `<span class="pt ${r.next === 'served' ? 's' : ''}" style="left:${x(r.at)}%" title="${r.at}: proposed ${r.next}"></span>`).join('')}</div>
+  <div class="axl"><span>11:40</span><span>11:50</span><span>12:00</span><span>12:10</span><span>12:20</span><span>12:30</span></div>
+  <div style="overflow-x:auto"><table class="bench"><thead><tr><th>At</th><th>Situation</th><th>Current rule</th><th>Proposed</th><th>Where each outcome comes from</th></tr></thead><tbody>
+  ${B.rows.map((r) => `<tr><td>${r.at}</td><td>${esc(r.what)}</td><td>${out(r.now)}</td><td class="${r.now !== r.next ? 'chg' : ''}">${out(r.next)}</td><td>${prov(r.src)} <span class="t-fine">current</span><br>${prov(r.nextSrc)} <span class="t-fine">proposed</span><div class="t-fine">${esc(r.note)}</div></td></tr>`).join('')}</tbody></table></div>
+  <p class="t-fine">An inlaid underline marks a changed outcome. Evaluated outcomes come from the engine on the proposed text (contract A-C7); without it they read “not evaluable”.</p>
+  <h3 class="runhead" style="margin-top:14px">Not covered</h3>${B.uncovered.map((u) => stmt({ r: 'unknown', t: u }, 'compact')).join('')}`
+}
+function viewLaw() {
+  const L = A.law, r = L.rules.find((x) => x.id === S.rule)
+  const res = (x) => x.id === 'TMP-01' && S.verified ? 'pass' : x.id === 'REF-01' ? 'stale' : x.verdict.result
+  const seals = Object.fromEntries(L.rules.map((x) => [x.id, res(x)]))
+  const src = S.edit ? `<textarea class="field" style="font:13px/1.7 var(--mono);min-height:360px" aria-label="sharing.law" id="ta">${esc(L.proposed.join('\n'))}</textarea>`
+    : K.lawBlock(L.proposed, { diags: L.diagnostics, seals, changed: [10, 12], sel: S.rule, label: 'sharing.law, proposed' })
+  return `${head('law', `<h1 class="t-hero">sharing · the laws of shared links</h1><p class="t-lead lede">Three rules stand. One revision is proposed on <span class="mono">${L.worktree}</span>, not saved, with one diagnostic.</p>`)}
+  <div class="stones">${L.rules.map((x) => `<button class="rstone ${S.vfresh && x.id === 'TMP-01' ? 'strike' : ''}" data-rule="${x.id}" aria-pressed="${S.rule === x.id}"><span class="id">${x.id}</span><span class="kind">${x.kind}</span>
+    <span class="words">${esc(x.id === 'REF-01' ? x.proposedWords : x.words)}</span>${hallmark('L', res(x), x.id === 'TMP-01' && S.verified ? '10 of 10 · just now' : `${x.verdict.act} of ${x.verdict.min} · ${x.verdict.rev}`)}
+    <span class="meter" aria-hidden="true"><i style="width:${Math.min(100, ((x.id === 'TMP-01' && S.verified ? 10 : x.verdict.act) / x.verdict.min) * 100)}%"></i></span></button>`).join('')}</div>
+  ${K.vine()}
+  <h2 class="t-title">${r.id} · ${esc(r.title)}</h2>
+  ${r.proposedWords ? `<div class="amend"><span class="cur">${esc(r.words)}</span>${stmt({ r: 'intent', t: r.proposedWords, by: 'proposed by spec-writer · AT-12 Grace period' })}</div>` : `<p class="t-lead">${esc(r.words)}</p>`}
+  <div class="cols sect"><div><h3 class="runhead">Resolves to</h3>${r.resolves.map((x) => `<div class="mono soft">${esc(x)}</div>`).join('')}</div><div><h3 class="runhead">Checked by</h3>${r.checks.map((x) => `<div class="mono soft">${esc(x)}</div>`).join('')}</div></div>
+  ${r.id === 'REF-01' ? `<div class="sect">${benchHTML()}</div>` : ''}
+  <div class="sect"><h3 class="runhead">The source · ${L.path}</h3>
+  <div class="toolbar"><button class="btn" data-x="edit">${S.edit ? 'Done editing' : 'Edit'}</button><button class="btn" data-x="check">Check · writes nothing</button><button class="btn primary" data-x="save">Save to ${L.worktree}</button><button class="btn quiet" data-x="discard">Discard draft</button><button class="btn quiet" data-x="spec">${S.spec ? 'Hide' : 'Show'} generated .spec</button>
+  <span class="t-meta">${st('stale', 'unsaved')} · base ${L.base} · ${L.lock ? 'locked' : 'not locked'}</span></div><p class="saymsg" id="lawmsg"></p>
+  ${S.spec ? `<pre class="code" style="padding:10px 12px;white-space:pre-wrap" aria-label="generated .spec, read only">${esc(L.spec.join('\n'))}</pre><p class="t-fine">Generated by the compiler from the law in force. Read only.</p>` : ''}${src}</div>`
+}
+
+// ---------- The Rack (pull requests) ----------
+const STAGES = ['Draft', 'Open', 'Tempered', 'Queued', 'Merged']
+function stageOf(p) {
+  if (p.state === 'draft') return 0; if (p.state === 'queued') return 3; if (p.state === 'merged') return 4; if (p.state === 'closed') return 1
+  return p.ci.some(([, s]) => s === 'fail' || s === 'running') ? 1 : 2
+}
+function viewPulls() {
+  const order = ['open', 'draft', 'queued', 'merged', 'closed']
+  const ps = [...A.pulls].sort((a, b) => order.indexOf(a.state) - order.indexOf(b.state))
+  const row = (p) => {
+    const s = stageOf(p), w = ((s + 0.5) / 5) * 100
+    const det = S.prOpen === p.n ? `<div class="prdetail"><div class="t-meta">${esc(p.branch)} · by ${esc(p.author)} · updated ${p.updated}${p.queue ? ` · ${p.queue === 1 ? '1st' : p.queue} in the merge queue` : ''}</div>
+      ${p.ci.map(([n, cs, d]) => `<div class="ck">${st(cs, n)}<span class="t-meta">${d ? esc(d) : cs === 'suspended' ? 'suspended for sprint v4.1' : ''}</span></div>`).join('')}
+      <div class="t-meta">Review: ${esc(p.review)} · Gate: ${esc(p.gate)}${p.conflicts ? ' · ' + st('conflict', 'conflicts with main') : ''}</div>
+      ${[476, 33, 29].includes(p.n) ? `<div><button class="btn primary" data-goreview="${p.n}">Open the assay of #${p.n}</button></div>` : ''}</div>` : ''
+    return `<button class="pr" data-pull="${p.n}" aria-pressed="${S.prOpen === p.n}" aria-expanded="${S.prOpen === p.n}"><span class="who"><span class="ti">#${p.n} ${esc(p.title)}</span><span class="t-meta">${st(p.state)}${p.conflicts ? ' · ' + st('conflict') : ''}</span></span>
+      <span class="blade" aria-hidden="true"><i class="${p.state === 'draft' ? 'cold' : p.state === 'closed' ? 'broken' : ''}" style="width:${w}%"></i>${p.state === 'merged' ? `<b style="left:${w}%"></b>` : ''}</span>
+      <span class="prmeta"><span class="checks">${p.ci.map(([n, cs]) => st(cs, n)).join('')}</span><span>· ${esc(p.gate)}</span></span></button>${det}`
+  }
+  const open = A.pulls.filter((p) => p.state === 'open').length
+  return `${head('pulls', `<h1 class="t-hero">${open} pull requests on the anvil, 1 in the queue</h1><p class="t-lead lede">Each blade shows how far a change has gone: drafted, opened, tempered by its checks, queued, merged. A closed one is broken off where it stopped.</p>`)}
+  <div class="rack" role="list"><div class="hd"><span style="text-align:left">Pull request</span>${STAGES.map((s) => `<span>${s}</span>`).join('')}</div>${ps.map(row).join('')}</div>
+  <p class="t-fine">Mutation testing is suspended during sprint v4.1 (CONTRIBUTING.md). Tempered: every running check passed.</p>`
+}
+
+// ---------- The Primstav (agenda) ----------
+const gone = (id) => (id === 'p35' && S.applied.has('o1'))
+function viewAgenda() {
+  const ag = A.agenda, cap = ag.capacity.minutes
+  const items = ag.demand.filter((d) => !gone(d.id)).map((d) => ({ ...d, minutes: d.minutes - (d.id === 'p31' && S.applied.has('o2') ? 15 : 0) }))
+  const total = items.reduce((s, d) => s + d.minutes, 0), scale = Math.max(200, total), over = total - cap
+  let acc = 0
+  const pours = items.map((d) => { const from = acc; acc += d.minutes; const inCap = Math.max(0, Math.min(acc, cap) - from), out = d.minutes - inCap
+    return (inCap ? `<span class="pour ${d.must ? 'must' : 'may'}" style="width:${(inCap / scale) * 100}%" title="${esc(d.what)} · ${d.minutes} min">${inCap > 18 ? esc(d.what.split(' ')[0]) : ''}</span>` : '') + (out ? `<span class="pour over" style="width:${(out / scale) * 100}%" title="${esc(d.what)} · over capacity">${out > 25 ? esc(d.what.split(' ')[0]) : ''}</span>` : '') }).join('')
+  const nowM = mins(A.now)
+  const W = ag.week
+  return `${head('agenda', `<h1 class="t-hero">${over > 0 ? `Today asks ${over} minutes more than you have` : 'Today fits'}</h1><p class="t-lead lede">${total} minutes of review and decisions wait on you; ${cap} minutes of focus remain before the 16:00 call. Anvil proposes how to close the gap; you choose.</p>`)}
+  <section class="measure sect" aria-label="Load against capacity"><div class="trough">${pours}<span class="cap" style="left:${(cap / scale) * 100}%"><span>${cap} min left</span></span></div>
+    <p class="t-meta" style="margin-top:8px">${st(over > 0 ? 'need' : 'pass', over > 0 ? over + ' min over' : 'fits')} · bronze: must be done today · verdigris: may move · hatched: beyond your time</p>
+    <div style="overflow-x:auto"><table class="bench"><thead><tr><th>Waiting on you</th><th>Minutes</th><th>Why today</th></tr></thead><tbody>${items.map((d) => `<tr><td>${esc(d.what)}</td><td>${d.minutes}</td><td class="t-meta">${d.must ? st('need', 'must') : ''} ${esc(d.why || '')}</td></tr>`).join('')}</tbody></table></div></section>
+  <section class="sect"><h2 class="runhead">Remedies Anvil proposes</h2>${ag.proposals.map((o, i) => { const done = S.applied.has(o.id), dis = S.dismissed.has(o.id)
+    return `<div class="rem ${done || dis ? 'done' : ''}"><span class="n">${['I', 'II', 'III'][i]}</span><div><div class="t-lead" style="font-size:16.5px">${esc(o.act)}${o.frees ? ` <span class="t-meta">· frees ${o.frees} min</span>` : ''}</div>${stmt({ r: 'reading', t: o.effect }, 'compact')}</div>
+    <div style="display:flex;gap:6px">${done ? st('pass', 'applied') : dis ? st('closed', 'dismissed') : `<button class="btn primary" data-apply="${o.id}">Apply</button><button class="btn quiet" data-dismiss="${o.id}">Dismiss</button>`}</div></div>` }).join('')}
+    <p class="t-meta" style="margin-top:10px">${st('running', `${ag.agents.used} of ${ag.agents.slots} agent slots busy`)} · ${st('idle', `${ag.agents.quota.used}% of the ${ag.agents.quota.of} used, resets ${ag.agents.quota.resets}`)}</p></section>
+  ${K.vine()}
+  <div class="cols"><section><h2 class="runhead">Your day</h2><div class="dayline">${ag.today.map((e) => `<div class="h ${mins(e.from) <= nowM && nowM < mins(e.to) ? 'nowrow' : ''}">${e.from}</div><div class="${mins(e.from) <= nowM && nowM < mins(e.to) ? 'nowrow' : ''}">${esc(e.what)} <span class="t-fine">· ${e.kind}${e.note ? ' · ' + esc(e.note) : ''}</span></div>`).join('')}</div>
+    <p class="t-fine">Now ${A.now}: between the focus block and lunch.</p></section>
+  <section><h2 class="runhead">The week's staff</h2><div class="week"><table><thead><tr><th>Work</th>${W.days.map((d, i) => `<th class="${i === W.todayIndex ? 'today' : ''}">${d}</th>`).join('')}</tr></thead><tbody>
+    ${W.lanes.map((l) => `<tr><td style="white-space:nowrap">${esc(l.item)}<div class="t-fine">${l.state === 'blocked' ? st('blocked', 'blocked: ' + l.blocker) : st('running', 'under way')}</div></td>${W.days.map((_, i) => { const ph = l.phases.find(([, a, b]) => i >= a && i < b); return `<td>${ph && i === ph[1] ? `<span class="seg ${l.state === 'blocked' && i >= W.todayIndex ? 'blk' : ''}" style="width:${(ph[2] - ph[1]) * 100}%;position:relative;z-index:1">${ph[0]}</span>` : ''}</td>` }).join('')}</tr>`).join('')}</tbody></table></div></section></div>`
+}
+
+// ---------- The Lore (knowledge) ----------
+const POS = { 'n-meet': [130, 90], 'n-grace': [300, 60], 'n-ref01': [330, 200], 'n-adr4': [520, 120], 'n-at12': [200, 290], 'n-tmp01': [520, 290], 'n-owner': [60, 220] }
+function shape(type) {
+  if (type === 'rule') return '<path d="M0 -8 L8 0 0 8 -8 0z"/>'
+  if (type === 'decision') return '<rect x="-7" y="-7" width="14" height="14"/>'
+  if (type === 'story') return '<path d="M0 -8 L8 6 -8 6z"/>'
+  return `<circle r="${type === 'person' ? 6 : 7}"/>`
+}
+function viewKnowledge() {
+  const KB = A.knowledge, qy = (S.q ?? KB.query).toLowerCase(), hit = (e) => qy && (e.title + ' ' + e.text).toLowerCase().includes(qy)
+  const e = KB.entries.find((x) => x.id === S.node), linked = KB.edges.filter((ed) => ed.includes(S.node)).map((ed) => ed[0] === S.node ? ed[1] : ed[0])
+  const short = (t) => t.length > 26 ? t.slice(0, 25) + '…' : t
+  return `${head('knowledge', `<h1 class="t-hero">What the project knows about grace</h1><p class="t-lead lede">${KB.entries.filter(hit).length} entries match “${esc(qy)}”. The lines are links the project recorded, not guesses.</p>`)}
+  <input class="field" style="max-width:420px;margin-top:12px;font-family:var(--ui)" id="kq" value="${esc(S.q ?? KB.query)}" aria-label="Search the knowledge base">
+  <div class="lore"><div><svg class="sky" viewBox="0 0 620 340" role="img" aria-label="Map of knowledge entries and their links; the list beside it says the same">
+    ${KB.edges.map(([a, b]) => `<line class="e" x1="${POS[a][0]}" y1="${POS[a][1]}" x2="${POS[b][0]}" y2="${POS[b][1]}"/>`).join('')}
+    ${KB.entries.map((x) => `<g class="nd ${hit(x) ? 'hit' : ''} ${x.id === S.node ? 'sel' : ''}" data-node="${x.id}" transform="translate(${POS[x.id][0]} ${POS[x.id][1]})" tabindex="0" role="button" aria-label="${esc(x.title)}">${shape(x.type)}<text x="${POS[x.id][0] > 400 ? -12 : 12}" y="4" text-anchor="${POS[x.id][0] > 400 ? 'end' : 'start'}">${esc(short(x.title))}</text></g>`).join('')}</svg>
+    <p class="t-fine">◆ rule · ■ decision · ▲ story · ● term, note or person · filled: matches the search</p></div>
+  <article class="entry stone"><span class="runhead">${e.type}</span><h2 class="t-title" style="margin:6px 0 8px">${esc(e.title)}</h2><p class="read" style="margin:0">${esc(e.text)}</p><p class="t-fine">${esc(e.src)}</p>
+    <h3 class="runhead" style="margin-top:16px">Linked</h3>${linked.map((id) => { const x = KB.entries.find((y) => y.id === id); return `<div class="line"><button class="btn quiet" style="justify-content:flex-start;padding:0" data-node="${id}">${glyph('knowledge', 'sm')}${esc(x.title)}</button><span class="t-fine">${x.type}</span></div>` }).join('')}</article></div>`
+}
+
+// ---------- Lore wall: Ask, Speak ----------
+const ASKKEY = { pilot: 'pilot', review: 'review', law: 'law', pulls: 'pulls', agenda: 'agenda', knowledge: 'knowledge' }
+function wall() {
+  const tabs = `<div class="wt" role="tablist"><button role="tab" data-wall="ask" aria-selected="${S.wall === 'ask'}">${glyph('ask', 'sm')}Ask Anvil</button><button role="tab" data-wall="speak" aria-selected="${S.wall === 'speak'}">${glyph('chat', 'sm')}Speak to agents</button><button class="wclose" data-wallclose="1" aria-label="Close the lore wall">${glyph('cross', 'sm')}</button></div>`
+  const P = PLACES.find((x) => x[0] === S.view)
+  const body = S.wall === 'ask'
+    ? `<div class="panel knots">${K.knots()}<span class="runhead">About ${P[3].toLowerCase()} · ${P[2]}</span><div style="margin-top:10px">${K.ask(ASKKEY[S.view])}</div></div>
+       <p class="t-fine" style="margin-top:12px">Anvil answers from what this screen shows and the project's records. Its answers are readings: it cites, it does not decide.</p>
+       <h3 class="runhead" style="margin-top:18px">Ask also</h3>${['What changed since this morning?', 'Which rule protects this?', 'Who is waiting on me?'].map((x) => `<div class="line"><button class="btn quiet" style="justify-content:flex-start;padding:0">${esc(x)}</button></div>`).join('')}`
+    : `<div class="threads" role="group" aria-label="Conversations">${A.chats.map((c) => `<button data-thread="${c.id}" aria-pressed="${S.thread === c.id}">${c.blocked ? rune('thorn') : glyph('chat', 'sm')}${esc(c.with)}</button>`).join('')}</div>
+       ${(() => { const c = A.chats.find((x) => x.id === S.thread); return (c.blocked ? `<p class="t-meta">${st('blocked', 'blocked 25 min on your answer')}</p>` : '') + K.chat(c) + (c.blocked ? `<div style="margin-top:8px"><button class="btn primary" data-act="answer">Send as the answer</button></div>` : `<div style="margin-top:8px"><button class="btn">${glyph('send', 'sm')}Send</button></div>`) })()}`
+  return tabs + `<div class="wb">${body}</div>`
+}
+
+// ---------- Hearth ----------
+function hearth() {
+  const sess = [
+    { id: null, role: 'coder', item: 'AT-14 Staging bucket', k: S.said.k5 ? 'running' : 'blocked', last: S.said.k5 ? 'resumed with your answer' : 'asked for the bucket name', ago: S.said.k5 ? 0 : 25 },
+    { id: 't-test-at15', role: 'test-author', item: 'AT-15 Link revocation', k: 'running', last: 'wrote tests/revoke.rs', ago: 2 },
+    { id: 't-coder-at11', role: 'coder', item: 'AT-11 Download receipts', k: 'running', last: 'nextest: 41 passed', ago: 6 },
+    { id: null, role: 'reviewer', item: 'AT-9 Audit log', k: 'running', last: 'read 07_review.md', ago: 11 },
+    { id: 't-pilot', role: 'you', item: 'your shell', k: 'idle', last: 'anvil law check: 1 diagnostic', ago: 4 },
+  ]
+  const t = A.terminals.find((x) => x.id === S.hearth)
+  return `<div class="coals"><span class="lbl">HEARTH</span>${sess.map((s) => `<button class="coal" style="--heat:${Math.max(0.04, 0.32 - s.ago * 0.012).toFixed(2)}" data-coal="${s.id || ''}" aria-pressed="${S.hearth && S.hearth === s.id}">${st(s.k, s.k === 'idle' ? 'idle' : s.k === 'blocked' ? 'blocked' : 'working')}<span class="r">${esc(s.role)}</span><span class="l">${esc(s.item)} · ${esc(s.last)}${s.ago ? ' · ' + s.ago + ' min' : ' · now'}</span></button>`).join('')}
+    <button class="btn quiet" data-coal="close" style="margin-left:auto">${S.hearth ? 'Bank the fire' : 'Open terminals'}</button></div>
+    <div class="fire">${t ? K.term(t) + K.term(A.terminals.find((x) => x.id === 't-pilot')) : S.hearth === '' ? '<p class="t-meta">This session has no terminal output in the fixture.</p>' : ''}</div>`
+}
+
+// ---------- Render, events ----------
+const VIEWS = { pilot: viewPilot, review: viewReview, law: viewLaw, pulls: viewPulls, agenda: viewAgenda, knowledge: viewKnowledge }
+function render() {
+  $('lintel').innerHTML = lintel(); $('pillar').innerHTML = pillar(); $('inner').innerHTML = VIEWS[S.view](); $('wall').innerHTML = wall()
+  $('hearth').innerHTML = hearth(); $('hearth').classList.toggle('closed', S.hearth === null)
+  document.querySelectorAll('.pl').forEach((b) => b.toggleAttribute('aria-current', b.dataset.go === S.view || (b.dataset.go === 'terminals' && S.hearth !== null && false)))
+  S.fresh = false; S.struck = false; S.vfresh = false
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-go],[data-ask],[data-act],[data-pr],[data-dec],[data-verb],[data-undo],[data-rule],[data-x],[data-pull],[data-goreview],[data-apply],[data-dismiss],[data-node],[data-wall],[data-thread],[data-coal],[data-wallclose]')
+  if (!t) return
+  const d = t.dataset
+  if (d.go) { if (d.go === 'terminals') { S.hearth = S.hearth ?? 't-coder-at11' } else S.view = d.go; $('hall').scrollTop = 0 }
+  if (d.ask) { S.ask = d.ask; S.fresh = true; $('hall').scrollTop = 0 }
+  if (d.act) {
+    const k = A.asks.find((x) => x.id === S.ask)
+    if (d.act === 'open') { S.view = 'review'; S.pr = k.object.id; S.dec = S.pr === 33 ? 'unexpl' : 'd-subsets' }
+    else if (d.act === 'answer') { S.said.k5 = 'answered'; S.wall = 'ask'; say('coder AT-14 unblocked by your answer') }
+    else if (d.act === 'accept' || d.act === 'reject') { S.said[S.ask] = d.act; say(`${k.title}: ${d.act}ed. Touch ID would be asked here.`); S.ask = null }
+    else if (d.act === 'ask') { S.wall = 'speak'; S.thread = 'c-spec' }
+    else if (d.act === 'redirect') { S.wall = 'speak'; S.thread = 'c-coder14' }
+  }
+  if (d.pr) { S.pr = +d.pr; S.dec = S.pr === 33 ? 'unexpl' : 'd-subsets' }
+  if (d.dec) S.dec = d.dec
+  if (d.verb === 'accept') { S.said[S.dec] = 'Accepted by you'; S.struck = true; say('Decision accepted') }
+  if (d.verb === 'reject' || d.verb === 'ask') {
+    $('mark').innerHTML = `<input maxlength="200" aria-label="${d.verb === 'reject' ? 'Reason' : 'Question'}" placeholder="${d.verb === 'reject' ? 'Why, in one line (200 characters)' : 'Your question to the agent'}"><button class="btn ${d.verb === 'reject' ? 'risky' : 'primary'}" data-verb="${d.verb}-send">${d.verb === 'reject' ? 'Reject' : 'Send'}</button>`
+    $('mark').querySelector('input').focus(); return
+  }
+  if (d.verb === 'reject-send') S.said[S.dec] = 'Rejected by you'
+  if (d.verb === 'ask-send') S.said[S.dec] = 'Question sent'
+  if (d.undo) delete S.said[d.undo]
+  if (d.rule) S.rule = d.rule
+  if (d.x === 'edit') S.edit = !S.edit
+  if (d.x === 'spec') S.spec = !S.spec
+  if (d.x === 'discard') { S.edit = false; say('Draft restored') }
+  if (d.x === 'check') { $('lawmsg').textContent = 'Checked: 1 diagnostic, line 12. Nothing written.'; return }
+  if (d.x === 'save') { $('lawmsg').textContent = 'Saving is a pilot write: the Touch ID window opens, then the file is written to atlas/at-12-grace against base a41c9e0. Nothing goes to main.'; return }
+  if (d.x === 'verify') { S.view = 'law'; S.verified = true; S.vfresh = true; say('TMP-01 verified: 10 of 10 activations') }
+  if (d.x === 'revision') { S.view = 'pilot'; S.ask = 'k1'; S.fresh = true; say('New revision of REF-01 arrived') }
+  if (d.pull) S.prOpen = S.prOpen === +d.pull ? null : +d.pull
+  if (d.goreview) { S.view = 'review'; S.pr = +d.goreview; S.dec = S.pr === 33 ? 'unexpl' : 'd-subsets' }
+  if (d.apply) { S.applied.add(d.apply); say('Applied: ' + A.agenda.proposals.find((o) => o.id === d.apply).act) }
+  if (d.dismiss) S.dismissed.add(d.dismiss)
+  if (d.node) S.node = d.node
+  if (d.wall) { S.wall = d.wall; $('wall').classList.add('open') }
+  if (d.thread) S.thread = d.thread
+  if (d.wallclose) { $('wall').classList.remove('open'); return }
+  if (d.coal !== undefined) S.hearth = d.coal === 'close' ? (S.hearth === null ? 't-coder-at11' : null) : d.coal
+  e.preventDefault(); render()
+})
+document.addEventListener('input', (e) => { if (e.target.id === 'kq') { S.q = e.target.value; const pos = e.target.selectionStart; render(); const f = $('kq'); f.focus(); f.setSelectionRange(pos, pos) } })
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('input,textarea')) { if (e.key === 'Escape') e.target.blur(); return }
+  if (e.key === '/' || e.key === '?') { e.preventDefault(); S.wall = 'ask'; render(); $('wall').classList.add('open'); $('wall').querySelector('input')?.focus() }
+  if (e.key === '`') { S.hearth = S.hearth === null ? 't-coder-at11' : null; render() }
+  if ((e.key === 'j' || e.key === 'k') && S.view === 'pilot') { const ids = A.asks.filter((x) => !S.said[x.id]).map((x) => x.id), i = Math.max(0, ids.indexOf(S.ask)); S.ask = ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === 'j' ? 1 : -1)))]; S.fresh = true; render() }
+  if (e.key === 'a' && S.view === 'review' && S.dec !== 'unexpl') { S.said[S.dec] = 'Accepted by you'; S.struck = true; render() }
+})
+if (q.get('pr')) { S.pr = +q.get('pr'); S.dec = S.pr === 33 ? 'unexpl' : 'd-subsets' }
+if (q.get('view') === 'chat') S.wall = 'speak'
+render()
+if (q.get('ask')) { S.wall = 'ask'; render(); $('wall').classList.add('open') }
+K.bar('<button class="btn" data-x="revision">New revision arrives</button><button class="btn" data-x="verify">Verify finishes</button>')
+}
+</script>
+</body>
+</html>

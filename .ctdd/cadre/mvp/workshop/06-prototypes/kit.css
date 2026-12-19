@@ -1,39 +1,74 @@
-/* Shared primitives of the prototypes: palette roles from docs/brand/palette.css, registers, hallmarks, motion. */
+/* Shared primitives of the prototypes, v2: palette roles (docs/brand/palette.css), materials, type, runes, seals, .law, terminals, chat. 05-design-system.md */
+@font-face { font-family: Cinzel; src: url(fonts/cinzel-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap }
+@font-face { font-family: Cinzel; src: url(fonts/cinzel-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap }
+@font-face { font-family: Alegreya; src: url(fonts/alegreya-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap }
+@font-face { font-family: Alegreya; src: url(fonts/alegreya-latin-400-italic.woff2) format('woff2'); font-weight: 400; font-style: italic; font-display: swap }
+@font-face { font-family: Alegreya; src: url(fonts/alegreya-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap }
+@font-face { font-family: 'Alegreya Sans'; src: url(fonts/alegreya-sans-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap }
+@font-face { font-family: 'Alegreya Sans'; src: url(fonts/alegreya-sans-latin-400-italic.woff2) format('woff2'); font-weight: 400; font-style: italic; font-display: swap }
+@font-face { font-family: 'Alegreya Sans'; src: url(fonts/alegreya-sans-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap }
+@font-face { font-family: 'Alegreya Sans SC'; src: url(fonts/alegreya-sans-sc-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap }
+@font-face { font-family: 'JetBrains Mono'; src: url(fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap }
+@font-face { font-family: 'JetBrains Mono'; src: url(fonts/jetbrains-mono-latin-400-italic.woff2) format('woff2'); font-weight: 400; font-style: italic; font-display: swap }
+
+/* Roles: frozen values. Materials (bronze, gold, verdigris, stone) are never a button and never a status. */
 html[data-theme=parchment] {
   color-scheme: light;
   --bg: #FAF8F4; --surface: #FFFFFF; --sidebar: #F2ECE3; --hover: #F2ECE3; --track: #E2DBD2; --border: #E2DBD2; --border-strong: #C9C3BA;
   --card-edge: #8C6D3F; --text: #1A222A; --text-secondary: #524C45; --logo: #1A222A; --action: #24476C; --action-hover: #192F47;
-  --focus-ring: #97BBE3; --on-action: #FAF7F0; --nav-active-bg: #DCE9F9; --attention: #8F5A06; --error: #A8121B; --success: #2C6410;
-  --shadow-1: 0 1px 2px rgba(92,74,40,.20),0 3px 8px rgba(92,74,40,.14);
-  --rule: #E2DBD2; --rule-under: #FFFFFF; --hallmark: #8C6D3F; --diff-old: #A8121B14; --diff-new: #2C641014; --glow: #D4AF6A;
+  --focus-ring: #97BBE3; --on-action: #FAF7F0; --nav-active-bg: #DCE9F9; --nav-active-bar: #24476C; --attention: #8F5A06; --error: #A8121B; --success: #2C6410;
+  --shadow-1: 0 1px 2px rgba(92,74,40,.20),0 3px 8px rgba(92,74,40,.14); --shadow-2: 0 3px 6px rgba(92,74,40,.20),0 10px 24px rgba(92,74,40,.24);
+  --rule: #E2DBD2; --rule-under: #FFFFFF; --diff-old: #A8121B14; --diff-new: #2C641014; --glow: #D4AF6A;
+  --bronze: #8C6D3F; --bronze-ink: #6D4F20; --gold: #D4AF6A; --inlay: #B79667; --verdigris: #4A7068; --verdigris-ink: #3D5F58;
+  --stone: #ECE5D9; --stone-deep: #DDD3C3;
 }
 html[data-theme=forge] {
   color-scheme: dark;
   --bg: #0D1B2A; --surface: #15263A; --sidebar: #0B1724; --hover: #22344A; --track: #2A3D55; --border: #2A3D55; --border-strong: #444E59;
   --card-edge: #D4AF6A; --text: #F4F1EA; --text-secondary: #BAC5D2; --logo: #D4AF6A; --action: #97BBE3; --action-hover: #BFD7F2;
-  --focus-ring: #315D8C; --on-action: #0D1B2A; --nav-active-bg: #7A5E2E; --attention: #F0CC85; --error: #F2ABAE; --success: #B8DBA6;
-  --shadow-1: 0 2px 4px rgba(0,4,10,.70),0 4px 10px rgba(0,4,10,.50);
-  --rule: #2A3D55; --rule-under: #08121D; --hallmark: #D4AF6A; --diff-old: #F2ABAE1F; --diff-new: #B8DBA61F; --glow: #F0CC85;
+  --focus-ring: #315D8C; --on-action: #0D1B2A; --nav-active-bg: #7A5E2E; --nav-active-bar: #D4AF6A; --attention: #F0CC85; --error: #F2ABAE; --success: #B8DBA6;
+  --shadow-1: 0 2px 4px rgba(0,4,10,.70),0 4px 10px rgba(0,4,10,.50); --shadow-2: 0 4px 8px rgba(0,4,10,.75),0 12px 28px rgba(0,4,10,.70);
+  --rule: #2A3D55; --rule-under: #08121D; --diff-old: #F2ABAE1F; --diff-new: #B8DBA61F; --glow: #F0CC85;
+  --bronze: #8C6D3F; --bronze-ink: #D4AF6A; --gold: #D4AF6A; --inlay: #A18153; --verdigris: #4A7068; --verdigris-ink: #8FB9AF;
+  --stone: #102032; --stone-deep: #0A1622;
 }
 :root {
-  --ui: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --read: 'Source Serif 4', 'Iowan Old Style', Charter, 'Palatino Linotype', Georgia, serif;
-  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --display: Cinzel, 'Trajan Pro', Georgia, serif;
+  --read: Alegreya, 'Iowan Old Style', Georgia, serif;
+  --ui: 'Alegreya Sans', 'Gill Sans', ui-sans-serif, system-ui, sans-serif;
+  --sc: 'Alegreya Sans SC', 'Alegreya Sans', sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  /* Textures: fine grain, large mottling (patina, stone), cracks. SVG turbulence, no image file. */
+  --tx-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --tx-mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='600'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .29 0 0 0 0 .44 0 0 0 0 .41 1.6 0 0 0 -.62'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+  --tx-stone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045' numOctaves='5' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 .7'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E");
+  --tx-vellum: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='640'%3E%3Cfilter id='v'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='4' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .42 0 0 0 0 .25 .65 0 0 0 -.3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23v)'/%3E%3C/svg%3E");
+  --tx-fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.02 .6' numOctaves='2' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .35 0 0 0 0 .2 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+  --tx-crack: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='60' viewBox='0 0 120 60'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M120 6 L98 11 L90 7 L74 15 L66 12 L52 22 M90 7 L86 0 M74 15 L77 27 L70 34 M66 12 L58 4' stroke='%23000' stroke-opacity='.55' stroke-width='1.1'/%3E%3Cpath d='M120 7 L98 12 L90 8 L74 16 L66 13 L52 23 M74 16 L77 28 L70 35' stroke='%23fff' stroke-opacity='.16' stroke-width='.8'/%3E%3C/g%3E%3C/svg%3E");
 }
 * { box-sizing: border-box }
-body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--ui); font-feature-settings: "tnum", "cv11"; -webkit-font-smoothing: antialiased }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--ui); font-feature-settings: "lnum", "tnum"; -webkit-font-smoothing: antialiased }
 b, strong { font-weight: 500 }
-a { color: var(--action) }
-button { font: inherit; color: inherit }
+a { color: var(--action); text-underline-offset: 2px }
+button, input, textarea { font: inherit; color: inherit }
 :where(button, a, [tabindex], input, textarea, select):focus-visible { outline: 2px solid var(--action); outline-offset: 2px }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
 .soft { color: var(--text-secondary) }
 .mono { font-family: var(--mono); font-size: 12.5px }
-.read { font-family: var(--read); font-size: 16.5px; line-height: 1.55 }
-.smallcaps { font-family: var(--read); font-variant: small-caps; letter-spacing: .06em; font-size: 13px; color: var(--text-secondary) }
-.engraved { border: 0; height: 3px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--rule-under); margin: 18px 0 }
-.hair { border-top: 1px solid var(--rule) }
-.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; font-size: 13px }
+
+/* Hierarchy: one hero per screen, then lead, body, meta, fine. 05 "Hierarchy" */
+.t-hero { font: 400 30px/1.15 var(--read); letter-spacing: -.005em; margin: 0 }
+.t-title { font: 400 21px/1.25 var(--read); margin: 0 }
+.t-lead { font: 400 17px/1.5 var(--read) }
+.t-meta { font: 13.5px/1.4 var(--ui); color: var(--text-secondary) }
+.t-fine { font: 12.5px/1.35 var(--ui); color: var(--text-secondary) }
+.read { font-family: var(--read); font-size: 17px; line-height: 1.55 }
+.runhead { font: 500 11.5px/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--bronze-ink) }
+.sc { font-family: var(--sc); letter-spacing: .04em }
+.carved { font-family: var(--display); color: var(--bronze-ink); text-shadow: 0 1px 0 var(--rule-under), 0 -1px 0 rgba(0,0,0,.35) }
+
+/* Controls */
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; font: 500 14px var(--ui) }
 .btn:hover { background: var(--hover) }
 .btn.primary { background: var(--action); color: var(--on-action); border-color: var(--action) }
 .btn.primary:hover { background: var(--action-hover) }
@@ -43,22 +78,53 @@ button { font: inherit; color: inherit }
 kbd { font: 11px var(--mono); border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--text-secondary) }
 .g { width: 16px; height: 16px; flex: none; vertical-align: -3px }
 .g.sm { width: 13px; height: 13px; vertical-align: -2px }
+.g.lg { width: 22px; height: 22px }
 
-/* Registers: fact, intent, reading, unknown (04, "Facts, intents, readings, unknowns") */
-.stmt { display: flex; gap: 8px; align-items: baseline }
-.stmt .reg { flex: none; display: inline-flex; align-items: center; gap: 4px; font: 11px/1 var(--ui); color: var(--text-secondary); min-width: 84px; white-space: nowrap }
+/* Runes: states. Always followed by a word (never a rune alone). 05 "Runes" */
+.rn { width: 10px; height: 14px; flex: none; vertical-align: -2px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: square; stroke-linejoin: miter }
+.rn.lg { width: 14px; height: 19px }
+.st { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font: 13.5px/1.2 var(--ui) }
+.st.need { color: var(--attention) } .st.bad { color: var(--error) } .st.good { color: var(--success) } .st.calm { color: var(--text-secondary) } .st.on { color: var(--text) }
+
+/* Registers: fact, intent, Anvil's reading, unknown */
+.stmt { display: flex; gap: 10px; align-items: baseline }
+.stmt .reg { flex: none; display: inline-flex; align-items: center; gap: 5px; font: 12px/1 var(--ui); color: var(--text-secondary); min-width: 88px; white-space: nowrap }
+.stmt .t { font-family: var(--read); font-size: 16.5px; line-height: 1.45 }
 .stmt.reading .t { font-style: italic }
 .stmt.intent .t::before { content: '“' } .stmt.intent .t::after { content: '”' }
-.stmt .by { display: block; font: 12px var(--ui); color: var(--text-secondary); font-style: normal }
-.stmt.unknown .t { color: var(--text) }
+.stmt .by { display: block; font: 12.5px var(--ui); color: var(--text-secondary); font-style: normal }
+.stmt.compact .t { font-size: 15px }
 
-/* Hallmarks: struck, unstruck, broken, tarnished (05, "Glyphs") */
-.hm { display: inline-flex; align-items: center; gap: 6px; font: 12px/1 var(--ui); white-space: nowrap }
-.hm .stamp { display: inline-grid; place-items: center; min-width: 22px; height: 18px; padding: 0 4px; border: 1.5px solid var(--hallmark); border-radius: 5px 5px 9px 9px; font: 600 10px/1 var(--mono); color: var(--text) }
-.hm.unstruck .stamp { border-style: dashed; border-color: var(--border-strong); color: var(--text-secondary) }
-.hm.broken .stamp { border-color: var(--error); color: var(--error); background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--error) 18%, transparent) 5px 6px) }
-.hm.tarnished .stamp { border-color: var(--border-strong); color: var(--text-secondary); border-style: double; border-width: 3px }
-.hm .w { color: var(--text) } .hm .s { color: var(--text-secondary) }
+/* Seals (ex hallmarks): a stamped cartouche with the result's rune and the engine letter */
+.seal { display: inline-flex; align-items: center; gap: 7px; font: 13.5px/1.2 var(--ui); white-space: nowrap }
+.seal .stamp { position: relative; display: inline-grid; place-items: center; width: 24px; height: 26px; border: 1.5px solid var(--bronze); border-radius: 3px 3px 12px 12px; color: var(--text) }
+.seal .stamp i { position: absolute; top: -6px; right: -7px; font: 500 9px/1 var(--display); font-style: normal; color: var(--bronze-ink); background: var(--bg); padding: 0 1px }
+.seal.struck .stamp { color: var(--success) }
+.seal.unstruck .stamp { border-style: dashed; border-color: var(--border-strong); color: var(--text-secondary) }
+.seal.broken .stamp { border-color: var(--error); color: var(--error) }
+.seal.tarnished .stamp { border-color: var(--border-strong); color: var(--text-secondary); border-style: double; border-width: 3px }
+.seal .w { color: var(--text) } .seal .s { color: var(--text-secondary); font-size: 12.5px }
+html[data-orn="2"] .seal.struck .stamp, html[data-orn="3"] .seal.struck .stamp { background: var(--tx-mottle), linear-gradient(160deg, color-mix(in srgb, var(--bronze) 22%, transparent), transparent); background-size: 300px, auto }
+html[data-orn="3"] .seal.broken .stamp::after { content: ''; position: absolute; inset: 0; background: var(--tx-crack) right top / 60px 30px no-repeat; border-radius: inherit }
+
+/* Materials and ornament. html[data-orn]: 0 none, 1 inlaid rules, 2 plates and knots, 3 textures and cracks. */
+.vine { display: flex; align-items: center; gap: 10px; color: var(--inlay); margin: 18px 0 }
+.vine::before, .vine::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--inlay) 18%, var(--inlay) 82%, transparent) }
+.vine svg { width: 120px; height: 18px; flex: none }
+html[data-orn="0"] .vine svg { display: none }
+html[data-orn="0"] .vine::before, html[data-orn="0"] .vine::after { background: var(--rule) }
+.plate { position: relative; color: #E8CF97; border: 1px solid #6D4F20; border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255,236,190,.28), inset 0 -1px 0 rgba(0,0,0,.45), 0 1px 2px rgba(0,0,0,.35);
+  background: linear-gradient(165deg, #5B4426, #3A2B17 55%, #2C2112) }
+html[data-orn="2"] .plate, html[data-orn="3"] .plate { background: var(--tx-mottle), var(--tx-grain), linear-gradient(165deg, #5B4426, #3A2B17 55%, #2C2112); background-size: 360px, 180px, auto }
+html[data-orn="0"] .plate, html[data-orn="1"] .plate { color: var(--text); background: var(--sidebar); border-color: var(--border-strong); box-shadow: none }
+html[data-orn="3"] .cracked::after { content: ''; position: absolute; right: 0; top: 0; width: 120px; height: 60px; background: var(--tx-crack) no-repeat; pointer-events: none; opacity: .9 }
+.stone { position: relative; background-color: var(--stone) }
+html[data-orn="3"][data-theme=forge] .stone, html[data-orn="2"][data-theme=forge] .stone { background-image: var(--tx-stone), var(--tx-grain); background-size: 520px, 220px; background-blend-mode: soft-light, normal }
+html[data-orn="3"][data-theme=parchment] .stone, html[data-orn="2"][data-theme=parchment] .stone { background-image: var(--tx-vellum), var(--tx-fibre); background-size: 640px, 260px }
+.knots { position: relative }
+.knots > .kn { position: absolute; width: 22px; height: 22px; color: var(--inlay); pointer-events: none }
+.knots > .kn.tl { top: -1px; left: -1px } .knots > .kn.tr { top: -1px; right: -1px; transform: scaleX(-1) } .knots > .kn.bl { bottom: -1px; left: -1px; transform: scaleY(-1) } .knots > .kn.br { bottom: -1px; right: -1px; transform: scale(-1) }
+html[data-orn="0"] .knots > .kn, html[data-orn="1"] .knots > .kn { display: none }
 
 /* Code excerpts */
 .code { font: 12.5px/1.6 var(--mono); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; overflow: auto }
@@ -67,27 +133,71 @@ kbd { font: 11px var(--mono); border: 1px solid var(--border-strong); border-bot
 .code .sg { color: var(--text-secondary); user-select: none }
 .code .del { background: var(--diff-old) } .code .add { background: var(--diff-new) }
 .code .ctx .tx { color: var(--text-secondary) }
-.code .hit { box-shadow: inset 3px 0 0 var(--hallmark) }
-.code .more { display: block; width: 100%; text-align: left; padding: 2px 62px; border: 0; background: var(--hover); color: var(--action); font: 11.5px var(--ui); cursor: pointer }
-.code .head { padding: 6px 10px; border-bottom: 1px solid var(--rule); font: 12px var(--ui); color: var(--text-secondary); display: flex; gap: 8px; justify-content: space-between }
+.code .hit { box-shadow: inset 3px 0 0 var(--bronze) }
+.code .more { display: block; width: 100%; text-align: left; padding: 2px 62px; border: 0; background: var(--hover); color: var(--action); font: 12px var(--ui); cursor: pointer }
+.code .head { padding: 6px 10px; border-bottom: 1px solid var(--rule); font: 12.5px var(--ui); color: var(--text-secondary); display: flex; gap: 8px; justify-content: space-between }
 
-/* .law tokens */
-.k { color: var(--action) } .id { color: var(--hallmark); font-weight: 600 } .ti { color: var(--text) } .tm { color: var(--text) } .op { color: var(--text-secondary) } .cm { color: var(--text-secondary); font-style: italic } .lt { color: var(--success) }
-html[data-theme=parchment] .id { color: #6D4F20 }
-.squig { text-decoration: underline wavy var(--error); text-underline-offset: 3px }
+/* .law v2: colour marks structure only. Declarations bronze, clauses verdigris, titles as prose, logic and backslashes recede. */
+.law { font: 13px/1.75 var(--mono); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; overflow: auto; padding: 6px 0 }
+.law .row { display: grid; grid-template-columns: 30px 18px 38px minmax(0, 1fr); align-items: baseline; white-space: pre; min-height: 22.75px }
+.law .row.sel { background: color-mix(in srgb, var(--verdigris) 10%, transparent) }
+.law .row.chg { background: var(--diff-new) }
+.law .gut { align-self: center; display: flex; justify-content: center }
+.law .gut .seal .stamp { width: 16px; height: 18px; border-width: 1.2px } .law .gut .seal .stamp i { display: none } .law .gut .seal .rn { width: 8px; height: 11px }
+.law .br { align-self: stretch; margin-left: 8px; border-left: 1.5px solid transparent }
+.law .br.in { border-left-color: var(--inlay) } .law .br.top { margin-top: 9px; border-top: 1.5px solid var(--inlay) } .law .br.end { margin-bottom: 9px; border-bottom: 1.5px solid var(--inlay) }
+.law .n { text-align: right; padding-right: 12px; color: var(--text-secondary); opacity: .7; user-select: none; font-size: 11.5px }
+.l-bs { opacity: .38 }
+.l-decl { color: var(--bronze-ink) }
+.l-clause { color: var(--verdigris-ink) }
+.l-lead { display: inline-block; min-width: 9ch }
+.l-logic { color: var(--text-secondary) }
+.l-id { font-family: var(--display); font-size: 11.5px; letter-spacing: .06em; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--bronze); color: var(--bronze-ink) }
+.l-title { font: italic 15px/1 var(--read); color: var(--text) }
+.l-path { color: var(--text) } .l-dot { color: var(--text-secondary) }
+.l-lit { font-style: italic; color: var(--text) }
+.l-op { color: var(--text-secondary) }
+.l-cm { font: italic 14px var(--read); color: var(--text-secondary) }
+.l-bad { text-decoration: underline wavy var(--error); text-underline-offset: 4px; text-decoration-thickness: 1.2px }
+.law .diag { grid-column: 4; white-space: normal; font: 13px var(--ui); color: var(--error); display: flex; gap: 6px; align-items: center; padding: 1px 0 6px }
+
+/* Terminals: always dark iron, both themes */
+.term { background: #08121D; color: #D8DEE6; border: 1px solid #22344A; border-radius: 6px; font: 12.5px/1.6 var(--mono); overflow: hidden }
+.term .th { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: #0B1724; border-bottom: 1px solid #22344A; font: 13px var(--ui); color: #BAC5D2 }
+.term .th b { color: #F4F1EA; font-weight: 500 }
+.term pre { margin: 0; padding: 8px 12px; white-space: pre-wrap; overflow: auto }
+.term .cmd { color: #F4F1EA } .term .out { color: #98A3AF } .term .err { color: #F2ABAE } .term .agent { color: #8FB9AF; font-family: var(--ui); font-size: 13.5px }
+.term .st.on { color: #F4F1EA } .term .st.calm { color: #98A3AF } .term .st.need { color: #F0CC85 } .term .st.bad { color: #F2ABAE } .term .st.good { color: #B8DBA6 }
+.term .cursor { display: inline-block; width: 7px; height: 14px; background: #D4AF6A; vertical-align: -2px }
+
+/* Chat with an agent */
+.chat { display: grid; gap: 10px }
+.msg { display: grid; gap: 2px; max-width: 92% }
+.msg .who { font: 12px var(--ui); color: var(--text-secondary) }
+.msg .tx { font: 15px/1.45 var(--read); padding: 8px 11px; border-radius: 8px; background: var(--surface); border: 1px solid var(--rule) }
+.msg.pilot { justify-self: end } .msg.pilot .tx { background: color-mix(in srgb, var(--action) 10%, var(--surface)); border-color: color-mix(in srgb, var(--action) 25%, transparent) }
+.chip { display: inline-flex; gap: 5px; align-items: center; font: 12.5px var(--ui); border: 1px solid var(--border-strong); border-radius: 12px; padding: 1px 8px; background: var(--surface); color: var(--text-secondary) }
+.compose { display: grid; gap: 6px }
+.compose textarea, .field { width: 100%; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); padding: 7px 9px; font: 15px var(--read) }
+.compose textarea { min-height: 58px; resize: vertical }
+
+/* Ask Anvil: the general agent about the focused screen */
+.ask .q { font: 500 15px var(--read) }
+.ask .a { font: italic 15.5px/1.5 var(--read); margin: 6px 0 }
+.ask .cites { display: flex; flex-wrap: wrap; gap: 5px }
 
 /* Motion catalogue (05). Still equivalents are in the markup; html.no-anim and reduced motion stop everything. */
-@keyframes quench { 0% { box-shadow: 0 0 0 3px var(--glow); background: color-mix(in srgb, var(--glow) 35%, transparent) } 100% { box-shadow: 0 0 0 0 transparent; background: transparent } }
-@keyframes strike { 0% { transform: scale(1.18) } 70% { transform: scale(.97) } 100% { transform: scale(1) } }
+@keyframes quench { 0% { box-shadow: 0 0 0 3px var(--glow); background-color: color-mix(in srgb, var(--glow) 35%, transparent) } 100% { box-shadow: 0 0 0 0 transparent } }
+@keyframes strike { 0% { transform: scale(1.25) rotate(-4deg) } 60% { transform: scale(.95) } 100% { transform: none } }
 @keyframes slidein { from { transform: translateY(-6px); opacity: 0 } to { transform: none; opacity: 1 } }
 @keyframes draw { from { stroke-dashoffset: 120 } to { stroke-dashoffset: 0 } }
-.quench { animation: quench .7s ease-out 1 }
-.strike .stamp { animation: strike .35s ease-out 1 }
+.quench { animation: quench .8s ease-out 1 }
+.strike .stamp { animation: strike .4s ease-out 1 }
 .slidein { animation: slidein .18s ease-out 1 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 html.no-anim *, html.no-anim *::before, html.no-anim *::after { animation: none !important; transition: none !important }
 
-/* Prototype chrome: switches common to the three directions */
-.proto-bar { position: fixed; right: 12px; bottom: 12px; z-index: 50; display: flex; gap: 6px; padding: 6px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-1); font-size: 12px; align-items: center }
-.proto-bar .btn { height: 26px; padding: 0 8px; font-size: 12px }
-.proto-note { font-size: 11px; color: var(--text-secondary); padding: 0 4px }
+/* Prototype chrome */
+.proto-bar { position: fixed; right: 12px; bottom: 12px; z-index: 50; display: flex; gap: 6px; padding: 6px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-1); font-size: 12px; align-items: center; flex-wrap: wrap; max-width: calc(100vw - 24px) }
+.proto-bar .btn { height: 26px; padding: 0 8px; font-size: 12.5px }
+.proto-note { font-size: 11.5px; color: var(--text-secondary); padding: 0 4px }

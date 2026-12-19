@@ -6,39 +6,53 @@
 
 | File | Role |
 |---|---|
-| `fixtures.js` | One data set for all directions: asks, sessions, three reports in B's contract-v1 vocabulary, the `sharing.law` draft with a diagnostic, rule verdicts, the Bench rows |
-| `kit.css`, `kit.js` | Shared roles for Parchment and Forge, registers, hallmarks, excerpts, `.law` highlighting with the compiler's 45 keywords, motion and its still equivalents, the prototype bar |
+| `fixtures.js` | One data set for every direction: asks, sessions, three reports in B's contract-v1 vocabulary, the `sharing.law` draft with a diagnostic, verdicts, Bench rows; round 2 adds the agenda and load, eight pull requests with their checks, knowledge entries and links, three terminals, two agent threads and the Ask Anvil answers per place |
+| `kit.css`, `kit.js` | The shared visual language: Parchment and Forge roles plus material tokens, the type scale, runes for states and registers, constellation glyphs for places, seals, `.law` highlighting v2, terminals, talk, Ask panel, ornament levels, motion and its still equivalents, the prototype bar |
+| `specimen.html` | Every element of the kit on one page, at ornament 3 |
+| `fonts/` | Cinzel, Alegreya, Alegreya Sans (and SC), JetBrains Mono, woff2, 248 KB, with `OFL.txt` |
 | `a-folio.html` | Direction A, Folio |
 | `b-workbench.html` | Direction B, Workbench |
 | `c-bench.html` | Direction C, Bench |
-| `captures/` | Screenshots at 1440×900 in both themes and at 390×844 |
+| `d-relic.html` | Direction D, Relic (the free direction) |
+| `captures/` | Each direction: eight views at 1440×900 in its default theme, Needs you and Laws in the other theme, Ask Anvil open, Needs you at 390×844 |
 
-URL parameters: `?view=pilot|review|law`, `?theme=forge|parchment`, `?still=1` (no motion). B also takes `&pr=33` and `&layer=behaviour`.
+URL parameters, same for all four: `?view=pilot|review|law|pulls|agenda|knowledge|terminals|chat`, `&ask=1` (Ask Anvil open), `&theme=forge|parchment`, `&orn=0|1|2|3`, `&still=1` (no motion).
 
-## The three directions
+## Round 2: what changed (pilot feedback, 2026-12-19)
 
-Same data, same registers and hallmarks. They differ in organisation and interaction.
+The pilot found round 1 generic ("AI made"), without the ancient-forge and high-fantasy inspiration of the logo, and missing modules. Round 2:
 
-| | A · Folio | B · Workbench | C · Bench |
-|---|---|---|---|
-| **Metaphor** | A register read at a desk | An instrument at a workbench | A test bench |
-| **Leads with** | Reading: the PR as a brief, the law as facing pages | Triage: queue, object, inspector, all at once | Behaviour: consequences, situations, comparisons |
-| **Layout** | One reading column, margin notes, no sidebar | Three panes: queue, frame with layers, inspector | Full-width bands, drawers, SVG axes and matrices |
-| **Default theme** | Parchment | Forge | Forge |
-| **Ornament** | Medium: serif, small caps, engraved rules, folio numbers | Low: hairlines, keys, gutter hallmarks | Low: axes, ticks, tabular figures |
-| **Moves by** | Scrolling and a table of contents | Keyboard: j/k, 1–4 for depth, a/r/c verbs | Questions: what needs me, what changed, what holds |
-| **Best at** | Understanding a decision and its grounds; reading a law in words | Many asks a day; never losing the place; an engineer reaching the source | Showing what changes for a user; spotting a lost guarantee (#476's pairs, #33's truth table) |
-| **Weak at** | Volume: twelve asks become a long page; slower to act | Dense; a business reader sees an IDE first | Needs data that rarely exists: pair matrices and truth tables are hand-made here, an engine cannot draw them for every decision |
-| **Engine risk** | Low: text and excerpts that B already plans | Low: same | High: each comparison needs a typed `situations` payload (B-C5) or A-C7 evaluation |
+- **Identity from the logo**: runes for every state, constellations for places, Cinzel capitals, a calligraphic reading face, patinated bronze plates, stone and vellum, knot corners, vines, cracks on the brand and on broken seals. All behind an **ornament level** (0–3) the pilot can turn down.
+- **An information hierarchy**: one hero per screen, a lead sentence that says why, then evidence; six type steps used the same way everywhere.
+- **`.law` highlighting rewritten**: keywords in an aligned column, logic dimmed, rule titles as prose, a bracket and a seal per rule, diagnostics as a wavy underline and a note.
+- **The missing modules**, in every direction: pull requests with state, checks, queue and gate; agenda with the day, load against capacity, proposals and the week; knowledge search with links; terminals; talk with agent sessions; Ask Anvil about the screen in focus.
 
-## Recommendation: a hybrid (C-AR-7)
+## The four directions
 
-- **B's workbench as the frame** for the Watch and Review. Triage volume is the daily load, and the frame keeps the place while depth changes.
-- **A's folio for reading.** The decision Gist, the documents, the Register and the law's Reading pane use the serif reading face, margin evidence and folio ids. Reading is where the forge-and-library identity pays, not the chrome.
-- **C's comparisons as Behaviour-layer views, only when data supports them.** The Bench table is the MVP: executed tests and compiler boundary examples, with provenance on each side. A pair matrix, truth table or value axis appears when B ships `situations` (B-C5); otherwise the layer says "no behaviour example".
+Same data and kit. They differ in metaphor, organisation and how much material shows.
 
-What the hybrid drops: A's single column for the Watch, C's consequence columns as a default (the "if you refuse" text is model reading and would make every row long), and C as a separate place.
+| | A · Folio | B · Workbench | C · Bench | D · Relic |
+|---|---|---|---|---|
+| **Metaphor** | An elven library: Anvil as a great register | A dwarven smithy: every tool on its hook | An assay office: scales, gauges, touchstones | A drowned forge: lintel, pillar, anvil, hearth |
+| **Organisation** | Chapters in a running head; one reading column; Ask Anvil as a scribe in the margin | Stone rail of places, list, frame with four depths, inspector (Inspect, Talk, Ask), terminal dock, status line | Navigation by the pilot's questions; Ask bar on top; terminals and talk in a control desk | Places on a stone pillar; the day as a notched staff in the lintel; the object on the anvil; lore wall for Ask and Talk; agents as embers in the hearth |
+| **Pull requests** | A ledger by state | A list by state, checks as rows | A pipeline, checks as ticks | Blades on a rack, forged as far as they went |
+| **Agenda** | An almanac page and the day's account | A time strip, load bars, a Gantt | A balance scale that tilts and rebalances | A primstav in the header, a trough of minutes, remedies |
+| **Knowledge** | A book index with "see also" | A list, the entry, a small graph | A constellation map with a text list | A star map and a reading leaf |
+| **Default theme · ornament** | Parchment · 2 | Forge · 2 | Forge · 1 | Forge · 3 |
+| **Best at** | Reading a decision or a law; calm | Daily volume; keyboard; never losing the place | Showing consequences and measured comparisons | Identity: it looks like the logo; load and agents always in sight |
+| **Weak at** | Volume; slower to act | Dense; an IDE first | Comparisons need data that rarely exists (B-C5, A-C7) | Heaviest paint; metaphors to learn (rack, hearth, primstav); level 3 to measure |
+
+## Recommendation (C-AR-7, revised)
+
+**D's identity on B's structure, with A's reading and C's instruments where they pay.**
+
+- **D gives the shell and the material**: the lintel with the day's load, the pillar of places with rune counts, the hearth of agents with its terminals, the lore wall where Ask Anvil and Talk live side by side. This is what answers "no personal touch": it is the logo made into a room. Ornament 2 by default, 3 only on the brand plate and empty states until paint time is measured.
+- **B gives the working structure inside the hall**: list, object frame with four depths, keyboard verbs, the status line. Volume is the daily load.
+- **A gives the reading surfaces**: the decision gist, the law in words facing its source, documents, the knowledge entry.
+- **C gives instruments, only when data supports them**: the balance for the load, the PR pipeline, the Bench; pair matrices and truth tables when B ships `situations`.
+
+D's names (Rack, Primstav, Hearth, Lore) are UI flavour to arbitrate: the place labels stay plain ("Pull requests", "Agenda") under the carved names, so nothing has to be learnt.
 
 ## What is simulated
 
-Verdicts, saving, presence and agent events are simulated in the page. "Save" explains the Touch ID step and writes nothing. Evaluated Bench rows marked *evaluated* stand for contract A-C7; without it the product shows "not evaluable". Start times in C's timeline are illustrative.
+Verdicts, saving, presence and agent events are simulated in the page. "Save" explains the Touch ID step and writes nothing. Evaluated Bench rows marked *evaluated* stand for contract A-C7; without it the product shows "not evaluable". Start times in C's timeline are illustrative. Talk, terminals and Ask Anvil answer from fixed fixture text; Apply on a load proposal recomputes the totals in the page only.

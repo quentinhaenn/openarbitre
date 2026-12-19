@@ -1,455 +1,601 @@
 <!doctype html>
-<html lang="en" data-theme="parchment">
+<html lang="en" data-theme="parchment" data-orn="2">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Anvil · Direction A · Folio</title>
+<title>Anvil · A · Folio, the elven library</title>
 <link rel="stylesheet" href="kit.css">
 <script src="fixtures.js"></script>
 <script src="kit.js"></script>
 <style>
-body { padding-bottom: 72px; overflow-x: hidden }
-.lnk { background: none; border: 0; padding: 0; color: var(--action); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font: inherit }
-.act { background: none; border: 0; padding: 5px 0; color: var(--action); cursor: pointer; font-size: 14px }
-.act:hover { text-decoration: underline; text-underline-offset: 3px }
-.acts { display: flex; flex-wrap: wrap; align-items: center; margin-top: 8px }
-.acts .act + .act::before { content: '·'; display: inline-block; color: var(--text-secondary); margin: 0 9px; text-decoration: none }
-.num { font-feature-settings: "tnum" }
+body { padding-bottom: 84px; overflow-x: hidden }
+button { cursor: pointer }
+.sub { display: flex; gap: 4px; align-items: baseline; flex-wrap: wrap; margin: 0 0 18px; font: 14px var(--ui); color: var(--text-secondary) }
+.lk { background: none; border: 0; padding: 2px 3px; color: var(--action); font: inherit; text-decoration: underline; text-underline-offset: 3px }
+.lk[aria-current=true] { color: var(--text); text-decoration: none; border-bottom: 1px solid var(--inlay) }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px }
+.skip { position: absolute; left: -999px } .skip:focus { left: 8px; top: 8px; z-index: 99; background: var(--surface); padding: 6px }
 
 /* running head */
-.rh { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 4px double var(--border-strong) }
-.rh-in { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px 16px; padding: 10px 28px; max-width: 1400px; margin: 0 auto }
-.brand { display: inline-flex; align-items: center; gap: 8px; font-size: 15px }
-.brand .g { width: 18px; height: 18px }
-.tabs { display: flex; gap: 6px }
-.tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: 5px 8px; margin: 0 6px; font: 17px/1.2 var(--read); color: var(--text-secondary); cursor: pointer }
-.tab:hover { color: var(--text) }
-.tab[aria-current=page] { color: var(--text); border-bottom-color: var(--text) }
-.presence { justify-self: end; font-size: 13px }
+.rh { position: sticky; top: 0; z-index: 30; background: var(--bg); border-bottom: 3px double var(--border-strong) }
+.rh-in { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 22px; padding: 9px 28px; max-width: 1500px; margin: 0 auto }
+.brand { display: flex; align-items: center; gap: 14px }
+.brand .plate { display: inline-flex; align-items: center; gap: 8px; padding: 5px 13px 5px 10px; font-size: 14px; letter-spacing: .2em }
+.brand .plate .carved { color: inherit; font-size: 15px; letter-spacing: .22em; text-shadow: 0 1px 0 rgba(0,0,0,.6) }
+html[data-orn="0"] .brand .plate .carved, html[data-orn="1"] .brand .plate .carved { color: var(--bronze-ink); text-shadow: none }
+.brand .g { width: 20px; height: 20px }
+.proj { font: italic 17px var(--read); color: var(--text) } .proj small { font: 12.5px var(--ui); color: var(--text-secondary); font-style: normal; margin-left: 6px }
+.chapters { display: flex; justify-content: center; gap: 2px; overflow-x: auto; scrollbar-width: none }
+.chapters::-webkit-scrollbar { display: none }
+.chap { position: relative; display: inline-flex; gap: 7px; align-items: center; white-space: nowrap; background: none; border: 0; padding: 9px 11px 11px; font: 500 12.5px/1 var(--display); letter-spacing: .09em; text-transform: uppercase; color: var(--text-secondary) }
+.chap:hover { color: var(--text) }
+.chap[aria-current=page] { color: var(--text) }
+.chap[aria-current=page]::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 3px; height: 3px; border-radius: 1px; background: linear-gradient(90deg, var(--bronze), var(--gold) 50%, var(--bronze)); box-shadow: 0 0 0 1px var(--bg) }
+html[data-orn="0"] .chap[aria-current=page]::after { background: var(--text); height: 2px }
+.cnt { font: 500 11px var(--ui); letter-spacing: 0; color: var(--attention); border: 1px solid currentColor; border-radius: 9px; padding: 1px 6px }
+.scribe-btn { display: none }
 
-.view[hidden] { display: none }
-.col { max-width: 720px; margin: 0 auto; padding: 44px 20px 24px }
-h1 { font: 400 32px/1.15 var(--read); margin: 0 0 10px; letter-spacing: -.005em }
-.lede { font: 19px/1.5 var(--read); color: var(--text-secondary); margin: 0 0 6px }
-h2.smallcaps { font-size: 15px; margin: 30px 0 0; font-weight: 400 }
-h2.smallcaps + .engraved { margin-top: 6px }
+/* page: reading column + marginal scribe */
+.page { display: grid; grid-template-columns: minmax(0, var(--cw, 720px)) 360px; gap: 56px; justify-content: center; padding: 0 28px }
+.page[data-wide] { --cw: 980px }
+.col { padding: 44px 0 24px; font: 17px/1.55 var(--read); outline: 0 }
+.margin { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 76px); overflow: auto; scrollbar-width: thin; padding: 44px 4px 24px 0 }
+.opening { display: flow-root; margin-bottom: 8px }
+.opening .t-hero { font-size: 33px; margin: 8px 0 12px }
+.opening .t-lead { margin: 0; color: var(--text-secondary) }
+.fl { font: inherit }
+html[data-orn="2"] .fl, html[data-orn="3"] .fl { float: left; width: 68px; height: 68px; margin: 4px 16px 4px 0; display: grid; place-items: center; font: 500 46px/1 var(--display); color: var(--bronze-ink); border: 1px solid var(--inlay); background-color: var(--stone); text-shadow: 0 1px 0 var(--rule-under) }
+html[data-orn="3"][data-theme=parchment] .fl { background-image: var(--tx-vellum); background-size: 640px }
+.runhead { display: flex; gap: 8px; align-items: center }
+h2.runhead { margin: 30px 0 8px; font-weight: 500 }
+.t-title { margin: 4px 0 8px }
+.leaf { margin: 18px 0; padding: 22px 26px 20px; border: 1px solid var(--rule); border-radius: 2px }
+html[data-orn="0"] .leaf, html[data-orn="1"] .leaf { border-color: var(--border-strong) }
+.ba { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 4px 12px; margin: 10px 0 }
+.ba > .lb { font: 12px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding-top: 3px }
+.ol { margin: 6px 0; padding-left: 22px } .ol li { margin: 3px 0 }
+.status { margin: 8px 0; padding: 8px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule) }
+.verdict { margin-top: 18px; padding-top: 12px; border-top: 1px double var(--border-strong) }
+.sup { font: 500 11px/1 var(--ui); min-width: 18px; height: 18px; border-radius: 9px; border: 1px solid var(--bronze); background: none; color: var(--bronze-ink); padding: 0 4px; vertical-align: 2px }
+.sup:hover { background: var(--hover) }
+.evref { display: inline-flex; gap: 6px; align-items: baseline; margin-right: 14px }
+.field { font-family: var(--read) }
+.reasonbox { margin-top: 12px; display: grid; gap: 6px }
+.reasonbox .acts { margin: 0 }
 
-/* pilot entries */
-.entries { list-style: none; margin: 0; padding: 0 }
-.entry { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 20px; padding: 20px 0 18px; border-top: 1px solid var(--rule) }
-.entry:first-child { border-top: 0; padding-top: 6px }
-.mg { text-align: right; color: var(--text-secondary); font-size: 12.5px; line-height: 1.5 }
-.mg .fol { font: 400 22px/1 var(--read); color: var(--text-secondary); display: block; margin-bottom: 8px }
-.mg .kd { display: flex; gap: 5px; align-items: center; justify-content: flex-end }
-.mg .num { display: block }
-.mg .crit { color: var(--error); display: block; margin-top: 2px }
-.ttl { background: none; border: 0; padding: 0; text-align: left; font: 500 21px/1.3 var(--read); color: var(--text); cursor: pointer; display: inline }
+/* margin notes */
+.scribe { border-left: 1px solid var(--inlay); padding: 2px 0 2px 16px; margin-bottom: 26px }
+.scribe .runhead { margin-bottom: 4px }
+.scribe .ask .q { font-size: 16px; margin-top: 6px } .scribe .ask .a { font-size: 15px }
+.scribe .ans { font: italic 15px/1.5 var(--read); margin: 8px 0 0 }
+.scribe .close { display: none }
+.notes { list-style: none; margin: 0; padding: 0 }
+.mnote { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 4px; padding: 10px 0 12px 14px; border-left: 1px solid var(--inlay); font: 14.5px/1.45 var(--read); margin-bottom: 8px }
+.mnote .nn { font: 500 12px var(--ui); color: var(--bronze-ink); padding-top: 2px }
+.mnote .claim { font: 15px var(--read); display: block; margin: 2px 0 }
+.mnote details { margin-top: 6px } .mnote summary { cursor: pointer; font: 13px var(--ui); color: var(--action) }
+.mnote .code { margin-top: 6px; max-height: 240px }
+.notes-h { margin: 0 0 6px }
+
+/* docket */
+.docket { list-style: none; margin: 8px 0 0; padding: 0 }
+.dk { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 4px 16px; padding: 16px 0 14px; border-top: 1px solid var(--rule) }
+.dk:first-child { border-top: 0 }
+.dk .gut { text-align: right; display: grid; justify-items: end; align-content: start; gap: 5px; color: var(--text-secondary); font: 12.5px var(--ui) }
+.dk .sec { font: 500 17px var(--display); color: var(--bronze-ink); letter-spacing: .04em }
+.dk .g { width: 20px; height: 20px; color: var(--bronze-ink) }
+.ttl { background: none; border: 0; padding: 0; text-align: left; font: 400 21px/1.3 var(--read); color: var(--text) }
 .ttl:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px }
-.ttl .g { transition: transform .12s; margin-right: 4px; color: var(--text-secondary) }
+.ttl .g { color: var(--text-secondary); transition: transform .12s; vertical-align: -3px; margin-right: 2px; width: 16px; height: 16px }
 .ttl[aria-expanded=true] .g { transform: rotate(90deg) }
-.reason { font: 16.5px/1.55 var(--read); margin: 6px 0 10px }
-.gist { display: grid; gap: 7px; font: 15.5px/1.5 var(--read); margin-bottom: 4px }
-.blocks { font-size: 13px; color: var(--text-secondary); margin: 8px 0 0 }
-.unfold { margin-top: 14px; padding: 14px 0 6px 16px; border-left: 2px solid var(--rule) }
-.unfold h3 { font: 400 13px var(--read); font-variant: small-caps; letter-spacing: .06em; color: var(--text-secondary); margin: 0 0 8px }
-.status { margin-top: 10px; font-size: 13px; color: var(--text-secondary) }
-.inl { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap }
-.inl input { flex: 1 1 220px; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--surface); color: var(--text); font: 14px var(--ui) }
-.entry.done .ttl { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--text-secondary) }
-.sent { font: 16px/1.5 var(--read); margin: 8px 0 }
-.sent .soft { font: 13px var(--ui) }
-.docket { list-style: none; padding: 0; margin: 12px 0 0 }
-.docket li { padding: 5px 0 }
-details.settled summary { cursor: pointer; font: 13px var(--read); font-variant: small-caps; letter-spacing: .06em; color: var(--text-secondary); padding: 4px 0 }
-details.settled summary:hover { color: var(--text) }
+.dk .why { margin: 4px 0 0; color: var(--text-secondary); font-size: 16px }
+.dk .unf { margin-top: 12px; padding: 4px 0 0 16px; border-left: 2px solid var(--rule); display: grid; gap: 8px }
+.dk.done .ttl { text-decoration: line-through; text-decoration-thickness: 1px; color: var(--text-secondary) }
+.sent { margin: 7px 0; font-size: 16.5px } .sent .t-fine { display: block }
+.sent + .sent { border-top: 1px dotted var(--rule); padding-top: 7px }
 
+/* ledger of pulls */
+.lsec { margin: 26px 0 0; display: flex; align-items: center; gap: 8px; font: 500 14px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--bronze-ink) }
+.lsec .n { font: 12.5px var(--ui); letter-spacing: 0; color: var(--text-secondary) }
+.lg { display: grid; grid-template-columns: 48px minmax(0, 1.5fr) 94px 100px minmax(0, 1fr) minmax(0, 1.15fr) 66px; align-items: stretch; border-bottom: 1px solid var(--rule); font: 14px/1.4 var(--ui) }
+.lg > * { padding: 9px 10px; min-width: 0 } .lg > * + * { border-left: 1px solid var(--rule) }
+.lg.hd { border-bottom: 3px double var(--border-strong); font: 500 11.5px var(--display); letter-spacing: .13em; text-transform: uppercase; color: var(--text-secondary); margin-top: 8px }
+.lg.hd > * { padding-top: 5px; padding-bottom: 5px }
+.lg .no { font: 500 15px var(--display); color: var(--bronze-ink); padding-left: 2px }
+.lg .tt .ttl { font: 400 16.5px/1.3 var(--read) }
+.lg .tt .t-fine { display: block; margin-top: 2px }
+.ckrow { display: flex; gap: 6px; align-items: center; padding-top: 11px }
+.ck { display: inline-flex; padding: 1px 3px; border-radius: 2px }
+.ck.good { color: var(--success) } .ck.bad { color: var(--error) } .ck.need { color: var(--attention) } .ck.calm { color: var(--text-secondary) } .ck.on { color: var(--text) }
+.ck .rn { width: 9px; height: 14px }
+.chk-line { display: none }
+.lgd { padding: 12px 18px 16px 58px; border-bottom: 1px solid var(--rule); background: color-mix(in srgb, var(--stone) 55%, transparent) }
+.lgd .cks { display: grid; gap: 7px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin: 8px 0 }
+.lgd .cks .d { display: block; font: 12.5px var(--ui); color: var(--text-secondary); margin-left: 15px }
+
+/* almanac */
+.alm { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 40px; align-items: start; margin-top: 18px }
+.hr { display: grid; grid-template-columns: 54px minmax(0, 1fr); border-bottom: 1px solid var(--rule); min-height: 46px }
+.hr .h { font: 500 13px var(--display); letter-spacing: .06em; color: var(--bronze-ink); padding-top: 12px; border-right: 1px solid var(--inlay) }
+.hr .e { padding: 9px 0 6px 14px; display: grid; gap: 4px; align-content: start }
+.hr .cont { border-left: 2px solid var(--inlay); margin-left: 8px; padding-left: 6px }
+.ent { font: 16px/1.35 var(--read) } .ent .tm { font: 12.5px var(--ui); color: var(--text-secondary); margin-right: 8px; white-space: nowrap }
+.ent .kd { font: 12px var(--ui); color: var(--text-secondary); letter-spacing: .05em; text-transform: uppercase; margin-left: 6px }
+.now { font: 12.5px var(--ui); color: var(--attention); display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--attention); padding-top: 3px; margin-top: 2px }
+.acct { font: 15px/1.4 var(--read) }
+.acct .ar { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; padding: 5px 0; border-bottom: 1px dotted var(--border-strong); align-items: baseline }
+.acct .ar .l { font: 11.5px var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary) }
+.acct .m { font: 500 14px var(--ui); white-space: nowrap }
+.acct .ar.tot { border-bottom: 3px double var(--border-strong); border-top: 1px solid var(--border-strong); margin-top: 4px }
+.acct .ar.bal { font-size: 17px; border-bottom: 0 }
+.acct .ar.over .m { color: var(--attention) } .acct .ar.ok .m { color: var(--success) }
+.acct s { color: var(--text-secondary) }
+.rem { counter-reset: r; list-style: none; padding: 0; margin: 10px 0 0 }
+.rem li { counter-increment: r; padding: 12px 0 12px 30px; position: relative; border-top: 1px solid var(--rule) }
+.rem li::before { content: counter(r) "."; position: absolute; left: 0; top: 11px; font: 500 16px var(--display); color: var(--bronze-ink) }
+.rem .act { font: 500 16.5px var(--read) } .rem .fr { font: 13px var(--ui); color: var(--text-secondary); margin-left: 8px }
+.rem li.dim .act { text-decoration: line-through; color: var(--text-secondary) }
 .tw { overflow-x: auto }
-.bench { border-collapse: collapse; width: 100%; font-size: 13.5px }
-.bench th { text-align: left; font: 400 12px var(--read); font-variant: small-caps; letter-spacing: .06em; color: var(--text-secondary); border-bottom: 1px solid var(--border-strong); padding: 4px 10px 4px 0; white-space: nowrap }
-.bench td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--rule); vertical-align: top }
-.bench td.chg { font-weight: 500 }
-.bench .bn { display: block; font-size: 12px; color: var(--text-secondary) }
-.bench .prv { white-space: nowrap; font-size: 12.5px }
-.bench .prv span { display: block }
-.q { font: 14px/1.4 var(--read); font-style: italic; margin: 0 0 8px }
-.ul { margin: 6px 0 0; padding-left: 20px; font: 15px/1.5 var(--read) }
+.cal { border-collapse: collapse; width: 100%; min-width: 640px; font: 13.5px var(--ui) }
+.cal th { font: 500 11.5px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); text-align: center; padding: 5px 2px; border-bottom: 3px double var(--border-strong) }
+.cal th.today { color: var(--bronze-ink) } .cal th small { display: block; font: 11.5px var(--ui); letter-spacing: 0; text-transform: none; color: var(--attention) }
+.cal td { border: 1px solid var(--rule); padding: 5px 6px; height: 40px }
+.cal td.lane { min-width: 190px; font: 15px var(--read) } .cal td.lane .st { display: flex; white-space: normal; font-size: 12.5px; margin-top: 2px }
+.cal td.tc { background: color-mix(in srgb, var(--gold) 14%, transparent) }
+.cal td.ph { text-align: center; background: var(--stone); border-color: var(--inlay); border-radius: 2px }
+.cal td.ph.blk { border-style: dashed; background: transparent }
+.cal td.ph.hast { box-shadow: inset 0 -3px 0 var(--attention) }
 
-/* review */
-.rv { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 40px; max-width: 1280px; margin: 0 auto; padding: 40px 28px 24px }
-.toc { position: sticky; top: 76px; align-self: start; font-size: 14px }
-.toc ol { list-style: none; margin: 8px 0 0; padding: 0 }
-.toc li { padding: 5px 0 5px 12px; border-left: 1px solid var(--rule) }
-.toc a { color: var(--text); text-decoration: none; font: 15px/1.3 var(--read) }
-.toc a:hover { text-decoration: underline }
-.doc { max-width: 640px }
-.doc h1 { font-size: 28px }
-.swap { margin: 4px 0 18px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap }
-.colo { border: 1px solid var(--card-edge); box-shadow: inset 0 0 0 3px var(--bg), inset 0 0 0 4px var(--card-edge); padding: 18px 20px; margin: 0 0 8px }
-.colo .smallcaps { display: block; margin-bottom: 6px }
-.colo p { margin: 0; font: 16px/1.5 var(--read) }
-.colo p + p { margin-top: 8px; color: var(--text-secondary); font-style: italic }
-.art { display: flow-root; scroll-margin-top: 80px }
-.art > .rhd { margin: 0 0 4px; font-size: 13px }
-.art h2.dt { font: 500 25px/1.25 var(--read); margin: 0 0 16px }
-.ba { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 18px 0 4px }
-.lab { display: block; font: 400 12.5px var(--read); font-variant: small-caps; letter-spacing: .07em; color: var(--text-secondary); margin: 0 0 4px }
-.sec { margin: 16px 0 0; font: 16px/1.55 var(--read) }
-.sec .stmt { font: 16px/1.55 var(--read); margin: 5px 0 }
-.ba .stmt { flex-direction: column; gap: 3px; font: 16px/1.5 var(--read) }
-.hm { flex-wrap: wrap; white-space: normal; row-gap: 3px }
-.gl { margin: 4px 0; font-size: 12.5px }
-sup.sn { font: 600 11px/0 var(--ui); color: var(--text); margin: 0 2px 0 1px }
-.side { display: block; float: right; clear: right; width: 300px; margin-right: -336px; margin-bottom: 14px; font: 13px/1.45 var(--ui); color: var(--text-secondary) }
-.side .nn { font: 600 11px var(--ui); color: var(--text); margin-right: 4px }
-.side .role { margin-right: 4px }
-.side b { color: var(--text); font-weight: 500 }
-.side .qq { display: block; margin: 2px 0 6px; font-style: italic }
-.side .code { margin-top: 6px }
-.verdict { clear: both; margin-top: 22px; padding-top: 12px; border-top: 1px solid var(--rule) }
-.verdict .smallcaps { margin-right: 14px }
-.verdict .act + .act::before { content: '·'; display: inline-block; color: var(--text-secondary); margin: 0 9px }
-.vrow { display: flex; flex-wrap: wrap; align-items: center }
-.vout { margin-top: 8px; font-size: 14px }
-.hm.big { font-size: 14px }
-.hm.big .w { font: 16px var(--read) }
-.res { font: 16px/1.5 var(--read) }
-.res .code { margin: 8px 0 }
-.none { color: var(--text-secondary); font: italic 16px var(--read) }
-.sub { font: 400 13px var(--read); color: var(--text-secondary); margin: 14px 0 4px }
+/* register */
+.spread { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 0; margin-top: 16px; border-top: 3px double var(--border-strong); border-bottom: 1px solid var(--border-strong) }
+.spread .lp { padding: 18px 28px 20px 0; border-right: 1px solid var(--inlay); min-width: 0 }
+.spread .rp { padding: 18px 0 20px 28px; min-width: 0 }
+.rl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 9px 0; font: 16px var(--read); color: var(--text) }
+.rl:hover { background: var(--hover) }
+.leaf.rule { margin: 12px -8px 12px 0; padding: 18px 20px 16px }
+.meter { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; margin: 4px 0 }
+.meter i { display: block; height: 100%; background: var(--bronze) }
+.kv { font: 14px/1.5 var(--ui); margin: 10px 0 0 } .kv b { display: block; font: 11.5px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 2px }
+.kv code { font: 12.5px var(--mono) }
+.rp .runhead { margin-bottom: 8px }
+textarea.edit { width: 100%; min-height: 360px; font: 13px/1.6 var(--mono); border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); padding: 8px; white-space: pre; overflow: auto }
+pre.spec { font: 12.5px/1.55 var(--mono); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 12px; overflow: auto; margin: 10px 0 0 }
+.bn { border-collapse: collapse; width: 100%; font: 14px var(--ui); min-width: 560px }
+.bn th { text-align: left; font: 500 11.5px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--text-secondary); border-bottom: 3px double var(--border-strong); padding: 5px 10px 5px 0 }
+.bn td { padding: 7px 10px 7px 0; border-bottom: 1px solid var(--rule); vertical-align: top }
+.bn td .p { display: flex; gap: 5px; align-items: center; font-size: 12.5px; color: var(--text-secondary) } .bn td .p .rn { width: 9px; height: 13px }
+.bn td.chg { font-weight: 500 }
+.msgline { margin-top: 12px; min-height: 22px }
+/* index */
+.idx { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 36px; margin-top: 14px; align-items: start }
+.sf { display: flex; gap: 8px } .sf input { flex: 1; min-width: 0; height: 36px; font: 17px var(--read) }
+.ig { margin-top: 18px } .ig h3 { margin: 0; font: 500 12px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--bronze-ink); border-bottom: 1px solid var(--inlay); padding-bottom: 3px }
+.ie { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 6px 0; border-bottom: 1px dotted var(--border-strong); font: 16px/1.3 var(--read); color: var(--text) }
+.ie:hover { background: var(--hover) } .ie[aria-current=true] { background: color-mix(in srgb, var(--gold) 18%, transparent) }
+.ie .t-fine { display: block } .ie em { color: var(--text-secondary) }
+.also { list-style: none; padding: 0; margin: 6px 0 0 }
+.also li { padding: 4px 0; border-bottom: 1px dotted var(--border-strong) }
+/* letters */
+.corr { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 32px; margin-top: 16px; align-items: start }
+.corr nav { display: grid; gap: 0; border-top: 3px double var(--border-strong) }
+.corr nav button { text-align: left; background: none; border: 0; border-bottom: 1px solid var(--rule); padding: 10px 6px; font: 16px var(--read); color: var(--text) }
+.corr nav button[aria-current=true] { background: color-mix(in srgb, var(--gold) 16%, transparent) } .corr nav button:hover { background: var(--hover) }
+.corr nav .st { display: flex; margin-top: 3px }
+.letters .msg { max-width: none } .letters .msg .tx { background: none; border: 0; border-left: 2px solid var(--rule); border-radius: 0; padding: 2px 0 2px 14px; font-size: 17px }
+.letters .msg.pilot { justify-self: stretch } .letters .msg.pilot .tx { border-left-color: var(--inlay); background: none; border-color: var(--inlay) }
+.letters .msg .who { letter-spacing: .02em }
+/* scriptorium */
+.tabs { display: flex; gap: 2px; flex-wrap: wrap; border-bottom: 3px double var(--border-strong); margin-top: 16px }
+.tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: 7px 12px; font: 16px var(--read); color: var(--text-secondary); margin-bottom: -3px }
+.tabs button[aria-current=true] { color: var(--text); border-bottom-color: var(--inlay) }
+.frame { margin: 20px 0 0; padding: 12px; border: 3px double var(--border-strong); background: var(--surface) }
+.frame + .frame { margin-top: 18px }
+.frame .term { border-radius: 0 }
+.sh { display: flex; gap: 8px; margin-top: 10px } .sh input { flex: 1; min-width: 0; font: 13px var(--mono); height: 34px }
 
-/* law */
-.lw { max-width: 1340px; margin: 0 auto; padding: 36px 28px 24px }
-.book { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); background: var(--surface); border: 1px solid var(--border-strong); border-radius: 3px; box-shadow: var(--shadow-1) }
-.page { padding: 26px 30px 30px; min-width: 0 }
-.page + .page { border-left: 1px solid var(--rule); box-shadow: inset 14px 0 14px -14px color-mix(in srgb, var(--text) 28%, transparent), inset 3px 0 0 var(--surface), inset 4px 0 0 var(--rule) }
-.page h2 { font: 400 14px/1.4 var(--read); font-variant: small-caps; letter-spacing: .06em; color: var(--text-secondary); margin: 0 }
-.page .sub2 { font: 15px/1.45 var(--read); margin: 8px 0 0 }
-.rule { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 14px; padding: 16px 8px 16px 0; border-top: 1px solid var(--rule); scroll-margin-top: 90px }
-.rule.first { border-top: 0 }
-.rule > div { min-width: 0 }
-.folio { text-align: right; font: 15px/1.3 var(--read); color: var(--text-secondary); padding-top: 18px }
-.rule .smallcaps { display: block; margin-bottom: 2px }
-.rule .words { font: 18px/1.5 var(--read); margin: 2px 0 8px }
-.rule:focus-visible { outline-offset: -2px }
-.hl { background: var(--hover); box-shadow: inset 3px 0 0 var(--hallmark) }
-.tag { display: inline-block; font: 400 11.5px var(--read); font-variant: small-caps; letter-spacing: .08em; color: var(--text-secondary); margin-right: 8px; border-bottom: 1px solid var(--border-strong) }
-.cur { margin: 2px 0 6px; font: 17px/1.5 var(--read); color: var(--text-secondary) }
-.cur del { text-decoration-thickness: 1px }
-.prop .stmt { font: 17px/1.5 var(--read); margin: 2px 0 8px }
-.revtag { display: inline-block; font: 11px var(--mono); border: 1px solid var(--border-strong); border-radius: 3px; padding: 0 5px; color: var(--text); margin-left: 6px; font-variant: normal; letter-spacing: 0 }
-.minib { margin-top: 12px }
-.minib .q { font-size: 13.5px }
-.tb { display: flex; flex-wrap: wrap; gap: 4px 2px; margin: 14px 0 6px; align-items: center }
-.tb .btn { height: 28px; font-size: 13px }
-.flag { font-size: 12.5px; color: var(--text-secondary); margin: 0 0 8px; min-height: 18px }
-.src { border: 1px solid var(--rule); border-radius: 4px; overflow: auto; background: var(--bg); padding: 6px 0 }
-.sl { display: grid; grid-template-columns: 34px 14px max-content; font: 12.5px/1.6 var(--mono); white-space: pre; min-height: 20px; min-width: 100% }
-.sl .n { text-align: right; padding-right: 8px; color: var(--text-secondary); user-select: none }
-.sl .sg { color: var(--text-secondary) }
-.sl.add { background: var(--diff-new) }
-.sl.add.hl { background: color-mix(in srgb, var(--hover) 55%, var(--diff-new)) }
-.dg { margin: 0 0 4px 48px; padding: 3px 10px; border-left: 2px solid var(--error); font: 12.5px/1.4 var(--ui); color: var(--error); background: var(--surface) }
-#ta { width: 100%; height: 360px; font: 12.5px/1.6 var(--mono); padding: 8px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: 4px; resize: vertical; white-space: pre; overflow: auto }
-.spec { margin-top: 12px }
-.spec pre { margin: 4px 0 0; padding: 8px 10px; font: 12px/1.6 var(--mono); color: var(--text-secondary); border: 1px dashed var(--border-strong); border-radius: 4px; overflow: auto }
-.note { font-size: 13px; padding: 6px 10px; border-left: 2px solid var(--attention); color: var(--text); margin: 6px 0 }
-.note[hidden], .spec[hidden] { display: none }
-.newword { color: var(--text-secondary); font-size: 12px; font-variant: normal; letter-spacing: 0 }
-
-@media (max-width: 1260px) {
-  .side { float: none; width: auto; margin: 8px 0 12px; padding-left: 12px; border-left: 2px solid var(--rule) }
-  .rv { grid-template-columns: 160px minmax(0, 1fr); gap: 32px }
+@media (max-width: 1100px) {
+  .page, .page[data-wide] { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 20px }
+  .margin { position: static; max-height: none; overflow: visible; padding: 0 }
+  .rh-in { grid-template-columns: 1fr auto; padding: 8px 14px } .chapters { grid-column: 1 / -1; grid-row: 2; justify-content: flex-start; margin: 0 -14px; padding: 0 14px }
+  .scribe-btn { display: inline-flex }
+  .scribe { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; max-height: 70vh; overflow: auto; background: var(--bg); border: 0; border-top: 3px double var(--border-strong); padding: 16px 20px 80px; margin: 0; box-shadow: var(--shadow-2) }
+  body.scribe-open .scribe { display: block } .scribe .close { display: inline-flex; float: right }
+  .col { padding-top: 26px }
+  .alm, .idx, .corr, .spread { grid-template-columns: minmax(0, 1fr); gap: 24px }
+  .spread { gap: 0 } .spread .lp { border-right: 0; border-bottom: 1px solid var(--inlay); padding: 18px 0 } .spread .rp { padding: 18px 0 }
+  .leaf.rule { margin-right: 0 }
 }
-@media (max-width: 900px) {
-  .book { grid-template-columns: minmax(0, 1fr) }
-  .page + .page { border-left: 0; border-top: 1px solid var(--rule); box-shadow: none }
-  .rv { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 24px 16px }
-  .toc { position: static }
-  .toc ol { display: flex; flex-wrap: wrap; gap: 4px 14px }
-  .toc li { border: 0; padding: 0 }
-}
-@media (max-width: 640px) {
-  .rh-in { grid-template-columns: 1fr auto; padding: 8px 14px }
-  .tabs { grid-column: 1 / -1; grid-row: 2; justify-content: space-between }
-  .tab { margin: 0; padding: 6px 2px; font-size: 16px }
-  .presence { grid-row: 1; grid-column: 2; font-size: 12px }
-  .col { padding: 28px 16px 16px }
-  h1 { font-size: 26px }
-  .entry { grid-template-columns: minmax(0, 1fr); gap: 6px }
-  .mg { text-align: left; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap }
-  .mg .fol { margin: 0; font-size: 18px }
-  .mg .kd { justify-content: flex-start }
-  .mg .num { display: inline }
-  .mg .crit { margin: 0 }
-  .ttl { font-size: 19px }
-  .ba { grid-template-columns: 1fr }
-  .page { padding: 18px 14px 22px }
-  .rule { grid-template-columns: minmax(0, 1fr); gap: 2px }
-  .folio { text-align: left; padding-top: 0 }
-  .lw { padding: 20px 12px }
-  .unfold { padding-left: 10px }
+@media (max-width: 700px) {
+  .opening .t-hero { font-size: 27px }
+  .leaf { padding: 18px 16px 16px } .dk { grid-template-columns: 38px minmax(0, 1fr); gap: 4px 10px } .dk .sec { font-size: 15px } .ttl { font-size: 19px }
+  .ba { grid-template-columns: minmax(0, 1fr) } .ba > .lb { padding: 0 }
+  .lg { grid-template-columns: 44px minmax(0, 1fr) auto } .lg > * { border-left: 0 !important; padding: 3px 4px }
+  .lg.hd { display: none } .lg .no { grid-row: 1 } .lg .tt { grid-column: 2 } .lg .stc { grid-column: 3 }
+  .lg .ckc, .lg .rvc, .lg .gtc, .lg .qc { grid-column: 2 / -1 } .lg .ckc, .lg .rvc, .lg .gtc { padding-left: 4px }
+  .lg .qc:empty { display: none }
+  .lg .rvc::before { content: 'Review · '; color: var(--text-secondary) } .lg .gtc::before { content: 'Gate · '; color: var(--text-secondary) }
+  .lg .qc::before { content: 'Queue · '; color: var(--text-secondary) }
+  .ckrow { padding-top: 2px } .chk-line { display: block; font: 12.5px var(--ui); color: var(--text-secondary); margin-top: 3px }
+  .lgd { padding: 12px 8px }
+  .dk .gut { justify-items: end }
 }
 </style>
 </head>
 <body>
+<a class="skip" href="#col">Skip to the page</a>
 <header class="rh"><div class="rh-in">
-  <span class="brand smallcaps" style="color:var(--text)"><span id="bg"></span>ANVIL · Atlas</span>
-  <nav class="tabs" aria-label="Views">
-    <button class="tab" data-v="pilot">The Watch</button>
-    <button class="tab" data-v="review">Review</button>
-    <button class="tab" data-v="law">The Register</button>
-  </nav>
-  <span class="presence"><button class="lnk" id="presence">Touch ID window closed</button></span>
+  <div class="brand"><span class="plate cracked" id="brand"></span><span class="proj">Atlas</span></div>
+  <nav class="chapters" id="chapters" aria-label="Chapters"></nav>
+  <button class="btn scribe-btn" data-a="scribe" aria-label="Ask the scribe"><span id="sbg"></span>Ask the scribe <kbd>/</kbd></button>
 </div></header>
-
-<main>
-  <section class="view" id="v-pilot" aria-label="The Watch"></section>
-  <section class="view" id="v-review" aria-label="Review" hidden></section>
-  <section class="view" id="v-law" aria-label="The Register" hidden></section>
-</main>
-<div id="live" class="sr" aria-live="polite"></div>
-
+<div class="page" id="page"><main class="col" id="col" tabindex="-1"></main><aside class="margin" id="margin" aria-label="The margin"><section class="scribe" id="scribe" aria-label="Ask Anvil, the marginal scribe"></section><div id="notesBox"></div></aside></div>
+<div class="sr" id="live" aria-live="polite"></div>
 <script>
-const A = ANVIL, K = KIT, e = K.esc, g = K.glyph
-const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)]
-const live = (m) => { const l = $('#live'); l.textContent = ''; setTimeout(() => (l.textContent = m), 30) }
-const NUM = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
-const NOW = '12:07'
-$('#bg').innerHTML = g('anvil')
+(() => {
+const A = ANVIL, E = KIT.esc, g = KIT.glyph, st = KIT.st, $ = (s) => document.querySelector(s)
+const CH = [['pilot', 'watch', 'The Watch'], ['review', 'review', 'Review'], ['law', 'law', 'The Register'], ['pulls', 'pulls', 'Ledger'], ['agenda', 'agenda', 'Almanac'], ['chat', 'chat', 'Correspondence'], ['terminals', 'terminal', 'Scriptorium']]
+const ASKKEY = { pilot: 'pilot', review: 'review', law: 'law', agenda: 'agenda', pulls: 'pulls', knowledge: 'knowledge', terminals: 'pilot', chat: 'pilot' }
+const mn = (n) => `${n} min`
+const S = {
+  view: 'pilot', open: { k3: true }, verd: {}, rej: {}, rejText: {}, asked: {}, fresh: null,
+  rev: { n: 476, sel: 0 }, law: { sel: 'REF-01', edit: false, spec: false, lines: null, changed: [10, 12], msg: '' },
+  pulls: { open: null }, ag: { applied: {}, dismissed: {} }, kb: { q: A.knowledge.query, open: 'n-grace' },
+  term: { sel: 't-pilot', all: false, extra: [] }, chat: { sel: 'c-coder14', msgs: {}, unblocked: {} }, extraSettled: [],
+}
+S.law.lines = A.law.proposed.slice()
+const q = new URLSearchParams(location.search)
+S.view = ['pilot', 'review', 'law', 'pulls', 'agenda', 'knowledge', 'terminals', 'chat'].includes(q.get('view')) ? q.get('view') : 'pilot'
+const say = (m) => { $('#live').textContent = ''; setTimeout(() => $('#live').textContent = m, 30) }
+const narrow = () => matchMedia('(max-width:1100px)').matches
 
-const KIND = { decide: ['scale', 'decide'], review: ['lens', 'review'], unblock: ['key', 'unblock'], recheck: ['recheck', 'recheck'] }
-const ACT = { accept: 'Accept', reject: 'Reject…', ask: 'Ask a question', open: 'Open', answer: 'Answer', redirect: 'Redirect…' }
-const PAST = { accept: 'Accepted', reject: 'Rejected', ask: 'Asked', answer: 'Answered', redirect: 'Redirected' }
-const HOLD = { reject: 'One-line reason (max 200 characters)', ask: 'Your question', answer: 'Your answer', redirect: 'New instruction' }
-const SRC = { executed: ['check', 'executed'], generated: ['fact', 'generated'], evaluated: ['reading', 'evaluated'], declared: ['intent', 'declared'], entered: ['intent', 'entered'] }
-const prov = (s) => `${g(SRC[s][0], 'sm')} ${SRC[s][1]}`
+/* ---- shared pieces ---- */
+function opening(runhead, hero, lead) {
+  return `<header class="opening"><div class="runhead">${runhead}</div><h1 class="t-hero"><span class="fl knots" aria-hidden="true">${E(hero[0])}${KIT.knots()}</span><span class="sr">${E(hero[0])}</span>${E(hero.slice(1))}</h1><p class="t-lead">${lead}</p></header>`
+}
+const kindMeta = { decide: ['law', 'Decision'], review: ['review', 'Review'], recheck: ['review', 'Recheck'], unblock: ['chat', 'Unblock'] }
+function reasonBox(key) {
+  if (!S.rej[key]) return ''
+  const t = S.rejText[key] || ''
+  return `<div class="reasonbox"><label class="t-meta" for="rj-${key}">Reason for rejecting, at most 200 characters</label><textarea class="field" id="rj-${key}" data-rj="${key}" maxlength="200" rows="2">${E(t)}</textarea><div class="acts"><button class="btn risky" data-a="rejectDo" data-v="${key}">Confirm rejection</button><button class="btn quiet" data-a="rejectNo" data-v="${key}">Cancel</button><span class="t-fine" id="rc-${key}">${t.length}/200</span></div></div>`
+}
+function verdictLine(key) {
+  const v = S.verd[key]; if (!v) return ''
+  return `<p class="sent ${S.fresh === key ? 'quench' : ''}" data-vk="${key}">${v.kind === 'accept' ? st('pass', 'Accepted by you') : st('closed', 'Rejected by you')}${v.reason ? ` <span class="soft">· ${E(v.reason)}</span>` : ''}<span class="t-fine">Simulated: a pilot write, where Touch ID would open. Nothing persists.</span></p>`
+}
+const stmts = (a, c = '') => a.map((s) => KIT.stmt(s, c)).join('')
 
-function benchTable(rows, notes = true) {
-  const tr = rows.map((r) => `<tr><td class="num">${r.at}</td><td>${e(r.what)}${notes ? `<span class="bn">${e(r.note)}</span>` : ''}</td><td>${r.now}</td><td class="${r.now !== r.next ? 'chg' : ''}">${r.next}</td><td class="prv"><span>current: ${prov(r.src)}</span><span>proposed: ${prov(r.nextSrc || r.src)}</span></td></tr>`).join('')
-  return `<div class="tw"><table class="bench"><thead><tr><th>Time</th><th>Situation</th><th>Now</th><th>Proposed</th><th>Provenance</th></tr></thead><tbody>${tr}</tbody></table></div><p class="soft" style="font-size:12px;margin:6px 0 0">evaluated: computed by the engine on the proposed text.</p>`
-}
-const form = (kind) => `<form class="inl" data-k="${kind}"><label class="sr">${HOLD[kind]}</label><input maxlength="200" placeholder="${HOLD[kind]}" required><button class="btn" type="submit">Send</button></form>`
-
-/* ---------- View 1: the day's docket ---------- */
-function unfold(a) {
-  if (a.id === 'k1') return `<h3>Behaviour</h3><p class="q">${e(A.bench.question)}</p>${benchTable(A.bench.rows)}<h3 style="margin-top:14px">Not covered</h3><ul class="ul">${A.bench.uncovered.map((u) => `<li>${e(u)}</li>`).join('')}</ul><p class="sent"><button class="lnk" data-go="law">Read the amendment in The Register →</button></p>`
-  if (a.id === 'k3') { const u = A.report33.unexplained[0]; return `<h3>The line no decision explains</h3>${K.excerpt({ path: u.path, side: 'new', range: [41, 44], lines: u.lines }, false)}<p class="sent"><button class="lnk" data-go="review">Open the brief →</button></p>` }
-  if (a.id === 'k4') return `<h3>What changed after you accepted</h3><div class="gist">${K.stmt({ r: 'fact', t: A.report29.accepted.text, by: `accepted by you ${A.report29.accepted.at} at ${A.report29.accepted.head}` })}${K.stmt({ r: 'fact', t: A.report29.now.text, by: `observed: head ${A.report29.now.head}` })}</div><p class="sent"><button class="lnk" data-go="review">Open the brief →</button></p>`
-  if (a.kind === 'review') return `<h3>In the brief</h3><p class="sent">Two decisions, one of them high, with contradicting evidence cited.</p><p class="sent"><button class="lnk" data-go="review">Open the brief →</button></p>`
-  return `<h3>The question</h3><p class="sent">Session ${e(a.object.id)} paused after one question. It may not guess the name.</p>`
-}
-function entryHTML(a, i) {
-  const [gl, kw] = KIND[a.kind]
-  return `<li class="entry" id="e-${a.id}" data-id="${a.id}">
-  <div class="mg"><span class="fol">§${i + 1}</span><span class="kd smallcaps">${g(gl)}${kw}</span><span class="num">${a.age}</span>${a.critical ? `<span class="crit">${g('bell')} critical</span>` : ''}<span class="newtag"></span></div>
-  <div><button class="ttl" aria-expanded="false" aria-controls="u-${a.id}">${g('chev')}${e(a.title)}</button>
-    <p class="reason">${e(a.reason)}</p>
-    <div class="gist">${a.gist.map(K.stmt).join('')}</div>
-    ${a.blocks.length ? `<p class="blocks">Blocks: ${a.blocks.map(e).join(' · ')}</p>` : ''}
-    <div class="acts">${[...a.actions, ...(a.actions.includes('open') ? [] : ['open'])].map((x) => `<button class="act" data-a="${x}">${ACT[x]}</button>`).join('')}</div>
-    <div class="slot"></div><div class="status" role="status"></div>
-    <div class="unfold" id="u-${a.id}" hidden>${unfold(a)}</div>
-  </div></li>`
-}
-const VERB = { Skeleton: 'writing the skeleton of', Code: 'coding', Review: 'reviewing' }
-function pilotHTML() {
-  return `<div class="col">
-  <p class="smallcaps" style="margin:0 0 6px">The Watch · the day's docket</p>
-  <h1>${A.date} · ${A.now}</h1>
-  <p class="lede">${NUM[A.asks.length]} things are yours. ${NUM[A.underway.length]} agents are working. ${NUM[A.waiting.length]} wait on others.</p>
-  <h2 class="smallcaps">Yours</h2><hr class="engraved">
-  <ol class="entries">${A.asks.map(entryHTML).join('')}</ol>
-  <h2 class="smallcaps">Waiting on others</h2><hr class="engraved">
-  <ul class="docket">${A.waiting.map((w) => `<li class="sent">${g('circle', 'sm')} ${e(w.title)} · <span class="soft">${e(w.who)}${w.note ? `, ${e(w.note)}` : ''} · ${w.since}</span></li>`).join('')}</ul>
-  <h2 class="smallcaps">Under way</h2><hr class="engraved">
-  <ul class="docket">${A.underway.map((u) => `<li class="sent">${g('working', 'sm')} ${u.role} is ${VERB[u.phase]} ${e(u.item)} · <span class="soft">last: ${e(u.last)}, ${u.ago} ago</span></li>`).join('')}</ul>
-  <hr class="engraved" style="margin-top:26px">
-  <details class="settled"><summary>Settled today (${A.settled.length})</summary><ul class="docket">${A.settled.map((s) => `<li class="sent">${g('check', 'sm')} ${e(s.title)} · <span class="soft">${e(s.how)}, ${s.at}</span></li>`).join('')}</ul></details>
-  <p class="soft" style="font-size:12.5px;margin-top:22px"><kbd>j</kbd> <kbd>k</kbd> move between entries · <kbd>Enter</kbd> unfolds</p>
-  </div>`
-}
-function toggleEntry(li, force) {
-  const b = $('.ttl', li), u = $('.unfold', li), open = force ?? b.getAttribute('aria-expanded') !== 'true'
-  b.setAttribute('aria-expanded', open); u.hidden = !open; if (open) u.classList.add('slidein')
-}
-function settle(host, kind, text) {
-  $('.slot', host).innerHTML = ''
-  $('.status', host).innerHTML = `${g(kind === 'accept' ? 'check' : 'cross', 'sm')} ${PAST[kind]} by you · ${NOW}${text ? ` · “${e(text)}”` : ''}`
-  host.classList.add('done'); live(`${PAST[kind]} by you at ${NOW}`)
-}
-function pilotEvents() {
-  const root = $('#v-pilot')
-  root.addEventListener('click', (ev) => {
-    const go = ev.target.closest('[data-go]'); if (go) { show(go.dataset.go); if (go.dataset.go === 'law') focusRule('REF-01'); return }
-    const li = ev.target.closest('.entry'); if (!li) return
-    if (ev.target.closest('.ttl')) return toggleEntry(li)
-    const b = ev.target.closest('[data-a]'); if (!b) return
-    const a = A.asks.find((x) => x.id === li.dataset.id), k = b.dataset.a
-    if (k === 'accept') settle(li, 'accept')
-    else if (k === 'open') { if (a.object.view === 'law') { show('law'); focusRule('REF-01') } else if (a.object.view === 'review') show('review'); else toggleEntry(li, true) }
-    else { $('.slot', li).innerHTML = form(k); $('.slot input', li).focus() }
+/* ---- The Watch ---- */
+function vPilot() {
+  const order = ['k3', 'k1', 'k5', 'k2', 'k4'].map((id) => A.asks.find((a) => a.id === id))
+  const left = order.filter((a) => !S.verd[a.id]).length
+  const act = (a, id) => ({
+    accept: `<button class="btn primary" data-a="accept" data-v="${id}">Accept</button>`, reject: `<button class="btn risky" data-a="rejectOpen" data-v="${id}">Reject</button>`,
+    ask: `<button class="btn" data-a="askAgent" data-v="${id}">Ask</button>`, open: `<button class="btn primary" data-a="openObj" data-v="${id}">Open ${a.object.type === 'pr' ? 'the review of #' + a.object.id : ''}</button>`,
+    answer: `<button class="btn primary" data-a="answer">Answer</button>`, redirect: `<button class="btn" data-a="redirect" data-v="${id}">Redirect</button>`,
   })
-  root.addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target; settle(f.closest('.entry'), f.dataset.k, $('input', f).value) })
-  document.addEventListener('keydown', (ev) => {
-    if ($('#v-pilot').hidden || /INPUT|TEXTAREA/.test(document.activeElement.tagName) || ev.metaKey || ev.ctrlKey) return
-    if (ev.key !== 'j' && ev.key !== 'k') return
-    const ts = $$('#v-pilot .ttl'), i = ts.indexOf(document.activeElement)
-    const n = ev.key === 'j' ? Math.min(ts.length - 1, i + 1) : Math.max(0, i < 0 ? 0 : i - 1)
-    ts[n].focus(); ts[n].scrollIntoView({ block: 'center' })
-  })
-}
-
-/* ---------- View 2: a PR read as a brief ---------- */
-const R = A.report476, ORDER = { contradicts: 0, supports: 1, context: 2 }
-let det = false
-const side = (x, n) => `<span class="side"><span class="nn">${n}</span><span class="smallcaps role">${x.role}</span><b>${e(x.claim)}</b>${x.q.map((q) => `<span class="qq">${e(q)}</span>`).join('')}${K.excerpt(x, false)}</span>`
-function grounds(d) {
-  const ev = [...d.evidence].sort((a, b) => ORDER[a.role] - ORDER[b.role]); if (!ev.length) return ''
-  let n = 0
-  const W = { contradicts: ['contradicts it', 'contradict it'], supports: ['supports it', 'support it'], context: ['gives context', 'give context'] }
-  const parts = ['contradicts', 'supports', 'context'].map((r) => { const k = ev.filter((x) => x.role === r); if (!k.length) return ''; return `${NUM[k.length].toLowerCase()} ${W[r][k.length > 1 ? 1 : 0]}${k.map((x) => `<sup class="sn">${++n}</sup>${side(x, n)}`).join('')}` }).filter(Boolean)
-  return `<div class="sec"><span class="lab">Grounds</span>${NUM[ev.length]} excerpt${ev.length > 1 ? 's are' : ' is'} cited: ${parts.join(', ')}.</div>`
-}
-const imp = { high: 'high importance', normal: 'normal importance', low: 'low importance' }
-const verdict = (i) => `<div class="verdict" data-i="${i}"><div class="vrow"><span class="smallcaps">Your verdict</span><button class="act" data-v="accept">Accept</button><button class="act" data-v="reject">Reject…</button><button class="act" data-v="ask">Ask</button></div><div class="vout" role="status"></div></div>`
-function decisionHTML(d, i) {
-  return `<article class="art" id="dec-${i}" aria-labelledby="dt-${i}"><p class="rhd smallcaps">Decision ${i + 1} · ${d.category} · ${imp[d.importance]} · ${d.state.replace('_', ' ')}</p>
-  <h2 class="dt" id="dt-${i}">${e(d.title)}</h2>
-  ${grounds(d)}
-  <div class="ba"><div><span class="lab">Before</span>${K.stmt(d.before)}</div><div><span class="lab">After</span>${K.stmt(d.after)}</div></div>
-  <div class="sec"><span class="lab">Rationale</span>${K.stmt(d.rationale)}</div>
-  <div class="sec"><span class="lab">Risks</span>${d.risks.length ? d.risks.map(K.stmt).join('') : '<span class="none">None noted.</span>'}</div>
-  <div class="sec"><span class="lab">Questions</span>${d.questions.map((q) => K.stmt({ r: 'unknown', t: q })).join('')}</div>
-  <div class="sec"><span class="lab">Guarantees</span>${d.guarantees.map((x) => `<div class="gl">${K.hallmark(x.kind, x.result, `${x.id === 'none' ? '' : x.id + ' · '}${x.scope} · ${x.rev}`)}</div>`).join('')}</div>
-  ${verdict(i)}</article><hr class="engraved">`
-}
-function reviewHTML() {
-  const ds = det ? [R.decisions[1]] : R.decisions
-  const a = R.accounting
-  const colo = det
-    ? `<span class="smallcaps">Report status</span><p>Partial: interpretation offline (6 of 7 analyzers) · deterministic · ${R.base} → ${R.head} · ${a.total} changed lines</p><p>Without the model Anvil lists what the code shows and what it cannot explain. A complete report means the expected analyzers finished. It does not mean every decision was found.</p>`
-    : `<span class="smallcaps">Report status</span><p>All analyzers ran (${R.analyzers.length} of ${R.analyzers.length}) · ${R.profile} · ${R.base} → ${R.head} · ${a.total} changed lines, ${a.cited} cited, ${a.uncited + a.mechanical} unexplained</p><p>A complete report means the expected analyzers finished. It does not mean every decision was found.</p>`
-  const conf = R.decisions[0].evidence
-  const unaddr = det
-    ? `<div class="res">${K.stmt({ r: 'fact', t: 'Rule id RG-ST04-5.2 removed from code, still in the spec', by: 'observed: no decision cites it' })}${K.excerpt(conf[0], false)}</div>`
-    : '<p class="none">None. Every deterministic observation is cited by a decision.</p>'
-  const unexpl = det
-    ? `<div class="res"><p class="sub">crates/cli/tests/support/conformance.rs · subsets, no decision explains these lines</p>${K.excerpt(conf[1], false)}${K.excerpt(conf[2], false)}${K.excerpt(conf[3], false)}</div>`
-    : `<p class="none">None. ${a.cited} of ${a.total} changed lines are cited by a decision.</p>`
-  const toc = [...ds.map((d, i) => [`dec-${i}`, `Decision ${i + 1}`]), ['unaddr', 'Unaddressed observations'], ['unexpl', 'Lines no decision explains'], ['diff', 'Full diff']]
-  return `<div class="rv">
-  <nav class="toc" aria-label="Contents"><span class="smallcaps">Contents</span><ol>${toc.map(([id, t]) => `<li><a href="#${id}">${t}</a></li>`).join('')}</ol></nav>
-  <div class="doc">
-    <p class="smallcaps" style="margin:0 0 6px">Review · #${R.pr}</p>
-    <h1>${e(R.title)}</h1>
-    <div class="swap"><button class="btn quiet" id="detbtn" aria-pressed="${det}">${det ? 'Show the full report' : 'Show what the pilot sees without the model'}</button></div>
-    <div class="colo">${colo}</div><hr class="engraved">
-    ${ds.map(decisionHTML).join('')}
-    <section class="art" id="unaddr"><p class="rhd smallcaps">Residuals</p><h2 class="dt">Unaddressed observations</h2>${unaddr}</section><hr class="engraved">
-    <section class="art" id="unexpl"><p class="rhd smallcaps">Residuals</p><h2 class="dt">Lines no decision explains</h2>${unexpl}</section><hr class="engraved">
-    <section class="art" id="diff"><p class="rhd smallcaps">Appendix</p><h2 class="dt">Full diff</h2><details><summary class="lnk" style="display:inline-block">${R.files} files, ${a.total} changed lines · show the diff</summary><div class="res" style="margin-top:10px">${K.excerpt(conf[1], false)}${K.excerpt(conf[2], false)}</div></details></section>
-  </div></div>`
-}
-const paintReview = () => { $('#v-review').innerHTML = reviewHTML() }
-function reviewEvents() {
-  const root = $('#v-review')
-  root.addEventListener('click', (ev) => {
-    if (ev.target.closest('#detbtn')) { det = !det; paintReview(); live(det ? 'Showing the deterministic report, without the model' : 'Showing the full report'); return $('#detbtn').focus() }
-    const b = ev.target.closest('[data-v]'); if (!b) return
-    const v = b.closest('.verdict'), k = b.dataset.v, out = $('.vout', v)
-    if (k === 'accept') { out.innerHTML = `<span class="hm struck strike big"><span class="stamp">${g('check', 'sm')}</span><span class="w">Accepted by you</span><span class="s">${NOW} · review revision r-${R.head.slice(0, 6)}</span></span>`; live(`Accepted by you at ${NOW}`) }
-    else { out.innerHTML = form(k); $('input', out).focus() }
-  })
-  root.addEventListener('submit', (ev) => {
-    ev.preventDefault(); const f = ev.target, k = f.dataset.k, t = $('input', f).value
-    $('.vout', f.closest('.verdict')).innerHTML = `${g(k === 'reject' ? 'cross' : 'unknown', 'sm')} ${PAST[k]} by you · ${NOW} · “${e(t)}”`; live(`${PAST[k]} by you at ${NOW}`)
-  })
-}
-
-/* ---------- View 3: facing pages ---------- */
-const L = A.law, prop = L.proposed
-const ruleOf = {}; { let cur = null; prop.forEach((t, i) => { const m = /^\\\w+ ([A-Z]{2,4}-\d+)/.exec(t); if (m) cur = m[1]; else if (!t.trim()) cur = null; if (cur) ruleOf[i] = cur }) }
-let editing = false, specOn = false, edited = null
-function ruleHTML(r, i) {
-  const v = r.verdict, ref = r.id === 'REF-01'
-  const detail = `${v.act} of ${v.min} activations · ${v.rev} · ${v.at}`
-  const body = ref
-    ? `<span class="smallcaps">${r.kind} · amendment<span class="revtag" id="revtag">revision v2</span><span class="newword" id="newword"> · 18 min ago</span></span>
-       <p class="cur"><span class="tag">current</span><del>${e(r.words)}</del></p>
-       <div class="prop"><span class="tag">proposed</span>${K.stmt({ r: 'intent', t: r.proposedWords, by: 'declared by spec-writer · AT-12' })}</div>`
-    : `<span class="smallcaps">${r.kind}</span><p class="words">${e(r.words)}</p>`
-  return `<article class="rule${i ? '' : ' first'}" tabindex="0" data-r="${r.id}" aria-label="${r.id}"><div class="folio">${r.id}</div><div>${body}<div>${K.hallmark('L', ref ? 'stale' : v.result, detail)}</div>
-    ${ref ? `<div class="minib"><span class="lab">Bench</span><p class="q">${e(A.bench.question)}</p>${benchTable(A.bench.rows, false)}</div>` : ''}</div></article>`
-}
-const lawText = () => (editing ? $('#ta').value : edited ?? prop.join('\n')).split('\n')
-function sourceHTML(lines) {
-  return lines.map((t, i) => {
-    const d = L.diagnostics.find((x) => x.line === i + 1 && t === prop[i]), add = t.trim() && !L.current.includes(t), r = t === prop[i] ? ruleOf[i] : ''
-    return `<div class="sl${add ? ' add' : ''}"${r ? ` data-r="${r}"` : ''}><span class="n">${i + 1}</span><span class="sg">${add ? '+' : ' '}</span><span class="tx">${K.lawLine(t, d)}</span></div>${d ? `<div class="dg" role="note">l.${d.line} c.${d.col} · ${d.code} · ${e(d.message)}</div>` : ''}`
+  const items = order.map((a, i) => {
+    const [gl, kw] = kindMeta[a.kind], on = S.open[a.id], v = S.verd[a.id], btn = act(a, a.id)
+    return `<li class="dk ${v ? 'done' : ''}"><div class="gut"><span class="sec">§${i + 1}</span>${g(gl)}<span>${kw}</span><span>${E(a.age)}</span></div><div>
+      <button class="ttl" data-a="tog" data-v="${a.id}" data-fk="t-${a.id}" aria-expanded="${!!on}">${g('chev')}${E(a.title)}</button>
+      <div class="t-meta" style="margin-top:3px">${a.critical ? st('need', 'critical') + ' · ' : ''}from ${E(a.from)}${a.blocks.length ? ' · blocks ' + a.blocks.map(E).join(', ') : ''}</div>
+      <p class="why">${E(a.reason)}</p>
+      ${on ? `<div class="unf slidein">${stmts(a.gist, 'compact')}${v ? verdictLine(a.id) : `<div class="acts" style="margin-top:6px">${a.actions.map((x) => btn[x]).join('')}</div>${reasonBox(a.id)}${S.asked[a.id] ? `<p class="t-meta">${st('waiting', 'Question sent')} (simulated). Nothing is decided.</p>` : ''}`}</div>` : v ? verdictLine(a.id) : ''}
+    </div></li>`
   }).join('')
+  const sentence = (cls, w, a) => `<p class="sent">${st(cls, w)} ${a}</p>`
+  return { wide: false, col: `${opening(`${g('watch')} ${E(A.date)} · ${E(A.now)} · ${E(A.project.name)}, ${E(A.project.what.toLowerCase())}`, left ? `${['No', 'One', 'Two', 'Three', 'Four', 'Five'][left]} ${left === 1 ? 'thing waits' : 'things wait'} for you, and the first is critical.` : 'Nothing waits for you now.', 'In order of consequence: what blocks a merge in a Full zone, then what blocks other work, then the rest. Open an entry to read its grounds.')}
+    <h2 class="runhead">The day's docket</h2>
+    <ol class="docket">${items}</ol>
+    ${KIT.vine()}
+    <h2 class="runhead">${g('agents')} Waiting on others</h2>
+    ${A.waiting.map((w) => sentence('waiting', 'waits on another', `${E(w.title)}. ${E(w.who)}, for ${E(w.since)}.${w.note ? ' ' + E(w.note[0].toUpperCase() + w.note.slice(1)) + '.' : ''}`)).join('')}
+    <h2 class="runhead">Under way</h2>
+    ${A.underway.map((u) => sentence('running', 'running', `The ${E(u.role)} is on ${E(u.item)}, in ${E(u.phase)}. Last: ${E(u.last)}, ${E(u.ago)} ago.`)).join('')}
+    <h2 class="runhead">Settled today</h2>
+    ${A.settled.concat(S.extraSettled).map((s) => `<p class="sent">${st('merged', 'settled')} ${E(s.title)} <span class="soft">· ${E(s.how)}, ${E(s.at)}</span></p>`).join('')}` }
 }
-function paintSource() {
-  $('#srcpane').innerHTML = editing ? `<textarea id="ta" spellcheck="false" aria-label="Proposed .law source">${e(edited ?? prop.join('\n'))}</textarea>` : `<div class="src" tabindex="0" aria-label="Proposed .law source, read only">${sourceHTML(lawText())}</div>`
-  $('#edit').textContent = editing ? 'Done editing' : 'Edit'
+
+/* ---- Review ---- */
+function evList(d) {
+  const o = { contradicts: 0, supports: 1, context: 2 }
+  return d.evidence.slice().sort((a, b) => o[a.role] - o[b.role])
 }
-const dirtyFlag = () => { $('#flag').textContent = edited !== null && edited !== prop.join('\n') ? 'Edited here · unsaved changes beyond the draft' : '' }
-function lawHTML() {
-  return `<div class="lw"><div class="book">
-  <div class="page" aria-label="Reading"><h2>Reading</h2>
-    <p class="sub2"><b>${L.domain}</b> · ${prop[2].replace('\\rigor ', '')} rigour · draft on <b>${L.worktree}</b> from <span class="mono">${L.base}</span> · <em>unsaved</em></p>
-    <p class="soft" style="font:italic 13px var(--read);margin:4px 0 12px">Readings are generated from the source. Titles and comments are authored.</p>
-    <hr class="engraved" style="margin-top:6px">${L.rules.map(ruleHTML).join('')}</div>
-  <div class="page" aria-label="Source"><h2>Source</h2>
-    <p class="sub2"><span class="mono">${L.path}</span> · proposed text</p>
-    <div class="tb"><button class="btn quiet" id="check">Check (writes nothing)</button><button class="btn" id="save">Save to ${L.worktree}</button><button class="btn quiet" id="edit">Edit</button><button class="btn quiet" id="discard">Discard draft</button><button class="btn quiet" id="spec" aria-pressed="false">Show generated .spec</button></div>
-    <p class="note" id="savenote" role="status" hidden>Saving is a pilot write: open the Touch ID window.</p>
-    <p class="flag" id="flag" role="status"></p>
-    <div id="srcpane"></div>
-    <div class="spec" id="specpane" hidden><span class="lab">generated · read only</span><pre>${L.spec.map(e).join('\n')}</pre></div>
-  </div></div></div>`
+const roleTag = (r) => r === 'contradicts' ? `<span class="st need">${KIT.rune('broken')}contradicts</span>` : r === 'supports' ? `<span class="st calm">${KIT.rune('holds')}supports</span>` : `<span class="st calm">${KIT.rune('fact')}context</span>`
+function noteItems(list) {
+  return `<h2 class="runhead notes-h">${g('review')} Evidence, in the margin</h2><ol class="notes">${list.map((e, i) => `<li class="mnote" id="nt-${i + 1}"><span class="nn">${i + 1}</span><div>${e.tag}<span class="claim">${E(e.claim)}</span><span class="t-fine">${(e.q || []).map(E).join(' · ')}</span>${e.ev ? `<details ${e.open ? 'open' : ''}><summary>${E(e.ev.path)} · l.${e.ev.range[0]}–${e.ev.range[1]}</summary>${KIT.excerpt(e.ev, false)}</details>` : ''}</div></li>`).join('')}</ol>`
 }
-function hlRule(id, on) { $$('#v-law [data-r]').forEach((n) => n.classList.toggle('hl', on && n.dataset.r === id)) }
-function focusRule(id) { const n = $(`#v-law .rule[data-r="${id}"]`); if (n) { n.scrollIntoView({ block: 'center' }); n.focus({ preventScroll: true }); hlRule(id, true) } }
-function lawEvents() {
-  const root = $('#v-law')
-  const on = (ev) => { const n = ev.target.closest('[data-r]'); if (n && n.dataset.r) hlRule(n.dataset.r, true) }
-  const off = (ev) => { if (ev.target.closest('[data-r]')) hlRule('', false) }
-  root.addEventListener('mouseover', on); root.addEventListener('focusin', on); root.addEventListener('mouseout', off); root.addEventListener('focusout', off)
-  root.addEventListener('input', (ev) => { if (ev.target.id === 'ta') { edited = ev.target.value; dirtyFlag() } })
-  root.addEventListener('click', (ev) => {
-    const id = ev.target.closest('button')?.id; if (!id) return
-    if (id === 'save') { $('#savenote').hidden = false; live('Saving is a pilot write: open the Touch ID window.') }
-    if (id === 'edit') { if (editing) edited = $('#ta').value; editing = !editing; paintSource(); dirtyFlag(); if (editing) $('#ta').focus() }
-    if (id === 'discard') { edited = null; editing = false; paintSource(); dirtyFlag(); live('Edits discarded: the proposed draft is shown again. Nothing was written.') }
-    if (id === 'check') { const t = lawText(), n = L.diagnostics.filter((d) => t[d.line - 1] === prop[d.line - 1]).length; live(`Checked, nothing written: ${n} diagnostic${n === 1 ? '' : 's'}${n ? '. l.12 c.55 · unresolved' : ''}`) }
-    if (id === 'spec') { specOn = !specOn; $('#spec').setAttribute('aria-pressed', specOn); $('#spec').textContent = specOn ? 'Hide generated .spec' : 'Show generated .spec'; $('#specpane').hidden = !specOn }
+function vReview() {
+  const n = S.rev.n
+  const sw = `<div class="sub">Leaves: ${[476, 33, 29].map((x) => `<button class="lk" data-a="rev" data-v="${x}" data-fk="rv${x}" aria-current="${x === n}">#${x}</button>`).join(' · ')}</div>`
+  if (n === 476) {
+    const R = A.report476, di = Math.min(S.rev.sel, R.decisions.length - 1), d = R.decisions[di], ev = evList(d), key = `r476:${di}`
+    const refs = ev.map((e, i) => `<span class="evref"><button class="sup" data-a="note" data-v="${i + 1}" aria-label="Go to note ${i + 1}">${i + 1}</button>${roleTag(e.role)}</span>`).join('')
+    const toc = R.decisions.map((x, i) => `<button class="lk" data-a="dsel" data-v="${i}" data-fk="d${i}" aria-current="${i === di}">${i + 1}. ${E(x.title)}</button> <span class="t-fine">(${x.importance}${S.verd['r476:' + i] ? ', ' + S.verd['r476:' + i].kind + 'ed' : ''})</span>`).join('<br>')
+    const contra = ev.some((e) => e.role === 'contradicts')
+    return { wide: false, notes: noteItems(ev.map((e, i) => ({ tag: roleTag(e.role), claim: e.claim, q: e.q, ev: e, open: i === 0 }))),
+      col: `${sw}${opening(`${g('review')} Pull request #476 · base ${R.base} · head ${R.head}`, R.title, 'Two decisions, read one by one. The high one is contradicted by the spec, and its test was not run.')}
+      <div class="status">${st('pass', 'All analyzers ran')} <span class="t-meta">· ${R.analyzers.join(', ')} · profile ${R.profile} · ${R.files} files · ${R.accounting.cited} of ${R.accounting.total} changes cited</span>
+        <p class="t-meta" style="margin:4px 0 0">A complete report means the expected analyzers finished. It does not mean every decision was found.</p></div>
+      <p class="t-meta" style="margin:10px 0 0">${toc}</p>
+      <section class="leaf stone knots" aria-label="Decision ${di + 1}">${KIT.knots()}
+        <div class="runhead">Decision ${di + 1} of ${R.decisions.length} · ${d.importance} · ${E(d.category)}</div>
+        <h2 class="t-title">${E(d.title)}</h2>
+        <div class="ba"><span class="lb">Before</span>${KIT.stmt(Object.assign({}, d.before), 'compact')}<span class="lb">After</span>${KIT.stmt(d.after, 'compact')}<span class="lb">Why</span>${KIT.stmt(d.rationale, 'compact')}${d.risks.length ? `<span class="lb">Risk</span>${stmts(d.risks, 'compact')}` : ''}</div>
+        <div class="runhead" style="margin:16px 0 6px">Evidence</div><div>${refs || '<span class="t-meta">No evidence is attached.</span>'}</div>
+        ${d.questions.length ? `<div class="runhead" style="margin:16px 0 4px">For you to settle</div><ul class="ol">${d.questions.map((x) => `<li>${E(x)}</li>`).join('')}</ul>` : ''}
+        <div class="runhead" style="margin:16px 0 6px">Guarantees</div>${d.guarantees.map((x) => `<div style="margin:4px 0">${KIT.hallmark(x.kind, x.result, `${x.id} · ${x.scope}`)}</div>`).join('')}
+        <div id="noteslot"></div>
+        <div class="verdict"><div class="runhead" style="margin-bottom:6px">Your verdict</div>${contra ? `<p class="t-meta" style="margin:0 0 8px">${st('need', '1 piece of evidence contradicts this decision')}</p>` : ''}
+          ${S.verd[key] ? verdictLine(key) : `<div class="acts" style="margin-top:0"><button class="btn primary" data-a="vacc" data-v="${key}">Accept</button><button class="btn risky" data-a="rejectOpen" data-v="${key}">Reject</button><button class="btn" data-a="vask" data-v="${key}">Ask</button></div>${reasonBox(key)}${S.asked[key] ? `<p class="t-meta">${st('waiting', 'Question sent')} (simulated). The decision stays open.</p>` : ''}`}
+        </div>
+      </section>` }
+  }
+  if (n === 33) {
+    const R = A.report33, u = R.unexplained[0], d = R.decisions[0], key = 'r33:0'
+    const notes = [{ tag: `<span class="st need">${KIT.rune('unknown')}unexplained</span>`, claim: 'Line 43 changed is_admin to is_authenticated. No decision cites it.', q: ['observed in the code', `zone ${R.zone}`], ev: { path: u.path, side: 'new', range: [41, 44], lines: u.lines.map(([a, b, c]) => [a, b, a === 43 && c === 'add' ? 'hit' : c]) }, open: true },
+      { tag: roleTag('supports'), claim: 'Line 42 is cited by the decision “Share list read under a read lock”.', q: ['resolved: excerpt exists'] }]
+    return { wide: false, notes: noteItems(notes),
+      col: `${sw}${opening(`${g('review')} Pull request #33 · base ${R.base} · head ${R.head} · zone ${R.zone}`, R.title, 'Changed lines that no decision explains, in a Full zone. The merge is refused.')}
+      <div class="status">${st('fail', 'Merge refused')} <span class="t-meta">· ${st('pass', 'All analyzers ran')} · ${R.accounting.cited} of ${R.accounting.total} changes cited, ${R.accounting.uncited} not</span>
+        <p class="t-meta" style="margin:4px 0 0">A complete report means the expected analyzers finished. It does not mean every decision was found.</p></div>
+      <section class="leaf stone knots" aria-label="Lines no decision explains">${KIT.knots()}
+        <div class="runhead">Lines that no decision explains · ${E(u.path)}</div>
+        <h2 class="t-title">One line of can_share() has no stated reason</h2>
+        <div class="ba"><span class="lb">Fact</span>${KIT.stmt({ r: 'fact', t: 'Line 43 now reads user.is_authenticated where it read user.is_admin.', by: 'observed in the code' }, 'compact')}<span class="lb">Cited</span>${KIT.stmt({ r: 'fact', t: 'Line 42 is explained by the decision below.', by: 'decision d-lock' }, 'compact')}<span class="lb">Unknown</span>${KIT.stmt({ r: 'unknown', t: 'Why the check changed. No source records a reason.' }, 'compact')}</div>
+        <div class="evref"><button class="sup" data-a="note" data-v="1" aria-label="Go to note 1">1</button>${roleTag('context').replace('context', 'lines 41–44')}</div>
+        <div class="runhead" style="margin:18px 0 4px">The one decision found</div>
+        <h3 class="t-title" style="font-size:18px">${E(d.title)}</h3>
+        <div class="ba"><span class="lb">Before</span>${KIT.stmt(d.before, 'compact')}<span class="lb">After</span>${KIT.stmt(d.after, 'compact')}<span class="lb">Why</span>${KIT.stmt(d.rationale, 'compact')}</div>
+        ${d.guarantees.map((x) => `<div style="margin:6px 0">${KIT.hallmark(x.kind, x.result, `${x.id} · ${x.scope}`)}</div>`).join('')}
+        <div id="noteslot"></div>
+        <div class="verdict"><div class="runhead" style="margin-bottom:6px">Your verdict</div>
+          <p class="t-meta" style="margin:0 0 8px">Accept is off: every changed line needs a decision before the merge, or you reject.</p>
+          ${S.verd[key] ? verdictLine(key) : `<div class="acts" style="margin-top:0"><button class="btn primary" disabled aria-disabled="true">Accept</button><button class="btn risky" data-a="rejectOpen" data-v="${key}">Reject</button><button class="btn" data-a="vask" data-v="${key}">Ask</button></div>${reasonBox(key)}${S.asked[key] ? `<p class="t-meta">${st('waiting', 'Question sent')} (simulated).</p>` : ''}`}
+        </div></section>` }
+  }
+  const R = A.report29, key = 'r29:0', c = R.changed
+  const notes = [{ tag: roleTag('context'), claim: `You accepted, ${R.accepted.at}, at head ${R.accepted.head}: “${R.accepted.text}”`, q: ['observed: your acceptance'] }, { tag: `<span class="st need">${KIT.rune('drift')}now</span>`, claim: `Head ${R.now.head} says: “${R.now.text}”`, q: ['observed in the code'], ev: { path: 'upload check', side: 'new', range: [17, 17], lines: R.lines }, open: true }]
+  return { wide: false, notes: noteItems(notes),
+    col: `${sw}${opening(`${g('review')} Pull request #29`, R.title, `You accepted this at ${R.accepted.at}. The head has moved since, and the change is not the one you read.`)}
+    <div class="status">${st('stale', 'Your acceptance is stale')} <span class="t-meta">· head ${R.accepted.head} → ${R.now.head}</span></div>
+    <section class="leaf stone knots" aria-label="What changed since you accepted">${KIT.knots()}
+      <div class="runhead">What changed since you accepted</div><h2 class="t-title">The upload limit moved from 5 000 to 50 000</h2>
+      <div class="ba"><span class="lb">You read</span>${KIT.stmt({ r: 'fact', t: R.accepted.text, by: `accepted ${R.accepted.at}, head ${R.accepted.head}` }, 'compact')}<span class="lb">Now</span>${KIT.stmt({ r: 'fact', t: R.now.text, by: `head ${R.now.head}` }, 'compact')}</div>
+      <ul class="ol"><li>${c.fragments_added} fragment added, ${c.fragments_removed} removed</li><li>Evidence changed: ${c.evidence_changed ? 'yes' : 'no'}</li><li>Impact changed: ${c.impact_changed ? 'yes' : 'no'}</li><li>Presented text changed: ${c.presented_changed ? 'yes' : 'no'}</li></ul>
+      <div class="evref"><button class="sup" data-a="note" data-v="2" aria-label="Go to note 2">2</button>${roleTag('context').replace('context', 'the changed line')}</div>
+      <div id="noteslot"></div>
+      <div class="verdict"><div class="runhead" style="margin-bottom:6px">Your verdict on the new head</div>
+        ${S.verd[key] ? verdictLine(key) : `<div class="acts" style="margin-top:0"><button class="btn primary" data-a="vacc" data-v="${key}">Accept the new head</button><button class="btn risky" data-a="rejectOpen" data-v="${key}">Reject</button><button class="btn" data-a="vask" data-v="${key}">Ask</button></div>${reasonBox(key)}${S.asked[key] ? `<p class="t-meta">${st('waiting', 'Question sent')} (simulated).</p>` : ''}`}
+      </div></section>` }
+}
+
+/* ---- The Register: laws and index ---- */
+const regSub = (cur) => `<div class="sub">The Register: <button class="lk" data-a="go" data-v="law" aria-current="${cur === 'law'}">Laws</button> · <button class="lk" data-a="go" data-v="knowledge" aria-current="${cur === 'knowledge'}">Index of knowledge</button></div>`
+function vLaw() {
+  const L = A.law, sel = S.law.sel, seals = Object.fromEntries(L.rules.map((r) => [r.id, r.verdict.result]))
+  const left = L.rules.map((r) => {
+    const v = r.verdict
+    if (r.id !== sel) return `<button class="rl" data-a="rule" data-v="${r.id}" data-fk="r-${r.id}"><span class="l-id">${r.id}</span><span>${E(r.title)}</span>${KIT.hallmark('L', v.result, '', true)}</button>`
+    return `<section class="leaf rule stone knots" aria-label="${r.id}">${KIT.knots()}<div class="runhead">${r.kind} · <span class="l-id">${r.id}</span></div><h2 class="t-title">${E(r.title)}</h2>
+      ${KIT.stmt({ r: 'fact', t: r.words, by: `in force · verified at ${v.rev}, ${v.at}` }, 'compact')}${r.proposedWords ? `<div style="margin-top:8px">${KIT.stmt({ r: 'intent', t: r.proposedWords, by: 'proposed by spec-writer, AT-12 Grace period' }, 'compact')}</div>` : ''}
+      <div class="kv"><b>Verified</b>${KIT.hallmark('L', v.result, `${v.tests} test${v.tests > 1 ? 's' : ''}`)}<div class="meter" role="img" aria-label="${v.act} activations, ${v.min} required"><i style="width:${Math.min(100, Math.round(v.act / v.min * 100))}%"></i></div><span class="t-fine">${v.act} activations · ${v.min} required</span></div>
+      <div class="kv"><b>Resolves to</b>${r.resolves.map((x) => `<code>${E(x)}</code>`).join('<br>')}</div>
+      <div class="kv"><b>Checked by</b>${r.checks.map((x) => `<code>${E(x)}</code>`).join('<br>')}</div></section>`
+  }).join('')
+  const B = A.bench, srcP = (s) => s === 'evaluated' ? `${KIT.rune('torch')}evaluated` : `${KIT.rune('fact')}${E(s)}`
+  const rp = S.law.edit ? `<textarea class="edit" id="lawEd" aria-label="Edit the proposed law" spellcheck="false">${E(S.law.lines.join('\n'))}</textarea>` : KIT.lawBlock(S.law.lines, { diags: L.diagnostics, seals, changed: S.law.changed, sel, label: 'Proposed law' })
+  return { wide: true, col: `${regSub('law')}${opening(`${g('law')} laws/sharing.law · domain ${L.domain} · base ${L.base}`, A.asks[0].title, E(A.asks[0].reason))}
+    <div class="spread"><div class="lp"><div class="runhead">The rules, in words</div>${left}</div>
+    <div class="rp"><div class="runhead">${S.law.edit ? 'Editing' : 'Proposed'} · ${L.path}</div>${rp}${S.law.spec ? `<pre class="spec" aria-label="Generated spec">${L.spec.map(E).join('\n')}</pre>` : ''}</div></div>
+    <div class="acts"><button class="btn" data-a="check">Check</button><button class="btn" data-a="edit" data-fk="edit">${S.law.edit ? 'Done editing' : 'Edit'}</button><button class="btn" data-a="spec" aria-pressed="${S.law.spec}">Show generated .spec</button><button class="btn risky" data-a="discard">Discard</button><button class="btn primary" data-a="save">Save</button></div>
+    <p class="t-fine" style="margin-top:8px">Saving is a pilot write: the Touch ID window opens, then the file is written to ${L.worktree} against base ${L.base}. Nothing goes to main.</p>
+    <div class="msgline" id="lawMsg" aria-live="polite">${S.law.msg}</div>
+    ${KIT.vine()}<h2 class="runhead" style="margin-top:0"><span class="l-id">REF-01</span> The Bench</h2><p class="q t-lead" style="margin:4px 0 10px;font-style:italic">${E(B.question)}</p>
+    <div class="tw"><table class="bn"><thead><tr><th>At</th><th>What</th><th>Current rule</th><th>Proposed rule</th></tr></thead><tbody>${B.rows.map((r) => `<tr><td>${r.at}</td><td>${E(r.what)}<div class="t-fine">${E(r.note)}</div></td><td>${E(r.now)}<div class="p">${srcP(r.src)}</div></td><td class="${r.now !== r.next ? 'chg' : ''}">${E(r.next)}<div class="p">${srcP(r.nextSrc)}</div></td></tr>`).join('')}</tbody></table></div>
+    <h3 class="runhead" style="margin:18px 0 4px">Not covered</h3><ul class="ol">${B.uncovered.map((x) => `<li>${E(x)}</li>`).join('')}</ul>` }
+}
+function kbList() {
+  const K = A.knowledge, qq = S.kb.q.trim().toLowerCase(), hit = (e) => !qq || (e.title + ' ' + e.text).toLowerCase().includes(qq)
+  const m = new Set(K.entries.filter(hit).map((e) => e.id)), near = new Set()
+  K.edges.forEach(([a, b]) => { if (m.has(a)) near.add(b); if (m.has(b)) near.add(a) })
+  const show = K.entries.filter((e) => m.has(e.id) || near.has(e.id)), types = [...new Set(K.entries.map((e) => e.type))]
+  const plural = { term: 'Terms', rule: 'Rules', decision: 'Decisions', note: 'Notes', story: 'Stories', person: 'People' }
+  if (!show.length) return '<p class="t-meta">No entry matches. Clear the search to read the whole index.</p>'
+  return types.map((t) => { const es = show.filter((e) => e.type === t); return es.length ? `<div class="ig"><h3>${plural[t] || t}</h3>${es.map((e) => `<button class="ie" data-a="kopen" data-v="${e.id}" aria-current="${S.kb.open === e.id}">${E(e.title)}${m.has(e.id) ? '' : ' <em>· linked</em>'}<span class="t-fine">${E(e.src)}</span></button>`).join('')}</div>` : '' }).join('')
+}
+function kbEntry() {
+  const K = A.knowledge, e = K.entries.find((x) => x.id === S.kb.open) || K.entries[0], by = Object.fromEntries(K.entries.map((x) => [x.id, x]))
+  const see = K.edges.filter(([a, b]) => a === e.id || b === e.id).map(([a, b]) => by[a === e.id ? b : a])
+  return `<section class="leaf stone knots" aria-label="${E(e.title)}">${KIT.knots()}<div class="runhead">${e.type}</div><h2 class="t-title">${E(e.title)}</h2><p class="read" style="margin:6px 0">${E(e.text)}</p>
+    <div class="kv"><b>Source</b>${E(e.src)}</div>
+    <div class="kv"><b>See also</b></div><ul class="also">${see.map((x) => `<li><button class="lk" data-a="kopen" data-v="${x.id}">${E(x.title)}</button> <span class="t-fine">· ${x.type}</span></li>`).join('')}</ul>
+    ${e.type === 'rule' ? `<div class="acts"><button class="btn" data-a="go" data-v="law">Read the rule in the laws</button></div>` : ''}</section>`
+}
+function vKnow() {
+  const K = A.knowledge
+  return { wide: true, col: `${regSub('knowledge')}${opening(`${g('knowledge')} Index of knowledge · ${K.entries.length} entries · ${K.edges.length} links`, `What Atlas knows about “${S.kb.q || 'anything'}”`, 'Entries are grouped by type, as in the index of a book. Those that only link to a match are marked linked.')}
+    <div class="idx"><div><form class="sf" role="search" data-a="nosubmit"><label class="sr" for="kq">Search the knowledge base</label><input class="field" id="kq" type="search" value="${E(S.kb.q)}" placeholder="Search the knowledge base"><button type="button" class="btn quiet" data-a="kclear">Clear</button></form><div id="kbl">${kbList()}</div></div><div id="kbe">${kbEntry()}</div></div>` }
+}
+
+/* ---- Ledger (pulls) ---- */
+const reviewCell = (r) => /waiting for you/.test(r) ? st('need', r) : /stale/.test(r) ? st('stale', r) : /^accepted/.test(r) ? `<span class="st calm">${KIT.rune('holds')}${E(r)}</span>` : /^rejected/.test(r) ? `<span class="st calm">${KIT.rune('sealed')}${E(r)}</span>` : /partial/.test(r) ? st('unknown', r) : `<span class="soft">${E(r)}</span>`
+function vPulls() {
+  const P = A.pulls, groups = [['draft', 'Draft'], ['open', 'Open'], ['queued', 'Queued'], ['merged', 'Merged'], ['closed', 'Closed']]
+  const rowOf = (p) => {
+    const ck = p.ci.map(([n, s, d]) => { const [r, tone] = KIT.STATES[s]; return `<span class="ck ${tone}" title="${E(n)}: ${s}${d ? ', ' + E(d) : ''}">${KIT.rune(r)}<span class="sr">${E(n)} ${s}</span></span>` }).join('')
+    const bad = p.ci.filter(([, s, d]) => d && (s === 'fail' || s === 'running')).map(([n, s, d]) => `${n} ${s === 'fail' ? 'failed' : 'running'}: ${d}`).join(' · ')
+    const open = S.pulls.open === p.n, hasRep = [476, 33, 29].includes(p.n)
+    return `<div class="lg" id="pr${p.n}"><div class="no">${p.n}</div><div class="tt"><button class="ttl" data-a="popen" data-v="${p.n}" data-fk="p${p.n}" aria-expanded="${open}">${E(p.title)}</button><span class="t-fine">${E(p.author)} · ${E(p.branch)} · ${E(p.updated)}${bad ? '<br>' + E(bad) : ''}</span></div>
+      <div class="stc">${st(p.state)}</div><div class="ckc"><div class="ckrow">${ck}</div><span class="chk-line" aria-hidden="true">${p.ci.map(([n, s]) => `${E(n)} ${s}`).join(' · ')}</span></div>
+      <div class="rvc">${reviewCell(p.review)}</div><div class="gtc">${E(p.gate)}${p.conflicts ? `<br>${st('conflict')}` : ''}</div><div class="qc">${p.queue ? '#' + p.queue : ''}</div></div>
+      ${open ? `<div class="lgd slidein"><div class="runhead">#${p.n} · checks</div><div class="cks">${p.ci.map(([n, s, d]) => s === 'fail' ? `<span>${KIT.hallmark('C', 'fail', n)}<span class="d">${E(d || '')}</span></span>` : `<span>${st(s, n)}${d ? `<span class="d">${E(d)}</span>` : ''}</span>`).join('')}</div>
+        <p class="t-meta">${E(p.gate[0].toUpperCase() + p.gate.slice(1))}.${p.conflicts ? ' ' + st('conflict', 'Conflicts with the base') : ' No conflicts.'}${p.queue ? ` Queue position ${p.queue}.` : ''}${p.decisions != null ? ` ${p.decisions} decision${p.decisions > 1 ? 's' : ''} read.` : ''}</p>
+        <div class="acts" style="margin-top:6px">${hasRep ? `<button class="btn primary" data-a="rev" data-v="${p.n}" data-go="1">Read the decisions of #${p.n}</button>` : `<span class="t-meta">No decision report to open for this one.</span>`}</div></div>` : ''}`
+  }
+  return { wide: true, col: `${opening(`${g('pulls')} The ledger of pull requests · ${E(A.project.name)}`, `${['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][P.length]} pull requests: two wait for you.`, '#29 fails a check and its acceptance is stale. #31 is queued first. Open a line to read its checks.')}
+    <div class="lg hd" role="presentation"><div>No.</div><div>Title</div><div>State</div><div>Checks</div><div>Review</div><div>Gate</div><div>Queue</div></div>
+    ${groups.map(([s, w]) => { const l = P.filter((p) => p.state === s); return l.length ? `<h2 class="lsec">${KIT.rune(KIT.STATES[s][0])}${w}<span class="n">${l.length}</span></h2>${l.map(rowOf).join('')}` : '' }).join('')}` }
+}
+
+/* ---- Almanac ---- */
+function vAgenda() {
+  const G = A.agenda, ap = S.ag.applied
+  const hh = (t) => +t.slice(0, 2), hours = [9, 10, 11, 12, 13, 14, 15, 16]
+  const day = hours.map((h) => {
+    const starts = G.today.filter((e) => hh(e.from) === h), cont = G.today.filter((e) => hh(e.from) < h && (hh(e.to) > h || (hh(e.to) === h && 0)))
+    return `<div class="hr"><div class="h">${String(h).padStart(2, '0')}:00</div><div class="e">${cont.map((e) => `<div class="ent cont"><span class="t-fine">${E(e.what)}, until ${e.to}</span></div>`).join('')}${starts.map((e) => `<div class="ent"><span class="tm">${e.from}–${e.to}</span>${E(e.what)}<span class="kd">${e.kind}</span>${e.note ? `<div class="t-fine">${E(e.note)}</div>` : ''}</div>`).join('')}${h === 12 ? `<div class="now">${KIT.rune('ride')}now, ${A.now}</div>` : ''}</div></div>`
+  }).join('')
+  const dem = G.demand.map((d) => {
+    let m = d.minutes, tag = ''
+    if (d.id === 'p35' && ap.o1) { m = 0; tag = 'moved to Monday' }
+    if (d.id === 'p31' && ap.o2) { m = d.minutes - 15; tag = 'reviewer reads first' }
+    return { d, m, tag }
   })
+  const debit = dem.reduce((s, x) => s + x.m, 0), bal = G.capacity.minutes - debit
+  const rem = G.proposals.map((p, i) => { const on = ap[p.id], off = S.ag.dismissed[p.id]
+    return `<li class="${off ? 'dim' : ''}"><span class="act">${E(p.act)}</span><span class="fr">frees ${mn(p.frees)}</span>${KIT.stmt({ r: p.r, t: p.effect, by: 'proposed by Anvil; you decide' }, 'compact')}
+      <div class="acts" style="margin-top:8px">${on ? `${st('pass', 'Applied')} <span class="t-fine">(simulated)</span><button class="btn quiet" data-a="undo" data-v="${p.id}">Undo</button>` : off ? `<span class="t-fine">Dismissed</span><button class="btn quiet" data-a="restore" data-v="${p.id}">Restore</button>` : `<button class="btn primary" data-a="apply" data-v="${p.id}" data-fk="ap-${p.id}">Apply</button><button class="btn" data-a="dismiss" data-v="${p.id}">Dismiss</button>`}</div></li>` }).join('')
+  const W = G.week, nd = W.days.length
+  const lane = (l) => { let cells = '', i = 0
+    while (i < nd) { const p = l.phases.find((x) => x[1] === i)
+      if (p) { const span = Math.min(p[2], nd) - i, ht = W.todayIndex >= i && W.todayIndex < i + span; cells += `<td class="ph ${l.state === 'blocked' ? 'blk' : ''} ${ht ? 'hast' : ''}" colspan="${span}">${E(p[0])}</td>`; i += span }
+      else { cells += `<td class="${i === W.todayIndex ? 'tc' : ''}"></td>`; i++ } }
+    return `<tr><td class="lane">${E(l.item)}${l.state === 'blocked' ? st('blocked', 'blocked by ' + l.blocker) : ''}</td>${cells}</tr>` }
+  return { wide: true, col: `${opening(`${g('agenda')} ${E(A.date)} · the day as an almanac page`, 'Sixty minutes more are asked than you have.', `${G.capacity.minutes} minutes of review time remain and ${G.demand.reduce((a, d) => a + d.minutes, 0)} are asked. Anvil proposes remedies; you apply or dismiss each.`)}
+    <div class="alm"><div><div class="runhead" style="margin-bottom:6px">Today's entries</div>${day}</div>
+    <div class="acct"><div class="runhead" style="margin-bottom:6px">The day's account</div>
+      <div class="ar"><span class="l">Credit</span><span>${E(G.capacity.label)}</span><span class="m">${mn(G.capacity.minutes)}</span></div>
+      ${dem.map(({ d, m, tag }) => `<div class="ar"><span class="l">Debit</span><span>${m === 0 ? `<s>${E(d.what)}</s>` : E(d.what)}${d.must ? ' <span class="t-fine">· must</span>' : ''}${tag ? `<span class="t-fine"> · ${tag}</span>` : ''}${d.why ? `<span class="t-fine" style="display:block">${E(d.why)}</span>` : ''}</span><span class="m">${m === d.minutes ? mn(m) : `<s>${d.minutes}</s> ${mn(m)}`}</span></div>`).join('')}
+      <div class="ar tot"><span class="l">Debit</span><span>Total asked</span><span class="m">${mn(debit)}</span></div>
+      <div class="ar bal ${bal < 0 ? 'over' : 'ok'}"><span class="l">Balance</span><span>${bal < 0 ? `overdrawn by ${mn(-bal)}` : bal === 0 ? 'the account balances' : `${mn(bal)} to spare`}</span><span class="m">${bal < 0 ? '−' : bal ? '+' : ''}${mn(Math.abs(bal))}</span></div>
+      <div class="runhead" style="margin:22px 0 0">Remedies</div><ol class="rem">${rem}</ol>
+      <p class="t-meta" style="margin-top:14px">Agents: ${G.agents.slots - G.agents.used} of ${G.agents.slots} slots free, ${G.agents.used} in use. The quota stands at ${G.agents.quota.used} of the ${G.agents.quota.of}, resetting ${G.agents.quota.resets}.</p></div></div>
+    ${KIT.vine()}<h2 class="runhead" style="margin-top:0">The week</h2>
+    <div class="tw"><table class="cal"><caption class="sr">Phases of each story across the week; today is ${W.days[W.todayIndex]}</caption><thead><tr><th scope="col" style="text-align:left">Story</th>${W.days.map((d, i) => `<th scope="col" class="${i === W.todayIndex ? 'today' : ''}">${d}${i === W.todayIndex ? '<small>today</small>' : ''}</th>`).join('')}</tr></thead><tbody>${W.lanes.map(lane).join('')}</tbody></table></div>` }
 }
 
-/* ---------- shell ---------- */
-const V = ['pilot', 'review', 'law']
-function show(v) {
-  if (!V.includes(v)) v = 'pilot'
-  V.forEach((x) => { $('#v-' + x).hidden = x !== v })
-  $$('.tab').forEach((t) => (t.dataset.v === v ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current')))
-  const q = new URLSearchParams(location.search); q.set('view', v); history.replaceState(null, '', '?' + q)
-  window.scrollTo(0, 0)
+/* ---- Correspondence ---- */
+function vChat() {
+  const C = A.chats, c = C.find((x) => x.id === S.chat.sel), msgs = Object.assign({}, c, { messages: c.messages.concat(S.chat.msgs[c.id] || []) })
+  const blocked = c.blocked && !S.chat.unblocked[c.id]
+  return { wide: false, col: `${opening(`${g('chat')} Letters to the agents`, 'One agent is waiting for an answer.', 'Talking authorises nothing: decisions stay buttons. A letter can explain; only a verdict decides.')}
+    <div class="corr"><nav aria-label="Correspondents">${C.map((x) => `<button data-a="thread" data-v="${x.id}" aria-current="${x.id === c.id}" data-fk="th-${x.id}">${E(x.with)}${x.blocked && !S.chat.unblocked[x.id] ? st('blocked') : `<span class="t-fine" style="display:block">about ${E(x.about.id)}</span>`}</button>`).join('')}</nav>
+    <div class="letters"><div class="runhead" style="margin-bottom:10px">To ${E(c.with)}${blocked ? ' · ' : ''}${blocked ? st('blocked') : ''}</div>${KIT.chat(msgs)}
+      <div class="acts"><button class="btn primary" data-a="send" data-fk="send">${blocked ? 'Answer' : 'Send'}</button>${c.about.type === 'rule' ? `<button class="btn" data-a="go" data-v="law">Open ${E(c.about.id)} in the Register</button>` : ''}<span class="t-fine" id="chatMsg"></span></div></div></div>` }
 }
-$$('.tab').forEach((t) => t.addEventListener('click', () => show(t.dataset.v)))
-$('#v-pilot').innerHTML = pilotHTML(); paintReview(); $('#v-law').innerHTML = lawHTML(); paintSource()
-pilotEvents(); reviewEvents(); lawEvents()
-$('#presence').addEventListener('click', (ev) => { const o = ev.target.textContent.includes('closed'); ev.target.textContent = o ? 'Touch ID window open' : 'Touch ID window closed'; live(ev.target.textContent) })
 
-function quench() {
-  const rev = $('#revtag'), ent = $('#e-k2')
-  $('#newword').textContent = ' · new · just now'
-  $('.newtag', ent).textContent = 'new · just now'
-  ;[rev, ent].forEach((n) => { n.classList.remove('quench'); void n.offsetWidth; n.classList.add('quench') })
-  live('New revision arrived: REF-01 revision v2, new, just now')
+/* ---- Scriptorium ---- */
+function vTerm() {
+  const T = A.terminals.slice().sort((a, b) => (b.kind === 'pilot') - (a.kind === 'pilot')), cur = T.find((t) => t.id === S.term.sel)
+  const draw = (t) => { const x = t.kind === 'pilot' ? Object.assign({}, t, { lines: t.lines.slice(0, -1).concat(S.term.extra, t.lines.slice(-1)) }) : t
+    return `<div class="frame knots">${KIT.knots()}${KIT.term(x)}${t.kind === 'pilot' ? `<form class="sh" data-a="shell"><label class="sr" for="shin">Type in your shell, simulated</label><input class="field" id="shin" autocomplete="off" placeholder="type a command, simulated: nothing runs"><button class="btn primary" type="submit">Run</button></form>` : `<div class="acts" style="margin:10px 0 0"><span class="t-fine">Read only. To make it type, write to the agent.</span><button class="btn" data-a="go" data-v="chat">Write to the agent</button></div>`}</div>` }
+  return { wide: false, col: `${opening(`${g('terminal')} The scriptorium`, 'Three sessions are open: yours, and two agents\'.', 'Your shell comes first and is yours to type in. The agents\' pages are read only.')}
+    <div class="tabs" role="group" aria-label="Terminals">${T.map((t) => `<button data-a="tsel" data-v="${t.id}" aria-current="${!S.term.all && t.id === cur.id}" data-fk="tt-${t.id}">${E(t.title)}</button>`).join('')}<button data-a="tall" aria-current="${S.term.all}">All three</button></div>
+    ${S.term.all ? T.map(draw).join('') : draw(cur)}` }
 }
-K.bar('<button class="btn" id="qbtn">New revision arrives</button>')
-$('#qbtn').addEventListener('click', quench)
-show(new URLSearchParams(location.search).get('view') || 'pilot')
+
+const VIEWS = { pilot: vPilot, review: vReview, law: vLaw, knowledge: vKnow, pulls: vPulls, agenda: vAgenda, chat: vChat, terminals: vTerm }
+let cur = null
+function paintHead() {
+  const chap = S.view === 'knowledge' ? 'law' : S.view
+  $('#brand').innerHTML = `${g('anvil')}<span class="carved">ANVIL</span>`; $('#sbg').innerHTML = g('ask')
+  const waits = A.asks.filter((a) => !S.verd[a.id]).length
+  $('#chapters').innerHTML = CH.map(([v, gl, name]) => `<button class="chap" data-a="go" data-v="${v}" ${v === chap ? 'aria-current="page"' : ''} data-fk="ch-${v}">${g(gl)}${name}${v === 'pilot' && waits ? `<span class="cnt" aria-label="${waits} waiting">${waits}</span>` : ''}</button>`).join('')
+  const cb = $('#chapters [aria-current]'); if (cb && cb.scrollIntoView) $('#chapters').scrollLeft = Math.max(0, cb.offsetLeft - 60)
+}
+function paintScribe() {
+  const key = ASKKEY[S.view], name = CH.find((c) => c[0] === (S.view === 'knowledge' ? 'law' : S.view))[2]
+  $('#scribe').innerHTML = `<button class="btn quiet close" data-a="scribe" aria-label="Close the scribe">Close</button><div class="runhead">${g('ask')} The marginal scribe</div><div class="t-fine" style="margin-bottom:4px">${['terminals', 'chat'].includes(S.view) ? `Nothing prepared for ${name}: the day's reading` : `About ${name}`}</div>${KIT.ask(key)}<div class="ans" id="askOut" aria-live="polite"></div>`
+}
+function place() {
+  const n = $('#notes'); if (!n) return
+  const slot = $('#noteslot')
+  if (narrow() && slot) slot.appendChild(n); else $('#notesBox').appendChild(n)
+}
+function render(focusKey) {
+  const fk = focusKey ?? document.activeElement?.dataset?.fk
+  const r = VIEWS[S.view](); cur = r
+  $('#page').toggleAttribute('data-wide', !!r.wide)
+  $('#notesBox').innerHTML = r.notes ? `<section id="notes">${r.notes}</section>` : ''
+  $('#col').innerHTML = r.col
+  paintHead(); place()
+  if (S.fresh) { document.querySelector(`[data-vk="${S.fresh}"]`)?.classList.add('quench'); S.fresh = null }
+  if (fk) document.querySelector(`[data-fk="${fk}"]`)?.focus({ preventScroll: true })
+}
+function go(v, o = {}) {
+  const changed = v !== S.view; S.view = v
+  if (o.rev) S.rev = { n: o.rev, sel: 0 }
+  if (o.chat) S.chat.sel = o.chat
+  const u = new URL(location.href); u.searchParams.set('view', v); history.replaceState(null, '', u)
+  document.body.classList.remove('scribe-open')
+  paintScribe(); render(null)
+  if (changed || o.rev) { $('#col').classList.add('slidein'); setTimeout(() => $('#col').classList.remove('slidein'), 300); scrollTo(0, 0) }
+  say(`Chapter: ${CH.find((c) => c[0] === (v === 'knowledge' ? 'law' : v))[2]}`)
+}
+function decide(key, kind, reason) {
+  S.verd[key] = { kind, reason }; S.rej[key] = false; S.fresh = key
+  if (/^k\d/.test(key)) { const a = A.asks.find((x) => x.id === key); S.extraSettled.push({ title: a.title, how: kind === 'accept' ? 'accepted by you' : 'rejected by you', at: A.now }) }
+  say(`${kind === 'accept' ? 'Accepted' : 'Rejected'}, simulated`); render(null)
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-a]'); if (!b) return
+  const a = b.dataset.a, v = b.dataset.v
+  switch (a) {
+    case 'go': return go(v)
+    case 'tog': S.open[v] = !S.open[v]; return render()
+    case 'accept': return decide(v, 'accept')
+    case 'vacc': return decide(v, 'accept')
+    case 'rejectOpen': S.rej[v] = true; render(null); return document.getElementById('rj-' + v)?.focus()
+    case 'rejectNo': S.rej[v] = false; return render()
+    case 'rejectDo': { const t = (S.rejText[v] || '').trim(); if (!t) { say('A reason is needed to reject'); return document.getElementById('rj-' + v)?.focus() } return decide(v, 'reject', t.slice(0, 200)) }
+    case 'vask': case 'askAgent': S.asked[v] = true; say('Question sent to the agent, simulated'); render(); if (a === 'askAgent') go('chat', { chat: 'c-spec' }); return
+    case 'openObj': { const k = A.asks.find((x) => x.id === v); return go(k.object.view, { rev: k.object.id }) }
+    case 'answer': return go('chat', { chat: 'c-coder14' })
+    case 'redirect': return say('Redirect: you would choose another task for the coder. Simulated.')
+    case 'rev': S.rev = { n: +v, sel: 0 }; if (b.dataset.go) return go('review', { rev: +v }); return render()
+    case 'dsel': S.rev.sel = +v; return render()
+    case 'note': { const n = document.getElementById('nt-' + v); if (n) { n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); n.classList.add('quench'); setTimeout(() => n.classList.remove('quench'), 900) } return }
+    case 'rule': S.law.sel = v; return render()
+    case 'check': S.law.msg = `${st('fail', '1 diagnostic')} unresolved: no Rust item resolves link.grace_ends (l.12, c.55–71). Nothing was written.`; $('#lawMsg').innerHTML = S.law.msg; return say('Check ran: 1 diagnostic, nothing written')
+    case 'edit': { if (S.law.edit) S.law.lines = $('#lawEd').value.split('\n'); S.law.edit = !S.law.edit; return render() }
+    case 'spec': S.law.spec = !S.law.spec; return render()
+    case 'discard': S.law.lines = A.law.current.slice(); S.law.changed = []; S.law.msg = `<span class="t-meta">Proposal discarded, simulated: the file shows the rules in force.</span>`; say('Proposal discarded, simulated'); return render()
+    case 'save': S.law.msg = `${st('pass', 'Saved')} <span class="t-meta">Simulated: the Touch ID window would open, then the file would be written to ${A.law.worktree} against base ${A.law.base}. Nothing went to main, and nothing persisted here.</span>`; $('#lawMsg').innerHTML = S.law.msg; $('#lawMsg').classList.add('quench'); return say('Saved, simulated')
+    case 'kopen': S.kb.open = v; $('#kbe').innerHTML = kbEntry(); $('#kbl').innerHTML = kbList(); return say('Entry opened')
+    case 'kclear': S.kb.q = ''; $('#kq').value = ''; $('#kbl').innerHTML = kbList(); return $('#kq').focus()
+    case 'popen': S.pulls.open = S.pulls.open === +v ? null : +v; return render()
+    case 'apply': S.ag.applied[v] = true; S.ag.dismissed[v] = false; say('Remedy applied, simulated'); return render()
+    case 'undo': S.ag.applied[v] = false; return render()
+    case 'dismiss': S.ag.dismissed[v] = true; return render()
+    case 'restore': S.ag.dismissed[v] = false; return render()
+    case 'thread': S.chat.sel = v; return render()
+    case 'send': { const c = A.chats.find((x) => x.id === S.chat.sel), ta = $('.letters textarea'), t = ta.value.trim(); if (!t) { say('Write a few words first'); return ta.focus() }
+      (S.chat.msgs[c.id] = S.chat.msgs[c.id] || []).push({ from: 'pilot', at: A.now, text: t }); if (c.blocked) S.chat.unblocked[c.id] = true; render(null); $('#chatMsg').textContent = c.blocked ? 'Answer sent, simulated. The coder would resume; nothing else is decided.' : 'Sent, simulated.'; return say('Letter sent, simulated') }
+    case 'tsel': S.term.sel = v; S.term.all = false; return render()
+    case 'tall': S.term.all = !S.term.all; return render()
+    case 'scribe': { document.body.classList.toggle('scribe-open'); if (document.body.classList.contains('scribe-open')) $('#scribe .field')?.focus(); else $('.scribe-btn').focus(); return }
+  }
+})
+document.addEventListener('input', (e) => {
+  const t = e.target
+  if (t.dataset.rj) { S.rejText[t.dataset.rj] = t.value; const c = document.getElementById('rc-' + t.dataset.rj); if (c) c.textContent = `${t.value.length}/200` }
+  if (t.id === 'kq') { S.kb.q = t.value; $('#kbl').innerHTML = kbList() }
+})
+document.addEventListener('submit', (e) => {
+  e.preventDefault(); const f = e.target
+  if (f.dataset.a === 'shell') { const i = $('#shin'), t = i.value.trim(); if (!t) return; S.term.extra.push(['cmd', '$ ' + t], ['out', '(simulated: nothing runs in this prototype)']); render(null); $('#shin').focus() }
+})
+document.addEventListener('keydown', (e) => {
+  const t = e.target
+  if (t.matches && t.matches('#scribe .field') && e.key === 'Enter' && t.value.trim()) { $('#askOut').innerHTML = `<div class="t-fine">You asked: ${E(t.value)}</div>${KIT.rune('torch')} Anvil reads: this prototype holds only the prepared reading above. A real answer would cite what it read, and it would decide nothing.`; t.value = ''; say('The scribe answered, simulated') }
+  if (e.key === 'Escape') document.body.classList.remove('scribe-open')
+  if ((e.key === '/' || e.key === '?') && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) { e.preventDefault(); if (narrow()) document.body.classList.add('scribe-open'); $('#scribe .field')?.focus() }
+})
+matchMedia('(max-width:1100px)').addEventListener('change', place)
+KIT.bar()
+paintScribe(); render(null)
+if (q.get('ask')) { if (narrow()) document.body.classList.add('scribe-open'); $('#scribe .field')?.focus() }
+})()
 </script>
 </body>
 </html>

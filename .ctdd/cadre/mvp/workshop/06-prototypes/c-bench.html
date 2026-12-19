@@ -1,56 +1,69 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="forge">
+<html lang="en" data-theme="forge" data-orn="1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Anvil · Direction C — Bench (prototype)</title>
+<title>Anvil · Direction C, the assay bench (prototype, round 2)</title>
 <link rel="stylesheet" href="kit.css">
 <style>
-/* Direction C: behaviour first. Instrument-like: hairlines, tabular figures, axes drawn in SVG. Tokens only. */
-body { padding-bottom: 72px }
-.top { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px 16px; padding: 10px 22px; background: var(--bg); border-bottom: 1px solid var(--rule); box-shadow: 0 1px 0 var(--rule-under) }
-.brand { display: flex; gap: 8px; align-items: center; color: var(--logo); font: 600 14px var(--ui); letter-spacing: .02em }
+:root { --deskh: 40px }
+body { padding-bottom: calc(var(--deskh) + 70px) }
+/* ---- top bar ---- */
+.top { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(220px, 380px); align-items: center; gap: 8px 18px; padding: 9px 22px; background: var(--bg); border-bottom: 1px solid var(--border-strong); box-shadow: 0 1px 0 var(--rule-under) }
+.brand { justify-self: start; display: inline-flex; gap: 10px; align-items: center; padding: 6px 14px 6px 10px }
 .brand .g { width: 20px; height: 20px }
-.seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden }
-.seg button { border: 0; background: transparent; padding: 7px 16px; cursor: pointer; font-size: 13px; color: var(--text-secondary) }
-.seg button + button { border-left: 1px solid var(--border-strong) }
-.seg button:hover { background: var(--hover) }
-.seg button[aria-pressed=true] { background: var(--hover); color: var(--text); box-shadow: inset 0 -2px 0 var(--action) }
-.seg button:focus-visible { outline-offset: -3px }
-.presence { justify-self: end; text-align: right; font-size: 12px; color: var(--text-secondary); display: flex; gap: 14px; flex-wrap: wrap; justify-content: flex-end }
-.presence b { color: var(--text) }
-main { max-width: 1120px; margin: 0 auto; padding: 26px 22px 40px }
-h1.q { font: 500 26px/1.25 var(--read); margin: 0 0 4px }
-.lede { color: var(--text-secondary); margin: 0 0 22px; max-width: 70ch }
-h2.sec { font: 13px var(--read); font-variant: small-caps; letter-spacing: .08em; color: var(--text-secondary); margin: 34px 0 8px; display: flex; align-items: baseline; gap: 12px; border-bottom: 1px solid var(--rule); padding-bottom: 5px }
-h2.sec .n { font: 12px var(--ui); letter-spacing: 0; font-variant: normal; font-style: italic }
-.kb { font-size: 12px; color: var(--text-secondary); margin: 0 0 6px }
+.brand .carved { font-size: 16px; letter-spacing: .16em }
+html[data-orn="1"] .brand .carved, html[data-orn="0"] .brand .carved { color: var(--bronze-ink) }
+.seg { display: flex; gap: 2px; overflow-x: auto; min-width: 0 }
+.seg button { display: inline-flex; gap: 7px; align-items: center; border: 0; background: transparent; padding: 9px 13px; cursor: pointer; font: 500 14px var(--ui); color: var(--text-secondary); white-space: nowrap; border-radius: 4px 4px 0 0 }
+.seg button:hover { background: var(--hover); color: var(--text) }
+.seg button[aria-current=page] { background: var(--nav-active-bg); color: var(--text); box-shadow: inset 0 -2px 0 var(--nav-active-bar) }
+.askbar { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border-strong); border-radius: 6px; padding: 0 8px; background: var(--surface); height: 36px }
+.askbar:focus-within { outline: 2px solid var(--action); outline-offset: 2px }
+.askbar input { flex: 1; min-width: 0; border: 0; background: transparent; outline: 0; font: 14.5px var(--read) }
+.askbar .g { color: var(--bronze-ink) }
+.askp { position: absolute; top: calc(100% + 6px); right: 22px; width: min(480px, calc(100vw - 24px)); z-index: 25; background: var(--surface); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: var(--shadow-2); padding: 14px 16px 12px }
+.askp[hidden], .drawer[hidden], .scrim[hidden] { display: none }
+.askp .hd { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px }
 
-/* pilot: consequence bands */
-.band { display: grid; grid-template-columns: 190px 1fr auto; gap: 6px 28px; padding: 22px 10px 24px; border-top: 1px solid var(--rule); position: relative }
+main { max-width: 1240px; margin: 0 auto; padding: 26px 22px 30px }
+.lead { max-width: 74ch; margin: 8px 0 22px; color: var(--text-secondary) }
+.sec { display: flex; align-items: baseline; gap: 14px; margin: 38px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--rule) }
+.sec .n { font: 13px var(--ui); color: var(--text-secondary); letter-spacing: 0; text-transform: none }
+.lab { font: 12.5px var(--sc); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px }
+.note { font: 12.5px/1.4 var(--ui); color: var(--text-secondary); margin: 6px 0 0 }
+.scroll { overflow-x: auto }
+.duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 20px 40px; align-items: start }
+.cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px 44px; align-items: start }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--border-strong); margin: 0 0 18px }
+.tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 8px 16px; margin-bottom: -1px; cursor: pointer; font: 500 14.5px var(--ui); color: var(--text-secondary) }
+.tabs button:hover { background: var(--hover) }
+.tabs button[aria-pressed=true] { color: var(--text); border-bottom-color: var(--nav-active-bar) }
+.tabs.sub button { font-size: 13.5px; padding: 6px 12px }
+
+/* ---- consequence bands ---- */
+.band { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; gap: 8px 30px; padding: 22px 12px 24px; border-top: 1px solid var(--rule); position: relative }
 .band:last-of-type { border-bottom: 1px solid var(--rule) }
+.band.crit { box-shadow: inset 3px 0 0 var(--attention) }
+.band.cur { background: color-mix(in srgb, var(--hover) 45%, transparent) }
 .band:focus-visible { outline-offset: -3px }
-.band.cur { box-shadow: inset 3px 0 0 var(--border-strong) }
-.band .meta { font-size: 12.5px; color: var(--text-secondary); display: grid; gap: 4px; align-content: start }
-.band .kind { display: flex; align-items: center; gap: 6px; color: var(--text) }
-.band .crit { color: var(--error); display: flex; gap: 6px; align-items: center; font-weight: 500 }
-.band h3 { font: 500 21px/1.3 var(--read); margin: 0 0 4px }
-.band .why { margin: 0; color: var(--text-secondary) }
-.cons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 16px }
-.cons > div { border-top: 1px solid var(--border-strong); padding-top: 8px; font-size: 13.5px }
-.cons .lab { font: 12.5px var(--read); font-variant: small-caps; letter-spacing: .07em; color: var(--text-secondary); margin-bottom: 4px }
-.cons .stmt { flex-direction: column; gap: 2px }
+.band .meta { display: grid; gap: 4px; align-content: start; font: 13px var(--ui); color: var(--text-secondary) }
+.band .kind { display: flex; gap: 7px; align-items: center; color: var(--text) }
+.band .why { margin: 4px 0 0; color: var(--text-secondary) }
+.cons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 16px }
+.cons > div { border-top: 1px solid var(--border-strong); padding-top: 8px }
+.cons .stmt { flex-direction: column; gap: 3px }
 .cons .stmt .reg { min-width: 0 }
-.acts { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 110px }
+.acts { display: flex; flex-direction: column; gap: 6px; min-width: 110px }
 .acts .btn { justify-content: center }
 
-/* axes */
-.scroll { overflow-x: auto; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule) }
+/* ---- svg instruments ---- */
 svg.ax { display: block; width: 100%; height: auto; min-width: 720px; font: 12px var(--ui) }
 .ax text { fill: var(--text-secondary) }
 .ax .strong { fill: var(--text) }
 .ax .ital { font-style: italic }
 .ax .tick { stroke: var(--rule); stroke-width: 1 }
+.ax .eng { stroke: var(--border-strong); stroke-width: 1 }
 .ax .axis { stroke: var(--border-strong); stroke-width: 1 }
 .ax .bar { fill: var(--text-secondary) }
 .ax .ev { stroke: var(--text); stroke-width: 2 }
@@ -61,122 +74,217 @@ svg.ax { display: block; width: 100%; height: auto; min-width: 720px; font: 12px
 .ax .hollow { fill: none; stroke: var(--border-strong); stroke-dasharray: 3 3 }
 .ax .mk { stroke: var(--text); fill: var(--surface); stroke-width: 1.5 }
 .ax .mkf { fill: var(--text); stroke: var(--text) }
-.ax .bound { stroke: var(--hallmark); stroke-width: 1.5; stroke-dasharray: 2 3 }
-.ax .zone { fill: color-mix(in srgb, var(--hallmark) 12%, transparent) }
+.ax .bound { stroke: var(--bronze); stroke-width: 1.6; stroke-dasharray: 2 3 }
+.ax .zone { fill: color-mix(in srgb, var(--bronze) 14%, transparent) }
 .ax .ring { fill: var(--surface); stroke: var(--action); stroke-width: 2 }
 .ax .cross { stroke: var(--text); stroke-width: 1.8; fill: none }
-.note { font-size: 12px; color: var(--text-secondary); margin: 6px 0 0 }
+.ax .inst { stroke: var(--bronze); fill: none; stroke-width: 3; stroke-linecap: round }
+.ax .instf { fill: var(--bronze); stroke: var(--bronze) }
+.ax .post { stroke: var(--border-strong); stroke-width: 3; fill: none; stroke-linecap: round }
+.ax .wt { fill: color-mix(in srgb, var(--text-secondary) 22%, var(--surface)); stroke: var(--text-secondary); stroke-width: 1 }
+.ax .wt.cap { fill: color-mix(in srgb, var(--verdigris) 24%, var(--surface)); stroke: var(--verdigris-ink) }
+.ax .wt.gone { opacity: .25 }
+#beam, #pL, #pR { transition: transform .55s cubic-bezier(.3, .8, .3, 1) }
+.gauge { display: block; flex: none; width: 96px; height: 58px }
+.gauge .trk { fill: none; stroke: var(--border-strong); stroke-width: 5; stroke-linecap: round }
+.gauge .val { fill: none; stroke: var(--bronze); stroke-width: 5; stroke-linecap: round }
+.gauge .tk { stroke: var(--border-strong); stroke-width: 1 }
+.gauge .mark { stroke: var(--text); stroke-width: 2 }
+.gauge .ndl { stroke: var(--bronze-ink); stroke-width: 2; stroke-linecap: round }
 
-/* review */
-.tabs { display: flex; gap: 0; border-bottom: 1px solid var(--rule); margin-bottom: 14px; flex-wrap: wrap }
-.tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 8px 16px; cursor: pointer; font-size: 13.5px; color: var(--text-secondary); margin-bottom: -1px }
-.tabs button[aria-pressed=true] { color: var(--text); border-bottom-color: var(--text); font-weight: 500 }
-.tabs button:hover { background: var(--hover) }
-.status { padding: 10px 0 12px; border-bottom: 1px solid var(--rule); margin-bottom: 18px; display: grid; gap: 3px; font-size: 13px }
+/* ---- decisions ---- */
+.status { padding: 10px 0 14px; border-bottom: 1px solid var(--rule); margin-bottom: 20px; display: grid; gap: 3px }
 .status .w { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
-.dec { padding: 4px 0 8px }
 .dec + .dec { border-top: 1px solid var(--border-strong); margin-top: 30px; padding-top: 24px }
-.dec h3 { font: 500 21px/1.3 var(--read); margin: 0 0 4px }
-.dec .meta { font-size: 12.5px; color: var(--text-secondary); margin-bottom: 14px }
-.split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 8px 34px; align-items: start }
+.split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 8px 34px; align-items: start }
 .mats { display: flex; gap: 22px; flex-wrap: wrap }
-.mat h4 { font: 14px var(--read); margin: 0 0 2px; font-weight: 500 }
-.mat .cap { font-size: 12px; color: var(--text-secondary); max-width: 30ch; margin: 2px 0 0 }
+.mat h4 { font: 500 14px var(--read); margin: 0 0 2px }
+.mat .cap { font: 12px var(--ui); color: var(--text-secondary); max-width: 30ch; margin: 2px 0 0 }
 .stack { display: grid; gap: 14px }
-.stack .lab { font: 12.5px var(--read); font-variant: small-caps; letter-spacing: .07em; color: var(--text-secondary); margin-bottom: 3px }
 .qs { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px }
 .qs li { display: flex; gap: 8px; align-items: baseline }
-.qs li .g { flex: none; color: var(--text-secondary) }
-.verdict { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--rule) }
+.verdict { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--border-strong) }
 .verdict .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 6px }
 .vform { margin-top: 10px; display: grid; gap: 6px; max-width: 560px }
-.vform input { font: inherit; padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); width: 100% }
-.vform .c { font-size: 11.5px; color: var(--text-secondary) }
+.vform input { padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); width: 100% }
 .vdone { margin-top: 10px; display: flex; gap: 8px; align-items: center; color: var(--success) }
 .vform[hidden], .vdone[hidden] { display: none }
-.tt { border-collapse: collapse; width: 100%; max-width: 760px; font-size: 14px }
-.tt th, .tt td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); vertical-align: top }
-.tt thead th { font: 12.5px var(--read); font-variant: small-caps; letter-spacing: .07em; color: var(--text-secondary); font-weight: 400; border-bottom-color: var(--border-strong) }
+.tt { border-collapse: collapse; width: 100%; max-width: 760px }
+.tt th, .tt td { text-align: left; padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); vertical-align: top; font-weight: 400 }
+.tt thead th { font: 12.5px var(--sc); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); border-bottom-color: var(--border-strong) }
 .tt .chg td, .tt .chg th { background: color-mix(in srgb, var(--attention) 10%, transparent) }
 .tt .chg th { box-shadow: inset 3px 0 0 var(--attention); padding-left: 10px }
 .tt .o { display: inline-flex; gap: 6px; align-items: center }
 .tt .no { color: var(--text-secondary) }
-.tt .yes.shift { font-weight: 500 }
-.pill { font-size: 12px; color: var(--attention); display: block; margin-top: 3px; font-weight: 400 }
-.gate { display: flex; gap: 8px; align-items: baseline; margin: 12px 0; color: var(--attention); font-weight: 500 }
-.chip { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px }
-.chip.stale { color: var(--attention); font-weight: 500 }
-.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 13px; margin: 10px 0 }
+.pill { font: 12.5px var(--ui); color: var(--attention); display: block; margin-top: 3px }
+.gate { display: flex; gap: 8px; align-items: baseline; margin: 14px 0; color: var(--attention) }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; margin: 10px 0 }
 .kv dt { color: var(--text-secondary) } .kv dd { margin: 0 }
+.kv-s { font: 13.5px var(--ui) }
 
-/* law */
-.tbl { width: 100%; border-collapse: collapse; font-size: 13.5px }
-.tbl th, .tbl td { text-align: left; padding: 8px 14px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top }
-.tbl thead th { font: 12.5px var(--read); font-variant: small-caps; letter-spacing: .07em; color: var(--text-secondary); font-weight: 400; border-bottom-color: var(--border-strong) }
+/* ---- bench & rules ---- */
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px }
+.tbl th, .tbl td { text-align: left; padding: 8px 14px 8px 0; border-bottom: 1px solid var(--rule); vertical-align: top; font-weight: 400 }
+.tbl thead th { font: 12.5px var(--sc); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); border-bottom-color: var(--border-strong) }
 .tbl td.t { font-variant-numeric: tabular-nums; white-space: nowrap }
 .tbl tr.entered td { background: color-mix(in srgb, var(--action) 9%, transparent) }
-.tbl .dif td.nx { font-weight: 500; white-space: nowrap }
+.tbl td.nx { white-space: nowrap }
 .tbl-wrap { overflow-x: auto }
 .tbl-wrap .tbl { min-width: 860px }
-.drawer .tbl-wrap .tbl { min-width: 0; font-size: 12.5px }
 .o2 { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap }
-.src { display: flex; gap: 5px; align-items: center; white-space: nowrap; color: var(--text-secondary); font-size: 12.5px }
+.src { display: flex; gap: 6px; align-items: center; white-space: nowrap; color: var(--text-secondary); font-size: 12.5px }
 .src i { font-style: normal; font-size: 11px; min-width: 52px }
-.slider { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin: 14px 0 4px; max-width: 760px }
+.slider { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin: 16px 0 4px; max-width: 760px }
 .slider input[type=range] { width: 100%; accent-color: var(--action) }
-.slider output { font: 500 18px var(--read); min-width: 4.5ch; text-align: right }
+.slider output { font: 500 20px var(--read); min-width: 4.5ch; text-align: right }
 .unc { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px }
 .unc li { display: flex; gap: 8px; align-items: baseline }
-.rule { display: grid; grid-template-columns: 90px 1fr auto; gap: 4px 20px; padding: 14px 0; border-bottom: 1px solid var(--rule); align-items: baseline }
-.rule .rid { font: 600 12.5px var(--mono); color: var(--text) } .rule .ti2 { font: 500 16px var(--read) }
-.rule .wd { grid-column: 2; margin: 2px 0 0; color: var(--text-secondary); font-size: 13px }
-.rule .nev { grid-column: 2; font-size: 12.5px; color: var(--text) }
+.rule { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; gap: 4px 16px; padding: 14px 0; border-bottom: 1px solid var(--rule); align-items: start }
+.rule .rid { font: 12.5px var(--mono); color: var(--bronze-ink); padding-top: 3px }
+.rule .ti2 { font: 500 16.5px var(--read) }
+.rule .wd { grid-column: 2; margin: 2px 0 0; color: var(--text-secondary); font-size: 13.5px }
+.rule .gz { grid-row: 1 / span 3; grid-column: 3; text-align: center; font: 12px var(--ui); color: var(--text-secondary) }
+.rule .gz .seal { margin-top: 4px }
+.rule .chk { grid-column: 2; font: 12.5px var(--ui); color: var(--text-secondary) }
+.strike { display: inline-block }
+.srcbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px }
+.spec { font: 12.5px/1.6 var(--mono); border: 1px solid var(--rule); border-radius: 6px; padding: 8px 12px; background: var(--surface); overflow: auto; white-space: pre; margin-top: 10px }
 
-/* drawer */
+/* ---- pull pipeline ---- */
+.filt { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px }
+.filt button { border: 1px solid var(--border-strong); background: transparent; border-radius: 14px; padding: 3px 12px; cursor: pointer; font: 13.5px var(--ui); color: var(--text-secondary) }
+.filt button[aria-pressed=true] { color: var(--text); background: var(--hover); border-color: var(--nav-active-bar) }
+.pipe { min-width: 780px }
+.phead, .prow { display: grid; grid-template-columns: 330px minmax(0, 1fr) 120px; gap: 0 14px }
+.phead { font: 12.5px var(--sc); letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); padding-bottom: 6px; border-bottom: 1px solid var(--border-strong) }
+.stg { display: grid; grid-template-columns: 1fr 1fr 2.9fr 1fr 1fr; position: relative }
+.phead .stg span { border-left: 1px solid var(--rule); padding-left: 6px }
+.prow { padding: 12px 0 10px; border-bottom: 1px solid var(--rule) }
+.prow .stg { grid-template-rows: 14px auto; align-items: center }
+.cell { border-left: 1px solid var(--rule); grid-row: 1 / span 2; align-self: stretch }
+.pbar { grid-row: 1; height: 7px; border-radius: 4px; background: var(--bronze); position: relative; z-index: 1; margin-left: 3px; box-shadow: inset 0 1px 0 rgba(255,255,255,.18) }
+.pbar.part { background: repeating-linear-gradient(90deg, var(--bronze) 0 8px, color-mix(in srgb, var(--bronze) 45%, transparent) 8px 12px) }
+.ticks { grid-row: 2; grid-column: 3; display: flex; justify-content: space-between; gap: 2px; padding: 6px 6px 0 8px; z-index: 1 }
+.ticks .st { flex-direction: column; align-items: center; gap: 3px; font-size: 11.5px }
+.qpos { grid-row: 2; z-index: 1; padding: 6px 0 0 8px; font: 12.5px var(--ui); color: var(--text-secondary) }
+.pinfo .nm { display: flex; gap: 8px; align-items: baseline }
+.pinfo .nm .no { font: 12.5px var(--mono); color: var(--bronze-ink) }
+.pinfo .nm button.lnk { border: 0; background: none; padding: 0; text-align: left; cursor: pointer; color: var(--action); font: 500 15px/1.3 var(--ui) }
+.pinfo .nm button.lnk:hover { text-decoration: underline }
+.pinfo .l2 { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: center; margin-top: 4px }
+.endc { font: 12.5px var(--ui); color: var(--text-secondary); border-left: 1px dashed var(--border-strong); padding-left: 10px }
+.pgate { grid-column: 1 / -1; margin-top: 8px; font: 13.5px var(--ui); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap }
+.pgate .gt { color: var(--text) }
+.pgate .gt.need { color: var(--attention) }
+.pgate .dt { color: var(--text-secondary); font-size: 12.5px }
+
+/* ---- agenda ---- */
+.wlist { list-style: none; margin: 0; padding: 0 }
+.wlist li { display: grid; grid-template-columns: minmax(0, 1fr) 110px; gap: 2px 10px; padding: 7px 0; border-bottom: 1px solid var(--rule) }
+.wlist .m { text-align: right; font-variant-numeric: tabular-nums }
+.wlist .why { grid-column: 1; font: 12.5px var(--ui); color: var(--text-secondary) }
+.wlist li.gone .w { text-decoration: line-through; color: var(--text-secondary) }
+.wlist li.tot { border-bottom: 0; padding-top: 10px }
+.prop { padding: 14px 0; border-top: 1px solid var(--rule) }
+.prop h4 { font: 500 16.5px var(--read); margin: 0 0 6px }
+.prop .row { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap }
+.prop .if { display: grid; gap: 3px }
+.prop .res { color: var(--text-secondary); font: 13.5px var(--ui) }
+.weeks { display: grid; grid-template-columns: 170px repeat(8, minmax(64px, 1fr)); font: 13px var(--ui); min-width: 760px }
+.weeks .dh { grid-row: 1; padding: 5px 4px; border-bottom: 1px solid var(--border-strong); color: var(--text-secondary); text-align: center }
+.weeks .dh.today { color: var(--text); box-shadow: inset 0 -2px 0 var(--nav-active-bar) }
+.weeks .ln { padding: 10px 8px 10px 0; border-bottom: 1px solid var(--rule); align-self: center }
+.weeks .ph { margin: 8px 3px; padding: 6px 8px; border-radius: 4px; background: color-mix(in srgb, var(--text-secondary) 20%, transparent); border: 1px solid var(--border-strong); font-size: 12.5px; z-index: 1; align-self: center }
+.weeks .ph.blocked { border-style: dashed; border-color: var(--attention); background: transparent }
+.weeks .tc { pointer-events: none }
+.weeks .tc.today { background: color-mix(in srgb, var(--nav-active-bar) 7%, transparent) }
+.slots { display: flex; gap: 8px; align-items: center }
+.slot { width: 20px; height: 20px; border: 1.5px solid var(--border-strong); border-radius: 50% }
+.slot.use { background: var(--bronze); border-color: var(--bronze) }
+
+/* ---- knowledge ---- */
+.qfield { display: flex; gap: 8px; align-items: center; max-width: 420px; margin: 0 0 14px }
+.qfield .field { flex: 1 }
+.kn-node { cursor: pointer }
+.kn-node:focus-visible { outline: none }
+.kn-node:focus-visible circle.ring { stroke: var(--action); stroke-width: 3 }
+.klist { list-style: none; margin: 14px 0 0; padding: 0; display: grid }
+.klist li button { display: flex; gap: 10px; align-items: baseline; width: 100%; text-align: left; border: 0; background: transparent; cursor: pointer; padding: 7px 4px; border-bottom: 1px solid var(--rule); font: 14.5px var(--ui) }
+.klist li button:hover { background: var(--hover) }
+.klist li button[aria-current=true] { background: var(--hover); box-shadow: inset 3px 0 0 var(--nav-active-bar) }
+.klist .ty { font: 12px var(--sc); letter-spacing: .06em; text-transform: uppercase; color: var(--bronze-ink); min-width: 70px }
+.klist li.dim button { color: var(--text-secondary) }
+.entry { border: 1px solid var(--border-strong); border-radius: 6px; padding: 18px 20px; position: sticky; top: 74px; background: var(--surface) }
+.entry .links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px }
+.entry .links button { border: 1px solid var(--border-strong); background: transparent; border-radius: 12px; padding: 2px 10px; cursor: pointer; font: 13px var(--ui); color: var(--action) }
+
+/* ---- drawer & desk ---- */
 .scrim { position: fixed; inset: 0; z-index: 30; background: color-mix(in srgb, var(--bg) 60%, transparent) }
 .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(640px, 100vw); z-index: 31; background: var(--surface); border-left: 1px solid var(--border-strong); box-shadow: var(--shadow-1); overflow: auto; padding: 18px 22px 40px }
-.drawer[hidden], .scrim[hidden] { display: none }
 .drawer header { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 12px }
-.drawer h2 { font: 500 20px/1.3 var(--read); margin: 0 }
 .ev { margin: 0 0 20px }
 .ev .h { display: flex; gap: 8px; align-items: center; margin-bottom: 3px; font-weight: 500 }
 .ev .h.bad { color: var(--error) }
-.ev .q { font-size: 12px; color: var(--text-secondary); margin-bottom: 6px }
-.lawcode { font: 12.5px/1.6 var(--mono); border: 1px solid var(--rule); border-radius: 6px; overflow: auto; background: var(--bg) }
-.lawcode .l { display: grid; grid-template-columns: 38px 16px 1fr; white-space: pre }
-.lawcode .l .n { text-align: right; padding-right: 8px; color: var(--text-secondary) }
-.lawcode .l.chg { background: var(--diff-new) }
-.lawcode .l .sg { color: var(--text-secondary) }
-.lawcode .diag { grid-column: 3; white-space: normal; font: 12px var(--ui); color: var(--error); padding: 0 0 4px; display: flex; gap: 6px; align-items: center }
-.strike { display: inline-block }
+.ev .q { font: 12px var(--ui); color: var(--text-secondary); margin-bottom: 6px }
+.desk { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; border-top: 1px solid var(--border-strong); box-shadow: 0 -6px 18px rgba(0,0,0,.18) }
+.desk .dh { display: flex; align-items: center; gap: 10px 16px; height: 40px; padding: 0 22px; flex-wrap: nowrap; overflow: hidden }
+.desk .dh .tg { display: inline-flex; gap: 8px; align-items: center; border: 0; background: transparent; cursor: pointer; padding: 4px 6px; font: 500 14px var(--ui) }
+.desk .dh .sum { color: var(--text-secondary); font: 13px var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.desk .dh .sp { margin-left: auto }
+.desk .db { height: 300px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 1px solid var(--rule) }
+.desk .db[hidden] { display: none }
+.half { padding: 10px 18px 12px; overflow: auto; min-width: 0 }
+.half + .half { border-left: 1px solid var(--border-strong) }
+.half .hh { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px solid var(--rule) }
+.half.focus .hh { box-shadow: 0 1px 0 var(--nav-active-bar) }
+.dtabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px }
+.dtabs button { display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--border-strong); background: transparent; border-radius: 4px; padding: 3px 10px; cursor: pointer; font: 13.5px var(--ui) }
+.dtabs button[aria-pressed=true] { background: var(--hover); border-color: var(--nav-active-bar) }
+.talk { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 16px }
+.threads { display: grid; gap: 4px; align-content: start }
+.threads button { text-align: left; border: 1px solid var(--border-strong); background: transparent; border-radius: 4px; padding: 6px 8px; cursor: pointer; font: 13.5px/1.3 var(--ui); display: grid; gap: 3px }
+.threads button[aria-pressed=true] { background: var(--hover); border-color: var(--nav-active-bar) }
+.sendrow { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap }
+.shell { margin-top: 8px }
+.chat .compose textarea { min-height: 44px }
 
-@media (max-width: 860px) {
-  .top { grid-template-columns: 1fr; justify-items: start }
-  .presence { justify-self: start; text-align: left; justify-content: flex-start }
-  .seg { max-width: 100% }
-  .seg button { padding: 7px 10px }
+@media (max-width: 900px) {
+  .top { grid-template-columns: 1fr; padding: 8px 12px }
+  .askp { right: 12px }
   .band { grid-template-columns: 1fr }
-  .cons { grid-template-columns: 1fr; gap: 12px }
+  .cons, .split, .duo, .cols { grid-template-columns: minmax(0, 1fr) }
   .acts { flex-direction: row; flex-wrap: wrap }
-  .split { grid-template-columns: 1fr }
   .rule { grid-template-columns: 1fr }
-  .rule .wd, .rule .nev { grid-column: 1 }
-  main { padding: 20px 14px 40px }
-  h1.q { font-size: 22px }
+  .rule .wd, .rule .chk, .rule .gz { grid-column: 1; grid-row: auto; text-align: left }
+  main { padding: 20px 14px 30px }
+  .t-hero { font-size: 25px }
+  .entry { position: static }
+  .desk .db { grid-template-columns: 1fr; height: 320px }
+  .desk .db .half { display: none }
+  .desk .db .half.show { display: block }
+  .talk { grid-template-columns: 1fr }
+  .desk .dh { padding: 0 10px }
+  .desk .dh .sum { display: none }
 }
+@media (min-width: 901px) { .desk .dh .halfbtn { display: none } }
 </style>
 </head>
 <body>
-<header class="top">
-  <div class="brand" id="brand"></div>
-  <div class="seg" role="group" aria-label="Question"><button data-v="pilot">What needs me</button><button data-v="review">What changed</button><button data-v="law">What holds</button></div>
-  <div class="presence" id="presence"></div>
+<header class="top" id="top">
+  <span class="brand plate cracked"><span id="brandg"></span><span class="carved">ANVIL</span></span>
+  <nav class="seg" id="seg" aria-label="Questions"></nav>
+  <form class="askbar" id="askform" role="search"><span id="askg"></span><label class="sr" for="askq">Ask about what you see</label><input id="askq" placeholder="Ask about what you see (/)" autocomplete="off"><kbd>/</kbd></form>
+  <section class="askp" id="askp" hidden aria-label="Ask Anvil about this screen"></section>
 </header>
 <main id="main"></main>
+<section class="desk stone" id="desk" aria-label="Control desk">
+  <div class="dh"><button class="tg" id="deskt" aria-expanded="false" aria-controls="deskb"><span id="deskg"></span>Control desk <kbd>`</kbd></button><span class="sum" id="desksum"></span><span class="sp"></span><button class="btn quiet halfbtn" data-half="terminals" aria-pressed="true">Terminals</button><button class="btn quiet halfbtn" data-half="chat">Talk</button></div>
+  <div class="db" id="deskb" hidden></div>
+</section>
 <div class="sr" id="live" aria-live="polite" role="status"></div>
 <div class="scrim" id="scrim" hidden></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="dtitle" hidden>
-  <header><h2 id="dtitle"></h2><button class="btn" id="dclose">Close <kbd>Esc</kbd></button></header>
+  <header><h2 class="t-title" id="dtitle"></h2><button class="btn" id="dclose">Close <kbd>Esc</kbd></button></header>
   <div id="dbody"></div>
 </aside>
 
@@ -188,10 +296,16 @@ const A = window.ANVIL, K = window.KIT, esc = K.esc, $ = (s, r = document) => r.
 const fmt = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
 const mins = (s) => +s.slice(0, 2) * 60 + +s.slice(3)
 const say = (t) => { $('#live').textContent = ''; setTimeout(() => { $('#live').textContent = t }, 30) }
-const KIND = { decide: ['scale', 'Decide'], review: ['lens', 'Review'], unblock: ['key', 'Unblock'], recheck: ['recheck', 'Recheck'] }
+const rnAt = (n, x, y, color) => `<g style="color:${color}">${K.rune(n).replace('<svg class="rn', `<svg x="${x}" y="${y}" width="10" height="14" class="rn`)}</g>`
+const KIND = { decide: ['scale', 'Decide'], review: ['review', 'Review'], unblock: ['agents', 'Unblock'], recheck: ['review', 'Recheck'] }
 const LABEL = { accept: 'Accept', reject: 'Reject', ask: 'Ask', open: 'Open', answer: 'Answer', redirect: 'Redirect' }
 const DONE = { accept: 'Accepted', reject: 'Rejected', ask: 'Question sent', answer: 'Answer sent', redirect: 'Redirected' }
-let view = 'pilot', tab = 476, verified = false, sliderT = 727, cur = 0
+const SEGS = [['pilot', 'watch', 'What needs me'], ['review', 'review', 'What changed'], ['law', 'law', 'What holds'], ['agenda', 'agenda', "What's planned"], ['knowledge', 'knowledge', 'What we know']]
+const MAINS = ['pilot', 'review', 'pulls', 'law', 'agenda', 'knowledge']
+let view = 'pilot', tab = 476, verified = false, sliderT = 727, cur = 0, pfilt = 'all', kq = A.knowledge.query, kopen = 'n-grace'
+let deskOpen = false, deskFocus = null, tsel = 't-coder-at11', csel = 'c-coder14'
+const applied = {}, dismissed = {}
+const chats = JSON.parse(JSON.stringify(A.chats)), terms = JSON.parse(JSON.stringify(A.terminals))
 
 /* ---------- drawer ---------- */
 let lastFocus = null
@@ -203,111 +317,107 @@ function openDrawer(title, html) {
 function closeDrawer() { $('#drawer').hidden = true; $('#scrim').hidden = true; lastFocus && lastFocus.focus && lastFocus.focus() }
 $('#dclose').onclick = closeDrawer; $('#scrim').onclick = closeDrawer
 
-/* ---------- verdict controls (after the evidence) ---------- */
+/* ---------- verdicts (simulated) ---------- */
 const FORM = { reject: 'One-line reason (max 200 characters)', ask: 'Your question', answer: 'Your answer', redirect: 'New instruction', override: 'Override reason, required (max 200 characters)' }
 function verdict(id, buttons, gate) {
   const bs = buttons.map(([v, l, c]) => `<button class="btn ${c || ''}" data-vd="${v}">${l}</button>`).join('')
-  return `<div class="verdict" data-id="${id}" ${gate ? 'data-gate="1"' : ''}><div class="smallcaps">Your verdict · after the evidence</div><div class="row">${bs}</div><div class="vform" hidden></div><div class="vdone" hidden></div></div>`
+  return `<div class="verdict" data-id="${id}" ${gate ? 'data-gate="1"' : ''}><div class="runhead">Your verdict, after the grounds and evidence</div><div class="row">${bs}</div><div class="vform" hidden></div><div class="vdone" hidden></div></div>`
 }
 const V3 = [['accept', 'Accept', 'primary'], ['reject', 'Reject', 'risky'], ['ask', 'Ask']]
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-vd]')
-  if (b) {
-    const box = b.closest('.verdict'), form = $('.vform', box), v = b.dataset.vd
-    if (v === 'accept' && !box.dataset.gate) return done(box, DONE.accept)
-    const kind = v === 'accept' ? 'override' : v
-    form.hidden = false
-    form.innerHTML = `<label for="vi-${box.dataset.id}">${FORM[kind]}</label><input id="vi-${box.dataset.id}" maxlength="200" autocomplete="off"><span class="c">0 / 200</span><div><button class="btn primary" data-send="${v}">Record</button></div>`
-    const inp = $('input', form); inp.focus(); inp.oninput = () => { $('.c', form).textContent = inp.value.length + ' / 200' }
-    return
-  }
-  const s = e.target.closest('[data-send]')
-  if (s) {
-    const box = s.closest('.verdict'), inp = $('input', box)
-    if (!inp.value.trim()) { inp.focus(); say('A text is required'); return }
-    done(box, DONE[s.dataset.send] + ' · “' + inp.value.trim() + '”')
-  }
-})
 function done(box, text) {
   $('.vform', box).hidden = true; const d = $('.vdone', box); d.hidden = false
-  d.innerHTML = K.glyph('check') + '<span>' + esc(text) + ' · recorded locally (prototype, no store)</span>'; say(text)
+  d.innerHTML = K.glyph('check') + '<span>' + esc(text) + ' · recorded locally (prototype, nothing is stored)</span>'; say(text)
 }
 
 /* ---------- shared pieces ---------- */
 const outcome = (w) => `<span class="o2">${K.glyph(w === 'served' ? 'check' : 'cross', 'sm')}${w}</span>`
-// evaluated = computed by the engine on the proposed text (contract A-C7): reading glyph, not the fact glyph
-const SRC = { executed: ['check', 'executed'], generated: ['fact', 'generated'], evaluated: ['reading', 'evaluated'], declared: ['intent', 'declared'], entered: ['intent', 'entered'] }
-const src1 = (s) => `${K.glyph(SRC[s][0], 'sm')}${SRC[s][1]}`
+const SRC = { executed: ['fact', 'executed'], generated: ['seed', 'generated'], evaluated: ['torch', 'evaluated'], declared: ['word', 'declared'], entered: ['human', 'entered'] }
+const src1 = (s) => `${K.rune(SRC[s][0])}${SRC[s][1]}`
 function benchTable(rows, compact) {
-  const body = rows.map((r) => `<tr class="${r.mine ? 'entered' : ''} ${r.now !== r.next ? 'dif' : ''}"><td class="t">${r.at}</td><td>${esc(r.what)}</td><td>${outcome(r.now)}</td><td class="nx">${outcome(r.next)}${r.now !== r.next ? ' <span class="soft">· changes</span>' : ''}</td>${compact ? '' : `<td><span class="src"><i>current</i>${src1(r.src)}</span><span class="src"><i>proposed</i>${src1(r.nextSrc || r.src)}</span></td><td class="soft">${esc(r.note)}</td>`}</tr>`).join('')
-  return `<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Time</th><th scope="col">Situation</th><th scope="col">Current rule (REF-01 v1)</th><th scope="col">Proposed (REF-01 v2)</th>${compact ? '' : '<th scope="col">Provenance</th><th scope="col">Note</th>'}</tr></thead><tbody>${body}</tbody></table></div>`
+  const body = rows.map((r) => `<tr class="${r.mine ? 'entered' : ''}"><td class="t">${r.at}</td><td>${esc(r.what)}</td><td>${outcome(r.now)}</td><td class="nx">${outcome(r.next)}${r.now !== r.next ? ' <span class="t-fine">· changes</span>' : ''}</td>${compact ? '' : `<td><span class="src"><i>current</i>${src1(r.src)}</span><span class="src"><i>proposed</i>${src1(r.nextSrc || r.src)}</span></td><td class="t-meta">${esc(r.note)}</td>`}</tr>`).join('')
+  return `<div class="tbl-wrap"><table class="tbl"><caption class="sr">Situations on the bench: outcome under the current and the proposed rule</caption><thead><tr><th scope="col">Time</th><th scope="col">Situation</th><th scope="col">Current rule (REF-01 v1)</th><th scope="col">Proposed (REF-01 v2)</th>${compact ? '' : '<th scope="col">Provenance, per side</th><th scope="col">Note</th>'}</tr></thead><tbody>${body}</tbody></table></div>`
 }
 function evidenceHtml(d) {
   const ord = { contradicts: 0, supports: 1, context: 2 }
   const G = { contradicts: ['cross', 'Contradicts', 'bad'], supports: ['check', 'Supports', ''], context: ['dot', 'Context', ''] }
   return [...d.evidence].sort((a, b) => ord[a.role] - ord[b.role]).map((ev) => `<section class="ev"><div class="h ${G[ev.role][2]}">${K.glyph(G[ev.role][0])}${G[ev.role][1]} · ${esc(ev.claim)}</div><div class="q">${ev.q.map(esc).join(' · ')}</div>${K.excerpt(ev)}</section>`).join('')
 }
+const sec = (t, n) => `<h2 class="sec runhead">${t}${n ? ` <span class="n">${n}</span>` : ''}</h2>`
+// Semicircle gauge: frac 0..1 on the arc, optional threshold mark; engraved ticks every tenth.
+function gauge(frac, mark, label) {
+  const cx = 48, cy = 50, r = 40, pt = (f, rr) => [cx - rr * Math.cos(Math.PI * f), cy - rr * Math.sin(Math.PI * f)]
+  const arc = (f) => { const [x, y] = pt(f, r); return `M${cx - r} ${cy} A${r} ${r} 0 ${f > .5 ? 1 : 0} 1 ${x.toFixed(1)} ${y.toFixed(1)}` }
+  let t = ''; for (let i = 0; i <= 10; i++) { const [a, b] = pt(i / 10, r + 4), [c, d] = pt(i / 10, r - 8); t += `<line class="tk" x1="${a.toFixed(1)}" y1="${b.toFixed(1)}" x2="${c.toFixed(1)}" y2="${d.toFixed(1)}"/>` }
+  const f = Math.max(0, Math.min(1, frac)), [nx, ny] = pt(f, r - 12)
+  const m = mark == null ? '' : (([a, b], [c, d]) => `<line class="mark" x1="${a.toFixed(1)}" y1="${b.toFixed(1)}" x2="${c.toFixed(1)}" y2="${d.toFixed(1)}"/>`)(pt(mark, r + 6), pt(mark, r - 10))
+  return `<svg class="gauge" viewBox="0 0 96 58" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><path class="trk" d="M${cx - r} ${cy} A${r} ${r} 0 0 1 ${cx + r} ${cy}"/>${f > 0 ? `<path class="val" d="${arc(f)}"/>` : ''}${t}${m}<line class="ndl" x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}"/><circle cx="${cx}" cy="${cy}" r="3" fill="var(--bronze)"/></svg>`
+}
 
-/* ---------- view 1: pilot ---------- */
+/* ---------- view: pilot ---------- */
 function consequences(a) {
-  const R = (t) => K.stmt({ r: 'reading', t, by: 'Anvil reads' })
-  const F = (t, by) => K.stmt({ r: 'fact', t, by })
+  const R = (t) => K.stmt({ r: 'reading', t, by: 'Anvil reads' }, 'compact')
+  const F = (t, by) => K.stmt({ r: 'fact', t, by }, 'compact')
   const C = {
-    k1: [['If you accept', F('Readers who opened before noon keep 15 minutes; AT-12 T-3 and T-4 start.', 'REF-01 v2, blocked items')], ['If you refuse', F('REF-01 stays as is; spec-writer reworks AT-12.', 'REF-01 v1')], ['If you wait', F('AT-12 stays blocked (2 tasks).', 'items waiting on this rule')]],
+    k1: [['If you accept', F('Readers who opened before noon keep 15 minutes; AT-12 T-3 and T-4 start.', 'REF-01 v2, blocked items')], ['If you refuse', F('REF-01 stays as is; spec-writer reworks AT-12 Grace period.', 'REF-01 v1')], ['If you wait', F('AT-12 Grace period stays blocked (2 tasks).', 'items waiting on this rule')]],
     k2: [['If you open the review', F('You see 2 decisions; 1 contradicts RG-ST04-5.2.', 'report #476')], ['If you merge now', R('Interaction coverage between modules is lost while the contradicting rule stays in the spec.')], ['If you wait', F('Nothing else is blocked.', 'no blocked item')]],
-    k3: [['If you open the review', F('You see one unexplained line in can_share().', 'report #33')], ['If you merge now', F('Merge refused: unexplained line in a Full zone, override needs a reason.', 'zone gate')], ['If you wait', F('Merge of AT-10 stays blocked.', 'blocked item')]],
+    k3: [['If you open the review', F('You see one unexplained line in can_share().', 'report #33')], ['If you merge now', F('Merge refused: unexplained line in a Full zone; an override needs a reason.', 'zone gate')], ['If you wait', F('Merge of AT-10 stays blocked.', 'blocked item')]],
     k4: [['If you open the review', F('You compare 5 000 with 50 000 and choose again.', 'report #29')], ['If you merge now', R('Your acceptance covers head 3e4f5a6, not 7c1d2e0: the new limit would be merged unreviewed.')], ['If you wait', F('Your earlier acceptance stays stale.', 'report #29')]],
     k5: [['If you answer', R('The coder resumes AT-14 T-2 with the name you give.')], ['If you redirect', R('The session drops the question and follows your instruction.')], ['If you wait', F('AT-14 T-2 stays blocked.', 'session s-coder-at14')]],
   }[a.id]
   return `<div class="cons">${C.map(([l, h]) => `<div><div class="lab">${l}</div>${h}</div>`).join('')}</div>`
 }
+const ordered = () => A.asks.map((a, i) => [a, i]).sort((x, y) => (y[0].critical - x[0].critical) || (y[0].blocks.length - x[0].blocks.length) || x[1] - y[1]).map((x) => x[0])
 function band(a, i) {
   const [g, kw] = KIND[a.kind]
   const acts = a.actions.map((x, j) => `<button class="btn ${j === 0 && x !== 'open' ? 'primary' : ''}" data-ask="${a.id}">${LABEL[x]}</button>`).join('')
-  return `<article class="band ${i === cur ? 'cur' : ''}" tabindex="0" data-i="${i}" data-id="${a.id}" aria-label="${esc(a.title)}">
-    <div class="meta"><div class="kind">${K.glyph(g)}<span class="smallcaps" style="color:var(--text)">${kw}</span></div><div>${a.age} ago · ${esc(a.from)}</div>${a.critical ? `<div class="crit">${K.glyph('bell')}critical</div>` : ''}${a.blocks.length ? `<div>Blocks ${a.blocks.length} item${a.blocks.length > 1 ? 's' : ''}</div>` : ''}</div>
-    <div><h3>${esc(a.title)}</h3><p class="why">${esc(a.reason)}</p>${consequences(a)}</div>
+  return `<article class="band ${a.critical ? 'crit' : ''} ${i === cur ? 'cur' : ''}" tabindex="0" data-i="${i}" data-id="${a.id}" aria-label="${esc(a.title)}">
+    <div class="meta"><div class="kind">${K.glyph(g)}<span class="runhead">${kw}</span></div><div>${a.age} ago · ${esc(a.from)}</div>${a.critical ? `<div>${K.st('need', 'critical')}</div>` : ''}${a.blocks.length ? `<div>Blocks ${a.blocks.length} item${a.blocks.length > 1 ? 's' : ''}</div>` : ''}</div>
+    <div><h3 class="t-title">${esc(a.title)}</h3><p class="why t-meta">${esc(a.reason)}</p>${consequences(a)}</div>
     <div class="acts">${acts}</div></article>`
 }
-const X0 = 210, XW = 640, T0 = 660, T1 = 730
-const tx = (m) => X0 + (m - T0) / (T1 - T0) * XW
+const X0 = 210, XW = 640, T0 = 660, T1 = 730, tx = (m) => X0 + (m - T0) / (T1 - T0) * XW
 function timeline() {
   const NOW = mins(A.now), starts = { 'test-author': 708, coder: 691, reviewer: 712 }
   const lanes = [
     ...A.underway.map((u) => ({ l1: u.role, l2: `${u.item} · ${u.phase}`, s: starts[u.role], e: NOW, last: NOW - parseInt(u.ago), txt: `${u.last} · ${u.ago} ago`, w: false })),
     ...A.waiting.map((w, i) => ({ l1: w.title, l2: w.who, s: NOW - parseInt(w.since), e: NOW, txt: (i ? 'waits for interpretation (offline) · ' : 'waits for red tests · ') + w.since, w: true })),
   ]
-  const H = 40 + lanes.length * 50 + 14
+  const H = 42 + lanes.length * 52 + 14
   let s = `<svg class="ax" viewBox="0 0 900 ${H}" role="img" aria-labelledby="tl-t"><title id="tl-t">Timeline 11:00 to 12:10: three sessions working, two waiting on others</title>`
   for (let m = T0; m <= T1; m += 10) s += `<line class="tick" x1="${tx(m)}" x2="${tx(m)}" y1="30" y2="${H}"/><text x="${tx(m)}" y="20" text-anchor="middle">${fmt(m)}</text>`
+  for (let m = T0; m <= T1; m += 5) s += `<line class="eng" x1="${tx(m)}" x2="${tx(m)}" y1="${m % 10 ? 26 : 22}" y2="30"/>`
   s += `<line class="axis" x1="${X0}" x2="${X0 + XW}" y1="30" y2="30"/>`
   lanes.forEach((L, i) => {
-    const y = 40 + i * 50
-    if (i === A.underway.length) s += `<line class="axis" x1="0" x2="900" y1="${y - 4}" y2="${y - 4}"/>`
-    s += `<text x="0" y="${y + 14}" class="strong" font-weight="500">${esc(L.l1)}</text><text x="0" y="${y + 29}" font-size="11">${esc(L.l2)}</text>`
-    if (L.w) s += `<line class="dash" x1="${tx(L.s)}" x2="${tx(L.e)}" y1="${y + 12}" y2="${y + 12}"/><text x="${tx(L.s)}" y="${y + 36}" class="ital">${esc(L.txt)}</text>`
-    else s += `<rect class="bar" x="${tx(L.s)}" y="${y + 9}" width="${tx(L.e) - tx(L.s)}" height="6" rx="1"/><line class="ev" x1="${tx(L.last)}" x2="${tx(L.last)}" y1="${y + 3}" y2="${y + 21}"/><text x="${tx(L.last)}" y="${y + 36}" text-anchor="end">${esc(L.txt)}</text>`
+    const y = 42 + i * 52
+    if (i === A.underway.length) s += `<line class="axis" x1="0" x2="900" y1="${y - 5}" y2="${y - 5}"/>`
+    s += rnAt(L.w ? 'pair' : 'ride', 0, y + 3, L.w ? 'var(--text-secondary)' : 'var(--text)')
+    s += `<text x="18" y="${y + 14}" class="strong" font-size="13">${esc(L.l1)}</text><text x="18" y="${y + 30}" font-size="11.5">${esc(L.l2)} · ${L.w ? 'waits on another' : 'running'}</text>`
+    if (L.w) s += `<line class="dash" x1="${tx(L.s)}" x2="${tx(L.e)}" y1="${y + 12}" y2="${y + 12}"/><text x="${tx(L.s)}" y="${y + 38}" class="ital">${esc(L.txt)}</text>`
+    else s += `<rect class="bar" x="${tx(L.s)}" y="${y + 9}" width="${tx(L.e) - tx(L.s)}" height="6" rx="1"/><line class="ev" x1="${tx(L.last)}" x2="${tx(L.last)}" y1="${y + 3}" y2="${y + 21}"/><text x="${tx(L.last)}" y="${y + 38}" text-anchor="end">${esc(L.txt)}</text>`
   })
   s += `<line class="now" x1="${tx(NOW)}" x2="${tx(NOW)}" y1="26" y2="${H}"/><text class="nowt" x="${tx(NOW) + 4}" y="${H - 4}" font-size="11">now ${A.now}</text></svg>`
-  const eq = lanes.map((L) => `<li>${esc(L.l1)} (${esc(L.l2)}): ${esc(L.txt)}</li>`).join('')
-  return `<div class="scroll" tabindex="0" aria-label="Timeline, scrolls horizontally">${s}</div><ul class="sr">${eq}</ul><p class="note">Start times are illustrative. Each tick sits at the session's last event. Dashed lanes wait on others: not yours to act on.</p>`
+  const eq = lanes.map((L) => `<li>${esc(L.l1)} (${esc(L.l2)}): ${L.w ? 'waits on another' : 'running'}, ${esc(L.txt)}</li>`).join('')
+  return `<div class="scroll" tabindex="0" aria-label="Timeline, scrolls horizontally">${s}</div><ul class="sr">${eq}</ul><p class="note">Start times are illustrative. A tick marks the session's last event. Dashed lanes wait on others: not yours to act on.</p>`
 }
 function pilot() {
-  return `<h1 class="q">${A.asks.length} things wait on you</h1><p class="lede">${A.project.name} · ${A.date}, ${A.now}. Each ask is shown through what happens next, not through its code.</p>
-  <p class="kb"><kbd>j</kbd> <kbd>k</kbd> move between asks · <kbd>Enter</kbd> opens its behaviour</p>
-  <div id="bands">${A.asks.map(band).join('')}</div>
-  <h2 class="sec">Under way <span class="n">no one needs to act</span></h2>${timeline()}`
+  const o = ordered()
+  return `<h1 class="t-hero">${A.asks.length} things wait on you. Start with #${o[0].object.id}.</h1>
+  <p class="t-lead lead">${A.project.name} · ${A.date}, ${A.now}. Ordered by consequence: critical first, then what blocks the most. Each ask is shown through what happens next, not through its code.</p>
+  <p class="t-fine"><kbd>j</kbd> <kbd>k</kbd> move between asks · <kbd>Enter</kbd> opens its behaviour</p>
+  <div id="bands">${o.map(band).join('')}</div>
+  ${sec('Under way', 'no one needs to act')}${timeline()}
+  ${sec('Settled today')}<ul class="wlist">${A.settled.map((s) => `<li><span class="w">${s.how.startsWith('merged') ? K.st('merged', 'merged') : K.st('pass', 'verified')} ${esc(s.title)}</span><span class="m t-meta">${s.at}</span><span class="why">${esc(s.how)}</span></li>`).join('')}</ul>`
 }
 
-/* ---------- view 2: review ---------- */
+/* ---------- view: review (decisions + pulls) ---------- */
+function changedTabs() {
+  return `<div class="tabs" role="group" aria-label="What changed">${[['review', 'Decisions'], ['pulls', 'Pull requests']].map(([v, l]) => `<button data-go="${v}" aria-pressed="${view === v}">${l}</button>`).join('')}</div>`
+}
 function matrix(after) {
   const c = 32, ox = 26, oy = 24, L = 'ABCDEF', w = ox + 6 * c + (after ? 134 : 2)
   let s = `<svg class="ax" style="min-width:0;width:${w}px;max-width:100%" viewBox="0 0 ${w} ${oy + 6 * c + 4}" role="img" aria-labelledby="m${after}"><title id="m${after}">${after ? 'After: 6 of 36 module cells checked, the diagonal only' : 'Before: every single and pair cell checked, 63 runs including triples and above'}</title>`
   for (let i = 0; i < 6; i++) s += `<text x="${ox + i * c + c / 2 - 3}" y="14" class="strong">${L[i]}</text><text x="8" y="${oy + i * c + c / 2 + 4}" class="strong">${L[i]}</text>`
-  for (let r = 0; r < 6; r++) for (let q = 0; q < 6; q++) {
-    const on = !after || r === q
-    s += `<rect class="${on ? 'cell' : 'hollow'}" x="${ox + q * c + 3}" y="${oy + r * c + 3}" width="${c - 6}" height="${c - 6}" rx="2"/>`
-  }
+  for (let r = 0; r < 6; r++) for (let q = 0; q < 6; q++) s += `<rect class="${!after || r === q ? 'cell' : 'hollow'}" x="${ox + q * c + 3}" y="${oy + r * c + 3}" width="${c - 6}" height="${c - 6}" rx="2"/>`
   if (after) s += `<line class="axis" x1="${ox + 6 * c - 5}" y1="${oy + c + c / 2}" x2="${ox + 6 * c + 10}" y2="${oy + c + c / 2}"/><text x="${ox + 6 * c + 14}" y="${oy + c + c / 2 + 4}">no longer checked</text>`
   return s + '</svg>'
 }
@@ -316,64 +426,90 @@ function decision(d, o = {}) {
   const main = `<div class="stack">
     <div><div class="lab">Before</div>${K.stmt(d.before)}</div><div><div class="lab">After</div>${K.stmt(d.after)}</div>
     <div><div class="lab">Why</div>${K.stmt(d.rationale)}</div>
-    ${d.risks.length ? `<div><div class="lab">What it may cost</div>${d.risks.map(K.stmt).join('')}</div>` : ''}
-    <div><div class="lab">Open questions</div><ul class="qs">${d.questions.map((q) => `<li>${K.glyph('unknown', 'sm')}<span>${esc(q)}</span></li>`).join('')}</ul></div>
+    ${d.risks.length ? `<div><div class="lab">What it may cost</div>${d.risks.map((x) => K.stmt(x)).join('')}</div>` : ''}
+    <div><div class="lab">Open questions</div><ul class="qs">${d.questions.map((q) => `<li>${K.rune('unknown')}<span>${esc(q)}</span></li>`).join('')}</ul></div>
     <div><div class="lab">Guarantee</div>${guar}</div>
     ${d.evidence.length ? `<div><button class="btn" data-why="${d.id}">Why do we believe this?</button></div>` : ''}</div>`
-  return `<section class="dec"><h3>${esc(d.title)}</h3><div class="meta">${d.category} · importance ${d.importance} · ${d.state.replace('_', ' ')}</div>${o.matrix ? `<div class="split"><div><div class="mats">
+  return `<section class="dec"><h3 class="t-title">${esc(d.title)}</h3><div class="t-meta" style="margin-bottom:14px">${d.category} · importance ${d.importance} · ${d.state.replace('_', ' ')}</div>${o.matrix ? `<div class="split"><div><div class="mats">
     <div class="mat"><h4>Before: 63 runs</h4>${matrix(0)}<p class="cap">Every single and pair cell checked. Triples and up also ran: 63 runs in total for 6 modules.</p></div>
     <div class="mat"><h4>After: 6 runs</h4>${matrix(1)}<p class="cap">Diagonal only.</p></div></div>
     <div style="margin-top:10px">${K.stmt({ r: 'reading', t: 'Interactions between two enabled modules are no longer checked.', by: 'Anvil reads' })}</div>
-    <p class="note">Modules A–F stand for the 6 modules of the fixture.</p></div>${main}</div>` : main}</section>`
+    <p class="note">Modules A to F stand for the 6 modules of the fixture.</p></div>${main}</div>` : main}</section>`
 }
 function statusLine(r) {
-  return `<div class="status"><div class="w">${K.glyph('check', 'sm')}<b>All analyzers ran</b> · ${r.profile} · ${r.accounting.total} changed lines, ${r.accounting.cited} cited${r.accounting.uncited ? `, <b style="color:var(--attention)">${r.accounting.uncited} cited by no decision</b>` : ''}</div><div class="soft">A complete report means the expected analyzers finished. It does not mean every decision was found.</div></div>`
+  return `<div class="status"><div class="w">${K.rune('holds')}<span>All analyzers ran</span> <span class="t-meta">· ${r.profile} · ${r.accounting.total} changed lines, ${r.accounting.cited} cited${r.accounting.uncited ? `, <span style="color:var(--attention)">${r.accounting.uncited} cited by no decision</span>` : ''}</span></div><div class="t-meta">A complete report means the expected analyzers finished. It does not mean every decision was found.</div></div>`
 }
-function r476() {
-  const r = A.report476, [a, b] = r.decisions
-  return statusLine(r) + decision(a, { matrix: true }) + decision(b) + verdict('476', V3)
-}
+const dtitle = (t) => `<h3 class="t-title" style="margin:0 0 4px">${t}</h3>`
+function r476() { const r = A.report476, [a, b] = r.decisions; return statusLine(r) + decision(a, { matrix: true }) + decision(b) + verdict('476', V3) }
 function r33() {
   const r = A.report33, u = r.unexplained[0]
   const ev = { path: u.path, side: 'new', range: [u.lines[0][0], u.lines[u.lines.length - 1][0]], lines: u.lines }
-  const row = (who, before, after, chg) => `<tr class="${chg ? 'chg' : ''}"><th scope="row">${who}${chg ? '<span class="pill">changed — explained by no decision</span>' : ''}</th>${[before, after].map((v) => `<td class="${v ? 'yes' : 'no'} ${chg && v ? 'shift' : ''}"><span class="o">${K.glyph(v ? 'check' : 'cross', 'sm')}${v ? 'may share' : 'may not share'}</span></td>`).join('')}</tr>`
-  return statusLine(r) + `<h3 style="font:500 21px var(--read);margin:0 0 4px">Who may share a document?</h3><p class="soft" style="margin:0 0 14px">Derived from the one changed line, <span class="mono">user.is_admin</span> → <span class="mono">user.is_authenticated</span>, while the share count is below the maximum.</p>
+  const row = (who, before, after, chg) => `<tr class="${chg ? 'chg' : ''}"><th scope="row">${who}${chg ? '<span class="pill">changed, explained by no decision</span>' : ''}</th>${[before, after].map((v) => `<td class="${v ? '' : 'no'}"><span class="o">${K.glyph(v ? 'check' : 'cross', 'sm')}${v ? 'may share' : 'may not share'}</span></td>`).join('')}</tr>`
+  return statusLine(r) + dtitle('Who may share a document?') + `<p class="t-meta" style="margin:0 0 14px">Derived from the one changed line, <span class="mono">user.is_admin</span> to <span class="mono">user.is_authenticated</span>, while the share count is below the maximum.</p>
   <table class="tt"><caption class="sr">Who may share a document, before and after</caption><thead><tr><th scope="col">Who</th><th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>
   ${row('Admin', true, true)}${row('Signed-in reader (not admin)', false, true, true)}${row('Anonymous', false, false)}</tbody></table>
-  <div class="gate">${K.glyph('bell')}<span>Full zone: merge refused unless overridden with a reason.</span></div>
+  <div class="gate">${K.rune('need')}<span>Full zone: merge refused unless overridden with a reason.</span></div>
   ${K.stmt({ r: 'unknown', t: 'Why the check changed. No decision explains this line.' })}
-  <h4 class="smallcaps" style="margin:22px 0 6px">The unexplained lines, in context</h4>${K.excerpt(ev, false)}<p class="note">Line 43 is cited by no decision. Line 42 belongs to the lock decision below.</p>
-  <h2 class="sec">Explained <span class="n">1 decision</span></h2>${decision(r.decisions[0])}
-  ${verdict('33', V3, true)}`
+  <div class="lab" style="margin:22px 0 6px">The unexplained lines, in context</div>${K.excerpt(ev, false)}<p class="note">Line 43 is cited by no decision. Line 42 belongs to the lock decision below.</p>
+  ${sec('Explained', '1 decision')}${decision(r.decisions[0])}${verdict('33', V3, true)}`
 }
 function r29() {
   const r = A.report29, x = (v) => 60 + v / 60000 * 780
   const ax = `<svg class="ax" viewBox="0 0 900 130" role="img" aria-labelledby="a29"><title id="a29">Upload limit axis, 0 to 60 000 KB: accepted 5 000, now 50 000</title>
-  <line class="axis" x1="60" x2="840" y1="70" y2="70"/>${[0, 10000, 20000, 30000, 40000, 50000, 60000].map((v) => `<line class="tick" x1="${x(v)}" x2="${x(v)}" y1="64" y2="76"/><text x="${x(v)}" y="94" text-anchor="middle">${v.toLocaleString('en').replace(/,/g, ' ')}</text>`).join('')}<text x="${x(60000) + 6}" y="74" font-size="11">KB</text>
+  <line class="axis" x1="60" x2="840" y1="70" y2="70"/>${Array.from({ length: 61 }, (_, i) => i * 1000).map((v) => `<line class="eng" x1="${x(v)}" x2="${x(v)}" y1="${v % 10000 ? 66 : 62}" y2="70"/>`).join('')}${[0, 10000, 20000, 30000, 40000, 50000, 60000].map((v) => `<text x="${x(v)}" y="94" text-anchor="middle">${v.toLocaleString('en').replace(/,/g, ' ')}</text>`).join('')}<text x="${x(60000) + 6}" y="74" font-size="11">KB</text>
   <line x1="${x(5000)}" x2="${x(50000)}" y1="70" y2="70" style="stroke:var(--attention);stroke-width:3"/>
   <circle class="mk" cx="${x(5000)}" cy="70" r="6"/><circle class="mkf" cx="${x(50000)}" cy="70" r="6"/>
   <text class="strong" x="${x(5000)}" y="40">accepted: 5 000</text><text x="${x(5000)}" y="54" font-size="11">${r.accepted.at}, head ${r.accepted.head}</text>
   <text class="strong" x="${x(50000)}" y="40" text-anchor="end">now: 50 000</text><text x="${x(50000)}" y="54" text-anchor="end" font-size="11">head ${r.now.head}</text>
   <text x="${(x(5000) + x(50000)) / 2}" y="118" text-anchor="middle" class="ital">limit multiplied by 10 after your acceptance</text></svg>`
-  const ev = { path: 'src/upload.rs', side: 'new', range: [17, 17], lines: r.lines }
-  const c = r.changed
-  return `<div class="status"><div class="w"><span class="chip stale">${K.glyph('recheck', 'sm')}stale</span> · you accepted at ${r.accepted.at} on head ${r.accepted.head}; the head is now ${r.now.head}</div></div>
-  <h3 style="font:500 21px var(--read);margin:0 0 6px">What changed since you accepted</h3>
+  const ev = { path: 'src/upload.rs', side: 'new', range: [17, 17], lines: r.lines }, c = r.changed
+  return `<div class="status"><div class="w">${K.st('stale')} <span class="t-meta">you accepted at ${r.accepted.at} on head ${r.accepted.head}; the head is now ${r.now.head}</span></div></div>
+  ${dtitle('What changed since you accepted')}
   <div class="scroll" tabindex="0" aria-label="Value axis, scrolls horizontally">${ax}</div>
-  <dl class="kv"><dt>You accepted</dt><dd>${esc(r.accepted.text)}</dd><dt>Now</dt><dd>${esc(r.now.text)}</dd><dt>Fragments</dt><dd>${c.fragments_added} added, ${c.fragments_removed} removed</dd><dt>Evidence</dt><dd>${c.evidence_changed ? 'changed' : 'unchanged'}</dd><dt>Impact</dt><dd>${c.impact_changed ? 'changed' : 'unchanged'}</dd><dt>Wording shown to you</dt><dd>${c.presented_changed ? 'changed' : 'unchanged'}</dd></dl>
+  <dl class="kv kv-s"><dt>You accepted</dt><dd>${esc(r.accepted.text)}</dd><dt>Now</dt><dd>${esc(r.now.text)}</dd><dt>Fragments</dt><dd>${c.fragments_added} added, ${c.fragments_removed} removed</dd><dt>Evidence</dt><dd>${c.evidence_changed ? 'changed' : 'unchanged'}</dd><dt>Impact</dt><dd>${c.impact_changed ? 'changed' : 'unchanged'}</dd><dt>Wording shown to you</dt><dd>${c.presented_changed ? 'changed' : 'unchanged'}</dd></dl>
   ${K.excerpt(ev, false)}${verdict('29', [['accept', 'Accept again', 'primary'], ['reject', 'Reject', 'risky'], ['ask', 'Ask']])}`
 }
 function review() {
-  const t = { 476: r476, 33: r33, 29: r29 }
-  const titles = { 476: A.report476.title, 33: A.report33.title, 29: A.report29.title }
-  return `<h1 class="q">${esc(titles[tab])}</h1><p class="lede">Decisions shown as before and after behaviour. The code is one click away, never first.</p>
-  <div class="tabs" role="group" aria-label="Pull request">${[476, 33, 29].map((n) => `<button data-tab="${n}" aria-pressed="${tab === n}">#${n}${n === 33 ? ' · Full zone' : n === 29 ? ' · stale' : ''}</button>`).join('')}</div>${t[tab]()}`
+  const t = { 476: r476, 33: r33, 29: r29 }, titles = { 476: A.report476.title, 33: A.report33.title, 29: A.report29.title }
+  return `<h1 class="t-hero">${esc(titles[tab])}</h1><p class="t-lead lead">Decisions shown as before and after behaviour. The code is one click away, never first.</p>
+  ${changedTabs()}<div class="tabs sub" role="group" aria-label="Pull request">${[476, 33, 29].map((n) => `<button data-tab="${n}" aria-pressed="${tab === n}">#${n}${n === 33 ? ' · Full zone' : n === 29 ? ' · stale' : ''}</button>`).join('')}</div>${t[tab]()}`
 }
 
-/* ---------- view 3: law ---------- */
+/* ---------- view: pulls (pipeline chart) ---------- */
+const STAGES = ['Draft', 'Open', 'Checks', 'Queued', 'Merged']
+const stageEnd = (p) => ({ draft: 1, open: 3, queued: 4, merged: 5, closed: 3 })[p.state]
+function pullRow(p) {
+  const ckPart = p.ci.some((c) => c[1] === 'running' || c[1] === 'fail'), end = stageEnd(p)
+  const canOpen = [476, 33, 29].includes(p.n)
+  const det = p.ci.filter((c) => c[2]).map((c) => `${esc(c[0])}: ${esc(c[2])}`).join(' · ')
+  const tone = /refused|recheck|partial/.test(p.gate) ? 'need' : ''
+  return `<div class="prow" data-n="${p.n}">
+    <div class="pinfo"><div class="nm"><span class="no">#${p.n}</span>${canOpen ? `<button class="lnk" data-open="${p.n}">${esc(p.title)}</button>` : `<span>${esc(p.title)}</span>`}</div>
+      <div class="l2">${K.st(p.state)}<span class="t-meta">${esc(p.author)} · ${esc(p.branch)} · ${p.updated}</span></div>
+      <div class="l2"><span class="t-meta">Review: ${esc(p.review)}</span>${p.conflicts ? K.st('conflict') : ''}${p.queue ? `<span class="t-meta">queue position ${p.queue}</span>` : ''}</div></div>
+    <div class="stg">${STAGES.map((s, i) => `<span class="cell" style="grid-column:${i + 1}"></span>`).join('')}
+      <div class="pbar ${ckPart && p.state === 'open' ? 'part' : ''}" style="grid-column:1 / ${end + 1}" aria-hidden="true"></div>
+      <div class="ticks">${p.ci.map((c) => `<span title="${esc(c[2] || c[1])}">${K.st(c[1], c[0])}</span>`).join('')}</div>
+      ${p.queue ? `<div class="qpos" style="grid-column:4">queue position ${p.queue}</div>` : ''}</div>
+    <div class="endc">${p.state === 'closed' ? K.st('closed') : ''}</div>
+    <div class="pgate">${K.rune(tone ? 'need' : 'seed')}<span class="gt ${tone}">Gate: ${esc(p.gate)}</span>${det ? `<span class="dt">Checks: ${det}</span>` : ''}</div>
+  </div>`
+}
+function pulls() {
+  const cnt = (s) => A.pulls.filter((p) => p.state === s).length
+  const list = A.pulls.filter((p) => pfilt === 'all' || p.state === pfilt)
+  return `<h1 class="t-hero">${cnt('open')} pull requests are open, ${cnt('queued')} is queued</h1><p class="t-lead lead">One row per pull request. The bronze bar reaches the stage it is at; closed is an end of its own. Each gate sentence says what blocks the next step.</p>
+  ${changedTabs()}
+  <div class="filt" role="group" aria-label="Filter by state">${['all', 'draft', 'open', 'queued', 'merged', 'closed'].map((s) => `<button data-pf="${s}" aria-pressed="${pfilt === s}">${s === 'all' ? 'All ' + A.pulls.length : s + ' ' + cnt(s)}</button>`).join('')}</div>
+  <div class="scroll" tabindex="0" aria-label="Pull request pipeline, scrolls horizontally"><div class="pipe">
+    <div class="phead"><span>Pull request</span><div class="stg">${STAGES.map((s) => `<span>${s}</span>`).join('')}</div><span>End</span></div>
+    ${list.map(pullRow).join('')}</div></div>
+  <p class="note">CI checks sit under the Checks column, one rune and one word each. A dashed bar means checks are not all green yet.</p>`
+}
+
+/* ---------- view: law ---------- */
 function benchRows() {
   const rows = A.bench.rows.slice(), t = sliderT
-  // evaluated by this prototype with the two rules; the product asks the engine (A-C7)
   rows.push({ at: fmt(t), what: 'next page', now: t >= 720 ? 'refused' : 'served', next: t < 735 ? 'served' : 'refused', src: 'entered', nextSrc: 'evaluated', note: 'your slider value, evaluated by this prototype', mine: true })
   const np = rows.filter((r) => r.what === 'next page').sort((a, b) => mins(a.at) - mins(b.at))
   return [...np, ...rows.filter((r) => r.what !== 'next page')]
@@ -382,7 +518,8 @@ const bx = (m) => 190 + (m - 700) / 50 * 650
 function benchAxis(rows) {
   let s = `<svg class="ax" viewBox="0 0 900 204" role="img" aria-labelledby="bx-t"><title id="bx-t">Bench axis 11:40 to 12:30. End time at 12:00, grace ends at 12:15 exclusive. Each mark is a situation; the table below lists them.</title>`
   s += `<rect class="zone" x="${bx(720)}" y="30" width="${bx(735) - bx(720)}" height="136"/>`
-  for (let m = 700; m <= 750; m += 5) s += `<line class="tick" x1="${bx(m)}" x2="${bx(m)}" y1="30" y2="166"/><text x="${bx(m)}" y="182" text-anchor="middle">${fmt(m)}</text>`
+  for (let m = 700; m <= 750; m++) s += `<line class="${m % 5 ? 'eng' : 'tick'}" x1="${bx(m)}" x2="${bx(m)}" y1="${m % 5 ? 160 : 150}" y2="166"/>`
+  for (let m = 700; m <= 750; m += 5) s += `<line class="tick" x1="${bx(m)}" x2="${bx(m)}" y1="30" y2="150"/><text x="${bx(m)}" y="182" text-anchor="middle">${fmt(m)}</text>`
   s += `<line class="bound" x1="${bx(720)}" x2="${bx(720)}" y1="26" y2="166"/><line class="bound" x1="${bx(735)}" x2="${bx(735)}" y1="26" y2="166"/><text class="strong" x="${bx(720) - 4}" y="18" text-anchor="end">12:00 end time</text><text class="strong" x="${bx(735) + 4}" y="18">12:15 grace ends, exclusive</text>`
   ;[['Current rule', 'now', 56], ['Proposed rule', 'next', 106]].forEach(([lab, k, y]) => {
     s += `<text x="0" y="${y + 4}" class="strong">${lab}</text><line class="axis" x1="190" x2="840" y1="${y}" y2="${y}"/>`
@@ -393,97 +530,312 @@ function benchAxis(rows) {
     })
   })
   const fo = rows.find((r) => r.what.startsWith('first')), fx = bx(mins(fo.at))
-  s += `<text x="0" y="150" class="strong">First open, new reader</text><line class="axis" x1="190" x2="840" y1="146" y2="146"/><g><title>${fo.at} first open: refused under both rules</title><path class="cross" d="M${fx - 4.5} 141.5l9 9M${fx + 4.5} 141.5l-9 9"/></g>`
-  s += `<text x="190" y="200" font-size="11">filled dot served · cross refused · ring is your slider value</text></svg>`
-  return s
+  s += `<text x="0" y="132" class="strong">First open, new reader</text><line class="axis" x1="190" x2="840" y1="128" y2="128"/><g><title>${fo.at} first open: refused under both rules</title><path class="cross" d="M${fx - 4.5} 123.5l9 9M${fx + 4.5} 123.5l-9 9"/></g>`
+  return s + `<text x="190" y="200" font-size="11">filled dot served · cross refused · ring is your slider value</text></svg>`
 }
 function benchDyn() {
   const rows = benchRows(), t = sliderT, cr = t >= 720 ? 'refused' : 'served', pr = t < 735 ? 'served' : 'refused'
   $('#ro').textContent = fmt(t)
-  $('#sl-res').innerHTML = `At ${fmt(t)}: current rule <b>${cr}</b>, proposed rule <b>${pr}</b>. Evaluated by this prototype; in the product the engine evaluates (contract A-C7) or says not evaluable.`
+  $('#sl-res').innerHTML = `${K.rune('torch')} At ${fmt(t)}: current rule <b>${cr}</b>, proposed rule <b>${pr}</b>. Anvil reads this value: it is <i>evaluated</i> by this prototype with the two rules, not run. In the product the engine evaluates it (contract A-C7) or says it is not evaluable.`
   $('#bax').innerHTML = `<div class="scroll" tabindex="0" aria-label="Bench axis, scrolls horizontally">${benchAxis(rows)}</div>`
   $('#btab').innerHTML = benchTable(rows)
 }
 function ruleStrip() {
   return A.law.rules.map((r) => {
-    const v = r.verdict, isT = r.id === 'TMP-01', ver = isT && verified
-    const hm = ver ? K.hallmark('L', 'pass', '10 of 10 activations · just now') : K.hallmark('L', v.result, `${v.act} of ${v.min} activations · ${v.rev}`)
-    return `<div class="rule"><span class="rid">${r.id}</span><span class="ti2">${esc(r.title)}</span><span ${isT ? 'id="hm-tmp"' : ''} class="${ver ? 'strike' : ''}">${hm}</span>
-    <p class="wd">${esc(r.words)}${r.proposedWords ? `<br><b>Proposed:</b> ${esc(r.proposedWords)}` : ''}</p>${isT && !ver ? `<span class="nev">${K.glyph('unknown', 'sm')} never exercised (0 of 10): no guarantee yet.</span>` : ''}</div>`
+    const v = r.verdict, ver = r.id === 'TMP-01' && verified, act = ver ? 10 : v.act
+    const mx = Math.max(v.min * 2, act), res = ver ? 'pass' : v.result
+    const hm = K.hallmark('L', res, ver ? 'just now' : `${v.rev}, ${v.at}`)
+    return `<div class="rule"><span class="rid">${r.id}</span><span class="ti2">${esc(r.title)}</span>
+      <div class="gz"><span class="${ver ? 'strike' : ''}">${gauge(act / mx, v.min / mx, `${r.id} verify meter: ${act} of ${v.min} activations required`)}</span><div>${act} of ${v.min} activations</div></div>
+      <p class="wd">${esc(r.words)}${r.proposedWords ? `<br><i>Proposed:</i> ${esc(r.proposedWords)}` : ''}</p>
+      <div class="chk">${hm}</div>
+      <div class="chk">Resolves to ${r.resolves.map((x) => `<span class="mono">${esc(x)}</span>`).join(', ')}<br>Checked by ${r.checks.map((x) => `<span class="mono">${esc(x)}</span>`).join(', ')}</div>
+      ${r.id === 'TMP-01' && !ver ? `<div class="chk">${K.rune('unknown')} never exercised (0 of 10): no guarantee yet.</div>` : ''}</div>`
   }).join('')
+}
+function lawSource() {
+  const L = A.law, seals = {}
+  L.rules.forEach((r) => { seals[r.id] = r.id === 'REF-01' ? 'stale' : (r.id === 'TMP-01' && verified ? 'pass' : r.verdict.result) })
+  return `<div class="srcbar"><button class="btn" id="lcheck">Check</button><button class="btn quiet" id="lspec">Show generated .spec</button><button class="btn risky" id="ldisc">Discard</button><button class="btn primary" id="lsave">Save</button></div>
+  <div class="scroll">${K.lawBlock(L.proposed, { diags: L.diagnostics, seals, changed: [10, 12], sel: 'REF-01', label: 'Proposed sharing.law' })}</div>
+  <div id="lmsg" class="t-meta" style="margin-top:8px"></div><div id="lspecbox"></div>
+  <p class="note">Check writes nothing. Saving writes only to the worktree. REF-01 shows a stale seal because the law changed since it was struck.</p>`
 }
 function law() {
   const b = A.bench
-  return `<h1 class="q">${esc(b.question)}</h1><p class="lede">${A.law.domain} · ${A.law.path} · REF-01 v2 is a draft on ${A.law.worktree}. Each row is a situation; the rule text comes last.</p>
+  return `<h1 class="t-hero">${esc(b.question)}</h1><p class="t-lead lead">${A.law.domain} · ${A.law.path} · REF-01 v2 is a draft on ${A.law.worktree}. Each row is a situation; the rule text comes last. Seals say how often each rule was exercised.</p>
   <div id="bax"></div>
   <div class="slider"><label for="sl">Try another time</label><input id="sl" type="range" min="700" max="750" step="1" value="${sliderT}" aria-describedby="sl-res"><output id="ro" for="sl"></output></div>
-  <p class="note" id="sl-res"></p>
+  <p class="note" id="sl-res" style="max-width:76ch"></p>
   <div id="btab" style="margin-top:14px"></div>
-  <h2 class="sec">Not covered <span class="n">${b.uncovered.length} situations nobody checked</span></h2>
-  <ul class="unc">${b.uncovered.map((u) => `<li>${K.glyph('unknown', 'sm')}<span>${esc(u)}</span></li>`).join('')}</ul>
-  <h2 class="sec">Rules of this domain <span class="n">hallmark = how often the rule was exercised</span></h2>
-  <div id="rules">${ruleStrip()}</div>
-  <p style="margin-top:18px"><button class="btn" id="showlaw">Show the rule text</button></p>`
+  ${sec('Not covered', b.uncovered.length + ' situations nobody checked')}
+  <ul class="unc">${b.uncovered.map((u) => `<li>${K.rune('unknown')}<span>${esc(u)}</span></li>`).join('')}</ul>
+  <div class="duo" style="margin-top:6px"><div>${sec('Rules of this domain', 'the gauge reads activations against the minimum')}<div id="rules">${ruleStrip()}</div></div>
+  <div id="lsrc">${sec('Law source', 'proposed REF-01 v2')}${lawSource()}</div></div>`
 }
-function lawText() {
-  const L = A.law, cur = new Set(L.current), d = L.diagnostics[0]
-  return `<p class="soft" style="margin-top:0">Proposed ${L.path}, draft on ${L.worktree}. Added or changed lines are marked +.</p><div class="lawcode">${L.proposed.map((t, i) => {
-    const n = i + 1, chg = !cur.has(t), bad = d && d.line === n
-    return `<div class="l ${chg ? 'chg' : ''}"><span class="n">${n}</span><span class="sg">${chg ? '+' : ''}</span><span>${K.lawLine(t, bad ? d : null) || ' '}</span>${bad ? `<span class="diag">${K.glyph('cross', 'sm')}<span><b>${d.code}</b> · ${esc(d.message)}</span></span>` : ''}</div>`
-  }).join('')}</div>`
+
+/* ---------- view: agenda ---------- */
+const CAP = A.agenda.capacity.minutes
+function weights() {
+  return A.agenda.demand.map((d) => { let m = d.minutes; if (applied.o1 && d.id === 'p35') m = 0; if (applied.o2 && d.id === 'p31') m -= 15; return { ...d, m } })
+}
+const demandSum = () => weights().reduce((a, d) => a + d.m, 0)
+function overWords() { const D = demandSum(), o = D - CAP; return o > 0 ? `${o} minutes over` : o === 0 ? 'Balanced' : `${-o} minutes to spare` }
+function sumWords() { const D = demandSum(); return `Demand ${D} minutes against ${CAP} minutes of capacity: ${D - CAP > 0 ? D - CAP + ' minutes over' : D === CAP ? 'balanced' : CAP - D + ' minutes to spare'}.` }
+function scaleSvg() {
+  return `<div class="scroll"><svg class="ax" id="scale" style="min-width:560px" viewBox="0 0 600 350" role="img" aria-labelledby="sc-t"><title id="sc-t">Balance scale: capacity on the left pan, demand on the right pan</title>
+  <path class="post" d="M300 70V320M240 322h120"/><path class="axis" d="M262 322h76" />
+  <g id="beam"><line class="inst" x1="160" y1="60" x2="440" y2="60"/>${Array.from({ length: 15 }, (_, i) => `<line class="eng" x1="${170 + i * 20}" y1="${i % 2 ? 56 : 52}" x2="${170 + i * 20}" y2="60"/>`).join('')}<circle class="instf" cx="160" cy="60" r="3.5"/><circle class="instf" cx="440" cy="60" r="3.5"/></g>
+  <circle class="instf" cx="300" cy="60" r="7"/>
+  <g id="pL"><path class="axis" d="M0 0L-62 130M0 0L62 130"/><path class="inst" style="stroke-width:2.5" d="M-72 130Q0 156 72 130"/><g id="wL"></g><text id="tL" class="strong" text-anchor="middle" y="176" font-size="13"></text></g>
+  <g id="pR"><path class="axis" d="M0 0L-62 130M0 0L62 130"/><path class="inst" style="stroke-width:2.5" d="M-72 130Q0 156 72 130"/><g id="wR"></g><text id="tR" class="strong" text-anchor="middle" y="176" font-size="13"></text></g></svg></div>`
+}
+function updScale(first) {
+  const W = weights(), D = W.reduce((a, d) => a + d.m, 0), th = Math.max(-14, Math.min(14, (D - CAP) / Math.max(D, CAP) * 30)), rad = th * Math.PI / 180, dx = 140 * Math.cos(rad) - 140, dy = 140 * Math.sin(rad)
+  $('#beam').style.transformOrigin = '300px 60px'; $('#beam').style.transform = `rotate(${th}deg)`
+  $('#pR').style.transform = `translate(${440 + dx}px, ${60 + dy}px)`; $('#pL').style.transform = `translate(${160 - dx}px, ${60 - dy}px)`
+  const sc = .5, h = 130; let y = h
+  const box = (m, label, cls) => { const hh = Math.max(15, m * sc); y -= hh; return `<g><rect class="wt ${cls || ''}" x="-46" y="${y}" width="92" height="${hh}" rx="2"/>${hh >= 13 ? `<text x="0" y="${y + hh / 2 + 4}" text-anchor="middle" font-size="11" class="strong">${label}</text>` : ''}</g>` }
+  $('#tL').textContent = `Capacity ${CAP} min`; $('#tR').textContent = `Demand ${D} min`
+  y = h; $('#wL').innerHTML = box(CAP, `${CAP} min`, 'cap')
+  y = h; $('#wR').innerHTML = W.filter((d) => d.m > 0).map((d) => box(d.m, d.m, '')).join('')
+  $('#sc-t').textContent = `Balance scale: capacity ${CAP} minutes on the left pan, demand ${D} minutes on the right pan. ${sumWords()}`
+  if ($('#over')) { $('#over').textContent = overWords() + ' today'; $('#sumw').textContent = sumWords(); $('#wl').innerHTML = weightList() }
+}
+function weightList() {
+  const W = weights(), D = W.reduce((a, d) => a + d.m, 0)
+  return W.map((d) => `<li class="${d.m === 0 ? 'gone' : ''}"><span class="w">${esc(d.what)} ${d.must ? K.st('need', 'must today') : ''}</span><span class="m">${d.m === d.minutes ? d.m : d.m + ' (was ' + d.minutes + ')'} min</span>${d.why ? `<span class="why">${esc(d.why)}</span>` : ''}</li>`).join('') + `<li class="tot"><span class="w t-lead">Demand</span><span class="m t-lead">${D} min</span></li><li class="tot" style="padding-top:0"><span class="w">Capacity left</span><span class="m">${CAP} min</span></li>`
+}
+function propHtml(o) {
+  const st = applied[o.id] ? K.st('merged', 'applied') : dismissed[o.id] ? K.st('closed', 'dismissed') : ''
+  return `<div class="prop" data-p="${o.id}"><h4>${esc(o.act)}</h4>
+    <div class="if"><div class="lab">If you apply</div>${K.stmt({ r: o.r, t: o.effect, by: o.frees ? `frees ${o.frees} minutes of your review time` : 'frees an agent slot, not your time' }, 'compact')}</div>
+    <div class="row">${st || `<button class="btn primary" data-apply="${o.id}">Apply</button><button class="btn" data-dismiss="${o.id}">Dismiss</button>`}<span class="res"></span></div></div>`
+}
+function dayRuler() {
+  const T = { routine: 'routine', meeting: 'meeting', focus: 'focus', off: 'off' }, x = (m) => 20 + (m - 480) / 600 * 860
+  let s = `<svg class="ax" viewBox="0 0 900 140" role="img" aria-labelledby="dr-t"><title id="dr-t">Day ruler 08:00 to 18:00: ${A.agenda.today.map((b) => `${b.from} to ${b.to} ${b.what}`).join('; ')}</title>`
+  for (let m = 480; m <= 1080; m += 10) s += `<line class="${m % 60 ? 'eng' : 'tick'}" x1="${x(m)}" x2="${x(m)}" y1="${m % 60 ? 44 : 36}" y2="52"/>`
+  for (let m = 480; m <= 1080; m += 60) s += `<text x="${x(m)}" y="28" text-anchor="middle">${fmt(m)}</text>`
+  s += `<line class="axis" x1="20" x2="880" y1="52" y2="52"/>`
+  A.agenda.today.forEach((b, i) => {
+    const a = mins(b.from), z = mins(b.to), y = 58, fill = b.kind === 'focus' ? 'color-mix(in srgb, var(--text-secondary) 32%, transparent)' : 'none', dash = b.kind === 'off' ? ' stroke-dasharray="4 3"' : ''
+    s += `<rect x="${x(a)}" y="${y}" width="${x(z) - x(a)}" height="16" rx="2" fill="${fill}" stroke="var(--text-secondary)" stroke-width="1"${dash}><title>${b.from} to ${b.to} ${T[b.kind]}: ${esc(b.what)}</title></rect><text x="${x(a)}" y="${y + 32 + (i % 3) * 15}" class="strong" font-size="11.5">${b.from} ${esc(b.what)}</text>`
+  })
+  const N = mins(A.now)
+  return s + `<line class="now" x1="${x(N)}" x2="${x(N)}" y1="34" y2="140"/><text class="nowt" x="${x(N) + 4}" y="44" font-size="11">now ${A.now}</text></svg>`
+}
+function weekLanes() {
+  const W = A.agenda.week
+  let h = `<div class="weeks" role="table" aria-label="The week: phases per story"><div class="tc today" style="grid-column:${W.todayIndex + 2};grid-row:1 / span ${W.lanes.length + 1}"></div>${W.days.map((d, i) => `<div class="dh ${i === W.todayIndex ? 'today' : ''}" style="grid-column:${i + 2}" role="columnheader">${d}${i === W.todayIndex ? '<br><span class="t-fine">today</span>' : ''}</div>`).join('')}`
+  W.lanes.forEach((L, r) => {
+    h += `<div class="ln" style="grid-column:1;grid-row:${r + 2}" role="rowheader"><div>${esc(L.item)}</div><div style="margin-top:3px">${K.st(L.state === 'underway' ? 'running' : 'blocked', L.state === 'underway' ? 'under way' : 'blocked')}</div>${L.blocker ? `<div class="t-fine">blocked by ${esc(L.blocker)}</div>` : ''}</div>`
+    L.phases.forEach(([n, a, b]) => { h += `<div class="ph ${L.state === 'blocked' && a >= W.todayIndex ? 'blocked' : ''}" style="grid-column:${a + 2} / ${b + 2};grid-row:${r + 2}" role="cell">${n}</div>` })
+  })
+  return h + '</div>'
+}
+function agenda() {
+  const g = A.agenda.agents, q = g.quota.used
+  return `<h1 class="t-hero" id="over">${overWords()} today</h1><p class="t-lead lead" id="sumw">${sumWords()}</p>
+  <div class="cols"><div>${scaleSvg()}
+    ${sec('Proposals', 'Anvil proposes, you decide')}<div id="props">${A.agenda.proposals.map(propHtml).join('')}</div></div>
+  <div>${sec('Demand, as weights')}<ul class="wlist" id="wl">${weightList()}</ul>
+    ${sec('Agents', 'slots and quota')}
+    <div class="lab">Slots</div><div class="slots" role="img" aria-label="${g.used} of ${g.slots} agent slots used">${Array.from({ length: g.slots }, (_, i) => `<span class="slot ${i < g.used ? 'use' : ''}"></span>`).join('')}<span class="t-lead" style="margin-left:6px">${g.used} of ${g.slots} slots in use</span></div>
+    <div class="lab" style="margin-top:16px">Quota</div><div style="display:flex;gap:14px;align-items:center">${gauge(q / 100, null, `Quota: ${q} percent used`)}<div><div class="t-lead">${q} % of the ${g.quota.of} used</div><div class="t-meta">resets ${g.quota.resets}</div></div></div></div></div>
+  ${sec('Your day', 'the hour ruler')}<div class="scroll" tabindex="0" aria-label="Day ruler, scrolls horizontally">${dayRuler()}</div>
+  ${sec('The week', 'phases per story; blocked lanes say what blocks them')}<div class="scroll" tabindex="0" aria-label="Week lanes, scrolls horizontally">${weekLanes()}</div>`
+}
+
+/* ---------- view: knowledge ---------- */
+const KPOS = { 'n-meet': [130, 150], 'n-owner': [70, 300], 'n-at12': [300, 70], 'n-grace': [290, 230], 'n-ref01': [470, 170], 'n-adr4': [540, 320], 'n-tmp01': [560, 60] }
+const SHORT = { 'n-meet': 'Product review, 19 Dec', 'n-owner': 'Document owner', 'n-at12': 'AT-12 Grace period', 'n-grace': 'Grace period', 'n-ref01': 'REF-01', 'n-adr4': 'ADR-004 Server expiry', 'n-tmp01': 'TMP-01' }
+function kmatch() {
+  const q = kq.trim().toLowerCase(), E = A.knowledge.entries, set = new Set()
+  if (!q) return { m: set, l: new Set(E.map((e) => e.id)), all: true }
+  E.forEach((e) => { if ((e.title + ' ' + e.text + ' ' + e.src + ' ' + e.type).toLowerCase().includes(q)) set.add(e.id) })
+  const l = new Set(); A.knowledge.edges.forEach(([a, b]) => { if (set.has(a) && !set.has(b)) l.add(b); if (set.has(b) && !set.has(a)) l.add(a) })
+  return { m: set, l, all: false }
+}
+function kmap(M) {
+  const E = A.knowledge.entries
+  let s = `<svg class="ax" style="min-width:0" viewBox="0 0 640 380" role="img" aria-labelledby="km-t"><title id="km-t">Constellation of ${E.length} knowledge entries and ${A.knowledge.edges.length} links; ${M.all ? 'no query' : M.m.size + ' entries match the query'}. The list below gives the same entries.</title>`
+  A.knowledge.edges.forEach(([a, b]) => { const [x1, y1] = KPOS[a], [x2, y2] = KPOS[b], on = M.all || M.m.has(a) || M.m.has(b); s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${on ? 'var(--inlay)' : 'var(--border-strong)'}" stroke-width="${on ? 1.6 : 1}" ${on ? '' : 'stroke-dasharray="3 4"'}/>` })
+  E.forEach((e) => {
+    const [x, y] = KPOS[e.id], hit = M.m.has(e.id), lk = M.l.has(e.id), op = M.all || hit || lk ? 1 : .4, isOpen = kopen === e.id
+    s += `<g class="kn-node" tabindex="0" role="button" data-k="${e.id}" opacity="${op}" aria-label="${esc(e.title)}, ${e.type}${hit ? ', matches the query' : ''}"><circle class="ring" cx="${x}" cy="${y}" r="${isOpen ? 12 : 9}" style="fill:${hit ? 'var(--bronze)' : 'var(--surface)'};stroke:${hit ? 'var(--bronze-ink)' : isOpen ? 'var(--text)' : 'var(--inlay)'};stroke-width:${isOpen ? 2.5 : 1.6}"/><circle cx="${x}" cy="${y}" r="2.4" style="fill:${hit ? 'var(--surface)' : 'var(--inlay)'}"/>
+      <text x="${x}" y="${y - 18}" text-anchor="middle" font-size="10.5" style="letter-spacing:.08em;text-transform:uppercase;fill:var(--bronze-ink)">${e.type}</text><text x="${x}" y="${y + 26}" text-anchor="middle" font-size="13" class="strong" style="paint-order:stroke;stroke:var(--bg);stroke-width:5px">${esc(SHORT[e.id])}</text></g>`
+  })
+  return s + '</svg>'
+}
+function klist(M) {
+  const E = A.knowledge.entries, one = (e, dim) => `<li class="${dim ? 'dim' : ''}"><button data-k="${e.id}" aria-current="${kopen === e.id}"><span class="ty">${e.type}</span><span>${esc(e.title)}${M.m.has(e.id) ? ` ${K.st('open', 'match')}` : ''}</span></button></li>`
+  return E.filter((e) => M.all || M.m.has(e.id)).map((e) => one(e)).join('') + (M.all ? '' : E.filter((e) => !M.m.has(e.id)).map((e) => one(e, 1)).join(''))
+}
+function kentry() {
+  const e = A.knowledge.entries.find((x) => x.id === kopen), ln = A.knowledge.edges.filter(([a, b]) => a === e.id || b === e.id).map(([a, b]) => A.knowledge.entries.find((x) => x.id === (a === e.id ? b : a)))
+  return `<div class="runhead">${e.type}</div><h3 class="t-title" style="margin:6px 0 8px">${esc(e.title)}</h3><p class="read" style="margin:0 0 10px">${esc(e.text)}</p>
+  <div class="t-meta">${K.glyph('link', 'sm')} Source: ${esc(e.src)}</div>
+  <div class="lab" style="margin-top:14px">Linked entries (${ln.length})</div><div class="links">${ln.map((x) => `<button data-k="${x.id}">${esc(x.title.length > 34 ? SHORT[x.id] : x.title)}</button>`).join('')}</div>`
+}
+function knowledge() {
+  const M = kmatch()
+  return `<h1 class="t-hero">What do we know about “${esc(kq || '…')}”?</h1><p class="t-lead lead">The knowledge base as a constellation: each entry a point, each link a line. Matching entries are filled; entries linked to a match stay readable; the rest fades.</p>
+  <form class="qfield" id="kform" role="search"><label class="sr" for="kq">Search the knowledge base</label><input class="field" id="kq" value="${esc(kq)}" placeholder="Search the knowledge base"><button class="btn">Search</button></form>
+  <p class="t-meta" id="kcount" style="margin:-6px 0 12px">${M.all ? A.knowledge.entries.length + ' entries' : M.m.size + ' match, ' + M.l.size + ' linked to a match'}</p>
+  <div class="cols"><div><div id="kmap">${kmap(M)}</div><ul class="klist" id="klist" aria-label="Entries, as a list">${klist(M)}</ul></div><div class="entry knots" id="kentry">${K.knots()}${kentry()}</div></div>`
+}
+function kupdate() { const M = kmatch(); $('#kmap').innerHTML = kmap(M); $('#klist').innerHTML = klist(M); $('#kentry').innerHTML = K.knots() + kentry(); $('#kcount').textContent = M.all ? A.knowledge.entries.length + ' entries' : M.m.size + ' match, ' + M.l.size + ' linked to a match'; $('.t-hero').textContent = `What do we know about “${kq || '…'}”?` }
+
+/* ---------- control desk ---------- */
+function termHalf() {
+  const t = terms.find((x) => x.id === tsel)
+  return `<div class="hh">${K.glyph('terminal')}<span class="runhead">Terminals</span><span class="t-fine">your shell is yours; agents' terminals are read only</span></div>
+  <div class="dtabs" role="group" aria-label="Terminals">${terms.map((x) => `<button data-t="${x.id}" aria-pressed="${x.id === tsel}">${esc(x.title)} ${K.st(x.state === 'running' ? 'running' : 'idle')}</button>`).join('')}</div>
+  ${K.term(t)}${t.kind === 'pilot' ? `<form class="shell" id="shell"><label class="sr" for="shin">Command for your shell</label><input class="field mono" id="shin" autocomplete="off" placeholder="Type in your shell (simulated: nothing runs)"></form>` : ''}`
+}
+function talkHalf() {
+  const c = chats.find((x) => x.id === csel)
+  return `<div class="hh">${K.glyph('chat')}<span class="runhead">Talk</span><span class="t-fine">talking authorises nothing</span></div>
+  <div class="talk"><div class="threads" role="group" aria-label="Threads">${chats.map((x) => `<button data-c="${x.id}" aria-pressed="${x.id === csel}"><span>${esc(x.with)}</span>${x.blocked ? K.st('blocked', 'asks you') : K.st('waiting', 'waits on another')}</button>`).join('')}</div>
+  <div>${K.chat(c)}<div class="sendrow"><button class="btn ${c.blocked ? 'primary' : ''}" data-send-chat="${c.id}">${c.blocked ? 'Answer' : 'Send'}</button>${c.blocked ? '<span class="t-fine">Answering unblocks AT-14 Staging bucket T-2</span>' : ''}</div></div></div>`
+}
+let deskHalf = 'terminals'
+function paintDesk() {
+  const b = $('#deskb')
+  b.innerHTML = `<div class="half ${deskFocus === 'terminals' ? 'focus' : ''} ${deskHalf === 'terminals' ? 'show' : ''}" id="hT">${termHalf()}</div><div class="half ${deskFocus === 'chat' ? 'focus' : ''} ${deskHalf === 'chat' ? 'show' : ''}" id="hC">${talkHalf()}</div>`
+  document.querySelectorAll('.halfbtn').forEach((x) => x.setAttribute('aria-pressed', x.dataset.half === deskHalf))
+}
+function setDesk(open, half) {
+  deskOpen = open; if (half) { deskFocus = half; deskHalf = half }
+  $('#deskb').hidden = !open; $('#deskt').setAttribute('aria-expanded', open)
+  document.documentElement.style.setProperty('--deskh', open ? '340px' : '40px')
+  if (open) paintDesk()
+  say(open ? 'Control desk open' : 'Control desk closed')
+}
+function deskSummary() {
+  const bl = chats.filter((c) => c.blocked).length
+  $('#desksum').textContent = `${terms.length} terminals · ${chats.length} threads${bl ? ` · ${bl} agent asks you (AT-14 Staging bucket)` : ''}`
+}
+
+/* ---------- ask ---------- */
+const askKey = () => (view === 'review' || view === 'pulls') ? view : view
+function paintAsk(extra = '') {
+  const html = K.ask(askKey()).replace(/<input class="field"[^>]*>/, '')
+  $('#askp').innerHTML = `<div class="hd"><span class="runhead">${K.glyph('ask', 'sm')} Ask Anvil · this screen</span><button class="btn quiet" id="askx">Close <kbd>Esc</kbd></button></div>${html}${extra}<p class="t-fine" style="margin-top:8px">Prototype: Anvil answers only the prepared question for this view. It decides nothing: decisions stay buttons.</p>`
+}
+function openAsk(on = true) {
+  $('#askp').hidden = !on
+  if (on) { paintAsk(); $('#askq').focus() }
+}
+
+/* ---------- ask drawer for the pilot's asks ---------- */
+function openAskItem(id) {
+  const a = A.asks.find((x) => x.id === id)
+  if (a.object.type === 'pr') { go('review', a.object.id); return }
+  let h = `<p class="t-meta" style="margin-top:0">${esc(a.reason)}</p>` + a.gist.map((x) => K.stmt(x)).join('<div style="height:8px"></div>')
+  if (id === 'k1') h += `<div class="lab" style="margin-top:20px">Behaviour, readers who opened at 11:58</div>` + benchTable(A.bench.rows.slice(0, 5), true) + `<p><button class="btn quiet" data-go="law">Open the full bench ${K.glyph('chev', 'sm')}</button></p>`
+  const btn = { k1: V3, k5: [['answer', 'Answer', 'primary'], ['redirect', 'Redirect']] }[id]
+  if (btn) h += verdict(id, btn)
+  openDrawer(a.title, h)
 }
 
 /* ---------- shell ---------- */
 function render() {
-  document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === view))
-  $('#main').innerHTML = { pilot, review, law }[view]()
-  if (view === 'law') benchDyn()
-  const q = new URLSearchParams(location.search); q.set('view', view); history.replaceState(null, '', '?' + q)
+  const v = MAINS.includes(view) ? view : 'pilot'
+  $('#seg').innerHTML = SEGS.map(([k, g, l]) => `<button data-go="${k}" ${(k === v || (k === 'review' && v === 'pulls')) ? 'aria-current="page"' : ''}>${K.glyph(g)}${l}</button>`).join('')
+  $('#main').innerHTML = { pilot, review, pulls, law, agenda, knowledge }[v]()
+  if (v === 'law') benchDyn()
+  if (v === 'agenda') updScale(1)
+  if (!$('#askp').hidden) paintAsk()
+  const q = new URLSearchParams(location.search); q.set('view', deskOpen && deskFocus ? q.get('view') || v : v); history.replaceState(null, '', '?' + q)
 }
-function setView(v) { view = v; render(); window.scrollTo(0, 0) }
-$('#brand').innerHTML = K.glyph('anvil') + 'Anvil · Atlas'
-$('#presence').innerHTML = `<span><b>${A.underway.length}</b> working</span><span><b>${A.waiting.length}</b> waiting</span><span>you: <b>present</b> · ${A.now}</span>`
-document.querySelectorAll('.seg button').forEach((b) => (b.onclick = () => setView(b.dataset.v)))
+function go(v, t) {
+  if (t) tab = +t
+  if (v === 'terminals' || v === 'chat') { setDesk(true, v); const u = new URLSearchParams(location.search); u.set('view', v); history.replaceState(null, '', '?' + u); return }
+  view = v; render(); window.scrollTo(0, 0)
+}
 
 document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-tab]'); if (t) { tab = +t.dataset.tab; render(); return }
-  const w = e.target.closest('[data-why]')
-  if (w) { const d = [...A.report476.decisions, ...A.report33.decisions].find((x) => x.id === w.dataset.why); openDrawer('Why do we believe this? · ' + d.title, `<p class="soft" style="margin-top:0">${d.evidence.length} excerpt${d.evidence.length > 1 ? 's' : ''}, the ones that contradict the claim first.</p>` + evidenceHtml(d)); return }
-  const a = e.target.closest('[data-ask]'); if (a) { openAsk(a.dataset.ask); return }
-  if (e.target.closest('#showlaw')) { openDrawer('REF-01 v2 · rule text', lawText()); return }
-  const go = e.target.closest('[data-go]')
-  if (go) { if (go.dataset.tab) tab = +go.dataset.tab; closeDrawer(); setView(go.dataset.go) }
+  const b = e.target.closest('[data-vd]')
+  if (b) {
+    const box = b.closest('.verdict'), form = $('.vform', box), v = b.dataset.vd
+    if (v === 'accept' && !box.dataset.gate) return done(box, DONE.accept)
+    const kind = v === 'accept' ? 'override' : v
+    form.hidden = false
+    form.innerHTML = `<label for="vi-${box.dataset.id}">${FORM[kind]}</label><input id="vi-${box.dataset.id}" maxlength="200" autocomplete="off"><span class="t-fine">0 / 200</span><div><button class="btn primary" data-send="${v}">Record</button></div>`
+    const inp = $('input', form); inp.focus(); inp.oninput = () => { $('.t-fine', form).textContent = inp.value.length + ' / 200' }
+    return
+  }
+  const s = e.target.closest('[data-send]')
+  if (s) { const box = s.closest('.verdict'), inp = $('input', box); if (!inp.value.trim()) { inp.focus(); say('A text is required'); return } done(box, DONE[s.dataset.send] + ' · “' + inp.value.trim() + '”'); return }
+  let t
+  if ((t = e.target.closest('[data-tab]'))) { tab = +t.dataset.tab; render(); return }
+  if ((t = e.target.closest('[data-pf]'))) { pfilt = t.dataset.pf; render(); return }
+  if ((t = e.target.closest('[data-open]'))) { go('review', t.dataset.open); return }
+  if ((t = e.target.closest('[data-why]'))) { const d = [...A.report476.decisions, ...A.report33.decisions].find((x) => x.id === t.dataset.why); openDrawer('Why do we believe this? · ' + d.title, `<p class="t-meta" style="margin-top:0">${d.evidence.length} excerpt${d.evidence.length > 1 ? 's' : ''}, the ones that contradict the claim first.</p>` + evidenceHtml(d)); return }
+  if ((t = e.target.closest('[data-ask]'))) { openAskItem(t.dataset.ask); return }
+  if ((t = e.target.closest('[data-go]'))) { closeDrawer(); go(t.dataset.go, t.dataset.tab); return }
+  if ((t = e.target.closest('[data-k]'))) { kopen = t.dataset.k; kupdate(); return }
+  if ((t = e.target.closest('[data-apply]'))) { const id = t.dataset.apply; applied[id] = true; const o = A.agenda.proposals.find((x) => x.id === id); $(`[data-p=${id}]`).outerHTML = propHtml(o); updScale(); say(`Applied: ${o.act}. ${sumWords()}`); const r = $(`[data-p=${id}] .res`); if (r) r.textContent = sumWords(); return }
+  if ((t = e.target.closest('[data-dismiss]'))) { const id = t.dataset.dismiss; dismissed[id] = true; $(`[data-p=${id}]`).outerHTML = propHtml(A.agenda.proposals.find((x) => x.id === id)); say('Proposal dismissed (simulated)'); return }
+  if ((t = e.target.closest('[data-t]'))) { tsel = t.dataset.t; paintDesk(); return }
+  if ((t = e.target.closest('[data-c]'))) { csel = t.dataset.c; paintDesk(); return }
+  if ((t = e.target.closest('[data-half]'))) { deskHalf = t.dataset.half; paintDesk(); return }
+  if ((t = e.target.closest('[data-send-chat]'))) {
+    const c = chats.find((x) => x.id === t.dataset.sendChat), ta = $('.compose textarea', $('#hC'))
+    if (!ta.value.trim()) { ta.focus(); say('A text is required'); return }
+    c.messages.push({ from: 'pilot', at: A.now, text: ta.value.trim() })
+    if (c.blocked) { c.blocked = false; c.messages.push({ from: 'agent', at: A.now, text: 'Thanks, resuming T-2 with that name. (simulated reply)' }) }
+    paintDesk(); deskSummary(); say(c.blocked ? 'Message sent' : 'Answer sent (simulated): the coder resumes'); return
+  }
+  if (e.target.closest('#deskt')) { setDesk(!deskOpen, deskFocus || 'terminals'); return }
+  if (e.target.closest('#askx')) { openAsk(false); return }
+  if (e.target.closest('#lcheck')) { $('#lmsg').innerHTML = `${K.rune('broken')} Check ran, nothing written: 1 diagnostic (unresolved, l.12: no Rust item resolves link.grace_ends).`; say('Check ran: 1 diagnostic'); return }
+  if (e.target.closest('#lsave')) { $('#lmsg').innerHTML = `<div>Saving is a pilot write: the Touch ID window opens, then the file is written to atlas/at-12-grace against base a41c9e0. Nothing goes to main.</div><button class="btn primary" id="lsave2" style="margin-top:6px">Touch ID (simulated)</button>`; return }
+  if (e.target.closest('#lsave2')) { $('#lmsg').innerHTML = `${K.rune('holds')} Saved (simulated): laws/sharing.law on atlas/at-12-grace, base a41c9e0. Nothing goes to main.`; say('Law saved, simulated'); return }
+  if (e.target.closest('#ldisc')) { $('#lmsg').innerHTML = `${K.rune('still')} Draft discarded (simulated): the file is back to the current rule.`; say('Draft discarded, simulated'); return }
+  if (e.target.closest('#lspec')) { const b = $('#lspecbox'); b.innerHTML = b.innerHTML ? '' : `<div class="spec" tabindex="0" aria-label="Generated .spec">${A.law.spec.map(esc).join('\n')}</div>`; return }
 })
-function openAsk(id) {
-  const a = A.asks.find((x) => x.id === id)
-  let h = `<p class="soft" style="margin-top:0">${esc(a.reason)}</p>` + a.gist.map(K.stmt).join('<div style="height:8px"></div>')
-  if (id === 'k1') h += `<h4 class="smallcaps" style="margin:20px 0 6px">Behaviour, readers who opened at 11:58</h4>` + benchTable(A.bench.rows.slice(0, 5), true) + `<p><button class="btn quiet" data-go="law">Open the full bench ${K.glyph('chev', 'sm')}</button></p>`
-  if (a.object.type === 'pr') h += `<p><button class="btn" data-go="review" data-tab="${a.object.id}">Open the review of #${a.object.id}</button></p>`
-  const btn = { k1: V3, k2: [], k3: [], k4: [], k5: [['answer', 'Answer', 'primary'], ['redirect', 'Redirect']] }[id]
-  if (btn.length) h += verdict(id, btn)
-  openDrawer(a.title, h)
-}
-
+document.addEventListener('submit', (e) => {
+  if (e.target.id === 'askform') { e.preventDefault(); const v = $('#askq').value.trim(); openAsk(true); if (v) paintAsk(`<p class="t-meta" style="margin-top:8px">You asked: “${esc(v)}”. Prototype: the answer above is the prepared one.</p>`); return }
+  if (e.target.id === 'kform') { e.preventDefault(); kq = $('#kq').value; kupdate(); say($('#kcount').textContent); return }
+  if (e.target.id === 'shell') {
+    e.preventDefault(); const v = $('#shin').value.trim(); if (!v) return
+    const t = terms.find((x) => x.id === 't-pilot'); t.lines.pop(); t.lines.push(['cmd', '$ ' + v], ['out', '(prototype: nothing runs)'], ['cmd', '$ ']); paintDesk(); $('#shin').focus()
+  }
+})
+document.addEventListener('input', (e) => { if (e.target.id === 'sl') { sliderT = +e.target.value; benchDyn() } })
+$('#askq').addEventListener('focus', () => { if ($('#askp').hidden) { $('#askp').hidden = false; paintAsk() } })
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !$('#drawer').hidden) { closeDrawer(); return }
-  if (view !== 'pilot' || !$('#drawer').hidden || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return
+  const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)
+  if (e.key === 'Escape') { if (!$('#drawer').hidden) closeDrawer(); else if (!$('#askp').hidden) { $('#askp').hidden = true; $('#askq').blur() } return }
+  if (typing) return
+  if (e.key === '/' || e.key === '?') { e.preventDefault(); $('#askq').focus(); return }
+  if (e.key === '`') { e.preventDefault(); setDesk(!deskOpen, deskFocus || 'terminals'); return }
+  if (view !== 'pilot' || !$('#drawer').hidden) return
   const bands = [...document.querySelectorAll('.band')]
   if (e.key === 'j' || e.key === 'k') { cur = Math.max(0, Math.min(bands.length - 1, cur + (e.key === 'j' ? 1 : -1))); bands[cur].focus(); bands[cur].scrollIntoView({ block: 'nearest' }) }
-  if (e.key === 'Enter' && e.target.classList.contains('band')) openAsk(e.target.dataset.id)
+  if (e.key === 'Enter' && e.target.classList.contains('band')) openAskItem(e.target.dataset.id)
 })
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('kn-node')) { kopen = e.target.dataset.k; kupdate() } })
 document.addEventListener('focusin', (e) => { const b = e.target.closest && e.target.closest('.band'); if (b) { cur = +b.dataset.i; document.querySelectorAll('.band').forEach((x, i) => x.classList.toggle('cur', i === cur)) } })
-document.addEventListener('input', (e) => { if (e.target.id === 'sl') { sliderT = +e.target.value; benchDyn() } })
 
+$('#brandg').innerHTML = K.glyph('anvil', 'lg'); $('#askg').innerHTML = K.glyph('ask'); $('#deskg').innerHTML = K.glyph('terminal') + K.glyph('chat')
 K.bar('<button class="btn" id="verify">Verify finishes</button>')
+$('.proto-bar').style.bottom = 'calc(var(--deskh) + 12px)'
 $('#verify').onclick = () => {
   verified = true
-  if (view !== 'law') setView('law'); else $('#rules').innerHTML = ruleStrip()
-  say('TMP-01 verified: 10 of 10 activations, hallmark struck.')
+  if (view !== 'law') go('law'); else { $('#rules').innerHTML = ruleStrip(); $('#lsrc').innerHTML = sec('Law source', 'proposed REF-01 v2') + lawSource() }
+  say('TMP-01 verified: 10 of 10 activations, seal struck.')
 }
-const q = new URLSearchParams(location.search)
-if (['pilot', 'review', 'law'].includes(q.get('view'))) view = q.get('view')
+const q = new URLSearchParams(location.search), qv = q.get('view')
+if (MAINS.includes(qv)) view = qv
 if (q.get('tab')) tab = +q.get('tab')
-render()
+deskSummary(); render()
+if (qv === 'terminals' || qv === 'chat') setDesk(true, qv)
+if (q.get('ask') === '1') openAsk(true)
+window.addEventListener('resize', () => {})
 })()
 </script>
 </body>

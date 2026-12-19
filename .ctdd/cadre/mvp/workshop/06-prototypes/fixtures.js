@@ -257,4 +257,124 @@ window.ANVIL = {
     ],
     uncovered: ['A page streamed across 12:00 (already started).', 'Content already downloaded before noon stays on the reader\'s device: the server cannot take it back.', 'Clock skew between server and reader.'],
   },
+  // Agenda, planning and load arbitration (RC-P). The pilot's day, the agents' week, and the gap between them.
+  agenda: {
+    today: [
+      { from: '09:00', to: '09:30', what: 'Inbox and night report', kind: 'routine' },
+      { from: '10:00', to: '11:00', what: 'Product review with the document owner', kind: 'meeting', note: 'grace period raised here' },
+      { from: '11:00', to: '12:00', what: 'Focus: reviews', kind: 'focus' },
+      { from: '12:30', to: '13:30', what: 'Lunch', kind: 'off' },
+      { from: '14:00', to: '15:30', what: 'Focus: reviews and decisions', kind: 'focus' },
+      { from: '16:00', to: '16:30', what: 'Call with security officer', kind: 'meeting', note: 'about #33' },
+    ],
+    capacity: { label: 'Review time left today', minutes: 120 },
+    demand: [
+      { id: 'k3', what: '#33 Share access (critical)', minutes: 25, must: true },
+      { id: 'k1', what: 'REF-01 grace period decision', minutes: 15, must: true, why: 'blocks AT-12 T-3, T-4' },
+      { id: 'k2', what: '#476 Conformance check', minutes: 40 },
+      { id: 'k4', what: '#29 Upload limit recheck', minutes: 10 },
+      { id: 'p31', what: '#31 Share cache Mutex → RwLock', minutes: 30 },
+      { id: 'p35', what: '#35 Receipts PDF export', minutes: 60, why: 'report partial: interpretation offline' },
+    ],
+    // Proposals to close the gap; `reading` because Anvil proposes, the pilot decides.
+    proposals: [
+      { id: 'o1', act: 'Move #35 to Monday', frees: 60, effect: 'AT-11 receipts merge slips one working day; nothing else waits on it.', r: 'reading' },
+      { id: 'o2', act: 'Let the reviewer agent read #31 first', frees: 15, effect: 'You read its summary and the 2 decisions; the excerpt check stays yours.', r: 'reading' },
+      { id: 'o3', act: 'Pause test-author on AT-15 until tomorrow', frees: 0, effect: 'Frees an agent slot, not your time. AT-15 slips half a day.', r: 'reading' },
+    ],
+    agents: { slots: 4, used: 3, quota: { used: 62, of: 'weekly budget', resets: 'Monday 00:00' } },
+    week: {
+      days: ['Mon 14', 'Tue 15', 'Wed 16', 'Thu 17', 'Fri 18', 'Sat 19', 'Mon 21', 'Tue 22'],
+      todayIndex: 5,
+      lanes: [
+        { item: 'AT-9 Audit log', phases: [['Story', 0, 1], ['Specs', 1, 2], ['Code', 2, 4], ['Review', 4, 6]], state: 'underway' },
+        { item: 'AT-11 Download receipts', phases: [['Plan', 1, 2], ['Code', 2, 6], ['Review', 6, 7]], state: 'underway' },
+        { item: 'AT-12 Grace period', phases: [['Specs', 3, 5], ['Decision', 5, 6], ['Code', 6, 8]], state: 'blocked', blocker: 'your decision on REF-01' },
+        { item: 'AT-14 Staging bucket', phases: [['Code', 4, 7]], state: 'blocked', blocker: 'bucket name' },
+        { item: 'AT-15 Link revocation', phases: [['Skeleton', 5, 6], ['Code', 6, 8]], state: 'underway' },
+      ],
+    },
+  },
+
+  // PR tracker (RC-PR): every state a pull request goes through, with its checks and its place in the merge queue.
+  pulls: [
+    { n: 33, title: 'Share access: admin check relaxed', state: 'open', author: 'coder · AT-10', branch: 'at-10-share', updated: '35 min', review: 'waiting for you', gate: 'refused: unexplained line in a Full zone', conflicts: false,
+      ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'pass', '212 passed'], ['build-ui', 'pass'], ['mutants', 'suspended']], decisions: 2, zone: 'Full' },
+    { n: 476, title: 'Conformance check tests each module alone', state: 'open', author: 'pilot', branch: 'conformance-fast', updated: '2 h', review: 'waiting for you', gate: 'review the high decision first', conflicts: false,
+      ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'pass', '1 104 passed'], ['build-ui', 'skipped'], ['mutants', 'suspended']], decisions: 2 },
+    { n: 31, title: 'Share cache: Mutex → RwLock', state: 'queued', author: 'coder · AT-9', branch: 'at-9-rwlock', updated: '20 min', review: 'accepted by you, 11:52', gate: 'clear', conflicts: false, queue: 1,
+      ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'running', '61%'], ['build-ui', 'pass'], ['mutants', 'suspended']], decisions: 1 },
+    { n: 29, title: 'Upload limit for large documents', state: 'open', author: 'coder · AT-8', branch: 'at-8-upload', updated: '9 min', review: 'stale since your acceptance', gate: 'recheck 1 decision', conflicts: false,
+      ci: [['fmt', 'pass'], ['clippy', 'fail', '1 warning as error: needless_return'], ['nextest', 'running', '18%'], ['build-ui', 'pass'], ['mutants', 'suspended']], decisions: 1 },
+    { n: 35, title: 'Receipts: PDF export', state: 'open', author: 'coder · AT-11', branch: 'at-11-receipts', updated: '40 min', review: 'report partial', gate: 'analysis partial: interpretation offline', conflicts: true,
+      ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'pass', '230 passed'], ['build-ui', 'pass'], ['mutants', 'suspended']], decisions: null },
+    { n: 36, title: 'Link revocation: skeleton and red tests', state: 'draft', author: 'test-author · AT-15', branch: 'at-15-revoke', updated: '2 min', review: 'not requested', gate: 'draft', conflicts: false,
+      ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'fail', '6 red tests, expected'], ['build-ui', 'skipped'], ['mutants', 'suspended']], decisions: null },
+    { n: 30, title: 'Rename share to link in the UI', state: 'merged', author: 'coder · AT-7', branch: 'at-7-rename', updated: '10:12', review: 'accepted by you', gate: 'merged by you', conflicts: false,
+      ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'pass'], ['build-ui', 'pass'], ['mutants', 'suspended']], decisions: 1 },
+    { n: 28, title: 'Share links without end time', state: 'closed', author: 'coder · AT-6', branch: 'at-6-open-links', updated: 'yesterday', review: 'rejected by you: contradicts TMP-01', gate: 'closed', conflicts: false,
+      ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'pass'], ['build-ui', 'pass'], ['mutants', 'suspended']], decisions: 1 },
+  ],
+
+  // Knowledge base (RC-K): what the project knows, linked. Edges draw the constellation.
+  knowledge: {
+    query: 'grace',
+    entries: [
+      { id: 'n-grace', type: 'term', title: 'Grace period', text: 'Time after a link\'s end during which a reading already open may continue. Not yet in force: proposed in REF-01 v2.', src: 'glossary · edited by you, 18 Dec' },
+      { id: 'n-ref01', type: 'rule', title: 'REF-01 No new page through an expired link', text: 'Refusal rule of the sharing domain. Verified at f52a19c: 14 activations.', src: 'laws/sharing.law' },
+      { id: 'n-adr4', type: 'decision', title: 'ADR-004 Links expire on the server, never on the device', text: 'The server refuses; the client only displays. Downloaded content cannot be recalled.', src: 'docs/decisions/links-expire-server-side.md · accepted 2 Dec' },
+      { id: 'n-meet', type: 'note', title: 'Product review, 19 Dec: readers lose their page at noon', text: 'The document owner reports readers cut off mid-reading at the end time. Asked for a short grace for open readings.', src: 'meeting note · 10:00 today' },
+      { id: 'n-at12', type: 'story', title: 'AT-12 Grace period after expiry', text: 'Story opened from the product review. Waits for your decision on REF-01 v2.', src: '.ctdd/stories/AT-12' },
+      { id: 'n-tmp01', type: 'rule', title: 'TMP-01 A share link expires at its end time', text: 'Never exercised: 0 of 10 activations.', src: 'laws/sharing.law' },
+      { id: 'n-owner', type: 'person', title: 'Document owner (product)', text: 'Raised the grace request. Not told yet that links may outlive their end time.', src: 'people' },
+    ],
+    edges: [['n-grace', 'n-ref01'], ['n-ref01', 'n-adr4'], ['n-meet', 'n-grace'], ['n-meet', 'n-at12'], ['n-at12', 'n-ref01'], ['n-ref01', 'n-tmp01'], ['n-meet', 'n-owner']],
+  },
+
+  // Terminals (RC-T): live sessions and the pilot's own shell. Plain text, newest last.
+  terminals: [
+    { id: 't-coder-at11', title: 'coder · AT-11', kind: 'agent', state: 'running', lines: [
+      ['cmd', '$ cargo nextest run -p atlas-receipts --status-level fail'],
+      ['out', '    Starting 41 tests across 3 binaries'],
+      ['out', '        PASS [   0.412s] atlas-receipts receipts::pdf::renders_header'],
+      ['out', '        PASS [   0.388s] atlas-receipts receipts::pdf::totals_match'],
+      ['out', '     Summary [   3.104s] 41 tests run: 41 passed, 0 skipped'],
+      ['agent', 'All receipts tests pass. Next: wire the export button (T-4).'],
+    ] },
+    { id: 't-test-at15', title: 'test-author · AT-15', kind: 'agent', state: 'running', lines: [
+      ['agent', 'Writing tests/revoke.rs: revoked link refuses the next page.'],
+      ['cmd', '$ cargo nextest run -p atlas-share revoke'],
+      ['err', '        FAIL [   0.091s] atlas-share revoke::revoked_link_refuses_next_page'],
+      ['out', '     Summary [   0.640s] 6 tests run: 0 passed, 6 failed (expected: red tests)'],
+    ] },
+    { id: 't-pilot', title: 'your shell', kind: 'pilot', state: 'idle', lines: [
+      ['cmd', '$ anvil law check laws/sharing.law'],
+      ['err', 'laws/sharing.law:12:55: unresolved: no Rust item resolves `link.grace_ends`'],
+      ['out', '1 diagnostic · nothing written'],
+      ['cmd', '$ '],
+    ] },
+  ],
+
+  // Conversations with agents (RC-C). Talking authorises nothing: verdicts stay buttons.
+  chats: [
+    { id: 'c-spec', with: 'spec-writer · AT-12', about: { type: 'rule', id: 'REF-01' }, messages: [
+      { from: 'agent', at: '11:48', text: 'I propose REF-01 v2: a reader who opened before the end time keeps 15 minutes. The bench shows the 12:00 and 12:15 boundaries.' },
+      { from: 'pilot', at: '11:55', text: 'Why 15 and not 10?' },
+      { from: 'agent', at: '11:56', text: 'The product review note says "a short grace, about a quarter of an hour". No measurement backs the number.', refs: ['n-meet'] },
+      { from: 'agent', at: '11:56', text: 'Open question: `link.grace_ends` does not exist in the code yet. T-3 would add it.' },
+    ] },
+    { id: 'c-coder14', with: 'coder · AT-14', about: { type: 'session', id: 's-coder-at14' }, blocked: true, messages: [
+      { from: 'agent', at: '11:41', text: 'Which bucket should staging uploads go to? It is not in the store, and I may not guess a resource name.' },
+    ] },
+  ],
+
+  // General agent (RC-G): answers about the focused screen, cites what it read, decides nothing.
+  assistant: {
+    pilot: { q: 'What should I do first?', a: 'Start with #33: it is critical, it blocks the merge of AT-10, and it needs 25 minutes. Then REF-01, which unblocks two tasks of AT-12.', cites: ['ask #33 · critical', 'ask REF-01 · blocks 2'] },
+    review: { q: 'Why does this decision contradict the spec?', a: 'RG-ST04-5.2 item 5 asks check 5 to run every subset of modules. The new subsets() returns each module alone. The rule id was removed from the code comment, the rule is still in the spec.', cites: ['evidence 1 · .ctdd/stories/ST-04/02_specs.md l.205', 'evidence 3 · conformance.rs l.68–72'] },
+    law: { q: 'What does "unstruck" mean on TMP-01?', a: 'Its tests ran but never exercised the rule: 0 activations of the 10 required. Nothing proves links actually expire. A test that creates a link and crosses its end time would strike it.', cites: ['TMP-01 verdict · 0 of 10 · f52a19c'] },
+    agenda: { q: 'What can I drop today?', a: 'You have 120 minutes and 180 of reviews. Moving #35 to Monday frees 60 minutes and delays only AT-11. #33 and REF-01 should stay: one is critical, the other blocks two tasks.', cites: ['capacity 120 min', 'demand 180 min'] },
+    pulls: { q: 'Why is #29 not mergeable?', a: 'Two reasons: clippy fails on one warning, and the head changed after you accepted the upload limit, so your acceptance is stale.', cites: ['#29 · clippy fail', '#29 · review stale'] },
+    knowledge: { q: 'Who asked for the grace period?', a: 'The document owner, in this morning\'s product review. They have not been told that links may outlive their end time.', cites: ['note · product review 19 Dec', 'person · document owner'] },
+  },
 }

@@ -84,6 +84,58 @@
 | RC-V4 | At 390 px wide, the Watch, a decision and a rule are usable: one column, no horizontal scroll except inside code. | render at 390 px |
 | RC-V5 | No component uses a palette name (zinc, amber…) or a hex value (R-UI-1 kept); a grep guard covers the new folders. | grep guard |
 
+## Round 2 · Modules the pilot found missing (2026-12-19)
+
+### RC-P · Agenda and load
+
+| Id | Requirement | Checked by |
+|---|---|---|
+| RC-P1 | Every screen shows today's load in one line: minutes asked of the pilot against review time left, and the word "over" or "fits". | render |
+| RC-P2 | The Agenda shows the day (meetings, focus, off), the demand list with minutes and why each is due today, and Anvil's proposals to close the gap, each with its consequence as a reading. Apply and Dismiss are pilot actions; nothing moves on its own. | journey |
+| RC-P3 | The week shows each work item's phases by day, with blocked lanes in attention and their blocker named. | render |
+| RC-P4 | Agent slots in use and the quota used are shown with their reset time, in words. | render |
+
+### RC-PR · Pull requests
+
+| Id | Requirement | Checked by |
+|---|---|---|
+| RC-PR1 | Every PR of the project shows one state among draft, open, queued, merged, closed, with conflicts as a separate mark. | unit on the state mapping |
+| RC-PR2 | Each check is named with its state (pass, fail, running with progress, skipped, suspended, not run). A suspended check says why. | unit; render |
+| RC-PR3 | The merge queue position, the review state and the gate sentence (from B-C8) are on the row. | render |
+| RC-PR4 | A PR with a decision report opens its review in one action. | journey |
+
+### RC-K · Knowledge
+
+| Id | Requirement | Checked by |
+|---|---|---|
+| RC-K1 | Knowledge is searchable from every screen; results are grouped by type (term, rule, decision, note, story, person). | journey |
+| RC-K2 | An entry shows its source and its recorded links; a link opens the linked rule, decision or story in its place. | render |
+| RC-K3 | A map of links, when shown, has a text equivalent listing the same entries and links. | a11y check |
+
+### RC-T · Terminals
+
+| Id | Requirement | Checked by |
+|---|---|---|
+| RC-T1 | Each agent session's terminal is one key away from every screen, read-only, with the session's state as a rune and a word. | journey |
+| RC-T2 | The pilot has their own shell in the same dock. Agent output is never written into it. | render |
+
+### RC-C · Talk with agents
+
+| Id | Requirement | Checked by |
+|---|---|---|
+| RC-C1 | A thread per agent session, tied to its work item, reachable from the object in focus and from the session. Blocked threads come first. | journey |
+| RC-C2 | Talking authorises nothing: an answer that unblocks a session is a pilot action with presence, and a decision is still a button. | unit on the action mapping |
+| RC-C3 | A message may cite a knowledge entry, a rule or a decision; the citation opens it. | render |
+
+### RC-G · Ask Anvil (general agent)
+
+| Id | Requirement | Checked by |
+|---|---|---|
+| RC-G1 | One key (`/`) from every screen opens Ask Anvil with the screen in focus as context: place, object, layer, selection. | journey |
+| RC-G2 | Each answer is a reading: it is labelled "Anvil reads", cites what it read, and offers no action that writes. | unit; render |
+| RC-G3 | Each screen offers one or two suggested questions about what it shows. | render |
+| RC-G4 | The question, the context sent and the answer are recorded locally with RC-M's events. | unit |
+
 ## RC-M · Measurement (local, for the study)
 
 | Id | Requirement | Checked by |
@@ -102,6 +154,11 @@
 | **A-C5 Law save** | `law.save {repo, worktree, path, base_revision, text}` → saved revision or `conflict {theirs}`; refuses `main`; pilot-only. `law.check {text}` → diagnostics without writing. | Law editor (C4) |
 | **A-C6 Clarification routing** | Where a clarification went (session id or "open to any author"), its state, and the answer event | Review (C6), with B's events |
 | **A-C7 Rule evaluation** (optional for the MVP) | Evaluate one rule on explicit inputs, current and proposed text, returning outcome or "not evaluable" | Bench, pilot-entered values |
+| **A-C8 Agenda and load** (round 2) | Today's events (from, to, kind, title), review time left, the demand: per ask its minutes estimate and whether it must be done today, agent slots in use, quota used and reset time. Proposals, if A makes them: action, minutes freed, consequence as a reading. | Load line, Agenda |
+| **A-C9 PR status** (round 2) | Per PR: number, title, branch, author, state, conflicts, queue position, review state, and its checks (name, state, detail, progress) | Pull requests |
+| **A-C10 Session streams** (round 2) | A session's terminal output (read-only stream) and its conversation thread (messages, author, time, citations), with send for the pilot | Terminals, Talk |
+| **A-C11 Ask Anvil** (round 2) | `assistant.ask {question, context}` where context names place, object, layer and selection; returns answer text, citations and the register `reading`. Read-only tools only. | Ask Anvil |
+| **A-C12 Knowledge read** (round 2) | Search with type filter, an entry with source, and its links | Knowledge |
 
 ## Contracts needed from B
 
@@ -124,4 +181,4 @@ Time to the first verdict per decision; number of excerpts opened and context ex
 
 ## Out of the MVP
 
-A general behaviour simulator; knowledge graph merge into the Register; the four generic themes' visual polish; notifications outside the browser; textures; autocompletion in the law editor beyond names from the `.spec` (see 07, C4 optional task).
+A general behaviour simulator; knowledge graph merge into the Register; the four generic themes' visual polish; notifications outside the browser; ornament level 3 as a default (C-AR-14); Anvil's own load proposals (RC-P2 proposals) and the knowledge map (RC-K3) if C-AR-15 keeps them after the study; autocompletion in the law editor beyond names from the `.spec` (see 07, C4 optional task).

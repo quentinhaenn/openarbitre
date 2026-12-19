@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anvil · Workshop prototypes</title>
-<meta name="claude:search" content="Three interactive design prototypes for a tool where a person supervises software agents: a pilot queue, a review of a pull request decision by decision, and a rule editor. Same fictional data in three art directions, Folio, Workbench and Bench, in a light parchment theme and a dark forge theme.">
+<meta name="claude:search" content="Four interactive design prototypes for a tool where a person supervises software agents: what needs the pilot, a review decision by decision, laws, pull requests with CI, agenda and load, knowledge, terminals, talk with agents and an assistant that answers about the screen. Same fictional data in four art directions, Folio, Workbench, Bench and Relic, with runes, bronze, stone and vellum, in a light parchment theme and a dark forge theme.">
 <link rel="stylesheet" href="kit.css">
 <style>
 body { max-width: 1180px; margin: 0 auto; padding: 32px 20px 80px }
@@ -14,7 +14,7 @@ h1 { font: 30px/1.2 var(--read); font-weight: 400; margin: 0 0 6px }
 .dir h2 { font: 22px var(--read); font-weight: 400; margin: 0 0 4px }
 .dir p { margin: 6px 0; line-height: 1.5 }
 .views { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px }
-.shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px }
+.shots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px }
 .shots a { display: block; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden }
 .shots img { display: block; width: 100%; height: auto }
 .shots figcaption { font-size: 12px; color: var(--text-secondary); padding: 4px 0 0 }
@@ -23,21 +23,23 @@ h1 { font: 30px/1.2 var(--read); font-weight: 400; margin: 0 0 6px }
 </style>
 </head>
 <body>
-<p class="smallcaps soft">Anvil · Workshop framing · 2026-12-19</p>
-<h1>Three directions, one set of data</h1>
-<p class="lede">Each direction shows the pilot's view, a review by decision and a law to read or edit, on the fictional project Atlas. Use the bar at the bottom right of each page to switch theme and turn motion off. Details and trade-offs: <a href="README.md">README</a>.</p>
-<div class="rec"><b>Recommendation:</b> a hybrid. B's workbench frames the Watch and the review, A's folio sets the reading surfaces, C's comparisons appear in the Behaviour layer only when the data supports them. The pilot chooses.</div>
+<p class="runhead">Anvil · Workshop framing · round 2 · 2026-12-19</p>
+<h1>Four directions, one set of data</h1>
+<p class="lede">Each direction shows the nine views the pilot asked for, on the fictional project Atlas: what needs you, a review by decision, laws, pull requests and CI, agenda and load, knowledge, terminals, talk with agents, and Ask Anvil about the screen. The bar at the bottom right switches theme, ornament level (0 to 3) and motion. The shared visual language is on the <a href="specimen.html">specimen page</a>. Details and trade-offs: <a href="README.md">README</a>.</p>
+<div class="rec"><b>Recommendation:</b> D's identity on B's structure. D gives the room (lintel with the day's load, pillar of places, hearth of agents, lore wall for Ask and Talk); B the working structure inside; A the reading surfaces; C its instruments when the data supports them. The pilot chooses.</div>
 <div id="dirs"></div>
 <script src="kit.js"></script>
 <script>
 const D = [
-  ['a-folio', 'A · Folio', 'The register leads. One reading column, the PR read as a brief with evidence in the margin, the law as facing pages: words on the left, source on the right.', 'parchment'],
-  ['b-workbench', 'B · Workbench', 'An instrument. Queue, object frame with four depths, inspector. Keyboard first, excerpts and gutter hallmarks, the merge gate always in view.', 'forge'],
-  ['c-bench', 'C · Bench', 'Behaviour first. Every object shown through situations and consequences: a pair matrix for #476, a truth table for #33, a time axis for the grace period.', 'forge'],
+  ['a-folio', 'A · Folio, the elven library', 'Anvil as a great register. Chapters in a running head, one reading column, Ask Anvil as a scribe in the margin, illuminated initials, vines between chapters, the PRs as a ledger and the day as an almanac.', 'parchment'],
+  ['b-workbench', 'B · Workbench, the smithy', 'An instrument for volume. A stone rail of places, list, object frame with four depths, an inspector with Inspect, Talk and Ask, a forge dock of terminals and a status line with queue, CI, agents and load.', 'forge'],
+  ['c-bench', 'C · Bench, the assay', 'Behaviour first, measured like an assayer. Navigation by the pilot\'s questions, consequences and comparisons, a balance for the day\'s load, a pipeline of PRs, a constellation of knowledge, a control desk of terminals and talk.', 'forge'],
+  ['d-relic', 'D · Relic, the drowned forge', 'The free direction. A bronze lintel with the day as a primstav, a stone pillar of places, the object on the anvil, a lore wall for Ask and Talk, the hearth where agents glow, PRs as blades on a rack, laws as runestones.', 'forge'],
 ]
-const V = [['pilot', 'Pilot'], ['review', 'Review'], ['law', 'Law']]
-document.getElementById('dirs').innerHTML = D.map(([f, t, p, th]) => `<section class="dir"><div><h2>${t}</h2><p>${p}</p><div class="views">${V.map(([v, w]) => `<a class="btn" href="${f}.html?view=${v}&theme=${th}">${w}</a>`).join('')}</div></div>
-  <div class="shots">${V.map(([v, w]) => `<figure style="margin:0"><a href="${f}.html?view=${v}&theme=${th}"><img src="captures/${f}-${v}-${th}.png" alt="${t}, ${w} view, ${th} theme" loading="lazy"></a><figcaption>${w} · ${th}</figcaption></figure>`).join('')}</div></section>`).join('')
+const V = [['pilot', 'Needs you'], ['review', 'Review'], ['law', 'Laws'], ['pulls', 'Pull requests'], ['agenda', 'Agenda'], ['knowledge', 'Knowledge'], ['terminals', 'Terminals'], ['chat', 'Talk'], ['review&ask=1', 'Ask Anvil']]
+const T = [['pilot', 'Needs you'], ['pulls', 'Pull requests'], ['agenda', 'Agenda'], ['law', 'Laws']]
+document.getElementById('dirs').innerHTML = D.map(([f, t, p, th]) => `<section class="dir"><div><h2>${t}</h2><p>${p}</p><div class="views">${V.map(([v, w]) => `<a class="btn" href="${f}.html?view=${v}">${w}</a>`).join('')}</div></div>
+  <div class="shots">${T.map(([v, w]) => `<figure style="margin:0"><a href="${f}.html?view=${v}"><img src="captures/${f}-${v}-${th}.jpg" alt="${t}, ${w} view, ${th} theme" loading="lazy"></a><figcaption>${w} · ${th}</figcaption></figure>`).join('')}</div></section>`).join('')
 KIT.bar()
 </script>
 </body>

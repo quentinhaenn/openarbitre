@@ -12,6 +12,8 @@ This gives Anvil an iconography that is its own and that **carries information**
 - **Library (Parchment theme):** ivory, ink and bronze; fine elven linework (single hairlines, a running head, folio numbers); an editorial reading face; marginal notes for evidence.
 - **Instrument:** both themes share the precision layer: tabular figures, aligned columns, exact revisions, keyboard-first.
 
+**Round 2 (pilot feedback, 2026-12-19).** The first three prototypes read as generic. The pilot asked for the ancient-forge and high-fantasy inspiration he put in the logo: runes for symbols, and old stone or patinated, cracked metal on a few elements. The logo gives the material: a bronze anvil with verdigris patina and gold inlay, elven vines, Celtic interlace in the A, constellation node graphs, cracks, chiselled Roman capitals, navy and ivory. The kit now draws from it, at a level the pilot chooses per screen (ornament levels below). The hallmark idea stays: a seal is still a struck stamp that carries information.
+
 ## What the identity replaces
 
 | Today | Becomes | Why |
@@ -38,22 +40,28 @@ Colour roles stay those of `palette.css`. Additions are **roles built on existin
 
 Status colours keep R-UI-3: amber and red only for what waits for the pilot, green for success only. Unknown, reading and not-run are **never** green or amber: they use ink and shape.
 
+**Material tokens (round 2).** `--bronze` and `--bronze-ink` (the mark and declarations), `--gold` and `--inlay` (gold rims and inlaid rules, never text on light, never a button), `--stone`, and **`--verdigris`** with `--verdigris-ink` (the logo's patina `#4A7068`, used for `.law` clauses, the grace band of the Bench and "may move" load). Verdigris is a **new hue**: it is outside the frozen palette and needs **C-AR-12**. Without it, clauses fall back to `--text-secondary` and the kit still works.
+
 **C-AR-2 (themes).** The four generic themes (Light, Tokyo, Dracula, Solarized) need the new roles to stay supported. Proposal: map the roles from their existing values and keep them selectable, but design and test only Parchment and Forge, with a contrast test extended to both (`theme.test.ts`).
 
 ## Typography
 
-| Role | Face | Size and measure | Where |
+| Role | Face (SIL OFL, vendored) | Size | Where |
 |---|---|---|---|
-| UI | Inter (already in the stack), tabular figures on | 13–14 px | Rows, controls, labels |
-| Reading | A serif. Proposal: **Source Serif 4** (SIL OFL), vendored as local files. Fallback: Iowan Old Style, Charter, Georgia. | 16–17 px, line height 1.55, measure 60–70 characters | Gists, decisions, documents, rule sentences |
-| Code | JetBrains Mono (already in the stack), vendored | 12.5–13 px | Excerpts, `.law`, revisions |
-| Running heads | Serif small caps, letter-spaced 0.06 em | 11–12 px | Section and folio heads in the Register and documents (not uppercase mono tags) |
+| Display, running heads, carved text | **Cinzel** 500 and 700: Roman capitals, the logo's lettering | 11.5–13 px caps letter-spaced 0.12–0.2 em; 19 px on the brand plate | Brand plate, place names (*The Anvil*, *The Rack*), section heads, rule ids |
+| Reading | **Alegreya** 400, 400 italic, 500: a calligraphic book face | Hero 30, title 21, lead 17, body 15.5–16.5, line height 1.45–1.55 | Titles, gists, decisions, rules in words, chat |
+| UI | **Alegreya Sans** 400, 400 italic, 500, and **Alegreya Sans SC** 500 for small caps | Meta 13.5, fine 12.5, controls 14 | Rows, buttons, labels, metadata |
+| Code | **JetBrains Mono** 400 and italic (already in the stack) | 12.5–13 | `.law`, excerpts, terminals, revisions |
 
-Text is not bold (palette rule). Hierarchy comes from size, face and space.
+The four families weigh **248 KB** of woff2 for 11 files, with `OFL.txt` beside them (`06-prototypes/fonts/`). Text is not bold (palette rule); 500 is used for the hero only.
 
-**C-AR-4 (fonts).** Vendoring two font families adds about 300–500 KB of static assets to `crates/web/dist`. These are not npm dependencies, but they are new bundled files. The proposal treats them like a dependency in the PR: licence, files and size listed.
+**Hierarchy.** The first round had none: every line was 13–15 px. The kit sets six steps, used the same way on every screen: `.t-hero` 30 px (the one object in focus), `.t-title` 21 px (a section's object), `.t-lead` 17 px (the sentence that says why), body 15 px, `.t-meta` 13.5 px secondary ink, `.t-fine` 12.5 px. Place and section heads are Cinzel caps (`.runhead`), not bold. One hero per screen.
+
+**C-AR-4 (fonts), revised.** Four families instead of two, 248 KB. They are bundled files, not npm dependencies; the PR that adopts them lists licence, files and size.
 
 ## Glyphs (drawn for Anvil, inline SVG, 16 px grid, 1.5 px stroke)
+
+Round 1 table first; the round-2 runes and constellations follow it and replace the register marks and state icons.
 
 | Glyph | Meaning | Note |
 |---|---|---|
@@ -63,7 +71,7 @@ Text is not bold (palette rule). Hierarchy comes from size, face and space.
 | **Hallmark, unstruck** | Never exercised (`vacuous`, `none`, `not_run`): dashed rim, empty | "unstruck" |
 | **Hallmark, broken** | Failed (`fail`, `violated`, `failed`): rim with a cross notch | error colour |
 | **Hallmark, tarnished** | Stale or drift: rim with a tilde, ink only | "stale: law changed" |
-| Square ▪ | Fact (observed, ran) | |
+| Square ▪ | Fact (observed, ran) | Round 1; round 2 draws registers as runes (below) |
 | Quill | Intent (declared, confirmed) | |
 | Brackets ⟨ ⟩ | Reading (Anvil infers) | Italic text |
 | Hollow diamond ◇ | Unknown | |
@@ -73,19 +81,68 @@ Text is not bold (palette rule). Hierarchy comes from size, face and space.
 | Scale | Decide | Ask kind |
 | The Anvil mark | Identity, empty states, About | Already in `docs/brand` |
 
+### Round 2: runes for states, constellations for places
+
+States and registers are drawn as **runes** (12×16 grid, 1.5 px stroke), always followed by their word. Most are Elder Futhark forms chosen for a meaning close to the state; four are drawn for Anvil. Runes **with a far-right history are excluded**: Othala, Algiz (life rune), Sowilo (double sig), Tiwaz and the Hagal variants. Tiwaz would have suited "pass"; Dagaz takes its place.
+
+| State | Rune | Why this rune |
+|---|---|---|
+| needs you | Naudiz ᚾ | "need" |
+| blocked | Thurisaz ᚦ | the thorn |
+| waiting on another | Ehwaz ᛖ | the pair, two who move together |
+| running | Raidō ᚱ | the ride |
+| idle, skipped, suspended | Isa ᛁ | ice, still |
+| draft | *Anvil: dashed stave* | not yet cut |
+| open | Ingwaz ᛜ | the seed |
+| queued, pending | Jēra ᛃ | the season, waiting its turn |
+| merged | Gebō ᚷ | union |
+| closed | *Anvil: capped stave* | sealed |
+| pass, holds | Dagaz ᛞ | day, it holds |
+| fail, conflict | *Anvil: cracked stave* | broken |
+| stale | Laguz ᛚ | water, drift |
+| Register: fact | *Anvil: struck block* | observed |
+| Register: intent | Ansuz ᚨ | the word, declared |
+| Register: reading | Kenaz ᚲ | the torch: Anvil reads |
+| Register: unknown | Perthrō ᛈ | the unknown |
+| a human | Mannaz ᛗ | |
+
+Tones keep the palette rule: amber for what waits for the pilot (need, blocked, stale), red for broken, green for pass and merged only, blue for the live state (running, open), ink for the rest.
+
+**Places** are drawn as small **constellations** (a path with star nodes, after the logo's node graphs): Watch, Review, Pull requests, Laws, Knowledge, Agenda, Terminals, Chat, Ask, Agents, Settings. The UI glyphs (bell, lens, key, recheck, scale, chevrons, close) stay line icons; **C-AR-13** asks whether runes replace check, cross and bell everywhere or in the new modules only.
+
 Lucide stays for generic UI (chevrons, close, search). Anvil's own glyphs are reserved for meaning.
 
-## Ornament by surface
+## Ornament levels and materials
 
-| Surface | Intensity | Allowed |
+Round 1 had no texture. Round 2 adds them, **behind a switch**: `html[data-orn]` with four levels, chosen by the pilot (a setting, and per direction in the prototypes).
+
+| Level | What appears |
+|---|---|
+| 0 · none | Rules and words only. Plates and stone fall back to flat surfaces. |
+| 1 · inlaid | Inlaid hairline rules, Cinzel running heads, flat bronze on the brand |
+| 2 · plates and knots | Patinated bronze plates (brand, a frame head), knot corners on the object in focus, vine dividers between chapters, seals with patina |
+| 3 · textures and cracks | Stone and vellum grain on rails and the object in focus, cracks on the brand plate and on a broken seal only |
+
+Materials are **SVG `feTurbulence` textures as data URIs** in `kit.css`: grain, mottle (patina), stone (soft-light on Forge), vellum and fibre (Parchment), crack. No image file, about 2 KB in all, no network.
+
+| Surface | Default level | Allowed |
 |---|---|---|
-| Watch | **Low** | Hairlines, band heads in small caps, hallmarks. No texture. |
-| Review | **Low to medium** | Engraved divider between decisions and residuals; margin notes for evidence |
-| Register, documents, law reading | **Medium** | Running head, folio (rule id) in the margin, engraved section rules, serif |
-| Law source editor | **Low** | Code first. Hallmarks in the gutter only. |
-| Empty states, About | **High** | The emblem, one line of text |
+| Watch, Review | 1–2 | Knot corners on the one object in focus; seals; nothing on lists |
+| Laws, Knowledge, documents | 2 | Vines between sections, runestone shape for rules, vellum leaf |
+| Law source editor, terminals, chat | 0 | Code and text first. Seals in the gutter only. |
+| Brand plate, empty states, About | 3 | The cracked plate, the emblem |
 
-There are no textures in the MVP. A paper grain or brushed-steel image costs contrast, size and print fidelity, for little information. The option is listed as a candidate in the prototypes' Forge headers only.
+Rule kept from round 1: **a texture never sits under body text below 4.5:1**, and nothing ornamental on a control. Texture costs paint time, so level 3 is measured on the Mac before it becomes a default (**C-AR-14**).
+
+### `.law` highlighting v2
+
+The first highlighter coloured every token and read as noise. The v2 rules, in `kit.css` and `KIT.lawBlock`:
+
+- **Declarations** (`\rule`, `\law`, `\term`…) in bronze; **clauses** (`\when`, `\then`, `\unless`…) in verdigris, in an aligned lead column so every rule reads as a column of keywords and a column of prose.
+- **Logic and backslashes dimmed**: `and`, `or`, `not` and the `\` are punctuation, not content.
+- **Rule ids** as a small Cinzel chip; **titles** in Alegreya italic, as prose; literals in italic; comments in serif italic.
+- An **inlaid bracket** in the gutter spans each rule's lines; the rule's **seal** sits at its first line (stamp only, the word is in the rule list).
+- **Diagnostics** as a wavy underline on the exact range plus a note row under the line, never colour alone.
 
 ## Motion: the catalogue
 
@@ -98,7 +155,7 @@ Every moment is **once**, under 400 ms, never looping, and triggered by a real e
 | Verification finished, fail | No celebration. The broken hallmark appears at once and the row moves to "Yours" | Same |
 | Dependency unblocked | **Illuminated link**: the line joining the two rows draws once in `--action` | "unblocked by AT-11 (12:03)" |
 | New ask in "Yours" | The row slides in from the band above (150 ms), with a 1 px bronze underline that fades | "new" word for 10 minutes |
-| Agent active | **No animation.** A static "working" glyph and a time since the last event that updates each minute | Same. Constant motion is banned. |
+| Agent active | **No animation.** A static "working" rune and a time since the last event that updates each minute. Direction D shows recency as a static ember glow that cools with the minutes. | Same. Constant motion is banned. |
 | Phase transition | **Turning leaf**: the phase name crossfades | Phase name plus "since 11:40" |
 
 Accessibility: WCAG 2.2 SC 2.3.3 (animation from interactions can be disabled), 2.2.2 (nothing moves for more than 5 s), focus always visible (`:focus-visible` outline exists), keyboard for every action, `aria-live="polite"` for new asks and finished verifications, contrast 4.5:1 for text and 3:1 for hallmark rims in both signature themes.

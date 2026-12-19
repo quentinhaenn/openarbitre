@@ -16,6 +16,12 @@
 | Why does my product work this way? | Knowledge list | **Register**: rule → decisions that shaped it → reasons → tests | Rule → history |
 | What will my decision change? | Not shown | **Bench** layer of the ask or decision: the same inputs under current and proposed behaviour | Behaviour layer |
 | How do I resume or redirect work? | Agent bubble, Launch | Ask actions (A's allowed transitions) and *Redirect* on the work item, with a reference attached | Row or object |
+| *Round 2* · Can today's load fit, and what should move? | Agenda page, no load | **Agenda**: the day (meetings, focus), review time left against the minutes asked, Anvil's proposals to close the gap with their consequence, the week's lanes with blocked work | Load line in the header → Agenda |
+| Where is each pull request, and is its CI green? | PR list without CI | **Pull requests**: one row per PR across draft, open, checks, queued, merged and closed, every check named with its state, the gate sentence, conflicts | Row → PR → its review |
+| What does the project know about X? | Knowledge list, separate page | **Knowledge**: search, entries grouped by type, the links between them as a map and a list | Entry → linked rule, decision, story |
+| What is this agent doing right now? | Agents page, xterm behind a click | **Terminals**: each session's terminal, read-only for agents, plus the pilot's own shell, one key away from every screen | Session → terminal |
+| Can I talk to an agent without leaving the object? | Floating bubble | **Talk**: a thread per agent session, tied to the work item, with the blocked ones first. Talking authorises nothing: decisions stay buttons. | Object → thread |
+| What is this screen telling me? | Not offered | **Ask Anvil**: a general agent that answers about the screen in focus, cites what it read and never decides | Any screen, one key (`/`) |
 
 ## Is the decision the central unit? A critical look
 
@@ -186,6 +192,24 @@ More: Agenda · Inbox · Agents · Settings                       (+ agent panel
 
 The agent panel opens **inside** the frame, attached to the object on screen. It is no longer a floating bubble.
 
+### Round 2: the full map
+
+The pilot's feedback adds five modules and one assistant. Each direction places them differently (see the prototypes); the map itself is common:
+
+```
+Places (always one key away)        Surfaces present on every screen
+ Watch ─ asks, under way, waiting    Header: project, worktree, today's load line, presence, Ask
+ Review ─ reports by decision        Ask Anvil (/): answers about the screen in focus, cites, never decides
+ Pull requests ─ state, CI, gate     Talk (t): threads with agent sessions, blocked first
+ Laws ─ rules, source, Bench         Terminals (`): agents' terminals read-only, the pilot's shell
+ Knowledge ─ search, entries, links  Status line: merge queue, CI running, agent slots, quota
+ Agenda ─ day, load, proposals, week
+```
+
+Information hierarchy, the same on every screen: **one hero** (the object in focus, 30 px), then the **lead** sentence that says why it is here, then the evidence; lists below in 15 px; metadata in 13.5 px secondary ink. A place never shows two heroes.
+
+What the MVP keeps from this map is in [07](07-breakdown.md): Ask Anvil, Talk and Terminals are MVP; Agenda's proposals and the knowledge map are after the study.
+
 ## Vocabulary (proposed, English UI)
 
 | Concept | UI word | Never |
@@ -197,3 +221,6 @@ The agent panel opens **inside** the frame, attached to the object on screen. It
 | `vacuous` | "Unstruck: never exercised (0 of 10)" | "Passed" |
 | `not_run` | "Not run" | "Pending" (implies it will run) |
 | `inferred` | "Anvil reads" | "Anvil found" |
+| Agent that answers about the screen | Ask Anvil | Copilot, assistant |
+| Thread with one agent session | Talk | Chat bubble |
+| Review time left against time asked | Load | Capacity score |
