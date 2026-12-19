@@ -1,6 +1,6 @@
 # A · Framing 1 — Audit of the existing cycle
 
-[Brief](../cycle.md) · Revision 1 · Audited on `origin/main` `225e5c23` (2026-12-19) · B read at `d6d627a7` (rev 2.1 of #486; the brief cited `50340734`, see §8)
+[Brief](../cycle.md) · Revision 2 · Audited on `origin/main` `225e5c23` (2026-12-19) · B read at `d6d627a7` (rev 2.1 of #486; the brief cited `50340734`), then re-read at its pilot-validated revision `f9129cfa` (see §8)
 
 Evidence tags: **R** read in code at the cited line, **X** executed (command and result given), **I** inferred from several reads, **D** declared in a document only. Line numbers are at `225e5c23`. Paths are relative to the repository root; `AC` = `crates/cli/src/wiring/agents_chantier.rs`, `AS` = `crates/cli/src/wiring/agents_session.rs`, `AE` = `crates/cli/src/wiring/agents_end.rs`, `CH` = `crates/agents/src/chantier.rs`.
 
@@ -146,3 +146,5 @@ Four levels must stay distinct: a **test passed** (tagged tests are green today)
 ## 8. Differences with B rev 2.1 (`d6d627a7`) vs the reviewed `50340734`
 
 Rev 2.1 changes only B's documents: the comparison holds facts only, report context revision, merge freshness on context, qualifications list, adapter confinement (X `git diff --stat 50340734 d6d627a7`). For A the relevant parts are unchanged: the four events of [04 §Review events](https://github.com/quentinhaenn/openarbitre/blob/d6d627a7/.ctdd/cadre/mvp/decision-diff/04-architecture.md), RB-L3/L4 (request id, idempotent answers, no-session rule), `cycle_doc_revision` as a reference type (RB-E1), and the boundary table giving A "transitions, routing clarification and rework, cycle documents in the store (ST-197)".
+
+**Revision 2 re-read B at `f9129cfa`** (rev 2.2 `a07d77b8` plus the pilot's validation; R `git log d6d627a7..origin/docs/mvp-b-framing`). What changes for A: a rejection belongs to the decision's lineage, survives `stale`, `withdrawn` and ambiguous successors, and only a later human verdict on that decision clears it (RB-L6); `rejected` is never overridable at B's gate (new "Rejections" row). B's gate has no dimension for the cycle's phases (R B 04, merge gate table). The four events and RB-L3/L4 are unchanged. B's boundary table gives B "events to agents" and the `call.rs` injection, and A "routing clarification and rework". [04 §5](04-architecture.md#5-contract-with-b) follows this revision.
