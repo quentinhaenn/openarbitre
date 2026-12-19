@@ -23,10 +23,10 @@ h1 { font: 30px/1.2 var(--read); font-weight: 400; margin: 0 0 6px }
 </style>
 </head>
 <body>
-<p class="runhead">Anvil · Workshop framing · round 2 · 2026-12-19</p>
+<p class="runhead">Anvil · Workshop framing · round 4 · 2026-12-19</p>
 <h1>Four directions and two hybrids, one set of data</h1>
 <p class="lede">Each page shows the nine views the pilot asked for, on the fictional project Atlas: what needs you, a review by decision, laws, pull requests and CI, agenda and load, knowledge, terminals, talk with agents, and Ask Anvil about the screen. The bar at the bottom right switches theme, ornament level (0 to 3) and motion. The shared visual language is on the <a href="specimen.html">specimen page</a>. Details and trade-offs: <a href="README.md">README</a>.</p>
-<div class="rec"><b>Round 3:</b> the recommendation is built twice, as E and F: one structure, dressed in D's identity and in A's. <b>Recommendation:</b> D's identity on B's structure. D gives the room (lintel with the day's load, pillar of places, hearth of agents, lore wall for Ask and Talk); B the working structure inside; A the reading surfaces; C its instruments when the data supports them. The pilot chooses.</div>
+<div class="rec"><b>Round 4:</b> after the two devil's-advocate reviews, E and F share three places (Needs you, Work, Laws) and a work item; pull requests, terminal and thread live in it. The pilot chooses between E and F. <b>Round 3:</b> the recommendation is built twice, as E and F: one structure, dressed in D's identity and in A's. <b>Recommendation:</b> D's identity on B's structure. D gives the room (lintel with the day's load, pillar of places, hearth of agents, lore wall for Ask and Talk); B the working structure inside; A the reading surfaces; C its instruments when the data supports them. The pilot chooses.</div>
 <div id="dirs"></div>
 <script src="kit.js"></script>
 <script>
@@ -35,13 +35,15 @@ const D = [
   ['b-workbench', 'B · Workbench, the smithy', 'An instrument for volume. A stone rail of places, list, object frame with four depths, an inspector with Inspect, Talk and Ask, a forge dock of terminals and a status line with queue, CI, agents and load.', 'forge'],
   ['c-bench', 'C · Bench, the assay', 'Behaviour first, measured like an assayer. Navigation by the pilot\'s questions, consequences and comparisons, a balance for the day\'s load, a pipeline of PRs, a constellation of knowledge, a control desk of terminals and talk.', 'forge'],
   ['d-relic', 'D · Relic, the drowned forge', 'The free direction. A bronze lintel with the day as a primstav, a stone pillar of places, the object on the anvil, a lore wall for Ask and Talk, the hearth where agents glow, PRs as blades on a rack, laws as runestones.', 'forge'],
-  ['e-hybrid-relic', 'E · Hybrid, Relic identity', 'The recommendation built: B\'s structure (list, frame with four depths, inspector, dock, status), A\'s reading surfaces, C\'s instruments, dressed in D\'s identity: lintel with the day\'s staff, stone pillar, lore wall, hearth of agents.', 'forge'],
-  ['f-hybrid-folio', 'F · Hybrid, elven identity', 'The same structure and behaviour as E, dressed in A\'s elven identity: chapters in a running head, the contents of each chapter as the list, the open leaf, the margin for notes, letters and the scribe, the scriptorium of agents.', 'parchment'],
+  ['e-hybrid-relic', 'E · Hybrid, Relic identity (round 4)', 'Three places, Needs you, Work and Laws, and a work item that holds a story\'s phase, tasks, sessions, pull request, terminal and thread. The decision frame puts the Bench in Behaviour. Dressed in D\'s identity: bronze lintel, stone pillar, the object on the anvil.', 'forge', 1],
+  ['f-hybrid-folio', 'F · Hybrid, elven identity (round 4)', 'The same three places, frames and behaviour as E, dressed in A\'s elven identity: the Watch, the Book of Works and the Laws in the running head, the open leaf, the margin.', 'parchment', 1],
 ]
 const V = [['pilot', 'Needs you'], ['review', 'Review'], ['law', 'Laws'], ['pulls', 'Pull requests'], ['agenda', 'Agenda'], ['knowledge', 'Knowledge'], ['terminals', 'Terminals'], ['chat', 'Talk'], ['review&ask=1', 'Ask Anvil']]
+const V4 = [['pilot', 'Needs you'], ['work', 'Work'], ['work&item=AT-15', 'A work item'], ['pilot&ask=k1&layer=2', 'Bench in a decision'], ['pilot&ask=k3&layer=3', 'Grounds of #33'], ['pilot&ask=k6', 'Plan review'], ['pilot&ask=k5', 'Unblock'], ['law&arrive=1', 'An ask arrives'], ['law', 'Laws']]
+const T4 = [['pilot', 'Needs you', 'pilot'], ['item', 'Work item', 'work&item=AT-15'], ['bench', 'Bench in a decision', 'pilot&ask=k1&layer=2'], ['plan', 'Plan review', 'pilot&ask=k6']]
 const T = [['pilot', 'Needs you'], ['pulls', 'Pull requests'], ['agenda', 'Agenda'], ['law', 'Laws']]
-document.getElementById('dirs').innerHTML = D.map(([f, t, p, th]) => `<section class="dir"><div><h2>${t}</h2><p>${p}</p><div class="views">${V.map(([v, w]) => `<a class="btn" href="${f}.html?view=${v}">${w}</a>`).join('')}</div></div>
-  <div class="shots">${T.map(([v, w]) => `<figure style="margin:0"><a href="${f}.html?view=${v}"><img src="captures/${f}-${v}-${th}.jpg" alt="${t}, ${w} view, ${th} theme" loading="lazy"></a><figcaption>${w} · ${th}</figcaption></figure>`).join('')}</div></section>`).join('')
+document.getElementById('dirs').innerHTML = D.map(([f, t, p, th, r4]) => `<section class="dir"><div><h2>${t}</h2><p>${p}</p><div class="views">${(r4 ? V4 : V).map(([v, w]) => `<a class="btn" href="${f}.html?view=${v}">${w}</a>`).join('')}</div></div>
+  <div class="shots">${(r4 ? T4 : T.map(([v, w]) => [v, w, v])).map(([v, w, q]) => `<figure style="margin:0"><a href="${f}.html?view=${q}"><img src="captures/${f}-${v}-${th}.jpg" alt="${t}, ${w} view, ${th} theme" loading="lazy"></a><figcaption>${w} · ${th}</figcaption></figure>`).join('')}</div></section>`).join('')
 KIT.bar()
 </script>
 </body>

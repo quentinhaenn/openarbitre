@@ -23,7 +23,7 @@ window.ANVIL = {
       id: 'k2', kind: 'review', critical: false, title: '#476 Conformance check now tests each module alone',
       object: { type: 'pr', id: 476, view: 'review' },
       reason: '1 high decision contradicts spec rule RG-ST04-5.2; its test was not run.',
-      blocks: [], from: 'pilot · merged branch', age: '2 h', actions: ['open'],
+      blocks: [], from: 'pilot · conformance-fast', age: '2 h', actions: ['open'],
       gist: [
         { r: 'fact', t: 'Check 5 runs each module alone: 6 runs instead of 63 for 6 modules.', by: 'observed in the code' },
         { r: 'intent', t: 'Faster local checks: the full check took over 11 minutes.', by: 'declared in a code comment' },
@@ -80,8 +80,8 @@ window.ANVIL = {
     { n: 33, title: 'Share access: admin check relaxed', group: 'Waiting for your review', size: 'S', checks: 'pass', decisions: 2, contradicts: 0, partial: true },
     { n: 476, title: 'Conformance check tests each module alone', group: 'Waiting for your review', size: 'M', checks: 'pass', decisions: 2, contradicts: 1 },
     { n: 31, title: 'Share cache: Mutex → RwLock', group: 'Waiting for your review', size: 'M', checks: 'pass', decisions: 1, contradicts: 0 },
-    { n: 29, title: 'Upload limit for large documents', group: 'Yours, open', size: 'S', checks: 'running', decisions: 1, stale: true },
-    { n: 35, title: 'Receipts: PDF export', group: 'Yours, open', size: 'L', checks: 'pass', decisions: null, partialReport: true },
+    { n: 29, title: 'Upload limit for large documents', group: 'Your agents, open', size: 'S', checks: 'running', decisions: 1, stale: true },
+    { n: 35, title: 'Receipts: PDF export', group: 'Your agents, open', size: 'L', checks: 'pass', decisions: null, partialReport: true },
   ],
 
   // B report contract v1, example 1 (PR #476, enriched, complete), plus the excerpt text C asks for (B-C2).
@@ -367,6 +367,43 @@ window.ANVIL = {
       { from: 'agent', at: '11:41', text: 'Which bucket should staging uploads go to? It is not in the store, and I may not guess a resource name.' },
     ] },
   ],
+
+  // Round 4 (structure): the work item joins one story's sessions, branch, PR, terminal, thread and asks. Ids point into the arrays above.
+  work: [
+    { id: 'AT-10', title: 'Share access for admins', phase: 'Review', tasks: [['T-1', 'done'], ['T-2', 'done'], ['T-3', 'done']], sessions: [['coder', 'idle']], branch: 'at-10-share', pr: 33, terminal: null, chat: null, asks: ['k3'], zone: 'Full' },
+    { id: 'AT-8', title: 'Upload limit for large documents', phase: 'Review', tasks: [['T-1', 'done'], ['T-2', 'done']], sessions: [['coder', 'running']], branch: 'at-8-upload', pr: 29, terminal: null, chat: null, asks: ['k4'] },
+    { id: 'AT-12', title: 'Grace period after a link expires', phase: 'Specs', tasks: [], sessions: [['spec-writer', 'waiting']], branch: 'at-12-grace', pr: null, terminal: null, chat: 'c-spec', asks: ['k1'], law: 'REF-01' },
+    { id: 'AT-14', title: 'Staging uploads', phase: 'Code', tasks: [['T-1', 'done'], ['T-2', 'blocked'], ['T-3', 'todo']], sessions: [['coder', 'blocked']], branch: 'at-14-staging', pr: null, terminal: null, chat: 'c-coder14', asks: ['k5'] },
+    { id: 'AT-13', title: 'Bulk download of a share', phase: 'Plan', tasks: [], sessions: [['planner', 'waiting']], branch: 'at-13-bulk', pr: null, terminal: null, chat: null, asks: ['k6'] },
+    { id: 'AT-15', title: 'Link revocation', phase: 'Skeleton', tasks: [['T-1', 'in_progress'], ['T-2', 'todo'], ['T-3', 'todo']], sessions: [['test-author', 'running'], ['coder', 'waiting']], branch: 'at-15-revoke', pr: 36, terminal: 't-test-at15', chat: null, asks: [] },
+    { id: 'AT-11', title: 'Download receipts', phase: 'Code', tasks: [['T-1', 'done'], ['T-2', 'done'], ['T-3', 'done'], ['T-4', 'in_progress']], sessions: [['coder', 'running']], branch: 'at-11-receipts', pr: 35, terminal: 't-coder-at11', chat: null, asks: [] },
+    { id: 'AT-9', title: 'Share cache and audit log', phase: 'Review', tasks: [['T-1', 'done'], ['T-2', 'done']], sessions: [['reviewer', 'running']], branch: 'at-9-rwlock', pr: 31, terminal: null, chat: null, asks: [] },
+    { id: 'conformance-fast', title: 'Conformance check tests each module alone', phase: 'Review', tasks: [], sessions: [], own: true, branch: 'conformance-fast', pr: 476, terminal: null, chat: null, asks: ['k2'] },
+  ],
+  // A plan to review (Kiro lesson; the only ask kind seen in the real sandbox). Not in `asks`, so the first four prototypes keep five asks.
+  planAsk: {
+    id: 'k6', kind: 'plan', critical: false, title: 'AT-13 plan: bulk download of a share', object: { type: 'story', id: 'AT-13', view: 'plan' },
+    reason: 'The planner wrote 04_plan.md: 4 tasks, one touches the access check.', blocks: [], from: 'planner · AT-13', age: '25 min', actions: ['open'],
+    gist: [
+      { r: 'intent', t: 'Let an audience member download every page of a share as one archive.', by: 'story AT-13' },
+      { r: 'reading', t: 'T-2 adds a second path to the pages: the access check must run per page, not once per archive.', by: 'Anvil reads the plan' },
+      { r: 'unknown', t: 'Archive size limit: the story names none.' },
+    ],
+    plan: {
+      effort: 'about 3 hours of agent time', delivery: 'one PR', watch: 'T-2: the access check per page',
+      tasks: [
+        { id: 'T-1', title: 'Red tests: archive lists every page the audience may see', rules: ['INV-01'], files: ['tests/bulk.rs'], size: 'S' },
+        { id: 'T-2', title: 'Archive builder that checks access per page', rules: ['INV-01', 'REF-01'], files: ['src/share/bulk.rs', 'src/share/access.rs'], size: 'M', zone: 'Full' },
+        { id: 'T-3', title: 'Download button on the share page', rules: [], files: ['ui/Share.tsx'], size: 'S' },
+        { id: 'T-4', title: 'Refuse an archive through an expired link', rules: ['REF-01'], files: ['src/share/bulk.rs'], size: 'S' },
+      ],
+      outline: ['Goal', 'Tasks', 'Risks', 'Out of scope'],
+      risks: ['An archive built before expiry is downloaded after it (REF-01 v2 would decide).'],
+      out: ['Resumable downloads', 'Size limits (no rule yet)'],
+    },
+  },
+  // One ask that arrives while the pilot is elsewhere (snooze and interrupt lesson): shown after 20 s, or at once with ?arrive=1.
+  arrival: { id: 'k7', kind: 'unblock', critical: true, title: 'test-author · AT-15 asks: may red tests touch the access check?', work: 'AT-15', from: 'test-author · AT-15', age: 'now', reason: 'The test needs a fixture inside a Full zone.', gist: [{ r: 'fact', t: 'The session stopped before writing to src/share/access.rs.', by: 'session s-test-at15' }] },
 
   // General agent (RC-G): answers about the focused screen, cites what it read, decides nothing.
   assistant: {

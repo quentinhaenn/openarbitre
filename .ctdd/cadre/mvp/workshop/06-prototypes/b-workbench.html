@@ -354,7 +354,7 @@ function listRows() {
     const row = (n) => { const r = A.prs.find((x) => x.n === n), v = S.verd['pr:' + n]
       const fl = [r.contradicts ? K.st('conflict', `${r.contradicts} contradicts`) : '', r.partial ? K.st('need', 'unexplained lines') : '', r.stale ? K.st('stale') : '', r.decisions != null ? `<span>${r.decisions} decision${r.decisions > 1 ? 's' : ''}</span>` : ''].join('')
       return li(String(n), `#${n} ${e(r.title)}`, v ? v.st : fl, r.size) }
-    h += gh('Waiting for your review', 2) + row(33) + row(476) + gh('Yours, open', 1) + row(29)
+    h += gh('Waiting for your review', 2) + row(33) + row(476) + gh('Your agents, open', 1) + row(29)
     h += gh('Not readable yet', 2) + A.prs.filter((x) => !hasReport(x.n)).map((r) => `<button class="li quiet" role="listitem" aria-disabled="true"><span class="t">#${r.n} ${e(r.title)}</span><span class="r">${r.size}</span><span class="sub">${r.partialReport ? K.st('need', 'report partial: interpretation offline') : '<span>report not loaded in this prototype</span>'}</span></button>`).join('')
   } else if (p === 'pulls') {
     for (const s of ['draft', 'open', 'queued', 'merged', 'closed']) {

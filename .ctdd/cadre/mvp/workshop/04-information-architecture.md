@@ -192,31 +192,40 @@ More: Agenda · Inbox · Agents · Settings                       (+ agent panel
 
 The agent panel opens **inside** the frame, attached to the object on screen. It is no longer a floating bubble.
 
-### Round 2: the full map
+### Round 2: the full map (superseded by round 4)
 
-The pilot's feedback adds five modules and one assistant. Each direction places them differently (see the prototypes); the map itself is common:
+Round 2 turned every new module into a place: Watch, Review, Pull requests, Laws, Knowledge, Agenda, plus Talk and Terminals on every screen. The review against the inspirations (round 4) showed that this rebuilt option 0, navigation by engine module: eight places, counts repeated across them, and one agent's work spread over six regions (an under-way row, an ember, a dock tab, a thread, a PR row, a report).
+
+### Round 4: three places and the work item
+
+Option 3 is restored and given its missing object, the **work item** (T3 Code, Conductor):
 
 ```
-Places (always one key away)        Surfaces present on every screen
- Watch ─ asks, under way, waiting    Header: project, worktree, today's load line, presence, Ask
- Review ─ reports by decision        Ask Anvil (/): answers about the screen in focus, cites, never decides
- Pull requests ─ state, CI, gate     Talk (t): threads with agent sessions, blocked first
- Laws ─ rules, source, Bench         Terminals (`): agents' terminals read-only, the pilot's shell
- Knowledge ─ search, entries, links  Status line: merge queue, CI running, agent slots, quota
- Agenda ─ day, load, proposals, week
+Places                                   Frames (opened from a place, never places)
+ Needs you ─ asks, snoozed, arrivals     Work item ─ phase and tasks, branch, sessions (Stop, Redirect, Archive),
+ Work ─ every story or session,                       tabs Asks · Pull request · Terminal · Thread
+        grouped by state                 Decision ─ Gist · Behaviour · Grounds · Source (the Bench is Behaviour
+ Laws ─ rules, source, the Bench                     for a rule decision; tried values pinned as rows)
+ More ─ Settings, Inbox                   Plan ─ tasks table, outline, risks; Approve or Ask for changes
+                                          Unblock ─ the question and the answer field, nothing else
 ```
+
+- **One entry point each.** Pull requests, terminals and talk live in the work item. The global PR list, the dock, the hearth and the Talk place are gone. Agents are shown once, in Work.
+- **One count**, on Needs you.
+- **Interruptions are designed.** An ask can be snoozed until its object changes, and an ask that arrives while the pilot is elsewhere is announced quietly and never takes the focus (RC-W4).
+- **The verdict comes after the grounds** (C-AR-3), one verdict per decision, then the next ask opens.
+- After the study: Knowledge returns as a part of Laws (the Register), Agenda and the load line as a part of Needs you, and Ask Anvil as a panel.
 
 Information hierarchy, the same on every screen: **one hero** (the object in focus, 30 px), then the **lead** sentence that says why it is here, then the evidence; lists below in 15 px; metadata in 13.5 px secondary ink. A place never shows two heroes.
-
-What the MVP keeps from this map is in [07](07-breakdown.md): Ask Anvil, Talk and Terminals are MVP; Agenda's proposals and the knowledge map are after the study.
 
 ## Vocabulary (proposed, English UI)
 
 | Concept | UI word | Never |
 |---|---|---|
-| *La relève* | Watch | Dashboard, Cockpit |
+| *La relève* | Needs you | Dashboard, Cockpit, Watch |
+| A story or session with everything it produced | Work, work item | Session list, Agents |
 | *Le banc d'essai* | Bench / Behaviour | Simulator (unless it really simulates) |
-| *Le registre* | Register | Knowledge base |
+| *Le registre* | Laws (Register once knowledge joins it) | Knowledge base |
 | Report status `complete` | "All analyzers ran" | "Complete review", "fully covered" |
 | `vacuous` | "Unstruck: never exercised (0 of 10)" | "Passed" |
 | `not_run` | "Not run" | "Pending" (implies it will run) |

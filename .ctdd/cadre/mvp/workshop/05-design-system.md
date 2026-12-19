@@ -28,7 +28,7 @@ This gives Anvil an iconography that is its own and that **carries information**
 
 ## Tokens
 
-Colour roles stay those of `palette.css`. Additions are **roles built on existing values**, with no new hue:
+Colour roles stay those of `palette.css`. The round-1 additions below are **roles built on existing values**. Round 2 adds new values, listed under *Material tokens* and arbitrated in C-AR-12:
 
 | New role | Parchment | Forge | Use |
 |---|---|---|---|
@@ -40,7 +40,9 @@ Colour roles stay those of `palette.css`. Additions are **roles built on existin
 
 Status colours keep R-UI-3: amber and red only for what waits for the pilot, green for success only. Unknown, reading and not-run are **never** green or amber: they use ink and shape.
 
-**Material tokens (round 2).** `--bronze` and `--bronze-ink` (the mark and declarations), `--gold` and `--inlay` (gold rims and inlaid rules, never text on light, never a button), `--stone`, and **`--verdigris`** with `--verdigris-ink` (the logo's patina `#4A7068`, used for `.law` clauses, the grace band of the Bench and "may move" load). Verdigris is a **new hue**: it is outside the frozen palette and needs **C-AR-12**. Without it, clauses fall back to `--text-secondary` and the kit still works.
+**Material tokens (round 2).** `--bronze` and `--bronze-ink` (the mark and declarations), `--gold` and `--inlay` (gold rims and inlaid rules, never text on light, never a button), `--stone`, and **`--verdigris`** with `--verdigris-ink` (the logo's patina `#4A7068`, used for `.law` clauses, the grace band of the Bench and "may move" load). Verdigris is a **new hue** outside the frozen palette (**C-AR-12**, decided: material only). It is 3.15:1 on the Forge background, too low for text, so it is never text: rules, edges, the Bench's grace band. Clause keywords use `--text-secondary`.
+
+**Every value the kit adds to `palette.css`** (C-AR-12 lists them for the pilot): verdigris `#4A7068`; stone `#ECE5D9`, `#DDD3C3` (Parchment) and `#102032`, `#0A1622` (Forge); the plate bronzes `#5B4426`, `#3A2B17`, `#2C2112`; `#08121D` (terminal ground). A theme-aware `--lintel` role replaces hard-coded browns, so a plate stays readable in Parchment. The Forge `--sidebar` follows the frozen `#0D1B2A`.
 
 **C-AR-2 (themes).** The four generic themes (Light, Tokyo, Dracula, Solarized) need the new roles to stay supported. Proposal: map the roles from their existing values and keep them selectable, but design and test only Parchment and Forge, with a contrast test extended to both (`theme.test.ts`).
 
@@ -48,12 +50,12 @@ Status colours keep R-UI-3: amber and red only for what waits for the pilot, gre
 
 | Role | Face (SIL OFL, vendored) | Size | Where |
 |---|---|---|---|
-| Display, running heads, carved text | **Cinzel** 500 and 700: Roman capitals, the logo's lettering | 11.5–13 px caps letter-spaced 0.12–0.2 em; 19 px on the brand plate | Brand plate, place names (*The Anvil*, *The Rack*), section heads, rule ids |
+| Display, running heads, carved text | **Cinzel** 500: Roman capitals, the logo's lettering | 11.5–13 px caps letter-spaced 0.12–0.2 em; 19 px on the brand plate | Brand plate, place names (*The Anvil*, *The Rack*), section heads, rule ids |
 | Reading | **Alegreya** 400, 400 italic, 500: a calligraphic book face | Hero 30, title 21, lead 17, body 15.5–16.5, line height 1.45–1.55 | Titles, gists, decisions, rules in words, chat |
 | UI | **Alegreya Sans** 400, 400 italic, 500, and **Alegreya Sans SC** 500 for small caps | Meta 13.5, fine 12.5, controls 14 | Rows, buttons, labels, metadata |
-| Code | **JetBrains Mono** 400 and italic (already in the stack) | 12.5–13 | `.law`, excerpts, terminals, revisions |
+| Code | **JetBrains Mono** 400 and italic (named in the UI's CSS today, but not vendored: no `@font-face` in `crates/web/ui`) | 12.5–13 | `.law`, excerpts, terminals, revisions |
 
-The four families weigh **248 KB** of woff2 for 11 files, with `OFL.txt` beside them (`06-prototypes/fonts/`). Text is not bold (palette rule); 500 is used for the hero only.
+The four families weigh **232 KB** of woff2 for 10 files, with `OFL.txt` beside them (`06-prototypes/fonts/`); Cinzel 700 was dropped (unused). Text is not bold (palette rule); 500 is a medium weight used for the hero, buttons and Cinzel heads, never 700. Cinzel below 12 px is out of its design range: running heads stay at 11.5 px minimum, and the pillar labels use Alegreya Sans.
 
 **Hierarchy.** The first round had none: every line was 13–15 px. The kit sets six steps, used the same way on every screen: `.t-hero` 30 px (the one object in focus), `.t-title` 21 px (a section's object), `.t-lead` 17 px (the sentence that says why), body 15 px, `.t-meta` 13.5 px secondary ink, `.t-fine` 12.5 px. Place and section heads are Cinzel caps (`.runhead`), not bold. One hero per screen.
 
@@ -92,21 +94,23 @@ States and registers are drawn as **runes** (12×16 grid, 1.5 px stroke), always
 | waiting on another | Ehwaz ᛖ | the pair, two who move together |
 | running | Raidō ᚱ | the ride |
 | idle, skipped, suspended | Isa ᛁ | ice, still |
-| draft | *Anvil: dashed stave* | not yet cut |
+| draft | *Anvil: open frame* | not yet closed |
 | open | Ingwaz ᛜ | the seed |
-| queued, pending | Jēra ᛃ | the season, waiting its turn |
-| merged | Gebō ᚷ | union |
+| queued, pending | *Anvil: hourglass* | waits its turn. Jēra was dropped: drawn at 12 px it read as Sowilo |
+| merged | Uruz ᚢ | made one, strength |
 | closed | *Anvil: capped stave* | sealed |
 | pass, holds | Dagaz ᛞ | day, it holds |
-| fail, conflict | *Anvil: cracked stave* | broken |
-| stale | Laguz ᛚ | water, drift |
+| fail, conflict | Gebo form ✕ | the frozen cross; Gebo's X shape, no rune meaning intended |
+| stale | *Anvil: bent stave* | has drifted |
 | Register: fact | *Anvil: struck block* | observed |
 | Register: intent | Ansuz ᚨ | the word, declared |
 | Register: reading | Kenaz ᚲ | the torch: Anvil reads |
 | Register: unknown | Perthrō ᛈ | the unknown |
 | a human | Mannaz ᛗ | |
 
-Tones keep the palette rule: amber for what waits for the pilot (need, blocked, stale), red for broken, green for pass and merged only, blue for the live state (running, open), ink for the rest.
+**Checked in greyscale after the devil's-advocate review**: every state has its own silhouette at 12 px. Two loaded shapes were caught and removed: Jēra drawn small reads as Sowilo, and a stave crossed by an X is the Armanen Hagal. Fail and conflict are neutral ink unless they wait for the pilot. The prototypes have a switch (`?glyphs=icons`) that puts the frozen bell, cross, check and circle in place of the state runes, so the pilot can compare (C-AR-13). Registers and seals keep their runes in both modes.
+
+Tones keep the palette rule: amber and red only for what waits for the pilot (need, blocked, stale; a broken guarantee on the pilot's own law), green for pass and merged only, blue for the live state (running, open), ink for the rest, including an agent's failed check.
 
 **Places** are drawn as small **constellations** (a path with star nodes, after the logo's node graphs): Watch, Review, Pull requests, Laws, Knowledge, Agenda, Terminals, Chat, Ask, Agents, Settings. The UI glyphs (bell, lens, key, recheck, scale, chevrons, close) stay line icons; **C-AR-13** asks whether runes replace check, cross and bell everywhere or in the new modules only.
 
@@ -120,8 +124,8 @@ Round 1 had no texture. Round 2 adds them, **behind a switch**: `html[data-orn]`
 |---|---|
 | 0 · none | Rules and words only. Plates and stone fall back to flat surfaces. |
 | 1 · inlaid | Inlaid hairline rules, Cinzel running heads, flat bronze on the brand |
-| 2 · plates and knots | Patinated bronze plates (brand, a frame head), knot corners on the object in focus, vine dividers between chapters, seals with patina |
-| 3 · textures and cracks | Stone and vellum grain on rails and the object in focus, cracks on the brand plate and on a broken seal only |
+| 2 · plates and knots | Flat bronze plates (brand, a frame head), knot corners on the object in focus, vine dividers between chapters |
+| 3 · textures and cracks | The only level with texture: patina on plates and seals, stone and vellum grain on rails and the object in focus, cracks on the brand plate and on a broken seal |
 
 Materials are **SVG `feTurbulence` textures as data URIs** in `kit.css`: grain, mottle (patina), stone (soft-light on Forge), vellum and fibre (Parchment), crack. No image file, about 2 KB in all, no network.
 
@@ -132,7 +136,7 @@ Materials are **SVG `feTurbulence` textures as data URIs** in `kit.css`: grain, 
 | Law source editor, terminals, chat | 0 | Code and text first. Seals in the gutter only. |
 | Brand plate, empty states, About | 3 | The cracked plate, the emblem |
 
-Rule kept from round 1: **a texture never sits under body text below 4.5:1**, and nothing ornamental on a control. Texture costs paint time, so level 3 is measured on the Mac before it becomes a default (**C-AR-14**).
+Rule kept from round 1: **a texture never sits under body text below 4.5:1**, and nothing ornamental on a control. The contrast test on flat tokens (`theme.test.ts`) cannot see a texture, so text over a texture is checked by sampling the rendered page (C-AR-17), or texture is kept out from under text. Texture costs paint time, so level 3 is measured on the Mac before it becomes a default (**C-AR-14**).
 
 ### `.law` highlighting v2
 

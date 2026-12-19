@@ -8,7 +8,7 @@
 |---|---|---|
 | RC-W1 | Every ask row shows kind (word and glyph), verb and object, a one-line reason, owner, age and the actions A allows for it. An ask with no reason from the engine shows "no reason given" rather than nothing. | unit on fixtures |
 | RC-W2 | The bands are *Yours*, *Waiting on others*, *Under way* and *Settled today*. A blocked ask and an ask waiting for a peer are never in the same band. | unit |
-| RC-W3 | Order inside *Yours*: critical targets, then the number of items blocked (descending), then age. The order is total and deterministic. | unit with ties |
+| RC-W3 | Order inside *Yours*: critical targets (an ask whose object is in a Full zone, or that blocks a merge), then the number of items blocked (descending), then age. The order is total and deterministic. | unit with ties |
 | RC-W4 | Asks of kind approval, question, error or recheck are never hidden by any filter or snooze. A snoozed ask wakes on a new event on its object. | unit |
 | RC-W5 | Expanding a row shows layers 1–2 of its object in place. Acting from the expansion uses the same verbs and presence rules as the object frame. | render |
 | RC-W6 | Every count comes from `counters.ts`, and a count shown in two places is the same number (extends R-CNT-1 to sessions and stories). | unit guard |
@@ -80,13 +80,15 @@
 |---|---|---|
 | RC-V1 | Parchment and Forge meet 4.5:1 for text and 3:1 for hallmark rims and focus rings. The test extends `theme.test.ts` to the new roles. | unit |
 | RC-V2 | Every moment of the motion catalogue has a still equivalent, and nothing moves with reduced motion or `no-anim`. Nothing loops. | render with emulated preference |
-| RC-V3 | Every action is reachable by keyboard, focus is visible, and new asks and finished verifications are announced politely. | journey (keyboard only) |
+| RC-V3 | Every action is reachable by keyboard, focus is visible, and new asks and finished verifications are announced politely. A setting turns single-key shortcuts off (WCAG 2.1.4). | journey (keyboard only) |
 | RC-V4 | At 390 px wide, the Watch, a decision and a rule are usable: one column, no horizontal scroll except inside code. | render at 390 px |
 | RC-V5 | No component uses a palette name (zinc, amber…) or a hex value (R-UI-1 kept); a grep guard covers the new folders. | grep guard |
 
 ## Round 2 · Modules the pilot found missing (2026-12-19)
 
-### RC-P · Agenda and load
+**Scope after the devil's-advocate review (pilot decision, 2026-12-19).** The MVP keeps **RC-PR (pull requests), RC-T (terminals) and RC-C (talk)**: they rest on what exists (`prs`, the xterm terminal, agent sessions). **RC-P (agenda and load), RC-K (knowledge) and RC-G (Ask Anvil) move after the study**: A's brief plans none of their sources, and Ask Anvil would add a second AI to the treatment arm only, so a gain could not be credited to decision review. They stay specified here for later.
+
+### RC-P · Agenda and load — after the study
 
 | Id | Requirement | Checked by |
 |---|---|---|
@@ -101,10 +103,10 @@
 |---|---|---|
 | RC-PR1 | Every PR of the project shows one state among draft, open, queued, merged, closed, with conflicts as a separate mark. | unit on the state mapping |
 | RC-PR2 | Each check is named with its state (pass, fail, running with progress, skipped, suspended, not run). A suspended check says why. | unit; render |
-| RC-PR3 | The merge queue position, the review state and the gate sentence (from B-C8) are on the row. | render |
+| RC-PR3 | The merge queue position (only if A exposes it: `prs` has none today), the review state and the gate sentence (from B-C8) are on the row. | render |
 | RC-PR4 | A PR with a decision report opens its review in one action. | journey |
 
-### RC-K · Knowledge
+### RC-K · Knowledge — after the study
 
 | Id | Requirement | Checked by |
 |---|---|---|
@@ -127,11 +129,13 @@
 | RC-C2 | Talking authorises nothing: an answer that unblocks a session is a pilot action with presence, and a decision is still a button. | unit on the action mapping |
 | RC-C3 | A message may cite a knowledge entry, a rule or a decision; the citation opens it. | render |
 
-### RC-G · Ask Anvil (general agent)
+### RC-G · Ask Anvil (general agent) — after the study
+
+Ask Anvil sends the screen's context and project content to a model: it is the one place where content leaves the machine, against RC-M2's spirit, and it must say so where it is opened. Its read-only limit is enforced on the server by the tools the agent may call (an authorization change, so a full cycle), not by a UI test.
 
 | Id | Requirement | Checked by |
 |---|---|---|
-| RC-G1 | One key (`/`) from every screen opens Ask Anvil with the screen in focus as context: place, object, layer, selection. | journey |
+| RC-G1 | One key (`/`; `?` shows the key hints) from every screen opens Ask Anvil with the screen in focus as context: place, object, layer, selection. | journey |
 | RC-G2 | Each answer is a reading: it is labelled "Anvil reads", cites what it read, and offers no action that writes. | unit; render |
 | RC-G3 | Each screen offers one or two suggested questions about what it shows. | render |
 | RC-G4 | The question, the context sent and the answer are recorded locally with RC-M's events. | unit |
@@ -154,15 +158,15 @@
 | **A-C5 Law save** | `law.save {repo, worktree, path, base_revision, text}` → saved revision or `conflict {theirs}`; refuses `main`; pilot-only. `law.check {text}` → diagnostics without writing. | Law editor (C4) |
 | **A-C6 Clarification routing** | Where a clarification went (session id or "open to any author"), its state, and the answer event | Review (C6), with B's events |
 | **A-C7 Rule evaluation** (optional for the MVP) | Evaluate one rule on explicit inputs, current and proposed text, returning outcome or "not evaluable" | Bench, pilot-entered values |
-| **A-C8 Agenda and load** (round 2) | Today's events (from, to, kind, title), review time left, the demand: per ask its minutes estimate and whether it must be done today, agent slots in use, quota used and reset time. Proposals, if A makes them: action, minutes freed, consequence as a reading. | Load line, Agenda |
-| **A-C9 PR status** (round 2) | Per PR: number, title, branch, author, state, conflicts, queue position, review state, and its checks (name, state, detail, progress) | Pull requests |
-| **A-C10 Session streams** (round 2) | A session's terminal output (read-only stream) and its conversation thread (messages, author, time, citations), with send for the pilot | Terminals, Talk |
-| **A-C11 Ask Anvil** (round 2) | `assistant.ask {question, context}` where context names place, object, layer and selection; returns answer text, citations and the register `reading`. Read-only tools only. | Ask Anvil |
-| **A-C12 Knowledge read** (round 2) | Search with type filter, an entry with source, and its links | Knowledge |
+| **A-C8 Agenda and load** (round 2, after the study) | Today's events (from, to, kind, title), review time left, the demand: per ask its minutes estimate and whether it must be done today, agent slots in use, quota used and reset time. Proposals, if A makes them: action, minutes freed, consequence as a reading. | Load line, Agenda |
+| **A-C9 PR status** (round 2, MVP: fields `prs` already has; queue position only if A adds it) | Per PR: number, title, branch, author, state, conflicts, queue position, review state, and its checks (name, state, detail, progress) | Pull requests |
+| **A-C10 Session streams** (round 2, MVP: the existing terminal stream and session messages) | A session's terminal output (read-only stream) and its conversation thread (messages, author, time, citations), with send for the pilot | Terminals, Talk |
+| **A-C11 Ask Anvil** (round 2, after the study) | `assistant.ask {question, context}` where context names place, object, layer and selection; returns answer text, citations and the register `reading`. Read-only tools only. | Ask Anvil |
+| **A-C12 Knowledge read** (round 2, after the study) | Search with type filter, an entry with source, and its links | Knowledge |
 
 ## Contracts needed from B
 
-B's report contract v1 ([04-architecture](../decision-diff/04-architecture.md) in PR #486) covers most of C's needs. C asks for these additions or confirmations:
+B's report contract v1 (its architecture document in PR #486 (`.ctdd/cadre/mvp/decision-diff/04-architecture.md` on B's branch, not on this one)) covers most of C's needs. C asks for these additions or confirmations:
 
 | Contract | Ask | Why |
 |---|---|---|
@@ -174,6 +178,8 @@ B's report contract v1 ([04-architecture](../decision-diff/04-architecture.md) i
 | **B-C6 Review snapshot read** | Read the presented snapshot of a past verdict | "What changed since you accepted" |
 | **B-C7 Event stream** | `report.published`, `decision.reviewed`, `decision.clarified` readable through the version-poll pattern of chantier 6b | Live refresh, motion moments |
 | **B-C8 Gate table read** | The gate's dimensions and states for a PR and head, as computed by the server, with override eligibility per reason | Gate panel, so the UI never recomputes the gate |
+
+**Study comparability.** Terminals and talk exist in the control arm too (orchestre). Only measures both arms can produce are compared; RC-M's events that have no control counterpart are descriptive only.
 
 ## Phenomena that must be measurable
 

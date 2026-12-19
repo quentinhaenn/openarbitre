@@ -6,19 +6,19 @@
 
 | File | Role |
 |---|---|
-| `fixtures.js` | One data set for every direction: asks, sessions, three reports in B's contract-v1 vocabulary, the `sharing.law` draft with a diagnostic, verdicts, Bench rows; round 2 adds the agenda and load, eight pull requests with their checks, knowledge entries and links, three terminals, two agent threads and the Ask Anvil answers per place |
+| `fixtures.js` | One data set for every direction: asks, sessions, three reports in B's contract-v1 vocabulary, the `sharing.law` draft with a diagnostic, verdicts, Bench rows; round 2 adds the agenda and load, eight pull requests with their checks, knowledge entries and links, three terminals, two agent threads and the Ask Anvil answers per place; round 4 adds the work items that join them by story, a plan to review and an arriving ask |
 | `kit.css`, `kit.js` | The shared visual language: Parchment and Forge roles plus material tokens, the type scale, runes for states and registers, constellation glyphs for places, seals, `.law` highlighting v2, terminals, talk, Ask panel, ornament levels, motion and its still equivalents, the prototype bar |
 | `specimen.html` | Every element of the kit on one page, at ornament 3 |
-| `fonts/` | Cinzel, Alegreya, Alegreya Sans (and SC), JetBrains Mono, woff2, 248 KB, with `OFL.txt` |
+| `fonts/` | Cinzel 500, Alegreya, Alegreya Sans (and SC), JetBrains Mono, woff2, 232 KB, with `OFL.txt` |
 | `a-folio.html` | Direction A, Folio |
 | `b-workbench.html` | Direction B, Workbench |
 | `c-bench.html` | Direction C, Bench |
 | `d-relic.html` | Direction D, Relic (the free direction) |
-| `e-hybrid-relic.html` | Round 3: the recommended hybrid in D's identity |
-| `f-hybrid-folio.html` | Round 3: the same hybrid in A's elven identity |
-| `captures/` | Each direction and hybrid: eight views at 1440×900 in its default theme, Needs you and Laws in the other theme, Ask Anvil open, Needs you at 390×844 |
+| `e-hybrid-relic.html` | Rounds 3–4: the recommended hybrid in D's identity, three places and the work item |
+| `f-hybrid-folio.html` | Rounds 3–4: the same hybrid in A's elven identity |
+| `captures/` | A to D: eight views at 1440×900 in the default theme, Needs you and Laws in the other theme, Ask Anvil open, Needs you at 390×844. E and F: nine round-4 views (Needs you, Work, the AT-15 work item, the Bench in the REF-01 decision, #33 on Grounds, the plan, the unblock, an arrival, Laws), two in the other theme, three at 390×844 |
 
-URL parameters, same for all six: `?view=pilot|review|law|pulls|agenda|knowledge|terminals|chat`, `&ask=1` (Ask Anvil open), `&theme=forge|parchment`, `&orn=0|1|2|3`, `&still=1` (no motion).
+URL parameters for A to D (E and F: see Round 4): `?view=pilot|review|law|pulls|agenda|knowledge|terminals|chat`, `&ask=1` (Ask Anvil open), `&theme=forge|parchment`, `&orn=0|1|2|3`, `&still=1` (no motion).
 
 ## Round 2: what changed (pilot feedback, 2026-12-19)
 
@@ -58,6 +58,29 @@ The pilot found the round-2 recommendation right and A's elven identity strong e
 | Bottom | Agents, terminals, status | The hearth, agents as embers | The scriptorium, a colophon |
 
 Read them side by side: what differs is only the identity. If the pilot keeps both, the identity becomes a theme family (C-AR-16).
+
+## Round 4: three places and the work item (devil's-advocate reviews, 2026-12-19)
+
+Two reviews ran on round 3: one on the specs and visuals, one against the inspirations (T3 Code, Conductor, Linear, Stately, Zed Delta, Kiro, Rattle). The second found that E and F rebuilt the old UI's defect, navigation by engine module, so the pilot asked for a structural pass. **E and F now share this structure** (04, "Round 4"):
+
+| Region | E · Relic | F · Elven |
+|---|---|---|
+| Places | Needs you · Work · Laws · More, under carved names | The Watch · The Book of Works · The Laws · More |
+| Needs you | Asks, critical first; snooze until the object changes; an ask arrives after 20 s (`&arrive=1`) without taking focus; the next ask opens after a verdict | same |
+| Work | Every story or session once, grouped by state; agents shown only here | same |
+| Frames | Work item (phase, tasks, sessions with Stop, Redirect, Archive; tabs Asks, Pull request, Terminal, Thread); decision (Gist, Behaviour, Grounds, Source, the Bench as Behaviour for REF-01, tried values pinned); plan review; unblock | same |
+| Removed | Pull requests, Agenda, Knowledge, Talk places; the dock, hearth, embers, day staff and load line | Ledger, Almanac, Index, scriptorium, correspondence |
+
+Also fixed after the reviews:
+- **Colour roles.** No gold button. Green for success only. Amber and red only for what waits for the pilot; an agent's failed check is ink.
+- **Runes.** Redrawn and checked in greyscale. `&glyphs=icons` shows the frozen icons in their place for comparison (C-AR-13).
+- **Verdicts.** One per decision, enabled once Grounds has been opened (C-AR-3).
+- **REF-01 v2.** Its seal reads "v1 passed · v2 not checked".
+- **Textures.** Only at ornament 3.
+- **Keys.** `/` opens Ask, `?` shows the keys, and a Keys on/off switch is in the status line.
+- **390 px.** Either the list or the frame, with a bottom bar of four entries.
+
+URL parameters for E and F: `?view=pilot|work|law`, `&item=<work id>` (AT-15, AT-11…), `&ask=k1…k6`, `&layer=1..4`, `&arrive=1`, `&theme`, `&orn`, `&still`, `&glyphs=icons`. The round-3 parameters (`pulls`, `agenda`, `knowledge`, `terminals`, `chat`) still work in A to D only.
 
 ## Recommendation (C-AR-7, revised)
 

@@ -1,6 +1,5 @@
 /* Shared primitives of the prototypes, v2: palette roles (docs/brand/palette.css), materials, type, runes, seals, .law, terminals, chat. 05-design-system.md */
 @font-face { font-family: Cinzel; src: url(fonts/cinzel-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap }
-@font-face { font-family: Cinzel; src: url(fonts/cinzel-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap }
 @font-face { font-family: Alegreya; src: url(fonts/alegreya-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap }
 @font-face { font-family: Alegreya; src: url(fonts/alegreya-latin-400-italic.woff2) format('woff2'); font-weight: 400; font-style: italic; font-display: swap }
 @font-face { font-family: Alegreya; src: url(fonts/alegreya-latin-500-normal.woff2) format('woff2'); font-weight: 500; font-display: swap }
@@ -24,7 +23,7 @@ html[data-theme=parchment] {
 }
 html[data-theme=forge] {
   color-scheme: dark;
-  --bg: #0D1B2A; --surface: #15263A; --sidebar: #0B1724; --hover: #22344A; --track: #2A3D55; --border: #2A3D55; --border-strong: #444E59;
+  --bg: #0D1B2A; --surface: #15263A; --sidebar: #0D1B2A; --hover: #22344A; --track: #2A3D55; --border: #2A3D55; --border-strong: #444E59;
   --card-edge: #D4AF6A; --text: #F4F1EA; --text-secondary: #BAC5D2; --logo: #D4AF6A; --action: #97BBE3; --action-hover: #BFD7F2;
   --focus-ring: #315D8C; --on-action: #0D1B2A; --nav-active-bg: #7A5E2E; --nav-active-bar: #D4AF6A; --attention: #F0CC85; --error: #F2ABAE; --success: #B8DBA6;
   --shadow-1: 0 2px 4px rgba(0,4,10,.70),0 4px 10px rgba(0,4,10,.50); --shadow-2: 0 4px 8px rgba(0,4,10,.75),0 12px 28px rgba(0,4,10,.70);
@@ -82,6 +81,7 @@ kbd { font: 11px var(--mono); border: 1px solid var(--border-strong); border-bot
 
 /* Runes: states. Always followed by a word (never a rune alone). 05 "Runes" */
 .rn { width: 10px; height: 14px; flex: none; vertical-align: -2px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: square; stroke-linejoin: miter }
+.rn.ic { width: 13px; height: 13px; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px }
 .rn.lg { width: 14px; height: 19px }
 .st { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font: 13.5px/1.2 var(--ui) }
 .st.need { color: var(--attention) } .st.bad { color: var(--error) } .st.good { color: var(--success) } .st.calm { color: var(--text-secondary) } .st.on { color: var(--text) }
@@ -98,13 +98,14 @@ kbd { font: 11px var(--mono); border: 1px solid var(--border-strong); border-bot
 /* Seals (ex hallmarks): a stamped cartouche with the result's rune and the engine letter */
 .seal { display: inline-flex; align-items: center; gap: 7px; font: 13.5px/1.2 var(--ui); white-space: nowrap }
 .seal .stamp { position: relative; display: inline-grid; place-items: center; width: 24px; height: 26px; border: 1.5px solid var(--bronze); border-radius: 3px 3px 12px 12px; color: var(--text) }
-.seal .stamp i { position: absolute; top: -6px; right: -7px; font: 500 9px/1 var(--display); font-style: normal; color: var(--bronze-ink); background: var(--bg); padding: 0 1px }
+.seal .stamp i { position: absolute; top: 1px; right: 2px; font: 500 8px/1 var(--display); font-style: normal; color: var(--bronze-ink) }
+.seal .stamp .rn { margin-top: 3px }
 .seal.struck .stamp { color: var(--success) }
 .seal.unstruck .stamp { border-style: dashed; border-color: var(--border-strong); color: var(--text-secondary) }
 .seal.broken .stamp { border-color: var(--error); color: var(--error) }
 .seal.tarnished .stamp { border-color: var(--border-strong); color: var(--text-secondary); border-style: double; border-width: 3px }
 .seal .w { color: var(--text) } .seal .s { color: var(--text-secondary); font-size: 12.5px }
-html[data-orn="2"] .seal.struck .stamp, html[data-orn="3"] .seal.struck .stamp { background: var(--tx-mottle), linear-gradient(160deg, color-mix(in srgb, var(--bronze) 22%, transparent), transparent); background-size: 300px, auto }
+html[data-orn="3"] .seal.struck .stamp { background: var(--tx-mottle), linear-gradient(160deg, color-mix(in srgb, var(--bronze) 22%, transparent), transparent); background-size: 300px, auto }
 html[data-orn="3"] .seal.broken .stamp::after { content: ''; position: absolute; inset: 0; background: var(--tx-crack) right top / 60px 30px no-repeat; border-radius: inherit }
 
 /* Materials and ornament. html[data-orn]: 0 none, 1 inlaid rules, 2 plates and knots, 3 textures and cracks. */
@@ -115,12 +116,13 @@ html[data-orn="0"] .vine svg { display: none }
 html[data-orn="0"] .vine::before, html[data-orn="0"] .vine::after { background: var(--rule) }
 .plate { position: relative; color: #E8CF97; border: 1px solid #6D4F20; border-radius: 4px; box-shadow: inset 0 1px 0 rgba(255,236,190,.28), inset 0 -1px 0 rgba(0,0,0,.45), 0 1px 2px rgba(0,0,0,.35);
   background: linear-gradient(165deg, #5B4426, #3A2B17 55%, #2C2112) }
-html[data-orn="2"] .plate, html[data-orn="3"] .plate { background: var(--tx-mottle), var(--tx-grain), linear-gradient(165deg, #5B4426, #3A2B17 55%, #2C2112); background-size: 360px, 180px, auto }
+html[data-orn="2"] .plate { background: linear-gradient(165deg, #5B4426, #3A2B17 55%, #2C2112) }
+html[data-orn="3"] .plate { background: var(--tx-mottle), var(--tx-grain), linear-gradient(165deg, #5B4426, #3A2B17 55%, #2C2112); background-size: 360px, 180px, auto }
 html[data-orn="0"] .plate, html[data-orn="1"] .plate { color: var(--text); background: var(--sidebar); border-color: var(--border-strong); box-shadow: none }
 html[data-orn="3"] .cracked::after { content: ''; position: absolute; right: 0; top: 0; width: 120px; height: 60px; background: var(--tx-crack) no-repeat; pointer-events: none; opacity: .9 }
 .stone { position: relative; background-color: var(--stone) }
-html[data-orn="3"][data-theme=forge] .stone, html[data-orn="2"][data-theme=forge] .stone { background-image: var(--tx-stone), var(--tx-grain); background-size: 520px, 220px; background-blend-mode: soft-light, normal }
-html[data-orn="3"][data-theme=parchment] .stone, html[data-orn="2"][data-theme=parchment] .stone { background-image: var(--tx-vellum), var(--tx-fibre); background-size: 640px, 260px }
+html[data-orn="3"][data-theme=forge] .stone { background-image: var(--tx-stone), var(--tx-grain); background-size: 520px, 220px; background-blend-mode: soft-light, normal }
+html[data-orn="3"][data-theme=parchment] .stone { background-image: var(--tx-vellum), var(--tx-fibre); background-size: 640px, 260px }
 .knots { position: relative }
 .knots > .kn { position: absolute; width: 22px; height: 22px; color: var(--inlay); pointer-events: none }
 .knots > .kn.tl { top: -1px; left: -1px } .knots > .kn.tr { top: -1px; right: -1px; transform: scaleX(-1) } .knots > .kn.bl { bottom: -1px; left: -1px; transform: scaleY(-1) } .knots > .kn.br { bottom: -1px; right: -1px; transform: scale(-1) }

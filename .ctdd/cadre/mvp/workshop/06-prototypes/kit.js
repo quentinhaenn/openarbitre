@@ -36,16 +36,16 @@
   const R = {
     need: 'M6 1v14M3 5.5l6 5',                                  // naudiz: needs the pilot
     holds: 'M2 2v12M10 2v12M2 2l8 12M10 2L2 14',                // dagaz: proven, passes
-    broken: 'M6 1v5.4L4.2 8.1l3.6.9L6 10.6V15',                 // Anvil: the cracked stave, failed
+    broken: 'M2 2l8 12M10 2L2 14',                              // gebo form as the frozen cross: failed (a stave with an X is Hagal, excluded)
     unknown: 'M3 1v14M3 1l3 3.5L9 1M3 15l3-3.5L9 15',            // perthro: not known
     still: 'M6 1v14',                                           // isa: never exercised, skipped, idle
-    drift: 'M4 1v14M4 1l5 4.5',                                 // laguz: has moved on, stale
+    drift: 'M6 1c-3.5 3.5 3.5 3.5 0 7s3.5 3.5 0 7',              // Anvil: the bent stave, stale
     ride: 'M3 1v14M3 1l5 3.5L3 8l5 7',                          // raido: under way, running
     pair: 'M2 15V1l4 4.5L10 1v14',                              // ehwaz: waits on another
     thorn: 'M3 1v14M3 4.5l5 3.5-5 3.5',                         // thurisaz: blocked
-    season: 'M6 2L2.5 5.5 6 9M6 7l3.5 3.5L6 14',                // jera: queued, waits its turn
-    union: 'M2 1l8 14M10 1L2 15',                               // gebo: merged
-    sketch: 'M6 1v3.2M6 6.4v3.2M6 11.8V15',                     // Anvil: the dashed stave, draft
+    season: 'M2.5 2h7L2.5 14h7z',                               // Anvil: the hourglass, queued (replaces Jera, read as Sowilo at 12 px)
+    union: 'M3 15V1l6 4v10',                                    // uruz: merged, made one
+    sketch: 'M9.5 2.5h-7v11h7',                                 // Anvil: the open frame, draft
     sealed: 'M6 1v14M3 1h6M3 15h6',                             // Anvil: the capped stave, closed
     seed: 'M6 1l4.5 7L6 15 1.5 8z',                             // ingwaz: in the forge, open
     word: 'M3 1v14M3 1l6 3.5M3 5.5l6 3.5',                      // ansuz: declared intent
@@ -58,12 +58,17 @@
   const S = {
     need: ['need', 'need', 'needs you'], blocked: ['thorn', 'need', 'blocked'], waiting: ['pair', 'calm', 'waits on another'], running: ['ride', 'on', 'running'], idle: ['still', 'calm', 'idle'],
     draft: ['sketch', 'calm', 'draft'], open: ['seed', 'on', 'open'], queued: ['season', 'calm', 'queued'], merged: ['union', 'good', 'merged'], closed: ['sealed', 'calm', 'closed'],
-    pass: ['holds', 'good', 'pass'], fail: ['broken', 'bad', 'fail'], skipped: ['still', 'calm', 'skipped'], suspended: ['still', 'calm', 'suspended'], pending: ['season', 'calm', 'pending'],
-    stale: ['drift', 'need', 'stale'], unknown: ['unknown', 'calm', 'unknown'], conflict: ['broken', 'bad', 'conflicts'],
+    pass: ['holds', 'good', 'pass'], fail: ['broken', 'calm', 'fail'], skipped: ['still', 'calm', 'skipped'], suspended: ['still', 'calm', 'suspended'], pending: ['season', 'calm', 'pending'],
+    stale: ['drift', 'need', 'stale'], unknown: ['unknown', 'calm', 'unknown'], conflict: ['broken', 'calm', 'conflicts'],
   }
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
   /** A state: rune plus word, never one without the other. */
-  const st = (k, word, cls = '') => { const [r, tone, w] = S[k] || ['still', 'calm', k]; return `<span class="st ${tone} ${cls}">${rune(r)}${esc(word ?? w)}</span>` }
+  // ?glyphs=icons: the frozen state icons (palette.md) in place of runes, to compare (C-AR-13). Registers and seals keep their runes.
+  let icons = false; try { icons = (new URLSearchParams(location.search).get('glyphs') || localStorage.getItem('proto-glyphs')) === 'icons' } catch (e) {}
+  const ICON = { need: 'bell', thorn: 'bell', drift: 'bell', broken: 'cross', holds: 'check', union: 'check' }
+  const stateGlyph = (r) => icons ? glyph(ICON[r] || 'circle').replace('class="g ', 'class="rn ic ') : rune(r)
+  /** A state: glyph plus word, never one without the other. Red and amber only when it waits for the pilot (palette.md). */
+  const st = (k, word, cls = '') => { const [r, tone, w] = S[k] || ['still', 'calm', k]; return `<span class="st ${tone} ${cls}">${stateGlyph(r)}${esc(word ?? w)}</span>` }
   const REG = { fact: ['fact', 'fact'], intent: ['word', 'intent'], reading: ['torch', 'Anvil reads'], unknown: ['unknown', 'unknown'] }
   /** One statement with its register rune and word. */
   const stmt = (s, cls = '') => `<div class="stmt ${s.r} ${cls}"><span class="reg">${rune(REG[s.r][0])}${REG[s.r][1]}</span><span><span class="t">${esc(s.t)}</span>${s.by ? `<span class="by">${esc(s.by)}</span>` : ''}</span></div>`
@@ -157,7 +162,7 @@
     root.dataset.orn = q.get('orn') || store('orn') || root.dataset.orn || '2'
     if (q.get('still')) root.classList.add('no-anim')
     const el = document.createElement('div'); el.className = 'proto-bar'; el.setAttribute('aria-label', 'Prototype controls')
-    el.innerHTML = `<span class="proto-note">Prototype · fictional data</span><button class="btn" data-x="theme"></button><button class="btn" data-x="orn"></button><button class="btn" data-x="motion"></button>${extra}`
+    el.innerHTML = `<span class="proto-note">Prototype · fictional data</span><button class="btn" data-x="theme"></button><button class="btn" data-x="glyphs">${icons ? 'State runes' : 'State icons'}</button><button class="btn" data-x="orn"></button><button class="btn" data-x="motion"></button>${extra}`
     const paint = () => {
       el.querySelector('[data-x=theme]').textContent = root.dataset.theme === 'forge' ? 'Parchment' : 'Forge'
       el.querySelector('[data-x=orn]').textContent = `Ornament ${root.dataset.orn}/3`
@@ -168,6 +173,7 @@
       if (x === 'theme') { root.dataset.theme = root.dataset.theme === 'forge' ? 'parchment' : 'forge'; store('theme', root.dataset.theme) }
       if (x === 'orn') { root.dataset.orn = String((+root.dataset.orn + 1) % 4); store('orn', root.dataset.orn) }
       if (x === 'motion') root.classList.toggle('no-anim')
+      if (x === 'glyphs') { try { localStorage.setItem('proto-glyphs', icons ? 'runes' : 'icons') } catch (e2) {} const u = new URL(location.href); u.searchParams.set('glyphs', icons ? 'runes' : 'icons'); location.href = u.href; return }
       paint()
     })
     document.body.append(el); paint()
