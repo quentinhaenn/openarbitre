@@ -52,15 +52,17 @@
     return `<div class="code">${head}${more ? '<button class="more">↑ 5 more lines</button>' : ''}${rows}${more ? '<button class="more">↓ 5 more lines</button>' : ''}</div>`
   }
   /** Prototype switches: theme, motion, and a live event to show the motion catalogue. */
+  // Storage may be refused (sandboxed frame): the theme then lasts for the visit only.
+  const store = (op, v) => { try { const k = 'proto-theme:' + location.pathname; return op === 'get' ? localStorage.getItem(k) : localStorage.setItem(k, v) } catch { return null } }
   function bar(extra = '') {
     const root = document.documentElement
-    root.dataset.theme = localStorage.getItem('proto-theme:' + location.pathname) || root.dataset.theme || 'parchment'
+    root.dataset.theme = store('get') || root.dataset.theme || 'parchment'
     const el = document.createElement('div'); el.className = 'proto-bar'; el.setAttribute('aria-label', 'Prototype controls')
     el.innerHTML = `<span class="proto-note">Prototype · fictional data</span><button class="btn" data-x="theme"></button><button class="btn" data-x="motion"></button>${extra}`
     const paint = () => { el.querySelector('[data-x=theme]').textContent = root.dataset.theme === 'forge' ? 'Parchment' : 'Forge'; el.querySelector('[data-x=motion]').textContent = root.classList.contains('no-anim') ? 'Motion on' : 'Reduce motion' }
     el.addEventListener('click', (e) => {
       const x = e.target.closest('[data-x]')?.dataset.x
-      if (x === 'theme') { root.dataset.theme = root.dataset.theme === 'forge' ? 'parchment' : 'forge'; localStorage.setItem('proto-theme:' + location.pathname, root.dataset.theme) }
+      if (x === 'theme') { root.dataset.theme = root.dataset.theme === 'forge' ? 'parchment' : 'forge'; store('set', root.dataset.theme) }
       if (x === 'motion') root.classList.toggle('no-anim')
       paint()
     })
