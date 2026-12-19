@@ -189,7 +189,7 @@ Accessibility: WCAG 2.2 SC 2.3.3 (animation from interactions can be disabled), 
 | Review frame of six notions (alert, decision, evidence, unexplained changes, verdict, merge line) | New | Same for every PR (RC-R13) |
 | Generic decision renderer | New | Draws only what B gives, each part in its register; specialised views only with data and provenance (RC-R15) |
 | Outstanding refusal row | New | "Refused by you · r3 · still owed", independent of the report (RC-R14) |
-| Knowledge place (Documents, Decisions, Diagrams, Graph), diagram with its source | New | Reuses `Knowledge.tsx` reads (RC-K) |
+| Knowledge place (Documents, Decisions, Diagrams, Graph), diagram image or labelled source | New | Reuses `Knowledge.tsx` reads (RC-K); no diagram renderer (XR-10) |
 | Gate panel | Rework of the Merge section | |
 | Document reader (outline, tables, links, source toggle) | Extends `markdown.ts` | |
 | Law reader and editor, one component (three panes) | New | CodeMirror if approved; same rendering in both modes |

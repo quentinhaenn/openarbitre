@@ -48,7 +48,7 @@ Every PR review (#33 `ask=k3`, #476 `ask=k2`, #29 `ask=k4`) shows six notions, i
 
 ## The law surface
 
-Reading and editing are one component: the same colouring, gutter, line numbers, rule ids, diagnostics and guarantee marks, and the same position when switching. After an edit, diagnostics read "stale until checked". **Check (simulated)** stands for `law.check`, **Save (simulated)** for `law.save`; neither exists in the engine yet ([08](../08-contracts.md), A-C5). The prototype layers a transparent text area over the highlighted text, so titles and comments are in mono italic to stay aligned; the product uses one CodeMirror instance (C-AR-5a). At 390 px the toolbar holds Check, Save and Read, and the diagnostics sit under the text.
+Reading and editing are one component: the same colouring, gutter, line numbers, rule ids, diagnostics and guarantee marks, and the same position when switching. After an edit, diagnostics read "stale until checked". **Check (simulated)** stands for `law.check`, **Save (simulated)** for `law.save`; both are A's, in S-A5 PR 1 (RA-G11, RA-G12; [08](../08-contracts.md), A-C5a, A-C5b). The prototype layers a transparent text area over the highlighted text, so titles and comments are in mono italic to stay aligned; the product uses one CodeMirror instance (C-AR-5a). At 390 px the toolbar holds Check, Save and Read, and the diagnostics sit under the text.
 
 ## Degraded scenarios
 
@@ -69,4 +69,4 @@ They are also in the More menu. What each one must make understood is in [09](..
 
 ## What is simulated or not available
 
-Verdicts, checks, saves, rebase, routing and agent events are simulated in the page and say so. Shown as **not available yet**, because the engine does not serve them: document full text in search, a document's history, a graph node's time and revision, relation names on graph neighbours, phase documents of stories kept in the store (ST-197), diagram generation, graph drawing. Ask Anvil appears only as "after the study" in the status line.
+Verdicts, checks, saves, rebase, routing, agent events and the Bench's evaluated rows are simulated in the page and say so; the requirements in [03](../03-requirements.md) govern the product, not these simulations (no evaluator in the MVP: "not evaluable", RC-B2). The diagram `kn=dia:link-states` is drawn for the prototype; in the product a diagram is its labelled source, with a committed image only where one exists beside it (RC-K6, XR-18). Shown as **not available yet**, because the engine does not serve them: document full text in search, a document's history, a graph node's time and revision, relation names on graph neighbours, phase documents of stories kept in the store (ST-197), diagram generation, graph drawing. Ask Anvil appears only as "after the study" in the status line.
