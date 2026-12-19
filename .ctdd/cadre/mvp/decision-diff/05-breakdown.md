@@ -1,6 +1,6 @@
 # B · Framing 5 — Epic and stories
 
-[Architecture](04-architecture.md) · Revision 2.2, **validated by the pilot on 2026-12-19** (see below); revision 2.3 applies the A × B cross-review, its arbitrations to validate [below](#a--b-cross-review-arbitrations-to-validate). Pilot guidance (2026-12-19): do not over-split; one epic and one PR when reviewable. The devil's advocate argued the single PR is not reviewable and validated three PRs on its second pass ([06](06-da-review.md)); AR-11 asks the pilot.
+[Architecture](04-architecture.md) · Revision 2.2, **validated by the pilot on 2026-12-19** (see below); revision 2.3 applies the A × B cross-review, its arbitrations [validated by the pilot on 2026-12-19](#a--b-cross-review-arbitrations). Pilot guidance (2026-12-19): do not over-split; one epic and one PR when reviewable. The devil's advocate argued the single PR is not reviewable and validated three PRs on its second pass ([06](06-da-review.md)); AR-11 asks the pilot.
 
 ## Recommended: one epic, three stories, three PRs
 
@@ -52,11 +52,13 @@ One story, tasks in the order above, and the split rule of revision 1: B.3's tas
 
 2026-12-19, pilot in the framing session, on revision 2.2 (`a07d77b8`): AR-1 to AR-11 approved as recommended, breakdown B.1/B.2/B.3 approved. Two precisions integrated without a new framing iteration: `rejected` removed from the overridable reasons of the gate (AR-2); counterexample added to DA-B21, a rejected decision split into two successors of which one is accepted keeps the rejection on the other (RB-L6, RB-M2). Framing of B is closed subject to the cross-workstream review with A and C. No implementation is launched.
 
-## A × B cross-review: arbitrations to validate
+## A × B cross-review: arbitrations
 
 Review of A at `68760df7` (3.2) and B at `f9129cfa` (2.2), 2026-12-19, detail and verification in [06](06-da-review.md#cross-workstream-review-a--b). Breakdowns unchanged; no new epic. The common document (objections, arbitrations, gate matrix, scenarios AB-01..AB-14) belongs to the general orchestrator; revision 2.3 applies its B side ahead of it.
 
-| Id | Question | Recommendation (reviewer's, taken by B) |
+Validated by the pilot on 2026-12-19, Q-B1..Q-B6 and the gate extension as written below and in the common document.
+
+| Id | Question | Decision |
 |---|---|---|
 | Q-B1 | Cycle gate at merge | Mandatory for every PR attached to a work item; same checks on every Anvil merge path; joint task delivered with B.3 |
 | Q-B2 | Who checks an answering session | A authenticates and checks the chain session → attempt → work item → PR; B records and judges applicability |

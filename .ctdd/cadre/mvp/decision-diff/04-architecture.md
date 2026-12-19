@@ -1,6 +1,6 @@
 # B · Framing 4 — Architecture and shared contracts
 
-[Requirements](03-requirements.md) · Revision 2.3, after three [devil's advocate](06-da-review.md) passes and the [A × B cross-review](06-da-review.md#cross-workstream-review-a--b) (its arbitrations await the pilot). All logic in `anvil-diff` (foundation rule). Joins with memory, agents, PR snapshots and the AI adapter happen in CLI wiring: `anvil-diff` may depend only on `anvil-core`, `anvil-codegraph`, `anvil-ctdd`.
+[Requirements](03-requirements.md) · Revision 2.3, after three [devil's advocate](06-da-review.md) passes and the [A × B cross-review](06-da-review.md#cross-workstream-review-a--b) (arbitrations validated by the pilot on 2026-12-19). All logic in `anvil-diff` (foundation rule). Joins with memory, agents, PR snapshots and the AI adapter happen in CLI wiring: `anvil-diff` may depend only on `anvil-core`, `anvil-codegraph`, `anvil-ctdd`.
 
 ## Pipeline
 
@@ -188,7 +188,7 @@ Log: `REVIEW/<pr>/<decision>/<hlc>`, append-only, actor from the core principal,
 
 **Functions B serves** (CLI wiring, computed at each read): `state(d)`, `open_requests(pr)`, `outstanding_rejections(pr)`, `answer(request, pr, responder, answer)`, `merge_verdict(pr, head)`. A consumes `outstanding_rejections(pr)` directly instead of folding `rejection(d)` over the current report.
 
-## Merge gate (AR-2, extended by the A × B review, to validate)
+## Merge gate (AR-2, extended by the A × B review)
 
 The gate recomputes the comparison key and the context revision (RB-R10), then reads independent dimensions. Today `override_reason` allows "a failed decision summary only" ([prs.rs](../../../../crates/cli/src/wiring/prs.rs) l.189), which covers violated rules and rejected decisions.
 

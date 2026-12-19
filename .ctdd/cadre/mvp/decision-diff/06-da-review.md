@@ -116,4 +116,4 @@ Review of A at `68760df7` (revision 3.2, PR #488) and B at `f9129cfa` (revision 
 | DA-AB06 🟠 | A new report must refresh blockings | B's functions are computed at each read, nothing cached; `report.published` needs no consumer | 04 events |
 | DA-AB07 🟠 | Exit criteria misaligned | B.3: log, verdicts and gate on the common fixtures; Q-B1 delivered with B.3 using S-A1's function; integrated rehearsal joint with A; unchecked `prs.merge` = incomplete MVP exit | 05 B.3 and epic exit |
 
-The arbitrations Q-B1..Q-B6 and the gate extension await the pilot ([05](05-breakdown.md#a--b-cross-review-arbitrations-to-validate)).
+The arbitrations Q-B1..Q-B6 and the gate extension were validated by the pilot on 2026-12-19 ([05](05-breakdown.md#a--b-cross-review-arbitrations)).
