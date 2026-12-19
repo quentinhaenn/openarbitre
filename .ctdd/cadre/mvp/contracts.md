@@ -4,7 +4,7 @@
 
 An index, not a definition. Each contract is defined once, in the source named here; this file says where, who owns it, who consumes it, which story delivers it and what proves the integration. When a source changes, its owner updates the row.
 
-Sources read: A `c3a773aa` (#488), B `ace8d53a` (#486), A × B `766f543f` (#487), C `00c61900` (#489, consolidation in progress). None is on `main` yet; paths are as they will be after merge.
+Sources read: A `c3a773aa` (#488), B `ace8d53a` (#486), A × B `766f543f` (#487), C `00c61900` (#489, consolidation in progress). A and B are on `main` (`76a66ab5`); C's paths resolve once #489 merges.
 
 **Status:** *defined* (normative text exists and the streams agree) · *to define* (a consumer needs it, no source yet) · *disputed* (sources disagree; see the objection).
 

@@ -18,8 +18,8 @@ The product goal is to delegate execution while retaining the ability to underst
 
 | Stream | Breakdown | Approved revision / date / pilot record | Latest revision (not on `main`) | Open | Next action |
 |---|---|---|---|---|---|
-| [A · Cycle](cycle.md) | approved | Revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation) (`68760df7`) | 3.4 `a14819f2` (#488): A × B × C requests applied | — | A × B × C conclusion |
-| [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (`f9129cfa`) | 2.4 `cb9acab5` (#486): A × B × C requests applied | — | A × B × C conclusion |
+| [A · Cycle](cycle.md) | approved | Revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation) (`68760df7`) | 3.4 `a14819f2`, **on `main`** (#488 merged `d903fde7`) | — | A × B × C conclusion |
+| [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (`f9129cfa`) | 2.4 `cb9acab5`, **on `main`** (#486 merged `76a66ab5`) | — | A × B × C conclusion |
 | [C · Workshop](workshop.md) | to_validate | Direction G chosen by the pilot (G3 reference, G1 and G2 variants), 2026-12-19; breakdown not yet approved | round 5 `00c61900` (#489); consolidation in progress | XR-03, 09, 11–14, 16; C-X cases | Consolidated revision, then the A × B × C conclusion |
 | A × B | validated | [cross-review-ab.md](cross-review-ab.md), arbitrations validated 2026-12-19 (`766f543f`) | — | contract task | — |
 | A × B × C | provisional | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | 16 objections | Conclude on C's consolidated revision |
@@ -142,3 +142,4 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-19 | A × B × C | Pilot decided XR-01 (A owns `law.check` and `law.save`, S-A5), XR-09 (Knowledge as a read place in C on existing actions), XR-10 (Mermaid as labelled source). Requests sent to A and B. | A and B apply; C after consolidation. |
 | 2026-12-19 | B | B 2.4 (`cb9acab5`) applies XR-04, 06, 07, 08; orchestrator check found accept missing on stale and rejected decisions, corrected in the same revision. | A × B × C conclusion. |
 | 2026-12-19 | A | A 3.4 (`a14819f2`) applies XR-01 (`law.check` read-only without presence, `law.save` pilot-only, no commit, S-A5 PR 1), XR-02, XR-05; facts rechecked in code. | A × B × C conclusion on C's consolidated revision. |
+| 2026-12-19 | A, B | Pilot asked to merge the validated framings: #488 merged (`d903fde7`), #486 merged (`76a66ab5`), merge commits; #487 rebased on `main`. Launch gate stays closed. | C's consolidated revision, then the A × B × C conclusion on this PR. |
