@@ -53,3 +53,44 @@ The two most consequential findings were re-checked by the framing session: `ame
 > What is the identity of an attempt, and what releases it?
 
 The `rev` of the history entry that put the phase in progress. It is unique because history is append-only, including across `amend`; nothing releases it, a later entry supersedes it. A session record holds an attempt; a launch is owed while no record holds the current one; a session is fenced when it holds another. Holding is ended only by deleting a record whose process is proven absent (lease free and no named entry), never by a timer.
+
+## Second pass (revision 2 at `ce3d6d29`)
+
+Separate Opus session, 2026-12-19, at the pilot's request. Verdict: **revise before approval**. The attempt identity holds against `CH` (entry kinds checked, `log_note` at `CH:323`); RA-T7, RA-S3 and RA-G4 did not, and the contract with B leaned on functions B does not offer in that shape. Revision 3 answers below. The first pass above names stories by their revision-2 labels; from revision 3 they are S-A1..S-A6 (DA-A25).
+
+Two findings re-checked by the framing session: `launch` returns an error when `claude --bg` exited 0 but no reference was found (`claude_code.rs:383-403`), so the session may run; `resume` while in progress needs a session that ran (`ran`, `AC:1456-1458`).
+
+Pilot decisions taken during this pass (2026-12-19): phase closing is a store transition, never a commit (already decided by ST-197); the MVP is one pilot and one device writing a project's store; one pilot on several devices (phone and computer sync) and several pilots (shared server) come later; no exclusion of `.ctdd/` from what a validation binds.
+
+### First-pass objections after revision 2
+
+| Id | Status | Why |
+|---|---|---|
+| A01 | partly | Identity holds; lease order, RA-S3, legacy records were open (A18–A20) |
+| A02 | partly | `released` and terminal refusals were open (A21) |
+| A03 | partly | B's functions are per decision; responder trust (A23); RA-B1 still read `report.published` |
+| A04 | partly | Gap confirmed (`prs.rs:540-575`); the head rule broke normal merges (A17) and needed B's agreement (A22) |
+| A05, A07, A10, A12, A14, A15, A16 | closed | — |
+| A06, A08, A09, A11, A13 | partly | Through A24, A21, the restore drill's reach, A25, the `event` key of `finish(OutsideCycle)` |
+
+### New objections and responses (revision 3)
+
+| Id | Objection | Response | Where |
+|---|---|---|---|
+| DA-A17 | RA-T7 (PR head = last validated head) refuses normal merges: phase closing in `state.json`, merging main into the branch, grouped PRs; no event rebinds a head; a forge merge then `end` gives `ended` | Phase closing is a store transition (ST-197; the `AGENTS.md` line goes in S-A1). A validation binds the **patch identity** of the PR's whole diff (`git patch-id --stable` of `merge-base..head`), unchanged by a merge of main that keeps the change; a conflict resolution needs the pilot's `rebind`, which shows the difference. One work item per PR (AR-A14). `end` after a merge at another patch → `outside_cycle` | 03 §2, §3 RA-T7; 05 AR-A14 |
+| DA-A18 | Lease order unfixed; a `lost` session may still run and act | Lease taken before the reserve write, released after the reference; `lost` counts toward the cap, is adopted when found by name or when it acts, and gives `session_lost` | RA-S1, RA-S2, S diagram |
+| DA-A19 | RA-S3 deletes a session that started (exit 0, no reference) | Delete only on a non-zero exit or a spawn failure; exit 0 without a reference or a timeout → `lost`; G-E3 aligned | RA-S3, 02 G-E3, scenario 18 |
+| DA-A20 | Legacy session records make live work owed again | A legacy record holds the current attempt when its `(phase, round)` matches | 03 §2, 04 §4 |
+| DA-A21 | Terminal refusals have no exit; `resume` needs `ran`; `released` undefined | `extend_cap` on `resume`/`back-*` in W's table; idle = no live record holds the attempt (`ran` dropped); every stored record holds its attempt, `released` included | W table, RA-S1, RA-W5, 04 §6 |
+| DA-A22 | The Cycle dimension is not in B's validated gate; A.1's files lack `prs.rs` | Q-B1 is a precondition; the `prs.merge` row and test are one joint task landing with B.3; S-A1 wires gesture merges and `close_merged` only | RA-T7, RA-B5, 04 §5.4, 05 |
+| DA-A23 | Answering "as the session" is an identity hole; B's functions are per decision | The responder is always the caller's verified principal; the wiring calls B's answer function, no public action takes a responder. The wiring folds B's `state(d)`/`rejection(d)` per PR. Q-B5 asks B to update its `rejected` wording | RA-Q4, RA-Q5, RA-B1, 04 §5 |
+| DA-A24 | RA-G4 locks all Rust tests, none of the TS or proptest tests; base undefined; no tests-first in Light; unmeasured | Locked set = test symbols of the base in the files the change touches; base = start of the code phase's first attempt since the previous phase's last validation; TS, `proptest!` and helpers listed as convention; `no_red_tests` shown when a Light sheet brings no test; measured with RA-G2 before it refuses | RA-G4, RA-G2, AR-A3, AR-A13 |
+| DA-A25 | Conditions added after S-A3; mutual exits of A.6 and B.3; scenarios 6 and 13 split; label collision | RA-W2 now lists every condition; the B.3 round trip is the epic's shared rehearsal, not S-A6's exit; each part of scenarios 6 and 13 named in one exit; stories renamed S-A1..S-A6 with a mapping to the brief's A1–A5 | RA-W2, 05 |
+| DA-A26 | A non-pilot submit now launches automatically, unstated | Stated: same as today's behaviour through the session's submit; in AR-A4 | 03 §2, AR-A4 |
+| DA-A27 | Attempt off by one against `rev`; stale wording in G-E4, G-E5; empty history | Attempt = the value `rev` took when the entry was appended (1-based); empty history → attempt 0, launch owed; 02 aligned | 03 §2, 02 |
+
+### The remaining question, answered
+
+> What exactly does a pilot validation bind: a commit, or a change?
+
+A change: the patch identity of the PR's whole diff against its merge base. The pilot's `rebind` is the only way to accept a different change without a new attempt.

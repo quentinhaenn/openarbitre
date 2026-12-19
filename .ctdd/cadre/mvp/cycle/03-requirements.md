@@ -1,6 +1,6 @@
 # A · Framing 3 — State machines and requirements
 
-[Gaps](02-gaps.md) · Revision 2, after the [devil's advocate](06-da-review.md). Every requirement names its test. "Pure test" = a test of `crates/agents` rules with no store; "wiring test" = `crates/cli` with `SimStore`, the sim launcher and a pinned clock; "live" = ignored test run by hand with a reason and a story id.
+[Gaps](02-gaps.md) · Revision 3, after two [devil's advocate](06-da-review.md) passes. Scope: Anvil is a personal tool in the MVP, **one pilot and one device writing a project's store** (pilot's decision, 2026-12-19); one pilot on several devices (phone and computer sync) and several pilots come later. Every requirement names its test. "Pure test" = a test of `crates/agents` rules with no store; "wiring test" = `crates/cli` with `SimStore`, the sim launcher and a pinned clock; "live" = ignored test run by hand with a reason and a story id.
 
 ## 1. Entities: what the code supports
 
@@ -25,20 +25,22 @@ Every transition of W and K, and the lifecycle part of S, is a pure function `st
 
 | Element | Rule |
 |---|---|
-| Current state | Read under the lock. W's revision is `rev = history.len()`: history is append-only, so `rev` only grows; a transition appends at least one entry (`finish(OutsideCycle)` appends two) |
-| Event | A named input: `submit`, `validate`, `resume`, `back-<p>`, `reopen`, `amend`, `end`, `abandon`, `task.set`… |
+| Current state | Read under the lock. W's revision is `rev = history.len()`: history is append-only, so `rev` only grows; a transition appends at least one entry (`finish(OutsideCycle)` appends two; the last one, `ended`, carries the `event` key) |
+| Event | A named input: `submit`, `validate`, `resume`, `back-<p>`, `reopen`, `amend`, `rebind`, `end`, `abandon`, `task.set`… |
 | Actor and authority | `pilot` (pilot route, presence), `session <id>` (verified token), `system` (reconciler, close at merge). Each event lists the actors it accepts |
 | Expected revision | Pilot events on W: `rev` (the W analogue of `seen.version`, `serve/gate.rs:205-208`), plus the submission digest for `validate`. Session events: the session's own attempt, from its record. System events: the attempt they drive |
 | Preconditions | Pure guards over the record and the facts the wiring passes (sessions, prechecks, prerequisites) |
 | New state | Returned by `step`; never written field by field by the wiring |
 | Refusal | A stable error id and a message; returned, not stored |
 | Effects | Returned as data, executed after the apply, idempotent by key, never undo the transition |
-| Trace | W history entries `{at, kind, phase, by, actor, event, attempt, base?, digest?, warnings?}`; `event` = `<expected rev>:<option>` for pilot events. K writes its own records, never W's history (so tasks never move `rev`). Fields that are not W transitions (`alert`, `review`, `launch_refused`) change without an entry and are never guarded by `rev` |
+| Trace | W history entries `{at, kind, phase, by, actor, event, attempt, head?, patch?, digest?, warnings?}`; `event` = `<expected rev>:<option>` for pilot events. K writes its own records, never W's history (so tasks never move `rev`). Fields that are not W transitions (`alert`, `review`, `launch_refused`) change without an entry and are never guarded by `rev` |
 | Idempotency | A pilot event whose `event` key is already in history returns the recorded outcome with `already: true` and no new entry; any other stale `rev` is refused `rev_stale` with the current state |
 
-**Attempt.** The attempt of the current phase is the `rev` (index) of the latest entry of kind `created`, `validated`, `resumed`, `reopened` or `amended` that left that phase `in_progress`. It is unique for the record's life, including after `amend` (which appends), and is never reused: a later such entry supersedes it. Session records carry `attempt` (new field; `round` stays for display).
+**Attempt.** The attempt of the current phase is the value `rev` took when the latest entry was appended (its 1-based position in history) among the entries of kind `created`, `validated`, `resumed`, `reopened` or `amended` that left that phase `in_progress`. It is unique for the record's life, including after `amend` (which appends), and is never reused: a later such entry supersedes it. A non-pilot phase validated on its submit (`submitted` then `validated`) starts the next phase's attempt, so the next launch is owed with no pilot gesture, as it is today through the session's own submit (AR-A4). A record decoded with an empty history (`CH:735`) has attempt 0, which no session holds, so its launch is owed. Session records carry `attempt` (new field; `round` stays for display). A session record written before this field (legacy) holds the current attempt when its `(phase, round)` equals the current phase and round, and no attempt otherwise, so deployment never makes a live session's work item owed again (DA-A20).
 
-**Atomicity.** `ModuleStore::apply` has no compare-and-set (`crates/core/src/module.rs:140-154`); the global file lock is the atomicity, for one machine and one store writer per project (RA-T6). Long checks (prechecks, tests) run outside the lock against `rev`, then the transition re-checks `rev` under the lock (RA-T5).
+**Patch identity.** A submission records `head` and `patch` = `git patch-id --stable` of `merge-base(target, head)..head`, over the whole diff. It does not change when main is merged into the branch without touching the change, nor on a rebase that keeps it; it changes when a commit changes what the PR brings. Phase closing produces no commit: it is a store transition (ST-197).
+
+**Atomicity.** `ModuleStore::apply` has no compare-and-set (`crates/core/src/module.rs:140-154`); the global file lock is the atomicity, which matches the MVP's scope of one writing device per project (RA-T6). Long checks (prechecks, tests) run outside the lock against `rev`, then the transition re-checks `rev` under the lock (RA-T5).
 
 **Not chosen:** a generic state-machine library, full event sourcing, an outbox table, a timer-based expiry.
 
@@ -52,13 +54,14 @@ stateDiagram-v2
         InProgress --> InProgressNext: submit [non-pilot phase] / p validated, next attempt
         ToValidate --> Validated: validate(rev, submission digest) / next phase, new attempt
         ToValidate --> InProgress: resume(rev, note) / new attempt
-        InProgress --> InProgress: resume(rev) when the attempt's sessions are all ended or lost / new attempt
+        InProgress --> InProgress: resume(rev, extend_cap?) when no live record holds the attempt / new attempt
     }
     ToValidate --> Earlier: back-q(rev, note) / q in progress, later closed, new attempt
     Validated --> Earlier: reopen(q, rev) / same
     P --> P: amend(rev) / replaced phases, new attempt
-    P --> Ended: end [all validated; merged or no PR]
-    P --> OutsideCycle: end [PR merged, not all validated] / alert cycle_bypassed
+    P --> P: rebind(rev, head) [all validated, patch changed] / validated patch moved
+    P --> Ended: end [all validated; merged at the validated patch, or no PR]
+    P --> OutsideCycle: end [PR merged, not all validated or at another patch] / alert cycle_bypassed
     P --> Abandoned: abandon(rev)
 ```
 
@@ -68,12 +71,13 @@ Changes against `CH` today are in **bold**. "New attempt" = the entry appended b
 |---|---|---|---|---|---|---|---|
 | p `in_progress` | `submit` | session | **its attempt is current; not released** | role of p; prechecks pass at head h; **`rev` unchanged since the prechecks** | p `to_validate`, or next `in_progress` if p is not pilot-gated | **`session_fenced`**, **`phase_changed`**, `precheck_failed`, `phase_transition_refused` | **entry carries attempt, h, documents digest**; the session is told it handed over (RA-S6) |
 | p `to_validate` | `validate` | pilot | **`rev`; submission digest shown** | sheet: cycle choice, size (today) | p `validated`, next `in_progress` | **`rev_stale`**, `gesture_changed` (digest) | launch owed (new attempt) |
-| p `to_validate` | `resume` (note) | pilot | **`rev`** | — | p `in_progress` | `rev_stale` | launch owed |
-| p `in_progress` | `resume` (note) | pilot | **`rev`** | every session record of the attempt `ended` or `lost` (today: none live) | p `in_progress` | `phase_transition_refused`, `rev_stale` | launch owed |
-| p `to_validate` | `back-q` (note) | pilot | **`rev`** | q before p | q `in_progress`, later `closed` | `rev_stale` | launch owed; sessions of other attempts fenced |
+| p `to_validate` | `resume` (note, `extend_cap?`) | pilot | **`rev`** | — | p `in_progress` | `rev_stale` | launch owed; `extend_cap` raises the escalation and cycle caps once (today, `AC:1463`) |
+| p `in_progress` | `resume` (note, `extend_cap?`) | pilot | **`rev`** | **no live record holds the current attempt** (today: some session ran and none is live, `AC:1456-1458`; the `ran` condition goes, so a launch refused before any record is resumable) | p `in_progress` | `phase_transition_refused`, `rev_stale` | launch owed; `extend_cap` as above |
+| p `to_validate` | `back-q` (note, `extend_cap?`) | pilot | **`rev`** | q before p | q `in_progress`, later `closed` | `rev_stale` | launch owed; sessions of other attempts fenced |
 | any live | `reopen q` | pilot | **`rev`** | q reached | as `back-q` | `rev_stale` | as `back-q` |
 | any live | `amend` | pilot | **`rev`** | today's rules | today | `rev_stale` | **launch owed** for the first replaced phase |
-| any live | `end` | **pilot or system** | `rev` (pilot) | `end_for` (today) | ended / outside cycle | `chantier_not_ended`, **`not_pilot_action`** for a session | fence all; cleanup stays `settle` |
+| all validated, live | **`rebind`** (head) | pilot | **`rev`**; the diff between the validated patch and the new one shown | PR patch ≠ last validated patch | unchanged phases; entry `rebound` with head and patch | `rev_stale`, `patch_unchanged` | — (a conflict resolution in main's merge is the usual cause) |
+| any live | `end` | **pilot or system** | `rev` (pilot) | `end_for` (today) | ended, or **outside cycle when the PR merged at a patch other than the last validated one** | `chantier_not_ended`, **`not_pilot_action`** for a session | fence all; cleanup stays `settle` |
 | any live | `abandon` | pilot | **`rev`** | — | abandoned | `rev_stale` | fence all |
 | any | `close_merged` | system | branch = last submitter's (today) | gate passes (RA-T7) | ended | `close_not_ready` (warning) | — |
 
@@ -84,8 +88,8 @@ Changes against `CH` today are in **bold**. "New attempt" = the entry appended b
 | RA-T3 | A pilot event whose `event` key is in history returns its outcome with `already: true`, no entry, no effect | Wiring: double `validate` → one entry, one launch |
 | RA-T4 | A session acts on its work item (submit, task, request answer) only while its attempt is current and it is not released; otherwise `session_fenced` | Pure + wiring: the attempt-1 session submits after a `resume` → refused |
 | RA-T5 | Submit is two-step: prechecks outside the lock record `rev` and head; the transition refuses `phase_changed` if `rev` moved; the submission's head is the checked head | Wiring: a `reopen` lands between precheck and transition → refused |
-| RA-T6 | One store writer per project is assumed and written as a `ponytail:` limit | Decision record |
-| RA-T7 | **The cycle gate of a work item also requires the PR head to equal the head of its last validated submission** (`pr_head_not_submitted`). Every Anvil merge path consults it: the gesture merges (`merge_gate_in`, today) and **`prs.merge`, which consults no cycle gate today** (through B's merge gate, §11) | Wiring: push after hand-over → merge refused; `prs.merge` of a work item with an unvalidated phase → refused |
+| RA-T6 | One writing device per project is the MVP's scope; the global lock carries a `ponytail:` naming the upgrade path (one pilot on several devices) | Decision record |
+| RA-T7 | **The cycle gate of a work item also requires the PR's patch identity to equal the patch of its last validated submission or `rebind`** (`pr_patch_changed`, action `rebind`). A work item has one PR (AR-A14). A provides the pure function; A wires it in the gesture merges (`merge_gate_in`) and `close_merged`; **`prs.merge`, which consults no cycle gate today** (`prs.rs:540-575`), gets it through B's merge gate once B agrees (Q-B1, joint task) | Wiring: commit pushed after hand-over → refused; main merged without conflict → accepted; conflict resolved in code → `pr_patch_changed`, `rebind` → accepted; forge merge at another patch then `end` → `outside_cycle` |
 | RA-W1 | The table above is the complete transition table of W; any other pair is refused `phase_transition_refused` | Pure: generated pairs (state × event) against the table |
 | RA-W3 | A launch for the work item is accepted only when the current phase is `in_progress` | Pure: launch while `to_validate` → `phase_waiting` |
 
@@ -99,7 +103,7 @@ stateDiagram-v2
     Owed --> Held: a session record is reserved with the attempt
     Owed --> Refused: launch refused (reason stored on the work item)
     Refused --> Owed: transient reason, retry after backoff
-    Held --> Owed: the record is deleted (launch error, process proven absent)
+    Held --> Owed: the record is deleted (the tool refused to start it)
     Owed --> Superseded: a later entry makes another attempt current
     Held --> [*]
     Superseded --> [*]
@@ -119,14 +123,15 @@ stateDiagram-v2
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Reserved: reserve (record with attempt, launch lease held)
-    Reserved --> Running: tool reference written, lease released
-    Reserved --> [*]: launch error, no named entry found (record deleted, key free)
-    Reserved --> Lost: lease free and no tool reference (launcher died) / named entry stopped if found
+    [*] --> Reserved: lease taken, then record written with attempt
+    Reserved --> Running: tool reference written, then lease released
+    Reserved --> [*]: the tool exited non-zero or could not spawn (record deleted, key free)
+    Reserved --> Lost: started without a reference, timed out, or lease free with no reference
+    Lost --> Running: found by name on a reconcile, or the session acts (adopted)
     Running --> Ended: observed stopped or not found / pilot stop
     Running --> Lost: pilot declares lost (observation unavailable)
+    Lost --> Ended: pilot declares it ended (named entry stopped if found)
     Ended --> Running: resume (same attempt only while it is current)
-    Lost --> Released
     Ended --> Released: end of work item, retire
     Released --> [*]
 ```
@@ -135,11 +140,11 @@ Under `Running`, the observed words (`active`, `waiting_permission`, `inactive`,
 
 | Id | Requirement | Test |
 |---|---|---|
-| RA-S1 | Stored lifecycle: `reserved` (no tool reference), `running`, `ended` (`stopped`, `not_found`), `lost`, `released`. `lost` and `ended` are not live and do not count toward the cap; a `lost` record still holds its attempt | Pure: `live()` table |
-| RA-S2 | The launching process holds a lease (`lease::take`, the `agents.exec.recover` pattern, `agents_exec.rs:386-409`) on the session from `reserve` to `started`. A reserved record whose lease is free is `lost`: no timer | Wiring: process dies after reserve → next reconcile marks `lost`; a slow live launch is never marked |
-| RA-S3 | A launch error looks the named background session up (`LaunchSpec.name`, `claude_code.rs:394-399`): found → stop it; then, if the lookup could run, delete the record (key free, today's `undo`); if the lookup could not run, mark `lost` (key held, pilot decides) | Wiring: sim starts then errors → stop called, record deleted, owed launch retried; lookup fails → `lost` |
+| RA-S1 | Stored lifecycle: `reserved` (no tool reference), `running`, `ended` (`stopped`, `not_found`), `lost` (may be running, unknown), `released`. Every stored record holds its attempt, `released` included; only a deleted record frees it. `reserved`, `running` and `lost` count toward the cap; `reserved` and `running` are live; `lost` is not live but gives `session_lost` (pilot-owned, actions: declare ended, resume) | Pure: `live()` and cap tables |
+| RA-S2 | The launching process takes a lease (`lease::take`, a `flock`, the `agents.exec.recover` pattern, `agents_exec.rs:386-409`) **before** writing the reserved record and releases it **after** writing the tool reference. A reserved record whose lease is free is `lost`: no timer. Within one device a free `flock` means its holder exited (MVP scope, RA-T6) | Wiring: process dies after reserve → next reconcile marks `lost`; a slow live launch is never marked; reconcile between lease and reserve sees no record |
+| RA-S3 | The record is deleted (key free, today's `undo`) only when the tool proves nothing started: it exited non-zero or could not spawn. A launch that exited 0 without a reference (`claude_code.rs:383-403`) or timed out is `lost`, never deleted. Each reconcile looks a `lost` session up by name (`LaunchSpec.name`): found → `running` with its reference. A `lost` session that acts (submit, task, answer) with a valid token is adopted, since acting proves it runs | Wiring: sim exits 0 then lists the session late → `lost`, then adopted on the next reconcile, one session; sim exits 1 → deleted, owed launch retried |
 | RA-S4 | A session is **fenced** when its attempt is not current or its work item is final (derived); fenced sessions are refused every work-item action (RA-T4) | Pure: fenced table |
-| RA-S5 | When the tool list cannot be read for `D_OBSERVE` (5 min), work items show `observation_unavailable since T`; the pilot may declare a running session `lost` (presence, confirmation) | Wiring: failed reads for 5 min → condition; declare lost → `resume` accepted |
+| RA-S5 | When the tool list cannot be read for `D_OBSERVE` (5 min), work items show `observation_unavailable since T`; the pilot may declare a running session `lost`, and a `lost` one ended (presence, confirmation) | Wiring: failed reads for 5 min → condition; declare lost, then ended → `resume` accepted |
 | RA-S6 | An accepted submit queues one closing push to the session ("handed over; stop"); automatic stop of fenced sessions at their next idle is AR-A5 | Wiring: submit → push queued |
 
 ## 6. Machine K — tasks; delivery of B's requests
@@ -161,8 +166,8 @@ Under `Running`, the observed words (`active`, `waiting_permission`, `inactive`,
 | RA-Q1 | `agents/delivery/<request id>` `{work item, delivered_to, attempt, tries, last_error, at}`: the only A record about a request; created when A reads an open request of B for a PR of the work item | Schema; same B request twice → one record |
 | RA-Q2 | A request whose PR maps to no work item is shown `unrouted` | Wiring: PR with no `review` locator |
 | RA-Q3 | Delivery: to the current attempt's live session through the existing push path, up to 5 tries, then `delivery_failed` shown; no live session → it waits, owner pilot, actions "answer yourself" (B's UI) and "resume the work item"; a new session of the work item gets every open request in its launch message, with the tasks whose files intersect the decision's fragments | Wiring: session lost → request still shown; resume → launch message lists it and the task |
-| RA-Q4 | `agents.request.answer {request, event, text \| head}`: A checks the caller is the current attempt's session (RA-T4), then forwards to B's answer action as that session; B enforces idempotency and late answers (RB-L3) | Wiring: fenced session → `session_fenced`; forwarded call recorded by B's fixture |
-| RA-Q5 | `rejection_outstanding` is derived from B's rejection state of the work item's PR (RB-L6): shown while B says outstanding, cleared only when B says cleared. An agent's new attempt never clears it. `back-<phase>` may cite the decision in its note | Wiring with B's state function on fixtures: rejected → stale → withdrawn → still shown |
+| RA-Q4 | `agents.request.answer {request, event, text \| head}`: the responder is the caller's verified principal (session token), never an input. A checks it is the current attempt's session (RA-T4), then calls B's answer function **inside the wiring** (no public action takes a responder); B enforces idempotency and late answers (RB-L3) | Wiring: fenced session → `session_fenced`; a `responder` field in the input → `input_invalid`; forwarded answer recorded by B's fixture with the session as responder |
+| RA-Q5 | `rejection_outstanding` is derived by the wiring folding B's per-decision `rejection(d)` over the decisions of the PR's current report (RB-L6): shown while B says outstanding, cleared only when B says cleared. An agent's new attempt never clears it. `back-<phase>` may cite the decision in its note | Wiring with B's state function on fixtures: rejected → stale → withdrawn → still shown |
 | RA-Q6 | Delivery records survive restarts and are never deleted | Wiring: restart → same records |
 
 ## 7. Work item view and allowed actions (contract with C)
@@ -171,9 +176,9 @@ Under `Running`, the observed words (`active`, `waiting_permission`, `inactive`,
 |---|---|---|
 | RA-C1 | `agents.chantier.show` and `.list` return per work item `blocking: {condition, owner, since, detail}`, `last_transition: {rev, kind, phase, by, at}`, `attempt`, `actions: [{action, label, expects: {rev, digest?}}]`, from one pure function over the record, sessions, delivery records, B's rejection state and prerequisites | Pure: one test per condition row of [04 §6](04-architecture.md#6-contract-with-c-readable-states-and-allowed-actions) |
 | RA-C2 | For the facts the view read, a listed W action sent with its `expects` is accepted unless a named external fact changed since (presence, cap, quota, limit time, liveness), and then it is refused with that fact's id; an unlisted W action is refused. Hand launch, attach and send are outside the view | Wiring: property over generated records; one test per named external fact |
-| RA-W2 | Conditions in priority order: `ended`, `waiting_pilot`, `rejection_outstanding`, `launch_refused`, `launch_pending`, `no_live_session`, `observation_unavailable`, `limit_until`, `request_open`, `prerequisite_open`, `prerequisite_abandoned`, `prerequisite_not_started`, `law_changed_since_plan`, `merged_outside`, `working` | Pure: priority table |
+| RA-W2 | Conditions in priority order: `ended`, `waiting_pilot`, `rejection_outstanding`, `launch_refused`, `launch_pending`, `no_live_session`, `session_lost`, `observation_unavailable`, `limit_until`, `request_open`, `delivery_failed`, `unrouted`, `pr_patch_changed`, `prerequisite_open`, `prerequisite_abandoned`, `prerequisite_not_started`, `law_changed_since_plan`, `merged_outside`, `working` | Pure: priority table |
 | RA-W4 | Prerequisites are checked in `launch_of` (hand and machine launches). Finished = work item `ended` or `outside_cycle`; `abandoned` → `prerequisite_abandoned`; no record → `prerequisite_not_started`; a reopened prerequisite → `prerequisite_open`. Each refuses the next launch of its dependents (`story_blocked`) | Wiring: one test per case |
-| RA-W5 | `no_live_session` (records of the attempt exist, none live), `limit_until <t>`, `launch_refused <id>` are pilot-owned with `resume` among the actions | Wiring: session lost → condition, `resume` listed and accepted |
+| RA-W5 | `no_live_session` (records of the attempt exist, none live), `limit_until <t>`, `launch_refused <id>` are pilot-owned with `resume` among the actions, and `resume` with `extend_cap` when the refusal is `escalation_exhausted` or `cycle_cap_reached` | Wiring: session lost → condition, `resume` listed and accepted |
 | RA-W6 | Nothing owned by the pilot advances without a pilot event: no timeout validates, resumes, ends or declares lost | Pure: no system event accepts these |
 | RA-W7 | A PR whose snapshot reads merged while its work item is live gives `merged_outside`; the action is `end` (ST-197 DA-14 kept) | Wiring: snapshot merged → condition |
 
@@ -185,7 +190,7 @@ Under `Running`, the observed words (`active`, `waiting_permission`, `inactive`,
 | INV-A2 | A pilot-gated phase becomes `validated` only through a pilot event whose `rev` is the record's | RA-T2; law |
 | INV-A4 | Only a non-fenced session changes a phase, task or delivery of its work item | RA-T4, RA-K1 |
 | INV-A5 | No session exit, death or silence changes W or K | Pure: S events have no W effect; law |
-| INV-A6 | For a live work item whose current phase is `in_progress`, exactly one holds: no record holds the attempt (owed launch, or `launch_refused`), a record holds it and is live (working), or records hold it and none is live (`no_live_session`). Each case has a condition; none is "nothing" | Property test over the whole W table, including `amend`, non-pilot phases and `launch_exists` |
+| INV-A6 | For a live work item whose current phase is `in_progress`, exactly one holds: no record holds the attempt (owed launch, or `launch_refused`), a record holds it and is live (working), a `lost` record holds it (`session_lost`), or records hold it and none is live or lost (`no_live_session`). Each case has a condition; none is "nothing" | Property test over the whole W table, including `amend`, non-pilot phases and `launch_exists` |
 | INV-A7 | A delivery record never disappears | RA-Q6 |
 | INV-A8 | An effect runs only while its attempt is current; running it twice changes nothing | RA-E2, RA-E4 |
 | INV-A9 | `rev` only grows; history entries are never rewritten | RA-T1 |
@@ -210,20 +215,20 @@ The record's `decision` field naming the only active `ph-` item is a reported ch
 | 11 | Resource exhausted | Transient refusal retried; terminal waits for the pilot | Wiring |
 | 12 | Provider unavailable | `observation_unavailable` after 5 min; transient launch refusals | Wiring |
 | 13 | Interruption and resume | `resume` → new attempt, old session fenced, open requests in the launch message | Wiring |
-| 14 | HEAD changes after a decision | Next copy starts at the stored submission head; a push after the hand-over cannot merge (RA-T7); a stale `validate` refused | Wiring |
-| 15 | PR merged outside Anvil | `merged_outside`, action `end` | Wiring with a sim PR snapshot |
+| 14 | HEAD changes after a decision | Next copy starts at the stored submission head; a commit pushed after the hand-over cannot merge (RA-T7); main merged without conflict still merges; a stale `validate` refused | Wiring |
+| 15 | PR merged outside Anvil | `merged_outside`, action `end`; at another patch than the validated one, `end` gives `outside_cycle` | Wiring with a sim PR snapshot |
 | 16 | Clarification whose session disappeared | Delivery waits, request shown with owner pilot; delivered to the next session | Wiring |
 | 17 | `amend` re-adds a phase already run | New attempt, launch owed, old sessions fenced (DA-A01) | Pure + wiring |
-| 18 | Launcher process dies between reserve and start | Lease free → `lost`; named entry stopped if found | Wiring |
+| 18 | Launcher process dies between reserve and start, or the tool starts the session but returns no reference | `lost`, never deleted; adopted when found by name; one session only | Wiring |
 
 ## 10. C-TDD guarantees
 
 | Id | Requirement | Test |
 |---|---|---|
 | RA-G1 | Activations count **distinct case keys**, each computed by `rt::case(&input)` (a hash of the input's debug form), never a free string; every `\example` of the `.spec` must be read. The calls live in tests (dev-dependency `anvil-ctdd/rt`). The `agents`, `task`, `document`, `cycle` laws reach their minimum | Engine: 10 identical inputs → `1 of 10`; `law verify` on `main` passes for these domains |
-| RA-G2 | **Measured first:** the cost of running the cited tagged tests and `law verify` for their domains at code submit is measured on one real story. Under the threshold the pilot sets, both refuse (`tests_failed`, `law_blocking`); above it, they stay a listed pre-PR check, shown `convention` in `gates` | The measurement recorded in the story; then a wiring test of the chosen form |
+| RA-G2 | **Measured first:** the cost of running the cited tagged tests and `law verify` for their domains at code submit, and of RA-G4, is measured on one real story. Under the threshold the pilot sets, both refuse (`tests_failed`, `law_blocking`); above it, they stay a listed pre-PR check, shown `convention` in `gates` | The measurement recorded in the story; then a wiring test of the chosen form |
 | RA-G3 | Verdicts are store records keyed `(repo, head, clean tree, law hash, spec hash)`; `law status` and `chantier.show` compute `stale` against the current revision; `law-verdicts.json` goes | Wiring: verify, edit the law → `stale` |
-| RA-G4 | At code submit (outside the lock, with the other prechecks), every Rust test item present at the base of the code phase must be unchanged (sealed by codegraph `body_hash` at the base and checked by `anvil_ctdd::lock::verify`, `lock.rs:125-142`: "a test added since is free"), in both cycles, cited rules or not; `test_changed` refuses. The skeleton lock (Full, cited rules) stays and moves to the store (ST-197 RG-197-11) | Wiring: Light code submit editing an existing test → refused; adding one → accepted |
+| RA-G4 | **Test lock at code submit, both cycles.** The base is the head of the submission that opened the code phase's first attempt since the phase before it was last validated (a `back-code` keeps it; a `back-sheet` or `back-skeleton` then a new validation moves it). Locked set: codegraph test symbols (`is_test`, `#[test]` and `#[cfg(test)]` items) present at the base **in the files the change touches between base and head**; each must keep its `body_hash` (`anvil_ctdd::lock::verify`, `lock.rs:125-142`: "a test added since is free"); `test_changed` refuses. Not covered, shown as convention in `gates`: TypeScript tests, `proptest!` bodies, helpers outside `cfg(test)`. Light enforces "tests first" only when the sheet submission brought tests; a sheet submission that adds none shows `no_red_tests` to the pilot at validation. Enforced or warning after the RA-G2 measurement. The skeleton lock (Full, cited rules) stays and moves to the store (ST-197 RG-197-11) | Wiring: Light code submit editing a test of the base → refused; adding one → accepted; a test the coder added in attempt 1 edited in attempt 2 → accepted; sheet without tests → `no_red_tests` |
 | RA-G5 | Where `law_locked` does not apply (Light; Full before the skeleton seal), the sheet validation records the hashes of the cited domains' `.law`/`.spec`; a difference shows `law_changed_since_plan`: Full refuses code submit until `back-sheet`; Light warns | Wiring |
 | RA-G6 | `chantier.show` returns `gates: [{phase, check, kind: enforced \| warning \| convention, result, revision}]`; conventions listed: DA content, review quality, `ponytail-review`, "wrong case tried", mutation (suspended), and RA-G2's form until decided | Pure: the table equals the checks wired in `check_submit` |
 | RA-G7 | Diagnostics: `{file, range: {start: {line, col}, end?}, code, severity, source: parse \| sort \| model \| resolve \| trace \| verdict \| precheck \| lock, message}`; whole-file findings have `range: null` | Pure: every kind carries a file |
@@ -234,12 +239,12 @@ The record's `decision` field naming the only active `ph-` item is a reported ch
 
 | Id | Requirement | Test |
 |---|---|---|
-| RA-B1 | A reads B's records (open requests, rejection state, `report.published`) through B's state functions, from the hook B integrates in `call.rs` and on each reconcile; no call between `anvil-diff` and `anvil-agents` | Wiring: same B record twice → one delivery; restart → no loss |
-| RA-B2 | A writes `agents/submitted/<work item>.<attempt>` `{phase, head, pr, at}` on each submit | Wiring |
+| RA-B1 | A's wiring reads B's records (open requests, per-decision `state(d)` and `rejection(d)` folded over the PR's current report) through B's functions, from the hook B integrates in `call.rs` and on each reconcile; no call between `anvil-diff` and `anvil-agents` (the fold lives in `crates/cli`) | Wiring: same B record twice → one delivery; restart → no loss |
+| RA-B2 | A writes `agents/submitted/<work item>.<attempt>` `{phase, head, patch, pr, at}` on each submit | Wiring |
 | RA-B3 | PR → work item uses the `review` locator first, then the last submitter's branch (ST-197 D-16) | Wiring |
 | RA-B4 | A exposes `cycle_doc_revision` refs `(story, kind, n, digest)` (RB-E1) | Schema |
-| RA-B5 | A provides the pure cycle-gate function for a PR (RA-T7: phases validated, head = last validated submission); B's merge gate calls it as a "Cycle" dimension, refusal without override | B's gate test with A's function on fixtures |
+| RA-B5 | A provides the pure cycle-gate function for a PR (RA-T7: phases validated, patch = last validated or rebound patch). Its use by B's merge gate as a "Cycle" dimension, refusal without override, is **a precondition to agree with B (Q-B1)**, delivered as a joint task | B's gate test with A's function on fixtures, in the joint task |
 
 ## Out of the MVP
 
-Automatic resume of dead sessions; pilot notifications (C); several writing devices; ST-197 PR 4 (AR-A1); concurrent tasks inside a story and per-task verification (AR-A12); model checking of Rust code; proofs; a general workflow engine.
+Automatic resume of dead sessions; pilot notifications (C); one pilot on several devices (phone and computer sync, planned next); several pilots (shared server); a PR covering several work items (AR-A14); ST-197 PR 4 (AR-A1); concurrent tasks inside a story and per-task verification (AR-A12); model checking of Rust code; proofs; a general workflow engine.

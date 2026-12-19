@@ -1,6 +1,6 @@
 # A · Framing 1 — Audit of the existing cycle
 
-[Brief](../cycle.md) · Revision 2 · Audited on `origin/main` `225e5c23` (2026-12-19) · B read at `d6d627a7` (rev 2.1 of #486; the brief cited `50340734`), then re-read at its pilot-validated revision `f9129cfa` (see §8)
+[Brief](../cycle.md) · Revision 3 · Audited on `origin/main` `225e5c23` (2026-12-19) · B read at `d6d627a7` (rev 2.1 of #486; the brief cited `50340734`), then re-read at its pilot-validated revision `f9129cfa` (see §8)
 
 Evidence tags: **R** read in code at the cited line, **X** executed (command and result given), **I** inferred from several reads, **D** declared in a document only. Line numbers are at `225e5c23`. Paths are relative to the repository root; `AC` = `crates/cli/src/wiring/agents_chantier.rs`, `AS` = `crates/cli/src/wiring/agents_session.rs`, `AE` = `crates/cli/src/wiring/agents_end.rs`, `CH` = `crates/agents/src/chantier.rs`.
 
