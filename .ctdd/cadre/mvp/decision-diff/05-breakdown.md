@@ -1,6 +1,6 @@
 # B · Framing 5 — Epic and stories
 
-[Architecture](04-architecture.md) · Revision 2.1. Pilot guidance (2026-12-19): do not over-split; one epic and one PR when reviewable. The devil's advocate argued the single PR is not reviewable and validated three PRs on its second pass ([06](06-da-review.md)); AR-11 asks the pilot.
+[Architecture](04-architecture.md) · Revision 2.2. Pilot guidance (2026-12-19): do not over-split; one epic and one PR when reviewable. The devil's advocate argued the single PR is not reviewable and validated three PRs on its second pass ([06](06-da-review.md)); AR-11 asks the pilot.
 
 ## Recommended: one epic, three stories, three PRs
 
@@ -36,7 +36,7 @@ One story, tasks in the order above, and the split rule of revision 1: B.3's tas
 | Id | Question | Recommendation | DA v1 → v2 |
 |---|---|---|---|
 | AR-1 | Interpretation by the model to group fragments into decisions? | Yes, with adapter contract, data policy, support levels separating evidence from interpretation | ✅ → ✅ |
-| AR-2 | Gate | The table in [04](04-architecture.md#merge-gate-ar-2): only freshness and an unacknowledged withdrawn rejection refuse without override; everything else overridable with a recorded reason, per reason. Stricter than today on stale, clarification, unaccepted `high`, laws and Full-zone residuals | 🔴 → 🟠 principle validated; context freshness added in 2.1 |
+| AR-2 | Gate | The table in [04](04-architecture.md#merge-gate-ar-2): only freshness and an outstanding human rejection (through stale, withdrawn or inherited) refuse without override; everything else overridable with a recorded reason, per reason. Stricter than today on stale, clarification, unaccepted `high`, laws and Full-zone residuals | 🔴 → 🟠 principle validated; context freshness added in 2.1 |
 | AR-3 | Transcripts | Out of the MVP; reference types stay open | ✅ → ✅ |
 | AR-4 | ST-26 | Close only the labelling task G-3 and T-6/T-7; keep the 40 cases, harness and scorer for the structural analyzer | 🟠 → ✅ |
 | AR-5 | Corpus and thresholds | 8 cases (3 held out, #476 and its variant never held out) + automated counterexamples. Thresholds: important recall ≥ 80 %, review-worthy precision ≥ 70 %, known critical decision missed = 0, critical claim shown as established when inferred = 0, sufficient excerpts ≥ 80 %, logic fragment classed mechanical = 0, unverifiable reference published = 0, fragment accounting exact. Exploratory criteria, not a validated benchmark | 🟠 → ✅ |

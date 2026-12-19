@@ -75,3 +75,15 @@ Verdict: favourable to the breakdown and to starting the framing of A and C; two
 | DA-B18 | The adapter carries more than a call | — | Confinement written as RB-D7, prerequisite in B.2's specs before adapter code; injection fixture | RB-D7, 04 adapter, 05 |
 
 Accepted limit: one changed line can hold two decisions (`admin && amount <= 1000` → `authenticated && amount <= 5000`). Not solved by expression-level granularity in the MVP; covered by the five defences above, measured by a synthetic case (RB-M2); the omission pass and sensitive-construct markers are evaluated in B.2.
+
+## Third pass (revision 2.1 at `d6d627a7`)
+
+Verdict: favourable to B.1/B.2/B.3 and to framing A and C; no new full iteration; three targeted corrections, closed in revision 2.2. Implementation waits for the cross-workstream review.
+
+| Id | Objection | Response | Where |
+|---|---|---|---|
+| DA-B19 | Two equal-content blocks (#478) can swap identity when one is edited | Matching accepted only one to one; an equal-content group whose size changes is unmatched as a whole, so verdicts go stale rather than move | RB-V5, 04 step 1 |
+| DA-B20 | Sorting excerpt texts hides a reordering (`validate; persist` → `persist; validate`) | Excerpts hashed in file order; reordering → `stale` | RB-V1, 04 step 2 |
+| DA-B21 | A rejection can vanish through rejected → stale → withdrawn | Rejection held by the lineage, inherited by ambiguous successors, cleared only by a later human verdict; gate row "Rejections" | RB-L6, 04 review state and gate |
+
+DA-B21 is the point to confront with A (rework and agent revisions) and C (how an outstanding rejection is shown) in the cross-workstream review.

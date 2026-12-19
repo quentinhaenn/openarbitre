@@ -58,7 +58,8 @@ Guarantee  { kind: law|invariant|test, id, revision, scope,
              result: pass|fail|vacuous|missing|drift|respected|weakened|violated
                     |passed|failed|not_run|none }
 Residuals  { fragments: {total, cited, mechanical, uncited}, blocks: {explained, partial, unexplained, mechanical} }
-WithdrawnDecision { id, last_state, reason: change_removed|ambiguous, acknowledged: bool }
+WithdrawnDecision { id, last_state, reason: change_removed|ambiguous, successors: [decision id],
+             outstanding_rejection?: {review, actor, at, reason} }   // survives until a human clears it
 Changed    { fragments_added, fragments_removed, evidence_changed, impact_changed, presented_changed }
 ```
 
@@ -73,7 +74,12 @@ content(b) = sha256(path_old, path_new, old_text, new_text)
 same(p, b)  = same content and same enclosing symbol, and if several: same ordinal and neighbours
 moved(p, b) = not same, but same enclosing symbol and (same old_text or same new_text)
               # `amount <= 1000` → `5000`, then → `50000`: the old side is unchanged → moved
-correspond(d) = for each fragment of d: a unique same/moved block, else unmatched
+candidates(p) = new blocks b with same(p, b), else with moved(p, b)
+match         = pairs (p, b) where p has exactly one candidate b and b is the candidate
+                of exactly one p (bijective); every block of a group of equal-content blocks
+                whose sizes differ between heads is unmatched           # #478: second of two edited
+                                                                        # → both unmatched, never swapped
+correspond(d) = for each fragment of d: its block's match, else unmatched
 
   all fragments of d unmatched and the base side of every former block is no longer changed
                                                 → withdrawn(change_removed)
@@ -83,12 +89,15 @@ correspond(d) = for each fragment of d: a unique same/moved block, else unmatche
   otherwise                                     → same decision, same id
 
 # 2. Changed?  Recomputed from facts and context, never copied from the previous report
-evidence_revision(d) = sha256(sort(
-      [text of each cited fragment and context excerpt]
+evidence_revision(d) = sha256(
+      [(path, side, text) of each cited fragment and context excerpt, in file order]  # order kept:
+                                                                     # validate/persist swapped → differs
+   ++ sort(
    ++ [d.impact.callers, d.impact.tests]                                  # new caller
    ++ [g.kind, g.id, g.revision, g.result, g.scope for g in d.guarantees]
    ++ [importance floor from the zones of d's fragments]                  # zone becomes Full
    ++ [revision of each rationale source d cites or that touches its files]))  # PR body, notes
+   # file order, not line numbers: a line shift keeps the order, a reordering changes it
 
 # 3. Still applicable?
   any block moved, or evidence_revision changed → reinterpret d (new presented text) → review_revision changes
@@ -104,7 +113,9 @@ verdict applies ⇔ review_revision equals the reviewed one; the report records 
 | Same decision, content changed (`n <= 6` → `n < 6`, `5000` → `50000`) | `stale` |
 | Same decision, zone raised to Full, guarantee scope changed, new caller | `stale` |
 | Same decision, a cited or relevant rationale source changed (PR body, note) | `stale` |
-| Correspondence uncertain | New decision, previous one `withdrawn(ambiguous)` |
+| Correspondence uncertain, including equal-content blocks not matched one to one | New decision, previous one `withdrawn(ambiguous)` |
+| Fragments reordered (`validate; persist` → `persist; validate`) | `stale` |
+| Rejected, then changed, then removed | `withdrawn`, rejection outstanding until a human clears it |
 | Change removed (base side no longer changed) | `withdrawn(change_removed)` |
 
 A line shift matches `same`, the evidence text and context are unchanged, so the verdict stays and ranges update.
@@ -118,7 +129,10 @@ state(d, log):
   latest.review_revision != d.review_revision  → stale (Changed computed from the stored snapshot)
   latest = clarification_requested, answered   → to_review (answer attached)
   otherwise                                    → latest.verdict
-withdrawn decisions keep their last state; a withdrawn rejection waits for `acknowledged`.
+rejection(lineage) = the latest human verdict on d or any predecessor is `rejected`
+  it survives stale, withdrawn and ambiguous: successors of an ambiguous decision inherit it,
+  shown as "rejected earlier, re-review"; only a later human verdict on the lineage
+  (accepted, rejected, acknowledged) clears it — never an agent's revision.
 ```
 
 Log: `REVIEW/<pr>/<decision>/<hlc>`, append-only, actor from the core principal, presented snapshot stored with each verdict.
@@ -134,7 +148,7 @@ Log: `REVIEW/<pr>/<decision>/<hlc>`, append-only, actor from the core principal,
 
 ## Merge gate (AR-2)
 
-The gate recomputes the comparison only (RB-R10), then reads independent dimensions. Today `override_reason` allows "a failed decision summary only" ([prs.rs](../../../../crates/cli/src/wiring/prs.rs) l.189), which covers violated rules and rejected decisions.
+The gate recomputes the comparison key and the context revision (RB-R10), then reads independent dimensions. Today `override_reason` allows "a failed decision summary only" ([prs.rs](../../../../crates/cli/src/wiring/prs.rs) l.189), which covers violated rules and rejected decisions.
 
 | Dimension | Refusal, no override | Refusal, override with recorded reason | Warning only |
 |---|---|---|---|
@@ -144,7 +158,7 @@ The gate recomputes the comparison only (RB-R10), then reads independent dimensi
 | Tests | — | `failed` | `not_run` |
 | Analysis | — | report not `complete` for the required profile | — |
 | Human review | — | `rejected` (as today), `stale`, `clarification_requested`, a `high` decision not `accepted` | `normal`/`low` decisions `to_review` |
-| Withdrawn | rejected and not `acknowledged` (acknowledging is one click) | — | — |
+| Rejections | any lineage with an outstanding rejection (stale, withdrawn or inherited by a successor) not cleared by a later human verdict | — | — |
 | Residuals | — | uncited fragments or unaddressed observations in a `Full` zone | elsewhere |
 
 An override is per refusal reason, recorded with the merge. Accepting a decision never changes a guarantee's result.
@@ -199,7 +213,7 @@ Published as JSON fixtures in the first PR (B.1), including two reports on one c
 
 **4. Unavailable:** more than 300 changed files: no `decisions`, no residuals, `reason: change_too_large`.
 
-**5. Stale and withdrawn:** #476 accepted; a new head turns the body into `(1..n)`: `d-subsets` `stale`, `changed.fragments_added/removed` set. A further head that reverts the whole change: `d-subsets` `withdrawn(change_removed)` with `last_state: stale`.
+**5. Stale and withdrawn:** #476 **rejected**; a new head turns the body into `(1..n)`: `d-subsets` `stale`, rejection outstanding; a further head reverts the whole change: `d-subsets` `withdrawn(change_removed)`, `last_state: stale`, `outstanding_rejection` set, the gate waits for a human verdict.
 
 **6. Two decisions in one block** (synthetic, DA-B02): `is_admin` → `is_authenticated` and `lock()` → `read()` in one hunk; the model explains only the lock: block `partial`, the authorization fragment uncited.
 
