@@ -94,3 +94,41 @@ Pilot decisions taken during this pass (2026-12-19): phase closing is a store tr
 > What exactly does a pilot validation bind: a commit, or a change?
 
 A change: the patch identity of the PR's whole diff against its merge base. The pilot's `rebind` is the only way to accept a different change without a new attempt.
+
+## Third pass (revision 3 at `0201ac59`)
+
+Separate Opus session, 2026-12-19, at the pilot's request, final pass. Verdict: **approve with targeted corrections**, no new full pass. Attempt identity, lease order, `lost` instead of delete, responder from the principal and coverage hold; B's `state(d, log)` and `rejection(d)` exist at `f9129cfa` (B 04 l.127-133); adoption by name cannot pick the wrong attempt (`tool_name(&rec.id)`, `AS:1206`). Revision 3.1 applies the corrections below; the pilot approved them in the session.
+
+Re-checked by the framing session: every built-in phase is pilot-gated (`CH:89-102`); `git patch-id` over a diff with context lines moves when main changes a line near the PR's change, and does not with `-U0` (scratch repository: `e54cab87` → `36fde952` with context, `c98c2afd` kept with `-U0`).
+
+### Second-pass objections after revision 3
+
+| Id | Status | Why |
+|---|---|---|
+| A17 | partly → closed in 3.1 | Patch identity adopted; the "merge without conflict" claim and the command fixed by A28 |
+| A18 | partly → closed in 3.1 | `lost` pile-up fixed by A30 |
+| A19, A21, A23, A26, A27 | closed | — |
+| A20 | partly → closed in 3.1 | Legacy mapping cut (A31) |
+| A22 | partly → closed in 3.1 | S-A1's goal and the epic exit fixed by A34 |
+| A24 | partly → closed in 3.1 | Attributes and range fixed by A29 |
+| A25 | partly → closed in 3.1 | Order fixed by A32, S-A5 exit by A36 |
+
+### New objections and corrections (revision 3.1)
+
+| Id | Objection | Correction | Where |
+|---|---|---|---|
+| DA-A28 | Patch-id hashes context lines, so a main edit near the PR's lines moves it; command, target and empty patch unspecified | `git diff -U0 --no-ext-diff --no-textconv --no-renames --binary` from the merge-base with the fetched remote base ref, one diff, `patch-id --stable`; `empty` for an empty diff; claim narrowed to "main changes that do not touch the PR's lines" | 03 §2, RA-T7, AR-A14 |
+| DA-A29 | `body_hash` ignores attributes (`#[ignore]` passes); `cfg(test)` constants unhashed; base..head counts main's merged changes | Attributes enter the hash in S-A5; constants, statics and types listed as convention; the touched files come from the PR's own `-U0` diff | RA-G4, S-A5 exit |
+| DA-A30 | `lost` records of superseded attempts fill the cap unseen; `resume` while `lost` can start a second agent; `lost` on `end`/`abandon` undefined; no `declare-ended` | `session_lost` for any attempt while it counts toward the cap; `resume` needs no live **or lost** record; `end`/`abandon` stop `lost` sessions by name, then `ended`; `declare-ended` in S-A2's contract | RA-S1, W table, 04 §4, §6 |
+| DA-A31 | The legacy `(phase, round)` mapping brings DA-A01 back after an `amend` | Cut: S-A1 deploys with no live session, records without `attempt` hold nothing (nothing to save before users; ST-197 D-14) | 03 §2, 04 §4, S-A1 |
+| DA-A32 | Priority puts `waiting_pilot` above `rejection_outstanding`, though every built-in phase is pilot-gated; `merged_outside` near last; `unrouted` is not per work item; no condition for `outside_cycle`/`abandoned` | New order with conditions the pilot needs while deciding first; lower conditions listed in `detail`; `unrouted` a global list; `ended` has `outside_cycle` and `abandoned` variants | RA-W2, RA-Q2, 04 §6 |
+| DA-A33 | `rebind` becomes a habit; what it shows is unspecified | Context noise removed by A28; `rebind` shows the difference between the two `-U0` diffs and the commits since, each marked merge or ordinary, a fenced session's commit flagged | W table, 04 §6 |
+| DA-A34 | Required gap G-T9 depends on Q-B1; S-A1's goal claims it | S-A1's goal limited to Anvil's gesture merges and close at merge; epic exit: the joint task, or `prs.merge` shown ungated in `gates` | G-T9, 05 |
+| DA-A35 | Grouped PRs' consequence unstated | AR-A14 states it: the grouped stories run as one work item | AR-A14 |
+| DA-A36 | S-A5 PR 1's exit needs laws from S-A1 and S-A4 | Exit split per PR | S-A5 |
+| DA-A37 | `da`/`skeleton` cited as non-pilot phases | Corrected: custom cycles only; every built-in phase is pilot-gated | 03 §2, AR-A4 |
+| DA-A38 | `agents/submitted` repeats W's entries | Cut: B reads submissions from W's history through A's wiring | RA-B2, 04 §5 |
+
+### For the cross-workstream review with B and C
+
+Q-B1 (precondition: the "Cycle" row of B's merge gate, and the `gates` fallback); **Q-B6, new**: A binds the patch and accepts a merge of main, B's Freshness refuses when the head differs from the head shown, so the two must agree on one rule; Q-B2 (who checks the session token on an answer); Q-B3 (who answers from the UI); Q-B4 (`law_verdict` granularity); Q-B5 (B's `rejected` wording). With C: the order of RA-W2, the global `unrouted` list and where `lost` sessions of superseded attempts appear. With B and the pilot: grouped PRs.

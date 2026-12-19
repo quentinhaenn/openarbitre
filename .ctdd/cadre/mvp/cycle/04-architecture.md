@@ -1,6 +1,6 @@
 # A · Framing 4 — Architecture and shared contracts
 
-[Requirements](03-requirements.md) · Revision 3, after two [devil's advocate](06-da-review.md) passes; B read at its validated revision (`f9129cfa`). Scope: one pilot, one device writing a project's store (pilot's decision, 2026-12-19). Smallest change that meets 03 on the existing code. Rules: `CADRAGE.md` (modules depend on the foundation only), `AGENTS.md`, the rebuild decision (contract thawed: each change states itself in its PR, nothing to migrate before users).
+[Requirements](03-requirements.md) · Revision 3.1, after three [devil's advocate](06-da-review.md) passes; B read at its validated revision (`f9129cfa`). Scope: one pilot, one device writing a project's store (pilot's decision, 2026-12-19). Smallest change that meets 03 on the existing code. Rules: `CADRAGE.md` (modules depend on the foundation only), `AGENTS.md`, the rebuild decision (contract thawed: each change states itself in its PR, nothing to migrate before users).
 
 ## 1. Shape
 
@@ -66,13 +66,13 @@ No new crate, no new dependency. `anvil-agents` gains a **dev**-dependency on `a
 | Story | Added | Changed | Removed |
 |---|---|---|---|
 | S-A1 | Error ids `rev_stale`, `session_fenced`, `phase_changed`, `phase_waiting`, `pr_patch_changed`, `patch_unchanged`; output `already`; input `rev` on every pilot event; pilot event `rebind` and entry kind `rebound`; history entry fields `attempt`, `event`, `head`, `patch`, `digest`; session record field `attempt` | `agents.chantier.end` refuses a session caller (`not_pilot_action`); `sheet_digest` folds into `digest`; `launch_exists` keyed by attempt | — |
-| S-A2 | Session word `lost`, condition `session_lost`; `resume` accepted with no session ever run; record field `launch_refused` (`{id, message, at}`) on `agents/chantier`; action `agents.reconcile`; pilot action `agents.session.declare-lost` | `story_blocked` also on machine launches | — |
+| S-A2 | Session word `lost`, condition `session_lost`; pilot action `agents.session.declare-ended` (a `lost` session); `resume` accepted with no session ever run; record field `launch_refused` (`{id, message, at}`) on `agents/chantier`; action `agents.reconcile`; pilot action `agents.session.declare-lost` | `story_blocked` also on machine launches | — |
 | S-A3 | Outputs `blocking`, `last_transition`, `attempt`, `actions` on `chantier.show` and `.list` | — | — |
 | S-A4 | ST-197 PR 1 and PR 2 contract (actions `agents.story.*`, records `story_doc`, `story_task`, `story_plan`, `story_lock`) | — | `repo` inputs, `disagree[]`, `source: repo`, `CodeInput.state_json` |
 | S-A5 | Records `law/verdict/<repo hash>/<domain>` (`head`, `clean`, `law_hash`, `spec_hash`, rows); output `stale`; error ids `test_changed`, `law_changed_since_plan`; warning `no_red_tests`; output `gates`; hit record `hit<TAB>id<TAB>case` | `Diagnostic` shape; `law status` JSON adds `file`, `range`, `source` | `law-verdicts.json` |
-| S-A6 | Records `agents/delivery/<request id>`, `agents/submitted/<work item>.<attempt>`; action `agents.request.answer`; conditions `request_open`, `unrouted`, `delivery_failed`, `rejection_outstanding` | — | — |
+| S-A6 | Records `agents/delivery/<request id>`; action `agents.request.answer`; conditions `request_open`, `delivery_failed`, `rejection_outstanding`; global list `unrouted` on `chantier.list` | — | — |
 
-**Migration.** None: records written before a change are read with defaults. A session record without `attempt` holds the current attempt when its `(phase, round)` equals the current phase and round, else none (fenced), so deploying S-A1 never makes a live session's work item owed again (DA-A20). Missing `launch_refused` = none; missing `patch` on a submission = computed from its `head` when first needed. Stories in flight on `state.json` (ST-190, ST-196) finish by hand (ST-197 D-14).
+**Migration.** None: records written before a change are read with defaults. A session record without `attempt` holds no attempt; S-A1 is deployed with no live session, work in flight finishing by hand (DA-A31). Missing `launch_refused` = none; missing `patch` on a submission = computed from its `head` when first needed. Stories in flight on `state.json` (ST-190, ST-196) finish by hand (ST-197 D-14).
 
 ## 5. Contract with B
 
@@ -91,7 +91,7 @@ B owns every request, answer and rejection, and their state (RB-L1..L6). A owns 
 | `decision.clarified` | Written **by B**. A's `agents.request.answer` takes the responder from the caller's verified token, checks it is the current attempt's session (RA-T4) and calls B's answer function inside the wiring; no public action takes a responder; B decides idempotency and whether the answer still applies (RB-L3) | B's event id | B's rule |
 | `report.published` | Nothing in the MVP; the view does not read it | — | — |
 
-A publishes `agents/submitted/<work item>.<attempt>` `{phase, head, pr, at}` on each submit, so an answer "new head" names its attempt; and exposes cycle documents as `cycle_doc_revision` refs `(story, kind, n, digest)` once S-A4 lands.
+B reads submissions (phase, attempt, head, patch) from W's history through A's wiring, so an answer "new head" names its attempt; and exposes cycle documents as `cycle_doc_revision` refs `(story, kind, n, digest)` once S-A4 lands.
 
 ### 5.3 Assumptions on B (to confirm, not redefined here)
 
@@ -106,6 +106,7 @@ A publishes `agents/submitted/<work item>.<attempt>` `{phase, head, pr, at}` on 
 - **Q-B2.** Does B accept the answer function called from the wiring (A checks the session, B records), or does B want to check the session token itself?
 - **Q-B3.** Who answers a clarification from the UI when a session exists: the pilot only, or any human author (RB-L4)?
 - **Q-B4.** `law_verdict` refs per rule or per domain run (RB-E1)? A proposes per domain run with rule rows.
+- **Q-B6 (new).** Two notions of what a review binds: A binds the patch identity and accepts a merge of main that keeps it; B's Freshness dimension refuses when the head differs from the head shown. After every merge of main B asks for a refresh A does not. Does B's head check follow A's patch identity, or are both kept, with the refresh made cheap?
 - **Q-B5.** B's event table says "`rejected` → A hands the reason to the work item as rework". A now stores nothing: it shows `rejection_outstanding` and the pilot's `back-code` carries the reason. Can B's wording follow?
 
 ## 6. Contract with C: readable states and allowed actions
@@ -121,16 +122,17 @@ Served by `agents.chantier.show` / `.list` (RA-C1). C chooses words and layout. 
 | Launch refused, quota economy | `launch_refused` (transient) | provider | "Waiting for quota (75 % used); retries automatically" | — |
 | Launch refused, escalation exhausted or cycle cap | `launch_refused` (terminal) | pilot | "Coder failed 9 times: decide" | resume with `extend_cap` (`rev`), back-sheet, abandon |
 | Session died | `no_live_session` | pilot | "No agent on the code phase since 11:03" | resume (`rev`), abandon |
-| Launch started without a reference, or declared lost | `session_lost` | pilot | "The coder may still be running (not found since 11:03)" | declare ended, resume after that |
+| Launch started without a reference, or declared lost (any attempt, while it counts toward the cap) | `session_lost` | pilot | "The coder may still be running (not found since 11:03)" | declare ended (stops it by name if found); resume only after that |
 | Limit hit | `limit_until` | provider | "Paused by the provider until 14:00" | resume after 14:00 |
 | Tool list unreadable | `observation_unavailable` | system | "Cannot see agents since 11:20" | declare lost (after 5 min) |
+| A clarification whose PR maps to no work item | global `unrouted` list | pilot | "1 question on a PR Anvil does not follow" | answer yourself (B's UI) |
 | Clarification asked, no session | `request_open` | pilot | "Question on decision d-subsets: no agent to answer" | answer yourself (B's UI), resume |
 | Delivery failed 5 times | `delivery_failed` | pilot | "Could not reach the coder with a question" | resume |
 | Prerequisite reopened / abandoned / not in the store | `prerequisite_open` / `_abandoned` / `_not_started` | `story st-12` / pilot / pilot | "Waits for ST-12 (reopened)" | open ST-12; edit the epic |
 | Law edited after plan (Light, or Full before the skeleton) | `law_changed_since_plan` | pilot | "agents.law changed after you validated the plan" | back-sheet (Full refuses code submit until then; Light warns) |
-| PR changed after validation (conflict resolved when merging main) | `pr_patch_changed` | pilot | "The PR changed since you validated it: review the difference" | rebind (`rev`, shows the diff), back-code |
+| PR changed after validation (conflict resolution when merging main, or a commit from a fenced session, flagged) | `pr_patch_changed` | pilot | "The PR changed since you validated it: review the difference" | rebind (`rev`, shows the difference without context and the commits since), back-code |
 | PR merged on the forge | `merged_outside` | pilot | "Merged outside Anvil" | end (gives `outside_cycle` when merged at another patch) |
-| Ended | `ended` | — | "Ended (merged 12/19)" | settle |
+| Ended, outside cycle or abandoned | `ended` (variant) | — | "Ended (merged 12/19)" / "Merged outside the cycle" / "Abandoned" | settle |
 
 `gates` (RA-G6) lists per phase what is enforced, warned or conventional (including `no_red_tests` and the tests RA-G4 does not cover), with the last result and its revision, so C can show "enforced by Anvil" against "your convention".
 
