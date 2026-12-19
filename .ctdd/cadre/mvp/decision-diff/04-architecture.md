@@ -1,6 +1,6 @@
 # B · Framing 4 — Architecture and shared contracts
 
-[Requirements](03-requirements.md) · Revision 2, after the [devil's advocate](06-da-review.md). All logic in `anvil-diff` (foundation rule). Joins with memory, agents, PR snapshots and the AI adapter happen in CLI wiring: `anvil-diff` may depend only on `anvil-core`, `anvil-codegraph`, `anvil-ctdd`.
+[Requirements](03-requirements.md) · Revision 2.3, after three [devil's advocate](06-da-review.md) passes and the [A × B cross-review](06-da-review.md#cross-workstream-review-a--b) (its arbitrations await the pilot). All logic in `anvil-diff` (foundation rule). Joins with memory, agents, PR snapshots and the AI adapter happen in CLI wiring: `anvil-diff` may depend only on `anvil-core`, `anvil-codegraph`, `anvil-ctdd`.
 
 ## Pipeline
 
@@ -54,9 +54,12 @@ Evidence   { kind: changed|context|spec|test|law|rationale, ref: Ref, path?, sid
              symbol?, role: supports|contradicts|context, claim, support: [Qualification] }
 Ref        { type: git_blob|git_commit|pr_revision|knowledge_revision|cycle_doc_revision
                    |test_run|law_verdict, id, revision }
-Guarantee  { kind: law|invariant|test, id, revision, scope,
+Guarantee  { kind: law|invariant|test, id, source_revision, scope, run?: {ref: Ref, head},
              result: pass|fail|vacuous|missing|drift|respected|weakened|violated
                     |passed|failed|not_run|none }
+             // id: the rule or test; source_revision: what it checks against (test body, law and
+             // spec hash); run: its execution revision; a law_verdict Ref names one domain run,
+             // with one row per rule (Q-B4)
 Residuals  { fragments: {total, cited, mechanical, uncited}, blocks: {explained, partial, unexplained, mechanical} }
 WithdrawnDecision { id, last_state, reason: change_removed|ambiguous, successors: [decision id],
              outstanding_rejection?: {review, actor, at, reason} }   // survives until a human clears it
@@ -69,16 +72,25 @@ Three questions in order (RB-V7): is it the same decision? did its evidence or c
 
 ```text
 content(b) = sha256(path_old, path_new, old_text, new_text)
+anchor(b)  = (base path, base line range of b's old side)
+             or, for a pure addition, (base path, base line it follows)
+             # where the change sits in the base, not what it says (DA-AB01)
+carry(p, b) = anchor(p) mapped from p's base to b's base by line_map over the -U0 diff
+              of the two bases: identity when the base did not move, shifted by a merge of main;
+              unmapped when that diff touches the anchored lines, renames or rewrites the file
 
 # 1. Same decision?  Correspondence of a previous block p to a new block b (RB-V5):
-same(p, b)  = same content and same enclosing symbol, and if several: same ordinal and neighbours
-moved(p, b) = not same, but same enclosing symbol and (same old_text or same new_text)
-              # `amount <= 1000` → `5000`, then → `50000`: the old side is unchanged → moved
+same(p, b)  = same content and carry(p, b) = anchor(b)
+moved(p, b) = not same, carry(p, b) overlaps anchor(b) (or names the same insertion point),
+              same enclosing symbol, and (same old_text or same new_text)
+              # `amount <= 1000` → `5000`, then → `50000`: same anchor, old side unchanged → moved
 candidates(p) = new blocks b with same(p, b), else with moved(p, b)
 match         = pairs (p, b) where p has exactly one candidate b and b is the candidate
-                of exactly one p (bijective); every block of a group of equal-content blocks
-                whose sizes differ between heads is unmatched           # #478: second of two edited
-                                                                        # → both unmatched, never swapped
+                of exactly one p (bijective)
+  # #478, both identical lines edited, then only the second: the first is no longer changed,
+  #   the second keeps its anchor; nothing moves to the other occurrence
+  # DA-AB01, same base, H1 edits l.794, H2 edits l.804 instead (same text, same symbol,
+  #   one block each): anchors differ → no match; the first is withdrawn, the second is new
 correspond(d) = for each fragment of d: its block's match, else unmatched
 
   all fragments of d unmatched and the base side of every former block is no longer changed
@@ -92,11 +104,11 @@ correspond(d) = for each fragment of d: its block's match, else unmatched
 evidence_revision(d) = sha256(
       [(path, side, text) of each cited fragment and context excerpt, in file order]  # order kept:
                                                                      # validate/persist swapped → differs
-   ++ sort(
-   ++ [d.impact.callers, d.impact.tests]                                  # new caller
-   ++ [g.kind, g.id, g.revision, g.result, g.scope for g in d.guarantees]
-   ++ [importance floor from the zones of d's fragments]                  # zone becomes Full
-   ++ [revision of each rationale source d cites or that touches its files]))  # PR body, notes
+   ++ sort([d.impact.callers, d.impact.tests]                             # new caller
+        ++ [g.kind, g.id, g.source_revision, g.scope, g.result for g in d.guarantees]
+           # result = last completed run; a run on a new head with the same result changes nothing
+        ++ [importance floor from the zones of d's fragments]             # zone becomes Full
+        ++ [revision of each rationale source d cites or that touches its files]))  # PR body, notes
    # file order, not line numbers: a line shift keeps the order, a reordering changes it
 
 # 3. Still applicable?
@@ -118,8 +130,23 @@ verdict applies ⇔ review_revision equals the reviewed one; the report records 
 | Rejected, then changed, then removed | `withdrawn`, rejection outstanding until a human clears it |
 | Rejected, split into two successors, one accepted | The other successor still carries the rejection |
 | Change removed (base side no longer changed) | `withdrawn(change_removed)` |
+| Same text, same symbol, moved to another occurrence of an identical line (DA-AB01) | No match: the previous decision `withdrawn(change_removed)` (its rejection outstanding if any), a new decision |
+| Merge of main shifting lines only | Kept, ranges updated |
+| Merge of main editing the anchored base lines | `withdrawn(ambiguous)`, new decision |
+| New head, guarantees not yet run on it | Verdict kept; the gate counts those guarantees `not_run` |
+| New head, a guarantee's result differs | `stale` |
 
-A line shift matches `same`, the evidence text and context are unchanged, so the verdict stays and ranges update.
+A line shift, inside the PR or from a merge of main, carries the anchor: `same`, the evidence text and context are unchanged, so the verdict stays and ranges update.
+
+**Three identities, never merged (DA-AB03).**
+
+| Identity | Question | Key | When the head moves |
+|---|---|---|---|
+| Correspondence (A: the validated change) | Same change, at the same place? | Content and carried anchor (A: its patch, plus the same anchors, proposed) | Kept only when carried exactly; otherwise ambiguous |
+| Review revision | Does what the pilot was shown still justify the verdict? | Evidence revision and presented content | Kept unless the evidence or the content changed |
+| Execution revision | Was the check run on the code being merged? | Head; for laws also law and spec hash | **Every result tied to the old head is out of date** (MVP); reuse across heads only once demonstrated |
+
+`line_map` is one pure function (no I/O), usable by `anvil-diff` and `anvil-agents` from `anvil-core`; its place and the shared fixture AB-04 are fixed by the A × B contract task.
 
 ## Review state
 
@@ -136,32 +163,47 @@ rejection(d) = the latest human verdict on d, else inherited from its predecesso
   (accepted, rejected, acknowledged) clears it — never an agent's revision, never a verdict
   on a sibling: a rejected decision split into two successors, one accepted → the other
   still carries the rejection.
+
+outstanding_rejections(pr) -> known([OutstandingRejection]) | unknown(reason)      # DA-AB02
+  read from the review log and LINEAGE/<pr>, never from the current report:
+  one entry per carrier (the rejected decision, or each successor that inherited it),
+  cleared only by a later human verdict on that carrier
+  an `unavailable` or `partial` report adds no lineage and clears nothing; correspondence is
+  always computed against the last report that has a decision list
+  log or lineage unreadable → unknown: the gate refuses, A shows it
+OutstandingRejection { carrier, rejected: decision id, state: current|stale|withdrawn|inherited,
+                       review: {actor, at, reason, review_revision} }
 ```
 
-Log: `REVIEW/<pr>/<decision>/<hlc>`, append-only, actor from the core principal, presented snapshot stored with each verdict.
+Log: `REVIEW/<pr>/<decision>/<hlc>`, append-only, actor from the core principal, presented snapshot stored with each verdict. Lineage: `LINEAGE/<pr>/<decision>` (successors), written when `CURRENT/<pr>` moves to a report that withdraws the decision.
 
 ## Review events shared with A
 
 | Event | Payload | Rules |
 |---|---|---|
-| `decision.reviewed` | event id, pr, decision, review revision, head, verdict, reason?, actor, at | `rejected` → A hands the reason to the work item as rework |
+| `decision.reviewed` | event id, pr, decision, review revision, head, verdict, reason?, actor, at | `rejected` → A shows `rejection_outstanding` from `outstanding_rejections(pr)` and offers the rework actions; the pilot chooses, nothing relaunches an agent (Q-B5) |
 | `decision.clarification_requested` | event id, **request id**, pr, decision, review revision, question, actor, at | A routes to the work item's session when one exists; the request survives restarts |
-| `decision.clarified` | event id, request id, responder (session id or human actor), answer (text or new head), at | Idempotent on event id. Answer to a non-current revision → history only. No session → any human author answers from the UI |
-| `report.published` | pr, report key, status, profile, counts | C refreshes; A may gate a phase on it |
+| `decision.clarified` | event id, request id, responder (session id or human actor), answer (text or new head), at | Idempotent on event id. A checks the chain session → current attempt → work item → PR and refuses an old attempt or another work item; B's answer function takes the PR A verified and refuses a request of another PR; an answer to a non-current revision → history only. The pilot and authorized human authors may answer at any time, session or not (Q-B3) |
+| `report.published` | pr, report key, status, profile, counts | No consumer needed: A's view and the gate call B's functions at read time and cache nothing (DA-AB06); C refreshes |
 
-## Merge gate (AR-2)
+**Functions B serves** (CLI wiring, computed at each read): `state(d)`, `open_requests(pr)`, `outstanding_rejections(pr)`, `answer(request, pr, responder, answer)`, `merge_verdict(pr, head)`. A consumes `outstanding_rejections(pr)` directly instead of folding `rejection(d)` over the current report.
+
+## Merge gate (AR-2, extended by the A × B review, to validate)
 
 The gate recomputes the comparison key and the context revision (RB-R10), then reads independent dimensions. Today `override_reason` allows "a failed decision summary only" ([prs.rs](../../../../crates/cli/src/wiring/prs.rs) l.189), which covers violated rules and rejected decisions.
 
+**One verdict for every Anvil merge path (DA-AB04).** Today B's verdict is injected only by `serve/gate.rs` (l.472) into `prs.merge`; a `prs.merge` reached another way gets no verdict and `decide` merges (`NotAvailable`, `crates/prs/src/rules.rs` l.137); gesture merges (`agents_pilot.rs` l.320, `agents_exec.rs` l.228) go through `merge_gate_in`, which checks A's cycle only. B.3 moves the computation into one wiring function `merge_verdict(pr, head)`, called by `prs.merge` itself and by `merge_gate_in` when the gesture's PR is tracked; `serve/gate.rs` stops injecting and `prs.merge` drops its `decision_*` inputs (contract change). The function's file joins `scripts/full-paths.toml`. It composes A's cycle gate (Q-B1) with B's dimensions: **the strictest applicable obligation wins**, and an override of a B reason never lifts an A obligation. Merges done on the forge stay outside, detected afterwards by A (`outside_cycle`).
+
 | Dimension | Refusal, no override | Refusal, override with recorded reason | Warning only |
 |---|---|---|---|
-| Freshness | comparison key or context revision (PR body, target branch, required profile, cited source revisions) ≠ the reviewed report's; head ≠ head shown; unreadable. Remedy: refresh the report (deterministic part and step 2–3 checks), never an automatic reinterpretation | — | — |
+| Cycle (A's function, PR attached to a work item) | phases not validated; validated change different or ambiguous; a mandatory check (RA-G2) absent, run on another head, or failed | — | — |
+| Freshness | comparison key or context revision (PR body, target branch, required profile, cited source revisions) ≠ the reviewed report's; head ≠ head shown; no report for the head; unreadable. Remedy: refresh the report (deterministic part and step 2–3 checks), never an automatic reinterpretation | — | — |
 | Invariants | — | `violated` (as today) | `weakened` (as today) |
-| Laws | — | `fail`, `drift`, `vacuous`, `missing` | — |
-| Tests | — | `failed` | `not_run` |
+| Laws (outside A's obligation) | — | `fail`, `drift`, `vacuous`, `missing` | — |
+| Tests (outside A's obligation) | — | `failed` | `not_run`, including a run on another head |
 | Analysis | — | report not `complete` for the required profile | — |
 | Human review | `rejected` (stricter than today: covered by the Rejections row, never overridable) | `stale`, `clarification_requested`, a `high` decision not `accepted` | `normal`/`low` decisions `to_review` |
-| Rejections | any lineage with an outstanding rejection (stale, withdrawn or inherited by a successor) not cleared by a later human verdict | — | — |
+| Rejections | `outstanding_rejections(pr)` not empty (stale, withdrawn or inherited by a successor, not cleared by a later human verdict); or `unknown` | — | — |
 | Residuals | — | uncited fragments or unaddressed observations in a `Full` zone | elsewhere |
 
 An override is per refusal reason, recorded with the merge. Accepting a decision never changes a guarantee's result.
@@ -196,7 +238,7 @@ Published as JSON fixtures in the first PR (B.1), including two reports on one c
       {"kind": "changed", "path": "crates/cli/tests/support/conformance.rs", "side": "new", "range": {"start": 68, "end": 72}, "symbol": "subsets", "role": "supports", "claim": "after", "support": [{"kind": "resolved", "scope": "excerpt"}]},
       {"kind": "context", "path": "crates/cli/tests/conformance.rs", "side": "new", "range": {"start": 192, "end": 192}, "role": "context", "claim": "only caller", "support": [{"kind": "observed", "scope": "code graph callers"}]},
       {"kind": "spec", "path": ".ctdd/stories/ST-04/02_specs.md", "side": "new", "range": {"start": 199, "end": 205}, "role": "contradicts", "claim": "RG-ST04-5.2 item 5 still requires each subset", "support": [{"kind": "observed", "scope": "rule id removed from the code, rule still in the spec"}]}],
-    "guarantees": [{"kind": "test", "id": "subsets_are_each_module_alone", "revision": "2ee6b939", "result": "not_run", "scope": "subset list only, not check 5 itself"}],
+    "guarantees": [{"kind": "test", "id": "subsets_are_each_module_alone", "source_revision": "2ee6b939", "result": "not_run", "scope": "subset list only, not check 5 itself"}],
     "review": {"state": "to_review"} },
    { "id": "d-nextest", "category": "operational", "importance": "normal",
      "after": {"text": "Local checks run cargo nextest; law tests run alone; doctests run separately for anvil-core only.", "basis": "observed", "support": [{"kind": "observed", "scope": "code text"}]},
@@ -214,7 +256,7 @@ Published as JSON fixtures in the first PR (B.1), including two reports on one c
 
 **3. Partial:** profile `enriched` required, adapter offline: `status: partial`, limit `interpret: failed (offline)`, content of example 2.
 
-**4. Unavailable:** more than 300 changed files: no `decisions`, no residuals, `reason: change_too_large`.
+**4. Unavailable:** more than 300 changed files: no `decisions`, no residuals, `reason: change_too_large`. After a rejection on an earlier head, `outstanding_rejections` still lists it and the gate refuses (AB-07).
 
 **5. Stale and withdrawn:** #476 **rejected**; a new head turns the body into `(1..n)`: `d-subsets` `stale`, rejection outstanding; a further head reverts the whole change: `d-subsets` `withdrawn(change_removed)`, `last_state: stale`, `outstanding_rejection` set, the gate waits for a human verdict.
 
@@ -226,6 +268,6 @@ Published as JSON fixtures in the first PR (B.1), including two reports on one c
 |---|---|---|
 | Comparison, report, evidence, revisions, review log, state function | B | `crates/diff` |
 | Pinning inputs, AI adapter, rationale joins, events to agents | B (integrator of `wiring/diff.rs`, `call.rs` injection) | `crates/cli` |
-| Gate table | B, Full zone | `crates/cli/src/serve/gate.rs`, `wiring/prs.rs` override reasons |
+| Gate table, `merge_verdict` for every Anvil merge path | B, Full zone; A's cycle row by the joint task Q-B1 | CLI wiring (new file, Full), `wiring/prs.rs`, `merge_gate_in` call; `serve/gate.rs` stops injecting |
 | Transitions, routing clarification and rework, cycle documents in the store (ST-197) | A | `crates/agents`, agents wiring |
 | Screens, wording ("complete" never as "fully covered"), time and reopen measures | C | `crates/web/ui`; B keeps `review.ts` compiling until C6 |

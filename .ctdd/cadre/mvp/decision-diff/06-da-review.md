@@ -89,3 +89,31 @@ Verdict: favourable to B.1/B.2/B.3 and to framing A and C; no new full iteration
 Pilot precision (2026-12-19, at validation): a rejected decision split into two successors, one accepted, keeps the rejection on the other; `rejected` is never overridable at the gate.
 
 DA-B21 is the point to confront with A (rework and agent revisions) and C (how an outstanding rejection is shown) in the cross-workstream review.
+
+## Cross-workstream review A × B
+
+Review of A at `68760df7` (revision 3.2, PR #488) and B at `f9129cfa` (revision 2.2), same base `225e5c23`, 2026-12-19, by the devil's advocate. Verdict: compatible architecture, breakdowns kept, integration contract to consolidate before development; the common document belongs to the general orchestrator. Revision 2.3 applies the B side; A's documents are A's.
+
+### Verification of the reviewer's facts
+
+| Claim | Checked | Result |
+|---|---|---|
+| A's normalised patch is identical when an edit moves between the two identical assertions of `agents_setup_tests.rs` (l.794, l.804) | Scratch repository from the real file, two heads on one base, A's command | Confirmed: `f7a87e41…` for both heads (the reviewer's hash differs, same equality) |
+| B matches them as the same block | Pinned segmentation of both heads | Confirmed: one block each side, same text, same symbol, so `same` without ordinal or neighbours; no line number in the evidence revision |
+| A's RA-Q5 folds `rejection(d)` over the current report; an `unavailable` report has no decision list | A 03 RA-Q5; B RB-R3, 04 example 4 | Confirmed |
+| `prs.merge` has its own decision path; gesture merges go through `merge_gate_in` | `prs.rs` l.540–575; `agents_pilot.rs` l.320; `agents_exec.rs` l.228; `agents_chantier.rs` l.2010 | Confirmed; `merge_gate_in` checks A's cycle only. Found besides: B's verdict is injected by `serve/gate.rs` l.472 only, and `decide` merges when it gets none (`rules.rs` l.137) |
+| A's contract says `report.published` does nothing in the MVP | A 04 §5.2 | Confirmed |
+
+### Responses
+
+| Id | Objection | Response (B side) | Where |
+|---|---|---|---|
+| DA-AB01 🔴 | A validation or verdict can stay on the wrong occurrence | Correspondence anchored in the base: base line range carried across base moves by a pure `line_map`; an edit moved to another identical occurrence no longer matches; a merge of main that shifts lines still does; anchored lines touched by main → ambiguous. Proposed to A for its validated change: the same anchors next to its patch. Fixture AB-04 shared, kept as a permanent counterexample | RB-V5, RB-M2, 04 step 1 and table |
+| DA-AB02 🔴 | A rejection can vanish from A's view | `outstanding_rejections(pr)` from the log and a stored lineage, never from the current report; `unknown` refuses the merge; A and the gate call the same function | RB-L6, RB-L7, 04 review state, gate |
+| DA-AB03 🔴 | Change validity and guarantee validity are merged | Three identities (correspondence, review revision, execution revision); a result tied to another head counts `not_run`; a re-run with the same result keeps the review revision | RB-G1, RB-V1, 04 three identities, `Guarantee` |
+| DA-AB04 🟠 | Merge paths apply different rules | One `merge_verdict(pr, head)` in the wiring, called by `prs.merge` and by gesture merges on a tracked PR; composition with A's cycle gate; row matrix run on each path | RB-L8, 04 gate, 05 B.3 |
+| DA-AB05 🟠 | Clarification may reach the wrong attempt | A checks session → attempt → work item → PR; B's answer function refuses a request of another PR; an outdated revision is history only; two-story test | RB-L3, 04 events |
+| DA-AB06 🟠 | A new report must refresh blockings | B's functions are computed at each read, nothing cached; `report.published` needs no consumer | 04 events |
+| DA-AB07 🟠 | Exit criteria misaligned | B.3: log, verdicts and gate on the common fixtures; Q-B1 delivered with B.3 using S-A1's function; integrated rehearsal joint with A; unchecked `prs.merge` = incomplete MVP exit | 05 B.3 and epic exit |
+
+The arbitrations Q-B1..Q-B6 and the gate extension await the pilot ([05](05-breakdown.md#a--b-cross-review-arbitrations-to-validate)).
