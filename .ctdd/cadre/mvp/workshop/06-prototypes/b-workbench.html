@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="forge">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anvil · Direction B · Workbench</title>
+<link rel="stylesheet" href="kit.css">
+<style>
+/* Direction B: the workbench. Queue | object frame | inspector. Instrument precision, low ornament. */
+body { height: 100dvh; display: grid; grid-template-rows: 44px 1fr; overflow: hidden }
+header.top { display: flex; align-items: center; gap: 14px; padding: 0 14px; border-bottom: 1px solid var(--rule); background: var(--sidebar) }
+.brand { display: flex; align-items: center; gap: 8px; font: 13px var(--ui); letter-spacing: .14em; text-transform: uppercase; color: var(--logo) }
+.brand .g { width: 20px; height: 20px; color: var(--logo) }
+.crumb { color: var(--text-secondary); font-size: 13px; display: flex; gap: 6px; align-items: center; min-width: 0 }
+.crumb b { color: var(--text) }
+nav.views { display: flex; gap: 2px; margin-left: 12px }
+nav.views button { border: 0; background: none; padding: 6px 10px; border-radius: 5px; cursor: pointer; color: var(--text-secondary); font-size: 13px }
+nav.views button[aria-current=page] { color: var(--text); background: var(--hover); box-shadow: inset 0 -2px 0 var(--hallmark) }
+.presence { margin-left: auto; font-size: 12px; color: var(--text-secondary); display: flex; gap: 6px; align-items: center }
+.presence .dot { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--text-secondary) }
+
+.bench { display: grid; grid-template-columns: 320px minmax(0, 1fr) 320px; min-height: 0 }
+.pane { min-height: 0; overflow: auto }
+.left { border-right: 1px solid var(--rule); background: var(--sidebar) }
+.right { border-left: 1px solid var(--rule); background: var(--sidebar); padding: 14px 16px }
+.center { padding: 0 0 40px }
+
+/* Queue */
+.band { padding: 10px 0 4px }
+.band h2 { margin: 0; padding: 4px 14px 6px; font: 12px var(--ui); color: var(--text-secondary); display: flex; justify-content: space-between; letter-spacing: .04em }
+.band h2 b { color: var(--text); font-weight: 500 }
+.row { display: grid; grid-template-columns: 20px 1fr auto; gap: 2px 8px; padding: 8px 14px; cursor: pointer; border-left: 3px solid transparent; width: 100%; text-align: left; background: none; border-top: 0; border-right: 0; border-bottom: 1px solid var(--rule) }
+.row:hover { background: var(--hover) }
+.row[aria-selected=true] { background: var(--surface); border-left-color: var(--hallmark) }
+.row .kind { grid-row: span 2; color: var(--text-secondary); padding-top: 1px }
+.row .ti { font-size: 13px; line-height: 1.35 }
+.row .age { font-size: 11px; color: var(--text-secondary); white-space: nowrap }
+.row .why { grid-column: 2 / 4; font-size: 12px; color: var(--text-secondary); line-height: 1.35 }
+.row .crit { color: var(--error); font-size: 11px; display: inline-flex; gap: 3px; align-items: center; margin-right: 4px }
+.row.quiet { cursor: default; grid-template-columns: 20px 1fr auto }
+.row.quiet .ti { color: var(--text-secondary) }
+.row .lk { font-size: 11px; color: var(--text-secondary) }
+.drawn { stroke: var(--action); stroke-dasharray: 120; animation: draw .5s ease-out 1 }
+
+/* Object frame */
+.frame-head { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 16px 28px 0; border-bottom: 1px solid var(--rule) }
+.frame-head .path { font-size: 12px; color: var(--text-secondary); display: flex; gap: 6px; align-items: center }
+.frame-head h1 { font: 22px/1.25 var(--read); margin: 6px 0 4px; font-weight: 400 }
+.frame-head .st { font-size: 12px; color: var(--text-secondary); display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 10px }
+.layers { display: flex; gap: 0 }
+.layers button { border: 0; background: none; padding: 8px 14px 9px; cursor: pointer; color: var(--text-secondary); font-size: 13px; border-bottom: 2px solid transparent }
+.layers button[aria-selected=true] { color: var(--text); border-bottom-color: var(--action) }
+.layers kbd { margin-left: 4px }
+.body { padding: 18px 28px; max-width: 900px }
+.body h3 { font: 12px var(--ui); letter-spacing: .05em; color: var(--text-secondary); margin: 20px 0 8px; text-transform: none; display: flex; align-items: center; gap: 8px }
+.body h3::after { content: ''; flex: 1; border-top: 1px solid var(--rule) }
+.gist { display: grid; gap: 10px; font-family: var(--read); font-size: 16px }
+.ba { display: grid; grid-template-columns: 1fr 1fr; gap: 20px }
+.ba .lbl { font-size: 11px; color: var(--text-secondary); margin-bottom: 4px }
+table.tbl { border-collapse: collapse; width: 100%; font-size: 13px }
+.tbl th { text-align: left; font-weight: 400; color: var(--text-secondary); font-size: 12px; padding: 4px 8px; border-bottom: 1px solid var(--rule) }
+.tbl td { padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top }
+.tbl .num { font-family: var(--mono); font-size: 12.5px }
+.out { display: inline-flex; gap: 4px; align-items: center }
+.out.ok { color: var(--success) } .out.no { color: var(--text) }
+.out.diff { box-shadow: inset 0 -2px 0 var(--hallmark) }
+.prov { font-size: 12px; color: var(--text-secondary); display: inline-flex; gap: 4px; align-items: center; white-space: nowrap }
+.ul { margin: 6px 0 0; padding-left: 0; list-style: none; display: grid; gap: 6px }
+.decl { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 10px 12px; border-bottom: 1px solid var(--rule); cursor: pointer }
+.decl:hover { background: var(--hover) }
+.decl[aria-selected=true] { background: var(--surface); box-shadow: inset 3px 0 0 var(--hallmark) }
+.decl .m { font-size: 12px; color: var(--text-secondary) }
+.hdr { border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; display: grid; gap: 4px; font-size: 13px; background: var(--surface) }
+.hdr .caveat { font-size: 12px; color: var(--text-secondary) }
+.verdict { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--rule) }
+.verdict input { flex: 1; min-width: 200px; height: 30px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); padding: 0 8px }
+.said { font-size: 13px; display: inline-flex; gap: 6px; align-items: center }
+
+/* Inspector */
+.right h2 { font: 12px var(--ui); color: var(--text-secondary); margin: 2px 0 10px; letter-spacing: .04em }
+.right section { margin-bottom: 18px }
+.right .hm { white-space: normal; flex-wrap: wrap }
+.btn.primary kbd { color: inherit; border-color: currentColor; opacity: .75 }
+.editor { overflow-x: auto }
+.act { display: grid; gap: 6px }
+.act .btn { justify-content: space-between }
+.chip { display: inline-flex; gap: 6px; align-items: center; font-size: 12px; border: 1px solid var(--border-strong); border-radius: 12px; padding: 2px 8px; background: var(--surface) }
+textarea.say { width: 100%; min-height: 64px; margin-top: 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); padding: 6px 8px; font: 13px var(--ui) }
+.ev { padding: 8px 0; border-bottom: 1px solid var(--rule); font-size: 13px }
+.ev .role { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-secondary) }
+.ev .role.contra { color: var(--attention) }
+.gate li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--rule); font-size: 12.5px }
+.gate { list-style: none; padding: 0; margin: 0 }
+
+/* Editor */
+.editor { font: 13px/1.7 var(--mono); border-top: 1px solid var(--rule) }
+.editor .l { display: grid; grid-template-columns: 34px 40px 1fr; white-space: pre }
+.editor .l.sel { background: color-mix(in srgb, var(--action) 9%, transparent) }
+.editor .gut { display: flex; align-items: center; justify-content: center }
+.editor .gut .stamp { min-width: 0; height: 14px; padding: 0 3px; font-size: 8.5px }
+.editor .n { text-align: right; padding-right: 10px; color: var(--text-secondary) }
+.editor .dg { grid-column: 3; white-space: normal; font: 12px var(--ui); color: var(--error); padding: 2px 0 6px; display: flex; gap: 6px }
+.editor textarea { width: 100%; min-height: 420px; border: 0; background: var(--surface); color: var(--text); font: 13px/1.7 var(--mono); padding: 8px 12px }
+.status { position: sticky; bottom: 0; display: flex; gap: 16px; flex-wrap: wrap; padding: 6px 28px; font-size: 12px; color: var(--text-secondary); background: var(--sidebar); border-top: 1px solid var(--rule) }
+.status .unsaved { color: var(--attention) }
+.meter { height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; margin: 6px 0 2px }
+.meter i { display: block; height: 100% ; background: var(--hallmark) }
+.spec { font: 12px/1.6 var(--mono); white-space: pre-wrap; color: var(--text-secondary); border: 1px dashed var(--border-strong); border-radius: 6px; padding: 8px }
+
+@media (max-width: 1100px) { .bench { grid-template-columns: 280px minmax(0, 1fr) } .right { display: none } }
+@media (max-width: 720px) {
+  body { overflow: auto; height: auto; display: block }
+  header.top { flex-wrap: wrap; height: auto; padding: 8px 12px; gap: 6px }
+  nav.views { margin-left: 0; order: 3; width: 100% }
+  .presence { display: none }
+  .bench { display: block }
+  .pane { overflow: visible }
+  .left { border-right: 0; border-bottom: 1px solid var(--rule) }
+  .frame-head, .body { padding-left: 14px; padding-right: 14px }
+  .ba { grid-template-columns: 1fr }
+  .layers { overflow-x: auto }
+  .layers kbd { display: none }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">__ANVIL__ Anvil</span>
+  <span class="crumb"><b>Atlas</b> · Secure document sharing</span>
+  <nav class="views" aria-label="Places">
+    <button data-v="pilot">Watch</button><button data-v="review">Review</button><button data-v="law">Register</button>
+  </nav>
+  <span class="presence"><span class="dot" aria-hidden="true"></span>Touch ID window closed · <a href="#" onclick="return false">open</a></span>
+</header>
+<div class="bench">
+  <aside class="pane left" id="left" aria-label="Queue"></aside>
+  <main class="pane center" id="center"></main>
+  <aside class="pane right" id="right" aria-label="Inspector"></aside>
+</div>
+<div class="sr" aria-live="polite" id="live"></div>
+<script src="fixtures.js"></script>
+<script src="kit.js"></script>
+<script>
+const A = window.ANVIL, { glyph, esc, stmt, hallmark, lawLine, excerpt } = KIT
+document.querySelector('.brand').innerHTML = glyph('anvil') + 'Anvil'
+const KIND = { decide: ['scale', 'decide'], review: ['lens', 'review'], unblock: ['key', 'unblock'], recheck: ['recheck', 'recheck'] }
+const q = new URLSearchParams(location.search)
+const S = { view: q.get('view') || 'pilot', ask: 'k1', layer: q.get('layer') || 'gist', dec: 'd-subsets', pr: 476, rule: 'REF-01', said: {}, edit: false, text: A.law.proposed.join('\n'), unblocked: false, newAsk: false }
+const $ = (id) => document.getElementById(id)
+const say = (t) => { $('live').textContent = t }
+
+// ---------- Queue (left) ----------
+function queue() {
+  const asks = A.asks.filter((k) => !(S.unblocked && k.id === 'k5'))
+  const row = (k) => `<button class="row ${S.newAsk && k.id === 'k6' ? 'slidein' : ''}" role="option" aria-selected="${S.ask === k.id}" data-ask="${k.id}">
+      <span class="kind">${glyph(KIND[k.kind][0])}</span>
+      <span class="ti">${k.critical ? `<span class="crit">${glyph('bell', 'sm')}critical</span>` : ''}${esc(k.title)}</span><span class="age">${k.age}</span>
+      <span class="why"><span class="sr">${KIND[k.kind][1]}: </span>${esc(k.reason)}${k.blocks.length ? ` · blocks ${k.blocks.length}` : ''}</span></button>`
+  const under = A.underway.concat(S.unblocked ? [{ role: 'coder', item: 'AT-14 Staging bucket', phase: 'Code', last: 'resumed with your answer', ago: 'just now', fresh: true }] : [])
+  return `<div class="band"><h2><span><b>Yours</b> · ${asks.length}</span><span>by consequence</span></h2><div role="listbox" aria-label="Yours">${asks.map(row).join('')}</div></div>
+    <div class="band"><h2><span><b>Waiting on others</b> · ${A.waiting.length}</span></h2>${A.waiting.map((w) => `<div class="row quiet"><span class="kind">${glyph('circle')}</span><span class="ti">${esc(w.title)}</span><span class="age">${w.since}</span><span class="why">waits for ${esc(w.who)}${w.note ? ` · ${esc(w.note)}` : ''}</span></div>`).join('')}</div>
+    <div class="band"><h2><span><b>Under way</b> · ${under.length}</span><span>autonomous</span></h2>${under.map((u) => `<div class="row quiet ${u.fresh ? 'slidein' : ''}"><span class="kind">${u.fresh ? '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path class="drawn" d="M8 0v16" fill="none" stroke-width="2"/></svg>' : glyph('working')}</span><span class="ti" style="color:var(--text)">${esc(u.role)} · ${esc(u.item)}</span><span class="age">${u.ago}</span><span class="why">${esc(u.phase)} · last: ${esc(u.last)}${u.fresh ? ' · <b>unblocked by you, 12:07</b>' : ''}</span></div>`).join('')}</div>
+    <div class="band"><details><summary style="padding:4px 14px;font-size:12px;color:var(--text-secondary);cursor:pointer">Settled today · ${A.settled.length}</summary>${A.settled.map((s) => `<div class="row quiet"><span class="kind">${glyph('check')}</span><span class="ti">${esc(s.title)}</span><span class="age">${s.at}</span><span class="why">${esc(s.how)}</span></div>`).join('')}</details></div>`
+}
+const GROUPS = ['Waiting for your review', 'Yours, open']
+function prList() {
+  return GROUPS.map((g) => `<div class="band"><h2><span><b>${g}</b></span></h2>${A.prs.filter((p) => p.group === g).map((p) => `<button class="row" aria-selected="${S.pr === p.n}" data-pr="${p.n}">
+    <span class="kind">${glyph(p.stale ? 'recheck' : 'lens')}</span><span class="ti">#${p.n} ${esc(p.title)}</span><span class="age">${p.size}</span>
+    <span class="why">${p.partialReport ? 'report partial · interpretation offline' : p.stale ? '1 decision stale since your acceptance' : `${p.decisions} decisions${p.contradicts ? ` · ${p.contradicts} contradicted` : ''}${p.partial ? ' · 2 lines unexplained (Full)' : ''}`} · checks ${p.checks}</span></button>`).join('')}</div>`).join('')
+}
+function ruleList() {
+  const L = A.law
+  return `<div class="band"><h2><span><b>Domains</b></span></h2><div class="row quiet" style="cursor:default"><span class="kind">${glyph('anvil')}</span><span class="ti" style="color:var(--text)">sharing</span><span class="age">Full</span><span class="why">${L.path} · draft</span></div></div>
+   <div class="band"><h2><span><b>Rules of sharing</b> · ${L.rules.length}</span></h2>${L.rules.map((r) => `<button class="row" aria-selected="${S.rule === r.id}" data-rule="${r.id}"><span class="kind" style="padding-top:2px">${hallmark('L', r.id === 'REF-01' ? 'stale' : r.verdict.result).replace(/<span class="w">.*$/, '</span>')}</span>
+   <span class="ti"><span class="mono">${r.id}</span> ${esc(r.title)}</span><span class="age">${r.kind}</span><span class="why">${r.id === 'REF-01' ? 'stale: law changed · was pass 14 of 10' : r.verdict.result === 'vacuous' ? 'unstruck · never exercised (0 of 10)' : `pass · ${r.verdict.act} of ${r.verdict.min} activations`}</span></button>`).join('')}</div>`
+}
+
+// ---------- Object frame (center) ----------
+const LAYERS = [['gist', 'Gist'], ['behaviour', 'Behaviour'], ['grounds', 'Grounds'], ['source', 'Source']]
+const layerBar = () => `<div class="layers" role="tablist" aria-label="Depth">${LAYERS.map(([id, w], i) => `<button role="tab" aria-selected="${S.layer === id}" data-layer="${id}">${w}<kbd>${i + 1}</kbd></button>`).join('')}</div>`
+function benchTable() {
+  const B = A.bench, P = { executed: 'fact', generated: 'fact', entered: 'intent', declared: 'intent' }
+  const o = (v, d) => `<span class="out ${v === 'served' ? 'ok' : 'no'} ${d ? 'diff' : ''}">${glyph(v === 'served' ? 'check' : 'cross', 'sm')}${v}</span>`
+  return `<p class="read" style="margin:0 0 10px">${esc(B.question)}</p>
+   <table class="tbl"><thead><tr><th>At</th><th>Situation</th><th>Current rule</th><th>Proposed</th><th>Where the row comes from</th></tr></thead><tbody>
+   ${B.rows.map((r) => `<tr><td class="num">${r.at}</td><td>${esc(r.what)}</td><td>${o(r.now)}</td><td>${o(r.next, r.now !== r.next)}</td><td><span class="prov">${glyph(r.src === 'entered' ? 'intent' : 'fact', 'sm')}current: ${r.src}</span> <span class="prov">${glyph(r.nextSrc === 'evaluated' ? 'reading' : 'fact', 'sm')}proposed: ${r.nextSrc}</span><div class="soft" style="font-size:12px">${esc(r.note)}</div></td></tr>`).join('')}
+   </tbody></table><p class="soft" style="font-size:12px">An underline marks a changed outcome. <b>generated</b>: boundary example computed by the compiler from the rule · <b>executed</b>: a test ran it · <b>evaluated</b>: computed by the engine on the proposed text (contract A-C7), otherwise “not evaluable” · <b>entered</b>: your value.</p>
+   <h3>Not covered</h3>${B.uncovered.map((u) => stmt({ r: 'unknown', t: u })).join('')}`
+}
+function askFrame() {
+  const k = A.asks.find((x) => x.id === S.ask) || A.asks[0]
+  const head = `<div class="frame-head"><div class="path">${glyph(KIND[k.kind][0], 'sm')} ${KIND[k.kind][1]} · ${esc(k.from)} · ${k.age} ago</div><h1>${esc(k.title)}</h1>
+    <div class="st"><span>${esc(k.reason)}</span></div>${layerBar()}</div>`
+  let body = ''
+  if (S.layer === 'gist') body = `<div class="gist">${k.gist.map(stmt).join('')}</div>${k.blocks.length ? `<h3>Blocks</h3><ul class="ul">${k.blocks.map((b) => `<li>${glyph('chev', 'sm')} ${esc(b)}</li>`).join('')}</ul>` : ''}`
+  if (S.layer === 'behaviour') body = k.id === 'k1' ? benchTable() : `<p class="soft">No behaviour example: this ask is described, not exercised. Open the review to see the decision's situations when B provides them.</p>`
+  if (S.layer === 'grounds') body = k.id === 'k1' ? `<h3>Guarantees on this rule</h3><div class="ul">${A.law.rules.map((r) => `<div>${hallmark('L', r.id === 'REF-01' ? 'stale' : r.verdict.result, r.id === 'REF-01' ? 'was pass · 14 of 10 · f52a19c' : `${r.verdict.act} of ${r.verdict.min} · ${r.verdict.rev}`)} <span class="mono soft">${r.id}</span> ${esc(r.title)}</div>`).join('')}</div>
+     <h3>Rests on</h3>${stmt({ r: 'fact', t: '3 tests tagged REF-01 ran 14 times at f52a19c.', by: 'law verify · 11:40' })}${stmt({ r: 'unknown', t: 'TMP-01 was never exercised: nothing proves links actually expire.' })}` : `<p class="soft">Open the object to read its grounds.</p>`
+  if (S.layer === 'source') body = k.id === 'k1' ? lawEditor(true) : `<p class="soft">Open the review to read the excerpts.</p>`
+  return head + `<div class="body">${body}</div>`
+}
+function prFrame() {
+  if (S.pr === 29) return staleFrame()
+  const R = S.pr === 33 ? A.report33 : A.report476
+  const d = R.decisions.find((x) => x.id === S.dec) || R.decisions[0]
+  const acc = R.accounting
+  const head = `<div class="frame-head"><div class="path">${glyph('lens', 'sm')} Pull request #${R.pr} · ${R.base} → ${R.head}</div><h1>${esc(R.title)}</h1>
+    <div class="hdr"><span>${glyph('check', 'sm')} <b>All analyzers ran</b> · ${R.profile} · ${acc.total} changed lines: ${acc.cited} cited, ${acc.uncited} unexplained${R.zone ? ` · <span style="color:var(--error)">${glyph('bell', 'sm')} unexplained lines in a Full zone</span>` : ''}</span>
+    <span class="caveat">A complete report means the expected analyzers finished. It does not mean every decision was found. <a href="#" onclick="return false">Raw diff <kbd>d</kbd></a></span></div>
+    <div role="listbox" aria-label="Decisions" style="margin-top:10px">${R.decisions.map((x) => `<div class="decl" role="option" tabindex="0" aria-selected="${x.id === d.id}" data-dec="${x.id}"><span>${esc(x.title)}</span><span class="m">${x.importance} · ${x.state.replace('_', ' ')}</span><span class="m">${x.category}${(x.evidence || []).some((e) => e.role === 'contradicts') ? ` · <span style="color:var(--attention)">1 contradicts</span>` : ''}</span></div>`).join('')}
+    ${R.unexplained?.length ? `<div class="decl" data-unexpl="1"><span>${glyph('unknown', 'sm')} Lines no decision explains</span><span class="m">${acc.uncited} lines · Full zone</span></div>` : ''}</div>${layerBar()}</div>`
+  if (S.dec === 'unexpl' && R.unexplained) {
+    const u = R.unexplained[0]
+    return head + `<div class="body">${stmt({ r: 'unknown', t: 'Line 43 changes who may share a document. No decision cites it.' })}${stmt({ r: 'reading', t: 'Any signed-in reader may now share.', by: 'Anvil reads · not established' })}<h3>Excerpt</h3>${excerpt({ path: u.path, side: 'new', range: [41, 44], lines: u.lines })}</div>`
+  }
+  let body = ''
+  if (S.layer === 'gist') body = `<div class="ba"><div><div class="lbl">Before</div>${stmt(d.before)}</div><div><div class="lbl">After</div>${stmt(d.after)}</div></div>
+     <h3>Why</h3>${stmt(d.rationale)}${d.risks.length ? `<h3>Risks</h3>${d.risks.map(stmt).join('')}` : ''}<h3>Unknown</h3>${d.questions.map((t) => stmt({ r: 'unknown', t })).join('')}`
+  if (S.layer === 'behaviour') body = d.id === 'd-subsets' ? `<table class="tbl"><thead><tr><th>Modules in the build</th><th>Runs before</th><th>Runs after</th><th>Combinations no longer checked</th></tr></thead><tbody>${[[3, 7, 3], [6, 63, 6], [8, 36, 8]].map(([n, b, a]) => `<tr><td class="num">${n}</td><td class="num">${b}</td><td class="num">${a}</td><td class="num">${b - a}</td></tr>`).join('')}</tbody></table><p class="soft" style="font-size:12px">${glyph('fact', 'sm')} computed from both versions of <span class="mono">subsets(n)</span>, as the code reads. Not a run.</p>` : `<p class="soft">No behaviour example: this decision is described, not exercised.</p>`
+  if (S.layer === 'grounds') body = `<h3>Guarantees</h3>${d.guarantees.map((g) => `<div>${hallmark(g.kind, g.result, `${g.id === 'none' ? '' : g.id + ' · '}scope: ${g.scope}`)}</div>`).join('')}<h3>Evidence</h3><p class="soft" style="font-size:13px">In the inspector, contradicting evidence first.</p>`
+  if (S.layer === 'source') body = (d.evidence || []).filter((e) => e.path.endsWith('.rs') || e.path.endsWith('.toml')).map((e) => `<p class="soft" style="font-size:12px;margin:14px 0 4px">${e.role} · ${esc(e.claim)}</p>${excerpt(e)}`).join('') || '<p class="soft">No excerpt.</p>'
+  const done = S.said[d.id]
+  const verdict = done ? `<div class="verdict"><span class="said">${hallmark('✓', 'pass', '')}<b>${done}</b> · 12:07 · review revision r-4c1e</span><button class="btn quiet" data-undo="${d.id}">Change</button></div>`
+    : `<div class="verdict" id="vd"><button class="btn" data-verb="accept">Accept <kbd>a</kbd></button><button class="btn risky" data-verb="reject">Reject… <kbd>r</kbd></button><button class="btn" data-verb="ask">Ask a question <kbd>c</kbd></button><span class="soft" style="font-size:12px">Your verdict covers what is shown here, at head ${R.head}.</span></div>`
+  return head + `<div class="body">${body}${verdict}</div>`
+}
+function staleFrame() {
+  const R = A.report29
+  return `<div class="frame-head"><div class="path">${glyph('recheck', 'sm')} Pull request #29 · stale</div><h1>${esc(R.title)}</h1><div class="st"><span>You accepted at ${R.accepted.at} on ${R.accepted.head}. The head is now ${R.now.head}.</span></div></div>
+   <div class="body"><h3>What changed since you accepted</h3><div class="ba"><div><div class="lbl">You accepted</div>${stmt({ r: 'fact', t: R.accepted.text, by: 'presented at ' + R.accepted.head })}</div><div><div class="lbl">Now</div>${stmt({ r: 'fact', t: R.now.text, by: 'observed at ' + R.now.head })}</div></div>
+   <h3>Excerpt</h3>${excerpt({ path: 'src/upload.rs', side: 'new', range: [17, 17], lines: R.lines }, false)}
+   <div class="verdict"><button class="btn">Accept again</button><button class="btn risky">Reject…</button><button class="btn">Ask a question</button></div></div>`
+}
+function lawEditor(embedded) {
+  const L = A.law, lines = S.text.split('\n'), sel = A.law.rules.find((r) => r.id === S.rule)
+  const start = (id) => lines.findIndex((l) => l.includes(id + ' '))
+  const s0 = start(S.rule); let s1 = s0; while (s1 + 1 < lines.length && lines[s1 + 1].trim() !== '') s1++
+  const gut = {}; L.rules.forEach((r) => { const i = start(r.id); if (i >= 0) gut[i] = hallmark('L', r.id === 'REF-01' ? 'stale' : r.verdict.result).replace(/<span class="w">.*$/, '</span>') })
+  const changed = S.text !== A.law.proposed.join('\n')
+  const src = S.edit ? `<textarea aria-label="sharing.law" id="ta">${esc(S.text)}</textarea>`
+    : lines.map((t, i) => { const dg = L.diagnostics.find((x) => x.line === i + 1); return `<div class="l ${i >= s0 && i <= s1 ? 'sel' : ''}"><span class="gut">${gut[i] || ''}</span><span class="n">${i + 1}</span><span>${lawLine(t, dg) || ' '}</span>${dg ? `<span></span><span></span><span class="dg">${glyph('cross', 'sm')} l.${dg.line} c.${dg.col}–${dg.end} · ${dg.code} · ${esc(dg.message)}</span>` : ''}</div>` }).join('')
+  const bar = `<div class="status"><span>Draft of <b>${L.path}</b></span><span>worktree ${L.worktree}</span><span>base ${L.base}</span><span class="${changed || true ? 'unsaved' : ''}">● unsaved</span><span>checked 2 s ago · 1 diagnostic</span><span>${L.lock ? 'locked' : 'skeleton free'}</span></div>`
+  return `${embedded ? '' : ''}<div class="editor">${src}</div>${bar}`
+}
+function lawFrame() {
+  const r = A.law.rules.find((x) => x.id === S.rule)
+  const tools = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0"><button class="btn" data-x="edit">${S.edit ? 'Done editing' : 'Edit'}</button><button class="btn">Check · writes nothing</button><button class="btn primary" data-x="save">Save to ${A.law.worktree}</button><button class="btn quiet">Discard draft</button><button class="btn quiet" data-x="spec">Generated .spec</button></div><p id="savemsg" class="soft" style="font-size:12px;margin:0"></p>`
+  return `<div class="frame-head"><div class="path">${glyph('anvil', 'sm')} Register · sharing · ${A.law.path}</div><h1>${esc(r.proposedWords || r.words)}</h1><div class="st"><span class="mono">${r.id}</span><span>${r.kind}</span><span>${r.proposedWords ? 'proposed revision · authored by spec-writer, 18 Dec' : 'in force'}</span></div>${tools}</div>
+   <div>${S.spec ? `<div class="body"><div class="spec" aria-label="Generated .spec, read only">${esc(A.law.spec.join('\n'))}</div><p class="soft" style="font-size:12px">Generated by the compiler from the law in force. Read only.</p></div>` : ''}${lawEditor(false)}</div>`
+}
+
+// ---------- Inspector (right) ----------
+function inspector() {
+  if (S.view === 'pilot') {
+    const k = A.asks.find((x) => x.id === S.ask)
+    const verbs = { accept: ['Accept the proposal', 'a'], reject: ['Reject…', 'r'], ask: ['Ask spec-writer', 'c'], open: ['Open', 'o'], answer: ['Answer the question', 'a'], redirect: ['Redirect the session', 'r'] }
+    return `<section><h2>WHAT YOU MAY DO</h2><div class="act">${k.actions.map((a) => `<button class="btn ${a === 'accept' || a === 'answer' ? 'primary' : a === 'reject' ? 'risky' : ''}" data-act="${a}">${verbs[a][0]}<kbd>${verbs[a][1]}</kbd></button>`).join('')}</div>
+     <p class="soft" style="font-size:12px">Allowed by the cycle for this ask (A). A decision asks for Touch ID at the button.</p></section>
+     <section><h2>CONTEXT</h2><div class="ul" style="font-size:13px"><div>From <b>${esc(k.from)}</b></div><div>Waiting ${k.age}</div>${k.blocks.map((b) => `<div>${glyph('chev', 'sm')} blocks ${esc(b)}</div>`).join('')}</div></section>
+     <section><h2>TALK TO THE AGENT</h2><span class="chip">${glyph('link', 'sm')} ${k.object.type} ${k.object.id}</span><textarea class="say" placeholder="Ask or redirect, with this reference attached"></textarea><p class="soft" style="font-size:12px">Talking authorises nothing.</p></section>`
+  }
+  if (S.view === 'review') {
+    if (S.pr === 29) return `<section><h2>CHANGED</h2><div class="ul" style="font-size:13px"><div>1 line removed, 1 added</div><div>evidence changed · wording changed</div><div>impact unchanged</div></div></section>`
+    const R = S.pr === 33 ? A.report33 : A.report476, d = R.decisions.find((x) => x.id === S.dec) || R.decisions[0]
+    const ev = [...(d.evidence || [])].sort((a, b) => (a.role === 'contradicts' ? -1 : b.role === 'contradicts' ? 1 : 0))
+    const gate = [['Freshness', 'report matches head', 'ok'], ['Laws', 'no law touched', 'ok'], ['Tests', R.zone ? '1 passed' : '1 not run (warning)', R.zone ? 'ok' : 'warn'], ['Analysis', 'complete', 'ok'], ['Human review', `${R.decisions.filter((x) => !S.said[x.id]).length} to review${R.decisions.some((x) => x.importance === 'high' && !S.said[x.id]) ? ' · 1 high' : ''}`, 'warn'], ['Residuals', R.zone ? '2 lines, Full zone' : 'none', R.zone ? 'no' : 'ok']]
+    return `<section><h2>EVIDENCE · ${ev.length}</h2>${ev.map((e) => `<div class="ev"><div class="role ${e.role === 'contradicts' ? 'contra' : ''}">${e.role}</div><div>${esc(e.claim)}</div><div class="soft" style="font-size:12px">${e.q.map(esc).join(' · ')}</div><div class="mono soft" style="font-size:11.5px">${esc(e.path)} l.${e.range[0]}–${e.range[1]} · ${e.side}</div></div>`).join('') || '<p class="soft">None cited.</p>'}</section>
+      <section><h2>MERGE GATE</h2><ul class="gate">${gate.map(([n, w, s]) => `<li><span>${glyph(s === 'ok' ? 'check' : s === 'no' ? 'cross' : 'circle', 'sm')} ${n}</span><span class="soft">${w}</span></li>`).join('')}</ul>
+      <button class="btn" style="margin-top:10px;width:100%;justify-content:center;height:auto;min-height:30px;padding:6px 10px;white-space:normal" disabled>Merge · ${R.zone ? 'refused: unexplained Full-zone lines' : 'review the high decision first'}</button></section>`
+  }
+  const r = A.law.rules.find((x) => x.id === S.rule), v = r.verdict, stale = r.id === 'REF-01'
+  return `<section><h2>READING</h2><p class="read" style="margin:0">${esc(r.proposedWords || r.words)}</p>${r.proposedWords ? `<p class="soft" style="font-size:13px;margin:6px 0 0"><s>${esc(r.words)}</s> · in force</p>` : ''}<p class="soft" style="font-size:12px">${glyph('fact', 'sm')} generated from the source · title authored</p></section>
+   <section><h2>PROOF</h2>${hallmark('L', stale ? 'stale' : v.result, stale ? 'the law changed since verify' : '')}<div class="meter" aria-hidden="true"><i style="width:${Math.min(100, (v.act / v.min) * 100)}%"></i></div><div class="soft" style="font-size:12px">${v.act} of ${v.min} activations · ${v.tests} tests · ${v.rev} · ${v.at}</div></section>
+   <section><h2>RESOLVES TO</h2><div class="ul mono" style="font-size:11.5px">${r.resolves.map((x) => `<div>${esc(x)}</div>`).join('')}</div></section>
+   <section><h2>CHECKED BY</h2><div class="ul mono" style="font-size:11.5px">${r.checks.map((x) => `<div>${esc(x)}</div>`).join('')}</div></section>
+   <section><h2>BEHAVIOUR</h2><p class="soft" style="font-size:13px">6 situations, 3 outcomes change. <a href="#" data-goto="k1">Open the bench →</a></p></section>`
+}
+
+// ---------- Render and events ----------
+function render() {
+  document.querySelectorAll('nav.views button').forEach((b) => b.setAttribute('aria-current', b.dataset.v === S.view ? 'page' : 'false'))
+  $('left').innerHTML = S.view === 'pilot' ? queue() : S.view === 'review' ? prList() : ruleList()
+  $('center').innerHTML = S.view === 'pilot' ? askFrame() : S.view === 'review' ? prFrame() : lawFrame()
+  $('right').innerHTML = inspector()
+}
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-v],[data-ask],[data-layer],[data-pr],[data-dec],[data-unexpl],[data-rule],[data-verb],[data-undo],[data-x],[data-goto],[data-act]')
+  if (!t) return
+  const d = t.dataset
+  if (d.v) { S.view = d.v; S.layer = 'gist' }
+  if (d.ask) S.ask = d.ask
+  if (d.layer) S.layer = d.layer
+  if (d.pr) { S.pr = +d.pr; S.dec = S.pr === 33 ? 'd-lock' : 'd-subsets'; S.layer = 'gist' }
+  if (d.dec) S.dec = d.dec
+  if (d.unexpl) S.dec = 'unexpl'
+  if (d.rule) S.rule = d.rule
+  if (d.goto) { S.view = 'pilot'; S.ask = d.goto; S.layer = 'behaviour' }
+  if (d.undo) delete S.said[d.undo]
+  if (d.verb === 'accept') { S.said[S.dec] = 'Accepted by you'; say('Decision accepted') }
+  if (d.verb === 'reject' || d.verb === 'ask') {
+    $('vd').innerHTML = `<input maxlength="200" placeholder="${d.verb === 'reject' ? 'Why (one line, 200 characters)' : 'Your question to the agent'}" aria-label="${d.verb === 'reject' ? 'Reason' : 'Question'}"><button class="btn ${d.verb === 'reject' ? 'risky' : 'primary'}" data-verb="${d.verb}-send">${d.verb === 'reject' ? 'Reject' : 'Send'}</button><button class="btn quiet" data-layer="${S.layer}">Cancel</button>`
+    $('vd').querySelector('input').focus(); return
+  }
+  if (d.verb === 'reject-send') S.said[S.dec] = 'Rejected by you'
+  if (d.verb === 'ask-send') S.said[S.dec] = 'Question sent · request q-17 open'
+  if (d.act === 'answer' && S.ask === 'k5') { S.unblocked = true; S.ask = 'k1'; say('coder AT-14 unblocked') }
+  if (d.x === 'edit') { S.edit = !S.edit; if (!S.edit && $('ta')) S.text = $('ta').value }
+  if (d.x === 'spec') S.spec = !S.spec
+  if (d.x === 'save') { $('savemsg').textContent = 'Saving is a pilot write: the Touch ID window opens here, then the file is written to atlas/at-12-grace against base a41c9e0. Nothing goes to main.'; return }
+  if (d.x === 'event') { S.view = 'pilot'; S.unblocked = true; S.ask = 'k1'; say('coder AT-14 unblocked by your answer') }
+  e.preventDefault(); render()
+})
+document.addEventListener('keydown', (e) => {
+  if (e.target.matches('input,textarea')) return
+  const n = { 1: 'gist', 2: 'behaviour', 3: 'grounds', 4: 'source' }[e.key]
+  if (n) { S.layer = n; render(); return }
+  if ((e.key === 'j' || e.key === 'k') && S.view === 'pilot') {
+    const ids = A.asks.filter((k) => !(S.unblocked && k.id === 'k5')).map((k) => k.id), i = ids.indexOf(S.ask)
+    S.ask = ids[Math.max(0, Math.min(ids.length - 1, i + (e.key === 'j' ? 1 : -1)))]; render()
+  }
+  if (e.key === 'a' && S.view === 'review') { S.said[S.dec] = 'Accepted by you'; render() }
+})
+if (q.get('pr')) { S.pr = +q.get('pr'); S.dec = S.pr === 33 ? 'unexpl' : 'd-subsets' }
+render()
+KIT.bar('<button class="btn" data-x="event">Answer the blocked agent</button>')
+</script>
+</body>
+</html>

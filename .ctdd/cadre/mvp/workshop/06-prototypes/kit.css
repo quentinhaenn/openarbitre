@@ -1,0 +1,93 @@
+/* Shared primitives of the prototypes: palette roles from docs/brand/palette.css, registers, hallmarks, motion. */
+html[data-theme=parchment] {
+  color-scheme: light;
+  --bg: #FAF8F4; --surface: #FFFFFF; --sidebar: #F2ECE3; --hover: #F2ECE3; --track: #E2DBD2; --border: #E2DBD2; --border-strong: #C9C3BA;
+  --card-edge: #8C6D3F; --text: #1A222A; --text-secondary: #524C45; --logo: #1A222A; --action: #24476C; --action-hover: #192F47;
+  --focus-ring: #97BBE3; --on-action: #FAF7F0; --nav-active-bg: #DCE9F9; --attention: #8F5A06; --error: #A8121B; --success: #2C6410;
+  --shadow-1: 0 1px 2px rgba(92,74,40,.20),0 3px 8px rgba(92,74,40,.14);
+  --rule: #E2DBD2; --rule-under: #FFFFFF; --hallmark: #8C6D3F; --diff-old: #A8121B14; --diff-new: #2C641014; --glow: #D4AF6A;
+}
+html[data-theme=forge] {
+  color-scheme: dark;
+  --bg: #0D1B2A; --surface: #15263A; --sidebar: #0B1724; --hover: #22344A; --track: #2A3D55; --border: #2A3D55; --border-strong: #444E59;
+  --card-edge: #D4AF6A; --text: #F4F1EA; --text-secondary: #BAC5D2; --logo: #D4AF6A; --action: #97BBE3; --action-hover: #BFD7F2;
+  --focus-ring: #315D8C; --on-action: #0D1B2A; --nav-active-bg: #7A5E2E; --attention: #F0CC85; --error: #F2ABAE; --success: #B8DBA6;
+  --shadow-1: 0 2px 4px rgba(0,4,10,.70),0 4px 10px rgba(0,4,10,.50);
+  --rule: #2A3D55; --rule-under: #08121D; --hallmark: #D4AF6A; --diff-old: #F2ABAE1F; --diff-new: #B8DBA61F; --glow: #F0CC85;
+}
+:root {
+  --ui: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --read: 'Source Serif 4', 'Iowan Old Style', Charter, 'Palatino Linotype', Georgia, serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--ui); font-feature-settings: "tnum", "cv11"; -webkit-font-smoothing: antialiased }
+b, strong { font-weight: 500 }
+a { color: var(--action) }
+button { font: inherit; color: inherit }
+:where(button, a, [tabindex], input, textarea, select):focus-visible { outline: 2px solid var(--action); outline-offset: 2px }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
+.soft { color: var(--text-secondary) }
+.mono { font-family: var(--mono); font-size: 12.5px }
+.read { font-family: var(--read); font-size: 16.5px; line-height: 1.55 }
+.smallcaps { font-family: var(--read); font-variant: small-caps; letter-spacing: .06em; font-size: 13px; color: var(--text-secondary) }
+.engraved { border: 0; height: 3px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--rule-under); margin: 18px 0 }
+.hair { border-top: 1px solid var(--rule) }
+.btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface); cursor: pointer; font-size: 13px }
+.btn:hover { background: var(--hover) }
+.btn.primary { background: var(--action); color: var(--on-action); border-color: var(--action) }
+.btn.primary:hover { background: var(--action-hover) }
+.btn.risky { color: var(--error); border-color: color-mix(in srgb, var(--error) 45%, transparent) }
+.btn.quiet { border-color: transparent; background: transparent; color: var(--action) }
+.btn.quiet:hover { background: var(--hover) }
+kbd { font: 11px var(--mono); border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--text-secondary) }
+.g { width: 16px; height: 16px; flex: none; vertical-align: -3px }
+.g.sm { width: 13px; height: 13px; vertical-align: -2px }
+
+/* Registers: fact, intent, reading, unknown (04, "Facts, intents, readings, unknowns") */
+.stmt { display: flex; gap: 8px; align-items: baseline }
+.stmt .reg { flex: none; display: inline-flex; align-items: center; gap: 4px; font: 11px/1 var(--ui); color: var(--text-secondary); min-width: 84px; white-space: nowrap }
+.stmt.reading .t { font-style: italic }
+.stmt.intent .t::before { content: '“' } .stmt.intent .t::after { content: '”' }
+.stmt .by { display: block; font: 12px var(--ui); color: var(--text-secondary); font-style: normal }
+.stmt.unknown .t { color: var(--text) }
+
+/* Hallmarks: struck, unstruck, broken, tarnished (05, "Glyphs") */
+.hm { display: inline-flex; align-items: center; gap: 6px; font: 12px/1 var(--ui); white-space: nowrap }
+.hm .stamp { display: inline-grid; place-items: center; min-width: 22px; height: 18px; padding: 0 4px; border: 1.5px solid var(--hallmark); border-radius: 5px 5px 9px 9px; font: 600 10px/1 var(--mono); color: var(--text) }
+.hm.unstruck .stamp { border-style: dashed; border-color: var(--border-strong); color: var(--text-secondary) }
+.hm.broken .stamp { border-color: var(--error); color: var(--error); background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--error) 18%, transparent) 5px 6px) }
+.hm.tarnished .stamp { border-color: var(--border-strong); color: var(--text-secondary); border-style: double; border-width: 3px }
+.hm .w { color: var(--text) } .hm .s { color: var(--text-secondary) }
+
+/* Code excerpts */
+.code { font: 12.5px/1.6 var(--mono); background: var(--surface); border: 1px solid var(--rule); border-radius: 6px; overflow: auto }
+.code .ln { display: grid; grid-template-columns: 44px 18px 1fr; white-space: pre }
+.code .n { text-align: right; padding-right: 8px; color: var(--text-secondary); user-select: none }
+.code .sg { color: var(--text-secondary); user-select: none }
+.code .del { background: var(--diff-old) } .code .add { background: var(--diff-new) }
+.code .ctx .tx { color: var(--text-secondary) }
+.code .hit { box-shadow: inset 3px 0 0 var(--hallmark) }
+.code .more { display: block; width: 100%; text-align: left; padding: 2px 62px; border: 0; background: var(--hover); color: var(--action); font: 11.5px var(--ui); cursor: pointer }
+.code .head { padding: 6px 10px; border-bottom: 1px solid var(--rule); font: 12px var(--ui); color: var(--text-secondary); display: flex; gap: 8px; justify-content: space-between }
+
+/* .law tokens */
+.k { color: var(--action) } .id { color: var(--hallmark); font-weight: 600 } .ti { color: var(--text) } .tm { color: var(--text) } .op { color: var(--text-secondary) } .cm { color: var(--text-secondary); font-style: italic } .lt { color: var(--success) }
+html[data-theme=parchment] .id { color: #6D4F20 }
+.squig { text-decoration: underline wavy var(--error); text-underline-offset: 3px }
+
+/* Motion catalogue (05). Still equivalents are in the markup; html.no-anim and reduced motion stop everything. */
+@keyframes quench { 0% { box-shadow: 0 0 0 3px var(--glow); background: color-mix(in srgb, var(--glow) 35%, transparent) } 100% { box-shadow: 0 0 0 0 transparent; background: transparent } }
+@keyframes strike { 0% { transform: scale(1.18) } 70% { transform: scale(.97) } 100% { transform: scale(1) } }
+@keyframes slidein { from { transform: translateY(-6px); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes draw { from { stroke-dashoffset: 120 } to { stroke-dashoffset: 0 } }
+.quench { animation: quench .7s ease-out 1 }
+.strike .stamp { animation: strike .35s ease-out 1 }
+.slidein { animation: slidein .18s ease-out 1 }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
+html.no-anim *, html.no-anim *::before, html.no-anim *::after { animation: none !important; transition: none !important }
+
+/* Prototype chrome: switches common to the three directions */
+.proto-bar { position: fixed; right: 12px; bottom: 12px; z-index: 50; display: flex; gap: 6px; padding: 6px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-1); font-size: 12px; align-items: center }
+.proto-bar .btn { height: 26px; padding: 0 8px; font-size: 12px }
+.proto-note { font-size: 11px; color: var(--text-secondary); padding: 0 4px }
