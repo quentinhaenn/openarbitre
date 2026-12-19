@@ -1,6 +1,6 @@
 # B · Framing 4 — Architecture and shared contracts
 
-[Requirements](03-requirements.md) · Revision 2.3, after three [devil's advocate](06-da-review.md) passes and the [A × B cross-review](06-da-review.md#cross-workstream-review-a--b) (arbitrations validated by the pilot on 2026-12-19). All logic in `anvil-diff` (foundation rule). Joins with memory, agents, PR snapshots and the AI adapter happen in CLI wiring: `anvil-diff` may depend only on `anvil-core`, `anvil-codegraph`, `anvil-ctdd`.
+[Requirements](03-requirements.md) · Revision 2.4 (A × B × C requests applied, pending the A × B × C conclusion), after three [devil's advocate](06-da-review.md) passes and the [A × B cross-review](06-da-review.md#cross-workstream-review-a--b) (arbitrations validated by the pilot on 2026-12-19). All logic in `anvil-diff` (foundation rule). Joins with memory, agents, PR snapshots and the AI adapter happen in CLI wiring: `anvil-diff` may depend only on `anvil-core`, `anvil-codegraph`, `anvil-ctdd`.
 
 ## Pipeline
 
@@ -182,11 +182,39 @@ Log: `REVIEW/<pr>/<decision>/<hlc>`, append-only, actor from the core principal,
 | Event | Payload | Rules |
 |---|---|---|
 | `decision.reviewed` | event id, pr, decision, review revision, head, verdict, reason?, actor, at | `rejected` → A shows `rejection_outstanding` from `outstanding_rejections(pr)` and offers the rework actions; the pilot chooses, nothing relaunches an agent (Q-B5) |
-| `decision.clarification_requested` | event id, **request id**, pr, decision, review revision, question, actor, at | A routes to the work item's session when one exists; the request survives restarts |
-| `decision.clarified` | event id, request id, responder (session id or human actor), answer (text or new head), at | Idempotent on event id. A checks the chain session → current attempt → work item → PR and refuses an old attempt or another work item; B's answer function takes the PR A verified and refuses a request of another PR; an answer to a non-current revision → history only. The pilot and authorized human authors may answer at any time, session or not (Q-B3) |
+| `decision.clarification_requested` | event id, **request id**, pr, **target**, question, actor, at; target = `{decision, review_revision}` or `{report, block, lines}` (fragment set, XR-04) | A routes to the work item's session when one exists; the request survives restarts. Event names kept: A's wiring does not change, and `decision` stays the general name of the review unit; only the payload gains `target` |
+| `decision.clarified` | event id, request id, responder (session id or human actor), answer (text or new head), at | Idempotent on event id. A checks the chain session → current attempt → work item → PR and refuses an old attempt or another work item; B's answer function takes the PR A verified and refuses a request of another PR; an answer to a request whose target is no longer applicable → history only (decision: review revision not current; fragment set: no fragment still corresponds to a changed fragment, by RB-V5). The pilot and authorized human authors may answer at any time, session or not (Q-B3) |
 | `report.published` | pr, report key, status, profile, counts | No consumer needed: A's view and the gate call B's functions at read time and cache nothing (DA-AB06); C refreshes |
 
-**Functions B serves** (CLI wiring, computed at each read): `state(d)`, `open_requests(pr)`, `outstanding_rejections(pr)`, `answer(request, pr, responder, answer)`, `merge_verdict(pr, head)`. A consumes `outstanding_rejections(pr)` directly instead of folding `rejection(d)` over the current report.
+**Functions B serves** (CLI wiring, computed at each read): `state(d)`, `open_requests(pr)`, `outstanding_rejections(pr)`, `answer(request, pr, responder, answer)`, `merge_verdict(pr, head)`, `review_summary(pr)`, `allowed_actions(pr, head, target)`, and the reads `diff.excerpt`, `diff.snapshot`, `diff.version` (see below). A consumes `outstanding_rejections(pr)` directly instead of folding `rejection(d)` over the current report.
+
+**Request target and applicability (XR-04).** A fragment-set request names a report key, a block occurrence and line numbers (fragment ids). Applicability is computed against `CURRENT/<pr>` by the block correspondence of RB-V5: the request applies while at least one targeted fragment's block has a match whose fragments are still changed; otherwise it is history only. It never produces a decision and never changes a block state; an answer is not a decision (S2-V2).
+
+**`review_summary(pr)`** (XR-06, RB-L9), for every open PR, computed at read time, nothing cached, no ordering:
+
+```text
+ReviewSummary { pr, head, report: {status, profile, fresh},
+                decisions: {to_review: [{id, importance}], stale: [{id, importance}]},
+                lines: {full_zone: {unexplained, partial}, other: {unexplained, partial}},   # changed lines
+                outstanding_rejections: known([..]) | unknown, open_requests: [request id + target] }
+```
+
+**Allowed actions** (XR-07, RB-L10), served from B's state, with the input schema:
+
+```text
+allowed_actions(pr, head, target) -> [Action { kind: accept|reject|ask|acknowledge, input }]
+target = decision id | fragment set
+none at all when the submitted head or review revision is not current (RB-L5)
+decision: to_review → accept, reject, ask        clarification_requested → ask answered → accept, reject, ask
+          stale → reject, ask (re-review shows the new snapshot first)    accepted → reject, ask
+          rejected → ask                          withdrawn + outstanding rejection → acknowledge
+unexplained or partial line: ask only             # no accept, no reject: nothing to carry a verdict
+input: reject {reason: 1..200 chars, no control character}, ask {question}, acknowledge {}, accept {}
+```
+
+`stale` accept is absent because the verdict would apply to a revision the pilot has not seen; C's controls come from this list only. "Ask for a correction" and "send back" are A's actions.
+
+**Reads for C (XR-08, B.1 and B.3).** `diff.excerpt {repo, ref, path, side, range, context}` returns the text with surrounding lines (B.1, B-C2). `diff.snapshot {pr, decision, review}` returns the presented snapshot of a past verdict and its `Changed` (B.3, B-C6). `diff.version {pr}` is the monotonic counter moved by `CURRENT/<pr>`, the review log and the request log, polled like `prs.version` of rebuild 6b ([epics](../../refonte-6b-epics.md), D1); the three events above only describe what moved it (B.3, B-C7). `merge_verdict(pr, head)` is read as `rows: [{dimension, state, reasons: [{code, text, override_allowed}]}]`, one per dimension of the table below with A's Cycle row first, the same value the merge paths consume (B.3, B-C8); C never recomputes it.
 
 ## Merge gate (AR-2, extended by the A × B review)
 

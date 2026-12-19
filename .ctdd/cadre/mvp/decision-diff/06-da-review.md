@@ -117,3 +117,22 @@ Review of A at `68760df7` (revision 3.2, PR #488) and B at `f9129cfa` (revision 
 | DA-AB07 🟠 | Exit criteria misaligned | B.3: log, verdicts and gate on the common fixtures; Q-B1 delivered with B.3 using S-A1's function; integrated rehearsal joint with A; unchecked `prs.merge` = incomplete MVP exit | 05 B.3 and epic exit |
 
 The arbitrations Q-B1..Q-B6 and the gate extension were validated by the pilot on 2026-12-19 ([05](05-breakdown.md#a--b-cross-review-arbitrations)).
+
+## A × B × C requests (2026-12-19)
+
+Requests XR-04, XR-06, XR-07 and XR-08 of the A × B × C cross-review (`cross-review-abc.md` §2) and C's contract asks (C 03, "Contracts needed from B"), applied in revision 2.4, pending the A × B × C conclusion. Arbitrations AR-1..AR-11 and the A × B section are untouched.
+
+| Id | Request | Response | Where |
+|---|---|---|---|
+| XR-04 🔴 | The pilot cannot ask about an unexplained line (S2 step 5): requests target a decision only | Request target = decision (with review revision) or fragment set (report key, block occurrence, lines). Applicable while one fragment still corresponds (RB-V5) to a changed fragment; then history only. A's delivery unchanged. Event names kept (`decision.*`): A's wiring does not change; payload gains `target` | RB-L3, RB-M2, 04 events and "Request target and applicability" |
+| XR-06 🟠 | Nobody produces the review needs of PRs without work item | `review_summary(pr)`: decisions `to_review`/`stale` with importance, unexplained and partial lines by zone, outstanding rejections, open requests, report status; read time, uncached, unordered | RB-L9, 04 functions and `ReviewSummary`, B.3 |
+| XR-07 🟠 | B serves no allowed actions; C builds verdicts itself | `allowed_actions(pr, head, target)` with input schemas: no accept or reject on a line (ask only), acknowledge only on a withdrawn decision with an outstanding rejection, nothing when head or review revision is not current | RB-L10, 04 "Allowed actions", B.3 |
+| XR-08 / B-C2 | Excerpt text with context | `diff.excerpt {repo, ref, path, side, range, context}` | RB-X1, 04 reads, B.1 |
+| XR-08 / B-C6 | Snapshot of a past verdict | `diff.snapshot {pr, decision, review}` with `Changed` | RB-X2, B.3 |
+| XR-08 / B-C7 | Refresh | `diff.version {pr}` polled like `prs.version`; no event infrastructure | RB-X3, B.3 |
+| XR-08 / B-C8 | Gate table read | `merge_verdict` rows per dimension (A's Cycle first), state, override allowed per reason | RB-X4, 04 reads, B.3 |
+| B-C1 | Fixtures early | Already answered: six examples, two reports on one comparison, first task of B.1 | 05 "C gets data early" |
+| B-C3, B-C5 | Display order; behaviour rows | Open, not answered here: no stable order is defined by B (ordering stays C's, as for XR-06); `situations` is outside B's MVP scope | to settle at the A × B × C conclusion |
+| B-C4 | `questions` as `Stmt` | Open: `questions` are strings in the contract v1 (`Stmt` for before, after, rationale, risks only) | to settle at the A × B × C conclusion |
+
+Verification: B-C1 and the `Stmt` shape of `before`, `after`, `rationale`, `risks` checked in 04 (report contract v1) and 05; the version-poll pattern (`prs.version`, polled every 15 s while visible) checked in `.ctdd/cadre/refonte-6b-epics.md` D1 and ST-182; S2 step 5 and acceptance 3 checked on `origin/docs/mvp-cross-review`.
