@@ -1,6 +1,6 @@
 # A · Framing 4 — Architecture and shared contracts
 
-[Requirements](03-requirements.md) · Revision 3.3, after three [devil's advocate](06-da-review.md) passes, the independent Codex review and the A × B cross-review (`.ctdd/cadre/mvp/cross-review-ab.md`, PR #487); **arbitrations of the A × B review validated by the pilot on 2026-12-19** (`cross-review-ab.md` at `766f543f`); B read at its validated revision (`f9129cfa`), then at revision 2.3 (`6ed3ae72`) for the A × B corrections. Scope: one pilot, one device writing a project's store (pilot's decision, 2026-12-19). Smallest change that meets 03 on the existing code. Rules: `CADRAGE.md` (modules depend on the foundation only), `AGENTS.md`, the rebuild decision (contract thawed: each change states itself in its PR, nothing to migrate before users).
+[Requirements](03-requirements.md) · Revision 3.4, after three [devil's advocate](06-da-review.md) passes, the independent Codex review, the A × B cross-review (`.ctdd/cadre/mvp/cross-review-ab.md`, PR #487) and the A × B × C review (`.ctdd/cadre/mvp/cross-review-abc.md`, PR #487 at `5ce23353`); **arbitrations of the A × B review validated by the pilot on 2026-12-19** (`cross-review-ab.md` at `766f543f`); B read at its validated revision (`f9129cfa`), then at revision 2.3 (`6ed3ae72`) for the A × B corrections. Scope: one pilot, one device writing a project's store (pilot's decision, 2026-12-19). Smallest change that meets 03 on the existing code. Rules: `CADRAGE.md` (modules depend on the foundation only), `AGENTS.md`, the rebuild decision (contract thawed: each change states itself in its PR, nothing to migrate before users).
 
 ## 1. Shape
 
@@ -65,11 +65,11 @@ No new crate, no new dependency. `anvil-agents` gains a **dev**-dependency on `a
 
 | Story | Added | Changed | Removed |
 |---|---|---|---|
-| S-A1 | Error ids `rev_stale`, `session_fenced`, `phase_changed`, `phase_waiting`, `pr_patch_changed`, `patch_unchanged`; output `already`; input `rev` on every pilot event; pilot event `rebind` and entry kind `rebound`; history entry fields `attempt`, `event`, `head`, `patch`, `anchors`, `digest`; session record field `attempt` | `agents.chantier.end` refuses a session caller (`not_pilot_action`); `sheet_digest` folds into `digest`; `launch_exists` keyed by attempt | — |
+| S-A1 | Error ids `rev_stale`, `session_fenced`, `phase_changed`, `phase_waiting`, `pr_patch_changed`, `patch_unchanged`; output `already`; input `rev` on every pilot event; pilot event `rebind` and entry kind `rebound`; history entry fields `attempt`, `event`, `head`, `patch`, `anchors`, `digest`, `cites`; input `cites` on `resume`, `back-*`, `reopen`, error id `cite_invalid` (RA-T8); session record field `attempt` | `agents.chantier.end` refuses a session caller (`not_pilot_action`); `sheet_digest` folds into `digest`; `launch_exists` keyed by attempt | — |
 | S-A2 | Session word `lost`, condition `session_lost`; pilot action `agents.session.declare-ended` (a `lost` session); `resume` accepted with no session ever run; record field `launch_refused` (`{id, message, at}`) on `agents/chantier`; action `agents.reconcile`; pilot action `agents.session.declare-lost` | `story_blocked` also on machine launches | — |
 | S-A3 | Outputs `blocking`, `last_transition`, `attempt`, `actions` on `chantier.show` and `.list` | — | — |
 | S-A4 | ST-197 PR 1 and PR 2 contract (actions `agents.story.*`, records `story_doc`, `story_task`, `story_plan`, `story_lock`) | — | `repo` inputs, `disagree[]`, `source: repo`, `CodeInput.state_json` |
-| S-A5 | Records `law/verdict/<repo hash>/<domain>` (`head`, `clean`, `law_hash`, `spec_hash`, rows); output `stale`; error ids `test_changed`, `law_changed_since_plan`; warning `no_red_tests`; output `gates`; hit record `hit<TAB>id<TAB>case` | `Diagnostic` shape; `law status` JSON adds `file`, `range`, `source` | `law-verdicts.json` |
+| S-A5 | Actions `law.check` (read-only) and `law.save` (pilot-only, presence), error ids `domain_unknown`, `worktree_unknown`, `save_to_main`, `path_invalid`, `conflict` (RA-G11, RA-G12); `law.status` per domain `law_hash`, `spec_hash`, per rule `rules` (RA-G10); records `law/verdict/<repo hash>/<domain>` (`head`, `clean`, `law_hash`, `spec_hash`, rows); output `stale`; error ids `test_changed`, `law_changed_since_plan`; warning `no_red_tests`; output `gates`; hit record `hit<TAB>id<TAB>case` | `Diagnostic` shape; `law status` JSON adds `file`, `range`, `source` | `law-verdicts.json` |
 | S-A6 | Records `agents/delivery/<request id>`; action `agents.request.answer`, error id `request_other_story`; conditions `request_open`, `delivery_failed`, `rejection_outstanding`, `rejection_unknown`; global list `unrouted` on `chantier.list` | — | — |
 
 **Migration.** None: records written before a change are read with defaults. A session record without `attempt` holds no attempt; S-A1 is deployed with no live session, work in flight finishing by hand (DA-A31). Missing `launch_refused` = none; missing `patch` on a submission = computed from its `head` when first needed. Stories in flight on `state.json` (ST-190, ST-196) finish by hand (ST-197 D-14).
@@ -138,7 +138,9 @@ Served by `agents.chantier.show` / `.list` (RA-C1). C chooses words and layout. 
 
 `gates` (RA-G6) lists per phase what is enforced, warned or conventional (including `no_red_tests` and the tests RA-G4 does not cover), with the last result and its revision, so C can show "enforced by Anvil" against "your convention".
 
-**Diagnostics for C4 (native law editor)** (RA-G7): `{file, range: {start: {line, col}, end?}, code, severity: error | warning | note, source, message}`, 1-based, on the raw file; `range: null` means the whole file. Verification results come with `{head, clean, law_hash, spec_hash, stale}`. Saving a law is C's flow through existing file writes; A's only rule is RA-G5.
+**Diagnostics for C4 (native law editor)** (RA-G7): `{file, range: {start: {line, col}, end?}, code, severity: error | warning | note, source, message}`, 1-based, on the raw file; `range: null` means the whole file. Verification results come with `{head, clean, law_hash, spec_hash, stale}`. **Checking and saving a law are A's actions (XR-01, pilot's decision 2026-12-19, S-A5 PR 1).** Revision 3.3 said saving went through existing file writes: none exists; the only law actions are `law.status`, `law.compile` and `law.verify` (`card.rs:96-197`, `law.rs:285-286` at `225e5c23`). `law.check` (RA-G11) diagnoses a draft and writes nothing; `law.save` (RA-G12) writes to a named worktree, never `main`, and refuses a changed base with `conflict {theirs}`. `law.status` gives the `.spec` facts per rule (RA-G10) for the Bench's `generated` rows and go-to-definition.
+
+**Three moves, three engines (XR-05).** A question is B's request: no phase changes. A correction request is A's `resume`, `back-<q>` or `reopen` with `cites` (RA-T8): a new attempt, the citations in the launch message. A rejection is B's verdict, shown as `rejection_outstanding` (RA-Q5). C labels each by its effect.
 
 ## 7. Effects on work in progress
 
@@ -149,7 +151,7 @@ Served by `agents.chantier.show` / `.list` (RA-C1). C chooses words and layout. 
 | ST-192 cards | S-A4 changes card arrays: the pilot re-accepts cycle cards (RG-197-16) |
 | E-1 #482, #483 | Not merged by A. S-A5 reuses #482's engine change after its own review, only with the pilot's go (AR-A8); the branches stay untouched for the study |
 | B | B.3 needs S-A1 (convention, cycle-gate function) and S-A6 (delivery); `line_map` and fixture AB-04 come first, from the A × B contract task, before S-A1 and B.1 |
-| C | C5 needs S-A3's view; C4 needs S-A5's diagnostics and verdict records |
+| C | C5 needs S-A3's view; C4 needs S-A5 PR 1: diagnostics, verdict records, `law.check`, `law.save` and the `.spec` facts; C's correction labels need RA-T8 (S-A1, delivery in S-A6) |
 
 ## 8. Risks
 

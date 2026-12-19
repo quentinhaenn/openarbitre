@@ -172,3 +172,25 @@ Adopted from the cross-review: the recommended answers Q-B1..Q-B6 (Q-B3: the pil
 - With results tied to the head (DA-AB03) and the checks mandatory (RA-G2), every merge of main reruns the mandatory checks before merge, even when the validated change is unchanged. The measurement of S-A5 T-9 should include that cost.
 - `line_map` and fixture AB-04 are work outside the six stories, owned by the A × B contract task, which must land before S-A1 and B.1.
 - Q-B3 adds one behaviour to S-A6: delivering the pilot's answer to a live session.
+
+## A × B × C review (revision 3.3 at `c3a773aa`)
+
+Reference: `.ctdd/cadre/mvp/cross-review-abc.md`, `contracts.md` and `scenarios/S1-expiry-grace.md` on branch `docs/mvp-cross-review` (PR #487, `5ce23353`), requested by the general orchestrator on 2026-12-19. Revision 3.4 applies the three items sent to A; nothing else in A's breakdown changes.
+
+**Verification by the framing session**, on `225e5c23`:
+- The only law actions are `law.status`, `law.compile` and `law.verify` (`card.rs:96-197`, `law.rs:285-286`); no `law.check`, no `law.save`, no file-write action. XR-01 holds, and so does the error in A 04 §6 ("existing file writes").
+- The catalog refuses `pilot_only` on an action that does not mutate (`core/tests/catalog.rs:748`): `law.check`, read-only, cannot be pilot-only, which answers C-AR-10 (no presence).
+- Presence refusals exist (`presence_required`, `presence_secret`, `serve/routes.rs:440`): `law.save` reuses them.
+- XR-02 holds for A's documented contract, but the code is further along: `law.status` already returns per domain the source texts (`law`, `spec`) and `locked_by` (`law.rs:470-494`), and the compiler already builds per rule `resolves`, `checks` and `examples` marked `in`, `out` or `probe` (`spec.rs:80-110`). The work is exposing them structured, plus the law hashes: no new engine logic.
+
+| Id | Request | Response in revision 3.4 | Where |
+|---|---|---|---|
+| XR-01 | `law.check` and `law.save` owned by A in S-A5 (pilot's decision); correct 04 §6 | `law.check {domain, text, worktree?}` read-only, no presence; `law.save {repo, worktree, path, base, text}` pilot-only with presence, never `main` (`save_to_main`), `path_invalid`, `conflict {theirs}` on a changed base, atomic write under a lock per path, no commit; RA-G3 and RA-G5 react through the law hash. S-A5 PR 1, T-11 and T-12; tests S1-V1, S1-V2, S1-V3 | RA-G11, RA-G12, 04 §4, §6, S-A5 |
+| XR-02 | `.spec` facts per rule for the Bench and go-to-definition | `law.status` adds `law_hash`, `spec_hash` and per rule `{id, hash, range, resolves, checks, examples with mark}`; S-A5 PR 1, T-10 | RA-G10, 04 §4, S-A5 |
+| XR-05 | Structured citations distinguish a correction request from a B question or rejection | `cites: [{pr, decision} \| {pr, path, lines}]` on `resume`, `back-<q>`, `reopen`; `cite_invalid`; stored by S-A1, decision ids checked against B's `state(d)` and delivered in the launch message by S-A6 | RA-T8, 04 §4, §6, S-A1, S-A6 |
+
+**Choices made here the reference leaves open** (for the orchestrator and the pilot):
+- `law.check` takes an optional `worktree`: resolving a draft's names depends on the Rust items of the branch being edited (S1 step 3 runs on `atlas/at-12-grace`).
+- `law.save` writes the file and does not commit; the branch's next commit carries it. A commit by Anvil inside a worktree where an agent may be working would race with that agent's index.
+- Before S-A6, a cited decision id is stored unchecked; S-A1 checks only the PR and the line range.
+- S-A5 stays L, its PR 1 heavier by three tasks (T-10..T-12).
