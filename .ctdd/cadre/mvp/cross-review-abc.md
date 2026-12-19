@@ -87,7 +87,7 @@ From the devil's-advocate review of C at `728b6ad8` (cases defined in that revie
 
 ## 4. Correction requests (to transmit)
 
-**To A** (on #488): XR-01 (`law.check`, `law.save` in S-A5, with schema and refusals; correct 04 §6 "existing file writes"); XR-02 (`.spec` facts in `law.status`); XR-05 (structured citations in pilot-event notes). Nothing else changes in A's breakdown.
+**To A** (on #488): XR-01 (`law.check`, `law.save` in S-A5, with schema and refusals; correct 04 §6 "existing file writes"); XR-02 (`.spec` facts in `law.status`); XR-05 (structured citations in pilot-event notes). Nothing else changes in A's breakdown. **Applied in A 3.4 (`a14819f2`), checked by the orchestrator:** `law.check` (RA-G11, read-only, no presence: the catalog refuses `pilot_only` on a non-mutating action, `crates/core/tests/catalog.rs` l.748), `law.save` (RA-G12, pilot-only, `save_to_main`, `path_invalid`, `conflict {theirs}`, no commit), both in S-A5 PR 1; `law.status` facts per rule (RA-G10; the compiler already builds them, `crates/ctdd/src/spec.rs` l.80–110); citations on `resume`, `back-<q>`, `reopen` (RA-T8, `cite_invalid`).
 
 **To B** (on #486): XR-04 (requests on a fragment set); XR-06 (`review_summary(pr)`); XR-07 (allowed review actions); XR-08 (excerpt, snapshot, gate and refresh reads). All within B.1 and B.3. **Applied in B 2.4 (`cb9acab5`), checked by the orchestrator:** fragment-set requests (RB-L3), `review_summary` (RB-L9), `allowed_actions` (RB-L10; a first version denied accept on stale and rejected decisions, corrected), reads `diff.excerpt`, `diff.snapshot`, `diff.version`, gate rows (RB-X1..X4). Left open for C: B-C3 (ordering is C's), B-C4 (`questions` stay strings), B-C5 (behaviour rows outside B's MVP).
 
