@@ -1,6 +1,6 @@
 # A · Framing 3 — State machines and requirements
 
-[Gaps](02-gaps.md) · Revision 3.3, after three [devil's advocate](06-da-review.md) passes, the independent Codex review and the A × B cross-review (`.ctdd/cadre/mvp/cross-review-ab.md`, PR #487). **Arbitrations of the A × B review await the pilot.** Scope: Anvil is a personal tool in the MVP, **one pilot and one device writing a project's store** (pilot's decision, 2026-12-19); one pilot on several devices (phone and computer sync) and several pilots come later. Every requirement names its test. "Pure test" = a test of `crates/agents` rules with no store; "wiring test" = `crates/cli` with `SimStore`, the sim launcher and a pinned clock; "live" = ignored test run by hand with a reason and a story id.
+[Gaps](02-gaps.md) · Revision 3.3, after three [devil's advocate](06-da-review.md) passes, the independent Codex review and the A × B cross-review (`.ctdd/cadre/mvp/cross-review-ab.md`, PR #487). **Arbitrations of the A × B review validated by the pilot on 2026-12-19** (`cross-review-ab.md` at `766f543f`). Scope: Anvil is a personal tool in the MVP, **one pilot and one device writing a project's store** (pilot's decision, 2026-12-19); one pilot on several devices (phone and computer sync) and several pilots come later. Every requirement names its test. "Pure test" = a test of `crates/agents` rules with no store; "wiring test" = `crates/cli` with `SimStore`, the sim launcher and a pinned clock; "live" = ignored test run by hand with a reason and a story id.
 
 ## 1. Entities: what the code supports
 
@@ -247,7 +247,7 @@ The record's `decision` field naming the only active `ph-` item is a reported ch
 | RA-B2 | B reads submissions (phase, attempt, head, patch) from W's `submitted` history entries through A's wiring; no separate record | Wiring: B's fixture reads the last submission of a work item |
 | RA-B3 | PR → work item uses the `review` locator first, then the last submitter's branch (ST-197 D-16) | Wiring |
 | RA-B4 | A exposes `cycle_doc_revision` refs `(story, kind, n, digest)` (RB-E1) | Schema |
-| RA-B5 | A provides the pure cycle-gate function for a PR (RA-T7: phases validated, patch and anchors = last validated or rebound, mandatory checks passed on the current head). B's `merge_verdict(pr, head)` composes it, mandatory for every PR attached to a work item, refusing without override (Q-B1, recommended by the cross-review, awaiting the pilot), on every Anvil merge path; delivered by the joint task with B.3 | The common merge matrix of the cross-review, run on each merge path (AB-12, AB-13), in the joint task |
+| RA-B5 | A provides the pure cycle-gate function for a PR (RA-T7: phases validated, patch and anchors = last validated or rebound, mandatory checks passed on the current head). B's `merge_verdict(pr, head)` composes it, mandatory for every PR attached to a work item, refusing without override (Q-B1, validated by the pilot on 2026-12-19), on every Anvil merge path; delivered by the joint task with B.3 | The common merge matrix of the cross-review, run on each merge path (AB-12, AB-13), in the joint task |
 
 ## Out of the MVP
 

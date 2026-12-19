@@ -1,6 +1,6 @@
 # A · Framing 4 — Architecture and shared contracts
 
-[Requirements](03-requirements.md) · Revision 3.3, after three [devil's advocate](06-da-review.md) passes, the independent Codex review and the A × B cross-review (`.ctdd/cadre/mvp/cross-review-ab.md`, PR #487); **arbitrations of the A × B review await the pilot**; B read at its validated revision (`f9129cfa`), then at revision 2.3 (`6ed3ae72`) for the A × B corrections. Scope: one pilot, one device writing a project's store (pilot's decision, 2026-12-19). Smallest change that meets 03 on the existing code. Rules: `CADRAGE.md` (modules depend on the foundation only), `AGENTS.md`, the rebuild decision (contract thawed: each change states itself in its PR, nothing to migrate before users).
+[Requirements](03-requirements.md) · Revision 3.3, after three [devil's advocate](06-da-review.md) passes, the independent Codex review and the A × B cross-review (`.ctdd/cadre/mvp/cross-review-ab.md`, PR #487); **arbitrations of the A × B review validated by the pilot on 2026-12-19** (`cross-review-ab.md` at `766f543f`); B read at its validated revision (`f9129cfa`), then at revision 2.3 (`6ed3ae72`) for the A × B corrections. Scope: one pilot, one device writing a project's store (pilot's decision, 2026-12-19). Smallest change that meets 03 on the existing code. Rules: `CADRAGE.md` (modules depend on the foundation only), `AGENTS.md`, the rebuild decision (contract thawed: each change states itself in its PR, nothing to migrate before users).
 
 ## 1. Shape
 
@@ -100,14 +100,14 @@ B reads submissions (phase, attempt, head, patch) from W's history through A's w
 3. The freshness of B's context (RB-R9) includes A's `cycle_doc_revision`; a new sheet revision makes the relevant decisions stale through B's rules.
 4. B's law guarantee uses A's verdict records (RA-G3) with their revision.
 
-### 5.4 Questions to B and the answers recommended by the A × B cross-review (awaiting the pilot)
+### 5.4 Questions to B and the answers of the A × B cross-review (validated by the pilot on 2026-12-19)
 
-- **Q-B1. Recommended:** mandatory for every PR attached to a work item; the same checks on every Anvil merge path. B's `merge_verdict(pr, head)` composes A's cycle-gate function with B's dimensions, `prs.merge` computes it itself and `merge_gate_in` calls it when the gesture's PR is tracked (DA-AB04). Delivered by the joint task with B.3, using S-A1's function. Without it, `prs.merge` merges a work item whose phases are not validated (`prs.rs:540-575`). The common merge matrix of the cross-review extends B's AR-2: the strictest applicable obligation wins, and an override on a B reason never lifts an A obligation.
-- **Q-B2. Recommended:** A authenticates the session and checks its attachment (session → current attempt → work item → PR); B records and judges applicability.
-- **Q-B3. Recommended:** the pilot can answer at any time, even with a live session, which never takes that away; other authorised human authors as B planned. A delivers the pilot's answer to the live session.
-- **Q-B4. Recommended:** one reference per domain run, results identifiable per rule.
-- **Q-B6. Recommended:** keep both mechanisms, plus the execution revision. A validates the change (patch and anchors; a merge of main that keeps it needs no new validation); B checks the freshness of the context and evidence (head and context revision; a merge of main asks for a report refresh, the deterministic part only); every execution result is tied to its head (DA-AB03).
-- **Q-B5. Recommended:** B owns the rejection; A shows it and offers the matching rework; the pilot chooses the phase to return to; a rejection never relaunches an agent by itself. B's event table follows (B 2.3).
+- **Q-B1. Validated:** mandatory for every PR attached to a work item; the same checks on every Anvil merge path. B's `merge_verdict(pr, head)` composes A's cycle-gate function with B's dimensions, `prs.merge` computes it itself and `merge_gate_in` calls it when the gesture's PR is tracked (DA-AB04). Delivered by the joint task with B.3, using S-A1's function. Without it, `prs.merge` merges a work item whose phases are not validated (`prs.rs:540-575`). The common merge matrix of the cross-review extends B's AR-2: the strictest applicable obligation wins, and an override on a B reason never lifts an A obligation.
+- **Q-B2. Validated:** A authenticates the session and checks its attachment (session → current attempt → work item → PR); B records and judges applicability.
+- **Q-B3. Validated:** the pilot can answer at any time, even with a live session, which never takes that away; other authorised human authors as B planned. A delivers the pilot's answer to the live session.
+- **Q-B4. Validated:** one reference per domain run, results identifiable per rule.
+- **Q-B6. Validated:** keep both mechanisms, plus the execution revision. A validates the change (patch and anchors; a merge of main that keeps it needs no new validation); B checks the freshness of the context and evidence (head and context revision; a merge of main asks for a report refresh, the deterministic part only); every execution result is tied to its head (DA-AB03).
+- **Q-B5. Validated:** B owns the rejection; A shows it and offers the matching rework; the pilot chooses the phase to return to; a rejection never relaunches an agent by itself. B's event table follows (B 2.3).
 
 ## 6. Contract with C: readable states and allowed actions
 

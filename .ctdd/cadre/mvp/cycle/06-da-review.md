@@ -148,7 +148,7 @@ Relayed by the pilot, 2026-12-19. Favourable to the six-story breakdown; AR-A12 
 
 ## Cross-workstream review A × B (revision 3.2 at `68760df7`)
 
-Reference: `.ctdd/cadre/mvp/cross-review-ab.md` on branch `docs/mvp-cross-review` (PR #487, `dd9f44e4`), by the general orchestrator, 2026-12-19; B applied its side in revision 2.3 (#486, `6ed3ae72`). Revision 3.3 applies column A; the breakdown S-A1..S-A6 is unchanged. **The arbitrations of the A × B review (Q-B1..Q-B6, the common merge matrix) await the pilot.**
+Reference: `.ctdd/cadre/mvp/cross-review-ab.md` on branch `docs/mvp-cross-review` (PR #487, `dd9f44e4`), by the general orchestrator, 2026-12-19; B applied its side in revision 2.3 (#486, `6ed3ae72`). Revision 3.3 applies column A; the breakdown S-A1..S-A6 is unchanged. **The arbitrations of the A × B review (Q-B1..Q-B6, the common merge matrix) were validated by the pilot on 2026-12-19**, as recorded in `cross-review-ab.md` at `766f543f`.
 
 **Verification by the framing session**, on `225e5c23` and B at `6ed3ae72`, before applying:
 - `agents_setup_tests.rs` l.794 and l.804 hold the same line, `assert_eq!(f.ids_of(), ["e1"]);`: an edit moved from one to the other gives the same normalised `-U0` patch by construction (hunk numbers dropped). DA-AB01 holds.
