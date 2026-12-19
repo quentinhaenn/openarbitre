@@ -69,7 +69,7 @@ Sheet: `to_validate (a1)` → `back-sheet` → `in_progress (a2)` → `to_valida
 
 | Stream | Delivers |
 |---|---|
-| A | `law.status` v2 (verdicts with execution revision, `stale`, diagnostics with file and range), RA-G5 law hashes, test lock, mandatory checks, cycle gate; **owner of `law.check` and `law.save` to be designated** (objection XR-01) |
+| A | `law.status` v2 (verdicts with execution revision, `stale`, diagnostics with file and range), RA-G5 law hashes, test lock, mandatory checks, cycle gate; `law.check` (RA-G11) and `law.save` (RA-G12) in S-A5 PR 1, pilot decision 2026-12-19 |
 | B | Guarantees carrying law verdicts and test runs with their execution revision; decision linked to the rule (rule ids observed, `law_verdict` refs, Q-B4) |
 | C | Needs you row, law reader and editor, diagnostics on range, draft lifecycle and three-way conflict, Bench with provenance, review and receipt |
 

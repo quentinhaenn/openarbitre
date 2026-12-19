@@ -37,7 +37,7 @@ One hunk, four changed lines (two removed, two added). Enriched report at head `
 | 2 | Pilot opens #33 | Report `complete`, `enriched` | Review: first the alert "The admin check became an authentication check. No decision explains it · src/share.rs line 43", excerpt at full width; then "Decision 1 of 1 · Read lock"; merge line "blocked: 1 unexplained change in a Full zone", from the common verdict | `K1`, `H1`, `R1(d-lock)` |
 | 3 | Pilot opens d-lock's grounds and accepts it | B records `accepted` on `d-lock` at `R1`, `H1` | Receipt: "You accepted decision 1 (read lock) at H1. Merge stays blocked by line 43" and a table: read lock accepted · permission change unexplained · merge blocked | — |
 | 4 | Pilot examines line 43 | Old and new sides, enclosing `can_share`, callers (impact), no rationale | Excerpt with context, callers listed | — |
-| 5 | Pilot asks the coder to explain line 43 | **B request targeting a fragment set** (to define, XR-04), id `q-1`, review revision of the PR's residuals; A delivers to AT-10's current session | Request `q-1` open, routed to `coder s-7 (a1)` | `q-1` |
+| 5 | Pilot asks the coder to explain line 43 | B request targeting a fragment set (RB-L3), id `q-1`, review revision of the PR's residuals; A delivers to AT-10's current session | Request `q-1` open, routed to `coder s-7 (a1)` | `q-1` |
 | 6 | Coder answers with a new head `H2` that restores `is_admin` | A checks session → attempt → work item → PR → request; B records the answer | Answer: "new head H2" | `H2` |
 | 7 | Deterministic report at `H2` (enriched not rerun without trigger) | `d-lock` block matched `same` (same anchor, same content): verdict kept; line 43 no longer changed | Review: read lock accepted, nothing unexplained; merge line from the gate | `K2`, `R1` unchanged |
 | 8 | Pilot merges | `merge_verdict(pr, H2)`: cycle validated at `H2` (patch changed, so the code phase was validated again or `rebind`), mandatory checks at `H2`, report fresh | Merge allowed | — |
@@ -66,7 +66,7 @@ One hunk, four changed lines (two removed, two added). Enriched report at head `
 
 | Stream | Delivers |
 |---|---|
-| B | Report with partial block and uncited fragments; verdict per decision with review revision and head; requests targeting a decision **or a fragment set** (XR-04); correspondence by anchor; `merge_verdict` |
+| B | Report with partial block and uncited fragments; verdict per decision with review revision and head; requests targeting a decision or a fragment set (RB-L3), `allowed_actions` (RB-L10); correspondence by anchor; `merge_verdict` |
 | A | Delivery of `q-1` to AT-10's current session, attachment chain, `pr_patch_changed`/`rebind`, cycle row of the gate |
 | C | Alert first, verdict controls naming their object, receipt, separate merge line, actions on an unexplained line (examine, ask to explain, ask for a correction), 390 px |
 
@@ -85,7 +85,7 @@ Allowed: accept `d-lock` while line 43 is unexplained; ask about line 43; overri
 
 ## To measure or arbitrate
 
-- B's request on a fragment set (XR-04) and the wording of "ask for a correction" versus "send back" (XR-05).
+- Settled: B's request on a fragment set (RB-L3); a correction request is A's pilot event with citations (RA-T8), a question is B's request (XR-05).
 - Time to the first verdict and number of excerpts opened (RC-M), descriptive only.
 
 ## Fixtures and tests
