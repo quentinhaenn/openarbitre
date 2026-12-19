@@ -89,7 +89,7 @@ From the devil's-advocate review of C at `728b6ad8` (cases defined in that revie
 
 **To A** (on #488): XR-01 (`law.check`, `law.save` in S-A5, with schema and refusals; correct 04 §6 "existing file writes"); XR-02 (`.spec` facts in `law.status`); XR-05 (structured citations in pilot-event notes). Nothing else changes in A's breakdown.
 
-**To B** (on #486): XR-04 (requests on a fragment set); XR-06 (`review_summary(pr)`); XR-07 (allowed review actions); XR-08 (excerpt, snapshot, gate and refresh reads). All within B.1 and B.3.
+**To B** (on #486): XR-04 (requests on a fragment set); XR-06 (`review_summary(pr)`); XR-07 (allowed review actions); XR-08 (excerpt, snapshot, gate and refresh reads). All within B.1 and B.3. **Applied in B 2.4 (`cb9acab5`), checked by the orchestrator:** fragment-set requests (RB-L3), `review_summary` (RB-L9), `allowed_actions` (RB-L10; a first version denied accept on stale and rejected decisions, corrected), reads `diff.excerpt`, `diff.snapshot`, `diff.version`, gate rows (RB-X1..X4). Left open for C: B-C3 (ordering is C's), B-C4 (`questions` stay strings), B-C5 (behaviour rows outside B's MVP).
 
 **To C** (on #489, after its consolidation lands, against it): XR-03, XR-09, XR-11, XR-12, XR-13, XR-14, XR-16; adopt S1–S5 as the journeys of the epic exit; add the C-X cases to C's documents by reference to the scenarios.
 

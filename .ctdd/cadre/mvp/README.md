@@ -19,7 +19,7 @@ The product goal is to delegate execution while retaining the ability to underst
 | Stream | Breakdown | Approved revision / date / pilot record | Latest revision (not on `main`) | Open | Next action |
 |---|---|---|---|---|---|
 | [A · Cycle](cycle.md) | approved | Revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation) (`68760df7`) | 3.3 `c3a773aa` (#488): A × B applied, validated | XR-01, XR-02, XR-05 | Apply the A × B × C requests |
-| [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (`f9129cfa`) | 2.3 `ace8d53a` (#486): A × B applied, validated | XR-04, XR-06, XR-07, XR-08 | Apply the A × B × C requests |
+| [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (`f9129cfa`) | 2.4 `cb9acab5` (#486): A × B × C requests applied | — | A × B × C conclusion |
 | [C · Workshop](workshop.md) | to_validate | Direction G chosen by the pilot (G3 reference, G1 and G2 variants), 2026-12-19; breakdown not yet approved | round 5 `00c61900` (#489); consolidation in progress | XR-03, 09, 11–14, 16; C-X cases | Consolidated revision, then the A × B × C conclusion |
 | A × B | validated | [cross-review-ab.md](cross-review-ab.md), arbitrations validated 2026-12-19 (`766f543f`) | — | contract task | — |
 | A × B × C | provisional | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | 16 objections | Conclude on C's consolidated revision |
@@ -51,7 +51,7 @@ Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..
 | Stream | Requests ([cross-review-abc.md §4](cross-review-abc.md#4-correction-requests-to-transmit)) |
 |---|---|
 | A | XR-01 `law.check` and `law.save` in S-A5; XR-02 `.spec` facts in `law.status`; XR-05 structured citations in notes |
-| B | XR-04 requests on a fragment set; XR-06 `review_summary(pr)`; XR-07 allowed review actions; XR-08 excerpt, snapshot, gate and refresh reads |
+| B | Done in 2.4 (`cb9acab5`): XR-04, XR-06, XR-07, XR-08 |
 | C | XR-03, XR-09, XR-11, XR-12, XR-13, XR-14, XR-16; S1–S5 as epic-exit journeys; C-X cases referenced |
 | Orchestrator | XR-15 comparable measures in the new protocol; contract task scope |
 | Pilot | Decided 2026-12-19: XR-01 owner A (S-A5); XR-09 Knowledge read place in C on existing actions; XR-10 Mermaid as labelled source |
@@ -140,3 +140,4 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-19 | A | A revision 3.3 (`ecb19393`) applies column A of [cross-review-ab.md](cross-review-ab.md); facts rechecked by A, no disagreement. Contract task (`line_map`, common fixtures) to land before S-A1 and B.1. | Review with C. |
 | 2026-12-19 | A × B × C | Pilot set the final framing frame: direction G (G3 reference), four places with Knowledge back in the MVP, deferred items listed. Five common scenarios, contracts index and provisional review written; 16 objections (XR-01..XR-16), 3 blocking: `law.check`/`law.save` unowned, no request on an unexplained line, Knowledge without owner. | Transmit correction requests; conclude on C's consolidated revision. |
 | 2026-12-19 | A × B × C | Pilot decided XR-01 (A owns `law.check` and `law.save`, S-A5), XR-09 (Knowledge as a read place in C on existing actions), XR-10 (Mermaid as labelled source). Requests sent to A and B. | A and B apply; C after consolidation. |
+| 2026-12-19 | B | B 2.4 (`cb9acab5`) applies XR-04, 06, 07, 08; orchestrator check found accept missing on stale and rejected decisions, corrected in the same revision. | A × B × C conclusion. |
