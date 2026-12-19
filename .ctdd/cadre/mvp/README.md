@@ -1,6 +1,6 @@
 # Anvil MVP — general orchestrator's log
 
-19 December 2026 · Planning baseline `cbe0c9e7` (#484) · **A and B approved, A × B cross-review open ([cross-review-ab.md](cross-review-ab.md)), C in review; launch gate closed**
+19 December 2026 · Planning baseline `cbe0c9e7` (#484) · **A and B approved, A × B arbitrations validated and applied by both streams ([cross-review-ab.md](cross-review-ab.md)), C in review; launch gate closed**
 
 The pilot wants to compare a usable Anvil MVP with the way they already run multiple agents through the everyday **orchestre** harness. All three workstreams define the treatment. Running the comparison earlier would answer a different question.
 
@@ -18,8 +18,8 @@ The product goal is to delegate execution while retaining the ability to underst
 
 | Stream | Breakdown | Approved revision / date / pilot record | Execution | Owner / active work / PR | Next action |
 |---|---|---|---|---|---|
-| [A · Cycle](cycle.md) | approved | Revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation) (#488 `68760df7`) | Not started | Framing session · #488 | Correct from [A × B](cross-review-ab.md) (column A) |
-| [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (#486 `f9129cfa`); 2.3 (`6ed3ae72`) applies A × B | Not started | Framing session · #486 | Pilot validates the A × B arbitrations |
+| [A · Cycle](cycle.md) | approved | Revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation) (#488 `68760df7`) | Not started | Framing session · #488 | Cross-workstream review with C |
+| [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (#486 `f9129cfa`); 2.3 (`6ed3ae72`) applies A × B | Not started | Framing session · #486 | Cross-workstream review with C |
 | [C · Workshop](workshop.md) | to_validate | — | Not started | Framing session · #489 | Pilot review; then cross-review with A and B |
 
 The labels A1–C7 are proposed work packages. They reserve no story numbers. Split only when needed for a reviewable PR. Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md). Do not carry historical per-epic exceptions forward automatically.
@@ -64,3 +64,5 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-19 | A | Pilot validated A at revision 3.2: AR-A1..AR-A14, epic and S-A1..S-A6 ([record](cycle/05-breakdown.md#pilot-validation)). | Cross-workstream review. |
 | 2026-12-19 | B | Pilot validated B at revision 2.2: AR-1..AR-11, B.1/B.2/B.3; `rejected` never overridable ([record](decision-diff/05-breakdown.md#pilot-validation)). | Cross-workstream review. |
 | 2026-12-19 | A × B | Devil's advocate review: 3 blocking objections (DA-AB01 reproduced), 4 coordination problems, Q-B1..Q-B6 answered, common merge matrix, 14 scenarios; breakdowns kept ([cross-review-ab.md](cross-review-ab.md)). B side applied in B 2.3 (`6ed3ae72`). | Pilot validates the arbitrations; A corrects its framing; review with C. |
+| 2026-12-19 | A × B | Pilot validated Q-B1..Q-B6 and the common merge matrix as written in [cross-review-ab.md](cross-review-ab.md). | A applies its corrections (revision 3.3); review with C. |
+| 2026-12-19 | A | A revision 3.3 (`ecb19393`) applies column A of [cross-review-ab.md](cross-review-ab.md); facts rechecked by A, no disagreement. Contract task (`line_map`, common fixtures) to land before S-A1 and B.1. | Review with C. |

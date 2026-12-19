@@ -1,6 +1,6 @@
 # Cross-workstream review A × B
 
-[General orchestrator](README.md) · 19 December 2026 · Owner: general orchestrator · **Arbitrations to validate by the pilot**
+[General orchestrator](README.md) · 19 December 2026 · Owner: general orchestrator · **Arbitrations validated by the pilot on 2026-12-19**
 
 The reference both streams correct their framing from. Review by the devil's advocate of A at revision 3.2 (`68760df7`, #488) and B at revision 2.2 (`f9129cfa`, #486), both validated individually by the pilot, same base `225e5c23`. Facts checked by the orchestrator on the code and both framings; detail in [B 06](decision-diff/06-da-review.md#cross-workstream-review-a--b).
 
@@ -22,15 +22,15 @@ Modules never depend on each other (`CADRAGE.md`): joins happen in CLI wiring, t
 
 | Id | Severity | Objection | Correction required | A | B |
 |---|---|---|---|---|---|
-| DA-AB01 | 🔴 | A validation (A) and a verdict (B) can stay on the wrong occurrence: an edit moved between the two identical assertions of `agents_setup_tests.rs` l.794/l.804 keeps A's patch identity and B's correspondence. Reproduced: same normalised patch for both heads, one block each side for B | Distinguish content identity from occurrence identity: anchor each change in the base file, carry the anchor across base moves (a pure `line_map` over the `-U0` diff of the two bases); uncertain correspondence invalidates A's validation and B's verdict; a line shift after merging main stays valid. Fixture AB-04 shared, kept as a permanent counterexample | To do: anchors next to the patch identity (RA-T7, §2) | Done in 2.3 (RB-V5) |
-| DA-AB02 | 🔴 | A rejection can disappear from A's view: RA-Q5 folds `rejection(d)` over the current report, and an `unavailable` report has no decision list; same for decisions only in `withdrawn` | B serves `outstanding_rejections(pr)`, from its log and a stored lineage (present, stale, withdrawn, inherited after a split, earlier than an unavailable report); A and the merge gate consume it; unreadable → explicit `unknown`, merge refused | To do: RA-Q5 consumes it | Done in 2.3 (RB-L7) |
-| DA-AB03 | 🔴 | Change validity and guarantee validity are merged: RA-G2 may reuse a result for the same patch while main changed what it runs against | Three identities: validated change (A), execution revision (head; law and spec hash), review revision (B). MVP: a head change invalidates every execution result tied to the old head; reuse later, once demonstrated | To do: RA-G2, RA-G3 | Done in 2.3 (RB-G1, RB-V1) |
-| DA-AB04 | 🟠 | Merge paths apply different rules: gesture merges go through `merge_gate_in` (A's cycle only); `prs.merge` gets B's verdict only from `serve/gate.rs` l.472, and merges with none from any other caller (`rules.rs` l.137) | One verdict for every Anvil merge path, composing A and B; one test matrix run on each path. Forge merges stay a known MVP limit, detected after the fact by A | To do: `merge_gate_in` calls the composed verdict | Done in 2.3 (RB-L8) |
-| DA-AB05 | 🟠 | Clarification may reach the wrong attempt or story | Check the whole chain session → current attempt → work item → PR → request → decision revision. Old forbidden attempt → A refuses. Allowed attempt, outdated revision → B keeps history only. Integration test with two stories active | To do: RA-Q3, RA-Q4 | Done in 2.3 (RB-L3) |
-| DA-AB06 | 🟠 | A's contract says `report.published` does nothing, yet a new report can make a decision stale, split a rejection, change evidence, make a question obsolete | A's next view and the next merge check read B's facts at read time; no new event infrastructure | To do: contract §5.2 | Done in 2.3 (04 events) |
-| DA-AB07 | 🟠 | Story exits not aligned (S-A6 on fixtures, B.3 round trip with A5, Q-B1) | S-A6 validates transport on the common fixtures; B.3 validates its log, verdicts and gate on the same fixtures; Q-B1 is delivered with B.3, using S-A1's function; the real integration is a common exit of both epics; an unchecked `prs.merge` is an incomplete MVP exit | To do: 05 exits | Done in 2.3 (05) |
+| DA-AB01 | 🔴 | A validation (A) and a verdict (B) can stay on the wrong occurrence: an edit moved between the two identical assertions of `agents_setup_tests.rs` l.794/l.804 keeps A's patch identity and B's correspondence. Reproduced: same normalised patch for both heads, one block each side for B | Distinguish content identity from occurrence identity: anchor each change in the base file, carry the anchor across base moves (a pure `line_map` over the `-U0` diff of the two bases); uncertain correspondence invalidates A's validation and B's verdict; a line shift after merging main stays valid. Fixture AB-04 shared, kept as a permanent counterexample | Done in A 3.3 (`ecb19393`) | Done in 2.3 (RB-V5) |
+| DA-AB02 | 🔴 | A rejection can disappear from A's view: RA-Q5 folds `rejection(d)` over the current report, and an `unavailable` report has no decision list; same for decisions only in `withdrawn` | B serves `outstanding_rejections(pr)`, from its log and a stored lineage (present, stale, withdrawn, inherited after a split, earlier than an unavailable report); A and the merge gate consume it; unreadable → explicit `unknown`, merge refused | Done in A 3.3 (`ecb19393`) | Done in 2.3 (RB-L7) |
+| DA-AB03 | 🔴 | Change validity and guarantee validity are merged: RA-G2 may reuse a result for the same patch while main changed what it runs against | Three identities: validated change (A), execution revision (head; law and spec hash), review revision (B). MVP: a head change invalidates every execution result tied to the old head; reuse later, once demonstrated | Done in A 3.3 (`ecb19393`) | Done in 2.3 (RB-G1, RB-V1) |
+| DA-AB04 | 🟠 | Merge paths apply different rules: gesture merges go through `merge_gate_in` (A's cycle only); `prs.merge` gets B's verdict only from `serve/gate.rs` l.472, and merges with none from any other caller (`rules.rs` l.137) | One verdict for every Anvil merge path, composing A and B; one test matrix run on each path. Forge merges stay a known MVP limit, detected after the fact by A | Done in A 3.3 (`ecb19393`) | Done in 2.3 (RB-L8) |
+| DA-AB05 | 🟠 | Clarification may reach the wrong attempt or story | Check the whole chain session → current attempt → work item → PR → request → decision revision. Old forbidden attempt → A refuses. Allowed attempt, outdated revision → B keeps history only. Integration test with two stories active | Done in A 3.3 (`ecb19393`) | Done in 2.3 (RB-L3) |
+| DA-AB06 | 🟠 | A's contract says `report.published` does nothing, yet a new report can make a decision stale, split a rejection, change evidence, make a question obsolete | A's next view and the next merge check read B's facts at read time; no new event infrastructure | Done in A 3.3 (`ecb19393`) | Done in 2.3 (04 events) |
+| DA-AB07 | 🟠 | Story exits not aligned (S-A6 on fixtures, B.3 round trip with A5, Q-B1) | S-A6 validates transport on the common fixtures; B.3 validates its log, verdicts and gate on the same fixtures; Q-B1 is delivered with B.3, using S-A1's function; the real integration is a common exit of both epics; an unchecked `prs.merge` is an incomplete MVP exit | Done in A 3.3 (`ecb19393`) | Done in 2.3 (05) |
 
-## Arbitrations (to validate)
+## Arbitrations (validated by the pilot, 2026-12-19)
 
 | Question | Recommended decision |
 |---|---|
@@ -118,6 +118,8 @@ S-A5 PR 1 can start at once, as A's framing says. One designated integrator for 
 
 ## Next actions
 
-1. Pilot validates the arbitrations and the matrix.
-2. A corrects its framing from this document (column A above); B's corrections are in B revision 2.3 (`6ed3ae72`).
-3. Cross-workstream review with C, then the launch gate.
+1. ~~Pilot validates the arbitrations and the matrix~~: done 2026-12-19, Q-B1..Q-B6 and the matrix as written.
+2. ~~Both streams correct their framing~~: done, A revision 3.3 (`ecb19393`, #488), B revision 2.3 (`6ed3ae72`, #486). No disagreement with this document.
+3. **Contract task, before S-A1 and B.1:** the shared pure `line_map` (in `anvil-core`) and the common fixtures, AB-04 first. Outside the nine stories; its owner is designated at launch.
+4. Known cost (A's remark): execution results are tied to the head, so every merge of main reruns the mandatory checks before merge, even with an unchanged change; S-A5's measurement includes it.
+5. Cross-workstream review with C, then the launch gate.
