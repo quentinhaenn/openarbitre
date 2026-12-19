@@ -3,50 +3,105 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Anvil · Workshop prototypes</title>
-<meta name="claude:search" content="Four interactive design prototypes for a tool where a person supervises software agents: what needs the pilot, a review decision by decision, laws, pull requests with CI, agenda and load, knowledge, terminals, talk with agents and an assistant that answers about the screen. Same fictional data in four art directions, Folio, Workbench, Bench and Relic, with runes, bronze, stone and vellum, in a light parchment theme and a dark forge theme.">
+<title>Anvil · Reference prototype (direction G)</title>
+<meta name="claude:search" content="The single interactive reference prototype of Anvil, a tool where a person supervises software agents: direction G, the forge holds the book. Iron for what you operate, vellum for what you read. Three treatments (Night forge, Day ledger, Lamp-lit desk), priority screens, a generic pull request review frame, one law component for reading and editing, and degraded scenarios.">
 <link rel="stylesheet" href="kit.css">
 <style>
 body { max-width: 1180px; margin: 0 auto; padding: 32px 20px 80px }
 h1 { font: 30px/1.2 var(--read); font-weight: 400; margin: 0 0 6px }
-.lede { font: 17px/1.55 var(--read); color: var(--text-secondary); max-width: 720px }
-.dir { display: grid; grid-template-columns: 300px 1fr; gap: 28px; padding: 28px 0; border-top: 1px solid var(--rule) }
-.dir h2 { font: 22px var(--read); font-weight: 400; margin: 0 0 4px }
-.dir p { margin: 6px 0; line-height: 1.5 }
+h2 { font: 22px var(--read); font-weight: 400; margin: 0 0 4px }
+.lede { font: 17px/1.55 var(--read); color: var(--text-secondary); max-width: 760px }
+section { padding: 26px 0; border-top: 1px solid var(--rule) }
+section p { margin: 6px 0; line-height: 1.5; max-width: 780px }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 12px }
+.grid figure { margin: 0 } .grid a.shot { display: block; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden } .grid img { display: block; width: 100%; height: auto }
+.grid figcaption { font-size: 14px; color: var(--text-secondary); padding: 4px 0 0 } .grid figcaption b { color: var(--text); font-weight: 500 }
 .views { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px }
-.shots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px }
-.shots a { display: block; border: 1px solid var(--rule); border-radius: 4px; overflow: hidden }
-.shots img { display: block; width: 100%; height: auto }
-.shots figcaption { font-size: 12px; color: var(--text-secondary); padding: 4px 0 0 }
-.rec { border: 1px solid var(--hallmark); border-radius: 6px; padding: 14px 18px; margin: 24px 0; font: 16px/1.55 var(--read) }
-@media (max-width: 800px) { .dir { grid-template-columns: 1fr } .shots { grid-template-columns: 1fr } }
+.rec { border: 1px solid var(--bronze); border-radius: 6px; padding: 14px 18px; margin: 24px 0; font: 16px/1.55 var(--read) }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px } th, td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; font-weight: 400 } th { color: var(--text-secondary) }
+@media (max-width: 800px) { .grid { grid-template-columns: 1fr 1fr } }
 </style>
 </head>
 <body>
-<p class="runhead">Anvil · Workshop framing · round 5 · 2026-12-19</p>
-<h1>Four directions, two hybrids and their fusion, one set of data</h1>
-<p class="lede">Each page shows the nine views the pilot asked for, on the fictional project Atlas: what needs you, a review by decision, laws, pull requests and CI, agenda and load, knowledge, terminals, talk with agents, and Ask Anvil about the screen. The bar at the bottom right switches theme, ornament level (0 to 3) and motion. The shared visual language is on the <a href="specimen.html">specimen page</a>. Details and trade-offs: <a href="README.md">README</a>.</p>
-<div class="rec"><b>Round 5:</b> G fuses E and F, in three treatments, and answers the independent review's verdict objections on #33. E and F stay as references. <b>Round 4:</b> after the two devil's-advocate reviews, E and F share three places (Needs you, Work, Laws) and a work item; pull requests, terminal and thread live in it. The pilot chooses between E and F. <b>Round 3:</b> the recommendation is built twice, as E and F: one structure, dressed in D's identity and in A's. <b>Recommendation:</b> D's identity on B's structure. D gives the room (lintel with the day's load, pillar of places, hearth of agents, lore wall for Ask and Talk); B the working structure inside; A the reading surfaces; C its instruments when the data supports them. The pilot chooses.</div>
-<div id="dirs"></div>
+<p class="runhead">Anvil · Reference prototype · direction G · 2026-12-19</p>
+<h1>G, the forge holds the book: the one reference</h1>
+<p class="lede">Iron is everything you operate: rails, lists, instruments, checks, terminals, the merge line. Vellum is everything you read and judge: the decision, the law in words, the plan. A riveted seam joins them. One interaction model, one design system, fictional data (the project Atlas, plus the public PR #476). Prototypes illustrate the important interactions; they do not implement the future engines, and every simulated result says so. The shared kit is on the <a href="specimen.html">specimen page</a>; details in the <a href="README.md">README</a>.</p>
+<div class="rec"><b>Pilot decision.</b> G is the only reference direction. <b>G3 · Lamp-lit desk</b> is the reference treatment; G1 · Night forge and G2 · Day ledger stay as its dark and light variants (<code>?t=1|2|3</code>, default 3). Materials, backgrounds, textures, ornaments and animations are not final: they will be perfected during implementation and the final polish.</div>
+
+<section>
+  <h2>Treatments</h2>
+  <p>The same structure and data, switched live with the bar button or <code>?t=</code>.</p>
+  <div class="grid" id="treat"></div>
+</section>
+<section>
+  <h2>Priority screens</h2>
+  <p>Review of #33 and #476 share one generic frame: alert, decision under review, evidence, unexplained changes, verdict on a decision, merge authorisation, each kept apart. The law is one component for reading and editing.</p>
+  <div class="grid" id="screens"></div>
+</section>
+<section>
+  <h2>Knowledge, the fourth place</h2>
+  <p>Four places: Needs you (what must I decide), Work (what is going on), Laws (how must the product behave), Knowledge (how does it work and why). One place, four views: Documents, Decisions, Diagrams, Graph, and one search field. Everything read is shown as data; every relation shown is written in a document, stored in the graph or in a law; nothing is reconstructed. Not available, and labelled so on screen: full text of documents, history of a document, time and revision of a graph node, phase documents of stories held in the store, a drawing of the graph. Ask Anvil, diagram generation, automatic relations, Agenda and load are out of the MVP.</p>
+  <div class="grid" id="kn"></div>
+</section>
+<section>
+  <h2>Degraded scenarios</h2>
+  <p>Each opens with <code>?scn=xNN</code>; the same list is in the More menu of the prototype. Each is meant to be understandable at 390 px for consultation and verdicts. x11 is the common scenario 5, understanding an existing product.</p>
+  <div class="grid" id="scn"></div>
+</section>
+<section>
+  <h2>Prototype switches</h2>
+  <table><thead><tr><th>Parameter</th><th>Effect</th></tr></thead><tbody>
+  <tr><td><code>t=1|2|3</code></td><td>Treatment: Night forge, Day ledger, Lamp-lit desk (default 3).</td></tr>
+  <tr><td><code>view=pilot|work|law|knowledge</code>, <code>ask=k3</code>, <code>item=AT-11</code>, <code>projection=pulls</code>, <code>pr=37</code></td><td>Place and object to open. Asks: k3 #33, k2 #476, k4 #29, k1 REF-01, k8 #37 clarification.</td></tr>
+  <tr><td><code>kn=doc:spec|ph:ST-88/02_specs.md|dec:ADR-002|dia:link-states|gn:g-dec</code>, <code>src=1</code>, <code>kq=grace</code></td><td>Knowledge object to open, Source view on, search text.</td></tr>
+  <tr><td><code>gate=warn</code></td><td>Hypothesis C-AR-3 as a non-blocking warning: Accept is never disabled; the receipt warns when the evidence was not opened. Default: Accept waits for the evidence.</td></tr>
+  <tr><td><code>demo=accepted</code>, <code>eval=1</code>, <code>edit=1</code>, <code>snz=k2,k1</code></td><td>Pre-set a verdict on #33; show the Bench as if v2 could be evaluated; open the law in edit mode; start with asks snoozed.</td></tr>
+  <tr><td><code>orn=0..3</code>, <code>still=1</code>, <code>glyphs=icons</code></td><td>Ornament level, no motion, state icons in place of runes.</td></tr>
+  </tbody></table>
+</section>
+<section>
+  <h2>History</h2>
+  <p>Directions A to F were explored in rounds 1 to 4 and are kept in git history at commit <code>00c61900</code> (path <code>.ctdd/cadre/mvp/workshop/06-prototypes/</code>). Their lessons are in the framing documents, not in this folder.</p>
+</section>
+<script src="fixtures.js"></script>
 <script src="kit.js"></script>
 <script>
-const D = [
-  ['a-folio', 'A · Folio, the elven library', 'Anvil as a great register. Chapters in a running head, one reading column, Ask Anvil as a scribe in the margin, illuminated initials, vines between chapters, the PRs as a ledger and the day as an almanac.', 'parchment'],
-  ['b-workbench', 'B · Workbench, the smithy', 'An instrument for volume. A stone rail of places, list, object frame with four depths, an inspector with Inspect, Talk and Ask, a forge dock of terminals and a status line with queue, CI, agents and load.', 'forge'],
-  ['c-bench', 'C · Bench, the assay', 'Behaviour first, measured like an assayer. Navigation by the pilot\'s questions, consequences and comparisons, a balance for the day\'s load, a pipeline of PRs, a constellation of knowledge, a control desk of terminals and talk.', 'forge'],
-  ['d-relic', 'D · Relic, the drowned forge', 'The free direction. A bronze lintel with the day as a primstav, a stone pillar of places, the object on the anvil, a lore wall for Ask and Talk, the hearth where agents glow, PRs as blades on a rack, laws as runestones.', 'forge'],
-  ['e-hybrid-relic', 'E · Hybrid, Relic identity (round 4)', 'Three places, Needs you, Work and Laws, and a work item that holds a story\'s phase, tasks, sessions, pull request, terminal and thread. The decision frame puts the Bench in Behaviour. Dressed in D\'s identity: bronze lintel, stone pillar, the object on the anvil.', 'forge', 1],
-  ['f-hybrid-folio', 'F · Hybrid, elven identity (round 4)', 'The same three places, frames and behaviour as E, dressed in A\'s elven identity: the Watch, the Book of Works and the Laws in the running head, the open leaf, the margin.', 'parchment', 1],
-  ['g-forge-folio', 'G · The forge holds the book (round 5)', 'E\'s structure and instruments in iron, F\'s reading surfaces on a vellum leaf, joined by a riveted bronze seam. Three treatments of one structure: 1 Night forge, 2 Day ledger, 3 Lamp-lit desk (a parchment leaf in the dark forge). The #33 review separates what you accept from what blocks the merge.', 'forge', 5],
-]
-const V = [['pilot', 'Needs you'], ['review', 'Review'], ['law', 'Laws'], ['pulls', 'Pull requests'], ['agenda', 'Agenda'], ['knowledge', 'Knowledge'], ['terminals', 'Terminals'], ['chat', 'Talk'], ['review&ask=1', 'Ask Anvil']]
-const V4 = [['pilot', 'Needs you'], ['work', 'Work'], ['work&item=AT-15', 'A work item'], ['pilot&ask=k1&layer=2', 'Bench in a decision'], ['pilot&ask=k3&layer=3', 'Grounds of #33'], ['pilot&ask=k6', 'Plan review'], ['pilot&ask=k5', 'Unblock'], ['law&arrive=1', 'An ask arrives'], ['law', 'Laws']]
-const V5 = [['pilot&ask=k3&t=3', '#33 review'], ['pilot&ask=k3&t=3&demo=accepted', '#33 after accepting the lock'], ['pilot&snz=k2,k1&t=3', 'Needs you, two snoozed'], ['law&t=3', 'Laws and Bench'], ['law&t=3&eval=1', 'Bench if v2 were evaluable'], ['work&item=AT-11&t=3', 'Work item with terminal'], ['work&projection=pulls&pr=37&t=3', 'PRs without a story'], ['pilot&ask=k3&t=1', 'Treatment 1'], ['pilot&ask=k3&t=2', 'Treatment 2']]
-const T5 = [['t3-pr33', '#33 · treatment 3', 'pilot&ask=k3&t=3'], ['t3-pr33-accepted', '#33 accepted · 3', 'pilot&ask=k3&t=3&demo=accepted'], ['t3-law', 'Laws · 3', 'law&t=3'], ['t3-item', 'Work item · 3', 'work&item=AT-11&t=3'], ['t1-pr33', '#33 · treatment 1', 'pilot&ask=k3&t=1'], ['t2-pr33', '#33 · treatment 2', 'pilot&ask=k3&t=2']]
-const T4 = [['pilot', 'Needs you', 'pilot'], ['item', 'Work item', 'work&item=AT-15'], ['bench', 'Bench in a decision', 'pilot&ask=k1&layer=2'], ['plan', 'Plan review', 'pilot&ask=k6']]
-const T = [['pilot', 'Needs you'], ['pulls', 'Pull requests'], ['agenda', 'Agenda'], ['law', 'Laws']]
-document.getElementById('dirs').innerHTML = D.map(([f, t, p, th, r4]) => `<section class="dir"><div><h2>${t}</h2><p>${p}</p><div class="views">${(r4 === 5 ? V5 : r4 ? V4 : V).map(([v, w]) => `<a class="btn" href="${f}.html?view=${v}">${w}</a>`).join('')}</div></div>
-  <div class="shots">${(r4 === 5 ? T5 : r4 ? T4 : T.map(([v, w]) => [v, w, v])).map(([v, w, q]) => `<figure style="margin:0"><a href="${f}.html?view=${q}"><img src="captures/${f}-${v}${r4 === 5 ? '' : '-' + th}.jpg" alt="${t}, ${w} view, ${th} theme" loading="lazy"></a><figcaption>${w}${r4 === 5 ? "" : " · " + th}</figcaption></figure>`).join('')}</div></section>`).join('')
+const F = 'g-forge-folio', fig = (cap, q, img, note = '') => `<figure><a class="shot" href="${F}.html?${q}"><img src="captures/${F}-${img}.jpg" alt="${cap}" loading="lazy"></a><figcaption><b>${cap}</b>${note ? ' · ' + note : ''}</figcaption></figure>`
+document.getElementById('treat').innerHTML = [
+  ['Treatment 3 · Lamp-lit desk', 'reference: a parchment leaf in the dark forge', 't=3&view=pilot&ask=k3', 't3-pr33'],
+  ['Treatment 1 · Night forge', 'dark variant', 't=1&view=pilot&ask=k3', 't1-pr33'],
+  ['Treatment 2 · Day ledger', 'light variant', 't=2&view=pilot&ask=k3', 't2-pr33'],
+].map(([c, n, q, i]) => fig(c, q, i, n)).join('')
+document.getElementById('screens').innerHTML = [
+  ['Needs you', 't=3&view=pilot', 't3-pilot', 'one count, to handle and snoozed'],
+  ['Needs you, two snoozed', 't=3&view=pilot&snz=k2,k1', 't3-snoozed'],
+  ['Review of #33', 't=3&view=pilot&ask=k3', 't3-pr33', 'unexplained change, merge apart'],
+  ['#33 after accepting the lock', 't=3&view=pilot&ask=k3&demo=accepted', 't3-pr33-accepted'],
+  ['Review of #476, same frame', 't=3&view=pilot&ask=k2', 't3-pr476'],
+  ['Review of #29, a stale acceptance', 't=3&view=pilot&ask=k4', 't3-pr29'],
+  ['#37 clarification, unrouted', 't=3&view=pilot&ask=k8', 't3-pr37'],
+  ['Laws, reading', 't=3&view=law', 't3-law'],
+  ['Laws, editing: same colours and marks', 't=3&view=law&edit=1', 't3-law-edit'],
+  ['Laws, Night forge, editing', 't=1&view=law&edit=1', 't1-law-edit'],
+  ['Laws, Day ledger, editing', 't=2&view=law&edit=1', 't2-law-edit'],
+  ['Work item with terminal', 't=3&view=work&item=AT-11', 't3-item'],
+  ['Pull requests, with and without a story', 't=3&view=work&projection=pulls', 't3-pulls'],
+  ['At 390 px · #33', 't=3&view=pilot&ask=k3', 't3-pr33-390'],
+  ['At 390 px · law, editing', 't=3&view=law&mob=1&edit=1', 't3-law-edit-390'],
+].map(([c, q, i, n]) => fig(c, q, i, n)).join('')
+document.getElementById('kn').innerHTML = [
+  ['Documents, a specification open', 't=3&view=knowledge&kn=doc:spec', 't3-knowledge-documents', 'tables, links, outline, margin notes'],
+  ['A phase document of ST-88', 't=3&view=knowledge&kn=ph:ST-88/02_specs.md', 't3-knowledge-phase', 'as agents.story.documents returns it'],
+  ['Decisions, with a superseded record', 't=3&view=knowledge&kn=dec:ADR-002', 't3-knowledge-decisions'],
+  ['A diagram: the committed image', 't=3&view=knowledge&kn=dia:link-states', 't3-knowledge-diagram'],
+  ['The same diagram, Source', 't=3&view=knowledge&kn=dia:link-states&src=1', 't3-knowledge-diagram-source'],
+  ['Graph node with neighbours by hop', 't=3&view=knowledge&kn=gn:g-dec', 't3-knowledge-graph'],
+  ['Search "grace"', 't=3&view=knowledge&kq=grace', 't3-knowledge-search', 'statements and titles only'],
+  ['Night forge, a decision record', 't=1&view=knowledge&kn=dec:ADR-004', 't1-knowledge-decision'],
+  ['At 390 px · a specification', 't=3&view=knowledge&kn=doc:spec', 't3-knowledge-doc-390'],
+  ['At 390 px · a diagram in its box', 't=3&view=knowledge&kn=dia:link-states', 't3-knowledge-diagram-390'],
+].map(([c, q, i, n]) => fig(c, q, i, n)).join('')
+document.getElementById('scn').innerHTML = Object.entries(ANVIL.scn).map(([k, s]) => fig(`${k} · ${s.title}`, `t=3&scn=${k}`, 'scn-' + k)).join('')
 KIT.bar()
 </script>
 </body>

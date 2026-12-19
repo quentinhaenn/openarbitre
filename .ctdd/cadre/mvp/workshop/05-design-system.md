@@ -2,6 +2,16 @@
 
 [Information architecture](04-information-architecture.md) · The palette frozen on 2026-12-12 ([palette.md](../../../../docs/brand/palette.md), [palette.css](../../../../docs/brand/palette.css)) is respected. Any change to it is listed as an arbitration (C-AR-x) and never applied silently.
 
+## The reference: direction G (consolidated 2026-12-19)
+
+The pilot chose **G, "the forge holds the book"**, as the only direction; A to F stay in git history (`00c61900`). Where a section below (written in rounds 1–3) conflicts with G, **G wins**: constellations as place marks, knots and vines, and ornament level 2 on reading places are superseded.
+
+- **Two materials, one per job.** *Iron* is what the pilot operates: rails, lists, instruments, checks, the Bench, terminals, the verdict bar, the merge line. Flat, dense, Alegreya Sans and JetBrains Mono with tabular figures, hairline rules, no ornament. *Vellum* is what the pilot reads and judges: a decision, a law in words, a plan, a document. Alegreya at a 64–72 character measure, a Cinzel running head, numbered margin notes, generous leading.
+- **The seam is the signature.** Where vellum meets iron: a 1 px bronze rule with rivet dots on the leaf's top edge. With the struck runes and the leaf, it is the only ornament.
+- **Treatments** (themes): **G3 Lamp-lit desk, the reference**: forge chrome one step dimmer, the central document a toned parchment leaf (`#ECE5D9`, never pure white), 860 px at most; **G1 Night forge**: dark everywhere, vellum recognised by its composition; **G2 Day ledger**: light everywhere, instruments on a stone band.
+- **Sobriety for eight hours a day.** Type floor 13 px (code gutters 12 px); context never repeated across columns; no initials; no texture by default; plain place labels.
+- **Polish is not settled here.** Materials, grounds, textures, ornaments and motion in the prototype set the direction, not the final quality: they are refined during implementation and the final polish (C-AR-14).
+
 ## Idea: the assay office
 
 A forge makes the object, a library keeps its memory, and an **assay office** certifies it: it tests the metal and strikes a **hallmark** on the piece. The hallmark is small and precise. It says who made the piece, what standard it meets, which office tested it, and when. That is exactly what Anvil must say about a decision or a rule: who stated it, what holds, which engine checked it, on which revision, and what was not tested.
@@ -131,7 +141,7 @@ Materials are **SVG `feTurbulence` textures as data URIs** in `kit.css`: grain, 
 
 | Surface | Default level | Allowed |
 |---|---|---|
-| Watch, Review | 1–2 | Knot corners on the one object in focus; seals; nothing on lists |
+| Needs you, Review | 1–2 | Knot corners on the one object in focus; seals; nothing on lists (superseded by G: no knots) |
 | Laws, Knowledge, documents | 2 | Vines between sections, runestone shape for rules, vellum leaf |
 | Law source editor, terminals, chat | 0 | Code and text first. Seals in the gutter only. |
 | Brand plate, empty states, About | 3 | The cracked plate, the emblem |
@@ -147,6 +157,7 @@ The first highlighter coloured every token and read as noise. The v2 rules, in `
 - **Rule ids** as a small Cinzel chip; **titles** in Alegreya italic, as prose; literals in italic; comments in serif italic.
 - An **inlaid bracket** in the gutter spans each rule's lines; the rule's **seal** sits at its first line (stamp only, the word is in the rule list).
 - **Diagnostics** as a wavy underline on the exact range plus a note row under the line, never colour alone.
+- **The same rendering when editing (consolidation, RC-L11).** The pilot named this colouring the visual reference. Reading and editing use one component, read-only or editable: the colouring, type, gutter with line numbers and rule ids, diagnostics and guarantee marks do not change when the pilot starts typing. Diagnostics computed on an older text turn "stale until checked" rather than vanish. In the product this is one CodeMirror instance with a `.law` mode (C-AR-5a, after its spike); the prototype imitates it with a transparent text area over the highlighted text.
 
 ## Motion: the catalogue
 
@@ -175,9 +186,13 @@ Accessibility: WCAG 2.2 SC 2.3.3 (animation from interactions can be disabled), 
 | Excerpt (two sides, context expanders, gutter signs, range header, "open full file") | New | Rendering library question below |
 | Bench table (axis, rows, current versus proposed, provenance) | New | Pure logic in `.ts` |
 | Report header (status words, accounting, comparison) | New | |
+| Review frame of six notions (alert, decision, evidence, unexplained changes, verdict, merge line) | New | Same for every PR (RC-R13) |
+| Generic decision renderer | New | Draws only what B gives, each part in its register; specialised views only with data and provenance (RC-R15) |
+| Outstanding refusal row | New | "Refused by you · r3 · still owed", independent of the report (RC-R14) |
+| Knowledge place (Documents, Decisions, Diagrams, Graph), diagram with its source | New | Reuses `Knowledge.tsx` reads (RC-K) |
 | Gate panel | Rework of the Merge section | |
 | Document reader (outline, tables, links, source toggle) | Extends `markdown.ts` | |
-| Law editor (three panes) | New | CodeMirror if approved |
+| Law reader and editor, one component (three panes) | New | CodeMirror if approved; same rendering in both modes |
 | `Modal`, `Sheet`, `MoreMenu`, `ConfirmButton`, `Loading`, `ModuleOff`, `NotYet` | Keep | |
 | `Card`, `Badge`, `LevelBadge` | Reduce | Kept for settings-like pages |
 

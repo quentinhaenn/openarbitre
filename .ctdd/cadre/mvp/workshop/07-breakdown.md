@@ -1,167 +1,192 @@
-# C · Framing 7 — Epic, stories and arbitrations
+# C · Framing 7 — Epic, stories, feasibility and arbitrations
 
-[Prototypes](06-prototypes/README.md) · Following the pilot's guidance to B, this is not over-split: **one epic, five MVP stories and one after the study** (four from round 1, two added in round 2 for the modules the pilot found missing). Each story has an exit that can be judged on its own. Story ids are allocated at launch (check open branches first); here they are C.1–C.6.
+[Prototype](06-prototypes/README.md) · [Contracts](08-contracts.md) · [Review answers](09-review-answers.md) · Consolidated after the pilot's decisions of 2026-12-19: **direction G is the only reference, treatment G3 (Lamp-lit desk) by default, G1 and G2 as its dark and light variants; four places; Knowledge back in the MVP**. Not over-split: **one epic, six MVP stories and one after the study**. Each story has an exit that can be judged on its own. Story ids are allocated at launch (check open branches first); here they are C.1–C.7.
 
 ## Epic C — The Workshop
 
-**Outcome.** The pilot finds what needs them and why without opening a terminal. They read a PR as its decisions, check each one down to the exact excerpt, see what stays unexplained, and read and edit a law safely, with its behaviour shown on concrete situations. One Anvil identity runs across the journeys, in Forge and Parchment, on desktop and narrow screens, with and without motion.
+**Outcome.** The pilot finds what needs them and why without opening a terminal. They read a PR as its decisions, check each one down to the exact excerpt, see what stays unexplained and what still blocks the merge, read and edit a law in one continuous surface, and understand how the product works and why through its documents, diagrams, decisions and knowledge. One identity (G) runs across the journeys, on desktop and narrow screens, with and without motion.
 
-**Mapping to the brief's packages.** C1 (audit, direction) is this framing plus the pilot's choice. C2 (journeys) is the prototypes in `06-prototypes/` plus one pilot session before launch. C3 → **C.1**, C5 → **C.2**, C6 → **C.3**, C4 → **C.4**. C7 is the epic exit.
+**Mapping to the brief's packages.** C1 (audit, direction) is this framing and the choice of G. C2 (journeys) is the prototype in `06-prototypes/`. C3 → **C.1**, C5 → **C.2**, C6 → **C.3**, C4 → **C.4**. **C.5** (Work) and **C.6** (Knowledge) were added by the pilot. C7 is the epic exit.
+
+## Four places
+
+| Place | The pilot's question | Holds |
+|---|---|---|
+| **Needs you** | What must I decide? | Asks derived from A's conditions and B's states, snoozed asks still counted, unrouted clarifications |
+| **Work** | What is going on? | Work items by state, projections Stories · Pull requests · Sessions, the work-item frame (phase and tasks, sessions, PR, terminal, thread) |
+| **Laws** | How must the product behave? | Rules in words and source, one reading-and-editing surface, the Bench |
+| **Knowledge** | How does it work and why? | Documents (framing, specifications, C-TDD phase documents), decision records, existing diagrams, the knowledge graph, search |
+
+Ask Anvil, Agenda and load, automatic diagrams and relations, and a drawn global graph stay after the study (C.7).
 
 ## Before launch (pilot, not a story)
 
-1. **Choose the direction** between E and F after the devil's-advocate reviews, following the 30-minute session (C-AR-7, C-AR-16), and answer the other arbitrations below.
-2. **One 30-minute session on the prototypes.** Explain the #476 decision, the #33 unexplained line and the 12:01 outcome. Note what had to be reopened. The result adjusts C.2–C.4 scope and C-AR-3. It is not scored.
-3. Contracts A-C1…A-C5, A-C9 and A-C10 (MVP) and B-C1…B-C8 are acknowledged by A and B, or answered with a counter-proposal.
+1. Answer the short list below (P-1 to P-6).
+2. Contracts of [08](08-contracts.md) acknowledged by A and B, or answered with a counter-proposal; the five agreements at the end of 08 settled.
+3. Optional, recommended: one 30-minute session on G's scenarios (C-X01 to C-X10 and the Knowledge path) to settle C-AR-3. It is not scored.
 
 ## Stories
 
-### C.1 Foundations, object frame and documents
+### C.1 Foundations and the G shell
 
 | | |
 |---|---|
-| **Objective** | Make the identity, the four registers, hallmarks and the depth ladder real once, so the three journeys are built from them. Fix narrow screens. Make cycle documents readable. |
-| **Scope** | Tokens and roles (C-AR-1, C-AR-2), fonts (C-AR-4), Anvil glyphs, hallmark and statement components, motion catalogue with still equivalents. The shell of the chosen hybrid (E or F, C-AR-7): places Needs you, Work, Laws and More (C-AR-6); list, frame (work item, decision, plan, unblock), side panel (Inspect) and status line; a single scope selector, no sidebar project subtree, no bubble. At 390 px: list or frame, a five-entry bottom bar. The object frame with title, status, actions and a layer bar whose state lives in the route. Agent panel anchored to the frame. Markdown reader extended (tables, links, inline marks, blockquote, outline, source toggle). |
-| **Components** | `index.css`, `theme.ts`, `ui.tsx` (reduced `Card`/`Badge`), new `registers.ts`, `hallmark.ts`, `frame.ts` (pure); `route.ts` (layer, selection); `App.tsx` shell; `markdown.ts`; `AgentPanel.tsx` placement |
-| **Requirements** | RC-F1–F6, RC-V1–V5, RC-D1–D3 |
-| **Indicative tasks** | T-1 red tests: B basis → register and words (every basis, unknown); verdict result → hallmark class and words (all 13 results, none reads as success when it is not); route round-trip of layer and selection. T-2 tokens, fonts, contrast test on both themes. T-3 glyphs and components. T-4 shell and frame (fixture object). T-5 markdown tables, links and inline marks, red tests on three real `.ctdd` files. T-6 390 px layout of shell and frame. T-7 remove duplicate navigation and the floating bubble; old screens stay reachable under More. |
-| **Depends on** | Pilot direction and C-AR-1/2/4/6 |
-| **Parallel** | Starts at launch with A1 and B.1. T-5 is independent of everything. |
-| **Size** | L |
-| **Zone and cycle** | UI only, `Gen`. Size L, so the **full cycle** (the light cycle is for S and M only, `docs/decisions/light-cycle.md`). Split option: C.1a tokens, fonts, glyphs, components (M, light) and C.1b shell and frame (M, light). |
-| **Exit** | Contrast tests green on both signature themes; a fixture decision opens in the frame at each layer and survives Back; motion off shows every still equivalent; ST-04 specs render with their tables; screenshots at 1440 and 390 px in both themes in the PR. |
-| **Arbitrations** | C-AR-1, 2, 4, 5b, 6 |
+| **Objective** | Make G real once (tokens, type, glyphs, registers, hallmarks, the iron and vellum materials, the object frame and its four depths), with the shell of the four places, so every journey is built from them. |
+| **Scope** | Tokens and roles (C-AR-1, C-AR-2, C-AR-12), fonts (C-AR-4), glyphs (C-AR-13), statement and hallmark components, motion catalogue with still equivalents; treatments G1, G2, G3 as themes; the shell: places Needs you, Work, Laws, Knowledge and More, list, frame, Inspect panel, status line; at 390 px list or frame with a five-entry bottom bar; the frame's layer bar in the route; agent panel anchored to the frame. |
+| **Components** | `index.css`, `theme.ts`, `ui.tsx` (reduced `Card`/`Badge`), new `registers.ts`, `hallmark.ts`, `frame.ts` (pure); `route.ts` (place, layer, selection); `App.tsx` shell; `AgentPanel.tsx` placement |
+| **Requirements** | RC-F1–F7, RC-V1–V5 |
+| **Indicative tasks** | T-1 red tests: B basis → register and words; verdict result → hallmark and words (none reads as success when it is not); route round-trip of place, layer and selection. T-2 tokens, fonts, contrast tests on G1, G2 and the G3 leaf. T-3 glyphs and components. T-4 shell and frame on a fixture. T-5 390 px. T-6 remove duplicate navigation and the floating bubble; old screens stay reachable under More. |
+| **Depends on** | P-1, P-5 |
+| **Size, zone, cycle** | L, UI `Gen`: **full cycle**. Split option: C.1a tokens, fonts, glyphs, components (M, light) and C.1b shell and frame (M, light). |
+| **Exit** | Contrast tests green on the three treatments; a fixture decision opens in the frame at each layer and survives Back; motion off shows every still equivalent; screenshots at 1440 and 390 px in the PR. |
 
 ### C.2 Needs you
 
 | | |
 |---|---|
-| **Objective** | Replace Cockpit with Needs you: asks ordered by consequence, each saying why, what it blocks and what the pilot may do; snooze until the object changes; an arriving ask announced without taking focus; after a verdict, the next ask opens. Autonomous work lives in Work (C.5), not here. |
-| **Scope** | Asks of four kinds (decide, review with recheck, unblock sized to its question, plan review with its tasks table), row anatomy, in-place expansion (Gist, Behaviour), verbs with keys, snooze that wakes on an event, unified counts. Agenda capacity and PR KPI cards leave the home. Built first on an A-C1/A-C2 fixture, then wired to A3. |
-| **Components** | New `needs.ts` (pure: order, snooze and wake rules), `screens/NeedsYou.tsx`; `counters.ts` extended to sessions and stories; `cockpit.ts` and `Cockpit.tsx` deleted when Needs you covers them; `pilotWrites.ts` for A's ask actions |
-| **Requirements** | RC-W1–W7 |
-| **Indicative tasks** | T-1 fixture of A-C1/A-C2 agreed with A2 (shared with A). T-2 red tests: order with ties, band membership (blocked vs waiting on peer), never-hidden kinds, snooze wake, counts equal across screens (the Cockpit "0 working" vs Roadmap "3 running" case as a regression test). T-3 display and keyboard. T-4 wiring to A3's read and actions under presence. T-5 restart demo: close the browser mid-ask, reopen, same place and state. |
-| **Depends on** | C.1 (frame), A2 for the contract, A3 for wiring |
-| **Parallel** | T-1 to T-3 run during A2–A3 on fixtures |
-| **Size** | M |
-| **Zone and cycle** | UI `Gen`, but it adds pilot writes to `pilotWrites.ts`, so **full cycle** (AGENTS.md: authorization and presence) |
-| **Exit** | The pilot names what needs them and why without opening anything else; a blocked agent and an agent waiting for a peer are told apart; one count everywhere; acting from a row asks presence at the verb. |
-| **Arbitrations** | C-AR-8 |
+| **Objective** | Replace Cockpit with Needs you: asks ordered by consequence, each saying why, what it blocks and what the pilot may do; snooze that never hides; unrouted clarifications; after a verdict, the next ask opens. |
+| **Scope** | Ask derivation from A's per-work-item `blocking` and `actions`, B's outstanding refusals and the existing gestures (C-O4, A-C1); four kinds (decide, review with recheck, unblock, plan review); row anatomy; in-place expansion; verbs with keys; snooze that wakes on a new version; one count; unrouted asks (RC-W8). |
+| **Components** | New `needs.ts` (pure: derivation, order, snooze and wake), `screens/NeedsYou.tsx`; `counters.ts` extended; `cockpit.ts` and `Cockpit.tsx` deleted; `pilotWrites.ts` for A's actions |
+| **Requirements** | RC-W1–W8 |
+| **Indicative tasks** | T-1 derivation rules written in the specs and reviewed by A. T-2 red tests: derivation of each A condition, order with ties, owner bands, never-hidden kinds, snooze wake, one count everywhere. T-3 display and keys. T-4 wiring to A's work-item view (S-A3) and B's outstanding refusals. T-5 restart demo. |
+| **Depends on** | C.1; A S-A3 for wiring; B-X1 |
+| **Size, zone, cycle** | M; pilot writes in `pilotWrites.ts`: **full cycle** |
+| **Exit** | The pilot names what needs them and why; a condition they own and one owned by someone else are told apart; one count everywhere, snoozed included. |
 
 ### C.3 Review by decision
 
 | | |
 |---|---|
-| **Objective** | A reviewer reads a PR as its decisions, checks each one down to its excerpts, sees contradicting evidence and unexplained lines, and gives a verdict that covers exactly what was shown. |
-| **Scope** | PR triage kept on the left; report header and its wording; decision list; decision frame at four layers; evidence by role with qualifications; excerpts with context expanders, both sides and full-file and raw-diff links; residuals; verdicts (accept, reject, ask, acknowledge) with the review revision; stale view "What changed since you accepted"; clarification state; gate panel from B's gate read; local measurement events. |
-| **Components** | `review.ts` rewritten for contract v1 (keep triage sort); new `excerpt.ts` (pure: alignment, context windows), `reportWords.ts`; `screens/Review.tsx` split into list and frame; Lezer highlighting for excerpts (C-AR-5a); a small Rust action to append local measurement events, or reuse of B's review log if B.3 carries enough (to settle with B) |
-| **Requirements** | RC-R1–R12, RC-M1–M2, RC-F3–F5 |
-| **Indicative tasks** | T-1 red tests on B's six fixtures: report wording (no "complete review"), zero decisions versus unavailable, contradicts first, `resolved` never labelled fact, partial lines kept after all accepted, verdict payload carries the review revision, stale view from `Changed`, gate table rows. T-2 excerpt alignment and context expansion on #476. T-3 display at four layers, keyboard verbs. T-4 measurement events and their opt-out. T-5 wiring to B.3 (reviews, clarifications through A), refresh by version poll. T-6 replay #476 in both profiles with the pilot. |
-| **Depends on** | C.1; B.1 fixtures (start); B.3 and A5 (wiring of verdicts and clarification) |
-| **Parallel** | T-1 to T-4 run against fixtures while B.2 works. Split rule: if B.3 is late or the diff stops being reviewable, T-5 leaves for a second PR. |
-| **Size** | L |
-| **Zone and cycle** | UI plus pilot writes (`diff.review` new verdicts, clarification), so **full cycle** |
-| **Exit** | #476: the pilot finds the contradicting spec line and the unknown speed-up from the gist; #33: the unexplained authorization line blocks the merge until overridden with a reason; the stale case shows what changed; nothing is presented as fully covered; raw diff one key away on every decision. |
-| **Arbitrations** | C-AR-3, C-AR-5a, C-AR-9 |
+| **Objective** | A reviewer reads a PR as its decisions, checks each one down to its excerpt, sees contradicting evidence, unexplained lines and outstanding refusals, gives a verdict that covers exactly what was shown, and sees the merge state apart. |
+| **Scope** | The six notions (RC-R13); the generic renderer (RC-R15) with no specialised view in the MVP unless B's data carries one; evidence by role; excerpts at three depths; unexplained changes with their actions; outstanding refusals and Acknowledge; the stale view named by history; the merge line from `merge_verdict`; checks with their head; local measurement events. |
+| **Components** | `review.ts` rewritten for B's contract (keep triage sort); new `excerpt.ts`, `reportWords.ts`, `renderDecision.ts` (pure: what to draw from what B gives); `screens/Review.tsx` split into list and frame; excerpt highlighting (C-AR-5a); measurement events (C-O2) |
+| **Requirements** | RC-R1–R15, RC-M1–M4 |
+| **Indicative tasks** | T-1 red tests on B's fixtures: wording, unavailable versus zero decisions, contradicts first, `resolved` never fact, partial lines kept, payload with revision and head, history-named stale view, outstanding refusals including `unknown`, no override where the matrix forbids one, nothing drawn without data. T-2 excerpt alignment and context on #476. T-3 display and keys. T-4 measurement events and their opt-out. T-5 wiring to B.3, A's routing (S-A6) and `merge_verdict`. T-6 replay #33 and #476 with the pilot. |
+| **Depends on** | C.1; B-C1 fixtures (start); B.3, S-A6, AB-X1 (wiring); B-X4 for fragment requests (P-3) |
+| **Size, zone, cycle** | L; pilot writes (verdicts, clarification): **full cycle**. Split rule: T-5 leaves for a second PR if B.3 is late. |
+| **Exit** | #33: the pilot accepts the lock while line 43 keeps the merge blocked and says exactly what they authorised; #476: the contradicting spec line found from the gist; a refusal survives a new head and a withdrawal; nothing presented as fully covered. |
 
-### C.4 Laws: reader, editor and Bench
+### C.4 Laws: one surface to read and edit, and the Bench
 
 | | |
 |---|---|
-| **Objective** | A law can be read in words, explored on concrete situations, edited as a draft on the right worktree, checked, saved safely and verified, with every guarantee's meaning visible. |
-| **Scope** | Three panes (Reading, Source, Proof); `.law` highlighting with the compiler's keyword list; diagnostics on ranges; symbols and tests from the `.spec`; verdict hallmarks with activations; generated `.spec` viewer; draft lifecycle (base revision, unsaved, discard, conflict three-way, explicit save to a named worktree, never `main`); stale-after-save; lock and presence; the Bench as the Behaviour layer of a rule, ask or decision, fed by executed tests and compiler boundary examples, with "evaluated" rows only when A-C7 exists, otherwise "not evaluable". |
-| **Components** | CodeMirror 6 subset (C-AR-5a), loaded lazily on the law route; new `lawMode.ts` (tokenizer), `specRead.ts` (`\resolve`, `\checks`, `\example`), `draft.ts` (reducer), `bench.ts` (rows, provenance, uncovered); `screens/Law.tsx` replacing `Laws.tsx` |
-| **Requirements** | RC-L1–L10, RC-B1–B4 |
-| **Indicative tasks** | T-1 dependency amendment PR body (versions, licence, size, no install script). T-2 red tests: keyword list equals the compiler's 45; `.spec` parsing on `laws/agents.spec`; draft reducer (edit, discard, save refused on conflict, never `main`); hallmark of each verdict; Bench provenance and "not evaluable". T-3 editor and panes on A-C4 fixture. T-4 wiring to A4's `law.status` v2, `law.check`, `law.save`. T-5 the expiry scenario end to end in a scratch repository. |
-| **Depends on** | C.1; A4 contract (A-C4, A-C5); A-C7 optional |
-| **Parallel** | T-1 to T-3 on fixtures while A4 settles |
-| **Size** | L |
-| **Zone and cycle** | New dependency (foundation amendment) and a pilot write (save), so **full cycle**; a devil's advocate on the draft and save plan |
-| **Exit** | The agents law reads in words with its six "unstruck: 0 of 10" verdicts explained; an edit shows unsaved, a diagnostic on its range, a refused save on a changed base with a three-way view, and stale verdicts after a save; the Bench shows the 12:00 and 12:15 boundaries with provenance. |
-| **Arbitrations** | C-AR-5a, C-AR-10 |
+| **Objective** | A law is read in words, explored on concrete situations, edited in the same coloured surface, checked, saved safely and verified, with every guarantee's meaning visible. |
+| **Scope** | One component read-only or editable (RC-L11): `.law` colouring with the compiler's keywords, diagnostics on ranges, rule ids, guarantee marks, position kept between modes; `.spec` reading (`\resolve`, `\checks`, `\example`); A's four guarantee words; draft lifecycle (base revision, unsaved, discard, three-way conflict, save to a named worktree, never `main`); stale after save; lock and presence; the Bench with three provenances and the not-evaluable state. |
+| **Components** | CodeMirror 6 subset (C-AR-5a, after its spike), lazily loaded on the law route; `lawMode.ts`, `specRead.ts`, `draft.ts`, `bench.ts`; `screens/Law.tsx` replacing `Laws.tsx` |
+| **Requirements** | RC-L1–L12, RC-B1–B4 |
+| **Indicative tasks** | T-0 (before the story) the CodeMirror spike: tree-shaken size, CSP, VoiceOver on a long file, read-only and editable from one instance. T-1 dependency amendment. T-2 red tests: keyword list equals the compiler's; `.spec` parsing; draft reducer (edit, discard, refused save on conflict, never `main`); hallmarks; Bench provenance and not evaluable. T-3 editor and panes on fixtures. T-4 wiring to A's `law.status` v2, `law.check`, `law.save`. T-5 the grace-period scenario end to end in a scratch repository. |
+| **Depends on** | C.1; A-C4; **A-C5a and A-C5b (P-2)** |
+| **Size, zone, cycle** | L; new dependency and a pilot write: **full cycle**, devil's advocate on the draft and save plan |
+| **Cut line** | If `law.save` has no owner at launch, C.4 ships the reader, the editing surface with Check (or Check off) and the Bench, and no save; T-4 and T-5 move to a follow-up story when A-C5b lands. |
+| **Exit** | The agents law reads in words with its guarantees; reading and editing look the same; an edit shows unsaved, a diagnostic on its range, a refused concurrent save with a three-way view, stale verdicts after a save; the Bench shows the 12:00 and 12:15 boundaries with provenance. |
 
-### C.5 The work item: pull requests, terminal, thread and session controls (round 2, restructured in round 4)
+### C.5 Work: the work item, pull requests, sessions, terminal and thread
 
 | | |
 |---|---|
-| **Objective** | Everything one story or session produced is one step away: its phase and tasks, its sessions (Stop, Redirect, Archive), its PR with named checks and gate, its terminal and its thread, without a place per module. |
-| **Scope** | The Work place (items grouped by state, agents shown once; projections Stories · Pull requests · Sessions, PRs without a work item included, C-AR-6); sessions shown with A's lifecycle and observations kept apart (lost, a newer attempt, observation unavailable, a refused resume, "declare it ended": Codex DA-C09); the work-item frame with tabs Asks · Pull request · Terminal · Thread; session controls restored from the old Sessions screen (Stop, start, clean up idle); citations that open their target. No global PR list, dock or Talk place. |
-| **Components** | New `work.ts` (pure: join sessions, PR, terminal, thread and asks by story id; group by state), `pulls.ts` (pure: state and check mapping), `screens/Work.tsx`, `WorkFrame.tsx`; the existing xterm terminal mounted in the frame; `Thread.tsx` replacing the floating bubble's thread logic |
-| **Requirements** | RC-PR1–PR4, RC-T1–T2, RC-C1–C3 |
-| **Indicative tasks** | T-1 red tests: one PR has one state wherever it is shown (a single record), grouping by state, PR state and check mapping (suspended, running with progress, closed versus merged), an answer that unblocks is a pilot write. T-2 Work place and frame on A-C2, A-C9 fixtures. T-3 Terminal and Thread tabs on A-C10. T-4 Stop, Redirect, Archive on the existing session routes. T-5 wiring. |
-| **Depends on** | C.1; A-C9, A-C10 |
-| **Size** | M |
-| **Zone and cycle** | A pilot write (answer that unblocks), so **full cycle** |
-| **Exit** | The pilot tells, from the place alone, why #29 cannot merge and where #31 is in the queue; answers the blocked coder from the thread; reads a running agent's terminal in one key. |
-| **Arbitrations** | C-AR-15 |
+| **Objective** | Everything one story or session produced is one step away, and every PR, including one without a story, is reachable. |
+| **Scope** | The Work place with projections Stories · Pull requests · Sessions over the same objects; sessions with A's lifecycle and observations apart, attempts, a refused resume, "declare ended"; the work-item frame with tabs Asks · Pull request · Terminal · Thread; checks with their head; session controls from A's `actions`; citations that open their target. |
+| **Components** | New `work.ts` (pure: join sessions, PR, terminal, thread and asks by work item), `pulls.ts`, `screens/Work.tsx`, `WorkFrame.tsx`; the existing xterm terminal; `Thread.tsx` replacing the bubble's thread logic |
+| **Requirements** | RC-PR1–PR4, RC-T1–T2, RC-C1–C3, RC-W7 |
+| **Indicative tasks** | T-1 red tests: one PR one state everywhere, projections over the same records, A's lifecycle words only, check rows carry their head, an unblocking answer is a pilot write. T-2 place and frame on fixtures. T-3 Terminal and Thread. T-4 actions from A's `actions`. T-5 wiring. |
+| **Depends on** | C.1; A S-A2, S-A3; A-C9, A-C10 |
+| **Size, zone, cycle** | M; a pilot write: **full cycle** |
+| **Exit** | The pilot tells from Work alone why a PR cannot merge, which session holds authority after a lost attempt, and finds a PR opened outside Anvil. |
 
-### C.6 Ask Anvil, load and knowledge (round 2) — after the study
+### C.6 Knowledge and documents
 
 | | |
 |---|---|
-| **Objective** | *Not in the MVP (C-AR-15, decided).* From any screen the pilot asks Anvil about what they see and gets a cited reading; they see today's load at a glance and search what the project knows. |
-| **Scope** | Ask Anvil on `/` with the screen's context and suggested questions (RC-G); the load line in the header and the Agenda place (day, demand, week, agent slots and quota); Knowledge search, entry and links. Anvil's own load proposals and the knowledge map are behind C-AR-15. |
-| **Components** | New `askContext.ts` (pure: screen → context), `AskPanel.tsx`; `load.ts` (pure: demand against capacity), `screens/Agenda.tsx` reworked; `screens/Knowledge.tsx` reworked |
-| **Requirements** | RC-G1–G4, RC-P1–P4, RC-K1–K3 |
-| **Indicative tasks** | T-1 red tests: the context of each place names place, object, layer and selection; an answer never carries a write action; load arithmetic with ties and a must-do item over capacity. T-2 Ask panel on an A-C11 fixture. T-3 load line and Agenda on A-C8. T-4 Knowledge on A-C12. T-5 wiring. |
-| **Depends on** | C.1; A-C8, A-C11, A-C12 |
-| **Size** | L |
-| **Zone and cycle** | **Full cycle**: size L, and Ask Anvil's read-only limit is an authorization rule enforced on the server |
-| **Exit** | On the #476 decision, `/` answers why it contradicts the spec and cites the spec line; the header says "60 min over" on the fixture day; searching "grace" finds the term, the rule and the meeting note. |
-| **Arbitrations** | C-AR-15 |
+| **Objective** | The pilot understands how the product works and why: they navigate and search its documents, phase documents, existing diagrams, decision records and knowledge, follow the relations that exist, and see where each item comes from. |
+| **Scope** | The Knowledge place with Documents · Decisions · Diagrams · Graph (RC-K1); search over graph statements and document titles (RC-K2); Markdown as data with tables, links and images (RC-K3, C-AR-5b); links to rules, stories and documents (RC-K4); relations that exist, with their source (RC-K5); diagrams as committed images with their source (RC-K6); provenance and "history not readable yet" (RC-K7); "Related knowledge" from a decision and "Explained in" from a rule where the data links them. Reuses ST-175's `kg.*` reads and ST-88's `agents.story.documents`. |
+| **Components** | `markdown.ts` extended; `screens/Knowledge.tsx` reworked into the G frame; new `docs.ts` (pure: list, title and heading index, link resolution) |
+| **Requirements** | RC-K1–K7 |
+| **Indicative tasks** | T-1 red tests: Markdown tables, links and images on three real files (an ST-04 spec, a decision record, `kg-model.md`); link resolution to rule, story and document; search scope; superseded record. T-2 the place on `kg.*` and phase documents. T-3 Documents, Decisions, Diagrams on K-3 when it lands, labelled fixtures before. |
+| **Depends on** | C.1; K-3 for documents beyond phase documents (P-4); A-X2 after S-A4 (ST-197 moves the same documents into the store) |
+| **Size, zone, cycle** | M; read-only UI, `Gen`, no authorization: **light cycle** if K-3 is a separate engine task owned elsewhere, otherwise full |
+| **Exit** | From Knowledge alone the pilot opens a story's specifications, follows a rule id to Laws, opens the session state diagram with its source, reads a decision record and sees that an older one is superseded. |
+
+### C.7 After the study: Ask Anvil, Agenda and load
+
+*Not in the MVP.* Ask Anvil on `/` with the screen's context (RC-G), the load line and the Agenda (RC-P), a drawn knowledge map, automatic diagrams and relations, document full-text search (K-4). Sources: A-C8, A-C11, K-4, K-5.
 
 ## Order and lanes
 
 ```
-launch ─► C.1 ───────────────┬─► C.2 (fixture) ──► C.2 wiring (after A3)
-                              ├─► C.3 (fixtures) ─► C.3 wiring (after B.3, A5)
-                              ├─► C.4 (fixtures) ─► C.4 wiring (after A4)
-                              ├─► C.5 (fixtures) ─► C.5 wiring (after A-C9, A-C10)
-                              └─  C.6 after the study (A-C8, A-C11, A-C12)
-C.1 T-5 (documents) starts at launch, independent.
+spike CodeMirror (T-0 of C.4) ─┐
+launch ─► C.1 ──┬─► C.2 (fixtures) ─► wiring after S-A3, B-X1
+                ├─► C.3 (fixtures) ─► wiring after B.3, S-A6, AB-X1
+                ├─► C.4 (fixtures) ─► wiring after A-C4, A-C5 (P-2), else the cut line
+                ├─► C.5 (fixtures) ─► wiring after S-A2, S-A3
+                └─► C.6 on kg.* and phase documents ─► documents and diagrams after K-3
+C.6 T-1 (Markdown) starts at launch, independent of C.1.
 ```
 
-One integrator owns `App.tsx`, `route.ts` and `pilotWrites.ts` across C stories (README: one integrator per shared path). C.2, C.3 and C.4 touch different screens and pure modules and can run in three worktrees once C.1's frame is on `main`.
+One integrator owns `App.tsx`, `route.ts` and `pilotWrites.ts` across C stories. After C.1's frame is on `main`, C.2 to C.6 touch different screens and pure modules and can run in parallel worktrees.
+
+## Feasibility of the MVP
+
+**What C can build at launch without anything new from A or B:** C.1 entirely; C.6 on what ships (`kg.*`, phase documents) and its Markdown work; the fixture parts of C.2 to C.5; C.4's reader and Bench on today's `law.status`. That is most of C's surface.
+
+**What is blocked, and by what:**
+
+| Story | Blocked part | By | Effect if late |
+|---|---|---|---|
+| C.2 | Real asks | A S-A3 (work-item view), B-X1 | Needs you runs on fixtures; the integrated rehearsal waits |
+| C.3 | Verdicts, routing, merge line | B.3, A S-A6, AB-X1 | Split rule: wiring in a second PR |
+| C.3 | Requests on unexplained lines | B-X4, **no owner** | Lines listed with Examine only |
+| C.4 | Check and save | A-C5a, A-C5b, **no owner, contradicted** | Cut line: no save. Common scenario 1 (editing the grace period) cannot be rehearsed end to end |
+| C.5 | Lifecycle and actions | A S-A2, S-A3 | Fixtures |
+| C.6 | Documents beyond phase documents, diagrams | K-3, **no owner**; ST-197 moving documents | Knowledge shows phase documents and the graph only |
+
+**Size.** Two L (C.1, C.3), one L with a spike and a dependency (C.4), three M (C.2, C.5, C.6). The critical path is C.1 then C.3's wiring after B.3; the riskiest story is C.4 (a new dependency, a pilot write and an action nobody owns yet).
+
+**Assessment.** Feasible as scoped **if** three things hold: P-2 gives `law.save` and `law.check` an owner before C.4 starts, P-4 gives the document read an owner (or Knowledge accepts phase documents and the graph only for the study), and the MVP keeps the generic renderer only (no specialised views, no diagram generation, title search only). Without P-2, the epic exit "the rule edited, checked, saved and verified" and common scenario 1 are not reachable, and that should be said before launch rather than discovered.
 
 ## Epic exit (C7 of the brief)
 
-- [ ] The three journeys on real engines: Needs you → ask → decision → excerpt; PR #476 replayed; the expiry rule edited, checked, saved to a worktree and verified.
-- [ ] Keyboard only, 390 px, both signature themes, reduced motion: each journey completes. Screenshots and a short note in the PR.
+- [ ] The journeys on real engines: Needs you → ask → decision → excerpt; #33 and #476 replayed; the grace-period rule edited, checked, saved to a worktree and verified (if P-2 holds); a product understood from Knowledge.
+- [ ] Keyboard only, 390 px, the three treatments, reduced motion: each journey completes. Screenshots and a short note in the PR.
 - [ ] Every remaining fixture is labelled. Study-critical paths use the real engines.
 - [ ] The pilot records what they understood and what they had to reopen. That record feeds the comparison protocol and is not scored.
 
-## Indispensable for the MVP versus after the study
+## Polish is not the reference
 
-| MVP | After the study |
-|---|---|
-| Needs you, Work, Laws, the four frames, four layers, registers, hallmarks | Notifications outside the browser, snooze by time |
-| Review by decision with excerpts, residuals, stale view, gate panel | Full-diff viewer with annotations (re-evaluate `@pierre/diffs`) |
-| Law reader and editor, `.spec` viewer, Bench on explicit examples | General behaviour simulator; autocompletion beyond names from the `.spec` |
-| Markdown reader with tables and links | Comments anchored on cycle documents (Kiro-like) |
-| Local measurement log | Register merging the knowledge graph |
-| Parchment and Forge, ornament levels 0–2 | Visual polish of Light, Tokyo, Dracula, Solarized; ornament level 3 as a default (C-AR-14) |
-| Pull requests, terminals dock, Talk | Ask Anvil, load line, Agenda, Knowledge search and map, load proposals (C-AR-15, C.6) |
+Materials, grounds, textures, ornaments and motion in the prototype are a direction, not the quality bar: they are refined during implementation and in a final polish pass. The prototype fixes the structure, the hierarchy, the interaction and the identity's rules (05).
 
-## Arbitrations for the pilot
+## Arbitrations
+
+### Short list still open for the pilot
 
 | Id | Question | Recommendation |
 |---|---|---|
-| **C-AR-1** | Keep "cards have a full edge" for every block? | No: frames only for the open object, dialogs and the editor; hairline rules elsewhere. Colour values unchanged. |
-| **C-AR-2** | Support level of Light, Tokyo, Dracula, Solarized | Kept selectable, roles mapped, contrast-tested; designed and screenshot-tested only in Parchment and Forge |
-| **C-AR-3** | Verdict controls after the grounds, not on the gist | Yes, **as an ergonomic hypothesis** tested in the pilot session, not as proof of reading: opening a tab shows nothing was understood. Keyed by PR × decision × review revision × head; the session also counts mechanical openings (Codex DA-C06). |
-| **C-AR-4** | Vendor Cinzel 500, Alegreya, Alegreya Sans (and SC) and JetBrains Mono (OFL, 232 KB, 10 files). Round 1 proposed Source Serif 4. | Yes, listed like a dependency in C.1's PR. Cinzel 700 dropped (unused). |
-| **C-AR-5a** | Adopt CodeMirror 6 (state, view, language, lint, merge) and Lezer highlighting | Yes, lazily loaded on the law route, ~120–150 kB gzip estimated, MIT, no install script. Base UI deferred; `@pierre/diffs`, `@pierre/trees`, Shiki rejected for the MVP.. The spike (tree-shaken size, CSP, VoiceOver on a long file) runs **before** C.4 starts, not inside it. |
-| **C-AR-5b** | Markdown: extend `markdown.ts` or adopt `marked` | Extend first; `marked` (0 deps) if the parser fails on real files or grows past ~250 lines |
-| **C-AR-6** | One vocabulary (round 4) | Three places with plain labels: **Needs you, Work, Laws**, plus More. Pull requests, Terminal and Thread are tabs of the work item; Knowledge and Agenda come back after the study inside Laws and Needs you. The identity's names may sit above the plain label. "Watch", "Register" and "Review" are no longer place names. Work offers three projections of the same objects, **Stories · Pull requests · Sessions**, so a PR without a work item (opened outside Anvil, historical, an unrouted clarification) stays reachable without a fourth place (Codex DA-C08). |
-| **C-AR-7** | Art and interaction direction | **E, F or G, chosen by the pilot after the 30-minute session.** E and F stay as references; G (round 5) fuses them, E's structure and instruments with F's reading surfaces, in three treatments (C-AR-18). One structure in any case (C-AR-16). |
-| **C-AR-8** | Remove Agenda capacity and PR KPI cards from the home | Yes. The load line and Agenda come back after the study (C-AR-15); pull requests are a projection of Work (C-AR-6), not a place. |
-| **C-AR-9** | Local measurement log on by default during the study | Yes, visible and exportable, can be turned off; nothing leaves the machine |
-| **C-AR-10** | Read-only engine actions (law check) without the presence window | Yes if the server allows it; C checks the action's `pilot_only` flag before changing the UI |
-| **C-AR-11** | One epic, six stories (five in the MVP) | Yes; C.3's wiring may leave for its own PR by the split rule |
-| **C-AR-12** | New palette values: verdigris `#4A7068`, stone ×4, plate bronzes ×3, `#08121D`, a `--lintel` role (05, Material tokens) | **Decided** for verdigris: material only, never text (3.15:1 on Forge). The other values are listed in 05 for the pilot's go as a `palette.css` amendment. |
-| **C-AR-13** | Runes for states (a `palette.md` amendment: it freezes bell, cross, check, circle) | **Open.** The pilot likes the uniform rune identity. Redrawn after the review: distinct silhouettes in greyscale, Jēra and the Hagal shape removed. The prototypes switch between state runes and the frozen icons (`?glyphs=icons`) to compare; registers and seals keep runes either way. |
-| **C-AR-14** | Default ornament level | 2 (plates, knots, vines) on reading places, 0 on the editor, terminals and talk; 3 only for the brand plate and empty states until paint time is measured on the Mac |
-| **C-AR-15** | Round-2 modules in the MVP | **Decided:** pull requests, terminals and Talk are MVP (C.5, on `prs`, xterm and sessions). Ask Anvil, the load line, Agenda and Knowledge go after the study (C.6): A plans none of their sources, and Ask Anvil would be a second AI in the treatment arm only. |
-| **C-AR-16** | Identity as a theme family | E and F are two **shells**, not one theme: places sit on a pillar or in a running head, the bottom strip differs. One shell in the MVP (C-AR-7). The other identity may come back after the study only as what CSS can change alone (materials, type treatment, names), on the chosen shell. |
-| **C-AR-17** | How "render" and "journey" checks fail (about 25 requirements) | The UI tests run `node --test` without a DOM. Proposal: scripted headless-browser checks driven by Chrome's DevTools protocol, as the prototypes' screenshot tool already does, with no npm dependency; each journey asserts text and state on the page, and samples contrast over textures. A DOM test library would be a dependency amendment. |
-| **C-AR-18** | G's treatment (round 5): 1 Night forge, 2 Day ledger, 3 Lamp-lit desk (forge chrome, a parchment leaf for what is read) | Treatment 3 by default if G is chosen, with 1 and 2 as the two themes the user switches to; to confirm in the pilot session over a full working day. |
+| **P-1** | Runes or the frozen icons for states (C-AR-13, a `palette.md` amendment) | Runes, always with a word; the prototype switches with `?glyphs=icons` to compare |
+| **P-2** | Owner of `law.check` and `law.save` (DA-C04, A-C5) | A owns the actions (compiler, writes, base revision, conflict, lock, `main` protection, pilot authorisation) in S-A5 or a dedicated integration task; C owns the surface. To agree with A before launch |
+| **P-3** | Requests on an unexplained fragment (DA-C16, B-X4) | Put to the A × B × C review. In the MVP: "ask the coder to explain" as a request with a fragment target if B accepts it; "ask for a revert" out (a refusal plus A's rework paths cover it) |
+| **P-4** | Owner of the document read for Knowledge (K-3) | One read-only engine action over declared repositories, owned with A's S-A4 document reads, so documents have one reader |
+| **P-5** | New palette values (C-AR-12) | Accept as a `palette.css` amendment after the contrast tests: verdigris `#4A7068` (material only), stones `#ECE5D9`, `#DDD3C3`, `#102032`, `#0A1622`, plate bronzes `#5B4426`, `#3A2B17`, `#2C2112`, terminal ground `#08121D`, and G3's leaf values `#F4EFE6` (inset) and `#D5CDC0` (leaf rule) |
+| **P-6** | Evidence opened before the verdict (C-AR-3) | Keep as a hypothesis; compare the gate with the non-blocking warning (`?gate=warn`) in the 30-minute session, then decide |
+
+### All arbitrations
+
+| Id | Question | State |
+|---|---|---|
+| C-AR-1 | Full card edges everywhere? | **Recommended:** frames only for the open object, dialogs and the editor; hairlines elsewhere |
+| C-AR-2 | Themes | **Recommended:** G3 by default, G1 (Forge) and G2 (Parchment) as variants, designed and tested; Light, Tokyo, Dracula, Solarized kept selectable with mapped roles and contrast tests only |
+| C-AR-3 | Verdict after the evidence | **Open (P-6):** an ergonomic hypothesis keyed by PR × decision × review revision × head, marking only the decision in focus; never proof of reading |
+| C-AR-4 | Vendored fonts: Cinzel 500, Alegreya, Alegreya Sans (and SC), JetBrains Mono, OFL, 232 KB, 10 files | **Recommended:** yes, listed like a dependency in C.1's PR |
+| C-AR-5a | CodeMirror 6 and Lezer, one instance for reading and editing | **Recommended:** yes, lazily loaded on the law route, ~120–150 kB gzip estimated, MIT; the spike runs before C.4 |
+| C-AR-5b | Markdown | **Recommended:** extend `markdown.ts` (tables, links, images as data); `marked` (0 deps) only if the parser fails on real files or grows past ~250 lines |
+| C-AR-6 | Places | **Revised:** four places, **Needs you, Work, Laws, Knowledge**, plus More. Pull requests, Terminal and Thread are tabs of the work item; Work offers Stories · Pull requests · Sessions so a PR without a work item stays reachable. Plain labels only |
+| C-AR-7 | Art and interaction direction | **Decided:** G, the only reference. A to F are in git history (`00c61900`) |
+| C-AR-8 | Agenda capacity and PR KPI cards off the home | **Decided:** yes; load and Agenda after the study (C.7); pull requests are a projection of Work |
+| C-AR-9 | Local measurement log on during the study | **Recommended:** yes, visible, exportable, can be turned off, descriptive only (RC-M3–M4) |
+| C-AR-10 | Read-only engine actions (`law.check`) without the presence window | **Recommended:** yes if the server allows it; C checks the action's `pilot_only` flag |
+| C-AR-11 | One epic, six MVP stories, one after the study | **Recommended:** as above; C.1 may split in two light stories |
+| C-AR-12 | New palette values | **Open (P-5)**; verdigris decided as material only |
+| C-AR-13 | Runes for states | **Open (P-1)** |
+| C-AR-14 | Ornament | **Decided:** G's rules (iron flat, vellum editorial, the seam, no texture by default); the execution is refined during implementation and the final polish |
+| C-AR-15 | Modules in the MVP | **Revised:** pull requests, terminals, talk **and Knowledge with documents and diagrams** are MVP (C.5, C.6). Ask Anvil, Agenda and load, automatic diagrams and relations, and a drawn global graph come after the study (C.7) |
+| C-AR-16 | One interaction structure and one design system | **Decided** |
+| C-AR-17 | How "render" and "journey" checks fail | **Recommended:** scripted headless-browser checks over Chrome's DevTools protocol, no npm dependency, asserting text and state |
+| C-AR-18 | G's treatment | **Decided:** G3 Lamp-lit desk is the reference; G1 and G2 are its dark and light variants |

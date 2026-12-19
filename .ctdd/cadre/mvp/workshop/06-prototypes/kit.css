@@ -71,7 +71,6 @@ button, input, textarea { font: inherit; color: inherit }
 .btn:hover { background: var(--hover) }
 .btn.primary { background: var(--action); color: var(--on-action); border-color: var(--action) }
 .btn.primary:hover { background: var(--action-hover) }
-.btn.risky { color: var(--error); border-color: color-mix(in srgb, var(--error) 45%, transparent) }
 .btn.quiet { border-color: transparent; background: transparent; color: var(--action) }
 .btn.quiet:hover { background: var(--hover) }
 kbd { font: 11px var(--mono); border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--text-secondary) }
@@ -188,14 +187,9 @@ html[data-orn="0"] .knots > .kn, html[data-orn="1"] .knots > .kn { display: none
 .ask .a { font: italic 15.5px/1.5 var(--read); margin: 6px 0 }
 .ask .cites { display: flex; flex-wrap: wrap; gap: 5px }
 
-/* Motion catalogue (05). Still equivalents are in the markup; html.no-anim and reduced motion stop everything. */
+/* Motion: one keyframe, quench (a verdict lands). Still equivalents are in the markup; html.no-anim and reduced motion stop everything. */
 @keyframes quench { 0% { box-shadow: 0 0 0 3px var(--glow); background-color: color-mix(in srgb, var(--glow) 35%, transparent) } 100% { box-shadow: 0 0 0 0 transparent } }
-@keyframes strike { 0% { transform: scale(1.25) rotate(-4deg) } 60% { transform: scale(.95) } 100% { transform: none } }
-@keyframes slidein { from { transform: translateY(-6px); opacity: 0 } to { transform: none; opacity: 1 } }
-@keyframes draw { from { stroke-dashoffset: 120 } to { stroke-dashoffset: 0 } }
 .quench { animation: quench .8s ease-out 1 }
-.strike .stamp { animation: strike .4s ease-out 1 }
-.slidein { animation: slidein .18s ease-out 1 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
 html.no-anim *, html.no-anim *::before, html.no-anim *::after { animation: none !important; transition: none !important }
 

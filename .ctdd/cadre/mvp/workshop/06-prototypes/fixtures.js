@@ -1,4 +1,4 @@
-// Shared fixtures of the three prototypes (C framing). Fictional "Atlas" project, plus the public PR #476 of this repository.
+// Fixtures of the reference prototype G (C framing). Fictional "Atlas" project, plus the public PR #476 of this repository.
 // Shapes follow B's report contract v1 (PR #486, 04-architecture) and C's asks to A (03-requirements, A-C1..A-C4). Not engine output.
 window.ANVIL = {
   now: '12:06',
@@ -57,12 +57,6 @@ window.ANVIL = {
     },
   ],
 
-  // Blocked on someone else: not the pilot's to act on.
-  waiting: [
-    { title: 'AT-15 coder waits for red tests', who: 'test-author · AT-15', since: '12 min' },
-    { title: '#35 report is partial', who: 'interpretation offline', since: '40 min', note: 'deterministic content shown' },
-  ],
-
   // A-C2: autonomous sessions.
   underway: [
     { role: 'test-author', item: 'AT-15 Link revocation', phase: 'Skeleton', last: 'wrote tests/revoke.rs', ago: '2 min' },
@@ -75,15 +69,6 @@ window.ANVIL = {
     { title: 'INV-01 verified', how: 'law verify · 31 activations', at: '11:40' },
   ],
 
-  // PR triage (ST-183 groups).
-  prs: [
-    { n: 33, title: 'Share access: admin check relaxed', group: 'Waiting for your review', size: 'S', checks: 'pass', decisions: 2, contradicts: 0, partial: true },
-    { n: 476, title: 'Conformance check tests each module alone', group: 'Waiting for your review', size: 'M', checks: 'pass', decisions: 2, contradicts: 1 },
-    { n: 31, title: 'Share cache: Mutex → RwLock', group: 'Waiting for your review', size: 'M', checks: 'pass', decisions: 1, contradicts: 0 },
-    { n: 29, title: 'Upload limit for large documents', group: 'Your agents, open', size: 'S', checks: 'running', decisions: 1, stale: true },
-    { n: 35, title: 'Receipts: PDF export', group: 'Your agents, open', size: 'L', checks: 'pass', decisions: null, partialReport: true },
-  ],
-
   // B report contract v1, example 1 (PR #476, enriched, complete), plus the excerpt text C asks for (B-C2).
   report476: {
     pr: 476, title: 'Conformance check tests each module alone', base: '87f4fefe', head: '2ee6b939',
@@ -91,7 +76,8 @@ window.ANVIL = {
     accounting: { total: 39, cited: 39, mechanical: 0, uncited: 0 }, files: 5,
     decisions: [
       {
-        id: 'd-subsets', category: 'test', importance: 'high', state: 'to_review', title: 'Check 5 tests modules one at a time',
+        id: 'd-subsets', category: 'test', importance: 'high', state: 'to_review', title: 'Check 5 tests modules one at a time', short: 'Each module alone',
+        special: { kind: 'matrix', prov: 'run counts observed in subsets(); 6 modules from the build', modules: 6, before: 63, after: 6, reading: 'Interactions between two enabled modules are no longer checked.' },
         before: { t: 'Check 5 runs every non-empty subset of modules up to 6, singles and pairs above (63 runs for 6 modules).', r: 'fact', by: 'observed in the code' },
         after: { t: 'Check 5 runs each module alone (6 runs for 6 modules).', r: 'fact', by: 'observed in the code' },
         rationale: { t: 'pilot, 2026-12-13; was every subset, then pairs, over 11 minutes', r: 'intent', by: 'declared in a code comment at 2ee6b939' },
@@ -132,7 +118,7 @@ window.ANVIL = {
         ],
       },
       {
-        id: 'd-nextest', category: 'operational', importance: 'normal', state: 'to_review', title: 'Local checks run through cargo nextest',
+        id: 'd-nextest', category: 'operational', importance: 'normal', state: 'to_review', title: 'Local checks run through cargo nextest', short: 'Nextest',
         before: { t: 'Local checks ran cargo test.', r: 'fact', by: 'observed in Makefile and AGENTS.md' },
         after: { t: 'Local checks run cargo nextest; law tests run alone; doctests run separately for anvil-core only.', r: 'fact', by: 'observed in the code' },
         rationale: { t: 'No source records a reason.', r: 'unknown' },
@@ -148,6 +134,11 @@ window.ANVIL = {
     ],
     unaddressed: [],
     unexplained: [],
+    // DA-C21: the same frame structure as #33. Alert, head, review revision and merge authorisation come from the report and the A x B verdict.
+    scope: {
+      alert: { t: 'One high decision contradicts spec rule RG-ST04-5.2, and the test that would settle it was not run.', where: 'conformance.rs l.68-72 against ST-04 specs l.205', tag: ['conflict', 'contradicts'], raisedBy: 'B report r1 · rules analyzer (contradiction)' },
+      merge: { from: 'the common A x B verdict' }, head: '2ee6b939', reviewRev: 'r1',
+    },
   },
 
   // B example 6, synthetic: two decisions in one block, the model explains the lock only.
@@ -155,7 +146,7 @@ window.ANVIL = {
     pr: 33, title: 'Share access: admin check relaxed', base: '1a2b3c4', head: '9f8e7d6', status: 'complete', profile: 'enriched',
     accounting: { total: 4, cited: 2, mechanical: 0, uncited: 2 }, files: 1, zone: 'Full',
     decisions: [
-      { id: 'd-lock', category: 'concurrency', importance: 'normal', state: 'to_review', title: 'Share list read under a read lock',
+      { id: 'd-lock', category: 'concurrency', importance: 'normal', state: 'to_review', title: 'Share list read under a read lock', short: 'Read lock',
         before: { t: 'Reading the share list takes an exclusive lock.', r: 'fact', by: 'observed in the code' },
         after: { t: 'Reading the share list takes a shared read lock.', r: 'fact', by: 'observed in the code' },
         rationale: { t: 'Less waiting when many readers open shares.', r: 'reading', by: 'Anvil reads' },
@@ -172,12 +163,14 @@ window.ANVIL = {
     ], cited: [42], uncited: [43] }],
     // Round 5 (Codex DA-C01/C02): what each verdict covers, and the merge state, which no decision verdict decides.
     scope: {
-      alert: { t: 'The admin check became an authentication check. No decision explains it.', where: 'src/share.rs · line 43' },
+      alert: { t: 'The admin check became an authentication check. No decision explains it.', where: 'src/share.rs · line 43', tag: ['need', 'unexplained'], raisedBy: 'B report r3 · unexplained-change analysis' },
       changedLines: 2, explainedLines: [42], unexplainedLines: [43],
       unexplained: [{ id: 'u-43', path: 'src/share.rs', line: 43, zone: 'Full', title: 'Admin check replaced by an authentication check',
         reading: { t: 'Any signed-in user may now share a document. The business reason is unknown.', r: 'reading', by: 'Anvil reads' },
+        special: { kind: 'permissions', prov: 'Anvil reading of line 43 (derived, not observed)', title: 'Who may share a document?', note: 'Derived from the one changed line, user.is_admin to user.is_authenticated, while the share count is below the maximum.',
+          rows: [['Admin', true, true], ['Signed-in reader (not admin)', false, true, 'changed, explained by no decision'], ['Anonymous', false, false]] },
         actions: [['examine', 'Examine the change'], ['ask', 'Ask the coder to explain'], ['revert', 'Ask for a revert of this line']] }],
-      merge: { state: 'blocked', why: '1 unexplained change in a Full zone (src/share.rs:43)', from: 'the common A × B verdict' },
+      merge: { from: 'the common A × B verdict' },
       head: '9f8e7d6', reviewRev: 'r3',
     },
   },
@@ -189,6 +182,20 @@ window.ANVIL = {
     now: { head: '7c1d2e0', text: 'Uploads above 50 000 KB are refused.' },
     changed: { fragments_added: 1, fragments_removed: 1, evidence_changed: true, impact_changed: false, presented_changed: true },
     lines: [[17, '    if size_kb > 5_000 {', 'del'], [17, '    if size_kb > 50_000 {', 'add']],
+    scope: {
+      alert: { t: 'Your acceptance no longer covers this head: the limit moved from 5 000 to 50 000 after you accepted.', where: 'upload check · line 17', tag: ['stale', 'stale'], raisedBy: 'A lifecycle · head changed after your verdict' },
+      merge: { from: 'the common A x B verdict' }, head: '7c1d2e0', reviewRev: 'r2',
+      since: { kind: 'acceptance', applies: false, at: '11:20', rev: 'r1', head: '3e4f5a6', changed: [['stale', 'presented text changed'], ['stale', 'evidence changed'], ['pass', 'impact unchanged']] },
+      special: { kind: 'axis', prov: 'values observed at heads 3e4f5a6 and 7c1d2e0' },
+    },
+  },
+
+  // What follows each choice, per ask. [label, text, provenance]. Rendered only when present.
+  consequences: {
+    k1: [['If you accept', 'Readers who opened before noon keep 15 minutes; AT-12 Grace period tasks T-3 and T-4 start.', 'REF-01 v2, blocked items'], ['If you refuse', 'REF-01 stays as is; spec-writer reworks AT-12 Grace period.', 'REF-01 v1'], ['If you wait', 'AT-12 Grace period stays blocked (2 tasks).', 'items waiting on this rule']],
+    k2: [['If you open the review', 'You see 2 decisions; 1 contradicts RG-ST04-5.2.', 'report #476'], ['If you merge now', 'Interaction coverage between modules is lost while the contradicting rule stays in the spec.', 'Anvil reads'], ['If you wait', 'Nothing else is blocked.', 'no blocked item']],
+    k3: [['If you open the review', 'You see one unexplained line in can_share().', 'report #33'], ['If you merge now', 'Merge refused: unexplained line in a Full zone; an override needs a reason.', 'zone gate'], ['If you wait', 'Merge of AT-10 Share access stays blocked.', 'blocked item']],
+    k4: [['If you open the review', 'You compare 5 000 with 50 000 and choose again.', 'report #29'], ['If you merge now', 'Your acceptance covers head 3e4f5a6, not 7c1d2e0: the new limit would be merged unreviewed.', 'Anvil reads'], ['If you wait', 'Your earlier acceptance stays stale.', 'report #29']],
   },
 
   // A-C4: one law domain, as the editor would receive it. The proposed text is a draft on a worktree.
@@ -231,7 +238,7 @@ window.ANVIL = {
       '\\forall page_request',
       '\\ensure page_request.reader \\in page_request.link.audience',
     ],
-    diagnostics: [{ line: 12, col: 55, end: 71, code: 'unresolved', kind: 'resolve', message: 'no Rust item resolves `link.grace_ends`' }],
+    diagnostics: [{ line: 12, col: 60, end: 75, code: 'unresolved', kind: 'resolve', message: 'no Rust item resolves `link.grace_ends`' }],
     rules: [
       { id: 'TMP-01', kind: 'temporal', title: 'A share link expires at its end time', words: 'When a link is created, it becomes Expired at its end time.',
         verdict: { result: 'vacuous', act: 0, min: 10, tests: 1, rev: 'f52a19c', at: '11:40' }, resolves: ['link → atlas::share::Link', 'link.ends_at → atlas::share::Link::ends_at'], checks: ['tests::expiry::status_flips_at_end'] },
@@ -270,45 +277,6 @@ window.ANVIL = {
     degraded: { proposed: 'not_evaluable', why: 'unresolved name link.grace_ends (line 12)',
       declared: [['12:01', 'served'], ['12:14', 'served'], ['12:15', 'refused']], by: 'spec-writer · AT-12, examples in the story' },
   },
-  // Agenda, planning and load arbitration (RC-P). The pilot's day, the agents' week, and the gap between them.
-  agenda: {
-    today: [
-      { from: '09:00', to: '09:30', what: 'Inbox and night report', kind: 'routine' },
-      { from: '10:00', to: '11:00', what: 'Product review with the document owner', kind: 'meeting', note: 'grace period raised here' },
-      { from: '11:00', to: '12:00', what: 'Focus: reviews', kind: 'focus' },
-      { from: '12:30', to: '13:30', what: 'Lunch', kind: 'off' },
-      { from: '14:00', to: '15:30', what: 'Focus: reviews and decisions', kind: 'focus' },
-      { from: '16:00', to: '16:30', what: 'Call with security officer', kind: 'meeting', note: 'about #33' },
-    ],
-    capacity: { label: 'Review time left today', minutes: 120 },
-    demand: [
-      { id: 'k3', what: '#33 Share access (critical)', minutes: 25, must: true },
-      { id: 'k1', what: 'REF-01 grace period decision', minutes: 15, must: true, why: 'blocks AT-12 T-3, T-4' },
-      { id: 'k2', what: '#476 Conformance check', minutes: 40 },
-      { id: 'k4', what: '#29 Upload limit recheck', minutes: 10 },
-      { id: 'p31', what: '#31 Share cache Mutex → RwLock', minutes: 30 },
-      { id: 'p35', what: '#35 Receipts PDF export', minutes: 60, why: 'report partial: interpretation offline' },
-    ],
-    // Proposals to close the gap; `reading` because Anvil proposes, the pilot decides.
-    proposals: [
-      { id: 'o1', act: 'Move #35 to Monday', frees: 60, effect: 'AT-11 receipts merge slips one working day; nothing else waits on it.', r: 'reading' },
-      { id: 'o2', act: 'Let the reviewer agent read #31 first', frees: 15, effect: 'You read its summary and the 2 decisions; the excerpt check stays yours.', r: 'reading' },
-      { id: 'o3', act: 'Pause test-author on AT-15 until tomorrow', frees: 0, effect: 'Frees an agent slot, not your time. AT-15 slips half a day.', r: 'reading' },
-    ],
-    agents: { slots: 4, used: 3, quota: { used: 62, of: 'weekly budget', resets: 'Monday 00:00' } },
-    week: {
-      days: ['Mon 14', 'Tue 15', 'Wed 16', 'Thu 17', 'Fri 18', 'Sat 19', 'Mon 21', 'Tue 22'],
-      todayIndex: 5,
-      lanes: [
-        { item: 'AT-9 Audit log', phases: [['Story', 0, 1], ['Specs', 1, 2], ['Code', 2, 4], ['Review', 4, 6]], state: 'underway' },
-        { item: 'AT-11 Download receipts', phases: [['Plan', 1, 2], ['Code', 2, 6], ['Review', 6, 7]], state: 'underway' },
-        { item: 'AT-12 Grace period', phases: [['Specs', 3, 5], ['Decision', 5, 6], ['Code', 6, 8]], state: 'blocked', blocker: 'your decision on REF-01' },
-        { item: 'AT-14 Staging bucket', phases: [['Code', 4, 7]], state: 'blocked', blocker: 'bucket name' },
-        { item: 'AT-15 Link revocation', phases: [['Skeleton', 5, 6], ['Code', 6, 8]], state: 'underway' },
-      ],
-    },
-  },
-
   // PR tracker (RC-PR): every state a pull request goes through, with its checks and its place in the merge queue.
   pulls: [
     { n: 33, title: 'Share access: admin check relaxed', state: 'open', author: 'coder · AT-10', branch: 'at-10-share', updated: '35 min', review: 'waiting for you', gate: 'refused: unexplained line in a Full zone', conflicts: false,
@@ -329,19 +297,124 @@ window.ANVIL = {
       ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'pass'], ['build-ui', 'pass'], ['mutants', 'suspended']], decisions: 1 },
   ],
 
-  // Knowledge base (RC-K): what the project knows, linked. Edges draw the constellation.
-  knowledge: {
-    query: 'grace',
-    entries: [
-      { id: 'n-grace', type: 'term', title: 'Grace period', text: 'Time after a link\'s end during which a reading already open may continue. Not yet in force: proposed in REF-01 v2.', src: 'glossary · edited by you, 18 Dec' },
-      { id: 'n-ref01', type: 'rule', title: 'REF-01 No new page through an expired link', text: 'Refusal rule of the sharing domain. Verified at f52a19c: 14 activations.', src: 'laws/sharing.law' },
-      { id: 'n-adr4', type: 'decision', title: 'ADR-004 Links expire on the server, never on the device', text: 'The server refuses; the client only displays. Downloaded content cannot be recalled.', src: 'docs/decisions/links-expire-server-side.md · accepted 2 Dec' },
-      { id: 'n-meet', type: 'note', title: 'Product review, 19 Dec: readers lose their page at noon', text: 'The document owner reports readers cut off mid-reading at the end time. Asked for a short grace for open readings.', src: 'meeting note · 10:00 today' },
-      { id: 'n-at12', type: 'story', title: 'AT-12 Grace period after expiry', text: 'Story opened from the product review. Waits for your decision on REF-01 v2.', src: '.ctdd/stories/AT-12' },
-      { id: 'n-tmp01', type: 'rule', title: 'TMP-01 A share link expires at its end time', text: 'Never exercised: 0 of 10 activations.', src: 'laws/sharing.law' },
-      { id: 'n-owner', type: 'person', title: 'Document owner (product)', text: 'Raised the grace request. Not told yet that links may outlive their end time.', src: 'people' },
+  // Knowledge (phase 2): only what Anvil ships or can read today. Fictional Atlas content; ST-88 is paraphrased from this repository.
+  // Documents are Markdown read as data. Relations are only links written in the documents, rule ids with their \checks tests, and graph edges.
+  kn: {
+    repo: 'atlas', rev: 'f52a19c', by: 'pilot',
+    docs: [
+      { id: 'framing', by: 'pilot', kind: 'Product framing', title: 'Atlas framing: share links', path: 'docs/framing/share-links.md', md: [
+        '# Atlas framing: share links',
+        '*Product framing. Fictional example of the workshop prototypes.*',
+        '',
+        '## Purpose',
+        'Atlas lets a **document owner** share a document through a link. The link has an *end time*. After it, nobody reads the document through that link.',
+        '',
+        '## Who it serves',
+        '| Role | Needs | Is not allowed |',
+        '|---|---|---|',
+        '| Document owner | Share a document and choose an end time | Extend a link after it ended |',
+        '| Reader | Open the shared document | Read after the end time |',
+        '| Admin | Revoke any link | Read documents nobody gave them |',
+        '',
+        '## First release',
+        '- Links with an end time, specified in [the expiry specification](../specs/share-expiry.md).',
+        '- Revocation, story AT-15.',
+        '- Out of the first release: a grace after the end time, until AT-12 is decided.[^1]',
+        '',
+        '## Where the server decides',
+        'The server refuses, the client only displays: see [ADR-004](../decisions/ADR-004-links-expire-server-side.md).',
+      ].join('\n'), notes: [[1, 'Readers lose their page at noon, mid-reading. The product review of 19 Dec asked for a short grace. Not decided: REF-01 v2 is proposed, waiting for you in Needs you.']] },
+      { id: 'spec', by: 'spec-writer · AT-12', kind: 'Specification', title: 'Specification: expiring share links', path: 'docs/specs/share-expiry.md', md: [
+        '# Specification: expiring share links',
+        '*Specification, version 2 draft. Written by spec-writer for AT-12.*',
+        '',
+        '## Behaviour',
+        'A share link ends at its end time (TMP-01). A request through an ended link is refused with `link_expired` (REF-01). Only the link\'s audience reads a page (INV-01).',
+        '',
+        '| Rule | Says | Version in force |',
+        '|---|---|---|',
+        '| TMP-01 | A share link expires at its end time | v1 |',
+        '| REF-01 | No new page through an expired link | v1, **v2 proposed** |',
+        '| INV-01 | A page is served only to the link\'s audience | v1 |',
+        '',
+        '## The life of a link',
+        'The states a link goes through are drawn in ![Share link states](../diagrams/link-states.png). The words and the diagram must agree; the diagram wins nothing, the rules do.',
+        '',
+        '## Proposed in v2: a grace',
+        'A reading that started before the end time may continue for 15 minutes.[^1] The rule would read `request.at < link.grace_ends`.',
+        '',
+        '## Why a link ends on the server',
+        'See [ADR-004](../decisions/ADR-004-links-expire-server-side.md). The framing is in [Atlas framing](../framing/share-links.md).',
+        '',
+        '## Stories',
+        'Opened from the product review: AT-12. Revocation, which also ends a link: AT-15.',
+      ].join('\n'), notes: [[1, 'The name link.grace_ends resolves to no Rust item yet: the proposed rule is not evaluable until it exists (see the law diagnostic).']] },
     ],
-    edges: [['n-grace', 'n-ref01'], ['n-ref01', 'n-adr4'], ['n-meet', 'n-grace'], ['n-meet', 'n-at12'], ['n-at12', 'n-ref01'], ['n-ref01', 'n-tmp01'], ['n-meet', 'n-owner']],
+    // agents.story.documents: docs[{name,text}], phases[], digest, source. Repository stories only today.
+    stories: [
+      { id: 'ST-88', title: 'Phase documents in the tool', source: 'repository · .ctdd/stories/ST-88', digest: 'c0ffee1 (fictional value)', phases: ['story', 'specs', 'architecture', 'plan', 'devil'], docs: [
+        { name: '01_story.md', text: ['# ST-88 Phase documents in the tool', '## Need', 'The pilot reads the phase documents of a story in the tool, at the head that was submitted, and gives a verdict on each round.', '## Acceptance', '- The documents of a story are listed with their phases.', '- A document is read as data, never as HTML.', '- A verdict is the pilot\'s own act; no agent gives it.'].join('\n') },
+        { name: '02_specs.md', text: ['# Specifications', '## Rules', '- RG-88-1: the documents of a story are read at the head that was submitted.', '- RG-88-2: what changed since the previous round is shown. Deferred.', '- RG-88-4: the pilot answers an open question in the tool. Deferred.', '- RG-88-7 and RG-88-8: knowledge candidates at story close. Deferred.', '## Open questions', '- A-1 to A-7, each with a default.'].join('\n') },
+        { name: '03_architecture.md', text: ['# Architecture', '## Shape', 'One read, agents.story.documents, returns the documents, the phases, a digest and the source.', '## Limits', 'Repository stories only. Plain text only.'].join('\n') },
+        { name: '04_plan.md', text: ['# Plan', '## Tasks', '- T-1: the read and its limits.', '- T-2: the verdict read and the verdict action.', '- T-3: the Phase documents card on the story screen.'].join('\n') },
+        { name: '05_devil.md', text: ['# Devil\'s advocate', '## Cut', 'Only reading and verdicts land. Answers, comments on a passage, the diff between rounds, the knowledge batch and diagrams are deferred, with their rules kept in the specifications.'].join('\n') },
+      ] },
+      { id: 'AT-12', title: 'Grace period after a link expires', source: 'store', docs: null },
+    ],
+    decisions: [
+      { id: 'ADR-004', by: 'pilot', title: 'ADR-004 Links expire on the server, never on the device', date: '2026-11-14', story: 'AT-3', status: 'adopted', supersedes: 'ADR-002', path: 'docs/decisions/ADR-004-links-expire-server-side.md', md: [
+        '# ADR-004 Links expire on the server, never on the device',
+        '| Date | Story | Status | Supersedes |', '|---|---|---|---|', '| 2026-11-14 | AT-3 | adopted | [ADR-002](ADR-002-links-expire-on-device.md) |',
+        '',
+        '## Decision',
+        'The server refuses a request through an ended link. The client only displays.',
+        '',
+        '## Why',
+        'A device clock can be wrong or changed, and a downloaded page cannot be recalled. Only the server knows the end time for certain.[^1]',
+        '',
+        '## Consequences',
+        '- REF-01 states the refusal; its tests run on the server side.',
+        '- A grace after the end time has to be decided on the server too (AT-12).',
+        '- The diagram of the states of a link is in ![Share link states](../diagrams/link-states.png).',
+      ].join('\n'), notes: [[1, 'This is the reason ADR-002 stopped being current.']] },
+      { id: 'ADR-005', by: 'pilot', title: 'ADR-005 Revocation takes effect at once', date: '2026-12-02', story: 'AT-15', status: 'adopted', path: 'docs/decisions/ADR-005-revocation-is-immediate.md', md: [
+        '# ADR-005 Revocation takes effect at once',
+        '| Date | Story | Status |', '|---|---|---|', '| 2026-12-02 | AT-15 | adopted |',
+        '',
+        '## Decision', 'A revoked link refuses the next page, without waiting for its end time.',
+        '',
+        '## Why', 'An owner who revokes a link means it now. A delay would read as a bug.',
+      ].join('\n') },
+      { id: 'ADR-002', by: 'pilot', title: 'ADR-002 Links expire on the device', date: '2026-09-21', story: 'AT-1', status: 'superseded', supersededBy: 'ADR-004', path: 'docs/decisions/ADR-002-links-expire-on-device.md', md: [
+        '# ADR-002 Links expire on the device',
+        '| Date | Story | Status | Superseded by |', '|---|---|---|---|', '| 2026-09-21 | AT-1 | superseded | [ADR-004](ADR-004-links-expire-server-side.md) |',
+        '',
+        '## Decision', 'The client hides the page at the end time.',
+        '',
+        '## Why', 'It avoided a server round trip on every page. This reason no longer holds: see ADR-004.',
+      ].join('\n') },
+    ],
+    // Existing UML only: a PlantUML source with a committed pre-rendered image. Nothing is generated by Anvil.
+    diagrams: [
+      { id: 'link-states', title: 'Share link states', kind: 'State diagram', src: 'docs/diagrams/link-states.puml', img: 'docs/diagrams/link-states.png', puml: ['@startuml', 'title Share link states', '[*] --> Created', 'Created --> Active : opened by a reader', 'Active --> Expired : end time reached (TMP-01)', 'Active --> Revoked : owner revokes (AT-15)', 'Expired --> Expired : request refused, link_expired (REF-01)', 'Revoked --> Revoked : request refused', 'Expired --> [*]', 'Revoked --> [*]', '@enduml'] },
+      { id: 'share-model', title: 'Share domain', kind: 'Class diagram', src: 'docs/diagrams/share-model.puml', img: 'docs/diagrams/share-model.png', puml: ['@startuml', 'title Share domain', 'class Document', 'class Link { ends_at : Time\\n status : Status }', 'class Reader', 'class PageRequest { opened_at : Time }', 'Document "1" --> "*" Link : shared through', 'Link "1" --> "*" PageRequest : receives', 'Reader "1" --> "*" PageRequest : sends', '@enduml'] },
+    ],
+    // kg.read shape: class, statement, by, freshness, neighbours by hop. Relation names live in the model; kg.read returns node and hop only.
+    graph: {
+      nodes: [
+        { id: 'g-dec', cls: 'decision', ref: 'spec:sharing/ADR-004', st: 'Links expire on the server, never on the device.', by: 'pilot', fresh: 'fresh' },
+        { id: 'g-ref', cls: 'specitem', ref: 'spec:sharing/REF-01', st: 'A request through an expired link is refused with link_expired. A 15 minute grace is proposed.', by: 'cli', fresh: 'to_recheck' },
+        { id: 'g-old', cls: 'decision', ref: 'spec:sharing/ADR-002', st: 'Links expire on the device: the client hides the page at the end time.', by: 'pilot', fresh: 'fresh', withdrawn: true },
+        { id: 'g-share', cls: 'codeanchor', ref: 'file:atlas:src/share.rs', st: 'The refusal is decided in src/share.rs.', by: 'agent:coder-at10', fresh: 'fresh' },
+        { id: 'g-spec', cls: 'codeanchor', ref: 'file:atlas:docs/specs/share-expiry.md', st: 'The specification of expiring links is a file of the repository.', by: 'cli', fresh: 'fresh' },
+        { id: 'g-grace', cls: 'codeanchor', ref: 'sym:atlas::share::Link::grace_ends', st: 'link.grace_ends: no Rust item resolves this name yet.', by: 'agent:spec-writer', fresh: 'unresolved' },
+        { id: 'g-q', cls: 'question', ref: 'question:q-grace-downloads', st: 'Does a grace also apply to a download already started?', by: 'agent:spec-writer', fresh: 'fresh', open: true },
+      ],
+      // [from, relation, to]
+      edges: [['g-dec', 'motivates', 'g-ref'], ['g-dec', 'supersedes', 'g-old'], ['g-dec', 'concerns', 'g-share'], ['g-dec', 'concerns', 'g-spec'], ['g-ref', 'concerns', 'g-grace'], ['g-ref', 'raises', 'g-q']],
+    },
+    // Related knowledge a decision review links to, only where this fixture carries the link.
+    related: { 'ask:k1': ['dec:ADR-004', 'gn:g-ref'] },
   },
 
   // Terminals (RC-T): live sessions and the pilot's own shell. Plain text, newest last.
@@ -400,9 +473,14 @@ window.ANVIL = {
   ],
   // PRs no work item holds (Codex DA-C08): reached from Work's Pull requests projection.
   orphanPulls: [
-    { n: 37, title: 'Bump the PDF library', state: 'open', author: 'dependabot', branch: 'deps/pdf-0.9', updated: '1 h', review: 'clarification asked, unrouted', gate: 'review needed', ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'pass', '230 passed']], decisions: 1, note: 'Opened outside Anvil; no story.' },
+    { n: 37, title: 'Bump the PDF library', state: 'open', author: 'dependabot', branch: 'deps/pdf-0.9', updated: '1 h', review: 'clarification asked, unrouted', gate: 'review needed', ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'pass', '230 passed']], decisions: 1, note: 'Opened outside Anvil; no story.',
+      clarification: { at: '11:20', target: 'decision 1 · Bump the PDF library', text: 'Why does the default font change with this version?' } },
     { n: 27, title: 'Share page copy', state: 'merged', author: 'pilot', branch: 'copy-share', updated: 'yesterday', review: 'accepted by you', gate: 'merged', ci: [['fmt', 'pass'], ['nextest', 'pass', '205 passed']], decisions: 1 },
   ],
+  // DA-C20: a clarification the pilot asked on a PR no session owns. Shown in Needs you, with its own action.
+  orphanAsk: { id: 'k8', kind: 'clarify', critical: false, unrouted: true, title: '#37 Bump the PDF library: your clarification has no recipient', object: { type: 'pr', id: 37, view: 'review' },
+    reason: 'You asked why the font default changed. No session owns this pull request, so nobody was asked.', blocks: ['merge of #37'], from: 'you · clarification at 11:20', age: '46 min', actions: ['route'],
+    gist: [{ r: 'fact', t: 'You asked for an explanation of decision 1 of #37 at 11:20.', by: 'your clarification request' }, { r: 'unknown', t: 'Who should answer: #37 was opened outside Anvil and has no story.' }] },
   // A plan to review (Kiro lesson; the only ask kind seen in the real sandbox). Not in `asks`, so the first four prototypes keep five asks.
   planAsk: {
     id: 'k6', kind: 'plan', critical: false, title: 'AT-13 plan: bulk download of a share', object: { type: 'story', id: 'AT-13', view: 'plan' },
@@ -428,13 +506,39 @@ window.ANVIL = {
   // One ask that arrives while the pilot is elsewhere (snooze and interrupt lesson): shown after 20 s, or at once with ?arrive=1.
   arrival: { id: 'k7', kind: 'unblock', critical: true, title: 'test-author · AT-15 asks: may red tests touch the access check?', work: 'AT-15', from: 'test-author · AT-15', age: 'now', reason: 'The test needs a fixture inside a Full zone.', gist: [{ r: 'fact', t: 'The session stopped before writing to src/share/access.rs.', by: 'session s-test-at15' }] },
 
+  // Degraded scenarios (?scn=xNN). Each reuses the frames above with a patch; nothing here is engine output.
+  scn: {
+    x02: { title: 'A refused decision is withdrawn: the refusal stays owed', q: { view: 'pilot', ask: 'k2' }, pr: 476, head: '5a6b7c8', rev: 'r2', dropDecisions: ['d-subsets'],
+      alert: { t: 'Report r2 no longer lists the decision you refused. Your refusal is still owed until you acknowledge the withdrawal.', where: '#476 · review r2 · head 5a6b7c8', tag: ['need', 'refusal owed'], raisedBy: 'B report r2 · decision withdrawn by the analyzer' },
+      since: { kind: 'refusal', at: 'Dec 18 · 16:40', rev: 'r1', head: '2ee6b939', changed: [['stale', 'report r2 replaces r1'], ['stale', 'the decision you refused is no longer in the report'], ['pass', 'the other decision is unchanged']] },
+      outstandingRejections: [{ id: 'o-476-1', decision: 'd-subsets', title: 'Check 5 tests modules one at a time', rev: 'r1', head: '2ee6b939', at: 'Dec 18 · 16:40', reason: 'Contradicts RG-ST04-5.2 item 5', state: 'withdrawn' }] },
+    x03: { title: 'Report unavailable after a refusal', q: { view: 'pilot', ask: 'k2' }, pr: 476, head: '5a6b7c8', rev: 'r2', report: 'unavailable',
+      alert: { t: 'No report exists for head 5a6b7c8: the analyzers did not finish. Anvil cannot say what changed.', where: '#476 · head 5a6b7c8', tag: ['unknown', 'report unavailable'], raisedBy: 'B report status · unavailable' },
+      since: { kind: 'refusal', at: 'Dec 18 · 16:40', rev: 'r1', head: '2ee6b939', changed: [['unknown', 'unknown: no report for the new head']] },
+      outstandingRejections: [{ id: 'o-476-1', decision: 'd-subsets', title: 'Check 5 tests modules one at a time', rev: 'r1', head: '2ee6b939', at: 'Dec 18 · 16:40', reason: 'Contradicts RG-ST04-5.2 item 5', state: 'owed' }] },
+    x04: { title: 'One refusal inherited by two successor decisions', q: { view: 'pilot', ask: 'k2' }, pr: 476, head: '5a6b7c8', rev: 'r2',
+      alert: { t: 'Your refused decision was split in two at head 5a6b7c8. Each successor carries your refusal as its own obligation.', where: '#476 · review r2', tag: ['need', 'refusal inherited'], raisedBy: 'B report r2 · decision split by the analyzer' },
+      since: { kind: 'refusal', at: 'Dec 18 · 16:40', rev: 'r1', head: '2ee6b939', changed: [['stale', 'report r2 replaces r1'], ['stale', '1 decision became 2']] },
+      decisions: [
+        { id: 'd-sub-a', category: 'test', importance: 'high', title: 'Check 5 tests modules one at a time, up to 6 modules', short: 'Up to 6 modules', before: { t: 'Up to 6 modules, check 5 ran every non-empty subset.', r: 'fact', by: 'observed in the code' }, after: { t: 'Up to 6 modules, check 5 runs each module alone.', r: 'fact', by: 'observed in the code' }, rationale: { t: 'No source records a reason.', r: 'unknown' }, risks: [{ t: 'Interactions between two enabled modules are no longer checked.', r: 'reading', by: 'Anvil reads' }], questions: [], guarantees: [], evidence: [] },
+        { id: 'd-sub-b', category: 'test', importance: 'normal', title: 'Check 5 tests modules one at a time, above 6 modules', short: 'Above 6 modules', before: { t: 'Above 6 modules, check 5 ran singles and pairs.', r: 'fact', by: 'observed in the code' }, after: { t: 'Above 6 modules, check 5 runs each module alone.', r: 'fact', by: 'observed in the code' }, rationale: { t: 'No source records a reason.', r: 'unknown' }, risks: [], questions: [], guarantees: [], evidence: [] },
+      ],
+      outstandingRejections: [{ id: 'o-476-1', decision: 'd-subsets', title: 'Check 5 tests modules one at a time', rev: 'r1', head: '2ee6b939', at: 'Dec 18 · 16:40', reason: 'Contradicts RG-ST04-5.2 item 5', state: 'owed', inheritedBy: ['d-sub-a', 'd-sub-b'] }] },
+    x05: { title: 'Session lost, then a new attempt', q: { view: 'work', item: 'AT-11' }, note: 'AT-11 attempt 1 is lost and attempt 2 holds the worktree lock. Which session has authority, what is observed, what you may do.' },
+    x06: { title: 'main integrated, identical patch: your verdict is kept, checks must re-run', q: { view: 'pilot', ask: 'k3' }, pr: 33, head: 'a7c3e19', rev: 'r4', identicalPatch: { id: '4c2e91a', carried: { head: '9f8e7d6', rev: 'r3' } },
+      since: { kind: 'acceptance', applies: true, rev: 'r3', head: '9f8e7d6', changed: [['pass', 'patch identical (patch id 4c2e91a)'], ['stale', 'base moved: main integrated'], ['unknown', 'checks not run on the new head']] } },
+    x07: { title: 'Proposed rule with an unresolved name: not evaluable', q: { view: 'law' }, note: 'REF-01 v2 names link.grace_ends, which no Rust item resolves. The Bench cannot evaluate the proposed rule.' },
+    x08: { title: 'Concurrent law save refused', q: { view: 'law' }, base: 'r12', main: 'r13', theirs: { by: 'spec-writer · AT-9', at: '11:58', line: 15, text: '\\invariant INV-01 "A page is served only to a reader in the link\'s audience"' } },
+    x09: { title: 'Pull request without a story, clarification unrouted', q: { view: 'work', projection: 'pulls', pr: '37' }, note: '#37 was opened outside Anvil. Your clarification has no recipient: it is in Needs you too.' },
+    x10: { title: 'Stale decision at 390 px: which verdict no longer applies', q: { view: 'pilot', ask: 'k4' }, note: 'Open at 390 px wide.' },
+    x11: { title: 'Understanding an existing product (common scenario 5)', q: { view: 'knowledge', kn: 'doc:spec' }, note: 'Read the specification, follow REF-01 into Laws and come back through "Explained in", open the link states diagram and its source, then read ADR-004 and its superseded predecessor.' },
+  },
+
   // General agent (RC-G): answers about the focused screen, cites what it read, decides nothing.
   assistant: {
     pilot: { q: 'What should I do first?', a: 'Start with #33: it is critical, it blocks the merge of AT-10, and it needs 25 minutes. Then REF-01, which unblocks two tasks of AT-12.', cites: ['ask #33 · critical', 'ask REF-01 · blocks 2'] },
     review: { q: 'Why does this decision contradict the spec?', a: 'RG-ST04-5.2 item 5 asks check 5 to run every subset of modules. The new subsets() returns each module alone. The rule id was removed from the code comment, the rule is still in the spec.', cites: ['evidence 1 · .ctdd/stories/ST-04/02_specs.md l.205', 'evidence 3 · conformance.rs l.68–72'] },
     law: { q: 'What does "unstruck" mean on TMP-01?', a: 'Its tests ran but never exercised the rule: 0 activations of the 10 required. Nothing proves links actually expire. A test that creates a link and crosses its end time would strike it.', cites: ['TMP-01 verdict · 0 of 10 · f52a19c'] },
-    agenda: { q: 'What can I drop today?', a: 'You have 120 minutes and 180 of reviews. Moving #35 to Monday frees 60 minutes and delays only AT-11. #33 and REF-01 should stay: one is critical, the other blocks two tasks.', cites: ['capacity 120 min', 'demand 180 min'] },
     pulls: { q: 'Why is #29 not mergeable?', a: 'Two reasons: clippy fails on one warning, and the head changed after you accepted the upload limit, so your acceptance is stale.', cites: ['#29 · clippy fail', '#29 · review stale'] },
-    knowledge: { q: 'Who asked for the grace period?', a: 'The document owner, in this morning\'s product review. They have not been told that links may outlive their end time.', cites: ['note · product review 19 Dec', 'person · document owner'] },
   },
 }
