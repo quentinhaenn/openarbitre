@@ -145,3 +145,30 @@ Relayed by the pilot, 2026-12-19. Favourable to the six-story breakdown; AR-A12 
 | DA-A42 | Cost decides when a check runs, not whether it is mandatory; RA-G2 and the epic exit disagreed | Cited tests, `law verify` and the test lock are mandatory in both cycles; the measurement decides only whether they run at code submit or at the cycle gate before merge, which runs them when no result exists for the current patch. `gates` shows them `enforced` with `at: submit | merge`. Epic exit, AR-A13, G-G4 and S-A5 aligned | RA-G2, RA-G4, RA-T7, AR-A13, 05 |
 
 **Positions for the cross-workstream review** (from the pilot): Q-B1 proposed as mandatory for every PR attached to a work item; Q-B6 keeps both mechanisms, A validating the change, B checking the freshness of the context and evidence.
+
+## Cross-workstream review A × B (revision 3.2 at `68760df7`)
+
+Reference: `.ctdd/cadre/mvp/cross-review-ab.md` on branch `docs/mvp-cross-review` (PR #487, `dd9f44e4`), by the general orchestrator, 2026-12-19; B applied its side in revision 2.3 (#486, `6ed3ae72`). Revision 3.3 applies column A; the breakdown S-A1..S-A6 is unchanged. **The arbitrations of the A × B review (Q-B1..Q-B6, the common merge matrix) await the pilot.**
+
+**Verification by the framing session**, on `225e5c23` and B at `6ed3ae72`, before applying:
+- `agents_setup_tests.rs` l.794 and l.804 hold the same line, `assert_eq!(f.ids_of(), ["e1"]);`: an edit moved from one to the other gives the same normalised `-U0` patch by construction (hunk numbers dropped). DA-AB01 holds.
+- `merge_gate_in` is called at `agents_pilot.rs` l.320 and `agents_exec.rs` l.228; `serve/gate.rs` l.472 injects B's decision only into `prs.merge`; `crates/prs/src/rules.rs` l.137 merges with no verdict (`None => Ok(Checked::NotAvailable)`). DA-AB04 holds.
+- B 2.3 serves `open_requests(pr)`, `outstanding_rejections(pr) -> known | unknown`, `answer(request, pr, responder, answer)`, `merge_verdict(pr, head)` (B 04, functions B serves), and its answer function refuses a request of another PR (RB-L3). The contract A consumes exists.
+- No fact of the reference was found not to hold.
+
+| Id | Objection | Response in revision 3.3 | Where |
+|---|---|---|---|
+| DA-AB01 | The patch keeps an edit moved between two identical occurrences | Each submission also records base-side change anchors; at the gate they are carried to the current merge-base by `line_map` (pure, shared with B, in `anvil-core`, place and fixture AB-04 fixed by the contract task); same patch but anchors not carried exactly → `pr_patch_changed`; a line shift after merging main stays valid | 03 §2, RA-T7, S-A1 |
+| DA-AB02 | A fold over the current report loses rejections when the report is `unavailable` | RA-Q5 consumes `outstanding_rejections(pr)`; `unknown` gives `rejection_unknown`, shown, merge refused | RA-Q5, RA-W2, 04 §5.2, §5.3, §6 |
+| DA-AB03 | Change validity and guarantee validity were merged | Three identities (validated change, execution revision, review revision); a head change makes every execution result of the old head out of date, no reuse across heads in the MVP | 03 §2, RA-G2, RA-G3 |
+| DA-AB04 | Merge paths apply different rules | One verdict, B's `merge_verdict(pr, head)`, composing A's cycle gate, on `prs.merge` and on gesture merges of a tracked PR; joint task Q-B1 with B.3 using S-A1's function | RA-T7, RA-B5, 04 §5.4 |
+| DA-AB05 | A clarification may reach the wrong attempt or story | Answers check session → current attempt → work item → PR → request (`session_fenced`, `request_other_story`); delivery only of the PR's own requests; integration test with two stories active (AB-09, AB-10) | RA-Q3, RA-Q4 |
+| DA-AB06 | `report.published` was said to do nothing | A reads B's functions at read time and caches nothing; a new report is seen at the next view and the next merge | RA-B1, 04 §5.2 |
+| DA-AB07 | Story exits not aligned | S-A6 validates transport on the common fixtures; the real integration and the merge matrix on every path are joint exits of both epics; an unchecked `prs.merge` is an incomplete MVP exit | S-A6, epic exit |
+
+Adopted from the cross-review: the recommended answers Q-B1..Q-B6 (Q-B3: the pilot can answer at any time, even with a live session, and A delivers that answer; Q-B5: a rejection never relaunches an agent, the pilot chooses), the common merge matrix, and scenarios AB-01..AB-14 (A's share: AB-02 and AB-04 and AB-14 in S-A1, AB-02's reruns in S-A5, AB-01, 05, 07, 08, 09, 10 in S-A6).
+
+**Remarks for the pilot** (not disagreements with the reference):
+- With results tied to the head (DA-AB03) and the checks mandatory (RA-G2), every merge of main reruns the mandatory checks before merge, even when the validated change is unchanged. The measurement of S-A5 T-9 should include that cost.
+- `line_map` and fixture AB-04 are work outside the six stories, owned by the A × B contract task, which must land before S-A1 and B.1.
+- Q-B3 adds one behaviour to S-A6: delivering the pilot's answer to a live session.

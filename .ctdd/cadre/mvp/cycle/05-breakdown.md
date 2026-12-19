@@ -1,6 +1,6 @@
 # A · Framing 5 — Epic, stories, tasks
 
-[Architecture](04-architecture.md) · Revision 3.2, **validated by the pilot on 2026-12-19** (see below), after three [devil's advocate](06-da-review.md) passes and the independent Codex review (favourable to the six stories; AR-A12 and AR-A14 acceptable in principle). No story id is reserved: labels S-A1–S-A6 are placeholders, except S-A4 which **is** ST-197 continued. They are named S-A* so they do not collide with the brief's steps A1–A5, which B cites: A1 is this framing; A2 is S-A1; A3 is S-A2, S-A3, S-A4; A4 is S-A5; A5 is the epic's exit journeys, with S-A6 for B5. Sizes are relative (S < M < L < XL). Every story touches `Full` paths (`scripts/full-paths.toml`), so each runs the **full cycle**, with the devil's advocate on its plan; tests first, then a fresh coder (`docs/decisions/tests-first-coder.md`).
+[Architecture](04-architecture.md) · Revision 3.3: the breakdown below is unchanged; **arbitrations of the A × B review await the pilot**. Revision 3.2 was **validated by the pilot on 2026-12-19** (see below), after three [devil's advocate](06-da-review.md) passes and the independent Codex review (favourable to the six stories; AR-A12 and AR-A14 acceptable in principle). No story id is reserved: labels S-A1–S-A6 are placeholders, except S-A4 which **is** ST-197 continued. They are named S-A* so they do not collide with the brief's steps A1–A5, which B cites: A1 is this framing; A2 is S-A1; A3 is S-A2, S-A3, S-A4; A4 is S-A5; A5 is the epic's exit journeys, with S-A6 for B5. Sizes are relative (S < M < L < XL). Every story touches `Full` paths (`scripts/full-paths.toml`), so each runs the **full cycle**, with the devil's advocate on its plan; tests first, then a fresh coder (`docs/decisions/tests-first-coder.md`).
 
 ## Epic A — A cycle the pilot can trust
 
@@ -8,7 +8,7 @@ The pilot delegates a story, sees who owes the next action and why, recovers aft
 
 | Story | Goal | Size | Waits on |
 |---|---|---|---|
-| **S-A1 Bound transitions** | Every pilot event names the revision it answers; an attempt has a unique identity; stale and fenced actors are refused; duplicates are idempotent; Anvil's gesture merges and the close at merge accept only the change the pilot validated (`prs.merge` through the joint task with B) | L | approval |
+| **S-A1 Bound transitions** | Every pilot event names the revision it answers; an attempt has a unique identity; stale and fenced actors are refused; duplicates are idempotent; Anvil's merges accept only the change the pilot validated, at the same place (gesture merges and close at merge here; `prs.merge` through B's `merge_verdict`, joint task with B.3) | L | approval |
 | **S-A2 Recovery** | Owed launches and sessions cannot vanish; a dead launcher is detected without a timer; restart reconciles; prerequisites hold on every launch | L | S-A1 |
 | **S-A3 The blocking view** | Each work item says what blocks it, who owns it and which actions are allowed, served by A | M | S-A2 |
 | **S-A4 Work state and documents in the store (ST-197 continued)** | Tasks, plan meta, lock and cycle documents in the store; `state.json` readers gone after a restore drill | XL (2 PRs) | S-A1 |
@@ -19,11 +19,11 @@ The pilot delegates a story, sees who owes the next action and why, recovers aft
 
 ### S-A1 Bound transitions
 
-- **Scope.** The convention of [03 §2](03-requirements.md#2-transition-convention) and W's table of [03 §3](03-requirements.md#3-machine-w--work-item-and-phases): `rev` on every pilot event, the submission digest on `validate`, the `event` key and idempotent replay; the attempt identity on history entries and session records (deployed with no live session); patch identity on submissions, `rebind`, `end` giving `outside_cycle` at another patch; `launch_gate` keyed `(work item, attempt)` and taking the expected attempt; fenced sessions; two-step submit; launch only `in_progress`; `end` pilot or system; the cycle-gate function wired in gesture merges and `close_merged`; `laws/cycle.law`; the `AGENTS.md` line "Phases are closed in `state.json` in the PR that merges the story" removed (phase closing is a store transition).
+- **Scope.** The convention of [03 §2](03-requirements.md#2-transition-convention) and W's table of [03 §3](03-requirements.md#3-machine-w--work-item-and-phases): `rev` on every pilot event, the submission digest on `validate`, the `event` key and idempotent replay; the attempt identity on history entries and session records (deployed with no live session); patch identity and change anchors on submissions (using `line_map` from the A × B contract task), `rebind`, `end` giving `outside_cycle` at another patch; `launch_gate` keyed `(work item, attempt)` and taking the expected attempt; fenced sessions; two-step submit; launch only `in_progress`; `end` pilot or system; the cycle-gate function wired in gesture merges and `close_merged`; `laws/cycle.law`; the `AGENTS.md` line "Phases are closed in `state.json` in the PR that merges the story" removed (phase closing is a store transition).
 - **Requirements.** RA-T1..T7, RA-W1, RA-W3, RA-E4, RA-S4, RA-S6 (closing push), RA-B5 (function), INV-A2, A4, A9. Scenarios 4, 5, 6 (a second launch of the attempt is the same launch), 13 (the old session is fenced), 14, 15 (`outside_cycle` at another patch), 17.
 - **Files.** `crates/agents/src/{chantier.rs, refusal.rs, machine.rs}`, `crates/cli/src/wiring/{agents_chantier.rs (Ask, decide_write, submit_by, transition, launch_gate), agents_session.rs (caller fence, attempt on the record), agents_end.rs (END descriptor, close_merged), agents_exec.rs (merge_gate_in)}`, `crates/web/ui/src/screens/Story.tsx` + `progress.ts` (send `rev`: minimal, C owns the redesign), `laws/cycle.law`, `docs/contract/`, glossary.
 - **Tasks (indicative).** T-1 attempt and `rev` in `CH`, pure guards, trace (red tests: stale `rev`, `amend` re-adding a run phase, fenced submit, replay, launch while waiting). T-2 pilot events wired with `rev`, replay output. T-3 two-step submit. T-4 `launch_gate` by attempt with the expected attempt. T-5 patch identity, `rebind`, cycle-gate function, `end` at another patch. T-6 `end` pilot-or-system. T-7 `cycle.law` (tagged; `Vacuous` until S-A5 PR 1, stated). T-8 UI sends `rev`; contract and glossary.
-- **Exit.** Pure tests over the generated (state × event) table; wiring tests for scenarios 4, 5, 6 (launch part), 13 (fence part), 14, 15 (`outside_cycle` part), 17; a merge of main without conflict still merges; a merge of main near the PR's lines keeps the patch; a stale `validate` from the UI refused with the current state shown; `law compile --check` clean.
+- **Exit.** Pure tests over the generated (state × event) table; wiring tests for scenarios 4, 5, 6 (launch part), 13 (fence part), 14, 15 (`outside_cycle` part), 17; a merge of main without conflict still merges; a merge of main near the PR's lines keeps the patch; AB-04 (edit moved between two identical lines) → `pr_patch_changed`, a line shift from main keeps the validation (AB-02, A part); AB-14; a stale `validate` from the UI refused with the current state shown; `law compile --check` clean.
 
 ### S-A2 Recovery
 
@@ -59,18 +59,19 @@ The pilot delegates a story, sees who owes the next action and why, recovers aft
 
 ### S-A6 Delivery of B's requests
 
-- **Scope.** `agents/delivery` records; reading B's per-decision functions, folded per PR in the wiring, from the hook B integrates and from `agents.reconcile`; delivery to the current attempt's session, bounded tries, launch message listing open requests with their tasks; `agents.request.answer` forwarding to B; `rejection_outstanding`, `request_open`, `delivery_failed` facts for the view; the global `unrouted` list; B's read of submissions from W's history.
+- **Scope.** `agents/delivery` records; calling B's `open_requests(pr)` and `outstanding_rejections(pr)` at read time, caching nothing, from the hook B integrates and from `agents.reconcile`; the attachment chain session → attempt → work item → PR → request on answers; delivery of the pilot's answers to a live session; delivery to the current attempt's session, bounded tries, launch message listing open requests with their tasks; `agents.request.answer` forwarding to B; `rejection_outstanding`, `rejection_unknown`, `request_open`, `delivery_failed` facts for the view; the global `unrouted` list; B's read of submissions from W's history.
 - **Requirements.** RA-Q1..Q6, RA-B1..B3, INV-A7. Scenarios 9, 16.
 - **Files.** `crates/agents/src/delivery.rs` (new), `crates/cli/src/wiring/agents_delivery.rs` (new), the hook line handed to B's `call.rs` integrator, `agents_wake.rs` (delivery cap).
 - **Tasks.** T-1 pure delivery planner. T-2 reader against B's fixtures (B.1 examples). T-3 delivery through the push path; launch message. T-4 answer forwarding. T-5 view facts. Integration task with B.3 once its log exists.
-- **Exit.** Scenarios 9, 16 against B's fixtures; a rejection carried through stale and withdrawn stays shown. The round trip with B.3 on a real PR is not this story's exit: it is the epic's integrated rehearsal, shared with B.3, once both are merged (so neither exit waits for the other).
+- **Exit.** Transport validated on the common fixtures of the cross-review: AB-01, AB-05, AB-07, AB-08, AB-09, AB-10, and scenarios 9, 16; two stories active in the integration test. The real integration with B.3 is a joint exit of both epics, not this story's (DA-AB07).
 
 ## Exit of the epic (from the brief)
 
 - [ ] For each condition of [04 §6](04-architecture.md#6-contract-with-c-readable-states-and-allowed-actions), a recorded `chantier.show` output or screen where the pilot identifies the blocking condition, owner, last transition and safe next action without a transcript.
 - [ ] Scenarios 1–18 of 03 §9 as executable tests, each PR body naming the wrong case tried.
 - [ ] A law edit makes verdicts `stale` and raises `law_changed_since_plan`; a Full rule below its minimum blocks with the reason shown, worded as test breadth (RA-G9); a coder cannot change or delete a locked test in either cycle; a broken implementation is refused before merge, at code submit or at the cycle gate as the measurement decides (RA-G2), never left to convention.
-- [ ] `prs.merge` refuses a work item whose phases are not validated (the joint task with B, Q-B1), or `gates` shows that this merge path is not gated.
+- [ ] Joint exit with B: every Anvil merge path (`prs.merge`, gesture merges) returns the same `merge_verdict` on the common merge matrix (AB-12, AB-13); an unchecked `prs.merge` means the MVP exit is not met (DA-AB07).
+- [ ] Joint exit with B: the real integration (a clarification and a rejection on a real PR, through A and B) and scenarios AB-01..AB-14, replayed in the integrated rehearsal with C.
 - [ ] One Full and one Light story run to merge on the real machine, with refusal, rework, agent loss, `serve` restart and merge; `gates` shows what was enforced and what stayed convention. Kept out of the study dataset.
 
 ## Arbitrations for the pilot
@@ -92,11 +93,13 @@ The pilot delegates a story, sees who owes the next action and why, recovers aft
 | AR-A13 | When tests, `law verify` and the test lock run | **They are mandatory in both cycles. Measure on one real story (S-A5 T-9); the threshold you set decides only whether they run at code submit or at the cycle gate before merge** | At submit now: a full build per submit, untested cost. Optional: "tests passed" stays the agent's word |
 | AR-A14 | What a pilot validation binds, and PRs covering several stories | **A change, not a commit: the patch identity of the PR's whole diff, every changed byte included, positions excluded, no file excluded.** Merging main without conflict keeps it; a conflict resolution needs your `rebind`, which shows the difference. **One work item per PR.** Consequence: a PR grouping several stories maps to one work item (RA-B3); the others see `pr_patch_changed` or end `outside_cycle` with a `cycle_bypassed` alert, so grouping means running the grouped stories as one work item | Bind the head: every merge of main needs a new validation. Exclude `.ctdd/` from the patch: `zones.toml` and `mutants_equivalents.toml` (still hand-edited, AR-A1) could change after validation |
 
-**For the cross-workstream review with B:** Q-B1, a precondition (a "Cycle" dimension in B's merge gate, so `prs.merge` respects phases), Q-B2..Q-B6 in [04 §5.4](04-architecture.md#54-questions-to-b-for-the-cross-workstream-review).
+**For the cross-workstream review with B:** Q-B1, a precondition (a "Cycle" dimension in B's merge gate, so `prs.merge` respects phases), Q-B2..Q-B6 in [04 §5.4](04-architecture.md#54-questions-to-b-and-the-answers-recommended-by-the-a--b-cross-review-awaiting-the-pilot).
 
 ## Pilot validation
 
 2026-12-19, pilot in the framing session, on revision 3.2 (`5158cf8f`): framing A validated. Arbitrations AR-A1 to AR-A14 approved as recommended; epic and breakdown S-A1 to S-A6 approved. Positions carried to the cross-workstream review: Q-B1 mandatory for every PR attached to a work item; Q-B6 keeps both mechanisms (A validates the change, B checks the freshness of context and evidence). Framing A is closed subject to the cross-workstream review with B and C. No implementation is launched.
+
+**Revision 3.3 (2026-12-19), after the A × B cross-review (`.ctdd/cadre/mvp/cross-review-ab.md`, PR #487):** corrections DA-AB01..AB07 applied, breakdown unchanged; the recommended answers Q-B1..Q-B6, the common merge matrix and scenarios AB-01..AB-14 adopted, **awaiting the pilot's validation of the A × B arbitrations**.
 
 ## Side findings (outside A)
 
