@@ -170,6 +170,16 @@ window.ANVIL = {
       [43, '    user.is_authenticated && shares.len() < MAX_SHARES', 'add'],
       [44, '}', 'ctx'],
     ], cited: [42], uncited: [43] }],
+    // Round 5 (Codex DA-C01/C02): what each verdict covers, and the merge state, which no decision verdict decides.
+    scope: {
+      alert: { t: 'The admin check became an authentication check. No decision explains it.', where: 'src/share.rs · line 43' },
+      changedLines: 2, explainedLines: [42], unexplainedLines: [43],
+      unexplained: [{ id: 'u-43', path: 'src/share.rs', line: 43, zone: 'Full', title: 'Admin check replaced by an authentication check',
+        reading: { t: 'Any signed-in user may now share a document. The business reason is unknown.', r: 'reading', by: 'Anvil reads' },
+        actions: [['examine', 'Examine the change'], ['ask', 'Ask the coder to explain'], ['revert', 'Ask for a revert of this line']] }],
+      merge: { state: 'blocked', why: '1 unexplained change in a Full zone (src/share.rs:43)', from: 'the common A × B verdict' },
+      head: '9f8e7d6', reviewRev: 'r3',
+    },
   },
 
   // B example 5: evidence changed after acceptance.
@@ -256,6 +266,9 @@ window.ANVIL = {
       { at: '12:01', what: 'first open (new reader)', now: 'refused', next: 'refused', src: 'executed', nextSrc: 'evaluated', note: 'test first_open_refused' },
     ],
     uncovered: ['A page streamed across 12:00 (already started).', 'Content already downloaded before noon stays on the reader\'s device: the server cannot take it back.', 'Clock skew between server and reader.'],
+    // Round 5 (Codex DA-C07): the proposed text has an unresolved name, so the engine cannot evaluate it. Truthful default.
+    degraded: { proposed: 'not_evaluable', why: 'unresolved name link.grace_ends (line 12)',
+      declared: [['12:01', 'served'], ['12:14', 'served'], ['12:15', 'refused']], by: 'spec-writer · AT-12, examples in the story' },
   },
   // Agenda, planning and load arbitration (RC-P). The pilot's day, the agents' week, and the gap between them.
   agenda: {
@@ -376,9 +389,19 @@ window.ANVIL = {
     { id: 'AT-14', title: 'Staging uploads', phase: 'Code', tasks: [['T-1', 'done'], ['T-2', 'blocked'], ['T-3', 'todo']], sessions: [['coder', 'blocked']], branch: 'at-14-staging', pr: null, terminal: null, chat: 'c-coder14', asks: ['k5'] },
     { id: 'AT-13', title: 'Bulk download of a share', phase: 'Plan', tasks: [], sessions: [['planner', 'waiting']], branch: 'at-13-bulk', pr: null, terminal: null, chat: null, asks: ['k6'] },
     { id: 'AT-15', title: 'Link revocation', phase: 'Skeleton', tasks: [['T-1', 'in_progress'], ['T-2', 'todo'], ['T-3', 'todo']], sessions: [['test-author', 'running'], ['coder', 'waiting']], branch: 'at-15-revoke', pr: 36, terminal: 't-test-at15', chat: null, asks: [] },
-    { id: 'AT-11', title: 'Download receipts', phase: 'Code', tasks: [['T-1', 'done'], ['T-2', 'done'], ['T-3', 'done'], ['T-4', 'in_progress']], sessions: [['coder', 'running']], branch: 'at-11-receipts', pr: 35, terminal: 't-coder-at11', chat: null, asks: [] },
+    { id: 'AT-11', title: 'Download receipts', phase: 'Code', tasks: [['T-1', 'done'], ['T-2', 'done'], ['T-3', 'done'], ['T-4', 'in_progress']], sessions: [['coder', 'running']], branch: 'at-11-receipts', pr: 35, terminal: 't-coder-at11', chat: null, asks: [],
+      // A's lifecycle (reserved, running, lost, ended, released) and observations, kept apart (Codex DA-C09).
+      lifecycle: [
+        { id: 's-coder-at11-1', role: 'coder', attempt: 1, life: 'lost', since: '10:52', obs: 'observation_unavailable', note: 'Last seen 10:52. It may still be writing to the worktree.', actions: [['end', 'Declare it ended'], ['resume', 'Resume', 'launch_refused: a newer attempt holds the worktree']] },
+        { id: 's-coder-at11-2', role: 'coder', attempt: 2, life: 'running', since: '11:03', obs: 'observed', note: 'Holds the worktree lock.', actions: [['stop', 'Stop'], ['redirect', 'Redirect']] },
+      ] },
     { id: 'AT-9', title: 'Share cache and audit log', phase: 'Review', tasks: [['T-1', 'done'], ['T-2', 'done']], sessions: [['reviewer', 'running']], branch: 'at-9-rwlock', pr: 31, terminal: null, chat: null, asks: [] },
     { id: 'conformance-fast', title: 'Conformance check tests each module alone', phase: 'Review', tasks: [], sessions: [], own: true, branch: 'conformance-fast', pr: 476, terminal: null, chat: null, asks: ['k2'] },
+  ],
+  // PRs no work item holds (Codex DA-C08): reached from Work's Pull requests projection.
+  orphanPulls: [
+    { n: 37, title: 'Bump the PDF library', state: 'open', author: 'dependabot', branch: 'deps/pdf-0.9', updated: '1 h', review: 'clarification asked, unrouted', gate: 'review needed', ci: [['fmt', 'pass'], ['clippy', 'pass'], ['nextest', 'pass', '230 passed']], decisions: 1, note: 'Opened outside Anvil; no story.' },
+    { n: 27, title: 'Share page copy', state: 'merged', author: 'pilot', branch: 'copy-share', updated: 'yesterday', review: 'accepted by you', gate: 'merged', ci: [['fmt', 'pass'], ['nextest', 'pass', '205 passed']], decisions: 1 },
   ],
   // A plan to review (Kiro lesson; the only ask kind seen in the real sandbox). Not in `asks`, so the first four prototypes keep five asks.
   planAsk: {

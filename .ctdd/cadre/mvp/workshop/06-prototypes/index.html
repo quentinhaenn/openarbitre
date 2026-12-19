@@ -23,10 +23,10 @@ h1 { font: 30px/1.2 var(--read); font-weight: 400; margin: 0 0 6px }
 </style>
 </head>
 <body>
-<p class="runhead">Anvil · Workshop framing · round 4 · 2026-12-19</p>
-<h1>Four directions and two hybrids, one set of data</h1>
+<p class="runhead">Anvil · Workshop framing · round 5 · 2026-12-19</p>
+<h1>Four directions, two hybrids and their fusion, one set of data</h1>
 <p class="lede">Each page shows the nine views the pilot asked for, on the fictional project Atlas: what needs you, a review by decision, laws, pull requests and CI, agenda and load, knowledge, terminals, talk with agents, and Ask Anvil about the screen. The bar at the bottom right switches theme, ornament level (0 to 3) and motion. The shared visual language is on the <a href="specimen.html">specimen page</a>. Details and trade-offs: <a href="README.md">README</a>.</p>
-<div class="rec"><b>Round 4:</b> after the two devil's-advocate reviews, E and F share three places (Needs you, Work, Laws) and a work item; pull requests, terminal and thread live in it. The pilot chooses between E and F. <b>Round 3:</b> the recommendation is built twice, as E and F: one structure, dressed in D's identity and in A's. <b>Recommendation:</b> D's identity on B's structure. D gives the room (lintel with the day's load, pillar of places, hearth of agents, lore wall for Ask and Talk); B the working structure inside; A the reading surfaces; C its instruments when the data supports them. The pilot chooses.</div>
+<div class="rec"><b>Round 5:</b> G fuses E and F, in three treatments, and answers the independent review's verdict objections on #33. E and F stay as references. <b>Round 4:</b> after the two devil's-advocate reviews, E and F share three places (Needs you, Work, Laws) and a work item; pull requests, terminal and thread live in it. The pilot chooses between E and F. <b>Round 3:</b> the recommendation is built twice, as E and F: one structure, dressed in D's identity and in A's. <b>Recommendation:</b> D's identity on B's structure. D gives the room (lintel with the day's load, pillar of places, hearth of agents, lore wall for Ask and Talk); B the working structure inside; A the reading surfaces; C its instruments when the data supports them. The pilot chooses.</div>
 <div id="dirs"></div>
 <script src="kit.js"></script>
 <script>
@@ -37,13 +37,16 @@ const D = [
   ['d-relic', 'D · Relic, the drowned forge', 'The free direction. A bronze lintel with the day as a primstav, a stone pillar of places, the object on the anvil, a lore wall for Ask and Talk, the hearth where agents glow, PRs as blades on a rack, laws as runestones.', 'forge'],
   ['e-hybrid-relic', 'E · Hybrid, Relic identity (round 4)', 'Three places, Needs you, Work and Laws, and a work item that holds a story\'s phase, tasks, sessions, pull request, terminal and thread. The decision frame puts the Bench in Behaviour. Dressed in D\'s identity: bronze lintel, stone pillar, the object on the anvil.', 'forge', 1],
   ['f-hybrid-folio', 'F · Hybrid, elven identity (round 4)', 'The same three places, frames and behaviour as E, dressed in A\'s elven identity: the Watch, the Book of Works and the Laws in the running head, the open leaf, the margin.', 'parchment', 1],
+  ['g-forge-folio', 'G · The forge holds the book (round 5)', 'E\'s structure and instruments in iron, F\'s reading surfaces on a vellum leaf, joined by a riveted bronze seam. Three treatments of one structure: 1 Night forge, 2 Day ledger, 3 Lamp-lit desk (a parchment leaf in the dark forge). The #33 review separates what you accept from what blocks the merge.', 'forge', 5],
 ]
 const V = [['pilot', 'Needs you'], ['review', 'Review'], ['law', 'Laws'], ['pulls', 'Pull requests'], ['agenda', 'Agenda'], ['knowledge', 'Knowledge'], ['terminals', 'Terminals'], ['chat', 'Talk'], ['review&ask=1', 'Ask Anvil']]
 const V4 = [['pilot', 'Needs you'], ['work', 'Work'], ['work&item=AT-15', 'A work item'], ['pilot&ask=k1&layer=2', 'Bench in a decision'], ['pilot&ask=k3&layer=3', 'Grounds of #33'], ['pilot&ask=k6', 'Plan review'], ['pilot&ask=k5', 'Unblock'], ['law&arrive=1', 'An ask arrives'], ['law', 'Laws']]
+const V5 = [['pilot&ask=k3&t=3', '#33 review'], ['pilot&ask=k3&t=3&demo=accepted', '#33 after accepting the lock'], ['pilot&snz=k2,k1&t=3', 'Needs you, two snoozed'], ['law&t=3', 'Laws and Bench'], ['law&t=3&eval=1', 'Bench if v2 were evaluable'], ['work&item=AT-11&t=3', 'Work item with terminal'], ['work&projection=pulls&pr=37&t=3', 'PRs without a story'], ['pilot&ask=k3&t=1', 'Treatment 1'], ['pilot&ask=k3&t=2', 'Treatment 2']]
+const T5 = [['t3-pr33', '#33 · treatment 3', 'pilot&ask=k3&t=3'], ['t3-pr33-accepted', '#33 accepted · 3', 'pilot&ask=k3&t=3&demo=accepted'], ['t3-law', 'Laws · 3', 'law&t=3'], ['t3-item', 'Work item · 3', 'work&item=AT-11&t=3'], ['t1-pr33', '#33 · treatment 1', 'pilot&ask=k3&t=1'], ['t2-pr33', '#33 · treatment 2', 'pilot&ask=k3&t=2']]
 const T4 = [['pilot', 'Needs you', 'pilot'], ['item', 'Work item', 'work&item=AT-15'], ['bench', 'Bench in a decision', 'pilot&ask=k1&layer=2'], ['plan', 'Plan review', 'pilot&ask=k6']]
 const T = [['pilot', 'Needs you'], ['pulls', 'Pull requests'], ['agenda', 'Agenda'], ['law', 'Laws']]
-document.getElementById('dirs').innerHTML = D.map(([f, t, p, th, r4]) => `<section class="dir"><div><h2>${t}</h2><p>${p}</p><div class="views">${(r4 ? V4 : V).map(([v, w]) => `<a class="btn" href="${f}.html?view=${v}">${w}</a>`).join('')}</div></div>
-  <div class="shots">${(r4 ? T4 : T.map(([v, w]) => [v, w, v])).map(([v, w, q]) => `<figure style="margin:0"><a href="${f}.html?view=${q}"><img src="captures/${f}-${v}-${th}.jpg" alt="${t}, ${w} view, ${th} theme" loading="lazy"></a><figcaption>${w} · ${th}</figcaption></figure>`).join('')}</div></section>`).join('')
+document.getElementById('dirs').innerHTML = D.map(([f, t, p, th, r4]) => `<section class="dir"><div><h2>${t}</h2><p>${p}</p><div class="views">${(r4 === 5 ? V5 : r4 ? V4 : V).map(([v, w]) => `<a class="btn" href="${f}.html?view=${v}">${w}</a>`).join('')}</div></div>
+  <div class="shots">${(r4 === 5 ? T5 : r4 ? T4 : T.map(([v, w]) => [v, w, v])).map(([v, w, q]) => `<figure style="margin:0"><a href="${f}.html?view=${q}"><img src="captures/${f}-${v}${r4 === 5 ? '' : '-' + th}.jpg" alt="${t}, ${w} view, ${th} theme" loading="lazy"></a><figcaption>${w}${r4 === 5 ? "" : " · " + th}</figcaption></figure>`).join('')}</div></section>`).join('')
 KIT.bar()
 </script>
 </body>

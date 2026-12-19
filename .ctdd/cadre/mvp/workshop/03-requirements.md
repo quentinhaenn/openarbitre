@@ -9,7 +9,7 @@
 | RC-W1 | Every ask row shows kind (word and glyph), verb and object, a one-line reason, owner, age and the actions A allows for it. An ask with no reason from the engine shows "no reason given" rather than nothing. | unit on fixtures |
 | RC-W2 | The bands are *Yours*, *Waiting on others*, *Under way* and *Settled today*. A blocked ask and an ask waiting for a peer are never in the same band. | unit |
 | RC-W3 | Order inside *Yours*: critical targets (an ask whose object is in a Full zone, or that blocks a merge), then the number of items blocked (descending), then age. The order is total and deterministic. | unit with ties |
-| RC-W4 | Asks of kind approval, question, error or recheck are never hidden by any filter or snooze. A snoozed ask wakes on a new event on its object. | unit |
+| RC-W4 | A snooze defers, never hides (Codex DA-C05): a snoozed ask stays counted in Needs you and listed under "Snoozed" with what will wake it; a mandatory kind (approval, question, error, recheck) also shows what it blocks. A snoozed ask wakes on a new event on its object. | unit |
 | RC-W5 | Expanding a row shows layers 1–2 of its object in place. Acting from the expansion uses the same verbs and presence rules as the object frame. | render |
 | RC-W6 | Every count comes from `counters.ts`, and a count shown in two places is the same number (extends R-CNT-1 to sessions and stories). | unit guard |
 | RC-W7 | An autonomous session shows role, story, phase, last event and the time since it. A session past A's silence threshold appears in *Yours* as recheck. | unit |
@@ -34,10 +34,10 @@
 | RC-R3 | The body order is: decisions by importance, unaddressed observations, unexplained and partial lines, mechanical changes (collapsed), with the full diff one key away. | render |
 | RC-R4 | Evidence with role `contradicts` is shown before `supports` and is counted on the decision's row. | unit |
 | RC-R5 | Each evidence item shows all its qualifications with their scope. A `resolved` excerpt is never labelled as fact. Model-only evidence reads as "Anvil reads". | unit |
-| RC-R6 | Excerpts show old and new sides with gutter signs, unchanged context in a lighter tone, and expanders of context in both directions. The full file at both revisions and the raw PR diff are reachable from every decision. | render on #476 fixture |
-| RC-R7 | Accept, Reject (one-line reason, ≤ 200 characters, no control character), Ask (question) and Acknowledge (withdrawn rejection) send the decision id and the **review revision shown**. The verdict controls sit after the grounds. | unit on payload; render |
+| RC-R6 | Excerpts show old and new sides with gutter signs, unchanged context in a lighter tone, and expanders of context in both directions. The full file at both revisions and the raw PR diff are reachable from every decision. Three depths: a preview in the side panel, the excerpt with context **at full width in the main column** (MVP, Codex DA-C11), the full file or raw diff. | render on #476 fixture |
+| RC-R7 | Accept, Reject (one-line reason, ≤ 200 characters, no control character), Ask (question) and Acknowledge (withdrawn rejection) send the decision id, the **review revision shown** and the **PR head shown** (B refuses a verdict on a stale head). Every verdict control names its object in its own label, in the fixed bar and at 390 px too ("Accept this decision · read lock"), so the pilot can always answer "what did I just authorise?" (Codex DA-C01). The verdict controls sit after the grounds (C-AR-3); the grounds-opened state is keyed by PR × decision × review revision × head and resets with a new head (DA-C06). | unit on payload; render |
 | RC-R8 | A `stale` decision opens on "What changed since you accepted", built from B's `Changed`, with the previous presented snapshot. A `withdrawn` decision shows its last state and reason. | unit on fixtures 5 |
-| RC-R9 | Partial and unexplained lines stay listed when every decision is accepted. | unit |
+| RC-R9 | Partial and unexplained lines stay listed when every decision is accepted. Accepting a decision is never blocked by an unexplained line elsewhere: an unexplained change has its own actions (examine, ask the coder to explain, ask for a revert) and no Accept, and the merge state is a separate line that comes from the common A × B verdict, never from a decision verdict (Codex DA-C02). Counts are in changed lines, not fragments. After a verdict, a one-line receipt names the object, the head, and what still blocks the merge. | unit |
 | RC-R10 | The gate panel lists each of B's dimensions with its state and, where B allows it, an override with a reason per refusal. Merge is off while freshness fails. | unit on the gate table fixture |
 | RC-R11 | A clarification shows its question, its request id, its state (open, answered, answered for an older revision) and the answer. It survives a reload. | unit; journey with A5 |
 | RC-R12 | The PR list keeps the triage groups and sort modes of ST-183. A column whose value is the same for every visible row is hidden (for example "impact unknown"). | unit |
@@ -47,7 +47,7 @@
 | Id | Requirement | Checked by |
 |---|---|---|
 | RC-B1 | Each row of the Bench carries its provenance: `executed` (run, revision), `generated` (compiler boundary example), `declared` or `inferred` (from B), or `entered` (pilot). | unit |
-| RC-B2 | Current and proposed outcomes are shown side by side for the same inputs. A row whose outcome cannot be computed says "not evaluable" and shows no value. | unit |
+| RC-B2 | Current and proposed outcomes are shown side by side for the same inputs. A row whose outcome cannot be computed says "not evaluable" and shows no value. Three provenances never look alike (Codex DA-C07): *declared* (an example someone wrote), *evaluated* (computed from the rule), *executed* (a test ran on the product); each has its mark and word. When the engine cannot evaluate a proposed rule, the Bench shows the degraded state with its reason and the declared examples only. | unit |
 | RC-B3 | A list of situations **not covered** is shown with the examples. It is empty only if the engine states so. | render |
 | RC-B4 | No row is invented by the UI. Without a source, the layer says "No behaviour example". | unit on an empty fixture |
 

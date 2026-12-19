@@ -16,6 +16,7 @@
 | `d-relic.html` | Direction D, Relic (the free direction) |
 | `e-hybrid-relic.html` | Rounds 3–4: the recommended hybrid in D's identity, three places and the work item |
 | `f-hybrid-folio.html` | Rounds 3–4: the same hybrid in A's elven identity |
+| `g-forge-folio.html` | Round 5: E and F fused, three treatments, the #33 verdict made unambiguous |
 | `captures/` | A to D: eight views at 1440×900 in the default theme, Needs you and Laws in the other theme, Ask Anvil open, Needs you at 390×844. E and F: nine round-4 views (Needs you, Work, the AT-15 work item, the Bench in the REF-01 decision, #33 on Grounds, the plan, the unblock, an arrival, Laws), two in the other theme, three at 390×844 |
 
 URL parameters for A to D (E and F: see Round 4): `?view=pilot|review|law|pulls|agenda|knowledge|terminals|chat`, `&ask=1` (Ask Anvil open), `&theme=forge|parchment`, `&orn=0|1|2|3`, `&still=1` (no motion).
@@ -81,6 +82,42 @@ Also fixed after the reviews:
 - **390 px.** Either the list or the frame, with a bottom bar of four entries.
 
 URL parameters for E and F: `?view=pilot|work|law`, `&item=<work id>` (AT-15, AT-11…), `&ask=k1…k6`, `&layer=1..4`, `&arrive=1`, `&theme`, `&orn`, `&still`, `&glyphs=icons`. The round-3 parameters (`pulls`, `agenda`, `knowledge`, `terminals`, `chat`) still work in A to D only.
+
+## Round 5: G, the forge holds the book (pilot request, 2026-12-19)
+
+The pilot asked for a fusion before choosing: **E's structure and instruments, F's surfaces of understanding**, one identity, three treatments, and the verdict ambiguities an independent review (Codex) found on #33 fixed. E and F stay as references. `g-forge-folio.html` covers four screens first: Needs you, the review of #33 (and #476), the law editor, the work item with its terminal.
+
+**The identity.**
+- **Two materials, one per job.** *Iron* is what you operate: rails, lists, checks, the Bench, the terminal, the verdict bar. It is flat and dense, in sans and mono. *Vellum* is what you read and judge: the decision, the rule in words. It uses Alegreya, a 64–72 character measure, a Cinzel running head and numbered margin notes.
+- **The seam.** A riveted bronze rule marks where vellum meets iron. The seam, the struck runes and the leaf are the three signs of G.
+- **Nothing else is ornamental.** There are no knots and no textures by default, no initials, no text under 13 px, and no context repeated across columns.
+
+**Treatments** (`?t=1|2|3`, and the bar's Treatment button):
+
+| | Chrome | Leaf |
+|---|---|---|
+| 1 · Night forge | Forge | Forge surface; vellum by composition only |
+| 2 · Day ledger | Parchment, instruments on a stone band | Parchment surface |
+| 3 · Lamp-lit desk (default) | Forge, one step dimmer | Toned parchment `#ECE5D9`, 860 px at most (about a third of 1440), text `#1A222A` |
+
+One new value goes to arbitration: `#F4EFE6`, for code and fields inside the light leaf.
+
+**What the independent review found, and where it shows:**
+
+| Objection | In G |
+|---|---|
+| DA-C01, the verdict names its object | #33 starts with "To examine": the permission change on line 43, unexplained, with its excerpt at full width (DA-C11). Then "Decision 1 of 1 · Read lock". Every button carries its object: "Accept this decision". The line has its own moves (examine, ask the coder to explain, ask for a revert), and none of them is Accept. |
+| DA-C02, accepting is not merging | Accept stays possible while line 43 is unexplained. Merge is a separate line in iron, taken from the common A × B verdict. After accepting (`&demo=accepted`), a receipt reads "You accepted decision 1 (read lock) at head 9f8e7d6. Merge stays blocked by line 43", followed by the table: read lock accepted, permission change unexplained, PR merge blocked. |
+| DA-C03, the head | The head and review revision sit in the running head and the receipt. |
+| DA-C05, snooze | The count stays the total. Snoozed items remain listed with what wakes them and what they block (`&snz=k2,k1`). |
+| DA-C06, grounds memory | Grounds counts as opened per PR × decision × review revision × head, and resets on a new head. |
+| DA-C07, the Bench | It shows three provenances: declared, evaluated, executed. REF-01 v2 is "not evaluable: unresolved name link.grace_ends", with the declared examples only. `&eval=1` shows what an evaluation would give. |
+| DA-C08, PRs without a story | Work has three projections, Stories · Pull requests · Sessions. #37, opened outside Anvil, and #27 are under "No story holds them". |
+| DA-C09, sessions | AT-11 shows attempt 1 as lost (observation unavailable, "Declare it ended", Resume refused with its reason) and attempt 2 as running. For each attempt, what the agent does, what the system observes and what you may do are kept apart. |
+
+URLs: `g-forge-folio.html?t=3&view=pilot&ask=k3` (`&demo=accepted`), `&view=law` (`&eval=1`), `&view=work&item=AT-11`, `&view=work&projection=pulls&pr=37`, `&view=pilot&snz=k2,k1`. The other screens (plan, unblock, arrival) come from E and were not reworked.
+
+Not yet answered from the same review: the contracts with A and B (DA-C03 refusals and inheritance, DA-C04 owners of `law.check` and `law.save`, DA-C09 in A-C2), the measures (DA-C10), mobile editing and degraded states at 390 px (DA-C12), and the degraded scenarios C-X02 to C-X10.
 
 ## Recommendation (C-AR-7, revised)
 
