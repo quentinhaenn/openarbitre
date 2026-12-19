@@ -2,6 +2,8 @@
 
 [General orchestrator](README.md) · Proposed breakdown for pilot review · Baseline `cbe0c9e7`
 
+**Framing, 2026-12-19:** [workshop/](workshop/README.md) holds the audit, references, requirements, information architecture, design system, three interactive prototypes and the proposed breakdown.
+
 **Outcome.** A domain expert can find where judgment is needed, explore a consequence and inspect the evidence behind it. An engineer can follow the same object down to the actual law, test and source range. Preserve the user's place while changing depth.
 
 ## Starting point and design direction
