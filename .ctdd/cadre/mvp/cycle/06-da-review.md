@@ -132,3 +132,16 @@ Re-checked by the framing session: every built-in phase is pilot-gated (`CH:89-1
 ### For the cross-workstream review with B and C
 
 Q-B1 (precondition: the "Cycle" row of B's merge gate, and the `gates` fallback); **Q-B6, new**: A binds the patch and accepts a merge of main, B's Freshness refuses when the head differs from the head shown, so the two must agree on one rule; Q-B2 (who checks the session token on an answer); Q-B3 (who answers from the UI); Q-B4 (`law_verdict` granularity); Q-B5 (B's `rejected` wording). With C: the order of RA-W2, the global `unrouted` list and where `lost` sessions of superseded attempts appear. With B and the pilot: grouped PRs.
+
+## Independent review by Codex (revision 3.1 at `271c1231`)
+
+Relayed by the pilot, 2026-12-19. Favourable to the six-story breakdown; AR-A12 and AR-A14 acceptable in principle. A targeted revision was asked before final validation, without reopening the breakdown; revision 3.2 answers it.
+
+| Id | Objection | Response in revision 3.2 | Where |
+|---|---|---|---|
+| DA-A39 | `git patch-id --stable` ignores significant whitespace (`a b` and `ab` give one id) | Patch identity = sha256 of the `-U0` diff with `index` lines removed and hunk headers reduced to `@@`: every changed byte kept, absolute positions dropped. Reproduced on a scratch repository: `patch-id` gave `574e6d6d` for both; the normalised hash gives `43466999` vs `99349cff`, and stays `43466999` after a merge of main elsewhere and after a two-line shift | 03 §2, RA-T7, AR-A14 |
+| DA-A40 | The test lock must catch the coder deleting a test file the sheet added, even though the file leaves the final diff | Locked files = files of the PR's own diff at the code phase's base **or** at the head; a sealed test missing at the head refuses `test_removed` | RA-G4, S-A5 |
+| DA-A41 | The actions shown to C must match W's guards (`back-code`, `resume`, `lost`, `delivery_failed`, transient refusals) | W actions are computed by a dry run of W's `step` on the view's facts, never listed by hand; actions outside W are a separate `other_actions` list. The table of 04 §6 is corrected: `rejection_outstanding` depends on the phase (resume, back-code or reopen code); `law_changed_since_plan` and `pr_patch_changed` use `reopen`; `resume` is not listed while a live or lost record holds the attempt; `delivery_failed` lists answer and stop; transient refusals list no W action | RA-C1, RA-C2, 04 §6 |
+| DA-A42 | Cost decides when a check runs, not whether it is mandatory; RA-G2 and the epic exit disagreed | Cited tests, `law verify` and the test lock are mandatory in both cycles; the measurement decides only whether they run at code submit or at the cycle gate before merge, which runs them when no result exists for the current patch. `gates` shows them `enforced` with `at: submit | merge`. Epic exit, AR-A13, G-G4 and S-A5 aligned | RA-G2, RA-G4, RA-T7, AR-A13, 05 |
+
+**Positions for the cross-workstream review** (from the pilot): Q-B1 proposed as mandatory for every PR attached to a work item; Q-B6 keeps both mechanisms, A validating the change, B checking the freshness of the context and evidence.

@@ -1,6 +1,6 @@
 # A · Framing 4 — Architecture and shared contracts
 
-[Requirements](03-requirements.md) · Revision 3.1, after three [devil's advocate](06-da-review.md) passes; B read at its validated revision (`f9129cfa`). Scope: one pilot, one device writing a project's store (pilot's decision, 2026-12-19). Smallest change that meets 03 on the existing code. Rules: `CADRAGE.md` (modules depend on the foundation only), `AGENTS.md`, the rebuild decision (contract thawed: each change states itself in its PR, nothing to migrate before users).
+[Requirements](03-requirements.md) · Revision 3.2, after three [devil's advocate](06-da-review.md) passes and the independent Codex review; B read at its validated revision (`f9129cfa`). Scope: one pilot, one device writing a project's store (pilot's decision, 2026-12-19). Smallest change that meets 03 on the existing code. Rules: `CADRAGE.md` (modules depend on the foundation only), `AGENTS.md`, the rebuild decision (contract thawed: each change states itself in its PR, nothing to migrate before users).
 
 ## 1. Shape
 
@@ -102,35 +102,36 @@ B reads submissions (phase, attempt, head, patch) from W's history through A's w
 
 ### 5.4 Questions to B (for the cross-workstream review)
 
-- **Q-B1 (precondition, before S-A1's joint task).** Merge gate: does B add a "Cycle" dimension that calls A's cycle-gate function (phases validated, PR patch = last validated or rebound patch), refusal without override? Without it, `prs.merge` merges a work item whose phases are not validated, which no gate refuses today (`prs.rs:540-575`). Delivered as one joint task (A's function, B's row and its row test).
+- **Q-B1 (precondition; proposal for the cross-workstream review: mandatory for every PR attached to a work item).** Merge gate: B adds a "Cycle" dimension that calls A's cycle-gate function (phases validated, PR patch = last validated or rebound patch, RA-G2's mandatory checks passed on it), refusal without override. Without it, `prs.merge` merges a work item whose phases are not validated, which no gate refuses today (`prs.rs:540-575`). Delivered as one joint task (A's function, B's row and its row test).
 - **Q-B2.** Does B accept the answer function called from the wiring (A checks the session, B records), or does B want to check the session token itself?
 - **Q-B3.** Who answers a clarification from the UI when a session exists: the pilot only, or any human author (RB-L4)?
 - **Q-B4.** `law_verdict` refs per rule or per domain run (RB-E1)? A proposes per domain run with rule rows.
-- **Q-B6 (new).** Two notions of what a review binds: A binds the patch identity and accepts a merge of main that keeps it; B's Freshness dimension refuses when the head differs from the head shown. After every merge of main B asks for a refresh A does not. Does B's head check follow A's patch identity, or are both kept, with the refresh made cheap?
+- **Q-B6 (proposal for the cross-workstream review: keep both mechanisms).** A validates the change (the patch identity; a merge of main that keeps it needs no new validation); B checks the freshness of the context and of the evidence (its head and context revision; a merge of main asks for a report refresh, the deterministic part only, never a reinterpretation). They answer different questions and both stay.
 - **Q-B5.** B's event table says "`rejected` → A hands the reason to the work item as rework". A now stores nothing: it shows `rejection_outstanding` and the pilot's `back-code` carries the reason. Can B's wording follow?
 
 ## 6. Contract with C: readable states and allowed actions
 
-Served by `agents.chantier.show` / `.list` (RA-C1). C chooses words and layout. A guarantees (RA-C2): for the facts the view read, a listed W action sent with its `expects` is accepted unless a named external fact changed (presence, cap, quota, limit time, liveness), and then it is refused with that fact's id; an unlisted W action is refused.
+Served by `agents.chantier.show` / `.list` (RA-C1). C chooses words and layout. The W actions below are what W's `step` accepts in the usual case; the served list is computed by a dry run of `step`, so it never differs from the guards (DA-A41). A guarantees (RA-C2): for the facts the view read, a listed W action sent with its `expects` is accepted unless a named external fact changed (presence, cap, quota, limit time, liveness), and then it is refused with that fact's id; an unlisted W action is refused.
 
 | Situation | `blocking.condition` | Owner | Readable state (suggested) | Allowed actions |
 |---|---|---|---|---|
 | Agent working on the code phase | `working` | `session s-7` | "Code, attempt 2: the coder is working (last sign 3 min ago)" | stop session; open transcript |
-| Sheet handed over | `waiting_pilot` | pilot | "Plan ready for your decision (submitted 10:42)" | validate (`rev`, `digest`, cycle, size), resume (note), back-* |
-| Code handed over, B reports a rejection | `rejection_outstanding` | pilot | "Code ready; 1 decision rejected: send back?" | back-code (`rev`, note), validate, resume |
-| Decision committed, launch not yet done | `launch_pending` | system | "Starting the reviewer" | reconcile now |
-| Launch refused, quota economy | `launch_refused` (transient) | provider | "Waiting for quota (75 % used); retries automatically" | — |
-| Launch refused, escalation exhausted or cycle cap | `launch_refused` (terminal) | pilot | "Coder failed 9 times: decide" | resume with `extend_cap` (`rev`), back-sheet, abandon |
+| Sheet handed over | `waiting_pilot` | pilot | "Plan ready for your decision (submitted 10:42)" | validate (`rev`, `digest`, cycle, size), resume (note), abandon; `back-<q>` only for a phase before the current one (none for the sheet) |
+| B reports a rejection | `rejection_outstanding` | pilot | "1 decision rejected: send back?" | code `to_validate`: resume (note carries the reason), validate; review `to_validate`: back-code (note); all validated: reopen code |
+| Decision committed, launch not yet done | `launch_pending` | system | "Starting the reviewer" | other: reconcile now |
+| Launch refused, transient (cap, quota economy, copy or launch failure) | `launch_refused` (transient) | provider / system | "Waiting for quota (75 % used); retries automatically" | no W action (the owed launch is retried); other: reconcile now, stop a session to free the cap |
+| Launch refused, escalation exhausted or cycle cap | `launch_refused` (terminal) | pilot | "Coder failed 9 times: decide" | resume with `extend_cap` (`rev`), reopen an earlier phase, abandon |
+| Launch refused, other terminal (`story_blocked`, `repo_not_trusted`, `permissions_not_accepted`, `quota_reserved`) | `launch_refused` (terminal) | pilot | "Repository not trusted" | the remedy is outside W (trust, permissions, prerequisite), then other: reconcile now; abandon |
 | Session died | `no_live_session` | pilot | "No agent on the code phase since 11:03" | resume (`rev`), abandon |
-| Launch started without a reference, or declared lost (any attempt, while it counts toward the cap) | `session_lost` | pilot | "The coder may still be running (not found since 11:03)" | declare ended (stops it by name if found); resume only after that |
-| Limit hit | `limit_until` | provider | "Paused by the provider until 14:00" | resume after 14:00 |
-| Tool list unreadable | `observation_unavailable` | system | "Cannot see agents since 11:20" | declare lost (after 5 min) |
+| Launch started without a reference, or declared lost (any attempt, while it counts toward the cap) | `session_lost` | pilot | "The coder may still be running (not found since 11:03)" | other: declare ended (stops it by name if found); abandon. `resume` is not listed while a `lost` record holds the attempt |
+| Limit hit | `limit_until` | provider | "Paused by the provider until 14:00" | none before 14:00; after it, resume when no live or lost record holds the attempt (otherwise the session resumes on its own) |
+| Tool list unreadable | `observation_unavailable` | system | "Cannot see agents since 11:20" | other: declare lost (after 5 min) |
 | A clarification whose PR maps to no work item | global `unrouted` list | pilot | "1 question on a PR Anvil does not follow" | answer yourself (B's UI) |
-| Clarification asked, no session | `request_open` | pilot | "Question on decision d-subsets: no agent to answer" | answer yourself (B's UI), resume |
-| Delivery failed 5 times | `delivery_failed` | pilot | "Could not reach the coder with a question" | resume |
+| Clarification asked, no session | `request_open` | pilot | "Question on decision d-subsets: no agent to answer" | other: answer yourself (B's UI); resume when no live or lost record holds the attempt |
+| Delivery failed 5 times | `delivery_failed` | pilot | "Could not reach the coder with a question" | other: answer yourself (B's UI), stop the session (then `no_live_session` lists resume, and the new session gets the request in its launch message) |
 | Prerequisite reopened / abandoned / not in the store | `prerequisite_open` / `_abandoned` / `_not_started` | `story st-12` / pilot / pilot | "Waits for ST-12 (reopened)" | open ST-12; edit the epic |
-| Law edited after plan (Light, or Full before the skeleton) | `law_changed_since_plan` | pilot | "agents.law changed after you validated the plan" | back-sheet (Full refuses code submit until then; Light warns) |
-| PR changed after validation (conflict resolution when merging main, or a commit from a fenced session, flagged) | `pr_patch_changed` | pilot | "The PR changed since you validated it: review the difference" | rebind (`rev`, shows the difference without context and the commits since), back-code |
+| Law edited after plan (Light, or Full before the skeleton) | `law_changed_since_plan` | pilot | "agents.law changed after you validated the plan" | reopen sheet (Full refuses code submit until then; Light warns) |
+| PR changed after validation (conflict resolution when merging main, or a commit from a fenced session, flagged) | `pr_patch_changed` | pilot | "The PR changed since you validated it: review the difference" | rebind (`rev`, shows the difference without context and the commits since), reopen code |
 | PR merged on the forge | `merged_outside` | pilot | "Merged outside Anvil" | end (gives `outside_cycle` when merged at another patch) |
 | Ended, outside cycle or abandoned | `ended` (variant) | — | "Ended (merged 12/19)" / "Merged outside the cycle" / "Abandoned" | settle |
 
