@@ -205,14 +205,14 @@ ReviewSummary { pr, head, report: {status, profile, fresh},
 allowed_actions(pr, head, target) -> [Action { kind: accept|reject|ask|acknowledge, input }]
 target = decision id | fragment set
 none at all when the submitted head or review revision is not current (RB-L5)
-decision: to_review → accept, reject, ask        clarification_requested → ask answered → accept, reject, ask
-          stale → reject, ask (re-review shows the new snapshot first)    accepted → reject, ask
-          rejected → ask                          withdrawn + outstanding rejection → acknowledge
+decision: to_review → accept, reject, ask        clarification_requested (answered or not) → accept, reject, ask
+          stale → accept, reject, ask (C sends the current review revision)    accepted → reject, ask
+          rejected → accept, ask                  withdrawn + outstanding rejection → acknowledge
 unexplained or partial line: ask only             # no accept, no reject: nothing to carry a verdict
 input: reject {reason: 1..200 chars, no control character}, ask {question}, acknowledge {}, accept {}
 ```
 
-`stale` accept is absent because the verdict would apply to a revision the pilot has not seen; C's controls come from this list only. "Ask for a correction" and "send back" are A's actions.
+C's controls come from this list only. "Ask for a correction" and "send back" are A's actions.
 
 **Reads for C (XR-08, B.1 and B.3).** `diff.excerpt {repo, ref, path, side, range, context}` returns the text with surrounding lines (B.1, B-C2). `diff.snapshot {pr, decision, review}` returns the presented snapshot of a past verdict and its `Changed` (B.3, B-C6). `diff.version {pr}` is the monotonic counter moved by `CURRENT/<pr>`, the review log and the request log, polled like `prs.version` of rebuild 6b ([epics](../../refonte-6b-epics.md), D1); the three events above only describe what moved it (B.3, B-C7). `merge_verdict(pr, head)` is read as `rows: [{dimension, state, reasons: [{code, text, override_allowed}]}]`, one per dimension of the table below with A's Cycle row first, the same value the merge paths consume (B.3, B-C8); C never recomputes it.
 
