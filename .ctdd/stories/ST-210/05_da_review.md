@@ -118,3 +118,11 @@ Asked in one batch with the wave 2 plan batch. None is a mandatory stop on its o
 - **Q-1** Does A's `agents.chantier.list` row carry the work item's PR (repo and number), or only `show`? (T-11 first step.)
 - **Q-2** Does B serve `blocks_merge` or `since` per part of `review_summary`? (A-4, A-11; ask B before B.3's plan is final.)
 - **Q-3** Is the S4 restart demonstration run by the pilot on a scratch repository, and when? (T-16.)
+
+## UX review fold-in (2026-12-20)
+
+The pilot's independent UX and extensibility review asks for no contract change, no new story, no new field and no priority change; fixtures stay labelled. Three checks land here, as rules on existing tasks:
+
+- **Check 1 (unavailable, empty-with-residue, unknown rationale; RC-R9):** `N-80` (`emptyView`, extends N-49: `residue` is a fourth kind beside `loading`, `empty`, `unavailable`) and `N-81` (three `data-presentation` views on screen, residue reviewable, nothing "safe" because a list is empty). N-29's rail label is deliberately unchanged.
+- **Checks 2 and 3 (round trip, head moved):** `N-82` (`returnPlan`, by id, never by index), `N-83` (twice, 1440 and 390, four variants including late sources and a reordered list) and `N-84` (`Changed since you left`, verb dropped, wake kept). Needs you is not a `Frame`, so it does not depend on ST-205's `Frame.tsx` fix; it uses the same attribute name (`data-focus-key`) and the same stale phrase. Third consumer rule: ST-205, ST-210 and ST-204 each need `Changed since you left`; the constant lives in `frame.ts` once ST-205 PR 4 merges, the later PR imports it.
+- **Not in C.2:** check 4 (old proof's lines against the head) is ST-204's; translation, technical help and prior-decision links stay exploratory. Open risk carried: `history.state` is front-end only, so a reload drops `{verb, version}` and the page falls back to `sel` alone (stated in N-82's `touched`/`wait` boundaries, no engine field added).

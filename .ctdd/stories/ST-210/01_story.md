@@ -66,6 +66,10 @@ Each is a unit test (`node --test`) unless marked *render* (scripted headless Ch
 15. **AC-15 (wiring A; N-67..N-72)** *wiring* A's conditions and `unrouted` come from the merged S-A3 and S-A6 views; verbs are the served descriptors and nothing else; a `rev_stale` refusal is shown and never retried.
 16. **AC-16 (wiring B; N-73..N-77)** *wiring* B's `review_summary` for every open PR composes with A's conditions without double counting; the snooze of a PR ask wakes on `diff.version`.
 17. **AC-17 (exit; N-78..N-79)** *wiring + journey* S4 acceptance 1 on real engines (restart demonstration): the pilot names what needs them and why, tells a condition they own from one owned by someone else, and one count shows the same number everywhere, snoozed included. Screenshots at 1440 and 390 px, three treatments, in the PRs.
+18. **AC-18 (UX review check 1, RC-R9; N-80, N-81)** Unavailable, empty and empty-with-residue are three different views, and a snoozed or waiting ask is never read as "nothing": `Nothing to handle now. 2 snoozed · 3 waiting on others. These are still open.` is not `Nothing waits for you`; a request with no reason reads `no reason given` and is not dimmed. Every line is testable at 1440 and 390 px.
+19. **AC-19 (UX review checks 2 and 3; N-82..N-84)** The return from an ask's source (Open, then Back), twice at 1440 and 390 px, also with sources read late and with a reordered list, lands on the same ask, expansion, scroll and verb by id, never by position; when the head moved meanwhile the row says `Changed since you left`, drops the old verb and carries no earlier choice over.
+
+*UX review fold-in (2026-12-20):* AC-18 and AC-19 add checks only. No contract change, no new field, no new story, no priority change; the fixtures stay labelled; the four reading levels and the pilot's choice of depth are untouched, and no explanation unlocks a merge gate. Translation, technical help and prior-decision links stay exploratory and are not in C.2.
 
 ## Not in C.2
 
