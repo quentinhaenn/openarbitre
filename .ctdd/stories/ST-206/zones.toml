@@ -26,7 +26,7 @@ Gen = [
   "crates/diff/tests/analyzers_*.rs",
   "crates/diff/tests/report_engine.rs",
   "crates/diff/tests/report_fixtures.rs",
-  "crates/diff/tests/fixtures/**",
+  "crates/diff/tests/fixtures/report/**",
   "docs/contract/ST-206.md",
   ".ctdd/stories/ST-206/**",
 ]
