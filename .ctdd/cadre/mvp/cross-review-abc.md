@@ -2,7 +2,7 @@
 
 [General orchestrator](README.md) · [Contracts](contracts.md) · [Scenarios](scenarios/README.md) · 19 December 2026 · Owner: general orchestrator
 
-**Status: concluded, favourable. Pilot decisions taken on 2026-12-20; B 2.5 (XR-17) and A 3.5 (XR-19) to apply before launch (§5).** Read on A 3.4 `a14819f2` and B 2.4 `cb9acab5` (both on `main`, `76a66ab5`), A × B (validated) and C `f2fb768f` (#489, consolidated; the last independent Codex review of C at that commit is favourable to its six stories) and C's contract sync `03ea9aeb` (A 3.4, B 2.4, DA-C22..C26 answered in its 09), checked by the orchestrator. Nothing here reopens a validated arbitration.
+**Status: concluded, favourable. Pilot decisions taken on 2026-12-20; the independent Codex review (§2b) adds corrections due in B 2.5, A 3.6 and C before the freeze (§5).** Read on A 3.4 `a14819f2` and B 2.4 `cb9acab5` (both on `main`, `76a66ab5`), A × B (validated) and C `f2fb768f` (#489, consolidated; the last independent Codex review of C at that commit is favourable to its six stories) and C's contract sync `03ea9aeb` (A 3.4, B 2.4, DA-C22..C26 answered in its 09), checked by the orchestrator. Nothing here reopens a validated arbitration.
 
 A capability counts as delivered only when a story names it and a test can fail. A prototype screen, a brief line or a fixture is not a delivery.
 
@@ -62,7 +62,26 @@ Severity is the one at opening; the last column is the state on the final revisi
 | **XR-16** | 🟡 | C RC-R10 lists "B's dimensions"; the gate is now the composed matrix with A's Cycle row | Gate panel shows an override on a non-overridable row | C shows the composed matrix as served (XR-08), override controls only where served | C | C 03 RC-R10 updated | **Resolved**: C RC-R10 on `merge_verdict` |
 | **XR-17** | 🔴 | S5 steps 3 and 5 read `docs/decisions/ST-37-executor.md`, `.ctdd/stories/ST-37/` specs and `crates/agents/src/exec.rs`; no action reads a repository file at a revision (`anvil.kg.*` reads the graph, `agents.story.documents` reads phase documents only, A-X2 covers store documents after S-A4); C K-3 has no owner | C.6 shows phase documents and the graph only; S5 fails at step 3 | Two read-only actions over a declared repository, reusing `anvil_diff::checkout::tree_files` and `blob_at` (already called by the CLI in `wiring/agents_pack.rs`): `repo.files {repo, rev, under}` and `repo.file {repo, rev, path}` → text, or `{mime, bytes}` for a committed image under a size cap (one sibling of `blob_at` that skips UTF-8 decoding). A revision is accepted when it is a commit of a declared repository (`rev_ok`, `has_commit`, gate `declared_repo` in `serve/gate.rs`); paths are read from git objects, never the file system; no presence. `diff.excerpt` (RB-X1) becomes a range over the same read | **B, in B.1 (proposed)**: `checkout.rs` is B's crate and B.1 already builds the excerpt read. Rejected: A's S-A4 (XL, after S-A1, store documents, not git files); the contract task (would delay S-A1 and B.1) | Pilot decides the owner; B 05 lists the actions in B.1; C K-3 points to them (done, `03ea9aeb`) | **Resolved**: pilot 2026-12-20, owner B; B 2.5 RB-X5 (`7f5aca96`, #490) |
 | **XR-18** | 🟡 | `git ls-tree` on `main`: 20 `.puml` files, PNG beside 3 of them (`.ctdd/cadre/ctdd-lang/`); C K-6 says "20 `.puml` with committed PNGs", RC-K6 "the committed image next to its source", C.6 exit opens "the session state diagram with its source" (`formal/session.puml` has no PNG); Mermaid blocks in A's cycle documents are not in K-6 | The Diagrams view promises images that do not exist | Keep XR-10: a diagram is its source shown labelled (PlantUML file, or Mermaid block in a document), with the committed image beside it only when one exists at the same path; no renderer, no generated image | C | C K-6, RC-K6 and the C.6 exit reworded | **Resolved** in C `03ea9aeb` |
-| **XR-19** | 🟠 | A 04 §6: `rejection_outstanding` is owned by the pilot, "send back?", with actions only when the phase is `to_validate`; RA-W2 ranks it above `working`. After the pilot resumes with a note citing the rejection (S4 step 4), the rejection stays outstanding until a human verdict (RB-L6) while attempt a3 runs | S4 step 4: AT-10 stays under *Yours* as "1 decision rejected: send back?" with no action allowed, while the coder works on that very correction; C cannot move it (RC-W9: the band is the engine's) | While an attempt runs on a phase started by a pilot event that cites the rejected decision (RA-T8), the leading condition is `working` (owner the session) and the rejection is listed as a fact of the item, still blocking the merge through the gate; `rejection_outstanding` leads again, owned by the pilot, when the phase returns to `to_validate` or the session ends. No change to B | A (`cycle/04` §6, RA-W2) | A's table and RA-W2 state the rule; S4 step 4 and step 7 tests | Raised by C at `03ea9aeb`; sent to A by the pilot's decision of 2026-12-20; A 3.5 in progress |
+| **XR-19** | 🟠 | A 04 §6: `rejection_outstanding` is owned by the pilot, "send back?", with actions only when the phase is `to_validate`; RA-W2 ranks it above `working`. After the pilot resumes with a note citing the rejection (S4 step 4), the rejection stays outstanding until a human verdict (RB-L6) while attempt a3 runs | S4 step 4: AT-10 stays under *Yours* as "1 decision rejected: send back?" with no action allowed, while the coder works on that very correction; C cannot move it (RC-W9: the band is the engine's) | While an attempt runs on a phase started by a pilot event that cites the rejected decision (RA-T8), the leading condition is `working` (owner the session) and the rejection is listed as a fact of the item, still blocking the merge through the gate; `rejection_outstanding` leads again, owned by the pilot, when the phase returns to `to_validate` or the session ends. No change to B | A (`cycle/04` §6, RA-W2) | A's table and RA-W2 state the rule; S4 step 4 and step 7 tests | **Resolved**: A 3.5 `43781002` (#491): a cited rejection under correction yields to `working`, leads again at `to_validate` or when no session is live |
+
+## 2b. Independent Codex review (2026-12-20)
+
+Read on A 3.4, B 2.4, C `f2fb768f`, before this review's conclusion. Each point rechecked by the orchestrator in code or text; none reopens a validated decision.
+
+| Id | Finding | Check | Correction | Owner | State |
+|---|---|---|---|---|---|
+| CX-01 | S1 cannot follow the Full cycle: `back-sheet` from the sheet, `da`, `skeleton` and `review` missing | Confirmed: `back-<q>` needs an earlier phase (`crates/agents/src/chantier.rs` l.551), `builtin_full` has five phases (l.89) | S1 rewritten: `resume`, five phases, review phase and B decisions as two acts; S1-V12 | orchestrator | **Resolved** (`3aae97c5`) |
+| CX-02 | S2 keeps `d-lock`'s verdict when its hunk shrinks from 42–43 to 42 | Confirmed: neither `same` nor `moved` under RB-V5 (`decision-diff/04` l.83–101) | Conservative correspondence (B's validated rule): `d-lock` `withdrawn(ambiguous)`, successor re-accepted; finer matching by cited fragment after the study, S2 kept as its reference test | orchestrator | **Resolved** (`3aae97c5`) |
+| CX-03 | Ask after a rejection clears it | Confirmed: `rejection(d)` takes the latest human verdict (`decision-diff/04` l.160), `clarification_requested` is one (RB-L1), contrary to RB-L6 | Only `accepted`, `rejected`, `acknowledged` enter `rejection(d)`; test reject → ask → answer → merge refused → accept → cleared | B | B 2.5, #490 |
+| CX-04 | A late answer to a request that became historical never reaches B | Confirmed: RA-Q4 requires an *open* request, RB-L3 keeps such answers as history | A checks the request's PR and the session's authority; B decides open, answered or historical | A | A 3.6, #491 |
+| CX-05 | Correction citations not bound to the head read | Confirmed: RA-T8 lines are "of the PR's head" | Citation carries head and side, or decision and review revision; `cite_stale` refusal | A, C | A 3.6, C |
+| CX-06 | No continuity between `law.save` (no commit) and the next phase | Confirmed: RA-G5 does not say where it reads the hashes | RA-G5 reads the worktree; the launch message names uncommitted law files; gate compares the law at head; S1 step 10, S1-V11 | A, orchestrator | S1 done; A 3.6 |
+| CX-07 | S4 step 3 mixes `lost` with "not observed" and hides the leading rejection | Confirmed: `lost` needs an uncertain launch or a declaration (RA-S2, RA-S5) | Step 3 via `observation_unavailable` then declared `lost`; rejection leads, `session_lost` beside it; S4-V9 for `ended (not_found)`, S4-V13 | orchestrator | **Resolved** (`3aae97c5`) |
+| CX-08 | Knowledge cannot claim "not recorded" from a title search | Confirmed: RC-K2 scope | Four wordings: found, not stated in this document, none found in the sources searched (scope named), search unavailable | C, orchestrator | S5 done; C |
+| CX-09 | Document read needed | = XR-17 | — | B | **Resolved** (B 2.5) |
+| CX-10 | Bench provenance | = XR-12, DA-C25 | — | C | **Resolved** |
+
+Also taken: #476 replayed as an open synthetic PR in `F-476` (S3); S-A5 PR 2 on the integrated path (README).
 
 ## 3. Risks
 
@@ -108,9 +127,9 @@ Defined in C's [answers to the review](workshop/09-review-answers.md#scenarios-o
 
 **Before the launch gate opens:**
 
-1. B 2.5: `repo.files`, `repo.file` in B.1 (XR-17, pilot decision 2026-12-20), checked by the orchestrator.
-2. A 3.5: XR-19 in `cycle/04` §6 and RA-W2, checked by the orchestrator.
-3. Done 2026-12-20: the pilot approved C's breakdown (`03ea9aeb`) with P-1 (runes) and P-5 (palette); P-6 stays a hypothesis for the optional 30-minute session.
-4. Orchestrator: record the MVP freeze (README "MVP scope") and the contract task's brief.
+1. B 2.5 (#490): XR-17 done; CX-03 due.
+2. A 3.5 (#491): XR-19 done; A 3.6 on the same PR: CX-04, CX-05, CX-06.
+3. C on #489: validation recorded (`876f5941`); CX-05 (citations), CX-08 (scoped absence) due.
+4. Orchestrator: check each; record the MVP freeze and the contract task's brief; pilot merges #490, #491, #489, #487 and decides the launch.
 
 XR-15 is due before scoring, not before launch.
