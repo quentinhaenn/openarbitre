@@ -3,7 +3,7 @@
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": ".ctdd/cadre/mvp/execution.md wave 0, unit K0.1; cross-review-ab.md DA-AB01",
   "cycle": "full",
-  "current_phase": 5,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
@@ -29,7 +29,8 @@
       "note": "one PR; no Gen under crates/core (specs amended); mandatory pilot stop before merge (T-6)"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "file": "crates/core/tests/line_map.rs"
     },
     "7_implementation": {
       "status": "pending"
@@ -45,9 +46,11 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "skeleton, fixture (patches generated from real git), expected.json, all red tests incl. fixture tests",
-      "pr": 1
+      "status": "done",
+      "note": "skeleton, fixture (patches generated from real git), expected.json, 72 red tests; 1 green on placeholder (arbitrary-String proptest)",
+      "pr": 1,
+      "started": "2026-12-20T12:00:00+00:00",
+      "at": "2026-12-20T13:00:00+00:00"
     },
     "T-2": {
       "status": "todo",
