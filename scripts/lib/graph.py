@@ -23,7 +23,7 @@ ALLOWED: dict[str, frozenset[str]] = {
     "anvil-ai": frozenset({"anvil-core"}),
     "anvil-calendar": frozenset({"anvil-plan", "anvil-core"}),
     "anvil-sources": frozenset({"anvil-core"}),
-    "anvil-agents": frozenset({"anvil-core", "anvil-ctdd"}),
+    "anvil-agents": frozenset({"anvil-core"}),
     "anvil-memory": frozenset({"anvil-core"}),
     "anvil-inbox": frozenset({"anvil-core"}),
     "anvil-prs": frozenset(),
@@ -33,6 +33,9 @@ ALLOWED: dict[str, frozenset[str]] = {
          "anvil-sources", "anvil-memory", "anvil-inbox", "anvil-prs", "anvil-ctdd"}
     ),
 }
+
+# Direct dev-dependency edges allowed on top of ALLOWED (ST-209 G-1).
+ALLOWED_DEV: dict[str, frozenset[str]] = {"anvil-agents": frozenset({"anvil-ctdd"})}
 
 # RG-ST01-6.2: browser list.
 BROWSER_LIST = ("anvil-core", "anvil-plan")
@@ -57,6 +60,12 @@ def rule_edges(metadata: dict) -> list[str]:
     names = {p["id"]: p["name"] for p in metadata["packages"]}
     members = {i: names[i] for i in metadata["workspace_members"]}
     deps = {n["id"]: [d["pkg"] for d in n["deps"]] for n in metadata["resolve"]["nodes"]}
+    dev_only = {
+        (n["id"], d["pkg"])
+        for n in metadata["resolve"]["nodes"]
+        for d in n["deps"]
+        if d["dep_kinds"] and all(k["kind"] == "dev" for k in d["dep_kinds"])
+    }
     lines = [
         f"{name}: workspace crate missing from the allowed table (foundation amendment required)"
         for name in sorted(members.values())
@@ -74,7 +83,9 @@ def rule_edges(metadata: dict) -> list[str]:
                     continue
                 parent[nxt] = cur
                 queue.append(nxt)
-                if nxt in members and members[nxt] not in ALLOWED[name]:
+                if nxt in members and members[nxt] not in ALLOWED[name] and not (
+                    cur == start and (cur, nxt) in dev_only and members[nxt] in ALLOWED_DEV.get(name, ())
+                ):
                     chain, i = [], nxt
                     while i is not None:
                         chain.append(names[i])
