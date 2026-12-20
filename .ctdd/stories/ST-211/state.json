@@ -1,5 +1,5 @@
 {
-  "feature": "ST-211 \u2014 Work (MVP C.5)",
+  "feature": "ST-211 — Work (MVP C.5)",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.5; waves 2 (fixtures) and 3 (wiring to S-A2, S-A3)",
   "cycle": "full",
@@ -37,14 +37,14 @@
     }
   },
   "plan": {
-    "effort": "M; about 10 agent-sessions (PR 1 about 3, PR 2 about 4, PR 3 about 1, PR 4 about 2 plus the demonstration with the pilot); human estimate 2 to 3 days divided by 3",
-    "delivery": "Four PRs: 1 story/st-211-agents, 2 story/st-211-work-item (both wave 2, no engine unit needed), 3 story/st-211-wire-a2 (waits S-A2), 4 story/st-211-wire-a3 (waits S-A3 and ST-210 PR 3). Local checks only: npm test, tsc, npm run build, npm run render.",
-    "watch": "Wiring T-13..T-17 wait on S-A2 and S-A3 (critical path); field names of A's session row, view and verb descriptor are assumed until merged (stop 3 on any mismatch); T-10 moves untested pilot-write code (move-only diff, WK-55); route.ts, shell.tsx, App.tsx, rules.mjs shared with ST-210 (start after its PR 2); header budget at 390 with 44 px verbs; thirteen arbitrations A-1..A-13 to the pilot with the plan batch"
+    "effort": "M+ (I-15); about 11 agent-sessions (PR 1 about 4, PR 2 about 4, PR 3 about 1, PR 4 about 2 plus the demonstration with the pilot); human estimate 2 to 3 days divided by 3; stop 5 measured on PR 1",
+    "delivery": "Four PRs: 1 story/st-211-agents, 2 story/st-211-work-item (both wave 2, no engine unit needed), 3 story/st-211-wire-a2 (waits S-A2), 4 story/st-211-wire-a3 (waits S-A2, S-A3, never S-A6, and ST-210 PR 3). Local checks only: npm test, tsc, npm run build, npm run render. PR 1 starts after ST-210 PR 1 (clean.ts, FIXTURES map, zones-wide colour guard).",
+    "watch": "Wiring T-13..T-17 wait on S-A2 and S-A3 (critical path); field names of A's session row, view and verb descriptor are assumed until merged (stop 3 on any mismatch); T-10 moves untested pilot-write code (move-only diff, WK-55); route.ts, shell.tsx, App.tsx, rules.mjs shared with ST-210 (start after its PR 2); header budget at 390 (verbs in layer 1, Talk stays 32 px, A-14); fifteen arbitrations A-1..A-15 to the pilot with the plan batch"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "Red unit tests, PR 1 (wave 2): work, route, model",
+      "note": "Red unit tests, PR 1 (wave 2, size M): work, route, model",
       "pr": 1
     },
     "T-2": {
@@ -59,7 +59,12 @@
     },
     "T-4": {
       "status": "todo",
-      "note": "Pure logic green, PR 1 (wave 2, Haiku)",
+      "note": "Pure tables and formatters green, PR 1 (wave 2, Haiku)",
+      "pr": 1
+    },
+    "T-4b": {
+      "status": "todo",
+      "note": "Joins, order, authority, verbs green, PR 1 (wave 2, Sonnet; I-15)",
       "pr": 1
     },
     "T-5": {
@@ -104,7 +109,7 @@
     },
     "T-13": {
       "status": "todo",
-      "note": "WAITS S-A2: bind session rows, check and red",
+      "note": "WAITS S-A2: bind session rows, check and red; waits S-A2 and a golden sample asked of A (I-11)",
       "pr": 3
     },
     "T-14": {
@@ -114,7 +119,7 @@
     },
     "T-15": {
       "status": "todo",
-      "note": "WAITS S-A3: bind work-item view, check and red (also ST-210 PR 3)",
+      "note": "WAITS S-A3: bind work-item view, check and red (also ST-210 PR 3); waits S-A2 and S-A3, never S-A6 (I-2)",
       "pr": 4
     },
     "T-16": {

@@ -23,8 +23,8 @@ Legend: **A** created, **M** modified, **D** deleted. P = pure (`.ts`, no DOM; `
 
 | File | | PR | Content |
 |---|---|---|---|
-| `work.ts` | A | 1 | Types `Session` facts (`SessionFacts`), `ServedVerb`, `WorkItem`, `Unattached`, `Blocking`; `lifecycleMark`, `endedWords`, `observationLine`, `lastSign`, `attemptLabel`, `authority`, `orderSessions` (WK-10 to WK-15); `conditionWords`, `ownerLabel`, `isPilotOwned`, `blockingSentence`, `verbsOf`, `toServed` (WK-20 to WK-24); `joinWork`, `orderItems`, `inScopeItems` (WK-30 to WK-33); `liveness`, `livenessLine` (WK-45); `verbState`, `refusalWords` (WK-60, WK-61); `viewOf` (WK-74); `LAYER_OF`, `ALL_SECTIONS`, `layerOfSection` (WK-51); `itemIdOf`, `findItem` (WK-04). The only place that knows the words of A's conditions and lifecycle. One file: the pure surface is about 300 lines; it splits only if it passes 400. |
-| `workFixture.ts` | A | 1 | `F-WORK`: the seven items, the unattached sessions, the six snapshots, `FIXTURE_NOW`; stories in `progress.ts` shape. Data, written by the story session with the tests. Exactly one importer (`workSource.tsx`). |
+| `work.ts` | A | 1 | Types `Session` facts (`SessionFacts`), `ServedVerb`, `WorkItem`, `Unattached`, `Blocking`; `lifecycleMark`, `endedWords`, `observationLine`, `lastSign`, `attemptLabel`, `authority(attempt, sessions, final)`, `orderSessions` (WK-10 to WK-15); `conditionWords`, `ownerLabel`, `isPilotOwned`, `blockingSentence`, `verbsOf`, `toServed` (WK-20 to WK-24, WK-67; its descriptor type `ServedVerb` is **ST-210's**, from `pilotWrites.ts`, Am-12); `joinWork`, `orderItems`, `inScopeItems` (WK-30 to WK-33); `liveness`, `livenessLine` (WK-45); `verbState`, `refusalWords`, `needsConfirm` (WK-60, WK-61, WK-65, WK-66); `planButtons`, `planCall`, `verdictButtons`, `verdictCall` (WK-59); `viewOf` (WK-74); `LAYER_OF`, `ALL_SECTIONS`, `layerOfSection` (WK-51); `itemIdOf`, `findItem` (WK-04). The only place that knows the words of A's conditions and lifecycle. One file: the pure surface is about 300 lines; it splits only if it passes 400. |
+| `workFixture.ts` | A | 1 | `F-WORK`: the seven items, the unattached sessions, the seven snapshots, each with its own `now` (Am-20), `FIXTURE_NOW`; stories in `progress.ts` shape. Data, written by the story session with the tests. Exactly one importer (`workSource.tsx`). |
 | `route.ts` | M | 1 | `Route.fx` widened to `'needs' \| 'work'`; `parseRoute` accepts `work` only for `agents` and `roadmap`; `hashOf` writes it only there (WK-03). The same lines ST-210 PR 2 adds; C.5 starts after it (A-9). |
 | `frame.ts` | M | 1 | `listRoute(r)` (WK-05). |
 | `model.ts` | M | 1 | `SESSION_FILTERS` without `Silent`; `Working` also holds `silent` (WK-46). `silentLine` kept for `SessionRow` without facts (`Project.tsx`). |
@@ -37,11 +37,11 @@ Legend: **A** created, **M** modified, **D** deleted. P = pure (`.ts`, no DOM; `
 |---|---|---|---|
 | `workSource.tsx` | A | 1 | `useWork()`: the one place that reads (`agents.progress.list`, `agents.chantier.list`, `agents.session.list`, through `useRead` and the existing `toStories`, `withAlerts`, `toSession`), builds the views and calls `joinWork`; returns `{ items, unattached, status, fixture, snap, setSnap }`. Switches to `workFixture.ts` when `route.fx === 'work'` (page `agents` or `roadmap`). A module-level signal (`useSyncExternalStore`) holds the fixture snapshot so the Agents page, the Roadmap list and the frame agree. |
 | `screens/Sessions.tsx` | M | 1 | `SessionsScreen` rendered from `useWork()`: header `Agents`, `runningLine`, group per item, `SessionRow` with optional `facts` (lifecycle, observation, last sign, attempt, authority mark), unattached group, `not read` line. `SessionRow` keeps its props and renders today's row when `facts` is absent (`Project.tsx` unchanged). Stop/Clean up/Start unchanged (A-10). |
-| `screens/WorkItem.tsx` | A | 2 | The frame page: `Frame` with `layers` composed from `LAYER_OF`; the verb bar; the authority and blocking blocks; the sessions section; the history; the fixture snapshot group. |
-| `screens/Story.tsx` | M | 2 | `PlanReview` cut into exported pieces (`StepsCard`, `AlertBanner`, `WarningsCard`, `PlanCard`, `TasksCard`) **with their JSX unchanged**; `PhaseReview`, `RulesCard` already exported or exported; `StoryPage` removed (replaced by `WorkItem`); `openStory` emits `sel`. |
+| `screens/WorkItem.tsx` | A | 2 | The frame page: `Frame` with `layers` composed from `LAYER_OF` (header actions: Talk only, Am-11); the verbs in layer 1's `verbs` section; the note drafts (`useState` above the layers, WK-76); the authority and blocking blocks; the sessions section; the history; the fixture snapshot group. |
+| `screens/Story.tsx` | M | 2 | `PlanReview` cut into exported pieces (`StepsCard`, `AlertBanner`, `WarningsCard`, `PlanCard`, `TasksCard`) with their JSX bodies unchanged and their props and hooks hoisted (Am-14: reviewed with `git diff --color-moved=dimmed-zebra` and a table of hoisted props in the PR body); `PhaseReview` cut into `PhaseDocuments` (layer 4) and `PhaseVerdict` (layer 1) sharing one `usePhaseReview` read (Am-15); button lists and calls through the pure builders of WK-59; `RulesCard` exported; `StoryPage` removed (replaced by `WorkItem`); `openStory` emits `sel`. |
 | `screens/Roadmap.tsx` | M | 2 | `if (itemIdOf(r)) return <WorkItem id=... />`; What's-left cards use `useWork()` and show the condition line and attempt; card links use `sel`. |
 | `screens/Frame.tsx` | M | 1 | `toList` calls `listRoute` (one line). |
-| `index.css` | M | 1, 2 | Appended section `/* Work */` for any class a role token needs; Tailwind classes first. |
+| `index.css` | M | 1, 2 | A `/* Work */` block at a marked anchor (not end of file: ST-210 and ST-211 would conflict at EOF, I-10), for any class a role token needs; Tailwind classes first. |
 | `render/rules.mjs` | M | 1, 2 | Rules WK-01, 02, 40..44, 47 (PR 1); WK-50..56, 63, 64, 70..73, 80..82 (PR 2). Thresholds as named constants (`WORK_TAB_MIN_PX = 44`). |
 
 `App.tsx`: **no change by C.5** when ST-210 PR 2 already lights `Fixture data` for any `fx`; otherwise one line (the `fixture` prop), handed to the integrator.
@@ -62,20 +62,20 @@ Legend: **A** created, **M** modified, **D** deleted. P = pure (`.ts`, no DOM; `
 
 ## 4. The work item in the frame
 
-`WorkItem` renders C.1b's `Frame`: `id` = the item id, `title` = `<id> · <title>`, `status` = `<phase> · <attempt label> · <lead words>` (absent parts dropped), `actions` = the served verbs, `layers` as `LAYER_OF` says:
+`WorkItem` renders C.1b's `Frame`: `id` = the item id, `title` = `<id> · <title>`, `status` = `<phase> · <attempt label> · <lead words>` (absent parts dropped), `actions` = the frame's Talk button only (Am-11: the served verbs are in layer 1), `layers` as `LAYER_OF` says:
 
 | Layer | Sections (ids of `LAYER_OF`) | Source of the content |
 |---|---|---|
-| 1 Gist | `head` (kind badge, state word), `alert` (banner), `blocking`, `authority`, `verbs` (the note field of a verb that takes one), `pr` (locator text and link), `plan` (the plan-waiting card, moved) | view, sessions, story |
+| 1 Gist | `head` (kind badge, state word), `alert` (banner), `blocking`, `authority`, `verbs` (the note field of a verb that takes one), `pr` (locator text and link), `plan` (the plan-waiting card, moved), `verdict` (`PhaseVerdict`, repository stories, moved, Am-15) | view, sessions, story |
 | 2 Behaviour | `steps` (eight cells), `tasks` (table) | story |
 | 3 Grounds | `sessions` (ordered, with lifecycle, observation, age, attempt, authority, Terminal), `warnings`, `rules` (`RulesCard`) | sessions, `show.warnings`, laws |
-| 4 Source | `history` (`show.history`), `documents` (`PhaseReview`, repository stories only; `No phase documents read.` otherwise) | `show` |
+| 4 Source | `history` (`show.history`), `documents` (`PhaseDocuments`, repository stories only; `No phase documents read.` otherwise) | `show` |
 
 The mapping is a choice of C (arbitration A-3): Gist answers "why is it not moving, who has authority, what may I do", Behaviour "how far is it", Grounds "which sessions and facts say so", Source "what happened and what was written". The layer memory, the `l` URL key, Back and the scroll/focus memory are C.1b's and not re-implemented.
 
 **Route.** `#/roadmap/<project>?sel=<id>&l=<n>`; `g` stays an alias (`itemIdOf`); `openStory` and the What's-left links emit `sel`; ST-210's plan ask (`{page:'roadmap', g}`) keeps working. `Frame.toList` now goes through `listRoute` (clears `g`). `layer` and `at` are honoured as C.1b does (`at` only at layer 4: the frame passes none here).
 
-**Moved, not changed.** The plan-waiting card, the alert banner, the warnings card, the phase-verdict card, the tasks table and the steps card keep their JSX and their store calls (`decide`, `run`, `windowMessage`); only their container changes. This is the one place the story touches pilot-write code; the guard is WK-55 (a render rule that fails if the move drops the `disabled`) plus the review reading `git diff -M --stat` for the moved blocks (A-11, risk R2).
+**Moved, not changed.** The plan-waiting card, the alert banner, the warnings card, the phase-verdict card, the tasks table and the steps card keep their JSX and their store calls (`decide`, `run`, `windowMessage`); only their container changes. This is the one place the story touches pilot-write code; the proof is WK-59 (pure builders: the option, project and note of each call, literal), WK-55 (renders, disabled) and a review reading `git diff --color-moved=dimmed-zebra` (`-M` detects moved files, not blocks moved inside one; amended by I-6) with S-A1's `rev` edit of `Story.tsx` and `progress.ts` merged first or sequenced by the orchestrator (A-11, risk R2). Props, hooks and closures of the pieces necessarily change (state shared by the pieces: `note`, `project`, `hasOrchestrator`, `msg`, `counts`, `filter`, the `setSelection` effect): the PR body lists each.
 
 ## 5. Fixture mode
 
@@ -83,8 +83,8 @@ The mapping is a choice of C (arbitration A-3): Gist answers "why is it not movi
 
 ## 6. Writes
 
-- **Served verbs (PR 4).** `pilotWrites.sendVerb` (ST-210 PR 3) sends a verb built from the served descriptor (`name`, `input`, `expects`), through `store.runInWindow(action, input, why)` (the Touch ID window first) for a verb that changes a work item. C never builds an action name, never reads a revision from page memory, never reads `X-Anvil-Presence`. `verbState` (WK-60) disables a verb with a sentence; `refusalWords` (WK-61) turns a refusal into a sentence and a re-read; nothing is resent (XR-14).
-- **Existing writes stay.** Stop, Clean up and Start on the Agents tab keep `post('agents.session.stop' | 'agents.session.launch')` (WK-62 pins the two literals). Once S-A3 serves `stop_session` in `other_actions` for a session of an item, the row's **Stop** is that served verb; a session with no work item keeps today's call (A-10). The plan-review and phase-verdict writes are unchanged (A-11).
+- **Served verbs (PR 4).** `pilotWrites.sendVerb(transport, verbs, action, note?)` (ST-210 PR 3, owned by ST-210, keyed by the verb id, taking descriptors and not an `Ask`) sends a verb built from the served descriptor (`expects`; `name` and `input` when served, completed for `validate` and `resume` from `OPTION`/`decideInput`, Am-12), through `store.runInWindow(action, input, why)` (the Touch ID window first, so `verbState` has no window clause, Am-13) for a verb that changes a work item; a `null` answer is `Nothing was sent.`. C never builds an action name, never reads a revision from page memory, never reads `X-Anvil-Presence`. `verbState` (WK-60) disables a verb with a sentence; `refusalWords` (WK-61) turns a refusal into a sentence and a re-read; nothing is resent (XR-14).
+- **Existing writes stay.** Stop, Clean up and Start on the Agents tab keep `post('agents.session.stop' | 'agents.session.launch')` (WK-62 pins the two literals). Once S-A3 serves `stop_session` in `other_actions` of an item, **Stop** is that served verb, drawn in the group head and in layer 1, and the item's session rows have no `Stop` of their own (Am-18); a session with no work item keeps today's call. During the transition the two senders differ in window behaviour (today's `post` does not open the window; the served verb does): A-10 records it. The plan-review and phase-verdict writes are unchanged (A-11).
 - **Fixture.** No write.
 - `[F]` WK-62 keeps `WorkItem.tsx` and `workSource.tsx` away from `post`, `pilot`, `read`, `send` and `fetch(`.
 
@@ -94,7 +94,7 @@ The mapping is a choice of C (arbitration A-3): Gist answers "why is it not movi
 
 ## 8. Authority (the one derived fact, A-6)
 
-`authority(attempt, sessions)` (WK-14) is the only place C compares two served numbers to say a thing A has not said in one field: a session of the **current attempt** whose lifecycle is `reserved` or `running` holds authority (RA-S4: fenced iff its attempt is not current or its work item is final; RA-S1: live = `reserved` or `running`). A served `fenced` wins (WK-14 case 7); a `lost` session is never a holder and is named "may still be running"; two holders are shown as such; no attempt number means no authority is named. If A serves `fenced` per session (Q-1), the comparison disappears in one line.
+`authority(attempt, sessions, final)` (WK-14) is the only place C compares two served numbers to say a thing A has not said in one field: a session of the **current attempt** whose lifecycle is `reserved` or `running` holds authority (RA-S4: fenced iff its attempt is not current or its work item is final; RA-S1: live = `reserved` or `running`). A served `fenced` wins (WK-14 case 7); a `lost` session is never a holder and is named "may still be running"; two holders are shown as such; no attempt number means no authority is named. If A serves `fenced` per session (Q-1), the comparison disappears in one line.
 
 ## 9. Risks (carried)
 
@@ -109,10 +109,10 @@ The mapping is a choice of C (arbitration A-3): Gist answers "why is it not movi
 
 | PR | Branch | Wave | Content | Waits for |
 |---|---|---|---|---|
-| 1 | `story/st-211-agents` | 2 | Work tabs 44 px, `work.ts` (all pure rules), `workFixture.ts`, `workSource.tsx`, Agents tab on the fixture and on today's reads, `route.ts`, `frame.ts`, `model.ts` | plan batch; ST-210 PR 2 merged (A-9) |
-| 2 | `story/st-211-work-item` | 2 | `WorkItem` frame, `Story.tsx` split, Roadmap list and route, fixture snapshots and S4 rendering | PR 1 merged |
+| 1 | `story/st-211-agents` | 2 | Work tabs 44 px, `work.ts` (all pure rules), `workFixture.ts`, `workSource.tsx`, Agents tab on the fixture and on today's reads, `route.ts`, `frame.ts`, `model.ts` | plan batch; **ST-210 PR 1 merged** (`clean.ts`, generic `FIXTURES` map, zones-wide colour guard; A-9) |
+| 2 | `story/st-211-work-item` | 2 | `WorkItem` frame, `Story.tsx` split, Roadmap list and route, fixture snapshots and S4 rendering | PR 1 merged; S-A1's `Story.tsx`/`progress.ts` edit merged or sequenced (I-6) |
 | 3 | `story/st-211-wire-a2` | 3 | Session rows from S-A2 | **S-A2** merged |
-| 4 | `story/st-211-wire-a3` | 3 | Work-item view and served verbs from S-A3; the demonstration | **S-A3** merged (S-A2 before it, A's order); ST-210 PR 3 (`pilotWrites.ts`) |
+| 4 | `story/st-211-wire-a3` | 3 | Work-item view and served verbs from S-A3; the demonstration | **S-A2 and S-A3** merged (A's order; **not S-A6**, execution.md §1: C.5 wiring `← S-A2, S-A3`); ST-210 PR 3 (`pilotWrites.ts`, which waits S-A3 only) |
 
 PR 2 branches from `main` after PR 1 merges (no stacking). Each PR flips its own tasks in `state.json`; the phases close in PR 4.
 
@@ -120,15 +120,15 @@ PR 2 branches from `main` after PR 1 merges (no stacking). Each PR flips its own
 
 | File | ST-210 (PR 1, 2, 3) | ST-211 | Rule |
 |---|---|---|---|
-| `crates/web/ui/src/route.ts` | adds `fx?: 'needs'`, `closeTo`, `PAGE_TITLE.cockpit` | widens `fx` to `'work'` for `agents`, `roadmap` (WK-03); no other line | ST-211 starts after ST-210 PR 2; the integrator edits both in the lead's own stories |
+| `crates/web/ui/src/route.ts` | generic `FIXTURES` map (PR 1), `closeTo`, `PAGE_TITLE.cockpit` | adds the `work` entries for `agents`, `roadmap` and its `route.test.ts` case (WK-03); no other line | ST-211 starts after ST-210 PR 1; the integrator edits both in the lead's own stories |
 | `crates/web/ui/src/shell.tsx` | More menu arrow keys, `useShortcuts` hook | `WorkTabs` only | disjoint regions; no conflict expected, rebase on whichever merges second |
 | `crates/web/ui/src/App.tsx` | `cockpit` screen entry, `TopBar` shortcuts, `NeedsProvider` mount, `fixture` flag | none (or the `fixture` flag line if not generic) | ST-211 reads main first |
-| `crates/web/ui/src/index.css` | appends a Needs section | appends a Work section | separate commented blocks at the end |
-| `crates/web/ui/render/rules.mjs`, `src/guards.test.ts` | append N-rules and pins | append WK-rules and pins | distinct ids; rebase; the pinned id list is sorted so a merge is mechanical |
-| `crates/web/ui/src/pilotWrites.ts` | creates it (PR 3) | calls `sendVerb` (PR 4) | ST-211 PR 4 after ST-210 PR 3 |
+| `crates/web/ui/src/index.css` | appends a Needs section | a `/* Work */` block | marked anchors, one block each, not end of file (I-10) |
+| `crates/web/ui/render/rules.mjs`, `src/guards.test.ts` | append N-rules and pins | append WK-rules; pin the WK ids as a per-story subset (`filter(startsWith('WK-'))`) | the shared one-line id pin is not edited by this story (it is one 300-character array: every story editing it conflicts, I-10); the hex half of the guard is widened by ST-210 PR 1, no ST-211 edit (I-3) |
+| `crates/web/ui/src/pilotWrites.ts` | creates it (PR 3) | calls `sendVerb` (PR 4) | ST-211 PR 4 after ST-210 PR 3 (`ServedVerb`, `sendVerb` keyed by `action`: Am-12) |
 | `crates/web/ui/src/needs.ts` | owns `clean`, `parseOwner`, `ALWAYS_YOURS` | imports them | no copy |
 
-Not shared: `screens/Review.tsx`, `review.ts`, `prs.ts` (C.3), `Cockpit.tsx`/`NeedsYou.tsx` (ST-210), `Sessions.tsx`, `WorkItem.tsx`, `Story.tsx`, `Roadmap.tsx` (ST-211 only; A's S-A1 `rev` change to `Story.tsx` and `progress.ts` reaches C through the integrator: ST-211 PR 2 rebases on it first). `Frame.tsx`: one line here; C.3 consumes it later.
+Not shared: `screens/Review.tsx`, `review.ts`, `prs.ts` (C.3), `Cockpit.tsx`/`NeedsYou.tsx` (ST-210), `Sessions.tsx`, `WorkItem.tsx`, `Story.tsx`, `Roadmap.tsx` (ST-211 only; A's S-A1 `rev` change to `Story.tsx` and `progress.ts` reaches C through the integrator: ST-211 PR 2 rebases on it first). `Frame.tsx`: one line here (`toList`); the Talk button and the header stay as shipped (Am-11); C.3 consumes it later. `route.ts`: one entry in ST-210 PR 1's `FIXTURES` map (`agents: 'work'`, `roadmap: 'work'`), no edit of `parseRoute`/`hashOf` lines.
 
 ## 12. Findings of this phase (F-ARCH)
 

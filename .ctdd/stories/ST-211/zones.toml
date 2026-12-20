@@ -2,6 +2,8 @@
 # No .rs file, no crates/core or crates/plan, no docs/contract, no scripts/ or .github/ (no ci-change label).
 # Presence and authorization code (presence.ts, serve/gate.rs, the gesture Bar in Panel.tsx) is not modified: C.5 calls it through store.tsx and pilotWrites.ts (ST-210).
 # Review.tsx, review.ts, prs.ts belong to C.3 and are not touched.
+# The colour guard of guards.test.ts reads every story's zones.toml once ST-210 PR 1 is merged (I-3): this story makes no guard edit and starts after it.
+# pilotWrites.ts (ServedVerb, sendVerb) is ST-210's file: called, not edited. inputs.cases.ts and ui-inputs.json are not listed: new action strings are named constants (I-19).
 Gen = [
   "crates/web/ui/src/work.ts",
   "crates/web/ui/src/work.test.ts",
