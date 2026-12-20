@@ -1,16 +1,18 @@
-// The shell: sidebar, top bar, banners, and the prompts that stand between a click and a pilot action.
-import { Bell, BookOpen, CalendarDays, CheckCircle2, ChevronRight, Fingerprint, FolderPlus, GitPullRequest, Inbox, LayoutGrid, ListChecks, NotebookPen, Settings as Cog, SquareTerminal, TerminalSquare, User, X, XCircle } from 'lucide-react'
+// The shell composition: places, top bar, banners, status line, and the prompts that stand between a click and a pilot action.
+import { Bell, CheckCircle2, Fingerprint, ListChecks, NotebookPen, User, X, XCircle } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { hasSecret, list, str } from './api.ts'
+import { hasSecret } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
-import { inboxNew, projectWaiting, reviewBadge } from './counters.ts'
-import { isCaptureKey, NEEDS, toFrictions } from './inbox.ts'
+import { projectWaiting } from './counters.ts'
+import { isCaptureKey, NEEDS } from './inbox.ts'
 import { chipText, originNote } from './presence.ts'
 import { onOpenTerminal } from './terminal.ts'
-import { href, useRoute, type Page } from './route.ts'
+import { go, href, PAGE_TITLE, useRoute } from './route.ts'
 import { followRoute, useScope, type EnvFilter } from './scope.ts'
 import { Capture, Inbox as InboxScreen } from './screens/Inbox.tsx'
 import { Knowledge } from './screens/Knowledge.tsx'
+import { Laws } from './screens/Laws.tsx'
+import { Scenarios } from './screens/Scenarios.tsx'
 import { NewProject } from './screens/NewProject.tsx'
 import { Cockpit } from './screens/Cockpit.tsx'
 import { Review } from './screens/Review.tsx'
@@ -20,20 +22,23 @@ import { SessionsScreen } from './screens/Sessions.tsx'
 import { Settings } from './screens/Settings.tsx'
 import { TerminalDock } from './screens/TerminalDock.tsx'
 import { Agenda } from './screens/Agenda.tsx'
-import { AgentBubble } from './screens/AgentPanel.tsx'
-import { StoreProvider, useLastRead, useProjects, useRead, useReviewCounts, useStore } from './store.tsx'
-import { Button, cx, LevelCount, Modal, Mark } from './ui.tsx'
+import { AgentPanel } from './screens/AgentPanel.tsx'
+import { AgentSlot, Announce, LiveRegion, Places, StatusLine, useAnnounce, WorkTabs, type AgentAt } from './shell.tsx'
+import { StoreProvider, useProjects, useStore } from './store.tsx'
+import { Button, cx, Modal } from './ui.tsx'
 import { UsageChips, useUsage, type Usage } from './UsageChips.tsx'
 
 export default function App() {
+  const [live, setLive] = useState('')
   return (
     <StoreProvider>
-      <Shell />
+      <Announce.Provider value={setLive}>
+        <Shell />
+        <LiveRegion text={live} />
+      </Announce.Provider>
     </StoreProvider>
   )
 }
-
-const TITLE: Record<Page, string> = { cockpit: 'Cockpit', agenda: 'Agenda', review: 'Review', roadmap: 'Roadmap & C-TDD', knowledge: 'Knowledge', inbox: 'Inbox', projects: 'Projects', terminals: 'Terminals', agents: 'Agents', settings: 'Settings', project: 'Project', 'new-project': 'New project' }
 
 function Shell() {
   const s = useStore()
@@ -41,6 +46,7 @@ function Shell() {
   const note = originNote(location.origin)
   const usage = useUsage()
   const [dock, setDock] = useState(false)
+  const [agent, setAgent] = useState<AgentAt>(null)
   useEffect(() => onOpenTerminal(() => setDock(true)), [])
   const [hidden, setHidden] = useState<string[]>([]) // banners hidden in this page; back after a reload
   const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
@@ -57,10 +63,13 @@ function Shell() {
     settings: <Settings />,
     project: <Project />,
     'new-project': <NewProject />,
+    laws: <Laws />,
+    scenarios: <Scenarios />,
   }[r.page]
   return (
+    <AgentSlot.Provider value={{ at: agent, set: setAgent }}>
     <div className="flex h-dvh overflow-clip">
-      <Sidebar dock={dock} onDock={() => setDock(!dock)} />
+      <Places onTerminals={() => setDock(!dock)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
         <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24">
@@ -88,111 +97,39 @@ function Shell() {
               </button>
             </p>
           ))}
+          <WorkTabs />
           <div className="mx-auto max-w-[1320px] min-w-0 px-8 py-6 [overflow-wrap:anywhere]">
+            {agent === 'status' && <AgentPanel onClose={() => setAgent(null)} />}
             {screen}
           </div>
         </main>
         <TerminalDock show={dock} onHide={() => setDock(false)} />
+        <StatusLine fixture={r.page === 'scenarios' && !!r.sel} onAgent={() => setAgent(agent === 'status' ? null : 'status')} agentOpen={agent === 'status'} />
       </div>
-      <AgentBubble />
       <TouchPrompt />
       <ConfirmPrompt />
-      {s.say && (
-        <div role="status" aria-live="polite" className="fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-2 rounded-lg border border-edge bg-surface px-4 py-2.5 text-sm text-ink shadow-window">
-          {s.say.ok ? <CheckCircle2 className="size-4 text-success" aria-hidden /> : <XCircle className="size-4 text-error" aria-hidden />}
-          {s.say.text}
+      <Toast />
+    </div>
+    </AgentSlot.Provider>
+  )
+}
+
+/** The visual toast; its text reaches screen readers through the one live region. */
+function Toast() {
+  const { say } = useStore()
+  const announce = useAnnounce()
+  useEffect(() => {
+    if (say) announce(say.text)
+  }, [say])
+  return (
+    <>
+      {say && (
+        <div aria-hidden="true" className="fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-2 rounded-lg border border-edge bg-surface px-4 py-2.5 text-sm text-ink shadow-window">
+          {say.ok ? <CheckCircle2 className="size-4 text-success" aria-hidden /> : <XCircle className="size-4 text-error" aria-hidden />}
+          {say.text}
         </div>
       )}
-    </div>
-  )
-}
-
-function NavItem({ icon: I, label, page, project, count, badge, indent, grey }: { icon: typeof Inbox; label: string; page: Page; project?: string; count?: number; badge?: ReactNode; indent?: boolean; grey?: boolean }) {
-  const r = useRoute()
-  const active = r.page === page && r.project === project
-  return (
-    <a
-      href={href({ page, project })}
-      aria-current={active ? 'page' : undefined}
-      title={grey ? `${label}: not implemented yet` : label}
-      className={cx('flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px]', indent && 'pl-7', active ? 'bg-nav font-medium text-ink shadow-[inset_3px_0_0_var(--nav-active-bar)]' : 'text-soft hover:bg-hover', grey && !active && 'text-soft')}
-    >
-      <I className="size-4 shrink-0" aria-hidden />
-      <span className="flex-1 truncate">{label}</span>
-      {badge ?? (!!count && <span className="rounded-full bg-surface px-1.5 py-px text-[11px] font-medium tabular-nums ring-1 ring-line-strong">{count}</span>)}
-    </a>
-  )
-}
-
-/** Review: waiting for you in amber, open non-draft in grey (counters.ts). */
-function ReviewBadge() {
-  const b = reviewBadge(useReviewCounts())
-  if (b.waiting === null && b.open === null) return null
-  return (
-    <span aria-label={b.label} title={b.label} className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums">
-      {b.waiting !== null && <span className="rounded-full bg-attention/15 px-1.5 py-px text-attention ring-1 ring-attention/40">{b.waiting}</span>}
-      {b.open !== null && <span className="rounded-full bg-surface px-1.5 py-px ring-1 ring-line-strong">{b.open}</span>}
-    </span>
-  )
-}
-
-function Sidebar({ dock, onDock }: { dock: boolean; onDock: () => void }) {
-  const { cards, catalogue, can } = useStore()
-  const selected = useRoute().project
-  const projects = useRead('anvil.memory.project.list')
-  const pr = useProjects()
-  const inbox = useLastRead('inbox.list', { status: 'all' })
-  const [scope] = useScope()
-  const waiting = can(NEEDS).real && inbox?.ok ? inboxNew(toFrictions(inbox.data), scope, (p) => pr.data?.projects.find((x) => x.name === p)?.environment || undefined) : 0
-  const rows = new Map((pr.data?.projects ?? []).map((p) => [p.name, p]))
-  const names = pr.data ? [...rows.keys()] : projects?.ok ? list(projects.data, 'projects').flatMap((p) => (str(p, 'name') ? [str(p, 'name')!] : [])) : []
-  return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-sidebar px-3 py-3">
-      <div className="mb-4 flex items-center gap-2 px-2 pt-1">
-        <Mark name="mark" className="size-7" />
-        <Mark name="wordmark" className="h-4 w-[72px]" />
-        <span className="sr-only">Anvil</span>
-      </div>
-      <nav aria-label="Main" className="space-y-0.5">
-        <NavItem icon={LayoutGrid} label="Cockpit" page="cockpit" badge={<LevelCount critical={cards.filter((c) => c.critical).length} total={cards.length} />} />
-        <NavItem icon={CalendarDays} label="Agenda" page="agenda" />
-        <NavItem icon={GitPullRequest} label="Review" page="review" badge={<ReviewBadge />} />
-        <NavItem icon={ListChecks} label="Roadmap & C-TDD" page="roadmap" />
-        <NavItem icon={BookOpen} label="Knowledge" page="knowledge" />
-        <NavItem icon={NotebookPen} label="Inbox" page="inbox" count={waiting} />
-        <NavItem icon={FolderPlus} label="Projects" page="projects" />
-      </nav>
-      {catalogue && (
-        <>
-          <p className="mt-6 mb-1 px-2 text-[11px] font-medium tracking-wider text-soft uppercase">Projects</p>
-          <nav aria-label="Projects" className="space-y-0.5">
-            {names.map((n) => (
-              <div key={n}>
-                <NavItem icon={ChevronRight} label={n} page="project" project={n} badge={<LevelCount critical={rows.get(n)?.critical ?? 0} total={projectWaiting(rows.get(n))} />} />
-                {selected === n && (
-                  <div className="space-y-0.5 py-0.5">
-                    <NavItem indent icon={Inbox} label="Cockpit" page="cockpit" project={n} />
-                    <NavItem indent icon={ListChecks} label="Roadmap" page="roadmap" project={n} />
-                    <NavItem indent icon={CalendarDays} label="Agenda" page="agenda" project={n} />
-                    <NavItem indent icon={TerminalSquare} label="Agents" page="agents" project={n} />
-                    <NavItem indent icon={GitPullRequest} label="Review" page="review" project={n} />
-                    <NavItem indent icon={BookOpen} label="Knowledge" page="knowledge" project={n} />
-                  </div>
-                )}
-              </div>
-            ))}
-          </nav>
-        </>
-      )}
-      <div className="mt-auto space-y-0.5">
-        <button onClick={onDock} aria-expanded={dock} className={cx('flex h-8 w-full cursor-pointer items-center gap-2.5 rounded-md px-2 text-[13px]', dock ? 'bg-track font-medium text-ink' : 'text-soft hover:bg-hover')}>
-          <SquareTerminal className="size-4" aria-hidden />
-          Terminals
-        </button>
-        <NavItem icon={TerminalSquare} label="Agents" page="agents" />
-        <NavItem icon={Cog} label="Settings" page="settings" />
-      </div>
-    </aside>
+    </>
   )
 }
 
@@ -237,7 +174,7 @@ function TopBar({ usage }: { usage: Usage }) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-5">
       <nav aria-label="Where you are" className="flex min-w-0 flex-1 basis-0 items-center gap-1.5 text-[13px]">
-        <span className="truncate font-medium text-ink" title={r.page === 'project' ? r.project : TITLE[r.page]}>{r.page === 'project' ? r.project : TITLE[r.page]}</span>
+        <span className="truncate font-medium text-ink" title={r.page === 'project' ? r.project : PAGE_TITLE[r.page]}>{r.page === 'project' ? r.project : PAGE_TITLE[r.page]}</span>
       </nav>
       <ScopeFilter />
       <UsageChips usage={usage} />
@@ -283,7 +220,7 @@ function TopBar({ usage }: { usage: Usage }) {
   )
 }
 
-/** The avatar menu: Settings, and the same close action as the chip's X. */
+/** The avatar menu: the same close action as the chip's X. */
 function Avatar() {
   const s = useStore()
   const open = s.presence?.open === true
@@ -294,7 +231,6 @@ function Avatar() {
         <User className="size-4" aria-hidden />
       </summary>
       <div className="absolute right-0 z-20 mt-1 w-56 rounded-lg bg-surface p-1 shadow-pop ring-1 ring-line-strong">
-        <a className={item} href={href({ page: 'settings' })}><Cog className="size-4" aria-hidden />Settings</a>
         <button className={item} disabled={!open} title={open ? undefined : 'The Touch ID window is closed'} onClick={() => void s.toggleWindow()}><Fingerprint className="size-4" aria-hidden />Close the Touch ID window</button>
       </div>
     </details>
@@ -376,7 +312,8 @@ const PILLS: [EnvFilter, string, string][] = [
 /** The global environment pills and the project chip (a click clears it). */
 function ScopeFilter() {
   const [scope, dispatch] = useScope()
-  const project = useRoute().project
+  const r = useRoute()
+  const project = r.project
   const rows = useProjects().data?.projects
   const env = rows?.find((p) => p.name === project)?.environment
   // Opening a project page sets the project and its environment; leaving it clears the project.
@@ -384,6 +321,12 @@ function ScopeFilter() {
     const a = followRoute(scope, project, env)
     if (a) dispatch(a)
   }, [project, env])
+  // The selector sets the route's project and the scope with it (scope.ts keeps both in step).
+  const pick = (name: string) => {
+    const env = rows?.find((p) => p.name === name)?.environment
+    dispatch(followRoute(scope, name || undefined, env) ?? { type: 'project', project: name || null })
+    go({ ...r, project: name || undefined })
+  }
   return (
     <div role="group" aria-label="Filter" className="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
       {PILLS.map(([id, label, on]) => (
@@ -391,12 +334,10 @@ function ScopeFilter() {
           {label}
         </button>
       ))}
-      {scope.project && (
-        <button onClick={() => dispatch({ type: 'project', project: null })} title="Clear the project filter" className="flex h-7 cursor-pointer items-center gap-1 rounded-full bg-surface px-2.5 text-xs font-medium text-ink ring-1 ring-line-strong">
-          {scope.project}
-          <X className="size-3" aria-hidden />
-        </button>
-      )}
+      <select aria-label="Project" value={scope.project ?? ''} onChange={(e) => pick(e.target.value)} className="h-7 rounded-full bg-surface px-2 text-xs font-medium ring-1 ring-line-strong">
+        <option value="">All projects</option>
+        {(rows ?? []).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+      </select>
     </div>
   )
 }

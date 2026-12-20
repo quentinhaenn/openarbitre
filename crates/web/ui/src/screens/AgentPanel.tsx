@@ -1,5 +1,5 @@
-// The agent panel (ST-177): a floating chat window, opened from a bubble fixed bottom-right, to talk to the agent of the view in scope; logic in agentPanel.ts.
-import { BookOpen, Bot, Globe, MessageCircle, X } from 'lucide-react'
+// The agent panel (ST-177): a chat to talk to the agent of the view in scope; mounted in a slot (main or a frame), logic in agentPanel.ts.
+import { BookOpen, Bot, Globe, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { list, str, type Obj } from '../api.ts'
 import { DEFAULT_ROLE, composeMessage, launchInput, launchState, mergeThread, referenceLine, resolveTarget, type Launch } from '../agentPanel.ts'
@@ -16,21 +16,8 @@ import { Bubble, useOrchestrators } from './Orchestrator.tsx'
 
 const CLOSED = 'Nothing was sent: the Touch ID window is closed.'
 
-/** The round bubble on every screen; the chat window is mounted only while open. */
-export function AgentBubble() {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      {open && <AgentPanel onClose={() => setOpen(false)} />}
-      <button type="button" aria-label="Agent chat" aria-expanded={open} title="Talk to the agent of this view" onClick={() => setOpen(!open)} className="fixed right-5 bottom-5 z-30 grid size-12 cursor-pointer place-items-center rounded-full bg-action text-on-action shadow-pop hover:bg-action-hover">
-        {open ? <X className="size-5" aria-hidden /> : <MessageCircle className="size-5" aria-hidden />}
-      </button>
-    </>
-  )
-}
-
 /** The chat window, mounted only while open, so nothing is read when it is closed. Esc closes. */
-function AgentPanel({ onClose }: { onClose: () => void }) {
+export function AgentPanel({ onClose }: { onClose: () => void }) {
   const { can, presence, runInWindow, reopenWindow, setSay } = useStore()
   const route = useRoute()
   const [scope] = useScope()
@@ -94,7 +81,7 @@ function AgentPanel({ onClose }: { onClose: () => void }) {
   const who = target.kind === 'my-agent' ? 'my agent' : target.kind === 'story' ? 'the session' : undefined
 
   return (
-    <aside role="dialog" aria-label="Agent chat" className="fixed right-5 bottom-20 z-30 flex h-[560px] max-h-[calc(100dvh-6rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-window">
+    <aside data-agent-panel role="region" aria-label="Agent thread" className="flex h-[560px] max-h-[70dvh] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-window">
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
         <span className="truncate rounded-full bg-hover px-2.5 py-1 text-xs font-medium text-ink">{target.label}</span>
         <Button v="ghost" size="icon" aria-label="Close" onClick={onClose}><X className="size-4" /></Button>

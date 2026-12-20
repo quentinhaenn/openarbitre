@@ -3,7 +3,7 @@
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.1; wave 0",
   "cycle": "full",
-  "current_phase": 4,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -18,7 +18,7 @@
       "file": ".ctdd/stories/ST-203/03_archi.md"
     },
     "4_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-203/04_plan.md",
       "zones": ".ctdd/stories/ST-203/zones.toml"
     },
@@ -27,13 +27,14 @@
       "file": ".ctdd/stories/ST-203/05_da_review.md"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-203/07_review.md"
     }
   },
   "plan": {
@@ -118,49 +119,60 @@
       "at": "2026-12-20T18:37:11+00:00"
     },
     "T-11": {
-      "status": "todo",
-      "note": "Red tests, PR 2",
-      "pr": 2
+      "status": "done",
+      "note": "Red tests PR 2: route.test, frame.test, guards (PR 2), M-2 theme test, 25 render rules in rules.mjs; R-60 and R-47 amended",
+      "pr": 2,
+      "started": "2026-12-20T19:36:00+01:00",
+      "at": "2026-12-20T19:48:43+01:00"
     },
     "T-12": {
-      "status": "todo",
-      "note": "Skeleton, PR 2",
-      "pr": 2
+      "status": "done",
+      "note": "Skeleton PR 2: frame.ts, route.ts places, frameFixture.ts, marks.tsx, shell.tsx, Frame.tsx, Scenarios.tsx (bodies throw or render nothing); probe of 15 pages clean",
+      "pr": 2,
+      "started": "2026-12-20T19:48:43+01:00",
+      "at": "2026-12-20T19:58:00+01:00"
     },
     "T-7b": {
-      "status": "todo",
+      "status": "done",
       "note": "Marks",
-      "pr": 2
+      "pr": 2,
+      "at": "2026-12-20T20:47:59+00:00"
     },
     "T-13": {
-      "status": "todo",
+      "status": "done",
       "note": "Pure logic green: route and frame",
-      "pr": 2
+      "pr": 2,
+      "at": "2026-12-20T20:47:59+00:00"
     },
     "T-14": {
-      "status": "todo",
+      "status": "done",
       "note": "Shell composition",
-      "pr": 2
+      "pr": 2,
+      "at": "2026-12-20T20:47:59+00:00"
     },
     "T-15": {
-      "status": "todo",
+      "status": "done",
       "note": "Frame, Scenarios, fixture",
-      "pr": 2
+      "pr": 2,
+      "at": "2026-12-20T20:47:59+00:00"
     },
     "T-16": {
-      "status": "todo",
+      "status": "done",
       "note": "Shell CSS and 390 px",
-      "pr": 2
+      "pr": 2,
+      "at": "2026-12-20T20:47:59+00:00"
     },
     "T-17": {
-      "status": "todo",
+      "status": "done",
       "note": "Render rules green and screenshots",
-      "pr": 2
+      "pr": 2,
+      "at": "2026-12-20T20:47:59+00:00"
     },
     "T-18": {
-      "status": "todo",
+      "status": "done",
       "note": "PR 2 checks, review, evidence",
-      "pr": 2
+      "pr": 2,
+      "at": "2026-12-20T20:47:59+00:00"
     }
   }
 }

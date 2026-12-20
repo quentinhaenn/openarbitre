@@ -1,6 +1,7 @@
-// File guards (ST-203 R-33, R-36 to R-38, R-42, R-61, R-65, R-66). Each guard is a function shown to catch a bad fixture (R-66).
+// File guards (ST-203 R-33, R-36 to R-38, R-42, R-47, R-51, R-52, R-61, R-65, R-66). Each guard is a function shown to catch a bad fixture (R-66).
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join, normalize } from 'node:path'
 import { test } from 'node:test'
 
 const SRC = new URL('./', import.meta.url)
@@ -26,6 +27,9 @@ const rules = (text: string) => [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchA
 const outlineRemoved = (text: string) => rules(text).filter((r) => /outline(-style|-width)?\s*:\s*(none|0)\b/.test(r.body) && !/^:where\([^)]*\):focus:not\(:focus-visible\)$/.test(r.sel)).map((r) => r.sel)
 const heavyWeights = (text: string) => text.match(/font-weight\s*:\s*(?:[6-9]00|bold|bolder)\b/g) ?? []
 const verdigrisText = (text: string) => text.match(/(?<![\w-])color\s*:\s*var\(--verdigris[\w-]*\)/g) ?? []
+const inlineStyle = (s: string) => s.match(/\bstyle\s*=\s*[{"']|<style\b/g) ?? []
+/** Non-test sources (relative to src/) that import `module` (a path relative to src/, with extension). */
+const importers = (module: string) => sources(/\.tsx?$/).filter((f) => [...read(f).matchAll(/from\s+['"](\.{1,2}\/[^'"]+)['"]/g)].some((m) => normalize(join(dirname(f), m[1])) === module))
 
 // --- R-66 each guard can fail -------------------------------------------------------------------------------------
 test('every guard catches its negative fixture and lets a clean one through (R-66)', () => {
@@ -49,6 +53,9 @@ test('every guard catches its negative fixture and lets a clean one through (R-6
   assert.deepEqual(heavyWeights('b { font-weight: 500 } p { font-weight: 400 }'), [])
   assert.deepEqual(verdigrisText('.l-clause { color: var(--verdigris-ink) }'), ['color: var(--verdigris-ink)'])
   assert.deepEqual(verdigrisText('.edge { border-color: var(--verdigris); background-color: var(--verdigris) }'), [])
+  assert.deepEqual(inlineStyle('<div style={{ width: 3 }}>'), ['style={'])
+  assert.deepEqual(inlineStyle('<style>a{}</style>'), ['<style'])
+  assert.deepEqual(inlineStyle('<div className="styled" data-style-x>'), [])
 })
 
 // --- R-65 no palette names and no hex in components ---------------------------------------------------------------
@@ -169,6 +176,57 @@ test('render/rules.mjs thresholds equal the spec literals (R-68)', async () => {
   assert.deepEqual([r.ANIM_START_MS, r.ANIM_END_MS, r.LIVE_REGION_MS, r.SCROLL_TOL_PX, r.LAYOUT_TOL_PX], [50, 700, 500, 2, 1])
   assert.deepEqual([r.FONT_FACES, r.MIN_DISTINCT_COLOURS], [10, 5])
   assert.equal(r.LEAF_RULE_ENGRAVED, '0 0 0 1px #D5CDC0, 0 1px 0 1px #FFFFFF')
+  assert.equal(r.BACKGROUND_POLL, '/api/|/favicon')
   assert.deepEqual(r.BODY_BG, { g1: 'rgb(10, 22, 34)', g3: 'rgb(10, 22, 34)', g2: 'rgb(236, 229, 217)' })
-  assert.deepEqual(r.RULES.map((x: { id: string }) => x.id), ['R-28', 'R-28b', 'R-39', 'R-42', 'R-67'])
+  assert.deepEqual([r.FONT_FLOOR_PX, r.GUTTER_FLOOR_PX, r.LEAF_MAX_PX, r.HEADER_MAX_PX, r.TOUCH_H_PX, r.TOUCH_W_PX, r.BAR_ENTRIES, r.BUBBLE_CORNER_PX, r.FOCUS_MIN_PX, r.FRAME_TALL_PX, r.UNKNOWN_VISIBLE_PX, r.PAGE_PAD_MAX_PX, r.FRAME_SHOTS], [13, 12, 860, 160, 44, 72, 5, 80, 2, 1800, 900, 32, 12])
+  assert.deepEqual([r.DOM_DEADLINE_MS, r.SETTLE_MS, r.MAX_TABS, r.NOT_YET_MIN_CHARS, r.FIXTURE], [3000, 500, 80, 20, '#/scenarios?sel=fx-d1'])
+  assert.deepEqual(r.PLACE_WORDS, ['Needs you', 'Work', 'Laws', 'Knowledge', 'More'])
+  assert.deepEqual([r.MOMENT_IDS, r.ANIMATED], [['revision', 'strike', 'broken', 'unblocked', 'new-ask', 'agent-active', 'phase'], ['strike', 'revision', 'unblocked', 'new-ask', 'phase']])
+  assert.deepEqual(r.LEAF_BG, { g3: 'rgb(236, 229, 217)', g1: 'rgb(21, 38, 58)', g2: 'rgb(255, 255, 255)' })
+  assert.deepEqual([r.LEAF_TEXT, r.LEAF_INSET, r.BRONZE_RGB], ['rgb(26, 34, 42)', 'rgb(244, 239, 230)', 'rgb(140, 109, 63)'])
+  assert.deepEqual(r.ACTION_RGB, { g1: 'rgb(151, 187, 227)', g3: 'rgb(151, 187, 227)', g2: 'rgb(36, 71, 108)', leaf: 'rgb(36, 71, 108)' })
+  assert.deepEqual(r.STILLS, { revision: 'new · 2 min ago', strike: 'verified 12:04 at f52a…', broken: 'failed 12:04 at f52a…', unblocked: 'unblocked by AT-11 (12:03)', 'new-ask': 'new', 'agent-active': 'working · last event 3 min ago', phase: 'Phase: code · since 11:40' })
+  assert.deepEqual(r.ANNOUNCE, { 'new-ask': 'New ask: Grace period after a share link expires', strike: 'Verification finished: REF-01 pass', broken: 'Verification finished: REF-01 fail', sent: 'Fixture: nothing was sent', refreshed: 'Fixture: nothing was refreshed' })
+  assert.deepEqual(r.PAGE_CASES.map((c: { page: string }) => c.page), ['cockpit', 'agenda', 'review', 'roadmap', 'knowledge', 'laws', 'inbox', 'projects', 'terminals', 'agents', 'settings', 'project', 'new-project', 'scenarios'])
+  assert.deepEqual(r.RULES.map((x: { id: string }) => x.id), ['R-28', 'R-28b', 'R-39', 'R-42', 'R-67', 'R-05', 'R-10', 'R-28c', 'R-39b', 'R-43', 'R-44', 'R-45', 'R-46', 'R-47', 'R-48', 'R-49', 'R-50', 'R-51', 'R-52', 'R-53', 'R-54', 'R-55', 'R-56', 'R-57', 'R-58', 'R-59', 'R-60', 'R-61', 'R-62', 'R-63', 'R-64', 'R-67b'])
+})
+
+// --- PR 2 (C.1b): the shell and the frame ------------------------------------------------------------------------
+const PR2_FILES = ['frame.ts', 'frameFixture.ts', 'shell.tsx', 'marks.tsx', 'screens/Frame.tsx', 'screens/Scenarios.tsx']
+test('the PR 2 modules exist and sit in the no-colour guard through zones.toml (R-65)', () => {
+  for (const f of PR2_FILES) {
+    assert.ok(existsSync(new URL(f, SRC)), `${f} exists`)
+    assert.ok(genSources.includes(f), `${f} is a Gen entry`)
+  }
+})
+test('the new components carry no inline style and no <style> (C-AR-1, T-16)', () => {
+  assert.deepEqual(['shell.tsx', 'marks.tsx', 'screens/Frame.tsx', 'screens/Scenarios.tsx'].filter((f) => existsSync(new URL(f, SRC)) && inlineStyle(read(f)).length > 0), [])
+})
+test('every PR 1 module has an importer in PR 2, or is to be deleted (plan, review of PR 1)', () => {
+  for (const m of ['registers.ts', 'hallmark.ts', 'glyphs.ts', 'motion.ts']) assert.ok(importers(m).length > 0, `${m} has no non-test importer`)
+  assert.ok(importers('motion.ts').includes('frame.ts'), 'frame.ts imports age from motion.ts')
+  assert.ok(importers('glyphs.ts').includes('marks.tsx'), 'marks.tsx draws the glyphs')
+})
+test('frameFixture.ts has one importer, screens/Scenarios.tsx, so C.3 deletes it with one file (R-51)', () => {
+  assert.deepEqual(importers('frameFixture.ts'), ['screens/Scenarios.tsx'])
+})
+test('one live region: data-live-region and aria-live live only in shell.tsx, App.tsx has no role=status (R-52)', () => {
+  const mine = sources(/\.tsx?$/).filter((f) => f === 'App.tsx' || PR2_FILES.includes(f))
+  assert.deepEqual(mine.filter((f) => f !== 'shell.tsx' && /data-live-region|aria-live/.test(read(f))), [])
+  assert.ok(read('shell.tsx').includes('data-live-region'))
+  assert.equal(/role=["']status["']/.test(read('App.tsx')), false)
+  assert.ok(read('App.tsx').includes('useAnnounce'), 'the store toast is routed through useAnnounce()')
+})
+test('the floating bubble is gone and the old paths to the same screens are removed (R-47, R-48, F-ARCH-4, F-ARCH-11)', () => {
+  const all = sources(/\.tsx?$/).map((f) => [f, read(f)] as const)
+  assert.deepEqual(all.filter(([, t]) => /Agent chat|AgentBubble/.test(t)).map(([f]) => f), [])
+  assert.equal(/\['laws',/.test(read('screens/Roadmap.tsx')), false, 'Roadmap has no Laws tab')
+  const app = read('App.tsx')
+  const avatar = app.slice(app.indexOf('function Avatar'), app.indexOf('function TouchPrompt'))
+  assert.ok(avatar.includes('toggleWindow'), 'the Touch ID close action stays in the avatar menu')
+  assert.equal(/page: 'settings'/.test(avatar), false, 'Settings is no longer in the avatar menu')
+  assert.equal(app.includes('function Sidebar') || app.includes('function NavItem') || app.includes('const TITLE'), false, 'Sidebar, NavItem and TITLE moved to shell.tsx and route.ts')
+})
+test('the shell CSS is one delimited section of index.css (T-16)', () => {
+  assert.equal(css.split('/* Shell (C.1b) */').length, 2)
 })
