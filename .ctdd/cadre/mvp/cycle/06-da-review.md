@@ -233,3 +233,16 @@ An uncommitted file in the sheet session's copy, or in any other worktree, is ab
 Points 1 and 3 of CX-06, CX-04 and CX-05 are applied as relayed. Stories, order and sizes unchanged.
 
 **Decision recorded (2026-12-20).** The pilot adopted the recommendation: `law.save` commits the law file alone in the named copy with the pilot as author, refuses `copy_busy` while a live session works in that copy, and moves the work item's next base to the new commit when that copy holds the latest submission; RA-G5 reads committed files only. S-A5 PR 1 tests: one commit by the pilot touching only the file, `copy_busy`, the next base moved, S1-V2 and S1-V3 unchanged (nothing written or committed). The orchestrator updates S1 step 10 and S1-V11 on #487.
+
+## Final Codex pass: DA-F02, DA-F03 (revision 3.6, merged; main at `d6efa771`)
+
+Reference: the pilot's final Codex pass on `main` (`d6efa771`), two points for A relayed by the general orchestrator on 2026-12-20, checked by it against 03 (RA-S1, RA-G12). Both are side effects of `law.save` committing.
+
+| Id | Point | Response in revision 3.7 | Where |
+|---|---|---|---|
+| DA-F02 | A validation could cover a base the pilot did not see (tab 1 shows `D1`/`L0`, tab 2 saves `L1` into the latest submission's copy, tab 1 validates) | The next base changes only through a history entry: a moving `law.save` appends `law_saved {path, hash, commit}` in the same transition, so `rev` grows and tab 1 gets `rev_stale`; the entry starts no attempt. Recovery: intent record first, then commit, then transition; the reconciler binds a leftover commit that matches the intent, or drops the intent; launches wait meanwhile. Result `{hash, commit, next_base: moved \| unchanged, rev}` | RA-G13, INV-A11, RA-R1, RA-G12 |
+| DA-F03 | A `lost` session may still write into its copy, and RA-G12 refused only for live sessions | `copy_busy {session, state}` for `reserved`, `running` or `lost`, until declared ended or released; one lock per copy, not per path; two simultaneous saves of different files commit one after the other | RA-G12 |
+
+**Consequence on the breakdown.** `law.save` now reads session states (`lost` comes with S-A2) and grows `rev` (S-A1's convention), so it moves from S-A5 PR 1, which ran beside S-A1, to S-A5 PR 2, which already follows S-A3 and S-A4 PR 2 and edits `agents_chantier.rs`. C's law editor can check drafts after PR 1 and save after PR 2. Stories and sizes unchanged.
+
+**Choice made here:** when the reconciler finds a matching commit but `rev` has moved since the intent (another event in between), it binds nothing and reports the unbound commit for the pilot rather than moving a base under a newer confirmation.

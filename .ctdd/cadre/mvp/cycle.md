@@ -2,7 +2,7 @@
 
 [General orchestrator](README.md) · Proposed breakdown for pilot review · Baseline `cbe0c9e7`
 
-**Framing (revision 3.6 after the A × B × C review, its XR-19 and the Codex review CX-04..06 (`law.save` commits, decided by the pilot on 2026-12-20); revision 3.3's A × B arbitrations validated by the pilot on 2026-12-19; revision 3.2 validated by the pilot on 2026-12-19, on `225e5c23`, B read at `f9129cfa`):** [audit](cycle/01-audit.md) · [gaps](cycle/02-gaps.md) · [requirements and state machines](cycle/03-requirements.md) · [architecture and contracts with B and C](cycle/04-architecture.md) · [epic, stories and arbitrations](cycle/05-breakdown.md) · [devil's advocate and responses](cycle/06-da-review.md).
+**Framing (revision 3.7 after DA-F02 and DA-F03; revision 3.6 after the A × B × C review, its XR-19 and the Codex review CX-04..06 (`law.save` commits, decided by the pilot on 2026-12-20); revision 3.3's A × B arbitrations validated by the pilot on 2026-12-19; revision 3.2 validated by the pilot on 2026-12-19, on `225e5c23`, B read at `f9129cfa`):** [audit](cycle/01-audit.md) · [gaps](cycle/02-gaps.md) · [requirements and state machines](cycle/03-requirements.md) · [architecture and contracts with B and C](cycle/04-architecture.md) · [epic, stories and arbitrations](cycle/05-breakdown.md) · [devil's advocate and responses](cycle/06-da-review.md).
 
 **Outcome.** The pilot can delegate a story, see who owes the next action and why, recover after interruption and verify which guarantees hold for the current revision. Failure or silence by an agent must never count as validation.
 
