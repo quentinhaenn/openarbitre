@@ -1,5 +1,5 @@
 diff --git a/crates/cli/src/wiring/agents_setup_tests.rs b/crates/cli/src/wiring/agents_setup_tests.rs
-index 17ba1bf..d8aa568 100644
+index 17ba1bf44c48059a58fe8a3b83a18fbc79834d0a..d8aa568f339e81639ae501f13d35e0d10569762f 100644
 --- a/crates/cli/src/wiring/agents_setup_tests.rs
 +++ b/crates/cli/src/wiring/agents_setup_tests.rs
 @@ -794 +794 @@ fn a_submit_is_refused_after_final_from_the_pilot_from_an_old_session_and_after_
