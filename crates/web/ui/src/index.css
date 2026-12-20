@@ -143,6 +143,8 @@ html[data-theme=g3] .leaf {
   color-scheme: light; color: var(--text); background: var(--bg);
   --bg: #ECE5D9; --surface: #F4EFE6; --hover: #F2ECE3; --border: #D5CDC0; --rule: #D5CDC0; --rule-under: #FFFFFF; --text: #1A222A; --text-secondary: #524C45; --action: #24476C; --action-hover: #192F47; --attention: #8F5A06; --error: #A8121B; --success: #2C6410; --hallmark: #8C6D3F; --card-edge: #8C6D3F; --bronze-ink: #524C45; --nav-active-bg: #DCE9F9; --on-action: #FAF7F0; --on-status: #FFFFFF;
   --diff-old: #A8121B14; --diff-new: #2C641014;
+  /* A var() on an ancestor is frozen: re-declare so the leaf's --rule and --rule-under resolve. */
+  --rule-engraved: 0 0 0 1px var(--rule), 0 1px 0 1px var(--rule-under);
 }
 /* Motion catalogue (R-41): one-shot, at most 600 ms; broken and agent-active have no rule. Off switches above. */
 [data-moment=revision] { animation: quench 600ms ease-out both }

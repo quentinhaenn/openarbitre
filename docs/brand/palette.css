@@ -26,6 +26,12 @@ html[data-theme=parchment] {
   --shadow-1: 0 1px 2px rgba(92,74,40,.20),0 3px 8px rgba(92,74,40,.14);
   --shadow-2: 0 3px 6px rgba(92,74,40,.20),0 10px 24px rgba(92,74,40,.24);
   --shadow-3: 0 8px 16px rgba(92,74,40,.24),0 26px 56px rgba(92,74,40,.34);
+  --bronze: #8C6D3F;
+  --gold: #D4AF6A;
+  --inlay: #B79667;
+  --rule-engraved: 0 0 0 1px var(--rule), 0 1px 0 1px var(--rule-under);
+  --rule-under: #FFFFFF;
+  --lintel: linear-gradient(165deg, var(--plate-1), var(--plate-2) 55%, var(--plate-3));
 }
 
 html[data-theme=forge] {
@@ -54,9 +60,23 @@ html[data-theme=forge] {
   --shadow-1: 0 2px 4px rgba(0,4,10,.70),0 4px 10px rgba(0,4,10,.50);
   --shadow-2: 0 4px 8px rgba(0,4,10,.75),0 12px 28px rgba(0,4,10,.70);
   --shadow-3: 0 10px 20px rgba(0,4,10,.80),0 30px 64px rgba(0,4,10,.90);
+  --bronze: #8C6D3F;
+  --gold: #D4AF6A;
+  --inlay: #A18153;
+  --rule-engraved: 0 0 0 1px var(--rule), 0 1px 0 1px var(--rule-under);
+  --rule-under: #08121D;
+  --lintel: linear-gradient(165deg, var(--plate-1), var(--plate-2) 55%, var(--plate-3));
 }
 
 :root {
+  --verdigris: #4A7068;
+  --plate-1: #5B4426;
+  --plate-2: #3A2B17;
+  --plate-3: #2C2112;
+  --term-ground: #08121D;
+  --leaf-ground: #ECE5D9;
+  --leaf-inset: #F4EFE6;
+  --leaf-rule: #D5CDC0;
   --brand-50: #EFF6FD;
   --brand-100: #DCE9F9;
   --brand-200: #BFD7F2;
