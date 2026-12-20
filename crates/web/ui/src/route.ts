@@ -23,6 +23,13 @@ export const PLACE_ENTRY: Partial<Record<Place, Page>> = { needs: 'cockpit', wor
 export const WORK_TABS: readonly Page[] = ['review', 'agents', 'roadmap']
 export const PAGE_TITLE: Record<Page, string> = { cockpit: 'Cockpit', agenda: 'Agenda', review: 'Review', roadmap: 'Roadmap & C-TDD', knowledge: 'Knowledge', inbox: 'Inbox', projects: 'Projects', terminals: 'Terminals', agents: 'Agents', settings: 'Settings', project: 'Project', 'new-project': 'New project', laws: 'Laws', scenarios: 'Scenarios' }
 
+const decode = (s: string) => {
+  try {
+    return decodeURIComponent(s)
+  } catch {
+    return s
+  }
+}
 const validRange = (a?: Range): a is Range => !!a && Number.isInteger(a.start) && Number.isInteger(a.end) && a.start >= 1 && a.end >= a.start
 
 export function parseRoute(hash: string): Route {
@@ -35,7 +42,7 @@ export function parseRoute(hash: string): Route {
   const layer = l === null ? undefined : layerOf(/^[1-4]$/.test(l) ? Number(l) : 0)
   const m = layer === 4 ? /^([1-9]\d*)-([1-9]\d*)$/.exec(q.get('at') ?? '') : null
   const at = m && Number(m[2]) >= Number(m[1]) ? { start: Number(m[1]), end: Number(m[2]) } : undefined
-  return { page, project: project ? decodeURIComponent(project) : undefined, g: q.get('g') ?? undefined, m: q.get('m') ?? undefined, sel, layer, at }
+  return { page, project: project ? decode(project) : undefined, g: q.get('g') ?? undefined, m: q.get('m') ?? undefined, sel, layer, at }
 }
 
 export function hashOf(r: Route): string {

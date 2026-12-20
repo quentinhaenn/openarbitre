@@ -166,7 +166,7 @@ export function Scenarios(): ReactNode {
   const found = r.sel === f.id
   const prev = useRef<string | undefined>(undefined)
   useEffect(() => {
-    if (prev.current && !r.sel) document.querySelector<HTMLElement>(`[data-sel="${prev.current}"]`)?.focus()
+    if (prev.current && !r.sel) document.querySelector<HTMLElement>(`[data-sel="${CSS.escape(prev.current)}"]`)?.focus()
     prev.current = r.sel
   }, [r.sel])
   const body: Record<Layer, ReactNode> = { 1: <Gist f={f} />, 2: <Behaviour f={f} />, 3: <Grounds f={f} onRefresh={() => announce('Fixture: nothing was refreshed')} />, 4: <Source f={f} /> }
