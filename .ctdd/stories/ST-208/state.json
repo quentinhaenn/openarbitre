@@ -28,7 +28,9 @@
       "note": "wave 1 validated 2026-12-20, delegation for both PRs. two PRs: PR 1 T-1..T-9 and T-21; PR 2 T-10..T-20 (T-17 split a/b); DA folded, 16/16 accepted; amended for canon-2 (ST-199 A1 signed and merged: stop 1 lifted; PR 2 starts after ST-206 B.1 CANON_ARGS is merged); mandatory stop 2 = payload-digest event key; amendments: binary change must change the patch hash (T-13 full blob ids), full payload hash in the event key (8 hex display only), s4 has s-7 active on a2 (no-session variant via T-21 follow-up), outside_cycle after prs.merge gate failure, gesture merges pinned, prs.merge gap until B.3, PR locator bound, floor_git fails with diagnostic; PR 2 starts after B.1 merges (CANON_ARGS announced by the orchestrator); stops kept: T-9, T-20 signatures, T-18 merge gate, T-16 zone-check list, usual mandatory stops"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-208/06_skeleton.md",
+      "note": "PR 1 only (T-1..T-8 red; T-9 contract and T-21 not started, PR 2 skeleton later)"
     },
     "7_implementation": {
       "status": "pending"
@@ -45,43 +47,59 @@
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "W table as data (transition.rs)",
-      "pr": 1
+      "note": "skeleton and red tests done: transition.rs table API, 7 red tests (tests/transition.rs) + cycle law test",
+      "pr": 1,
+      "at": "2026-12-20T20:06:06+00:00",
+      "started": "2026-12-20T17:06:06+00:00"
     },
     "T-2": {
       "status": "todo",
-      "note": "history, rev, attempt, entry fields",
-      "pr": 1
+      "note": "skeleton and red tests done: rev/attempt/Entry fields, 7 red tests (tests/bound.rs)",
+      "pr": 1,
+      "at": "2026-12-20T20:06:06+00:00",
+      "started": "2026-12-20T17:06:06+00:00"
     },
     "T-3": {
       "status": "todo",
-      "note": "apply: pilot events, order, replay key with payload digest",
-      "pr": 1
+      "note": "skeleton and red tests done: apply/PilotEvent/replay/stale, 16 red tests incl. 2 proptests",
+      "pr": 1,
+      "at": "2026-12-20T20:06:06+00:00",
+      "started": "2026-12-20T17:06:06+00:00"
     },
     "T-4": {
       "status": "todo",
-      "note": "submit, fenced, launch attempt (pure)",
-      "pr": 1
+      "note": "skeleton and red tests done: fenced/launch attempt, 7 red tests",
+      "pr": 1,
+      "at": "2026-12-20T20:06:06+00:00",
+      "started": "2026-12-20T17:06:06+00:00"
     },
     "T-5": {
       "status": "todo",
-      "note": "pilot routes, end/abandon wiring",
-      "pr": 1
+      "note": "skeleton and red tests done: wiring pilot routes, 14 red tests (agents_bound_tests.rs)",
+      "pr": 1,
+      "at": "2026-12-20T20:06:06+00:00",
+      "started": "2026-12-20T17:06:06+00:00"
     },
     "T-6": {
       "status": "todo",
-      "note": "two-step submit, closing push, fence, launch_gate by attempt",
-      "pr": 1
+      "note": "skeleton and red tests done: wiring session side, 12 red tests + launch_gate, expected_json_attempt_is_mapped green by design",
+      "pr": 1,
+      "at": "2026-12-20T20:06:06+00:00",
+      "started": "2026-12-20T17:06:06+00:00"
     },
     "T-7": {
       "status": "todo",
-      "note": "laws/cycle.law and spec",
-      "pr": 1
+      "note": "skeleton and red tests done: laws/cycle.law (TR-04, INV-04, REF-04) + CTDD tags; compile --check clean",
+      "pr": 1,
+      "at": "2026-12-20T20:06:06+00:00",
+      "started": "2026-12-20T17:06:06+00:00"
     },
     "T-8": {
       "status": "todo",
-      "note": "UI sends rev and digest",
-      "pr": 1
+      "note": "skeleton and red tests done: 1 red UI test in progress.test.ts (stale_validate_is_refused_and_current_state_shown)",
+      "pr": 1,
+      "at": "2026-12-20T20:06:06+00:00",
+      "started": "2026-12-20T17:06:06+00:00"
     },
     "T-9": {
       "status": "todo",
