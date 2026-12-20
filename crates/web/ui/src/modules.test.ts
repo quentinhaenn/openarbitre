@@ -18,7 +18,7 @@ test('a refusal shows the server text; nothing sent shows nothing', () => {
 test('the module-off sentence names the module and the link opens Settings on it', () => {
   assert.equal(offSentence('agents'), 'This needs the Agents module, which is off.')
   assert.equal(href({ page: 'settings', m: 'agents' }), '#/settings?m=agents')
-  assert.deepEqual(parseRoute('#/settings?m=agents'), { page: 'settings', project: undefined, g: undefined, m: 'agents' })
+  assert.deepEqual(parseRoute('#/settings?m=agents'), { page: 'settings', project: undefined, g: undefined, m: 'agents', sel: undefined, layer: undefined, at: undefined })
   assert.equal(label('agents'), 'Agents')
   assert.equal(describe('zzz'), 'No description')
 })

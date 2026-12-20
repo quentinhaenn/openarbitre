@@ -1,4 +1,4 @@
-// Roadmap (ST-173, ST-174): What's left (story cards), Gantt and Laws tabs, or one story page. Layout: .ctdd/cadre/ui-v2/wireframe.tsx.
+// Roadmap (ST-173, ST-174): What's left (story cards), Epics and Gantt tabs, or one story page. Layout: .ctdd/cadre/ui-v2/wireframe.tsx.
 import { useState } from 'react'
 import { list } from '../api.ts'
 import { ACTION, ALERT_SHORT, alertWord, finished, titleOf } from '../progress.ts'
@@ -9,14 +9,13 @@ import { inScope, useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Card, cx, Empty, Loading } from '../ui.tsx'
 import { EpicsView, useEpics } from './Epics.tsx'
-import { Laws } from './Laws.tsx'
 import { Milestones } from './Milestones.tsx'
 import { RoadmapGantt } from './RoadmapGantt.tsx'
 import { StoryPage, SummaryBar, useStories } from './Story.tsx'
 
 const SESSIONS = 'agents.session.list'
 const SEG = { done: 'bg-success', current: 'bg-action', todo: 'bg-track' }
-const TABS = [['left', "What's left"], ['epics', 'Epics'], ['gantt', 'Gantt'], ['laws', 'Laws']] as const
+const TABS = [['left', "What's left"], ['epics', 'Epics'], ['gantt', 'Gantt']] as const
 
 /** What's left: the stories of the global scope as cards with an 8-phase bar and the tier of their live session. */
 function WhatsLeft() {
@@ -90,7 +89,7 @@ export function Roadmap() {
           ))}
         </div>
       </div>
-      {tab === 'left' ? <><WhatsLeft /><Milestones /></> : tab === 'epics' ? <EpicsTab /> : tab === 'gantt' ? <RoadmapGantt /> : <Laws />}
+      {tab === 'left' ? <><WhatsLeft /><Milestones /></> : tab === 'epics' ? <EpicsTab /> : <RoadmapGantt />}
     </div>
   )
 }
