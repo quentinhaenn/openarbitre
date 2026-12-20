@@ -84,9 +84,9 @@ Each is a unit test (`node --test`) unless marked *render* (scripted headless Ch
 
 - **Done:** ST-203 (C.1) merged; the frame, shell, `marks.tsx`, `registers.ts`, `motion.ts` (`new-ask` moment), `frame.ts` (`age`), the render runner.
 - **Wave 2 (PR 1, PR 2):** none from A or B. Start after: the plan batch validation (wave 2 row of the graph).
-- **Wave 3:** PR 3 waits for **S-A3** (blocking view) and **S-A6** (delivery, `unrouted`); PR 4 waits for **B.3** (`review_summary`, `outstanding_rejections`, `diff.version`); the S4 restart demonstration waits for all. Merge order for `agents_chantier.rs`-dependent contracts is A's (S-A1 → ... → S-A6).
+- **Wave 3:** PR 3 waits for **S-A3** (blocking view, served verbs); PR 5 waits for **S-A6** (delivery, `unrouted`) and closes the story; PR 4 waits for **B.3** (`review_summary`, `outstanding_rejections`, `diff.version`); the S4 restart demonstration waits for all. Merge order for `agents_chantier.rs`-dependent contracts is A's (S-A1 → ... → S-A6).
 - **Integrator note:** `App.tsx`, `route.ts` and `pilotWrites.ts` belong to the stream C lead. C.2 is that lead's own story, so it edits them directly in PR 1 and PR 2; C.3 to C.6 hand route changes to it.
 
 ## Flags (arbitrations for the pilot; none decided here)
 
-Thirteen numbered arbitrations with recommendations end `05_da_review.md`. The three that change what the pilot sees: **A-1** the Cockpit cards leave (capacity stays in Agenda, "Next 3 slots" has no home before C.7); **A-2** no inline grant, send-back or choose: the request panel stays the one write surface for requests; **A-3** the band of an agent working on a correction (S4 says *Waiting on others*, IA says *Under way* for autonomous work).
+Fifteen numbered arbitrations with recommendations end `05_da_review.md`. The three that change what the pilot sees: **A-1** the Cockpit cards leave (capacity stays in Agenda, "Next 3 slots" has no home before C.7); **A-2** no inline grant, send-back or choose: the request panel stays the one write surface for requests; **A-14** the band of an unavailable observation and **A-15** a cited resume from Needs you (both added by the independent pass); **A-3** the band of an agent working on a correction (S4 says *Waiting on others*, IA says *Under way* for autonomous work).

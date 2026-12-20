@@ -2,7 +2,10 @@
 # Nothing here is on scripts/full-paths.toml; no .rs file, no crates/core or crates/plan, no docs/contract.
 # The presence and authorization code (serve/presence.rs, serve/gate.rs, presence.ts, the gesture Bar in Panel.tsx) is not modified: C.2 calls it through store.tsx.
 # The render runner lives in crates/web/ui/render/, not scripts/ (the judge is red on scripts/ outside a ci-change PR).
+# I-10: the R-65 hex guard (guards.test.ts) globs every .ctdd/stories/*/zones.toml from PR 1, so every .ts/.tsx listed below is scanned; before, it read ST-203's list only.
 Gen = [
+  "crates/web/ui/src/clean.ts",
+  "crates/web/ui/src/clean.test.ts",
   "crates/web/ui/src/needs.ts",
   "crates/web/ui/src/needs.test.ts",
   "crates/web/ui/src/needsAdapters.ts",

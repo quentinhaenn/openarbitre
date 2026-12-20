@@ -100,7 +100,7 @@ useStories → needsEntries ──┼─► adapters ─► composeAsks ─► C
 1. `h1[data-needs-count]` (`Needs you · N`); when `fixture`, a `Fixture data: nothing here is real` line and the `Fixture controls` group.
 2. Down or unreadable: the N-47 line and the `not read` lines (`statusNote`), never an empty claim (`emptyState`).
 3. Bands in the order Yours, Snoozed (only when non-empty), Waiting on others, Under way, Settled today (`<details>`, closed). Rows are `li` in a `ul`.
-4. A row: title button (`data-toggle`, `aria-expanded`, `aria-controls`), kind word with `Rune`, reason, meta line, `Critical` word, blocks, verbs. The title is the only toggle; arrow keys move between title buttons through `stepFocus` (a `keydown` handler on the list, `data-toggle` elements as the roving set; no `tabindex` games: each title stays tabbable, arrows are a convenience).
+4. A row: title button (`data-toggle`, `aria-expanded`, `aria-controls`), kind word with `Rune`, reason, meta line, `Critical` word, blocks, verbs. The title is the only toggle; arrow keys move between title buttons through `stepFocus` (a `keydown` handler on the list that acts only when `e.target.matches('[data-toggle]')`, so a caret in an input of an expansion keeps its keys, `data-toggle` elements as the roving set; no `tabindex` games: each title stays tabbable, arrows are a convenience; amended by I-12, N-85). `Open` and `Snooze` carry `aria-label="<Verb>: <title>"`; collapse uses `replace`, expand `push`.
 5. The expansion: the gist through `Statement` (unknown first), consequences if present, the full reason, the `detail` lines of A, the provenance (`raisedBy`, source and revision) as plain text. It is rendered in the row's `li`, never in a dialog; `Escape` collapses.
 6. `<Panel id={route.g} />` (the request panel, unchanged).
 
@@ -110,7 +110,7 @@ Styling uses role tokens through `index.css` (G's hairlines between rows, no car
 
 ## 6. Route
 
-`Route` gains `fx?: 'needs'`; `parseRoute` accepts it only for page `cockpit` and only the exact value; `hashOf` writes it only for `cockpit`. `closeTo(r)` returns `{ ...r, g: undefined }`. `WITH_PROJECT` is unchanged (`cockpit` already keeps the project). The `sel` key (already in the grammar) holds the expanded ask; `layer` and `at` are unused on this page and ignored.
+`Route` gains `fx?: string`, driven by one generic table `FIXTURES: Partial<Record<Page, string>> = { cockpit: 'needs' }` in `route.ts` (PR 1, amended by I-8): `parseRoute` accepts `fx` only when it equals the page's entry in the table, `hashOf` writes it only then, `StatusLine fixture={r.fx !== undefined}`. ST-204, ST-205 and ST-211 each add one map entry and never touch the parsing lines; this story deletes only its own entry in the last wiring PR. `clean.ts` (pure `clean()` and `titleLine()`, N-87) also lands in PR 1 so the siblings import it without waiting for PR 2. `closeTo(r)` returns `{ ...r, g: undefined }`. `WITH_PROJECT` is unchanged (`cockpit` already keeps the project). The `sel` key (already in the grammar) holds the expanded ask; `layer` and `at` are unused on this page and ignored.
 
 ## 7. Writes (PR 3 only)
 
@@ -137,10 +137,21 @@ All `[R]` rules run on `#/cockpit?fx=needs` with the engine down, in the style o
 |---|---|---|---|---|---|---|
 | 1 | `story/st-210-prelude` | shortcuts-off setting, `roving.ts`, More menu keys, runner served-headers test and hardening | 2 | plan batch | — | S |
 | 2 | `story/st-210-needs-you` | the model, snooze, count, screen, fixture, retirement of the Cockpit | 2 | PR 1 merged | PR 1 | M |
-| 3 | `story/st-210-wire-a` | A's conditions and `unrouted` (reads), served verbs (`pilotWrites.ts`) | 3 | PR 2 merged; **S-A3** (T-11, T-13), **S-A6** (T-12, T-13) | S-A3, S-A6 | S |
-| 4 | `story/st-210-wire-b` | B's `review_summary`, `diff.version` wake, fixture removal, S4 demonstration | 3 | PR 2 merged; **B.3** (T-14, T-15); PR 3 for T-16 | B.3, PR 3 | S |
+| 3 | `story/st-210-wire-a` | A's conditions (reads), served verbs (`pilotWrites.ts`) | 3 | PR 2 merged; **S-A3** (T-11, T-13) | S-A3 | S |
+| 5 | `story/st-210-wire-a-delivery` | `unrouted`, `request_open`, `delivery_failed` (T-12) and the close-out (T-16) | 3 | PR 3, PR 4 merged; **S-A6** (T-12) | S-A6, B.3 | S |
+| 4 | `story/st-210-wire-b` | B's `review_summary`, `diff.version` wake | 3 | PR 2 merged; **B.3** (T-14, T-15) | B.3 | S |
 
 Every PR is a draft until its local checks pass; merge commit, `main` merged into the branch first, `anvil diff summarize` before push. The orchestrator merges. A PR that finds itself over twice its size stops (stop 5).
+
+## 11b. Amendments from the independent DA pass (2026-12-20, I-n in `05_da_review.md`)
+
+- **PR split (I-9).** Conditions and served verbs need S-A3 (A-X1 rows are S-A1 to S-A3), so PR 3 is T-11 and T-13 and ST-211's wait on `pilotWrites.ts` ends at S-A3. `unrouted`, `request_open` and `delivery_failed` need S-A6 and go to PR 5 with the close-out (fixture removal, S4 demonstration); the PR numbers 3 and 4 that sibling plans quote keep their meaning.
+- **Prelude carries the shared mechanism (I-8, I-10).** PR 1 adds `clean.ts` (+ test), the generic `FIXTURES` map, and widens the R-65 hex guard of `guards.test.ts` to every `.ctdd/stories/*/zones.toml` (one glob, shared by four stories, with a "shown to catch a bad fixture" case). PR 1's body names the `serveDist` hardening for ST-205, whose `serveDist(dist, {delay})` rebases on it.
+- **Return trip owner (I-7).** The provider-side effect saves `{ id, source, version, verb, scroll }` in one `replaceState` and restores once; `nearMainScroll` reads `main.scrollTop`.
+- **Reads on every page (I-16).** One provider reads summaries only for the PRs of the scope, polls `prs.version` first, re-reads only a changed PR, pauses while the tab is hidden; PR 4 measures it at 1, 10, 30 PRs.
+- **Guards stated as limits (I-10).** N-71 (imports), N-45 (call sites) and N-30 (`counters.ts` only) assert on source text, which `AGENTS.md` rejects except where the text is the subject; they stay as backstops. Behavioural twins: N-30 `[R]`; for N-71 a `[U]` from PR 3 that renders `NeedsYou` with a throwing transport and asserts no call happens.
+- **Panel guard (I-17).** `Panel.tsx` holds the gesture `Bar`: the lead checks on return that `git diff -U0 -- crates/web/ui/src/screens/Panel.tsx` contains only the `close` line.
+- **Types after the contract (I-6).** The verb descriptor follows A-X1; the PR version is `<head>:<diff.version>:<fresh|stale>`.
 
 ## 12. Risks
 
@@ -153,4 +164,4 @@ Every PR is a draft until its local checks pass; merge commit, `main` merged int
 
 ## 13. Flags carried (decisions for the pilot, see `05_da_review.md`)
 
-F-ARCH-1 the Cockpit cards leave (A-1). F-ARCH-2 no inline grant, send-back or choose (A-2). F-ARCH-3 the band of a working correction (A-3). F-ARCH-4 the meaning of critical for B-derived asks (A-4). F-ARCH-5 plans and memory questions cannot be snoozed in PR 2 (A-5). F-ARCH-6 `fx` in the route (A-6). F-ARCH-7 arrow keys only, the IA's letters dropped (A-7). F-ARCH-8 the note limits (A-8). F-ARCH-9 the wiring split (A-9). F-ARCH-10 Settled today is this visit only until A serves ended-today items (A-10). F-ARCH-11 the age of B-derived asks (A-11). F-ARCH-12 a project filter keeps asks whose project is unknown (A-12). F-ARCH-13 this devil's-advocate pass was run by the planning session (A-13).
+F-ARCH-1 the Cockpit cards leave (A-1). F-ARCH-2 no inline grant, send-back or choose (A-2). F-ARCH-3 the band of a working correction (A-3). F-ARCH-4 the meaning of critical for B-derived asks (A-4). F-ARCH-5 plans and memory questions cannot be snoozed in PR 2 (A-5). F-ARCH-6 `fx` in the route (A-6). F-ARCH-7 arrow keys only, the IA's letters dropped (A-7). F-ARCH-8 the note limits (A-8). F-ARCH-9 the wiring split (A-9). F-ARCH-10 Settled today is this visit only until A serves ended-today items (A-10). F-ARCH-11 the age of B-derived asks (A-11). F-ARCH-12 a project filter keeps asks whose project is unknown (A-12). F-ARCH-13 this devil's-advocate pass was run by the planning session (A-13). F-ARCH-14 `observation_unavailable` stays the engine's band (A-14). F-ARCH-15 no cited resume from Needs you (A-15).
