@@ -14,7 +14,7 @@ Sources: A revision 3.4 `a14819f2` and B revision 2.4 `cb9acab5`, both on `main`
 |---|---|---|---|---|---|---|
 | Work item, attempt, session, `rev` | `cycle/03-requirements.md` §2–§4 | A | B (submissions), C | S-A1, S-A2 | defined | A scenarios 4–6, 13, 17 |
 | Validated change (patch + anchors), `rebind` | `cycle/03-requirements.md` §2, RA-T7 | A | B (gate Cycle row), C | S-A1 | defined | AB-04, S2-V7 |
-| `line_map` (anchor carrying) | `cross-review-ab.md` next actions | contract task | A, B | contract task | defined (scope), built first | `F-AB04` |
+| `line_map` (anchor carrying) | `cross-review-ab.md` next actions | contract task (B, ST-199) | A, B | contract task | defined; input is RB-B6's pinned command (pilot, 2026-12-20): a rename invalidates the old path's anchors, a copy keeps the unchanged source's anchors and carries no verdict to the destination | `F-AB04` |
 | Comparison key, context revision | `decision-diff/03-requirements.md` RB-R9, RB-R10 | B | C, gate | B.1 | defined | S3 acceptance 3 |
 | Review revision, presented snapshot | RB-V6, `decision-diff/04-architecture.md` "Identity…" | B | A (requests), C | B.3 | defined | S2-V6 |
 | Execution revision (head; law and spec hash) | RA-G2, RA-G3; RB-G1 | A (records), B (guarantees) | C, gate | S-A5, B.2 | defined | S1-V8 |
