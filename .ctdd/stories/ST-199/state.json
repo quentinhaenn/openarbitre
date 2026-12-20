@@ -1,0 +1,79 @@
+{
+  "feature": "ST-199 \u2014 LineMap: carry a base-side anchor across a base move, plus fixture F-AB04 (K0.1)",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": ".ctdd/cadre/mvp/execution.md wave 0, unit K0.1; cross-review-ab.md DA-AB01",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-199/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-199/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-199/03_archi.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-199/05_da_review.md",
+      "note": "go with amendments O-1..O-11 folded (see Disposition); O-4 and the API shape pending pilot"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-199/04_plan.md",
+      "zones": ".ctdd/stories/ST-199/zones.toml",
+      "note": "one PR; no Gen under crates/core (specs amended); mandatory pilot stop before merge (T-6)"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "M: one PR, about 150-250 lines of Rust plus tests and one fixture directory",
+    "delivery": "one PR: skeleton and red tests by the story session, parser and carry by a fresh coder, contract entry and checks by the story session",
+    "watch": "frozen at merge (A x B contract); Q-1..Q-4, the After/Range adjacency choices and the canonical command are reversible until then; base.rs must stay byte-equal to 225e5c23; Full zone + docs/contract: pilot stop T-6 before merge"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "skeleton, fixture (patches generated from real git), expected.json, all red tests incl. fixture tests",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "parser and validation (fresh coder)",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "carry algorithm (fresh coder)",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "docs/contract/ST-199.md (canonical command) and doc of LineMap; no test edit",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "local checks and wrong cases tried",
+      "pr": 1
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "mandatory stop (execution.md section 2, stop 1): Full zone + frozen contract; pilot sign-off before merge",
+      "pr": 1
+    }
+  },
+  "ddd_zone": "full"
+}
