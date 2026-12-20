@@ -576,6 +576,18 @@ fn the_end_actions_flags_and_the_phase_order_of_a_release() {
 }
 /// The `by` of the `ended` entry of `c` after `end` ran as `principal` (ST-105 T-4).
 fn ended_by(principal: anvil_core::Principal) -> String {
+    let (res, f) = end_as(principal);
+    res.unwrap();
+    let h = f.get("c").history;
+    h.iter()
+        .rev()
+        .find(|e| e.kind == "ended")
+        .unwrap()
+        .by
+        .clone()
+}
+
+fn end_as(principal: anvil_core::Principal) -> (Result<Value, ActionError>, Fx) {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let f = fx(&format!("ended-by-{n}"));
@@ -600,14 +612,7 @@ fn ended_by(principal: anvil_core::Principal) -> String {
         .collect(),
     );
     let run: LocalBoxFuture<'_, _> = f.agents.execute(END, args, &ctx);
-    block_on(run).expect("ready").unwrap();
-    let h = f.get("c").history;
-    h.iter()
-        .rev()
-        .find(|e| e.kind == "ended")
-        .unwrap()
-        .by
-        .clone()
+    (block_on(run).expect("ready"), f)
 }
 
 #[test]
@@ -623,5 +628,8 @@ fn end_names_session() {
     let p = anvil_core::Principal::Agent {
         session: Some("s1".into()),
     };
-    assert_eq!(ended_by(p), "s1");
+    // RG-208-25: a session never ends a work item
+    let (res, f) = end_as(p);
+    assert_eq!(refused(res), "not_pilot_action");
+    assert!(f.get("c").history.iter().all(|e| e.kind != "ended"));
 }

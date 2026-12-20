@@ -176,6 +176,32 @@ pub(crate) fn refused<T: std::fmt::Debug>(r: Result<T, ActionError>) -> String {
     r.expect_err("a refusal").id().to_string()
 }
 
+/// A pilot write that sends no `rev` gets the record's current one (ST-208 RG-208-50: the UI
+/// reads it with `show`); tests of a stale or missing `rev` pass their own.
+pub(crate) fn pilot_rev<S: Store>(ctx: &Context<'_, S>, name: &str, args: Value) -> Value {
+    const PILOT: [&str; 6] = [
+        "agents.chantier.decide",
+        "agents.chantier.reopen",
+        "agents.chantier.amend",
+        "agents.chantier.end",
+        "agents.chantier.abandon",
+        "agents.chantier.review",
+    ];
+    let Value::Object(mut o) = args else {
+        return args;
+    };
+    if PILOT.contains(&name) && !o.contains_key("rev") {
+        let c = txt(&Value::Object(o.clone()), "chantier");
+        let p = txt(&Value::Object(o.clone()), "project");
+        if let Ok(Ok(Some((key, _)))) = block_on(scope::read(ctx, "chantier", &c, &p))
+            && let Ok(Ok(Some(st))) = block_on(load(&ctx.store, &key))
+        {
+            o.insert("rev".into(), Value::Int(st.rec.rev() as i64));
+        }
+    }
+    Value::Object(o)
+}
+
 impl Fx {
     pub fn ctx(&self, caller: Option<&str>) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
@@ -213,30 +239,11 @@ impl Fx {
         block_on(run).expect("ready")
     }
 
-    /// A pilot write that sends no `rev` gets the record's current one (ST-208 RG-208-50: the UI
-    /// reads it with `show`); tests of a stale or missing `rev` pass their own.
     fn with_rev(&self, caller: Option<&str>, name: &str, args: Value) -> Value {
-        const PILOT: [&str; 6] = [
-            "agents.chantier.decide",
-            "agents.chantier.reopen",
-            "agents.chantier.amend",
-            "agents.chantier.end",
-            "agents.chantier.abandon",
-            "agents.chantier.review",
-        ];
-        let Value::Object(mut o) = args else {
+        if caller.is_some() {
             return args;
-        };
-        let pilot_call = caller.is_none() && PILOT.contains(&name);
-        if pilot_call && !o.contains_key("rev") {
-            let c = txt(&Value::Object(o.clone()), "chantier");
-            let ctx = self.ctx(None);
-            let st = block_on(load(&ctx.store, &self.at("chantier", &c)));
-            if let Ok(Ok(Some(st))) = st {
-                o.insert("rev".into(), Value::Int(st.rec.history.len() as i64));
-            }
         }
-        Value::Object(o)
+        pilot_rev(&self.ctx(None), name, args)
     }
 
     pub fn run(
@@ -670,10 +677,12 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     let names: Vec<&str> = o.keys().map(String::as_str).collect();
     let want = [
         "alert",
+        "attempt",
         "chantier",
         "current",
         "cycle",
         "decision",
+        "digest",
         "end",
         "freed",
         "history",
@@ -681,6 +690,7 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         "project",
         "proposal",
         "question",
+        "rev",
         "review",
         "sheet_commit",
         "sheet_digest",
@@ -946,6 +956,8 @@ impl Fx {
             ("state", "stopped".into()),
             ("phase", phase.into()),
             ("round", round.to_string()),
+            // a past attempt, never the current one (a session of the current attempt: `put_field`)
+            ("attempt", (1000 + round).to_string()),
         ];
         let ctx = self.ctx(None);
         block_on(ctx.store.apply(&record("session", id, fields)))
@@ -1243,10 +1255,12 @@ fn a_key_with_a_session_is_refused_launch_exists_also_when_it_ended() {
     f.open("c", "planner").unwrap();
     assert_eq!(f.keyed_gate("c", "planner"), ("sheet".to_string(), 1));
     f.keyed("s-1", "c", "planner", "sheet", 1);
+    let now = f.get("c").attempt().to_string();
+    f.put_field("session", "s-1", "attempt", &now);
     assert_eq!(refused(f.open("c", "planner")), "launch_exists");
-    // after a hand-over the round, hence the key, is new
-    let mut rec = f.get("c");
-    rec.phases[0].round = 1;
+    // after a hand-over and a resume the attempt, hence the key, is new
+    let rec = f.get("c").submit("planner", "s-1", 1).unwrap().next;
+    let rec = rec.decide("resume", 2).unwrap().next;
     f.put("c", &rec);
     assert_eq!(f.keyed_gate("c", "planner"), ("sheet".to_string(), 2));
 }
@@ -1412,7 +1426,10 @@ impl Fx {
         all.into_iter().find(|r| r.id == id).expect("a session")
     }
 
+    /// `id` submits as the session of the current attempt (RG-208-16).
     fn submit_as(&self, id: &str) -> Result<Value, ActionError> {
+        let now = self.get("st-9").attempt().to_string();
+        self.put_field("session", id, "attempt", &now);
         let by = self.rec_of(id);
         let ctx = self.ctx(None);
         block_on(self.agents.submit_by(&by, "st-9", &ctx)).expect("ready")
@@ -1421,6 +1438,8 @@ impl Fx {
     /// A code session `s-2` in the copy of `st-9`, its launch base the sheet commit.
     fn code_session(&self) {
         self.keyed("s-2", "st-9", "codeur", "code", 1);
+        let attempt = self.get("st-9").attempt().to_string();
+        self.put_field("session", "s-2", "attempt", &attempt);
         let copy = self.dir.join("copy").to_string_lossy().into_owned();
         self.put_field("session", "s-2", "copy", &copy);
         self.put_field("session", "s-2", "base", COMMIT);
@@ -1533,7 +1552,8 @@ fn a_restart_does_not_launch_a_second_time_launch_exists() {
     let ctx = f.ctx(None);
     block_on(again.launch_next(&ctx, "st-9", &f.root(), &next, &mut out)).unwrap();
     assert_eq!(txt(&out, "launched"), "");
-    assert_eq!(txt(&out, "launch_refused"), "launch_exists");
+    // RG-208-20: the attempt was launched, a second driver is a silent no-op
+    assert_eq!(txt(&out, "launch_refused"), "");
     assert_eq!(f.sim.launched().len(), 1);
     assert_eq!(f.session_ids().len(), 2);
 }
@@ -2564,9 +2584,8 @@ fn a_declared_role_is_a_pin_and_unset_returns_it_to_the_router() {
     f.run("agents.role.unset", &[("role", "codeur")], &[])
         .unwrap();
     f.put_field("session", &id, "state", "stopped");
-    let mut rec = f.get("st-9");
-    let i = rec.phases.iter().position(|p| p.name == "code").unwrap();
-    rec.phases[i].round = 1;
+    let rec = f.get("st-9").submit("codeur", &id, 6).unwrap().next;
+    let rec = rec.decide("resume", 7).unwrap().next;
     f.put("st-9", &rec);
     f.launch_as(None, "codeur").unwrap();
     assert_eq!(f.launched_model().0.as_deref(), Some("haiku"));

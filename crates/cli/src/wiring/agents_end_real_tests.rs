@@ -87,7 +87,8 @@ impl Real {
     fn run(&self, name: &str, kv: &[(&str, &str)]) -> Result<Value, ActionError> {
         let strs = kv.iter().map(|(k, v)| (*k, Value::Str((*v).into())));
         let ctx = self.ctx();
-        let run: LocalBoxFuture<'_, _> = self.agents.execute(name, object(strs), &ctx);
+        let args = super::super::chantier::tests::pilot_rev(&ctx, name, object(strs));
+        let run: LocalBoxFuture<'_, _> = self.agents.execute(name, args, &ctx);
         block_on(run).expect("ready")
     }
 

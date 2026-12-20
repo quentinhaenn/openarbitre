@@ -105,7 +105,8 @@ impl W {
 
     fn call(&self, name: &str, kv: &[(&str, &str)]) -> Result<Value, ActionError> {
         let (agents, ctx) = (self.agents(), self.ctx());
-        let run: LocalBoxFuture<'_, _> = agents.execute(name, val(kv), &ctx);
+        let args = super::super::chantier::tests::pilot_rev(&ctx, name, val(kv));
+        let run: LocalBoxFuture<'_, _> = agents.execute(name, args, &ctx);
         block_on(run).expect("ready")
     }
 
