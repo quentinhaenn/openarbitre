@@ -1,0 +1,88 @@
+# ST-208 review, PR 1 (T-1..T-8, S-A1 Bound transitions)
+
+Phase 8, adversarial, read-only on code. Scope: `git diff origin/main...HEAD` on `story/st-208-bound-transitions`, PR 1 tasks only (T-9 contract and all PR 2 tasks out of scope). Full zone. Inputs read: `01_story.md`, `02_specs.md` (RG-208-1..26, 45/46 shape, 48..51), `03_archi.md`, `04_plan.md`, `05_da_review.md`, `06_skeleton.md`, `state.json`.
+
+Ran: `cargo nextest run -p anvil-agents -p anvil --all-features -E 'test(/bound|transition|ended_by|end_names_session|launch_exists|cycle_law/)'`: 76 passed. Full suites, clippy, fmt and `npm test` not re-run here (the coder's report covers them; the PR body must list them).
+
+## Verdict
+
+**Changes requested.** The core is sound: `rev`, attempt, the append-only history, the fence, the two-step submit, the closing push and `launch_gate(expected)` are right and tested by tests that fail when the rule breaks. Four blocking findings, all small: one rule left out (RG-208-13 by attempt), one replay hole on the most common gesture (sheet `validate`), one input that production cannot send (`cites`), and a law that states nothing (`cycle.law` INV-04/REF-04).
+
+## Blocking
+
+**B-1 A sheet `validate` replay never returns `already` (AC-3, RG-208-9, scenario 4).**
+`chantier.rs:905-909`: the payload hashed into the event key holds `confirm` (`light:lightened:base`), which the server derives from the sheet view (`agents_chantier.rs:1827`, `seen.commit`, `proposal`), not from what the pilot sent. On the replay the sheet is already validated, so `on_sheet` is false (`agents_chantier.rs:1788`): the request takes the non-sheet branch, which refuses `phase_invalid` when `cycle`/`size` are sent (`:1844`), or otherwise builds `confirm: None`, a different payload, hence `rev_stale`. A double click on "validate the sheet" (the first pilot gesture of every story) answers an error instead of `already: true`. Safety holds (one entry, one launch), the contract does not. `double_validate_gives_one_entry_and_one_launch` uses phase 1, not `sheet`, so no test sees it.
+Fix: hash only what the pilot sent (option, note, cites, `digest`, `cycle`, `size`), and look the key up before any sheet-specific check; add the sheet double-validate wiring test.
+
+**B-2 RG-208-13 is not implemented: `idle` is not keyed by attempt.**
+`agents_chantier.rs:1786-1787` keeps the pre-S-A1 rule: "some session of the work item ever ran, and no non-released one is live", whatever its attempt. RG-208-13 wants "no live session of the current attempt, and at least one non-released record of the current attempt". Consequences: a phase whose current attempt never got a session (records of attempt 3 only, current 5) accepts `resume` (spec: refused, the launch is owed); a live session of a fenced older attempt blocks `resume`. The doc comment `chantier.rs:863` ("`idle` is computed by the wiring from `Rec.attempt`") is false. The pure test `resume_in_progress_needs_idle` passes `idle` in, so nothing tests the wiring half.
+Fix: filter `mine()` and `ran` on `r.attempt == Some(st.rec.attempt())`; add the two wiring cases of RG-208-13 (older-attempt records only: refused; one ended record of the current attempt: accepted).
+
+**B-3 `cites` cannot reach production (RG-208-45 shape, AC-21 PR 1 half).**
+`cites` is not declared as an input of `agents.chantier.decide` or `reopen` (`agents_chantier.rs` descriptors, around `:298-312` and `:349-358`). `dispatch.rs:82` calls `conforms`, which refuses an undeclared key (`catalog.rs:356`), so every CLI, MCP or web request carrying `cites` is refused `input_invalid` before the handler. `reopen_code_with_citation_starts_new_attempt_against_h1` passes because the harness calls `agents.execute` directly and skips `conforms`. The `show` history rows also do not return `cites`. Flagged by the coder.
+Fix (pick one, the second is the ponytail one): declare `cites` (list of objects) on both inputs and in the history row of `show_out`, with one test through `dispatch`; or drop the `cites` wiring (`Ask.cites`, `cites_of`, `cites_in`) from PR 1 and land it with T-19 in PR 2, keeping the pure `check_cites`.
+
+**B-4 `laws/cycle.law` states nothing (RG-208-51, AC-24).**
+`laws/cycle.law:16-22`: `INV-04` ("INV-A1") ensures `submission.expected_rev >= 0` on a `u64`, a tautology; `REF-04` fires `\when \not expected_rev >= 0`, never. INV-A1 is also mislabelled (INV-A1 is "at most one session record holds `(work item, attempt)`"), and INV-A2 and INV-A5 are absent. "Vacuous until S-A5 PR 1" means no verifier runs it yet, not that its rules may be empty: a rule that cannot fail is a hollow test (`AGENTS.md`). TR-04 also misses `InProgress -> AllValidated` (amend with an empty list; a non-pilot last phase).
+Fix: write INV-A1, A2, A5 in the law language if the compiler can express them; otherwise delete INV-04/REF-04 and say in the header which invariants land with S-A5 PR 1. Pilot arbitrates.
+
+## Minor (fix in this PR if cheap, else list in the PR body / T-9 contract)
+
+- **M-1 `validate` without `digest` is not compared** (`agents_chantier.rs:1851`, flagged by the coder): for a non-sheet phase an absent `digest` becomes the shown one. Bounded: `rev` already binds the submission (a new submission is a new entry), and `docs` is empty outside `sheet` until S-A4. RG-208-50 makes `digest` an input of `validate`; either refuse its absence or state the deviation in the T-9 contract rows.
+- **M-2 Check order vs RG-208-6.** Several specifics answer before `rev_stale`: `extend_cap`, a note on `validate`, `story_of`, `size` and the sheet view (`agents_chantier.rs:1793-1827`); in `end_run` the forge read and `chantier_not_ended` (`agents_end.rs:548`). The actor check precedes the replay in `apply` (spec: after the lookup, harmless). A stale tab may see a specific refusal instead of `rev_stale`; no write happens either way. State it or move the `pilot_apply` prefix (replay, live, `rev`) first.
+- **M-3 The session record is not re-read under the lock** (`submit_by`, `agents_chantier.rs:2074-2111`): `by.attempt`/`by.released` come from the `Rec` read before step 1. The attempt half is safe (the record is re-read under the lock), but a release landing between the steps is not seen. Re-read `by` under the lock or name the window in the PR body.
+- **M-4 `rev_stale` state built with `SheetView::default()`** (`stale_error`, `:2526`): the `digest` field of that state differs from `show` for an old-shape `sheet` submission. Display only.
+- **M-5 `launch_exists` lost its `field: "phase"`** (`:2366`, `ActionError::refusal`). Contract change: list it in T-9.
+- **M-6 Replay output `rev`** is the keyed entry's position (RG-208-9), but the descriptor says "Number of history entries now" (`:223`, `:446`). Align the text.
+- **M-7 Unbound transitions stay public**: `Chantier::decide`, `reopen`, `submit`, `submit_with` (deviation 1, about 85 test sites). No production caller left (grep), but nothing stops a new one from bypassing `rev`. A one-line doc warning on each, or `#[doc(hidden)]`.
+- **M-8 Stale comment** `transition.rs:2` ("Skeleton: bodies in phase 7").
+- **M-9 Proptest `every_validated_entry_of_a_pilot_phase_is_a_pilot_event`**: `zip(who.iter().cycle())` runs zero steps when `who` is empty; use `0u8..3` per op instead (`prop::collection::vec((op(), 0u8..3), ..)`).
+
+## Per rule group
+
+**A. History, `rev`, attempt (RG-208-1..5).** Correct. `rev = history.len()`; `attempt()` is the 1-based position of the latest `{created, validated, resumed, reopened, amended}` while a phase is current, 0 otherwise (`chantier.rs` `attempt`); `stamp` writes the copy on new entries only; `event` on the last entry. Tests able to fail: `attempt_after_resume_is_entry_position`, `amend_readding_a_run_phase_gets_a_new_attempt` (reusing the round fails it), `empty_history_attempt_is_zero`, `decode_roundtrip_of_new_fields`, proptest `rev_only_grows_and_no_entry_is_rewritten` (prefix equality catches an edited old entry).
+
+**B. Pilot events (RG-208-6..10).** Key `<rev>:<option>:<64-hex sha256 of canonical()>` (DA O-4) built in the wiring (`pilot_apply`), compared by exact equality; a refused key is re-evaluated (`refused_key_is_not_a_replay`); same rev, other payload gives `rev_stale` (`same_rev_other_payload_is_rev_stale_not_already`); rev 0/absent refused (`stale_rev_is_refused_with_state` with 0, 1, 3); `rev_stale` carries `{rev, state}` (`stale_rev_via_the_route_returns_current_state`); lazy digest (`old_entry_with_empty_digest_gets_lazy_expected_digest`, `s1_item_without_stored_digest_validates_with_the_lazy_digest`); `gesture_changed` before specifics and after the table (`digest_mismatch_is_gesture_changed_before_table_message`). INV-A2: `no_non_pilot_event_validates_a_pilot_phase` plus the proptest. Open: B-1, M-1, M-2.
+
+**C. Table (RG-208-11..15).** `transition::cell` is an exhaustive match; `table_cells_match_rg_208_11` pins every cell literally (changing one cell fails it); `generated_state_by_event_matrix_matches_table` checks `apply`/`submit_as`/`launch_allowed` against `cell()` in both directions (36 pairs, Rebind is PR 2). `phase_waiting` before the role check (`launch_while_to_validate_is_phase_waiting`). Back on `AllValidated` refused: consistent with RG-208-12 (`back-q` is a decision on `to_validate`). Note: `back-q` now goes through `reopen_with`, which admits `q` equal to the current phase (old `decide_in` required `q` strictly before); harmless (it reopens the phase it is on), but RG-208-11 says "ok if q before p". Open: B-2 (RG-208-13).
+
+**D. Fence, session record, `launch_gate` (RG-208-16..20).** `fenced` is right (`Some(a) if a == cur && cur != 0`; final; released); `fenced_table` covers current/old/None/released/final/ahead, and `>=` fails it. `Rec.attempt` parsed as `Option<u32>`, written from `Gate.attempt`. `launch_gate` refuses `phase_changed` on a stale expected attempt before the role check, and keys `launch_exists` on `r.attempt == Some(attempt)`; the driver treats both as nothing to do (`launch_next`). `resume_then_reopen_sheet_before_driver_gives_only_the_sheet_launch` (AC-9) and `second_launch_of_same_attempt_is_the_same_launch` fail on a round key. The check and the write of a launch run under the same lock as pilot events (`sessions.lock`, `every_write_of_a_work_item_waits_for_the_launch_lock_rg_1_11`); the driver runs after unlocking. The pilot `review` change appends `reviewed` with `rev` and a key (arbitration 7); a session's review goes through `session_fence`.
+
+**E. Two-step submit, closing push (RG-208-21..24).** Step 1 fences, reads `rev0` and the head once, prechecks outside the lock; step 2 re-reads the record, `submit_as` refuses `session_fenced` then `phase_changed` then role/state, and stores the step-1 head (never re-read). The `handed over; stop` push is in the same batch as the entry, keyed by the new `rev`: exactly one per accepted submit, none on refusal (`accepted_submit_queues_exactly_one_closing_push`, `refused_submit_queues_none`). Seams order competing events deterministically (`reopen_between_precheck_and_transition_is_phase_changed` with a `law_saved` entry; deviation 3 accepted: a reopen fences first). Open: M-3.
+
+**F. `end`, `abandon` (RG-208-25, 26).** Session callers get `not_pilot_action` before any write (`session_end_is_not_pilot_action_and_writes_nothing`, `end_names_session` rewritten to the new rule with a real assertion); the system end (`close_merged`) passes `Actor::System`, no `rev`, no key (`reconciler_end_needs_no_rev`); the pilot end/abandon carry the key; outside-cycle writes two entries with the key on the last.
+
+**K. Compatibility, outputs, UI, law (RG-208-48..51).** Old entries decode with defaults (`actor` from `by`); old session records hold no attempt and are fenced, and do not block a launch (`record_without_attempt_holds_no_attempt_and_is_fenced`, `old_shape_records_read_with_defaults`). `show`/`list` gain `rev`, `attempt`, `digest`. UI sends `rev` (and `digest` on validate) and shows `staleLine` on `rev_stale`/`gesture_changed`; the `npm test` case checks the literal input and the rendered revision. Open: B-3, B-4.
+
+## Skeleton deviations (06_skeleton.md, 14)
+
+All 14 accepted as reasonable, with these remarks: 1 (`submit_as` beside `submit`) see M-7; 2 (`Call` carries the hash) fine, `anvil-agents` keeps no sha2; 3 and 4 are correct readings of the spec's order (fence before `phase_changed` and before the table); 5 (`input_invalid` for 21 cites) matches RG-208-45; 9 (`reviewed` entry) accepted by arbitration 7, should be named in the T-9 contract; 10 (law ids TR-04/INV-04/REF-04, `RecordRow`) fine as ids, but see B-4 for content; 12 (mechanical updates) verified below; 13, 14 pre-existing.
+
+## Coder flags
+
+- Cites not declared in descriptors: confirmed, blocking (B-3).
+- Validate without digest not compared: confirmed, minor (M-1).
+- Replayed sheet validate not `already`: confirmed, blocking (B-1); root cause is the server-derived payload.
+- `launch_carries_the_attempt` defect: fixed by the story session (`9de8cb1d`); the new assertion still fails on a wrong `next_launch` (system-last gives `None`, pilot-last gives 5).
+
+## Test migration (no assertion weakened)
+
+Read with `git show` on `3eaa0dd8`, `e6f05e35`, `650e4cf8`, `9de8cb1d`:
+- `pilot_rev` injects the current `rev` only when a test sends none; explicit stale values are honoured.
+- `end_names_session` now asserts `not_pilot_action` and no `ended` entry (stronger, matches RG-208-25).
+- `a_restart_does_not_launch_a_second_time_launch_exists`: `launch_refused` goes from `launch_exists` to empty (RG-208-20); it still asserts no new launch and the session count.
+- Round bumps replaced by a real submit and resume, or by `attempt = 1000` on planted sessions: the tests still count launches against a non-current key.
+- `plant("chantier", scoped("p", c), ...)` fixes a planting on an unscoped key; no assertion removed.
+- `Fx::submit_as` sets the session's attempt to the current one before every legacy submit: old submit tests no longer exercise the fence, which the bound tests cover.
+The implementation commits (`04985279`, `541f0b80`, `8fa7b25a`) touch no test file (`git show --name-only`). Test changes live only in the four commits above; only `3eaa0dd8` and `9de8cb1d` say "story session" in their message, so the PR body should say who wrote `e6f05e35` and `650e4cf8` (AC-26).
+
+## Ponytail review (over-engineering)
+
+- `chantier.rs:228, :797`: yagni: `Entry.actor` is always `Actor::of_by(by)` in every writer, so the encode branch never fires. Keep `actor()` as a method over `by` until an entry needs to differ.
+- `chantier.rs:1036` and `agents_chantier.rs:734`: shrink: two finders of "latest `submitted` of the current phase". One `pub fn last_submitted` in `anvil-agents`, used by both.
+- `agents_chantier.rs:221, :341, :377, :413`: shrink: `moved_out()` built twice per action and indexed `[0]`/`[1]`. `outputs.extend(moved_out())`.
+- `agents_end.rs:39` and four copies of the same `rev` property text in `agents_chantier.rs`: shrink: one shared `rev_input()`.
+- `agents_chantier.rs:1161`: shrink: `cites_in` exists only because `cites_of` refuses a missing key; make `cites_of` return empty when the key is absent (or drop both, B-3 option 2).
+- `transition.rs:2`: delete: the stale skeleton remark.
+
+net: -40 lines possible.
