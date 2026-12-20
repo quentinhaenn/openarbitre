@@ -41,6 +41,11 @@ Each is testable; the "Wave" column says when it can be met.
 | AC-15 | No knowledge entry for the concept: documents that mention it are shown and "No knowledge entry" is said (S5-V1); a document and the code it describes opened at different revisions show both revisions and the page does not resolve the difference (S5-V3). | S5-V1, V3 | 2 (fixtures) / 3 |
 | AC-14 | S5 rehearsal: from a search, in under five steps, the rule text, the decision record, the code and the tests are reached; evidence recorded, not scored. At 390 px documents and search read and diagrams scroll inside their box (S5-V5). | S5 acceptance 1, V5 | R-rehearsal |
 | AC-16 | The graph writes of the shipped screen (`node.add`, `withdraw`, `restore`, `supersede`, `question.answer`, `link`, `unlink`) stay reachable and unchanged (pilot decision, wave 0): the old screen is moved verbatim to `screens/KnowledgeGraph.tsx` and is the Graph projection; the new frames add no write; a test pins that they stay reachable. | pilot decision | 2 |
+| AC-17 | **UX review check 1 (RC-R9).** Unavailable, none found, found with residue and "not stated" are four distinct presentations in words and in the DOM; an empty list is never read as safe, and the residue (documents that mention a concept with no knowledge entry, links that did not resolve) stays listed and reachable. Extends AC-8; no new wording is invented outside `absence()`. | KN-75, KN-76, KN-77 | 2 |
+| AC-18 | **UX review checks 2 and 3.** From an origin frame (a decision) to an old proof's document and back, twice, at 1440 and 390 px, also with a reordered list and with the document loaded late: same text, revision, decision, level, scroll and focus, by key and heading id and never by position. When the head moves while the document is open the return says `Changed since you left`, keeps the revision read, and carries nothing over by position. The `Frame.tsx` fix is ST-205's (PR 4, T-21); this story consumes it and edits no shared frame file. | KN-78, KN-79, KN-80, KN-82 | 2 (fixture; needs ST-205 PR 4) / 3 |
+| AC-19 | **UX review check 4.** An old proof's lines that exist at the head with different content show the base text with its revision and say the head differs; the head's text is never shown as the proof's. | KN-81 | 2 (fixture) / 3 |
+
+*UX review fold-in (2026-12-20):* AC-17 to AC-19 add checks to this story. No contract change, no new story, no priority change, no new engine field; fixtures stay labelled; the four reading levels stay and the pilot picks the depth; an extra explanation never unlocks a merge gate; translation, technical help and prior-decision links stay exploratory and are not built here.
 
 ## Tasks
 
@@ -85,7 +90,7 @@ The planned tasks, with their `pr`, size, start-after and engine unit waited for
 | 1 | T-1 | merged (#502) |
 | 2 | T-2 | plan validated (pure) |
 | 3 | T-3 | PR 2; ST-210 PR 2 |
-| 4 | T-4 | PR 3 |
+| 4 | T-4 | PR 3 (its round-trip rules KN-79 and KN-80 also need ST-205 PR 4 on `main`, see `04_plan.md` T-4) |
 | 5 | T-5 | PR 4; B.1 |
 | 6 | T-6 | PR 5; ST-211 PR 2; S-A4 PR 2 |
 

@@ -189,3 +189,12 @@ Each has a recommendation; the plan assumes it until answered. Already decided b
 9. **A-9 Independence of this pass.** Run by the planning session. Recommend: accept (no Full zone, no merge gate); the real-file tests and the rehearsal are the independent checks.
 10. **A-10 Ordering with C.2.** C.6 PR 3 starts after ST-210 PR 2 merged (the `fx` key and `clean`); ST-210's question asks open `m=graph` (its `routeOf` literal changes), else they land on Documents. Recommend: yes, as C.5 did (its A-9); fallback if ST-210 slips: the integrator widens `fx` and C.6 carries a local `clean`, reported.
 11. **A-11 T-6 split.** The `Story.tsx` swap (no store needed) may go alone after ST-211 PR 2 if S-A4 PR 2 is late. Recommend: yes.
+
+## UX review fold-in (2026-12-20)
+
+The pilot's independent UX and extensibility review asks for no contract change, no new story, no new field and no priority change; labelled fixtures only; the four G reading levels and the pilot's choice of depth stay; an extra explanation never unlocks a merge gate; translation, technical help and prior-decision links stay exploratory. Four checks land in this story as rules on existing tasks (`02_specs.md` section H, KN-75..KN-82; AC-17..AC-19):
+
+- **Check 1 (RC-R9):** `absence()` gets a fifth, `residue`, form (KN-75) over two sources only (`residueOf`, KN-76), and KN-77 renders unavailable, none found, found with residue and "not stated" as four distinct presentations. KN-33's four literals are unchanged and KN-44's `No knowledge entry` note becomes the residue form.
+- **Checks 2 and 3 (round trip, head moved):** KN-78 (`landingPlan`, heading id and revision, never a line), KN-79 (twice, 1440 and 390, reordered list, late load), KN-80 (`Changed since you left`, the revision read is kept in `history.state`, nothing carried over by position). **Ownership: ST-205 (PR 4, T-21) owns the `Frame.tsx` fix** (`data-focus-key`, `restorePlan`, settle gate); this story edits no frame file, so `03_archi.md` section 5 ("not edited") still holds. Consequence recorded in T-4: KN-79 and KN-80 wait for ST-205 PR 4 and are the only rules that do.
+- **Check 4:** KN-81 (`proofLines`: base text with its revision, never the head's). KN-82 is the one assumption on B.1 (a read by commit id); a refusal is stop 3.
+- **Risk carried:** `history.state` is front-end only, so a reload drops the remembered revision and reads the head (stated in KN-80). Fixture growth (ST-80 record, three controls, a late-load hold) is the cost of the check; no production code path exists for any of them.
