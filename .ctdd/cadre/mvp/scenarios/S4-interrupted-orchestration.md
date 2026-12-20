@@ -12,7 +12,7 @@ Synthetic, fixtures `F-STORE` (store snapshot, simulated launcher with fault inj
 
 | Work item | Phase | Attempt, session | PR |
 |---|---|---|---|
-| AT-10 Share access | Code `in_progress` | a2, `coder s-7` live | #33 at `H1` (S2 data, `d-share-auth` exists, `high`) |
+| AT-10 Share access | Code `in_progress` | a2, `coder s-7` live | #33 at `H1`, **two independent hunks** (DA-F04): the read lock at `src/share.rs` l.42 (`d-lock`), the authorization check at l.51 in `may_share` (`d-share-auth`, `high`); S2's single-hunk shape is variant S4-V14 |
 | AT-11 Download receipts | Code `in_progress` | a1 `coder s-4` live | #34 |
 | AT-12 Grace period | Sheet `in_progress` | a1 `spec-writer s-9` live | none yet |
 | — | — | — | #37 opened outside Anvil, no work item |
@@ -32,7 +32,8 @@ Pilot (resume, declare ended or lost, answer any request at any time, review); s
 | 5 | `s-7` comes back and answers `q-2` | `session_fenced`; nothing recorded by B | Nothing changes for the pilot except a refused event in the history | — |
 | 6 | `s-4` (AT-11) answers `q-2` | `request_other_story`; nothing recorded | — | — |
 | 7 | `s-11` (a3) pushes `H2` changing `d-share-auth`'s code and answers `q-2` with text | Report at `H2`: `d-share-auth` `stale`, rejection still outstanding; `q-2` answered for `R(d-lock)` still current → recorded | Needs you: AT-10 "rejected earlier, changed since: re-review"; `q-2` answered | `H2` |
-| 8 | Pilot re-reviews and accepts the new version | Rejection cleared on that carrier only | Needs you: nothing for AT-10; merge per gate | — |
+| 8 | Pilot re-reviews and accepts the new version of `d-share-auth` | Rejection cleared on that carrier only; `d-lock` is still `to_review` with `q-2`'s answer attached (B: `clarification_requested`, answered → `to_review`) | Needs you: AT-10 "1 decision to review: the coder answered your question"; a satisfied request is not a decision | — |
+| 9 | Pilot reads `q-2`'s answer and accepts `d-lock` | B records `accepted` on `d-lock` at its current review revision | Needs you: nothing for AT-10's review; merge per gate (cycle, checks) | — |
 
 ## Degraded variants and counterexamples
 
@@ -51,6 +52,7 @@ Pilot (resume, declare ended or lost, answer any request at any time, review); s
 | S4-V10 (C-X05) | Launcher returns no reference, session listed later by name | `lost`, then adopted; one session only, attempt kept |
 | S4-V11 | Pilot answers `q-2` from the UI while `s-7` is live (Q-B3) | Recorded with the pilot as responder; delivered to the live session |
 | S4-V12 | Pilot validates with a stale `rev` while the reconciler moved the item | `rev_stale`, the current state shown |
+| S4-V14 (DA-F04) | #33 in S2's shape: lock and authorization in **one hunk** | At `H2` the shared hunk changes: `d-lock` and `d-share-auth` `withdrawn(ambiguous)` (RB-V5); successors `to_review`, the one carrying the authorization inherits the rejection (RB-L6); `q-2`'s answer recorded as history (RB-L3), `d-lock`'s successor needs a new review; merge refused until the pilot re-reviews and clears the rejection on its carrier |
 
 ## Revisions and transitions
 
@@ -75,6 +77,7 @@ Allowed: resume, declare ended or lost, answer any request (pilot), acknowledge 
 3. In S4-V2 and S4-V3 the merge is refused and the reason names the rejection.
 4. No step relaunches an agent without a pilot action or an owed launch.
 5. Two stories active at once in the integration test (AB-09, AB-10).
+6. After step 8, `d-lock` is still listed to review with the answer attached; an answered request never counts as a verdict (DA-F10).
 
 ## To measure or arbitrate
 

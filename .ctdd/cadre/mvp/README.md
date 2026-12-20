@@ -1,6 +1,6 @@
 # Anvil MVP — general orchestrator's log
 
-19 December 2026 · Planning baseline `cbe0c9e7` (#484) · **A and B approved and on `main`; A × B × C review concluded favourable ([cross-review-abc.md](cross-review-abc.md)); C consolidated and synchronised (`03ea9aeb`); C approved 2026-12-20; Codex review folded in (CX-01..10); B 2.5 (#490), A 3.5→3.6 (#491) and a C revision due before the freeze; launch gate closed**
+20 December 2026 · Planning baseline `cbe0c9e7` (#484) · **Framing of A, B and C approved and on `main`; A × B × C review concluded; last consolidation (DA-F01..F06) in #492, #493 and this PR; execution graph and autonomy protocol in [execution.md](execution.md); launch gate closed until the pilot opens it**
 
 The pilot wants to compare a usable Anvil MVP with the way they already run multiple agents through the everyday **orchestre** harness. All three workstreams define the treatment. Running the comparison earlier would answer a different question.
 
@@ -8,23 +8,23 @@ The product goal is to delegate execution while retaining the ability to underst
 
 ## Read this first on resume
 
-1. Read the three briefs linked below, the latest handoff and the current Git and PR state. Check for work in progress before allocating IDs. The planning baseline is a reference, never a request to reset a checkout.
-2. **The launch gate is closed.** Only framing, review and revision of these proposals are in scope until the pilot explicitly accepts each breakdown. Record the approved brief revision, date and pilot reference independently. Merging this documentation or approving one brief does not launch anything. Reconfirm affected scope if a shared boundary changes materially.
-3. Once A, B and C are approved, start **all three streams together** with separate owners and worktrees. Start the contract task, S-A5 PR 1 and C.1 at once, then S-A1 and B.1 (see Dependencies). An approved breakdown authorizes planning and scaffolding under the repository rules. Each implementation story still follows its own C-TDD cycle and applicable gates.
-4. Only the general orchestrator updates this log. Each stream reports the work item, PR/head, demonstrated outcome, next action, blocker and decision needed. Reconcile against actual code and checks at each handoff. Keep task-level status in the authoritative story mechanism. Never infer completion from an agent exit or a merged planning PR.
-5. After all three exits and the integrated rehearsal pass, freeze the MVP and the revised study conditions. Only then run paired trials. Development tests and rehearsals continue throughout.
+1. Read [execution.md](execution.md) (graph and autonomy protocol), the latest handoff below and the current Git and PR state. Check for work in progress before allocating story IDs.
+2. **The launch gate is closed** until the pilot opens it in chat. Framings are approved; merging documentation launches nothing.
+3. Once open, units start in the order of [execution.md](execution.md); each implementation story follows its own C-TDD cycle and gates, its plan validated by the pilot with its wave.
+4. Only the general orchestrator updates this log. Each stream reports the unit, PR and head, demonstrated outcome, next unit, blocker and decision needed. Reconcile against actual code and checks at each handoff; never infer completion from an agent exit or a merged planning PR.
+5. After all three exits and the integrated rehearsal pass, freeze the MVP and the revised study conditions. Only then run paired trials.
 
 ## Validation state
 
-| Stream | Breakdown | Approved revision / date / pilot record | Latest revision (not on `main`) | Open | Next action |
-|---|---|---|---|---|---|
-| [A · Cycle](cycle.md) | approved | Revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation) (`68760df7`) | 3.4 `a14819f2`, **on `main`** (#488 merged `d903fde7`) | — | A × B × C conclusion |
-| [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (`f9129cfa`) | 2.4 `cb9acab5`, **on `main`** (#486 merged `76a66ab5`) | — | A × B × C conclusion |
-| [C · Workshop](workshop.md) | approved | `03ea9aeb`, 2026-12-20, pilot in chat: C.1–C.6, P-1 runes, P-5 palette (direction G chosen 2026-12-19) | `03ea9aeb` (#489): consolidated `f2fb768f` (independent Codex review favourable) + contract sync on A 3.4, B 2.4, DA-C22..C26, XR-18 | — | Merge #489 |
-| A × B | validated | [cross-review-ab.md](cross-review-ab.md), arbitrations validated 2026-12-19 (`766f543f`) | — | contract task | — |
-| A × B × C | concluded, favourable | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | XR-15 (before scoring) | Check the revisions; freeze |
+| Stream | Breakdown | Pilot record | Final revision on `main` | Pending |
+|---|---|---|---|---|
+| [A · Cycle](cycle.md) | approved | revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation); `law.save` commits, 2026-12-20 | 3.6 (#491, `f30de1c1`) | 3.7 (#493): DA-F02, DA-F03; `law.save` moves to S-A5 PR 2 |
+| [B · Decision Diff](decision-diff.md) | approved | revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation); XR-17 owner B, 2026-12-20 | 2.5 (#490, `4cc5dd9f`) | — |
+| [C · Workshop](workshop.md) | approved | 2026-12-20, [pilot validation](workshop/07-breakdown.md#pilot-validation): C.1–C.6, runes, palette | `db3f72b7` (#489, `2c09ab5f`) | #492: DA-F01 (`law.save` commits, shown to the pilot) |
+| A × B | validated | [cross-review-ab.md](cross-review-ab.md), 2026-12-19 | `d6efa771` | — |
+| A × B × C | concluded | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md); Codex reviews §2b and DA-F01..F06 | `d6efa771` | this PR: DA-F04, DA-F05, DA-F06 |
 
-Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..C.6) reserve no story numbers. Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
+Execution: not started. Story labels (S-A1..S-A6, B.1..B.3, C.1..C.6) reserve no story numbers. Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 
 ## MVP scope
 
@@ -42,7 +42,7 @@ Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..
 
 | Scenario | A | B | C | Rehearsal |
 |---|---|---|---|---|
-| [S1 Expiry grace](scenarios/S1-expiry-grace.md) | S-A1, S-A5 (PR 1: `law.check`, `law.save`) | B.2 (guarantees) | C.2, C.4 | R4 |
+| [S1 Expiry grace](scenarios/S1-expiry-grace.md) | S-A1, S-A5 (PR 1: `law.check`; PR 2: `law.save`) | B.2 (guarantees) | C.2, C.4 | R4 |
 | [S2 Unexplained permission](scenarios/S2-unexplained-permission.md) | S-A1, S-A6 | B.1, B.2, B.3, Q-B1 | C.3 | R2 |
 | [S3 Conformance trade-off](scenarios/S3-conformance-trade-off.md) | S-A6 (`unrouted`) | B.1, B.2 | C.3, C.5 | R1 |
 | [S4 Interrupted orchestration](scenarios/S4-interrupted-orchestration.md) | S-A1, S-A2, S-A3, S-A6 | B.3 | C.2, C.5 | R3 |
@@ -50,32 +50,11 @@ Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..
 
 ## Corrections still due
 
-| Stream | Requests ([cross-review-abc.md §4](cross-review-abc.md#4-correction-requests-to-transmit)) |
-|---|---|
-| A | Done in 3.4 (`a14819f2`): XR-01, XR-02, XR-05. 3.5 and 3.6 (`f3d7298a`, draft #491): XR-19, CX-04, CX-05, CX-06; `law.save` commits (pilot 2026-12-20) |
-| B | Done in 2.4 (`cb9acab5`): XR-04, XR-06, XR-07, XR-08. 2.5 (`7f5aca96`, draft #490): XR-17, RB-X5 `repo.files`/`repo.file` in B.1, `diff.excerpt` as a range over it; B.1 size unchanged; cap value set in B.1's specs. CX-03 done (`0747071c`): a request never clears a rejection |
-| C | Done in `03ea9aeb`: XR-03, 09, 11–14, 16, 18; contracts on A 3.4 and B 2.4; validation recorded `876f5941`; CX-05, CX-08 done `db3f72b7` |
-| Orchestrator | XR-15 comparable measures in the new protocol; contract task scope |
-| Pilot | Decided 2026-12-20: XR-17 owner B (B.1), XR-19 sent to A, C approved with P-1 and P-5. Decided 2026-12-19: XR-01, XR-09, XR-10 |
+None in the framings once #492 and #493 merge. XR-15 (comparable measures) is due in the new protocol, before scoring.
 
 ## Dependencies and parallelism
 
-```
-launch ─┬─ contract task (line_map, fixtures F-*) ─┬─ S-A1 ─┬─ S-A2 ── S-A3 ─┬─ S-A6 ─┐
-        │                                          │        └─ S-A4 (2 PRs)  │        │
-        │                                          └─ B.1 ── B.2 ── B.3 ◄────┴────────┤ joint Q-B1
-        ├─ S-A5 PR 1 (law engine, `law.check`, `law.save`) ─── S-A5 PR 2 (after S-A3, S-A4 PR 2)     │
-        ├─ C.1 (G shell) ─┬─ C.2 fixtures ─ wiring after S-A3 + B.3 summary      │
-        │                 ├─ C.3 fixtures (B.1) ─ wiring after B.3, S-A6 ◄──────┘
-        │                 ├─ C.4 fixtures ─ wiring after S-A5 PR 1 (spike CodeMirror first)
-        │                 ├─ C.5 fixtures ─ wiring after S-A2, S-A3
-        │                 └─ C.6 on kg.* ─ documents and diagrams after B.1 repo.file, store documents after S-A4
-        └─ C.6 T-1 Markdown reader (independent of C.1)
-```
-
-Truly parallel from day one: the contract task, S-A5 PR 1, C.1, C.6's Markdown task, the CodeMirror spike, B.2's adapter and data-policy tasks. After the contract task: S-A1 and B.1. C's stories run on fixtures until their wiring dependency merges. Critical path: contract task → S-A1 → S-A2 → S-A3 → S-A6 → B.3 joint exit. The integrated exit also needs **S-A5 PR 2** (real mandatory checks wired to the gate, after S-A3 and S-A4 PR 2): B.3 builds its gate on S-A1's function and fixtures, but R6 cannot pass without it.
-
-Waves (Codex §7, adopted): 0 contract task; 1 S-A1, S-A5 PR 1, B.1, C.1; 2 S-A2..S-A4, B.2, C.2, C.4, C.6 on fixtures; 3 S-A5 PR 2, S-A6, B.3, C.3, C.5 and wiring; 4 rehearsals R0–R6; 5 polish. A's shared-file order holds inside each wave.
+One graph, in [execution.md §1](execution.md#1-execution-graph), with task-level dependencies where a story starts partly early (B.2's adapter tasks, B.3's state functions, C's fixture work). Three stream sessions run in parallel (pilot, 2026-12-20).
 
 ## Integrators of shared files
 
@@ -106,7 +85,7 @@ One integrator per path; others hand them a change, never edit in parallel.
 | R1 | S3 (#476 in both profiles) | B.1, B.2, C.3 on fixtures then real |
 | R2 | S2 (#33) | B.3, S-A6, C.3 wiring |
 | R3 | S4 (interruptions) | S-A1..S-A3, S-A6, C.2, C.5 |
-| R4 | S1 (expiry grace) | S-A5 PR 1, C.4 |
+| R4 | S1 (expiry grace) | S-A5 PR 2 (`law.save`), C.4 |
 | R5 | S5 (product understanding) | C.6, `repo.file` (B.1); S-A4 for store documents |
 | R6 | Integrated: S1 → S2 → S4 on one disposable change, then S5 | all, S-A5 PR 2 included |
 
@@ -158,3 +137,6 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-20 | B, C | B 2.5 CX-03 (`0747071c`) and C CX-05, CX-08 (`db3f72b7`: RC-K2 scope, RC-K8 four wordings, citations with head) checked. | A 3.6. |
 | 2026-12-20 | A | A 3.6 (`f3d7298a`) applies CX-04, CX-05, CX-06, checked. A showed in code that each phase starts from a fresh copy at a stored commit; pilot decided `law.save` commits the law file alone (author the pilot, `copy_busy`), the commit becomes the next base. S1 updated. | A records the decision; merges and freeze. |
 | 2026-12-20 | A | A records the pilot's `law.save` decision (`a22df600`, #491) with its S-A5 PR 1 tests; checked. All framing corrections are in. | Pilot merges #490, #491, #489, #487; freeze; launch decision. |
+| 2026-12-20 | All | Pilot merged #491, #490, #489, #487. Final Codex pass on `main`: DA-F01..F06 confirmed. C #492 (DA-F01), A 3.7 #493 (DA-F02, F03: `law.save` bumps `rev`, intent record, `copy_busy` on `lost`, one lock per copy; `law.save` moves to S-A5 PR 2); orchestrator: S2 (code phase not validated before the question, S2-V12, V13), S4 (two hunks, S4-V14), single execution graph and autonomy protocol ([execution.md](execution.md)). Pilot decided: plans validated by wave, three stream sessions. | Pilot merges #493, #492 and this PR, then opens the launch gate. |
+| 2026-12-20 | All | Codex review of #492, #493, #494: DA-F07 (C on A 3.7, #492 `ed7a5735`), DA-F08 (A: create-only save intent, one lock per work item shared with the reconciler, #493 `9ef2078e`), DA-F09 (S2: the coder submits `H2` with prechecks; an answer is not a submission; S2-V15), DA-F10 (S4: `d-lock` stays to review after its answer, step 9), DA-F11 (graph with *start after* and *merge after*), DA-F12 (a wave's validation is the go on logic for its units, mandatory stops first, wave 0 included; `AGENTS.md` points to it). | C drops `save_pending` (A settles the pending intent instead); then merge #493, #492, #494. |
+| 2026-12-20 | C | C drops `save_pending` and reads `law_save_unbound` (#492, `fe19e68c`); checked: no other `save_pending` or per-path lock left in C. All three PRs ready. | Pilot: merge #493, #492, #494; open the launch gate. |

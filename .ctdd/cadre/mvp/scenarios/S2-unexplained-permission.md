@@ -8,7 +8,7 @@ The pilot reviews a PR where one change is explained and another is not. *"What 
 
 ## Initial data and provenance
 
-Synthetic, fixture `F-ATLAS`, PR #33 "Share access: admin check relaxed", work item `AT-10`, `src/share.rs` in a `Full` zone.
+Synthetic, fixture `F-ATLAS`, PR #33 "Share access: admin check relaxed", work item `AT-10` (Full cycle), `src/share.rs` in a `Full` zone. AT-10's code phase is **`in_progress`** at `H1` (PR open, not yet submitted), worked by `coder s-7` (attempt `a1`, current, session live). A question's answer is not a submission: the code reaches `to_validate` only through `submit` with its prechecks (RA-T5), and an accepted submit ends the session's turn (RA-S6) (DA-F05, DA-F09).
 
 ```
 41  fn can_share(user: &User, doc: &Doc) -> bool {
@@ -37,11 +37,12 @@ One hunk, four changed lines (two removed, two added). Enriched report at head `
 | 2 | Pilot opens #33 | Report `complete`, `enriched` | Review: first the alert "The admin check became an authentication check. No decision explains it · src/share.rs line 43", excerpt at full width; then "Decision 1 of 1 · Read lock"; merge line "blocked: 1 unexplained change in a Full zone", from the common verdict | `K1`, `H1`, `R1(d-lock)` |
 | 3 | Pilot opens d-lock's grounds and accepts it | B records `accepted` on `d-lock` at `R1`, `H1` | Receipt: "You accepted decision 1 (read lock) at H1. Merge stays blocked by line 43" and a table: read lock accepted · permission change unexplained · merge blocked | — |
 | 4 | Pilot examines line 43 | Old and new sides, enclosing `can_share`, callers (impact), no rationale | Excerpt with context, callers listed | — |
-| 5 | Pilot asks the coder to explain line 43 | B request targeting a fragment set (RB-L3), id `q-1`, review revision of the PR's residuals; A delivers to AT-10's current session | Request `q-1` open, routed to `coder s-7 (a1)` | `q-1` |
-| 6 | Coder answers with a new head `H2` that restores `is_admin` | A checks session → attempt → work item → PR → request; B records the answer | Answer: "new head H2" | `H2` |
+| 5 | Pilot asks the coder to explain line 43 | B request targeting a fragment set (RB-L3), id `q-1`, review revision of the PR's residuals; A delivers to AT-10's current session (`s-7`, attempt `a1`, current: the code phase is still `in_progress`) | Request `q-1` open, routed to `coder s-7 (a1)` | `q-1` |
+| 6 | Coder pushes `H2` restoring `is_admin`, answers `q-1` with that head, then submits the code phase at `H2` | Answer: A checks session → attempt → work item → PR → request, B records it. Submit: prechecks at `H2` record `rev` and head (RA-T5); code `to_validate` at `H2`; closing push to `s-7` (RA-S6) | Answer: "new head H2"; Work: code waiting for you at `H2` | `H2`, submission digest `D2` |
 | 7 | Report at `H2` | The hunk shrinks from lines 42–43 to line 42: neither `same` (content and anchor differ) nor `moved` (old and new text differ) under RB-V5, so `d-lock` is `withdrawn(ambiguous)` and a new decision on line 42 is `to_review` (CX-02: conservative correspondence, B's validated rule); line 43 no longer changed. With the deterministic profile, line 42 is listed unexplained unless the project allows it; the pilot may trigger interpretation | Review: "Your acceptance of the read lock no longer applies: the block changed"; the new decision with "What changed" first; nothing else unexplained | `K2`, `R2` |
-| 8 | Pilot re-reviews and accepts the new read-lock decision | B records `accepted` at `R2`, `H2` | Receipt: "You accepted the read lock at H2. Merge allowed" | — |
-| 9 | Pilot merges | `merge_verdict(pr, H2)`: cycle validated at `H2` (patch changed, so the code phase was validated again or `rebind`), mandatory checks at `H2`, report fresh | Merge allowed | — |
+| 8 | Pilot re-reviews and accepts the new read-lock decision | B records `accepted` at `R2`, `H2` | Receipt: "You accepted the read lock at H2. Merge waits for the cycle: code and review phases" | — |
+| 9 | Pilot validates the code phase at `H2`, then the review phase (as in S1 steps 12–14) | A: code `validated (P1)` at `H2`, review attempt launched, review `to_validate` then `validated` | Work: phase Review, then cycle complete | `P1` |
+| 10 | Pilot merges | `merge_verdict(pr, H2)`: cycle complete at `H2`, mandatory checks at `H2`, report fresh | Merge allowed | — |
 
 ## Degraded variants and counterexamples
 
@@ -53,22 +54,25 @@ One hunk, four changed lines (two removed, two added). Enriched report at head `
 | S2-V4 (C-X02) | After S2-V3, the pilot sends the code phase back; the coder reverts line 43 | `d-share-auth` `withdrawn(change_removed)`, rejection still outstanding until the pilot acknowledges; merge refused until then |
 | S2-V5 | Pilot overrides the Full-zone residual with a reason instead of asking | Allowed by the matrix; reason recorded with the merge; every other row still applies |
 | S2-V6 | A new head arrives while the pilot reads (step 3 sent with `H1` after `H2` exists) | Verdict refused (head or review revision not current, RB-L5); the page says what changed and reloads at `H2`; no verdict recorded at `H1` |
-| S2-V7 (AB-04) | `H2` moves the `read()` change to an identical line elsewhere in the same function | No match by anchor; `d-lock` withdrawn, new decision `to_review`; the earlier acceptance does not apply; A's validation needs `rebind` |
+| S2-V7 (AB-04) | `H2` moves the `read()` change to an identical line elsewhere in the same function | No match by anchor; `d-lock` withdrawn, new decision `to_review`; the earlier acceptance does not apply |
 | S2-V8 (AB-03) | Main adds a new caller of `can_share` in an admin endpoint | Impact recomputed; `d-lock` evidence changed → `stale`, "What changed since you accepted" |
 | S2-V9 (AB-13) | Merge tried from Review, from a gesture, and from `prs.merge` through the CLI | Same refusal on each path while line 43 is unexplained, same acceptance after |
 | S2-V10 (C-X10) | The pilot opens `d-lock` at 390 px after S2-V8 | One column; the stale state and the previous snapshot are readable; the verdict control still names its object |
+| S2-V12 (DA-F05) | `s-7` is no longer live when `q-1` is asked | `request_open`, delivery waits, owner pilot ("no agent to answer"); the pilot resumes the code phase citing line 43 at `H1` (RA-T8) → attempt `a2`, `s-9` answers with `H2`; `s-7` fenced if it comes back |
+| S2-V13 (DA-F05) | The coder had submitted at `H1` and the pilot validated the code before asking | `q-1` goes to the review phase's session or waits; to change the code the pilot reopens the code phase with a citation (`reopen code`, RA-T8): new attempt, then steps 6–10; the validation at `H1` no longer covers the PR (`pr_patch_changed`) |
+| S2-V15 (DA-F09) | The coder answers with `H2` but does not submit | Code stays `in_progress`; Needs you shows nothing to validate for AT-10; the merge is refused (cycle incomplete); no validation of `H1` or `H2` is possible |
 | S2-V11 | Deterministic profile only (adapter offline) | No decision; both lines unexplained; `partial` if the project requires `enriched`; nothing reads "covered" |
 
 ## Revisions and transitions
 
-`d-lock`: `to_review` → `accepted (R1, H1)` → `withdrawn(ambiguous)` at `H2`; successor `to_review` → `accepted (R2, H2)`. Fine-grained correspondence by cited fragment, which would keep the verdict, is after the study; this case stays its reference test (CX-02). Line 43: unexplained → request `q-1` open → answered → gone at `H2`. Work item AT-10: code `validated (P1)` → patch changed at `H2` → `pr_patch_changed` → `rebind` or new code validation.
+`d-lock`: `to_review` → `accepted (R1, H1)` → `withdrawn(ambiguous)` at `H2`; successor `to_review` → `accepted (R2, H2)`. Fine-grained correspondence by cited fragment, which would keep the verdict, is after the study; this case stays its reference test (CX-02). Line 43: unexplained → request `q-1` open → answered → gone at `H2`. Work item AT-10: code `in_progress (H1, a1)` → `H2`, submit → `to_validate (H2, D2)` → `validated (P1)` → review → validated. A coder of an earlier attempt never answers: once a phase is validated its sessions are fenced (RA-T4).
 
 ## Responsibilities
 
 | Stream | Delivers |
 |---|---|
 | B | Report with partial block and uncited fragments; verdict per decision with review revision and head; requests targeting a decision or a fragment set (RB-L3), `allowed_actions` (RB-L10); correspondence by anchor; `merge_verdict` |
-| A | Delivery of `q-1` to AT-10's current session, attachment chain, `pr_patch_changed`/`rebind`, cycle row of the gate |
+| A | Delivery of `q-1` to AT-10's current session, attachment chain, submit with prechecks at `H2` (RA-T5), `pr_patch_changed` (S2-V13), cycle row of the gate |
 | C | Alert first, verdict controls naming their object, receipt, separate merge line, actions on an unexplained line (examine, ask to explain, ask for a correction), 390 px |
 
 ## Allowed and refused actions
