@@ -1,6 +1,6 @@
 # A · Framing 2 — Gaps and contradictions
 
-[Audit](01-audit.md) · Revision 3.6 (after three [devil's advocate](06-da-review.md) passes, the Codex review, the A × B cross-review and the A × B × C review: G-T8, G-T9 added in revision 2, G-T9 and G-E3 revised in revision 3; treatments of G-T1, T2, T7, E1, E2, Q1, Q2, P2, G4, G5 revised). Each gap cites its evidence in [01](01-audit.md). **MVP**: `required` blocks the brief's outcome ("failure or silence by an agent never counts as validation"; "the pilot knows who owes the next action"); `optional` can wait without a false claim, provided the limit is shown. Treatments are refined in [03](03-requirements.md) (requirement ids in the last column).
+[Audit](01-audit.md) · Revision 3.7 (after three [devil's advocate](06-da-review.md) passes, the Codex review, the A × B cross-review and the A × B × C review: G-T8, G-T9 added in revision 2, G-T9 and G-E3 revised in revision 3; treatments of G-T1, T2, T7, E1, E2, Q1, Q2, P2, G4, G5 revised). Each gap cites its evidence in [01](01-audit.md). **MVP**: `required` blocks the brief's outcome ("failure or silence by an agent never counts as validation"; "the pilot knows who owes the next action"); `optional` can wait without a false claim, provided the limit is shown. Treatments are refined in [03](03-requirements.md) (requirement ids in the last column).
 
 ## G-T · Transitions and stale decisions
 
