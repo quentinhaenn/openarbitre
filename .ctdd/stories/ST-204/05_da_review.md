@@ -111,3 +111,81 @@ The three real files contain no construct beyond a table scanner, an inline scan
 | O-13 | Accepted | T-1 parser decision rule |
 | O-14 | Rejected: needed by RC-K2/K4/K5/K8, S5-V2; cost bounded | none |
 | O-15 | Rejected: no evidence, mandatory stop 2 stands | Flag 1 unchanged |
+
+# Wave-2 pass (PR 2 onward)
+
+Read after phase 4: `01_story.md`, `02_specs.md` (KN-01..KN-74), `03_archi.md`, `04_plan.md`, `zones.toml`, checked against `crates/web/ui/src` (`markdown.ts`, `kg.ts`, `screens/Knowledge.tsx`, `Frame.tsx`, `Scenarios.tsx`, `Story.tsx`, `route.ts`, `frame.ts`, `marks.tsx`, `progress.ts`, `laws.ts`, `inputs.test.ts`), `render/rules.mjs`, the engine (`wiring/kg.rs`), the real files (`laws/agents.*`, `docs/decisions/`, `.ctdd/cadre/**`), B's plan (`origin/story/st-206-facts-evidence`, `02_specs.md` RG-ST206-1..13), the sources (RC-K, K-1/K-3/K-6, S5) and the sibling plans ST-210 and ST-211 (read only).
+
+**Independence caveat (arbitration A-9).** This pass was run by the planning session, not by a fresh agent. `execution.md` asks for an Opus/medium pass only on a Full zone or the merge gate; this story has none. The findings were looked for against the code and the real files, not the documents. The fixture `F-KNOW` is written by the same session as its tests; the real-file tests (KN-13, 14, 15, 25, 32) and the rehearsal (T-7) are what keep it honest.
+
+Severity: **major** = a green result would mean less than it claims, a pilot-visible lie, or a contract problem; **minor** = a cost or a wording.
+
+## Findings
+
+| Id | Sev | Finding | Evidence |
+|---|---|---|---|
+| D-1 | major | The light-cycle verdict does not hold for PR 2 onward: the re-scoped story is 16 criteria, 7 tasks, about 3 000 changed lines in PR 2 to 4, a rework of a 339-line screen and a new 12-file surface. The sheet's own switch rule (about 900 lines in PR 2) is met. | `01_story.md` "Cycle decision"; `docs/decisions/light-cycle.md` ("size S or M"; "in doubt, full"); estimates in `04_plan.md`. |
+| D-2 | major | AC-11 says png/jpeg/gif/webp images, SVG refused. B.1's plan serves `kind: "image"` for png, jpg/jpeg **and svg**, and `not_text` for gif/webp; C would never see a gif or webp, and an SVG arrives as an image. Reading the sheet, a coder would map SVG to an `<img>`. | RG-ST206-6 (`pic.gif` is `not_text`, `svg` always image, "C renders an svg as an image only"). |
+| D-3 | major | Before B.1 only phase documents are indexed, so "a target not in the index is broken" paints every link to any other file as broken: a false statement, in a scenario (S5-V2) whose point is to be exact. | AC-5 as written; `Story.tsx` phase documents are the only index today. Fix: `complete` flag, `unlisted` (Am-1, KN-21). |
+| D-4 | major | The Mermaid source "in A's `cycle/04-architecture.md`" does not exist: the three Mermaid blocks of A's framing are in `cycle/03-requirements.md` (lines 53, 105, 129); `04-architecture.md` has none (checked by grep). T-4's fixture, AC-12, K-6, S5 step 4, RC-K6 and the C.6 exit all name the wrong file. | `grep -c mermaid .ctdd/cadre/mvp/cycle/*.md`. Fixture and tests use 03; the cadre text is the orchestrator's to correct (A-8). |
+| D-5 | major | The projection in `g` is wiped by ST-211's `listRoute` ("Back to list" clears `g`): a graph node, once left, drops the pilot on Documents. | ST-211 `02_specs.md` WK-05 (`g` cleared, `m` kept). Fix: `m` (Am-2, KN-51). |
+| D-6 | major | Pinning "the graph writes stay reachable" by `scanActions` cannot work: the writes go through `send('anvil.kg.x', ...)`, a template (`anvil.kg.${action}`) and constants, none of which the scanner's call list matches; a dropped gesture would pass. Also today a question ask lands on `#/knowledge` where the card is on the first screen; with four projections it would land on Documents. | `inputs.ts` `CALL`; `Knowledge.tsx` `useSend`; ST-210 Am-4b `routeOf`. Fix: render rule with the engine down plus literal guard (KN-58), hand-off of `m=graph` (A-10). |
+| D-7 | major | S5 step 3 wants "document revision and date" and step 5 "range of the symbol"; B.1's `repo.file` serves neither a date, an author nor a range. A page that shows a date would have to read git history (not available) or invent one. The decision record's own `Date:` exists only in some records (the real ST-37 record has none). | RG-ST206-8 output; real `ST-37-executor.md` header. The scenario outcome changes: stop 3 if accepted silently (A-3). |
+| D-8 | major | An image `src` built from `mime` and `bytes` as-is is an injection and a trust problem: `mime` or `bytes` containing a quote or `javascript:`-like text lands in an attribute; an SVG in `data:` runs no script in `<img>` but the plan relied on CSP. | CSP `img-src 'self' data:` allows `data:`; Am-4, KN-42 (allowlist of two mimes, base64 charset, nothing else). |
+| D-9 | major | "Implemented by" and "tests" cannot come from the graph: `kg.read` serves no relation word (K-2 deferred), and a `.spec`'s `\checks` names tests by Rust path (`rust:anvil-agents::tests::...`), not by file. Turning a module path into `crates/agents/tests/lease.rs` is an inference the requirements forbid; the S5 "under five steps" criterion may be unreachable on real data. | `laws/agents.spec` lines 10, 11; `wiring/kg.rs`; RC-K5. Fix: code paths only where written (KN-23); the rehearsal reports the gap (risk 4). |
+| D-10 | major | Documents come from repositories: bidi overrides and control characters in a title, a cell or a heading are readable-text attacks; `target="_blank"` without `rel` leaks the opener; T-1's `safe` is only a data field until the renderer reads it (review R-1). | `07_review.md` R-1; ST-210 Am-4 (`clean`). Fix: Am-5, KN-53, KN-62 (`HOSTILE` list). |
+| D-11 | minor | `RG-ST37-3.1` is a specification rule id (a heading of the ST-37 specs), not a rule of a `.law`; RC-K4 "a rule id opens the rule in Laws" would route it to a page that has no such rule. Law ids are `INV-nn` and `REF-nn`. | `laws/agents.law`; `.ctdd/stories/ST-37/02_specs.md` line 94. Fix: two kinds, `law` and `spec` (KN-22); a spec id opens its heading in the specs document when listed. |
+| D-12 | minor | Step 7 ("which rules guard it") searches `law.status`, which is not in RC-K2's scope sentence; mixing it into the same sentence would make the sentence false, hiding it would drop the step. | RC-K2 literal; S5 step 7. Fix: separate "Rules" group with its own scope sentence (KN-31, KN-32, A-5). |
+| D-13 | minor | B.1 refuses a bare `main` and `HEAD` (`invalid_rev`); the UI knows no default branch. | RG-ST206-1; `projects.ts` has no branch field. Fix: `refs/heads/main`, echoed 40-hex shown (A-4). |
+| D-14 | minor | "Related knowledge" through `kg.context-for` returns ancestors and motivating nodes as well as direct `file` matches, and the `<repo>` part of a `file:<repo>:<path>` seed is not documented (path or name). A wrong form gives silently no result. | `context_for` in `wiring/kg.rs` (`reason`: `symbol`, `file`, `motivated`, `ancestor`); the `AddNode` placeholder `file:<repo>:<path>`. Fix: show the served `reason` (KN-24); verify the form on one real node at T-5/T-7; a miss says `none found` with its scope. |
+| D-15 | minor | A decision record has no uniform header (`Status:` or `- Status:`, `Date:` sometimes, `Story:` rarely): a parser that defaults a missing date would invent one. | `grep` over `docs/decisions/` (28 files). Fix: a missing field is `undefined` and reads `Not stated in this record.` (KN-13, KN-41). |
+| D-16 | minor | The Graph projection keeps the old screen's own search field, so the page has two search fields. | `Knowledge.tsx` search form (moved unchanged by decision). Noted for the UX pass (memory: UX in one block). |
+| D-17 | minor | The sheet's T-6 start ("after ST-197 merged") is not enough: ST-211 PR 2 cuts `PlanReview` and removes `StoryPage` in `Story.tsx`, and A's S-A1 `rev` change also lands there; the `Markdown` swap needs no store at all. | ST-211 `03_archi.md` section 2; `07_review.md` of ST-203 (integrator note). Fix: T-6 gate widened; the swap may go alone (A-11). |
+| D-18 | minor | A 44 px rule on "every control in the place" (KN-57 first draft) fails on the Frame's layer bar (36 px, `min-h-9`) and on inline prose links, neither ours to change. | `Frame.tsx` line 95; ST-211 A-13. Fix: KN-57 scoped and the PR body states the exclusions. |
+| D-19 | minor | `docs.ts` could grow past what one file holds (index, links, ids, relations, provenance, mappers): about 500 lines. | `04_plan.md` sizes. Fix: split rule at about 400 lines (`docsLinks.ts`), zones list it. |
+| D-20 | minor | The `fx=knowledge` widening is the third edit of the same `route.ts` lines (ST-210 PR 2, ST-211 PR 1); an unordered merge conflicts, and the status line's `fixture` flag in `App.tsx` is `scenarios`-only today. | `App.tsx` line 107; ST-210/211 `zones.toml`. Fix: PR 3 starts after ST-210 PR 2 (A-10), `main` merged first; one `App.tsx` line only if ST-210 did not generalise the flag. |
+| D-21 | minor | A document of up to 1 MiB is rendered as one block list: slow, but bounded by B's cap; virtualisation would be a new mechanism. | RG-ST206-5. Fix: `ponytail:` comment with the upgrade path (`03_archi.md` section 6). |
+| D-22 | minor | `Frame.tsx`'s index-based focus memory can restore focus on the wrong control when a live list re-renders under it; documents and search results are static after load, so the risk is low, but the graph source updates. | ST-211 D-21 (same finding); not changed here. |
+
+## Disposition
+
+| Id | Outcome | Where |
+|---|---|---|
+| D-1 | Accepted: full-cycle documents for PR 2 onward, tests-first split, one PR per task | `01_story.md` "Cycle decision", `04_plan.md` |
+| D-2 | Accepted: png/jpeg only, SVG refused with its reason; AC-11 edited | Am-4, KN-42, AC-11 |
+| D-3 | Accepted | Am-1, KN-20, KN-21, AC-5 |
+| D-4 | Accepted for the fixture and tests (03); cadre wording is a flag for the orchestrator | KN-15, flag 12, A-8 |
+| D-5 | Accepted | Am-2, KN-51, `03_archi.md` section 4 |
+| D-6 | Accepted: render rule plus literal guard; hand-off to ST-210 | KN-58, A-10 |
+| D-7 | Flag only (scenario outcome); the page says "not served" meanwhile | KN-40, A-3 |
+| D-8 | Accepted | KN-42 |
+| D-9 | Accepted (no inference); risk stated, rehearsal reports | KN-23, KN-25, risk 4 |
+| D-10 | Accepted | Am-5, KN-53, KN-62 |
+| D-11 | Accepted | KN-22 |
+| D-12 | Accepted; separate scope sentence is a pilot call | KN-31, KN-32, A-5 |
+| D-13 | Accepted; the default is a pilot call | KN-70, A-4 |
+| D-14 | Accepted; verified at T-5 and T-7 | KN-24, `04_plan.md` T-5 |
+| D-15 | Accepted | KN-13, KN-41 |
+| D-16 | Noted (UX pass); not changed (moved code) | `03_archi.md` section 5 |
+| D-17 | Accepted | `04_plan.md` T-6, A-11 |
+| D-18 | Accepted | KN-57 |
+| D-19 | Accepted | `03_archi.md` section 2, zones |
+| D-20 | Accepted | `04_plan.md` PR table, A-10 |
+| D-21 | Accepted (stated ceiling) | `03_archi.md` section 6 |
+| D-22 | Noted, not changed | none |
+
+## Pilot arbitrations needed (wave-2 plan validation)
+
+Each has a recommendation; the plan assumes it until answered. Already decided by the pilot and **not** reopened: no `marked`; the existing graph writes are left untouched (boundary in `03_archi.md` section 5, KN-58); no new dependency; fonts and navigation as shipped; the accessibility deferral (#506); labelled fixtures before engines merge.
+
+1. **A-1 PR slicing.** Five PRs after PR 1 (T-2, T-3, T-4, T-5, T-6) instead of the sheet's three (T-2..T-4 together). Recommend: five, because the sheet's own switch rule (about 900 lines) is met and each PR then reviews in one sitting; the cost is more merges (CI is off, local checks).
+2. **A-2 Layer mapping of a document.** Gist = the reader, Behaviour = relations with their source, Grounds = provenance and revision note, Source = raw text with the heading range. Recommend: yes (reading is the first act; "Show in source" keeps the position). Alternative: Gist = provenance and outline, reader in Behaviour.
+3. **A-3 What B.1 does not serve (commit date, author, symbol range).** S5 step 3 ("revision and date") and step 5 ("range of the symbol") change: the page shows the revision, says "date: not served", and shows a range only where a document writes it (`file:17`). This changes a scenario outcome (mandatory stop 3). Recommend: accept for the MVP and ask B now, while ST-206 PR 1 is open, for one field (the commit's date) on `repo.file`; if refused, the sentence stays.
+4. **A-4 Revision asked.** `refs/heads/main` for every declared repository (B.1 refuses bare `main` and `HEAD`), the echoed 40-hex id shown. Recommend: yes; a repository without that branch reads `invalid_rev` in words. Alternative: a per-project branch setting (new setting, not now).
+5. **A-5 Rules in the search.** A separate "Rules" group over the `.law` and `.spec` text of every domain, with its own scope sentence ("law.status of every domain (agents)"), leaving RC-K2's sentence untouched. Recommend: yes (S5 step 7 needs it). Alternative: no search of rules; step 7 reads "not offered" and the pilot uses Laws.
+6. **A-6 No "open in the law editor" yet.** Laws has no deep link until C.4; a law id links to the Laws page with the id in the text, and nothing claims it opens the rule. Recommend: yes; the link gets a deep target when C.4 exposes one (a one-line change in C.6).
+7. **A-7 Images.** png and jpeg shown; SVG refused with "SVG is not shown in the MVP" (B serves it as an image; gif and webp are not served at all). Recommend: refuse SVG (no S5 image is an SVG; avoids a data-URL SVG path). Alternative: show SVG through `<img>` only (B's contract note allows it).
+8. **A-8 Cadre wording to correct (orchestrator's docs PR, not here).** The Mermaid blocks are in `cycle/03-requirements.md`, not `04-architecture.md` (K-6, S5 step 4, RC-K6, C.6 exit); S5 step 2's "decision" is not a register of C.1 (fact, intent, reading, unknown): Knowledge shows the item kind word `Decision` and the register of its basis. Recommend: yes, correct both.
+9. **A-9 Independence of this pass.** Run by the planning session. Recommend: accept (no Full zone, no merge gate); the real-file tests and the rehearsal are the independent checks.
+10. **A-10 Ordering with C.2.** C.6 PR 3 starts after ST-210 PR 2 merged (the `fx` key and `clean`); ST-210's question asks open `m=graph` (its `routeOf` literal changes), else they land on Documents. Recommend: yes, as C.5 did (its A-9); fallback if ST-210 slips: the integrator widens `fx` and C.6 carries a local `clean`, reported.
+11. **A-11 T-6 split.** The `Story.tsx` swap (no store needed) may go alone after ST-211 PR 2 if S-A4 PR 2 is late. Recommend: yes.

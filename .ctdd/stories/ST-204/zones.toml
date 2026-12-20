@@ -1,15 +1,30 @@
 # ST-204 zones: format in CONTRIBUTING.md. A file not listed gets Full.
-# Nothing here is on scripts/full-paths.toml; no .rs file, no crates/core or crates/plan.
-# Story.tsx is shared with ST-197 (strictest zone wins: both Gen).
+# Nothing here is on scripts/full-paths.toml; no .rs file, no crates/core or crates/plan, no docs/contract, no scripts/ or .github/ (no ci-change label).
+# Shared with other units (strictest zone wins, all Gen): route.ts, route.test.ts, guards.test.ts, render/rules.mjs (ST-210, ST-211: append-only or one widening); Story.tsx (ST-211, ST-197, T-6 only).
+# Not edited by this story: App.tsx, shell.tsx, screens/Frame.tsx, frame.ts, marks.tsx, registers.ts (used as shipped).
 Gen = [
   "crates/web/ui/src/markdown.ts",
   "crates/web/ui/src/markdown.test.ts",
   "crates/web/ui/src/docs.ts",
   "crates/web/ui/src/docs.test.ts",
+  "crates/web/ui/src/docsLinks.ts",
+  "crates/web/ui/src/knowledge.ts",
+  "crates/web/ui/src/knowledge.test.ts",
   "crates/web/ui/src/knowledgeFixture.ts",
+  "crates/web/ui/src/knowledgeSource.tsx",
   "crates/web/ui/src/kg.ts",
   "crates/web/ui/src/kg.test.ts",
   "crates/web/ui/src/inputs.cases.ts",
+  "crates/web/ui/src/route.ts",
+  "crates/web/ui/src/route.test.ts",
+  "crates/web/ui/src/guards.test.ts",
+  "crates/web/ui/src/index.css",
   "crates/web/ui/src/screens/Knowledge.tsx",
+  "crates/web/ui/src/screens/KnowledgeGraph.tsx",
+  "crates/web/ui/src/screens/KnowledgeItem.tsx",
+  "crates/web/ui/src/screens/DocReader.tsx",
   "crates/web/ui/src/screens/Story.tsx",
+  "crates/web/ui/render/rules.mjs",
+  "crates/web/ui/ui-inputs.json",
+  ".ctdd/stories/ST-204/**",
 ]

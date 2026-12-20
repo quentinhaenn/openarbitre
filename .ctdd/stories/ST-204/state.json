@@ -1,72 +1,97 @@
 {
   "feature": "ST-204 \u2014 Knowledge and documents (MVP C.6)",
   "started_at": "2026-12-20T00:00:00+00:00",
-  "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.6; wave 0 is T-1 only",
-  "cycle": "light",
-  "current_phase": 4,
+  "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.6; wave 0 was T-1 (merged #502); wave 2 plans written 2026-12-20",
+  "cycle": "full (PR 2 onward; PR 1 was light)",
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
       "file": ".ctdd/stories/ST-204/01_story.md",
       "zones": ".ctdd/stories/ST-204/zones.toml",
-      "note": "light-cycle sheet with tasks; devil's advocate in 05_da_review.md, accepted objections folded; the plan is to_validate by the pilot"
+      "note": "re-decided at wave 2: full cycle from PR 2; sheet updated"
     },
-    "2_red_tests": {
+    "2_specs": {
       "status": "done",
-      "note": "T-1 skeleton and 21 red tests in markdown.test.ts; fresh coder next"
+      "file": ".ctdd/stories/ST-204/02_specs.md",
+      "note": "KN-01..KN-74"
     },
-    "3_implementation": {
-      "status": "done"
-    },
-    "4_review": {
+    "3_architecture": {
       "status": "done",
-      "file": ".ctdd/stories/ST-204/07_review.md"
+      "file": ".ctdd/stories/ST-204/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-204/04_plan.md",
+      "zones": ".ctdd/stories/ST-204/zones.toml"
+    },
+    "5_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-204/05_da_review.md",
+      "note": "wave-2 pass D-1..D-22; arbitrations A-1..A-11 to_validate by the pilot"
+    },
+    "6_skeleton": {
+      "status": "todo",
+      "note": "per PR, by the story session, after the wave-2 validation"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo",
+      "file": ".ctdd/stories/ST-204/07_review.md",
+      "note": "PR 1 review done (T-1); one section per later PR"
     }
   },
   "plan": {
-    "effort": "M; about 6-8 agent-sessions in total, T-1 under half a day",
-    "delivery": "PR 1 = T-1 (wave 0, independent); T-2..T-4 after C.1 on main (wave 2); T-5 after B.1; T-6 after ST-197/S-A4 PR 2; T-7 rehearsal",
-    "watch": "marked threshold measured in T-1; Story.tsx and App.tsx/route.ts ownership; B.1 shapes vs K-3; absence wording; light-vs-full re-decision at wave 2"
+    "effort": "M; about 8-10 agent-sessions for PR 2..6 (PR 1 done), T-7 one rehearsal with the pilot",
+    "delivery": "PR 2 = T-2 (pure model) at validation; PR 3 = T-3 place (after ST-210 PR 2); PR 4 = T-4 fixtures; PR 5 = T-5 after B.1; PR 6 = T-6 after ST-211 PR 2 and S-A4 PR 2; T-7 rehearsal",
+    "watch": "B.1 real shapes vs K-3 (date and range not served); route.ts and Story.tsx ownership; absence wording; graph workspace moved byte for byte; S5 five-step target on real documents"
   },
   "tasks": {
     "T-1": {
       "status": "done",
-      "note": "Markdown reader merged-ready; review 07_review.md approved",
-      "wave": 1,
+      "note": "Markdown reader merged (#502); review 07_review.md approved",
+      "wave": 0,
       "started": "2026-12-20T17:19:21+00:00",
       "at": "2026-12-20T17:22:34+00:00",
       "pr": 1
     },
     "T-2": {
       "status": "todo",
-      "note": "docs.ts pure model (wave 2)",
-      "wave": 2
+      "note": "docs.ts pure model and reader amendments (KN-01..04, 10..15, 20..25); size M; no wait",
+      "wave": 2,
+      "pr": 2
     },
     "T-3": {
       "status": "todo",
-      "note": "Knowledge place on kg.* and phase documents (wave 2)",
-      "wave": 2
+      "note": "Knowledge place on kg.*, phase documents, laws; graph workspace moved verbatim (KN-30..34, 50..52, 58, 59, 61); size M; start after ST-210 PR 2",
+      "wave": 2,
+      "pr": 3
     },
     "T-4": {
       "status": "todo",
-      "note": "Documents, Decisions, Diagrams on labelled fixtures (wave 2)",
-      "wave": 2
+      "note": "Documents, Decisions, Diagrams on labelled fixture, DocReader (KN-40..44, 53..57, 60, 62); size M; start after PR 3",
+      "wave": 2,
+      "pr": 4
     },
     "T-5": {
       "status": "todo",
-      "note": "repo.files/repo.file wiring (after B.1)",
-      "wave": 3
+      "note": "repo.files/repo.file wiring (KN-70..72); size S; WAITS B.1 (ST-206 PR 1)",
+      "wave": 3,
+      "pr": 5
     },
     "T-6": {
       "status": "todo",
-      "note": "store documents and phase-document reader (after S-A4 PR 2)",
-      "wave": 3
+      "note": "store documents, Story.tsx on DocReader, mdBlocks deleted (KN-73, 74); size S; WAITS S-A4 PR 2 and ST-211 PR 2",
+      "wave": 3,
+      "pr": 6
     },
     "T-7": {
       "status": "todo",
-      "note": "rehearsal and review (wave 4, with the pilot)",
+      "note": "S5 rehearsal and close; docs PR; WAITS the pilot and every unit above",
       "wave": 4
     }
   },
-  "note": "T-1 (PR 1) ready; T-2..T-7 wait for their gates"
+  "note": "T-1 merged (#502). Wave-2 plans (specs, archi, plan, DA) written; T-2..T-7 wait for the pilot's validation and their gates"
 }
