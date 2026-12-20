@@ -1,5 +1,5 @@
 {
-  "feature": "ST-204 \u2014 Knowledge and documents (MVP C.6)",
+  "feature": "ST-204 — Knowledge and documents (MVP C.6)",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.6; wave 0 was T-1 (merged #502); wave 2 plans written 2026-12-20",
   "cycle": "full (PR 2 onward; PR 1 was light)",
@@ -46,7 +46,7 @@
   "plan": {
     "effort": "M; about 8-10 agent-sessions for PR 2..6 (PR 1 done), T-7 one rehearsal with the pilot",
     "delivery": "PR 2 = T-2 (pure model) at validation; PR 3 = T-3 place (after ST-210 PR 1); PR 4a = T-4a fixtures; PR 4b = T-4b round trip (after ST-205 PR 4); PR 5 = T-5 after B.1; PR 5b = T-5b after B's last-commit PR; PR 6 = T-6 after ST-211 PR 2 (store half after S-A4 PR 2); T-7 rehearsal",
-    "watch": "B.1 real shapes vs K-3; B's last-commit metadata shape (stop 3 once); ST-205 PR 4 frame API; route.ts FIXTURES map and Story.tsx ownership; absence wording and scope computed from the index (A-12); graph workspace moved byte for byte (hash pin); S5 five-step target on real documents; PR 2 and PR 3 size"
+    "watch": "B.1 real shapes vs K-3; B's last-commit metadata shape (stop 3 once); ST-205 PR 4 frame API; route.ts FIXTURES map and Story.tsx ownership; absence wording and scope computed from the index (A-12); graph workspace moved byte for byte (hash pin); S5 five-step target on real documents; PR 2 and PR 3 size; S-A4 T-10 removes the repo input of agents.story.documents: repo stories' documents via repo.file (T-5), store stories' via {story} (T-6), KN-83"
   },
   "tasks": {
     "T-1": {
@@ -65,7 +65,7 @@
     },
     "T-3": {
       "status": "todo",
-      "note": "Knowledge place on kg.*, phase documents, laws; graph workspace moved verbatim and hash-pinned (KN-30..35, 50..52, 58, 59, 61, 75, 76); size M; start after ST-210 PR 1 (clean.ts, FIXTURES map)",
+      "note": "Knowledge place on kg.*, laws and phase documents on the fixture (live phase documents: repo stories in T-5, store stories in T-6; no repo input to agents.story.documents, KN-83); graph workspace moved verbatim and hash-pinned (KN-30..35, 50..52, 58, 59, 61, 75, 76, 83); size M; start after ST-210 PR 1 (clean.ts, FIXTURES map)",
       "wave": 2,
       "pr": 3
     },
@@ -82,7 +82,7 @@
     },
     "T-5": {
       "status": "todo",
-      "note": "repo.files/repo.file wiring (KN-70..72, 82); size S; WAITS B.1 (ST-206 PR 1); start after PR 4a; Haiku mappers + Sonnet source; ui-inputs.json diff approved by lead",
+      "note": "repo.files/repo.file wiring incl. repository stories' phase documents (KN-70..72, 82, 83); size S; WAITS B.1 (ST-206 PR 1); start after PR 4a; Haiku mappers + Sonnet source; ui-inputs.json diff approved by lead",
       "wave": 3,
       "pr": 5
     },
@@ -93,7 +93,7 @@
     },
     "T-6": {
       "status": "todo",
-      "note": "store documents, Story.tsx on DocReader defaults, mdBlocks deleted (KN-73, 74); size S; start after PR 4a and ST-211 PR 2; store half WAITS S-A4 PR 2 (swap may go first)",
+      "note": "store documents via agents.story.documents {story} only (S-A4 T-10 drops repo input), Story.tsx on DocReader defaults, mdBlocks deleted (KN-73, 74, 83); size S; start after PR 4a and ST-211 PR 2; store half WAITS S-A4 PR 2 (swap may go first)",
       "wave": 3,
       "pr": 6
     },
