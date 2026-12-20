@@ -3,7 +3,7 @@
   "started_at": "2026-12-13T00:00:00+00:00",
   "source": "pilot decisions D-1..D-8, component interaction pass (2026-12-12/13)",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 5,
   "phases": {
     "1_story": {
       "status": "done",
@@ -22,14 +22,14 @@
       "file": ".ctdd/stories/ST-197/05_da_review.md"
     },
     "5_plan": {
-      "status": "done",
+      "status": "in_progress",
       "file": ".ctdd/stories/ST-197/01_story.md",
       "zones": ".ctdd/stories/ST-197/zones.toml",
-      "note": "four PRs, merge order PR 3, PR 1, PR 2, PR 4"
+      "note": "MVP re-plan appended to 01_story.md (S-A4): independent DA on the delta, then the pilot's wave-2 validation; PR 3 done, PR 4 deferred (AR-A1)"
     },
     "6_skeleton": {
       "status": "in_progress",
-      "note": "PR 3 skeleton and red tests written; PR 1, PR 2, PR 4 not started"
+      "note": "PR 3 skeleton and red tests written; PR 1 and PR 2 start after S-A1 PR 1 (needs fence, rev, attempt, digest)"
     },
     "7_implementation": {
       "status": "pending"
@@ -39,34 +39,34 @@
     }
   },
   "plan": {
-    "effort": "L: three PRs, Full zones (chantier, precheck, submit gate)",
-    "delivery": "PR 3 close at merge and backup, PR 1 tasks/progress/lock, PR 2 documents, PR 4 generated files and hooks",
-    "watch": "in-flight stories on state.json; judge still reads zones.toml from the repo; ST-192 cards"
+    "effort": "XL, 2 PRs (PR 1 L, PR 2 L to XL), Full zones (chantier, precheck, submit gate, cards); wave 2",
+    "delivery": "PR 1 tasks, plan meta, lock, progress, restore drill; PR 2 documents, digests, cycle_doc_revision, cards, rules documents; both merge after S-A3, PR 2 before S-A5 PR 2",
+    "watch": "stories in flight at the cutover (RG-197-24 legacy flag); restore drill on a copy of the real store (pilot stop); cards re-accepted after each PR; docs/contract and rules documents signed; S-A1 PR 1 names (section 6)"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "rules and task law (TF)",
+      "note": "rules and task law, restore laws/task.law from 3abf5d7a (TF)",
       "pr": 1
     },
     "T-2": {
       "status": "todo",
-      "note": "records and actions (TF)",
+      "note": "records and actions, fence RG-197-19, zone, story_legacy, cards and launch lines (TF); needs S-A1 PR 1; stop Full/authorization/cards",
       "pr": 1
     },
     "T-3": {
       "status": "todo",
-      "note": "progress from the store (TF)",
+      "note": "progress from the store, kind from plan zone (TF)",
       "pr": 1
     },
     "T-4": {
       "status": "todo",
-      "note": "precheck tasks (TF)",
+      "note": "precheck tasks, legacy skip tasks_unchecked (TF); needs S-A1 PR 1; stop Full",
       "pr": 1
     },
     "T-5": {
       "status": "todo",
-      "note": "lock in the store (TF)",
+      "note": "lock in the store, same apply as submitted, locked_by (TF); needs S-A1 PR 1; stop lock",
       "pr": 1
     },
     "T-6": {
@@ -76,17 +76,17 @@
     },
     "T-7": {
       "status": "todo",
-      "note": "contract, docs, fixtures",
+      "note": "contract, docs, fixtures to F-STORE (size L); stop docs/contract signature",
       "pr": 1
     },
     "T-8": {
       "status": "todo",
-      "note": "document rules (TF)",
+      "note": "document rules, kinds sheet/da/review, restore laws/document.law (TF)",
       "pr": 2
     },
     "T-9": {
       "status": "todo",
-      "note": "doc actions (TF)",
+      "note": "doc actions with fence, no file kinds (TF); needs S-A1 PR 1",
       "pr": 2
     },
     "T-10": {
@@ -96,17 +96,17 @@
     },
     "T-11": {
       "status": "todo",
-      "note": "prechecks read revisions (TF)",
+      "note": "prechecks read revisions, submission binds digests, doc_changed (TF); needs S-A1 PR 1; stop Full",
       "pr": 2
     },
     "T-12": {
       "status": "todo",
-      "note": "role cards and launch lines",
+      "note": "role cards and launch lines, RG-197-25 literals; needs S-A1 PR 1; stop cards re-acceptance",
       "pr": 2
     },
     "T-13": {
       "status": "todo",
-      "note": "interface and docs (Gen)",
+      "note": "interface and docs (Gen), drops repo plumbing",
       "pr": 2
     },
     "T-14": {
@@ -132,18 +132,38 @@
     },
     "T-17": {
       "status": "todo",
-      "note": "files sync, check, adopt (TF)",
+      "note": "files sync, check, adopt (TF) (deferred, AR-A1)",
       "pr": 4
     },
     "T-18": {
       "status": "todo",
-      "note": "hooks (TF)",
+      "note": "hooks (TF) (deferred, AR-A1)",
       "pr": 4
     },
     "T-19": {
       "status": "todo",
-      "note": "docs",
+      "note": "docs (deferred, AR-A1)",
       "pr": 4
+    },
+    "T-20": {
+      "status": "todo",
+      "note": "restore drill on a copy of the real store: PILOT STOP, only on his go",
+      "pr": 1
+    },
+    "T-21": {
+      "status": "todo",
+      "note": "cycle_doc_revision DocRef and doc_ref_exists for B (RG-197-21)",
+      "pr": 2
+    },
+    "T-22": {
+      "status": "todo",
+      "note": "AGENTS.md, light-cycle.md, tests-first-coder.md from the machine: PILOT SIGNATURE",
+      "pr": 2
+    },
+    "T-23": {
+      "status": "todo",
+      "note": "exit scenarios: story after the merge shows tasks and documents with no file; scenario 6 task part",
+      "pr": 2
     }
   },
   "ddd_zone": "full"

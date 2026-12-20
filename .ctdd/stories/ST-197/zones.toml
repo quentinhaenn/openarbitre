@@ -1,6 +1,10 @@
 # ST-197 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Full by scripts/full-paths.toml: chantier.rs, agents_chantier.rs, agents_session.rs.
 # precheck.rs (gate on submit) and the new work.rs / agents_work.rs: Full by omission.
+# MVP re-plan (S-A4) adds, all Full by omission: crates/agents/src/{card.rs, work.rs}, crates/cli/src/wiring/{agents_work.rs, agents_epic.rs},
+# laws/task.law, laws/document.law (+ .spec), every *_tests.rs, crates/cli/tests/**, crates/agents/tests/**, .ctdd/**.
+# Full by scripts/full-paths.toml, never lowered: chantier.rs, machine.rs, agents_chantier.rs, agents_session.rs.
+# AGENTS.md and docs/decisions/*.md are Gen for the judge, but their rewrite needs the pilot's signature (execution.md stop 1, 01_story.md section 9).
 Std = [
   "crates/agents/src/refusal.rs",
   "crates/cli/src/wiring/agents_progress.rs",
@@ -13,6 +17,7 @@ Gen = [
   "crates/web/ui/src/progress.ts",
   "crates/web/ui/src/screens/Story.tsx",
   "crates/web/ui/src/inputs.cases.ts",
+  "crates/web/ui/src/progress.test.ts",
   "docs/**",
   "AGENTS.md",
 ]
