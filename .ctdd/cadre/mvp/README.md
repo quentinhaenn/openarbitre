@@ -1,6 +1,6 @@
 # Anvil MVP — general orchestrator's log
 
-19 December 2026 · Planning baseline `cbe0c9e7` (#484) · **A and B approved and on `main`; A × B × C review concluded favourable ([cross-review-abc.md](cross-review-abc.md)); C consolidated and synchronised (`03ea9aeb`); C approved 2026-12-20; B 2.5 (XR-17) and A 3.5 (XR-19) in progress; launch gate closed**
+19 December 2026 · Planning baseline `cbe0c9e7` (#484) · **A and B approved and on `main`; A × B × C review concluded favourable ([cross-review-abc.md](cross-review-abc.md)); C consolidated and synchronised (`03ea9aeb`); C approved 2026-12-20; B 2.5 ready (#490, XR-17), A 3.5 (XR-19) in progress; launch gate closed**
 
 The pilot wants to compare a usable Anvil MVP with the way they already run multiple agents through the everyday **orchestre** harness. All three workstreams define the treatment. Running the comparison earlier would answer a different question.
 
@@ -22,7 +22,7 @@ The product goal is to delegate execution while retaining the ability to underst
 | [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (`f9129cfa`) | 2.4 `cb9acab5`, **on `main`** (#486 merged `76a66ab5`) | — | A × B × C conclusion |
 | [C · Workshop](workshop.md) | approved | `03ea9aeb`, 2026-12-20, pilot in chat: C.1–C.6, P-1 runes, P-5 palette (direction G chosen 2026-12-19) | `03ea9aeb` (#489): consolidated `f2fb768f` (independent Codex review favourable) + contract sync on A 3.4, B 2.4, DA-C22..C26, XR-18 | — | C records the validation in 07 |
 | A × B | validated | [cross-review-ab.md](cross-review-ab.md), arbitrations validated 2026-12-19 (`766f543f`) | — | contract task | — |
-| A × B × C | concluded, favourable | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | XR-17 (B 2.5), XR-19 (A 3.5), XR-15 (before scoring) | Check B 2.5 and A 3.5 |
+| A × B × C | concluded, favourable | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | XR-19 (A 3.5), XR-15 (before scoring) | Check A 3.5; merge #490 |
 
 Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..C.6) reserve no story numbers. Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 
@@ -53,7 +53,7 @@ Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..
 | Stream | Requests ([cross-review-abc.md §4](cross-review-abc.md#4-correction-requests-to-transmit)) |
 |---|---|
 | A | Done in 3.4 (`a14819f2`): XR-01, XR-02, XR-05. Due in 3.5: XR-19 (band owner of a rejected item while its correction runs) |
-| B | Done in 2.4 (`cb9acab5`): XR-04, XR-06, XR-07, XR-08. Due in 2.5: XR-17 (`repo.files`, `repo.file` in B.1) |
+| B | Done in 2.4 (`cb9acab5`): XR-04, XR-06, XR-07, XR-08. 2.5 (`7f5aca96`, draft #490): XR-17, RB-X5 `repo.files`/`repo.file` in B.1, `diff.excerpt` as a range over it; B.1 size unchanged; cap value set in B.1's specs |
 | C | Done in `03ea9aeb`: XR-03, 09, 11–14, 16, 18; contracts on A 3.4 and B 2.4 |
 | Orchestrator | XR-15 comparable measures in the new protocol; contract task scope |
 | Pilot | Decided 2026-12-20: XR-17 owner B (B.1), XR-19 sent to A, C approved with P-1 and P-5. Decided 2026-12-19: XR-01, XR-09, XR-10 |
@@ -150,3 +150,4 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-19 | A × B × C | Review concluded favourable on A 3.4, B 2.4, C `f2fb768f` (independent Codex review of C favourable). XR-01..14, 16 resolved; XR-17 opened (no action reads a repository file at a revision; S5 needs it; proposed `repo.files`/`repo.file` on `checkout::tree_files`/`blob_at`, owner B in B.1); XR-18 opened (20 PlantUML sources, 3 PNG; C to correct K-6, RC-K6, C.6 exit). Contracts, scenarios and freeze proposal updated. | Pilot decides XR-17; C's sync checked; pilot approves C. |
 | 2026-12-19 | C | C sync `03ea9aeb` checked: contracts on A 3.4 and B 2.4, P-2/P-3 closed, cut line dropped, XR-18 applied, K-2 deferred, S1–S5 as journeys, DA-C22..C26 answered. C raised a seam, recorded as XR-19: a rejected item stays under *Yours* with no action while its correction runs (S4 step 4). | Pilot: XR-17, XR-19, C's approval. |
 | 2026-12-20 | A, B, C | Pilot decided: XR-17 owner B in B.1; XR-19 sent to A; C's breakdown approved at `03ea9aeb` with P-1 (runes) and P-5 (palette), P-6 a hypothesis. Requests sent: B 2.5, A 3.5, C to record its validation. | Check B 2.5 and A 3.5; then the freeze and the launch decision. |
+| 2026-12-20 | B | B 2.5 (`7f5aca96`, draft #490) applies XR-17: RB-X5 with refusals `invalid_rev`, `path_absent`, `too_large`, `not_declared` and the cap boundary test; RB-X1 a range over it; checked against `checkout.rs` (`tree_files` has no prefix filter, `blob_at` is UTF-8 only, `has_commit`). | Pilot: merge #490. |
