@@ -14,6 +14,14 @@ use super::foundation::{action, list, object, prop, string, text};
 
 pub struct Repo;
 
+/// An integer schema bounded below (and above when `maximum` is set).
+pub(crate) fn int(minimum: i64, maximum: Option<i64>) -> Schema {
+    Schema::Integer {
+        minimum: Some(minimum),
+        maximum,
+    }
+}
+
 /// The reads that run on a repository the pilot declared, on every caller path (RG-12).
 pub(crate) const READS: [&str; 3] = ["repo.files", "repo.file", "diff.excerpt"];
 
@@ -31,12 +39,11 @@ pub(crate) fn declared(name: &str, input: &Value, store: &SqliteStore) -> Result
         .ok()
         .and_then(|r| r.ok())
         .unwrap_or_default();
-    let known = top.as_ref().is_some_and(|t| {
-        projects
+    let known = top.is_some()
+        && projects
             .iter()
             .flat_map(|p| &p.repos)
-            .any(|r| Path::new(r).canonicalize().ok().as_ref() == Some(t))
-    });
+            .any(|r| crate::modules::foundation::memory::same_dir(r, repo));
     if !known {
         return Err(ActionError::refusal(
             "repo_not_declared",
@@ -107,15 +114,7 @@ fn file_descriptor() -> ActionDescriptor {
         vec![
             prop("rev", "The commit read, 40 hex.", true, string(None)),
             prop("path", "The path read.", true, string(None)),
-            prop(
-                "size",
-                "Size in bytes.",
-                true,
-                Schema::Integer {
-                    minimum: Some(0),
-                    maximum: None,
-                },
-            ),
+            prop("size", "Size in bytes.", true, int(0, None)),
             prop(
                 "kind",
                 "text or image.",

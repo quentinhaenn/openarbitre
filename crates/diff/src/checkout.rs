@@ -8,7 +8,7 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::facts::{FileProblem, Snapshot};
 use crate::reads::ReadError;
-use crate::repo::{git, run};
+use crate::repo::{git, git_prog, run};
 
 fn text(out: Vec<u8>) -> String {
     String::from_utf8_lossy(&out).into_owned()
@@ -246,6 +246,8 @@ pub const MAX_READ: u64 = 1_048_576;
 
 /// Most files `list_files` returns before `list_too_large` (RG-9, RG-50).
 pub const MAX_LIST: usize = 20_000;
+/// Byte cap of one `ls-tree` output: 20 000 entries of a 4 096-byte path and 64 bytes of metadata, rounded up.
+pub const MAX_LS_BYTES: u64 = 100 * 1024 * 1024;
 
 /// Oldest git a B.1 call runs on (RG-54).
 pub const MIN_GIT: (u32, u32, u32) = (2, 45, 0);
@@ -305,6 +307,17 @@ pub fn probe_git(path: &Path) -> Result<GitBinary, ReadError> {
     }
 }
 
+/// A regular file the shell would run (`execvp` skips the others).
+fn is_executable(p: &Path) -> bool {
+    #[cfg(unix)]
+    let mode_ok = |m: &std::fs::Metadata| {
+        std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0
+    };
+    #[cfg(not(unix))]
+    let mode_ok = |_: &std::fs::Metadata| true;
+    p.metadata().is_ok_and(|m| m.is_file() && mode_ok(&m))
+}
+
 /// The `PATH` git, probed once per process (RG-54).
 pub fn git_binary() -> Result<&'static GitBinary, ReadError> {
     static PROBE: OnceLock<Result<GitBinary, ReadError>> = OnceLock::new();
@@ -314,7 +327,7 @@ pub fn git_binary() -> Result<&'static GitBinary, ReadError> {
                 .into_iter()
                 .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
                 .filter_map(|d| std::path::absolute(d.join("git")).ok())
-                .find(|c| c.is_file())
+                .find(|c| is_executable(c))
                 .ok_or_else(|| ReadError::GitUnsupported("no git on PATH".into()))?;
             probe_git(&path)
         })
@@ -322,20 +335,43 @@ pub fn git_binary() -> Result<&'static GitBinary, ReadError> {
         .map_err(Clone::clone)
 }
 
-/// One no-network git call: floor checked, `--no-lazy-fetch` and the two extra variables (RG-49).
+/// One no-network git call, floor checked, run from the probed binary (RG-49, 54).
 fn read_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
-    git_binary()?;
-    let mut cmd = git(root, &["--no-lazy-fetch", "--literal-pathspecs"]);
+    read_run_capped(root, args, u64::MAX)
+}
+
+/// `read_run` whose stdout is cut at `cap` bytes: more is `ListTooLarge` (the child is killed).
+fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, ReadError> {
+    let bin = git_binary()?;
+    let mut cmd = git_prog(&bin.path, root, &["--no-lazy-fetch", "--literal-pathspecs"]);
     cmd.args(args)
         .env("GIT_NO_LAZY_FETCH", "1")
-        .env("GIT_TERMINAL_PROMPT", "0");
-    let out = cmd
-        .output()
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
         .map_err(|e| ReadError::Git(format!("cannot run git ({e})")))?;
-    if out.status.success() {
-        return Ok(out.stdout);
+    let mut out = Vec::new();
+    let read = child
+        .stdout
+        .take()
+        .map(|o| o.take(cap.saturating_add(1)).read_to_end(&mut out));
+    if out.len() as u64 > cap {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(ReadError::ListTooLarge);
     }
-    let err = String::from_utf8_lossy(&out.stderr);
+    let done = child
+        .wait_with_output()
+        .map_err(|e| ReadError::Git(format!("cannot run git ({e})")))?;
+    if let Some(Err(e)) = read {
+        return Err(ReadError::Git(format!("cannot read git output ({e})")));
+    }
+    if done.status.success() {
+        return Ok(out);
+    }
+    let err = String::from_utf8_lossy(&done.stderr);
     Err(ReadError::Git(
         err.lines().next().unwrap_or("git failed").into(),
     ))
@@ -377,7 +413,7 @@ pub fn resolve_commit(root: &Path, rev: &str) -> Result<String, ReadError> {
 fn ls_tree(root: &Path, args: &[&str]) -> Result<Vec<(String, String, Vec<u8>)>, ReadError> {
     let mut full = vec!["ls-tree", "-z", "--full-tree"];
     full.extend(args);
-    Ok(read_run(root, &full)?
+    Ok(read_run_capped(root, &full, MAX_LS_BYTES)?
         .split(|b| *b == 0)
         .filter_map(|e| {
             let tab = e.iter().position(|b| *b == b'\t')?;
@@ -428,7 +464,17 @@ pub fn read_at(root: &Path, blob: &Blob) -> Result<Vec<u8>, ReadError> {
 
 /// Every regular file path of the tree of commit `oid`, byte-sorted, UTF-8 only (RG-9).
 pub fn list_files(root: &Path, oid: &str) -> Result<Vec<String>, ReadError> {
-    let mut files: Vec<String> = ls_tree(root, &["-r", oid])?
+    list_files_under(root, oid, "")
+}
+
+/// `list_files` restricted to the directory `under` (`""` = all); `MAX_LIST` counts the files listed (RG-9).
+pub fn list_files_under(root: &Path, oid: &str, under: &str) -> Result<Vec<String>, ReadError> {
+    let dir = format!("{under}/");
+    let mut args = vec!["-r", oid];
+    if !under.is_empty() {
+        args.extend(["--", &dir]);
+    }
+    let mut files: Vec<String> = ls_tree(root, &args)?
         .into_iter()
         .filter(|(mode, ..)| is_regular(mode))
         .filter_map(|(_, _, p)| String::from_utf8(p).ok())

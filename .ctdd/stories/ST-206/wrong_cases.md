@@ -1,0 +1,17 @@
+# ST-206 PR 1: wrong cases tried (each restored afterwards)
+
+| # | Break | Failing test |
+|---|---|---|
+| R1 | from review: dropped `--literal-pathspecs` | `git_floor::st206_canon_env_exact` (argv shape) only; behaviour covered since by fix 5 |
+| R2 | from review: floor removed (any version accepted) | `st206_the_floor_refuses_below_2_45_0_and_junk_and_accepts_from_2_45_0`, `st206_the_refusal_id_is_git_unsupported`, `st206_git_2_44_on_path_refuses_every_read_and_names_the_binary` |
+| R2b | from review: floor check skipped in `read_run` | `st206_git_2_44_on_path_refuses_every_read_and_names_the_binary` |
+| R3 | from review: declared check removed from `call::execute` | 4 of 5 `gate_repo_reads` tests |
+| R4 | from review: `--no-lazy-fetch` / `GIT_NO_LAZY_FETCH` removed | `st206_a_partial_clone_refuses_a_missing_blob_and_fetches_nothing`, `st206_canon_env_exact` |
+| R5 | from review: `HYPHEN_VALUES` disabled | `st206_repo_file_refuses_with_the_contract_ids`, `st206_refusals_and_the_schemas_own_invalid_value` |
+| R6 | from review: `READS` removed from `gate::needs_declared_repo` | none (F-4); the gate addition is now deleted |
+| 1 | F-1: `git_binary` takes any `is_file` entry (no exec bit) | `reads::st206_the_binary_probed_is_the_binary_run` |
+| 2 | F-1: `read_run` spawns `"git"` instead of the probed path | `reads::st206_the_binary_probed_is_the_binary_run` (relative `PATH` entry `.`) |
+| 3 | F-2: `list_files_under` ignores `under` (whole tree listed, then capped) | `reads::st206_the_list_cap_counts_the_files_listed_not_the_whole_tree`, `st206_the_listing_keeps_regular_files_only_byte_sorted_under_a_whole_component` |
+| 4 | F-6: `--literal-pathspecs` dropped | `reads::st206_a_name_that_looks_like_pathspec_magic_is_found_literally` (file named `:x`) |
+
+Byte cap derivation (F-2): `MAX_LS_BYTES = 100 MiB` = 20 000 entries x (4 096-byte path + 64 bytes of metadata) = 83.2 MB, rounded up; over it the child is killed and the read is `list_too_large`.

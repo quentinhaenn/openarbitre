@@ -14,7 +14,12 @@ use crate::report::{base_invalid, base_unreadable, not_a_repository, repository_
 /// `git` that reads neither the machine's config nor `GIT_*` variables and runs nothing
 /// the repository's own config names (INV-ST22-16, archi m-C).
 pub(crate) fn git(cwd: &Path, args: &[&str]) -> Command {
-    let mut c = Command::new("git");
+    git_prog("git", cwd, args)
+}
+
+/// `git` run from exactly `program` (the binary the floor probed, RG-54).
+pub(crate) fn git_prog(program: impl AsRef<std::ffi::OsStr>, cwd: &Path, args: &[&str]) -> Command {
+    let mut c = Command::new(program);
     c.current_dir(cwd)
         .args([
             "-c",

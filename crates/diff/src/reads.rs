@@ -3,7 +3,7 @@
 use std::fmt;
 use std::path::Path;
 
-use crate::checkout::{entry_at, list_files, read_at, resolve_commit, rev_safe};
+use crate::checkout::{entry_at, list_files_under, read_at, resolve_commit};
 
 /// Window cap of an excerpt, in lines (RG-10).
 pub const MAX_WINDOW: u64 = 2000;
@@ -168,7 +168,6 @@ pub fn excerpt(text: &str, start: u64, end: u64, context: u64) -> Result<Excerpt
 
 /// The one read path of `repo.file` and `diff.excerpt` (RG-1 to 6): `rev` safe, resolved, entry, bytes.
 pub fn read_file(root: &Path, rev: &str, path: &str) -> Result<FileRead, ReadError> {
-    rev_safe(rev)?;
     if !valid_path(path) {
         return Err(ReadError::PathAbsent);
     }
@@ -185,14 +184,13 @@ pub fn read_file(root: &Path, rev: &str, path: &str) -> Result<FileRead, ReadErr
 
 /// RG-9: the readable files under `under` (`""` = whole tree), byte-sorted.
 pub fn list_under(root: &Path, rev: &str, under: &str) -> Result<Listing, ReadError> {
+    if !under.is_empty() && !valid_path(under) {
+        return Err(ReadError::PathAbsent);
+    }
     let commit = resolve_commit(root, rev)?;
-    let mut files = list_files(root, &commit)?;
-    if !under.is_empty() {
-        let prefix = format!("{under}/");
-        files.retain(|f| f.starts_with(&prefix));
-        if !valid_path(under) || files.is_empty() {
-            return Err(ReadError::PathAbsent);
-        }
+    let files = list_files_under(root, &commit, under)?;
+    if !under.is_empty() && files.is_empty() {
+        return Err(ReadError::PathAbsent);
     }
     Ok(Listing { rev: commit, files })
 }

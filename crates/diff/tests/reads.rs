@@ -834,3 +834,110 @@ fn st206_excerpt_window_cap_is_2000_lines() {
     );
     assert_eq!(excerpt(&t, 500, 2500, 0), Err(ReadError::RangeInvalid));
 }
+
+// ---- review fixes (F-1, F-2, F-6) ------------------------------------------------------------
+
+fn real_git_path() -> String {
+    let out = Command::new("sh")
+        .args(["-c", "command -v git"])
+        .output()
+        .unwrap();
+    String::from_utf8(out.stdout).unwrap().trim().to_string()
+}
+
+#[test]
+fn child_probed_binary_is_the_one_that_runs() {
+    if !is_child("child_probed_binary_is_the_one_that_runs") {
+        return;
+    }
+    let stub = PathBuf::from(std::env::var("ST206_STUB").unwrap());
+    let root = PathBuf::from(std::env::var("ST206_ROOT").unwrap());
+    let sha = std::env::var("ST206_SHA").unwrap();
+    assert_eq!(anvil_diff::checkout::git_binary().unwrap().path, stub);
+    assert_eq!(
+        read_file(&root, &sha, "a.txt").unwrap().content,
+        Content::Text("a\n".into())
+    );
+}
+
+#[test]
+fn st206_the_binary_probed_is_the_binary_run() {
+    let (root, sha) = repo("probed", &[("a.txt", b"a\n")]);
+    let first = tmp("probed-first");
+    fs::write(first.join("git"), "not executable\n").unwrap();
+    fs::set_permissions(first.join("git"), fs::Permissions::from_mode(0o644)).unwrap();
+    let second = tmp("probed-second");
+    let ran = second.join("ran");
+    let stub = second.join("git");
+    fs::write(
+        &stub,
+        format!(
+            "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'git version 2.45.0'; exit 0; fi\necho called >> '{}'\nexec '{}' \"$@\"\n",
+            ran.display(),
+            real_git_path()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+    // `.` is relative: the probe resolves it against the process cwd, a spawn from the repo would not.
+    let path = format!("{}:.:{}", first.display(), std::env::var("PATH").unwrap());
+    let name = "child_probed_binary_is_the_one_that_runs";
+    let out = stdout_of(
+        Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name, "--nocapture", "--test-threads=1"])
+            .current_dir(&second)
+            .env("ST206_CHILD", name)
+            .env("ST206_STUB", &stub)
+            .env("ST206_ROOT", &root)
+            .env("ST206_SHA", &sha)
+            .env("PATH", path),
+    );
+    assert!(out.contains(&format!("test {name} ... ok")), "{out}");
+    assert!(
+        fs::read_to_string(&ran).unwrap().contains("called"),
+        "the reads did not go through the probed binary"
+    );
+}
+
+/// `n_big` files under `big/` and the three named in `small/`, built without a working tree.
+fn big_and_small(tag: &str, n_big: usize) -> (PathBuf, String) {
+    let d = init(tag);
+    let b = blob(&d, b"x");
+    let mut lines: String = (0..n_big)
+        .map(|i| format!("100644 {b} 0\tbig/f{i:05}\n"))
+        .collect();
+    for n in ["a", "b", "c"] {
+        lines.push_str(&format!("100644 {b} 0\tsmall/{n}\n"));
+    }
+    let args = ["update-index", "--add", "--index-info"].map(OsString::from);
+    git_in(&d, &args, lines.as_bytes());
+    let tree = git(&d, &["write-tree"]);
+    let sha = git(&d, &["commit-tree", &tree, "-m", "many"]);
+    (d, sha)
+}
+
+#[test]
+fn st206_the_list_cap_counts_the_files_listed_not_the_whole_tree() {
+    let (d, sha) = big_and_small("cap-under", 20_001 - 3);
+    assert_eq!(
+        list_under(&d, &sha, "small").unwrap().files,
+        ["small/a", "small/b", "small/c"]
+    );
+    assert_eq!(list_under(&d, &sha, ""), Err(ReadError::ListTooLarge));
+    // 20 000 listed under big/ is accepted, though the whole tree holds 20 003.
+    let (d, sha) = big_and_small("cap-big-ok", 20_000);
+    assert_eq!(list_under(&d, &sha, "big").unwrap().files.len(), 20_000);
+    assert_eq!(list_under(&d, &sha, ""), Err(ReadError::ListTooLarge));
+}
+
+#[test]
+fn st206_a_name_that_looks_like_pathspec_magic_is_found_literally() {
+    let (d, sha) = repo(
+        "literal",
+        &[(":x", b"colon\n"), ("*.md", b"star\n"), ("a.md", b"a\n")],
+    );
+    for (name, body) in [(":x", &b"colon\n"[..]), ("*.md", b"star\n")] {
+        let hit = entry_at(&d, &sha, name).unwrap();
+        assert_eq!(read_at(&d, &hit).unwrap(), body, "{name}");
+    }
+}

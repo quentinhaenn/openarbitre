@@ -255,7 +255,7 @@ const STORY: &str = "agents.story.draft";
 const TRIAGE: &str = "agents.inbox.triage";
 
 fn needs_declared_repo(action: &str) -> bool {
-    action == STORY || action == TRIAGE || crate::modules::repo::READS.contains(&action)
+    action == STORY || action == TRIAGE
 }
 const PROJECTS: &str = "anvil.memory.project.list";
 

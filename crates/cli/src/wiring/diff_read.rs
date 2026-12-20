@@ -7,14 +7,7 @@ use anvil_core::{ActionDescriptor, ActionError, Output, Schema, Value};
 use anvil_diff::reads::{self, Content, ReadError};
 
 use crate::modules::foundation::{action, list, object, prop, string, text};
-use crate::modules::repo::refused;
-
-fn int(minimum: i64, maximum: Option<i64>) -> Schema {
-    Schema::Integer {
-        minimum: Some(minimum),
-        maximum,
-    }
-}
+use crate::modules::repo::{int, refused};
 
 pub(super) fn descriptor() -> ActionDescriptor {
     action(
