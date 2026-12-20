@@ -2,7 +2,7 @@
 
 [General orchestrator](README.md) · Proposed breakdown for pilot review · Baseline `cbe0c9e7`
 
-**Framing (2026-12-19, revision 2.2 validated by the pilot on 2026-12-19; revision 2.3 applies the A × B cross-review, its arbitrations validated by the pilot on 2026-12-19; revision 2.4: A × B × C requests applied, pending the A × B × C conclusion; no implementation launched):** [audit](decision-diff/01-audit.md) · [gaps](decision-diff/02-gaps.md) · [requirements](decision-diff/03-requirements.md) · [architecture and contracts](decision-diff/04-architecture.md) · [epic and stories](decision-diff/05-breakdown.md) · [devil's advocate](decision-diff/06-da-review.md).
+**Framing (2026-12-19, revision 2.2 validated by the pilot on 2026-12-19; revision 2.3 applies the A × B cross-review, its arbitrations validated by the pilot on 2026-12-19; revision 2.4: A × B × C requests applied, pending the A × B × C conclusion; revision 2.5: repository read (XR-17, pilot decision 2026-12-20); no implementation launched):** [audit](decision-diff/01-audit.md) · [gaps](decision-diff/02-gaps.md) · [requirements](decision-diff/03-requirements.md) · [architecture and contracts](decision-diff/04-architecture.md) · [epic and stories](decision-diff/05-breakdown.md) · [devil's advocate](decision-diff/06-da-review.md).
 
 **Outcome.** A reviewer can identify important product, business, authorization, data, architecture, algorithm, concurrency, reliability, performance, operational and test decisions. Each decision leads to the smallest sufficient set of excerpts, supporting or conflicting evidence and an explicit account of what remains unexplained. Full code and raw diff remain reachable.
 

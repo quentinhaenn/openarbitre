@@ -136,3 +136,13 @@ Requests XR-04, XR-06, XR-07 and XR-08 of the A × B × C cross-review (`cross-r
 | B-C4 | `questions` as `Stmt` | Open: `questions` are strings in the contract v1 (`Stmt` for before, after, rationale, risks only) | to settle at the A × B × C conclusion |
 
 Verification: B-C1 and the `Stmt` shape of `before`, `after`, `rationale`, `risks` checked in 04 (report contract v1) and 05; the version-poll pattern (`prs.version`, polled every 15 s while visible) checked in `.ctdd/cadre/refonte-6b-epics.md` D1 and ST-182; S2 step 5 and acceptance 3 checked on `origin/docs/mvp-cross-review`.
+
+## Repository read (XR-17, 2026-12-20)
+
+Pilot decision of 2026-12-20: B owns the repository read, in B.1 (revision 2.5). Consumer: C's K-3 (Knowledge, scenario S5 steps 3 and 5).
+
+| Id | Request | Response | Where |
+|---|---|---|---|
+| XR-17 🔴 | No action reads a repository file at a revision | `repo.files` (via `tree_files`) and `repo.file` (via `blob_at`, plus one sibling for committed images, size cap); read-only, not `pilot_only`, no presence; declared repository (`needs_declared_repo`), `rev` a commit, git objects only; `diff.excerpt` is a range over the same read | RB-X5, RB-X1, 04 reads, 05 B.1 |
+
+Verification (code at `76a66ab5`): `tree_files` and `blob_at` exist in `crates/diff/src/checkout.rs` (l.151, l.162) and are already called by the CLI (`wiring/agents_pack.rs` l.146–147, `agents_chantier.rs`); `tree_files` lists the whole tree (no `under`); `blob_at` returns `Option<String>` and fails on non-UTF-8, so images need a sibling; `rev_ok` is private and rejects only an empty revision or one starting with `-`, the commit check is `has_commit` (l.239); `needs_declared_repo` (`serve/gate.rs` l.257) lists two actions today and `with_declared_repo` is applied before the call (l.469); `pilot_only` requires `mutating` (`crates/core/src/catalog.rs` l.223), so a read-only action cannot be `pilot_only`. The cap value is not fixed by the sources; B.1's specs fix it.

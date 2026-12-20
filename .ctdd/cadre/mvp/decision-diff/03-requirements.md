@@ -1,6 +1,6 @@
 # B · Framing 3 — Requirements
 
-[Gaps](02-gaps.md) · Revision 2.4 (A × B × C requests applied, pending the A × B × C conclusion), after three passes of the [devil's advocate](06-da-review.md) and the A × B cross-review. Each requirement is testable; the column says how.
+[Gaps](02-gaps.md) · Revision 2.5 (repository read, XR-17, pilot decision 2026-12-20); Revision 2.4 (A × B × C requests applied, pending the A × B × C conclusion), after three passes of the [devil's advocate](06-da-review.md) and the A × B cross-review. Each requirement is testable; the column says how.
 
 Vocabulary: a **comparison** is the deterministic result for one `(base, head)` pair; a **report** is a comparison put in the context of one PR, with its interpretation and reviews. A **block** is one hunk; a **fragment** is one changed line (removed on the old side, added on the new side). **Coverage** means lines attributed to decisions, never semantic completeness.
 
@@ -94,10 +94,11 @@ Vocabulary: a **comparison** is the deterministic result for one `(base, head)` 
 
 | Id | Requirement | Checked by |
 |---|---|---|
-| RB-X1 | `diff.excerpt {repo, ref, path, side, range, context}` returns the text of a range with the requested surrounding lines, read from the object at that ref (B-C2). Deleted lines on the old side. | Range at file start and end; deleted lines |
+| RB-X1 | `diff.excerpt {repo, ref, path, side, range, context}` returns the text of a range with the requested surrounding lines (B-C2), as a range over the `repo.file` read of RB-X5 (same refusals). Deleted lines on the old side. | Range at file start and end; deleted lines |
 | RB-X2 | `diff.snapshot {pr, decision, review}` returns the presented snapshot stored with a past verdict, with the `Changed` against the current decision (B-C6). | Verdict, then stale → snapshot and changes returned |
 | RB-X3 | `diff.version {pr}` is a monotonic counter moving with `CURRENT/<pr>`, the review log and the request log; C polls it as it polls `prs.version` (rebuild 6b, D1), no event infrastructure (B-C7). `report.published`, `decision.reviewed` and `decision.clarified` stay descriptions of what moved the counter. | Each of the three moves the counter; no move, no change |
 | RB-X4 | `merge_verdict(pr, head)` is readable as rows, one per dimension of the gate table including A's Cycle row: state (`ok`, `warning`, `refused`), reasons, and for each reason whether an override is allowed (B-C8). The merge paths consume the same value. | Row matrix of 04 read on a fixture; same rows as the refusal `prs.merge` gives |
+| RB-X5 | **Repository read** (XR-17, C's K-3). `repo.files {repo, rev, under}` returns the file paths of the tree at `rev` under `under`. `repo.file {repo, rev, path}` returns the text; for a committed image (`png`, `svg`, `jpg`) it returns `{mime, bytes}` without UTF-8 decoding, up to a size cap. Both are read-only, not `pilot_only`, no presence; the `repo` must be a declared repository (`needs_declared_repo` in `serve/gate.rs` extended to both); `rev` must be a commit of it; paths are read from git objects, never from the file system. Refusals, each with its own code: `invalid_rev` (empty, starts with `-`, or not a commit of the repository), `path_absent`, `too_large` (image or text over the cap), `not_declared`. | Refusal per code; a file of exactly the cap is returned, one byte more is refused; a path present in the working tree but absent from the commit → `path_absent`; undeclared repository → refused; `rev` `-x` and an unknown sha → `invalid_rev`; a `.png` returns the bytes and `image/png` |
 
 ## RB-M · Measurement
 
