@@ -1,0 +1,6 @@
+# ST-200 zones: format in CONTRIBUTING.md. Test support and fixtures only; no production file.
+Gen = [
+  "crates/diff/tests/f476.rs",
+  "crates/diff/tests/f476_support/**",
+  "crates/diff/tests/fixtures/f476/**",
+]
