@@ -1,0 +1,9 @@
+% Expiry of a share link (F-ATLAS fixture, ST-201).
+% Code: src/share.rs. Tests: tests/expiry.rs.
+\domain sharing
+\rigor Full
+
+% A link ends at noon: no page is served at or after its end.
+\refusal REF-01 "No new page through an expired link"
+\when request.at >= link.ends_at
+\reject \with link_expired
