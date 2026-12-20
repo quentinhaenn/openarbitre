@@ -18,6 +18,8 @@ Why not one PR: the scope holds a new segmentation model, an AI adapter that doe
 
 **C gets data early.** B.1's fixtures are the first task of B.1; C reads them from the branch before the merge. The six examples of [04](04-architecture.md#outputs-for-c-prototype-before-extraction-works) suffice for C2.
 
+**Size (XR-17).** B.1 gains two small read-only actions and one function next to `blob_at`. This table carries no size column; the story and PR counts do not change, and B.1 stays one PR (the repository read is independent of the extraction work and can be its own task).
+
 **Parallelism.** B.2's adapter and data-policy tasks can start with B.1 (no shared file); grouping waits for B.1's contract. B.3's state functions can be written against the common fixtures while A builds S-A1.
 
 ## Fallback if the pilot keeps one PR (AR-11)
