@@ -1,0 +1,6 @@
+# ST-201 zones: format in CONTRIBUTING.md. New files only; nothing existing is lowered.
+Gen = [
+  "fixtures/mvp/atlas/**",
+  "crates/agents/tests/common/atlas.rs",
+  "crates/agents/tests/fixture_atlas.rs",
+]

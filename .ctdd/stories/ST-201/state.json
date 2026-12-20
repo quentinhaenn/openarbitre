@@ -1,0 +1,80 @@
+{
+  "feature": "ST-201 - F-ATLAS: generated Atlas repository, heads for S1, S2, S4 (K0.3)",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": ".ctdd/cadre/mvp/execution.md K0.3, scenarios S1, S2, S4",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-201/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-201/01_story.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-201/01_story.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-201/05_da_review.md",
+      "note": "15 objections, all accepted, folded in 01_story.md"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-201/01_story.md",
+      "zones": ".ctdd/stories/ST-201/zones.toml",
+      "note": "the lead sets to_validate once the DA has read the sheet"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-201/06_skeleton.md"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-201/07_review.md"
+    }
+  },
+  "plan": {
+    "effort": "M: one PR, 5 tasks, all Gen, std-only generator plus static tree",
+    "delivery": "T-1 expected.json and red tests, T-2 law base compiles and spec in sync (gate), T-3 edit-table generator and SHA pin, T-4 shape tests, T-5 ignored cargo test in a copy + gitleaks",
+    "watch": "two runs same SHAs; lines 41/42/43/46/51; #33 one vs two hunks, h2_moved; 14-case count is S-A5 PR 1's, not Atlas's"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "expected.json (structure, SHAs null), stub mod.rs and all red tests written; T-2..T-4 tests exist already, red until the generator",
+      "started": "2026-12-20T10:00:00+00:00",
+      "at": "2026-12-20T10:30:00+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "base tree, law+spec by anvil law compile, compile --check rc 0, v2 draft span [55,69] on line 12",
+      "started": "2026-12-20T11:00:00+00:00",
+      "at": "2026-12-20T11:09:00+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "hermetic edit-table generator in mod.rs, SHAs pinned in a separate commit",
+      "started": "2026-12-20T11:10:00+00:00",
+      "at": "2026-12-20T11:19:00+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "shape tests green (generator)",
+      "started": "2026-12-20T11:20:00+00:00",
+      "at": "2026-12-20T11:29:00+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "ignored cargo test: heads verified by hand in fresh target dirs (3 and 5 pass); the test itself fails on a shared target dir; gitleaks passed in pre-commit",
+      "started": "2026-12-20T11:30:00+00:00",
+      "at": "2026-12-20T11:39:00+00:00"
+    }
+  }
+}

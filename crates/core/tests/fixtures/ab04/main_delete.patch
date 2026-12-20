@@ -1,0 +1,6 @@
+diff --git a/crates/cli/src/wiring/agents_setup_tests.rs b/crates/cli/src/wiring/agents_setup_tests.rs
+index 17ba1bf44c48059a58fe8a3b83a18fbc79834d0a..0e2b6f68be8d813c88583998ad24589e7832b2e8 100644
+--- a/crates/cli/src/wiring/agents_setup_tests.rs
++++ b/crates/cli/src/wiring/agents_setup_tests.rs
+@@ -794 +793,0 @@ fn a_submit_is_refused_after_final_from_the_pilot_from_an_old_session_and_after_
+-    assert_eq!(f.ids_of(), ["e1"]);

@@ -1,0 +1,12 @@
+diff --git a/my file.rs b/my file.rs
+index de980441c3ab03a8c07dda1ad27b8a11f39deb1e..1f284ad3379b16eaacb1dd1a6458e5ae5ce6b067 100644
+--- a/my file.rs	
++++ b/my file.rs	
+@@ -1,0 +2 @@ a
++x
+diff --git "a/quo\"te.rs" "b/quo\"te.rs"
+index de980441c3ab03a8c07dda1ad27b8a11f39deb1e..1f284ad3379b16eaacb1dd1a6458e5ae5ce6b067 100644
+--- "a/quo\"te.rs"
++++ "b/quo\"te.rs"
+@@ -1,0 +2 @@ a
++x

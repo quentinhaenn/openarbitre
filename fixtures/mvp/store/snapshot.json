@@ -1,0 +1,51 @@
+{
+  "s1": [
+    {
+      "item": "at-12",
+      "phase": "sheet",
+      "state": "to_validate",
+      "attempt": "a1",
+      "session": {"id": "s-9", "role": "story-writer", "state": "inactive"},
+      "note": "AT-12 Grace period; sheet handed over by s-9, waiting for the pilot (S1 step 5)"
+    }
+  ],
+  "s2": [
+    {
+      "item": "at-10",
+      "phase": "code",
+      "state": "in_progress",
+      "attempt": "a1",
+      "session": {"id": "s-7", "role": "codeur", "state": "active"},
+      "pr": "#33 at H1",
+      "note": "AT-10 Share access; coder s-7 on PR #33 (S2)"
+    }
+  ],
+  "s4": [
+    {
+      "item": "at-10",
+      "phase": "code",
+      "state": "in_progress",
+      "attempt": "a2",
+      "session": {"id": "s-7", "role": "codeur", "state": "active"},
+      "pr": "#33 at H1",
+      "note": "AT-10 Share access; attempt a2, a1 ended with no record (S4)"
+    },
+    {
+      "item": "at-11",
+      "phase": "code",
+      "state": "in_progress",
+      "attempt": "a1",
+      "session": {"id": "s-4", "role": "codeur", "state": "active"},
+      "pr": "#34",
+      "note": "AT-11 Download receipts; coder s-4 (S4)"
+    },
+    {
+      "item": "at-12",
+      "phase": "sheet",
+      "state": "in_progress",
+      "attempt": "a1",
+      "session": {"id": "s-9", "role": "story-writer", "state": "active"},
+      "note": "AT-12 Grace period; story-writer s-9 on the sheet (S4)"
+    }
+  ]
+}

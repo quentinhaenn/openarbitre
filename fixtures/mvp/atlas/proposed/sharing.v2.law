@@ -1,0 +1,13 @@
+% Expiry of a share link (F-ATLAS fixture, ST-201), REF-01 v2 proposed for AT-12.
+% Code: src/share.rs. Tests: tests/expiry.rs.
+\domain sharing
+\rigor Full
+
+% v2: a page opened before the end may go on until the grace ends.
+% Draft: the grace field has no Rust item yet.
+
+\refusal REF-01 "No new page through an expired link"
+\when request.at >= link.ends_at
+\and \not (
+   request.opened_at < link.ends_at \and request.at < link.grace_ends)
+\reject \with link_expired

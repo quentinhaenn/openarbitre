@@ -1,0 +1,71 @@
+{
+  "feature": "ST-200 — Fixture F-476: open synthetic PR #476 and hostile Git configuration (MVP K0.2)",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "MVP execution graph K0.2 (.ctdd/cadre/mvp/execution.md); scenario S3; decision-diff 04-architecture 'Outputs for C' examples 1, 2, 5",
+  "cycle": "light",
+  "current_phase": 8,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-200/01_story.md"
+    },
+    "2_specs": {
+      "status": "skipped"
+    },
+    "3_architecture": {
+      "status": "skipped"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-200/05_da_review.md",
+      "note": "go with changes, folded"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-200/01_story.md",
+      "zones": ".ctdd/stories/ST-200/zones.toml",
+      "note": "the plan is the tasks of the sheet; waits for the wave 0 batch validation"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "note": "T-1: expected.json, forge.json, hermetic git helper, support skeleton, 11 red tests"
+    },
+    "7_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "M: test support, two JSON files, one test file; no production code, no new dependency",
+    "delivery": "one PR: pin tags (T-0), expected outputs and red tests first (T-1), generator by a fresh coder (T-2), wrong cases (T-3)",
+    "watch": "hermetic git for every call (synthetic ids pinned in expected.json); commits 87f4fefe and 2ee6b939 stay reachable (CI fetch-depth 0, pin tags); B.1 reuses B's pinned-command const and tree readers; B.3 tests empty comparison is not 'unavailable'; C.3 owns the forge.json mapper"
+  },
+  "tasks": {
+    "T-0": {
+      "status": "done",
+      "note": "tags fixture/f476-base and fixture/f476-head created and pushed",
+      "at": "2026-12-20T12:00:00+00:00"
+    },
+    "T-1": {
+      "status": "done",
+      "note": "10 red on todo!() skeleton, AC-8 green (data consistency)",
+      "started": "2026-12-20T12:00:00+00:00",
+      "at": "2026-12-20T12:30:00+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "generator by fresh coder, 11 green",
+      "started": "2026-12-20T12:30:00+00:00",
+      "at": "2026-12-20T13:00:00+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "wrong cases in wrong_cases.md; F-1 and F-4 fixed (ambient applied before sanitisation, ac1 budget 10 s); F-2, F-3 accepted limits",
+      "started": "2026-12-20T13:00:00+00:00",
+      "at": "2026-12-20T13:30:00+00:00"
+    }
+  },
+  "ddd_zone": "gen"
+}
