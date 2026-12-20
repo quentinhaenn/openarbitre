@@ -393,17 +393,11 @@ fn reconciler_moved_item_then_pilot_resume_is_rev_stale_with_state() {
     assert_eq!(text(get(data_of(&e), "state"), "current"), "review");
 }
 
+/// One citation as the catalogue takes it: a JSON text per list item (an input list is scalar).
 fn cite_value(pr: &str) -> Value {
-    object([
-        ("pr", Value::Str(pr.into())),
-        ("head", Value::Str("H1".into())),
-        ("path", Value::Str("src/share.rs".into())),
-        ("side", Value::Str("head".into())),
-        (
-            "lines",
-            object([("start", Value::Int(40)), ("end", Value::Int(44))]),
-        ),
-    ])
+    Value::Str(format!(
+        r#"{{"pr":"{pr}","head":"H1","path":"src/share.rs","side":"head","lines":{{"start":40,"end":44}}}}"#
+    ))
 }
 
 #[test]
@@ -735,4 +729,82 @@ fn launch_gate_by_attempt_gives_the_attempt_when_no_record_holds_it() {
         let gate = r.unwrap().expect("free");
         assert_eq!(gate.attempt, 7, "{n:?}");
     }
+}
+
+#[test]
+fn cites_go_through_the_catalogue_input_check_and_show_returns_them() {
+    let f = planted("bound-cites-prod", "s2");
+    let kv = [
+        ("chantier", "at-10"),
+        ("locator", "acme/app#33"),
+        ("project", "p"),
+    ];
+    f.run(REVIEW, &kv, &[]).expect("the pilot gives the review");
+    let rev = len(&f, "at-10");
+    let mut input = val(
+        &[("chantier", "at-10"), ("phase", "code"), ("project", "p")],
+        &[],
+    );
+    if let Value::Object(o) = &mut input {
+        o.insert("rev".into(), Value::Int(rev));
+        o.insert("cites".into(), Value::List(vec![cite_value("acme/app#33")]));
+    }
+    // what every surface does before the handler: fill the defaults, then `conforms`
+    let prepared = crate::dispatch::prepare(
+        &crate::modules::all(),
+        &anvil_core::Principal::Pilot,
+        REOPEN,
+        input,
+    )
+    .expect("the catalogue declares `cites`");
+    f.run_as(None, REOPEN, prepared).expect("accepted");
+    assert_eq!(f.get("at-10").history.last().unwrap().cites.len(), 1);
+    let shown = f
+        .run(SHOW, &[("chantier", "at-10"), ("project", "p")], &[])
+        .unwrap();
+    let Value::List(rows) = get(&shown, "history") else {
+        panic!()
+    };
+    let Value::List(cites) = get(rows.last().unwrap(), "cites") else {
+        panic!()
+    };
+    assert_eq!(cites, &[cite_value("acme/app#33")]);
+}
+
+/// `resume` on `c` (legacy cycle, `specs` in progress, attempt 3) with the session records `recs`
+/// `(id, attempt, state, released)` planted.
+fn resume_with(tag: &str, recs: &[(&str, &str, &str, bool)]) -> Result<Value, ActionError> {
+    let f = world(tag);
+    f.up_to("c", 1);
+    assert_eq!(f.get("c").attempt(), 3);
+    for (id, attempt, state, released) in recs {
+        f.session(id, "c", "planner");
+        f.put_field("session", id, "attempt", attempt);
+        f.put_field("session", id, "state", state);
+        if *released {
+            f.put_field("session", id, "released", "1");
+        }
+    }
+    let kv = [("chantier", "c"), ("option", "resume")];
+    at_rev(&f, DECIDE, &kv, len(&f, "c"))
+}
+
+#[test]
+fn resume_idle_is_keyed_by_the_current_attempt_rg_208_13() {
+    let ok = |r: Result<Value, ActionError>| r.expect("accepted");
+    ok(resume_with("idle-current", &[("a", "3", "stopped", false)]));
+    let e = resume_with("idle-older", &[("a", "1", "stopped", false)]).expect_err("owed");
+    assert_eq!(e.id(), "phase_transition_refused", "older records only");
+    let e = resume_with("idle-released", &[("a", "3", "stopped", true)]).expect_err("owed");
+    assert_eq!(e.id(), "phase_transition_refused", "released only");
+    let e = resume_with("idle-live", &[("a", "3", "active", false)]).expect_err("live");
+    assert_eq!(
+        e.id(),
+        "phase_transition_refused",
+        "live of the current attempt"
+    );
+    ok(resume_with(
+        "idle-fenced-live",
+        &[("a", "3", "stopped", false), ("b", "1", "active", false)],
+    ));
 }

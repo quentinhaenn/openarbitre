@@ -1223,6 +1223,53 @@ fn cycle_size_and_digest_are_validated_and_belong_to_the_sheet_only() {
 }
 
 #[test]
+fn a_repeated_sheet_validate_is_already_one_entry_one_launch() {
+    // the replay key hashes what the pilot sent, not the sheet view the server derived
+    let sent: [&[(&str, &str)]; 2] = [
+        &[("sheet_digest", DIGEST), ("cycle", "light"), ("size", "S")],
+        &[("sheet_digest", DIGEST)],
+    ];
+    for (i, extra) in sent.into_iter().enumerate() {
+        let f = fx_builtin(&format!("sheet-replay-{i}"));
+        f.sheeted(STD_X);
+        let rev = f.get("st-9").history.len() as i64;
+        let mut args = val(
+            &[&[("chantier", "st-9"), ("option", "validate")][..], extra].concat(),
+            &[],
+        );
+        if let Value::Object(o) = &mut args {
+            o.insert("rev".into(), Value::Int(rev));
+        }
+        f.run_as(None, DECIDE, args.clone()).expect("accepted");
+        let (entries, sessions) = (f.get("st-9").history.len(), f.session_ids().len());
+        assert_eq!(entries as i64, rev + 1, "case {i}");
+        let again = f
+            .run_as(None, DECIDE, args)
+            .expect("a replay is not an error");
+        assert_eq!(
+            again,
+            object([
+                ("chantier", Value::Str("st-9".into())),
+                ("current", Value::Str(txt(&again, "current"))),
+                ("rev", Value::Int(rev + 1)),
+                ("already", Value::Bool(true)),
+            ]),
+            "case {i}"
+        );
+        assert_eq!(
+            f.get("st-9").history.len(),
+            entries,
+            "no second entry, case {i}"
+        );
+        assert_eq!(
+            f.session_ids().len(),
+            sessions,
+            "no second launch, case {i}"
+        );
+    }
+}
+
+#[test]
 fn the_alert_kinds_round_trip_through_the_record() {
     let f = fx_builtin("alert-kinds");
     f.open("c", "planner").unwrap();
@@ -1358,9 +1405,9 @@ fn resume_acts_on_an_in_progress_phase_whose_sessions_all_ended_and_bumps_the_ro
     f.session("s-live", "c", "planner");
     assert_eq!(refused(resume("")), "phase_transition_refused");
     assert_eq!(f.get("c").phases[0].round, 0);
-    // every session ended, and released: still a new round
+    // every session ended: a new round (RG-208-13: a record of the current attempt 1)
     f.put_field("session", "s-live", "state", "stopped");
-    f.put_field("session", "s-live", "released", "1");
+    f.put_field("session", "s-live", "attempt", "1");
     resume("retry").unwrap();
     let rec = f.get("c");
     assert_eq!(
