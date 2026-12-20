@@ -64,24 +64,24 @@ PR 1 and PR 2 contain everything that needs neither A nor B. PRs 3 and 4 are ind
 - Reuse: archi section 3 types verbatim; the own-key lookup pattern of `registers.ts` (`Object.hasOwn` on a frozen table).
 
 **T-7 Pure logic green** — `pr: 2`, wave 2, M, fresh coder (Haiku). Start after: T-6.
-- Rules: N-01..N-20, N-28, N-29, N-46, N-49, N-50, N-57, N-59, N-80, N-82 (`emptyView`, `returnPlan` in `needs.ts`; both pure, no clock, no storage, no `history`).
+- Rules: N-01..N-20, N-28, N-29, N-46, N-49, N-50, N-57, N-59, N-80, N-82 (`summaryReading`, `emptyView`, `returnPlan` in `needs.ts`; both pure, no clock, no storage, no `history`).
 - Files: `src/needs.ts`, `src/needsAdapters.ts`, `src/counters.ts`.
 - Reuse: `registerOf` for statement marks (not needed in the pure layer; gist is data), `isDeferred`/`deferredLine` (`card.ts`) for `fromCard`, `age` (`frame.ts`), `inScope` (`scope.ts`) for the scope filter (applied in the provider, not in `composeAsks`), `needsEntries` output shape for `fromPlan`.
 - Do not: read the clock, storage or the network in any of these files.
 
 **T-8 Snooze, provider, route, count wiring, retirement of helpers** — `pr: 2`, wave 2, M, fresh coder (Sonnet: hooks, announcement diff and prune-per-source need judgment, DA O-23). Start after: T-7.
-- Rules: N-21..N-26, N-60 (partly), N-61..N-63; UX fold-in: the fixture control `Simulate: sources read late` (`FIXTURE_LATE_MS` 600) and the `window.__needsFx.bump` accessor (both on `fx=needs` only, labelled, sending nothing), and saving `{id, source, version, verb}` into `history.state` before a verb navigates away (N-82..N-84).
+- Rules: N-21..N-26, N-60 (partly), N-61..N-63; UX fold-in: the fixture controls `Simulate: analysis unavailable (PR #41)` (`k10`), `Simulate: complete analysis, no decision, unexplained lines (PR #42)` (`k11`, 12 lines) and `Simulate: sources read late` (`FIXTURE_LATE_MS` 600) and the `window.__needsFx.bump` accessor (both on `fx=needs` only, labelled, sending nothing), and saving `{id, source, version, verb}` into `history.state` before a verb navigates away (N-82..N-84).
 - Files: `src/snooze.ts`, `src/needsSource.tsx` (reads the old Cockpit did, source status, announcements through `newAsks` and `useAnnounce`, snooze state, `fx` switch), `src/route.ts` (`fx`, `closeTo`, title), `src/cockpit.ts` (reduced), `shell.tsx` (`NeedsBadge` in `Places`, `StatusLine` fixture flag), `App.tsx` (`NeedsProvider`, `needs: <NeedsYou />`, fixture flag), `screens/Panel.tsx` (`close = go(closeTo(route))`).
 - Reuse: the `useStories`, `useProjects`, `useRead`, `toQuestions`, `QLIST` code of `Cockpit.tsx` (moved, not rewritten); `useAnnounce`; the `LevelCount` visual (reuse `levelSplit` for the pill split inside `NeedsBadge`).
 
 **T-9 The screen** — `pr: 2`, wave 2, M, fresh coder (Sonnet: layout and focus judgment). Start after: T-8.
-- Rules: N-27, N-30..N-37, N-39, N-40, N-47, N-48, N-51..N-56, N-58, N-60 (render side), N-45 untouched; N-81, N-83, N-84 (`data-presentation` on the three views; `data-focus-key` on row title and verbs; the restore effect applies `returnPlan` once when its source reads and never after a touch). Does **not** edit `Frame.tsx` (ST-205 owns the keyed-focus and settle-gate fix there; see N-82).
+- Rules: N-27, N-30..N-37, N-39, N-40, N-47, N-48, N-51..N-56, N-58, N-60 (render side), N-45 untouched; N-81, N-83, N-84 (`data-presentation` values `unavailable`, `analysis-unavailable`, `unexplained-remainder`, `unknown-rationale`, `open-elsewhere`, and `[data-residue-count]` in the expansion of `k11`; `data-focus-key` on row title and verbs; the restore effect applies `returnPlan` once when its source reads and never after a touch). Does **not** edit `Frame.tsx` (ST-205 owns the keyed-focus and settle-gate fix there; see N-82).
 - Files: `screens/NeedsYou.tsx`, `index.css`, delete `screens/Cockpit.tsx`.
 - Reuse: `Statement`, `Rune`, `Moment` (`marks.tsx`), `stepFocus` (`roving.ts`, from PR 1), `Empty`, `Loading`, `Button`, `Panel`, `useAnnounce`, the band and row rules of `index.css` roles (`--rule`, hairlines; no card edge on lists), `min-h-11`, 13 px floor.
 - Brief: the DOM contract of the specs ("Conventions") is exact; each of the five verbs is a link or a button with `data-verb`; no `post`, `pilot`, `read`, `fetch` import (N-71 guard applies from PR 3 but holds now).
 
 **T-10 PR 2 render rules green, evidence, review** — `pr: 2`, wave 2, M, lead. Start after: T-9.
-- Run `npm run render` (all N rules and ST-203's; **N-83 in its four variants** at 1440 and 390, recorded in the PR body, and the three presentations of N-81 screenshotted), screenshots at 1440 and 390 in g3, g1, g2 (default, one expanded, one snoozed); **measure** the engine calls of one page load on `#/review` and `#/cockpit` before and after the provider with the `observe` hook of `api.ts` and put both in the PR body (Am-10); phase 8 review (`07_review.md` "PR 2"), hand-off list for C.3 to C.6 (route and `App.tsx` rules, `useNeeds()` is the one count source, the fixture is deleted in PR 4), `state.json`.
+- Run `npm run render` (all N rules and ST-203's; **N-83 in its four variants** at 1440 and 390, recorded in the PR body, and the five presentations of N-81 screenshotted), screenshots at 1440 and 390 in g3, g1, g2 (default, one expanded, one snoozed); **measure** the engine calls of one page load on `#/review` and `#/cockpit` before and after the provider with the `observe` hook of `api.ts` and put both in the PR body (Am-10); phase 8 review (`07_review.md` "PR 2"), hand-off list for C.3 to C.6 (route and `App.tsx` rules, `useNeeds()` is the one count source, the fixture is deleted in PR 4), `state.json`.
 
 ### PR 3: wiring to A (wave 3, S)
 
@@ -118,7 +118,7 @@ PR 1 and PR 2 contain everything that needs neither A nor B. PRs 3 and 4 are ind
 - Files: delete `src/needsFixture.ts`, the `fx` key of `route.ts`, the fixture controls and their rules (the labelled fixture is gone: every row is real); `state.json` phases closed; hand-off notes.
 - The pilot runs the S4 acceptance 1 checklist (specs N-78) on a scratch repository with the real engines; the report records what they understood and what they had to reopen (RC-M spirit, not scored).
 
-**UX review fold-in (no new task, no new PR).** AC-18 and AC-19 ride on T-5, T-5b, T-7, T-8, T-9, T-10 and T-16 as listed above. `Open` still goes to existing screens in PR 2, so N-83 proves the Needs you side of the trip; the document side (a document reopened at its old revision) is ST-204's KN-79..KN-81. `Frame.tsx` stays ST-205's (T-21).
+**UX review fold-in (no new task, no new PR).** "Residue" is B's unexplained remainder (RB-R3), read from B-X5 `lines` only; F-05 of the specs holds the open question for B. T-5/T-5b/T-7 cover `summaryReading` and `emptyView` (kind `openElsewhere`), T-8 the fixture controls for `k10`, `k11`, T-9 the five `data-presentation` values, T-10 five screenshots. AC-18 and AC-19 ride on T-5, T-5b, T-7, T-8, T-9, T-10 and T-16 as listed above. `Open` still goes to existing screens in PR 2, so N-83 proves the Needs you side of the trip; the document side (a document reopened at its old revision) is ST-204's KN-79..KN-81. `Frame.tsx` stays ST-205's (T-21).
 
 ## Dependencies and order
 
