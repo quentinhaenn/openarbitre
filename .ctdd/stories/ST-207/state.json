@@ -1,0 +1,134 @@
+{
+ "feature": "ST-207 — B.2 Interpretation: confined Ai adapter and data policy first, then decisions",
+ "started_at": "2026-12-20T00:00:00+00:00",
+ "source": "decision-diff revision 2.5 (frozen); wave 1 unit B.2 (execution.md); pilot points P-1..P-10 pending in 02_specs.md",
+ "cycle": "full",
+ "current_phase": 5,
+ "phases": {
+  "1_story": {
+   "status": "done",
+   "file": ".ctdd/stories/ST-207/01_story.md"
+  },
+  "2_specs": {
+   "status": "done",
+   "file": ".ctdd/stories/ST-207/02_specs.md",
+   "note": "47 rules (A 19, B 7, C 12, D 9); DRAFT v2 after the DA review; P-1..P-12 pending the pilot (Part A is the confinement stop)"
+  },
+  "3_archi": {
+   "status": "done",
+   "file": ".ctdd/stories/ST-207/03_archi.md"
+  },
+  "4_plan": {
+   "status": "done",
+   "file": ".ctdd/stories/ST-207/04_plan.md",
+   "zones": ".ctdd/stories/ST-207/zones.toml",
+   "note": "v2 after the DA review: wave 1 detailed T-1..T-10 in PR 1a (pr 1) and PR 1b (pr 2); call.rs change moved to T-13; wave 2 T-11..T-17 listed (pr 3, 4, 5)"
+  },
+  "5_da": {
+   "status": "to_validate",
+   "file": ".ctdd/stories/ST-207/05_da_review.md",
+   "note": "DA folded in (18 objections, all accepted, see Disposition); waiting for the pilot's sign-off of Part B (before T-1) and Part A (before T-5), P-1..P-12"
+  },
+  "6_skeleton": {
+   "status": "pending"
+  },
+  "7_implementation": {
+   "status": "pending"
+  },
+  "8_review": {
+   "status": "pending"
+  }
+ },
+ "plan": {
+  "effort": "XL: wave 1 about 1 600-2 100 lines in two PRs (1a L 700-900, 1b L-XL 900-1 200), wave 2 about three PRs of 600-900 after ST-206 PR 3b; whole story about 3 500-4 800 lines",
+  "delivery": "PR 1a pure policy, validator, record (anvil-diff); PR 1b confined ClaudeAi, probe, ALLOWED row, live check (no call.rs); wave 2 PRs 2-4: group, bases, action (+ call.rs selection); carry, revision, store; scored run",
+  "watch": "signed Part A before the adapter skeleton (data leaves the machine, fixed env, retry policy amends AC-6); T-10 paid calls (steps 3-4) need the pilot's go and may rewrite rules; any host beyond api.anthropic.com is a stop; AiError frozen, the Ai return-shape convention is named in stop 1; follow-up PR for the shared run_group helper"
+ },
+ "tasks": {
+  "T-1": {
+   "status": "todo",
+   "note": "skeleton, zones, fixtures (S, no coder)",
+   "pr": 1
+  },
+  "T-2": {
+   "status": "todo",
+   "note": "request builder and data policy: deny-list, paths, kinds, caps (Full, Sonnet)",
+   "pr": 1
+  },
+  "T-3": {
+   "status": "todo",
+   "note": "schema, validator V2-V12, floor, injection at validator level (Full, Sonnet)",
+   "pr": 1
+  },
+  "T-4": {
+   "status": "todo",
+   "note": "run record, outcome mapping, close PR 1a (Full, Sonnet)",
+   "pr": 1
+  },
+  "T-5": {
+   "status": "todo",
+   "note": "argv literal, system prompt, env allow-list, binary resolution; after signed Part A (Full, Sonnet)",
+   "pr": 2
+  },
+  "T-6": {
+   "status": "todo",
+   "note": "cwd, stdin, caps, process group kill (Full, Sonnet)",
+   "pr": 2
+  },
+  "T-7": {
+   "status": "todo",
+   "note": "envelope by subtype, retry on connection failure only, total budget, version read, model_id, obeying fakes (Full, Sonnet, XL)",
+   "pr": 2
+  },
+  "T-8": {
+   "status": "todo",
+   "note": "probe (self sandbox refusal), ALLOWED row, Observer tests; no call.rs (Gen, Sonnet, M)",
+   "pr": 2
+  },
+  "T-9": {
+   "status": "todo",
+   "note": "ai_live.rs (four steps) written, contract doc, follow-up PR opened, close PR 1b (M)",
+   "pr": 2
+  },
+  "T-10": {
+   "status": "todo",
+   "note": "live check: steps 1-2 free, steps 3-4 paid with the pilot's go; saves envelope fixture; settles every unverified item",
+   "pr": 2
+  },
+  "T-11": {
+   "status": "todo",
+   "note": "wave 2: grouping from recorded answers (AC-10), plain-text rendering (RG-47), after ST-206 PR 3b",
+   "pr": 3
+  },
+  "T-12": {
+   "status": "todo",
+   "note": "wave 2: bases, support, RB-E6, RB-D5 (AC-11)",
+   "pr": 3
+  },
+  "T-13": {
+   "status": "todo",
+   "note": "wave 2: diff.interpret, authorization, settings, pilot-only, plus the call.rs ai_for_in / AI_ACTIONS / sandbox entry moved from wave 1 (AC-8)",
+   "pr": 3
+  },
+  "T-14": {
+   "status": "todo",
+   "note": "wave 2: carry-over (AC-12)",
+   "pr": 4
+  },
+  "T-15": {
+   "status": "todo",
+   "note": "wave 2: evidence revision, context_revision (AC-13)",
+   "pr": 4
+  },
+  "T-16": {
+   "status": "todo",
+   "note": "wave 2: report store, run record store, purge",
+   "pr": 4
+  },
+  "T-17": {
+   "status": "todo",
+   "note": "wave 2: scored run, thresholds file first (AC-14)",
+   "pr": 5
+  }
+ }
+}
