@@ -10,10 +10,19 @@ pub struct F476 {
     pub heads: [String; 3],
 }
 
+thread_local! {
+    static AMBIENT: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// Hermetic `git` (no inherited `GIT_*`, no system/global config) plus `envs`; trimmed stdout.
 pub fn git_env(dir: &Path, args: &[&str], envs: &[(&str, &str)]) -> String {
     let mut c = Command::new("git");
     c.current_dir(dir).args(args);
+    AMBIENT.with(|a| {
+        for (k, v) in a.borrow().iter() {
+            c.env(k, v);
+        }
+    });
     for (k, _) in std::env::vars_os() {
         if k.to_string_lossy().starts_with("GIT_") {
             c.env_remove(k);
@@ -64,7 +73,19 @@ pub fn build(tag: &str) -> F476 {
 }
 
 /// `ambient` is applied to the generator's git runs before the sanitisation.
-pub fn build_ambient(tag: &str, _ambient: &[(&str, &str)]) -> F476 {
+pub fn build_ambient(tag: &str, ambient: &[(&str, &str)]) -> F476 {
+    AMBIENT.with(|a| {
+        *a.borrow_mut() = ambient
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+    });
+    let f = build_inner(tag);
+    AMBIENT.with(|a| a.borrow_mut().clear());
+    f
+}
+
+fn build_inner(tag: &str) -> F476 {
     // Sanitisation wins over ambient `GIT_*` by design (ST-200 AC-11): ambient is dropped.
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     if let Err(e) = require_commits(&root, &[BASE, H1]) {

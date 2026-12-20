@@ -36,7 +36,12 @@ B's segmentation must be tested on a real change with a repository whose Git con
 
 All `git` runs of the tests go through the hermetic helper. "Literal" values come from `expected.json` (AC-8), read by one small `"key": value` line extractor in the test file; the tests do not repeat them.
 
-- AC-1 `require_commits` on a repository that lacks `87f4fefe…` or `2ee6b939…` (a fresh `git init` stands in for a shallow clone) returns an `Err` of one line that contains the missing sha and `git fetch --unshallow --tags`; `build` panics with it before cloning. On a full clone `build` takes under 2 seconds.
+- AC-1 `require_commits` on a repository that lacks `87f4fefe…` or `2ee6b939…` (a fresh `git init` stands in for a shallow clone) returns an `Err` of one line that contains the missing sha and `git fetch --unshallow --tags`; `build` panics with it before cloning. On a full clone `build` takes under 10 seconds with the crate's parallel tests (about 1 second alone).
+
+**Known limits (accepted, T-3):**
+- F-2: `diff.algorithm` and `diff.renames` in the hostile config are overridden by the pinned command; only `interHunkContext` and `noprefix` are exercised.
+- F-3: a shallow clone cannot be simulated, so skipping `require_commits` inside `build` is invisible (AC-1 tests `require_commits` alone).
+
 - AC-2 `forge.json` holds `number` 476, `state` `open`, `base` `main`, `head_ref` `pr-476`, `title` `Faster test runs: check 5 per module, cargo nextest` (byte-equal to the PR #476 title, compared with a literal) and `head` equal to `heads[0]` of `expected.json` (`2ee6b93981c80a9d87817f3c5d152ca08e4f4325`). In the scratch repository `main` is `87f4fefef4d40fc95d3ce39610c9751837784e3d`, `pr-476` is `h1` at first, and the repository has no remote.
 - AC-3 `git diff --numstat main h1` in the scratch repository gives exactly: `6 0 .config/nextest.toml`, `2 2 AGENTS.md`, `2 2 Makefile`, `4 8 crates/cli/tests/conformance.rs`, `3 10 crates/cli/tests/support/conformance.rs`: 5 files, 17 added, 22 removed, 39 changed lines.
 - AC-4 The pinned B command on `main..h1` gives 8 hunks (1, 2, 2, 1, 2 per file in the order of AC-3), with the plain configuration and with the hostile one, and its output matches the literal lists of `expected.json`: the five `diff --git a/<path> b/<path>` lines and the eight hunk headers, the `@@ -a,b +c,d @@` part only (the trailing function-name text depends on configuration and is not pinned): `@@ -0,0 +1,6 @@`, `@@ -44 +44 @@`, `@@ -55 +55 @@`, `@@ -2 +2 @@`, `@@ -6 +6 @@`, `@@ -353,8 +353,4 @@`, `@@ -68,2 +68,2 @@`, `@@ -71,8 +71 @@` (this pins context 0 and the explicit `a/` `b/` prefixes; see the known limit).
