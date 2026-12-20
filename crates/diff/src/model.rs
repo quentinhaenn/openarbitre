@@ -43,6 +43,8 @@ pub struct Block {
     pub old_path: Option<String>,
     pub old: Option<Range>,
     pub new: Option<Range>,
+    /// `A` of `-A,0`: the anchor line when the block has no old side (RG-18).
+    pub after: u32,
     pub symbols: Symbols,
     pub fragments: Vec<Fragment>,
     /// B.2 field, opaque here.

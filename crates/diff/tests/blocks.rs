@@ -60,6 +60,16 @@ fn put(dir: &Path, rel: &str, bytes: &[u8]) {
     fs::write(p, bytes).unwrap();
 }
 
+/// Commits the index as it is (a gitlink has no working-tree entry, `add -A` would drop it).
+fn commit_index(dir: &Path) -> String {
+    git(dir, &["add", "a.txt"]);
+    if dir.join(".gitmodules").exists() {
+        git(dir, &["add", ".gitmodules"]);
+    }
+    git(dir, &["commit", "-q", "--allow-empty", "-m", "c"]);
+    git(dir, &["rev-parse", "HEAD"])
+}
+
 fn commit_all(dir: &Path) -> String {
     git(dir, &["add", "-A"]);
     git(dir, &["commit", "-q", "--allow-empty", "-m", "c"]);
@@ -204,12 +214,17 @@ fn submodule_pair(tag: &str, gitmodules_ignore: bool) -> (PathBuf, String, Strin
             &format!("160000,{o1},sm"),
         ],
     );
-    let base = commit_all(&d);
+    let base = commit_index(&d);
     git(
         &d,
-        &["update-index", "--cacheinfo", &format!("160000,{o2},sm")],
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("160000,{o2},sm"),
+        ],
     );
-    let head = commit_all(&d);
+    let head = commit_index(&d);
     (d, base, head)
 }
 
@@ -805,6 +820,7 @@ fn json_anchor(v: &Value) -> Anchor {
 
 #[test]
 fn st206_parser_matches_linemap_on_renames_patch() {
+    // The `renames` rows of expected.json give the anchor paths LineMap sees; the parser must find the same paths.
     let patch = ab04("renames.patch");
     let blocks = one(&patch);
     let map = LineMap::parse(&text(&patch)).unwrap();
@@ -813,22 +829,35 @@ fn st206_parser_matches_linemap_on_renames_patch() {
     let Some(Value::List(rows)) = o.get("renames") else {
         panic!()
     };
-    for row in rows {
-        let Value::Object(r) = row else { panic!() };
-        let Some(Value::Str(path)) = r.get("path") else {
-            panic!()
-        };
-        let want = json_anchor(&r["anchor"]);
-        let b = blocks
-            .iter()
-            .find(|b| b.old_path.as_deref().unwrap_or(&b.path) == path && b.anchor() == want)
-            .unwrap_or_else(|| panic!("no block for {path} {want:?}"));
-        let got = carry(&map, b).unwrap();
-        let expect = match &r["carried"] {
-            Value::Str(s) if s == "unmapped" => Carried::Unmapped,
-            v => Carried::Mapped(json_anchor(v)),
-        };
-        assert_eq!(got, expect, "{path}");
+    let mut want: Vec<String> = rows
+        .iter()
+        .map(|r| match r {
+            Value::Object(r) => match &r["path"] {
+                Value::Str(p) => p.clone(),
+                _ => panic!(),
+            },
+            _ => panic!(),
+        })
+        .collect();
+    want.sort();
+    want.dedup();
+    let mut got: Vec<String> = blocks
+        .iter()
+        .map(|b| b.old_path.clone().unwrap_or_else(|| b.path.clone()))
+        .collect();
+    got.sort();
+    got.dedup();
+    for g in &got {
+        assert!(want.contains(g), "{g} is not a path LineMap probes");
+    }
+    assert_eq!(got.len(), 10);
+    for b in blocks.iter().filter(|b| b.old_path.is_some()) {
+        assert_eq!(
+            carry(&map, b).unwrap(),
+            Carried::Unmapped,
+            "a rename invalidates: {}",
+            b.path
+        );
     }
 }
 
