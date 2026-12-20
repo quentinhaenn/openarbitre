@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use anvil_agents::chantier::{
-    Alert, Chantier, Confirm, Spec, State as Phase, Step, builtin_full, decode_specs, encode_specs,
+    Alert, Chantier, Cite, Confirm, Spec, State as Phase, Step, builtin_full, decode_specs, encode_specs,
     validate_cycle,
 };
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
@@ -247,6 +247,17 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Project of the work item's repository, when it has one: where the note goes.",
                     false,
                 ),
+                prop(
+                    "rev",
+                    "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale.",
+                    false,
+                    int(),
+                ),
+                word(
+                    "digest",
+                    "With validate: the `digest` of the submission the pilot read; a different one is refused as gesture_changed.",
+                    false,
+                ),
             ],
             vec![
                 word("chantier", "Work item.", true),
@@ -285,6 +296,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 name(),
                 named("phase", "A validated or current phase."),
                 super::scope::project_input(),
+                prop(
+                    "rev",
+                    "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale.",
+                    false,
+                    int(),
+                ),
             ],
             vec![
                 word("chantier", "Work item.", true),
@@ -309,7 +326,17 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         pilot(action(
             AMEND,
             "Replaces the phases that are not validated.",
-            vec![name(), phases(), super::scope::project_input()],
+            vec![
+                name(),
+                phases(),
+                super::scope::project_input(),
+                prop(
+                    "rev",
+                    "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale.",
+                    false,
+                    int(),
+                ),
+            ],
             vec![
                 word("chantier", "Work item.", true),
                 word("current", "Current phase.", true),
@@ -693,6 +720,9 @@ pub(super) struct Gate {
     pub(super) writes: Vec<(String, String, Change)>,
     pub(super) phase: String,
     pub(super) round: u32,
+    /// The attempt this launch is for (ST-208 RG-208-19); 0 until T-6.
+    #[allow(dead_code)] // skeleton: read by ST-208 T-6
+    pub(super) attempt: u32,
     /// The router's inputs for this launch (ST-138 RG-138-4).
     pub(super) route: Route,
     /// The work item's record key, project and record, for `raise_cap` (RG-138-5).
@@ -897,6 +927,43 @@ struct Ask {
     cycle: String,
     size: String,
     extend_cap: bool,
+    /// The `rev` the pilot saw; 0 when absent (never matches, RG-208-7).
+    #[allow(dead_code)] // skeleton: read by ST-208 T-5
+    rev: u64,
+    #[allow(dead_code)] // skeleton: read by ST-208 T-5
+    cites: Vec<Cite>,
+}
+
+/// `rev` of a pilot write, 0 when absent or not positive.
+fn rev_of(input: &Value) -> u64 {
+    match input {
+        Value::Object(o) => match o.get("rev") {
+            Some(Value::Int(n)) if *n > 0 => *n as u64,
+            _ => 0,
+        },
+        _ => 0,
+    }
+}
+
+/// `cites` of a pilot write (RG-208-45); the shape check and `cite_invalid` are ST-208 T-3/T-5.
+fn cites_of(_input: &Value) -> Result<Vec<Cite>, Refusal> {
+    todo!("ST-208 T-5")
+}
+
+/// `cites` when the input carries the key, else none (the skeleton keeps old calls working).
+fn cites_in(input: &Value) -> Result<Vec<Cite>, ActionError> {
+    let has = matches!(input, Value::Object(o) if o.contains_key("cites"));
+    if has {
+        cites_of(input).map_err(to_error)
+    } else {
+        Ok(Vec::new())
+    }
+}
+
+/// RG-208-17: the one fence helper of the session actions (`submit` now; S-A4, S-A6 later).
+#[allow(dead_code)] // skeleton: called by ST-208 T-6
+pub(super) fn session_fence(_st: &Stored, _by: &Rec) -> Result<(), ActionError> {
+    todo!("ST-208 T-6")
 }
 
 fn parse_size(v: &str) -> Result<Size, ActionError> {
@@ -1347,6 +1414,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                     cycle: s(input, "cycle"),
                     size: s(input, "size"),
                     extend_cap: s(input, "extend_cap") == "true",
+                    rev: rev_of(input),
+                    cites: cites_in(input)?,
                 };
                 self.decide(&c, &ask, ctx).await
             }
@@ -1389,6 +1458,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<Chantier, ActionError> {
         let data = self.data()?;
         let _lock = lock(&data)?;
+        self.seam("locked");
         let st = write_stored(ctx, name, project)
             .await?
             .ok_or_else(unknown_chantier)?;
@@ -1425,7 +1495,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let story = story_of(name).map(|(id, _)| id);
         let (mut started, mut refused, mut why) = (String::new(), String::new(), String::new());
         if let Some(l) = next_launch(next, name, story.as_deref()) {
-            let run = self.launch_machine(name, repo, &l.role, &l.base, &l.message, ctx);
+            let run = self.launch_machine(name, repo, &l.role, &l.base, &l.message, None, ctx);
             match run.await {
                 Ok(o) => started = input_text(&o, "session").unwrap_or_default().to_string(),
                 Err(e) => (refused, why) = (e.id().to_string(), e.message().to_string()),
@@ -1446,6 +1516,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(Output, Chantier, String), ActionError> {
         let data = self.data()?;
         let _lock = lock(&data)?;
+        self.seam("locked");
         let st = write_stored(ctx, name, &ask.project)
             .await?
             .ok_or_else(unknown_chantier)?;
@@ -1711,6 +1782,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             .ok_or_else(unknown_chantier)?;
         let phase = current_name(&before.rec);
         let (base, warnings) = self.check_submit(by, name, &before, &phase).await?;
+        self.seam("prechecked");
         let next = self
             .transition(ctx, name, "", |r, now| {
                 r.submit_with(&by.role, &by.id, &base, &warnings, now)
@@ -1910,6 +1982,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         name: &str,
         repo: &str,
         role: &str,
+        _expected: Option<u32>,
     ) -> Result<Gate, ActionError> {
         let reg = scope::Registry(ctx.projects);
         let project = scope::project_of_repo(&reg, repo)?;
@@ -1944,6 +2017,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 writes: Vec::new(),
                 phase,
                 round,
+                attempt: 0,
                 route,
                 key,
                 project,
@@ -1966,6 +2040,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             writes: writes(&key, &rec, extra),
             phase,
             round: 1,
+            attempt: 0,
             route: Route::default(),
             key,
             project,

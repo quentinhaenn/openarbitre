@@ -156,7 +156,7 @@ impl W {
     /// The first launch of `chantier` in `role`: the gate, then the record it returns.
     fn open(&self, chantier: &str, role: &str) {
         let (agents, ctx) = (self.agents(), self.ctx());
-        let writes = block_on(agents.launch_gate(&ctx, chantier, "/w", role))
+        let writes = block_on(agents.launch_gate(&ctx, chantier, "/w", role, None))
             .unwrap()
             .unwrap();
         block_on(ctx.store.apply(&writes.writes)).unwrap().unwrap();

@@ -87,6 +87,10 @@ pub struct Agents<R> {
     docker: Box<dyn Docker>,
     /// The data directory when it is not the store's (tests); else derived from the store path.
     data: Option<std::path::PathBuf>,
+    /// Test seam (ST-208 T-5, T-6): called with a label at the two points where a competing
+    /// event may land, so a test orders it without threads.
+    #[cfg(test)]
+    seam: std::cell::RefCell<Option<Box<dyn FnMut(&str)>>>,
 }
 
 impl<R> Agents<R> {
@@ -99,7 +103,27 @@ impl<R> Agents<R> {
             forge: Box::new(forge),
             docker: Box::new(CliDocker::new()),
             data: None,
+            #[cfg(test)]
+            seam: std::cell::RefCell::new(None),
         }
+    }
+
+    /// Runs the test seam, if one is set: `locked` (a pilot event holds the lock, before it
+    /// reads the record) or `prechecked` (a submit finished its prechecks, before the transition).
+    #[cfg(test)]
+    pub(super) fn seam(&self, at: &str) {
+        if let Some(f) = self.seam.borrow_mut().as_mut() {
+            f(at);
+        }
+    }
+
+    #[cfg(not(test))]
+    #[inline(always)]
+    pub(super) fn seam(&self, _at: &str) {}
+
+    #[cfg(test)]
+    pub(super) fn set_seam(&self, f: impl FnMut(&str) + 'static) {
+        *self.seam.borrow_mut() = Some(Box::new(f));
     }
 
     #[cfg(test)]

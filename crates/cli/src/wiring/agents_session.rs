@@ -336,6 +336,9 @@ pub(super) struct Rec {
     /// Launch key with `chantier` (ST-76 RG-76-6); empty and 0 before ST-76.
     pub(super) phase: String,
     pub(super) round: u32,
+    /// The attempt this session was launched for (ST-208 RG-208-18); `None` when absent.
+    #[allow(dead_code)] // skeleton: read by ST-208 T-6
+    pub(super) attempt: Option<u32>,
     /// `pilot` when the pilot stopped it by hand, `agent` when a session did, else empty (RG-138-4).
     #[allow(dead_code)] // skeleton: read by ST-138 T-4
     pub(super) stopped_by: String,
@@ -404,6 +407,7 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             released: t("released") == "1",
             phase: t("phase"),
             round: t("round").parse().unwrap_or(0),
+            attempt: t("attempt").parse().ok(),
             stopped_by: t("stopped_by"),
             card: t("card"),
             tier: t("tier"),
@@ -643,6 +647,8 @@ struct Start {
     machine: bool,
     /// `(key, project)` of a setup launch (ST-78): no gate, no cap, `setup` stamped on the record.
     setup: Option<(String, String)>,
+    /// The attempt a driver was told (ST-208 RG-208-19), `None` for a hand launch.
+    expected: Option<u32>,
 }
 
 fn start_of(input: &Value) -> Start {
@@ -659,6 +665,7 @@ fn start_of(input: &Value) -> Start {
         orchestrates: String::new(),
         machine: false,
         setup: None,
+        expected: None,
     }
 }
 
@@ -882,6 +889,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         role: &str,
         base: &str,
         prompt: &str,
+        expected: Option<u32>,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let ask = Start {
@@ -891,6 +899,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             base: base.into(),
             prompt: prompt.into(),
             machine: true,
+            expected,
             ..start_of(&Value::Object(Default::default()))
         };
         self.launch_of(ask, ctx).await
@@ -1104,7 +1113,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             (Vec::new(), Vec::new())
         } else if ask.orchestrates.is_empty() {
             let gate = self
-                .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role)
+                .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role, ask.expected)
                 .await?;
             let reg = scope::Registry(ctx.projects);
             let live = all

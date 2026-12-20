@@ -207,9 +207,36 @@ impl Fx {
         args: Value,
     ) -> Result<Value, ActionError> {
         repos_of(&args, &mut self.seen.borrow_mut());
+        let args = self.with_rev(caller, name, args);
         let ctx = self.ctx(caller);
         let run: LocalBoxFuture<'_, _> = self.agents.execute(name, args, &ctx);
         block_on(run).expect("ready")
+    }
+
+    /// A pilot write that sends no `rev` gets the record's current one (ST-208 RG-208-50: the UI
+    /// reads it with `show`); tests of a stale or missing `rev` pass their own.
+    fn with_rev(&self, caller: Option<&str>, name: &str, args: Value) -> Value {
+        const PILOT: [&str; 6] = [
+            "agents.chantier.decide",
+            "agents.chantier.reopen",
+            "agents.chantier.amend",
+            "agents.chantier.end",
+            "agents.chantier.abandon",
+            "agents.chantier.review",
+        ];
+        let Value::Object(mut o) = args else {
+            return args;
+        };
+        let pilot_call = caller.is_none() && PILOT.contains(&name);
+        if pilot_call && !o.contains_key("rev") {
+            let c = txt(&Value::Object(o.clone()), "chantier");
+            let ctx = self.ctx(None);
+            let st = block_on(load(&ctx.store, &self.at("chantier", &c)));
+            if let Ok(Ok(Some(st))) = st {
+                o.insert("rev".into(), Value::Int(st.rec.history.len() as i64));
+            }
+        }
+        Value::Object(o)
     }
 
     pub fn run(
@@ -224,7 +251,7 @@ impl Fx {
     /// The first launch of `c` in `role`: the gate, then the writes it returns.
     pub fn open(&self, c: &str, role: &str) -> Result<(), ActionError> {
         let ctx = self.ctx(None);
-        let w = block_on(self.agents.launch_gate(&ctx, c, "/r", role))
+        let w = block_on(self.agents.launch_gate(&ctx, c, "/r", role, None))
             .expect("ready")?
             .writes;
         block_on(ctx.store.apply(&w))
@@ -1228,7 +1255,7 @@ impl Fx {
     /// `(phase, round)` the gate gives a launch of `role`, `("", 0)` when refused.
     fn keyed_gate(&self, c: &str, role: &str) -> (String, u32) {
         let ctx = self.ctx(None);
-        match block_on(self.agents.launch_gate(&ctx, c, "/r", role)).unwrap() {
+        match block_on(self.agents.launch_gate(&ctx, c, "/r", role, None)).unwrap() {
             Ok(g) => (g.phase, g.round),
             Err(_) => (String::new(), 0),
         }
@@ -2044,6 +2071,7 @@ fn entry(kind: &str, phase: &str, by: &str) -> anvil_agents::chantier::Entry {
         note: String::new(),
         base: String::new(),
         warnings: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -2279,7 +2307,7 @@ const GEN_X: &str = "Gen = [\"crates/a/src/x.rs\"]\n";
 fn the_first_launch_of_a_work_item_has_the_default_route() {
     let f = fx_builtin("route-first");
     let ctx = f.ctx(None);
-    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "story-writer"))
+    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "story-writer", None))
         .unwrap()
         .unwrap();
     assert_eq!(gate.route, Route::default());
@@ -2290,7 +2318,7 @@ fn zone_exists_only_from_the_validated_sheet() {
     let f = fx_builtin("route-zone-none");
     f.open("st-9", "planner").unwrap();
     let ctx = f.ctx(None);
-    let gate = block_on(f.agents.launch_gate(&ctx, "st-9", "/r", "planner"))
+    let gate = block_on(f.agents.launch_gate(&ctx, "st-9", "/r", "planner", None))
         .unwrap()
         .unwrap();
     assert_eq!(gate.route.zone, None);
@@ -2298,7 +2326,7 @@ fn zone_exists_only_from_the_validated_sheet() {
         let f = fx_builtin(&format!("route-zone-{tag}"));
         f.coded(zones, false, false, &ROOT_FILES);
         let ctx = f.ctx(None);
-        let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur"))
+        let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur", None))
             .unwrap()
             .unwrap()
             .route;
@@ -2311,7 +2339,7 @@ fn a_work_item_not_named_after_a_story_gets_no_zone() {
     let f = fx_builtin("route-nostory");
     f.open("c", "planner").unwrap();
     let ctx = f.ctx(None);
-    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "planner"))
+    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "planner", None))
         .unwrap()
         .unwrap();
     assert_eq!(gate.route, Route::default());
@@ -2327,7 +2355,7 @@ fn has_skeleton_follows_the_lock_at_the_validated_skeleton_base() {
         let f = fx_builtin(&format!("route-lock-{full}-{lock}"));
         f.coded(GEN_X, full, lock, &ROOT_FILES);
         let ctx = f.ctx(None);
-        let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur"))
+        let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur", None))
             .unwrap()
             .unwrap()
             .route;
@@ -2341,7 +2369,7 @@ fn route_counts_failed_passes_over_the_work_item() {
     f.coded(GEN_X, true, true, &ROOT_FILES);
     f.fail(1, 2);
     let ctx = f.ctx(None);
-    let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur"))
+    let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur", None))
         .unwrap()
         .unwrap()
         .route;
@@ -2355,7 +2383,7 @@ fn a_caller_in_another_crate_gives_fan_in_one() {
     f.coded(GEN_X, true, true, &files);
     let ctx = f.ctx(None);
     let gate = |role: &str| {
-        block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), role))
+        block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), role, None))
             .unwrap()
             .unwrap()
             .route
@@ -2364,7 +2392,7 @@ fn a_caller_in_another_crate_gives_fan_in_one() {
     let g = fx_builtin("route-fanin-0");
     g.coded(GEN_X, true, true, &ROOT_FILES);
     let ctx = g.ctx(None);
-    let route = block_on(g.agents.launch_gate(&ctx, "st-9", &g.root(), "codeur"))
+    let route = block_on(g.agents.launch_gate(&ctx, "st-9", &g.root(), "codeur", None))
         .unwrap()
         .unwrap()
         .route;
@@ -2895,7 +2923,7 @@ impl Fx {
         let (root, ctx) = (self.root(), self.ctx(None));
         let run = self
             .agents
-            .launch_machine("st-9", &root, "codeur", base, MSG, &ctx);
+            .launch_machine("st-9", &root, "codeur", base, MSG, None, &ctx);
         block_on(run).expect("ready")
     }
 
@@ -3019,7 +3047,7 @@ fn a_reviewer_launch_has_no_pack() {
     let msg = "Work item st-9, phase review, round 1, role reviewer.\n";
     let run = f
         .agents
-        .launch_machine("st-9", &root, "reviewer", &base, msg, &ctx);
+        .launch_machine("st-9", &root, "reviewer", &base, msg, None, &ctx);
     block_on(run).expect("ready").unwrap();
     // no pack, but the reviewer card writes memory (RG-192-12): lead, message, memory line
     assert_eq!(
