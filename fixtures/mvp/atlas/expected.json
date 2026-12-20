@@ -1,0 +1,220 @@
+{
+  "b0": {
+    "sha": "b41400e5d9cf641ea953fbb70ed96ce2256d8e8e",
+    "branch": "main",
+    "parents": [],
+    "tree": [
+      "Cargo.toml",
+      "laws/sharing.law",
+      "laws/sharing.spec",
+      "src/lib.rs",
+      "src/share.rs",
+      "tests/expiry.rs"
+    ],
+    "share_rs": {
+      "can_share_fn": 41,
+      "lock": 42,
+      "is_admin": 43,
+      "dup_of_lock": 46,
+      "may_share_auth": 51
+    }
+  },
+  "main_head": {
+    "sha": "13fc454d81cb5171a47074612096d23d96cfdcbb",
+    "branch": "main",
+    "parents": [
+      "b0"
+    ],
+    "diff_base": "b0",
+    "files": [
+      "src/api.rs",
+      "src/lib.rs"
+    ]
+  },
+  "s1": {
+    "h1": {
+      "sha": "0222bf8c81e318cb38127ba9f09c81cc20899185",
+      "branch": "atlas/at-12-grace",
+      "parents": [
+        "b0"
+      ],
+      "diff_base": "b0",
+      "files": [
+        "src/share.rs",
+        "tests/grace.rs"
+      ]
+    },
+    "h2": {
+      "sha": "6d96901e8d32b7131b2530cc25f978d72ce33472",
+      "branch": "atlas/at-12-grace",
+      "parents": [
+        "s1.h1",
+        "main_head"
+      ],
+      "diff_base": "s1.h1",
+      "files": [
+        "src/api.rs",
+        "src/lib.rs"
+      ]
+    }
+  },
+  "prs": {
+    "33_one": {
+      "number": 33,
+      "title": "Share access: admin check relaxed",
+      "branch": "atlas/at-33-one-hunk",
+      "base": "b0",
+      "heads": [
+        {
+          "name": "h1",
+          "sha": "5a0f562664ab48eaa42ed85563980a26547154df",
+          "branch": "atlas/at-33-one-hunk",
+          "parents": [
+            "b0"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 1,
+          "changed_lines": [
+            42,
+            43
+          ]
+        },
+        {
+          "name": "h2",
+          "sha": "90a7bc7df1ea9b3f5f908d7ebaf221793cb22ef8",
+          "branch": "atlas/at-33-one-hunk",
+          "parents": [
+            "33_one.h1"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 1,
+          "changed_lines": [
+            42
+          ]
+        },
+        {
+          "name": "h3",
+          "sha": "15b1f6ea2a035bea3a08e48999214c66f9936f82",
+          "branch": "atlas/at-33-one-hunk",
+          "parents": [
+            "33_one.h2"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "docs/access-notes.md"
+          ],
+          "hunks": 0,
+          "changed_lines": []
+        },
+        {
+          "name": "h2_moved",
+          "sha": "0719b4e6e2346b07fa9fa8c87eeadf462b3f81fc",
+          "branch": null,
+          "parents": [
+            "33_one.h1"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 1,
+          "changed_lines": [
+            46
+          ]
+        }
+      ]
+    },
+    "33_two": {
+      "number": 33,
+      "title": "Share access: admin check relaxed",
+      "branch": "atlas/at-33-two-hunks",
+      "base": "b0",
+      "heads": [
+        {
+          "name": "h1",
+          "sha": "5d3317e69e0fd0d0c6032c3a68fef669a195b575",
+          "branch": "atlas/at-33-two-hunks",
+          "parents": [
+            "b0"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 2,
+          "changed_lines": [
+            42,
+            51
+          ]
+        },
+        {
+          "name": "h2",
+          "sha": "adaea3e213b56947af66c2af18a2e0224b1986b9",
+          "branch": "atlas/at-33-two-hunks",
+          "parents": [
+            "33_two.h1"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 2,
+          "changed_lines": [
+            42,
+            51
+          ]
+        },
+        {
+          "name": "h3",
+          "sha": "8aa158eed255d8ed8df4b1c2924168933b02be2e",
+          "branch": "atlas/at-33-two-hunks",
+          "parents": [
+            "33_two.h2"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 1,
+          "changed_lines": [
+            42
+          ]
+        }
+      ]
+    },
+    "37": {
+      "number": 37,
+      "title": "Fix typo in README",
+      "branch": "fix-readme-typo",
+      "base": "main_head",
+      "heads": [
+        {
+          "name": "h1",
+          "sha": "0838025c8dc4fb9baee1c3127e922e7ea43938f5",
+          "branch": "fix-readme-typo",
+          "parents": [
+            "main_head"
+          ],
+          "diff_base": "main_head",
+          "files": [
+            "README.md"
+          ]
+        }
+      ]
+    }
+  },
+  "proposed_law": {
+    "line": 12,
+    "cols": [
+      55,
+      69
+    ],
+    "text": "link.grace_ends"
+  }
+}
