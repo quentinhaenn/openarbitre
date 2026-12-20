@@ -21,8 +21,8 @@ Ask Anvil, Agenda and load, automatic diagrams and relations, and a drawn global
 
 ## Before launch (pilot, not a story)
 
-1. Answer the short list below (P-1, P-5, P-6).
-2. The pilot decides the owner of the repository read K-3 (XR-17; proposed: B, in B.1), needed for S5. Every other contract is defined in A 3.4 and B 2.4, on `main`, or deferred by name ([08](08-contracts.md)).
+1. P-1 and P-5 are decided (see Pilot validation); P-6 stays a hypothesis.
+2. K-3, the repository read needed for S5, is owned by B in B.1 (XR-17, B 2.5). Every other contract is defined in A 3.4 and B 2.4, on `main`, or deferred by name ([08](08-contracts.md)).
 3. Optional, recommended: one 30-minute session on G's scenarios (C-X01 to C-X10 and the Knowledge path) to settle C-AR-3. It is not scored.
 
 ## Stories
@@ -102,8 +102,8 @@ Ask Anvil, Agenda and load, automatic diagrams and relations, and a drawn global
 | **Components** | `markdown.ts` extended; `screens/Knowledge.tsx` reworked into the G frame; new `docs.ts` (pure: list, title and heading index, link resolution) |
 | **Requirements** | RC-K1–K7 |
 | **Indicative tasks** | T-1 red tests: Markdown tables, links and images on three real files (an ST-04 spec, a decision record, `kg-model.md`); link resolution to rule, story and document; search scope; superseded record. T-2 the place on `kg.*` and phase documents. T-3 Documents, Decisions, Diagrams on K-3 when it lands, labelled fixtures before. |
-| **Depends on** | C.1; K-1 (existing, unchanged); K-3 `repo.files`, `repo.file` for documents beyond phase documents (proposed B.1, pilot to decide, XR-17); A-X2 after S-A4 (ST-197 moves the same documents into the store) |
-| **Size, zone, cycle** | M; read-only UI, `Gen`, no authorization: **light cycle** if K-3 is a separate engine task owned elsewhere, otherwise full |
+| **Depends on** | C.1; K-1 (existing, unchanged); K-3 `repo.files`, `repo.file` for documents beyond phase documents (owner B, B.1, XR-17); A-X2 after S-A4 (ST-197 moves the same documents into the store) |
+| **Size, zone, cycle** | M; read-only UI, `Gen`, no authorization: **light cycle**, K-3 being B's (B.1) |
 | **Exit** | S5's acceptance: from a search, in under five steps, the pilot reaches the rule text, the decision record, the code and the tests; an unrecorded reason reads "not recorded" with the places searched; every item shows its revision; the session state diagram (`formal/session.puml`, no image) opens as its labelled source, and so does a Mermaid block of A's `cycle/04-architecture.md` (DA-C26, XR-18). |
 
 ### C.7 After the study: Ask Anvil, Agenda and load
@@ -136,11 +136,11 @@ One integrator owns `App.tsx`, `route.ts` and `pilotWrites.ts` across C stories.
 | C.3 | Verdicts, requests, merge line | B.1, B.3; A S-A1, S-A6 | Split rule: wiring in a second PR |
 | C.4 | Check and save | A S-A5 PR 1 (owner A, XR-01) | Fixtures until it lands; S1 waits for it |
 | C.5 | Lifecycle and actions | A S-A2, S-A3 | Fixtures |
-| C.6 | Documents beyond phase documents, decision records, images | K-3 (proposed B.1, **pilot to decide**, XR-17); ST-197 moving documents | Knowledge shows phase documents and the graph only; S5 steps 3, 4 and 8 cannot be rehearsed |
+| C.6 | Documents beyond phase documents, decision records, images | K-3 (owner B, B.1, XR-17); ST-197 moving documents | Knowledge shows phase documents and the graph only; S5 steps 3, 4 and 8 cannot be rehearsed |
 
 **Size.** Two L (C.1, C.3), one L with a spike and a dependency (C.4), three M (C.2, C.5, C.6). The critical path is C.1 then C.3's wiring after B.3; the riskiest story is C.4 (a new dependency and a pilot write, on S-A5 PR 1, which grew by three tasks).
 
-**Assessment.** Feasible as scoped. Since A 3.4 and B 2.4 every engine contract C consumes has an owner and a story, except the repository read K-3, whose owner the pilot decides (XR-17, proposed B.1); without K-3, S5 runs on phase documents and the graph only. The MVP keeps the generic renderer (no specialised views), diagrams as committed images or labelled sources, title search only, and no evaluator on the Bench.
+**Assessment.** Feasible as scoped. Since A 3.4 and B 2.4 every engine contract C consumes has an owner and a story; the repository read K-3 is B's, in B.1 (XR-17, B 2.5); until it lands, S5 runs on phase documents and the graph only. The MVP keeps the generic renderer (no specialised views), diagrams as committed images or labelled sources, title search only, and no evaluator on the Bench.
 
 ## Epic exit (C7 of the brief)
 
@@ -151,21 +151,25 @@ The orchestrator's common scenarios are the journeys of the exit ([scenarios](..
 - [ ] Every remaining fixture is labelled. Study-critical paths use the real engines.
 - [ ] The pilot records what they understood and what they had to reopen. That record feeds the comparison protocol and is not scored.
 
+## Pilot validation
+
+2026-12-20, pilot, on `03ea9aeb`: breakdown C.1 to C.6 approved, C.7 after the study. P-1: runes, always with a word. P-5: the new palette values, as a `palette.css` amendment after the contrast tests. P-6 stays a hypothesis for the optional 30-minute session. XR-17 decided: B owns `repo.files` and `repo.file`, in B.1 (B 2.5). XR-19 sent to A (3.5): while a correction citing the rejected decision runs, `working`, owned by the session, leads and the rejection stays a fact that still blocks the merge; `rejection_outstanding`, owned by the pilot, leads again at `to_validate` or when the session ends. RC-W9 stands as written. No implementation is launched.
+
 ## Polish is not the reference
 
 Materials, grounds, textures, ornaments and motion in the prototype are a direction, not the quality bar: they are refined during implementation and in a final polish pass. The prototype fixes the structure, the hierarchy, the interaction and the identity's rules (05).
 
 ## Arbitrations
 
-### Short list still open for the pilot
+### Short list (decided 2026-12-20)
 
 | Id | Question | Recommendation |
 |---|---|---|
-| **P-1** | Runes or the frozen icons for states (C-AR-13, a `palette.md` amendment) | Runes, always with a word; the prototype switches with `?glyphs=icons` to compare |
-| **P-5** | New palette values (C-AR-12) | Accept as a `palette.css` amendment after the contrast tests: verdigris `#4A7068` (material only), stones `#ECE5D9`, `#DDD3C3`, `#102032`, `#0A1622`, plate bronzes `#5B4426`, `#3A2B17`, `#2C2112`, terminal ground `#08121D`, and G3's leaf values `#F4EFE6` (inset) and `#D5CDC0` (leaf rule) |
-| **P-6** | Evidence opened before the verdict (C-AR-3) | Keep as a hypothesis; compare the gate with the non-blocking warning (`?gate=warn`) in the 30-minute session, then decide |
+| **P-1** | Runes or the frozen icons for states (C-AR-13, a `palette.md` amendment) | **Decided:** runes, always with a word |
+| **P-5** | New palette values (C-AR-12) | **Decided:** a `palette.css` amendment after the contrast tests: verdigris `#4A7068` (material only), stones `#ECE5D9`, `#DDD3C3`, `#102032`, `#0A1622`, plate bronzes `#5B4426`, `#3A2B17`, `#2C2112`, terminal ground `#08121D`, and G3's leaf values `#F4EFE6` (inset) and `#D5CDC0` (leaf rule) |
+| **P-6** | Evidence opened before the verdict (C-AR-3) | **Hypothesis:** compare the gate with the non-blocking warning (`?gate=warn`) in the optional 30-minute session, then decide |
 
-Closed since the consolidation: the owner of `law.check` and `law.save` (A, XR-01, RA-G11–G12, the former P-2) and requests on an unexplained line (B, XR-04, RB-L3, the former P-3). The former P-4 is now XR-17: the repository read, proposed to B in B.1, for the pilot to decide.
+Closed since the consolidation: the owner of `law.check` and `law.save` (A, XR-01, RA-G11–G12, the former P-2) and requests on an unexplained line (B, XR-04, RB-L3, the former P-3). The former P-4 became XR-17: the repository read, owned by B in B.1.
 
 ### All arbitrations
 
@@ -183,8 +187,8 @@ Closed since the consolidation: the owner of `law.check` and `law.save` (A, XR-0
 | C-AR-9 | Local measurement log on during the study | **Recommended:** yes, visible, exportable, can be turned off, descriptive only (RC-M3–M4) |
 | C-AR-10 | Read-only engine actions (`law.check`) without the presence window | **Decided:** `law.check` is read-only and has no presence (RA-G11; the catalog refuses `pilot_only` on a non-mutating action) |
 | C-AR-11 | One epic, six MVP stories, one after the study | **Recommended:** as above; C.1 may split in two light stories |
-| C-AR-12 | New palette values | **Open (P-5)**; verdigris decided as material only |
-| C-AR-13 | Runes for states | **Open (P-1)** |
+| C-AR-12 | New palette values | **Decided (P-5):** after the contrast tests; verdigris as material only |
+| C-AR-13 | Runes for states | **Decided (P-1):** runes, always with a word |
 | C-AR-14 | Ornament | **Decided:** G's rules (iron flat, vellum editorial, the seam, no texture by default); the execution is refined during implementation and the final polish |
 | C-AR-15 | Modules in the MVP | **Revised:** pull requests, terminals, talk **and Knowledge with documents and diagrams** are MVP (C.5, C.6). Ask Anvil, Agenda and load, automatic diagrams and relations, and a drawn global graph come after the study (C.7) |
 | C-AR-16 | One interaction structure and one design system | **Decided** |

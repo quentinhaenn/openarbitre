@@ -67,8 +67,8 @@ Defined by the orchestrator in `.ctdd/cadre/mvp/scenarios/` (PR #487); they are 
 
 ## Still open, and remaining disagreements
 
-- **K-3 / XR-17.** S5 needs repository files at a revision. Proposed by the orchestrator: `repo.files`, `repo.file`, owner B in B.1. The pilot decides; until then Knowledge reads phase documents and the graph only.
-- **Owner of `rejection_outstanding` during a correction (DA-C23).** A's table gives it to the pilot in every phase and ranks it above `working`; C follows it, so a PR whose correction an agent is running stays under *Yours*. No disagreement with the review, but if the pilot wants that case under *Waiting on others*, A must serve that owner: C will not infer it.
+- **K-3 / XR-17, decided.** S5 needs repository files at a revision: `repo.files`, `repo.file`, owner B in B.1 (B 2.5). Until it lands, Knowledge reads phase documents and the graph only.
+- **Owner during a correction (DA-C23), settled by XR-19 (A 3.5).** While a correction citing the rejected decision runs, A serves `working`, owned by the session, and the rejection stays a fact that still blocks the merge; `rejection_outstanding`, owned by the pilot, leads again at `to_validate` or when the session ends. RC-W9 already follows A's owner, so C is unchanged.
 - **Prototype simulations.** Its `evaluated` Bench rows, its local verdict and snooze behaviour, and its fixed contracts are simulations. They are covered by the requirements and tests above, not by a new prototype iteration.
 - C-AR-3 (grounds before the verdict) stays a hypothesis: `?gate=warn` offers the non-blocking warning to compare in the session.
 - The full text of the second pass (DA-C13 to DA-C21) was not available; the answers are from its titles.

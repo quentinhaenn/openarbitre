@@ -52,7 +52,7 @@
 |---|---|---|---|---|---|
 | K-1 Graph | `anvil.kg.search` (statements, paged), `kg.read` (hops 1–3), `kg.context-for`, `kg.lineage`, `kg.question.*` (`crates/cli/src/wiring/kg.rs`) | Knowledge | code, in the UI since ST-175; existing module, unchanged in the MVP | "No knowledge entry: showing documents that mention it" (S5-V1) | — |
 | K-2 Graph provenance | `at` and `revision` per node and the relation word per neighbour in `kg.read` (stored, `kg-model.md` §5; not exposed) | Knowledge Inspect | **deferred** (after the study, C.7) | Neighbours by hop; "time, revision and relation: not exposed yet" | — |
-| K-3 Repository files at a revision | `repo.files {repo, rev, under}` and `repo.file {repo, rev, path}` → text, or `{mime, bytes}` for a committed image under a size cap; read-only, from git objects of a declared repository, no presence; reusing `anvil_diff::checkout::tree_files` and `blob_at` (XR-17) | Knowledge (S5 steps 3, 5) | **proposed: owner B, in B.1; the pilot decides (XR-17)** | Knowledge shows phase documents (A-X2 or ST-88) and the graph; other files "not readable in Anvil yet" with their path | Pilot's decision |
+| K-3 Repository files at a revision | `repo.files {repo, rev, under}` and `repo.file {repo, rev, path}` → text, or `{mime, bytes}` for a committed image under a size cap; read-only, from git objects of a declared repository, no presence; reusing `anvil_diff::checkout::tree_files` and `blob_at` (XR-17) | Knowledge (S5 steps 3, 5) | **B: B.1 (XR-17, B 2.5)** | Knowledge shows phase documents (A-X2 or ST-88) and the graph; other files "not readable in Anvil yet" with their path | — |
 | K-4 Full-text search | Text of documents, laws, records | Knowledge search | absent | Search covers graph statements and document titles, and says so | After the MVP (no new search engine, XR-09) |
 | K-5 Story, document and decision references | `story:`, `doc:` reference kinds in the graph | Relations | absent (`refs.rs` has `sym:`, `file:`, `repo:`, `slot:`, `spec:`, `project:`) | Relations come from links written in documents, rule ids and `checks`, each labelled with its source | After the MVP |
 | K-6 Diagrams | A diagram is its source, shown labelled: a PlantUML file, or a Mermaid block in a document (A's `cycle/04-architecture.md`, `cycle/03-requirements.md`); the committed image beside it only when one exists at the same path. On `main`: **20 `.puml` sources, a PNG beside 3** (`.ctdd/cadre/ctdd-lang/ast`, `flow`, `verdict`); `formal/session.puml` has none. No renderer, no generated image (XR-10, XR-18) | Knowledge › Diagrams (S5 step 4) | through K-3 | The labelled source; the image only where it exists | Rendering after the study, by a dependency amendment if the rehearsals ask for it |
@@ -69,6 +69,4 @@
 
 ## Still open before launch
 
-1. **K-3 / XR-17** (S5): the repository read. Proposed by the orchestrator: `repo.files` and `repo.file`, owner B in B.1. **The pilot decides.**
-
-Everything else C consumes is defined in A 3.4 and B 2.4 (on `main`) or deferred by name (K-2, K-4, K-5, A-C7, B-C5).
+Nothing. K-3 (S5, the repository read) is decided: `repo.files` and `repo.file`, owner B in B.1 (XR-17, B 2.5). Everything else C consumes is defined in A 3.4 and B 2.4 (on `main`) or deferred by name (K-2, K-4, K-5, A-C7, B-C5).

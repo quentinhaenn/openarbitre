@@ -76,7 +76,7 @@
 
 ## RC-K · Knowledge and documents (MVP, four places)
 
-Knowledge answers "how does the product work and why?". It reuses what ships: the graph reads of ST-175 (`kg.*`), the phase documents of ST-88 (`agents.story.documents`), `law.status`. What does not ship is labelled as such (contracts K-1 to K-6 in [08](08-contracts.md)). **K-3 is an explicit need of S5**: reading product documents, decision records and committed images at an allowed revision. The orchestrator proposes `repo.files` and `repo.file`, owner B in B.1; the pilot decides (XR-17). Without it, Knowledge serves phase documents and the graph, and says what it cannot read.
+Knowledge answers "how does the product work and why?". It reuses what ships: the graph reads of ST-175 (`kg.*`), the phase documents of ST-88 (`agents.story.documents`), `law.status`. What does not ship is labelled as such (contracts K-1 to K-6 in [08](08-contracts.md)). **K-3 is an explicit need of S5**: reading product documents, decision records and committed images at an allowed revision. `repo.files` and `repo.file`, owner B in B.1 (XR-17, B 2.5). Until it lands, Knowledge serves phase documents and the graph, and says what it cannot read.
 
 | Id | Requirement | Checked by |
 |---|---|---|
