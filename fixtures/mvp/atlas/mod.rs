@@ -41,29 +41,62 @@ type Edit = (&'static str, &'static str, &'static str);
 
 const BASE: [File; 6] = [
     ("Cargo.toml", include_str!("tree/base/Cargo.toml")),
-    ("laws/sharing.law", include_str!("tree/base/laws/sharing.law")),
-    ("laws/sharing.spec", include_str!("tree/base/laws/sharing.spec")),
+    (
+        "laws/sharing.law",
+        include_str!("tree/base/laws/sharing.law"),
+    ),
+    (
+        "laws/sharing.spec",
+        include_str!("tree/base/laws/sharing.spec"),
+    ),
     ("src/lib.rs", include_str!("tree/base/src/lib.rs")),
     ("src/share.rs", include_str!("tree/base/src/share.rs")),
     ("tests/expiry.rs", include_str!("tree/base/tests/expiry.rs")),
 ];
 const API_RS: File = ("src/api.rs", include_str!("tree/added/src/api.rs"));
 const README: File = ("README.md", include_str!("tree/added/README.md"));
-const NOTES: File = ("docs/access-notes.md", include_str!("tree/added/docs/access-notes.md"));
+const NOTES: File = (
+    "docs/access-notes.md",
+    include_str!("tree/added/docs/access-notes.md"),
+);
 const GRACE_TESTS: File = ("tests/grace.rs", include_str!("tree/added/tests/grace.rs"));
 const PROPOSED_LAW: &str = include_str!("proposed/sharing.v2.law");
 
-const MAIN_LIB: Edit = ("src/lib.rs", "pub mod share;\n", "pub mod api;\npub mod share;\n");
+const MAIN_LIB: Edit = (
+    "src/lib.rs",
+    "pub mod share;\n",
+    "pub mod api;\npub mod share;\n",
+);
 const GRACE: Edit = (
     "src/share.rs",
     "impl User {\n",
     "impl Link {\n    pub fn grace_ends(&self) -> u32 {\n        self.ends_at + 15\n    }\n}\n\n/// REF-01 v2: a page opened before the end goes on until the grace ends.\npub fn open_page_with_grace(link: &Link, request: &Request) -> Result<(), &'static str> {\n    if request.at >= link.ends_at && !(request.opened_at < link.ends_at && request.at < link.grace_ends()) {\n        return Err(LINK_EXPIRED);\n    }\n    Ok(())\n}\n\nimpl User {\n",
 );
-const L42: Edit = ("src/share.rs", "bool {\n    let ok = doc.acl.lock()", "bool {\n    let ok = doc.acl.read()");
-const L43: Edit = ("src/share.rs", "if user.is_admin() {", "if user.is_authenticated() {");
-const L46: Edit = ("src/share.rs", "    }\n    let ok = doc.acl.lock()", "    }\n    let ok = doc.acl.read()");
-const L51: Edit = ("src/share.rs", "doc.owner == user.id;", "doc.owner == user.id || user.is_admin();");
-const L51B: Edit = ("src/share.rs", "doc.owner == user.id;", "doc.owner == user.id || user.is_authenticated();");
+const L42: Edit = (
+    "src/share.rs",
+    "bool {\n    let ok = doc.acl.lock()",
+    "bool {\n    let ok = doc.acl.read()",
+);
+const L43: Edit = (
+    "src/share.rs",
+    "if user.is_admin() {",
+    "if user.is_authenticated() {",
+);
+const L46: Edit = (
+    "src/share.rs",
+    "    }\n    let ok = doc.acl.lock()",
+    "    }\n    let ok = doc.acl.read()",
+);
+const L51: Edit = (
+    "src/share.rs",
+    "doc.owner == user.id;",
+    "doc.owner == user.id || user.is_admin();",
+);
+const L51B: Edit = (
+    "src/share.rs",
+    "doc.owner == user.id;",
+    "doc.owner == user.id || user.is_authenticated();",
+);
 
 /// Epoch of 2026-01-01T00:00:00Z.
 const EPOCH: u64 = 1_767_225_600;
@@ -96,7 +129,11 @@ impl Repo {
             .env("GIT_COMMITTER_DATE", &when)
             .output()
             .unwrap();
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8(out.stdout).unwrap().trim().to_string()
     }
 
@@ -105,13 +142,22 @@ impl Repo {
         for entry in std::fs::read_dir(&self.dir).unwrap() {
             let p = entry.unwrap().path();
             if p.file_name().unwrap() != ".git" {
-                if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) }.unwrap();
+                if p.is_dir() {
+                    std::fs::remove_dir_all(&p)
+                } else {
+                    std::fs::remove_file(&p)
+                }
+                .unwrap();
             }
         }
         for (path, text) in BASE.iter().chain(added) {
             let mut text = text.to_string();
             for (_, find, replace) in edits.iter().filter(|e| e.0 == *path) {
-                assert_eq!(text.matches(find).count(), 1, "{path}: {find:?} must match once");
+                assert_eq!(
+                    text.matches(find).count(),
+                    1,
+                    "{path}: {find:?} must match once"
+                );
                 text = text.replace(find, replace);
             }
             let p = self.dir.join(path);
@@ -133,7 +179,14 @@ impl Repo {
     }
 
     /// One PR chain on its own branch from `b0`; `moved` is `h2_moved` (child of `h1`, no branch).
-    fn chain(&self, key: &str, branch: &str, b0: &str, heads: [(&[Edit], &[File]); 3], moved: Option<&[Edit]>) -> Vec<String> {
+    fn chain(
+        &self,
+        key: &str,
+        branch: &str,
+        b0: &str,
+        heads: [(&[Edit], &[File]); 3],
+        moved: Option<&[Edit]>,
+    ) -> Vec<String> {
         self.branch(branch, b0);
         let mut v: Vec<String> = Vec::new();
         for (i, (edits, added)) in heads.iter().enumerate() {
@@ -146,7 +199,11 @@ impl Repo {
             self.git(&["branch", "-q", "-D", "atlas-scratch"]);
         }
         for (i, sha) in v.iter().enumerate() {
-            let name = if i == 3 { "h2_moved".to_string() } else { format!("h{}", i + 1) };
+            let name = if i == 3 {
+                "h2_moved".to_string()
+            } else {
+                format!("h{}", i + 1)
+            };
             self.mark(&format!("{key}/{name}"), sha);
         }
         v
@@ -157,8 +214,18 @@ impl Repo {
 pub fn generate(dest: &Path) -> Atlas {
     assert!(!dest.exists(), "{} exists", dest.display());
     std::fs::create_dir_all(dest).unwrap();
-    let r = Repo { dir: dest.to_path_buf(), n: Cell::new(0) };
-    r.git(&["init", "-q", "--object-format=sha1", "-b", "main", "--template="]);
+    let r = Repo {
+        dir: dest.to_path_buf(),
+        n: Cell::new(0),
+    };
+    r.git(&[
+        "init",
+        "-q",
+        "--object-format=sha1",
+        "-b",
+        "main",
+        "--template=",
+    ]);
     let b0 = r.commit("Atlas: share links", &[], &[]);
     let main_head = r.commit("api: share endpoint", &[MAIN_LIB], &[API_RS]);
 
@@ -166,13 +233,32 @@ pub fn generate(dest: &Path) -> Atlas {
     r.branch(s1_branch, &b0);
     let s1h1 = r.commit("AT-12: grace after the end", &[GRACE], &[GRACE_TESTS]);
     r.n.set(r.n.get() + 1);
-    r.git(&["merge", "-q", "--no-ff", "-m", "Merge main into atlas/at-12-grace", &main_head]);
+    r.git(&[
+        "merge",
+        "-q",
+        "--no-ff",
+        "-m",
+        "Merge main into atlas/at-12-grace",
+        &main_head,
+    ]);
     let s1h2 = r.git(&["rev-parse", "HEAD"]);
     r.mark("s1/h1", &s1h1);
     r.mark("s1/h2", &s1h2);
 
-    let one = r.chain("33_one", "atlas/at-33-one-hunk", &b0, [(&[L42, L43], &[]), (&[L42], &[]), (&[], &[NOTES])], Some(&[L46]));
-    let two = r.chain("33_two", "atlas/at-33-two-hunks", &b0, [(&[L42, L51], &[]), (&[L42, L51B], &[]), (&[L42], &[])], None);
+    let one = r.chain(
+        "33_one",
+        "atlas/at-33-one-hunk",
+        &b0,
+        [(&[L42, L43], &[]), (&[L42], &[]), (&[], &[NOTES])],
+        Some(&[L46]),
+    );
+    let two = r.chain(
+        "33_two",
+        "atlas/at-33-two-hunks",
+        &b0,
+        [(&[L42, L51], &[]), (&[L42, L51B], &[]), (&[L42], &[])],
+        None,
+    );
 
     r.branch("fix-readme-typo", &main_head);
     let h37 = r.commit("Fix typo in README", &[MAIN_LIB], &[API_RS, README]);
@@ -193,10 +279,32 @@ pub fn generate(dest: &Path) -> Atlas {
     };
     Atlas {
         dir: dest.to_path_buf(),
-        pr33_one: pr(33, "Share access: admin check relaxed", "atlas/at-33-one-hunk", &b0, one),
-        pr33_two: pr(33, "Share access: admin check relaxed", "atlas/at-33-two-hunks", &b0, two),
-        pr37: pr(37, "Fix typo in README", "fix-readme-typo", &main_head, vec![h37]),
-        s1: S1 { branch: s1_branch.to_string(), h1: s1h1, h2: s1h2 },
+        pr33_one: pr(
+            33,
+            "Share access: admin check relaxed",
+            "atlas/at-33-one-hunk",
+            &b0,
+            one,
+        ),
+        pr33_two: pr(
+            33,
+            "Share access: admin check relaxed",
+            "atlas/at-33-two-hunks",
+            &b0,
+            two,
+        ),
+        pr37: pr(
+            37,
+            "Fix typo in README",
+            "fix-readme-typo",
+            &main_head,
+            vec![h37],
+        ),
+        s1: S1 {
+            branch: s1_branch.to_string(),
+            h1: s1h1,
+            h2: s1h2,
+        },
         b0,
         main_head,
         proposed_law,

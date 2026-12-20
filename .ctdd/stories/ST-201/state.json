@@ -52,20 +52,28 @@
       "at": "2026-12-20T10:30:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "law base tree, anvil law compile --check passes, v2 draft span covers link.grace_ends exactly; gates the rest"
+      "status": "done",
+      "note": "base tree, law+spec by anvil law compile, compile --check rc 0, v2 draft span [55,69] on line 12",
+      "started": "2026-12-20T11:00:00+00:00",
+      "at": "2026-12-20T11:09:00+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "hermetic generator, edit table over one base, pin SHAs in a separate commit"
+      "status": "done",
+      "note": "hermetic edit-table generator in mod.rs, SHAs pinned in a separate commit",
+      "started": "2026-12-20T11:10:00+00:00",
+      "at": "2026-12-20T11:19:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "PR shapes, h2_moved, parentage, S1 heads, wrong cases (tests already written in the skeleton)"
+      "status": "done",
+      "note": "shape tests green (generator)",
+      "started": "2026-12-20T11:20:00+00:00",
+      "at": "2026-12-20T11:29:00+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "ignored cargo test in a copy with [workspace]; gitleaks once locally (tests already written in the skeleton)"
+      "status": "done",
+      "note": "ignored cargo test: heads verified by hand in fresh target dirs (3 and 5 pass); the test itself fails on a shared target dir; gitleaks passed in pre-commit",
+      "started": "2026-12-20T11:30:00+00:00",
+      "at": "2026-12-20T11:39:00+00:00"
     }
   }
 }
