@@ -965,6 +965,16 @@ impl Fx {
             .unwrap();
     }
 
+    /// Every session record of `c` belongs to the current attempt (RG-208-13: what `resume` counts).
+    fn on_current_attempt(&self, c: &str) {
+        let attempt = self.get(c).attempt().to_string();
+        for id in self.session_ids() {
+            if self.field("session", &id, "chantier") == c {
+                self.put_field("session", &id, "attempt", &attempt);
+            }
+        }
+    }
+
     /// Work item `st-9` of a real repository (base zones `zones`), its sheet submitted by `s-1`
     /// from a clean copy at commit `c0ffee`; the pilot has yet to answer.
     fn sheeted(&self, zones: &str) {
@@ -1360,6 +1370,7 @@ fn the_fourth_da_launch_is_refused_cycle_cap_reached_and_alerts() {
     let shown = f.run(SHOW, &[("chantier", "d")], &[]).unwrap();
     assert_eq!(txt(&shown, "alert"), "cap_reached");
     // a pilot decision clears it: resume needs every session ended, which they are
+    f.on_current_attempt("d");
     f.run(DECIDE, &[("chantier", "d"), ("option", "resume")], &[])
         .unwrap();
     assert_eq!(f.get("d").alert, Alert::None);
@@ -1901,6 +1912,7 @@ fn at_the_da_cap(tag: &str) -> Fx {
 #[test]
 fn a_plain_resume_at_the_cap_is_refused_again_and_extend_cap_launches() {
     let f = at_the_da_cap("cap-extend");
+    f.on_current_attempt("st-9");
     let kv = [("chantier", "st-9"), ("option", "resume")];
     let out = f.run(DECIDE, &kv, &[]).unwrap();
     assert_eq!(txt(&out, "launch_refused"), "cycle_cap_reached");
@@ -1910,6 +1922,7 @@ fn a_plain_resume_at_the_cap_is_refused_again_and_extend_cap_launches() {
         ("option", "resume"),
         ("extend_cap", "true"),
     ];
+    f.on_current_attempt("st-9");
     let out = f.run(DECIDE, &kv, &[]).unwrap();
     assert_eq!(txt(&out, "launch_refused"), "");
     let made = f.rec_of(&txt(&out, "launched"));
@@ -2530,6 +2543,7 @@ fn nine_failed_passes_refuse_escalation_exhausted_and_a_pilot_decision_clears_it
     assert_eq!(f.session_ids().len(), before, "no session record");
     assert_eq!(f.sim.launched().len(), 0);
     assert_eq!(f.get("st-9").alert, Alert::CapReached);
+    f.on_current_attempt("st-9");
     f.run(DECIDE, &[("chantier", "st-9"), ("option", "resume")], &[])
         .ok();
     assert_ne!(f.get("st-9").alert, Alert::CapReached);
@@ -2541,6 +2555,7 @@ fn a_pilot_decision_after_exhaustion_restarts_from_the_base_tier() {
     f.coded(GEN_X, true, true, &ROOT_FILES);
     f.fail(4, 5);
     assert_eq!(refused(f.launch_as(None, "codeur")), "escalation_exhausted");
+    f.on_current_attempt("st-9");
     let kv = [("chantier", "st-9"), ("option", "resume")];
     let out = f.run(DECIDE, &kv, &[]).unwrap();
     assert_eq!(txt(&out, "launch_refused"), "");

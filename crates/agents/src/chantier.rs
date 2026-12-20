@@ -1234,6 +1234,16 @@ fn entry_of(o: &Value) -> Result<Entry, Malformed> {
     })
 }
 
+/// One citation as a JSON line (the form an input or output list carries).
+pub fn cite_line(c: &Cite) -> String {
+    cite_json(c).to_string()
+}
+
+/// The citation of a JSON line, `None` when malformed.
+pub fn cite_from_line(line: &str) -> Option<Cite> {
+    cite_of(&serde_json::from_str(line).ok()?).ok()
+}
+
 fn cite_json(c: &Cite) -> Value {
     match &c.target {
         CiteTarget::Decision {

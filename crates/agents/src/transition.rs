@@ -1,5 +1,5 @@
 //! The W table (ST-208 RG-208-11) as data: one source for `apply`, `submit_as`, the generated
-//! test and `laws/cycle.law`. Skeleton: bodies in phase 7.
+//! test and `laws/cycle.law`.
 
 use crate::chantier::{Chantier, End, State};
 use crate::refusal::{

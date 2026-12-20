@@ -5,9 +5,9 @@
 use std::path::Path;
 
 use anvil_agents::chantier::{
-    Actor, Alert, Applied, Call, Chantier, Cite, CiteTarget, Confirm, Entry, PilotEvent, Side,
-    Spec, State as Phase, Step, Submission, Submitter, builtin_full, decode_specs, encode_specs,
-    validate_cycle,
+    Actor, Alert, Applied, Call, Chantier, Cite, Confirm, Entry, PilotEvent, Spec, State as Phase,
+    Step, Submission, Submitter, builtin_full, cite_from_line, cite_line, decode_specs,
+    encode_specs, validate_cycle,
 };
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::key::{self, id};
@@ -105,6 +105,12 @@ fn show_out() -> Vec<Property> {
             list(string(None)),
         ),
         word("actor", "pilot, session or system.", false),
+        prop(
+            "cites",
+            "Citations of a resume, back or reopen, one JSON line each, else empty.",
+            false,
+            list(string(None)),
+        ),
         word(
             "event",
             "Key of a pilot event (`<rev>:<option>:<hash>`), else empty.",
@@ -187,6 +193,14 @@ fn show_out() -> Vec<Property> {
     ]
 }
 
+/// `cites` of `resume`, `back-<q>` and `reopen-<q>` (RG-208-45): one `cite_line` JSON per item.
+fn cites_input() -> Property {
+    lines(
+        "cites",
+        "Citations of the review (at most 20), one JSON line each: {pr, decision, review_revision} or {pr, head, path, side, lines: {start, end}}. Empty list when none.",
+    )
+}
+
 pub fn descriptors() -> Vec<ActionDescriptor> {
     let name = || named("chantier", "Work item name, [a-z0-9-]+.");
     let phases = || {
@@ -220,7 +234,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ];
     let moved_out = || {
         [
-            prop("rev", "Number of history entries now.", false, int()),
+            prop(
+                "rev",
+                "Position of the entry written (the keyed one on a replay).",
+                false,
+                int(),
+            ),
             prop(
                 "already",
                 "True when the same event was already recorded.",
@@ -309,6 +328,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "With validate: the `digest` of the submission the pilot read; a different one is refused as gesture_changed.",
                     false,
                 ),
+                cites_input(),
             ],
             vec![
                 word("chantier", "Work item.", true),
@@ -355,6 +375,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     false,
                     int(),
                 ),
+                cites_input(),
             ],
             vec![
                 word("chantier", "Work item.", true),
@@ -443,7 +464,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![
                 word("chantier", "Work item.", true),
                 word("review", "The review now stored.", true),
-                prop("rev", "Number of history entries now.", false, int()),
+                prop(
+                    "rev",
+                    "Position of the entry written (the keyed one on a replay).",
+                    false,
+                    int(),
+                ),
             ],
         )),
     ]
@@ -687,6 +713,10 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
                 Value::List(e.warnings.iter().map(|w| text(w)).collect()),
             ),
             ("actor", text(e.actor.as_str())),
+            (
+                "cites",
+                Value::List(e.cites.iter().map(|c| text(&cite_line(c))).collect()),
+            ),
             ("event", text(&e.event)),
             ("attempt", Value::Int(i64::from(e.attempt))),
             ("head", text(&e.head)),
@@ -1100,71 +1130,22 @@ enum Moved {
     Done(Chantier, String),
 }
 
-/// `cites` of a pilot write (RG-208-45): a malformed one is `input_invalid`; ownership and count are checked by `Chantier::apply`.
-fn cites_of(input: &Value) -> Result<Vec<Cite>, Refusal> {
-    let Value::Object(o) = input else {
-        return Ok(Vec::new());
+/// `cites` of a pilot write (RG-208-45): one JSON line each; a malformed one is `input_invalid`.
+fn cites_of(input: &Value) -> Result<Vec<Cite>, ActionError> {
+    let bad = |i| {
+        Refusal::new(
+            INPUT_INVALID,
+            &format!("cites[{i}]"),
+            "a JSON citation line",
+        )
     };
-    let Some(Value::List(list)) = o.get("cites") else {
-        return Err(Refusal::new(INPUT_INVALID, "cites", "a list of citations"));
-    };
-    let mut out = Vec::new();
-    for (i, c) in list.iter().enumerate() {
-        let bad = |f: &str| {
-            Refusal::new(
-                INPUT_INVALID,
-                &format!("cites[{i}].{f}"),
-                "missing or malformed",
-            )
-        };
-        let Value::Object(m) = c else {
-            return Err(bad(""));
-        };
-        let text = |k: &str| match m.get(k) {
-            Some(Value::Str(s)) => Some(s.clone()),
-            _ => None,
-        };
-        let pr = text("pr").ok_or_else(|| bad("pr"))?;
-        let target = if let Some(decision) = text("decision") {
-            let review_revision = text("review_revision").ok_or_else(|| bad("review_revision"))?;
-            CiteTarget::Decision {
-                decision,
-                review_revision,
-            }
-        } else {
-            let line = |k: &str| match m.get("lines") {
-                Some(Value::Object(l)) => match l.get(k) {
-                    Some(Value::Int(n)) => u32::try_from(*n).ok(),
-                    _ => None,
-                },
-                _ => None,
-            };
-            let side = match text("side").as_deref() {
-                Some("base") => Side::Base,
-                Some("head") => Side::Head,
-                _ => return Err(bad("side")),
-            };
-            CiteTarget::Lines {
-                head: text("head").ok_or_else(|| bad("head"))?,
-                path: text("path").ok_or_else(|| bad("path"))?,
-                side,
-                start: line("start").ok_or_else(|| bad("lines"))?,
-                end: line("end").ok_or_else(|| bad("lines"))?,
-            }
-        };
-        out.push(Cite { pr, target });
-    }
-    Ok(out)
-}
-
-/// `cites` when the input carries the key, else none (the skeleton keeps old calls working).
-fn cites_in(input: &Value) -> Result<Vec<Cite>, ActionError> {
-    let has = matches!(input, Value::Object(o) if o.contains_key("cites"));
-    if has {
-        cites_of(input).map_err(to_error)
+    let lines = if matches!(input, Value::Object(_)) {
+        strings(input, "cites")
     } else {
-        Ok(Vec::new())
-    }
+        Vec::new()
+    };
+    let cite = |(i, l): (usize, &String)| cite_from_line(l).ok_or_else(|| to_error(bad(i)));
+    lines.iter().enumerate().map(cite).collect()
 }
 
 /// RG-208-17: the one fence helper of the session actions (`submit` now; S-A4, S-A6 later).
@@ -1621,14 +1602,14 @@ impl<R: anvil_core::Repo> Agents<R> {
                     size: s(input, "size"),
                     extend_cap: s(input, "extend_cap") == "true",
                     rev: rev_of(input),
-                    cites: cites_in(input)?,
+                    cites: cites_of(input)?,
                 };
                 self.decide(&c, &ask, ctx).await
             }
             REOPEN => {
                 let phase = s(input, "phase");
                 let p = s(input, "project");
-                let cites = cites_in(input)?;
+                let cites = cites_of(input)?;
                 let ev = PilotEvent::Reopen {
                     phase: &phase,
                     note: "",
@@ -1782,9 +1763,23 @@ impl<R: anvil_core::Repo> Agents<R> {
         let of = |r: &Rec| r.chantier == name && scope::is_of(&reg, &r.repo, &st.project);
         let now = ctx.clock.now();
         let sessions = recs_now(&ctx.store, &data, now).await?;
-        let mine = || sessions.iter().filter(|(r, _)| of(r) && !r.released);
-        let ran = sessions.iter().any(|(r, _)| of(r));
-        let idle = ran && mine().all(|(_, s)| !s.live());
+        // RG-208-13: sessions of the current attempt only
+        let attempt = Some(st.rec.attempt());
+        let mine = || {
+            let own = sessions
+                .iter()
+                .filter(|(r, _)| of(r) && r.attempt == attempt);
+            own.filter(|(r, _)| !r.released)
+        };
+        let idle = mine().next().is_some() && mine().all(|(_, s)| !s.live());
+        // a validate is keyed by what the pilot sent, and a replay is looked up first (RG-208-6, 9)
+        let sent = format!("{}\n{}\n{}", ask.digest, ask.cycle, ask.size);
+        if ask.option == "validate" {
+            let key = format!("{}:validate:{}", ask.rev, hex(&Sha256::digest(&sent)));
+            if let Some(at) = st.rec.event_at(&key) {
+                return Ok((replayed(name, &st.rec, at), st.rec, st.repo));
+            }
+        }
         let on_sheet = st.rec.current().is_some_and(|i| {
             let p = &st.rec.phases[i];
             p.name == "sheet" && p.state == Phase::ToValidate
@@ -1885,7 +1880,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 }
             },
         };
-        let step = match pilot_apply(name, &st, &ev, ask.rev, &shown, now)? {
+        let text = if ask.option == "validate" {
+            sent
+        } else {
+            ev.canonical()
+        };
+        let step = match pilot_apply_text(name, &st, &ev, ask.rev, &shown, now, &text)? {
             Applied::Step(step) => step,
             Applied::Replay { at } => {
                 return Ok((replayed(name, &st.rec, at), st.rec, st.repo));
@@ -2509,7 +2509,20 @@ pub(super) fn pilot_apply(
     lazy: &str,
     now: u64,
 ) -> Result<Applied, ActionError> {
-    let payload = hex(&Sha256::digest(ev.canonical()));
+    pilot_apply_text(name, st, ev, rev, lazy, now, &ev.canonical())
+}
+
+/// `pilot_apply` keyed by `text` instead of the event's canonical payload.
+fn pilot_apply_text(
+    name: &str,
+    st: &Stored,
+    ev: &PilotEvent<'_>,
+    rev: u64,
+    lazy: &str,
+    now: u64,
+    text: &str,
+) -> Result<Applied, ActionError> {
+    let payload = hex(&Sha256::digest(text));
     let call = Call {
         actor: Actor::Pilot,
         rev,

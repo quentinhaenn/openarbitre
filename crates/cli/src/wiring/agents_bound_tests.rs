@@ -768,7 +768,8 @@ fn cites_go_through_the_catalogue_input_check_and_show_returns_them() {
     let Value::List(cites) = get(rows.last().unwrap(), "cites") else {
         panic!()
     };
-    assert_eq!(cites, &[cite_value("acme/app#33")]);
+    let canonical = r#"{"head":"H1","lines":{"end":44,"start":40},"path":"src/share.rs","pr":"acme/app#33","side":"head"}"#;
+    assert_eq!(cites, &[Value::Str(canonical.into())]);
 }
 
 /// `resume` on `c` (legacy cycle, `specs` in progress, attempt 3) with the session records `recs`

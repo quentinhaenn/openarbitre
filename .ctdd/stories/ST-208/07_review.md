@@ -86,3 +86,13 @@ The implementation commits (`04985279`, `541f0b80`, `8fa7b25a`) touch no test fi
 - `transition.rs:2`: delete: the stale skeleton remark.
 
 net: -40 lines possible.
+
+## Fixes
+
+Red tests first (commit "test"), then the fix; the red tests failed for the stated reason before it.
+
+- **B-1 fixed.** `decide_write` looks the replay key up before any sheet check, and a `validate` is keyed by what the pilot sent (`digest`, `cycle`, `size`), not by the server-derived confirm (`pilot_apply_text`). Tests: `a_repeated_sheet_validate_is_already_one_entry_one_launch` (two shapes: with `cycle`/`size`, and digest only).
+- **B-2 fixed.** `idle` counts the non-released session records of the current attempt only (none: not idle; a live one of an older attempt does not block). Tests: `resume_idle_is_keyed_by_the_current_attempt_rg_208_13` (current ok; older only, released only, live current refused; live older ignored). Five old tests planted records of a past attempt and expected `resume` to pass: they now plant records of the current attempt (`on_current_attempt`), as RG-208-13 requires.
+- **B-3 fixed.** The catalogue forbids an object list and an optional list in an input, so `cites` is a required list of strings, one JSON line per citation (`cite_line`/`cite_from_line`, `cites_in` and the object parser removed), declared on `decide` and `reopen`, and returned in the `show` history rows. Test: `cites_go_through_the_catalogue_input_check_and_show_returns_them` goes through `dispatch::prepare`. Contract change for T-9: input and row form of `cites`.
+- **B-4 fixed (by removal).** INV-04 was a tautology and REF-04 could not fire: both deleted. The compiler cannot state REF-04 over `released` (`submitter` is ambiguous with `Chantier::submitter`) and INV-A1/A2/A5 need the session record and history as law entities. `laws/cycle.law` keeps TR-04, now with `InProgress -> AllValidated` (submit of a last session phase, amend to nothing); its header names what lands with S-A5 PR 1 (INV-A1, A2, A4, A5). The law-sync test maps the new move. `anvil law compile --check` is clean.
+- Minor done: M-6 (descriptor text), M-8 (stale comment), `cites_in` ponytail cut. Left: M-1 (refusing a missing `digest` breaks ~85 test sites: T-9 contract row or follow-up), M-2, M-3, M-4, M-5 (T-9), M-7, M-9 and the other ponytail cuts (`Entry.actor`, `last_submitted`, `moved_out`, `rev_input`).

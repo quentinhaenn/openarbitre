@@ -156,18 +156,21 @@ fn cycle_law_allowed_moves_equal_table_all() {
     let row = |r: RecordRow| format!("{r:?}");
     let mut from_table: Vec<String> = Vec::new();
     for (r, k, c) in all() {
-        let to = match (r, k, c) {
-            (RecordRow::InProgress, Kind::Submit, Cell::Ok) => "ToValidate",
-            (RecordRow::ToValidate, Kind::Validate, Cell::Ok) => "AllValidated",
-            (RecordRow::ToValidate, Kind::Resume | Kind::Reopen, Cell::Ok) => "InProgress",
-            (RecordRow::AllValidated, Kind::Reopen, Cell::Ok) => "InProgress",
-            (_, Kind::End | Kind::Abandon, Cell::Ok) if r != RecordRow::Final => "Final",
+        let to: &[&str] = match (r, k, c) {
+            // the last phase may be a session phase, so a submit can leave no phase current
+            (RecordRow::InProgress, Kind::Submit, Cell::Ok) => &["ToValidate", "AllValidated"],
+            // an amend that leaves every phase validated
+            (RecordRow::InProgress, Kind::Amend, Cell::Ok) => &["AllValidated"],
+            (RecordRow::ToValidate, Kind::Validate, Cell::Ok) => &["AllValidated"],
+            (RecordRow::ToValidate, Kind::Resume | Kind::Reopen, Cell::Ok) => &["InProgress"],
+            (RecordRow::AllValidated, Kind::Reopen, Cell::Ok) => &["InProgress"],
+            (_, Kind::End | Kind::Abandon, Cell::Ok) if r != RecordRow::Final => &["Final"],
             _ => continue,
         };
-        from_table.push(format!("{}>{to}", row(r)));
+        from_table.extend(to.iter().map(|to| format!("{}>{to}", row(r))));
     }
     from_table.sort();
     from_table.dedup();
     assert_eq!(from_law, from_table);
-    assert_eq!(from_law.len(), 7);
+    assert_eq!(from_law.len(), 8);
 }

@@ -308,7 +308,7 @@ proptest! {
 
 // ---- T-3: apply ----
 
-// CTDD: INV-04, RG-208-6
+// CTDD: RG-208-6
 #[test]
 fn stale_rev_is_refused_with_state() {
     let c = handed();
@@ -747,7 +747,7 @@ fn sub(rev: u64) -> Submission<'static> {
     }
 }
 
-// CTDD: REF-04, RG-208-21
+// CTDD: RG-208-21
 #[test]
 fn fenced_table() {
     let c = attempt_5();
