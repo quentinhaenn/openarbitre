@@ -1,0 +1,12 @@
+# Draft foundation amendment (CONTRIBUTING.md, "Dependencies"), for the pilot
+
+Draft text to add under "Dependencies", same form as the ST-51 xterm amendment. Not applied: the pilot grants it; C.4 T-1 applies it. Measures: `spike-codemirror.md`.
+
+> **Amendment 2026-12-xx (C.4, granted by the pilot)**: the interface gains the CodeMirror 6 editor, exact pins, all MIT, imported only by `crates/web/ui/src/lawEditor/` (the law route) through a dynamic `import()`:
+> `@codemirror/state` 6.7.6, `@codemirror/view` 6.44.3, `@codemirror/commands` 6.11.2, `@codemirror/language` 6.13.1, `@codemirror/lint` 6.9.8, `@lezer/highlight` 1.2.5; optional, added only with the feature that needs them: `@codemirror/search` 6.7.3 (find in the editor), `@codemirror/merge` 6.13.0 (three-way conflict view, RC-L6). Transitive (14 packages in all, 15 with merge, no native module): `@codemirror/streamparser`, `@lezer/common`, `@lezer/lr`, `style-mod`, `w3c-keyname`, `crelt`, `@marijn/find-cluster-break`.
+> **Size budget**: the lazy chunk stays at or under **135 kB gzip** (measured 117.0 kB without search and merge, 133.1 kB with both); the main bundle does not import it (a test fails if `@codemirror/*` appears in the entry chunk). A bump above the budget is a new amendment.
+> **Loading rule**: only the law route loads it, with `import()`; no other screen imports `@codemirror/*` (excerpts use `@lezer/highlight` alone, in React spans).
+> **CSP**: no change to the server header (`default-src 'self'; img-src 'self' data:; frame-ancestors 'none'`). CodeMirror injects styles, which the header refuses for a `<style>` element, so the editor is mounted in an open shadow root (`new EditorView({ root })`), where its styles are an adopted stylesheet. `style-src 'unsafe-inline'` is refused. Page colours and the font reach the editor through CSS custom properties.
+> **Pins**: exact versions, a single copy of `@codemirror/state` (`npm ls @codemirror/state` in the check).
+> **Alternative if rejected**: a native `<textarea>` over a highlighted `<pre>` overlay (no dependency, about 1 kB of our code): same colours in both modes, but no range diagnostics, no line gutter that scrolls with the text, no virtualisation (fine to a few thousand lines), weaker screen-reader and selection behaviour, and the overlay drifts at 390 px and with text zoom. Or a Lezer-free highlight only (read-only `<pre>` plus our tokenizer) with editing in a plain `<textarea>`: this breaks RC-L11 (one component for both modes).
+> Why and the measures: `.ctdd/stories/ST-205/spike-codemirror.md`.
