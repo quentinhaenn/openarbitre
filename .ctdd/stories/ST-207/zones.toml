@@ -16,14 +16,8 @@ Gen = [
   "crates/diff/tests/interpret_policy.rs",
   "crates/diff/tests/interpret_validate.rs",
   "crates/diff/tests/interpret_record.rs",
+  "crates/diff/tests/interpret_common/mod.rs",
   "crates/diff/tests/fixtures/interpret/**",
   "docs/contract/ST-207.md",
   ".ctdd/stories/ST-207/**",
-]
-Gen = [
-  "crates/diff/tests/interpret_policy.rs",
-  "crates/diff/tests/interpret_validate.rs",
-  "crates/diff/tests/interpret_record.rs",
-  "crates/diff/tests/interpret_common/mod.rs",
-  "crates/diff/tests/fixtures/interpret/answer-valid.json",
 ]
