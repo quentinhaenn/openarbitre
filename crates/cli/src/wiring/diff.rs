@@ -552,6 +552,7 @@ impl<S: Store> Module<S> for Diff {
                 ]),
                 true,
             ),
+            diff_read::descriptor(),
         ]
     }
 
@@ -567,6 +568,7 @@ impl<S: Store> Module<S> for Diff {
                 "diff.summary" => summary(&input, &ctx.store).await,
                 "diff.review" => review(&input, &ctx.store, ctx.clock.now()).await,
                 "diff.hook.install" => install_hook(&ctx.store).await,
+                "diff.excerpt" => diff_read::excerpt(&input),
                 _ => anvil_diff::check_against(&current_dir()?, text(&input, "base")),
             }
         })
@@ -601,6 +603,9 @@ impl<S: Store> Module<S> for Diff {
         })
     }
 }
+
+#[path = "diff_read.rs"]
+mod diff_read;
 
 #[cfg(test)]
 #[path = "diff_tests.rs"]
