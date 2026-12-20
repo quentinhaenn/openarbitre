@@ -1,6 +1,6 @@
 # Architecture frame — ST-199: `line_map` and fixture `F-AB04`
 
-Specs: `02_specs.md` (RG-ST199-1 to 14, v2 after the devil's advocate). Codebase read at `bcf84ac8`. Full cycle: new file in `crates/core` (`Full` by omission), shared contract A x B.
+Specs: `02_specs.md` (RG-ST199-1 to 14, v3: devil's advocate and pilot amendments 2026-12-20). Codebase read at `bcf84ac8`. Full cycle: new file in `crates/core` (`Full` by omission), shared contract A x B.
 
 ## Codebase scope
 
@@ -9,7 +9,7 @@ Specs: `02_specs.md` (RG-ST199-1 to 14, v2 after the devil's advocate). Codebase
 | `crates/core/src/line_map.rs` | parser + carry, pure | **new** |
 | `crates/core/src/lib.rs` | `mod line_map;` between `item` and `merge`; `pub use line_map::*;` same place | 2 lines |
 | `crates/core/tests/line_map.rs` | tests of RG-1 to 12 | **new** |
-| `crates/core/tests/fixtures/ab04/` | `base.rs`, `h1.patch`, `h2.patch`, `main_shift.patch`, `main_edit.patch`, `main_delete.patch`, `main_edit_804.patch`, `paths.patch`, `expected.json` | **new** (data, patches from real git output) |
+| `crates/core/tests/fixtures/ab04/` | `base.rs`, `h1.patch`, `h2.patch`, `main_shift.patch`, `main_edit.patch`, `main_delete.patch`, `main_edit_804.patch`, `paths.patch`, `renames.patch`, `expected.json` | **new** (data, patches from real git output) |
 | `docs/contract/ST-199.md` | contract entry (RG-13) with the canonical command (RG-14) | **new** |
 | `crates/core/Cargo.toml` | none: no new dependency, no `[[test]]` entry (the test needs no `sim` feature) | no change |
 | `error.rs`, `ActionError` | none: `LineMapError` is a plain enum (variants carry a `usize` line), not an `ActionError`; consumers map it | no change |
@@ -40,7 +40,8 @@ pub struct LineMap { sections: Vec<Section> }
 
 fn path_of(x: &str) -> Option<String>               // `---`/`+++` value: /dev/null -> None, a/ b/ prefix, cut at first tab, C-unquote (RG-2)
 fn unquote(s: &str) -> Option<String>               // "..." with \ " 	 
-  and 3-digit octal, UTF-8 checked
+ 
+ and 3-digit octal, UTF-8 checked
 fn hunk(line: &str, n: usize) -> Result<Hunk, LineMapError>   // RG-3: `@@ -A[,B] +C[,D] @@`, numbers digits-only, u32
 impl LineMap { pub fn parse(diff) -> Result<LineMap, LineMapError>; pub fn carry(&self, path, anchor) -> Result<Carried, LineMapError> }
 fn shift(a: Anchor, hunks: &[Hunk]) -> Result<Carried, LineMapError>   // RG-5, 6
@@ -49,7 +50,7 @@ fn shift(a: Anchor, hunks: &[Hunk]) -> Result<Carried, LineMapError>   // RG-5, 
 `parse` (RG-1 to 4):
 
 1. Split on `
-`, `trim_end_matches('\r')` once per line, count lines for the error. State machine "before first section / in header / in hunks". Header lines read by `strip_prefix` (`--- `, `+++ `, `rename from `, `rename to `, `copy from `, `copy to `, `deleted file mode`, `new file mode`); `--- /dev/null` and `+++ /dev/null` give `None`; a `---`/`+++` value without `a/`/`b/`, or a quoted value that does not decode, is `BadHeader{line}`. At section close, the old and new paths follow the rules of RG-2 (copy from or new file: no old path; rename from; `---`; `diff --git a/X b/X` fallback only when there is no `---` line).
+`, `trim_end_matches('\r')` once per line, count lines for the error. State machine "before first section / in header / in hunks". Header lines read by `strip_prefix` (`--- `, `+++ `, `rename from `, `rename to `, `copy from `, `copy to `, `deleted file mode`, `new file mode`; `similarity index ` and `dissimilarity index ` lines are accepted and ignored; a rename section may have no `---`/`+++` line and no hunk); `--- /dev/null` and `+++ /dev/null` give `None`; a `---`/`+++` value without `a/`/`b/`, or a quoted value that does not decode, is `BadHeader{line}`. At section close, the old and new paths follow the rules of RG-2 (copy from or new file: no old path; rename from; `---`; `diff --git a/X b/X` fallback only when there is no `---` line).
 2. Each `@@ ` line goes through `hunk()`; order checked against the previous hunk of the section (`P(h2) > P(h1)` and `P(h2) >= P(h1) + B1`, `P = if b > 0 { a } else { a + 1 }`, computed in `u64`/`i64`, no overflow after the `u32` parse): `HunkOrder{line}`. No duplicate-path check at parse (duplicates are `Unmapped` at carry, no O(n^2) scan).
 
 `carry` (RG-8, 9, 5, 6, 7):
@@ -71,7 +72,7 @@ Comment policy (AGENTS.md): one line "what" + pointer to `.ctdd/stories/ST-199/0
 
 - one test per AC-1..AC-8 example of RG-5 to 9 (literal diffs and literal expected anchors, git's real `+C`; adjacency/boundary cases: `-793` vs Range 794, insertion after end, insertion before start, `After{0}`);
 - error tests with the exact line number: `BadHeader{line}`, `BadHunk{line}` (incl. a number above `u32::MAX`), `HunkOrder{line}` (overlap, repeat, descending, touching = valid), `BadAnchor`, `Overflow` (needs a successful parse first);
-- real-git shapes (RG-8, RG-2): copy section (source identity, target `Unmapped`), typechange (two sections, `Unmapped`, no error), rename (both paths `Unmapped`), quoted path, path with a space (tab-terminated);
+- real-git shapes (RG-8, RG-2): copy section (source identity, target `Unmapped`), typechange (two sections, `Unmapped`, no error), rename (old and new path `Unmapped`: with edits, pure 100% with no hunk, with a space in the path, all from `renames.patch`), copy under the canonical command seen as a plain creation (source identity), quoted path, path with a space (tab-terminated);
 - two `proptest`s (RG-10): arbitrary `String` never panics (green on the T-1 placeholder by construction, only meaningful once `parse` succeeds, the model property and the Ok-path tests are the red ones); shifted-range model with literal-built hunks;
 - fixture tests (RG-12 a to e), all complete in T-1.
 
@@ -92,7 +93,7 @@ No `rustfmt.toml` exists and none is needed: `cargo fmt` formats only files reac
 
 ## Contract entry `docs/contract/ST-199.md`
 
-Add-only, per `docs/contract/README.md` and the `ST-197.md` format (title `# ST-199 contract additions`, bullet list): the function signature and the three types with their variants; semantics pointer to RG-ST199-2 to 9; fixture directory; amendment rule (A x B). Text is in RG-13. No change to `CONTRIBUTING.md` (entries after ST-89 go to `docs/contract/`), no `pilot_only` action, so no `pilot_only/ST-199.txt`. Glossary: `docs/glossary.md` has no entry for anchor/carried, and no gate checks it; add one line for `anchor` only if the pilot wants it (optional, not planned).
+Add-only, per `docs/contract/README.md` and the `ST-197.md` format (title `# ST-199 contract additions`, bullet list): the function signature and the three types with their variants; semantics pointer to RG-ST199-2 to 9; fixture directory; amendment rule (A x B). Text is in RG-13 and RG-14 (canonical command with renames enabled, rename and copy rules, caller duty recorded for A: S-A1 shows no file disappears from the zone checks, pure Gen-to-Full rename with no hunk, and `added_lines` is not replaced mechanically). No change to `CONTRIBUTING.md` (entries after ST-89 go to `docs/contract/`), no `pilot_only` action, so no `pilot_only/ST-199.txt`. Glossary: `docs/glossary.md` has no entry for anchor/carried, and no gate checks it; add one line for `anchor` only if the pilot wants it (optional, not planned).
 
 ## Gates touched
 
@@ -103,7 +104,7 @@ Add-only, per `docs/contract/README.md` and the `ST-197.md` format (title `# ST-
 - No caller: neither `anvil-agents` nor `anvil-diff` nor `anvil-cli` calls `line_map` in this story (no wiring in S-A1, B.1, B.3).
 - No anchor extraction from a submission patch, no public hunk parser or type (`Hunk`/`Section` stay private), no `-U0` generation, no git call.
 - No `Display`, serde, trait, builder, `ActionError` mapping.
-- No fuzzy/similarity matching, no rename following, no content comparison, no plain (non-git) unified diff, no `a/`/`b/` normalisation of the caller's `path` (quoted paths in the diff are decoded, RG-2), no shared `anchors()` extraction function.
+- No fuzzy/similarity matching (git detects renames, `line_map` only invalidates), no rename following, no content comparison, no plain (non-git) unified diff, no `a/`/`b/` normalisation of the caller's `path` (quoted paths in the diff are decoded, RG-2), no shared `anchors()` extraction function.
 - No body-count validation, no `+C` cross-check (both `ponytail:`).
 - No `CONTRIBUTING.md`, `zones.toml` `Gen` entry, `scripts/`, `Cargo.toml` edit.
 

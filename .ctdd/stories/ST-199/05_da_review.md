@@ -122,3 +122,7 @@ All eleven objections accepted; each is a recommendation, **pending pilot** unti
 | O-11 | accepted. Sentence in RG-5 and the contract caller duties; pinned algorithm in `CANON` | RG-5, RG-14; AC-13 |
 
 Also fixed: the stale `Gen` text of RG-12 and Q-3 (no `Gen` under `crates/core/`).
+
+## Note, pilot amendments 2026-12-20
+
+The `CANON` of this review and of the first disposition (a command with renames disabled) is superseded: the pilot made RB-B6's pinned command canonical for segmentation and carry, renames enabled, every protection against a divergent configuration kept (see `02_specs.md` RG-14 and "Pilot amendments"). Under it a rename invalidates the old path's anchors and a copy keeps its source and carries nothing to its destination (RG-8); O-1's evidence stays valid as the defence-in-depth case. The objections above are left as written.
