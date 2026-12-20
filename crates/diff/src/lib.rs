@@ -5,6 +5,7 @@ pub mod bounds;
 pub mod check;
 pub mod checkout;
 pub mod compare;
+pub mod comparison;
 pub mod coverage;
 pub mod eval;
 pub mod extract;
