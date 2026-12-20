@@ -36,15 +36,17 @@ Synthetic, fixture `F-ATLAS` (generated repository "Atlas, secure document shari
 | 2 | Pilot opens `REF-01` | `law.status v2` for `sharing` | Laws: rule in words (current and proposed), source, hallmark `pass 14 of 10 · 3 tests · B0` | law hash `L0`, spec hash `S0`, execution revision `B0` |
 | 3 | Pilot opens the proposed text as a draft on `atlas/at-12-grace` | `law.check {text}` returns a diagnostic `unresolved` on line 12, columns 55–71: no Rust item for `link.grace_ends` | Laws editor: diagnostic on its range, in the panel; Bench shows the proposed column **not evaluable: unresolved name link.grace_ends**, declared examples only | draft base `L0` |
 | 4 | Pilot reads the Bench | Rows 12:00 and 12:15 with provenance (`generated` from `\example`, `declared` from the sheet); uncovered situations listed (page streamed across 12:00, downloaded content, clock skew) | Bench: provenance word on every row; no evaluated value | — |
-| 5 | Pilot sends the sheet back with a note "add `grace_ends` to Link and resolve it" | A: `back-sheet` (`rev` checked), new attempt, old session fenced | Work item: phase Sheet, attempt 2, note shown | attempt `a2` |
+| 5 | Pilot sends the sheet back to its writer with a note "add `grace_ends` to Link and resolve it" | A: `resume` on the sheet phase (`rev` checked; `back-sheet` is refused from the sheet itself, CX-01), new attempt `a2`, old session fenced | Work item: phase Sheet, attempt 2, note shown | attempt `a2` |
 | 6 | `spec-writer` (a2) adds the `\resolve`, submits | sheet `to_validate`, submission digest recorded | Needs you: `k1` again, "sheet resubmitted" | sheet digest `D1` |
-| 7 | Pilot checks and saves REF-01 v2 | `law.check` clean; `law.save {worktree, path, base: L0, text}` → saved `L1` | Laws: saved, verdicts of REF-01 read "stale: law changed" | law hash `L1` |
-| 8 | Pilot validates the sheet | A records the law and spec hashes of cited domains (RA-G5) | Work: phase Code, attempt 1 of Code | validated sheet `D1`, `L1`, `S1` |
-| 9 | `coder` implements the grace and tests 12:00 and 12:15; submits | mandatory checks at submit or at the gate: cited tests pass, `law verify sharing` no blocking verdict, test lock holds | Work item: `gates` with each check `enforced`, its result and its head | head `H1`, execution revision `H1/L1/S1`, patch `P1` + anchors |
-| 10 | Pilot validates the code phase | change validated | — | validated change `P1` |
-| 11 | B deterministic report on the PR | decision on `REF-01` behaviour with guarantee `law REF-01 pass at H1`, test guarantees `passed at H1` | Review: decision, excerpts, guarantees with their head | comparison `K1`, review revision `R1` |
-| 12 | Pilot accepts the decision | B records the verdict with `R1` and `H1` | Receipt: "You accepted … at H1. Merge allowed" | — |
-| 13 | Pilot merges | `merge_verdict(pr, H1)`: cycle complete, mandatory checks at `H1`, report fresh, no rejection | Merge done; work item ends | — |
+| 7 | Pilot checks and saves REF-01 v2 | `law.check` clean; `law.save {worktree, path, base: L0, text}` → file written in `atlas/at-12-grace`, not committed (RA-G12) | Laws: saved, verdicts of REF-01 read "stale: law changed" | law hash `L1` |
+| 8 | Pilot validates the sheet | A records the law and spec hashes of the cited domains as read in the worktree (RA-G5, CX-06) | Work: phase Devil's advocate | validated sheet `D1`, `L1`, `S1` |
+| 9 | `devil-advocate` submits; pilot validates | phase `da` validated | Work: phase Skeleton | — |
+| 10 | `skeleton` writes the red tests (12:00 and 12:15) and commits its worktree, the saved law included; pilot validates | test lock sealed; the law at the new head is `L1` | Work: phase Code | head `H0`, tests locked |
+| 11 | `coder` implements the grace, submits | mandatory checks at submit or at the gate: cited tests pass, `law verify sharing` no blocking verdict at `L1`, test lock holds | Work item: `gates` with each check `enforced`, its result and its head | head `H1` |
+| 12 | Pilot validates the code phase | change validated | Work: phase Review | validated change `P1` |
+| 13 | `reviewer` submits the C-TDD review; B's deterministic report on the PR | review phase `to_validate`; decision on `REF-01` behaviour with guarantee `law REF-01 pass at H1`, tests `passed at H1` | Review: the C-TDD review and the decisions side by side, each with its own control and owner | comparison `K1`, review revision `R1` |
+| 14 | Pilot validates the review phase (A) and accepts the decision (B) | two records: A's phase validation; B's verdict with `R1` and `H1` | Receipt names both acts: "Review phase validated · decision accepted at H1 · merge allowed" | — |
+| 15 | Pilot merges | `merge_verdict(pr, H1)`: cycle complete (five phases validated), law at `H1` equals `L1`, mandatory checks at `H1`, report fresh, no rejection | Merge done; work item ends | — |
 
 ## Degraded variants and counterexamples
 
@@ -59,11 +61,13 @@ Synthetic, fixture `F-ATLAS` (generated repository "Atlas, secure document shari
 | S1-V7 (AB-12) | A cited test fails; pilot tries B's override on the Tests row | Merge refused: A's obligation wins over B's override |
 | S1-V8 (AB-02, C-X06) | Main merged into the branch without touching the PR's lines | Validation kept (same patch, anchors carried); report refreshed; every execution result of `H1` out of date; merge waits for checks at `H2`; the pilot sees why |
 | S1-V9 | Rule evaluation (A-C7) absent | Bench shows declared and generated rows only, the evaluated column "not evaluable"; nothing else blocks |
-| S1-V10 | Pilot opens step 7 at 390 px | Rule readable in words; editing is (to arbitrate, DA-C12) |
+| S1-V10 | Pilot opens step 7 at 390 px | Rule readable in words; editing stays functional with Check, Save and Read in a toolbar (C RC-L11) |
+| S1-V11 (CX-06) | `serve` restarts between steps 7 and 10, or the saved file is changed or lost before the skeleton commits | The file stays in the worktree; at the gate the law at the head is compared with `L1`: any difference raises `law_changed_since_plan`, never a silent pass |
+| S1-V12 (CX-01) | Pilot tries to merge after accepting the decision while the review phase is not validated | `merge_verdict` refuses: cycle incomplete, not overridable |
 
 ## Revisions and transitions
 
-Sheet: `to_validate (a1)` → `back-sheet` → `in_progress (a2)` → `to_validate (a2, D1)` → `validated`. Law: `L0` → `L1`; REF-01 verdict `pass@B0` → `stale` → `pass@H1/L1/S1`. Code: `in_progress` → `to_validate (H1, P1)` → `validated`. Report: `K1/R1`, decision `to_review` → `accepted`. Work item: `ended`.
+Sheet: `to_validate (a1)` → `resume` → `in_progress (a2)` → `to_validate (a2, D1)` → `validated`; then `da`, `skeleton` (`H0`), `code` (`H1`, `P1`) and `review`, each `to_validate` → `validated`. Law: `L0` → `L1`; REF-01 verdict `pass@B0` → `stale` → `pass@H1/L1/S1`. Code: `in_progress` → `to_validate (H1, P1)` → `validated`. Report: `K1/R1`, decision `to_review` → `accepted`. Work item: `ended`.
 
 ## Responsibilities
 
@@ -86,14 +90,14 @@ Allowed: check a draft without presence (C-AR-10, if the action is not `pilot_on
 5. A locked test edit is refused; a failing cited test blocks the merge even with a B override.
 6. After merging main (S1-V8), the merge waits for checks at the new head and the pilot can say why.
 7. The merged head obeys 12:00 and 12:15 boundaries (tests at `H1`).
+8. The five phases of the Full cycle are each validated by the pilot; accepting the decision alone never allows the merge (S1-V12).
 
 ## To measure or arbitrate
 
-- Owner and story of `law.check` and `law.save` (no action exists today; no file-write action exists either).
-- Whether `law.check` needs presence (C-AR-10).
+- Settled: `law.check` and `law.save` owned by A in S-A5 PR 1; `law.check` needs no presence.
+- Who commits the saved law (step 10): the next phase's session commits its worktree; A states it in the launch message (CX-06).
 - Cost of rerunning checks after each merge of main (A's remark, S-A5 measurement).
-- Editing at 390 px (DA-C12).
 
 ## Fixtures and tests
 
-`F-ATLAS` heads `B0`, `H1`, `H2` (main merged); `F-STORE` with AT-12. Tests: A wiring tests for RA-G4, RA-G5, RA-G2 at the gate; `law.save` conflict test; C unit tests on the draft reducer, diagnostic placement and Bench provenance; B guarantee mapping test; integrated rehearsal step 1–13 on real engines.
+`F-ATLAS` heads `B0`, `H1`, `H2` (main merged); `F-STORE` with AT-12. Tests: A wiring tests for RA-G4, RA-G5, RA-G2 at the gate; `law.save` conflict test; C unit tests on the draft reducer, diagnostic placement and Bench provenance; B guarantee mapping test; integrated rehearsal steps 1–15 on real engines.

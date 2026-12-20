@@ -8,7 +8,7 @@ Replay a real decision the pilot made: PR #476 "Faster test runs: check 5 per mo
 
 ## Initial data and provenance
 
-Real, fixture `F-476` (scratch clone; never the live `main`).
+Real, fixture `F-476` (scratch clone; never the live `main`). #476 is merged upstream; in the fixture it is replayed as an **open synthetic PR** from `87f4fefe` to `2ee6b939` on a local forge snapshot, so `review_summary` (open PRs only, RB-L9) and the gate apply as in production. No historical consultation mode is needed in the MVP.
 
 | Item | Value | Checked |
 |---|---|---|

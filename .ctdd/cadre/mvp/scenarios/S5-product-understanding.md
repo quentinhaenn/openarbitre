@@ -36,7 +36,7 @@ Pilot only, reading. No write in this scenario (an edit becomes S1's flow).
 | 3 | Open RG-ST37-3.1 in ST-37 specs, then `docs/decisions/ST-37-executor.md` | `repo.file` at the default branch head (XR-17); Markdown rendered with tables, anchor at the rule; document revision and date | Document reader |
 | 4 | Open the state diagrams of sessions: the Mermaid block in A's `04-architecture.md`, then `formal/session.puml`; compare with `ctdd-lang/flow.puml` | Sources shown labelled (XR-10); `flow.png` beside `flow.puml`; no image for `session.puml`, and the page says so (XR-18) | Diagram source with its path and commit |
 | 5 | Follow "implemented by" to `stop_group` | `repo.file` on `crates/agents/src/lease.rs` at the current head, range of the symbol | Source layer |
-| 6 | Ask "why 5 s?" | No source answers: the page says **not recorded**, and lists where it looked (specs, record, code comments, kg) | Explicit gap, not a model's guess |
+| 6 | Look for "why 5 s?" | Nothing found in the sources searched; graph statements and document titles and headings only (RC-K2) | Scoped absence (CX-08): "No justification found in the sources searched: graph, document titles and headings. Full text not searched." The ST-37 record opened at step 3 reads "not stated in this record". Never "not recorded" without its scope |
 | 7 | Ask "which rules guard it?" | `law.status` for `agents`: none references the lease | Explicit gap; the pilot can start an S1 flow |
 | 8 | Open the history of the decision | Decision record date and its story; `lineage` if kg nodes supersede each other | Versions with dates |
 
@@ -71,7 +71,7 @@ Allowed: search, open, follow links, view source. Refused: none needed; no write
 ## Acceptance criteria
 
 1. In under five steps from a search, the pilot reaches the rule text, the decision record, the code and the tests.
-2. "Why 5 s" and "which law" read as **not recorded**, with the places searched (test fails if the UI shows a guessed reason).
+2. Four distinct wordings (CX-08): *found* (a source answers, named); *not stated in this document*; *none found in the sources searched* (the scope named); *search unavailable* (the source could not be read). "Why 5 s" reads the third; "which law" reads *none found* over `law.status` of every domain. Test fails if the UI shows a guessed reason or an absence without its scope.
 3. Every item shows its revision or date.
 4. A Mermaid block and a PlantUML file read as labelled sources; a committed image shows beside its source only where one exists (XR-10, XR-18).
 

@@ -39,8 +39,9 @@ One hunk, four changed lines (two removed, two added). Enriched report at head `
 | 4 | Pilot examines line 43 | Old and new sides, enclosing `can_share`, callers (impact), no rationale | Excerpt with context, callers listed | — |
 | 5 | Pilot asks the coder to explain line 43 | B request targeting a fragment set (RB-L3), id `q-1`, review revision of the PR's residuals; A delivers to AT-10's current session | Request `q-1` open, routed to `coder s-7 (a1)` | `q-1` |
 | 6 | Coder answers with a new head `H2` that restores `is_admin` | A checks session → attempt → work item → PR → request; B records the answer | Answer: "new head H2" | `H2` |
-| 7 | Deterministic report at `H2` (enriched not rerun without trigger) | `d-lock` block matched `same` (same anchor, same content): verdict kept; line 43 no longer changed | Review: read lock accepted, nothing unexplained; merge line from the gate | `K2`, `R1` unchanged |
-| 8 | Pilot merges | `merge_verdict(pr, H2)`: cycle validated at `H2` (patch changed, so the code phase was validated again or `rebind`), mandatory checks at `H2`, report fresh | Merge allowed | — |
+| 7 | Report at `H2` | The hunk shrinks from lines 42–43 to line 42: neither `same` (content and anchor differ) nor `moved` (old and new text differ) under RB-V5, so `d-lock` is `withdrawn(ambiguous)` and a new decision on line 42 is `to_review` (CX-02: conservative correspondence, B's validated rule); line 43 no longer changed. With the deterministic profile, line 42 is listed unexplained unless the project allows it; the pilot may trigger interpretation | Review: "Your acceptance of the read lock no longer applies: the block changed"; the new decision with "What changed" first; nothing else unexplained | `K2`, `R2` |
+| 8 | Pilot re-reviews and accepts the new read-lock decision | B records `accepted` at `R2`, `H2` | Receipt: "You accepted the read lock at H2. Merge allowed" | — |
+| 9 | Pilot merges | `merge_verdict(pr, H2)`: cycle validated at `H2` (patch changed, so the code phase was validated again or `rebind`), mandatory checks at `H2`, report fresh | Merge allowed | — |
 
 ## Degraded variants and counterexamples
 
@@ -60,7 +61,7 @@ One hunk, four changed lines (two removed, two added). Enriched report at head `
 
 ## Revisions and transitions
 
-`d-lock`: `to_review` → `accepted (R1, H1)` → kept at `H2` (same anchor, same evidence). Line 43: unexplained → request `q-1` open → answered → gone at `H2`. Work item AT-10: code `validated (P1)` → patch changed at `H2` → `pr_patch_changed` → `rebind` or new code validation.
+`d-lock`: `to_review` → `accepted (R1, H1)` → `withdrawn(ambiguous)` at `H2`; successor `to_review` → `accepted (R2, H2)`. Fine-grained correspondence by cited fragment, which would keep the verdict, is after the study; this case stays its reference test (CX-02). Line 43: unexplained → request `q-1` open → answered → gone at `H2`. Work item AT-10: code `validated (P1)` → patch changed at `H2` → `pr_patch_changed` → `rebind` or new code validation.
 
 ## Responsibilities
 
@@ -80,7 +81,7 @@ Allowed: accept `d-lock` while line 43 is unexplained; ask about line 43; overri
 2. After accepting `d-lock`, the merge line still reads blocked with "src/share.rs:43" as reason.
 3. No control accepts line 43.
 4. A request on line 43 reaches AT-10's current session and survives a restart.
-5. At `H2`, `d-lock` keeps its verdict and the merge is allowed; in S2-V7 it does not.
+5. At `H2`, the earlier acceptance does not carry over to the shrunk block: the pilot accepts the successor before the merge is allowed (same in S2-V7).
 6. All Anvil merge paths return the same verdict (S2-V9).
 
 ## To measure or arbitrate

@@ -27,8 +27,8 @@ Pilot (resume, declare ended or lost, answer any request at any time, review); s
 |---|---|---|---|---|
 | 1 | Pilot rejects `d-share-auth` on #33 ("no authorization change in this story") | B: `rejected`; `outstanding_rejections(#33)` = 1; A: `rejection_outstanding` on AT-10, actions offered, **no relaunch** | Needs you: AT-10 "1 decision rejected: what next?" | `R(d-share-auth)` |
 | 2 | Pilot asks `q-2` on `d-lock` ("benchmark?") | B request `q-2`; A delivery record, delivered to `s-7` (a2) | `q-2` routed to `coder s-7` | `q-2` |
-| 3 | `serve` restarts; the launcher of `s-7` died | Reconciler at start; `s-7` not observed → `lost` (never deleted) | Work item AT-10: `session_lost`, "the coder may still be running"; `q-2` waits, owner pilot | — |
-| 4 | Pilot declares `s-7` ended and resumes AT-10 with a note citing the rejection | A: new attempt a3, `s-7` fenced; launch message lists `q-2` and the rejected decision with the tasks whose files it touches | AT-10: attempt 3 running; previous attempt shown as lost, then ended | attempt `a3`, session `s-11` |
+| 3 | `serve` restarts and cannot read the tool list for 5 minutes; the pilot declares `s-7` lost (RA-S5, presence) | `observation_unavailable since T`, then `s-7` `lost` (never deleted) | AT-10, owner pilot: leading condition `rejection_outstanding` (step 1, not yet cited, RA-W2), `session_lost` shown with it, "the coder may still be running"; actions: declare ended, then resume with cites; `q-2` waits | — |
+| 4 | Pilot declares `s-7` ended and resumes AT-10 with a note citing the rejected decision (RA-T8) | A: new attempt a3, `s-7` fenced; launch message lists `q-2` and the rejected decision with the tasks whose files it touches | AT-10 under *Waiting on others*: `working`, owner `s-11`; the rejection listed as "under correction", merge still refused (XR-19, A 3.5) | attempt `a3`, session `s-11` |
 | 5 | `s-7` comes back and answers `q-2` | `session_fenced`; nothing recorded by B | Nothing changes for the pilot except a refused event in the history | — |
 | 6 | `s-4` (AT-11) answers `q-2` | `request_other_story`; nothing recorded | — | — |
 | 7 | `s-11` (a3) pushes `H2` changing `d-share-auth`'s code and answers `q-2` with text | Report at `H2`: `d-share-auth` `stale`, rejection still outstanding; `q-2` answered for `R(d-lock)` still current → recorded | Needs you: AT-10 "rejected earlier, changed since: re-review"; `q-2` answered | `H2` |
@@ -46,14 +46,15 @@ Pilot (resume, declare ended or lost, answer any request at any time, review); s
 | S4-V6 (AB-08) | `q-2` asked, interruption, resume, answer | One request, one delivery record, answer attached to `q-2` |
 | S4-V7 | Delivery fails 5 times | `delivery_failed`, owner pilot, "answer yourself" |
 | S4-V8 (C-X09) | Pilot asks on #37 (no work item) | Request in `unrouted`, reachable from Work |
-| S4-V9 | Tool list unreadable for 5 minutes | `observation_unavailable`; declare lost offered; nothing auto-relaunched |
+| S4-V9 (CX-07) | At step 3 the tool list is readable and `s-7` is not in it | `ended (not_found)`, not `lost`; `rejection_outstanding` leads with `no_live_session` shown; resume offered directly; nothing auto-relaunched |
+| S4-V13 (XR-19) | During step 4, `s-11` is lost | The rejection leads again, owner pilot, with `session_lost` shown |
 | S4-V10 (C-X05) | Launcher returns no reference, session listed later by name | `lost`, then adopted; one session only, attempt kept |
 | S4-V11 | Pilot answers `q-2` from the UI while `s-7` is live (Q-B3) | Recorded with the pilot as responder; delivered to the live session |
 | S4-V12 | Pilot validates with a stale `rev` while the reconciler moved the item | `rev_stale`, the current state shown |
 
 ## Revisions and transitions
 
-AT-10: a2 (`s-7`) → `lost` → ended → a3 (`s-11`); `d-share-auth`: `rejected` → `stale` (inherits) → `accepted` (or V1/V2/V3 paths); `q-2`: open → delivered → answered.
+AT-10: a2 (`s-7`) → `observation_unavailable` → declared `lost` → ended → a3 (`s-11`); `d-share-auth`: `rejected` → `stale` (inherits) → `accepted` (or V1/V2/V3 paths); `q-2`: open → delivered → answered.
 
 ## Responsibilities
 
