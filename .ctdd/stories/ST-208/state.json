@@ -74,31 +74,31 @@
       "started": "2026-12-20T17:06:06+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "skeleton and red tests done: wiring pilot routes, 14 red tests (agents_bound_tests.rs)",
+      "status": "done",
+      "note": "green: pilot routes with rev, apply, replay, end/abandon actors; 30 old wiring tests need the new contract (see report)",
       "pr": 1,
-      "at": "2026-12-20T20:06:06+00:00",
+      "at": "2026-12-20T20:57:48Z",
       "started": "2026-12-20T17:06:06+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "skeleton and red tests done: wiring session side, 12 red tests + launch_gate, expected_json_attempt_is_mapped green by design",
+      "status": "done",
+      "note": "green: two-step submit, closing push, session_fence, Rec.attempt, launch_gate(expected)",
       "pr": 1,
-      "at": "2026-12-20T20:06:06+00:00",
+      "at": "2026-12-20T20:57:48Z",
       "started": "2026-12-20T17:06:06+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "skeleton and red tests done: laws/cycle.law (TR-04, INV-04, REF-04) + CTDD tags; compile --check clean",
+      "status": "done",
+      "note": "green: laws/cycle.law and tagged tests were complete at skeleton; compile --check clean",
       "pr": 1,
-      "at": "2026-12-20T20:06:06+00:00",
+      "at": "2026-12-20T20:57:48Z",
       "started": "2026-12-20T17:06:06+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "skeleton and red tests done: 1 red UI test in progress.test.ts (stale_validate_is_refused_and_current_state_shown)",
+      "status": "done",
+      "note": "green: rev and digest sent, rev_stale/gesture_changed shown (progress.ts, store.tsx, Story.tsx, api.ts)",
       "pr": 1,
-      "at": "2026-12-20T20:06:06+00:00",
+      "at": "2026-12-20T20:57:48Z",
       "started": "2026-12-20T17:06:06+00:00"
     },
     "T-9": {
