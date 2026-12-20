@@ -1,0 +1,12 @@
+diff --git a/my file.rs b/my file.rs
+index de98044..1f284ad 100644
+--- a/my file.rs	
++++ b/my file.rs	
+@@ -1,0 +2 @@ a
++x
+diff --git "a/quo\"te.rs" "b/quo\"te.rs"
+index de98044..1f284ad 100644
+--- "a/quo\"te.rs"
++++ "b/quo\"te.rs"
+@@ -1,0 +2 @@ a
++x
