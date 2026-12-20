@@ -1,0 +1,72 @@
+{
+  "feature": "ST-204 \u2014 Knowledge and documents (MVP C.6)",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.6; wave 0 is T-1 only",
+  "cycle": "light",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-204/01_story.md",
+      "zones": ".ctdd/stories/ST-204/zones.toml",
+      "note": "light-cycle sheet with tasks; devil's advocate in 05_da_review.md, accepted objections folded; the plan is to_validate by the pilot"
+    },
+    "2_red_tests": {
+      "status": "done",
+      "note": "T-1 skeleton and 21 red tests in markdown.test.ts; fresh coder next"
+    },
+    "3_implementation": {
+      "status": "done"
+    },
+    "4_review": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-204/07_review.md"
+    }
+  },
+  "plan": {
+    "effort": "M; about 6-8 agent-sessions in total, T-1 under half a day",
+    "delivery": "PR 1 = T-1 (wave 0, independent); T-2..T-4 after C.1 on main (wave 2); T-5 after B.1; T-6 after ST-197/S-A4 PR 2; T-7 rehearsal",
+    "watch": "marked threshold measured in T-1; Story.tsx and App.tsx/route.ts ownership; B.1 shapes vs K-3; absence wording; light-vs-full re-decision at wave 2"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "Markdown reader merged-ready; review 07_review.md approved",
+      "wave": 1,
+      "started": "2026-12-20T17:19:21+00:00",
+      "at": "2026-12-20T17:22:34+00:00",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "docs.ts pure model (wave 2)",
+      "wave": 2
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "Knowledge place on kg.* and phase documents (wave 2)",
+      "wave": 2
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "Documents, Decisions, Diagrams on labelled fixtures (wave 2)",
+      "wave": 2
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "repo.files/repo.file wiring (after B.1)",
+      "wave": 3
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "store documents and phase-document reader (after S-A4 PR 2)",
+      "wave": 3
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "rehearsal and review (wave 4, with the pilot)",
+      "wave": 4
+    }
+  },
+  "note": "T-1 (PR 1) ready; T-2..T-7 wait for their gates"
+}
