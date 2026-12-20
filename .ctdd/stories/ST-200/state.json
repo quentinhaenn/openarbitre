@@ -1,9 +1,9 @@
 {
-  "feature": "ST-200 — Fixture F-476: open synthetic PR #476 and hostile Git configuration (MVP K0.2)",
+  "feature": "ST-200 \u2014 Fixture F-476: open synthetic PR #476 and hostile Git configuration (MVP K0.2)",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP execution graph K0.2 (.ctdd/cadre/mvp/execution.md); scenario S3; decision-diff 04-architecture 'Outputs for C' examples 1, 2, 5",
   "cycle": "light",
-  "current_phase": 5,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
@@ -27,7 +27,8 @@
       "note": "the plan is the tasks of the sheet; waits for the wave 0 batch validation"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "note": "T-1: expected.json, forge.json, hermetic git helper, support skeleton, 11 red tests"
     },
     "7_implementation": {
       "status": "pending"
@@ -43,12 +44,15 @@
   },
   "tasks": {
     "T-0": {
-      "status": "todo",
-      "note": "pin tags fixture/f476-base and fixture/f476-head (orchestrator, pilot go to push)"
+      "status": "done",
+      "note": "tags fixture/f476-base and fixture/f476-head created and pushed",
+      "at": "2026-12-20T12:00:00+00:00"
     },
     "T-1": {
-      "status": "todo",
-      "note": "expected.json, forge.json, hermetic helper, support skeleton, red tests AC-1..AC-11"
+      "status": "done",
+      "note": "10 red on todo!() skeleton, AC-8 green (data consistency)",
+      "started": "2026-12-20T12:00:00+00:00",
+      "at": "2026-12-20T12:30:00+00:00"
     },
     "T-2": {
       "status": "todo",

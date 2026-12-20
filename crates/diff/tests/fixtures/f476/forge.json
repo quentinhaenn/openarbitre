@@ -1,0 +1,8 @@
+{
+  "number": 476,
+  "title": "Faster test runs: check 5 per module, cargo nextest",
+  "state": "open",
+  "base": "main",
+  "head_ref": "pr-476",
+  "head": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325"
+}
