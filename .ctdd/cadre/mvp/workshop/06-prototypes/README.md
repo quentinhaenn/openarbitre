@@ -48,7 +48,7 @@ Every PR review (#33 `ask=k3`, #476 `ask=k2`, #29 `ask=k4`) shows six notions, i
 
 ## The law surface
 
-Reading and editing are one component: the same colouring, gutter, line numbers, rule ids, diagnostics and guarantee marks, and the same position when switching. After an edit, diagnostics read "stale until checked". **Check (simulated)** stands for `law.check`, **Save (simulated)** for `law.save`; both are A's, in S-A5 PR 1 (RA-G11, RA-G12; [08](../08-contracts.md), A-C5a, A-C5b). The prototype layers a transparent text area over the highlighted text, so titles and comments are in mono italic to stay aligned; the product uses one CodeMirror instance (C-AR-5a). At 390 px the toolbar holds Check, Save and Read, and the diagnostics sit under the text.
+Reading and editing are one component: the same colouring, gutter, line numbers, rule ids, diagnostics and guarantee marks, and the same position when switching. After an edit, diagnostics read "stale until checked". **Check (simulated)** stands for `law.check`, **Save (simulated)** for `law.save`; both are A's, Check in S-A5 PR 1 and Save in S-A5 PR 2 (RA-G11, RA-G12; [08](../08-contracts.md), A-C5a, A-C5b). The prototype layers a transparent text area over the highlighted text, so titles and comments are in mono italic to stay aligned; the product uses one CodeMirror instance (C-AR-5a). At 390 px the toolbar holds Check, Save and Read, and the diagnostics sit under the text.
 
 ## Degraded scenarios
 

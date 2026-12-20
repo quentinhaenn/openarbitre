@@ -75,9 +75,9 @@ Ask Anvil, Agenda and load, automatic diagrams and relations, and a drawn global
 | **Components** | CodeMirror 6 subset (C-AR-5a, after its spike), lazily loaded on the law route; `lawMode.ts`, `draft.ts`, `bench.ts`; `screens/Law.tsx` replacing `Laws.tsx` |
 | **Requirements** | RC-L1–L12, RC-B1–B4 |
 | **Indicative tasks** | T-0 (before the story) the CodeMirror spike: tree-shaken size, CSP, VoiceOver on a long file, read-only and editable from one instance. T-1 dependency amendment. T-2 red tests: keyword list equals the compiler's; RA-G10 facts to go-to-definition and Bench rows; draft reducer (edit, discard, `conflict`, `save_to_main`, `path_invalid`); hallmarks; Bench: an entered value and a generated row stay not evaluable. T-3 editor and panes on fixtures. T-4 wiring to A's `law.status` v2, `law.check`, `law.save`. T-5 the grace-period scenario end to end in a scratch repository. |
-| **Depends on** | C.1; A S-A5 PR 1 (RA-G7, RA-G10–G12) |
+| **Depends on** | C.1; A S-A5 PR 1 (RA-G7, RA-G10, RA-G11: facts and Check); A S-A5 PR 2 (RA-G12: Save) |
 | **Size, zone, cycle** | L; new dependency and a pilot write: **full cycle**, devil's advocate on the draft and save plan |
-| **Cut line** | If S-A5 PR 1 is late, C.4 ships the reader, the editing surface and the Bench on fixtures; T-4 and T-5 follow when it lands. |
+| **Cut line** | Check is wired after S-A5 PR 1; Save stays unavailable, with its reason shown, until S-A5 PR 2. If either is late, C.4 ships the reader, the editing surface and the Bench on fixtures; the matching part of T-4, and T-5, follow when it lands. |
 | **Exit** | The agents law reads in words with its guarantees; reading and editing look the same; an edit shows unsaved, a diagnostic on its range, a refused concurrent save with a three-way view, stale verdicts after a save; the Bench shows the compiler's boundary examples with their marks and the proposed rule as not evaluable (S1-V1, S1-V9). |
 
 ### C.5 Work: the work item, pull requests, sessions, terminal and thread
@@ -116,7 +116,7 @@ Ask Anvil, Agenda and load, automatic diagrams and relations, and a drawn global
 spike CodeMirror (T-0 of C.4) ─┐
 launch ─► C.1 ──┬─► C.2 (fixtures) ─► wiring after S-A3, S-A6, B.3
                 ├─► C.3 (fixtures) ─► wiring after B.1, B.3, S-A1, S-A6
-                ├─► C.4 (fixtures) ─► wiring after S-A5 PR 1
+                ├─► C.4 (fixtures) ─► Check after S-A5 PR 1 ─► Save after S-A5 PR 2
                 ├─► C.5 (fixtures) ─► wiring after S-A2, S-A3
                 └─► C.6 on kg.* and phase documents ─► documents and diagrams after K-3
 C.6 T-1 (Markdown) starts at launch, independent of C.1.
@@ -134,11 +134,11 @@ One integrator owns `App.tsx`, `route.ts` and `pilotWrites.ts` across C stories.
 |---|---|---|---|
 | C.2 | Real asks | A S-A3, S-A6; B.3 (`review_summary`) | Needs you runs on fixtures; the integrated rehearsal waits |
 | C.3 | Verdicts, requests, merge line | B.1, B.3; A S-A1, S-A6 | Split rule: wiring in a second PR |
-| C.4 | Check and save | A S-A5 PR 1 (owner A, XR-01) | Fixtures until it lands; S1 waits for it |
+| C.4 | Check and save | A S-A5 PR 1 for Check, S-A5 PR 2 for Save (owner A, XR-01) | Fixtures until they land; Save unavailable with its reason until PR 2; S1 waits for both |
 | C.5 | Lifecycle and actions | A S-A2, S-A3 | Fixtures |
 | C.6 | Documents beyond phase documents, decision records, images | K-3 (owner B, B.1, XR-17); ST-197 moving documents | Knowledge shows phase documents and the graph only; S5 steps 3, 4 and 8 cannot be rehearsed |
 
-**Size.** Two L (C.1, C.3), one L with a spike and a dependency (C.4), three M (C.2, C.5, C.6). The critical path is C.1 then C.3's wiring after B.3; the riskiest story is C.4 (a new dependency and a pilot write, on S-A5 PR 1, which grew by three tasks).
+**Size.** Two L (C.1, C.3), one L with a spike and a dependency (C.4), three M (C.2, C.5, C.6). The critical path is C.1 then C.3's wiring after B.3; the riskiest story is C.4 (a new dependency and a pilot write: Check on S-A5 PR 1, Save on S-A5 PR 2).
 
 **Assessment.** Feasible as scoped. Since A 3.4 and B 2.4 every engine contract C consumes has an owner and a story; the repository read K-3 is B's, in B.1 (XR-17, B 2.5); until it lands, S5 runs on phase documents and the graph only. The MVP keeps the generic renderer (no specialised views), diagrams as committed images or labelled sources, title search only, and no evaluator on the Bench.
 
