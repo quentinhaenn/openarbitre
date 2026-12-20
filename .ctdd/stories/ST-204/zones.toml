@@ -1,6 +1,6 @@
 # ST-204 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Nothing here is on scripts/full-paths.toml; no .rs file, no crates/core or crates/plan, no docs/contract, no scripts/ or .github/ (no ci-change label).
-# Shared with other units (strictest zone wins, all Gen): route.ts, route.test.ts, guards.test.ts, render/rules.mjs (ST-210, ST-211: append-only or one widening); Story.tsx (ST-211, ST-197, T-6 only).
+# Shared with other units (strictest zone wins, all Gen): route.ts, route.test.ts, guards.test.ts, render/rules.mjs (ST-205, ST-210, ST-211: append-only, or one entry in route.ts's FIXTURES map); Story.tsx (ST-211, ST-197, T-6 only).
 # Not edited by this story: App.tsx, shell.tsx, screens/Frame.tsx, frame.ts, marks.tsx, registers.ts (used as shipped).
 Gen = [
   "crates/web/ui/src/markdown.ts",

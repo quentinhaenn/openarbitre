@@ -14,7 +14,7 @@
     "2_specs": {
       "status": "done",
       "file": ".ctdd/stories/ST-204/02_specs.md",
-      "note": "KN-01..KN-74"
+      "note": "KN-01..KN-82 plus KN-05, KN-26, KN-35, KN-45, KN-63"
     },
     "3_architecture": {
       "status": "done",
@@ -28,7 +28,7 @@
     "5_devil_advocate": {
       "status": "done",
       "file": ".ctdd/stories/ST-204/05_da_review.md",
-      "note": "wave-2 pass D-1..D-22; arbitrations A-1..A-11 to_validate by the pilot"
+      "note": "wave-2 pass D-1..D-22 and independent pass I-1..I-22 folded in place (disposition in 05_da_review.md); open arbitrations A-3b, A-12, A-13, A-14 plus A-1..A-11 to_validate by the pilot"
     },
     "6_skeleton": {
       "status": "todo",
@@ -45,8 +45,8 @@
   },
   "plan": {
     "effort": "M; about 8-10 agent-sessions for PR 2..6 (PR 1 done), T-7 one rehearsal with the pilot",
-    "delivery": "PR 2 = T-2 (pure model) at validation; PR 3 = T-3 place (after ST-210 PR 2); PR 4 = T-4 fixtures; PR 5 = T-5 after B.1; PR 6 = T-6 after ST-211 PR 2 and S-A4 PR 2; T-7 rehearsal",
-    "watch": "B.1 real shapes vs K-3 (date and range not served); route.ts and Story.tsx ownership; absence wording; graph workspace moved byte for byte; S5 five-step target on real documents"
+    "delivery": "PR 2 = T-2 (pure model) at validation; PR 3 = T-3 place (after ST-210 PR 1); PR 4a = T-4a fixtures; PR 4b = T-4b round trip (after ST-205 PR 4); PR 5 = T-5 after B.1; PR 5b = T-5b after B's last-commit PR; PR 6 = T-6 after ST-211 PR 2 (store half after S-A4 PR 2); T-7 rehearsal",
+    "watch": "B.1 real shapes vs K-3; B's last-commit metadata shape (stop 3 once); ST-205 PR 4 frame API; route.ts FIXTURES map and Story.tsx ownership; absence wording and scope computed from the index (A-12); graph workspace moved byte for byte (hash pin); S5 five-step target on real documents; PR 2 and PR 3 size"
   },
   "tasks": {
     "T-1": {
@@ -59,39 +59,49 @@
     },
     "T-2": {
       "status": "todo",
-      "note": "docs.ts pure model and reader amendments (KN-01..04, 10..15, 20..25); size M; no wait",
+      "note": "docs.ts pure model and reader amendments (KN-01..05, 10..15, 20..26, 78, 81); size M; no wait",
       "wave": 2,
       "pr": 2
     },
     "T-3": {
       "status": "todo",
-      "note": "Knowledge place on kg.*, phase documents, laws; graph workspace moved verbatim (KN-30..34, 50..52, 58, 59, 61); size M; start after ST-210 PR 2",
+      "note": "Knowledge place on kg.*, phase documents, laws; graph workspace moved verbatim and hash-pinned (KN-30..35, 50..52, 58, 59, 61, 75, 76); size M; start after ST-210 PR 1 (clean.ts, FIXTURES map)",
       "wave": 2,
       "pr": 3
     },
-    "T-4": {
+    "T-4a": {
       "status": "todo",
-      "note": "Documents, Decisions, Diagrams on labelled fixture, DocReader (KN-40..44, 53..57, 60, 62); size M; start after PR 3",
+      "note": "Documents, Decisions, Diagrams on labelled fixture, DocReader, KN-77, KN-81 [R] (KN-40..44, 52..57, 60, 62, 63); size M; PR 4a; start after PR 3; no ST-205 dependency",
       "wave": 2,
       "pr": 4
     },
+    "T-4b": {
+      "status": "todo",
+      "note": "PR 4b: round trip and moved head (KN-79, KN-80), DocReader hold(); size S; WAITS ST-205 PR 4 (useFrameSettle, data-focus-key)",
+      "wave": 2
+    },
     "T-5": {
       "status": "todo",
-      "note": "repo.files/repo.file wiring (KN-70..72); size S; WAITS B.1 (ST-206 PR 1)",
+      "note": "repo.files/repo.file wiring (KN-70..72, 82); size S; WAITS B.1 (ST-206 PR 1); start after PR 4a; Haiku mappers + Sonnet source; ui-inputs.json diff approved by lead",
       "wave": 3,
       "pr": 5
     },
+    "T-5b": {
+      "status": "todo",
+      "note": "PR 5b: last-commit metadata (KN-45); size S; WAITS B's signed last-commit PR (separate from B.1); stop 3 fires once (K-3 row)",
+      "wave": 3
+    },
     "T-6": {
       "status": "todo",
-      "note": "store documents, Story.tsx on DocReader, mdBlocks deleted (KN-73, 74); size S; WAITS S-A4 PR 2 and ST-211 PR 2",
+      "note": "store documents, Story.tsx on DocReader defaults, mdBlocks deleted (KN-73, 74); size S; start after PR 4a and ST-211 PR 2; store half WAITS S-A4 PR 2 (swap may go first)",
       "wave": 3,
       "pr": 6
     },
     "T-7": {
       "status": "todo",
-      "note": "S5 rehearsal and close; docs PR; WAITS the pilot and every unit above",
+      "note": "S5 rehearsal and close; docs PR; WAITS the pilot, PR 4b, 5, 5b, 6 and every unit above",
       "wave": 4
     }
   },
-  "note": "T-1 merged (#502). Wave-2 plans (specs, archi, plan, DA) written; T-2..T-7 wait for the pilot's validation and their gates"
+  "note": "T-1 merged (#502). Wave-2 plans (specs, archi, plan, DA, independent pass folded 2026-12-21) written; T-2..T-7 wait for the pilot's validation and their gates"
 }
