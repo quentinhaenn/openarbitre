@@ -1,0 +1,157 @@
+{
+  "feature": "ST-208 \u2014 S-A1 Bound transitions: rev, attempt, fence, validated change (patch and anchors), cycle gate",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "MVP framing A (cycle/05-breakdown.md S-A1), pilot decisions PD-1..PD-4 (2026-12-20)",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-208/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-208/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-208/03_archi.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-208/05_da_review.md"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-208/04_plan.md",
+      "zones": ".ctdd/stories/ST-208/zones.toml",
+      "note": "two PRs: PR 1 T-1..T-9 and T-21; PR 2 T-10..T-20 (T-17 split a/b); DA folded, 16/16 accepted; mandatory stop 1 = CANON amendment in ST-199's contract"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "L: two PRs, Full zones (chantier, machine, session, merge gate), 22 tasks",
+    "delivery": "PR 1 Bound transitions (T-1..T-9, merges first, starts after K0.1 and K0.3), PR 2 Validated change (T-10..T-20, after ST-199 with the CANON amendment and ST-201 on main); S-A1 merged = PR 2",
+    "watch": "agents_chantier.rs merge order, added_lines per-site decision (renames off via builder), GIT_DIFF_OPTS scrub (A x B), CANON hostile-config tests, B.3 before S-A6, CANON amendment in ST-199's contract (stop 1), payload-digest event key (stop 2), close_merged gate failure (arbitration 1), gesture-merge pin (arbitration 2)"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "W table as data (transition.rs)",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "history, rev, attempt, entry fields",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "apply: pilot events, order, replay key with payload digest",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "submit, fenced, launch attempt (pure)",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "pilot routes, end/abandon wiring",
+      "pr": 1
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "two-step submit, closing push, fence, launch_gate by attempt",
+      "pr": 1
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "laws/cycle.law and spec",
+      "pr": 1
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "UI sends rev and digest",
+      "pr": 1
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "PR 1 contract, glossary, AGENTS.md line; pilot stop",
+      "pr": 1
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "git_canon.rs: the one CANON builder (bytes), shared env scrub",
+      "pr": 2
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "CANON env scrub and -O/dev/null; amendment lives in ST-199's contract (mandatory stop 1)",
+      "pr": 2
+    },
+    "T-12": {
+      "status": "todo",
+      "note": "change.rs normalise over bytes and patch identity",
+      "pr": 2
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "binary and -diff paths (O-8)",
+      "pr": 2
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "validated_change, cycle_gate (returns head), rebind, end_with; no Checks type",
+      "pr": 2
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "anchors carry, rename and copy",
+      "pr": 2
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "path list from changed_between; empty/binary/mode-only Gen to Full; added_lines per-site decision",
+      "pr": 2
+    },
+    "T-17a": {
+      "status": "todo",
+      "note": "submit records change (head, patch, anchors, merge base)",
+      "pr": 2
+    },
+    "T-17b": {
+      "status": "todo",
+      "note": "rebind action, show diff and commits",
+      "pr": 2
+    },
+    "T-18": {
+      "status": "todo",
+      "note": "merge gate, close_merged outside the lock, end_run; pilot stop",
+      "pr": 2
+    },
+    "T-19": {
+      "status": "todo",
+      "note": "citations, Git half",
+      "pr": 2
+    },
+    "T-20": {
+      "status": "todo",
+      "note": "PR 2 contract, glossary; pilot stop",
+      "pr": 2
+    },
+    "T-21": {
+      "status": "todo",
+      "note": "follow-up requests: ST-202 s4 attempt entry, ST-201 main-inserts-above head",
+      "pr": 1
+    }
+  }
+}
