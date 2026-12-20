@@ -50,3 +50,22 @@ The in-crate consumer proof is handed to S-A2's first check (D-6); the read-coun
 
 - Major fixed: `hide` now counts reads from the launch (`calls.read + reads`). The queue test encoded the old absolute threshold and was corrected, and `late_listing_counts_reads_from_the_launch_not_from_the_start` added. Wrong case tried: reverting to the absolute threshold turns two tests red (restored).
 - Minor, left as is and noted for S-A2: a fault with `times: 0` or `reads: 0` fires once; `Planted.ok` is always true and not asserted; `plant_sim`'s `sim.script` call is uncovered; criterion 3's "name" is not a field of the planted session record (the `an-<session>` name is the sim's).
+
+## Skills pass
+
+`reviewer` and `ponytail:ponytail-review` run on `git diff origin/main...HEAD` (head with the read-count fix). Verdict: CHANGES REQUESTED only for items marked NEW; no blocking finding, no new major.
+
+- MINOR (covered above) `fixtures/mvp/store/launcher.rs:99`: `times: 0` / `reads: 0` still fire once.
+- MINOR (covered above) `fixtures/mvp/store/snapshot.rs:139`: `Planted.ok` always true, never asserted.
+- MINOR (covered above) `fixtures/mvp/store/snapshot.rs:158`: `sim.script` call unobserved by any test.
+- MINOR (NEW) `fixtures/mvp/store/launcher.rs:62,104`: `hidden` entries never expire; a relaunch of the same name after a fault stays hidden by the old threshold. Drop the entry when `calls.read > until`, or document for S-A2.
+- MINOR (NEW) `fixtures/mvp/store/snapshot.rs:34,108`: `unmapped` values go through `text()`, which panics on any non-string snapshot value (all current values are strings). Fine today; a message naming the key would help on a future edit.
+- MINOR (NEW) `fixtures/mvp/store/snapshot.rs:101`: the live session is matched to its item by `find(chantier == item)`; two rows with the same item would share one session. Not reachable with the pinned profiles.
+- Spec/plan: criteria 1-3 traced to tests in `mvp_fault_launcher.rs` and `mvp_store_snapshot.rs`; DA findings accepted in `01_story.md` are addressed; zone `Gen`, no mutation threshold.
+
+Ponytail:
+- `launcher.rs:68-83`: yagni (covered above, kept): `Kind` enum plus `kind()` at 7 variants is a wash.
+- `snapshot.rs:139`: delete (covered above): `Planted.ok`.
+- `snapshot.rs:158`: delete (covered above): `sim.script`.
+
+net: -4 lines possible.
