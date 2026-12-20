@@ -99,10 +99,10 @@
       "started": "2026-12-20T18:43:33+01:00"
     },
     "T-8": {
-      "status": "in_progress",
-      "note": "Render rules written (red), runner skeleton; coder fills check.mjs",
+      "status": "done",
+      "note": "runner 8115b85d; rules.mjs fetch fix and body iron in 1a7c757a; render R-28/39/42/67 pass",
       "pr": 1,
-      "at": "2026-12-20T18:43:33+01:00",
+      "at": "2026-12-20T17:47:44+00:00",
       "started": "2026-12-20T18:43:33+01:00"
     },
     "T-9": {
