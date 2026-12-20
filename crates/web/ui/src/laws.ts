@@ -17,7 +17,7 @@ export const toDomains = (d: Obj): Domain[] =>
     diagnostics: list(o, 'diagnostics').map((x) => ({ line: num(x, 'line') ?? 0, col: num(x, 'col') ?? 0, code: str(x, 'code') ?? '', kind: str(x, 'kind') ?? '', message: str(x, 'message') ?? '' })),
     locked: str(o, 'skeleton_lock') === 'locked',
     lockedBy: strings(o, 'locked_by'),
-    verdicts: list(o, 'verdicts').map((x) => ({ id: str(x, 'id') ?? '', verdict: str(x, 'verdict') ?? '', detail: str(x, 'detail') ?? '', at: num(x, 'at') ?? 0, head: str(x, 'head') ?? '', stale: false /* ST-209 T-2: x.stale === true */ })),
+    verdicts: list(o, 'verdicts').map((x) => ({ id: str(x, 'id') ?? '', verdict: str(x, 'verdict') ?? '', detail: str(x, 'detail') ?? '', at: num(x, 'at') ?? 0, head: str(x, 'head') ?? '', stale: x.stale === true })),
   }))
 
 /** Law text split in 1-based lines with the diagnostics of each; `unplaced` holds those outside the text. */
@@ -35,9 +35,9 @@ export const modelCheck = (d: Domain): { state: 'passed' | 'failed' | 'not compi
 }
 
 export const verdictBadge = (v: string, stale = false): { label: string; tone: 'ok' | 'bad' | 'warn' } => {
-  void stale // ST-209 T-2: a stale row reads `<label> · stale`, tone warn
   const u = v.toUpperCase()
-  return { label: v, tone: u === 'PASS' ? 'ok' : u === 'FAIL' || u === 'DRIFT' ? 'bad' : 'warn' }
+  const tone = u === 'PASS' ? (stale ? 'warn' : 'ok') : u === 'FAIL' || u === 'DRIFT' ? 'bad' : 'warn'
+  return { label: stale ? `${v} · stale` : v, tone }
 }
 
 export const lockLine = (d: Domain): string => (d.locked ? `Skeleton locked${d.lockedBy.length ? ` by ${d.lockedBy.join(', ')}` : ''}` : 'Skeleton free')

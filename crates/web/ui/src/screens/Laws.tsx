@@ -16,8 +16,8 @@ function useDomains(repo: string): Domain[] | null {
   return real && r?.ok ? toDomains(r.data) : null
 }
 
-const VerdictBadge = ({ id, verdict, detail }: { id: string; verdict: string; detail?: string }) => {
-  const b = verdictBadge(verdict)
+const VerdictBadge = ({ id, verdict, detail, stale }: { id: string; verdict: string; detail?: string; stale?: boolean }) => {
+  const b = verdictBadge(verdict, stale)
   return <span title={detail || undefined}><Badge className={TONE[b.tone]}>{id} {b.label}</Badge></span>
 }
 
@@ -27,7 +27,7 @@ function Verdicts({ rows }: { rows: Verdict[] }) {
   if (!rows.length) return <p className="text-xs text-soft">No verdict yet.</p>
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      {rows.map((v) => <VerdictBadge key={v.id} id={v.id} verdict={v.verdict} detail={v.detail} />)}
+      {rows.map((v) => <VerdictBadge key={v.id} id={v.id} verdict={v.verdict} detail={v.detail} stale={v.stale} />)}
       <span className="text-xs text-soft">{day(rows[0].at)}{rows[0].head && ` at ${rows[0].head.slice(0, 7)}`}</span>
     </div>
   )

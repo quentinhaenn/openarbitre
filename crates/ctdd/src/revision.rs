@@ -42,12 +42,23 @@ pub struct Stale {
 
 /// sha256 of `bytes`, lowercase hex.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    let _ = bytes;
-    todo!("ST-209 T-2: RG-209-8")
+    crate::canon::sha_hex(bytes)
 }
 
 /// Pure: `dirty` when the record's tree or the current tree is not clean (INV-209-2).
 pub fn stale(rec: &VerdictRecord, current: &Revision) -> Stale {
-    let _ = (rec, current);
-    todo!("ST-209 T-2: RG-209-10")
+    let r = &rec.rev;
+    let reasons: Vec<&'static str> = [
+        ("head", r.head != current.head),
+        ("law", r.law_hash != current.law_hash),
+        ("spec", r.spec_hash != current.spec_hash),
+        ("dirty", !r.clean || !current.clean),
+    ]
+    .into_iter()
+    .filter_map(|(name, differs)| differs.then_some(name))
+    .collect();
+    Stale {
+        stale: !reasons.is_empty(),
+        reasons,
+    }
 }

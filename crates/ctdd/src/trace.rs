@@ -55,7 +55,10 @@ pub fn check(input: &Input) -> Vec<Report> {
         out.push(Report {
             severity: sev,
             file: file.to_string(),
-            diag: Diagnostic::at(Source::Trace, code, line, 1, message),
+            diag: Diagnostic {
+                severity: sev,
+                ..Diagnostic::at(Source::Trace, code, line, 1, message).in_file(file)
+            },
         });
     };
     let tests = input.syms.tagged_tests();

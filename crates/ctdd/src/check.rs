@@ -41,8 +41,19 @@ pub struct Finding {
 impl Finding {
     /// `source: model`; the range starts at the rule keyword, `None` when the finding names no rule (RG-209-18).
     pub fn to_diagnostic(&self, law: &Law) -> crate::diag::Diagnostic {
-        let _ = law;
-        todo!("ST-209 T-3a: RG-209-16, RG-209-18")
+        let range = self
+            .rule
+            .as_deref()
+            .and_then(|id| law.rules.iter().find(|r| r.id == id))
+            .map(|r| crate::diag::Range::point(r.line, 1));
+        crate::diag::Diagnostic {
+            file: alloc::string::String::new(),
+            range,
+            code: self.code,
+            severity: self.severity,
+            source: crate::diag::Source::Model,
+            message: self.detail.clone(),
+        }
     }
 }
 

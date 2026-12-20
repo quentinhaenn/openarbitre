@@ -64,14 +64,18 @@
       "started": "2026-12-20T23:22:12Z"
     },
     "T-2": {
-      "status": "todo",
-      "note": "verdict records, stale, Drift rows, Missing, revision read twice, delete law-verdicts.json; D-1, D-2 | skeleton: revision.rs, guarantee(), wiring tests in law_tests.rs (planted records, nested verify)",
-      "pr": 1
+      "status": "done",
+      "note": "records in the store, stale, Drift, Missing, guarantee, law-verdicts.json deleted, Laws-screen guard; wrong case: stale ignoring the law hash fails 3 revision tests. verify_writes_record_before_refusal expects '1 of 10' for IDLE (reads 0 of 10): test wrong, reported",
+      "pr": 1,
+      "at": "2026-12-20T23:43:40Z",
+      "started": "2026-12-20T23:43:40Z"
     },
     "T-3a": {
-      "status": "todo",
-      "note": "Diagnostic reshape, mechanical (Haiku), no law_diag.rs | skeleton: Diagnostic reshaped, producers set source and start, file left empty; tests/diag.rs",
-      "pr": 1
+      "status": "done",
+      "note": "Diagnostic reshape: file/severity/source/range through every producer and law.status; wrong case: a whole-file finding given a range fails whole_file_finding_has_null_range. Committed with T-2 (law.rs)",
+      "pr": 1,
+      "at": "2026-12-20T23:44:07Z",
+      "started": "2026-12-20T23:44:07Z"
     },
     "T-3b": {
       "status": "todo",
