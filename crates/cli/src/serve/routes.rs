@@ -720,4 +720,40 @@ mod tests {
             ]
         );
     }
+
+    /// Header `name` of the reply served for `file` under a fresh UI root (follow-up of ST-203).
+    fn served_header(file: &str, name: &str) -> Option<String> {
+        let dir =
+            std::env::temp_dir().join(format!("anvil-static-{}-{}", std::process::id(), file));
+        let web = dir.join("web");
+        std::fs::create_dir_all(web.join("assets")).unwrap();
+        std::fs::write(web.join("assets").join(file), b"x").unwrap();
+        drop(SqliteStore::open(&dir.join("a.db"), &Options::default()).unwrap());
+        let ctx = Ctx::new(1, dir.join("a.db"), web);
+        let r = static_file(&ctx, &format!("/assets/{file}"));
+        assert_eq!(r.status, 200, "{file}");
+        r.headers
+            .into_iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, v)| v)
+    }
+
+    #[test]
+    fn a_woff2_file_is_served_as_font_woff2() {
+        let h = |n: &str| served_header("f.woff2", n);
+        assert_eq!(h("Content-Type").as_deref(), Some("font/woff2"));
+        assert_eq!(h("X-Content-Type-Options").as_deref(), Some("nosniff"));
+        assert!(
+            h("Content-Security-Policy")
+                .unwrap()
+                .starts_with("default-src 'self';")
+        );
+    }
+
+    #[test]
+    fn an_unknown_extension_stays_octet_stream() {
+        let h = |f: &str| served_header(f, "Content-Type");
+        assert_eq!(h("f.xyz").as_deref(), Some("application/octet-stream"));
+        assert_eq!(h("f.woff").as_deref(), Some("application/octet-stream"));
+    }
 }
