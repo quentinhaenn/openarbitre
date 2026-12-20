@@ -72,6 +72,11 @@ Each is a unit test (`node --test`) unless marked *render* (scripted headless Ch
 10. **AC-10 (wiring S-A2; WK-90..92)** *wiring* The session list rows carry A's lifecycle, observation and attempt; the Agents tab reads them from the merged shape; a row without a lifecycle shows no lifecycle line (nothing is derived from `state`, before or after).
 11. **AC-11 (wiring S-A3; WK-93..97)** *wiring* The work-item view (`blocking`, `attempt`, `last_transition`, `actions`, `other_actions`) is read from the merged `show` and `list`; the verbs are the served ones; `rev_stale` is shown and never retried.
 12. **AC-12 (exit; WK-98)** *wiring + journey* S4 acceptance 1 on the real launcher in a scratch repository: after a lost session and a restart of `serve`, the pilot names which session has authority and why from the screen alone. Screenshots at 1440 and 390 px, three treatments, in the PRs.
+13. **AC-13 (UX review fold-in; WK-99)** *render* Delivering Agents and Roadmap in Work does **not** validate the pull-request review journey: no Work page shows a merge verdict, a check row or a decision verdict; the only PR text is the locator and one link to `#/review`; a work item with no PR shows neither. AC-12 claims S4 acceptance 1 and nothing else.
+
+## What this story does not validate (UX review fold-in, no scope change)
+
+The pilot's independent UX review asks that the Work screens never stand in for the review journey. C.5 closes on S4 steps 3 to 5, acceptance 1, V9 and V13 only. The journey that takes the pilot from a pull request to its decisions, checks, merge line and back (S2, S3) is **C.3's acceptance**, run on C.3's own rehearsal after it merges; nothing in this story's exit criteria (AC-12, WK-98, T-17) or its rehearsal counts toward it. The cite step of S4 step 4 stays rehearsed with C.3 and is not an exit criterion here. No contract change, no new story, no priority change.
 
 ## Not in C.5
 

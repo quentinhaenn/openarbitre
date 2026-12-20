@@ -106,3 +106,11 @@ Asked in one batch with the wave 2 plan batch. None is a mandatory stop on its o
 - **Q-5** After S-A2, do `shown` and `silent_secs` stay on `agents.session.list`? (WK-91.)
 - **Q-6** Is a refused late answer (`session_fenced`) listed in `show.history`? If not, S4 step 5 reads "not shown". (WK-73.)
 - **Q-7** Is the S4 demonstration run on a scratch repository by the pilot, and when? (A-12, T-17.)
+
+## UX review fold-in (2026-12-20)
+
+The pilot's independent UX and extensibility review asks for no contract change, no new story, no new field and no priority change. For this story one check applies (check 5 of the fold-in): **delivering Agents and Roadmap in Work does not validate the PR review journey.** Disposition:
+
+- Accepted, kept separate. `01_story.md` states it (AC-13 and the section "What this story does not validate"); `02_specs.md` adds **WK-99 [R]** (Work shows no merge verdict, check row or decision verdict; one `#/review` link and the locator only; no link when there is no PR); `04_plan.md` carries it in T-7 and T-10, and T-12 and T-17 say in the PR body that the review journey is not claimed.
+- Checked: the exit criteria (AC-12, WK-98, T-17) claim S4 acceptance 1 only. WK-98's earlier sentence on the cite step (S4 step 4) is kept as a C.3 rehearsal and is now stated as outside this story's exit. No other exit or rehearsal text mentions S2, S3 or the review journey (S2 and S3 appear only as "through the link to Review (C.3)").
+- No conflict with ST-210, ST-204 or ST-205: none edits Work screens' PR content; ST-205's `Frame.tsx` focus-key fix touches the frame ST-211 reuses (disjoint lines from ST-211's `toList` edit, as ST-205's archi section 9 already says).

@@ -64,7 +64,7 @@ PR 1 and PR 2 contain everything that needs neither S-A2 nor S-A3. Wiring is iso
 ### PR 2: the work-item frame (wave 2, M)
 
 **T-7 Red tests, PR 2** — `pr: 2`, wave 2, M, story session. Start after: PR 1 merged. Waits: none.
-- Rules: WK-04, WK-05, WK-51, WK-61, WK-74 (`[U]`); WK-62 (`[F]`); WK-50, WK-52..56, WK-63, WK-64, WK-70..73, WK-80..82 (`[R]`); WK-83 (`[F]`).
+- Rules: WK-04, WK-05, WK-51, WK-61, WK-74 (`[U]`); WK-62 (`[F]`); WK-50, WK-52..56, WK-63, WK-64, WK-70..73, WK-80..82, WK-99 (`[R]`); WK-83 (`[F]`).
 - Files: `src/work.test.ts` (extended), `src/frame.test.ts` (`listRoute`), `src/guards.test.ts` (importer counts, the two `post(` literals, no `post`/`fetch` in `WorkItem.tsx` and `workSource.tsx`, pinned ids), `render/rules.mjs`.
 - Reuse: the fixture literals of T-1; R-52's request log helper for WK-63; R-53..R-55's frame helpers (layer links, `data-layer`, scroll/focus memory); R-67b's blank-image sampler for WK-82.
 - Split into two commits (units, then rules) so each is reviewable (C.2's O-18).
@@ -90,7 +90,7 @@ PR 1 and PR 2 contain everything that needs neither S-A2 nor S-A3. Wiring is iso
 - Brief: a snapshot switch replaces the whole view (WK-74); the page computes nothing from a snapshot.
 
 **T-12 PR 2 render rules green, evidence, review** — `pr: 2`, wave 2, M, lead. Start after: T-11.
-- Run `npm run render` (all WK rules and ST-203's); screenshots at 1440 and 390 in g3, g1, g2 (Agents page; frame at layers 1 and 3; each S4 snapshot once); phase 8 review (`07_review.md` "PR 2"), hand-off list for C.3 and C.6 (route rules: `sel` is the frame's id and `g` an alias; `listRoute`; the one `useWork`), `state.json`. The PR body states: moved blocks list, the `-M` diff read, and that **C.3 owns the PR state and checks** (A-1).
+- Run `npm run render` (all WK rules and ST-203's); screenshots at 1440 and 390 in g3, g1, g2 (Agents page; frame at layers 1 and 3; each S4 snapshot once); phase 8 review (`07_review.md` "PR 2"), hand-off list for C.3 and C.6 (route rules: `sel` is the frame's id and `g` an alias; `listRoute`; the one `useWork`), `state.json`. The PR body states: moved blocks list, the `-M` diff read, and that **C.3 owns the PR state and checks** (A-1). **Added (UX review fold-in):** the PR body states, in its own line, that delivering Agents and Roadmap **does not validate the PR review journey** (WK-99 only proves Work shows none of it); that journey is C.3's acceptance, later.
 
 ### PR 3: wiring to S-A2 (wave 3, S)
 
@@ -120,7 +120,7 @@ PR 1 and PR 2 contain everything that needs neither S-A2 nor S-A3. Wiring is iso
 
 **T-17 S4 restart demonstration** — `pr: 4`, wave 3, S, lead with the pilot. **Waits: S-A2 and S-A3 merged, and PR 3 and PR 4 merged.** Start after: T-16.
 - Rules: WK-98 (journey).
-- No code. In a scratch repository with the real launcher: kill a session of a work item, restart `serve`, read the Agents tab and the work item (`Lost` or observation unavailable, `No session holds authority`), declare it ended with the served verb, resume (note only, A-8), read the new session as holding authority. Record the screens, the `chantier.show` output and screenshots (1440 and 390, g3, g1, g2) in the PR body; the pilot says what they understood and what they had to reopen (not scored). The cite step of S4 step 4 is rehearsed with C.3 at R-stage.
+- No code. In a scratch repository with the real launcher: kill a session of a work item, restart `serve`, read the Agents tab and the work item (`Lost` or observation unavailable, `No session holds authority`), declare it ended with the served verb, resume (note only, A-8), read the new session as holding authority. Record the screens, the `chantier.show` output and screenshots (1440 and 390, g3, g1, g2) in the PR body; the pilot says what they understood and what they had to reopen (not scored). The cite step of S4 step 4 is rehearsed with C.3 at R-stage. The cite step of S4 step 4 is rehearsed with C.3 at R-stage and is **not** part of this task's exit: T-17 and the PR it lands in claim S4 acceptance 1 and nothing about the PR review journey (S2, S3), whose acceptance is C.3's. The PR body says so in one line.
 
 ## Dependencies and order
 

@@ -271,6 +271,8 @@ The call itself is made by `pilotWrites.sendVerb` (ST-210 N-69, N-70); C.5 adds 
 
 **WK-98 [X, journey] S4 acceptance 1 on the real launcher.** In a scratch repository, with the pilot: a session of a work item is killed and `serve` restarted; the Agents tab and the work item show the session `Lost` (or its observation unavailable), `No session holds authority...`, the verb `Declare it ended` as served; after the pilot's gesture and a `Resume`, the page names the new session as holding authority. Recorded: the screens, `chantier.show` output, screenshots at 1440 and 390 in g3, g1, g2. The cite step of S4 step 4 is rehearsed with C.3 (A-8).
 
+**WK-99 [R] Work does not carry the review journey (UX review fold-in, check 5; AC-13).** On `#/agents?fx=work`, `#/roadmap?fx=work&sel=AT-10` (snapshot `s4-1`) and `#/roadmap?fx=work&sel=AT-12` (a work item with no PR), at 1440 and 390 in g3, g1, g2. Positive control first: the `AT-10` frame shows the locator text `atlas#33` and one link whose `href` is exactly `#/review` (no `g`, no `sel`, no `l`); the Work strip still holds `Review`, `Agents`, `Roadmap` (WK-01). Then: the text of `[data-frame]` and of the Agents and Roadmap pages matches none of `/mergeable|merge verdict|ready to merge|checks? (passed|failed|pending)|approved|verdict/i`; none of `[data-merge]`, `[data-checks]`, `[data-decision]` exists; the `AT-12` frame holds no `atlas#` text and **no** link to `#/review` (a missing locator is absent, never an empty link or `#none`). Boundary: a locator with a hostile repository name (`atlas"><b>`, fixture `HOSTILE` list) is text, the link `href` stays `#/review`. Wrong case: render `Checks passed` beside the locator and watch the rule fail. This rule is the only claim about the review journey in this story: it says what Work does not show; whether the journey works is C.3's acceptance, not asserted here.
+
 ## Trace
 
 | Rules | Layer | RC / contract | Scenario | Task |
@@ -290,3 +292,4 @@ The call itself is made by `pilotWrites.sendVerb` (ST-210 N-69, N-70); C.5 adds 
 | WK-90..92 | X | A-C2 (S-A2) | S4 | T-13, T-14 |
 | WK-93..97 | X | A-C1, A-X1 (S-A3) | S4 | T-15, T-16 |
 | WK-98 | X | S4 acceptance 1 | S4 | T-17 |
+| WK-99 | R | RC-PR1..PR4 moved to C.3 (A-1), UX review check 5 | none (S2, S3 are C.3's) | T-7, T-10 |
