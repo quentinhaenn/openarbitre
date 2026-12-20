@@ -1,6 +1,6 @@
 # B · Framing 4 — Architecture and shared contracts
 
-[Requirements](03-requirements.md) · Revision 2.4 (A × B × C requests applied, pending the A × B × C conclusion), after three [devil's advocate](06-da-review.md) passes and the [A × B cross-review](06-da-review.md#cross-workstream-review-a--b) (arbitrations validated by the pilot on 2026-12-19). All logic in `anvil-diff` (foundation rule). Joins with memory, agents, PR snapshots and the AI adapter happen in CLI wiring: `anvil-diff` may depend only on `anvil-core`, `anvil-codegraph`, `anvil-ctdd`.
+[Requirements](03-requirements.md) · Revision 2.5 (repository read, XR-17, pilot decision 2026-12-20); Revision 2.4 (A × B × C requests applied, pending the A × B × C conclusion), after three [devil's advocate](06-da-review.md) passes and the [A × B cross-review](06-da-review.md#cross-workstream-review-a--b) (arbitrations validated by the pilot on 2026-12-19). All logic in `anvil-diff` (foundation rule). Joins with memory, agents, PR snapshots and the AI adapter happen in CLI wiring: `anvil-diff` may depend only on `anvil-core`, `anvil-codegraph`, `anvil-ctdd`.
 
 ## Pipeline
 
@@ -157,7 +157,10 @@ state(d, log):
   latest.review_revision != d.review_revision  → stale (Changed computed from the stored snapshot)
   latest = clarification_requested, answered   → to_review (answer attached)
   otherwise                                    → latest.verdict
-rejection(d) = the latest human verdict on d, else inherited from its predecessor, is `rejected`
+# Three facts coexist on a decision: its review state, a request (open or answered), and a
+# rejection obligation. A request never touches the obligation.
+rejection(d) = the latest of {accepted, rejected, acknowledged} by a human on d, else inherited from
+  its predecessor, is `rejected`; `clarification_requested` never enters this computation
   it survives stale, withdrawn and ambiguous: successors of an ambiguous decision inherit it,
   shown as "rejected earlier, re-review"; only a later human verdict on that same decision
   (accepted, rejected, acknowledged) clears it — never an agent's revision, never a verdict
@@ -214,7 +217,7 @@ input: reject {reason: 1..200 chars, no control character}, ask {question}, ackn
 
 C's controls come from this list only. "Ask for a correction" and "send back" are A's actions.
 
-**Reads for C (XR-08, B.1 and B.3).** `diff.excerpt {repo, ref, path, side, range, context}` returns the text with surrounding lines (B.1, B-C2). `diff.snapshot {pr, decision, review}` returns the presented snapshot of a past verdict and its `Changed` (B.3, B-C6). `diff.version {pr}` is the monotonic counter moved by `CURRENT/<pr>`, the review log and the request log, polled like `prs.version` of rebuild 6b ([epics](../../refonte-6b-epics.md), D1); the three events above only describe what moved it (B.3, B-C7). `merge_verdict(pr, head)` is read as `rows: [{dimension, state, reasons: [{code, text, override_allowed}]}]`, one per dimension of the table below with A's Cycle row first, the same value the merge paths consume (B.3, B-C8); C never recomputes it.
+**Reads for C (XR-08 and XR-17, B.1 and B.3).** `repo.files {repo, rev, under}` and `repo.file {repo, rev, path}` (B.1, RB-X5, C's K-3) read a declared repository at a commit: `repo.files` calls `anvil_diff::checkout::tree_files` (which lists the whole tree; the `under` filter is applied in the action); `repo.file` calls `checkout::blob_at` for text, and for a committed image (`png`, `svg`, `jpg`) one new sibling of `blob_at` that returns the bytes without UTF-8 decoding, refused over a size cap (`too_large`; value fixed in B.1's specs, to be recorded where RB-X5's test reads it). Both actions are read-only, not `pilot_only`, no presence; `needs_declared_repo` in `serve/gate.rs` (today `agents.story.draft` and `agents.inbox.triage`) gains them; the commit check is `has_commit` (`rev_ok` is private to `checkout.rs` and only rejects an empty revision or one starting with `-`). Paths come from git objects, never the file system. `diff.excerpt {repo, ref, path, side, range, context}` returns the text with surrounding lines (B.1, B-C2) as a range over the same read. `diff.snapshot {pr, decision, review}` returns the presented snapshot of a past verdict and its `Changed` (B.3, B-C6). `diff.version {pr}` is the monotonic counter moved by `CURRENT/<pr>`, the review log and the request log, polled like `prs.version` of rebuild 6b ([epics](../../refonte-6b-epics.md), D1); the three events above only describe what moved it (B.3, B-C7). `merge_verdict(pr, head)` is read as `rows: [{dimension, state, reasons: [{code, text, override_allowed}]}]`, one per dimension of the table below with A's Cycle row first, the same value the merge paths consume (B.3, B-C8); C never recomputes it.
 
 ## Merge gate (AR-2, extended by the A × B review)
 
