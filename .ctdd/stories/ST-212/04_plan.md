@@ -13,6 +13,8 @@ PR split: **one PR** (code ~30 lines, tests ~80, docs). Branch `story/st-212-net
 
 `state.json`: tasks T-1..T-6 with `pr: 1`.
 
+Wording rule (pilot): no document or PR text presents the proxy alone as isolating the suite; the offline run is a separate by-hand check.
+
 ## Checks (each touched crate: `anvil`, the cli test crate)
 
 ```

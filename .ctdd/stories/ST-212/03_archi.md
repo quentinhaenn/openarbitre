@@ -8,6 +8,8 @@ One file changes in code: `crates/cli/tests/support/network.rs`.
 - Open + CONNECT + live: unchanged code, the only remaining `TcpStream::connect` on a request-derived host.
 - Doc comments updated per `amendment.md`; a `//!` header added (the file has none).
 
+Limit: the observer is not network isolation of the suite; a client that ignores the proxy variables goes around it (CONTRIBUTING.md, unchanged sentence). The guarantee is only that the observer opens no outside connection for traffic it sees; the offline run (plan T-5) and the live switch complete it.
+
 Rejected: a real stub listener (a thread and a port for a result a closed socket gives); a counter exposed on `Observer` (changes the frozen API); a resolver hook (no such seam in std); seccomp or `unshare` (not portable to macOS, the pilot's machine).
 
 Risks: (1) a future test that expects real data from an outside host silently gets EOF: it must use the live switch, and the guard tests document it; (2) a client that ignores the proxy still escapes (already documented, unchanged); (3) `localhost` inside a client that resolves it to `::1` while the listener is IPv4: the observer now connects to `127.0.0.1` for `localhost` (decided address), so a `::1`-only listener is not reached (none exists today); (4) the env var is read in the test process only; the binary under test must never read it (none does; grep in the PR; `support::cmd` does not `env_clear`, so an exported variable is inherited but unread; I-10); (5) a loopback listener that itself forwards outside (dev proxy, VPN client) defeats the stub; trusted not to (I-3).

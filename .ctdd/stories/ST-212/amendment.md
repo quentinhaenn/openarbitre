@@ -16,8 +16,8 @@ BEFORE (bullet 1 last sentence and bullet 2 are kept; bullet 4 is the rule on `A
 AFTER (insert a new bullet after the "Cut mode" bullet; reword the last bullet):
 
 ```
-- **Open mode records and stubs; it does not forward outside.** It records each attempt, then completes a CONNECT to a **local stub** for any target that is not loopback (the literal `localhost`, an IP literal in `127.0.0.0/8` or `::1`, or the IPv4-mapped form of one; no other name is resolved to decide): reply `200 Connection Established`, then the tunnel is closed; a plain absolute-URI request gets `502 Bad Gateway`. The observer never resolves nor contacts the outside host, so the default suite does not depend on the network and sends nothing to a third party. Loopback targets are forwarded for real, to the address decided (never re-resolved); a loopback listener is trusted not to forward outside, and a test that binds one is responsible for that. A client therefore sees a closed tunnel (a TLS client fails its handshake): a test asserts which hosts are tried, never what they answer.
-- A test that truly needs an outside host sets itself behind `ANVIL_LIVE_NETWORK=1` (read by the observer, only the value `1`) and carries `#[ignore = "<reason>"]` and a story id; it runs by hand, in no pipeline.
+- **Open mode records and stubs; it does not forward outside.** It records each attempt, then completes a CONNECT to a **local stub** for any target that is not loopback (the literal `localhost`, an IP literal in `127.0.0.0/8` or `::1`, or the IPv4-mapped form of one; no other name is resolved to decide): reply `200 Connection Established`, then the tunnel is closed; a plain absolute-URI request gets `502 Bad Gateway`. The observer never resolves nor contacts the outside host, so for the traffic it sees the default suite does not depend on the network and sends nothing to a third party. **This is not network isolation of the suite**: the observer sees only clients that honour the proxy variables; a client that ignores them goes around it, and the proxy alone proves nothing about it. The guarantees are: the observer opens no outside connection for the traffic it sees, the suite also runs with outside networking cut (offline run), and reaching outside needs the live switch below. Loopback targets are forwarded for real, to the address decided (never re-resolved); a loopback listener is trusted not to forward outside, and a test that binds one is responsible for that. A client therefore sees a closed tunnel (a TLS client fails its handshake): a test asserts which hosts are tried, never what they answer.
+- A test that truly needs an outside host sits behind `ANVIL_LIVE_NETWORK=1` (set by the person running it in the shell, read by the observer from the test process environment and nowhere else, only the value `1`; no test sets it) and carries `#[ignore = "<reason>"]` and a story id; it runs by hand, in no pipeline.
 ```
 ```
 - In open mode, the conformance test accepts only hosts listed in `ALLOWED` (`crates/cli/tests/conformance.rs`) for a network kind the action declares: the hosts an action may **try** (seen at the proxy), not hosts it reaches. An adapter story adds its `(kind, host)` rows there; that is the only change it makes to the file.
@@ -35,6 +35,7 @@ AFTER (first lines):
 //! "Network clients"). Open mode forwards loopback targets and stubs every other one (`200` then
 //! close for CONNECT, `502` for plain HTTP): no name is resolved, no outside socket is opened,
 //! unless `ANVIL_LIVE_NETWORK=1` is set in the test process (hand runs only, ST-212).
+//! Sees only clients that honour the proxy variables: not network isolation of the suite.
 ```
 
 `Mode::Open` doc, BEFORE: `/// Forward every connection.`

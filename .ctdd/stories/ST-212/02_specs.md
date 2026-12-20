@@ -1,5 +1,7 @@
 # ST-212 — Specs
 
+Scope limit: the observer sees only clients that honour the proxy variables; no rule below claims isolation of the whole suite.
+
 Rules `RG-ST212-n`, in `crates/cli/tests/network.rs` unless stated. "Stub reply" = the bytes `HTTP/1.1 200 Connection Established\r\n\r\n`. "Outside" = not loopback. Loopback = the literal `localhost` (ASCII case-insensitive), or an IP literal whose canonical form is loopback (`127.0.0.0/8`, `::1`, and IPv4-mapped forms of them); decided by `loopback_addr` (amended by I-2, I-11).
 
 | Id | Rule | Test (wrong case it must fail on) |
@@ -19,7 +21,8 @@ Rules `RG-ST212-n`, in `crates/cli/tests/network.rs` unless stated. "Stub reply"
 | 13 | Doc: `amendment.md` text is applied verbatim to `CONTRIBUTING.md` and `support/network.rs`; no other doc mentions open-mode forwarding (grep `forward` in `CONTRIBUTING.md docs/ crates/cli/tests/support`). | review (phase 8) with the grep output in the PR. |
 | 14 | Stub tunnel closes the connection in both directions after the reply: a client that writes after the reply gets EOF (`Ok(0)`) or `ConnectionReset`/`BrokenPipe`, never data and never a timeout; the observer thread ends. Stub order (amended by I-7): record, drain headers (existing loop), write the reply, `shutdown(Write)`, read and discard until EOF or ~100 ms, drop; early bytes are discarded, never forwarded; plain-HTTP `502` carries `Content-Length: 0` and `Connection: close`. | `stub_closes_the_tunnel`: first assert the first line is `200` (else it passes on old code), then write 1 byte, expect `Ok(0)` or reset/broken pipe, never a timeout (wrong case: a stub that never closes must fail). |
 | 15 | (new, I-2) Forwarding: `CONNECT localhost:<port>` and `LOCALHOST:<port>` forwarded, `CONNECT [::ffff:127.0.0.1]:<port>` forwarded to `127.0.0.1`; stubbed (`200`, attempt recorded): `[::ffff:8.8.8.8]:443`, `0.0.0.0:443`, `2130706433:443`. The upstream connect uses the `SocketAddr` returned by `loopback_addr`, never the host string; `localhost` is not re-resolved. | `open_mode_loopback_forms` (wrong case: drop the canonical handling, the mapped-address test fails). |
-| 16 | (new, I-9, optional) The test re-runs its own binary (`std::env::current_exe()`) with `ANVIL_LIVE_NETWORK=0`, `--exact open_mode_stubs_a_name_that_cannot_resolve`: any value other than `1` stubs. No `set_var`, no new `pub`. | `live_switch_other_values_stub`. |
+| 16 | (new, I-9; required since rule 17) The test re-runs its own binary (`std::env::current_exe()`) with `ANVIL_LIVE_NETWORK=0`, `--exact open_mode_stubs_a_name_that_cannot_resolve`: any value other than `1` stubs. No `set_var`, no new `pub`. | `live_switch_other_values_stub`. |
+| 17 | (new, pilot, ST-207) The live switch is read from the test process environment (`std::env::var("ANVIL_LIVE_NETWORK")` at `Observer::start`) and from nothing else: no file, no argument, no binary-side read. No test sets it (rule 6). Coordination with ST-207 steps 1, 3, 4: `01_story.md`. | `live_switch_other_values_stub` (rule 16); review grep `rg ANVIL_LIVE_NETWORK crates` (hits: observer read, the ignored self-test, ST-207 gate reads). |
 
 Literals: timeouts 2 s on the client side of the tests (`set_read_timeout`). Port of `nowhere.invalid`/`192.0.2.1`: 443; plain http: 8080. `.invalid` is reserved by RFC 6761 (never resolves); `192.0.2.0/24` by RFC 5737 (never routed).
 

@@ -1,10 +1,12 @@
-# ST-212 — The default test suite never opens a connection to an outside host
+# ST-212 — The proxy observer opens no outside connection in the default suite
 
 Full cycle (decision below). Owner: story session; pilot signature before merge (mandatory stop 1). Nothing is implemented in this phase.
 
 ## Need
 
 `Observer::start(Mode::Open)` (`crates/cli/tests/support/network.rs`) records the target of each CONNECT or absolute-URI request, then **really connects** to it (`TcpStream::connect((host, port))`). So today `cargo nextest run -p anvil` talks to `oauth2.googleapis.com:443` and `www.googleapis.com:443` (calendar.rs: 13 Open starts, fake curl). Conformance `check_6_network_open` sees no attempt in the default build (no action declares a network kind: only `fake.rs` `push`, kind `relay`, never configured, opens no socket), so it proves the same before and after (amended by I-1); it is vacuous until an adapter declares a kind, which is not this story's to fix (the file is frozen and unedited). Consequences: the suite depends on the machine's network (offline, a captive portal or a firewall changes what the tests see), a test run sends packets to a third party, and a future adapter story adds a new real host to every developer's run.
+
+**Limit, stated up front (pilot rule):** the proxy observer is not proof that the whole suite is network-isolated. It sees only clients that honour the proxy variables; a client that ignores them goes around it (the existing CONTRIBUTING.md sentence). The exit of this story is: *the observer opens no outside connection for the traffic it sees*, plus the offline run and the live-network switch. It does not claim that no test process reaches the network.
 
 What the tests prove must stay: which hosts the binary tries to reach, through the proxy, with the scrubbed environment. None of it needs the real host: the fake curl of calendar.rs reads only the `200` line of the CONNECT reply, then answers from files; the conformance test checks only `at.host` against `ALLOWED`.
 
@@ -15,6 +17,7 @@ What the tests prove must stay: which hosts the binary tries to reach, through t
 - AC-3. `ANVIL_LIVE_NETWORK=1` restores real forwarding; a test that truly needs a real host sits behind it with `#[ignore = "<reason>"]` and a story id. None exists today; one ignored self-test proves the switch.
 - AC-4. Guard tests in `crates/cli/tests/network.rs` fail if Open mode connects to a non-loopback target without the variable (a `.invalid` name and a TEST-NET address); "never connects" (amended by I-4).
 - AC-5. The observer API (`Observer::start`, `env`, `take`, `Attempt`, `Mode`) keeps its exact signatures; `ALLOWED` rows and the 13 calendar Open tests, `check_6_network_open`, `check_6_network_cut` and every Cut caller pass unchanged.
+- AC-7. Neither the story, the amendment nor the PR presents the proxy alone as isolating the suite (limit above, repeated in the "Network clients" text).
 - AC-6. `CONTRIBUTING.md` ("Network clients") and the doc comments of `network.rs` state the new semantics (`amendment.md`).
 
 ## Scope
@@ -60,3 +63,16 @@ The light cycle (`docs/decisions/light-cycle.md`) requires size S or M, zones `G
 5. Loopback = literal `localhost` (ASCII case-insensitive), an IP literal that is loopback after canonicalisation (127.0.0.0/8, `::1`, IPv4-mapped forms); the upstream connect uses the decided address (amended by I-2). Accept?
 6. A loopback listener is trusted not to forward outside (amended by I-3). Accept?
 7. Optional re-run of the test binary with `ANVIL_LIVE_NETWORK=0` to cover "any other value" (I-9, ~10 lines). Add? Recommendation: add.
+
+## Interaction with ST-207 (PR #521, `crates/cli/tests/ai_live.rs`)
+
+Read on `origin/story/st-207-adapter`: steps 1, 3 and 4 start `Observer::start(Mode::Open)`; steps 0 and 2 start `Mode::Cut`. Steps 3 and 4 are already gated by `ANVIL_LIVE_PAID` (`paid_gate(step)`, value exactly the step number).
+
+Agreed wording (to be adopted by ST-207):
+
+- Steps 1, 3 and 4 need `ANVIL_LIVE_NETWORK=1` to reach outside. A helper `live_network_gate()` in `ai_live.rs` returns early with a printed reason unless `std::env::var("ANVIL_LIVE_NETWORK") == Ok("1")` (same pattern as `paid_gate`); it only reads, it never sets. Steps 3 and 4 need both gates (`ANVIL_LIVE_NETWORK=1` and `ANVIL_LIVE_PAID=<step>`).
+- Steps 0 and 2 (`Mode::Cut`) stay without outside network and need neither variable for the network.
+- The live switch is set by the person in the shell for the run; a test cannot enable it for the rest of the suite (no `set_var`, RG-ST212-17). The observer reads it at `Observer::start`, so under it every `Mode::Open` observer of that process forwards outside: a live run is `--ignored <step>` only, never the default suite.
+- Merge order: ST-212 first is preferred, ST-207 may land first. If ST-207 lands first, its steps work with the old observer (it always forwards) and the gate is harmless; once ST-212 lands they keep working only with the variable set (without it the stub answers `200` then closes and `claude` reports a connection error). If ST-212 lands first, steps 1, 3 and 4 get the stub until ST-207's gate is in place and the variable is set: they fail loudly and spend nothing, since steps 3 and 4 also need `ANVIL_LIVE_PAID`.
+- The proxy observer proves which hosts the binary tries; it cuts nothing for a client that ignores the proxy. Steps 1, 3 and 4 do not claim network isolation of the suite.
+
