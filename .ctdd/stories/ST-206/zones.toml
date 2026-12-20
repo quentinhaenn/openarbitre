@@ -18,7 +18,15 @@ Gen = [
   "crates/cli/tests/diff_excerpt.rs",
   "crates/cli/tests/comparison_store.rs",
   "crates/cli/tests/diff_report.rs",
-  "crates/diff/tests/**",
+  # new test files only: a glob would lower existing .rs tests (judge: zones_lowered needs the ci-change label)
+  "crates/diff/tests/blocks.rs",
+  "crates/diff/tests/reads.rs",
+  "crates/diff/tests/evidence.rs",
+  "crates/diff/tests/mechanical.rs",
+  "crates/diff/tests/analyzers_*.rs",
+  "crates/diff/tests/report_engine.rs",
+  "crates/diff/tests/report_fixtures.rs",
+  "crates/diff/tests/fixtures/**",
   "docs/contract/ST-206.md",
   ".ctdd/stories/ST-206/**",
 ]
