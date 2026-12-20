@@ -21,6 +21,9 @@ export type Story = {
   decision: string
   /** The work item's alert kind (`cap_reached`, `cycle_lightened`, ...), empty when none; from `agents.chantier.list`. */
   alert: string
+  /** `rev` and `digest` the pilot read, from `agents.chantier.list`: sent back with every decision (ST-208 RG-208-50). */
+  rev?: number
+  digest?: string
   unreadable: boolean
 }
 
@@ -176,15 +179,21 @@ export const OPTION = { approve: 'validate', changes: 'resume' } as const
 export const NOTE_MAX = 500
 
 /** Input of `agents.chantier.decide`: a `note` (with the `project` it goes through) only with changes requested, and only when it is not blank. */
-export const decideInput = (chantier: string, option: string, note = '', project = '', extend = false): Obj => {
+export const decideInput = (chantier: string, option: string, note = '', project = '', extend = false, rev?: number, digest?: string): Obj => {
   const n = option === OPTION.changes ? note.trim() : ''
   const base: Obj = !n ? { chantier, option } : project ? { chantier, option, note: n, project } : { chantier, option, note: n }
-  return extend && option === OPTION.changes ? { ...base, extend_cap: 'true' } : base
+  const withExtend = extend && option === OPTION.changes ? { ...base, extend_cap: 'true' } : base
+  const withRev = rev === undefined ? withExtend : { ...withExtend, rev }
+  return option === OPTION.approve && digest ? { ...withRev, digest } : withRev
 }
 
-/** What the pilot reads after `rev_stale`: the rev the answer was given at and the state that moved (ST-208 RG-208-6); skeleton. */
-export const staleLine = (_data: Obj): string => {
-  throw new Error('ST-208 T-8: not implemented')
+/** What the pilot reads after `rev_stale`: the revision the work item is at now and the phase it moved to. */
+export const staleLine = (data: Obj): string => {
+  const rev = num(data, 'rev')
+  const state = (data.state && typeof data.state === 'object' ? data.state : {}) as Obj
+  const phase = str(state, 'current')
+  const at = [rev !== undefined && `revision ${rev}`, phase && `phase ${phase}`].filter(Boolean).join(', ')
+  return `This story moved since you read it${at ? ` (now at ${at})` : ''}. Read it again before deciding.`
 }
 
 /** Where the note will go, said before the pilot sends it; `project` is empty for a repository in no project. */
@@ -222,7 +231,11 @@ export const alertsOf = (d: Obj): Record<string, string> =>
 /** A story's work item is named after it, lowercased. */
 export const withAlerts = (all: Story[], d: Obj): Story[] => {
   const a = alertsOf(d)
-  return all.map((s) => ({ ...s, alert: a[s.story.toLowerCase()] ?? '' }))
+  const rows = list(d, 'chantiers')
+  return all.map((s) => {
+    const o = rows.find((r) => str(r, 'chantier') === s.story.toLowerCase())
+    return { ...s, alert: a[s.story.toLowerCase()] ?? '', rev: o && num(o, 'rev'), digest: o && str(o, 'digest') }
+  })
 }
 
 const WARNING_WORDS: Record<string, string> = { full_zone_in_light: 'Critical-zone file in a light cycle' }
