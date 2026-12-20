@@ -206,7 +206,7 @@ fn generation_ignores_hostile_global_config() {
     let cfg = dir.0.join("gitconfig");
     std::fs::write(
         &cfg,
-        "[init]\n\tdefaultBranch = trunk\n\ttemplateDir = /nonexistent\n[core]\n\tautocrlf = true\n\thooksPath = /nonexistent\n[commit]\n\tgpgsign = true\n[user]\n\tname = Hostile\n\temail = hostile@example.com\n[merge]\n\tff = only\n",
+        "[init]\n\tdefaultBranch = trunk\n\ttemplateDir = /nonexistent\n[core]\n\tautocrlf = true\n\thooksPath = /nonexistent\n[commit]\n\tgpgsign = true\n[user]\n\tname = Hostile\n\temail = hostile@example.com\n[merge]\n\tff = only\n[i18n]\n\tcommitEncoding = ISO-8859-1\n",
     )
     .unwrap();
     let child_dest = Tmp::new("hostile-child");

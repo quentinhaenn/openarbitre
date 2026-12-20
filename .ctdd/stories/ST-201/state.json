@@ -3,7 +3,7 @@
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": ".ctdd/cadre/mvp/execution.md K0.3, scenarios S1, S2, S4",
   "cycle": "light",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -33,10 +33,11 @@
       "file": ".ctdd/stories/ST-201/06_skeleton.md"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-201/07_review.md"
     }
   },
   "plan": {

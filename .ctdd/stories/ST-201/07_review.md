@@ -64,3 +64,10 @@ Lead's cases (not repeated): shifted `share.rs` line red; changed author name re
 - `L51B` const: needed for the h2 of 33_two; keep.
 
 net: -70 lines possible (-55 if the hostile test is deleted, -15 merging `named`/`sha_map`). Fixture lean otherwise.
+
+## Resolution (story session)
+
+- R-1 fixed: the hostile config now sets `i18n.commitEncoding`, which changes commit SHAs. Wrong case tried: removing `env_clear()` and the three `GIT_CONFIG_*` lines turns `generation_ignores_hostile_global_config` red (15 passed, 1 failed); restored.
+- R-2: `anvil law compile --check` is run by hand (recorded in `pr_body.md`); S-A5 PR 1 re-runs it.
+- R-3: the two test edits (child output parse, one target dir per copy) are named in the PR body.
+- R-4, R-5: no action.
