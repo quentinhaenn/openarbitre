@@ -1,8 +1,8 @@
 # Implementation plan — ST-206: B.1 Facts and evidence (v2, devil's advocate folded)
 
 ## Traceability
-- Inputs: `01_story.md`, `02_specs.md` (RG-ST206-1 to 53, ACs 1-14), `03_archi.md`, `05_da_review.md` (O-1..O-23, disposition at its end), `docs/decisions/tests-first-coder.md`. Task ids T-1 to T-15 of v1 are kept; v2 adds **T-16** (PR 3a close) and **T-17** (comparison store, moved out of PR 2).
-- Pilot points P-1 to P-12 (`02_specs.md`, table with the stop each triggers) are taken as recommended and stay **pending**: nothing below that depends on one is written before its sign-off (marked `[P-n]`).
+- Inputs: `01_story.md`, `02_specs.md` (RG-ST206-1 to 56, ACs 1-14), `03_archi.md`, `05_da_review.md` (O-1..O-23, disposition at its end), `docs/decisions/tests-first-coder.md`. Task ids T-1 to T-15 of v1 are kept; v2 added **T-16** (PR 3a close) and **T-17** (comparison store, moved out of PR 2); the **A1 fold** (v3, 2026-12-20) adds **T-18** (git floor, diagnostic, environment; PR 1) and **T-19** (`unsafe_attributes`, real git 2.45.0; PR 2).
+- Pilot points P-1 to P-12 (`02_specs.md`, table with the stop each triggers) are taken as recommended and stay **pending**, except **P-6, decided** (Amendment A1 of ST-199, `canon-2`, signed 2026-12-20), which leaves the list: nothing below that depends on one is written before its sign-off (marked `[P-n]`).
 - RG ids are written `n` for RG-ST206-n.
 - Roles: **S** = story session (skeleton, red tests, contract doc, checks, PR); **C** = fresh coder (Haiku for mechanical tasks; **Sonnet for every task in a Full file or in the hostile-input core: T-2, T-8, T-9, T-11, T-13, T-17**): makes red tests green, never touches a test, reports a wrong test. The dispatcher runs `verify_task_bounds` (Rust test files) and `git diff --name-only <start>..HEAD` (backstop) on return.
 - Size: S 25 min, M 40, L 60, XL 90 (agent minutes). Four PRs.
@@ -12,8 +12,8 @@
 
 | PR | state `pr` | Tasks | Count | Size |
 |---|---|---|---|---|
-| 1 reads | 1 | T-2, T-3, T-4, T-5, T-6 | 5 | L |
-| 2 fixtures, types, segmentation, comparison | 2 | T-1, T-7, T-8, T-9, T-10 | 5 | XL |
+| 1 reads | 1 | T-2, T-18, T-3, T-4, T-5, T-6 | 6 | L |
+| 2 fixtures, types, segmentation, comparison | 2 | T-1, T-7, T-8, T-19, T-9, T-10 | 6 | XL |
 | 3a analyzers | 3 | T-11, T-12, T-16 | 3 | L |
 | 3b evidence, account, store, report | 4 | T-13, T-14, T-17, T-15 | 4 | L |
 
@@ -21,8 +21,8 @@
 
 ```
 T-1 fixtures ──(draft branch, needs #499)──────────────────────────────┐
-PR 1 : T-2 → T-3 → T-4 → T-5 → T-6        (needs P-11 if before K0; neither #499 nor #500)
-PR 2 : T-7 → T-8 → T-9 → T-10             (needs #499 + #500 with the AMENDED CANON on main, PR 1 merged)
+PR 1 : T-2 → T-18 → T-3 → T-4 → T-5 → T-6        (needs P-11 if before K0; neither #499 nor #500)
+PR 2 : T-7 → T-8 → T-19 → T-9 → T-10        (needs #499 + #500 with the AMENDED CANON (`canon-2`) on main, PR 1 merged)
 PR 3a: T-11 → T-12 → T-16                 (needs PR 2 merged)
 PR 3b: T-13 → T-14 → T-17 → T-15          (needs PR 3a merged)
 ```
@@ -35,7 +35,7 @@ Within a PR, tasks run by **risk first**: hostile input and refusals, then deter
 - Tests read `expected.json` / `ab04/expected.json` literals; they do not repeat them. Boundaries are literals in the test: 300/301 sections, 20 000/20 001 files and fragments, 8 388 608 bytes, 1 048 576/+1 bytes, ranges 399-401.
 - Mutation is suspended (sprint v4.1): each task lists its boundary assertions for the catch-up session and tries **one wrong case**, recorded in the PR body.
 - `wiring/diff.rs` (611 lines): wiring lines only (descriptor delegations, `match` arms, the `COMPARISON` const); all logic, including the `revalidate` extension, goes to `diff_read.rs` (no "four lines" cap, DA O-23).
-- `#[ignore = "<reason>, ST-206"]` always carries reason and story id: `"ST-206 PR 3b: analyzers and evidence"` (engine-dependent fixtures test), `"ST-206: ST-199 CANON amendment pending, hole <n>"` (rows 1-6, 9, 10 of RG-47). Removed in the task that makes them runnable.
+- `#[ignore = "<reason>, ST-206"]` always carries reason and story id: `"ST-206 PR 3b: analyzers and evidence"` (engine-dependent fixtures test), and **no `#[ignore]` for the CANON amendment** (A1 is signed: the hostile tests are real). The tests that need a real git 2.45.0 skip at run time with a printed reason when `ANVIL_TEST_GIT_245` is unset (not `#[ignore]`).
 - **Dead code**: nothing in the `anvil` binary crate lands without a production caller in the same PR (clippy `-D warnings`): the comparison store, `COMPARISON` and `revalidate` extension arrive in PR 3b with `diff.report` (DA O-15). Library-crate `pub` items are fine.
 - **Analyzer rule**: a change of an analyzer's behaviour bumps its version in the same PR (review rule, RG-25).
 
@@ -49,11 +49,21 @@ Zones: `checkout.rs` Full (list), `gate.rs` Full (list), `lib.rs` Full (list: **
 - **Rules**: 1, 2, 3, 4, 5, 9 (cap), 14, 49, 50. **Zone**: Full (`checkout.rs`). **Coder: Sonnet** (hostile-input core in a Full file, DA O-22).
 - **Files**: `crates/diff/src/checkout.rs`; tests `crates/diff/tests/reads.rs`.
 - **Reuse**: `repo::git`/`run`/`root`; private `Batch`, `rev_ok`, `tree_entries` (read, not changed); `commit_sha` stays the resolver after `rev_safe`.
-- **Work**: `MAX_READ`, `MAX_LIST`, `rev_safe` (40-hex or `refs/{heads,remotes,tags}/...`, 200 bytes, no `..`, no all-zero oid; bare names, `HEAD`, `FETCH_HEAD`, `stash`, `refs/stash`, reflog forms refused), `Blob`, `entry_at` (`--literal-pathspecs ls-tree -z --full-tree <oid> -- <path>`, byte-equal path, modes 100644/100755 only, parsed as bytes), `read_at` (`cat-file -s` against `MAX_READ` first, then `cat-file blob`, no filter, no textconv), `list_files` (`ls-tree -r -z`, raw bytes, non-UTF-8 paths dropped, `list_too_large` past 20 000). Every call with `--no-lazy-fetch` plus `GIT_NO_LAZY_FETCH=1` and `GIT_TERMINAL_PROMPT=0`; git below 2.44 gives `git_unsupported`; a missing object `object_not_local`.
+- **Work**: `MAX_READ`, `MAX_LIST`, `rev_safe` (40-hex or `refs/{heads,remotes,tags}/...`, 200 bytes, no `..`, no all-zero oid; bare names, `HEAD`, `FETCH_HEAD`, `stash`, `refs/stash`, reflog forms refused), `Blob`, `entry_at` (`--literal-pathspecs ls-tree -z --full-tree <oid> -- <path>`, byte-equal path, modes 100644/100755 only, parsed as bytes), `read_at` (`cat-file -s` against `MAX_READ` first, then `cat-file blob`, no filter, no textconv), `list_files` (`ls-tree -r -z`, raw bytes, non-UTF-8 paths dropped, `list_too_large` past 20 000). Every call with `--no-lazy-fetch` plus `GIT_NO_LAZY_FETCH=1` and `GIT_TERMINAL_PROMPT=0`; git below 2.45.0 gives `git_unsupported` (RG-54, T-18); a missing object `object_not_local`.
 - **Skeleton and red tests (S)**: stubs `unimplemented!()`; tests for `-x`, 40 zeros, `HEAD`, `stash`, `refs/stash`, `main` (bare), `:/AGENTS.md`, `crates/` (tree), `../x`, working-tree-only file, symlink and submodule entries, non-UTF-8 path, 1 048 576 accepted / +1 `TooLarge`, a repo with `core.attributesFile`/`filter` set (no filter run), **partial clone (`--filter=blob:none`) where `repo.file` of a missing blob refuses `object_not_local` and the remote's object count is unchanged**, 20 000/20 001 listed files.
 - **Wrong case**: let `entry_at` drop `--literal-pathspecs`; read size after content; drop `--no-lazy-fetch` (the partial-clone test fails).
 - **Boundaries for catch-up mutation**: `rev_safe` length 200/201, `MAX_READ` +/- 1, `MAX_LIST` +/- 1.
 - **Who / size**: S skeleton+tests, C(Sonnet) green. **L**.
+
+### T-18: git floor 2.45.0, binary diagnostic, canonical environment (A1 fold)
+- **Rules**: 54, 47 (duty 7), 49; AC-13 (floor part). **Zone**: Full (`checkout.rs`, already stopped in PR 1). **Coder: Sonnet** (same Full file as T-2).
+- **Files**: `crates/diff/src/checkout.rs` (`repo::git` and the once-per-process check); tests `crates/diff/tests/git_floor.rs`.
+- **Reuse**: `repo::git`/`run`; `std::sync::OnceLock` (no dependency).
+- **Work**: one `git --version` read per process on the `PATH` binary (absolute path kept); parse `git version X.Y.Z[...]`; below 2.45.0 or unparseable: `git_unsupported` with the path and version in the detail, never a degraded run; `repo::git` clears every `GIT_*` and sets `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_ATTR_NOSYSTEM=1`; the reads add RG-49's two extras; the path and version are exposed for `account.git` (T-14).
+- **Red tests (S)**: a stub `git` binary on `PATH` (script in the test's scratch dir, never the shared `/tmp`) printing `git version 2.44.0` (refused), `2.45.0` (accepted), `2.56.1`, `2.39.5 (Apple Git-154)` (refused), junk and an empty output (refused); the diagnostic reports the stub's path and version; `canon_env_exact`: the stub dumps its environment, with `GIT_DIFF_OPTS`, `GIT_DIR`, `GIT_INDEX_FILE` set in the test process: only the three `GIT_*` appear (plus RG-49's two on read calls).
+- **Wrong case**: floor at 2.44 (the 2.44 test fails); forget `GIT_ATTR_NOSYSTEM` (env test fails); parse at every call instead of once (a call-count assertion on the stub fails).
+- **Boundaries for catch-up mutation**: 2.44.9 / 2.45.0 / 2.45.1, `2.9.0` (not 2.45), two-digit minor `2.100.0` (accepted: numeric, not lexical, comparison).
+- **Who / size**: S skeleton+tests, C(Sonnet) green. **M**.
 
 ### T-3: `reads.rs` pure helpers (brief aligned with RG-2, RG-6, RB-X5; DA O-7)
 - **Rules**: 2, 6, 7, 10, 9 (shape). **Zone**: Std.
@@ -97,7 +107,7 @@ Zones: `checkout.rs` Full (list), `gate.rs` Full (list), `lib.rs` Full (list: **
 
 ## PR 2 — Fixtures, types, segmentation, comparison; merge order 2
 
-Starts when #499 **and** #500 (with the amended `CANON`, P-6) are on `main`. T-1 is earlier (needs #499 only). Rules 15 to 29 (without the store), 44 to 46 (part), 47, 48, 50 (fragments, bytes), 53. **No `anvil` binary crate code in PR 2** (no store, no wiring).
+Starts when #499 **and** #500 (carrying Amendment A1: `canon-2`, signed 2026-12-20) are on `main`. T-1 is earlier (needs #499 only). Rules 15 to 29 (without the store), 44 to 46 (part), 47, 48, 50 (fragments, bytes), 53. **No `anvil` binary crate code in PR 2** (no store, no wiring).
 
 ### T-1: Report fixtures for C (first, draft branch)
 - **Rules**: 44, 45, 46; AC-11. **Zone**: Gen.
@@ -119,33 +129,43 @@ Starts when #499 **and** #500 (with the amended `CANON`, P-6) are on `main`. T-1
 - **Who / size**: S + C(Haiku). **M**.
 
 ### T-8: `blocks.rs`: CANON, parser, blocks, fragments, hash, anchors (bytes)
-- **Rules**: 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 47, 48, 50 (fragments); AC-1, AC-2, AC-4, AC-13, AC-14. **Zone**: Full (omission).
+- **Rules**: 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 47 (13 rows), 48, 50 (fragments); AC-1, AC-2, AC-4, AC-13, AC-14. **Zone**: Full (omission).
 - **Files**: `crates/diff/src/blocks.rs`; tests `crates/diff/tests/blocks.rs`; fixtures F-476 (#499), `ab04`, `paths.patch`, `renames.patch`, `main_shift.patch` (#500) read in place.
 - **Interfaces (settled before the skeleton, RG-48)**: `canon_diff -> Result<Vec<u8>, SegError>`, `segment(&[u8], ...)`, `CANON_ARGS` const, `LineMap::parse(&from_utf8_lossy)`.
-- **What B.1 requires of `CANON` (RG-47)**: the ten-row hole list, minimum git 2.44, `CANON_ARGS` parity; **B.1 does not freeze `CANON`** (ST-199 owns it; #500 open; the orchestrator is told); P-6 is the amendment to ST-199 before it merges.
-- **Risk order inside the task (tests written in this order)**: (1) **parity**: parse the fenced command of `docs/contract/ST-199.md`, compare tokens to `CANON_ARGS`; (2) **one hostile test per RG-47 row**: `hostile_submodule_ignore_gitmodules`, `hostile_submodule_ignore_config`, `hostile_submodule_format_diff` and `_log`, `hostile_big_file_threshold`, `hostile_attributes_file`, `hostile_checkout_gitattributes`, `limit_info_attributes_pinned`, `hostile_order_file_sorted`, `hostile_rename_limit_inexact` (3 inexact renames), `hostile_partial_clone_no_fetch`; plus AC-2 (`interHunkContext=4`, `algorithm=patience`, `renames=false`, `noprefix=true`: same 8 blocks, 39 fragments, same bytes); **rows 1-6, 9 and 10 are `#[ignore = "ST-206: ST-199 CANON amendment pending, hole <n>"]` until the amended `ST-199.md` is on `main`, then un-ignored by S**; rows 7 and 8 are active from the start; (3) **sort key = block path** (RG-24): a rename whose old and new paths fall on opposite sides of another file, under `diff.orderFile`, before occurrences are numbered; (4) AC-1 literals (occurrence ids, counts 6,2,2,2,2,12,4,9, id `...conformance.rs#2:old:71`); (5) **bytes**: one Latin-1 file plus one normal file gives `complete` with the raw-byte hash (an independent `sha256`), a non-UTF-8 path degrades only its block, quoted paths, tab, rename with spaces, malformed hunk header (`SegError`, no panic); (6) binary, symlink, submodule, mode-only, empty-file sections (RG-20); (7) AC-4 built from `ab04`'s `h1.patch` and `h2.patch` (two occurrences, one content hash, anchors `Range(794..=794)` and `Range(804..=804)`, carried to 797 and 807 over `main_shift.patch`; anchor path = `old_path.unwrap_or(path)`; a rename invalidates, a copy does not transport), not from the host repository's history; (8) parser parity with `LineMap` on `paths.patch` and `renames.patch`; (9) **fragments cap**: 20 000/20 001 counted from hunk headers, no allocation of the fragments past the cap.
-- **Skeleton (S)**: `CANON_ARGS` (verbatim from the doc as it stands, re-synced when amended), type stubs, `unimplemented!()` bodies.
-- **Wrong case**: remove `--no-relative` from `CANON_ARGS` (parity fails); do not sort sections (orderFile test fails); decode a non-UTF-8 diff lossily before hashing (hash test fails); drop `--ignore-submodules=none` (row 1 fails once un-ignored).
+- **What B.1 consumes (RG-47, A1 signed 2026-12-20)**: `canon-2`, the 13-row hole table, caller duties 6 to 10, minimum git 2.45.0, `CANON_ARGS` parity; B.1 never edits `CANON` (ST-199 owns it; a change is a new amendment and label).
+- **Risk order inside the task (tests written in this order)**: (1) **parity**: parse the fenced command of `docs/contract/ST-199.md`, compare tokens to `CANON_ARGS`; (2) **one real hostile test per RG-47 row, all active (A1 has landed, no `#[ignore]`)**, built on one scratch repository helper and each compared byte for byte with the clean run: `hostile_submodule_ignore_gitmodules`, `hostile_submodule_ignore_config` (`diff.ignoreSubmodules` and `submodule.<n>.ignore`), `hostile_submodule_format_log` and `_diff`, `hostile_big_file_threshold`, `hostile_checkout_gitattributes` (committed and not), `hostile_attributes_file`, `hostile_xdg_attributes` (test `HOME`/`XDG_CONFIG_HOME`), `hostile_order_file` and `hostile_order_file_sorted`, `hostile_rename_limit_inexact` (3 inexact renames), `hostile_partial_clone_no_fetch` (local `file://` clone, `-c protocol.file.allow=always`, `--filter=blob:none`, blobs missing: segmentation `failed`, no request reaches the promisor) with `partial_clone_objects_local_ok`, `hostile_replace_refs` (`git replace` of the head tree by the base: not empty), `hostile_core_abbrev` (`core.abbrev=12`: 40-digit `index` lines), `hostile_git_diff_opts` (no context lines), `limit_info_attributes_pinned` (git still turns the file binary under every pin; the refusal itself is T-19); row 6 (system attributes) is by hand only, `canon_env_exact` (T-18) covers the variable; plus AC-2 (`interHunkContext=4`, `algorithm=patience`, `renames=false`, `noprefix=true`: same 8 blocks, 39 fragments, same bytes); each test also runs on the real git 2.45.0 when `ANVIL_TEST_GIT_245` is set (T-19); (3) **sort key = block path** (RG-24): a rename whose old and new paths fall on opposite sides of another file, under `diff.orderFile`, before occurrences are numbered; (4) AC-1 literals (occurrence ids, counts 6,2,2,2,2,12,4,9, id `...conformance.rs#2:old:71`); (5) **bytes**: one Latin-1 file plus one normal file gives `complete` with the raw-byte hash (an independent `sha256`), a non-UTF-8 path degrades only its block, quoted paths, tab, rename with spaces, malformed hunk header (`SegError`, no panic); (6) binary, symlink, submodule, mode-only, empty-file sections (RG-20); (7) AC-4 built from `ab04`'s `h1.patch` and `h2.patch` (two occurrences, one content hash, anchors `Range(794..=794)` and `Range(804..=804)`, carried to 797 and 807 over `main_shift.patch`; anchor path = `old_path.unwrap_or(path)`; a rename invalidates, a copy does not transport), not from the host repository's history; (8) parser parity with `LineMap` on `paths.patch` and `renames.patch`; (9) **fragments cap**: 20 000/20 001 counted from hunk headers, no allocation of the fragments past the cap.
+- **Skeleton (S)**: `CANON_ARGS` (verbatim from the `canon-2` fenced command of `docs/contract/ST-199.md`), type stubs, `unimplemented!()` bodies.
+- **Wrong case**: remove `--no-relative` from `CANON_ARGS` (parity fails); do not sort sections (orderFile test fails); decode a non-UTF-8 diff lossily before hashing (hash test fails); drop `--ignore-submodules=none`, `--no-replace-objects` or `--full-index` (parity and rows 1, 11, 12 fail); `--attr-source` after `diff` (git exits 129).
 - **Boundaries for catch-up mutation**: 300/301 sections in `section_count`; 20 000/20 001 fragments; hunk header `-0,0` and `+0,0`; `LineMap` out-of-range line is `Unmapped`.
-- **Who / size**: S (skeleton, red tests) + C(Sonnet, Full zone, two coder rounds, realistic now that the byte interface is fixed: parser+blocks, then anchors+carry+hostile). **XL**.
+- **Who / size**: S (skeleton, red tests) + C(Sonnet, Full zone, three coder rounds (A1 fold, was two): parser+blocks, then anchors+carry, then the 13 hostile rows). **XL** (unchanged class; the third round is the growth).
+
+### T-19: `unsafe_attributes` refusal and the real git 2.45.0 run (A1 fold)
+- **Rules**: 55, 56, 47 (duty 8); AC-13. **Zone**: Full (omission; `blocks.rs` caller side, `comparison.rs` entry). **Coder: Sonnet** for the refusal; the 2.45.0 build is a mechanical script task (Haiku).
+- **Files**: `crates/diff/src/blocks.rs` (`attributes_guard`, called by `canon_diff` before the diff); tests `crates/diff/tests/unsafe_attributes.rs`; a build script `scripts/build-git-245.sh` (downloads the 2.45.0 source tarball, builds in a directory it is given, prints the binary path; touches nothing else).
+- **Work (refusal)**: `git rev-parse --git-common-dir` (through `repo::git`), read `info/attributes`: absent or empty passes; non-empty or any error (unreadable, dangling symlink, git failure) is `unsafe_attributes`; never write the file.
+- **Red tests (S)**: the RG-55 list (non-empty, empty, absent, unreadable, dangling symlink, linked worktree, bytes unchanged after refusal).
+- **Work (real git 2.45.0)**: build git 2.45.0 from source **in a throwaway directory under the scratchpad or `target-b`**, never touching the system git and never installing anything system-wide (`make prefix=<throwaway> install` only into that directory, `NO_GETTEXT=1`, no `sudo`); run T-8's hostile suite, T-2's partial-clone test and T-18's floor test with `ANVIL_TEST_GIT_245=<throwaway>/bin/git` (tests skip with a printed reason when it is unset); record the run (version line, test count) in PR 2's body. **A system-wide install of any git needs the pilot's go; none is planned.** If the build fails for a missing system library, report it instead of installing.
+- **Wrong case**: treat a read error as "empty" (unreadable test fails); read `.git/info/attributes` of the worktree (linked-worktree test fails); on 2.45.0, a pin it lacks turns a hostile test red.
+- **Boundaries for catch-up mutation**: file of 0 bytes (accepted) vs 1 byte (refused).
+- **Who / size**: S skeleton+tests, C(Sonnet) green, C(Haiku) the build script. **M**. A green real-2.45.0 run is a merge condition of PR 2.
 
 ### T-9: `comparison.rs`: key, statuses, caps, pin (library only)
 - **Rules**: 25, 26, 28, 29, 50; AC-2 (bytes), AC-6. **Zone**: Full (omission).
 - **Files**: `crates/diff/src/comparison.rs`; tests `crates/diff/tests/report_engine.rs`. **No wiring, no store** (moved to T-17, DA O-15).
 - **Reuse**: `anvil_core::encode`; `sha2` already a dependency.
-- **Risk order**: (1) **determinism**: build twice at two scratch paths, byte-identical; (2) key: same pair for two PRs gives one key, a changed analyzer or segmentation version gives another; `Versions` input; the key holds no git version; (3) statuses: failing analyzer (stub) gives `partial` naming it; 300 vs 301 sections gives `change_too_large` with no analyzer run; no merge base `no_merge_base`; binary file degrades only its block; **`too_many_fragments` 20 000/20 001; `comparison_too_large` at 8 388 608 / +1 bytes**; (4) git older than 2.44 gives `git_unsupported`.
+- **Risk order**: (1) **determinism**: build twice at two scratch paths, byte-identical; (2) key: same pair for two PRs gives one key, a changed analyzer or segmentation version gives another; `Versions` input; the key holds no git version; **`canon-1` against `canon-2` gives another key, and a stored record under `canon-1` is never returned for `canon-2` (RG-25)**; (3) statuses: failing analyzer (stub) gives `partial` naming it; 300 vs 301 sections gives `change_too_large` with no analyzer run; no merge base `no_merge_base`; binary file degrades only its block; **`too_many_fragments` 20 000/20 001; `comparison_too_large` at 8 388 608 / +1 bytes**; (4) git older than 2.45.0 gives `git_unsupported` (T-18) and a non-empty `info/attributes` gives `unsafe_attributes` before any analyzer (T-19).
 - **Red tests (S)**: `report_engine` blocks-and-key part against the T-1 fixtures (normative leaves, canonical re-encoding; informative leaves masked); the full-comparison test is `#[ignore = "ST-206 PR 3b: analyzers and evidence"]`.
 - **Wrong case**: include the PR number in the key preimage (two-PR test fails); count fragments after building them (the cap test with a large diff allocates).
 - **Boundaries**: 300/301 files, 20 000/20 001 fragments, 8 388 608 bytes, analyzer count 0/1 failing.
 - **Who / size**: S + C(Sonnet). **L**.
 
 ### T-10: PR 2 contract, fixtures byte check, close
-- **Files**: `docs/contract/ST-206.md` (PR 2 section: `Comparison` shape, key formula, record kind `comparison` reserved, caps and reasons, what B.1 requires of `CANON` and the amendment status, the report field table of RG-42, P-5 amendments, occurrence, content-hash and fragment-id rules); un-ignore T-5's F-476 case if #499 is merged; merge `story/st-206-fixtures` in; `state.json`.
+- **Files**: `docs/contract/ST-206.md` (PR 2 section: `Comparison` shape, key formula, record kind `comparison` reserved, caps and reasons, what B.1 consumes of `CANON` (`canon-2`, A1 signed; the 13-row table, the floor, the refusal ids `git_unsupported`, `unsafe_attributes`), the report field table of RG-42, P-5 amendments, occurrence, content-hash and fragment-id rules); un-ignore T-5's F-476 case if #499 is merged; merge `story/st-206-fixtures` in; `state.json`.
 - **Local checks**: as T-6; `make graph` not needed unless a `Cargo.toml` changed (`anvil-diff` already depends on `anvil-core`); `anvil diff summarize`.
 - **Size**: **S**. **PR 2 total** about 1200-1500 lines, **XL**.
 
 ### Mandatory stops, PR 2
-1. **Contract amendments**: **P-5** signed **before T-1 publishes** and before T-7; **P-6** (`CANON` amendment of ST-199, ten rows, min git 2.44; A x B) signed **before #500 merges**: if #500 merges unamended, PR 2 does not merge until the post-merge amendment is signed.
+1. **Contract amendments**: **P-5** signed **before T-1 publishes** and before T-7. **P-6 is decided** (A1, `canon-2`, signed 2026-12-20): the check is only that #500 on `main` carries the amended text (parity test green). **A green run on a real git 2.45.0 (RG-56, T-19) before PR 2 merges.**
 2. **Full zones**: `blocks.rs`, `comparison.rs` (new, Full by omission) and `lib.rs` (`pub mod model; pub mod blocks; pub mod comparison;`, named): pilot review before merge. No edit of `scripts/full-paths.toml`.
 3. **Contract entries**: PR 2 section of `docs/contract/ST-206.md` signed before merge.
 4. **Stop 5**: if #499/#500 are late, order becomes T-1 and `model.rs` first, `blocks.rs` last, or PR 2 waits; never copy their files.
@@ -200,7 +220,7 @@ Needs PR 3a merged. Rules 36 to 43, 45, 46, 51, 52. P-1 and P-9 apply here.
 - **Rules**: 39, 40, 41; AC-5 (residuals), AC-7. **Zone**: Std; `lib.rs` (Full, one line each: `zones_of_tree`, `with_list` to `pub(crate)`, named in the stops).
 - **Files**: `crates/diff/src/mechanical.rs`, `account.rs`, `lib.rs`; tests `crates/diff/tests/mechanical.rs`, `account.rs`.
 - **Reuse**: `zones::{Zones, strictest, covered_zone, with_full_paths}` (importance floor).
-- **Risk order**: mechanical last and in doubt unexplained; `Cargo.lock` never mechanical; indentation-sensitive file never; pure rename never mechanical `[P-7]`; account residuals `{total 39, cited 39, uncited 0}` vs deterministic `unaddressed`; **the deterministic decision carries every report contract v1 field** (`before`, `rationale: "unknown"`, `alternatives`, `risks`, `questions`, `symbols`, `guarantees: []` `[P-12]`, `impact`; RG-41), checked field by field against the fixtures.
+- **Risk order**: the account carries the additive informative field `git {path, version}` (RG-54; masked in fixtures, never in the comparison or key); mechanical last and in doubt unexplained; `Cargo.lock` never mechanical; indentation-sensitive file never; pure rename never mechanical `[P-7]`; account residuals `{total 39, cited 39, uncited 0}` vs deterministic `unaddressed`; **the deterministic decision carries every report contract v1 field** (`before`, `rationale: "unknown"`, `alternatives`, `risks`, `questions`, `symbols`, `guarantees: []` `[P-12]`, `impact`; RG-41), checked field by field against the fixtures.
 - **Wrong case**: make whitespace-only eligible in a `.py` file (test fails); drop `impact` from the decision (field test fails).
 - **Who / size**: S + C(Haiku). **M**.
 
@@ -226,7 +246,7 @@ Needs PR 3a merged. Rules 36 to 43, 45, 46, 51, 52. P-1 and P-9 apply here.
 2. **Full zones**: `evidence.rs` (new), `comparison.rs` (steps added), `lib.rs` (`pub(crate)` lines, named): pilot review before merge.
 3. After merge: B.2 and B.3 start per the wave-1 table; any post-merge change to a contract type or to a normative fixture part is a contract amendment.
 
-## Sign-off summary (P-1..P-12)
+## Sign-off summary (P-1..P-12; P-6 decided 2026-12-20, A1)
 
 | Point | Needed before | Stop |
 |---|---|---|
@@ -234,7 +254,6 @@ Needs PR 3a merged. Rules 36 to 43, 45, 46, 51, 52. P-1 and P-9 apply here.
 | P-10 | PR 1 skeleton | **1** (authorization) |
 | P-2, P-3, P-4 | PR 1 skeleton (T-2) | 3 (contract) |
 | P-5 | T-1 publish, T-7 | 3 (report contract amendments) |
-| P-6 (widened: amendment to ST-199 before it merges) | #500 merge, T-8 un-ignore | 3 (A x B) |
 | P-1, P-9, P-12 | T-15 skeleton | 3 (row, contract, scope) |
 | P-7 | T-14 | none (recorded in the contract) |
 | P-8 (four PRs) | now | none (plan validation) |
@@ -243,7 +262,7 @@ Needs PR 3a merged. Rules 36 to 43, 45, 46, 51, 52. P-1 and P-9 apply here.
 | # | Risk | Mitigation |
 |---|---|---|
 | R-1 | #499/#500 late | PR 1 (P-11) and T-1 (needs #499 only) first; PR 2 waits; never copy their files |
-| R-2 | `CANON` holes beyond what #500 holds, frozen at its merge | P-6 amendment before merge; `CANON_ARGS` parity test; hostile tests `#[ignore]` with reason until amended; sort and `--no-lazy-fetch` close two rows on B.1's side; `info/attributes` documented and pinned |
+| R-2 | `CANON` holes (13, A1) and git versions between 2.45.0 and 2.55 never measured by A1 | A1 signed (`canon-2`); `CANON_ARGS` parity test; one real hostile test per row; floor 2.45.0 (T-18); `unsafe_attributes` refusal (T-19); real 2.45.0 run before PR 2 merges (RG-56); 2.46 to 2.55 remain untested (A1 says so), the claim is "same bytes for the same git version" |
 | R-3 | Two parsers (here and `LineMap`) disagree | parity test on ST-199 fixtures (T-8 point 8) |
 | R-4 | `radius.rs` | verified Std (ST-119); a `per_symbol` sibling is not a Full change |
 | R-5 | PR 2 near the size limit | `blocks.rs` in two coder rounds; PR 3 already split |

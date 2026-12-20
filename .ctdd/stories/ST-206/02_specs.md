@@ -5,7 +5,7 @@
 - Source: `01_story.md` (AC-1 to AC-12, Q1-Q7); `decision-diff/03-requirements.md` RB-R1-R7, R9, RB-B1-B7, RB-E1-E6, RB-D3-D4, RB-G1-G3, RB-X1, RB-X5, RB-M2; `04-architecture.md` (pipeline, report contract v1, outputs for C, `Reads for C`); `cross-review-abc.md` XR-17; `contracts.md` rows "Report contract v1", "Excerpt text read", "Repository files at a revision", "Comparison key".
 - K0.1 (ST-199, branch `story/st-199-line-map`, PR #500: `anvil_core::{LineMap, Anchor, Carried}`, `CANON`, fixture `ab04`) and K0.2 (ST-200, branch `story/st-200-f476-fixture`, PR #499: `F-476`, `expected.json`, `forge.json`) are read from their branches; neither is on `main` at this writing.
 - Code read on `origin/main` (`9073d860`): `crates/diff/src/{checkout,repo,lib,summary,radius}.rs`, `extract/`, `crates/cli/src/{call.rs,modules.rs,serve/gate.rs,wiring/diff.rs,mcp/call.rs}`, `crates/prs/src/model.rs`.
-- Rule ids `RG-ST206-n`. Status: DRAFT v2 (devil's advocate `05_da_review.md` folded; dispositions at its end). Items marked **(pending pilot)** are my recommendation, reversible, and are repeated in the last section (P-1..P-12). New rules RG-ST206-47 to 53 are in section F.
+- Rule ids `RG-ST206-n`. Status: DRAFT v2 (devil's advocate `05_da_review.md` folded; dispositions at its end). Items marked **(pending pilot)** are my recommendation, reversible, and are repeated in the last section (P-1..P-12). New rules RG-ST206-47 to 53 are in section F; RG-54 to 56 (git floor and diagnostic, `unsafe_attributes`, real git 2.45.0) come from the A1 fold.
 - Language: English. Examples are literal; "F-476" values come from `crates/diff/tests/fixtures/f476/expected.json`, read by the tests, never repeated in them (the values below are for the reader).
 
 ## Glossary
@@ -15,7 +15,7 @@
 | comparison | Facts for one `(base, head)` pair: blocks, fragments, observations, analyzer results. No PR, no profile, no clock, no machine path. |
 | block | One hunk of the canonical diff (RG-16). Occurrence id `path#n`, `n` 1-based in diff order within the path. |
 | fragment | One changed line of a block: removed (`old`) or added (`new`). Id `<occurrence>:<side>:<line>`, line in that side's file. |
-| canonical command | `CANON` of ST-199 (`docs/contract/ST-199.md`), RB-B6's command with the `-c` pins, `--no-relative`, trailing `--`, renames on. |
+| canonical command | `CANON` of ST-199 (`docs/contract/ST-199.md`), as amended by A1 (`canon-2`, signed 2026-12-20): RB-B6's command with the `-c` pins, three global options, the diff pins, `--no-relative`, trailing `--`, renames on. |
 | resolved base | `git merge-base <requested base oid> <head>`. The diff runs from it to `head`. |
 | read | The three read actions `repo.files`, `repo.file`, `diff.excerpt` (RG-1 to RG-13). |
 | rev | A commit named by a 40-hex id or a safe ref name (RG-1); the actions echo the resolved 40-hex id. |
@@ -109,9 +109,9 @@ Pilot 2026-12-20: RB-B6's command is canonical for segmentation and carry, renam
 
 **RG-ST206-15: the diff command** `@Invariant`
 - **Ref AC:** AC-1, AC-2
-- **Formal:** segmentation runs, from the repository root, `CANON` of ST-199 verbatim (as amended, RG-47), through the hermetic `repo::git`, between the resolved base and the head. The block below is today's text of ST-199 and is **superseded token for token by the amended `docs/contract/ST-199.md` once it lands**; the Rust const `CANON_ARGS` is compared with the contract text by a parity test (RG-47). `... git -c core.quotepath=off -c diff.renames=true -c diff.relative= -c diff.noprefix=false -c diff.external= -c diff.mnemonicPrefix=false diff -U0 --inter-hunk-context=0 --no-ext-diff --no-textconv --no-color --diff-algorithm=histogram --indent-heuristic --find-renames=50% --no-relative --src-prefix=a/ --dst-prefix=b/ <base> <head> --`. Its output is **bytes** (RG-48), parsed here for blocks and given to `LineMap::parse` for anchors: one command, one text. The `[base, head]` pair are 40-hex ids (RG-29). Non-zero exit, or a malformed structure (bad hunk header, truncated section), makes the `files` analyzer and the segmentation `failed` (RG-28). Non-UTF-8 **content** in a line never fails the comparison (RG-48).
+- **Formal:** segmentation runs, from the repository root, `CANON` of ST-199 verbatim (as amended, RG-47), through the hermetic `repo::git`, between the resolved base and the head. The signed command (`canon-2`, A1) is, with `<base> <head>` the two 40-hex ids: `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 git --no-replace-objects --no-lazy-fetch --attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904 -c core.quotepath=off -c core.attributesFile=/dev/null -c core.bigFileThreshold=2g -c diff.renames=true -c diff.renameLimit=1000 -c diff.relative= -c diff.noprefix=false -c diff.external= -c diff.mnemonicPrefix=false diff -U0 --inter-hunk-context=0 --no-ext-diff --no-textconv --no-color --full-index --submodule=short --ignore-submodules=none -O/dev/null --diff-algorithm=histogram --indent-heuristic --find-renames=50% --no-relative --src-prefix=a/ --dst-prefix=b/ <base> <head> --`. It is the fenced block of `docs/contract/ST-199.md` once #500 merges; the Rust const `CANON_ARGS` is compared with it token for token by a parity test (RG-47). Its output is **bytes** (RG-48), parsed here for blocks and given to `LineMap::parse` for anchors: one command, one text. The `[base, head]` pair are 40-hex ids (RG-29). Non-zero exit, or a malformed structure (bad hunk header, truncated section), makes the `files` analyzer and the segmentation `failed` (RG-28). Non-UTF-8 **content** in a line never fails the comparison (RG-48).
 - **Example:** `87f4fefe..2ee6b939` -> 8 sections-hunks (RG-16).
-- **Wrong case:** replacing `CANON` by the older flag list of RB-B6 (no `-c` pins, no trailing `--`) must fail RG-23's hostile test.
+- **Wrong case:** replacing `CANON` by the older flag list of RB-B6 (no `-c` pins, no trailing `--`), or by the pre-A1 `canon-1` command, must fail RG-23's hostile test and the parity test.
 
 **RG-ST206-16: blocks** `@Invariant`
 - **Ref AC:** AC-1, AC-4
@@ -154,7 +154,7 @@ Pilot 2026-12-20: RB-B6's command is canonical for segmentation and carry, renam
 - **Ref AC:** AC-2 (RB-B6, RB-M2)
 - **Formal:** with the F-476 scratch repository made hostile by `make_hostile` (`diff.interHunkContext=4`, `diff.algorithm=patience`, `diff.renames=false`, `diff.noprefix=true`), the comparison has the same 8 blocks, 39 fragments, and its serialised bytes equal the plain run's. The settings the DA measured (`05_da_review.md` O-1, scripts `x2`..`x6`) show `CANON` as written in #500 has more holes than `renameLimit`; the full list, the neutraliser each needs and the test each gets are in **RG-47** (this rule keeps the F-476 case; RG-47 owns the holes). Earlier claims of this rule are corrected: `core.attributesFile` is **not** neutralised by `--attr-source`; and `diff.renameLimit` has an effect only on **inexact** renames (with exact renames git needs no similarity matrix, measured x4), so a hostile test built on F-476's "two renamed files" would pass without the pin: the rename test uses 3 inexact renames.
 - **Example:** plain `-U0` under the hostile config gives 6 hunks (the F-476 check), the canonical command 8.
-- **Limit (ponytail):** a repository `.git/info/attributes` entry `-diff` turns a text file into a binary block (RG-20); not neutralised by `--attr-source` (RG-47 row 7): documented limit, with a test that pins the behaviour.
+- **No limit left (A1):** a `.git/info/attributes` entry `-diff` would turn a text file into a binary block (RG-20) and no pin exists (RG-47 row 7): the comparison is **refused** with `unsafe_attributes` when the common git directory's `info/attributes` is non-empty or cannot be checked (RG-55); the file is never modified.
 
 **RG-ST206-24: determinism and ordering** `@Invariant`
 - **Ref AC:** AC-2, AC-5
@@ -165,8 +165,8 @@ Pilot 2026-12-20: RB-B6's command is canonical for segmentation and carry, renam
 
 **RG-ST206-25: comparison key** `@Invariant`
 - **Ref AC:** AC-6 (RB-R9)
-- **Formal:** `key = hex(sha256(encode({"analyzers": {<name>: <version>, ...}, "base": <requested base oid>, "head": <head oid>, "segmentation": "canon-1"})))` with `encode` = `anvil_core::encode` (sorted keys, no whitespace). Initial versions: six analyzers at `"1"`. The repository, the PR number and the profile are not in it. The engine takes the versions as input (default: the constants), so a test can change one. **Review rule (DA O-13):** a change of an analyzer's behaviour (its observations, ids, limits) bumps its version in the same PR; a stored comparison of an older version is never reused because its key differs. The `segmentation` label is ST-199's label for the amended `CANON`.
-- **Example:** two PRs with the same `(base, head)`: one key. `files` at `"2"`: another key. `segmentation` `"canon-2"`: another key. The key is a function of the *requested* base oid, not of the merge base.
+- **Formal:** `key = hex(sha256(encode({"analyzers": {<name>: <version>, ...}, "base": <requested base oid>, "head": <head oid>, "segmentation": "canon-2"})))` with `encode` = `anvil_core::encode` (sorted keys, no whitespace). Initial versions: six analyzers at `"1"`. The repository, the PR number and the profile are not in it. The engine takes the versions as input (default: the constants), so a test can change one. **Review rule (DA O-13):** a change of an analyzer's behaviour (its observations, ids, limits) bumps its version in the same PR; a stored comparison of an older version is never reused because its key differs. The `segmentation` label is ST-199's label for the amended `CANON`: **`canon-2`** (A1). **Invalidation:** the label is part of the key, so a comparison or report computed under `canon-1` has another key and is **never reused** for a `canon-2` computation; a stored record whose `segmentation` is not the current label is never returned as a hit (no migration: nothing was stored under `canon-1` by B.1).
+- **Example:** two PRs with the same `(base, head)`: one key. `files` at `"2"`: another key. `segmentation` `"canon-2"` against `"canon-1"`: another key (test: the same `(base, head)` under the two labels never collide, and a record stored under `canon-1` is not returned for `canon-2`). The key is a function of the *requested* base oid, not of the merge base.
 
 **RG-ST206-26: comparison shape** `@Contract`
 - **Ref AC:** AC-1, AC-5 (contract v1, amended: pending pilot)
@@ -296,33 +296,54 @@ Pilot 2026-12-20: RB-B6's command is canonical for segmentation and carry, renam
 
 **RG-ST206-46: refusal and status table** `@Contract`
 - **Ref AC:** AC-6, AC-9, AC-10
-- **Formal:** the complete id list of this story, each with its trigger above: refusals `invalid_rev`, `path_absent`, `too_large`, `not_text`, `range_invalid`, `list_too_large`, `base_unavailable` (new), `git_unsupported` (git older than the minimum or without `--no-lazy-fetch`, RG-47/49), `object_not_local` (an object is missing locally and would need a promisor fetch, RG-49); `repo_not_declared`, `not_a_repository`, `pr_input_invalid`, `pr_not_local`, `head_unavailable` (existing); tool error `comparison_conflict` (new). Statuses `complete`, `partial`, `unavailable` with reasons `analyzer_failed`, `change_too_large`, `no_merge_base`, `too_many_fragments`, `comparison_too_large`. Limit codes `analyzer_failed`, `evidence_dropped`, `rule_not_in_spec`, `ref_absent`, `ref_unverifiable`, `ref_unreadable`, `ref_type_unknown`.
+- **Formal:** the complete id list of this story, each with its trigger above: refusals `invalid_rev`, `path_absent`, `too_large`, `not_text`, `range_invalid`, `list_too_large`, `base_unavailable` (new), `git_unsupported` (git older than 2.45.0 or unparseable, RG-54), `unsafe_attributes` (common git dir's `info/attributes` non-empty or unchecked, RG-55), `object_not_local` (an object is missing locally and would need a promisor fetch, RG-49); `repo_not_declared`, `not_a_repository`, `pr_input_invalid`, `pr_not_local`, `head_unavailable` (existing); tool error `comparison_conflict` (new). Statuses `complete`, `partial`, `unavailable` with reasons `analyzer_failed`, `change_too_large`, `no_merge_base`, `too_many_fragments`, `comparison_too_large`. Limit codes `analyzer_failed`, `evidence_dropped`, `rule_not_in_spec`, `ref_absent`, `ref_unverifiable`, `ref_unreadable`, `ref_type_unknown`.
 
 ## F. Requirements added by the devil's advocate (PR 1 to 3b)
 
-**RG-ST206-47: what B.1 requires of `CANON` (ST-199)** `@Invariant`
-- **Ref AC:** AC-2 (DA O-1; RB-B6 "neutralises local configuration", RB-M2)
-- **Context:** B.1 cannot freeze `CANON` itself: ST-199 owns it (PR #500, open, not merged). A merge of #500 freezes the contract ("amendment rule: frozen after merge"), and A's S-A1 adopts the same command (caller duty 5: "no file disappears from the zone checks"). So B.1 **states its requirement**, tests it, and P-6 is the vehicle: **an amendment to ST-199 before it merges** (A x B signature; the orchestrator has been told).
-- **Formal, the hole list (measured by the DA with ST-199's command verbatim plus `repo::git`'s `-c core.fsmonitor=false`, git 2.56.1, scripts `x2`..`x6`).** The amended `CANON` must neutralise each row, or the row is a documented limit; B.1's tests (T-8) carry **one hostile test per row**:
+**RG-ST206-47: B.1 consumes `canon-2` (ST-199, Amendment A1)** `@Invariant`
+- **Ref AC:** AC-2, AC-13 (DA O-1; RB-B6 "neutralises local configuration", RB-M2)
+- **Context:** the DA's finding O-1 became **Amendment A1 of `docs/contract/ST-199.md`, signed by the pilot on 2026-12-20 (A x B)**: the command is `canon-2`, 13 holes, minimum git **2.45.0** (the pilot's factual correction: `--no-lazy-fetch` is 2.45.0, `--attr-source` 2.41.0), caller duties 6 to 10. B.1 does not own the command; it holds it as a Rust const, tests it and obeys the duties. A's S-A1 uses the same list.
+- **Formal, the command** is the one of RG-23 (`canon-2`). **The 13 holes, one real hostile test each** (names are T-8 tests; evidence is in A1, git 2.56.1):
 
-| # | Setting (in the repository or in the PR's content) | Effect under today's `CANON` | Neutraliser to add | T-8 hostile test |
-|---|---|---|---|---|
-| 1 | committed `.gitmodules` `submodule.<n>.ignore = all` (PR content) | the submodule section disappears from the diff | `--ignore-submodules=none` | `hostile_submodule_ignore_gitmodules` |
-| 2 | `diff.ignoreSubmodules=all` in `.git/config` | same | same | `hostile_submodule_ignore_config` |
-| 3 | `diff.submodule=diff` / `=log` | `diff` aborts (`external diff died`, exit != 0: repository-controlled DoS) / headerless `Submodule a..b:` lines | `-c diff.submodule=short` | `hostile_submodule_format_diff`, `..._log` |
-| 4 | `core.bigFileThreshold=1` | every text file becomes `Binary files differ`: 0 fragments | `-c core.bigFileThreshold=<max>` (value fixed by the amendment) | `hostile_big_file_threshold` |
-| 5 | `core.attributesFile` naming a file with `* -diff` | text file turned binary; not neutralised by `--attr-source` (RG-23's earlier claim was false) | `-c core.attributesFile=/dev/null` (to be verified by the amendment's author) | `hostile_attributes_file` |
-| 6 | `.gitattributes` `* -diff` in the checkout or index (segmentation then depends on the clone's checkout, not on `(base, head)`) | text file turned binary | `--attr-source=<empty tree id>` (git >= 2.40) | `hostile_checkout_gitattributes` |
-| 7 | `.git/info/attributes` `-diff` | text file turned binary | **none**: documented limit (RG-23) | `limit_info_attributes_pinned` (asserts today's behaviour so a git change shows) |
-| 8 | `diff.orderFile` | blocks in another order | none in `CANON`: **B.1 sorts** (RG-24) | `hostile_order_file_sorted` (active, no amendment needed) |
-| 9 | `diff.renameLimit=1` with 3 **inexact** renames | 0 renames, a warning on stderr, exit 0 (with exact renames the limit has no effect, so the test uses inexact ones) | `-c diff.renameLimit=1000` | `hostile_rename_limit_inexact` |
-| 10 | partial clone (`--filter=blob:none`), lazy fetch | `git diff` fetches missing blobs from the remote | `--no-lazy-fetch` (git >= 2.44) as a global option of every B.1 git call (RG-49) | `hostile_partial_clone_no_fetch` |
+| # | Hole | Pin or rule (A1) | T-8 hostile test |
+|---|---|---|---|
+| 1 | `diff.ignoreSubmodules`, `submodule.<n>.ignore` in config, committed `.gitmodules` `ignore = all`: the submodule section disappears | `--ignore-submodules=none` | `hostile_submodule_ignore_gitmodules`, `hostile_submodule_ignore_config` (both config keys): section present, bytes equal the clean run |
+| 2 | `diff.submodule=log` / `diff` | `--submodule=short` | `hostile_submodule_format_log`, `hostile_submodule_format_diff` |
+| 3 | `core.bigFileThreshold=1`: text files become `Binary` | `-c core.bigFileThreshold=2g` | `hostile_big_file_threshold` (a text file, 0 binary sections) |
+| 4 | `.gitattributes` in the checkout or index, committed or not (`* -diff`, `binary`, a driver) | `--attr-source=<empty tree>` | `hostile_checkout_gitattributes` (committed and not) |
+| 5 | `core.attributesFile` and the XDG default attributes file | `-c core.attributesFile=/dev/null` | `hostile_attributes_file`, `hostile_xdg_attributes` (test `HOME` and `XDG_CONFIG_HOME`) |
+| 6 | system `gitattributes` (`GIT_CONFIG_NOSYSTEM` does not cover it) | `GIT_ATTR_NOSYSTEM=1` | not in CI (needs root); `canon_env_exact` asserts the variable is set; by hand: done in A1 (2.43.0 container) |
+| 7 | `info/attributes` of the common git dir | **no pin**: duty 8, refusal `unsafe_attributes` (RG-55) | `unsafe_attributes_refused`, `limit_info_attributes_pinned` (git still turns the file binary under every pin, so a git change shows) |
+| 8 | `diff.orderFile` | `-O/dev/null` (B.1 still sorts, RG-24) | `hostile_order_file` (same order as the clean run), `hostile_order_file_sorted` |
+| 9 | `diff.renameLimit=1` with **3 inexact** renames | `-c diff.renameLimit=1000` | `hostile_rename_limit_inexact` (exact renames pass without the pin: a hollow test) |
+| 10 | partial clone, lazy fetch | `--no-lazy-fetch` (global) | `hostile_partial_clone_no_fetch`: local `file://` clone (`-c protocol.file.allow=always`, `--filter=blob:none`), blobs missing: segmentation `failed`, the promisor receives no request |
+| 11 | replace refs: trees silently substituted, empty diff | `--no-replace-objects` (global) | `hostile_replace_refs` (`git replace` of the head tree by the base tree: the diff is not empty) |
+| 12 | `core.abbrev=12`: `index` lines of 12 digits | `--full-index` | `hostile_core_abbrev` (40-digit `index` lines) |
+| 13 | `GIT_DIFF_OPTS=-u5` overrides `-U0` | **no pin**: duty 7, the environment holds only the three `GIT_*` of `CANON` | `hostile_git_diff_opts` (the test process sets it, the engine's clearing removes it: no context lines), `canon_env_exact` |
 
-- **Minimum git version: 2.44** (`--no-lazy-fetch`; `--attr-source` needs 2.40). The engine checks `git --version` once per process; older or unparseable: refusal `git_unsupported`, never a silent degraded run. The comparison key holds no git version (it would split one comparison across clones); the guarantee is: for any git >= 2.44 the same `(base, head)` gives the same bytes, backed by the hostile tests; a `CANON` change bumps the `segmentation` label (RG-25) and so the key.
-- **`CANON_ARGS`** is a Rust `const` array in `blocks.rs` holding the amended argument list; a test **parses the fenced command in `docs/contract/ST-199.md` and compares tokens to `CANON_ARGS`** (parity, red if either drifts). `segment` uses `CANON_ARGS` only (never a second list).
-- **Until the amendment lands**, rows 1 to 6, 9 and 10's hostile tests are `#[ignore = "ST-206: ST-199 CANON amendment pending, hole <n>"]` (reason and story id, AGENTS.md); each is un-ignored by the story session as soon as the amended `ST-199.md` is on `main`, and the parity test is then the gate. Rows 7 and 8 are active from the start. If #500 merges unamended, the same list becomes a post-merge A x B amendment (stop 3) and PR 2 does not merge until it is signed.
-- **Example:** a committed `.gitmodules` with `ignore = all` and a bumped submodule: plain `CANON` shows no `sm` section, amended `CANON` shows it.
-- **Wrong case:** dropping `--ignore-submodules=none` from `CANON_ARGS` fails the parity test and the row 1 test.
+- **Caller duties 6 to 10 (A1), what B.1 does.** (6) One shared `CANON_ARGS`, run from the repository root, parity test below. (7) `repo::git` clears every `GIT_*` of the process environment and sets exactly `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_ATTR_NOSYSTEM=1`; `-c core.fsmonitor=false` stays a hermeticity rule outside `CANON`. **Conflict resolved here:** RG-49 adds `GIT_NO_LAZY_FETCH=1` and `GIT_TERMINAL_PROMPT=0` for B.1's reads; for `canon_diff` the environment holds exactly the three `GIT_*` of A1 (the `--no-lazy-fetch` flag already covers the diff), the two extras stay for the other git calls only. (8) `unsafe_attributes` refusal (RG-55). (9) Version check and 40-hex ids only (RG-54, RG-29); a non-zero exit is `failed`, never a partial text (RG-28). (10) A change to any token of `CANON`, to the empty-tree id or to the minimum version is a new amendment and a new `segmentation` label: B.1 never edits `CANON_ARGS` alone.
+- **`CANON_ARGS`** is a Rust `const` array in `blocks.rs` holding the `canon-2` list (global options before `diff`: after it git exits 129); a test **parses the fenced command in `docs/contract/ST-199.md` and compares tokens to `CANON_ARGS`** (parity, red if either drifts). `segment` and `section_count` use `CANON_ARGS` only (never a second list). The claim is "same bytes for the same git version" (A1 measured bytes on 2.56.1 only).
+- **The amendment has landed**: every hostile test is real, none is `#[ignore]` for A1. A SHA-256 repository is out of scope (40-hex ids).
+- **Example:** a committed `.gitmodules` with `ignore = all` and a bumped submodule: `canon-1` shows no `sm` section, `canon-2` shows it.
+- **Wrong case:** dropping `--ignore-submodules=none`, `--no-replace-objects` or `--full-index` from `CANON_ARGS` fails the parity test and the row's test.
+
+**RG-ST206-54: git floor 2.45.0 and the binary diagnostic** `@Invariant`
+- **Ref AC:** AC-13 (A1 "Minimum git version")
+- **Formal:** `repo::git` reads `git --version` **once per process** (the binary found on `PATH`, resolved to an absolute path). Below **2.45.0** or unparseable: refusal `git_unsupported`, never a silent degraded run; git **2.44 is refused, 2.45.0 accepted**. The diagnostic reports **the git binary used** (path and version): in the refusal's detail, and as the additive field `account.git {path, version}` of the report (informative leaf, masked in fixtures, listed under P-5 as additive; never in the comparison or the key, which would split one comparison across clones). Apple's git 2.39.5 fails.
+- **Example:** a stub `git` on `PATH` printing `git version 2.44.0` -> `git_unsupported`; `git version 2.45.0` -> accepted; `git version 2.39.5 (Apple Git-154)` -> refused; junk -> refused.
+- **Test (T-18):** the stub binary for 2.44.0 (refused), 2.45.0 (accepted), 2.56.1, the Apple suffix and junk; the diagnostic carries the stub's path and version.
+- **Wrong case:** a floor of 2.44 (accepts 2.44.0) fails the 2.44 test.
+
+**RG-ST206-55: `unsafe_attributes`** `@Invariant`
+- **Ref AC:** AC-13 (A1 duty 8; pilot decision 2026-12-20)
+- **Formal:** before `canon_diff` (so before any analyzer) the engine resolves `git rev-parse --git-common-dir` (linked worktrees included) and checks `info/attributes` there: absent or empty is fine; **non-empty or impossible to check** (unreadable, a symlink that cannot be resolved, any error) is the refusal `unsafe_attributes`, and no comparison is built or stored. The file is **never modified**. No pin exists: a forced `-diff` would hide a file's lines as `Binary`.
+- **Test (T-19):** non-empty file (refused); empty and absent (accepted); unreadable file and dangling symlink (refused); a linked worktree whose common dir holds the file (refused); the file's bytes unchanged after the refusal; `limit_info_attributes_pinned` still asserts that git turns the file binary under all pins.
+- **Wrong case:** checking `.git/info/attributes` instead of the common dir fails the linked-worktree test; treating an error as "empty" fails the unreadable test.
+
+**RG-ST206-56: a real git 2.45.0 before B.1 ships** `@Invariant`
+- **Ref AC:** AC-13 (pilot, 2026-12-20: test 2.45 for real before B.1 ships)
+- **Formal:** A1 measured 2.56.1 (2.43.0 for the floor); 2.45.0 to 2.55 are untested. The hostile-config suite (RG-47) and the partial-clone read tests (RG-49) also run against a **real git 2.45.0**, selected by the environment variable `ANVIL_TEST_GIT_245` (path of a git 2.45.0 binary); **skipped with a printed reason when unset**. The binary is built from source in a throwaway directory (scratchpad or `target-b`), **never touching the system git and never installed system-wide**; any system install needs the pilot's explicit go. PR 2 does not merge before one green run with it is recorded in its body.
+- **Wrong case:** a pin that 2.45.0 does not support makes the suite red there while green on 2.56.1: that is the point.
 
 **RG-ST206-48: bytes at the interfaces** `@Invariant`
 - **Ref AC:** AC-1, AC-6 (DA O-4; RG-19 "hashed raw", RG-21, RB-R4)
@@ -332,9 +353,9 @@ Pilot 2026-12-20: RB-B6's command is canonical for segmentation and carry, renam
 
 **RG-ST206-49: no network** `@Invariant`
 - **Ref AC:** AC-9 (DA O-6; RG-4, RG-8 `requires_network` empty, RG-42 "never fetches")
-- **Formal:** every git call of B.1 (reads, `has_commit`, `merge-base`, `rev-parse`, `diff`, `cat-file`, `ls-tree`) runs with `--no-lazy-fetch` (and `GIT_NO_LAZY_FETCH=1`, `GIT_TERMINAL_PROMPT=0` in the environment of `repo::git` calls B.1 makes, so a promisor fetch can neither run nor prompt and hang the serve process). A missing object is the refusal `object_not_local` for the three reads and `diff.report`'s head/base checks, `unreadable` for one analyzer file read, a `failed` segmentation for the diff. Git older than 2.44 is `git_unsupported` (RG-47).
+- **Formal:** every git call of B.1 (reads, `has_commit`, `merge-base`, `rev-parse`, `diff`, `cat-file`, `ls-tree`) runs with `--no-lazy-fetch` (and `GIT_NO_LAZY_FETCH=1`, `GIT_TERMINAL_PROMPT=0` in the environment of `repo::git` calls B.1 makes, so a promisor fetch can neither run nor prompt and hang the serve process). A missing object is the refusal `object_not_local` for the three reads and `diff.report`'s head/base checks, `unreadable` for one analyzer file read, a `failed` segmentation for the diff. Git older than 2.45.0 is `git_unsupported` (RG-54). **Partial clones (pilot, 2026-12-20):** the required objects must be local; no implicit fetch and no partial-clone detection; a missing object is `object_not_local` for the reads and a `failed` segmentation for the diff (RG-28). A caller who wants the diff fetches explicitly, outside `CANON`, then retries.
 - **Example:** a `--filter=blob:none` clone, a blob absent locally: `repo.file` refuses `object_not_local`, and the remote's object count is unchanged (measured as the DA did, `in-pack` before and after).
-- **Test:** partial clone with a reachable local remote, for `repo.file` (T-2) and for `blocks::canon_diff` (T-8 row 10).
+- **Test:** partial clone with a reachable local remote, for `repo.file` (T-2) and for `blocks::canon_diff` (T-8 row 10); a clone whose needed blobs are all local still succeeds (T-8, `partial_clone_objects_local_ok`).
 
 **RG-ST206-50: budgets with codes** `@Invariant`
 - **Ref AC:** AC-6 (DA O-10)
@@ -360,7 +381,9 @@ Pilot 2026-12-20: RB-B6's command is canonical for segmentation and carry, renam
 
 `docs/contract/ST-206.md` (written in PR 1 for the reads, extended in PR 2, 3a and 3b): module `repo`; actions `repo.files`, `repo.file`, `diff.excerpt` (PR 1), `diff.report` (PR 3b, if P-1 is signed); inputs, outputs and ids of RG-8, 9, 11, 42, 46; `MAX_READ`, `MAX_LIST`, `MAX_FRAGMENTS`, `MAX_COMPARISON_BYTES`; `bytes` as base64; `needs_declared_repo` gains three names and the all-routes rule; the amendments to the report contract v1 (field table in RG-42: **each removal, move or rename is listed as an amendment; the header says "amendments are listed in the table", not "add-only"**); what B.1 requires of `CANON` (RG-47); which `oid` an excerpt reads (RG-10); the comparison key formula and the record kind `comparison`. A change after merge is a contract amendment.
 
-## Pilot points (P-1..P-12; the stop each triggers, `execution.md` §2)
+## Pilot points (P-1..P-12 except P-6; the stop each triggers, `execution.md` §2)
+
+**P-6 is decided** (Amendment A1 of ST-199, signed by the pilot on 2026-12-20, `canon-2`, minimum git 2.45.0; A signs for S-A1, which must show that no file disappears from the zone checks and use the shared command). It leaves the list.
 
 Each is my recommendation, reversible, and nothing that depends on one is written before its sign-off (marked `[P-n]` in the plan). Mandatory stops: **1** Full zone, authorization, presence, executor, `docs/contract/`; **3** a `contracts.md` row or an ST-199/ST-200 contract; **5** a graph change or size over twice L.
 
@@ -371,7 +394,6 @@ Each is my recommendation, reversible, and nothing that depends on one is writte
 | P-3 | `not_text` refusal; `.jpeg` joins `jpg`; images by extension only, `svg` included, no `gif`/`webp` (Q3) | yes | 3 | PR 1 skeleton |
 | P-4 | `bytes` base64 string, cap 1 048 576 for text and images; output shape of RG-8 (Q4) | yes | 3 | PR 1 skeleton |
 | P-5 | report contract v1 amendments, each flagged **breaking** or **additive** in the RG-42 table: move of `requested_ref` (breaking), `Fragment.symbol?`, `Block.unreadable?`, `Report.limits`, `Report` pins, limit entry `{analyzer, code, text}`, `evidence_revision`/`review_revision`/`review.*` optional (additive), observation id scheme, constants of RG-50 | accept | 3 | T-1 publish, T-7 |
-| P-6 | **widened:** amendment to ST-199 before it merges: the ten-row hole list of RG-47 (not only `renameLimit`), minimum git 2.44, `CANON_ARGS` parity | accept; A signs for S-A1, which must also show that no file disappears from the zone checks | 3 (A x B contract) | PR #500's merge; T-8 un-ignore |
 | P-7 | a pure rename is never `mechanical` in B.1 (narrower than RB-B4's closed list) | accept | none: stays inside RB-B4's "in doubt, unexplained"; recorded in the contract | T-14 |
 | P-8 | four PRs: 1 reads, 2 fixtures and segmentation, 3a analyzers, 3b evidence and report; merge order 1, 2, 3a, 3b | accept | none: plan validation | now |
 | P-9 | `context_revision` in B.1 covers profile and requested ref only; B.2/B.3 extend it before the gate compares it | accept | 3 | PR 3b skeleton |
@@ -388,7 +410,7 @@ Answered without the pilot (inside the existing rows): Q5 `ref` is the commit re
 - AC-12 "new actions entered in the UI input ledger": `ui-inputs.json` is generated from the UI builders, B.1 has no UI caller; replaced by a schema test (RG-43); `inputs.cases.ts` is not edited.
 - `Comparison.base.requested_ref` makes bytes differ for one key (RG-26): moved to the report (RG-42 table).
 - Evidence example 1 lists only `observed` on spec evidence; RB-E5 says all that apply (RG-36).
-- CANON is not hermetic against ten settings, `renameLimit` being only one (RG-47). PR #500 and #499 are not merged yet, so PR 2 waits (RG-18 needs `LineMap`).
+- `CANON` as written in #500 was not hermetic against 13 settings (RG-47); A1 (`canon-2`, signed 2026-12-20) closes them. PR #500 and #499 are not merged yet, so PR 2 waits (RG-18 needs `LineMap`).
 - "PR `baseRefOid` from the triage snapshot": the field is `Pr.base_oid` (may be empty when unread); the diff module cannot read the prs record, so the caller passes it (RG-42).
 - RB-R6 (late result kept as superseded) and RB-E4 (raw diff reachable) had no rule: RG-51, RG-52. RB-G1 is deferred (P-12).
 

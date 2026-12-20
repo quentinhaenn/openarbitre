@@ -1,6 +1,6 @@
 # Architecture frame — ST-206: B.1 Facts and evidence
 
-Binding inputs: `02_specs.md` (RG-ST206-1 to 46), `.ctdd/cadre/mvp/decision-diff/04-architecture.md` (pipeline, report contract v1, "Reads for C"), ST-199 (`LineMap`, `CANON`, PR #500, open) and ST-200 (F-476, PR #499, open). Code read on `origin/main` at `c94c4998`. Pilot points P-1 to P-12 of the specs are taken as recommended and stay **pending pilot**. Plan v2: the devil's advocate (`05_da_review.md`) is folded; four PRs (1, 2, 3a, 3b). Nothing here is code.
+Binding inputs: `02_specs.md` (RG-ST206-1 to 56), `.ctdd/cadre/mvp/decision-diff/04-architecture.md` (pipeline, report contract v1, "Reads for C"), ST-199 (`LineMap`, `CANON`, PR #500, open) and ST-200 (F-476, PR #499, open). Code read on `origin/main` at `c94c4998`. Pilot points P-1 to P-12 of the specs are taken as recommended and stay **pending pilot**. Plan v2: the devil's advocate (`05_da_review.md`) is folded; four PRs (1, 2, 3a, 3b). Nothing here is code.
 
 ## Codebase scope
 
@@ -188,8 +188,8 @@ repo.file/repo.files/diff.excerpt: (declared repo on every route, P-10) → read
 
 ## Determinism and hostile configuration
 
-- One command: `repo::git` pins system/global config off and removes `GIT_*`; `CANON_ARGS` adds the `-c` pins, `--no-relative`, prefixes, trailing `--` (ST-199). A test parses the fenced command in `docs/contract/ST-199.md` and compares tokens to `CANON_ARGS` (parity; red if either drifts).
-- **Gaps in `CANON` as written in #500: ten rows, owned by RG-47** (submodule ignore in `.gitmodules` and config, `diff.submodule`, `bigFileThreshold`, `core.attributesFile`, checkout `.gitattributes`, `info/attributes`, `orderFile`, inexact `renameLimit`, partial-clone lazy fetch). B.1 cannot freeze `CANON` (ST-199 owns it, PR #500, open): P-6 is the amendment to ST-199 before it merges; B.1 holds `CANON_ARGS` as a Rust const, a parity test against the contract text, one hostile test per row (rows that need the amendment are `#[ignore = "ST-206: ST-199 CANON amendment pending, hole n"]` until it lands), minimum git 2.44. Two rows B.1 closes itself: `orderFile` by sorting sections by block path (RG-24), lazy fetch by `--no-lazy-fetch` on every B.1 call (RG-49). `info/attributes` stays a documented limit with a test that pins it.
+- One command: `repo::git` pins system/global config off and removes `GIT_*`; `repo::git` also sets `GIT_ATTR_NOSYSTEM=1` (A1 duty 7); `CANON_ARGS` holds the whole `canon-2` list: three global options, the `-c` pins, the diff pins, `--no-relative`, prefixes, trailing `--` (ST-199 A1). A test parses the fenced command in `docs/contract/ST-199.md` and compares tokens to `CANON_ARGS` (parity; red if either drifts).
+- **`canon-2` (Amendment A1 of ST-199, signed 2026-12-20): 13 holes, owned by RG-47.** B.1 holds `CANON_ARGS` as a Rust const, a parity test against the contract text, one real hostile test per row, the git floor 2.45.0 checked once per process with the binary diagnostic (RG-54), the `unsafe_attributes` refusal (RG-55; row 7 has no pin) and a real git 2.45.0 run before B.1 ships (RG-56). `orderFile` is closed twice (`-O/dev/null` and sorting, RG-24); lazy fetch by `--no-lazy-fetch` on every B.1 call (RG-49).
 - Output ordering: blocks by (path bytes, diff order); fragments old then new ascending; observations by id; evidence by `(kind, path, side, range.start)`; analyzers by name; maps are `BTreeMap`; encoding through `anvil_core::encode`. No timestamp, path, hostname or PR number in the comparison. Test: build twice at two scratch paths, compare bytes (AC-2).
 - Hostile reads: reads never use `show`, `--textconv` or filters (`cat-file blob <oid>`); `ls-tree` under `--literal-pathspecs`; tests use the RG-14 repo config.
 - Hostile content: all `unwrap`-free parsing; a malformed hunk header makes `segment` return `SegError` → analyzer `files` `failed` and comparison `partial` (RG-15), never a panic; non-UTF-8 diff bytes are hashed raw, never decoded (interfaces are `Vec<u8>`/`&[u8]`, RG-48; the parser converts a path to `String` only when valid UTF-8, else the block is `unreadable: not_utf8`; a Latin-1 content line never fails the comparison).
@@ -246,13 +246,13 @@ Amendment after merge goes through a contract amendment (pilot signature).
 ## Dependency on unmerged PRs #499 and #500
 
 - **PR 1 needs neither** (no `LineMap`, no F-476): scratch repositories made by the test itself (pattern of `crates/diff/tests/checkout.rs`). `execution.md` row B.1 says "Start after: plan; K0.1, K0.2", so starting PR 1 before they merge is a graph change: **P-11**, recommended for PR 1 only (it shares no file with K0.1/K0.2 and uses none of their output); PR 2 waits.
-- PR 2 needs `anvil_core::LineMap`/`Anchor`/`Carried` (#500), `f476` fixtures (#499) and the **amended** `CANON` (P-6). Wait for both on `main`; never copy their files. T-1 (hand-written report fixtures) needs only `f476/expected.json`, hence #499 alone. If #500 lands late: stack T-1 and `model.rs` first, `blocks.rs` last.
-- **#500's merge freezes `CANON`.** B.1 cannot do that amendment itself (ST-199 owns it); the orchestrator has been told. B.1's requirement is RG-47; until the amended contract is on `main` the hostile tests of the affected rows are `#[ignore]` with reason and story id.
+- PR 2 needs `anvil_core::LineMap`/`Anchor`/`Carried` (#500), `f476` fixtures (#499) and the **amended** `CANON` (`canon-2`, A1: signed, lands with #500). Wait for both on `main`; never copy their files. T-1 (hand-written report fixtures) needs only `f476/expected.json`, hence #499 alone. If #500 lands late: stack T-1 and `model.rs` first, `blocks.rs` last.
+- **A1 is signed** (2026-12-20): `docs/contract/ST-199.md` carries `canon-2` once #500 merges; B.1 consumes it (RG-47) and nothing is `#[ignore]`d for it. A change to `CANON` is a new amendment and a new label (duty 10).
 - If neither merges before PR 1 is ready, PR 1 merges alone.
 
 ## Risks
 
-1. **`diff.orderFile` and `.gitattributes -diff`**: not neutralised by `CANON` verbatim; sorting sections covers the first, the second stays a limit (above).
+1. **`diff.orderFile` and `info/attributes`**: `canon-2` pins the first (`-O/dev/null`, plus sorting); the second has no pin and is refused (`unsafe_attributes`, RG-55).
 2. **`repo` module is toggleable**: `module enable --module repo` is needed like `diff`; C's calls fail with unknown-action if the pilot never enabled it. Decide whether the build enables it by default or the contract says so (spec silent).
 3. **Parser parity with `LineMap`**: two parsers over one text can disagree on exotic paths (quotes, tabs, renames with spaces); the parity test over ST-199's fixtures is the guard.
 4. **Per-symbol impact** may need a new `radius.rs` function; the file is Std (ST-119), so no Full enlargement.
@@ -266,7 +266,7 @@ Amendment after merge goes through a contract amendment (pilot signature).
 ## Spec versus repository reality
 
 - RG-1 must be stricter than `checkout::rev_ok`/`commit_sha` (which only reject empty or leading `-`): new `rev_safe`, `commit_sha` stays for the rest.
-- RG-23 listed `diff.orderFile` and `core.attributesFile` among "same bytes" settings, but `CANON` neutralises neither, and eight more holes exist (RG-47): resolved by sorting, a `CANON_ARGS` const with a parity test, and the ST-199 amendment P-6.
+- RG-23 listed `diff.orderFile` and `core.attributesFile` among "same bytes" settings, but `CANON` neutralises neither, and eight more holes exist (RG-47): resolved by `canon-2` (A1, ex-P-6, signed 2026-12-20), a `CANON_ARGS` const with a parity test and sorting.
 - RG-27 says "written only if absent (like `store()`)": the existing `store()` overwrites a differing body and the store has no compare-and-set; the new function writes if absent and re-reads to detect a lost race.
 - RG-41 needs `zones_of_tree`/`with_list`, private in `lib.rs`.
 - Report contract v1 vs the shapes of plan v1: `Report.withdrawn`, `base`/`head`/`segmentation`/`contract` pins and eight `Decision` fields were dropped; restored (field table in RG-42).
