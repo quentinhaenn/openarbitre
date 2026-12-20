@@ -477,8 +477,8 @@ impl<R: Repo> Agents<R> {
         let (c, p) = (s(input, "chantier"), s(input, "project"));
         match name {
             RESOURCES => self.resources(&c, &p, ctx).await,
-            END => self.end_run(&c, &p, rev_of(input), ctx, false).await,
-            ABANDON => self.end_run(&c, &p, rev_of(input), ctx, true).await,
+            END => self.end_run(&c, &p, rev_of(ctx, input), ctx, false).await,
+            ABANDON => self.end_run(&c, &p, rev_of(ctx, input), ctx, true).await,
             _ => self.settle(&c, &p, &s(input, "answer"), ctx).await,
         }
     }
@@ -529,7 +529,7 @@ impl<R: Repo> Agents<R> {
         &self,
         name: &str,
         project: &str,
-        rev: u64,
+        rev: Result<u64, ActionError>,
         ctx: &Context<'_, S>,
         abandon: bool,
     ) -> Result<Output, ActionError> {
@@ -542,6 +542,8 @@ impl<R: Repo> Agents<R> {
             let why = "only the pilot takes this action";
             return Err(to_error(Refusal::new(NOT_PILOT_ACTION, "caller", why)));
         }
+        // read after the item and the session check: every surface answers those first
+        let rev = rev?;
         let ev = if abandon {
             Some(PilotEvent::Abandon)
         } else if st.rec.end == End::None {

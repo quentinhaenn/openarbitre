@@ -626,8 +626,11 @@ fn a_transition_after_the_end_is_refused_and_writes_nothing_row_72() {
 #[test]
 fn an_unknown_work_item_is_refused_by_transitions_and_shown_without_cycle() {
     let f = fx("unknown");
-    let r = f.run(REOPEN, &[("chantier", "ghost"), ("phase", "plan")], &[]);
-    assert_eq!(refused(r), "chantier_unknown");
+    let mut args = val(&[("chantier", "ghost"), ("phase", "plan")], &[]);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(0));
+    }
+    assert_eq!(refused(f.run_as(None, REOPEN, args)), "chantier_unknown");
     let shown = f.run(SHOW, &[("chantier", "ghost")], &[]).unwrap();
     assert_eq!(txt(&shown, "cycle"), "no cycle");
 }

@@ -809,3 +809,122 @@ fn resume_idle_is_keyed_by_the_current_attempt_rg_208_13() {
         &[("a", "3", "stopped", false), ("b", "1", "active", false)],
     ));
 }
+
+// ---- `rev` is required on every pilot write (pilot signature, point 1) ----
+
+const PILOT_WRITES: [&str; 6] = [
+    DECIDE,
+    REOPEN,
+    AMEND,
+    "agents.chantier.end",
+    "agents.chantier.abandon",
+    REVIEW,
+];
+
+/// `name` as the pilot with `rev` as given (`None`: the key is absent), bypassing the harness
+/// that fills a missing `rev` in.
+fn raw(f: &Fx, name: &str, rev: Option<Value>) -> Result<Value, ActionError> {
+    let mut args = val(
+        &[
+            ("chantier", "c"),
+            ("option", "resume"),
+            ("phase", "specs"),
+            ("locator", "acme/app#7"),
+        ],
+        &[],
+    );
+    if let (Value::Object(o), Some(r)) = (&mut args, rev) {
+        o.insert("rev".into(), r);
+    }
+    let ctx = f.ctx(None);
+    block_on(f.agents.execute(name, args, &ctx)).expect("ready")
+}
+
+/// Work item `c` in four states: fresh (rev 0), in progress, to validate, ended.
+fn states(tag: &str) -> Vec<(&'static str, Fx)> {
+    let fresh = world(&format!("{tag}-fresh"));
+    fresh.open("c", "story-writer").unwrap();
+    let mut rec = fresh.get("c");
+    rec.history.clear();
+    fresh.put("c", &rec);
+    let progress = world(&format!("{tag}-progress"));
+    progress.up_to("c", 1);
+    let waiting = world(&format!("{tag}-waiting"));
+    handed(&waiting, "c", 1);
+    let ended = world(&format!("{tag}-ended"));
+    ended.open("c", "story-writer").unwrap();
+    let mut rec = ended.get("c");
+    rec.end = anvil_agents::chantier::End::Abandoned;
+    ended.put("c", &rec);
+    vec![
+        ("fresh", fresh),
+        ("progress", progress),
+        ("waiting", waiting),
+        ("ended", ended),
+    ]
+}
+
+#[test]
+fn absent_rev_is_input_invalid_for_every_pilot_write_in_every_state() {
+    for (state, f) in states("rev-absent") {
+        let before = f.get("c");
+        for name in PILOT_WRITES {
+            let e = raw(&f, name, None).expect_err("a refusal");
+            assert_eq!(e.id(), "input_invalid", "{name} in {state}");
+            assert_eq!(f.get("c"), before, "{name} in {state} wrote");
+        }
+    }
+}
+
+#[test]
+fn negative_or_non_integer_rev_is_input_invalid() {
+    let bad = [
+        Value::Int(-1),
+        Value::Str("2".into()),
+        Value::Str("".into()),
+        Value::Bool(true),
+    ];
+    for (state, f) in states("rev-bad") {
+        let before = f.get("c");
+        for name in PILOT_WRITES {
+            for rev in &bad {
+                let e = raw(&f, name, Some(rev.clone())).expect_err("a refusal");
+                assert_eq!(e.id(), "input_invalid", "{name} in {state} with {rev:?}");
+            }
+        }
+        assert_eq!(f.get("c"), before, "{state} wrote");
+    }
+}
+
+#[test]
+fn rev_zero_is_the_current_rev_only_of_a_rev_zero_item() {
+    for (state, f) in states("rev-zero") {
+        let rev = f.get("c").history.len();
+        for name in PILOT_WRITES {
+            let r = raw(&f, name, Some(Value::Int(0)));
+            let id = r.as_ref().err().map(|e| e.id().to_string());
+            if rev == 0 {
+                assert!(
+                    !matches!(id.as_deref(), Some("rev_stale" | "input_invalid")),
+                    "{name} in {state}: rev 0 is current, got {id:?}"
+                );
+            } else if state != "ended" {
+                // `end` of an item not yet ended answers first (specifics before `rev_stale`)
+                let end = name == "agents.chantier.end";
+                let want = if end {
+                    "chantier_not_ended"
+                } else {
+                    "rev_stale"
+                };
+                assert_eq!(id.as_deref(), Some(want), "{name} in {state}");
+            }
+        }
+    }
+    let f = world("rev-zero-review");
+    f.open("c", "story-writer").unwrap();
+    let mut rec = f.get("c");
+    rec.history.clear();
+    f.put("c", &rec);
+    raw(&f, REVIEW, Some(Value::Int(0))).expect("rev 0 is the rev of this item");
+    assert_eq!(f.get("c").review, "acme/app#7");
+}

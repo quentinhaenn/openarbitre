@@ -67,7 +67,7 @@
 **RG-208-4 Event key and its entry** (AC-3, RA-T3)
 - A pilot event carrying `rev = n` and option `o` has key `"n:o"`; the transition stores it in `event` of the last entry it appends. Session and system events have `event` empty, except system `end` (empty).
 - Literal: `validate` at rev 4 gives `event "4:validate"`; `back-code` at rev 7 gives `"7:back-code"`; `reopen sheet` at rev 9 gives `"9:reopen-sheet"`; `end` at rev 12 outside cycle gives `ended.event = "12:end"`, `cycle_bypassed.event = ""`.
-- Boundary: `rev 0` or absent `rev` on a pilot event is `rev_stale` (RG-208-7), never accepted as "any".
+- Boundary: an absent `rev` is `input_invalid`, `rev 0` against a non-empty history is `rev_stale` (RG-208-7), never accepted as "any".
 
 **RG-208-5 Append-only** `@Invariant` (INV-A9)
 - Property over generated sequences of events (valid and refused) against `Chantier`: (a) `history.len()` never decreases; (b) `history[..k]` of the old record equals `history[..k]` of the new one for `k = old.len()`; (c) a refused event leaves the record equal to the old one. Wrong case: a mutation that `pop`s or edits `last_mut()` after the fact is caught.
@@ -82,7 +82,7 @@
 **RG-208-7 `rev_stale`** (AC-2, RA-T2, INV-A2, scenario 5, S4-V12)
 - Given the record at rev 6 after a second submit / when `validate` arrives with `rev 4` / then refused `rev_stale`; the error carries `data: {rev: 6, state: <current>}` where `state` is the `show` object (current phase, its state, attempt, last entry kind). Nothing is written, no launch.
 - Applies to `validate`, `resume`, `back-<q>`, `reopen-<q>`, `amend`, `rebind`, `abandon`, and `end` by the pilot.
-- Boundary: `rev` equal to `history.len()` is accepted; `len-1` and `len+1` are both refused. Missing `rev` is refused `rev_stale` with the same data (the input is mandatory on the pilot route, RG-208-50). The reconciler moving the item (S4-V12: a system `validated`/`ended` entry) makes the earlier `rev` stale.
+- Boundary: `rev` equal to `history.len()` is accepted; `len-1` and `len+1` are both refused. Missing `rev` is refused `input_invalid` (field `rev`), never read as 0 (pilot signature, 2026-12-20); a negative or non-integer `rev` is `input_invalid` too; `rev 0` is the current rev only of an item whose history is empty, else `rev_stale`. The reconciler moving the item (S4-V12: a system `validated`/`ended` entry) makes the earlier `rev` stale.
 - Wiring: the same through the pilot route with presence; S1-V14 rev half: a history entry grown by another tab refuses the stale validate (the `law.save` that grows it is S-A5 PR 2).
 - Counterexample: refusing on `rev <` only; `rev >` is also stale.
 

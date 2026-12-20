@@ -1096,19 +1096,26 @@ struct Ask {
     cycle: String,
     size: String,
     extend_cap: bool,
-    /// The `rev` the pilot saw; 0 when absent (never matches, RG-208-7).
+    /// The `rev` the pilot saw (required, RG-208-7).
     rev: u64,
     cites: Vec<Cite>,
 }
 
-/// `rev` of a pilot write, 0 when absent or not positive.
-pub(super) fn rev_of(input: &Value) -> u64 {
+/// `rev` of a pilot write: a whole number, 0 or more; absent or anything else is `input_invalid`
+/// (never read as 0). A session's call carries none and is refused later as `not_pilot_action`
+/// or fenced, so it reads 0 here.
+pub(super) fn rev_of<S: Store>(ctx: &Context<'_, S>, input: &Value) -> Result<u64, ActionError> {
+    if ctx.principal.session().is_some() {
+        return Ok(0);
+    }
+    let bad = |why| to_error(Refusal::new(INPUT_INVALID, "rev", why));
     match input {
         Value::Object(o) => match o.get("rev") {
-            Some(Value::Int(n)) if *n > 0 => *n as u64,
-            _ => 0,
+            Some(Value::Int(n)) if *n >= 0 => Ok(*n as u64),
+            Some(_) => Err(bad("a whole number, 0 or more")),
+            None => Err(bad("required: the `rev` read with `show`")),
         },
-        _ => 0,
+        _ => Err(bad("required: the `rev` read with `show`")),
     }
 }
 
@@ -1601,7 +1608,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     cycle: s(input, "cycle"),
                     size: s(input, "size"),
                     extend_cap: s(input, "extend_cap") == "true",
-                    rev: rev_of(input),
+                    rev: rev_of(ctx, input)?,
                     cites: cites_of(input)?,
                 };
                 self.decide(&c, &ask, ctx).await
@@ -1616,7 +1623,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                     cites: &cites,
                     back: false,
                 };
-                let done = self.pilot_event(ctx, &c, &p, rev_of(input), &ev).await?;
+                let done = self
+                    .pilot_event(ctx, &c, &p, rev_of(ctx, input)?, &ev)
+                    .await?;
                 let (next, repo) = match done {
                     Moved::Replay(out) => return Ok(out),
                     Moved::Done(next, repo) => (next, repo),
@@ -1629,7 +1638,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 let list = parse_specs(&strings(input, "phase")).map_err(to_error)?;
                 let p = s(input, "project");
                 let ev = PilotEvent::Amend { list: &list };
-                match self.pilot_event(ctx, &c, &p, rev_of(input), &ev).await? {
+                match self
+                    .pilot_event(ctx, &c, &p, rev_of(ctx, input)?, &ev)
+                    .await?
+                {
                     Moved::Replay(out) => Ok(out),
                     Moved::Done(next, repo) => {
                         let mut out = moved(&c, &next);
@@ -1641,7 +1653,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             CYCLE_SET => cycle_set(&s(input, "repo"), &strings(input, "phase"), ctx).await,
             _ => {
                 let (locator, p) = (s(input, "locator"), s(input, "project"));
-                self.review(&c, &locator, &p, rev_of(input), ctx).await
+                self.review(&c, &locator, &p, rev_of(ctx, input), ctx).await
             }
         }
     }
@@ -2266,7 +2278,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         name: &str,
         locator: &str,
         project: &str,
-        rev: u64,
+        rev: Result<u64, ActionError>,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let ok = !locator.is_empty()
@@ -2300,6 +2312,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             ctx.store.apply(&w).await.map_err(map_apply)?;
             return Ok(reply(locator, st.rec.rev()));
         }
+        // read after the item and the session branch: both surfaces answer an unknown item alike
+        let rev = rev?;
         let key = format!("{rev}:review:{}", hex(&Sha256::digest(locator)));
         if let Some(at) = st.rec.event_at(&key) {
             return Ok(reply(&st.rec.review, at));
