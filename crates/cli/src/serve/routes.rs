@@ -622,6 +622,7 @@ fn content_type(p: &Path) -> &'static str {
         Some("jpg") => "image/jpeg",
         Some("ico") => "image/x-icon",
         Some("svg") => "image/svg+xml",
+        Some("woff2") => "font/woff2",
         _ => "application/octet-stream",
     }
 }
