@@ -194,3 +194,42 @@ Reference: `.ctdd/cadre/mvp/cross-review-abc.md`, `contracts.md` and `scenarios/
 - `law.save` writes the file and does not commit; the branch's next commit carries it. A commit by Anvil inside a worktree where an agent may be working would race with that agent's index.
 - Before S-A6, a cited decision id is stored unchecked; S-A1 checks only the PR and the line range.
 - S-A5 stays L, its PR 1 heavier by three tasks (T-10..T-12).
+
+## XR-19 (revision 3.4 at `a14819f2`, merged)
+
+Reference: row XR-19 of `.ctdd/cadre/mvp/cross-review-abc.md` on PR #487 (`3c5cc580`), raised by C at `03ea9aeb`; sent by the general orchestrator on 2026-12-20 as approved by the pilot that day. The reference itself lists it as an action for the pilot ("send XR-19 to A"), not as approved: the approval is the orchestrator's relay.
+
+**The contradiction holds** in A's text: 04 §6 gave `rejection_outstanding` to the pilot with actions only at `to_validate` or after validation, and RA-W2 ranked it above `working`. After S4 step 4 (resume citing the rejection), the rejection stays outstanding until a human verdict (RB-L6), so the item sat under *Yours* with no allowed action while the coder worked on that correction.
+
+| Change | Where |
+|---|---|
+| A rejection cited (RA-T8) by the event that opened the current attempt is *under correction* while the phase is `in_progress` with a live session or an owed launch: skipped in the ranking (usually `working` leads, owned by the session), kept in `detail`, still refused by the merge gate | RA-W2 |
+| It leads again, owned by the pilot, at `to_validate`, when the attempt has no live session (`session_lost`, `no_live_session`) or when the item ends; an uncited rejection keeps its rank; matched on the rejected decision id from `outstanding_rejections(pr)` | RA-W2 |
+| New row "Agent correcting a rejection the pilot cited"; the rejection row gains actions for `in_progress` (stop then resume, declare ended then resume, all with `cites`) and B's re-review as another action | 04 §6, §5.2 |
+| Tests: S4 steps 4 and 7, the lost session, an uncited second rejection; in S-A6 (it adds the condition), T-5 | RA-W2, S-A6 |
+
+Stories, order and sizes unchanged. Nothing changes for B.
+
+**Remarks** (no disagreement):
+- An owed launch counts as "running": if that launch is refused, `launch_refused` leads, not the rejection, since the pilot's next move is on the launch.
+- S4 step 3 (session lost, rejection from step 1 not yet cited) shows `session_lost`. By RA-W2 the leading condition there is `rejection_outstanding`, with `session_lost` in `detail` and "declare ended" among its actions: the pilot sees both. C may want to align the wording of that step.
+
+## Independent Codex review of A × B × C: CX-04, CX-05, CX-06 (revision 3.5 at `43781002`)
+
+Reference: the three points the general orchestrator relayed on 2026-12-20 from an independent Codex review the pilot shared, each checked by the orchestrator against A 3.4; scenarios at `3aae97c5` on PR #487 (S1 steps 7, 8, 10 and S1-V11 rely on CX-06).
+
+| Id | Point | Response in revision 3.6 | Where |
+|---|---|---|---|
+| CX-04 | RA-Q4 checked membership in the PR's *open* requests, so an answer to a request that became historical never reached B | A checks the chain and the PR (through B's `answer` with the verified PR; B's refusal of another PR's request → `request_other_story`); B decides open, answered or historical; replay idempotent by event id | RA-Q4, S-A6 |
+| CX-05 | A line citation named "the PR's head" without the head the pilot read | `{pr, head, path, side, lines}` and `{pr, decision, review_revision}`; `cite_stale` with the current values when either moved (as RB-L5) | RA-T8, 04 §4, S-A1, S-A6 |
+| CX-06 | Continuity between `law.save` and execution | RA-G5 reads the hashes at the commit the next copy starts from; at every code submit and at the cycle gate the law at the head is compared with them (`law_changed_since_plan` before the seal, `law_locked` after), restart-safe; `law.save` commits (decided by the pilot, below) | RA-G5, RA-G12, S-A5 |
+
+**Disagreement backed by code (CX-06, point 2).** The relayed correction has RA-G5 read the worktree "committed or not" and the next phase's launch message name the uncommitted law for that session to commit. That cannot work on the launcher as it is:
+- each session gets its own copy and its own branch (`copy_path(dir, name, id)`, `branch_name(chantier, id)`, `agents_session.rs:943-947`);
+- the next phase's copy starts at a stored commit: the head stored on the `submitted` entry as "the head the next copy starts at" (`chantier.rs:425-446`), and the sheet confirmation's `base` (`chantier.rs:254-261`, `:577`).
+
+An uncommitted file in the sheet session's copy, or in any other worktree, is absent from the skeleton session's copy, so that session cannot commit it. Revision 3.4's own "no commit" in RA-G12 had the same flaw. **Recommended, then decided by the pilot on 2026-12-20 (as relayed by the general orchestrator, who checked the code facts above):** `law.save` commits the file alone in the named copy (the pilot as author; `copy_busy` while a live session works there), and when that copy holds the work item's latest submission, the new commit becomes the work item's next base; RA-G5 then reads committed files only. Alternative: keep the file uncommitted and change the launcher so a phase continues in the previous phase's copy, a larger change to S-A2's machine and the copy lifecycle. S1 step 10 would then read "the skeleton's copy starts from the law commit" rather than "the skeleton commits the saved law".
+
+Points 1 and 3 of CX-06, CX-04 and CX-05 are applied as relayed. Stories, order and sizes unchanged.
+
+**Decision recorded (2026-12-20).** The pilot adopted the recommendation: `law.save` commits the law file alone in the named copy with the pilot as author, refuses `copy_busy` while a live session works in that copy, and moves the work item's next base to the new commit when that copy holds the latest submission; RA-G5 reads committed files only. S-A5 PR 1 tests: one commit by the pilot touching only the file, `copy_busy`, the next base moved, S1-V2 and S1-V3 unchanged (nothing written or committed). The orchestrator updates S1 step 10 and S1-V11 on #487.
