@@ -119,3 +119,19 @@ Result: **19 accepted, 0 rejected**; 2 raise a pilot arbitration (I-1 -> P-7, I-
 | I-19 | accept | T-1/T-8 exit `compile --check` with zero `duplicate_id` plus one tagged test per rule; section 10 |
 
 Open for the pilot: P-7 (new), P-2 (amended, decided after the count), plus the standing P-1, P-3..P-6. Open for A: Q-A6 (amended), Q-A9, Q-A10 (new); Q-A3 closed.
+
+## Disposition of stream A's review of the plan (2026-12-21)
+
+Go with amendments F-1..F-6, folded in place into `01_story.md` (RG-197-19, 23, 24 context, 26, 28, tasks T-3/T-4/T-5, order paragraph, sections 6, 10, 12), `state.json` and `zones.toml`; each checked against `origin/main` `8599c5e9`:
+
+| F | Disposition | Where / finding |
+|---|---|---|
+| F-1 | accepted, **with a correction**: the M-3 block is not on `main`, it is on S-A1's branch (PR #505, `2fb56803`, `submit_by` step 2) | RG-197-19: lifted into one function by T-2 after S-A1 PR 1 merges |
+| F-2 | accepted | RG-197-26, T-5, section 6 and 10: ST-209 rewrites `law.rs`, merge after ST-209 PR 1; `locked_by(store, project, domain)` |
+| F-3 | accepted (my RG-197-23 was wrong: `check_submit` returns `(String, Vec<String>)`, `zone_kind` is a line scan) | RG-197-23, T-3/T-4: `CheckedSubmit`, strongest-zone helper on `Zones::zone_of`/`covered_zone`, zone write in the step-2 batch, zone tests move |
+| F-4 | accepted | RG-197-26, T-4: `ctx` added to `check_submit`, tasks read in step 1 |
+| F-5 | accepted | RG-197-26, T-5: pure `seal_at`; cited rules from the sheet at the skeleton base (revision at level 2, file at level 1) |
+| F-6 | accepted | Order paragraph: T-20 first |
+
+Answers recorded in section 12 (Q-A2, Q-A6, Q-A9, Q-A10); law ids in RG-197-28.
+

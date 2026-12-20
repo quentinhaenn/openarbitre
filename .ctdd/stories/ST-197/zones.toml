@@ -4,6 +4,7 @@
 # MVP re-plan (S-A4) adds, all Full by omission: crates/agents/src/{card.rs, work.rs}, crates/cli/src/wiring/{agents_work.rs, agents_epic.rs},
 # laws/task.law, laws/document.law (+ .spec), every *_tests.rs, crates/cli/tests/**, crates/agents/tests/**, .ctdd/**.
 # Independent pass (I-1, I-8, I-9): .ctdd/cadre/mvp/{contracts.md, execution.md (only if P-7 (b))} and crates/cli/tests/pilot_only/ST-197.txt are touched; all Full by omission, none lowered.
+# Stream A's review (F-3): the strongest-zone helper lives in agents_work.rs (Full by omission); law.rs stays Std, S-A4 merges after ST-209 PR 1 which rewrites it (F-2).
 # Full by scripts/full-paths.toml, never lowered: chantier.rs, machine.rs, agents_chantier.rs, agents_session.rs.
 # AGENTS.md and docs/decisions/*.md are Gen for the judge, but their rewrite needs the pilot's signature (execution.md stop 1, 01_story.md section 9).
 Std = [

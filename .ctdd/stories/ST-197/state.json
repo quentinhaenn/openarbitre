@@ -41,7 +41,7 @@
   "plan": {
     "effort": "XL, 2 PRs (PR 1 L, PR 2 L to XL), Full zones (chantier, precheck, submit gate, cards); wave 2",
     "delivery": "PR 1 tasks, plan meta, lock, progress, restore drill; PR 2 documents, digests, cycle_doc_revision, cards, rules documents; both merge after S-A3, PR 2 before S-A5 PR 2",
-    "watch": "work items in flight at the cutover (RG-197-24 integer level; count first, P-2); hand-run stories keep files (P-7); restore drill on a read-only copy (pilot stop, one go for the count then the drill); cards re-accepted after each PR; docs/contract and rules documents signed; S-A1 PR 1 names (section 6, dedd6d70); one Full-zone stop per PR; laws renumbered at restore (RG-197-28)"
+    "watch": "work items in flight at the cutover (RG-197-24 integer level; count first, P-2); hand-run stories keep files (P-7); restore drill on a read-only copy (pilot stop, one go for the count then the drill); cards re-accepted after each PR; docs/contract and rules documents signed; S-A1 PR 1 names (section 6, dedd6d70); one Full-zone stop per PR; laws renumbered at restore (RG-197-28); F-1..F-6 of stream A's review folded (M-3 block lives on PR #505, not main; law.rs after ST-209 PR 1; T-20 first)"
   },
   "tasks": {
     "T-1": {
@@ -56,17 +56,17 @@
     },
     "T-3": {
       "status": "todo",
-      "note": "progress from the store, kind from plan zone written at sheet submit; fixtures migrate here; repo_rows kept if P-7 (a) (TF)",
+      "note": "progress from the store, kind from plan zone written at sheet submit; fixtures migrate here; repo_rows kept if P-7 (a) (TF); after T-4 (reads story_plan.zone written via CheckedSubmit.zone, F-3)",
       "pr": 1
     },
     "T-4": {
       "status": "todo",
-      "note": "precheck tasks, legacy skip tasks_unchecked, precheck.rs fixtures migrate here (TF); needs S-A1 PR 1",
+      "note": "precheck tasks: check_submit returns CheckedSubmit{head,warnings,lock,zone}, gains ctx to read tasks in step 1, strongest-zone helper + story_plan.zone in the step-2 batch (F-3, F-4); legacy skip tasks_unchecked; precheck.rs fixtures migrate here (TF); needs S-A1 PR 1",
       "pr": 1
     },
     "T-5": {
       "status": "todo",
-      "note": "lock in the store as locked_by index, code submit recomputes lock from the skeleton base; fixtures migrate here (TF); needs S-A1 PR 1",
+      "note": "lock in the store as locked_by index (store, project, domain), merges after ST-209 PR 1 (F-2); pure seal_at split from seal_skeleton so code submit never re-runs red tests (F-5); lock via CheckedSubmit.lock; fixtures migrate here (TF); needs S-A1 PR 1",
       "pr": 1
     },
     "T-6": {
@@ -147,7 +147,7 @@
     },
     "T-20": {
       "status": "todo",
-      "note": "step 1 count in-flight work items on a copy, then restore drill and restore rehearsal on a read-only copy of the newest .bak: PILOT STOP, only on his go",
+      "note": "restore drill: step 1 (count in-flight work items) runs FIRST, before T-1 (F-6); rest of the drill at PR 1 head; pilot stop",
       "pr": 1
     },
     "T-21": {
