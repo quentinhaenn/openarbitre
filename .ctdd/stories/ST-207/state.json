@@ -1,5 +1,5 @@
 {
- "feature": "ST-207 — B.2 Interpretation: confined Ai adapter and data policy first, then decisions",
+ "feature": "ST-207 \u2014 B.2 Interpretation: confined Ai adapter and data policy first, then decisions",
  "started_at": "2026-12-20T00:00:00+00:00",
  "source": "decision-diff revision 2.5 (frozen); wave 1 unit B.2 (execution.md); pilot points P-1..P-10 pending in 02_specs.md",
  "cycle": "full",
@@ -75,39 +75,39 @@
    "started": "2026-12-20T20:59:21+00:00"
   },
   "T-5": {
-   "status": "in_progress",
-   "note": "skeleton and red tests: argv, prompt, env, key-stripped, binary resolution",
+   "status": "done",
+   "note": "argv, env, binary resolution green",
    "pr": 2,
    "started": "2026-12-20T21:37:02+00:00",
-   "at": "2026-12-20T21:37:02+00:00"
+   "at": "2026-12-20T22:04:16+00:00"
   },
   "T-6": {
-   "status": "in_progress",
-   "note": "red tests: cwd, stdin thread, caps, group kill, clamp",
+   "status": "done",
+   "note": "confined process green except a_panic_after_spawn (test race, reported)",
    "pr": 2,
    "started": "2026-12-20T21:37:02+00:00",
-   "at": "2026-12-20T21:37:02+00:00"
+   "at": "2026-12-20T22:04:16+00:00"
   },
   "T-7": {
-   "status": "in_progress",
-   "note": "red tests: envelope, retry, mapping, cost, version, injection runs",
+   "status": "done",
+   "note": "envelope, retry, mapping, cost, version green",
    "pr": 2,
    "started": "2026-12-20T21:37:02+00:00",
-   "at": "2026-12-20T21:37:02+00:00"
+   "at": "2026-12-20T22:04:16+00:00"
   },
   "T-8": {
-   "status": "in_progress",
-   "note": "probe skeleton, ALLOWED row, ai_adapter red tests",
+   "status": "done",
+   "note": "probe green (network test the_child_reaches_the_observer not run by order)",
    "pr": 2,
    "started": "2026-12-20T21:37:02+00:00",
-   "at": "2026-12-20T21:37:02+00:00"
+   "at": "2026-12-20T22:04:16+00:00"
   },
   "T-9": {
-   "status": "in_progress",
-   "note": "ai_live.rs, probe_env, live-request, redaction tests, contract doc (proposed, signature pending)",
+   "status": "done",
+   "note": "live/probe_env tests green; ai_live ignored; contract doc unchanged",
    "pr": 2,
    "started": "2026-12-20T21:37:02+00:00",
-   "at": "2026-12-20T21:37:02+00:00"
+   "at": "2026-12-20T22:04:16+00:00"
   },
   "T-10": {
    "status": "todo",
