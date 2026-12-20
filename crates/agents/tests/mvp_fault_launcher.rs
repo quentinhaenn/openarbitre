@@ -223,7 +223,31 @@ fn faults_queue_per_call_kind_one_fault_per_call() {
     );
     assert_eq!(sim.launched().len(), 1);
     assert_eq!(f.launch(&spec("c")), Ok("sim-2".to_string()), "queue empty");
-    assert_eq!(names(&f), strs(&["b", "c"]), "b listed after 1 read");
+    assert_eq!(
+        names(&f),
+        strs(&["c"]),
+        "b hidden for 1 read after its launch"
+    );
+    assert_eq!(names(&f), strs(&["b", "c"]), "then listed");
+}
+
+#[test]
+fn late_listing_counts_reads_from_the_launch_not_from_the_start() {
+    let f = FaultyLauncher::new(SimLauncher::new()).with(Fault::LaunchOkListedLate { reads: 2 });
+    assert_eq!(names(&f), Vec::<String>::new(), "read 1, before the launch");
+    assert_eq!(names(&f), Vec::<String>::new(), "read 2, before the launch");
+    assert_eq!(f.launch(&spec("a")), Ok("sim-1".to_string()));
+    assert_eq!(
+        names(&f),
+        Vec::<String>::new(),
+        "read 3: 1st after the launch"
+    );
+    assert_eq!(
+        names(&f),
+        Vec::<String>::new(),
+        "read 4: 2nd after the launch"
+    );
+    assert_eq!(names(&f), strs(&["a"]), "read 5");
 }
 
 #[test]

@@ -139,8 +139,10 @@ impl<L: Launcher> FaultyLauncher<L> {
     }
 
     fn hide(&self, name: &str, reads: usize) {
+        let mut s = self.lock();
         if reads > 0 {
-            self.lock().hidden.push((name.into(), reads));
+            let until = s.calls.read + reads; // reads counted from the launch
+            s.hidden.push((name.into(), until));
         }
     }
 }

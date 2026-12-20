@@ -45,3 +45,8 @@ Hermetic: no env, no `CARGO_MANIFEST_DIR`, `include_str!` next to the file, tmp 
 ## PR body must say
 
 The in-crate consumer proof is handed to S-A2's first check (D-6); the read-count semantics of `listed_after_reads` / `reads` (fixed or documented); `ok` field status.
+
+## Resolution (story session)
+
+- Major fixed: `hide` now counts reads from the launch (`calls.read + reads`). The queue test encoded the old absolute threshold and was corrected, and `late_listing_counts_reads_from_the_launch_not_from_the_start` added. Wrong case tried: reverting to the absolute threshold turns two tests red (restored).
+- Minor, left as is and noted for S-A2: a fault with `times: 0` or `reads: 0` fires once; `Planted.ok` is always true and not asserted; `plant_sim`'s `sim.script` call is uncovered; criterion 3's "name" is not a field of the planted session record (the `an-<session>` name is the sim's).
