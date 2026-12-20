@@ -104,6 +104,7 @@ pub(crate) fn execute(
             "a sandbox store cannot reach the outside",
         ));
     }
+    modules::repo::declared(&action.name, &input, store)?;
     let first = action.name.split('.').next().unwrap_or_default();
     let r = match modules::get(modules, first) {
         None => {

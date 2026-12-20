@@ -1,0 +1,152 @@
+{
+  "feature": "ST-206 — B.1 Facts and evidence: reads, segmentation, comparison, analyzers, deterministic report",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "decision-diff revision 2.5 (frozen); wave 1 unit B.1; pilot points P-1..P-12 pending in 02_specs.md",
+  "cycle": "full",
+  "current_phase": 6,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-206/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-206/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-206/03_archi.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-206/05_da_review.md",
+      "note": "no-go as written, go with amendments, folded"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-206/04_plan.md",
+      "zones": ".ctdd/stories/ST-206/zones.toml",
+      "note": "plan v2: four PRs, merge order 1, 2, 3a, 3b (state pr 1, 2, 3, 4); PR 1 may start before #499/#500 only with P-11; PR 2 waits for both with the amended CANON; pilot validated wave 1 on 2026-12-20 (P-1..P-5, P-7..P-10, P-12 accepted, P-10 authorization granted, P-11 pending)"
+    },
+    "6_skeleton": {
+      "status": "in_progress",
+      "note": "PR 1 skeleton and red tests committed (T-2,T-18,T-3,T-4,T-5); PR 2 to 4 pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "XL: about 3500 lines, four PRs (L, XL, L, L), five Full files",
+    "delivery": "PR 1 reads (repo.files, repo.file, diff.excerpt, declared repo on every path), PR 2 fixtures then segmentation and comparison (library only), PR 3a analyzers, PR 3b evidence, account, store, diff.report",
+    "watch": "Accepted 2026-12-20: P-1..P-5, P-7..P-10, P-12; P-10 granted; P-11 pending. Stops left: contract signatures (P-5 report v1 amendments at T-1 publish and T-7; PR 1/2 and diff.report rows); Full-zone review before each merge; PR 2 needs one green real-git-2.45.0 run (verified-archive build, T-19) before merge; P-6 CANON signed (A1, canon-2); fixtures normative/informative split before C starts; PR 2 size. Provides: CANON_ARGS on main with PR 2 (T-8). requested_ref: no v1 consumer (RG-57)."
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "C fixtures ex1-ex6 + report_fixtures (exact file list), normative/informative split, draft branch first (needs #499)",
+      "pr": 2
+    },
+    "T-2": {
+      "status": "done",
+      "note": "C green: entry_at/read_at/list_files/rev_safe; 2 tests blocked by case-insensitive FS, 1 locked source-text test conflicts (see report)",
+      "pr": 1,
+      "started": "2026-12-20T19:48:12+00:00",
+      "at": "2026-12-20T20:18:01+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "C green: reads.rs helpers (valid_path, classify, base64, excerpt, read_file, list_under)",
+      "pr": 1,
+      "started": "2026-12-20T20:11:49+00:00",
+      "at": "2026-12-20T20:18:01+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "C green: module repo, declared() at call::execute, HYPHEN_VALUES in cli/mod.rs for `--rev -x`",
+      "pr": 1,
+      "started": "2026-12-20T20:11:49+00:00",
+      "at": "2026-12-20T20:18:01+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "C green: diff.excerpt in diff_read.rs",
+      "pr": 1,
+      "started": "2026-12-20T20:11:49+00:00",
+      "at": "2026-12-20T20:18:01+00:00"
+    },
+    "T-6": {
+      "status": "in_progress",
+      "note": "S: contract doc PR 1 section written (proposed, signature pending); checks at close",
+      "pr": 1,
+      "started": "2026-12-20T20:11:49+00:00",
+      "at": "2026-12-20T20:11:49+00:00"
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "model.rs report types (typed vs opaque), to_value, parse_fragment_id",
+      "pr": 2
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "blocks.rs: CANON_ARGS parity, ten-row hostile tests, bytes, sort, fragment cap (Full)",
+      "pr": 2
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "comparison.rs: key, statuses, caps, pin; library only (Full)",
+      "pr": 2
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "PR 2 contract doc, fixtures check, checks, close",
+      "pr": 2
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "read_tree_capped, analyzers mod, files, rules (Sonnet)",
+      "pr": 3
+    },
+    "T-12": {
+      "status": "todo",
+      "note": "analyzers tests, impact per symbol, laws, structural",
+      "pr": 3
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "evidence.rs: seven verifiers, range and identifier checks (Full)",
+      "pr": 4
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "mechanical.rs, account.rs, deterministic profile with all v1 decision fields",
+      "pr": 4
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "diff.report wiring, build steps, regenerated fixtures, RB-E4 test, contract, close",
+      "pr": 4
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "PR 3a contract doc, checks, close",
+      "pr": 3
+    },
+    "T-17": {
+      "status": "todo",
+      "note": "comparison store write-if-absent + post-write check, revalidate, late results kept (RB-R6)",
+      "pr": 4
+    },
+    "T-18": {
+      "status": "done",
+      "pr": 1,
+      "started": "2026-12-20T20:11:49+00:00",
+      "at": "2026-12-20T20:18:01+00:00",
+      "note": "C green: floor 2.45.0 probe once per process, GIT_ATTR_NOSYSTEM, read env"
+    }
+  },
+  "ddd_zone": "full"
+}
