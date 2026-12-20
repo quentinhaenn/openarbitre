@@ -57,7 +57,7 @@ fn shift(a: Anchor, hunks: &[Hunk]) -> Result<Carried, LineMapError>   // RG-5, 
 
 1. **Validate the anchor** (RG-9): `BadAnchor`.
 2. **Created**: any section with `new == path` and `old != path` gives `Unmapped`.
-3. **Select** sections with `old == path` (byte compare): none gives identity; more than one gives `Unmapped`; one with `gone` gives `Unmapped`; one with no hunk gives identity.
+3. **Select** sections with `old == path` (byte compare): none gives identity; more than one gives `Unmapped`; one with `gone` (rename, delete, binary) gives `Unmapped`; one with no hunk gives identity. The anchor path is the old path (RG-2, R-2). The `diff --git` fallback accepts plain `a/X b/X` and quoted `"a/X" "b/X"` halves (RG-2.a); a `Binary files ` / `GIT binary patch` line sets `gone` (RG-2.b).
 4. **Shift** (RG-5/6): one pass over the section's hunks in order; classify as before / after / touch with the exact comparisons of the specs; `S` accumulated as `i64` with `checked_add`; result narrowed by `u32::try_from`, failure is `Overflow`. A touch returns `Unmapped` immediately (hunks ascend, so a touch is found before any later arithmetic could overflow; `Overflow` only if no touch occurs).
 
 A consumer calls `parse` once per diff, then `carry` per anchor; `LineMap` is immutable after `parse`.
@@ -72,7 +72,7 @@ Comment policy (AGENTS.md): one line "what" + pointer to `.ctdd/stories/ST-199/0
 
 - one test per AC-1..AC-8 example of RG-5 to 9 (literal diffs and literal expected anchors, git's real `+C`; adjacency/boundary cases: `-793` vs Range 794, insertion after end, insertion before start, `After{0}`);
 - error tests with the exact line number: `BadHeader{line}`, `BadHunk{line}` (incl. a number above `u32::MAX`), `HunkOrder{line}` (overlap, repeat, descending, touching = valid), `BadAnchor`, `Overflow` (needs a successful parse first);
-- real-git shapes (RG-8, RG-2): copy section (source identity, target `Unmapped`), typechange (two sections, `Unmapped`, no error), rename (old and new path `Unmapped`: with edits, pure 100% with no hunk, with a space in the path, all from `renames.patch`), copy under the canonical command seen as a plain creation (source identity), quoted path, path with a space (tab-terminated);
+- real-git shapes (RG-8, RG-2): copy section (source identity, target `Unmapped`), typechange (two sections, `Unmapped`, no error), rename (old and new path `Unmapped`: with edits, pure 100% with no hunk, with a space in the path, a quoted path, all from `renames.patch`), binary section `Unmapped`, mode-only identity, quoted empty-file deletion `Unmapped`, `carry` of the old and the new path of a rename with edits, copy under the canonical command seen as a plain creation (source identity), quoted path, path with a space (tab-terminated);
 - two `proptest`s (RG-10): arbitrary `String` never panics (green on the T-1 placeholder by construction, only meaningful once `parse` succeeds, the model property and the Ok-path tests are the red ones); shifted-range model with literal-built hunks;
 - fixture tests (RG-12 a to e), all complete in T-1.
 
