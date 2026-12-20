@@ -52,7 +52,29 @@ fn command(r: &Rig, args: &[&str]) -> Command {
     vars.push(("ANVIL_CLAUDE".into(), r.fake.bin.clone().into()));
     let mut a = args.to_vec();
     a.push("--json");
-    on(&r.store, &vars, &a)
+    let mut c = on(&r.store, &vars, &a);
+    // The runner's own credentials never reach the fake, which dumps its env to disk.
+    for name in CREDENTIALS {
+        c.env_remove(name);
+    }
+    c
+}
+
+const CREDENTIALS: [&str; 4] = [
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_BASE_URL",
+];
+
+#[test]
+fn the_probe_command_removes_the_runners_credentials() {
+    let r = rig("probe-creds", Fm::Answer(valid_answer()), Mode::Cut);
+    let c = command(&r, &["test", "ai-probe"]);
+    let envs: std::collections::BTreeMap<_, _> = c.get_envs().collect();
+    for name in CREDENTIALS {
+        assert_eq!(envs.get(std::ffi::OsStr::new(name)), Some(&None), "{name}");
+    }
 }
 
 fn probe(r: &Rig, extra: &[&str]) -> Run {

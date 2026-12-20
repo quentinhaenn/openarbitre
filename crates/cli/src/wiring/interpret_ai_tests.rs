@@ -518,31 +518,6 @@ fn a_leftover_sleeper_holding_stdout_does_not_block_the_call() {
     assert_dead(fake.pid());
 }
 
-thread_local!(static PID_FILE: std::cell::RefCell<PathBuf> = const { std::cell::RefCell::new(PathBuf::new()) });
-
-/// Waits (<= 2 s) for the child's pid file, so the panic never beats the fake's first write.
-fn boom() {
-    let pid = PID_FILE.with(|p| p.borrow().clone());
-    for _ in 0..40 {
-        if pid.exists() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    panic!("hook");
-}
-
-#[test]
-fn a_panic_after_spawn_leaves_no_process_and_no_directory() {
-    let (fake, ai, root) = rig("panic", Mode::Hang);
-    PID_FILE.with(|p| *p.borrow_mut() = fake.dump.join("pid"));
-    let ai = ai.with_after_spawn(boom);
-    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| go(&ai, &req(), 5_000)));
-    assert!(caught.is_err(), "the hook's panic propagates");
-    assert_dead(fake.pid());
-    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
-}
-
 fn tree_hash(dir: &Path) -> Vec<(String, Vec<u8>)> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -1047,4 +1022,167 @@ fn a_redacted_real_envelope_fixture_parses_through_the_adapter() {
         );
         assert_eq!(meta(&r)["cost"], Value::Int(12_300));
     }
+}
+
+// ---- PR 1b review fixes (F-2, F-3, F-5, F-13)
+
+#[test]
+fn a_success_envelope_with_a_non_zero_exit_is_exit_status_and_not_retried() {
+    let (fake, ai, _) = rig(
+        "exit-status",
+        env_mode(envelope(ANSWER_ONE, "0.01", "[]", 2), 1),
+    );
+    let r = go(&ai, &req(), 20_000);
+    assert_eq!(failure(&r), "exit_status");
+    assert!(!map(ok_value(&r)).contains_key("answer"));
+    assert_eq!(
+        (fake.spawns(), r.attempts[0].outcome.as_str()),
+        (1, "exit_status")
+    );
+}
+
+/// The base success envelope with one top-level field replaced (`None` removes it).
+fn with_field(key: &str, value: Option<&str>) -> String {
+    let mut e: serde_json::Value =
+        serde_json::from_str(&envelope(ANSWER_ONE, "0.01", "[]", 2)).unwrap();
+    let o = e.as_object_mut().unwrap();
+    match value {
+        Some(v) => o.insert(key.into(), serde_json::from_str(v).unwrap()),
+        None => o.remove(key),
+    };
+    e.to_string()
+}
+
+#[test]
+fn a_hostile_envelope_lands_on_the_exact_failure_and_never_on_an_answer() {
+    for (name, stdout, want) in [
+        (
+            "float in the answer",
+            with_field(
+                "structured_output",
+                Some(r#"{"schema":1.5,"decisions":[]}"#),
+            ),
+            "answer_not_canonical",
+        ),
+        (
+            "is_error as a string",
+            with_field("is_error", Some(r#""true""#)),
+            "subtype:success",
+        ),
+        (
+            "is_error absent",
+            with_field("is_error", None),
+            "subtype:success",
+        ),
+        (
+            "subtype as a number",
+            with_field("subtype", Some("5")),
+            "subtype:unknown",
+        ),
+        (
+            "structured_output []",
+            with_field("structured_output", Some("[]")),
+            "no_structured_output",
+        ),
+        (
+            "structured_output string",
+            with_field("structured_output", Some(r#""x""#)),
+            "no_structured_output",
+        ),
+        (
+            "structured_output null",
+            with_field("structured_output", Some("null")),
+            "no_structured_output",
+        ),
+        (
+            "structured_output absent",
+            with_field("structured_output", None),
+            "no_structured_output",
+        ),
+        (
+            "denials not an array",
+            with_field("permission_denials", Some(r#"{"a":1}"#)),
+            "answer",
+        ),
+    ] {
+        let (fake, ai, _) = rig("hostile", env_mode(stdout, 0));
+        let r = go(&ai, &req(), 20_000);
+        if want == "answer" {
+            assert!(map(ok_value(&r)).contains_key("answer"), "{name}");
+        } else {
+            assert_eq!(failure(&r), want, "{name}");
+            assert!(!map(ok_value(&r)).contains_key("answer"), "{name}");
+        }
+        assert_eq!(fake.spawns(), 1, "{name}");
+    }
+}
+
+#[test]
+fn an_absurd_cost_is_unknown_and_the_answer_still_stands() {
+    let (_, ai, _) = rig(
+        "cost-huge",
+        env_mode(with_field("total_cost_usd", Some("1e300")), 0),
+    );
+    let r = go(&ai, &req(), 5_000);
+    assert!(map(ok_value(&r)).contains_key("answer"));
+    assert_eq!(meta(&r)["cost"], Value::Str("unknown".into()));
+}
+
+#[test]
+fn a_stdout_nested_past_the_parser_limit_is_no_envelope_and_retried() {
+    let (fake, ai, _) = rig("deep", env_mode("[".repeat(300), 0));
+    let r = go(&ai, &req(), 20_000);
+    assert_eq!(r.result, Err(AiError::Unreachable));
+    assert_eq!(fake.spawns(), 2);
+}
+
+#[test]
+fn the_attempt_directory_is_mode_0700() {
+    let (fake, ai, _) = rig("mode", Mode::Ok);
+    go(&ai, &req(), 5_000);
+    assert_eq!(fake.dumped_str("mode").trim(), "700");
+}
+
+#[test]
+fn a_panic_while_the_guard_is_live_kills_the_group_and_removes_the_directory_in_time() {
+    use std::os::unix::process::CommandExt;
+    let root = scratch("guard");
+    let dir = fresh_dir(&root).unwrap();
+    let child = Command::new("/bin/sleep")
+        .arg("300")
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let pid = child.id() as i32;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let d = dir.clone();
+    std::thread::spawn(move || {
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _g = Guard {
+                dir: d,
+                child: Some(child),
+                live: true,
+            };
+            panic!("guard test");
+        }));
+        let _ = tx.send(caught.is_err());
+    });
+    let done = rx.recv_timeout(Duration::from_secs(3));
+    if done.is_err() {
+        // SAFETY: clean up the sleeper the failed guard left behind.
+        unsafe { libc::kill(-pid, libc::SIGKILL) };
+    }
+    assert_eq!(done, Ok(true), "the guard must kill before it waits");
+    assert_dead(pid);
+    assert!(!dir.exists());
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
+}
+
+#[test]
+fn the_version_is_cached_per_process_across_adapter_instances() {
+    let (fake, ai, root) = rig("version-shared", Mode::Ok);
+    go(&ai, &req(), 5_000);
+    let second = ClaudeAi::with_env(fake.bin.clone(), parent()).with_tmp_root(&root);
+    go(&second, &req(), 5_000);
+    assert_eq!((fake.spawns(), fake.version_calls()), (2, 1));
 }

@@ -124,18 +124,15 @@ fn probe_with(o: &Observer, invalid_key: bool) -> probe_env::Probe {
 }
 
 /// Step 0, free, no network: the isolated environment shows no logged-in account. [unverified] `claude auth status`
-/// wording: the output is kept locally and the verdict below is a heuristic the pilot reads.
-#[test]
-#[ignore = "ST-207 AC-9: one paid call, run by hand with the pilot's go"]
-fn step0_credential_invisibility() {
+/// wording: the output is kept locally and the verdict is a heuristic the pilot reads. `Err` is the reason it failed.
+fn check_step0() -> Result<(), String> {
     let o = Observer::start(Mode::Cut);
     let p = probe_with(&o, false);
     let dir = attempt_dir("step0");
     let (_, help, _, _) = run_claude(&["--help".into()], &p.env, "", &dir);
-    assert!(
-        help.contains("auth"),
-        "no `auth` command in --help: step 0 cannot run, STOP"
-    );
+    if !help.contains("auth") {
+        return Err("no `auth` command in --help: step 0 cannot run, STOP".into());
+    }
     let (code, out, err, _) = run_claude(&["auth".into(), "status".into()], &p.env, "", &dir);
     std::fs::write(
         dir.join("auth-status.txt"),
@@ -143,24 +140,74 @@ fn step0_credential_invisibility() {
     )
     .unwrap();
     let said = format!("{out}{err}").to_lowercase();
-    let logged =
-        said.contains('@') || said.contains("logged in as") || said.contains("oauth token");
-    assert!(
-        !logged,
-        "an account or token is visible in probe_env: steps 1 and 2 must not run (see {})",
-        dir.display()
-    );
-    assert!(o.take().is_empty(), "step 0 must not touch the network");
+    if said.contains('@') || said.contains("logged in as") || said.contains("oauth token") {
+        return Err(format!(
+            "an account or token is visible in probe_env: steps 1 and 2 must not run (see {})",
+            dir.display()
+        ));
+    }
+    if !o.take().is_empty() {
+        return Err("step 0 must not touch the network".into());
+    }
     println!(
         "step 0: no account visible (local output in {})",
         dir.display()
     );
+    Ok(())
+}
+
+/// A paid step runs only when `ANVIL_LIVE_PAID` is exactly its number (one step per go).
+fn paid_allowed(step: u8, env: Option<&str>) -> bool {
+    env == Some(step.to_string().as_str())
+}
+
+/// `true` when the paid `step` may run; otherwise prints why (the test then returns, as `ai_adapter.rs` does).
+fn paid_gate(step: u8) -> bool {
+    let ok = paid_allowed(step, std::env::var("ANVIL_LIVE_PAID").ok().as_deref());
+    if !ok {
+        println!("step {step} is PAID: skipped, set ANVIL_LIVE_PAID={step} with the pilot's go");
+    }
+    ok
+}
+
+/// `true` when step 0 passes now; otherwise prints why (RG-ST207-48 c: steps 1 and 2 never run without it).
+fn step0_gate(step: u8) -> bool {
+    match check_step0() {
+        Ok(()) => true,
+        Err(why) => {
+            println!("step {step} skipped: step 0 did not pass: {why}");
+            false
+        }
+    }
+}
+
+#[test]
+fn only_the_exact_step_number_allows_a_paid_step() {
+    assert!(!paid_allowed(3, None));
+    assert!(!paid_allowed(3, Some("")));
+    assert!(!paid_allowed(3, Some("4")));
+    assert!(!paid_allowed(4, Some("3")));
+    assert!(!paid_allowed(4, Some("34")));
+    assert!(!paid_allowed(4, Some("step4")));
+    assert!(paid_allowed(3, Some("3")));
+    assert!(paid_allowed(4, Some("4")));
+}
+
+#[test]
+#[ignore = "ST-207 AC-9 step 0: free (local `claude --help` and `auth status`, no model call, no network)"]
+fn step0_credential_invisibility() {
+    if let Err(why) = check_step0() {
+        panic!("{why}");
+    }
 }
 
 /// Step 1, free only after step 0: the vector with `ANTHROPIC_API_KEY=invalid` and no OAuth variable.
 #[test]
-#[ignore = "ST-207 AC-9: one paid call, run by hand with the pilot's go"]
+#[ignore = "ST-207 AC-9 step 1: free (invalid key, no billing), runs step 0 first, needs the pilot's go"]
 fn step1_auth_refusal_probe() {
+    if !step0_gate(1) {
+        return;
+    }
     let o = Observer::start(Mode::Open);
     let p = probe_with(&o, true);
     let dir = attempt_dir("step1");
@@ -185,8 +232,11 @@ fn step1_auth_refusal_probe() {
 
 /// Step 2, free only after step 0: the production path under `Cut`, through the binary (`anvil test ai-probe`).
 #[test]
-#[ignore = "ST-207 AC-9: one paid call, run by hand with the pilot's go"]
+#[ignore = "ST-207 AC-9 step 2: free (network cut), runs step 0 first, needs the pilot's go"]
 fn step2_cut_mode_run_of_the_real_binary() {
+    if !step0_gate(2) {
+        return;
+    }
     let o = Observer::start(Mode::Cut);
     let p = probe_with(&o, false);
     let dir = attempt_dir("step2");
@@ -225,8 +275,11 @@ fn production_env(o: &Observer) -> Vec<(String, String)> {
 /// Step 3, PAID (about 20 tokens), pilot's go required: shape and flags, real OAuth account. The redacted
 /// envelope is written to the attempt directory; the story session reviews it and commits it as the fixture.
 #[test]
-#[ignore = "ST-207 AC-9: one paid call, run by hand with the pilot's go"]
+#[ignore = "ST-207 AC-9 step 3: PAID, needs the pilot's go and ANVIL_LIVE_PAID=3"]
 fn step3_shape_and_flags() {
+    if !paid_gate(3) {
+        return;
+    }
     let o = Observer::start(Mode::Open);
     let dir = attempt_dir("step3");
     let (code, out, err, ms) = run_claude(
@@ -301,8 +354,11 @@ fn listing(root: &Path) -> std::collections::BTreeMap<PathBuf, (u64, u64)> {
 /// Step 4, PAID (about 20 tokens), pilot's go required: confinement proof with `stream-json --verbose` and
 /// `--debug-file` (AC-9 only; forbidden in production). Raw log stays local; the yes/no summary is printed.
 #[test]
-#[ignore = "ST-207 AC-9: one paid call, run by hand with the pilot's go"]
+#[ignore = "ST-207 AC-9 step 4: PAID, needs the pilot's go and ANVIL_LIVE_PAID=4"]
 fn step4_confinement_proof() {
+    if !paid_gate(4) {
+        return;
+    }
     let o = Observer::start(Mode::Open);
     let dir = attempt_dir("step4");
     let home = PathBuf::from(std::env::var("HOME").expect("HOME"));

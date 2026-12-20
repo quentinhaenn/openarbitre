@@ -41,3 +41,25 @@ Rule chosen for F-2 (V10 says "inside the cited item's own range"): a `range` is
 |---|---|---|
 | M11 | code reverted to the signed list (no `id_ecdsa`/`id_dsa`, no `.pub`, `.env` not a component) | `deny_list_withholds_each_listed_path` red on `id_ecdsa` before the change |
 | M12 | `.env` removed from `DENY_COMPONENTS` only | `deny_list_withholds_each_listed_path` red on `.env/key` |
+
+## PR 1b review fixes (07_review.md, F-1..F-13)
+
+Each break applied once, the named test seen red, the file restored.
+
+| # | Break | Failing test |
+|---|---|---|
+| F-1 | `paid_allowed` accepts any set value | `only_the_exact_step_number_allows_a_paid_step` |
+| F-2 (M7) | `exit_status` branch removed | `a_success_envelope_with_a_non_zero_exit_is_exit_status_and_not_retried` |
+| F-3 (M13) | non-canonical answer passed on | `a_hostile_envelope_lands_on_the_exact_failure_and_never_on_an_answer` |
+| F-3 | `is_error` as a string (or absent) read as `false` (real bug, found by the table, fixed: anything but a literal `false` is an error) | same test, red before the fix |
+| F-5 (M17) | directory mode `0o755` | `the_attempt_directory_is_mode_0700` |
+| F-13 (M11) | `Drop` does not kill the group | `a_panic_while_the_guard_is_live_kills_the_group_and_removes_the_directory_in_time` (red in 3 s, no 300 s wait) |
+| F-6 | version cache bypassed | `the_version_is_cached_per_process_across_adapter_instances` and the older once-per-binary test |
+| F-9 | `env_remove` of the credentials dropped | `the_probe_command_removes_the_runners_credentials` |
+
+Not exercised by a test: F-7 (drain joins bounded by 1 s; needs a descendant outside the process group, no portable `setsid` in the fake). Not changed: F-10 (`/usr/bin` stays on the probe `PATH`: `probe_env_holds_no_credential_and_no_real_path` pins `<bin>:/usr/bin:/bin`; step 0 is the real gate).
+
+## Questions for the pilot (PR 1b)
+
+- **F-4, retry on unreadable stdout (not changed).** Stdout that is not one JSON object is `Unreachable` and retried, also on exit 0 and also when non-empty (garbage, truncated, nested past 128 levels). A binary that printed something probably reached the API, so the retry can bill twice (bounded by 2 x 1.00 USD). Recommended: amend RG-ST207-28 to no retry when stdout is non-empty (map it to a non-retried failure, e.g. `no_envelope`); retry only on empty stdout or a non-zero exit with no envelope. One test either way; the adapter test `a_stdout_nested_past_the_parser_limit_is_no_envelope_and_retried` pins today's behaviour.
+- **F-10, keychain CLI on the probe PATH.** `/usr/bin/security` is reachable from `probe_env`. Say so next to the keychain caveat in the PR body; step 0 decides. Dropping `/usr/bin` needs the pinned PATH assertion changed.

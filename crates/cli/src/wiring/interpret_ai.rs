@@ -6,9 +6,10 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+use super::foundation::object;
 use anvil_core::{Ai, AiError, LocalBoxFuture, Value, decode, encode};
 use anvil_diff::interpret::{
     Attempt, Cost, EFFORT, MAX_ANSWER_BYTES, MAX_REQUEST_BYTES, MODEL, SCHEMA_JSON,
@@ -51,29 +52,7 @@ const DISALLOWED_TOOLS: &str =
 const STDOUT_CAP: usize = MAX_ANSWER_BYTES + 65_536;
 const STDERR_CAP: usize = 65_536;
 const VERSION_CAP_MS: u64 = 5_000;
-
-/// Envelope field names (RG-ST207-28), unverified until AC-9.
-struct Fields {
-    structured_output: &'static str,
-    is_error: &'static str,
-    subtype: &'static str,
-    cost: &'static str,
-    turns: &'static str,
-    denials: &'static str,
-    result: &'static str,
-    model_usage: &'static str,
-}
-
-const ENVELOPE: Fields = Fields {
-    structured_output: "structured_output",
-    is_error: "is_error",
-    subtype: "subtype",
-    cost: "total_cost_usd",
-    turns: "num_turns",
-    denials: "permission_denials",
-    result: "result",
-    model_usage: "modelUsage",
-};
+const DRAIN_JOIN_MS: u64 = 1_000;
 
 /// Lower-cased substrings of the authentication class (RG-ST207-28); the connection class needs none: no envelope is `Unreachable`.
 const AUTH_MESSAGES: [&str; 5] = ["authentication", "login", "invalid api key", "401", "403"];
@@ -151,8 +130,6 @@ pub(crate) struct ClaudeAi {
     binary: PathBuf,
     parent: Vec<(String, String)>,
     tmp_root: PathBuf,
-    after_spawn: Option<fn()>,
-    version: OnceLock<String>,
 }
 
 impl ClaudeAi {
@@ -167,8 +144,6 @@ impl ClaudeAi {
             binary,
             parent,
             tmp_root: std::env::temp_dir(),
-            after_spawn: None,
-            version: OnceLock::new(),
         }
     }
 
@@ -176,13 +151,6 @@ impl ClaudeAi {
     #[cfg(test)]
     pub(crate) fn with_tmp_root(mut self, root: &Path) -> Self {
         self.tmp_root = root.to_path_buf();
-        self
-    }
-
-    /// Test hook, called right after each spawn (a panic here must leave no process and no directory).
-    #[cfg(test)]
-    pub(crate) fn with_after_spawn(mut self, hook: fn()) -> Self {
-        self.after_spawn = Some(hook);
         self
     }
 
@@ -241,7 +209,7 @@ impl ClaudeAi {
             Value::List(attempts.iter().map(attempt_value).collect()),
         );
         meta.insert("cost".into(), run_cost(&attempts));
-        meta.insert("claude_version".into(), s(self.version(&env)));
+        meta.insert("claude_version".into(), s(&self.version(&env)));
         meta.insert(
             "model_id".into(),
             s(last.model_id.as_deref().unwrap_or("unknown")),
@@ -261,22 +229,16 @@ impl ClaudeAi {
     }
 
     fn confined(&self, args: &[String], env: &[(String, String)], stdin: &[u8], ms: u64) -> Proc {
-        run_confined(
-            &self.binary,
-            args,
-            env,
-            stdin,
-            ms,
-            &self.tmp_root,
-            self.after_spawn,
-        )
+        run_confined(&self.binary, args, env, stdin, ms, &self.tmp_root)
     }
 
-    /// `--version` once per instance: own directory, 5 s cap, first token, `"unknown"` on any failure.
-    fn version(&self, env: &[(String, String)]) -> &str {
-        self.version.get_or_init(|| {
+    /// `--version` once per process and binary path (RG-ST207-35): own directory, 5 s cap, first token, `"unknown"` on any failure.
+    fn version(&self, env: &[(String, String)]) -> String {
+        static CACHE: Mutex<BTreeMap<PathBuf, String>> = Mutex::new(BTreeMap::new());
+        let cached = CACHE.lock().ok().and_then(|c| c.get(&self.binary).cloned());
+        cached.unwrap_or_else(|| {
             let v = ["--version".to_string()];
-            match self.confined(&v, env, &[], VERSION_CAP_MS) {
+            let found = match self.confined(&v, env, &[], VERSION_CAP_MS) {
                 Proc::Done {
                     ok: true, stdout, ..
                 } => String::from_utf8_lossy(&stdout)
@@ -285,7 +247,11 @@ impl ClaudeAi {
                     .unwrap_or("unknown")
                     .to_string(),
                 _ => "unknown".into(),
+            };
+            if let Ok(mut c) = CACHE.lock() {
+                c.insert(self.binary.clone(), found.clone());
             }
+            found
         })
     }
 }
@@ -302,10 +268,6 @@ impl Ai for ClaudeAi {
 
 fn s(x: &str) -> Value {
     Value::Str(x.into())
-}
-
-fn object<const N: usize>(pairs: [(&str, Value); N]) -> Value {
-    Value::Object(pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect())
 }
 
 fn attempt_value(a: &Attempt) -> Value {
@@ -369,6 +331,7 @@ impl Default for Info {
     }
 }
 
+/// Envelope field names are the unverified ones of RG-ST207-28 (until AC-9).
 fn classify(proc: Proc) -> (Kind, Info) {
     let none = Info::default();
     let (ok, stdout, over) = match proc {
@@ -386,35 +349,33 @@ fn classify(proc: Proc) -> (Kind, Info) {
         return (Kind::Err(AiError::Unreachable), none);
     };
     let info = Info {
-        cost: env.get(ENVELOPE.cost).map_or(Cost::Unknown, micro_usd),
+        cost: env.get("total_cost_usd").map_or(Cost::Unknown, micro_usd),
         model_id: env
-            .get(ENVELOPE.model_usage)
+            .get("modelUsage")
             .and_then(|m| m.as_object())
             .and_then(|m| m.keys().next().cloned()),
-        turns: env.get(ENVELOPE.turns).and_then(|t| t.as_i64()),
+        turns: env.get("num_turns").and_then(|t| t.as_i64()),
     };
     let subtype = env
-        .get(ENVELOPE.subtype)
+        .get("subtype")
         .and_then(|v| v.as_str())
         .unwrap_or("unknown");
-    let is_error = env.get(ENVELOPE.is_error).and_then(|v| v.as_bool()) == Some(true);
+    // Anything but a literal `false` (absent, a string) counts as an error.
+    let is_error = env.get("is_error").and_then(|v| v.as_bool()) != Some(false);
     let failure = |f: &str| Kind::Failure(f.into());
     let kind = if subtype == "error_max_structured_output_retries" {
         failure("structured_output_retries")
     } else if (is_error || !ok)
-        && env
-            .get(ENVELOPE.result)
-            .and_then(|v| v.as_str())
-            .is_some_and(|t| {
-                let t = t.to_lowercase();
-                AUTH_MESSAGES.iter().any(|m| t.contains(m))
-            })
+        && env.get("result").and_then(|v| v.as_str()).is_some_and(|t| {
+            let t = t.to_lowercase();
+            AUTH_MESSAGES.iter().any(|m| t.contains(m))
+        })
     {
         Kind::Err(AiError::KeyRefused)
     } else if subtype != "success" || is_error {
         failure(&format!("subtype:{subtype}"))
     } else if env
-        .get(ENVELOPE.denials)
+        .get("permission_denials")
         .and_then(|v| v.as_array())
         .is_some_and(|d| !d.is_empty())
     {
@@ -422,7 +383,7 @@ fn classify(proc: Proc) -> (Kind, Info) {
     } else if !ok {
         failure("exit_status")
     } else {
-        match env.get(ENVELOPE.structured_output) {
+        match env.get("structured_output") {
             Some(so @ serde_json::Value::Object(_)) => match decode(&so.to_string()) {
                 Some(a) => Kind::Answer(a),
                 None => failure("answer_not_canonical"),
@@ -519,6 +480,14 @@ fn drain(mut r: impl Read, cap: usize) -> (Vec<u8>, bool) {
     (buf, over)
 }
 
+fn spawn_drain(r: impl Read + Send + 'static, cap: usize) -> mpsc::Receiver<(Vec<u8>, bool)> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(drain(r, cap));
+    });
+    rx
+}
+
 fn run_confined(
     binary: &Path,
     args: &[String],
@@ -526,7 +495,6 @@ fn run_confined(
     stdin: &[u8],
     timeout_ms: u64,
     root: &Path,
-    after_spawn: Option<fn()>,
 ) -> Proc {
     use std::os::unix::process::CommandExt;
     let Some(dir) = fresh_dir(root) else {
@@ -553,9 +521,6 @@ fn run_confined(
     let (sin, sout, serr) = (child.stdin.take(), child.stdout.take(), child.stderr.take());
     guard.child = Some(child);
     guard.live = true;
-    if let Some(hook) = after_spawn {
-        hook();
-    }
     // The writer runs on its own thread, before the clock; a broken pipe is the exit status's business.
     if let Some(mut sin) = sin {
         let bytes = stdin.to_vec();
@@ -564,8 +529,10 @@ fn run_confined(
             let _ = sin.write_all(&bytes);
         });
     }
-    let out = sout.map(|r| std::thread::spawn(move || drain(r, STDOUT_CAP)));
-    let err = serr.map(|r| std::thread::spawn(move || drain(r, STDERR_CAP)));
+    // ponytail: fourth copy of the group-spawn code (P-12); a descendant outside the process group that holds a pipe
+    // costs `DRAIN_JOIN_MS` of lost output, not a hang. Upgrade: the shared capped helper of P-12.
+    let out = sout.map(|r| spawn_drain(r, STDOUT_CAP));
+    let err = serr.map(|r| spawn_drain(r, STDERR_CAP));
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
     let status = loop {
         match guard.child.as_mut().map(Child::try_wait) {
@@ -577,8 +544,9 @@ fn run_confined(
         }
     };
     guard.kill_group();
-    let join = |h: Option<std::thread::JoinHandle<(Vec<u8>, bool)>>| {
-        h.and_then(|h| h.join().ok()).unwrap_or_default()
+    let join = |h: Option<mpsc::Receiver<(Vec<u8>, bool)>>| {
+        h.and_then(|h| h.recv_timeout(Duration::from_millis(DRAIN_JOIN_MS)).ok())
+            .unwrap_or_default()
     };
     let (stdout, out_over) = join(out);
     let (_, err_over) = join(err);

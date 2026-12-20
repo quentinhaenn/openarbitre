@@ -169,7 +169,7 @@ impl Fake {
             ""
         };
         let head = format!(
-            "{shebang}\nD={d}; C={c}; V={v}\nif [ \"$1\" = \"--version\" ]; then echo x >> \"$V\"; {version}; fi\n{early_pid}echo x >> \"$C\"\nprintf '%s\\0' \"$@\" > \"$D/argv\"\n/usr/bin/env > \"$D/env\"\npwd -P > \"$D/pwd\"\n/bin/ls -A > \"$D/ls\"\n"
+            "{shebang}\nD={d}; C={c}; V={v}\nif [ \"$1\" = \"--version\" ]; then echo x >> \"$V\"; {version}; fi\n{early_pid}echo x >> \"$C\"\nprintf '%s\\0' \"$@\" > \"$D/argv\"\n/usr/bin/env > \"$D/env\"\npwd -P > \"$D/pwd\"\n/bin/ls -A > \"$D/ls\"\n/usr/bin/stat -f %Lp . > \"$D/mode\" 2>/dev/null || /usr/bin/stat -c %a . > \"$D/mode\"\n"
         );
         let drain = "/bin/cat > \"$D/stdin\"\n";
         let body = match mode {

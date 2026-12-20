@@ -8,7 +8,7 @@ use anvil_core::{
     Schema, Store, Value, decode, encode,
 };
 
-use super::{Env, action, key, list, mutating, object, prop, string, text};
+use super::{Env, action, int, key, list, mutating, object, prop, string, text};
 use crate::store::{block_on, map_apply, wait};
 
 /// Inputs of `test.echo`: every subset type (mirror in `crates/core/tests/catalog.rs`).
@@ -295,7 +295,7 @@ fn pilot_actions(env: &Env<'_>) -> Result<Value, ActionError> {
     Ok(object([("names", Value::List(names))]))
 }
 
-/// T-8: refuses unless `ANVIL_CLAUDE` is set and on a sandbox store (RG-ST207-30, 31), runs `ClaudeAi` once on
+/// T-8: refuses without `ANVIL_CLAUDE` and on a sandbox store (RG-ST207-30, 31), runs `ClaudeAi` once on
 /// `fixtures/interpret/live-request.json` (padded to `pad` bytes), returns `{outcome, attempts}`.
 fn ai_probe(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     use crate::modules::interpret_ai::{ClaudeAi, resolve_binary};
@@ -315,7 +315,7 @@ fn ai_probe(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
     }
     let mut request = decode(include_str!("fixtures/interpret/live-request.json").trim_end())
         .expect("live-request.json is canonical");
-    if let (Some(Value::Int(n)), Value::Object(r)) = (input_get(input, "pad"), &mut request) {
+    if let (Some(n), Value::Object(r)) = (int(input, "pad"), &mut request) {
         let base = encode(&Value::Object(r.clone())).len() as i64;
         if let Some(Value::List(items)) = r.get_mut("items")
             && let Some(Value::Object(first)) = items.first_mut()
@@ -342,12 +342,5 @@ fn ai_probe(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
             Some(d @ ("request_too_large" | "confinement_unsafe")) => Err(failure_error(d, None)),
             _ => Err(failure_error(&id, detail.as_deref())),
         },
-    }
-}
-
-fn input_get<'a>(input: &'a Value, key: &str) -> Option<&'a Value> {
-    match input {
-        Value::Object(o) => o.get(key),
-        _ => None,
     }
 }
