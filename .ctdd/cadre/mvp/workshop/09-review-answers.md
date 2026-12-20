@@ -35,6 +35,15 @@
 | DA-C25 | The Bench: origin of the example versus origin of the result | Each row has two provenances never merged: situation (*declared*, *generated* from the compiler's marked examples, *entered*, or an executed test's input) and result (*executed* or *evaluated*). *Generated* and *entered* never become *evaluated*; with no evaluator (XR-12), the row reads "not evaluable" and shows no value; Bench rows never feed the gate. | RC-B1, RC-B2; C.4 T-2 | Requirement |
 | DA-C26 | 20 `.puml`, only 3 with a PNG | A diagram is its labelled source (PlantUML file or Mermaid block), with the committed image beside it only where one exists; no renderer (XR-10, XR-18). C.6's exit opens the session diagram (`formal/session.puml`, no image) as its source. | K-6; RC-K6; C.6 exit | Requirement, contract |
 
+### Independent A × B × C review (Codex), points on C
+
+| Id | Objection | Answer | Where | Kind |
+|---|---|---|---|---|
+| CX-08 | Knowledge cannot claim something "is not recorded": its search covers the graph and document titles and headings only | Four wordings kept distinct: found (source named), not stated in this document, none found in the sources searched (scope named), search unavailable. A test fails on an absence without its scope. S5 step 6 and acceptance 2 use them (#487 `3aae97c5`). The prototype already scopes its empty search. | RC-K2, RC-K8; C.6 exit | Requirement |
+| CX-05 | Correction citations must be bound to what the pilot saw | Citations carry `{pr, head, path, side, lines}` or `{pr, decision, review_revision}` from the frame being read; on `cite_stale` C shows what changed and the pilot cites again, never an automatic resend (XR-14). A adds it in 3.6. | RC-R9; A-X5 | Requirement, contract |
+
+The common scenarios changed with it (S1 runs the real Full cycle; S2 step 7, d-lock withdrawn as ambiguous and its successor re-accepted; S4 steps 3 and 4, `rejection_outstanding` leading beside `session_lost`, then `working` under correction). No prototype scenario stated the old outcomes: C-X05 and C-X06 are variants (S4-V10, S1-V8), unchanged.
+
 ## Scenarios of the first pass
 
 Each is a variant of a common scenario (in brackets), per the A × B × C review.
@@ -63,7 +72,7 @@ Defined by the orchestrator in `.ctdd/cadre/mvp/scenarios/` (PR #487); they are 
 | S2 #33, unexplained permission | The six notions, the receipt, the merge line from `merge_verdict` rows, *Ask about these lines* and *Ask for a correction* (C-X01, DA-C16), a stale act refused and shown (C-X10) |
 | S3 #476, conformance trade-off | Contradicting evidence first, the spec line reached from Knowledge and Laws, the generic renderer, a PR without a work item (C-X09) |
 | S4 Interrupted orchestration | A's lifecycle (C-X05), outstanding refusals across heads, withdrawal, inheritance and `unknown` (C-X02–X04), Needs you keeping the PR while a refusal is outstanding (DA-C23) |
-| S5 Product understanding | Knowledge (`?view=knowledge`, path `?scn=x11`): search, a specification, the rule in Laws, a diagram as its labelled source, a decision record, gaps read as "not recorded"; repository files need K-3 (XR-17) |
+| S5 Product understanding | Knowledge (`?view=knowledge`, path `?scn=x11`): search, a specification, the rule in Laws, a diagram as its labelled source, a decision record, absences read with their scope (RC-K8); repository files need K-3 (XR-17) |
 
 ## Still open, and remaining disagreements
 

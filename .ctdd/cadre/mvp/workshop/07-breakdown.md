@@ -104,7 +104,7 @@ Ask Anvil, Agenda and load, automatic diagrams and relations, and a drawn global
 | **Indicative tasks** | T-1 red tests: Markdown tables, links and images on three real files (an ST-04 spec, a decision record, `kg-model.md`); link resolution to rule, story and document; search scope; superseded record. T-2 the place on `kg.*` and phase documents. T-3 Documents, Decisions, Diagrams on K-3 when it lands, labelled fixtures before. |
 | **Depends on** | C.1; K-1 (existing, unchanged); K-3 `repo.files`, `repo.file` for documents beyond phase documents (owner B, B.1, XR-17); A-X2 after S-A4 (ST-197 moves the same documents into the store) |
 | **Size, zone, cycle** | M; read-only UI, `Gen`, no authorization: **light cycle**, K-3 being B's (B.1) |
-| **Exit** | S5's acceptance: from a search, in under five steps, the pilot reaches the rule text, the decision record, the code and the tests; an unrecorded reason reads "not recorded" with the places searched; every item shows its revision; the session state diagram (`formal/session.puml`, no image) opens as its labelled source, and so does a Mermaid block of A's `cycle/04-architecture.md` (DA-C26, XR-18). |
+| **Exit** | S5's acceptance: from a search, in under five steps, the pilot reaches the rule text, the decision record, the code and the tests; an absence reads with its scope ("none found in the sources searched: graph, document titles and headings; full text not searched", RC-K8), never "not recorded"; every item shows its revision; the session state diagram (`formal/session.puml`, no image) opens as its labelled source, and so does a Mermaid block of A's `cycle/04-architecture.md` (DA-C26, XR-18). |
 
 ### C.7 After the study: Ask Anvil, Agenda and load
 
