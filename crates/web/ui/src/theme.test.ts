@@ -295,7 +295,7 @@ const scale = (n: string) => [50, 100, 200, 300, 400, 500, 600, 700, 800, 900].m
 const SHARED_BASE = ['brand', 'ochre', 'grey-warm', 'grey-cool'].flatMap(scale)
 const THEME_BASE = ['bg', 'surface', 'sidebar', 'border', 'card-edge', 'text', 'text-secondary', 'logo', 'action', 'action-hover', 'action-pressed', 'focus-ring', 'on-action', 'disabled-bg', 'disabled-text', 'nav-active-bg', 'nav-active-bar', 'attention', 'error', 'success', 'on-status', 'shadow-1', 'shadow-2', 'shadow-3']
 const SHARED_ADDED = ['verdigris', 'plate-1', 'plate-2', 'plate-3', 'term-ground', 'leaf-ground', 'leaf-inset', 'leaf-rule']
-const THEME_ADDED = ['bronze', 'gold', 'inlay', 'rule-engraved', 'lintel']
+const THEME_ADDED = ['bronze', 'gold', 'inlay', 'rule-engraved', 'rule-under', 'lintel']
 const palette = (sel: string) => declsOf(paletteCss, sel)
 
 test('the palette amendment adds exactly the listed keys and no other (R-27, D-2)', () => {
@@ -321,6 +321,17 @@ test('forge equals g1 and parchment equals g2 for every key the palette defines;
   assert.equal(shared['leaf-rule']?.toUpperCase(), hexOf(leaf(), 'rule'))
   assert.equal(shared.verdigris?.toUpperCase(), hexOf(treat('g1'), 'verdigris'))
   assert.equal(shared['term-ground']?.toUpperCase(), hexOf(treat('g1'), 'term-ground'))
+})
+test('--rule-under is #08121D on forge/g1 and #FFFFFF on parchment/g2, palette and tokens alike (R-27)', () => {
+  for (const [sel, id, hex] of [['html[data-theme=forge]', 'g1', '#08121D'], ['html[data-theme=parchment]', 'g2', '#FFFFFF']] as const) {
+    assert.equal(palette(sel)['rule-under']?.toUpperCase(), hex, sel)
+    assert.equal(hexOf(treat(id), 'rule-under'), hex, id)
+  }
+})
+test('the g3 leaf re-declares --rule-engraved so it resolves with the leaf colours; --lintel need not (R-28b)', () => {
+  const l = declsOf(css, LEAF)
+  assert.equal(norm(l['rule-engraved'] ?? '(undefined)'), '0 0 0 1px var(--rule), 0 1px 0 1px var(--rule-under)')
+  assert.equal(l.lintel, undefined)
 })
 test('palette.md carries the edge rule: full edge for frames, hairlines for lists, bands and side panels (R-27, C-AR-1)', () => {
   assert.match(paletteMd, /full edge/i)

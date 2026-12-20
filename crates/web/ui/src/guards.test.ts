@@ -168,6 +168,7 @@ test('render/rules.mjs thresholds equal the spec literals (R-68)', async () => {
   const r = await import(new URL('../render/rules.mjs', import.meta.url).href)
   assert.deepEqual([r.ANIM_START_MS, r.ANIM_END_MS, r.LIVE_REGION_MS, r.SCROLL_TOL_PX, r.LAYOUT_TOL_PX], [50, 700, 500, 2, 1])
   assert.deepEqual([r.FONT_FACES, r.MIN_DISTINCT_COLOURS], [10, 5])
+  assert.equal(r.LEAF_RULE_ENGRAVED, '0 0 0 1px #D5CDC0, 0 1px 0 1px #FFFFFF')
   assert.deepEqual(r.BODY_BG, { g1: 'rgb(10, 22, 34)', g3: 'rgb(10, 22, 34)', g2: 'rgb(236, 229, 217)' })
-  assert.deepEqual(r.RULES.map((x: { id: string }) => x.id), ['R-28', 'R-39', 'R-42', 'R-67'])
+  assert.deepEqual(r.RULES.map((x: { id: string }) => x.id), ['R-28', 'R-28b', 'R-39', 'R-42', 'R-67'])
 })

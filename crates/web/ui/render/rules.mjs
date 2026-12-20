@@ -21,6 +21,7 @@ export const SETTINGS = '#/settings'
 export const COCKPIT = '#/cockpit'
 
 export const BODY_BG = { g1: 'rgb(10, 22, 34)', g3: 'rgb(10, 22, 34)', g2: 'rgb(236, 229, 217)' } // R-28 (#0A1622, #ECE5D9)
+export const LEAF_RULE_ENGRAVED = '0 0 0 1px #D5CDC0, 0 1px 0 1px #FFFFFF' // R-28b: --rule-engraved on a g3 leaf (#D5CDC0 rule, #FFFFFF rule-under)
 export const FONT_FACES = 10 // R-39: faces declared in index.css, all must load
 export const FONT_DEADLINE_MS = 5000 // R-39: deadline for the ten loads
 export const MIN_DISTINCT_COLOURS = 5 // R-67: an image needs MORE than this many distinct sampled colours
@@ -53,6 +54,24 @@ export const RULES = [
         const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
         eq(bg, BODY_BG[t], `body background in ${t}`)
       }
+    } },
+
+  { id: 'R-28b', // --rule-engraved resolves with the leaf's local colours inside a g3 .leaf, not the chrome's
+    async run(page) {
+      await page.setViewport(1440, VIEWPORTS[1440])
+      await page.goto(SETTINGS)
+      await page.setTheme('g3')
+      const read = await page.evaluate(() => {
+        const norm = (s) => s.replace(/\s+/g, ' ').replace(/#[0-9a-f]{3,8}\b/gi, (h) => h.toUpperCase()).trim()
+        const div = document.createElement('div')
+        div.className = 'leaf'
+        document.body.appendChild(div)
+        const out = { leaf: norm(getComputedStyle(div).getPropertyValue('--rule-engraved')), html: norm(getComputedStyle(document.documentElement).getPropertyValue('--rule-engraved')) }
+        div.remove()
+        return out
+      })
+      eq(read.leaf, LEAF_RULE_ENGRAVED, '--rule-engraved on a g3 .leaf')
+      read.html !== read.leaf || fail(`--rule-engraved on <html> equals the leaf value (${read.html}): the chrome must keep its own colours`)
     } },
 
   { id: 'R-39', // the ten faces really load, under the product CSP, no violation
