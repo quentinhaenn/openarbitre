@@ -1,5 +1,5 @@
 {
-  "feature": "ST-203 \u2014 Foundations and the G shell (MVP C.1)",
+  "feature": "ST-203 — Foundations and the G shell (MVP C.1)",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.1; wave 0",
   "cycle": "full",
@@ -118,14 +118,18 @@
       "at": "2026-12-20T18:37:11+00:00"
     },
     "T-11": {
-      "status": "todo",
-      "note": "Red tests, PR 2",
-      "pr": 2
+      "status": "done",
+      "note": "Red tests PR 2: route.test, frame.test, guards (PR 2), M-2 theme test, 25 render rules in rules.mjs; R-60 and R-47 amended",
+      "pr": 2,
+      "started": "2026-12-20T19:36:00+01:00",
+      "at": "2026-12-20T19:48:43+01:00"
     },
     "T-12": {
-      "status": "todo",
-      "note": "Skeleton, PR 2",
-      "pr": 2
+      "status": "done",
+      "note": "Skeleton PR 2: frame.ts, route.ts places, frameFixture.ts, marks.tsx, shell.tsx, Frame.tsx, Scenarios.tsx (bodies throw or render nothing); probe of 15 pages clean",
+      "pr": 2,
+      "started": "2026-12-20T19:48:43+01:00",
+      "at": "2026-12-20T19:58:00+01:00"
     },
     "T-7b": {
       "status": "todo",

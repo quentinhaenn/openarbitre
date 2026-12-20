@@ -782,7 +782,7 @@ const PR2 = [
       for (const h of ['#/scenarios', fx(1), fx(2), fx(3), fx(4, '&at=14-19')]) {
         await open(page, h, { w: 390 })
         await settle(page, 100)
-        const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, wide: [...document.querySelectorAll('body *')].filter((e) => !e.closest('[data-scroll], pre, code') && e.scrollWidth > e.clientWidth + 1 && window.__t.vis(e) && getComputedStyle(e).overflowX !== 'hidden' ).map((e) => e.tagName + '.' + String(e.className).slice(0, 25)), inspect: document.querySelectorAll('[data-inspect]').length }))
+        const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, wide: [...document.querySelectorAll('body *')].filter((e) => !e.closest('[data-scroll], pre, code') && e.clientWidth > 1 && e.scrollWidth > e.clientWidth + 1 && window.__t.vis(e)).map((e) => e.tagName + '.' + String(e.className).slice(0, 25)), inspect: document.querySelectorAll('[data-inspect]').length }))
         m.sw <= 390 || fail(`${h}: page scrollWidth ${m.sw} > 390`)
         eq(m.wide.length, 0, `${h}: elements wider than their box outside [data-scroll] (${m.wide.slice(0, 3).join(', ')})`)
         eq(m.inspect, 0, `${h}: [data-inspect] elements`)
@@ -828,6 +828,7 @@ const PR2 = [
     async run(page) {
       for (const l of [1, 2, 3, 4]) {
         await open(page, fx(l), { w: 390 })
+        await must(page, () => !!document.querySelector('[data-frame-body]'), undefined, 'no [data-frame-body]')
         for (const y of [0, 600]) {
           await scrollBody(page, y)
           const h = await page.evaluate(() => document.querySelector('[data-frame-header]')?.getBoundingClientRect().height ?? -1)

@@ -11,6 +11,8 @@ import { href, useRoute, type Page } from './route.ts'
 import { followRoute, useScope, type EnvFilter } from './scope.ts'
 import { Capture, Inbox as InboxScreen } from './screens/Inbox.tsx'
 import { Knowledge } from './screens/Knowledge.tsx'
+import { Laws } from './screens/Laws.tsx'
+import { Scenarios } from './screens/Scenarios.tsx'
 import { NewProject } from './screens/NewProject.tsx'
 import { Cockpit } from './screens/Cockpit.tsx'
 import { Review } from './screens/Review.tsx'
@@ -33,7 +35,7 @@ export default function App() {
   )
 }
 
-const TITLE: Record<Page, string> = { cockpit: 'Cockpit', agenda: 'Agenda', review: 'Review', roadmap: 'Roadmap & C-TDD', knowledge: 'Knowledge', inbox: 'Inbox', projects: 'Projects', terminals: 'Terminals', agents: 'Agents', settings: 'Settings', project: 'Project', 'new-project': 'New project' }
+const TITLE: Record<Page, string> = { cockpit: 'Cockpit', agenda: 'Agenda', review: 'Review', roadmap: 'Roadmap & C-TDD', knowledge: 'Knowledge', inbox: 'Inbox', projects: 'Projects', terminals: 'Terminals', agents: 'Agents', settings: 'Settings', project: 'Project', 'new-project': 'New project', laws: 'Laws', scenarios: 'Scenarios' }
 
 function Shell() {
   const s = useStore()
@@ -57,6 +59,8 @@ function Shell() {
     settings: <Settings />,
     project: <Project />,
     'new-project': <NewProject />,
+    laws: <Laws />,
+    scenarios: <Scenarios />,
   }[r.page]
   return (
     <div className="flex h-dvh overflow-clip">
