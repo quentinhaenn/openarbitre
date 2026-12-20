@@ -1,0 +1,84 @@
+{
+  "project": "p",
+  "repo": "/anvil-fixture/app",
+  "model_keys": ["phases", "history", "review", "end", "alert"],
+  "mapped_keys": ["item", "phase", "state", "session"],
+  "unmapped_keys": ["attempt", "pr", "note"],
+  "profiles": {
+    "s1": {
+      "live": [],
+      "items": {
+        "at-12": {
+          "current": "sheet",
+          "phases": [["sheet", "to_validate", 1], ["da", "closed", 0], ["skeleton", "closed", 0], ["code", "closed", 0], ["review", "closed", 0]],
+          "history_kinds": ["created", "submitted"],
+          "history_len": 2,
+          "session": {"id": "s-9", "role": "story-writer", "state": "inactive", "tool_ref": null, "copy": null}
+        }
+      },
+      "unmapped": [
+        ["s1/at-12/attempt", "a1"],
+        ["s1/at-12/note", "AT-12 Grace period; sheet handed over by s-9, waiting for the pilot (S1 step 5)"]
+      ]
+    },
+    "s2": {
+      "live": [
+        {"session": "s-7", "name": "an-s-7", "tool_ref": "sim-1", "chantier": "at-10", "copy": "/anvil-fixture/copies/at-10/s-7"}
+      ],
+      "items": {
+        "at-10": {
+          "current": "code",
+          "phases": [["sheet", "validated", 1], ["da", "validated", 1], ["skeleton", "validated", 1], ["code", "in_progress", 0], ["review", "closed", 0]],
+          "history_kinds": ["created", "submitted", "validated", "submitted", "validated", "submitted", "validated"],
+          "history_len": 7,
+          "session": {"id": "s-7", "role": "codeur", "state": "active", "tool_ref": "sim-1", "copy": "/anvil-fixture/copies/at-10/s-7"}
+        }
+      },
+      "unmapped": [
+        ["s2/at-10/attempt", "a1"],
+        ["s2/at-10/pr", "#33 at H1"],
+        ["s2/at-10/note", "AT-10 Share access; coder s-7 on PR #33 (S2)"]
+      ]
+    },
+    "s4": {
+      "live": [
+        {"session": "s-7", "name": "an-s-7", "tool_ref": "sim-1", "chantier": "at-10", "copy": "/anvil-fixture/copies/at-10/s-7"},
+        {"session": "s-4", "name": "an-s-4", "tool_ref": "sim-2", "chantier": "at-11", "copy": "/anvil-fixture/copies/at-11/s-4"},
+        {"session": "s-9", "name": "an-s-9", "tool_ref": "sim-3", "chantier": "at-12", "copy": "/anvil-fixture/copies/at-12/s-9"}
+      ],
+      "items": {
+        "at-10": {
+          "current": "code",
+          "phases": [["sheet", "validated", 1], ["da", "validated", 1], ["skeleton", "validated", 1], ["code", "in_progress", 0], ["review", "closed", 0]],
+          "history_kinds": ["created", "submitted", "validated", "submitted", "validated", "submitted", "validated"],
+          "history_len": 7,
+          "session": {"id": "s-7", "role": "codeur", "state": "active", "tool_ref": "sim-1", "copy": "/anvil-fixture/copies/at-10/s-7"}
+        },
+        "at-11": {
+          "current": "code",
+          "phases": [["sheet", "validated", 1], ["da", "validated", 1], ["skeleton", "validated", 1], ["code", "in_progress", 0], ["review", "closed", 0]],
+          "history_kinds": ["created", "submitted", "validated", "submitted", "validated", "submitted", "validated"],
+          "history_len": 7,
+          "session": {"id": "s-4", "role": "codeur", "state": "active", "tool_ref": "sim-2", "copy": "/anvil-fixture/copies/at-11/s-4"}
+        },
+        "at-12": {
+          "current": "sheet",
+          "phases": [["sheet", "in_progress", 0], ["da", "closed", 0], ["skeleton", "closed", 0], ["code", "closed", 0], ["review", "closed", 0]],
+          "history_kinds": ["created"],
+          "history_len": 1,
+          "session": {"id": "s-9", "role": "story-writer", "state": "active", "tool_ref": "sim-3", "copy": "/anvil-fixture/copies/at-12/s-9"}
+        }
+      },
+      "unmapped": [
+        ["s4/at-10/attempt", "a2"],
+        ["s4/at-10/pr", "#33 at H1"],
+        ["s4/at-10/note", "AT-10 Share access; attempt a2, a1 ended with no record (S4)"],
+        ["s4/at-11/attempt", "a1"],
+        ["s4/at-11/pr", "#34"],
+        ["s4/at-11/note", "AT-11 Download receipts; coder s-4 (S4)"],
+        ["s4/at-12/attempt", "a1"],
+        ["s4/at-12/note", "AT-12 Grace period; story-writer s-9 on the sheet (S4)"]
+      ]
+    }
+  }
+}
