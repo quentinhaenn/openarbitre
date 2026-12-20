@@ -163,8 +163,13 @@ impl Fake {
         } else {
             "echo '2.1.353 (fake)'; exit 0"
         };
+        let early_pid = if matches!(mode, Mode::Hang) {
+            "echo $$ > \"$D/pid\"\n"
+        } else {
+            ""
+        };
         let head = format!(
-            "{shebang}\nD={d}; C={c}; V={v}\nif [ \"$1\" = \"--version\" ]; then echo x >> \"$V\"; {version}; fi\necho x >> \"$C\"\nprintf '%s\\0' \"$@\" > \"$D/argv\"\n/usr/bin/env > \"$D/env\"\npwd -P > \"$D/pwd\"\n/bin/ls -A > \"$D/ls\"\n"
+            "{shebang}\nD={d}; C={c}; V={v}\nif [ \"$1\" = \"--version\" ]; then echo x >> \"$V\"; {version}; fi\n{early_pid}echo x >> \"$C\"\nprintf '%s\\0' \"$@\" > \"$D/argv\"\n/usr/bin/env > \"$D/env\"\npwd -P > \"$D/pwd\"\n/bin/ls -A > \"$D/ls\"\n"
         );
         let drain = "/bin/cat > \"$D/stdin\"\n";
         let body = match mode {
@@ -182,7 +187,7 @@ impl Fake {
                 let e = quote(&envelope(EMPTY_ANSWER, cost, denials, *turns));
                 format!("{drain}printf '%s' {e}\n")
             }
-            Mode::Hang => "echo $$ > \"$D/pid\"; exec /bin/sleep 300\n".into(),
+            Mode::Hang => "exec /bin/sleep 300\n".into(),
             Mode::Flaky => format!(
                 "n=$(/usr/bin/wc -l < \"$C\" | /usr/bin/tr -d ' ')\nif [ \"$n\" -eq 1 ]; then echo 'connect ECONNREFUSED api.anthropic.com' >&2; exit 1; fi\n{drain}printf '%s' {ok}\n"
             ),

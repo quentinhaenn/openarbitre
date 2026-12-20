@@ -518,13 +518,24 @@ fn a_leftover_sleeper_holding_stdout_does_not_block_the_call() {
     assert_dead(fake.pid());
 }
 
+thread_local!(static PID_FILE: std::cell::RefCell<PathBuf> = const { std::cell::RefCell::new(PathBuf::new()) });
+
+/// Waits (<= 2 s) for the child's pid file, so the panic never beats the fake's first write.
 fn boom() {
+    let pid = PID_FILE.with(|p| p.borrow().clone());
+    for _ in 0..40 {
+        if pid.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
     panic!("hook");
 }
 
 #[test]
 fn a_panic_after_spawn_leaves_no_process_and_no_directory() {
     let (fake, ai, root) = rig("panic", Mode::Hang);
+    PID_FILE.with(|p| *p.borrow_mut() = fake.dump.join("pid"));
     let ai = ai.with_after_spawn(boom);
     let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| go(&ai, &req(), 5_000)));
     assert!(caught.is_err(), "the hook's panic propagates");

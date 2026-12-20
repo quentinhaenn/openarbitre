@@ -85,7 +85,14 @@ fn the_probe_sends_the_synthetic_request_verbatim_and_reports_ok() {
 }
 
 #[test]
+#[ignore = "ST-207 T-10 free step: opens a TCP connection to api.anthropic.com:443, run with ANVIL_LIVE_NETWORK=1 after step 0"]
 fn the_child_reaches_the_observer_for_api_anthropic_com_only() {
+    if std::env::var("ANVIL_LIVE_NETWORK").as_deref() != Ok("1") {
+        eprintln!(
+            "skipped: set ANVIL_LIVE_NETWORK=1 to open a real connection to api.anthropic.com:443"
+        );
+        return;
+    }
     // Open mode: the proxy tunnels, so this opens a bare TCP connection to the host when the network is up.
     let r = rig("probe-open", Fm::NetConnect, Mode::Open);
     let out = probe(&r, &[]);
