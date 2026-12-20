@@ -9,6 +9,7 @@ pub mod eval;
 pub mod extract;
 pub mod facts;
 pub mod hook;
+pub mod interpret;
 pub mod invariants;
 pub mod radius;
 pub mod repo;

@@ -1,0 +1,18 @@
+{"schema":1,"decisions":[
+ {"id":"d-one","category":"behaviour","importance":"normal",
+  "before":{"text":"a was computed inline","basis":"inferred"},
+  "after":{"text":"a is computed by a helper","basis":"inferred"},
+  "rationale":{"text":"the commit says it removes duplication","basis":"declared","source":"r1"},
+  "alternatives":["keep it inline"],
+  "risks":[{"text":"callers may rely on the old order","basis":"inferred"}],
+  "questions":["is the helper public?"],
+  "fragments":["@F1@","@F2@"],
+  "evidence":[{"item":"x1","role":"supports","claim":"the excerpt shows the helper","range":{"start":10,"end":20}}]},
+ {"id":"d-two","category":"test","importance":"low",
+  "before":{"text":"no test for b","basis":"inferred"},
+  "after":{"text":"b has a test","basis":"inferred"},
+  "rationale":"unknown",
+  "alternatives":[],"risks":[],"questions":[],
+  "fragments":["@F3@"],
+  "evidence":[]}
+]}

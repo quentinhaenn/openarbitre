@@ -3,7 +3,7 @@
  "started_at": "2026-12-20T00:00:00+00:00",
  "source": "decision-diff revision 2.5 (frozen); wave 1 unit B.2 (execution.md); pilot points P-1..P-10 pending in 02_specs.md",
  "cycle": "full",
- "current_phase": 6,
+ "current_phase": 7,
  "phases": {
   "1_story": {
    "status": "done",
@@ -30,7 +30,8 @@
    "note": "DA folded in (18 objections); wave 1 validated by the pilot on 2026-12-20: Full scope, confinement (P-1, P-2, P-4 confinement part, P-6, P-10, P-11 signed), P-3 amended (OAuth only, no API key), P-5, P-7, P-8, P-12 signed; P-9 in principle only (T-10 steps 3-4 need the explicit go at check time); the contract doc of P-4 is signed at T-9; six conditions folded in"
   },
   "6_skeleton": {
-   "status": "pending"
+   "status": "done",
+   "note": "PR 1a skeleton interpret.rs + 3 red test files (63 failing, 2 constant tests pass)"
   },
   "7_implementation": {
    "status": "pending"
@@ -46,24 +47,32 @@
  },
  "tasks": {
   "T-1": {
-   "status": "todo",
-   "note": "skeleton, zones, fixtures (S, no coder)",
-   "pr": 1
+   "status": "done",
+   "note": "skeleton and zones done; red tests of T-2..T-4 written by S",
+   "pr": 1,
+   "at": "2026-12-20T20:59:21+00:00",
+   "started": "2026-12-20T20:59:21+00:00"
   },
   "T-2": {
-   "status": "todo",
-   "note": "request builder and data policy: deny-list, paths, kinds, caps (Full, Sonnet)",
-   "pr": 1
+   "status": "in_progress",
+   "note": "red tests written (interpret_policy.rs), coder pending",
+   "pr": 1,
+   "at": "2026-12-20T20:59:21+00:00",
+   "started": "2026-12-20T20:59:21+00:00"
   },
   "T-3": {
-   "status": "todo",
-   "note": "schema, validator V2-V12, floor, injection at validator level (Full, Sonnet)",
-   "pr": 1
+   "status": "in_progress",
+   "note": "red tests written (interpret_validate.rs), coder pending",
+   "pr": 1,
+   "at": "2026-12-20T20:59:21+00:00",
+   "started": "2026-12-20T20:59:21+00:00"
   },
   "T-4": {
-   "status": "todo",
-   "note": "run record, outcome mapping, close PR 1a (Full, Sonnet)",
-   "pr": 1
+   "status": "in_progress",
+   "note": "red tests written (interpret_record.rs), coder pending",
+   "pr": 1,
+   "at": "2026-12-20T20:59:21+00:00",
+   "started": "2026-12-20T20:59:21+00:00"
   },
   "T-5": {
    "status": "todo",
