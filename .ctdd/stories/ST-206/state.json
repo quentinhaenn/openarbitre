@@ -51,32 +51,32 @@
       "pr": 2
     },
     "T-2": {
-      "status": "in_progress",
-      "note": "S done: skeleton + 14 red tests (reads.rs); C(Sonnet) green pending",
+      "status": "done",
+      "note": "C green: entry_at/read_at/list_files/rev_safe; 2 tests blocked by case-insensitive FS, 1 locked source-text test conflicts (see report)",
       "pr": 1,
       "started": "2026-12-20T19:48:12+00:00",
-      "at": "2026-12-20T20:11:49+00:00"
+      "at": "2026-12-20T20:18:01+00:00"
     },
     "T-3": {
-      "status": "in_progress",
-      "note": "S done: skeleton + 9 red tests (reads.rs); C green pending",
+      "status": "done",
+      "note": "C green: reads.rs helpers (valid_path, classify, base64, excerpt, read_file, list_under)",
       "pr": 1,
       "started": "2026-12-20T20:11:49+00:00",
-      "at": "2026-12-20T20:11:49+00:00"
+      "at": "2026-12-20T20:18:01+00:00"
     },
     "T-4": {
-      "status": "in_progress",
-      "note": "S done: module repo skeleton, shared door call::execute, 12 tests (repo_reads, gate_repo_reads); C green pending",
+      "status": "done",
+      "note": "C green: module repo, declared() at call::execute, HYPHEN_VALUES in cli/mod.rs for `--rev -x`",
       "pr": 1,
       "started": "2026-12-20T20:11:49+00:00",
-      "at": "2026-12-20T20:11:49+00:00"
+      "at": "2026-12-20T20:18:01+00:00"
     },
     "T-5": {
-      "status": "in_progress",
-      "note": "S done: diff.excerpt skeleton + 5 red tests (diff_excerpt.rs); C green pending",
+      "status": "done",
+      "note": "C green: diff.excerpt in diff_read.rs",
       "pr": 1,
       "started": "2026-12-20T20:11:49+00:00",
-      "at": "2026-12-20T20:11:49+00:00"
+      "at": "2026-12-20T20:18:01+00:00"
     },
     "T-6": {
       "status": "in_progress",
@@ -141,11 +141,11 @@
       "pr": 4
     },
     "T-18": {
-      "status": "in_progress",
+      "status": "done",
       "pr": 1,
       "started": "2026-12-20T20:11:49+00:00",
-      "at": "2026-12-20T20:11:49+00:00",
-      "note": "S done: skeleton + 10 tests + 4 child scenarios (git_floor.rs); C(Sonnet) green pending"
+      "at": "2026-12-20T20:18:01+00:00",
+      "note": "C green: floor 2.45.0 probe once per process, GIT_ATTR_NOSYSTEM, read env"
     }
   },
   "ddd_zone": "full"

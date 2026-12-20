@@ -1,9 +1,13 @@
 //! `diff.excerpt` (ST-206 PR 1, RG-ST206-10, 11): lines of a file at a commit with context.
-//! Skeleton: the body refuses with `not_implemented`. The declared-repository check is shared (`repo::declared`).
+//! The declared-repository check is shared (`repo::declared`).
+
+use std::path::Path;
 
 use anvil_core::{ActionDescriptor, ActionError, Output, Schema, Value};
+use anvil_diff::reads::{self, Content, ReadError};
 
-use crate::modules::foundation::{action, list, prop, string};
+use crate::modules::foundation::{action, list, object, prop, string, text};
+use crate::modules::repo::refused;
 
 fn int(minimum: i64, maximum: Option<i64>) -> Schema {
     Schema::Integer {
@@ -86,6 +90,40 @@ pub(super) fn descriptor() -> ActionDescriptor {
     )
 }
 
-pub(super) fn excerpt(_input: &Value) -> Result<Output, ActionError> {
-    Err(crate::modules::repo::skeleton("T-5"))
+pub(super) fn excerpt(input: &Value) -> Result<Output, ActionError> {
+    let n = |k: &str| match input {
+        Value::Object(o) => match o.get(k) {
+            Some(Value::Int(i)) => u64::try_from(*i).unwrap_or(0),
+            _ => 0,
+        },
+        _ => 0,
+    };
+    let txt = |k| text(input, k).unwrap_or_default();
+    let (start, end, context) = (n("start"), n("end"), n("context"));
+    let f = reads::read_file(Path::new(txt("repo")), txt("ref"), txt("path")).map_err(refused)?;
+    let Content::Text(body) = f.content else {
+        return Err(refused(ReadError::NotText));
+    };
+    let e = reads::excerpt(&body, start, end, context).map_err(refused)?;
+    let int = |v: u64| Value::Int(i64::try_from(v).unwrap_or(i64::MAX));
+    let span = |a, b| object([("start", int(a)), ("end", int(b))]);
+    let lines = e
+        .lines
+        .iter()
+        .map(|l| {
+            object([
+                ("line", int(l.line)),
+                ("text", Value::Str(l.text.clone())),
+                ("in_range", Value::Bool(l.in_range)),
+            ])
+        })
+        .collect();
+    Ok(object([
+        ("ref", Value::Str(f.rev)),
+        ("path", Value::Str(f.path)),
+        ("side", Value::Str(txt("side").into())),
+        ("range", span(start, end)),
+        ("window", span(e.window.0, e.window.1)),
+        ("lines", Value::List(lines)),
+    ]))
 }

@@ -29,6 +29,7 @@ pub(crate) fn git(cwd: &Path, args: &[&str]) -> Command {
         }
     }
     c.env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_ATTR_NOSYSTEM", "1")
         .env(
             "GIT_CONFIG_GLOBAL",
             if cfg!(windows) { "NUL" } else { "/dev/null" },

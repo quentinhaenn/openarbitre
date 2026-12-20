@@ -66,7 +66,8 @@ fn node_command(name: &str, node: &Node) -> Command {
                         .required(p.required);
                     c = c.arg(option(p).required(false)).arg(twin).group(group);
                 } else {
-                    c = c.arg(option(p));
+                    let dashed = HYPHEN_VALUES.contains(&(a.name.as_str(), p.name.as_str()));
+                    c = c.arg(option(p).allow_hyphen_values(dashed));
                 }
             }
         }
@@ -83,6 +84,13 @@ fn node_command(name: &str, node: &Node) -> Command {
 
 /// `(action, property)` also accepted as the first positional argument; the option stays.
 const POSITIONAL: [(&str, &str); 1] = [("plan.add", "title")];
+
+/// `(action, property)` whose value may start with `-`: it reaches the action, which refuses it (`invalid_rev`).
+const HYPHEN_VALUES: [(&str, &str); 3] = [
+    ("repo.files", "rev"),
+    ("repo.file", "rev"),
+    ("diff.excerpt", "ref"),
+];
 
 fn positional_id(name: &str) -> String {
     format!("{name}.positional")
