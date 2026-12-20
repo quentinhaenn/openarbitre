@@ -299,7 +299,7 @@ Checked with `target/debug/anvil law compile` on a scratch repository (scratch c
 | O-5 | Adopt: documented deployment step plus defaults, no code guard | framing DA-A31; a guard would add a start-up path for a one-time event | no |
 | O-6 | Adopt: remove the `AGENTS.md` line, add one pointer line | as framed | [PILOT] signs (AGENTS.md) |
 | O-7 | Adopt, per PR: `docs/contract/ST-208.md` created in PR 1 (rows wired there), extended in PR 2, each signed before its merge | add-only rows land with the code that wires them | [PILOT] (contract) |
-| O-8 | Adopt: `blob <path> <old> <new>` lines from `rev-parse` for binary sections, closure injected into `normalise` | CANON has no `--binary`/`--full-index`; no change to CANON | inform |
+| O-8 | Binary change MUST change the hash: full blob ids kept in the text for binary sections (`index` line from `canon-2`'s `--full-index`, or `blob <path> <old> <new>` lines from `rev-parse` through a closure injected into `normalise`, T-13) | `canon-2` has `--full-index` but no `--binary`; no change to the command | inform |
 | O-9 | Adopt: `docs` = sheet digest for `sheet`, empty otherwise until S-A4 | no document store yet | no |
 | O-10 | Adopt: keep `chantier_ended` and `session_fenced` on a final record (the table's Final row) | no id churn | no (contract row) |
 | O-11 | Adopt with a mechanism: base = first parent of the merge commit whose second parent is the forge head (`merge_commit_of`), unknown gives `outside_cycle` | the forge port has no merge sha (finding 3) | no |

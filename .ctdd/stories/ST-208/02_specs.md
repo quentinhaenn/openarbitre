@@ -95,7 +95,7 @@
 **RG-208-9 Idempotent replay** (AC-3, RA-T3, scenario 4)
 - Given history holding an entry with `event == "4:validate"` / when a pilot event with key `4:validate` arrives (any `rev` value in the request equal to 4) / then output `{chantier, current, rev, already: true}` where `rev` is the position of the keyed entry and `current` the current phase now (O-16); no entry, no effect, no launch, no push.
 - Wiring: double `validate` (two requests, same `rev`) gives one `validated` entry and one launch (`launch_gate` called once with the attempt of the entry; the second launch would be `launch_exists`).
-- Boundary (amended after DA O-4): the key is `<rev>:<option>:<sha8 of the canonical payload>`; `4:amend` with `[X]` and then `[Y]` have different keys, the second is `rev_stale` with the current state, never `already`. The same payload replayed returns the recorded outcome, no second entry. A key never recorded (a refused event) is not a replay: it is re-evaluated (and is typically `rev_stale`). Key matching is exact text equality of the whole key.
+- Boundary (amended after DA O-4): the key is `<rev>:<option>:<sha256 of the canonical payload>` (the FULL 64-hex digest is the internal key; the first 8 hex are display only, never compared); `4:amend` with `[X]` and then `[Y]` have different keys, the second is `rev_stale` with the current state, never `already`. The same payload replayed returns the recorded outcome, no second entry. A key never recorded (a refused event) is not a replay: it is re-evaluated (and is typically `rev_stale`). Key matching is exact text equality of the whole key.
 - Counterexample: replay that re-runs the effects (a second push) when the first request failed after the write.
 
 **RG-208-10 `validated` only through a pilot event** `@Invariant` (INV-A2)
@@ -220,7 +220,7 @@ Phase `p` = `current()`. Final means `end != None`. "ok" lists the resulting sta
 - Ceiling (`ponytail:`): a criss-cross history has several merge-bases; `git merge-base` returns one; the patch is then not guaranteed stable. Upgrade: refuse when `merge-base --all` has more than one.
 
 **RG-208-32 Binary and mode-only sections in the patch** (AC-12, AC-15, O-8)
-- `CANON` has neither `--binary` nor `--full-index`: a binary section reads only `Binary files a/x and b/x differ`, identical for any binary content, so the patch text alone would not move when a binary file changes. For every section with a `Binary files` or `GIT binary patch` line, the normaliser appends the line `blob <path> <old> <new>` where the two ids are the full blob ids of `<path>` at `M` and at `head` (`-` for absent), read with `git rev-parse <rev>:<path>` (not a diff invocation). A binary or `-diff` file has no anchor (RG-208-33).
+- **A binary change MUST change the patch hash.** `canon-2` (ST-199, merged) has `--full-index` but no `--binary`: a binary section reads `Binary files a/x and b/x differ` plus an `index <40 hex>..<40 hex>` line, so the text moves only through the full blob ids. For every section with a `Binary files` or `GIT binary patch` line, the normalised text keeps the full blob ids of `<path>` at `M` and at `head` (`-` for absent): the `index` line of that section, or the line `blob <path> <old> <new>` read with `git rev-parse <rev>:<path>` (not a diff invocation) if the test shows the `index` line is not enough (T-13 decides by test). A binary or `-diff` file has no anchor (RG-208-33).
 - Given a binary file changed between two submissions with the same path / then the patch differs; given only its mode changed / then the text differs through the `old mode`/`new mode` lines.
 - Test: scratch repository, a `.png` changed by one byte; a `.gitattributes -diff` text file edited.
 
@@ -381,7 +381,7 @@ Grep (this phase, `crates/agents`, `crates/cli/src`, `crates/core/src`, `crates/
 | O-5 | Deployment with no live session | documented step in the PR body plus defaults; no code guard | 48 |
 | O-6 | `AGENTS.md` line | remove it here, add one pointer line | 52 |
 | O-7 | Contract signature | signed with the first PR that wires the ids | 52 |
-| O-8 | `CANON` lacks `--binary`/`--full-index`, so a binary change would not move the patch (the framing's hash command had both) | fold full blob ids of binary paths into the normalised text with `rev-parse`, no `CANON` change | 32 |
+| O-8 | `canon-2` has `--full-index` but no `--binary`: the patch text alone does not carry the binary content | a binary change MUST change the patch hash: full blob ids of binary paths stay in the normalised text (`index` line or `rev-parse` blob line, T-13) | 32 |
 | O-9 | Digest content for non-sheet phases before S-A4 | `sha256(head ++ "\n" ++ docs)`, `docs` = sheet digest for `sheet`, empty otherwise; S-A4 supplies document digests | 8 |
 | O-10 | Refusal id for any event on a final record | keep `chantier_ended` (pilot) and `session_fenced` (session) rather than `phase_transition_refused` | 11, 16 |
 | O-11 | Patch of a merged PR (merge-base is the head itself after merge) | base = the target tip before the merge (first parent or snapshot base sha), head = snapshot head; if unknown, `outside_cycle` | 27 |
@@ -437,7 +437,7 @@ Every AC of `01_story.md` is covered: AC-1 (1, 2, 3, 5, 22, 24), AC-2 (6, 7, 8, 
 
 ## Amended after DA (`05_da_review.md`, all 16 accepted)
 
-- RG-208-4/9: the event key is `<rev>:<option>:<sha8 payload>`; same rev and option with another payload is `rev_stale` (O-4). Contract amendment, the pilot signs.
+- RG-208-4/9: the event key is `<rev>:<option>:<full sha256 payload>` (8 hex for display only); same rev and option with another payload is `rev_stale` (O-4). Contract amendment, the pilot signs.
 - RG-208-8/48: an empty stored digest is computed lazily, not refused (O-5).
 - RG-208-29/37: `CANON` is amended in ST-199's contract (`-O/dev/null`, env scrub of `GIT_DIFF_OPTS`, `GIT_CONFIG_COUNT/KEY/VALUE`, `GIT_CONFIG_PARAMETERS`, `GIT_DIR` family): mandatory stop 1; hostile cases add `orderFile` and `GIT_CONFIG_COUNT` (O-2).
 - RG-208-30: patch identity is over bytes (no lossy UTF-8, no `lines()`); mode, empty-file, no-newline, CRLF and non-UTF-8 cases (O-3).
@@ -451,5 +451,5 @@ Every AC of `01_story.md` is covered: AC-1 (1, 2, 3, 5, 22, 24), AC-2 (6, 7, 8, 
 - RG-208-29/37 new refusals, same spelling as the contract, carried by the S-A1 ids: `unsafe_attributes` (non-empty or unverifiable `info/attributes` of the common git directory), `git_unsupported` (git below 2.45.0 or unparseable; the diagnostic names binary and version), `canon_failed` (non-zero exit, e.g. a missing object under `--no-lazy-fetch`; no implicit fetch). At submit they are `precheck_failed`; at the gate, `close_merged` and `end_run`, `patch_unreadable`. Never "unchanged".
 - RG-208-37 hostile cases: one test per hole of the amendment (submodule variants, `core.bigFileThreshold`, worktree/index attributes, `core.attributesFile`/XDG, `info/attributes` refusal, `diff.orderFile`, `diff.renameLimit` with 3 inexact renames, partial clone, replace refs, `core.abbrev`, `GIT_DIFF_OPTS`), on the base-move diff and byte for byte against a clean repository; hole 6 by hand. Needs git >= 2.45.0 (open decision 9 of the plan).
 - RG-208-39: unchanged in intent; adds a hidden submodule bump to a Full path (under `ignore = all` settings) and the pure Gen to Full rename with no hunk; `added_lines` is still decided per call site, not replaced by `CANON`.
-- RG-208-32/33: `--full-index` keeps a binary section's `index` line (full blob ids); the `rev-parse` blob lines may become unnecessary (T-13 decides by test).
+- RG-208-32/33: `--full-index` gives a binary section an `index` line with full blob ids; T-13 keeps those ids in the text (that line, or `rev-parse` blob lines), so a binary change always moves the hash.
 - A1 pins `-O/dev/null`, `--full-index`, `--submodule=short`, `--ignore-submodules=none`: the spec's `git diff` text assumptions about `index` lines (dropped from the normalised text of text sections) still hold.

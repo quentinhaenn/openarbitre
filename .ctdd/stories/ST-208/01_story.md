@@ -79,7 +79,7 @@ T-1 attempt, `rev`, entries and pure guards in `CH` (red tests: stale `rev`, `am
 ## Dependencies
 
 - **K0.1 / ST-199** (`line_map`, `CANON`, fixture `F-AB04`): must be merged on `main` before S-A1 starts (`execution.md`). A gap in the contract is an A x B amendment with the pilot's signature, not a local patch.
-- **K0.3 / ST-201 `F-ATLAS`** and **K0.4 / ST-202 `F-STORE`**: fixtures, used as published on their branches until merged: PR #33 (one and two hunks, `h2_moved`), `s1.h1`/`s1.h2`, `main_head` for AB-02, AB-04, S1-V8; the store profiles `s1`, `s2`, `s4` and the fault-injecting launcher for scenarios 6, 13, 17 and S4-V12. F-STORE lists `attempt` as unmapped today: S-A1 maps it.
+- **K0.3 / ST-201 `F-ATLAS`** and **K0.4 / ST-202 `F-STORE`**: fixtures, now merged on `main` (`crates/agents/tests/common/atlas.rs` and `fixtures/mvp/atlas`; `crates/agents/tests/common/mvp_fault_launcher.rs`, `crates/cli/tests/support/mvp_store_snapshot.rs` and `fixtures/mvp/store`): PR #33 (one and two hunks, `h2_moved`), `s1.h1`/`s1.h2`, `main_head` for AB-02, AB-04, S1-V8; the store profiles `s1`, `s2`, `s4` and the fault-injecting launcher for scenarios 6, 13, 17 and S4-V12. F-STORE lists `attempt` as unmapped today: S-A1 maps it.
 - Order: `agents_chantier.rs` is shared with S-A2..S-A6; S-A1 merges first. S-A5 PR 1 runs beside it.
 
 ## Risks
@@ -89,7 +89,7 @@ T-1 attempt, `rev`, entries and pure guards in `CH` (red tests: stale `rev`, `am
 - **Deployment race**: a live session at deploy time would be launched twice; mitigated by a stated deployment step and AC-22 (see question 5).
 - **Size L with shared files**: `agents_chantier.rs` conflicts with later stories; mitigated by merging first and a possible two-PR split.
 - **Git configuration drift**: hostile configs are the point of AC-14; a missed pin is silent drift in patch identity (the verdict would not be stable across machines).
-- **Fixtures not merged**: F-ATLAS and F-STORE on branches may move; tests pin their SHAs from `expected.json`.
+- **Fixtures merged**: F-ATLAS and F-STORE are on `main`; tests read heads from `atlas::generate` and the `expected.json` files.
 
 ## Open questions for the pilot
 

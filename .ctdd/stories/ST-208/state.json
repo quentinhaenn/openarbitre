@@ -3,7 +3,7 @@
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing A (cycle/05-breakdown.md S-A1), pilot decisions PD-1..PD-4 (2026-12-20)",
   "cycle": "full",
-  "current_phase": 5,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
@@ -22,10 +22,10 @@
       "file": ".ctdd/stories/ST-208/05_da_review.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "validated",
       "file": ".ctdd/stories/ST-208/04_plan.md",
       "zones": ".ctdd/stories/ST-208/zones.toml",
-      "note": "two PRs: PR 1 T-1..T-9 and T-21; PR 2 T-10..T-20 (T-17 split a/b); DA folded, 16/16 accepted; amended for canon-2 (ST-199 A1 signed and merged: stop 1 lifted; PR 2 starts after ST-206 B.1 CANON_ARGS is merged); mandatory stop 2 = payload-digest event key"
+      "note": "wave 1 validated 2026-12-20, delegation for both PRs. two PRs: PR 1 T-1..T-9 and T-21; PR 2 T-10..T-20 (T-17 split a/b); DA folded, 16/16 accepted; amended for canon-2 (ST-199 A1 signed and merged: stop 1 lifted; PR 2 starts after ST-206 B.1 CANON_ARGS is merged); mandatory stop 2 = payload-digest event key; amendments: binary change must change the patch hash (T-13 full blob ids), full payload hash in the event key (8 hex display only), s4 has s-7 active on a2 (no-session variant via T-21 follow-up), outside_cycle after prs.merge gate failure, gesture merges pinned, prs.merge gap until B.3, PR locator bound, floor_git fails with diagnostic; PR 2 starts after B.1 merges (CANON_ARGS announced by the orchestrator); stops kept: T-9, T-20 signatures, T-18 merge gate, T-16 zone-check list, usual mandatory stops"
     },
     "6_skeleton": {
       "status": "pending"
