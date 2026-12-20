@@ -882,6 +882,7 @@ impl<R: anvil_core::Repo> Agents<R> {
 
     /// The machine's launch (ST-76 RG-76-3): the same path and gate as `session start`, in the
     /// work item's `role`, the copy at the stored commit `base` (empty: the repository head).
+    #[allow(clippy::too_many_arguments)] // ponytail: group role, base, prompt into `Launch` when S-A2 reshapes the driver
     pub(super) async fn launch_machine<S: Store>(
         &self,
         name: &str,

@@ -2326,10 +2326,13 @@ fn zone_exists_only_from_the_validated_sheet() {
         let f = fx_builtin(&format!("route-zone-{tag}"));
         f.coded(zones, false, false, &ROOT_FILES);
         let ctx = f.ctx(None);
-        let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur", None))
-            .unwrap()
-            .unwrap()
-            .route;
+        let route = block_on(
+            f.agents
+                .launch_gate(&ctx, "st-9", &f.root(), "codeur", None),
+        )
+        .unwrap()
+        .unwrap()
+        .route;
         assert_eq!(route.zone, Some(want), "{tag}");
     }
 }
@@ -2355,10 +2358,13 @@ fn has_skeleton_follows_the_lock_at_the_validated_skeleton_base() {
         let f = fx_builtin(&format!("route-lock-{full}-{lock}"));
         f.coded(GEN_X, full, lock, &ROOT_FILES);
         let ctx = f.ctx(None);
-        let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur", None))
-            .unwrap()
-            .unwrap()
-            .route;
+        let route = block_on(
+            f.agents
+                .launch_gate(&ctx, "st-9", &f.root(), "codeur", None),
+        )
+        .unwrap()
+        .unwrap()
+        .route;
         assert_eq!(route.has_skeleton, want, "full {full} lock {lock}");
     }
 }
@@ -2369,10 +2375,13 @@ fn route_counts_failed_passes_over_the_work_item() {
     f.coded(GEN_X, true, true, &ROOT_FILES);
     f.fail(1, 2);
     let ctx = f.ctx(None);
-    let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur", None))
-        .unwrap()
-        .unwrap()
-        .route;
+    let route = block_on(
+        f.agents
+            .launch_gate(&ctx, "st-9", &f.root(), "codeur", None),
+    )
+    .unwrap()
+    .unwrap()
+    .route;
     assert_eq!(route.failed_passes, 3);
 }
 
@@ -2392,10 +2401,13 @@ fn a_caller_in_another_crate_gives_fan_in_one() {
     let g = fx_builtin("route-fanin-0");
     g.coded(GEN_X, true, true, &ROOT_FILES);
     let ctx = g.ctx(None);
-    let route = block_on(g.agents.launch_gate(&ctx, "st-9", &g.root(), "codeur", None))
-        .unwrap()
-        .unwrap()
-        .route;
+    let route = block_on(
+        g.agents
+            .launch_gate(&ctx, "st-9", &g.root(), "codeur", None),
+    )
+    .unwrap()
+    .unwrap()
+    .route;
     assert_eq!(route.fan_in, Some(0));
 }
 

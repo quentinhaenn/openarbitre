@@ -295,14 +295,11 @@ proptest! {
     fn rev_only_grows_and_no_entry_is_rewritten(ops in proptest::collection::vec(op(), 0..14)) {
         let mut c = in_progress();
         for o in &ops {
-            match run(&c, o) {
-                Ok(Some(n)) => {
-                    prop_assert!(n.history.len() >= c.history.len());
-                    prop_assert!(n.rev() >= c.rev());
-                    prop_assert_eq!(&n.history[..c.history.len()], &c.history[..]);
-                    c = n;
-                }
-                Ok(None) | Err(_) => {}
+            if let Ok(Some(n)) = run(&c, o) {
+                prop_assert!(n.history.len() >= c.history.len());
+                prop_assert!(n.rev() >= c.rev());
+                prop_assert_eq!(&n.history[..c.history.len()], &c.history[..]);
+                c = n;
             }
         }
         prop_assert_eq!(c.rev(), c.history.len() as u64);

@@ -45,7 +45,7 @@ pub fn cell(_at: At, _k: Kind) -> Cell {
 }
 
 /// The 4 x 10 triples, in row-major order.
-#[allow(unreachable_code)]
+#[allow(unreachable_code, clippy::diverging_sub_expression)]
 pub fn all() -> impl Iterator<Item = (At, Kind, Cell)> {
     let rows: std::vec::IntoIter<(At, Kind, Cell)> = todo!("ST-208 T-1");
     rows

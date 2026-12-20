@@ -79,6 +79,9 @@ pub(crate) use setup::with_declared;
 
 pub(crate) use exec::{ENVELOPE, envelope};
 
+#[cfg(test)]
+type Seam = Box<dyn FnMut(&str)>;
+
 /// `R` is the git adapter, injected by `modules.rs`.
 pub struct Agents<R> {
     repo: R,
@@ -90,7 +93,7 @@ pub struct Agents<R> {
     /// Test seam (ST-208 T-5, T-6): called with a label at the two points where a competing
     /// event may land, so a test orders it without threads.
     #[cfg(test)]
-    seam: std::cell::RefCell<Option<Box<dyn FnMut(&str)>>>,
+    seam: std::cell::RefCell<Option<Seam>>,
 }
 
 impl<R> Agents<R> {

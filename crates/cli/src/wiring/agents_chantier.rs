@@ -5,8 +5,8 @@
 use std::path::Path;
 
 use anvil_agents::chantier::{
-    Alert, Chantier, Cite, Confirm, Spec, State as Phase, Step, builtin_full, decode_specs, encode_specs,
-    validate_cycle,
+    Alert, Chantier, Cite, Confirm, Spec, State as Phase, Step, builtin_full, decode_specs,
+    encode_specs, validate_cycle,
 };
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::key::{self, id};
@@ -2216,3 +2216,7 @@ fn law_findings(
 #[cfg(test)]
 #[path = "agents_chantier_tests.rs"]
 pub(super) mod tests;
+
+#[cfg(test)]
+#[path = "agents_bound_tests.rs"]
+mod bound_tests;

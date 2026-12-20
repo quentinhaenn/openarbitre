@@ -1,0 +1,738 @@
+//! ST-208 T-5, T-6: the pilot routes with `rev` and `digest`, replay, the two-step submit, the
+//! fence, the closing push and `launch_gate` by attempt, on F-STORE profiles and hand-built
+//! records (RG-208-6..26, 48, 49). Seams, not threads, order competing events. Red until phase 7.
+
+use std::rc::Rc;
+
+use anvil_agents::chantier::{Actor, Chantier, Cite, CiteTarget, Entry, Side};
+use sha2::{Digest, Sha256};
+
+use super::super::end::{Closed, close_merged};
+use super::tests::{Fx, fx, fx_builtin, one_named, refused, val};
+use super::*;
+use crate::store::block_on;
+
+#[path = "../../tests/support/mvp_store_snapshot.rs"]
+mod snapshot;
+
+// ---- helpers ----
+
+/// `fx` with the repository `/r` known to the simulated Git, so a launch can copy it.
+fn world(tag: &str) -> Fx {
+    let f = fx(tag);
+    f.agents.repo.add("/r", "main", "h0");
+    f
+}
+
+fn world_builtin(tag: &str) -> Fx {
+    let f = fx_builtin(tag);
+    f.agents.repo.add("/r", "main", "h0");
+    f
+}
+
+/// Session `id` proves itself by its token: a call as that session passes `caller`. The token
+/// goes in the process environment: this suite runs under nextest (one process per test).
+fn prove(f: &Fx, id: &str) {
+    let token = "bound-token";
+    f.put_field(
+        "session",
+        id,
+        "digest",
+        &super::session::token_digest(token),
+    );
+    unsafe { std::env::set_var("ANVIL_SESSION_TOKEN", token) };
+}
+
+/// A fixture whose registry owns the F-STORE repository, with the profile planted.
+fn planted(tag: &str, profile: &str) -> Fx {
+    let mut f = fx_builtin(tag);
+    f.projects = one_named("p", vec![snapshot::REPO.into()]).to_vec();
+    f.agents.repo.add(snapshot::REPO, "main", "h0");
+    snapshot::plant(&f.store, "p", profile);
+    snapshot::plant_sim(&f.sim, profile);
+    f
+}
+
+fn get<'a>(v: &'a Value, k: &str) -> &'a Value {
+    let Value::Object(o) = v else {
+        panic!("object: {v:?}")
+    };
+    o.get(k).unwrap_or_else(|| panic!("no `{k}` in {v:?}"))
+}
+
+fn int(v: &Value, k: &str) -> i64 {
+    match get(v, k) {
+        Value::Int(n) => *n,
+        other => panic!("{k}: {other:?}"),
+    }
+}
+
+fn text(v: &Value, k: &str) -> String {
+    match get(v, k) {
+        Value::Str(s) => s.clone(),
+        other => panic!("{k}: {other:?}"),
+    }
+}
+
+fn flag(v: &Value, k: &str) -> bool {
+    matches!(get(v, k), Value::Bool(true))
+}
+
+/// `name` with `kv` and an explicit `rev`.
+fn at_rev(f: &Fx, name: &str, kv: &[(&str, &str)], rev: i64) -> Result<Value, ActionError> {
+    let mut args = val(kv, &[]);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(rev));
+    }
+    f.run_as(None, name, args)
+}
+
+fn len(f: &Fx, c: &str) -> i64 {
+    f.get(c).history.len() as i64
+}
+
+fn lazy_digest(base: &str) -> String {
+    hex(&Sha256::digest(format!("{base}\n")))
+}
+
+/// `(session id, attempt text)` of every session record of `c`.
+fn sessions_of(f: &Fx, c: &str) -> Vec<(String, String)> {
+    let ctx = f.ctx(None);
+    let rows = block_on(ctx.store.records("session")).unwrap().unwrap();
+    let mut out: Vec<(String, String)> = rows
+        .into_iter()
+        .filter(|(_, st)| st.text("chantier").as_deref() == Some(c))
+        .map(|(id, st)| (id, st.text("attempt").unwrap_or_default()))
+        .collect();
+    out.sort();
+    out
+}
+
+fn rec(f: &Fx, id: &str) -> Rec {
+    let ctx = f.ctx(None);
+    let all = block_on(recs(&ctx.store)).unwrap().unwrap();
+    all.into_iter()
+        .find(|r| anvil_agents::key::unscope(&r.id).1 == id)
+        .unwrap_or_else(|| panic!("session {id}"))
+}
+
+fn submit(f: &Fx, id: &str, c: &str) -> Result<Value, ActionError> {
+    let by = rec(f, id);
+    let ctx = f.ctx(None);
+    block_on(f.agents.submit_by(&by, c, &ctx)).expect("ready")
+}
+
+/// Pushes queued to session `id`: their texts.
+fn pushes_to(f: &Fx, id: &str) -> Vec<String> {
+    let ctx = f.ctx(None);
+    let rows = block_on(ctx.store.records("push")).unwrap().unwrap();
+    let to = |st: &anvil_core::RecordState| st.text("session").unwrap_or_default();
+    rows.into_iter()
+        .filter(|(_, st)| anvil_agents::key::unscope(&to(st)).1 == id || to(st) == id)
+        .map(|(_, st)| st.text("text").unwrap_or_default())
+        .collect()
+}
+
+/// A work item `c` of the legacy cycle with `n` phases validated and the next one handed over
+/// (`to_validate`), history length returned.
+fn handed(f: &Fx, c: &str, n: usize) -> i64 {
+    f.up_to(c, n);
+    let role = f.get(c).phases[n].roles[0].clone();
+    f.hand_over(c, &role);
+    len(f, c)
+}
+
+fn entry_of(kind: &str, phase: &str, by: &str, actor: Actor) -> Entry {
+    Entry {
+        at: 9,
+        kind: kind.into(),
+        phase: phase.into(),
+        by: by.into(),
+        actor,
+        ..Entry::default()
+    }
+}
+
+fn data_of(e: &ActionError) -> &Value {
+    e.data().expect("error data")
+}
+
+// ---- T-5: pilot routes ----
+
+#[test]
+fn double_validate_gives_one_entry_and_one_launch() {
+    let f = world("bound-double");
+    let rev = handed(&f, "c", 1);
+    let d = lazy_digest("");
+    let kv = [
+        ("chantier", "c"),
+        ("option", "validate"),
+        ("digest", d.as_str()),
+    ];
+    let first = at_rev(&f, DECIDE, &kv, rev).expect("accepted");
+    assert!(!flag(&first, "already"));
+    assert_eq!(int(&first, "rev"), rev + 1);
+    assert_eq!(len(&f, "c"), rev + 1);
+    assert_eq!(sessions_of(&f, "c").len(), 1, "one launch");
+    let again = at_rev(&f, DECIDE, &kv, rev).expect("a replay is not an error");
+    assert!(flag(&again, "already"));
+    assert_eq!(int(&again, "rev"), rev + 1, "position of the keyed entry");
+    assert_eq!(len(&f, "c"), rev + 1, "no second entry");
+    assert_eq!(sessions_of(&f, "c").len(), 1, "no second launch");
+    assert_eq!(f.get("c").history.last().unwrap().kind, "validated");
+}
+
+#[test]
+fn stale_rev_via_the_route_returns_current_state() {
+    let f = planted("bound-stale", "s2");
+    assert_eq!(len(&f, "at-10"), 7);
+    for stale in [6, 0] {
+        let kv = [("chantier", "at-10"), ("phase", "code"), ("project", "p")];
+        let e = at_rev(&f, REOPEN, &kv, stale).expect_err("stale");
+        assert_eq!(e.id(), "rev_stale", "rev {stale}");
+        assert_eq!(int(data_of(&e), "rev"), 7);
+        assert_eq!(text(get(data_of(&e), "state"), "current"), "code");
+    }
+    assert_eq!(len(&f, "at-10"), 7, "nothing written");
+}
+
+#[test]
+fn validate_with_old_digest_is_gesture_changed() {
+    let f = world("bound-digest");
+    let rev = handed(&f, "c", 1);
+    let mut rec = f.get("c");
+    rec.history.last_mut().unwrap().digest = "d-new".into();
+    f.put("c", &rec);
+    let kv = [
+        ("chantier", "c"),
+        ("option", "validate"),
+        ("digest", "d-old"),
+    ];
+    let e = at_rev(&f, DECIDE, &kv, rev).expect_err("changed");
+    assert_eq!(e.id(), "gesture_changed");
+    assert!(
+        e.message().contains("gesture_changed): digest"),
+        "{}",
+        e.message()
+    );
+    assert_eq!(len(&f, "c"), rev);
+    let kv = [
+        ("chantier", "c"),
+        ("option", "validate"),
+        ("digest", "d-new"),
+    ];
+    assert!(at_rev(&f, DECIDE, &kv, rev).is_ok());
+}
+
+#[test]
+fn session_end_is_not_pilot_action_and_writes_nothing() {
+    let f = world("bound-end");
+    f.open("c", "story-writer").unwrap();
+    f.session("s-1", "c", "story-writer");
+    prove(&f, "s-1");
+    let before = f.get("c");
+    let mut args = val(&[("chantier", "c")], &[]);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(1));
+    }
+    let r = f.run_as(Some("s-1"), "agents.chantier.end", args);
+    assert_eq!(refused(r), "not_pilot_action");
+    assert_eq!(f.get("c"), before);
+}
+
+/// `c`, every phase validated by sessions `s-0`, the last submit by `last`, branch `an/c/s-1`.
+fn merged_ready(f: &Fx, c: &str) {
+    f.open(c, "story-writer").unwrap();
+    let mut rec = f.get(c);
+    for i in 0..6 {
+        let role = rec.phases[rec.current().unwrap()].roles[0].clone();
+        let by = if i == 5 { "s-1" } else { "s-0" };
+        rec = rec.submit(&role, by, 1).unwrap().next;
+        rec = rec.decide("validate", 1).unwrap().next;
+    }
+    f.put(c, &rec);
+    f.session("s-1", c, "codeur");
+    f.put_field("session", "s-1", "branch", &format!("an/{c}/s-1"));
+}
+
+#[test]
+fn reconciler_end_needs_no_rev() {
+    let f = world("bound-reconciler");
+    merged_ready(&f, "c");
+    let ctx = f.ctx(None);
+    let closed = block_on(close_merged(&ctx, &f.dir, "an/c/s-1")).expect("ready");
+    assert_eq!(closed, Closed::Ended("c".into()));
+    let last = f.get("c").history.last().unwrap().clone();
+    assert_eq!(last.kind, "ended");
+    assert_eq!((last.actor, last.by.as_str()), (Actor::System, "system"));
+    assert_eq!(last.event, "", "the system keeps no key");
+}
+
+#[test]
+fn show_returns_rev_attempt_digest() {
+    let f = world("bound-show");
+    let rev = handed(&f, "c", 1);
+    let shown = f.run(SHOW, &[("chantier", "c")], &[]).unwrap();
+    assert_eq!(int(&shown, "rev"), rev);
+    assert_eq!(rev, 4);
+    assert_eq!(
+        int(&shown, "attempt"),
+        3,
+        "created, submitted, validated: attempt 3"
+    );
+    assert_eq!(text(&shown, "digest"), lazy_digest(""));
+    let listed = f.run(LIST, &[], &[]).unwrap();
+    let Value::List(rows) = get(&listed, "chantiers") else {
+        panic!()
+    };
+    let row = rows.iter().find(|r| text(r, "chantier") == "c").unwrap();
+    assert_eq!(int(row, "rev"), 4);
+}
+
+#[test]
+fn s1_item_without_stored_digest_validates_with_the_lazy_digest() {
+    // at-12 holds `[created, submitted]`, the submitted entry with no digest (old shape). Its
+    // sheet is not a story sheet, so the pilot reads the lazy digest through `show`.
+    let f = planted("bound-s1", "s1");
+    let shown = f
+        .run(SHOW, &[("chantier", "at-12"), ("project", "p")], &[])
+        .unwrap();
+    assert_eq!((int(&shown, "rev"), int(&shown, "attempt")), (2, 1));
+    let d = text(&shown, "digest");
+    assert_eq!(d.len(), 64, "{d}");
+    assert!(d.bytes().all(|b| b.is_ascii_hexdigit()), "{d}");
+    assert_eq!(
+        d,
+        lazy_digest(""),
+        "old entries hold the submitted head in `base`"
+    );
+}
+
+#[test]
+fn pilot_review_change_takes_rev_and_appends_an_entry() {
+    let f = world("bound-review");
+    f.open("c", "story-writer").unwrap();
+    let kv = |l| [("chantier", "c"), ("locator", l)];
+    at_rev(&f, REVIEW, &kv("acme/app#7"), 1).expect("accepted");
+    let last = f.get("c").history.last().unwrap().clone();
+    assert_eq!(f.get("c").history.len(), 2);
+    assert_eq!(
+        (last.kind.as_str(), last.by.as_str(), last.actor),
+        ("reviewed", "pilot", Actor::Pilot)
+    );
+    assert!(last.event.starts_with("1:review:"), "{}", last.event);
+    let e = at_rev(&f, REVIEW, &kv("acme/app#8"), 1).expect_err("stale");
+    assert_eq!(e.id(), "rev_stale");
+    assert_eq!(f.get("c").review, "acme/app#7");
+}
+
+#[test]
+fn session_first_review_goes_through_session_fence() {
+    let f = world("bound-review-fence");
+    f.open("c", "story-writer").unwrap();
+    f.session("s-1", "c", "story-writer");
+    prove(&f, "s-1");
+    let kv = [("chantier", "c"), ("locator", "acme/app#7")];
+    let r = f.run_as(Some("s-1"), REVIEW, val(&kv, &[]));
+    assert_eq!(
+        refused(r),
+        "session_fenced",
+        "a session without an attempt holds none"
+    );
+    assert_eq!(f.get("c").review, "");
+}
+
+#[test]
+fn amend_fences_old_sessions_and_launches_once() {
+    let f = world("bound-amend");
+    f.up_to("c", 3);
+    assert_eq!(len(&f, "c"), 7);
+    f.session("s3", "c", "devil-advocate");
+    f.put_field("session", "s3", "attempt", "7");
+    let list: &[&str] = &["da=devil-advocate", "code=skeleton,codeur"];
+    let mut args = val(&[("chantier", "c")], &[("phase", list)]);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(7));
+    }
+    f.run_as(None, AMEND, args).expect("accepted");
+    assert_eq!(f.get("c").history.last().unwrap().kind, "amended");
+    let shown = f.run(SHOW, &[("chantier", "c")], &[]).unwrap();
+    assert_eq!(int(&shown, "attempt"), 8);
+    let mine = sessions_of(&f, "c");
+    assert_eq!(
+        mine.iter().filter(|(_, a)| a == "8").count(),
+        1,
+        "one launch: {mine:?}"
+    );
+    assert_eq!(
+        mine.iter().filter(|(_, a)| a == "7").count(),
+        1,
+        "s3 is untouched"
+    );
+    assert_eq!(refused(submit(&f, "s3", "c")), "session_fenced");
+}
+
+#[test]
+fn reconciler_moved_item_then_pilot_resume_is_rev_stale_with_state() {
+    let f = planted("bound-s4v12", "s4");
+    let mut rec = f.get("at-10");
+    assert_eq!(rec.history.len(), 7);
+    rec.phases[3].state = anvil_agents::chantier::State::Validated;
+    rec.phases[4].state = anvil_agents::chantier::State::InProgress;
+    rec.history
+        .push(entry_of("validated", "code", "system", Actor::System));
+    f.put("at-10", &rec);
+    let kv = [
+        ("chantier", "at-10"),
+        ("option", "resume"),
+        ("project", "p"),
+    ];
+    let e = at_rev(&f, DECIDE, &kv, 7).expect_err("the item moved");
+    assert_eq!(e.id(), "rev_stale");
+    assert_eq!(int(data_of(&e), "rev"), 8);
+    assert_eq!(text(get(data_of(&e), "state"), "current"), "review");
+}
+
+fn cite_value(pr: &str) -> Value {
+    object([
+        ("pr", Value::Str(pr.into())),
+        ("head", Value::Str("H1".into())),
+        ("path", Value::Str("src/share.rs".into())),
+        ("side", Value::Str("head".into())),
+        (
+            "lines",
+            object([("start", Value::Int(40)), ("end", Value::Int(44))]),
+        ),
+    ])
+}
+
+#[test]
+fn reopen_code_with_citation_starts_new_attempt_against_h1() {
+    let f = planted("bound-s2v13", "s2");
+    let kv = [
+        ("chantier", "at-10"),
+        ("locator", "acme/app#33"),
+        ("project", "p"),
+    ];
+    f.run(REVIEW, &kv, &[]).expect("the pilot gives the review");
+    let rev = len(&f, "at-10");
+    let mut args = val(
+        &[("chantier", "at-10"), ("phase", "code"), ("project", "p")],
+        &[],
+    );
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(rev));
+        o.insert("cites".into(), Value::List(vec![cite_value("acme/app#33")]));
+    }
+    f.run_as(None, REOPEN, args).expect("accepted");
+    let last = f.get("at-10").history.last().unwrap().clone();
+    assert_eq!(
+        (last.kind.as_str(), last.phase.as_str()),
+        ("reopened", "code")
+    );
+    assert_eq!(
+        last.attempt as i64,
+        rev + 1,
+        "a new attempt starts at the entry"
+    );
+    assert!(
+        last.event.starts_with(&format!("{rev}:reopen-code:")),
+        "{}",
+        last.event
+    );
+    let want = Cite {
+        pr: "acme/app#33".into(),
+        target: CiteTarget::Lines {
+            head: "H1".into(),
+            path: "src/share.rs".into(),
+            side: Side::Head,
+            start: 40,
+            end: 44,
+        },
+    };
+    assert_eq!(last.cites, vec![want]);
+    let shown = f
+        .run(SHOW, &[("chantier", "at-10"), ("project", "p")], &[])
+        .unwrap();
+    assert_eq!(int(&shown, "attempt"), rev + 1);
+}
+
+#[test]
+fn released_session_submit_is_session_fenced_s1_v14() {
+    let f = planted("bound-s1v14", "s1");
+    f.put_field("session", "s-9", "released", "1");
+    // fenced before the table speaks: the sheet is to_validate, a plain refusal would be
+    // phase_transition_refused
+    assert_eq!(refused(submit(&f, "s-9", "at-12")), "session_fenced");
+    assert_eq!(len(&f, "at-12"), 2);
+}
+
+// ---- T-5: deterministic concurrency (seam, no threads) ----
+
+#[test]
+fn a_competing_validate_before_the_read_gives_already_or_rev_stale() {
+    let f = Rc::new(world("bound-seam"));
+    let rev = handed(&f, "c", 1);
+    let d = lazy_digest("");
+    let g = f.clone();
+    let done = Rc::new(std::cell::Cell::new(false));
+    let flag_done = done.clone();
+    f.agents.set_seam(move |at| {
+        if at == "locked" && !flag_done.replace(true) {
+            // the competing tab wrote its validate before this request read the record
+            let rec = g.get("c").decide("validate", 9).unwrap().next;
+            g.put("c", &rec);
+        }
+    });
+    let kv = [
+        ("chantier", "c"),
+        ("option", "validate"),
+        ("digest", d.as_str()),
+    ];
+    let e = at_rev(&f, DECIDE, &kv, rev).expect_err("the item moved under the request");
+    assert_eq!(e.id(), "rev_stale");
+    assert_eq!(int(data_of(&e), "rev"), rev + 1);
+    assert_eq!(len(&f, "c"), rev + 1, "only the competing entry");
+}
+
+// ---- T-6: session side ----
+
+#[test]
+fn attempt_1_session_submit_after_resume_is_session_fenced() {
+    let f = world("bound-fence");
+    f.open("c", "story-writer").unwrap();
+    f.session("s-1", "c", "story-writer");
+    f.put_field("session", "s-1", "attempt", "1");
+    submit(&f, "s-1", "c").expect("the current attempt hands over");
+    assert_eq!(len(&f, "c"), 2);
+    let kv = [("chantier", "c"), ("option", "resume")];
+    at_rev(&f, DECIDE, &kv, 2).expect("resume");
+    assert_eq!(f.get("c").history.last().unwrap().kind, "resumed");
+    let pushes = pushes_to(&f, "s-1").len();
+    assert_eq!(refused(submit(&f, "s-1", "c")), "session_fenced");
+    assert_eq!(len(&f, "c"), 3, "no entry");
+    assert_eq!(pushes_to(&f, "s-1").len(), pushes, "no push");
+}
+
+#[test]
+fn second_launch_of_same_attempt_is_the_same_launch() {
+    let f = world_builtin("bound-same-launch");
+    f.open("c", "planner").unwrap();
+    let ctx = f.ctx(None);
+    let go = || {
+        block_on(
+            f.agents
+                .launch_machine("c", "/r", "planner", "", "go", Some(1), &ctx),
+        )
+    };
+    go().expect("ready").expect("first launch");
+    assert_eq!(
+        sessions_of(&f, "c")
+            .iter()
+            .map(|s| s.1.as_str())
+            .collect::<Vec<_>>(),
+        ["1"]
+    );
+    let e = go().expect("ready").expect_err("same attempt");
+    assert_eq!(e.id(), "launch_exists");
+    assert_eq!(e.message(), "attempt 1 of c already has a session");
+}
+
+#[test]
+fn resume_then_reopen_sheet_before_driver_gives_only_the_sheet_launch() {
+    let f = world_builtin("bound-ac9");
+    f.open("c", "planner").unwrap();
+    f.hand_over("c", "planner");
+    let ctx = f.ctx(None);
+    let ask = Ask {
+        option: "resume".into(),
+        note: String::new(),
+        project: String::new(),
+        digest: String::new(),
+        cycle: String::new(),
+        size: String::new(),
+        extend_cap: false,
+        rev: 2,
+        cites: Vec::new(),
+    };
+    let (_, n1, repo) = block_on(f.agents.decide_write("c", &ask, &ctx))
+        .unwrap()
+        .unwrap();
+    assert_eq!(n1.history.len(), 3);
+    let n2 = block_on(
+        f.agents
+            .transition(&ctx, "c", "", |r, now| r.reopen("sheet", now)),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(n2.history.len(), 4);
+    let drive = |next: &Chantier| {
+        let mut out = moved("c", next);
+        block_on(f.agents.launch_next(&ctx, "c", &repo, next, &mut out)).unwrap();
+        (text(&out, "launched"), text(&out, "launch_refused"))
+    };
+    let (launched, refused) = drive(&n1);
+    assert_eq!(
+        (launched.as_str(), refused.as_str()),
+        ("", ""),
+        "superseded: nothing to do"
+    );
+    assert!(sessions_of(&f, "c").is_empty());
+    let (launched, _) = drive(&n2);
+    assert!(!launched.is_empty(), "the sheet launch");
+    let (launched, refused) = drive(&n2);
+    assert_eq!(
+        (launched.as_str(), refused.as_str()),
+        ("", ""),
+        "the same launch is no new one"
+    );
+    let mine = sessions_of(&f, "c");
+    assert_eq!(mine.iter().map(|s| s.1.as_str()).collect::<Vec<_>>(), ["4"]);
+}
+
+#[test]
+fn reopen_between_precheck_and_transition_is_phase_changed() {
+    let f = Rc::new(world_builtin("bound-gap"));
+    f.open("c", "planner").unwrap();
+    f.session("s-1", "c", "planner");
+    f.put_field("session", "s-1", "attempt", "1");
+    let g = f.clone();
+    f.agents.set_seam(move |at| {
+        if at == "prechecked" {
+            // an entry that starts no attempt lands between the two steps
+            let mut rec = g.get("c");
+            rec.history
+                .push(entry_of("law_saved", "", "pilot", Actor::Pilot));
+            g.put("c", &rec);
+        }
+    });
+    let e = submit(&f, "s-1", "c").expect_err("the item moved");
+    assert_eq!(e.id(), "phase_changed");
+    assert_eq!(len(&f, "c"), 2, "no submitted entry");
+    assert!(pushes_to(&f, "s-1").is_empty(), "no push");
+}
+
+#[test]
+fn a_reopen_in_the_gap_fences_the_session_by_order() {
+    let f = Rc::new(world_builtin("bound-gap-reopen"));
+    f.open("c", "planner").unwrap();
+    f.session("s-1", "c", "planner");
+    f.put_field("session", "s-1", "attempt", "1");
+    let g = f.clone();
+    f.agents.set_seam(move |at| {
+        if at == "prechecked" {
+            let rec = g.get("c").reopen("sheet", 9).unwrap().next;
+            g.put("c", &rec);
+        }
+    });
+    assert_eq!(refused(submit(&f, "s-1", "c")), "session_fenced");
+}
+
+#[test]
+fn accepted_submit_queues_exactly_one_closing_push() {
+    let f = world_builtin("bound-push");
+    f.open("c", "planner").unwrap();
+    f.session("s-1", "c", "planner");
+    f.put_field("session", "s-1", "attempt", "1");
+    submit(&f, "s-1", "c").expect("accepted");
+    let pushes = pushes_to(&f, "s-1");
+    assert_eq!(pushes.len(), 1, "{pushes:?}");
+    assert!(pushes[0].contains("handed over; stop"), "{}", pushes[0]);
+    assert!(submit(&f, "s-1", "c").is_err(), "a second drive is refused");
+    assert_eq!(pushes_to(&f, "s-1").len(), 1);
+}
+
+#[test]
+fn refused_submit_queues_none() {
+    let f = world_builtin("bound-push-none");
+    f.open("c", "planner").unwrap();
+    f.session("s-1", "c", "planner");
+    f.put_field("session", "s-1", "attempt", "7");
+    assert_eq!(refused(submit(&f, "s-1", "c")), "session_fenced");
+    assert!(pushes_to(&f, "s-1").is_empty());
+    assert_eq!(len(&f, "c"), 1);
+}
+
+#[test]
+fn record_without_attempt_holds_no_attempt_and_is_fenced() {
+    let f = planted("bound-noattempt", "s2");
+    f.put_field("session", "s-7", "attempt", "");
+    assert_eq!(rec(&f, "s-7").attempt, None);
+    assert_eq!(refused(submit(&f, "s-7", "at-10")), "session_fenced");
+    // it does not count as holding the attempt: a launch for the current one is free
+    let ctx = f.ctx(None);
+    let gate = block_on(
+        f.agents
+            .launch_gate(&ctx, "at-10", snapshot::REPO, "codeur", Some(7)),
+    )
+    .unwrap()
+    .expect("no record holds attempt 7");
+    assert_eq!(gate.attempt, 7);
+}
+
+#[test]
+fn old_shape_records_read_with_defaults() {
+    for (profile, item, rev, attempt) in [("s2", "at-10", 7, 7), ("s4", "at-12", 1, 1)] {
+        let f = planted(&format!("bound-old-{profile}"), profile);
+        let who = if item == "at-10" { "s-7" } else { "s-9" };
+        f.put_field("session", who, "attempt", "");
+        assert_eq!(rec(&f, who).attempt, None, "{profile}");
+        let shown = f
+            .run(SHOW, &[("chantier", item), ("project", "p")], &[])
+            .unwrap();
+        assert_eq!(
+            (int(&shown, "rev"), int(&shown, "attempt")),
+            (rev, attempt),
+            "{profile}"
+        );
+        let Value::List(h) = get(&shown, "history") else {
+            panic!()
+        };
+        assert_eq!(text(&h[0], "kind"), "created");
+    }
+}
+
+#[test]
+fn launch_gate_by_attempt_refuses_a_superseded_driver() {
+    let f = planted("bound-gate-old", "s4");
+    let ctx = f.ctx(None);
+    let gate = |n| {
+        block_on(
+            f.agents
+                .launch_gate(&ctx, "at-10", snapshot::REPO, "codeur", n),
+        )
+    };
+    let e = gate(Some(5)).unwrap().err().expect("superseded");
+    assert_eq!(e.id(), "phase_changed");
+    assert!(e.message().contains("attempt"), "{}", e.message());
+}
+
+#[test]
+fn launch_gate_by_attempt_sees_the_session_of_the_attempt() {
+    let f = planted("bound-gate-exists", "s4");
+    let ctx = f.ctx(None);
+    for n in [Some(7), None] {
+        let r = block_on(
+            f.agents
+                .launch_gate(&ctx, "at-10", snapshot::REPO, "codeur", n),
+        );
+        let e = r.unwrap().err().expect("s-7 holds attempt 7");
+        assert_eq!(e.id(), "launch_exists", "{n:?}");
+        assert_eq!(e.message(), "attempt 7 of at-10 already has a session");
+    }
+}
+
+#[test]
+fn launch_gate_by_attempt_gives_the_attempt_when_no_record_holds_it() {
+    let f = planted("bound-gate-free", "s4");
+    f.put_field("session", "s-4", "attempt", "");
+    let ctx = f.ctx(None);
+    for n in [Some(7), None] {
+        let r = block_on(
+            f.agents
+                .launch_gate(&ctx, "at-11", snapshot::REPO, "codeur", n),
+        );
+        let gate = r.unwrap().expect("free");
+        assert_eq!(gate.attempt, 7, "{n:?}");
+    }
+}
