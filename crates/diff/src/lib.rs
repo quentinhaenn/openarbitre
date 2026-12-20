@@ -1,5 +1,6 @@
 //! `anvil diff check`: import boundaries (ST-22). Language-neutral core, one reader per language.
 
+pub mod blocks;
 pub mod bounds;
 pub mod check;
 pub mod checkout;
@@ -11,6 +12,7 @@ pub mod facts;
 pub mod hook;
 pub mod interpret;
 pub mod invariants;
+pub mod model;
 pub mod radius;
 pub mod reads;
 pub mod repo;
