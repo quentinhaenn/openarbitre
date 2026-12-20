@@ -22,7 +22,7 @@ Severity: **major** = a green result would mean less than it claims, or a pilot-
 | D-10 | major | Before S-A3 no item has `blocking`, so `orderItems` puts every item in group 3 and sorts by id: a plan waiting for the pilot (the engine already says so: `stateOf(s) === 'waiting'`) sits among idle items. | `progress.ts` `stateOf`; WK-32 as first written. |
 | D-11 | major | An orchestrator session (`orchestrates` set, no chantier) or the pilot's agent has no work item by design; the first draft filed it under "Not attached to a work item" with the reason `no work item`, which reads as an anomaly. | `orchestrator.ts` `groupSessions`; `model.ts` `Session.orchestrates`. |
 | D-12 | minor | `last_transition.at`, `since` and the `history[].at` of `show` (epoch seconds today) may arrive in two formats; comparing a string with a number sorts wrongly. | `agents_chantier.rs` history `Value::Int(e.at)`; F-04. |
-| D-13 | major | The first WK-55 would pass on a blank plan card: `canReview(s)` needs `source === 'store'`, `waiting === 'plan'`, a non-empty `decision` and no `end`; a fixture story without them draws no button. | `progress.ts` `canReview`. |
+| D-13 | major | The first WK-55 would pass on a blank plan card: `canReview(s)` needs `source === 'store'` (now `store === 2`, see the answer below), `waiting === 'plan'`, a non-empty `decision` and no `end`; a fixture story without them draws no button. | `progress.ts` `canReview`. |
 | D-14 | major | After S-A3 the same gesture would have two controls: the plan card's `Approve: next step` (a `decide` call) and the served `validate`; likewise `resume`. Two buttons for one authorization, and the card is not "served". | `Story.tsx` `PlanReview`; `04-architecture.md` §6 (`validate`, `resume`). |
 | D-15 | major | The wiring tasks assume the descriptor shape of `other_actions` (engine action name and input per verb). Nothing in A's framing fixes it: `04-architecture.md` §6 lists words ("declare ended", "stop session") and RA-C1 only types `actions`. A guess here is a contract change by accident. | RA-C1; F-03; ST-210 N-69 assumes the same shape. |
 | D-16 | major | S4 step 4 says the pilot resumes **with a note citing the rejected decision** (RA-T8). C.5 offers `resume` with a note only (A-8); the scenario's expected outcome is touched. | S4 nominal flow step 4; `08-contracts.md` A-X5. |
@@ -55,7 +55,7 @@ Every finding is accepted unless said otherwise. Amendments live in `02_specs.md
 | D-10 | Accepted. **Am-7**: a no-view item whose story is `waiting` by the engine's own word sits in group 1 with `Waiting for your decision`. |
 | D-11 | Accepted. **Am-4**: an `Orchestrators` group first; `unattached` keeps only sessions with neither work item nor `orchestrates`. |
 | D-12 | Accepted. **Am-7**: instants compare by value across ISO and epoch seconds; unparseable last. |
-| D-13 | Accepted. **Am-5**: `AT-13`'s story has `source 'store'`, `waiting 'plan'`, `decision 'dec-13'`. |
+| D-13 | Accepted. **Am-5**: `AT-13`'s story has `store 2`, `waiting 'plan'`, `decision 'dec-13'`. *Amended 2026-12-21 after S-A4: `source 'store'` becomes the integer level `store` (RG-197-24), `canReview` tests `store === 2`; the finding stands unchanged.* |
 | D-14 | Accepted. **Am-9** and **WK-58**; carried to the pilot as **A-11** (the card keeps its note field and its call; the served verb enables it, it is not drawn twice). |
 | D-15 | Accepted as the top risk R1 and open question **Q-2**; the assumption F-03 is shared with ST-210 N-69; T-15's first step reads the merged shape and a difference is stop 3. Carried as **A-10** (ask A to serve `name` and `input` per verb). |
 | D-16 | Carried to the pilot as **A-8**; the cite step of S4 step 4 is rehearsed with C.3 at R-stage and the demonstration (T-17) says so. |
@@ -213,3 +213,17 @@ A-1 to A-13 as above (A-1, A-3 and A-10 carry the amendments noted in their text
 
 14. **A-14 The frame's Talk button stays 32 px; the verbs sit in layer 1 (I-1).** The header budget (`HEADER_MAX_PX` 160) has about 8 px of slack; a 44 px Talk plus a header title that wraps breaks it. **Recommend: yes** (like A-13: Talk at 44 px and the layer links at 44 px are one follow-up `Frame.tsx` PR owned by the C.1 integrator, re-measuring the budget, sequenced with ST-205's focus-key edit). Alternative: that PR first, then Talk at 44 px in this story's WK-81.
 15. **A-15 Destructive verbs and confirmation (I-14).** `abandon`, `declare_lost`, `declare_ended` end work. **Recommend:** C shows a second act (`Confirm: <label>`) only for a verb A serves with `confirm`, and ask A to serve it; until then no client-side list (A-X1) and a refusal `confirmation_required` is shown with its words. Alternative: a fixed set of the three ids asks first in Work (a literal list, one test per member): cheap, but it is the client-side action list A-X1 forbids, so it is yours to choose.
+
+## Amendment 2026-12-21: S-A4 drops `source` and the `repo` inputs
+
+Applies ST-197 "Re-planned for the MVP (S-A4)" (T-3, T-10, RG-197-24, P-7 default (a)). Fixture-first is kept: nothing below changes a test before S-A4 lands.
+
+- **Waits on S-A4 PR 1 (T-3) and S-A1 PR 1 (`show` serves `store`)**: `progress.ts` (`Story.source` becomes `store: number`; `canReview` tests `store === 2`; `ofProject` keeps level-0 hand-run stories visible in every project, as `source === 'repo'` did, and filters the others by `repo`), `AT-*` fixtures (`store`, no `source`), Am-5, D-13.
+- **Waits on S-A4 PR 2 (T-10)**: `usePhaseReview` and `verdictInput` without `repos`; `agents.story.documents {story}`.
+- **Hand-run stories** stay readable through `repo_rows` (read-only until R6); their documents come from `repo.file`/`repo.files` (B.1, ST-206 PR 1) or fixtures.
+
+### Questions for A
+
+- **QA-1** Which four actions lose `repo`? Assumed: `agents.progress.list`, `agents.story.documents`, `agents.story.verdict`, `agents.story.verdicts` (S-A4 l.42 keeps the verdict actions otherwise).
+- **QA-2** Does `canReview` (plan review) apply to level 1 or only level 2? Assumed `store === 2` (documents and verdict digest in the store).
+- **QA-3** After `source: repo` goes, does a level-0 story still carry `repo` (for `ofProject`)? Assumed yes.
