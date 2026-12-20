@@ -2,7 +2,7 @@
 
 
 export type Obj = Record<string, unknown>
-export type Result<T = Obj> = { ok: true; data: T } | { ok: false; id: string; message: string }
+export type Result<T = Obj> = { ok: true; data: T } | { ok: false; id: string; message: string; data?: Obj }
 
 export const UNEXPECTED = 'The server answered something this page does not understand.'
 

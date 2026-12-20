@@ -182,6 +182,11 @@ export const decideInput = (chantier: string, option: string, note = '', project
   return extend && option === OPTION.changes ? { ...base, extend_cap: 'true' } : base
 }
 
+/** What the pilot reads after `rev_stale`: the rev the answer was given at and the state that moved (ST-208 RG-208-6); skeleton. */
+export const staleLine = (_data: Obj): string => {
+  throw new Error('ST-208 T-8: not implemented')
+}
+
 /** Where the note will go, said before the pilot sends it; `project` is empty for a repository in no project. */
 export const noteTarget = (project: string, hasOrchestrator: boolean): string =>
   !project

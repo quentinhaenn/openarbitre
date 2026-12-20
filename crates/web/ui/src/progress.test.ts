@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { absolute, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { parse } from './api.ts'
+import { absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -188,4 +189,19 @@ test('verdicts are listed per story and said as sent or out of date', () => {
   assert.deepEqual(toVerdicts(d, 'ST-88'), [['specs', 'approve', 'pending']])
   assert.equal(verdictLine('specs', 'approve', 'pending'), 'Sent: approved on specs. Waiting for the orchestrator to apply it.')
   assert.match(verdictLine('plan', 'changes', 'stale'), /out of date/)
+})
+
+// ST-208 T-8 (RG-208-6, 7): a stale validate is refused; the page says which state it is in now.
+test('stale_validate_is_refused_and_current_state_shown', () => {
+  const body = JSON.stringify({ ok: false, error: { id: 'rev_stale', message: 'moved', data: { rev: 7, state: { current: 'code' } } } })
+  const r = parse(body)
+  assert.equal(r.ok, false)
+  if (r.ok) return
+  assert.equal(r.id, 'rev_stale')
+  assert.deepEqual(r.data, { rev: 7, state: { current: 'code' } })
+  const line = staleLine(r.data ?? {})
+  assert.match(line, /revision 7/)
+  assert.match(line, /code/)
+  assert.match(line, /read it again/i)
+  assert.deepEqual(decideInput('c', OPTION.approve, '', '', false, 6, 'd1'), { chantier: 'c', option: 'validate', rev: 6, digest: 'd1' })
 })
