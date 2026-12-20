@@ -1,5 +1,5 @@
 {
-  "feature": "ST-197 \u2014 Work state and cycle documents in the store, no more state.json",
+  "feature": "ST-197 — Work state and cycle documents in the store, no more state.json",
   "started_at": "2026-12-13T00:00:00+00:00",
   "source": "pilot decisions D-1..D-8, component interaction pass (2026-12-12/13)",
   "cycle": "full",
@@ -41,32 +41,32 @@
   "plan": {
     "effort": "XL, 2 PRs (PR 1 L, PR 2 L to XL), Full zones (chantier, precheck, submit gate, cards); wave 2",
     "delivery": "PR 1 tasks, plan meta, lock, progress, restore drill; PR 2 documents, digests, cycle_doc_revision, cards, rules documents; both merge after S-A3, PR 2 before S-A5 PR 2",
-    "watch": "stories in flight at the cutover (RG-197-24 legacy flag); restore drill on a copy of the real store (pilot stop); cards re-accepted after each PR; docs/contract and rules documents signed; S-A1 PR 1 names (section 6)"
+    "watch": "work items in flight at the cutover (RG-197-24 integer level; count first, P-2); hand-run stories keep files (P-7); restore drill on a read-only copy (pilot stop, one go for the count then the drill); cards re-accepted after each PR; docs/contract and rules documents signed; S-A1 PR 1 names (section 6, dedd6d70); one Full-zone stop per PR; laws renumbered at restore (RG-197-28)"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "rules and task law, restore laws/task.law from 3abf5d7a (TF)",
+      "note": "rules and task law, restore laws/task.law from 3abf5d7a and renumber TR-01/INV-04/REF-04 (RG-197-28); exit compile --check zero duplicate_id (TF)",
       "pr": 1
     },
     "T-2": {
       "status": "todo",
-      "note": "records and actions, fence RG-197-19, zone, story_legacy, cards and launch lines (TF); needs S-A1 PR 1; stop Full/authorization/cards",
+      "note": "records and actions, fence re-reading the session under the lock RG-197-19, store level RG-197-24, story_legacy, pilot twins with rev RG-197-29, cards and launch lines (TF); needs S-A1 PR 1",
       "pr": 1
     },
     "T-3": {
       "status": "todo",
-      "note": "progress from the store, kind from plan zone (TF)",
+      "note": "progress from the store, kind from plan zone written at sheet submit; fixtures migrate here; repo_rows kept if P-7 (a) (TF)",
       "pr": 1
     },
     "T-4": {
       "status": "todo",
-      "note": "precheck tasks, legacy skip tasks_unchecked (TF); needs S-A1 PR 1; stop Full",
+      "note": "precheck tasks, legacy skip tasks_unchecked, precheck.rs fixtures migrate here (TF); needs S-A1 PR 1",
       "pr": 1
     },
     "T-5": {
       "status": "todo",
-      "note": "lock in the store, same apply as submitted, locked_by (TF); needs S-A1 PR 1; stop lock",
+      "note": "lock in the store as locked_by index, code submit recomputes lock from the skeleton base; fixtures migrate here (TF); needs S-A1 PR 1",
       "pr": 1
     },
     "T-6": {
@@ -76,27 +76,27 @@
     },
     "T-7": {
       "status": "todo",
-      "note": "contract, docs, fixtures to F-STORE (size L); stop docs/contract signature",
+      "note": "contract, glossary, consumer rows in contracts.md (size S, fixtures moved to T-3/T-4/T-5); stop docs/contract signature",
       "pr": 1
     },
     "T-8": {
       "status": "todo",
-      "note": "document rules, kinds sheet/da/review, restore laws/document.law (TF)",
+      "note": "document rules, kinds sheet/da/review, restore laws/document.law and renumber TR-02/INV-05/REF-05 (TF)",
       "pr": 2
     },
     "T-9": {
       "status": "todo",
-      "note": "doc actions with fence, no file kinds (TF); needs S-A1 PR 1",
+      "note": "doc actions with fence re-read under the lock, no file kinds (TF); needs S-A1 PR 1",
       "pr": 2
     },
     "T-10": {
       "status": "todo",
-      "note": "documents and verdicts from the store (TF)",
+      "note": "documents and verdicts from the store, agents_phase_docs_tests fixtures migrate here (TF)",
       "pr": 2
     },
     "T-11": {
       "status": "todo",
-      "note": "prechecks read revisions, submission binds digests, doc_changed (TF); needs S-A1 PR 1; stop Full",
+      "note": "prechecks read revisions once, submission binds digests, doc_changed (TF); needs S-A1 PR 1; stop Full",
       "pr": 2
     },
     "T-12": {
@@ -147,22 +147,22 @@
     },
     "T-20": {
       "status": "todo",
-      "note": "restore drill on a copy of the real store: PILOT STOP, only on his go",
+      "note": "step 1 count in-flight work items on a copy, then restore drill and restore rehearsal on a read-only copy of the newest .bak: PILOT STOP, only on his go",
       "pr": 1
     },
     "T-21": {
       "status": "todo",
-      "note": "cycle_doc_revision DocRef and doc_ref_exists for B (RG-197-21)",
+      "note": "cycle_doc_revision DocRef, doc_ref_exists, latest_doc_ref for B (RG-197-21); consumer rows for C.5/C.6",
       "pr": 2
     },
     "T-22": {
       "status": "todo",
-      "note": "AGENTS.md, light-cycle.md, tests-first-coder.md from the machine: PILOT SIGNATURE",
+      "note": "AGENTS.md (7 rows), light-cycle.md, tests-first-coder.md from the machine, work item and hand-run paths: PILOT SIGNATURE",
       "pr": 2
     },
     "T-23": {
       "status": "todo",
-      "note": "exit scenarios: story after the merge shows tasks and documents with no file; scenario 6 task part",
+      "note": "exit scenarios: story after the merge shows tasks and documents with no file; scenario 6 task part; Light sheet commit with a test file",
       "pr": 2
     }
   },

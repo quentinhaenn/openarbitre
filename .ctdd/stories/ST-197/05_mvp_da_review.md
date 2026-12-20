@@ -89,3 +89,33 @@ Fix: P-2 states "amends RA-K3", and `03-requirements.md` is updated in the PR. B
 - I-1 and I-2 must be resolved first. I-1 needs a pilot arbitration (P-7); I-11's count can settle I-2 and the whole legacy branch at once.
 - I-3 to I-10 are plan edits in the same pass.
 - The minors can be folded at skeleton time.
+
+## Disposition of the independent pass
+
+Folded 2026-12-21 into `01_story.md` (section "Re-planned for the MVP (S-A4)"), `state.json`, `zones.toml`. Claims were checked against the sources: `crates/ctdd/src/trace.rs` (`duplicate_id` is global; confirmed), `laws/agents.law` on `main` (`INV-01..03`, `REF-01..03`) and `3abf5d7a:laws/{task,document}.law` (`INV-01/02`, `REF-01/02` collide; `TR-01`, `TR-02` free; `cycle.law` of ST-208 uses `TR-04`), `crates/cli/src/main.rs` (`pilot_only` early exit), `AGENTS.md` l.53, `execution.md` section 2 (`state.json` per story, orchestrator rebuilds from it), ST-208 `dedd6d70` (`write_step_with` takes `extra`; `submit_by` locks after `caller`). Sources not re-read line by line (taken from the DA, to re-verify at skeleton time): `seal_skeleton` determinism from the base (I-3), `agents_progress.rs` line numbers, the `sqlite3` table names (I-11).
+
+Result: **19 accepted, 0 rejected**; 2 raise a pilot arbitration (I-1 -> P-7, I-11 -> P-2 amended) and 1 a question for A (I-12 -> Q-A6).
+
+| I-n | Disposition | Where applied or reason |
+|---|---|---|
+| I-1 | accept, **arbitrate** (new P-7) | RG-197-24 scope paragraph; P-7 default (a) keep `repo_rows` read-only for hand-run stories until R6; exit, T-3, T-22 (`execution.md` only under (b)), section 8 rows 1 and 3, section 1 exit, risks |
+| I-2 | accept, integer level | RG-197-24: `store` 0/1/2 written at creation (1 from PR 1's deploy, 2 from PR 2's); level-1 items submit the sheet from the file after PR 2; level-2 without a sheet -> `sheet_missing`. Deploying together is better only if the count is zero (I-11): then the field is dropped. Section 10 |
+| I-3 | accept | RG-197-24, RG-197-26, T-5: lock recomputed from the validated skeleton base for every item, `lock_unchecked` removed, `story_lock` only the `locked_by` index; Q-A10 for S-A5 PR 2 |
+| I-4 | accept | RG-197-19: session re-read under the lock, release-between-check-and-submit [F], no record or notification on refusal (aligned with ST-208 M-3), `release` lock to check; T-2, T-9 |
+| I-5 | accept | RG-197-28: task `TR-01/INV-04/REF-04`, document `TR-02/INV-05/REF-05`, renumbered in the restore commit; earlier references (RG-197-17, lines for AC-2, AC-3 and the task table) edited in place; T-1/T-8 exit `compile --check` |
+| I-6 | accept | Fixtures migrate in each task's red-test step (T-3, T-4, T-5, T-10); T-7 shrinks to contract and glossary (S); sections 1, 2, 5 |
+| I-7 | accept | Section 7 rewritten: store-only actions, `env -u ANVIL_SESSION`, no git on live checkouts, `sqlite3` counts on the copies, `VACUUM INTO` second backup, sim-launcher step dropped, restore rehearsal moving `-wal`/`-shm` aside, fallback touches the live `-shm`; still a pilot stop |
+| I-8 | accept | Consumer rows (C.6 via `repo.file`, C.5 without `source: repo`) in T-7, T-21, risks, `contracts.md`; new Q-A9 (A relays to C's lead before PR 2's skeleton) |
+| I-9 | accept | AGENTS.md row 7 (l.53); Light sheet precheck tested in T-23 or row 2 rewritten; role-call lines of the 2026-12-13 plan amended (no `zones` kind) |
+| I-10 | accept | RG-197-20: one read of the revisions feeds prechecks and digest; T-11 |
+| I-11 | accept, **arbitrate** (P-2 amended) | P-2 says it amends RA-K3 and `03-requirements.md` is updated in PR 1; count of in-flight work items is step 2 of section 7 and T-20's first step; zero -> legacy branch deleted and PRs deployable together |
+| I-12 | accept, **question** (Q-A6) | RG-197-23: no `zone` input; the server stores the strongest zone at sheet submit; the unsigned `zone` row is dropped from section 9 stop 4 |
+| I-13 | accept | RG-197-29: twins take `rev` (`rev_stale`); presence added to stop 2; T-2 |
+| I-14 | accept | Section 9 stop 2: one stop per PR, after the red tests of all its Full tasks |
+| I-15 | accept | RG-197-21: `latest_doc_ref`; T-21 |
+| I-16 | accept | RG-197-27: seeded `state.json` and stale `01_story.md`, the row shows the store's tasks |
+| I-17 | accept | Section 6 anchors refreshed to `dedd6d70`; Q-A3 closed |
+| I-18 | accept | Field named `store` (level), no `docs` |
+| I-19 | accept | T-1/T-8 exit `compile --check` with zero `duplicate_id` plus one tagged test per rule; section 10 |
+
+Open for the pilot: P-7 (new), P-2 (amended, decided after the count), plus the standing P-1, P-3..P-6. Open for A: Q-A6 (amended), Q-A9, Q-A10 (new); Q-A3 closed.
