@@ -184,3 +184,11 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | card digest (ST-192) | `card::digest`: FNV-1a of a card's canonical text (mode, tools, actions, rules); the pilot accepts it per project (`agents.card.accept`), the launch compares it, the session record stamps it (`card`) |
 | backup (ST-197) | `SqliteStore::backup_to` (`VACUUM INTO`), `crate::backup` (`<store>.<YYYY-MM-DD>.bak`, 7 kept), action `anvil.store.backup` |
 | close at merge (ST-197) | `close_merged` in `wiring/agents_end.rs`, run by `with_close` after `prs.merge`: ends the work item when the branch's session is the last submitter and `Chantier::gate` passes; the release stays in `agents.chantier.end` |
+
+## Bound transitions (ST-208)
+
+| Term | Code name |
+|---|---|
+| attempt | `Chantier::attempt()`: 1-based position of the latest `created`, `validated`, `resumed`, `reopened` or `amended` entry while a phase is current, 0 otherwise; derived, never stored; a session record holds the one it was launched for (`Rec.attempt`) and is fenced (`session_fenced`) when it is not current |
+| `rev` | `Chantier::rev()`: the history length; every pilot write sends the `rev` it read, a different one is `rev_stale` |
+| event key, payload digest | `<rev>:<option>:<full 64-hex SHA-256 of the payload>` in `history[].event`; the key of a replay (`already`); 8 hex characters are shown, never matched |

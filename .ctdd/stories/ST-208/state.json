@@ -33,7 +33,8 @@
       "note": "PR 1 only (T-1..T-8 red; T-9 contract and T-21 not started, PR 2 skeleton later)"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "pending",
+      "note": "PR 1 T-1..T-8 done; T-9 awaiting pilot signature"
     },
     "8_review": {
       "status": "pending"
@@ -102,9 +103,11 @@
       "started": "2026-12-20T17:06:06+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "PR 1 contract, glossary, AGENTS.md line; pilot stop",
-      "pr": 1
+      "status": "done",
+      "note": "contract rows, glossary, AGENTS.md line written; awaiting pilot signature (stop 2: event key)",
+      "pr": 1,
+      "at": "2026-12-20T21:20:00Z",
+      "started": "2026-12-20T21:05:00Z"
     },
     "T-10": {
       "status": "todo",
