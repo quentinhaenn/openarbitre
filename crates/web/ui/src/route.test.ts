@@ -130,6 +130,11 @@ test('the pages of the old UI parse as before, and an old hash never yields sel 
     assert.deepEqual([r.sel, r.layer, r.at], [undefined, undefined, undefined], h)
   }
 })
+test('a malformed percent escape in the project segment never throws (R-16)', () => {
+  assert.equal(parseRoute('#/cockpit/%E0%A4%A').project, '%E0%A4%A')
+  assert.equal(parseRoute('#/cockpit/my%20proj').project, 'my proj')
+})
+
 test('an empty or unknown hash opens the Cockpit (R-16)', () => {
   for (const h of ['', '#', '#/', '#/nope', '#/constructor', '#/__proto__']) assert.equal(parseRoute(h).page, 'cockpit', h)
 })

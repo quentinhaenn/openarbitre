@@ -1,5 +1,5 @@
 // Marks (ST-203 R-05, R-10, R-43, R-44): rune, statement, hallmark and moment components. Look-ups only; styling in index.css.
-import { useEffect, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { GLYPHS, STROKE_WIDTH } from './glyphs.ts'
 import { hallmarkOf } from './hallmark.ts'
 import { stillOf, type MomentId, type StillData } from './motion.ts'
@@ -53,14 +53,4 @@ export function Moment({ id, data, children }: { id: MomentId; data: StillData; 
       {still !== undefined && <span data-still={id}>{still}</span>}
     </span>
   )
-}
-
-/** Re-renders once a minute (the `agent-active` still). */
-export function useMinute(): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 60_000)
-    return () => clearInterval(t)
-  }, [])
-  return now
 }
