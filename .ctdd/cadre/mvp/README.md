@@ -1,6 +1,6 @@
 # Anvil MVP — general orchestrator's log
 
-20 December 2026 · Planning baseline `cbe0c9e7` (#484) · **Framing of A, B and C approved and on `main`; A × B × C review concluded; last consolidation (DA-F01..F06) in #492, #493 and this PR; execution graph and autonomy protocol in [execution.md](execution.md); launch gate closed until the pilot opens it**
+20 December 2026 · Planning baseline `cbe0c9e7` (#484) · **Framing frozen at `98774464` (#492, #493, #494); launch gate opened by the pilot on 2026-12-20; wave 0 in planning; execution graph and autonomy protocol in [execution.md](execution.md)**
 
 The pilot wants to compare a usable Anvil MVP with the way they already run multiple agents through the everyday **orchestre** harness. All three workstreams define the treatment. Running the comparison earlier would answer a different question.
 
@@ -9,7 +9,7 @@ The product goal is to delegate execution while retaining the ability to underst
 ## Read this first on resume
 
 1. Read [execution.md](execution.md) (graph and autonomy protocol), the latest handoff below and the current Git and PR state. Check for work in progress before allocating story IDs.
-2. **The launch gate is closed** until the pilot opens it in chat. Framings are approved; merging documentation launches nothing.
+2. **The launch gate is open** (pilot, 2026-12-20). Only units of a wave whose plans the pilot validated may write logic ([execution.md §2](execution.md#2-autonomy-protocol)).
 3. Once open, units start in the order of [execution.md](execution.md); each implementation story follows its own C-TDD cycle and gates, its plan validated by the pilot with its wave.
 4. Only the general orchestrator updates this log. Each stream reports the unit, PR and head, demonstrated outcome, next unit, blocker and decision needed. Reconcile against actual code and checks at each handoff; never infer completion from an agent exit or a merged planning PR.
 5. After all three exits and the integrated rehearsal pass, freeze the MVP and the revised study conditions. Only then run paired trials.
@@ -18,13 +18,25 @@ The product goal is to delegate execution while retaining the ability to underst
 
 | Stream | Breakdown | Pilot record | Final revision on `main` | Pending |
 |---|---|---|---|---|
-| [A · Cycle](cycle.md) | approved | revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation); `law.save` commits, 2026-12-20 | 3.6 (#491, `f30de1c1`) | 3.7 (#493): DA-F02, DA-F03; `law.save` moves to S-A5 PR 2 |
+| [A · Cycle](cycle.md) | approved | revision 3.2, 2026-12-19, [pilot validation](cycle/05-breakdown.md#pilot-validation); `law.save` commits, 2026-12-20 | 3.7 (#493) | — |
 | [B · Decision Diff](decision-diff.md) | approved | revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation); XR-17 owner B, 2026-12-20 | 2.5 (#490, `4cc5dd9f`) | — |
-| [C · Workshop](workshop.md) | approved | 2026-12-20, [pilot validation](workshop/07-breakdown.md#pilot-validation): C.1–C.6, runes, palette | `db3f72b7` (#489, `2c09ab5f`) | #492: DA-F01 (`law.save` commits, shown to the pilot) |
+| [C · Workshop](workshop.md) | approved | 2026-12-20, [pilot validation](workshop/07-breakdown.md#pilot-validation): C.1–C.6, runes, palette | #492 (DA-F01, DA-F07, `save_pending` dropped) | — |
 | A × B | validated | [cross-review-ab.md](cross-review-ab.md), 2026-12-19 | `d6efa771` | — |
-| A × B × C | concluded | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md); Codex reviews §2b and DA-F01..F06 | `d6efa771` | this PR: DA-F04, DA-F05, DA-F06 |
+| A × B × C | concluded | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md); Codex reviews §2b and DA-F01..F06 | #494 (`98774464`) | — |
 
-Execution: not started. Story labels (S-A1..S-A6, B.1..B.3, C.1..C.6) reserve no story numbers. Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
+Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by the orchestrator only, when a unit starts (ST-198 is held by ST-196's proposal):
+
+| Unit | Stream | Story |
+|---|---|---|
+| K0.1 `line_map`, `F-AB04` | B | ST-199 |
+| K0.2 `F-476` | B | ST-200 |
+| K0.3 `F-ATLAS` | A | ST-201 |
+| K0.4 `F-STORE` | A | ST-202 |
+| C.1 foundations and the G shell | C | ST-203 |
+| C.6 Knowledge (T-1 in wave 0) | C | ST-204 |
+| C.4 laws (T-0 spike in wave 0) | C | ST-205 |
+
+ Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 
 ## MVP scope
 
@@ -34,7 +46,7 @@ Execution: not started. Story labels (S-A1..S-A6, B.1..B.3, C.1..C.6) reserve no
 
 **Frozen at launch:** objectives; responsibilities; contracts ([contracts.md](contracts.md)); authorization rules (who may act, presence, non-overridable gate rows); identities and revisions; the five scenarios; navigation (four places, the work item frame, depth layers); direction G. **Evolving:** detailed composition of decisions; specialised visualisations; materials, textures, animations; ergonomic adjustments. A change to a frozen item reopens the affected contract row and is recorded in the log.
 
-**Freeze proposal (to approve before launch).** Scope: A S-A1..S-A6 (3.4), B B.1..B.3 and Q-B1 (2.4, plus `repo.files`/`repo.file` in B.1, XR-17), C C.1..C.6 (`03ea9aeb`), the contract task. Contracts: [contracts.md](contracts.md) as of this revision, every row *defined* once C's sync lands. Scenarios S1–S5 and their fixtures. Out: the deferred list above and C.7. After approval, a change to scope or to a contract row needs a pilot decision recorded here.
+**Freeze (approved by the pilot on 2026-12-20, `98774464`).** Scope: A S-A1..S-A6 (3.4), B B.1..B.3 and Q-B1 (2.4, plus `repo.files`/`repo.file` in B.1, XR-17), C C.1..C.6 (`03ea9aeb`), the contract task. Contracts: [contracts.md](contracts.md) as of this revision, every row *defined* once C's sync lands. Scenarios S1–S5 and their fixtures. Out: the deferred list above and C.7. After approval, a change to scope or to a contract row needs a pilot decision recorded here.
 
 ## Scenarios and coverage
 
@@ -140,3 +152,5 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-20 | All | Pilot merged #491, #490, #489, #487. Final Codex pass on `main`: DA-F01..F06 confirmed. C #492 (DA-F01), A 3.7 #493 (DA-F02, F03: `law.save` bumps `rev`, intent record, `copy_busy` on `lost`, one lock per copy; `law.save` moves to S-A5 PR 2); orchestrator: S2 (code phase not validated before the question, S2-V12, V13), S4 (two hunks, S4-V14), single execution graph and autonomy protocol ([execution.md](execution.md)). Pilot decided: plans validated by wave, three stream sessions. | Pilot merges #493, #492 and this PR, then opens the launch gate. |
 | 2026-12-20 | All | Codex review of #492, #493, #494: DA-F07 (C on A 3.7, #492 `ed7a5735`), DA-F08 (A: create-only save intent, one lock per work item shared with the reconciler, #493 `9ef2078e`), DA-F09 (S2: the coder submits `H2` with prechecks; an answer is not a submission; S2-V15), DA-F10 (S4: `d-lock` stays to review after its answer, step 9), DA-F11 (graph with *start after* and *merge after*), DA-F12 (a wave's validation is the go on logic for its units, mandatory stops first, wave 0 included; `AGENTS.md` points to it). | C drops `save_pending` (A settles the pending intent instead); then merge #493, #492, #494. |
 | 2026-12-20 | C | C drops `save_pending` and reads `law_save_unbound` (#492, `fe19e68c`); checked: no other `save_pending` or per-path lock left in C. All three PRs ready. | Pilot: merge #493, #492, #494; open the launch gate. |
+| 2026-12-20 | All | Pilot merged #492, #493, #494; final independent Codex review: GO on `main` at `98774464`. **Framing frozen** as listed under *MVP scope*; a change to a frozen item needs a pilot decision recorded here. | Open the launch gate. |
+| 2026-12-20 | All | **Pilot opened the launch gate.** Started: CodeMirror spike (C.4 T-0, measures only), preparation of the pilot's corpus labelling (B). Stream leads A, B, C launched in separate worktrees to write the wave 0 plans: A K0.3, K0.4; B K0.1, K0.2; C C.1, C.6 T-1. Story ids ST-199..ST-205 allocated. Two review points carried into their cycles, no reopening: S-A5 PR 2 tests resuming two saves made in copies at different bases (an older copy never loses a change already submitted); wave 3 follows the *Start after* / *Merge after* table, B.3 merges before S-A6. | Pilot validates the wave 0 plans in one batch, with the fonts amendment. |
