@@ -1,9 +1,9 @@
 {
-  "feature": "ST-202 \u2014 K0.4 F-STORE: store snapshot AT-10/11/12 and the fault-injecting launcher",
+  "feature": "ST-202 — K0.4 F-STORE: store snapshot AT-10/11/12 and the fault-injecting launcher",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP execution.md K0.4; scenarios S1, S2, S4; breakdown S-A1, S-A2",
   "cycle": "light",
-  "current_phase": 5,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
@@ -23,12 +23,13 @@
       "note": "13 objections, all accepted, folded in 01_story.md"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-202/01_story.md",
       "zones": ".ctdd/stories/ST-202/zones.toml"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-202/06_skeleton.md"
     },
     "7_implementation": {
       "status": "pending"
@@ -44,8 +45,10 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "expected.json and snapshot.json, model roles/states, project-scoped, structure first"
+      "status": "done",
+      "note": "expected.json and snapshot.json written, literal values; launcher.rs and snapshot.rs stubs + red tests (T-2, T-3 skeletons)",
+      "started": "2026-12-20T17:35:35+00:00",
+      "at": "2026-12-20T17:35:35+00:00"
     },
     "T-2": {
       "status": "todo",
