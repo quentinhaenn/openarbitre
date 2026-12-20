@@ -16,7 +16,7 @@ import mutation  # noqa: E402
 from mutation import Outcome, RedError, Score  # noqa: E402
 
 
-def meta(edges: dict[str, list[str]]) -> dict:
+def meta(edges: dict[str, list[str]], dev: frozenset = frozenset()) -> dict:
     """Minimal `cargo metadata`: {package: direct dependencies}. The `anvil*` packages are workspace members."""
     names = set(edges) | {d for deps in edges.values() for d in deps}
     ids = {n: f"{n} 0.1.0 (path+file:///repo/{n})" for n in sorted(names)}
@@ -28,7 +28,7 @@ def meta(edges: dict[str, list[str]]) -> dict:
                 {
                     "id": ids[n],
                     "deps": [
-                        {"name": d.replace("-", "_"), "pkg": ids[d], "dep_kinds": [{"kind": None, "target": None}]}
+                        {"name": d.replace("-", "_"), "pkg": ids[d], "dep_kinds": [{"kind": "dev" if (n, d) in dev else None, "target": None}]}
                         for d in edges.get(n, [])
                     ],
                 }
@@ -87,6 +87,18 @@ class TestGraph(unittest.TestCase):
     def test_us6_case5_edge_plan_to_diff(self):
         lines = graph.rule_edges(meta({"anvil-plan": ["anvil-diff"], "anvil-diff": ["anvil-core"]}))
         self.assertTrue(any("anvil-plan" in l and "anvil-diff" in l for l in lines))
+
+    def test_agents_may_dev_depend_on_ctdd_only(self):
+        e = {"anvil-agents": ["anvil-core", "anvil-ctdd"], "anvil-core": [], "anvil-ctdd": []}
+        self.assertEqual(graph.rule_edges(meta(e, frozenset({("anvil-agents", "anvil-ctdd")}))), [])
+        lines = graph.rule_edges(meta(e))
+        self.assertTrue(any("anvil-agents reaches anvil-ctdd" in l for l in lines))
+        build = meta(e)
+        for n in build["resolve"]["nodes"]:
+            for d in n["deps"]:
+                if d["name"] == "anvil_ctdd":
+                    d["dep_kinds"] = [{"kind": "build", "target": None}]
+        self.assertTrue(graph.rule_edges(build))
 
     def test_us6_case6_transitive_edge_chain_named(self):
         m = meta({"anvil-plan": ["x-ext"], "x-ext": ["anvil-diff"], "anvil-diff": []})
