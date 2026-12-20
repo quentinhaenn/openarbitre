@@ -706,6 +706,35 @@ fn st206_non_utf8_path_degrades_only_its_block() {
 }
 
 #[test]
+fn st206_distinct_non_utf8_paths_sort_on_raw_bytes_and_never_collide() {
+    // Both paths read "\u{FFFD}.txt" lossily; the raw order is \xfe before \xff, input order is the reverse.
+    let mut d = Vec::new();
+    for (path, old, new) in [(&b"\xff.txt"[..], "a", "b"), (&b"\xfe.txt"[..], "c", "d")] {
+        d.extend_from_slice(b"diff --git a/");
+        d.extend_from_slice(path);
+        d.extend_from_slice(b" b/");
+        d.extend_from_slice(path);
+        d.extend_from_slice(b"\n--- a/");
+        d.extend_from_slice(path);
+        d.extend_from_slice(b"\n+++ b/");
+        d.extend_from_slice(path);
+        d.extend_from_slice(format!("\n@@ -1 +1 @@\n-{old}\n+{new}\n").as_bytes());
+    }
+    let blocks = one(&d);
+    assert_eq!(blocks.len(), 2);
+    assert_eq!(
+        blocks[0].content,
+        sha(&[b"\xfe.txt", b"\xfe.txt", b"c\n", b"d\n"])
+    );
+    assert_eq!(
+        blocks[1].content,
+        sha(&[b"\xff.txt", b"\xff.txt", b"a\n", b"b\n"])
+    );
+    assert_ne!(blocks[0].occurrence, blocks[1].occurrence);
+    assert_ne!(blocks[0].fragments[0].id, blocks[1].fragments[0].id);
+}
+
+#[test]
 fn st206_quoted_paths_tab_and_rename_with_spaces() {
     let d = b"diff --git \"a/q\\\"x.rs\" \"b/q\\\"x.rs\"\n--- \"a/q\\\"x.rs\"\n+++ \"b/q\\\"x.rs\"\n@@ -1 +1 @@\n-a\n+b\n\
 diff --git a/my old.rs b/my new.rs\nsimilarity index 90%\nrename from my old.rs\nrename to my new.rs\n--- a/my old.rs\t\n+++ b/my new.rs\t\n@@ -3 +3 @@\n-c\n+d\n";
@@ -834,6 +863,27 @@ fn st206_parser_matches_linemap_on_renames_patch() {
         assert!(want.contains(g), "{g} is not a path LineMap probes");
     }
     assert_eq!(got.len(), 10);
+    // Block anchors of renames.patch, worked out by hand from its hunk headers (no hunk: After{0}).
+    let r = |start, end| Anchor::Range { start, end };
+    let none = Anchor::After { line: 0 };
+    let literal: Vec<(&str, Option<&str>, Anchor)> = vec![
+        ("\"q\".rs", None, none),
+        ("a2.rs", Some("a.rs"), r(5, 5)),
+        ("b2.rs", Some("b.rs"), r(3, 3)),
+        ("b2.rs", Some("b.rs"), r(12, 12)),
+        ("bin.rs", None, none),
+        ("dup.rs", None, none),
+        ("g.rs", Some("f.rs"), none),
+        ("mode.rs", None, none),
+        ("my new.rs", Some("my file.rs"), r(5, 5)),
+        ("quo\"te2.rs", Some("quo\"te.rs"), none),
+        ("sub/s.rs", None, r(2, 2)),
+    ];
+    let actual: Vec<_> = blocks
+        .iter()
+        .map(|b| (b.path.as_str(), b.old_path.as_deref(), b.anchor()))
+        .collect();
+    assert_eq!(actual, literal);
     for b in blocks.iter().filter(|b| b.old_path.is_some()) {
         assert_eq!(
             carry(&map, b).unwrap(),

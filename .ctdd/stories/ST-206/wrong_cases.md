@@ -18,3 +18,16 @@
 Session path: no shipped card lists `repo.file`, `repo.files` or `diff.excerpt`, so today `confined` answers first (`inbox-triager`: `triage_forbidden`, `planner`: `role_forbidden`; `dispatch_tests::st206_a_proven_session_of_a_shipped_role_is_refused_the_three_reads_by_its_card`). That test and row 5 together cover the session path; a future card listing the reads is covered by row 5.
 
 Byte cap derivation (F-2): `MAX_LS_BYTES = 100 MiB` = 20 000 entries x (4 096-byte path + 64 bytes of metadata) = 83.2 MB, rounded up; over it the child is killed and the read is `list_too_large`.
+
+## PR 2 (T-8, T-19, T-9), tried by hand on 2026-12-21
+
+| # | Wrong case | Result |
+|---|---|---|
+| P2-1 | `attributes_guard`: an unreadable `info/attributes` treated as empty (`_ => Ok(())`) | red: `st206_an_unreadable_info_attributes_is_refused_not_treated_as_empty` (plus the 1-byte, canon_diff and linked-worktree tests, as the arm also covers non-empty) |
+| P2-2 | `attributes_guard` reads `<root>/.git/info/attributes` instead of the common dir | red: `st206_the_common_git_dir_is_checked_from_a_linked_worktree` only |
+| P2-3 | `segment` sorts on the lossy `block.path` | red: `st206_distinct_non_utf8_paths_sort_on_raw_bytes_and_never_collide` only |
+| P2-4 | build script compares VALIDSIG field 3 (signing subkey) instead of the primary | red: `..._matches_the_primary_fingerprint_not_the_signing_subkey`, `..._accepts_a_maintainer_signature...` |
+| P2-5 | build script verifies the `.tar.xz` instead of the `.tar` | red: `..._verifies_the_tar_not_the_compressed_archive`, `..._accepts...` |
+| P2-6 | build script ignores the fingerprint (always true) | red: `..._refuses_a_valid_signature_by_another_primary_key`, `..._matches_the_primary...` |
+
+The script tests use a fake `gpg` shim (real gpg is absent here); the real gpg path is not exercised until the real 2.45.0 run.

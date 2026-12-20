@@ -110,7 +110,7 @@ pub fn attributes_guard(root: &Path) -> Result<(), SegError> {
         .join(dir.trim_end_matches('\n'))
         .join("info/attributes");
     match std::fs::metadata(&file) {
-        Ok(m) if m.len() == 0 => Ok(()),
+        Ok(m) if m.is_file() && m.len() == 0 => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             // a dangling symlink also reads as NotFound through `metadata`
             match std::fs::symlink_metadata(&file) {
@@ -263,6 +263,7 @@ fn hunk_header(line: &[u8]) -> Result<(Span, Span), SegError> {
 
 struct Raw {
     block: Block,
+    path_raw: Vec<u8>,
     frags: Vec<(Side, u32)>,
 }
 
@@ -299,7 +300,7 @@ fn dev_null(s: &[u8], pre: &[u8]) -> Result<Option<Vec<u8>>, SegError> {
     })
 }
 
-/// Blocks of a canonical diff: sorted by block path, occurrences numbered after the sort, fragments counted
+/// Blocks of a canonical diff: sorted by raw path bytes, occurrences numbered after the sort, fragments counted
 /// from hunk headers first (RG-16 to 21, 24, 48, 50). Symbols are added by a later step (RG-22).
 pub fn segment(diff: &[u8]) -> Result<Vec<Block>, SegError> {
     let mut lines: Vec<&[u8]> = diff.split(|b| *b == b'\n').collect();
@@ -393,6 +394,7 @@ pub fn segment(diff: &[u8]) -> Result<Vec<Block>, SegError> {
         if i >= lines.len() || lines[i].starts_with(b"diff --git ") {
             raws.push(Raw {
                 block: mk(None, None, 0, digest([po, pn, b"", b""])),
+                path_raw: path_raw.clone(),
                 frags: Vec::new(),
             });
             continue;
@@ -450,36 +452,41 @@ pub fn segment(diff: &[u8]) -> Result<Vec<Block>, SegError> {
             };
             raws.push(Raw {
                 block: mk(old_r, new_r, u32_of(a)?, digest([po, pn, &ot, &nt])),
+                path_raw: path_raw.clone(),
                 frags,
             });
         }
     }
-    raws.sort_by(|x, y| x.block.path.cmp(&y.block.path));
+    raws.sort_by(|x, y| x.path_raw.cmp(&y.path_raw));
     let mut seen = std::collections::HashMap::<String, usize>::new();
     Ok(raws
         .into_iter()
-        .map(|Raw { mut block, frags }| {
-            let n = seen.entry(block.path.clone()).or_insert(0);
-            *n += 1;
-            block.occurrence = format!("{}#{n}", block.path);
-            let (olds, news): (Vec<_>, Vec<_>) =
-                frags.into_iter().partition(|(s, _)| *s == Side::Old);
-            block.fragments = olds
-                .into_iter()
-                .chain(news)
-                .map(|(side, line)| Fragment {
-                    id: format!(
-                        "{}:{}:{line}",
-                        block.occurrence,
-                        if side == Side::Old { "old" } else { "new" }
-                    ),
-                    side,
-                    line,
-                    symbol: None,
-                })
-                .collect();
-            block
-        })
+        .map(
+            |Raw {
+                 mut block, frags, ..
+             }| {
+                let n = seen.entry(block.path.clone()).or_insert(0);
+                *n += 1;
+                block.occurrence = format!("{}#{n}", block.path);
+                let (olds, news): (Vec<_>, Vec<_>) =
+                    frags.into_iter().partition(|(s, _)| *s == Side::Old);
+                block.fragments = olds
+                    .into_iter()
+                    .chain(news)
+                    .map(|(side, line)| Fragment {
+                        id: format!(
+                            "{}:{}:{line}",
+                            block.occurrence,
+                            if side == Side::Old { "old" } else { "new" }
+                        ),
+                        side,
+                        line,
+                        symbol: None,
+                    })
+                    .collect();
+                block
+            },
+        )
         .collect())
 }
 
