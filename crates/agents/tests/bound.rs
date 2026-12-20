@@ -860,13 +860,9 @@ fn launch_carries_the_attempt() {
     assert_eq!(next_launch(&v, "x", None).unwrap().attempt, 3);
     let r = handed().decide("resume", 3).unwrap().next;
     assert_eq!(next_launch(&r, "x", None).unwrap().attempt, 3);
-    assert_eq!(
-        next_launch(&attempt_5(), "x", None),
-        None,
-        "no pilot entry is last"
-    );
-    let r5 = attempt_5();
-    let mut r5 = r5;
+    let mut r5 = attempt_5();
+    r5.history.last_mut().unwrap().by = "system".into();
+    assert_eq!(next_launch(&r5, "x", None), None, "no pilot entry is last");
     r5.history.last_mut().unwrap().by = "pilot".into();
     assert_eq!(next_launch(&r5, "x", None).unwrap().attempt, 5);
 }
