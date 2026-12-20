@@ -8,7 +8,7 @@ The pilot reviews a PR where one change is explained and another is not. *"What 
 
 ## Initial data and provenance
 
-Synthetic, fixture `F-ATLAS`, PR #33 "Share access: admin check relaxed", work item `AT-10`, `src/share.rs` in a `Full` zone.
+Synthetic, fixture `F-ATLAS`, PR #33 "Share access: admin check relaxed", work item `AT-10` (Full cycle), `src/share.rs` in a `Full` zone. AT-10's code phase is **`to_validate`** at `H1`, submitted by `coder s-7` (attempt `a1`, current, session live): nothing is validated before step 9 (DA-F05).
 
 ```
 41  fn can_share(user: &User, doc: &Doc) -> bool {
@@ -37,11 +37,12 @@ One hunk, four changed lines (two removed, two added). Enriched report at head `
 | 2 | Pilot opens #33 | Report `complete`, `enriched` | Review: first the alert "The admin check became an authentication check. No decision explains it · src/share.rs line 43", excerpt at full width; then "Decision 1 of 1 · Read lock"; merge line "blocked: 1 unexplained change in a Full zone", from the common verdict | `K1`, `H1`, `R1(d-lock)` |
 | 3 | Pilot opens d-lock's grounds and accepts it | B records `accepted` on `d-lock` at `R1`, `H1` | Receipt: "You accepted decision 1 (read lock) at H1. Merge stays blocked by line 43" and a table: read lock accepted · permission change unexplained · merge blocked | — |
 | 4 | Pilot examines line 43 | Old and new sides, enclosing `can_share`, callers (impact), no rationale | Excerpt with context, callers listed | — |
-| 5 | Pilot asks the coder to explain line 43 | B request targeting a fragment set (RB-L3), id `q-1`, review revision of the PR's residuals; A delivers to AT-10's current session | Request `q-1` open, routed to `coder s-7 (a1)` | `q-1` |
+| 5 | Pilot asks the coder to explain line 43 | B request targeting a fragment set (RB-L3), id `q-1`, review revision of the PR's residuals; A delivers to AT-10's current session (`s-7`, attempt `a1`, still current: the code phase is not validated) | Request `q-1` open, routed to `coder s-7 (a1)` | `q-1` |
 | 6 | Coder answers with a new head `H2` that restores `is_admin` | A checks session → attempt → work item → PR → request; B records the answer | Answer: "new head H2" | `H2` |
 | 7 | Report at `H2` | The hunk shrinks from lines 42–43 to line 42: neither `same` (content and anchor differ) nor `moved` (old and new text differ) under RB-V5, so `d-lock` is `withdrawn(ambiguous)` and a new decision on line 42 is `to_review` (CX-02: conservative correspondence, B's validated rule); line 43 no longer changed. With the deterministic profile, line 42 is listed unexplained unless the project allows it; the pilot may trigger interpretation | Review: "Your acceptance of the read lock no longer applies: the block changed"; the new decision with "What changed" first; nothing else unexplained | `K2`, `R2` |
 | 8 | Pilot re-reviews and accepts the new read-lock decision | B records `accepted` at `R2`, `H2` | Receipt: "You accepted the read lock at H2. Merge allowed" | — |
-| 9 | Pilot merges | `merge_verdict(pr, H2)`: cycle validated at `H2` (patch changed, so the code phase was validated again or `rebind`), mandatory checks at `H2`, report fresh | Merge allowed | — |
+| 9 | Pilot validates the code phase at `H2`, then the review phase (as in S1 steps 12–14) | A: code `validated (P2)`, review attempt launched, review `to_validate` then `validated` | Work: phase Review, then cycle complete | `P2` |
+| 10 | Pilot merges | `merge_verdict(pr, H2)`: cycle complete at `H2`, mandatory checks at `H2`, report fresh | Merge allowed | — |
 
 ## Degraded variants and counterexamples
 
@@ -57,11 +58,13 @@ One hunk, four changed lines (two removed, two added). Enriched report at head `
 | S2-V8 (AB-03) | Main adds a new caller of `can_share` in an admin endpoint | Impact recomputed; `d-lock` evidence changed → `stale`, "What changed since you accepted" |
 | S2-V9 (AB-13) | Merge tried from Review, from a gesture, and from `prs.merge` through the CLI | Same refusal on each path while line 43 is unexplained, same acceptance after |
 | S2-V10 (C-X10) | The pilot opens `d-lock` at 390 px after S2-V8 | One column; the stale state and the previous snapshot are readable; the verdict control still names its object |
+| S2-V12 (DA-F05) | `s-7` is no longer live when `q-1` is asked | `request_open`, delivery waits, owner pilot ("no agent to answer"); the pilot resumes the code phase citing line 43 at `H1` (RA-T8) → attempt `a2`, `s-9` answers with `H2`; `s-7` fenced if it comes back |
+| S2-V13 (DA-F05) | The pilot validated the code at `H1` before asking | `q-1` goes to the review phase's session or waits; to change the code the pilot reopens the code phase with a citation (`reopen code`, RA-T8): new attempt, then steps 6–10 |
 | S2-V11 | Deterministic profile only (adapter offline) | No decision; both lines unexplained; `partial` if the project requires `enriched`; nothing reads "covered" |
 
 ## Revisions and transitions
 
-`d-lock`: `to_review` → `accepted (R1, H1)` → `withdrawn(ambiguous)` at `H2`; successor `to_review` → `accepted (R2, H2)`. Fine-grained correspondence by cited fragment, which would keep the verdict, is after the study; this case stays its reference test (CX-02). Line 43: unexplained → request `q-1` open → answered → gone at `H2`. Work item AT-10: code `validated (P1)` → patch changed at `H2` → `pr_patch_changed` → `rebind` or new code validation.
+`d-lock`: `to_review` → `accepted (R1, H1)` → `withdrawn(ambiguous)` at `H2`; successor `to_review` → `accepted (R2, H2)`. Fine-grained correspondence by cited fragment, which would keep the verdict, is after the study; this case stays its reference test (CX-02). Line 43: unexplained → request `q-1` open → answered → gone at `H2`. Work item AT-10: code `to_validate (H1, a1)` → new head `H2` from the same attempt → code `validated (P2)` → review → validated. A coder of an earlier attempt never answers: once a phase is validated its sessions are fenced (RA-T4).
 
 ## Responsibilities
 

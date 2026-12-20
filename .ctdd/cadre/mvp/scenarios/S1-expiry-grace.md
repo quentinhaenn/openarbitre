@@ -63,7 +63,8 @@ Synthetic, fixture `F-ATLAS` (generated repository "Atlas, secure document shari
 | S1-V9 | Rule evaluation (A-C7) absent | Bench shows declared and generated rows only, the evaluated column "not evaluable"; nothing else blocks |
 | S1-V10 | Pilot opens step 7 at 390 px | Rule readable in words; editing stays functional with Check, Save and Read in a toolbar (C RC-L11) |
 | S1-V11 (CX-06) | `serve` restarts between steps 7 and 10, or an agent changes the law afterwards | The law commit and the recorded hashes are stored; at every code submit and at the gate the law at the head is compared with `L1`: `law_changed_since_plan` before the seal, `law_locked` after it, never a silent pass |
-| S1-V13 | Pilot saves while the sheet's session is still live in its copy | `copy_busy`, nothing written |
+| S1-V13 | Pilot saves while the sheet's session is still live, or `lost`, in its copy | `copy_busy {session, state}`, nothing written |
+| S1-V14 (DA-F02) | Tab 1 shows the sheet to validate; in tab 2 the pilot saves the law, which moves the next base; back in tab 1 they validate | `rev_stale`; the page shows the new base and the save's commit |
 | S1-V12 (CX-01) | Pilot tries to merge after accepting the decision while the review phase is not validated | `merge_verdict` refuses: cycle incomplete, not overridable |
 
 ## Revisions and transitions
@@ -74,7 +75,7 @@ Sheet: `to_validate (a1)` → `resume` → `in_progress (a2)` → `to_validate (
 
 | Stream | Delivers |
 |---|---|
-| A | `law.status` v2 (verdicts with execution revision, `stale`, diagnostics with file and range), RA-G5 law hashes, test lock, mandatory checks, cycle gate; `law.check` (RA-G11) and `law.save` (RA-G12) in S-A5 PR 1, pilot decision 2026-12-19 |
+| A | `law.status` v2 (verdicts with execution revision, `stale`, diagnostics with file and range), RA-G5 law hashes, test lock, mandatory checks, cycle gate; `law.check` (RA-G11) in S-A5 PR 1, `law.save` (RA-G12, RA-G13) in S-A5 PR 2 |
 | B | Guarantees carrying law verdicts and test runs with their execution revision; decision linked to the rule (rule ids observed, `law_verdict` refs, Q-B4) |
 | C | Needs you row, law reader and editor, diagnostics on range, draft lifecycle and three-way conflict, Bench with provenance, review and receipt |
 
@@ -95,7 +96,7 @@ Allowed: check a draft without presence (C-AR-10, if the action is not `pilot_on
 
 ## To measure or arbitrate
 
-- Settled: `law.check` and `law.save` owned by A in S-A5 PR 1; `law.check` needs no presence.
+- Settled: `law.check` (S-A5 PR 1, no presence) and `law.save` (S-A5 PR 2) owned by A.
 - Settled 2026-12-20: `law.save` commits the law file alone, author the pilot; the next phase starts from that commit (CX-06).
 - Cost of rerunning checks after each merge of main (A's remark, S-A5 measurement).
 

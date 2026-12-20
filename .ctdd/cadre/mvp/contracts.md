@@ -47,7 +47,7 @@ Sources: A revision 3.4 `a14819f2` and B revision 2.4 `cb9acab5`, both on `main`
 | `law.status` v2 (verdict records, `stale`, `explored`; per rule `resolves`, `checks`, examples with mark; `law_hash`, `spec_hash`) | RA-G3, RA-G8, RA-G10 | A | B, C | S-A5 PR 1 | defined | S1 step 2 |
 | Diagnostics shape | RA-G7 | A | C | S-A5 PR 1 | defined | S1 step 3 |
 | `law.check {domain, text, worktree?}`, read-only, no presence | RA-G11 | A | C | S-A5 PR 1 | defined | S1-V1 |
-| `law.save {repo, worktree, path, base, text}`, pilot-only, never `main`, `conflict {theirs}`, `copy_busy`; commits the law file alone, author the pilot (pilot 2026-12-20) | RA-G12 | A | C | S-A5 PR 1 | defined | S1-V2, V3 |
+| `law.save {repo, worktree, path, base, text}`, pilot-only, never `main`, `conflict {theirs}`, `copy_busy {session, state}` (`lost` included); commits the law file alone, author the pilot; moving the next base bumps `rev`; result `{hash, commit, next_base, rev}` | RA-G12, RA-G13 | A | C | S-A5 PR 2 | defined | S1-V2, V3 |
 | Guarantee words | RA-G9 | A | B, C | S-A5 | defined; C RC-L10 aligned | S1-V6 |
 | Law hashes at plan validation | RA-G5 | A | C | S-A5 PR 2 | defined | S1-V4 |
 | Rule evaluation for the Bench | C A-C7 (optional) | — | C | none in the MVP | deferred: `evaluated` rows read "not evaluable" | S1-V9 |
@@ -77,7 +77,7 @@ Sources: A revision 3.4 `a14819f2` and B revision 2.4 `cb9acab5`, both on `main`
 ```
 contract task (line_map, fixtures F-*) ──► S-A1 (validated change) ──► B.3 gate Cycle row
                                       └──► B.1 (anchors, diff.excerpt, repo.file*) ──► B.2 ──► B.3 (lineage, rejections, summary, actions, reads)
-S-A5 PR 1 (law.status v2, law.check, law.save) ──► C.4 (reader, editor, save)
+S-A5 PR 1 (law.status v2, law.check) ──► C.4 (reader, editor, check)    S-A5 PR 2 (law.save) ──► C.4 (save)
 S-A3 (blocking view) + B.3 (review_summary) ──► C.2 (Needs you), C.5 (Work)
 B.1 fixtures ──► C.3 (start)          B.3 + S-A6 + merge_verdict rows ──► C.3 wiring
 anvil.kg.* (today) ──► C.6            repo.file* (B.1) ──► C.6 documents, diagrams    S-A4 ──► C.6 store documents

@@ -68,7 +68,7 @@ A's required scenarios 1–18 (`cycle/03-requirements.md` §9) stay A's unit and
 
 The **contract task** (before S-A1 and B.1, see [contracts.md](../contracts.md)) owns the generators and the shared fixture set:
 
-- `F-ATLAS`: a generated Rust repository (crate `atlas`, `src/share.rs`, `laws/sharing.law` and `.spec`, tests `tests/expiry.rs`), with the heads S1, S2 and S4 need.
+- `F-ATLAS`: a generated Rust repository (crate `atlas`, `src/share.rs`, `laws/sharing.law` and `.spec`, tests `tests/expiry.rs`), with the heads S1, S2 and S4 need; PR #33 in two shapes: one hunk (S2, S4-V14) and two independent hunks (S4).
 - `F-STORE`: a store snapshot with work items AT-10, AT-11, AT-12, their attempts and sessions, and a simulated launcher (A's fault-injecting sim).
 - `F-476`: a scratch clone of this repository with `87f4fefe` and `2ee6b939`, plus the two synthetic follow-up heads of B example 5.
 - `F-AB04`: the two heads on one base from `crates/cli/src/wiring/agents_setup_tests.rs` l.794/l.804.
