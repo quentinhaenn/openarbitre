@@ -42,8 +42,9 @@ export function Mark({ name, className }: { name: 'mark' | 'wordmark'; className
 
 export const Emblem = ({ className }: { className: string }) => <img src="/anvil-emblem.png" alt="" width={640} height={312} className={cx('h-auto', className)} />
 
+/** Hairline only: frames own the full edge (palette.md, C-AR-1). */
 export const Card = ({ className, children, ...p }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) => (
-  <div {...p} className={cx('rounded-xl border border-edge bg-surface shadow-card', className)}>
+  <div {...p} className={cx('rounded-xl border border-rule bg-surface', className)}>
     {children}
   </div>
 )
@@ -71,7 +72,7 @@ export function LevelCount({ critical, total }: { critical: number; total: numbe
 }
 
 export const Badge = ({ className, children }: { className?: string; children: ReactNode }) => (
-  <span className={cx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap', className ?? 'bg-hover text-ink')}>{children}</span>
+  <span className={cx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[13px] font-medium whitespace-nowrap', className ?? 'bg-hover text-ink')}>{children}</span>
 )
 
 const LEVEL = {
@@ -167,8 +168,9 @@ export function Loading() {
     )
   return (
     <div aria-busy="true" aria-label="Loading">
+      <p className="px-4 pt-3 text-[13px] text-soft">Loading…</p>
       {[0, 1, 2].map((i) => (
-        <div key={i} className="mx-4 my-3 h-10 animate-pulse rounded bg-hover" />
+        <div key={i} className="mx-4 my-3 h-10 rounded bg-hover" />
       ))}
     </div>
   )
