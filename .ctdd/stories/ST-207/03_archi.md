@@ -1,6 +1,6 @@
 # Architecture frame — ST-207: B.2 Interpretation (confined `Ai` adapter and data policy first)
 
-Binding inputs: `02_specs.md` (RG-ST207-1..47, P-1..P-12, status DRAFT v2 after the DA review (`05_da_review.md` "Disposition"): nothing below that depends on a pilot point is built before its sign-off), `decision-diff/04-architecture.md` "AI adapter" and "Pipeline" step 7, `05-breakdown.md` AR-1, AR-5, AR-7, AR-10. Codebase read on this worktree (`main` at `f80e63cf`, merged into the branch; the first draft read `556e0bf6`, the specs `0f6bab7c`: one base now). ST-206 plan read for boundaries (not merged). Wave 1 is detailed; wave 2 is listed (B.1 not merged).
+Binding inputs: `02_specs.md` (RG-ST207-1..48, P-1..P-12, status DRAFT v2 after the DA review (`05_da_review.md` "Disposition"): nothing below that depends on a pilot point is built before its sign-off), `decision-diff/04-architecture.md` "AI adapter" and "Pipeline" step 7, `05-breakdown.md` AR-1, AR-5, AR-7, AR-10. Codebase read on this worktree (`main` at `f80e63cf`, merged into the branch; the first draft read `556e0bf6`, the specs `0f6bab7c`: one base now). ST-206 plan read for boundaries (not merged). Wave 1 is detailed; wave 2 is listed (B.1 not merged).
 
 ## Codebase scope
 
@@ -191,3 +191,5 @@ Wave 2 reuses wave 1 by import only: `build_request` gains the B.1 candidate sou
 3. **Shared helper**: not extracted in PR 1b (different stdin, env, caps; would edit `crates/agents`); the follow-up PR is opened with PR 1b (P-12).
 4. **PR 1 split in 1a/1b** (above), against the story's single PR 1 and P-9's "before PR 1 merge" (read: before **1b** merge).
 5. Spec text says `serde_json` and `sha2` "present in `crates/cli`": `anvil-diff` has `sha2` only; handled at the boundary, no dependency added.
+
+Wave 1 validation addendum (2026-12-20): `child_env` has no `ANTHROPIC_API_KEY` (RG-ST207-4); test-only `crates/cli/tests/support/probe_env.rs` builds the isolated environment of the free live steps (RG-ST207-48); `run_group` extraction is its own PR (plan T-18).

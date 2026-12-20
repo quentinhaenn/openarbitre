@@ -3,7 +3,7 @@
  "started_at": "2026-12-20T00:00:00+00:00",
  "source": "decision-diff revision 2.5 (frozen); wave 1 unit B.2 (execution.md); pilot points P-1..P-10 pending in 02_specs.md",
  "cycle": "full",
- "current_phase": 5,
+ "current_phase": 6,
  "phases": {
   "1_story": {
    "status": "done",
@@ -12,7 +12,7 @@
   "2_specs": {
    "status": "done",
    "file": ".ctdd/stories/ST-207/02_specs.md",
-   "note": "47 rules (A 19, B 7, C 12, D 9); DRAFT v2 after the DA review; P-1..P-12 pending the pilot (Part A is the confinement stop)"
+   "note": "48 rules (A 20, B 7, C 12, D 9); DRAFT v2 after the DA review, wave 1 validated 2026-12-20 (RG-ST207-4 and 19 changed, 48 added); P-n statuses in 02_specs.md last section"
   },
   "3_archi": {
    "status": "done",
@@ -25,9 +25,9 @@
    "note": "v2 after the DA review: wave 1 detailed T-1..T-10 in PR 1a (pr 1) and PR 1b (pr 2); call.rs change moved to T-13; wave 2 T-11..T-17 listed (pr 3, 4, 5)"
   },
   "5_da": {
-   "status": "to_validate",
+   "status": "done",
    "file": ".ctdd/stories/ST-207/05_da_review.md",
-   "note": "DA folded in (18 objections, all accepted, see Disposition); waiting for the pilot's sign-off of Part B (before T-1) and Part A (before T-5), P-1..P-12"
+   "note": "DA folded in (18 objections); wave 1 validated by the pilot on 2026-12-20: Full scope, confinement (P-1, P-2, P-4 confinement part, P-6, P-10, P-11 signed), P-3 amended (OAuth only, no API key), P-5, P-7, P-8, P-12 signed; P-9 in principle only (T-10 steps 3-4 need the explicit go at check time); the contract doc of P-4 is signed at T-9; six conditions folded in"
   },
   "6_skeleton": {
    "status": "pending"
@@ -41,8 +41,8 @@
  },
  "plan": {
   "effort": "XL: wave 1 about 1 600-2 100 lines in two PRs (1a L 700-900, 1b L-XL 900-1 200), wave 2 about three PRs of 600-900 after ST-206 PR 3b; whole story about 3 500-4 800 lines",
-  "delivery": "PR 1a pure policy, validator, record (anvil-diff); PR 1b confined ClaudeAi, probe, ALLOWED row, live check (no call.rs); wave 2 PRs 2-4: group, bases, action (+ call.rs selection); carry, revision, store; scored run",
-  "watch": "signed Part A before the adapter skeleton (data leaves the machine, fixed env, retry policy amends AC-6); T-10 paid calls (steps 3-4) need the pilot's go and may rewrite rules; any host beyond api.anthropic.com is a stop; AiError frozen, the Ai return-shape convention is named in stop 1; follow-up PR for the shared run_group helper"
+  "delivery": "PR 1a pure policy, validator, record (anvil-diff); PR 1b confined ClaudeAi, probe, ALLOWED row, live check (no call.rs); PR 1c extraction of run_group (T-18, own PR); wave 2 PRs 2-4: group, bases, action (+ call.rs selection); carry, revision, store; scored run",
+  "watch": "wave 1 validated 2026-12-20; STOP before T-10 steps 3-4 (paid) until the pilot's explicit go; free steps 0-2 only in the isolated probe env and after step 0 (RG-48); any host beyond api.anthropic.com is a stop, never an ALLOWED row; OAuth only (no API key); raw debug logs local, synthetic inputs only; AiError frozen, the Ai return-shape convention is signed at T-9; extraction PR T-18 opened right after PR 1b"
  },
  "tasks": {
   "T-1": {
@@ -67,7 +67,7 @@
   },
   "T-5": {
    "status": "todo",
-   "note": "argv literal, system prompt, env allow-list, binary resolution; after signed Part A (Full, Sonnet)",
+   "note": "argv literal, system prompt, env allow-list (OAuth only, no ANTHROPIC_API_KEY, key-stripped tests), binary resolution; Part A signed 2026-12-20 (Full, Sonnet)",
    "pr": 2
   },
   "T-6": {
@@ -87,12 +87,12 @@
   },
   "T-9": {
    "status": "todo",
-   "note": "ai_live.rs (four steps) written, contract doc, follow-up PR opened, close PR 1b (M)",
+   "note": "ai_live.rs (steps 0-4), probe_env support (RG-48), live-request.json, redaction/synthetic/probe-isolation tests, contract doc (signs P-4 return shape), close PR 1b (M)",
    "pr": 2
   },
   "T-10": {
    "status": "todo",
-   "note": "live check: steps 1-2 free, steps 3-4 paid with the pilot's go; saves envelope fixture; settles every unverified item",
+   "note": "live check: STOP before steps 3-4 (paid), pilot's explicit go at check time; steps 0-2 free only in isolated probe_env after step 0; synthetic inputs, local raw logs, redacted fixture, extra host = stop",
    "pr": 2
   },
   "T-11": {
@@ -129,6 +129,11 @@
    "status": "todo",
    "note": "wave 2: scored run, thresholds file first (AC-14)",
    "pr": 5
+  },
+  "T-18": {
+   "status": "todo",
+   "note": "extract capped run_group helper (P-12), own PR opened right after PR 1b is pushed, tracked until merged; add its PR number here",
+   "pr": 6
   }
  }
 }

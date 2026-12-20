@@ -11,6 +11,7 @@ Gen = [
   "crates/cli/tests/ai_adapter.rs",
   "crates/cli/tests/ai_live.rs",
   "crates/cli/tests/support/fake_claude.rs",
+  "crates/cli/tests/support/probe_env.rs",
   "crates/cli/src/wiring/fixtures/interpret/**",
   "crates/diff/tests/interpret_policy.rs",
   "crates/diff/tests/interpret_validate.rs",
