@@ -30,5 +30,6 @@ pub mod setup;
 pub mod setup_units;
 pub mod sheet;
 pub mod story;
+pub mod transition;
 pub mod triage;
 pub mod wake;

@@ -152,8 +152,46 @@ pub fn validate_cycle(specs: &[Spec]) -> Result<(), Refusal> {
     Ok(())
 }
 
-/// One history line (append-only).
+/// Who made an entry (ST-208 RG-208-1); an old entry reads it from `by`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Actor {
+    Pilot,
+    Session,
+    #[default]
+    System,
+}
+
+/// Which side of the PR a cited line is read on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Base,
+    Head,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CiteTarget {
+    Decision {
+        decision: String,
+        review_revision: String,
+    },
+    Lines {
+        head: String,
+        path: String,
+        side: Side,
+        start: u32,
+        end: u32,
+    },
+}
+
+/// One citation of a `resume`, `back-<q>` or `reopen-<q>` (RG-208-45): at most 20 per event.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cite {
+    pub pr: String,
+    pub target: CiteTarget,
+}
+
+/// One history line (append-only).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Entry {
     pub at: u64,
     pub kind: String,
@@ -165,6 +203,16 @@ pub struct Entry {
     pub base: String,
     /// Submit warnings (ST-76 RG-76-5), empty when none.
     pub warnings: Vec<String>,
+    pub actor: Actor,
+    /// `<rev>:<option>:<payload hash>` on the last entry of a pilot transition, else empty.
+    pub event: String,
+    /// Written copy of `attempt()` when the entry was appended.
+    pub attempt: u32,
+    /// Head of a `submitted` entry (PR 1: stored, not read).
+    pub head: String,
+    /// Submission digest of a `submitted` entry, empty on an old one.
+    pub digest: String,
+    pub cites: Vec<Cite>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -328,6 +376,7 @@ impl Chantier {
             note,
             base: String::new(),
             warnings: Vec::new(),
+            ..Entry::default()
         });
     }
 
@@ -751,6 +800,125 @@ impl Chantier {
     }
 }
 
+/// A pilot event (RG-208 "pilot event"); `Rebind` is PR 2.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PilotEvent<'a> {
+    Validate {
+        digest: &'a str,
+        confirm: Option<&'a Confirm<'a>>,
+    },
+    /// `idle` is computed by the wiring from `Rec.attempt` (RG-208-13).
+    Resume {
+        note: &'a str,
+        cites: &'a [Cite],
+        idle: bool,
+    },
+    /// `back` is `back-<q>` (admitted on `to_validate`), else `reopen-<q>` (any live state).
+    Reopen {
+        phase: &'a str,
+        note: &'a str,
+        cites: &'a [Cite],
+        back: bool,
+    },
+    Amend {
+        list: &'a [Spec],
+    },
+    Abandon,
+    /// The wiring read the forge; PR 1: `Ended` or `OutsideCycle`.
+    End {
+        end: End,
+    },
+}
+
+impl PilotEvent<'_> {
+    /// `validate`, `resume`, `back-code`, `reopen-sheet`, `amend`, `abandon`, `end`.
+    pub fn option(&self) -> String {
+        todo!("ST-208 T-3")
+    }
+
+    /// The payload text the wiring hashes (note, cites, targets, digest, in a fixed order).
+    pub fn canonical(&self) -> String {
+        todo!("ST-208 T-3")
+    }
+}
+
+/// What the caller says about one event: who, the `rev` it saw (0 = absent, never matches), the
+/// full hex hash of the payload (the wiring hashes; `anvil-agents` has no hash), and the
+/// expected digest the wiring computed for an old `submitted` entry that stores none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Call<'a> {
+    pub actor: Actor,
+    pub rev: u64,
+    pub payload: &'a str,
+    pub lazy_digest: &'a str,
+    pub now: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Applied {
+    Step(Step),
+    /// The key was already recorded: the position (1-based) of the keyed entry.
+    Replay {
+        at: u64,
+    },
+}
+
+/// The proven session handing a phase over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Submitter<'a> {
+    pub role: &'a str,
+    pub id: &'a str,
+    pub attempt: Option<u32>,
+    pub released: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Submission<'a> {
+    /// The `rev` the prechecks ran against (step 1).
+    pub expected_rev: u64,
+    /// The head step 1 read; step 2 never re-reads it.
+    pub head: &'a str,
+    pub digest: &'a str,
+    pub warnings: &'a [String],
+}
+
+/// RG-208-16: `Ok` when the session may act on the work item.
+pub fn fenced(
+    _c: &Chantier,
+    _session_attempt: Option<u32>,
+    _released: bool,
+) -> Result<(), Refusal> {
+    todo!("ST-208 T-4")
+}
+
+impl Chantier {
+    /// `history.len()` (RG-208-1).
+    pub fn rev(&self) -> u64 {
+        todo!("ST-208 T-2")
+    }
+
+    /// RG-208-3, derived, never stored.
+    pub fn attempt(&self) -> u32 {
+        todo!("ST-208 T-2")
+    }
+
+    /// 1-based position of the entry whose `event` is `key`.
+    pub fn event_at(&self, _key: &str) -> Option<u64> {
+        todo!("ST-208 T-2")
+    }
+
+    /// RG-208-6: unknown actor, replay, final, `rev_stale`, table, digest, specifics.
+    pub fn apply(&self, _ev: &PilotEvent, _call: &Call) -> Result<Applied, Refusal> {
+        todo!("ST-208 T-3")
+    }
+
+    /// RG-208-21: `session_fenced`, `phase_changed`, then role and state. The unbound
+    /// `submit`/`submit_with` stay for fixtures and old tests.
+    pub fn submit_as(&self, _who: &Submitter, _s: &Submission, _now: u64) -> Result<Step, Refusal> {
+        todo!("ST-208 T-4")
+    }
+}
+
 fn array(text: &str) -> Result<Vec<Value>, Malformed> {
     match serde_json::from_str(text) {
         Ok(Value::Array(a)) => Ok(a),
@@ -806,6 +974,7 @@ fn entry_of(o: &Value) -> Result<Entry, Malformed> {
                 .map(|x| x.as_str().map(String::from).ok_or(Malformed))
                 .collect::<Result<_, _>>()?,
         },
+        ..Entry::default()
     })
 }
 
