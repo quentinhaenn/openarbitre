@@ -146,3 +146,9 @@ Pilot decision of 2026-12-20: B owns the repository read, in B.1 (revision 2.5).
 | XR-17 🔴 | No action reads a repository file at a revision | `repo.files` (via `tree_files`) and `repo.file` (via `blob_at`, plus one sibling for committed images, size cap); read-only, not `pilot_only`, no presence; declared repository (`needs_declared_repo`), `rev` a commit, git objects only; `diff.excerpt` is a range over the same read | RB-X5, RB-X1, 04 reads, 05 B.1 |
 
 Verification (code at `76a66ab5`): `tree_files` and `blob_at` exist in `crates/diff/src/checkout.rs` (l.151, l.162) and are already called by the CLI (`wiring/agents_pack.rs` l.146–147, `agents_chantier.rs`); `tree_files` lists the whole tree (no `under`); `blob_at` returns `Option<String>` and fails on non-UTF-8, so images need a sibling; `rev_ok` is private and rejects only an empty revision or one starting with `-`, the commit check is `has_commit` (l.239); `needs_declared_repo` (`serve/gate.rs` l.257) lists two actions today and `with_declared_repo` is applied before the call (l.469); `pilot_only` requires `mutating` (`crates/core/src/catalog.rs` l.223), so a read-only action cannot be `pilot_only`. The cap value is not fixed by the sources; B.1's specs fix it.
+
+## Independent review CX-03 (2026-12-20)
+
+| Id | Objection | Response | Where |
+|---|---|---|---|
+| CX-03 | `rejection(d)` was "the latest human verdict", and `clarification_requested` is a verdict (RB-L1): reject then ask would erase the rejection, against RB-L6 | `rejection(d)` takes the latest of `accepted`, `rejected`, `acknowledged` only; a request never enters it; review state, request and rejection obligation are three coexisting facts | 04 review state, RB-L6 and its test |

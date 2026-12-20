@@ -157,7 +157,10 @@ state(d, log):
   latest.review_revision != d.review_revision  → stale (Changed computed from the stored snapshot)
   latest = clarification_requested, answered   → to_review (answer attached)
   otherwise                                    → latest.verdict
-rejection(d) = the latest human verdict on d, else inherited from its predecessor, is `rejected`
+# Three facts coexist on a decision: its review state, a request (open or answered), and a
+# rejection obligation. A request never touches the obligation.
+rejection(d) = the latest of {accepted, rejected, acknowledged} by a human on d, else inherited from
+  its predecessor, is `rejected`; `clarification_requested` never enters this computation
   it survives stale, withdrawn and ambiguous: successors of an ambiguous decision inherit it,
   shown as "rejected earlier, re-review"; only a later human verdict on that same decision
   (accepted, rejected, acknowledged) clears it — never an agent's revision, never a verdict
