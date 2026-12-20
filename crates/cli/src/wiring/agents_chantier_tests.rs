@@ -197,6 +197,25 @@ pub(crate) fn pilot_rev<S: Store>(ctx: &Context<'_, S>, name: &str, args: Value)
             && let Ok(Ok(Some(st))) = block_on(load(&ctx.store, &key))
         {
             o.insert("rev".into(), Value::Int(st.rec.rev() as i64));
+            // RG-208-8: a validate carries the digest `show` gives (the sheet sends its own)
+            let no = |k| !o.contains_key(k);
+            let validate = o.get("option") == Some(&Value::Str("validate".into()));
+            let on_sheet = st
+                .rec
+                .current()
+                .is_some_and(|i| st.rec.phases[i].name == "sheet");
+            if name == "agents.chantier.decide"
+                && validate
+                && !on_sheet
+                && no("digest")
+                && no("sheet_digest")
+            {
+                let d = match digest_of(&st.rec, "") {
+                    d if d.len() == 64 => d,
+                    _ => "0".repeat(64),
+                };
+                o.insert("digest".into(), Value::Str(d));
+            }
         }
     }
     Value::Object(o)
@@ -1120,15 +1139,16 @@ fn a_size_l_given_at_decide_keeps_the_proposal_full() {
 }
 
 #[test]
-fn a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing() {
+fn a_stale_digest_is_gesture_changed_a_missing_one_input_invalid_and_nothing_is_written() {
     let f = fx_builtin("sheet-stale");
     f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
     let before = f.get("st-9");
     assert_eq!(
-        refused(f.validate_sheet(&[("sheet_digest", "abc")])),
+        refused(f.validate_sheet(&[("sheet_digest", &"a".repeat(64))])),
         "gesture_changed"
     );
-    assert_eq!(refused(f.validate_sheet(&[])), "gesture_changed");
+    // RG-208-8: absent is input_invalid, never compared
+    assert_eq!(refused(f.validate_sheet(&[])), "input_invalid");
     // the sheet is edited and committed after `show`
     let path = f.dir.join("copy/.ctdd/stories/ST-9/01_story.md");
     std::fs::write(path, format!("{SHEET}one more line\n")).unwrap();
@@ -1181,7 +1201,11 @@ fn a_work_item_with_no_story_cannot_validate_a_sheet() {
     f.keyed("s-1", "c", "planner", "sheet", 1);
     let step = f.get("c").submit("planner", "s-1", 5).unwrap();
     f.put("c", &step.next);
-    let kv = [("chantier", "c"), ("option", "validate")];
+    let kv = [
+        ("chantier", "c"),
+        ("option", "validate"),
+        ("sheet_digest", DIGEST),
+    ];
     assert_eq!(refused(f.run(DECIDE, &kv, &[])), "phase_invalid");
     assert_eq!(f.get("c").phases[0].state, P::ToValidate);
 }

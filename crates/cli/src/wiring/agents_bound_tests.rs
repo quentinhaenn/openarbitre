@@ -201,12 +201,12 @@ fn validate_with_old_digest_is_gesture_changed() {
     let f = world("bound-digest");
     let rev = handed(&f, "c", 1);
     let mut rec = f.get("c");
-    rec.history.last_mut().unwrap().digest = "d-new".into();
+    rec.history.last_mut().unwrap().digest = "1".repeat(64);
     f.put("c", &rec);
     let kv = [
         ("chantier", "c"),
         ("option", "validate"),
-        ("digest", "d-old"),
+        ("digest", &"2".repeat(64)),
     ];
     let e = at_rev(&f, DECIDE, &kv, rev).expect_err("changed");
     assert_eq!(e.id(), "gesture_changed");
@@ -219,7 +219,7 @@ fn validate_with_old_digest_is_gesture_changed() {
     let kv = [
         ("chantier", "c"),
         ("option", "validate"),
-        ("digest", "d-new"),
+        ("digest", &"1".repeat(64)),
     ];
     assert!(at_rev(&f, DECIDE, &kv, rev).is_ok());
 }
@@ -874,6 +874,48 @@ fn absent_rev_is_input_invalid_for_every_pilot_write_in_every_state() {
             assert_eq!(f.get("c"), before, "{name} in {state} wrote");
         }
     }
+}
+
+/// A `validate` of `c` at `rev` with `digest` exactly as given (`None`: key absent), bypassing
+/// the harness that fills a missing `digest` in.
+fn validate_raw(f: &Fx, rev: i64, digest: Option<Value>) -> Result<Value, ActionError> {
+    let mut args = val(&[("chantier", "c"), ("option", "validate")], &[]);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(rev));
+        if let Some(d) = digest {
+            o.insert("digest".into(), d);
+        }
+    }
+    let ctx = f.ctx(None);
+    block_on(f.agents.execute(DECIDE, args, &ctx)).expect("ready")
+}
+
+#[test]
+fn validate_requires_a_well_formed_digest_rg_208_8() {
+    let f = world("digest-required");
+    let rev = handed(&f, "c", 1);
+    let before = f.get("c");
+    let good = lazy_digest("");
+    let bad = [
+        None,
+        Some(Value::Str("".into())),
+        Some(Value::Str(good[..63].into())),
+        Some(Value::Str(format!("{good}0"))),
+        Some(Value::Str(good.to_uppercase())),
+        Some(Value::Int(7)),
+    ];
+    for d in bad {
+        let e = validate_raw(&f, rev, d.clone()).expect_err("a refusal");
+        assert_eq!(e.id(), "input_invalid", "{d:?}");
+        assert!(e.message().contains("digest"), "{d:?}: {}", e.message());
+        assert_eq!(f.get("c"), before, "{d:?} wrote");
+    }
+    let wrong = "0".repeat(64);
+    let e = validate_raw(&f, rev, Some(Value::Str(wrong))).expect_err("changed");
+    assert_eq!(e.id(), "gesture_changed");
+    assert_eq!(f.get("c"), before);
+    validate_raw(&f, rev, Some(Value::Str(good))).expect("the right digest is accepted");
+    assert_eq!(len(&f, "c"), rev + 1);
 }
 
 #[test]

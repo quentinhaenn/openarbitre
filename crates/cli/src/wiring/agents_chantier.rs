@@ -325,7 +325,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
                 word(
                     "digest",
-                    "With validate: the `digest` of the submission the pilot read; a different one is refused as gesture_changed.",
+                    "With validate (required): the `digest` of the submission the pilot read, 64 hex; absent or malformed is input_invalid, a different one is refused as gesture_changed.",
                     false,
                 ),
                 cites_input(),
@@ -1119,13 +1119,31 @@ pub(super) fn rev_of<S: Store>(ctx: &Context<'_, S>, input: &Value) -> Result<u6
     }
 }
 
-/// `digest` of a write, else the older `sheet_digest` (the sheet's own guard).
-fn digest_in(input: &Value) -> String {
+/// `digest` of a write, else the older `sheet_digest` (the sheet's own guard). A pilot's
+/// `validate` must carry one, 64 lowercase hex: absent or malformed is `input_invalid`
+/// (RG-208-8); a wrong one is refused later as `gesture_changed`.
+fn digest_in<S: Store>(ctx: &Context<'_, S>, input: &Value) -> Result<String, ActionError> {
     let d = s(input, "digest");
-    if d.is_empty() {
+    let d = if d.is_empty() {
         s(input, "sheet_digest")
     } else {
         d
+    };
+    if ctx.principal.session().is_some() || s(input, "option") != "validate" {
+        return Ok(d);
+    }
+    let hex64 = |v: &Value| matches!(v, Value::Str(t) if t.len() == 64 && t.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+    let sent = match input {
+        Value::Object(o) => o.get("digest").or_else(|| o.get("sheet_digest")),
+        _ => None,
+    };
+    match sent {
+        Some(v) if hex64(v) => Ok(d),
+        _ => Err(to_error(Refusal::new(
+            INPUT_INVALID,
+            "digest",
+            "required with validate: the 64-hex `digest` read with `show`",
+        ))),
     }
 }
 
@@ -1604,7 +1622,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     option: s(input, "option"),
                     note: s(input, "note"),
                     project: s(input, "project"),
-                    digest: digest_in(input),
+                    digest: digest_in(ctx, input)?,
                     cycle: s(input, "cycle"),
                     size: s(input, "size"),
                     extend_cap: s(input, "extend_cap") == "true",
@@ -1855,7 +1873,6 @@ impl<R: anvil_core::Repo> Agents<R> {
                 return Err(to_error(Refusal::new(PHASE_INVALID, "cycle", why)));
             }
         }
-        // ponytail: a validate sent without `digest` is not compared; the UI always sends it (RG-208-50)
         let shown = digest_of(&st.rec, &docs);
         if wanted.is_empty() {
             wanted = shown.clone();

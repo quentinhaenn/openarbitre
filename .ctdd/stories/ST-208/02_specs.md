@@ -87,7 +87,7 @@
 - Counterexample: refusing on `rev <` only; `rev >` is also stale.
 
 **RG-208-8 Submission digest and `gesture_changed`** (AC-2, RA-T2, 03 §3)
-- `validate` carries `digest`: the submission digest the pilot was shown. The record's expected digest is the `digest` of the latest `submitted` entry of the current phase. A different digest gives `gesture_changed` (existing id `CHANGED`), field `digest`. An old entry with an empty stored digest has its expected digest computed lazily (sheet: `sheet_view.digest` at `base`; other phases: `sha256(base ++ "\n")`; old entries hold the submitted head in `base`): see "Amended after DA".
+- `validate` carries `digest`, **required** (pilot decision 2026-12-21, M-1 reversed): absent, empty, non-string or not 64 lowercase hex is `input_invalid`, field `digest`, nothing written; a well-formed wrong one is `gesture_changed`. It is the submission digest the pilot was shown. The record's expected digest is the `digest` of the latest `submitted` entry of the current phase. A different digest gives `gesture_changed` (existing id `CHANGED`), field `digest`. An old entry with an empty stored digest has its expected digest computed lazily (sheet: `sheet_view.digest` at `base`; other phases: `sha256(base ++ "\n")`; old entries hold the submitted head in `base`): see "Amended after DA".
 - The digest is `sha256(head ++ "\n" ++ docs)`; `docs` is the sheet digest (`sheet_view.digest`) for `sheet` and empty for the other phases until S-A4 adds document digests (O-9). The current `sheet_digest` refusal is this rule for `sheet`; its field becomes `digest`.
 - Given `to_validate` with `submitted.digest = d1` / when `validate` carries `d1` at the current rev / then accepted; when it carries `d2` / then `gesture_changed`, no entry. A submission with an empty head (session with no copy) has digest `sha256("\n" ++ docs)`.
 - Only `validate` takes a digest; other events with a digest are `phase_invalid` as today (`other` check in `decide_write`).
@@ -345,7 +345,7 @@ Grep (this phase, `crates/agents`, `crates/cli/src`, `crates/core/src`, `crates/
 |---|---|
 | error ids | `rev_stale {rev, state}`, `session_fenced`, `phase_changed`, `phase_waiting`, `pr_patch_changed {detail}`, `patch_unchanged`, `cite_invalid`, `cite_stale {head, review_revision}`, `not_pilot_action`; `gesture_changed` gains field `digest` (id unchanged) |
 | warning | `close_not_ready` (already text on `Closed::NotReady`, now contractual), `closing_push_failed`, entry warning `patch_unreadable` |
-| inputs | `rev` on `agents.chantier.{decide, reopen, amend, rebind, end, abandon}`; `digest` on `decide` for every phase; `cites` on `decide` (resume, back) and `reopen`; new action `agents.chantier.rebind {chantier, rev, head}` |
+| inputs | `rev` on `agents.chantier.{decide, reopen, amend, rebind, end, abandon}`; `digest` (required) on `decide` with `validate`, for every phase; `cites` on `decide` (resume, back) and `reopen`; new action `agents.chantier.rebind {chantier, rev, head}` |
 | outputs | `already: true` and `rev` on a replay and on every accepted pilot event; `show`: `rev`, `attempt`, `digest`, and with `pr_patch_changed` the `diff` and `commits` of RG-208-43; `list`: `rev` |
 | history entry | add `actor`, `event`, `attempt`, `head`, `merge_base`, `patch`, `anchors [{path, kind: range\|after, start, end \| line}]`, `digest`, `cites`; kinds add `rebound`; existing kinds unchanged. (`merge_base` is not in AC-25's list: added here, O-14.) |
 | session record | field `attempt` (text int, absent = none) |
