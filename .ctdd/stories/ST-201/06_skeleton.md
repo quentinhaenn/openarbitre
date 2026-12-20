@@ -1,0 +1,7 @@
+# ST-201 skeleton (tests first)
+
+Files: `fixtures/mvp/atlas/mod.rs` (public API, `generate` is `todo!`), `fixtures/mvp/atlas/expected.json` (SHAs null), `crates/agents/tests/fixture_atlas.rs`.
+Tests: shas_are_stable_across_two_runs, generation_ignores_hostile_global_config (+ ignored child `child_prints_shas`), expected_file_matches_generated_structure, shas_are_pinned_in_expected_file, base_tree_and_pinned_lines, main_adds_a_caller_of_can_share, s1_h1_has_grace_tests, s1_h2_is_a_merge_of_main_without_touching_pr_lines, pr33_one_is_one_hunk, pr33_two_is_two_independent_hunks, h2_shrinks_to_line_42, h2_moved_keeps_text_changes_line, h3_removes_the_change, head_parentage_refs_and_tips, pr37_has_no_at_branch_and_base_main_head, proposed_law_has_one_unresolved_symbol, heads_pass_cargo_test_in_a_copy (ignored, ST-201).
+`anvil law compile --check` is not a test: anvil-agents cannot call the `anvil` binary; T-2 runs it by hand, recorded in the PR body (as the sheet says).
+Red run: `cargo test -p anvil-agents --test fixture_atlas --all-features`: compiles; 16 failed (`todo!`), 2 ignored.
+Pinned by the tests for the coder (not all in the sheet): span cols [55,69] (sheet layout said 71; criterion 4 says start+14); doc file `docs/access-notes.md` (only on 33_one h3); `tests/grace.rs` (2 tests, text has `12:00` and `12:15`); main_head touches `src/api.rs` and `src/lib.rs`; branches `atlas/at-33-one-hunk`, `atlas/at-33-two-hunks`, `fix-readme-typo`; refs `refs/atlas/<33_one|33_two|37|s1>/<head>`; line 51 contains `authoriz`.

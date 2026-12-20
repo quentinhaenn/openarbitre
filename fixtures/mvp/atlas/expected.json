@@ -1,0 +1,220 @@
+{
+  "b0": {
+    "sha": null,
+    "branch": "main",
+    "parents": [],
+    "tree": [
+      "Cargo.toml",
+      "laws/sharing.law",
+      "laws/sharing.spec",
+      "src/lib.rs",
+      "src/share.rs",
+      "tests/expiry.rs"
+    ],
+    "share_rs": {
+      "can_share_fn": 41,
+      "lock": 42,
+      "is_admin": 43,
+      "dup_of_lock": 46,
+      "may_share_auth": 51
+    }
+  },
+  "main_head": {
+    "sha": null,
+    "branch": "main",
+    "parents": [
+      "b0"
+    ],
+    "diff_base": "b0",
+    "files": [
+      "src/api.rs",
+      "src/lib.rs"
+    ]
+  },
+  "s1": {
+    "h1": {
+      "sha": null,
+      "branch": "atlas/at-12-grace",
+      "parents": [
+        "b0"
+      ],
+      "diff_base": "b0",
+      "files": [
+        "src/share.rs",
+        "tests/grace.rs"
+      ]
+    },
+    "h2": {
+      "sha": null,
+      "branch": "atlas/at-12-grace",
+      "parents": [
+        "s1.h1",
+        "main_head"
+      ],
+      "diff_base": "s1.h1",
+      "files": [
+        "src/api.rs",
+        "src/lib.rs"
+      ]
+    }
+  },
+  "prs": {
+    "33_one": {
+      "number": 33,
+      "title": "Share access: admin check relaxed",
+      "branch": "atlas/at-33-one-hunk",
+      "base": "b0",
+      "heads": [
+        {
+          "name": "h1",
+          "sha": null,
+          "branch": "atlas/at-33-one-hunk",
+          "parents": [
+            "b0"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 1,
+          "changed_lines": [
+            42,
+            43
+          ]
+        },
+        {
+          "name": "h2",
+          "sha": null,
+          "branch": "atlas/at-33-one-hunk",
+          "parents": [
+            "33_one.h1"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 1,
+          "changed_lines": [
+            42
+          ]
+        },
+        {
+          "name": "h3",
+          "sha": null,
+          "branch": "atlas/at-33-one-hunk",
+          "parents": [
+            "33_one.h2"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "docs/access-notes.md"
+          ],
+          "hunks": 0,
+          "changed_lines": []
+        },
+        {
+          "name": "h2_moved",
+          "sha": null,
+          "branch": null,
+          "parents": [
+            "33_one.h1"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 1,
+          "changed_lines": [
+            46
+          ]
+        }
+      ]
+    },
+    "33_two": {
+      "number": 33,
+      "title": "Share access: admin check relaxed",
+      "branch": "atlas/at-33-two-hunks",
+      "base": "b0",
+      "heads": [
+        {
+          "name": "h1",
+          "sha": null,
+          "branch": "atlas/at-33-two-hunks",
+          "parents": [
+            "b0"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 2,
+          "changed_lines": [
+            42,
+            51
+          ]
+        },
+        {
+          "name": "h2",
+          "sha": null,
+          "branch": "atlas/at-33-two-hunks",
+          "parents": [
+            "33_two.h1"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 2,
+          "changed_lines": [
+            42,
+            51
+          ]
+        },
+        {
+          "name": "h3",
+          "sha": null,
+          "branch": "atlas/at-33-two-hunks",
+          "parents": [
+            "33_two.h2"
+          ],
+          "diff_base": "b0",
+          "files": [
+            "src/share.rs"
+          ],
+          "hunks": 1,
+          "changed_lines": [
+            42
+          ]
+        }
+      ]
+    },
+    "37": {
+      "number": 37,
+      "title": "Fix typo in README",
+      "branch": "fix-readme-typo",
+      "base": "main_head",
+      "heads": [
+        {
+          "name": "h1",
+          "sha": null,
+          "branch": "fix-readme-typo",
+          "parents": [
+            "main_head"
+          ],
+          "diff_base": "main_head",
+          "files": [
+            "README.md"
+          ]
+        }
+      ]
+    }
+  },
+  "proposed_law": {
+    "line": 12,
+    "cols": [
+      55,
+      69
+    ],
+    "text": "link.grace_ends"
+  }
+}

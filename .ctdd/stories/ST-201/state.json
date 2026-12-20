@@ -3,7 +3,7 @@
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": ".ctdd/cadre/mvp/execution.md K0.3, scenarios S1, S2, S4",
   "cycle": "light",
-  "current_phase": 5,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
@@ -29,7 +29,8 @@
       "note": "the lead sets to_validate once the DA has read the sheet"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-201/06_skeleton.md"
     },
     "7_implementation": {
       "status": "pending"
@@ -45,8 +46,10 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "expected.json (structure, SHAs null) and red tests incl. child-process hostile-config test"
+      "status": "done",
+      "note": "expected.json (structure, SHAs null), stub mod.rs and all red tests written; T-2..T-4 tests exist already, red until the generator",
+      "started": "2026-12-20T10:00:00+00:00",
+      "at": "2026-12-20T10:30:00+00:00"
     },
     "T-2": {
       "status": "todo",
@@ -58,11 +61,11 @@
     },
     "T-4": {
       "status": "todo",
-      "note": "PR shapes, h2_moved, parentage, S1 heads, wrong cases"
+      "note": "PR shapes, h2_moved, parentage, S1 heads, wrong cases (tests already written in the skeleton)"
     },
     "T-5": {
       "status": "todo",
-      "note": "ignored cargo test in a copy with [workspace]; gitleaks once locally"
+      "note": "ignored cargo test in a copy with [workspace]; gitleaks once locally (tests already written in the skeleton)"
     }
   }
 }
