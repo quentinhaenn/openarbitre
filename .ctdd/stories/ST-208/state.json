@@ -1,5 +1,5 @@
 {
-  "feature": "ST-208 \u2014 S-A1 Bound transitions: rev, attempt, fence, validated change (patch and anchors), cycle gate",
+  "feature": "ST-208 — S-A1 Bound transitions: rev, attempt, fence, validated change (patch and anchors), cycle gate",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing A (cycle/05-breakdown.md S-A1), pilot decisions PD-1..PD-4 (2026-12-20)",
   "cycle": "full",
@@ -25,7 +25,7 @@
       "status": "to_validate",
       "file": ".ctdd/stories/ST-208/04_plan.md",
       "zones": ".ctdd/stories/ST-208/zones.toml",
-      "note": "two PRs: PR 1 T-1..T-9 and T-21; PR 2 T-10..T-20 (T-17 split a/b); DA folded, 16/16 accepted; mandatory stop 1 = CANON amendment in ST-199's contract"
+      "note": "two PRs: PR 1 T-1..T-9 and T-21; PR 2 T-10..T-20 (T-17 split a/b); DA folded, 16/16 accepted; amended for canon-2 (ST-199 A1 signed and merged: stop 1 lifted; PR 2 starts after ST-206 B.1 CANON_ARGS is merged); mandatory stop 2 = payload-digest event key"
     },
     "6_skeleton": {
       "status": "pending"
@@ -39,8 +39,8 @@
   },
   "plan": {
     "effort": "L: two PRs, Full zones (chantier, machine, session, merge gate), 22 tasks",
-    "delivery": "PR 1 Bound transitions (T-1..T-9, merges first, starts after K0.1 and K0.3), PR 2 Validated change (T-10..T-20, after ST-199 with the CANON amendment and ST-201 on main); S-A1 merged = PR 2",
-    "watch": "agents_chantier.rs merge order, added_lines per-site decision (renames off via builder), GIT_DIFF_OPTS scrub (A x B), CANON hostile-config tests, B.3 before S-A6, CANON amendment in ST-199's contract (stop 1), payload-digest event key (stop 2), close_merged gate failure (arbitration 1), gesture-merge pin (arbitration 2)"
+    "delivery": "PR 1 Bound transitions (T-1..T-9, merges first, starts after K0.1 and K0.3), PR 2 Validated change (T-10..T-20, after ST-199 with A1 (merged), ST-206 B.1 CANON_ARGS and ST-201 on main); S-A1 merged = PR 2",
+    "watch": "agents_chantier.rs merge order, added_lines per-site decision (renames off, derived from CANON_ARGS), canon-2 refusals (unsafe_attributes, git_unsupported, canon_failed) and one hostile test per hole, floor git >= 2.45.0 for tests (open decision 9), B.1 CANON_ARGS before PR 2, B.3 before S-A6, payload-digest event key (stop 2), close_merged gate failure (arbitration 1), gesture-merge pin (arbitration 2)"
   },
   "tasks": {
     "T-1": {
@@ -90,12 +90,12 @@
     },
     "T-10": {
       "status": "todo",
-      "note": "git_canon.rs: the one CANON builder (bytes), shared env scrub",
+      "note": "git_canon.rs: the CANON runner over B.1's shared CANON_ARGS (never copies tokens), Off derived by 3 token edits, no GIT_* in child but the three",
       "pr": 2
     },
     "T-11": {
       "status": "todo",
-      "note": "CANON env scrub and -O/dev/null; amendment lives in ST-199's contract (mandatory stop 1)",
+      "note": "consume canon-2: preflight (git >= 2.45.0, info/attributes), refusals unsafe_attributes/git_unsupported/canon_failed, one hostile test per hole; needs B.1 merged; no stop (amendment A1 merged)",
       "pr": 2
     },
     "T-12": {
@@ -105,7 +105,7 @@
     },
     "T-13": {
       "status": "todo",
-      "note": "binary and -diff paths (O-8)",
+      "note": "binary and -diff paths (O-8): index line of binary sections via --full-index, blob_id only if needed",
       "pr": 2
     },
     "T-14": {
@@ -120,7 +120,7 @@
     },
     "T-16": {
       "status": "todo",
-      "note": "path list from changed_between; empty/binary/mode-only Gen to Full; added_lines per-site decision",
+      "note": "path list from changed_between; empty/binary/mode-only/submodule Gen to Full; hostile file list; added_lines per-site decision",
       "pr": 2
     },
     "T-17a": {

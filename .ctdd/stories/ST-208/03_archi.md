@@ -325,3 +325,11 @@ Checked with `target/debug/anvil law compile` on a scratch repository (scratch c
 ## Amended after DA (`05_da_review.md`)
 
 - `canon_diff` returns bytes (`Vec<u8>`) and `normalise` takes `&[u8]` (O-3); the replay key carries a payload digest (O-4); `Checks`/`Check::Failed` are replaced by a minimal `CheckFact` slice that S-A5 extends (O-16); `cycle_gate` returns the head it validated (O-7); `patch_id` uses `session::hex` (O-16); `CANON` and its env scrub live in ST-199's contract, one helper shared with `fetch_pull` (O-2). Details in `04_plan.md`.
+
+
+## Amended for canon-2 (ST-199 amendment A1, signed 2026-12-20, merged)
+
+- Finding 1 (`GIT_DIFF_OPTS`) and O-20 are closed by the signed amendment (duty 7: no `GIT_*` in the child but the three that `CANON` sets). No local scrub list, no contract edit from A; the stop on the A x B amendment is lifted.
+- `git_canon.rs` builds `<old> <new> --` around the shared `CANON_ARGS` of ST-206 B.1 (merged before PR 2 starts); `canon_args(.., Off)` is derived from it by three token edits, never a copy. It also runs `preflight(root)` (git version floor 2.45.0, `info/attributes` of the common git directory) and maps `unsafe_attributes`, `git_unsupported`, `canon_failed` to `precheck_failed` (submit) and `patch_unreadable` (gate, `close_merged`, `end_run`).
+- Partial clones: no detection; `--no-lazy-fetch` makes a missing object a failed run; `fetch_target` stays the only explicit fetch.
+- The test suite needs a git >= 2.45.0: a `floor_git()` helper that fails with a diagnostic (plan, open decision 9).

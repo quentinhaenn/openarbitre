@@ -443,3 +443,13 @@ Every AC of `01_story.md` is covered: AC-1 (1, 2, 3, 5, 22, 24), AC-2 (6, 7, 8, 
 - RG-208-30: patch identity is over bytes (no lossy UTF-8, no `lines()`); mode, empty-file, no-newline, CRLF and non-UTF-8 cases (O-3).
 - RG-208-39: file list from `changed_between`; mode-only, binary and empty files become visible (O-1).
 - RG-208-27/40: a gate failure after a real merge: open arbitration 1; gesture merges pinned to the validated head or the gap stated: open arbitration 2 (O-6, O-7).
+
+
+## Amended for canon-2 (ST-199 amendment A1, signed 2026-12-20, merged)
+
+- RG-208-29: the builder wraps the shared `CANON_ARGS` (owned by ST-206 B.1); no token of `CANON` is written in A's code (duty 6). `Renames::Off` is derived from the list by three token edits. Replaces the "one function builds the Git invocation `CANON`" wording and the DA-amended scrub list above (RG-208-29/37 bullet of "Amended after DA": superseded, no scrub list, no `-O` row in S-A1).
+- RG-208-29/37 new refusals, same spelling as the contract, carried by the S-A1 ids: `unsafe_attributes` (non-empty or unverifiable `info/attributes` of the common git directory), `git_unsupported` (git below 2.45.0 or unparseable; the diagnostic names binary and version), `canon_failed` (non-zero exit, e.g. a missing object under `--no-lazy-fetch`; no implicit fetch). At submit they are `precheck_failed`; at the gate, `close_merged` and `end_run`, `patch_unreadable`. Never "unchanged".
+- RG-208-37 hostile cases: one test per hole of the amendment (submodule variants, `core.bigFileThreshold`, worktree/index attributes, `core.attributesFile`/XDG, `info/attributes` refusal, `diff.orderFile`, `diff.renameLimit` with 3 inexact renames, partial clone, replace refs, `core.abbrev`, `GIT_DIFF_OPTS`), on the base-move diff and byte for byte against a clean repository; hole 6 by hand. Needs git >= 2.45.0 (open decision 9 of the plan).
+- RG-208-39: unchanged in intent; adds a hidden submodule bump to a Full path (under `ignore = all` settings) and the pure Gen to Full rename with no hunk; `added_lines` is still decided per call site, not replaced by `CANON`.
+- RG-208-32/33: `--full-index` keeps a binary section's `index` line (full blob ids); the `rev-parse` blob lines may become unnecessary (T-13 decides by test).
+- A1 pins `-O/dev/null`, `--full-index`, `--submodule=short`, `--ignore-submodules=none`: the spec's `git diff` text assumptions about `index` lines (dropped from the normalised text of text sections) still hold.
