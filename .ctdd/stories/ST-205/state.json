@@ -29,7 +29,8 @@
     },
     "5_devil_advocate": {
       "status": "done",
-      "file": ".ctdd/stories/ST-205/05_da_review.md"
+      "file": ".ctdd/stories/ST-205/05_da_review.md",
+      "note": "own pass (O-1..O-32) and an independent fresh Opus pass (I-1..I-29) folded in place; disposition at the end of 05_da_review.md"
     },
     "6_skeleton": {
       "status": "todo"
@@ -42,9 +43,9 @@
     }
   },
   "plan": {
-    "effort": "L; about 21 agent-sessions (PR 1 about 4, PR 2 about 4, PR 3 about 4, PR 4 about 6, PR 5 about 1, PR 6 about 2 plus the demonstration with the pilot); human estimate 5 to 6 days divided by 3",
-    "delivery": "Six PRs: 1 story/st-205-amend-model (amendment, pins, pure model, fixture), 2 story/st-205-editor (src/lawEditor, Host, byte budget), 3 story/st-205-laws-read (place, frame, Reading, Bench, Proof, read-only editor), 4 story/st-205-laws-edit (draft lifecycle, check, save and conflict on the fixture port, Frame.tsx fix), 5 story/st-205-wire-check (waits S-A5 PR 1), 6 story/st-205-wire-save (waits S-A5 PR 2). PR 1 to 4 are wave 2 and need nothing from A or B. Local checks only: npm test, tsc, npm run build, npm run render.",
-    "watch": "Byte budget 135000 gzip with about 9 kB of headroom over the spike floor (measured at T-9, stop 2 above); T-1 stops if npm install-scripts ls lists any script; wiring T-23..T-25 wait on S-A5 PR 1 and PR 2 (critical path) and each first step diffs the merged sample against the contract (stop 3); Frame.tsx, route.ts, shell.tsx, rules.mjs, check.mjs shared with ST-210, ST-211, ST-204; the pilot-write surface (law.save) gets an independent border review; eighteen arbitrations L-1..L-18 and six open questions Q-1..Q-6 to the pilot with the plan batch"
+    "effort": "L; about 46 agent-sessions by the plan scale (S 1, M 2, L 3): PR F 4, PR 1 11, PR 2 8, PR 3 9, PR 4 11, PR 5 1, PR 6 2 plus the demonstration with the pilot (the first plan said 21; the independent pass counted 39 on the old sizing). Human estimate 7 to 9 days divided by 3: about 3 to 4 working days for PR F and PR 1 to PR 4 with two Chrome render rounds per PR, then the time S-A5 takes; critical path to PR 4 about 30 sessions (PR F, PR 1 and T-12..T-14 run in parallel)",
+    "delivery": "Six PRs plus an early seventh: F story/st-205-frame-focus (Frame.tsx focus key, restorePlan, settle gate, focuser registry; ST-204 waits for it; tasks carry pr 0 in this file), 1 story/st-205-amend-model (amendment, pins, pure model, F-ATLAS fixture), 2 story/st-205-editor (src/lawEditor, loader, hosts, byte budget via npm run budget), 3 story/st-205-laws-read (place, frame, Reading, Bench, Proof, read-only editor, Compile and Verify kept), 4 story/st-205-laws-edit (draft lifecycle, check, save and conflict on the fixture port), 5 story/st-205-wire-check (waits S-A5 PR 1), 6 story/st-205-wire-save (waits S-A5 PR 2). PR F, PR 1 to 4 are wave 2 and need nothing from A or B. Local checks only: npm test, npm run budget, tsc, npm run build, npm run render.",
+    "watch": "Answers before T-2: L-5, L-6, L-19 (store.tsx runInWindow lost response: stop 1, not edited here), L-21; before T-12: L-8, L-11; questions for A now: L-7, Q-7 (law.status or read for the copy), Q-8 (source of the proposed text), Q-9 (law.check POST or URL size). Byte budget 135000 gzip with about 9 kB of headroom (npm run budget; one chunk, no other JS chunk; stop 2 above). T-1 stops only on an install script of a package new in the lockfile diff (npm install-scripts ls --all). Wiring T-23..T-25 wait on S-A5 PR 1 and PR 2 (critical path) and each first step diffs the merged sample against the contract (stop 3). Frame.tsx, route.ts, shell.tsx, rules.mjs, check.mjs shared with ST-210, ST-211, ST-204. The pilot-write surface (law.save) gets an independent border review."
   },
   "tasks": {
     "T-0": {
@@ -54,31 +55,31 @@
     },
     "T-1": {
       "status": "todo",
-      "note": "Amendment, exact pins, install-scripts check (stop if any script), one copy of state; lead",
+      "note": "Amendment, exact pins, install-scripts --all check (stop on a script of a package new in the lockfile diff), one copy of state, lockfile diff equals the pins; lead",
       "pr": 1,
       "wave": 2
     },
     "T-2": {
       "status": "todo",
-      "note": "Red tests PR 1 (pure): LW-01..04, 06, 10..16, 20..27, 30..38, 40..44, 50..53, guards",
+      "note": "Red tests PR 1 (pure): LW-01..04, 06, 10..17, 20..27, 30..39, 40..45, 50..53, guards; literals recomputed by script",
       "pr": 1,
       "wave": 2
     },
     "T-3": {
       "status": "todo",
-      "note": "Skeleton PR 1: pure module stubs, F-LAW data and fixture port",
+      "note": "Skeleton PR 1: pure module stubs, F-LAW data (F-ATLAS literals, ledger) and fixture port",
       "pr": 1,
       "wave": 2
     },
     "T-4": {
       "status": "todo",
-      "note": "Green A (Haiku): lawMode, lawPlace, bench",
+      "note": "Green A (Sonnet, I-24): lawMode, lawPlace, bench",
       "pr": 1,
       "wave": 2
     },
     "T-5": {
       "status": "todo",
-      "note": "Green B (Sonnet): draft, lawChecks, lawVerdicts, lawStore, lawFacts",
+      "note": "Green B (Sonnet, size L): draft, lawChecks (six kinds, request bounds), lawVerdicts (names at the cursor), lawStore, lawFacts",
       "pr": 1,
       "wave": 2
     },
@@ -108,7 +109,7 @@
     },
     "T-10": {
       "status": "todo",
-      "note": "Conflict view (MergeView) and second measure",
+      "note": "Conflict view (MergeView), ConflictHost, one shared chunk, second measure",
       "pr": 2,
       "wave": 2
     },
@@ -120,10 +121,10 @@
     },
     "T-12": {
       "status": "todo",
-      "note": "Red render rules and guards PR 3: editor render rules, place, frame layers, runner delay and type",
+      "note": "Red render rules and guards PR 3: place rules after PR 1 + ST-210 PR 1; editor rules after PR 2; runner delay, status and type",
       "pr": 3,
       "wave": 2,
-      "waits": "ST-210 PR 2 (fx) or lead's one-line widening"
+      "waits": "ST-210 PR 1 (clean.ts, FIXTURES map) for the place rules; PR 2 for the editor rules"
     },
     "T-13": {
       "status": "todo",
@@ -139,7 +140,7 @@
     },
     "T-15": {
       "status": "todo",
-      "note": "Layer 4 read-only editor in the frame, show in source",
+      "note": "Layer 4 read-only editor in the frame, show in source, rule marks and names region (after PR 2)",
       "pr": 3,
       "wave": 2
     },
@@ -151,7 +152,7 @@
     },
     "T-17": {
       "status": "todo",
-      "note": "Red render rules and frame tests PR 4: toolbar, check, save, conflict, round trip, head change",
+      "note": "Red render rules PR 4: toolbar, check, save, conflict, round trip (R side), head change",
       "pr": 4,
       "wave": 2
     },
@@ -175,7 +176,13 @@
     },
     "T-21": {
       "status": "todo",
-      "note": "Frame.tsx focus key and settle gate, round trip, rail mark",
+      "note": "PR F (state pr 0): Frame.tsx focus key, restorePlan, settle gate, focuser registry",
+      "pr": 0,
+      "wave": 2
+    },
+    "T-21b": {
+      "status": "todo",
+      "note": "PR 4: Host hold and focuser wiring, seen-at on leave, rail mark, snapshot before destroy",
       "pr": 4,
       "wave": 2
     },
@@ -205,6 +212,18 @@
       "pr": 6,
       "wave": 3,
       "waits": "S-A5 PR 1 and PR 2 merged; PR 5 merged"
+    },
+    "T-26": {
+      "status": "todo",
+      "note": "PR F (state pr 0): red tests restorePlan, settle counter, focuser registry (frame.test.ts)",
+      "pr": 0,
+      "wave": 2
+    },
+    "T-27": {
+      "status": "todo",
+      "note": "PR F (state pr 0): checks and review",
+      "pr": 0,
+      "wave": 2
     }
   }
 }

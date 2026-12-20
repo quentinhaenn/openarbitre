@@ -84,6 +84,8 @@ Each finding was re-checked against the repository. Accepted amendments are numb
 
 ## Pilot arbitrations needed (with recommendations)
 
+*Superseded in part: see "Arbitration list after the independent pass" at the end of this file (L-19 to L-22 added; which answers gate T-2 and which gate T-12).*
+
 Asked in one batch with the wave 2 plan batch. None is a mandatory stop on its own; a wiring mismatch with L-7, L-8 or Q-1 to Q-4 is a stop 3.
 
 1. **L-1 `@codemirror/search` is not installed.** The amendment authorises it as optional; no RC-L needs it; it adds 7.6 kB gzip to a chunk with about 9 kB of headroom; its reason (find in a long file for screen readers) belongs to #506. The rule list and the diagnostics panel are the navigation. **Recommend: do not install; add it under #506 with a budget amendment if the pilot asks.**
@@ -115,6 +117,8 @@ Asked in one batch with the wave 2 plan batch. None is a mandatory stop on its o
 6. Integrator files shared with ST-210, ST-211 and ST-204 (`03_archi.md` section 9): `route.ts` (one widening), `shell.tsx` (one map entry), `Frame.tsx` (disjoint lines), `rules.mjs` and `check.mjs` (append-only): this story edits them late and small.
 
 ## Open questions
+
+*Q-4 is partly answered by RA-G11 (a `law.check` answer carries the facts of the draft) and Q-7 to Q-9 are added: see the end of this file.*
 
 - **Q-1** Where does C learn the registered worktrees of a repository and the work item each belongs to: a field of `agents.chantier.list` or `show`, or a new read? (T-24's first step; asked of A and of ST-211, which also needs the copy of a work item.)
 - **Q-2** In `law.status` v2, what is an item of `resolves[].ids` (a path, a fully qualified name), and does it carry a file and line? (L-8.)
@@ -200,3 +204,64 @@ No task edits `docs/contract/`, the executor, authorization or the merge gate, a
 ### Verdict
 
 **No-go for T-2 as written; go for T-1 after the I-17 fixes.** The mechanical spec fixes (I-1, I-2, I-6, I-19, I-20) take one story session before the red tests. I-3 (stop 1) and I-4, I-13 and L-7 (questions to A, stop 3) go to the pilot and to A now: they decide PR 1's model types (`served` source, draft key, the save result channel), not just the wiring. With those answered and the frame fix moved forward (I-15), the plan is sound: the dependency mechanics, the shadow-root CSP, the one-instance editor, the sequence-numbered check and the per-rule verdict binding are well founded.
+
+## Disposition of the independent pass
+
+Each finding was checked against the cited source before a decision. Verified true: F-ATLAS `expected.json` (`proposed_law` line 12, columns 55 to 69, over a v2 that edits `REF-01`, base of 9 lines with one rule); the emoji columns with `node` (41 to 46 in code points, 42 to 47 in UTF-16); `store.tsx` `runInWindow` (`Unreachable` thrown by `fetch(...).text()` after the POST, caught, `Nothing was sent`, `null`) and `api.ts` `send`; `contracts.md` and RA-G10 to RA-G12 (`law.status` has no copy input, `law.save` compares `base` with the current file of the named copy, RA-G11 returns the draft's facts); `MAX_BODY = 1 << 20` in `serve/expose.rs` and `Cache-Control: no-store` only for non-page kinds; `npm install-scripts --help` on npm 11.21.3 (`--all` needed for transitive packages); `StreamLanguage` exported by `@codemirror/language` 6.13.1 (its `index.d.ts` re-exports from its dependency `@codemirror/streamparser`); `lex.rs` (`[(&str, Kw); 45]`, `src.lines()`, `is_whitespace`). Nothing the DA cited was found false; five of its fixes were corrected (below).
+
+Counts: **25 accepted** (four of them with a corrected mechanism or count: I-10, I-13, I-17, I-26), **2 partly rejected** (I-18, I-23), **1 arbitrated** (I-3, stop 1), **1 question for A** (I-4). No finding is wholly rejected. Where "accepted" carries a pilot or A follow-up it says so; the follow-up is a numbered L or Q, never assumed answered.
+
+| Id | Decision | Where applied, or the reason |
+|---|---|---|
+| I-1 | accept | `02_specs` F-LAW (`sharing` is F-ATLAS base and proposed text byte for byte; new domain `ledger` carries the rules `sharing` lacks), LW-10 (line 12, columns 55 to 69), LW-17 `[F]` (sync with the three files), LW-21 (REF-01, offsets 189 to 302), LW-16/LW-77 (ledger line 8, kept revision `B-1`); `01_story` AC-2; T-2, T-3 |
+| I-2 | accept | LW-11 (41 to 46, and the UTF-16 reading is `outside`); every column literal recomputed by script (tab case, LW-01 offsets, LW-10, LW-21 checked) |
+| I-3 | **arbitrate, stop 1** | **L-19.** Claim verified, but the fix is in `store.tsx`, the presence wrapper, used by six other screens (`AgentPanel`, `Review`, `Project`, `SetupPanel`, `Agenda`, `Environments`), and not in `zones.toml` (Full by omission, now stated in `zones.toml`, `01_story` stop 1 and `03_archi`): this story does not edit it. Recommended default: (b) every `null` from `law.save` is `Not confirmed` and handled as an unknown outcome (LW-34, LW-35, LW-80, applied provisionally); (a) a minimal `runInWindow` change returning `{ok: false, id: 'unreachable'}` after a send is a separate lead-owned PR with its own border review of its six callers; (c) the `observe` hook of `api.ts` is rejected as a way to learn that a request left (a single global slot used by the input dump). Meanwhile the fixture scripts `null` and `unreachable after send` and both read as unknown. Cost of (b): a closed window also reads `Not confirmed`, and the shell's own status line may still say "Nothing was sent". |
+| I-4 | **question for A** (internal parts accepted) | **Q-7, Q-8.** Accepted without A: drafts keyed by repository, copy and path (LW-20, LW-24), `served` carries its source, `reconcile` returns `unknown-source` (never `behind`, never `current`) when `law.status` cannot read the draft's copy (LW-26), the re-read never says `Not saved` from the wrong source (LW-35), after `moved` the base is the returned hash with the text that was sent. Only A can say whether `law.status` or a read takes the copy (Q-7) and where S1 step 3's proposed text comes from (Q-8). Meanwhile: the fixture serves per copy and has a control that opens the proposed text; at T-25 the pilot pastes it. |
+| I-5 | accept | LW-34 (editor read-only while `saving`; `base = {hash, text: sent}`; `unsaved` recomputed), LW-35 |
+| I-6 | accept | LW-32 (the exact RC-L6 phrase is exempt, listed by sentence id), LW-31 (distinct status words and `data-check-state`, asserted pairwise) |
+| I-7 | accept | LW-81 (the shipped `Actions` stay, in the repository heading rather than the per-domain `actions` slot because Verify is per repository; one boy-scout sentence), `01_story` scope, T-14. The alternative (cut) is **L-20**, not assumed |
+| I-8 | accept | LW-31 kinds `clean`, `found`, `remainder`; `clean` only when nothing is outstanding and `explored` is served; the word `residue` is banned from C.4 sentences and values (LW-32); `01_story` AC-4 and check (a). Kept B's meaning: the unexplained remainder next to an otherwise complete result (RC-R9) |
+| I-9 | accept | F-LAW (status facts describe the base; the draft's facts ride on the check answer), LW-51, LW-71, LW-90; Q-4 narrowed (RA-G11 already returns the draft's facts) |
+| I-10 | accept, mechanism corrected | One loader `load.ts` (the only `import()`), one entry exporting editor and conflict view, `ConflictHost` for the second shadow host (LW-06, LW-62, LW-63, archi sections 2, 4, 8, T-10). The DA's `build.manifest` is not assumed to be enabled in the product config: the test lists the output directory and fails on any JS chunk but `index.js` and `lawEditor.js` |
+| I-11 | accept | LW-69 (`[R]`, 404 for the chunk), `Host` releases the hold on failure and shows the sentence (archi 7, T-9, T-21b); runner option `status` |
+| I-12 | accept | Fixed-height box with its own scroller (archi 4, LW-60, LW-72, LW-75: both scrollTops saved); no CSS custom property needed |
+| I-13 | accept (bytes), question (URL) | LW-25 (`DRAFT_MAX_BYTES` = 900 000 UTF-8 bytes), LW-33 and LW-39 (`SAVE_BODY_MAX` = 1 000 000 on the **serialised** body, since JSON escaping can double a text of quotes: a byte cap on the text alone is not enough), LW-91. `law.check` GET size: **Q-9** to A, provisional `CHECK_URL_MAX` replaced by a measurement at T-23 |
+| I-14 | accept, with arbitration | LW-36: the pre-save sentence names what is replaced (applied); `Save` disabled until the text is edited after the move is the recommended default of **L-21** (RC-L12: a concurrent save never offers to overwrite), assumed until answered |
+| I-15 | accept | PR F `story/st-205-frame-focus` (T-26, T-21, T-27), beside PR 1; PR 3's place and layers 1 to 3 start after PR 1 and run beside PR 2; PR 4 after PR 3 and PR F; ST-204's wait moves to PR F (plan hand-offs). Honest limit: before PR 4 there is no `[R]` consumer, so PR F is proven by pure tests and ST-203's rules |
+| I-16 | accept | About 46 sessions (S 1, M 2, L 3: PR F 4, PR 1 11, PR 2 8, PR 3 9, PR 4 11, PR 5 1, PR 6 2): the DA counted 39 on the old sizing, and this fold adds PR F, the conflict host, the fixture sync, the request bounds and the rule marks. Days restated: 3 to 4 working days to PR 4 merged, recalibrate on PR 1 (`04_plan`, `state.json`) |
+| I-17 | accept, count corrected | T-1 runs `npm install-scripts ls --all --json` and stops only on a script of a package new in the lockfile diff; the lockfile diff must equal the pins' tree. **The DA's "exactly the 15" is wrong for this set:** the spike's 15 included `@codemirror/search`, which is not installed, so the expected count is 14. `StreamLanguage` verified exported by `@codemirror/language` 6.13.1, so `@codemirror/streamparser` is never imported directly (LW-06 guard) |
+| I-18 | **partly rejected** | Accepted: L-5, L-6, L-8, L-11 are stop-3 items. Rejected: "all four before T-2" and "decide the defaults now". Only **L-5** (shapes `editability`) and **L-6** (shapes `canSave` and `worktree`) gate T-2, with the new L-19 and L-21; **L-8** and **L-11** shape the frame and gate T-12 (they change no PR 1 module). The pilot owns the arbitrations: L-1, L-4, L-9, L-12, L-15, L-16, L-17, L-18 stay recommended defaults the plan assumes, open to a veto, not decided by C; L-13 is closed by this pass, L-14 is housekeeping, L-10 goes to ST-211's batch, L-7 to A |
+| I-19 | accept | LW-03 (declared length and entries compared; the add/remove fixtures bump the count) |
+| I-20 | accept | LW-04 (`\r` is whitespace, as `lines()` and `is_whitespace` treat it) |
+| I-21 | accept | LW-68 (`Host` snapshots before `destroy`, hands it back by callback; a registered focuser, never `host.focus()`), archi 4 and 7. The DA's remark that `delegatesFocus` may let the caret replace the selection is plausible but not verified: the focuser removes the question |
+| I-22 | accept | LW-34 (`presence_required` is a refusal, not "nothing sent"; `law_save_unbound` quotes the fact's commit); T-24 first-step diff also asks where the fact sits |
+| I-23 | **partly rejected** | Rejected: "the C lead lands the four-value union once in ST-210 PR 2": moot, ST-210 PR 1 now carries a generic `FIXTURES` map and this story adds one entry. Accepted: one pure plan function shared by `restorePlan` and ST-210's `returnPlan` (hand-off, whichever merges second reuses it), and the layer links do not go through `leaveAsk` (LW-23, archi 6) |
+| I-24 | accept | T-4 Sonnet (plan, `state.json`) |
+| I-25 | accept | LW-24 (unit: serialised characters; `This draft will not survive a reload (too large to keep)`) |
+| I-26 | accept, mechanism changed | The budget test moves to `budget/` and runs by `npm run budget` (LW-63, T-7, T-11, local checks, `Makefile`); no env flag, so nothing is skipped silently inside `npm test`. PR 2 adds one `scripts.budget` line to `package.json` and no dependency |
+| I-27 | accept | LW-64 (selection, active line, tooltip, panel; `darkTheme`; underline by `text-decoration`), T-9 brief |
+| I-28 | accept, with confirmation | LW-45 (`namesAt`), LW-82 (`[data-rule-mark]`, `[data-rule-names]`); both implement RC-L3 and RC-L11 as written. **L-22** asks the pilot to confirm or state them as limits; the gutter marks are the first cut if the byte tripwire fails |
+| I-29 | accept | LW-33 (the name filter is a convenience; the guarantee is the engine's `save_to_main`) |
+
+## Arbitration list after the independent pass
+
+Recommendations are assumed until answered. **Stop-3 items** (a requirement, a contract reading or a scenario outcome changes) are marked; the column says which tasks wait.
+
+| Id | Question | Recommendation | Gates |
+|---|---|---|---|
+| L-5 **(stop 3)** | Locked skeleton opens for reading and can be edited with a warning (RC-L8 says read-only) | accept | **before T-2** (`editability`, LW-25) |
+| L-6 **(stop 3)** | The copy has no default and comes from a pick list; no source for the list (Q-1) | accept | **before T-2** (`canSave`, `worktree`, LW-33) |
+| L-19 **(stop 1)** | The lost-response edge of `store.runInWindow`: every `null` reads `Not confirmed` now; a `store.tsx` change only as a separate lead PR | (b) now, (a) later with its own review | **before T-2** (LW-34, LW-35, LW-80 tests) |
+| L-21 | After `Use their version as the base`, `Save` stays disabled until the text is edited | accept (RC-L12) | **before T-2** (LW-36 tests) |
+| L-8 **(stop 3)** | Go to definition stops at the resolution (RC-L3) | accept for the MVP, ask A for `{path, line}` per id | before T-12 (frame, Proof layer) |
+| L-11 **(stop 3)** | Four layers carry Reading, Bench, Proof, Source where the IA drew three panes | accept | before T-12 |
+| L-1, L-2, L-3, L-22 | no in-editor find; what leaving asks; `Frame.tsx` fix (now PR F); the rule marks and the names region | accept | before T-12 (L-3: before PR F merges) |
+| L-20 | Compile and Verify stay in the repository heading | keep (a cut is a scope change) | wording of PR 3 only |
+| L-4, L-9, L-12, L-15, L-16, L-17, L-18 | caret solid; drafts in `sessionStorage`; Check explicit; no editor without constructable stylesheets; 135 000 byte budget; refuse an empty save; entered Bench rows local | accept | defaults assumed, veto allowed; no task waits |
+| L-7 | A always serves `end` (inclusive) for `resolve` diagnostics | ask A now | T-23 |
+| L-10 | `lastSaved` for C.5 | ST-211's batch | T-24 hand-off |
+| L-13, L-14 | independent pass (done, this disposition); known-limits notes location | closed / housekeeping | none |
+
+**Questions for A** (asked now; none blocks PR F or PR 1 to PR 4): **Q-7** does `law.status`, or a read, take the copy whose file a draft is based on (RA-G12 compares `base` with the named copy's file; today status reads the main checkout)? **Q-8** where does the proposed text of S1 step 3 come from, so a draft can be opened from it (the sheet, a file in the copy, the work item)? **Q-9** does `law.check` accept a POST, or what URL size does the read route guarantee (the whole text is percent-encoded in a GET)? Q-1, Q-2, Q-3 stand; Q-4 is narrowed to whether the answer carries `explored` and any revision field (RA-G11 already returns the draft's facts); Q-5 and Q-6 stand.
+
+**What C does meanwhile on the fixture:** the model takes `served` with its source; the fixture serves per copy, scripts `null` and `unreachable after send` (both unknown), opens the proposed text from a control, and applies a provisional `CHECK_URL_MAX`; the engine port is written only at T-23 and T-24, whose first steps diff the real answers (stop 3 on a difference).

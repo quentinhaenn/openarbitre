@@ -4,6 +4,7 @@
 # The presence and authorization code (presence.ts, serve/gate.rs, the gesture Bar in Panel.tsx) is not modified.
 # Shared with other units (strictest zone wins, all Gen): route.ts, route.test.ts, shell.tsx, App.tsx, index.css, guards.test.ts,
 #   render/rules.mjs, render/check.mjs (append-only or one widening; ST-210, ST-211, ST-204), screens/Frame.tsx (ST-211: toList only), frame.ts.
+# NOT listed on purpose (Full by omission): crates/web/ui/src/store.tsx (the presence wrapper, `runInWindow`): a task that needs it stops (stop 1, arbitration L-19).
 # screens/Laws.tsx keeps `RulesCard` (imported by Story.tsx and Project.tsx, not edited here).
 # The render runner lives in crates/web/ui/render/, not scripts/ (the judge is red on scripts/ outside a ci-change PR).
 # CONTRIBUTING.md and the package files carry the validated CodeMirror amendment (PR 1 only); they are not Rust and not mutated.
@@ -29,7 +30,8 @@ Gen = [
   "crates/web/ui/src/lawFixture.ts",
   "crates/web/ui/src/lawSource.tsx",
   "crates/web/ui/src/lawEnginePort.ts",
-  "crates/web/ui/src/bundleBudget.test.ts",
+  "crates/web/ui/budget/**",
+  "crates/web/ui/src/lawFixture.test.ts",
   "crates/web/ui/src/lawEditor/**",
   "crates/web/ui/src/frame.ts",
   "crates/web/ui/src/frame.test.ts",
