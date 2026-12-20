@@ -5,7 +5,7 @@ use crate::chantier::Chantier;
 
 /// Where a work item stands (rows of the table).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum At {
+pub enum RecordRow {
     InProgress,
     ToValidate,
     AllValidated,
@@ -35,18 +35,18 @@ pub enum Cell {
     Refuse(&'static str),
 }
 
-pub fn at_of(_c: &Chantier) -> At {
+pub fn at_of(_c: &Chantier) -> RecordRow {
     todo!("ST-208 T-1")
 }
 
-/// Exhaustive `match` on `(At, Kind)`: a missing pair does not compile.
-pub fn cell(_at: At, _k: Kind) -> Cell {
+/// Exhaustive `match` on `(RecordRow, Kind)`: a missing pair does not compile.
+pub fn cell(_at: RecordRow, _k: Kind) -> Cell {
     todo!("ST-208 T-1")
 }
 
 /// The 4 x 10 triples, in row-major order.
 #[allow(unreachable_code, clippy::diverging_sub_expression)]
-pub fn all() -> impl Iterator<Item = (At, Kind, Cell)> {
-    let rows: std::vec::IntoIter<(At, Kind, Cell)> = todo!("ST-208 T-1");
+pub fn all() -> impl Iterator<Item = (RecordRow, Kind, Cell)> {
+    let rows: std::vec::IntoIter<(RecordRow, Kind, Cell)> = todo!("ST-208 T-1");
     rows
 }

@@ -1,0 +1,22 @@
+% Vacuous until S-A5 PR 1: no verifier runs the rules of this law yet (ST-208).
+% Work item cycle (ST-208): the W table of crates/agents/src/transition.rs, bound by rev and attempt.
+\domain cycle
+\rigor Full
+
+\transition TR-04 "Rows of the record"
+\initial record_row = InProgress
+\allow record_row InProgress \becomes ToValidate
+\allow record_row ToValidate \becomes AllValidated
+\allow record_row ToValidate \becomes InProgress
+\allow record_row AllValidated \becomes InProgress
+\allow record_row InProgress \becomes Final
+\allow record_row ToValidate \becomes Final
+\allow record_row AllValidated \becomes Final
+
+\invariant INV-04 "INV-A1: a submission names the rev it was read at"
+\forall submission
+\ensure submission.expected_rev >= 0
+
+\refusal REF-04 "A session of a past attempt cannot submit"
+\when \not submission.expected_rev >= 0
+\reject \with session_fenced

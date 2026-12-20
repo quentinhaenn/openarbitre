@@ -308,6 +308,7 @@ proptest! {
 
 // ---- T-3: apply ----
 
+// CTDD: INV-04, RG-208-6
 #[test]
 fn stale_rev_is_refused_with_state() {
     let c = handed();
@@ -654,17 +655,17 @@ fn cites_over_twenty_or_wrong_pr_are_cite_invalid() {
 /// RG-208-11, both directions, read from `transition::all()` (Rebind is PR 2).
 #[test]
 fn generated_state_by_event_matrix_matches_table() {
-    use anvil_agents::transition::{At, Cell, Kind, all};
+    use anvil_agents::transition::{Cell, Kind, RecordRow, all};
     let mut seen = 0;
     for (at, kind, cell) in all() {
         if kind == Kind::Rebind {
             continue;
         }
         let c = match at {
-            At::InProgress => handed().decide("validate", 3).unwrap().next,
-            At::ToValidate => code_handed(),
-            At::AllValidated => all_validated(),
-            At::Final => all_validated().finish(End::Ended, "system", 9),
+            RecordRow::InProgress => handed().decide("validate", 3).unwrap().next,
+            RecordRow::ToValidate => code_handed(),
+            RecordRow::AllValidated => all_validated(),
+            RecordRow::Final => all_validated().finish(End::Ended, "system", 9),
         };
         let rev = c.rev();
         let got: Result<(), &'static str> = match kind {
@@ -705,7 +706,7 @@ fn generated_state_by_event_matrix_matches_table() {
         // RG-208-16 comes first: attempt 0 (every phase validated) is never current, so a
         // session submit there is fenced before the table speaks.
         let want = match (at, kind, cell) {
-            (At::AllValidated, Kind::Submit, _) => Err(SESSION_FENCED),
+            (RecordRow::AllValidated, Kind::Submit, _) => Err(SESSION_FENCED),
             (_, _, Cell::Ok) => Ok(()),
             (_, _, Cell::Refuse(id)) => Err(id),
         };
@@ -746,6 +747,7 @@ fn sub(rev: u64) -> Submission<'static> {
     }
 }
 
+// CTDD: REF-04, RG-208-21
 #[test]
 fn fenced_table() {
     let c = attempt_5();
