@@ -1,0 +1,131 @@
+{
+  "feature": "ST-210 \u2014 Needs you (MVP C.2)",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.2; waves 2 (fixtures) and 3 (wiring)",
+  "cycle": "full",
+  "current_phase": 6,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-210/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-210/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-210/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-210/04_plan.md",
+      "zones": ".ctdd/stories/ST-210/zones.toml"
+    },
+    "5_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-210/05_da_review.md"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  },
+  "plan": {
+    "effort": "M; about 10 agent-sessions (PR 1 about 2, PR 2 about 5, PR 3 about 2, PR 4 about 2 plus the demonstration with the pilot); human estimate 2 to 3 days divided by 3",
+    "delivery": "Four PRs: 1 story/st-210-prelude (shortcuts-off setting, More menu keys, runner test), 2 story/st-210-needs-you (model, snooze, count, screen on labelled fixtures, Cockpit retired), 3 story/st-210-wire-a (waits S-A3, S-A6), 4 story/st-210-wire-b (waits B.3). PR 1 and 2 are wave 2 and need nothing from A or B. Local checks only: npm test, tsc, npm run build, npm run render.",
+    "watch": "Wiring tasks T-11..T-16 wait on S-A3, S-A6 and B.3 (critical path); field names of A's view and the verb descriptor are assumed until merged (stop 3 on any mismatch); the rail count now needs the provider on every page; App.tsx/route.ts merge hazard for C.3..C.6; render rules run with the engine down so the rehearsal T-16 is the real-data check; thirteen arbitrations A-1..A-13 to the pilot with the plan batch"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "Red tests, PR 1: roving, shortcuts, runner served headers, rules N-45 and N-64",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "Skeleton, PR 1: roving.ts, shortcuts.ts stubs, check.mjs export",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "Green, PR 1: roving, shortcuts, Settings control, call sites, More menu keys, runner hardening",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "PR 1 checks, review, evidence",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Red tests, PR 2 (pure): needs, adapters, snooze, counters, route, cockpit trim",
+      "pr": 2
+    },
+    "T-5b": {
+      "status": "todo",
+      "note": "Red render rules, PR 2: N-27..N-60 in render/rules.mjs",
+      "pr": 2
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "Skeleton, PR 2: needs.ts, needsAdapters.ts, snooze.ts, fixture data, stubs",
+      "pr": 2
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "Pure logic green: kinds, bands, order, composition, count, newAsks, adapters",
+      "pr": 2
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "Snooze, provider, route fx, count in the rail, helpers cut, Panel close (Sonnet coder)",
+      "pr": 2
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "The screen NeedsYou.tsx and CSS; Cockpit.tsx deleted",
+      "pr": 2
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "PR 2 render rules green, screenshots, review, hand-off",
+      "pr": 2
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "Wiring A: blocking view conditions (waits S-A3)",
+      "pr": 3
+    },
+    "T-12": {
+      "status": "todo",
+      "note": "Wiring A: unrouted and delivery facts (waits S-A6)",
+      "pr": 3
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "Wiring A: served verbs and pilotWrites.ts (waits S-A3 and S-A6); border review",
+      "pr": 3
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "Wiring B: review_summary per open PR (waits B.3)",
+      "pr": 4
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "Wiring B: diff.version wake and polling (waits B.3)",
+      "pr": 4
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "S4 restart demonstration, fixture removed, close-out (waits S-A3, S-A6, B.3, PR 3)",
+      "pr": 4
+    }
+  }
+}
