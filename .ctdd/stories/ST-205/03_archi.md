@@ -101,10 +101,10 @@ Port       = { check(req): Promise<Answer>, save(req): Promise<Answer|null>, rer
 ```
 
 - `draftReduce(draft, action)` is the whole lifecycle in one pure function: actions `edit`, `setMode`, `chooseWorktree`, `requestDiscard`, `confirmDiscard`, `cancel`, `checkStart/Answer/Reset`, `saveStart`, `saveAnswer`, `conflictMove`, `served` (a re-read arrived: reconcile). **No action returns an effect**; the component runs the port call when the state enters `saving` or `running`, once per entry (a ref keyed on `seq`), and dispatches the answer. This is why "nothing is retried" is a property of the reducer (LW-35).
-- **Base is the served hash, of the draft's copy (I-4).** `openDraft` takes `served.lawHash` verbatim; C never hashes text. The draft key is repository + copy + path. Today `law.status` reads the main checkout only while `law.save` compares `base` with the file in the named copy (RA-G12), so `reconcile` reports `unknown-source` (never `behind`) when the served source is not the draft's copy, and after a `moved` save `base` is the returned `hash` with the text that was sent (Q-7 asks A for a status or read that takes the copy). For v1 (no hash served) `base.hash` is absent: `canSave` refuses with `The server does not serve the file's hash yet` and the draft is read-only for saving (editing and check stay possible); this is the pre-PR-5 state and the pre-S-A5 state of the real server.
+- **Base is the served hash, of the draft's copy (I-4).** `openDraft` takes `served.lawHash` verbatim; C never hashes text. The draft key is repository + copy + path. Today `law.status` reads the main checkout only while `law.save` compares `base` with the file in the named copy (RA-G12), so `reconcile` reports `unknown-source` (never `behind`) when the served source is not the draft's copy, and after a `moved` save `base` is the returned `hash` with the text that was sent (Q-7 asks A for a status or read that takes the copy). For v1 (no hash served) `base.hash` is absent: `canSave` refuses with `The server does not serve the file's hash yet` and the draft is read-only for saving (editing and check stay possible); this is the pre-ST-213 state and the pre-S-A5 state of the real server.
 - **Verdict binding** (`bindVerdicts`) takes the rules of the **current text's facts** and the records; it never receives a line number. It cannot attach by position because it has none.
 - **The check answer** is `{diagnostics, facts, explored?}` for the checked text (RA-G11); the model keeps `forText` (the exact string) so equality, not a hash, decides `stale`. The facts of a **draft** come only from its last answer; `law.status` facts describe the base text (I-9).
-- **Ports.** `LawPort` has two implementations: the fixture (PR 3, PR 4; scripted, logs every call) and the engine (PR 5, PR 6). The screen never knows which. This is not a single-implementation trait: the fixture is the test double the render runner needs because the engine is down in it.
+- **Ports.** `LawPort` has two implementations: the fixture (PR 3, PR 4; scripted, logs every call) and the engine (ST-213, was PR 5, PR 6). The screen never knows which. This is not a single-implementation trait: the fixture is the test double the render runner needs because the engine is down in it.
 
 ## 6. The screen
 
@@ -149,20 +149,21 @@ ST-211 edits `toList` in the same file (one line, `listRoute`); the two edits ar
 | `crates/web/ui/src/screens/Laws.tsx` | C.4 | PR 3: the `Laws()` place rewritten; `RulesCard` unchanged (export, props, markup tone mapping) | LW-70 (export guard) | `Story.tsx` (ST-211 edits it) and `Project.tsx` import `RulesCard`; they are not edited here |
 | `crates/web/ui/src/screens/Frame.tsx` | C.1 first | **PR F**: focus key, `restorePlan`, the settle gate, the focuser registry | LW-75, `frame.test.ts` | ST-211 edits `toList`: disjoint lines; ST-210's `returnPlan` (needs) and this `restorePlan` plan the same `data-focus-key` restore: whichever merges second reuses the first's pure function if the signature fits, else a boy-scout follow-up (two copies today, a third would call for the shared helper) |
 | `crates/web/ui/src/guards.test.ts` | append-only | PR 1: the LW ids pinned as **this story's subset** (`ids.filter(startsWith('LW-'))`; the shared one-line pin is not edited), the importer guard, the lockfile guard, the no-`api.ts`-import guard for `lawEditor/` and `Law*.tsx` (`lawEnginePort.ts` exempt); R-65 reads this story's `zones.toml` (it lists `src/lawEditor/**`) | LW-06, LW-64, LW-80 | append-only |
-| `crates/web/ui/src/inputs.cases.ts`, `ui-inputs.json` | owner session | PR 5, PR 6: two cases | LW-93 | only these PRs |
+| `crates/web/ui/src/inputs.cases.ts`, `ui-inputs.json` | owner session | **ST-213** (was PR 5, PR 6): two cases | LW-93 (moved) | only those PRs; not touched here |
 | `crates/web/ui/package.json`, `package-lock.json`, `CONTRIBUTING.md` | the amendment | PR 1 only (PR 2 adds the `budget` script line to `package.json`, no dependency and no lockfile change) | the validated amendment | the lockfile diff is large and mechanical: PR 1 is the only PR that touches it |
 
-## 10. PRs and why six (plus the early PR F)
+## 10. PRs and why four (plus the early PR F; the wirings are ST-213)
 
 0. **PR F, `st-205-frame-focus` (wave 2, beside PR 1):** the `Frame.tsx` fix of section 7 (focus key, `restorePlan`, settle gate, focuser registry) with its pure tests, no editor. Merges as soon as green: ST-204 waits for it.
 1. **PR 1, `st-205-amend-model` (wave 2):** the amendment and install; the pure model and its tests; the fixture data and port. No UI, no editor: reviewable as logic, and the one PR that touches the lockfile.
 2. **PR 2, `st-205-editor` (wave 2):** `src/lawEditor/`, the Host, the budget test, the runner additions, the editor render rules. The riskiest measure (bytes, CSP, shadow root, one instance) is proven alone, early, before any screen depends on it.
 3. **PR 3, `st-205-laws-read` (wave 2):** the place, the frame, Reading, Behaviour and Grounds, the read-only editor in layer 4, the route widening. The read side is shippable alone (a better Laws page).
 4. **PR 4, `st-205-laws-edit` (wave 2):** edit mode, toolbar, check line and panel, discard and leave, persistence, the save region and receipt and the conflict view **on the fixture port**, the rail mark, the round-trip render rules (the `Frame.tsx` fix itself is PR F). The pilot-write surface is complete and proven before the engine exists.
-5. **PR 5, `st-205-wire-check` (wave 3, waits S-A5 PR 1):** `law.status` v2, `law.check`, input case.
-6. **PR 6, `st-205-wire-save` (wave 3, waits S-A5 PR 2):** `law.save`, input case, the S1 demonstration, close-out.
+5. **Moved to ST-213** (2026-12-21): PR 5 `law.status` v2, `law.check`, input case, and PR 6 `law.save`, input case, the S1 demonstration, close-out (`ST-213/03_archi.md`).
 
-Merge order: PR F and PR 1 in either order (disjoint files); PR 2 after PR 1 (T-7's red tests may start while PR 1 is in review); PR 3's place, frame and layers 1 to 3 (T-12 to T-14) start after PR 1 and run beside PR 2, and its layer 4 (T-15) starts when PR 2 merges; PR 4 after PR 3 and PR F; then PR 5 and PR 6 in the order their engine units land (I-15). Merge commit, never squash; `main` merged into the branch first; `anvil diff summarize` before push; the orchestrator merges.
+**Stop after PR 3:** the pilot's functional review of the read side (plan T-16b) before PR 4 starts.
+
+Merge order: PR F and PR 1 in either order (disjoint files); PR 2 after PR 1 (T-7's red tests may start while PR 1 is in review); PR 3's place, frame and layers 1 to 3 (T-12 to T-14) start after PR 1 and run beside PR 2, and its layer 4 (T-15) starts when PR 2 merges; PR 4 after PR 3 and PR F; then ST-213 (the wirings) after PR 4. Merge commit, never squash; `main` merged into the branch first; `anvil diff summarize` before push; the orchestrator merges.
 
 ## 11. Risks
 

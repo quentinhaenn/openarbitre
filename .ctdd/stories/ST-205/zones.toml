@@ -1,6 +1,6 @@
 # ST-205 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Nothing here is on scripts/full-paths.toml; no .rs file, no crates/core or crates/plan, no docs/contract.
-# The engine side of law.save is Full and owned by A (S-A5 PR 2): not touched here. C calls it through store.runInWindow.
+# The engine side of law.save is Full and owned by A (S-A5 PR 2): not touched here. The wiring (lawEnginePort.ts, inputs.cases.ts, ui-inputs.json) moved to ST-213 (its own zones.toml).
 # The presence and authorization code (presence.ts, serve/gate.rs, the gesture Bar in Panel.tsx) is not modified.
 # Shared with other units (strictest zone wins, all Gen): route.ts, route.test.ts, shell.tsx, App.tsx, index.css, guards.test.ts,
 #   render/rules.mjs, render/check.mjs (append-only or one widening; ST-210, ST-211, ST-204), screens/Frame.tsx (ST-211: toList only), frame.ts.
@@ -29,7 +29,6 @@ Gen = [
   "crates/web/ui/src/lawPort.ts",
   "crates/web/ui/src/lawFixture.ts",
   "crates/web/ui/src/lawSource.tsx",
-  "crates/web/ui/src/lawEnginePort.ts",
   "crates/web/ui/budget/**",
   "crates/web/ui/src/lawFixture.test.ts",
   "crates/web/ui/src/lawEditor/**",
@@ -41,8 +40,6 @@ Gen = [
   "crates/web/ui/src/App.tsx",
   "crates/web/ui/src/guards.test.ts",
   "crates/web/ui/src/index.css",
-  "crates/web/ui/src/inputs.cases.ts",
-  "crates/web/ui/ui-inputs.json",
   "crates/web/ui/src/screens/Laws.tsx",
   "crates/web/ui/src/screens/LawFrame.tsx",
   "crates/web/ui/src/screens/LawLayers.tsx",
