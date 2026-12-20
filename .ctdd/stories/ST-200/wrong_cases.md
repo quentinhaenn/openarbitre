@@ -14,9 +14,9 @@ Each break was applied to the generator (`f476_support/mod.rs`; two on the `PINN
 | h3 tree = h1 tree (differs from base) | ac7 (ac6, ac11) | caught |
 | no fixed author date / no fixed committer date | ac6 / ac7 (ac11) | caught |
 | skip `require_commits` in `build` | none | NOT caught (F-3: shallow clone cannot be simulated) |
-| no `env_remove` of `GIT_*` | none | NOT caught (F-1) |
-| no `GIT_CONFIG_GLOBAL=/dev/null` | none | NOT caught (F-1) |
-| no `GIT_CONFIG_NOSYSTEM=1` | none | NOT caught (F-1) |
+| no `env_remove` of `GIT_*` | none | caught after the F-1 fix (see the F-1 section) |
+| no `GIT_CONFIG_GLOBAL=/dev/null` | none | caught after the F-1 fix (see the F-1 section) |
+| no `GIT_CONFIG_NOSYSTEM=1` | none | accepted limit: no test can inject a system config (F-1 section) |
 | pinned `--src-prefix`/`--dst-prefix` = `./` (test const) | ac4 | caught |
 | pinned without `--inter-hunk-context=0` (test const) | ac4 (ac1 as well, timing) | caught |
 
