@@ -2121,6 +2121,17 @@ impl<R: anvil_core::Repo> Agents<R> {
         let st = write_stored(ctx, name, "")
             .await?
             .ok_or_else(unknown_chantier)?;
+        // M-3: the session's authority is re-read under the lock (a release or fence in the gap).
+        let by = recs(&ctx.store)
+            .await?
+            .into_iter()
+            .find(|r| r.id == by.id)
+            .unwrap_or_else(|| {
+                let mut gone = by.clone();
+                gone.released = true;
+                gone
+            });
+        session_fence(&st, &by)?;
         let who = Submitter {
             role: &by.role,
             id: &by.id,

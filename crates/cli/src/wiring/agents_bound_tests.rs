@@ -970,3 +970,24 @@ fn rev_zero_is_the_current_rev_only_of_a_rev_zero_item() {
     raw(&f, REVIEW, Some(Value::Int(0))).expect("rev 0 is the rev of this item");
     assert_eq!(f.get("c").review, "acme/app#7");
 }
+
+#[test]
+fn release_between_precheck_and_lock_is_refused_without_entry_or_push() {
+    let f = Rc::new(world_builtin("bound-gap-release"));
+    f.open("c", "planner").unwrap();
+    f.session("s-1", "c", "planner");
+    f.put_field("session", "s-1", "attempt", "1");
+    let g = f.clone();
+    f.agents.set_seam(move |at| {
+        if at == "prechecked" {
+            g.put_field("session", "s-1", "released", "1");
+        }
+    });
+    assert_eq!(refused(submit(&f, "s-1", "c")), "session_fenced");
+    assert_eq!(len(&f, "c"), 1, "no submitted entry");
+    assert_eq!(
+        pushes_to(&f, "s-1"),
+        Vec::<String>::new(),
+        "no notification"
+    );
+}
