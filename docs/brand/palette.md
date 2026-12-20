@@ -9,6 +9,9 @@ Frozen by the pilot on 2026-12-12. Values: `palette.css`. Two themes, `parchment
 - **Never colour alone**: every state has a drawn icon and a word (needs you: bell; failure: cross; success: check; idle: circle). In greyscale the three states look the same.
 - **Every state is designed**: buttons (default, hover, pressed, focused, disabled), fields (default, hover, focused, disabled, error, success; icon at the end of the field for the last two).
 - **Cards** have a full edge (bronze on light, gold on dark) and a tinted shadow (1 rest, 2 hover, 3 window).
+- **Edges**: a frame that is the open object (dialogs, the editor) takes a full edge; lists, bands and side panels take hairlines only (C-AR-1).
+- **Verdigris** (`--verdigris`) is a material, never a text colour. `--rule-under` is the lower line of an engraved rule (`--rule-engraved`).
+- `parchment` is the g2 treatment, `forge` the g1 treatment; their values are in `palette.css`.
 - **Greys are tinted**: warm on light, cool on dark.
 - **Text is not bold.** Body text contrast at least 4.5:1.
 - Active menu entry: blue tint on light, ochre on dark, with a bar.
