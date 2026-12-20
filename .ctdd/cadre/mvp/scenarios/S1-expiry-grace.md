@@ -12,7 +12,7 @@ Synthetic, fixture `F-ATLAS` (generated repository "Atlas, secure document shari
 
 | Item | Value |
 |---|---|
-| Rule | `laws/sharing.law`, `REF-01` "No new page through an expired link", verdict `pass`, 14 distinct cases, minimum 10, 3 tests, at base `B0` |
+| Rule | `laws/sharing.law`, `REF-01` "No new page through an expired link", verdict `pass`, 14 distinct cases, minimum 10, 3 tests, at base `B0`; the instrumented verdict and its provenance (execution revision, law and spec hashes, command and output) come from S-A5 PR 1, F-ATLAS supplies the law, spec and tests |
 | Proposed text (v2) | adds `\unless request.opened_at < link.ends_at \and request.at < link.grace_ends` |
 | Code | `atlas::share::Link { ends_at, status }`; no `grace_ends` field yet |
 | Tests | `tests/expiry.rs`: `next_page_refused_after_noon`, `first_open_refused`, `refusal_names_link_expired` |
@@ -34,7 +34,7 @@ Synthetic, fixture `F-ATLAS` (generated repository "Atlas, secure document shari
 |---|---|---|---|---|
 | 1 | Pilot opens Needs you | `k1` first among *Yours*, reason and what it blocks | Needs you: "Grace period after a share link expires · blocks T-3, T-4" | — |
 | 2 | Pilot opens `REF-01` | `law.status v2` for `sharing` | Laws: rule in words (current and proposed), source, hallmark `pass 14 of 10 · 3 tests · B0` | law hash `L0`, spec hash `S0`, execution revision `B0` |
-| 3 | Pilot opens the proposed text as a draft on `atlas/at-12-grace` | `law.check {text}` returns a diagnostic `unresolved` on line 12, columns 55–71: no Rust item for `link.grace_ends` | Laws editor: diagnostic on its range, in the panel; Bench shows the proposed column **not evaluable: unresolved name link.grace_ends**, declared examples only | draft base `L0` |
+| 3 | Pilot opens the proposed text as a draft on `atlas/at-12-grace` | `law.check {text}` returns a diagnostic `unresolved` on line 12, on the exact span of `link.grace_ends` (15 characters, 1-based, inclusive; pinned in F-ATLAS `expected.json`, confirmed by S-A5 PR 1): no Rust item for `link.grace_ends` | Laws editor: diagnostic on its range, in the panel; Bench shows the proposed column **not evaluable: unresolved name link.grace_ends**, declared examples only | draft base `L0` |
 | 4 | Pilot reads the Bench | Rows 12:00 and 12:15 with provenance (`generated` from `\example`, `declared` from the sheet); uncovered situations listed (page streamed across 12:00, downloaded content, clock skew) | Bench: provenance word on every row; no evaluated value | — |
 | 5 | Pilot sends the sheet back to its writer with a note "add `grace_ends` to Link and resolve it" | A: `resume` on the sheet phase (`rev` checked; `back-sheet` is refused from the sheet itself, CX-01), new attempt `a2`, old session fenced | Work item: phase Sheet, attempt 2, note shown | attempt `a2` |
 | 6 | `spec-writer` (a2) adds the `\resolve`, submits | sheet `to_validate`, submission digest recorded | Needs you: `k1` again, "sheet resubmitted" | sheet digest `D1` |
@@ -86,7 +86,7 @@ Allowed: check a draft without presence (C-AR-10, if the action is not `pilot_on
 ## Acceptance criteria
 
 1. From Needs you, the pilot reaches REF-01 in one step and reads current and proposed rule in words.
-2. The unresolved name shows on line 12, columns 55–71, and the Bench says "not evaluable" with that reason (test fails if any evaluated value is shown).
+2. The unresolved name shows on line 12, on the exact span of `link.grace_ends` (15 characters, 1-based, inclusive; pinned in F-ATLAS `expected.json`, confirmed by S-A5 PR 1), and the Bench says "not evaluable" with that reason (test fails if any evaluated value is shown).
 3. A save on a changed base writes nothing and shows the three sides.
 4. After the save, REF-01's verdict reads stale until the next verify; after verify at `H1`, it reads `pass` with `H1`.
 5. A locked test edit is refused; a failing cited test blocks the merge even with a B override.
