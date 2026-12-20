@@ -23,7 +23,7 @@ ALLOWED: dict[str, frozenset[str]] = {
     "anvil-ai": frozenset({"anvil-core"}),
     "anvil-calendar": frozenset({"anvil-plan", "anvil-core"}),
     "anvil-sources": frozenset({"anvil-core"}),
-    "anvil-agents": frozenset({"anvil-core"}),
+    "anvil-agents": frozenset({"anvil-core", "anvil-ctdd"}),
     "anvil-memory": frozenset({"anvil-core"}),
     "anvil-inbox": frozenset({"anvil-core"}),
     "anvil-prs": frozenset(),
