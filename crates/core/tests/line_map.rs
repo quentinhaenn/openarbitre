@@ -542,12 +542,64 @@ fn shift_ending_exactly_at_u32_max_is_fine() {
 
 // ---- RG-10: properties ----
 
+/// Header and hunk atoms for `generated_diffs_never_panic`: valid, quoted, broken and extreme variants.
+const ATOMS: &[&str] = &[
+    "diff --git a/f b/f\n",
+    "diff --git \"a/f\" \"b/f\"\n",
+    "diff --git a/f\n",
+    "diff --git a/g b/g\n",
+    "--- a/f\n",
+    "+++ b/f\n",
+    "--- /dev/null\n",
+    "+++ /dev/null\n",
+    "--- a/f\t\n",
+    "rename from f\n",
+    "rename to g\n",
+    "copy from f\n",
+    "copy to g\n",
+    "new file mode 100644\n",
+    "deleted file mode 100644\n",
+    "Binary files a/f and b/f differ\n",
+    "GIT binary patch\n",
+    "@@ -1 +1 @@\n",
+    "@@ -5,0 +6,3 @@\n",
+    "@@ -10,2 +9,0 @@\n",
+    "@@ -0,0 +1 @@\n",
+    "@@ -0,2 +1 @@\n",
+    "@@ -4294967295,4294967295 +1 @@\n",
+    "@@ -1,4294967296 +1 @@\n",
+    "@@@ -1 -1 +1 @@@\n",
+    "@@ -1,\n",
+    "@@ -3 +3 @@ ctx\n",
+    "@@ -1,0 +2,4294967295 @@\n",
+    "@@ -2 +2,4294967295 @@\n",
+    "-x\n",
+    "+y\n",
+    "\r\n",
+    "\n",
+    "garbage\n",
+    "caf\u{e9} \\303\\251\n",
+];
+
 proptest! {
     #[test]
     fn arbitrary_text_never_panics(s in any::<String>(), p in any::<String>()) {
         if let Ok(m) = LineMap::parse(&s) {
             let _ = m.carry(&p, R(1, 3));
             let _ = m.carry("f", A(0));
+        }
+    }
+
+    // RG-10: generated mixes of valid and mutated header/hunk lines; parse then carry at the extremes.
+    #[test]
+    fn generated_diffs_never_panic(idx in prop::collection::vec(0..ATOMS.len(), 0..10)) {
+        let d: String = idx.iter().map(|&i| ATOMS[i]).collect();
+        if let Ok(m) = LineMap::parse(&d) {
+            for p in ["f", "g", "f2", "a b"] {
+                for a in [R(1, 1), R(u32::MAX, u32::MAX), R(1, u32::MAX), A(0), A(u32::MAX)] {
+                    let _ = m.carry(p, a);
+                }
+            }
         }
     }
 

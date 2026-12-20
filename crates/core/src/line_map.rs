@@ -80,7 +80,6 @@ struct Builder {
     new_file: bool,
     deleted: bool,
     binary: bool,
-    in_hunks: bool,
     hunks: Vec<Hunk>,
 }
 
@@ -268,8 +267,7 @@ impl LineMap {
                     }
                 }
                 b.hunks.push(h);
-                b.in_hunks = true;
-            } else if !b.in_hunks {
+            } else if b.hunks.is_empty() {
                 header(b, l, line)?;
             }
         }
@@ -306,9 +304,8 @@ impl LineMap {
             let last = first.saturating_add(u64::from(h.b)).saturating_sub(1);
             let ins = h.b == 0;
             let (before, after) = match (range, ins) {
-                (true, false) => (last < u64::from(lo), first > u64::from(hi)),
+                (_, false) => (last < u64::from(lo), first > u64::from(hi)),
                 (true, true) => (first < u64::from(lo), first >= u64::from(hi)),
-                (false, false) => (last < u64::from(lo), first > u64::from(lo)),
                 (false, true) => (first < u64::from(lo), first > u64::from(lo)),
             };
             if before {

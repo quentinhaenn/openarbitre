@@ -1,9 +1,9 @@
 {
-  "feature": "ST-199 — LineMap: carry a base-side anchor across a base move, plus fixture F-AB04 (K0.1)",
+  "feature": "ST-199 \u2014 LineMap: carry a base-side anchor across a base move, plus fixture F-AB04 (K0.1)",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": ".ctdd/cadre/mvp/execution.md wave 0, unit K0.1; cross-review-ab.md DA-AB01",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -23,7 +23,7 @@
       "note": "go with amendments O-1..O-11 folded (see Disposition); O-4 and the API shape pending pilot; re-review 2 R-1..R-5 folded (Disposition 2)"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-199/04_plan.md",
       "zones": ".ctdd/stories/ST-199/zones.toml",
       "note": "one PR; no Gen under crates/core (specs amended); mandatory pilot stop before merge (T-6)"
@@ -33,10 +33,11 @@
       "file": "crates/core/tests/line_map.rs"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-199/07_review.md"
     }
   },
   "plan": {
@@ -53,14 +54,18 @@
       "at": "2026-12-20T13:00:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "parser and validation (fresh coder)",
-      "pr": 1
+      "status": "done",
+      "note": "parser and validation (fresh coder), done",
+      "pr": 1,
+      "started": "2026-12-20T15:30:00+00:00",
+      "at": "2026-12-20T16:30:00+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "carry algorithm (fresh coder)",
-      "pr": 1
+      "status": "done",
+      "note": "carry algorithm (fresh coder), done",
+      "pr": 1,
+      "started": "2026-12-20T16:30:00+00:00",
+      "at": "2026-12-20T17:30:00+00:00"
     },
     "T-4": {
       "status": "done",
