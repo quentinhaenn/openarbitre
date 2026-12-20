@@ -592,9 +592,12 @@ fn ended_by(principal: anvil_core::Principal) -> String {
         principal,
     };
     let args = Value::Object(
-        [("chantier".to_string(), Value::Str("c".into()))]
-            .into_iter()
-            .collect(),
+        [
+            ("chantier".to_string(), Value::Str("c".into())),
+            ("rev".to_string(), Value::Int(f.get("c").rev() as i64)),
+        ]
+        .into_iter()
+        .collect(),
     );
     let run: LocalBoxFuture<'_, _> = f.agents.execute(END, args, &ctx);
     block_on(run).expect("ready").unwrap();
