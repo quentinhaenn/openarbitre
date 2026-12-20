@@ -1,0 +1,63 @@
+# ST-212 — Amendment (exact text)
+
+Contract line 105 (`Test tooling under crates/cli/tests/support/ ... the observer API (Observer::start(Mode::{Open, Cut}), env(), take() ...`): **no change**, the API does not change (RG-ST212-9).
+
+## (a) CONTRIBUTING.md, "Network clients"
+
+BEFORE (bullet 1 last sentence and bullet 2 are kept; bullet 4 is the rule on `ALLOWED`):
+
+```
+- **Cut mode refuses connections at the proxy; it does not cut the network.** A client that ignores the proxy variables (raw TCP, its own DNS, some WebSocket stacks) goes around the observer and is neither recorded nor refused. Such a client needs its own observation support before its story can pass.
+```
+```
+- In open mode, the conformance test accepts only hosts listed in `ALLOWED` (`crates/cli/tests/conformance.rs`) for a network kind the action declares. An adapter story adds its `(kind, host)` rows there; that is the only change it makes to the file.
+```
+
+AFTER (insert a new bullet after the "Cut mode" bullet; reword the last bullet):
+
+```
+- **Open mode records and stubs; it does not forward outside.** It records each attempt, then completes a CONNECT to a **local stub** for any target that is not loopback (`localhost`, `127.0.0.0/8`, `::1`): reply `200 Connection Established`, then the tunnel is closed; a plain absolute-URI request gets `502 Bad Gateway`. The outside host is never resolved nor contacted, so the default suite does not depend on the network and sends nothing to a third party. Loopback targets are forwarded for real. A client therefore sees a closed tunnel (a TLS client fails its handshake): a test asserts which hosts are tried, never what they answer.
+- A test that truly needs an outside host sets itself behind `ANVIL_LIVE_NETWORK=1` (read by the observer, only the value `1`) and carries `#[ignore = "<reason>"]` and a story id; it runs by hand, in no pipeline.
+```
+```
+- In open mode, the conformance test accepts only hosts listed in `ALLOWED` (`crates/cli/tests/conformance.rs`) for a network kind the action declares: the hosts an action may **try** (seen at the proxy), not hosts it reaches. An adapter story adds its `(kind, host)` rows there; that is the only change it makes to the file.
+```
+
+Bullet 3 ("So no network client may disable the proxy settings ... **is** recorded") stays true as written.
+
+## (b) `crates/cli/tests/support/network.rs`
+
+BEFORE: no `//!` header (the file starts with `use std::ffi::OsString;`).
+AFTER (first lines):
+
+```
+//! Network observer for tests: a local proxy that records each attempt (host, port). Cut refuses;
+//! Open stubs every non-loopback target (`200` then close, `502` for plain HTTP) and forwards
+//! loopback ones. `ANVIL_LIVE_NETWORK=1` forwards outside targets for real (manual tests only).
+//! Contract: CONTRIBUTING.md, "Network clients" (ST-04, ST-212).
+```
+
+`Mode::Open` doc, BEFORE: `/// Forward every connection.`
+AFTER: `/// Record every attempt; forward loopback targets, stub the others (live switch: `ANVIL_LIVE_NETWORK=1`).`
+
+`Mode::Cut` doc: unchanged (`/// Refuse every connection.`). `Observer::start` doc: unchanged.
+
+## (c) Other docs
+
+No `docs/contract/` file (no action, record, error id or type changes). `docs/glossary.md`: no term. The PR body carries the table below and the note "ST-212 amends the 'Network clients' section of the frozen contract; the observer API is unchanged".
+
+## Per-caller behaviour after the change
+
+| Caller | Today | After | Edit |
+|---|---|---|---|
+| `calendar.rs` (13 `Mode::Open` starts: lines 150, 195, 207, 230, 240, 249, 258, 492, 600, 612, 629, 675, 717; 1 Cut at 218) | fake curl sends `CONNECT <host>:443`, reads the status line, answers from files; the observer also really connects to googleapis (offline: no `200`, test still passes because `FAKE_NEED_TUNNEL` is set only in the Cut test) | same attempts, same hosts, same counts; `200` now always comes from the stub; `FAKE_NEED_TUNNEL` test stays on Cut (no `200`) | none |
+| `conformance.rs` `check_6_network_open` | real `curl` through the proxy to the declared hosts; real TLS to Google | attempts recorded identically; curl gets `200` then EOF, handshake fails (exit 35/56), actions return a network error; the test asserts hosts vs `ALLOWED` only; `check_6_network_cut` and other Cut starts unchanged | none; `ALLOWED` unchanged |
+| `diff_summary.rs` (Cut, line 339) | no attempt asserted | unchanged | none |
+| `sandbox.rs` (Cut, lines 323, 337) | `take() == []` | unchanged | none |
+| `mcp.rs` (Cut, line 368) | at most one attempt | unchanged | none |
+| `network.rs` (Cut x2, Open x1 at line 78) | `open_mode_records_and_forwards` forwards to a local listener | unchanged (loopback forwarded, RG-ST212-4); new tests added (rules 1 to 3, 5, 7, 9, 14) | additions |
+| `support/mod.rs` | `pub mod network;` | unchanged | none |
+| `crates/calendar/tests/google.rs` | greps URLs only, no Observer | unchanged | none |
+| Adapter stories (calendar, later ones) | assert through Observer that traffic IS recorded | still true: recording happens before the stub decision | none |
+
+Grep basis: `rg "Observer|Mode::Open|support::network" crates` lists exactly these files; each use read before this table.
