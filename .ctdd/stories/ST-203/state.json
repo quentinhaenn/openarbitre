@@ -1,0 +1,146 @@
+{
+  "feature": "ST-203 \u2014 Foundations and the G shell (MVP C.1)",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.1; wave 0",
+  "cycle": "full",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-203/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-203/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-203/03_archi.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-203/04_plan.md",
+      "zones": ".ctdd/stories/ST-203/zones.toml"
+    },
+    "5_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-203/05_da_review.md"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "L; about 14 agent-sessions over 2 to 3 working days (human estimate 6 to 8 days divided by 3); PR 1 about 6 sessions, PR 2 about 8",
+    "delivery": "Two serial PRs: C.1a story/st-203-g-tokens (stops: fonts, palette amendment), then C.1b story/st-203-g-shell from main (stop: navigation). Local checks only: npm test, tsc, scripts/build-ui.sh, npm run render. C.2 to C.6 start after PR 2 merges.",
+    "watch": "Pilot stops (3) and the render runner (new tooling, Chrome) are the bottleneck; contrast margins are thin (attention 4.62); App.tsx/route.ts merge hazard for C.2..C.6; test-file and `render/rules.mjs` guard on each coder return; D-19 (agent entry) unanswered blocks T-11/T-14; woff2 MIME follow-up (F-ARCH-7)"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "Red tests, PR 1",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "Skeleton, PR 1",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "Registers, hallmark, motion logic green",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "Glyph data green",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Vendor fonts and `@font-face`",
+      "pr": 1
+    },
+    "T-6a": {
+      "status": "todo",
+      "note": "Tokens, treatments, theme ids",
+      "pr": 1
+    },
+    "T-6b": {
+      "status": "todo",
+      "note": "Type roles and scale",
+      "pr": 1
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "Reduced `Card`, `Badge`, static `Loading`",
+      "pr": 1
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "Render runner and PR 1 rules",
+      "pr": 1
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "Palette amendment (last commit of PR 1)",
+      "pr": 1
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "PR 1 checks and evidence",
+      "pr": 1
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "Red tests, PR 2",
+      "pr": 2
+    },
+    "T-12": {
+      "status": "todo",
+      "note": "Skeleton, PR 2",
+      "pr": 2
+    },
+    "T-7b": {
+      "status": "todo",
+      "note": "Marks",
+      "pr": 2
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "Pure logic green: route and frame",
+      "pr": 2
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "Shell composition",
+      "pr": 2
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "Frame, Scenarios, fixture",
+      "pr": 2
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "Shell CSS and 390 px",
+      "pr": 2
+    },
+    "T-17": {
+      "status": "todo",
+      "note": "Render rules green and screenshots",
+      "pr": 2
+    },
+    "T-18": {
+      "status": "todo",
+      "note": "PR 2 checks, review, evidence",
+      "pr": 2
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "feature": "ST-205 — CodeMirror 6 measurement spike (C.4 T-0)",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "execution.md wave 0, pilot authorization 2026-12-20",
+  "cycle": "spike",
+  "current_phase": 1,
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-205/spike-codemirror.md", "note": "measures only; report and draft amendment, nothing else merged"}
+  },
+  "tasks": {
+    "T-0": {"status": "done", "note": "report and draft amendment written; amendment to_validate by the pilot before C.4 T-1", "at": "2026-12-20T00:00:00+00:00"}
+  }
+}

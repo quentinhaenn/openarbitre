@@ -1,0 +1,15 @@
+# ST-204 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Nothing here is on scripts/full-paths.toml; no .rs file, no crates/core or crates/plan.
+# Story.tsx is shared with ST-197 (strictest zone wins: both Gen).
+Gen = [
+  "crates/web/ui/src/markdown.ts",
+  "crates/web/ui/src/markdown.test.ts",
+  "crates/web/ui/src/docs.ts",
+  "crates/web/ui/src/docs.test.ts",
+  "crates/web/ui/src/knowledgeFixture.ts",
+  "crates/web/ui/src/kg.ts",
+  "crates/web/ui/src/kg.test.ts",
+  "crates/web/ui/src/inputs.cases.ts",
+  "crates/web/ui/src/screens/Knowledge.tsx",
+  "crates/web/ui/src/screens/Story.tsx",
+]
