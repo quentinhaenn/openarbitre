@@ -118,7 +118,11 @@ fn names(m: &ModuleInfo) -> BTreeSet<String> {
 fn input_of(a: &Json) -> Json {
     let schema: Json = serde_json::from_str(a["input"].as_str().expect("input schema text"))
         .expect("input schema is JSON");
-    minimal_input(&schema)
+    let mut input = minimal_input(&schema);
+    if a["name"] == "law.compile" {
+        input["check"] = json!(true); // runs in the checkout: never write laws/ there
+    }
+    input
 }
 
 fn surface_names(env: &Env) -> Vec<(String, BTreeSet<String>)> {
@@ -381,4 +385,15 @@ fn minimal_input_of_each_subset_type() {
     );
     let empty = json!({"type": "object", "properties": {}, "additionalProperties": false});
     assert_eq!(minimal_input(&empty), json!({}));
+}
+
+#[test]
+fn law_compile_is_called_with_check_so_the_checkout_is_never_written() {
+    let a = json!({
+        "name": "law.compile",
+        "input": r#"{"type":"object","properties":{"check":{"type":"boolean"}}}"#
+    });
+    assert_eq!(input_of(&a), json!({"check": true}));
+    let other = json!({"name": "x.y", "input": r#"{"type":"object","properties":{}}"#});
+    assert_eq!(input_of(&other), json!({}));
 }
