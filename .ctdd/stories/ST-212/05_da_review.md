@@ -109,3 +109,26 @@ Estimates are fair (S/M for ~40 lines plus ~10 tests); add 10 minutes to T-1 for
 ## Verdict
 
 Go after amendments: no blocker. Apply I-1, I-2, I-6, I-7, I-12 (major) before T-1; I-4 wording, I-8, I-13 and the I-3/I-10 sentences are one-line edits. The design (decide on the parsed literal, never resolve, record before stubbing, single `live` branch) holds against every address form tried; its weak points are the connect-by-name for `localhost` and tests that a hung stub would pass.
+
+## Disposition of the independent pass
+
+Verified first: the only non-test `requires_network` is `crates/cli/src/wiring/fake.rs:106` (`push`, kind `relay`, never configured, no socket); `check_6_network_open` loops only over `o.take()`; `support::cmd` does `env_remove` of two variables, no `env_clear`; no `zones.toml` exists in the repo.
+
+| I-n | Decision | Where applied or reason |
+|---|---|---|
+| I-1 | accept | 01 Need + Q2; 02 design answers + rule 12; amendment table row of `check_6_network_open` (same proof before and after) |
+| I-1b | accept | amendment calendar row (attempt pushed before reply; `case_46` sole no-`200` test) |
+| I-2 | accept | 02 loopback def + rule 15; 03 `loopback_addr` + connect on the decided `SocketAddr`; 04 T-2, wrong case (v); amendment (a) loopback wording |
+| I-3 | accept | 02 design answers; 03 risk 5; amendment (a) sentence |
+| I-4 | accept | 01 AC-1/AC-4 ("never connects"); 02 design answers (grep at review, rule 13); 04 T-3, sandbox note |
+| I-5 | accept | no change needed (confirmed; covered by I-3) |
+| I-6 | accept | 02 rules 1, 2, 14; 04 T-1 helper (timeout panics, `Ok(0)`), wrong case (vii) |
+| I-7 | accept | 02 rule 14 stub order; 03 serve path; 04 T-2, wrong case (vi) |
+| I-8 | accept | 02 rule 5 (sequential, asserts `200`); 04 T-1 red list |
+| I-9 | accept (optional test kept, pilot may drop) | 02 rule 16; 01 Q7; PR note on the `1` side |
+| I-10 | accept | 03 risk 4 |
+| I-11 | accept | folded into I-2 (`eq_ignore_ascii_case`) |
+| I-12 | accept, with a nuance | the block was not empty in the file read (a 4-line text existed); replaced by the DA's supplied 4-line text |
+| I-13 | accept (delete the sentence) | 01 Cycle decision and Files table: no `zones.toml` |
+
+Rejected: none.

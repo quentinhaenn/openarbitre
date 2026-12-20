@@ -16,7 +16,7 @@ BEFORE (bullet 1 last sentence and bullet 2 are kept; bullet 4 is the rule on `A
 AFTER (insert a new bullet after the "Cut mode" bullet; reword the last bullet):
 
 ```
-- **Open mode records and stubs; it does not forward outside.** It records each attempt, then completes a CONNECT to a **local stub** for any target that is not loopback (`localhost`, `127.0.0.0/8`, `::1`): reply `200 Connection Established`, then the tunnel is closed; a plain absolute-URI request gets `502 Bad Gateway`. The outside host is never resolved nor contacted, so the default suite does not depend on the network and sends nothing to a third party. Loopback targets are forwarded for real. A client therefore sees a closed tunnel (a TLS client fails its handshake): a test asserts which hosts are tried, never what they answer.
+- **Open mode records and stubs; it does not forward outside.** It records each attempt, then completes a CONNECT to a **local stub** for any target that is not loopback (the literal `localhost`, an IP literal in `127.0.0.0/8` or `::1`, or the IPv4-mapped form of one; no other name is resolved to decide): reply `200 Connection Established`, then the tunnel is closed; a plain absolute-URI request gets `502 Bad Gateway`. The observer never resolves nor contacts the outside host, so the default suite does not depend on the network and sends nothing to a third party. Loopback targets are forwarded for real, to the address decided (never re-resolved); a loopback listener is trusted not to forward outside, and a test that binds one is responsible for that. A client therefore sees a closed tunnel (a TLS client fails its handshake): a test asserts which hosts are tried, never what they answer.
 - A test that truly needs an outside host sets itself behind `ANVIL_LIVE_NETWORK=1` (read by the observer, only the value `1`) and carries `#[ignore = "<reason>"]` and a story id; it runs by hand, in no pipeline.
 ```
 ```
@@ -31,10 +31,10 @@ BEFORE: no `//!` header (the file starts with `use std::ffi::OsString;`).
 AFTER (first lines):
 
 ```
-//! Network observer for tests: a local proxy that records each attempt (host, port). Cut refuses;
-//! Open stubs every non-loopback target (`200` then close, `502` for plain HTTP) and forwards
-//! loopback ones. `ANVIL_LIVE_NETWORK=1` forwards outside targets for real (manual tests only).
-//! Contract: CONTRIBUTING.md, "Network clients" (ST-04, ST-212).
+//! Local proxy that records every connection attempt of the processes under test (CONTRIBUTING.md,
+//! "Network clients"). Open mode forwards loopback targets and stubs every other one (`200` then
+//! close for CONNECT, `502` for plain HTTP): no name is resolved, no outside socket is opened,
+//! unless `ANVIL_LIVE_NETWORK=1` is set in the test process (hand runs only, ST-212).
 ```
 
 `Mode::Open` doc, BEFORE: `/// Forward every connection.`
@@ -50,8 +50,8 @@ No `docs/contract/` file (no action, record, error id or type changes). `docs/gl
 
 | Caller | Today | After | Edit |
 |---|---|---|---|
-| `calendar.rs` (13 `Mode::Open` starts: lines 150, 195, 207, 230, 240, 249, 258, 492, 600, 612, 629, 675, 717; 1 Cut at 218) | fake curl sends `CONNECT <host>:443`, reads the status line, answers from files; the observer also really connects to googleapis (offline: no `200`, test still passes because `FAKE_NEED_TUNNEL` is set only in the Cut test) | same attempts, same hosts, same counts; `200` now always comes from the stub; `FAKE_NEED_TUNNEL` test stays on Cut (no `200`) | none |
-| `conformance.rs` `check_6_network_open` | real `curl` through the proxy to the declared hosts; real TLS to Google | attempts recorded identically; curl gets `200` then EOF, handshake fails (exit 35/56), actions return a network error; the test asserts hosts vs `ALLOWED` only; `check_6_network_cut` and other Cut starts unchanged | none; `ALLOWED` unchanged |
+| `calendar.rs` (13 `Mode::Open` starts: lines 150, 195, 207, 230, 240, 249, 258, 492, 600, 612, 629, 675, 717; 1 Cut at 218) | fake curl sends `CONNECT <host>:443`, reads the status line, answers from files; the observer also really connects to googleapis (offline: no `200`, test still passes because `FAKE_NEED_TUNNEL` is set only in the Cut test) | same attempts, same hosts, same counts (the attempt is pushed before the reply); `200` now always comes from the stub; no assertion depends on bytes from the real host; the Cut test (`case_46`) stays the only test of the no-`200` path | none |
+| `conformance.rs` `check_6_network_open` | in the default build no action declares a network kind (only `fake.rs` `push`, kind `relay`, never configured, opens no socket), so the observer sees no attempt, offline or not; an action that did would be recorded, then stubbed | unchanged: the test proves the same before and after (no attempt from foundation actions; any attempt on an `ALLOWED` host for a declared kind). Attempts are recorded before the stub decision, so the hosts-vs-ALLOWED assertion is intact; a real curl behind a future adapter gets `200` then EOF and reports a network error, the test reads hosts only. `check_6_network_cut` and other Cut starts unchanged | none; `ALLOWED` unchanged |
 | `diff_summary.rs` (Cut, line 339) | no attempt asserted | unchanged | none |
 | `sandbox.rs` (Cut, lines 323, 337) | `take() == []` | unchanged | none |
 | `mcp.rs` (Cut, line 368) | at most one attempt | unchanged | none |
