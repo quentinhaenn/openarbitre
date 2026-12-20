@@ -14,7 +14,7 @@ const raw = {
     ],
     skeleton_lock: 'locked',
     locked_by: ['ST-12', 'ST-13'],
-    verdicts: [{ id: 'A-1', verdict: 'PASS', detail: '3 hits', at: 1700000000, head: 'abc123' }],
+    verdicts: [{ id: 'A-1', verdict: 'PASS', detail: '3 hits', at: 1700000000, head: 'abc123', stale: true, stale_reasons: ['head'] }],
   }, { domain: 'free', law: '', spec: '', diagnostics: [], skeleton_lock: 'free', locked_by: [], verdicts: [] }],
 }
 const [auth, free] = toDomains(raw)
@@ -23,7 +23,7 @@ test('a domain is read with its lock and verdicts', () => {
   assert.equal(auth.domain, 'auth')
   assert.equal(auth.locked, true)
   assert.deepEqual(auth.lockedBy, ['ST-12', 'ST-13'])
-  assert.deepEqual(auth.verdicts[0], { id: 'A-1', verdict: 'PASS', detail: '3 hits', at: 1700000000, head: 'abc123' })
+  assert.deepEqual(auth.verdicts[0], { id: 'A-1', verdict: 'PASS', detail: '3 hits', at: 1700000000, head: 'abc123', stale: true })
   assert.equal(free.locked, false)
 })
 
@@ -77,4 +77,21 @@ test('verify runs as a background task: one at a time', () => {
 test('a verdict line is split into id, verdict and detail', () => {
   assert.deepEqual(parseVerdictLine('A-2 FAIL 0 hits in 2 tests'), { id: 'A-2', verdict: 'FAIL', detail: '0 hits in 2 tests' })
   assert.deepEqual(parseVerdictLine('A-3 PASS'), { id: 'A-3', verdict: 'PASS', detail: '' })
+})
+
+test('a stale verdict is read as stale, a missing flag is fresh', () => {
+  assert.equal(auth.verdicts[0].stale, true)
+  const [fresh] = toDomains({ domains: [{ domain: 'x', verdicts: [{ id: 'A-1', verdict: 'PASS' }, { id: 'A-2', verdict: 'PASS', stale: false }] }] })
+  assert.deepEqual(fresh.verdicts.map((v) => v.stale), [false, false])
+})
+
+test('a stale PASS is never green: it reads "PASS · stale" in the warn tone', () => {
+  assert.deepEqual(verdictBadge('PASS', true), { label: 'PASS · stale', tone: 'warn' })
+  assert.deepEqual(verdictBadge('PASS', false), { label: 'PASS', tone: 'ok' })
+  assert.deepEqual(verdictBadge('PASS'), { label: 'PASS', tone: 'ok' })
+})
+
+test('staleness never hides a bad verdict: a stale FAIL stays bad', () => {
+  assert.deepEqual(verdictBadge('FAIL', true), { label: 'FAIL · stale', tone: 'bad' })
+  assert.equal(verdictBadge('VACUOUS', true).tone, 'warn')
 })

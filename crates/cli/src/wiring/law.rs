@@ -12,6 +12,7 @@ use anvil_core::{
     Schema, Store, StoreError, Value,
 };
 use anvil_ctdd::check::{Exploration, Severity, explore};
+use anvil_ctdd::diag::Source;
 use anvil_ctdd::sort::Sorts;
 use anvil_ctdd::spec::{Spec, build, parse as parse_spec, print};
 use anvil_ctdd::symbols::{Report, Sym, SymKind, Symbols, TaggedTest};
@@ -161,7 +162,7 @@ fn line_of(file: &str, d: &Diagnostic) -> String {
     let at = if file.is_empty() {
         String::new()
     } else {
-        format!("{file}:{}:{} ", d.line, d.col)
+        format!("{file}:{}:{} ", d.line(), d.col())
     };
     format!("{at}{} {}", d.code, d.message)
 }
@@ -220,12 +221,7 @@ fn front(root: &Path, names: &[String]) -> Result<Front, ActionError> {
                 .as_deref()
                 .and_then(|id| law.rules.iter().find(|r| r.id == id))
                 .map_or(1, |r| r.line);
-            let d = Diagnostic {
-                code: x.code,
-                line,
-                col: 1,
-                message: x.detail.clone(),
-            };
+            let d = Diagnostic::at(Source::Model, x.code, line, 1, x.detail.clone());
             f.typed.push((p.clone(), "model_check", d));
         }
         f.explored.push((sorts, exp));
@@ -289,6 +285,7 @@ pub(super) fn run(
     match action {
         "law.verify" => return verify(input, cwd, db),
         "law.status" => return status(cwd, db),
+        "law.check" => return check(input, cwd, db),
         _ => {}
     }
     let check =
@@ -408,8 +405,8 @@ fn locked_by(root: &Path, domain: &str) -> Vec<String> {
 
 fn typed_value(kind: &str, d: &Diagnostic) -> Value {
     object([
-        ("line", Value::Int(i64::from(d.line))),
-        ("col", Value::Int(i64::from(d.col))),
+        ("line", Value::Int(i64::from(d.line()))),
+        ("col", Value::Int(i64::from(d.col()))),
         ("code", Value::Str(d.code.to_string())),
         ("kind", Value::Str(kind.to_string())),
         ("message", Value::Str(d.message.clone())),
@@ -559,7 +556,7 @@ pub(super) fn plan_findings(
         Some(Finding {
             rule,
             file,
-            line: r.diag.line as usize,
+            line: r.diag.line() as usize,
         })
     })
     .collect()
@@ -775,6 +772,42 @@ fn verify(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
     ]))
 }
 
+/// Category of the verdict records in module `law` (RG-209-8): id `<repo hash>/<domain>`, one field `record` holding the JSON record
+/// `{repo, domain, head, clean, law_hash, spec_hash, at, action, commands, rows: [{id, verdict, detail, blocking, cases?, minimum?, tests?}]}`.
+#[allow(dead_code)] // skeleton: wired by ST-209 T-2
+pub(super) const VERDICT_CATEGORY: &str = "verdict";
+#[allow(dead_code)] // skeleton: wired by ST-209 T-2
+pub(super) const VERDICT_FIELD: &str = "record";
+
+/// `<sha256 hex of the canonical repository root>/<domain>`.
+#[allow(dead_code)] // skeleton: wired by ST-209 T-2
+pub(super) fn verdict_id(root: &Path, domain: &str) -> String {
+    let _ = (root, domain);
+    todo!("ST-209 T-2: RG-209-8")
+}
+
+/// The one entry of every action; the store and the clock come from `ctx` (law.verify writes, law.status reads, law.check touches neither).
+pub(super) async fn run_in<S: Store>(
+    action: &str,
+    input: &Value,
+    cwd: &Path,
+    db: &Path,
+    ctx: &Context<'_, S>,
+) -> Result<Value, ActionError> {
+    let _ = ctx;
+    run(action, input, cwd, db)
+}
+
+/// `law.check {domain, text, worktree?}`: the diagnostics and facts of a draft, nothing written (RG-209-24..28).
+fn check(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
+    let _ = (input, cwd, db);
+    // ponytail: a refusal, not todo!(): conformance calls every action; ST-209 T-11 replaces it
+    Err(refusal(
+        "law_check_unimplemented",
+        "ST-209 T-11: law.check is a skeleton",
+    ))
+}
+
 fn descriptors() -> Vec<ActionDescriptor> {
     vec![
         action(
@@ -825,6 +858,48 @@ fn descriptors() -> Vec<ActionDescriptor> {
                     "One line per diagnostic: file:line:col code message.",
                     true,
                     list(string(None)),
+                ),
+            ],
+        ),
+        action(
+            "law.check",
+            "Diagnostics and facts of a draft law text against the code of a worktree; evaluates nothing, writes nothing.",
+            vec![
+                prop(
+                    "domain",
+                    "Domain: the stem of an existing laws/*.law.",
+                    true,
+                    string(None),
+                ),
+                prop("text", "The draft law text.", true, string(None)),
+                prop(
+                    "worktree",
+                    "Path of a worktree of the repository (default: the main checkout).",
+                    false,
+                    string(None),
+                ),
+            ],
+            vec![
+                prop("domain", "Domain.", true, string(None)),
+                prop("file", "laws/<domain>.law.", true, string(None)),
+                prop(
+                    "diagnostics",
+                    "Typed diagnostics.",
+                    true,
+                    list(Schema::Object(vec![])),
+                ),
+                prop("law_hash", "sha256 of the text.", true, string(None)),
+                prop(
+                    "spec_hash",
+                    "sha256 of the spec the draft would compile to; empty when it does not parse.",
+                    true,
+                    string(None),
+                ),
+                prop(
+                    "rules",
+                    "Facts per rule.",
+                    true,
+                    list(Schema::Object(vec![])),
                 ),
             ],
         ),
@@ -922,13 +997,13 @@ impl<S: Store> Module<S> for Law {
         &'a self,
         action: &'a str,
         input: Value,
-        _ctx: &'a Context<'a, S>,
+        ctx: &'a Context<'a, S>,
     ) -> LocalBoxFuture<'a, Result<Output, ActionError>> {
         Box::pin(async move {
             let cwd = std::env::current_dir().map_err(|_| {
                 ActionError::refusal("code_repo_unreadable", "cannot read the working directory")
             })?;
-            run(action, &input, &cwd, &super::code::cache_db())
+            run_in(action, &input, &cwd, &super::code::cache_db(), ctx).await
         })
     }
 

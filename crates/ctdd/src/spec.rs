@@ -3,7 +3,7 @@ use crate::{
     ast::{Law, Rigor, RuleKind},
     canon::{canonical, law_hash, rule_hash},
     check::Exploration,
-    diag::Diagnostic,
+    diag::{Diagnostic, Source},
     examples::{Mark, of_rule},
     resolve::{Status, resolve},
     sort::{Sort, Sorts},
@@ -243,12 +243,7 @@ pub fn parse(text: &str) -> Result<Spec, Diagnostic> {
     let mut seen_spec = false;
     for (i, line) in text.lines().enumerate() {
         let n = u32::try_from(i + 1).unwrap_or(u32::MAX);
-        let bad = |m: &str| Diagnostic {
-            code: "spec_malformed",
-            line: n,
-            col: 1,
-            message: m.to_string(),
-        };
+        let bad = |m: &str| Diagnostic::at(Source::Verdict, "spec_malformed", n, 1, m.to_string());
         if line.trim().is_empty() {
             continue;
         }

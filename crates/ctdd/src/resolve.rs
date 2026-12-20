@@ -5,7 +5,7 @@ use crate::{
         RuleKind, TrItem, When,
     },
     check::Severity,
-    diag::Diagnostic,
+    diag::{Diagnostic, Source},
     sort::{Sort, Sorts},
     symbols::{Report, Sym, SymKind, Symbols},
 };
@@ -115,12 +115,7 @@ impl Resolver<'_> {
         self.reports.push(Report {
             severity: sev,
             file: String::new(),
-            diag: Diagnostic {
-                code,
-                line: self.line,
-                col: 1,
-                message,
-            },
+            diag: Diagnostic::at(Source::Resolve, code, self.line, 1, message),
         });
     }
 

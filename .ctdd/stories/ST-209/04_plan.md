@@ -1,6 +1,6 @@
 # ST-209 plan, PR 1 (MVP S-A5, engine and `law.check`)
 
-Status: v2, amended after the devil's advocate (`05_da_review.md`: 28 objections, go with amendments, all accepted). PR 2 (`law.save`, test lock, gates, measurement) is planned later under this id. Branch `story/st-209-honest-guarantees`.
+Status: v3 (pilot's wave 1 amendments folded in at the skeleton: T-18, targeted `dirty`, `missing` wording, range end), v2 amended after the devil's advocate (`05_da_review.md`: 28 objections, go with amendments, all accepted). PR 2 (`law.save`, test lock, gates, measurement) is planned later under this id. Branch `story/st-209-honest-guarantees`.
 Rule ids RG-209-n are in `02_specs.md`; design in `03_archi.md`. Tests first (the story session writes skeleton and red tests, a fresh coder makes them green, `docs/decisions/tests-first-coder.md`); pure engine before wiring.
 Task ids: PR 1 keeps the breakdown ids (T-1..T-4, T-10, T-11); added tasks use new ids (T-3a/T-3b split, T-13..T-17, unit G-1) so nothing collides with PR 2's T-5..T-9 and T-12 in the shared `state.json`.
 
@@ -37,10 +37,17 @@ Std: `crates/cli/src/wiring/law.rs` (raise from Gen, ST-130..133). Gen: `law_tes
 6. **Merge after ST-201** (stop 5, above).
 
 **Open pilot decisions (with a recommendation):**
-- **D-1 `dirty`** (OPEN-209-10): strict (default), tracked-only, or tracked plus untracked under `laws/` and verified packages. Recommendation: the third. Task T-2 builds whichever is chosen; unanswered, strict.
-- **D-2 stale on the Laws screen** (DA 12): `laws.ts:39` tones `PASS` ok and `Laws.tsx:27-30` ignores `stale`, so after PR 1 a stale PASS shows green until C.4, which breaks INV-A10. Option 1 (recommended): a minimal guard in PR 1 (a stale row reads "PASS · stale", tone `warn`, in `verdictBadge`, ~4 lines, `npm test`), family Z4. Option 2: record the gap in the hand-off to C.4 (`C.4 must render stale`), pilot-acknowledged, no UI change here.
+- **D-1 `dirty`** (OPEN-209-10): **decided by the pilot (wave 1): the third option**, tracked changes plus untracked files under `laws/` and the verified packages' directories; an untracked file elsewhere does not stale a verdict. T-2 builds it; tests `untracked_file_outside_tested_crates_is_not_dirty`, `untracked_file_under_laws_is_dirty`, `untracked_file_in_a_verified_package_is_dirty`.
+- **D-2 stale on the Laws screen** (DA 12), **option 1 taken**: `laws.ts:39` tones `PASS` ok and `Laws.tsx:27-30` ignores `stale`, so after PR 1 a stale PASS shows green until C.4, which breaks INV-A10. Option 1: a minimal guard in PR 1 (a stale row reads "PASS · stale", tone `warn`, in `verdictBadge`, ~4 lines, `npm test`), family Z4. Option 2: record the gap in the hand-off to C.4 (`C.4 must render stale`), pilot-acknowledged, no UI change here.
 
-Not stops (report only): the #482 reuse; the store record shape shared with S-A4 (coordination note); the `\rigor`-drift gap found by the DA (a change of `\rigor` in the `.law` is not drift; pre-existing, outside PR 1): follow-up for the orchestrator, either a story or a drift-check amendment.
+Not stops (report only): the #482 reuse; the store record shape shared with S-A4 (coordination note).
+
+**Pilot's wave 1 amendments, folded in at the skeleton:**
+- **T-18 (new): `\rigor` drift in both directions, blocking.** A change of `\rigor` in the `.law` relative to the committed `.spec`, raised or lowered, is drift and blocks like any other drift. This replaces the DA-gap note (DA 15: "the `\rigor`-drift gap is not a stop, follow-up"), which no longer applies.
+- Code `missing` stays the engine code; its human wording is "unresolved name" (message and scenario text).
+- B0' is the instrumented copy with provenance (T-14, as planned).
+- `dirty` is the targeted definition (D-1 third option above).
+- The diagnostic `range.end` is inclusive, 1-based, and always served (never absent when `range` is not null; a point finding has `end == start`): RG-209-14, -18, -19 amended; tests `a_point_finding_serves_end_equal_to_start_and_end_is_inclusive` (ctdd) and `status_diagnostic_carries_file_severity_source_and_an_inclusive_end` (wiring).
 
 ## Unit G-1 Graph amendment (RG-209-34 dependency), own PR — size S, MANDATORY STOP
 
@@ -87,6 +94,12 @@ Separate unit, not a task of this PR. Files: `scripts/lib/graph.py` only (`ALLOW
 - Wrong case: end column one short or exclusive; `col + chars(canonical) - 1` on the spaced path; `terms` leaking into `canon` (pins fail).
 - **Pilot stop (parser): the pilot reads the pinned-hash result before T-10 builds on it.**
 
+### T-18 `\rigor` drift in both directions, blocking (pilot amendment) — size S, Full (Z1) + Std
+- Files: `crates/ctdd/src/trace.rs` (the `spec_drift` pass compares `spec.rigor` with the law's `rigor`), `crates/cli/src/wiring/law.rs` (nothing new: `verify` already turns `spec_drift` reports into `Drift` rows), tests `crates/ctdd/tests/trace.rs`, `crates/cli/src/wiring/law_tests.rs`.
+- Brief: when `committed.rigor != law.rigor` (either direction) `trace::check` emits one `spec_drift` error per rule of the law (every rule's `min_activations` moves with the rigor), message `rule <ID> differs from the committed .spec: \rigor changed from <old> to <new>; compile again`, so `verify` gives every rule a blocking `Drift` row with no further change. No `\rigor` change must alter a canonical hash (`rule_hash`, `law_hash` untouched).
+- Red tests: `lowering_the_rigor_is_drift_on_every_rule`, `raising_the_rigor_is_drift_on_every_rule` (green by design: `an_unchanged_rigor_is_not_drift`); wiring `rigor_lowered_in_the_law_blocks_verify_as_drift`, `rigor_raised_in_the_law_blocks_verify_as_drift`.
+- Wrong case: compare only rule hashes (as today): both directions read fresh.
+
 ### T-4 Exercise the six `agents` rules (RG-209-33) — size M, Full (Z2); after G-1 merged
 - Files: `crates/agents/Cargo.toml` **and `crates/cli/Cargo.toml`** (`anvil-ctdd` with feature `rt` under `[dev-dependencies]` in both; `ALLOWED["anvil"]` already allows it, G-1 covers `anvil-agents`), tests `crates/agents/tests/{card.rs,claude_code.rs}`, `crates/cli/tests/{agents_card.rs,agents_session.rs}`, `crates/cli/src/wiring/agents_chantier_tests.rs` (the files that hold the listed `\checks`: `laws/agents.spec:21,39,50-52,63-64`; the earlier `crates/agents/src/tests/card*.rs` does not exist), `laws/agents.spec` (regenerated by `law.compile` only).
 - Reuse: tests already listed as `\checks`; `rt::case` keyed on the production inputs (role card, `CardGate`, card action), guard = the rule's own condition. **INV-01's guard is its `\ensure` (always true)**: the cases are the 12 cards over both `Mode` variants (both allowed), not "both sides".
@@ -128,8 +141,8 @@ Separate unit, not a task of this PR. Files: `scripts/lib/graph.py` only (`ALLOW
 
 ## Order and stops
 
-G-1 (own PR, parallel, merged before T-4), T-13, T-1, T-2, T-3a, T-3b (parser stop), T-4 (after G-1), T-10, T-11, T-14, T-15 (after ST-201), T-16 (scenario, AC stops), T-17.
-12 tasks in this PR (was 10) plus unit G-1.
+G-1 (own PR, parallel, merged before T-4), T-13, T-1, T-2, T-18, T-3a, T-3b (parser stop), T-4 (after G-1), T-10, T-11, T-14, T-15 (ST-201 is on `main`), T-16 (scenario, AC stops), T-17.
+13 tasks in this PR (was 10) plus unit G-1.
 
 ## Devil's advocate: accepted / rejected
 
@@ -151,7 +164,7 @@ Accepted: all 28, each fact re-checked in the repo while editing. Rejected: none
 | 12 | D-2 (guard in PR 1, or acknowledged gap for C.4) |
 | 13 | `crates/cli/Cargo.toml` dev-dependency; real test paths (T-4) |
 | 14 | `Drift` `test_passed` from the outcomes (RG-209-7) |
-| 15 | `\rigor` is not drift: follow-up, outside PR 1 |
+| 15 | `\rigor` drift: first a follow-up, **now T-18** (pilot amendment, wave 1) |
 | 16 | T-3 split into T-3a (mechanical) and T-3b (spans) |
 | 17 | ids: breakdown ids kept for PR 1, new ids for additions |
 | 18 | `law.check` `repo?` dropped |

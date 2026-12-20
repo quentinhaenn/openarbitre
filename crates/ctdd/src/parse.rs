@@ -1,6 +1,9 @@
 use crate::ast::*;
 use crate::lex::{Builtin, Kw, Lit, Op, Tok, Token, lex};
-use crate::{ast::Law, diag::Diagnostic};
+use crate::{
+    ast::Law,
+    diag::{Diagnostic, Source},
+};
 use alloc::{boxed::Box, collections::BTreeMap, string::String, vec, vec::Vec};
 
 type R<T> = Result<T, Diagnostic>;
@@ -32,12 +35,7 @@ fn prefix(k: Kw) -> &'static str {
 }
 
 fn syntax(t: &Token, message: &str) -> Diagnostic {
-    Diagnostic {
-        code: "syntax",
-        line: t.line,
-        col: t.col,
-        message: message.into(),
-    }
+    Diagnostic::at(Source::Parse, "syntax", t.line, t.col, message.into())
 }
 
 impl P<'_> {
@@ -622,12 +620,13 @@ impl P<'_> {
         };
         self.i += 1;
         if id.split('-').next() != Some(prefix(k)) {
-            self.soft.push(Diagnostic {
-                code: "id_prefix",
-                line: id_line,
-                col: id_col,
-                message: alloc::format!("id of a {k:?} starts with {}", prefix(k)),
-            });
+            self.soft.push(Diagnostic::at(
+                Source::Parse,
+                "id_prefix",
+                id_line,
+                id_col,
+                alloc::format!("id of a {k:?} starts with {}", prefix(k)),
+            ));
         }
         let Some(Tok::Title(title)) = self.peek() else {
             return Err(self.err("expected a title"));
@@ -640,6 +639,9 @@ impl P<'_> {
             title,
             line,
             kind,
+            // ponytail: filled by ST-209 T-3b; empty until then
+            terms: Vec::new(),
+            end: (0, 0),
         };
         Ok((rule, id_line, id_col))
     }
@@ -652,12 +654,13 @@ fn header(toks: &[Token]) -> R<(String, Rigor, u32)> {
         soft: Vec::new(),
     };
     if toks.is_empty() {
-        return Err(Diagnostic {
-            code: "syntax",
-            line: 1,
-            col: 1,
-            message: "expected \\domain".into(),
-        });
+        return Err(Diagnostic::at(
+            Source::Parse,
+            "syntax",
+            1,
+            1,
+            "expected \\domain".into(),
+        ));
     }
     p.expect_kw(Kw::Domain)?;
     let domain = p.term()?;
@@ -719,12 +722,13 @@ pub fn parse(src: &str) -> (Law, Vec<Diagnostic>) {
         match res {
             Ok((rule, id_line, id_col)) => {
                 if let Some(first) = first_line.get(&rule.id) {
-                    diags.push(Diagnostic {
-                        code: "duplicate_id",
-                        line: id_line,
-                        col: id_col,
-                        message: alloc::format!("{} already defined at line {first}", rule.id),
-                    });
+                    diags.push(Diagnostic::at(
+                        Source::Parse,
+                        "duplicate_id",
+                        id_line,
+                        id_col,
+                        alloc::format!("{} already defined at line {first}", rule.id),
+                    ));
                 } else {
                     first_line.insert(rule.id.clone(), rule.line);
                 }
@@ -733,6 +737,6 @@ pub fn parse(src: &str) -> (Law, Vec<Diagnostic>) {
             Err(d) => diags.push(d),
         }
     }
-    diags.sort_by_key(|d| (d.line, d.col));
+    diags.sort_by_key(|d| (d.line(), d.col()));
     (law, diags)
 }

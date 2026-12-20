@@ -38,6 +38,14 @@ pub struct Finding {
     pub detail: String,
 }
 
+impl Finding {
+    /// `source: model`; the range starts at the rule keyword, `None` when the finding names no rule (RG-209-18).
+    pub fn to_diagnostic(&self, law: &Law) -> crate::diag::Diagnostic {
+        let _ = law;
+        todo!("ST-209 T-3a: RG-209-16, RG-209-18")
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Exploration {
     /// Variable names in `State` order: full paths, then `<rule id>.armed` per temporal rule (skeleton field, ST-132).

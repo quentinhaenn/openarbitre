@@ -1,5 +1,10 @@
 //! One verdict per rule from the spec, the hit records and the test outcomes (lang 9.2, L-11, L-24).
-use crate::{ast::Rigor, diag::Diagnostic, spec::Spec};
+use crate::{
+    ast::Rigor,
+    diag::{Diagnostic, Source},
+    facts::Explored,
+    spec::Spec,
+};
 use alloc::{format, string::String, vec::Vec};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -9,13 +14,15 @@ pub enum Line {
     Example,
 }
 
-/// A parsed hit line: `call|hit<TAB>id`, `example<TAB>id<TAB>index`.
+/// A parsed hit line: `call<TAB>id`, `hit<TAB>id<TAB>case-key`, `example<TAB>id<TAB>index`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Record {
     pub line: Line,
     pub id: String,
     /// Set for `Example` lines.
     pub example: Option<usize>,
+    /// Set for `Hit` lines: the case key (RG-209-3).
+    pub case: Option<String>,
 }
 
 /// A test result; `test` is the check id as in `\checks` (`rust:pricing::tests::a`).
@@ -42,6 +49,41 @@ pub struct Verdict {
     pub blocking: bool,
     /// `9 of 10`, `example 1 never read`, the failed test, ...
     pub detail: String,
+    /// Distinct case keys of the rule; `Some` for `Pass` and `Vacuous` (RG-209-4).
+    pub cases: Option<usize>,
+    pub minimum: Option<usize>,
+    /// Number of the rule's `\checks` for which an outcome was found (RG-209-35).
+    pub tests: usize,
+    /// 0-based indexes of the `\example`s no test read (RG-209-5).
+    pub examples_unread: Vec<usize>,
+}
+
+/// The four words of a guarantee, never merged (RG-209-7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Words {
+    /// `passed`, `failed` or `not_run`.
+    pub test_passed: &'static str,
+    pub rule_exercised: Exercised,
+    pub model_checked: Explored,
+    /// Always `none`.
+    pub proof: &'static str,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exercised {
+    /// `met`, `below_minimum` or `not_measured`.
+    pub state: &'static str,
+    pub cases: Option<usize>,
+    pub minimum: Option<usize>,
+    pub examples_unread: Vec<usize>,
+    /// `14 distinct cases reported by tests, minimum 10`; empty when not measured.
+    pub text: String,
+}
+
+/// Pure map of a verdict and the domain's exploration to the four words.
+pub fn guarantee(v: &Verdict, explored: &Explored) -> Words {
+    let _ = (v, explored);
+    todo!("ST-209 T-2: RG-209-7")
 }
 
 /// Parses the hit file; a line that is not a record is skipped and reported (`record_malformed`, line number).
@@ -66,13 +108,15 @@ pub fn records(text: &str) -> (Vec<Record>, Vec<Diagnostic>) {
                 line,
                 id: String::from(*id),
                 example,
+                case: None,
             }),
-            None => diags.push(Diagnostic {
-                code: "record_malformed",
-                line: u32::try_from(i + 1).unwrap_or(u32::MAX),
-                col: 1,
-                message: String::from("not a hit record"),
-            }),
+            None => diags.push(Diagnostic::at(
+                Source::Verdict,
+                "record_malformed",
+                u32::try_from(i + 1).unwrap_or(u32::MAX),
+                1,
+                String::from("not a hit record"),
+            )),
         }
     }
     (out, diags)
@@ -93,6 +137,10 @@ pub fn verdicts(
                 kind: Kind::Pass,
                 blocking: true,
                 detail: String::new(),
+                cases: None,
+                minimum: None,
+                tests: 0,
+                examples_unread: Vec::new(),
             };
             let failed = outcomes
                 .iter()

@@ -14,7 +14,7 @@ fn ids(law: &Law) -> Vec<&str> {
 }
 
 fn codes(diags: &[Diagnostic]) -> Vec<(&'static str, u32)> {
-    diags.iter().map(|d| (d.code, d.line)).collect()
+    diags.iter().map(|d| (d.code, d.line())).collect()
 }
 
 fn path(p: &[&str]) -> Vec<String> {
@@ -86,7 +86,7 @@ fn the_id_prefix_matches_the_primitive() {
     let (_, diags) = parse("\\invariant REF-01 \"x\"");
     let bad: Vec<_> = diags.iter().filter(|d| d.code == "id_prefix").collect();
     assert_eq!(bad.len(), 1);
-    assert_eq!((bad[0].line, bad[0].col), (1, 12));
+    assert_eq!((bad[0].line(), bad[0].col()), (1, 12));
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn a_duplicate_id_names_both_lines() {
     let (_, diags) = parse(&src);
     assert_eq!(diags.len(), 1);
     assert_eq!(
-        (diags[0].code, diags[0].line, diags[0].col),
+        (diags[0].code, diags[0].line(), diags[0].col()),
         ("duplicate_id", 7, 12)
     );
     assert!(diags[0].message.contains("line 3"), "{}", diags[0].message);
@@ -182,7 +182,7 @@ fn instant_minus_instant_parses_once() {
 
     let (_, diags) = parse(&refusal("a - b - c > 5s"));
     assert!(
-        diags.iter().any(|d| d.code == "syntax" && d.line == 3),
+        diags.iter().any(|d| d.code == "syntax" && d.line() == 3),
         "{diags:?}"
     );
 }
@@ -196,5 +196,5 @@ fn a_non_condition_is_reported_at_its_own_start() {
         .iter()
         .find(|d| d.message.contains("expected a condition"))
         .expect("a diagnostic");
-    assert_eq!((d.code, d.line, d.col), ("syntax", 3, 7));
+    assert_eq!((d.code, d.line(), d.col()), ("syntax", 3, 7));
 }
