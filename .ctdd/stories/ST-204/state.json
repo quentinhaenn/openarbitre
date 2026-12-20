@@ -3,10 +3,10 @@
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.6; wave 0 is T-1 only",
   "cycle": "light",
-  "current_phase": 2,
+  "current_phase": 4,
   "phases": {
     "1_story": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-204/01_story.md",
       "zones": ".ctdd/stories/ST-204/zones.toml",
       "note": "light-cycle sheet with tasks; devil's advocate in 05_da_review.md, accepted objections folded; the plan is to_validate by the pilot"
@@ -16,10 +16,11 @@
       "note": "T-1 skeleton and 21 red tests in markdown.test.ts; fresh coder next"
     },
     "3_implementation": {
-      "status": "pending"
+      "status": "done"
     },
     "4_review": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-204/07_review.md"
     }
   },
   "plan": {
@@ -29,11 +30,12 @@
   },
   "tasks": {
     "T-1": {
-      "status": "in_progress",
-      "note": "Markdown reader (wave 0): red tests written, coder next",
+      "status": "done",
+      "note": "Markdown reader merged-ready; review 07_review.md approved",
       "wave": 1,
       "started": "2026-12-20T17:19:21+00:00",
-      "at": "2026-12-20T17:19:21+00:00"
+      "at": "2026-12-20T17:22:34+00:00",
+      "pr": 1
     },
     "T-2": {
       "status": "todo",
@@ -65,5 +67,6 @@
       "note": "rehearsal and review (wave 4, with the pilot)",
       "wave": 4
     }
-  }
+  },
+  "note": "T-1 (PR 1) ready; T-2..T-7 wait for their gates"
 }
