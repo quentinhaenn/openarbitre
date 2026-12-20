@@ -1,0 +1,114 @@
+{
+  "feature": "ST-209 — Honest guarantees (MVP unit S-A5, two PRs: engine and law.check, then law.save and gates)",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "MVP breakdown S-A5; pilot decisions D-1, D-2, AR-A8 and PR 2 carried requirement",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/03_archi.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/05_da_review.md",
+      "note": "28 objections (3 blocking), go with amendments, all accepted; folded into 02_specs, 03_archi, 04_plan"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/04_plan.md",
+      "zones": ".ctdd/stories/ST-209/zones.toml",
+      "note": "PR 1 only, plan v2 amended after DA; waiting for pilot validation; merge after ST-201 (#497); G-1 (graph, ci-change) before T-4"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "L: twelve tasks in one PR plus unit G-1 (own ci-change PR), Full engine zones in four families",
+    "delivery": "PR 1: case keys, verdict records and stale, Missing and Drift rows, diagnostics with spans, agents rules, law.status v2, law.check, S1 verdict and diagnostic; merge after ST-201; PR 2 later",
+    "watch": "stops: G-1 ci-change label (before T-4), parser hash pins (T-3b), contract signature (T-13), scenario step 2 B0 to B0' (T-16), AC5/AC7 amendments, Full-zone families Z1-Z4 granted at plan validation; open: D-1 dirty definition, D-2 stale on Laws screen; ST-201 merge for T-14/T-15; F-ATLAS span 12:55-69"
+  },
+  "tasks": {
+    "G-1": {
+      "status": "todo",
+      "note": "graph.py ALLOWED[anvil-agents] += anvil-ctdd; own PR, ci-change label by the pilot, merged before T-4 (mandatory stop)",
+      "pr": 0
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "contract rows first, glossary (law_hash vs .spec \\law_hash); pilot signature before merge",
+      "pr": 1
+    },
+    "T-1": {
+      "status": "todo",
+      "note": "case keys and distinct counting (#482 reuse), Full Z1",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "verdict records, stale, Drift rows, Missing, revision read twice, delete law-verdicts.json; D-1, D-2",
+      "pr": 1
+    },
+    "T-3a": {
+      "status": "todo",
+      "note": "Diagnostic reshape, mechanical (Haiku), no law_diag.rs",
+      "pr": 1
+    },
+    "T-3b": {
+      "status": "todo",
+      "note": "per-term spans, last-token end, literal hash pins (parser stop)",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "six agents rules exercised, dev-deps in agents and cli Cargo.toml; after G-1",
+      "pr": 1
+    },
+    "T-10": {
+      "status": "todo",
+      "note": ".spec facts in law.status v2",
+      "pr": 1
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "law.check (no repo?, pilot and UI only), mtime snapshot",
+      "pr": 1
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "instrumented S1 verdict at B0', instrumented_b0 helper, provenance (needs ST-201)",
+      "pr": 1
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "real law.check diagnostic on v2 draft, 12:55-69 (needs ST-201, T-3b, T-11)",
+      "pr": 1
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "lang.md, scenario S1 wording and step 2 B0'->, AC5/AC7 amendments (stops)",
+      "pr": 1
+    },
+    "T-17": {
+      "status": "todo",
+      "note": "review, local checks, PR body; merge after ST-201",
+      "pr": 1
+    }
+  },
+  "ddd_zone": "full"
+}
