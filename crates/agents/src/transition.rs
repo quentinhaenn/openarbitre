@@ -1,7 +1,10 @@
 //! The W table (ST-208 RG-208-11) as data: one source for `apply`, `submit_as`, the generated
 //! test and `laws/cycle.law`. Skeleton: bodies in phase 7.
 
-use crate::chantier::Chantier;
+use crate::chantier::{Chantier, End, State};
+use crate::refusal::{
+    CHANTIER_ENDED, PHASE_ROLE_REFUSED, PHASE_TRANSITION_REFUSED, PHASE_WAITING, SESSION_FENCED,
+};
 
 /// Where a work item stands (rows of the table).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -35,18 +38,48 @@ pub enum Cell {
     Refuse(&'static str),
 }
 
-pub fn at_of(_c: &Chantier) -> RecordRow {
-    todo!("ST-208 T-1")
+pub fn at_of(c: &Chantier) -> RecordRow {
+    if c.end != End::None {
+        return RecordRow::Final;
+    }
+    match c.current().map(|i| c.phases[i].state) {
+        None => RecordRow::AllValidated,
+        Some(State::ToValidate) => RecordRow::ToValidate,
+        Some(_) => RecordRow::InProgress,
+    }
 }
 
 /// Exhaustive `match` on `(RecordRow, Kind)`: a missing pair does not compile.
-pub fn cell(_at: RecordRow, _k: Kind) -> Cell {
-    todo!("ST-208 T-1")
+pub fn cell(at: RecordRow, k: Kind) -> Cell {
+    use Cell::{Ok, Refuse};
+    use Kind::*;
+    let no = Refuse(PHASE_TRANSITION_REFUSED);
+    match (at, k) {
+        (RecordRow::Final, Submit) => Refuse(SESSION_FENCED),
+        (RecordRow::Final, _) => Refuse(CHANTIER_ENDED),
+        (RecordRow::InProgress, Validate | Back | Rebind) => no,
+        (RecordRow::InProgress, _) => Ok,
+        (RecordRow::ToValidate, Submit | Rebind) => no,
+        (RecordRow::ToValidate, Launch) => Refuse(PHASE_WAITING),
+        (RecordRow::ToValidate, _) => Ok,
+        (RecordRow::AllValidated, Submit | Validate | Resume | Back) => no,
+        (RecordRow::AllValidated, Launch) => Refuse(PHASE_ROLE_REFUSED),
+        (RecordRow::AllValidated, _) => Ok,
+    }
 }
 
 /// The 4 x 10 triples, in row-major order.
-#[allow(unreachable_code, clippy::diverging_sub_expression)]
 pub fn all() -> impl Iterator<Item = (RecordRow, Kind, Cell)> {
-    let rows: std::vec::IntoIter<(RecordRow, Kind, Cell)> = todo!("ST-208 T-1");
-    rows
+    use Kind::*;
+    const ROWS: [RecordRow; 4] = [
+        RecordRow::InProgress,
+        RecordRow::ToValidate,
+        RecordRow::AllValidated,
+        RecordRow::Final,
+    ];
+    const KINDS: [Kind; 10] = [
+        Submit, Validate, Resume, Back, Reopen, Amend, Rebind, End, Abandon, Launch,
+    ];
+    ROWS.into_iter()
+        .flat_map(|r| KINDS.into_iter().map(move |k| (r, k, cell(r, k))))
 }

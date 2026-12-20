@@ -10,7 +10,7 @@ pub struct Launch {
     /// A stored commit, empty for the first phase (the repository head).
     pub base: String,
     pub message: String,
-    /// The attempt the launch is owed for (`Chantier::attempt`); 0 until ST-208 T-4.
+    /// The attempt the launch is owed for (`Chantier::attempt`).
     pub attempt: u32,
 }
 
@@ -34,8 +34,11 @@ pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     let i = c.current()?;
     let phase = &c.phases[i];
     let last = c.history.last()?;
-    let decided =
-        last.by == "pilot" && matches!(last.kind.as_str(), "validated" | "resumed" | "reopened");
+    let decided = last.by == "pilot"
+        && matches!(
+            last.kind.as_str(),
+            "validated" | "resumed" | "reopened" | "amended"
+        );
     if phase.state != State::InProgress || !decided {
         return None;
     }
@@ -50,7 +53,7 @@ pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
         role,
         base: tip(c).into(),
         message,
-        attempt: 0,
+        attempt: c.attempt(),
     })
 }
 

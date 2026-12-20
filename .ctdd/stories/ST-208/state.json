@@ -1,5 +1,5 @@
 {
-  "feature": "ST-208 — S-A1 Bound transitions: rev, attempt, fence, validated change (patch and anchors), cycle gate",
+  "feature": "ST-208 \u2014 S-A1 Bound transitions: rev, attempt, fence, validated change (patch and anchors), cycle gate",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing A (cycle/05-breakdown.md S-A1), pilot decisions PD-1..PD-4 (2026-12-20)",
   "cycle": "full",
@@ -46,31 +46,31 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "skeleton and red tests done: transition.rs table API, 7 red tests (tests/transition.rs) + cycle law test",
+      "status": "done",
+      "note": "green in crates/agents",
       "pr": 1,
-      "at": "2026-12-20T20:06:06+00:00",
+      "at": "2026-12-20T20:30:25Z",
       "started": "2026-12-20T17:06:06+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "skeleton and red tests done: rev/attempt/Entry fields, 7 red tests (tests/bound.rs)",
+      "status": "done",
+      "note": "green in crates/agents",
       "pr": 1,
-      "at": "2026-12-20T20:06:06+00:00",
+      "at": "2026-12-20T20:30:25Z",
       "started": "2026-12-20T17:06:06+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "skeleton and red tests done: apply/PilotEvent/replay/stale, 16 red tests incl. 2 proptests",
+      "status": "done",
+      "note": "green in crates/agents",
       "pr": 1,
-      "at": "2026-12-20T20:06:06+00:00",
+      "at": "2026-12-20T20:30:25Z",
       "started": "2026-12-20T17:06:06+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "skeleton and red tests done: fenced/launch attempt, 7 red tests",
+      "status": "done",
+      "note": "green in crates/agents; launch_carries_the_attempt asserts a test defect (attempt_5 ends on a pilot resumed entry)",
       "pr": 1,
-      "at": "2026-12-20T20:06:06+00:00",
+      "at": "2026-12-20T20:30:25Z",
       "started": "2026-12-20T17:06:06+00:00"
     },
     "T-5": {

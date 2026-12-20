@@ -6,15 +6,18 @@ use serde_json::{Value, json};
 use crate::key::{id, strip_control};
 use crate::pilot::Malformed;
 use crate::refusal::{
-    CHANTIER_ENDED, PHASE_INVALID, PHASE_NOT_VALIDATED, PHASE_ROLE_REFUSED,
-    PHASE_TRANSITION_REFUSED, ROLE_HAS_NO_CARD, Refusal,
+    CHANGED, CHANTIER_ENDED, CITE_INVALID, INPUT_INVALID, NOT_PILOT_ACTION, PHASE_CHANGED,
+    PHASE_INVALID, PHASE_NOT_VALIDATED, PHASE_ROLE_REFUSED, PHASE_TRANSITION_REFUSED,
+    PHASE_WAITING, REV_STALE, ROLE_HAS_NO_CARD, Refusal, SESSION_FENCED,
 };
 use crate::session::valid_name;
+use crate::transition::{Cell, Kind, at_of, cell};
 use crate::wake::NOTE_MAX;
 
 pub const MAX_PHASES: usize = 12;
 pub const MAX_ROLES: usize = 8;
 pub const MAX_WORD: usize = 32;
+pub const MAX_CITES: usize = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -159,6 +162,25 @@ pub enum Actor {
     Session,
     #[default]
     System,
+}
+
+impl Actor {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Actor::Pilot => "pilot",
+            Actor::Session => "session",
+            Actor::System => "system",
+        }
+    }
+
+    /// RG-208-48: `by` of an entry that stores no actor.
+    pub fn of_by(by: &str) -> Actor {
+        match by {
+            "pilot" => Actor::Pilot,
+            "system" => Actor::System,
+            _ => Actor::Session,
+        }
+    }
 }
 
 /// Which side of the PR a cited line is read on.
@@ -358,7 +380,14 @@ impl Chantier {
             alert: Alert::None,
         };
         c.log("created", "", by, now);
+        c.stamp(0);
         c
+    }
+
+    /// Writes the derived attempt on the entries from `from` on (RG-208-1).
+    fn stamp(&mut self, from: usize) {
+        let a = self.attempt();
+        self.history[from..].iter_mut().for_each(|e| e.attempt = a);
     }
 
     fn log(&mut self, kind: &str, phase: &str, by: &str, at: u64) {
@@ -366,9 +395,11 @@ impl Chantier {
     }
 
     fn log_note(&mut self, kind: &str, phase: &str, by: &str, note: &str, at: u64) {
+        let actor = Actor::of_by(by);
         let (kind, phase, by) = (kind.into(), phase.into(), by.into());
         let note = note.into();
         self.history.push(Entry {
+            actor,
             at,
             kind,
             phase,
@@ -425,6 +456,10 @@ impl Chantier {
             return Err(refused("all phases are validated, reopen one".into()));
         };
         let p = &self.phases[i];
+        if p.state == State::ToValidate {
+            let why = format!("{} is to_validate: the pilot decides", p.name);
+            return Err(Refusal::new(PHASE_WAITING, "phase", why));
+        }
         if p.roles.iter().any(|r| r == role) {
             return Ok(());
         }
@@ -759,6 +794,24 @@ impl Chantier {
                 if !e.warnings.is_empty() {
                     o["warnings"] = json!(e.warnings);
                 }
+                if e.actor != Actor::of_by(&e.by) {
+                    o["actor"] = e.actor.as_str().into();
+                }
+                for (k, v) in [
+                    ("event", &e.event),
+                    ("head", &e.head),
+                    ("digest", &e.digest),
+                ] {
+                    if !v.is_empty() {
+                        o[k] = Value::String(v.clone());
+                    }
+                }
+                if e.attempt != 0 {
+                    o["attempt"] = e.attempt.into();
+                }
+                if !e.cites.is_empty() {
+                    o["cites"] = e.cites.iter().map(cite_json).collect();
+                }
                 o
             })
             .collect();
@@ -833,12 +886,39 @@ pub enum PilotEvent<'a> {
 impl PilotEvent<'_> {
     /// `validate`, `resume`, `back-code`, `reopen-sheet`, `amend`, `abandon`, `end`.
     pub fn option(&self) -> String {
-        todo!("ST-208 T-3")
+        match self {
+            PilotEvent::Validate { .. } => "validate".into(),
+            PilotEvent::Resume { .. } => "resume".into(),
+            PilotEvent::Reopen { phase, back, .. } => {
+                format!("{}-{phase}", if *back { "back" } else { "reopen" })
+            }
+            PilotEvent::Amend { .. } => "amend".into(),
+            PilotEvent::Abandon => "abandon".into(),
+            PilotEvent::End { .. } => "end".into(),
+        }
     }
 
     /// The payload text the wiring hashes (note, cites, targets, digest, in a fixed order).
     pub fn canonical(&self) -> String {
-        todo!("ST-208 T-3")
+        let cites = |c: &[Cite]| Value::Array(c.iter().map(cite_json).collect()).to_string();
+        match self {
+            PilotEvent::Validate { digest, confirm } => {
+                let c = confirm.map_or(String::new(), |c| {
+                    format!("{}:{}:{}", c.light, c.lightened, c.base)
+                });
+                format!("{digest}\n{c}")
+            }
+            PilotEvent::Resume { note, cites: c, .. } => format!("{note}\n{}", cites(c)),
+            PilotEvent::Reopen {
+                phase,
+                note,
+                cites: c,
+                ..
+            } => format!("{phase}\n{note}\n{}", cites(c)),
+            PilotEvent::Amend { list } => encode_specs(list),
+            PilotEvent::Abandon => String::new(),
+            PilotEvent::End { end } => end.as_str().into(),
+        }
     }
 }
 
@@ -883,39 +963,193 @@ pub struct Submission<'a> {
 }
 
 /// RG-208-16: `Ok` when the session may act on the work item.
-pub fn fenced(
-    _c: &Chantier,
-    _session_attempt: Option<u32>,
-    _released: bool,
-) -> Result<(), Refusal> {
-    todo!("ST-208 T-4")
+pub fn fenced(c: &Chantier, session_attempt: Option<u32>, released: bool) -> Result<(), Refusal> {
+    let no = |why: String| Err(Refusal::new(SESSION_FENCED, "session", why));
+    if c.end != End::None {
+        return no("work item ended".into());
+    }
+    if released {
+        return no("session released".into());
+    }
+    let cur = c.attempt();
+    match session_attempt {
+        Some(a) if a == cur && cur != 0 => Ok(()),
+        a => no(format!(
+            "attempt {} is not current ({cur})",
+            a.map_or("none".into(), |a| a.to_string())
+        )),
+    }
 }
 
 impl Chantier {
     /// `history.len()` (RG-208-1).
     pub fn rev(&self) -> u64 {
-        todo!("ST-208 T-2")
+        self.history.len() as u64
     }
 
     /// RG-208-3, derived, never stored.
     pub fn attempt(&self) -> u32 {
-        todo!("ST-208 T-2")
+        const STARTS: [&str; 5] = ["created", "validated", "resumed", "reopened", "amended"];
+        if self.current().is_none() {
+            return 0;
+        }
+        let at = self
+            .history
+            .iter()
+            .rposition(|e| STARTS.contains(&e.kind.as_str()));
+        at.map_or(0, |i| i as u32 + 1)
     }
 
     /// 1-based position of the entry whose `event` is `key`.
-    pub fn event_at(&self, _key: &str) -> Option<u64> {
-        todo!("ST-208 T-2")
+    pub fn event_at(&self, key: &str) -> Option<u64> {
+        let at = self.history.iter().position(|e| e.event == key);
+        at.map(|i| i as u64 + 1)
+    }
+
+    /// RG-208-45: at most 20 cites, each on the work item's PR with a sane range and path.
+    fn check_cites(&self, cites: &[Cite]) -> Result<(), Refusal> {
+        if cites.len() > MAX_CITES {
+            return Err(Refusal::new(INPUT_INVALID, "cites", "at most 20 cites"));
+        }
+        for (i, c) in cites.iter().enumerate() {
+            let bad =
+                |f: &str, why: &str| Refusal::new(CITE_INVALID, &format!("cites[{i}].{f}"), why);
+            if self.review.is_empty() || c.pr != self.review {
+                return Err(bad("pr", "not the work item's review"));
+            }
+            if let CiteTarget::Lines {
+                path, start, end, ..
+            } = &c.target
+            {
+                if *start < 1 || end < start {
+                    return Err(bad("lines", "start at 1 or more, end at start or more"));
+                }
+                if path.is_empty() || path.starts_with('/') || path.split('/').any(|s| s == "..") {
+                    return Err(bad("path", "a relative path without .."));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The digest of the latest `submitted` entry of the current phase, else the lazy one.
+    fn check_digest(&self, got: &str, lazy: &str) -> Result<(), Refusal> {
+        let phase = self.current().map(|i| self.phases[i].name.as_str());
+        let last = self
+            .history
+            .iter()
+            .rev()
+            .find(|e| e.kind == "submitted" && Some(e.phase.as_str()) == phase);
+        let want = last.map_or(lazy, |e| if e.digest.is_empty() { lazy } else { &e.digest });
+        if got == want {
+            return Ok(());
+        }
+        Err(Refusal::new(
+            CHANGED,
+            "digest",
+            "the submission changed since you saw it",
+        ))
     }
 
     /// RG-208-6: unknown actor, replay, final, `rev_stale`, table, digest, specifics.
-    pub fn apply(&self, _ev: &PilotEvent, _call: &Call) -> Result<Applied, Refusal> {
-        todo!("ST-208 T-3")
+    pub fn apply(&self, ev: &PilotEvent, call: &Call) -> Result<Applied, Refusal> {
+        let system_end = call.actor == Actor::System && matches!(ev, PilotEvent::End { .. });
+        if call.actor != Actor::Pilot && !system_end {
+            return Err(Refusal::new(
+                NOT_PILOT_ACTION,
+                "caller",
+                "only the pilot takes this action",
+            ));
+        }
+        let key = format!("{}:{}:{}", call.rev, ev.option(), call.payload);
+        if let Some(at) = self.event_at(&key).filter(|_| !system_end) {
+            return Ok(Applied::Replay { at });
+        }
+        self.live()?;
+        if !system_end && call.rev != self.rev() {
+            let why = format!(
+                "the work item is at rev {} (you sent {})",
+                self.rev(),
+                call.rev
+            );
+            return Err(Refusal::new(REV_STALE, "rev", why));
+        }
+        let kind = match ev {
+            PilotEvent::Validate { .. } => Kind::Validate,
+            PilotEvent::Resume { .. } => Kind::Resume,
+            PilotEvent::Reopen { back: true, .. } => Kind::Back,
+            PilotEvent::Reopen { .. } => Kind::Reopen,
+            PilotEvent::Amend { .. } => Kind::Amend,
+            PilotEvent::Abandon => Kind::Abandon,
+            PilotEvent::End { .. } => Kind::End,
+        };
+        let row = at_of(self);
+        if let Cell::Refuse(id) = cell(row, kind) {
+            return Err(Refusal::new(
+                id,
+                "phase",
+                format!("{kind:?} is not admitted: {row:?}"),
+            ));
+        }
+        let now = call.now;
+        let by = if system_end { "system" } else { "pilot" };
+        let done = |next| Step { next, open: None };
+        let with_cites = |mut s: Step, cites: &[Cite]| {
+            if let Some(e) = s.next.history.last_mut() {
+                e.cites = cites.to_vec();
+            }
+            s
+        };
+        let mut step = match ev {
+            PilotEvent::Validate { digest, confirm } => {
+                self.check_digest(digest, call.lazy_digest)?;
+                self.decide_in("validate", "", false, *confirm, now)?
+            }
+            PilotEvent::Resume { note, cites, idle } => {
+                self.check_cites(cites)?;
+                with_cites(self.decide_in("resume", note, *idle, None, now)?, cites)
+            }
+            PilotEvent::Reopen {
+                phase, note, cites, ..
+            } => {
+                self.check_cites(cites)?;
+                with_cites(self.reopen_with(phase, &clean_note(note)?, now)?, cites)
+            }
+            PilotEvent::Amend { list } => self.amend(list, now)?,
+            PilotEvent::Abandon => done(self.finish(End::Abandoned, by, now)),
+            PilotEvent::End { end } => done(self.finish(*end, by, now)),
+        };
+        step.next.stamp(self.history.len());
+        if !system_end && let Some(e) = step.next.history.last_mut() {
+            e.event = key;
+        }
+        Ok(Applied::Step(step))
     }
 
     /// RG-208-21: `session_fenced`, `phase_changed`, then role and state. The unbound
     /// `submit`/`submit_with` stay for fixtures and old tests.
-    pub fn submit_as(&self, _who: &Submitter, _s: &Submission, _now: u64) -> Result<Step, Refusal> {
-        todo!("ST-208 T-4")
+    pub fn submit_as(&self, who: &Submitter, s: &Submission, now: u64) -> Result<Step, Refusal> {
+        fenced(self, who.attempt, who.released)?;
+        if self.rev() != s.expected_rev {
+            return Err(Refusal::new(
+                PHASE_CHANGED,
+                "rev",
+                "the work item moved since the prechecks: submit again",
+            ));
+        }
+        let mut step = self.submit_with(who.role, who.id, s.head, s.warnings, now)?;
+        let sub = step
+            .next
+            .history
+            .iter_mut()
+            .rev()
+            .find(|e| e.kind == "submitted");
+        if let Some(e) = sub {
+            e.head = s.head.into();
+            e.digest = s.digest.into();
+        }
+        step.next.stamp(self.history.len());
+        Ok(step)
     }
 }
 
@@ -974,8 +1208,78 @@ fn entry_of(o: &Value) -> Result<Entry, Malformed> {
                 .map(|x| x.as_str().map(String::from).ok_or(Malformed))
                 .collect::<Result<_, _>>()?,
         },
-        ..Entry::default()
+        actor: match o.get("actor") {
+            None => Actor::of_by(&str_in(o, "by")?),
+            Some(a) => [Actor::Pilot, Actor::Session, Actor::System]
+                .into_iter()
+                .find(|x| Some(x.as_str()) == a.as_str())
+                .ok_or(Malformed)?,
+        },
+        event: opt_str(o, "event")?,
+        head: opt_str(o, "head")?,
+        digest: opt_str(o, "digest")?,
+        attempt: match o.get("attempt") {
+            None => 0,
+            Some(n) => n.as_u64().ok_or(Malformed)? as u32,
+        },
+        cites: match o.get("cites") {
+            None => Vec::new(),
+            Some(c) => c
+                .as_array()
+                .ok_or(Malformed)?
+                .iter()
+                .map(cite_of)
+                .collect::<Result<_, _>>()?,
+        },
     })
+}
+
+fn cite_json(c: &Cite) -> Value {
+    match &c.target {
+        CiteTarget::Decision {
+            decision,
+            review_revision,
+        } => json!({"pr": c.pr, "decision": decision, "review_revision": review_revision}),
+        CiteTarget::Lines {
+            head,
+            path,
+            side,
+            start,
+            end,
+        } => {
+            let side = if *side == Side::Base { "base" } else { "head" };
+            json!({"pr": c.pr, "head": head, "path": path, "side": side,
+                "lines": {"start": start, "end": end}})
+        }
+    }
+}
+
+fn cite_of(o: &Value) -> Result<Cite, Malformed> {
+    let pr = str_in(o, "pr")?;
+    if o.get("decision").is_some() {
+        let target = CiteTarget::Decision {
+            decision: str_in(o, "decision")?,
+            review_revision: str_in(o, "review_revision")?,
+        };
+        return Ok(Cite { pr, target });
+    }
+    let n = |k: &str| {
+        let v = o.get("lines").and_then(|l| l.get(k));
+        v.and_then(Value::as_u64).map(|v| v as u32).ok_or(Malformed)
+    };
+    let side = match str_in(o, "side")?.as_str() {
+        "base" => Side::Base,
+        "head" => Side::Head,
+        _ => return Err(Malformed),
+    };
+    let target = CiteTarget::Lines {
+        head: str_in(o, "head")?,
+        path: str_in(o, "path")?,
+        side,
+        start: n("start")?,
+        end: n("end")?,
+    };
+    Ok(Cite { pr, target })
 }
 
 /// A cycle template as stored in a `cycle` record.
