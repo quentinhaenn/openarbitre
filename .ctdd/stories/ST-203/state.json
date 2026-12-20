@@ -106,14 +106,16 @@
       "started": "2026-12-20T18:43:33+01:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "Palette amendment (last commit of PR 1)",
-      "pr": 1
+      "status": "done",
+      "note": "palette amendment ba402d53 (pilot approved values and --rule-under)",
+      "pr": 1,
+      "at": "2026-12-20T18:37:11+00:00"
     },
     "T-10": {
-      "status": "todo",
-      "note": "PR 1 checks and evidence",
-      "pr": 1
+      "status": "done",
+      "note": "checks and PR 1 review (07_review.md) done",
+      "pr": 1,
+      "at": "2026-12-20T18:37:11+00:00"
     },
     "T-11": {
       "status": "todo",
