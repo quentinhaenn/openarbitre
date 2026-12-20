@@ -1,8 +1,11 @@
 //! Test actions `anvil.test.*` (feature `test-actions`, never shipped): one per ST-03 rule,
 //! plus `test.signal` (ST-04 DA F-1, F-2). Schemas are what `crates/cli/tests/` expect.
 
+use std::collections::BTreeSet;
+
 use anvil_core::{
-    ActionDescriptor, ActionError, Change, LocalChange, Position, RecordId, Schema, Store, Value,
+    ActionDescriptor, ActionError, Change, LocalChange, Network, Position, RecordId, Schema, Store,
+    Value,
 };
 
 use super::{Env, action, key, list, mutating, object, prop, string, text};
@@ -146,6 +149,34 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![],
             vec![prop("names", "Action names.", true, list(string(None)))],
         ),
+        ActionDescriptor {
+            requires_network: BTreeSet::from([Network::Ai]),
+            ..mutating(action(
+                "anvil.test.ai-probe",
+                "Calls the confined AI adapter once with a fixed synthetic request (ST-207).",
+                vec![prop(
+                    "pad",
+                    "Pad the request to this many bytes (at least its own size).",
+                    false,
+                    Schema::Integer {
+                        minimum: Some(0),
+                        maximum: Some(1_000_000),
+                    },
+                )],
+                vec![
+                    prop("outcome", "`ok` or the failure id.", true, string(None)),
+                    prop(
+                        "attempts",
+                        "Attempts spawned.",
+                        true,
+                        Schema::Integer {
+                            minimum: Some(0),
+                            maximum: Some(2),
+                        },
+                    ),
+                ],
+            ))
+        },
         action(
             "anvil.test-foundation",
             "A foundation action.",
@@ -185,6 +216,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         )),
         "anvil.test.relay" => relay(&input, env),
         "anvil.test.pilot-actions" => pilot_actions(env),
+        "anvil.test.ai-probe" => ai_probe(&input, env),
         // noop, bad-output (misses its required key), group, group.child, test-foundation
         _ => Ok(object([])),
     }
@@ -261,4 +293,10 @@ fn pilot_actions(env: &Env<'_>) -> Result<Value, ActionError> {
         .map(|a| Value::Str(a.name.clone()))
         .collect();
     Ok(object([("names", Value::List(names))]))
+}
+
+/// T-8: refuses unless `ANVIL_CLAUDE` is set and on a sandbox store (RG-ST207-30, 31), runs `ClaudeAi` once on
+/// `fixtures/interpret/live-request.json` (padded to `pad` bytes), returns `{outcome, attempts}`.
+fn ai_probe(_input: &Value, _env: &Env<'_>) -> Result<Value, ActionError> {
+    unimplemented!("T-8")
 }
