@@ -38,10 +38,10 @@ Synthetic, fixture `F-ATLAS` (generated repository "Atlas, secure document shari
 | 4 | Pilot reads the Bench | Rows 12:00 and 12:15 with provenance (`generated` from `\example`, `declared` from the sheet); uncovered situations listed (page streamed across 12:00, downloaded content, clock skew) | Bench: provenance word on every row; no evaluated value | — |
 | 5 | Pilot sends the sheet back to its writer with a note "add `grace_ends` to Link and resolve it" | A: `resume` on the sheet phase (`rev` checked; `back-sheet` is refused from the sheet itself, CX-01), new attempt `a2`, old session fenced | Work item: phase Sheet, attempt 2, note shown | attempt `a2` |
 | 6 | `spec-writer` (a2) adds the `\resolve`, submits | sheet `to_validate`, submission digest recorded | Needs you: `k1` again, "sheet resubmitted" | sheet digest `D1` |
-| 7 | Pilot checks and saves REF-01 v2 | `law.check` clean; `law.save {worktree, path, base: L0, text}` → file written in `atlas/at-12-grace`, not committed (RA-G12) | Laws: saved, verdicts of REF-01 read "stale: law changed" | law hash `L1` |
-| 8 | Pilot validates the sheet | A records the law and spec hashes of the cited domains as read in the worktree (RA-G5, CX-06) | Work: phase Devil's advocate | validated sheet `D1`, `L1`, `S1` |
+| 7 | Pilot checks and saves REF-01 v2 | `law.check` clean; `law.save {worktree, path, base: L0, text}` → the law file committed alone in the sheet's copy, author the pilot; refused `copy_busy` while a live session works there; the commit becomes the work item's next base (RA-G12, pilot decision 2026-12-20) | Laws: saved, verdicts of REF-01 read "stale: law changed" | law hash `L1` |
+| 8 | Pilot validates the sheet | A records the law and spec hashes of the cited domains at the commit the next copy starts from (RA-G5, CX-06) | Work: phase Devil's advocate | validated sheet `D1`, `L1`, `S1` |
 | 9 | `devil-advocate` submits; pilot validates | phase `da` validated | Work: phase Skeleton | — |
-| 10 | `skeleton` writes the red tests (12:00 and 12:15) and commits its worktree, the saved law included; pilot validates | test lock sealed; the law at the new head is `L1` | Work: phase Code | head `H0`, tests locked |
+| 10 | `skeleton`, in a copy that starts from the law commit, writes the red tests (12:00 and 12:15); pilot validates | test lock sealed; the law at the new head is `L1` | Work: phase Code | head `H0`, tests locked |
 | 11 | `coder` implements the grace, submits | mandatory checks at submit or at the gate: cited tests pass, `law verify sharing` no blocking verdict at `L1`, test lock holds | Work item: `gates` with each check `enforced`, its result and its head | head `H1` |
 | 12 | Pilot validates the code phase | change validated | Work: phase Review | validated change `P1` |
 | 13 | `reviewer` submits the C-TDD review; B's deterministic report on the PR | review phase `to_validate`; decision on `REF-01` behaviour with guarantee `law REF-01 pass at H1`, tests `passed at H1` | Review: the C-TDD review and the decisions side by side, each with its own control and owner | comparison `K1`, review revision `R1` |
@@ -62,7 +62,8 @@ Synthetic, fixture `F-ATLAS` (generated repository "Atlas, secure document shari
 | S1-V8 (AB-02, C-X06) | Main merged into the branch without touching the PR's lines | Validation kept (same patch, anchors carried); report refreshed; every execution result of `H1` out of date; merge waits for checks at `H2`; the pilot sees why |
 | S1-V9 | Rule evaluation (A-C7) absent | Bench shows declared and generated rows only, the evaluated column "not evaluable"; nothing else blocks |
 | S1-V10 | Pilot opens step 7 at 390 px | Rule readable in words; editing stays functional with Check, Save and Read in a toolbar (C RC-L11) |
-| S1-V11 (CX-06) | `serve` restarts between steps 7 and 10, or the saved file is changed or lost before the skeleton commits | The file stays in the worktree; at the gate the law at the head is compared with `L1`: any difference raises `law_changed_since_plan`, never a silent pass |
+| S1-V11 (CX-06) | `serve` restarts between steps 7 and 10, or an agent changes the law afterwards | The law commit and the recorded hashes are stored; at every code submit and at the gate the law at the head is compared with `L1`: `law_changed_since_plan` before the seal, `law_locked` after it, never a silent pass |
+| S1-V13 | Pilot saves while the sheet's session is still live in its copy | `copy_busy`, nothing written |
 | S1-V12 (CX-01) | Pilot tries to merge after accepting the decision while the review phase is not validated | `merge_verdict` refuses: cycle incomplete, not overridable |
 
 ## Revisions and transitions
@@ -95,7 +96,7 @@ Allowed: check a draft without presence (C-AR-10, if the action is not `pilot_on
 ## To measure or arbitrate
 
 - Settled: `law.check` and `law.save` owned by A in S-A5 PR 1; `law.check` needs no presence.
-- Who commits the saved law (step 10): the next phase's session commits its worktree; A states it in the launch message (CX-06).
+- Settled 2026-12-20: `law.save` commits the law file alone, author the pilot; the next phase starts from that commit (CX-06).
 - Cost of rerunning checks after each merge of main (A's remark, S-A5 measurement).
 
 ## Fixtures and tests

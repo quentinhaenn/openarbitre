@@ -47,7 +47,7 @@ Sources: A revision 3.4 `a14819f2` and B revision 2.4 `cb9acab5`, both on `main`
 | `law.status` v2 (verdict records, `stale`, `explored`; per rule `resolves`, `checks`, examples with mark; `law_hash`, `spec_hash`) | RA-G3, RA-G8, RA-G10 | A | B, C | S-A5 PR 1 | defined | S1 step 2 |
 | Diagnostics shape | RA-G7 | A | C | S-A5 PR 1 | defined | S1 step 3 |
 | `law.check {domain, text, worktree?}`, read-only, no presence | RA-G11 | A | C | S-A5 PR 1 | defined | S1-V1 |
-| `law.save {repo, worktree, path, base, text}`, pilot-only, never `main`, `conflict {theirs}`, no commit | RA-G12 | A | C | S-A5 PR 1 | defined | S1-V2, V3 |
+| `law.save {repo, worktree, path, base, text}`, pilot-only, never `main`, `conflict {theirs}`, `copy_busy`; commits the law file alone, author the pilot (pilot 2026-12-20) | RA-G12 | A | C | S-A5 PR 1 | defined | S1-V2, V3 |
 | Guarantee words | RA-G9 | A | B, C | S-A5 | defined; C RC-L10 aligned | S1-V6 |
 | Law hashes at plan validation | RA-G5 | A | C | S-A5 PR 2 | defined | S1-V4 |
 | Rule evaluation for the Bench | C A-C7 (optional) | — | C | none in the MVP | deferred: `evaluated` rows read "not evaluable" | S1-V9 |

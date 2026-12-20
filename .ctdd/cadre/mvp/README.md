@@ -22,7 +22,7 @@ The product goal is to delegate execution while retaining the ability to underst
 | [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (`f9129cfa`) | 2.4 `cb9acab5`, **on `main`** (#486 merged `76a66ab5`) | — | A × B × C conclusion |
 | [C · Workshop](workshop.md) | approved | `03ea9aeb`, 2026-12-20, pilot in chat: C.1–C.6, P-1 runes, P-5 palette (direction G chosen 2026-12-19) | `03ea9aeb` (#489): consolidated `f2fb768f` (independent Codex review favourable) + contract sync on A 3.4, B 2.4, DA-C22..C26, XR-18 | — | Merge #489 |
 | A × B | validated | [cross-review-ab.md](cross-review-ab.md), arbitrations validated 2026-12-19 (`766f543f`) | — | contract task | — |
-| A × B × C | concluded, favourable | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | CX-04..06 (A 3.6), XR-15 (before scoring) | Check the revisions; freeze |
+| A × B × C | concluded, favourable | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | XR-15 (before scoring) | Check the revisions; freeze |
 
 Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..C.6) reserve no story numbers. Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 
@@ -52,7 +52,7 @@ Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..
 
 | Stream | Requests ([cross-review-abc.md §4](cross-review-abc.md#4-correction-requests-to-transmit)) |
 |---|---|
-| A | Done in 3.4 (`a14819f2`): XR-01, XR-02, XR-05. 3.5 (`43781002`, draft #491): XR-19. Due in 3.6: CX-04, CX-05, CX-06 |
+| A | Done in 3.4 (`a14819f2`): XR-01, XR-02, XR-05. 3.5 and 3.6 (`f3d7298a`, draft #491): XR-19, CX-04, CX-05, CX-06; `law.save` commits (pilot 2026-12-20) |
 | B | Done in 2.4 (`cb9acab5`): XR-04, XR-06, XR-07, XR-08. 2.5 (`7f5aca96`, draft #490): XR-17, RB-X5 `repo.files`/`repo.file` in B.1, `diff.excerpt` as a range over it; B.1 size unchanged; cap value set in B.1's specs. CX-03 done (`0747071c`): a request never clears a rejection |
 | C | Done in `03ea9aeb`: XR-03, 09, 11–14, 16, 18; contracts on A 3.4 and B 2.4; validation recorded `876f5941`; CX-05, CX-08 done `db3f72b7` |
 | Orchestrator | XR-15 comparable measures in the new protocol; contract task scope |
@@ -156,3 +156,4 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-20 | A, C | A 3.5 (`43781002`, #491) applies XR-19, checked. C records the pilot's validation (`876f5941`). | — |
 | 2026-12-20 | A × B × C | Independent Codex review folded in ([§2b](cross-review-abc.md#2b-independent-codex-review-2026-12-20)): all ten points confirmed in code or text. Scenarios corrected by the orchestrator (S1 on the real Full cycle, S2 conservative correspondence, S4 step 3, S5 scoped absence, S3 open synthetic PR). Requests sent: B CX-03, A 3.6 CX-04..06, C CX-05, CX-08. S-A5 PR 2 marked on the integrated path; waves adopted. | Check the three revisions, then the freeze. |
 | 2026-12-20 | B, C | B 2.5 CX-03 (`0747071c`) and C CX-05, CX-08 (`db3f72b7`: RC-K2 scope, RC-K8 four wordings, citations with head) checked. | A 3.6. |
+| 2026-12-20 | A | A 3.6 (`f3d7298a`) applies CX-04, CX-05, CX-06, checked. A showed in code that each phase starts from a fresh copy at a stored commit; pilot decided `law.save` commits the law file alone (author the pilot, `copy_busy`), the commit becomes the next base. S1 updated. | A records the decision; merges and freeze. |
