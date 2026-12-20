@@ -13,5 +13,8 @@
 | 2 | F-1: `read_run` spawns `"git"` instead of the probed path | `reads::st206_the_binary_probed_is_the_binary_run` (relative `PATH` entry `.`) |
 | 3 | F-2: `list_files_under` ignores `under` (whole tree listed, then capped) | `reads::st206_the_list_cap_counts_the_files_listed_not_the_whole_tree`, `st206_the_listing_keeps_regular_files_only_byte_sorted_under_a_whole_component` |
 | 4 | F-6: `--literal-pathspecs` dropped | `reads::st206_a_name_that_looks_like_pathspec_magic_is_found_literally` (file named `:x`) |
+| 5 | `declared()` skipped for a session principal in `call::execute` | `call_tests::st206_declared_in_execute::st206_a_session_is_refused_on_an_undeclared_repository_and_passes_on_a_declared_one` |
+
+Session path: no shipped card lists `repo.file`, `repo.files` or `diff.excerpt`, so today `confined` answers first (`inbox-triager`: `triage_forbidden`, `planner`: `role_forbidden`; `dispatch_tests::st206_a_proven_session_of_a_shipped_role_is_refused_the_three_reads_by_its_card`). That test and row 5 together cover the session path; a future card listing the reads is covered by row 5.
 
 Byte cap derivation (F-2): `MAX_LS_BYTES = 100 MiB` = 20 000 entries x (4 096-byte path + 64 bytes of metadata) = 83.2 MB, rounded up; over it the child is killed and the read is `list_too_large`.
