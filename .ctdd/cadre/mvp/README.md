@@ -22,7 +22,7 @@ The product goal is to delegate execution while retaining the ability to underst
 | [B · Decision Diff](decision-diff.md) | approved | Revision 2.2, 2026-12-19, [pilot validation](decision-diff/05-breakdown.md#pilot-validation) (`f9129cfa`) | 2.4 `cb9acab5`, **on `main`** (#486 merged `76a66ab5`) | — | A × B × C conclusion |
 | [C · Workshop](workshop.md) | approved | `03ea9aeb`, 2026-12-20, pilot in chat: C.1–C.6, P-1 runes, P-5 palette (direction G chosen 2026-12-19) | `03ea9aeb` (#489): consolidated `f2fb768f` (independent Codex review favourable) + contract sync on A 3.4, B 2.4, DA-C22..C26, XR-18 | CX-05, CX-08 | Small revision, then merge #489 |
 | A × B | validated | [cross-review-ab.md](cross-review-ab.md), arbitrations validated 2026-12-19 (`766f543f`) | — | contract task | — |
-| A × B × C | concluded, favourable | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | CX-03 (B), CX-04..06 (A), CX-05/08 (C), XR-15 (before scoring) | Check the revisions; freeze |
+| A × B × C | concluded, favourable | [cross-review-abc.md](cross-review-abc.md), [contracts.md](contracts.md), [scenarios](scenarios/README.md) | this PR | CX-04..06 (A), CX-05/08 (C), XR-15 (before scoring) | Check the revisions; freeze |
 
 Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..C.6) reserve no story numbers. Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 
@@ -53,7 +53,7 @@ Execution: not started for any stream. Story labels (S-A1..S-A6, B.1..B.3, C.1..
 | Stream | Requests ([cross-review-abc.md §4](cross-review-abc.md#4-correction-requests-to-transmit)) |
 |---|---|
 | A | Done in 3.4 (`a14819f2`): XR-01, XR-02, XR-05. 3.5 (`43781002`, draft #491): XR-19. Due in 3.6: CX-04, CX-05, CX-06 |
-| B | Done in 2.4 (`cb9acab5`): XR-04, XR-06, XR-07, XR-08. 2.5 (`7f5aca96`, draft #490): XR-17, RB-X5 `repo.files`/`repo.file` in B.1, `diff.excerpt` as a range over it; B.1 size unchanged; cap value set in B.1's specs. Due: CX-03 (a request never clears a rejection) |
+| B | Done in 2.4 (`cb9acab5`): XR-04, XR-06, XR-07, XR-08. 2.5 (`7f5aca96`, draft #490): XR-17, RB-X5 `repo.files`/`repo.file` in B.1, `diff.excerpt` as a range over it; B.1 size unchanged; cap value set in B.1's specs. CX-03 done (`0747071c`): a request never clears a rejection |
 | C | Done in `03ea9aeb`: XR-03, 09, 11–14, 16, 18; contracts on A 3.4 and B 2.4; validation recorded `876f5941`. Due: CX-05, CX-08 |
 | Orchestrator | XR-15 comparable measures in the new protocol; contract task scope |
 | Pilot | Decided 2026-12-20: XR-17 owner B (B.1), XR-19 sent to A, C approved with P-1 and P-5. Decided 2026-12-19: XR-01, XR-09, XR-10 |

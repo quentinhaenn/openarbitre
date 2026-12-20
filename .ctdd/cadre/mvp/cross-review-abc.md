@@ -72,7 +72,7 @@ Read on A 3.4, B 2.4, C `f2fb768f`, before this review's conclusion. Each point 
 |---|---|---|---|---|---|
 | CX-01 | S1 cannot follow the Full cycle: `back-sheet` from the sheet, `da`, `skeleton` and `review` missing | Confirmed: `back-<q>` needs an earlier phase (`crates/agents/src/chantier.rs` l.551), `builtin_full` has five phases (l.89) | S1 rewritten: `resume`, five phases, review phase and B decisions as two acts; S1-V12 | orchestrator | **Resolved** (`3aae97c5`) |
 | CX-02 | S2 keeps `d-lock`'s verdict when its hunk shrinks from 42–43 to 42 | Confirmed: neither `same` nor `moved` under RB-V5 (`decision-diff/04` l.83–101) | Conservative correspondence (B's validated rule): `d-lock` `withdrawn(ambiguous)`, successor re-accepted; finer matching by cited fragment after the study, S2 kept as its reference test | orchestrator | **Resolved** (`3aae97c5`) |
-| CX-03 | Ask after a rejection clears it | Confirmed: `rejection(d)` takes the latest human verdict (`decision-diff/04` l.160), `clarification_requested` is one (RB-L1), contrary to RB-L6 | Only `accepted`, `rejected`, `acknowledged` enter `rejection(d)`; test reject → ask → answer → merge refused → accept → cleared | B | B 2.5, #490 |
+| CX-03 | Ask after a rejection clears it | Confirmed: `rejection(d)` takes the latest human verdict (`decision-diff/04` l.160), `clarification_requested` is one (RB-L1), contrary to RB-L6 | Only `accepted`, `rejected`, `acknowledged` enter `rejection(d)`; test reject → ask → answer → merge refused → accept → cleared | B | **Resolved**: B 2.5 `0747071c` (#490) |
 | CX-04 | A late answer to a request that became historical never reaches B | Confirmed: RA-Q4 requires an *open* request, RB-L3 keeps such answers as history | A checks the request's PR and the session's authority; B decides open, answered or historical | A | A 3.6, #491 |
 | CX-05 | Correction citations not bound to the head read | Confirmed: RA-T8 lines are "of the PR's head" | Citation carries head and side, or decision and review revision; `cite_stale` refusal | A, C | A 3.6, C |
 | CX-06 | No continuity between `law.save` (no commit) and the next phase | Confirmed: RA-G5 does not say where it reads the hashes | RA-G5 reads the worktree; the launch message names uncommitted law files; gate compares the law at head; S1 step 10, S1-V11 | A, orchestrator | S1 done; A 3.6 |
@@ -127,7 +127,7 @@ Defined in C's [answers to the review](workshop/09-review-answers.md#scenarios-o
 
 **Before the launch gate opens:**
 
-1. B 2.5 (#490): XR-17 done; CX-03 due.
+1. B 2.5 (#490, `0747071c`): XR-17 and CX-03 done.
 2. A 3.5 (#491): XR-19 done; A 3.6 on the same PR: CX-04, CX-05, CX-06.
 3. C on #489: validation recorded (`876f5941`); CX-05 (citations), CX-08 (scoped absence) due.
 4. Orchestrator: check each; record the MVP freeze and the contract task's brief; pilot merges #490, #491, #489, #487 and decides the launch.
