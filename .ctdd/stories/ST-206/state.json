@@ -1,0 +1,134 @@
+{
+  "feature": "ST-206 \u2014 B.1 Facts and evidence: reads, segmentation, comparison, analyzers, deterministic report",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "decision-diff revision 2.5 (frozen); wave 1 unit B.1; pilot points P-1..P-12 pending in 02_specs.md",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-206/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-206/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-206/03_archi.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-206/05_da_review.md",
+      "note": "no-go as written, go with amendments, folded"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-206/04_plan.md",
+      "zones": ".ctdd/stories/ST-206/zones.toml",
+      "note": "plan v2: four PRs, merge order 1, 2, 3a, 3b (state pr 1, 2, 3, 4); PR 1 may start before #499/#500 only with P-11; PR 2 waits for both with the amended CANON"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "XL: about 3500 lines, four PRs (L, XL, L, L), five Full files",
+    "delivery": "PR 1 reads (repo.files, repo.file, diff.excerpt, declared repo on every path), PR 2 fixtures then segmentation and comparison (library only), PR 3a analyzers, PR 3b evidence, account, store, diff.report",
+    "watch": "P-10 authorization before PR 1 skeleton; P-6 (CANON, ten holes, amendment to ST-199) signed before #500 merges; P-11 PR 1 before K0; fixtures normative/informative split before C starts; PR 2 size"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "C fixtures ex1-ex6 + report_fixtures (exact file list), normative/informative split, draft branch first (needs #499)",
+      "pr": 2
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "checkout reads: rev_safe, entry_at, read_at, list_files, no lazy fetch (Full, hostile, Sonnet)",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "reads.rs: valid_path (RG-2), classify by extension, base64, excerpt, read_file, list_under",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "module repo + gate +3 names + declared repo on every caller path (P-10)",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "diff.excerpt in diff_read.rs; old side reads base.resolved",
+      "pr": 1
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "PR 1 contract doc, checks, close",
+      "pr": 1
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "model.rs report types (typed vs opaque), to_value, parse_fragment_id",
+      "pr": 2
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "blocks.rs: CANON_ARGS parity, ten-row hostile tests, bytes, sort, fragment cap (Full)",
+      "pr": 2
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "comparison.rs: key, statuses, caps, pin; library only (Full)",
+      "pr": 2
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "PR 2 contract doc, fixtures check, checks, close",
+      "pr": 2
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "read_tree_capped, analyzers mod, files, rules (Sonnet)",
+      "pr": 3
+    },
+    "T-12": {
+      "status": "todo",
+      "note": "analyzers tests, impact per symbol, laws, structural",
+      "pr": 3
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "evidence.rs: seven verifiers, range and identifier checks (Full)",
+      "pr": 4
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "mechanical.rs, account.rs, deterministic profile with all v1 decision fields",
+      "pr": 4
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "diff.report wiring, build steps, regenerated fixtures, RB-E4 test, contract, close",
+      "pr": 4
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "PR 3a contract doc, checks, close",
+      "pr": 3
+    },
+    "T-17": {
+      "status": "todo",
+      "note": "comparison store write-if-absent + post-write check, revalidate, late results kept (RB-R6)",
+      "pr": 4
+    }
+  },
+  "ddd_zone": "full"
+}
