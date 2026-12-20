@@ -1,5 +1,5 @@
 // The shell parts (ST-203 R-45..R-52, R-60..R-62): Places (rail or bar), More menu, Work tabs, status line, live region.
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { inboxNew, reviewBadge } from './counters.ts'
 import { NEEDS, toFrictions } from './inbox.ts'
 import { Rune } from './marks.tsx'
@@ -11,6 +11,11 @@ import { cx, LevelCount } from './ui.tsx'
 /** The one writer of the single `[data-live-region]`; the toast and the fixture actions go through it. */
 export const Announce = createContext<(text: string) => void>(() => {})
 export const useAnnounce = () => useContext(Announce)
+
+/** Where the one agent panel is open (R-47: at most one); each opener refocuses its button when it closes. */
+export type AgentAt = 'status' | 'frame' | null
+export const AgentSlot = createContext<{ at: AgentAt; set: Dispatch<SetStateAction<AgentAt>> }>({ at: null, set: () => {} })
+export const useAgent = () => useContext(AgentSlot)
 
 const ENTRY = 'flex min-h-11 min-w-[72px] items-center gap-2 text-[13px] max-md:flex-1 max-md:flex-col max-md:justify-center'
 const MENU_ITEM = 'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[13px]'
@@ -121,10 +126,11 @@ export function StatusLine({ fixture, onAgent, agentOpen }: { fixture: boolean; 
   const { conn } = useStore()
   const btn = useRef<HTMLButtonElement>(null)
   const was = useRef(false)
+  const { at } = useAgent()
   useEffect(() => {
-    if (was.current && !agentOpen) btn.current?.focus()
+    if (was.current && !agentOpen && at === null) btn.current?.focus()
     was.current = agentOpen
-  }, [agentOpen])
+  }, [agentOpen, at])
   return (
     <div data-status-line className="flex shrink-0 items-center gap-4 border-t border-line px-5 py-1.5 text-[13px] text-soft max-md:mb-14">
       <span>{conn === 'live' ? 'Local service: answering' : 'Local service: not answering'}</span>

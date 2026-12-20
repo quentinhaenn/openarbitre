@@ -37,7 +37,7 @@ export function Hallmark({ kind, result }: { kind: string; result: unknown }): R
   const h = hallmarkOf(kind, result)
   return (
     <span data-hallmark={h.shape} className="inline-flex items-center gap-1.5 text-[13px] text-ink">
-      {h.kind && <span>{h.kind}</span>}
+      {h.kind && <span>{h.kind} </span>}
       <Rune id={h.shape} />
       <span>{h.kind ? `· ${h.word}` : h.word}</span>
     </span>
