@@ -946,3 +946,50 @@ fn st206_canon_diff_runs_from_the_root_with_only_the_three_git_variables() {
     let (d, b, h) = pair("env", &[("t.txt", b"a\n")], &[("t.txt", b"b\n")]);
     assert_eq!(text(&diff(&d, &b, &h)), raw_canon(&d, &b, &h));
 }
+
+// ---- PR 2 review fixes: byte caps before allocation (F-2, F-3) ------------------------------------
+
+/// One section of `path` whose single hunk replaces `n` lines.
+fn replace_n(path: &str, n: usize) -> Vec<u8> {
+    let mut d =
+        format!("diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1,{n} +1,{n} @@\n");
+    for i in 0..n {
+        d.push_str(&format!("-a{i}\n"));
+    }
+    for i in 0..n {
+        d.push_str(&format!("+b{i}\n"));
+    }
+    d.into_bytes()
+}
+
+#[test]
+fn st206_long_paths_times_many_fragments_are_refused_before_the_ids_are_built() {
+    // 8 000 fragments x 1 100-byte path is over 8 MiB: refused by `segment` itself, so no id was built
+    // (a built-then-checked `segment` would return Ok here).
+    let long = format!("{}{}", "d".repeat(99) + "/", "x".repeat(1100));
+    let err = segment(&replace_n(&long, 4000)).unwrap_err();
+    assert_eq!(err, SegError::TooLarge);
+    assert_eq!(err.id(), "comparison_too_large");
+}
+
+#[test]
+fn st206_the_same_fragments_on_a_short_path_are_segmented() {
+    let blocks = segment(&replace_n("f.rs", 4000)).unwrap();
+    assert_eq!(blocks[0].fragments.len(), 8000);
+}
+
+#[test]
+fn st206_git_output_is_read_with_a_byte_cap() {
+    let (d, b, h) = pair("cap", &[("a.txt", b"a\n")], &[("a.txt", b"b\n")]);
+    let n = canon_diff(&d, &b, &h).unwrap().len() as u64;
+    assert_eq!(
+        anvil_diff::blocks::canon_diff_capped(&d, &b, &h, n)
+            .unwrap()
+            .len() as u64,
+        n,
+        "exactly at the cap is accepted"
+    );
+    let err = anvil_diff::blocks::canon_diff_capped(&d, &b, &h, n - 1).unwrap_err();
+    assert_eq!(err, SegError::TooLarge);
+    assert_eq!(err.id(), "comparison_too_large");
+}

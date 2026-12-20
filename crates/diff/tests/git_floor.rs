@@ -415,3 +415,63 @@ fn st206_canon_env_exact() {
         .expect("an ls-tree call");
     assert!(ls.1.contains("--literal-pathspecs"), "{}", ls.1);
 }
+
+// ---- PR 2 review fixes: floor before attributes, flags on every comparison git call -----------------
+
+#[test]
+fn child_comparison_entry_on_2_44() {
+    if !is_child("child_comparison_entry_on_2_44") {
+        return;
+    }
+    use anvil_diff::blocks::{SegError, attributes_guard};
+    use anvil_diff::comparison::{Versions, build};
+    let (root, sha) = child_root();
+    assert!(matches!(
+        attributes_guard(&root),
+        Err(SegError::GitUnsupported(_))
+    ));
+    let e = build(&root, &sha, &sha, &Versions::of(&[]), &[]).unwrap_err();
+    assert_eq!(e.id(), "git_unsupported");
+}
+
+#[test]
+fn st206_git_below_the_floor_is_git_unsupported_never_unsafe_attributes() {
+    let (root, _) = fixture("c244b");
+    let s = stub("c244bs", "git version 2.44.0", Some(&real_git()));
+    run_child("child_comparison_entry_on_2_44", &s, &root, &[]);
+}
+
+#[test]
+fn child_comparison_calls() {
+    if !is_child("child_comparison_calls") {
+        return;
+    }
+    use anvil_diff::comparison::{Versions, build};
+    let (root, sha) = child_root();
+    build(&root, &sha, &sha, &Versions::of(&[]), &[]).unwrap();
+}
+
+#[test]
+fn st206_every_comparison_git_call_pins_no_lazy_fetch_and_no_replace_objects() {
+    let (root, _) = fixture("cmpcalls");
+    let s = stub("cmpcallss", "git version 2.56.1", Some(&real_git()));
+    let log = tmp("cmplog").join("calls.log");
+    fs::write(&log, "").unwrap();
+    run_child(
+        "child_comparison_calls",
+        &s,
+        &root,
+        &[("ST206_LOG", log.display().to_string())],
+    );
+    let all = calls(&fs::read_to_string(&log).unwrap());
+    for sub in ["rev-parse", "merge-base", " diff "] {
+        let c: Vec<_> = all.iter().filter(|c| c.1.contains(sub)).collect();
+        assert!(!c.is_empty(), "no `{sub}` call in {all:?}");
+        for (_, args, _) in c {
+            assert!(
+                args.contains("--no-lazy-fetch") && args.contains("--no-replace-objects"),
+                "{args}"
+            );
+        }
+    }
+}

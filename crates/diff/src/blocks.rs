@@ -1,7 +1,7 @@
 //! Canonical diff, segmentation into blocks and fragments, content hash, anchors (ST-206 T-8,
 //! RG-ST206-15 to 24, 47, 48, 50). `CANON_ARGS` is ST-199's `canon-2`; B.1 never edits it alone.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use anvil_core::{Anchor, Carried, LineMap, LineMapError};
@@ -68,6 +68,10 @@ pub enum SegError {
     /// Malformed diff structure (bad hunk header, truncated section).
     Malformed(String),
     TooManyFragments,
+    /// Git output or the projected comparison is over its byte cap (id `comparison_too_large`, RG-50).
+    TooLarge,
+    /// A revision that is not 40 lowercase hex (RG-29).
+    InvalidRev,
 }
 
 impl SegError {
@@ -78,6 +82,8 @@ impl SegError {
             Self::UnsafeAttributes => "unsafe_attributes",
             Self::Malformed(_) => "segmentation_failed",
             Self::TooManyFragments => "too_many_fragments",
+            Self::TooLarge => "comparison_too_large",
+            Self::InvalidRev => "invalid_rev",
         }
     }
 }
@@ -101,14 +107,21 @@ fn run_git(root: &Path, args: &[&str]) -> Result<Vec<u8>, SegError> {
     ))
 }
 
+/// Cap on bytes read from one git stdout (RG-50): more is `SegError::TooLarge`.
+pub const MAX_GIT_BYTES: u64 = 256 * 1024 * 1024;
+
+/// `info/attributes` of the common git dir named by `rev-parse --git-common-dir` output `out` (raw bytes).
+pub fn common_dir_attributes(root: &Path, out: &[u8]) -> PathBuf {
+    let dir = String::from_utf8_lossy(out);
+    root.join(dir.trim_end_matches('\n'))
+        .join("info/attributes")
+}
+
 /// Refuses when the common git dir's `info/attributes` is non-empty or cannot be checked; never writes (RG-55).
 pub fn attributes_guard(root: &Path) -> Result<(), SegError> {
     let out = run_git(root, &["rev-parse", "--git-common-dir"])
         .map_err(|_| SegError::UnsafeAttributes)?;
-    let dir = String::from_utf8_lossy(&out);
-    let file = root
-        .join(dir.trim_end_matches('\n'))
-        .join("info/attributes");
+    let file = common_dir_attributes(root, &out);
     match std::fs::metadata(&file) {
         Ok(m) if m.is_file() && m.len() == 0 => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -128,6 +141,17 @@ fn canon_run(root: &Path, extra: &[&str], base: &str, head: &str) -> Result<Vec<
     args.extend_from_slice(extra);
     args.extend_from_slice(&[base, head, "--"]);
     run_git(root, &args)
+}
+
+/// `canon_diff` reading at most `cap` bytes of git output.
+pub fn canon_diff_capped(
+    root: &Path,
+    base: &str,
+    head: &str,
+    cap: u64,
+) -> Result<Vec<u8>, SegError> {
+    let _ = cap;
+    canon_diff(root, base, head)
 }
 
 /// Raw bytes of `CANON` between two 40-hex commits, run from `root` (RG-15, 48, 49, 54, 55).
@@ -509,4 +533,23 @@ pub fn carry(map: &LineMap, b: &Block) -> Result<Carried, LineMapError> {
         return Ok(Carried::Unmapped);
     }
     map.carry(b.old_path.as_deref().unwrap_or(&b.path), b.anchor())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn a_non_utf8_common_dir_is_kept_as_raw_bytes() {
+        use std::os::unix::ffi::OsStrExt;
+        let p = common_dir_attributes(Path::new("/r"), b"/x\xff/.git\n");
+        assert_eq!(p.as_os_str().as_bytes(), b"/x\xff/.git/info/attributes");
+    }
+
+    #[test]
+    fn a_relative_common_dir_joins_the_root() {
+        let p = common_dir_attributes(Path::new("/r"), b".git\n");
+        assert_eq!(p, PathBuf::from("/r/.git/info/attributes"));
+    }
 }

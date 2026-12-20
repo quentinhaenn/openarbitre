@@ -341,3 +341,38 @@ fn st206_a_non_empty_info_attributes_refuses_before_any_analyzer() {
     assert_eq!(err.id(), "unsafe_attributes");
     assert_eq!(s.runs.get(), 0);
 }
+
+// ---- PR 2 review fixes (F-8, F-9) ----------------------------------------------------------------
+
+#[test]
+fn st206_build_refuses_a_revision_that_is_not_40_lowercase_hex() {
+    let d = repo("rev40");
+    let c = commit(&d, &[("a.txt", b"1\n")]);
+    let up = c.to_uppercase();
+    for (b, h) in [
+        ("main", c.as_str()),
+        (c.as_str(), "HEAD"),
+        (&c[..39], c.as_str()),
+        (c.as_str(), up.as_str()),
+        ("-x", c.as_str()),
+    ] {
+        let err = build(&d, b, h, &Versions::of(&[]), &[]).unwrap_err();
+        assert_eq!(err.id(), "invalid_rev", "{b} {h}");
+    }
+    assert!(matches!(run(&d, &c, &c, &[]), Outcome::Built(_)));
+}
+
+#[test]
+fn st206_merge_base_ignores_replace_refs() {
+    let d = repo("replace");
+    let c1 = commit(&d, &[("a.txt", b"1\n")]);
+    git(&d, &["checkout", "-q", "-b", "side"]);
+    let s1 = commit(&d, &[("s.txt", b"s\n")]);
+    git(&d, &["checkout", "-q", "main"]);
+    commit(&d, &[("a.txt", b"2\n")]);
+    let c3 = commit(&d, &[("a.txt", b"3\n")]);
+    // With the graft honoured, `s1` would be an ancestor of `c3` and the merge base.
+    git(&d, &["replace", "--graft", &c3, &s1]);
+    let c = built(run(&d, &c3, &s1, &[]));
+    assert_eq!(c.base.resolved, c1);
+}
