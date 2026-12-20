@@ -1,5 +1,5 @@
 //! Tests of the F-ATLAS generator (ST-201). Expected values: `fixtures/mvp/atlas/expected.json`.
-#[path = "../../../fixtures/mvp/atlas/mod.rs"]
+#[path = "common/atlas.rs"]
 mod atlas;
 
 use atlas::{Atlas, Pr};

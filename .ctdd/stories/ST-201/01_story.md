@@ -35,18 +35,18 @@ Files (all new, `Gen`; module name `atlas`):
 
 | Path | Content |
 |---|---|
-| `fixtures/mvp/atlas/mod.rs` | generator, head edit table and API, std-only; included by consumers with `#[path = "../../../fixtures/mvp/atlas/mod.rs"] mod atlas;` (path relative to the consumer's file) |
+| `crates/agents/tests/common/atlas.rs` | generator, head edit table and API, std-only; included by consumers with `#[path = "common/atlas.rs"] mod atlas;` (path relative to the consumer's file) |
 | `fixtures/mvp/atlas/tree/base/**` | static B0 tree: `Cargo.toml`, `src/lib.rs`, `src/share.rs`, `laws/sharing.law`, `laws/sharing.spec`, `tests/expiry.rs` |
-| `fixtures/mvp/atlas/tree/added/**` | files a head only adds: `src/api.rs`, README for #37, doc file for `h3`, `s1.h1` grace tests |
+| `fixtures/mvp/atlas/tree/added/**` | files a head only adds: `src/api.rs.txt` (written as `src/api.rs`), README for #37, doc file for `h3`, `s1.h1` grace tests (`tests/grace.rs.txt`, written as `tests/grace.rs`) |
 | `fixtures/mvp/atlas/proposed/sharing.v2.law` | REF-01 v2 text, not committed in the repository, given by path |
 | `fixtures/mvp/atlas/expected.json` | the expected outputs (criterion 11) |
 | `crates/agents/tests/fixture_atlas.rs` | the fixture's own tests (A's crate; auto-discovered, no `Cargo.toml` edit) |
 
-Heads are an **edit table** over the one base, not full copies: rows `(head, parent, file, find, replace)` in `mod.rs`; the generator applies each by exact string replacement and fails unless `find` matches exactly once, then adds files from `tree/added/`. Head files are never copied whole, so the base is the single source of lines 41-51.
+Heads are an **edit table** over the one base, not full copies: rows `(head, parent, file, find, replace)` in `atlas.rs`; the generator applies each by exact string replacement and fails unless `find` matches exactly once, then adds files from `tree/added/`. Head files are never copied whole, so the base is the single source of lines 41-51.
 
-Asset paths: static trees are located by a path **parameter** (`generate(dest)` resolves `tree/`, `proposed/` relative to the `mod.rs` directory via `include_str!`-relative or `file!()`-relative resolution from the including test), never `CARGO_MANIFEST_DIR`. Static trees, not generated strings: the `.spec` carries `\law_hash` and `\hash` lines that only `anvil law` can compute (no sha256 in std).
+Asset paths: static trees are located by a path **parameter** (`generate(dest)` resolves `tree/`, `proposed/` relative to the `atlas.rs` directory via `include_str!`-relative or `file!()`-relative resolution from the including test), never `CARGO_MANIFEST_DIR`. Static trees, not generated strings: the `.spec` carries `\law_hash` and `\hash` lines that only `anvil law` can compute (no sha256 in std).
 
-Git helper: `crates/diff/tests/eval_support/mod.rs::git` is `unwrap`-based and not hermetic (reads global config); reusing it would pull `diff-eval` (`CARGO_BIN_EXE_diff-eval`, does not compile in `anvil-agents`). So a short `git()` in `mod.rs` applying the criterion 2 recipe (`init --object-format=sha1 -b main --template=`).
+Git helper: `crates/diff/tests/eval_support/mod.rs::git` is `unwrap`-based and not hermetic (reads global config); reusing it would pull `diff-eval` (`CARGO_BIN_EXE_diff-eval`, does not compile in `anvil-agents`). So a short `git()` in `atlas.rs` applying the criterion 2 recipe (`init --object-format=sha1 -b main --template=`).
 
 Determinism: commit order fixed; each commit dated `2026-01-01T00:00:00Z + n minutes` (n = commit index); `git merge --no-ff -m <fixed>` for `s1.h2`; fixed file modes; no tags.
 
@@ -73,13 +73,13 @@ Scenario head names: S1's `H1`, `H2` are `s1.h1`, `s1.h2`; S2's `H1`, `H2`, `H2'
 Order: the law base first (the riskiest, the only task needing the real `anvil` binary), then the generator.
 
 **T-1 expected.json and red tests** (criteria 1, 2, 11; tests first).
-Brief: `expected.json` with structure and literal line/hunk values (SHAs `null`); `fixture_atlas.rs` with failing tests `shas_are_stable_across_two_runs`, `generation_ignores_hostile_global_config` (spawns the test binary as a child process with a hostile `HOME`/`GIT_CONFIG_GLOBAL`, compares SHAs; no `set_var`), `expected_file_matches_generated_structure`; `mod.rs` a `todo!` stub. Files: `expected.json`, `fixture_atlas.rs`, `mod.rs`. Reuse: `serde_json` (already in `anvil-agents`), the `common::` temp-dir helper if present (else `std::env::temp_dir()` + pid). Wrong case: base with one extra blank line in `share.rs`, line asserts go red.
+Brief: `expected.json` with structure and literal line/hunk values (SHAs `null`); `fixture_atlas.rs` with failing tests `shas_are_stable_across_two_runs`, `generation_ignores_hostile_global_config` (spawns the test binary as a child process with a hostile `HOME`/`GIT_CONFIG_GLOBAL`, compares SHAs; no `set_var`), `expected_file_matches_generated_structure`; `atlas.rs` a `todo!` stub. Files: `expected.json`, `fixture_atlas.rs`, `common/atlas.rs`. Reuse: `serde_json` (already in `anvil-agents`), the `common::` temp-dir helper if present (else `std::env::temp_dir()` + pid). Wrong case: base with one extra blank line in `share.rs`, line asserts go red.
 
 **T-2 law base, compiles and in sync** (criteria 3, 4; gates the rest).
 Brief: author `tree/base/` with lines 41/42/43/46/51 exact; `sharing.law` and `.spec` produced once by `anvil law` on a temp copy (binary built from this branch; hashes pasted as static text; command recorded in the PR body); `proposed/sharing.v2.law` with `link.grace_ends` on line 12 at the pinned columns; run `anvil law compile --check` on the base (compiles, spec in sync); a literal test asserts that the pinned span of the v2 draft covers exactly `link.grace_ends` (no `law.check`). Files: `tree/base/**`, `proposed/**`. Reuse: `laws/agents.law` and `.spec` as syntax model. Stop (D-1/D-3) if `compile --check` cannot pass on the base or the span disagrees with the text. Wrong case: shift the `may_share` check one line; line-51 assert red.
 
 **T-3 generator, edit table, SHA pin** (criteria 1, 2, 5, 9).
-Brief: `git()`, edit table, `generate()`; commit order B0, main advance, s1 branch, s1 merge, each PR chain, `h2_moved`, #37; run twice, paste SHAs into `expected.json` in a separate commit, rerun. Files: `mod.rs`, `tree/added/**`, `expected.json`. Wrong case: a perturbed variable (author name read from env) -> the comparison against the **pinned SHAs** goes red (deterministic, no clock dependency).
+Brief: `git()`, edit table, `generate()`; commit order B0, main advance, s1 branch, s1 merge, each PR chain, `h2_moved`, #37; run twice, paste SHAs into `expected.json` in a separate commit, rerun. Files: `common/atlas.rs`, `tree/added/**`, `expected.json`. Wrong case: a perturbed variable (author name read from env) -> the comparison against the **pinned SHAs** goes red (deterministic, no clock dependency).
 
 **T-4 PR shapes and heads** (criteria 5-10).
 Brief: tests `pr33_one_is_one_hunk`, `pr33_two_is_two_independent_hunks` (hunk headers parsed from `git diff B0..head -- src/share.rs`), `h2_shrinks_to_line_42`, `h2_moved_keeps_text_changes_line` (changed line 46, hunk 1), `h3_removes_the_change` (both shapes), `head_parentage` (criterion 9), `s1_h2_is_a_merge_of_main_without_touching_pr_lines` (parents, `git diff h1..h2 --name-only` = `src/api.rs`, `src/lib.rs`), `main_adds_a_caller_of_can_share`, `s1_h1_has_grace_tests`, `pr37_has_no_at_branch_and_base_main_head`, `proposed_law_has_one_unresolved_symbol` (span line 12 cols 55-69 = `link.grace_ends`). Files: `fixture_atlas.rs`. Wrong case: move the l.51 change to l.46 so the two hunks merge; the two-hunk test goes red.
@@ -136,3 +136,5 @@ Review: `05_da_review.md`. Rejected: none. All 15 accepted.
 13. Secrets scan: accepted, `gitleaks` once locally in T-5.
 14. Task order: accepted, law base (`law compile --check`) before the generator.
 15. Weak T-3 wrong case: accepted, pinned-SHA comparison.
+
+Note: Rust code lives under crates/agents/tests/common because the repo's dogfooding check forbids Rust files outside a Cargo package; data stays in fixtures/mvp/atlas.

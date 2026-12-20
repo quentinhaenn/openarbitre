@@ -40,27 +40,48 @@ type File = (&'static str, &'static str);
 type Edit = (&'static str, &'static str, &'static str);
 
 const BASE: [File; 6] = [
-    ("Cargo.toml", include_str!("tree/base/Cargo.toml")),
+    (
+        "Cargo.toml",
+        include_str!("../../../../fixtures/mvp/atlas/tree/base/Cargo.toml"),
+    ),
     (
         "laws/sharing.law",
-        include_str!("tree/base/laws/sharing.law"),
+        include_str!("../../../../fixtures/mvp/atlas/tree/base/laws/sharing.law"),
     ),
     (
         "laws/sharing.spec",
-        include_str!("tree/base/laws/sharing.spec"),
+        include_str!("../../../../fixtures/mvp/atlas/tree/base/laws/sharing.spec"),
     ),
-    ("src/lib.rs", include_str!("tree/base/src/lib.rs")),
-    ("src/share.rs", include_str!("tree/base/src/share.rs")),
-    ("tests/expiry.rs", include_str!("tree/base/tests/expiry.rs")),
+    (
+        "src/lib.rs",
+        include_str!("../../../../fixtures/mvp/atlas/tree/base/src/lib.rs"),
+    ),
+    (
+        "src/share.rs",
+        include_str!("../../../../fixtures/mvp/atlas/tree/base/src/share.rs"),
+    ),
+    (
+        "tests/expiry.rs",
+        include_str!("../../../../fixtures/mvp/atlas/tree/base/tests/expiry.rs"),
+    ),
 ];
-const API_RS: File = ("src/api.rs", include_str!("tree/added/src/api.rs"));
-const README: File = ("README.md", include_str!("tree/added/README.md"));
+const API_RS: File = (
+    "src/api.rs",
+    include_str!("../../../../fixtures/mvp/atlas/tree/added/src/api.rs.txt"),
+);
+const README: File = (
+    "README.md",
+    include_str!("../../../../fixtures/mvp/atlas/tree/added/README.md"),
+);
 const NOTES: File = (
     "docs/access-notes.md",
-    include_str!("tree/added/docs/access-notes.md"),
+    include_str!("../../../../fixtures/mvp/atlas/tree/added/docs/access-notes.md"),
 );
-const GRACE_TESTS: File = ("tests/grace.rs", include_str!("tree/added/tests/grace.rs"));
-const PROPOSED_LAW: &str = include_str!("proposed/sharing.v2.law");
+const GRACE_TESTS: File = (
+    "tests/grace.rs",
+    include_str!("../../../../fixtures/mvp/atlas/tree/added/tests/grace.rs.txt"),
+);
+const PROPOSED_LAW: &str = include_str!("../../../../fixtures/mvp/atlas/proposed/sharing.v2.law");
 
 const MAIN_LIB: Edit = (
     "src/lib.rs",
