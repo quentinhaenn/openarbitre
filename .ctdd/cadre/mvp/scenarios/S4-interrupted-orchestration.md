@@ -32,7 +32,8 @@ Pilot (resume, declare ended or lost, answer any request at any time, review); s
 | 5 | `s-7` comes back and answers `q-2` | `session_fenced`; nothing recorded by B | Nothing changes for the pilot except a refused event in the history | — |
 | 6 | `s-4` (AT-11) answers `q-2` | `request_other_story`; nothing recorded | — | — |
 | 7 | `s-11` (a3) pushes `H2` changing `d-share-auth`'s code and answers `q-2` with text | Report at `H2`: `d-share-auth` `stale`, rejection still outstanding; `q-2` answered for `R(d-lock)` still current → recorded | Needs you: AT-10 "rejected earlier, changed since: re-review"; `q-2` answered | `H2` |
-| 8 | Pilot re-reviews and accepts the new version | Rejection cleared on that carrier only | Needs you: nothing for AT-10; merge per gate | — |
+| 8 | Pilot re-reviews and accepts the new version of `d-share-auth` | Rejection cleared on that carrier only; `d-lock` is still `to_review` with `q-2`'s answer attached (B: `clarification_requested`, answered → `to_review`) | Needs you: AT-10 "1 decision to review: the coder answered your question"; a satisfied request is not a decision | — |
+| 9 | Pilot reads `q-2`'s answer and accepts `d-lock` | B records `accepted` on `d-lock` at its current review revision | Needs you: nothing for AT-10's review; merge per gate (cycle, checks) | — |
 
 ## Degraded variants and counterexamples
 
@@ -76,6 +77,7 @@ Allowed: resume, declare ended or lost, answer any request (pilot), acknowledge 
 3. In S4-V2 and S4-V3 the merge is refused and the reason names the rejection.
 4. No step relaunches an agent without a pilot action or an owed launch.
 5. Two stories active at once in the integration test (AB-09, AB-10).
+6. After step 8, `d-lock` is still listed to review with the answer attached; an answered request never counts as a verdict (DA-F10).
 
 ## To measure or arbitrate
 

@@ -42,7 +42,7 @@ Execution: not started. Story labels (S-A1..S-A6, B.1..B.3, C.1..C.6) reserve no
 
 | Scenario | A | B | C | Rehearsal |
 |---|---|---|---|---|
-| [S1 Expiry grace](scenarios/S1-expiry-grace.md) | S-A1, S-A5 (PR 1: `law.check`, `law.save`) | B.2 (guarantees) | C.2, C.4 | R4 |
+| [S1 Expiry grace](scenarios/S1-expiry-grace.md) | S-A1, S-A5 (PR 1: `law.check`; PR 2: `law.save`) | B.2 (guarantees) | C.2, C.4 | R4 |
 | [S2 Unexplained permission](scenarios/S2-unexplained-permission.md) | S-A1, S-A6 | B.1, B.2, B.3, Q-B1 | C.3 | R2 |
 | [S3 Conformance trade-off](scenarios/S3-conformance-trade-off.md) | S-A6 (`unrouted`) | B.1, B.2 | C.3, C.5 | R1 |
 | [S4 Interrupted orchestration](scenarios/S4-interrupted-orchestration.md) | S-A1, S-A2, S-A3, S-A6 | B.3 | C.2, C.5 | R3 |
@@ -138,3 +138,4 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-20 | A | A 3.6 (`f3d7298a`) applies CX-04, CX-05, CX-06, checked. A showed in code that each phase starts from a fresh copy at a stored commit; pilot decided `law.save` commits the law file alone (author the pilot, `copy_busy`), the commit becomes the next base. S1 updated. | A records the decision; merges and freeze. |
 | 2026-12-20 | A | A records the pilot's `law.save` decision (`a22df600`, #491) with its S-A5 PR 1 tests; checked. All framing corrections are in. | Pilot merges #490, #491, #489, #487; freeze; launch decision. |
 | 2026-12-20 | All | Pilot merged #491, #490, #489, #487. Final Codex pass on `main`: DA-F01..F06 confirmed. C #492 (DA-F01), A 3.7 #493 (DA-F02, F03: `law.save` bumps `rev`, intent record, `copy_busy` on `lost`, one lock per copy; `law.save` moves to S-A5 PR 2); orchestrator: S2 (code phase not validated before the question, S2-V12, V13), S4 (two hunks, S4-V14), single execution graph and autonomy protocol ([execution.md](execution.md)). Pilot decided: plans validated by wave, three stream sessions. | Pilot merges #493, #492 and this PR, then opens the launch gate. |
+| 2026-12-20 | All | Codex review of #492, #493, #494: DA-F07 (C on A 3.7, #492 `ed7a5735`), DA-F08 (A: create-only save intent, one lock per work item shared with the reconciler, #493 `9ef2078e`), DA-F09 (S2: the coder submits `H2` with prechecks; an answer is not a submission; S2-V15), DA-F10 (S4: `d-lock` stays to review after its answer, step 9), DA-F11 (graph with *start after* and *merge after*), DA-F12 (a wave's validation is the go on logic for its units, mandatory stops first, wave 0 included; `AGENTS.md` points to it). | C drops `save_pending` (A settles the pending intent instead); then merge #493, #492, #494. |
