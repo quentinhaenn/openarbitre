@@ -105,3 +105,132 @@ mod sandbox_cut {
         }
     }
 }
+
+/// ST-206 PR 1: `declared()` runs inside `execute` for a session principal, whatever its card says.
+mod st206_declared_in_execute {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    use anvil_core::{Author, Principal, SimClock, Value, ready};
+    use anvil_memory::ops::{self, Ctx};
+
+    use crate::call::execute;
+    use crate::clock::SystemClock;
+    use crate::modules;
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let o = Command::new("git")
+            .current_dir(dir)
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "-c",
+                "commit.gpgsign=false",
+            ])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "git {args:?}");
+        String::from_utf8_lossy(&o.stdout).trim().to_string()
+    }
+
+    fn repo(home: &Path, name: &str) -> (PathBuf, String) {
+        let d = home.join(name);
+        std::fs::create_dir_all(&d).unwrap();
+        git(&d, &["init", "-q", "-b", "main"]);
+        std::fs::write(d.join("AGENTS.md"), "hello\nworld\n").unwrap();
+        git(&d, &["add", "-A"]);
+        git(&d, &["commit", "-q", "-m", "c"]);
+        let sha = git(&d, &["rev-parse", "HEAD"]);
+        (d, sha)
+    }
+
+    fn obj(pairs: &[(&str, Value)]) -> Value {
+        Value::Object(
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.clone()))
+                .collect(),
+        )
+    }
+
+    fn reads(repo: &str, rev: &str) -> [(&'static str, Value); 3] {
+        let s = |x: &str| Value::Str(x.into());
+        [
+            (
+                "repo.files",
+                obj(&[("repo", s(repo)), ("rev", s(rev)), ("under", s(""))]),
+            ),
+            (
+                "repo.file",
+                obj(&[("repo", s(repo)), ("rev", s(rev)), ("path", s("AGENTS.md"))]),
+            ),
+            (
+                "diff.excerpt",
+                obj(&[
+                    ("repo", s(repo)),
+                    ("ref", s(rev)),
+                    ("path", s("AGENTS.md")),
+                    ("side", s("new")),
+                    ("start", Value::Int(1)),
+                    ("end", Value::Int(1)),
+                    ("context", Value::Int(0)),
+                ]),
+            ),
+        ]
+    }
+
+    fn as_session(
+        store: &anvil_sqlite::SqliteStore,
+        name: &str,
+        input: Value,
+    ) -> Result<Value, anvil_core::ActionError> {
+        let m = modules::all();
+        let catalog = modules::catalog(&m, |_| true).unwrap();
+        let action = catalog.actions().iter().find(|a| a.name == name).unwrap();
+        execute(
+            action,
+            input,
+            Author::Assistant,
+            Principal::Agent {
+                session: Some("s-1".into()),
+            },
+            &m,
+            store,
+            &SystemClock,
+        )
+    }
+
+    #[test]
+    fn st206_a_session_is_refused_on_an_undeclared_repository_and_passes_on_a_declared_one() {
+        let home =
+            std::env::temp_dir().join(format!("anvil-st206-declared-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let home = home.canonicalize().unwrap();
+        let (declared, sha) = repo(&home, "declared");
+        let (other, _) = repo(&home, "other");
+        let store = crate::store::open(&home.join("anvil.db")).unwrap();
+        let clock = SimClock::new(1_800_000_000_000);
+        let ctx = Ctx::new(&clock, Author::UiUser, "declare");
+        ready(ops::set_project(
+            &store,
+            &ctx,
+            "p",
+            "employer",
+            &[declared.display().to_string()],
+        ))
+        .unwrap();
+
+        for (name, input) in reads(&other.display().to_string(), "-x") {
+            let e = as_session(&store, name, input).unwrap_err();
+            assert_eq!(e.id(), "repo_not_declared", "{name}");
+        }
+        for (name, input) in reads(&declared.display().to_string(), &sha) {
+            let r = as_session(&store, name, input);
+            assert!(r.is_ok(), "{name}: {r:?}");
+        }
+    }
+}

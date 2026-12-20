@@ -436,3 +436,47 @@ fn a_triager_is_refused_outside_its_four_by_the_dispatcher() {
     let listed = f.call(&agent("s-2"), "inbox.list", obj(&[]));
     assert!(listed.is_ok(), "{listed:?}");
 }
+
+/// ST-206 PR 1: no shipped card lists the three reads, so `confined` answers first (the
+/// declared-repository check on a session is covered by `call_tests::st206_declared_in_execute`).
+#[test]
+fn st206_a_proven_session_of_a_shipped_role_is_refused_the_three_reads_by_its_card() {
+    use_token();
+    let f = fx("st206-reads");
+    let reads = [
+        (
+            "repo.files",
+            obj(&[("repo", s("/x")), ("rev", s("-x")), ("under", s(""))]),
+        ),
+        (
+            "repo.file",
+            obj(&[("repo", s("/x")), ("rev", s("-x")), ("path", s("a"))]),
+        ),
+        (
+            "diff.excerpt",
+            obj(&[
+                ("repo", s("/x")),
+                ("ref", s("-x")),
+                ("path", s("a")),
+                ("side", s("new")),
+                ("start", Value::Int(1)),
+                ("end", Value::Int(1)),
+                ("context", Value::Int(0)),
+            ]),
+        ),
+    ];
+    for (i, (role, want)) in [
+        ("inbox-triager", "triage_forbidden"),
+        ("planner", "role_forbidden"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = format!("s-206-{i}");
+        seed_session(&f, &id, role);
+        for (name, input) in &reads {
+            let e = action_err(f.call(&agent(&id), name, input.clone()));
+            assert_eq!(e.id(), want, "{role} {name}");
+        }
+    }
+}
