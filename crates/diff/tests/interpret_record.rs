@@ -349,3 +349,32 @@ fn each_id_has_its_category() {
         assert_eq!((e.id(), e.category()), (id, cat));
     }
 }
+
+#[test]
+fn f5_outcome_on_a_request_without_items_is_output_invalid_not_a_panic() {
+    let res = Ok(obj(&[("answer", answer_valid())]));
+    match outcome(&res, &obj(&[("schema", int(1))])) {
+        Outcome::Failed { id, detail, .. } => {
+            assert_eq!(
+                (id.as_str(), detail.as_deref()),
+                ("output_invalid", Some("V1"))
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn f7_a_cost_sum_overflow_is_unknown_not_a_panic() {
+    let rec = record(
+        &[
+            att(1, "ok", 1, Cost::Micro(i64::MAX)),
+            att(2, "ok", 1, Cost::Micro(1)),
+        ],
+        &failed("ai_timeout", None, false),
+        None,
+        None,
+    );
+    let Value::Object(m) = rec else { panic!() };
+    assert_eq!(m["cost"], s("unknown"));
+}

@@ -1,5 +1,4 @@
 //! ST-207 PR 1a: data policy, answer validator, run record (pure, no `Ai`). Specs: `.ctdd/stories/ST-207/02_specs.md`.
-//! Skeleton: every body is `unimplemented!()` until the coder makes the red tests green.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,13 +7,13 @@ use anvil_core::{ActionError, AiError, Value, encode};
 
 pub const MODEL: &str = "sonnet";
 pub const EFFORT: &str = "medium";
-pub const BUDGET_USD: &str = "1.00";
+/// Per-call budget in micro-USD (1b formats the argv string from it).
+pub const BUDGET_MICROUSD: i64 = 1_000_000;
 pub const TIMEOUT_MS: u64 = 120_000;
 pub const MAX_REQUEST_BYTES: usize = 200_000;
 pub const MAX_ANSWER_BYTES: usize = 262_144;
 pub const MAX_DECISIONS: usize = 40;
 pub const RETENTION_MS: i64 = 2_592_000_000;
-const BUDGET_MICROUSD: i64 = 1_000_000; // BUDGET_USD in micro-USD
 
 /// Compact answer schema passed on `--json-schema` (RG-ST207-12; `validate` is the gate, not this).
 pub const SCHEMA_JSON: &str = r##"{"type":"object","additionalProperties":false,"required":["schema","decisions"],"properties":{"schema":{"const":1},"decisions":{"type":"array","maxItems":40,"items":{"$ref":"#/$defs/decision"}}},"$defs":{"stmt":{"type":"object","additionalProperties":false,"required":["text","basis"],"properties":{"text":{"type":"string","minLength":1,"maxLength":500},"basis":{"enum":["declared","inferred"]},"source":{"type":"string"},"measured":{"const":false}}},"decision":{"type":"object","additionalProperties":false,"required":["id","category","importance","before","after","rationale","alternatives","risks","questions","fragments","evidence"],"properties":{"id":{"type":"string","pattern":"^d-[a-z0-9]+(-[a-z0-9]+)*$","maxLength":40},"category":{"enum":["architecture","data","operational","test","behaviour","security","other"]},"importance":{"enum":["high","normal","low"]},"before":{"$ref":"#/$defs/stmt"},"after":{"$ref":"#/$defs/stmt"},"rationale":{"oneOf":[{"const":"unknown"},{"$ref":"#/$defs/stmt"}]},"alternatives":{"type":"array","maxItems":5,"items":{"type":"string","maxLength":300}},"risks":{"type":"array","maxItems":5,"items":{"$ref":"#/$defs/stmt"}},"questions":{"type":"array","maxItems":5,"items":{"type":"string","maxLength":300}},"fragments":{"type":"array","minItems":1,"items":{"type":"string"}},"evidence":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":false,"required":["item","role","claim"],"properties":{"item":{"type":"string"},"role":{"enum":["supports","contradicts","context"]},"claim":{"type":"string","maxLength":300},"range":{"type":"object","additionalProperties":false,"required":["start","end"],"properties":{"start":{"type":"integer","minimum":1},"end":{"type":"integer","minimum":1}}}}}}}}}}"##;
@@ -103,6 +102,8 @@ pub struct Built {
 pub enum RequestError {
     /// `bytes.len() > MAX_REQUEST_BYTES`, checked before anything else is returned.
     TooLarge,
+    /// Two items would carry the same id (fail closed).
+    DuplicateId,
 }
 
 // ponytail: heuristic on names, content is never scanned (RG-ST207-22); scan content if the corpus shows leaks.
@@ -171,7 +172,9 @@ pub fn build_request(
             || (c.kind == Kind::CycleDoc && !policy.allow_cycle_docs)
         {
             Some("kind_not_allowed")
-        } else if c.path.as_deref().is_some_and(path_invalid) {
+        } else if c.path.as_deref().is_some_and(path_invalid)
+            || (c.path.is_none() && matches!(c.kind, Kind::Fragment | Kind::ContextExcerpt))
+        {
             Some("path_invalid")
         } else if c.path.as_deref().is_some_and(excluded) {
             Some("excluded_path")
@@ -227,6 +230,10 @@ pub fn build_request(
         }
         items.push((c.kind, c.path.as_deref(), id, obj(v)));
     }
+    let mut ids = BTreeSet::new();
+    if !items.iter().all(|i| ids.insert(i.2.as_str())) {
+        return Err(RequestError::DuplicateId);
+    }
     items.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
     let mut pr_v = vec![("repo", s(repo))];
     if let Some(n) = pr.number {
@@ -246,7 +253,7 @@ pub fn build_request(
         return Err(RequestError::TooLarge);
     }
     let mut kinds = BTreeMap::new();
-    for it in request_items(&request) {
+    for it in request_items(&request).into_iter().flatten() {
         if let Some(Value::Str(k)) = it.get("kind") {
             *kinds.entry(k.clone()).or_insert(0) += 1;
         }
@@ -260,17 +267,18 @@ pub fn build_request(
     })
 }
 
-fn request_items(request: &Value) -> impl Iterator<Item = &BTreeMap<String, Value>> {
+/// `None` when `request` is not an object with an `items` list.
+fn request_items(request: &Value) -> Option<impl Iterator<Item = &BTreeMap<String, Value>>> {
     let Value::Object(m) = request else {
-        unreachable!("a request is an object")
+        return None;
     };
     let Some(Value::List(l)) = m.get("items") else {
-        unreachable!("a request has items")
+        return None;
     };
-    l.iter().filter_map(|i| match i {
+    Some(l.iter().filter_map(|i| match i {
         Value::Object(o) => Some(o),
         _ => None,
-    })
+    }))
 }
 
 // ---- T-3: answer schema, validator V2-V12, floor (RG-ST207-9, 10, 12, 13) ----
@@ -469,13 +477,16 @@ fn evidence(v: &Value, p: &str, items: &BTreeMap<&str, &Map>) -> Check<Evidence>
             else {
                 return inv("V10", &rp);
             };
-            // The cited item's own range bounds it, when it has one.
+            // Only an item with its own range can be cited by range; it bounds the cited one.
             let outer = match item.1.get("range") {
                 Some(Value::Object(o)) => match (o.get("start"), o.get("end")) {
-                    (Some(Value::Int(x)), Some(Value::Int(y))) => (*x, *y),
-                    _ => (1, i64::MAX),
+                    (Some(Value::Int(x)), Some(Value::Int(y))) => Some((*x, *y)),
+                    _ => None,
                 },
-                _ => (1, i64::MAX),
+                _ => None,
+            };
+            let Some(outer) = outer else {
+                return inv("V10", &rp);
             };
             if *a < outer.0.max(1) || a > b || *b > outer.1 {
                 return inv("V10", &rp);
@@ -634,7 +645,10 @@ pub fn validate(raw: &Value, request: &Value) -> Check<Answer> {
     if list.len() > MAX_DECISIONS {
         return inv("V3", "decisions");
     }
-    let items: BTreeMap<&str, &Map> = request_items(request)
+    let Some(request_items) = request_items(request) else {
+        return inv("V1", "");
+    };
+    let items: BTreeMap<&str, &Map> = request_items
         .filter_map(|i| Some((text_of(i, "id")?, i)))
         .collect();
     let mut seen = BTreeSet::new();
@@ -750,7 +764,7 @@ pub fn run_record(input: &RunInput, built: &Built) -> Value {
         Cost::Unknown => s("unknown"),
     };
     let total = input.attempts.iter().try_fold(0i64, |a, t| match t.cost {
-        Cost::Micro(n) => Some(a + n),
+        Cost::Micro(n) => a.checked_add(n),
         Cost::Unknown => None,
     });
     let attempts = input
@@ -812,7 +826,10 @@ pub fn run_record(input: &RunInput, built: &Built) -> Value {
         ("argv_sha256", s(input.argv_sha256)),
         ("attempts", Value::List(attempts)),
         ("cost", micro(&total.map_or(Cost::Unknown, Cost::Micro))),
-        ("expires_ms", Value::Int(input.started_ms + RETENTION_MS)),
+        (
+            "expires_ms",
+            Value::Int(input.started_ms.saturating_add(RETENTION_MS)),
+        ),
     ];
     match input.outcome {
         Outcome::Ok(_) => v.push(("outcome", s("ok"))),

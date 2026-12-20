@@ -334,6 +334,10 @@ fn deny_list_withholds_each_listed_path() {
         "x/.ssh/config",
         ".gnupg/pubring.kbx",
         ".aws/credentials",
+        ".ENV",
+        "Secrets.TOML",
+        ".Git/config",
+        "ID_RSA",
     ];
     for p in denied {
         let b = build(
@@ -565,4 +569,34 @@ fn the_request_cap_is_200_000_bytes() {
         build_request(REPO, &pr(), &[frag("a.rs", &over)], &Policy::default()).err(),
         Some(RequestError::TooLarge)
     );
+}
+
+#[test]
+fn f1_a_fragment_or_excerpt_without_a_path_is_withheld() {
+    for kind in [Kind::Fragment, Kind::ContextExcerpt] {
+        let b = build(
+            &[
+                cand(kind, REPO, None, "nop", "canary-D"),
+                frag("ok.rs", "canary-OK"),
+            ],
+            &Policy::default(),
+        );
+        assert!(b.bytes.contains("canary-OK"), "control for {kind:?}");
+        assert!(
+            !b.bytes.contains("canary-D"),
+            "{kind:?} without path was sent"
+        );
+        assert_eq!(b.withheld, withheld(&[("nop", "path_invalid")]));
+    }
+}
+
+#[test]
+fn f5_duplicate_item_ids_fail_the_build() {
+    let r = build_request(
+        REPO,
+        &pr(),
+        &[frag("a.rs", "one"), frag("a.rs", "two")],
+        &Policy::default(),
+    );
+    assert_eq!(r.unwrap_err(), RequestError::DuplicateId);
 }

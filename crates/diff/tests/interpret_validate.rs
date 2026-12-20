@@ -800,3 +800,37 @@ fn i3_obeyed_injection_is_rejected_whole() {
     );
     rejects(&raw, "V5", "decisions[1].fragments[0]");
 }
+
+#[test]
+fn f2_v10_range_only_on_an_item_that_has_a_range() {
+    let r = |item: &str, a: i64, b: i64| {
+        add(
+            &ev(item, "supports", "c"),
+            "",
+            "range",
+            obj(&[("start", int(a)), ("end", int(b))]),
+        )
+    };
+    ok(&with_ev(r("x1", 1, 40)));
+    for item in [f1(), "r1".into(), "c1".into(), "m1".into()] {
+        for (a, b) in [(1, 999_999_999), (1, 1), (10, 10)] {
+            rejects(
+                &with_ev(r(&item, a, b)),
+                "V10",
+                "decisions[0].evidence[0].range",
+            );
+        }
+    }
+    rejects(
+        &with_ev(r("x1", 1, 999_999_999)),
+        "V10",
+        "decisions[0].evidence[0].range",
+    );
+}
+
+#[test]
+fn f5_a_request_without_items_is_invalid_not_a_panic() {
+    let empty = obj(&[("schema", int(1))]);
+    let e = validate(&answer_valid(), &empty).unwrap_err();
+    assert_eq!((e.check, e.path.as_str()), ("V1", ""));
+}
