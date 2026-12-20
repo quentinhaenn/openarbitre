@@ -1,0 +1,59 @@
+{
+  "feature": "ST-202 \u2014 K0.4 F-STORE: store snapshot AT-10/11/12 and the fault-injecting launcher",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "MVP execution.md K0.4; scenarios S1, S2, S4; breakdown S-A1, S-A2",
+  "cycle": "light",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-202/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-202/01_story.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-202/01_story.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-202/05_da_review.md",
+      "note": "13 objections, all accepted, folded in 01_story.md"
+    },
+    "5_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-202/01_story.md",
+      "zones": ".ctdd/stories/ST-202/zones.toml"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "M: one PR, three tasks, all new Gen files",
+    "delivery": "T-1 JSON first; T-2 launcher wrapper and T-3 loader/plant_sim are independent; wave 0, before S-A1 and S-A2",
+    "watch": "S-A1 changing Chantier::fields() or adding attempt; Agents::with_launcher stays cfg(test); in-crate consumer check is S-A2's first task; #[path] depth from crates/cli/src"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "expected.json and snapshot.json, model roles/states, project-scoped, structure first"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "FaultyLauncher (Clone, Arc<Mutex>), 7 faults, crash as panic, FIFO per call kind; independent of T-3"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "loader, plant(store, project, profile), plant_sim, completeness probe of Chantier::fields(); independent of T-2"
+    }
+  }
+}

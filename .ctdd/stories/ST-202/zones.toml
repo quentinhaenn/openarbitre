@@ -1,0 +1,8 @@
+# ST-202 zones: format in CONTRIBUTING.md. Every file is new; the launcher wrapper only uses the public `Launcher` trait.
+# `crates/agents/src/launcher.rs` stays Full (scripts/full-paths.toml) and is not touched.
+Gen = [
+  "fixtures/mvp/store/**",
+  "crates/agents/tests/mvp_fault_launcher.rs",
+  "crates/cli/tests/mvp_store_snapshot.rs",
+  ".ctdd/stories/ST-202/**",
+]
