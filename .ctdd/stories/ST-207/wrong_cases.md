@@ -34,3 +34,10 @@ Rule chosen for F-2 (V10 says "inside the cited item's own range"): a `range` is
 
 - **F-4, deny-list (signed, not changed).** The signed list misses `id_ecdsa` and `id_dsa` (real private keys), and a directory named `.env/` (`.env/prod`: only the basename is tested for the `.env` prefix). Proposal: match `id_` + anything except `.pub`, and test `.env` as a path component too. Needs the pilot's signature on the list.
 - **`Outcome::Failed.offline`.** A red test (`interpret_record.rs::failed`) constructs the field, so the ponytail cut (derive it from `id == "ai_unreachable"`) was NOT made. Cut it with the pilot's go to change that test.
+
+## RG-ST207-22 amendment (deny-list: `id_ecdsa`, `id_dsa`, `.pub`, `.env` component)
+
+| # | Wrong case | Caught by |
+|---|---|---|
+| M11 | code reverted to the signed list (no `id_ecdsa`/`id_dsa`, no `.pub`, `.env` not a component) | `deny_list_withholds_each_listed_path` red on `id_ecdsa` before the change |
+| M12 | `.env` removed from `DENY_COMPONENTS` only | `deny_list_withholds_each_listed_path` red on `.env/key` |
