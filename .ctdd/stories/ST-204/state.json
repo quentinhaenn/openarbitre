@@ -3,7 +3,7 @@
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.6; wave 0 is T-1 only",
   "cycle": "light",
-  "current_phase": 1,
+  "current_phase": 2,
   "phases": {
     "1_story": {
       "status": "to_validate",
@@ -12,7 +12,8 @@
       "note": "light-cycle sheet with tasks; devil's advocate in 05_da_review.md, accepted objections folded; the plan is to_validate by the pilot"
     },
     "2_red_tests": {
-      "status": "pending"
+      "status": "done",
+      "note": "T-1 skeleton and 21 red tests in markdown.test.ts; fresh coder next"
     },
     "3_implementation": {
       "status": "pending"
@@ -28,9 +29,11 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "Markdown reader (wave 0)",
-      "wave": 1
+      "status": "in_progress",
+      "note": "Markdown reader (wave 0): red tests written, coder next",
+      "wave": 1,
+      "started": "2026-12-20T17:19:21+00:00",
+      "at": "2026-12-20T17:19:21+00:00"
     },
     "T-2": {
       "status": "todo",

@@ -42,3 +42,34 @@ export const mdBlocks = (text: string): Block[] => {
   flush()
   return out
 }
+
+// ST-204 T-1: document reader (tables, quotes, hr, heading ids, inline spans). Skeleton: stubs only.
+export type Align = 'left' | 'center' | 'right' | null
+export type DocBlock =
+  | Exclude<Block, { t: 'h' }>
+  | { t: 'h'; level: number; text: string; id: string }
+  | { t: 'table'; align: Align[]; head: string[]; rows: string[][] }
+  | { t: 'quote'; text: string }
+  | { t: 'hr' }
+export type Span =
+  | { k: 'text'; text: string }
+  | { k: 'code'; text: string }
+  | { k: 'strong' | 'em'; spans: Span[] }
+  | { k: 'link'; spans: Span[]; href: string; safe: boolean; external: boolean }
+  | { k: 'img'; alt: string; src: string }
+export type OutlineEntry = { level: number; text: string; id: string }
+
+const todo = (): never => {
+  throw new Error('todo')
+}
+
+/** Blocks of a document, with tables, quotes, hr and heading ids. */
+export const mdDoc = (_text: string): DocBlock[] => todo()
+/** Inline spans of a text; never HTML. */
+export const mdInline = (_text: string): Span[] => todo()
+/** GitHub-style anchor of a plain heading text. */
+export const slug = (_text: string): string => todo()
+/** Headings of a document, in order. */
+export const outline = (_blocks: DocBlock[]): OutlineEntry[] => todo()
+/** Allowlist: no scheme, `#`, http, https, mailto. */
+export const safeHref = (_href: string): boolean => todo()
