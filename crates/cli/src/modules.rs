@@ -26,6 +26,9 @@ mod law;
 #[path = "wiring/diff.rs"]
 mod diff;
 
+#[path = "wiring/repo.rs"]
+pub(crate) mod repo;
+
 #[path = "wiring/connect.rs"]
 mod connect;
 
@@ -75,6 +78,7 @@ pub fn all() -> Modules {
         Box::new(code::Code),
         Box::new(diff::Diff),
         Box::new(law::Law),
+        Box::new(repo::Repo),
         Box::new(prs::Prs::new(pulls::GhPulls::new(
             PRS_LIST_MS,
             PRS_MERGE_MS,

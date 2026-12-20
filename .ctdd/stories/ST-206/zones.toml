@@ -21,6 +21,7 @@ Gen = [
   # new test files only: a glob would lower existing .rs tests (judge: zones_lowered needs the ci-change label)
   "crates/diff/tests/blocks.rs",
   "crates/diff/tests/reads.rs",
+  "crates/diff/tests/git_floor.rs",
   "crates/diff/tests/evidence.rs",
   "crates/diff/tests/mechanical.rs",
   "crates/diff/tests/analyzers_*.rs",

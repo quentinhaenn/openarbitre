@@ -11,6 +11,7 @@ pub mod facts;
 pub mod hook;
 pub mod invariants;
 pub mod radius;
+pub mod reads;
 pub mod repo;
 pub mod report;
 pub mod rust;

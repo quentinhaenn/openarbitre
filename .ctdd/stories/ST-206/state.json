@@ -1,9 +1,9 @@
 {
-  "feature": "ST-206 \u2014 B.1 Facts and evidence: reads, segmentation, comparison, analyzers, deterministic report",
+  "feature": "ST-206 — B.1 Facts and evidence: reads, segmentation, comparison, analyzers, deterministic report",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "decision-diff revision 2.5 (frozen); wave 1 unit B.1; pilot points P-1..P-12 pending in 02_specs.md",
   "cycle": "full",
-  "current_phase": 5,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
@@ -29,7 +29,8 @@
       "note": "plan v2: four PRs, merge order 1, 2, 3a, 3b (state pr 1, 2, 3, 4); PR 1 may start before #499/#500 only with P-11; PR 2 waits for both with the amended CANON; pilot validated wave 1 on 2026-12-20 (P-1..P-5, P-7..P-10, P-12 accepted, P-10 authorization granted, P-11 pending)"
     },
     "6_skeleton": {
-      "status": "pending"
+      "status": "in_progress",
+      "note": "PR 1 skeleton and red tests committed (T-2,T-18,T-3,T-4,T-5); PR 2 to 4 pending"
     },
     "7_implementation": {
       "status": "pending"
@@ -50,29 +51,39 @@
       "pr": 2
     },
     "T-2": {
-      "status": "todo",
-      "note": "checkout reads: rev_safe, entry_at, read_at, list_files, no lazy fetch (Full, hostile, Sonnet)",
-      "pr": 1
+      "status": "in_progress",
+      "note": "S done: skeleton + 14 red tests (reads.rs); C(Sonnet) green pending",
+      "pr": 1,
+      "started": "2026-12-20T19:48:12+00:00",
+      "at": "2026-12-20T20:11:49+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "reads.rs: valid_path (RG-2), classify by extension, base64, excerpt, read_file, list_under",
-      "pr": 1
+      "status": "in_progress",
+      "note": "S done: skeleton + 9 red tests (reads.rs); C green pending",
+      "pr": 1,
+      "started": "2026-12-20T20:11:49+00:00",
+      "at": "2026-12-20T20:11:49+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "module repo + gate +3 names + declared repo on every caller path (P-10)",
-      "pr": 1
+      "status": "in_progress",
+      "note": "S done: module repo skeleton, shared door call::execute, 12 tests (repo_reads, gate_repo_reads); C green pending",
+      "pr": 1,
+      "started": "2026-12-20T20:11:49+00:00",
+      "at": "2026-12-20T20:11:49+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "diff.excerpt in diff_read.rs; old side reads base.resolved",
-      "pr": 1
+      "status": "in_progress",
+      "note": "S done: diff.excerpt skeleton + 5 red tests (diff_excerpt.rs); C green pending",
+      "pr": 1,
+      "started": "2026-12-20T20:11:49+00:00",
+      "at": "2026-12-20T20:11:49+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "PR 1 contract doc, checks, close",
-      "pr": 1
+      "status": "in_progress",
+      "note": "S: contract doc PR 1 section written (proposed, signature pending); checks at close",
+      "pr": 1,
+      "started": "2026-12-20T20:11:49+00:00",
+      "at": "2026-12-20T20:11:49+00:00"
     },
     "T-7": {
       "status": "todo",
@@ -128,6 +139,13 @@
       "status": "todo",
       "note": "comparison store write-if-absent + post-write check, revalidate, late results kept (RB-R6)",
       "pr": 4
+    },
+    "T-18": {
+      "status": "in_progress",
+      "pr": 1,
+      "started": "2026-12-20T20:11:49+00:00",
+      "at": "2026-12-20T20:11:49+00:00",
+      "note": "S done: skeleton + 10 tests + 4 child scenarios (git_floor.rs); C(Sonnet) green pending"
     }
   },
   "ddd_zone": "full"

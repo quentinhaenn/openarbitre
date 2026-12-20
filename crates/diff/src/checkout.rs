@@ -7,6 +7,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 use std::sync::Mutex;
 
 use crate::facts::{FileProblem, Snapshot};
+use crate::reads::ReadError;
 use crate::repo::{git, run};
 
 fn text(out: Vec<u8>) -> String {
@@ -238,4 +239,62 @@ pub fn commit_sha(root: &Path, rev: &str) -> Option<String> {
 /// Whether `sha` is a commit of the repository.
 pub fn has_commit(root: &Path, sha: &str) -> bool {
     rev_ok(sha).is_ok() && run(root, &["cat-file", "-e", &format!("{sha}^{{commit}}")]).is_ok()
+}
+
+/// Largest blob a read returns, in bytes (RG-5).
+pub const MAX_READ: u64 = 1_048_576;
+
+/// Most files `list_files` returns before `list_too_large` (RG-9, RG-50).
+pub const MAX_LIST: usize = 20_000;
+
+/// Oldest git a B.1 call runs on (RG-54).
+pub const MIN_GIT: (u32, u32, u32) = (2, 45, 0);
+
+/// A regular file entry of a tree (mode 100644 or 100755).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Blob {
+    pub oid: String,
+    pub executable: bool,
+}
+
+/// The git binary a process runs: its absolute path and version (RG-54).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitBinary {
+    pub path: PathBuf,
+    pub version: String,
+}
+
+/// `(major, minor, patch)` of `git version X.Y.Z[...]`; `None` when it does not parse.
+pub fn parse_git_version(_out: &str) -> Option<(u32, u32, u32)> {
+    unimplemented!("ST-206 T-18")
+}
+
+/// Runs `<path> --version` (no cache) and checks the floor `MIN_GIT`.
+pub fn probe_git(_path: &Path) -> Result<GitBinary, ReadError> {
+    unimplemented!("ST-206 T-18")
+}
+
+/// The `PATH` git, probed once per process (RG-54).
+pub fn git_binary() -> Result<&'static GitBinary, ReadError> {
+    unimplemented!("ST-206 T-18")
+}
+
+/// RG-1: 40 lowercase hex or a full `refs/{heads,remotes,tags}/` name; nothing else.
+pub fn rev_safe(_rev: &str) -> Result<(), ReadError> {
+    unimplemented!("ST-206 T-2")
+}
+
+/// The regular file `path` of the tree of commit `oid`, looked up literally (RG-2, 3).
+pub fn entry_at(_root: &Path, _oid: &str, _path: &str) -> Result<Blob, ReadError> {
+    unimplemented!("ST-206 T-2")
+}
+
+/// The bytes of `blob`: size against `MAX_READ` first, no filter, no textconv, no fetch (RG-4, 5, 49).
+pub fn read_at(_root: &Path, _blob: &Blob) -> Result<Vec<u8>, ReadError> {
+    unimplemented!("ST-206 T-2")
+}
+
+/// Every regular file path of the tree of commit `oid`, byte-sorted, UTF-8 only (RG-9).
+pub fn list_files(_root: &Path, _oid: &str) -> Result<Vec<String>, ReadError> {
+    unimplemented!("ST-206 T-2")
 }
