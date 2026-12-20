@@ -72,7 +72,7 @@
 :where(input, select, textarea):disabled { background: var(--disabled-bg); color: var(--disabled-text) }
 :where(input, select, textarea)[aria-invalid=true] { border-color: var(--error) }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
-body { @apply bg-page text-ink antialiased; font-size: 15px }
+body { @apply bg-iron text-ink antialiased; font-size: 15px }
 b, strong { font-weight: 500 }
 
 html.no-anim *, html.no-anim *::before { animation: none !important; transition: none !important }
