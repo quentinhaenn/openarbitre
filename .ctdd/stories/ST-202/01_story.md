@@ -4,7 +4,7 @@ Light cycle, stream A, wave 0. Sheet for the plan review; devil's advocate folde
 
 ## Qualification
 
-Light: size M (one PR, four tasks); every file is new and `Gen` (`zones.toml`: `fixtures/mvp/store/**`, two new test files); no frozen contract, authorization, presence or executor touched; no `Cargo.toml`, `scripts/` or `.github/` change; no `scripts/full-paths.toml` path edited. The simulator only *wraps* the public `Launcher` trait: `launcher.rs` (Full) is read, never changed. If a task needs an edit to a Full file or to `Cargo.toml`: stop, switch to the full cycle.
+Light: size M (one PR, three tasks); every file is new and `Gen` (`zones.toml`: `fixtures/mvp/store/**`, two new test files); no frozen contract, authorization, presence or executor touched; no `Cargo.toml`, `scripts/` or `.github/` change; no `scripts/full-paths.toml` path edited. The simulator only *wraps* the public `Launcher` trait: `launcher.rs` (Full) is read, never changed. If a task needs an edit to a Full file or to `Cargo.toml`: stop, switch to the full cycle.
 
 ## Need
 
@@ -82,7 +82,7 @@ Roles and states are the model's: sheet roles `planner`, `story-writer`, `specif
 T-2 and T-3 are independent once T-1 is in (two sessions can run them).
 
 - **T-1 expected.json and snapshot.json (structure first).** Criteria 1, 4, 5. Files: the two JSON files. Reuse: S1/S2/S4 tables. Wrong case: change AT-10's attempt in `s4` to a1 in the snapshot, the T-3 comparison goes red.
-- **T-2 FaultyLauncher.** Criteria 6, 7, 8. Files: `launcher.rs`, `crates/agents/tests/mvp_fault_launcher.rs`. Reuse: `SimLauncher::{launched, reads, set_now}`. One test per fault with literal expected calls and listings; one "clean wrapper equals inner"; one two-faults-in-a-queue test (launch error plus late listing, S4-V10); a crash test with `catch_unwind` that checks `crashed()`, the marker payload, and that `calls()` still reads; a `Clone` test: box one clone as `Box<dyn Launcher>`, keep the other, read `calls()` from it. Wrong case: make `LaunchErrStarted` skip the inner call (S4-V10 test red); make `LaunchErrNothing{times: 5}` fire six times, the test asserts call index 6 succeeds.
+- **T-2 FaultyLauncher.** Criteria 6, 7, 8. Files: `fixtures/mvp/store/launcher.rs`, `crates/agents/tests/mvp_fault_launcher.rs`. Reuse: `SimLauncher::{launched, reads, set_now}`. One test per fault with literal expected calls and listings; one "clean wrapper equals inner"; one two-faults-in-a-queue test (launch error plus late listing, S4-V10); a crash test with `catch_unwind` that checks `crashed()`, the marker payload, and that `calls()` still reads; a `Clone` test: box one clone as `Box<dyn Launcher>`, keep the other, read `calls()` from it. Wrong case: make `LaunchErrStarted` skip the inner call (S4-V10 test red); make `LaunchErrNothing{times: 5}` fire six times, the test asserts call index 6 succeeds.
 - **T-3 snapshot loader, `plant_sim`, completeness.** Criteria 2, 3, 4, 5, 8. Files: `snapshot.rs`, `crates/cli/tests/mvp_store_snapshot.rs`. Reuse: `support::agents::{Ctx, tmp, accept_cards}`, `plant_card`'s write path, `Chantier::create`, `key::scoped`. Tests: read-back per profile (values, `history` length); `plant_sim` lists exactly the live sessions; role/state vocabulary; completeness (every snapshot key planted or `unmapped`; probe `Chantier::fields()` on a fresh record: a key absent from the loader's mapping and from `unmapped` fails with "map it and update expected.json"). Consumer paragraph goes in the PR body. Wrong case: plant AT-10's phase `to_validate`, the `show` assertion goes red; drop `tool_ref` from a planted live session, the `plant_sim` listing test goes red.
 
 Dropped from the first plan: the include-smoke and plant-twice-idempotent tests (hollow: compiling proves the include; no consumer plants twice).
@@ -98,10 +98,10 @@ S-A1 T-1: `s4` AT-10 for fence and attempt tests; adds `attempt` to the mapping 
 
 ## Pilot decisions (recommendation first)
 
-- D-1 snapshot is logical JSON plus a loader with an `unmapped` list (recommended) vs a frozen dump of real records: rejected, it breaks at the first model change.
-- D-2 loader is cli-only; the launcher wrapper is shared (recommended) vs one crate for both: needs a new dev-dependency, out.
-- D-3 `ResumeErr`/`StopErr` included (recommended, 3 lines) vs left to S-A2.
-- D-4 hide-by-name for "listed late" in the wrapper (recommended) vs extending `SimLauncher`: Full file, forbidden.
+- D-1 (question: what is the snapshot?) snapshot is logical JSON plus a loader with an `unmapped` list (recommended) vs a frozen dump of real records: rejected, it breaks at the first model change.
+- D-2 (question: where do loader and launcher live?) loader is cli-only; the launcher wrapper is shared (recommended) vs one crate for both: needs a new dev-dependency, out.
+- D-3 (question: resume and stop faults now or in S-A2?) `ResumeErr`/`StopErr` included (recommended, 3 lines) vs left to S-A2.
+- D-4 (question: how to list a session late?) hide-by-name for "listed late" in the wrapper (recommended) vs extending `SimLauncher`: Full file, forbidden.
 - D-5 crash as a panic caught by the test (recommended) vs an `Err` return: the latter tests an error handler, not recovery.
 - D-6 in-crate consumer check handed to S-A2's first task (recommended) vs an edit under `crates/cli/src` here (would need a zone re-check, possibly the full cycle).
 
