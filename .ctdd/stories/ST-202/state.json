@@ -1,5 +1,5 @@
 {
-  "feature": "ST-202 — K0.4 F-STORE: store snapshot AT-10/11/12 and the fault-injecting launcher",
+  "feature": "ST-202 \u2014 K0.4 F-STORE: store snapshot AT-10/11/12 and the fault-injecting launcher",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP execution.md K0.4; scenarios S1, S2, S4; breakdown S-A1, S-A2",
   "cycle": "light",
@@ -51,12 +51,16 @@
       "at": "2026-12-20T17:35:35+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "FaultyLauncher (Clone, Arc<Mutex>), 7 faults, crash as panic, FIFO per call kind; independent of T-3"
+      "status": "done",
+      "note": "FaultyLauncher green: 12/12 in mvp_fault_launcher",
+      "at": "2026-12-20T17:37:42Z",
+      "started": "2026-12-20T17:37:42Z"
     },
     "T-3": {
-      "status": "todo",
-      "note": "loader, plant(store, project, profile), plant_sim, completeness probe of Chantier::fields(); independent of T-2"
+      "status": "done",
+      "note": "loader, plant, plant_sim green: 11/11 in mvp_store_snapshot",
+      "at": "2026-12-20T17:37:42Z",
+      "started": "2026-12-20T17:37:42Z"
     }
   }
 }

@@ -157,7 +157,9 @@ impl<L: Launcher> Launcher for FaultyLauncher<L> {
             s.take(Kind::Launch)
         };
         match fault {
-            Some(Fault::LaunchErrNothing { .. }) => Err(LaunchError::Refused("sim: exits 1".into())),
+            Some(Fault::LaunchErrNothing { .. }) => {
+                Err(LaunchError::Refused("sim: exits 1".into()))
+            }
             Some(Fault::CrashBeforeLaunch) => {
                 self.lock().crashed = true;
                 std::panic::panic_any(SimCrash)
