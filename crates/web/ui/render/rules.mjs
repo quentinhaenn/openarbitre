@@ -62,7 +62,7 @@ export const RULES = [
       await page.goto(SETTINGS)
       await page.setTheme('g3')
       const read = await page.evaluate(() => {
-        const norm = (s) => s.replace(/\s+/g, ' ').replace(/#[0-9a-f]{3,8}\b/gi, (h) => h.toUpperCase()).trim()
+        const norm = (s) => s.replace(/\s+/g, ' ').replace(/#[0-9a-f]{3,8}\b/gi, (h) => (h.length === 4 ? '#' + [...h.slice(1)].map((c) => c + c).join('') : h).toUpperCase()).trim()
         const div = document.createElement('div')
         div.className = 'leaf'
         document.body.appendChild(div)
