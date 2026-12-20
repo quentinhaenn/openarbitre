@@ -801,23 +801,6 @@ fn st206_ab04_two_occurrences_one_content_hash_anchors_carried() {
     );
 }
 
-fn json_anchor(v: &Value) -> Anchor {
-    let Value::Object(o) = v else {
-        panic!("anchor")
-    };
-    match (o.get("range"), o.get("after")) {
-        (Some(Value::List(r)), _) => match (&r[0], &r[1]) {
-            (Value::Int(a), Value::Int(b)) => Anchor::Range {
-                start: *a as u32,
-                end: *b as u32,
-            },
-            _ => panic!(),
-        },
-        (_, Some(Value::Int(n))) => Anchor::After { line: *n as u32 },
-        _ => panic!(),
-    }
-}
-
 #[test]
 fn st206_parser_matches_linemap_on_renames_patch() {
     // The `renames` rows of expected.json give the anchor paths LineMap sees; the parser must find the same paths.
