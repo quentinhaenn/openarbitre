@@ -14,7 +14,7 @@ For each, the producer is the authority unless stated. "Absent" says what the pi
 |---|---|---|---|---|---|---|---|---|---|
 | `law.status` | A | B, C | domain; execution revision (head, law hash, spec hash) | `law verify` records | new head, law or spec | "not verified at this head", never success | — | S-A5 PR 1 | S1 step 2 |
 | `law.check` | A (RA-G11) | C | draft text against a base law hash | compiler | draft edit | editor shows "check unavailable" | pilot, read-only, no presence | S-A5 PR 1 | S1-V1 |
-| `law.save` | A (RA-G12) | C, A (RA-G5) | worktree, path, base hash → new law hash | pilot write, no commit | base changed → `conflict {theirs}` | not offered | pilot, presence | S-A5 PR 1 | S1-V2, V3 |
+| `law.save` | A (RA-G12) | C, A (RA-G5) | worktree, path, base hash → new law hash | pilot write, law file committed alone, author the pilot (2026-12-20) | base changed → `conflict {theirs}`; live session in the copy → `copy_busy` | not offered | pilot, presence | S-A5 PR 1 | S1-V2, V3 |
 | Diagnostics | A | C | file, range; law hash | compiler stages | new text | listed "outside the text" when no range | — | S-A5 PR 1 | S1 step 3 |
 | Rule ↔ test ↔ guarantee | A (`\checks`, verdict rows per rule), B (guarantee per decision, Q-B4) | C | rule id; `law_verdict` ref per domain run | `.spec`, verdict records | execution revision change | guarantee `none` or `not_run`, never success | — | S-A5, B.2 | S1 step 11 |
 | Rule ↔ document | A (`cycle_doc_revision`) | B, C | story, kind, n, digest | store documents | new document revision | link reads "not in the store" | — | S-A4 | S5 step 3 |
