@@ -1,0 +1,55 @@
+{
+  "base": "87f4fefef4d40fc95d3ce39610c9751837784e3d",
+  "base_tree": "318daf567a494885ca14e37805d9d60820a33f53",
+  "heads": [
+    "2ee6b93981c80a9d87817f3c5d152ca08e4f4325",
+    "55109469e7f7e22a41e9134540c79842732e74c5",
+    "d208152e3624745d7fd6a2ef737eff4a0ec5e8ae"
+  ],
+  "files": [
+    ".config/nextest.toml",
+    "AGENTS.md",
+    "Makefile",
+    "crates/cli/tests/conformance.rs",
+    "crates/cli/tests/support/conformance.rs"
+  ],
+  "numstat": [
+    "6 0 .config/nextest.toml",
+    "2 2 AGENTS.md",
+    "2 2 Makefile",
+    "4 8 crates/cli/tests/conformance.rs",
+    "3 10 crates/cli/tests/support/conformance.rs"
+  ],
+  "added": 17,
+  "removed": 22,
+  "changed_lines": 39,
+  "pinned_hunks": 8,
+  "per_file": [
+    1,
+    2,
+    2,
+    1,
+    2
+  ],
+  "diff_headers": [
+    "diff --git a/.config/nextest.toml b/.config/nextest.toml",
+    "diff --git a/AGENTS.md b/AGENTS.md",
+    "diff --git a/Makefile b/Makefile",
+    "diff --git a/crates/cli/tests/conformance.rs b/crates/cli/tests/conformance.rs",
+    "diff --git a/crates/cli/tests/support/conformance.rs b/crates/cli/tests/support/conformance.rs"
+  ],
+  "hunk_headers": [
+    "@@ -0,0 +1,6 @@",
+    "@@ -44 +44 @@",
+    "@@ -55 +55 @@",
+    "@@ -2 +2 @@",
+    "@@ -6 +6 @@",
+    "@@ -353,8 +353,4 @@",
+    "@@ -68,2 +68,2 @@",
+    "@@ -71,8 +71 @@"
+  ],
+  "hostile": {
+    "pinned_hunks": 8,
+    "plain_hunks": 6
+  }
+}

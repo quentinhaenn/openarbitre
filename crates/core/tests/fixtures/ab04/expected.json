@@ -1,0 +1,29 @@
+{
+  "path": "crates/cli/src/wiring/agents_setup_tests.rs",
+  "anchors": { "h1": {"range": [794, 794]}, "h2": {"range": [804, 804]} },
+  "carried": {
+    "same_base":     { "h1": {"range": [794, 794]}, "h2": {"range": [804, 804]} },
+    "main_shift":    { "h1": {"range": [797, 797]}, "h2": {"range": [807, 807]} },
+    "main_edit":     { "h1": "unmapped",             "h2": {"range": [804, 804]} },
+    "main_delete":   { "h1": "unmapped",             "h2": {"range": [803, 803]} },
+    "main_edit_804": { "h1": {"range": [794, 794]},  "h2": "unmapped" }
+  },
+  "renames": [
+    {"path": "f.rs",        "anchor": {"range": [3, 3]},   "carried": "unmapped"},
+    {"path": "g.rs",        "anchor": {"range": [3, 3]},   "carried": "unmapped"},
+    {"path": "a.rs",        "anchor": {"range": [10, 10]}, "carried": "unmapped"},
+    {"path": "a2.rs",       "anchor": {"range": [10, 10]}, "carried": "unmapped"},
+    {"path": "b.rs",        "anchor": {"range": [15, 15]}, "carried": "unmapped"},
+    {"path": "my file.rs",  "anchor": {"after": 20},       "carried": "unmapped"},
+    {"path": "my new.rs",   "anchor": {"range": [3, 3]},   "carried": "unmapped"},
+    {"path": "dup.rs",      "anchor": {"range": [10, 10]}, "carried": "unmapped"},
+    {"path": "keep.rs",     "anchor": {"range": [10, 10]}, "carried": {"range": [10, 10]}},
+    {"path": "sub/s.rs",    "anchor": {"range": [10, 10]}, "carried": {"range": [10, 10]}},
+    {"path": "sub/s.rs",    "anchor": {"range": [2, 2]},   "carried": "unmapped"},
+    {"path": "quo\"te.rs",  "anchor": {"range": [3, 3]},   "carried": "unmapped"},
+    {"path": "quo\"te2.rs", "anchor": {"range": [3, 3]},   "carried": "unmapped"},
+    {"path": "bin.rs",      "anchor": {"range": [10, 10]}, "carried": "unmapped"},
+    {"path": "\"q\".rs",    "anchor": {"after": 0},       "carried": "unmapped"},
+    {"path": "mode.rs",     "anchor": {"range": [5, 5]},   "carried": {"range": [5, 5]}}
+  ]
+}

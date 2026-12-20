@@ -1,11 +1,26 @@
 @import 'tailwindcss';
 
+/* Vendored fonts (SIL OFL, public/fonts/OFL.txt): ST-203 R-36, R-37. */
+@font-face { font-family: 'Cinzel'; font-weight: 500; font-style: normal; font-display: swap; src: url(/fonts/cinzel-latin-500-normal.woff2) format('woff2') }
+@font-face { font-family: 'Alegreya'; font-weight: 400; font-style: normal; font-display: swap; src: url(/fonts/alegreya-latin-400-normal.woff2) format('woff2') }
+@font-face { font-family: 'Alegreya'; font-weight: 400; font-style: italic; font-display: swap; src: url(/fonts/alegreya-latin-400-italic.woff2) format('woff2') }
+@font-face { font-family: 'Alegreya'; font-weight: 500; font-style: normal; font-display: swap; src: url(/fonts/alegreya-latin-500-normal.woff2) format('woff2') }
+@font-face { font-family: 'Alegreya Sans'; font-weight: 400; font-style: normal; font-display: swap; src: url(/fonts/alegreya-sans-latin-400-normal.woff2) format('woff2') }
+@font-face { font-family: 'Alegreya Sans'; font-weight: 400; font-style: italic; font-display: swap; src: url(/fonts/alegreya-sans-latin-400-italic.woff2) format('woff2') }
+@font-face { font-family: 'Alegreya Sans'; font-weight: 500; font-style: normal; font-display: swap; src: url(/fonts/alegreya-sans-latin-500-normal.woff2) format('woff2') }
+@font-face { font-family: 'Alegreya Sans SC'; font-weight: 500; font-style: normal; font-display: swap; src: url(/fonts/alegreya-sans-sc-latin-500-normal.woff2) format('woff2') }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400; font-style: normal; font-display: swap; src: url(/fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2') }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400; font-style: italic; font-display: swap; src: url(/fonts/jetbrains-mono-latin-400-italic.woff2) format('woff2') }
+
 @theme {
-  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-display: Cinzel, ui-serif, Georgia, serif;
+  --font-read: Alegreya, ui-serif, Georgia, serif;
+  --font-ui: 'Alegreya Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-code: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-code);
 }
 
-/* Colours are named by role (docs/brand/palette.md) */
 @theme inline {
   --color-page: var(--bg);
   --color-surface: var(--surface);
@@ -32,7 +47,20 @@
   --color-success: var(--success);
   --color-on-status: var(--on-status);
   /* terminal and command blocks stay dark in every theme */
-  --color-term: #0D1B2A; --color-term-raised: #15263A; --color-term-line: #2A3D55; --color-term-text: #D2DEEB;
+  --color-iron: var(--iron);
+  --color-stone: var(--stone);
+  --color-stone-deep: var(--stone-deep);
+  --color-rule: var(--rule);
+  --color-hallmark: var(--hallmark);
+  --color-bronze: var(--bronze);
+  --color-bronze-ink: var(--bronze-ink);
+  --color-gold: var(--gold);
+  --color-inlay: var(--inlay);
+  --color-verdigris: var(--verdigris);
+  --color-diff-old: var(--diff-old);
+  --color-diff-new: var(--diff-new);
+  --color-term-ground: var(--term-ground);
+  --color-term: var(--term-ground); --color-term-raised: #15263A; --color-term-line: #2A3D55; --color-term-text: #D8DEE6; --color-term-dim: #98A3AF; --color-term-accent: #8FB9AF;
   --shadow-card: var(--shadow-1);
   --shadow-pop: var(--shadow-2);
   --shadow-window: var(--shadow-3);
@@ -44,55 +72,98 @@
 :where(input, select, textarea):disabled { background: var(--disabled-bg); color: var(--disabled-text) }
 :where(input, select, textarea)[aria-invalid=true] { border-color: var(--error) }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }
-body { @apply bg-page text-sm text-ink antialiased }
+body { @apply bg-iron text-ink antialiased; font-size: 15px }
 b, strong { font-weight: 500 }
 
 html.no-anim *, html.no-anim *::before { animation: none !important; transition: none !important }
-html { font-feature-settings: "cv11", "ss01" }
+
+/* Type scale (R-38): never below 13 px; Cinzel only in capitals. */
+.t-hero { font-family: var(--font-read); font-size: 30px; line-height: 1.2 }
+.t-title { font-family: var(--font-read); font-size: 21px; line-height: 1.3 }
+.t-lead { font-family: var(--font-read); font-size: 17px; line-height: 1.5 }
+.t-meta { font-size: 13.5px }
+.t-fine { font-size: 13px }
+.runhead { font-family: var(--font-display); font-size: 13px; font-weight: 500; letter-spacing: .16em; text-transform: uppercase; color: var(--bronze-ink) }
 
 /* Themes (Settings, theme.ts): parchment and forge from docs/brand/palette.css; contrast: theme.test.ts */
-html[data-theme=parchment] {
+/* Material defaults (the g1 values); a treatment overrides what differs. ST-203 R-26. */
+:root {
+  --verdigris: #4A7068; --plate-1: #5B4426; --plate-2: #3A2B17; --plate-3: #2C2112; --term-ground: #08121D;
+  --bronze: #8C6D3F; --gold: #D4AF6A; --inlay: #A18153; --stone: #102032; --stone-deep: #0A1622; --rule-under: #08121D;
+  --rule-engraved: 0 0 0 1px var(--rule), 0 1px 0 1px var(--rule-under);
+  --lintel: linear-gradient(165deg, var(--plate-1), var(--plate-2) 55%, var(--plate-3));
+}
+
+html[data-theme=g2] {
   color-scheme: light;
   --bg: #FAF8F4; --surface: #FFFFFF; --sidebar: #F2ECE3; --hover: #F2ECE3; --track: #E2DBD2; --border: #E2DBD2; --border-strong: #C9C3BA; --card-edge: #8C6D3F; --text: #1A222A; --text-secondary: #524C45; --logo: #1A222A; --action: #24476C; --action-hover: #192F47; --action-pressed: #0D1B2A; --focus-ring: #97BBE3; --on-action: #FAF7F0; --disabled-bg: #E2DBD2; --disabled-text: #68625B; --nav-active-bg: #DCE9F9; --nav-active-bar: #24476C; --attention: #8F5A06; --error: #A8121B; --success: #2C6410; --on-status: #FFFFFF;
   --shadow-1: 0 1px 2px rgba(92,74,40,.20),0 3px 8px rgba(92,74,40,.14); --shadow-2: 0 3px 6px rgba(92,74,40,.20),0 10px 24px rgba(92,74,40,.24); --shadow-3: 0 8px 16px rgba(92,74,40,.24),0 26px 56px rgba(92,74,40,.34);
+  --rule: #E2DBD2; --rule-under: #FFFFFF; --hallmark: #8C6D3F; --bronze-ink: #6D4F20; --inlay: #B79667; --stone: #ECE5D9; --stone-deep: #DDD3C3; --iron: #ECE5D9;
+  --diff-old: #A8121B14; --diff-new: #2C641014;
 }
-html[data-theme=forge] {
+html[data-theme=g1], html[data-theme=g3] {
   color-scheme: dark;
   --bg: #0D1B2A; --surface: #15263A; --sidebar: #0D1B2A; --hover: #22344A; --track: #2A3D55; --border: #2A3D55; --border-strong: #444E59; --card-edge: #D4AF6A; --text: #F4F1EA; --text-secondary: #BAC5D2; --logo: #D4AF6A; --action: #97BBE3; --action-hover: #BFD7F2; --action-pressed: #6E9CCE; --focus-ring: #315D8C; --on-action: #0D1B2A; --disabled-bg: #22344A; --disabled-text: #77818D; --nav-active-bg: #7A5E2E; --nav-active-bar: #D4AF6A; --attention: #F0CC85; --error: #F2ABAE; --success: #B8DBA6; --on-status: #0D1B2A;
   --shadow-1: 0 2px 4px rgba(0,4,10,.70),0 4px 10px rgba(0,4,10,.50); --shadow-2: 0 4px 8px rgba(0,4,10,.75),0 12px 28px rgba(0,4,10,.70); --shadow-3: 0 10px 20px rgba(0,4,10,.80),0 30px 64px rgba(0,4,10,.90);
+  --rule: #2A3D55; --hallmark: #D4AF6A; --bronze-ink: #D4AF6A; --iron: #0A1622;
+  --diff-old: #F2ABAE24; --diff-new: #B8DBA624;
 }
 html[data-theme=light] {
   color-scheme: light;
   --bg: #fafafa; --surface: #ffffff; --sidebar: #fafafa; --hover: #f4f4f5; --track: #e4e4e7; --border: #e4e4e7; --border-strong: #d4d4d8; --card-edge: #e4e4e7; --text: #18181b; --text-secondary: #52525b; --logo: #18181b; --action: #4f46e5; --action-hover: #4338ca; --action-pressed: #3730a3; --focus-ring: #4f46e5; --on-action: #ffffff; --disabled-bg: #e4e4e7; --disabled-text: #71717a; --nav-active-bg: #e4e4e7; --nav-active-bar: #4f46e5; --attention: #92400e; --error: #be123c; --success: #065f46; --on-status: #ffffff;
   --shadow-1: none; --shadow-2: 0 10px 15px -3px rgb(0 0 0/.1); --shadow-3: 0 25px 50px -12px rgb(0 0 0/.25);
+  --rule: var(--border); --hallmark: var(--text-secondary); --bronze-ink: var(--text-secondary); --iron: var(--bg);
+  --diff-old: #be123c14; --diff-new: #065f4614;
 }
 html[data-theme=tokyo] {
   color-scheme: dark;
   --bg: #1a1b26; --surface: #1f2335; --sidebar: #1a1b26; --hover: #292e42; --track: #444c6e; --border: #292e42; --border-strong: #444c6e; --card-edge: #292e42; --text: #e2e7fc; --text-secondary: #bcc4e8; --logo: #e2e7fc; --action: #7aa2f7; --action-hover: #96b6fa; --action-pressed: #5f86d8; --focus-ring: #7aa2f7; --on-action: #1a1b26; --disabled-bg: #292e42; --disabled-text: #6b739c; --nav-active-bg: #343a55; --nav-active-bar: #7aa2f7; --attention: #e0af68; --error: #f7768e; --success: #9ece6a; --on-status: #1a1b26;
   --shadow-1: none; --shadow-2: 0 10px 15px -3px rgb(0 0 0/.4); --shadow-3: 0 25px 50px -12px rgb(0 0 0/.6);
+  --rule: var(--border); --hallmark: var(--text-secondary); --bronze-ink: var(--text-secondary); --iron: var(--bg);
+  --diff-old: #f7768e24; --diff-new: #9ece6a24;
 }
 html[data-theme=dracula] {
   color-scheme: dark;
   --bg: #21222c; --surface: #282a36; --sidebar: #21222c; --hover: #343746; --track: #44475a; --border: #343746; --border-strong: #44475a; --card-edge: #343746; --text: #f8f8f2; --text-secondary: #c4c7da; --logo: #f8f8f2; --action: #bd93f9; --action-hover: #d0b0ff; --action-pressed: #a178e0; --focus-ring: #bd93f9; --on-action: #21222c; --disabled-bg: #343746; --disabled-text: #7a80a0; --nav-active-bg: #44475a; --nav-active-bar: #bd93f9; --attention: #f1fa8c; --error: #ff7b7b; --success: #50fa7b; --on-status: #21222c;
   --shadow-1: none; --shadow-2: 0 10px 15px -3px rgb(0 0 0/.4); --shadow-3: 0 25px 50px -12px rgb(0 0 0/.6);
+  --rule: var(--border); --hallmark: var(--text-secondary); --bronze-ink: var(--text-secondary); --iron: var(--bg);
+  --diff-old: #ff7b7b24; --diff-new: #50fa7b24;
 }
 html[data-theme=solarized] {
   color-scheme: light;
   --bg: #eee8d5; --surface: #fdf6e3; --sidebar: #eee8d5; --hover: #eae3cc; --track: #ddd6bf; --border: #ddd6bf; --border-strong: #c9c2ab; --card-edge: #ddd6bf; --text: #002b36; --text-secondary: #3b4b50; --logo: #002b36; --action: #175e8c; --action-hover: #12496e; --action-pressed: #0d3854; --focus-ring: #268bd2; --on-action: #fdf6e3; --disabled-bg: #ddd6bf; --disabled-text: #69797f; --nav-active-bg: #ddd6bf; --nav-active-bar: #175e8c; --attention: #735600; --error: #a82420; --success: #4a5c00; --on-status: #fdf6e3;
   --shadow-1: none; --shadow-2: 0 10px 15px -3px rgb(0 0 0/.1); --shadow-3: 0 25px 50px -12px rgb(0 0 0/.25);
+  --rule: var(--border); --hallmark: var(--text-secondary); --bronze-ink: var(--text-secondary); --iron: var(--bg);
+  --diff-old: #a8242014; --diff-new: #4a5c0014;
 }
 /* About banner: parchment on light themes, navy on dark ones */
+/* The g3 leaf: vellum values for every role (g2 values on the leaf grounds). */
+.leaf { max-width: 860px; margin-inline: auto; background: var(--surface) }
+html[data-theme=g3] .leaf {
+  color-scheme: light; color: var(--text); background: var(--bg);
+  --bg: #ECE5D9; --surface: #F4EFE6; --hover: #F2ECE3; --border: #D5CDC0; --rule: #D5CDC0; --rule-under: #FFFFFF; --text: #1A222A; --text-secondary: #524C45; --action: #24476C; --action-hover: #192F47; --attention: #8F5A06; --error: #A8121B; --success: #2C6410; --hallmark: #8C6D3F; --card-edge: #8C6D3F; --bronze-ink: #524C45; --nav-active-bg: #DCE9F9; --on-action: #FAF7F0; --on-status: #FFFFFF;
+  --diff-old: #A8121B14; --diff-new: #2C641014;
+  /* A var() on an ancestor is frozen: re-declare so the leaf's --rule and --rule-under resolve. */
+  --rule-engraved: 0 0 0 1px var(--rule), 0 1px 0 1px var(--rule-under);
+}
+/* Motion catalogue (R-41): one-shot, at most 600 ms; broken and agent-active have no rule. Off switches above. */
+[data-moment=revision] { animation: quench 600ms ease-out both }
+[data-moment=strike] { animation: strike 400ms ease-out both }
+[data-moment=unblocked] { animation: draw 400ms ease-out both; transform-origin: left }
+[data-moment=new-ask] { animation: ask-in 400ms ease-out both }
+[data-moment=phase] { animation: fade 400ms ease-out both }
+@keyframes quench { from { color: var(--hallmark); text-shadow: 0 0 8px var(--hallmark) } to { text-shadow: 0 0 0 transparent } }
+@keyframes strike { from { transform: scale(1.15) } to { transform: scale(1) } }
+@keyframes draw { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+@keyframes ask-in { from { transform: translateX(-8px); opacity: 0; box-shadow: inset 0 -1px 0 var(--bronze) } 38% { transform: none; opacity: 1 } to { box-shadow: inset 0 -1px 0 transparent } }
+@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
 .banner { background: url(/anvil-banner.jpg) center / cover }
-html:is([data-theme=forge], [data-theme=tokyo], [data-theme=dracula]) .banner { background-image: url(/anvil-banner-dark.jpg) }
+html:is([data-theme=g1], [data-theme=g3], [data-theme=tokyo], [data-theme=dracula]) .banner { background-image: url(/anvil-banner-dark.jpg) }
 
-html[data-font=jetbrains] { --font-sans: "JetBrains Mono", ui-monospace, monospace }
-html[data-font=plex] { --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif }
-html[data-font=system] { --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif }
-
-/* Project hues of the Gantt (ST-86): one set per theme, each at least 3:1 against --card (gantt.test.ts) */
 html { --hue-0: #4f46e5; --hue-1: #0f766e; --hue-2: #b45309; --hue-3: #be185d; --hue-4: #1d4ed8; --hue-5: #6d28d9; --hue-6: #15803d; --hue-7: #b91c1c }
 html[data-theme=tokyo] { --hue-0: #7aa2f7; --hue-1: #73daca; --hue-2: #e0af68; --hue-3: #f7768e; --hue-4: #bb9af7; --hue-5: #9ece6a; --hue-6: #ff9e64; --hue-7: #7dcfff }
 html[data-theme=dracula] { --hue-0: #bd93f9; --hue-1: #50fa7b; --hue-2: #ffb86c; --hue-3: #ff5555; --hue-4: #8be9fd; --hue-5: #f1fa8c; --hue-6: #ff79c6; --hue-7: #6272a4 }
 html[data-theme=solarized] { --hue-0: #268bd2; --hue-1: #1f8a82; --hue-2: #9a7300; --hue-3: #dc322f; --hue-4: #6c71c4; --hue-5: #6f8000; --hue-6: #cb4b16; --hue-7: #d33682 }
-html[data-theme=parchment] { --hue-0: #24476c; --hue-1: #0f766e; --hue-2: #8c6d3f; --hue-3: #be185d; --hue-4: #1d4ed8; --hue-5: #6d28d9; --hue-6: #2c6410; --hue-7: #a8121b }
-html[data-theme=forge] { --hue-0: #97bbe3; --hue-1: #73daca; --hue-2: #d4af6a; --hue-3: #f2abae; --hue-4: #6e9cce; --hue-5: #bb9af7; --hue-6: #b8dba6; --hue-7: #ff9e64 }
+html[data-theme=g2] { --hue-0: #24476c; --hue-1: #0f766e; --hue-2: #8c6d3f; --hue-3: #be185d; --hue-4: #1d4ed8; --hue-5: #6d28d9; --hue-6: #2c6410; --hue-7: #a8121b }
+html[data-theme=g1] { --hue-0: #97bbe3; --hue-1: #73daca; --hue-2: #d4af6a; --hue-3: #f2abae; --hue-4: #6e9cce; --hue-5: #bb9af7; --hue-6: #b8dba6; --hue-7: #ff9e64 }
+html[data-theme=g3] { --hue-0: #97bbe3; --hue-1: #73daca; --hue-2: #d4af6a; --hue-3: #f2abae; --hue-4: #6e9cce; --hue-5: #bb9af7; --hue-6: #b8dba6; --hue-7: #ff9e64 }
