@@ -43,59 +43,79 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "Red tests, PR 1",
-      "pr": 1
+      "status": "done",
+      "note": "Red tests, PR 1: registers, hallmark, glyphs, motion, theme, gantt, guards; red for the right reason",
+      "pr": 1,
+      "at": "2026-12-20T18:34:37+01:00",
+      "started": "2026-12-20T18:23:12+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "Skeleton, PR 1",
-      "pr": 1
+      "status": "done",
+      "note": "Skeleton, PR 1: registers.ts, hallmark.ts, glyphs.ts, motion.ts (bodies throw)",
+      "pr": 1,
+      "at": "2026-12-20T17:34:37Z",
+      "started": "2026-12-20T18:34:37+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "Registers, hallmark, motion logic green",
-      "pr": 1
+      "status": "done",
+      "note": "Registers, hallmark, motion logic green (commit 1fd3d182)",
+      "pr": 1,
+      "at": "2026-12-20T18:43:33+01:00",
+      "started": "2026-12-20T18:43:33+01:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "Glyph data green",
-      "pr": 1
+      "status": "done",
+      "note": "Glyph data green (commit 1fd3d182)",
+      "pr": 1,
+      "at": "2026-12-20T18:43:33+01:00",
+      "started": "2026-12-20T18:43:33+01:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "Vendor fonts and `@font-face`",
-      "pr": 1
+      "status": "done",
+      "note": "Vendor fonts and `@font-face` (commit a79bc4d2)",
+      "pr": 1,
+      "at": "2026-12-20T18:43:33+01:00",
+      "started": "2026-12-20T18:43:33+01:00"
     },
     "T-6a": {
-      "status": "todo",
-      "note": "Tokens, treatments, theme ids",
-      "pr": 1
+      "status": "done",
+      "note": "Tokens, treatments, theme ids (commit 0848ec2d)",
+      "pr": 1,
+      "at": "2026-12-20T18:43:33+01:00",
+      "started": "2026-12-20T18:43:33+01:00"
     },
     "T-6b": {
-      "status": "todo",
-      "note": "Type roles and scale",
-      "pr": 1
+      "status": "done",
+      "note": "Type roles and scale (commit 3ec825d7)",
+      "pr": 1,
+      "at": "2026-12-20T18:43:33+01:00",
+      "started": "2026-12-20T18:43:33+01:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "Reduced `Card`, `Badge`, static `Loading`",
-      "pr": 1
+      "status": "done",
+      "note": "Reduced `Card`, `Badge`, static `Loading` (commit f4618921)",
+      "pr": 1,
+      "at": "2026-12-20T18:43:33+01:00",
+      "started": "2026-12-20T18:43:33+01:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "Render runner and PR 1 rules",
-      "pr": 1
+      "status": "done",
+      "note": "runner 8115b85d; rules.mjs fetch fix and body iron in 1a7c757a; render R-28/39/42/67 pass",
+      "pr": 1,
+      "at": "2026-12-20T17:47:44+00:00",
+      "started": "2026-12-20T18:43:33+01:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "Palette amendment (last commit of PR 1)",
-      "pr": 1
+      "status": "done",
+      "note": "palette amendment ba402d53 (pilot approved values and --rule-under)",
+      "pr": 1,
+      "at": "2026-12-20T18:37:11+00:00"
     },
     "T-10": {
-      "status": "todo",
-      "note": "PR 1 checks and evidence",
-      "pr": 1
+      "status": "done",
+      "note": "checks and PR 1 review (07_review.md) done",
+      "pr": 1,
+      "at": "2026-12-20T18:37:11+00:00"
     },
     "T-11": {
       "status": "todo",

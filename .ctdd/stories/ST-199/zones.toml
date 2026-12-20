@@ -1,0 +1,2 @@
+# ST-199 zones: format in CONTRIBUTING.md. A file not listed gets Full. No Gen: scripts/lib/mutation.py forbids it under crates/core/.
+Full = ["crates/core/src/line_map.rs"]

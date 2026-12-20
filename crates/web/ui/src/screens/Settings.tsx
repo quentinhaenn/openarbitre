@@ -11,7 +11,7 @@ import { availability, type GreyedId } from '../greyed.ts'
 import { hasSecret, pilot, read, type Result } from '../api.ts'
 import { canSave, presenceMinutesInput, readTargets, toneOf, type TargetsRead } from '../settings.ts'
 import { canDeclare, declareInput, EFFORTS, MODELS, pinsOf, rolesOf, tierInput, tiersOf, unsetInput, type Pin, type RoleRow, type TierRow } from '../agentSettings.ts'
-import { FONTS, pref, setPref, THEMES } from '../theme.ts'
+import { pref, setPref, THEMES } from '../theme.ts'
 
 const SECTIONS = [
   ['modules', 'Modules', Boxes],
@@ -249,11 +249,10 @@ function About() {
 
 function Appearance() {
   const [theme, setTheme] = useState(() => pref(localStorage, 'theme'))
-  const [font, setFont] = useState(() => pref(localStorage, 'font'))
   return (
     <Card>
       <Field label="Theme" effect="Kept on this browser.">
-        <div role="group" aria-label="Theme" className="flex gap-2">
+        <div role="group" aria-label="Theme" className="flex flex-wrap gap-2">
           {THEMES.map((t) => (
             <button key={t.id} aria-pressed={theme === t.id} onClick={() => (setPref('theme', t.id), setTheme(t.id))} className={cx('flex cursor-pointer flex-col items-center gap-1 rounded-md p-1 text-xs', theme === t.id ? 'ring-2 ring-action' : 'hover:bg-hover')}>
               <span className="flex h-7 w-16 items-end gap-0.5 rounded border border-line-strong p-1" style={{ background: t.bg }}>
@@ -262,13 +261,6 @@ function Appearance() {
               </span>
               {t.label}
             </button>
-          ))}
-        </div>
-      </Field>
-      <Field label="Font" effect="Inter, JetBrains Mono and IBM Plex are used when installed on this machine, else the system font.">
-        <div role="group" aria-label="Font" className="flex flex-wrap gap-1">
-          {FONTS.map((f) => (
-            <button key={f.id} aria-pressed={font === f.id} onClick={() => (setPref('font', f.id), setFont(f.id))} className={cx('cursor-pointer rounded-md px-2.5 py-1 text-[13px] whitespace-nowrap', font === f.id ? 'bg-action text-on-action' : 'text-soft hover:bg-hover')}>{f.label}</button>
           ))}
         </div>
       </Field>

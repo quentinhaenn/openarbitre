@@ -1,0 +1,93 @@
+diff --git "a/\"q\".rs" "b/\"q\".rs"
+deleted file mode 100644
+index e69de29..0000000
+diff --git a/a.rs b/a2.rs
+similarity index 93%
+rename from a.rs
+rename to a2.rs
+index b53ec02..2913402 100644
+--- a/a.rs
++++ b/a2.rs
+@@ -5 +5 @@
+-205
++EDIT
+diff --git a/b.rs b/b2.rs
+similarity index 90%
+rename from b.rs
+rename to b2.rs
+index 785988d..3eca58f 100644
+--- a/b.rs
++++ b/b2.rs
+@@ -3 +3 @@
+-603
++E
+@@ -12 +12 @@
+-612
++E2
+diff --git a/bin.rs b/bin.rs
+index f00c965..b033488 100644
+Binary files a/bin.rs and b/bin.rs differ
+diff --git a/dup.rs b/dup.rs
+new file mode 100644
+index 0000000..f0e013a
+--- /dev/null
++++ b/dup.rs
+@@ -0,0 +1,31 @@
++701
++702
++703
++704
++705
++X
++706
++707
++708
++709
++710
++711
++712
++713
++714
++715
++716
++717
++718
++719
++720
++721
++722
++723
++724
++725
++726
++727
++728
++729
++730
+diff --git a/f.rs b/g.rs
+similarity index 100%
+rename from f.rs
+rename to g.rs
+diff --git a/mode.rs b/mode.rs
+old mode 100644
+new mode 100755
+diff --git a/my file.rs b/my new.rs
+similarity index 97%
+rename from my file.rs
+rename to my new.rs
+index 65065b0..b2cf813 100644
+--- a/my file.rs	
++++ b/my new.rs	
+@@ -5 +4,0 @@
+-305
+diff --git "a/quo\"te.rs" "b/quo\"te2.rs"
+similarity index 100%
+rename from "quo\"te.rs"
+rename to "quo\"te2.rs"
+diff --git a/sub/s.rs b/sub/s.rs
+index 44e01ff..8f2bb8d 100644
+--- a/sub/s.rs
++++ b/sub/s.rs
+@@ -2 +2 @@
+-502
++K
