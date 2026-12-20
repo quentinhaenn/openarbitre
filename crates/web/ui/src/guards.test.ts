@@ -176,6 +176,7 @@ test('render/rules.mjs thresholds equal the spec literals (R-68)', async () => {
   assert.deepEqual([r.ANIM_START_MS, r.ANIM_END_MS, r.LIVE_REGION_MS, r.SCROLL_TOL_PX, r.LAYOUT_TOL_PX], [50, 700, 500, 2, 1])
   assert.deepEqual([r.FONT_FACES, r.MIN_DISTINCT_COLOURS], [10, 5])
   assert.equal(r.LEAF_RULE_ENGRAVED, '0 0 0 1px #D5CDC0, 0 1px 0 1px #FFFFFF')
+  assert.equal(r.BACKGROUND_POLL, '/api/|/favicon')
   assert.deepEqual(r.BODY_BG, { g1: 'rgb(10, 22, 34)', g3: 'rgb(10, 22, 34)', g2: 'rgb(236, 229, 217)' })
   assert.deepEqual([r.FONT_FLOOR_PX, r.GUTTER_FLOOR_PX, r.LEAF_MAX_PX, r.HEADER_MAX_PX, r.TOUCH_H_PX, r.TOUCH_W_PX, r.BAR_ENTRIES, r.BUBBLE_CORNER_PX, r.FOCUS_MIN_PX, r.FRAME_TALL_PX, r.UNKNOWN_VISIBLE_PX, r.PAGE_PAD_MAX_PX, r.FRAME_SHOTS], [13, 12, 860, 160, 44, 72, 5, 80, 2, 1800, 900, 32, 12])
   assert.deepEqual([r.DOM_DEADLINE_MS, r.SETTLE_MS, r.MAX_TABS, r.NOT_YET_MIN_CHARS, r.FIXTURE], [3000, 500, 80, 20, '#/scenarios?sel=fx-d1'])

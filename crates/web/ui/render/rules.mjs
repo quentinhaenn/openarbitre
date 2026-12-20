@@ -26,6 +26,7 @@ export const SETTINGS = '#/settings'
 export const COCKPIT = '#/cockpit'
 
 export const BODY_BG = { g1: 'rgb(10, 22, 34)', g3: 'rgb(10, 22, 34)', g2: 'rgb(236, 229, 217)' } // R-28 (#0A1622, #ECE5D9)
+export const BACKGROUND_POLL = '/api/|/favicon' // R-52: GETs under /api/ are the store's retry polls while the engine is down; the action's own requests are the non-GET fetches and any non-/api resource
 export const LEAF_RULE_ENGRAVED = '0 0 0 1px #D5CDC0, 0 1px 0 1px #FFFFFF' // R-28b: --rule-engraved on a g3 leaf (#D5CDC0 rule, #FFFFFF rule-under)
 export const FONT_FACES = 10 // R-39: faces declared in index.css, all must load
 export const FONT_DEADLINE_MS = 5000 // R-39: deadline for the ten loads
@@ -428,6 +429,7 @@ const PR2 = [
     async run(page) {
       await open(page, FIXTURE + '&l=1')
       await must(page, () => !!document.querySelector('[data-frame]') && !!document.querySelector('[data-inspect]') && !!document.querySelector('[data-status-line]'), undefined, 'need nav Places, [data-list], [data-frame], [data-inspect] and [data-status-line] together')
+      await must(page, () => document.querySelector('[data-status-line]')?.textContent.includes('not answering'), undefined, 'the status line settles on "Local service: not answering" (the store reads "loading" or briefly "live" first)')
       const r = await page.evaluate(() => { const q = (s) => window.__t.rect(document.querySelector(s)); return { nav: q('nav[aria-label="Places"]'), list: q('[data-list]'), frame: q('[data-frame] .leaf') ?? q('[data-frame]'), inspect: q('[data-inspect]'), status: q('[data-status-line]'), text: window.__t.txt(document.querySelector('[data-status-line]')) } })
       const t = LAYOUT_TOL_PX
       for (const k of ['nav', 'list', 'frame', 'inspect', 'status']) r[k] || fail(`missing ${k}`)
@@ -551,7 +553,9 @@ const PR2 = [
       await frameLayer(page, 1, 'navigation back')
       const i1 = await info()
       i1.same || fail('the live region element was replaced between navigations')
-      const count = () => page.evaluate(() => performance.getEntriesByType('resource').length)
+      await page.evaluate(() => { window.__writes = []; const f = window.fetch; window.fetch = (u, i) => { if ((i?.method ?? 'GET').toUpperCase() !== 'GET') window.__writes.push(String(u)); return f(u, i) } })
+      const names = () => page.evaluate((poll) => [...performance.getEntriesByType('resource').filter((e) => !new RegExp(poll).test(e.name)).map((e) => e.name), ...window.__writes], BACKGROUND_POLL)
+      const count = async () => (await names()).length
       const before = await count()
       const sim = async (id, want) => {
         const probe = await page.evaluate(() => { const b = document.querySelector('[aria-label="Fixture controls"] button'); b?.focus(); window.__el = document.activeElement; window.__y = [scrollY, document.querySelector('[data-frame-body]')?.scrollTop]; return !!b })
@@ -567,7 +571,8 @@ const PR2 = [
         await liveIs(page, ANNOUNCE.sent, a)
         await sim('new-ask', ANNOUNCE['new-ask'])
       }
-      eq(await count(), before, 'network requests after the initial load')
+      const after = await names()
+      eq(after.length, before, `network requests after the initial load (${after.slice(before).join(', ')})`)
     } },
 
   { id: 'R-53', // frame header: order, layer bar, sticky
