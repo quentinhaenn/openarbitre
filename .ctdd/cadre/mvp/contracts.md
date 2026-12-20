@@ -57,7 +57,7 @@ Sources: A revision 3.4 `a14819f2` and B revision 2.4 `cb9acab5`, both on `main`
 | Contract | Source of truth | Owner | Consumers | Story | Status | Proof |
 |---|---|---|---|---|---|---|
 | Cycle documents in the store, `cycle_doc_revision` | RA-K1–K3, RA-B4 | A | B, C | S-A4 | defined | S5 step 3 |
-| Repository files at a revision: `repo.files {repo, rev, under}`, `repo.file {repo, rev, path}` (text; committed images as bytes) | K-3; [cross-review-abc.md XR-17](cross-review-abc.md#2-objections) | **B (proposed)** | C | **B.1 (proposed)** | **proposed** | S5 steps 3, 5 |
+| Repository files at a revision: `repo.files {repo, rev, under}`, `repo.file {repo, rev, path}` (text; committed images as bytes) | K-3; [cross-review-abc.md XR-17](cross-review-abc.md#2-objections) | B | C | B.1 | defined by the pilot 2026-12-20; B 2.5 in progress | S5 steps 3, 5 |
 | Knowledge graph actions (`anvil.kg.*`), unchanged | `crates/cli/src/wiring/kg.rs` | existing module, no change in the MVP | C | — | defined | S5 steps 1, 2, 8 |
 | Graph provenance and relation word in `kg.read` | C K-2 | — | C | — | deferred: neighbours by hop, "not exposed yet" | S5-V1 |
 | Diagram display | XR-10 (pilot, 2026-12-19) | C | — | C.6 | defined: PlantUML and Mermaid sources shown labelled; committed image beside its source when one exists; no renderer | S5 step 4 |
@@ -80,6 +80,5 @@ contract task (line_map, fixtures F-*) ──► S-A1 (validated change) ──�
 S-A5 PR 1 (law.status v2, law.check, law.save) ──► C.4 (reader, editor, save)
 S-A3 (blocking view) + B.3 (review_summary) ──► C.2 (Needs you), C.5 (Work)
 B.1 fixtures ──► C.3 (start)          B.3 + S-A6 + merge_verdict rows ──► C.3 wiring
-anvil.kg.* (today) ──► C.6            repo.file* (B.1*) ──► C.6 documents, diagrams    S-A4 ──► C.6 store documents
-* proposed, pilot to decide
+anvil.kg.* (today) ──► C.6            repo.file* (B.1) ──► C.6 documents, diagrams    S-A4 ──► C.6 store documents
 ```

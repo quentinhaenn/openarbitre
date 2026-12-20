@@ -61,7 +61,7 @@ None: read-only. Each item shown carries its revision (commit of the file, store
 |---|---|
 | C | C.6: Knowledge place, search, entry, document reader (tables, anchors, links), diagram sources and committed images, gaps as words, links to rules, decisions and code |
 | A | Cycle documents in the store with their revisions (S-A4), `law.status` per domain |
-| B | Decisions and their rationale sources by PR, when the concept was changed by a reviewed PR; `repo.files`, `repo.file` (proposed, B.1, XR-17) |
+| B | Decisions and their rationale sources by PR, when the concept was changed by a reviewed PR; `repo.files`, `repo.file` (B.1, XR-17) |
 | Knowledge (existing `anvil-memory`) | `anvil.kg.*` actions as they are, no change in the MVP (XR-09); relation words and node provenance deferred (K-2) |
 
 ## Allowed and refused actions
@@ -78,7 +78,7 @@ Allowed: search, open, follow links, view source. Refused: none needed; no write
 ## To measure or arbitrate
 
 - Number of kg nodes in the pilot's store for project `anvil` (before the rehearsal).
-- Owner of `repo.files` and `repo.file` (XR-17, pilot).
+- Settled 2026-12-20: B owns `repo.files` and `repo.file`, in B.1 (XR-17).
 - Settled: labelled sources, no renderer (XR-10); Knowledge read in C.6 on the existing actions (XR-09).
 
 ## Fixtures and tests
