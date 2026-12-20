@@ -3,6 +3,8 @@
 Gen = [
   "fixtures/mvp/store/**",
   "crates/agents/tests/mvp_fault_launcher.rs",
+  "crates/agents/tests/common/mvp_fault_launcher.rs",
   "crates/cli/tests/mvp_store_snapshot.rs",
+  "crates/cli/tests/support/mvp_store_snapshot.rs",
   ".ctdd/stories/ST-202/**",
 ]

@@ -7,7 +7,7 @@ use anvil_agents::launcher::{LaunchSpec, Launcher, SimLauncher};
 use anvil_core::{Author, Change, LocalChange, RecordId, Store, ready};
 use serde_json::Value as Json;
 
-const SNAPSHOT: &str = include_str!("snapshot.json");
+const SNAPSHOT: &str = include_str!("../../../../fixtures/mvp/store/snapshot.json");
 const NOW: u64 = 1_768_485_900_000;
 /// Snapshot keys the loader maps; the rest is `unmapped`, in this order first.
 const MAPPED: [&str; 4] = ["item", "phase", "state", "session"];

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use anvil_agents::launcher::{LaunchError, LaunchSpec, Launcher, ReadError, Resumed, SimLauncher};
 
-#[path = "../../../fixtures/mvp/store/launcher.rs"]
+#[path = "common/mvp_fault_launcher.rs"]
 mod faulty;
 use faulty::{Calls, Fault, FaultyLauncher, ReadKind, SimCrash};
 

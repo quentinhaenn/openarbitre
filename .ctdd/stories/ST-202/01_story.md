@@ -2,9 +2,11 @@
 
 Light cycle, stream A, wave 0. Sheet for the plan review; devil's advocate folded in (see the last section). Documents only at this stage.
 
+Note: Rust code lives under crates/*/tests because the dogfooding check forbids Rust files outside a Cargo package; data stays in fixtures/mvp/store.
+
 ## Qualification
 
-Light: size M (one PR, three tasks); every file is new and `Gen` (`zones.toml`: `fixtures/mvp/store/**`, two new test files); no frozen contract, authorization, presence or executor touched; no `Cargo.toml`, `scripts/` or `.github/` change; no `scripts/full-paths.toml` path edited. The simulator only *wraps* the public `Launcher` trait: `launcher.rs` (Full) is read, never changed. If a task needs an edit to a Full file or to `Cargo.toml`: stop, switch to the full cycle.
+Light: size M (one PR, three tasks); every file is new and `Gen` (`zones.toml`: `fixtures/mvp/store/**`, four new test files); no frozen contract, authorization, presence or executor touched; no `Cargo.toml`, `scripts/` or `.github/` change; no `scripts/full-paths.toml` path edited. The simulator only *wraps* the public `Launcher` trait: `launcher.rs` (Full) is read, never changed. If a task needs an edit to a Full file or to `Cargo.toml`: stop, switch to the full cycle.
 
 ## Need
 
@@ -30,10 +32,10 @@ All new, `Gen`. Layout (fixtures top level as ST-201):
 |---|---|
 | `fixtures/mvp/store/snapshot.json` | profiles `s1`, `s2`, `s4` (table below) |
 | `fixtures/mvp/store/expected.json` | written first: read-back values per profile, `unmapped` lists, fault outcomes |
-| `fixtures/mvp/store/launcher.rs` | `FaultyLauncher`, `Fault`, std + `anvil_agents::launcher` only; used by `agents` and `cli` tests |
-| `fixtures/mvp/store/snapshot.rs` | loader, `plant`, `plant_sim`; `anvil_core`, `serde_json`, `anvil_agents`; `cli` tests only (`anvil-agents` has no sqlite dependency) |
-| `crates/agents/tests/mvp_fault_launcher.rs` | `#[path = "../../../fixtures/mvp/store/launcher.rs"] mod faulty;` + fault tests |
-| `crates/cli/tests/mvp_store_snapshot.rs` | `#[path = "../../../fixtures/mvp/store/snapshot.rs"] mod snapshot;` + read-back tests via `support::agents::Ctx` |
+| `crates/agents/tests/common/mvp_fault_launcher.rs` | `FaultyLauncher`, `Fault`, std + `anvil_agents::launcher` only; used by `agents` and `cli` tests |
+| `crates/cli/tests/support/mvp_store_snapshot.rs` | loader, `plant`, `plant_sim`; `anvil_core`, `serde_json`, `anvil_agents`; `cli` tests only (`anvil-agents` has no sqlite dependency) |
+| `crates/agents/tests/mvp_fault_launcher.rs` | `#[path = "common/mvp_fault_launcher.rs"] mod faulty;` + fault tests |
+| `crates/cli/tests/mvp_store_snapshot.rs` | `#[path = "support/mvp_store_snapshot.rs"] mod snapshot;` + read-back tests via `support::agents::Ctx` |
 
 Existing entry points reused (public only): `Chantier::create(&builtin_full(), by, now)`, its public transitions `submit_with` / `decide_in` (as the unit `Fx::up_to` does) and `Chantier::fields()`; `RecordId`, `LocalChange`, `Change::field`, `Author::System`, `ready` (as `plant_card`); `anvil_agents::key::scoped`; `SimLauncher` (`launch`, `script`, `set_now`, `launched`, `reads`). The unit helpers `Fx::put`/`Fx::session` (`agents_chantier_tests.rs`) and `writes`/`record` (`agents_chantier.rs`) are `pub(super)` in Full-or-omitted files: not used, not edited. Same record shapes, so a unit test can still call `snapshot::plant(&fx.store, ..)`.
 
@@ -82,8 +84,8 @@ Roles and states are the model's: sheet roles `planner`, `story-writer`, `specif
 T-2 and T-3 are independent once T-1 is in (two sessions can run them).
 
 - **T-1 expected.json and snapshot.json (structure first).** Criteria 1, 4, 5. Files: the two JSON files. Reuse: S1/S2/S4 tables. Wrong case: change AT-10's attempt in `s4` to a1 in the snapshot, the T-3 comparison goes red.
-- **T-2 FaultyLauncher.** Criteria 6, 7, 8. Files: `fixtures/mvp/store/launcher.rs`, `crates/agents/tests/mvp_fault_launcher.rs`. Reuse: `SimLauncher::{launched, reads, set_now}`. One test per fault with literal expected calls and listings; one "clean wrapper equals inner"; one two-faults-in-a-queue test (launch error plus late listing, S4-V10); a crash test with `catch_unwind` that checks `crashed()`, the marker payload, and that `calls()` still reads; a `Clone` test: box one clone as `Box<dyn Launcher>`, keep the other, read `calls()` from it. Wrong case: make `LaunchErrStarted` skip the inner call (S4-V10 test red); make `LaunchErrNothing{times: 5}` fire six times, the test asserts call index 6 succeeds.
-- **T-3 snapshot loader, `plant_sim`, completeness.** Criteria 2, 3, 4, 5, 8. Files: `snapshot.rs`, `crates/cli/tests/mvp_store_snapshot.rs`. Reuse: `support::agents::{Ctx, tmp, accept_cards}`, `plant_card`'s write path, `Chantier::create`, `key::scoped`. Tests: read-back per profile (values, `history` length); `plant_sim` lists exactly the live sessions; role/state vocabulary; completeness (every snapshot key planted or `unmapped`; probe `Chantier::fields()` on a fresh record: a key absent from the loader's mapping and from `unmapped` fails with "map it and update expected.json"). Consumer paragraph goes in the PR body. Wrong case: plant AT-10's phase `to_validate`, the `show` assertion goes red; drop `tool_ref` from a planted live session, the `plant_sim` listing test goes red.
+- **T-2 FaultyLauncher.** Criteria 6, 7, 8. Files: `crates/agents/tests/common/mvp_fault_launcher.rs`, `crates/agents/tests/mvp_fault_launcher.rs`. Reuse: `SimLauncher::{launched, reads, set_now}`. One test per fault with literal expected calls and listings; one "clean wrapper equals inner"; one two-faults-in-a-queue test (launch error plus late listing, S4-V10); a crash test with `catch_unwind` that checks `crashed()`, the marker payload, and that `calls()` still reads; a `Clone` test: box one clone as `Box<dyn Launcher>`, keep the other, read `calls()` from it. Wrong case: make `LaunchErrStarted` skip the inner call (S4-V10 test red); make `LaunchErrNothing{times: 5}` fire six times, the test asserts call index 6 succeeds.
+- **T-3 snapshot loader, `plant_sim`, completeness.** Criteria 2, 3, 4, 5, 8. Files: `crates/cli/tests/support/mvp_store_snapshot.rs`, `crates/cli/tests/mvp_store_snapshot.rs`. Reuse: `support::agents::{Ctx, tmp, accept_cards}`, `plant_card`'s write path, `Chantier::create`, `key::scoped`. Tests: read-back per profile (values, `history` length); `plant_sim` lists exactly the live sessions; role/state vocabulary; completeness (every snapshot key planted or `unmapped`; probe `Chantier::fields()` on a fresh record: a key absent from the loader's mapping and from `unmapped` fails with "map it and update expected.json"). Consumer paragraph goes in the PR body. Wrong case: plant AT-10's phase `to_validate`, the `show` assertion goes red; drop `tool_ref` from a planted live session, the `plant_sim` listing test goes red.
 
 Dropped from the first plan: the include-smoke and plant-twice-idempotent tests (hollow: compiling proves the include; no consumer plants twice).
 

@@ -1,5 +1,5 @@
 //! ST-202 T-3: the store snapshot (AT-10/11/12 in the profiles s1, s2, s4) planted by
-//! `fixtures/mvp/store/snapshot.rs`, read back through the real binary and the store.
+//! `support/mvp_store_snapshot.rs`, read back through the real binary and the store.
 mod support;
 
 use std::time::Duration;
@@ -12,7 +12,7 @@ use anvil_sqlite::{Options, SqliteStore};
 use serde_json::Value as Json;
 use support::agents::*;
 
-#[path = "../../../fixtures/mvp/store/snapshot.rs"]
+#[path = "support/mvp_store_snapshot.rs"]
 mod snapshot;
 
 const EXPECTED: &str = include_str!("../../../fixtures/mvp/store/expected.json");
