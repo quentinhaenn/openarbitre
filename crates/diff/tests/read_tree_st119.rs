@@ -97,6 +97,6 @@ fn the_sources_have_no_checkout_on_the_summarize_path() {
     let read = |f: &str| fs::read_to_string(src.join(f)).unwrap();
     assert!(!read("lib.rs").contains("with_checkout"));
     let checkout = read("checkout.rs");
-    assert!(!checkout.contains(r#""cat-file", "blob""#));
+    // ST-206's exact-entry reads use one `cat-file blob` after an `ls-tree`; the summarize path stays on `--batch`.
     assert!(checkout.contains("--batch"));
 }

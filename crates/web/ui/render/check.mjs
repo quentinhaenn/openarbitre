@@ -10,7 +10,7 @@ import { RULES } from './rules.mjs'
 
 const UI = join(dirname(fileURLToPath(import.meta.url)), '..') // crates/web/ui; dist is ../dist (vite outDir)
 const CSP = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.svg': 'image/svg+xml' }
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const NAV_MS = 15000
 const EXIT_MS = 3000
@@ -101,6 +101,13 @@ export const openPage = async (cdp, baseUrl, shotDir) => {
     setTheme: (id) => evaluate((t) => { document.documentElement.dataset.theme = t; localStorage.setItem('theme', t) }, id),
     emulateMedia: (features) => send('Emulation.setEmulatedMedia', { features: Object.entries(features).map(([name, value]) => ({ name, value })) }),
     addInitScript: (source) => send('Page.addScriptToEvaluateOnNewDocument', { source }),
+    async press(key, { shift = false } = {}) {
+      const named = { Tab: ['Tab', 9], Enter: ['Enter', 13], Escape: ['Escape', 27] }[key]
+      const [code, vk] = named ?? [/^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : /^\d$/.test(key) ? `Digit${key}` : key, key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0]
+      const base = { key, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 }
+      await send('Input.dispatchKeyEvent', { type: key === 'Enter' ? 'keyDown' : key.length === 1 ? 'keyDown' : 'rawKeyDown', ...base, ...(key === 'Enter' ? { text: '\r' } : {}) })
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
+    },
     save: (name, png) => writeFileSync(join(shotDir, name), png),
     close: () => cdp.send('Target.closeTarget', { targetId }).catch(() => {}),
   }

@@ -4,10 +4,11 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use crate::facts::{FileProblem, Snapshot};
-use crate::repo::{git, run};
+use crate::reads::ReadError;
+use crate::repo::{git, git_prog, run};
 
 fn text(out: Vec<u8>) -> String {
     String::from_utf8_lossy(&out).into_owned()
@@ -238,4 +239,249 @@ pub fn commit_sha(root: &Path, rev: &str) -> Option<String> {
 /// Whether `sha` is a commit of the repository.
 pub fn has_commit(root: &Path, sha: &str) -> bool {
     rev_ok(sha).is_ok() && run(root, &["cat-file", "-e", &format!("{sha}^{{commit}}")]).is_ok()
+}
+
+/// Largest blob a read returns, in bytes (RG-5).
+pub const MAX_READ: u64 = 1_048_576;
+
+/// Most files `list_files` returns before `list_too_large` (RG-9, RG-50).
+pub const MAX_LIST: usize = 20_000;
+/// Byte cap of one `ls-tree` output: 20 000 entries of a 4 096-byte path and 64 bytes of metadata, rounded up.
+pub const MAX_LS_BYTES: u64 = 100 * 1024 * 1024;
+
+/// Oldest git a B.1 call runs on (RG-54).
+pub const MIN_GIT: (u32, u32, u32) = (2, 45, 0);
+
+/// A regular file entry of a tree (mode 100644 or 100755).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Blob {
+    pub oid: String,
+    pub executable: bool,
+}
+
+/// The git binary a process runs: its absolute path and version (RG-54).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitBinary {
+    pub path: PathBuf,
+    pub version: String,
+}
+
+/// `(major, minor, patch)` of `git version X.Y.Z[...]`; `None` when it does not parse.
+pub fn parse_git_version(out: &str) -> Option<(u32, u32, u32)> {
+    let token = out
+        .trim()
+        .strip_prefix("git version ")?
+        .split_whitespace()
+        .next()?;
+    let mut parts = token.split('.');
+    let mut num = || {
+        let p = parts.next()?;
+        let digits = p.len() - p.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        p[..digits].parse().ok()
+    };
+    Some((num()?, num()?, num()?))
+}
+
+/// Runs `<path> --version` (no cache) and checks the floor `MIN_GIT`.
+pub fn probe_git(path: &Path) -> Result<GitBinary, ReadError> {
+    let shown = path.display();
+    let unsupported = |why: String| ReadError::GitUnsupported(format!("{shown}: {why}"));
+    let out = std::process::Command::new(path)
+        .arg("--version")
+        .output()
+        .map_err(|e| unsupported(format!("cannot run ({e})")))?;
+    let banner = String::from_utf8_lossy(&out.stdout);
+    let banner = banner.trim();
+    match parse_git_version(banner) {
+        Some(v) if out.status.success() && v >= MIN_GIT => Ok(GitBinary {
+            path: path.to_path_buf(),
+            version: banner["git version ".len()..]
+                .split_whitespace()
+                .next()
+                .unwrap_or_default()
+                .into(),
+        }),
+        _ => Err(unsupported(format!(
+            "reports {banner:?}, needs git 2.45.0 or later"
+        ))),
+    }
+}
+
+/// A regular file the shell would run (`execvp` skips the others).
+fn is_executable(p: &Path) -> bool {
+    #[cfg(unix)]
+    let mode_ok = |m: &std::fs::Metadata| {
+        std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0
+    };
+    #[cfg(not(unix))]
+    let mode_ok = |_: &std::fs::Metadata| true;
+    p.metadata().is_ok_and(|m| m.is_file() && mode_ok(&m))
+}
+
+/// The `PATH` git, probed once per process (RG-54).
+pub fn git_binary() -> Result<&'static GitBinary, ReadError> {
+    static PROBE: OnceLock<Result<GitBinary, ReadError>> = OnceLock::new();
+    PROBE
+        .get_or_init(|| {
+            let path = std::env::var_os("PATH")
+                .into_iter()
+                .flat_map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
+                .filter_map(|d| std::path::absolute(d.join("git")).ok())
+                .find(|c| is_executable(c))
+                .ok_or_else(|| ReadError::GitUnsupported("no git on PATH".into()))?;
+            probe_git(&path)
+        })
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+/// One no-network git call, floor checked, run from the probed binary (RG-49, 54).
+fn read_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
+    read_run_capped(root, args, u64::MAX)
+}
+
+/// `read_run` whose stdout is cut at `cap` bytes: more is `ListTooLarge` (the child is killed).
+fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, ReadError> {
+    let bin = git_binary()?;
+    let mut cmd = git_prog(&bin.path, root, &["--no-lazy-fetch", "--literal-pathspecs"]);
+    cmd.args(args)
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| ReadError::Git(format!("cannot run git ({e})")))?;
+    let mut out = Vec::new();
+    let read = child
+        .stdout
+        .take()
+        .map(|o| o.take(cap.saturating_add(1)).read_to_end(&mut out));
+    if out.len() as u64 > cap {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(ReadError::ListTooLarge);
+    }
+    let done = child
+        .wait_with_output()
+        .map_err(|e| ReadError::Git(format!("cannot run git ({e})")))?;
+    if let Some(Err(e)) = read {
+        return Err(ReadError::Git(format!("cannot read git output ({e})")));
+    }
+    if done.status.success() {
+        return Ok(out);
+    }
+    let err = String::from_utf8_lossy(&done.stderr);
+    Err(ReadError::Git(
+        err.lines().next().unwrap_or("git failed").into(),
+    ))
+}
+
+/// RG-1: 40 lowercase hex or a full `refs/{heads,remotes,tags}/` name; nothing else.
+pub fn rev_safe(rev: &str) -> Result<(), ReadError> {
+    let hex = rev.len() == 40 && rev.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    let named = rev.len() <= 200
+        && ["refs/heads/", "refs/remotes/", "refs/tags/"]
+            .iter()
+            .any(|p| rev.starts_with(p))
+        && rev
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'/' | b'-'))
+        && !rev.contains("..")
+        && !rev.ends_with('/')
+        && !rev.split('/').any(str::is_empty);
+    if (hex && rev.bytes().any(|b| b != b'0')) || named {
+        Ok(())
+    } else {
+        Err(ReadError::InvalidRev)
+    }
+}
+
+/// The 40-hex commit `rev` names, read without network (RG-1).
+pub fn resolve_commit(root: &Path, rev: &str) -> Result<String, ReadError> {
+    rev_safe(rev)?;
+    let spec = format!("{rev}^{{commit}}");
+    let out = read_run(root, &["rev-parse", "--verify", "--end-of-options", &spec]);
+    match out {
+        Err(ReadError::GitUnsupported(d)) => Err(ReadError::GitUnsupported(d)),
+        Err(_) => Err(ReadError::InvalidRev),
+        Ok(o) => Ok(text(o).trim().to_string()),
+    }
+}
+
+/// `(mode, oid, path bytes)` of each `ls-tree -z` entry.
+fn ls_tree(root: &Path, args: &[&str]) -> Result<Vec<(String, String, Vec<u8>)>, ReadError> {
+    let mut full = vec!["ls-tree", "-z", "--full-tree"];
+    full.extend(args);
+    Ok(read_run_capped(root, &full, MAX_LS_BYTES)?
+        .split(|b| *b == 0)
+        .filter_map(|e| {
+            let tab = e.iter().position(|b| *b == b'\t')?;
+            let meta = String::from_utf8_lossy(&e[..tab]);
+            let mut m = meta.split(' ');
+            let (mode, _kind, oid) = (m.next()?, m.next()?, m.next()?);
+            Some((mode.into(), oid.into(), e[tab + 1..].to_vec()))
+        })
+        .collect())
+}
+
+fn is_regular(mode: &str) -> bool {
+    matches!(mode, "100644" | "100755")
+}
+
+/// The regular file `path` of the tree of commit `oid`, looked up literally (RG-2, 3).
+pub fn entry_at(root: &Path, oid: &str, path: &str) -> Result<Blob, ReadError> {
+    if path.is_empty() || path.contains('\0') {
+        return Err(ReadError::PathAbsent);
+    }
+    ls_tree(root, &[oid, "--", path])?
+        .into_iter()
+        .find(|(mode, _, p)| p == path.as_bytes() && is_regular(mode))
+        .map(|(mode, oid, _)| Blob {
+            oid,
+            executable: mode == "100755",
+        })
+        .ok_or(ReadError::PathAbsent)
+}
+
+/// The bytes of `blob`: size against `MAX_READ` first, no filter, no textconv, no fetch (RG-4, 5, 49).
+pub fn read_at(root: &Path, blob: &Blob) -> Result<Vec<u8>, ReadError> {
+    let missing = |e| match e {
+        ReadError::Git(_) => ReadError::ObjectNotLocal,
+        other => other,
+    };
+    let size = read_run(root, &["cat-file", "-s", &blob.oid]).map_err(missing)?;
+    if text(size)
+        .trim()
+        .parse::<u64>()
+        .map_err(|_| ReadError::ObjectNotLocal)?
+        > MAX_READ
+    {
+        return Err(ReadError::TooLarge);
+    }
+    read_run(root, &["cat-file", "blob", &blob.oid]).map_err(missing)
+}
+
+/// Every regular file path of the tree of commit `oid`, byte-sorted, UTF-8 only (RG-9).
+pub fn list_files(root: &Path, oid: &str) -> Result<Vec<String>, ReadError> {
+    list_files_under(root, oid, "")
+}
+
+/// `list_files` restricted to the directory `under` (`""` = all); `MAX_LIST` counts the files listed (RG-9).
+pub fn list_files_under(root: &Path, oid: &str, under: &str) -> Result<Vec<String>, ReadError> {
+    let dir = format!("{under}/");
+    let mut args = vec!["-r", oid];
+    if !under.is_empty() {
+        args.extend(["--", &dir]);
+    }
+    let mut files: Vec<String> = ls_tree(root, &args)?
+        .into_iter()
+        .filter(|(mode, ..)| is_regular(mode))
+        .filter_map(|(_, _, p)| String::from_utf8(p).ok())
+        .collect();
+    if files.len() > MAX_LIST {
+        return Err(ReadError::ListTooLarge);
+    }
+    files.sort_unstable();
+    Ok(files)
 }

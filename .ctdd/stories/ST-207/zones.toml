@@ -1,0 +1,23 @@
+# ST-207 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full by omission: crates/diff/src/interpret.rs. Full by scripts/full-paths.toml: crates/diff/src/lib.rs.
+# crates/cli/src/call.rs (Full by earlier story) is NOT touched in wave 1; wave 2 T-13 changes it. Nothing under crates/core/ is touched or listed.
+# interpret_ai.rs is raised explicitly: crates/cli/src/** is Gen from ST-01 and the strictest zone wins.
+Full = [
+  "crates/cli/src/wiring/interpret_ai.rs",
+]
+# New test files only, one by one: a glob would lower existing .rs files (judge: zones_lowered needs ci-change).
+Gen = [
+  "crates/cli/src/wiring/interpret_ai_tests.rs",
+  "crates/cli/tests/ai_adapter.rs",
+  "crates/cli/tests/ai_live.rs",
+  "crates/cli/tests/support/fake_claude.rs",
+  "crates/cli/tests/support/probe_env.rs",
+  "crates/cli/src/wiring/fixtures/interpret/**",
+  "crates/diff/tests/interpret_policy.rs",
+  "crates/diff/tests/interpret_validate.rs",
+  "crates/diff/tests/interpret_record.rs",
+  "crates/diff/tests/interpret_common/mod.rs",
+  "crates/diff/tests/fixtures/interpret/**",
+  "docs/contract/ST-207.md",
+  ".ctdd/stories/ST-207/**",
+]

@@ -337,3 +337,18 @@ test('palette.md carries the edge rule: full edge for frames, hairlines for list
   assert.match(paletteMd, /full edge/i)
   assert.match(paletteMd, /hairlines/i)
 })
+
+// --- M-2 (PR 1 review): the engraved rule's lower line on every theme the shell can wear -------------------------
+test('light, tokyo, dracula and solarized declare their own --rule-under, the theme ground, so --rule-engraved never draws the forge colour on them (M-2, C-AR-2)', () => {
+  for (const id of ['light', 'tokyo', 'dracula', 'solarized']) {
+    const own = declsOf(css, `html[data-theme=${id}]`)
+    assert.ok(own['rule-under'] !== undefined, `${id}: --rule-under is inherited from :root, not declared`)
+    assert.equal(hexOf(own, 'rule-under')?.toUpperCase(), hexOf(own, 'bg')?.toUpperCase(), `${id}: --rule-under is the theme's --bg`)
+  }
+})
+test('g1, g2 and g3 keep their rule-under: forge #08121D, parchment #FFFFFF, leaf #FFFFFF (M-2)', () => {
+  assert.equal(hexOf(treat('g1'), 'rule-under'), '#08121D')
+  assert.equal(hexOf(treat('g3'), 'rule-under'), '#08121D')
+  assert.equal(hexOf(treat('g2'), 'rule-under'), '#FFFFFF')
+  assert.equal(hexOf(leaf(), 'rule-under'), '#FFFFFF')
+})
