@@ -231,7 +231,7 @@ fn generation_ignores_hostile_global_config() {
     );
     let child: BTreeMap<String, String> = text
         .lines()
-        .filter_map(|l| l.strip_prefix("ATLAS_SHA "))
+        .filter_map(|l| l.split_once("ATLAS_SHA ").map(|x| x.1))
         .map(|l| {
             let (k, v) = l.split_once('=').unwrap();
             (k.to_string(), v.to_string())
@@ -585,12 +585,6 @@ fn passed(out: &str) -> usize {
 #[ignore = "ST-201: runs cargo test in a generated head, slow"]
 fn heads_pass_cargo_test_in_a_copy() {
     let (_t, a) = gen_tmp("cargo");
-    let target = std::env::var("CARGO_TARGET_DIR").unwrap_or_else(|_| {
-        std::env::temp_dir()
-            .join("atlas-target")
-            .display()
-            .to_string()
-    });
     for (tag, sha, want) in [("base", &a.b0, 3), ("s1h1", &a.s1.h1, 5)] {
         let copy = Tmp::new(&format!("copy-{tag}"));
         std::fs::create_dir_all(&copy.0).unwrap();
@@ -611,7 +605,7 @@ fn heads_pass_cargo_test_in_a_copy() {
         let out = Command::new("cargo")
             .args(["test", "--offline"])
             .current_dir(&copy.0)
-            .env("CARGO_TARGET_DIR", &target)
+            .env("CARGO_TARGET_DIR", copy.0.join("target"))
             .output()
             .unwrap();
         let text = String::from_utf8_lossy(&out.stdout).to_string();
