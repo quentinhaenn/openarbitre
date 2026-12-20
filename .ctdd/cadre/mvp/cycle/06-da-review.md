@@ -246,3 +246,11 @@ Reference: the pilot's final Codex pass on `main` (`d6efa771`), two points for A
 **Consequence on the breakdown.** `law.save` now reads session states (`lost` comes with S-A2) and grows `rev` (S-A1's convention), so it moves from S-A5 PR 1, which ran beside S-A1, to S-A5 PR 2, which already follows S-A3 and S-A4 PR 2 and edits `agents_chantier.rs`. C's law editor can check drafts after PR 1 and save after PR 2. Stories and sizes unchanged.
 
 **Choice made here:** when the reconciler finds a matching commit but `rev` has moved since the intent (another event in between), it binds nothing and reports the unbound commit for the pilot rather than moving a base under a newer confirmation.
+
+**DA-F08 (Codex review of #493 at `07b691c2`, relayed 2026-12-20; DA-F02 and DA-F03 validated there).** An interrupted intent could race with the next save on the same work item (same key). Applied in RA-G13 and INV-A11:
+- an intent is create-only, never overwritten;
+- `law.save` and the reconciler share one lock per work item (`lease::take` keyed by the work item), taken before the copy lock;
+- a new save settles a pending intent first by the reconciler's rule, then proceeds. Chosen over refusing `save_pending`: the rule exists already, and the pilot has nothing to do;
+- settling is idempotent: a commit already recorded by a `law_saved` entry only deletes the intent, with no second transition and no alert; settling always ends with no intent (an unmatched `rev` leaves the fact `law_save_unbound {commit}`).
+
+Tests added: a second save after the first was interrupted after its commit; an interruption between the transition and the intent's deletion; the reconciler and a save started together.
