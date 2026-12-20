@@ -2,8 +2,7 @@
 //! "Network clients"). Open mode forwards loopback targets and stubs every other one (`200` then
 //! close for CONNECT, `502` for plain HTTP): no name is resolved, no outside socket is opened,
 //! unless `ANVIL_LIVE_NETWORK=1` is set in the test process (hand runs only, ST-212).
-//! Sees only clients that honour the proxy variables: not network isolation of the suite.
-
+//! A proxy, not a network barrier: sees only proxy-honouring traffic, not isolation of the suite.
 //! Network observer, frozen: see `CONTRIBUTING.md` § Network clients.
 
 use std::ffi::OsString;

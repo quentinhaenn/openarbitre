@@ -68,11 +68,13 @@ The light cycle (`docs/decisions/light-cycle.md`) requires size S or M, zones `G
 
 Read on `origin/story/st-207-adapter`: steps 1, 3 and 4 start `Observer::start(Mode::Open)`; steps 0 and 2 start `Mode::Cut`. Steps 3 and 4 are already gated by `ANVIL_LIVE_PAID` (`paid_gate(step)`, value exactly the step number).
 
-Agreed wording (to be adopted by ST-207):
+Wording as implemented by ST-207 (`ai_live.rs`, `live_gate`, PR #521 head `b384760b`):
 
-- Steps 1, 3 and 4 need `ANVIL_LIVE_NETWORK=1` to reach outside. A helper `live_network_gate()` in `ai_live.rs` returns early with a printed reason unless `std::env::var("ANVIL_LIVE_NETWORK") == Ok("1")` (same pattern as `paid_gate`); it only reads, it never sets. Steps 3 and 4 need both gates (`ANVIL_LIVE_NETWORK=1` and `ANVIL_LIVE_PAID=<step>`).
-- Steps 0 and 2 (`Mode::Cut`) stay without outside network and need neither variable for the network.
+- Values are exact: `ANVIL_LIVE_NETWORK=1` (exactly `"1"`) and `ANVIL_LIVE_PAID=<step>` (exactly the step number). The network gate is checked first, then the paid gate; steps 1, 3 and 4 gate before anything is spawned.
+- Skip messages: "step N uses Mode::Open: skipped, set ANVIL_LIVE_NETWORK=1 to let it reach api.anthropic.com" and "step N is PAID: skipped, set ANVIL_LIVE_PAID=N with the pilot's go".
+- Steps 0 and 2 run in `Mode::Cut` with no credential and need neither variable; step 0 was also measured with the OS network denied.
+- `ai_adapter.rs` gates `the_child_reaches_the_observer_for_api_anthropic_com_only` on `ANVIL_LIVE_NETWORK=1` the same way.
 - The live switch is set by the person in the shell for the run; a test cannot enable it for the rest of the suite (no `set_var`, RG-ST212-17). The observer reads it at `Observer::start`, so under it every `Mode::Open` observer of that process forwards outside: a live run is `--ignored <step>` only, never the default suite.
 - Merge order: ST-212 first is preferred, ST-207 may land first. If ST-207 lands first, its steps work with the old observer (it always forwards) and the gate is harmless; once ST-212 lands they keep working only with the variable set (without it the stub answers `200` then closes and `claude` reports a connection error). If ST-212 lands first, steps 1, 3 and 4 get the stub until ST-207's gate is in place and the variable is set: they fail loudly and spend nothing, since steps 3 and 4 also need `ANVIL_LIVE_PAID`.
-- The proxy observer proves which hosts the binary tries; it cuts nothing for a client that ignores the proxy. Steps 1, 3 and 4 do not claim network isolation of the suite.
+- The Observer is a proxy: it sees only traffic that honours the proxy variables and is not a network barrier. It proves which hosts the binary tries and cuts nothing for a client that ignores the proxy; neither ST-207 nor ST-212 presents it as proof of the whole suite's isolation.
 
