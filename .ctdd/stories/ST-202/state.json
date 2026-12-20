@@ -3,7 +3,7 @@
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP execution.md K0.4; scenarios S1, S2, S4; breakdown S-A1, S-A2",
   "cycle": "light",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -32,10 +32,11 @@
       "file": ".ctdd/stories/ST-202/06_skeleton.md"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done"
     },
     "8_review": {
-      "status": "pending"
+      "status": "done",
+      "file": ".ctdd/stories/ST-202/07_review.md"
     }
   },
   "plan": {
