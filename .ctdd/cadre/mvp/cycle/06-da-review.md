@@ -194,3 +194,22 @@ Reference: `.ctdd/cadre/mvp/cross-review-abc.md`, `contracts.md` and `scenarios/
 - `law.save` writes the file and does not commit; the branch's next commit carries it. A commit by Anvil inside a worktree where an agent may be working would race with that agent's index.
 - Before S-A6, a cited decision id is stored unchecked; S-A1 checks only the PR and the line range.
 - S-A5 stays L, its PR 1 heavier by three tasks (T-10..T-12).
+
+## XR-19 (revision 3.4 at `a14819f2`, merged)
+
+Reference: row XR-19 of `.ctdd/cadre/mvp/cross-review-abc.md` on PR #487 (`3c5cc580`), raised by C at `03ea9aeb`; sent by the general orchestrator on 2026-12-20 as approved by the pilot that day. The reference itself lists it as an action for the pilot ("send XR-19 to A"), not as approved: the approval is the orchestrator's relay.
+
+**The contradiction holds** in A's text: 04 §6 gave `rejection_outstanding` to the pilot with actions only at `to_validate` or after validation, and RA-W2 ranked it above `working`. After S4 step 4 (resume citing the rejection), the rejection stays outstanding until a human verdict (RB-L6), so the item sat under *Yours* with no allowed action while the coder worked on that correction.
+
+| Change | Where |
+|---|---|
+| A rejection cited (RA-T8) by the event that opened the current attempt is *under correction* while the phase is `in_progress` with a live session or an owed launch: skipped in the ranking (usually `working` leads, owned by the session), kept in `detail`, still refused by the merge gate | RA-W2 |
+| It leads again, owned by the pilot, at `to_validate`, when the attempt has no live session (`session_lost`, `no_live_session`) or when the item ends; an uncited rejection keeps its rank; matched on the rejected decision id from `outstanding_rejections(pr)` | RA-W2 |
+| New row "Agent correcting a rejection the pilot cited"; the rejection row gains actions for `in_progress` (stop then resume, declare ended then resume, all with `cites`) and B's re-review as another action | 04 §6, §5.2 |
+| Tests: S4 steps 4 and 7, the lost session, an uncited second rejection; in S-A6 (it adds the condition), T-5 | RA-W2, S-A6 |
+
+Stories, order and sizes unchanged. Nothing changes for B.
+
+**Remarks** (no disagreement):
+- An owed launch counts as "running": if that launch is refused, `launch_refused` leads, not the rejection, since the pilot's next move is on the launch.
+- S4 step 3 (session lost, rejection from step 1 not yet cited) shows `session_lost`. By RA-W2 the leading condition there is `rejection_outstanding`, with `session_lost` in `detail` and "declare ended" among its actions: the pilot sees both. C may want to align the wording of that step.
