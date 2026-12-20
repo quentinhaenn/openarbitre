@@ -84,11 +84,14 @@ fn commit(dir: &Path) -> String {
 
 /// A repository with one commit holding `files`; `(root, commit)`.
 fn repo(tag: &str, files: &[(&str, &[u8])]) -> (PathBuf, String) {
+    // Index entries, not working-tree files: names that differ by case must not collide on a case-insensitive disk.
     let d = init(tag);
     for (p, b) in files {
-        put(&d, p, b);
+        let oid = blob(&d, b);
+        add_entry(&d, "100644", &oid, p.as_bytes());
     }
-    let sha = commit(&d);
+    git(&d, &["commit", "-q", "--allow-empty", "-m", "c"]);
+    let sha = git(&d, &["rev-parse", "HEAD"]);
     (d, sha)
 }
 
@@ -256,7 +259,10 @@ fn st206_read_file_refuses_unresolvable_revs_with_invalid_rev() {
 
 #[test]
 fn st206_entry_at_finds_only_regular_files_by_literal_path() {
-    let (d, first) = repo("entries", &[("AGENTS.md", b"a"), ("crates/x.rs", b"x")]);
+    let d = init("entries");
+    put(&d, "AGENTS.md", b"a");
+    put(&d, "crates/x.rs", b"x");
+    let first = commit(&d);
     std::os::unix::fs::symlink("AGENTS.md", d.join("link")).unwrap();
     fs::set_permissions(d.join("AGENTS.md"), fs::Permissions::from_mode(0o755)).unwrap();
     git(&d, &["add", "-A"]);

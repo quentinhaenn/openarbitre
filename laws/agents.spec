@@ -37,6 +37,9 @@
 \obligation refuse_and_unchanged \min_activations 10
 \checks rust:anvil-agents::tests::card::a_launch_for_a_role_without_a_card_is_refused_no_role_card
 \checks rust:anvil::tests::agents_session::a_role_without_a_card_is_refused_before_anything_and_leaves_nothing_behind
+\checks rust:atlas::tests::expiry::first_open_refused
+\checks rust:atlas::tests::expiry::next_page_refused_after_noon
+\checks rust:atlas::tests::expiry::refusal_names_link_expired
 \rule REF-02 \hash f0a79e5a5fb0d7d7e11b973fa4c3843e66ad78a0cbf448d8277aac92152ace43
 \canonical \refusal REF-02 \when \not card_accepted(card_gate.project, card_gate.role) \reject \with permissions_not_accepted
 \resolve card_accepted rust:anvil-agents::card::card_accepted exact
