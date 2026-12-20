@@ -1,14 +1,21 @@
+//! Local proxy that records every connection attempt of the processes under test (CONTRIBUTING.md,
+//! "Network clients"). Open mode forwards loopback targets and stubs every other one (`200` then
+//! close for CONNECT, `502` for plain HTTP): no name is resolved, no outside socket is opened,
+//! unless `ANVIL_LIVE_NETWORK=1` is set in the test process (hand runs only, ST-212).
+//! Sees only clients that honour the proxy variables: not network isolation of the suite.
+
 //! Network observer, frozen: see `CONTRIBUTING.md` § Network clients.
 
 use std::ffi::OsString;
-use std::io::{BufRead, BufReader, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// Forward every connection.
+    /// Record every attempt; forward loopback targets, stub the others (live switch: `ANVIL_LIVE_NETWORK=1`).
     Open,
     /// Refuse every connection.
     Cut,
@@ -35,11 +42,12 @@ impl Observer {
         let addr = listener.local_addr().expect("proxy addr");
         let seen = Seen::default();
         let shared = seen.clone();
+        let live = std::env::var("ANVIL_LIVE_NETWORK").as_deref() == Ok("1");
         // ponytail: the accept thread lives until the test process exits.
         thread::spawn(move || {
             for conn in listener.incoming().flatten() {
                 let seen = shared.clone();
-                thread::spawn(move || serve(conn, mode, &seen));
+                thread::spawn(move || serve(conn, mode, live, &seen));
             }
         });
         Observer { addr, seen }
@@ -63,8 +71,8 @@ impl Observer {
     }
 }
 
-/// Reads the request head, records its target, then refuses (cut) or tunnels (open).
-fn serve(conn: TcpStream, mode: Mode, seen: &Mutex<Vec<Attempt>>) {
+/// Reads the request head, records its target, then refuses (cut), tunnels loopback or stubs (open).
+fn serve(conn: TcpStream, mode: Mode, live: bool, seen: &Mutex<Vec<Attempt>>) {
     let mut reader = BufReader::new(conn);
     let mut head = String::new();
     let _ = reader.read_line(&mut head);
@@ -77,7 +85,15 @@ fn serve(conn: TcpStream, mode: Mode, seen: &Mutex<Vec<Attempt>>) {
         return;
     }
     while matches!(reader.read_line(&mut head), Ok(n) if n > 0) && !head.ends_with("\r\n\r\n") {}
-    let Ok(mut up) = TcpStream::connect((attempt.host.as_str(), attempt.port)) else {
+    let local = loopback_addr(&attempt.host);
+    if local.is_none() && !live {
+        return stub(reader.into_inner(), connect);
+    }
+    let up = match local {
+        Some(ip) => TcpStream::connect(SocketAddr::new(ip, attempt.port)),
+        None => TcpStream::connect((attempt.host.as_str(), attempt.port)),
+    };
+    let Ok(mut up) = up else {
         return;
     };
     let early = reader.buffer().to_vec();
@@ -90,6 +106,31 @@ fn serve(conn: TcpStream, mode: Mode, seen: &Mutex<Vec<Attempt>>) {
     if sent.and_then(|()| up.write_all(&early)).is_ok() {
         pipe(&down, &up);
     }
+}
+
+/// Loopback address decided from the literal host (`localhost` or a loopback IP); never resolves.
+fn loopback_addr(host: &str) -> Option<IpAddr> {
+    if host.eq_ignore_ascii_case("localhost") {
+        return Some(Ipv4Addr::LOCALHOST.into());
+    }
+    let ip = host.parse::<IpAddr>().ok()?.to_canonical();
+    ip.is_loopback().then_some(ip)
+}
+
+/// Stub reply (headers already drained), write shutdown, discard input until EOF or ~100 ms.
+fn stub(mut down: TcpStream, connect: bool) {
+    let reply: &[u8] = if connect {
+        b"HTTP/1.1 200 Connection Established\r\n\r\n"
+    } else {
+        b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    };
+    if down.write_all(reply).is_err() {
+        return;
+    }
+    let _ = down.shutdown(Shutdown::Write);
+    let _ = down.set_read_timeout(Some(Duration::from_millis(100)));
+    let mut sink = [0u8; 512];
+    while matches!(down.read(&mut sink), Ok(n) if n > 0) {}
 }
 
 /// `(is CONNECT, target)` of a request line: `CONNECT host:port` or an absolute `http://` URI.
