@@ -1,0 +1,105 @@
+{
+  "feature": "ST-213 \u2014 law.check and law.save wiring and the S1 demonstration (MVP C.4b)",
+  "started_at": "2026-12-21T00:00:00+00:00",
+  "source": "Split out of ST-205 (PR 5, PR 6, T-23..T-25) by the pilot on 2026-12-21; specs in ST-205/02_specs.md (LW-90..LW-94 moved here)",
+  "cycle": "full",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-213/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-213/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-213/03_archi.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-213/04_plan.md",
+      "zones": ".ctdd/stories/ST-213/zones.toml"
+    },
+    "5_devil_advocate": {
+      "status": "todo",
+      "note": "independent pass to follow; no self-DA"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  },
+  "plan": {
+    "effort": "L; about 15 agent-sessions (S 1, M 2): PR 1 about 7 (T-1 1, T-2 2, T-3 2, T-4 2), PR 2 about 8 (T-5 2, T-6 2, T-7 2, T-8 2), reserve 3 for rework after the answers to Q-7, Q-8, Q-9; plus about half a pilot day (demonstration and the pilot-write go). ST-205's first plan said about 3 (PR 5 1, PR 6 2): it counted only the green step",
+    "delivery": "Two PRs: 1 story/st-213-wire-check (waits S-A5 PR 1), 2 story/st-213-wire-save (waits S-A5 PR 2; the S1 demonstration and close-out). Start after ST-205 PR 4 merged. Consumes ST-214 when it lands. Local checks: npm test, npm run budget, tsc, npm run build, npm run render, cargo nextest ui_inputs",
+    "watch": "Stops: law.save pilot write (border review then the pilot's go), any contract difference (stop 3), the pilot demonstration T-8. Questions for A: L-7, Q-7, Q-8, Q-9. The unknown-outcome path reads Not confirmed until ST-214 lands."
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "Contract diff and measurements (was part of ST-205 T-23): sample vs contract, Q-7, Q-8, Q-4, check URL size; stop 3 on a difference",
+      "pr": 1,
+      "wave": 3,
+      "size": "S",
+      "waits": "S-A5 PR 1"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "Red tests, golden samples and checkInput for status v2 and law.check",
+      "pr": 1,
+      "wave": 3,
+      "size": "M"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "Green: lawFacts v2, lawEnginePort.check, CHECK_URL_MAX, engine port choice",
+      "pr": 1,
+      "wave": 3,
+      "size": "M"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "PR 1 checks and independent border review (contract row, S1 step 3)",
+      "pr": 1,
+      "wave": 3,
+      "size": "M"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Red tests, samples and saveInput for law.save (was ST-205 T-24); first step: diff the samples, stop 3",
+      "pr": 2,
+      "wave": 3,
+      "size": "M",
+      "waits": "S-A5 PR 2"
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "Green: law.save through runInWindow, unknown-outcome adapter (LW-95, consumer of ST-214)",
+      "pr": 2,
+      "wave": 3,
+      "size": "M"
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "PR 2 checks, independent border review of law.save, pilot go (pilot write)",
+      "pr": 2,
+      "wave": 3,
+      "size": "M"
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "S1 demonstration with the pilot and close-out (was ST-205 T-25)",
+      "pr": 2,
+      "wave": 3,
+      "size": "M",
+      "waits": "S-A5 PR 1 and PR 2 merged; PR 1 merged"
+    }
+  }
+}

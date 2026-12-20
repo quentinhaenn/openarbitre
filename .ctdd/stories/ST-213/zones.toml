@@ -1,0 +1,17 @@
+# ST-213 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# UI only. No .rs file, no crates/core or crates/plan, no docs/contract, no scripts/, no .github/.
+# NOT listed on purpose (Full by omission): crates/web/ui/src/store.tsx (ST-214), presence.ts, api.ts, any serve/ file.
+# The engine side of law.check and law.save is A's (S-A5); the Rust test ui_inputs_tests.rs is run, not edited.
+Gen = [
+  "crates/web/ui/src/lawEnginePort.ts",
+  "crates/web/ui/src/lawFacts.ts",
+  "crates/web/ui/src/lawFacts.test.ts",
+  "crates/web/ui/src/lawChecks.ts",
+  "crates/web/ui/src/lawChecks.test.ts",
+  "crates/web/ui/src/lawSource.tsx",
+  "crates/web/ui/src/inputs.cases.ts",
+  "crates/web/ui/ui-inputs.json",
+  "crates/web/ui/src/guards.test.ts",
+  ".ctdd/stories/ST-213/**",
+  ".ctdd/stories/ST-205/**",
+]
