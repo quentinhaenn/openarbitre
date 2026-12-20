@@ -50,11 +50,17 @@ Estimate 2 500-3 500 changed lines over about 12 modules and 3 Full files: one P
 
 Interpretation, adapter, grouping, correspondence, report store (`CURRENT/<pr>`, superseded marker), review log, verdicts, gate changes (B.2, B.3). Reference execution (`executed` qualification, test or law runs: S-A5, B.2). Guarantee results (RB-G1: P-12). Symbols beyond Rust. No new dependency. Freezing or amending `CANON` (ST-199 owns it; A1 is signed; B.1 consumes `canon-2`, RG-47).
 
+## Provides
+
+`CANON_ARGS` (`crates/diff/src/blocks.rs`) reaches `main` with **ST-206 PR 2** (T-8), merge order 2: ST-208 PR 2 starts after that merge, not after PR 1.
+
 ## Dependencies
 
 K0.1 and K0.2 merged on `main` (graph row B.1). T-1 needs the F-476 pin tags and heads; T-8 needs `LineMap` and the **amended** `CANON` (`canon-2`, Amendment A1 of ST-199, signed 2026-12-20, on `main` once #500 merges: RG-47). PR 1 needs neither and may start before K0 only with P-11 signed; PR 2 waits; the orchestrator never copies their files.
 
 ## Open questions for the pilot (P-1..P-12, table with stops in `02_specs.md`)
+
+**Pilot validation 2026-12-20: P-1..P-5, P-7..P-10, P-12 accepted; P-10 authorization granted; P-11 still pending.** Remaining stops: the contract signatures (P-5 report contract v1 amendments at the T-1 publish and T-7, and the other sign-off rows) and one green real-git-2.45.0 run before PR 2 merges. `requested_ref`: no v1 consumer exists in code (RG-57). Git 2.45.0 is built from a verified official archive, no system install (RG-56).
 
 1. **No action serves the comparison or report** (P-1): recommend `diff.report {pr, head, base?, base_ref?}`, add-only read, deterministic profile.
 2. **Refusal id** (P-2): amend RB-X5 `not_declared` to the existing `repo_not_declared`.
