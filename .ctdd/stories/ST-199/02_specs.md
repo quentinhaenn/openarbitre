@@ -243,6 +243,8 @@ Parse once, carry many (O-5): a gate carries every anchor of a submission, B car
 3. Consumer duty recorded for A, not a scope change: S-A1 shows that adopting the command removes no file from the zone checks (pure Gen-to-Full rename, no hunk) and does not replace the command of `added_lines` mechanically (RG-14, duty 5; contract entry RG-13).
 4. T-6 stays a hard stop for the pilot's signature before merge.
 
+5. Amendment (RG-2 wording): any line starting `@@` inside a section is a hunk line, so a malformed one such as `@@@ -1 -1 +1 @@@` is `BadHunk` (it is never read as a header).
+
 ## Second-review folds (R-1..R-5)
 
 R-1 binary section is gone (RG-2.b, RG-7, RG-8, matrix 7d); R-2 the anchor path is the old path (glossary, duty 2, RG-13, RG-8 example, matrix 7g); R-3 quoted `diff --git` fallback (RG-2.a, matrix 7h); R-4 full real copy text, abridged literal marked (RG-8, test g); R-5 distinct base contents and a quoted rename in `renames.patch` (RG-12). Numbering unchanged; sub-rules added. See `05_da_review.md`, "Disposition 2".

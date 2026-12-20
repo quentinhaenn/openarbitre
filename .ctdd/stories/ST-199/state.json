@@ -1,5 +1,5 @@
 {
-  "feature": "ST-199 \u2014 LineMap: carry a base-side anchor across a base move, plus fixture F-AB04 (K0.1)",
+  "feature": "ST-199 — LineMap: carry a base-side anchor across a base move, plus fixture F-AB04 (K0.1)",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": ".ctdd/cadre/mvp/execution.md wave 0, unit K0.1; cross-review-ab.md DA-AB01",
   "cycle": "full",
@@ -63,14 +63,18 @@
       "pr": 1
     },
     "T-4": {
-      "status": "todo",
-      "note": "docs/contract/ST-199.md (canonical command) and doc of LineMap; no test edit",
-      "pr": 1
+      "status": "done",
+      "note": "docs/contract/ST-199.md, LineMap doc, ponytail comments, RG-2 amendment done",
+      "pr": 1,
+      "at": "2026-12-20T15:00:00+00:00",
+      "started": "2026-12-20T14:00:00+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "local checks and wrong cases tried",
-      "pr": 1
+      "status": "done",
+      "note": "five checks green; six wrong cases each turned a test red",
+      "pr": 1,
+      "at": "2026-12-20T15:00:00+00:00",
+      "started": "2026-12-20T14:00:00+00:00"
     },
     "T-6": {
       "status": "todo",

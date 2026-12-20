@@ -29,7 +29,16 @@ pub enum LineMapError {
     Overflow,
 }
 
-/// Sections of one parsed diff.
+/// Sections of one parsed diff (git format, `-U0`): parse once, carry many anchors.
+///
+/// ```text
+/// let map = LineMap::parse(&diff)?;          // diff made by CANON
+/// map.carry("src/f.rs", Anchor::Range { start: 794, end: 794 })?
+/// // -> Mapped(moved anchor) | Unmapped; Err is never "unchanged"
+/// ```
+///
+/// The anchor path is the base (old) path; a rename or a binary change gives `Unmapped`.
+/// Command, caller duties and rules: `docs/contract/ST-199.md`.
 #[derive(Debug, Clone)]
 pub struct LineMap {
     sections: Vec<Section>,
@@ -186,6 +195,7 @@ fn span(s: &str) -> Option<(u32, u32)> {
 fn hunk(l: &str) -> Option<Hunk> {
     let mut it = l.strip_prefix("@@ -")?.splitn(3, ' ');
     let (a, b) = span(it.next()?)?;
+    // ponytail: `+C` syntax-checked only; ceiling: an inconsistent `+C`; upgrade: check it against the running delta.
     let (_, d) = span(it.next()?.strip_prefix('+')?)?;
     let tail = it.next()?;
     if tail != "@@" && !tail.starts_with("@@ ") {
@@ -248,6 +258,7 @@ impl LineMap {
                 }
                 return Err(LineMapError::BadHeader { line });
             };
+            // ponytail: hunk body lines are not checked; ceiling: a short body; upgrade: count `-`/`+` lines.
             if l.starts_with("@@") {
                 let h = hunk(l).ok_or(LineMapError::BadHunk { line })?;
                 if let Some(p) = b.hunks.last() {
