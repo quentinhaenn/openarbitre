@@ -57,9 +57,11 @@
       "pr": 1
     },
     "T-1": {
-      "status": "todo",
-      "note": "case keys and distinct counting (#482 reuse), Full Z1 | skeleton: Case/case/when stubs, red tests in ctdd tests/{rt,rt_off,verdict}.rs",
-      "pr": 1
+      "status": "done",
+      "note": "case keys, distinct counting, malformed hit records; wrong case: counting lines reads 10 not 1. rt test when_returns_the_guard has a wrong line order (reported)",
+      "pr": 1,
+      "at": "2026-12-20T23:22:12Z",
+      "started": "2026-12-20T23:22:12Z"
     },
     "T-2": {
       "status": "todo",
