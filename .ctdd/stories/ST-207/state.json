@@ -54,24 +54,24 @@
    "started": "2026-12-20T20:59:21+00:00"
   },
   "T-2": {
-   "status": "in_progress",
-   "note": "red tests written (interpret_policy.rs), coder pending",
+   "status": "done",
+   "note": "request builder and data policy green (17 interpret_policy tests)",
    "pr": 1,
-   "at": "2026-12-20T20:59:21+00:00",
+   "at": "2026-12-20T21:04:08+00:00",
    "started": "2026-12-20T20:59:21+00:00"
   },
   "T-3": {
-   "status": "in_progress",
-   "note": "red tests written (interpret_validate.rs), coder pending",
+   "status": "done",
+   "note": "validator V1-V12 and floor green (interpret_validate)",
    "pr": 1,
-   "at": "2026-12-20T20:59:21+00:00",
+   "at": "2026-12-20T21:04:08+00:00",
    "started": "2026-12-20T20:59:21+00:00"
   },
   "T-4": {
-   "status": "in_progress",
-   "note": "red tests written (interpret_record.rs), coder pending",
+   "status": "done",
+   "note": "run record, outcome mapping, failure_error green (interpret_record)",
    "pr": 1,
-   "at": "2026-12-20T20:59:21+00:00",
+   "at": "2026-12-20T21:04:08+00:00",
    "started": "2026-12-20T20:59:21+00:00"
   },
   "T-5": {
