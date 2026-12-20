@@ -1,13 +1,210 @@
 {
-  "feature": "ST-205 — CodeMirror 6 measurement spike (C.4 T-0)",
+  "feature": "ST-205 \u2014 Laws, reader, editor and Bench (MVP C.4)",
   "started_at": "2026-12-20T00:00:00+00:00",
-  "source": "execution.md wave 0, pilot authorization 2026-12-20",
-  "cycle": "spike",
-  "current_phase": 1,
+  "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.4; waves 2 (fixtures, PR 1 to 4) and 3 (wiring, PR 5 and 6); T-0 spike merged",
+  "cycle": "full",
+  "current_phase": 6,
   "phases": {
-    "1_story": {"status": "done", "file": ".ctdd/stories/ST-205/spike-codemirror.md", "note": "measures only; report and draft amendment, nothing else merged"}
+    "0_spike": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-205/spike-codemirror.md",
+      "note": "T-0 done; amendment validated by the pilot 2026-12-20, applied by T-1"
+    },
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-205/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-205/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-205/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-205/04_plan.md",
+      "zones": ".ctdd/stories/ST-205/zones.toml"
+    },
+    "5_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-205/05_da_review.md"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  },
+  "plan": {
+    "effort": "L; about 21 agent-sessions (PR 1 about 4, PR 2 about 4, PR 3 about 4, PR 4 about 6, PR 5 about 1, PR 6 about 2 plus the demonstration with the pilot); human estimate 5 to 6 days divided by 3",
+    "delivery": "Six PRs: 1 story/st-205-amend-model (amendment, pins, pure model, fixture), 2 story/st-205-editor (src/lawEditor, Host, byte budget), 3 story/st-205-laws-read (place, frame, Reading, Bench, Proof, read-only editor), 4 story/st-205-laws-edit (draft lifecycle, check, save and conflict on the fixture port, Frame.tsx fix), 5 story/st-205-wire-check (waits S-A5 PR 1), 6 story/st-205-wire-save (waits S-A5 PR 2). PR 1 to 4 are wave 2 and need nothing from A or B. Local checks only: npm test, tsc, npm run build, npm run render.",
+    "watch": "Byte budget 135000 gzip with about 9 kB of headroom over the spike floor (measured at T-9, stop 2 above); T-1 stops if npm install-scripts ls lists any script; wiring T-23..T-25 wait on S-A5 PR 1 and PR 2 (critical path) and each first step diffs the merged sample against the contract (stop 3); Frame.tsx, route.ts, shell.tsx, rules.mjs, check.mjs shared with ST-210, ST-211, ST-204; the pilot-write surface (law.save) gets an independent border review; eighteen arbitrations L-1..L-18 and six open questions Q-1..Q-6 to the pilot with the plan batch"
   },
   "tasks": {
-    "T-0": {"status": "done", "note": "report and draft amendment written; amendment to_validate by the pilot before C.4 T-1", "at": "2026-12-20T00:00:00+00:00"}
+    "T-0": {
+      "status": "done",
+      "note": "CodeMirror spike merged: report and draft amendment; amendment validated by the pilot 2026-12-20",
+      "at": "2026-12-20T00:00:00+00:00"
+    },
+    "T-1": {
+      "status": "todo",
+      "note": "Amendment, exact pins, install-scripts check (stop if any script), one copy of state; lead",
+      "pr": 1,
+      "wave": 2
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "Red tests PR 1 (pure): LW-01..04, 06, 10..16, 20..27, 30..38, 40..44, 50..53, guards",
+      "pr": 1,
+      "wave": 2
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "Skeleton PR 1: pure module stubs, F-LAW data and fixture port",
+      "pr": 1,
+      "wave": 2
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "Green A (Haiku): lawMode, lawPlace, bench",
+      "pr": 1,
+      "wave": 2
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Green B (Sonnet): draft, lawChecks, lawVerdicts, lawStore, lawFacts",
+      "pr": 1,
+      "wave": 2
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "PR 1 checks, review, evidence",
+      "pr": 1,
+      "wave": 2
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "Red tests PR 2: language equality, lint glue, snapshot, canMount, theme guard, byte budget",
+      "pr": 2,
+      "wave": 2
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "Skeleton PR 2: lawEditor stubs and Host",
+      "pr": 2,
+      "wave": 2
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "Green: language, theme, lint glue, snapshot, editor entry, Host; first byte measure (stop above 135000)",
+      "pr": 2,
+      "wave": 2
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "Conflict view (MergeView) and second measure",
+      "pr": 2,
+      "wave": 2
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "PR 2 checks, measured chunk size, CHUNK_MEASURED, review",
+      "pr": 2,
+      "wave": 2
+    },
+    "T-12": {
+      "status": "todo",
+      "note": "Red render rules and guards PR 3: editor render rules, place, frame layers, runner delay and type",
+      "pr": 3,
+      "wave": 2,
+      "waits": "ST-210 PR 2 (fx) or lead's one-line widening"
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "Skeleton PR 3: route fx widening, screens and lawSource stubs, probe",
+      "pr": 3,
+      "wave": 2
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "Place, list, frame, layers 1 to 3",
+      "pr": 3,
+      "wave": 2
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "Layer 4 read-only editor in the frame, show in source",
+      "pr": 3,
+      "wave": 2
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "PR 3 render green, evidence, review",
+      "pr": 3,
+      "wave": 2
+    },
+    "T-17": {
+      "status": "todo",
+      "note": "Red render rules and frame tests PR 4: toolbar, check, save, conflict, round trip, head change",
+      "pr": 4,
+      "wave": 2
+    },
+    "T-18": {
+      "status": "todo",
+      "note": "Skeleton PR 4",
+      "pr": 4,
+      "wave": 2
+    },
+    "T-19": {
+      "status": "todo",
+      "note": "Edit mode, toolbar, check, diagnostics panel, discard, leave, persistence",
+      "pr": 4,
+      "wave": 2
+    },
+    "T-20": {
+      "status": "todo",
+      "note": "Save region, receipt, stale list, conflict view on the fixture port",
+      "pr": 4,
+      "wave": 2
+    },
+    "T-21": {
+      "status": "todo",
+      "note": "Frame.tsx focus key and settle gate, round trip, rail mark",
+      "pr": 4,
+      "wave": 2
+    },
+    "T-22": {
+      "status": "todo",
+      "note": "PR 4 render green, round-trip evidence, independent read of the pilot-write surface, review",
+      "pr": 4,
+      "wave": 2
+    },
+    "T-23": {
+      "status": "todo",
+      "note": "Bind law.status v2 and law.check (first step: diff the sample, stop 3 on a difference)",
+      "pr": 5,
+      "wave": 3,
+      "waits": "S-A5 PR 1"
+    },
+    "T-24": {
+      "status": "todo",
+      "note": "Bind law.save (first step: diff the samples, stop 3 on a difference; border review of law.save)",
+      "pr": 6,
+      "wave": 3,
+      "waits": "S-A5 PR 2"
+    },
+    "T-25": {
+      "status": "todo",
+      "note": "S1 demonstration with the pilot (steps 3, 7, V2, V3, V13) and close-out",
+      "pr": 6,
+      "wave": 3,
+      "waits": "S-A5 PR 1 and PR 2 merged; PR 5 merged"
+    }
   }
 }
