@@ -1,11 +1,11 @@
 diff --git "a/\"q\".rs" "b/\"q\".rs"
 deleted file mode 100644
-index e69de29..0000000
+index e69de29bb2d1d6434b8b29ae775ad8c2e48c5391..0000000000000000000000000000000000000000
 diff --git a/a.rs b/a2.rs
 similarity index 93%
 rename from a.rs
 rename to a2.rs
-index b53ec02..2913402 100644
+index b53ec02be89a22f80f329dbd79b4b033cabba9f8..29134028ba2c0b5586de994fa345507d0007df8d 100644
 --- a/a.rs
 +++ b/a2.rs
 @@ -5 +5 @@
@@ -15,7 +15,7 @@ diff --git a/b.rs b/b2.rs
 similarity index 90%
 rename from b.rs
 rename to b2.rs
-index 785988d..3eca58f 100644
+index 785988df6d7e9bdd414c73b0a74c28d7f1e9128a..3eca58f7e6bc81efdf8c6f51d9e68ae9124f6246 100644
 --- a/b.rs
 +++ b/b2.rs
 @@ -3 +3 @@
@@ -25,11 +25,11 @@ index 785988d..3eca58f 100644
 -612
 +E2
 diff --git a/bin.rs b/bin.rs
-index f00c965..b033488 100644
+index f00c965d8307308469e537302baa73048488f162..ae2fb5139dcb911617a742e2255a969c5959f6c9 100644
 Binary files a/bin.rs and b/bin.rs differ
 diff --git a/dup.rs b/dup.rs
 new file mode 100644
-index 0000000..f0e013a
+index 0000000000000000000000000000000000000000..f0e013a0ab423b36a05899957de21c54bfa3c344
 --- /dev/null
 +++ b/dup.rs
 @@ -0,0 +1,31 @@
@@ -75,7 +75,7 @@ diff --git a/my file.rs b/my new.rs
 similarity index 97%
 rename from my file.rs
 rename to my new.rs
-index 65065b0..b2cf813 100644
+index 65065b0c961465e50f4f98461fb2bc297234261d..b2cf8133cae34130ccb6821ce6af0412c0caff0f 100644
 --- a/my file.rs	
 +++ b/my new.rs	
 @@ -5 +4,0 @@
@@ -85,7 +85,7 @@ similarity index 100%
 rename from "quo\"te.rs"
 rename to "quo\"te2.rs"
 diff --git a/sub/s.rs b/sub/s.rs
-index 44e01ff..8f2bb8d 100644
+index 44e01ff9bfe5ba55f272ba70ab76a5de6d8437f3..8f2bb8d6d92664fb22af1862bdd1c1b772445528 100644
 --- a/sub/s.rs
 +++ b/sub/s.rs
 @@ -2 +2 @@
