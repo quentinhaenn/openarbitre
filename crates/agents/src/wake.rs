@@ -87,6 +87,8 @@ pub enum PushKind<'a> {
     Pilot {
         text: &'a str,
     },
+    /// Closing push of an accepted `submit` (ST-208 RG-208-23).
+    Handover,
 }
 
 impl PushKind<'_> {
@@ -96,6 +98,7 @@ impl PushKind<'_> {
             PushKind::Answered { .. } => "answered",
             PushKind::SentBack { .. } => "sent_back",
             PushKind::Pilot { .. } => "pilot",
+            PushKind::Handover => "handover",
         }
     }
 }
@@ -123,6 +126,7 @@ pub fn push_text(kind: &PushKind, key: &str) -> String {
             cut(note, NOTE_MAX)
         ),
         PushKind::Pilot { text } => format!("message from the pilot: {}", cut(text, MSG_MAX)),
+        PushKind::Handover => "handed over; stop".to_string(),
     };
     let head = "Anvil: ";
     let tail = format!(" [{key}]");

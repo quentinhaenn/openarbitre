@@ -5,8 +5,9 @@
 use std::path::Path;
 
 use anvil_agents::chantier::{
-    Alert, Chantier, Cite, Confirm, Spec, State as Phase, Step, builtin_full, decode_specs,
-    encode_specs, validate_cycle,
+    Actor, Alert, Applied, Call, Chantier, Cite, CiteTarget, Confirm, Entry, PilotEvent, Side,
+    Spec, State as Phase, Step, Submission, Submitter, builtin_full, decode_specs, encode_specs,
+    validate_cycle,
 };
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::key::{self, id};
@@ -14,8 +15,9 @@ use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
 use anvil_agents::precheck::{Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet};
 use anvil_agents::refusal::{
-    CHANGED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, LAUNCH_EXISTS, PHASE_CYCLE_INVALID,
-    PHASE_INVALID, PHASE_TRANSITION_REFUSED, PRECHECK_FAILED, REVIEW_SET, Refusal,
+    CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS, PHASE_CHANGED,
+    PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, PRECHECK_FAILED, REV_STALE,
+    REVIEW_SET, Refusal,
 };
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::valid_name;
@@ -102,6 +104,20 @@ fn show_out() -> Vec<Property> {
             false,
             list(string(None)),
         ),
+        word("actor", "pilot, session or system.", false),
+        word(
+            "event",
+            "Key of a pilot event (`<rev>:<option>:<hash>`), else empty.",
+            false,
+        ),
+        prop(
+            "attempt",
+            "Attempt when the entry was written.",
+            false,
+            int(),
+        ),
+        word("head", "Head of a submission, else empty.", false),
+        word("digest", "Digest of a submission, else empty.", false),
     ];
     vec![
         word("chantier", "Work item.", true),
@@ -149,6 +165,23 @@ fn show_out() -> Vec<Property> {
         ),
         word("decision", "Open decision item, if any.", true),
         word("question", "Open end question item, if any.", true),
+        prop(
+            "rev",
+            "Number of history entries: send it with every pilot write.",
+            false,
+            int(),
+        ),
+        prop(
+            "attempt",
+            "Current attempt (0 when no phase is current).",
+            false,
+            int(),
+        ),
+        word(
+            "digest",
+            "Digest of the current phase's latest submission, else empty.",
+            false,
+        ),
         prop("phases", "The phases, in order.", true, list(rows(phase))),
         prop("history", "Append-only history.", true, list(rows(entry))),
     ]
@@ -177,7 +210,25 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "Project of the work item, empty for a legacy record.",
             false,
         ),
+        prop("rev", "Number of history entries.", false, int()),
+        prop("attempt", "Current attempt.", false, int()),
+        word(
+            "digest",
+            "Digest of the current phase's latest submission, else empty.",
+            false,
+        ),
     ];
+    let moved_out = || {
+        [
+            prop("rev", "Number of history entries now.", false, int()),
+            prop(
+                "already",
+                "True when the same event was already recorded.",
+                false,
+                Schema::Boolean,
+            ),
+        ]
+    };
     vec![
         action(
             SHOW,
@@ -287,6 +338,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Message of that refusal, else empty.",
                     false,
                 ),
+                moved_out()[0].clone(),
+                moved_out()[1].clone(),
             ],
         )),
         pilot(action(
@@ -321,6 +374,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Message of that refusal, else empty.",
                     false,
                 ),
+                moved_out()[0].clone(),
+                moved_out()[1].clone(),
             ],
         )),
         pilot(action(
@@ -340,6 +395,23 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![
                 word("chantier", "Work item.", true),
                 word("current", "Current phase.", true),
+                word(
+                    "launched",
+                    "Session the machine started, else empty.",
+                    false,
+                ),
+                word(
+                    "launch_refused",
+                    "Error id when the machine's launch was refused, else empty.",
+                    false,
+                ),
+                word(
+                    "launch_refused_message",
+                    "Message of that refusal, else empty.",
+                    false,
+                ),
+                moved_out()[0].clone(),
+                moved_out()[1].clone(),
             ],
         )),
         pilot(action(
@@ -361,10 +433,17 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 name(),
                 named("locator", "Review `owner/repo#n` or its URL."),
                 super::scope::project_input(),
+                prop(
+                    "rev",
+                    "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale. A session sends none.",
+                    false,
+                    int(),
+                ),
             ],
             vec![
                 word("chantier", "Work item.", true),
                 word("review", "The review now stored.", true),
+                prop("rev", "Number of history entries now.", false, int()),
             ],
         )),
     ]
@@ -607,6 +686,11 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
                 "warnings",
                 Value::List(e.warnings.iter().map(|w| text(w)).collect()),
             ),
+            ("actor", text(e.actor.as_str())),
+            ("event", text(&e.event)),
+            ("attempt", Value::Int(i64::from(e.attempt))),
+            ("head", text(&e.head)),
+            ("digest", text(&e.digest)),
         ])
     });
     let (light, reasons) = sheet.proposal.clone().unwrap_or((false, vec!["no_file"]));
@@ -635,9 +719,62 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
         ("warnings", Value::List(warnings)),
         ("decision", text(&st.decision)),
         ("question", text(&st.question)),
+        ("rev", Value::Int(st.rec.rev() as i64)),
+        ("attempt", Value::Int(i64::from(st.rec.attempt()))),
+        (
+            "digest",
+            text(&digest_of(&st.rec, &docs_of(&st.rec, sheet))),
+        ),
         ("phases", Value::List(phases.collect())),
         ("history", Value::List(history.collect())),
     ])
+}
+
+/// The latest `submitted` entry of the current phase.
+fn last_submitted(c: &Chantier) -> Option<&Entry> {
+    let phase = c.current().map(|i| c.phases[i].name.as_str());
+    let sub = |e: &&Entry| e.kind == "submitted" && Some(e.phase.as_str()) == phase;
+    c.history.iter().rev().find(sub)
+}
+
+/// RG-208-8: `sha256(head ++ "\n" ++ docs)`.
+fn digest_text(head: &str, docs: &str) -> String {
+    hex(&Sha256::digest(format!("{head}\n{docs}")))
+}
+
+/// The digest the pilot is shown: stored by the latest `submitted` entry of the current phase,
+/// else computed lazily from its `base` (old entries hold the submitted head there); empty
+/// when none was submitted.
+fn digest_of(c: &Chantier, docs: &str) -> String {
+    match last_submitted(c) {
+        Some(e) if !e.digest.is_empty() => e.digest.clone(),
+        Some(e) => digest_text(&e.base, docs),
+        None => String::new(),
+    }
+}
+
+/// The sheet digest of a `sheet` submission (the copy's `01_story.md` at `head`), else empty (RG-208-8).
+fn sheet_docs(by: &Rec, name: &str, phase: &str, head: &str) -> String {
+    let story = story_of(name).filter(|_| phase == "sheet" && !head.is_empty());
+    let Some((story, _)) = story.filter(|_| !by.copy.is_empty()) else {
+        return String::new();
+    };
+    let path = format!(".ctdd/stories/{story}/01_story.md");
+    match checkout::blob_at(Path::new(&by.copy), head, &path) {
+        Ok(Some(text)) => hex(&Sha256::digest(format!("{head}\n{text}"))),
+        _ => String::new(),
+    }
+}
+
+/// The sheet digest when the current phase is `sheet` and the copy head is the submitted one.
+fn docs_of(c: &Chantier, sheet: &SheetView) -> String {
+    let at = last_submitted(c).filter(|e| e.phase == "sheet");
+    let same = at.is_some_and(|e| !sheet.commit.is_empty() && e.base == sheet.commit);
+    if same {
+        sheet.digest.clone()
+    } else {
+        String::new()
+    }
 }
 
 /// A work item with no record: not enforced (RG-ST39-1.1, assumption).
@@ -665,6 +802,9 @@ fn no_cycle(name: &str) -> Output {
         ("warnings", none()),
         ("decision", text("")),
         ("question", text("")),
+        ("rev", Value::Int(0)),
+        ("attempt", Value::Int(0)),
+        ("digest", text("")),
         ("phases", none()),
         ("history", none()),
     ])
@@ -720,8 +860,7 @@ pub(super) struct Gate {
     pub(super) writes: Vec<(String, String, Change)>,
     pub(super) phase: String,
     pub(super) round: u32,
-    /// The attempt this launch is for (ST-208 RG-208-19); 0 until T-6.
-    #[allow(dead_code)] // skeleton: read by ST-208 T-6
+    /// The attempt this launch is for (ST-208 RG-208-19).
     pub(super) attempt: u32,
     /// The router's inputs for this launch (ST-138 RG-138-4).
     pub(super) route: Route,
@@ -928,14 +1067,12 @@ struct Ask {
     size: String,
     extend_cap: bool,
     /// The `rev` the pilot saw; 0 when absent (never matches, RG-208-7).
-    #[allow(dead_code)] // skeleton: read by ST-208 T-5
     rev: u64,
-    #[allow(dead_code)] // skeleton: read by ST-208 T-5
     cites: Vec<Cite>,
 }
 
 /// `rev` of a pilot write, 0 when absent or not positive.
-fn rev_of(input: &Value) -> u64 {
+pub(super) fn rev_of(input: &Value) -> u64 {
     match input {
         Value::Object(o) => match o.get("rev") {
             Some(Value::Int(n)) if *n > 0 => *n as u64,
@@ -945,9 +1082,79 @@ fn rev_of(input: &Value) -> u64 {
     }
 }
 
-/// `cites` of a pilot write (RG-208-45); the shape check and `cite_invalid` are ST-208 T-3/T-5.
-fn cites_of(_input: &Value) -> Result<Vec<Cite>, Refusal> {
-    todo!("ST-208 T-5")
+/// `digest` of a write, else the older `sheet_digest` (the sheet's own guard).
+fn digest_in(input: &Value) -> String {
+    let d = s(input, "digest");
+    if d.is_empty() {
+        s(input, "sheet_digest")
+    } else {
+        d
+    }
+}
+
+/// The outcome of one pilot event under the lock.
+enum Moved {
+    /// The event key was already recorded: the answer, nothing written.
+    Replay(Output),
+    /// The record written and the repository of the work item.
+    Done(Chantier, String),
+}
+
+/// `cites` of a pilot write (RG-208-45): a malformed one is `input_invalid`; ownership and count are checked by `Chantier::apply`.
+fn cites_of(input: &Value) -> Result<Vec<Cite>, Refusal> {
+    let Value::Object(o) = input else {
+        return Ok(Vec::new());
+    };
+    let Some(Value::List(list)) = o.get("cites") else {
+        return Err(Refusal::new(INPUT_INVALID, "cites", "a list of citations"));
+    };
+    let mut out = Vec::new();
+    for (i, c) in list.iter().enumerate() {
+        let bad = |f: &str| {
+            Refusal::new(
+                INPUT_INVALID,
+                &format!("cites[{i}].{f}"),
+                "missing or malformed",
+            )
+        };
+        let Value::Object(m) = c else {
+            return Err(bad(""));
+        };
+        let text = |k: &str| match m.get(k) {
+            Some(Value::Str(s)) => Some(s.clone()),
+            _ => None,
+        };
+        let pr = text("pr").ok_or_else(|| bad("pr"))?;
+        let target = if let Some(decision) = text("decision") {
+            let review_revision = text("review_revision").ok_or_else(|| bad("review_revision"))?;
+            CiteTarget::Decision {
+                decision,
+                review_revision,
+            }
+        } else {
+            let line = |k: &str| match m.get("lines") {
+                Some(Value::Object(l)) => match l.get(k) {
+                    Some(Value::Int(n)) => u32::try_from(*n).ok(),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let side = match text("side").as_deref() {
+                Some("base") => Side::Base,
+                Some("head") => Side::Head,
+                _ => return Err(bad("side")),
+            };
+            CiteTarget::Lines {
+                head: text("head").ok_or_else(|| bad("head"))?,
+                path: text("path").ok_or_else(|| bad("path"))?,
+                side,
+                start: line("start").ok_or_else(|| bad("lines"))?,
+                end: line("end").ok_or_else(|| bad("lines"))?,
+            }
+        };
+        out.push(Cite { pr, target });
+    }
+    Ok(out)
 }
 
 /// `cites` when the input carries the key, else none (the skeleton keeps old calls working).
@@ -961,9 +1168,8 @@ fn cites_in(input: &Value) -> Result<Vec<Cite>, ActionError> {
 }
 
 /// RG-208-17: the one fence helper of the session actions (`submit` now; S-A4, S-A6 later).
-#[allow(dead_code)] // skeleton: called by ST-208 T-6
-pub(super) fn session_fence(_st: &Stored, _by: &Rec) -> Result<(), ActionError> {
-    todo!("ST-208 T-6")
+pub(super) fn session_fence(st: &Stored, by: &Rec) -> Result<(), ActionError> {
+    anvil_agents::chantier::fenced(&st.rec, by.attempt, by.released).map_err(to_error)
 }
 
 fn parse_size(v: &str) -> Result<Size, ActionError> {
@@ -1410,7 +1616,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     option: s(input, "option"),
                     note: s(input, "note"),
                     project: s(input, "project"),
-                    digest: s(input, "sheet_digest"),
+                    digest: digest_in(input),
                     cycle: s(input, "cycle"),
                     size: s(input, "size"),
                     extend_cap: s(input, "extend_cap") == "true",
@@ -1422,33 +1628,71 @@ impl<R: anvil_core::Repo> Agents<R> {
             REOPEN => {
                 let phase = s(input, "phase");
                 let p = s(input, "project");
-                let next = self
-                    .transition(ctx, &c, &p, |r, now| r.reopen(&phase, now))
-                    .await?;
+                let cites = cites_in(input)?;
+                let ev = PilotEvent::Reopen {
+                    phase: &phase,
+                    note: "",
+                    cites: &cites,
+                    back: false,
+                };
+                let done = self.pilot_event(ctx, &c, &p, rev_of(input), &ev).await?;
+                let (next, repo) = match done {
+                    Moved::Replay(out) => return Ok(out),
+                    Moved::Done(next, repo) => (next, repo),
+                };
                 let mut out = moved(&c, &next);
-                let repo = read_stored(ctx, &c, &p).await?.map(|s| s.repo);
-                self.launch_next(ctx, &c, &repo.unwrap_or_default(), &next, &mut out)
-                    .await;
+                self.launch_next(ctx, &c, &repo, &next, &mut out).await;
                 Ok(out)
             }
             AMEND => {
                 let list = parse_specs(&strings(input, "phase")).map_err(to_error)?;
                 let p = s(input, "project");
-                let next = self
-                    .transition(ctx, &c, &p, |r, now| r.amend(&list, now))
-                    .await?;
-                Ok(moved(&c, &next))
+                let ev = PilotEvent::Amend { list: &list };
+                match self.pilot_event(ctx, &c, &p, rev_of(input), &ev).await? {
+                    Moved::Replay(out) => Ok(out),
+                    Moved::Done(next, repo) => {
+                        let mut out = moved(&c, &next);
+                        self.launch_next(ctx, &c, &repo, &next, &mut out).await;
+                        Ok(out)
+                    }
+                }
             }
             CYCLE_SET => cycle_set(&s(input, "repo"), &strings(input, "phase"), ctx).await,
             _ => {
                 let (locator, p) = (s(input, "locator"), s(input, "project"));
-                self.review(&c, &locator, &p, ctx).await
+                self.review(&c, &locator, &p, rev_of(input), ctx).await
             }
         }
     }
 
-    /// The one write path of a transition (RG-ST39-1.11): under the lock, read, apply the rule,
-    /// write the record, the decision item and the merge-go withdrawal in one batch.
+    /// The one write path of a pilot event (RG-ST39-1.11, RG-208-6): under the lock, read, one
+    /// `apply`, write the record, the decision item and the merge-go withdrawal in one batch.
+    async fn pilot_event<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        project: &str,
+        rev: u64,
+        ev: &PilotEvent<'_>,
+    ) -> Result<Moved, ActionError> {
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        self.seam("locked");
+        let st = write_stored(ctx, name, project)
+            .await?
+            .ok_or_else(unknown_chantier)?;
+        let lazy = digest_of(&st.rec, "");
+        match pilot_apply(name, &st, ev, rev, &lazy, ctx.clock.now())? {
+            Applied::Replay { at } => Ok(Moved::Replay(replayed(name, &st.rec, at))),
+            Applied::Step(step) => {
+                self.write_step(ctx, name, &data, &st, &step).await?;
+                Ok(Moved::Done(step.next, st.repo))
+            }
+        }
+    }
+
+    /// `pilot_event` for a closure (the tests' way to run one rule under the lock).
+    #[cfg(test)]
     async fn transition<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -1477,7 +1721,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let (mut out, next, repo) = self.decide_write(name, ask, ctx).await?;
-        self.launch_next(ctx, name, &repo, &next, &mut out).await;
+        let replay =
+            matches!(&out, Value::Object(o) if o.get("already") == Some(&Value::Bool(true)));
+        if !replay {
+            self.launch_next(ctx, name, &repo, &next, &mut out).await;
+        }
         Ok(out)
     }
 
@@ -1495,9 +1743,19 @@ impl<R: anvil_core::Repo> Agents<R> {
         let story = story_of(name).map(|(id, _)| id);
         let (mut started, mut refused, mut why) = (String::new(), String::new(), String::new());
         if let Some(l) = next_launch(next, name, story.as_deref()) {
-            let run = self.launch_machine(name, repo, &l.role, &l.base, &l.message, None, ctx);
+            let run = self.launch_machine(
+                name,
+                repo,
+                &l.role,
+                &l.base,
+                &l.message,
+                Some(l.attempt),
+                ctx,
+            );
             match run.await {
                 Ok(o) => started = input_text(&o, "session").unwrap_or_default().to_string(),
+                // superseded or already launched: nothing to do (RG-208-20)
+                Err(e) if matches!(e.id(), LAUNCH_EXISTS | PHASE_CHANGED) => {}
                 Err(e) => (refused, why) = (e.id().to_string(), e.message().to_string()),
             }
         }
@@ -1537,7 +1795,15 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Err(to_error(Refusal::new(PHASE_INVALID, "extend_cap", why)));
         }
         let mut extra = Vec::new();
-        let step = if on_sheet {
+        let bare_note = ask.option == "validate" && !ask.note.is_empty();
+        if bare_note {
+            let why = "a note goes with resume or back-<phase> only";
+            return Err(to_error(Refusal::new(PHASE_INVALID, "note", why)));
+        }
+        let mut docs = String::new();
+        let mut confirm = None;
+        let mut wanted = ask.digest.clone();
+        if on_sheet {
             if story_of(name).is_none() {
                 let why = "no story sheet for this work item: amend the cycle";
                 return Err(to_error(Refusal::new(PHASE_INVALID, "chantier", why)));
@@ -1555,12 +1821,13 @@ impl<R: anvil_core::Repo> Agents<R> {
                 }
             };
             let seen = self.sheet_view(ctx, name, &st, size).await?;
-            let stale = seen.digest.is_empty() || seen.digest != ask.digest;
-            if stale {
-                let why = "the sheet changed since it was read: read it again";
-                return Err(to_error(Refusal::new(CHANGED, "sheet_digest", why)));
-            }
-            let (proposed_light, reasons) = seen.proposal.unwrap_or((false, Vec::new()));
+            docs = docs_of(&st.rec, &seen);
+            let shown = digest_of(&st.rec, &docs);
+            // the sheet's own digest or the submission's; a stale one is refused after rev_stale
+            let fresh =
+                !seen.digest.is_empty() && (ask.digest == seen.digest || ask.digest == shown);
+            wanted = if fresh { shown } else { "stale".into() };
+            let (proposed_light, reasons) = seen.proposal.clone().unwrap_or((false, Vec::new()));
             let lightened = light && !proposed_light;
             let why = if lightened {
                 reasons.join(",")
@@ -1572,25 +1839,57 @@ impl<R: anvil_core::Repo> Agents<R> {
                 fields.push(("size", ask.size.clone())); // read by the forecast (ST-86)
             }
             extra = record(CAT, &st.key, fields);
-            let confirm = Confirm {
-                light,
-                lightened,
-                base: &seen.commit,
-            };
-            st.rec
-                .decide_in(&ask.option, &ask.note, idle, Some(&confirm), now)
-                .map_err(to_error)?
+            confirm = Some((light, lightened, seen.commit));
         } else {
-            let other = [&ask.digest, &ask.cycle, &ask.size]
-                .iter()
-                .any(|v| !v.is_empty());
-            if other {
-                let why = "a digest, cycle or size goes with validate of the sheet only";
+            let other = [&ask.cycle, &ask.size].iter().any(|v| !v.is_empty());
+            let bad_digest = !ask.digest.is_empty() && ask.option != "validate";
+            if other || bad_digest {
+                let why = "a digest, cycle or size goes with validate (cycle and size: of the sheet) only";
                 return Err(to_error(Refusal::new(PHASE_INVALID, "cycle", why)));
             }
-            st.rec
-                .decide_in(&ask.option, &ask.note, idle, None, now)
-                .map_err(to_error)?
+        }
+        // ponytail: a validate sent without `digest` is not compared; the UI always sends it (RG-208-50)
+        let shown = digest_of(&st.rec, &docs);
+        if wanted.is_empty() {
+            wanted = shown.clone();
+        }
+        let confirm = confirm.as_ref().map(|(light, lightened, base)| Confirm {
+            light: *light,
+            lightened: *lightened,
+            base,
+        });
+        let ev = match ask.option.as_str() {
+            "validate" => PilotEvent::Validate {
+                digest: &wanted,
+                confirm: confirm.as_ref(),
+            },
+            "resume" => PilotEvent::Resume {
+                note: &ask.note,
+                cites: &ask.cites,
+                idle,
+            },
+            o => match o.strip_prefix("back-") {
+                Some(phase) => PilotEvent::Reopen {
+                    phase,
+                    note: &ask.note,
+                    cites: &ask.cites,
+                    back: true,
+                },
+                None => {
+                    let why = format!("unknown option {o}");
+                    return Err(to_error(Refusal::new(
+                        PHASE_TRANSITION_REFUSED,
+                        "phase",
+                        why,
+                    )));
+                }
+            },
+        };
+        let step = match pilot_apply(name, &st, &ev, ask.rev, &shown, now)? {
+            Applied::Step(step) => step,
+            Applied::Replay { at } => {
+                return Ok((replayed(name, &st.rec, at), st.rec, st.repo));
+            }
         };
         if ask.extend_cap {
             let spent = |p: &str| {
@@ -1770,7 +2069,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         self.submit_by(&by, name, ctx).await
     }
 
-    /// `submit` of the proven session `by`: prechecks, then the transition.
+    /// `submit` of the proven session `by` (RG-208-21): step 1 fences and prechecks outside the
+    /// lock; step 2, under it, re-checks and writes the entry and the closing push in one batch.
     async fn submit_by<S: Store>(
         &self,
         by: &Rec,
@@ -1780,14 +2080,38 @@ impl<R: anvil_core::Repo> Agents<R> {
         let before = write_stored(ctx, name, "")
             .await?
             .ok_or_else(unknown_chantier)?;
+        session_fence(&before, by)?;
+        let rev0 = before.rec.rev();
         let phase = current_name(&before.rec);
-        let (base, warnings) = self.check_submit(by, name, &before, &phase).await?;
+        let (head, warnings) = self.check_submit(by, name, &before, &phase).await?;
+        let docs = sheet_docs(by, name, &phase, &head);
+        let digest = digest_text(&head, &docs);
         self.seam("prechecked");
-        let next = self
-            .transition(ctx, name, "", |r, now| {
-                r.submit_with(&by.role, &by.id, &base, &warnings, now)
-            })
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let st = write_stored(ctx, name, "")
+            .await?
+            .ok_or_else(unknown_chantier)?;
+        let who = Submitter {
+            role: &by.role,
+            id: &by.id,
+            attempt: by.attempt,
+            released: by.released,
+        };
+        let sub = Submission {
+            expected_rev: rev0,
+            head: &head,
+            digest: &digest,
+            warnings: &warnings,
+        };
+        let now = ctx.clock.now();
+        let step = st.rec.submit_as(&who, &sub, now).map_err(to_error)?;
+        let key = push_key(name, "handover", &step.next.rev().to_string());
+        let body = push_text(&PushKind::Handover, &key);
+        let push = new_push(&key, &by.id, "system", "handover", &body, "pending", now);
+        self.write_step_with(ctx, name, &data, &st, &step, push)
             .await?;
+        let next = step.next;
         let state = next
             .phases
             .iter()
@@ -1935,12 +2259,14 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok((head, warned))
     }
 
-    /// RG-ST39-2.3: a session sets the main review once, the pilot may change it.
+    /// RG-ST39-2.3: a session sets the main review once, the pilot may change it (with `rev`,
+    /// as an entry of the history, RG-208-6).
     async fn review<S: Store>(
         &self,
         name: &str,
         locator: &str,
         project: &str,
+        rev: u64,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let ok = !locator.is_empty()
@@ -1956,20 +2282,48 @@ impl<R: anvil_core::Repo> Agents<R> {
         let st = write_stored(ctx, name, project)
             .await?
             .ok_or_else(unknown_chantier)?;
-        st.rec.live().map_err(to_error)?;
+        let reply = |review: &str, rev: u64| {
+            object([
+                ("chantier", Value::Str(name.into())),
+                ("review", Value::Str(review.into())),
+                ("rev", Value::Int(rev as i64)),
+            ])
+        };
         if let Some(b) = &by {
+            session_fence(&st, b)?;
             let moved = !st.rec.review.is_empty() && st.rec.review != locator;
             if b.chantier != name || moved {
                 let why = "a session gives the review of its own work item once";
                 return Err(to_error(Refusal::new(REVIEW_SET, "locator", why)));
             }
+            let w = record(CAT, &st.key, vec![("review", locator.to_string())]);
+            ctx.store.apply(&w).await.map_err(map_apply)?;
+            return Ok(reply(locator, st.rec.rev()));
         }
-        let w = record(CAT, &st.key, vec![("review", locator.to_string())]);
+        let key = format!("{rev}:review:{}", hex(&Sha256::digest(locator)));
+        if let Some(at) = st.rec.event_at(&key) {
+            return Ok(reply(&st.rec.review, at));
+        }
+        st.rec.live().map_err(to_error)?;
+        if rev != st.rec.rev() {
+            let why = format!("the work item is at rev {} (you sent {rev})", st.rec.rev());
+            let stale = Refusal::new(REV_STALE, "rev", why);
+            return Err(stale_error(name, &st, stale));
+        }
+        let mut next = st.rec.clone();
+        next.review = locator.to_string();
+        next.history.push(Entry {
+            at: ctx.clock.now(),
+            kind: "reviewed".into(),
+            by: "pilot".into(),
+            actor: Actor::Pilot,
+            event: key,
+            attempt: next.attempt(),
+            ..Entry::default()
+        });
+        let w = record(CAT, &st.key, next.fields());
         ctx.store.apply(&w).await.map_err(map_apply)?;
-        Ok(object([
-            ("chantier", Value::Str(name.into())),
-            ("review", Value::Str(locator.into())),
-        ]))
+        Ok(reply(locator, next.rev()))
     }
 
     /// RG-ST39-1.1, 1.4, under the launch lock and before the cap: the stored phases allow
@@ -1982,13 +2336,21 @@ impl<R: anvil_core::Repo> Agents<R> {
         name: &str,
         repo: &str,
         role: &str,
-        _expected: Option<u32>,
+        expected: Option<u32>,
     ) -> Result<Gate, ActionError> {
         let reg = scope::Registry(ctx.projects);
         let project = scope::project_of_repo(&reg, repo)?;
         scope::adopt_now(ctx).await?;
         let key = key::scoped(&project, name);
         if let Some(st) = load(&ctx.store, &key).await? {
+            let attempt = st.rec.attempt();
+            if expected.is_some_and(|n| n != attempt) {
+                let why = format!(
+                    "attempt {attempt} of {name} is current, not {}",
+                    expected.unwrap_or_default()
+                );
+                return Err(to_error(Refusal::new(PHASE_CHANGED, "attempt", why)));
+            }
             st.rec.launch_allowed(role).map_err(to_error)?;
             let i = st.rec.current().unwrap_or_default();
             let (phase, round) = (st.rec.phases[i].name.clone(), st.rec.phases[i].round + 1);
@@ -1999,9 +2361,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                     .filter(|(r, _)| r.chantier == name && scope::is_of(&reg, &r.repo, &project))
                     .map(|(r, s)| (r, *s))
             };
-            if mine().any(|(r, _)| r.phase == phase && r.round == round) {
-                let why = format!("{phase} round {round} of {name} already has a session");
-                return Err(to_error(Refusal::new(LAUNCH_EXISTS, "phase", why)));
+            if mine().any(|(r, _)| r.attempt == Some(attempt)) {
+                let why = format!("attempt {attempt} of {name} already has a session");
+                return Err(ActionError::refusal(LAUNCH_EXISTS, why));
             }
             let launched = |p: &str| mine().filter(|(r, _)| r.phase == p).count();
             if phase == "da" && launched("da").saturating_sub(st.cap_da) >= 3 {
@@ -2017,7 +2379,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 writes: Vec::new(),
                 phase,
                 round,
-                attempt: 0,
+                attempt,
                 route,
                 key,
                 project,
@@ -2040,7 +2402,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             writes: writes(&key, &rec, extra),
             phase,
             round: 1,
-            attempt: 0,
+            attempt: rec.attempt(),
             route: Route::default(),
             key,
             project,
@@ -2123,7 +2485,56 @@ fn moved(name: &str, next: &Chantier) -> Output {
     object([
         ("chantier", Value::Str(name.into())),
         ("current", Value::Str(current_name(next))),
+        ("rev", Value::Int(next.rev() as i64)),
+        ("already", Value::Bool(false)),
     ])
+}
+
+/// RG-208-9: the event is already recorded at position `at`; nothing else happens.
+fn replayed(name: &str, c: &Chantier, at: u64) -> Output {
+    object([
+        ("chantier", Value::Str(name.into())),
+        ("current", Value::Str(current_name(c))),
+        ("rev", Value::Int(at as i64)),
+        ("already", Value::Bool(true)),
+    ])
+}
+
+/// RG-208-6, 7: one `apply` of a pilot event; `rev_stale` carries the current state.
+pub(super) fn pilot_apply(
+    name: &str,
+    st: &Stored,
+    ev: &PilotEvent<'_>,
+    rev: u64,
+    lazy: &str,
+    now: u64,
+) -> Result<Applied, ActionError> {
+    let payload = hex(&Sha256::digest(ev.canonical()));
+    let call = Call {
+        actor: Actor::Pilot,
+        rev,
+        payload: &payload,
+        lazy_digest: lazy,
+        now,
+    };
+    st.rec
+        .apply(ev, &call)
+        .map_err(|r| stale_error(name, st, r))
+}
+
+/// `r` as an error; `rev_stale` carries `{rev, state}` (RG-208-7).
+fn stale_error(name: &str, st: &Stored, r: Refusal) -> ActionError {
+    let stale = r.id == REV_STALE;
+    let e = to_error(r);
+    if !stale {
+        return e;
+    }
+    let Some(Value::Object(mut d)) = e.data().cloned() else {
+        return e;
+    };
+    d.insert("rev".into(), Value::Int(st.rec.rev() as i64));
+    d.insert("state".into(), show_of(name, st, &SheetView::default()));
+    e.with_data(Value::Object(d))
 }
 
 async fn list_chantiers<S: Store>(ctx: &Context<'_, S>) -> Result<Output, ActionError> {
@@ -2139,12 +2550,18 @@ async fn list_chantiers<S: Store>(ctx: &Context<'_, S>) -> Result<Output, Action
                 ("end", text(c.end.as_str())),
                 ("alert", text(c.alert.as_str())),
                 ("review", text(&c.review)),
+                ("rev", Value::Int(c.rev() as i64)),
+                ("attempt", Value::Int(i64::from(c.attempt()))),
+                ("digest", text(&digest_of(&c, ""))),
             ],
             _ => [
                 ("current", text("unreadable")),
                 ("end", text("")),
                 ("alert", text("")),
                 ("review", text("")),
+                ("rev", Value::Int(0)),
+                ("attempt", Value::Int(0)),
+                ("digest", text("")),
             ],
         };
         let head = [

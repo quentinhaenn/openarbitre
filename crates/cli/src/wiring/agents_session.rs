@@ -335,9 +335,10 @@ pub(super) struct Rec {
     pub(super) released: bool,
     /// Launch key with `chantier` (ST-76 RG-76-6); empty and 0 before ST-76.
     pub(super) phase: String,
+    /// Display only since ST-208 (the launch key is the attempt).
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) round: u32,
     /// The attempt this session was launched for (ST-208 RG-208-18); `None` when absent.
-    #[allow(dead_code)] // skeleton: read by ST-208 T-6
     pub(super) attempt: Option<u32>,
     /// `pilot` when the pilot stopped it by hand, `agent` when a session did, else empty (RG-138-4).
     #[allow(dead_code)] // skeleton: read by ST-138 T-4
@@ -1137,7 +1138,11 @@ impl<R: anvil_core::Repo> Agents<R> {
                 );
                 return Err(refuse("escalation_exhausted", why));
             }
-            let key = [("phase", gate.phase), ("round", gate.round.to_string())];
+            let key = [
+                ("phase", gate.phase),
+                ("round", gate.round.to_string()),
+                ("attempt", gate.attempt.to_string()),
+            ];
             (gate.writes, key.to_vec())
         } else {
             // no gate, no cap: one per project instead (ST-50 RG-ST50-1.2, 1.3)
