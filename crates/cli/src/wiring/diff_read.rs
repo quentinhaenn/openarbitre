@@ -159,23 +159,29 @@ pub(super) async fn store_comparison<S: Store>(
     view.apply(&[(COMPARISON.into(), c.key.clone(), change)])
         .await
         .map_err(map_apply)?;
-    // No conditional write exists: a different body in the record's log means another writer raced us.
-    // The first such body is put back if our write won the stamp race, so nothing is replaced.
+    // No conditional write exists: another body in the record's log means a writer raced us. Every writer puts
+    // back the earliest body (after the last delete), so they converge on it and nothing first-written is replaced.
     let writes = view
         .writes_of(COMPARISON, &c.key)
         .await
         .map_err(map_store)?;
-    let theirs = writes.iter().find_map(|w| match &w.change {
-        Change::Field { name, value } if name.0 == "body" && value.0 != body.as_bytes() => {
-            Some(value.0.clone())
+    let (mut first, mut raced) = (None::<Vec<u8>>, false);
+    for w in &writes {
+        match &w.change {
+            Change::Field { name, value } if name.0 == "body" => {
+                raced |= value.0 != body.as_bytes();
+                first.get_or_insert_with(|| value.0.clone());
+            }
+            Change::Delete => (first, raced) = (None, false),
+            Change::Field { .. } => {}
         }
-        _ => None,
-    });
-    let Some(theirs) = theirs else {
+    }
+    if !raced {
         return Ok(true);
-    };
-    if read().await?.as_deref() == Some(body.as_str()) {
-        let back = Change::field("body", &theirs);
+    }
+    let first = first.unwrap_or_default();
+    if read().await?.map(String::into_bytes).as_ref() != Some(&first) {
+        let back = Change::field("body", &first);
         view.apply(&[(COMPARISON.into(), c.key.clone(), back)])
             .await
             .map_err(map_apply)?;

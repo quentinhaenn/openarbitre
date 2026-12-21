@@ -139,12 +139,16 @@ impl Store for Racy<'_> {
     ) -> Result<Vec<Write>, ApplyError> {
         if self.before {
             if let Some(other) = self.intruder.take() {
-                self.inner.apply_local(pt, &other).await?;
+                for ch in other {
+                    self.inner.apply_local(pt, &[ch]).await?;
+                }
             }
         }
         let done = self.inner.apply_local(pt, changes).await?;
         if let Some(other) = self.intruder.take() {
-            self.inner.apply_local(pt + 1, &other).await?;
+            for ch in other {
+                self.inner.apply_local(pt + 1, &[ch]).await?;
+            }
         }
         Ok(done)
     }
@@ -310,4 +314,30 @@ fn a_writer_between_our_read_and_our_write_is_never_overwritten() {
     assert!(conflict(&err), "{err:?}");
     // our write carried the later stamp: the record must still read as the first writer's body.
     assert_eq!(body_of(&s, &cmp.key).as_deref(), Some("first writer"));
+}
+
+#[test]
+fn three_writers_converge_on_the_earliest_body() {
+    let (s, c) = open("race-three");
+    let cmp = comparison(H1);
+    let other = |body: &[u8]| LocalChange {
+        record: RecordId {
+            module: "diff".into(),
+            category: COMPARISON.into(),
+            id: cmp.key.clone(),
+        },
+        change: Change::field("body", body),
+        author: Author::UiUser,
+    };
+    let racy = Racy {
+        inner: &s,
+        intruder: Cell::new(Some(vec![other(b"first"), other(b"second")])),
+        before: true,
+    };
+    // ours is the third and latest write: the record must read as the first body afterwards.
+    let err = block_on(store_comparison(&view(&racy, &c), &cmp))
+        .unwrap()
+        .unwrap_err();
+    assert!(conflict(&err), "{err:?}");
+    assert_eq!(body_of(&s, &cmp.key).as_deref(), Some("first"));
 }
