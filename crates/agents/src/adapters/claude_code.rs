@@ -1,10 +1,13 @@
 //! Claude Code as a `Launcher` (ST-38a, S7): the only door to `claude`. Formats are not a
 //! contract of the tool; fixtures in `tests/fixtures/` are the oracle (`docs/decisions/ST-38a-launcher.md`).
 
+use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom};
+use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -225,55 +228,79 @@ enum Ran {
     Unreadable(String),
 }
 
-fn drain(mut r: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
-    std::thread::spawn(move || {
-        let mut b = Vec::new();
-        let _ = r.read_to_end(&mut b);
-        String::from_utf8_lossy(&b).into_owned()
-    })
+/// Largest stream `run` returns; the pilot may change it.
+const CAP: u64 = 1024 * 1024;
+
+static RUN_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Unlinked private temp file standing in for a pipe; docs: .ctdd/stories/ST-215/03_design.md
+fn scratch(root: &Path, tag: &str) -> std::io::Result<File> {
+    let n = RUN_SEQ.fetch_add(1, Ordering::Relaxed);
+    let path = root.join(format!("anvil-claude-run-{}-{n}-{tag}", std::process::id()));
+    let f = OpenOptions::new()
+        .create_new(true)
+        .read(true)
+        .write(true)
+        .mode(0o600)
+        .open(&path)?;
+    std::fs::remove_file(&path)?;
+    Ok(f)
 }
 
-/// Runs `cmd` for at most `limit`; killed beyond it. Pipes are drained on threads.
+/// Exactly the bytes present now (fstat length), or `Unreadable`; never truncated.
+fn read_stream(f: &File, stream: &str) -> Result<String, String> {
+    let len = f.metadata().map_err(|e| format!("{stream}: {e}"))?.len();
+    if len > CAP {
+        return Err(format!("{stream} is {len} bytes, over the {CAP} cap"));
+    }
+    let mut buf = vec![0u8; len as usize];
+    f.read_exact_at(&mut buf, 0)
+        .map_err(|e| format!("{stream}: {e}"))?;
+    Ok(String::from_utf8_lossy(&buf).into_owned())
+}
+
+/// Runs `cmd` for at most `limit`; killed beyond it. Output goes to unlinked temp files.
 fn run(cmd: Command, limit: Duration) -> Ran {
     run_in(&std::env::temp_dir(), cmd, limit)
 }
 
 /// `run` with an explicit temp root (test seam).
-fn run_in(_root: &Path, mut cmd: Command, limit: Duration) -> Ran {
-    cmd.stdin(Stdio::null())
-        .process_group(0)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+fn run_in(root: &Path, mut cmd: Command, limit: Duration) -> Ran {
+    let files = (|| {
+        let (o, e) = (scratch(root, "out")?, scratch(root, "err")?);
+        cmd.stdout(Stdio::from(o.try_clone()?))
+            .stderr(Stdio::from(e.try_clone()?));
+        std::io::Result::Ok((o, e))
+    })();
+    let (out, err) = match files {
+        Ok(f) => f,
+        Err(e) => return Ran::SpawnFailed(e.to_string()),
+    };
+    cmd.stdin(Stdio::null()).process_group(0);
     let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => return Ran::SpawnFailed(e.to_string()),
     };
-    let out = child.stdout.take().map(drain);
-    let err = child.stderr.take().map(drain);
     let start = Instant::now();
     let status = loop {
         match child.try_wait() {
-            Ok(Some(s)) => break Some(s),
+            Ok(Some(s)) => break s,
             Ok(None) if start.elapsed() < limit => std::thread::sleep(Duration::from_millis(20)),
             _ => {
                 crate::lease::signal("KILL", i64::from(child.id())); // whole group (RG-135-3)
                 let _ = child.kill();
                 let _ = child.wait();
-                break None;
+                return Ran::TimedOut;
             }
         }
     };
-    let join = |h: Option<std::thread::JoinHandle<String>>| {
-        h.map(|h| h.join().unwrap_or_default()).unwrap_or_default()
-    };
-    let (stdout, stderr) = (join(out), join(err));
-    match status {
-        Some(s) => Ran::Done {
-            ok: s.success(),
+    match (read_stream(&out, "stdout"), read_stream(&err, "stderr")) {
+        (Ok(stdout), Ok(stderr)) => Ran::Done {
+            ok: status.success(),
             stdout,
             stderr,
         },
-        None => Ran::TimedOut,
+        (Err(e), _) | (_, Err(e)) => Ran::Unreadable(e),
     }
 }
 
@@ -454,6 +481,8 @@ impl Launcher for ClaudeCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::mpsc;
 
     fn alive(pid: &str) -> bool {
         Command::new("kill")
@@ -492,8 +521,6 @@ mod tests {
     }
 
     // ST-215: `run` must not wait for a background process that inherited the child's stdio.
-    use std::os::unix::fs::PermissionsExt;
-    use std::sync::mpsc;
 
     /// A fake `claude` that prints, backgrounds `sleep 30` on its own stdio, then exits 0.
     /// Drop kills the leftover sleeps (also on panic) and removes the directory.
@@ -688,6 +715,74 @@ mod tests {
             !matches!(ran, Ran::Done { .. }),
             "a 2 MB answer came back as Done (truncated or not)"
         );
+    }
+    /// `n` bytes of `a` on stdout after "out-text\n", then exit `code`.
+    fn bytes_fake(name: &str, n: u64, code: u8) -> Fake {
+        let f = Fake::with(name, &format!("head -c {n} /dev/zero | tr '\\0' a"));
+        let script = std::fs::read_to_string(&f.exe)
+            .unwrap()
+            .replace("exit 0", &format!("exit {code}"));
+        std::fs::write(&f.exe, script).unwrap();
+        f
+    }
+
+    const HEAD: u64 = "out-text\n".len() as u64;
+
+    #[test]
+    fn an_answer_of_exactly_one_mebibyte_is_returned_verbatim() {
+        let f = bytes_fake("cap-exact", 1_048_576 - HEAD, 0);
+        match run_guarded(&f).expect("run blocked (5 s)") {
+            Ran::Done { ok, stdout, .. } => {
+                assert!(ok);
+                assert_eq!(stdout.len(), 1_048_576);
+                assert!(stdout.starts_with("out-text\naaaa"));
+            }
+            _ => panic!("exactly 1 MiB must be Done"),
+        }
+    }
+
+    #[test]
+    fn an_answer_one_byte_over_the_cap_is_unreadable() {
+        let f = bytes_fake("cap-plus-one", 1_048_577 - HEAD, 0);
+        match run_guarded(&f).expect("run blocked (5 s)") {
+            Ran::Unreadable(m) => assert!(m.contains("1048577"), "{m}"),
+            _ => panic!("1 MiB + 1 byte must be Unreadable"),
+        }
+    }
+
+    #[test]
+    fn a_missing_binary_is_a_spawn_failure_not_unreadable() {
+        let f = Fake::new("missing");
+        let ran = run_in(
+            &f.root,
+            Command::new(f.dir.join("no-such-binary")),
+            Duration::from_secs(5),
+        );
+        assert!(matches!(ran, Ran::SpawnFailed(_)));
+    }
+
+    #[test]
+    fn an_unwritable_temp_root_is_a_spawn_failure() {
+        let f = Fake::new("noroot");
+        let ran = run_in(
+            &f.dir.join("absent"),
+            Command::new(&f.exe),
+            Duration::from_secs(5),
+        );
+        assert!(matches!(ran, Ran::SpawnFailed(_)));
+    }
+
+    #[test]
+    fn a_failing_exit_with_short_output_is_done_not_unreadable() {
+        let f = bytes_fake("exit1", 3, 1);
+        match run_guarded(&f).expect("run blocked (5 s)") {
+            Ran::Done { ok, stdout, stderr } => {
+                assert!(!ok);
+                assert_eq!(stdout, "out-text\naaa");
+                assert_eq!(stderr, "err-text\n");
+            }
+            _ => panic!("expected Ran::Done with ok == false"),
+        }
     }
     // The timeout still kills the whole group: `a_timeout_kills_the_grandchild_too` above.
 }
