@@ -84,7 +84,7 @@ test('a live model says this report, not a fixture, and keeps verdicts inert', (
   assert.ok(m.verdicts.length > 0)
   for (const v of m.verdicts) {
     assert.equal(v.enabled, false)
-    assert.ok(!/fixture/.test(v.reason), v.reason)
+    assert.ok(!/ample data|fixture/.test(v.reason), v.reason)
   }
-  assert.match(buildModel(report('ex2-deterministic-complete'), comparison('comparison-f476')).verdicts[0].reason, /fixture/)
+  assert.match(buildModel(report('ex2-deterministic-complete'), comparison('comparison-f476')).verdicts[0].reason, /Sample data/)
 })

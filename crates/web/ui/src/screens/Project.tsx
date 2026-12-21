@@ -83,7 +83,7 @@ function Repositories({ project, repos }: { project: string; repos: string[] }) 
             <li key={repo} className="space-y-2 px-4 py-3">
               <div className="flex flex-wrap items-center gap-3">
                 <code className="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-ink">{repo}</code>
-                <span className="flex-1 text-[13px] text-soft">{x ? setupLine(x) : real ? 'Setup state not read.' : 'This server does not offer setup.'}</span>
+                <span className="flex-1 text-[13px] text-soft">{x ? setupLine(x) : real ? 'Setup state not read.' : 'Setup state: not available yet from the local service.'}</span>
                 {x && <Button size="sm" disabled={!canReplay(x)} title={canReplay(x) ? undefined : 'Replay needs an ended setup on a trusted repository.'} onClick={() => void replay(x)}>Replay setup</Button>}
               </div>
               <RulesCard repo={repo} />

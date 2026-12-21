@@ -9,7 +9,7 @@ import { go } from '../route.ts'
 import { list, str } from '../api.ts'
 import { scopesOf } from '../projects.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet } from '../ui.tsx'
+import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet, UNSERVED } from '../ui.tsx'
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="border-t border-line px-6 py-4">
@@ -76,7 +76,7 @@ function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
           </li>
         ))}
       </ul>
-      {!can.real && <p className="mt-2 text-xs text-soft">Not available on this server: it lacks {can.missing.join(', ')}.</p>}
+      {!can.real && <p className="mt-2 text-xs text-soft" title={`Needs ${can.missing.join(', ')}`}>{UNSERVED}</p>}
       {can.real && open && (
         <>
           <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); add() }}>
@@ -140,7 +140,7 @@ function AskCheckButton({ c }: { c: RequestCard }) {
   const r = useRead('agents.session.list')
   const sessions = r?.ok ? list(r.data, 'sessions').flatMap((o) => toSession(o) ?? []) : []
   const plan = askCheck(c, sessions)
-  const why = plan.t === 'grey' ? plan.why : !can([SEND]).real ? `Not available on this server: it lacks ${SEND}.` : needsWindow(presence?.open)
+  const why = plan.t === 'grey' ? plan.why : !can([SEND]).real ? UNSERVED : needsWindow(presence?.open)
   return (
     <Button
       size="sm"

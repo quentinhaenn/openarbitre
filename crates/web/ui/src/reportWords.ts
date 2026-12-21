@@ -4,6 +4,9 @@ import { registerOf, type RegisterMark } from './registers.ts'
 export type Limit = { code: string; text: string; analyzer?: string }
 export type Support = { kind: string; scope: string }
 
+/** "1 untouched callers" read "1 untouched caller": counts are pluralized here, not in the analyzer text. */
+export const singular = (t: string): string => t.replace(/\b1 (untouched )?(caller|test)s\b/g, '1 $1$2')
+
 /** The report status in words (RC-R1). */
 export function statusWords(status: string, limits: Limit[] = []): string {
   if (status === 'complete') return 'All analyzers ran'
@@ -38,4 +41,20 @@ export const VERDICT_WORDS: Record<VerdictId, { label: string; consequence: stri
 export function mechanicalWords(a: { lines: { mechanical: number }; blocks: { mechanical: number } }): string {
   const [l, b] = [a.lines.mechanical, a.blocks.mechanical]
   return `${l} line${l === 1 ? '' : 's'} · ${b} block${b === 1 ? '' : 's'} classified mechanical`
+}
+
+/** One sentence a newcomer can read on hover: what each register means. */
+export const REGISTER_HINT: Record<string, string> = {
+  fact: 'A fact: seen in the code or in the report.',
+  intent: 'An intention: said by a person or an agent, not checked.',
+  reading: "Anvil's reading: an interpretation, check it yourself.",
+  unknown: 'Nobody knows yet.',
+}
+
+/** One sentence a newcomer can read on hover: what a source does to the decision. */
+export const ROLE_HINT: Record<string, string> = {
+  contradicts: 'This source says the opposite of the decision: look at it first.',
+  supports: 'This source backs the decision.',
+  context: 'This source helps you understand the decision.',
+  drift: 'This source changed after the decision was made.',
 }

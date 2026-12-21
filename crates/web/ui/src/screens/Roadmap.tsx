@@ -7,7 +7,7 @@ import { phaseBar, tierLabel } from '../roadmapView.ts'
 import { href, useRoute } from '../route.ts'
 import { inScope, useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Badge, Card, cx, Empty, Loading } from '../ui.tsx'
+import { Badge, Card, cx, Empty, Loading, PageHead, Unoffered } from '../ui.tsx'
 import { EpicsView, useEpics } from './Epics.tsx'
 import { Milestones } from './Milestones.tsx'
 import { RoadmapGantt } from './RoadmapGantt.tsx'
@@ -26,7 +26,7 @@ function WhatsLeft() {
   const stories = useStories(projects.flatMap((p) => p.repos))
   const sr = useRead(SESSIONS, {}, can([SESSIONS]).real)
   const rows = sr?.ok ? list(sr.data, 'sessions') : []
-  if (!can([ACTION]).real) return <p className="text-soft">This server does not offer {ACTION}.</p>
+  if (!can([ACTION]).real) return <Unoffered what="Stories cannot be read" action={ACTION} />
   if (!stories) return <Loading />
   const mine = stories.filter((s) => {
     const p = projects.find((x) => x.name === projectOf(s.repo, projects))
@@ -72,17 +72,14 @@ function EpicsTab() {
 
 export function Roadmap() {
   const r = useRoute()
-  const { catalogue } = useStore()
+  const { catalogue, conn } = useStore()
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('left')
-  if (!catalogue) return <Loading />
+  if (!catalogue && conn !== 'down') return <Loading /> // offline the catalogue never comes: each part says what it lacks
   if (r.g) return <StoryPage id={r.g} />
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Roadmap</h1>
-          <p className="text-soft">Story phases, tiers, milestone forecast and rules of the projects in scope.</p>
-        </div>
+        <PageHead title="Roadmap" sub="Story phases, tiers, milestone forecast and rules of the projects in scope." />
         <div role="tablist" aria-label="Roadmap views" className="flex gap-1 text-sm">
           {TABS.map(([k, l]) => (
             <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx('cursor-pointer rounded-md px-3 py-1.5', tab === k ? 'bg-action font-medium text-on-action' : 'text-soft hover:bg-hover')}>{l}</button>

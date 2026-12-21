@@ -4,7 +4,7 @@ import { hasSecret, pilot, Unreachable } from '../api.ts'
 import { cleanRepo, dirsInput, filterRepos, projectInput, projectPage, suggestionsOf } from '../projects.ts'
 import { go } from '../route.ts'
 import { useStore } from '../store.tsx'
-import { Button, Card, ChipInput } from '../ui.tsx'
+import { Button, Card, ChipInput, PageHead } from '../ui.tsx'
 
 const DIRS = 'anvil.dirs.list'
 const SUGGEST = 'anvil.repos.suggest'
@@ -38,10 +38,7 @@ export function NewProject() {
   }, [typed, found?.home])
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-medium tracking-tight">New project</h1>
-        <p className="text-soft">Requests, sessions and knowledge are grouped per project. Creating one asks Touch ID.</p>
-      </div>
+      <PageHead title="New project" sub="Requests, sessions and knowledge are grouped per project. Creating one asks Touch ID." />
       <Card className="max-w-2xl p-4">
         <form
           className="grid grid-cols-2 gap-3"
