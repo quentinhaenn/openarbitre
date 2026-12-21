@@ -299,6 +299,16 @@ fn a_change_of_301_files_is_a_report_not_a_refusal_and_stores_nothing() {
 #[test]
 fn every_block_is_reconstructed_by_two_excerpt_calls() {
     let r = fixture("rep-e4");
+    {
+        use anvil_core::{Author, SimClock, ready};
+        use anvil_memory::ops::{self, Ctx};
+        let st =
+            anvil_sqlite::SqliteStore::open(&r.store(), &anvil_sqlite::Options::default()).unwrap();
+        let clock = SimClock::new(1_800_000_000_000);
+        let ctx = Ctx::new(&clock, Author::UiUser, "declare");
+        let repo = r.dir.canonicalize().unwrap().display().to_string();
+        ready(ops::set_project(&st, &ctx, "p", "employer", &[repo])).unwrap();
+    }
     let d = r.data(&["--pr", "o/r#7", "--head", &r.b]);
     let cmp = &d["comparison"];
     let (base, head) = (

@@ -220,12 +220,12 @@ pub(super) fn report_descriptor() -> ActionDescriptor {
                 ),
             ],
             vec![
-                prop("report", "The report.", true, Schema::Object(vec![])),
+                prop("report", "The report.", true, Schema::Any),
                 prop(
                     "comparison",
                     "The comparison; absent when unavailable.",
                     false,
-                    Schema::Object(vec![]),
+                    Schema::Any,
                 ),
             ],
         )
