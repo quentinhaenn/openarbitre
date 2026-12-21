@@ -87,18 +87,28 @@ pub fn encode(c: &Comparison) -> String {
     anvil_core::encode(&c.to_value())
 }
 
-/// Pin, guard, section cap, diff, blocks, analyzers (RG-28, 29, 55). `base_oid` is the requested base; the diff
+/// Pin, guard, section cap, diff, blocks, analyzers (RG-28, 29, 55); key and pins come from the analyzers run. `base_oid` is the requested base; the diff
 /// runs from `git merge-base base head` to `head`. Errors: git floor and `unsafe_attributes` before anything runs.
 pub fn build(
     root: &Path,
     base_oid: &str,
     head_oid: &str,
-    versions: &Versions,
     analyzers: &[&dyn Analyzer],
 ) -> Result<Outcome, SegError> {
     let hex = |o: &str| o.len() == 40 && o.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     if !(hex(base_oid) && hex(head_oid)) {
         return Err(SegError::InvalidRev);
+    }
+    let versions = Versions::of(analyzers);
+    if versions.analyzers.len() != analyzers.len() {
+        let name = analyzers
+            .iter()
+            .map(|a| a.name())
+            .find(|n| analyzers.iter().filter(|b| b.name() == *n).count() > 1)
+            .unwrap_or_default();
+        return Err(SegError::Malformed(format!(
+            "duplicate analyzer name {name}"
+        )));
     }
     attributes_guard(root)?;
     let Some(resolved) = merge_base(root, base_oid, head_oid)? else {
@@ -150,7 +160,7 @@ pub fn build(
     }
     observations.sort_by(|x, y| x.id.as_bytes().cmp(y.id.as_bytes()));
     let c = Comparison {
-        key: key(versions, base_oid, head_oid),
+        key: key(&versions, base_oid, head_oid),
         base: Pin {
             requested_oid: base_oid.into(),
             resolved,

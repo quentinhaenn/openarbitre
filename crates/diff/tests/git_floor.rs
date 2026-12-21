@@ -424,13 +424,13 @@ fn child_comparison_entry_on_2_44() {
         return;
     }
     use anvil_diff::blocks::{SegError, attributes_guard};
-    use anvil_diff::comparison::{Versions, build};
+    use anvil_diff::comparison::build;
     let (root, sha) = child_root();
     assert!(matches!(
         attributes_guard(&root),
         Err(SegError::GitUnsupported(_))
     ));
-    let e = build(&root, &sha, &sha, &Versions::of(&[]), &[]).unwrap_err();
+    let e = build(&root, &sha, &sha, &[]).unwrap_err();
     assert_eq!(e.id(), "git_unsupported");
 }
 
@@ -446,9 +446,9 @@ fn child_comparison_calls() {
     if !is_child("child_comparison_calls") {
         return;
     }
-    use anvil_diff::comparison::{Versions, build};
+    use anvil_diff::comparison::build;
     let (root, sha) = child_root();
-    build(&root, &sha, &sha, &Versions::of(&[]), &[]).unwrap();
+    build(&root, &sha, &sha, &[]).unwrap();
 }
 
 #[test]
@@ -474,4 +474,44 @@ fn st206_every_comparison_git_call_pins_no_lazy_fetch_and_no_replace_objects() {
             );
         }
     }
+}
+
+// ---- R-7: the read cap kills the child ------------------------------------------------------------
+
+#[test]
+fn child_read_cap_kills_git() {
+    if !is_child("child_read_cap_kills_git") {
+        return;
+    }
+    let (root, sha) = child_root();
+    let t = std::time::Instant::now();
+    let err = anvil_diff::blocks::canon_diff_capped(&root, &sha, &sha, 10).unwrap_err();
+    assert_eq!(err, anvil_diff::blocks::SegError::TooLarge);
+    assert!(
+        t.elapsed() < std::time::Duration::from_secs(10),
+        "the read waited for the child instead of cutting at the cap"
+    );
+}
+
+#[test]
+fn st206_a_git_that_outputs_over_the_cap_is_killed_not_waited_for() {
+    let (root, _) = fixture("capkill");
+    let s = stub("capkills", "git version 2.56.1", None);
+    let pid = tmp("capkillpid").join("pid");
+    let body = "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'git version 2.56.1'; exit 0; fi\ncase \"$*\" in *rev-parse*) echo .git; exit 0;; esac\necho $$ > \"$ST206_PID\"\nhead -c 100 /dev/zero\nexec sleep 30\n";
+    fs::write(&s, body).unwrap();
+    run_child(
+        "child_read_cap_kills_git",
+        &s,
+        &root,
+        &[("ST206_PID", pid.display().to_string())],
+    );
+    let pid = fs::read_to_string(&pid).unwrap();
+    let alive = Command::new("kill")
+        .args(["-0", pid.trim()])
+        .output()
+        .unwrap()
+        .status
+        .success();
+    assert!(!alive, "git process {pid} survived the refusal");
 }

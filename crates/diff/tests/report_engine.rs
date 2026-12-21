@@ -97,7 +97,7 @@ fn built(o: Outcome) -> anvil_diff::model::Comparison {
 }
 
 fn run(d: &Path, base: &str, head: &str, a: &[&dyn Analyzer]) -> Outcome {
-    build(d, base, head, &Versions::of(a), a).expect("build")
+    build(d, base, head, a).expect("build")
 }
 
 fn sha_hex(s: &str) -> String {
@@ -188,6 +188,55 @@ fn st206_the_key_is_of_the_requested_base_not_of_the_merge_base() {
     );
     assert_eq!(c.key, key(&Versions::of(&a), &tip, &head));
     assert_eq!(c.segmentation, "canon-2");
+}
+
+struct Ver(&'static str, &'static str);
+
+impl Analyzer for Ver {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+    fn version(&self) -> &'static str {
+        self.1
+    }
+    fn run(&self, _: &[Block]) -> Result<Vec<Observation>, String> {
+        Ok(vec![])
+    }
+}
+
+#[test]
+fn st206_the_key_follows_the_analyzers_that_run() {
+    let d = repo("keyrun");
+    let b = commit(&d, &[("a.txt", b"1\n")]);
+    let h = commit(&d, &[("a.txt", b"2\n")]);
+    let key_of = |a: &[&dyn Analyzer]| built(run(&d, &b, &h, a)).key;
+    let (f1, f2, r1) = (Ver("files", "1"), Ver("files", "2"), Ver("rules", "1"));
+    let k = key_of(&[&f1]);
+    assert_eq!(
+        k,
+        sha_hex(&format!(
+            "{{\"analyzers\":{{\"files\":\"1\"}},\"base\":\"{b}\",\"head\":\"{h}\",\"segmentation\":\"canon-2\"}}"
+        ))
+    );
+    assert_ne!(key_of(&[&f2]), k, "a version bump changes the key");
+    assert_ne!(key_of(&[&f1, &r1]), k, "another analyzer changes the key");
+    assert_eq!(
+        key_of(&[&r1, &f1]),
+        key_of(&[&f1, &r1]),
+        "order is irrelevant"
+    );
+}
+
+#[test]
+fn st206_two_analyzers_with_one_name_are_refused_before_any_runs() {
+    let d = repo("dupname");
+    let b = commit(&d, &[("a.txt", b"1\n")]);
+    let h = commit(&d, &[("a.txt", b"2\n")]);
+    let (x, y) = (stub("files", false), Ver("files", "2"));
+    let a: [&dyn Analyzer; 2] = [&x, &y];
+    let err = build(&d, &b, &h, &a).unwrap_err();
+    assert_eq!(err.id(), "segmentation_failed");
+    assert_eq!(x.runs.get(), 0);
 }
 
 // ---- (3) statuses and caps ------------------------------------------------------------------------
@@ -337,7 +386,7 @@ fn st206_a_non_empty_info_attributes_refuses_before_any_analyzer() {
     fs::write(d.join(".git/info/attributes"), "* -diff\n").unwrap();
     let s = stub("files", false);
     let a: [&dyn Analyzer; 1] = [&s];
-    let err = build(&d, &b, &h, &Versions::of(&a), &a).unwrap_err();
+    let err = build(&d, &b, &h, &a).unwrap_err();
     assert_eq!(err.id(), "unsafe_attributes");
     assert_eq!(s.runs.get(), 0);
 }
@@ -356,7 +405,7 @@ fn st206_build_refuses_a_revision_that_is_not_40_lowercase_hex() {
         (c.as_str(), up.as_str()),
         ("-x", c.as_str()),
     ] {
-        let err = build(&d, b, h, &Versions::of(&[]), &[]).unwrap_err();
+        let err = build(&d, b, h, &[]).unwrap_err();
         assert_eq!(err.id(), "invalid_rev", "{b} {h}");
     }
     assert!(matches!(run(&d, &c, &c, &[]), Outcome::Built(_)));

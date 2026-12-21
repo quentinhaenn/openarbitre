@@ -42,4 +42,6 @@ The script tests use a fake `gpg` shim (real gpg is absent here); the real gpg p
 | R-4 | `merge-base` without `--no-replace-objects` | red: `st206_merge_base_ignores_replace_refs` |
 | R-5 | `build` without the length check of the 40-hex test | red: `st206_build_refuses_a_revision_that_is_not_40_lowercase_hex` |
 | R-6 | common dir decoded lossily | red: `a_non_utf8_common_dir_is_kept_as_raw_bytes` |
-| R-7 | read cap `take(cap+1)` replaced by `take(u64::MAX)` | NOT red, equivalent: the length check after the read still refuses; the cap only bounds memory (not testable without a multi-hundred-MiB diff) |
+| R-7 | read cap `take(cap+1)` replaced by `take(u64::MAX)` | red (2026-12-21, after the cap became observable): `st206_a_git_that_outputs_over_the_cap_is_killed_not_waited_for` (stub git writes 100 bytes then sleeps 30 s; cap 10; the read waited 30 s instead of cutting; also asserts the process is gone after the refusal) |
+| G-1 | `build` keys from `Versions::of(&[])` instead of the analyzers run | red: `st206_the_key_follows_the_analyzers_that_run`, `st206_the_key_is_of_the_requested_base_not_of_the_merge_base` |
+| G-2 | duplicate-name check disabled | red: `st206_two_analyzers_with_one_name_are_refused_before_any_runs` |
