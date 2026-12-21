@@ -344,7 +344,14 @@ struct Raw {
 
 /// Injective text form of a raw path for ids: invalid UTF-8 bytes and `%` as `%XX` (uppercase hex).
 pub fn encode_path(raw: &[u8]) -> String {
-    String::from_utf8_lossy(raw).into_owned()
+    let mut out = String::new();
+    for c in raw.utf8_chunks() {
+        out.push_str(&c.valid().replace('%', "%25"));
+        for b in c.invalid() {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
 }
 
 fn u32_of(n: u64) -> Result<u32, SegError> {
@@ -545,16 +552,18 @@ pub fn segment(diff: &[u8]) -> Result<Vec<Block>, SegError> {
     if floor > crate::comparison::MAX_COMPARISON_BYTES {
         return Err(SegError::TooLarge);
     }
-    let mut seen = std::collections::HashMap::<String, usize>::new();
+    let mut seen = std::collections::HashMap::<Vec<u8>, usize>::new();
     Ok(raws
         .into_iter()
         .map(
             |Raw {
-                 mut block, frags, ..
+                 mut block,
+                 frags,
+                 path_raw,
              }| {
-                let n = seen.entry(block.path.clone()).or_insert(0);
+                let n = seen.entry(path_raw.clone()).or_insert(0);
                 *n += 1;
-                block.occurrence = format!("{}#{n}", block.path);
+                block.occurrence = format!("{}#{n}", encode_path(&path_raw));
                 let (olds, news): (Vec<_>, Vec<_>) =
                     frags.into_iter().partition(|(s, _)| *s == Side::Old);
                 block.fragments = olds
