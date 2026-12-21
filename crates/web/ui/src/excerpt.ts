@@ -1,3 +1,5 @@
+import type { Comparison } from './renderDecision.ts'
+
 // Excerpts (C.3, RC-R6): a window of file lines around a cited range, with context that can grow by five lines.
 export type Kind = 'add' | 'del' | 'ctx'
 export type Window = { side: string; path: string; start: number; end: number; lines: [number, string, Kind][] }
@@ -31,4 +33,28 @@ export function byPath(ws: Window[]): { path: string; windows: Window[] }[] {
   for (const w of ws) (out.find((o) => o.path === w.path) ?? out[out.push({ path: w.path, windows: [] }) - 1]).windows.push(w)
   for (const o of out) o.windows.sort((a, b) => Number(b.side === 'old') - Number(a.side === 'old') || a.start - b.start)
   return out
+}
+
+/** Pair only ranges from the same comparison block. Take context from one side. */
+export function hunks(path: string, windows: Window[], blocks: Comparison['blocks']) {
+  const seen = new Set<string>()
+  const groups: Row[][] = []
+  for (const block of blocks) {
+    if (block.path !== path) continue
+    const before = block.old && pick(windows, 'old', path, block.old, 1)
+    const after = block.new && pick(windows, 'new', path, block.new, 1)
+    const context = after ?? before
+    if (!context) continue
+    const edge = (n: number) => context.rows.filter(r => r.n === n && r.kind === 'ctx' && !seen.has(context.side + n))
+    const rows = [
+      ...edge(context.range.start - 1),
+      ...(before?.rows.filter(r => r.hit && r.kind === 'del') ?? []),
+      ...(after?.rows.filter(r => r.hit && r.kind === 'add') ?? []),
+      ...edge(context.range.end + 1),
+    ]
+    if (!rows.some(r => r.hit)) continue
+    for (const r of rows) if (!r.hit) seen.add(context.side + r.n)
+    groups.push(rows)
+  }
+  return groups
 }

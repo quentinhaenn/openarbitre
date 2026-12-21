@@ -69,15 +69,15 @@ function Shell() {
   }[r.page]
   return (
     <AgentSlot.Provider value={{ at: agent, set: setAgent }}>
-    <div data-shell className="flex h-dvh overflow-clip">
+    <div data-shell={r.page === 'scenarios' ? 'rail' : 'lintel'} className="flex h-dvh overflow-clip">
       <Places onTerminals={() => setDock(!dock)} />
       <div data-shell-col className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
         <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24">
           {s.conn === 'down' && (
-            <div role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-error/40 bg-error/10 px-3 py-2 text-error">
+            <div data-offline role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-error/40 bg-error/10 px-3 py-2 text-error">
               <XCircle className="size-4" aria-hidden />
-              The local service does not answer. What you see is the last known state, not live; actions wait until it answers.
+              Local service offline. Showing saved data. Actions paused.
             </div>
           )}
           {note && (

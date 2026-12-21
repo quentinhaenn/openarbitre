@@ -1,0 +1,34 @@
+# ST-220 · G3 product design pass
+
+The pilot should be able to switch from Tern, Linear, Zed or Conductor to Anvil without feeling they stepped into a generated prototype. Judge it in motion, with the mouse and keyboard, on a laptop and a phone. Keep G3 recognisable as a lamp-lit reading desk in a working forge. A smaller gap above the fold alone does not meet the brief.
+
+The pilot owns taste and final acceptance. The design lead owns the visual decisions and checks the rendered result. One mechanical coder executes the bounded changes. This continues T-3 and T-4 on isolated fixtures. The live path, gates, permissions, report data, installed server, dependencies and other agents' work stay untouched.
+
+## Sequence and acceptance
+
+1. **Workspace.** Give the brand, places, scope, menus and status bar one hierarchy across the application. Remove clipping and competition between navigation and controls. Keep the active place, available actions and keyboard focus obvious. Exercise More and a neighbouring screen. Respect existing themes and reduced motion.
+2. **Reading.** Warm paper, quiet iron, precise brass inlays. Cinzel for small headings, Alegreya for meaning, Sans for controls, Mono for source. Use light and spacing instead of stacks of outlined cards. Keep evidence, decisions and merge state distinct. Make the first contradiction and both choices on #476 visible at 1440 × 900. Keep fixture provenance explicit. Preserve the difference between absent, empty, stale and unaddressed.
+3. **Interaction.** Let the pilot open a conflicting passage from the alert. Put the cited lines first. Keep metadata within reach. Step through proofs with buttons and brackets. Escape returns focus to the trigger. Keep the decision visible beside the proof on desktop. On mobile preserve a route back and avoid covering content with a fixed dock. No real verdict or fabricated title.
+4. **Reception.** Compare against workshop/06-prototypes/captures/g-forge-folio-t3-pr476.jpg and the first implementation. Exercise 1440, intermediate and 390 widths on the built app. Check #33, partial and unavailable reports, fixtures and live separation, and shared surfaces. Run TypeScript, unit and browser checks. Record gaps honestly. Return a local preview and images. Stop before deployment.
+
+**Question for the pilot.** Would I choose to review the next change here?
+
+## First reception · 2026-12-21
+
+Local worktree only. The first browser run failed because the dock obscured the choices. The first implementation also wrapped the inspector arrows at 1024, pushed the conflict below the phone viewport and repeated the same decision text in three places. The revision keeps one compact progress control per decision, with disabled verdicts and consequences in the document. Open the conflict, check the last cited line, step both ways, close it and compare the old and new checks.
+
+The normal workspace uses the lintel. The Scenarios demonstration retains the rail required by ST-203 R-46. Review and Knowledge were inspected in the offline preview. Other places share the shell and still need their own content design. The offline strip is expected on this server. Live report integration and user acceptance remain open.
+
+Reproduce in crates/web/ui with npm run build, npm test, npm run render and node render/reading.mjs. TypeScript, unit tests (764), the shared render suite and the reading journey passed in local Chrome. Local captures are in target/design-preview. This pass does not measure live latency, Safari behaviour or assistive technology support.
+
+## Second pass · reading continuity
+
+T-3/T-4 follow-up from pilot review. Give the source reader room by reclaiming the list column while inspecting. Keep the decision visible and avoid repeating open excerpts. Group unanswered questions once per decision. Show one file at a time, with deletions and additions together per comparison block. Respect the supplied ranges, including context-only windows. Do not infer correspondence from similar text. Check the real two-block file, the long one-sided excerpt, the short mobile layout, and keyboard return.
+
+The source panel takes 46% above 900 px and temporarily replaces the list column. The active excerpt only appears in the source panel. The previous fixed-width rendering failed the desktop width check. Chrome passed the revised reading journey at 1920, 1440, 1024 and 390. Decision one has three questions and decision two has one. The first file now shows 13 changed lines and three context lines instead of 71 source lines. Expanding the original windows restores all 71. Tests verify the two block boundaries, switching after expansion, and the addition-only case. This is a view of fixture excerpts, not a reconstruction of omitted changes.
+
+## Third pass · finish
+
+T-3/T-4. Keep the second pass reading flow. Reserve the engraved type for the brand and major waypoints. Make workspace navigation quiet and keyboard reachable. Give the page one footer with evidence progress and merge status. Keep unsupported checks explicit. Test arrow navigation and Escape in More, reduced motion and first-view geometry, then compare against pass two.
+
+Reception. The first run failed on the two-row dock. A later visual check caught borders around both comparison columns. The added single-rule check failed before the correction and passed afterwards. The reading journey now covers More wrapping and focus return, reduced motion, and the reading and source views at four widths. The UI build, 764 unit tests and 32 shared render checks passed. The focused reading journey was rerun after final CSS cleanup. Earlier renders remain in target/design-preview/pass2. No live actions or deployment.
