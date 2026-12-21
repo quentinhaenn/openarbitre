@@ -1,5 +1,5 @@
 // Review by decision on B's fixtures (C.3, G3 Lamp-lit desk): list, one leaf per pull request, evidence in place, verdict dock. Fixtures only: nothing is sent.
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import '../g3.css'
 import { byPath, expand, hunks, pick, windowOf, type Excerpt } from '../excerpt.ts'
 import { FIXTURES, type Fixture } from '../fixtures/index.ts'
@@ -15,7 +15,8 @@ const models = new Map<string, Model>()
 const modelOf = (f: Fixture) => models.get(f.id) ?? (models.set(f.id, buildModel(f.report, f.comparison)), models.get(f.id)!)
 const useProofs = () => useSyncExternalStore(proofs.subscribe, proofs.snapshot)
 let opener: HTMLElement | null = null // where focus returns when the Inspect panel closes
-const inspect = (fx: string, dec: string, key: string, from?: HTMLElement) => { opener = from ?? (document.activeElement as HTMLElement | null); proofs.inspect({ fx, dec, key }) }
+let stepDir = 0 // direction of the last step in the reader: the next proof slides in from that side
+const inspect = (fx: string, dec: string, key: string, from?: HTMLElement) => { opener = from ?? (document.activeElement as HTMLElement | null); stepDir = 0; proofs.inspect({ fx, dec, key }) }
 const closeInspect = () => { proofs.inspect(null); const o = opener; opener = null; if (o?.isConnected) (o.focus({ preventScroll: true }), o.scrollIntoView({ block: 'nearest' })) }
 const focusDec = (id: string) => { const el = document.getElementById(`dec-${id}`); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
 const scrollNear = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' }) // the reading column follows the proof shown beside it
@@ -49,25 +50,53 @@ function Code({ fx, ev, range, ctx = 2 }: { fx: Fixture; ev: { side: string; pat
     <div className="code" role="group" aria-label={`${x.path} lines ${x.range.start} to ${x.range.end}, ${x.side} side`}>
       <div className="head"><span>{x.path} · {x.side === 'old' ? 'before' : 'after'} · l.{x.range.start}–{x.range.end}</span><span>fixture text from git</span></div>
       <button className="more" disabled={!x.canUp} onClick={() => setX(expand(x, w, 'up'))}>↑ 5 more lines</button>
-      {x.rows.map((r) => <div key={r.n} className={`ln ${r.kind}${r.hit ? ' hit' : ''}`}><span className="n">{r.n}</span><span className="sg">{SIGN[r.kind]}</span><span className="tx">{r.text}</span></div>)}
+      {x.rows.map((r) => <div key={r.n} className={`ln ${r.kind}${r.hit ? ' hit' : ''}`} style={r.hit ? { '--i': r.n - x.range.start } as CSSProperties : undefined}><span className="n">{r.n}</span><span className="sg">{SIGN[r.kind]}</span><span className="tx">{r.text}</span></div>)}
       <button className="more" disabled={!x.canDown} onClick={() => setX(expand(x, w, 'down'))}>↓ 5 more lines</button>
     </div>
   )
 }
 
+/** One mark per source of a decision: hollow, then struck once opened; a click opens it. Rows stay the keyboard path. */
+function Pips({ fx, d }: { fx: Fixture; d: DecView }) {
+  useProofs()
+  const cur = proofs.target()
+  return (
+    <span className="pips">
+      {d.evidence.map((e) => {
+        const here = cur?.fx === fx.id && cur.dec === d.id && cur.key === e.key
+        const seen = proofs.count(fx.id, d.id, [e]) === 1
+        return <button key={e.key} type="button" tabIndex={-1} className={`pip ${e.role}${seen ? ' seen' : ''}${here ? ' here' : ''}`} title={`${e.roleWord}: ${e.claim}${seen ? ' (opened)' : ''}`} aria-label={`${e.roleWord}: ${e.claim}`} onClick={(ev) => inspect(fx.id, d.id, e.key, ev.currentTarget)} />
+      })}
+    </span>
+  )
+}
+
+/** The decision under the reading line, from where the articles sit in the viewport. */
+function useCurrent(fx: Fixture, ids: string[]): string | null {
+  const [cur, setCur] = useState<string | null>(null)
+  useEffect(() => {
+    const els = ids.map((id) => document.getElementById(`dec-${id}`)).filter((e): e is HTMLElement => !!e)
+    if (!els.length) return
+    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setCur(e.target.id.slice(4))), { rootMargin: '-30% 0px -65% 0px' })
+    els.forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  }, [fx.id])
+  return cur
+}
+
 /** One source row: the whole row opens it in the reader, the one place its text is shown. */
-function Evidence({ fx, e, id }: { fx: Fixture; e: EvView; id: string }) {
+function Evidence({ fx, e, id, next }: { fx: Fixture; e: EvView; id: string; next?: boolean }) {
   useProofs()
   const cur = proofs.target()
   const here = cur?.fx === fx.id && cur.dec === id && cur.key === e.key
   const seen = proofs.count(fx.id, id, [e]) === 1
   return (
-    <li className={`ev ${e.role}${here ? ' here' : ''}`} ref={here ? scrollNear : undefined}>
+    <li className={`ev ${e.role}${here ? ' here' : ''}${seen ? ' seen' : ''}`} ref={here ? scrollNear : undefined}>
       <button className="evb" aria-pressed={here} aria-controls="ins" onClick={(ev) => (here ? closeInspect() : inspect(fx.id, id, e.key, ev.currentTarget))}>
         <span className="role">{e.role === 'contradicts' && <Rune id="cross" />}{e.roleWord}</span>
         <span className="claim">{e.claim}</span>
         <span className="where"><span className="mono">{e.path}</span> l.{e.range.start}–{e.range.end} · {e.side === 'old' ? 'before' : 'after'}</span>
-        <span className="seen">{here ? 'shown' : seen ? <><Rune id="dagaz" />opened</> : 'open'}</span>
+        <span className="state">{here ? 'shown' : seen ? <><Rune id="dagaz" />opened</> : <>open{next && <kbd title="Key o opens the next unopened source">o</kbd>}</>}</span>
       </button>
     </li>
   )
@@ -128,6 +157,7 @@ function Side({ label, s, none }: { label: string; s: StmtView | null; none: str
 function Decision({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
   useProofs()
   const opened = proofs.count(fx.id, d.id, d.evidence)
+  const next = d.evidence.find((e) => proofs.count(fx.id, d.id, [e]) === 0)?.key
   return (
     <article id={`dec-${d.id}`} tabIndex={-1} aria-labelledby={`dec-${d.id}-h`}>
       <h2 className="decision-title" id={`dec-${d.id}-h`}>
@@ -152,9 +182,9 @@ function Decision({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
         <div className="eh">
           <h3 className="runhead">Sources</h3>
           <span className="t-fine">{plural(d.counts.excerpts, 'excerpt')} · {plural(d.counts.checks, 'check')}</span>
-          {d.evidence.length > 0 && <span className={`t-fine ml${opened === d.evidence.length ? ' all' : ''}`}>{opened} of {d.evidence.length} opened by you</span>}
+          {d.evidence.length > 0 && <span className={`t-fine ml${opened === d.evidence.length ? ' all' : ''}`}><Pips fx={fx} d={d} />{opened} of {d.evidence.length} opened by you</span>}
         </div>
-        {d.evidence.length ? <ol className="evl">{d.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={d.id} />)}</ol> : <p className="t-meta">No evidence attached to this decision.</p>}
+        {d.evidence.length ? <ol className="evl">{d.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={d.id} next={e.key === next} />)}</ol> : <p className="t-meta">No evidence attached to this decision.</p>}
         {d.guarantees.length > 0 && <ul className="guars">{d.guarantees.map((g, i) => <GuarRow key={g.words} fx={fx} d={d} g={g} i={i} />)}</ul>}
       </section>
       <Verdicts fx={fx} d={d} m={m} />
@@ -239,16 +269,16 @@ function FullDiff({ fx }: { fx: Fixture }) {
   )
 }
 
-function Leaf({ fx, m }: { fx: Fixture; m: Model }) {
+function Leaf({ fx, m, cur }: { fx: Fixture; m: Model; cur: string | null }) {
   const alert = m.alert
   return (
-    <section className="leaf" aria-label={`Review of pull request ${m.pr}`}>
+    <section className="sheet" aria-label={`Review of pull request ${m.pr}`}>
       <div className="lf">
         {m.decisions && m.decisions.length > 0 && (
           <nav className="toc" aria-label="Decisions in this pull request">
             <h2 className="sh"><span className="runhead">{m.decisions.length === 1 ? 'One decision' : `${m.decisions.length} decisions`}</span></h2>
             <ol className="purpose">{m.decisions.map((d) => (
-              <li key={d.id}>
+              <li key={d.id} className={cur === d.id ? 'cur' : undefined}>
                 <a href={hashOf({ page: 'review', sel: fx.id })} onClick={(e) => (e.preventDefault(), focusDec(d.id))}>
                   <span className="num">{String(d.index).padStart(2, '0')}</span><span className="hl">{d.headline}</span>
                   <span className="importance">{d.category} · {d.importance}</span>
@@ -293,20 +323,32 @@ function Leaf({ fx, m }: { fx: Fixture; m: Model }) {
   )
 }
 
-function DockRow({ fx, d }: { fx: Fixture; d: DecView }) {
+function DockRow({ fx, d, cur }: { fx: Fixture; d: DecView; cur: boolean }) {
   useProofs()
   const open = proofs.count(fx.id, d.id, d.evidence)
   const g = gate(open, d.evidence.length)
   return (
-    <button className="progress-link" onClick={() => focusDec(d.id)} title={d.headline}>
-      {d.evidence.length > 0 && <svg viewBox="0 0 20 20" width="17" height="17" aria-hidden="true">
-        <circle cx="10" cy="10" r="7" />
-        <circle cx="10" cy="10" r="7" pathLength="100" strokeDasharray={`${100 * open / d.evidence.length} 100`} />
-      </svg>}
-      Decision {d.index}
-      <span className={g.opened ? 'ok' : ''}>{d.evidence.length ? `${open}/${d.evidence.length} opened` : 'No evidence'}</span>
-    </button>
+    <div className={`progress${cur ? ' cur' : ''}`}>
+      <button className="progress-link" onClick={() => focusDec(d.id)} title={d.headline} aria-current={cur ? 'step' : undefined}>
+        Decision {d.index}
+        <span className={g.opened ? 'ok' : ''}>{d.evidence.length ? `${open}/${d.evidence.length} opened` : 'No evidence'}</span>
+      </button>
+      <Pips fx={fx} d={d} />
+    </div>
   )
+}
+
+/** True once `ref` has scrolled above the top of its scroller. */
+function useGone(ref: { current: HTMLElement | null }, key: string): boolean {
+  const [gone, setGone] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const io = new IntersectionObserver(([e]) => setGone(!e.isIntersecting && e.boundingClientRect.top < 0))
+    io.observe(el)
+    return () => io.disconnect()
+  }, [key])
+  return gone
 }
 
 /** Checks, merge and review: what the report says about each; the unknown ones share one line, their reasons one fold away. */
@@ -327,25 +369,40 @@ function Ledger({ m }: { m: Model }) {
 
 function Folio({ fx }: { fx: Fixture }) {
   const m = modelOf(fx)
-  const n = m.decisions?.length ?? 0
+  const ds = m.decisions ?? []
+  const cur = useCurrent(fx, ds.map((d) => d.id))
+  const hero = useRef<HTMLElement>(null)
+  const gone = useGone(hero, fx.id)
+  const d = ds.find((x) => x.id === cur) ?? ds[0]
   return (
-    <div className="folio">
-      <header className="hero">
+    <>
+    <div className="folio leaf">
+      <button className="btn backb" onClick={() => go({ page: 'review' })}>Back to list</button>
+      {d && (
+        <div className="runner" data-on={gone} inert={!gone}>
+          <span className="num">#{m.pr}</span>
+          <button type="button" className="rd" onClick={() => focusDec(d.id)}><span className="runhead">Decision {d.index}</span><span className="hl">{d.headline}</span></button>
+          <Pips fx={fx} d={d} />
+        </div>
+      )}
+      <header className="hero" ref={hero}>
         <p className="crumb"><span>{m.repo}</span><span className="fixture-note">Fixture · read only</span></p>
         <h1>Pull request <span>#{m.pr}</span></h1>
         <p className="stline"><span>{m.profile} profile</span><span>{m.statusWords}</span><span><span className="mono">{short(m.base)}</span> → <span className="mono">{short(m.head)}</span></span>{m.accounting && <span>{m.accounting.lines.cited} of {m.accounting.lines.total} lines cited</span>}</p>
         <Ledger m={m} />
       </header>
-      <Leaf fx={fx} m={m} />
-      <div className="dock">
-        {n > 0 && (
-          <div className="vbar" role="group" aria-label="Reading progress">
-            {m.decisions!.map((d) => <DockRow key={d.id} fx={fx} d={d} />)}
-          </div>
-        )}
-        <div className="mline"><span className="runhead">Merge</span><St rune="perthro" tone="calm">No verdict</St></div>
-      </div>
+      <Leaf fx={fx} m={m} cur={cur} />
     </div>
+    <div className="dock">
+      {ds.length > 0 && (
+        <div className="vbar" role="group" aria-label="Reading progress">
+          {ds.map((x) => <DockRow key={x.id} fx={fx} d={x} cur={x.id === cur} />)}
+        </div>
+      )}
+      {ds.length > 0 && <p className="keys"><kbd>j</kbd><kbd>k</kbd>decisions<kbd>o</kbd>next source<kbd>[</kbd><kbd>]</kbd>step<kbd>esc</kbd>back</p>}
+      <div className="mline"><span className="runhead">Merge</span><St rune="perthro" tone="calm">No verdict</St></div>
+    </div>
+    </>
   )
 }
 
@@ -365,19 +422,19 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
   const i = ps.findIndex((p) => p.key === t.key)
   const p = ps[i]
   if (!p) return null
-  const to = (key: string) => proofs.inspect({ fx: fx.id, dec: t.dec, key })
+  const to = (key: string, dir: number) => { stepDir = dir; proofs.inspect({ fx: fx.id, dec: t.dec, key }) }
   return (
     <aside className="ins" aria-label="Inspect" id="ins" tabIndex={-1} ref={(el) => { if (el && el.dataset.f !== '1') (el.dataset.f = '1', el.focus({ preventScroll: true })) }}>
       <div className="itabs">
         <span className="tt1">{index ? `Decision ${index}` : 'Observation'}</span>
         <span className="t-fine">proof {i + 1} of {ps.length}</span>
         <div className="istep">
-          <button className="btn" disabled={i === 0} onClick={() => to(step(ps.map((x) => x.key), t.key, -1))} title="Previous proof  [" aria-label="Previous proof">←<kbd>[</kbd></button>
-          <button className="btn" disabled={i === ps.length - 1} onClick={() => to(step(ps.map((x) => x.key), t.key, 1))} title="Next proof  ]" aria-label="Next proof"><kbd>]</kbd>→</button>
+          <button className="btn" disabled={i === 0} onClick={() => to(step(ps.map((x) => x.key), t.key, -1), -1)} title="Previous proof  [" aria-label="Previous proof">←<kbd>[</kbd></button>
+          <button className="btn" disabled={i === ps.length - 1} onClick={() => to(step(ps.map((x) => x.key), t.key, 1), 1)} title="Next proof  ]" aria-label="Next proof"><kbd>]</kbd>→</button>
         </div>
         <button className="wx" aria-label="Close the Inspect panel (Escape)" onClick={closeInspect}><Rune id="cross" /></button>
       </div>
-      <div className="ib" key={`${t.dec}|${t.key}`}>
+      <div className="ib" key={`${t.dec}|${t.key}`} data-dir={stepDir}>
         {p.ev ? (
           <>
             <p className={`roleh ${p.ev.role}`}>{p.ev.role === 'contradicts' && <Rune id="cross" />}{p.ev.roleWord}</p>
@@ -399,7 +456,7 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
         <div className="istep"><button className="btn quiet" onClick={() => { closeInspect(); focusDec(t.dec) }}>Back to {index ? `decision ${index}` : 'the observation'}</button></div>
         <h3 className="sh plh"><span className="runhead">{index ? `Proofs of decision ${index}` : 'Proofs of this observation'}</span></h3>
         <ol className="plist">
-          {ps.map((x, j) => <li key={x.key}><button aria-current={j === i ? 'true' : undefined} onClick={() => to(x.key)}><span className="cn">{j + 1}</span><span>{x.label}</span></button></li>)}
+          {ps.map((x, j) => <li key={x.key}><button aria-current={j === i ? 'true' : undefined} onClick={() => to(x.key, Math.sign(j - i))}><span className="cn">{j + 1}</span><span>{x.label}</span></button></li>)}
         </ol>
       </div>
     </aside>
@@ -413,20 +470,28 @@ export function ReviewG3(): ReactNode {
   const t = proofs.target()
   const insOpen = !!fx && t?.fx === fx.id
   useEffect(() => {
-    if (!insOpen) return
+    if (!fx) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable=true]')) return
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable=true], [role=menu]')) return
       const tg = proofs.target()
-      if (e.key === 'Escape') { e.preventDefault(); return closeInspect() }
-      if ((e.key === '[' || e.key === ']') && tg && fx) {
+      if (tg && e.key === 'Escape') { e.preventDefault(); return closeInspect() }
+      if (tg && (e.key === '[' || e.key === ']')) {
         const keys = proofList(modelOf(fx), tg.dec).proofs.map((x) => x.key)
         const k = step(keys, tg.key, e.key === ']' ? 1 : -1)
-        if (k !== tg.key) proofs.inspect({ ...tg, key: k })
+        if (k !== tg.key) (stepDir = e.key === ']' ? 1 : -1, proofs.inspect({ ...tg, key: k }))
+        return
       }
+      if (e.key !== 'j' && e.key !== 'k' && e.key !== 'o') return
+      const arts = [...document.querySelectorAll<HTMLElement>('[data-g3] article')]
+      if (!arts.length) return
+      e.preventDefault()
+      const at = Math.max(0, arts.findLastIndex((a) => a.getBoundingClientRect().top <= innerHeight * 0.35))
+      if (e.key === 'o') return (arts[at].querySelector<HTMLElement>('.ev:not(.seen) .evb') ?? arts[at].querySelector<HTMLElement>('.evb'))?.click()
+      focusDec(arts[Math.min(arts.length - 1, Math.max(0, at + (e.key === 'j' ? 1 : -1)))].id.slice(4))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [insOpen, fx])
+  }, [fx])
   useEffect(() => { const tg = proofs.target(); if (tg && tg.fx !== fx?.id) (opener = null, proofs.inspect(null)) }, [fx])
   return (
     <div data-g3 data-sel={!!fx} data-ins={insOpen}>
@@ -435,11 +500,15 @@ export function ReviewG3(): ReactNode {
         <div className="lb2">
           {FIXTURES.map((f) => {
             const m = modelOf(f)
+            const ds = m.decisions ?? []
+            const total = ds.reduce((n, d) => n + d.evidence.length, 0)
+            const opened = ds.reduce((n, d) => n + proofs.count(f.id, d.id, d.evidence), 0)
             return (
               <a key={f.id} className="li" href={hashOf({ page: 'review', sel: f.id })} aria-current={fx?.id === f.id ? 'true' : undefined}>
                 <span className="num">#{m.pr}</span><span className="t">{f.label}</span>
-                <span className="r">{m.decisions ? `${m.decisions.length} decision${m.decisions.length === 1 ? '' : 's'}` : '—'}</span>
-                <span className="sub"><span>{m.repo}</span></span>
+                <span className="r">{m.decisions ? plural(ds.length, 'decision') : '—'}</span>
+                <span className="sub"><span>{m.repo}</span>{m.alert && <span className="xm"><Rune id="cross" />contradicted</span>}</span>
+                {total > 0 && <span className="meter" role="img" aria-label={`${opened} of ${total} sources opened`}><i style={{ width: `${100 * opened / total}%` }} /></span>}
               </a>
             )
           })}
@@ -448,12 +517,7 @@ export function ReviewG3(): ReactNode {
         </div>
       </nav>
       <div className="fr" ref={(el) => { if (el && fx) el.scrollTop = scrolls.get(fx.id) ?? 0 }} onScroll={(e) => fx && scrolls.set(fx.id, e.currentTarget.scrollTop)} key={fx?.id}>
-        {fx ? (
-          <>
-            <button className="btn backb" onClick={() => go({ page: 'review' })}>Back to list</button>
-            <Folio fx={fx} />
-          </>
-        ) : <p className="empty">Pick a fixture on the left to read its report by decision.</p>}
+        {fx ? <Folio fx={fx} /> : <p className="empty">Pick a fixture on the left to read its report by decision.</p>}
       </div>
       {fx && insOpen && <Inspector fx={fx} m={modelOf(fx)} />}
     </div>

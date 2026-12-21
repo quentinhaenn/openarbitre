@@ -25,18 +25,41 @@
   & .li .t { font: 500 15px/1.3 var(--ui); color: var(--text-secondary) }
   & .li[aria-current=true] .t, & .li:hover .t { color: var(--text) }
   & .li .r { grid-area: 2 / 2; justify-self: end; font: 13px var(--ui); color: var(--text-secondary); white-space: nowrap }
-  & .li .sub { grid-area: 2 / 1 / 3 / 3; margin-right: 72px; font: 13px/1.35 var(--ui); color: var(--text-secondary); overflow-wrap: anywhere }
+  & .li .sub { grid-area: 2 / 1 / 3 / 3; display: flex; flex-wrap: wrap; gap: 0 10px; margin-right: 72px; font: 13px/1.35 var(--ui); color: var(--text-secondary); overflow-wrap: anywhere }
+  & .li .xm { display: inline-flex; align-items: center; gap: 4px; color: var(--error) }
+  & .li .meter { position: absolute; left: 16px; right: 15px; bottom: 3px; height: 2px; border-radius: 1px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden }
+  & .li .meter i { display: block; height: 100%; background: var(--brass) }
   & .gh { padding: 22px 16px 6px } & .gh .runhead { color: var(--text-secondary) }
 
-  /* The desk: a lit ground, the folio on it */
-  & .fr { min-height: 0; overflow: auto; position: relative; overscroll-behavior: contain; background: var(--ground) }
-  & .folio { max-width: 940px; margin: 0 auto; padding: 26px 32px 0 }
+  /* The desk: one lit page between the iron rails, the footer under it */
+  & .fr { display: flex; flex-direction: column; min-height: 0; overflow: auto; position: relative; overscroll-behavior: contain; container-type: inline-size; background: var(--ground) }
+  & .folio { --gut: max(28px, (100cqw - 880px) / 2); flex: 1 0 auto; max-width: none; margin: 0; padding: 0 var(--gut) 48px; font-family: var(--read) }
+  & .folio > .backb { margin: 14px 0 0 }
+
+  /* Running head: the decision under the reading line, once the title has scrolled away */
+  & .runner { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; height: 46px; margin: 0 calc(-1 * var(--gut)) -46px; padding: 0 var(--gut); background: color-mix(in srgb, var(--bg) 84%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--rule); opacity: 0; transform: translateY(-8px); pointer-events: none }
+  & .runner[data-on=true] { opacity: 1; transform: none; pointer-events: auto }
+  & .runner .num { font: 13px var(--mono); color: var(--brass) }
+  & .runner .rd { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex: 1; padding: 4px 0; border: 0; background: none; text-align: left; color: var(--text) }
+  & .runner .rd .runhead { flex: none; font-size: 12px }
+  & .runner .hl { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 16px var(--read); color: var(--text-secondary) }
+  & .runner .rd:hover .hl { color: var(--text) }
+
+  /* Proof marks: a lozenge per source, struck once the pilot has opened it */
+  & .pips { display: inline-flex; align-items: center; gap: 7px; margin-right: 10px; vertical-align: -1px }
+  & .pip { position: relative; flex: none; width: 8px; height: 8px; padding: 0; border: 1.5px solid var(--text-secondary); border-radius: 1px; background: transparent; transform: rotate(45deg) }
+  & .pip::after { content: ''; position: absolute; inset: -6px }
+  & .pip:hover { border-color: var(--text); transform: rotate(45deg) scale(1.25) }
+  & .pip.contradicts { border-color: var(--error) }
+  & .pip.seen { background: var(--brass); border-color: var(--brass) }
+  & .pip.contradicts.seen { background: var(--error); border-color: var(--error) }
+  & .pip.here { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text) }
   & .empty { padding: 40px; color: var(--text-secondary); font: 15px/1.5 var(--ui) }
 
-  & .hero { padding: 0 2px 18px }
+  & .hero { padding: 40px 0 26px }
   & .crumb { display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: baseline; margin: 0; font: 14px var(--ui); color: var(--text-secondary) }
   & .fixture-note { margin-left: auto; font: 13px var(--ui); color: var(--text-secondary) }
-  & .hero h1 { margin: 2px 0 6px; font: 500 30px/1.2 var(--read); color: var(--text) }
+  & .hero h1 { margin: 4px 0 8px; font: 500 34px/1.15 var(--read); letter-spacing: -.005em; color: var(--text) }
   & .hero h1 span { color: var(--brass) }
   & .stline { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 0; font: 14px/1.5 var(--ui); color: var(--text-secondary) }
   & .stline > span:not(:last-child)::after { content: '·'; padding: 0 9px; opacity: .55 }
@@ -50,16 +73,19 @@
   & .lrow summary:hover { color: var(--text) }
   & .lrow ul { flex-basis: 100%; margin: 6px 0 0; padding: 0 0 0 22px; list-style: none; display: grid; gap: 2px }
 
-  /* The leaf: vellum, one brass edge, the lamp from the upper left */
-  & .leaf { --brass: var(--hallmark); position: relative; max-width: none; margin: 0; container-type: inline-size; font-family: var(--read); border-radius: 2px; border-top: 1px solid var(--brass) }
-  & .lf { padding: 30px 52px 44px }
+  & .leaf { --brass: var(--hallmark) }
+  & .sheet { container-type: inline-size }
+  & .lf { padding: 14px 0 0 }
   & .sh { display: flex; align-items: center; gap: 12px; margin: 0 0 4px } & .sh::after { content: ''; flex: 1; height: 1px; background: var(--rule) }
   & .sh .runhead { color: var(--text-secondary) }
   & .blk { margin: 22px 0 }
 
   /* Contents: one line per decision; a contradiction hangs from the decision it hits */
   & .purpose { margin: 0; padding: 0; list-style: none }
+  & .purpose > li { position: relative }
   & .purpose > li + li { border-top: 1px solid var(--rule) }
+  & .purpose > li::before { content: ''; position: absolute; left: -22px; top: 26px; width: 0; height: 1px; background: var(--brass) }
+  & .purpose > li.cur::before { width: 12px }
   & .purpose a { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 14px; align-items: baseline; padding: 12px 0; color: var(--text); text-decoration: none; font: 19px/1.4 var(--read) }
   & .purpose a:hover .hl { text-decoration: underline; text-decoration-color: var(--brass); text-underline-offset: 4px }
   & .purpose .num { font: 13px var(--mono); color: var(--brass); font-variant-numeric: tabular-nums }
@@ -113,10 +139,11 @@
   & .ev.contradicts .role { color: var(--error); font-weight: 500 }
   & .ev .claim { font: 17px/1.4 var(--read) }
   & .ev .where { grid-column: 2; font: 13px/1.4 var(--ui); color: var(--text-secondary); overflow-wrap: anywhere }
-  & .ev .seen { grid-area: 1 / 3 / 3 / 4; align-self: center; display: inline-flex; align-items: center; gap: 4px; font: 500 13.5px var(--ui); color: var(--action); white-space: nowrap }
-  & .ev .seen:has(svg) { color: var(--success); font-weight: 400 }
+  & .ev .state { grid-area: 1 / 3 / 3 / 4; align-self: center; display: inline-flex; align-items: center; gap: 6px; font: 500 13.5px var(--ui); color: var(--action); white-space: nowrap }
+  & .ev .state kbd, & .keys kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); border-bottom-width: 2px; border-radius: 3px; font: 11.5px/1 var(--mono); color: var(--text-secondary) }
+  & .ev.seen .state { color: var(--success); font-weight: 400 }
   & .ev.here .evb { background: color-mix(in srgb, var(--brass) 14%, transparent); box-shadow: inset 3px 0 0 var(--brass) }
-  & .ev.here .seen { color: var(--text) }
+  & .ev.here .state { color: var(--text) }
   & .guars li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 10px 8px 8px; border-bottom: 1px solid var(--rule) }
   & .guars li.here { background: color-mix(in srgb, var(--brass) 14%, transparent); box-shadow: inset 3px 0 0 var(--brass) }
   & .seal { display: inline-flex; align-items: center; gap: 9px; font: 14.5px/1.35 var(--ui) }
@@ -128,8 +155,11 @@
   & .verdict { margin-top: 26px; padding: 16px 20px 12px; border-radius: 3px; background: color-mix(in srgb, var(--text) 4.5%, transparent) }
   & .verdict h3 { margin: 0 0 8px; color: var(--text) }
   & .gate { margin: 0 0 6px; font: 14px/1.45 var(--ui); color: var(--attention) } & .gate.ok { color: var(--text-secondary) }
-  & .vcons { display: grid; grid-template-columns: 206px minmax(0, 1fr); gap: 4px 18px; align-items: center; padding: 8px 0; border-top: 1px solid var(--rule) }
+  & .verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 22px }
+  & .verdict > :is(h3, .gate, .hintl) { grid-column: 1 / -1 }
+  & .vcons { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; border-top: 1px solid var(--rule) }
   & .vcons .btn { justify-content: center; width: 100% }
+  & .vcons .t-meta { font-size: 13px; line-height: 1.45 }
   & .verdict > .hintl { padding-top: 8px; border-top: 1px solid var(--rule); font-size: 13px }
 
   & .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--text) 22%, transparent); background: transparent; font: 500 14px var(--ui); color: var(--text) }
@@ -185,14 +215,19 @@
 
   /* One footer: evidence opened per decision, merge state */
   & .dock { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; padding: 4px 20px; background: var(--iron); border-top: 1px solid color-mix(in srgb, var(--brass) 55%, transparent) }
-  & .vbar { display: flex; flex-wrap: wrap; gap: 2px 22px }
-  & .progress-link { display: flex; align-items: center; gap: 7px; padding: 8px 0; border: 0; background: none; font: 500 14.5px var(--ui); color: var(--text) }
+  & .vbar { display: flex; flex-wrap: wrap; gap: 2px 26px }
+  & .progress { display: flex; align-items: center; gap: 12px }
+  & .progress-link { display: flex; align-items: baseline; gap: 7px; padding: 8px 0; border: 0; background: none; font: 500 14.5px var(--ui); color: var(--text-secondary) }
+  & .progress.cur .progress-link { color: var(--text) }
   & .progress-link span { font-weight: 400; color: var(--text-secondary) }
   & .progress-link .ok { color: var(--success) }
   & .progress-link:hover { color: var(--action) }
-  & .progress-link svg { fill: none; stroke: var(--border-strong); stroke-width: 2; transform: rotate(-90deg) }
-  & .progress-link circle + circle { stroke: var(--brass) }
+  & .progress .pips { margin: 0 }
+  & .keys { display: flex; align-items: center; gap: 4px; margin: 0 0 0 auto; font: 13px var(--ui); color: var(--text-secondary); white-space: nowrap }
+  & .keys kbd { margin-left: 10px } & .keys kbd + kbd { margin-left: 0 }
+  & .keys kbd:first-child { margin-left: 0 }
   & .mline { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin-left: auto; padding: 8px 0; font: 14px/1.4 var(--ui); color: var(--text) }
+  & .keys + .mline { margin-left: 28px }
   & .mline .runhead { font: 14px var(--ui); letter-spacing: 0; text-transform: none; color: var(--text-secondary) }
 
   /* The reader: the source beside the decision, never under it */
@@ -225,23 +260,28 @@
   & .cn { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1px solid var(--brass); border-radius: 50%; font: 500 12.5px/1 var(--ui); color: var(--text) }
 }
 @container (min-width: 430px) { [data-g3] .itabs kbd { display: inline; margin: 0 } }
+@container (max-width: 1060px) { [data-g3] .keys { display: none } }
 @container (max-width: 700px) {
-  [data-g3] .lf { padding: 22px 22px 32px }
   [data-g3] .arg { grid-template-columns: minmax(0, 1fr) }
   [data-g3] .arg dt { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 10px }
   [data-g3] .alert { margin-left: 0 }
 }
+@container (max-width: 640px) { [data-g3] .verdict { grid-template-columns: minmax(0, 1fr) } }
 @container (max-width: 560px) {
   [data-g3] .ba { grid-template-columns: minmax(0, 1fr); gap: 14px }
   [data-g3] .purpose a { grid-template-columns: 26px minmax(0, 1fr); gap: 2px 8px; font-size: 18px }
   [data-g3] .purpose .importance { grid-column: 2 }
   [data-g3] .evb { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px }
-  [data-g3] .ev .where { grid-column: 1 }
-  [data-g3] .ev .seen { grid-area: 1 / 2 / 4 / 3 }
-  [data-g3] .vcons { grid-template-columns: minmax(0, 1fr) }
+  [data-g3] .ev :is(.role, .claim, .where) { grid-column: 1 }
+  [data-g3] .ev .state { grid-area: 1 / 2 / 4 / 3 }
 }
-html[data-theme=g3] [data-g3] .fr { background: radial-gradient(70rem 34rem at 50% -14rem, rgb(212 175 106 / .075), transparent 72%), var(--ground) }
-html[data-theme=g3] [data-g3] .leaf { background-image: radial-gradient(120% 70% at 12% -8%, rgb(255 251 243 / .72), transparent 64%); box-shadow: 0 1px 0 rgb(255 255 255 / .05), 0 24px 48px -18px rgb(0 0 0 / .7), 0 2px 6px rgb(0 0 0 / .3) }
+/* The lamp hangs over the desk: its pool stays put while the page scrolls under it; the page darkens toward the iron. */
+html[data-theme=g3] [data-g3] .folio {
+  background: radial-gradient(64rem 36rem at 38% -10rem, rgb(255 251 242 / .9), rgb(255 251 242 / 0) 72%) fixed,
+    linear-gradient(90deg, rgb(64 44 16 / .13), rgb(64 44 16 / 0) 7%, rgb(64 44 16 / 0) 93%, rgb(64 44 16 / .13)),
+    var(--bg);
+}
+html[data-theme=g3] [data-g3] .runner { background: color-mix(in srgb, #F3EEE4 86%, transparent) }
 main:has([data-g3]) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0 }
 main:has([data-g3]) > .mx-auto { flex: 1 1 0; min-height: 0; max-width: none; padding: 0; width: 100% }
 main:has([data-g3]) > nav[aria-label=Work] { display: none }
@@ -256,17 +296,16 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
   [data-g3][data-sel=true] .lp, [data-g3][data-sel=false] .fr { display: none }
   [data-g3] .lp { border-right: 0 }
   [data-g3] .fr { overflow: visible }
-  [data-g3] .btn.backb { display: inline-flex; margin: 10px 10px 0 }
-  [data-g3] .folio { padding: 14px 8px 0 }
-  [data-g3] .hero { padding: 0 8px 14px }
-  [data-g3] .hero h1 { font-size: 25px }
+  [data-g3] .btn.backb { display: inline-flex }
+  [data-g3] .folio { --gut: 18px }
+  [data-g3] .hero { padding: 18px 0 16px }
+  [data-g3] .hero h1 { font-size: 27px }
   [data-g3] .fixture-note { margin-left: 0 }
   [data-g3] .dock { position: static; padding: 4px 14px }
   [data-g3] .ins { position: fixed; z-index: 40; inset: 0 0 56px; width: 100%; max-width: 100vw; box-sizing: border-box; border-left: 0 }
   [data-g3] .itabs { padding-left: 14px; gap: 6px }
 }
 @media (max-width: 420px) {
-  [data-g3] .lf { padding: 18px 16px 28px }
   [data-g3] .itabs .tt1 { display: none }
   [data-g3] .ib { padding-inline: 14px }
   [data-g3] .code .ln { grid-template-columns: 34px 14px minmax(0, 1fr); font-size: 12.5px }
@@ -275,13 +314,26 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
 }
 @keyframes ins-in { from { opacity: 0; transform: translateX(14px) } to { opacity: 1; transform: none } }
 @keyframes leaf-in { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+@keyframes g3-heat { from { background-color: rgb(236 120 46 / .34); box-shadow: inset 3px 0 0 #F2934A } }
+@keyframes g3-stamp { 0% { transform: rotate(45deg) scale(2.1); opacity: 0 } 55% { transform: rotate(45deg) scale(.8); opacity: 1 } 100% { transform: rotate(45deg) scale(1) } }
+@keyframes g3-next { from { opacity: 0; transform: translateX(18px) } }
+@keyframes g3-prev { from { opacity: 0; transform: translateX(-18px) } }
+@keyframes g3-fade { from { opacity: 0 } }
 @media (prefers-reduced-motion: no-preference) {
   [data-g3] .ins { animation: ins-in .18s ease-out }
   [data-g3] .folio { animation: leaf-in .22s ease-out }
   [data-g3] :is(.li, .btn, .purpose a, .evb, .progress-link, .lrow summary, .plist button, .fdiff > summary), [data-shell=lintel] nav[aria-label=Places] :is(a, button) {
     transition: color .12s, background-color .12s, border-color .12s, box-shadow .16s
   }
-  [data-g3] .progress-link circle { transition: stroke-dasharray .24s ease-out }
+  [data-g3] .ins .code .hit { animation: g3-heat .6s cubic-bezier(.3, 0, .2, 1) backwards; animation-delay: calc(var(--i, 0) * 28ms) }
+  [data-g3] .pip.seen { animation: g3-stamp .34s cubic-bezier(.2, .8, .3, 1) }
+  [data-g3] .pip { transition: transform .12s, border-color .12s, box-shadow .16s }
+  [data-g3] .ib[data-dir="1"] { animation: g3-next .18s ease-out }
+  [data-g3] .ib[data-dir="-1"] { animation: g3-prev .18s ease-out }
+  [data-g3] .ib[data-dir="0"] { animation: g3-fade .2s ease-out }
+  [data-g3] .runner { transition: opacity .18s ease-out, transform .18s ease-out }
+  [data-g3] .purpose > li::before { transition: width .2s ease-out }
+  [data-g3] .li .meter i { transition: width .3s ease-out }
   [data-g3] .alert-inspect span { transition: transform .14s ease-out }
   [data-g3] .alert-inspect:hover span { transform: translateX(3px) }
   [data-g3] .btn:active:not(:disabled) { transform: translateY(1px) }
