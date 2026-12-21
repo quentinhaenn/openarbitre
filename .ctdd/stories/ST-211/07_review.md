@@ -22,3 +22,11 @@ Wrong case tried: `every` to `some` on the merge-wait rule, caught by `a story w
 ## Checks
 
 `npm test`, `npx tsc --noEmit`, `vite build`. `npm run render` not run.
+
+# Abandon gesture (PR for `agents.chantier.abandon`, C.5 follow-up)
+
+Verified in the code before writing the confirmation: abandon runs `pilot_apply(Abandon)` then one release pass (`agents_end.rs` `end_run`, `pass`). The copy kind calls `git worktree remove` without force (a copy with changes is refused) and then `git branch -d` on the local branch (`crates/sources/src/git.rs`); `copy_verdict` keeps an unmerged copy (`NotProven`). Sessions: the private directory of a stopped session is removed. Compose: `docker compose down`, never volumes or images. No push, no forge write: the remote branch and the pull request are untouched.
+
+Independent reviewer (one pass): the warning text was inexact in three places, all fixed: "private files" of stopped sessions (not "records"); the local branch is deleted with the copy only if fully merged; what is kept opens an end question that can later release a clean copy not proven merged; compose goes down even if a session still uses it. The `null` result wording said "window closed" although a busy guard also returns null: now "closed or another action is running". Risk noted and handled: the row can leave the list once ended, so the result line is also sent to the status line (`setSay`).
+
+Wrong case tried: dropping `!s.end` from `canAbandon` failed `abandon is offered only on an open work item...`. Checks: `npm test` 795, `tsc`, vite build; the `ui_inputs_conform_to_the_catalogue` Rust test (feature `test-actions`) passes with the new case; no Rust change. Captures: `captures/abandon-confirm-*` and `abandon-result-*` (fixture: nothing is sent).
