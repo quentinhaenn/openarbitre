@@ -149,13 +149,17 @@ pub const MAX_GIT_BYTES: u64 = 256 * 1024 * 1024;
 
 /// `info/attributes` of the common git dir named by `rev-parse --git-common-dir` output `out` (raw bytes).
 pub fn common_dir_attributes(root: &Path, out: &[u8]) -> PathBuf {
-    let out = out.strip_suffix(b"\n").unwrap_or(out);
-    #[cfg(unix)]
-    let dir = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(out).to_owned();
-    // ponytail: non-unix paths are read lossily; a non-UTF-8 common dir is misresolved there.
-    #[cfg(not(unix))]
-    let dir = std::ffi::OsString::from(String::from_utf8_lossy(out).into_owned());
-    root.join(dir).join("info/attributes")
+    crate::checkout::common_dir_of(root, out).join("info/attributes")
+}
+
+/// `checkout::partial_clone_guard` as a segmentation error (RG-49).
+pub(crate) fn partial_clone_guard(root: &Path) -> Result<(), SegError> {
+    crate::checkout::partial_clone_guard(root).map_err(|e| match e {
+        ReadError::PartialCloneUnsupported => SegError::PartialCloneUnsupported,
+        ReadError::GitUnsupported(d) => SegError::GitUnsupported(d),
+        ReadError::Git(d) => SegError::Git(d),
+        other => SegError::Git(format!("{other:?}")),
+    })
 }
 
 /// Refuses when the common git dir's `info/attributes` is non-empty or cannot be checked; never writes (RG-55).
@@ -191,6 +195,7 @@ fn canon_run(
     head: &str,
     cap: u64,
 ) -> Result<Vec<u8>, SegError> {
+    partial_clone_guard(root)?;
     attributes_guard(root)?;
     let mut args: Vec<&str> = CANON_ARGS.to_vec();
     args.extend_from_slice(extra);

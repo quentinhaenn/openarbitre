@@ -498,7 +498,7 @@ fn st206_a_git_that_outputs_over_the_cap_is_killed_not_waited_for() {
     let (root, _) = fixture("capkill");
     let s = stub("capkills", "git version 2.56.1", None);
     let pid = tmp("capkillpid").join("pid");
-    let body = "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'git version 2.56.1'; exit 0; fi\ncase \"$*\" in *rev-parse*) echo .git; exit 0;; esac\necho $$ > \"$ST206_PID\"\nhead -c 100 /dev/zero\nexec sleep 30\n";
+    let body = "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'git version 2.56.1'; exit 0; fi\ncase \"$*\" in *rev-parse*) echo .git; exit 0;; *--list*) exit 0;; esac\necho $$ > \"$ST206_PID\"\nhead -c 100 /dev/zero\nexec sleep 30\n";
     fs::write(&s, body).unwrap();
     run_child(
         "child_read_cap_kills_git",

@@ -7,8 +7,8 @@ use anvil_core::Value;
 use sha2::{Digest, Sha256};
 
 use crate::blocks::{
-    MAX_GIT_BYTES, MAX_SECTIONS, SegError, attributes_guard, canon_diff, run_git_output,
-    section_count, segment,
+    MAX_GIT_BYTES, MAX_SECTIONS, SegError, attributes_guard, canon_diff, partial_clone_guard,
+    run_git_output, section_count, segment,
 };
 use crate::model::{AnalyzerRun, Block, Comparison, Limit, Observation, Pin, Status};
 
@@ -110,6 +110,7 @@ pub fn build(
             "duplicate analyzer name {name}"
         )));
     }
+    partial_clone_guard(root)?;
     attributes_guard(root)?;
     let Some(resolved) = merge_base(root, base_oid, head_oid)? else {
         return Ok(unavailable("no_merge_base"));

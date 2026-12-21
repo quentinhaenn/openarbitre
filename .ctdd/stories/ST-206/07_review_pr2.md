@@ -48,3 +48,23 @@ Approve with changes: F-1 and F-2 (High) need a pilot decision before merge of t
 
 ## T-7 / T-1 round (2026-12-21)
 Tests first (red, `report_fixtures.rs`), fresh Haiku coder for `model.rs`; the coder touched no test file (`git diff --name-only`); one table row (`src/limit.rs` new) was missing in the test's own `LINES` and was added by the test author. Not Full-zone files, no Full review. Not reviewed by a fresh reviewer yet: `model.rs` `from_value`/`to_value` (about 600 lines) and the fixtures.
+
+## Round 3 (2026-12-21): row 10 guard and model.rs/fixtures (paused before fixes)
+
+Opus (effort medium) on the partial clone guard, open:
+1. High, cheap: `read_run_capped` does not set stdin to null (`include.path=/dev/stdin` blocks); add `.stdin(Stdio::null())`.
+2. Medium: no wall-clock timeout on guard git calls (FIFO include); fix or `ponytail:` note.
+3. Low: guard's `config --list` and `--git-common-dir` uncapped; use `read_run_capped` (1 MiB).
+4. Low: signal (d) ignores alternates' pack dirs; fix or say "common dir only" in the contract.
+5. Low: `read_tree`, `zone_files`, `tree_files`, `blob_at` (checkout.rs) read blobs unguarded; guard them or note the exclusion.
+6. Low: `build` runs the guard again inside `canon_diff` and `section_count` (extra spawns).
+7. Tests: `assert_served_everywhere` never checks `section_count` value; no test for include/worktree-config/bare-key/mixed-case signals.
+
+Sonnet on model.rs and the 9 fixtures: no fixture/code mismatch (keys, counts, ranges recomputed). Open:
+1. `Block.after` not serialized but in `PartialEq` (model.rs:49,311): decode(encode(b)) != b; compare on encode or drop from `PartialEq`.
+2. report_fixtures.rs:496: key checked from report pins, not the comparison's own fields; add key-of-comparison assert.
+3. Enumerations, `schema`/`contract` == 1 never tested.
+4. `interpret_failed` reason and limit code in ex3 missing from RG-46 list.
+5. Contract line 85 vs 89 disagree on limit entry shape (`{code,text}` vs `{analyzer,code,text}`).
+6. report_fixtures.rs:138 `check_ranges` skips evidence without a range; :324 redundant `contains("null")`; :534 asserts a constant; `context_revision` never asserted; unused fields not round-tripped.
+7. Cleanups: model.rs `side_v`/`status_v`/`unreadable_v`, `lists_of`/`texts_of` merge, `Comparison::to_value` impls, `Ok(x.clone())` repeats, `parse_fragment_id` reuse `side_of`, duplicate `LINES` table, pointless sort at report_fixtures.rs:136.

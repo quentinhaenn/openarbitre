@@ -10,6 +10,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use anvil_diff::blocks::{SegError, canon_diff, section_count};
+use anvil_diff::checkout::is_promisor_name;
 use anvil_diff::comparison::{Outcome, build};
 use anvil_diff::reads::{ReadError, list_under, read_file};
 
@@ -31,7 +32,12 @@ fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .current_dir(dir)
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args(["-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"])
+        .args([
+            "-c",
+            "commit.gpgsign=false",
+            "-c",
+            "protocol.file.allow=always",
+        ])
         .args(args)
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -89,7 +95,14 @@ fn partial_clone(f: &Fx, tag: &str) -> PathBuf {
     let c = tmp(tag);
     git(
         &c,
-        &["clone", "-q", "--no-checkout", "--filter=blob:none", &url(f), "."],
+        &[
+            "clone",
+            "-q",
+            "--no-checkout",
+            "--filter=blob:none",
+            &url(f),
+            ".",
+        ],
     );
     c
 }
@@ -129,7 +142,10 @@ fn st206_a_linked_worktree_of_a_normal_clone_is_served() {
     let f = origin("w-origin");
     let c = normal_clone(&f, "w-clone");
     let w = tmp("w-tree").join("wt");
-    git(&c, &["worktree", "add", "-q", "-b", "w", w.to_str().unwrap()]);
+    git(
+        &c,
+        &["worktree", "add", "-q", "-b", "w", w.to_str().unwrap()],
+    );
     assert_served_everywhere(&w, &f);
 }
 
@@ -153,7 +169,10 @@ fn st206_signal_b_a_remote_promisor_true_alone_refuses() {
 fn st206_signal_c_a_remote_partial_clone_filter_alone_refuses() {
     let f = origin("c-origin");
     let c = normal_clone(&f, "c-clone");
-    git(&c, &["config", "remote.origin.partialclonefilter", "blob:none"]);
+    git(
+        &c,
+        &["config", "remote.origin.partialclonefilter", "blob:none"],
+    );
     assert_refused_everywhere(&c, &f);
 }
 
@@ -166,17 +185,30 @@ fn st206_signal_d_a_promisor_pack_file_alone_refuses() {
 }
 
 #[test]
-fn st206_signal_d_a_non_utf8_promisor_name_refuses_and_a_near_miss_does_not() {
+fn st206_signal_d_a_near_miss_name_is_not_a_signal() {
     let f = origin("d2-origin");
     let c = normal_clone(&f, "d2-clone");
     let pack = c.join(".git/objects/pack");
-    for near in ["pack-x.promisor.bak", "pack-x.promisors", "promisor", "x.promiso"] {
+    for near in [
+        "pack-x.promisor.bak",
+        "pack-x.promisors",
+        "promiso",
+        "x.promiso",
+    ] {
         fs::write(pack.join(near), "").unwrap();
     }
     assert_served_everywhere(&c, &f);
-    let raw = [b"pack-".as_slice(), &[0xff], b".promisor"].concat();
-    fs::write(pack.join(OsString::from_vec(raw)), "").unwrap();
-    assert_refused_everywhere(&c, &f);
+}
+
+/// The disk may refuse a non-UTF-8 name (APFS does), so the raw-byte match is tested on the name itself.
+#[test]
+fn st206_a_promisor_name_is_matched_on_raw_bytes() {
+    let raw = |b: &[u8]| OsString::from_vec(b.to_vec());
+    assert!(is_promisor_name(&raw(b"pack-\xff.promisor")));
+    assert!(is_promisor_name(&raw(b"pack-a.promisor")));
+    assert!(is_promisor_name(&raw(b".promisor")));
+    assert!(!is_promisor_name(&raw(b"pack-\xff.promisor.bak")));
+    assert!(!is_promisor_name(&raw(b"pack-a.promisors")));
 }
 
 #[test]
@@ -184,7 +216,10 @@ fn st206_signal_d_is_read_from_the_common_dir_of_a_linked_worktree() {
     let f = origin("d3-origin");
     let c = normal_clone(&f, "d3-clone");
     let w = tmp("d3-tree").join("wt");
-    git(&c, &["worktree", "add", "-q", "-b", "w", w.to_str().unwrap()]);
+    git(
+        &c,
+        &["worktree", "add", "-q", "-b", "w", w.to_str().unwrap()],
+    );
     fs::write(c.join(".git/objects/pack/pack-abc.promisor"), "").unwrap();
     assert_refused_everywhere(&w, &f);
 }
@@ -237,7 +272,15 @@ fn st206_a_linked_worktree_of_a_partial_clone_is_refused() {
     let w = tmp("lw-tree").join("wt");
     git(
         &c,
-        &["worktree", "add", "-q", "--no-checkout", "-b", "w", w.to_str().unwrap()],
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "--no-checkout",
+            "-b",
+            "w",
+            w.to_str().unwrap(),
+        ],
     );
     assert_refused_everywhere(&w, &f);
 }

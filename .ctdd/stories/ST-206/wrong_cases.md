@@ -61,3 +61,19 @@ The script tests use a fake `gpg` shim (real gpg is absent here); the real gpg p
 | F-3 | ex2 marker code renamed | red: `review_fields_are_explicitly_unavailable_until_b3` |
 | F-4 | ex4 `reason: null` | red: 6 tests (decode refuses null), incl. `fixtures_hold_no_null_and_the_types_refuse_one` |
 | F-5 | missing file, empty dir, extra file; id reused; unresolved fragment; wrong residual | red: the `wrong_case_*` tests (each runs its check on a broken input) |
+
+## Row 10: partial clones refused, 2026-12-21
+
+Wrong cases to run after the guard lands (each one breaks the code once, the named test must go red); results are filled in below.
+
+| # | Wrong case | Expected red |
+|---|---|---|
+| P-1 | signal (a) check removed | `st206_signal_a_extensions_partial_clone_alone_refuses` |
+| P-2 | signal (b) treats every `promisor` value as false | `st206_signal_b_a_remote_promisor_true_alone_refuses` |
+| P-3 | signal (c) removed (only (b) kept) | `st206_signal_c_a_remote_partial_clone_filter_alone_refuses` |
+| P-4 | signal (d) reads the work-tree `.git/objects/pack` instead of the common dir | `st206_signal_d_is_read_from_the_common_dir_of_a_linked_worktree` |
+| P-5 | (d) matches the name lossily or with `contains` instead of the raw suffix | `st206_signal_d_a_non_utf8_promisor_name_refuses_and_a_near_miss_does_not` |
+| P-6 | guard removed from `canon_run` only | `st206_signal_*` (canon_diff, section_count lines) |
+| P-7 | guard removed from `build` only | `st206_signal_*` (`build` line) |
+| P-8 | guard removed from `resolve_commit` | `st206_signal_*`, `hostile` reads scenario |
+| P-9 | guard moved before `rev_safe` | `st206_a_malformed_revision_is_invalid_rev_before_the_partial_clone_guard` |
