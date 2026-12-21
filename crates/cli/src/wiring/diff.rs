@@ -15,7 +15,7 @@ use anvil_core::{
 };
 use anvil_diff::summary::Summary;
 use anvil_diff::verdict::{self, Review};
-use anvil_diff::{checkout, hook, repo};
+use anvil_diff::{checkout, comparison, hook, repo};
 use anvil_sources::forge::pr_locator;
 
 use super::foundation::{object, prop, string, text};
@@ -195,6 +195,7 @@ fn pull_head(root: &Path, n: u64, head: Option<&str>) -> Result<String, ActionEr
             "the pull request head is neither in the clone nor fetchable",
         )
     };
+    comparison::guards(root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
     if let Some(h) = head.filter(|h| checkout::has_commit(root, h)) {
         return Ok(h.into());
     }
@@ -301,6 +302,7 @@ async fn summary<S: Store>(
         return Ok(found.reviewed(&reviews));
     }
     let root = clone_of(view, owner, repo).await?;
+    comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
     if !checkout::has_commit(&root, head) {
         return Err(refusal(
             "head_unavailable",

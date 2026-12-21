@@ -1088,3 +1088,27 @@ fn case38_concurrent_summarize() {
     }
     assert_eq!(r.ok(&r.summary("o/r#1", &b))["head"], json!(b));
 }
+
+/// The git guards run before any object read on the summary paths (PR 551 review).
+#[test]
+fn a_promisor_clone_is_refused_by_summarize_before_any_read() {
+    let (r, log, _, b) = pull_fixture("s-guard-sum");
+    git(&r.dir, &["config", "remote.origin.promisor", "true"]);
+    let out = r.at(
+        &r.home,
+        &["diff", "summarize", "--pr", "o/r#7", "--head", &b],
+    );
+    assert_eq!(fails(&out), (1, "partial_clone_unsupported".into()));
+    assert!(!log.exists(), "no fetch either");
+}
+
+#[test]
+fn a_promisor_clone_is_refused_by_summary_before_any_read() {
+    let (r, _, _, b) = pull_fixture("s-guard-read");
+    git(&r.dir, &["fetch", "-q", "origin", "refs/pull/7/head"]);
+    git(&r.dir, &["config", "remote.origin.promisor", "true"]);
+    assert_eq!(
+        fails(&r.summary("o/r#7", &b)),
+        (1, "partial_clone_unsupported".into())
+    );
+}
