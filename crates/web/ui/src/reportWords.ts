@@ -39,3 +39,19 @@ export function mechanicalWords(a: { lines: { mechanical: number }; blocks: { me
   const [l, b] = [a.lines.mechanical, a.blocks.mechanical]
   return `${l} line${l === 1 ? '' : 's'} · ${b} block${b === 1 ? '' : 's'} classified mechanical`
 }
+
+/** One sentence a newcomer can read on hover: what each register means. */
+export const REGISTER_HINT: Record<string, string> = {
+  fact: 'A fact: seen in the code or in the report.',
+  intent: 'An intention: said by a person or an agent, not checked.',
+  reading: "Anvil's reading: an interpretation, check it yourself.",
+  unknown: 'Nobody knows yet.',
+}
+
+/** One sentence a newcomer can read on hover: what a source does to the decision. */
+export const ROLE_HINT: Record<string, string> = {
+  contradicts: 'This source says the opposite of the decision: look at it first.',
+  supports: 'This source backs the decision.',
+  context: 'This source helps you understand the decision.',
+  drift: 'This source changed after the decision was made.',
+}

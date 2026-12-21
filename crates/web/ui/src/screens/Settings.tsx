@@ -5,7 +5,7 @@ import { useProjects, useStore } from '../store.tsx'
 import { useRoute } from '../route.ts'
 import { describe, label, note, offSentence } from '../modules.ts'
 import { acceptInput, acceptTargets, allAccepted, cardless, cardsOf, CEILING, type CardRow } from '../cards.ts'
-import { Button, Card, ChipInput, ConfirmButton, cx, Field, NotYet } from '../ui.tsx'
+import { Button, Card, ChipInput, ConfirmButton, cx, Field, NotYet, PageHead, Unoffered } from '../ui.tsx'
 import { Environments } from './Environments.tsx'
 import { availability, type GreyedId } from '../greyed.ts'
 import { hasSecret, pilot, read, type Result } from '../api.ts'
@@ -112,7 +112,7 @@ function Tiers() {
         <p className="font-medium">Difficulty tiers</p>
         <p className="text-xs text-soft">A task's tier (1 easiest to 3 hardest) picks the model and thinking of its session when no role is pinned. Reading and saving need the Touch ID window.</p>
       </div>
-      {!can && <p className="px-5 py-3 text-[13px] text-soft">This server cannot set tiers: it lacks agents.settings.tier.</p>}
+      {!can && <Unoffered what="Tiers cannot be set here" action="agents.settings.tier" className="px-5 py-3 text-[13px] text-soft" />}
       {!tiers && <div className="border-t border-line px-5 py-3"><Button size="sm" onClick={() => void s.readSetting('agents.settings.get').then(load)}>Read the tiers</Button></div>}
       {tiers?.length === 0 && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">The server reports no tier.</p>}
       {tiers?.map((t) => {
@@ -159,7 +159,7 @@ function Agents() {
           <p className="font-medium">Pinned model and thinking per role</p>
           <p className="text-xs text-soft">A pin overrides the task's tier at each launch; Unset gives the role back to its tier. A role without a pin runs on its tier. More thinking: better answers on hard tasks, slower and costlier.</p>
         </div>
-        {!can && <p className="px-5 py-3 text-[13px] text-soft">This server cannot set roles: it lacks agents.role.set.</p>}
+        {!can && <Unoffered what="Roles cannot be set here" action="agents.role.set" className="px-5 py-3 text-[13px] text-soft" />}
         {rows === null && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">Reading the roles…</p>}
         {rows?.map((r) => (
           <div key={r.role} className="flex items-center gap-3 border-t border-line px-5 py-3">
@@ -201,7 +201,7 @@ function RoleCards({ declared }: { declared: string[] | null }) {
     const input = acceptInput(project)
     if (input) void s.setting('agents.card.accept', input).then(() => load(project))
   }
-  if (!readable) return <Card><p className="px-5 py-3 text-[13px] text-soft">This server cannot show role cards: it lacks agents.card.list.</p></Card>
+  if (!readable) return <Card><Unoffered what="Role cards cannot be shown" action="agents.card.list" className="px-5 py-3 text-[13px] text-soft" /></Card>
   return (
     <>
       {targets.map((t) => {
@@ -285,7 +285,7 @@ function Modules({ focus }: { focus?: string }) {
   }
   return (
     <Card>
-      {!can && <p className="px-5 py-3 text-[13px] text-soft">This server cannot turn modules on or off from here: it lacks anvil.module.switch.</p>}
+      {!can && <Unoffered what="Modules cannot be turned on or off here" action="anvil.module.switch" className="px-5 py-3 text-[13px] text-soft" />}
       {s.modules.map((m) => (
         <Field key={m.id} label={label(m.id)} effect={describe(m.id)}>
           <div className="text-right">
@@ -311,10 +311,7 @@ export function Settings() {
   }, [route.m])
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-medium tracking-tight">Settings</h1>
-        <p className="text-soft">Apply to every project on this machine.</p>
-      </div>
+      <PageHead title="Settings" sub="Apply to every project on this machine." />
       <div className="grid grid-cols-12 gap-6">
         <nav aria-label="Settings sections" className="col-span-3 space-y-0.5 self-start">
           {SECTIONS.filter(([id]) => !(id in GREY)).map(([id, label, I]) => (

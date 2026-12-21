@@ -117,7 +117,7 @@ test('no control is enabled: fixtures carry no allowed_actions', () => {
   const m = buildModel(report('ex1-enriched-complete'), f476)
   assert.deepEqual(m.verdicts.map((v) => v.id), ['accept', 'refuse', 'ask'])
   assert.ok(m.verdicts.every((v) => v.enabled === false))
-  assert.match(m.verdicts[0].reason, /allowed_actions/)
+  assert.equal(m.verdicts[0].reason, 'Sample data: a verdict cannot be recorded here.')
   assert.equal(buildModel(report('ex4-unavailable-too-large')).verdicts.length, 0)
 })
 

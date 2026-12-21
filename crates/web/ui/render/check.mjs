@@ -57,7 +57,7 @@ export const launchChrome = async (chromePath) => {
 }
 
 /** One browser-level CDP connection; `send(method, params, sessionId)` and `on(sessionId, method, cb)`. */
-const connect = async (wsUrl) => {
+export const connect = async (wsUrl) => {
   const ws = new WebSocket(wsUrl)
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('CDP websocket failed')) })
   let id = 0
@@ -152,4 +152,4 @@ export const main = async (argv) => {
   process.exitCode = failed ? 1 : 0
 }
 
-await main(process.argv.slice(2))
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main(process.argv.slice(2))
