@@ -72,12 +72,27 @@ fn cut_mode_records_and_refuses() {
 
 #[test]
 fn open_mode_records_and_forwards() {
-    // Matrix US-4 row 1: a local listener stands for the destination.
+    // Matrix US-4 row 1: a local listener stands for the destination; bytes cross both ways (R-1).
     let dest = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = dest.local_addr().expect("addr").port();
+    let echo = std::thread::spawn(move || {
+        let (mut peer, _) = dest.accept().expect("forwarded connection");
+        let mut ping = [0u8; 4];
+        peer.read_exact(&mut ping).expect("bytes from the client");
+        peer.write_all(b"pong").expect("reply");
+        ping
+    });
     let o = Observer::start(Mode::Open);
-    let reply = connect(&o, &format!("127.0.0.1:{port}"));
-    assert!(reply.contains(" 200"), "forwarded: {reply:?}");
+    let mut s = connect_request(&o, &format!("127.0.0.1:{port}"));
+    let mut head = [0u8; 39];
+    s.read_exact(&mut head).expect("200");
+    assert_eq!(&head[..], STUB_200);
+    s.write_all(b"ping").expect("send");
+    let mut pong = [0u8; 4];
+    s.read_exact(&mut pong)
+        .expect("bytes back from the local listener");
+    assert_eq!(&pong, b"pong");
+    assert_eq!(&echo.join().expect("listener thread"), b"ping");
     assert_eq!(
         o.take(),
         [Attempt {
@@ -87,7 +102,7 @@ fn open_mode_records_and_forwards() {
     );
 }
 
-// ST-212: open mode stubs every outside target (RG-ST212-1..17). Red until the stub lands.
+// ST-212: open mode stubs every outside target (RG-ST212-1..18). Red until the stub lands.
 
 use std::io::ErrorKind;
 use std::net::TcpListener;
@@ -291,6 +306,7 @@ fn stub_closes_the_tunnel() {
 #[test]
 fn observer_api_is_unchanged() {
     let _: fn(Mode) -> Observer = Observer::start;
+    let _: fn() -> Observer = Observer::start_live;
     let _: fn(&Observer) -> Vec<(std::ffi::OsString, std::ffi::OsString)> = Observer::env;
     let _: fn(&Observer) -> Vec<Attempt> = Observer::take;
     let a = Attempt {
@@ -303,20 +319,49 @@ fn observer_api_is_unchanged() {
     assert!(c == d && Mode::Open != Mode::Cut, "{m:?}");
 }
 
-/// Any value but `1` stubs: re-runs the rule 1 test with the variable at `0` (no `set_var`, I-9).
+/// Runs one test of this binary in a child with `ANVIL_LIVE_NETWORK` at `value` (unset if `None`; no `set_var`, I-9).
+fn child_passes(name: &str, ignored: bool, value: Option<&str>) -> (bool, String) {
+    let mut c = std::process::Command::new(std::env::current_exe().expect("test binary"));
+    c.args(["--exact", name]);
+    if ignored {
+        c.arg("--ignored");
+    }
+    match value {
+        Some(v) => c.env("ANVIL_LIVE_NETWORK", v),
+        None => c.env_remove("ANVIL_LIVE_NETWORK"),
+    };
+    let out = c.output().expect("re-run");
+    let text = String::from_utf8_lossy(&out.stdout).into_owned();
+    (out.status.success() && text.contains("1 passed"), text)
+}
+
+/// Rule 18: ordinary open mode stubs even with the variable at `1`.
+#[test]
+fn open_mode_ignores_the_live_variable() {
+    let (ok, text) = child_passes(
+        "open_mode_stubs_a_name_that_cannot_resolve",
+        false,
+        Some("1"),
+    );
+    assert!(ok, "Mode::Open must stub with ANVIL_LIVE_NETWORK=1: {text}");
+}
+
+/// Child probe of `live_switch_other_values_stub`: a live observer stubs an outside target.
+#[test]
+#[ignore = "child probe of live_switch_other_values_stub, run with a chosen ANVIL_LIVE_NETWORK (ST-212)"]
+fn live_observer_probe() {
+    let o = Observer::start_live();
+    assert_stubbed(&o, "nowhere.invalid:443", "nowhere.invalid", 443);
+}
+
+/// Rule 16: `start_live` stubs for any value but `1`, and when unset.
 #[test]
 fn live_switch_other_values_stub() {
-    let exe = std::env::current_exe().expect("test binary");
-    for value in ["0", "true", "11", ""] {
-        let out = std::process::Command::new(&exe)
-            .args(["--exact", "open_mode_stubs_a_name_that_cannot_resolve"])
-            .env("ANVIL_LIVE_NETWORK", value)
-            .output()
-            .expect("re-run");
-        let text = String::from_utf8_lossy(&out.stdout);
+    for value in [Some("0"), Some("true"), Some("11"), Some(""), None] {
+        let (ok, text) = child_passes("live_observer_probe", true, value);
         assert!(
-            out.status.success() && text.contains("1 passed"),
-            "ANVIL_LIVE_NETWORK={value:?} must stub: {text}"
+            ok,
+            "start_live with ANVIL_LIVE_NETWORK={value:?} must stub: {text}"
         );
     }
 }
@@ -329,7 +374,7 @@ fn live_open_mode_reaches_the_real_network() {
         Ok("1"),
         "set ANVIL_LIVE_NETWORK=1 to run this test"
     );
-    let o = Observer::start(Mode::Open);
+    let o = Observer::start_live();
     let mut s = connect_request(&o, "example.com:80");
     let mut head = [0u8; 39];
     s.read_exact(&mut head).expect("200");

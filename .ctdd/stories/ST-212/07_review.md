@@ -8,7 +8,8 @@ Draft: APPROVED on the code read and the wrong cases; final checks (fmt, clippy,
 
 | Id | Severity | Where | Finding |
 |---|---|---|---|
-| R-1 | Minor (test, reported, not edited) | `crates/cli/tests/network.rs` `open_mode_records_and_forwards` | Only asserts `" 200"`, which the stub also sends: it no longer proves forwarding (wrong case 8 left it green). Rule 4 forwarding is proven by `open_mode_forwards_localhost` and `open_mode_loopback_forms` (listener accepts). |
+| R-1 | Fixed (test, boy-scout) | `crates/cli/tests/network.rs` `open_mode_records_and_forwards` | Only asserted `" 200"`, which the stub also sends (wrong case 8 left it green). Now `ping` must reach the loopback listener and `pong` come back (wrong case 12). |
+| R-6 | Fixed (pilot, Codex read of 1c6c5c96) | `support/network.rs` `Observer::start` | Read `ANVIL_LIVE_NETWORK` for every Open observer: a variable left in the shell made ordinary `Mode::Open` tests (calendar included) forward outside. Now double condition: only the additive `Observer::start_live()` reads it (RG-ST212-6, 17, 18). This story's own tests `live_switch_other_values_stub` and `live_open_mode_reaches_the_real_network` were moved onto `start_live()` (the first through the ignored child probe `live_observer_probe`, now also with the variable unset); `open_mode_ignores_the_live_variable` added. |
 | R-2 | Minor | `support/network.rs` `stub` | The 100 ms discard is an idle timeout per read, not a total: a client writing more often than every 100 ms keeps the thread alive. No caller does. |
 | R-3 | Minor, pre-existing | `support/network.rs` `serve` header drain | No read timeout: a client that never sends the blank line holds its thread. Unchanged by ST-212. |
 | R-4 | Fixed (docs) | `CONTRIBUTING.md`, `amendment.md` | "no test sets it" was inexact (`live_switch_other_values_stub` sets other values in a child); now "no test sets it to `1`". Wording aligned with ST-207: "the observer is a proxy, not a network barrier". |
@@ -30,6 +31,8 @@ Adversarial read of the loopback decision: names are never resolved (`localhost`
 | 7 | real connect for outside targets | 7 tests incl. rules 1, 2, 3, 14 |
 | 8 | stub loopback too | `open_mode_forwards_localhost`, `open_mode_loopback_forms` (not `open_mode_records_and_forwards`: R-1) |
 | 9 | `localhost` case-sensitive | `open_mode_forwards_localhost` |
+| 11 | `start(Mode::Open)` reads the variable again (double condition removed) | `open_mode_ignores_the_live_variable` only (child: `open_mode_stubs_a_name_that_cannot_resolve` gets an empty reply under `=1`) |
+| 12 | stub loopback too (after R-1) | `open_mode_records_and_forwards` ("bytes back from the local listener": EOF), `open_mode_forwards_localhost`, `open_mode_loopback_forms` |
 | 10 | rule 7 run without the variable | `live_open_mode_reaches_the_real_network` fails with "set ANVIL_LIVE_NETWORK=1"; with `=1` by hand: passes |
 
 Not done: plan wrong case (vi) (skip the drain, 50 loops).
@@ -47,4 +50,4 @@ Limit: the profile proves the observer users opened no outside IP connection in 
 
 ## Checks
 
-`--test network`: 13 passed, 1 skipped (ignored live test). Remaining: `cargo fmt --check`, clippy, nextest network/calendar/diff_summary/sandbox/mcp/conformance, merge `origin/main`, `anvil diff summarize`, push, PR body, ready.
+After R-6 (machine under load, build exception): `cargo fmt --check` and `cargo clippy -p anvil --all-targets --all-features -- -D warnings` clean; `cargo nextest run -p anvil --all-features -E 'test(/network|observer|calendar/) | binary(network)'`: 69 passed (the name filter alone skips most of `network.rs`, hence `binary(network)`). Red step seen: `open_mode_ignores_the_live_variable` failed on the skeleton (empty reply under `=1`). Earlier: `--test network`: 13 passed, 1 skipped (ignored live test). Remaining: `cargo fmt --check`, clippy, nextest network/calendar/diff_summary/sandbox/mcp/conformance, merge `origin/main`, `anvil diff summarize`, push, PR body, ready.

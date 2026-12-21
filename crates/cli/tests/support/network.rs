@@ -1,7 +1,7 @@
 //! Local proxy that records every connection attempt of the processes under test (CONTRIBUTING.md,
 //! "Network clients"). Open mode forwards loopback targets and stubs every other one (`200` then
 //! close for CONNECT, `502` for plain HTTP): no name is resolved, no outside socket is opened,
-//! unless `ANVIL_LIVE_NETWORK=1` is set in the test process (hand runs only, ST-212).
+//! unless built by `Observer::start_live()` with `ANVIL_LIVE_NETWORK=1` set (hand runs only, ST-212).
 //! A proxy, not a network barrier: sees only proxy-honouring traffic, not isolation of the suite.
 //! Network observer, frozen: see `CONTRIBUTING.md` § Network clients.
 
@@ -14,7 +14,7 @@ use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
-    /// Record every attempt; forward loopback targets, stub the others (live switch: `ANVIL_LIVE_NETWORK=1`).
+    /// Record every attempt; forward loopback targets, stub the others (never reads `ANVIL_LIVE_NETWORK`).
     Open,
     /// Refuse every connection.
     Cut,
@@ -37,11 +37,22 @@ pub struct Observer {
 impl Observer {
     /// Listens on `127.0.0.1:0`, one thread per connection.
     pub fn start(mode: Mode) -> Observer {
+        Observer::listen(mode, false)
+    }
+
+    /// Open mode that also forwards outside targets iff `ANVIL_LIVE_NETWORK` is exactly `1` (hand-run live tests).
+    pub fn start_live() -> Observer {
+        Observer::listen(
+            Mode::Open,
+            std::env::var("ANVIL_LIVE_NETWORK").as_deref() == Ok("1"),
+        )
+    }
+
+    fn listen(mode: Mode, live: bool) -> Observer {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind proxy");
         let addr = listener.local_addr().expect("proxy addr");
         let seen = Seen::default();
         let shared = seen.clone();
-        let live = std::env::var("ANVIL_LIVE_NETWORK").as_deref() == Ok("1");
         // ponytail: the accept thread lives until the test process exits.
         thread::spawn(move || {
             for conn in listener.incoming().flatten() {

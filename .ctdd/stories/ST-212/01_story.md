@@ -14,9 +14,9 @@ What the tests prove must stay: which hosts the binary tries to reach, through t
 
 - AC-1. In `Mode::Open`, a target that is not loopback is recorded exactly as today, then the CONNECT is completed against a **local stub** (reply `200`, tunnel closed); no socket is opened to the target, its name is never resolved by the observer (amended by I-4: design property, checked by grep at review).
 - AC-2. Loopback targets are still forwarded for real (the observer's own self-test keeps its local listener).
-- AC-3. `ANVIL_LIVE_NETWORK=1` restores real forwarding; a test that truly needs a real host sits behind it with `#[ignore = "<reason>"]` and a story id. None exists today; one ignored self-test proves the switch.
+- AC-3. (amended, pilot: double condition) Real forwarding needs both an explicit opt-in in the test code (`Observer::start_live()`) and `ANVIL_LIVE_NETWORK=1`; `Observer::start(Mode::Open)` stubs even with the variable set. A test that truly needs a real host uses `start_live()` and carries `#[ignore = "<reason>"]` and a story id. One ignored self-test proves the switch.
 - AC-4. Guard tests in `crates/cli/tests/network.rs` fail if Open mode connects to a non-loopback target without the variable (a `.invalid` name and a TEST-NET address); "never connects" (amended by I-4).
-- AC-5. The observer API (`Observer::start`, `env`, `take`, `Attempt`, `Mode`) keeps its exact signatures; `ALLOWED` rows and the 13 calendar Open tests, `check_6_network_open`, `check_6_network_cut` and every Cut caller pass unchanged.
+- AC-5. The observer API (`Observer::start`, `env`, `take`, `Attempt`, `Mode`) keeps its exact signatures, plus one additive constructor `Observer::start_live()`; `ALLOWED` rows and the 13 calendar Open tests, `check_6_network_open`, `check_6_network_cut` and every Cut caller pass unchanged.
 - AC-7. Neither the story, the amendment nor the PR presents the proxy alone as isolating the suite (limit above, repeated in the "Network clients" text).
 - AC-6. `CONTRIBUTING.md` ("Network clients") and the doc comments of `network.rs` state the new semantics (`amendment.md`).
 
@@ -70,11 +70,12 @@ Read on `origin/story/st-207-adapter`: steps 1, 3 and 4 start `Observer::start(M
 
 Wording as implemented by ST-207 (`ai_live.rs`, `live_gate`, PR #521 head `b384760b`):
 
+- Steps 1, 3 and 4 build their observer with `Observer::start_live()`, not `Observer::start(Mode::Open)`: with the double condition, `Mode::Open` stubs even with the variable set.
 - Values are exact: `ANVIL_LIVE_NETWORK=1` (exactly `"1"`) and `ANVIL_LIVE_PAID=<step>` (exactly the step number). The network gate is checked first, then the paid gate; steps 1, 3 and 4 gate before anything is spawned.
 - Skip messages: "step N uses Mode::Open: skipped, set ANVIL_LIVE_NETWORK=1 to let it reach api.anthropic.com" and "step N is PAID: skipped, set ANVIL_LIVE_PAID=N with the pilot's go".
 - Steps 0 and 2 run in `Mode::Cut` with no credential and need neither variable; step 0 was also measured with the OS network denied.
 - `ai_adapter.rs` gates `the_child_reaches_the_observer_for_api_anthropic_com_only` on `ANVIL_LIVE_NETWORK=1` the same way.
-- The live switch is set by the person in the shell for the run; a test cannot enable it for the rest of the suite (no `set_var`, RG-ST212-17). The observer reads it at `Observer::start`, so under it every `Mode::Open` observer of that process forwards outside: a live run is `--ignored <step>` only, never the default suite.
-- Merge order: ST-212 first is preferred, ST-207 may land first. If ST-207 lands first, its steps work with the old observer (it always forwards) and the gate is harmless; once ST-212 lands they keep working only with the variable set (without it the stub answers `200` then closes and `claude` reports a connection error). If ST-212 lands first, steps 1, 3 and 4 get the stub until ST-207's gate is in place and the variable is set: they fail loudly and spend nothing, since steps 3 and 4 also need `ANVIL_LIVE_PAID`.
+- The live switch is set by the person in the shell for the run; a test cannot enable it for the rest of the suite (no `set_var`, RG-ST212-17). Only `Observer::start_live()` reads it, so a variable left in the shell never makes an ordinary `Mode::Open` observer (calendar included) forward outside; a live run is still `--ignored <step>` by hand.
+- Merge order: ST-212 first is preferred, ST-207 may land first. If ST-207 lands first, its steps work with the old observer (it always forwards) and the gate is harmless; once ST-212 lands they keep working only once they use `start_live()` and the variable is set (without it the stub answers `200` then closes and `claude` reports a connection error). If ST-212 lands first, steps 1, 3 and 4 get the stub until they use `start_live()` and the variable is set: they fail loudly and spend nothing, since steps 3 and 4 also need `ANVIL_LIVE_PAID`.
 - The Observer is a proxy: it sees only traffic that honours the proxy variables and is not a network barrier. It proves which hosts the binary tries and cuts nothing for a client that ignores the proxy; neither ST-207 nor ST-212 presents it as proof of the whole suite's isolation.
 

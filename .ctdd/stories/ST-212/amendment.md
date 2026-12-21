@@ -1,6 +1,6 @@
 # ST-212 — Amendment (exact text)
 
-Contract line 105 (`Test tooling under crates/cli/tests/support/ ... the observer API (Observer::start(Mode::{Open, Cut}), env(), take() ...`): **no change**, the API does not change (RG-ST212-9).
+Contract line 105 (`Test tooling under crates/cli/tests/support/ ... the observer API (Observer::start(Mode::{Open, Cut}), env(), take() ...`): existing signatures unchanged (RG-ST212-9); one additive item, the list becomes `(Observer::start(Mode::{Open, Cut}), Observer::start_live(), env(), take() ...` (double condition, RG-ST212-6).
 
 ## (a) CONTRIBUTING.md, "Network clients"
 
@@ -17,7 +17,7 @@ AFTER (insert a new bullet after the "Cut mode" bullet; reword the last bullet):
 
 ```
 - **Open mode records and stubs; it does not forward outside.** It records each attempt, then completes a CONNECT to a **local stub** for any target that is not loopback (the literal `localhost`, an IP literal in `127.0.0.0/8` or `::1`, or the IPv4-mapped form of one; no other name is resolved to decide): reply `200 Connection Established`, then the tunnel is closed; a plain absolute-URI request gets `502 Bad Gateway`. The observer never resolves nor contacts the outside host, so for the traffic it sees the default suite does not depend on the network and sends nothing to a third party. **The observer is a proxy, not a network barrier, and this is not network isolation of the suite**: it sees only traffic that honours the proxy variables; a client that ignores them goes around it, and the proxy alone proves nothing about it. The guarantees are: the observer opens no outside connection for the traffic it sees, the suite also runs with outside networking cut (offline run), and reaching outside needs the live switch below. Loopback targets are forwarded for real, to the address decided (never re-resolved); a loopback listener is trusted not to forward outside, and a test that binds one is responsible for that. A client therefore sees a closed tunnel (a TLS client fails its handshake): a test asserts which hosts are tried, never what they answer.
-- A test that truly needs an outside host sits behind `ANVIL_LIVE_NETWORK=1` (set by the person running it in the shell, read by the observer from the test process environment and nowhere else, only the exact value `1`; no test sets it to `1`) and carries `#[ignore = "<reason>"]` and a story id; it runs by hand, in no pipeline.
+- A test that truly needs an outside host builds its observer with `Observer::start_live()` and carries `#[ignore = "<reason>"]` and a story id; it runs by hand, in no pipeline. Live forwarding needs both conditions: that explicit constructor in the test code **and** `ANVIL_LIVE_NETWORK=1` (set by the person running it in the shell, read by `start_live()` alone from the test process environment and nowhere else, only the exact value `1`; no test sets it to `1`). Without the variable `start_live()` stubs like open mode; `Observer::start(Mode::Open)` never reads it and stubs even when it is set.
 ```
 ```
 - In open mode, the conformance test accepts only hosts listed in `ALLOWED` (`crates/cli/tests/conformance.rs`) for a network kind the action declares: the hosts an action may **try** (seen at the proxy), not hosts it reaches. An adapter story adds its `(kind, host)` rows there; that is the only change it makes to the file.
@@ -34,18 +34,20 @@ AFTER (first lines):
 //! Local proxy that records every connection attempt of the processes under test (CONTRIBUTING.md,
 //! "Network clients"). Open mode forwards loopback targets and stubs every other one (`200` then
 //! close for CONNECT, `502` for plain HTTP): no name is resolved, no outside socket is opened,
-//! unless `ANVIL_LIVE_NETWORK=1` is set in the test process (hand runs only, ST-212).
+//! unless built by `Observer::start_live()` with `ANVIL_LIVE_NETWORK=1` set (hand runs only, ST-212).
 //! A proxy, not a network barrier: sees only proxy-honouring traffic, not isolation of the suite.
 ```
 
 `Mode::Open` doc, BEFORE: `/// Forward every connection.`
-AFTER: `/// Record every attempt; forward loopback targets, stub the others (live switch: `ANVIL_LIVE_NETWORK=1`).`
+AFTER: `/// Record every attempt; forward loopback targets, stub the others (never reads `ANVIL_LIVE_NETWORK`).`
 
 `Mode::Cut` doc: unchanged (`/// Refuse every connection.`). `Observer::start` doc: unchanged.
 
+New, `Observer::start_live` doc: `/// Open mode that also forwards outside targets iff `ANVIL_LIVE_NETWORK` is exactly `1` (hand-run live tests).`
+
 ## (c) Other docs
 
-No `docs/contract/` file (no action, record, error id or type changes). `docs/glossary.md`: no term. The PR body carries the table below and the note "ST-212 amends the 'Network clients' section of the frozen contract; the observer API is unchanged".
+No `docs/contract/` file (no action, record, error id or type changes). `docs/glossary.md`: no term. The PR body carries the table below and the note "ST-212 amends the 'Network clients' section of the frozen contract; the observer API keeps its signatures and gains `Observer::start_live()`".
 
 ## Per-caller behaviour after the change
 
@@ -56,7 +58,7 @@ No `docs/contract/` file (no action, record, error id or type changes). `docs/gl
 | `diff_summary.rs` (Cut, line 339) | no attempt asserted | unchanged | none |
 | `sandbox.rs` (Cut, lines 323, 337) | `take() == []` | unchanged | none |
 | `mcp.rs` (Cut, line 368) | at most one attempt | unchanged | none |
-| `network.rs` (Cut x2, Open x1 at line 78) | `open_mode_records_and_forwards` forwards to a local listener | unchanged (loopback forwarded, RG-ST212-4); new tests added (rules 1 to 3, 5, 7, 9, 14) | additions |
+| `network.rs` (Cut x2, Open x1 at line 78) | `open_mode_records_and_forwards` forwards to a local listener | unchanged (loopback forwarded, RG-ST212-4); new tests added (rules 1 to 3, 5, 7, 9, 14, 16, 18); the live self-test uses `start_live()` | additions |
 | `support/mod.rs` | `pub mod network;` | unchanged | none |
 | `crates/calendar/tests/google.rs` | greps URLs only, no Observer | unchanged | none |
 | Adapter stories (calendar, later ones) | assert through Observer that traffic IS recorded | still true: recording happens before the stub decision | none |
