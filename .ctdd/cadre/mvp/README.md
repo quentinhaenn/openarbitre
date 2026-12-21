@@ -8,6 +8,7 @@ The product goal is to delegate execution while retaining the ability to underst
 
 ## Read this first on resume
 
+0. Read the directing document, [docs/product-direction.md](../../../docs/product-direction.md): vision, priorities, scope, architecture doctrine and the pilot's standing mandate.
 1. Read [execution.md](execution.md) (graph and autonomy protocol), the latest handoff below and the current Git and PR state. Check for work in progress before allocating story IDs.
 2. **The launch gate is open** (pilot, 2026-12-20). Only units of a wave whose plans the pilot validated may write logic ([execution.md §2](execution.md#2-autonomy-protocol)).
 3. Once open, units start in the order of [execution.md](execution.md); each implementation story follows its own C-TDD cycle and gates, its plan validated by the pilot with its wave.
@@ -115,9 +116,9 @@ One integrator per path; others hand them a change, never edit in parallel.
 | R1 | S3 (#476 in both profiles) | B.1, B.2, C.3 on fixtures then real |
 | R2 | S2 (#33) | B.3, S-A6, C.3 wiring |
 | R3 | S4 (interruptions) | S-A1..S-A3, S-A6, C.2, C.5 |
-| R4 | S1 (expiry grace) | S-A5 PR 2 (`law.save`), C.4 |
+| R4 | S1 (expiry grace, amended: step 7 is a check) | S-A5 PR 1, C.4 reading and `law.check` |
 | R5 | S5 (product understanding) | C.6, `repo.file` (B.1); S-A4 for store documents |
-| R6 | Integrated: S1 → S2 → S4 on one disposable change, then S5 | all, S-A5 PR 2 included |
+| R6 | Integrated: S1 (amended steps, no `law.save` or law-bound gate) → S2 → S4 on one disposable change, then S5 | all units not frozen by the [scope decision](scope-reduction-2026-12-21.md) |
 
 Polish (materials, textures, motion, ergonomics) runs on the integrated journeys after R6, never before a journey passes. Each rehearsal is recorded and stays out of the scored dataset.
 
@@ -197,3 +198,4 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-21 | C, A | **Scope reduction confirmed** (pilot): Knowledge limited to T-1, already delivered (T-2 to T-7 postponed, 11 sessions); S-A5 PR 2 frozen with the formal engine, its guarantees explicitly postponed (S1-V4, V5, V11, AC5; no detection of a law changed after plan validation until it returns). Savings now 33.25 sessions (Laws 22.25, Knowledge 11). `scope-reduction-2026-12-21.md` updated. | — |
 | 2026-12-21 | all | **Two architecture decisions** (pilot): [provider independence](../../../docs/decisions/provider-independence.md) and [event waits](../../../docs/decisions/event-waits.md). They do not delay real Review, the Haiku narration or centralisation. Folded in: the narration reuses ST-207's `Ai` port and lists Claude-specific dependencies; S-A2/S-A3/S-A4 keep room for a persisted wait, a distinct "waiting" state and the same checks on resume (a contract delta, if any, goes to the pilot). Order unchanged: #551 and #555 merged and deployed signed (3802db5e, `diff.report` checked on a real PR), then narration, centralisation, local narration and a second provider, then event waits and integrations. | Pilot: only real incompatibilities, contract deltas, new data transmissions, installs. |
 | 2026-12-21 | A, C | **Pilot note: execution visibility and proportional compute** ([decision](../../../docs/decisions/proportional-compute.md)). Execution visibility folded into C.2 Needs you and C.5 Work (C started both in G3, Review real being delivered) and into S-A2..S-A4 records (observed vs declared, last observation vs last progress, project/work item/attempt/session link, elapsed vs effort and waits marked). Proportional compute added to the architecture doctrine. Forecast, classical ML and radius-constrained partitioning kept as post-MVP tracks. Narration experiment delivered (#559): format and no invention hold; the verifier misses unsupported citations and inferences tagged as facts; not generalised yet. | Pilot: local model install (Ollama + one 4B–8B model). |
+| 2026-12-21 | all | **Directing document adopted** (pilot): [docs/product-direction.md](../../../docs/product-direction.md), consolidated by Codex and adopted as Anvil's official direction; every orchestration session reads it first. Standing autonomy instruction (§6) confirmed. Reconciled at adoption: S-A6 merges after S-A4 PR 2 (S-A5 PR 2 frozen; critical path, R4, R6 updated); ST-206 PR 3b comparison-record and evidence rows: marking them signed with the #551 merge review (`cfc95cde`) is contract text, presented to the pilot. §2 coverage table: delivered by #561, covered by S-A2..S-A4 and C.5 wiring, not planned (per-session observed timeline, prioritised from the real-day gaps). Local narration: 4B ran B and C under everyday load (11 of 12, one stopped by the memory guard); the lightened series runs. #563 (S-A2 PR 1) fixed, waits for the pilot's signature and the decision on `story-a3b74685` before deployment. | Pilot: #563 rows; `story-a3b74685`; ST-206 PR 3b two rows status. |

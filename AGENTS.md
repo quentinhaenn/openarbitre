@@ -2,6 +2,7 @@
 
 Rules for any agent (or human) working in this repository, whatever the tool. `CLAUDE.md` only imports this file.
 Project rules (CI, zones, frozen contract) live in [`CONTRIBUTING.md`](CONTRIBUTING.md): read it too; this file does not repeat it. Open [`docs/glossary.md`](docs/glossary.md) only when a term is unclear.
+Product direction, priorities, scope and the pilot's standing mandate: [`docs/product-direction.md`](docs/product-direction.md). An orchestration session reads it first; it replaces neither the signed contracts nor these rules.
 
 ## Before writing code
 
