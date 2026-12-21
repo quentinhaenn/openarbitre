@@ -1,0 +1,61 @@
+# ST-217 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full by scripts/full-paths.toml (never lowered): crates/cli/src/wiring/agents_chantier.rs. Listed below anyway for the reader.
+# Full by scripts/full-paths.toml, edited by T-1b (one function, a named stop, PD-14): crates/agents/src/chantier.rs.
+# Full by omission: crates/agents/src/reconcile.rs (S-A2's file, read only here: `session_verbs` is an amendment asked of S-A2, not edited here). lib.rs is listed.
+# docs/glossary.md is not in scripts/full-paths.toml: Gen below (documentation, three entries).
+# view.rs is NOT in scripts/full-paths.toml: it is raised to Full explicitly (it decides which pilot actions are offered).
+# Untouched: transition.rs, machine.rs, session.rs, refusal.rs, every Cargo.toml.
+# New test and fixture files only, one by one: no glob over an existing directory (it would lower existing .rs files).
+Full = [
+  "crates/agents/src/chantier.rs",
+  "crates/agents/src/view.rs",
+  "crates/agents/src/lib.rs",
+  "crates/cli/src/wiring/agents_chantier.rs",
+]
+Gen = [
+  "crates/agents/tests/view.rs",
+  "crates/agents/tests/view_ties.rs",
+  "crates/agents/tests/view_props.rs",
+  "crates/agents/tests/view_common/mod.rs",
+  "crates/cli/tests/chantier_view.rs",
+  "crates/cli/tests/support/view_samples.rs",
+  "crates/cli/tests/golden/chantier_view/01_working.json",
+  "crates/cli/tests/golden/chantier_view/02_working_correcting.json",
+  "crates/cli/tests/golden/chantier_view/03_waiting_pilot_sheet.json",
+  "crates/cli/tests/golden/chantier_view/04_rejection_unknown.json",
+  "crates/cli/tests/golden/chantier_view/05_rejection_outstanding.json",
+  "crates/cli/tests/golden/chantier_view/06_launch_pending.json",
+  "crates/cli/tests/golden/chantier_view/07_launch_refused_transient.json",
+  "crates/cli/tests/golden/chantier_view/07b_launch_refused_quota.json",
+  "crates/cli/tests/golden/chantier_view/08_launch_refused_escalation.json",
+  "crates/cli/tests/golden/chantier_view/09_launch_refused_terminal.json",
+  "crates/cli/tests/golden/chantier_view/10_no_live_session.json",
+  "crates/cli/tests/golden/chantier_view/11_session_lost.json",
+  "crates/cli/tests/golden/chantier_view/12_limit_until.json",
+  "crates/cli/tests/golden/chantier_view/13_observation_unavailable.json",
+  "crates/cli/tests/golden/chantier_view/15_request_open.json",
+  "crates/cli/tests/golden/chantier_view/16_delivery_failed.json",
+  "crates/cli/tests/golden/chantier_view/17a_prerequisite_open.json",
+  "crates/cli/tests/golden/chantier_view/17b_prerequisite_abandoned.json",
+  "crates/cli/tests/golden/chantier_view/17c_prerequisite_not_started.json",
+  "crates/cli/tests/golden/chantier_view/18_law_changed_since_plan.json",
+  "crates/cli/tests/golden/chantier_view/19_pr_patch_changed.json",
+  "crates/cli/tests/golden/chantier_view/20_merged_outside.json",
+  "crates/cli/tests/golden/chantier_view/20b_merged_outside_code.json",
+  "crates/cli/tests/golden/chantier_view/21a_ended.json",
+  "crates/cli/tests/golden/chantier_view/21a2_ended_question_open.json",
+  "crates/cli/tests/golden/chantier_view/21b_outside_cycle.json",
+  "crates/cli/tests/golden/chantier_view/21c_abandoned.json",
+  "crates/cli/tests/golden/chantier_view/22_nothing_raised.json",
+  "crates/cli/tests/golden/chantier_view/23_unreadable_row.json",
+  "crates/cli/tests/golden/chantier_view/24a_pr_present.json",
+  "crates/cli/tests/golden/chantier_view/24b_pr_absent.json",
+  "crates/cli/tests/golden/chantier_view/t1_rejection_vs_lost.json",
+  "crates/cli/tests/golden/chantier_view/t2_merged_waiting_observation.json",
+  "crates/cli/tests/golden/chantier_view/t3_lost_vs_pending.json",
+  "crates/cli/tests/golden/chantier_view/t4_limit_vs_working.json",
+  "crates/cli/tests/golden/chantier_view/t5_refused_vs_prerequisite.json",
+  "docs/contract/ST-217.md",
+  "docs/glossary.md",
+  ".ctdd/stories/ST-217/**",
+]
