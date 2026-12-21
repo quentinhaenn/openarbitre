@@ -1119,7 +1119,7 @@ fn the_settings_file_carries_the_cards_allow_rules_and_its_deny_rules() {
     );
 }
 
-// CTDD: REF-01, RG-192-5
+// RG-192-5 (REF-01 is exercised by crates/agents/tests/agents_law.rs: this file needs `test-actions`, which law verify does not enable)
 #[test]
 fn a_role_without_a_card_is_refused_before_anything_and_leaves_nothing_behind() {
     let f = fx("no-card");
@@ -1142,7 +1142,7 @@ fn a_role_without_a_card_is_refused_before_anything_and_leaves_nothing_behind() 
     assert_eq!((code, failure(&d).2.as_str()), (1, "phase_role_refused"));
 }
 
-// CTDD: REF-02, RG-192-10
+// RG-192-10 (REF-02 is exercised by crates/agents/tests/agents_law.rs: this file needs `test-actions`, which law verify does not enable)
 #[test]
 fn a_launch_needs_its_card_accepted_for_the_project_of_its_repository() {
     let f = fx_bare("not-accepted");
