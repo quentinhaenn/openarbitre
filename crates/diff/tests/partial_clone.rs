@@ -408,3 +408,19 @@ fn st206_the_reads_never_inherit_the_callers_stdin() {
         "the read waited on stdin"
     );
 }
+
+#[test]
+fn st206_build_refuses_a_partial_clone_before_unsafe_attributes_and_before_any_git_read() {
+    let f = origin("ob-origin");
+    let c = normal_clone(&f, "ob-clone");
+    git(&c, &["config", "extensions.partialClone", "origin"]);
+    fs::write(c.join(".git/info/attributes"), "* -diff\n").unwrap();
+    let absent = "a".repeat(40);
+    for base in [f.base.as_str(), absent.as_str()] {
+        assert_eq!(
+            build(&c, base, &f.head, &[]).unwrap_err(),
+            SegError::PartialCloneUnsupported,
+            "base {base}"
+        );
+    }
+}
