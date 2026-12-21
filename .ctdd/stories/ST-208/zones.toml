@@ -1,0 +1,15 @@
+# ST-208 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full by scripts/full-paths.toml (never lowered): chantier.rs, machine.rs, agents_session.rs,
+# agents_chantier.rs, agents_exec.rs, agents_pilot.rs (the last two untouched).
+# Full by omission: transition.rs, change.rs, git_canon.rs, agents_change.rs, agents_end.rs, lib.rs,
+# laws/cycle.law, laws/cycle.spec, every *_tests.rs and crates/agents/tests/*.rs.
+Std = [
+  "crates/agents/src/refusal.rs",
+]
+Gen = [
+  "crates/web/ui/src/progress.ts",
+  "crates/web/ui/src/screens/Story.tsx",
+  "crates/web/ui/src/inputs.cases.ts",
+  "docs/**",
+  "AGENTS.md",
+]

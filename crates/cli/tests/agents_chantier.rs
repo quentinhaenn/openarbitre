@@ -110,7 +110,24 @@ impl Fx {
     }
 
     fn run(&self, args: &[&str], extra: &[(&str, &str)]) -> (i32, Json) {
-        self.c.with(args, &self.vars(extra))
+        let rev = self.rev_for(args);
+        let mut a = args.to_vec();
+        a.extend(rev.as_deref().into_iter().flat_map(|r| ["--rev", r]));
+        self.c.with(&a, &self.vars(extra))
+    }
+
+    /// The current `rev` a pilot write needs (ST-208 RG-208-50), when `args` sends none.
+    fn rev_for(&self, args: &[&str]) -> Option<String> {
+        const PILOT: [&str; 6] = ["decide", "reopen", "amend", "end", "abandon", "review"];
+        let pilot =
+            args.len() > 2 && args[..2] == ["agents", "chantier"] && PILOT.contains(&args[2]);
+        let at = args.iter().position(|a| *a == "--chantier")?;
+        if !pilot || args.contains(&"--rev") {
+            return None;
+        }
+        let show = ["agents", "chantier", "show", "--chantier", args[at + 1]];
+        let (_, d) = self.c.with(&show, &self.vars(&[]));
+        Some(d["rev"].as_i64()?.to_string())
     }
 
     fn launch_args<'a>(&'a self, chantier: &'a str, role: &'a str) -> Vec<&'a str> {
@@ -291,8 +308,8 @@ fn a_failed_launch_leaves_no_work_item_record_row_71() {
     std::fs::remove_file(f.dir.join("refuse")).unwrap();
     let first = session_of(&f.launch("alpha", "story-writer"));
     assert_eq!(f.chantiers(), ["alpha"]);
-    // with a session present, a later failed launch keeps the record (new round: free key)
-    f.plant("session", &first, "round", "9");
+    // with a session present, a later failed launch keeps the record (new attempt)
+    f.plant("session", &first, "attempt", "1000");
     std::fs::write(f.dir.join("refuse"), "").unwrap();
     assert_eq!(f.refused_launch("alpha", "story-writer"), "launch_refused");
     assert_eq!(f.chantiers(), ["alpha"]);
@@ -352,7 +369,12 @@ impl Fx {
             serde_json::json!({"name": n, "roles": ["r"], "pilot": true, "state": "validated", "round": 1})
         });
         let phases = serde_json::Value::Array(rows.to_vec()).to_string();
-        self.plant("chantier", c, "phases", &phases);
+        self.plant(
+            "chantier",
+            &anvil_agents::key::scoped("p", c),
+            "phases",
+            &phases,
+        );
     }
 
     fn pr(&self, merged: bool, head: &str) {
@@ -388,7 +410,18 @@ fn two_processes_ending_at_once_ask_one_question_and_return_once_prop_5() {
     assert_eq!(f.run(&give, &[]).0, 0);
     // the review head is unknown here: the copy is kept (`unreadable`), the session goes
     f.pr(true, &"f".repeat(40));
-    let args = ["agents", "chantier", "end", "--chantier", "alpha"];
+    let rev = f
+        .rev_for(&["agents", "chantier", "end", "--chantier", "alpha"])
+        .unwrap();
+    let args = [
+        "agents",
+        "chantier",
+        "end",
+        "--chantier",
+        "alpha",
+        "--rev",
+        &rev,
+    ];
     let spawn = || {
         let mut c = f.c.cmd(&args, &f.vars(&[]));
         c.stdout(std::process::Stdio::piped()).spawn().unwrap()
@@ -485,7 +518,18 @@ fn every_write_of_a_work_item_waits_for_the_launch_lock_rg_1_11() {
         .open(data.join("sessions.lock"))
         .unwrap();
     held.lock().unwrap();
-    let args = ["agents", "chantier", "end", "--chantier", "alpha"];
+    let rev = f
+        .rev_for(&["agents", "chantier", "end", "--chantier", "alpha"])
+        .unwrap();
+    let args = [
+        "agents",
+        "chantier",
+        "end",
+        "--chantier",
+        "alpha",
+        "--rev",
+        &rev,
+    ];
     let mut child =
         f.c.cmd(&args, &f.vars(&[]))
             .stdout(std::process::Stdio::piped())
@@ -506,7 +550,7 @@ fn a_released_session_no_longer_counts_toward_the_cap() {
     let f = fx("released-cap");
     f.plant("settings", "pilot", "n_sessions", "1");
     let a = session_of(&f.launch("alpha", "story-writer"));
-    f.plant("session", &a, "round", "9"); // a hand-over later: the key is free
+    f.plant("session", &a, "attempt", "1000"); // a hand-over later: the attempt is past
     let (code, d) = f.run(&f.launch_args("alpha", "story-writer"), &[]);
     assert_eq!((code, failure(&d).2.as_str()), (1, "session_cap_reached"));
     // the end marks the session it returns: only that mark changes

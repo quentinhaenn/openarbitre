@@ -176,6 +176,55 @@ pub(crate) fn refused<T: std::fmt::Debug>(r: Result<T, ActionError>) -> String {
     r.expect_err("a refusal").id().to_string()
 }
 
+/// A pilot write that sends no `rev` gets the record's current one (ST-208 RG-208-50: the UI
+/// reads it with `show`); tests of a stale or missing `rev` pass their own.
+pub(crate) fn pilot_rev<S: Store>(ctx: &Context<'_, S>, name: &str, args: Value) -> Value {
+    const PILOT: [&str; 6] = [
+        "agents.chantier.decide",
+        "agents.chantier.reopen",
+        "agents.chantier.amend",
+        "agents.chantier.end",
+        "agents.chantier.abandon",
+        "agents.chantier.review",
+    ];
+    let Value::Object(mut o) = args else {
+        return args;
+    };
+    // `cites` is required on decide and reopen (RG-208-45): tests that send none send `[]`
+    if matches!(name, "agents.chantier.decide" | "agents.chantier.reopen") {
+        o.entry("cites".into()).or_insert(Value::List(vec![]));
+    }
+    if PILOT.contains(&name) && !o.contains_key("rev") {
+        let c = txt(&Value::Object(o.clone()), "chantier");
+        let p = txt(&Value::Object(o.clone()), "project");
+        if let Ok(Ok(Some((key, _)))) = block_on(scope::read(ctx, "chantier", &c, &p))
+            && let Ok(Ok(Some(st))) = block_on(load(&ctx.store, &key))
+        {
+            o.insert("rev".into(), Value::Int(st.rec.rev() as i64));
+            // RG-208-8: a validate carries the digest `show` gives (the sheet sends its own)
+            let no = |k| !o.contains_key(k);
+            let validate = o.get("option") == Some(&Value::Str("validate".into()));
+            let on_sheet = st
+                .rec
+                .current()
+                .is_some_and(|i| st.rec.phases[i].name == "sheet");
+            if name == "agents.chantier.decide"
+                && validate
+                && !on_sheet
+                && no("digest")
+                && no("sheet_digest")
+            {
+                let d = match digest_of(&st.rec, "") {
+                    d if d.len() == 64 => d,
+                    _ => "0".repeat(64),
+                };
+                o.insert("digest".into(), Value::Str(d));
+            }
+        }
+    }
+    Value::Object(o)
+}
+
 impl Fx {
     pub fn ctx(&self, caller: Option<&str>) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
@@ -207,9 +256,17 @@ impl Fx {
         args: Value,
     ) -> Result<Value, ActionError> {
         repos_of(&args, &mut self.seen.borrow_mut());
+        let args = self.with_rev(caller, name, args);
         let ctx = self.ctx(caller);
         let run: LocalBoxFuture<'_, _> = self.agents.execute(name, args, &ctx);
         block_on(run).expect("ready")
+    }
+
+    fn with_rev(&self, caller: Option<&str>, name: &str, args: Value) -> Value {
+        if caller.is_some() {
+            return args;
+        }
+        pilot_rev(&self.ctx(None), name, args)
     }
 
     pub fn run(
@@ -224,7 +281,7 @@ impl Fx {
     /// The first launch of `c` in `role`: the gate, then the writes it returns.
     pub fn open(&self, c: &str, role: &str) -> Result<(), ActionError> {
         let ctx = self.ctx(None);
-        let w = block_on(self.agents.launch_gate(&ctx, c, "/r", role))
+        let w = block_on(self.agents.launch_gate(&ctx, c, "/r", role, None))
             .expect("ready")?
             .writes;
         block_on(ctx.store.apply(&w))
@@ -592,8 +649,11 @@ fn a_transition_after_the_end_is_refused_and_writes_nothing_row_72() {
 #[test]
 fn an_unknown_work_item_is_refused_by_transitions_and_shown_without_cycle() {
     let f = fx("unknown");
-    let r = f.run(REOPEN, &[("chantier", "ghost"), ("phase", "plan")], &[]);
-    assert_eq!(refused(r), "chantier_unknown");
+    let mut args = val(&[("chantier", "ghost"), ("phase", "plan")], &[]);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(0));
+    }
+    assert_eq!(refused(f.run_as(None, REOPEN, args)), "chantier_unknown");
     let shown = f.run(SHOW, &[("chantier", "ghost")], &[]).unwrap();
     assert_eq!(txt(&shown, "cycle"), "no cycle");
 }
@@ -643,10 +703,12 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     let names: Vec<&str> = o.keys().map(String::as_str).collect();
     let want = [
         "alert",
+        "attempt",
         "chantier",
         "current",
         "cycle",
         "decision",
+        "digest",
         "end",
         "freed",
         "history",
@@ -654,6 +716,7 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         "project",
         "proposal",
         "question",
+        "rev",
         "review",
         "sheet_commit",
         "sheet_digest",
@@ -919,11 +982,23 @@ impl Fx {
             ("state", "stopped".into()),
             ("phase", phase.into()),
             ("round", round.to_string()),
+            // a past attempt, never the current one (a session of the current attempt: `put_field`)
+            ("attempt", (1000 + round).to_string()),
         ];
         let ctx = self.ctx(None);
         block_on(ctx.store.apply(&record("session", id, fields)))
             .unwrap()
             .unwrap();
+    }
+
+    /// Every session record of `c` belongs to the current attempt (RG-208-13: what `resume` counts).
+    fn on_current_attempt(&self, c: &str) {
+        let attempt = self.get(c).attempt().to_string();
+        for id in self.session_ids() {
+            if self.field("session", &id, "chantier") == c {
+                self.put_field("session", &id, "attempt", &attempt);
+            }
+        }
     }
 
     /// Work item `st-9` of a real repository (base zones `zones`), its sheet submitted by `s-1`
@@ -992,6 +1067,25 @@ fn show_reads_the_sheet_digest_commit_and_the_proposal_with_size_l_until_given()
         ("reasons", Value::List(vec![Value::Str("size_l".into())])),
     ]);
     assert_eq!(o.get("proposal"), Some(&want));
+}
+
+#[test]
+fn rev_stale_state_is_what_show_gives_for_a_legacy_sheet_submission() {
+    let f = fx_builtin("sheet-stale");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    assert_eq!(txt(&shown, "sheet_digest"), DIGEST);
+    let mut args = val(&[("chantier", "st-9"), ("phase", "sheet")], &[]);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(0));
+        o.insert("cites".into(), Value::List(vec![]));
+    }
+    let e = f.run_as(None, REOPEN, args).expect_err("stale");
+    assert_eq!(e.id(), "rev_stale");
+    let Some(Value::Object(d)) = e.data() else {
+        panic!("{e:?}")
+    };
+    assert_eq!(d.get("state"), Some(&shown));
 }
 
 #[test]
@@ -1068,15 +1162,16 @@ fn a_size_l_given_at_decide_keeps_the_proposal_full() {
 }
 
 #[test]
-fn a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing() {
+fn a_stale_digest_is_gesture_changed_a_missing_one_input_invalid_and_nothing_is_written() {
     let f = fx_builtin("sheet-stale");
     f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
     let before = f.get("st-9");
     assert_eq!(
-        refused(f.validate_sheet(&[("sheet_digest", "abc")])),
+        refused(f.validate_sheet(&[("sheet_digest", &"a".repeat(64))])),
         "gesture_changed"
     );
-    assert_eq!(refused(f.validate_sheet(&[])), "gesture_changed");
+    // RG-208-8: absent is input_invalid, never compared
+    assert_eq!(refused(f.validate_sheet(&[])), "input_invalid");
     // the sheet is edited and committed after `show`
     let path = f.dir.join("copy/.ctdd/stories/ST-9/01_story.md");
     std::fs::write(path, format!("{SHEET}one more line\n")).unwrap();
@@ -1129,7 +1224,11 @@ fn a_work_item_with_no_story_cannot_validate_a_sheet() {
     f.keyed("s-1", "c", "planner", "sheet", 1);
     let step = f.get("c").submit("planner", "s-1", 5).unwrap();
     f.put("c", &step.next);
-    let kv = [("chantier", "c"), ("option", "validate")];
+    let kv = [
+        ("chantier", "c"),
+        ("option", "validate"),
+        ("sheet_digest", DIGEST),
+    ];
     assert_eq!(refused(f.run(DECIDE, &kv, &[])), "phase_invalid");
     assert_eq!(f.get("c").phases[0].state, P::ToValidate);
 }
@@ -1184,6 +1283,53 @@ fn cycle_size_and_digest_are_validated_and_belong_to_the_sheet_only() {
 }
 
 #[test]
+fn a_repeated_sheet_validate_is_already_one_entry_one_launch() {
+    // the replay key hashes what the pilot sent, not the sheet view the server derived
+    let sent: [&[(&str, &str)]; 2] = [
+        &[("sheet_digest", DIGEST), ("cycle", "light"), ("size", "S")],
+        &[("sheet_digest", DIGEST)],
+    ];
+    for (i, extra) in sent.into_iter().enumerate() {
+        let f = fx_builtin(&format!("sheet-replay-{i}"));
+        f.sheeted(STD_X);
+        let rev = f.get("st-9").history.len() as i64;
+        let mut args = val(
+            &[&[("chantier", "st-9"), ("option", "validate")][..], extra].concat(),
+            &[],
+        );
+        if let Value::Object(o) = &mut args {
+            o.insert("rev".into(), Value::Int(rev));
+        }
+        f.run_as(None, DECIDE, args.clone()).expect("accepted");
+        let (entries, sessions) = (f.get("st-9").history.len(), f.session_ids().len());
+        assert_eq!(entries as i64, rev + 1, "case {i}");
+        let again = f
+            .run_as(None, DECIDE, args)
+            .expect("a replay is not an error");
+        assert_eq!(
+            again,
+            object([
+                ("chantier", Value::Str("st-9".into())),
+                ("current", Value::Str(txt(&again, "current"))),
+                ("rev", Value::Int(rev + 1)),
+                ("already", Value::Bool(true)),
+            ]),
+            "case {i}"
+        );
+        assert_eq!(
+            f.get("st-9").history.len(),
+            entries,
+            "no second entry, case {i}"
+        );
+        assert_eq!(
+            f.session_ids().len(),
+            sessions,
+            "no second launch, case {i}"
+        );
+    }
+}
+
+#[test]
 fn the_alert_kinds_round_trip_through_the_record() {
     let f = fx_builtin("alert-kinds");
     f.open("c", "planner").unwrap();
@@ -1216,10 +1362,12 @@ fn a_key_with_a_session_is_refused_launch_exists_also_when_it_ended() {
     f.open("c", "planner").unwrap();
     assert_eq!(f.keyed_gate("c", "planner"), ("sheet".to_string(), 1));
     f.keyed("s-1", "c", "planner", "sheet", 1);
+    let now = f.get("c").attempt().to_string();
+    f.put_field("session", "s-1", "attempt", &now);
     assert_eq!(refused(f.open("c", "planner")), "launch_exists");
-    // after a hand-over the round, hence the key, is new
-    let mut rec = f.get("c");
-    rec.phases[0].round = 1;
+    // after a hand-over and a resume the attempt, hence the key, is new
+    let rec = f.get("c").submit("planner", "s-1", 1).unwrap().next;
+    let rec = rec.decide("resume", 2).unwrap().next;
     f.put("c", &rec);
     assert_eq!(f.keyed_gate("c", "planner"), ("sheet".to_string(), 2));
 }
@@ -1228,7 +1376,7 @@ impl Fx {
     /// `(phase, round)` the gate gives a launch of `role`, `("", 0)` when refused.
     fn keyed_gate(&self, c: &str, role: &str) -> (String, u32) {
         let ctx = self.ctx(None);
-        match block_on(self.agents.launch_gate(&ctx, c, "/r", role)).unwrap() {
+        match block_on(self.agents.launch_gate(&ctx, c, "/r", role, None)).unwrap() {
             Ok(g) => (g.phase, g.round),
             Err(_) => (String::new(), 0),
         }
@@ -1272,6 +1420,7 @@ fn the_fourth_da_launch_is_refused_cycle_cap_reached_and_alerts() {
     let shown = f.run(SHOW, &[("chantier", "d")], &[]).unwrap();
     assert_eq!(txt(&shown, "alert"), "cap_reached");
     // a pilot decision clears it: resume needs every session ended, which they are
+    f.on_current_attempt("d");
     f.run(DECIDE, &[("chantier", "d"), ("option", "resume")], &[])
         .unwrap();
     assert_eq!(f.get("d").alert, Alert::None);
@@ -1317,9 +1466,9 @@ fn resume_acts_on_an_in_progress_phase_whose_sessions_all_ended_and_bumps_the_ro
     f.session("s-live", "c", "planner");
     assert_eq!(refused(resume("")), "phase_transition_refused");
     assert_eq!(f.get("c").phases[0].round, 0);
-    // every session ended, and released: still a new round
+    // every session ended: a new round (RG-208-13: a record of the current attempt 1)
     f.put_field("session", "s-live", "state", "stopped");
-    f.put_field("session", "s-live", "released", "1");
+    f.put_field("session", "s-live", "attempt", "1");
     resume("retry").unwrap();
     let rec = f.get("c");
     assert_eq!(
@@ -1385,7 +1534,10 @@ impl Fx {
         all.into_iter().find(|r| r.id == id).expect("a session")
     }
 
+    /// `id` submits as the session of the current attempt (RG-208-16).
     fn submit_as(&self, id: &str) -> Result<Value, ActionError> {
+        let now = self.get("st-9").attempt().to_string();
+        self.put_field("session", id, "attempt", &now);
         let by = self.rec_of(id);
         let ctx = self.ctx(None);
         block_on(self.agents.submit_by(&by, "st-9", &ctx)).expect("ready")
@@ -1394,6 +1546,8 @@ impl Fx {
     /// A code session `s-2` in the copy of `st-9`, its launch base the sheet commit.
     fn code_session(&self) {
         self.keyed("s-2", "st-9", "codeur", "code", 1);
+        let attempt = self.get("st-9").attempt().to_string();
+        self.put_field("session", "s-2", "attempt", &attempt);
         let copy = self.dir.join("copy").to_string_lossy().into_owned();
         self.put_field("session", "s-2", "copy", &copy);
         self.put_field("session", "s-2", "base", COMMIT);
@@ -1506,7 +1660,8 @@ fn a_restart_does_not_launch_a_second_time_launch_exists() {
     let ctx = f.ctx(None);
     block_on(again.launch_next(&ctx, "st-9", &f.root(), &next, &mut out)).unwrap();
     assert_eq!(txt(&out, "launched"), "");
-    assert_eq!(txt(&out, "launch_refused"), "launch_exists");
+    // RG-208-20: the attempt was launched, a second driver is a silent no-op
+    assert_eq!(txt(&out, "launch_refused"), "");
     assert_eq!(f.sim.launched().len(), 1);
     assert_eq!(f.session_ids().len(), 2);
 }
@@ -1807,6 +1962,7 @@ fn at_the_da_cap(tag: &str) -> Fx {
 #[test]
 fn a_plain_resume_at_the_cap_is_refused_again_and_extend_cap_launches() {
     let f = at_the_da_cap("cap-extend");
+    f.on_current_attempt("st-9");
     let kv = [("chantier", "st-9"), ("option", "resume")];
     let out = f.run(DECIDE, &kv, &[]).unwrap();
     assert_eq!(txt(&out, "launch_refused"), "cycle_cap_reached");
@@ -1816,6 +1972,7 @@ fn a_plain_resume_at_the_cap_is_refused_again_and_extend_cap_launches() {
         ("option", "resume"),
         ("extend_cap", "true"),
     ];
+    f.on_current_attempt("st-9");
     let out = f.run(DECIDE, &kv, &[]).unwrap();
     assert_eq!(txt(&out, "launch_refused"), "");
     let made = f.rec_of(&txt(&out, "launched"));
@@ -2044,6 +2201,7 @@ fn entry(kind: &str, phase: &str, by: &str) -> anvil_agents::chantier::Entry {
         note: String::new(),
         base: String::new(),
         warnings: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -2279,7 +2437,7 @@ const GEN_X: &str = "Gen = [\"crates/a/src/x.rs\"]\n";
 fn the_first_launch_of_a_work_item_has_the_default_route() {
     let f = fx_builtin("route-first");
     let ctx = f.ctx(None);
-    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "story-writer"))
+    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "story-writer", None))
         .unwrap()
         .unwrap();
     assert_eq!(gate.route, Route::default());
@@ -2290,7 +2448,7 @@ fn zone_exists_only_from_the_validated_sheet() {
     let f = fx_builtin("route-zone-none");
     f.open("st-9", "planner").unwrap();
     let ctx = f.ctx(None);
-    let gate = block_on(f.agents.launch_gate(&ctx, "st-9", "/r", "planner"))
+    let gate = block_on(f.agents.launch_gate(&ctx, "st-9", "/r", "planner", None))
         .unwrap()
         .unwrap();
     assert_eq!(gate.route.zone, None);
@@ -2298,10 +2456,13 @@ fn zone_exists_only_from_the_validated_sheet() {
         let f = fx_builtin(&format!("route-zone-{tag}"));
         f.coded(zones, false, false, &ROOT_FILES);
         let ctx = f.ctx(None);
-        let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur"))
-            .unwrap()
-            .unwrap()
-            .route;
+        let route = block_on(
+            f.agents
+                .launch_gate(&ctx, "st-9", &f.root(), "codeur", None),
+        )
+        .unwrap()
+        .unwrap()
+        .route;
         assert_eq!(route.zone, Some(want), "{tag}");
     }
 }
@@ -2311,7 +2472,7 @@ fn a_work_item_not_named_after_a_story_gets_no_zone() {
     let f = fx_builtin("route-nostory");
     f.open("c", "planner").unwrap();
     let ctx = f.ctx(None);
-    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "planner"))
+    let gate = block_on(f.agents.launch_gate(&ctx, "c", "/r", "planner", None))
         .unwrap()
         .unwrap();
     assert_eq!(gate.route, Route::default());
@@ -2327,10 +2488,13 @@ fn has_skeleton_follows_the_lock_at_the_validated_skeleton_base() {
         let f = fx_builtin(&format!("route-lock-{full}-{lock}"));
         f.coded(GEN_X, full, lock, &ROOT_FILES);
         let ctx = f.ctx(None);
-        let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur"))
-            .unwrap()
-            .unwrap()
-            .route;
+        let route = block_on(
+            f.agents
+                .launch_gate(&ctx, "st-9", &f.root(), "codeur", None),
+        )
+        .unwrap()
+        .unwrap()
+        .route;
         assert_eq!(route.has_skeleton, want, "full {full} lock {lock}");
     }
 }
@@ -2341,10 +2505,13 @@ fn route_counts_failed_passes_over_the_work_item() {
     f.coded(GEN_X, true, true, &ROOT_FILES);
     f.fail(1, 2);
     let ctx = f.ctx(None);
-    let route = block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), "codeur"))
-        .unwrap()
-        .unwrap()
-        .route;
+    let route = block_on(
+        f.agents
+            .launch_gate(&ctx, "st-9", &f.root(), "codeur", None),
+    )
+    .unwrap()
+    .unwrap()
+    .route;
     assert_eq!(route.failed_passes, 3);
 }
 
@@ -2355,7 +2522,7 @@ fn a_caller_in_another_crate_gives_fan_in_one() {
     f.coded(GEN_X, true, true, &files);
     let ctx = f.ctx(None);
     let gate = |role: &str| {
-        block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), role))
+        block_on(f.agents.launch_gate(&ctx, "st-9", &f.root(), role, None))
             .unwrap()
             .unwrap()
             .route
@@ -2364,10 +2531,13 @@ fn a_caller_in_another_crate_gives_fan_in_one() {
     let g = fx_builtin("route-fanin-0");
     g.coded(GEN_X, true, true, &ROOT_FILES);
     let ctx = g.ctx(None);
-    let route = block_on(g.agents.launch_gate(&ctx, "st-9", &g.root(), "codeur"))
-        .unwrap()
-        .unwrap()
-        .route;
+    let route = block_on(
+        g.agents
+            .launch_gate(&ctx, "st-9", &g.root(), "codeur", None),
+    )
+    .unwrap()
+    .unwrap()
+    .route;
     assert_eq!(route.fan_in, Some(0));
 }
 
@@ -2423,6 +2593,7 @@ fn nine_failed_passes_refuse_escalation_exhausted_and_a_pilot_decision_clears_it
     assert_eq!(f.session_ids().len(), before, "no session record");
     assert_eq!(f.sim.launched().len(), 0);
     assert_eq!(f.get("st-9").alert, Alert::CapReached);
+    f.on_current_attempt("st-9");
     f.run(DECIDE, &[("chantier", "st-9"), ("option", "resume")], &[])
         .ok();
     assert_ne!(f.get("st-9").alert, Alert::CapReached);
@@ -2434,6 +2605,7 @@ fn a_pilot_decision_after_exhaustion_restarts_from_the_base_tier() {
     f.coded(GEN_X, true, true, &ROOT_FILES);
     f.fail(4, 5);
     assert_eq!(refused(f.launch_as(None, "codeur")), "escalation_exhausted");
+    f.on_current_attempt("st-9");
     let kv = [("chantier", "st-9"), ("option", "resume")];
     let out = f.run(DECIDE, &kv, &[]).unwrap();
     assert_eq!(txt(&out, "launch_refused"), "");
@@ -2524,9 +2696,8 @@ fn a_declared_role_is_a_pin_and_unset_returns_it_to_the_router() {
     f.run("agents.role.unset", &[("role", "codeur")], &[])
         .unwrap();
     f.put_field("session", &id, "state", "stopped");
-    let mut rec = f.get("st-9");
-    let i = rec.phases.iter().position(|p| p.name == "code").unwrap();
-    rec.phases[i].round = 1;
+    let rec = f.get("st-9").submit("codeur", &id, 6).unwrap().next;
+    let rec = rec.decide("resume", 7).unwrap().next;
     f.put("st-9", &rec);
     f.launch_as(None, "codeur").unwrap();
     assert_eq!(f.launched_model().0.as_deref(), Some("haiku"));
@@ -2895,7 +3066,7 @@ impl Fx {
         let (root, ctx) = (self.root(), self.ctx(None));
         let run = self
             .agents
-            .launch_machine("st-9", &root, "codeur", base, MSG, &ctx);
+            .launch_machine("st-9", &root, "codeur", base, MSG, None, &ctx);
         block_on(run).expect("ready")
     }
 
@@ -3019,7 +3190,7 @@ fn a_reviewer_launch_has_no_pack() {
     let msg = "Work item st-9, phase review, round 1, role reviewer.\n";
     let run = f
         .agents
-        .launch_machine("st-9", &root, "reviewer", &base, msg, &ctx);
+        .launch_machine("st-9", &root, "reviewer", &base, msg, None, &ctx);
     block_on(run).expect("ready").unwrap();
     // no pack, but the reviewer card writes memory (RG-192-12): lead, message, memory line
     assert_eq!(

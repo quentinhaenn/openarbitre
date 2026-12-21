@@ -67,6 +67,13 @@ pub const TRUST_INVALID: &str = "trust_invalid";
 pub const PROJECT_REQUIRED: &str = "project_required";
 pub const NAME_AMBIGUOUS: &str = "name_ambiguous";
 pub const LEGACY_UNSCOPED: &str = "legacy_unscoped";
+pub const REV_STALE: &str = "rev_stale";
+pub const SESSION_FENCED: &str = "session_fenced";
+pub const PHASE_CHANGED: &str = "phase_changed";
+pub const PHASE_WAITING: &str = "phase_waiting";
+pub const NOT_PILOT_ACTION: &str = "not_pilot_action";
+pub const CITE_INVALID: &str = "cite_invalid";
+pub const INPUT_INVALID: &str = "input_invalid";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";
 

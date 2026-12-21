@@ -95,7 +95,7 @@ fn two(f: &mut Fx) -> (String, String) {
 /// The first launch of `c` for the project that owns `repo`.
 fn open_in(f: &Fx, c: &str, repo: &str) {
     let ctx = f.ctx(None);
-    let w = run(f.agents.launch_gate(&ctx, c, repo, "story-writer"))
+    let w = run(f.agents.launch_gate(&ctx, c, repo, "story-writer", None))
         .unwrap()
         .writes;
     run(ctx.store.apply(&w)).unwrap();
@@ -215,7 +215,7 @@ fn a_launch_for_a_repo_with_no_project_is_refused_project_required() {
     let ctx = f.ctx(None);
     let r = run(f
         .agents
-        .launch_gate(&ctx, "st-1", "/elsewhere", "story-writer"));
+        .launch_gate(&ctx, "st-1", "/elsewhere", "story-writer", None));
     assert_eq!(r.err().unwrap().id(), "project_required");
 }
 

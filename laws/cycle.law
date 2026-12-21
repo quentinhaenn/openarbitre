@@ -1,0 +1,18 @@
+% Work item cycle (ST-208): the W table of crates/agents/src/transition.rs, bound by rev and attempt.
+% Only the W table is stated here. INV-A1 (one record per work item and attempt), INV-A2 (only the pilot
+% validates a pilot phase), INV-A4 (a fenced session cannot submit) and INV-A5 (a session exit changes
+% nothing) land with S-A5 PR 1, when the session record and the history are law entities; until then
+% the pure tests in crates/agents/tests hold them.
+\domain cycle
+\rigor Full
+
+\transition TR-04 "Rows of the record"
+\initial record_row = InProgress
+\allow record_row InProgress \becomes ToValidate
+\allow record_row InProgress \becomes AllValidated
+\allow record_row ToValidate \becomes AllValidated
+\allow record_row ToValidate \becomes InProgress
+\allow record_row AllValidated \becomes InProgress
+\allow record_row InProgress \becomes Final
+\allow record_row ToValidate \becomes Final
+\allow record_row AllValidated \becomes Final
