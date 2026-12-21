@@ -374,3 +374,156 @@ fn impact_comes_from_the_impact_observations_of_those_symbols() {
     );
     assert_eq!(ds[1].impact, Impact::default());
 }
+
+mod report {
+    use super::*;
+    use anvil_diff::account::{PrContext, context_revision, report, report_key, unavailable};
+    use anvil_diff::comparison::Versions;
+    use anvil_diff::model::{AnalyzerRun, Limit, Status};
+
+    fn pr() -> PrContext {
+        PrContext {
+            repo: "o/r".into(),
+            pr: 7,
+            requested_ref: "main".into(),
+        }
+    }
+
+    #[test]
+    fn context_revision_and_report_key_are_the_f476_fixture_literals() {
+        let rev = context_revision("main");
+        assert_eq!(
+            rev,
+            "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c"
+        );
+        assert_ne!(context_revision("release"), rev);
+        assert_eq!(
+            report_key(
+                "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b",
+                &rev,
+                "quentinhaenn/openarbitre",
+                476
+            ),
+            "ae76568343434a67a4c2ce0fb2adb02a9a7e9ea0dfcfd17661d5736d33c49037"
+        );
+    }
+
+    fn run(name: &str, status: Status, limits: &[(&str, &str)]) -> AnalyzerRun {
+        AnalyzerRun {
+            name: name.into(),
+            version: "1".into(),
+            status,
+            limits: limits
+                .iter()
+                .map(|(c, t)| Limit {
+                    code: (*c).into(),
+                    text: (*t).into(),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn a_complete_report_carries_the_deterministic_decisions_the_account_and_the_marker() {
+        let mut c = structural_comparison();
+        c.analyzers = vec![
+            run("files", Status::Ok, &[("note", "n1")]),
+            run("structural", Status::Ok, &[]),
+        ];
+        let r = report(&c, &pr(), &zones_with("cfg/**"));
+        assert_eq!(
+            (r.schema, r.contract, r.profile.as_str()),
+            (1, 1, "deterministic")
+        );
+        assert_eq!((r.status.as_str(), r.reason.clone()), ("complete", None));
+        assert_eq!((r.repo.as_str(), r.pr, r.head.as_str()), ("o/r", 7, "h"));
+        assert_eq!(r.base.requested_ref, "main");
+        assert_eq!(
+            (r.base.requested_oid.as_str(), r.base.resolved.as_str()),
+            ("b", "b")
+        );
+        assert_eq!(r.comparison, "k");
+        assert_eq!(r.context_revision, context_revision("main"));
+        assert_eq!(r.key, report_key("k", &r.context_revision, "o/r", 7));
+        let names: Vec<(&str, &str)> = r
+            .analyzers
+            .iter()
+            .map(|a| (a.name.as_str(), a.version.as_str()))
+            .collect();
+        assert_eq!(names, vec![("files", "1"), ("structural", "1")]);
+        let ds = r.decisions.as_ref().unwrap();
+        assert_eq!(ds, &deterministic(&c, &zones_with("cfg/**")));
+        let acc = account(&c, ds);
+        assert_eq!(r.attributions, acc.attributions);
+        assert_eq!(r.block_states, acc.block_states);
+        assert_eq!(r.residuals, Some(acc.residuals));
+        assert_eq!(r.unaddressed, acc.unaddressed);
+        assert!(r.withdrawn.is_empty() && r.interpretation.is_none());
+        let limits: Vec<(Option<&str>, &str)> = r
+            .limits
+            .iter()
+            .map(|l| (l.analyzer.as_deref(), l.code.as_str()))
+            .collect();
+        assert_eq!(
+            limits,
+            vec![(Some("files"), "note"), (None, "review_fields_unavailable")]
+        );
+        assert!(r.limits[1].text.starts_with("unavailable until B.3"));
+    }
+
+    #[test]
+    fn a_failed_analyzer_makes_the_report_partial_and_keeps_the_rest() {
+        let mut c = structural_comparison();
+        c.analyzers = vec![
+            run("files", Status::Failed, &[("analyzer_failed", "boom")]),
+            run("structural", Status::Ok, &[]),
+        ];
+        let r = report(&c, &pr(), &zones_with("x"));
+        assert_eq!(
+            (r.status.as_str(), r.reason.as_deref()),
+            ("partial", Some("analyzer_failed"))
+        );
+        assert!(r.decisions.is_some() && r.residuals.is_some());
+        assert_eq!(r.limits[0].analyzer.as_deref(), Some("files"));
+        assert_eq!(
+            (r.limits[0].code.as_str(), r.limits[0].text.as_str()),
+            ("analyzer_failed", "boom")
+        );
+    }
+
+    #[test]
+    fn unavailable_has_no_decisions_no_residuals_and_no_marker() {
+        let versions = Versions {
+            segmentation: "canon-2".into(),
+            analyzers: [("files".to_string(), "1".to_string())].into(),
+        };
+        let r = unavailable(&pr(), &versions, ("b", "h"), "change_too_large");
+        assert_eq!(
+            (r.status.as_str(), r.reason.as_deref()),
+            ("unavailable", Some("change_too_large"))
+        );
+        assert!(r.decisions.is_none() && r.residuals.is_none());
+        assert!(
+            r.block_states.is_empty()
+                && r.unaddressed.is_empty()
+                && r.attributions == Attributions::default()
+        );
+        assert_eq!(
+            r.comparison,
+            anvil_diff::comparison::key(&versions, "b", "h")
+        );
+        assert_eq!(
+            (r.base.requested_oid.as_str(), r.base.resolved.as_str()),
+            ("b", "b")
+        );
+        assert_eq!(r.limits.len(), 1);
+        assert_eq!(
+            (r.limits[0].code.as_str(), r.limits[0].analyzer.clone()),
+            ("change_too_large", None)
+        );
+        assert_eq!(
+            r.key,
+            report_key(&r.comparison, &r.context_revision, "o/r", 7)
+        );
+    }
+}

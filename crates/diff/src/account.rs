@@ -2,9 +2,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::comparison::Versions;
 use crate::model::{
     Attributions, BlockCounts, Comparison, Decision, FragmentCounts, Impact, Observation,
-    Qualification, Rationale, Residuals, Review, Stmt,
+    Qualification, Rationale, Report, Residuals, Review, Stmt,
 };
 use crate::zones::{Zone, Zones, zone_of};
 
@@ -188,4 +189,42 @@ pub fn deterministic(c: &Comparison, zones: &Zones) -> Vec<Decision> {
         .filter(|o| o.analyzer == "structural")
         .map(|o| decide(c, zones, o))
         .collect()
+}
+
+/// The PR a report is about (RG-42): `repo` as typed in `owner/repo`, the PR number, the requested base ref name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PrContext {
+    pub repo: String,
+    pub pr: u32,
+    pub requested_ref: String,
+}
+
+/// `hex(sha256(encode({"base_ref", "profile": "deterministic"})))` (P-9).
+pub fn context_revision(requested_ref: &str) -> String {
+    let _ = requested_ref;
+    todo!("T-15")
+}
+
+/// `hex(sha256(encode({"comparison", "context_revision", "pr", "repo"})))` (RG-42).
+pub fn report_key(comparison: &str, context_revision: &str, repo: &str, pr: u32) -> String {
+    let _ = (comparison, context_revision, repo, pr);
+    todo!("T-15")
+}
+
+/// The deterministic report of a built comparison (RG-28, 40, 41, 42): status `complete`, or `partial` with
+/// `analyzer_failed`; limits are the analyzers' then `review_fields_unavailable`.
+pub fn report(c: &Comparison, p: &PrContext, zones: &Zones) -> Report {
+    let _ = (c, p, zones);
+    todo!("T-15")
+}
+
+/// The report when no comparison exists: status `unavailable`, no decisions, no residuals, no marker limit (RG-28).
+pub fn unavailable(
+    p: &PrContext,
+    versions: &Versions,
+    (requested_oid, head): (&str, &str),
+    reason: &str,
+) -> Report {
+    let _ = (p, versions, requested_oid, head, reason);
+    todo!("T-15")
 }

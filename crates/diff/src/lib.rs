@@ -180,6 +180,14 @@ fn with_list(root: &Path, z: zones::Zones, at: &str) -> zones::Zones {
     }
 }
 
+/// Zones a report reads (RG-41): the head's zones files plus the base's `scripts/full-paths.toml`; unreadable means every path `Full`.
+pub fn report_zones(root: &Path, base: &str, head: &str) -> zones::Zones {
+    match zones_of_tree(root, head) {
+        Ok(z) => with_list(root, z, base),
+        Err(_) => zones::Zones::default().all_full(),
+    }
+}
+
 /// What the head and base trees give: the structural decisions (or the `decisions_error` key)
 /// and the radius; never fails the summary.
 type Derived = (
