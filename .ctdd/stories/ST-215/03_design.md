@@ -39,12 +39,15 @@ No caller reads output after the process exits expecting a descendant's text. `R
 A daemon holding the unlinked file keeps its inode and may keep growing it until it exits or the disk is full; nobody can see or delete it (the entry is gone). No mitigation on the writer: we must not kill it, and `RLIMIT_FSIZE` would need `pre_exec`/`libc` and would signal the daemon (SIGXFSZ). Ceiling: the daemon's own output volume, freed when it exits. Mitigations left to the pilot if observed: redirect to `/dev/null` for `stop`, whose output is unused (not proposed now).
 
 ## Test seam
-None in non-test code. Tests set `TMPDIR` once per process to a private root (test-only `unsafe set_var`; nextest runs one process per test) because the machine's temp root holds so many entries that listing it hangs. During-run absence is checked by the fake script itself (glob of the root while the child runs) and stdout kind by `[ -p /dev/fd/1 ]`. File-name prefix `anvil-claude-run-<pid>` is part of the contract. If `set_var` is rejected, the alternative is a `run_in(root, ...)` seam, but then the tests cannot be written red.
+`run(cmd, limit)` calls `run_in(root: &Path, cmd, limit)` with `std::env::temp_dir()`; `run_in` is the only place that creates the files. Tests pass a private per-test root to `run_in` (no `set_var`, no `unsafe`): the machine's temp root holds so many entries that listing it hangs (issue #535), and `TMPDIR` is a trap on macOS (per-user dir, not `/tmp`). During-run absence is checked by the fake script itself (glob of the root while the child runs); stdout kind by `[ -p /dev/fd/1 ]`. File-name prefix `anvil-claude-run-<pid>` is part of the contract.
+
+## Cap
+`const CAP: u64 = 1024 * 1024` (named, per stream; the pilot may change it).
 
 ## Residual risks
 - Descendant disk growth (above).
 - SIGKILL of Anvil between create and unlink leaves a 0600 file (microseconds window).
 - `/tmp` full or unwritable: `run` returns `SpawnFailed(err)`; to be asserted at T-2.
-- Tests are macOS/Linux shell + `ps -M` (macOS); the thread-count test needs `ps -o nlwp` on Linux if CI runs there.
+- The thread-count test counts `ps -M` lines on macOS and uses `ps -o nlwp=` on Linux (cfg).
 - The 1 MiB cap is a guess: a legitimate `claude agents --json` above it would now fail loudly instead of hanging.
 - Over-cap red test only asserts "not `Done`"; it does not name the variant (does not exist yet).

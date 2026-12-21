@@ -221,6 +221,8 @@ enum Ran {
     },
     TimedOut,
     SpawnFailed(String),
+    /// An output could not be read in full (over the cap, or a read error).
+    Unreadable(String),
 }
 
 fn drain(mut r: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
@@ -232,7 +234,12 @@ fn drain(mut r: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {
 }
 
 /// Runs `cmd` for at most `limit`; killed beyond it. Pipes are drained on threads.
-fn run(mut cmd: Command, limit: Duration) -> Ran {
+fn run(cmd: Command, limit: Duration) -> Ran {
+    run_in(&std::env::temp_dir(), cmd, limit)
+}
+
+/// `run` with an explicit temp root (test seam).
+fn run_in(_root: &Path, mut cmd: Command, limit: Duration) -> Ran {
     cmd.stdin(Stdio::null())
         .process_group(0)
         .stdout(Stdio::piped())
@@ -352,7 +359,7 @@ impl ClaudeCode {
             } => parse_agents(&stdout),
             Ran::Done { stderr, .. } => Err(ReadError::Failed(stderr.trim().to_string())),
             Ran::TimedOut => Err(ReadError::Timeout),
-            Ran::SpawnFailed(e) => Err(ReadError::Failed(e)),
+            Ran::SpawnFailed(e) | Ran::Unreadable(e) => Err(ReadError::Failed(e)),
         }
     }
 }
@@ -389,7 +396,7 @@ impl Launcher for ClaudeCode {
             }
             Ran::Done { stderr, stdout, .. } => return Err(launch_failure(&stderr, &stdout)),
             Ran::TimedOut => return Err(LaunchError::Other("the tool did not answer".into())),
-            Ran::SpawnFailed(e) => return Err(LaunchError::Other(e)),
+            Ran::SpawnFailed(e) | Ran::Unreadable(e) => return Err(LaunchError::Other(e)),
         };
         // The entry named after the session is the reference; the stdout id is the fallback.
         let by_name = self
@@ -418,7 +425,7 @@ impl Launcher for ClaudeCode {
                 .ok_or_else(|| LaunchError::Other(format!("unrecognised answer: {stdout}"))),
             Ran::Done { stderr, stdout, .. } => Err(launch_failure(&stderr, &stdout)),
             Ran::TimedOut => Err(LaunchError::Other("the tool did not answer".into())),
-            Ran::SpawnFailed(e) => Err(LaunchError::Other(e)),
+            Ran::SpawnFailed(e) | Ran::Unreadable(e) => Err(LaunchError::Other(e)),
         }
     }
 
@@ -439,7 +446,7 @@ impl Launcher for ClaudeCode {
             Ran::Done { ok: true, .. } => Ok(()),
             Ran::Done { stderr, .. } => Err(stderr.trim().to_string()),
             Ran::TimedOut => Err("the tool did not answer".into()),
-            Ran::SpawnFailed(e) => Err(e),
+            Ran::SpawnFailed(e) | Ran::Unreadable(e) => Err(e),
         }
     }
 }
@@ -493,6 +500,8 @@ mod tests {
     struct Fake {
         dir: PathBuf,
         exe: PathBuf,
+        /// Private temp root handed to `run_in` (the machine temp root is never listed).
+        root: PathBuf,
     }
 
     impl Fake {
@@ -502,21 +511,22 @@ mod tests {
 
         /// `holder` is the shell line starting the background process (it inherits the stdio).
         fn with(name: &str, holder: &str) -> Self {
-            let dir = private_root().join(format!("an-st215-{name}"));
-            std::fs::create_dir_all(&dir).unwrap();
+            let dir = std::env::temp_dir().join(format!("an-st215-{name}-{}", std::process::id()));
+            let root = dir.join("root");
+            std::fs::create_dir_all(&root).unwrap();
             let exe = dir.join("fake-claude");
             let d = dir.display();
-            let root = format!("{}/", private_root().display());
+            let root_glob = format!("{}/", root.display());
             // Records the kind of fd 1 and the temp root entries seen while the child runs.
             let script = format!(
                 "#!/bin/sh\necho out-text\necho err-text >&2\n\
                  if [ -p /dev/fd/1 ]; then echo PIPE; else echo FILE; fi > {d}/stdout_kind\n\
-                 for f in {root}anvil-claude-run-*; do [ -e \"$f\" ] && echo \"$f\"; done > {d}/during\n\
+                 for f in {root_glob}anvil-claude-run-*; do [ -e \"$f\" ] && echo \"$f\"; done > {d}/during\n\
                  {holder}\necho $! >> {d}/pids\nexit 0\n"
             );
             std::fs::write(&exe, script).unwrap();
             std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
-            Fake { dir, exe }
+            Fake { dir, exe, root }
         }
 
         fn pids(&self) -> Vec<String> {
@@ -538,42 +548,37 @@ mod tests {
     }
 
     /// `run` on a thread with a 5 s safety net: a blocked `run` fails the test, not the suite.
-    fn run_guarded(exe: &Path) -> Option<Ran> {
+    fn run_guarded(f: &Fake) -> Option<Ran> {
         let (tx, rx) = mpsc::channel();
-        let exe = exe.to_path_buf();
+        let (exe, root) = (f.exe.clone(), f.root.clone());
         std::thread::spawn(move || {
-            let _ = tx.send(run(Command::new(exe), Duration::from_secs(20)));
+            let _ = tx.send(run_in(&root, Command::new(exe), Duration::from_secs(20)));
         });
         rx.recv_timeout(Duration::from_secs(5)).ok()
     }
 
+    /// Thread count of this process: `ps -M` lines on macOS, `ps -o nlwp=` on Linux.
     fn threads() -> usize {
-        let out = Command::new("ps")
-            .args(["-M", "-p", &std::process::id().to_string()])
-            .output()
-            .unwrap();
-        String::from_utf8_lossy(&out.stdout).lines().count() - 1
+        let pid = std::process::id().to_string();
+        let args: &[&str] = if cfg!(target_os = "macos") {
+            &["-M", "-p"]
+        } else {
+            &["-o", "nlwp=", "-p"]
+        };
+        let out = Command::new("ps").args(args).arg(&pid).output().unwrap();
+        let text = String::from_utf8_lossy(&out.stdout);
+        if cfg!(target_os = "macos") {
+            text.lines().count() - 1
+        } else {
+            text.trim().parse().unwrap()
+        }
     }
 
-    /// Points `temp_dir()` at a private, small root (the machine temp root can hold huge numbers
-    /// of entries). Test-only `set_var`: one root per process, set before any call to `run`.
-    fn private_root() -> PathBuf {
-        static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
-        ROOT.get_or_init(|| {
-            let root = std::env::temp_dir().join(format!("an-st215-root-{}", std::process::id()));
-            std::fs::create_dir_all(&root).unwrap();
-            unsafe { std::env::set_var("TMPDIR", &root) };
-            root
-        })
-        .clone()
-    }
-
-    fn leftovers() -> Vec<String> {
-        let prefix = format!("anvil-claude-run-{}", std::process::id());
-        std::fs::read_dir(private_root())
+    fn leftovers(root: &Path) -> Vec<String> {
+        std::fs::read_dir(root)
             .unwrap()
             .filter_map(|e| e.ok()?.file_name().into_string().ok())
-            .filter(|n| n.starts_with(&prefix))
+            .filter(|n| n.starts_with("anvil-claude-run-"))
             .collect()
     }
 
@@ -581,7 +586,7 @@ mod tests {
     fn a_background_holder_of_the_stdio_does_not_block_run() {
         let f = Fake::new("holder");
         let t0 = Instant::now();
-        let ran = run_guarded(&f.exe).expect("run blocked on the inherited stdio (5 s)");
+        let ran = run_guarded(&f).expect("run blocked on the inherited stdio (5 s)");
         assert!(
             t0.elapsed() < Duration::from_secs(2),
             "took {:?}",
@@ -600,7 +605,7 @@ mod tests {
     #[test]
     fn the_background_holder_survives_run() {
         let f = Fake::new("survives");
-        run_guarded(&f.exe).expect("run blocked on the inherited stdio (5 s)");
+        run_guarded(&f).expect("run blocked on the inherited stdio (5 s)");
         let pids = f.pids();
         assert_eq!(pids.len(), 1);
         assert!(
@@ -615,7 +620,7 @@ mod tests {
         let f = Fake::new("threads");
         let before = threads();
         for i in 0..20 {
-            run_guarded(&f.exe).unwrap_or_else(|| panic!("call {i} blocked (5 s)"));
+            run_guarded(&f).unwrap_or_else(|| panic!("call {i} blocked (5 s)"));
         }
         let after = threads();
         assert!(after <= before + 2, "threads {before} -> {after}");
@@ -624,12 +629,16 @@ mod tests {
     #[test]
     fn output_goes_to_unlinked_files_never_listed_in_the_temp_root() {
         let f = Fake::new("tempdir");
-        run_guarded(&f.exe).expect("run blocked on the inherited stdio (5 s)");
+        run_guarded(&f).expect("run blocked on the inherited stdio (5 s)");
         let kind = std::fs::read_to_string(f.dir.join("stdout_kind")).unwrap();
         assert_eq!(kind.trim(), "FILE", "child stdout is a pipe");
         let during = std::fs::read_to_string(f.dir.join("during")).unwrap();
         assert_eq!(during, "", "entries visible while the child ran");
-        assert!(leftovers().is_empty(), "left over: {:?}", leftovers());
+        assert!(
+            leftovers(&f.root).is_empty(),
+            "left over: {:?}",
+            leftovers(&f.root)
+        );
     }
 
     #[test]
@@ -643,7 +652,7 @@ mod tests {
             .replace("BEAT", &format!("{}/beat", f.dir.display()));
         std::fs::write(&f.exe, script).unwrap();
         let t0 = Instant::now();
-        let ran = run_guarded(&f.exe).expect("run blocked by a writing descendant (5 s)");
+        let ran = run_guarded(&f).expect("run blocked by a writing descendant (5 s)");
         assert!(
             t0.elapsed() < Duration::from_secs(2),
             "took {:?}",
@@ -674,7 +683,7 @@ mod tests {
     #[test]
     fn an_answer_over_the_cap_is_an_error_not_a_truncation() {
         let f = Fake::with("big", "head -c 2000000 /dev/zero | tr '\\0' a");
-        let ran = run_guarded(&f.exe).expect("run blocked (5 s)");
+        let ran = run_guarded(&f).expect("run blocked (5 s)");
         assert!(
             !matches!(ran, Ran::Done { .. }),
             "a 2 MB answer came back as Done (truncated or not)"
