@@ -1,5 +1,5 @@
 //! The blocking view of a work item, pure (ST-217, RG-217-1..25). Contract: `docs/contract/ST-217.md`.
-//! Specs: `.ctdd/stories/ST-217/02_specs.md`. Skeleton: bodies are `todo!()` until phase 7.
+//! Specs: `.ctdd/stories/ST-217/02_specs.md`.
 
 use std::collections::BTreeSet;
 
@@ -314,6 +314,7 @@ fn cond(i: usize, f: &Facts) -> Option<Raised> {
         }),
         8 => {
             let atts: Vec<Option<u32>> = f.records.iter().map(|r| r.attempt).collect();
+            // owed_launch launches nothing at attempt 0 (RG-217-28)
             (owed(rec, &atts).is_some_and(|a| a > 0) && f.refusal.is_none())
                 .then(|| rz(opened(), "system"))
         }
@@ -449,7 +450,8 @@ fn w_actions(f: &Facts) -> Vec<VerbRow> {
                 Life::Reserved => Lifecycle::Reserved,
                 Life::Running => Lifecycle::Running,
                 Life::Lost => Lifecycle::Lost,
-                _ => Lifecycle::Ended(EndedAs::Stopped),
+                Life::Ended => Lifecycle::Ended(EndedAs::Stopped),
+                Life::Released => unreachable!("filtered above"),
             },
         })
         .collect();
