@@ -6,6 +6,12 @@ Inputs: `01_story.md`, `02_specs.md` (moved LW-90..LW-94, new LW-95..LW-97), `03
 
 ST-205's first plan gave PR 5 about 1 and PR 6 about 2 sessions. That counted only the green coding step. Read against T-23..T-25 and the DA's I-3, I-4, I-13, I-22, it leaves out: the contract diff and the real-server measurements, the red tests and golden samples (the test-first split applies here too), the two independent border reviews, the unknown-outcome consumer, the S1 demonstration on a scratch repository with real engines and the pilot, and the rework the answers to Q-7, Q-8, Q-9 can force. **Honest: about 15 agent-sessions (S 1, M 2), up to 18 with the rework reserve; plus about half a pilot day (T-8 and the go on the pilot write).** Sessions are partly sequential (PR 2 waits S-A5 PR 2); calendar time is dominated by S-A5 landing and by the pilot's availability, not by code volume.
 
+## Decisions of the pilot, 2026-12-21 (not to be reopened)
+
+- **Full scope validated:** this story is 15 sessions plus the rework reserve of 3; with ST-205's 46 the two stories are **61 sessions, 64 with the reserve**. None of the reductions of `../ST-205/session_breakdown.md` (R2, R13, R15 here) is taken.
+- **Phase 8 review is mandatory** on both PRs (`AGENTS.md` prevails over the 2026-12-08 memory note), on top of the independent border reviews: nothing here drops it.
+- **Draft owner above the route switch** (ST-205 T-14b, `LawStoreProvider` in `App.tsx`). Consequence for this story: the engine port (`lawEnginePort.ts`) writes the save outcome into that store, never into Laws component state, so a place change during `saving` loses no result and the draft stays `outcome-unknown` until re-read (LW-35, ST-214). T-8's demonstration includes one Laws to Knowledge round trip with an unsaved draft on the real engines (text and undo history kept; a reload loses selection, scroll and undo history, ST-205 LW-99). No size changes.
+
 ## Two PRs
 
 | PR | Branch | Starts after | Waits for (engine unit) | Sessions |
@@ -13,7 +19,7 @@ ST-205's first plan gave PR 5 about 1 and PR 6 about 2 sessions. That counted on
 | 1 | `story/st-213-wire-check` | ST-205 PR 4 merged | **S-A5 PR 1** | about 7 |
 | 2 | `story/st-213-wire-save` | PR 1 merged; ST-205 PR 4 merged | **S-A5 PR 2** (and ST-214 for the full LW-95, not blocking) | about 8 (T-5..T-7 6, T-8 2) |
 
-Total about 15, reserve 3. If S-A5 is late: stop 5 of `01_story.md`.
+Total about 15, reserve 3 (full scope validated 2026-12-21; both stories together 61, 64 with the reserve). If S-A5 is late: stop 5 of `01_story.md`.
 
 ## Test-first split
 
@@ -47,14 +53,14 @@ State mirrors in `state.json`. Moved tasks keep ST-205's id in the note (T-1 was
 - Files: `lawChecks.test.ts`, `inputs.cases.ts` (`saveInput`), `ui-inputs.json`, skeleton of `save` in `lawEnginePort.ts`.
 
 **T-6 Green: `law.save` through the window, unknown-outcome adapter** — size M, fresh coder (Sonnet). Start after: T-5.
-- Files: `lawEnginePort.ts` (`save` through `store.runInWindow`, `why` = `Open the Touch ID window to save this law`; the outcome adapter of LW-95, `null` is unknown until ST-214 lands, then its three outcomes), `lawSource.tsx` (the worktree source from the work items, Q-1).
+- Files: `lawEnginePort.ts` (the outcome goes to ST-205's `lawStore` through `useLawStore()`, above the route switch; `save` through `store.runInWindow`, `why` = `Open the Touch ID window to save this law`; the outcome adapter of LW-95, `null` is unknown until ST-214 lands, then its three outcomes), `lawSource.tsx` (the worktree source from the work items, Q-1).
 - Reuse: `isPresenceLost`, `lawChecks.saveOutcome`. Not touched: `store.tsx`, `Panel.tsx`'s `Bar`, `api.ts`, `presence.ts`.
 
 **T-7 PR 2 checks and independent border review of `law.save`** — size M, lead plus a fresh reviewer. Start after: T-6.
 - Same local checks as T-4. The reviewer reads RA-G12, RA-G13 and S1-V2, V3, V13, V14, and hunts a second send, a lost response shown as a failure, a path to `main`. **Mandatory stop:** `law.save` is a pilot write; the pilot's go before merge.
 
 **T-8 S1 demonstration with the pilot and close-out** — size M, lead with the pilot. **Waits: S-A5 PR 1 and PR 2 merged, PR 1 merged.** Start after: T-6.
-- LW-94: the pilot runs S1 steps 3 and 7 and V2, V3, V13, V14 on a scratch repository (F-ATLAS or a copy) with the real engines (the C part of the integrated rehearsal): what they understood and what they had to reopen is recorded, not scored. Close ST-205's phases 6 to 8 evidence that needs the engines; hand-off notes (`lastSaved` for C.5, the rule link target for C.6). The known-limits section of ST-205's `01_story.md` stays for #506.
+- LW-94: the pilot runs S1 steps 3 and 7 and V2, V3, V13, V14 on a scratch repository (F-ATLAS or a copy) with the real engines (the C part of the integrated rehearsal): what they understood and what they had to reopen is recorded, not scored; one Laws to Knowledge and back round trip with an unsaved draft is part of it (text, selection and undo history kept). Close ST-205's phases 6 to 8 evidence that needs the engines; hand-off notes (`lastSaved` for C.5, the rule link target for C.6). The known-limits section of ST-205's `01_story.md` stays for #506.
 
 ## Order
 

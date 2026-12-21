@@ -37,7 +37,7 @@
     }
   },
   "plan": {
-    "effort": "L; about 15 agent-sessions (S 1, M 2): PR 1 about 7 (T-1 1, T-2 2, T-3 2, T-4 2), PR 2 about 8 (T-5 2, T-6 2, T-7 2, T-8 2), reserve 3 for rework after the answers to Q-7, Q-8, Q-9; plus about half a pilot day (demonstration and the pilot-write go). ST-205's first plan said about 3 (PR 5 1, PR 6 2): it counted only the green step",
+    "effort": "L; about 15 agent-sessions (S 1, M 2): PR 1 about 7 (T-1 1, T-2 2, T-3 2, T-4 2), PR 2 about 8 (T-5 2, T-6 2, T-7 2, T-8 2), reserve 3 for rework after the answers to Q-7, Q-8, Q-9; full scope validated by the pilot 2026-12-21 (with ST-205's 46: 61 sessions, 64 with the reserve); phase 8 review mandatory; plus about half a pilot day (demonstration and the pilot-write go). ST-205's first plan said about 3 (PR 5 1, PR 6 2): it counted only the green step",
     "delivery": "Two PRs: 1 story/st-213-wire-check (waits S-A5 PR 1), 2 story/st-213-wire-save (waits S-A5 PR 2; the S1 demonstration and close-out). Start after ST-205 PR 4 merged. Consumes ST-214 when it lands. Local checks: npm test, npm run budget, tsc, npm run build, npm run render, cargo nextest ui_inputs",
     "watch": "Stops: law.save pilot write (border review then the pilot's go), any contract difference (stop 3), the pilot demonstration T-8. Questions for A: L-7, Q-7, Q-8, Q-9. The unknown-outcome path reads Not confirmed until ST-214 lands."
   },
