@@ -64,6 +64,8 @@ Decided by the pilot on 2026-12-20: **plans validated by wave; three stream sess
 
 **State and resumption.** Task status lives in each story's `state.json` (`tasks`, `started`, `pr`); the README log gets a row per merge, stop or decision. A lead's report: unit, PR and head, what was demonstrated, next unit, blocker, decision needed. After an interruption the orchestrator rebuilds its view from: this file, the README log, `gh pr list`, each open story's `state.json`, and `git log origin/main`; it never infers completion from an agent's exit.
 
+**Delivery notices and proportionate experiments** ([product direction §6, §7](../../../docs/product-direction.md)). The orchestrator notifies the pilot at once when a result he asked for is usable, even mid-stream: result, location, decision expected, one to three lines; progress reports stay optional. An experiment starts with one pass per relevant case and stops when the decision has what it needs; repetitions and extra regimes only to settle an ambiguity that could change the decision.
+
 **Budget.** Three stream sessions; one subagent at a time inside each. Mutation testing stays suspended until the sprint's catch-up session.
 
 ## 3. Launch
