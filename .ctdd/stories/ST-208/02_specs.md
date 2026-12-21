@@ -93,7 +93,7 @@
 - Only `validate` takes a digest; other events with a digest are `phase_invalid` as today (`other` check in `decide_write`).
 
 **RG-208-9 Idempotent replay** (AC-3, RA-T3, scenario 4)
-- Given history holding an entry with `event == "4:validate"` / when a pilot event with key `4:validate` arrives (any `rev` value in the request equal to 4) / then output `{chantier, current, rev, already: true}` where `rev` is the position of the keyed entry and `current` the current phase now (O-16); no entry, no effect, no launch, no push.
+- Given history holding an entry with `event == "4:validate"` / when a pilot event with key `4:validate` arrives (any `rev` value in the request equal to 4) / then output `{chantier, current, rev, already: true}` where `rev` is the position of the keyed entry and `current` the current phase now (O-16); no entry, no launch, no push. For `end` and `abandon` (answer without `already`) the cleanup pass runs again and may release more or open the end question again: see the contract's replay table.
 - Wiring: double `validate` (two requests, same `rev`) gives one `validated` entry and one launch (`launch_gate` called once with the attempt of the entry; the second launch would be `launch_exists`).
 - Boundary (amended after DA O-4): the key is `<rev>:<option>:<sha256 of the canonical payload>` (the FULL 64-hex digest is the internal key; the first 8 hex are display only, never compared); `4:amend` with `[X]` and then `[Y]` have different keys, the second is `rev_stale` with the current state, never `already`. The same payload replayed returns the recorded outcome, no second entry. A key never recorded (a refused event) is not a replay: it is re-evaluated (and is typically `rev_stale`). Key matching is exact text equality of the whole key.
 - Counterexample: replay that re-runs the effects (a second push) when the first request failed after the write.
@@ -188,7 +188,7 @@ Phase `p` = `current()`. Final means `end != None`. "ok" lists the resulting sta
 - Given a session token calling `agents.chantier.end` / then `not_pilot_action`, no entry. (`lost` records handled at `end` are S-A2.)
 
 **RG-208-26 `abandon`** (AC-10)
-- Pilot only, with `rev`; appends `abandoned`, `end = Abandoned`, every session fenced. A session or system caller gets `not_pilot_action`.
+- Pilot only, with `rev`; appends `abandoned`, `end = Abandoned`, every session fenced. A session caller is refused `pilot_only` at dispatch (`abandon` is a `pilot_only` action; `not_pilot_action` is the id of `end` only). There is no system `abandon`.
 
 **RG-208-27 Merge outside Anvil** (AC-20, RA-W7, scenario 15, AB-14)
 - When the forge reads the work item's PR merged, `end` decides with the patch of the merged PR: given every phase validated and the merged PR's patch equals the validated change's patch (and anchors, RG-208-34, with M1 = the merge base at merge time) / then `ended`; given it differs / then `outside_cycle`, alert `cycle_bypassed`, entries `cycle_bypassed`, `ended`; given not all phases validated and merged / then `outside_cycle` (today). All phases validated with no PR (`review` empty) / `ended`.
