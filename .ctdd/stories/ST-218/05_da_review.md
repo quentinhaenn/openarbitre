@@ -122,3 +122,27 @@ The helper itself (`amendment.md` "After") is right. It uses `create_dir` with r
 ## Verdict
 
 **Not ready for signature as planned.** Sign the helper lines only after P-1 is answered: the default proposed by I-3 and I-4 is root `temp_dir()`. Before the code PR, rewrite T-2 around I-1, I-2 and I-6, re-size per I-7, and make the run-level check of I-5 a scripted step of the PR. The minors can be folded into the same revision.
+
+## Disposition of the independent pass
+
+Each finding was re-checked on `origin/main` (27 chained sites by grep: confirmed; `store.rs:55` `create_dir_all` of the parent: confirmed; `diff.rs:197` and `ctdd/src/rt.rs:82`: confirmed; `Env` at `support/surfaces/mod.rs:14` and `conformance.rs` `fresh`/`copy` at 29/60: confirmed; `location.rs:88` restores 0755: confirmed; no `slow-timeout` in `.config/nextest.toml`: confirmed; 90 calls in 29 files incl. `support/mod.rs`: confirmed). Result: 15 accepted, 0 rejected. Items that change scope or a contract row are also arbitrations for the pilot (right column).
+
+| Id | Decision | Where applied | Pilot |
+|---|---|---|---|
+| I-1 | accept | RG-ST218-8 rewritten, RG-ST218-11 new (detector), `04_plan.md` T-0 and T-2 category list, `01_story.md` facts, AC-2 | no |
+| I-2 | accept | RG-ST218-8 rules 1-6, `04_plan.md` T-2 (Sonnet, one reviewed batch per category, not Haiku) | no |
+| I-3 | accept | RG-ST218-6, `03_archi.md` root choice | arbitrate (P-1) |
+| I-4 | accept | pilot quoted exactly in `01_story.md` and RG-ST218-6; default `temp_dir()`, `CARGO_TARGET_TMPDIR` opt-in via `ANVIL_TEST_TMP=target` | arbitrate (P-1), recommendation: default `temp_dir()` |
+| I-5 | accept | RG-ST218-9 reworded (not a run-level check), RG-ST218-12 new (scripted, timestamp-filtered scan), AC-5, plan checks | no |
+| I-6 | accept | `amendment.md` section 3 (exact before/after), `zones.toml` (frozen files out of `Gen`), `03_archi.md` | arbitrate (P-3), recommendation: sign the tuple returns, `Env` untouched |
+| I-7 | accept | size L about 200 lines, split PR 1 (Full) / batches (Gen) / rename PR (Full), `state.json`, `01_story.md`, `04_plan.md` | arbitrate (P-4), recommendation: accept the split |
+| I-8 | accept | `04_plan.md` T-3 list completed, `zones.toml` note | no |
+| I-9 | accept | RG-ST218-5 window of 256 names | no |
+| I-10 | accept | RG-ST218-9 and T-1 wrong cases replaced by safe ones (c, d on a private sub-root) | no |
+| I-11 | accept | `01_story.md`, RG-ST218-10, T-2 item removed | no |
+| I-12 | accept | RG-ST218-1 (`Debug`, no `.clone()`/`.to_owned()`), `amendment.md` | no |
+| I-13 | accept | RG-ST218-10 reworded (interrupted run, no nextest kill) | no |
+| I-14 | accept | `01_story.md` and `04_plan.md`: one follow-up story, id pending, to be requested from the coordinator (not invented) | no |
+| I-15 | accept | `01_story.md` counts (90 calls, 29 files incl. `support/mod.rs`, 27 chained, children list) | no |
+
+Own addition: a rule against testing source text (AGENTS.md) turned the detector into a script with a process-level self-test, not a `#[test]` that greps sources. To keep each PR compiling the guard first lands as `tmp_guard`, the old `tmp` stays until the last PR renames it (a transitional design choice, shown in `amendment.md`).

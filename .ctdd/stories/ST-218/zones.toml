@@ -1,6 +1,8 @@
 # ST-218 zones: format in CONTRIBUTING.md. A file not listed gets Full.
-# Full by omission: crates/cli/tests/support/mod.rs (the frozen helper).
+# Full by omission (frozen, I-6): support/mod.rs, support/agents.rs, conformance.rs, scripts/check-tmp-guard.sh.
+# T-4 rename PR touches every test file but is Full as a whole: PR-level zone is the strictest.
 # Gen: the call-site migration (test files only, no assertion changes) and the new guard test file.
+# agents_deposit/agents_chantier/agents_exec are added only if the child audit edits them (I-8).
 Gen = [
   "crates/cli/tests/tmp_guard.rs",
   "crates/cli/tests/serve.rs",
@@ -21,7 +23,6 @@ Gen = [
   "crates/cli/tests/agents_reply.rs",
   "crates/cli/tests/diff_base.rs",
   "crates/cli/tests/diff.rs",
-  "crates/cli/tests/conformance.rs",
   "crates/cli/tests/agents_report.rs",
   "crates/cli/tests/location.rs",
   "crates/cli/tests/inbox.rs",
@@ -30,6 +31,5 @@ Gen = [
   "crates/cli/tests/sandbox.rs",
   "crates/cli/tests/diff_excerpt.rs",
   "crates/cli/tests/calendar.rs",
-  "crates/cli/tests/support/agents.rs",
-  # any other file of crates/cli/tests/ the compiler flags: added here by the code PR, same rule.
+  # any other non-frozen file of crates/cli/tests/ the batches edit: added here by that PR.
 ]
