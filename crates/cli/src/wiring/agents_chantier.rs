@@ -14,7 +14,9 @@ use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
 use anvil_agents::precheck::{Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet};
-use anvil_agents::reconcile::{Class, Held, HeldRec, StoredRefusal, class_of, resume_sessions};
+use anvil_agents::reconcile::{
+    Class, Held, HeldRec, StoredRefusal, class_of, decision_check, resume_sessions,
+};
 use anvil_agents::refusal::{
     CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS,
     PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, PHASE_WAITING,
@@ -24,7 +26,7 @@ use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
 use anvil_agents::sheet::parse_sheet;
 use anvil_agents::wake::{PushKind, push_text};
-use anvil_core::{RecordState, Status};
+use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
 use anvil_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
 use anvil_diff::bounds::{
     Bound, Change as Diffed, ChangeKind, Locked, LockedBytes, verify_task_bounds,
@@ -33,6 +35,7 @@ use anvil_diff::{checkout, zones};
 use sha2::{Digest, Sha256};
 
 use super::orchestrator::of_project;
+use super::reconcile::warning_message;
 use super::session::{Rec, caller, hex, is_commit, lock, recs, recs_now};
 use super::wake::{new_push, push_key};
 use super::*;
@@ -151,6 +154,27 @@ fn show_out() -> Vec<Property> {
             true,
         ),
         word("review", "Main review, if given.", true),
+        prop(
+            "pr",
+            "Number after the `#` of the review, absent when none.",
+            false,
+            int(),
+        ),
+        prop(
+            "decision_warnings",
+            "decision_missing or decision_unexpected, with the message.",
+            false,
+            list(rows(vec![
+                word("id", "Warning id.", true),
+                word("message", "Warning text.", true),
+            ])),
+        ),
+        prop(
+            "merged_outside",
+            "The review is merged while the work item is live (one forge read).",
+            false,
+            Schema::Boolean,
+        ),
         prop("freed", "Bytes returned at the end.", true, int()),
         prop(
             "proposal",
@@ -220,6 +244,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             true,
         ),
         word("review", "Main review, if given.", true),
+        prop(
+            "pr",
+            "Number after the `#` of the review, absent when none.",
+            false,
+            int(),
+        ),
         word(
             "project",
             "Project of the work item, empty for a legacy record.",
@@ -705,10 +735,12 @@ fn parse_specs(input: &[String]) -> Result<Vec<Spec>, Refusal> {
 }
 
 /// RG-216-26: the whole number after the last `#` of a review locator, else `None`.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn pr_of(review: &str) -> Option<u64> {
-    let _ = review;
-    todo!("ST-216 T-17")
+    let (_, n) = review.rsplit_once('#')?;
+    n.bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| n.parse().ok())
+        .flatten()
 }
 
 fn current_name(c: &Chantier) -> String {
@@ -773,44 +805,49 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
     ]);
     let last = st.rec.history.iter().rev().find(|e| e.kind == "submitted");
     let warnings = last.map_or(Vec::new(), |e| e.warnings.iter().map(|w| text(w)).collect());
-    object([
-        ("chantier", text(name)),
-        ("project", text(&st.project)),
-        ("cycle", text("enforced")),
-        ("source", text(&st.source)),
-        ("current", text(&current_name(&st.rec))),
-        ("end", text(st.rec.end.as_str())),
-        ("alert", text(st.rec.alert.as_str())),
-        ("review", text(&st.rec.review)),
-        ("freed", Value::Int(st.freed as i64)),
-        ("proposal", proposal),
-        ("sheet_digest", text(&sheet.digest)),
-        ("sheet_commit", text(&sheet.commit)),
-        ("warnings", Value::List(warnings)),
-        ("decision", text(&st.decision)),
-        ("question", text(&st.question)),
-        ("rev", Value::Int(st.rec.rev() as i64)),
-        ("attempt", Value::Int(i64::from(st.rec.attempt()))),
-        (
-            "digest",
-            text(&digest_of(&st.rec, &docs_of(&st.rec, sheet))),
-        ),
-        ("phases", Value::List(phases.collect())),
-        ("history", Value::List(history.collect())),
-    ])
+    object(
+        [
+            ("chantier", text(name)),
+            ("project", text(&st.project)),
+            ("cycle", text("enforced")),
+            ("source", text(&st.source)),
+            ("current", text(&current_name(&st.rec))),
+            ("end", text(st.rec.end.as_str())),
+            ("alert", text(st.rec.alert.as_str())),
+            ("review", text(&st.rec.review)),
+            ("freed", Value::Int(st.freed as i64)),
+            ("proposal", proposal),
+            ("sheet_digest", text(&sheet.digest)),
+            ("sheet_commit", text(&sheet.commit)),
+            ("warnings", Value::List(warnings)),
+            ("decision", text(&st.decision)),
+            ("question", text(&st.question)),
+            ("rev", Value::Int(st.rec.rev() as i64)),
+            ("attempt", Value::Int(i64::from(st.rec.attempt()))),
+            (
+                "digest",
+                text(&digest_of(&st.rec, &docs_of(&st.rec, sheet))),
+            ),
+            ("phases", Value::List(phases.collect())),
+            ("history", Value::List(history.collect())),
+        ]
+        .into_iter()
+        .chain(pr_of(&st.rec.review).map(|n| ("pr", Value::Int(n as i64)))),
+    )
+}
+
+pub(super) fn held_recs(records: &[&Rec]) -> Vec<HeldRec> {
+    let held = |r: &&Rec| HeldRec {
+        id: r.id.clone(),
+        attempt: r.attempt,
+        lifecycle: r.lifecycle(),
+    };
+    records.iter().map(held).collect()
 }
 
 /// RG-216-23: what the work item's non-released records hold, through `resume_sessions`.
 fn held_of(records: &[&Rec], current: u32) -> Held {
-    let held: Vec<HeldRec> = records
-        .iter()
-        .map(|r| HeldRec {
-            id: r.id.clone(),
-            attempt: r.attempt,
-            lifecycle: r.lifecycle(),
-        })
-        .collect();
-    resume_sessions(&held, current)
+    resume_sessions(&held_recs(records), current)
 }
 
 /// The latest `submitted` entry of the current phase.
@@ -1697,9 +1734,46 @@ impl<R: anvil_core::Repo> Agents<R> {
             && at == Some(Value::Int(st.rec.rev() as i64))
             && let Ok(sheet) = self.sheet_view(ctx, &c, &st, Size::L).await
         {
-            d.insert("state".into(), show_of(&c, &st, &sheet));
+            let mut state = show_of(&c, &st, &sheet);
+            if self.read_facts(ctx, &st, &mut state).await.is_ok() {
+                d.insert("state".into(), state);
+            }
         }
         Err(e.with_data(Value::Object(d)))
+    }
+
+    /// RG-216-11, 27: the decision warnings and the merged-outside fact `show` carries.
+    async fn read_facts<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        st: &Stored,
+        out: &mut Value,
+    ) -> Result<(), ActionError> {
+        let (items, _) = ctx.store.items().await.map_err(map_store)?;
+        let open = !close_item(&items, &st.decision).is_empty();
+        let warn = decision_check(&st.rec, &st.decision, open).id().map(|id| {
+            let message = Value::Str(warning_message(id).into());
+            object([("id", Value::Str(id.into())), ("message", message)])
+        });
+        let merged = st.rec.live().is_ok()
+            && self.review_merged(&st.repo, &st.rec.review).await == Some(true);
+        if let Value::Object(o) = out {
+            o.insert(
+                "decision_warnings".into(),
+                Value::List(warn.into_iter().collect()),
+            );
+            o.insert("merged_outside".into(), Value::Bool(merged));
+        }
+        Ok(())
+    }
+
+    /// One forge read of `review`: `Some(merged)`, `None` when there is none or it is unreadable.
+    pub(super) async fn review_merged(&self, repo: &str, review: &str) -> Option<bool> {
+        if review.is_empty() {
+            return None;
+        }
+        let read = self.forge.read(repo, ForgeKind::Review, review).await;
+        read.ok().map(|o| o.state == ForgeState::Merged)
     }
 
     pub(super) async fn chantier_action<S: Store>(
@@ -1718,8 +1792,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let key = (c.as_str(), st.project.as_str());
                     let served =
                         served_refusal(st.launch_refused.as_ref(), &st.rec, &all, &reg, key);
-                    if let (Value::Object(o), Some(v)) = (&mut out, served) {
-                        o.insert("launch_refused".into(), v);
+                    self.read_facts(ctx, &st, &mut out).await?;
+                    if let Value::Object(o) = &mut out {
+                        o.extend(served.map(|v| ("launch_refused".to_string(), v)));
                     }
                     Ok(out)
                 }
@@ -2812,7 +2887,16 @@ async fn list_chantiers<S: Store>(ctx: &Context<'_, S>) -> Result<Output, Action
             ("project", text(&row.project)),
         ];
         let served = served.map(|v| ("launch_refused", v));
-        out.push(object(head.into_iter().chain(fields).chain(served)));
+        let review = Chantier::decode(|k| st.text(k))
+            .ok()
+            .flatten()
+            .map(|c| c.review);
+        let pr = review
+            .and_then(|r| pr_of(&r))
+            .map(|n| ("pr", Value::Int(n as i64)));
+        out.push(object(
+            head.into_iter().chain(fields).chain(served).chain(pr),
+        ));
     }
     Ok(object([("chantiers", Value::List(out))]))
 }

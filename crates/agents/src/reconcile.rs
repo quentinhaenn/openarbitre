@@ -40,6 +40,17 @@ pub enum DecisionCheck {
     Unexpected,
 }
 
+impl DecisionCheck {
+    /// The warning id, `None` when fine.
+    pub fn id(self) -> Option<&'static str> {
+        match self {
+            DecisionCheck::Ok => None,
+            DecisionCheck::Missing => Some("decision_missing"),
+            DecisionCheck::Unexpected => Some("decision_unexpected"),
+        }
+    }
+}
+
 /// RG-216-11: `pointer` is the stored decision item id, `pointer_open` whether that item is open.
 pub fn decision_check(c: &Chantier, pointer: &str, pointer_open: bool) -> DecisionCheck {
     use crate::chantier::State as P;
@@ -88,8 +99,22 @@ pub fn resume_sessions(records: &[HeldRec], current: u32) -> Held {
 /// are its non-released records. Reasons: `no_work_item`, `work_item_final`, `session_live`,
 /// `session_lost`, `phase_not_resumable`. The phase part is `Chantier::decide_in("resume")`.
 pub fn resume_guard(item: Option<&Chantier>, records: &[HeldRec]) -> Result<(), &'static str> {
-    let _ = (item, records);
-    todo!("ST-216 T-16")
+    let c = item.ok_or("no_work_item")?;
+    c.live().map_err(|_| "work_item_final")?;
+    let held = resume_sessions(records, c.attempt());
+    if matches!(held, Held::Lost(_)) {
+        return Err("session_lost");
+    }
+    let idle = held == Held::Free;
+    c.decide_in("resume", "", idle, None, 0)
+        .map(drop)
+        .map_err(|_| {
+            if idle {
+                "phase_not_resumable"
+            } else {
+                "session_live"
+            }
+        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -273,15 +298,12 @@ pub fn plan_reconcile(f: &Facts) -> Vec<Action> {
         }
     }
     for i in &items {
-        let id = match i.decision_ok {
-            DecisionCheck::Ok => continue,
-            DecisionCheck::Missing => "decision_missing",
-            DecisionCheck::Unexpected => "decision_unexpected",
-        };
-        out.push(Action::Warn {
-            chantier: i.key.clone(),
-            id: id.into(),
-        });
+        if let Some(id) = i.decision_ok.id() {
+            out.push(Action::Warn {
+                chantier: i.key.clone(),
+                id: id.into(),
+            });
+        }
     }
     for i in items.iter().filter(|i| i.merged == Some(true)) {
         out.push(Action::MergedOutside {

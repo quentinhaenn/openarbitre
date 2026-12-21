@@ -14,14 +14,14 @@ use anvil_agents::reconcile::{
     plan_reconcile,
 };
 use anvil_agents::refusal::{
-    CONFIRMATION_REQUIRED, LAUNCH_EXISTS, NOT_PILOT_ACTION, PHASE_CHANGED, SESSION_LOST,
-    SESSION_NOT_LOST,
+    CONFIRMATION_REQUIRED, LAUNCH_EXISTS, NOT_PILOT_ACTION, OBSERVATION_AVAILABLE, PHASE_CHANGED,
+    SESSION_LOST, SESSION_NOT_LOST,
 };
 use anvil_agents::session::{Lifecycle, T_READ_SECS, session_fenced, state_now};
 use anvil_core::ActionDescriptor;
 
 use super::chantier::{HAS_SESSION, close_item, load, story_of};
-use super::session::{CAT as SESSION, Rec, lock, read_at, recs, settings};
+use super::session::{CAT as SESSION, Rec, lock, observed_since, read_at, recs, refuse, settings};
 use super::*;
 
 pub const RECONCILE: &str = "agents.reconcile";
@@ -149,8 +149,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 struct Gathered {
     facts: Facts,
     items: BTreeMap<String, (String, String, Option<Launch>)>,
-    /// No record needed the list read (D-1), so the tool counts as observed.
-    no_read_needed: bool,
+    /// Last good read of the tool when older than `D_OBSERVE_SECS` (RG-216-17).
+    since: Option<u64>,
 }
 
 #[derive(Default)]
@@ -162,6 +162,7 @@ struct Report {
     adopted: Vec<String>,
     stopped: Vec<String>,
     warnings: Vec<Value>,
+    merged_outside: Vec<String>,
 }
 
 fn strs(v: &[String]) -> Value {
@@ -172,7 +173,7 @@ fn text(v: &str) -> Value {
     Value::Str(v.into())
 }
 
-fn warning_message(id: &str) -> &'static str {
+pub(super) fn warning_message(id: &str) -> &'static str {
     match id {
         "decision_missing" => "the phase waits for the pilot and no decision item is open",
         _ => "a decision item is open while the phase does not wait for the pilot",
@@ -229,7 +230,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let done = self.stop_fenced(ctx, &data, session).await?;
                     rep.stopped.extend(done.then(|| session.clone()));
                 }
-                // MergedOutside: T-17; a second Launch: the slot is spent
+                Action::MergedOutside { chantier } => {
+                    rep.merged_outside.push(g.items[chantier].0.clone());
+                }
+                // a second Launch: the slot is spent
                 _ => {}
             }
         }
@@ -251,8 +255,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                 rep.skipped.push(object(row));
             }
         }
-        // ponytail: `available` is true when no read was needed; `since` arrives with T-15
-        let seen = Value::Bool(g.no_read_needed || g.facts.read_ok);
+        let seen = [("available", Value::Bool(g.since.is_none()))];
+        let since = g.since.map(|t| ("since", Value::Int(t as i64)));
         Ok(object([
             ("launched", Value::List(rep.launched)),
             ("refused", Value::List(rep.refused)),
@@ -261,8 +265,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("adopted", strs(&rep.adopted)),
             ("stopped", strs(&rep.stopped)),
             ("warnings", Value::List(rep.warnings)),
-            ("merged_outside", Value::List(Vec::new())),
-            ("observation", object([("available", seen)])),
+            ("merged_outside", strs(&rep.merged_outside)),
+            ("observation", object(seen.into_iter().chain(since))),
         ]))
     }
 
@@ -282,6 +286,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         let a_session_ms = settings(&ctx.store).await?.a_session_ms;
         let at = read_at(data);
         let all = recs(&ctx.store).await?;
+        let since = observed_since(all.iter(), at, now);
+        let caller = match ctx.author {
+            anvil_core::Author::System => Caller::System,
+            _ => Caller::Pilot,
+        };
         let (stored_items, _) = ctx.store.items().await.map_err(map_store)?;
         let adoptable = |r: &Rec| {
             let l = r.lifecycle();
@@ -317,7 +326,13 @@ impl<R: anvil_core::Repo> Agents<R> {
                 refused: (st.launch_refused.clone())
                     .filter(|r| r.valid_for(st.rec.attempt(), &holders, any_lost)),
                 decision_ok: decision_check(&st.rec, &st.decision, open),
-                merged: None,
+                // the forge is read for a pilot run only (D-3)
+                merged: match caller {
+                    Caller::Pilot if st.rec.live().is_ok() => {
+                        self.review_merged(&st.repo, &st.rec.review).await
+                    }
+                    _ => None,
+                },
             });
             chantiers.push((row.name.clone(), row.project.clone(), st.rec));
             info.insert(row.key, (row.name, st.repo, launch));
@@ -356,10 +371,6 @@ impl<R: anvil_core::Repo> Agents<R> {
                 copy_in_use,
             });
         }
-        let caller = match ctx.author {
-            anvil_core::Author::System => Caller::System,
-            _ => Caller::Pilot,
-        };
         let facts = Facts {
             now: ctx.clock.now(),
             caller,
@@ -370,7 +381,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(Gathered {
             facts,
             items: info,
-            no_read_needed: read.is_none(),
+            since,
         })
     }
 
@@ -447,8 +458,43 @@ impl<R: anvil_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let _ = (input, ctx);
-        todo!("ST-216 T-15")
+        let confirmed =
+            matches!(input, Value::Object(o) if o.get("confirm") == Some(&Value::Bool(true)));
+        if !confirmed {
+            let why = "confirm must be true";
+            return Err(Refusal::new(CONFIRMATION_REQUIRED, "confirm", why).to_action_error());
+        }
+        let id = input_text(input, "id").unwrap_or_default();
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let all = recs(&ctx.store).await?;
+        let live = all
+            .iter()
+            .find(|r| r.id == id && r.lifecycle() == Lifecycle::Running);
+        let Some(rec) = live else {
+            return Err(refuse(
+                "session_not_live",
+                format!("{id} is not a live session"),
+            ));
+        };
+        let now = ctx.clock.now();
+        if observed_since(all.iter(), read_at(&data), now).is_none() {
+            let why = "the tool list is readable: stop the session instead";
+            return Err(Refusal::new(OBSERVATION_AVAILABLE, "id", why).to_action_error());
+        }
+        let fields = vec![
+            ("lost", "1".into()),
+            ("lost_at", now.to_string()),
+            ("lost_why", "declared".into()),
+        ];
+        let w = record(SESSION, &rec.id, fields);
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        let since = Value::Int(now as i64);
+        Ok(object([
+            ("id", text(&rec.id)),
+            ("lifecycle", text("lost")),
+            ("since", since),
+        ]))
     }
 
     /// An owed launch waits on the work item of `rec` (the F-3 `reconcile` field).
