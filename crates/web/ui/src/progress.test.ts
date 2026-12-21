@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { abandonInput, abandonLine, ABANDON_WARNING, canAbandon, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -204,4 +204,30 @@ test('stale_validate_is_refused_and_current_state_shown', () => {
   assert.match(line, /code/)
   assert.match(line, /read it again/i)
   assert.deepEqual(decideInput('c', OPTION.approve, '', '', false, 6, 'd1'),  { chantier: 'c', cites: [], option: 'validate', rev: 6, digest: 'd1' })
+})
+
+test('abandon is offered only on an open work item whose revision was read', () => {
+  const s = { story: 's', title: '', kind: '', repo: '', source: 'store', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, rev: 4 }
+  assert.equal(canAbandon(s), true)
+  assert.equal(canAbandon({ ...s, end: 'abandoned' }), false)
+  assert.equal(canAbandon({ ...s, rev: undefined }), false)
+  assert.equal(canAbandon({ ...s, unreadable: true }), false)
+})
+
+test('abandon sends the revision read, and the project only when there is one', () => {
+  assert.deepEqual(abandonInput('a', 4), { chantier: 'a', rev: 4 })
+  assert.deepEqual(abandonInput('a', 0, 'p'), { chantier: 'a', project: 'p', rev: 0 })
+})
+
+test('the abandon line lists released and kept, and never promises a remote deletion', () => {
+  assert.equal(abandonLine({ ok: true, data: { end: 'abandoned', released: 2, kept: ['copy /w/a: not_proven'], unavailable: [] } }), 'Ended as abandoned: 2 resources released, kept: copy /w/a: not_proven.')
+  assert.equal(abandonLine({ ok: true, data: { end: 'abandoned', released: 1, kept: [], unavailable: ['compose'] } }), 'Ended as abandoned: 1 resource released, nothing kept. Not readable: compose.')
+  assert.match(ABANDON_WARNING, /never deletes the remote branch/)
+  assert.match(ABANDON_WARNING, /never closes or touches a pull request/)
+})
+
+test('abandon refusals: a stale revision is said with where the work item is; others keep the server wording', () => {
+  assert.match(abandonLine({ ok: false, id: 'rev_stale', message: 'x', data: { rev: 7, state: { current: 'build' } } }), /revision 7, phase build/)
+  assert.equal(abandonLine({ ok: false, id: 'not_pilot_action', message: 'only the pilot takes this action' }), 'only the pilot takes this action')
+  assert.equal(abandonLine(null), 'Nothing was sent: the Touch ID window is closed or another action is running.')
 })
