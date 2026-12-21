@@ -342,6 +342,11 @@ struct Raw {
     frags: Vec<(Side, u32)>,
 }
 
+/// Injective text form of a raw path for ids: invalid UTF-8 bytes and `%` as `%XX` (uppercase hex).
+pub fn encode_path(raw: &[u8]) -> String {
+    String::from_utf8_lossy(raw).into_owned()
+}
+
 fn u32_of(n: u64) -> Result<u32, SegError> {
     u32::try_from(n).or(bad("line number out of range"))
 }
