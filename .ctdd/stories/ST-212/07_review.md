@@ -45,7 +45,7 @@ Not done: plan wrong case (vi) (skip the drain, 50 loops).
 ## Offline run (T-5)
 
 Profile `offline.sb` (deny `network-outbound` to remote IP except `localhost`); checked first: `curl https://example.com` and `curl http://1.1.1.1` fail under it, pass outside it.
-`--test network --test calendar --test conformance` under it: 45 run, 43 passed, 2 failed: `check_7_parity_across_surfaces` (fails on main too, see Checks) and `check_5_every_subset_works_alone` (the 10 s CLI "no hang" timeout under load average ~11; see Checks).
+`--test network --test calendar --test conformance` under it: 45 run, 43 passed, 2 failed: `check_7_parity_across_surfaces` (hang timeout under load; passes alone, see Checks) and `check_5_every_subset_works_alone` (the 10 s CLI "no hang" timeout under load average ~11; see Checks).
 
 **Limit.** The observer is a proxy, not a network barrier: it sees only traffic that honours the proxy variables, and the proxy alone proves nothing about clients that ignore them. The offline profile proves the observer's users opened no outside IP connection in that run; it does not cover name lookups (mDNSResponder) and does not prove the whole suite isolated.
 
