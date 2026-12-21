@@ -2,6 +2,8 @@
 import { Bot, Eraser, Plus, Square } from 'lucide-react'
 import { Rune } from '../marks.tsx'
 import { useWorkRows } from '../workSource.tsx'
+import { ABANDON, ABANDON_WARNING, abandonInput, abandonLine, canAbandon } from '../progress.ts'
+import { projectOf } from '../roadmap.ts'
 import { BAND_WORDS, countsLine, hhmm, looseSessions, type Band, type SessionView, type WorkRow } from '../work.ts'
 import { useEffect, useState } from 'react'
 import { list, post, type Result } from '../api.ts'
@@ -61,6 +63,41 @@ const BAND_LOOK: Record<Band, { rune: string; tone: string }> = {
   done: { rune: 'dagaz', tone: 'text-soft' },
 }
 
+/** Abandon one work item: a confirmation that says what the cleanup does, then the engine's answer. */
+function AbandonGesture({ story, fixture }: { story: NonNullable<WorkRow['story']>; fixture?: boolean }) {
+  const st = useStore()
+  const found = projectOf(story.repo, useProjects().data?.projects ?? [])
+  const [ask, setAsk] = useState(false)
+  const [said, setSaid] = useState('')
+  if (!canAbandon(story) || story.rev === undefined) return said ? <p role="status" className="py-1 text-[13px]">{said}</p> : null
+  const rev = story.rev
+  const send = async () => {
+    setAsk(false)
+    if (fixture) return setSaid('Fixture: nothing was sent.')
+    const r = await st.runInWindow(ABANDON, abandonInput(story.story, rev, found === NO_PROJECT ? '' : found), `Open the Touch ID window to abandon ${story.story}.`)
+    const line = abandonLine(r)
+    setSaid(line)
+    st.setSay({ ok: r?.ok === true, text: line }) // the row may leave the list once ended
+    st.reload()
+  }
+  return (
+    <div className="py-1">
+      {!ask && <Button size="sm" v="ghost" className="text-error" onClick={() => { setSaid(''); setAsk(true) }}>Abandon this work item</Button>}
+      {ask && (
+        <div role="group" aria-label={`Abandon ${story.story}`} className="space-y-2 rounded-md border border-line-strong p-3 text-[13px]">
+          <p className="font-medium">Abandon {story.story}?</p>
+          <p>{ABANDON_WARNING}</p>
+          <div className="flex gap-2">
+            <Button size="sm" className="text-error" onClick={() => void send()}>Abandon</Button>
+            <Button size="sm" v="ghost" onClick={() => setAsk(false)}>Keep working</Button>
+          </div>
+        </div>
+      )}
+      {said && <p role="status" className="mt-1 text-[13px]">{said}</p>}
+    </div>
+  )
+}
+
 /** One work item: the scan lines always visible, the sessions and links when opened. */
 export function WorkRowView({ row, onStop, fixture }: { row: WorkRow; onStop: (p: Promise<Result>) => Promise<void>; fixture?: boolean }) {
   const look = BAND_LOOK[row.band]
@@ -80,6 +117,7 @@ export function WorkRowView({ row, onStop, fixture }: { row: WorkRow; onStop: (p
         </summary>
         <div className="border-t border-line bg-page px-4 py-2">
           <p className="py-1 text-[13px]">{row.links.map((l, i) => <span key={l.href}>{i > 0 && ' · '}<a className="underline" href={l.href}>{l.label}</a></span>)}{row.links.length === 0 && <span className="text-soft">No link: nothing declared for it.</span>}</p>
+          {row.story && <AbandonGesture story={row.story} fixture={fixture} />}
           {row.sessions.length === 0 && <p className="py-1 text-[13px] text-soft">No session. Last observation not available: nothing runs on it.</p>}
           <ul className="divide-y divide-line">
             {row.sessions.map((v: SessionView) => <SessionRow key={v.s.id} s={v.s} onStop={onStop} note={v.signal} fixture={fixture} />)}
