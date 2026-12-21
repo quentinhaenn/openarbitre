@@ -17,8 +17,8 @@ const LOCKFILES: [&str; 8] = [
     "go.sum",
     "composer.lock",
 ];
-const SENSITIVE_EXT: [&str; 12] = [
-    "py", "pyx", "yaml", "yml", "mk", "hs", "nim", "coffee", "pug", "haml", "slim", "md",
+const SENSITIVE_EXT: [&str; 13] = [
+    "py", "pyx", "yaml", "yml", "mk", "hs", "nim", "coffee", "pug", "haml", "slim", "md", "rst",
 ];
 const SENSITIVE_NAMES: [&str; 3] = ["Makefile", "makefile", "GNUmakefile"];
 const SLASH_EXT: [&str; 12] = [

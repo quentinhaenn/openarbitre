@@ -240,6 +240,13 @@ fn an_explicit_base_and_its_ref_name_enter_the_report_key_not_the_comparison() {
 }
 
 #[test]
+fn the_largest_pr_number_is_kept_exact() {
+    let r = fixture("rep-maxpr");
+    let d = r.data(&["--pr", "o/r#4294967295", "--head", &r.b]);
+    assert_eq!(d["report"]["pr"], json!(4_294_967_295u64));
+}
+
+#[test]
 fn refusals() {
     let r = fixture("rep-refuse");
     let z = "a".repeat(40);
@@ -254,6 +261,7 @@ fn refusals() {
             vec!["--pr", "o/r#7", "--head", &r.b, "--base-ref", "main"],
             "pr_input_invalid",
         ),
+        (vec!["--pr", "o/r#4294967296", "--head", &r.b], "pr_input_invalid"),
         (vec!["--pr", "x/y#1", "--head", &r.b], "pr_not_local"),
         (vec!["--pr", "o/r#7", "--head", &z], "head_unavailable"),
         (

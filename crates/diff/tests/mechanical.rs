@@ -53,7 +53,7 @@ fn indentation_change_in_rust_is_whitespace() {
 
 #[test]
 fn the_same_change_in_an_indentation_sensitive_file_is_not_mechanical() {
-    for path in ["a.py", "a.yaml", "Makefile", "a.md", "a.hs"] {
+    for path in ["a.py", "a.yaml", "Makefile", "a.md", "a.hs", "a.rst"] {
         let c = marked("m-ws-sens", path, "a:\n    x\n", "a:\n        x\n");
         assert_eq!(reasons(&c), vec![None], "{path}");
     }

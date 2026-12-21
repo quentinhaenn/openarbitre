@@ -173,8 +173,8 @@ pub(super) async fn stored_comparison<S: Store>(
     let st = present(view.state(COMPARISON, key).await.map_err(map_store)?);
     let body = st.and_then(|s| s.text("body"));
     Ok(body
-        .and_then(|b| decode_comparison(&b))
-        .filter(|c| c.key == key))
+        .filter(|b| !comparison_unreadable(key, Some(b)))
+        .and_then(|b| decode_comparison(&b)))
 }
 
 fn decode_comparison(body: &str) -> Option<Comparison> {
@@ -236,10 +236,6 @@ fn input_invalid(m: &str) -> ActionError {
     refusal("pr_input_invalid", m)
 }
 
-fn oid_ok(h: &str) -> bool {
-    head_ok(h)
-}
-
 /// `diff.report`: the stored comparison under its key, else built from the local clone (RG-ST206-42).
 pub(super) async fn report<S: Store>(
     input: &Value,
@@ -249,10 +245,10 @@ pub(super) async fn report<S: Store>(
         .and_then(pr_locator)
         .ok_or_else(|| input_invalid("pr must be <owner>/<repo>#<n>"))?;
     let head = text(input, "head")
-        .filter(|h| oid_ok(h))
+        .filter(|h| head_ok(h))
         .ok_or_else(|| input_invalid("head must be 40 lowercase hex characters"))?;
     let (base, base_ref) = (text(input, "base"), text(input, "base_ref"));
-    if base.is_some_and(|b| !oid_ok(b))
+    if base.is_some_and(|b| !head_ok(b))
         || base_ref.is_some_and(|r| r.is_empty() || r.starts_with('-') || r.len() > 200)
         || base.is_some() != base_ref.is_some()
     {
@@ -286,7 +282,7 @@ pub(super) async fn report<S: Store>(
     let versions = Versions::of(&refs);
     let pr = PrContext {
         repo: format!("{owner}/{repo_name}"),
-        pr: u32::try_from(n).unwrap_or(u32::MAX),
+        pr: u32::try_from(n).map_err(|_| input_invalid("pr number is over 4294967295"))?,
         requested_ref,
     };
     let built = match stored_comparison(view, &key(&versions, &oid, head)).await? {
