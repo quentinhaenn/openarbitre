@@ -206,13 +206,15 @@ pub struct VerbRow {
     pub expects: Expects,
 }
 
-/// `other_actions` is added by PR B.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct View {
     pub blocking: Option<Blocking>,
     pub last_transition: Option<LastTransition>,
     pub attempt: u32,
     pub actions: Vec<VerbRow>,
+    /// The five of the named session, plus two `settle_*` rows on a final item with an open
+    /// question (RG-217-23).
+    pub other_actions: Vec<VerbRow>,
 }
 
 pub fn view(f: &Facts) -> View {
@@ -239,6 +241,7 @@ pub fn view(f: &Facts) -> View {
         last_transition: last_transition(f.rec),
         attempt: f.rec.attempt(),
         actions: w_actions(f),
+        other_actions: other_actions(f),
     }
 }
 
@@ -406,6 +409,13 @@ fn last_transition(rec: &Chantier) -> Option<LastTransition> {
         by: e.by.clone(),
         at: e.at,
     })
+}
+
+/// RG-217-23. Skeleton (T-5): empty until the coder builds the five rows through
+/// `reconcile::session_verbs` and `reconcile::resume_guard`.
+fn other_actions(f: &Facts) -> Vec<VerbRow> {
+    let _ = f;
+    Vec::new()
 }
 
 /// The pilot's gestures: each candidate goes through `Chantier::apply` as a dry run (RG-217-19).

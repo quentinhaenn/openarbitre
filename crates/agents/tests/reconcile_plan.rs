@@ -63,6 +63,7 @@ fn stored(id: &str, attempt: u32, tries: u32) -> StoredRefusal {
         tries,
         not_before: None,
         cause: String::new(),
+        after: String::new(),
     }
 }
 
@@ -79,6 +80,7 @@ fn stored_refusal_tries_increment_same_id_attempt_else_reset() {
             tries: 1,
             not_before: Some(110_000),
             cause: String::new(),
+            after: String::new(),
         }
     );
     let prev = stored("copy_failed", 5, 2);

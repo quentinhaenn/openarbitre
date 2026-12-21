@@ -25,6 +25,9 @@ use anvil_agents::refusal::{
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
 use anvil_agents::sheet::parse_sheet;
+use anvil_agents::view::{
+    Facts as ViewFacts, LimitFact, PrState, PrereqFact, RecordFact, RefusalFact, View,
+};
 use anvil_agents::wake::{PushKind, push_text};
 use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
 use anvil_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
@@ -620,6 +623,7 @@ fn refusal_of(st: &RecordState) -> Option<StoredRefusal> {
         tries: t("tries").parse().unwrap_or(0),
         not_before: t("not_before").parse().ok(),
         cause: t("cause"),
+        after: String::new(), // skeleton (A2): read `launch_refused_after`
     })
 }
 
@@ -834,6 +838,72 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
         .into_iter()
         .chain(pr_of(&st.rec.review).map(|n| ("pr", Value::Int(n as i64)))),
     )
+}
+
+/// RG-217-29: the clock budget of the forge reads of one `list` call.
+#[allow(dead_code)] // skeleton: ST-217 PR B
+const LIST_FORGE_BUDGET_MS: u64 = 10_000;
+
+/// What the wiring reads for one item besides its record (RG-217-26): the session records of its
+/// `(project, name)`, the valid stored refusal, the prerequisites it names, the stored limit.
+#[allow(dead_code)] // skeleton: ST-217 PR B
+#[derive(Default)]
+pub(super) struct Gathered {
+    pub(super) records: Vec<RecordFact>,
+    pub(super) refusal: Option<RefusalFact>,
+    pub(super) prerequisites: Vec<PrereqFact>,
+    pub(super) limit: Option<LimitFact>,
+    pub(super) question_open: bool,
+}
+
+/// The view's facts for one item (RG-217-26): later stories' facts stay at their absent value
+/// through `Facts::later_absent` (RG-217-16).
+#[allow(dead_code)] // skeleton: ST-217 PR B
+fn collect<'a>(
+    name: &'a str,
+    st: &'a Stored,
+    g: &'a Gathered,
+    pr: PrState,
+    digest: &'a str,
+    now: u64,
+) -> ViewFacts<'a> {
+    let _ = (name, st, g, pr, digest, now);
+    todo!("T-7a")
+}
+
+/// The wire members of `view` (RG-217-1..3): an absent time or a `None` is an absent key.
+#[allow(dead_code)] // skeleton: ST-217 PR B
+fn view_fields(v: &View) -> Vec<(&'static str, Value)> {
+    let _ = v;
+    todo!("T-7a")
+}
+
+/// `out` plus `view_fields(v)`; `show_of` itself is not edited (RG-217-35).
+#[allow(dead_code)] // skeleton: ST-217 PR B
+fn with_view(out: Output, v: &View) -> Output {
+    let _ = v;
+    let _ = out;
+    todo!("T-7a")
+}
+
+/// The four optional output properties `blocking`, `last_transition`, `actions`,
+/// `other_actions` of `show` and of each `list` row.
+#[allow(dead_code)] // skeleton: ST-217 PR B
+fn view_props() -> Vec<Property> {
+    todo!("T-7a")
+}
+
+/// The `VerbRow` object schema of `actions` and `other_actions`.
+#[allow(dead_code)] // skeleton: ST-217 PR B
+fn verb_row_schema() -> Schema {
+    todo!("T-7a")
+}
+
+/// RG-217-24: the digest `show` serves, one helper for `show` and `list`.
+#[allow(dead_code)] // skeleton: ST-217 PR B
+fn digest_for(c: &Chantier, sheet: &SheetView) -> String {
+    let _ = (c, sheet);
+    todo!("T-7b")
 }
 
 pub(super) fn held_recs(records: &[&Rec]) -> Vec<HeldRec> {
@@ -1765,6 +1835,15 @@ impl<R: anvil_core::Repo> Agents<R> {
             o.insert("merged_outside".into(), Value::Bool(merged));
         }
         Ok(())
+    }
+
+    /// RG-217-15, 29: one bounded forge read of `review` as the view's `PrState`. `NoReview` for an
+    /// empty locator; `Unreadable` for a failed read; a review closed without merge reads `Open`
+    /// (never merged). The one reader: `review_merged` derives from it.
+    #[allow(dead_code)] // skeleton: ST-217 PR B
+    pub(super) async fn pr_state(&self, repo: &str, review: &str) -> PrState {
+        let _ = (repo, review);
+        todo!("T-7a")
     }
 
     /// One forge read of `review`: `Some(merged)`, `None` when there is none or it is unreadable.

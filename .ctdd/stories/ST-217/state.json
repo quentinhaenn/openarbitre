@@ -31,7 +31,7 @@
   },
   "6_skeleton": {
    "status": "done",
-   "note": "PR A skeleton + red tests (T-0..T-4, T-6); PR B skeleton pending"
+   "note": "PR A skeleton + red tests (T-0..T-4, T-6); PR B skeleton + red tests written (T-5, T-7a, T-7b, T-8a, T-8b, T-8c); PR C pending"
   },
   "7_implementation": {
    "status": "pending"
@@ -90,8 +90,8 @@
   },
   "T-5": {
    "status": "todo",
-   "note": "other_actions: five of the named session, settle_* rows (M)",
-   "at": "2026-12-21T00:00:00+00:00",
+   "note": "skeleton: reconcile::session_verbs (todo!) and View.other_actions (empty); red: view.rs T-5 block (18 tests), session_verbs.rs (5), wiring twin session_list_offers_declare_ended_for_a_running_record_without_a_reference, other_actions_rows_equal_session_list_rows",
+   "at": "2026-12-22T00:00:00+00:00",
    "pr": 2
   },
   "T-6": {
@@ -103,32 +103,32 @@
   },
   "T-7a": {
    "status": "todo",
-   "note": "wiring: collect, with_view, schema, rev_stale state (L)",
-   "at": "2026-12-21T00:00:00+00:00",
+   "note": "skeleton: Gathered, collect, view_fields, with_view, view_props, verb_row_schema, pr_state (todo!), StoredRefusal.after; red tests in crates/cli/src/wiring/agents_chantier_view_tests.rs (in-crate: the binary's Agents is not reachable from crates/cli/tests)",
+   "at": "2026-12-22T00:00:00+00:00",
    "pr": 2
   },
   "T-7b": {
    "status": "todo",
-   "note": "wiring: bounded list, digest_for, project grouping (L)",
-   "at": "2026-12-21T00:00:00+00:00",
+   "note": "skeleton: LIST_FORGE_BUDGET_MS, digest_for (todo!); red: list_groups_records_by_project_and_name, old_sheet_entry_validate_digest_equal_in_list_and_show, list_reads_the_sheet_only_for_old_entries, list_row_equals_show_view_fields_for_each_item",
+   "at": "2026-12-22T00:00:00+00:00",
    "pr": 2
   },
   "T-8a": {
    "status": "todo",
-   "note": "counting sims and sample support (M)",
-   "at": "2026-12-21T00:00:00+00:00",
+   "note": "CountingStore, CountingForge (clock tick per read), SimRepo fail_next as the head counter; red: wrappers_count_and_delegate",
+   "at": "2026-12-22T00:00:00+00:00",
    "pr": 2
   },
   "T-8b": {
    "status": "todo",
-   "note": "wiring tests: counts, bounds, equality, digest (M)",
-   "at": "2026-12-21T00:00:00+00:00",
+   "note": "red tests written: counts, budget, principal, one show read, equality, digest",
+   "at": "2026-12-22T00:00:00+00:00",
    "pr": 2
   },
   "T-8c": {
    "status": "todo",
-   "note": "wiring tests: external facts, guard refusals, call recipe, scenario 15 (L)",
-   "at": "2026-12-21T00:00:00+00:00",
+   "note": "red tests written except presence, quota, limit window and rebind (see the PR body); scenario 15 uses end_for (F-ATLAS not needed); call recipe conformance written",
+   "at": "2026-12-22T00:00:00+00:00",
    "pr": 2
   },
   "T-9": {

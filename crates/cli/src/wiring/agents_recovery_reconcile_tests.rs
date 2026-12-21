@@ -749,5 +749,7 @@ mod declare_ended;
 mod launch;
 #[path = "agents_recovery_observe_tests.rs"]
 mod observe;
+#[path = "agents_chantier_view_tests.rs"]
+mod view;
 #[path = "agents_recovery_views_tests.rs"]
 mod views;

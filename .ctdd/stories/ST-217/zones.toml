@@ -1,7 +1,7 @@
 # ST-217 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 # Full by scripts/full-paths.toml (never lowered): crates/cli/src/wiring/agents_chantier.rs. Listed below anyway for the reader.
 # Full by scripts/full-paths.toml, edited by T-1b (one function, a named stop, PD-14): crates/agents/src/chantier.rs.
-# Full by omission: crates/agents/src/reconcile.rs (S-A2's file, read only here: `session_verbs` is an amendment asked of S-A2, not edited here). lib.rs is listed.
+# Full by omission: crates/agents/src/reconcile.rs (S-A2's file; PR B edits it for amendments A1 `session_verbs` and A2 `StoredRefusal.after`, a named stop). lib.rs is listed.
 # docs/glossary.md is not in scripts/full-paths.toml: Gen below (documentation, three entries).
 # view.rs is NOT in scripts/full-paths.toml: it is raised to Full explicitly (it decides which pilot actions are offered).
 # Untouched: transition.rs, machine.rs, session.rs, refusal.rs, every Cargo.toml.
@@ -17,6 +17,8 @@ Gen = [
   "crates/agents/tests/view_ties.rs",
   "crates/agents/tests/view_props.rs",
   "crates/agents/tests/view_common/mod.rs",
+  "crates/agents/tests/session_verbs.rs",
+  "crates/cli/src/wiring/agents_chantier_view_tests.rs",
   "crates/cli/tests/chantier_view.rs",
   "crates/cli/tests/support/view_samples.rs",
   "crates/cli/tests/golden/chantier_view/01_working.json",
