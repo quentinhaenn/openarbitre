@@ -561,9 +561,11 @@ fn st206_real_git_245_runs_the_hostile_suite() {
         return;
     };
     let dir = Path::new(&bin).parent().unwrap().to_path_buf();
+    let home = eval_support::tmp("xdg-home-245");
+    let home = home.to_str().unwrap();
     for name in ["child_partial_clone", "child_xdg", "child_diff_opts"] {
         let envs: &[(&str, &str)] = if name == "child_xdg" {
-            &[("HOME", "/nonexistent"), ("ST206_HOME", "/nonexistent")]
+            &[("HOME", home), ("ST206_HOME", home)]
         } else {
             &[]
         };
