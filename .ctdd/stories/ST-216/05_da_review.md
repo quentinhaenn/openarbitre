@@ -55,9 +55,9 @@ PD-1..PD-8, D-2 and D-3 are not attacked as choices; each objection says whether
 - Evidence: RG-216-14: `LaunchErrNothing { times: 1 }` -> "the record is gone, the next reconcile launches once". If the first launch was the post-decision driver, it stores `launch_failed` (or `launch_refused`, F-1) transient with `not_before = at + 10_000`; a reconcile at the same pinned clock skips with `backoff`, so the test as worded fails or, if the clock is moved, passes without testing the retry path. If the first launch was a hand launch, nothing is stored and the "owed launch" is not owed by a driver.
 - Fix: write both cases (driver at `t`, reconcile at `t + 9_999` skips and `t + 10_000` launches once, `sim.launched().len() == 1`; hand launch, reconcile at `t` launches once).
 
-**DA-12 (major, pilot decision) A crash before the tool was called leaves a `lost` record that only the pilot can clear.**
+**DA-12 (major, pilot decision: PD-11 ACCEPTED 2026-12-21, RA-S2 amended) A crash before the tool was called leaves a `lost` record that only the pilot can clear.**
 - Evidence: RA-S2 and RG-216-13 mark every `Reserved` record with a free lease `lost`; RG-216-16 makes `lost` block every launch of the item (PD-6) until `declare-ended`. A crash between `reserve` and `launcher.launch` (during `make_copy`, which takes seconds on a real repository, or during `pack_for`) started nothing, yet needs a pilot gesture. Every `serve` restart during a launch (R3) costs one.
-- Fix (recommendation, pilot to decide at validation): write a `launching = 1` fact just before `launcher.launch` (after the copy); a `Reserved` record with a free lease and no `launching` is "nothing started": undo it (delete, key free), never `lost`. It narrows the `lost` window to the tool call itself. If the pilot keeps RA-S2 literally, say so in the contract and keep the S4 demo wording ("the pilot declares it ended").
+- Fix (adopted): write a `launching = 1` fact just before `launcher.launch` (after the copy); a `Reserved` record with a free lease and no `launching` is "nothing started": undo it (delete, key free), never `lost`. It narrows the `lost` window to the tool call itself. Amended: the marker is written before the call and the call happens only if the write succeeds; a marker present means a launch was possible, so `lost` and no second automatic launch; older records read as marker present.
 
 **DA-13 (minor) T-5 leaves a placeholder arm that T-6 fills.**
 - Evidence: T-5 "`tool_ref_error`: one arm, mapping filled by T-6". The green coder of T-5 must write some mapping, and T-6's first red test (`Unconfirmed` is `session_lost`) is then red for a reason not stated in T-6. Fix: T-5 maps `Unconfirmed` to the final `session_lost` error id (a const in `refusal.rs`, already in T-3), and T-6 changes only the record.
@@ -109,7 +109,7 @@ Verdicts after folding (phase 5 closed; the plan awaits wave validation). A = ac
 | DA-9 | A | T-6 split into T-6a and T-6b, T-10 into T-10a and T-10b; L tasks (T-4, T-10a, T-10b, T-15) to Sonnet; stop 5 count note (6 breakdown tasks, 21 here) |
 | DA-10 | A | specs RG-216-25; plan T-16 (`resume_guard` over `decide_in`, property on the real `decide`) |
 | DA-11 | A | specs RG-216-14; plan T-10b (two tests: driver with backoff, hand launch) |
-| DA-12 | PD-11 (not decided) | specs RG-216-13 and decisions table keep the literal RA-S2 text; plan assumes it and states the delta (T-6a, T-10a); archi 13 |
+| DA-12 | A (PD-11 accepted, RA-S2 amended) | specs RG-216-7, 13, 14 table; plan T-6a, T-10a, T-14 contract row; archi launch path and crash table |
 | DA-13 | A | plan T-5 maps `Unconfirmed` to the final `session_lost` id; T-6b changes only the record |
 | DA-14 | M: deployment step, no new `owed` condition | PD-12; plan T-14 contract text; specs RG-216-29 |
 | DA-15 | A | plan T-6a (`reserve_resume` through `counts_toward_cap`, cap row in `agents_recovery_resume.rs`) |
@@ -120,4 +120,4 @@ Verdicts after folding (phase 5 closed; the plan awaits wave validation). A = ac
 | DA-20 | A | specs RG-216-25 (transcript is C's own link, set stays at five); plan T-16 test |
 | DA-21 | M: a grace of `D_LISTING_GRACE_SECS = 60` before `NotFound` is stored, new rule RG-216-30 | specs RG-216-30; plan T-1 (pure), T-6b (poll); contract constant |
 
-Counts: 15 accepted, 5 accepted-modified (DA-5, 14, 17, 19, 21), 0 rejected, 1 pilot decision (DA-12). New pilot decisions raised by the folding, each with a recommendation in `02_specs.md` "Decisions and open items" and `04_plan.md`: PD-9 (D-2 refined), PD-10 (`MAX_TRIES`), PD-11 (DA-12), PD-12 (deployment step), PD-13 (declared lost not adopted).
+Counts: 15 accepted, 5 accepted-modified (DA-5, 14, 17, 19, 21), 0 rejected, 1 pilot decision (DA-12, now decided: PD-11 accepted). New pilot decisions raised by the folding, each with a recommendation in `02_specs.md` "Decisions and open items" and `04_plan.md`: PD-9 (D-2 refined), PD-10 (`MAX_TRIES`), PD-11 (DA-12), PD-12 (deployment step), PD-13 (declared lost not adopted).

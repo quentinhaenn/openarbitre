@@ -176,6 +176,7 @@ launch_of(ask)                                   -- one path: hand, post-decisio
       apply(record with attempt, phase, round, started_at) -- the Reserved record exists only with its lease held
       return (.., lease)                                   -- data lock released at the end of reserve
   make_copy -> Err: undo (record delete first, F-10; remove copy, dir, lease file) -> copy_failed
+  marker write (`launching = "1"`, PD-11) -> Err: undo ; drop(lease) -> launch_failed, launcher NOT called
   launcher.launch(spec)                                    -- no lock held, lease held; a panic here unwinds and frees the lease
      Ok(ref)            started(): tool_ref write ; drop(lease)                      -> Running
      Err(Other|Refused) undo ; drop(lease)                                           -> record gone, key free
@@ -248,9 +249,10 @@ Three levels, one rule: **the lease (L0) is only ever `try`-locked, never waited
 |---|---|---|
 | decision `apply`, before the driver (seam `decided`) | entry; no record | `owed` Some; next reconcile launches once (scenario 3) |
 | lease taken, before the record `apply` | lease file only (inert) | nothing; no record, no holder |
-| record `apply` (Reserved), before `make_copy` / during it | `Reserved`, free lease, partial copy | reconcile: `MarkLost launcher_died`; owed launch of that attempt is `session_lost` (terminal); pilot `declare-ended` (not found, `Ended(NotFound)`) then `resume`; copy recovered at `end` |
-| `make_copy` done, before `launcher.launch` | `Reserved`, free lease, copy | same row |
-| inside `launcher.launch` (tool spawned) (F-STORE `CrashBeforeLaunch`; real: SIGKILL) | `Reserved`, free lease; a session may run | `Lost`; each reconcile looks `an-<id>` up: found -> `Running` with `tool_ref` (one session); never found -> pilot decides |
+| record `apply` (Reserved), before `make_copy` / during it | `Reserved`, no marker, free lease, partial copy | reconcile: `UndoReserved` (nothing started, PD-11); owed launch retried by the usual rules |
+| `make_copy` done, before the marker | `Reserved`, no marker, free lease, copy | same row |
+| marker written, before `launcher.launch` | `Reserved`, marker, free lease, copy | reconcile: `MarkLost launcher_died`; owed launch of that attempt is `session_lost` (terminal); pilot `declare-ended` (not found, `Ended(NotFound)`) then `resume`; no second automatic launch |
+| inside `launcher.launch` (tool spawned) (F-STORE `CrashBeforeLaunch`; real: SIGKILL) | `Reserved`, marker, free lease; a session may run | `Lost`; each reconcile looks `an-<id>` up: found -> `Running` with `tool_ref` (one session); never found -> pilot decides |
 | `launch` returned `Ok`, before `started` | same | same (found by name, the ref filled) |
 | `started` written, lease still held | `Running` | none needed |
 | `Unconfirmed`, before the `lost` write | `Reserved`, free lease | as the row above (the launcher died in the window) |
@@ -344,5 +346,5 @@ Further facts relied on and checked: `Fx` builds `Agents` with `with_launcher(si
 - **DA-7** a `cfg(test)` barrier seam in `reserve` (after `launch_gate`, before the record write), same mechanism as the `decided` seam.
 - **DA-8** `declare-ended` (section 4.4) also accepts a `Running` record with no tool reference that the list does not show.
 - **DA-10** `resume_guard` calls `Chantier::decide_in("resume")` for the phase part; no second W table.
-- **DA-12** open, PD-11: if the pilot takes the `launching` fact, `Rec` gains one more text field written just before `launcher.launch`, the crash table rows "before `make_copy` / during it" and "`make_copy` done" become "undone, no record", and `Reserved` with a free lease and no `launching` is not `MarkLost`.
+- **DA-12** resolved, PD-11 accepted (RA-S2 amended): `Rec` gains a text field `launching` (`"0"` at the reserve, `"1"` written under the lock just before `launcher.launch`, the call only if the write succeeds); `Reserved` with a free lease is `MarkLost` with the marker and `UndoReserved` without; a record with no `launching` field (older) decodes as marker present.
 - **DA-21** `session.rs` gains `not_found_is_final(started_at, now)` (`D_LISTING_GRACE_SECS = 60`), read by `poll_once` before it stores `NotFound`.

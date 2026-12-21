@@ -23,12 +23,12 @@
       "status": "done",
       "file": ".ctdd/stories/ST-216/04_plan.md",
       "zones": ".ctdd/stories/ST-216/zones.toml",
-      "note": "DA folded, awaiting wave validation; 21 tasks (T-6 and T-10 split), pilot decisions PD-1..PD-13, D-2, D-3 pending with recommendations"
+      "note": "DA folded, awaiting wave validation; 21 tasks (T-6 and T-10 split), stop 5 cleared (17-18 sessions, no cut), PD-11 decided (RA-S2 amended), other PD-x, D-2, D-3 pending with recommendations"
     },
     "5_devil_advocate": {
       "status": "done",
       "file": ".ctdd/stories/ST-216/05_da_review.md",
-      "note": "DA-1..DA-21 resolved (Resolution table); DA-12 is PD-11"
+      "note": "DA-1..DA-21 resolved (Resolution table); DA-12 resolved: PD-11 accepted"
     },
     "6_skeleton": {
       "status": "pending"
