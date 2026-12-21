@@ -125,6 +125,20 @@ pub fn read_tree(root: &Path, sha: &str) -> Result<Snapshot<'static>, String> {
     }))
 }
 
+/// `read_tree` where a blob over `MAX_READ` bytes reads as `CannotRead` (that file only, never the run) and no byte of it is allocated (RG-5, RG-30).
+pub fn read_tree_capped(_root: &Path, _sha: &str) -> Result<Snapshot<'static>, String> {
+    unimplemented!("ST-206 T-11")
+}
+
+/// Mode (`100644`, `100755`, `120000`, `160000`) of each of `paths` that exists in the tree of `sha`; literal pathspecs.
+pub fn modes_at(
+    _root: &Path,
+    _sha: &str,
+    _paths: &[String],
+) -> Result<BTreeMap<String, String>, String> {
+    unimplemented!("ST-206 T-11")
+}
+
 /// The `.ctdd/stories/<story>/zones.toml` files of the tree of `sha`, as `(path, text)`.
 pub fn zone_files(root: &Path, sha: &str) -> Result<Vec<(String, String)>, String> {
     rev_ok(sha)?;

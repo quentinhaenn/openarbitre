@@ -111,3 +111,32 @@ pub fn radius(
         tests,
     })
 }
+
+/// A symbol and where it sits (1-based lines, end inclusive).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Site {
+    pub symbol: String,
+    pub file: String,
+    pub start_line: usize,
+    pub end_line: usize,
+}
+
+/// One changed head symbol with its own untouched non-test callers and impacted tests (RG-35).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SymbolImpact {
+    pub site: Site,
+    /// Lines of the same symbol at the base, when it exists there.
+    pub base_lines: Option<(usize, usize)>,
+    pub callers: Vec<Site>,
+    pub tests: Vec<Site>,
+}
+
+/// `radius`, one entry per changed symbol (sorted by symbol id) instead of the union; empty when no Rust file is readable.
+pub fn per_symbol(
+    head: &Snapshot,
+    base: &Snapshot,
+    changed: &[String],
+    _indexer: &dyn Fn(&str) -> FileIndex,
+) -> Vec<SymbolImpact> {
+    unimplemented!("ST-206 T-12 {} {} {}", head.paths.len(), base.paths.len(), changed.len());
+}

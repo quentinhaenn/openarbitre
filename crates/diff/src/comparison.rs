@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use anvil_codegraph::FileIndex;
 use anvil_core::Value;
 use sha2::{Digest, Sha256};
 
@@ -10,18 +11,49 @@ use crate::blocks::{
     MAX_GIT_BYTES, MAX_SECTIONS, SegError, attributes_guard, canon_diff, partial_clone_guard,
     run_git_output, section_count, segment,
 };
-use crate::model::{AnalyzerRun, Block, Comparison, Limit, Observation, Pin, Status};
+use crate::checkout::{entry_at, read_at};
+use crate::model::{AnalyzerRun, Block, Comparison, Limit, Observation, Pin, Side, Status};
 
 /// Encoded comparison over this many bytes is `unavailable comparison_too_large` (RG-50).
 pub const MAX_COMPARISON_BYTES: usize = 8_388_608;
 /// Segmentation label of ST-199's `canon-2`.
 pub const SEGMENTATION: &str = "canon-2";
 
+/// What an analyzer returns: its observations and the limits it states (RG-30).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Output {
+    pub observations: Vec<Observation>,
+    pub limits: Vec<Limit>,
+}
+
+/// The same read-only inputs for every analyzer (RG-30): the segmented blocks, both trees through `text`, the injected indexer.
+pub struct Context<'a> {
+    pub root: &'a Path,
+    /// Resolved base (merge base) and head commit.
+    pub base: &'a str,
+    pub head: &'a str,
+    pub blocks: &'a [Block],
+    pub index: &'a dyn Fn(&str) -> FileIndex,
+}
+
+impl Context<'_> {
+    /// Commit read on `side`.
+    pub fn rev(&self, side: Side) -> &str {
+        if side == Side::Old { self.base } else { self.head }
+    }
+
+    /// UTF-8 text of `path` on `side`; `None` when absent, not a regular file, over `MAX_READ` or not text.
+    pub fn text(&self, side: Side, path: &str) -> Option<String> {
+        let blob = entry_at(self.root, self.rev(side), path).ok()?;
+        String::from_utf8(read_at(self.root, &blob).ok()?).ok()
+    }
+}
+
 /// One analyzer: run in name order, isolated; `Err` makes it `failed` with the text as a limit (RG-30).
 pub trait Analyzer {
     fn name(&self) -> &'static str;
     fn version(&self) -> &'static str;
-    fn run(&self, blocks: &[Block]) -> Result<Vec<Observation>, String>;
+    fn run(&self, ctx: &Context) -> Result<Output, String>;
 }
 
 /// Versions that enter the key; a test changes one.
@@ -95,6 +127,17 @@ pub fn build(
     head_oid: &str,
     analyzers: &[&dyn Analyzer],
 ) -> Result<Outcome, SegError> {
+    build_with(root, base_oid, head_oid, analyzers, &|_| FileIndex::default())
+}
+
+/// `build` on an injected per-file indexer (the code-graph analyzers read it).
+pub fn build_with(
+    root: &Path,
+    base_oid: &str,
+    head_oid: &str,
+    analyzers: &[&dyn Analyzer],
+    index: &dyn Fn(&str) -> FileIndex,
+) -> Result<Outcome, SegError> {
     let hex = |o: &str| o.len() == 40 && o.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     if !(hex(base_oid) && hex(head_oid)) {
         return Err(SegError::InvalidRev);
@@ -138,11 +181,18 @@ pub fn build(
     sorted.sort_by_key(|a| a.name());
     let mut runs = Vec::new();
     let mut observations = Vec::new();
+    let ctx = Context {
+        root,
+        base: &resolved,
+        head: head_oid,
+        blocks: &blocks,
+        index,
+    };
     for a in sorted {
-        let (status, limits) = match a.run(&blocks) {
-            Ok(obs) => {
-                observations.extend(obs);
-                (Status::Ok, Vec::new())
+        let (status, limits) = match a.run(&ctx) {
+            Ok(out) => {
+                observations.extend(out.observations);
+                (Status::Ok, out.limits)
             }
             Err(text) => (
                 Status::Failed,

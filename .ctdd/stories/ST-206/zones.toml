@@ -26,6 +26,7 @@ Gen = [
   "crates/diff/tests/evidence.rs",
   "crates/diff/tests/mechanical.rs",
   "crates/diff/tests/analyzers_*.rs",
+  "crates/diff/tests/analyzers_support/mod.rs",
   "crates/diff/tests/report_engine.rs",
   "crates/diff/tests/report_fixtures.rs",
   "crates/diff/tests/fixtures/report/**",
