@@ -50,7 +50,7 @@ pub const INBOX_TRIAGE: &str = "agents.inbox.triage";
 pub const SESSION_LIMIT: &str = "agents.settings.session-limit";
 pub const TIER_SET: &str = "agents.settings.tier";
 
-const CAT: &str = "session";
+pub(super) const CAT: &str = "session";
 const TOKEN_VAR: &str = "ANVIL_SESSION_TOKEN";
 const TMP_NOTE: &str = "sandbox on, writes under /tmp stay allowed";
 /// Alerts kept per session (the oldest go first).
@@ -355,7 +355,6 @@ pub(super) struct Rec {
     #[allow(dead_code)] // skeleton: read by ST-216 T-10a
     pub(super) lost_at: Option<u64>,
     /// `launcher_died`, `no_reference`, `timed_out` or `declared`, else empty.
-    #[allow(dead_code)] // skeleton: read by ST-216 T-10a
     pub(super) lost_why: String,
     /// A verified session acted on its item: it is running without a reference (RG-216-15).
     #[allow(dead_code)] // skeleton: read by ST-216 T-6a
@@ -367,7 +366,6 @@ pub(super) struct Rec {
     #[allow(dead_code)] // skeleton: read by ST-216 T-6b
     pub(super) started_at: Option<u64>,
     /// `launching = "1"`: a launch was possible (RG-216-13); an absent field reads as present.
-    #[allow(dead_code)] // skeleton: read by ST-216 T-10a
     pub(super) launching: bool,
 }
 

@@ -1256,7 +1256,7 @@ fn parse_size(v: &str) -> Result<Size, ActionError> {
 }
 
 /// Story id and number of a work item named after its story (`st-76`: `ST-76`, `76`).
-fn story_of(name: &str) -> Option<(String, String)> {
+pub(super) fn story_of(name: &str) -> Option<(String, String)> {
     let n = name.strip_prefix("st-")?;
     (!n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
         .then(|| (name.to_uppercase(), n.into()))
@@ -2736,7 +2736,7 @@ fn pilot_apply_text(
 }
 
 /// Ends the `launch_exists` message of an attempt that already has a session.
-const HAS_SESSION: &str = " already has a session";
+pub(super) const HAS_SESSION: &str = " already has a session";
 
 /// `r` as an error; `rev_stale` carries `{rev, state}` (RG-208-7).
 pub(super) fn stale_error(name: &str, st: &Stored, r: Refusal) -> ActionError {

@@ -116,19 +116,19 @@
       "started": "2026-12-21T19:13:53Z"
     },
     "T-10a": {
-      "status": "in_progress",
-      "note": "skeleton agents_reconcile.rs (todo!), 16 red tests in agents_recovery_reconcile_tests.rs, tests written",
+      "status": "done",
+      "note": "green; one test reported wrong (record_between_lease_and_reserve_is_invisible)",
       "pr": 1,
       "size": "L",
-      "at": "2026-12-21T20:36:57+01:00",
+      "at": "2026-12-21T21:30:00+01:00",
       "started": "2026-12-21T20:36:57+01:00"
     },
     "T-10b": {
-      "status": "in_progress",
-      "note": "seam decided in decide(), 17 red tests in agents_recovery_reconcile_launch_tests.rs (two thread/sequential smoke tests are green on the T-6a path), tests written",
+      "status": "done",
+      "note": "green",
       "pr": 1,
       "size": "L",
-      "at": "2026-12-21T20:36:57+01:00",
+      "at": "2026-12-21T21:30:00+01:00",
       "started": "2026-12-21T20:36:57+01:00"
     },
     "T-11": {
