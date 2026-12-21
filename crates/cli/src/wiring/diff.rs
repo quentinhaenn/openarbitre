@@ -275,7 +275,7 @@ async fn summarize<S: Store>(
             (root, Some(head))
         }
         None => {
-            let root = current_dir()?;
+            let root = repo::root(&current_dir()?)?;
             comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
             (root, head.map(String::from))
         }
@@ -610,8 +610,12 @@ impl<S: Store> Module<S> for Diff {
                 }
             }
             for (category, id) in records.iter().filter(|(c, _)| c == COMPARISON) {
-                let body = diff_read::earliest_body(view, id).await?;
-                if body.is_some() && diff_read::comparison_unreadable(id, body.as_deref()) {
+                let first = diff_read::bodies(view, id).await?.into_iter().next();
+                if first.is_none() && present(view.state(category, id).await?).is_none() {
+                    continue;
+                }
+                let body = first.and_then(|b| String::from_utf8(b).ok());
+                if diff_read::comparison_unreadable(id, body.as_deref()) {
                     problems.push(Problem {
                         record: RecordId {
                             module: view.module().into(),

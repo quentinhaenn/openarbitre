@@ -1133,3 +1133,10 @@ fn summarize_without_pr_is_refused_when_info_attributes_exist() {
     std::fs::write(r.dir.join(".git/info/attributes"), "* -diff\n").unwrap();
     assert_eq!(fails(&r.summarize(&[])), (1, "unsafe_attributes".into()));
 }
+
+#[test]
+fn summarize_without_pr_outside_a_repository_still_says_so() {
+    let (r, _) = g1("s-nopr-norepo", true);
+    let out = r.at(&r.home, &["diff", "summarize"]);
+    assert_eq!(fails(&out), (3, "not_a_repository".into()));
+}

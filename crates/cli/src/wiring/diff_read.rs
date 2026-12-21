@@ -131,22 +131,27 @@ pub(super) fn excerpt(input: &Value) -> Result<Output, ActionError> {
     ]))
 }
 
-/// The `body` writes of the comparison record in log order, from the last Delete on. The store has no
+/// The `body` writes of the comparison record in stamp order, those after the last Delete. The store has no
 /// conditional write, so concurrent writers of one key can leave several; the first is the one that counts.
-async fn bodies<S: Store>(
+/// (`writes_of` sorts a Delete before every field write, so the cut is by stamp.)
+pub(super) async fn bodies<S: Store>(
     view: &ModuleStore<'_, S>,
     key: &str,
 ) -> Result<Vec<Vec<u8>>, StoreError> {
     let writes = view.writes_of(COMPARISON, key).await?;
-    let mut out = Vec::new();
-    for w in &writes {
-        match &w.change {
-            Change::Field { name, value } if name.0 == "body" => out.push(value.0.clone()),
-            Change::Delete => out.clear(),
-            Change::Field { .. } => {}
-        }
-    }
-    Ok(out)
+    let cut = writes
+        .iter()
+        .filter(|w| matches!(w.change, Change::Delete))
+        .map(|w| w.stamp)
+        .max();
+    Ok(writes
+        .into_iter()
+        .filter(|w| cut.is_none_or(|d| w.stamp > d))
+        .filter_map(|w| match w.change {
+            Change::Field { name, value } if name.0 == "body" => Some(value.0),
+            _ => None,
+        })
+        .collect())
 }
 
 /// The earliest body of the record: what every reader serves, never the record's current value (which a

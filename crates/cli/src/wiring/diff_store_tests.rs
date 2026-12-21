@@ -415,3 +415,44 @@ fn an_interrupted_race_never_serves_the_intruder_body() {
     let served = block_on(stored_comparison(&v, &cmp.key)).unwrap().unwrap();
     assert_eq!(served.map(|c| encode(&c)), Some(encode(&cmp)));
 }
+
+#[test]
+fn a_body_written_before_a_delete_is_never_served() {
+    let (s, c) = open("delete");
+    let cmp = comparison(H1);
+    let other = intruder_of(&cmp);
+    let v = view(&s, &c);
+    write_raw(&v, &cmp.key, &encode(&cmp));
+    block_on(v.apply(&[(COMPARISON.into(), cmp.key.clone(), Change::Delete)]))
+        .unwrap()
+        .unwrap();
+    // deleted: nothing is served, and a new body is stored as the first of the record.
+    assert_eq!(
+        block_on(stored_comparison(&v, &cmp.key)).unwrap().unwrap(),
+        None
+    );
+    assert!(block_on(store_comparison(&v, &other)).unwrap().unwrap());
+    let served = block_on(stored_comparison(&v, &cmp.key)).unwrap().unwrap();
+    assert_eq!(served.map(|c| encode(&c)), Some(encode(&other)));
+}
+
+#[test]
+fn revalidate_reports_a_record_whose_earliest_body_is_not_text() {
+    let (s, c) = open("revalidate-bytes");
+    let v = view(&s, &c);
+    block_on(v.apply(&[(
+        COMPARISON.into(),
+        "c".repeat(64),
+        Change::field("body", &[0xff, 0xfe]),
+    )]))
+    .unwrap()
+    .unwrap();
+    let records = vec![(COMPARISON.to_string(), "c".repeat(64))];
+    let problems = block_on(Module::<anvil_sqlite::SqliteStore>::revalidate(
+        &Diff, &records, &v,
+    ))
+    .unwrap()
+    .unwrap();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert_eq!(problems[0].id, "comparison_unreadable");
+}
