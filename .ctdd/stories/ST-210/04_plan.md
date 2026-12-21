@@ -51,7 +51,7 @@ PR 1 and PR 2 contain everything that needs neither A nor B. PRs 3, 4 are indepe
 ### PR 2: Needs you on fixtures (wave 2, M)
 
 **T-5 Red tests, PR 2 (pure)** — `pr: 2`, wave 2, S, story session. Start after: PR 1 merged (T-4). Waits: none.
-- Rules: N-01..N-29, N-46, N-49, N-50, N-57, N-59, N-61, N-62, N-63, N-80, N-82, N-86, N-87 (`[U]`), with the amendments Am-2, Am-3, Am-4, Am-4b, Am-8, Am-9, Am-12..Am-15; the `[F]` guard of N-30. Pure only: this session stops after the pure tests (I-11: T-5, T-5b and T-6 are three commits in **two** story sessions, pure + skeleton in the first, render rules in the second).
+- Rules: N-01..N-29, N-46, N-49, N-50, N-57, N-59, N-61, N-62, N-63, N-80, N-82, N-86, N-87, N-89 (`[U]`; N-89: ids are opaque, a pilot decision of 2026-12-21), with the amendments Am-2, Am-3, Am-4, Am-4b, Am-8, Am-9, Am-12..Am-15; the `[F]` guard of N-30. Pure only: this session stops after the pure tests (I-11: T-5, T-5b and T-6 are three commits in **two** story sessions, pure + skeleton in the first, render rules in the second).
 - Files: `src/needs.test.ts`, `src/needsAdapters.test.ts`, `src/snooze.test.ts`, `src/counters.test.ts` (extended), `src/route.test.ts` (title, `closeTo`; the `FIXTURES` cases are PR 1's), `src/cockpit.test.ts` (reduced), `src/guards.test.ts` (rule ids pinned; the R-65 file list is derived from every story's `zones.toml`, PR 1).
 - Reuse: `age`/`stillOf` literals of `motion.test.ts` (do not re-test them); `Card` and `Question` builders of `cards.test`-style fixtures (`card.test.ts`); `toCard`'s sample documents; the `Storage` fake; the R-05/R-52/R-62 render helpers (`txt`, live-region reader, request log).
 - Hostile and boundary cases are the ones written in the specs (N-03, N-07, N-10, N-26, N-37, N-63, Am-4). Guard on `needsFixture.ts`: the order literals `[k3, k1, k5, k2, k4]`, `[k3, k7, ...]`, `[k8, k3, ...]` are asserted against the fixture, so editing the fixture breaks a test.
@@ -70,7 +70,7 @@ PR 1 and PR 2 contain everything that needs neither A nor B. PRs 3, 4 are indepe
 - Files: `src/needs.ts` (kinds, owner, bands, order), `src/snooze.ts`, `src/counters.ts`.
 
 **T-7b Pure logic green, composition and adapters** — `pr: 2`, wave 2, M, fresh coder (Haiku). Start after: T-7a.
-- Rules: N-13..N-20 (ids with the repo, Am-14), N-46, N-49, N-50, N-57, N-59, N-80 (all of Am-12/Am-13: `summaryReading`, `emptyView`), N-82 (`returnPlan` with `scroll`), N-86 (both pure, no clock, no storage, no `history`).
+- Rules: N-13..N-20 (ids with the repo, Am-14), N-46, N-49, N-50, N-57, N-59, N-80 (all of Am-12/Am-13: `summaryReading`, `emptyView`), N-82 (`returnPlan` with `scroll`), N-86 (both pure, no clock, no storage, no `history`), N-89 (ids are opaque: kind, repo, number and story from fields, never from the id).
 - Files: `src/needs.ts`, `src/needsAdapters.ts`.
 - Reuse: `registerOf` for statement marks (not needed in the pure layer; gist is data), `isDeferred`/`deferredLine` (`card.ts`) for `fromCard`, `age` (`frame.ts`), `inScope` (`scope.ts`) for the scope filter (applied in the provider, not in `composeAsks`), `needsEntries` output shape for `fromPlan`.
 - Do not: read the clock, storage or the network in any of these files (T-7a and T-7b).
