@@ -6,7 +6,7 @@
 
 // Live steps of ST-207 AC-9 (docs/contract/ST-207.md section 9). The Observer is a proxy: it sees only
 // proxy-honouring traffic and is no proof of network isolation of the suite; steps 0 and 2 run Cut, no credential.
-// Steps 1, 3, 4 use Mode::Open and need ANVIL_LIVE_NETWORK=1; steps 3 and 4 also ANVIL_LIVE_PAID=<step>.
+// Steps 1, 3, 4 use `Observer::start_live()` and need ANVIL_LIVE_NETWORK=1; steps 3 and 4 also ANVIL_LIVE_PAID=<step>.
 mod support;
 
 #[path = "support/probe_env.rs"]
@@ -112,8 +112,7 @@ fn assert_only_anthropic(o: &Observer) -> BTreeSet<String> {
 
 /// The observer of the live steps 1, 3 and 4 (the one place to change for ST-212).
 fn live_observer() -> Observer {
-    // ST-212: switch to the live constructor once its name is fixed
-    Observer::start(Mode::Open)
+    Observer::start_live()
 }
 
 /// How a step ended; only `Passed` counts as passed (RG-ST207-19, amended).
@@ -244,12 +243,12 @@ fn step0_verdict(stdout: &str) -> Result<(), String> {
 }
 
 /// RG-ST207-19 (amended): `Ok` when `step` may run, else the reason to print. Steps 1, 3 and 4 need
-/// `ANVIL_LIVE_NETWORK=1` (they use `Mode::Open`); steps 3 and 4 also `ANVIL_LIVE_PAID=<step>`; steps 0 and 2 need neither.
+/// `ANVIL_LIVE_NETWORK=1` (they use `Observer::start_live()`); steps 3 and 4 also `ANVIL_LIVE_PAID=<step>`; steps 0 and 2 need neither.
 fn live_gate(step: u8, network: Option<&str>, paid: Option<&str>) -> Result<(), String> {
     let net = || match network {
         Some("1") => Ok(()),
         _ => Err(format!(
-            "step {step} uses Mode::Open: skipped, set ANVIL_LIVE_NETWORK=1 to let it reach api.anthropic.com"
+            "step {step} uses the live observer: skipped, set ANVIL_LIVE_NETWORK=1 to let it reach api.anthropic.com"
         )),
     };
     match step {
