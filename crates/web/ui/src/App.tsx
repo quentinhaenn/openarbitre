@@ -69,9 +69,9 @@ function Shell() {
   }[r.page]
   return (
     <AgentSlot.Provider value={{ at: agent, set: setAgent }}>
-    <div className="flex h-dvh overflow-clip">
+    <div data-shell className="flex h-dvh overflow-clip">
       <Places onTerminals={() => setDock(!dock)} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div data-shell-col className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
         <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24">
           {s.conn === 'down' && (

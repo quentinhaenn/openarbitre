@@ -63,7 +63,7 @@ function Evidence({ fx, e, id }: { fx: Fixture; e: EvView; id: string }) {
   )
 }
 
-function Decision({ fx, d }: { fx: Fixture; d: DecView }) {
+function Decision({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
   return (
     <article id={`dec-${d.id}`} tabIndex={-1}>
       <h2 className="dh"><span className="runhead">Decision under review</span><span className="dt">Decision {d.index} of {d.of} · {d.headline}</span></h2>
@@ -83,6 +83,10 @@ function Decision({ fx, d }: { fx: Fixture; d: DecView }) {
         {d.evidence.length ? d.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={d.id} />) : <p className="t-meta">No evidence attached to this decision.</p>}
         {d.guarantees.length > 0 && <ul style={{ listStyle: 'none', padding: 0, margin: '10px 0 0', display: 'grid', gap: 6 }}>{d.guarantees.map((g) => <li key={g.words}><Seal kind={g.kind} result={g.result} words={g.words} /></li>)}</ul>}
         <p className="t-fine" style={{ marginTop: 8 }}>{d.reviewWords}</p>
+      </div>
+      <div className="evd">
+        <div className="eh"><span className="runhead">Verdict on this decision</span><span className="t-fine">decision {d.index} of {d.of} · not wired</span></div>
+        {m.verdicts.map((v) => <div key={v.id} className="vcons"><b>{v.label}</b><span className="t-meta">{v.consequence}</span></div>)}
       </div>
     </article>
   )
@@ -126,7 +130,7 @@ function Leaf({ fx, m }: { fx: Fixture; m: Model }) {
             {m.withdrawn.map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: '15px/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at} · {w.owed?.reason}. The decision is withdrawn from the report (last state: {w.lastState}, {w.reason}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">Acknowledge: not served by the fixture.</span></p></div>)}
           </div>
         )}
-        {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} />)}
+        {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} m={m} />)}
         {m.unaddressed.length > 0 && (
           <><h2 className="dh"><span className="runhead">Unaddressed observations</span><span className="dt">Seen by an analyzer, cited by no decision</span></h2>
             {m.unaddressed.map((u) => <div key={u.id}><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} />{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</div>)}</>
@@ -140,11 +144,6 @@ function Leaf({ fx, m }: { fx: Fixture; m: Model }) {
         )}
         {m.limits.length > 0 && <div className="callout">{m.limits.map((l) => l.text).join(' · ')}</div>}
         {m.reviewFieldsUnavailable && <p className="t-fine" style={{ marginTop: 18 }}>Review state (who decided, when, on which revision) is unavailable until B.3; absence here never means “not reviewed”.</p>}
-        {m.verdicts.length > 0 && (
-          <><h2 className="dh"><span className="runhead">Verdict on this decision</span><span className="dt">What each verdict would do</span></h2>
-            {m.verdicts.map((v) => <div key={v.id} className="vcons"><b>{v.label}</b><span className="t-meta">{v.consequence}</span></div>)}
-            <p className="hintl">Controls are not wired: {m.verdicts[0].reason}</p></>
-        )}
       </div>
     </section>
   )
@@ -167,12 +166,12 @@ function Folio({ fx }: { fx: Fixture }) {
       <div className="dock">
         {n > 0 && (
           <div className="leaf vbar" role="group" aria-label="Verdict, not wired">
-            {m.decisions!.map((d) => (
+            {m.decisions!.length === 1 ? m.decisions!.map((d) => (
               <div key={d.id} className="vd">
-                <span className="vt">Decision {d.index} of {d.of} · {d.headline.length > 60 ? `${d.headline.slice(0, 59)}…` : d.headline}</span>
+                <span className="vt">Decision 1 of 1 · {d.headline.length > 60 ? `${d.headline.slice(0, 59)}…` : d.headline}</span>
                 <span className="vrow">{m.verdicts.map((v) => <button key={v.id} type="button" aria-disabled="true" title={v.reason} className={`btn${v.id === 'accept' ? ' primary' : ''}`}>{v.label}</button>)}</span>
               </div>
-            ))}
+            )) : <div className="vd"><span className="vt">{n} decisions · one verdict each, under its evidence</span><span className="vrow">{m.decisions!.map((d) => <button key={d.id} type="button" className="btn" onClick={() => document.getElementById(`dec-${d.id}`)?.scrollIntoView({ block: 'start' })}>Go to decision {d.index}</button>)}</span></div>}
             <p className="hintl vhint">Not wired: a fixture serves no allowed_actions. The consequence of each verdict is written above.</p>
           </div>
         )}

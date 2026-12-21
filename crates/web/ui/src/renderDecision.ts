@@ -92,11 +92,11 @@ export function buildModel(r: Report, c?: Comparison): Model {
   const n = decisions?.length ?? 0
   const contra = decisions?.flatMap((d) => d.evidence.filter((e) => e.role === 'contradicts').map((e) => ({ d, e }))) ?? []
   const alert = contra.length
-    ? { text: `Decision ${contra[0].d.index} contradicts ${contra[0].e.claim}.`, raisedBy: `B report · ${r.profile} profile · evidence of role contradicts`, where: `${contra[0].e.path} l.${contra[0].e.range.start}–${contra[0].e.range.end}` }
+    ? { text: `Evidence contradicts decision ${contra[0].d.index}: ${contra[0].e.claim}.`, raisedBy: `B report · ${r.profile} profile · evidence of role contradicts`, where: `${contra[0].e.path} l.${contra[0].e.range.start}–${contra[0].e.range.end}` }
     : null
   const unknown = { state: 'unknown' as const }
   return {
-    repo: r.repo, pr: r.pr, head: r.head, base: r.base.resolved, profile: r.profile, status: r.status, statusWords: statusWords(r.status, limits),
+    repo: r.repo, pr: r.pr, head: r.head, base: r.base.resolved, profile: r.profile, status: r.status, statusWords: available && (r.analyzers ?? []).length === 0 ? 'No analyzer has run for this change yet' : statusWords(r.status, limits),
     decisions, noDecisions: available && n === 0,
     accounting: available && r.residuals ? { lines: r.residuals.fragments, blocks: r.residuals.blocks } : null,
     unexplained, unaddressed, withdrawn,
@@ -105,7 +105,7 @@ export function buildModel(r: Report, c?: Comparison): Model {
     ledger: [
       { label: 'Checks', ...unknown, text: 'Not in this report: check results are read from the forge, not from B.' },
       { label: 'Merge', ...unknown, text: 'No merge verdict in this report (A × B, B.3). Nothing here authorises a merge.' },
-      { label: 'Review', ...unknown, text: available ? `0 of ${n} decisions decided: review state is not read yet` : 'No decision to review: the report is unavailable' },
+      { label: 'Review', ...unknown, text: available ? `0 of ${n} decision${n === 1 ? '' : 's'} decided: review state is not read yet` : 'No decision to review: the report is unavailable' },
     ],
     verdicts: n ? (['accept', 'refuse', 'ask'] as const).map((id) => ({ id, ...VERDICT_WORDS[id], enabled: false as const, reason: NO_ACTIONS })) : [],
   }

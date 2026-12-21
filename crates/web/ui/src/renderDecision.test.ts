@@ -137,6 +137,7 @@ test('#33 (no analyzer yet): zero decisions say nothing was run, the block stays
   const m = buildModel(report('ex7-atlas33-deterministic'), comparison('comparison-atlas33'))
   assert.equal(m.pr, 33)
   assert.equal(m.noAnalyzers, true)
+  assert.equal(m.statusWords, 'No analyzer has run for this change yet')
   assert.equal(m.noDecisions, true)
   assert.equal(m.unexplained[0].path, 'src/share.rs')
   assert.deepEqual(m.unexplained[0].lines.map((l) => `${l.side}${l.line}`), ['old42', 'old43', 'new42', 'new43'])

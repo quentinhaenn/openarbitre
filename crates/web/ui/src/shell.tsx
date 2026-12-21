@@ -53,6 +53,7 @@ export function Places({ onTerminals }: { onTerminals: () => void }): ReactNode 
   }
   return (
     <nav aria-label="Places" data-place={here} className="flex shrink-0 gap-1 border-line bg-sidebar p-2 md:w-48 md:flex-col md:border-r max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:border-t">
+      <span data-brand className="hidden"><img src="/anvil-mark.svg" alt="" width="20" height="20" /><span>Anvil</span></span>
       {PLACES.map((p) => {
         const entry = PLACE_ENTRY[p]
         const cur = here === p ? ('page' as const) : undefined
