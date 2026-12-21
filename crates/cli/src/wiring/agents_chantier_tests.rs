@@ -1352,7 +1352,7 @@ fn back_takes_a_note_kept_on_the_reopened_entry() {
 
 // ---- ST-76 PR 3: the machine launches the next phase; prechecks at submit ----
 
-const STD_X: &str = "Std = [\"crates/a/src/x.rs\"]\n";
+pub(crate) const STD_X: &str = "Std = [\"crates/a/src/x.rs\"]\n";
 
 impl Fx {
     fn root(&self) -> String {
@@ -1373,7 +1373,7 @@ impl Fx {
     }
 
     /// `st-9` validated on its sheet by the pilot (`cycle` light or full, size S).
-    fn validated(&self, zones: &str, cycle: &str) -> Value {
+    pub(crate) fn validated(&self, zones: &str, cycle: &str) -> Value {
         self.sheeted(zones);
         let d = [("sheet_digest", DIGEST), ("cycle", cycle), ("size", "S")];
         self.validate_sheet(&d).unwrap()
@@ -1463,33 +1463,6 @@ fn a_launch_carries_the_cards_mode_rules_and_stamp() {
         ["Bash(gh:*)".to_string(), "Bash(anvil:*)".to_string()]
     );
     assert_eq!(f.field("session", &id, "card"), digest(card));
-}
-
-// CTDD: REF-02, DA-13
-#[test]
-fn a_machine_launch_without_accepted_permissions_is_refused_by_its_id_and_the_phase_stays() {
-    let f = fx_builtin("machine-unaccepted");
-    f.put_field(
-        "card",
-        &anvil_agents::key::scoped("p", "devil-advocate"),
-        "digest",
-        "0000000000000000",
-    );
-    let out = f.validated(STD_X, "full");
-    assert_eq!(txt(&out, "launched"), "");
-    assert_eq!(txt(&out, "launch_refused"), "permissions_not_accepted");
-    assert_eq!(
-        txt(&out, "launch_refused_message"),
-        "the devil-advocate permissions are not accepted for project p: accept them in Settings > Agents"
-    );
-    assert_eq!(f.sim.launched().len(), 0);
-    let da = &f.get("st-9").phases[1];
-    assert_eq!((da.name.as_str(), da.state), ("da", P::InProgress));
-    assert_eq!(
-        f.session_ids().len(),
-        1,
-        "no session record of the refused launch"
-    );
 }
 
 #[test]

@@ -364,7 +364,7 @@ struct Sent {
 }
 
 /// A work item as stored: the rules' part and the wiring's.
-pub(super) struct Stored {
+pub(crate) struct Stored {
     /// The record's key (`p-<hex>/<name>`, or the bare name when legacy).
     pub(super) key: String,
     /// Its project, empty when legacy.
@@ -2140,4 +2140,4 @@ fn law_findings(
 
 #[cfg(test)]
 #[path = "agents_chantier_tests.rs"]
-pub(super) mod tests;
+pub(crate) mod tests;

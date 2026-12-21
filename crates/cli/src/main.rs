@@ -11,6 +11,10 @@ mod serve;
 mod signals;
 mod status_line;
 mod store;
+#[cfg(test)]
+mod wiring {
+    mod ref02_tests;
+}
 
 use std::collections::BTreeSet;
 use std::ffi::{OsStr, OsString};

@@ -8,7 +8,7 @@ use anvil_sqlite::SqliteStore;
 pub mod foundation;
 
 #[path = "wiring/agents.rs"]
-mod agents;
+pub(crate) mod agents;
 pub(crate) use agents::{Who, who, with_close, with_declared};
 
 #[path = "wiring/calendar.rs"]
