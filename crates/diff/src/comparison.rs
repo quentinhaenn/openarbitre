@@ -123,6 +123,12 @@ pub fn encode(c: &Comparison) -> String {
     anvil_core::encode(&c.to_value())
 }
 
+/// The git guards (RG-49, RG-55), to run before any object read, cached comparison or not.
+pub fn guards(root: &Path) -> Result<(), SegError> {
+    partial_clone_guard(root)?;
+    attributes_guard(root)
+}
+
 /// Pin, guard, section cap, diff, blocks, analyzers (RG-28, 29, 55); key and pins come from the analyzers run. `base_oid` is the requested base; the diff
 /// runs from `git merge-base base head` to `head`. Errors: git floor and `unsafe_attributes` before anything runs.
 pub fn build(
@@ -159,8 +165,7 @@ pub fn build_with(
             "duplicate analyzer name {name}"
         )));
     }
-    partial_clone_guard(root)?;
-    attributes_guard(root)?;
+    guards(root)?;
     let Some(resolved) = merge_base(root, base_oid, head_oid)? else {
         return Ok(unavailable("no_merge_base"));
     };

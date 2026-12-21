@@ -56,12 +56,16 @@ fn range_failure(root: &Path, (base, head): (&str, &str), e: &Evidence) -> Optio
     if r.start < 1 || r.start > r.end || r.end as usize > lines.len() {
         return Some("past_end");
     }
-    let span = lines[r.start as usize - 1..r.end as usize].join("\n");
+    let span = &lines[r.start as usize - 1..r.end as usize];
     let id = e
         .claim
         .lines()
         .find_map(|l| rule_ids(l).first().map(|(id, _)| *id))?;
-    (!span.contains(id)).then_some("identifier_absent")
+    // exact id: `rule_ids` takes the longest id, so `RG-ST04-5` never matches `RG-ST04-5.2`.
+    let found = span
+        .iter()
+        .any(|l| rule_ids(l).iter().any(|(f, _)| *f == id));
+    (!found).then_some("identifier_absent")
 }
 
 /// Drops the evidence that does not verify or whose range fails RG-38; returns `(analyzer, limit)` per drop.

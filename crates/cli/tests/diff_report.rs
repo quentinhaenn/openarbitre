@@ -381,3 +381,23 @@ fn every_block_is_reconstructed_by_two_excerpt_calls() {
     }
     assert_eq!((got_removed, got_added), (removed, added));
 }
+
+/// The git guards run before any object read, also when the comparison is already stored (PR 551 review).
+#[test]
+fn a_stored_comparison_is_not_served_once_the_clone_becomes_a_promisor() {
+    let r = fixture("rep-guard-promisor");
+    r.data(&["--pr", "o/r#7", "--head", &r.b]);
+    assert_eq!(r.comparisons(), 1);
+    git(&r.dir, &["config", "remote.origin.promisor", "true"]);
+    let out = r.report(&["--pr", "o/r#7", "--head", &r.b]);
+    assert_eq!(fails(&out), (1, "partial_clone_unsupported".into()));
+}
+
+#[test]
+fn a_stored_comparison_is_not_served_once_info_attributes_appears() {
+    let r = fixture("rep-guard-attrs");
+    r.data(&["--pr", "o/r#7", "--head", &r.b]);
+    std::fs::write(r.dir.join(".git/info/attributes"), "* -diff\n").unwrap();
+    let out = r.report(&["--pr", "o/r#7", "--head", &r.b]);
+    assert_eq!(fails(&out), (1, "unsafe_attributes".into()));
+}
