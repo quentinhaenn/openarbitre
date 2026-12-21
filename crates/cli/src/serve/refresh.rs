@@ -215,6 +215,29 @@ fn to_log(last: &mut Option<String>, now: Option<String>) -> Option<String> {
     now
 }
 
+/// One reconcile run of the serve loops (RG-216-8): one flight per (action, store path), its
+/// error text through `to_log`. Wired by ST-216 T-13.
+#[allow(dead_code)] // skeleton: called by the start run and the session tick (ST-216 T-13)
+fn reconcile_step(
+    _last: &mut Option<String>,
+    _flights: &Flights,
+    _environment: &str,
+    _run: impl FnOnce() -> Outcome,
+) -> Option<String> {
+    todo!("ST-216 T-13")
+}
+
+/// The `refresh` thread's order (PD-5): recover, the start reconcile, then the wake-ups until
+/// `wake` answers `false`.
+#[allow(dead_code)] // skeleton: replaces the inline body of `spawn` (ST-216 T-13)
+fn refresh_order(
+    _recover: impl FnOnce(),
+    _start_reconcile: impl FnOnce(),
+    _wake: impl FnMut() -> bool,
+) {
+    todo!("ST-216 T-13")
+}
+
 /// The session loop, named `session` (idle test), every `P_SESSION` (ST-38a RG-ST38a-2.5).
 fn spawn_sessions(path: PathBuf) {
     let _ = std::thread::Builder::new()
@@ -377,5 +400,102 @@ mod tests {
         assert!(!due(&v(false)));
         assert!(!due(&Ok(Value::Int(1))));
         assert!(!due(&Err(anvil_core::ActionError::tool_error("x", "y"))));
+    }
+
+    fn flights_and_env() -> (Flights, &'static str) {
+        (Flights::new(), "/data/anvil.db")
+    }
+
+    #[test]
+    fn two_simultaneous_system_calls_share_one_flight() {
+        let (flights, env) = flights_and_env();
+        let runs = AtomicUsize::new(0);
+        let slow = || {
+            runs.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(300));
+            Ok(Value::Int(1))
+        };
+        thread::scope(|s| {
+            let a = s.spawn(|| reconcile_step(&mut None, &flights, env, slow));
+            thread::sleep(Duration::from_millis(100));
+            let b = s.spawn(|| {
+                reconcile_step(&mut None, &flights, env, || {
+                    runs.fetch_add(1, Ordering::SeqCst);
+                    Ok(Value::Int(2))
+                })
+            });
+            assert_eq!((a.join().unwrap(), b.join().unwrap()), (None, None));
+        });
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        // another store path is another flight
+        let other = reconcile_step(&mut None, &flights, "/other/anvil.db", || {
+            runs.fetch_add(1, Ordering::SeqCst);
+            Ok(Value::Int(3))
+        });
+        assert_eq!((other, runs.load(Ordering::SeqCst)), (None, 2));
+    }
+
+    #[test]
+    fn error_logged_once_until_it_changes() {
+        let (flights, env) = flights_and_env();
+        let mut last = None;
+        let mut step = |r: Outcome| reconcile_step(&mut last, &flights, env, || r);
+        let down = || Err(anvil_core::ActionError::tool_error("x", "tool down"));
+        let other = || Err(anvil_core::ActionError::tool_error("x", "store busy"));
+        let said = |m: &str| Some(m.to_string());
+        assert_eq!(step(Ok(Value::Int(1))), None);
+        assert_eq!(step(down()), said("tool down"));
+        assert_eq!(step(down()), None);
+        assert_eq!(step(other()), said("store busy"));
+        assert_eq!(step(Ok(Value::Int(1))), None);
+        assert_eq!(step(down()), said("tool down"));
+    }
+
+    #[test]
+    fn start_run_called_once_before_the_first_wake() {
+        let events = std::cell::RefCell::new(Vec::new());
+        let mut wakes = 0;
+        refresh_order(
+            || events.borrow_mut().push("recover"),
+            || events.borrow_mut().push("reconcile"),
+            || {
+                events.borrow_mut().push("wake");
+                wakes += 1;
+                wakes < 3
+            },
+        );
+        assert_eq!(
+            events.into_inner(),
+            ["recover", "reconcile", "wake", "wake", "wake"]
+        );
+    }
+
+    #[test]
+    fn start_and_first_tick_share_the_flight() {
+        let (flights, env) = flights_and_env();
+        let runs = AtomicUsize::new(0);
+        thread::scope(|s| {
+            let start = s.spawn(|| {
+                reconcile_step(&mut None, &flights, env, || {
+                    runs.fetch_add(1, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(300));
+                    Err(anvil_core::ActionError::tool_error("x", "tool down"))
+                })
+            });
+            thread::sleep(Duration::from_millis(100));
+            let tick = s.spawn(|| {
+                reconcile_step(&mut None, &flights, env, || {
+                    runs.fetch_add(1, Ordering::SeqCst);
+                    Ok(Value::Int(9))
+                })
+            });
+            // the tick got the start run's result: its error, logged by its own `last`
+            let said = Some("tool down".to_string());
+            assert_eq!(
+                (start.join().unwrap(), tick.join().unwrap()),
+                (said.clone(), said)
+            );
+        });
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
     }
 }

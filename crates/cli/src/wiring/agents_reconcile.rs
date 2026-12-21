@@ -22,6 +22,7 @@ use super::session::{CAT as SESSION, Rec, lock, recs};
 use super::*;
 
 pub const RECONCILE: &str = "agents.reconcile";
+pub const DECLARE_ENDED: &str = "agents.session.declare-ended";
 
 fn rows(fields: &[&str]) -> Schema {
     Schema::Object(
@@ -34,58 +35,93 @@ fn rows(fields: &[&str]) -> Schema {
 
 pub fn descriptors() -> Vec<ActionDescriptor> {
     let out = |n: &str, d: &str, s: Schema| prop(n, d, true, list(s));
-    vec![mutating(action(
-        RECONCILE,
-        "Retries owed launches, marks dead launches lost, adopts found sessions; reports, never repairs.",
-        vec![
-            word("chantier", "Only this work item.", false),
-            super::scope::project_input(),
-        ],
-        vec![
-            out(
-                "launched",
-                "Sessions started.",
-                rows(&["chantier", "session", "attempt"]),
-            ),
-            out(
-                "refused",
-                "Launches refused.",
-                rows(&["chantier", "attempt", "id", "class"]),
-            ),
-            out(
-                "skipped",
-                "Owed launches not tried: backoff, terminal, tries_exhausted or blocked_by_session.",
-                rows(&["chantier", "why"]),
-            ),
-            out("lost", "Sessions marked lost.", string(None)),
-            out("adopted", "Sessions found by name.", string(None)),
-            out("stopped", "Fenced idle sessions stopped.", string(None)),
-            out(
-                "warnings",
-                "Decision warnings.",
-                rows(&["chantier", "id", "message"]),
-            ),
-            out(
-                "merged_outside",
-                "Work items whose review merged outside.",
-                string(None),
-            ),
-            prop(
-                "observation",
-                "Whether the tool is observed, since when (ms).",
-                true,
-                Schema::Object(vec![
-                    prop("available", "Observed now.", true, Schema::Boolean),
-                    prop(
-                        "since",
-                        "Last good read (ms), absent when available.",
-                        false,
-                        int(),
-                    ),
-                ]),
-            ),
-        ],
-    ))]
+    let declare = ActionDescriptor {
+        pilot_only: true,
+        ..mutating(action(
+            DECLARE_ENDED,
+            "Ends a lost session the pilot has confirmed gone; stops it when the tool still lists it.",
+            vec![
+                word("id", "Session id.", true),
+                prop("confirm", "Must be true.", true, Schema::Boolean),
+            ],
+            vec![
+                word("id", "Session id.", true),
+                word("lifecycle", "ended.", true),
+                word("ended_as", "stopped or not_found.", true),
+                prop(
+                    "stopped",
+                    "The tool was told to stop it.",
+                    true,
+                    Schema::Boolean,
+                ),
+                word(
+                    "found",
+                    "yes, no or unknown (the list was unreadable).",
+                    true,
+                ),
+                word(
+                    "reconcile",
+                    "due when an owed launch waits, else none.",
+                    true,
+                ),
+            ],
+        ))
+    };
+    vec![
+        declare,
+        mutating(action(
+            RECONCILE,
+            "Retries owed launches, marks dead launches lost, adopts found sessions; reports, never repairs.",
+            vec![
+                word("chantier", "Only this work item.", false),
+                super::scope::project_input(),
+            ],
+            vec![
+                out(
+                    "launched",
+                    "Sessions started.",
+                    rows(&["chantier", "session", "attempt"]),
+                ),
+                out(
+                    "refused",
+                    "Launches refused.",
+                    rows(&["chantier", "attempt", "id", "class"]),
+                ),
+                out(
+                    "skipped",
+                    "Owed launches not tried: backoff, terminal, tries_exhausted or blocked_by_session.",
+                    rows(&["chantier", "why"]),
+                ),
+                out("lost", "Sessions marked lost.", string(None)),
+                out("adopted", "Sessions found by name.", string(None)),
+                out("stopped", "Fenced idle sessions stopped.", string(None)),
+                out(
+                    "warnings",
+                    "Decision warnings.",
+                    rows(&["chantier", "id", "message"]),
+                ),
+                out(
+                    "merged_outside",
+                    "Work items whose review merged outside.",
+                    string(None),
+                ),
+                prop(
+                    "observation",
+                    "Whether the tool is observed, since when (ms).",
+                    true,
+                    Schema::Object(vec![
+                        prop("available", "Observed now.", true, Schema::Boolean),
+                        prop(
+                            "since",
+                            "Last good read (ms), absent when available.",
+                            false,
+                            int(),
+                        ),
+                    ]),
+                ),
+            ],
+        )),
+    ]
 }
 
 /// The facts of one run, and what the executor needs per work item: name, repo, owed launch.
@@ -299,6 +335,26 @@ impl<R: anvil_core::Repo> Agents<R> {
             items: info,
             observed: read.is_none(),
         })
+    }
+
+    /// RG-216-19: the pilot declares a lost (or ref-less adopted) session ended.
+    pub(super) async fn declare_ended<S: Store>(
+        &self,
+        _input: &Value,
+        _ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        todo!("ST-216 T-12")
+    }
+
+    /// `StopFenced` (RG-216-21): `true` when the tool was told to stop; `copy_in_use` skips.
+    #[allow(dead_code)] // skeleton: executor of `StopFenced` (ST-216 T-11)
+    async fn stop_fenced<S: Store>(
+        &self,
+        _ctx: &Context<'_, S>,
+        _data: &Path,
+        _id: &str,
+    ) -> Result<bool, ActionError> {
+        todo!("ST-216 T-11")
     }
 
     /// The record `id` as it is now, read under the launch lock by the caller.

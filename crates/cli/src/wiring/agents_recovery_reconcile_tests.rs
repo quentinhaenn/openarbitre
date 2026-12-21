@@ -477,7 +477,11 @@ fn record_between_lease_and_reserve_is_invisible() {
         vec![pair(C, "1")],
         "the item is owed, not the ghost"
     );
-    assert_eq!(launched(&freed), Vec::<(String, String)>::new(), "launched once");
+    assert_eq!(
+        launched(&freed),
+        Vec::<(String, String)>::new(),
+        "launched once"
+    );
     assert_eq!(ids(&f).len(), 1, "no record for the ghost lease");
 }
 
@@ -652,5 +656,9 @@ fn decision_missing_warning_and_store_byte_equal() {
     assert_eq!(snapshot(&f), before);
 }
 
+#[path = "agents_recovery_adopt_tests.rs"]
+mod adopt;
+#[path = "agents_recovery_declare_ended_tests.rs"]
+mod declare_ended;
 #[path = "agents_recovery_reconcile_launch_tests.rs"]
 mod launch;

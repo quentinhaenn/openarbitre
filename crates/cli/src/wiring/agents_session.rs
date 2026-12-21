@@ -1501,6 +1501,16 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(object([("sessions", Value::List(rows.collect()))]))
     }
 
+    /// RG-216-15: a `Lost` (or lease-free `Reserved`) record that acts is adopted, before the fence.
+    #[allow(dead_code)] // skeleton: called first by `submit_by` (ST-216 T-11)
+    pub(super) async fn adopt_if_lost<S: Store>(
+        &self,
+        _ctx: &Context<'_, S>,
+        _rec: &Rec,
+    ) -> Result<Rec, ActionError> {
+        todo!("ST-216 T-11")
+    }
+
     /// RG-ST38a-1.6: the pilot or a session of the same chantier; the copy stays.
     pub(super) async fn session_stop<S: Store>(
         &self,
