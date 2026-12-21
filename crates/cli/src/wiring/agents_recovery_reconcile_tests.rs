@@ -388,6 +388,91 @@ impl Launcher for Hook {
     }
 }
 
+/// The real Claude adapter over a fake `claude` that starts, then writes more than the output
+/// cap; every other call goes to the simulator. Counts the `launch` calls.
+struct OverCap {
+    inner: SimLauncher,
+    real: anvil_agents::adapters::claude_code::ClaudeCode,
+    cwd: PathBuf,
+    calls: Rc<std::cell::Cell<u32>>,
+}
+
+impl Launcher for OverCap {
+    fn capabilities(&self) -> Vec<Capability> {
+        self.inner.capabilities()
+    }
+    fn launch(&self, spec: &LaunchSpec) -> Result<String, LaunchError> {
+        self.calls.set(self.calls.get() + 1);
+        let spec = LaunchSpec {
+            copy: self.cwd.display().to_string(),
+            ..spec.clone()
+        };
+        self.real.launch(&spec)
+    }
+    fn read(&self, t: Duration) -> Result<Vec<Observation>, ReadError> {
+        self.inner.read(t)
+    }
+    fn stop(&self, r: &str) -> Result<(), String> {
+        self.inner.stop(r)
+    }
+    fn resume(&self, r: &str, m: Option<&str>) -> Result<Resumed, LaunchError> {
+        self.inner.resume(r, m)
+    }
+    fn effective_model(&self, t: &str) -> Option<String> {
+        self.inner.effective_model(t)
+    }
+    fn limit_event(&self, t: &str) -> Read<Option<LimitFact>> {
+        self.inner.limit_event(t)
+    }
+}
+
+#[test]
+fn output_over_the_cap_after_the_process_started_is_lost_kept_and_never_relaunched() {
+    use std::os::unix::fs::PermissionsExt;
+    let sim = SimLauncher::new()
+        .without(Capability::UsageReport)
+        .without(Capability::FreshReport);
+    let tmp = std::env::temp_dir().join(format!("an-216-overcap-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let (exe, started) = (tmp.join("claude"), tmp.join("started"));
+    let script = format!(
+        "#!/bin/sh\necho 1 > {}\nhead -c 1048577 /dev/zero | tr '\\0' a\n",
+        started.display()
+    );
+    std::fs::write(&exe, script).unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let calls = Rc::new(std::cell::Cell::new(0));
+    let mut f = world_on(
+        "rr-overcap",
+        OverCap {
+            inner: sim.clone(),
+            real: anvil_agents::adapters::claude_code::ClaudeCode::new(exe.display().to_string()),
+            cwd: tmp.clone(),
+            calls: calls.clone(),
+        },
+    );
+    f.sim = sim;
+
+    let e = launch(&f, 1).expect_err("the tool answered something unreadable");
+    assert!(started.exists(), "the process really started");
+    assert_eq!(e.id(), "session_lost");
+    let id = only(&f);
+    assert_eq!(lifecycle(&f, &id), Lifecycle::Lost);
+    assert_eq!(field(&f, &id, "lost"), "1");
+    assert_eq!(field(&f, &id, "lost_why"), "no_reference");
+    assert!(copies(&f).contains(&field(&f, &id, "copy")), "copy kept");
+    assert_eq!(calls.get(), 1);
+    for by in [By::System, By::Pilot] {
+        let out = reconcile(&f, by);
+        assert_eq!(launched(&out), vec![]);
+        assert_eq!(calls.get(), 1, "never relaunched");
+        assert_eq!(ids(&f), vec![id.clone()]);
+        assert_eq!(lifecycle(&f, &id), Lifecycle::Lost);
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
 /// A second `Agents` on the data directory of `dir`, as another process: a system reconcile.
 /// Returns its report and the number of session records it saw.
 fn sibling_run(dir: &Path) -> (Value, usize) {
