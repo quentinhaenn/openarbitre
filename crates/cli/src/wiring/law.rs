@@ -9,7 +9,7 @@ use anvil_agents::sheet::Sheet;
 use anvil_codegraph::{EXTRACTOR_VERSION, Kind, Project, index_tree};
 use anvil_core::{
     ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, Module, ModuleStore, Output,
-    Problem, Schema, Status, Store, StoreError, Value,
+    Problem, Property, Schema, Status, Store, StoreError, Value,
 };
 use anvil_ctdd::check::{Exploration, Severity, explore};
 use anvil_ctdd::diag::Pos;
@@ -1165,15 +1165,24 @@ fn descriptors() -> Vec<ActionDescriptor> {
                 ),
                 prop(
                     "rows",
-                    "One row per rule: domain, id, verdict, detail, blocking, cases, minimum, tests, words.",
+                    "One row per rule.",
                     true,
-                    list(Schema::Object(vec![])),
+                    list(row_props(vec![prop(
+                        "domain",
+                        "Domain.",
+                        true,
+                        string(None),
+                    )])),
                 ),
                 prop(
                     "revisions",
-                    "One per domain: domain, head, clean, law_hash, spec_hash.",
+                    "The revision each domain was verified at.",
                     true,
-                    list(Schema::Object(vec![])),
+                    list({
+                        let mut v = vec![prop("domain", "Domain.", true, string(None))];
+                        v.extend(revision_props());
+                        Schema::Object(v)
+                    }),
                 ),
             ],
         ),
@@ -1241,22 +1250,12 @@ fn descriptors() -> Vec<ActionDescriptor> {
                         true,
                         string(None),
                     ),
+                    prop("file", "laws/<domain>.law.", true, string(None)),
                     prop(
                         "diagnostics",
                         "Typed diagnostics.",
                         true,
-                        list(Schema::Object(vec![
-                            prop("line", "Line.", true, int()),
-                            prop("col", "Column.", true, int()),
-                            prop("code", "Diagnostic code.", true, string(None)),
-                            prop(
-                                "kind",
-                                "syntax, sort, model_check or resolve.",
-                                true,
-                                string(None),
-                            ),
-                            prop("message", "Message.", true, string(None)),
-                        ])),
+                        list(diag_schema()),
                     ),
                     prop(
                         "revision",
@@ -1281,65 +1280,174 @@ fn descriptors() -> Vec<ActionDescriptor> {
                     ),
                     prop(
                         "verdicts",
-                        "Last verdicts of law.verify.",
+                        "Last verdicts of law.verify, with the revision they were computed at.",
                         true,
-                        list(Schema::Object(vec![
-                            prop("id", "Rule id.", true, string(None)),
-                            prop(
-                                "verdict",
-                                "PASS, FAIL, VACUOUS, MISSING or DRIFT.",
-                                true,
-                                string(None),
-                            ),
-                            prop("detail", "Detail.", true, string(None)),
-                            prop("at", "Unix seconds.", true, int()),
-                            prop(
-                                "head",
-                                "Git head at verify time; empty when none.",
-                                true,
-                                string(None),
-                            ),
-                            prop(
-                                "clean",
-                                "Tree was clean at verify time.",
-                                true,
-                                Schema::Boolean,
-                            ),
-                            prop(
-                                "law_hash",
-                                "sha256 of the law file at verify time.",
-                                true,
-                                string(None),
-                            ),
-                            prop(
-                                "spec_hash",
-                                "sha256 of the spec file at verify time.",
-                                true,
-                                string(None),
-                            ),
-                            prop(
-                                "stale",
-                                "The revision moved since verify.",
-                                true,
-                                Schema::Boolean,
-                            ),
-                            prop(
-                                "stale_reasons",
-                                "Subset of head, law, spec, dirty.",
-                                true,
-                                list(string(None)),
-                            ),
-                            prop("blocking", "The row blocks.", true, Schema::Boolean),
-                            prop(
-                                "words",
-                                "The four words of the guarantee.",
-                                true,
-                                Schema::Object(vec![]),
-                            ),
-                        ])),
+                        list(row_props({
+                            let mut v = revision_props();
+                            v.extend([
+                                prop("at", "Unix seconds.", true, int()),
+                                prop(
+                                    "stale",
+                                    "The revision moved since verify.",
+                                    true,
+                                    Schema::Boolean,
+                                ),
+                                prop(
+                                    "stale_reasons",
+                                    "Subset of head, law, spec, dirty.",
+                                    true,
+                                    list(string(None)),
+                                ),
+                            ]);
+                            v
+                        })),
                     ),
                 ])),
             )],
+        ),
+    ]
+}
+
+fn pos_schema() -> Schema {
+    Schema::Object(vec![
+        prop("line", "Line, 1-based.", true, int()),
+        prop("col", "Column, 1-based, in characters.", true, int()),
+    ])
+}
+
+fn diag_schema() -> Schema {
+    Schema::Object(vec![
+        prop("line", "Line; 0 for a whole-file finding.", true, int()),
+        prop("col", "Column; 0 for a whole-file finding.", true, int()),
+        prop("code", "Diagnostic code.", true, string(None)),
+        prop(
+            "kind",
+            "syntax, sort, model_check or resolve.",
+            true,
+            string(None),
+        ),
+        prop("message", "Message.", true, string(None)),
+        prop("file", "Repository-relative file.", true, string(None)),
+        prop("severity", "error, warning or note.", true, string(None)),
+        prop(
+            "source",
+            "parse, sort, model, resolve, trace, verdict, precheck or lock.",
+            true,
+            string(None),
+        ),
+        prop(
+            "range",
+            "Start and inclusive end; absent for a whole-file finding.",
+            false,
+            Schema::Object(vec![
+                prop("start", "First character.", true, pos_schema()),
+                prop("end", "Last character.", true, pos_schema()),
+            ]),
+        ),
+    ])
+}
+
+fn words_schema() -> Schema {
+    Schema::Object(vec![
+        prop(
+            "test_passed",
+            "passed, failed or not_run.",
+            true,
+            string(None),
+        ),
+        prop(
+            "rule_exercised",
+            "How far the tests exercised the rule.",
+            true,
+            Schema::Object(vec![
+                prop(
+                    "state",
+                    "met, below_minimum or not_measured.",
+                    true,
+                    string(None),
+                ),
+                prop("cases", "Distinct cases reported.", false, int()),
+                prop("minimum", "Distinct cases required.", false, int()),
+                prop(
+                    "examples_unread",
+                    "0-based indexes of the unread examples.",
+                    true,
+                    list(int()),
+                ),
+                prop(
+                    "text",
+                    "The measure in words; empty when not measured.",
+                    true,
+                    string(None),
+                ),
+            ]),
+        ),
+        prop(
+            "model_checked",
+            "Whether the model was explored.",
+            true,
+            Schema::Object(vec![
+                prop("state", "explored or not_explored.", true, string(None)),
+                prop("states", "States reached.", false, int()),
+                prop("bound", "Exploration bound.", false, int()),
+                prop("reason", "Why not explored.", false, string(None)),
+            ]),
+        ),
+        prop("proof", "Always none.", true, string(None)),
+    ])
+}
+
+/// The properties of a verdict row, then `extra`.
+fn row_props(extra: Vec<Property>) -> Schema {
+    let mut v = vec![
+        prop("id", "Rule id.", true, string(None)),
+        prop(
+            "verdict",
+            "PASS, FAIL, VACUOUS, MISSING or DRIFT.",
+            true,
+            string(None),
+        ),
+        prop("detail", "Detail.", true, string(None)),
+        prop("blocking", "The row blocks.", true, Schema::Boolean),
+        prop("cases", "Distinct cases (PASS, VACUOUS).", false, int()),
+        prop(
+            "minimum",
+            "Minimum distinct cases (PASS, VACUOUS).",
+            false,
+            int(),
+        ),
+        prop(
+            "tests",
+            "Checks of the rule whose outcome was found.",
+            false,
+            int(),
+        ),
+        prop(
+            "words",
+            "The four words of the guarantee.",
+            true,
+            words_schema(),
+        ),
+    ];
+    v.extend(extra);
+    Schema::Object(v)
+}
+
+fn revision_props() -> Vec<Property> {
+    vec![
+        prop("head", "Git head; empty when none.", true, string(None)),
+        prop(
+            "clean",
+            "No tracked change, no untracked file under laws/ or a verified package.",
+            true,
+            Schema::Boolean,
+        ),
+        prop("law_hash", "sha256 of the law file.", true, string(None)),
+        prop(
+            "spec_hash",
+            "sha256 of the spec file; empty when none.",
+            true,
+            string(None),
         ),
     ]
 }

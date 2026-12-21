@@ -12,6 +12,8 @@ struct P<'a> {
     t: &'a [Token],
     i: usize,
     soft: Vec<Diagnostic>,
+    /// Every prefix of every path met, first occurrence only (RG-209-19).
+    terms: Vec<TermPos>,
 }
 
 fn is_primitive(k: Kw) -> bool {
@@ -113,10 +115,28 @@ impl P<'_> {
         }
     }
 
+    /// Records the path `p` read from token `first` to the last token consumed.
+    fn note_term(&mut self, first: usize, p: &[String]) {
+        let text = p.join(".");
+        if self.terms.iter().any(|t| t.text == text) {
+            return;
+        }
+        let (a, z) = (&self.t[first], &self.t[self.i - 1]);
+        let width = p.last().map_or(0, |s| s.chars().count() as u32);
+        self.terms.push(TermPos {
+            text,
+            start: (a.line, a.col),
+            end: (z.line, z.col + width - 1),
+        });
+    }
+
     fn path(&mut self) -> R<Path> {
+        let first = self.i;
         let mut p = vec![self.term()?];
+        self.note_term(first, &p);
         while self.eat_op(Op::Dot) {
             p.push(self.term()?);
+            self.note_term(first, &p);
         }
         Ok(p)
     }
@@ -639,8 +659,7 @@ impl P<'_> {
             title,
             line,
             kind,
-            // ponytail: filled by ST-209 T-3b; empty until then
-            terms: Vec::new(),
+            terms: core::mem::take(&mut self.terms),
             end: (0, 0),
         };
         Ok((rule, id_line, id_col))
@@ -652,6 +671,7 @@ fn header(toks: &[Token]) -> R<(String, Rigor, u32)> {
         t: toks,
         i: 0,
         soft: Vec::new(),
+        terms: Vec::new(),
     };
     if toks.is_empty() {
         return Err(Diagnostic::at(
@@ -688,6 +708,12 @@ fn header(toks: &[Token]) -> R<(String, Rigor, u32)> {
     Ok((domain, rigor, bound))
 }
 
+/// Last character of the line of `last`, the block's last token: nothing else can follow it there.
+fn block_end(src: &str, last: &Token) -> (u32, u32) {
+    let line = src.lines().nth(last.line as usize - 1).unwrap_or("");
+    (last.line, line.trim_end().chars().count() as u32)
+}
+
 /// The rules that parsed and every diagnostic, sorted by `(line, col)`; an error skips to the next primitive.
 pub fn parse(src: &str) -> (Law, Vec<Diagnostic>) {
     let (toks, mut diags) = lex(src);
@@ -716,11 +742,13 @@ pub fn parse(src: &str) -> (Law, Vec<Diagnostic>) {
             t: &toks[s..end],
             i: 0,
             soft: Vec::new(),
+            terms: Vec::new(),
         };
         let res = p.rule();
         diags.append(&mut p.soft);
         match res {
-            Ok((rule, id_line, id_col)) => {
+            Ok((mut rule, id_line, id_col)) => {
+                rule.end = block_end(src, &toks[end - 1]);
                 if let Some(first) = first_line.get(&rule.id) {
                     diags.push(Diagnostic::at(
                         Source::Parse,

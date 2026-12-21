@@ -78,9 +78,11 @@
       "started": "2026-12-20T23:44:07Z"
     },
     "T-3b": {
-      "status": "todo",
-      "note": "per-term spans, last-token end, literal hash pins (parser stop) | skeleton: Rule.terms/end empty; tests/spans.rs (pins green by design: parser stop)",
-      "pr": 1
+      "status": "done",
+      "note": "terms and end recorded by the parser, resolve range covers the term, message unresolved name; hash pins green (agents rule hashes, law_hash headers, Atlas REF-01). wrong case: end col one past fails 5 spans tests. missing_message_says_unresolved_name expects link.grace_ends but the first missing is request.at (fake Request has no at): test wrong, reported",
+      "pr": 1,
+      "at": "2026-12-21T00:22:08Z",
+      "started": "2026-12-20T23:45:15Z"
     },
     "T-4": {
       "status": "todo",
