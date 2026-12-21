@@ -483,4 +483,138 @@ mod tests {
         assert!(took < Duration::from_secs(3), "run took {took:?}");
         assert!(gone, "the backgrounded sleep {pid} survived the timeout");
     }
+
+    // ST-215: `run` must not wait for a background process that inherited the child's stdio.
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::mpsc;
+
+    /// A fake `claude` that prints, backgrounds `sleep 30` on its own stdio, then exits 0.
+    /// Drop kills the leftover sleeps (also on panic) and removes the directory.
+    struct Fake {
+        dir: PathBuf,
+        exe: PathBuf,
+    }
+
+    impl Fake {
+        fn new(name: &str) -> Self {
+            let dir = std::env::temp_dir().join(format!("an-st215-{}-{name}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let exe = dir.join("fake-claude");
+            let d = dir.display();
+            let script = format!(
+                "#!/bin/sh\necho out-text\necho err-text >&2\n\
+                 lsof -a -p $$ -d 1 -Fn 2>/dev/null | sed -n 's/^n//p' > {d}/stdout_name\n\
+                 sleep 30 &\necho $! >> {d}/pids\nexit 0\n"
+            );
+            std::fs::write(&exe, script).unwrap();
+            std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+            Fake { dir, exe }
+        }
+
+        fn pids(&self) -> Vec<String> {
+            std::fs::read_to_string(self.dir.join("pids"))
+                .unwrap_or_default()
+                .lines()
+                .map(str::to_string)
+                .collect()
+        }
+    }
+
+    impl Drop for Fake {
+        fn drop(&mut self) {
+            for p in self.pids() {
+                let _ = Command::new("kill").args(["-KILL", &p]).status();
+            }
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    /// `run` on a thread with a 5 s safety net: a blocked `run` fails the test, not the suite.
+    fn run_guarded(exe: &Path) -> Option<Ran> {
+        let (tx, rx) = mpsc::channel();
+        let exe = exe.to_path_buf();
+        std::thread::spawn(move || {
+            let _ = tx.send(run(Command::new(exe), Duration::from_secs(20)));
+        });
+        rx.recv_timeout(Duration::from_secs(5)).ok()
+    }
+
+    fn threads() -> usize {
+        let out = Command::new("ps")
+            .args(["-M", "-p", &std::process::id().to_string()])
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).lines().count() - 1
+    }
+
+    fn leftovers() -> Vec<String> {
+        let prefix = format!("anvil-claude-run-{}", std::process::id());
+        std::fs::read_dir(std::env::temp_dir())
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|n| n.starts_with(&prefix))
+            .collect()
+    }
+
+    #[test]
+    fn a_background_holder_of_the_stdio_does_not_block_run() {
+        let f = Fake::new("holder");
+        let t0 = Instant::now();
+        let ran = run_guarded(&f.exe).expect("run blocked on the inherited stdio (5 s)");
+        assert!(
+            t0.elapsed() < Duration::from_secs(2),
+            "took {:?}",
+            t0.elapsed()
+        );
+        match ran {
+            Ran::Done { ok, stdout, stderr } => {
+                assert!(ok);
+                assert_eq!(stdout, "out-text\n");
+                assert_eq!(stderr, "err-text\n");
+            }
+            _ => panic!("expected Ran::Done"),
+        }
+    }
+
+    #[test]
+    fn the_background_holder_survives_run() {
+        let f = Fake::new("survives");
+        run_guarded(&f.exe).expect("run blocked on the inherited stdio (5 s)");
+        let pids = f.pids();
+        assert_eq!(pids.len(), 1);
+        assert!(
+            alive(&pids[0]),
+            "run killed the daemon-like process {}",
+            pids[0]
+        );
+    }
+
+    #[test]
+    fn twenty_calls_leave_the_thread_count_bounded() {
+        let f = Fake::new("threads");
+        let before = threads();
+        for i in 0..20 {
+            run_guarded(&f.exe).unwrap_or_else(|| panic!("call {i} blocked (5 s)"));
+        }
+        let after = threads();
+        assert!(after <= before + 2, "threads {before} -> {after}");
+    }
+
+    #[test]
+    fn output_goes_through_a_private_temp_dir_removed_after_the_call() {
+        let f = Fake::new("tempdir");
+        run_guarded(&f.exe).expect("run blocked on the inherited stdio (5 s)");
+        let name = std::fs::read_to_string(f.dir.join("stdout_name")).unwrap();
+        let path = Path::new(name.trim());
+        let parent = path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|n| n.to_str());
+        assert!(
+            parent.is_some_and(|p| p.starts_with(&format!("anvil-claude-run-{}", std::process::id()))),
+            "child stdout is {name:?}, not a file in a private anvil-claude-run-<pid>* dir"
+        );
+        assert!(leftovers().is_empty(), "left over: {:?}", leftovers());
+    }
+    // The timeout still kills the whole group: `a_timeout_kills_the_grandchild_too` above.
 }

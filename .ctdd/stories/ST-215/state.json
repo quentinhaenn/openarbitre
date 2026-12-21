@@ -1,0 +1,12 @@
+{
+ "feature": "ST-215 — claude_code::run bounded: child stdio to temp files, no drain threads",
+ "started_at": "2026-12-21T00:00:00+00:00",
+ "cycle": "light",
+ "current_phase": "4_red_tests",
+ "tasks": {
+  "T-1": {"status": "todo", "note": "red tests committed (crates/agents/src/adapters/claude_code.rs, tests module)", "at": "2026-12-21T00:00:00+00:00"},
+  "T-2": {"status": "todo", "note": "temp files + guard in run, remove drain", "at": "2026-12-21T00:00:00+00:00"},
+  "T-3": {"status": "todo", "note": "cap and over-cap outcome", "at": "2026-12-21T00:00:00+00:00"},
+  "T-4": {"status": "todo", "note": "wrong case, fmt, clippy, nextest", "at": "2026-12-21T00:00:00+00:00"}
+ }
+}
