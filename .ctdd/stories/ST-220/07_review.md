@@ -21,3 +21,6 @@ Wrong case tried: `excerptRef` old/new swapped, `live.test.ts` failed, restored.
 Checked live on a scratch store copy (port 8497, stub for prs.* only): #551 complete with six decisions, excerpts and Full diff read; head not in clone gives head_unavailable; no clone gives pr_not_local.
 
 Rebased onto the merged G3 reference (#553): the wiring was re-applied on its components (reader, running head, footer, keys j/k/o, `[` `]`, Escape untouched). Two items its last pass left open are closed here: on phones a live connection hides the status line, so the tab bar and the next-step bar remain (two bars, not three); "1 untouched callers" is pluralized in the UI (`singular` in reportWords.ts, tested), not in the analyzer text. The dock-overflow fix of the earlier pass is no longer needed (the reference's dock is compact).
+
+## Fix: renamed and modified files
+The old side of a block whose file was renamed now reads `old_path` at `comparison.base.resolved` (diff.excerpt, reader, File changes, Full diff); the window is shown under the current path. Test: `live.test.ts` "a renamed and modified file". Wrong case tried: the old-path lookup disabled, the test failed, restored.
