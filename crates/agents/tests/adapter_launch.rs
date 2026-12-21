@@ -114,3 +114,16 @@ fn exit_0_found_by_name_is_ok() {
     );
     assert_eq!(f.adapter().launch(&f.spec()), Ok("ref9".to_string()));
 }
+
+#[test]
+fn output_over_the_cap_after_start_is_unconfirmed_not_other() {
+    let f = Fake::new(
+        "overcap",
+        "head -c 1048577 /dev/zero | tr '\\0' a",
+        "echo '[]'",
+    );
+    match f.adapter().launch(&f.spec()) {
+        Err(LaunchError::Unconfirmed(why)) => assert!(why.contains("1048577"), "{why}"),
+        other => panic!("expected Unconfirmed, got {other:?}"),
+    }
+}
