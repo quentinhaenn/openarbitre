@@ -230,19 +230,20 @@ function Leaf({ fx, m }: { fx: Fixture; m: Model }) {
   )
 }
 
-function DockRow({ fx, d, m, solo }: { fx: Fixture; d: DecView; m: Model; solo: boolean }) {
+function DockRow({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
   useProofs()
   const open = proofs.count(fx.id, d.id, d.evidence)
   const g = gate(open, d.evidence.length)
-  const state = `${d.evidence.length ? `Evidence ${open} of ${d.evidence.length} open` : 'No evidence to open'}${g.opened ? '' : ' · Accept / Refuse wait'}`
+  const state = `${d.evidence.length ? `Evidence ${open} of ${d.evidence.length} open` : 'No evidence to open'}${g.opened ? '' : ' · Accept and Refuse wait for it'}`
   return (
-    <div className={`vd${solo ? '' : ' multi'}`}>
-      <span className="vt" title={d.headline}>Decision {d.index} of {d.of} · {d.headline}</span>
-      <span className={`gate${g.opened ? ' ok' : ''}`}>{state}</span>
+    <div className="vd">
+      <span className="vcell">
+        <button type="button" className="vt" title={`${d.headline} (go to decision ${d.index})`} onClick={() => focusDec(d.id)}>Decision {d.index} of {d.of} · {d.headline}</button>
+        <span className={`gate${g.opened ? ' ok' : ''}`}>{state}</span>
+      </span>
       <span className="vrow">
-        {solo
-          ? m.verdicts.filter((v) => v.id !== 'ask').map((v) => <button key={v.id} type="button" disabled title={v.reason} className={`btn${v.id === 'accept' ? ' primary' : ''}`}>{v.label}</button>)
-          : <button type="button" className="btn" onClick={() => focusDec(d.id)}>Go to decision {d.index}</button>}
+        {m.verdicts.map((v) => <button key={v.id} type="button" disabled title={v.reason} className={`btn vbtn${v.id === 'accept' ? ' primary' : ''}`}>{v.label}</button>)}
+        <button type="button" className="btn go" onClick={() => focusDec(d.id)}>Go to decision {d.index}</button>
       </span>
     </div>
   )
@@ -265,7 +266,7 @@ function Folio({ fx }: { fx: Fixture }) {
       <div className="dock">
         {n > 0 && (
           <div className="leaf vbar" role="group" aria-label="Verdict, not wired">
-            {m.decisions!.map((d) => <DockRow key={d.id} fx={fx} d={d} m={m} solo={n === 1} />)}
+            {m.decisions!.map((d) => <DockRow key={d.id} fx={fx} d={d} m={m} />)}
             {n === 1 && <p className="hintl vhint">Not wired: a fixture serves no allowed_actions. The consequence of each verdict is written under its evidence.</p>}
           </div>
         )}

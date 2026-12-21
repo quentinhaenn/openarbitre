@@ -127,8 +127,11 @@
   & .gate.ok { border-left-color: var(--border-strong); background: none }
   & .vcons { grid-template-columns: 212px minmax(0, 1fr); align-items: center; gap: 4px 16px; padding: 8px 0 }
   & .vcons .btn { justify-content: center; width: 100% }
-  & .vd.multi { grid-template-columns: minmax(0, 1fr) auto auto; gap: 0 18px } & .vd.multi .vt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis } & .vd.multi .gate { grid-column: auto; white-space: nowrap }
-  & .vd .gate { grid-column: 1 / -1; margin: 0; padding: 0; border: 0; background: none; font: 13px/1.35 var(--ui); color: var(--text-secondary) }
+  & .vcell { display: grid; min-width: 0; gap: 1px }
+  & .vd .vt { min-width: 0; padding: 0; border: 0; background: none; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text) } & .vd .vt:hover { text-decoration: underline }
+  & .vd .go { display: none } & .vd .vrow { flex-wrap: nowrap }
+  @container (max-width: 720px) { & .vd .vbtn { display: none } & .vd .go { display: inline-flex } }
+  & .vd .gate { margin: 0; padding: 0; border: 0; background: none; font: 13px/1.35 var(--ui); color: var(--text-secondary) }
   & .fold { margin: 26px 0 0; border-top: 1px solid var(--rule) } & .fold + .fold { margin-top: 0 }
   & .fold > summary { display: flex; gap: 14px; align-items: baseline; padding: 10px 0; cursor: pointer; list-style: none }
   & .fold > summary::-webkit-details-marker { display: none }
@@ -181,7 +184,7 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
   [data-g3] .ba { grid-template-columns: 1fr } [data-g3] .ev > button.evb { grid-template-columns: 1fr }
   [data-g3] .ins { position: fixed; z-index: 40; inset: 0; width: auto; border-left: 0 }
   [data-g3] .vcons { grid-template-columns: 1fr } [data-g3] .ev { grid-template-columns: 1fr } [data-g3] .ev > .insb { justify-self: start; margin: 4px 0 0 }
-  [data-g3] .vbar { padding: 8px 12px } [data-g3] .mline { padding: 6px 12px } [data-g3] .vd { grid-template-columns: 1fr } [data-g3] .vd.multi { grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px } [data-g3] .vd.multi .vt { grid-column: 1 } [data-g3] .vd.multi .vrow { grid-column: 2; grid-row: 1 / span 2 } [data-g3] .vd.multi .gate { grid-column: 1; white-space: normal } [data-g3] .vhint, [data-g3] .mline .dt:last-child { display: none }
+  [data-g3] .vbar { padding: 8px 12px } [data-g3] .mline { padding: 6px 12px } [data-g3] .vd { grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px } [data-g3] .vd .vbtn { display: none } [data-g3] .vd .go { display: inline-flex } [data-g3] .vhint, [data-g3] .mline .dt:last-child { display: none }
 }
 
 /* G3 lintel (shell): brand plate, places as Cinzel tabs and the top bar share one 48 px row; the rest stacks below. */
