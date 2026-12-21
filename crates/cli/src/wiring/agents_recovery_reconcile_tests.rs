@@ -473,10 +473,11 @@ fn record_between_lease_and_reserve_is_invisible() {
     }
     assert!(path.exists(), "the file is left");
     assert_eq!(
-        launched(&freed),
+        launched(&held),
         vec![pair(C, "1")],
         "the item is owed, not the ghost"
     );
+    assert_eq!(launched(&freed), Vec::<(String, String)>::new(), "launched once");
     assert_eq!(ids(&f).len(), 1, "no record for the ghost lease");
 }
 
