@@ -72,7 +72,7 @@ Each is a unit test (`node --test`) unless marked *render* (scripted headless Ch
 
 ## Decisions of the pilot, 2026-12-21
 
-- **Full scope validated:** 61 agent-sessions for both stories (ST-205 46 + ST-213 15) and a reserve of 3 (64), none of the reductions of `session_breakdown.md` taken.
+- **Full scope validated:** 61 agent-sessions for both stories (ST-205 46 + ST-213 15) and 1 reserve session (envelope 62), none of the reductions of `session_breakdown.md` taken.
 - **Phase 8 review is mandatory** on every PR (`AGENTS.md` prevails over the 2026-12-08 memory note): the reduction row that dropped it is refused.
 - **The draft owner is above the route switch** (`LawStoreProvider` in `App.tsx`, T-14b); text, selection and undo history survive Laws to Knowledge round trips; a reload loses selection, scroll and undo history (accepted limit, LW-99). The pilot's functional review after PR 3 includes this round trip (read side: selection and scroll; draft and undo are shown with PR 4's evidence).
 

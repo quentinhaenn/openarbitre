@@ -1,6 +1,6 @@
-# ST-205 + ST-213: where the 61 sessions (64 with the reserve) go, and what each reduction really saves
+# ST-205 + ST-213: where the 61 sessions (62 with the reserve) go, and what each reduction really saves
 
-**Update 2026-12-21 (pilot decision).** Full scope validated: no reduction below is taken. The draft owner moves above the route switch (new task T-14b, 2 sessions, PR 3), which re-totals ST-205 to 46 and both stories to 61 (64 with ST-213's reserve of 3). Phase 8 review is mandatory (R6 refused). The tables below are corrected to these figures; reductions are kept as a record of what was refused.
+**Update 2026-12-21 (pilot decision).** Full scope validated: no reduction below is taken. The draft owner moves above the route switch (new task T-14b, 2 sessions, PR 3), which re-totals ST-205 to 46 and both stories to 61 (62 with the 1 remaining reserve session: the 2 sessions of T-14b come out of 2 of the 3 reserve sessions, envelope 62). Phase 8 review is mandatory (R6 refused). The tables below are corrected to these figures; reductions are kept as a record of what was refused.
 
 Read-only analysis of `ST-205/04_plan.md` (PR #526) and `ST-213/04_plan.md` (PR #531), their specs and archi. No code run. For the pilot, before any cut is proposed. Nothing here recommends a cut.
 
@@ -13,10 +13,10 @@ Legend: **V** = verified in the plans or code (file and line named); **A** = ass
 | ST-205: PR F 4 + PR 1 11 + PR 2 8 + PR 3 12 (10 + T-14b 2) + PR 4 11 | 46 | V: task sizes re-added, they match the plan |
 | ST-213: PR 1 7 (T-1 S, T-2 M, T-3 M, T-4 M) + PR 2 8 (T-5..T-8, four M) | 15 | V: task sizes re-added, they match |
 | Sum | **61** | V (59 before T-14b) |
-| ST-213 rework reserve (Q-7, Q-8, Q-9) | +3 | V (`ST-213/04_plan.md` "up to 18") |
-| Sum with reserve | **64** | V (61 + 3; 62 before T-14b) |
+| Rework reserve left (Q-7, Q-8, Q-9; 3 initial, 2 consumed by T-14b) | +1 | V (`ST-213/04_plan.md` "up to 16") |
+| Envelope with reserve | **62** | V (61 + 1; was 59 + 3 = 62 before T-14b, same envelope) |
 
-The old "~60" was 59 (no reserve) to 62 (full reserve); with T-14b it is **61 to 64**. No arithmetic error in either plan's task sizes. Found and **fixed 2026-12-21**:
+The old "~60" was 59 (no reserve) to 62 (full reserve); with T-14b it is **61 to 62** (the envelope did not grow). No arithmetic error in either plan's task sizes. Found and **fixed 2026-12-21**:
 
 1. **ST-205 plan, "it was 46 with PR 5 and PR 6"**: PR 5 (1) + PR 6 (2) = 3, so the figure was 47, not 46. The clause is removed from the plan; the plan now says 46 for PR F and PR 1 to PR 4 (a coincidence of numbers: 44 + T-14b's 2).
 2. **What the 46 and 15 leave out** (V): specs, plan and devil's-advocate phases are already written and are not in the totals (column S below is 0 by construction). **ST-213's own independent DA pass** ("follows this plan") is in neither total. The pilot's own time is not in sessions (about half a day for ST-213, plus the T-16b review, and the answers to L-5, L-6, L-21, L-8, L-11, Q-7..Q-9).
@@ -59,7 +59,7 @@ Kinds: **S** specs and plan; **K** skeleton and red tests (story session); **C**
 | S1 demonstration with the pilot, close-out | T-8 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
 | **Total ST-213** | | **0** | **4** | **4** | **2** | **1** | **4** | **15** |
 
-### Both stories (61, reserve +3 not allocated: 64)
+### Both stories (61, reserve +1 not allocated: 62)
 
 | | S | K | C | V | P | W | Total |
 |---|---|---|---|---|---|---|---|
@@ -92,7 +92,7 @@ Reconciliation (V): K = T-26 1 + T-2 2 + T-3 2 + T-7 2 + T-8 1 + T-12 2 + T-13 1
 | R15 | ST-213: defer Save wiring (keep check wiring; Save stays on the fixture port, RC-L12's cut line: "saving arrives with A's S-A5 PR 2") | 7 (T-5..T-7 6 and T-8 down to 1) | 3 | 2.33 | the real `law.save`: no commit from the UI; S1 step 7 and V2, V3, V13, V14 unproven | RC-L12 (V: the breakdown's own cut line), AC-11 (stop 3) | high, but the pilot-write surface is never exposed | no data to recommend |
 | R16 | Defer the whole edit side: no PR 2, no PR 4, no ST-213 (read-only `<pre>` source in layer 4, no draft) | about 25 in ST-205 (PR 2 8, PR 4 11, T-1 1, pure draft, check, save about 3.5, T-15 1, T-12 editor rules 1) and about 12 in ST-213 (check wiring reduced to status v2 reading, about 3, stays) | 4 | 9.25 | editing, check, save, drafts: the story's purpose (AC-3 and the pilot-write surface) | scope of the whole story (stop 3) | the work in progress to protect disappears (see 3) | no data to recommend |
 
-Not worth listing as savings (A): locked-domain warning about 0.25 inside the draft row; a11y has no task; the byte budget is a validated amendment condition (135 000 bytes), not a free cut; dropping the rework reserve (3) is accepting risk, not a saving.
+Not worth listing as savings (A): locked-domain warning about 0.25 inside the draft row; a11y has no task; the byte budget is a validated amendment condition (135 000 bytes), not a free cut; dropping the rework reserve (1) is accepting risk, not a saving.
 
 ## 3. Keeping Laws <-> Knowledge navigation without losing work in progress
 
