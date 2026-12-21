@@ -1,0 +1,1 @@
+{"type":"object","additionalProperties":false,"required":["summary","consequences","uncertainties"],"properties":{"summary":{"type":"array","maxItems":3,"items":{"type":"string","maxLength":400}},"consequences":{"type":"array","maxItems":12,"items":{"type":"string","maxLength":400}},"uncertainties":{"type":"array","maxItems":8,"items":{"type":"string","maxLength":400}}}}
