@@ -1,0 +1,271 @@
+//! ST-206 PR 2, row 10 (pilot option C, RG-49): a partial clone is refused with `partial_clone_unsupported`
+//! at `repo.files`, `repo.file`, `diff.excerpt` (through `read_file`) and the comparison, each of the four
+//! signals alone, before anything is read or fetched.
+
+use std::ffi::OsString;
+use std::fs;
+use std::os::unix::ffi::OsStringExt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use anvil_diff::blocks::{SegError, canon_diff, section_count};
+use anvil_diff::comparison::{Outcome, build};
+use anvil_diff::reads::{ReadError, list_under, read_file};
+
+fn tmp(tag: &str) -> PathBuf {
+    static N: AtomicU32 = AtomicU32::new(0);
+    let p = std::env::temp_dir().join(format!(
+        "anvil-st206-pc-{}-{}-{tag}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let _ = fs::remove_dir_all(&p);
+    fs::create_dir_all(&p).unwrap();
+    p.canonicalize().unwrap()
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    static HOME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    let home = HOME.get_or_init(|| tmp("home"));
+    let out = Command::new("git")
+        .current_dir(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(["-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"])
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("HOME", home)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim_end().to_string()
+}
+
+struct Fx {
+    origin: PathBuf,
+    base: String,
+    head: String,
+}
+
+/// An origin with two commits changing `t.txt`, filters allowed.
+fn origin(tag: &str) -> Fx {
+    let d = tmp(tag);
+    git(&d, &["init", "-q", "-b", "main"]);
+    git(&d, &["config", "uploadpack.allowFilter", "true"]);
+    git(&d, &["config", "uploadpack.allowAnySHA1InWant", "true"]);
+    fs::write(d.join("t.txt"), "one\n").unwrap();
+    git(&d, &["add", "-A"]);
+    git(&d, &["commit", "-q", "-m", "a"]);
+    let base = git(&d, &["rev-parse", "HEAD"]);
+    fs::write(d.join("t.txt"), "two\n").unwrap();
+    git(&d, &["add", "-A"]);
+    git(&d, &["commit", "-q", "-m", "b"]);
+    let head = git(&d, &["rev-parse", "HEAD"]);
+    Fx {
+        origin: d,
+        base,
+        head,
+    }
+}
+
+fn url(f: &Fx) -> String {
+    format!("file://{}", f.origin.display())
+}
+
+/// A complete (not partial) clone of the origin.
+fn normal_clone(f: &Fx, tag: &str) -> PathBuf {
+    let c = tmp(tag);
+    git(&c, &["clone", "-q", &url(f), "."]);
+    c
+}
+
+/// A real partial clone: no blob is local.
+fn partial_clone(f: &Fx, tag: &str) -> PathBuf {
+    let c = tmp(tag);
+    git(
+        &c,
+        &["clone", "-q", "--no-checkout", "--filter=blob:none", &url(f), "."],
+    );
+    c
+}
+
+/// Every entry point refuses with the one id.
+fn assert_refused_everywhere(root: &Path, f: &Fx) {
+    let refused = ReadError::PartialCloneUnsupported;
+    assert_eq!(refused.id(), "partial_clone_unsupported");
+    assert_eq!(list_under(root, &f.head, "").unwrap_err(), refused);
+    assert_eq!(read_file(root, &f.head, "t.txt").unwrap_err(), refused);
+    let seg = SegError::PartialCloneUnsupported;
+    assert_eq!(seg.id(), "partial_clone_unsupported");
+    assert_eq!(canon_diff(root, &f.base, &f.head).unwrap_err(), seg);
+    assert_eq!(section_count(root, &f.base, &f.head).unwrap_err(), seg);
+    assert_eq!(build(root, &f.base, &f.head, &[]).unwrap_err(), seg);
+}
+
+/// Every entry point answers.
+fn assert_served_everywhere(root: &Path, f: &Fx) {
+    assert_eq!(list_under(root, &f.head, "").unwrap().files, ["t.txt"]);
+    assert_eq!(read_file(root, &f.head, "t.txt").unwrap().size, 4);
+    assert!(canon_diff(root, &f.base, &f.head).is_ok());
+    assert!(matches!(
+        build(root, &f.base, &f.head, &[]),
+        Ok(Outcome::Built(_))
+    ));
+}
+
+#[test]
+fn st206_a_normal_clone_is_served() {
+    let f = origin("n-origin");
+    assert_served_everywhere(&normal_clone(&f, "n-clone"), &f);
+}
+
+#[test]
+fn st206_a_linked_worktree_of_a_normal_clone_is_served() {
+    let f = origin("w-origin");
+    let c = normal_clone(&f, "w-clone");
+    let w = tmp("w-tree").join("wt");
+    git(&c, &["worktree", "add", "-q", "-b", "w", w.to_str().unwrap()]);
+    assert_served_everywhere(&w, &f);
+}
+
+#[test]
+fn st206_signal_a_extensions_partial_clone_alone_refuses() {
+    let f = origin("a-origin");
+    let c = normal_clone(&f, "a-clone");
+    git(&c, &["config", "extensions.partialClone", "origin"]);
+    assert_refused_everywhere(&c, &f);
+}
+
+#[test]
+fn st206_signal_b_a_remote_promisor_true_alone_refuses() {
+    let f = origin("b-origin");
+    let c = normal_clone(&f, "b-clone");
+    git(&c, &["config", "remote.origin.promisor", "true"]);
+    assert_refused_everywhere(&c, &f);
+}
+
+#[test]
+fn st206_signal_c_a_remote_partial_clone_filter_alone_refuses() {
+    let f = origin("c-origin");
+    let c = normal_clone(&f, "c-clone");
+    git(&c, &["config", "remote.origin.partialclonefilter", "blob:none"]);
+    assert_refused_everywhere(&c, &f);
+}
+
+#[test]
+fn st206_signal_d_a_promisor_pack_file_alone_refuses() {
+    let f = origin("d-origin");
+    let c = normal_clone(&f, "d-clone");
+    fs::write(c.join(".git/objects/pack/pack-abc.promisor"), "").unwrap();
+    assert_refused_everywhere(&c, &f);
+}
+
+#[test]
+fn st206_signal_d_a_non_utf8_promisor_name_refuses_and_a_near_miss_does_not() {
+    let f = origin("d2-origin");
+    let c = normal_clone(&f, "d2-clone");
+    let pack = c.join(".git/objects/pack");
+    for near in ["pack-x.promisor.bak", "pack-x.promisors", "promisor", "x.promiso"] {
+        fs::write(pack.join(near), "").unwrap();
+    }
+    assert_served_everywhere(&c, &f);
+    let raw = [b"pack-".as_slice(), &[0xff], b".promisor"].concat();
+    fs::write(pack.join(OsString::from_vec(raw)), "").unwrap();
+    assert_refused_everywhere(&c, &f);
+}
+
+#[test]
+fn st206_signal_d_is_read_from_the_common_dir_of_a_linked_worktree() {
+    let f = origin("d3-origin");
+    let c = normal_clone(&f, "d3-clone");
+    let w = tmp("d3-tree").join("wt");
+    git(&c, &["worktree", "add", "-q", "-b", "w", w.to_str().unwrap()]);
+    fs::write(c.join(".git/objects/pack/pack-abc.promisor"), "").unwrap();
+    assert_refused_everywhere(&w, &f);
+}
+
+#[test]
+fn st206_a_promisor_false_and_no_filter_is_not_a_signal() {
+    let f = origin("f-origin");
+    let c = normal_clone(&f, "f-clone");
+    git(&c, &["config", "remote.origin.promisor", "false"]);
+    assert_served_everywhere(&c, &f);
+}
+
+#[test]
+fn st206_the_signals_are_read_from_a_second_remote_too() {
+    let f = origin("r-origin");
+    let c = normal_clone(&f, "r-clone");
+    git(&c, &["config", "remote.up.stream.promisor", "true"]);
+    assert_refused_everywhere(&c, &f);
+}
+
+fn counts(dir: &Path) -> String {
+    git(dir, &["count-objects", "-v"])
+}
+
+#[test]
+fn st206_a_real_partial_clone_is_refused_and_nothing_is_fetched() {
+    let f = origin("p-origin");
+    let c = partial_clone(&f, "p-clone");
+    let (o, k) = (counts(&f.origin), counts(&c));
+    assert_refused_everywhere(&c, &f);
+    assert_eq!((counts(&f.origin), counts(&c)), (o, k), "a fetch ran");
+}
+
+#[test]
+fn st206_a_partial_clone_with_every_blob_local_is_still_refused() {
+    let f = origin("l-origin");
+    let c = tmp("l-clone");
+    // the default checkout fetches the blobs of HEAD: both reads are local afterwards
+    git(&c, &["clone", "-q", "--filter=blob:none", &url(&f), "."]);
+    assert_eq!(
+        read_file(&c, &f.head, "t.txt").unwrap_err(),
+        ReadError::PartialCloneUnsupported
+    );
+}
+
+#[test]
+fn st206_a_linked_worktree_of_a_partial_clone_is_refused() {
+    let f = origin("lw-origin");
+    let c = partial_clone(&f, "lw-clone");
+    let w = tmp("lw-tree").join("wt");
+    git(
+        &c,
+        &["worktree", "add", "-q", "--no-checkout", "-b", "w", w.to_str().unwrap()],
+    );
+    assert_refused_everywhere(&w, &f);
+}
+
+#[test]
+fn st206_a_malformed_revision_is_invalid_rev_before_the_partial_clone_guard() {
+    let f = origin("o-origin");
+    let c = partial_clone(&f, "o-clone");
+    assert_eq!(
+        read_file(&c, "HEAD", "t.txt").unwrap_err(),
+        ReadError::InvalidRev
+    );
+    assert_eq!(
+        list_under(&c, "main", "").unwrap_err(),
+        ReadError::InvalidRev
+    );
+    assert_eq!(
+        build(&c, "main", &f.head, &[]).unwrap_err(),
+        SegError::InvalidRev
+    );
+}
+
+#[test]
+fn st206_a_malformed_path_is_path_absent_before_the_guard() {
+    let f = origin("q-origin");
+    let c = partial_clone(&f, "q-clone");
+    assert_eq!(
+        read_file(&c, &f.head, "../x").unwrap_err(),
+        ReadError::PathAbsent
+    );
+}

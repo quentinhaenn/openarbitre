@@ -377,6 +377,12 @@ fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, Read
     ))
 }
 
+/// Refuses a partial clone: `extensions.partialClone`, a `remote.*.promisor` true, any `remote.*.partialclonefilter`,
+/// or a `.promisor` file in the common dir's `objects/pack` (RG-49). Skeleton: not written yet.
+pub fn partial_clone_guard(_root: &Path) -> Result<(), ReadError> {
+    Ok(())
+}
+
 /// RG-1: 40 lowercase hex or a full `refs/{heads,remotes,tags}/` name; nothing else.
 pub fn rev_safe(rev: &str) -> Result<(), ReadError> {
     let hex = rev.len() == 40 && rev.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));

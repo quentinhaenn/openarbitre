@@ -297,3 +297,22 @@ fn st206_a_full_ref_is_resolved_and_the_answer_echoes_the_commit() {
     assert_eq!(d["ref"], tip);
     assert_eq!(d["lines"][0]["text"], "top1");
 }
+
+#[test]
+fn st206_a_partial_clone_is_refused_with_its_own_id_on_every_surface() {
+    let (env, repo) = stage("ex-partial", |home| {
+        let d = home.join("r");
+        std::fs::create_dir_all(&d).unwrap();
+        forked(&d);
+        // a complete clone carrying one signal: only the guard can refuse it
+        let c = home.join("c");
+        git(home, &["clone", "-q", d.to_str().unwrap(), c.to_str().unwrap()]);
+        git(&c, &["config", "remote.origin.partialclonefilter", "blob:none"]);
+        c
+    });
+    let tip = git(&repo, &["rev-parse", "HEAD"]);
+    for s in all().into_iter().filter(|s| s.name() != "gui") {
+        let c = s.call(&env, "diff.excerpt", &excerpt(&repo, &tip, "x.rs", "new", (1, 1), 0));
+        assert_eq!(failure(&c.doc).2, "partial_clone_unsupported", "{}", s.name());
+    }
+}

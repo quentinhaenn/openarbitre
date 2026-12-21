@@ -73,6 +73,8 @@ pub enum SegError {
     TooLarge,
     /// A revision that is not 40 lowercase hex (RG-29).
     InvalidRev,
+    /// A partial clone: refused before any diff (RG-49).
+    PartialCloneUnsupported,
 }
 
 impl SegError {
@@ -85,6 +87,7 @@ impl SegError {
             Self::TooManyFragments => "too_many_fragments",
             Self::TooLarge => "comparison_too_large",
             Self::InvalidRev => "invalid_rev",
+            Self::PartialCloneUnsupported => "partial_clone_unsupported",
         }
     }
 }

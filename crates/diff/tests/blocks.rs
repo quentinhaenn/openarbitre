@@ -429,9 +429,10 @@ fn partial_clone_scenario() {
     );
     let counts = |d: &Path| git(d, &["count-objects", "-v"]);
     let (o_before, c_before) = (counts(&origin), counts(&clone));
-    assert!(
-        canon_diff(&clone, &base, &head).is_err(),
-        "the diff needs blobs that are not local"
+    assert_eq!(
+        canon_diff(&clone, &base, &head),
+        Err(SegError::PartialCloneUnsupported),
+        "row 10: a partial clone is refused before any diff"
     );
     assert_eq!(
         (counts(&origin), counts(&clone)),
@@ -453,7 +454,7 @@ fn hostile_partial_clone_no_fetch() {
 }
 
 #[test]
-fn partial_clone_objects_local_ok() {
+fn partial_clone_with_objects_local_is_still_refused() {
     let origin = init("pc2-origin");
     cfg(&origin, "uploadpack.allowFilter", "true");
     put(&origin, "t.txt", b"one\n");
@@ -494,7 +495,11 @@ fn partial_clone_objects_local_ok() {
             ],
         );
     }
-    assert!(text(&diff(&clone, &base, &head)).contains("@@ -1 +1 @@"));
+    assert_eq!(
+        canon_diff(&clone, &base, &head),
+        Err(SegError::PartialCloneUnsupported),
+        "row 10: every blob local, still a partial clone"
+    );
 }
 
 #[test]
