@@ -4,7 +4,8 @@
 use std::path::Path;
 
 use anvil_core::{
-    ActionDescriptor, ActionError, Change, ModuleStore, Output, Schema, Store, Value, decode,
+    ActionDescriptor, ActionError, Change, ModuleStore, Output, Schema, Store, StoreError, Value,
+    decode,
 };
 use anvil_diff::account::{self, PrContext};
 use anvil_diff::comparison::{self, Outcome, Versions, key};
@@ -130,6 +131,42 @@ pub(super) fn excerpt(input: &Value) -> Result<Output, ActionError> {
     ]))
 }
 
+/// The `body` writes of the comparison record in stamp order, those after the last Delete. The store has no
+/// conditional write, so concurrent writers of one key can leave several; the first is the one that counts.
+/// (`writes_of` sorts a Delete before every field write, so the cut is by stamp.)
+pub(super) async fn bodies<S: Store>(
+    view: &ModuleStore<'_, S>,
+    key: &str,
+) -> Result<Vec<Vec<u8>>, StoreError> {
+    let writes = view.writes_of(COMPARISON, key).await?;
+    let cut = writes
+        .iter()
+        .filter(|w| matches!(w.change, Change::Delete))
+        .map(|w| w.stamp)
+        .max();
+    Ok(writes
+        .into_iter()
+        .filter(|w| cut.is_none_or(|d| w.stamp > d))
+        .filter_map(|w| match w.change {
+            Change::Field { name, value } if name.0 == "body" => Some(value.0),
+            _ => None,
+        })
+        .collect())
+}
+
+/// The earliest body of the record: what every reader serves, never the record's current value (which a
+/// concurrent writer, or a process killed before its restore, can leave on another body).
+pub(super) async fn earliest_body<S: Store>(
+    view: &ModuleStore<'_, S>,
+    key: &str,
+) -> Result<Option<String>, StoreError> {
+    let all = bodies(view, key).await?;
+    Ok(all
+        .into_iter()
+        .next()
+        .and_then(|b| String::from_utf8(b).ok()))
+}
+
 /// Writes the comparison under its key unless it exists; `true` when written (RG-ST206-27).
 /// A different body under the key, before or after the write, is the tool error `comparison_conflict`.
 pub(super) async fn store_comparison<S: Store>(
@@ -137,10 +174,6 @@ pub(super) async fn store_comparison<S: Store>(
     c: &Comparison,
 ) -> Result<bool, ActionError> {
     let body = anvil_diff::comparison::encode(c);
-    let read = || async {
-        let st = present(view.state(COMPARISON, &c.key).await.map_err(map_store)?);
-        Ok::<_, ActionError>(st.and_then(|s| s.text("body")))
-    };
     let conflict = || {
         ActionError::tool_error(
             "comparison_conflict",
@@ -150,7 +183,7 @@ pub(super) async fn store_comparison<S: Store>(
             ),
         )
     };
-    match read().await? {
+    match earliest_body(view, &c.key).await.map_err(map_store)? {
         Some(old) if old == body => return Ok(false),
         Some(_) => return Err(conflict()),
         None => {}
@@ -159,28 +192,17 @@ pub(super) async fn store_comparison<S: Store>(
     view.apply(&[(COMPARISON.into(), c.key.clone(), change)])
         .await
         .map_err(map_apply)?;
-    // No conditional write exists: another body in the record's log means a writer raced us. Every writer puts
-    // back the earliest body (after the last delete), so they converge on it and nothing first-written is replaced.
-    let writes = view
-        .writes_of(COMPARISON, &c.key)
-        .await
-        .map_err(map_store)?;
-    let (mut first, mut raced) = (None::<Vec<u8>>, false);
-    for w in &writes {
-        match &w.change {
-            Change::Field { name, value } if name.0 == "body" => {
-                raced |= value.0 != body.as_bytes();
-                first.get_or_insert_with(|| value.0.clone());
-            }
-            Change::Delete => (first, raced) = (None, false),
-            Change::Field { .. } => {}
-        }
-    }
-    if !raced {
+    // No conditional write exists: another body in the log means a writer raced us. Readers serve the earliest
+    // body only (`earliest_body`), so the record is safe before this point; putting the earliest body back
+    // only makes the current value agree with it.
+    let all = bodies(view, &c.key).await.map_err(map_store)?;
+    if all.iter().all(|b| b == body.as_bytes()) {
         return Ok(true);
     }
-    let first = first.unwrap_or_default();
-    if read().await?.map(String::into_bytes).as_ref() != Some(&first) {
+    let first = all.into_iter().next().unwrap_or_default();
+    let current = view.state(COMPARISON, &c.key).await.map_err(map_store)?;
+    let current = present(current).and_then(|s| s.text("body"));
+    if current.map(String::into_bytes).as_ref() != Some(&first) {
         let back = Change::field("body", &first);
         view.apply(&[(COMPARISON.into(), c.key.clone(), back)])
             .await
@@ -189,13 +211,12 @@ pub(super) async fn store_comparison<S: Store>(
     Err(conflict())
 }
 
-/// The stored comparison under `key`, if present and readable.
+/// The stored comparison under `key`, if present and readable; always its earliest body.
 pub(super) async fn stored_comparison<S: Store>(
     view: &ModuleStore<'_, S>,
     key: &str,
 ) -> Result<Option<Comparison>, ActionError> {
-    let st = present(view.state(COMPARISON, key).await.map_err(map_store)?);
-    let body = st.and_then(|s| s.text("body"));
+    let body = earliest_body(view, key).await.map_err(map_store)?;
     Ok(body
         .filter(|b| !comparison_unreadable(key, Some(b)))
         .and_then(|b| decode_comparison(&b)))
