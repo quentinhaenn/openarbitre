@@ -126,12 +126,30 @@ enum Outcome {
 
 /// One printed line per step: `step N: PASSED`, `step N: SKIPPED (reason)` or `step N: STOPPED (why)`.
 fn report_line(step: u8, o: &Outcome) -> String {
-    todo!("{step} {o:?}")
+    match o {
+        Outcome::Passed => format!("step {step}: PASSED"),
+        Outcome::Skipped(r) => format!("step {step}: SKIPPED ({r})"),
+        Outcome::Stopped(w) => format!("step {step}: STOPPED ({w})"),
+    }
 }
 
 /// `passed A, skipped B, stopped C`: a skipped step never adds to `passed`.
 fn summary(steps: &[(u8, Outcome)]) -> String {
-    todo!("{steps:?}")
+    let n = |f: fn(&Outcome) -> bool| steps.iter().filter(|(_, o)| f(o)).count();
+    format!(
+        "passed {}, skipped {}, stopped {}",
+        n(|o| matches!(o, Outcome::Passed)),
+        n(|o| matches!(o, Outcome::Skipped(_))),
+        n(|o| matches!(o, Outcome::Stopped(_)))
+    )
+}
+
+/// Prints the step line and the summary; a `Stopped` step panics so cargo shows FAIL.
+fn finish(step: u8, o: Outcome) {
+    println!("{}", report_line(step, &o));
+    let stopped = matches!(o, Outcome::Stopped(_));
+    println!("{}", summary(&[(step, o)]));
+    assert!(!stopped, "step {step} stopped");
 }
 
 fn with_proxy(mut env: Vec<(String, String)>, o: &Observer) -> Vec<(String, String)> {
@@ -177,21 +195,30 @@ fn paid_allowed(step: u8, env: Option<&str>) -> bool {
     env == Some(step.to_string().as_str())
 }
 
-/// `true` when `step` may run; otherwise prints why (the test then returns, as `ai_adapter.rs` does).
-fn gate(step: u8) -> bool {
+/// `None` when `step` may run; otherwise `Skipped(why)`.
+fn gate(step: u8) -> Option<Outcome> {
     let var = |k| std::env::var(k).ok();
     match live_gate(
         step,
         var("ANVIL_LIVE_NETWORK").as_deref(),
         var("ANVIL_LIVE_PAID").as_deref(),
     ) {
-        Ok(()) => true,
-        Err(why) => {
-            println!("step {step} skipped: {why}");
-            false
-        }
+        Ok(()) => None,
+        Err(why) => Some(Outcome::Skipped(why)),
     }
 }
+
+/// Closed list of `claude auth status` fields; measured 2026-12-21, claude 2.1.353, docs/contract/ST-207.md section 9.
+const ALLOWED_STATUS_KEYS: [&str; 8] = [
+    "loggedIn",
+    "authMethod",
+    "apiProvider",
+    "analyticsDisabled",
+    "projectsDirectory",
+    "configDirectory",
+    "loginExpiresAt",
+    "consoleProfileSignInOffered",
+];
 
 /// RG-ST207-19 (amended): what `claude auth status` printed on stdout is a verdict only when it positively says
 /// "not authenticated"; empty, unreadable or ambiguous output is `Err` (a STOP), never a pass.
@@ -207,11 +234,11 @@ fn step0_verdict(stdout: &str) -> Result<(), String> {
     if o.get("authMethod").and_then(Json::as_str) != Some("none") {
         return Err("auth status does not report authMethod=none".into());
     }
-    if let Some(k) = ["email", "orgId", "orgName", "subscriptionType"]
-        .iter()
-        .find(|k| o.contains_key(**k))
+    if let Some(k) = o
+        .keys()
+        .find(|k| !ALLOWED_STATUS_KEYS.contains(&k.as_str()))
     {
-        return Err(format!("ambiguous: account-looking key `{k}` present"));
+        return Err(format!("ambiguous: unlisted key `{k}` present"));
     }
     Ok(())
 }
@@ -242,15 +269,11 @@ fn live_gate(step: u8, network: Option<&str>, paid: Option<&str>) -> Result<(), 
     }
 }
 
-/// `true` when step 0 passes now; otherwise prints why (RG-ST207-48 c: steps 1 and 2 never run without it).
-fn step0_gate(step: u8) -> bool {
-    match check_step0() {
-        Ok(()) => true,
-        Err(why) => {
-            println!("step {step} skipped: step 0 did not pass: {why}");
-            false
-        }
-    }
+/// `None` when step 0 passes now; otherwise `Stopped(why)` (RG-ST207-48 c: steps 1 and 2 never run without it).
+fn step0_gate() -> Option<Outcome> {
+    check_step0()
+        .err()
+        .map(|why| Outcome::Stopped(format!("step 0 did not pass: {why}")))
 }
 
 #[test]
@@ -376,17 +399,18 @@ fn the_gates_name_the_variable_that_is_missing() {
 #[test]
 #[ignore = "ST-207 AC-9 step 0: free (local `claude auth status`, no model call, no network)"]
 fn step0_credential_invisibility() {
-    if let Err(why) = check_step0() {
-        panic!("{why}");
-    }
+    finish(
+        0,
+        check_step0().map_or_else(Outcome::Stopped, |()| Outcome::Passed),
+    );
 }
 
 /// Step 1, free only after step 0: the vector with `ANTHROPIC_API_KEY=invalid` and no OAuth variable.
 #[test]
 #[ignore = "ST-207 AC-9 step 1: free (invalid key, no billing), runs step 0 first, needs ANVIL_LIVE_NETWORK=1"]
 fn step1_auth_refusal_probe() {
-    if !gate(1) || !step0_gate(1) {
-        return;
+    if let Some(o) = gate(1).or_else(step0_gate) {
+        return finish(1, o);
     }
     let o = live_observer();
     let p = probe_with(&o, true);
@@ -408,14 +432,15 @@ fn step1_auth_refusal_probe() {
         dir.display()
     );
     assert_ne!(code, 0, "an invalid key must be refused");
+    finish(1, Outcome::Passed);
 }
 
 /// Step 2, free only after step 0: the production path under `Cut`, through the binary (`anvil test ai-probe`).
 #[test]
 #[ignore = "ST-207 AC-9 step 2: free (network cut), runs step 0 first, needs the pilot's go"]
 fn step2_cut_mode_run_of_the_real_binary() {
-    if !step0_gate(2) {
-        return;
+    if let Some(o) = step0_gate() {
+        return finish(2, o);
     }
     let o = Observer::start(Mode::Cut);
     let p = probe_with(&o, false);
@@ -446,6 +471,7 @@ fn step2_cut_mode_run_of_the_real_binary() {
         d["data"]["outcome"], "ai_unreachable",
         "not ai_timeout: the internal retry pins are wrong, STOP"
     );
+    finish(2, Outcome::Passed);
 }
 
 fn production_env(o: &Observer) -> Vec<(String, String)> {
@@ -457,8 +483,8 @@ fn production_env(o: &Observer) -> Vec<(String, String)> {
 #[test]
 #[ignore = "ST-207 AC-9 step 3: PAID, needs ANVIL_LIVE_NETWORK=1 and ANVIL_LIVE_PAID=3"]
 fn step3_shape_and_flags() {
-    if !gate(3) {
-        return;
+    if let Some(o) = gate(3) {
+        return finish(3, o);
     }
     let o = live_observer();
     let dir = attempt_dir("step3");
@@ -505,6 +531,7 @@ fn step3_shape_and_flags() {
         problems.is_empty(),
         "redact by hand before it enters the repository"
     );
+    finish(3, Outcome::Passed);
 }
 
 /// `(path, len, mtime secs)` of every file under `root` (a file root counts as one entry).
@@ -536,8 +563,8 @@ fn listing(root: &Path) -> std::collections::BTreeMap<PathBuf, (u64, u64)> {
 #[test]
 #[ignore = "ST-207 AC-9 step 4: PAID, needs ANVIL_LIVE_NETWORK=1 and ANVIL_LIVE_PAID=4"]
 fn step4_confinement_proof() {
-    if !gate(4) {
-        return;
+    if let Some(o) = gate(4) {
+        return finish(4, o);
     }
     let o = live_observer();
     let dir = attempt_dir("step4");
@@ -644,4 +671,5 @@ fn step4_confinement_proof() {
     for p in changed.iter().take(50) {
         println!("  {}", p.display());
     }
+    finish(4, Outcome::Passed);
 }

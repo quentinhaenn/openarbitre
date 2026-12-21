@@ -112,7 +112,7 @@ Zones: `interpret_ai.rs` Full (declared), `modules.rs` one line, `anvil_test.rs`
 - **Boundaries**: timeout clamp 999/1 000/600 000/600 001; stdout cap +/- 1; request 200 000 bytes.
 - **Who / size**: S red tests, C(Sonnet) green. **L**.
 
-### T-7: Envelope, retry, mapping, cost, version, injection run
+### T-7: Envelope, mapping, cost, version, injection run (retry deleted 2026-12-21: one attempt per run)
 - **Rules**: 6 (`tool_activity`, `StructuredOutput`), 11 (with obeying fakes), 12 (V1), 15, 27 (`complete`), 28, 33, 35, 46. **Zone**: Full. **Coder: Sonnet**.
 - **Files**: `interpret_ai.rs`; tests in `interpret_ai_tests.rs`.
 - **Reuse**: `anvil_diff::interpret::{validate, outcome}` (PR 1a); `AiError`; `serde_json` (cli).

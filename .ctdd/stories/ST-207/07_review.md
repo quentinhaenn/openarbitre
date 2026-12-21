@@ -140,3 +140,13 @@ Tests first, each seen red (table in `wrong_cases.md`). F-1: `ai_live.rs` steps 
 - **T-18 dropped** (P-12 closed, no shared shape); `ponytail:` comment in `run_confined` now states the divergence.
 - Opus review of `interpret_ai.rs` (Full): see the PR body.
 - Nothing paid or networked was run; steps 3 and 4 and T-10 not run.
+
+## Round 2 pilot decisions of 2026-12-21 (PR 1b)
+
+- **No automatic retry by Anvil.** Loop, `remaining_budget`, `argv(budget)`, the `Flaky` fake and the retry tests are deleted; one attempt per run (RG-ST207-15, 17, 28 rewritten, contract sections 5, 12, 13). `meta.attempts` keeps one entry.
+- **Claude Code's own retries** are documented in contract section 13 with the official sentences: `CLAUDE_CODE_MAX_RETRIES` bounds retries of a failed API request; the maximum number of API requests of one adapter run is not established; other retry paths (non-streaming re-sends, 400/422 probe, non-streaming fallback) are not documented as bounded by it.
+- **Soft budget** of 1 USD (RG-ST207-17): local estimate, can be exceeded, no cap and no overshoot figure guaranteed.
+- **F-10 closed list** for `claude auth status`: the eight fields measured on 2026-12-21 (claude 2.1.353, isolated `HOME`, symlink-only `PATH`, `sandbox-exec` network denied, no account visible); any other field is a STOP.
+- **SKIPPED is not passed**: `step N: PASSED | SKIPPED (reason) | STOPPED (why)` plus a summary; a failed step 0 inside step 1 or 2 fails the test.
+- **ST-212**: the observer of steps 1, 3 and 4 is built in `live_observer()`; `start_live.patch` swaps it to `Observer::start_live()` once ST-212 merges (`git apply`).
+- Opus review of `interpret_ai.rs` and ponytail pass: see the PR body.

@@ -1,5 +1,5 @@
 {
- "feature": "ST-207 \u2014 B.2 Interpretation: confined Ai adapter and data policy first, then decisions",
+ "feature": "ST-207 — B.2 Interpretation: confined Ai adapter and data policy first, then decisions",
  "started_at": "2026-12-20T00:00:00+00:00",
  "source": "decision-diff revision 2.5 (frozen); wave 1 unit B.2 (execution.md); pilot points P-1..P-10 pending in 02_specs.md",
  "cycle": "full",
@@ -90,10 +90,10 @@
   },
   "T-7": {
    "status": "done",
-   "note": "envelope, retry, mapping, cost, version green",
+   "note": "envelope, mapping, cost, version green; retry loop deleted 2026-12-21 (one attempt per run)",
    "pr": 2,
    "started": "2026-12-20T21:37:02+00:00",
-   "at": "2026-12-20T22:04:16+00:00"
+   "at": "2026-12-21T00:27:40+00:00"
   },
   "T-8": {
    "status": "done",
@@ -111,7 +111,7 @@
   },
   "T-10": {
    "status": "todo",
-   "note": "live check: STOP before steps 3-4 (paid), pilot's explicit go at check time; steps 0-2 free only in isolated probe_env after step 0; synthetic inputs, local raw logs, redacted fixture, extra host = stop",
+   "note": "live check: STOP before steps 3-4 (paid), pilot's explicit go at check time; steps 0-2 free only in isolated probe_env after step 0; synthetic inputs, local raw logs, redacted fixture, extra host = stop; round 2: step report PASSED/SKIPPED/STOPPED, closed auth-status list",
    "pr": 2
   },
   "T-11": {

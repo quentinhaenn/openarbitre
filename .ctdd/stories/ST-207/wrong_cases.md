@@ -80,3 +80,14 @@ Tests written first and seen red (11 red before the code, one stale test `the_di
 Tests that pinned the old behaviour were rewritten, not bent around: `a_connection_failure_is_retried_once_and_the_second_attempt_succeeds` and `two_connection_failures_end_unreachable_after_two_attempts` (now one attempt), `no_envelope_at_all_is_unreachable_and_retried_once`, `a_stdout_nested_past_the_parser_limit_is_no_envelope_and_retried`, `the_directory_is_removed_after_exit_one_too`, `ai_adapter::cut_mode_ends_unreachable_after_one_attempt`. Deleted: `the_retry_is_skipped_when_under_a_second_of_budget_remains` (nothing is retried, so it could not fail).
 
 Not exercised by a test: the budget string actually reaching a second attempt's argv (no fake can produce a retryable attempt with a known cost: no envelope means unknown cost). `argv_carries_the_given_budget_and_only_that_differs` and `remaining_budget` cover the two halves.
+
+## PR 1b round 2 (2026-12-21): one attempt per run, soft budget, closed auth-status list, SKIPPED report
+
+| Change | Break | Failing test |
+|---|---|---|
+| RG-ST207-15 one attempt | a second `confined` call when stdout is empty | `a_connection_failure_makes_exactly_one_attempt` (counter 2) |
+| RG-ST207-17 soft budget | clip the attempt cost to 1 000 000 micro-USD | `a_spend_past_the_soft_budget_is_reported_as_it_is_and_the_answer_stands` |
+| RG-ST207-19 closed list | accept any extra key again (open list) | `step0_passes_only_on_a_positive_not_logged_in_report` (rows `apiKeySource`, `tokenSource`, `somethingNew`) |
+| RG-ST207-19 report | print a skipped step as PASSED | `a_skipped_step_is_never_counted_as_passed` |
+
+Deleted with the retry design: `remaining_budget` and its table test, `argv(budget)` and its "only the budget differs" test, the `Flaky` fake and the tests built on it (replaced by `Exit1Conn` tests). Not tried: the `argv_is_the_literal_vector` pin already fails when `BUDGET_USD` changes (existing test).
