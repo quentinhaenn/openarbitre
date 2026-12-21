@@ -1,0 +1,20 @@
+{
+  "feature": "ST-218 — Temporary directories of the CLI tests deleted on drop (guard)",
+  "started_at": "2026-12-21T00:00:00+00:00",
+  "source": "pilot decision 2026-12-21 point 5, option B",
+  "cycle": "full",
+  "current_phase": 4,
+  "phases": {
+    "1_story": {"status": "done", "file": ".ctdd/stories/ST-218/01_story.md"},
+    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-218/02_specs.md"},
+    "3_archi": {"status": "done", "file": ".ctdd/stories/ST-218/03_archi.md"},
+    "4_plan": {"status": "done", "file": ".ctdd/stories/ST-218/04_plan.md", "note": "amendment.md to be signed by the pilot before the code"},
+    "5_devil_advocate": {"status": "todo", "note": "independent pass follows"}
+  },
+  "tasks": {
+    "T-1": {"status": "todo", "note": "guard and tests (Full)", "pr": 2},
+    "T-2": {"status": "todo", "note": "call-site migration, 29 files (Gen)", "pr": 2},
+    "T-3": {"status": "todo", "note": "child audit (Gen)", "pr": 2}
+  },
+  "plan": {"effort": "M: about 25 lines of helper, about 60 one-line call-site edits", "delivery": "plan PR, then one code PR after the pilot signs amendment.md", "watch": "tmp(tag).join(..) sites drop the guard at once; read-only dir in location.rs"}
+}

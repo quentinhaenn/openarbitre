@@ -1,0 +1,35 @@
+# ST-218 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full by omission: crates/cli/tests/support/mod.rs (the frozen helper).
+# Gen: the call-site migration (test files only, no assertion changes) and the new guard test file.
+Gen = [
+  "crates/cli/tests/tmp_guard.rs",
+  "crates/cli/tests/serve.rs",
+  "crates/cli/tests/repo_reads.rs",
+  "crates/cli/tests/status_line.rs",
+  "crates/cli/tests/codes.rs",
+  "crates/cli/tests/plan.rs",
+  "crates/cli/tests/pilot_only.rs",
+  "crates/cli/tests/signals.rs",
+  "crates/cli/tests/source.rs",
+  "crates/cli/tests/output.rs",
+  "crates/cli/tests/pilot.rs",
+  "crates/cli/tests/items.rs",
+  "crates/cli/tests/usage.rs",
+  "crates/cli/tests/serve_agent.rs",
+  "crates/cli/tests/modules.rs",
+  "crates/cli/tests/diff_summary.rs",
+  "crates/cli/tests/agents_reply.rs",
+  "crates/cli/tests/diff_base.rs",
+  "crates/cli/tests/diff.rs",
+  "crates/cli/tests/conformance.rs",
+  "crates/cli/tests/agents_report.rs",
+  "crates/cli/tests/location.rs",
+  "crates/cli/tests/inbox.rs",
+  "crates/cli/tests/gate_repo_reads.rs",
+  "crates/cli/tests/mcp.rs",
+  "crates/cli/tests/sandbox.rs",
+  "crates/cli/tests/diff_excerpt.rs",
+  "crates/cli/tests/calendar.rs",
+  "crates/cli/tests/support/agents.rs",
+  # any other file of crates/cli/tests/ the compiler flags: added here by the code PR, same rule.
+]
