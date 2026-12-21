@@ -120,6 +120,7 @@ fn by_item(out: &Value, item: &str) -> Value {
 fn reads_failing_300001_ms_declare_lost_accepted_rev_unchanged() {
     let (f, _) = world("ob-accept", &[]);
     running(&f, "s-7", 1, Some(500_000));
+    f.sim.set_read_error(Some(ReadError::Timeout));
     write_read_at(&f.dir, 1_000_000).unwrap();
     let (before, alerts) = (f.get(C), field(&f, "s-7", "alerts"));
     let out = declare(&f, "s-7", Some(true), 1_300_001).expect("declared lost");
@@ -213,6 +214,7 @@ fn history_and_rev_equal_after_declare_lost() {
     running(&f, "s-7", 1, Some(500_000));
     write_read_at(&f.dir, 1_000_000).unwrap();
     let chantier = |f: &Fx| format!("{:?}", f.field("chantier", C, "history"));
+    f.sim.set_read_error(Some(ReadError::Timeout));
     let (hist, rev) = (chantier(&f), f.get(C).rev());
     declare(&f, "s-7", Some(true), 1_300_001).expect("declared lost");
     assert_eq!(chantier(&f), hist);
@@ -424,6 +426,113 @@ fn quiet_running_session_is_never_lifecycle_silent() {
     assert_eq!(cell(&r, "lifecycle"), "running");
     assert_eq!(cell(&r, "observation"), "active");
     assert_eq!(cell(&r, "state"), "active", "the poll's word is unchanged");
+}
+
+// ---- list is a read (S-1, S-2, S-3) ----
+
+fn project(name: &str, repo: &str) -> anvil_core::ProjectRef {
+    anvil_core::ProjectRef {
+        name: name.into(),
+        repos: vec![repo.into()],
+    }
+}
+
+#[test]
+fn list_with_a_legacy_item_returns_every_row_and_writes_nothing() {
+    // one project: the item would be adopted by a write; two: a write refuses it
+    for (n, projects) in [
+        vec![project("p", "/r"), project("q", "/q")],
+        vec![project("p", "/r")],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (mut f, _) = world(&format!("ob-list-legacy-{n}"), &[]);
+        running(&f, "s-7", 1, Some(500_000));
+        plant(&f, "s-8", 1, ENDED);
+        f.put_field("session", "s-8", "chantier", "old");
+        f.put_field("session", "s-8", "repo", "/z"); // no project owns it
+        let legacy = anvil_agents::chantier::builtin_full();
+        f.put(
+            "old",
+            &anvil_agents::chantier::Chantier::create(&legacy, "system", 1),
+        );
+        f.projects = projects;
+        let before = snapshot(&f);
+        let out = list(&f, 900_000);
+        assert_eq!(rows(&out, "sessions").len(), 2, "{n}");
+        assert_eq!(
+            acts(&row(&out, "s-8"))[4],
+            act("resume", false, "no_work_item"),
+            "{n}: a legacy item is no work item"
+        );
+        assert_eq!(snapshot(&f), before, "{n}: a list writes nothing");
+    }
+}
+
+#[test]
+fn lost_why_is_served_only_while_lost() {
+    let (f, _) = world("ob-lost-why", &[]);
+    plant(&f, "s-1", 1, LOST_REC);
+    plant(&f, "s-2", 1, ENDED);
+    plant(
+        &f,
+        "s-3",
+        1,
+        &[
+            ("tool_ref", "t"),
+            ("state", "active"),
+            ("lost_why", "no_reference"),
+        ],
+    );
+    plant(
+        &f,
+        "s-4",
+        1,
+        &[
+            ("state", "not_found"),
+            ("ended_by_pilot", "1"),
+            ("lost_why", "declared"),
+        ],
+    );
+    let out = list(&f, 900_000);
+    assert_eq!(cell(&row(&out, "s-1"), "lost_why"), "no_reference");
+    for id in ["s-2", "s-3", "s-4"] {
+        assert_eq!(cell(&row(&out, id), "lost_why"), "", "{id}");
+    }
+}
+
+#[test]
+fn reconcile_adoption_clears_lost_why() {
+    let (f, _) = world("ob-adopt-why", &[]);
+    let r = tool_knows(&f, "s-7");
+    f.sim.script("an-s-7", 0, "busy", "working", "");
+    plant(&f, "s-7", 1, LOST_REC);
+    reconcile_at(&f, By::Pilot, 1_000_000).unwrap();
+    assert_eq!(lifecycle(&f, "s-7"), Lifecycle::Running, "{r}");
+    assert_eq!(field(&f, "s-7", "lost_why"), "");
+}
+
+#[test]
+fn reconcile_whose_own_read_succeeds_reports_the_observation_available() {
+    let (f, _) = world("ob-own-read", &[]);
+    running(&f, "s-7", 1, Some(500_000));
+    // a record that needs the list read, no poll ever ran
+    plant(&f, "s-8", 1, LOST_REC);
+    let out = reconcile_at(&f, By::Pilot, 1_300_001).unwrap();
+    assert_eq!(observation(&out), (true, None));
+    assert_eq!(read_at(&f.dir), Some(1_300_001), "the good read is stamped");
+}
+
+#[test]
+fn declare_lost_refused_when_its_own_read_succeeds() {
+    let (f, _) = world("ob-declare-read", &[]);
+    running(&f, "s-7", 1, Some(500_000));
+    // no poll ran, yet the list is readable now
+    let before = snapshot(&f);
+    let e = declare(&f, "s-7", Some(true), 1_300_001).expect_err("the list is readable");
+    assert_eq!(e.id(), "observation_available");
+    assert_eq!(snapshot(&f), before);
 }
 
 // ---- observed apart from declared (pilot requirement) ----
@@ -686,6 +795,7 @@ fn orchestrator_session_resume_no_work_item() {
 enum Phase {
     InProgress,
     ToValidate,
+    Validated,
     Abandoned,
 }
 
@@ -706,6 +816,20 @@ fn table<'a>() -> Vec<(Phase, Rows<'a>, Result<(), &'static str>)> {
             Err("session_lost"),
         ),
         (Phase::InProgress, &[(RUNNING, None)], Ok(())),
+        // an older attempt holds nothing; a Reserved record is live
+        (Phase::InProgress, &[(RUNNING, Some(0))], Ok(())),
+        (Phase::InProgress, &[(&[], Some(1))], Err("session_live")),
+        // every phase validated: the phase is the reason, live record or not
+        (
+            Phase::Validated,
+            &[(RUNNING, Some(1))],
+            Err("phase_not_resumable"),
+        ),
+        (
+            Phase::Validated,
+            &[(&[], Some(1))],
+            Err("phase_not_resumable"),
+        ),
         (
             Phase::InProgress,
             &[(ENDED, Some(1)), (LOST_REC, Some(1))],
@@ -752,6 +876,15 @@ fn resume_enabled_equals_real_decide_resume_accepts() {
             Phase::InProgress => {}
             Phase::ToValidate => {
                 f.hand_over(C, "planner");
+            }
+            Phase::Validated => {
+                let mut c = f.get(C);
+                while let Some(i) = c.current() {
+                    let role = c.phases[i].roles[0].clone();
+                    c = c.submit(&role, "s", 5).unwrap().next;
+                    c = c.decide("validate", 6).unwrap().next;
+                }
+                f.put(C, &c);
             }
             Phase::Abandoned => {
                 let rec = f

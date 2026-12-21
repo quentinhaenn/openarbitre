@@ -21,7 +21,9 @@ use anvil_agents::session::{Lifecycle, T_READ_SECS, session_fenced, state_now};
 use anvil_core::ActionDescriptor;
 
 use super::chantier::{HAS_SESSION, close_item, load, story_of};
-use super::session::{CAT as SESSION, Rec, lock, observed_since, read_at, recs, refuse, settings};
+use super::session::{
+    CAT as SESSION, Rec, lock, observed_since, read_at, recs, refuse, settings, write_read_at,
+};
 use super::*;
 
 pub const RECONCILE: &str = "agents.reconcile";
@@ -284,9 +286,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         let who = scope::caller_project(ctx).await?;
         let now = ctx.clock.now();
         let a_session_ms = settings(&ctx.store).await?.a_session_ms;
-        let at = read_at(data);
+        let mut at = read_at(data);
         let all = recs(&ctx.store).await?;
-        let since = observed_since(all.iter(), at, now);
         let caller = match ctx.author {
             anvil_core::Author::System => Caller::System,
             _ => Caller::Pilot,
@@ -301,6 +302,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             .any(adoptable)
             .then(|| self.launcher.read(Duration::from_secs(T_READ_SECS)));
         let seen = read.as_ref().and_then(|r| r.as_ref().ok());
+        if seen.is_some() && write_read_at(data, now).is_ok() {
+            at = Some(now);
+        }
+        let since = observed_since(all.iter(), at, now);
         let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), Vec::new());
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
@@ -478,6 +483,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             ));
         };
         let now = ctx.clock.now();
+        if self.launcher.read(Duration::from_secs(T_READ_SECS)).is_ok() {
+            // a failed stamp leaves the old time: the poll's file stays the only source
+            let _ = write_read_at(&data, now);
+        }
         if observed_since(all.iter(), read_at(&data), now).is_none() {
             let why = "the tool list is readable: stop the session instead";
             return Err(Refusal::new(OBSERVATION_AVAILABLE, "id", why).to_action_error());
@@ -611,7 +620,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         if Self::reread(ctx, id, keep).await?.is_none() {
             return Ok(false);
         }
-        let fields = vec![("tool_ref", tool_ref.to_string()), ("lost", String::new())];
+        let fields = vec![
+            ("tool_ref", tool_ref.to_string()),
+            ("lost", String::new()),
+            ("lost_why", String::new()),
+        ];
         ctx.store
             .apply(&record(SESSION, id, fields))
             .await

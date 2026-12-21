@@ -1606,7 +1606,15 @@ impl<R: anvil_core::Repo> Agents<R> {
             let project = scope::ProjectOf::of_repo(&reg, &r.repo).unwrap_or_default();
             let key = (r.chantier.clone(), project);
             if let std::collections::btree_map::Entry::Vacant(v) = items.entry(key) {
-                let st = super::chantier::write_stored(ctx, &v.key().0, &v.key().1).await?;
+                // a read: legacy or unresolved is no work item, nothing is adopted
+                let (name, project) = v.key();
+                let found = scope::resolve(ctx, "chantier", name, project).await;
+                let st = match found {
+                    Ok(scope::Found::One {
+                        key, legacy: false, ..
+                    }) => super::chantier::load(&ctx.store, &key).await?,
+                    _ => None,
+                };
                 v.insert(st.map(|s| s.rec));
             }
         }
@@ -1704,7 +1712,14 @@ impl<R: anvil_core::Repo> Agents<R> {
                 ("ended_as", text(ended_as)),
                 ("observation", text(observation)),
                 ("fenced", Value::Bool(fenced)),
-                ("lost_why", text(&r.lost_why)),
+                (
+                    "lost_why",
+                    text(if life == Lifecycle::Lost {
+                        &r.lost_why
+                    } else {
+                        ""
+                    }),
+                ),
                 ("other_actions", actions),
             ]);
             let int = |n: u64| Value::Int(n as i64);
@@ -1755,7 +1770,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         if !matches!(cur.lifecycle(), Lifecycle::Lost | Lifecycle::Reserved) {
             return Ok(cur);
         }
-        let fields = vec![("adopted", "1".into()), ("lost", String::new())];
+        let fields = vec![
+            ("adopted", "1".into()),
+            ("lost", String::new()),
+            ("lost_why", String::new()),
+        ];
         ctx.store
             .apply(&record(CAT, &rec.id, fields))
             .await

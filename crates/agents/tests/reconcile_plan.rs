@@ -770,4 +770,31 @@ mod guard {
             Err("phase_not_resumable")
         );
     }
+
+    #[test]
+    fn live_record_on_a_not_resumable_phase_is_phase_not_resumable() {
+        let c = all_validated();
+        let a = c.attempt();
+        let cases = [
+            vec![rec("a", Some(a), RUN)],
+            vec![rec("a", Some(a), Lifecycle::Reserved)],
+        ];
+        for records in cases {
+            assert_eq!(
+                resume_guard(Some(&c), &records),
+                Err("phase_not_resumable"),
+                "{records:?}"
+            );
+        }
+        // an older attempt holds nothing: same word
+        let older = [rec("a", Some(a + 1), RUN)];
+        assert_eq!(resume_guard(Some(&c), &older), Err("phase_not_resumable"));
+    }
+
+    #[test]
+    fn older_attempt_live_record_does_not_block_an_in_progress_resume() {
+        let c = in_progress();
+        let older = [rec("a", Some(c.attempt() + 1), RUN)];
+        assert_eq!(resume_guard(Some(&c), &older), Ok(()));
+    }
 }

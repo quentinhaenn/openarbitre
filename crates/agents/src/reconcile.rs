@@ -109,10 +109,13 @@ pub fn resume_guard(item: Option<&Chantier>, records: &[HeldRec]) -> Result<(), 
     c.decide_in("resume", "", idle, None, 0)
         .map(drop)
         .map_err(|_| {
-            if idle {
-                "phase_not_resumable"
-            } else {
+            let busy = c
+                .current()
+                .is_some_and(|i| c.phases[i].state == crate::chantier::State::InProgress);
+            if busy {
                 "session_live"
+            } else {
+                "phase_not_resumable"
             }
         })
 }
