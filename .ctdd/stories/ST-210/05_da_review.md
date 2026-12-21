@@ -118,9 +118,9 @@ Asked in one batch with the wave 2 plan batch. None is a mandatory stop on its o
 
 ## Open questions
 
-- **Q-1** Does A's `agents.chantier.list` row carry the work item's PR (repo and number), or only `show`? (T-11 first step.)
+- **Q-1 ANSWERED by A 2026-12-21** (ST-216 RG-216-26, SD-7): `list` rows and `show` carry `pr`, an integer or null, from the review locator `owner/repo#n`; **S-A3 confirms** it at its merge. Original: Does A's `agents.chantier.list` row carry the work item's PR (repo and number), or only `show`? (T-11 first step.)
 - **Q-2** Does B serve `blocks_merge` or `since` per part of `review_summary`? (A-4, A-11; ask B before B.3's plan is final.)
-- **Q-3** Is the S4 restart demonstration run by the pilot on a scratch repository, and when? (T-16.)
+- **Q-3 ANSWERED by A 2026-12-21** (ST-216 RG-216-28, T-18): stream A runs the restart demo (scratch repository built from F-STORE, a real `serve` kill and restart, an ignored live test, paid only on the pilot's go); C's demo uses fixtures, T-16 is a walk-through. Original: Is the S4 restart demonstration run by the pilot on a scratch repository, and when? (T-16.)
 
 ## UX review fold-in (2026-12-20)
 
@@ -220,3 +220,11 @@ Counts: 16 accepted (I-16 in part, I-6 and I-10 in full), 0 rejected, 2 arbitrat
 ### Arbitration list, updated (A-1 to A-15)
 
 A-1 to A-13 as above, unchanged. New: **A-14** the band of `observation_unavailable` (recommend: keep the engine's owner, show A's verb on the waiting row). **A-15** a cited resume from Needs you (recommend: none; `Open` to the work item or review frame, and `sendVerb` refuses a `cites` descriptor). New open question for A: **Q-4** does the served descriptor carry `input` and a note affordance, which A-X1 does not state? Defaults assumed until answered: the recommendation of each, and for A-15 the refusal described above.
+
+### Amendment 2026-12-21: A's answers on S-A2 (ST-216, PR #537)
+
+- **Words:** Needs you reads A's `lifecycle`/`observation` only through the blocking `condition` (`session_lost`, `observation_unavailable`); C's `working`, `waiting_peer`, `silent`, `exited`, `failed` are never served and nothing here assumes they are. The mapping onto A's words is ST-211 F-07/WK-16 (single owner of that table).
+- **Verbs:** `ServedVerb` is `{action, label, enabled, reason, expects}`; five session verbs always served, disabled ones with a closed reason; no client-made enablement (N-69). `declare_lost` and `declare_ended` carry `confirm: true`, so a second act precedes the send. The Cockpit row shows enabled verbs as buttons and the disabled ones by reason in the expansion (recommended; the full five-entry list is the Work item's, ST-211 WK-42).
+- **`pr`:** on `list` rows, integer or null; S-A3 confirms; N-18 and T-11 rely on it.
+- **Demo:** the real restart is A's T-18; T-16 is a fixture walk-through, S to XS.
+- **Sizes:** PR 3 stays S (T-13 gains `enabled`/`reason` and the confirm act, inside its size); PR 5 stays S in sessions but T-16 drops to XS; story about 13.5 agent-sessions (from 14), size unchanged.

@@ -134,7 +134,7 @@
     },
     "T-16": {
       "status": "todo",
-      "note": "S4 restart demonstration, fixture entry removed (FIXTURES mechanism kept), close-out (waits S-A3, S-A6, B.3, PR 3, PR 4)",
+      "note": "S4 walk-through on the fixture (real restart is A: ST-216 T-18), fixture entry removed (FIXTURES mechanism kept), close-out (waits S-A3, S-A6, B.3, PR 3, PR 4)",
       "pr": 5
     }
   }
