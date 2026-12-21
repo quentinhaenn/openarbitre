@@ -33,7 +33,7 @@ test('a place entry opens its first page; Work has three tabs, all in Work, and 
 test('every page has a title, the old words kept (R-11)', () => {
   assert.deepEqual(Object.keys(PAGE_TITLE).sort(), [...PAGES].sort())
   for (const page of PAGES) assert.ok(PAGE_TITLE[page].length > 0, page)
-  assert.equal(PAGE_TITLE.cockpit, 'Cockpit')
+  assert.equal(PAGE_TITLE.cockpit, 'Needs you')
   assert.equal(PAGE_TITLE.settings, 'Settings')
   assert.equal(PAGE_TITLE.scenarios, 'Scenarios')
   assert.equal(PAGE_TITLE.laws, 'Laws')

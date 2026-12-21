@@ -1,7 +1,7 @@
 // Settings > Environments (ST-84): one card per environment, GitHub, Google calendar and capacity.
 import { useEffect, useState } from 'react'
 import { useRead, useStore } from '../store.tsx'
-import { Button, Card, ChipInput, Field } from '../ui.tsx'
+import { Button, Card, ChipInput, Field, UNSERVED } from '../ui.tsx'
 import { GetStarted } from './GetStarted.tsx'
 import { hasSecret, post, pilot, num } from '../api.ts'
 import { outcomeLine } from '../card.ts'
@@ -208,7 +208,7 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
       </Field>
       <Field label="Google" effect={gob.label}>
         <div className="text-right">
-          {!go.has && <p className="mb-1 text-xs text-soft">This server cannot connect Google: it lacks anvil.calendar.connect.</p>}
+          {!go.has && <p className="mb-1 text-xs text-soft" title="Needs anvil.calendar.connect">Google cannot be connected here. {UNSERVED}</p>}
           <div className="flex justify-end gap-2">
             {gob.connect && <Button size="sm" disabled={!go.can} onClick={() => void go.connect(e)}>Connect Google</Button>}
             {gob.disconnect && <Button size="sm" v="danger" disabled={!canDisconnect} onClick={() => void disconnect()}>Disconnect</Button>}

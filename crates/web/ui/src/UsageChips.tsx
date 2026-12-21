@@ -45,7 +45,7 @@ export function UsageChips({ usage }: { usage: Usage }) {
     return (
       <span aria-disabled="true" title={`${g.title}: not implemented yet. Made real by ${g.story}.`} className="flex h-7 items-center gap-1.5 rounded-full border border-dashed border-line-strong bg-page px-2.5 text-xs whitespace-nowrap text-soft">
         <Lock className="size-3" aria-hidden />
-        Usage: not implemented yet
+        Usage unavailable
       </span>
     )
   }

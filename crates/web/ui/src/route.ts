@@ -21,7 +21,7 @@ export const PLACE_OF: Record<Page, Place> = {
 export const PLACE_ENTRY: Partial<Record<Place, Page>> = { needs: 'cockpit', work: 'review', laws: 'laws', knowledge: 'knowledge' }
 /** The tabs of the Work place, in the order of the tab strip. */
 export const WORK_TABS: readonly Page[] = ['review', 'agents', 'roadmap']
-export const PAGE_TITLE: Record<Page, string> = { cockpit: 'Cockpit', agenda: 'Agenda', review: 'Review', roadmap: 'Roadmap & C-TDD', knowledge: 'Knowledge', inbox: 'Inbox', projects: 'Projects', terminals: 'Terminals', agents: 'Agents', settings: 'Settings', project: 'Project', 'new-project': 'New project', laws: 'Laws', scenarios: 'Scenarios' }
+export const PAGE_TITLE: Record<Page, string> = { cockpit: 'Needs you', agenda: 'Agenda', review: 'Review', roadmap: 'Roadmap & C-TDD', knowledge: 'Knowledge', inbox: 'Inbox', projects: 'Projects', terminals: 'Terminals', agents: 'Agents', settings: 'Settings', project: 'Project', 'new-project': 'New project', laws: 'Laws', scenarios: 'Scenarios' }
 
 const decode = (s: string) => {
   try {
