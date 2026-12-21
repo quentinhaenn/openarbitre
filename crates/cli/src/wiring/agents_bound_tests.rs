@@ -444,10 +444,8 @@ fn extend_cap_is_part_of_the_replay_key() {
         ("extend_cap", "true"),
     ];
     let out = at_rev(&f, DECIDE, &kv, rev);
-    assert!(
-        out.as_ref().map_or(true, |o| !flag(o, "already")),
-        "extend_cap changes the key: never answered already"
-    );
+    assert_eq!(refused(out), "rev_stale", "another key: not a replay");
+    assert_eq!(len(&f, "c"), rev + 1, "nothing written");
 }
 
 #[test]

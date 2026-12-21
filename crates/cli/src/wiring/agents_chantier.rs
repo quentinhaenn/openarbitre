@@ -1080,8 +1080,7 @@ struct Ask {
 }
 
 /// `rev` of a pilot write: a whole number, 0 or more; absent or anything else is `input_invalid`
-/// (never read as 0). A session's call carries none and is refused later as `not_pilot_action`
-/// or fenced, so it reads 0 here.
+/// (never read as 0). A session reads 0 (`end` as a session carries none); dispatch refuses a session on pilot-only actions.
 pub(super) fn rev_of<S: Store>(ctx: &Context<'_, S>, input: &Value) -> Result<u64, ActionError> {
     if ctx.principal.session().is_some() {
         return Ok(0);
