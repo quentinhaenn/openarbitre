@@ -128,17 +128,17 @@ fn the_child_reaches_the_observer_for_api_anthropic_com_only() {
 }
 
 #[test]
-fn cut_mode_ends_unreachable_after_two_attempts() {
+fn cut_mode_ends_unreachable_after_one_attempt() {
     let r = rig("probe-cut", Fm::NetConnect, Mode::Cut);
     let out = probe(&r, &[]);
     assert_eq!(out.code, 0, "{}{}", out.stdout, out.stderr);
     let d = success(&doc(&out));
     assert_eq!(
         (d["outcome"].as_str(), d["attempts"].as_i64()),
-        (Some("ai_unreachable"), Some(2))
+        (Some("ai_unreachable"), Some(1))
     );
-    assert_eq!(r.observer.take(), [anthropic(), anthropic()]);
-    assert_eq!(r.fake.spawns(), 2);
+    assert_eq!(r.observer.take(), [anthropic()]);
+    assert_eq!(r.fake.spawns(), 1);
 }
 
 #[test]
@@ -252,7 +252,7 @@ fn seeded_parent(real_home: &str) -> Vec<(String, String)> {
 #[test]
 fn probe_env_holds_no_credential_and_no_real_path() {
     let real = "/Users/real-pilot";
-    let bin = tmp("probe-bin");
+    let bin = dummy_claude("probe-bin");
     let p = probe_env::probe_env(&seeded_parent(real), &bin, true);
     let got: std::collections::BTreeMap<_, _> = p.env.iter().cloned().collect();
     let mut want: Vec<&str> = vec![
@@ -266,7 +266,11 @@ fn probe_env_holds_no_credential_and_no_real_path() {
     want.sort_unstable();
     assert_eq!(got.keys().map(String::as_str).collect::<Vec<_>>(), want);
     assert_eq!(got["ANTHROPIC_API_KEY"], "invalid");
-    assert_eq!(got["PATH"], format!("{}:/usr/bin:/bin", bin.display()));
+    assert_eq!(
+        got["PATH"],
+        p.bin_dir.display().to_string(),
+        "PATH is that one directory"
+    );
     assert_eq!(got["HTTPS_PROXY"], "http://127.0.0.1:9");
     for (k, v) in &p.env {
         assert!(!v.contains(real), "{k} holds the real home path");
@@ -291,11 +295,52 @@ fn probe_env_holds_no_credential_and_no_real_path() {
 
 #[test]
 fn probe_home_is_removed_on_drop() {
-    let p = probe_env::probe_env(&[], &tmp("probe-drop"), false);
-    let home = p.home.clone();
-    assert!(home.exists());
+    let p = probe_env::probe_env(&[], &dummy_claude("probe-drop"), false);
+    let (home, bin) = (p.home.clone(), p.bin_dir.clone());
+    assert!(home.exists() && bin.exists());
     drop(p);
-    assert!(!home.exists());
+    assert!(!home.exists() && !bin.exists());
+}
+
+/// A stand-in for the `claude` binary: an executable file under a fresh directory that also holds a decoy.
+fn dummy_claude(tag: &str) -> PathBuf {
+    let dir = tmp(tag);
+    std::fs::write(dir.join("decoy"), "x").unwrap();
+    let f = dir.join("claude-real-name");
+    std::fs::write(&f, "#!/bin/sh\n").unwrap();
+    f
+}
+
+/// F-10 (pilot, 2026-12-21): the probe `PATH` is one directory with one symlink to the binary: no `/usr/bin`
+/// (`security` lives there), no `/bin`, no sibling of the binary.
+#[test]
+fn the_probe_path_is_one_directory_holding_only_a_link_to_the_binary() {
+    let bin = dummy_claude("probe-path");
+    let p = probe_env::probe_env(&seeded_parent("/Users/real-pilot"), &bin, false);
+    let path = p.env.iter().find(|(k, _)| k == "PATH").unwrap().1.clone();
+    assert!(!path.contains(':'), "one directory: {path}");
+    assert!(
+        !path
+            .split('/')
+            .any(|c| c == "bin" || c == "usr" || c == "sbin"),
+        "{path}"
+    );
+    let dir = PathBuf::from(&path);
+    assert!(dir.starts_with(std::env::temp_dir()), "{dir:?}");
+    assert!(!dir.starts_with(&p.home), "HOME stays empty: {dir:?}");
+    let names: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(names, ["claude"]);
+    let link = dir.join("claude");
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert_eq!(std::fs::read_link(&link).unwrap(), bin);
 }
 
 /// Runs the `ProbeCheck` fake under `env` (cleared first); `(exit code, probe_fail dump)`.
@@ -321,7 +366,7 @@ fn run_probe_check(real_home: &str, env: &[(String, String)]) -> (i32, String) {
 #[test]
 fn the_fake_confirms_the_isolation_from_the_inside() {
     let real = "/Users/real-pilot";
-    let p = probe_env::probe_env(&seeded_parent(real), &tmp("probe-inside"), true);
+    let p = probe_env::probe_env(&seeded_parent(real), &dummy_claude("probe-inside"), true);
     assert_eq!(run_probe_check(real, &p.env), (0, "0".to_string()));
 }
 

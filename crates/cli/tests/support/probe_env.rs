@@ -26,21 +26,24 @@ const PROXY: [&str; 8] = [
     "no_proxy",
 ];
 
-/// The probe environment and its `HOME`, removed on drop.
+/// The probe environment, its `HOME` and its one-binary `PATH` directory, both removed on drop.
 pub struct Probe {
     pub home: PathBuf,
+    pub bin_dir: PathBuf,
     pub env: Vec<(String, String)>,
 }
 
 impl Drop for Probe {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.home);
+        let _ = std::fs::remove_dir_all(&self.bin_dir);
     }
 }
 
-/// `bin_dir` is the directory of the binary under test; `parent` supplies only the proxy variables.
+/// `claude` is the binary under test: `PATH` is a fresh directory holding one symlink to it, nothing else (RG-ST207-48);
+/// `parent` supplies only the proxy variables.
 /// `invalid_key` adds `ANTHROPIC_API_KEY=invalid` (step 1 only).
-pub fn probe_env(parent: &[(String, String)], bin_dir: &Path, invalid_key: bool) -> Probe {
+pub fn probe_env(parent: &[(String, String)], claude: &Path, invalid_key: bool) -> Probe {
     use std::os::unix::fs::DirBuilderExt;
     let mut hex = [0u8; 8];
     getrandom::fill(&mut hex).expect("random");
@@ -50,11 +53,14 @@ pub fn probe_env(parent: &[(String, String)], bin_dir: &Path, invalid_key: bool)
         .mode(0o700)
         .create(&home)
         .expect("probe home");
+    let bin_dir = std::env::temp_dir().join(format!("anvil-probe-{name}-bin"));
+    std::fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&bin_dir)
+        .expect("probe bin dir");
+    std::os::unix::fs::symlink(claude, bin_dir.join("claude")).expect("symlink claude");
     let mut env = vec![
-        (
-            "PATH".to_string(),
-            format!("{}:/usr/bin:/bin", bin_dir.display()),
-        ),
+        ("PATH".to_string(), bin_dir.display().to_string()),
         ("HOME".to_string(), home.display().to_string()),
         (
             "CLAUDE_CONFIG_DIR".to_string(),
@@ -71,7 +77,7 @@ pub fn probe_env(parent: &[(String, String)], bin_dir: &Path, invalid_key: bool)
     if invalid_key {
         env.push(("ANTHROPIC_API_KEY".into(), "invalid".into()));
     }
-    Probe { home, env }
+    Probe { home, bin_dir, env }
 }
 
 /// The system prompt of RG-ST207-7, written here as a test literal (not imported from the adapter).

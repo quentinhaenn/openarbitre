@@ -130,3 +130,13 @@ The adapter is about 600 lines for spawn, guard, classification and cost; no tra
 ## Fixes (PR 1b)
 
 Tests first, each seen red (table in `wrong_cases.md`). F-1: `ai_live.rs` steps 3 and 4 return unless `ANVIL_LIVE_PAID` equals their number (`paid_allowed`, unit-tested), steps 1 and 2 run step 0's check inline and return if it fails, ignore reasons fixed, doc §9 shows the one-step commands; with the variable unset only steps 3 and 4 were run (they return before any spawn); steps 0 to 2 were NOT run because step 0 spawns the real `claude` (`--help`, `auth status`). F-2, F-3, F-5, F-13: tests added; F-3 found a real gap (`is_error` of the wrong type was read as `false`), now an error. F-6: per-process cache keyed by binary path (`static Mutex<BTreeMap>`). F-7: drain joins bounded (1 s) plus the `ponytail:` line. F-8: doc ids complete, `num_turns` optional. F-11: doc comment fixed. F-9: `ai_adapter` removes the credentials from the runner env. Ponytail cuts: `Fields`/`ENVELOPE` inlined, `object` reused from `foundation`, `input_get` replaced by `foundation::int` next to `text`, `after_spawn` dropped (the old panic test became a direct `Guard` test with a 3 s bound). Not changed: F-4 (pilot question), F-10 (a test pins the PATH), F-12.
+
+## Pilot decisions of 2026-12-21 (PR 1b)
+
+- **F-4 accepted.** Stdout that is not one JSON object is `Unreachable` and never retried, exit 0 included (RG-ST207-28 amended). Old pinning tests rewritten.
+- **Total cap 1.00 USD per run.** A second attempt would get `remaining_budget`; an unknown cost makes no second attempt (RG-ST207-15, 17 amended). Gap: an attempt without an envelope always has an unknown cost, so no attempt is retried today (see PR body).
+- **F-10 accepted.** The probe `PATH` is one directory with one symlink `claude` (RG-ST207-48). `claude --version`, `--help` and `auth status` were run with it under an OS-level network denial: they work and `auth status` printed `loggedIn:false, authMethod:none` (exit 1).
+- **Step 0 positive** (RG-ST207-19): `loggedIn` false, `authMethod` none, no account key; anything else is a STOP. Gates: `ANVIL_LIVE_NETWORK=1` for steps 1, 3, 4; `ANVIL_LIVE_PAID=<n>` for 3 and 4.
+- **T-18 dropped** (P-12 closed, no shared shape); `ponytail:` comment in `run_confined` now states the divergence.
+- Opus review of `interpret_ai.rs` (Full): see the PR body.
+- Nothing paid or networked was run; steps 3 and 4 and T-10 not run.

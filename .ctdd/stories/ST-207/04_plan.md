@@ -13,7 +13,7 @@
 |---|---|---|---|---|---|
 | 1a pure: policy, validator, record | 1 | T-1, T-2, T-3, T-4 | 4 | L | 700-900 |
 | 1b adapter, wiring, probe, live check | 2 | T-5, T-6, T-7, T-8, T-9, T-10 | 6 | L-XL | 900-1200 |
-| 1c extraction of the shared `run_group` helper (P-12) | 6 | T-18 | 1 | S-M | small, own PR, opened right after PR 1b |
+| ~~1c extraction of the shared `run_group` helper (P-12)~~ dropped 2026-12-21 | 6 | T-18 | 1 | - | no shared shape, pilot decision 2026-12-21 |
 | 2 wave 2: group, bases, action | 3 | T-11, T-12, T-13 | 3 | L | after B.1 |
 | 3 wave 2: carry, revision, store | 4 | T-14, T-15, T-16 | 3 | L | after PR 2 |
 | 4 wave 2: scored run | 5 | T-17 | 1 | M | after labels |
@@ -147,7 +147,10 @@ Zones: `interpret_ai.rs` Full (declared), `modules.rs` one line, `anvil_test.rs`
 - **Gate**: the two paid calls (about cents) need the pilot's authorization at the moment of the check; PR 1b does not merge before the facts are recorded.
 - **Size**: **S** (20 min plus the pilot's wait).
 
-### T-18: Extract the shared `run_group` helper (P-12 condition 6) — PR 1c, `pr` 6
+### T-18: DROPPED 2026-12-21 (pilot, option A): no `run_group` extraction; P-12 closed: "no shared shape, pilot decision 2026-12-21"
+The divergence from `claude_code.rs::run` is deliberate and documented in `docs/contract/ST-207.md` section 11; no PR 1c. Original text kept below for the record.
+
+#### T-18: Extract the shared `run_group` helper (P-12 condition 6) — PR 1c, `pr` 6
 - **Rules**: none of the story's (boy-scout rule, AGENTS "three copies call for a shared helper"). **Zone**: to be read from `scripts/full-paths.toml` and `crates/agents` zones at the start of the task; a Full path means a stop 1 named in the PR. **Coder**: Haiku after S writes the brief; S reviews.
 - **When**: opened (draft) **right after PR 1b is pushed**, before T-10, so it does not wait for the pilot; tracked until merged.
 - **Work**: extract a capped `run_group(cmd, stdin, caps, timeout)` from the three existing copies of the group-spawn code plus the local copy of `interpret_ai.rs` (stdin writer thread, byte caps, group kill); the existing copies switch to it; `interpret_ai.rs` keeps working with its own tests as the oracle. If the extraction changes an existing behaviour, stop and report.

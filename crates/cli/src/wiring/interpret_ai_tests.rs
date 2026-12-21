@@ -120,7 +120,60 @@ fn assert_dead(pid: i32) {
 #[test]
 fn argv_is_the_literal_vector() {
     let expected = probe_env::production_argv(SCHEMA_JSON);
-    assert_eq!(argv(), expected);
+    assert_eq!(argv("1.00"), expected);
+}
+
+#[test]
+fn argv_carries_the_given_budget_and_only_that_differs() {
+    let (a, b) = (argv("1.00"), argv("0.750000"));
+    let diff: Vec<_> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
+    assert_eq!(a.len(), b.len());
+    assert_eq!(diff.len(), 1);
+    assert_eq!(a[diff[0] - 1], "--max-budget-usd");
+    assert_eq!(b[diff[0]], "0.750000");
+}
+
+fn spent(m: &[i64]) -> Vec<Attempt> {
+    m.iter()
+        .map(|&c| Attempt {
+            n: 1,
+            outcome: "ok".into(),
+            duration_ms: 1,
+            cost: Cost::Micro(c),
+        })
+        .collect()
+}
+
+#[test]
+fn the_remaining_budget_is_what_the_cap_leaves_and_never_a_guess() {
+    assert_eq!(remaining_budget(&[]), Some("1.00".into()));
+    assert_eq!(
+        remaining_budget(&spent(&[250_000])),
+        Some("0.750000".into())
+    );
+    assert_eq!(
+        remaining_budget(&spent(&[250_000, 100_000])),
+        Some("0.650000".into())
+    );
+    assert_eq!(
+        remaining_budget(&spent(&[999_999])),
+        Some("0.000001".into())
+    );
+    assert_eq!(remaining_budget(&spent(&[1_000_000])), None, "nothing left");
+    assert_eq!(remaining_budget(&spent(&[1_200_000])), None, "over the cap");
+    let mut unknown = spent(&[300_000]);
+    unknown.push(Attempt {
+        n: 2,
+        outcome: "unreachable".into(),
+        duration_ms: 1,
+        cost: Cost::Unknown,
+    });
+    assert_eq!(
+        remaining_budget(&unknown),
+        None,
+        "one unknown cost, no second attempt"
+    );
+    assert_eq!(remaining_budget(&unknown[1..]), None);
 }
 
 #[test]
@@ -154,7 +207,7 @@ fn argv_holds_none_of_the_27_forbidden_flags_and_no_positional() {
         "--debug-file",
         "--verbose",
     ];
-    let v = argv();
+    let v = argv("1.00");
     for f in FORBIDDEN {
         assert!(!v.iter().any(|t| t == f), "{f} present");
     }
@@ -170,7 +223,7 @@ fn argv_holds_none_of_the_27_forbidden_flags_and_no_positional() {
 
 #[test]
 fn disallowed_tools_never_names_the_structured_output_tool() {
-    let v = argv();
+    let v = argv("1.00");
     let i = v
         .iter()
         .position(|t| t == "--disallowedTools")
@@ -451,7 +504,7 @@ fn the_directory_is_removed_after_exit_one_too() {
     let r = go(&ai, &req(), 5_000);
     assert_eq!(r.result, Err(AiError::Unreachable));
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0);
-    assert_eq!(fake.spawns(), 2);
+    assert_eq!(fake.spawns(), 1);
 }
 
 #[test]
@@ -731,50 +784,29 @@ fn a_timeout_is_not_retried() {
     assert_eq!(r.attempts[0].outcome, "timeout");
 }
 
+/// RG-ST207-15 (amended): a connection failure has no envelope, so its cost is unknown, so no second attempt.
 #[test]
-fn a_connection_failure_is_retried_once_and_the_second_attempt_succeeds() {
+fn a_connection_failure_is_not_retried_because_its_cost_is_unknown() {
     let (fake, ai, _) = rig("flaky", Mode::Flaky);
     let r = go(&ai, &req(), 20_000);
-    assert!(map(ok_value(&r)).contains_key("answer"));
-    assert_eq!(fake.spawns(), 2);
-    let Value::List(a) = &meta(&r)["attempts"] else {
-        panic!()
-    };
-    assert_eq!(a.len(), 2);
-    let outcomes: Vec<_> = a.iter().map(|x| map(x)["outcome"].clone()).collect();
-    assert_eq!(
-        outcomes,
-        [Value::Str("unreachable".into()), Value::Str("ok".into())]
-    );
-    assert_eq!(map(&a[0])["cost"], Value::Str("unknown".into()));
-    assert_eq!(
-        meta(&r)["cost"],
-        Value::Str("unknown".into()),
-        "one unknown attempt makes the run unknown"
-    );
-}
-
-#[test]
-fn two_connection_failures_end_unreachable_after_two_attempts() {
-    let (fake, ai, _) = rig("conn2", Mode::Exit1Conn);
-    let r = go(&ai, &req(), 20_000);
     assert_eq!(r.result, Err(AiError::Unreachable));
-    assert_eq!(fake.spawns(), 2);
+    assert_eq!(fake.spawns(), 1);
     assert_eq!(
         r.attempts
             .iter()
-            .map(|a| a.outcome.as_str())
+            .map(|a| (a.outcome.as_str(), a.cost.clone()))
             .collect::<Vec<_>>(),
-        ["unreachable", "unreachable"]
+        [("unreachable", Cost::Unknown)]
     );
 }
 
 #[test]
-fn the_retry_is_skipped_when_under_a_second_of_budget_remains() {
-    let (fake, ai, _) = rig("budget", Mode::SlowFail(2));
-    let r = go(&ai, &req(), 3_000);
+fn a_repeated_connection_failure_still_makes_one_attempt() {
+    let (fake, ai, _) = rig("conn2", Mode::Exit1Conn);
+    let r = go(&ai, &req(), 20_000);
     assert_eq!(r.result, Err(AiError::Unreachable));
     assert_eq!(fake.spawns(), 1);
+    assert_eq!(r.attempts.len(), 1);
 }
 
 #[test]
@@ -846,12 +878,30 @@ fn exit_zero_with_an_envelope_but_no_structured_output_is_output_invalid() {
 }
 
 #[test]
-fn no_envelope_at_all_is_unreachable_and_retried_once() {
+fn no_envelope_at_all_is_unreachable_and_never_retried() {
     for stdout in ["", "not json", "[1,2]"] {
         let (fake, ai, _) = rig("noenv", env_mode(stdout.into(), 1));
         let r = go(&ai, &req(), 20_000);
         assert_eq!(r.result, Err(AiError::Unreachable), "{stdout:?}");
-        assert_eq!(fake.spawns(), 2, "{stdout:?}");
+        assert_eq!(fake.spawns(), 1, "{stdout:?}");
+    }
+}
+
+/// F-4 (pilot, 2026-12-21): unreadable stdout with exit 0 may already have been billed; no further attempt.
+#[test]
+fn unreadable_stdout_with_exit_zero_is_never_retried() {
+    for stdout in [
+        "",
+        "not json",
+        "[1,2]",
+        "{\"type\":\"result\",\"subtype\":",
+        "null",
+    ] {
+        let (fake, ai, _) = rig("noenv0", env_mode(stdout.into(), 0));
+        let r = go(&ai, &req(), 20_000);
+        assert_eq!(r.result, Err(AiError::Unreachable), "{stdout:?}");
+        assert_eq!(fake.spawns(), 1, "{stdout:?}");
+        assert_eq!(r.attempts.len(), 1, "{stdout:?}");
     }
 }
 
@@ -1129,11 +1179,11 @@ fn an_absurd_cost_is_unknown_and_the_answer_still_stands() {
 }
 
 #[test]
-fn a_stdout_nested_past_the_parser_limit_is_no_envelope_and_retried() {
+fn a_stdout_nested_past_the_parser_limit_is_no_envelope_and_not_retried() {
     let (fake, ai, _) = rig("deep", env_mode("[".repeat(300), 0));
     let r = go(&ai, &req(), 20_000);
     assert_eq!(r.result, Err(AiError::Unreachable));
-    assert_eq!(fake.spawns(), 2);
+    assert_eq!(fake.spawns(), 1);
 }
 
 #[test]

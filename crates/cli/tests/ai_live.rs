@@ -4,6 +4,9 @@
 //! directory under the temp dir, never in the repository; a host other than `api.anthropic.com:443` is a STOP.
 //! Run: `cargo test -p anvil --all-features --test ai_live -- --ignored --nocapture <step>`.
 
+// Live steps of ST-207 AC-9 (docs/contract/ST-207.md section 9). The Observer is a proxy: it sees only
+// proxy-honouring traffic and is no proof of network isolation of the suite; steps 0 and 2 run Cut, no credential.
+// Steps 1, 3, 4 use Mode::Open and need ANVIL_LIVE_NETWORK=1; steps 3 and 4 also ANVIL_LIVE_PAID=<step>.
 mod support;
 
 #[path = "support/probe_env.rs"]
@@ -117,35 +120,24 @@ fn with_proxy(mut env: Vec<(String, String)>, o: &Observer) -> Vec<(String, Stri
 }
 
 fn probe_with(o: &Observer, invalid_key: bool) -> probe_env::Probe {
-    let bin_dir = claude().parent().unwrap().to_path_buf();
-    let mut p = probe_env::probe_env(&parent_env(), &bin_dir, invalid_key);
+    let mut p = probe_env::probe_env(&parent_env(), &claude(), invalid_key);
     p.env = with_proxy(std::mem::take(&mut p.env), o);
     p
 }
 
-/// Step 0, free, no network: the isolated environment shows no logged-in account. [unverified] `claude auth status`
-/// wording: the output is kept locally and the verdict is a heuristic the pilot reads. `Err` is the reason it failed.
+/// Step 0, free, no network: `claude auth status` in the isolated environment positively reports no account.
+/// Raw output stays in the local attempt directory; the exit status is not part of the verdict.
 fn check_step0() -> Result<(), String> {
     let o = Observer::start(Mode::Cut);
     let p = probe_with(&o, false);
     let dir = attempt_dir("step0");
-    let (_, help, _, _) = run_claude(&["--help".into()], &p.env, "", &dir);
-    if !help.contains("auth") {
-        return Err("no `auth` command in --help: step 0 cannot run, STOP".into());
-    }
     let (code, out, err, _) = run_claude(&["auth".into(), "status".into()], &p.env, "", &dir);
     std::fs::write(
         dir.join("auth-status.txt"),
         format!("exit {code}\n{out}\n{err}"),
     )
     .unwrap();
-    let said = format!("{out}{err}").to_lowercase();
-    if said.contains('@') || said.contains("logged in as") || said.contains("oauth token") {
-        return Err(format!(
-            "an account or token is visible in probe_env: steps 1 and 2 must not run (see {})",
-            dir.display()
-        ));
-    }
+    step0_verdict(&out).map_err(|why| format!("{why} (see {})", dir.display()))?;
     if !o.take().is_empty() {
         return Err("step 0 must not touch the network".into());
     }
@@ -161,13 +153,69 @@ fn paid_allowed(step: u8, env: Option<&str>) -> bool {
     env == Some(step.to_string().as_str())
 }
 
-/// `true` when the paid `step` may run; otherwise prints why (the test then returns, as `ai_adapter.rs` does).
-fn paid_gate(step: u8) -> bool {
-    let ok = paid_allowed(step, std::env::var("ANVIL_LIVE_PAID").ok().as_deref());
-    if !ok {
-        println!("step {step} is PAID: skipped, set ANVIL_LIVE_PAID={step} with the pilot's go");
+/// `true` when `step` may run; otherwise prints why (the test then returns, as `ai_adapter.rs` does).
+fn gate(step: u8) -> bool {
+    let var = |k| std::env::var(k).ok();
+    match live_gate(
+        step,
+        var("ANVIL_LIVE_NETWORK").as_deref(),
+        var("ANVIL_LIVE_PAID").as_deref(),
+    ) {
+        Ok(()) => true,
+        Err(why) => {
+            println!("step {step} skipped: {why}");
+            false
+        }
     }
-    ok
+}
+
+/// RG-ST207-19 (amended): what `claude auth status` printed on stdout is a verdict only when it positively says
+/// "not authenticated"; empty, unreadable or ambiguous output is `Err` (a STOP), never a pass.
+fn step0_verdict(stdout: &str) -> Result<(), String> {
+    let Json::Object(o) =
+        serde_json::from_str::<Json>(stdout).map_err(|e| format!("unreadable auth status: {e}"))?
+    else {
+        return Err("auth status is not a JSON object".into());
+    };
+    if o.get("loggedIn") != Some(&Json::Bool(false)) {
+        return Err("auth status does not report loggedIn=false".into());
+    }
+    if o.get("authMethod").and_then(Json::as_str) != Some("none") {
+        return Err("auth status does not report authMethod=none".into());
+    }
+    if let Some(k) = ["email", "orgId", "orgName", "subscriptionType"]
+        .iter()
+        .find(|k| o.contains_key(**k))
+    {
+        return Err(format!("ambiguous: account-looking key `{k}` present"));
+    }
+    Ok(())
+}
+
+/// RG-ST207-19 (amended): `Ok` when `step` may run, else the reason to print. Steps 1, 3 and 4 need
+/// `ANVIL_LIVE_NETWORK=1` (they use `Mode::Open`); steps 3 and 4 also `ANVIL_LIVE_PAID=<step>`; steps 0 and 2 need neither.
+fn live_gate(step: u8, network: Option<&str>, paid: Option<&str>) -> Result<(), String> {
+    let net = || match network {
+        Some("1") => Ok(()),
+        _ => Err(format!(
+            "step {step} uses Mode::Open: skipped, set ANVIL_LIVE_NETWORK=1 to let it reach api.anthropic.com"
+        )),
+    };
+    match step {
+        0 | 2 => Ok(()),
+        1 => net(),
+        3 | 4 => {
+            net()?;
+            if paid_allowed(step, paid) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "step {step} is PAID: skipped, set ANVIL_LIVE_PAID={step} with the pilot's go"
+                ))
+            }
+        }
+        _ => Err("unknown step".into()),
+    }
 }
 
 /// `true` when step 0 passes now; otherwise prints why (RG-ST207-48 c: steps 1 and 2 never run without it).
@@ -194,7 +242,86 @@ fn only_the_exact_step_number_allows_a_paid_step() {
 }
 
 #[test]
-#[ignore = "ST-207 AC-9 step 0: free (local `claude --help` and `auth status`, no model call, no network)"]
+fn step0_passes_only_on_a_positive_not_logged_in_report() {
+    let ok = [
+        r#"{"loggedIn":false,"authMethod":"none"}"#,
+        "{\n  \"loggedIn\": false,\n  \"authMethod\": \"none\",\n  \"apiProvider\": \"firstParty\"\n}\n",
+    ];
+    for out in ok {
+        assert_eq!(step0_verdict(out), Ok(()), "{out}");
+    }
+    let stop = [
+        "",
+        "   \n",
+        "not json",
+        "Not logged in",
+        "[]",
+        "null",
+        "{}",
+        r#"{"loggedIn":true,"authMethod":"claude.ai"}"#,
+        r#"{"loggedIn":true,"authMethod":"none"}"#,
+        r#"{"loggedIn":"false","authMethod":"none"}"#,
+        r#"{"loggedIn":null,"authMethod":"none"}"#,
+        r#"{"authMethod":"none"}"#,
+        r#"{"loggedIn":false}"#,
+        r#"{"loggedIn":false,"authMethod":"claude.ai"}"#,
+        r#"{"loggedIn":false,"authMethod":"none","email":"someone@example.com"}"#,
+        r#"{"loggedIn":false,"authMethod":"none","orgId":"x"}"#,
+        r#"{"loggedIn":false,"authMethod":"none"} trailing"#,
+        r#"{"loggedIn":false,"authMethod":"none"}{"loggedIn":true}"#,
+    ];
+    for out in stop {
+        assert!(step0_verdict(out).is_err(), "must STOP on {out:?}");
+    }
+}
+
+#[test]
+fn the_gates_name_the_variable_that_is_missing() {
+    fn reason(s: u8, n: Option<&str>, p: Option<&str>) -> String {
+        live_gate(s, n, p).unwrap_err()
+    }
+    for step in [0, 2] {
+        assert_eq!(
+            live_gate(step, None, None),
+            Ok(()),
+            "step {step}: no outside network"
+        );
+        assert_eq!(live_gate(step, Some("1"), Some("3")), Ok(()), "step {step}");
+    }
+    assert!(reason(1, None, None).contains("ANVIL_LIVE_NETWORK=1"));
+    assert!(reason(1, Some(""), None).contains("ANVIL_LIVE_NETWORK=1"));
+    assert!(reason(1, Some("0"), None).contains("ANVIL_LIVE_NETWORK=1"));
+    assert!(reason(1, Some("true"), None).contains("ANVIL_LIVE_NETWORK=1"));
+    assert_eq!(
+        live_gate(1, Some("1"), None),
+        Ok(()),
+        "step 1 is free: no paid variable"
+    );
+    for step in [3u8, 4] {
+        let paid = step.to_string();
+        let other = (7 - step).to_string();
+        assert!(
+            reason(step, None, Some(&paid)).contains("ANVIL_LIVE_NETWORK=1"),
+            "{step}"
+        );
+        assert!(
+            reason(step, Some("1"), None).contains(&format!("ANVIL_LIVE_PAID={step}")),
+            "{step}"
+        );
+        assert!(
+            reason(step, Some("1"), Some(&other)).contains(&format!("ANVIL_LIVE_PAID={step}")),
+            "{step}"
+        );
+        assert!(
+            reason(step, Some("yes"), Some(&paid)).contains("ANVIL_LIVE_NETWORK=1"),
+            "{step}"
+        );
+        assert_eq!(live_gate(step, Some("1"), Some(&paid)), Ok(()), "{step}");
+    }
+}
+
+#[test]
+#[ignore = "ST-207 AC-9 step 0: free (local `claude auth status`, no model call, no network)"]
 fn step0_credential_invisibility() {
     if let Err(why) = check_step0() {
         panic!("{why}");
@@ -203,9 +330,9 @@ fn step0_credential_invisibility() {
 
 /// Step 1, free only after step 0: the vector with `ANTHROPIC_API_KEY=invalid` and no OAuth variable.
 #[test]
-#[ignore = "ST-207 AC-9 step 1: free (invalid key, no billing), runs step 0 first, needs the pilot's go"]
+#[ignore = "ST-207 AC-9 step 1: free (invalid key, no billing), runs step 0 first, needs ANVIL_LIVE_NETWORK=1"]
 fn step1_auth_refusal_probe() {
-    if !step0_gate(1) {
+    if !gate(1) || !step0_gate(1) {
         return;
     }
     let o = Observer::start(Mode::Open);
@@ -275,9 +402,9 @@ fn production_env(o: &Observer) -> Vec<(String, String)> {
 /// Step 3, PAID (about 20 tokens), pilot's go required: shape and flags, real OAuth account. The redacted
 /// envelope is written to the attempt directory; the story session reviews it and commits it as the fixture.
 #[test]
-#[ignore = "ST-207 AC-9 step 3: PAID, needs the pilot's go and ANVIL_LIVE_PAID=3"]
+#[ignore = "ST-207 AC-9 step 3: PAID, needs ANVIL_LIVE_NETWORK=1 and ANVIL_LIVE_PAID=3"]
 fn step3_shape_and_flags() {
-    if !paid_gate(3) {
+    if !gate(3) {
         return;
     }
     let o = Observer::start(Mode::Open);
@@ -354,9 +481,9 @@ fn listing(root: &Path) -> std::collections::BTreeMap<PathBuf, (u64, u64)> {
 /// Step 4, PAID (about 20 tokens), pilot's go required: confinement proof with `stream-json --verbose` and
 /// `--debug-file` (AC-9 only; forbidden in production). Raw log stays local; the yes/no summary is printed.
 #[test]
-#[ignore = "ST-207 AC-9 step 4: PAID, needs the pilot's go and ANVIL_LIVE_PAID=4"]
+#[ignore = "ST-207 AC-9 step 4: PAID, needs ANVIL_LIVE_NETWORK=1 and ANVIL_LIVE_PAID=4"]
 fn step4_confinement_proof() {
-    if !paid_gate(4) {
+    if !gate(4) {
         return;
     }
     let o = Observer::start(Mode::Open);

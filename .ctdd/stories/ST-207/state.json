@@ -150,9 +150,8 @@
    "pr": 5
   },
   "T-18": {
-   "status": "todo",
-   "note": "extract capped run_group helper (P-12), own PR opened right after PR 1b is pushed, tracked until merged; add its PR number here",
-   "pr": 6
+   "status": "dropped",
+   "note": "P-12 closed: no shared shape, pilot decision 2026-12-21 (option A); deliberate divergence from claude_code.rs::run documented in docs/contract/ST-207.md section 11; no extraction PR"
   }
  }
 }

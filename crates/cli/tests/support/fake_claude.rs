@@ -225,7 +225,7 @@ impl Fake {
             Mode::ProbeCheck { real_home } => {
                 let r = quote(real_home);
                 format!(
-                    "REAL={r}; fail=0\n[ -n \"${{CLAUDE_CODE_OAUTH_TOKEN+x}}\" ] && fail=1\n[ -d \"$HOME\" ] || fail=1\n[ -z \"$(/bin/ls -A \"$HOME\")\" ] || fail=1\ncase \"$CLAUDE_CONFIG_DIR\" in \"$HOME\"/*) ;; *) fail=1;; esac\n/usr/bin/env | /usr/bin/grep -F -- \"$REAL\" > /dev/null && fail=1\n/usr/bin/env > \"$D/env\"\necho \"$fail\" > \"$D/probe_fail\"\n[ \"$fail\" -eq 0 ] || exit 3\n{drain}printf '%s' {ok}\n"
+                    "REAL={r}; fail=0\n[ -n \"${{CLAUDE_CODE_OAUTH_TOKEN+x}}\" ] && fail=1\n[ -d \"$HOME\" ] || fail=1\n[ -z \"$(/bin/ls -A \"$HOME\")\" ] || fail=1\ncase \"$CLAUDE_CONFIG_DIR\" in \"$HOME\"/*) ;; *) fail=1;; esac\ncase \":$PATH:\" in *:/usr/bin:*|*:/bin:*|*:/usr/sbin:*|*:/sbin:*) fail=1;; esac\n/usr/bin/env | /usr/bin/grep -F -- \"$REAL\" > /dev/null && fail=1\n/usr/bin/env > \"$D/env\"\necho \"$fail\" > \"$D/probe_fail\"\n[ \"$fail\" -eq 0 ] || exit 3\n{drain}printf '%s' {ok}\n"
                 )
             }
         };
