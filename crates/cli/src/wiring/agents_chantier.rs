@@ -232,22 +232,20 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             false,
         ),
     ];
-    let moved_out = || {
-        [
-            prop(
-                "rev",
-                "Position of the entry written (the keyed one on a replay).",
-                false,
-                int(),
-            ),
-            prop(
-                "already",
-                "True when the same event was already recorded.",
-                false,
-                Schema::Boolean,
-            ),
-        ]
-    };
+    let [moved_rev, moved_already] = [
+        prop(
+            "rev",
+            "Position of the entry written (the keyed one on a replay).",
+            false,
+            int(),
+        ),
+        prop(
+            "already",
+            "True when the same event was already recorded.",
+            false,
+            Schema::Boolean,
+        ),
+    ];
     vec![
         action(
             SHOW,
@@ -317,12 +315,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Project of the work item's repository, when it has one: where the note goes.",
                     false,
                 ),
-                prop(
-                    "rev",
-                    "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale.",
-                    false,
-                    int(),
-                ),
+                rev_input(),
                 word(
                     "digest",
                     "With validate (required): the `digest` of the submission the pilot read, 64 hex; absent or malformed is input_invalid, a different one is refused as gesture_changed.",
@@ -358,8 +351,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Message of that refusal, else empty.",
                     false,
                 ),
-                moved_out()[0].clone(),
-                moved_out()[1].clone(),
+                moved_rev.clone(),
+                moved_already.clone(),
             ],
         )),
         pilot(action(
@@ -369,12 +362,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 name(),
                 named("phase", "A validated or current phase."),
                 super::scope::project_input(),
-                prop(
-                    "rev",
-                    "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale.",
-                    false,
-                    int(),
-                ),
+                rev_input(),
                 cites_input(),
             ],
             vec![
@@ -395,24 +383,14 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Message of that refusal, else empty.",
                     false,
                 ),
-                moved_out()[0].clone(),
-                moved_out()[1].clone(),
+                moved_rev.clone(),
+                moved_already.clone(),
             ],
         )),
         pilot(action(
             AMEND,
             "Replaces the phases that are not validated.",
-            vec![
-                name(),
-                phases(),
-                super::scope::project_input(),
-                prop(
-                    "rev",
-                    "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale.",
-                    false,
-                    int(),
-                ),
-            ],
+            vec![name(), phases(), super::scope::project_input(), rev_input()],
             vec![
                 word("chantier", "Work item.", true),
                 word("current", "Current phase.", true),
@@ -431,8 +409,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Message of that refusal, else empty.",
                     false,
                 ),
-                moved_out()[0].clone(),
-                moved_out()[1].clone(),
+                moved_rev.clone(),
+                moved_already.clone(),
             ],
         )),
         pilot(action(
@@ -1119,17 +1097,27 @@ pub(super) fn rev_of<S: Store>(ctx: &Context<'_, S>, input: &Value) -> Result<u6
     }
 }
 
+/// The `rev` input property of a pilot write.
+pub(super) fn rev_input() -> Property {
+    prop(
+        "rev",
+        "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale.",
+        false,
+        int(),
+    )
+}
+
 /// `digest` of a write, else the older `sheet_digest` (the sheet's own guard). A pilot's
 /// `validate` must carry one, 64 lowercase hex: absent or malformed is `input_invalid`
 /// (RG-208-8); a wrong one is refused later as `gesture_changed`.
-fn digest_in<S: Store>(ctx: &Context<'_, S>, input: &Value) -> Result<String, ActionError> {
+fn digest_in(input: &Value) -> Result<String, ActionError> {
     let d = s(input, "digest");
     let d = if d.is_empty() {
         s(input, "sheet_digest")
     } else {
         d
     };
-    if ctx.principal.session().is_some() || s(input, "option") != "validate" {
+    if s(input, "option") != "validate" {
         return Ok(d);
     }
     let hex64 = |v: &Value| matches!(v, Value::Str(t) if t.len() == 64 && t.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
@@ -1157,11 +1145,7 @@ enum Moved {
 
 /// `cites` of a pilot write (RG-208-45): required, a list of JSON citation lines (`[]` when
 /// none); absent, not a list, a non-string item or a malformed line is `input_invalid`.
-/// A session's call carries none (refused later as `not_pilot_action`).
-fn cites_of<S: Store>(ctx: &Context<'_, S>, input: &Value) -> Result<Vec<Cite>, ActionError> {
-    if ctx.principal.session().is_some() {
-        return Ok(Vec::new());
-    }
+fn cites_of(input: &Value) -> Result<Vec<Cite>, ActionError> {
     let bad = |f: &str, why| to_error(Refusal::new(INPUT_INVALID, f, why));
     let items = match input {
         Value::Object(o) => match o.get("cites") {
@@ -1662,19 +1646,19 @@ impl<R: anvil_core::Repo> Agents<R> {
                     option: s(input, "option"),
                     note: s(input, "note"),
                     project: s(input, "project"),
-                    digest: digest_in(ctx, input)?,
+                    digest: digest_in(input)?,
                     cycle: s(input, "cycle"),
                     size: s(input, "size"),
                     extend_cap: s(input, "extend_cap") == "true",
                     rev: rev_of(ctx, input)?,
-                    cites: cites_of(ctx, input)?,
+                    cites: cites_of(input)?,
                 };
                 self.decide(&c, &ask, ctx).await
             }
             REOPEN => {
                 let phase = s(input, "phase");
                 let p = s(input, "project");
-                let cites = cites_of(ctx, input)?;
+                let cites = cites_of(input)?;
                 let ev = PilotEvent::Reopen {
                     phase: &phase,
                     note: "",
@@ -1917,9 +1901,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
         }
         let shown = digest_of(&st.rec, &docs);
-        if wanted.is_empty() {
-            wanted = shown.clone();
-        }
         let confirm = confirm.as_ref().map(|(light, lightened, base)| Confirm {
             light: *light,
             lightened: *lightened,

@@ -466,7 +466,13 @@ fn review_replay_gives_the_keyed_locator_after_a_later_review_moved_it_f_7() {
     f.open("c", "story-writer").unwrap();
     let a = [("chantier", "c"), ("locator", "acme/app#7")];
     at_rev(&f, REVIEW, &a, 1).unwrap();
-    at_rev(&f, REVIEW, &[("chantier", "c"), ("locator", "acme/app#8")], 2).unwrap();
+    at_rev(
+        &f,
+        REVIEW,
+        &[("chantier", "c"), ("locator", "acme/app#8")],
+        2,
+    )
+    .unwrap();
     let again = at_rev(&f, REVIEW, &a, 1).unwrap();
     assert_eq!(text(&again, "review"), "acme/app#7");
     assert_eq!(int(&again, "rev"), 2, "position of the keyed entry");
@@ -476,7 +482,10 @@ fn review_replay_gives_the_keyed_locator_after_a_later_review_moved_it_f_7() {
 
 /// A `rev_stale` refusal of `c` claiming `rev` with the state `marker`, through `restate`.
 fn restated(f: &Fx, rev: i64, input: &[(&str, &str)]) -> Value {
-    let data = object([("rev", Value::Int(rev)), ("state", Value::Str("marker".into()))]);
+    let data = object([
+        ("rev", Value::Int(rev)),
+        ("state", Value::Str("marker".into())),
+    ]);
     let err = ActionError::refusal("rev_stale", "stale").with_data(data);
     let ctx = f.ctx(None);
     let e = block_on(f.agents.restate(&ctx, &val(input, &[]), Err(err)))
@@ -496,7 +505,11 @@ fn restate_keeps_the_state_read_under_the_lock_unless_the_item_is_still_at_that_
     let unknown = restated(&f, now, &[("chantier", "nope")]);
     assert_eq!(unknown, Value::Str("marker".into()), "nothing to read");
     let same = restated(&f, now, &[("chantier", "c")]);
-    assert_eq!(int(&same, "rev"), now, "the same snapshot, as `show` gives it");
+    assert_eq!(
+        int(&same, "rev"),
+        now,
+        "the same snapshot, as `show` gives it"
+    );
 }
 
 /// `name` as the pilot with `rev` and `cites` exactly as given (`None` sends no `cites`).
@@ -874,7 +887,11 @@ fn launch_refuses_while_a_live_session_without_attempt_holds_the_item() {
 fn drive_launch(f: &Fx, next: &Chantier) -> Value {
     let ctx = f.ctx(None);
     let mut out = moved("c", next);
-    block_on(f.agents.launch_next(&ctx, "c", f.repo_of("c").as_str(), next, &mut out)).unwrap();
+    block_on(
+        f.agents
+            .launch_next(&ctx, "c", f.repo_of("c").as_str(), next, &mut out),
+    )
+    .unwrap();
     out
 }
 

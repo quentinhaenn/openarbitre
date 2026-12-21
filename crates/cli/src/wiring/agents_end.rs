@@ -18,8 +18,8 @@ use anvil_core::{Author, Clock, ForgeKind, ForgeState, PortError, ProjectRef, Re
 use anvil_sqlite::SqliteStore;
 
 use super::chantier::{
-    CAT, Stored, close_item, load, load_of, pilot_apply, read_stored, rev_of, stale_error,
-    write_stored,
+    CAT, Stored, close_item, load, load_of, pilot_apply, read_stored, rev_input, rev_of,
+    stale_error, write_stored,
 };
 use super::session::{Rec, lock, recs};
 use super::*;
@@ -35,15 +35,6 @@ fn pilot(a: ActionDescriptor) -> ActionDescriptor {
         pilot_only: true,
         ..mutating(a)
     }
-}
-
-fn rev_input() -> Property {
-    prop(
-        "rev",
-        "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale.",
-        false,
-        int(),
-    )
 }
 
 fn ended_out() -> Vec<Property> {
