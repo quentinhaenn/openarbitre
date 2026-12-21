@@ -693,6 +693,32 @@ async fn status<S: Store>(
     Ok(object([("domains", Value::List(domains))]))
 }
 
+/// `features` of the `[package.metadata.law]` table: enabled for the package by `law.verify`.
+// ponytail: one-line string array; a multi-line array is not read.
+fn law_features(toml: &str) -> Vec<String> {
+    let mut in_law = false;
+    for line in toml.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            in_law = t == "[package.metadata.law]";
+        } else if let (true, Some(v)) = (
+            in_law,
+            t.strip_prefix("features")
+                .and_then(|r| r.trim_start().strip_prefix('=')),
+        ) {
+            return v
+                .trim()
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .split(',')
+                .map(|f| f.trim().trim_matches('"').to_string())
+                .filter(|f| !f.is_empty())
+                .collect();
+        }
+    }
+    Vec::new()
+}
+
 fn spec_path(domain: &str) -> String {
     format!("laws/{domain}.spec")
 }
@@ -810,7 +836,13 @@ fn verdict_line(v: &Verdict) -> String {
 }
 
 /// Runs `cargo test` of `krate` with the hits going to `hits`; the merged output of both streams.
-fn cargo_test(root: &Path, krate: &str, target: &Path, hits: &Path) -> Result<String, ActionError> {
+fn cargo_test(
+    root: &Path,
+    krate: &str,
+    features: &[String],
+    target: &Path,
+    hits: &Path,
+) -> Result<String, ActionError> {
     let fail = |m: String| refusal("law_test_run_failed", m);
     let (mut reader, writer) = std::io::pipe().map_err(|e| fail(e.to_string()))?;
     let mut cmd = std::process::Command::new("cargo");
@@ -820,6 +852,9 @@ fn cargo_test(root: &Path, krate: &str, target: &Path, hits: &Path) -> Result<St
         .env("LAW_HITS_DIR", hits)
         .stdout(writer.try_clone().map_err(|e| fail(e.to_string()))?)
         .stderr(writer);
+    if !features.is_empty() {
+        cmd.args(["--features", &features.join(",")]);
+    }
     let mut child = cmd.spawn().map_err(|e| fail(format!("cargo: {e}")))?;
     drop(cmd);
     let mut text = String::new();
@@ -903,6 +938,7 @@ async fn verify<S: Store>(
         );
     }
     let crates = check_crates(specs.iter());
+    let crate_list = super::code::crates(&root, &names);
     let target = match input {
         Value::Object(o) => match o.get("target_dir") {
             Some(Value::Str(s)) => Some(s.clone()),
@@ -937,7 +973,13 @@ async fn verify<S: Store>(
                 .env("CARGO_TARGET_DIR", &target)
                 .output();
         }
-        let text = cargo_test(&root, krate, &target, &hits)?;
+        let features = crate_list
+            .iter()
+            .find(|(n, _)| n == krate)
+            .and_then(|(_, d)| repo::read_file(&root, &format!("{d}Cargo.toml")).ok())
+            .map(|t| law_features(&t))
+            .unwrap_or_default();
+        let text = cargo_test(&root, krate, &features, &target, &hits)?;
         let o = outcomes(krate, &text);
         if o.is_empty() {
             let tail: Vec<&str> = text.lines().rev().take(20).collect();
@@ -950,8 +992,13 @@ async fn verify<S: Store>(
                 ),
             ));
         }
+        let with = if features.is_empty() {
+            String::new()
+        } else {
+            format!(" --features {}", features.join(","))
+        };
         commands.push(format!(
-            "cargo test -p {krate} --no-fail-fast --color never"
+            "cargo test -p {krate} --no-fail-fast --color never{with}"
         ));
         found.extend(o);
     }
@@ -1494,3 +1541,7 @@ impl<S: Store> Module<S> for Law {
 #[cfg(test)]
 #[path = "law_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "law_features_tests.rs"]
+mod features_tests;

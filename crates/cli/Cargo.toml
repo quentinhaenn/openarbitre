@@ -136,3 +136,7 @@ required-features = ["test-actions"]
 [[test]]
 name = "sandbox"
 required-features = ["test-actions"]
+
+[package.metadata.law]
+# law.verify also runs the tests that need this feature (REF-01, REF-02 of agents).
+features = ["test-actions"]
