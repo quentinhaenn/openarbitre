@@ -1,0 +1,13 @@
+# ST-216 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Full by scripts/full-paths.toml (never lowered): crates/agents/src/{chantier,machine,launcher,session}.rs,
+# crates/cli/src/wiring/{agents_session,agents_chantier,agents_wake}.rs.
+# Full by omission: crates/agents/src/{reconcile,lease,resource,lib}.rs, adapters/claude_code.rs,
+# crates/cli/src/wiring/{agents_reconcile,agents_end,agents}.rs, crates/cli/src/serve/refresh.rs,
+# Unchanged by the devil's advocate (DA): the new seams and tests are in files already listed or Full by omission.
+# laws/cycle.law, laws/cycle.spec, every *_tests.rs, crates/agents/tests/*, crates/cli/tests/*.
+Std = [
+  "crates/agents/src/refusal.rs",
+]
+Gen = [
+  "docs/**",
+]

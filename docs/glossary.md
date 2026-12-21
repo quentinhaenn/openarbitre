@@ -192,3 +192,12 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | attempt | `Chantier::attempt()`: 1-based position of the latest `created`, `validated`, `resumed`, `reopened` or `amended` entry while a phase is current, 0 otherwise; derived, never stored; a session record holds the one it was launched for (`Rec.attempt`) and is fenced (`session_fenced`) when it is not current |
 | `rev` | `Chantier::rev()`: the history length; every pilot write sends the `rev` it read, a different one is `rev_stale` |
 | event key, payload digest | `<rev>:<option>:<full 64-hex SHA-256 of the payload>` in `history[].event`; the key of a replay (`already`); 8 hex characters are shown, never matched |
+
+## Recovery (ST-216)
+
+| Term | Code name |
+|---|---|
+| owed launch | `reconcile::owed(item, holders)`: a live work item whose current phase is `in_progress` and that no session record holds for its current attempt; `owed_launch` is the launch it calls for (role, base, message) |
+| lease | advisory `flock` on `<data>/sessions/<id>.lease`, held by the launching process from before the reserved record until the tool reference is written; a free lease on a `reserved` record means the launcher exited |
+| `lost` | `Lifecycle::Lost`: a session that may still run and that Anvil cannot tie to a tool entry; counts toward the cap, is not live, blocks `resume` and launches, is never deleted; left by `declare-ended` or a find by name (adoption) |
+| reconcile | `agents.reconcile`: one run that derives facts, plans (`plan_reconcile`) and executes: owed launches, `lost` marking, adoption, stop of fenced idle sessions; never writes a work-item entry |

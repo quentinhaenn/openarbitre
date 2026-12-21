@@ -421,26 +421,77 @@ fn abandon_is_final_and_lists_every_copy_as_not_proven_rows_41_51() {
 }
 
 #[test]
-fn a_stopped_session_and_a_crashed_leftover_are_returned_a_live_one_is_not_rows_54_55_56() {
+fn a_stopped_session_is_returned_a_live_or_reserved_one_is_not_rows_54_55_56() {
     let f = fx("sessions");
     f.merged("c");
     let dir = |id: &str| f.dir.join("sessions").join(id);
     f.session_in("s-stopped", "c", "", "stopped", "fk1");
+    // no reference: a launch that may have started (ST-216 RG-216-16, F-6); it stays
     f.session_in("s-crashed", "c", "", "", "");
     f.session_in("s-live", "c", "", "active", "fk2");
     let out = f.end("c").unwrap();
-    assert_eq!(list_of(&out, "kept"), ["session s-live: session_live"]);
-    assert_eq!(int_of(&out, "released"), 2);
-    assert!(!dir("s-stopped").exists() && !dir("s-crashed").exists());
-    assert!(dir("s-live").exists());
+    let mut kept = list_of(&out, "kept");
+    kept.sort();
     assert_eq!(
-        (f.released("s-stopped"), f.released("s-crashed")),
-        ("1".into(), "1".into())
+        kept,
+        [
+            "session s-crashed: session_live",
+            "session s-live: session_live"
+        ]
     );
-    assert_eq!(f.released("s-live"), "");
+    assert_eq!(int_of(&out, "released"), 1);
+    assert!(!dir("s-stopped").exists());
+    assert!(dir("s-crashed").exists() && dir("s-live").exists());
+    assert_eq!(f.released("s-stopped"), "1");
+    assert_eq!(
+        (f.released("s-crashed"), f.released("s-live")),
+        ("".into(), "".into())
+    );
     // a released session is not listed again
     let again = f.end("c").unwrap();
     assert_eq!(int_of(&again, "released"), 0);
+}
+
+#[test]
+fn end_keeps_lost_and_reserved_copies_session_live() {
+    let f = fx("lost-kept");
+    f.merged("c");
+    let lost = f.copy("c", "s-1", "h1", 1);
+    let reserved = f.copy("c", "s-2", "h1", 1);
+    let ended = f.copy("c", "s-3", "h1", 1);
+    for (id, fields) in [
+        ("s-1", [("tool_ref", ""), ("state", ""), ("lost", "1")]),
+        ("s-2", [("tool_ref", ""), ("state", ""), ("lost", "")]),
+    ] {
+        for (k, v) in fields {
+            f.put_field("session", id, k, v);
+        }
+    }
+    let out = f.end("c").unwrap();
+    let kept = list_of(&out, "kept");
+    for want in [
+        format!("copy {lost}: session_live"),
+        format!("copy {reserved}: session_live"),
+        "session s-1: session_live".to_string(),
+        "session s-2: session_live".to_string(),
+    ] {
+        assert!(kept.contains(&want), "{want} in {kept:?}");
+    }
+    let listed = f.listed();
+    assert!(
+        listed.contains(&lost) && listed.contains(&reserved),
+        "{listed:?}"
+    );
+    assert!(
+        !listed.contains(&ended),
+        "the ended session's copy is returned"
+    );
+    assert_eq!(
+        (f.released("s-1"), f.released("s-2")),
+        ("".into(), "".into())
+    );
+    assert_eq!(f.released("s-3"), "1");
+    assert!(f.dir.join("sessions").join("s-1").exists());
 }
 
 #[test]

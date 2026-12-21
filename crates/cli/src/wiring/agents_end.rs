@@ -212,8 +212,7 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
             }
         }
         let live = self.sessions().await?.iter().any(|s| {
-            same_path(&s.copy, path)
-                && session_verdict(s.state, s.tool_ref.is_some()) != Verdict::Recoverable
+            same_path(&s.copy, path) && session_verdict(s.lifecycle()) != Verdict::Recoverable
         });
         Ok((go, live))
     }
@@ -346,9 +345,7 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
                 return Verdict::Kept(Reason::Unreadable);
             };
             let rec = all.iter().find(|s| s.id == r.id);
-            rec.map_or(Verdict::Recoverable, |s| {
-                session_verdict(s.state, s.tool_ref.is_some())
-            })
+            rec.map_or(Verdict::Recoverable, |s| session_verdict(s.lifecycle()))
         })
     }
 
@@ -403,6 +400,9 @@ pub(super) async fn release_session<S: Store>(
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return Err(()),
+    }
+    if let Some(l) = anvil_agents::lease::session_lease_path(data, id) {
+        let _ = std::fs::remove_file(l);
     }
     let w = record("session", id, vec![("released", "1".into())]);
     view.apply(&w).await.map_err(|_| ())?;

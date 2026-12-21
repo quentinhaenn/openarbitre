@@ -15,7 +15,7 @@ pub enum ReadKind {
     Failed,
 }
 
-/// Seven faults; per call kind they form a FIFO queue, one fault consumed per call.
+/// Eight faults; per call kind they form a FIFO queue, one fault consumed per call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fault {
     LaunchErrStarted {
@@ -29,6 +29,8 @@ pub enum Fault {
         times: usize,
     },
     CrashBeforeLaunch,
+    /// The inner launch runs, then the call panics `SimCrash` (the tool answered, nothing recorded).
+    CrashAfterLaunch,
     ReadUnavailable {
         reads: usize,
         kind: ReadKind,
@@ -41,7 +43,7 @@ pub enum Fault {
     },
 }
 
-/// Panic payload of `CrashBeforeLaunch`.
+/// Panic payload of `CrashBeforeLaunch` and `CrashAfterLaunch`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SimCrash;
 
@@ -76,7 +78,8 @@ fn kind(f: &Fault) -> Kind {
         Fault::LaunchErrStarted { .. }
         | Fault::LaunchOkListedLate { .. }
         | Fault::LaunchErrNothing { .. }
-        | Fault::CrashBeforeLaunch => Kind::Launch,
+        | Fault::CrashBeforeLaunch
+        | Fault::CrashAfterLaunch => Kind::Launch,
         Fault::ReadUnavailable { .. } => Kind::Read,
         Fault::ResumeErr { .. } => Kind::Resume,
         Fault::StopErr { .. } => Kind::Stop,
@@ -171,7 +174,12 @@ impl<L: Launcher> Launcher for FaultyLauncher<L> {
             }) => {
                 self.inner.launch(spec)?;
                 self.hide(&spec.name, listed_after_reads);
-                Err(LaunchError::Other("sim: no reference".into()))
+                Err(LaunchError::Unconfirmed("sim: no reference".into()))
+            }
+            Some(Fault::CrashAfterLaunch) => {
+                self.inner.launch(spec)?;
+                self.lock().crashed = true;
+                std::panic::panic_any(SimCrash)
             }
             Some(Fault::LaunchOkListedLate { reads }) => {
                 let r = self.inner.launch(spec)?;

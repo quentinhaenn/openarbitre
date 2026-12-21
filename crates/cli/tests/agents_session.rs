@@ -618,9 +618,24 @@ fn a_vanished_session_is_not_found_once_a_failed_read_changes_nothing_and_an_unk
             .contains("state vocabulary")
     );
     // vanished from a good read: not found, one alert, still listed
+    // past the 60 s listing grace (RG-216-30): a session younger than that is not yet not_found
     f.tool_says(&[]);
-    assert_eq!(f.refresh()["alerts"], 1);
-    assert_eq!(f.refresh()["alerts"], 0);
+    let late = (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+        + 61_000)
+        .to_string();
+    let refresh_late = || {
+        let (code, d) = f.c.with(
+            &["agents", "session", "refresh"],
+            &f.vars(&[("ANVIL_TEST_NOW", late.as_str())]),
+        );
+        assert_eq!(code, 0, "{d}");
+        d
+    };
+    assert_eq!(refresh_late()["alerts"], 1);
+    assert_eq!(refresh_late()["alerts"], 0);
     let row = f.row(&id);
     assert_eq!(
         (row["state"].as_str(), row["alert"].as_str()),
