@@ -393,6 +393,73 @@ fn reconciler_moved_item_then_pilot_resume_is_rev_stale_with_state() {
     assert_eq!(text(get(data_of(&e), "state"), "current"), "review");
 }
 
+/// The same pilot payload sent twice at `rev`: the first lands, the second is a replay.
+fn twice(
+    f: &Fx,
+    name: &str,
+    kv: &[(&str, &str)],
+    lists: &[(&str, &[&str])],
+    rev: i64,
+) -> (Value, Value) {
+    let mut args = val(kv, lists);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(rev));
+    }
+    let first = f.run_as(None, name, args.clone()).expect("accepted");
+    let again = f
+        .run_as(None, name, args)
+        .expect("a replay is not an error");
+    (first, again)
+}
+
+#[test]
+fn reopen_replay_answers_already_with_the_keyed_rev_and_starts_nothing() {
+    let f = world("bound-replay-reopen");
+    f.up_to("c", 3);
+    assert_eq!(len(&f, "c"), 7);
+    let (first, again) = twice(&f, REOPEN, &[("chantier", "c"), ("phase", "da")], &[], 7);
+    assert!(!flag(&first, "already"));
+    assert_eq!(len(&f, "c"), 8);
+    let launched = sessions_of(&f, "c").len();
+    assert!(flag(&again, "already"));
+    assert_eq!(int(&again, "rev"), 8, "position of the keyed entry");
+    assert_eq!(len(&f, "c"), 8, "no second entry");
+    assert_eq!(sessions_of(&f, "c").len(), launched, "no second launch");
+}
+
+#[test]
+fn amend_replay_answers_already_with_the_keyed_rev_and_starts_nothing() {
+    let f = world("bound-replay-amend");
+    f.up_to("c", 3);
+    let list: &[&str] = &["da=devil-advocate", "code=skeleton,codeur"];
+    let (first, again) = twice(&f, AMEND, &[("chantier", "c")], &[("phase", list)], 7);
+    assert!(!flag(&first, "already"));
+    assert_eq!(len(&f, "c"), 8);
+    let launched = sessions_of(&f, "c").len();
+    assert!(flag(&again, "already"));
+    assert_eq!(int(&again, "rev"), 8, "position of the keyed entry");
+    assert_eq!(len(&f, "c"), 8, "no second entry");
+    assert_eq!(sessions_of(&f, "c").len(), launched, "no second launch");
+}
+
+#[test]
+fn review_replay_gives_the_review_and_keyed_rev_without_already() {
+    let f = world("bound-replay-review");
+    f.open("c", "story-writer").unwrap();
+    let kv = [("chantier", "c"), ("locator", "acme/app#7")];
+    let (first, again) = twice(&f, REVIEW, &kv, &[], 1);
+    assert!(!matches!(first, Value::Object(ref o) if o.contains_key("already")));
+    assert_eq!(len(&f, "c"), 2);
+    assert_eq!(text(&again, "review"), "acme/app#7");
+    assert_eq!(int(&again, "rev"), 2, "position of the keyed entry");
+    assert!(
+        !matches!(again, Value::Object(ref o) if o.contains_key("already")),
+        "a review replay carries no `already`"
+    );
+    assert_eq!(len(&f, "c"), 2, "no second entry");
+    assert_eq!(f.get("c").review, "acme/app#7");
+}
+
 /// `name` as the pilot with `rev` and `cites` exactly as given (`None` sends no `cites`).
 fn with_cites(f: &Fx, name: &str, cites: Option<Value>) -> Result<Value, ActionError> {
     let mut args = val(
@@ -733,6 +800,34 @@ fn old_shape_records_read_with_defaults() {
         };
         assert_eq!(text(&h[0], "kind"), "created");
     }
+}
+
+#[test]
+fn launch_refuses_while_a_live_session_without_attempt_holds_the_item() {
+    let gate = |f: &Fx| {
+        let ctx = f.ctx(None);
+        block_on(
+            f.agents
+                .launch_gate(&ctx, "at-10", snapshot::REPO, "codeur", Some(7)),
+        )
+        .unwrap()
+    };
+    // old shape, live, not released: refused, nothing started (RG-208-48)
+    let f = planted("bound-gate-predates", "s2");
+    f.put_field("session", "s-7", "attempt", "");
+    let e = gate(&f).err().expect("predates the upgrade");
+    assert_eq!(e.id(), "launch_exists");
+    assert_eq!(
+        e.message(),
+        "a session of at-10 predates the attempt count: end it first"
+    );
+    // the same record released: free
+    f.put_field("session", "s-7", "released", "1");
+    assert_eq!(gate(&f).ok().expect("released").attempt, 7);
+    // a record with an attempt of another number is not this refusal
+    let f = planted("bound-gate-attempted", "s2");
+    f.put_field("session", "s-7", "attempt", "3");
+    assert_eq!(gate(&f).ok().expect("has an attempt").attempt, 7);
 }
 
 #[test]

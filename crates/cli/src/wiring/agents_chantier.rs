@@ -2439,6 +2439,11 @@ impl<R: anvil_core::Repo> Agents<R> {
                     .filter(|(r, _)| r.chantier == name && scope::is_of(&reg, &r.repo, &project))
                     .map(|(r, s)| (r, *s))
             };
+            // RG-208-48: a live session of an old record holds no attempt; end it first
+            if mine().any(|(r, s)| r.attempt.is_none() && !r.released && s.live()) {
+                let why = format!("a session of {name} predates the attempt count: end it first");
+                return Err(ActionError::refusal(LAUNCH_EXISTS, why));
+            }
             if mine().any(|(r, _)| r.attempt == Some(attempt)) {
                 let why = format!("attempt {attempt} of {name} already has a session");
                 return Err(ActionError::refusal(LAUNCH_EXISTS, why));

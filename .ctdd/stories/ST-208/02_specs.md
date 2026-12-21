@@ -150,7 +150,7 @@ Phase `p` = `current()`. Final means `end != None`. "ok" lists the resulting sta
 
 **RG-208-18 Session record attempt** (AC-9, AC-22)
 - `Rec` gains `attempt: Option<u32>`, stored as text field `attempt`; written by the launch with the gate's attempt. Absent or unparsable is `None` ("holds no attempt"). `round` and `phase` stay (display, the pilot-visible name).
-- `None` never equals a current attempt (RG-208-16) and never counts as holding one in `launch_gate`'s `launch_exists` test.
+- `None` never equals a current attempt (RG-208-16) and never counts as holding one in `launch_gate`'s `launch_exists` test; but a live, non-released record with no attempt refuses the launch (`launch_exists`, RG-208-48: end it first).
 
 **RG-208-19 `launch_gate` keyed by attempt** (AC-9, RA-E2, RA-E4, INV-A8)
 - Signature gains `expected_attempt: Option<u32>`: `Some(n)` from a driver that was told the attempt (post-decision driver, later the reconciler), `None` from a hand launch, which reads the current one under the launch lock.
@@ -304,6 +304,7 @@ Grep (this phase, `crates/agents`, `crates/cli/src`, `crates/core/src`, `crates/
 
 **RG-208-45 `cites` shape and validation** (AC-21, RA-T8, XR-05)
 - `resume`, `back-<q>`, `reopen-<q>` take `cites: [..]`, at most 20 items, each either `{pr, decision, review_revision}` or `{pr, head, path, side: "base"|"head", lines: {start, end}}`. Checks in order: shape (else `input_invalid`); `pr` equals the work item's PR locator (`review`), else `cite_invalid` field `cites[i].pr` (a work item with no PR rejects any cite); a line range with `start < 1` or `end < start` is `cite_invalid` field `cites[i].lines`; `path` empty, absolute, or containing `..` is `cite_invalid` field `cites[i].path`; `side` not `base`/`head` is `cite_invalid`.
+- `cites` is required on `decide` and `reopen` from the pilot (pilot decision 2026-12-21): absent, not a list or a non-string item is `input_invalid` (field `cites`, `cites[i]` for an item); `[]` is valid.
 - Valid cites are stored in `cites` of the `resumed`/`reopened` entry. A decision cite is checked for the PR only here; an unknown decision id is `cite_invalid` from S-A6, and the `review_revision` half of `cite_stale` is B's, from S-A6.
 - Wiring: `back-code` citing another PR: `cite_invalid`, no entry. Boundary: `lines {start: 40, end: 40}` valid; `{40, 39}` and `{0, 3}` invalid; 21 cites invalid (`input_invalid` for the count).
 
@@ -320,6 +321,7 @@ Grep (this phase, `crates/agents`, `crates/cli/src`, `crates/core/src`, `crates/
 
 **RG-208-48 Old records** (AC-22, DA-A31)
 - A history entry written before this story decodes with `attempt`, `actor`, `event`, `head`, `patch`, `anchors`, `merge_base`, `digest`, `cites` absent: defaults are `actor` from `by` (`pilot`, `system`, else `session`), the rest empty; `attempt(c)` is derived from positions, so it is right for old histories. A session record with no `attempt` is `None` (RG-208-18). A submission with a `head` and no `patch` gets its patch computed from `head` and its `merge_base` the first time the gate or `rebind` needs it (lazy, in memory, written by the next `rebound` only). An old `submitted` entry with no `digest` gets its expected digest the same lazy way (validate on F-STORE `s1` works).
+- Launch: a live, non-released session record of the item with no `attempt` refuses `launch` (`launch_exists`: the session predates the upgrade, end it first); released or with an attempt, it does not (pilot decision 2026-12-21).
 - Wiring: planted old-shape records (F-STORE profile `s1`, `s2`): `show` works, `validate` with the right `rev` and digest works, a launch is not duplicated. The PR body states the deployment step: no live session at deploy (O-5).
 - Counterexample: decoding failing with `Malformed` on an old entry.
 
