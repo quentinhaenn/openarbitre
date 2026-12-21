@@ -6,7 +6,7 @@ The single source for what starts when, who runs it and where the pilot stops th
 
 ## 1. Execution graph
 
-The orchestrator reads only this table to know what may run. **Start after**: units merged on `main` (or, where marked *fixtures*, published on a branch) before work may begin. **Merge after**: units that must be on `main` before this one merges (shared files, integration). "plan" means the pilot's batch validation of the wave's plans (§2). The wave is the depth in the graph, for reporting only. Critical path: **K0.1 → S-A1 → S-A2 → S-A3 → S-A4 PR 1, PR 2 → S-A5 PR 2 → S-A6 → B.3 wiring → C.3 wiring → R6**.
+The orchestrator reads only this table to know what may run. **Start after**: units merged on `main` (or, where marked *fixtures*, published on a branch) before work may begin. **Merge after**: units that must be on `main` before this one merges (shared files, integration). "plan" means the pilot's batch validation of the wave's plans (§2). The wave is the depth in the graph, for reporting only. Critical path: **K0.1 → S-A1 → S-A2 → S-A3 → S-A4 PR 1, PR 2 → S-A6 → B.3 wiring → C.3 wiring → R6**.
 
 | Unit | Stream | Start after | Merge after | Wave | Pilot stop before merge |
 |---|---|---|---|---|---|
@@ -28,15 +28,15 @@ The orchestrator reads only this table to know what may run. **Start after**: un
 | B.2 interpretation (grouping, correspondence, scored run) | B | plan; B.1; B.2 T-adapter, T-data-policy; pilot labels | B.1 | 2 | thresholds frozen before the scored run |
 | C.2 Needs you, C.5 Work, C.6 Knowledge (T-2 on) | C | plan; C.1 (fixtures) | C.1 | 2 | — |
 | C.4 law reader and editor (T-1 on) | C | plan; C.1; C.4 T-0 and the CodeMirror amendment | C.1 | 2 | new dependency (amendment recorded) |
-| S-A5 PR 2: bound checks, test lock, `law.save` | A | plan; S-A5 PR 1, S-A3, S-A4 PR 2 | S-A4 PR 2 | 3 | `law.save` (pilot write, presence) |
+| S-A5 PR 2: bound checks, test lock, `law.save` (**frozen**, [scope decision](scope-reduction-2026-12-21.md)) | A | plan; S-A5 PR 1, S-A3, S-A4 PR 2 | S-A4 PR 2 | 3 | `law.save` (pilot write, presence) |
 | B.3 review and governance, joint task Q-B1 | B | plan; B.2; S-A1; state functions may start on K0 fixtures | B.2, S-A1 | 3 | merge gate on every path (`prs.rs`, `serve/gate.rs`) |
-| S-A6 delivery of B's requests | A | plan; S-A3; B.3 state functions (fixtures) | S-A5 PR 2 (`agents_chantier.rs` order), B.3 | 3 | — |
+| S-A6 delivery of B's requests | A | plan; S-A3; B.3 state functions (fixtures) | S-A4 PR 2 (`agents_chantier.rs` order; S-A5 PR 2 frozen, scope decision 2026-12-21), B.3 | 3 | — |
 | C.3 review by decision | C | plan; C.1; B.1 fixtures | B.3, S-A1, S-A6 (wiring task only) | 3 | verdicts (pilot writes) |
-| Wiring tasks of C.2, C.4, C.5, C.6 | C | the story; its engine units below | C.2 ← S-A3, S-A6, B.3 · C.4 check ← S-A5 PR 1, save ← S-A5 PR 2 · C.5 ← S-A2, S-A3 · C.6 documents ← B.1, store documents ← S-A4 PR 2 | 3 | — |
+| Wiring tasks of C.2, C.4, C.5, C.6 | C | the story; its engine units below | C.2 ← S-A3, S-A6, B.3 · C.4 check ← S-A5 PR 1, save ← S-A5 PR 2 (frozen) · C.5 ← S-A2, S-A3 · C.6 documents ← B.1, store documents ← S-A4 PR 2 | 3 | — |
 | R0–R6 rehearsals | all | R0: C.1 and fixtures; R6: every unit above | — | 4 | every rehearsal is with the pilot |
 | Polish | C (A, B fixes) | R6 | — | 5 | — |
 
-`agents_chantier.rs` merges in A's order S-A1 → S-A2 → S-A3 → S-A4 → S-A5 PR 2 → S-A6. Integrators of shared files: README "Integrators of shared files".
+`agents_chantier.rs` merges in A's order S-A1 → S-A2 → S-A3 → S-A4 → S-A6 (S-A5 PR 2 frozen; it rejoins before S-A6 if unfrozen). Integrators of shared files: README "Integrators of shared files".
 
 ## 2. Autonomy protocol
 

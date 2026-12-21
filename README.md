@@ -5,7 +5,7 @@
 
 # Anvil
 
-A local-first tool, written in Rust, to keep human mastery of a project built with AI agents: what waits for your decision, what the agents did, and why the code is the way it is. See [docs/positioning.md](docs/positioning.md).
+A local-first tool, written in Rust, to keep human mastery of a project built with AI agents: what waits for your decision, what the agents did, and why the code is the way it is. Direction, priorities and scope: [docs/product-direction.md](docs/product-direction.md); positioning: [docs/positioning.md](docs/positioning.md).
 
 > **Status: early, used by its author, under an engine-first rebuild** ([docs/decisions/engine-first-refonte.md](docs/decisions/engine-first-refonte.md)). Commands, records and screens may change, GitHub workflows are off, and there is no release: build it from source. Developed on macOS; presence proofs, and so every pilot-only action that needs one, work only there.
 
