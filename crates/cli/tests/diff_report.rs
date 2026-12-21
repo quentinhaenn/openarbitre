@@ -261,7 +261,10 @@ fn refusals() {
             vec!["--pr", "o/r#7", "--head", &r.b, "--base-ref", "main"],
             "pr_input_invalid",
         ),
-        (vec!["--pr", "o/r#4294967296", "--head", &r.b], "pr_input_invalid"),
+        (
+            vec!["--pr", "o/r#4294967296", "--head", &r.b],
+            "pr_input_invalid",
+        ),
         (vec!["--pr", "x/y#1", "--head", &r.b], "pr_not_local"),
         (vec!["--pr", "o/r#7", "--head", &z], "head_unavailable"),
         (
