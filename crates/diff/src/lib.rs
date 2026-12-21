@@ -1,5 +1,6 @@
 //! `anvil diff check`: import boundaries (ST-22). Language-neutral core, one reader per language.
 
+pub mod account;
 pub mod analyzers;
 pub mod blocks;
 pub mod bounds;
@@ -9,11 +10,13 @@ pub mod compare;
 pub mod comparison;
 pub mod coverage;
 pub mod eval;
+pub mod evidence;
 pub mod extract;
 pub mod facts;
 pub mod hook;
 pub mod interpret;
 pub mod invariants;
+pub mod mechanical;
 pub mod model;
 pub mod radius;
 pub mod reads;
@@ -174,6 +177,14 @@ fn with_list(root: &Path, z: zones::Zones, at: &str) -> zones::Zones {
     match checkout::blob_at(root, at, "scripts/full-paths.toml") {
         Ok(text) => z.with_full_paths(text.as_deref()),
         Err(_) => z.all_full(),
+    }
+}
+
+/// Zones a report reads (RG-41): the head's zones files plus the base's `scripts/full-paths.toml`; unreadable means every path `Full`.
+pub fn report_zones(root: &Path, base: &str, head: &str) -> zones::Zones {
+    match zones_of_tree(root, head) {
+        Ok(z) => with_list(root, z, base),
+        Err(_) => zones::Zones::default().all_full(),
     }
 }
 

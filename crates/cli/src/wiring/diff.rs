@@ -15,7 +15,7 @@ use anvil_core::{
 };
 use anvil_diff::summary::Summary;
 use anvil_diff::verdict::{self, Review};
-use anvil_diff::{checkout, hook, repo};
+use anvil_diff::{checkout, comparison, hook, repo};
 use anvil_sources::forge::pr_locator;
 
 use super::foundation::{object, prop, string, text};
@@ -24,6 +24,8 @@ use crate::store::{map_apply, map_store};
 pub struct Diff;
 
 const SUMMARY: &str = "summary";
+/// Derived comparison records, id = comparison key (ST-206 RG-27).
+const COMPARISON: &str = "comparison";
 const CLONE: &str = "clone";
 const REVIEW: &str = "review";
 const FETCH_DEADLINE: Duration = Duration::from_secs(60);
@@ -193,6 +195,7 @@ fn pull_head(root: &Path, n: u64, head: Option<&str>) -> Result<String, ActionEr
             "the pull request head is neither in the clone nor fetchable",
         )
     };
+    comparison::guards(root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
     if let Some(h) = head.filter(|h| checkout::has_commit(root, h)) {
         return Ok(h.into());
     }
@@ -271,7 +274,11 @@ async fn summarize<S: Store>(
             let head = pull_head(&root, n, head)?;
             (root, Some(head))
         }
-        None => (current_dir()?, head.map(String::from)),
+        None => {
+            let root = repo::root(&current_dir()?)?;
+            comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
+            (root, head.map(String::from))
+        }
     };
     let computed = summarize_cached(&root, head.as_deref(), base, &super::code::cache_db())?.0;
     let written = computed.default_base && store(view, &computed.summary).await?;
@@ -299,6 +306,7 @@ async fn summary<S: Store>(
         return Ok(found.reviewed(&reviews));
     }
     let root = clone_of(view, owner, repo).await?;
+    comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
     if !checkout::has_commit(&root, head) {
         return Err(refusal(
             "head_unavailable",
@@ -553,6 +561,7 @@ impl<S: Store> Module<S> for Diff {
                 true,
             ),
             diff_read::descriptor(),
+            diff_read::report_descriptor(),
         ]
     }
 
@@ -569,6 +578,7 @@ impl<S: Store> Module<S> for Diff {
                 "diff.review" => review(&input, &ctx.store, ctx.clock.now()).await,
                 "diff.hook.install" => install_hook(&ctx.store).await,
                 "diff.excerpt" => diff_read::excerpt(&input),
+                "diff.report" => diff_read::report(&input, &ctx.store).await,
                 _ => anvil_diff::check_against(&current_dir()?, text(&input, "base")),
             }
         })
@@ -599,6 +609,24 @@ impl<S: Store> Module<S> for Diff {
                     });
                 }
             }
+            for (category, id) in records.iter().filter(|(c, _)| c == COMPARISON) {
+                let first = diff_read::bodies(view, id).await?.into_iter().next();
+                if first.is_none() && present(view.state(category, id).await?).is_none() {
+                    continue;
+                }
+                let body = first.and_then(|b| String::from_utf8(b).ok());
+                if diff_read::comparison_unreadable(id, body.as_deref()) {
+                    problems.push(Problem {
+                        record: RecordId {
+                            module: view.module().into(),
+                            category: category.clone(),
+                            id: id.clone(),
+                        },
+                        id: "comparison_unreadable".into(),
+                        message: format!("comparison {id}: not a comparison of that key"),
+                    });
+                }
+            }
             Ok(problems)
         })
     }
@@ -614,3 +642,7 @@ mod tests;
 #[cfg(test)]
 #[path = "diff_review_tests.rs"]
 mod review_tests;
+
+#[cfg(test)]
+#[path = "diff_store_tests.rs"]
+mod store_tests;

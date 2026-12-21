@@ -80,6 +80,8 @@ pub enum Schema {
     Enum(Vec<String>),
     /// `YYYY-MM-DD`, years 0001–9999, an existing day; carried as `Value::Str`.
     Date,
+    /// Any value: outputs only; a catalogue with it in an input is refused (ST-206 PR 3b).
+    Any,
     List(Box<Schema>),
     /// Properties in declaration order.
     Object(Vec<Property>),
@@ -178,6 +180,7 @@ fn check_schema(s: &Schema, input: bool) -> Result<(), String> {
             }
             check_schema(inner, input)
         }
+        Schema::Any if input => Err("any in an input".into()),
         Schema::Object(_) if input => Err("nested object in an input".into()),
         Schema::Object(props) => check_props(props, input),
         _ => Ok(()),
@@ -338,7 +341,7 @@ fn check(schema: &Schema, v: &Value) -> Result<(), String> {
                 return Err(format!("{n} out of range"));
             }
         }
-        (Schema::Boolean, Value::Bool(_)) => {}
+        (Schema::Any, _) | (Schema::Boolean, Value::Bool(_)) => {}
         (Schema::Enum(vs), Value::Str(s)) => {
             if !vs.contains(s) {
                 return Err(format!("{s:?} is not one of {vs:?}"));
@@ -405,6 +408,7 @@ fn schema_json(s: &Schema) -> BTreeMap<String, Value> {
     let st = |x: &str| Value::Str(x.into());
     let mut m = BTreeMap::new();
     let ty = match s {
+        Schema::Any => return m,
         Schema::String {
             min_length,
             max_length,

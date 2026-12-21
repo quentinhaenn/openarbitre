@@ -123,6 +123,12 @@ pub fn encode(c: &Comparison) -> String {
     anvil_core::encode(&c.to_value())
 }
 
+/// The git guards (RG-49, RG-55), to run before any object read, cached comparison or not.
+pub fn guards(root: &Path) -> Result<(), SegError> {
+    partial_clone_guard(root)?;
+    attributes_guard(root)
+}
+
 /// Pin, guard, section cap, diff, blocks, analyzers (RG-28, 29, 55); key and pins come from the analyzers run. `base_oid` is the requested base; the diff
 /// runs from `git merge-base base head` to `head`. Errors: git floor and `unsafe_attributes` before anything runs.
 pub fn build(
@@ -159,8 +165,7 @@ pub fn build_with(
             "duplicate analyzer name {name}"
         )));
     }
-    partial_clone_guard(root)?;
-    attributes_guard(root)?;
+    guards(root)?;
     let Some(resolved) = merge_base(root, base_oid, head_oid)? else {
         return Ok(unavailable("no_merge_base"));
     };
@@ -217,7 +222,7 @@ pub fn build_with(
         });
     }
     observations.sort_by(|x, y| x.id.as_bytes().cmp(y.id.as_bytes()));
-    let c = Comparison {
+    let mut c = Comparison {
         key: key(&versions, base_oid, head_oid),
         base: Pin {
             requested_oid: base_oid.into(),
@@ -229,6 +234,19 @@ pub fn build_with(
         blocks,
         observations,
     };
+    // ponytail: non-git refs fail closed until B.2/B.3/S-A4/S-A5 supply the port.
+    let dropped = crate::evidence::filter(
+        root,
+        (&c.base.resolved, head_oid),
+        &mut c.observations,
+        &|_| Ok(false),
+    );
+    for (name, limit) in dropped {
+        if let Some(r) = c.analyzers.iter_mut().find(|r| r.name == name) {
+            r.limits.push(limit);
+        }
+    }
+    crate::mechanical::mark(root, &mut c);
     if let Some(reason) = size_reason(encode(&c).len()) {
         return Ok(unavailable(reason));
     }

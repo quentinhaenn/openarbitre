@@ -1,7 +1,7 @@
-// Review by decision on B's fixtures (C.3, G3 Lamp-lit desk): list, one leaf per pull request, evidence in place, verdict dock. Fixtures only: nothing is sent.
+// Review by decision (C.3, G3 Lamp-lit desk). Live pull requests are read through diff.report and diff.excerpt; B's fixtures stay beside them. No verdict is sent.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import '../g3.css'
-import { byPath, expand, hunks, pick, windowOf, type Excerpt } from '../excerpt.ts'
+import { byPath, expand, hunks, pick, windowOf, type Excerpt, type Window } from '../excerpt.ts'
 import { FIXTURES, type Fixture } from '../fixtures/index.ts'
 import { hallmarkOf } from '../hallmark.ts'
 import { Rune } from '../marks.tsx'
@@ -9,11 +9,20 @@ import { buildModel, type DecView, type EvView, type Model, type StmtView, type 
 import { gate, proofs, step } from '../proofs.ts'
 import { morph, morphTo } from '../morph.ts'
 import { mechanicalWords, REGISTER_HINT, ROLE_HINT } from '../reportWords.ts'
+import { blockRequests, excerptRef, live, loadReport, locatorOfSel, readWindow, selOf } from '../live.ts'
+import { ENVIRONMENTS } from '../prs.ts'
+import { reviewRows } from '../review.ts'
 import { go, hashOf, useRoute } from '../route.ts'
+import { useScope } from '../scope.ts'
+import { usePrSnapshots, useProjects } from '../store.tsx'
 
 const short = (h: string) => h.slice(0, 8)
-const models = new Map<string, Model>()
-const modelOf = (f: Fixture) => models.get(f.id) ?? (models.set(f.id, buildModel(f.report, f.comparison)), models.get(f.id)!)
+const models = new WeakMap<object, Model>()
+const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison, { live: !!f.live })), models.get(f.report)!)
+const src = (f: Fixture) => (f.live ? 'this report' : 'the fixture')
+/** The declared repositories, `null` until the project list is read. */
+const useRepos = (): string[] | null => { const d = useProjects().data; return d ? [...new Set(d.projects.flatMap((p) => p.repos))] : null }
+const useLive = () => useSyncExternalStore(live.subscribe, live.snapshot)
 const useProofs = () => useSyncExternalStore(proofs.subscribe, proofs.snapshot)
 // ponytail: module-level state assumes one reader at a time; move into a ref/store if two readers can mount
 let opener: HTMLElement | null = null // where focus returns when the Inspect panel closes
@@ -65,12 +74,32 @@ function Seal({ kind, result, words }: { kind?: string; result: string; words: s
 }
 
 function Code({ fx, ev, range, ctx = 2 }: { fx: Fixture; ev: { side: string; path: string }; range: { start: number; end: number }; ctx?: number }) {
+  const repos = useRepos()
   const [x, setX] = useState<Excerpt | null>(() => pick(fx.windows, ev.side, ev.path, range, ctx))
-  if (!x) return <p className="hintl">The text of this excerpt is not in the fixture (lines {range.start}–{range.end} of {ev.path}, {ev.side} side). </p>
+  const [err, setErr] = useState<string | null>(null)
+  const ref = excerptRef(ev.side, fx.comparison)
+  const key = repos?.join('|')
+  useEffect(() => {
+    if (x || !fx.live || err || !repos) return
+    if (!ref) return setErr('the report carries no comparison to name the commit')
+    let off = false
+    void readWindow(fx, repos, ev.path, ev.side, range, 12).then((r) => {
+      if (off) return
+      if (!r.ok) return setErr(r.text)
+      if (!fx.windows.includes(r.w)) fx.windows.push(r.w)
+      const got = pick(fx.windows, ev.side, ev.path, range, ctx)
+      got ? setX(got) : setErr('the excerpt does not cover the cited lines')
+    })
+    return () => { off = true }
+  }, [x, err, ref, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!x) {
+    if (!fx.live) return <p className="hintl">The text of this excerpt is not in the fixture (lines {range.start}–{range.end} of {ev.path}, {ev.side} side). </p>
+    return <p className="hintl" role="status">{err ? `The text of lines ${range.start}–${range.end} of ${ev.path} (${ev.side} side) could not be read: ${err}.` : `Reading lines ${range.start}–${range.end} of ${ev.path} through diff.excerpt…`}</p>
+  }
   const w = windowOf(fx.windows, x)
   return (
     <div className="code" role="group" aria-label={`${x.path} lines ${x.range.start} to ${x.range.end}, ${x.side} side`}>
-      <div className="head"><span>{x.path} · {x.side === 'old' ? 'before' : 'after'} · l.{x.range.start}–{x.range.end}</span><span>fixture text</span></div>
+      <div className="head"><span>{x.path} · {x.side === 'old' ? 'before' : 'after'} · l.{x.range.start}–{x.range.end}</span><span>{fx.live ? `read through diff.excerpt at ${short(ref ?? '')}` : 'fixture text'}</span></div>
       <button className="more" disabled={!x.canUp} onClick={() => setX(expand(x, w, 'up'))}>↑ 5 more lines</button>
       {x.rows.map((r) => <div key={r.n} className={`ln ${r.kind}${r.hit ? ' hit' : ''}`} style={r.hit ? { '--i': r.n - x.range.start } as CSSProperties : undefined}><span className="n">{r.n}</span><span className="sg">{SIGN[r.kind]}</span><span className="tx">{r.text}</span></div>)}
       <button className="more" disabled={!x.canDown} onClick={() => setX(expand(x, w, 'down'))}>↓ 5 more lines</button>
@@ -160,7 +189,7 @@ function Evidence({ fx, e, id, next }: { fx: Fixture; e: EvView; id: string; nex
 
 function Verdicts({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
   useProofs()
-  const g = gate(proofs.count(fx.id, d.id, d.evidence), d.evidence.length)
+  const g = gate(proofs.count(fx.id, d.id, d.evidence), d.evidence.length, !!fx.live)
   return (
     <section className="verdict" aria-label={`Verdict on decision ${d.index}`}>
       <h3 className="runhead">Verdict</h3>
@@ -174,7 +203,7 @@ function Verdicts({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
           </div>
         )
       })}
-      <p className="hintl">{d.reviewWords} Read-only fixture: verdicts are disabled.</p>
+      <p className="hintl">{d.reviewWords} {fx.live ? 'Read-only: this report carries no allowed_actions, so verdicts are disabled.' : 'Read-only fixture: verdicts are disabled.'}</p>
     </section>
   )
 }
@@ -254,7 +283,7 @@ function Unexplained({ fx, u }: { fx: Fixture; u: UnxView }) {
   const ls = sides(side)
   return (
     <div className="unx">
-      <p className="claim">{u.path ?? 'path not in this fixture'} · <span className="mono">{u.state === 'partial' ? 'uncited lines' : 'lines'} {u.lines.map((l) => `${l.side} ${l.line}`).join(', ') || '—'}</span></p>
+      <p className="claim">{u.path ?? 'path not in the comparison'} · <span className="mono">{u.state === 'partial' ? 'uncited lines' : 'lines'} {u.lines.map((l) => `${l.side} ${l.line}`).join(', ') || '—'}</span></p>
       {u.path && ls.length > 0 && <Code fx={fx} ev={{ side, path: u.path }} range={{ start: Math.min(...ls), end: Math.max(...ls) }} />}
     </div>
   )
@@ -268,21 +297,38 @@ function Mechanical({ m }: { m: Model }) {
       <summary><span className="runhead">Mechanical changes</span><span className="t-fine">{mechanicalWords(a)}</span></summary>
       <p className="hintl">{none
         ? 'This report classifies no change as mechanical: nothing is folded away here.'
-        : 'The report counts these lines as mechanical. Their text is unavailable.'}</p>
+        : 'The report counts these lines as mechanical. Their text is unavailable: only the changed ranges of the blocks are read, under File changes.'}</p>
     </details>
   )
 }
 
+const DIFF_CAP = 60
+type Diff = { wins: Window[]; asked: number; total: number; failed: string | null } | 'loading'
+
 function FullDiff({ fx }: { fx: Fixture }) {
+  const repos = useRepos()
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
-  const files = byPath(fx.windows)
+  const [diff, setDiff] = useState<Diff | null>(null)
+  const loadDiff = async () => {
+    if (!repos) return
+    const all = fx.comparison ? blockRequests(fx.comparison, Infinity) : []
+    const asked = all.slice(0, DIFF_CAP)
+    setDiff('loading')
+    const rs = await Promise.all(asked.map((q) => readWindow(fx, repos, q.path, q.side, q, 0, q.side === 'old' ? 'del' : 'add')))
+    const bad = rs.find((r) => !r.ok)
+    setDiff({ wins: rs.flatMap((r) => (r.ok ? [r.w] : [])), asked: asked.length, total: all.length, failed: bad && !bad.ok ? bad.text : null })
+  }
+  const wins = fx.live ? (diff && diff !== 'loading' ? diff.wins : []) : fx.windows
+  const files = byPath(wins)
   const line = (n: number, text: string, kind: keyof typeof SIGN) => (
     <div key={kind + n} className={`ln ${kind}`}><span className="n">{n}</span><span className="sg">{SIGN[kind]}</span><span className="tx">{text}</span></div>
   )
   return (
-    <details className="fold file-diff" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary><span className="runhead">File changes</span><span className="t-fine">{files.length ? `${files.length} files · excerpts only` : 'No excerpts available'}</span></summary>
+    <details className="fold file-diff" onToggle={(e) => { setOpen(e.currentTarget.open); if (fx.live && e.currentTarget.open && !diff) void loadDiff() }}>
+      <summary><span className="runhead">File changes</span><span className="t-fine">{fx.live ? (diff === 'loading' ? 'reading through diff.excerpt…' : diff ? `${files.length} files · the changed ranges of ${diff.wins.length} of ${diff.total} block sides` : 'read when opened') : files.length ? `${files.length} files · excerpts only` : 'No excerpts available'}</span></summary>
+      {fx.live && !fx.comparison && <p className="hintl">The report carries no comparison, so no changed range is known to read.</p>}
+      {fx.live && diff && diff !== 'loading' && <p className="hintl">Only the changed ranges of the comparison&apos;s blocks, no context{diff.total > diff.asked ? `; the first ${diff.asked} of ${diff.total} are read` : ''}{diff.failed ? `. Some could not be read: ${diff.failed}` : ''}.</p>}
       {open && files.map(({ path, windows }, i) => {
         const groups = hunks(path, windows, fx.comparison?.blocks ?? [])
         const rows = groups.flat()
@@ -335,7 +381,7 @@ function Leaf({ fx, m, cur }: { fx: Fixture; m: Model; cur: string | null }) {
             <h2 className="sh"><span className="runhead">{m.decisions.length === 1 ? 'One decision' : `${m.decisions.length} decisions`}</span></h2>
             <ol className="purpose">{m.decisions.map((d) => (
               <li key={d.id} className={cur === d.id ? 'cur' : undefined}>
-                <a href={hashOf({ page: 'review', sel: fx.id })} onClick={(e) => (e.preventDefault(), focusDec(d.id))}>
+                <a href={hashOf({ page: 'review', sel: fx.live ? selOf(fx.live.locator) : fx.id })} onClick={(e) => (e.preventDefault(), focusDec(d.id))}>
                   <span className="num">{String(d.index).padStart(2, '0')}</span><span className="hl">{d.headline}</span>
                   <span className="importance">{d.category} · {d.importance}</span>
                 </a>
@@ -368,7 +414,7 @@ function Leaf({ fx, m, cur }: { fx: Fixture; m: Model; cur: string | null }) {
             {m.accounting && <p className="counts"><b>{m.accounting.lines.total} changed lines</b> · {m.accounting.lines.cited} cited by a decision · {m.accounting.lines.uncited} not cited · blocks: {m.accounting.blocks.explained} explained, {m.accounting.blocks.partial} partial, {m.accounting.blocks.unexplained} unexplained</p>}
             {m.noAnalyzers && m.unexplained.length > 0 && <p className="callout">Unexplained because nothing was run, not because nothing was found.</p>}
             {m.unexplained.map((u) => <Unexplained key={u.key} fx={fx} u={u} />)}
-            {m.unexplained.length > 0 && <p className="hintl" style={{ marginTop: 8 }}>Ask about these lines, ask for a correction and examine: not served by the fixture.</p>}</>
+            {m.unexplained.length > 0 && <p className="hintl" style={{ marginTop: 8 }}>Ask about these lines, ask for a correction and examine: not served by {src(fx)}.</p>}</>
         )}
         {m.accounting && m.decisions !== null && <Mechanical m={m} />}
         {m.decisions !== null && <FullDiff fx={fx} />}
@@ -382,7 +428,7 @@ function Leaf({ fx, m, cur }: { fx: Fixture; m: Model; cur: string | null }) {
 function DockRow({ fx, d, cur }: { fx: Fixture; d: DecView; cur: boolean }) {
   useProofs()
   const open = proofs.count(fx.id, d.id, d.evidence)
-  const g = gate(open, d.evidence.length)
+  const g = gate(open, d.evidence.length, !!fx.live)
   return (
     <div className={`progress${cur ? ' cur' : ''}`}>
       <button className="progress-link" onClick={() => focusDec(d.id)} title={d.headline} aria-current={cur ? 'step' : undefined}>
@@ -445,8 +491,10 @@ function Folio({ fx }: { fx: Fixture }) {
         </div>
       )}
       <header className="hero" ref={hero}>
-        <p className="crumb"><span>{m.repo}</span><span className="fixture-note">Fixture · read only</span></p>
+        <p className="crumb"><span>{m.repo}</span><span className="fixture-note">{fx.live ? 'Live · read only' : 'Fixture · read only'}</span></p>
         <h1>Pull request <span>#{m.pr}</span></h1>
+        {fx.live && <p className="t-meta">{fx.label}</p>}
+        {fx.live && <p className="t-fine">Built by diff.report from the local clone: base {short(m.base)} ({fx.report.base.requested_ref ?? 'default branch'}), head {short(m.head)}. Reading it (and reading it again) stores the derived comparison and nothing else; no verdict you press here is sent.</p>}
         <p className="stline"><span>{m.profile} profile</span><span>{m.statusWords}</span><span><span className="mono">{short(m.base)}</span> → <span className="mono">{short(m.head)}</span></span>{m.accounting && <span>{m.accounting.lines.cited} of {m.accounting.lines.total} lines cited</span>}</p>
         <Ledger m={m} />
         {ds.length > 0 && (
@@ -456,7 +504,7 @@ function Folio({ fx }: { fx: Fixture }) {
               <li>Each decision is one change the agent made. Read what changed (Before, After), why, and what could break.</li>
               <li>Sources are the proof. Open each one: its mark <span className="pip" aria-hidden="true" /> turns <span className="pip seen" aria-hidden="true" /> once you have looked.</li>
               <li>A red <span className="xw"><Rune id="cross" />contradicts</span> means a source disagrees with the decision. Look at it first.</li>
-              <li>When every source is open, you can judge: accept, refuse, or ask. Not on this sample data.</li>
+              <li>When every source is open, you can judge: accept, refuse, or ask. Not {fx.live ? 'on this report' : 'on this sample data'}.</li>
               <li><b>Next source</b>, at the bottom, always shows the next step. Keys: <kbd>j</kbd> <kbd>k</kbd> move between decisions, <kbd>o</kbd> opens the next source, <kbd>esc</kbd> goes back.</li>
             </ol>
           </details>
@@ -536,9 +584,45 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
   )
 }
 
+type LiveRow = { head: string; title: string } | undefined
+/** What stands in for the page of a live pull request until (or unless) its report exists, and the "read again" gesture. */
+function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: ReturnType<typeof live.get>; answered: boolean }) {
+  const again = row && <button type="button" className="btn" onClick={() => void loadReport(loc, row.head, row.title)}>Read again</button>
+  const block = (word: string, text: string, extra?: ReactNode) => (
+    <div className="folio leaf">
+      <button className="btn backb" onClick={() => go({ page: 'review' })}>Back to list</button>
+      <header className="hero">
+        <p className="crumb"><span>{loc.slice(0, loc.indexOf('#'))}</span><span className="fixture-note">Live · read only</span></p>
+        <h1>Pull request <span>#{loc.slice(loc.indexOf('#') + 1)}</span></h1>
+        <div className="blk"><div className="m"><Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text, quals: [] }} label={word} />{extra}</div></div>
+      </header>
+    </div>
+  )
+  if (!row) return block('not listed', answered ? 'This pull request is not in the current list or scope, so its head is not known. Nothing is read.' : 'Waiting for the pull request list. Nothing is read yet.')
+  if (!ls || ls.kind === 'loading') return block('reading', 'Reading the report through diff.report from the local clone. Nothing is fetched.')
+  if (ls.kind === 'down') return block('server', 'The server does not answer, so the report could not be read.', <p>{again}</p>)
+  if (ls.kind === 'refused') return block('refused', ls.text, <p>{again}</p>)
+  return ls.head === row.head ? null : (
+    <p className="callout" role="status">The head moved since this report was built ({ls.head.slice(0, 8)} → {row.head.slice(0, 8)}). Read it again to follow it. {again}</p>
+  )
+}
+
 export function ReviewG3(): ReactNode {
   const r = useRoute()
-  const fx = FIXTURES.find((f) => f.id === r.sel)
+  const { envs, answered } = usePrSnapshots()
+  const projects = useProjects()
+  const [scope] = useScope()
+  const opens = ENVIRONMENTS.map((e) => envs.find((x) => x.environment === e)?.open)
+  useEffect(() => opens.forEach((open) => void open?.()), opens) // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = reviewRows(envs.flatMap((x) => x.state.list ?? []), scope, (p) => projects.data?.projects.find((q) => q.name === p)?.repos ?? [])
+  useLive()
+  const loc = locatorOfSel(r.sel)
+  const row = loc ? rows.find((p) => p.locator === loc) : undefined
+  const ls = loc ? live.get(loc) : undefined
+  // explicit selection only: one diff.report per selected pull request, never repeated by a list refresh
+  useEffect(() => { if (loc && row && !live.get(loc)) void loadReport(loc, row.head, row.title) }, [loc, row?.head]) // eslint-disable-line react-hooks/exhaustive-deps
+  const fx = loc ? (ls?.kind === 'ok' ? ls.fx : undefined) : FIXTURES.find((f) => f.id === r.sel)
+  const picked = !!r.sel
   useProofs()
   const t = proofs.target()
   const insOpen = !!fx && t?.fx === fx.id
@@ -569,11 +653,27 @@ export function ReviewG3(): ReactNode {
   }, [fx])
   useEffect(() => { const tg = proofs.target(); if (tg && tg.fx !== fx?.id) (opener = null, proofs.inspect(null)) }, [fx])
   return (
-    <div data-g3 data-sel={!!fx} data-ins={insOpen}>
+    <div data-g3 data-sel={picked} data-ins={insOpen}>
       <nav className="lp" aria-label="Review list">
-        <div className="lh"><h2>Review</h2><span className="t-fine">Fixtures · {FIXTURES.length}</span></div>
+        <div className="lh"><h2>Review</h2><span className="t-fine">Live · {rows.length} · Fixtures · {FIXTURES.length}</span></div>
         <nav className="views" aria-label="Work views"><a aria-current="page" href={hashOf({ page: 'review' })}>Review</a><a href={hashOf({ page: 'agents' })}>Agents</a><a href={hashOf({ page: 'roadmap' })}>Roadmap</a></nav>
         <div className="lb2">
+          <div className="gh"><span className="runhead">Live</span></div>
+          {rows.map((p) => {
+            const st = live.get(p.locator)
+            const lm = st?.kind === 'ok' ? modelOf(st.fx) : null
+            const n = lm?.decisions?.length
+            return (
+              <a key={`${p.environment}:${p.locator}`} className="li" href={hashOf({ page: 'review', sel: selOf(p.locator) })} onClick={(e) => morphTo(e, hashOf({ page: 'review', sel: selOf(p.locator) }))} aria-current={loc === p.locator ? 'true' : undefined}>
+                <span className="num">#{p.locator.slice(p.locator.indexOf('#') + 1)}</span><span className="t">{p.title}</span>
+                <span className="r">{n === undefined ? '' : plural(n, 'decision')}</span>
+                <span className="sub"><span>{p.locator.slice(0, p.locator.indexOf('#'))}</span><span>{!st ? 'not read' : st.kind === 'ok' ? lm!.status : st.kind === 'loading' ? 'reading…' : 'refused'}</span></span>
+                {loc === p.locator && <i className="bar" aria-hidden="true" />}
+              </a>
+            )
+          })}
+          {rows.length === 0 && <p className="t-fine" style={{ padding: '0 14px' }}>{!answered ? 'Reading the pull request list…' : envs.length === 0 ? 'No GitHub account is set (Environments), or the prs module is off: no live pull request to list.' : 'No pull request matches the scope.'}</p>}
+          <div className="gh"><span className="runhead">Fixtures</span></div>
           {FIXTURES.map((f) => {
             const m = modelOf(f)
             const ds = m.decisions ?? []
@@ -589,12 +689,12 @@ export function ReviewG3(): ReactNode {
               </a>
             )
           })}
-          <div className="gh"><span className="runhead">Live</span></div>
-          <p className="t-fine" style={{ padding: '0 14px' }}><a className="underline" href={hashOf({ page: 'review', m: 'live' })}>Open live pull requests →</a>.</p>
+          <p className="t-fine" style={{ padding: '0 14px' }}><a className="underline" href={hashOf({ page: 'review', m: 'live' })}>Open the old list</a> (merge and checks).</p>
         </div>
       </nav>
       <div className="fr" ref={restore} onScroll={(e) => fx && scrolls.set(fx.id, e.currentTarget.scrollTop)} key={fx?.id}>
-        {fx ? <Folio fx={fx} /> : (
+        {loc && <LiveNote loc={loc} row={row} ls={ls} answered={answered} />}
+        {fx ? <Folio fx={fx} /> : !picked && (
           <div className="empty">
             <img src="/anvil-emblem.png" alt="" width="132" height="132" />
             <p className="et">Pick a pull request</p>

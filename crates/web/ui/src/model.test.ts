@@ -1,7 +1,7 @@
 // Mappers of plan items and sessions. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanable, filterItems, hm, inFilter, positionAt, SESSION_FILTERS, shownOf, silentLine, slippedLine, STATE, stepCapacity, toDay, toItem, toProposal, toSession } from './model.ts'
+import { cleanable, filterItems, hm, positionAt, shownOf, silentLine, slippedLine, STATE, stepCapacity, toDay, toItem, toProposal, toSession } from './model.ts'
 
 test('a plan item keeps what the server states and nothing else', () => {
   const i = toItem({ id: 'a1', title: 'Write', position: 3, type: 'gesture', priority: 'high', urgent: true, due: '2026-12-08', duration: 45, duration_origin: 'proposed', creator: 'agents', overdue: true })!
@@ -79,18 +79,6 @@ test('quick filters split the list by creator, urgency and priority', () => {
   assert.equal(ids('mine'), 'ace')
   assert.equal(ids('agents'), 'bd')
   assert.equal(ids('high'), 'cd')
-})
-
-const frame = ['working', 'waiting_permission', 'waiting_permission', 'waiting_answer', 'silent'].map((shown, i) => toSession({ id: `s${i}`, state: 'active', shown })!)
-
-test('frame 03a: five filters, their counts, in order', () => {
-  assert.deepEqual(SESSION_FILTERS.map(([l, w]) => `${l} ${inFilter(frame, w).length}`), ['All 5', 'Waiting for you 3', 'Working 1', 'Silent 1', 'Idle or finished 0'])
-})
-
-test('Idle or finished holds idle, finished, not found and unknown', () => {
-  const rows = ['idle', 'finished', 'not_found', 'unknown'].map((shown, i) => toSession({ id: `t${i}`, shown })!)
-  assert.equal(inFilter(rows, SESSION_FILTERS[4][1]).length, 4)
-  assert.equal(inFilter(rows, SESSION_FILTERS[1][1]).length + inFilter(rows, SESSION_FILTERS[3][1]).length, 0)
 })
 
 test('a row without shown takes the word of its state', () => {

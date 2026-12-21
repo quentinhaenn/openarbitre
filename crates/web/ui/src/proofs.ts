@@ -22,10 +22,11 @@ export function createProofs() {
 export const proofs = createProofs()
 
 /** What the verdict controls say about the sources; they stay off either way on sample data. */
-export function gate(open: number, total: number): { opened: boolean; text: string } {
-  if (total === 0) return { opened: true, text: 'No source is attached to this decision: there is nothing to open. Accept and Refuse stay off: this is sample data.' }
-  if (open < total) return { opened: false, text: `Accept and Refuse are off on sample data; sources opened: ${open} of ${total}.` }
-  return { opened: true, text: 'Every source opened. Accept and Refuse stay off: this is sample data, it cannot record a verdict.' }
+export function gate(open: number, total: number, live = false): { opened: boolean; text: string } {
+  const why = live ? 'this report carries no allowed_actions' : 'this is sample data'
+  if (total === 0) return { opened: true, text: `No source is attached to this decision: there is nothing to open. Accept and Refuse stay off: ${why}.` }
+  if (open < total) return { opened: false, text: live ? `Accept and Refuse are off: ${why}; sources opened: ${open} of ${total}.` : `Accept and Refuse are off on sample data; sources opened: ${open} of ${total}.` }
+  return { opened: true, text: `Every source opened. Accept and Refuse stay off: ${why}, it cannot record a verdict.` }
 }
 
 /** The key one proof away, clamped; the first key when `cur` is unknown. */
