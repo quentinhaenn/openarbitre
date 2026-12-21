@@ -2,12 +2,12 @@
 # Facts: the maintainer signs the UNCOMPRESSED .tar (git-2.45.0.tar.sign), not the .tar.xz.
 # Candidate primary 96E07AF25771955980DAD10020D04E5A713660A7, subkeys 1843AEC22DD56B75E5543FEF86B76D5D833262C4,
 # E1F036B1FEE7221FC778ECEFB0B5E88696AFE6CB, DC3D6C01251ECA4B1200A7EE7594EEC7B3F7CAC9
-# (computed from git.git tag junio-gpg-pub, 2026-12-21, pilot to confirm).
+# (computed from git.git tag junio-gpg-pub, 2026-12-21; pinned, confirmed by the pilot on kernel.org).
 # xz decompresses before verification; the signature covers the .tar.
 # sha256sums.asc is never downloaded nor trusted: its issuer B8868C80BA62A1FFFAF5FDA9632D3A06589DA6B1 is not a git maintainer key.
 set -eu
 
-PINNED_FINGERPRINT=""
+PINNED_FINGERPRINT="96E07AF25771955980DAD10020D04E5A713660A7"
 
 VERIFY_ONLY=0
 case "${1:-}" in
