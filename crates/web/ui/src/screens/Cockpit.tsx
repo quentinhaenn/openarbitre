@@ -15,6 +15,9 @@ import { useScope } from '../scope.ts'
 import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useStore } from '../store.tsx'
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem, PageHead, CardLabel } from '../ui.tsx'
+import { Rune } from '../marks.tsx'
+import { needsRows, BAND_WORDS } from '../work.ts'
+import { useWorkRows } from '../workSource.tsx'
 import { Panel } from './Panel.tsx'
 import { useStories } from './Story.tsx'
 
@@ -69,6 +72,7 @@ export function Cockpit() {
   }, [qNeed.real, s.gen])
   const questions = qr?.ok ? toQuestions(qr.data as Obj).map((x) => ({ id: x.id, kind: 'question', key: x.statement, state: x.state, domain: [], codomain: [] })) : []
   const queue = needsQueue({ cards: s.cards, questions, plans, projectOf: (id) => (at.request(id).project === 'No project' ? undefined : at.request(id).project), envOf }, scope)
+  const work = useWorkRows()
   const kpi = useReviewCounts()
   const agentsReal = s.can(['agents.session.list']).real
   const sl = useLastRead('agents.session.list', {}, agentsReal)
@@ -83,9 +87,21 @@ export function Cockpit() {
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6">
         <Card className="overflow-hidden self-start">
-          <CardHead title={`Waiting for you · ${queue.length}`} sub="Critical first, then requests, plan reviews and memory questions." />
+          <CardHead title={`Waiting for you · ${queue.length + needsRows(work.rows ?? []).length}`} sub="Work that stopped on you first, then critical requests, plan reviews and memory questions. A normal wait stays in Work." />
           <div className="divide-y divide-line border-t border-line">
             {!s.loaded && <Loading />}
+            {work.fixture && <p className="px-4 py-2 text-[13px] text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
+            {needsRows(work.rows ?? []).map((w) => (
+              <a key={w.key} href={href({ page: 'agents', m: work.fixture ? 'fixture' : undefined })} className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-page">
+                <Rune id="naudiz" className={cx('mt-0.5 shrink-0', w.band === 'trouble' ? 'text-error' : 'text-attention')} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{w.title}</span>
+                  <span className="block text-[13px]">{w.wait.cause} {w.wait.by}</span>
+                  {w.wait.resume && <span className="block text-[13px] text-soft">{w.wait.resume}</span>}
+                </span>
+                <Badge>{w.band === 'you' ? 'Work' : BAND_WORDS[w.band]}</Badge>
+              </a>
+            ))}
             {queue.map((n) => (
               <button key={n.key} onClick={() => open_(n)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-page">
                 {n.kind === 'kg_question' ? <HelpCircle className="size-4 text-soft" aria-hidden /> : n.kind === 'plan_review' ? <ListChecks className="size-4 text-soft" aria-hidden /> : <Inbox className="size-4 text-soft" aria-hidden />}
@@ -97,7 +113,7 @@ export function Cockpit() {
                 <Badge>{WORD[n.kind]}</Badge>
               </button>
             ))}
-            {s.loaded && queue.length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
+            {s.loaded && queue.length === 0 && needsRows(work.rows ?? []).length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
           </div>
         </Card>
         <div className="space-y-4">
