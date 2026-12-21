@@ -3,8 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use crate::chantier::Chantier;
-use crate::reconcile::Prereq;
+use crate::chantier::{
+    Actor, Applied, Call, Chantier, CiteTarget, End, PilotEvent, State, option_label,
+};
+use crate::reconcile::{HeldRec, Prereq, owed, resume_sessions};
+use crate::session::{EndedAs, Lifecycle};
+use crate::transition::{Cell, Kind, at_of, cell};
 
 /// The closed list of conditions, in priority order (RG-217-6). `waiting_external` is last: a
 /// normal wait never leads over another condition.
@@ -211,50 +215,376 @@ pub struct View {
     pub actions: Vec<VerbRow>,
 }
 
-pub fn view(_f: &Facts) -> View {
-    todo!("ST-217 T-3")
+pub fn view(f: &Facts) -> View {
+    let hits: Vec<(usize, Raised)> = (0..CONDITIONS.len())
+        .filter_map(|i| cond(i, f).map(|r| (i, r)))
+        .collect();
+    let ids: Vec<&'static str> = hits.iter().map(|(i, _)| CONDITIONS[*i]).collect();
+    let skip = skipped(f, &ids);
+    let lead = ids
+        .iter()
+        .position(|id| !(skip && *id == "rejection_outstanding"));
+    let blocking = lead.map(|k| {
+        let r = &hits[k].1;
+        Blocking {
+            condition: ids[k],
+            owner: r.owner.clone(),
+            since: r.since,
+            until: r.until,
+            detail: (0..ids.len()).filter(|j| *j != k).map(|j| ids[j]).collect(),
+        }
+    });
+    View {
+        blocking,
+        last_transition: last_transition(f.rec),
+        attempt: f.rec.attempt(),
+        actions: w_actions(f),
+    }
 }
 
 /// Every raised condition, order of `CONDITIONS`, no skipping, no leading.
-pub fn raised(_f: &Facts) -> Vec<&'static str> {
-    todo!("ST-217 T-2")
+pub fn raised(f: &Facts) -> Vec<&'static str> {
+    (0..CONDITIONS.len())
+        .filter(|i| cond(*i, f).is_some())
+        .map(|i| CONDITIONS[i])
+        .collect()
 }
 
-// The helpers below are used once the bodies above exist (T-2..T-4): drop the allows then.
-
-#[allow(dead_code)]
 struct Raised {
     since: Option<u64>,
     owner: String,
     until: Option<u64>,
 }
 
-#[allow(dead_code)]
-fn cond(_i: usize, _f: &Facts) -> Option<Raised> {
-    todo!("ST-217 T-2")
+fn rz(since: Option<u64>, owner: impl Into<String>) -> Raised {
+    Raised {
+        since,
+        owner: owner.into(),
+        until: None,
+    }
 }
 
-#[allow(dead_code)]
-fn holder<'a>(_f: &'a Facts) -> Option<&'a RecordFact> {
-    todo!("ST-217 T-2")
+/// Condition `i` of `CONDITIONS` (RG-217-7), `None` when not raised.
+fn cond(i: usize, f: &Facts) -> Option<Raised> {
+    let rec = f.rec;
+    let last_at = rec.history.last().map(|e| e.at);
+    if rec.end != End::None {
+        return (i == 0).then(|| rz(last_at, ""));
+    }
+    let cur = rec.current().map(|k| &rec.phases[k]);
+    let busy = cur.is_some_and(|p| p.state == State::InProgress);
+    let opened = || {
+        rec.history
+            .get((rec.attempt() as usize).wrapping_sub(1))
+            .map(|e| e.at)
+    };
+    let held = holder(f);
+    let min = |it: &mut dyn Iterator<Item = Option<u64>>| it.flatten().min();
+    match i {
+        1 => (f.pr == PrState::Merged).then(|| rz(None, "pilot")),
+        2 => match &f.rejections {
+            Rejections::Known { ids, since } if !ids.is_empty() => Some(rz(*since, "pilot")),
+            _ => None,
+        },
+        3 => match &f.rejections {
+            Rejections::Unknown { since } => Some(rz(*since, "system")),
+            _ => None,
+        },
+        4 => f.patch_changed.as_ref().map(|s| rz(s.since, "pilot")),
+        5 => cur.filter(|p| p.state == State::ToValidate).map(|p| {
+            let sub = rec
+                .history
+                .iter()
+                .rev()
+                .find(|e| e.kind == "submitted" && e.phase == p.name);
+            rz(sub.map(|e| e.at).or(last_at), "pilot")
+        }),
+        6 => {
+            let mut lost = f.records.iter().filter(|r| r.life == Life::Lost).peekable();
+            lost.peek()?;
+            Some(rz(min(&mut lost.map(|r| r.lost_since)), "pilot"))
+        }
+        7 => f.refusal.as_ref().filter(|_| busy).map(|x| {
+            let owner = match (x.transient, x.id.as_str()) {
+                (false, _) => "pilot",
+                (true, "quota_economy") => "provider",
+                _ => "system",
+            };
+            rz(Some(x.at), owner)
+        }),
+        8 => {
+            let atts: Vec<Option<u32>> = f.records.iter().map(|r| r.attempt).collect();
+            (owed(rec, &atts).is_some_and(|a| a > 0) && f.refusal.is_none())
+                .then(|| rz(opened(), "system"))
+        }
+        9 => (busy && held.is_some_and(|h| matches!(h.life, Life::Ended | Life::Released)))
+            .then(|| rz(None, "pilot")),
+        10 => {
+            let mut obs = f
+                .records
+                .iter()
+                .filter(|r| r.life == Life::Running && r.observation_since.is_some())
+                .peekable();
+            obs.peek()?;
+            Some(rz(min(&mut obs.map(|r| r.observation_since)), "system"))
+        }
+        11 => f
+            .limit
+            .as_ref()
+            .filter(|l| f.now < l.until)
+            .map(|l| Raised {
+                until: Some(l.until),
+                ..rz(l.since, "provider")
+            }),
+        12 => f.request_open.as_ref().map(|s| rz(s.since, "pilot")),
+        13 => f.delivery_failed.as_ref().map(|s| rz(s.since, "pilot")),
+        14 => f
+            .prerequisites
+            .iter()
+            .filter(|p| p.kind == Prereq::Open)
+            .map(|p| &p.story)
+            .min()
+            .map(|s| rz(None, format!("story {s}"))),
+        15 | 16 => {
+            let kind = if i == 15 {
+                Prereq::Abandoned
+            } else {
+                Prereq::NotStarted
+            };
+            f.prerequisites
+                .iter()
+                .any(|p| p.kind == kind)
+                .then(|| rz(None, "pilot"))
+        }
+        17 => f.law_changed_since_plan.then(|| rz(None, "pilot")),
+        18 => held
+            .filter(|h| busy && matches!(h.life, Life::Reserved | Life::Running))
+            .map(|h| rz(h.started_at.or_else(opened), format!("session {}", h.id))),
+        19 => f.wait.as_ref().map(|s| rz(s.since, "event")),
+        _ => None,
+    }
 }
 
-#[allow(dead_code)]
-fn skipped(_f: &Facts, _raised: &[&'static str]) -> bool {
-    todo!("ST-217 T-3")
+/// The record holding the current attempt, any lifecycle.
+fn holder<'a>(f: &'a Facts) -> Option<&'a RecordFact> {
+    let att = Some(f.rec.attempt());
+    f.records.iter().find(|r| r.attempt == att)
 }
 
-#[allow(dead_code)]
-fn cited(_rec: &Chantier) -> BTreeSet<String> {
-    todo!("ST-217 T-3")
+/// XR-19 (RG-217-9): the rejection is under correction, so it does not lead.
+fn skipped(f: &Facts, raised: &[&'static str]) -> bool {
+    let Rejections::Known { ids, .. } = &f.rejections else {
+        return false;
+    };
+    let cited = cited(f.rec);
+    raised.contains(&"rejection_outstanding")
+        && ids.iter().all(|d| cited.contains(d))
+        && ["working", "launch_pending", "launch_refused"]
+            .iter()
+            .any(|c| raised.contains(c))
 }
 
-#[allow(dead_code)]
-fn last_transition(_rec: &Chantier) -> Option<LastTransition> {
-    todo!("ST-217 T-3")
+/// Decision ids cited by the entry that opened the current attempt.
+fn cited(rec: &Chantier) -> BTreeSet<String> {
+    let entry = rec.history.get((rec.attempt() as usize).wrapping_sub(1));
+    entry
+        .into_iter()
+        .flat_map(|e| &e.cites)
+        .filter_map(|c| match &c.target {
+            CiteTarget::Decision { decision, .. } => Some(decision.clone()),
+            CiteTarget::Lines { .. } => None,
+        })
+        .collect()
 }
 
-#[allow(dead_code)]
-fn w_actions(_f: &Facts) -> Vec<VerbRow> {
-    todo!("ST-217 T-4")
+fn last_transition(rec: &Chantier) -> Option<LastTransition> {
+    rec.history.last().map(|e| LastTransition {
+        rev: rec.rev(),
+        kind: e.kind.clone(),
+        phase: e.phase.clone(),
+        by: e.by.clone(),
+        at: e.at,
+    })
+}
+
+/// The pilot's gestures: each candidate goes through `Chantier::apply` as a dry run (RG-217-19).
+fn w_actions(f: &Facts) -> Vec<VerbRow> {
+    let rec = f.rec;
+    let base = || Expects {
+        chantier: Some(f.name.to_string()),
+        rev: Some(rec.rev()),
+        ..Expects::default()
+    };
+    let verb = |action: &str, label: String, name, option: &str, note, confirm, expects| VerbRow {
+        action: action.into(),
+        label,
+        name,
+        option: option.into(),
+        enabled: true,
+        reason: "",
+        takes_note: note,
+        confirm,
+        expects,
+    };
+    let call = Call {
+        actor: Actor::Pilot,
+        rev: rec.rev(),
+        payload: "dry-run",
+        lazy_digest: f.digest,
+        now: f.now,
+    };
+    // ponytail: N items x ~20 clones per `list`; a read-only `Chantier::admits` would avoid them.
+    let ok = |ev: PilotEvent| match rec.apply(&ev, &call) {
+        Ok(Applied::Step(_)) => true,
+        _ => false, // Replay cannot occur: the payload is no hash
+    };
+    let held: Vec<HeldRec> = f
+        .records
+        .iter()
+        .filter(|r| r.life != Life::Released)
+        .map(|r| HeldRec {
+            id: r.id.clone(),
+            attempt: r.attempt,
+            lifecycle: match r.life {
+                Life::Reserved => Lifecycle::Reserved,
+                Life::Running => Lifecycle::Running,
+                Life::Lost => Lifecycle::Lost,
+                _ => Lifecycle::Ended(EndedAs::Stopped),
+            },
+        })
+        .collect();
+    let decide = "agents.chantier.decide";
+    let mut rows = Vec::new();
+    let hex = f.digest.len() == 64
+        && f.digest
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    if hex
+        && ok(PilotEvent::Validate {
+            digest: f.digest,
+            confirm: None,
+        })
+    {
+        let expects = Expects {
+            digest: Some(f.digest.into()),
+            ..base()
+        };
+        let label = option_label("validate").unwrap_or_default();
+        rows.push(verb(
+            "validate", label, decide, "validate", false, false, expects,
+        ));
+    }
+    let resume = PilotEvent::Resume {
+        note: "",
+        cites: &[],
+        held: resume_sessions(&held, rec.attempt()),
+    };
+    if ok(resume) {
+        let label = option_label("resume").unwrap_or_default();
+        rows.push(verb("resume", label, decide, "resume", true, false, base()));
+        let capped = f
+            .refusal
+            .as_ref()
+            .is_some_and(|x| matches!(x.id.as_str(), "escalation_exhausted" | "cycle_cap_reached"));
+        if capped {
+            let expects = Expects {
+                extend_cap: Some("true".into()),
+                ..base()
+            };
+            let label = "Resume with a higher cap".into();
+            rows.push(verb(
+                "resume_extend_cap",
+                label,
+                decide,
+                "resume",
+                true,
+                false,
+                expects,
+            ));
+        }
+    }
+    let names: Vec<&str> = rec.phases.iter().map(|p| p.name.as_str()).collect();
+    let before = rec.current().unwrap_or(0); // `back-<q>` only for earlier phases
+    for q in &names[..before] {
+        let ev = PilotEvent::Reopen {
+            phase: q,
+            note: "",
+            cites: &[],
+            back: true,
+        };
+        if ok(ev) {
+            let option = format!("back-{q}");
+            let label = option_label(&option).unwrap_or_default();
+            rows.push(verb(&option, label, decide, &option, true, false, base()));
+        }
+    }
+    for q in &names {
+        let ev = PilotEvent::Reopen {
+            phase: q,
+            note: "",
+            cites: &[],
+            back: false,
+        };
+        if ok(ev) {
+            let expects = Expects {
+                phase: Some((*q).into()),
+                ..base()
+            };
+            let name = "agents.chantier.reopen";
+            rows.push(verb(
+                &format!("reopen-{q}"),
+                format!("Reopen {q}"),
+                name,
+                "",
+                false,
+                false,
+                expects,
+            ));
+        }
+    }
+    // `amend` is decided by the table cell: its guard depends on the phases sent (RG-217-19)
+    if cell(at_of(rec), Kind::Amend) == Cell::Ok {
+        let label = "Amend the phases".into();
+        rows.push(verb(
+            "amend",
+            label,
+            "agents.chantier.amend",
+            "",
+            false,
+            false,
+            base(),
+        ));
+    }
+    // `rebind` waits for `PilotEvent::Rebind` (S-A1 PR 2): never listed (RG-217-34)
+    let snapshot = match f.pr {
+        PrState::NoReview => Some(None),
+        PrState::Open => Some(Some(false)),
+        PrState::Merged => Some(Some(true)),
+        PrState::Unreadable => None,
+    };
+    if let Some(end) = snapshot.and_then(|m| rec.end_for(m))
+        && ok(PilotEvent::End { end })
+    {
+        rows.push(verb(
+            "end",
+            "End".into(),
+            "agents.chantier.end",
+            "",
+            false,
+            true,
+            base(),
+        ));
+    }
+    if ok(PilotEvent::Abandon) {
+        rows.push(verb(
+            "abandon",
+            "Abandon".into(),
+            "agents.chantier.abandon",
+            "",
+            false,
+            true,
+            base(),
+        ));
+    }
+    rows
 }

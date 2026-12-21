@@ -68,23 +68,23 @@
    "started": "2026-12-21T12:00:00+00:00"
   },
   "T-2": {
-   "status": "in_progress",
-   "note": "red tests written (view.rs rows, waiting_external, ended session); fresh coder makes them green",
-   "at": "2026-12-21T12:00:00+00:00",
+   "status": "done",
+   "note": "PR A green",
+   "at": "2026-12-21T22:15:11Z",
    "pr": 1,
    "started": "2026-12-21T12:00:00+00:00"
   },
   "T-3": {
-   "status": "in_progress",
-   "note": "red tests written (view.rs, view_ties.rs); fresh coder",
-   "at": "2026-12-21T12:00:00+00:00",
+   "status": "done",
+   "note": "PR A green",
+   "at": "2026-12-21T22:15:11Z",
    "pr": 1,
    "started": "2026-12-21T12:00:00+00:00"
   },
   "T-4": {
-   "status": "in_progress",
-   "note": "red tests written (view.rs actions, rows, tables); fresh coder",
-   "at": "2026-12-21T12:00:00+00:00",
+   "status": "done",
+   "note": "PR A green",
+   "at": "2026-12-21T22:15:11Z",
    "pr": 1,
    "started": "2026-12-21T12:00:00+00:00"
   },
@@ -95,9 +95,9 @@
    "pr": 2
   },
   "T-6": {
-   "status": "in_progress",
-   "note": "properties written (view_props.rs); fresh coder",
-   "at": "2026-12-21T12:00:00+00:00",
+   "status": "done",
+   "note": "PR A green",
+   "at": "2026-12-21T22:15:11Z",
    "pr": 1,
    "started": "2026-12-21T12:00:00+00:00"
   },
