@@ -434,7 +434,11 @@ impl Launcher for ClaudeCode {
             Ran::TimedOut => {
                 return Err(LaunchError::Unconfirmed("the tool did not answer".into()));
             }
-            Ran::SpawnFailed(e) | Ran::Unreadable(e) => return Err(LaunchError::Other(e)),
+            Ran::SpawnFailed(e) => return Err(LaunchError::Other(e)),
+            // started, answer unread: may be running (RG-216-14)
+            Ran::Unreadable(e) => {
+                return Err(LaunchError::Unconfirmed(format!("answer not read: {e}")));
+            }
         };
         // The entry named after the session is the reference; the stdout id is the fallback.
         let by_name = self
