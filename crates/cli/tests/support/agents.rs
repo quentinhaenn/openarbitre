@@ -20,6 +20,7 @@ pub struct Ctx {
     pub store: PathBuf,
     pub copy: PathBuf,
     pub tick: std::cell::Cell<u64>,
+    pub _dir: Tmp,
 }
 
 pub fn git(dir: &std::path::Path, args: &[&str]) {
@@ -91,7 +92,11 @@ pub fn field_of(store: &std::path::Path, category: &str, id: &str, field: &str) 
 
 /// `ctx` with no card accepted: for the tests of the gate itself.
 pub fn ctx_bare(tag: &str) -> Ctx {
-    let home = tmp(tag);
+    ctx_bare_in(tmp_guard(tag))
+}
+
+/// `ctx_bare` in a home the caller made (`tmp_outside_repo` for RG-ST218-13).
+pub fn ctx_bare_in(home: Tmp) -> Ctx {
     let copy = home.join("copy dir");
     std::fs::create_dir_all(&copy).unwrap();
     git(&copy, &["init", "-q", "-b", "main"]);
@@ -105,8 +110,17 @@ pub fn ctx_bare(tag: &str) -> Ctx {
         store: home.join("anvil.db"),
         copy,
         tick: 0.into(),
+        _dir: home,
     };
     assert_eq!(c.go(&["module", "enable", "--module", "agents"]).0, 0);
+    c
+}
+
+/// `ctx` outside any repository: only for the test listed in `scripts/tmp-outside-repo.txt`.
+pub fn ctx_outside_repo(tag: &str) -> Ctx {
+    let c = ctx_bare_in(tmp_outside_repo(tag));
+    accept_cards(&c.store, "p");
+    accept_cards(&c.store, "unassigned");
     c
 }
 

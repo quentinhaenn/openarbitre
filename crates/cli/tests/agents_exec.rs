@@ -488,7 +488,7 @@ fn a_reopened_blocker_refuses_and_keeps_the_go() {
 #[test]
 fn a_copy_git_cannot_read_decides_nothing() {
     // row 9
-    let c = ctx("git");
+    let c = ctx_outside_repo("git");
     let id = c.granted("unreadable", "touch ran.txt", &[]);
     std::fs::write(c.copy.join(".git").join("HEAD"), "garbage\n").unwrap();
     assert_eq!(c.refusal_of(&id, &[]), "gesture_copy_unreadable");

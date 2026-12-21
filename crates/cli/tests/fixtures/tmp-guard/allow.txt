@@ -1,0 +1,2 @@
+# fixture allow-list: file::function reason
+allowed.rs::an_allowed_site fixture: documented exception

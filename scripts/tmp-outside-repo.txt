@@ -1,0 +1,4 @@
+# Tests that must run outside any git repository (ST-218 RG-ST218-13).
+# One per line: `file::function reason`. Read by scripts/check-tmp-guard.sh (rule e).
+diff.rs::a8_module_off_outside_repository_and_subdirectory runs `anvil diff check` and asserts "not inside a git repository"; inside the checkout git finds the outer repository (checked: fails there, 2026-12-21)
+agents_exec.rs::a_copy_git_cannot_read_decides_nothing overwrites .git/HEAD of the copy with garbage; git skips an invalid .git and climbs to the outer repository (checked: fails there, 2026-12-21)

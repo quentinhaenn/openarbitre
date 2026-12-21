@@ -1,0 +1,4 @@
+# fixture exclusion list: file::function reason
+outside.rs::listed_ok fixture: needs the system temp dir
+outside.rs::listed_ctx_ok fixture: needs the system temp dir
+outside.rs::listed_missing fixture: lists a function that has no outside call

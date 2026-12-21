@@ -50,6 +50,65 @@ pub fn tmp(tag: &str) -> PathBuf {
     d
 }
 
+/// Guard of a fresh temporary directory (ST-218). SKELETON: `Drop` removes nothing yet.
+/// Never `.clone()`/`.to_owned()` it (they give `&Tmp`): use `.to_path_buf()` while it is bound.
+#[derive(Debug)]
+pub struct Tmp(PathBuf);
+
+impl std::ops::Deref for Tmp {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl AsRef<Path> for Tmp {
+    fn as_ref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for Tmp {
+    fn drop(&mut self) {
+        // SKELETON (ST-218 T-1): the coder adds `let _ = std::fs::remove_dir_all(&self.0);`
+    }
+}
+
+/// Guard under `CARGO_TARGET_TMPDIR` (`temp_dir()` when Cargo does not set it).
+pub fn tmp_guard(tag: &str) -> Tmp {
+    make(
+        option_env!("CARGO_TARGET_TMPDIR").map_or_else(std::env::temp_dir, PathBuf::from),
+        tag,
+    )
+}
+
+/// Guard under the system temp dir, for the tests listed in `scripts/tmp-outside-repo.txt`.
+pub fn tmp_outside_repo(tag: &str) -> Tmp {
+    outside_repo_in(std::env::temp_dir(), tag)
+}
+
+/// `tmp_outside_repo` on an explicit root (tests use a private one); panics inside a repository.
+pub fn outside_repo_in(root: PathBuf, tag: &str) -> Tmp {
+    // SKELETON: no ancestor check; the coder asserts no ancestor holds `.git`.
+    make(root, tag)
+}
+
+fn make(root: PathBuf, tag: &str) -> Tmp {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    loop {
+        let d = root.join(format!(
+            "anvil-st03-{tag}-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        match std::fs::create_dir(&d) {
+            Ok(()) => return Tmp(d),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => panic!("tmp {}: {e}", d.display()),
+        }
+    }
+}
+
 pub struct Run {
     pub code: i32,
     pub stdout: String,
