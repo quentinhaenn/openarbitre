@@ -428,41 +428,57 @@ pub struct SessionFacts {
 }
 
 /// RG-216-1: first matching row wins.
-pub fn lifecycle(_f: &SessionFacts) -> Lifecycle {
-    todo!("ST-216 T-1")
+pub fn lifecycle(f: &SessionFacts) -> Lifecycle {
+    let seen = f.has_tool_ref || f.ended_by_pilot;
+    match f.state {
+        _ if f.released => Lifecycle::Released,
+        Some(State::Stopped) if seen => Lifecycle::Ended(EndedAs::Stopped),
+        Some(State::NotFound) if seen => Lifecycle::Ended(EndedAs::NotFound),
+        _ if f.lost => Lifecycle::Lost,
+        _ if f.has_tool_ref || f.adopted => Lifecycle::Running,
+        _ => Lifecycle::Reserved,
+    }
 }
 
 impl Lifecycle {
     /// `Reserved` and `Running`.
     pub fn live(self) -> bool {
-        todo!("ST-216 T-1")
+        matches!(self, Lifecycle::Reserved | Lifecycle::Running)
     }
 
     /// `Reserved`, `Running` and `Lost`.
     pub fn counts_toward_cap(self) -> bool {
-        todo!("ST-216 T-1")
+        self.live() || self == Lifecycle::Lost
     }
 
     pub fn as_str(self) -> &'static str {
-        todo!("ST-216 T-1")
+        match self {
+            Lifecycle::Reserved => "reserved",
+            Lifecycle::Running => "running",
+            Lifecycle::Ended(_) => "ended",
+            Lifecycle::Lost => "lost",
+            Lifecycle::Released => "released",
+        }
     }
 }
 
 /// RG-216-2: `false` when `item` is `None` (a pseudo work item), else `fenced(..)` is an error.
-pub fn session_fenced(_item: Option<&Chantier>, _attempt: Option<u32>, _released: bool) -> bool {
-    todo!("ST-216 T-1")
+pub fn session_fenced(item: Option<&Chantier>, attempt: Option<u32>, released: bool) -> bool {
+    item.is_some_and(|c| crate::chantier::fenced(c, attempt, released).is_err())
 }
 
 /// RG-216-17: the time of the last good read when it is older than `D_OBSERVE_SECS`.
+/// Base is the later of `read_at` and the earliest running start (F-5).
 pub fn observation_since(
-    _read_at: Option<u64>,
-    _earliest_running_started: Option<u64>,
-    _now: u64,
+    read_at: Option<u64>,
+    earliest_running_started: Option<u64>,
+    now: u64,
 ) -> Option<u64> {
-    todo!("ST-216 T-1")
+    let base = earliest_running_started?.max(read_at.unwrap_or(0));
+    (now.saturating_sub(base) > D_OBSERVE_SECS * 1000).then_some(base)
 }
 
 /// RG-216-30: `NotFound` is stored only once the listing grace has passed.
-pub fn not_found_is_final(_started_at: u64, _now: u64) -> bool {
-    todo!("ST-216 T-1")
+pub fn not_found_is_final(started_at: u64, now: u64) -> bool {
+    now.saturating_sub(started_at) >= D_LISTING_GRACE_SECS * 1000
 }

@@ -1,7 +1,7 @@
 //! Recovery rules, pure: owed launches, refusal classes, `plan_reconcile` (ST-216, RG-216-3 to
 //! 7, 11, 22, 23). Specs: `.ctdd/stories/ST-216/02_specs.md`.
 
-use crate::chantier::Chantier;
+use crate::chantier::{Chantier, End};
 use crate::session::{Lifecycle, State};
 
 /// A transient refusal tried this many times is not retried by the system (RG-216-6, DA-6).
@@ -9,8 +9,10 @@ pub const MAX_TRIES: u32 = 10;
 
 /// RG-216-3: the attempt a launch is owed for. `holders` = the `attempt` of every session record
 /// of the work item (released included).
-pub fn owed(_c: &Chantier, _holders: &[Option<u32>]) -> Option<u32> {
-    todo!("ST-216 T-2")
+pub fn owed(c: &Chantier, holders: &[Option<u32>]) -> Option<u32> {
+    c.live().ok()?;
+    let in_progress = c.phases[c.current()?].state == crate::chantier::State::InProgress;
+    (in_progress && !holders.contains(&Some(c.attempt()))).then(|| c.attempt())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,8 +24,13 @@ pub enum Prereq {
 }
 
 /// RG-216-22: the state of a dependency's work item (`None` = no record).
-pub fn prerequisite(_dep: Option<&Chantier>) -> Prereq {
-    todo!("ST-216 T-2")
+pub fn prerequisite(dep: Option<&Chantier>) -> Prereq {
+    match dep.map(|c| c.end) {
+        None => Prereq::NotStarted,
+        Some(End::None) => Prereq::Open,
+        Some(End::Abandoned) => Prereq::Abandoned,
+        Some(_) => Prereq::Finished,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,8 +41,19 @@ pub enum DecisionCheck {
 }
 
 /// RG-216-11: `pointer` is the stored decision item id, `pointer_open` whether that item is open.
-pub fn decision_check(_c: &Chantier, _pointer: &str, _pointer_open: bool) -> DecisionCheck {
-    todo!("ST-216 T-2")
+pub fn decision_check(c: &Chantier, pointer: &str, pointer_open: bool) -> DecisionCheck {
+    use crate::chantier::State as P;
+    let open = !pointer.is_empty() && pointer_open;
+    match c
+        .current()
+        .filter(|_| c.live().is_ok())
+        .map(|i| c.phases[i].state)
+    {
+        Some(P::ToValidate) if !open => DecisionCheck::Missing,
+        Some(P::ToValidate) | None => DecisionCheck::Ok,
+        Some(_) if open => DecisionCheck::Unexpected,
+        Some(_) => DecisionCheck::Ok,
+    }
 }
 
 /// A session record as `resume_sessions` reads it (non-released records of the work item).
@@ -54,8 +72,16 @@ pub enum Held {
 }
 
 /// RG-216-23: any `Lost` wins; then a live record of the `current` attempt; else free.
-pub fn resume_sessions(_records: &[HeldRec], _current: u32) -> Held {
-    todo!("ST-216 T-3")
+pub fn resume_sessions(records: &[HeldRec], current: u32) -> Held {
+    if let Some(r) = records.iter().find(|r| r.lifecycle == Lifecycle::Lost) {
+        return Held::Lost(r.id.clone());
+    }
+    let live = |r: &&HeldRec| r.lifecycle.live() && r.attempt == Some(current);
+    if records.iter().any(|r| live(&r)) {
+        Held::Live
+    } else {
+        Held::Free
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,13 +91,25 @@ pub enum Class {
 }
 
 /// RG-216-5: closed table, any other id is terminal.
-pub fn class_of(_id: &str) -> Class {
-    todo!("ST-216 T-4")
+pub fn class_of(id: &str) -> Class {
+    const TRANSIENT: [&str; 6] = [
+        "session_cap_reached",
+        "quota_economy",
+        "copy_failed",
+        "launch_failed",
+        "launcher_cannot_launch",
+        "launch_refused",
+    ];
+    if TRANSIENT.contains(&id) {
+        Class::Transient
+    } else {
+        Class::Terminal
+    }
 }
 
 /// RG-216-6: `min(10_000 * 2^(tries-1), 300_000)` ms, no overflow.
-pub fn backoff_ms(_tries: u32) -> u64 {
-    todo!("ST-216 T-4")
+pub fn backoff_ms(tries: u32) -> u64 {
+    (10_000u64 << tries.saturating_sub(1).min(5)).min(300_000)
 }
 
 /// The `launch_refused_*` fields of a work item (RG-216-6).
@@ -89,20 +127,33 @@ pub struct StoredRefusal {
 
 impl StoredRefusal {
     /// Served only for the current attempt with no holder; `session_lost` also needs `any_lost`.
-    pub fn valid_for(&self, _current: u32, _holders: &[Option<u32>], _any_lost: bool) -> bool {
-        todo!("ST-216 T-4")
+    pub fn valid_for(&self, current: u32, holders: &[Option<u32>], any_lost: bool) -> bool {
+        self.attempt == current
+            && !holders.contains(&Some(current))
+            && (self.id != "session_lost" || any_lost)
     }
 
     /// The refusal to store: `tries` counts on from `prev` for the same attempt and id.
     pub fn next(
-        _prev: Option<&StoredRefusal>,
-        _id: &str,
-        _message: &str,
-        _attempt: u32,
-        _now: u64,
-        _cause: &str,
+        prev: Option<&StoredRefusal>,
+        id: &str,
+        message: &str,
+        attempt: u32,
+        now: u64,
+        cause: &str,
     ) -> StoredRefusal {
-        todo!("ST-216 T-4")
+        let tries = prev
+            .filter(|p| p.attempt == attempt && p.id == id)
+            .map_or(1, |p| p.tries.saturating_add(1));
+        StoredRefusal {
+            id: id.into(),
+            message: message.into(),
+            at: now,
+            attempt,
+            tries,
+            not_before: (class_of(id) == Class::Transient).then(|| now + backoff_ms(tries)),
+            cause: cause.into(),
+        }
     }
 }
 
@@ -161,6 +212,73 @@ pub enum Action {
 }
 
 /// RG-216-7: actions in the order of the rules 1 to 5, items by key, sessions by id.
-pub fn plan_reconcile(_f: &Facts) -> Vec<Action> {
-    todo!("ST-216 T-4")
+pub fn plan_reconcile(f: &Facts) -> Vec<Action> {
+    let mut sessions: Vec<&SessionRow> = f.sessions.iter().collect();
+    sessions.sort_by(|a, b| a.id.cmp(&b.id));
+    let mut items: Vec<&ItemFacts> = f.items.iter().collect();
+    items.sort_by(|a, b| a.key.cmp(&b.key));
+    let mut out = Vec::new();
+    for s in &sessions {
+        if s.lifecycle == Lifecycle::Reserved && s.lease_free == Some(true) {
+            let session = s.id.clone();
+            out.push(if s.launching {
+                Action::MarkLost {
+                    session,
+                    why: "launcher_died".into(),
+                }
+            } else {
+                Action::UndoReserved { session }
+            });
+        }
+    }
+    for s in &sessions {
+        let adoptable = s.lifecycle == Lifecycle::Lost
+            || (s.lifecycle == Lifecycle::Running && !s.has_tool_ref);
+        if let (true, true, Some(tool_ref)) = (f.read_ok, adoptable, &s.found_by_name) {
+            out.push(Action::Adopt {
+                session: s.id.clone(),
+                tool_ref: tool_ref.clone(),
+            });
+        }
+    }
+    for s in &sessions {
+        let stop = s.lifecycle == Lifecycle::Running && s.fenced && s.has_tool_ref;
+        if stop && s.observation == State::Inactive && !s.copy_in_use {
+            out.push(Action::StopFenced {
+                session: s.id.clone(),
+            });
+        }
+    }
+    for i in &items {
+        let Some(attempt) = i.owed else { continue };
+        let go = f.caller == Caller::Pilot
+            || i.refused.as_ref().is_none_or(|r| {
+                class_of(&r.id) == Class::Transient
+                    && r.tries < MAX_TRIES
+                    && f.now >= r.not_before.unwrap_or(0)
+            });
+        if go {
+            out.push(Action::Launch {
+                chantier: i.key.clone(),
+                attempt,
+            });
+        }
+    }
+    for i in &items {
+        let id = match i.decision_ok {
+            DecisionCheck::Ok => continue,
+            DecisionCheck::Missing => "decision_missing",
+            DecisionCheck::Unexpected => "decision_unexpected",
+        };
+        out.push(Action::Warn {
+            chantier: i.key.clone(),
+            id: id.into(),
+        });
+    }
+    for i in items.iter().filter(|i| i.merged == Some(true)) {
+        out.push(Action::MergedOutside {
+            chantier: i.key.clone(),
+        });
+    }
+    out
 }

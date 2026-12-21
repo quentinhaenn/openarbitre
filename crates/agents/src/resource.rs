@@ -148,8 +148,11 @@ pub fn copy_verdict(f: &CopyFacts) -> Verdict {
 
 /// RG-216-16 (F-6): only `Ended` and `Released` are recoverable; `Reserved`, `Running` and
 /// `Lost` may still write into the copy.
-pub fn session_verdict(_l: Lifecycle) -> Verdict {
-    todo!("ST-216 T-1")
+pub fn session_verdict(l: Lifecycle) -> Verdict {
+    match l {
+        Lifecycle::Ended(_) | Lifecycle::Released => Verdict::Recoverable,
+        _ => Verdict::Kept(Reason::SessionLive),
+    }
 }
 
 /// RG-ST39-4.7: some work item of the resource has not ended.

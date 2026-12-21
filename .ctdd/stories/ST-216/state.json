@@ -47,33 +47,33 @@
   },
   "tasks": {
     "T-1": {
-      "status": "in_progress",
+      "status": "done",
       "note": "red tests crates/agents/tests/session_lifecycle.rs written, skeleton stubs todo!(); logic pending | lifecycle, session_fenced, observation_since (max base), session_verdict by lifecycle (pure)",
       "pr": 1,
       "started": "2026-12-21T19:00:00+00:00",
-      "at": "2026-12-21T19:30:00+00:00"
+      "at": "2026-12-21T18:16:51+00:00"
     },
     "T-2": {
-      "status": "in_progress",
+      "status": "done",
       "note": "red tests reconcile_owed.rs written, skeleton stubs todo!(); logic pending | owed, owed_launch, prerequisite, decision_check (pure)",
       "pr": 1,
       "started": "2026-12-21T19:00:00+00:00",
-      "at": "2026-12-21T19:30:00+00:00"
+      "at": "2026-12-21T18:16:51+00:00"
     },
     "T-3": {
-      "status": "in_progress",
+      "status": "done",
       "note": "red test resume_sessions_rows (reconcile_owed.rs) written, stub todo!(); logic pending | Held and resume_sessions (pure, additive), refusal consts; PilotEvent change moves to T-9 (DA-3)",
       "pr": 1,
       "started": "2026-12-21T19:00:00+00:00",
-      "at": "2026-12-21T19:30:00+00:00"
+      "at": "2026-12-21T18:16:51+00:00"
     },
     "T-4": {
-      "status": "in_progress",
+      "status": "done",
       "note": "red tests reconcile_plan.rs written, stubs todo!(); logic pending | class_of (launch_refused transient), backoff, MAX_TRIES, StoredRefusal valid_for(any_lost), plan_reconcile + properties; L, Sonnet",
       "pr": 1,
       "size": "L",
       "started": "2026-12-21T19:00:00+00:00",
-      "at": "2026-12-21T19:30:00+00:00"
+      "at": "2026-12-21T18:16:51+00:00"
     },
     "T-5": {
       "status": "todo",
