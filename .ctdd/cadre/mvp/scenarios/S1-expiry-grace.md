@@ -1,5 +1,7 @@
 # S1 — Expiry grace
 
+> **Amended 2026-12-21 (pilot).** C.4 keeps reading and verification through `law.check`; the full editor and `law.save` are postponed. Steps 3 and 7, V2, V3, V13, V14 and the acceptance criteria change as set out in [scope-reduction-2026-12-21.md](../scope-reduction-2026-12-21.md#3-s1-amendment). The text below is the original until the owners apply it.
+
 [Scenarios](README.md) · Development and rehearsal only, never scored.
 
 ## Objective and question
