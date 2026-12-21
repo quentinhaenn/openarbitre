@@ -215,27 +215,69 @@ fn to_log(last: &mut Option<String>, now: Option<String>) -> Option<String> {
     now
 }
 
+/// `agents.reconcile` as the system; `Ok` and empty when the store or the agents module is absent.
+fn reconcile(path: &std::path::Path, modules: &Modules) -> Outcome {
+    let none = || Ok(Value::Object(Default::default()));
+    let Ok(Some(st)) = store::open_existing(path) else {
+        return none();
+    };
+    let Ok(enabled) = foundation::enabled(&st, modules) else {
+        return none();
+    };
+    let Ok(catalog) = modules::catalog(modules, |m| enabled.contains(m)) else {
+        return none();
+    };
+    match catalog
+        .actions()
+        .iter()
+        .find(|a| a.name == "agents.reconcile")
+    {
+        Some(a) => call::call(
+            a,
+            Value::Object(Default::default()),
+            Author::System,
+            modules,
+            &st,
+        ),
+        None => none(),
+    }
+}
+
 /// One reconcile run of the serve loops (RG-216-8): one flight per (action, store path), its
-/// error text through `to_log`. Wired by ST-216 T-13.
-#[allow(dead_code)] // skeleton: called by the start run and the session tick (ST-216 T-13)
+/// error text through `to_log`.
 fn reconcile_step(
-    _last: &mut Option<String>,
-    _flights: &Flights,
-    _environment: &str,
-    _run: impl FnOnce() -> Outcome,
+    last: &mut Option<String>,
+    flights: &Flights,
+    environment: &str,
+    run: impl FnOnce() -> Outcome,
 ) -> Option<String> {
-    todo!("ST-216 T-13")
+    let r = flights.joined("agents.reconcile", environment, run);
+    to_log(last, r.err().map(|e| e.message().to_string()))
+}
+
+/// The reconcile run under `catch_unwind`, its error logged once.
+fn reconcile_logged(path: &std::path::Path, modules: &Modules, last: &mut Option<String>) {
+    let env = path.to_string_lossy();
+    let run = || reconcile(path, modules);
+    let r = catch_unwind(AssertUnwindSafe(|| {
+        reconcile_step(last, &FLIGHTS, &env, run)
+    }));
+    let m = r.unwrap_or_else(|_| Some("reconcile panicked".into()));
+    if let Some(m) = m {
+        eprintln!("reconcile failed: {m}");
+    }
 }
 
 /// The `refresh` thread's order (PD-5): recover, the start reconcile, then the wake-ups until
 /// `wake` answers `false`.
-#[allow(dead_code)] // skeleton: replaces the inline body of `spawn` (ST-216 T-13)
 fn refresh_order(
-    _recover: impl FnOnce(),
-    _start_reconcile: impl FnOnce(),
-    _wake: impl FnMut() -> bool,
+    recover: impl FnOnce(),
+    start_reconcile: impl FnOnce(),
+    mut wake: impl FnMut() -> bool,
 ) {
-    todo!("ST-216 T-13")
+    recover();
+    start_reconcile();
+    while wake() {}
 }
 
 /// The session loop, named `session` (idle test), every `P_SESSION` (ST-38a RG-ST38a-2.5).
@@ -244,7 +286,7 @@ fn spawn_sessions(path: PathBuf) {
         .name("session".into())
         .spawn(move || {
             let modules = modules::all();
-            let mut last = None;
+            let (mut last, mut last_reconcile) = (None, None);
             loop {
                 std::thread::sleep(Duration::from_secs(P_SESSION_SECS));
                 let r = catch_unwind(AssertUnwindSafe(|| poll_sessions(&path, &modules)));
@@ -252,6 +294,7 @@ fn spawn_sessions(path: PathBuf) {
                 if let Some(m) = to_log(&mut last, r) {
                     eprintln!("session poll failed: {m}");
                 }
+                reconcile_logged(&path, &modules, &mut last_reconcile);
             }
         });
 }
@@ -264,12 +307,16 @@ pub fn spawn(path: PathBuf) {
         .name("refresh".into())
         .spawn(move || {
             let modules = modules::all();
-            recover(&path, &modules);
             let start = Instant::now();
-            loop {
-                wake(&path, &modules, start);
-                std::thread::sleep(PACE);
-            }
+            refresh_order(
+                || recover(&path, &modules),
+                || reconcile_logged(&path, &modules, &mut None),
+                || {
+                    wake(&path, &modules, start);
+                    std::thread::sleep(PACE);
+                    true
+                },
+            );
         });
 }
 

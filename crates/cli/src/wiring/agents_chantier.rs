@@ -1020,7 +1020,7 @@ fn passes_of<'a>(
                 .alerts
                 .iter()
                 .any(|(a, _)| a.starts_with(anvil_agents::session::Alert::LimitHit.as_str())),
-            pilot_stop: r.stopped_by == "pilot",
+            pilot_stop: matches!(r.stopped_by.as_str(), "pilot" | "system"),
         })
         .collect()
 }
@@ -2258,6 +2258,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let before = write_stored(ctx, name, "")
             .await?
             .ok_or_else(unknown_chantier)?;
+        let by = &self.adopt_if_lost(ctx, by).await?;
         session_fence(&before, by)?;
         let rev0 = before.rec.rev();
         let phase = current_name(&before.rec);

@@ -1,5 +1,5 @@
 {
-  "feature": "ST-216 — S-A2 Recovery: owed launches, refusal classes, launch lease, lost sessions, reconcile, declare-lost/ended, session.list shape",
+  "feature": "ST-216 \u2014 S-A2 Recovery: owed launches, refusal classes, launch lease, lost sessions, reconcile, declare-lost/ended, session.list shape",
   "started_at": "2026-12-21T00:00:00+00:00",
   "source": "MVP framing A (cycle/05-breakdown.md S-A2), AR-A4, AR-A5, AR-A6, stream C questions Q1..Q3",
   "cycle": "full",
@@ -132,24 +132,24 @@
       "started": "2026-12-21T20:36:57+01:00"
     },
     "T-11": {
-      "status": "in_progress",
-      "note": "tests written (adopt), red",
+      "status": "done",
+      "note": "green",
       "pr": 1,
-      "at": "2026-12-21T20:57:21+01:00",
+      "at": "2026-12-21T21:03:49+01:00",
       "started": "2026-12-21T20:57:21+01:00"
     },
     "T-12": {
-      "status": "in_progress",
-      "note": "tests written (declare-ended), red",
+      "status": "done",
+      "note": "green",
       "pr": 1,
-      "at": "2026-12-21T20:57:21+01:00",
+      "at": "2026-12-21T21:03:49+01:00",
       "started": "2026-12-21T20:57:21+01:00"
     },
     "T-13": {
-      "status": "in_progress",
-      "note": "tests written (refresh), red",
+      "status": "done",
+      "note": "green",
       "pr": 1,
-      "at": "2026-12-21T20:57:21+01:00",
+      "at": "2026-12-21T21:03:49+01:00",
       "started": "2026-12-21T20:57:21+01:00"
     },
     "T-14": {

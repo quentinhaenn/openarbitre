@@ -21,6 +21,7 @@ use anvil_agents::role::{
     ModelSource, gap, gap_alert, validate_effort, validate_model, validate_role,
 };
 use anvil_agents::router::{self, Tiers};
+use anvil_agents::session::Lifecycle;
 use anvil_agents::session::{
     Alert, Identity, State, T_READ_SECS, Tracked, Update, branch_name, check_cap, check_start,
     copy_path, ended_without_return, identify, launch_message, plan_poll, scoped_copy_path,
@@ -1502,13 +1503,38 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// RG-216-15: a `Lost` (or lease-free `Reserved`) record that acts is adopted, before the fence.
-    #[allow(dead_code)] // skeleton: called first by `submit_by` (ST-216 T-11)
     pub(super) async fn adopt_if_lost<S: Store>(
         &self,
-        _ctx: &Context<'_, S>,
-        _rec: &Rec,
+        ctx: &Context<'_, S>,
+        rec: &Rec,
     ) -> Result<Rec, ActionError> {
-        todo!("ST-216 T-11")
+        let data = self.data()?;
+        let _held = match rec.lifecycle() {
+            Lifecycle::Lost => None,
+            Lifecycle::Reserved => {
+                match lease::session_lease_path(&data, &rec.id).map(|p| lease::take(&p)) {
+                    Some(Ok(g)) => Some(g),
+                    _ => return Ok(rec.clone()),
+                }
+            }
+            _ => return Ok(rec.clone()),
+        };
+        let _lock = lock(&data)?;
+        let now = recs(&ctx.store).await?;
+        let Some(cur) = now.into_iter().find(|r| r.id == rec.id) else {
+            return Ok(rec.clone());
+        };
+        if !matches!(cur.lifecycle(), Lifecycle::Lost | Lifecycle::Reserved) {
+            return Ok(cur);
+        }
+        let fields = vec![("adopted", "1".into()), ("lost", String::new())];
+        ctx.store
+            .apply(&record(CAT, &rec.id, fields))
+            .await
+            .map_err(map_apply)?;
+        let mut cur = cur;
+        (cur.adopted, cur.lost) = (true, false);
+        Ok(cur)
     }
 
     /// RG-ST38a-1.6: the pilot or a session of the same chantier; the copy stays.
@@ -1556,6 +1582,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             .map_err(|e| ActionError::tool_error("stop_failed", e))?;
         let by = match ctx.principal {
             anvil_core::Principal::Pilot | anvil_core::Principal::LocalCli => "pilot",
+            anvil_core::Principal::Agent { session: None } => "system",
             _ => "agent",
         };
         let w = record(
@@ -1570,7 +1597,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// `copy_in_use`: a gesture Authorized or Running still references the copy (ST-37 AC-4.3).
-    async fn copy_in_use<S: Store>(
+    pub(super) async fn copy_in_use<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         rec: &Rec,

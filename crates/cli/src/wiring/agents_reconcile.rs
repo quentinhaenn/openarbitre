@@ -13,12 +13,15 @@ use anvil_agents::reconcile::{
     Action, Caller, Class, Facts, ItemFacts, MAX_TRIES, SessionRow, class_of, decision_check, owed,
     plan_reconcile,
 };
-use anvil_agents::refusal::{LAUNCH_EXISTS, NOT_PILOT_ACTION, PHASE_CHANGED, SESSION_LOST};
-use anvil_agents::session::{Lifecycle, State, T_READ_SECS};
+use anvil_agents::refusal::{
+    CONFIRMATION_REQUIRED, LAUNCH_EXISTS, NOT_PILOT_ACTION, PHASE_CHANGED, SESSION_LOST,
+    SESSION_NOT_LOST,
+};
+use anvil_agents::session::{Lifecycle, T_READ_SECS, session_fenced, state_now};
 use anvil_core::ActionDescriptor;
 
 use super::chantier::{HAS_SESSION, close_item, load, story_of};
-use super::session::{CAT as SESSION, Rec, lock, recs};
+use super::session::{CAT as SESSION, Rec, lock, read_at, recs, settings};
 use super::*;
 
 pub const RECONCILE: &str = "agents.reconcile";
@@ -139,6 +142,7 @@ struct Report {
     skipped: Vec<Value>,
     lost: Vec<String>,
     adopted: Vec<String>,
+    stopped: Vec<String>,
     warnings: Vec<Value>,
 }
 
@@ -203,7 +207,11 @@ impl<R: anvil_core::Repo> Agents<R> {
                     ("id", text(id)),
                     ("message", text(warning_message(id))),
                 ])),
-                // StopFenced: T-11; MergedOutside: T-17; a second Launch: the slot is spent
+                Action::StopFenced { session } => {
+                    let done = self.stop_fenced(ctx, &data, session).await?;
+                    rep.stopped.extend(done.then(|| session.clone()));
+                }
+                // MergedOutside: T-17; a second Launch: the slot is spent
                 _ => {}
             }
         }
@@ -233,7 +241,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("skipped", Value::List(rep.skipped)),
             ("lost", strs(&rep.lost)),
             ("adopted", strs(&rep.adopted)),
-            ("stopped", Value::List(Vec::new())),
+            ("stopped", strs(&rep.stopped)),
             ("warnings", Value::List(rep.warnings)),
             ("merged_outside", Value::List(Vec::new())),
             ("observation", object([("available", seen)])),
@@ -252,6 +260,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         let only = input_text(input, "chantier").unwrap_or_default();
         let reg = scope::Registry(ctx.projects);
         let who = scope::caller_project(ctx).await?;
+        let now = ctx.clock.now();
+        let a_session_ms = settings(&ctx.store).await?.a_session_ms;
+        let at = read_at(data);
         let all = recs(&ctx.store).await?;
         let (stored_items, _) = ctx.store.items().await.map_err(map_store)?;
         let adoptable = |r: &Rec| {
@@ -263,33 +274,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             .any(adoptable)
             .then(|| self.launcher.read(Duration::from_secs(T_READ_SECS)));
         let seen = read.as_ref().and_then(|r| r.as_ref().ok());
-        let mut sessions = Vec::new();
-        for r in all.iter().filter(|r| only.is_empty() || r.chantier == only) {
-            let lifecycle = r.lifecycle();
-            if lifecycle == Lifecycle::Released {
-                continue;
-            }
-            let lease_free = (lifecycle == Lifecycle::Reserved)
-                .then(|| lease::session_lease_path(data, &r.id).map(|p| lease::take(&p)))
-                .flatten()
-                .map(|t| t.map(|g| guards.push(g)).is_ok());
-            let name = tool_name(&r.id);
-            sessions.push(SessionRow {
-                id: r.id.clone(),
-                chantier_key: r.chantier.clone(),
-                lifecycle,
-                lease_free,
-                launching: r.launching,
-                has_tool_ref: r.tool_ref.is_some(),
-                found_by_name: seen
-                    .and_then(|o| o.iter().find(|x| x.name == name))
-                    .map(|x| x.tool_ref.clone()),
-                observation: State::Unknown,
-                fenced: false,
-                copy_in_use: false,
-            });
-        }
-        let (mut items, mut info) = (Vec::new(), BTreeMap::new());
+        let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
                 continue;
@@ -316,9 +301,38 @@ impl<R: anvil_core::Repo> Agents<R> {
                 decision_ok: decision_check(&st.rec, &st.decision, open),
                 merged: None,
             });
+            chantiers.insert(row.name.clone(), st.rec);
             info.insert(row.key, (row.name, st.repo, launch));
         }
         items.sort_by(|a, b| a.key.cmp(&b.key));
+        let mut sessions = Vec::new();
+        for r in all.iter().filter(|r| only.is_empty() || r.chantier == only) {
+            let lifecycle = r.lifecycle();
+            if lifecycle == Lifecycle::Released {
+                continue;
+            }
+            let lease_free = (lifecycle == Lifecycle::Reserved)
+                .then(|| lease::session_lease_path(data, &r.id).map(|p| lease::take(&p)))
+                .flatten()
+                .map(|t| t.map(|g| guards.push(g)).is_ok());
+            let name = tool_name(&r.id);
+            let fenced = session_fenced(chantiers.get(&r.chantier), r.attempt, r.released);
+            let copy_in_use = fenced && self.copy_in_use(ctx, r).await.is_err();
+            sessions.push(SessionRow {
+                id: r.id.clone(),
+                chantier_key: r.chantier.clone(),
+                lifecycle,
+                lease_free,
+                launching: r.launching,
+                has_tool_ref: r.tool_ref.is_some(),
+                found_by_name: seen
+                    .and_then(|o| o.iter().find(|x| x.name == name))
+                    .map(|x| x.tool_ref.clone()),
+                observation: state_now(r.state, at, now, a_session_ms),
+                fenced,
+                copy_in_use,
+            });
+        }
         let caller = match ctx.author {
             anvil_core::Author::System => Caller::System,
             _ => Caller::Pilot,
@@ -340,21 +354,98 @@ impl<R: anvil_core::Repo> Agents<R> {
     /// RG-216-19: the pilot declares a lost (or ref-less adopted) session ended.
     pub(super) async fn declare_ended<S: Store>(
         &self,
-        _input: &Value,
-        _ctx: &Context<'_, S>,
+        input: &Value,
+        ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        todo!("ST-216 T-12")
+        let confirmed =
+            matches!(input, Value::Object(o) if o.get("confirm") == Some(&Value::Bool(true)));
+        if !confirmed {
+            let why = "confirm must be true";
+            return Err(Refusal::new(CONFIRMATION_REQUIRED, "confirm", why).to_action_error());
+        }
+        let id = input_text(input, "id").unwrap_or_default();
+        let not_lost = || {
+            let why = format!("{id} is not a lost session");
+            Refusal::new(SESSION_NOT_LOST, "id", why).to_action_error()
+        };
+        let rec = recs(&ctx.store).await?.into_iter().find(|r| r.id == id);
+        let rec = rec
+            .filter(|r| match r.lifecycle() {
+                Lifecycle::Lost => true,
+                Lifecycle::Running => r.tool_ref.is_none(),
+                _ => false,
+            })
+            .ok_or_else(not_lost)?;
+        let name = tool_name(&rec.id);
+        // ponytail: "not listed" is the tool's list only; a tool that hides a session ends it wrongly
+        let listed = self.launcher.read(Duration::from_secs(T_READ_SECS));
+        let found = listed.as_ref().ok().and_then(|o| {
+            o.iter()
+                .find(|x| x.name == name)
+                .map(|x| x.tool_ref.clone())
+        });
+        let (ended_as, word) = match (&listed, &found) {
+            (Err(_), _) => ("not_found", "unknown"),
+            (_, None) => ("not_found", "no"),
+            _ => ("stopped", "yes"),
+        };
+        let mut fields = vec![("lost", String::new())];
+        if let Some(r) = found {
+            self.stop_live(ctx, &rec, &r).await?;
+            fields.push(("tool_ref", r));
+        } else {
+            let more = [("state", "not_found"), ("ended_by_pilot", "1")];
+            fields.extend(more.map(|(k, v)| (k, v.to_string())));
+        }
+        ctx.store
+            .apply(&record(SESSION, &rec.id, fields))
+            .await
+            .map_err(map_apply)?;
+        let due = self.owed_after(ctx, &rec).await?;
+        Ok(object([
+            ("id", text(&rec.id)),
+            ("lifecycle", text("ended")),
+            ("ended_as", text(ended_as)),
+            ("stopped", Value::Bool(ended_as == "stopped")),
+            ("found", text(word)),
+            ("reconcile", text(if due { "due" } else { "none" })),
+        ]))
+    }
+
+    /// An owed launch waits on the work item of `rec` (the F-3 `reconcile` field).
+    async fn owed_after<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        rec: &Rec,
+    ) -> Result<bool, ActionError> {
+        let reg = scope::Registry(ctx.projects);
+        let holders: Vec<Option<u32>> = recs(&ctx.store)
+            .await?
+            .iter()
+            .filter(|r| r.chantier == rec.chantier && scope::same_scope(&reg, &r.repo, &rec.repo))
+            .map(|r| r.attempt)
+            .collect();
+        let st = super::chantier::write_stored(ctx, &rec.chantier, "").await?;
+        Ok(st.is_some_and(|s| owed(&s.rec, &holders).is_some()))
     }
 
     /// `StopFenced` (RG-216-21): `true` when the tool was told to stop; `copy_in_use` skips.
-    #[allow(dead_code)] // skeleton: executor of `StopFenced` (ST-216 T-11)
     async fn stop_fenced<S: Store>(
         &self,
-        _ctx: &Context<'_, S>,
-        _data: &Path,
-        _id: &str,
+        ctx: &Context<'_, S>,
+        data: &Path,
+        id: &str,
     ) -> Result<bool, ActionError> {
-        todo!("ST-216 T-11")
+        let _lock = lock(data)?;
+        let keep = |r: &Rec| r.lifecycle() == Lifecycle::Running;
+        let Some(r) = Self::reread(ctx, id, keep).await? else {
+            return Ok(false);
+        };
+        let Some(tool_ref) = r.tool_ref.clone() else {
+            return Ok(false);
+        };
+        // a refused or failed stop is retried by the next tick
+        Ok(self.stop_live(ctx, &r, &tool_ref).await.is_ok())
     }
 
     /// The record `id` as it is now, read under the launch lock by the caller.
