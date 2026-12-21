@@ -769,6 +769,7 @@ fn record_without_attempt_holds_no_attempt_and_is_fenced() {
     f.put_field("session", "s-7", "attempt", "");
     assert_eq!(rec(&f, "s-7").attempt, None);
     assert_eq!(refused(submit(&f, "s-7", "at-10")), "session_fenced");
+    f.put_field("session", "s-7", "released", "1");
     // it does not count as holding the attempt: a launch for the current one is free
     let ctx = f.ctx(None);
     let gate = block_on(
@@ -864,6 +865,7 @@ fn launch_gate_by_attempt_sees_the_session_of_the_attempt() {
 fn launch_gate_by_attempt_gives_the_attempt_when_no_record_holds_it() {
     let f = planted("bound-gate-free", "s4");
     f.put_field("session", "s-4", "attempt", "");
+    f.put_field("session", "s-4", "released", "1");
     let ctx = f.ctx(None);
     for n in [Some(7), None] {
         let r = block_on(
@@ -977,8 +979,11 @@ fn raw(f: &Fx, name: &str, rev: Option<Value>) -> Result<Value, ActionError> {
         ],
         &[],
     );
-    if let (Value::Object(o), Some(r)) = (&mut args, rev) {
-        o.insert("rev".into(), r);
+    if let Value::Object(o) = &mut args {
+        o.insert("cites".into(), Value::List(vec![]));
+        if let Some(r) = rev {
+            o.insert("rev".into(), r);
+        }
     }
     let ctx = f.ctx(None);
     block_on(f.agents.execute(name, args, &ctx)).expect("ready")
@@ -1025,6 +1030,7 @@ fn absent_rev_is_input_invalid_for_every_pilot_write_in_every_state() {
 fn validate_raw(f: &Fx, rev: i64, digest: Option<Value>) -> Result<Value, ActionError> {
     let mut args = val(&[("chantier", "c"), ("option", "validate")], &[]);
     if let Value::Object(o) = &mut args {
+        o.insert("cites".into(), Value::List(vec![]));
         o.insert("rev".into(), Value::Int(rev));
         if let Some(d) = digest {
             o.insert("digest".into(), d);
