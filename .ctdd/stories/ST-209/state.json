@@ -85,9 +85,11 @@
       "started": "2026-12-20T23:45:15Z"
     },
     "T-4": {
-      "status": "todo",
-      "note": "six agents rules exercised, dev-deps in agents and cli Cargo.toml; after G-1",
-      "pr": 1
+      "status": "done",
+      "note": "six rules exercised in crates/agents/tests/agents_law.rs (INV-01 12, INV-02 456, INV-03 12, REF-01 11, REF-02 22, REF-03 269 distinct). law verify: REF-01/02 MISSING, two checks in cli agents_session (required-features test-actions) never run by cargo test -p anvil",
+      "pr": 1,
+      "started": "2026-12-21T01:45:41+01:00",
+      "at": "2026-12-21T01:45:41+01:00"
     },
     "T-10": {
       "status": "todo",
