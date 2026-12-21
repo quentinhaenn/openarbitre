@@ -28,7 +28,8 @@ const inspect = (fx: string, dec: string, key: string, from?: HTMLElement) => {
 const closeInspect = (then?: () => void) => {
   const o = opener
   opener = null
-  morph(() => proofs.inspect(null), then ?? (() => { if (o?.isConnected) (o.focus({ preventScroll: true }), o.scrollIntoView({ block: 'nearest' })) }))
+  const free = () => !document.activeElement || document.activeElement === document.body // a key pressed during the transition keeps its focus
+  morph(() => proofs.inspect(null), then ?? (() => { if (o?.isConnected && free()) (o.focus({ preventScroll: true }), o.scrollIntoView({ block: 'nearest' })) }))
 }
 const focusDec = (id: string) => { const el = document.getElementById(`dec-${id}`); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
 const scrollNear = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' }) // the reading column follows the proof shown beside it
@@ -104,7 +105,7 @@ function NextStep({ fx, ds, cur }: { fx: Fixture; ds: DecView[]; cur: string | n
   const n = nextSource(fx, ds, from)
   if (!ds.some((d) => d.evidence.length)) return null
   return n
-    ? <button type="button" className="next" onClick={(ev) => openNext(fx, from, ev.currentTarget)}><span className="nl">Next source</span><span className="nc">{n.e.claim}</span><kbd>o</kbd></button>
+    ? <button type="button" className="next" onClick={(ev) => openNext(fx, from, ev.currentTarget)}><span className="nl">Next source</span><span className="nc">Decision {n.d.index} · {n.e.claim}</span><kbd aria-label="key o">o</kbd></button>
     : <span className="next done"><Rune id="dagaz" />Every source opened</span>
 }
 
@@ -167,7 +168,7 @@ function GuarRow({ fx, d, g, i }: { fx: Fixture; d: DecView; g: DecView['guarant
   return (
     <li className={here ? 'here' : ''} ref={here ? scrollNear : undefined}>
       <Seal kind={g.kind} result={g.result} words={g.words} />
-      <button className="btn quiet insb" aria-label={`Inspect: ${g.words}`} aria-pressed={here} onClick={(ev) => (here ? closeInspect() : inspect(fx.id, d.id, `g${i}`, ev.currentTarget))}>{here ? 'Close' : 'Open'}</button>
+      <button className="btn quiet insb" aria-label={`Inspect: ${g.words}`} aria-pressed={here} onClick={(ev) => (here ? closeInspect() : inspect(fx.id, d.id, `g${i}`, ev.currentTarget))}>{here ? 'shown' : 'open'}</button>
     </li>
   )
 }
@@ -336,7 +337,7 @@ function Leaf({ fx, m, cur }: { fx: Fixture; m: Model; cur: string | null }) {
         {m.decisions === null && <div className="blk"><div className="m"><Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text: `${m.statusWords}. Anvil cannot say what changed, so nothing is listed and nothing is implied.`, quals: [] }} /></div></div>}
         {m.owed.length > 0 && (
           <div className="owed" role="group" aria-label="Refusals, independent of the current report">
-            {m.withdrawn.filter((w) => w.owed).map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: '15px/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at} · {w.owed?.reason}. The decision is withdrawn from the report (last state: {w.lastState}, {w.reason}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">Acknowledge: not served by the fixture.</span></p></div>)}
+            {m.withdrawn.filter((w) => w.owed).map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: '15px/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at ? new Date(w.owed.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : ''} · {w.owed?.reason}. The decision is withdrawn from the report (last state: {w.lastState}, {w.reason}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">Acknowledge: not served by the fixture.</span></p></div>)}
           </div>
         )}
         {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} m={m} />)}
@@ -345,7 +346,7 @@ function Leaf({ fx, m, cur }: { fx: Fixture; m: Model; cur: string | null }) {
             {m.unaddressed.map((u) => <div key={u.id} className="unad"><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} />{u.evidence.length > 0 && <ol className="evl">{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</ol>}</div>)}</>
         )}
         {(m.unexplained.length > 0 || m.accounting) && m.decisions !== null && (
-          <><h2 className="dh"><span className="runhead">Unexplained changes</span><span className="dt">{m.unexplained.length ? `${m.unexplained.length} block${m.unexplained.length > 1 ? 's' : ''} no decision explains in full` : 'Every changed block is cited'}</span></h2>
+          <><h2 className="dh"><span className="runhead">Unexplained changes</span><span className="dt">{m.unexplained.length ? `${m.unexplained.length} block${m.unexplained.length > 1 ? 's' : ''} no decision explains in full` : m.accounting?.lines.total === 0 ? 'No changed line in this report' : 'Every changed block is cited'}</span></h2>
             {m.accounting && <p className="counts"><b>{m.accounting.lines.total} changed lines</b> · {m.accounting.lines.cited} cited by a decision · {m.accounting.lines.uncited} not cited · blocks: {m.accounting.blocks.explained} explained, {m.accounting.blocks.partial} partial, {m.accounting.blocks.unexplained} unexplained</p>}
             {m.noAnalyzers && m.unexplained.length > 0 && <p className="callout">Unexplained because nothing was run, not because nothing was found.</p>}
             {m.unexplained.map((u) => <Unexplained key={u.key} fx={fx} u={u} />)}
@@ -430,6 +431,7 @@ function Folio({ fx }: { fx: Fixture }) {
       </header>
       <Leaf fx={fx} m={m} cur={cur} />
     </div>
+    <div className="mnext"><NextStep fx={fx} ds={ds} cur={cur} /></div>
     <div className="dock">
       {ds.length > 0 && (
         <div className="vbar" role="group" aria-label="Reading progress">
@@ -465,7 +467,7 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
     <aside className="ins" aria-label="Inspect" id="ins" tabIndex={-1} ref={(el) => { if (el && el.dataset.f !== '1') (el.dataset.f = '1', el.focus({ preventScroll: true })) }}>
       <div className="itabs">
         <span className="tt1">{index ? `Decision ${index}` : 'Observation'}</span>
-        <span className="t-fine">proof {i + 1} of {ps.length}</span>
+        <span className="t-fine">{p.ev ? `source ${i + 1} of ${ps.filter((x) => x.ev).length}` : `check ${i + 1 - ps.filter((x) => x.ev).length} of ${ps.filter((x) => x.g).length}`}</span>
         <div className="istep">
           <button className="btn" disabled={i === 0} onClick={() => to(step(ps.map((x) => x.key), t.key, -1), -1)} title="Previous proof  [" aria-label="Previous proof">←<kbd>[</kbd></button>
           <button className="btn" disabled={i === ps.length - 1} onClick={() => to(step(ps.map((x) => x.key), t.key, 1), 1)} title="Next proof  ]" aria-label="Next proof"><kbd>]</kbd>→</button>
@@ -523,8 +525,8 @@ export function ReviewG3(): ReactNode {
       const arts = [...document.querySelectorAll<HTMLElement>('[data-g3] article')]
       if (!arts.length) return
       e.preventDefault()
-      const at = Math.max(0, arts.findLastIndex((a) => a.getBoundingClientRect().top <= innerHeight * 0.35))
-      if (e.key === 'o') return openNext(fx, at)
+      const at = arts.findLastIndex((a) => a.getBoundingClientRect().top <= innerHeight * 0.35) // -1 above the first decision
+      if (e.key === 'o') return openNext(fx, Math.max(0, at))
       focusDec(arts[Math.min(arts.length - 1, Math.max(0, at + (e.key === 'j' ? 1 : -1)))].id.slice(4))
     }
     window.addEventListener('keydown', onKey)
@@ -535,6 +537,7 @@ export function ReviewG3(): ReactNode {
     <div data-g3 data-sel={!!fx} data-ins={insOpen}>
       <nav className="lp" aria-label="Review list">
         <div className="lh"><h2>Review</h2><span className="t-fine">Fixtures · {FIXTURES.length}</span></div>
+        <nav className="views" aria-label="Work views"><a aria-current="page" href={hashOf({ page: 'review' })}>Review</a><a href={hashOf({ page: 'agents' })}>Agents</a><a href={hashOf({ page: 'roadmap' })}>Roadmap</a></nav>
         <div className="lb2">
           {FIXTURES.map((f) => {
             const m = modelOf(f)

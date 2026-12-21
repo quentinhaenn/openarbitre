@@ -72,9 +72,9 @@ function EpicsTab() {
 
 export function Roadmap() {
   const r = useRoute()
-  const { catalogue } = useStore()
+  const { catalogue, conn } = useStore()
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('left')
-  if (!catalogue) return <Loading />
+  if (!catalogue && conn !== 'down') return <Loading /> // offline, the catalogue never comes: each part says what it lacks
   if (r.g) return <StoryPage id={r.g} />
   return (
     <div className="space-y-6">

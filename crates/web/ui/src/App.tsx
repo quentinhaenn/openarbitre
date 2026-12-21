@@ -26,7 +26,7 @@ import { Agenda } from './screens/Agenda.tsx'
 import { AgentPanel } from './screens/AgentPanel.tsx'
 import { AgentSlot, Announce, LiveRegion, Places, StatusLine, useAnnounce, WorkTabs, type AgentAt } from './shell.tsx'
 import { StoreProvider, useProjects, useStore } from './store.tsx'
-import { Button, cx, Modal, PageHead } from './ui.tsx'
+import { Button, cx, Empty, Modal, PageHead } from './ui.tsx'
 import { UsageChips, useUsage, type Usage } from './UsageChips.tsx'
 
 export default function App() {
@@ -351,17 +351,20 @@ const ModeWord = ({ mode }: { mode: { label: string; tone: keyof typeof MODE_TON
 /** The Projects view: every project, and New project. */
 function ProjectsList() {
   const pr = useProjects()
+  const { conn } = useStore()
+  const rows = pr.data?.projects ?? []
   return (
     <div className="space-y-4">
       <PageHead title="Projects" right={<a className="text-[13px] text-action hover:underline" href={href({ page: 'new-project' })}>New project</a>} />
-      <ul className="divide-y divide-line rounded-xl border border-edge shadow-card bg-surface">
-        {(pr.data?.projects ?? []).map((p) => (
+      {!rows.length && (pr.data ? <Empty title="No project yet" sub="A project groups requests, sessions and knowledge. Create one with New project." /> : conn === 'down' && <p data-unoffered className="text-soft">The project list comes from the local service, which is not answering.</p>)}
+      {rows.length > 0 && <ul className="divide-y divide-line rounded-xl border border-edge shadow-card bg-surface">
+        {rows.map((p) => (
           <li key={p.name} className="flex items-center gap-3 px-4 py-3">
             <a className="flex-1 font-medium hover:underline" href={href({ page: 'project', project: p.name })}>{p.name}</a>
             <span className="text-xs text-soft">{p.environment} · {projectWaiting(p)} waiting · {p.live} running</span>
           </li>
         ))}
-      </ul>
+      </ul>}
     </div>
   )
 }

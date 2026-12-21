@@ -82,3 +82,20 @@ The pilot chose all three vellum proposals. The aligned fibres are gone; vellum.
 ## Tenth pass · halo and the other screens
 
 The column light is now a halo: a radial pool fixed to the window over the text block, wherever the text block sits (with the list, with the reader open, on a phone). It holds the sampled 4.5:1. The system reached the other screens through its primitives. `PageHead` gained a running head (a date) and actions on its right, and nine screens use it: Settings, Knowledge, New project, Inbox, Sessions, Roadmap, Agenda, Projects and the placeholders. `Unoffered` replaces six copies of "This server does not offer …", with the text unchanged. The Work tabs take a brass bar. Story and Project keep their own composite headers for now. Unit tests (764), the 32 render checks and the reading journey passed.
+
+## Eleventh pass · the browser report
+
+A Claude-in-Chrome run walked the review by mouse, keyboard and window size, and visited the other screens. Fixed:
+- Roadmap waited forever for the catalogue when offline. It now renders, and each of its parts says what it lacks.
+- j from the top skipped decision 1. A decision reached by key now has a visible 2 px action outline and clears the running head (scroll margin 66 px).
+- The next step names its decision ("Decision 2 · after") at every width. Its key hint is a keycap in letters, after a reader took the round "o" for a zero. On phones it stays at the bottom of the screen in a compact bar; the full footer stays at the end of the page.
+- The reader counts sources and checks apart ("source 2 of 4", "check 1 of 1"). The Sources header and the gate already did. Check rows say open / shown like source rows. "Guarantee" no longer runs into its seal.
+- The withdrawn refusal shows a readable UTC date. A report with no changed line says so, instead of "Every changed block is cited".
+- The review list header offers the Work views (Review, Agents, Roadmap); they were unreachable from the review. The top bar's place name reads as a breadcrumb. Register words on vellum sit one step closer to the ink.
+- Laws has a page title. Projects has an empty state, and an offline line.
+
+Found by the extended journey: if a key moved the focus while the reader was closing, the close transition took it back. Focus now returns only when nothing else has taken it.
+
+Not reproduced: two zero-size focusable DIVs (90 Tab presses in headless Chrome found none; likely scroll containers in the tester's Chrome, or an extension). Left to the engine: "1 untouched callers" comes from the analyzer's text. Deferred: a plain-words pass over internal names (inbox.list, plan.day.timeline, allowed_actions (B.3)).
+
+Reception. Unit tests (764) passed, and the reading journey passed. The journey gained four checks: j from the top, the decision named by the next step, check counting, and the phone next step. The j check failed under a mutation of the fix. The 32 render checks passed three times in a row; one earlier run had the known R-46 flake.
