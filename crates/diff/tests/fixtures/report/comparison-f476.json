@@ -1,0 +1,474 @@
+{
+  "key": "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b",
+  "base": {
+    "requested_oid": "87f4fefef4d40fc95d3ce39610c9751837784e3d",
+    "resolved": "87f4fefef4d40fc95d3ce39610c9751837784e3d"
+  },
+  "head": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325",
+  "segmentation": "canon-2",
+  "analyzers": [
+    {
+      "name": "files",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    },
+    {
+      "name": "impact",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    },
+    {
+      "name": "laws",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    },
+    {
+      "name": "rules",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    },
+    {
+      "name": "structural",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    },
+    {
+      "name": "tests",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    }
+  ],
+  "blocks": [
+    {
+      "content": "8866444578225d67fef9175f4055a933401f6a38d16c299dbde5ee5fb728aaa9",
+      "fragments": [
+        {
+          "id": ".config/nextest.toml#1:new:1",
+          "line": 1,
+          "side": "new"
+        },
+        {
+          "id": ".config/nextest.toml#1:new:2",
+          "line": 2,
+          "side": "new"
+        },
+        {
+          "id": ".config/nextest.toml#1:new:3",
+          "line": 3,
+          "side": "new"
+        },
+        {
+          "id": ".config/nextest.toml#1:new:4",
+          "line": 4,
+          "side": "new"
+        },
+        {
+          "id": ".config/nextest.toml#1:new:5",
+          "line": 5,
+          "side": "new"
+        },
+        {
+          "id": ".config/nextest.toml#1:new:6",
+          "line": 6,
+          "side": "new"
+        }
+      ],
+      "new": {
+        "end": 6,
+        "start": 1
+      },
+      "occurrence": ".config/nextest.toml#1",
+      "path": ".config/nextest.toml",
+      "symbols": {}
+    },
+    {
+      "content": "a2d4c7584a2f1fbd2da07a1a5b51e395a5da838336577b907017dfa54c0c5643",
+      "fragments": [
+        {
+          "id": "AGENTS.md#1:old:44",
+          "line": 44,
+          "side": "old"
+        },
+        {
+          "id": "AGENTS.md#1:new:44",
+          "line": 44,
+          "side": "new"
+        }
+      ],
+      "new": {
+        "end": 44,
+        "start": 44
+      },
+      "occurrence": "AGENTS.md#1",
+      "old": {
+        "end": 44,
+        "start": 44
+      },
+      "path": "AGENTS.md",
+      "symbols": {}
+    },
+    {
+      "content": "ac8a95f244998ed0eaf3f0e9cb86fb53fb0055a86e91fa8b88bb45c7c1e98968",
+      "fragments": [
+        {
+          "id": "AGENTS.md#2:old:55",
+          "line": 55,
+          "side": "old"
+        },
+        {
+          "id": "AGENTS.md#2:new:55",
+          "line": 55,
+          "side": "new"
+        }
+      ],
+      "new": {
+        "end": 55,
+        "start": 55
+      },
+      "occurrence": "AGENTS.md#2",
+      "old": {
+        "end": 55,
+        "start": 55
+      },
+      "path": "AGENTS.md",
+      "symbols": {}
+    },
+    {
+      "content": "bc9b73f6691b7c287a584b4f925fd5c05eb8e6e492bf6535ba446b28bfb0ddc9",
+      "fragments": [
+        {
+          "id": "Makefile#1:old:2",
+          "line": 2,
+          "side": "old"
+        },
+        {
+          "id": "Makefile#1:new:2",
+          "line": 2,
+          "side": "new"
+        }
+      ],
+      "new": {
+        "end": 2,
+        "start": 2
+      },
+      "occurrence": "Makefile#1",
+      "old": {
+        "end": 2,
+        "start": 2
+      },
+      "path": "Makefile",
+      "symbols": {}
+    },
+    {
+      "content": "1b8d6860a9527de2be8b5da2ba2ed32a9e52f4519b5ed51be4229b3175f66e27",
+      "fragments": [
+        {
+          "id": "Makefile#2:old:6",
+          "line": 6,
+          "side": "old"
+        },
+        {
+          "id": "Makefile#2:new:6",
+          "line": 6,
+          "side": "new"
+        }
+      ],
+      "new": {
+        "end": 6,
+        "start": 6
+      },
+      "occurrence": "Makefile#2",
+      "old": {
+        "end": 6,
+        "start": 6
+      },
+      "path": "Makefile",
+      "symbols": {}
+    },
+    {
+      "content": "ec8ab3473ff386e7ebc1f3b4fbdcf9acf3288ba366d1a1adc6e483fa8be62727",
+      "fragments": [
+        {
+          "id": "crates/cli/tests/conformance.rs#1:old:353",
+          "line": 353,
+          "side": "old"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:old:354",
+          "line": 354,
+          "side": "old"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:old:355",
+          "line": 355,
+          "side": "old"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:old:356",
+          "line": 356,
+          "side": "old"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:old:357",
+          "line": 357,
+          "side": "old"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:old:358",
+          "line": 358,
+          "side": "old"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:old:359",
+          "line": 359,
+          "side": "old"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:old:360",
+          "line": 360,
+          "side": "old"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:new:353",
+          "line": 353,
+          "side": "new",
+          "symbol": "crates/cli/tests/conformance.rs::subsets_are_each_module_alone"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:new:354",
+          "line": 354,
+          "side": "new",
+          "symbol": "crates/cli/tests/conformance.rs::subsets_are_each_module_alone"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:new:355",
+          "line": 355,
+          "side": "new",
+          "symbol": "crates/cli/tests/conformance.rs::subsets_are_each_module_alone"
+        },
+        {
+          "id": "crates/cli/tests/conformance.rs#1:new:356",
+          "line": 356,
+          "side": "new",
+          "symbol": "crates/cli/tests/conformance.rs::subsets_are_each_module_alone"
+        }
+      ],
+      "new": {
+        "end": 356,
+        "start": 353
+      },
+      "occurrence": "crates/cli/tests/conformance.rs#1",
+      "old": {
+        "end": 360,
+        "start": 353
+      },
+      "path": "crates/cli/tests/conformance.rs",
+      "symbols": {
+        "new": "crates/cli/tests/conformance.rs::subsets_are_each_module_alone"
+      }
+    },
+    {
+      "content": "986b7974590049c356fd49184922141e64ea3d7a17fbac30bbc56c3bafd07ba6",
+      "fragments": [
+        {
+          "id": "crates/cli/tests/support/conformance.rs#1:old:68",
+          "line": 68,
+          "side": "old",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#1:old:69",
+          "line": 69,
+          "side": "old",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#1:new:68",
+          "line": 68,
+          "side": "new",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#1:new:69",
+          "line": 69,
+          "side": "new",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        }
+      ],
+      "new": {
+        "end": 69,
+        "start": 68
+      },
+      "occurrence": "crates/cli/tests/support/conformance.rs#1",
+      "old": {
+        "end": 69,
+        "start": 68
+      },
+      "path": "crates/cli/tests/support/conformance.rs",
+      "symbols": {
+        "old": "crates/cli/tests/support/conformance.rs::subsets",
+        "new": "crates/cli/tests/support/conformance.rs::subsets"
+      }
+    },
+    {
+      "content": "dbc7934b28676a555b3ccc527401b707ae45f746c314b5145beb8e05768b85cb",
+      "fragments": [
+        {
+          "id": "crates/cli/tests/support/conformance.rs#2:old:71",
+          "line": 71,
+          "side": "old",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#2:old:72",
+          "line": 72,
+          "side": "old",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#2:old:73",
+          "line": 73,
+          "side": "old",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#2:old:74",
+          "line": 74,
+          "side": "old",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#2:old:75",
+          "line": 75,
+          "side": "old",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#2:old:76",
+          "line": 76,
+          "side": "old",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#2:old:77",
+          "line": 77,
+          "side": "old",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#2:old:78",
+          "line": 78,
+          "side": "old",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        },
+        {
+          "id": "crates/cli/tests/support/conformance.rs#2:new:71",
+          "line": 71,
+          "side": "new",
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets"
+        }
+      ],
+      "new": {
+        "end": 71,
+        "start": 71
+      },
+      "occurrence": "crates/cli/tests/support/conformance.rs#2",
+      "old": {
+        "end": 78,
+        "start": 71
+      },
+      "path": "crates/cli/tests/support/conformance.rs",
+      "symbols": {
+        "old": "crates/cli/tests/support/conformance.rs::subsets",
+        "new": "crates/cli/tests/support/conformance.rs::subsets"
+      }
+    }
+  ],
+  "observations": [
+    {
+      "id": "o-config-.config/nextest.toml",
+      "analyzer": "structural",
+      "kind": "config",
+      "fragments": [
+        ".config/nextest.toml#1:new:1",
+        ".config/nextest.toml#1:new:2",
+        ".config/nextest.toml#1:new:3",
+        ".config/nextest.toml#1:new:4",
+        ".config/nextest.toml#1:new:5",
+        ".config/nextest.toml#1:new:6"
+      ],
+      "text": "Configuration .config/nextest.toml added.",
+      "evidence": [
+        {
+          "kind": "changed",
+          "ref": {
+            "type": "git_blob",
+            "id": ".config/nextest.toml",
+            "revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325"
+          },
+          "path": ".config/nextest.toml",
+          "side": "new",
+          "range": {
+            "start": 1,
+            "end": 6
+          },
+          "role": "supports",
+          "claim": "after",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            },
+            {
+              "kind": "observed",
+              "scope": "analyzer structural"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "o-rule-removed-RG-ST04-5.2",
+      "analyzer": "rules",
+      "kind": "rule-removed",
+      "fragments": [
+        "crates/cli/tests/support/conformance.rs#1:old:68"
+      ],
+      "text": "Rule id RG-ST04-5.2 is removed from crates/cli/tests/support/conformance.rs but still defined in .ctdd/stories/ST-04/02_specs.md.",
+      "evidence": [
+        {
+          "kind": "spec",
+          "ref": {
+            "type": "git_blob",
+            "id": ".ctdd/stories/ST-04/02_specs.md",
+            "revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325"
+          },
+          "path": ".ctdd/stories/ST-04/02_specs.md",
+          "side": "new",
+          "range": {
+            "start": 199,
+            "end": 205
+          },
+          "role": "contradicts",
+          "claim": "RG-ST04-5.2 item 5 still requires each subset",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            },
+            {
+              "kind": "observed",
+              "scope": "rule id removed from the code, rule still in the spec"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "key": "2df44e24b2edb3eef9aa1b7ea0e45ac8135e143287fa430f44d4e7f4a0380c12",
+  "base": {
+    "requested_oid": "fc55c6551d1358d3b7d419eca33a55065c382896",
+    "resolved": "fc55c6551d1358d3b7d419eca33a55065c382896"
+  },
+  "head": "f73c500c879094270392d7f94ca1cfe4c50d3f07",
+  "segmentation": "canon-2",
+  "analyzers": [
+    {
+      "name": "files",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    },
+    {
+      "name": "impact",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    },
+    {
+      "name": "laws",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    },
+    {
+      "name": "rules",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    },
+    {
+      "name": "structural",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    },
+    {
+      "name": "tests",
+      "version": "1",
+      "status": "ok",
+      "limits": []
+    }
+  ],
+  "blocks": [
+    {
+      "occurrence": "src/auth.rs#1",
+      "content": "9fbf6cb4ad9b1c79380b4a1fd84232220fdf9f150aba070e6ab2a6410f6cca9a",
+      "path": "src/auth.rs",
+      "old": {
+        "start": 12,
+        "end": 13
+      },
+      "new": {
+        "start": 12,
+        "end": 13
+      },
+      "symbols": {
+        "old": "src/auth.rs::check",
+        "new": "src/auth.rs::check"
+      },
+      "fragments": [
+        {
+          "id": "src/auth.rs#1:old:12",
+          "side": "old",
+          "line": 12,
+          "symbol": "src/auth.rs::check"
+        },
+        {
+          "id": "src/auth.rs#1:old:13",
+          "side": "old",
+          "line": 13,
+          "symbol": "src/auth.rs::check"
+        },
+        {
+          "id": "src/auth.rs#1:new:12",
+          "side": "new",
+          "line": 12,
+          "symbol": "src/auth.rs::check"
+        },
+        {
+          "id": "src/auth.rs#1:new:13",
+          "side": "new",
+          "line": 13,
+          "symbol": "src/auth.rs::check"
+        }
+      ]
+    }
+  ],
+  "observations": []
+}

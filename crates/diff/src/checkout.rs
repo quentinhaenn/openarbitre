@@ -340,6 +340,7 @@ fn read_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
     read_run_capped(root, args, u64::MAX)
 }
 
+// ponytail: no wall-clock timeout: a FIFO `include.path` hangs the call; add a watchdog that kills the child.
 /// `read_run` whose stdout is cut at `cap` bytes: more is `ListTooLarge` (the child is killed).
 fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, ReadError> {
     let bin = git_binary()?;
@@ -347,6 +348,7 @@ fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, Read
     cmd.args(args)
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = cmd
@@ -377,6 +379,96 @@ fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, Read
     ))
 }
 
+/// The common git dir named by `rev-parse --git-common-dir` output `out` (raw bytes).
+pub fn common_dir_of(root: &Path, out: &[u8]) -> PathBuf {
+    let out = out.strip_suffix(b"\n").unwrap_or(out);
+    #[cfg(unix)]
+    let dir = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(out).to_owned();
+    // ponytail: non-unix paths are read lossily; a non-UTF-8 common dir is misresolved there.
+    #[cfg(not(unix))]
+    let dir = std::ffi::OsString::from(String::from_utf8_lossy(out).into_owned());
+    root.join(dir)
+}
+
+/// Whether a `remote.*.promisor` value (`None` for a bare key) is true, as git reads booleans.
+fn is_true(value: Option<&str>) -> bool {
+    !matches!(
+        value.map(str::to_ascii_lowercase).as_deref(),
+        Some("false" | "no" | "off" | "0" | "")
+    )
+}
+
+/// Whether one `git config --null --list` entry is a partial-clone signal (RG-49).
+fn config_signal(key: &str, value: Option<&str>) -> bool {
+    key == "extensions.partialclone"
+        || key.strip_prefix("remote.").is_some_and(|rest| {
+            rest.strip_suffix(".partialclonefilter").is_some()
+                || (rest.strip_suffix(".promisor").is_some() && is_true(value))
+        })
+}
+
+/// Whether a file name ends in `.promisor`, on its raw bytes.
+pub fn is_promisor_name(name: &std::ffi::OsStr) -> bool {
+    #[cfg(unix)]
+    return <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::as_bytes(name)
+        .ends_with(b".promisor");
+    // ponytail: non-unix names are matched lossily; a non-UTF-8 `.promisor` name slips through there.
+    #[cfg(not(unix))]
+    return name.to_string_lossy().ends_with(".promisor");
+}
+
+/// A guard read, cut at 1 MiB: more is a refusal (`Git`), never `ListTooLarge`.
+fn guard_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
+    read_run_capped(root, args, 1 << 20).map_err(|e| match e {
+        ReadError::ListTooLarge => ReadError::Git("config too large".into()),
+        other => other,
+    })
+}
+
+/// Whether the common dir's `objects/pack` holds a `.promisor` file; a missing directory is no.
+fn promisor_pack(root: &Path) -> Result<bool, ReadError> {
+    let raw = guard_run(
+        root,
+        &["--no-replace-objects", "rev-parse", "--git-common-dir"],
+    )?;
+    let pack = common_dir_of(root, &raw).join("objects/pack");
+    let entries = match std::fs::read_dir(&pack) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(ReadError::Git(format!("cannot read objects/pack ({e})"))),
+    };
+    for entry in entries {
+        let name = entry
+            .map_err(|e| ReadError::Git(format!("cannot read objects/pack ({e})")))?
+            .file_name();
+        if is_promisor_name(&name) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Refuses a partial clone: `extensions.partialClone`, a `remote.*.promisor` true, any `remote.*.partialclonefilter`,
+/// or a `.promisor` file in the common dir's `objects/pack` (RG-49).
+pub fn partial_clone_guard(root: &Path) -> Result<(), ReadError> {
+    let raw = guard_run(
+        root,
+        &["--no-replace-objects", "config", "--null", "--list"],
+    )?;
+    let listed = String::from_utf8_lossy(&raw);
+    let configured = listed.split('\0').any(|entry| {
+        let (key, value) = match entry.split_once('\n') {
+            Some((k, v)) => (k, Some(v)),
+            None => (entry, None),
+        };
+        config_signal(key, value)
+    });
+    if configured || promisor_pack(root)? {
+        return Err(ReadError::PartialCloneUnsupported);
+    }
+    Ok(())
+}
+
 /// RG-1: 40 lowercase hex or a full `refs/{heads,remotes,tags}/` name; nothing else.
 pub fn rev_safe(rev: &str) -> Result<(), ReadError> {
     let hex = rev.len() == 40 && rev.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
@@ -400,6 +492,7 @@ pub fn rev_safe(rev: &str) -> Result<(), ReadError> {
 /// The 40-hex commit `rev` names, read without network (RG-1).
 pub fn resolve_commit(root: &Path, rev: &str) -> Result<String, ReadError> {
     rev_safe(rev)?;
+    partial_clone_guard(root)?;
     let spec = format!("{rev}^{{commit}}");
     let out = read_run(root, &["rev-parse", "--verify", "--end-of-options", &spec]);
     match out {

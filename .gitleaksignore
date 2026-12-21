@@ -1,0 +1,18 @@
+# false positive: the `key` field of synthetic comparison for fixture ex6 is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/comparison-ex6.json:generic-api-key:2
+# false positive: the `key` field of synthetic report ex4 (status unavailable, change too large) is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/ex4-unavailable-too-large.json:generic-api-key:3
+# false positive: the `key` field of synthetic report ex5b (withdrawn decision shape) is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/ex5b-withdrawn.json:generic-api-key:3
+# false positive: the `key` field of synthetic report ex5a (stale decision shape) is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/ex5a-stale.json:generic-api-key:3
+# false positive: the `key` field of report ex2 (F-476, deterministic profile) is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/ex2-deterministic-complete.json:generic-api-key:3
+# false positive: the `key` field of synthetic report ex6 (two decisions on one block) is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/ex6-two-decisions-one-block.json:generic-api-key:3
+# false positive: the `key` field of report ex3 (PR 477 on the F-476 pair, partial and offline) is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/ex3-partial-offline.json:generic-api-key:3
+# false positive: the `key` field of comparison of the F-476 pair 87f4fefe..2ee6b939 is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/comparison-f476.json:generic-api-key:2
+# false positive: the `key` field of report ex1 (F-476, enriched profile) is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/ex1-enriched-complete.json:generic-api-key:3

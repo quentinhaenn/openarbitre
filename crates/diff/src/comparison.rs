@@ -1,0 +1,206 @@
+//! Comparison of one `(base, head)` pair: key, statuses, caps (ST-206 T-9, RG-ST206-25 to 29, 50). Library only.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use anvil_core::Value;
+use sha2::{Digest, Sha256};
+
+use crate::blocks::{
+    MAX_GIT_BYTES, MAX_SECTIONS, SegError, attributes_guard, canon_diff, partial_clone_guard,
+    run_git_output, section_count, segment,
+};
+use crate::model::{AnalyzerRun, Block, Comparison, Limit, Observation, Pin, Status};
+
+/// Encoded comparison over this many bytes is `unavailable comparison_too_large` (RG-50).
+pub const MAX_COMPARISON_BYTES: usize = 8_388_608;
+/// Segmentation label of ST-199's `canon-2`.
+pub const SEGMENTATION: &str = "canon-2";
+
+/// One analyzer: run in name order, isolated; `Err` makes it `failed` with the text as a limit (RG-30).
+pub trait Analyzer {
+    fn name(&self) -> &'static str;
+    fn version(&self) -> &'static str;
+    fn run(&self, blocks: &[Block]) -> Result<Vec<Observation>, String>;
+}
+
+/// Versions that enter the key; a test changes one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Versions {
+    pub segmentation: String,
+    pub analyzers: BTreeMap<String, String>,
+}
+
+impl Versions {
+    /// `canon-2` and the given analyzers at their own versions.
+    pub fn of(analyzers: &[&dyn Analyzer]) -> Self {
+        Self {
+            segmentation: SEGMENTATION.into(),
+            analyzers: analyzers
+                .iter()
+                .map(|a| (a.name().into(), a.version().into()))
+                .collect(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Built(Comparison),
+    /// `change_too_large`, `no_merge_base`, `too_many_fragments`, `comparison_too_large`.
+    Unavailable {
+        reason: &'static str,
+    },
+}
+
+/// `hex(sha256(encode({analyzers, base: requested base oid, head, segmentation})))` (RG-25).
+pub fn key(versions: &Versions, base_requested: &str, head: &str) -> String {
+    let s = |x: &str| Value::Str(x.into());
+    let v = Value::Object(BTreeMap::from([
+        (
+            "analyzers".to_string(),
+            Value::Object(
+                versions
+                    .analyzers
+                    .iter()
+                    .map(|(n, ver)| (n.clone(), s(ver)))
+                    .collect(),
+            ),
+        ),
+        ("base".to_string(), s(base_requested)),
+        ("head".to_string(), s(head)),
+        ("segmentation".to_string(), s(&versions.segmentation)),
+    ]));
+    Sha256::digest(anvil_core::encode(&v).as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// `Some(reason)` when an encoded comparison of `len` bytes is over the cap (exactly the cap is accepted).
+pub fn size_reason(len: usize) -> Option<&'static str> {
+    (len > MAX_COMPARISON_BYTES).then_some("comparison_too_large")
+}
+
+/// `anvil_core::encode(c.to_value())`.
+pub fn encode(c: &Comparison) -> String {
+    anvil_core::encode(&c.to_value())
+}
+
+/// Pin, guard, section cap, diff, blocks, analyzers (RG-28, 29, 55); key and pins come from the analyzers run. `base_oid` is the requested base; the diff
+/// runs from `git merge-base base head` to `head`. Errors: git floor and `unsafe_attributes` before anything runs.
+pub fn build(
+    root: &Path,
+    base_oid: &str,
+    head_oid: &str,
+    analyzers: &[&dyn Analyzer],
+) -> Result<Outcome, SegError> {
+    let hex = |o: &str| o.len() == 40 && o.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    if !(hex(base_oid) && hex(head_oid)) {
+        return Err(SegError::InvalidRev);
+    }
+    let versions = Versions::of(analyzers);
+    if versions.analyzers.len() != analyzers.len() {
+        let name = analyzers
+            .iter()
+            .map(|a| a.name())
+            .find(|n| analyzers.iter().filter(|b| b.name() == *n).count() > 1)
+            .unwrap_or_default();
+        return Err(SegError::Malformed(format!(
+            "duplicate analyzer name {name}"
+        )));
+    }
+    partial_clone_guard(root)?;
+    attributes_guard(root)?;
+    let Some(resolved) = merge_base(root, base_oid, head_oid)? else {
+        return Ok(unavailable("no_merge_base"));
+    };
+    let count = match section_count(root, &resolved, head_oid) {
+        Ok(n) => n,
+        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
+        Err(e) => return Err(e),
+    };
+    if count > MAX_SECTIONS {
+        return Ok(unavailable("change_too_large"));
+    }
+    let diff = match canon_diff(root, &resolved, head_oid) {
+        Ok(d) => d,
+        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
+        Err(e) => return Err(e),
+    };
+    let blocks = match segment(&diff) {
+        Ok(b) => b,
+        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
+        Err(SegError::TooManyFragments) => return Ok(unavailable("too_many_fragments")),
+        Err(e) => return Err(e),
+    };
+    let mut sorted: Vec<&dyn Analyzer> = analyzers.to_vec();
+    sorted.sort_by_key(|a| a.name());
+    let mut runs = Vec::new();
+    let mut observations = Vec::new();
+    for a in sorted {
+        let (status, limits) = match a.run(&blocks) {
+            Ok(obs) => {
+                observations.extend(obs);
+                (Status::Ok, Vec::new())
+            }
+            Err(text) => (
+                Status::Failed,
+                vec![Limit {
+                    code: "analyzer_failed".into(),
+                    text,
+                }],
+            ),
+        };
+        runs.push(AnalyzerRun {
+            name: a.name().into(),
+            version: a.version().into(),
+            status,
+            limits,
+        });
+    }
+    observations.sort_by(|x, y| x.id.as_bytes().cmp(y.id.as_bytes()));
+    let c = Comparison {
+        key: key(&versions, base_oid, head_oid),
+        base: Pin {
+            requested_oid: base_oid.into(),
+            resolved,
+        },
+        head: head_oid.into(),
+        segmentation: versions.segmentation.clone(),
+        analyzers: runs,
+        blocks,
+        observations,
+    };
+    if let Some(reason) = size_reason(encode(&c).len()) {
+        return Ok(unavailable(reason));
+    }
+    Ok(Outcome::Built(c))
+}
+
+fn unavailable(reason: &'static str) -> Outcome {
+    Outcome::Unavailable { reason }
+}
+
+/// First line of `git merge-base`; `None` when the commits share no ancestor (exit 1).
+fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>, SegError> {
+    let args = [
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "merge-base",
+        base,
+        head,
+    ];
+    let out = run_git_output(root, &args, MAX_GIT_BYTES)?;
+    if out.status.success() {
+        let text = String::from_utf8_lossy(&out.stdout);
+        return Ok(text.lines().next().map(str::to_string));
+    }
+    if out.status.code() == Some(1) && out.stderr.is_empty() {
+        return Ok(None);
+    }
+    let err = String::from_utf8_lossy(&out.stderr);
+    Err(SegError::Git(
+        err.lines().next().unwrap_or("git failed").into(),
+    ))
+}
