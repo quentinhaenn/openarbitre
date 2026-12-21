@@ -16,7 +16,7 @@ fn digits_end(b: &[u8], from: usize) -> usize {
 }
 
 /// Rule ids `RG-ST<[A-Z0-9]+>-<digits>(.<digits>)*` of `line`, with the offset where each ends.
-fn rule_ids(line: &str) -> Vec<(&str, usize)> {
+pub(crate) fn rule_ids(line: &str) -> Vec<(&str, usize)> {
     let b = line.as_bytes();
     let (mut out, mut i) = (Vec::new(), 0);
     while let Some(p) = line[i..].find("RG-ST") {

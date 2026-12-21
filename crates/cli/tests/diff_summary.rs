@@ -1088,3 +1088,55 @@ fn case38_concurrent_summarize() {
     }
     assert_eq!(r.ok(&r.summary("o/r#1", &b))["head"], json!(b));
 }
+
+/// The git guards run before any object read on the summary paths (PR 551 review).
+#[test]
+fn a_promisor_clone_is_refused_by_summarize_before_any_read() {
+    let (r, log, _, b) = pull_fixture("s-guard-sum");
+    git(&r.dir, &["config", "remote.origin.promisor", "true"]);
+    let out = r.at(
+        &r.home,
+        &["diff", "summarize", "--pr", "o/r#7", "--head", &b],
+    );
+    assert_eq!(fails(&out), (1, "partial_clone_unsupported".into()));
+    assert!(!log.exists(), "no fetch either");
+}
+
+#[test]
+fn a_promisor_clone_is_refused_by_summary_before_any_read() {
+    let (r, _, _, b) = pull_fixture("s-guard-read");
+    git(&r.dir, &["fetch", "-q", "origin", "refs/pull/7/head"]);
+    git(&r.dir, &["config", "remote.origin.promisor", "true"]);
+    assert_eq!(
+        fails(&r.summary("o/r#7", &b)),
+        (1, "partial_clone_unsupported".into())
+    );
+}
+
+#[test]
+fn summarize_without_pr_is_refused_on_a_promisor_clone() {
+    let (r, _) = g1("s-nopr-promisor", true);
+    put(&r.dir, MONEY, STD);
+    commit(&r.dir);
+    git(&r.dir, &["config", "remote.origin.promisor", "true"]);
+    assert_eq!(
+        fails(&r.summarize(&[])),
+        (1, "partial_clone_unsupported".into())
+    );
+}
+
+#[test]
+fn summarize_without_pr_is_refused_when_info_attributes_exist() {
+    let (r, _) = g1("s-nopr-attrs", true);
+    put(&r.dir, MONEY, STD);
+    commit(&r.dir);
+    std::fs::write(r.dir.join(".git/info/attributes"), "* -diff\n").unwrap();
+    assert_eq!(fails(&r.summarize(&[])), (1, "unsafe_attributes".into()));
+}
+
+#[test]
+fn summarize_without_pr_outside_a_repository_still_says_so() {
+    let (r, _) = g1("s-nopr-norepo", true);
+    let out = r.at(&r.home, &["diff", "summarize"]);
+    assert_eq!(fails(&out), (3, "not_a_repository".into()));
+}

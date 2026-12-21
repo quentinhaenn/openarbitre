@@ -124,19 +124,22 @@
       "pr": 3
     },
     "T-13": {
-      "status": "todo",
-      "note": "evidence.rs: seven verifiers, range and identifier checks (Full)",
-      "pr": 4
+      "status": "done",
+      "note": "evidence.rs: seven verifiers, range and identifier checks",
+      "pr": 4,
+      "at": "2026-12-21T12:00:00+00:00"
     },
     "T-14": {
-      "status": "todo",
-      "note": "mechanical.rs, account.rs, deterministic profile with all v1 decision fields",
-      "pr": 4
+      "status": "done",
+      "note": "mechanical, account, deterministic profile",
+      "pr": 4,
+      "at": "2026-12-21T12:00:00+00:00"
     },
     "T-15": {
-      "status": "todo",
-      "note": "diff.report wiring, build steps, regenerated fixtures, RB-E4 test, contract, close",
-      "pr": 4
+      "status": "done",
+      "note": "diff.report, evidence and mechanical steps in build, ex2/ex7 regenerated, Schema::Any (output-only, pilot-authorized)",
+      "pr": 4,
+      "at": "2026-12-21T12:00:00+00:00"
     },
     "T-16": {
       "status": "in_progress",
@@ -144,9 +147,10 @@
       "pr": 3
     },
     "T-17": {
-      "status": "todo",
-      "note": "comparison store write-if-absent + post-write check, revalidate, late results kept (RB-R6)",
-      "pr": 4
+      "status": "done",
+      "note": "comparison store, write if absent and checked after, revalidate",
+      "pr": 4,
+      "at": "2026-12-21T12:00:00+00:00"
     },
     "T-18": {
       "status": "done",

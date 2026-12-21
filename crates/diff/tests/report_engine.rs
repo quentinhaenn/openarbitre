@@ -426,3 +426,96 @@ fn st206_merge_base_ignores_replace_refs() {
     let c = built(run(&d, &c3, &s1, &[]));
     assert_eq!(c.base.resolved, c1);
 }
+
+// ---- (T-15) evidence and mechanical steps of `build` ----------------------------------------------
+
+struct Emit(Vec<anvil_diff::model::Evidence>);
+
+impl Analyzer for Emit {
+    fn name(&self) -> &'static str {
+        "emit"
+    }
+    fn version(&self) -> &'static str {
+        "1"
+    }
+    fn run(&self, ctx: &Context) -> Result<Output, String> {
+        let fragments = ctx.blocks[0]
+            .fragments
+            .iter()
+            .map(|f| f.id.clone())
+            .collect();
+        Ok(Output {
+            observations: vec![anvil_diff::model::Observation {
+                id: "o-k-x".into(),
+                analyzer: "emit".into(),
+                kind: "k".into(),
+                fragments,
+                text: "t".into(),
+                evidence: self.0.clone(),
+            }],
+            limits: vec![],
+        })
+    }
+}
+
+fn blob_evidence(rev: &str, ty: &str, range: (u32, u32)) -> anvil_diff::model::Evidence {
+    use anvil_diff::model::{Evidence, Qualification, Range, Ref, Side};
+    Evidence {
+        kind: "changed".into(),
+        reference: Ref {
+            ty: ty.into(),
+            id: "a.rs".into(),
+            revision: rev.into(),
+        },
+        path: Some("a.rs".into()),
+        side: Some(Side::New),
+        range: Some(Range {
+            start: range.0,
+            end: range.1,
+        }),
+        symbol: None,
+        role: "supports".into(),
+        claim: "c".into(),
+        support: vec![Qualification {
+            kind: "resolved".into(),
+            scope: "excerpt".into(),
+            reference: None,
+        }],
+    }
+}
+
+#[test]
+fn build_drops_unverified_evidence_and_records_the_limits_on_the_analyzer() {
+    let d = repo("t15-evidence");
+    let base = commit(&d, &[("a.rs", b"one\ntwo\n")]);
+    let head = commit(&d, &[("a.rs", b"one\ntwo\nthree\n")]);
+    let keep = blob_evidence(&head, "git_blob", (1, 3));
+    let emit = Emit(vec![
+        keep.clone(),
+        blob_evidence(&head, "git_blob", (3, 4)),
+        blob_evidence(&head, "pr_revision", (1, 1)),
+    ]);
+    let c = built(run(&d, &base, &head, &[&emit]));
+    assert_eq!(c.observations[0].evidence, vec![keep]);
+    let codes: Vec<&str> = c.analyzers[0]
+        .limits
+        .iter()
+        .map(|l| l.code.as_str())
+        .collect();
+    assert_eq!(codes, vec!["evidence_dropped", "ref_unverifiable"]);
+    assert_eq!(c.analyzers[0].limits[0].text, "o-k-x: past_end");
+}
+
+#[test]
+fn build_marks_mechanical_blocks_last() {
+    let d = repo("t15-mech");
+    let base = commit(&d, &[("a.rs", b"fn a() {\n    x\n}\n")]);
+    let head = commit(&d, &[("a.rs", b"fn a() {\n        x\n}\n")]);
+    let plain = built(run(&d, &base, &head, &[]));
+    assert_eq!(
+        plain.blocks[0].mechanical,
+        Some(anvil_core::Value::Str("whitespace".into()))
+    );
+    let seen = built(run(&d, &base, &head, &[&Emit(vec![])]));
+    assert_eq!(seen.blocks[0].mechanical, None);
+}
