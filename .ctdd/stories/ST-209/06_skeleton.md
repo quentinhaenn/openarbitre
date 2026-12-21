@@ -42,3 +42,19 @@ Counts of the run on this commit: ctdd 52 red, wiring `law_tests.rs` 37, `s1_ver
 ## Files the coder must not touch (all tests)
 
 `crates/ctdd/tests/**` (diag, facts, revision, spans, rt, rt_off, verdict, trace, lex, parse, sort, spec), `crates/cli/src/wiring/law_tests.rs`, `crates/cli/tests/s1_verdict.rs`, `crates/cli/tests/fixtures/s1/expiry_instrumented.rs`, `crates/web/ui/src/laws.test.ts`. A test found wrong is reported, not edited.
+
+## Corrections after coding
+
+Three red tests were wrong against the specs (the coder proved it; each re-checked against the spec text). Each new assertion was made to fail once by a deliberately broken code version.
+
+1. `crates/ctdd/tests/rt.rs::when_returns_the_guard_and_records_the_key_on_a_hit_only`. Spec RG-209-2: "appends `call<TAB>id`; when `guard`, also `hit<TAB>id<TAB>key`", i.e. per call, call then hit; two sequential calls cannot write call, call, hit.
+   Before: `[call, call, hit 6b86b273ff34fce1]`. After: `[call, hit 6b86b273ff34fce1, call]`.
+   Broken code tried: `if guard` -> `if true` in `rt::when`: the test fails (a hit for the false case).
+2. `crates/cli/src/wiring/law_tests.rs::verify_writes_record_before_refusal`. Spec RG-209-5: "An `example` line is written only by `Example::get`", "for each index with no matching line, the detail gains `example {i} never read`... after the count part"; IDLE writes no hit and reads no example, and RG-209-4's count is distinct hit keys (0).
+   Before: `("VACUOUS", "1 of 10")`. After: `("VACUOUS", "0 of 10; example 0 never read; example 1 never read")`.
+   Broken code tried: `never read` -> `unread` in `verdict.rs`: the test fails.
+3. `crates/ctdd/tests/spans.rs::missing_message_says_unresolved_name`. Fixture fact: its first `missing` report is for `request.at`, not `link.grace_ends`; RG-209-19: "the message reads `unresolved name `t`: not in the code`" for the term `t` of the report.
+   Before: first report with code `missing`. After: the `missing` report whose message names `` `link.grace_ends` ``, then the literal message is asserted.
+   Broken code tried: `unresolved name` -> `unknown name` in `resolve.rs:176`: the test fails.
+
+`zones.toml` narrowed: Gen keeps only `crates/cli/tests/fixtures/s1/expiry_instrumented.rs` and `docs/**` (not `.rs`, no lowering); `anvil diff summarize` reports `zones_lowered: crates/cli/tests/fixtures/s1/expiry_instrumented.rs` only.

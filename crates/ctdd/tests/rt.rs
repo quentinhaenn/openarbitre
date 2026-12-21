@@ -53,8 +53,8 @@ fn when_returns_the_guard_and_records_the_key_on_a_hit_only() {
         l,
         vec![
             vec!["call", "REF-01"],
-            vec!["call", "REF-01"],
-            vec!["hit", "REF-01", "6b86b273ff34fce1"]
+            vec!["hit", "REF-01", "6b86b273ff34fce1"],
+            vec!["call", "REF-01"]
         ],
         "{l:?}"
     );

@@ -173,8 +173,8 @@ fn missing_message_says_unresolved_name() {
     let m = r
         .reports
         .iter()
-        .find(|x| x.diag.code == "missing")
-        .expect("missing");
+        .find(|x| x.diag.code == "missing" && x.diag.message.contains("`link.grace_ends`"))
+        .expect("missing link.grace_ends");
     assert_eq!(
         m.diag.message,
         "unresolved name `link.grace_ends`: not in the code"

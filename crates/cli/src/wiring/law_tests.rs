@@ -672,7 +672,10 @@ fn verify_writes_record_before_refusal() {
     let v = first_verdict(&out);
     assert_eq!(
         (text(get(v, "verdict")), text(get(v, "detail"))),
-        ("VACUOUS", "1 of 10")
+        (
+            "VACUOUS",
+            "0 of 10; example 0 never read; example 1 never read"
+        )
     );
     assert_eq!(text(get(v, "head")), head(&d));
     assert_eq!(get(v, "clean"), &Value::Bool(true));

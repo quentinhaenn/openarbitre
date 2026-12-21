@@ -10,8 +10,6 @@ Std = [
   "crates/cli/src/wiring/law.rs",
 ]
 Gen = [
-  "crates/cli/tests/fixtures/s1/**",
+  "crates/cli/tests/fixtures/s1/expiry_instrumented.rs",
   "docs/**",
-  ".ctdd/cadre/**",
-  "laws/agents.spec",
 ]
