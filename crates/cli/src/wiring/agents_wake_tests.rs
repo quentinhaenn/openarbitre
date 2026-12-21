@@ -105,7 +105,8 @@ impl W {
 
     fn call(&self, name: &str, kv: &[(&str, &str)]) -> Result<Value, ActionError> {
         let (agents, ctx) = (self.agents(), self.ctx());
-        let run: LocalBoxFuture<'_, _> = agents.execute(name, val(kv), &ctx);
+        let args = super::super::chantier::tests::pilot_rev(&ctx, name, val(kv));
+        let run: LocalBoxFuture<'_, _> = agents.execute(name, args, &ctx);
         block_on(run).expect("ready")
     }
 
@@ -156,7 +157,7 @@ impl W {
     /// The first launch of `chantier` in `role`: the gate, then the record it returns.
     fn open(&self, chantier: &str, role: &str) {
         let (agents, ctx) = (self.agents(), self.ctx());
-        let writes = block_on(agents.launch_gate(&ctx, chantier, "/w", role))
+        let writes = block_on(agents.launch_gate(&ctx, chantier, "/w", role, None))
             .unwrap()
             .unwrap();
         block_on(ctx.store.apply(&writes.writes)).unwrap().unwrap();

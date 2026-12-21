@@ -576,6 +576,18 @@ fn the_end_actions_flags_and_the_phase_order_of_a_release() {
 }
 /// The `by` of the `ended` entry of `c` after `end` ran as `principal` (ST-105 T-4).
 fn ended_by(principal: anvil_core::Principal) -> String {
+    let (res, f) = end_as(principal);
+    res.unwrap();
+    let h = f.get("c").history;
+    h.iter()
+        .rev()
+        .find(|e| e.kind == "ended")
+        .unwrap()
+        .by
+        .clone()
+}
+
+fn end_as(principal: anvil_core::Principal) -> (Result<Value, ActionError>, Fx) {
     static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let f = fx(&format!("ended-by-{n}"));
@@ -592,19 +604,15 @@ fn ended_by(principal: anvil_core::Principal) -> String {
         principal,
     };
     let args = Value::Object(
-        [("chantier".to_string(), Value::Str("c".into()))]
-            .into_iter()
-            .collect(),
+        [
+            ("chantier".to_string(), Value::Str("c".into())),
+            ("rev".to_string(), Value::Int(f.get("c").rev() as i64)),
+        ]
+        .into_iter()
+        .collect(),
     );
     let run: LocalBoxFuture<'_, _> = f.agents.execute(END, args, &ctx);
-    block_on(run).expect("ready").unwrap();
-    let h = f.get("c").history;
-    h.iter()
-        .rev()
-        .find(|e| e.kind == "ended")
-        .unwrap()
-        .by
-        .clone()
+    (block_on(run).expect("ready"), f)
 }
 
 #[test]
@@ -620,5 +628,154 @@ fn end_names_session() {
     let p = anvil_core::Principal::Agent {
         session: Some("s1".into()),
     };
-    assert_eq!(ended_by(p), "s1");
+    // RG-208-25: a session never ends a work item
+    let (res, f) = end_as(p);
+    assert_eq!(refused(res), "not_pilot_action");
+    assert!(f.get("c").history.iter().all(|e| e.kind != "ended"));
+}
+
+/// `end` of `c` as the pilot, `rev` as given (`None`: absent, not filled in by the harness).
+fn end_at(f: &Fx, rev: Option<i64>) -> Result<Value, ActionError> {
+    let mut args = super::super::chantier::tests::val(&[("chantier", "c")], &[]);
+    if let (Value::Object(o), Some(r)) = (&mut args, rev) {
+        o.insert("rev".into(), Value::Int(r));
+    }
+    let ctx = f.ctx(None);
+    block_on(f.agents.execute(END, args, &ctx)).expect("ready")
+}
+
+/// Ended `c` (rev 15: its end entry at 15, sent at rev 14) with one kept copy that a cleanup pass would now release.
+fn ended_with_a_kept_copy(tag: &str) -> (Fx, String) {
+    let f = fx(tag);
+    f.merged("c");
+    let copy = f.copy("c", "s-1", "h1", 1);
+    f.agents.repo.set_clean(&copy, false);
+    f.end("c").unwrap();
+    f.agents.repo.set_clean(&copy, true);
+    assert_eq!(f.get("c").history.len(), 15);
+    (f, copy)
+}
+
+fn untouched(f: &Fx, copy: &str, items: usize) {
+    assert_eq!(f.listed(), [copy], "no cleanup ran");
+    assert_eq!(f.get("c").history.len(), 15, "no history entry");
+    assert_eq!(f.stored("c").freed, 0, "nothing freed");
+    assert_eq!(f.items().len(), items, "no question or notification");
+}
+
+#[test]
+fn end_on_an_ended_item_with_an_absent_or_stale_rev_has_no_effect_rg_208_7() {
+    let (f, copy) = ended_with_a_kept_copy("end-ended-rev");
+    let items = f.items().len();
+    let e = end_at(&f, None).unwrap_err();
+    assert_eq!((e.id(), untouched(&f, &copy, items)).0, "input_invalid");
+    for stale in [0, 3, 13, 16] {
+        let e = end_at(&f, Some(stale)).unwrap_err();
+        assert_eq!(e.id(), "rev_stale", "rev {stale}");
+        untouched(&f, &copy, items);
+    }
+}
+
+#[test]
+fn end_on_an_ended_item_replays_at_the_recorded_rev_and_at_the_current_one_rg_208_9() {
+    let (f, _) = ended_with_a_kept_copy("end-ended-replay");
+    // the recorded end was sent at rev 14; the current rev is 15 (a cleanup retry)
+    for ok in [14, 15] {
+        let out = end_at(&f, Some(ok)).unwrap();
+        assert_eq!(txt(&out, "end"), "ended");
+        assert_eq!(f.get("c").history.len(), 15, "no new entry at rev {ok}");
+    }
+    assert!(
+        f.listed().is_empty(),
+        "the legitimate retry still cleans up"
+    );
+}
+
+#[test]
+fn an_end_replayed_twice_cleans_up_once_and_the_second_pass_does_nothing_rg_208_9() {
+    let (f, copy) = ended_with_a_kept_copy("end-replay-twice");
+    end_at(&f, Some(14)).unwrap();
+    assert!(f.listed().is_empty(), "the first replay released the copy");
+    let (items, freed) = (f.items().len(), f.stored("c").freed);
+    assert_eq!(freed, 1, "{copy}: one byte freed");
+    let out = end_at(&f, Some(14)).unwrap();
+    assert_eq!(int_of(&out, "released"), 0);
+    assert_eq!(f.stored("c").freed, 1, "freed not counted twice");
+    assert_eq!(f.items().len(), items, "no second question or notification");
+    assert_eq!(f.get("c").history.len(), 15);
+}
+
+#[test]
+fn an_abandon_replayed_keeps_the_copy_asks_nothing_new_and_writes_no_entry_rg_208_9() {
+    let f = fx("abandon-replay");
+    f.up_to("c", 2);
+    f.agents.repo.add("/r", "main", "h0");
+    f.run(
+        "agents.chantier.review",
+        &[("chantier", "c"), ("locator", REVIEW_AT)],
+        &[],
+    )
+    .unwrap();
+    f.forge
+        .put(ForgeKind::Review, REVIEW_AT, review(ForgeState::Open, "h1"));
+    let copy = f.copy("c", "s-1", "h1", 1);
+    let sent_at = f.get("c").history.len() as i64;
+    f.run(ABANDON, &[("chantier", "c")], &[]).unwrap();
+    let (len, items) = (f.get("c").history.len(), f.items().len());
+    for _ in 0..2 {
+        let mut args = super::super::chantier::tests::val(&[("chantier", "c")], &[]);
+        if let Value::Object(o) = &mut args {
+            o.insert("rev".into(), Value::Int(sent_at));
+        }
+        let out = f.run_as(None, ABANDON, args).unwrap();
+        assert_eq!(txt(&out, "end"), "abandoned");
+        assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: not_proven")]);
+    }
+    assert_eq!(f.get("c").history.len(), len, "no new entry");
+    assert_eq!(f.items().len(), items, "no second question");
+    assert_eq!(f.listed(), [copy], "an abandoned copy is never removed");
+}
+
+#[test]
+fn a_replayed_end_after_the_pilot_settled_asks_again_what_is_still_kept_f_1() {
+    let f = fx("end-settled-replay");
+    f.merged("c");
+    let copy = f.copy("c", "s-1", "h9", 1); // not merged: kept
+    f.end("c").unwrap();
+    let sent_at = f.get("c").history.len() as i64 - 1;
+    f.settle("c", "keep").unwrap();
+    assert_eq!(f.questions().len(), 1);
+    end_at(&f, Some(sent_at)).unwrap();
+    assert_eq!(f.stored("c").question, "cl-c-2");
+    assert_eq!(f.questions().len(), 2);
+    assert_eq!(f.listed(), [copy]);
+    assert_eq!(f.get("c").history.len() as i64, sent_at + 1, "no new entry");
+}
+
+#[test]
+fn a_replayed_abandon_after_the_pilot_settled_asks_again_f_1() {
+    let f = fx("abandon-settled-replay");
+    f.up_to("c", 2);
+    f.agents.repo.add("/r", "main", "h0");
+    f.run(
+        "agents.chantier.review",
+        &[("chantier", "c"), ("locator", REVIEW_AT)],
+        &[],
+    )
+    .unwrap();
+    f.forge
+        .put(ForgeKind::Review, REVIEW_AT, review(ForgeState::Open, "h1"));
+    f.copy("c", "s-1", "h1", 1);
+    let sent_at = f.get("c").history.len() as i64;
+    f.run(ABANDON, &[("chantier", "c")], &[]).unwrap();
+    f.settle("c", "keep").unwrap();
+    let len = f.get("c").history.len();
+    let mut args = super::super::chantier::tests::val(&[("chantier", "c")], &[]);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(sent_at));
+    }
+    f.run_as(None, ABANDON, args).unwrap();
+    assert_eq!(f.stored("c").question, "cl-c-2");
+    assert_eq!(f.questions().len(), 2);
+    assert_eq!(f.get("c").history.len(), len, "no new entry");
 }

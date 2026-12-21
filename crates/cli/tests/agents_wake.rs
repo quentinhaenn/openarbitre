@@ -79,7 +79,7 @@ impl Fx {
             };
             let lc = LocalChange {
                 record,
-                change: Change::field("round", b"9"),
+                change: Change::field("attempt", b"1000"),
                 author: Author::System,
             };
             self.c.tick.set(self.c.tick.get() + 100);

@@ -5,7 +5,7 @@ import { byDeferral, goPlan, liveCheck, LIVE_SAID, noVersionSentence, outcomeLin
 import { lastOk, reviewCounts, type ReviewCounts } from './counters.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
-import { decideInput, noteLine } from './progress.ts'
+import { decideInput, noteLine, staleLine } from './progress.ts'
 import { toAccounts, type Environment, type PrList } from './prs.ts'
 import { useScope } from './scope.ts'
 import { closeWindow, enrol, needsFreshClick, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
@@ -50,7 +50,7 @@ type Value = {
   /** Open the Touch ID window (prompt) unless this page already holds it; true when open. */
   reopenWindow: (why: string) => Promise<boolean>
   /** Answer the open phase decision of a story (`agents.chantier.decide`); the buttons wait for the open window. */
-  decide: (chantier: string, option: string, note?: string, project?: string, extend?: boolean) => Promise<boolean>
+  decide: (chantier: string, option: string, note?: string, project?: string, extend?: boolean, rev?: number, digest?: string) => Promise<boolean>
   /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
   run: (action: string, input: Obj) => Promise<Result | null>
   /** Like `run`, but opens the Touch ID window first (merge, account): window first, then the pilot route; `null` when nothing was sent. */
@@ -286,12 +286,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [ensureWindow],
   )
   const decide = useCallback(
-    async (chantier: string, option: string, note = '', project = '', extend = false): Promise<boolean> => {
+    async (chantier: string, option: string, note = '', project = '', extend = false, rev?: number, digest?: string): Promise<boolean> => {
       let ok = false
       await alone(async () => {
-        const r = await pilot('agents.chantier.decide', { input: decideInput(chantier, option, note, project, extend) })
+        const r = await pilot('agents.chantier.decide', { input: decideInput(chantier, option, note, project, extend, rev, digest) })
         ok = r.ok
-        await finish(r, r.ok ? (noteLine(note, r.data) ?? undefined) : undefined)
+        const moved = !r.ok && (r.id === 'rev_stale' || r.id === 'gesture_changed')
+        await finish(r, r.ok ? (noteLine(note, r.data) ?? undefined) : moved ? staleLine(r.data ?? {}) : undefined)
       })
       return ok
     },

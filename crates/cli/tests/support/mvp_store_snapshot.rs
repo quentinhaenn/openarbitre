@@ -10,8 +10,8 @@ use serde_json::Value as Json;
 const SNAPSHOT: &str = include_str!("../../../../fixtures/mvp/store/snapshot.json");
 const NOW: u64 = 1_768_485_900_000;
 /// Snapshot keys the loader maps; the rest is `unmapped`, in this order first.
-const MAPPED: [&str; 4] = ["item", "phase", "state", "session"];
-const UNMAPPED_ORDER: [&str; 3] = ["attempt", "pr", "note"];
+const MAPPED: [&str; 5] = ["item", "phase", "state", "session", "attempt"];
+const UNMAPPED_ORDER: [&str; 2] = ["pr", "note"];
 
 /// Repository path written on every planted record (pinned in `expected.json`).
 pub const REPO: &str = "/anvil-fixture/app";
@@ -59,6 +59,21 @@ fn chantier_of(row: &Json) -> Chantier {
         c = c.submit(&role, "s", 1).unwrap().next;
     }
     c
+}
+
+/// RG-208-3 read from the history, independent of `Chantier::attempt`: the 1-based position of
+/// the last entry that starts an attempt while a phase is current (the snapshot's `aN` label is
+/// narrative; ST-202 T-21 adds the history entry that makes `s4` read `a2`).
+fn attempt_of(c: &Chantier) -> u32 {
+    const STARTS: [&str; 5] = ["created", "validated", "resumed", "reopened", "amended"];
+    if c.current().is_none() {
+        return 0;
+    }
+    let at = c
+        .history
+        .iter()
+        .rposition(|e| STARTS.contains(&e.kind.as_str()));
+    at.map_or(0, |i| i as u32 + 1)
 }
 
 fn write<S: Store>(store: &S, category: &str, id: String, fields: Vec<(&str, String)>) {
@@ -110,6 +125,7 @@ pub fn plant<S: Store>(store: &S, project: &str, profile: &str) -> Planted {
         let mut f: Vec<(&str, String)> = chantier_of(&row).fields();
         f.push(("project", project.into()));
         f.push(("repo", REPO.into()));
+        let attempt = attempt_of(&chantier_of(&row));
         write(store, "chantier", scoped(project, item), f);
         let s = &row["session"];
         let live = launches.iter().find(|l| l.chantier == item);
@@ -118,6 +134,7 @@ pub fn plant<S: Store>(store: &S, project: &str, profile: &str) -> Planted {
             ("repo", REPO.to_string()),
             ("role", text(s, "role").to_string()),
             ("state", text(s, "state").to_string()),
+            ("attempt", attempt.to_string()),
         ];
         if let Some(l) = live {
             f.push(("tool_ref", l.tool_ref.clone()));

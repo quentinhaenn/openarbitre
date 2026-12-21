@@ -6,8 +6,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anvil_agents::adapters::docker::DockerError;
-use anvil_agents::chantier::End;
-use anvil_agents::refusal::{CHANTIER_NOT_ENDED, PHASE_TRANSITION_REFUSED, Refusal};
+use anvil_agents::chantier::{Actor, Applied, Call, End, PilotEvent, Step};
+use anvil_agents::refusal::{
+    CHANTIER_NOT_ENDED, NOT_PILOT_ACTION, PHASE_TRANSITION_REFUSED, REV_STALE, Refusal,
+};
 use anvil_agents::resource::{
     CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, copy_verdict,
     release_pass, same_path, scoped_chantier_of_path, session_verdict, space,
@@ -15,7 +17,10 @@ use anvil_agents::resource::{
 use anvil_core::{Author, Clock, ForgeKind, ForgeState, PortError, ProjectRef, Repo};
 use anvil_sqlite::SqliteStore;
 
-use super::chantier::{CAT, Stored, close_item, load, load_of, read_stored, write_stored};
+use super::chantier::{
+    CAT, Stored, close_item, load, load_of, pilot_apply, read_stored, rev_input, rev_of,
+    stale_error, write_stored,
+};
 use super::session::{Rec, lock, recs};
 use super::*;
 
@@ -99,8 +104,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         ),
         mutating(action(
             END,
-            "Returns what a finished work item created, and asks about the rest (idempotent).",
-            vec![name(), super::scope::project_input()],
+            "Returns what a finished work item created, and asks about the rest (idempotent). The pilot only.",
+            vec![name(), super::scope::project_input(), rev_input()],
             ended_out(),
         )),
         pilot(action(
@@ -120,7 +125,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         pilot(action(
             ABANDON,
             "Declares a work item abandoned and starts its cleanup.",
-            vec![name(), super::scope::project_input()],
+            vec![name(), super::scope::project_input(), rev_input()],
             ended_out(),
         )),
     ]
@@ -464,8 +469,8 @@ impl<R: Repo> Agents<R> {
         let (c, p) = (s(input, "chantier"), s(input, "project"));
         match name {
             RESOURCES => self.resources(&c, &p, ctx).await,
-            END => self.end_run(&c, &p, ctx, None).await,
-            ABANDON => self.end_run(&c, &p, ctx, Some(End::Abandoned)).await,
+            END => self.end_run(&c, &p, rev_of(ctx, input), ctx, false).await,
+            ABANDON => self.end_run(&c, &p, rev_of(ctx, input), ctx, true).await,
             _ => self.settle(&c, &p, &s(input, "answer"), ctx).await,
         }
     }
@@ -510,28 +515,50 @@ impl<R: Repo> Agents<R> {
     }
 
     /// RG-ST39-4.5, under the launch lock (RG-ST39-1.11): settle the end, then return what can be
-    /// and ask about the rest. `abandon` is `Some(Abandoned)`; `end` reads the forge.
+    /// and ask about the rest. The pilot only, with `rev` (RG-208-25, 26); `abandon` is
+    /// `abandon == true`; `end` reads the forge. The reconciler's end is `close_merged`.
     async fn end_run<S: Store>(
         &self,
         name: &str,
         project: &str,
+        rev: Result<u64, ActionError>,
         ctx: &Context<'_, S>,
-        abandon: Option<End>,
+        abandon: bool,
     ) -> Result<Output, ActionError> {
         let data = self.data()?;
         let _lock = lock(&data)?;
         let st = write_stored(ctx, name, project)
             .await?
             .ok_or_else(unknown)?;
-        let st = match abandon {
-            Some(end) => {
-                st.rec.live().map_err(to_error)?;
-                settle_end(ctx, st, end).await?
+        if ctx.principal.session().is_some() {
+            let why = "only the pilot takes this action";
+            return Err(to_error(Refusal::new(NOT_PILOT_ACTION, "caller", why)));
+        }
+        // read after the item and the session check: every surface answers those first
+        let rev = rev?;
+        let ev = if abandon {
+            Some(PilotEvent::Abandon)
+        } else if st.rec.end == End::None {
+            let end = self.ended_state(&st).await.map_err(to_error)?;
+            Some(PilotEvent::End { end })
+        } else {
+            // already ended: the recorded end's replay or the current rev; else no effect (RG-208-7)
+            let end = PilotEvent::End { end: st.rec.end };
+            let replay = matches!(
+                pilot_apply(name, &st, &end, rev, "", ctx.clock.now()),
+                Ok(Applied::Replay { .. })
+            );
+            if !replay && rev != st.rec.rev() {
+                let why = format!("the work item is at rev {} (you sent {rev})", st.rec.rev());
+                return Err(stale_error(name, &st, Refusal::new(REV_STALE, "rev", why)));
             }
-            None if st.rec.end == End::None => {
-                let end = self.ended_state(&st).await.map_err(to_error)?;
-                settle_end(ctx, st, end).await?
-            }
+            None
+        };
+        let st = match ev {
+            Some(ev) => match pilot_apply(name, &st, &ev, rev, "", ctx.clock.now())? {
+                Applied::Step(step) => settle_end(ctx, st, step).await?,
+                Applied::Replay { .. } => st,
+            },
             None => st,
         };
         let env = self.env(ctx, name, &st).await?;
@@ -727,10 +754,9 @@ impl<R: Repo> Agents<R> {
 async fn settle_end<S: Store>(
     ctx: &Context<'_, S>,
     st: Stored,
-    end: End,
+    step: Step,
 ) -> Result<Stored, ActionError> {
-    let by = ctx.principal.session().unwrap_or("pilot").to_string();
-    let next = st.rec.finish(end, &by, ctx.clock.now());
+    let next = step.next;
     let (items, _) = ctx.store.items().await.map_err(map_store)?;
     let ops = close_item(&items, &st.decision);
     let mut fields = next.fields();
@@ -798,9 +824,22 @@ pub(crate) async fn close_merged<S: Store>(
     if st.rec.gate(&rec.chantier).is_err() {
         return Closed::NotReady(rec.chantier);
     }
-    match settle_end(ctx, st, End::Ended).await {
-        Ok(_) => Closed::Ended(rec.chantier),
-        Err(_) => Closed::Failed(rec.chantier),
+    // the system's end: no `rev`, no event key (RG-208-25)
+    let call = Call {
+        actor: Actor::System,
+        rev: 0,
+        payload: "",
+        lazy_digest: "",
+        now: ctx.clock.now(),
+    };
+    let ended = match st.rec.apply(&PilotEvent::End { end: End::Ended }, &call) {
+        Ok(Applied::Step(step)) => settle_end(ctx, st, step).await.is_ok(),
+        _ => false,
+    };
+    if ended {
+        Closed::Ended(rec.chantier)
+    } else {
+        Closed::Failed(rec.chantier)
     }
 }
 

@@ -2,7 +2,7 @@
 
 
 export type Obj = Record<string, unknown>
-export type Result<T = Obj> = { ok: true; data: T } | { ok: false; id: string; message: string }
+export type Result<T = Obj> = { ok: true; data: T } | { ok: false; id: string; message: string; data?: Obj }
 
 export const UNEXPECTED = 'The server answered something this page does not understand.'
 
@@ -14,7 +14,10 @@ export function parse(text: string): Result {
       const o = d as Obj
       if (o.ok === true && o.data && typeof o.data === 'object') return { ok: true, data: o.data as Obj }
       const e = o.error as Obj | undefined
-      if (o.ok === false && e) return { ok: false, id: String(e.id ?? ''), message: String(e.message ?? '') }
+      if (o.ok === false && e) {
+        const data = e.data && typeof e.data === 'object' ? (e.data as Obj) : undefined
+        return { ok: false, id: String(e.id ?? ''), message: String(e.message ?? ''), ...(data ? { data } : {}) }
+      }
     }
   } catch {
     // falls through to the unexpected answer

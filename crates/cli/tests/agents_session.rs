@@ -74,7 +74,7 @@ impl Fx {
         v
     }
 
-    /// A launch is followed by a hand-over of its phase: its key is free again (ST-76 RG-76-6;
+    /// A launch is followed by a hand-over of its phase: its attempt is no longer current (ST-208 RG-208-19;
     /// these tests count launches, not keys).
     fn run(&self, args: &[&str], extra: &[(&str, &str)]) -> (i32, Json) {
         let (code, d) = self.c.with(args, &self.vars(extra));
@@ -94,7 +94,7 @@ impl Fx {
         };
         let lc = LocalChange {
             record,
-            change: Change::field("round", b"9"),
+            change: Change::field("attempt", b"1000"),
             author: Author::System,
         };
         self.c.tick.set(self.c.tick.get() + 100);
