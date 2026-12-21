@@ -1078,3 +1078,19 @@ fn st206_encoded_fragment_ids_round_trip_through_parse_fragment_id() {
     }
     assert_eq!(b[0].occurrence, "a:b#c%25%FF.txt#1");
 }
+
+#[test]
+fn st206_an_invalid_byte_a_literal_percent_sequence_and_a_real_fffd_never_share_an_id() {
+    let real = "a\u{FFFD}.rs".as_bytes().to_vec();
+    let b = segment(&cat(&[
+        one_line(b"a\xff.rs"),
+        one_line(b"a%FF.rs"),
+        one_line(b"a%41.rs"),
+        one_line(&real),
+    ]))
+    .unwrap();
+    assert_eq!(
+        ids(&b),
+        ["a%2541.rs#1", "a%25FF.rs#1", "a\u{FFFD}.rs#1", "a%FF.rs#1"]
+    );
+}

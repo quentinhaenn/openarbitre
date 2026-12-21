@@ -45,3 +45,9 @@ The script tests use a fake `gpg` shim (real gpg is absent here); the real gpg p
 | R-7 | read cap `take(cap+1)` replaced by `take(u64::MAX)` | red (2026-12-21, after the cap became observable): `st206_a_git_that_outputs_over_the_cap_is_killed_not_waited_for` (stub git writes 100 bytes then sleeps 30 s; cap 10; the read waited 30 s instead of cutting; also asserts the process is gone after the refusal) |
 | G-1 | `build` keys from `Versions::of(&[])` instead of the analyzers run | red: `st206_the_key_follows_the_analyzers_that_run`, `st206_the_key_is_of_the_requested_base_not_of_the_merge_base` |
 | G-2 | duplicate-name check disabled | red: `st206_two_analyzers_with_one_name_are_refused_before_any_runs` |
+
+## Folded from #533 (path encoding), 2026-12-21
+
+| # | Wrong case | Result |
+|---|---|---|
+| E-1 | `encode_path` writes lowercase hex (`%ff`) | red: the 5 path-id tests, incl. `st206_an_invalid_byte_a_literal_percent_sequence_and_a_real_fffd_never_share_an_id` |
