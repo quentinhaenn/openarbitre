@@ -1,0 +1,35 @@
+// Review wording (C.3, RC-R1, RC-R5, RC-R7): pure look-ups; no claim of coverage or safety.
+import { registerOf, type RegisterMark } from './registers.ts'
+
+export type Limit = { code: string; text: string; analyzer?: string }
+export type Support = { kind: string; scope: string }
+
+/** The report status in words (RC-R1). */
+export function statusWords(status: string, limits: Limit[] = []): string {
+  if (status === 'complete') return 'All analyzers ran'
+  const why = limits.map((l) => l.text).join('; ')
+  if (status === 'partial') return `Partial: ${why || 'some analyzers did not run'}`
+  if (status === 'unavailable') return `Unavailable: ${why || 'no reason given'}`
+  return `Unknown status: ${status}`
+}
+
+const ROLES: Record<string, string> = { contradicts: 'contradicts', supports: 'supports', context: 'context', drift: 'drift' }
+export const roleWord = (role: unknown): string => (typeof role === 'string' && Object.hasOwn(ROLES, role) ? ROLES[role] : 'unclassified')
+
+/** Every qualification with its scope: "resolved: excerpt". */
+export const qualWords = (s: Support[]): string[] => s.map((q) => `${q.kind}: ${q.scope}`)
+
+/** The register of an evidence item: a resolved excerpt is never a fact (RC-R5); no qualification reads as unknown. */
+export function evidenceMark(s: Support[]): RegisterMark | null {
+  if (s.length === 0) return registerOf('unknown')
+  const best = s.find((q) => q.kind === 'observed' || q.kind === 'executed') ?? s.find((q) => q.kind === 'declared' || q.kind === 'confirmed') ?? s.find((q) => q.kind === 'inferred')
+  return best ? registerOf(best.kind) : null
+}
+
+export type VerdictId = 'accept' | 'refuse' | 'ask'
+/** What each verdict would do (RC-R7, RC-R9); shown even where the control is not served. */
+export const VERDICT_WORDS: Record<VerdictId, { label: string; consequence: string }> = {
+  accept: { label: 'Accept this decision', consequence: 'Records your acceptance of exactly this decision at the review revision and head shown. It covers the evidence you opened and nothing else: not the other decisions, not the unexplained lines, not the merge.' },
+  refuse: { label: 'Refuse this decision', consequence: 'Records a refusal with your one-line reason. It stays owed across new heads until you accept the decision that replaces it or acknowledge its withdrawal.' },
+  ask: { label: 'Ask for an explanation', consequence: 'Sends a question about this decision to the session that owns the pull request. It is not a verdict and unblocks nothing.' },
+}

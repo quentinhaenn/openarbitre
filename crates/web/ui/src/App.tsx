@@ -16,6 +16,7 @@ import { Scenarios } from './screens/Scenarios.tsx'
 import { NewProject } from './screens/NewProject.tsx'
 import { Cockpit } from './screens/Cockpit.tsx'
 import { Review } from './screens/Review.tsx'
+import { ReviewG3 } from './screens/ReviewG3.tsx'
 import { Roadmap } from './screens/Roadmap.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
@@ -53,7 +54,7 @@ function Shell() {
   const screen: ReactNode = {
     cockpit: <Cockpit />,
     agenda: <Agenda />,
-    review: <Review />,
+    review: r.m === 'live' ? <Review /> : <ReviewG3 />,
     roadmap: <Roadmap />,
     knowledge: <Knowledge />,
     inbox: <InboxScreen />,
