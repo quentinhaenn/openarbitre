@@ -217,7 +217,7 @@ pub fn build_with(
         });
     }
     observations.sort_by(|x, y| x.id.as_bytes().cmp(y.id.as_bytes()));
-    let c = Comparison {
+    let mut c = Comparison {
         key: key(&versions, base_oid, head_oid),
         base: Pin {
             requested_oid: base_oid.into(),
@@ -229,6 +229,19 @@ pub fn build_with(
         blocks,
         observations,
     };
+    // ponytail: non-git refs fail closed until B.2/B.3/S-A4/S-A5 supply the port.
+    let dropped = crate::evidence::filter(
+        root,
+        (&c.base.resolved, head_oid),
+        &mut c.observations,
+        &|_| Ok(false),
+    );
+    for (name, limit) in dropped {
+        if let Some(r) = c.analyzers.iter_mut().find(|r| r.name == name) {
+            r.limits.push(limit);
+        }
+    }
+    crate::mechanical::mark(root, &mut c);
     if let Some(reason) = size_reason(encode(&c).len()) {
         return Ok(unavailable(reason));
     }

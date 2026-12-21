@@ -1,16 +1,5 @@
 {
-  "schema": 1,
   "key": "2a4212ff17cf9e65dedc88f276f619380e506fed008b61487fc1b352de9f0e90",
-  "repo": "example/atlas",
-  "pr": 33,
-  "base": {
-    "requested_ref": "main",
-    "requested_oid": "b41400e5d9cf641ea953fbb70ed96ce2256d8e8e",
-    "resolved": "b41400e5d9cf641ea953fbb70ed96ce2256d8e8e"
-  },
-  "head": "5a0f562664ab48eaa42ed85563980a26547154df",
-  "segmentation": "canon-2",
-  "contract": 1,
   "analyzers": [
     {
       "name": "files",
@@ -37,40 +26,51 @@
       "version": "1"
     }
   ],
-  "comparison": "3116520c42b630ec8a0e075739200e0736c9baa3f0ddff25208b0612e6fb461e",
-  "context_revision": "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c",
-  "profile": "deterministic",
-  "status": "complete",
-  "decisions": [],
   "attributions": {
     "fragments": {},
     "observations": {}
   },
+  "base": {
+    "requested_oid": "b41400e5d9cf641ea953fbb70ed96ce2256d8e8e",
+    "requested_ref": "main",
+    "resolved": "b41400e5d9cf641ea953fbb70ed96ce2256d8e8e"
+  },
   "block_states": {
     "src/share.rs#1": "unexplained"
   },
-  "residuals": {
-    "fragments": {
-      "total": 4,
-      "cited": 0,
-      "mechanical": 0,
-      "uncited": 4
-    },
-    "blocks": {
-      "explained": 0,
-      "partial": 0,
-      "unexplained": 1,
-      "mechanical": 0
-    }
-  },
-  "unaddressed": [
-    "o-callers-src/share.rs::can_share"
-  ],
-  "withdrawn": [],
+  "comparison": "3116520c42b630ec8a0e075739200e0736c9baa3f0ddff25208b0612e6fb461e",
+  "context_revision": "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c",
+  "contract": 1,
+  "decisions": [],
+  "head": "5a0f562664ab48eaa42ed85563980a26547154df",
   "limits": [
     {
       "code": "review_fields_unavailable",
       "text": "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed"
     }
-  ]
+  ],
+  "pr": 33,
+  "profile": "deterministic",
+  "repo": "example/atlas",
+  "residuals": {
+    "blocks": {
+      "explained": 0,
+      "mechanical": 0,
+      "partial": 0,
+      "unexplained": 1
+    },
+    "fragments": {
+      "cited": 0,
+      "mechanical": 0,
+      "total": 4,
+      "uncited": 4
+    }
+  },
+  "schema": 1,
+  "segmentation": "canon-2",
+  "status": "complete",
+  "unaddressed": [
+    "o-callers-src/share.rs::can_share"
+  ],
+  "withdrawn": []
 }

@@ -25,7 +25,6 @@ pub struct Diff;
 
 const SUMMARY: &str = "summary";
 /// Derived comparison records, id = comparison key (ST-206 RG-27).
-#[cfg_attr(not(test), allow(dead_code))]
 const COMPARISON: &str = "comparison";
 const CLONE: &str = "clone";
 const REVIEW: &str = "review";
@@ -556,6 +555,7 @@ impl<S: Store> Module<S> for Diff {
                 true,
             ),
             diff_read::descriptor(),
+            diff_read::report_descriptor(),
         ]
     }
 
@@ -572,6 +572,7 @@ impl<S: Store> Module<S> for Diff {
                 "diff.review" => review(&input, &ctx.store, ctx.clock.now()).await,
                 "diff.hook.install" => install_hook(&ctx.store).await,
                 "diff.excerpt" => diff_read::excerpt(&input),
+                "diff.report" => diff_read::report(&input, &ctx.store).await,
                 _ => anvil_diff::check_against(&current_dir()?, text(&input, "base")),
             }
         })

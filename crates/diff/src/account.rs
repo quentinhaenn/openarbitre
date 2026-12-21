@@ -2,11 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::comparison::Versions;
+use crate::comparison::{Versions, key as comparison_key};
 use crate::model::{
-    Attributions, BlockCounts, Comparison, Decision, FragmentCounts, Impact, Observation,
-    Qualification, Rationale, Report, Residuals, Review, Stmt,
+    AnalyzerPin, Attributions, BlockCounts, Comparison, Decision, FragmentCounts, Impact,
+    Observation, Qualification, REVIEW_UNAVAILABLE_CODE, REVIEW_UNAVAILABLE_TEXT, Rationale,
+    Report, ReportBase, ReportLimit, Residuals, Review, Status, Stmt,
 };
+use anvil_core::Value;
+use sha2::{Digest, Sha256};
+
 use crate::zones::{Zone, Zones, zone_of};
 
 /// What `account` returns.
@@ -199,23 +203,95 @@ pub struct PrContext {
     pub requested_ref: String,
 }
 
+fn digest(v: Value) -> String {
+    Sha256::digest(anvil_core::encode(&v).as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn text(x: &str) -> Value {
+    Value::Str(x.into())
+}
+
 /// `hex(sha256(encode({"base_ref", "profile": "deterministic"})))` (P-9).
 pub fn context_revision(requested_ref: &str) -> String {
-    let _ = requested_ref;
-    todo!("T-15")
+    digest(Value::Object(BTreeMap::from([
+        ("base_ref".to_string(), text(requested_ref)),
+        ("profile".to_string(), text("deterministic")),
+    ])))
 }
 
 /// `hex(sha256(encode({"comparison", "context_revision", "pr", "repo"})))` (RG-42).
 pub fn report_key(comparison: &str, context_revision: &str, repo: &str, pr: u32) -> String {
-    let _ = (comparison, context_revision, repo, pr);
-    todo!("T-15")
+    digest(Value::Object(BTreeMap::from([
+        ("comparison".to_string(), text(comparison)),
+        ("context_revision".to_string(), text(context_revision)),
+        ("pr".to_string(), Value::Int(pr.into())),
+        ("repo".to_string(), text(repo)),
+    ])))
+}
+
+fn pins(it: impl Iterator<Item = (String, String)>) -> Vec<AnalyzerPin> {
+    it.map(|(name, version)| AnalyzerPin { name, version })
+        .collect()
 }
 
 /// The deterministic report of a built comparison (RG-28, 40, 41, 42): status `complete`, or `partial` with
 /// `analyzer_failed`; limits are the analyzers' then `review_fields_unavailable`.
 pub fn report(c: &Comparison, p: &PrContext, zones: &Zones) -> Report {
-    let _ = (c, p, zones);
-    todo!("T-15")
+    let decisions = deterministic(c, zones);
+    let a = account(c, &decisions);
+    let ctx = context_revision(&p.requested_ref);
+    let complete = c.analyzers.iter().all(|r| r.status == Status::Ok);
+    let mut limits: Vec<ReportLimit> = c
+        .analyzers
+        .iter()
+        .flat_map(|r| {
+            r.limits.iter().map(|l| ReportLimit {
+                analyzer: Some(r.name.clone()),
+                code: l.code.clone(),
+                text: l.text.clone(),
+            })
+        })
+        .collect();
+    limits.push(ReportLimit {
+        analyzer: None,
+        code: REVIEW_UNAVAILABLE_CODE.into(),
+        text: REVIEW_UNAVAILABLE_TEXT.into(),
+    });
+    Report {
+        schema: 1,
+        key: report_key(&c.key, &ctx, &p.repo, p.pr),
+        repo: p.repo.clone(),
+        pr: p.pr,
+        base: ReportBase {
+            requested_ref: p.requested_ref.clone(),
+            requested_oid: c.base.requested_oid.clone(),
+            resolved: c.base.resolved.clone(),
+        },
+        head: c.head.clone(),
+        segmentation: c.segmentation.clone(),
+        contract: 1,
+        analyzers: pins(
+            c.analyzers
+                .iter()
+                .map(|r| (r.name.clone(), r.version.clone())),
+        ),
+        comparison: c.key.clone(),
+        context_revision: ctx,
+        profile: "deterministic".into(),
+        status: if complete { "complete" } else { "partial" }.into(),
+        reason: (!complete).then(|| "analyzer_failed".to_string()),
+        interpretation: None,
+        decisions: Some(decisions),
+        attributions: a.attributions,
+        block_states: a.block_states,
+        residuals: Some(a.residuals),
+        unaddressed: a.unaddressed,
+        withdrawn: vec![],
+        limits,
+    }
 }
 
 /// The report when no comparison exists: status `unavailable`, no decisions, no residuals, no marker limit (RG-28).
@@ -225,6 +301,38 @@ pub fn unavailable(
     (requested_oid, head): (&str, &str),
     reason: &str,
 ) -> Report {
-    let _ = (p, versions, requested_oid, head, reason);
-    todo!("T-15")
+    let comparison = comparison_key(versions, requested_oid, head);
+    let ctx = context_revision(&p.requested_ref);
+    Report {
+        schema: 1,
+        key: report_key(&comparison, &ctx, &p.repo, p.pr),
+        repo: p.repo.clone(),
+        pr: p.pr,
+        base: ReportBase {
+            requested_ref: p.requested_ref.clone(),
+            requested_oid: requested_oid.into(),
+            resolved: requested_oid.into(),
+        },
+        head: head.into(),
+        segmentation: versions.segmentation.clone(),
+        contract: 1,
+        analyzers: pins(versions.analyzers.clone().into_iter()),
+        comparison,
+        context_revision: ctx,
+        profile: "deterministic".into(),
+        status: "unavailable".into(),
+        reason: Some(reason.into()),
+        interpretation: None,
+        decisions: None,
+        attributions: Attributions::default(),
+        block_states: BTreeMap::new(),
+        residuals: None,
+        unaddressed: vec![],
+        withdrawn: vec![],
+        limits: vec![ReportLimit {
+            analyzer: None,
+            code: reason.into(),
+            text: format!("comparison unavailable: {reason}"),
+        }],
+    }
 }

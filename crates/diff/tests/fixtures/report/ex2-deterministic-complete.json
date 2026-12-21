@@ -1,16 +1,5 @@
 {
-  "schema": 1,
   "key": "ae76568343434a67a4c2ce0fb2adb02a9a7e9ea0dfcfd17661d5736d33c49037",
-  "repo": "quentinhaenn/openarbitre",
-  "pr": 476,
-  "base": {
-    "requested_ref": "main",
-    "requested_oid": "87f4fefef4d40fc95d3ce39610c9751837784e3d",
-    "resolved": "87f4fefef4d40fc95d3ce39610c9751837784e3d"
-  },
-  "head": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325",
-  "segmentation": "canon-2",
-  "contract": 1,
   "analyzers": [
     {
       "name": "files",
@@ -35,80 +24,6 @@
     {
       "name": "tests",
       "version": "1"
-    }
-  ],
-  "comparison": "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b",
-  "context_revision": "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c",
-  "profile": "deterministic",
-  "status": "complete",
-  "decisions": [
-    {
-      "id": "d-o-config-.config/nextest.toml",
-      "category": "operational",
-      "importance": "normal",
-      "before": {
-        "text": "",
-        "basis": "observed",
-        "support": []
-      },
-      "after": {
-        "text": "Configuration .config/nextest.toml added.",
-        "basis": "observed",
-        "support": [
-          {
-            "kind": "observed",
-            "scope": "analyzer structural"
-          }
-        ]
-      },
-      "rationale": "unknown",
-      "alternatives": [],
-      "risks": [],
-      "questions": [],
-      "symbols": [],
-      "fragments": [
-        ".config/nextest.toml#1:new:1",
-        ".config/nextest.toml#1:new:2",
-        ".config/nextest.toml#1:new:3",
-        ".config/nextest.toml#1:new:4",
-        ".config/nextest.toml#1:new:5",
-        ".config/nextest.toml#1:new:6"
-      ],
-      "observations": [
-        "o-config-.config/nextest.toml"
-      ],
-      "evidence": [
-        {
-          "kind": "changed",
-          "ref": {
-            "type": "git_blob",
-            "id": ".config/nextest.toml",
-            "revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325"
-          },
-          "path": ".config/nextest.toml",
-          "side": "new",
-          "range": {
-            "start": 1,
-            "end": 6
-          },
-          "role": "supports",
-          "claim": "after",
-          "support": [
-            {
-              "kind": "resolved",
-              "scope": "excerpt"
-            }
-          ]
-        }
-      ],
-      "guarantees": [],
-      "impact": {
-        "callers": [],
-        "tests": []
-      },
-      "review": {
-        "state": "to_review"
-      }
     }
   ],
   "attributions": {
@@ -138,6 +53,11 @@
       ]
     }
   },
+  "base": {
+    "requested_oid": "87f4fefef4d40fc95d3ce39610c9751837784e3d",
+    "requested_ref": "main",
+    "resolved": "87f4fefef4d40fc95d3ce39610c9751837784e3d"
+  },
   "block_states": {
     ".config/nextest.toml#1": "explained",
     "AGENTS.md#1": "unexplained",
@@ -148,30 +68,114 @@
     "crates/cli/tests/support/conformance.rs#1": "unexplained",
     "crates/cli/tests/support/conformance.rs#2": "unexplained"
   },
-  "residuals": {
-    "fragments": {
-      "total": 39,
-      "cited": 6,
-      "mechanical": 0,
-      "uncited": 33
-    },
-    "blocks": {
-      "explained": 1,
-      "partial": 0,
-      "unexplained": 7,
-      "mechanical": 0
+  "comparison": "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b",
+  "context_revision": "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c",
+  "contract": 1,
+  "decisions": [
+    {
+      "after": {
+        "basis": "observed",
+        "support": [
+          {
+            "kind": "observed",
+            "scope": "analyzer structural"
+          }
+        ],
+        "text": "adds configuration .config/nextest.toml"
+      },
+      "alternatives": [],
+      "before": {
+        "basis": "observed",
+        "support": [],
+        "text": ""
+      },
+      "category": "operational",
+      "evidence": [
+        {
+          "claim": "after",
+          "kind": "changed",
+          "path": ".config/nextest.toml",
+          "range": {
+            "end": 6,
+            "start": 1
+          },
+          "ref": {
+            "id": ".config/nextest.toml",
+            "revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325",
+            "type": "git_blob"
+          },
+          "role": "supports",
+          "side": "new",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            },
+            {
+              "kind": "observed",
+              "scope": "analyzer structural"
+            }
+          ]
+        }
+      ],
+      "fragments": [
+        ".config/nextest.toml#1:new:1",
+        ".config/nextest.toml#1:new:2",
+        ".config/nextest.toml#1:new:3",
+        ".config/nextest.toml#1:new:4",
+        ".config/nextest.toml#1:new:5",
+        ".config/nextest.toml#1:new:6"
+      ],
+      "guarantees": [],
+      "id": "d-o-config-.config/nextest.toml",
+      "impact": {
+        "callers": [],
+        "tests": []
+      },
+      "importance": "high",
+      "observations": [
+        "o-config-.config/nextest.toml"
+      ],
+      "questions": [],
+      "rationale": "unknown",
+      "review": {
+        "state": "to_review"
+      },
+      "risks": [],
+      "symbols": []
     }
-  },
-  "unaddressed": [
-    "o-rule-removed-RG-ST04-5.2",
-    "o-rule-removed-RG-ST04-5.2#2",
-    "o-test-removed-crates/cli/tests/conformance.rs::subsets_all_up_to_six_then_pairs"
   ],
-  "withdrawn": [],
+  "head": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325",
   "limits": [
     {
       "code": "review_fields_unavailable",
       "text": "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed"
     }
-  ]
+  ],
+  "pr": 476,
+  "profile": "deterministic",
+  "repo": "quentinhaenn/openarbitre",
+  "residuals": {
+    "blocks": {
+      "explained": 1,
+      "mechanical": 0,
+      "partial": 0,
+      "unexplained": 7
+    },
+    "fragments": {
+      "cited": 6,
+      "mechanical": 0,
+      "total": 39,
+      "uncited": 33
+    }
+  },
+  "schema": 1,
+  "segmentation": "canon-2",
+  "status": "complete",
+  "unaddressed": [
+    "o-rule-removed-RG-ST04-5.2",
+    "o-rule-removed-RG-ST04-5.2#2",
+    "o-test-removed-crates/cli/tests/conformance.rs::subsets_all_up_to_six_then_pairs"
+  ],
+  "withdrawn": []
 }
