@@ -7,7 +7,7 @@ use anvil_core::{ActionError, AiError, Value, encode};
 
 pub const MODEL: &str = "sonnet";
 pub const EFFORT: &str = "medium";
-/// Per-call budget in micro-USD (1b formats the argv string from it).
+/// Per-run soft budget in micro-USD, recorded in the run record; the argv string is `BUDGET_USD` in `interpret_ai.rs`.
 pub const BUDGET_MICROUSD: i64 = 1_000_000;
 pub const TIMEOUT_MS: u64 = 120_000;
 pub const MAX_REQUEST_BYTES: usize = 200_000;
@@ -107,8 +107,9 @@ pub enum RequestError {
 }
 
 // ponytail: heuristic on names, content is never scanned (RG-ST207-22); scan content if the corpus shows leaks.
-const DENY_COMPONENTS: [&str; 5] = [".git", ".claude", ".ssh", ".gnupg", ".aws"];
-const DENY_NAMES: [&str; 10] = [
+const DENY_COMPONENTS: [&str; 6] = [".git", ".claude", ".ssh", ".gnupg", ".aws", ".env"];
+const KEY_NAMES: [&str; 4] = ["id_rsa", "id_ed25519", "id_ecdsa", "id_dsa"];
+const DENY_NAMES: [&str; 9] = [
     "secrets.toml",
     "secrets.json",
     "secrets.yaml",
@@ -118,7 +119,6 @@ const DENY_NAMES: [&str; 10] = [
     ".netrc",
     ".npmrc",
     ".pypirc",
-    "id_rsa",
 ];
 const DENY_SUFFIXES: [&str; 6] = [".pem", ".key", ".p12", ".pfx", ".keystore", ".jsonl"];
 
@@ -137,7 +137,7 @@ fn excluded(p: &str) -> bool {
     let base = p.rsplit('/').next().unwrap_or("");
     p.split('/').any(|c| DENY_COMPONENTS.contains(&c))
         || base.starts_with(".env")
-        || base == "id_ed25519"
+        || KEY_NAMES.contains(&base.strip_suffix(".pub").unwrap_or(base))
         || DENY_NAMES.contains(&base)
         || DENY_SUFFIXES.iter().any(|x| base.ends_with(x))
         || base.contains("transcript")
