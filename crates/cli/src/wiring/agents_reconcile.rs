@@ -26,6 +26,7 @@ use super::*;
 
 pub const RECONCILE: &str = "agents.reconcile";
 pub const DECLARE_ENDED: &str = "agents.session.declare-ended";
+pub const DECLARE_LOST: &str = "agents.session.declare-lost";
 
 fn rows(fields: &[&str]) -> Schema {
     Schema::Object(
@@ -70,8 +71,25 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         ))
     };
+    let lost = ActionDescriptor {
+        pilot_only: true,
+        ..mutating(action(
+            DECLARE_LOST,
+            "Declares a running session lost when the tool list was unreadable for over five minutes.",
+            vec![
+                word("id", "Session id.", true),
+                prop("confirm", "Must be true.", true, Schema::Boolean),
+            ],
+            vec![
+                word("id", "Session id.", true),
+                word("lifecycle", "lost.", true),
+                prop("since", "When it was declared (ms).", true, int()),
+            ],
+        ))
+    };
     vec![
         declare,
+        lost,
         mutating(action(
             RECONCILE,
             "Retries owed launches, marks dead launches lost, adopts found sessions; reports, never repairs.",
@@ -420,6 +438,17 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("found", text(word)),
             ("reconcile", text(if due { "due" } else { "none" })),
         ]))
+    }
+
+    /// RG-216-18: the pilot declares a running session lost once the list was unreadable for
+    /// more than `D_OBSERVE_SECS`; writes `lost`, `lost_at`, `lost_why = declared` only.
+    pub(super) async fn declare_lost<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let _ = (input, ctx);
+        todo!("ST-216 T-15")
     }
 
     /// An owed launch waits on the work item of `rec` (the F-3 `reconcile` field).

@@ -84,6 +84,14 @@ pub fn resume_sessions(records: &[HeldRec], current: u32) -> Held {
     }
 }
 
+/// RG-216-25: the shared dry run of `resume`: `item` is `None` for a pseudo work item, `records`
+/// are its non-released records. Reasons: `no_work_item`, `work_item_final`, `session_live`,
+/// `session_lost`, `phase_not_resumable`. The phase part is `Chantier::decide_in("resume")`.
+pub fn resume_guard(item: Option<&Chantier>, records: &[HeldRec]) -> Result<(), &'static str> {
+    let _ = (item, records);
+    todo!("ST-216 T-16")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Class {
     Transient,

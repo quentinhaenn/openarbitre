@@ -1,5 +1,5 @@
 {
-  "feature": "ST-216 — S-A2 Recovery: owed launches, refusal classes, launch lease, lost sessions, reconcile, declare-lost/ended, session.list shape",
+  "feature": "ST-216 \u2014 S-A2 Recovery: owed launches, refusal classes, launch lease, lost sessions, reconcile, declare-lost/ended, session.list shape",
   "started_at": "2026-12-21T00:00:00+00:00",
   "source": "MVP framing A (cycle/05-breakdown.md S-A2), AR-A4, AR-A5, AR-A6, stream C questions Q1..Q3",
   "cycle": "full",
@@ -159,20 +159,26 @@
       "at": "2026-12-21T21:30:00+00:00"
     },
     "T-15": {
-      "status": "todo",
-      "note": "observation unavailable, declare-lost, session.list fields incl lost_why; L, Sonnet",
+      "status": "in_progress",
+      "note": "red tests written (agents_recovery_observe_tests.rs); skeleton declare_lost todo!(), descriptor + dispatch; observed_at and `declared` group served apart; green pending",
       "pr": 2,
-      "size": "L"
+      "size": "L",
+      "at": "2026-12-21T21:49:33+01:00",
+      "started": "2026-12-21T21:49:33+01:00"
     },
     "T-16": {
-      "status": "todo",
-      "note": "other_actions, shared resume_guard over decide_in (DA-10)",
-      "pr": 2
+      "status": "in_progress",
+      "note": "red tests written (reconcile_plan.rs guard::*, observe tests other_actions + real-decide property); skeleton resume_guard, other_actions todo!(); green pending",
+      "pr": 2,
+      "at": "2026-12-21T21:49:33+01:00",
+      "started": "2026-12-21T21:49:33+01:00"
     },
     "T-17": {
-      "status": "todo",
-      "note": "pr, warnings, merged_outside, forge read (D-3)",
-      "pr": 2
+      "status": "in_progress",
+      "note": "red tests written (agents_recovery_views_tests.rs); skeleton pr_of todo!(); show warnings served as decision_warnings (key clash with submit warnings); green pending",
+      "pr": 2,
+      "at": "2026-12-21T21:49:33+01:00",
+      "started": "2026-12-21T21:49:33+01:00"
     },
     "T-18": {
       "status": "todo",

@@ -704,6 +704,13 @@ fn parse_specs(input: &[String]) -> Result<Vec<Spec>, Refusal> {
     Ok(out)
 }
 
+/// RG-216-26: the whole number after the last `#` of a review locator, else `None`.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) fn pr_of(review: &str) -> Option<u64> {
+    let _ = review;
+    todo!("ST-216 T-17")
+}
+
 fn current_name(c: &Chantier) -> String {
     c.current()
         .map(|i| c.phases[i].name.clone())

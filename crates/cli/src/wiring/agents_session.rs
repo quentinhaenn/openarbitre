@@ -391,6 +391,18 @@ pub(super) fn cap_count(
         .count()
 }
 
+/// RG-216-25: the five `other_actions` of a `session.list` row, in the fixed order. `unavailable`
+/// is `observation_since(..).is_some()`; `resume` is `resume_guard` for the row's work item.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) fn other_actions(
+    rec: &Rec,
+    unavailable: bool,
+    resume: Result<(), &'static str>,
+) -> Value {
+    let _ = (rec, unavailable, resume);
+    todo!("ST-216 T-16")
+}
+
 fn alerts_of(text: &str) -> Vec<(String, i64)> {
     let Some(Value::List(items)) = decode(text) else {
         return Vec::new();
