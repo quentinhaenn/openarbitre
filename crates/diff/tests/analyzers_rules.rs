@@ -171,3 +171,35 @@ fn st206_a_spec_over_one_mebibyte_is_not_read_and_gives_the_limit() {
     assert!(obs(&c, "o-rule-removed-RG-ST04-5.2").evidence.is_empty());
     assert_eq!(c.analyzers[0].limits[0].code, "rule_not_in_spec");
 }
+
+#[test]
+fn st206_the_analyzers_read_the_blobs_the_diff_was_built_on_not_replace_refs() {
+    let d = repo("replace");
+    let base = commit(
+        &d,
+        &[
+            ("src/c.rs", b(BEFORE)),
+            (".ctdd/stories/ST-04/02_specs.md", b(SPEC)),
+        ],
+    );
+    let head = commit(&d, &[("src/c.rs", b(AFTER))]);
+    let blob = analyzers_support::git(&d, &["rev-parse", &format!("{base}:src/c.rs")]);
+    std::fs::write(d.join("other.txt"), "fn a() {}\n").unwrap();
+    let other = analyzers_support::git(&d, &["hash-object", "-w", "other.txt"]);
+    analyzers_support::git(&d, &["replace", &blob, &other]);
+    let c = compare(&d, &base, &head, &[&Rules]);
+    assert_eq!(ids(&c), ["o-rule-removed-RG-ST04-5.2"]);
+}
+
+#[test]
+fn st206_a_file_that_cannot_be_read_gives_a_limit_not_silence() {
+    let big = format!("// RG-ST04-5.2 item 5\n{}", "x".repeat(1_100_000));
+    let (d, base, head) = scenario("bigold", Some(SPEC), &big, "fn a() {}\n");
+    let c = compare(&d, &base, &head, &[&Rules]);
+    assert_eq!(ids(&c), Vec::<&str>::new());
+    let l = &c.analyzers[0].limits;
+    assert_eq!(
+        (l[0].code.as_str(), l[0].text.as_str()),
+        ("file_unreadable", "src/c.rs")
+    );
+}

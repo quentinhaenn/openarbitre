@@ -108,6 +108,16 @@ impl Analyzer for Rules {
                 .unwrap_or(path);
             let (Some(old), new) = (ctx.text(Side::Old, old_path), ctx.text(Side::New, path))
             else {
+                if blocks
+                    .iter()
+                    .flat_map(|b| &b.fragments)
+                    .any(|f| f.side == Side::Old)
+                {
+                    limits.push(Limit {
+                        code: "file_unreadable".into(),
+                        text: old_path.into(),
+                    });
+                }
                 continue;
             };
             let (old_lines, new_lines): (Vec<&str>, Vec<&str>) = (

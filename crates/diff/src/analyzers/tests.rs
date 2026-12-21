@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use super::{by_path, dedupe_ids, observation};
 use crate::comparison::{Analyzer, Context, Output};
-use crate::model::{Block, Side};
+use crate::model::{Block, Limit, Side};
 
 pub struct Tests;
 
@@ -73,7 +73,7 @@ impl Analyzer for Tests {
         "1"
     }
     fn run(&self, ctx: &Context) -> Result<Output, String> {
-        let mut obs = Vec::new();
+        let (mut obs, mut limits) = (Vec::new(), Vec::new());
         for (path, blocks) in by_path(ctx.blocks)
             .into_iter()
             .filter(|(p, _)| p.ends_with(".rs"))
@@ -83,6 +83,10 @@ impl Analyzer for Tests {
                 .find_map(|b| b.old_path.as_deref())
                 .unwrap_or(path);
             let Some(old) = ctx.text(Side::Old, old_path) else {
+                limits.push(Limit {
+                    code: "file_unreadable".into(),
+                    text: old_path.into(),
+                });
                 continue;
             };
             let old = test_spans(ctx, &old);
@@ -120,7 +124,7 @@ impl Analyzer for Tests {
         dedupe_ids(&mut obs);
         Ok(Output {
             observations: obs,
-            limits: vec![],
+            limits,
         })
     }
 }

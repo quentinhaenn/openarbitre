@@ -68,7 +68,7 @@ impl Batch {
     /// Like `blob`; `Some(None)` when the blob is over `max` bytes: drained into a sink, nothing allocated, the pipe stays up.
     fn blob_capped(&mut self, oid: &str, max: u64) -> Option<Option<Vec<u8>>> {
         if self.live.is_none() {
-            let mut c = git(&self.root, &["cat-file", "--batch"])
+            let mut c = git(&self.root, &["--no-replace-objects", "cat-file", "--batch"])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
@@ -385,7 +385,15 @@ fn read_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
 /// `read_run` whose stdout is cut at `cap` bytes: more is `ListTooLarge` (the child is killed).
 fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, ReadError> {
     let bin = git_binary()?;
-    let mut cmd = git_prog(&bin.path, root, &["--no-lazy-fetch", "--literal-pathspecs"]);
+    let mut cmd = git_prog(
+        &bin.path,
+        root,
+        &[
+            "--no-lazy-fetch",
+            "--no-replace-objects",
+            "--literal-pathspecs",
+        ],
+    );
     cmd.args(args)
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
