@@ -240,6 +240,7 @@ fn resume_error(e: &LaunchError) -> ActionError {
         ),
         LaunchError::Refused(why) => refuse("resume_refused", why.clone()),
         LaunchError::Other(why) => ActionError::tool_error("resume_failed", why.clone()),
+        LaunchError::Unconfirmed(why) => refuse("session_lost", format!("{why}: may be running")),
     }
 }
 
@@ -903,3 +904,7 @@ pub(super) fn new_push(
 #[cfg(test)]
 #[path = "agents_wake_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "agents_recovery_resume_tests.rs"]
+mod recovery_resume_tests;

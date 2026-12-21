@@ -68,7 +68,7 @@ fn a_launch_error_with_the_session_started_hides_it_then_lists_it_s4_v10() {
     });
     assert_eq!(
         f.launch(&spec("a")),
-        Err(LaunchError::Other("sim: no reference".into()))
+        Err(LaunchError::Unconfirmed("sim: no reference".into()))
     );
     assert_eq!(sim.launched().len(), 1, "the session exists");
     assert_eq!(names(&f), Vec::<String>::new(), "read 1");
@@ -87,7 +87,7 @@ fn a_launch_error_with_the_session_started_lists_it_at_once_when_zero_reads() {
     });
     assert_eq!(
         f.launch(&spec("a")),
-        Err(LaunchError::Other("sim: no reference".into()))
+        Err(LaunchError::Unconfirmed("sim: no reference".into()))
     );
     assert_eq!(names(&f), strs(&["a"]));
 }
@@ -139,6 +139,21 @@ fn a_crash_before_launch_panics_with_the_marker_and_leaves_the_state_readable() 
     );
     assert_eq!(f.launch(&spec("a")), Ok("sim-1".to_string()), "single shot");
     assert!(f.crashed(), "stays set");
+}
+
+#[test]
+fn a_crash_after_launch_starts_the_session_then_panics_with_the_marker() {
+    let sim = SimLauncher::new();
+    let f = FaultyLauncher::new(sim.clone()).with(Fault::CrashAfterLaunch);
+    assert!(!f.crashed());
+    let caught = catch_unwind(AssertUnwindSafe(|| f.launch(&spec("a"))));
+    let payload = caught.expect_err("the launch panics");
+    assert_eq!(payload.downcast_ref::<SimCrash>(), Some(&SimCrash));
+    assert!(f.crashed());
+    assert_eq!(sim.launched().len(), 1, "the inner launch ran first");
+    assert_eq!(names(&f), strs(&["a"]), "the session is listed at once");
+    assert_eq!(f.calls().launch, 1);
+    assert_eq!(f.launch(&spec("b")), Ok("sim-2".to_string()), "single shot");
 }
 
 #[test]
@@ -218,7 +233,7 @@ fn faults_queue_per_call_kind_one_fault_per_call() {
     assert_eq!(sim.launched().len(), 0);
     assert_eq!(
         f.launch(&spec("b")),
-        Err(LaunchError::Other("sim: no reference".into())),
+        Err(LaunchError::Unconfirmed("sim: no reference".into())),
         "second fault, second call"
     );
     assert_eq!(sim.launched().len(), 1);

@@ -347,6 +347,46 @@ pub(super) struct Rec {
     pub(super) card: String,
     /// Difficulty tier `1|2|3` of a routed launch, else empty (ST-138).
     pub(super) tier: String,
+    /// The tool may have started it without a reference (RG-216-14); never deleted.
+    #[allow(dead_code)] // skeleton: read by ST-216 T-6a
+    pub(super) lost: bool,
+    #[allow(dead_code)] // skeleton: read by ST-216 T-10a
+    pub(super) lost_at: Option<u64>,
+    /// `launcher_died`, `no_reference`, `timed_out` or `declared`, else empty.
+    #[allow(dead_code)] // skeleton: read by ST-216 T-10a
+    pub(super) lost_why: String,
+    /// A verified session acted on its item: it is running without a reference (RG-216-15).
+    #[allow(dead_code)] // skeleton: read by ST-216 T-6a
+    pub(super) adopted: bool,
+    /// The pilot declared a ref-less lost session ended (RG-216-19).
+    #[allow(dead_code)] // skeleton: read by ST-216 T-6a
+    pub(super) ended_by_pilot: bool,
+    /// Launch time (ms), stamped at the reserve.
+    #[allow(dead_code)] // skeleton: read by ST-216 T-6b
+    pub(super) started_at: Option<u64>,
+    /// `launching = "1"`: a launch was possible (RG-216-13); an absent field reads as present.
+    #[allow(dead_code)] // skeleton: read by ST-216 T-10a
+    pub(super) launching: bool,
+}
+
+impl Rec {
+    /// RG-216-1: the one reader of the lifecycle facts.
+    #[allow(dead_code)] // skeleton: ST-216 T-6a
+    pub(super) fn lifecycle(&self) -> anvil_agents::session::Lifecycle {
+        todo!("ST-216 T-6a: lifecycle(&SessionFacts{{..}}) from the stored facts")
+    }
+}
+
+/// Records of `chantier` in `repo`'s scope that count toward the cap: `counts_toward_cap`
+/// of `Rec::lifecycle`, released ones apart (RG-216-1). `reserve` counts through it.
+#[allow(dead_code)] // skeleton: ST-216 T-6a
+pub(super) fn cap_count(
+    _all: &[Rec],
+    _reg: &impl scope::ProjectOf,
+    _chantier: &str,
+    _repo: &str,
+) -> usize {
+    todo!("ST-216 T-6a")
 }
 
 fn alerts_of(text: &str) -> Vec<(String, i64)> {
@@ -412,6 +452,13 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             stopped_by: t("stopped_by"),
             card: t("card"),
             tier: t("tier"),
+            lost: t("lost") == "1",
+            lost_at: t("lost_at").parse().ok(),
+            lost_why: t("lost_why"),
+            adopted: t("adopted") == "1",
+            ended_by_pilot: t("ended_by_pilot") == "1",
+            started_at: t("started_at").parse().ok(),
+            launching: t("launching") != "0",
         });
     }
     Ok(out)
@@ -724,6 +771,10 @@ fn tool_ref_error(e: LaunchError) -> ActionError {
         ),
         LaunchError::Refused(why) => refuse("launch_refused", why),
         LaunchError::Other(why) => ActionError::tool_error("launch_failed", why),
+        LaunchError::Unconfirmed(why) => refuse(
+            anvil_agents::refusal::SESSION_LOST,
+            format!("{why}: the session may be running"),
+        ),
     }
 }
 
@@ -805,6 +856,17 @@ impl<R: anvil_core::Repo> Agents<R> {
             ));
         }
         self.launch_of(ask, ctx).await
+    }
+
+    /// RG-216-22: before any write, the first `after` story of the epic that is not `Finished`
+    /// (by its work item's `End`) refuses `story_blocked` with data `cause`. Work-item launches only.
+    #[allow(dead_code)] // skeleton: ST-216 T-7 (`launch_of` calls it; `open_before` goes)
+    async fn prerequisites<S: Store>(
+        &self,
+        _ctx: &Context<'_, S>,
+        _ask: &Start,
+    ) -> Result<(), ActionError> {
+        todo!("ST-216 T-7")
     }
 
     /// `agents.orchestrator.start` after its own checks: a launch of the role `orchestrator` in the
@@ -977,8 +1039,12 @@ impl<R: anvil_core::Repo> Agents<R> {
             Ok(spec) => spec,
             Err(e) => return self.undo(ctx, &ask, &rec, &data, created, e).await,
         };
+        self.seam("marker");
         match self.launcher.launch(&spec) {
-            Ok(tool_ref) => self.started(ctx, &ask, &rec, tool_ref, memory).await,
+            Ok(tool_ref) => {
+                self.seam("launched");
+                self.started(ctx, &ask, &rec, tool_ref, memory).await
+            }
             Err(e) => {
                 let why = tool_ref_error(e);
                 self.undo(ctx, &ask, &rec, &data, created, why).await
@@ -1154,6 +1220,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             check_unique(&same).map_err(|r| refuse(r.id, r.message))?;
             (Vec::new(), Vec::new())
         };
+        self.seam("reserved");
         let routed = pick.route(ask, &route);
         let fields = vec![
             ("chantier", ask.chantier.clone()),
@@ -1252,6 +1319,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let _ = std::fs::remove_dir_all(data.join("sessions").join(&rec.id));
         let gone = vec![(CAT.to_string(), rec.id.clone(), Change::Delete)];
         ctx.store.apply(&gone).await.map_err(map_apply)?;
+        self.seam("undone");
         if created {
             self.forget_chantier(
                 ctx,
@@ -1864,3 +1932,11 @@ mod story_tests;
 #[cfg(test)]
 #[path = "agents_triage_tests.rs"]
 mod triage_tests;
+
+#[cfg(test)]
+#[path = "agents_recovery_launch_tests.rs"]
+mod recovery_launch_tests;
+
+#[cfg(test)]
+#[path = "agents_recovery_prereq_tests.rs"]
+mod recovery_prereq_tests;

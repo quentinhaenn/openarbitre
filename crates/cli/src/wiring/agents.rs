@@ -94,6 +94,9 @@ pub struct Agents<R> {
     /// event may land, so a test orders it without threads.
     #[cfg(test)]
     seam: std::cell::RefCell<Option<Seam>>,
+    /// Test seam (ST-216): labels at which a write is made to fail; see `fails`.
+    #[cfg(test)]
+    failing: std::cell::RefCell<Vec<String>>,
 }
 
 impl<R> Agents<R> {
@@ -108,6 +111,8 @@ impl<R> Agents<R> {
             data: None,
             #[cfg(test)]
             seam: std::cell::RefCell::new(None),
+            #[cfg(test)]
+            failing: std::cell::RefCell::new(Vec::new()),
         }
     }
 
@@ -123,6 +128,26 @@ impl<R> Agents<R> {
     #[cfg(not(test))]
     #[inline(always)]
     pub(super) fn seam(&self, _at: &str) {}
+
+    /// Whether a test made the write at `at` fail. Label `marker`: the write of `launching = 1`
+    /// before `launcher.launch` (ST-216 T-6a, RG-216-13).
+    #[cfg(test)]
+    #[allow(dead_code)] // skeleton: called by ST-216 T-6a
+    pub(super) fn fails(&self, at: &str) -> bool {
+        self.failing.borrow().iter().any(|l| l == at)
+    }
+
+    #[cfg(not(test))]
+    #[inline(always)]
+    #[allow(dead_code)] // skeleton: called by ST-216 T-6a
+    pub(super) fn fails(&self, _at: &str) -> bool {
+        false
+    }
+
+    #[cfg(test)]
+    pub(super) fn fail_at(&self, at: &str) {
+        self.failing.borrow_mut().push(at.into());
+    }
 
     #[cfg(test)]
     pub(super) fn set_seam(&self, f: impl FnMut(&str) + 'static) {

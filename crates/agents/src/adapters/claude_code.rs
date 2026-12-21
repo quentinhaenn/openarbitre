@@ -30,6 +30,7 @@ pub const BUDGET_VAR: &str = "ANVIL_CLAUDE_BUDGET_USD";
 pub struct ClaudeCode {
     bin: String,
     budget: Option<String>,
+    launch_timeout: Duration,
 }
 
 impl ClaudeCode {
@@ -37,7 +38,14 @@ impl ClaudeCode {
         Self {
             bin: bin.into(),
             budget: None,
+            launch_timeout: LAUNCH_TIMEOUT,
         }
+    }
+
+    /// A shorter wait for the `--bg` call (tests).
+    pub fn with_launch_timeout(mut self, limit: Duration) -> Self {
+        self.launch_timeout = limit;
+        self
     }
 
     pub fn from_env() -> Self {
@@ -45,6 +53,7 @@ impl ClaudeCode {
         Self {
             bin: var(BIN_VAR).unwrap_or_else(|| "claude".into()),
             budget: var(BUDGET_VAR),
+            launch_timeout: LAUNCH_TIMEOUT,
         }
     }
 }
@@ -414,7 +423,7 @@ impl Launcher for ClaudeCode {
         scrub(&mut cmd)
             .args(launch_args(&spec))
             .current_dir(&spec.copy);
-        let (stdout, short) = match run(cmd, LAUNCH_TIMEOUT) {
+        let (stdout, short) = match run(cmd, self.launch_timeout) {
             Ran::Done {
                 ok: true, stdout, ..
             } => {

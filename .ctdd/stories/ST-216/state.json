@@ -1,5 +1,5 @@
 {
-  "feature": "ST-216 — S-A2 Recovery: owed launches, refusal classes, launch lease, lost sessions, reconcile, declare-lost/ended, session.list shape",
+  "feature": "ST-216 \u2014 S-A2 Recovery: owed launches, refusal classes, launch lease, lost sessions, reconcile, declare-lost/ended, session.list shape",
   "started_at": "2026-12-21T00:00:00+00:00",
   "source": "MVP framing A (cycle/05-breakdown.md S-A2), AR-A4, AR-A5, AR-A6, stream C questions Q1..Q3",
   "cycle": "full",
@@ -76,25 +76,25 @@
       "at": "2026-12-21T18:16:51+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "LaunchError::Unconfirmed, adapter, F-STORE LaunchErrStarted edit, exhaustive arms",
+      "status": "in_progress",
+      "note": "tests written: adapter_launch.rs, F-STORE Unconfirmed/CrashAfterLaunch | green pending",
       "pr": 1
     },
     "T-6a": {
-      "status": "todo",
-      "note": "lease in reserve, undo order, cap one definition (reserve_resume), seams reserved_barrier and launched",
+      "status": "in_progress",
+      "note": "tests written: agents_recovery_launch_tests.rs, agents_recovery_resume_tests.rs, lease path | green pending",
       "pr": 1,
       "size": "M"
     },
     "T-6b": {
-      "status": "todo",
-      "note": "Unconfirmed outcome, lost, session_lost gate, verdict callers, NotFound grace (DA-21)",
+      "status": "in_progress",
+      "note": "tests written: agents_recovery_launch_tests.rs, agents_end_tests.rs | green pending",
       "pr": 1,
       "size": "M"
     },
     "T-7": {
-      "status": "todo",
-      "note": "prerequisites in launch_of, delete open_before, F-11 behaviour change",
+      "status": "in_progress",
+      "note": "tests written: agents_recovery_prereq_tests.rs | green pending",
       "pr": 1
     },
     "T-8": {
