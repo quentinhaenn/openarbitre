@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { evidenceMark, qualWords, roleWord, statusWords, VERDICT_WORDS } from './reportWords.ts'
+import { evidenceMark, qualWords, roleWord, singular, statusWords, VERDICT_WORDS } from './reportWords.ts'
 
 test('status words follow RC-R1', () => {
   assert.equal(statusWords('complete'), 'All analyzers ran')
@@ -45,4 +45,11 @@ import { mechanicalWords } from './reportWords.ts'
 test('mechanical words give the counts as reported, singular and plural', () => {
   assert.equal(mechanicalWords({ lines: { mechanical: 0 }, blocks: { mechanical: 0 } }), '0 lines · 0 blocks classified mechanical')
   assert.equal(mechanicalWords({ lines: { mechanical: 1 }, blocks: { mechanical: 2 } }), '1 line · 2 blocks classified mechanical')
+})
+
+test('singular: one untouched caller, counts above one stay plural', () => {
+  assert.equal(singular('f changed: 1 untouched callers'), 'f changed: 1 untouched caller')
+  assert.equal(singular('g: 1 untouched tests, 12 untouched callers'), 'g: 1 untouched test, 12 untouched callers')
+  assert.equal(singular('1 callers'), '1 caller')
+  assert.equal(singular('21 callers'), '21 callers')
 })

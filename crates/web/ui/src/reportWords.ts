@@ -4,6 +4,9 @@ import { registerOf, type RegisterMark } from './registers.ts'
 export type Limit = { code: string; text: string; analyzer?: string }
 export type Support = { kind: string; scope: string }
 
+/** "1 untouched callers" read "1 untouched caller": counts are pluralized here, not in the analyzer text. */
+export const singular = (t: string): string => t.replace(/\b1 (untouched )?(caller|test)s\b/g, '1 $1$2')
+
 /** The report status in words (RC-R1). */
 export function statusWords(status: string, limits: Limit[] = []): string {
   if (status === 'complete') return 'All analyzers ran'

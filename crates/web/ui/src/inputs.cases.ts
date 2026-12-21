@@ -1,4 +1,5 @@
 // Inputs the page builds, through its real builders: the source of `ui-inputs.json` (ST-166). Owner-written; a coder never edits it.
+import { excerptInput, reportInput } from './live.ts'
 import { declareInput } from './agentSettings.ts'
 import { SYNC_INPUT } from './calendarSync.ts'
 import { pilotCall, toCard, type Action } from './card.ts'
@@ -80,4 +81,6 @@ export const CASES: Pair[] = [
   { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'rejected', 'too risky') },
   { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'accepted') },
   { action: 'diff.summarize', input: summarizeInput('o/r#7', 'a'.repeat(40)) },
+  { action: 'diff.report', input: reportInput('o/r#7', 'a'.repeat(40)) },
+  { action: 'diff.excerpt', input: excerptInput('/r', 'a'.repeat(40), 'a/b.rs', 'new', { start: 3, end: 5 }, 12) },
 ]

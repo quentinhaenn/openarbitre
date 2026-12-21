@@ -492,6 +492,10 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
   [data-shell] [aria-label="Filter"] select { width: 82px; padding: 0 2px; font-size: 13px }
   [data-shell] [data-offline] { padding: 5px 8px }
 }
+@media (max-width: 767px) {
+  /* the status line, the tab bar and the next-step bar would stack: a live connection says nothing, so its line steps aside */
+  [data-shell-col]:has([data-g3]) [data-status-line][data-conn=live] { display: none }
+}
 [data-shell=lintel] [role=menuitem]:focus-visible { background: var(--hover) }
 [data-shell=lintel] [role=menuitem] { font-size: 15px; border-radius: 4px }
 [data-shell=lintel] [role=menuitem]:hover { background: var(--hover) }

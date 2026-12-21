@@ -1,5 +1,5 @@
 // What to draw from what B's report gives (C.3, RC-R13, RC-R15): pure; draws nothing without data, invents nothing.
-import { evidenceMark, qualWords, roleWord, statusWords, VERDICT_WORDS, type Limit, type Support, type VerdictId } from './reportWords.ts'
+import { evidenceMark, qualWords, roleWord, singular, statusWords, VERDICT_WORDS, type Limit, type Support, type VerdictId } from './reportWords.ts'
 import type { Register } from './registers.ts'
 import { registerOf } from './registers.ts'
 
@@ -11,7 +11,7 @@ type Dec = {
   fragments: string[]; observations: string[]; evidence: Evid[]; guarantees: Guar[]; review: { state: string }
 }
 export type Report = {
-  repo: string; pr: number; head: string; base: { resolved: string }; profile: string; status: string; reason?: string
+  repo: string; pr: number; head: string; base: { resolved: string; requested_ref?: string }; profile: string; status: string; reason?: string
   decisions?: Dec[]; attributions?: { fragments: Record<string, string[]> }; block_states?: Record<string, string>
   residuals?: { fragments: { total: number; cited: number; mechanical: number; uncited: number }; blocks: { explained: number; partial: number; unexplained: number; mechanical: number } }
   unaddressed: string[]; withdrawn: { id: string; last_state: string; reason: string; successors: string[]; outstanding_rejection?: { actor: string; at: string; reason: string } }[]
@@ -19,7 +19,8 @@ export type Report = {
 }
 type Frag = { id: string; line: number; side: string }
 export type Comparison = {
-  blocks: { occurrence: string; path: string; fragments: Frag[]; old?: { start: number; end: number }; new?: { start: number; end: number } }[]
+  head?: string; base?: { resolved?: string }
+  blocks: { occurrence: string; path: string; old_path?: string; fragments: Frag[]; old?: { start: number; end: number }; new?: { start: number; end: number } }[]
   observations: { id: string; analyzer: string; kind: string; text: string; evidence: Evid[] }[]
 }
 
@@ -46,12 +47,12 @@ export type Model = {
   verdicts: { id: VerdictId; label: string; consequence: string; enabled: false; reason: string }[]
 }
 
-const NO_ACTIONS = 'Sample data: a verdict cannot be recorded here.'
+const NO_ACTIONS = (live: boolean) => (live ? 'The report carries no allowed_actions yet (B.3): a verdict cannot be recorded here.' : 'Sample data: a verdict cannot be recorded here.')
 const GKIND: Record<string, 'L' | 'T' | 'I' | 'P'> = { law: 'L', test: 'T', invariant: 'I', proof: 'P' }
 const IMPORTANCE = ['high', 'normal', 'low']
 
-const stmt = (s: Stmt, by?: string): StmtView => ({ ...registerOf(s.basis), text: s.text, by, quals: qualWords(s.support ?? []) })
-const ev = (e: Evid, i: number): EvView => ({ key: `${e.path}:${e.side}:${e.range.start}-${e.range.end}:${i}`, role: e.role, roleWord: roleWord(e.role), claim: e.claim, path: e.path, side: e.side, range: e.range, revision: e.ref.revision, quals: qualWords(e.support), mark: evidenceMark(e.support) })
+const stmt = (s: Stmt, by?: string): StmtView => ({ ...registerOf(s.basis), text: singular(s.text), by, quals: qualWords(s.support ?? []) })
+const ev = (e: Evid, i: number): EvView => ({ key: `${e.path}:${e.side}:${e.range.start}-${e.range.end}:${i}`, role: e.role, roleWord: roleWord(e.role), claim: singular(e.claim), path: e.path, side: e.side, range: e.range, revision: e.ref.revision, quals: qualWords(e.support), mark: evidenceMark(e.support) })
 const ROLE_ORDER: Record<string, number> = { contradicts: 0, supports: 1 }
 const sortEv = (xs: Evid[]): EvView[] => xs.map(ev).map((e, i) => ({ e, i })).sort((a, b) => (ROLE_ORDER[a.e.role] ?? 2) - (ROLE_ORDER[b.e.role] ?? 2) || a.i - b.i).map((x) => x.e)
 
@@ -64,7 +65,7 @@ function decision(d: Dec, index: number, of: number): DecView {
   const evidence = sortEv(d.evidence)
   const stale = d.review.state === 'stale'
   return {
-    id: d.id, index, of, category: d.category, headline: d.after.text || d.id, importance: d.importance,
+    id: d.id, index, of, category: d.category, headline: singular(d.after.text) || d.id, importance: d.importance,
     before: d.before.text ? stmt(d.before) : null, after: d.after.text ? stmt(d.after) : null,
     rationale: d.rationale === 'unknown' ? { ...registerOf('unknown'), text: 'No rationale is known for this decision.', quals: [] } : stmt(d.rationale, d.rationale.source ? `${d.rationale.source.id}` : undefined),
     risks: d.risks.map((r) => stmt(r)), questions: d.questions.map((q) => ({ ...registerOf('unknown'), text: q, quals: [] })),
@@ -75,7 +76,8 @@ function decision(d: Dec, index: number, of: number): DecView {
   }
 }
 
-export function buildModel(r: Report, c?: Comparison): Model {
+export function buildModel(r: Report, c?: Comparison, opt: { live?: boolean } = {}): Model {
+  const live = opt.live === true
   const available = r.status !== 'unavailable'
   const limits = r.limits.filter((l) => l.code !== 'review_fields_unavailable')
   const sorted = available ? [...(r.decisions ?? [])].sort((a, b) => IMPORTANCE.indexOf(a.importance) - IMPORTANCE.indexOf(b.importance)) : null
@@ -87,7 +89,7 @@ export function buildModel(r: Report, c?: Comparison): Model {
     return { key, path: b?.path ?? null, state, lines: (b?.fragments ?? []).filter((f) => !cited.has(f.id)).map((f) => ({ side: f.side, line: f.line })) }
   })
   const obs = new Map((c?.observations ?? []).map((o) => [o.id, o]))
-  const unaddressed = (r.unaddressed ?? []).map((id) => ({ id, text: obs.get(id)?.text ?? id, evidence: sortEv(obs.get(id)?.evidence ?? []) }))
+  const unaddressed = (r.unaddressed ?? []).map((id) => ({ id, text: singular(obs.get(id)?.text ?? id), evidence: sortEv(obs.get(id)?.evidence ?? []) }))
   const withdrawn = (r.withdrawn ?? []).map((w) => ({ id: w.id, lastState: w.last_state, reason: w.reason, owed: w.outstanding_rejection ?? null }))
   const n = decisions?.length ?? 0
   const contra = decisions?.flatMap((d) => d.evidence.filter((e) => e.role === 'contradicts').map((e) => ({ d, e }))) ?? []
@@ -107,6 +109,6 @@ export function buildModel(r: Report, c?: Comparison): Model {
       { label: 'Merge', ...unknown, text: 'This report contains no merge authorisation.' },
       { label: 'Review', ...unknown, text: available ? `${n} decision${n === 1 ? '' : 's'} to review: review state is not read yet` : 'No decision to review: the report is unavailable' },
     ],
-    verdicts: n ? (['accept', 'refuse', 'ask'] as const).map((id) => ({ id, ...VERDICT_WORDS[id], enabled: false as const, reason: NO_ACTIONS })) : [],
+    verdicts: n ? (['accept', 'refuse', 'ask'] as const).map((id) => ({ id, ...VERDICT_WORDS[id], enabled: false as const, reason: NO_ACTIONS(live) })) : [],
   }
 }

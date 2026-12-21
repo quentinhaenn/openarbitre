@@ -53,3 +53,8 @@ test('stepping moves one proof and stops at the ends', () => {
   assert.equal(step(ks, 'a', -1), 'a')
   assert.equal(step(ks, 'zz', 1), 'a')
 })
+
+test('gate names the source when live', () => {
+  assert.match(gate(1, 1, true).text, /this report carries no allowed_actions/)
+  assert.match(gate(1, 1).text, /this is sample data/)
+})
