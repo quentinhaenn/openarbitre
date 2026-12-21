@@ -40,3 +40,9 @@ test('verdict words say what they cover', () => {
   assert.match(VERDICT_WORDS.refuse.consequence, /stays owed/)
   assert.match(VERDICT_WORDS.ask.consequence, /not a verdict/)
 })
+
+import { mechanicalWords } from './reportWords.ts'
+test('mechanical words give the counts as reported, singular and plural', () => {
+  assert.equal(mechanicalWords({ lines: { mechanical: 0 }, blocks: { mechanical: 0 } }), '0 lines · 0 blocks classified mechanical')
+  assert.equal(mechanicalWords({ lines: { mechanical: 1 }, blocks: { mechanical: 2 } }), '1 line · 2 blocks classified mechanical')
+})

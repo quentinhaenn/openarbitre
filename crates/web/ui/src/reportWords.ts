@@ -33,3 +33,9 @@ export const VERDICT_WORDS: Record<VerdictId, { label: string; consequence: stri
   refuse: { label: 'Refuse this decision', consequence: 'Records a refusal with your one-line reason. It stays owed across new heads until you accept the decision that replaces it or acknowledge its withdrawal.' },
   ask: { label: 'Ask for an explanation', consequence: 'Sends a question about this decision to the session that owns the pull request. It is not a verdict and unblocks nothing.' },
 }
+
+/** The collapsed "mechanical changes" line: counts as the report gives them, nothing inferred. */
+export function mechanicalWords(a: { lines: { mechanical: number }; blocks: { mechanical: number } }): string {
+  const [l, b] = [a.lines.mechanical, a.blocks.mechanical]
+  return `${l} line${l === 1 ? '' : 's'} · ${b} block${b === 1 ? '' : 's'} classified mechanical`
+}
