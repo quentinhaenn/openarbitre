@@ -460,6 +460,45 @@ fn review_replay_gives_the_review_and_keyed_rev_without_already() {
     assert_eq!(f.get("c").review, "acme/app#7");
 }
 
+#[test]
+fn review_replay_gives_the_keyed_locator_after_a_later_review_moved_it_f_7() {
+    let f = world("bound-replay-review-moved");
+    f.open("c", "story-writer").unwrap();
+    let a = [("chantier", "c"), ("locator", "acme/app#7")];
+    at_rev(&f, REVIEW, &a, 1).unwrap();
+    at_rev(&f, REVIEW, &[("chantier", "c"), ("locator", "acme/app#8")], 2).unwrap();
+    let again = at_rev(&f, REVIEW, &a, 1).unwrap();
+    assert_eq!(text(&again, "review"), "acme/app#7");
+    assert_eq!(int(&again, "rev"), 2, "position of the keyed entry");
+    assert_eq!(f.get("c").review, "acme/app#8", "nothing moved back");
+    assert_eq!(len(&f, "c"), 3);
+}
+
+/// A `rev_stale` refusal of `c` claiming `rev` with the state `marker`, through `restate`.
+fn restated(f: &Fx, rev: i64, input: &[(&str, &str)]) -> Value {
+    let data = object([("rev", Value::Int(rev)), ("state", Value::Str("marker".into()))]);
+    let err = ActionError::refusal("rev_stale", "stale").with_data(data);
+    let ctx = f.ctx(None);
+    let e = block_on(f.agents.restate(&ctx, &val(input, &[]), Err(err)))
+        .unwrap()
+        .expect_err("still refused");
+    assert_eq!(e.id(), "rev_stale");
+    get(e.data().unwrap(), "state").clone()
+}
+
+#[test]
+fn restate_keeps_the_state_read_under_the_lock_unless_the_item_is_still_at_that_rev_f_6() {
+    let f = world("bound-restate");
+    f.up_to("c", 1);
+    let now = f.get("c").rev() as i64;
+    let moved = restated(&f, now - 1, &[("chantier", "c")]);
+    assert_eq!(moved, Value::Str("marker".into()), "the item moved on");
+    let unknown = restated(&f, now, &[("chantier", "nope")]);
+    assert_eq!(unknown, Value::Str("marker".into()), "nothing to read");
+    let same = restated(&f, now, &[("chantier", "c")]);
+    assert_eq!(int(&same, "rev"), now, "the same snapshot, as `show` gives it");
+}
+
 /// `name` as the pilot with `rev` and `cites` exactly as given (`None` sends no `cites`).
 fn with_cites(f: &Fx, name: &str, cites: Option<Value>) -> Result<Value, ActionError> {
     let mut args = val(
@@ -829,6 +868,45 @@ fn launch_refuses_while_a_live_session_without_attempt_holds_the_item() {
     let f = planted("bound-gate-attempted", "s2");
     f.put_field("session", "s-7", "attempt", "3");
     assert_eq!(gate(&f).expect("has an attempt").attempt, 7);
+}
+
+/// The machine's launch after a write: `launch_next` of the record `next`.
+fn drive_launch(f: &Fx, next: &Chantier) -> Value {
+    let ctx = f.ctx(None);
+    let mut out = moved("c", next);
+    block_on(f.agents.launch_next(&ctx, "c", f.repo_of("c").as_str(), next, &mut out)).unwrap();
+    out
+}
+
+#[test]
+fn the_old_shape_refusal_reaches_the_pilot_through_the_machine_launch_rg_208_48() {
+    let f = world_builtin("bound-f2");
+    f.open("c", "planner").unwrap();
+    f.hand_over("c", "planner");
+    let ctx = f.ctx(None);
+    let ask = Ask {
+        option: "resume".into(),
+        note: String::new(),
+        project: String::new(),
+        digest: String::new(),
+        cycle: String::new(),
+        size: String::new(),
+        extend_cap: false,
+        rev: 2,
+        cites: Vec::new(),
+    };
+    let (_, next, _) = block_on(f.agents.decide_write("c", &ask, &ctx))
+        .unwrap()
+        .unwrap();
+    f.session("old", "c", "planner"); // live, not released, no attempt
+    let out = drive_launch(&f, &next);
+    assert_eq!(text(&out, "launched"), "");
+    assert_eq!(text(&out, "launch_refused"), "launch_exists");
+    assert_eq!(
+        text(&out, "launch_refused_message"),
+        "a session of c predates the attempt count: end it first"
+    );
+    assert_eq!(sessions_of(&f, "c").len(), 1, "nothing started");
 }
 
 #[test]

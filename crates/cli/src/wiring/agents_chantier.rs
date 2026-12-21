@@ -1617,7 +1617,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         })
     }
 
-    /// A `rev_stale` refusal carries the same `state` as `show` (sheet view included, RG-208-7).
+    /// A `rev_stale` refusal carries the `state` `show` gives (sheet view included, RG-208-7); a read error never replaces it.
     pub(super) async fn restate<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -1628,9 +1628,13 @@ impl<R: anvil_core::Repo> Agents<R> {
         let Some(Value::Object(mut d)) = e.data().cloned().filter(|_| e.id() == REV_STALE) else {
             return Err(e);
         };
+        // the state under the lock stays unless the item is still at that `rev` and readable
         let c = s(input, "chantier");
-        if let Some(st) = read_stored(ctx, &c, &s(input, "project")).await? {
-            let sheet = self.sheet_view(ctx, &c, &st, Size::L).await?;
+        let at = d.get("rev").cloned();
+        if let Ok(Some(st)) = read_stored(ctx, &c, &s(input, "project")).await
+            && at == Some(Value::Int(st.rec.rev() as i64))
+            && let Ok(sheet) = self.sheet_view(ctx, &c, &st, Size::L).await
+        {
             d.insert("state".into(), show_of(&c, &st, &sheet));
         }
         Err(e.with_data(Value::Object(d)))
@@ -1801,8 +1805,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             );
             match run.await {
                 Ok(o) => started = input_text(&o, "session").unwrap_or_default().to_string(),
-                // superseded or already launched: nothing to do (RG-208-20)
-                Err(e) if matches!(e.id(), LAUNCH_EXISTS | PHASE_CHANGED) => {}
+                // superseded or the attempt already launched: nothing to do (RG-208-20);
+                // the old-shape refusal (RG-208-48) is shown
+                Err(e)
+                    if e.id() == PHASE_CHANGED
+                        || (e.id() == LAUNCH_EXISTS && e.message().ends_with(HAS_SESSION)) => {}
                 Err(e) => (refused, why) = (e.id().to_string(), e.message().to_string()),
             }
         }
@@ -2380,7 +2387,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let rev = rev?;
         let key = format!("{rev}:review:{}", hex(&Sha256::digest(locator)));
         if let Some(at) = st.rec.event_at(&key) {
-            return Ok(reply(&st.rec.review, at));
+            return Ok(reply(locator, at)); // the key hashes the locator: it is the keyed one
         }
         st.rec.live().map_err(to_error)?;
         if rev != st.rec.rev() {
@@ -2445,7 +2452,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 return Err(ActionError::refusal(LAUNCH_EXISTS, why));
             }
             if mine().any(|(r, _)| r.attempt == Some(attempt)) {
-                let why = format!("attempt {attempt} of {name} already has a session");
+                let why = format!("attempt {attempt} of {name}{HAS_SESSION}");
                 return Err(ActionError::refusal(LAUNCH_EXISTS, why));
             }
             let launched = |p: &str| mine().filter(|(r, _)| r.phase == p).count();
@@ -2617,6 +2624,9 @@ fn pilot_apply_text(
         .apply(ev, &call)
         .map_err(|r| stale_error(name, st, r))
 }
+
+/// Ends the `launch_exists` message of an attempt that already has a session.
+const HAS_SESSION: &str = " already has a session";
 
 /// `r` as an error; `rev_stale` carries `{rev, state}` (RG-208-7).
 pub(super) fn stale_error(name: &str, st: &Stored, r: Refusal) -> ActionError {
