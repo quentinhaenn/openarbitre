@@ -420,7 +420,9 @@ fn comparison_file_has_the_f476_counts() {
         ids,
         [
             "o-config-.config/nextest.toml",
-            "o-rule-removed-RG-ST04-5.2"
+            "o-rule-removed-RG-ST04-5.2",
+            "o-rule-removed-RG-ST04-5.2#2",
+            "o-test-removed-crates/cli/tests/conformance.rs::subsets_all_up_to_six_then_pairs"
         ]
     );
     let ev = &c.observations[1].evidence[0];
@@ -594,7 +596,13 @@ fn report_literals() {
         (ex1.status.as_str(), ex1.profile.as_str()),
         ("complete", "enriched")
     );
-    assert!(ex1.unaddressed.is_empty());
+    assert_eq!(
+        ex1.unaddressed,
+        [
+            "o-rule-removed-RG-ST04-5.2#2",
+            "o-test-removed-crates/cli/tests/conformance.rs::subsets_all_up_to_six_then_pairs"
+        ]
+    );
     let ids: Vec<&str> = decisions(&ex1).iter().map(|d| d.id.as_str()).collect();
     assert_eq!(ids, ["d-subsets", "d-nextest"]);
     assert_eq!(decisions(&ex1)[0].importance, "high");
@@ -610,7 +618,14 @@ fn report_literals() {
     );
 
     let ex2 = report("ex2-deterministic-complete.json");
-    assert_eq!(ex2.unaddressed, ["o-rule-removed-RG-ST04-5.2"]);
+    assert_eq!(
+        ex2.unaddressed,
+        [
+            "o-rule-removed-RG-ST04-5.2",
+            "o-rule-removed-RG-ST04-5.2#2",
+            "o-test-removed-crates/cli/tests/conformance.rs::subsets_all_up_to_six_then_pairs"
+        ]
+    );
     let r = ex2.residuals.unwrap();
     assert_eq!(
         (r.fragments.total, r.fragments.cited, r.fragments.uncited),

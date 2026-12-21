@@ -30,7 +30,12 @@ struct Entry {
 
 /// The entries `git ls-tree -z` prints.
 fn tree_entries(root: &Path, args: &[&str]) -> Result<Vec<Entry>, String> {
-    let out = text(run(root, args)?);
+    // The tree the diff was built on, never a replaced one (RG-24, RG-25).
+    let args: Vec<&str> = ["--no-replace-objects"]
+        .into_iter()
+        .chain(args.iter().copied())
+        .collect();
+    let out = text(run(root, &args)?);
     Ok(out
         .split('\0')
         .filter_map(|e| {
@@ -62,8 +67,13 @@ impl Batch {
 
     /// The bytes of the blob `oid`; `None` when absent or the pipe failed.
     fn blob(&mut self, oid: &str) -> Option<Vec<u8>> {
+        self.blob_capped(oid, u64::MAX)?
+    }
+
+    /// Like `blob`; `Some(None)` when the blob is over `max` bytes: drained into a sink, nothing allocated, the pipe stays up.
+    fn blob_capped(&mut self, oid: &str, max: u64) -> Option<Option<Vec<u8>>> {
         if self.live.is_none() {
-            let mut c = git(&self.root, &["cat-file", "--batch"])
+            let mut c = git(&self.root, &["--no-replace-objects", "cat-file", "--batch"])
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
@@ -77,11 +87,16 @@ impl Batch {
             writeln!(stdin, "{oid}").ok()?;
             let mut head = String::new();
             stdout.read_line(&mut head).ok()?;
-            let size: usize = head.split(' ').nth(2)?.trim().parse().ok()?;
-            let mut buf = vec![0; size + 1];
+            let size: u64 = head.split(' ').nth(2)?.trim().parse().ok()?;
+            if size > max {
+                let n = std::io::copy(&mut stdout.by_ref().take(size + 1), &mut std::io::sink())
+                    .ok()?;
+                return (n == size + 1).then_some(None);
+            }
+            let mut buf = vec![0; usize::try_from(size).ok()? + 1];
             stdout.read_exact(&mut buf).ok()?;
             buf.pop();
-            Some(buf)
+            Some(Some(buf))
         })();
         if got.is_none() {
             self.kill();
@@ -105,6 +120,15 @@ impl Drop for Batch {
 
 /// The tracked files of the tree of `sha` as an in-memory snapshot: no checkout.
 pub fn read_tree(root: &Path, sha: &str) -> Result<Snapshot<'static>, String> {
+    tree_snapshot(root, sha, u64::MAX)
+}
+
+/// `read_tree` where a blob over `MAX_READ` bytes reads as `CannotRead` (that file only, never the run) and no byte of it is allocated (RG-5, RG-30).
+pub fn read_tree_capped(root: &Path, sha: &str) -> Result<Snapshot<'static>, String> {
+    tree_snapshot(root, sha, MAX_READ)
+}
+
+fn tree_snapshot(root: &Path, sha: &str, max: u64) -> Result<Snapshot<'static>, String> {
     rev_ok(sha)?;
     let entries = tree_entries(root, &["ls-tree", "-r", "-z", "--full-tree", sha])?;
     let files: BTreeMap<String, (String, bool)> = entries
@@ -120,9 +144,31 @@ pub fn read_tree(root: &Path, sha: &str) -> Result<Snapshot<'static>, String> {
             return Err(FileProblem::Symlink);
         }
         let mut b = batch.lock().unwrap_or_else(|e| e.into_inner());
-        let bytes = b.blob(oid).ok_or(FileProblem::CannotRead)?;
+        let bytes = b
+            .blob_capped(oid, max)
+            .flatten()
+            .ok_or(FileProblem::CannotRead)?;
         String::from_utf8(bytes).map_err(|_| FileProblem::NotUtf8)
     }))
+}
+
+/// Mode (`100644`, `100755`, `120000`, `160000`) of each of `paths` that exists in the tree of `sha`; literal pathspecs.
+pub fn modes_at(
+    root: &Path,
+    sha: &str,
+    paths: &[String],
+) -> Result<BTreeMap<String, String>, String> {
+    rev_ok(sha)?;
+    if paths.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let mut args = vec![sha, "--"];
+    args.extend(paths.iter().map(String::as_str));
+    Ok(ls_tree(root, &args)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .filter_map(|(mode, _, p)| Some((String::from_utf8(p).ok()?, mode)))
+        .collect())
 }
 
 /// The `.ctdd/stories/<story>/zones.toml` files of the tree of `sha`, as `(path, text)`.
@@ -151,7 +197,17 @@ fn utf8(batch: &mut Batch, e: &Entry) -> Result<String, String> {
 /// Every file path of the tree of `sha`.
 pub fn tree_files(root: &Path, sha: &str) -> Result<Vec<String>, String> {
     rev_ok(sha)?;
-    let listed = text(run(root, &["ls-tree", "-r", "--name-only", "-z", sha])?);
+    let listed = text(run(
+        root,
+        &[
+            "--no-replace-objects",
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "-z",
+            sha,
+        ],
+    )?);
     Ok(listed
         .split('\0')
         .filter(|p| !p.is_empty())
@@ -344,7 +400,15 @@ fn read_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
 /// `read_run` whose stdout is cut at `cap` bytes: more is `ListTooLarge` (the child is killed).
 fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, ReadError> {
     let bin = git_binary()?;
-    let mut cmd = git_prog(&bin.path, root, &["--no-lazy-fetch", "--literal-pathspecs"]);
+    let mut cmd = git_prog(
+        &bin.path,
+        root,
+        &[
+            "--no-lazy-fetch",
+            "--no-replace-objects",
+            "--literal-pathspecs",
+        ],
+    );
     cmd.args(args)
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
