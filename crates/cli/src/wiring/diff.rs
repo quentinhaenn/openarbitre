@@ -24,6 +24,9 @@ use crate::store::{map_apply, map_store};
 pub struct Diff;
 
 const SUMMARY: &str = "summary";
+/// Derived comparison records, id = comparison key (ST-206 RG-27).
+#[cfg_attr(not(test), allow(dead_code))]
+const COMPARISON: &str = "comparison";
 const CLONE: &str = "clone";
 const REVIEW: &str = "review";
 const FETCH_DEADLINE: Duration = Duration::from_secs(60);
@@ -614,3 +617,7 @@ mod tests;
 #[cfg(test)]
 #[path = "diff_review_tests.rs"]
 mod review_tests;
+
+#[cfg(test)]
+#[path = "diff_store_tests.rs"]
+mod store_tests;

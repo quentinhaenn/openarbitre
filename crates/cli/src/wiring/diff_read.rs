@@ -3,7 +3,8 @@
 
 use std::path::Path;
 
-use anvil_core::{ActionDescriptor, ActionError, Output, Schema, Value};
+use anvil_core::{ActionDescriptor, ActionError, ModuleStore, Output, Schema, Store, Value};
+use anvil_diff::model::Comparison;
 use anvil_diff::reads::{self, Content, ReadError};
 
 use crate::modules::foundation::{action, list, object, prop, string, text};
@@ -119,4 +120,33 @@ pub(super) fn excerpt(input: &Value) -> Result<Output, ActionError> {
         ("window", span(e.window.0, e.window.1)),
         ("lines", Value::List(lines)),
     ]))
+}
+
+/// Writes the comparison under its key unless it exists; `true` when written (RG-ST206-27).
+/// A different body under the key, before or after the write, is the tool error `comparison_conflict`.
+// T-15 wires it into `diff.report`; the allow goes then.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) async fn store_comparison<S: Store>(
+    view: &ModuleStore<'_, S>,
+    c: &Comparison,
+) -> Result<bool, ActionError> {
+    let _ = (view, c);
+    todo!("T-17")
+}
+
+/// The stored comparison under `key`, if present and readable.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) async fn stored_comparison<S: Store>(
+    view: &ModuleStore<'_, S>,
+    key: &str,
+) -> Result<Option<Comparison>, ActionError> {
+    let _ = (view, key);
+    todo!("T-17")
+}
+
+/// Whether the record `id` with `body` is not a comparison whose key is `sha256` of its key fields (RG-ST206-27).
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) fn comparison_unreadable(id: &str, body: Option<&str>) -> bool {
+    let _ = (id, body);
+    todo!("T-17")
 }

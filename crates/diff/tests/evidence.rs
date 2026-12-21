@@ -206,7 +206,7 @@ fn side_old_reads_the_base_and_side_new_the_head() {
     let d = repo("ev-sides");
     let base = commit(&d, &[("f.md", Some(b"a\nb\n"))]);
     let head = commit(&d, &[("f.md", Some(b"a\nb\nc\nd\ne\n"))]);
-    let mut obs = |side, range| {
+    let obs = |side, range| {
         let mut o = vec![observation(
             "o-1",
             "files",
