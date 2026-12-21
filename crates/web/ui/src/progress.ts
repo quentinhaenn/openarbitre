@@ -299,3 +299,30 @@ export const verdictLine = (phase: string, verdict: string, state: string): stri
 /** Verdicts still listed for a story: `[phase, verdict, state]`. */
 export const toVerdicts = (d: Obj, story: string): [string, string, string][] =>
   list(d, 'verdicts').filter((o) => str(o, 'story') === story.toLowerCase()).map((o) => [str(o, 'phase') ?? '', str(o, 'verdict') ?? '', str(o, 'state') ?? ''])
+
+// ---- abandon (agents.chantier.abandon) ----
+
+export const ABANDON = 'agents.chantier.abandon'
+
+/** Offered only on a work item that is not ended and whose `rev` was read (store stories); the server refuses a stale one. */
+export const canAbandon = (s: Story): boolean => !s.end && !s.unreadable && s.rev !== undefined
+
+export const abandonInput = (chantier: string, rev: number, project = ''): Obj => (project ? { chantier, project, rev } : { chantier, rev })
+
+/** What the pilot reads before confirming: only what the cleanup does (`agents_end.rs`, `resource.rs`). */
+export const ABANDON_WARNING =
+  'It is marked abandoned, then one cleanup runs. The cleanup releases only what is proven safe: a clean working copy whose work is merged (with its local branch, only if fully merged), the private files of stopped sessions, and its local Docker compose projects, even if a session still uses them (never volumes or images). A copy with unmerged work is kept now; what is kept opens a question for you, and answering release can later remove a clean copy not proven merged. It never deletes the remote branch and never closes or touches a pull request.'
+
+/** The result of an abandon: the end, what was released, what was kept and why. */
+export function abandonResult(d: Obj): { end: string; released: number; kept: string[]; unavailable: string[] } {
+  return { end: str(d, 'end') ?? '', released: num(d, 'released') ?? 0, kept: strings(d, 'kept'), unavailable: strings(d, 'unavailable') }
+}
+
+/** The line shown after the call: the result, or the refusal with its existing wording. */
+export function abandonLine(r: { ok: true; data: Obj } | { ok: false; id: string; message: string; data?: Obj } | null): string {
+  if (r === null) return 'Nothing was sent: the Touch ID window is closed or another action is running.'
+  if (!r.ok) return r.id === 'rev_stale' || r.id === 'gesture_changed' ? staleLine(r.data ?? {}) : r.message || r.id
+  const a = abandonResult(r.data)
+  const released = `${a.released} resource${a.released === 1 ? '' : 's'} released`
+  return `Ended as ${a.end || 'abandoned'}: ${released}${a.kept.length ? `, kept: ${a.kept.join('; ')}` : ', nothing kept'}${a.unavailable.length ? `. Not readable: ${a.unavailable.join(', ')}` : ''}.`
+}
