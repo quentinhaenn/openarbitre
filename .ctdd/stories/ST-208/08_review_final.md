@@ -113,3 +113,15 @@ State them all in the contract, or move the `rev` comparison first.
 - Leftovers from `07_review.md`: `Entry.actor`, `moved_out()[0]/[1]`, and the duplicated `rev` property text (`agents_end.rs` `rev_input` versus the four copies in `agents_chantier.rs`).
 
 net: about -30 lines possible.
+
+## Wrong cases for the review fixes (2026-12-21)
+
+Each mutation applied once to production code, the named test seen red, then restored.
+
+| Fix | Mutation | Red test |
+|---|---|---|
+| F-2 | `launch_exists` swallowed whatever its message | `the_old_shape_refusal_reaches_the_pilot_through_the_machine_launch_rg_208_48` |
+| F-5 | `extend_cap` left out of the replay text | `extend_cap_is_part_of_the_replay_key` |
+| F-6 | `restate` rebuilds `state` without the `rev` check | `restate_keeps_the_state_read_under_the_lock_unless_the_item_is_still_at_that_rev_f_6` |
+| F-7 | review replay answers the current locator | `review_replay_gives_the_keyed_locator_after_a_later_review_moved_it_f_7` |
+| F-9 | gate counts a dead record; end question never reopened | `a_dead_unreleased_session_without_attempt_does_not_hold_the_item_rg_208_48`; `a_replayed_end_after_the_pilot_settled_asks_again_what_is_still_kept_f_1` and the abandon twin |
