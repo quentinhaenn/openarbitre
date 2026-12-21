@@ -26,7 +26,7 @@
 
 | Term | Definition |
 |---|---|
-| condition | One id of the closed list `CONDITIONS` (RG-217-6): the 19 ids of RA-W2. |
+| condition | One id of the closed list `CONDITIONS` (RG-217-6): the 19 ids of RA-W2 plus `waiting_external` (D-4, plan head). |
 | raised | The predicate of a condition (RG-217-7) holds on the facts. **Every** condition is evaluated on every call. |
 | leading | The first raised, non-skipped condition in the order of `CONDITIONS`: it is `blocking.condition`. |
 | owner | The closed string of RG-217-11. A label A serves; C never derives a band from it except for the pilot's (RC-W9). |
@@ -106,7 +106,7 @@
 ## B. The pure function: facts, conditions, priority
 
 **RG-217-6 `Facts`, the condition list and "absent = not raised"** (AC-2, Q4, 05 S-A3)
-- `CONDITIONS: [&str; 19]` is **one constant**, in the order of RA-W2: `ended`, `merged_outside`, `rejection_outstanding`, `rejection_unknown`, `pr_patch_changed`, `waiting_pilot`, `session_lost`, `launch_refused`, `launch_pending`, `no_live_session`, `observation_unavailable`, `limit_until`, `request_open`, `delivery_failed`, `prerequisite_open`, `prerequisite_abandoned`, `prerequisite_not_started`, `law_changed_since_plan`, `working` (PD-3: the three end variants are one id).
+- `CONDITIONS: [&str; 20]` is **one constant**, in the order of RA-W2: `ended`, `merged_outside`, `rejection_outstanding`, `rejection_unknown`, `pr_patch_changed`, `waiting_pilot`, `session_lost`, `launch_refused`, `launch_pending`, `no_live_session`, `observation_unavailable`, `limit_until`, `request_open`, `delivery_failed`, `prerequisite_open`, `prerequisite_abandoned`, `prerequisite_not_started`, `law_changed_since_plan`, `working` (PD-3: the three end variants are one id).
 - `Facts` (a plain struct, built by the wiring, no I/O inside `view`):
 
 | Field | Type | Absent value (not raised) | Supplied by |
@@ -416,7 +416,7 @@
 ## F. Contract and order
 
 **RG-217-33 Contract, glossary, mandatory stop** (AC-11; stops 1 and 3 of `execution.md` §2)
-- `docs/contract/ST-217.md`, add-only, **proposed, signature pending**: the outputs `blocking`, `last_transition`, `actions`, `other_actions` (properties, types, absence rules: RG-217-1..5), the closed list `CONDITIONS` (19 ids) and its priority, the owner set, `detail` as bare ids, times in ms, `VerbRow`, the `expects` members, the call recipe, the closed `action` ids and labels' source, the closed `reason` ids (`not_running`, `observation_available`, `not_lost`, and `resume`'s `no_work_item`, `work_item_final`, `session_live`, `session_lost`, `phase_not_resumable`), the policy "a condition whose owning story has not supplied its fact is not raised" with the table of RG-217-16, "Amends": none to an existing signature (new optional outputs only; `pr` is S-A2's, confirmed). Glossary (`docs/glossary.md`): blocking condition, owner, last transition.
+- `docs/contract/ST-217.md`, add-only, **proposed, signature pending**: the outputs `blocking`, `last_transition`, `actions`, `other_actions` (properties, types, absence rules: RG-217-1..5), the closed list `CONDITIONS` (20 ids) and its priority, the owner set, `detail` as bare ids, times in ms, `VerbRow`, the `expects` members, the call recipe, the closed `action` ids and labels' source, the closed `reason` ids (`not_running`, `observation_available`, `not_lost`, and `resume`'s `no_work_item`, `work_item_final`, `session_live`, `session_lost`, `phase_not_resumable`), the policy "a condition whose owning story has not supplied its fact is not raised" with the table of RG-217-16, "Amends": none to an existing signature (new optional outputs only; `pr` is S-A2's, confirmed). Glossary (`docs/glossary.md`): blocking condition, owner, last transition.
 - **Stop (brought forward by DA-F17):** the pilot signs the contract file at stop 0, before the skeleton (the plan's T-0), not at the end; a PR is a draft until its checks pass; the fresh coder neither writes nor edits the contract; a difference between the signed shape and `descriptors()` is an amendment to the pilot, never a local choice. Until signed, ST-211 and ST-210 treat `name`, `option`, `takes_note`, `confirm` as optional (F-03).
 - Test: the golden files and the catalogue conformance test (RG-217-4) are the machine-checked half of the contract.
 

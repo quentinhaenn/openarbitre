@@ -3,7 +3,7 @@
  "started_at": "2026-12-21T00:00:00+00:00",
  "source": "MVP stream A unit S-A3 (cycle/05-breakdown.md, RA-C1, RA-C2, RA-W2, RA-W5, RA-W7, INV-A6); wave 2 (execution.md); starts after S-A2 (ST-216) merges",
  "cycle": "full",
- "current_phase": 5,
+ "current_phase": 6,
  "phases": {
   "1_story": {
    "status": "done",
@@ -30,7 +30,8 @@
    "note": "25 findings (3 blocking, 15 major, 7 minor), all dispositioned in the Folding table; plan back to the pilot"
   },
   "6_skeleton": {
-   "status": "pending"
+   "status": "done",
+   "note": "PR A skeleton + red tests (T-0..T-4, T-6); PR B skeleton pending"
   },
   "7_implementation": {
    "status": "pending"
@@ -46,40 +47,46 @@
  },
  "tasks": {
   "T-0": {
-   "status": "todo",
-   "note": "contract file at stop 0 (S)",
-   "at": "2026-12-21T00:00:00+00:00",
-   "pr": 1
+   "status": "done",
+   "note": "contract docs/contract/ST-217.md written, proposed, signature pending (pilot)",
+   "at": "2026-12-21T12:00:00+00:00",
+   "pr": 1,
+   "started": "2026-12-21T12:00:00+00:00"
   },
   "T-1": {
-   "status": "todo",
-   "note": "preflight, view.rs skeleton, view_common builders (M)",
-   "at": "2026-12-21T00:00:00+00:00",
-   "pr": 1
+   "status": "done",
+   "note": "view.rs skeleton, view_common (Scene), Facts::later_absent; preflight deltas at the head of 04_plan.md",
+   "at": "2026-12-21T12:00:00+00:00",
+   "pr": 1,
+   "started": "2026-12-21T12:00:00+00:00"
   },
   "T-1b": {
-   "status": "todo",
-   "note": "option_label in chantier.rs, Full, named stop (S)",
-   "at": "2026-12-21T00:00:00+00:00",
-   "pr": 1
+   "status": "done",
+   "note": "option_label in chantier.rs with unit tests (Full, stop 1 cleared by plan)",
+   "at": "2026-12-21T12:00:00+00:00",
+   "pr": 1,
+   "started": "2026-12-21T12:00:00+00:00"
   },
   "T-2": {
-   "status": "todo",
-   "note": "raised: 19 conditions, owner, since, until, absent facts, Released holder (L)",
-   "at": "2026-12-21T00:00:00+00:00",
-   "pr": 1
+   "status": "in_progress",
+   "note": "red tests written (view.rs rows, waiting_external, ended session); fresh coder makes them green",
+   "at": "2026-12-21T12:00:00+00:00",
+   "pr": 1,
+   "started": "2026-12-21T12:00:00+00:00"
   },
   "T-3": {
-   "status": "todo",
-   "note": "view(): leading, detail, XR-19, final, last_transition (M)",
-   "at": "2026-12-21T00:00:00+00:00",
-   "pr": 1
+   "status": "in_progress",
+   "note": "red tests written (view.rs, view_ties.rs); fresh coder",
+   "at": "2026-12-21T12:00:00+00:00",
+   "pr": 1,
+   "started": "2026-12-21T12:00:00+00:00"
   },
   "T-4": {
-   "status": "todo",
-   "note": "w_actions dry run (amend by cell), VerbRow, resume mirror (L)",
-   "at": "2026-12-21T00:00:00+00:00",
-   "pr": 1
+   "status": "in_progress",
+   "note": "red tests written (view.rs actions, rows, tables); fresh coder",
+   "at": "2026-12-21T12:00:00+00:00",
+   "pr": 1,
+   "started": "2026-12-21T12:00:00+00:00"
   },
   "T-5": {
    "status": "todo",
@@ -88,10 +95,11 @@
    "pr": 2
   },
   "T-6": {
-   "status": "todo",
-   "note": "properties INV-A6, RA-C1/C2 two layers, invariants (M); PR 1 unless A passes 1800 lines",
-   "at": "2026-12-21T00:00:00+00:00",
-   "pr": 1
+   "status": "in_progress",
+   "note": "properties written (view_props.rs); fresh coder",
+   "at": "2026-12-21T12:00:00+00:00",
+   "pr": 1,
+   "started": "2026-12-21T12:00:00+00:00"
   },
   "T-7a": {
    "status": "todo",

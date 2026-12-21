@@ -50,6 +50,19 @@ impl State {
     }
 }
 
+/// The label of a decision option: `validate`, `resume`, `back-<q>`; `None` for any other
+/// (ST-217 RG-217-38: the one label source of `decision()` and the blocking view).
+pub fn option_label(option: &str) -> Option<String> {
+    match option {
+        "validate" => Some("Validate".into()),
+        "resume" => Some("Resume".into()),
+        o => o
+            .strip_prefix("back-")
+            .filter(|q| !q.is_empty())
+            .map(|q| format!("Send back to {q}")),
+    }
+}
+
 /// A phase of a cycle template.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Spec {
@@ -541,16 +554,15 @@ impl Chantier {
     }
 
     fn decision(&self, i: usize) -> Decision {
-        let mut options = vec![
-            ("validate".to_string(), "Validate".to_string()),
-            ("resume".to_string(), "Resume".to_string()),
-        ];
-        for p in &self.phases[..i] {
-            options.push((
-                format!("back-{}", p.name),
-                format!("Send back to {}", p.name),
-            ));
-        }
+        let keys = ["validate".to_string(), "resume".to_string()]
+            .into_iter()
+            .chain(self.phases[..i].iter().map(|p| format!("back-{}", p.name)));
+        let options = keys
+            .map(|k| {
+                let label = option_label(&k).unwrap_or_else(|| k.clone());
+                (k, label)
+            })
+            .collect();
         Decision {
             phase: self.phases[i].name.clone(),
             round: self.phases[i].round,
@@ -1322,4 +1334,34 @@ pub fn decode_specs(text: &str) -> Result<Vec<Spec>, Malformed> {
         .collect::<Result<Vec<_>, Malformed>>()?;
     validate_cycle(&specs).map_err(|_| Malformed)?;
     Ok(specs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn option_label_literals() {
+        assert_eq!(option_label("validate").as_deref(), Some("Validate"));
+        assert_eq!(option_label("resume").as_deref(), Some("Resume"));
+        assert_eq!(
+            option_label("back-code").as_deref(),
+            Some("Send back to code")
+        );
+        assert_eq!(option_label("reopen-code"), None);
+        assert_eq!(option_label("back-"), None);
+        assert_eq!(option_label(""), None);
+    }
+
+    #[test]
+    fn decision_options_use_option_label() {
+        let c = Chantier::create(&builtin_full(), "system", 1);
+        for i in 0..c.phases.len() {
+            let d = c.decision(i);
+            assert_eq!(d.options.len(), 2 + i);
+            for (key, label) in &d.options {
+                assert_eq!(Some(label.clone()), option_label(key), "phase index {i}");
+            }
+        }
+    }
 }
