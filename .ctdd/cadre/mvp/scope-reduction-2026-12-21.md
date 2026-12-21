@@ -7,7 +7,7 @@
 | Area | Decision |
 |---|---|
 | C.4 laws | Reading plus verification through `law.check`. The full editor and saving (`law.save`) are postponed. |
-| Knowledge (C.6) | Wave 1 scope kept (see 2.3 for the reading taken). |
+| Knowledge (C.6) | Only T-1, already delivered (pilot, 2026-12-21); T-2 to T-7 postponed (2.3). |
 | Formal engine | No further development until the PDD Kit audit. |
 | `law.check` and S-A5 (ST-209, #510) | Keep the minimum for effective verification and an honest display of guarantees (section 4). |
 
@@ -43,12 +43,12 @@ Rules the plans tie to the postponed work: LW-20, LW-23, LW-24, LW-27, LW-35, LW
 
 ### 2.3 Knowledge (ST-204, #525)
 
-No task is removed. The plan as validated stands (T-2 to T-7), nothing is added (K-2, K-4, enrichment, graph write controls stay deferred as in the README). Reading taken, because Knowledge has no wave 1 in `execution.md` (T-1 is wave 0, T-2 on is wave 2): "wave 1 scope" means the scope of the plans validated so far, unchanged. **If the pilot meant "only what is already delivered (T-1)", say so**: 11 sessions would leave (T-2 2, T-3 2, T-4a 2, T-4b 1, T-5 1, T-5b 1, T-6 1, T-7 1). Savings below count 0 for Knowledge.
+**Pilot decision (2026-12-21): Knowledge is limited to T-1, already delivered.** T-2 to T-7 are postponed (11 sessions: T-2 2, T-3 2, T-4a 2, T-4b 1, T-5 1, T-5b 1, T-6 1, T-7 1). Nothing is added (K-2, K-4, enrichment, graph write controls stay deferred as in the README). Reading taken, because Knowledge has no wave 1 in `execution.md` (T-1 is wave 0, T-2 on is wave 2): "wave 1 scope" means the scope of the plans validated so far, unchanged. **If the pilot meant "only what is already delivered (T-1)", say so**: 11 sessions would leave (T-2 2, T-3 2, T-4a 2, T-4b 1, T-5 1, T-5b 1, T-6 1, T-7 1). Savings below count 0 for Knowledge.
 
 ### 2.4 Formal engine and S-A5
 
 - **S-A5 PR 1 (ST-209, #510):** finishes the minimum of section 4, then stops.
-- **S-A5 PR 2 (ST-209 later plan: bound checks, test lock, `law.save`):** not started. `law.save` (RA-G12, RA-G13) is out by decision. Bound checks, law hashes at plan validation (RA-G5) and the test lock are formal-engine developments, so I read them as frozen too. **Pilot to confirm**: they also carry cycle integrity (S1-V4, V5, V11, AC5).
+- **S-A5 PR 2 (ST-209 later plan: bound checks, test lock, `law.save`):** not started. `law.save` (RA-G12, RA-G13) is out by decision. Bound checks, law hashes at plan validation (RA-G5) and the test lock are frozen with the formal engine (**pilot confirmed, 2026-12-21**). The guarantees they carry are explicitly postponed: S1-V4, V5, V11 and AC5, and the `law_changed_since_plan` / `law_locked` gate parts. Until they return, the cycle does not detect a law changed after plan validation; screens must not claim it does.
 - No plan exists for PR 2, so its sessions are not counted below.
 
 ## 3. S1 amendment
@@ -69,7 +69,7 @@ The pilot no longer drafts or saves a law in Anvil. The proposed text is a file 
 
 - Kept: S1-V1, V6, V7, V8, V9, V10 (toolbar with Check and Read), V12.
 - Postponed with `law.save`: S1-V2, V3, V13, V14.
-- Postponed with S-A5 PR 2 pending the pilot's confirmation: S1-V4, V5, V11.
+- Postponed with S-A5 PR 2 (pilot confirmed): S1-V4, V5, V11, AC5.
 - Acceptance criteria: 1 and 2 kept. 3 (save on a changed base) postponed. 4 becomes: the verdict reads stale when the worktree's law differs from the verified one, and `pass` with its head after a verify. 5 depends on the test lock (pending). 6, 7, 8 unchanged.
 
 ### 3.3 Rehearsals
@@ -105,11 +105,11 @@ Basis: Table A of `ST-205/session_breakdown.md` (rows already split by the plans
 |---|---|---|---|
 | ST-205 | 46 | draft lifecycle, edit mode, toolbar 3.75 + T-14b 2 + save and conflict view 5 + T-21b 2 + T-17 render rules (2, keep 0.5 for the check slice) 1.5 + T-22 (2, keep 1) 1 = **15.25** | 30.75 |
 | ST-213 | 15 | T-5 to T-7 6 + T-8 (2, keep 1; R15's own figure) 1 = **7** | 8 |
-| ST-204 | not counted | 0 (2.3) | unchanged |
+| ST-204 | 11 (T-2 to T-7) | T-2 to T-7 = **11** | T-1 (delivered) |
 | S-A5 PR 2, formal engine | no plan | not quantified | |
-| **Total** | **61** | 15.25 + 7 = **22.25** | **38.75** |
+| **Total** | **72** | 15.25 + 7 + 11 = **33.25** | **38.75** |
 
-Check: 30.75 + 15.25 = 46; 8 + 7 = 15; 38.75 + 22.25 = 61. Envelope with the 1 reserve session: 62 - 22.25 = **39.75**. About 36 percent of the 61 is removed (22.25 / 61 = 0.365), not the 60 sessions of all C.4. For scale: R15 (save wiring only) was 7; R16 (the whole edit side, which also removes the check) was about 37 (25 + 12); the chosen cut sits between them. These sessions are postponed, not abandoned.
+Check: 30.75 + 15.25 = 46; 8 + 7 = 15; Laws 38.75 + 22.25 = 61. Laws envelope with the 1 reserve session: 62 - 22.25 = **39.75**; about 36 percent of the Laws 61 is removed (22.25 / 61 = 0.365), not the 60 sessions of all C.4. Knowledge adds 11 removed sessions, for 33.25 in all. For scale: R15 (save wiring only) was 7; R16 (the whole edit side, which also removes the check) was about 37 (25 + 12); the chosen cut sits between them. These sessions are postponed, not abandoned.
 
 ## 6. Signed contract rows
 
@@ -119,4 +119,4 @@ Check: 30.75 + 15.25 = 46; 8 + 7 = 15; 38.75 + 22.25 = 61. Envelope with the 1 r
 
 - C lead: update ST-205 and ST-213 plans, `state.json` and `01_story.md` to this note; tell ST-204, ST-210 and ST-211 that no `LawStoreProvider` will be mounted in `App.tsx` for now.
 - A lead: #510 as in section 4, fix `state.json` (G-1), answer 3.4.
-- Pilot: confirm the Knowledge reading (2.3) and whether bound checks and the test lock are in the freeze (2.4).
+- Pilot: confirmed 2026-12-21 (Knowledge limited to T-1; S-A5 PR 2 frozen with its guarantees explicitly postponed).
