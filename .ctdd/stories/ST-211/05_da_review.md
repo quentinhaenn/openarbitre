@@ -99,13 +99,13 @@ Asked in one batch with the wave 2 plan batch. None is a mandatory stop on its o
 
 ## Open questions
 
-- **Q-1** Does `agents.session.list` serve `fenced` per session, and `attempt`, `lifecycle`, `observation`, `last_sign_secs`? (T-13 first step; ask A in S-A2's review.)
-- **Q-2** What does an entry of `other_actions` carry (engine action name, input, `expects`, `takes_note`, `disabled` reason)? Is `cites` optional on `resume` when a rejection is outstanding? (T-15 first step.)
-- **Q-3** Does `agents.chantier.list` carry `review` (the PR locator), `attempt`, `blocking`, or only `show`? (WK-97; same question as ST-210 Q-1.)
+- **Q-1 ANSWERED by A 2026-12-21** (ST-216 RG-216-24): yes: `fenced` (derived), `attempt` (1-based), `lifecycle`, `observation` (+ `observation_since`); no `last_sign_secs`, `silent_secs` stays. Original: Does `agents.session.list` serve `fenced` per session, and `attempt`, `lifecycle`, `observation`, `last_sign_secs`? (T-13 first step; ask A in S-A2's review.)
+- **Q-2 ANSWERED by A 2026-12-21 in part** (RG-216-25): always five entries `stop`, `declare_lost`, `declare_ended`, `reconcile_now`, `resume`, each `{action, label, enabled, reason, expects}`, closed reasons; the engine verb per entry is fixed; `takes_note` on `resume` and `actions` of S-A3 still open. Original: What does an entry of `other_actions` carry (engine action name, input, `expects`, `takes_note`, `disabled` reason)? Is `cites` optional on `resume` when a rejection is outstanding? (T-15 first step.)
+- **Q-3 ANSWERED by A 2026-12-21** (RG-216-26, SD-7): `list` and `show` carry `pr` (integer or null) from the `review` locator; S-A3 confirms; `blocking` and `attempt` are S-A3's. Original: Does `agents.chantier.list` carry `review` (the PR locator), `attempt`, `blocking`, or only `show`? (WK-97; same question as ST-210 Q-1.)
 - **Q-4** Is an entry of `detail` a string or `{condition}`; does it carry a count (for "1 rejected decision")? (T-15.)
-- **Q-5** After S-A2, do `shown` and `silent_secs` stay on `agents.session.list`? (WK-91.)
+- **Q-5 ANSWERED by A 2026-12-21**: yes, `state`, `shown`, `silent_secs` stay. Original: After S-A2, do `shown` and `silent_secs` stay on `agents.session.list`? (WK-91.)
 - **Q-6** Is a refused late answer (`session_fenced`) listed in `show.history`? If not, S4 step 5 reads "not shown". (WK-73.)
-- **Q-7** Is the S4 demonstration run on a scratch repository by the pilot, and when? (A-12, T-17.)
+- **Q-7 ANSWERED by A 2026-12-21** (RG-216-28): stream A runs the restart demo (ST-216 T-18, ignored live test, scratch repository from F-STORE, paid on the pilot's go); C's T-17 is a fixture walk-through. Original: Is the S4 demonstration run on a scratch repository by the pilot, and when? (A-12, T-17.)
 
 ## UX review fold-in (2026-12-20)
 
@@ -227,3 +227,15 @@ Applies ST-197 "Re-planned for the MVP (S-A4)" (T-3, T-10, RG-197-24, P-7 defaul
 - **QA-1** Which four actions lose `repo`? Assumed: `agents.progress.list`, `agents.story.documents`, `agents.story.verdict`, `agents.story.verdicts` (S-A4 l.42 keeps the verdict actions otherwise). **ANSWERED yes (A, 2026-12-21):** RG-197-15 removes `repo` from `progress.list` (T-3, PR 1) and from `story.documents`, `story.verdict`, `story.verdicts` (T-10, PR 2).
 - **QA-2** Does `canReview` (plan review) apply to level 1 or only level 2? Assumed `store === 2`. **ANSWERED NO (A, 2026-12-21):** `canReview` depends on the work item and its pending decision, never on the level; it applies at levels 0, 1 and 2 alike. Only "documents read from the store" is level 2.
 - **QA-3** After `source: repo` goes, does a level-0 story still carry `repo` (for `ofProject`)? Assumed yes. **ANSWERED no (A, 2026-12-21):** "level 0" means a legacy work item still in flight at the cutover, not a hand-run story. A hand-run story has no work-item record, no level and no store `repo`; its `.ctdd/stories` files and `state.json` stay, read by the orchestrator and by C.6 through `repo.file {repo, rev, path}`; `repo` survives only as an argument of `repo.file`. Under P-7 (a, not yet arbitrated) `repo_rows` still returns it as a `progress.list` row without `store` (ST-197 RG-197-30); under (b) it leaves the app and ST-211 loses nothing it depends on. ST-211 never requires such a row: it shows it when present (no level, no plan card, documents through `repo.file`).
+
+### Amendment 2026-12-21: A's answers on S-A2 (ST-216, PR #537)
+
+- **Session words (XR-13):** the server serves A's `lifecycle` and `observation` only; C's `working`, `waiting_peer`, `silent`, `exited`, `failed` are mapped in `work.ts` (F-07, WK-16), never served; any earlier assumption that the server serves them is deleted.
+- **Fields renamed:** `observation_unavailable_since` is `observation_since` (with `observation: unavailable`), `end_reason` is `ended_as`, `last_sign_secs` is `silent_secs` (kept); `fenced` is derived by A.
+- **`other_actions`:** always five, disabled ones with a closed reason, no client-made enablement; `stop_session` becomes `stop`. **Consequence for A-15:** `declare_lost` and `declare_ended` are served with `expects {id, confirm: true}`, so C's confirmation is driven by the served `expects` (WK-66); `abandon` stays open (QA-4). **Consequence for Talk and any disabled verb:** the reason words come from one closed table (WK-24 `REASON_WORDS`), an unknown reason reads `Not available`.
+- **Restart demo:** moved to A (ST-216 T-18); T-17 is a fixture walk-through, XS.
+- **Sizes:** PR 3 and PR 4 stay S each (the answers remove questions, not rules; WK-16, WK-24 reasons, WK-66 add about half a session of unit tests inside T-1/T-4 on the fixtures); T-17 S to XS; story stays M+, about 10.5 agent-sessions.
+
+### Questions for A (new)
+
+- **QA-4** Does S-A3 serve a confirmation (`confirm`) on the W verb `abandon`, as S-A2 does for `declare_lost` and `declare_ended`? Assumed no: C then relies on `needsConfirm` from the served `expects` only (WK-66).

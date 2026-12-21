@@ -39,7 +39,7 @@
   "plan": {
     "effort": "M+ (I-15); about 11 agent-sessions (PR 1 about 4, PR 2 about 4, PR 3 about 1, PR 4 about 2 plus the demonstration with the pilot); human estimate 2 to 3 days divided by 3; stop 5 measured on PR 1",
     "delivery": "Four PRs: 1 story/st-211-agents, 2 story/st-211-work-item (both wave 2, no engine unit needed), 3 story/st-211-wire-a2 (waits S-A2), 4 story/st-211-wire-a3 (waits S-A2, S-A3, never S-A6, and ST-210 PR 3). Local checks only: npm test, tsc, npm run build, npm run render. PR 1 starts after ST-210 PR 1 (clean.ts, FIXTURES map, zones-wide colour guard).",
-    "watch": "Wiring T-13..T-17 wait on S-A2 and S-A3 (critical path); field names of A's session row, view and verb descriptor are assumed until merged (stop 3 on any mismatch); T-10 moves untested pilot-write code (move-only diff, WK-55); route.ts, shell.tsx, App.tsx, rules.mjs shared with ST-210 (start after its PR 2); header budget at 390 (verbs in layer 1, Talk stays 32 px, A-14); fifteen arbitrations A-1..A-15 to the pilot with the plan batch"
+    "watch": "Wiring T-13..T-17 wait on S-A2 and S-A3 (critical path); A answered the session row and other_actions shapes 2026-12-21 (F-01, F-03, F-07), the S-A3 view stays assumed until merged (stop 3 on any mismatch); T-10 moves untested pilot-write code (move-only diff, WK-55); route.ts, shell.tsx, App.tsx, rules.mjs shared with ST-210 (start after its PR 2); header budget at 390 (verbs in layer 1, Talk stays 32 px, A-14); fifteen arbitrations A-1..A-15 to the pilot with the plan batch"
   },
   "tasks": {
     "T-1": {
@@ -129,7 +129,7 @@
     },
     "T-17": {
       "status": "todo",
-      "note": "WAITS S-A2 and S-A3: S4 restart demonstration with the pilot",
+      "note": "WAITS S-A2 and S-A3: S4 walk-through on fixtures with the pilot (real restart is A: ST-216 T-18)",
       "pr": 4
     }
   }
