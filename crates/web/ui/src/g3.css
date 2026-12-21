@@ -187,6 +187,7 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & article { margin-top: 46px; scroll-margin-top: 66px }
   & article:focus { outline: none }
   & article:focus-visible { outline: 2px solid var(--action); outline-offset: 14px; border-radius: 2px }
+  & .folio :is(a, button, summary) { scroll-margin: 66px 0 72px } /* clear the running head above and the footer below */
   & article::before { content: ''; display: block; width: 44px; height: 1px; margin-bottom: 18px; background: var(--brass) }
   & .decision-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 14px }
   & .decision-title .runhead { font-size: 14px; color: var(--text) }
@@ -535,3 +536,20 @@ html[data-theme=g3] [data-shell-col] > header nav[aria-label="Where you are"] > 
 html[data-theme=g3] [data-shell-col] > header nav[aria-label="Where you are"] > span::before { content: '/'; margin: 0 10px 0 2px; opacity: .45 }
 /* register words on vellum: one step closer to the ink than the secondary grey */
 html[data-theme=g3] [data-g3] .leaf .reg { color: color-mix(in srgb, var(--text) 35%, var(--text-secondary)) }
+
+/* the newcomer's legend: one line under the title, five sentences when opened */
+[data-g3] .legend { margin-top: 10px; font: 15px/1.5 var(--ui) }
+[data-g3] .legend > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--action); list-style: none }
+[data-g3] .legend > summary::-webkit-details-marker { display: none }
+[data-g3] .legend > summary::before { content: '?'; display: inline-grid; place-items: center; width: 18px; height: 18px; border: 1px solid currentColor; border-radius: 50%; font: 500 13px/1 var(--ui) }
+[data-g3] .legend ol { max-width: 68ch; margin: 10px 0 0; padding: 12px 18px 12px 34px; list-style: decimal; border-left: 2px solid var(--brass); background: color-mix(in srgb, var(--text) 4%, transparent) }
+[data-g3] .legend li { padding: 2px 0; color: var(--text) }
+[data-g3] .legend .pip { display: inline-block; margin: 0 3px; vertical-align: 1px; animation: none } /* an example, not an event; an animation inside closed <details> never settles its promise in Chrome */
+[data-g3] .legend .xw { display: inline-flex; align-items: center; gap: 3px; color: var(--error); font-weight: 500 }
+[data-g3] .legend kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); border-bottom-width: 2px; border-radius: 3px; font: 500 13px/1 var(--ui) }
+
+/* reader open: the footer keeps one line; the marks show the count, the words stay for screen readers */
+@container (max-width: 900px) {
+  [data-g3] .progress-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+  [data-g3] .dock .next { max-width: 250px }
+}

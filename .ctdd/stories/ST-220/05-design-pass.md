@@ -99,3 +99,22 @@ Found by the extended journey: if a key moved the focus while the reader was clo
 Not reproduced: two zero-size focusable DIVs (90 Tab presses in headless Chrome found none; likely scroll containers in the tester's Chrome, or an extension). Left to the engine: "1 untouched callers" comes from the analyzer's text. Deferred: a plain-words pass over internal names (inbox.list, plan.day.timeline, allowed_actions (B.3)).
 
 Reception. Unit tests (764) passed, and the reading journey passed. The journey gained four checks: j from the top, the decision named by the next step, check counting, and the phone next step. The j check failed under a mutation of the fix. The 32 render checks passed three times in a row; one earlier run had the known R-46 flake.
+
+## Twelfth pass · plain words
+
+The pilot approved the three proposals from the browser report.
+- Page titles follow the tabs: Needs you (it was Cockpit; R-49's PAGE_CASES title follows, by the pilot's decision) and Agents (it was Sessions). The queue card on Needs you reads "Waiting for you".
+- No action id or story id is shown on screen any more. `Unoffered` says what is missing and why: the local service is not answering when it is offline, does not offer this yet when it is online. `UNSERVED` replaces a dozen "Not available on this server: it lacks …" reasons. The ids stay in tooltips. NotYet keeps its "Made real by ST-…" in a tooltip. The verdict gate speaks of sources and sample data, not of allowed_actions (B.3).
+- For newcomers: every register word and every source role explains itself on hover (REGISTER_HINT, ROLE_HINT in reportWords.ts). A one-line "New here? How to read this page" under the title opens five sentences. It stays closed by default, so the decisions stay above the fold.
+
+## Thirteenth pass · the second browser report
+
+The second Claude-in-Chrome run confirmed the eleventh-pass fixes. Its two invisible tab stops came from the Proton Pass extension, not from Anvil. It tested a page loaded before the twelfth pass, so it still reported the old titles and internal names.
+- The focus a close gives back was hidden under the running head. Every link, button and summary on the page now has a 66 px top and 72 px bottom scroll margin, which clears the running head and the footer.
+- Escape after the last "Next source" lost the focus: the button had become "Every source opened". The close now falls back to the row shown, then to its decision.
+- The running head missed a decision after a fast jump: it was driven by intersection events, which can skip an article. It now reads the articles' positions on scroll. Below the last decision, it names "Accounting and file changes".
+- When the reader moves to a row out of view, the reading column centres it; a row already visible stays put.
+- With the reader open, the footer keeps one line. The opened counts become screen-reader text, and the marks show them.
+- A new page takes the focus on its title.
+
+The extended journey also hung for good. The newcomer legend's example mark carried the stamp animation, and inside a closed `<details>` Chrome reports that animation finished but never settles its promise. The example marks no longer animate, and the journey's animation wait is bounded at 2 s. Unit tests (764), the 32 render checks and the reading journey passed. The journey gained the Next-source fallback, the running head below the decisions and the page-title focus. The fallback check failed under a mutation.

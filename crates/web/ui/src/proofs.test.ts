@@ -39,12 +39,11 @@ test('subscribers hear every change and the snapshot moves', () => {
   assert.equal(n, 2)
 })
 
-test('the gate says how many proofs are open and what stays inert', () => {
-  assert.deepEqual(gate(1, 3), { opened: false, text: 'Open the evidence to enable Accept / Refuse: 1 of 3 proofs opened by you.' })
-  assert.equal(gate(3, 3).opened, true)
-  assert.match(gate(3, 3).text, /Evidence opened\. .*no allowed_actions/)
-  assert.match(gate(0, 1).text, /0 of 1 proof opened by you\./)
-  assert.deepEqual(gate(0, 0), { opened: true, text: 'No evidence is attached to this decision: there is nothing to open. Accept and Refuse stay inert, the fixture serves no allowed_actions.' })
+test('the gate says how many sources are open and what stays off', () => {
+  assert.deepEqual(gate(1, 3), { opened: false, text: 'Open every source to unlock Accept and Refuse: 1 of 3 opened.' })
+  assert.deepEqual(gate(3, 3), { opened: true, text: 'Every source opened. Accept and Refuse stay off: this is sample data, it cannot record a verdict.' })
+  assert.deepEqual(gate(2, 3).opened, false)
+  assert.deepEqual(gate(0, 0), { opened: true, text: 'No source is attached to this decision: there is nothing to open. Accept and Refuse stay off: this is sample data.' })
 })
 
 test('stepping moves one proof and stops at the ends', () => {

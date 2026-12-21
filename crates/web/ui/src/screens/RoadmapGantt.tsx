@@ -115,7 +115,7 @@ export function RoadmapGantt() {
   const [scope] = useScope()
   const fr = useRead(FORECAST, {}, can([FORECAST]).real)
   const er = useRead(LIST, {}, can([LIST]).real)
-  if (!can([FORECAST]).real) return <Unoffered action={FORECAST} />
+  if (!can([FORECAST]).real) return <Unoffered what="The milestone forecast is not available" action={FORECAST} />
   if (!fr || !er) return <Loading />
   if (!fr.ok) return <p role="status" className="text-attention">{fr.message}</p>
   const projects = pr.data?.projects ?? []

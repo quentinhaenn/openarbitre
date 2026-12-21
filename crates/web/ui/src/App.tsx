@@ -1,6 +1,6 @@
 // The shell composition: places, top bar, banners, status line, and the prompts that stand between a click and a pilot action.
 import { Bell, CheckCircle2, Fingerprint, ListChecks, NotebookPen, User, X, XCircle } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { hasSecret } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
 import { projectWaiting } from './counters.ts'
@@ -50,6 +50,12 @@ function Shell() {
   const [agent, setAgent] = useState<AgentAt>(null)
   useEffect(() => onOpenTerminal(() => setDock(true)), [])
   const [hidden, setHidden] = useState<string[]>([]) // banners hidden in this page; back after a reload
+  const firstPage = useRef(true)
+  useEffect(() => { // a new page takes the focus on its title, so keyboard and screen readers start there
+    if (firstPage.current) return void (firstPage.current = false)
+    const h = document.querySelector<HTMLElement>('main h1')
+    if (h) (h.tabIndex = -1, h.focus({ preventScroll: true }))
+  }, [r.page])
   const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
   const screen: ReactNode = {
     cockpit: <Cockpit />,

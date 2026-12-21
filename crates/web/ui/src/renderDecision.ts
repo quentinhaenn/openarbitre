@@ -46,7 +46,7 @@ export type Model = {
   verdicts: { id: VerdictId; label: string; consequence: string; enabled: false; reason: string }[]
 }
 
-const NO_ACTIONS = 'Read-only report. No allowed_actions were supplied.'
+const NO_ACTIONS = 'Sample data: a verdict cannot be recorded here.'
 const GKIND: Record<string, 'L' | 'T' | 'I' | 'P'> = { law: 'L', test: 'T', invariant: 'I', proof: 'P' }
 const IMPORTANCE = ['high', 'normal', 'low']
 

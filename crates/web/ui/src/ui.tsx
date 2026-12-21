@@ -74,8 +74,14 @@ export const PageHead = ({ title, kicker, sub, right }: { title: ReactNode; kick
   </header>
 )
 
-/** The honest line for a feature this server does not serve. */
-export const Unoffered = ({ action }: { action: string }) => <p data-unoffered className="text-soft">This server does not offer {action}.</p>
+/** Why a control is off when the local service lacks its action: plain words, the action id stays in a tooltip. */
+export const UNSERVED = 'Not available yet: the local service does not offer this.'
+
+/** The honest line for a part this service does not serve: what is missing and why, never an action id on screen. */
+export function Unoffered({ what, action, className }: { what: string; action: string; className?: string }) {
+  const { conn } = useStore()
+  return <p data-unoffered title={`Needs ${action}`} className={className ?? 'text-soft'}>{what}: {conn === 'down' ? 'the local service is not answering.' : 'the local service does not offer this yet.'}</p>
+}
 
 /** Sidebar count: red for critical, grey for the rest (levels.ts). Nothing when empty. */
 export function LevelCount({ critical, total }: { critical: number; total: number }) {
@@ -251,9 +257,7 @@ export function NotYet({ part, inline, children }: { part: GreyedId; inline?: bo
         {g.title}
         <Badge className="bg-track text-soft">Not implemented yet</Badge>
       </p>
-      <p className="mt-1 text-xs">
-        {g.what} Made real by {g.story}.
-      </p>
+      <p className="mt-1 text-xs" title={`Made real by ${g.story}`}>{g.what}</p>
       {children}
     </div>
   )

@@ -342,7 +342,7 @@ export function StoryPage({ id }: { id: string }) {
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const one = stories?.find((s) => s.story.toLowerCase() === id.toLowerCase())
   if (!catalogue || !stories) return <Loading />
-  if (!can([ACTION]).real) return <Unoffered action={ACTION} />
+  if (!can([ACTION]).real) return <Unoffered what="This story cannot be read" action={ACTION} />
   return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-[13px] text-action hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
 }
 

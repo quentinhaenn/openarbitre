@@ -70,7 +70,7 @@ export const ACTIONS = ['Accept this decision', 'Refuse this decision', 'Ask for
 export const LAYER_WORDS = ['Gist', 'Behaviour', 'Grounds', 'Source'] // R-53
 /** R-49 / R-50: every page, its place word, the click path from the shell (at most two clicks) and the title. */
 export const PAGE_CASES = [
-  { page: 'cockpit', hash: '#/cockpit', place: 'Needs you', path: ['Needs you'], title: 'Cockpit' },
+  { page: 'cockpit', hash: '#/cockpit', place: 'Needs you', path: ['Needs you'], title: 'Needs you' }, // pilot, 2026-12-21: titles follow the tabs
   { page: 'agenda', hash: '#/agenda', place: 'More', path: ['More', 'Agenda'], title: 'Agenda' },
   { page: 'review', hash: '#/review', place: 'Work', path: ['Work'], title: 'Review' },
   { page: 'roadmap', hash: '#/roadmap', place: 'Work', path: ['Work', 'Roadmap'], title: 'Roadmap & C-TDD' },

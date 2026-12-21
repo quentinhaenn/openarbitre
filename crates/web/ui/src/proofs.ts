@@ -21,11 +21,11 @@ export function createProofs() {
 
 export const proofs = createProofs()
 
-/** What the verdict controls say about the evidence; they stay inert either way (no allowed_actions). */
+/** What the verdict controls say about the sources; they stay off either way on sample data. */
 export function gate(open: number, total: number): { opened: boolean; text: string } {
-  if (total === 0) return { opened: true, text: 'No evidence is attached to this decision: there is nothing to open. Accept and Refuse stay inert, the fixture serves no allowed_actions.' }
-  if (open < total) return { opened: false, text: `Open the evidence to enable Accept / Refuse: ${open} of ${total} proof${total === 1 ? '' : 's'} opened by you.` }
-  return { opened: true, text: 'Evidence opened. Accept and Refuse are not wired: the fixture serves no allowed_actions (B.3).' }
+  if (total === 0) return { opened: true, text: 'No source is attached to this decision: there is nothing to open. Accept and Refuse stay off: this is sample data.' }
+  if (open < total) return { opened: false, text: `Open every source to unlock Accept and Refuse: ${open} of ${total} opened.` }
+  return { opened: true, text: 'Every source opened. Accept and Refuse stay off: this is sample data, it cannot record a verdict.' }
 }
 
 /** The key one proof away, clamped; the first key when `cur` is unknown. */

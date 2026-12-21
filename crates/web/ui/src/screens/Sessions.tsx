@@ -73,7 +73,7 @@ export function SessionsScreen() {
   return (
     <div className="space-y-5">
       <div className="flex items-end justify-between">
-        <PageHead title="Sessions" sub={runningLine(all)} />
+        <PageHead title="Agents" sub={runningLine(all)} />
         {pr.data && (
           <label className="flex items-center gap-1.5 text-[13px] text-soft">
             Project

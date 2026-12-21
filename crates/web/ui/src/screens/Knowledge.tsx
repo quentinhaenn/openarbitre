@@ -197,7 +197,7 @@ function QuestionsCard({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <Card>
       <CardHead title="Questions for you" sub="Decisions agents are waiting on. Answering writes a Decision." />
-      {!need.real && (need.moduleOff ? <ModuleOff module={need.moduleOff} className="px-4 py-3" /> : <p className="px-4 py-3 text-[13px] text-soft">This server does not offer knowledge questions.</p>)}
+      {!need.real && (need.moduleOff ? <ModuleOff module={need.moduleOff} className="px-4 py-3" /> : <Unoffered what="Questions are not available" action={QLIST} className="px-4 py-3 text-[13px] text-soft" />)}
       {need.real && r && !r.ok && <p className="px-4 py-3 text-[13px] text-error">{sentence(r.id, r.message)}</p>}
       {need.real && r?.ok && qs.length === 0 && <Empty icon={HelpCircle} title="No open question" sub="Nothing to decide." />}
       <ul>
@@ -291,7 +291,7 @@ export function Knowledge() {
       {projects?.ok && declared.length === 0 && <Empty icon={BookOpen} title="No project declared" sub="Project knowledge needs a declared project; environment-level nodes still work." />}
       <QuestionsCard onOpen={setSel} />
       <AddNode declared={declared} mode={mode} />
-      {!real ? <Unoffered action={SEARCH} /> : (
+      {!real ? <Unoffered what="Search is not available" action={SEARCH} /> : (
         <>
           <form className="flex flex-wrap items-center gap-3" onSubmit={(e) => { e.preventDefault(); setWords(q); setSel(null) }}>
             <select aria-label="Scope" value={modeKey(mode)} onChange={(e) => { setMode(modeOf(e.target.value)); setSel(null) }} className="h-10 rounded-lg border border-line-strong bg-surface px-2">

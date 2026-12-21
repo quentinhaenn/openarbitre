@@ -80,10 +80,10 @@ export function Cockpit() {
   const open_ = (n: NeedItem) => (n.kind === 'gesture' ? go({ page: 'cockpit', g: n.ref }) : go({ page: n.kind === 'kg_question' ? 'knowledge' : 'roadmap', g: n.kind === 'plan_review' ? n.ref : undefined }))
   return (
     <div className="space-y-6">
-      <PageHead title="Cockpit" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
+      <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6">
         <Card className="overflow-hidden self-start">
-          <CardHead title={`Needs you · ${queue.length}`} sub="Critical first, then requests, plan reviews and memory questions." />
+          <CardHead title={`Waiting for you · ${queue.length}`} sub="Critical first, then requests, plan reviews and memory questions." />
           <div className="divide-y divide-line border-t border-line">
             {!s.loaded && <Loading />}
             {queue.map((n) => (

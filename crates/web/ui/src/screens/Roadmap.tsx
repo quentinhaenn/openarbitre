@@ -26,7 +26,7 @@ function WhatsLeft() {
   const stories = useStories(projects.flatMap((p) => p.repos))
   const sr = useRead(SESSIONS, {}, can([SESSIONS]).real)
   const rows = sr?.ok ? list(sr.data, 'sessions') : []
-  if (!can([ACTION]).real) return <Unoffered action={ACTION} />
+  if (!can([ACTION]).real) return <Unoffered what="Stories cannot be read" action={ACTION} />
   if (!stories) return <Loading />
   const mine = stories.filter((s) => {
     const p = projects.find((x) => x.name === projectOf(s.repo, projects))
@@ -74,7 +74,7 @@ export function Roadmap() {
   const r = useRoute()
   const { catalogue, conn } = useStore()
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('left')
-  if (!catalogue && conn !== 'down') return <Loading /> // offline, the catalogue never comes: each part says what it lacks
+  if (!catalogue && conn !== 'down') return <Loading /> // offline the catalogue never comes: each part says what it lacks
   if (r.g) return <StoryPage id={r.g} />
   return (
     <div className="space-y-6">

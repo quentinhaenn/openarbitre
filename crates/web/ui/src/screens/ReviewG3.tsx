@@ -8,7 +8,7 @@ import { Rune } from '../marks.tsx'
 import { buildModel, type DecView, type EvView, type Model, type StmtView, type UnxView } from '../renderDecision.ts'
 import { gate, proofs, step } from '../proofs.ts'
 import { morph, morphTo } from '../morph.ts'
-import { mechanicalWords } from '../reportWords.ts'
+import { mechanicalWords, REGISTER_HINT, ROLE_HINT } from '../reportWords.ts'
 import { go, hashOf, useRoute } from '../route.ts'
 
 const short = (h: string) => h.slice(0, 8)
@@ -27,12 +27,20 @@ const inspect = (fx: string, dec: string, key: string, from?: HTMLElement) => {
 /** Closes the reader; focus goes back to what opened it, or to `then`. */
 const closeInspect = (then?: () => void) => {
   const o = opener
+  const t = proofs.target()
   opener = null
   const free = () => !document.activeElement || document.activeElement === document.body // a key pressed during the transition keeps its focus
-  morph(() => proofs.inspect(null), then ?? (() => { if (o?.isConnected && free()) (o.focus({ preventScroll: true }), o.scrollIntoView({ block: 'nearest' })) }))
+  // the opener may be gone (Next source turns into "Every source opened"): fall back to the row shown, then to its decision
+  const back = () => (o?.isConnected ? o : t && (document.querySelector<HTMLElement>(`.evb[data-key="${CSS.escape(t.key)}"]`) ?? document.getElementById(`dec-${t.dec}`)))
+  morph(() => proofs.inspect(null), then ?? (() => { const b = back(); if (b && free()) (b.focus({ preventScroll: true }), b.scrollIntoView({ block: 'nearest' })) }))
 }
 const focusDec = (id: string) => { const el = document.getElementById(`dec-${id}`); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
-const scrollNear = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' }) // the reading column follows the proof shown beside it
+/** The reading column follows the proof shown beside it: a row out of view comes to the middle, a visible one stays put. */
+const scrollNear = (el: HTMLElement | null) => {
+  const box = el?.closest('.fr')?.getBoundingClientRect()
+  const r = el?.getBoundingClientRect()
+  if (el && r && (r.top < Math.max(box?.top ?? 0, 0) + 64 || r.bottom > Math.min(box?.bottom ?? innerHeight, innerHeight) - 64)) el.scrollIntoView({ block: 'center' })
+}
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const SIGN = { add: '+', del: '−', ctx: ' ' }
 const scrolls = new Map<string, number>()
@@ -43,7 +51,7 @@ const LSTATE = { unknown: ['perthro', 'calm'], need: ['naudiz', 'need'], pass: [
 function Stmt({ s, label }: { s: StmtView; label?: string }) {
   return (
     <div className={`stmt ${s.register}`} data-register={s.register}>
-      <span className="reg"><Rune id={s.rune} />{label ?? s.word}</span>
+      <span className="reg" title={REGISTER_HINT[s.register]}><Rune id={s.rune} />{label ?? s.word}</span>
       <p className="t">{s.text}</p>
       {s.by && <span className="by">{s.by}</span>}
     </div>
@@ -109,15 +117,24 @@ function NextStep({ fx, ds, cur }: { fx: Fixture; ds: DecView[]; cur: string | n
     : <span className="next done"><Rune id="dagaz" />Every source opened</span>
 }
 
-/** The decision under the reading line, from where the articles sit in the viewport. */
+/** The decision under the reading line (35 % down the window), read from where the articles sit; 'past' below the last one. */
 function useCurrent(fx: Fixture, ids: string[]): string | null {
   const [cur, setCur] = useState<string | null>(null)
   useEffect(() => {
-    const els = ids.map((id) => document.getElementById(`dec-${id}`)).filter((e): e is HTMLElement => !!e)
-    if (!els.length) return
-    const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && setCur(e.target.id.slice(4))), { rootMargin: '-30% 0px -65% 0px' })
-    els.forEach((el) => io.observe(el))
-    return () => io.disconnect()
+    const pick = () => {
+      const line = innerHeight * 0.35
+      let c: string | null = null
+      for (const id of ids) if ((document.getElementById(`dec-${id}`)?.getBoundingClientRect().top ?? Infinity) <= line) c = id
+      const last = document.getElementById(`dec-${ids.at(-1)}`)
+      setCur(last && last.getBoundingClientRect().bottom < line ? 'past' : c)
+    }
+    let raf = 0
+    const on = () => (cancelAnimationFrame(raf), (raf = requestAnimationFrame(pick)))
+    const scrollers = [document.querySelector('[data-g3] .fr'), document.querySelector('main')]
+    scrollers.forEach((s) => s?.addEventListener('scroll', on, { passive: true }))
+    addEventListener('resize', on)
+    pick()
+    return () => (cancelAnimationFrame(raf), scrollers.forEach((s) => s?.removeEventListener('scroll', on)), removeEventListener('resize', on))
   }, [fx.id])
   return cur
 }
@@ -131,7 +148,7 @@ function Evidence({ fx, e, id, next }: { fx: Fixture; e: EvView; id: string; nex
   return (
     <li className={`ev ${e.role}${here ? ' here' : ''}${seen ? ' seen' : ''}`} ref={here ? scrollNear : undefined}>
       <button className="evb" data-key={e.key} aria-pressed={here} aria-controls="ins" onClick={(ev) => (here ? closeInspect() : inspect(fx.id, id, e.key, ev.currentTarget))}>
-        <span className="role">{e.role === 'contradicts' && <Rune id="cross" />}{e.roleWord}</span>
+        <span className="role" title={ROLE_HINT[e.role]}>{e.role === 'contradicts' && <Rune id="cross" />}{e.roleWord}</span>
         <span className="claim">{e.claim}</span>
         <span className="where"><span className="mono">{e.path}</span> l.{e.range.start}–{e.range.end} · {e.side === 'old' ? 'before' : 'after'}</span>
         <span className="state">{here ? 'shown' : seen ? <><Rune id="dagaz" />opened</> : <>open{next && <kbd title="Key o opens the next unopened source">o</kbd>}</>}</span>
@@ -177,7 +194,7 @@ function GuarRow({ fx, d, g, i }: { fx: Fixture; d: DecView; g: DecView['guarant
 function Arg({ role, s }: { role: string; s: StmtView }) {
   return (
     <div className={`arg stmt ${s.register}`} data-register={s.register}>
-      <dt>{role}<span className="reg"><Rune id={s.rune} />{s.word}</span></dt>
+      <dt>{role}<span className="reg" title={REGISTER_HINT[s.register]}><Rune id={s.rune} />{s.word}</span></dt>
       <dd><p className="t">{s.text}</p>{s.by && <span className="by">{s.by}</span>}</dd>
     </div>
   )
@@ -186,7 +203,7 @@ function Arg({ role, s }: { role: string; s: StmtView }) {
 function Side({ label, s, none }: { label: string; s: StmtView | null; none: string }) {
   return (
     <div className="side" data-register={s?.register}>
-      <div className="lbl">{label}{s && <span className="reg"><Rune id={s.rune} />{s.word}</span>}</div>
+      <div className="lbl">{label}{s && <span className="reg" title={REGISTER_HINT[s.register]}><Rune id={s.rune} />{s.word}</span>}</div>
       {s ? <p className="t">{s.text}</p> : <p className="hintl">{none}</p>}
     </div>
   )
@@ -211,7 +228,7 @@ function Decision({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
         {d.risks.map((r) => <Arg key={r.text} role="Risk" s={r} />)}
         {d.questions.length > 0 && (
           <div className="arg stmt unknown questions" data-register="unknown">
-            <dt>{d.questions.length === 1 ? 'Open question' : 'Open questions'}<span className="reg"><Rune id="perthro" />unknown</span></dt>
+            <dt>{d.questions.length === 1 ? 'Open question' : 'Open questions'}<span className="reg" title={REGISTER_HINT.unknown}><Rune id="perthro" />unknown</span></dt>
             <dd><ol>{d.questions.map((q, i) => <li key={i}>{q.text}</li>)}</ol></dd>
           </div>
         )}
@@ -323,7 +340,7 @@ function Leaf({ fx, m, cur }: { fx: Fixture; m: Model; cur: string | null }) {
                 </a>
                 {alert?.decision.id === d.id && (
                   <div className="alert">
-                    <p><span className="al"><Rune id="cross" />{alert.evidence.roleWord}</span>{alert.evidence.claim}</p>
+                    <p><span className="al" title={ROLE_HINT[alert.evidence.role]}><Rune id="cross" />{alert.evidence.roleWord}</span>{alert.evidence.claim}</p>
                     <button className="btn primary alert-inspect" aria-controls="ins" onClick={(ev) => inspect(fx.id, alert.decision.id, alert.evidence.key, ev.currentTarget)}>View source <span aria-hidden>→</span></button>
                     <span className="wh mono">{alert.where}</span>
                   </div>
@@ -411,11 +428,14 @@ function Folio({ fx }: { fx: Fixture }) {
   const cur = useCurrent(fx, ds.map((d) => d.id))
   const hero = useRef<HTMLElement>(null)
   const gone = useGone(hero, fx.id)
-  const d = ds.find((x) => x.id === cur) ?? ds[0]
+  const d = cur === 'past' ? null : ds.find((x) => x.id === cur) ?? ds[0]
   return (
     <>
     <div className="folio leaf">
       <button className="btn backb" onClick={() => go({ page: 'review' })}>Back to list</button>
+      {cur === 'past' && ds.length > 0 && (
+        <div className="runner" data-on={gone} inert={!gone}><span className="num">#{m.pr}</span><span className="runhead">Accounting and file changes</span></div>
+      )}
       {d && (
         <div className="runner" data-on={gone} inert={!gone}>
           <span className="num">#{m.pr}</span>
@@ -428,6 +448,18 @@ function Folio({ fx }: { fx: Fixture }) {
         <h1>Pull request <span>#{m.pr}</span></h1>
         <p className="stline"><span>{m.profile} profile</span><span>{m.statusWords}</span><span><span className="mono">{short(m.base)}</span> → <span className="mono">{short(m.head)}</span></span>{m.accounting && <span>{m.accounting.lines.cited} of {m.accounting.lines.total} lines cited</span>}</p>
         <Ledger m={m} />
+        {ds.length > 0 && (
+          <details className="legend">
+            <summary>New here? How to read this page</summary>
+            <ol>
+              <li>Each decision is one change the agent made. Read what changed (Before, After), why, and what could break.</li>
+              <li>Sources are the proof. Open each one: its mark <span className="pip" aria-hidden="true" /> turns <span className="pip seen" aria-hidden="true" /> once you have looked.</li>
+              <li>A red <span className="xw"><Rune id="cross" />contradicts</span> means a source disagrees with the decision. Look at it first.</li>
+              <li>When every source is open, you can judge: accept, refuse, or ask. Not on this sample data.</li>
+              <li><b>Next source</b>, at the bottom, always shows the next step. Keys: <kbd>j</kbd> <kbd>k</kbd> move between decisions, <kbd>o</kbd> opens the next source, <kbd>esc</kbd> goes back.</li>
+            </ol>
+          </details>
+        )}
       </header>
       <Leaf fx={fx} m={m} cur={cur} />
     </div>

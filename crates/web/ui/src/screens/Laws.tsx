@@ -150,7 +150,7 @@ export function Laws() {
   return (
     <div className="space-y-6">
       <PageHead title="Laws" sub="The laws of the repositories in scope, and whether they hold." />
-      {!can([STATUS]).real ? <Unoffered action={STATUS} /> : !pr.data ? <Loading /> : !repos.length ? <Empty title="No repository in this scope" /> : repos.map((r) => <RepoLaws key={r} repo={r} />)}
+      {!can([STATUS]).real ? <Unoffered what="Laws cannot be read" action={STATUS} /> : !pr.data ? <Loading /> : !repos.length ? <Empty title="No repository in this scope" /> : repos.map((r) => <RepoLaws key={r} repo={r} />)}
     </div>
   )
 }

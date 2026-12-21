@@ -59,7 +59,7 @@ export function Milestones() {
   const fc = fr?.ok ? toForecast(fr.data) : undefined
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const reviewable = new Set((stories ?? []).filter(canReview).map((x) => x.story.toLowerCase()))
-  if (!real) return <Unoffered action={LEFT} />
+  if (!real) return <Unoffered what="What is left cannot be read" action={LEFT} />
   if (!r) return <Loading />
   if (!r.ok) return <p role="status" className="text-attention">{r.message}</p>
   const left = toLeft(r.data)

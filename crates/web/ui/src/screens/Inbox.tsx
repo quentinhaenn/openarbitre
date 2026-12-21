@@ -11,7 +11,7 @@ import { toSession } from '../model.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useLastRead, useProjects, useRead, useStore } from '../store.tsx'
-import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, MoreMenu, PageHead } from '../ui.tsx'
+import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, MoreMenu, PageHead, Unoffered, UNSERVED } from '../ui.tsx'
 
 /** Runs a call, shows its outcome line, re-reads the store. */
 function useSay() {
@@ -245,7 +245,7 @@ export function Inbox() {
   const sessions = useRead('agents.session.list', {}, s.can(['agents.session.list']).real)
   const background = backgroundTasks(sessions?.ok ? list(sessions.data, 'sessions').flatMap((o) => toSession(o) ?? []) : [])
   const [handing, setHanding] = useState<Friction | null>(null)
-  const handWhy = !s.can([DRAFT]).real ? `Not available on this server: it lacks ${DRAFT}.` : needsWindow(s.presence?.open)
+  const handWhy = !s.can([DRAFT]).real ? UNSERVED : needsWindow(s.presence?.open)
   const [refining, setRefining] = useState<Friction | null>(null)
   const [proposing, setProposing] = useState<Friction | null>(null)
   const [group, setGroup] = useState<string[]>([])
@@ -286,7 +286,7 @@ export function Inbox() {
   const acceptable = (acceptAllInput(fresh).ids as string[]).length
   const canGesture = s.can(['inbox.accept', 'inbox.dismiss']).real
   const repo = reposOf(undefined, projects)[0]
-  const agentWhy = !s.can([TRIAGE_AGENT]).real ? `Not available on this server: it lacks ${TRIAGE_AGENT}.` : win ?? (repo ? null : 'No project is declared yet: declare one first.')
+  const agentWhy = !s.can([TRIAGE_AGENT]).real ? UNSERVED : win ?? (repo ? null : 'No project is declared yet: declare one first.')
   const startAgent = () => void say(s.run(TRIAGE_AGENT, { repo }), 'A triage agent started: its proposals appear on the rows.')
   const toggle = (id: string) => setSel((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]))
   useEffect(() => {
@@ -321,7 +321,7 @@ export function Inbox() {
           <Button v="primary" onClick={() => void say(post('anvil.module.enable', { module: 'inbox' }), 'Inbox enabled.')}>Enable the inbox</Button>
         </Card>
       )}
-      {!real && !canEnable && <p role="status" className="text-[13px] text-soft">The inbox needs a server that offers {NEEDS.join(', ')}.</p>}
+      {!real && !canEnable && <Unoffered what="The inbox is not available" action={NEEDS.join(', ')} />}
       {real && (
         <>
           <Card className="overflow-hidden">

@@ -11,7 +11,7 @@ import { useScope } from '../scope.ts'
 import { useSelection } from '../selection.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { scopeLabel } from '../projects.ts'
-import { Badge, Button, Card, cx } from '../ui.tsx'
+import { Badge, Button, Card, cx, UNSERVED } from '../ui.tsx'
 import { Bubble, useOrchestrators } from './Orchestrator.tsx'
 
 const CLOSED = 'Nothing was sent: the Touch ID window is closed.'
@@ -76,7 +76,7 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
   }
   const withOrch = new Set([...(byProject?.keys() ?? [])].filter((k) => k !== MY_AGENT))
   const mine = byProject?.get(MY_AGENT)
-  const startWhy = !can([START]).real ? `Not available on this server: it lacks ${START}.` : !repo ? 'No repository with an absolute path is declared.' : null
+  const startWhy = !can([START]).real ? UNSERVED : !repo ? 'No repository with an absolute path is declared.' : null
   const name = target.kind === 'my-agent' ? 'My agent' : target.kind === 'story' ? 'Agent' : 'Orchestrator'
   const who = target.kind === 'my-agent' ? 'my agent' : target.kind === 'story' ? 'the session' : undefined
 
@@ -200,7 +200,7 @@ function Cite({ entry }: { entry: string }) {
 function RelayCard({ id, relay, hasOrchestrator }: { id: string; relay: Relay; hasOrchestrator: boolean }) {
   const { can, presence, run } = useStore()
   const [err, setErr] = useState('')
-  const wait = !can([PASS]).real ? `Not available on this server: it lacks ${PASS}.` : !hasOrchestrator ? `No orchestrator for ${relay.project} to pass it to.` : needsWindow(presence?.open)
+  const wait = !can([PASS]).real ? UNSERVED : !hasOrchestrator ? `No orchestrator for ${relay.project} to pass it to.` : needsWindow(presence?.open)
   const words = relay.push ? relayWords(relay) : ''
   const pass = async () => {
     setErr('')
