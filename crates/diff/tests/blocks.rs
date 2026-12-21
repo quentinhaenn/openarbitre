@@ -993,3 +993,88 @@ fn st206_git_output_is_read_with_a_byte_cap() {
     assert_eq!(err, SegError::TooLarge);
     assert_eq!(err.id(), "comparison_too_large");
 }
+
+// ---- path encoding in occurrence and fragment ids (High 1; proposed, signature pending) -----------------
+
+/// One-line change of `path` (raw bytes, as `git diff` prints them with `core.quotepath=off`).
+fn one_line(path: &[u8]) -> Vec<u8> {
+    let mut d = Vec::new();
+    for (pre, rest) in [
+        (&b"diff --git a/"[..], &b" b/"[..]),
+        (&b"\n--- a/"[..], &b"\n+++ b/"[..]),
+    ] {
+        d.extend_from_slice(pre);
+        d.extend_from_slice(path);
+        d.extend_from_slice(rest);
+        d.extend_from_slice(path);
+    }
+    d.extend_from_slice(b"\n@@ -3 +3 @@\n-a\n+b\n");
+    d
+}
+
+fn cat(parts: &[Vec<u8>]) -> Vec<u8> {
+    parts.concat()
+}
+
+#[test]
+fn st206_ordinary_paths_keep_their_ids_literally() {
+    let b = segment(&cat(&[one_line(b"my file.rs"), one_line(b"d/\xc3\xa9.rs")])).unwrap();
+    assert_eq!(ids(&b), ["d/é.rs#1", "my file.rs#1"]);
+    assert_eq!(b[1].fragments[0].id, "my file.rs#1:old:3");
+    assert_eq!(b[1].fragments[1].id, "my file.rs#1:new:3");
+}
+
+#[test]
+fn st206_a_non_utf8_byte_is_written_percent_hex_uppercase_in_the_id_only() {
+    let b = segment(&one_line(b"a\xffz\xe2\x82.txt")).unwrap();
+    assert_eq!(b[0].occurrence, "a%FFz%E2%82.txt#1");
+    assert_eq!(b[0].fragments[0].id, "a%FFz%E2%82.txt#1:old:3");
+    assert_eq!(
+        b[0].path, "a\u{FFFD}z\u{FFFD}.txt",
+        "path stays a readable string"
+    );
+}
+
+#[test]
+fn st206_a_percent_is_escaped_so_the_encoding_is_injective() {
+    let b = segment(&cat(&[
+        one_line(b"%FF.txt"),
+        one_line(b"\xff.txt"),
+        one_line(b"50%.txt"),
+    ]))
+    .unwrap();
+    assert_eq!(ids(&b), ["%25FF.txt#1", "50%25.txt#1", "%FF.txt#1"]);
+}
+
+#[test]
+fn st206_a_real_replacement_char_stays_and_never_shares_a_counter_with_a_bad_byte() {
+    let real = "\u{FFFD}.txt".as_bytes().to_vec();
+    let b = segment(&cat(&[
+        one_line(&real),
+        one_line(b"\xfe.txt"),
+        one_line(b"\xff.txt"),
+    ]))
+    .unwrap();
+    assert_eq!(ids(&b), ["\u{FFFD}.txt#1", "%FE.txt#1", "%FF.txt#1"]);
+}
+
+#[test]
+fn st206_occurrences_of_one_raw_path_are_still_numbered_together() {
+    let mut d = one_line(b"\xff.txt");
+    d.extend_from_slice(b"@@ -9 +9 @@\n-c\n+d\n");
+    let b = segment(&d).unwrap();
+    assert_eq!(ids(&b), ["%FF.txt#1", "%FF.txt#2"]);
+}
+
+#[test]
+fn st206_encoded_fragment_ids_round_trip_through_parse_fragment_id() {
+    let b = segment(&one_line(b"a:b#c%\xff.txt")).unwrap();
+    for f in &b[0].fragments {
+        let (occ, side, line) = anvil_diff::model::parse_fragment_id(&f.id).unwrap();
+        assert_eq!(
+            (occ, side, line),
+            (b[0].occurrence.as_str(), f.side, f.line)
+        );
+    }
+    assert_eq!(b[0].occurrence, "a:b#c%25%FF.txt#1");
+}
