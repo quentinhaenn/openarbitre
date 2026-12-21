@@ -1,0 +1,171 @@
+{
+  "schema": 1,
+  "key": "54916a028e04b2d6b03ba660d8e92bc09a8321a976deedf3835d45bea5190169",
+  "repo": "example/synthetic",
+  "pr": 12,
+  "base": {
+    "requested_ref": "main",
+    "requested_oid": "ab1fe8c075bac13b9097f13d127863237fa79bab",
+    "resolved": "ab1fe8c075bac13b9097f13d127863237fa79bab"
+  },
+  "head": "c2ab71ab9f3e83a7e6d4f3de9d629106159eabf7",
+  "segmentation": "canon-2",
+  "contract": 1,
+  "analyzers": [
+    {
+      "name": "files",
+      "version": "1"
+    },
+    {
+      "name": "impact",
+      "version": "1"
+    },
+    {
+      "name": "laws",
+      "version": "1"
+    },
+    {
+      "name": "rules",
+      "version": "1"
+    },
+    {
+      "name": "structural",
+      "version": "1"
+    },
+    {
+      "name": "tests",
+      "version": "1"
+    }
+  ],
+  "comparison": "929795405e8981714507f866e0852084a64e117a3610b792ac4d5f52c8049c28",
+  "context_revision": "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c",
+  "profile": "deterministic",
+  "status": "complete",
+  "decisions": [
+    {
+      "id": "d-limit",
+      "category": "test",
+      "importance": "high",
+      "before": {
+        "text": "The batch limit is inclusive: n <= 6.",
+        "basis": "observed",
+        "support": [
+          {
+            "kind": "observed",
+            "scope": "code text"
+          }
+        ]
+      },
+      "after": {
+        "text": "The batch limit is exclusive: n < 6.",
+        "basis": "observed",
+        "support": [
+          {
+            "kind": "observed",
+            "scope": "code text"
+          }
+        ]
+      },
+      "rationale": "unknown",
+      "alternatives": [],
+      "risks": [],
+      "questions": [],
+      "symbols": [],
+      "fragments": [
+        "src/limit.rs#1:old:10",
+        "src/limit.rs#1:new:10"
+      ],
+      "observations": [],
+      "evidence": [
+        {
+          "kind": "changed",
+          "ref": {
+            "type": "git_blob",
+            "id": "src/limit.rs",
+            "revision": "ab1fe8c075bac13b9097f13d127863237fa79bab"
+          },
+          "path": "src/limit.rs",
+          "side": "old",
+          "range": {
+            "start": 10,
+            "end": 10
+          },
+          "role": "supports",
+          "claim": "before",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            }
+          ]
+        },
+        {
+          "kind": "changed",
+          "ref": {
+            "type": "git_blob",
+            "id": "src/limit.rs",
+            "revision": "c2ab71ab9f3e83a7e6d4f3de9d629106159eabf7"
+          },
+          "path": "src/limit.rs",
+          "side": "new",
+          "range": {
+            "start": 10,
+            "end": 10
+          },
+          "role": "supports",
+          "claim": "after",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            }
+          ]
+        }
+      ],
+      "guarantees": [],
+      "impact": {
+        "callers": [],
+        "tests": []
+      },
+      "review": {
+        "state": "stale"
+      }
+    }
+  ],
+  "attributions": {
+    "fragments": {
+      "src/limit.rs#1:old:10": [
+        "d-limit"
+      ],
+      "src/limit.rs#1:new:10": [
+        "d-limit"
+      ]
+    },
+    "observations": {}
+  },
+  "block_states": {
+    "src/limit.rs#1": "explained"
+  },
+  "residuals": {
+    "fragments": {
+      "total": 2,
+      "cited": 2,
+      "mechanical": 0,
+      "uncited": 0
+    },
+    "blocks": {
+      "explained": 1,
+      "partial": 0,
+      "unexplained": 0,
+      "mechanical": 0
+    }
+  },
+  "unaddressed": [],
+  "withdrawn": [],
+  "limits": [
+    {
+      "code": "review_fields_unavailable",
+      "text": "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed"
+    }
+  ]
+}

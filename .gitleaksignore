@@ -1,0 +1,9 @@
+crates/diff/tests/fixtures/report/comparison-ex6.json:generic-api-key:2
+crates/diff/tests/fixtures/report/ex4-unavailable-too-large.json:generic-api-key:3
+crates/diff/tests/fixtures/report/ex5b-withdrawn.json:generic-api-key:3
+crates/diff/tests/fixtures/report/ex5a-stale.json:generic-api-key:3
+crates/diff/tests/fixtures/report/ex2-deterministic-complete.json:generic-api-key:3
+crates/diff/tests/fixtures/report/ex6-two-decisions-one-block.json:generic-api-key:3
+crates/diff/tests/fixtures/report/ex3-partial-offline.json:generic-api-key:3
+crates/diff/tests/fixtures/report/comparison-f476.json:generic-api-key:2
+crates/diff/tests/fixtures/report/ex1-enriched-complete.json:generic-api-key:3

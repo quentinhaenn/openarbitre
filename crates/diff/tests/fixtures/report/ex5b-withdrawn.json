@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "key": "0095aba1df4b2ddfa87ac59d93b92033a30e061bb861dd517416ad90232163c7",
+  "repo": "example/synthetic",
+  "pr": 12,
+  "base": {
+    "requested_ref": "main",
+    "requested_oid": "ab1fe8c075bac13b9097f13d127863237fa79bab",
+    "resolved": "ab1fe8c075bac13b9097f13d127863237fa79bab"
+  },
+  "head": "0cadb6bf824872646ab7244627c9050f575ce522",
+  "segmentation": "canon-2",
+  "contract": 1,
+  "analyzers": [
+    {
+      "name": "files",
+      "version": "1"
+    },
+    {
+      "name": "impact",
+      "version": "1"
+    },
+    {
+      "name": "laws",
+      "version": "1"
+    },
+    {
+      "name": "rules",
+      "version": "1"
+    },
+    {
+      "name": "structural",
+      "version": "1"
+    },
+    {
+      "name": "tests",
+      "version": "1"
+    }
+  ],
+  "comparison": "473b2829dd37fb70c35d8ba4ff756bd4231ae0e1a316539414a7a3c790cd6d35",
+  "context_revision": "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c",
+  "profile": "deterministic",
+  "status": "complete",
+  "decisions": [],
+  "attributions": {
+    "fragments": {},
+    "observations": {}
+  },
+  "block_states": {},
+  "residuals": {
+    "fragments": {
+      "total": 0,
+      "cited": 0,
+      "mechanical": 0,
+      "uncited": 0
+    },
+    "blocks": {
+      "explained": 0,
+      "partial": 0,
+      "unexplained": 0,
+      "mechanical": 0
+    }
+  },
+  "unaddressed": [],
+  "withdrawn": [
+    {
+      "id": "d-limit",
+      "last_state": "stale",
+      "reason": "change_removed",
+      "successors": [],
+      "outstanding_rejection": {
+        "review": "rejected",
+        "actor": "pilot",
+        "at": "2026-12-14T10:00:00Z",
+        "reason": "loses boundary coverage"
+      }
+    }
+  ],
+  "limits": [
+    {
+      "code": "review_fields_unavailable",
+      "text": "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed"
+    }
+  ]
+}

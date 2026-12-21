@@ -82,8 +82,7 @@ pub struct Observation {
     pub kind: String,
     pub fragments: Vec<String>,
     pub text: String,
-    /// Typed in PR 3b (evidence verification); opaque here.
-    pub evidence: Vec<Value>,
+    pub evidence: Vec<Evidence>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -185,6 +184,11 @@ impl Block {
 }
 
 impl Comparison {
+    /// Strict: an unknown key, a wrong type or a missing required key is `Err` (RG-26).
+    pub fn from_value(_v: &Value) -> Result<Self, String> {
+        unimplemented!("ST-206 T-7")
+    }
+
     pub fn to_value(&self) -> Value {
         let analyzers = self.analyzers.iter().map(|a| {
             let limits = a
@@ -215,7 +219,10 @@ impl Comparison {
                     Value::List(o.fragments.iter().map(|f| s(f)).collect()),
                 ),
                 ("text", s(&o.text)),
-                ("evidence", Value::List(o.evidence.clone())),
+                (
+                    "evidence",
+                    Value::List(o.evidence.iter().map(Evidence::to_value).collect()),
+                ),
             ])
         });
         obj([
@@ -236,5 +243,195 @@ impl Comparison {
             ),
             ("observations", Value::List(observations.collect())),
         ])
+    }
+}
+
+/// Report-level limit code of the review fields that do not exist until B.3 (P-5 condition).
+pub const REVIEW_UNAVAILABLE_CODE: &str = "review_fields_unavailable";
+/// Its text; the fields are those of `docs/contract/ST-206.md`, "Review fields unavailable until B.3".
+pub const REVIEW_UNAVAILABLE_TEXT: &str = "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed";
+
+/// `{type, id, revision}`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ref {
+    pub ty: String,
+    pub id: String,
+    pub revision: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Qualification {
+    pub kind: String,
+    pub scope: String,
+    pub reference: Option<Ref>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evidence {
+    pub kind: String,
+    pub reference: Ref,
+    pub path: Option<String>,
+    pub side: Option<Side>,
+    pub range: Option<Range>,
+    pub symbol: Option<String>,
+    pub role: String,
+    pub claim: String,
+    pub support: Vec<Qualification>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stmt {
+    pub text: String,
+    pub basis: String,
+    /// B.2/B.3 field, opaque here.
+    pub source: Option<Value>,
+    pub support: Vec<Qualification>,
+}
+
+/// `"unknown"` or a statement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Rationale {
+    Unknown,
+    Stmt(Stmt),
+}
+
+/// `state` is typed; every other key (B.3, unavailable until then) is opaque.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Review {
+    pub state: String,
+    pub rest: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Impact {
+    pub callers: Vec<String>,
+    pub tests: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Decision {
+    pub id: String,
+    /// B.3, optional until then.
+    pub evidence_revision: Option<String>,
+    /// B.3, optional until then.
+    pub review_revision: Option<String>,
+    pub category: String,
+    pub importance: String,
+    pub before: Stmt,
+    pub after: Stmt,
+    pub rationale: Rationale,
+    pub alternatives: Vec<Value>,
+    pub risks: Vec<Stmt>,
+    pub questions: Vec<String>,
+    pub symbols: Vec<String>,
+    pub users: Option<Value>,
+    pub fragments: Vec<String>,
+    pub observations: Vec<String>,
+    pub evidence: Vec<Evidence>,
+    /// B.2/B.3 type, opaque here.
+    pub guarantees: Vec<Value>,
+    pub impact: Impact,
+    pub review: Review,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FragmentCounts {
+    pub total: u32,
+    pub cited: u32,
+    pub mechanical: u32,
+    pub uncited: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BlockCounts {
+    pub explained: u32,
+    pub partial: u32,
+    pub unexplained: u32,
+    pub mechanical: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Residuals {
+    pub fragments: FragmentCounts,
+    pub blocks: BlockCounts,
+}
+
+/// `requested_ref` lives here and nowhere else (RG-57).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportBase {
+    pub requested_ref: String,
+    pub requested_oid: String,
+    pub resolved: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnalyzerPin {
+    pub name: String,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReportLimit {
+    pub analyzer: Option<String>,
+    pub code: String,
+    pub text: String,
+}
+
+/// Decision ids per fragment id and per observation id.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Attributions {
+    pub fragments: BTreeMap<String, Vec<String>>,
+    pub observations: BTreeMap<String, Vec<String>>,
+}
+
+/// One PR context over one comparison (report contract v1, amended by P-5).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Report {
+    pub schema: u32,
+    pub key: String,
+    pub repo: String,
+    pub pr: u32,
+    pub base: ReportBase,
+    pub head: String,
+    pub segmentation: String,
+    pub contract: u32,
+    pub analyzers: Vec<AnalyzerPin>,
+    pub comparison: String,
+    pub context_revision: String,
+    pub profile: String,
+    pub status: String,
+    pub reason: Option<String>,
+    /// B.2 field, opaque here.
+    pub interpretation: Option<Value>,
+    /// Absent when `unavailable`.
+    pub decisions: Option<Vec<Decision>>,
+    pub attributions: Attributions,
+    pub block_states: BTreeMap<String, String>,
+    /// Absent when `unavailable`.
+    pub residuals: Option<Residuals>,
+    pub unaddressed: Vec<String>,
+    /// B.3 type, opaque here; always `[]` from the engine.
+    pub withdrawn: Vec<Value>,
+    pub limits: Vec<ReportLimit>,
+}
+
+impl Evidence {
+    pub fn from_value(_v: &Value) -> Result<Self, String> {
+        unimplemented!("ST-206 T-7")
+    }
+
+    pub fn to_value(&self) -> Value {
+        unimplemented!("ST-206 T-7")
+    }
+}
+
+impl Report {
+    /// Strict: an unknown key, a wrong type or a missing required key is `Err`; optional keys are absent, never null.
+    pub fn from_value(_v: &Value) -> Result<Self, String> {
+        unimplemented!("ST-206 T-7")
+    }
+
+    pub fn to_value(&self) -> Value {
+        unimplemented!("ST-206 T-7")
     }
 }

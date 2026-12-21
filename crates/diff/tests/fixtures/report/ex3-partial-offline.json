@@ -1,0 +1,180 @@
+{
+  "schema": 1,
+  "key": "962c838bb6bb080956540e99c3060c14a9fc00b1714dd678f25fc5ec0c91a5f3",
+  "repo": "quentinhaenn/openarbitre",
+  "pr": 477,
+  "base": {
+    "requested_ref": "main",
+    "requested_oid": "87f4fefef4d40fc95d3ce39610c9751837784e3d",
+    "resolved": "87f4fefef4d40fc95d3ce39610c9751837784e3d"
+  },
+  "head": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325",
+  "segmentation": "canon-2",
+  "contract": 1,
+  "analyzers": [
+    {
+      "name": "files",
+      "version": "1"
+    },
+    {
+      "name": "impact",
+      "version": "1"
+    },
+    {
+      "name": "laws",
+      "version": "1"
+    },
+    {
+      "name": "rules",
+      "version": "1"
+    },
+    {
+      "name": "structural",
+      "version": "1"
+    },
+    {
+      "name": "tests",
+      "version": "1"
+    }
+  ],
+  "comparison": "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b",
+  "context_revision": "ea3cc398529dbbf1c03a2477b3c4a21a676eba80011ffc417e78b2771d9dc3ee",
+  "profile": "enriched",
+  "status": "partial",
+  "reason": "interpret_failed",
+  "decisions": [
+    {
+      "id": "d-config-.config/nextest.toml",
+      "category": "operational",
+      "importance": "normal",
+      "before": {
+        "text": "",
+        "basis": "observed",
+        "support": []
+      },
+      "after": {
+        "text": "Configuration .config/nextest.toml added.",
+        "basis": "observed",
+        "support": [
+          {
+            "kind": "observed",
+            "scope": "analyzer structural"
+          }
+        ]
+      },
+      "rationale": "unknown",
+      "alternatives": [],
+      "risks": [],
+      "questions": [],
+      "symbols": [],
+      "fragments": [
+        ".config/nextest.toml#1:new:1",
+        ".config/nextest.toml#1:new:2",
+        ".config/nextest.toml#1:new:3",
+        ".config/nextest.toml#1:new:4",
+        ".config/nextest.toml#1:new:5",
+        ".config/nextest.toml#1:new:6"
+      ],
+      "observations": [
+        "o-config-.config/nextest.toml"
+      ],
+      "evidence": [
+        {
+          "kind": "changed",
+          "ref": {
+            "type": "git_blob",
+            "id": ".config/nextest.toml",
+            "revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325"
+          },
+          "path": ".config/nextest.toml",
+          "side": "new",
+          "range": {
+            "start": 1,
+            "end": 6
+          },
+          "role": "supports",
+          "claim": "after",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            }
+          ]
+        }
+      ],
+      "guarantees": [],
+      "impact": {
+        "callers": [],
+        "tests": []
+      },
+      "review": {
+        "state": "to_review"
+      }
+    }
+  ],
+  "attributions": {
+    "fragments": {
+      ".config/nextest.toml#1:new:1": [
+        "d-config-.config/nextest.toml"
+      ],
+      ".config/nextest.toml#1:new:2": [
+        "d-config-.config/nextest.toml"
+      ],
+      ".config/nextest.toml#1:new:3": [
+        "d-config-.config/nextest.toml"
+      ],
+      ".config/nextest.toml#1:new:4": [
+        "d-config-.config/nextest.toml"
+      ],
+      ".config/nextest.toml#1:new:5": [
+        "d-config-.config/nextest.toml"
+      ],
+      ".config/nextest.toml#1:new:6": [
+        "d-config-.config/nextest.toml"
+      ]
+    },
+    "observations": {
+      "o-config-.config/nextest.toml": [
+        "d-config-.config/nextest.toml"
+      ]
+    }
+  },
+  "block_states": {
+    ".config/nextest.toml#1": "explained",
+    "AGENTS.md#1": "unexplained",
+    "AGENTS.md#2": "unexplained",
+    "Makefile#1": "unexplained",
+    "Makefile#2": "unexplained",
+    "crates/cli/tests/conformance.rs#1": "unexplained",
+    "crates/cli/tests/support/conformance.rs#1": "unexplained",
+    "crates/cli/tests/support/conformance.rs#2": "unexplained"
+  },
+  "residuals": {
+    "fragments": {
+      "total": 39,
+      "cited": 6,
+      "mechanical": 0,
+      "uncited": 33
+    },
+    "blocks": {
+      "explained": 1,
+      "partial": 0,
+      "unexplained": 7,
+      "mechanical": 0
+    }
+  },
+  "unaddressed": [
+    "o-rule-removed-RG-ST04-5.2"
+  ],
+  "withdrawn": [],
+  "limits": [
+    {
+      "code": "interpret_failed",
+      "text": "interpret: failed (offline)"
+    },
+    {
+      "code": "review_fields_unavailable",
+      "text": "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed"
+    }
+  ]
+}
