@@ -14,7 +14,7 @@ import { go, href, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useStore } from '../store.tsx'
 import { clock, toTimeline } from '../timeline.ts'
-import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem, PageHead, CardLabel } from '../ui.tsx'
 import { Panel } from './Panel.tsx'
 import { useStories } from './Story.tsx'
 
@@ -80,10 +80,7 @@ export function Cockpit() {
   const open_ = (n: NeedItem) => (n.kind === 'gesture' ? go({ page: 'cockpit', g: n.ref }) : go({ page: n.kind === 'kg_question' ? 'knowledge' : 'roadmap', g: n.kind === 'plan_review' ? n.ref : undefined }))
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-medium tracking-tight">Cockpit</h1>
-        <p className="text-soft">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-      </div>
+      <PageHead title="Cockpit" sub={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-6">
         <Card className="overflow-hidden self-start">
           <CardHead title={`Needs you · ${queue.length}`} sub="Critical first, then requests, plan reviews and memory questions." />
@@ -105,23 +102,23 @@ export function Cockpit() {
         </Card>
         <div className="space-y-4">
           <Card className="px-4 py-3.5">
-            <p className="text-xs font-medium text-soft">Pull requests</p>
+            <CardLabel>Pull requests</CardLabel>
             <p className="mt-1 text-[28px] leading-none font-medium tracking-tight tabular-nums"><a className="hover:underline" href={href({ page: 'review' })}>{kpi.reviewOpen}</a></p>
             <p className="mt-2 text-xs text-soft">open non-draft, mine included · {kpi.reviewDrafts} drafts</p>
             <p className="mt-1 text-xs text-soft"><span className={cx('font-medium tabular-nums', kpi.reviewWaiting > 0 && 'text-ink')}>{kpi.reviewWaiting}</span> waiting for your review</p>
           </Card>
           {agentsReal && (
             <Card className="px-4 py-3.5">
-              <p className="text-xs font-medium text-soft">Agents</p>
+              <CardLabel>Agents</CardLabel>
               <p className="mt-1 text-[13px]"><a className="hover:underline" href={href({ page: 'agents' })}><span className="font-medium tabular-nums">{running ?? '–'}</span> working</a></p>
             </Card>
           )}
           <Card className="space-y-1 px-4 py-3.5">
-            <p className="text-xs font-medium text-soft">Today's capacity</p>
+            <CardLabel>Today's capacity</CardLabel>
             {ENVS.filter((e) => scope.env === 'all' || scope.env === e).map((e) => <Capacity key={e} env={e} date={date} />)}
           </Card>
           <Card className="px-4 py-3.5">
-            <p className="text-xs font-medium text-soft">Next 3 slots</p>
+            <CardLabel>Next 3 slots</CardLabel>
             {slots.length === 0 ? <p className="mt-1 text-xs text-soft">{slotsEmpty(t ? t.agenda : null)}</p> : (
               <ul className="mt-1 space-y-1 text-[13px]">
                 {slots.map((x) => <li key={`${x.from}-${x.title}`} className="flex gap-2"><span className="w-24 tabular-nums text-soft">{clock(x.from)}–{clock(x.to)}</span><span className="truncate">{x.title || 'Event'}</span></li>)}

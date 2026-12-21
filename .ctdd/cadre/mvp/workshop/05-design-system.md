@@ -212,3 +212,27 @@ No dependency is approved by this framing. Each adoption below is a **foundation
 | Existing: React 19, Tailwind 4, Lucide, xterm | — | — | — | — | Keep |
 
 Not verified, and to settle in a spike before C4: real tree-shaken sizes in a Vite build, CodeMirror screen-reader behaviour on long files with VoiceOver, and the CSP compatibility of everything we load (the UI sets a CSP for xterm styles, see `xtermCsp.ts`).
+
+## Amendments of 2026-12-21 (ST-220, granted by the pilot)
+
+These amendments supersede the lines of direction G they name. The review pass that led to them is recorded in `.ctdd/stories/ST-220/05-design-pass.md`.
+
+- **C-AR-19 · Textures are visible by default in G3.** This supersedes "no texture by default". Vellum carries grain, fibre and mottle, iron is brushed, and every texture is SVG noise as a data URI. `html[data-orn="0"]` lays every surface flat; no Settings control sets it yet. Text over a texture is held at 4.5:1 by sampling the rendered page (C-AR-17). The lamp lights the reading column more brightly than the margins, so the texture stays at full strength where no text sits. `render/reading.mjs` hides the text, samples the darkest 3×3 area of the vellum at 1440 and 390, and fails below 4.5:1 for the five inks (text, secondary, action, error, success). The paint cost of the textures (C-AR-14) has not been measured on the Mac yet.
+- **C-AR-20 · The review's vellum is a full page, with the seam on its iron edges.** This supersedes the 860 px leaf for the review. The vellum fills the column between the iron list and the reader, the reading measure is 880 px, and the page darkens toward the iron. The seam is a 1 px bronze rule with rivets on the page's top and left edges. The lamp's pool is fixed to the viewport, so the page scrolls under it.
+
+**The G3 system in code** (`crates/web/ui/src/g3.css`, first section; React primitives in `ui.tsx`):
+
+- **Material tokens:** `--tx-grain`, `--tx-fibre` and `--tx-mottle` for vellum; `--tx-iron` and `--tx-brush` for iron; `--rivet` and `--metal` for brass; `--iron-plate` and `--iron-rail` for surfaces.
+- **Primitives:** `Card` (`data-card`) is an iron plate. `CardHead` and `CardLabel` (`data-card-label`) set a Cinzel running head. `PageHead` (`data-page-head`) sets an Alegreya title over a gold Cinzel running head. Primary buttons are ink plates. The lintel is blued, brushed iron with a brass seam, and its brand is struck metal.
+- **Patterns, from the review, ready for a second user:**
+  - a running head that follows the item being read;
+  - lozenge proof marks, hollow until struck;
+  - one next step, in blue because it is clickable, always in the same place;
+  - key hints, hidden on touch screens.
+- **Motion:**
+  - `morph.ts` runs view transitions for panels that change layout. It is never used for navigation between places, because R-49 clicks twice in a row.
+  - Cited lines arrive hot, in gold, and cool to brass.
+  - A struck mark lands like a stamp.
+  - Every motion lasts at most 600 ms (R-42), with the guards for reduced motion and `no-anim`.
+
+Two G3 values from the review pass broke the frozen palette and were withdrawn before this amendment. The next step was gold, and gold is never a button. The cited lines' heat was an ember orange, a colour outside the palette.

@@ -5,6 +5,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
+import { darkest, decodePng, luminance, ratio } from './contrast.mjs'
 
 const started = {}
 const dir = mkdtempSync(join(tmpdir(), 'anvil-reading-'))
@@ -115,6 +116,17 @@ try {
   await p.press('k')
   await wait(() => document.activeElement === document.querySelectorAll('article')[0], 'k moves back')
   await wait(() => document.querySelector('.runner[data-on="true"]') && document.querySelector('.progress.cur .progress-link')?.textContent.startsWith('Decision 1'), 'running head and footer follow the decision read')
+  // C-AR-17: the vellum's inks keep 4.5:1 over its texture, sampled with the text hidden
+  const INKS = { text: [26, 34, 42], secondary: [82, 76, 69], action: [36, 71, 108], error: [168, 18, 27], success: [44, 100, 16] }
+  for (const [w, h, box] of [[1440, 900, { x0: 424, x1: 1290, y0: 90, y1: 800 }], [390, 844, { x0: 24, x1: 366, y0: 140, y1: 740 }]]) {
+    await p.setViewport(w, h)
+    await p.goto('#/review?sel=f476')
+    await wait(() => !!document.querySelector('.folio'), 'vellum')
+    await settle()
+    await p.evaluate(() => document.querySelectorAll('[data-g3] .folio *').forEach((e) => { e.style.visibility = 'hidden' }))
+    const ground = darkest(decodePng(await p.screenshot()), box)
+    for (const [ink, rgb] of Object.entries(INKS)) assert.ok(ratio(luminance(rgb), ground) >= 4.5, `${ink} at ${w}: ${ratio(luminance(rgb), ground).toFixed(2)}:1 over the darkest vellum`)
+  }
   await p.emulateMedia({ 'prefers-reduced-motion': 'reduce' })
   await p.goto('#/review?sel=f476')
   await wait(() => !!document.querySelector('.alert-inspect'), 'reduced motion fixture')

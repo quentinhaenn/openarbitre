@@ -44,19 +44,30 @@ export const Emblem = ({ className }: { className: string }) => <img src="/anvil
 
 /** Hairline only: frames own the full edge (palette.md, C-AR-1). */
 export const Card = ({ className, children, ...p }: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) => (
-  <div {...p} className={cx('rounded-xl border border-rule bg-surface', className)}>
+  <div {...p} data-card className={cx('rounded-xl border border-rule bg-surface', className)}>
     {children}
   </div>
 )
 
 export const CardHead = ({ title, sub, right }: { title: ReactNode; sub?: ReactNode; right?: ReactNode }) => (
-  <div className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-2">
+  <div data-card-head className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-2">
     <div>
       <h2 className="text-sm font-medium text-ink">{title}</h2>
       {sub && <p className="text-xs text-soft">{sub}</p>}
     </div>
     {right}
   </div>
+)
+
+/** The title of a small card that has no CardHead. */
+export const CardLabel = ({ children }: { children: ReactNode }) => <p data-card-label className="text-xs font-medium text-soft">{children}</p>
+
+/** A page's title and its one line of context; G3 sets it on the lit ground (g3.css). */
+export const PageHead = ({ title, sub }: { title: ReactNode; sub?: ReactNode }) => (
+  <header data-page-head>
+    <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
+    {sub && <p className="text-soft">{sub}</p>}
+  </header>
 )
 
 /** Sidebar count: red for critical, grey for the rest (levels.ts). Nothing when empty. */
