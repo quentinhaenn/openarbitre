@@ -184,3 +184,27 @@ fn st206_impact_is_empty_when_no_rust_file_changed_or_a_symbol_has_no_dependents
     assert_eq!(ids(&c), Vec::<&str>::new());
     assert_eq!(c.analyzers[0].status, anvil_diff::model::Status::Ok);
 }
+
+#[test]
+fn st206_impact_and_structural_read_the_trees_the_diff_was_built_on_not_a_replaced_commit() {
+    use anvil_diff::analyzers::structural::Structural;
+    let d = repo("replace-commit");
+    let base = commit_owned(&d, &project("1", ""));
+    let mut p = project("0", "");
+    p.push((
+        ".config/nextest.toml",
+        Some(b"[profile.default]\nretries = 1\n".to_vec()),
+    ));
+    let head = commit_owned(&d, &p);
+    // The head commit is replaced by the base commit: a tree read that honours it sees no change.
+    analyzers_support::git(&d, &["replace", &head, &base]);
+    let c = compare(&d, &base, &head, &[&Impact, &Structural]);
+    assert_eq!(
+        ids(&c),
+        [
+            "o-callers-src/core.rs::can_share",
+            "o-config-.config/nextest.toml",
+            "o-tests-src/core.rs::can_share",
+        ]
+    );
+}

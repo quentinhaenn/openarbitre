@@ -30,7 +30,12 @@ struct Entry {
 
 /// The entries `git ls-tree -z` prints.
 fn tree_entries(root: &Path, args: &[&str]) -> Result<Vec<Entry>, String> {
-    let out = text(run(root, args)?);
+    // The tree the diff was built on, never a replaced one (RG-24, RG-25).
+    let args: Vec<&str> = ["--no-replace-objects"]
+        .into_iter()
+        .chain(args.iter().copied())
+        .collect();
+    let out = text(run(root, &args)?);
     Ok(out
         .split('\0')
         .filter_map(|e| {
@@ -192,7 +197,17 @@ fn utf8(batch: &mut Batch, e: &Entry) -> Result<String, String> {
 /// Every file path of the tree of `sha`.
 pub fn tree_files(root: &Path, sha: &str) -> Result<Vec<String>, String> {
     rev_ok(sha)?;
-    let listed = text(run(root, &["ls-tree", "-r", "--name-only", "-z", sha])?);
+    let listed = text(run(
+        root,
+        &[
+            "--no-replace-objects",
+            "ls-tree",
+            "-r",
+            "--name-only",
+            "-z",
+            sha,
+        ],
+    )?);
     Ok(listed
         .split('\0')
         .filter(|p| !p.is_empty())

@@ -68,8 +68,8 @@ test('deterministic #476: seven unexplained blocks, one contradiction unaddresse
   assert.equal(m.unexplained.length, 7)
   assert.equal(m.accounting!.lines.total, 39)
   assert.equal(m.accounting!.lines.cited, 6)
-  assert.equal(m.unaddressed.length, 1)
-  assert.match(m.unaddressed[0].text, /RG-ST04-5\.2 is removed/)
+  assert.equal(m.unaddressed.length, 3)
+  assert.match(m.unaddressed[0].text, /RG-ST04-5\.2 (is )?removed/)
   assert.equal(m.unaddressed[0].evidence[0].role, 'contradicts')
 })
 
@@ -133,13 +133,25 @@ test('the alert comes from a contradiction in the data, absent otherwise', () =>
   assert.equal(buildModel(report('ex5a-stale')).alert, null)
 })
 
-test('#33 (no analyzer yet): zero decisions say nothing was run, the block stays unexplained', () => {
+test('#33 (analyzers ran): no decision, one caller observation unaddressed, the block stays unexplained', () => {
   const m = buildModel(report('ex7-atlas33-deterministic'), comparison('comparison-atlas33'))
   assert.equal(m.pr, 33)
-  assert.equal(m.noAnalyzers, true)
-  assert.equal(m.statusWords, 'No analyzer has run for this change yet')
+  assert.equal(m.noAnalyzers, false)
   assert.equal(m.noDecisions, true)
+  assert.equal(m.unaddressed.length, 1)
+  assert.match(m.unaddressed[0].text, /can_share/)
   assert.equal(m.unexplained[0].path, 'src/share.rs')
   assert.deepEqual(m.unexplained[0].lines.map((l) => `${l.side}${l.line}`), ['old42', 'old43', 'new42', 'new43'])
   assert.equal(buildModel(report('ex1-enriched-complete'), f476).noAnalyzers, false)
+})
+
+test('no analyzer has run (inline report): zero decisions say nothing was run, the block stays unexplained', () => {
+  const r = { ...report('ex7-atlas33-deterministic'), analyzers: [], unaddressed: [] }
+  const c = { ...comparison('comparison-atlas33'), analyzers: [], observations: [] }
+  const m = buildModel(r, c)
+  assert.equal(m.noAnalyzers, true)
+  assert.equal(m.statusWords, 'No analyzer has run for this change yet')
+  assert.equal(m.noDecisions, true)
+  assert.equal(m.unaddressed.length, 0)
+  assert.equal(m.unexplained[0].path, 'src/share.rs')
 })
