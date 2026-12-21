@@ -1,25 +1,27 @@
-# ST-205 + ST-213: where the ~60 sessions go, and what each reduction really saves
+# ST-205 + ST-213: where the 61 sessions (64 with the reserve) go, and what each reduction really saves
+
+**Update 2026-12-21 (pilot decision).** Full scope validated: no reduction below is taken. The draft owner moves above the route switch (new task T-14b, 2 sessions, PR 3), which re-totals ST-205 to 46 and both stories to 61 (64 with ST-213's reserve of 3). Phase 8 review is mandatory (R6 refused). The tables below are corrected to these figures; reductions are kept as a record of what was refused.
 
 Read-only analysis of `ST-205/04_plan.md` (PR #526) and `ST-213/04_plan.md` (PR #531), their specs and archi. No code run. For the pilot, before any cut is proposed. Nothing here recommends a cut.
 
 Legend: **V** = verified in the plans or code (file and line named); **A** = assumption or my judgment (said so). Session scale is the plans' own: S 1, M 2, L 3.
 
-## 0. How the ~60 is obtained, and discrepancies
+## 0. How the 61 is obtained, and discrepancies
 
 | Item | Sessions | Source |
 |---|---|---|
-| ST-205: PR F 4 + PR 1 11 + PR 2 8 + PR 3 10 + PR 4 11 | 44 | V: task sizes re-added, they match the plan |
+| ST-205: PR F 4 + PR 1 11 + PR 2 8 + PR 3 12 (10 + T-14b 2) + PR 4 11 | 46 | V: task sizes re-added, they match the plan |
 | ST-213: PR 1 7 (T-1 S, T-2 M, T-3 M, T-4 M) + PR 2 8 (T-5..T-8, four M) | 15 | V: task sizes re-added, they match |
-| Sum | **59** | V |
+| Sum | **61** | V (59 before T-14b) |
 | ST-213 rework reserve (Q-7, Q-8, Q-9) | +3 | V (`ST-213/04_plan.md` "up to 18") |
-| Sum with reserve | **62** | V |
+| Sum with reserve | **64** | V (61 + 3; 62 before T-14b) |
 
-"~60" is 59 (no reserve) to 62 (full reserve). The plans' "44 + ~15-18" is 59 to 62. No arithmetic error in either plan's task sizes. Found:
+The old "~60" was 59 (no reserve) to 62 (full reserve); with T-14b it is **61 to 64**. No arithmetic error in either plan's task sizes. Found and **fixed 2026-12-21**:
 
-1. **ST-205 plan, "it was 46 with PR 5 and PR 6"**: PR 5 (1) + PR 6 (2) = 3, so 44 + 3 = 47, not 46. The plan's own earlier text gives "3 sessions" for them. Harmless, but one of the two figures is stale (V).
-2. **What the 44 and 15 leave out** (V): specs, plan and devil's-advocate phases are already written and are not in the totals (column S below is 0 by construction). **ST-213's own independent DA pass** ("follows this plan") is in neither total. The pilot's own time is not in sessions (about half a day for ST-213, plus the T-16b review, and the answers to L-5, L-6, L-21, L-8, L-11, Q-7..Q-9).
-3. **"About 30 sessions to PR 4 merged"** (critical path, plan and `state.json`) cannot be rebuilt from the plan's graph without choosing parallelism; unverified (A). The ~60 is agent-sessions, not calendar.
-4. **Review policy tension** (to check, not decided): the plan schedules a real phase 8 review per PR (`AGENTS.md`, reviewer and ponytail-review). The pilot's memory note `feedback_revues_differees_ultrareview` (2026-12-08) says code is merged on green without review. Which holds for these PRs changes Table B rows R3 and R4.
+1. **ST-205 plan, "it was 46 with PR 5 and PR 6"**: PR 5 (1) + PR 6 (2) = 3, so the figure was 47, not 46. The clause is removed from the plan; the plan now says 46 for PR F and PR 1 to PR 4 (a coincidence of numbers: 44 + T-14b's 2).
+2. **What the 46 and 15 leave out** (V): specs, plan and devil's-advocate phases are already written and are not in the totals (column S below is 0 by construction). **ST-213's own independent DA pass** ("follows this plan") is in neither total. The pilot's own time is not in sessions (about half a day for ST-213, plus the T-16b review, and the answers to L-5, L-6, L-21, L-8, L-11, Q-7..Q-9).
+3. **"About 30 sessions to PR 4 merged"** (critical path): it could not be rebuilt from the plan's graph without choosing the parallelism, so the figure is **removed** from the plan and `state.json` (2026-12-21). The 61 is agent-sessions, not calendar.
+4. **Review policy tension: resolved by the pilot, 2026-12-21.** `AGENTS.md` prevails over the 2026-12-08 memory note: the phase 8 review is mandatory on every PR. Table B's R6 is refused; R3 and R4 keep their review.
 5. T-5 is sized L = 3 and is the only L; other lead tasks (T-16, T-22) are M = 2 but mix render runs, evidence and review (see allocation rule).
 
 ## 1. Table A: feature x kind of work (sessions)
@@ -28,7 +30,7 @@ Kinds: **S** specs and plan; **K** skeleton and red tests (story session); **C**
 
 **Allocation rule (A, my judgment).** Verified: each task's size and its files and rules. Judgment: a task that serves several features is split by the share of its rules (T-2 red tests: core 1.0, draft 0.5, check 0.25, save 0.25; T-3 skeleton: fixtures 1.0, core 0.5, draft 0.5; T-5: core 1.0, draft 0.75, check 0.5, save 0.75; T-19: draft 1.0, check 1.0; T-18 all draft). Lead tasks (T-6, T-11, T-16, T-22, T-27, ST-213 T-4, T-7) are half V (reviewer, phase 8) and half W (checks, render runs, evidence), except T-22 and the ST-213 reviews, counted 1 V and the rest W. Row totals are exact; the split inside a row is the estimate.
 
-### ST-205 (44)
+### ST-205 (46)
 
 | Feature (from the plan's tasks) | Tasks | S | K | C | V | P | W | Row total |
 |---|---|---|---|---|---|---|---|---|
@@ -36,6 +38,7 @@ Kinds: **S** specs and plan; **K** skeleton and red tests (story session); **C**
 | CodeMirror amendment, exact pins, supply-chain check | T-1 | 0 | 0 | 0 | 0 | 0 | 1 | 1 |
 | Pure model core: dialect, placement, facts, verdicts (Proof), Bench | T-2, T-3, T-4, T-5 shares | 0 | 1.5 | 3 | 0 | 0 | 0 | 4.5 |
 | Draft lifecycle, persistence, locked domain, discard, leave ask, edit mode and toolbar | T-2, T-3, T-5, T-18, T-19 shares | 0 | 2 | 1.75 | 0 | 0 | 0 | 3.75 |
+| Draft owner above the route switch (`LawStoreProvider` in `App.tsx`, snapshot slot; added 2026-12-21) | T-14b (red cases absorbed in T-2, T-12, T-17) | 0 | 0 | 2 | 0 | 0 | 0 | 2 |
 | Check (pure reducer, check line, diagnostics panel) | T-2, T-5, T-19 shares | 0 | 0.25 | 1.5 | 0 | 0 | 0 | 1.75 |
 | Save (pure outcomes, save region, receipt, stale list) and conflict view (mount, render) | T-2, T-5, T-10, T-20 | 0 | 0.25 | 4.75 | 0 | 0 | 0 | 5 |
 | Demo and fixtures (F-LAW and F-ATLAS data, fixture port, `Simulate:` controls) | T-3 share | 0 | 1 | 0 | 0 | 0 | 0 | 1 |
@@ -45,7 +48,7 @@ Kinds: **S** specs and plan; **K** skeleton and red tests (story session); **C**
 | Navigation survival: Host hold, focuser, seen-at on leave, rail mark | T-21b | 0 | 0 | 2 | 0 | 0 | 0 | 2 |
 | Render rules and guards (a11y targets, 390 px, colour, CSP, restore matrix are rules here) | T-12, T-17 | 0 | 4 | 0 | 0 | 0 | 0 | 4 |
 | Lead checks, evidence, phase-8 review of F, 1, 2, 3, 4 | T-6, T-11, T-16, T-22, T-27 | 0 | 0 | 0 | 3.5 | 0 | 3.5 | 7 |
-| **Total ST-205** | | **0** | **14** | **21** | **3.5** | **1** | **4.5** | **44** |
+| **Total ST-205** | | **0** | **14** | **23** | **3.5** | **1** | **4.5** | **46** |
 
 ### ST-213 (15)
 
@@ -56,19 +59,19 @@ Kinds: **S** specs and plan; **K** skeleton and red tests (story session); **C**
 | S1 demonstration with the pilot, close-out | T-8 | 0 | 0 | 0 | 0 | 1 | 1 | 2 |
 | **Total ST-213** | | **0** | **4** | **4** | **2** | **1** | **4** | **15** |
 
-### Both stories (59, reserve +3 not allocated)
+### Both stories (61, reserve +3 not allocated: 64)
 
 | | S | K | C | V | P | W | Total |
 |---|---|---|---|---|---|---|---|
-| ST-205 | 0 | 14 | 21 | 3.5 | 1 | 4.5 | 44 |
+| ST-205 | 0 | 14 | 23 | 3.5 | 1 | 4.5 | 46 |
 | ST-213 | 0 | 4 | 4 | 2 | 1 | 4 | 15 |
-| **Sum** | **0** | **18** | **25** | **5.5** | **2** | **8.5** | **59** |
+| **Sum** | **0** | **18** | **27** | **5.5** | **2** | **8.5** | **61** |
 
-Reconciliation (V): K = T-26 1 + T-2 2 + T-3 2 + T-7 2 + T-8 1 + T-12 2 + T-13 1 + T-17 2 + T-18 1 = 14; C = T-21 2 + T-4 2 + T-5 3 + T-9 2 + T-10 2 + T-14 2 + T-15 2 + T-19 2 + T-20 2 + T-21b 2 = 21; remaining 9 = T-1 1 + lead and review tasks T-6, T-11, T-16, T-16b, T-22, T-27 (1+1+2+1+2+1 = 8). Coding is 25 of 59 (42%); red tests and skeletons 18 (31%); review, pilot and integration 16 (27%). There is no a11y task, no "pins" feature in the UI sense (pins = the seven exact dependency pins, T-1), and no "locked domain" task: they are rules inside the rows above (locked domain is LW-25 inside the draft row, about 0.25).
+Reconciliation (V): K = T-26 1 + T-2 2 + T-3 2 + T-7 2 + T-8 1 + T-12 2 + T-13 1 + T-17 2 + T-18 1 = 14; C = T-21 2 + T-4 2 + T-5 3 + T-9 2 + T-10 2 + T-14 2 + T-14b 2 + T-15 2 + T-19 2 + T-20 2 + T-21b 2 = 23; remaining 9 = T-1 1 + lead and review tasks T-6, T-11, T-16, T-16b, T-22, T-27 (1+1+2+1+2+1 = 8). Coding is 27 of 61 (44%); red tests and skeletons 18 (30%); review, pilot and integration 16 (26%). There is no a11y task, no "pins" feature in the UI sense (pins = the seven exact dependency pins, T-1), and no "locked domain" task: they are rules inside the rows above (locked domain is LW-25 inside the draft row, about 0.25).
 
 ## 2. Table B: reductions, net sessions saved, loss, risk
 
-**Loss class (A, ordinal, not measured):** 0 only mechanics or calendar; 1 a control or gate removed, no outcome changed; 2 a rule or acceptance criterion narrowed; 3 a scenario outcome or a feature removed; 4 the story's purpose removed. **Ratio** = sessions saved / loss class (class 0 = free, listed first). Savings are **net of what must still be done** and **overlap**: rows are not additive (R10 contains R9, R13 contains most of R9 and R12). "Stop 3" = a scope or contract change the pilot must take (`AGENTS.md`, `CONTRIBUTING.md`). All figures A unless marked.
+**Loss class (A, ordinal, not measured):** 0 only mechanics or calendar; 1 a control or gate removed, no outcome changed; 2 a rule or acceptance criterion narrowed; 3 a scenario outcome or a feature removed; 4 the story's purpose removed. **Ratio** = sessions saved / loss class (class 0 = free, listed first). **None is taken (pilot, 2026-12-21: full scope validated).** Savings are **net of what must still be done** and **overlap**: rows are not additive (R10 contains R9, R13 contains most of R9 and R12). "Stop 3" = a scope or contract change the pilot must take (`AGENTS.md`, `CONTRIBUTING.md`). All figures A unless marked.
 
 | # | Reduction | Net saved | Loss class | Ratio | What the pilot loses | Touches | Risk | Reading |
 |---|---|---|---|---|---|---|---|---|
@@ -77,7 +80,7 @@ Reconciliation (V): K = T-26 1 + T-2 2 + T-3 2 + T-7 2 + T-8 1 + T-12 2 + T-13 1
 | R3 | Merge PR 3 and PR 4 into one PR (pilot reviews the read side on the branch) | 1 (T-16 evidence pass shares T-22's) | 1 | 1.0 | PR 3 no longer shippable alone, the stop after PR 3 becomes a review of an unmerged branch | the T-16b stop semantics | low | no data to recommend |
 | R4 | Carve PR F out as its own light-cycle story (`docs/decisions/light-cycle.md`: size S/M, Gen, no frozen contract, no presence) | 1 (red tests and review in one session) | 1 | 1.0 | a separate story sheet; ST-205 itself is **not** eligible: it carries `law.save` through the presence window (V) and ST-213 touches the contract | story structure | low | no data to recommend |
 | R5 | Merge PR F into PR 4 | 0.5 to 1 (T-27's checks fold into T-22) | 1 | ~0.75 | ST-204 (KN-79, KN-80) waits for PR 4 instead of PR F: a cross-story delay of several days (V: plan, hand-off 1) | none | medium (blocks ST-204) | no data to recommend |
-| R6 | Drop the phase-8 independent review on PR F, 1, 2, 3 (keep PR 4's read of the pilot-write surface) | 2.5 (0.5+0.5+1+0.5) | 2 | 1.25 | the independent read on four PRs; a defect meets the pilot instead | `AGENTS.md` "phase 8 is still a real review"; memory `feedback_revue_phase8_reelle` (see 0.4) | medium | no data to recommend |
+| R6 | **REFUSED by the pilot, 2026-12-21** (phase 8 is mandatory; `AGENTS.md` prevails over the 2026-12-08 memory note). Was: drop the phase-8 independent review on PR F, 1, 2, 3 (keep PR 4's read of the pilot-write surface) | 2.5 (0.5+0.5+1+0.5) | 2 | 1.25 | the independent read on four PRs; a defect meets the pilot instead | `AGENTS.md` "phase 8 is still a real review"; memory `feedback_revue_phase8_reelle` (see 0.4) | medium | no data to recommend |
 | R7 | Stale-honesty extras: drop `Simulate:` controls for head moved and old result, LW-27 `sinceLeft` banner, rules LW-76 and LW-77 | 1.5 (fixtures 0.5, T-21b seen-at 0.5, rules 0.5) | 2 | 0.75 | checks (c) and (d): a verdict computed on another head or text is no longer shown as stale | LW-26, LW-27, LW-76, LW-77; "nothing reads safer than it is" | medium-high | no data to recommend |
 | R8 | Drop the 390 px runs of the render rules | 0.5 | 2 | 0.25 | mobile coverage of the toolbar, 44 px targets, restore at 390 | LW-72, LW-75 matrix, RC-L11 | medium | no data to recommend |
 | R9 | Drop the pilot's read-side review (T-16b) | 1 | 2 | 0.5 | the only look before the pilot-write surface; L-8, L-11, L-22 not revisited | execution stop list; the plan's own stop | high | no data to recommend |
@@ -117,14 +120,14 @@ Not worth listing as savings (A): locked-domain warning about 0.25 inside the dr
 
 ### Cost
 
-By task share (A): PR F 3 plus its 0.5 of lead check; snapshot (T-7, T-8, T-9 shares) about 1.5; draft store, persistence, leave ask, `beforeunload` (T-2, T-5, T-19 shares) about 1.25; T-21b 2; render rules LW-75, LW-76, LW-78 (T-17 share) about 1.5; evidence runs (T-22 share) about 1. **About 11 of the 44 ST-205 sessions (25%)**, none in ST-213. Verified: tasks and rules. Assumption: the shares.
+By task share (A): PR F 3 plus its 0.5 of lead check; snapshot (T-7, T-8, T-9 shares) about 1.5; draft store, persistence, leave ask, `beforeunload` (T-2, T-5, T-19 shares) about 1.25; T-21b 2; render rules LW-75, LW-76, LW-78 (T-17 share) about 1.5; evidence runs (T-22 share) about 1. plus T-14b (the draft owner, 2): **about 13 of the 46 ST-205 sessions (28%)**, none in ST-213. Verified: tasks and rules. Assumption: the shares.
 
 ### Does it survive each reduction
 
 | Reduction | Survives? |
 |---|---|
 | R1, R2, R3, R4, R5 (merges, process) | Yes (R5 delays ST-204's use of PR F, not the navigation itself) |
-| R6 (fewer reviews) | Yes in function, less independently checked |
+| R6 (fewer reviews) | Refused; the review stays |
 | R7 (stale extras) | The draft survives; only the "changed since you left" banner and its rules go |
 | R8 (no 390 px runs) | Works, but untested at 390 |
 | R9 (no T-16b) | Yes |
@@ -133,11 +136,11 @@ By task share (A): PR F 3 plus its 0.5 of lead check; snapshot (T-7, T-8, T-9 sh
 | R13, R15 (ST-213) | Yes: ST-213 is not on the navigation path |
 | R16 (no edit side) | Nothing to lose (no draft); only PR F's scroll and focus restore remain, for ST-204 |
 
-### Open gaps (all A: not decided in the plans)
+### Open gaps (gaps 1 to 3 resolved by the pilot, 2026-12-21; the rest are as written)
 
-1. **Who owns the in-memory draft across a route change.** `lawStore.ts` is "an in-memory map over an injected `Storage`" (V, archi). The archi mentions a `LawStoreProvider` "inside `Shell`, one line in `App.tsx`, PR 3" **only as a conditional** (section 9 row), and no task lists `App.tsx`. If the map lives in a component that unmounts with the Laws page, the draft survives only through `sessionStorage` (text, base, worktree), not the snapshot. A module-level singleton or a Shell-level provider is needed and must be named in T-14 or T-19.
-2. **Reload.** `sessionStorage` keeps text, base and worktree (LW-24), so a reload restores the draft with `Restored an unsaved draft`; the snapshot (selection, scroll, undo history) is memory only and is **lost on reload**, as are the pilot's focus and layer scroll. Oversize drafts (above 2 097 152 serialised chars) are not persisted at all (the page says so). Tab close loses `sessionStorage`. A stale persisted draft whose base hash differs is shown `behind`, never rebased (LW-26).
-3. **Undo history after a place change** is lost if the snapshot owner unmounts (gap 1), unlike across a layer switch where `Host` hands it to the screen.
+1. **RESOLVED: the owner is `LawStoreProvider`, mounted in `App.tsx` above the route switch (T-14b, LW-98).** Was: who owns the in-memory draft across a route change. `lawStore.ts` is "an in-memory map over an injected `Storage`" (V, archi). The archi mentions a `LawStoreProvider` "inside `Shell`, one line in `App.tsx`, PR 3" **only as a conditional** (section 9 row), and no task lists `App.tsx`. If the map lives in a component that unmounts with the Laws page, the draft survives only through `sessionStorage` (text, base, worktree), not the snapshot. A module-level singleton or a Shell-level provider is needed and must be named in T-14 or T-19.
+2. **RESOLVED as an accepted limit (LW-99): a reload loses selection, scroll, undo history, focus and layer, and keeps text, base and worktree.** Cost of carrying more, in LW-99. Was: reload. `sessionStorage` keeps text, base and worktree (LW-24), so a reload restores the draft with `Restored an unsaved draft`; the snapshot (selection, scroll, undo history) is memory only and is **lost on reload**, as are the pilot's focus and layer scroll. Oversize drafts (above 2 097 152 serialised chars) are not persisted at all (the page says so). Tab close loses `sessionStorage`. A stale persisted draft whose base hash differs is shown `behind`, never rebased (LW-26).
+3. **RESOLVED: the snapshot, undo history included, is kept by the owner above the route switch and restored on remount (LW-98, LW-99, LW-75 extended).** Was: undo history after a place change is lost if the snapshot owner unmounts (gap 1), unlike across a layer switch where `Host` hands it to the screen.
 4. **Knowledge to Laws return** depends on the other story: ST-204's KN-79 or ST-210's `returnPlan` (not read here). ST-205 proves the round trip only through the fixture link `Explained in` and `history.back`.
 5. **Scroll saved at the last click** (V, today's `Frame.tsx`): a pilot who scrolls then uses the browser Back with no click restores the older scroll. Not addressed by PR F as written (it keeps the existing save handler); worth a rule if the pilot scrolls long documents.
 6. **Place change is not blockable** (V): the rail mark and `beforeunload` are the only warnings; two copies of one law in two tabs are not reconciled (key includes the copy, `sessionStorage` is per tab).

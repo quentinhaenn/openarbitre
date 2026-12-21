@@ -66,9 +66,15 @@ Each is a unit test (`node --test`) unless marked *render* (scripted headless Ch
 | | Check | Layer | Rules |
 |---|---|---|---|
 | (a) | Unavailable, complete-empty-with-residue and "decision with unknown rationale" are three presentations and nothing reads "safe" because a list is empty (RC-R9). Equivalent for laws: check unavailable / compiles with nothing outstanding / diagnostics / a remainder (B's word `residue` is not reused: it means the unexplained remainder next to an otherwise complete result); verdicts unavailable / no verdict recorded / a result with no provenance | [U] words, [R] render | LW-31, LW-32, LW-44, LW-52 |
-| (b) | Editor to a source document and back twice, at 390 and 1440 px, also with the lazy chunk, returns to the same text, revision, level, scroll and focus; `Frame.tsx` restores by index | [U] restore plan, [R] | LW-27, LW-68, LW-75 |
+| (b) | Editor to a source document and back twice, at 390 and 1440 px, also with the lazy chunk, returns to the same text, revision, level, scroll, focus, selection and **undo history** (the owner of the draft sits above the route switch; a page reload still loses selection, scroll and history, LW-99); `Frame.tsx` restores by index | [U] restore plan, [R] | LW-27, LW-68, LW-75, LW-98, LW-99 |
 | (c) | When the head changes while a draft or document is open, the return marks the revision stale and never carries a verdict over by position | [U] and [R] | LW-26, LW-27, LW-41, LW-76 |
 | (d) | An old result whose lines exist at the head with different content shows the base text with its revision | [U] | LW-16, LW-77 |
+
+## Decisions of the pilot, 2026-12-21
+
+- **Full scope validated:** 61 agent-sessions for both stories (ST-205 46 + ST-213 15) and a reserve of 3 (64), none of the reductions of `session_breakdown.md` taken.
+- **Phase 8 review is mandatory** on every PR (`AGENTS.md` prevails over the 2026-12-08 memory note): the reduction row that dropped it is refused.
+- **The draft owner is above the route switch** (`LawStoreProvider` in `App.tsx`, T-14b); text, selection and undo history survive Laws to Knowledge round trips; a reload loses selection, scroll and undo history (accepted limit, LW-99). The pilot's functional review after PR 3 includes this round trip (read side: selection and scroll; draft and undo are shown with PR 4's evidence).
 
 ## Known limits (accessibility, deferred to post-MVP backlog #506; not a C.4 exit criterion)
 
