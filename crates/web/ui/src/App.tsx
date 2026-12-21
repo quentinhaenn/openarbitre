@@ -74,12 +74,6 @@ function Shell() {
       <div data-shell-col className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
         <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24">
-          {s.conn === 'down' && (
-            <div data-offline role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-error/40 bg-error/10 px-3 py-2 text-error">
-              <XCircle className="size-4" aria-hidden />
-              Local service offline. Showing saved data. Actions paused.
-            </div>
-          )}
           {note && (
             <p role="alert" className="mx-8 mt-4 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-attention">
               {note}
@@ -177,6 +171,12 @@ function TopBar({ usage }: { usage: Usage }) {
       <nav aria-label="Where you are" className="flex min-w-0 flex-1 basis-0 items-center gap-1.5 text-[13px]">
         <span className="truncate font-medium text-ink" title={r.page === 'project' ? r.project : PAGE_TITLE[r.page]}>{r.page === 'project' ? r.project : PAGE_TITLE[r.page]}</span>
       </nav>
+      {s.conn === 'down' && (
+        <span data-offline role="alert" title="The local service does not answer. You see the last saved data; actions wait until it answers." className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-error ring-1 ring-error/40">
+          <XCircle className="size-3.5" aria-hidden />
+          <span className="max-md:sr-only">Offline<span className="max-lg:hidden">: saved data, actions paused</span></span>
+        </span>
+      )}
       <ScopeFilter />
       <UsageChips usage={usage} />
       {!usage.greyed && usage.view?.mode && <ModeWord mode={usage.view.mode} />}

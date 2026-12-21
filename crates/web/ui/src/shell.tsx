@@ -63,6 +63,7 @@ export function Places({ onTerminals }: { onTerminals: () => void }): ReactNode 
             <Rune id={p} />
             <span>{PLACE_LABEL[p]}</span>
             {count[p]}
+            {cur && <i data-place-bar aria-hidden="true" />}
           </a>
         )
       })}
@@ -158,7 +159,7 @@ export function StatusLine({ fixture, onAgent, agentOpen }: { fixture: boolean; 
     was.current = agentOpen
   }, [agentOpen, at])
   return (
-    <div data-status-line className="flex shrink-0 items-center gap-4 border-t border-line px-5 py-1.5 text-[13px] text-soft max-md:mb-14">
+    <div data-status-line data-conn={conn} className="flex shrink-0 items-center gap-4 border-t border-line px-5 py-1.5 text-[13px] text-soft max-md:mb-14">
       <span>{conn === 'live' ? 'Local service: answering' : 'Local service: not answering'}</span>
       {fixture && <span>Fixture data</span>}
       <button ref={btn} type="button" aria-expanded={agentOpen} onClick={onAgent} className="ml-auto cursor-pointer rounded-md px-2 py-1 text-ink">Agent</button>

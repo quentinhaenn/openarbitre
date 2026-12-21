@@ -102,6 +102,7 @@ try {
   await p.setViewport(1440, 900)
   await p.goto('#/review?sel=f476')
   await wait(() => document.querySelectorAll('article').length === 2, 'keys fixture')
+  assert.ok(await p.evaluate(() => document.querySelector('.next .nc')?.textContent.startsWith('RG-ST04-5.2')), 'the next step names the first unopened source')
   await p.press('o')
   await wait(() => document.querySelector('.ev.here')?.classList.contains('contradicts'), 'o opens the first unopened source')
   await p.press('Escape')
