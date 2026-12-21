@@ -440,7 +440,27 @@ pub fn lifecycle(f: &SessionFacts) -> Lifecycle {
     }
 }
 
+/// `Lifecycle` without its payload: the entity `session_life` of `laws/cycle.law` (TR-05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionLife {
+    Reserved,
+    Running,
+    Ended,
+    Lost,
+    Released,
+}
+
 impl Lifecycle {
+    pub fn life(self) -> SessionLife {
+        match self {
+            Lifecycle::Reserved => SessionLife::Reserved,
+            Lifecycle::Running => SessionLife::Running,
+            Lifecycle::Ended(_) => SessionLife::Ended,
+            Lifecycle::Lost => SessionLife::Lost,
+            Lifecycle::Released => SessionLife::Released,
+        }
+    }
+
     /// `Reserved` and `Running`.
     pub fn live(self) -> bool {
         matches!(self, Lifecycle::Reserved | Lifecycle::Running)

@@ -16,3 +16,20 @@
 \allow record_row InProgress \becomes Final
 \allow record_row ToValidate \becomes Final
 \allow record_row AllValidated \becomes Final
+
+% Life of a session (ST-216): the moves of session::Lifecycle (RG-216-1). Ended and Released are
+% absorbing (Released wins over every fact); undoing a reservation is a delete, not a state. Vacuous until S-A5 PR 1 makes the
+% session record a law entity (INV-A1, INV-A5, INV-A8 titles then bind here).
+\transition TR-05 "Life of a session"
+\initial session_life = Reserved
+\allow session_life Reserved \becomes Running
+\allow session_life Reserved \becomes Lost
+\allow session_life Reserved \becomes Ended
+\allow session_life Running \becomes Lost
+\allow session_life Running \becomes Ended
+\allow session_life Lost \becomes Running
+\allow session_life Lost \becomes Ended
+\allow session_life Reserved \becomes Released
+\allow session_life Running \becomes Released
+\allow session_life Lost \becomes Released
+\allow session_life Ended \becomes Released

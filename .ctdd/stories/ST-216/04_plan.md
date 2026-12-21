@@ -242,3 +242,7 @@ F-12 (first reconcile after the upgrade launches for every in-progress item with
 8. `Principal::Agent { session: None }` is the system caller; an agent with no `ANVIL_SESSION` shares it (acceptable: system can only retry transient launches, the gestures are `pilot_only`).
 9. The tool's list entry name is `an-<session id>` (`tool_name`); the F-STORE sim lists by that name (T-10a).
 10. `scripts/full-paths.toml` is unchanged by this story (zones.toml lowers nothing; checked at the plan).
+
+## RA-G5 and `law.save` postponed
+
+S-A2 does not read the RA-G5 law-hash record. `owed_launch` reads `history[attempt - 1]` and is indifferent to a later `law_saved` entry written by any author (test `owed_launch_after_law_saved_is_attempt_3_role_codeur`), so postponing `law.save` changes nothing here (scope reduction 2026-12-21, `.ctdd/cadre/mvp/scope-reduction-2026-12-21.md`).

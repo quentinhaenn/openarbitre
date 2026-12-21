@@ -274,3 +274,76 @@ fn not_found_is_final_boundary() {
     // a clock before the start is not final
     assert!(!not_found_is_final(started, started - 1));
 }
+
+/// The `\allow session_life` lines of `laws/cycle.law` are the moves `lifecycle` permits (TR-05).
+// CTDD: TR-05, RG-216-1
+#[test]
+fn cycle_law_session_moves_equal_lifecycle_table() {
+    let law = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../laws/cycle.law"))
+        .unwrap();
+    let mut from_law: Vec<String> = law
+        .lines()
+        .filter_map(|l| l.strip_prefix("\\allow session_life "))
+        .map(|l| l.replace(" \\becomes ", ">"))
+        .collect();
+    from_law.sort();
+    // One event changes one fact: a reference, an adoption or a loss set, `lost` cleared together with the found reference (F-9),
+    // a state observed, a release. `Released` is absorbing.
+    let mut from_code: Vec<String> = Vec::new();
+    for bits in 0..64u8 {
+        for state in [
+            None,
+            Some(State::Active),
+            Some(State::Stopped),
+            Some(State::NotFound),
+        ] {
+            let f = SessionFacts {
+                released: bits & 32 != 0,
+                lost: bits & 1 != 0,
+                adopted: bits & 2 != 0,
+                ended_by_pilot: bits & 4 != 0,
+                has_tool_ref: bits & 8 != 0,
+                state: if bits & 16 != 0 { state } else { None },
+            };
+            let events = [
+                SessionFacts { lost: true, ..f },
+                SessionFacts {
+                    lost: false,
+                    has_tool_ref: true,
+                    ..f
+                },
+                SessionFacts { adopted: true, ..f },
+                SessionFacts {
+                    has_tool_ref: true,
+                    ..f
+                },
+                SessionFacts {
+                    ended_by_pilot: true,
+                    ..f
+                },
+                SessionFacts {
+                    state: Some(State::Stopped),
+                    ..f
+                },
+                SessionFacts {
+                    state: Some(State::NotFound),
+                    ..f
+                },
+                SessionFacts {
+                    released: true,
+                    ..f
+                },
+            ];
+            for g in events {
+                let (a, b) = (lifecycle(&f).life(), lifecycle(&g).life());
+                if a != b {
+                    from_code.push(format!("{a:?}>{b:?}"));
+                }
+            }
+        }
+    }
+    from_code.sort();
+    from_code.dedup();
+    assert_eq!(from_law, from_code);
+    assert_eq!(from_law.len(), 11);
+}
