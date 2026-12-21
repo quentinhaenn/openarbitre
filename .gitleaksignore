@@ -16,3 +16,7 @@ crates/diff/tests/fixtures/report/ex3-partial-offline.json:generic-api-key:3
 crates/diff/tests/fixtures/report/comparison-f476.json:generic-api-key:2
 # false positive: the `key` field of report ex1 (F-476, enriched profile) is a sha256 hex digest (a public content address), not a credential; no secret in this file
 crates/diff/tests/fixtures/report/ex1-enriched-complete.json:generic-api-key:3
+# false positive: the `key` field of the measured F-ATLAS comparison for scenario S2 (PR 33) is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/comparison-atlas33.json:generic-api-key:2
+# false positive: the `key` field of report ex7 (PR 33, deterministic profile, F-ATLAS) is a sha256 hex digest (a public content address), not a credential; no secret in this file
+crates/diff/tests/fixtures/report/ex7-atlas33-deterministic.json:generic-api-key:3

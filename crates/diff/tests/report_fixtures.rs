@@ -25,7 +25,8 @@ use anvil_diff::model::{
 };
 use sha2::{Digest, Sha256};
 
-const FILES: [&str; 9] = [
+const FILES: [&str; 11] = [
+    "comparison-atlas33.json",
     "comparison-ex6.json",
     "comparison-f476.json",
     "ex1-enriched-complete.json",
@@ -35,8 +36,9 @@ const FILES: [&str; 9] = [
     "ex5a-stale.json",
     "ex5b-withdrawn.json",
     "ex6-two-decisions-one-block.json",
+    "ex7-atlas33-deterministic.json",
 ];
-const REPORTS: [&str; 7] = [
+const REPORTS: [&str; 8] = [
     "ex1-enriched-complete.json",
     "ex2-deterministic-complete.json",
     "ex3-partial-offline.json",
@@ -44,9 +46,11 @@ const REPORTS: [&str; 7] = [
     "ex5a-stale.json",
     "ex5b-withdrawn.json",
     "ex6-two-decisions-one-block.json",
+    "ex7-atlas33-deterministic.json",
 ];
 /// Report fixtures with a comparison file: (report, comparison file).
-const WITH_COMPARISON: [(&str, &str); 4] = [
+const WITH_COMPARISON: [(&str, &str); 5] = [
+    ("ex7-atlas33-deterministic.json", "comparison-atlas33.json"),
     ("ex1-enriched-complete.json", "comparison-f476.json"),
     ("ex2-deterministic-complete.json", "comparison-f476.json"),
     ("ex3-partial-offline.json", "comparison-f476.json"),
@@ -319,7 +323,7 @@ fn fixture_file_list_is_exact() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     found.sort();
-    assert_eq!(found.len(), 9);
+    assert_eq!(found.len(), 11);
     check_file_list(&found).unwrap();
 }
 

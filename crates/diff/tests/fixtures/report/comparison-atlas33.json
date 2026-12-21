@@ -1,0 +1,49 @@
+{
+  "key": "47a649f8a2d5ea6d7b68a06e93d394075327f859113c18015c1e578e848e7f58",
+  "base": {
+    "requested_oid": "b41400e5d9cf641ea953fbb70ed96ce2256d8e8e",
+    "resolved": "b41400e5d9cf641ea953fbb70ed96ce2256d8e8e"
+  },
+  "head": "5a0f562664ab48eaa42ed85563980a26547154df",
+  "segmentation": "canon-2",
+  "analyzers": [],
+  "blocks": [
+    {
+      "occurrence": "src/share.rs#1",
+      "content": "7fc162072e70ee6e004c47b3024138d8a7296b69b521a82576274fd3c47fe18e",
+      "path": "src/share.rs",
+      "old": {
+        "end": 43,
+        "start": 42
+      },
+      "new": {
+        "end": 43,
+        "start": 42
+      },
+      "symbols": {},
+      "fragments": [
+        {
+          "id": "src/share.rs#1:old:42",
+          "side": "old",
+          "line": 42
+        },
+        {
+          "id": "src/share.rs#1:old:43",
+          "side": "old",
+          "line": 43
+        },
+        {
+          "id": "src/share.rs#1:new:42",
+          "side": "new",
+          "line": 42
+        },
+        {
+          "id": "src/share.rs#1:new:43",
+          "side": "new",
+          "line": 43
+        }
+      ]
+    }
+  ],
+  "observations": []
+}
