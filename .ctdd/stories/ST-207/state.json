@@ -31,7 +31,7 @@
   },
   "6_skeleton": {
    "status": "done",
-   "note": "PR 1a skeleton interpret.rs + 3 red test files (63 failing, 2 constant tests pass)"
+   "note": "PR 1a skeleton interpret.rs + 3 red test files (63 failing, 2 constant tests pass); PR 1b skeleton interpret_ai.rs + red tests (54 failing), T-5..T-9 in_progress"
   },
   "7_implementation": {
    "status": "pending"
@@ -75,33 +75,43 @@
    "started": "2026-12-20T20:59:21+00:00"
   },
   "T-5": {
-   "status": "todo",
-   "note": "argv literal, system prompt, env allow-list (OAuth only, no ANTHROPIC_API_KEY, key-stripped tests), binary resolution; Part A signed 2026-12-20 (Full, Sonnet)",
-   "pr": 2
+   "status": "done",
+   "note": "argv, env, binary resolution green",
+   "pr": 2,
+   "started": "2026-12-20T21:37:02+00:00",
+   "at": "2026-12-20T22:04:16+00:00"
   },
   "T-6": {
-   "status": "todo",
-   "note": "cwd, stdin, caps, process group kill (Full, Sonnet)",
-   "pr": 2
+   "status": "done",
+   "note": "confined process green except a_panic_after_spawn (test race, reported)",
+   "pr": 2,
+   "started": "2026-12-20T21:37:02+00:00",
+   "at": "2026-12-20T22:04:16+00:00"
   },
   "T-7": {
-   "status": "todo",
-   "note": "envelope by subtype, retry on connection failure only, total budget, version read, model_id, obeying fakes (Full, Sonnet, XL)",
-   "pr": 2
+   "status": "done",
+   "note": "envelope, mapping, cost, version green; retry loop deleted 2026-12-21 (one attempt per run)",
+   "pr": 2,
+   "started": "2026-12-20T21:37:02+00:00",
+   "at": "2026-12-21T00:27:40+00:00"
   },
   "T-8": {
-   "status": "todo",
-   "note": "probe (self sandbox refusal), ALLOWED row, Observer tests; no call.rs (Gen, Sonnet, M)",
-   "pr": 2
+   "status": "done",
+   "note": "probe green (network test the_child_reaches_the_observer not run by order)",
+   "pr": 2,
+   "started": "2026-12-20T21:37:02+00:00",
+   "at": "2026-12-20T22:04:16+00:00"
   },
   "T-9": {
-   "status": "todo",
-   "note": "ai_live.rs (steps 0-4), probe_env support (RG-48), live-request.json, redaction/synthetic/probe-isolation tests, contract doc (signs P-4 return shape), close PR 1b (M)",
-   "pr": 2
+   "status": "done",
+   "note": "live/probe_env tests green; ai_live ignored; contract doc unchanged",
+   "pr": 2,
+   "started": "2026-12-20T21:37:02+00:00",
+   "at": "2026-12-20T22:04:16+00:00"
   },
   "T-10": {
    "status": "todo",
-   "note": "live check: STOP before steps 3-4 (paid), pilot's explicit go at check time; steps 0-2 free only in isolated probe_env after step 0; synthetic inputs, local raw logs, redacted fixture, extra host = stop",
+   "note": "live check: STOP before steps 3-4 (paid), pilot's explicit go at check time; steps 0-2 free only in isolated probe_env after step 0; synthetic inputs, local raw logs, redacted fixture, extra host = stop; round 2: step report PASSED/SKIPPED/STOPPED, closed auth-status list",
    "pr": 2
   },
   "T-11": {
@@ -140,9 +150,8 @@
    "pr": 5
   },
   "T-18": {
-   "status": "todo",
-   "note": "extract capped run_group helper (P-12), own PR opened right after PR 1b is pushed, tracked until merged; add its PR number here",
-   "pr": 6
+   "status": "dropped",
+   "note": "P-12 closed: no shared shape, pilot decision 2026-12-21 (option A); deliberate divergence from claude_code.rs::run documented in docs/contract/ST-207.md section 11; no extraction PR"
   }
  }
 }

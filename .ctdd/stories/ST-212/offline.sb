@@ -1,0 +1,5 @@
+(version 1)
+; ST-212 offline run: deny every outbound IP connection except loopback.
+(allow default)
+(deny network-outbound (remote ip))
+(allow network-outbound (remote ip "localhost:*"))

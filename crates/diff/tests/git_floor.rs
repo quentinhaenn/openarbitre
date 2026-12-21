@@ -415,3 +415,103 @@ fn st206_canon_env_exact() {
         .expect("an ls-tree call");
     assert!(ls.1.contains("--literal-pathspecs"), "{}", ls.1);
 }
+
+// ---- PR 2 review fixes: floor before attributes, flags on every comparison git call -----------------
+
+#[test]
+fn child_comparison_entry_on_2_44() {
+    if !is_child("child_comparison_entry_on_2_44") {
+        return;
+    }
+    use anvil_diff::blocks::{SegError, attributes_guard};
+    use anvil_diff::comparison::build;
+    let (root, sha) = child_root();
+    assert!(matches!(
+        attributes_guard(&root),
+        Err(SegError::GitUnsupported(_))
+    ));
+    let e = build(&root, &sha, &sha, &[]).unwrap_err();
+    assert_eq!(e.id(), "git_unsupported");
+}
+
+#[test]
+fn st206_git_below_the_floor_is_git_unsupported_never_unsafe_attributes() {
+    let (root, _) = fixture("c244b");
+    let s = stub("c244bs", "git version 2.44.0", Some(&real_git()));
+    run_child("child_comparison_entry_on_2_44", &s, &root, &[]);
+}
+
+#[test]
+fn child_comparison_calls() {
+    if !is_child("child_comparison_calls") {
+        return;
+    }
+    use anvil_diff::comparison::build;
+    let (root, sha) = child_root();
+    build(&root, &sha, &sha, &[]).unwrap();
+}
+
+#[test]
+fn st206_every_comparison_git_call_pins_no_lazy_fetch_and_no_replace_objects() {
+    let (root, _) = fixture("cmpcalls");
+    let s = stub("cmpcallss", "git version 2.56.1", Some(&real_git()));
+    let log = tmp("cmplog").join("calls.log");
+    fs::write(&log, "").unwrap();
+    run_child(
+        "child_comparison_calls",
+        &s,
+        &root,
+        &[("ST206_LOG", log.display().to_string())],
+    );
+    let all = calls(&fs::read_to_string(&log).unwrap());
+    for sub in ["rev-parse", "merge-base", " diff "] {
+        let c: Vec<_> = all.iter().filter(|c| c.1.contains(sub)).collect();
+        assert!(!c.is_empty(), "no `{sub}` call in {all:?}");
+        for (_, args, _) in c {
+            assert!(
+                args.contains("--no-lazy-fetch") && args.contains("--no-replace-objects"),
+                "{args}"
+            );
+        }
+    }
+}
+
+// ---- R-7: the read cap kills the child ------------------------------------------------------------
+
+#[test]
+fn child_read_cap_kills_git() {
+    if !is_child("child_read_cap_kills_git") {
+        return;
+    }
+    let (root, sha) = child_root();
+    let t = std::time::Instant::now();
+    let err = anvil_diff::blocks::canon_diff_capped(&root, &sha, &sha, 10).unwrap_err();
+    assert_eq!(err, anvil_diff::blocks::SegError::TooLarge);
+    assert!(
+        t.elapsed() < std::time::Duration::from_secs(10),
+        "the read waited for the child instead of cutting at the cap"
+    );
+}
+
+#[test]
+fn st206_a_git_that_outputs_over_the_cap_is_killed_not_waited_for() {
+    let (root, _) = fixture("capkill");
+    let s = stub("capkills", "git version 2.56.1", None);
+    let pid = tmp("capkillpid").join("pid");
+    let body = "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then printf 'git version 2.56.1'; exit 0; fi\ncase \"$*\" in *rev-parse*) echo .git; exit 0;; *--list*) exit 0;; esac\necho $$ > \"$ST206_PID\"\nhead -c 100 /dev/zero\nexec sleep 30\n";
+    fs::write(&s, body).unwrap();
+    run_child(
+        "child_read_cap_kills_git",
+        &s,
+        &root,
+        &[("ST206_PID", pid.display().to_string())],
+    );
+    let pid = fs::read_to_string(&pid).unwrap();
+    let alive = Command::new("kill")
+        .args(["-0", pid.trim()])
+        .output()
+        .unwrap()
+        .status
+        .success();
+    assert!(!alive, "git process {pid} survived the refusal");
+}

@@ -126,6 +126,17 @@ pub fn object<'k>(kv: impl IntoIterator<Item = (&'k str, Value)>) -> Value {
     Value::Object(kv.into_iter().map(|(k, v)| (k.into(), v)).collect())
 }
 
+/// Integer property `key` of a conforming input; `None` if absent.
+pub fn int(input: &Value, key: &str) -> Option<i64> {
+    let Value::Object(o) = input else {
+        unreachable!("input conforms to an object schema")
+    };
+    match o.get(key) {
+        Some(Value::Int(n)) => Some(*n),
+        _ => None,
+    }
+}
+
 /// Text property `key` of a conforming input; `None` if absent.
 pub fn text<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     let Value::Object(o) = input else {

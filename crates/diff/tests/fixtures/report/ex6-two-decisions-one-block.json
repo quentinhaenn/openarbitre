@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "key": "741b6fe9785f559e2958f2f7d0d6501b8b379c0cc40d1c5a6a873d190cfbf3af",
+  "repo": "example/synthetic",
+  "pr": 3,
+  "base": {
+    "requested_ref": "main",
+    "requested_oid": "fc55c6551d1358d3b7d419eca33a55065c382896",
+    "resolved": "fc55c6551d1358d3b7d419eca33a55065c382896"
+  },
+  "head": "f73c500c879094270392d7f94ca1cfe4c50d3f07",
+  "segmentation": "canon-2",
+  "contract": 1,
+  "analyzers": [
+    {
+      "name": "files",
+      "version": "1"
+    },
+    {
+      "name": "impact",
+      "version": "1"
+    },
+    {
+      "name": "laws",
+      "version": "1"
+    },
+    {
+      "name": "rules",
+      "version": "1"
+    },
+    {
+      "name": "structural",
+      "version": "1"
+    },
+    {
+      "name": "tests",
+      "version": "1"
+    }
+  ],
+  "comparison": "2df44e24b2edb3eef9aa1b7ea0e45ac8135e143287fa430f44d4e7f4a0380c12",
+  "context_revision": "ea3cc398529dbbf1c03a2477b3c4a21a676eba80011ffc417e78b2771d9dc3ee",
+  "profile": "enriched",
+  "status": "complete",
+  "interpretation": {
+    "run": "run-3-1",
+    "trigger": "pilot",
+    "sent": [
+      "fragments"
+    ],
+    "cost": {
+      "input_tokens": 912,
+      "output_tokens": 164
+    }
+  },
+  "decisions": [
+    {
+      "id": "d-lock",
+      "category": "architecture",
+      "importance": "normal",
+      "before": {
+        "text": "The check takes an exclusive lock.",
+        "basis": "observed",
+        "support": [
+          {
+            "kind": "observed",
+            "scope": "code text"
+          }
+        ]
+      },
+      "after": {
+        "text": "The check takes a shared read lock.",
+        "basis": "observed",
+        "support": [
+          {
+            "kind": "observed",
+            "scope": "code text"
+          }
+        ]
+      },
+      "rationale": "unknown",
+      "alternatives": [],
+      "risks": [],
+      "questions": [],
+      "symbols": [
+        "src/auth.rs::check"
+      ],
+      "fragments": [
+        "src/auth.rs#1:old:13",
+        "src/auth.rs#1:new:13"
+      ],
+      "observations": [],
+      "evidence": [
+        {
+          "kind": "changed",
+          "ref": {
+            "type": "git_blob",
+            "id": "src/auth.rs",
+            "revision": "fc55c6551d1358d3b7d419eca33a55065c382896"
+          },
+          "path": "src/auth.rs",
+          "side": "old",
+          "range": {
+            "start": 13,
+            "end": 13
+          },
+          "symbol": "src/auth.rs::check",
+          "role": "supports",
+          "claim": "before",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            }
+          ]
+        },
+        {
+          "kind": "changed",
+          "ref": {
+            "type": "git_blob",
+            "id": "src/auth.rs",
+            "revision": "f73c500c879094270392d7f94ca1cfe4c50d3f07"
+          },
+          "path": "src/auth.rs",
+          "side": "new",
+          "range": {
+            "start": 13,
+            "end": 13
+          },
+          "symbol": "src/auth.rs::check",
+          "role": "supports",
+          "claim": "after",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            }
+          ]
+        }
+      ],
+      "guarantees": [],
+      "impact": {
+        "callers": [],
+        "tests": []
+      },
+      "review": {
+        "state": "to_review"
+      }
+    }
+  ],
+  "attributions": {
+    "fragments": {
+      "src/auth.rs#1:old:13": [
+        "d-lock"
+      ],
+      "src/auth.rs#1:new:13": [
+        "d-lock"
+      ]
+    },
+    "observations": {}
+  },
+  "block_states": {
+    "src/auth.rs#1": "partial"
+  },
+  "residuals": {
+    "fragments": {
+      "total": 4,
+      "cited": 2,
+      "mechanical": 0,
+      "uncited": 2
+    },
+    "blocks": {
+      "explained": 0,
+      "partial": 1,
+      "unexplained": 0,
+      "mechanical": 0
+    }
+  },
+  "unaddressed": [],
+  "withdrawn": [],
+  "limits": [
+    {
+      "code": "review_fields_unavailable",
+      "text": "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed"
+    }
+  ]
+}

@@ -46,9 +46,10 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "C fixtures ex1-ex6 + report_fixtures (exact file list), normative/informative split, draft branch first (needs #499)",
-      "pr": 2
+      "status": "done",
+      "note": "9 fixtures + report_fixtures (exact list, round trips, keys, ranges); local only, not published: wording of the B.3 marker awaits the pilot",
+      "pr": 2,
+      "at": "2026-12-21T02:30:00+00:00"
     },
     "T-2": {
       "status": "done",
@@ -86,24 +87,30 @@
       "at": "2026-12-20T20:11:49+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "model.rs report types (typed vs opaque), to_value, parse_fragment_id",
-      "pr": 2
+      "status": "done",
+      "note": "model.rs report types, strict from_value/to_value, REVIEW_UNAVAILABLE_* marker; contract text awaits the marker wording",
+      "pr": 2,
+      "at": "2026-12-21T02:30:00+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "blocks.rs: CANON_ARGS parity, ten-row hostile tests, bytes, sort, fragment cap (Full)",
-      "pr": 2
+      "status": "done",
+      "note": "blocks.rs green (35 tests); wrong case: --full-index removed -> parity and core_abbrev red",
+      "pr": 2,
+      "started": "2026-12-21T00:00:00+00:00",
+      "at": "2026-12-21T00:00:00+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "comparison.rs: key, statuses, caps, pin; library only (Full)",
-      "pr": 2
+      "status": "done",
+      "note": "comparison.rs green (11 tests); wrong case: head replaced by base in key preimage -> key test red",
+      "pr": 2,
+      "started": "2026-12-21T00:00:00+00:00",
+      "at": "2026-12-21T00:00:00+00:00"
     },
     "T-10": {
-      "status": "todo",
-      "note": "PR 2 contract doc, fixtures check, checks, close",
-      "pr": 2
+      "status": "in_progress",
+      "note": "requested_ref survey on 388d6a38 done (pr2_body_notes.md), contract updated; open: real git 2.45.0 run, pilot decision row 10",
+      "pr": 2,
+      "at": "2026-12-21T02:30:00+00:00"
     },
     "T-11": {
       "status": "todo",
@@ -146,6 +153,13 @@
       "started": "2026-12-20T20:11:49+00:00",
       "at": "2026-12-20T20:18:01+00:00",
       "note": "C green: floor 2.45.0 probe once per process, GIT_ATTR_NOSYSTEM, read env"
+    },
+    "T-19": {
+      "status": "in_progress",
+      "note": "guard and script green; gpg tests skipped (no gpg); real 2.45.0 run waits for pinned fingerprint",
+      "pr": 2,
+      "started": "2026-12-21T00:00:00+00:00",
+      "at": "2026-12-21T00:00:00+00:00"
     }
   },
   "ddd_zone": "full"
