@@ -11,7 +11,7 @@ import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { attachCommand, openTerminal, refusalSentence } from '../terminal.ts'
-import { Badge, Button, Card, CardHead, cx, Empty, Loading, ModuleOff } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, Loading, ModuleOff, PageHead } from '../ui.tsx'
 
 const live = (s: Session) => s.state !== 'stopped' && s.state !== 'not_found'
 
@@ -73,10 +73,7 @@ export function SessionsScreen() {
   return (
     <div className="space-y-5">
       <div className="flex items-end justify-between">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Sessions</h1>
-          <p className="text-soft">{runningLine(all)}</p>
-        </div>
+        <PageHead title="Sessions" sub={runningLine(all)} />
         {pr.data && (
           <label className="flex items-center gap-1.5 text-[13px] text-soft">
             Project

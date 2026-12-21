@@ -78,3 +78,7 @@ Reception. Unit tests (764), the 32 shared render checks and the reading journey
 ## Ninth pass · vellum
 
 The pilot chose all three vellum proposals. The aligned fibres are gone; vellum.svg is a skin (clouds at two scales, translucent patches, a cool drift, rare follicles). Its first draw was a smoked marble and was halved. The margins beyond the text block now sink into warm shade. Drypoint ruling frames the text block, on trial. Unit tests, the 32 render checks and the reading journey (with the sampled contrast) passed.
+
+## Tenth pass · halo and the other screens
+
+The column light is now a halo: a radial pool fixed to the window over the text block, wherever the text block sits (with the list, with the reader open, on a phone). It holds the sampled 4.5:1. The system reached the other screens through its primitives. `PageHead` gained a running head (a date) and actions on its right, and nine screens use it: Settings, Knowledge, New project, Inbox, Sessions, Roadmap, Agenda, Projects and the placeholders. `Unoffered` replaces six copies of "This server does not offer …", with the text unchanged. The Work tabs take a brass bar. Story and Project keep their own composite headers for now. Unit tests (764), the 32 render checks and the reading journey passed.

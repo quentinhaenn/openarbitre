@@ -4,7 +4,7 @@ import { canReview } from '../progress.ts'
 import { href } from '../route.ts'
 import { countsLine, dayWords, FORECAST, forecastLine, LEFT, leftByProject, postable, SET, stepsText, toForecast, toLeft, type Forecast, type LeftStory } from '../left.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Card, Empty, Loading } from '../ui.tsx'
+import { Card, Empty, Loading, Unoffered } from '../ui.tsx'
 import { useStories } from './Story.tsx'
 
 /** ST-86: one story left: what waits for the pilot, steps left, tasks left; finished work is not shown. */
@@ -59,7 +59,7 @@ export function Milestones() {
   const fc = fr?.ok ? toForecast(fr.data) : undefined
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const reviewable = new Set((stories ?? []).filter(canReview).map((x) => x.story.toLowerCase()))
-  if (!real) return <p className="text-soft">This server does not offer {LEFT}.</p>
+  if (!real) return <Unoffered action={LEFT} />
   if (!r) return <Loading />
   if (!r.ok) return <p role="status" className="text-attention">{r.message}</p>
   const left = toLeft(r.data)

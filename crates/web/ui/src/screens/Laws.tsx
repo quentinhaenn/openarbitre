@@ -4,7 +4,7 @@ import { strings } from '../api.ts'
 import { COMPILE, compileInput, lawLines, lockLine, modelCheck, parseVerdictLine, resolutionTable, STATUS, statusInput, toDomains, VERIFY, verdictBadge, verifyInput, verifyReduce, type Diag, type Domain, type Verdict } from '../laws.ts'
 import { inScope, useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, CardHead, Empty, Loading } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, Empty, Loading, Unoffered } from '../ui.tsx'
 
 const TONE = { ok: 'bg-success/10 text-success ring-1 ring-success/40', bad: 'bg-error/10 text-error ring-1 ring-error/40', warn: 'bg-attention/10 text-attention ring-1 ring-attention/40' }
 
@@ -146,7 +146,7 @@ export function Laws() {
   const [scope] = useScope()
   const pr = useProjects()
   const { can } = useStore()
-  if (!can([STATUS]).real) return <p className="text-soft">This server does not offer {STATUS}.</p>
+  if (!can([STATUS]).real) return <Unoffered action={STATUS} />
   const repos = [...new Set((pr.data?.projects ?? []).filter((p) => inScope(scope, { env: p.environment, project: p.name })).flatMap((p) => p.repos).filter((r) => r.startsWith('/')))]
   if (!pr.data) return <Loading />
   if (!repos.length) return <Empty title="No repository in this scope" />

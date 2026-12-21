@@ -9,7 +9,7 @@ import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
 import { useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, CardHead, cx, Empty, ModuleOff } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, ModuleOff, PageHead, Unoffered } from '../ui.tsx'
 
 const SEARCH = 'anvil.kg.search'
 const QLIST = 'anvil.kg.question.list'
@@ -287,14 +287,11 @@ export function Knowledge() {
   }, [cur])
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-medium tracking-tight">{mode.mode === 'project' ? `What ${mode.project} knows` : 'Knowledge'}</h1>
-        <p className="text-soft">Decisions, findings, conventions and concepts: search by words, then follow them from node to node.</p>
-      </div>
+      <PageHead title={mode.mode === 'project' ? `What ${mode.project} knows` : 'Knowledge'} sub="Decisions, findings, conventions and concepts: search by words, then follow them from node to node." />
       {projects?.ok && declared.length === 0 && <Empty icon={BookOpen} title="No project declared" sub="Project knowledge needs a declared project; environment-level nodes still work." />}
       <QuestionsCard onOpen={setSel} />
       <AddNode declared={declared} mode={mode} />
-      {!real ? <p className="text-[13px] text-soft">This server does not offer {SEARCH}.</p> : (
+      {!real ? <Unoffered action={SEARCH} /> : (
         <>
           <form className="flex flex-wrap items-center gap-3" onSubmit={(e) => { e.preventDefault(); setWords(q); setSel(null) }}>
             <select aria-label="Scope" value={modeKey(mode)} onChange={(e) => { setMode(modeOf(e.target.value)); setSel(null) }} className="h-10 rounded-lg border border-line-strong bg-surface px-2">

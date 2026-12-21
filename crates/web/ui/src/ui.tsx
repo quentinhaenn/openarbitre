@@ -62,13 +62,20 @@ export const CardHead = ({ title, sub, right }: { title: ReactNode; sub?: ReactN
 /** The title of a small card that has no CardHead. */
 export const CardLabel = ({ children }: { children: ReactNode }) => <p data-card-label className="text-xs font-medium text-soft">{children}</p>
 
-/** A page's title and its one line of context; G3 sets it on the lit ground (g3.css). */
-export const PageHead = ({ title, sub }: { title: ReactNode; sub?: ReactNode }) => (
-  <header data-page-head>
-    <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
-    {sub && <p className="text-soft">{sub}</p>}
+/** A page's title: a running head above it (a date), one line of context under it, actions on its right (g3.css). */
+export const PageHead = ({ title, kicker, sub, right }: { title: ReactNode; kicker?: ReactNode; sub?: ReactNode; right?: ReactNode }) => (
+  <header data-page-head className="flex flex-wrap items-end justify-between gap-3">
+    <div>
+      {kicker && <p data-kicker className="text-soft">{kicker}</p>}
+      <h1 className="text-2xl font-medium tracking-tight">{title}</h1>
+      {sub && <p className="text-soft">{sub}</p>}
+    </div>
+    {right}
   </header>
 )
+
+/** The honest line for a feature this server does not serve. */
+export const Unoffered = ({ action }: { action: string }) => <p data-unoffered className="text-soft">This server does not offer {action}.</p>
 
 /** Sidebar count: red for critical, grey for the rest (levels.ts). Nothing when empty. */
 export function LevelCount({ critical, total }: { critical: number; total: number }) {

@@ -5,7 +5,7 @@ import { useProjects, useStore } from '../store.tsx'
 import { useRoute } from '../route.ts'
 import { describe, label, note, offSentence } from '../modules.ts'
 import { acceptInput, acceptTargets, allAccepted, cardless, cardsOf, CEILING, type CardRow } from '../cards.ts'
-import { Button, Card, ChipInput, ConfirmButton, cx, Field, NotYet } from '../ui.tsx'
+import { Button, Card, ChipInput, ConfirmButton, cx, Field, NotYet, PageHead } from '../ui.tsx'
 import { Environments } from './Environments.tsx'
 import { availability, type GreyedId } from '../greyed.ts'
 import { hasSecret, pilot, read, type Result } from '../api.ts'
@@ -311,10 +311,7 @@ export function Settings() {
   }, [route.m])
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-2xl font-medium tracking-tight">Settings</h1>
-        <p className="text-soft">Apply to every project on this machine.</p>
-      </div>
+      <PageHead title="Settings" sub="Apply to every project on this machine." />
       <div className="grid grid-cols-12 gap-6">
         <nav aria-label="Settings sections" className="col-span-3 space-y-0.5 self-start">
           {SECTIONS.filter(([id]) => !(id in GREY)).map(([id, label, I]) => (

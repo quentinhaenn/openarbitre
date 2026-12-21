@@ -26,7 +26,7 @@ import { Agenda } from './screens/Agenda.tsx'
 import { AgentPanel } from './screens/AgentPanel.tsx'
 import { AgentSlot, Announce, LiveRegion, Places, StatusLine, useAnnounce, WorkTabs, type AgentAt } from './shell.tsx'
 import { StoreProvider, useProjects, useStore } from './store.tsx'
-import { Button, cx, Modal } from './ui.tsx'
+import { Button, cx, Modal, PageHead } from './ui.tsx'
 import { UsageChips, useUsage, type Usage } from './UsageChips.tsx'
 
 export default function App() {
@@ -353,10 +353,7 @@ function ProjectsList() {
   const pr = useProjects()
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-medium tracking-tight">Projects</h1>
-        <a className="text-[13px] text-action hover:underline" href={href({ page: 'new-project' })}>New project</a>
-      </div>
+      <PageHead title="Projects" right={<a className="text-[13px] text-action hover:underline" href={href({ page: 'new-project' })}>New project</a>} />
       <ul className="divide-y divide-line rounded-xl border border-edge shadow-card bg-surface">
         {(pr.data?.projects ?? []).map((p) => (
           <li key={p.name} className="flex items-center gap-3 px-4 py-3">

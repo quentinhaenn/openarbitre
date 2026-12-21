@@ -10,7 +10,7 @@ import { setSelection } from '../selection.ts'
 import { useOrchestrators } from './Orchestrator.tsx'
 import { RulesCard } from './Laws.tsx'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, Loading, Unoffered } from '../ui.tsx'
 
 /** The stories of the store plus those of `repos`; `null` until the first answer or when the server lacks the action. */
 export function useStories(repos: string[]): Story[] | null {
@@ -342,7 +342,7 @@ export function StoryPage({ id }: { id: string }) {
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const one = stories?.find((s) => s.story.toLowerCase() === id.toLowerCase())
   if (!catalogue || !stories) return <Loading />
-  if (!can([ACTION]).real) return <p className="text-soft">This server does not offer {ACTION}.</p>
+  if (!can([ACTION]).real) return <Unoffered action={ACTION} />
   return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-[13px] text-action hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
 }
 

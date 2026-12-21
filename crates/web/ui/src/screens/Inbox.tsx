@@ -11,7 +11,7 @@ import { toSession } from '../model.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useLastRead, useProjects, useRead, useStore } from '../store.tsx'
-import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, MoreMenu } from '../ui.tsx'
+import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, MoreMenu, PageHead } from '../ui.tsx'
 
 /** Runs a call, shows its outcome line, re-reads the store. */
 function useSay() {
@@ -314,7 +314,7 @@ export function Inbox() {
   const canEnable = !real && s.can(['anvil.module.enable']).real
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-medium tracking-tight">Inbox</h1>
+      <PageHead title="Inbox" />
       {canEnable && (
         <Card className="flex items-center justify-between gap-4 px-4 py-3">
           <p className="text-[13px] text-soft">The inbox is off. Turn it on to note frictions and needs from any screen and triage them here.</p>

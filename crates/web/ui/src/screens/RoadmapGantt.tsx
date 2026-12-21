@@ -5,7 +5,7 @@ import { LIST, toEpics } from '../roadmap.ts'
 import { labelLanes, scopeForecast, ticks } from '../roadmapView.ts'
 import { useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Card, Empty, Loading } from '../ui.tsx'
+import { Card, Empty, Loading, Unoffered } from '../ui.tsx'
 
 const COL = 22
 const ROW = 26
@@ -115,7 +115,7 @@ export function RoadmapGantt() {
   const [scope] = useScope()
   const fr = useRead(FORECAST, {}, can([FORECAST]).real)
   const er = useRead(LIST, {}, can([LIST]).real)
-  if (!can([FORECAST]).real) return <p className="text-soft">This server does not offer {FORECAST}.</p>
+  if (!can([FORECAST]).real) return <Unoffered action={FORECAST} />
   if (!fr || !er) return <Loading />
   if (!fr.ok) return <p role="status" className="text-attention">{fr.message}</p>
   const projects = pr.data?.projects ?? []

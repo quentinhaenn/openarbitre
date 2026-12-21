@@ -224,6 +224,7 @@ These amendments supersede the lines of direction G they name. The review pass t
 
 - **Material tokens:** `--tx-grain`, `--tx-fibre` and `--tx-mottle` for vellum; `--tx-iron` and `--tx-brush` for iron; `--rivet` and `--metal` for brass; `--iron-plate` and `--iron-rail` for surfaces.
 - **Primitives:** `Card` (`data-card`) is an iron plate. `CardHead` and `CardLabel` (`data-card-label`) set a Cinzel running head. `PageHead` (`data-page-head`) sets an Alegreya title over a gold Cinzel running head. Primary buttons are ink plates. The lintel is blued, brushed iron with a brass seam, and its brand is struck metal.
+- **Page primitives (2026-12-21):** `PageHead` takes `kicker` (a running head such as a date), `sub` (one line of context) and `right` (actions). Its title carries a short metal inlay. `Unoffered` is the one honest line for a feature the server does not serve. The Work tabs carry a brass bar.
 - **Patterns, from the review, ready for a second user:**
   - a running head that follows the item being read;
   - lozenge proof marks, hollow until struck;
