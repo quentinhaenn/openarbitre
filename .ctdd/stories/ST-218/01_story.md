@@ -34,4 +34,4 @@ Size **L** (about 200 edited lines: about 90 `tmp(` sites, about 130 caller line
 
 ## Follow-up (not in this story)
 
-Amended by I-14. The 13 non-frozen local `tmp` helpers and the other `temp_dir()` users get an owner: one follow-up story (`Gen`, a shared guard in `anvil-core` test support or a 10-line copy per crate), opened when this story merges. Its id is to be asked of the coordinator (not invented here): **id pending**.
+Amended by I-14. The 13 non-frozen local `tmp` helpers and the other `temp_dir()` users get an owner: one follow-up story (`Gen`, a shared guard in `anvil-core` test support or a 10-line copy per crate), opened when this story merges. Its id is to be asked of the coordinator (not invented here): **ST-219**.
