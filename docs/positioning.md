@@ -1,5 +1,7 @@
 # Positioning and research track
 
+The directing document is [product-direction.md](product-direction.md); this page keeps the vision's wording and the research track.
+
 ## Product vision (pilot, 2026-12-21)
 
 > I don't want to manage AI agents. I want to own my software.
