@@ -137,11 +137,11 @@ impl Store for Racy<'_> {
         pt: u64,
         changes: &[LocalChange],
     ) -> Result<Vec<Write>, ApplyError> {
-        if self.before {
-            if let Some(other) = self.intruder.take() {
-                for ch in other {
-                    self.inner.apply_local(pt, &[ch]).await?;
-                }
+        if self.before
+            && let Some(other) = self.intruder.take()
+        {
+            for ch in other {
+                self.inner.apply_local(pt, &[ch]).await?;
             }
         }
         let done = self.inner.apply_local(pt, changes).await?;
