@@ -57,6 +57,11 @@ pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     })
 }
 
+/// RG-216-4: the launch the current attempt owes, whatever the last entry or its author.
+pub fn owed_launch(_c: &Chantier, _name: &str, _story: Option<&str>) -> Option<Launch> {
+    todo!("ST-216 T-2")
+}
+
 fn message(
     name: &str,
     phase: &str,

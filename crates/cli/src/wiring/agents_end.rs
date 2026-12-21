@@ -12,8 +12,9 @@ use anvil_agents::refusal::{
 };
 use anvil_agents::resource::{
     CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, copy_verdict,
-    release_pass, same_path, scoped_chantier_of_path, session_verdict, space,
+    release_pass, same_path, scoped_chantier_of_path, space,
 };
+use anvil_agents::session::State;
 use anvil_core::{Author, Clock, ForgeKind, ForgeState, PortError, ProjectRef, Repo};
 use anvil_sqlite::SqliteStore;
 
@@ -213,7 +214,7 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
         }
         let live = self.sessions().await?.iter().any(|s| {
             same_path(&s.copy, path)
-                && session_verdict(s.state, s.tool_ref.is_some()) != Verdict::Recoverable
+                && old_session_verdict(s.state, s.tool_ref.is_some()) != Verdict::Recoverable
         });
         Ok((go, live))
     }
@@ -347,7 +348,7 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
             };
             let rec = all.iter().find(|s| s.id == r.id);
             rec.map_or(Verdict::Recoverable, |s| {
-                session_verdict(s.state, s.tool_ref.is_some())
+                old_session_verdict(s.state, s.tool_ref.is_some())
             })
         })
     }
@@ -900,6 +901,14 @@ fn report(name: &str, st: &Stored, out: &Outcome) -> Output {
         ("freed", Value::Int(out.freed() as i64)),
         ("question", Value::Str(st.question.clone())),
     ])
+}
+
+/// Stopgap: the pre-ST-216 rule. T-6b replaces it by `session_verdict(Rec::lifecycle())`.
+fn old_session_verdict(state: Option<State>, has_tool_ref: bool) -> Verdict {
+    match (has_tool_ref, state) {
+        (false, _) | (_, Some(State::Stopped | State::NotFound)) => Verdict::Recoverable,
+        _ => Verdict::Kept(Reason::SessionLive),
+    }
 }
 
 #[cfg(test)]

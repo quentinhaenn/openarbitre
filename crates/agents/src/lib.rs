@@ -18,6 +18,7 @@ pub mod orchestrator;
 pub mod pack;
 pub mod pilot;
 pub mod precheck;
+pub mod reconcile;
 pub mod refusal;
 pub mod reply;
 pub mod report;

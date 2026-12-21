@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 
 use anvil_core::LocalBoxFuture;
 
-use crate::session::{State, valid_name};
+use crate::session::{Lifecycle, valid_name};
 
 /// Why a resource is kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,12 +146,10 @@ pub fn copy_verdict(f: &CopyFacts) -> Verdict {
     }
 }
 
-/// RG-ST39-4.2: stopped, or never started in the tool; a live or unknown session is kept.
-pub fn session_verdict(state: Option<State>, has_tool_ref: bool) -> Verdict {
-    match (has_tool_ref, state) {
-        (false, _) | (_, Some(State::Stopped | State::NotFound)) => Verdict::Recoverable,
-        _ => Verdict::Kept(Reason::SessionLive),
-    }
+/// RG-216-16 (F-6): only `Ended` and `Released` are recoverable; `Reserved`, `Running` and
+/// `Lost` may still write into the copy.
+pub fn session_verdict(_l: Lifecycle) -> Verdict {
+    todo!("ST-216 T-1")
 }
 
 /// RG-ST39-4.7: some work item of the resource has not ended.

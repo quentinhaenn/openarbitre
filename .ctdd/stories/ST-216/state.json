@@ -1,5 +1,5 @@
 {
-  "feature": "ST-216 \u2014 S-A2 Recovery: owed launches, refusal classes, launch lease, lost sessions, reconcile, declare-lost/ended, session.list shape",
+  "feature": "ST-216 — S-A2 Recovery: owed launches, refusal classes, launch lease, lost sessions, reconcile, declare-lost/ended, session.list shape",
   "started_at": "2026-12-21T00:00:00+00:00",
   "source": "MVP framing A (cycle/05-breakdown.md S-A2), AR-A4, AR-A5, AR-A6, stream C questions Q1..Q3",
   "cycle": "full",
@@ -47,25 +47,33 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "lifecycle, session_fenced, observation_since (max base), session_verdict by lifecycle (pure)",
-      "pr": 1
+      "status": "in_progress",
+      "note": "red tests crates/agents/tests/session_lifecycle.rs written, skeleton stubs todo!(); logic pending | lifecycle, session_fenced, observation_since (max base), session_verdict by lifecycle (pure)",
+      "pr": 1,
+      "started": "2026-12-21T19:00:00+00:00",
+      "at": "2026-12-21T19:30:00+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "owed, owed_launch, prerequisite, decision_check (pure)",
-      "pr": 1
+      "status": "in_progress",
+      "note": "red tests reconcile_owed.rs written, skeleton stubs todo!(); logic pending | owed, owed_launch, prerequisite, decision_check (pure)",
+      "pr": 1,
+      "started": "2026-12-21T19:00:00+00:00",
+      "at": "2026-12-21T19:30:00+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "Held and resume_sessions (pure, additive), refusal consts; PilotEvent change moves to T-9 (DA-3)",
-      "pr": 1
+      "status": "in_progress",
+      "note": "red test resume_sessions_rows (reconcile_owed.rs) written, stub todo!(); logic pending | Held and resume_sessions (pure, additive), refusal consts; PilotEvent change moves to T-9 (DA-3)",
+      "pr": 1,
+      "started": "2026-12-21T19:00:00+00:00",
+      "at": "2026-12-21T19:30:00+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "class_of (launch_refused transient), backoff, MAX_TRIES, StoredRefusal valid_for(any_lost), plan_reconcile + properties; L, Sonnet",
+      "status": "in_progress",
+      "note": "red tests reconcile_plan.rs written, stubs todo!(); logic pending | class_of (launch_refused transient), backoff, MAX_TRIES, StoredRefusal valid_for(any_lost), plan_reconcile + properties; L, Sonnet",
       "pr": 1,
-      "size": "L"
+      "size": "L",
+      "started": "2026-12-21T19:00:00+00:00",
+      "at": "2026-12-21T19:30:00+00:00"
     },
     "T-5": {
       "status": "todo",

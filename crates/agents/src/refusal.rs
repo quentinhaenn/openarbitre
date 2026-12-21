@@ -74,6 +74,10 @@ pub const PHASE_WAITING: &str = "phase_waiting";
 pub const NOT_PILOT_ACTION: &str = "not_pilot_action";
 pub const CITE_INVALID: &str = "cite_invalid";
 pub const INPUT_INVALID: &str = "input_invalid";
+pub const SESSION_LOST: &str = "session_lost";
+pub const CONFIRMATION_REQUIRED: &str = "confirmation_required";
+pub const OBSERVATION_AVAILABLE: &str = "observation_available";
+pub const SESSION_NOT_LOST: &str = "session_not_lost";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";
 
