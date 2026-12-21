@@ -56,7 +56,7 @@
     },
     "T-3": {
       "status": "todo",
-      "note": "progress from the store, kind from plan zone written at sheet submit; fixtures migrate here; repo_rows kept if P-7 (a) (TF); after T-4 (reads story_plan.zone written via CheckedSubmit.zone, F-3)",
+      "note": "progress from the store, kind from plan zone written at sheet submit; fixtures migrate here; repo_rows kept if P-7 (a), repositories from the project registry not an input (RG-197-30) (TF); after T-4 (reads story_plan.zone written via CheckedSubmit.zone, F-3)",
       "pr": 1
     },
     "T-4": {
