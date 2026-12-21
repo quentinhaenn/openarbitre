@@ -1,22 +1,18 @@
 // Proof state of the review screen (C.3): which evidence the pilot opened, which proof the Inspect panel shows, the verdict gate.
 export type Target = { fx: string; dec: string; key: string }
-type Ev = { key: string; role: string }
+type Ev = { key: string }
 
 export function createProofs() {
-  const open = new Map<string, boolean>()
+  const open = new Set<string>() // proofs the pilot has shown in the reader
   const subs = new Set<() => void>()
   let cur: Target | null = null
   let ver = 0
   const k = (fx: string, dec: string, key: string) => `${fx}|${dec}|${key}`
   const bump = () => { ver++; subs.forEach((f) => f()) }
-  const isOpen = (fx: string, dec: string, e: Ev) => open.get(k(fx, dec, e.key)) ?? e.role === 'contradicts'
   return {
-    isOpen,
-    setOpen(fx: string, dec: string, key: string, on: boolean) { open.set(k(fx, dec, key), on); bump() },
-    openAll(fx: string, dec: string, es: Ev[]) { es.forEach((e) => open.set(k(fx, dec, e.key), true)); bump() },
     // counts only what the pilot opened or inspected: a contradicting proof shown by default is not read yet
-    count: (fx: string, dec: string, es: Ev[]) => es.filter((e) => open.get(k(fx, dec, e.key)) === true).length,
-    inspect(t: Target | null) { if (t) open.set(k(t.fx, t.dec, t.key), true); cur = t; bump() },
+    count: (fx: string, dec: string, es: Ev[]) => es.filter((e) => open.has(k(fx, dec, e.key))).length,
+    inspect(t: Target | null) { if (t) open.add(k(t.fx, t.dec, t.key)); cur = t; bump() },
     target: () => cur,
     subscribe(f: () => void) { subs.add(f); return () => void subs.delete(f) },
     snapshot: () => ver,

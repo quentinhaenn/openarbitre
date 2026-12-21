@@ -16,8 +16,10 @@ const modelOf = (f: Fixture) => models.get(f.id) ?? (models.set(f.id, buildModel
 const useProofs = () => useSyncExternalStore(proofs.subscribe, proofs.snapshot)
 let opener: HTMLElement | null = null // where focus returns when the Inspect panel closes
 const inspect = (fx: string, dec: string, key: string, from?: HTMLElement) => { opener = from ?? (document.activeElement as HTMLElement | null); proofs.inspect({ fx, dec, key }) }
-const closeInspect = () => { proofs.inspect(null); const o = opener; opener = null; if (o?.isConnected) o.focus({ preventScroll: true }) }
+const closeInspect = () => { proofs.inspect(null); const o = opener; opener = null; if (o?.isConnected) (o.focus({ preventScroll: true }), o.scrollIntoView({ block: 'nearest' })) }
 const focusDec = (id: string) => { const el = document.getElementById(`dec-${id}`); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
+const scrollNear = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' }) // the reading column follows the proof shown beside it
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const SIGN = { add: '+', del: '−', ctx: ' ' }
 const scrolls = new Map<string, number>()
 
@@ -53,23 +55,21 @@ function Code({ fx, ev, range, ctx = 2 }: { fx: Fixture; ev: { side: string; pat
   )
 }
 
+/** One source row: the whole row opens it in the reader, the one place its text is shown. */
 function Evidence({ fx, e, id }: { fx: Fixture; e: EvView; id: string }) {
   useProofs()
   const cur = proofs.target()
   const here = cur?.fx === fx.id && cur.dec === id && cur.key === e.key
-  const open = !here && proofs.isOpen(fx.id, id, e)
+  const seen = proofs.count(fx.id, id, [e]) === 1
   return (
-    <div className={`ev ${e.role}${here ? ' here' : ''}`}>
-      <button className="evb" aria-expanded={open} onClick={() => here ? closeInspect() : proofs.setOpen(fx.id, id, e.key, !open)}>
-        <span className="st calm">{e.role === 'contradicts' ? <Rune id="cross" /> : null}{e.roleWord}</span>
-        <span>
-          <span className="claim">{e.claim}</span>
-          <span className="q">{e.mark ? e.mark.word : 'resolved reference, not a fact'} · {e.quals.join(' · ')} · {e.path} l.{e.range.start}–{e.range.end}</span>
-        </span>
+    <li className={`ev ${e.role}${here ? ' here' : ''}`} ref={here ? scrollNear : undefined}>
+      <button className="evb" aria-pressed={here} aria-controls="ins" onClick={(ev) => (here ? closeInspect() : inspect(fx.id, id, e.key, ev.currentTarget))}>
+        <span className="role">{e.role === 'contradicts' && <Rune id="cross" />}{e.roleWord}</span>
+        <span className="claim">{e.claim}</span>
+        <span className="where"><span className="mono">{e.path}</span> l.{e.range.start}–{e.range.end} · {e.side === 'old' ? 'before' : 'after'}</span>
+        <span className="seen">{here ? 'shown' : seen ? <><Rune id="dagaz" />opened</> : 'open'}</span>
       </button>
-      <button className="btn quiet insb" aria-label={`Inspect: ${e.claim}`} aria-pressed={here} onClick={(ev) => (here ? closeInspect() : inspect(fx.id, id, e.key, ev.currentTarget))}>{here ? 'Close' : 'Inspect'}</button>
-      {open && <Code fx={fx} ev={e} range={e.range} />}
-    </div>
+    </li>
   )
 }
 
@@ -77,7 +77,8 @@ function Verdicts({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
   useProofs()
   const g = gate(proofs.count(fx.id, d.id, d.evidence), d.evidence.length)
   return (
-    <div className="vg">
+    <section className="verdict" aria-label={`Verdict on decision ${d.index}`}>
+      <h3 className="runhead">Verdict</h3>
       <p className={`gate${g.opened ? ' ok' : ''}`} role="status">{g.text}</p>
       {m.verdicts.map((v) => {
         const wait = !g.opened && v.id !== 'ask'
@@ -88,8 +89,8 @@ function Verdicts({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
           </div>
         )
       })}
-      <p className="hintl">Read-only fixture. Verdicts are disabled.</p>
-    </div>
+      <p className="hintl">{d.reviewWords} Read-only fixture: verdicts are disabled.</p>
+    </section>
   )
 }
 
@@ -98,50 +99,65 @@ function GuarRow({ fx, d, g, i }: { fx: Fixture; d: DecView; g: DecView['guarant
   const cur = proofs.target()
   const here = cur?.fx === fx.id && cur.dec === d.id && cur.key === `g${i}`
   return (
-    <li className={here ? 'here' : ''}>
+    <li className={here ? 'here' : ''} ref={here ? scrollNear : undefined}>
       <Seal kind={g.kind} result={g.result} words={g.words} />
-      <button className="btn quiet insb" aria-label={`Inspect: ${g.words}`} aria-pressed={here} onClick={(ev) => (here ? closeInspect() : inspect(fx.id, d.id, `g${i}`, ev.currentTarget))}>{here ? 'Close' : 'Inspect'}</button>
+      <button className="btn quiet insb" aria-label={`Inspect: ${g.words}`} aria-pressed={here} onClick={(ev) => (here ? closeInspect() : inspect(fx.id, d.id, `g${i}`, ev.currentTarget))}>{here ? 'Close' : 'Open'}</button>
     </li>
+  )
+}
+
+/** A margin note: what the line is (reason, risk…) and its register, beside the text. */
+function Arg({ role, s }: { role: string; s: StmtView }) {
+  return (
+    <div className={`arg stmt ${s.register}`} data-register={s.register}>
+      <dt>{role}<span className="reg"><Rune id={s.rune} />{s.word}</span></dt>
+      <dd><p className="t">{s.text}</p>{s.by && <span className="by">{s.by}</span>}</dd>
+    </div>
+  )
+}
+
+function Side({ label, s, none }: { label: string; s: StmtView | null; none: string }) {
+  return (
+    <div className="side" data-register={s?.register}>
+      <div className="lbl">{label}{s && <span className="reg"><Rune id={s.rune} />{s.word}</span>}</div>
+      {s ? <p className="t">{s.text}</p> : <p className="hintl">{none}</p>}
+    </div>
   )
 }
 
 function Decision({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
   useProofs()
-  const all = proofs.count(fx.id, d.id, d.evidence) === d.evidence.length
+  const opened = proofs.count(fx.id, d.id, d.evidence)
   return (
-    <article id={`dec-${d.id}`} tabIndex={-1}>
-      <h2 className="dh decision-title">
-        <span className="dt">Decision {d.index}</span>
-        <span className="category">{d.category}</span>
-        {d.questions.length > 0 && <span className="t-meta">{d.questions.length} open {d.questions.length === 1 ? 'question' : 'questions'}</span>}
+    <article id={`dec-${d.id}`} tabIndex={-1} aria-labelledby={`dec-${d.id}-h`}>
+      <h2 className="decision-title" id={`dec-${d.id}-h`}>
+        <span className="runhead">Decision {d.index}</span>
+        <span className="category">{d.category} · {d.importance}</span>
       </h2>
-      <div className="blk"><div className="m">
-        <div className="ba">
-          <div><div className="lbl">Before</div>{d.before ? <Stmt s={d.before} /> : <p className="hintl">Nothing before: the report gives no earlier text.</p>}</div>
-          <div><div className="lbl">After</div>{d.after && <Stmt s={d.after} />}</div>
+      <div className="ba">
+        <Side label="Before" s={d.before} none="Nothing before: the report gives no earlier text." />
+        <Side label="After" s={d.after} none="The report gives no later text." />
+      </div>
+      <dl className="argue">
+        <Arg role="Reason" s={d.rationale} />
+        {d.risks.map((r) => <Arg key={r.text} role="Risk" s={r} />)}
+        {d.questions.length > 0 && (
+          <div className="arg stmt unknown questions" data-register="unknown">
+            <dt>{d.questions.length === 1 ? 'Open question' : 'Open questions'}<span className="reg"><Rune id="perthro" />unknown</span></dt>
+            <dd><ol>{d.questions.map((q, i) => <li key={i}>{q.text}</li>)}</ol></dd>
+          </div>
+        )}
+      </dl>
+      <section className="evd" aria-label={`Sources of decision ${d.index}`}>
+        <div className="eh">
+          <h3 className="runhead">Sources</h3>
+          <span className="t-fine">{plural(d.counts.excerpts, 'excerpt')} · {plural(d.counts.checks, 'check')}</span>
+          {d.evidence.length > 0 && <span className={`t-fine ml${opened === d.evidence.length ? ' all' : ''}`}>{opened} of {d.evidence.length} opened by you</span>}
         </div>
-        <div className="stmts">
-          <Stmt s={d.rationale} label={d.rationale.register === 'unknown' ? 'unknown · rationale' : `${d.rationale.word} · rationale`} />
-          {d.risks.map((r) => <Stmt key={r.text} s={r} label={`${r.word} · risk`} />)}
-          {d.questions.length > 0 && (
-            <div className="stmt unknown questions" data-register="unknown">
-              <h3 className="reg"><Rune id="perthro" />Open {d.questions.length === 1 ? 'question' : 'questions'} · {d.questions.length}</h3>
-              <ol>{d.questions.map((q, i) => <li key={i}>{q.text}</li>)}</ol>
-            </div>
-          )}
-        </div>
-      </div></div>
-      <div className="evd">
-        <div className="eh"><span className="runhead">Evidence</span><span className="t-fine">{d.counts.excerpts} excerpt{d.counts.excerpts === 1 ? '' : 's'}{d.counts.contradicts ? `, ${d.counts.contradicts} contradicts` : ''} · {d.counts.checks} check{d.counts.checks === 1 ? '' : 's'}</span>
-          {d.evidence.length > 0 && (all ? <span className="st good ml"><Rune id="dagaz" />opened by you</span> : <button className="btn quiet ml" onClick={() => proofs.openAll(fx.id, d.id, d.evidence)}>Open all excerpts</button>)}</div>
-        {d.evidence.length ? d.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={d.id} />) : <p className="t-meta">No evidence attached to this decision.</p>}
+        {d.evidence.length ? <ol className="evl">{d.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={d.id} />)}</ol> : <p className="t-meta">No evidence attached to this decision.</p>}
         {d.guarantees.length > 0 && <ul className="guars">{d.guarantees.map((g, i) => <GuarRow key={g.words} fx={fx} d={d} g={g} i={i} />)}</ul>}
-        <p className="t-fine" style={{ marginTop: 8 }}>{d.reviewWords}</p>
-      </div>
-      <div className="evd">
-        <div className="eh"><span className="runhead">Verdict on this decision</span><span className="t-fine">decision {d.index} of {d.of} · read only</span></div>
-        <Verdicts fx={fx} d={d} m={m} />
-      </div>
+      </section>
+      <Verdicts fx={fx} d={d} m={m} />
     </article>
   )
 }
@@ -151,8 +167,8 @@ function Unexplained({ fx, u }: { fx: Fixture; u: UnxView }) {
   const side = sides('new').length ? 'new' : 'old'
   const ls = sides(side)
   return (
-    <div className="ev">
-      <p className="claim" style={{ margin: 0, font: '16px/1.4 var(--read)' }}>{u.path ?? 'path not in this fixture'} · <span className="mono">{u.state === 'partial' ? 'uncited lines' : 'lines'} {u.lines.map((l) => `${l.side} ${l.line}`).join(', ') || '—'}</span></p>
+    <div className="unx">
+      <p className="claim">{u.path ?? 'path not in this fixture'} · <span className="mono">{u.state === 'partial' ? 'uncited lines' : 'lines'} {u.lines.map((l) => `${l.side} ${l.line}`).join(', ') || '—'}</span></p>
       {u.path && ls.length > 0 && <Code fx={fx} ev={{ side, path: u.path }} range={{ start: Math.min(...ls), end: Math.max(...ls) }} />}
     </div>
   )
@@ -228,20 +244,24 @@ function Leaf({ fx, m }: { fx: Fixture; m: Model }) {
   return (
     <section className="leaf" aria-label={`Review of pull request ${m.pr}`}>
       <div className="lf">
-        {alert && (
-          <div className="blk alert">
-            <div className="al"><Rune id="cross" /><span className="runhead">Conflicting evidence · Decision {alert.decision.index}</span></div>
-            <p>{alert.evidence.claim}</p>
-            <div className="source-row">
-              <button className="btn primary alert-inspect" aria-controls="ins" onClick={(ev) => inspect(fx.id, alert.decision.id, alert.evidence.key, ev.currentTarget)}>View source <span aria-hidden>→</span></button>
-              <span className="wh">{alert.where}</span>
-            </div>
-          </div>
-        )}
         {m.decisions && m.decisions.length > 0 && (
-          <><h2 className="sh"><span className="runhead">Decisions</span></h2>
+          <nav className="toc" aria-label="Decisions in this pull request">
+            <h2 className="sh"><span className="runhead">{m.decisions.length === 1 ? 'One decision' : `${m.decisions.length} decisions`}</span></h2>
             <ol className="purpose">{m.decisions.map((d) => (
-              <li key={d.id}><a href={hashOf({ page: 'review', sel: fx.id })} onClick={(e) => (e.preventDefault(), focusDec(d.id))}><span className="num">{String(d.index).padStart(2, '0')}</span><span>{d.headline}</span><span className="importance">{d.importance}{d.counts.contradicts ? ' · contradicted' : ''}</span></a></li>))}</ol></>
+              <li key={d.id}>
+                <a href={hashOf({ page: 'review', sel: fx.id })} onClick={(e) => (e.preventDefault(), focusDec(d.id))}>
+                  <span className="num">{String(d.index).padStart(2, '0')}</span><span className="hl">{d.headline}</span>
+                  <span className="importance">{d.category} · {d.importance}</span>
+                </a>
+                {alert?.decision.id === d.id && (
+                  <div className="alert">
+                    <p><span className="al"><Rune id="cross" />{alert.evidence.roleWord}</span>{alert.evidence.claim}</p>
+                    <button className="btn primary alert-inspect" aria-controls="ins" onClick={(ev) => inspect(fx.id, alert.decision.id, alert.evidence.key, ev.currentTarget)}>View source <span aria-hidden>→</span></button>
+                    <span className="wh mono">{alert.where}</span>
+                  </div>
+                )}
+              </li>))}</ol>
+          </nav>
         )}
         {m.noDecisions && <div className="blk"><div className="m">{m.noAnalyzers
           ? <Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text: 'No analyzer ran. Only change counts are available. Decisions, impact and test coverage are unknown.', quals: [] }} />
@@ -255,7 +275,7 @@ function Leaf({ fx, m }: { fx: Fixture; m: Model }) {
         {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} m={m} />)}
         {m.unaddressed.length > 0 && (
           <><h2 className="dh"><span className="runhead">Unaddressed observations</span><span className="dt">Seen by an analyzer, cited by no decision</span></h2>
-            {m.unaddressed.map((u) => <div key={u.id}><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} />{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</div>)}</>
+            {m.unaddressed.map((u) => <div key={u.id} className="unad"><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} />{u.evidence.length > 0 && <ol className="evl">{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</ol>}</div>)}</>
         )}
         {(m.unexplained.length > 0 || m.accounting) && m.decisions !== null && (
           <><h2 className="dh"><span className="runhead">Unexplained changes</span><span className="dt">{m.unexplained.length ? `${m.unexplained.length} block${m.unexplained.length > 1 ? 's' : ''} no decision explains in full` : 'Every changed block is cited'}</span></h2>
@@ -266,7 +286,7 @@ function Leaf({ fx, m }: { fx: Fixture; m: Model }) {
         )}
         {m.accounting && m.decisions !== null && <Mechanical m={m} />}
         {m.decisions !== null && <FullDiff fx={fx} />}
-        {m.limits.length > 0 && <div className="callout">{m.limits.map((l) => l.text).join(' · ')}</div>}
+        {m.limits.length > 0 && m.status === 'complete' && <div className="callout">{m.limits.map((l) => l.text).join(' · ')}</div>}
         {m.reviewFieldsUnavailable && <p className="t-fine" style={{ marginTop: 18 }}>Review history is unavailable. This report does not say who reviewed this revision.</p>}
       </div>
     </section>
@@ -289,21 +309,33 @@ function DockRow({ fx, d }: { fx: Fixture; d: DecView }) {
   )
 }
 
+/** Checks, merge and review: what the report says about each; the unknown ones share one line, their reasons one fold away. */
+function Ledger({ m }: { m: Model }) {
+  const unknown = m.ledger.filter((l) => l.state === 'unknown')
+  return (
+    <div className="ledger" aria-label="Checks, merge and review">
+      {m.ledger.filter((l) => l.state !== 'unknown').map((l) => { const [r, t] = LSTATE[l.state]; return <p key={l.label} className="lrow"><span className="lb">{l.label}</span><St rune={r} tone={t}>{l.state}</St><span className="dt">{l.text}</span></p> })}
+      {unknown.length > 0 && (
+        <details className="lrow">
+          <summary><St rune="perthro" tone="calm">unknown</St><span>{unknown.map((l) => l.label).join(', ')}: not in this report</span></summary>
+          <ul>{unknown.map((l) => <li key={l.label}><span className="lb">{l.label}</span> {l.text}</li>)}</ul>
+        </details>
+      )}
+    </div>
+  )
+}
+
 function Folio({ fx }: { fx: Fixture }) {
   const m = modelOf(fx)
   const n = m.decisions?.length ?? 0
   return (
     <div className="folio">
-      <div className="hero">
-        <div className="crumb">
-          <h1><Rune id="work" />{m.repo} <span>#{m.pr}</span></h1>
-          <span className="fixture-note">Fixture · Read only</span>
-        </div>
-        <p className="stline"><span>{m.profile} profile</span><span>{m.statusWords}</span><span><span className="mono">{short(m.base)}</span> → <span className="mono">{short(m.head)}</span></span>{m.accounting && <span>{m.accounting.lines.cited} / {m.accounting.lines.total} lines cited</span>}</p>
-        <div className="ledger" aria-label="Checks, merge and review">
-          {m.ledger.map((l) => { const [r, t] = LSTATE[l.state]; return <details key={l.label} className="lrow"><summary><span className="lb">{l.label}</span><span><St rune={r} tone={t}>{l.state === 'unknown' ? 'unknown' : l.state}</St></span></summary><span className="dt">{l.text}</span></details> })}
-        </div>
-      </div>
+      <header className="hero">
+        <p className="crumb"><span>{m.repo}</span><span className="fixture-note">Fixture · read only</span></p>
+        <h1>Pull request <span>#{m.pr}</span></h1>
+        <p className="stline"><span>{m.profile} profile</span><span>{m.statusWords}</span><span><span className="mono">{short(m.base)}</span> → <span className="mono">{short(m.head)}</span></span>{m.accounting && <span>{m.accounting.lines.cited} of {m.accounting.lines.total} lines cited</span>}</p>
+        <Ledger m={m} />
+      </header>
       <Leaf fx={fx} m={m} />
       <div className="dock">
         {n > 0 && (
@@ -329,7 +361,7 @@ function proofList(m: Model, dec: string): { index: number | null; of: number; p
 function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
   const t = proofs.target()
   if (!t || t.fx !== fx.id) return null
-  const { index, of, proofs: ps } = proofList(m, t.dec)
+  const { index, proofs: ps } = proofList(m, t.dec)
   const i = ps.findIndex((p) => p.key === t.key)
   const p = ps[i]
   if (!p) return null
@@ -337,8 +369,8 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
   return (
     <aside className="ins" aria-label="Inspect" id="ins" tabIndex={-1} ref={(el) => { if (el && el.dataset.f !== '1') (el.dataset.f = '1', el.focus({ preventScroll: true })) }}>
       <div className="itabs">
-        <span className="tt1">Source</span>
-        <span className="t-fine">{index ? `D${index}/${of} · ` : ''}proof {i + 1} of {ps.length}</span>
+        <span className="tt1">{index ? `Decision ${index}` : 'Observation'}</span>
+        <span className="t-fine">proof {i + 1} of {ps.length}</span>
         <div className="istep">
           <button className="btn" disabled={i === 0} onClick={() => to(step(ps.map((x) => x.key), t.key, -1))} title="Previous proof  [" aria-label="Previous proof">←<kbd>[</kbd></button>
           <button className="btn" disabled={i === ps.length - 1} onClick={() => to(step(ps.map((x) => x.key), t.key, 1))} title="Next proof  ]" aria-label="Next proof"><kbd>]</kbd>→</button>
@@ -348,27 +380,24 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
       <div className="ib" key={`${t.dec}|${t.key}`}>
         {p.ev ? (
           <>
-            <p className="runhead roleh">{p.ev.roleWord} · <span className="mono">{short(p.ev.revision)}</span></p>
+            <p className={`roleh ${p.ev.role}`}>{p.ev.role === 'contradicts' && <Rune id="cross" />}{p.ev.roleWord}</p>
             <p className="iclaim">{p.ev.claim}</p>
+            <p className="imeta">
+              <span>{p.ev.mark ? p.ev.mark.word : 'resolved reference, not a fact'}</span>
+              {p.ev.quals.map((q) => <span key={q}>{q}</span>)}
+              <span>revision <span className="mono" title={p.ev.revision}>{short(p.ev.revision)}</span></span>
+            </p>
             <Code key={t.key} fx={fx} ev={p.ev} range={p.ev.range} ctx={4} />
-            <details className="proof-meta"><summary>Evidence details</summary>
-              <dl className="cite">
-                <dt>File</dt><dd className="mono">{p.ev.path}</dd>
-                <dt>Lines</dt><dd>{p.ev.range.start}–{p.ev.range.end}, {p.ev.side === 'old' ? 'before' : 'after'} side</dd>
-                <dt>Revision</dt><dd className="mono">{p.ev.revision}</dd>
-                <dt>Standing</dt><dd>{p.ev.mark ? p.ev.mark.word : 'resolved reference, not a fact'}{p.ev.quals.length ? ` · ${p.ev.quals.join(' · ')}` : ''}</dd>
-              </dl>
-            </details>
           </>
         ) : p.g && (
           <>
-            <p className="runhead roleh">Guarantee</p>
+            <p className="roleh">Guarantee</p>
             <Seal kind={p.g.kind} result={p.g.result} words={p.g.words} />
             <p className="hintl" style={{ marginTop: 10 }}>The report includes the result only. The test or law is unavailable.</p>
           </>
         )}
-        <div className="istep"><button className="btn quiet" onClick={() => { closeInspect(); focusDec(t.dec) }}>Back to decision {index ?? ''}</button></div>
-        <h3 className="sh"><span className="runhead">{index ? `Proofs of decision ${index}` : 'Proofs of this observation'}</span></h3>
+        <div className="istep"><button className="btn quiet" onClick={() => { closeInspect(); focusDec(t.dec) }}>Back to {index ? `decision ${index}` : 'the observation'}</button></div>
+        <h3 className="sh plh"><span className="runhead">{index ? `Proofs of decision ${index}` : 'Proofs of this observation'}</span></h3>
         <ol className="plist">
           {ps.map((x, j) => <li key={x.key}><button aria-current={j === i ? 'true' : undefined} onClick={() => to(x.key)}><span className="cn">{j + 1}</span><span>{x.label}</span></button></li>)}
         </ol>

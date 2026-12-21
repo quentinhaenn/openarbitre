@@ -15,7 +15,8 @@ try {
   started.cdp = await connect(started.chrome.wsUrl)
   const p = await openPage(started.cdp, started.server.url.replace('127.0.0.1', 'localhost'), dir)
   const wait = async (fn, why) => assert.ok(await p.waitFor(fn, 3500), why)
-  const shot = async name => p.save(name + '.png', await p.screenshot())
+  const settle = () => p.evaluate(() => Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations === 1).map(a => a.finished.catch(() => {}))).then(() => true))
+  const shot = async name => (await settle(), p.save(name + '.png', await p.screenshot()))
   for (const [w, h] of [[1920, 1080], [1440, 900], [1024, 768], [390, 844]]) {
     await p.setViewport(w, h)
     await p.goto('#/review?sel=f476')
@@ -91,6 +92,11 @@ try {
     assert.deepEqual(await p.evaluate(() => Array.from(document.querySelectorAll('.fdiff[open] .ln:is(.del,.add) .n'), n => +n.textContent)), [353,354,355,356,357,358,359,360,353,354,355,356])
     await p.evaluate(() => document.querySelectorAll('.fdiff > summary')[3].click())
     await wait(() => document.querySelectorAll('.fdiff[open] .ln.add').length === 6 && !document.querySelector('.fdiff[open] .ln.del'), 'addition-only file')
+    await p.evaluate(() => document.querySelectorAll('article')[1].querySelector('.evb').click())
+    await wait(() => document.querySelector('.ev.here .evb')?.getAttribute('aria-pressed') === 'true' && !!document.querySelector('.ins .ln.hit'), 'a source row opens the reader in one gesture')
+    assert.equal(await p.evaluate(() => document.querySelectorAll('.progress-link span')[1].textContent), '1/1 opened', 'opening a source counts it')
+    await p.press('Escape')
+    await wait(() => !document.querySelector('.ins') && document.activeElement?.classList.contains('evb'), 'Escape returns to the source row')
     assert.ok(await p.evaluate(() => document.querySelectorAll('.vcons button:disabled').length === 6 && !document.querySelector('.vcons button:enabled')), 'fixture verdicts disabled')
   }
   await p.emulateMedia({ 'prefers-reduced-motion': 'reduce' })

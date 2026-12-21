@@ -2,25 +2,17 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createProofs, gate, step } from './proofs.ts'
 
-const evs = [{ key: 'a', role: 'contradicts' }, { key: 'b', role: 'supports' }, { key: 'c', role: 'supports' }]
+const evs = [{ key: 'a' }, { key: 'b' }, { key: 'c' }]
 
-test('a contradicting proof is shown open by default but only the pilot opening counts', () => {
+test('only a proof shown in the reader counts, per fixture and per decision', () => {
   const p = createProofs()
-  assert.equal(p.isOpen('f', 'd1', evs[0]), true)
   assert.equal(p.count('f', 'd1', evs), 0)
-  p.setOpen('f', 'd1', 'b', true)
+  p.inspect({ fx: 'f', dec: 'd1', key: 'b' })
+  p.inspect({ fx: 'f', dec: 'd1', key: 'b' })
   assert.equal(p.count('f', 'd1', evs), 1)
-  p.setOpen('f', 'd1', 'a', false)
-  assert.equal(p.isOpen('f', 'd1', evs[0]), false)
-  assert.equal(p.count('f', 'd1', evs), 1)
-})
-
-test('open state is per fixture and per decision', () => {
-  const p = createProofs()
-  p.openAll('f', 'd1', evs)
-  assert.equal(p.count('f', 'd1', evs), 3)
   assert.equal(p.count('f', 'd2', evs), 0)
   assert.equal(p.count('g', 'd1', evs), 0)
+  assert.equal(p.count('f', 'd1', [{ key: 'a' }]), 0)
 })
 
 test('inspecting a proof counts as opening it; closing the panel keeps it open', () => {
@@ -38,7 +30,7 @@ test('subscribers hear every change and the snapshot moves', () => {
   let n = 0
   const off = p.subscribe(() => n++)
   const v0 = p.snapshot()
-  p.setOpen('f', 'd1', 'b', true)
+  p.inspect({ fx: 'f', dec: 'd1', key: 'b' })
   p.inspect(null)
   assert.equal(n, 2)
   assert.notEqual(p.snapshot(), v0)
