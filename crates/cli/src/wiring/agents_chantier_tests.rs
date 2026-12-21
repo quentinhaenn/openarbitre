@@ -1066,6 +1066,25 @@ fn show_reads_the_sheet_digest_commit_and_the_proposal_with_size_l_until_given()
 }
 
 #[test]
+fn rev_stale_state_is_what_show_gives_for_a_legacy_sheet_submission() {
+    let f = fx_builtin("sheet-stale");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    assert_eq!(txt(&shown, "sheet_digest"), DIGEST);
+    let mut args = val(&[("chantier", "st-9"), ("phase", "sheet")], &[]);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(0));
+        o.insert("cites".into(), Value::List(vec![]));
+    }
+    let e = f.run_as(None, REOPEN, args).expect_err("stale");
+    assert_eq!(e.id(), "rev_stale");
+    let Some(Value::Object(d)) = e.data() else {
+        panic!("{e:?}")
+    };
+    assert_eq!(d.get("state"), Some(&shown));
+}
+
+#[test]
 fn the_pilot_confirms_light_on_a_std_file_and_the_phase_base_is_stored() {
     let f = fx_builtin("sheet-light");
     f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");

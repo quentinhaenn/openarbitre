@@ -1021,10 +1021,16 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 limit::SHOW => self.limits_show(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
                 session::TIER_SET => session::tier_set(&input, ctx).await,
-                n if chantier::NAMES.contains(&n) => self.chantier_action(n, &input, ctx).await,
+                n if chantier::NAMES.contains(&n) => {
+                    let r = self.chantier_action(n, &input, ctx).await;
+                    self.restate(ctx, &input, r).await
+                }
                 progress::LIST => self.progress_list(&input, ctx).await,
                 n if phase_docs::NAMES.contains(&n) => self.phase_docs_action(n, &input, ctx).await,
-                n if end::NAMES.contains(&n) => self.end_action(n, &input, ctx).await,
+                n if end::NAMES.contains(&n) => {
+                    let r = self.end_action(n, &input, ctx).await;
+                    self.restate(ctx, &input, r).await
+                }
                 n if epic::NAMES.contains(&n) => self.epic_action(n, &input, ctx).await,
                 roadmap::LEFT => self.roadmap_left(&input, ctx).await,
                 dates::SET => self.dates_set(&input, ctx).await,

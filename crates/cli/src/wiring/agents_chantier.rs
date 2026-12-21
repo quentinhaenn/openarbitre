@@ -1600,6 +1600,25 @@ impl<R: anvil_core::Repo> Agents<R> {
         })
     }
 
+    /// A `rev_stale` refusal carries the same `state` as `show` (sheet view included, RG-208-7).
+    pub(super) async fn restate<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        input: &Value,
+        r: Result<Output, ActionError>,
+    ) -> Result<Output, ActionError> {
+        let Err(e) = r else { return r };
+        let Some(Value::Object(mut d)) = e.data().cloned().filter(|_| e.id() == REV_STALE) else {
+            return Err(e);
+        };
+        let c = s(input, "chantier");
+        if let Some(st) = read_stored(ctx, &c, &s(input, "project")).await? {
+            let sheet = self.sheet_view(ctx, &c, &st, Size::L).await?;
+            d.insert("state".into(), show_of(&c, &st, &sheet));
+        }
+        Err(e.with_data(Value::Object(d)))
+    }
+
     pub(super) async fn chantier_action<S: Store>(
         &self,
         name: &str,
