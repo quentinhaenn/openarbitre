@@ -287,6 +287,20 @@ fn comparison_key(r: &Report) -> String {
     ]))
 }
 
+fn own_key(c: &Comparison) -> String {
+    let analyzers: BTreeMap<String, Value> = c
+        .analyzers
+        .iter()
+        .map(|a| (a.name.clone(), s(&a.version)))
+        .collect();
+    sha(&obj([
+        ("analyzers", Value::Object(analyzers)),
+        ("base", s(&c.base.requested_oid)),
+        ("head", s(&c.head)),
+        ("segmentation", s(&c.segmentation)),
+    ]))
+}
+
 fn report_key(r: &Report) -> String {
     sha(&obj([
         ("comparison", s(&r.comparison)),
@@ -497,6 +511,7 @@ fn keys_are_the_sha256_of_their_preimage() {
     for (r, c) in WITH_COMPARISON {
         let (rep, comp) = (report(r), comparison(c));
         assert_eq!(comp.key, comparison_key(&rep), "{c}");
+        assert_eq!(comp.key, own_key(&comp), "{c}: key of its own pins");
         assert_eq!(rep.comparison, comp.key, "{r} names its comparison file");
     }
     for f in REPORTS {
@@ -707,4 +722,26 @@ fn wrong_case_unresolved_fragment_and_bad_account() {
     let mut r = report("ex2-deterministic-complete.json");
     r.residuals.as_mut().unwrap().fragments.uncited = 32;
     assert!(check_account(&r, &c).is_err());
+}
+
+#[test]
+fn a_block_equals_its_own_round_trip_whatever_its_anchor() {
+    let mut c = comparison("comparison-f476.json");
+    let b = c
+        .blocks
+        .iter_mut()
+        .find(|b| b.old.is_none())
+        .expect("an added-only block");
+    b.after = 7;
+    let b = b.clone();
+    let back = Comparison::from_value(&decode(&encode(&c.to_value())).unwrap()).unwrap();
+    let again = back
+        .blocks
+        .iter()
+        .find(|x| x.occurrence == b.occurrence)
+        .unwrap();
+    assert_eq!(
+        again, &b,
+        "after is not serialized: it must not take part in =="
+    );
 }

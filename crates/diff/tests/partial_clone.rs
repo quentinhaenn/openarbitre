@@ -312,3 +312,99 @@ fn st206_a_malformed_path_is_path_absent_before_the_guard() {
         ReadError::PathAbsent
     );
 }
+
+#[test]
+fn st206_a_bare_promisor_key_is_true() {
+    let f = origin("bk-origin");
+    let c = normal_clone(&f, "bk-clone");
+    fs::OpenOptions::new()
+        .append(true)
+        .open(c.join(".git/config"))
+        .and_then(|mut h| std::io::Write::write_all(&mut h, b"[remote \"bare\"]\n\tpromisor\n"))
+        .unwrap();
+    assert_refused_everywhere(&c, &f);
+}
+
+#[test]
+fn st206_a_mixed_case_variable_name_is_a_signal() {
+    let f = origin("mc-origin");
+    let c = normal_clone(&f, "mc-clone");
+    git(
+        &c,
+        &["config", "remote.origin.PartialCloneFilter", "blob:none"],
+    );
+    assert_refused_everywhere(&c, &f);
+}
+
+#[test]
+fn st206_a_signal_in_an_included_config_file_refuses() {
+    let f = origin("in-origin");
+    let c = normal_clone(&f, "in-clone");
+    let inc = tmp("in-inc").join("extra.cfg");
+    fs::write(&inc, "[extensions]\n\tpartialClone = origin\n").unwrap();
+    git(&c, &["config", "include.path", inc.to_str().unwrap()]);
+    assert_refused_everywhere(&c, &f);
+}
+
+#[test]
+fn st206_a_signal_in_the_worktree_config_refuses() {
+    let f = origin("wc-origin");
+    let c = normal_clone(&f, "wc-clone");
+    git(&c, &["config", "extensions.worktreeConfig", "true"]);
+    git(
+        &c,
+        &["config", "--worktree", "remote.origin.promisor", "true"],
+    );
+    assert_refused_everywhere(&c, &f);
+}
+
+#[test]
+fn st206_section_count_counts_the_one_changed_file() {
+    let f = origin("sc-origin");
+    let c = normal_clone(&f, "sc-clone");
+    assert_eq!(section_count(&c, &f.base, &f.head).unwrap(), 1);
+}
+
+/// Child half of the stdin test: runs only when the parent sets the variable.
+#[test]
+fn st206_stdin_child() {
+    if std::env::var_os("ST206_STDIN_CHILD").is_none() {
+        return;
+    }
+    let f = origin("si-origin");
+    let c = normal_clone(&f, "si-clone");
+    git(&c, &["config", "include.path", "/dev/stdin"]);
+    assert_eq!(list_under(&c, &f.head, "").unwrap().files, ["t.txt"]);
+}
+
+/// A repository whose config includes `/dev/stdin` must not make a read wait on the caller's stdin.
+#[test]
+fn st206_the_reads_never_inherit_the_callers_stdin() {
+    use std::process::Stdio;
+    let mut child = Command::new(std::env::current_exe().unwrap())
+        .args(["st206_stdin_child", "--exact", "--nocapture"])
+        .env("ST206_STDIN_CHILD", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let held_open = child.stdin.take();
+    let t = std::time::Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().unwrap() {
+            break Some(s);
+        }
+        if t.elapsed() > std::time::Duration::from_secs(20) {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    };
+    drop(held_open);
+    assert!(
+        status.is_some_and(|s| s.success()),
+        "the read waited on stdin"
+    );
+}

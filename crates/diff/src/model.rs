@@ -37,7 +37,7 @@ pub struct Symbols {
     pub new: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Eq)]
 pub struct Block {
     pub occurrence: String,
     pub content: String,
@@ -294,6 +294,17 @@ impl Symbols {
         };
         m.finish()?;
         Ok(x)
+    }
+}
+
+/// Equality over the serialized fields: `after` is not in the contract JSON (RG-18), so it is left out.
+impl PartialEq for Block {
+    fn eq(&self, o: &Self) -> bool {
+        (&self.occurrence, &self.content, &self.path, &self.old_path)
+            == (&o.occurrence, &o.content, &o.path, &o.old_path)
+            && (&self.old, &self.new, &self.symbols, &self.fragments)
+                == (&o.old, &o.new, &o.symbols, &o.fragments)
+            && (&self.mechanical, &self.unreadable) == (&o.mechanical, &o.unreadable)
     }
 }
 

@@ -347,6 +347,7 @@ fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, Read
     cmd.args(args)
         .env("GIT_NO_LAZY_FETCH", "1")
         .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let mut child = cmd
