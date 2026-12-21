@@ -66,3 +66,11 @@ Pilot review of the sixth pass: the materials were too faint, and the design sys
 The materials moved into a system layer at the top of g3.css: tokens, the lintel, primitives and the vellum. Needs you (the cockpit) was the second user. It needed one new primitive, `CardLabel`, for four hand-written card titles, and `PageHead`. Apart from that, it took the system without screen-specific CSS. Two palette breaches from earlier passes were fixed: the next step is now blue, and the heat is now gold. Every text size is at least 13 px again, except code gutters. On phones, the disabled notification bell is hidden.
 
 Reception. A first sampling of the vellum without text gave 4.31:1 for error and 4.06:1 for success at the darkest spot. The reading column is now lit (+32 % white wash). Sampled minimums are now 11.0 for text, 5.8 for secondary, 6.6 for action, 5.2 for error and 4.9 for success at 1440, and 4.8 for success at 390. `render/contrast.mjs` decodes the screenshot with node:zlib, and the reading journey fails below 4.5:1 (it failed with the wash removed). Paint cost is not measured (C-AR-14).
+
+## Eighth pass · forged metal
+
+Pilot review of the seventh pass: the direction is right, the craft is not. The rivet seam looked like a CSS line with dots, the brushed iron like cheap aluminium that hurt legibility, and the vellum was good but could be better. The pilot asked for aged metal, with cracks like an old forgotten anvil.
+
+The metal is drawn in SVG by `scripts/textures.py`, tuned in a zoomed lab before use: a forged bronze strap with domed rivets, verdigris in the hollows and hairline cracks; hammered, pitted blued iron as a soft-light overlay; a cracked lintel. The cracks are jagged, forking random walks; a first try with thresholded noise drew soft worms. The column light that showed as a band now has 240 px falloffs. A radial pool was tried and dropped: it also faded toward the top and bottom of a tall page, and the contrast check failed it (success 4.37:1).
+
+Reception. Unit tests (764), the 32 shared render checks and the reading journey passed. The journey includes the sampled contrast of the vellum at 1440 and 390.
