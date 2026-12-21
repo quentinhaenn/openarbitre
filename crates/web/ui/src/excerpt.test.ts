@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { expand, pick, type Window } from './excerpt.ts'
+import { byPath, expand, pick, type Kind, type Window } from './excerpt.ts'
 
 const w: Window = { side: 'new', path: 'a.rs', start: 10, end: 40, lines: Array.from({ length: 31 }, (_, i) => [10 + i, `l${10 + i}`, i === 12 ? 'add' : 'ctx'] as [number, string, 'add' | 'ctx']) }
 
@@ -27,4 +27,11 @@ test('context is clamped to the window; expand grows by five on one side', () =>
   assert.deepEqual(expand(y, w, 'up').rows.map((r) => r.n).slice(0, 2), [14, 15])
   assert.equal(expand(y, w, 'down').rows.at(-1)!.n, 27)
   assert.equal(expand(pick([w], 'new', 'a.rs', { start: 10, end: 11 }, 0)!, w, 'up').canUp, false)
+})
+
+test('full diff groups windows by path, before side first', () => {
+  const w = (side: string, path: string, start: number) => ({ side, path, start, end: start + 1, lines: [] as [number, string, Kind][] })
+  const g = byPath([w('new', 'a', 5), w('new', 'b', 1), w('old', 'a', 9), w('new', 'a', 1)])
+  assert.deepEqual(g.map((x) => x.path), ['a', 'b'])
+  assert.deepEqual(g[0].windows.map((x) => `${x.side}${x.start}`), ['old9', 'new1', 'new5'])
 })

@@ -24,3 +24,11 @@ export function expand(x: Excerpt, w: Window, dir: 'up' | 'down'): Excerpt {
 
 /** The window an excerpt was cut from. */
 export const windowOf = (ws: Window[], x: Excerpt): Window => ws.find((w) => w.side === x.side && w.path === x.path && w.start <= x.range.start && w.end >= x.range.end)!
+
+/** Windows grouped by path in first-seen order, before side first: the fixture's own text of a full diff. */
+export function byPath(ws: Window[]): { path: string; windows: Window[] }[] {
+  const out: { path: string; windows: Window[] }[] = []
+  for (const w of ws) (out.find((o) => o.path === w.path) ?? out[out.push({ path: w.path, windows: [] }) - 1]).windows.push(w)
+  for (const o of out) o.windows.sort((a, b) => Number(b.side === 'old') - Number(a.side === 'old') || a.start - b.start)
+  return out
+}
