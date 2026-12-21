@@ -497,14 +497,22 @@ mod tests {
 
     impl Fake {
         fn new(name: &str) -> Self {
-            let dir = std::env::temp_dir().join(format!("an-st215-{}-{name}", std::process::id()));
+            Self::with(name, "sleep 30 &")
+        }
+
+        /// `holder` is the shell line starting the background process (it inherits the stdio).
+        fn with(name: &str, holder: &str) -> Self {
+            let dir = private_root().join(format!("an-st215-{name}"));
             std::fs::create_dir_all(&dir).unwrap();
             let exe = dir.join("fake-claude");
             let d = dir.display();
+            let root = format!("{}/", private_root().display());
+            // Records the kind of fd 1 and the temp root entries seen while the child runs.
             let script = format!(
                 "#!/bin/sh\necho out-text\necho err-text >&2\n\
-                 lsof -a -p $$ -d 1 -Fn 2>/dev/null | sed -n 's/^n//p' > {d}/stdout_name\n\
-                 sleep 30 &\necho $! >> {d}/pids\nexit 0\n"
+                 if [ -p /dev/fd/1 ]; then echo PIPE; else echo FILE; fi > {d}/stdout_kind\n\
+                 for f in {root}anvil-claude-run-*; do [ -e \"$f\" ] && echo \"$f\"; done > {d}/during\n\
+                 {holder}\necho $! >> {d}/pids\nexit 0\n"
             );
             std::fs::write(&exe, script).unwrap();
             std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -547,9 +555,22 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).lines().count() - 1
     }
 
+    /// Points `temp_dir()` at a private, small root (the machine temp root can hold huge numbers
+    /// of entries). Test-only `set_var`: one root per process, set before any call to `run`.
+    fn private_root() -> PathBuf {
+        static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+        ROOT.get_or_init(|| {
+            let root = std::env::temp_dir().join(format!("an-st215-root-{}", std::process::id()));
+            std::fs::create_dir_all(&root).unwrap();
+            unsafe { std::env::set_var("TMPDIR", &root) };
+            root
+        })
+        .clone()
+    }
+
     fn leftovers() -> Vec<String> {
         let prefix = format!("anvil-claude-run-{}", std::process::id());
-        std::fs::read_dir(std::env::temp_dir())
+        std::fs::read_dir(private_root())
             .unwrap()
             .filter_map(|e| e.ok()?.file_name().into_string().ok())
             .filter(|n| n.starts_with(&prefix))
@@ -601,20 +622,63 @@ mod tests {
     }
 
     #[test]
-    fn output_goes_through_a_private_temp_dir_removed_after_the_call() {
+    fn output_goes_to_unlinked_files_never_listed_in_the_temp_root() {
         let f = Fake::new("tempdir");
         run_guarded(&f.exe).expect("run blocked on the inherited stdio (5 s)");
-        let name = std::fs::read_to_string(f.dir.join("stdout_name")).unwrap();
-        let path = Path::new(name.trim());
-        let parent = path
-            .parent()
-            .and_then(Path::file_name)
-            .and_then(|n| n.to_str());
-        assert!(
-            parent.is_some_and(|p| p.starts_with(&format!("anvil-claude-run-{}", std::process::id()))),
-            "child stdout is {name:?}, not a file in a private anvil-claude-run-<pid>* dir"
-        );
+        let kind = std::fs::read_to_string(f.dir.join("stdout_kind")).unwrap();
+        assert_eq!(kind.trim(), "FILE", "child stdout is a pipe");
+        let during = std::fs::read_to_string(f.dir.join("during")).unwrap();
+        assert_eq!(during, "", "entries visible while the child ran");
         assert!(leftovers().is_empty(), "left over: {:?}", leftovers());
+    }
+
+    #[test]
+    fn a_daemon_that_keeps_writing_neither_blocks_nor_grows_the_answer() {
+        let f = Fake::with(
+            "writer",
+            "( while :; do echo tick; echo x >> BEAT; sleep 0.05; done ) &",
+        );
+        let script = std::fs::read_to_string(&f.exe)
+            .unwrap()
+            .replace("BEAT", &format!("{}/beat", f.dir.display()));
+        std::fs::write(&f.exe, script).unwrap();
+        let t0 = Instant::now();
+        let ran = run_guarded(&f.exe).expect("run blocked by a writing descendant (5 s)");
+        assert!(
+            t0.elapsed() < Duration::from_secs(2),
+            "took {:?}",
+            t0.elapsed()
+        );
+        let beat = || {
+            std::fs::read_to_string(f.dir.join("beat"))
+                .unwrap_or_default()
+                .len()
+        };
+        let seen = beat();
+        std::thread::sleep(Duration::from_millis(400));
+        assert!(
+            beat() > seen,
+            "the daemon stopped writing (killed or EPIPE)"
+        );
+        match ran {
+            Ran::Done { ok, stdout, stderr } => {
+                assert!(ok);
+                assert!(stdout.starts_with("out-text\n"), "{stdout:?}");
+                assert!(stdout.len() < 4096, "answer kept growing: {}", stdout.len());
+                assert_eq!(stderr, "err-text\n");
+            }
+            _ => panic!("expected Ran::Done"),
+        }
+    }
+
+    #[test]
+    fn an_answer_over_the_cap_is_an_error_not_a_truncation() {
+        let f = Fake::with("big", "head -c 2000000 /dev/zero | tr '\\0' a");
+        let ran = run_guarded(&f.exe).expect("run blocked (5 s)");
+        assert!(
+            !matches!(ran, Ran::Done { .. }),
+            "a 2 MB answer came back as Done (truncated or not)"
+        );
     }
     // The timeout still kills the whole group: `a_timeout_kills_the_grandchild_too` above.
 }

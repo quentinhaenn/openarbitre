@@ -13,28 +13,38 @@
 | **Temp files for stdout/stderr (chosen)** | No thread, no wait, no new dependency, the daemon is untouched. |
 
 ## SIGPIPE
-With files there is no read end to close: a daemon that keeps writing writes to a regular file (deleted or not), never gets EPIPE/SIGPIPE.
+With files there is no read end to close: a daemon that keeps writing writes to a regular file (unlinked or not), never gets EPIPE/SIGPIPE.
 
-## Design
-- `run` creates `std::env::temp_dir()/anvil-claude-run-<pid>-<n>` (`create_dir` with mode 0700, `n` an `AtomicU64`; `create_dir` fails on an existing name, so no reuse), opens `out` and `err` inside (`create_new`, 0600), passes them as `Stdio::from(file)`.
-- A guard struct removes the directory in `Drop`: covers Done, TimedOut, SpawnFailed, early return and panic (unwinding). A SIGKILL of Anvil itself leaves the directory; accepted (see risks).
-- After `try_wait` reports exit (or the existing deadline kills the group, unchanged), read the files, then the guard deletes them. Everything the child wrote before exiting is in the files by construction.
-- `Ran::Done` therefore needs no `incomplete` flag: an incomplete output cannot occur. What a still-running daemon writes after the exit is not part of the call's answer, by definition.
-- The 1 s extra-wait bound discussed earlier becomes moot: there is no drain wait at all. The only bound is the existing deadline, which on TIMEOUT still kills the whole process group exactly as today (`a_timeout_kills_the_grandchild_too`, unchanged).
+## Design (pilot spec, option 3)
+- Per stream, `run` creates `temp_dir()/anvil-claude-run-<pid>-<n>-<out|err>` with `create_new` (O_EXCL) and mode 0600 (`n`: `AtomicU64`), then **unlinks it immediately** and keeps the `File`; the child gets a `try_clone` as `Stdio`. Nothing is ever left in the temp root after the few microseconds between create and unlink, on any exit path (Done, TimedOut, SpawnFailed, early return, panic). Only a SIGKILL of Anvil in that window could leave a 0600 file; accepted. The 0600 file in the shared temp root replaces the 0700 directory of the first draft: one syscall less, no guard struct.
+- After `try_wait` reports exit (or the existing deadline kills the group, unchanged: `Ran::TimedOut`, files not read), `fstat` each file once: `len`. Read `0..len` only (`FileExt::read_exact_at`, or seek + `take(len)`), so a descendant that keeps appending never makes the read unbounded or racy: the answer is exactly what existed when the main process had exited.
+- `Ran::Done` therefore needs no `incomplete` flag: everything the main process wrote is in the file by construction, and what a descendant writes later is not part of the call's answer. The statement "an incomplete answer cannot occur" is recorded here.
+- The 1 s extra-wait bound discussed earlier is moot: there is no drain wait at all. The only bound is the existing deadline, which on TIMEOUT still kills the whole process group as today (`a_timeout_kills_the_grandchild_too`, unchanged). Timeout and overrun rules stay as they are.
 
-## Disk growth and cap
-A daemon holding the deleted file keeps its inode and can keep growing it until it exits: unbounded disk use is possible. Mitigation: none on the writer (we must not kill it; a `RLIMIT_FSIZE` would need `libc`/`pre_exec` unsafe and would also hit the daemon with SIGXFSZ). Accepted, with this ceiling: the space is the daemon's own log volume and is freed when it exits. What we do bound is what we read: at most `CAP = 1 MiB` per stream (`take(CAP + 1)`). Beyond the cap the call is an error (`Ran::Done` is not returned; a new `Ran::TooLarge` mapped by callers to the existing failure variant: `ReadError::Failed`, `LaunchError::Other`, `stop` `Err`), never a silent truncation, because callers parse JSON (`parse_agents`, `parse_backgrounded`, `parse_resumed`) and a cut document would be misread as a valid or empty answer. Documented here and in the `run` doc comment (one line). The cap value is open (P-1).
+## Reads: cap, errors, truncation
+- `CAP = 1 MiB` per stream (proposed; open for the pilot). If the observed `len` exceeds it, no bytes are returned: new `Ran::Unreadable(String)` ("stdout is N bytes, over the 1048576 cap"). Never a silent truncation, because callers parse JSON and a cut document is misread.
+- Any `fstat`/read error (including a short read) is also `Ran::Unreadable(msg)`; invalid UTF-8 stays lossy as today.
+- Callers map `Unreadable(msg)` to their existing failure variant: `ReadError::Failed(msg)`, `LaunchError::Other(msg)`, `stop` `Err(msg)`.
 
-## Caller impact
-None expected beyond one new match arm per caller for the over-cap case (T-3); `Done` keeps its shape, outputs stay `String` via lossy UTF-8 as today.
+## Consumers of `run` (all in `claude_code.rs`; no other crate calls it)
+| Caller | Uses | Finding |
+|---|---|---|
+| `list` (`claude agents --json --all`) | stdout JSON via `parse_agents`; stderr on failure | Needs the over-cap error: a cut JSON array must not parse as a shorter list. New arm only. |
+| `launch` (`claude --bg ...`) | stdout via `parse_backgrounded`; fallback `list`; on failure stderr+stdout into `launch_failure` | This is the call that hangs today (the daemon holds the pipes). After the fix it returns the main process's own output, which is all `parse_backgrounded` ever needed. New arm only. |
+| `resume` | `parse_resumed(stdout + stderr)` | Same as launch; both streams are complete by construction. New arm only. |
+| `stop` | exit status; stderr as the message | Only the status matters; new arm only. |
+No caller reads output after the process exits expecting a descendant's text. `Ran::Done` keeps its shape.
+
+## Disk use of a descendant (residual risk, documented)
+A daemon holding the unlinked file keeps its inode and may keep growing it until it exits or the disk is full; nobody can see or delete it (the entry is gone). No mitigation on the writer: we must not kill it, and `RLIMIT_FSIZE` would need `pre_exec`/`libc` and would signal the daemon (SIGXFSZ). Ceiling: the daemon's own output volume, freed when it exits. Mitigations left to the pilot if observed: redirect to `/dev/null` for `stop`, whose output is unused (not proposed now).
 
 ## Test seam
-None needed: tests locate the directory by its documented prefix `anvil-claude-run-<own pid>` under `temp_dir()` and by the child's own stdout path (`lsof` in the fake script). The prefix is part of the contract.
+None in non-test code. Tests set `TMPDIR` once per process to a private root (test-only `unsafe set_var`; nextest runs one process per test) because the machine's temp root holds so many entries that listing it hangs. During-run absence is checked by the fake script itself (glob of the root while the child runs) and stdout kind by `[ -p /dev/fd/1 ]`. File-name prefix `anvil-claude-run-<pid>` is part of the contract. If `set_var` is rejected, the alternative is a `run_in(root, ...)` seam, but then the tests cannot be written red.
 
 ## Residual risks
-- Anvil killed by SIGKILL mid-call leaves a 0700 directory in the temp dir (no startup sweep; add one if observed).
-- Daemon disk growth as above, bounded only by the daemon's own life.
-- A daemon that writes during the read can make a file grow while read; the cap bounds the read, not the file.
-- `/tmp` full or not writable: `run` returns `SpawnFailed` with the error (to be checked at T-2).
-- Tests use `lsof` and `ps -M` (macOS); the thread-count test needs a Linux variant (`ps -o nlwp`) if CI runs there.
-- The stdout of a still-running daemon after `claude --bg` returns is not observable by Anvil anymore (it was not usable before either: the call hung).
+- Descendant disk growth (above).
+- SIGKILL of Anvil between create and unlink leaves a 0600 file (microseconds window).
+- `/tmp` full or unwritable: `run` returns `SpawnFailed(err)`; to be asserted at T-2.
+- Tests are macOS/Linux shell + `ps -M` (macOS); the thread-count test needs `ps -o nlwp` on Linux if CI runs there.
+- The 1 MiB cap is a guess: a legitimate `claude agents --json` above it would now fail loudly instead of hanging.
+- Over-cap red test only asserts "not `Done`"; it does not name the variant (does not exist yet).
