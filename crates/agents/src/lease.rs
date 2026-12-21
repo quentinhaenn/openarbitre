@@ -23,8 +23,8 @@ pub fn log_path(data_dir: &Path, id: &str) -> Option<PathBuf> {
 }
 
 /// `<data>/sessions/<id>.lease`; `None` unless `id` is a plain file name (RG-216-13).
-pub fn session_lease_path(_data_dir: &Path, _id: &str) -> Option<PathBuf> {
-    todo!("ST-216 T-6a")
+pub fn session_lease_path(data_dir: &Path, id: &str) -> Option<PathBuf> {
+    id_is_file_name(id).then(|| data_dir.join("sessions").join(format!("{id}.lease")))
 }
 
 #[derive(Debug)]

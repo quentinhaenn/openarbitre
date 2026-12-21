@@ -321,8 +321,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         let live = siblings(&all, rec, &reg)
             .into_iter()
-            .filter(|r| !r.released)
-            .filter(|r| live_of(r).live())
+            .filter(|r| r.lifecycle().counts_toward_cap())
             .count();
         check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
         let w = record(

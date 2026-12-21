@@ -12,9 +12,8 @@ use anvil_agents::refusal::{
 };
 use anvil_agents::resource::{
     CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, copy_verdict,
-    release_pass, same_path, scoped_chantier_of_path, space,
+    release_pass, same_path, scoped_chantier_of_path, session_verdict, space,
 };
-use anvil_agents::session::State;
 use anvil_core::{Author, Clock, ForgeKind, ForgeState, PortError, ProjectRef, Repo};
 use anvil_sqlite::SqliteStore;
 
@@ -213,8 +212,7 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
             }
         }
         let live = self.sessions().await?.iter().any(|s| {
-            same_path(&s.copy, path)
-                && old_session_verdict(s.state, s.tool_ref.is_some()) != Verdict::Recoverable
+            same_path(&s.copy, path) && session_verdict(s.lifecycle()) != Verdict::Recoverable
         });
         Ok((go, live))
     }
@@ -347,9 +345,7 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
                 return Verdict::Kept(Reason::Unreadable);
             };
             let rec = all.iter().find(|s| s.id == r.id);
-            rec.map_or(Verdict::Recoverable, |s| {
-                old_session_verdict(s.state, s.tool_ref.is_some())
-            })
+            rec.map_or(Verdict::Recoverable, |s| session_verdict(s.lifecycle()))
         })
     }
 
@@ -404,6 +400,9 @@ pub(super) async fn release_session<S: Store>(
         Ok(()) => {}
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(_) => return Err(()),
+    }
+    if let Some(l) = anvil_agents::lease::session_lease_path(data, id) {
+        let _ = std::fs::remove_file(l);
     }
     let w = record("session", id, vec![("released", "1".into())]);
     view.apply(&w).await.map_err(|_| ())?;
@@ -901,14 +900,6 @@ fn report(name: &str, st: &Stored, out: &Outcome) -> Output {
         ("freed", Value::Int(out.freed() as i64)),
         ("question", Value::Str(st.question.clone())),
     ])
-}
-
-/// Stopgap: the pre-ST-216 rule. T-6b replaces it by `session_verdict(Rec::lifecycle())`.
-fn old_session_verdict(state: Option<State>, has_tool_ref: bool) -> Verdict {
-    match (has_tool_ref, state) {
-        (false, _) | (_, Some(State::Stopped | State::NotFound)) => Verdict::Recoverable,
-        _ => Verdict::Kept(Reason::SessionLive),
-    }
 }
 
 #[cfg(test)]

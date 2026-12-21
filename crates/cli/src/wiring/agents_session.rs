@@ -12,7 +12,9 @@ use std::time::Duration;
 use anvil_agents::adapters::claude_code::tool_name;
 use anvil_agents::card::{self, RoleCard, card_of};
 use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
+use anvil_agents::lease;
 use anvil_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
+use anvil_agents::reconcile::Prereq;
 use anvil_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
 use anvil_agents::role::Declaration;
 use anvil_agents::role::{
@@ -371,22 +373,30 @@ pub(super) struct Rec {
 
 impl Rec {
     /// RG-216-1: the one reader of the lifecycle facts.
-    #[allow(dead_code)] // skeleton: ST-216 T-6a
     pub(super) fn lifecycle(&self) -> anvil_agents::session::Lifecycle {
-        todo!("ST-216 T-6a: lifecycle(&SessionFacts{{..}}) from the stored facts")
+        anvil_agents::session::lifecycle(&anvil_agents::session::SessionFacts {
+            released: self.released,
+            lost: self.lost,
+            adopted: self.adopted,
+            ended_by_pilot: self.ended_by_pilot,
+            has_tool_ref: self.tool_ref.is_some(),
+            state: self.state,
+        })
     }
 }
 
 /// Records of `chantier` in `repo`'s scope that count toward the cap: `counts_toward_cap`
 /// of `Rec::lifecycle`, released ones apart (RG-216-1). `reserve` counts through it.
-#[allow(dead_code)] // skeleton: ST-216 T-6a
 pub(super) fn cap_count(
-    _all: &[Rec],
-    _reg: &impl scope::ProjectOf,
-    _chantier: &str,
-    _repo: &str,
+    all: &[Rec],
+    reg: &impl scope::ProjectOf,
+    chantier: &str,
+    repo: &str,
 ) -> usize {
-    todo!("ST-216 T-6a")
+    all.iter()
+        .filter(|r| r.chantier == chantier && scope::same_scope(reg, &r.repo, repo))
+        .filter(|r| r.lifecycle().counts_toward_cap())
+        .count()
 }
 
 fn alerts_of(text: &str) -> Vec<(String, i64)> {
@@ -778,8 +788,8 @@ fn tool_ref_error(e: LaunchError) -> ActionError {
     }
 }
 
-/// Ids of the stories declared before `chantier` (an epic row `after`) that are not finished.
-fn open_before(listed: &Value, chantier: &str) -> Vec<String> {
+/// Ids of the epic stories `chantier` comes after, in epic order (ids outside the epic are ignored).
+fn deps_of(listed: &Value, chantier: &str) -> Vec<String> {
     let field = |v: &Value, k: &str| match v {
         Value::Object(o) => o.get(k).cloned(),
         _ => None,
@@ -788,34 +798,30 @@ fn open_before(listed: &Value, chantier: &str) -> Vec<String> {
         Some(Value::List(l)) => l,
         _ => Vec::new(),
     };
-    let stories: Vec<Value> = list(field(listed, "epics"))
-        .iter()
-        .flat_map(|e| list(field(e, "stories")))
-        .collect();
     let id = |s: &Value| match field(s, "id") {
         Some(Value::Str(i)) => i,
         _ => String::new(),
     };
-    let mut open = Vec::new();
-    for s in stories
+    let stories: Vec<Value> = list(field(listed, "epics"))
+        .iter()
+        .flat_map(|e| list(field(e, "stories")))
+        .collect();
+    let after: Vec<String> = stories
         .iter()
         .filter(|s| id(s).eq_ignore_ascii_case(chantier))
-    {
-        for dep in list(field(s, "after")).into_iter().filter_map(|d| match d {
+        .flat_map(|s| list(field(s, "after")))
+        .filter_map(|d| match d {
             Value::Str(d) => Some(d),
             _ => None,
-        }) {
-            let done = stories.iter().any(|d| {
-                id(d).eq_ignore_ascii_case(&dep)
-                    && matches!(field(d, "finished"), Some(Value::Bool(true)))
-            });
-            let known = stories.iter().any(|d| id(d).eq_ignore_ascii_case(&dep));
-            if known && !done && !open.contains(&dep) {
-                open.push(dep);
-            }
+        })
+        .collect();
+    let mut deps: Vec<String> = Vec::new();
+    for d in stories.iter().map(id) {
+        if after.iter().any(|a| a.eq_ignore_ascii_case(&d)) && !deps.contains(&d) {
+            deps.push(d);
         }
     }
-    open
+    deps
 }
 
 impl<R: anvil_core::Repo> Agents<R> {
@@ -847,26 +853,32 @@ impl<R: anvil_core::Repo> Agents<R> {
         check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         setup::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         triage::check_plain_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
-        let listed = super::epic::epic_list("", "", ctx, &self.data()?).await?;
-        let open = open_before(&listed, &ask.chantier);
-        if !open.is_empty() {
-            return Err(refuse(
-                "story_blocked",
-                format!("{} is after unfinished {}", ask.chantier, open.join(", ")),
-            ));
-        }
         self.launch_of(ask, ctx).await
     }
 
     /// RG-216-22: before any write, the first `after` story of the epic that is not `Finished`
     /// (by its work item's `End`) refuses `story_blocked` with data `cause`. Work-item launches only.
-    #[allow(dead_code)] // skeleton: ST-216 T-7 (`launch_of` calls it; `open_before` goes)
     async fn prerequisites<S: Store>(
         &self,
-        _ctx: &Context<'_, S>,
-        _ask: &Start,
+        ctx: &Context<'_, S>,
+        ask: &Start,
     ) -> Result<(), ActionError> {
-        todo!("ST-216 T-7")
+        let listed = super::epic::epic_list("", "", ctx, &self.data()?).await?;
+        let reg = scope::Registry(ctx.projects);
+        for dep in deps_of(&listed, &ask.chantier) {
+            let name = dep.to_lowercase();
+            let st = super::chantier::load_of(&ctx.store, &reg, &ask.repo, &name).await?;
+            let cause = match anvil_agents::reconcile::prerequisite(st.as_ref().map(|s| &s.rec)) {
+                Prereq::Finished => continue,
+                Prereq::Open => ("prerequisite_open", "open"),
+                Prereq::Abandoned => ("prerequisite_abandoned", "abandoned"),
+                Prereq::NotStarted => ("prerequisite_not_started", "not started"),
+            };
+            let data = object([("cause", Value::Str(cause.0.into()))]);
+            let why = format!("{} is after {name} ({})", ask.chantier, cause.1);
+            return Err(refuse("story_blocked", why).with_data(data));
+        }
+        Ok(())
     }
 
     /// `agents.orchestrator.start` after its own checks: a launch of the role `orchestrator` in the
@@ -977,6 +989,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         if !valid_name(&ask.chantier) {
             return Err(refuse("chantier_invalid", "chantier must match [a-z0-9-]+"));
         }
+        self.prerequisites(ctx, &ask).await?;
         validate_role(&ask.role).map_err(|r| refuse(r.id, r.message))?;
         let card = self.launch_card(ctx, &ask).await?;
         ask.prompt = card::launch_prompt(card, &ask.prompt);
@@ -1025,7 +1038,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             parent: by.as_ref().map(|c| c.id.clone()).unwrap_or_default(),
             card: card::digest(card),
         };
-        let (created, routed, coding) = self.reserve(ctx, &ask, &rec, &data, &pick).await?;
+        let (created, routed, coding, _lease) = self.reserve(ctx, &ask, &rec, &data, &pick).await?;
         if let Some(c) = coding {
             let root = Path::new(&ask.repo);
             ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, &rec.base, &store);
@@ -1040,10 +1053,39 @@ impl<R: anvil_core::Repo> Agents<R> {
             Err(e) => return self.undo(ctx, &ask, &rec, &data, created, e).await,
         };
         self.seam("marker");
+        // the marker is persisted before the call; the call happens only if it is (RG-216-13)
+        let marker = record(CAT, &rec.id, vec![("launching", "1".into())]);
+        if self.fails("marker") || ctx.store.apply(&marker).await.is_err() {
+            let why =
+                ActionError::tool_error("launch_failed", "the launch marker cannot be written");
+            return self.undo(ctx, &ask, &rec, &data, created, why).await;
+        }
         match self.launcher.launch(&spec) {
             Ok(tool_ref) => {
                 self.seam("launched");
                 self.started(ctx, &ask, &rec, tool_ref, memory).await
+            }
+            Err(LaunchError::Unconfirmed(why)) => {
+                // possibly running: the record stays `lost`, copy and files kept (RG-216-14)
+                let kind = if why.contains("did not answer") {
+                    "timed_out"
+                } else {
+                    "no_reference"
+                };
+                let w = record(
+                    CAT,
+                    &rec.id,
+                    vec![
+                        ("lost", "1".into()),
+                        ("lost_at", ctx.clock.now().to_string()),
+                        ("lost_why", kind.into()),
+                    ],
+                );
+                ctx.store.apply(&w).await.map_err(map_apply)?;
+                Err(refuse(
+                    anvil_agents::refusal::SESSION_LOST,
+                    format!("{}: {why}; the session may be running", rec.id),
+                ))
             }
             Err(e) => {
                 let why = tool_ref_error(e);
@@ -1145,7 +1187,15 @@ impl<R: anvil_core::Repo> Agents<R> {
         rec: &Reserved,
         data: &Path,
         pick: &Pick,
-    ) -> Result<(bool, Routed, Option<anvil_agents::chantier::Chantier>), ActionError> {
+    ) -> Result<
+        (
+            bool,
+            Routed,
+            Option<anvil_agents::chantier::Chantier>,
+            lease::Taken,
+        ),
+        ActionError,
+    > {
         let _lock = lock(data)?;
         let (cfg, at) = (settings(&ctx.store).await?, read_at(data));
         let now = ctx.clock.now();
@@ -1184,12 +1234,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 .launch_gate(ctx, &ask.chantier, &ask.repo, &ask.role, ask.expected)
                 .await?;
             let reg = scope::Registry(ctx.projects);
-            let live = all
-                .iter()
-                .filter(|r| r.chantier == ask.chantier && !r.released)
-                .filter(|r| scope::same_scope(&reg, &r.repo, &ask.repo))
-                .filter(|r| state_of(r).live())
-                .count();
+            let live = cap_count(&all, &reg, &ask.chantier, &ask.repo);
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
             route = gate.route;
             if ask.role == "codeur" && gate.phase == "code" {
@@ -1221,6 +1266,16 @@ impl<R: anvil_core::Repo> Agents<R> {
             (Vec::new(), Vec::new())
         };
         self.seam("reserved");
+        // ponytail: advisory flock on one device; a second machine on the store is out of scope (RA-T6)
+        let lease_path = lease::session_lease_path(data, &rec.id).ok_or_else(|| {
+            ActionError::tool_error("launch_failed", "the session id is not a file name")
+        })?;
+        let held = lease::take(&lease_path).map_err(|e| {
+            ActionError::tool_error(
+                "launch_failed",
+                format!("the launch lease cannot be taken: {e:?}"),
+            )
+        })?;
         let routed = pick.route(ask, &route);
         let fields = vec![
             ("chantier", ask.chantier.clone()),
@@ -1239,6 +1294,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("sandbox", if rec.sandbox { "1" } else { "0" }.into()),
             ("started_at", now.to_string()),
             ("card", rec.card.clone()),
+            ("launching", "0".into()),
         ];
         let created = !new.is_empty();
         let mut fields = [fields, key].concat();
@@ -1250,8 +1306,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             fields.push(("alerts", alerts_text(&alert)));
         }
         let writes = [record(CAT, &rec.id, fields), new, extra].concat();
-        ctx.store.apply(&writes).await.map_err(map_apply)?;
-        Ok((created, routed, coding))
+        if let Err(e) = ctx.store.apply(&writes).await {
+            let _ = std::fs::remove_file(&lease_path);
+            return Err(map_apply(e));
+        }
+        Ok((created, routed, coding, held))
     }
 
     /// Steps 4 and 5: the copy, then the private files.
@@ -1314,12 +1373,16 @@ impl<R: anvil_core::Repo> Agents<R> {
         created: bool,
         why: ActionError,
     ) -> Result<Output, ActionError> {
-        // only the copy this launch made (`rec.copy` is new); a missing one is ignored
-        let _ = self.repo.worktree_remove(&ask.repo, &rec.copy).await;
-        let _ = std::fs::remove_dir_all(data.join("sessions").join(&rec.id));
+        // the record first: a cut leaves inert files, never a record (RG-216-13)
         let gone = vec![(CAT.to_string(), rec.id.clone(), Change::Delete)];
         ctx.store.apply(&gone).await.map_err(map_apply)?;
         self.seam("undone");
+        // only the copy this launch made (`rec.copy` is new); a missing one is ignored
+        let _ = self.repo.worktree_remove(&ask.repo, &rec.copy).await;
+        let _ = std::fs::remove_dir_all(data.join("sessions").join(&rec.id));
+        if let Some(l) = lease::session_lease_path(data, &rec.id) {
+            let _ = std::fs::remove_file(l);
+        }
         if created {
             self.forget_chantier(
                 ctx,
@@ -1569,7 +1632,15 @@ impl<R: anvil_core::Repo> Agents<R> {
                 format!("{e:?}"),
             ));
         }
-        let updates = plan_poll(&tracked, &read);
+        // RG-216-30: `NotFound` waits for the listing grace after the launch
+        let young = |id: &str| {
+            all.iter()
+                .find(|r| r.id == id)
+                .and_then(|r| r.started_at)
+                .is_some_and(|t| !anvil_agents::session::not_found_is_final(t, now))
+        };
+        let mut updates = plan_poll(&tracked, &read);
+        updates.retain(|u| u.state != State::NotFound || !young(&u.id));
         let mut per: BTreeMap<String, Pending> = BTreeMap::new();
         for u in &updates {
             let fields = vec![

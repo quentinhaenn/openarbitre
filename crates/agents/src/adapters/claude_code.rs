@@ -431,7 +431,9 @@ impl Launcher for ClaudeCode {
                 (stdout, short)
             }
             Ran::Done { stderr, stdout, .. } => return Err(launch_failure(&stderr, &stdout)),
-            Ran::TimedOut => return Err(LaunchError::Other("the tool did not answer".into())),
+            Ran::TimedOut => {
+                return Err(LaunchError::Unconfirmed("the tool did not answer".into()));
+            }
             Ran::SpawnFailed(e) | Ran::Unreadable(e) => return Err(LaunchError::Other(e)),
         };
         // The entry named after the session is the reference; the stdout id is the fallback.
@@ -442,7 +444,7 @@ impl Launcher for ClaudeCode {
             .map(|o| o.tool_ref);
         by_name
             .or(short)
-            .ok_or_else(|| LaunchError::Other(format!("no session reference in: {stdout}")))
+            .ok_or_else(|| LaunchError::Unconfirmed(format!("no session reference in: {stdout}")))
     }
 
     fn read(&self, timeout: Duration) -> Result<Vec<Observation>, ReadError> {

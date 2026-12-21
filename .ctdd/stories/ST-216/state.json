@@ -76,26 +76,30 @@
       "at": "2026-12-21T18:16:51+00:00"
     },
     "T-5": {
-      "status": "in_progress",
-      "note": "tests written: adapter_launch.rs, F-STORE Unconfirmed/CrashAfterLaunch | green pending",
-      "pr": 1
+      "status": "done",
+      "note": "green; 6 old tests need fixture updates (reported)",
+      "pr": 1,
+      "at": "2026-12-21T19:53:50+01:00"
     },
     "T-6a": {
-      "status": "in_progress",
-      "note": "tests written: agents_recovery_launch_tests.rs, agents_recovery_resume_tests.rs, lease path | green pending",
+      "status": "done",
+      "note": "green; 6 old tests need fixture updates (reported)",
       "pr": 1,
-      "size": "M"
+      "size": "M",
+      "at": "2026-12-21T19:53:50+01:00"
     },
     "T-6b": {
-      "status": "in_progress",
-      "note": "tests written: agents_recovery_launch_tests.rs, agents_end_tests.rs | green pending",
+      "status": "done",
+      "note": "green; 6 old tests need fixture updates (reported)",
       "pr": 1,
-      "size": "M"
+      "size": "M",
+      "at": "2026-12-21T19:53:50+01:00"
     },
     "T-7": {
-      "status": "in_progress",
-      "note": "tests written: agents_recovery_prereq_tests.rs | green pending",
-      "pr": 1
+      "status": "done",
+      "note": "green; 6 old tests need fixture updates (reported)",
+      "pr": 1,
+      "at": "2026-12-21T19:53:50+01:00"
     },
     "T-8": {
       "status": "todo",

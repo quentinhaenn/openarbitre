@@ -17,10 +17,10 @@ use anvil_agents::precheck::{Changed, CodeInput, Finding, Outcome, precheck_code
 use anvil_agents::refusal::{
     CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS, PHASE_CHANGED,
     PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, PRECHECK_FAILED, REV_STALE,
-    REVIEW_SET, Refusal,
+    REVIEW_SET, Refusal, SESSION_LOST,
 };
 use anvil_agents::resource::scoped_chantier_of_path;
-use anvil_agents::session::valid_name;
+use anvil_agents::session::{Lifecycle, valid_name};
 use anvil_agents::sheet::parse_sheet;
 use anvil_agents::wake::{PushKind, push_text};
 use anvil_core::{RecordState, Status};
@@ -2436,6 +2436,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             if mine().any(|(r, _)| r.attempt == Some(attempt)) {
                 let why = format!("attempt {attempt} of {name}{HAS_SESSION}");
                 return Err(ActionError::refusal(LAUNCH_EXISTS, why));
+            }
+            if let Some((r, _)) = mine().find(|(r, _)| r.lifecycle() == Lifecycle::Lost) {
+                let why = format!("{} may still be running: declare it ended first", r.id);
+                return Err(ActionError::refusal(SESSION_LOST, why));
             }
             let launched = |p: &str| mine().filter(|(r, _)| r.phase == p).count();
             if phase == "da" && launched("da").saturating_sub(st.cap_da) >= 3 {
