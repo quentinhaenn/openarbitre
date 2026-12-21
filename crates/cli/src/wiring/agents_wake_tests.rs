@@ -1197,6 +1197,17 @@ fn no_note_queues_no_push_and_a_second_answer_is_refused_cases_35_43() {
     let w2 = w("note-twice");
     plan_waiting(&w2, true, STOPPED);
     changes(&w2, "once").unwrap();
+    // the phase runs again (attempt 7) with a live session: a second answer is refused
+    for (k, v) in [
+        ("chantier", "c"),
+        ("repo", "/w"),
+        ("role", "planner"),
+        ("state", "active"),
+        ("tool_ref", "t"),
+        ("attempt", "7"),
+    ] {
+        w2.set("s-b", k, v);
+    }
     assert_eq!(refused(changes(&w2, "twice")), "phase_transition_refused");
     assert_eq!(w2.pushes().len(), 1);
 }

@@ -116,16 +116,20 @@
       "started": "2026-12-21T19:13:53Z"
     },
     "T-10a": {
-      "status": "todo",
-      "note": "agents.reconcile facts, report, MarkLost, Adopt, Warn, lease guards; CrashAfterLaunch adoption; L, Sonnet",
+      "status": "in_progress",
+      "note": "skeleton agents_reconcile.rs (todo!), 16 red tests in agents_recovery_reconcile_tests.rs, tests written",
       "pr": 1,
-      "size": "L"
+      "size": "L",
+      "at": "2026-12-21T20:36:57+01:00",
+      "started": "2026-12-21T20:36:57+01:00"
     },
     "T-10b": {
-      "status": "todo",
-      "note": "Launch executor, one per run reaching the tool (DA-5), pilot retry, decided seam, scenario 13 second half; L, Sonnet",
+      "status": "in_progress",
+      "note": "seam decided in decide(), 17 red tests in agents_recovery_reconcile_launch_tests.rs (two thread/sequential smoke tests are green on the T-6a path), tests written",
       "pr": 1,
-      "size": "L"
+      "size": "L",
+      "at": "2026-12-21T20:36:57+01:00",
+      "started": "2026-12-21T20:36:57+01:00"
     },
     "T-11": {
       "status": "todo",

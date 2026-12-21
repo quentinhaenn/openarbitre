@@ -55,6 +55,8 @@ mod phase_docs;
 mod pilot;
 #[path = "agents_progress.rs"]
 mod progress;
+#[path = "agents_reconcile.rs"]
+mod reconcile;
 #[path = "agents_reply.rs"]
 mod reply;
 #[path = "agents_roadmap.rs"]
@@ -997,6 +999,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(setup::descriptors())
         .chain(subs::descriptors())
         .chain(card::descriptors())
+        .chain(reconcile::descriptors())
         .collect()
     }
 
@@ -1046,6 +1049,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 limit::SHOW => self.limits_show(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
                 session::TIER_SET => session::tier_set(&input, ctx).await,
+                reconcile::RECONCILE => self.reconcile(&input, ctx).await,
                 n if chantier::NAMES.contains(&n) => {
                     let r = self.chantier_action(n, &input, ctx).await;
                     self.restate(ctx, &input, r).await

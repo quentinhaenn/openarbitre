@@ -1831,6 +1831,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let (mut out, next, repo) = self.decide_write(name, ask, ctx).await?;
+        self.seam("decided");
         let replay =
             matches!(&out, Value::Object(o) if o.get("already") == Some(&Value::Bool(true)));
         if !replay {
