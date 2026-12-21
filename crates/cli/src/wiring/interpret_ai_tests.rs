@@ -120,60 +120,17 @@ fn assert_dead(pid: i32) {
 #[test]
 fn argv_is_the_literal_vector() {
     let expected = probe_env::production_argv(SCHEMA_JSON);
-    assert_eq!(argv("1.00"), expected);
+    assert_eq!(argv(), expected);
 }
 
 #[test]
-fn argv_carries_the_given_budget_and_only_that_differs() {
-    let (a, b) = (argv("1.00"), argv("0.750000"));
-    let diff: Vec<_> = (0..a.len()).filter(|&i| a[i] != b[i]).collect();
-    assert_eq!(a.len(), b.len());
-    assert_eq!(diff.len(), 1);
-    assert_eq!(a[diff[0] - 1], "--max-budget-usd");
-    assert_eq!(b[diff[0]], "0.750000");
-}
-
-fn spent(m: &[i64]) -> Vec<Attempt> {
-    m.iter()
-        .map(|&c| Attempt {
-            n: 1,
-            outcome: "ok".into(),
-            duration_ms: 1,
-            cost: Cost::Micro(c),
-        })
-        .collect()
-}
-
-#[test]
-fn the_remaining_budget_is_what_the_cap_leaves_and_never_a_guess() {
-    assert_eq!(remaining_budget(&[]), Some("1.00".into()));
-    assert_eq!(
-        remaining_budget(&spent(&[250_000])),
-        Some("0.750000".into())
-    );
-    assert_eq!(
-        remaining_budget(&spent(&[250_000, 100_000])),
-        Some("0.650000".into())
-    );
-    assert_eq!(
-        remaining_budget(&spent(&[999_999])),
-        Some("0.000001".into())
-    );
-    assert_eq!(remaining_budget(&spent(&[1_000_000])), None, "nothing left");
-    assert_eq!(remaining_budget(&spent(&[1_200_000])), None, "over the cap");
-    let mut unknown = spent(&[300_000]);
-    unknown.push(Attempt {
-        n: 2,
-        outcome: "unreachable".into(),
-        duration_ms: 1,
-        cost: Cost::Unknown,
-    });
-    assert_eq!(
-        remaining_budget(&unknown),
-        None,
-        "one unknown cost, no second attempt"
-    );
-    assert_eq!(remaining_budget(&unknown[1..]), None);
+fn argv_carries_the_one_soft_budget_token_once() {
+    let a = argv();
+    let at: Vec<_> = (0..a.len())
+        .filter(|&i| a[i] == "--max-budget-usd")
+        .collect();
+    assert_eq!(at.len(), 1);
+    assert_eq!(a[at[0] + 1], "1.00");
 }
 
 #[test]
@@ -207,7 +164,7 @@ fn argv_holds_none_of_the_27_forbidden_flags_and_no_positional() {
         "--debug-file",
         "--verbose",
     ];
-    let v = argv("1.00");
+    let v = argv();
     for f in FORBIDDEN {
         assert!(!v.iter().any(|t| t == f), "{f} present");
     }
@@ -223,7 +180,7 @@ fn argv_holds_none_of_the_27_forbidden_flags_and_no_positional() {
 
 #[test]
 fn disallowed_tools_never_names_the_structured_output_tool() {
-    let v = argv("1.00");
+    let v = argv();
     let i = v
         .iter()
         .position(|t| t == "--disallowedTools")
@@ -784,29 +741,37 @@ fn a_timeout_is_not_retried() {
     assert_eq!(r.attempts[0].outcome, "timeout");
 }
 
-/// RG-ST207-15 (amended): a connection failure has no envelope, so its cost is unknown, so no second attempt.
+/// RG-ST207-15 (amended 2026-12-21): one attempt per run; a connection failure has no envelope, so no cost and no second run.
 #[test]
-fn a_connection_failure_is_not_retried_because_its_cost_is_unknown() {
-    let (fake, ai, _) = rig("flaky", Mode::Flaky);
+fn a_connection_failure_makes_exactly_one_attempt() {
+    let (fake, ai, _) = rig("conn1", Mode::Exit1Conn);
     let r = go(&ai, &req(), 20_000);
     assert_eq!(r.result, Err(AiError::Unreachable));
     assert_eq!(fake.spawns(), 1);
     assert_eq!(
         r.attempts
             .iter()
-            .map(|a| (a.outcome.as_str(), a.cost.clone()))
+            .map(|a| (a.n, a.outcome.as_str(), a.cost.clone()))
             .collect::<Vec<_>>(),
-        [("unreachable", Cost::Unknown)]
+        [(1, "unreachable", Cost::Unknown)]
     );
 }
 
+/// RG-ST207-17 (amended): the 1 USD budget is soft, the adapter enforces no cap of its own and reports the spend as measured.
 #[test]
-fn a_repeated_connection_failure_still_makes_one_attempt() {
-    let (fake, ai, _) = rig("conn2", Mode::Exit1Conn);
+fn a_spend_past_the_soft_budget_is_reported_as_it_is_and_the_answer_stands() {
+    let (fake, ai, _) = rig(
+        "overshoot",
+        Mode::Custom {
+            cost: "1.75".into(),
+            denials: "[]".into(),
+            turns: 1,
+        },
+    );
     let r = go(&ai, &req(), 20_000);
-    assert_eq!(r.result, Err(AiError::Unreachable));
-    assert_eq!(fake.spawns(), 1);
-    assert_eq!(r.attempts.len(), 1);
+    assert_eq!(meta(&r)["cost"], Value::Int(1_750_000));
+    assert!(map(ok_value(&r)).contains_key("answer"));
+    assert_eq!((fake.spawns(), r.attempts.len()), (1, 1));
 }
 
 #[test]

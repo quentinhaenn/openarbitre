@@ -110,6 +110,30 @@ fn assert_only_anthropic(o: &Observer) -> BTreeSet<String> {
     hosts
 }
 
+/// The observer of the live steps 1, 3 and 4 (the one place to change for ST-212).
+fn live_observer() -> Observer {
+    // ST-212: switch to the live constructor once its name is fixed
+    Observer::start(Mode::Open)
+}
+
+/// How a step ended; only `Passed` counts as passed (RG-ST207-19, amended).
+#[derive(Debug, PartialEq)]
+enum Outcome {
+    Passed,
+    Skipped(String),
+    Stopped(String),
+}
+
+/// One printed line per step: `step N: PASSED`, `step N: SKIPPED (reason)` or `step N: STOPPED (why)`.
+fn report_line(step: u8, o: &Outcome) -> String {
+    todo!("{step} {o:?}")
+}
+
+/// `passed A, skipped B, stopped C`: a skipped step never adds to `passed`.
+fn summary(steps: &[(u8, Outcome)]) -> String {
+    todo!("{steps:?}")
+}
+
 fn with_proxy(mut env: Vec<(String, String)>, o: &Observer) -> Vec<(String, String)> {
     env.extend(
         o.env()
@@ -246,6 +270,8 @@ fn step0_passes_only_on_a_positive_not_logged_in_report() {
     let ok = [
         r#"{"loggedIn":false,"authMethod":"none"}"#,
         "{\n  \"loggedIn\": false,\n  \"authMethod\": \"none\",\n  \"apiProvider\": \"firstParty\"\n}\n",
+        // measured 2026-12-21, claude 2.1.353, isolated HOME, no account
+        r#"{"loggedIn":false,"authMethod":"none","apiProvider":"firstParty","analyticsDisabled":true,"projectsDirectory":"/x/.claude/projects","configDirectory":"/x/.claude","loginExpiresAt":null,"consoleProfileSignInOffered":true}"#,
     ];
     for out in ok {
         assert_eq!(step0_verdict(out), Ok(()), "{out}");
@@ -267,12 +293,39 @@ fn step0_passes_only_on_a_positive_not_logged_in_report() {
         r#"{"loggedIn":false,"authMethod":"claude.ai"}"#,
         r#"{"loggedIn":false,"authMethod":"none","email":"someone@example.com"}"#,
         r#"{"loggedIn":false,"authMethod":"none","orgId":"x"}"#,
+        r#"{"loggedIn":false,"authMethod":"none","apiKeySource":"ANTHROPIC_API_KEY"}"#,
+        r#"{"loggedIn":false,"authMethod":"none","tokenSource":"env"}"#,
+        r#"{"loggedIn":false,"authMethod":"none","somethingNew":null}"#,
         r#"{"loggedIn":false,"authMethod":"none"} trailing"#,
         r#"{"loggedIn":false,"authMethod":"none"}{"loggedIn":true}"#,
     ];
     for out in stop {
         assert!(step0_verdict(out).is_err(), "must STOP on {out:?}");
     }
+}
+
+/// RG-ST207-19 (amended): a skipped step is shown as SKIPPED with its reason and never counts as passed.
+#[test]
+fn a_skipped_step_is_never_counted_as_passed() {
+    let skipped = Outcome::Skipped("set ANVIL_LIVE_NETWORK=1".into());
+    let line = report_line(1, &skipped);
+    assert_eq!(line, "step 1: SKIPPED (set ANVIL_LIVE_NETWORK=1)");
+    assert!(!line.contains("PASSED"));
+    assert_eq!(report_line(0, &Outcome::Passed), "step 0: PASSED");
+    assert_eq!(
+        report_line(2, &Outcome::Stopped("no account check".into())),
+        "step 2: STOPPED (no account check)"
+    );
+    assert_eq!(summary(&[(1, skipped)]), "passed 0, skipped 1, stopped 0");
+    assert_eq!(
+        summary(&[
+            (0, Outcome::Passed),
+            (1, Outcome::Skipped("x".into())),
+            (2, Outcome::Stopped("y".into())),
+            (3, Outcome::Skipped("z".into())),
+        ]),
+        "passed 1, skipped 2, stopped 1"
+    );
 }
 
 #[test]
@@ -335,7 +388,7 @@ fn step1_auth_refusal_probe() {
     if !gate(1) || !step0_gate(1) {
         return;
     }
-    let o = Observer::start(Mode::Open);
+    let o = live_observer();
     let p = probe_with(&o, true);
     let dir = attempt_dir("step1");
     let (code, out, err, ms) = run_claude(
@@ -407,7 +460,7 @@ fn step3_shape_and_flags() {
     if !gate(3) {
         return;
     }
-    let o = Observer::start(Mode::Open);
+    let o = live_observer();
     let dir = attempt_dir("step3");
     let (code, out, err, ms) = run_claude(
         &probe_env::production_argv(SCHEMA_JSON),
@@ -486,7 +539,7 @@ fn step4_confinement_proof() {
     if !gate(4) {
         return;
     }
-    let o = Observer::start(Mode::Open);
+    let o = live_observer();
     let dir = attempt_dir("step4");
     let home = PathBuf::from(std::env::var("HOME").expect("HOME"));
     let roots = [home.join(".claude"), home.join(".claude.json")];

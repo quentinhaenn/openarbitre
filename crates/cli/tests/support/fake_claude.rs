@@ -29,8 +29,6 @@ pub enum Mode {
     Hang,
     /// `--version` sleeps; every other call is `Ok`.
     HangVersion,
-    /// Attempt 1: connection failure (exit 1, empty stdout); later attempts: `Ok`.
-    Flaky,
     /// Authentication refusal envelope (exit 1) with the given `result` text.
     RefuseKey(String),
     /// Exit 1, connection text on stderr, empty stdout.
@@ -188,9 +186,6 @@ impl Fake {
                 format!("{drain}printf '%s' {e}\n")
             }
             Mode::Hang => "exec /bin/sleep 300\n".into(),
-            Mode::Flaky => format!(
-                "n=$(/usr/bin/wc -l < \"$C\" | /usr/bin/tr -d ' ')\nif [ \"$n\" -eq 1 ]; then echo 'connect ECONNREFUSED api.anthropic.com' >&2; exit 1; fi\n{drain}printf '%s' {ok}\n"
-            ),
             Mode::RefuseKey(text) => {
                 let e = quote(&format!(
                     r#"{{"type":"result","subtype":"success","is_error":true,"num_turns":1,"result":{},"total_cost_usd":0,"permission_denials":[]}}"#,
