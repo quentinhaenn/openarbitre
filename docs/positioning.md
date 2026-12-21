@@ -18,7 +18,7 @@ Four promises:
 
 **Design.** G3 is Anvil's official cross-cutting design system, generalised screen by screen as deliveries extract shared components, with each composition fitted to its use. The quality bar: open next to Tern, Linear, Zed or Conductor without a break in professional quality.
 
-**Division of responsibilities.** Observe: sources and events. Remember: the store and Knowledge. Verify: deterministic foundations, contracts and guarantees. Explain: economical narration. Organise: orchestrators. Execute: specialised agents. Arbitrate: the pilot. Deterministic work is done by ordinary code; a model is used only where reasoning, interpretation or synthesis helps. Decisions: [provider independence](decisions/provider-independence.md), [event waits](decisions/event-waits.md).
+**Division of responsibilities.** Observe: sources and events. Remember: the store and Knowledge. Verify: deterministic foundations, contracts and guarantees. Explain: economical narration. Organise: orchestrators. Execute: specialised agents. Arbitrate: the pilot. Deterministic work is done by ordinary code; a model is used only where reasoning, interpretation or synthesis helps. Decisions: [provider independence](decisions/provider-independence.md), [event waits](decisions/event-waits.md), [proportional compute and execution visibility](decisions/proportional-compute.md).
 
 > Anvil should scale my capacity to act without scaling the number of things I have to keep in mind.
 
