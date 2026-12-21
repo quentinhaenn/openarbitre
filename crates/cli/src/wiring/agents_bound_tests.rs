@@ -428,6 +428,29 @@ fn reopen_replay_answers_already_with_the_keyed_rev_and_starts_nothing() {
 }
 
 #[test]
+fn extend_cap_is_part_of_the_replay_key() {
+    let f = world_builtin("bound-replay-extend-cap");
+    f.open("c", "planner").unwrap();
+    f.hand_over("c", "planner");
+    let rev = len(&f, "c");
+    let plain = [("chantier", "c"), ("option", "resume")];
+    let first = at_rev(&f, DECIDE, &plain, rev).expect("accepted");
+    assert!(!flag(&first, "already"));
+    let again = at_rev(&f, DECIDE, &plain, rev).expect("replay");
+    assert!(flag(&again, "already"), "same plain resume is a replay");
+    let kv = [
+        ("chantier", "c"),
+        ("option", "resume"),
+        ("extend_cap", "true"),
+    ];
+    let out = at_rev(&f, DECIDE, &kv, rev);
+    assert!(
+        out.as_ref().map_or(true, |o| !flag(o, "already")),
+        "extend_cap changes the key: never answered already"
+    );
+}
+
+#[test]
 fn amend_replay_answers_already_with_the_keyed_rev_and_starts_nothing() {
     let f = world("bound-replay-amend");
     f.up_to("c", 3);

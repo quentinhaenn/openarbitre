@@ -1935,6 +1935,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         let text = if ask.option == "validate" {
             sent
+        } else if ask.extend_cap {
+            format!("{}\nextend_cap", ev.canonical())
         } else {
             ev.canonical()
         };
