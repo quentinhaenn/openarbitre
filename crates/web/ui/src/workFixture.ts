@@ -1,0 +1,27 @@
+// Fixture: labelled sessions and stories for the four reception cases (`?m=fixture`). Never served by the engine.
+import type { Session } from './model.ts'
+import type { Story } from './progress.ts'
+
+const sess = (o: Partial<Session> & { id: string }): Session => ({ role: 'implementer', state: 'active', tool: 'claude', chantier: '', branch: '', copy: '', alert: '', watched: [], parent: '', orchestrates: '', shown: 'working', ...o })
+const task = (id: string, status: string, note: string, at: number, pr = 0) => ({ id, status, note, at: new Date(at).toISOString(), pr })
+const story = (name: string, title: string, o: Partial<Story>): Story => ({ story: name, title: `${name} — ${title}`, kind: 'gen', repo: '', source: 'repo', current: 'impl', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, rev: 1, ...o })
+
+export function workFixture(now: number): { sessions: Session[]; stories: Story[] } {
+  const m = 60_000
+  return {
+    sessions: [
+      sess({ id: 'fx-orch', role: 'orchestrator', orchestrates: 'anvil', chantier: 'FX-1', shown: 'working', silentSecs: 20 }),
+      sess({ id: 'fx-test', parent: 'fx-orch', chantier: 'FX-1', shown: 'working', silentSecs: 40, copy: '/fixture/fx-1' }),
+      sess({ id: 'fx-perm', chantier: 'FX-2', state: 'waiting_permission', shown: 'waiting_permission', silentSecs: 300 }),
+      sess({ id: 'fx-stale', chantier: 'FX-3', shown: 'silent', silentSecs: 47 * 60 }),
+      sess({ id: 'fx-dead', chantier: 'FX-5', state: 'stopped', shown: 'finished', silentSecs: 3 * 3600 }),
+    ],
+    stories: [
+      story('FX-1', 'Running the tests of the renamed-file reader', { tasks: [task('T-1', 'done', 'red tests', now - 90 * m), task('T-2', 'done', 'reader fixed', now - 30 * m), task('T-3', 'in_progress', 'running the test suite', now - 2 * m)], steps: [{ name: 'plan', state: 'validated', reason: '' }] }),
+      story('FX-2', 'Permission to write the release notes', { tasks: [task('T-1', 'done', 'draft', now - 200 * m), task('T-2', 'in_progress', 'asks to write docs/', now - 5 * m)] }),
+      story('FX-3', 'Stale observation', { tasks: [task('T-1', 'done', 'schema', now - 5 * 3600_000), task('T-2', 'in_progress', 'migrating', now - 50 * m)] }),
+      story('FX-4', 'Waiting for its pull request to merge', { current: 'review', tasks: [task('T-1', 'done', 'code', now - 3 * 3600_000, 612), task('T-2', 'done', 'tests', now - 110 * m, 612)] }),
+      story('FX-5', 'Session ended, no result', { tasks: [task('T-1', 'done', 'skeleton', now - 4 * 3600_000), task('T-2', 'in_progress', 'implementing', now - 3 * 3600_000)] }),
+    ],
+  }
+}
