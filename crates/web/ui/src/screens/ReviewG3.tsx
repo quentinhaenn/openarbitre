@@ -67,13 +67,13 @@ function Evidence({ fx, e, id }: { fx: Fixture; e: EvView; id: string }) {
           <span className="q">{e.mark ? e.mark.word : 'resolved reference, not a fact'} · {e.quals.join(' · ')} · {e.path} l.{e.range.start}–{e.range.end}</span>
         </span>
       </button>
-      <button className="btn quiet insb" aria-pressed={here} onClick={(ev) => (here ? closeInspect() : inspect(fx.id, id, e.key, ev.currentTarget))}>{here ? 'Inspecting' : 'Inspect'}</button>
+      <button className="btn quiet insb" aria-label={`Inspect: ${e.claim}`} aria-pressed={here} onClick={(ev) => (here ? closeInspect() : inspect(fx.id, id, e.key, ev.currentTarget))}>Inspect</button>
       {open && <Code fx={fx} ev={e} range={e.range} />}
     </div>
   )
 }
 
-function Verdicts({ fx, d, m, compact }: { fx: Fixture; d: DecView; m: Model; compact?: boolean }) {
+function Verdicts({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
   useProofs()
   const g = gate(proofs.count(fx.id, d.id, d.evidence), d.evidence.length)
   return (
@@ -88,7 +88,7 @@ function Verdicts({ fx, d, m, compact }: { fx: Fixture; d: DecView; m: Model; co
           </div>
         )
       })}
-      {!compact && <p className="hintl">Not wired: the fixture serves no allowed_actions, so nothing here is sent.</p>}
+      <p className="hintl">Not wired: the fixture serves no allowed_actions, so nothing here is sent.</p>
     </div>
   )
 }
@@ -100,7 +100,7 @@ function GuarRow({ fx, d, g, i }: { fx: Fixture; d: DecView; g: DecView['guarant
   return (
     <li className={here ? 'here' : ''}>
       <Seal kind={g.kind} result={g.result} words={g.words} />
-      <button className="btn quiet insb" aria-pressed={here} onClick={(ev) => (here ? closeInspect() : inspect(fx.id, d.id, `g${i}`, ev.currentTarget))}>{here ? 'Inspecting' : 'Inspect'}</button>
+      <button className="btn quiet insb" aria-label={`Inspect: ${g.words}`} aria-pressed={here} onClick={(ev) => (here ? closeInspect() : inspect(fx.id, d.id, `g${i}`, ev.currentTarget))}>Inspect</button>
     </li>
   )
 }
@@ -167,7 +167,7 @@ function FullDiff({ fx }: { fx: Fixture }) {
   const files = open ? byPath(fx.windows) : []
   return (
     <details className="fold" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary><span className="runhead">Full diff</span><span className="t-fine">{fx.windows.length ? `${byPath(fx.windows).length} files · text held by the fixture` : 'text not in this fixture'}</span></summary>
+      <summary><span className="runhead">Full diff</span><span className="t-fine">{fx.windows.length ? `${byPath(fx.windows).length} files · only the windows around cited lines` : 'text not in this fixture'}</span></summary>
       {fx.windows.length === 0 && <p className="hintl">The fixture holds no diff text for this report. Reading the whole diff needs diff.excerpt (B.1 wiring).</p>}
       {files.length > 0 && <p className="hintl">These are the windows of text the fixture holds around the cited lines, not the complete diff of the pull request.</p>}
       {files.map((f) => (
@@ -294,7 +294,7 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
   if (!p) return null
   const to = (key: string) => proofs.inspect({ fx: fx.id, dec: t.dec, key })
   return (
-    <aside className="ins" aria-label="Inspect" id="ins">
+    <aside className="ins" aria-label="Inspect" id="ins" tabIndex={-1} ref={(el) => { if (el && el.dataset.f !== '1') (el.dataset.f = '1', el.focus({ preventScroll: true })) }}>
       <div className="itabs">
         <span className="tt1">Inspect</span>
         <span className="t-fine">{index ? `decision ${index} of ${of} · ` : ''}proof {i + 1} of {ps.length}</span>
@@ -343,7 +343,7 @@ export function ReviewG3(): ReactNode {
   useEffect(() => {
     if (!insOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable=true]')) return
       const tg = proofs.target()
       if (e.key === 'Escape') { e.preventDefault(); return closeInspect() }
       if ((e.key === '[' || e.key === ']') && tg && fx) {
@@ -355,7 +355,7 @@ export function ReviewG3(): ReactNode {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [insOpen, fx])
-  useEffect(() => { if (!fx && proofs.target()) proofs.inspect(null) }, [fx])
+  useEffect(() => { const tg = proofs.target(); if (tg && tg.fx !== fx?.id) (opener = null, proofs.inspect(null)) }, [fx])
   return (
     <div data-g3 data-sel={!!fx} data-ins={insOpen}>
       <nav className="lp" aria-label="Review list">

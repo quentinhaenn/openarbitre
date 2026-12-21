@@ -14,7 +14,8 @@ export function createProofs() {
     isOpen,
     setOpen(fx: string, dec: string, key: string, on: boolean) { open.set(k(fx, dec, key), on); bump() },
     openAll(fx: string, dec: string, es: Ev[]) { es.forEach((e) => open.set(k(fx, dec, e.key), true)); bump() },
-    count: (fx: string, dec: string, es: Ev[]) => es.filter((e) => isOpen(fx, dec, e)).length,
+    // counts only what the pilot opened or inspected: a contradicting proof shown by default is not read yet
+    count: (fx: string, dec: string, es: Ev[]) => es.filter((e) => open.get(k(fx, dec, e.key)) === true).length,
     inspect(t: Target | null) { if (t) open.set(k(t.fx, t.dec, t.key), true); cur = t; bump() },
     target: () => cur,
     subscribe(f: () => void) { subs.add(f); return () => void subs.delete(f) },
@@ -27,8 +28,8 @@ export const proofs = createProofs()
 /** What the verdict controls say about the evidence; they stay inert either way (no allowed_actions). */
 export function gate(open: number, total: number): { opened: boolean; text: string } {
   if (total === 0) return { opened: true, text: 'No evidence is attached to this decision: there is nothing to open. Accept and Refuse stay inert, the fixture serves no allowed_actions.' }
-  if (open < total) return { opened: false, text: `Open the evidence to enable Accept / Refuse: ${open} of ${total} proof${total === 1 ? '' : 's'} open.` }
-  return { opened: true, text: 'Evidence opened. Accept and Refuse would be enabled here; they stay inert, the fixture serves no allowed_actions (B.3).' }
+  if (open < total) return { opened: false, text: `Open the evidence to enable Accept / Refuse: ${open} of ${total} proof${total === 1 ? '' : 's'} opened by you.` }
+  return { opened: true, text: 'Evidence opened. Accept and Refuse are not wired: the fixture serves no allowed_actions (B.3).' }
 }
 
 /** The key one proof away, clamped; the first key when `cur` is unknown. */

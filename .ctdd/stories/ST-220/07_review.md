@@ -3,3 +3,11 @@
 Verdict: no blocking issue. Fixed in this PR: withdrawn "still owed" only when a refusal exists; "N decisions to review" instead of an asserted zero; unknown evidence kinds read unknown (only `resolved` is "not a fact"); inert verdict buttons are `disabled` and not primary; keyboard focus follows "go to decision"; dead fields removed; "partial" without limits says "no reason given".
 Left, with reason: RC-R3 collapsed mechanical list (fixtures hold none), full-diff path (wiring PR), inline styles to classes (polish), no render test of ReviewG3 (no DOM test harness in the UI; the model is tested, the screen was checked in headless Chrome at 1440 and 390), focus-visible rules rely on the shell style.
 Ponytail lens: `bump` and dead fields deleted.
+
+## Second pass (PR #548): Inspect panel, gate, folds, narrow layouts
+
+One independent reviewer (Sonnet, read-only) plus the ponytail lens, one pass.
+Fixed: a contradicting proof shown open by default no longer counts as "opened by you" (the gate counts only the pilot's own opens and inspections); `[`, `]` and Escape ignored in form fields; focus moves to the panel on open; a stale target is dropped when the fixture changes; Inspect buttons carry their claim as accessible name with a stable label; gate text no longer promises enablement; Full diff summary says "only the windows around cited lines"; unused `compact` prop removed.
+Left, with reason: stepping with `]` counts as opening (stated: Inspect counts as opened); `aria-modal` on the sheet at <= 900 px (no dialog infrastructure, focus is moved and Escape closes); no DOM test harness, so the screen is checked by rendering (captures/) and the store, gate, step, byPath and mechanicalWords are unit-tested; mechanical list is a collapsed row reading 0 because every fixture reports 0 mechanical.
+Wrong case tried: gate comparison inverted, `proofs.test.ts` failed, restored.
+Mobile review page could not scroll (main was overflow hidden at <= 900 px): fixed here.
