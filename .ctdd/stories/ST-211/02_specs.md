@@ -223,6 +223,8 @@ The call itself is made by `pilotWrites.sendVerb` (ST-210 N-69, N-70, keyed by `
 
 **WK-42 [R] Rows: lifecycle and observation apart.** `li[data-session="s-7"]` contains, as separate elements: `[data-lifecycle]` `Running` (with its rune), `[data-observed]` `Observed: working`, `[data-lastsign]` `last sign 3 min ago`, `[data-attempt]` `a2`, `[data-authority]` `Holds authority`, and the role `coder`; `li[data-session="s-9"]` has `Observed: waiting for your permission`; `li[data-session="s-3"]` has `Running`, `Observed: idle`, `last sign 40 min ago`. **No element of the page has the exact text `Silent`** (the age is shown, the state is not): the rule first asserts `s-3`'s row exists (positive control, O-10 of C.2).
 
+**WK-47 [R] The five session verbs, exactly (A's `other_actions`, no client enablement).** `li[data-session="s-7"]` (running, observation unavailable in `s4-2`) contains five `[data-verb]` in order `stop`, `declare_lost`, `declare_ended`, `reconcile_now`, `resume`; `stop`, `declare_lost`, `reconcile_now` are enabled, `declare_ended` is `disabled` with `[data-reason]` `The session is not lost` and `resume` with `A session is still live` (WK-24 words, text, not a tooltip). At 390 px the five sit in a `<details>` per row whose summary counts the enabled ones (`3 actions`), never in the group head (header budget, A-14); at 1440 they are inline. Wrong case: a verb enabled by the page because the lifecycle looks right fails (the fixture serves `declare_ended` disabled on a running session).
+
 **WK-43 [R] Unattached sessions are listed.** `section[data-unattached]` has the heading `Not attached to a work item` and rows `s-12` (`no work item`) and `s-13` (`work item at-77 not found`); each has its lifecycle line only if served (in the fixture: `Running`). `s-1` is in `Orchestrators`, never here (Am-4).
 
 **WK-44 [R] A service that does not answer.** `#/agents` with no `fx` and the engine down: `h1` `Agents` (positive control), then a polled wait for `Local service: not answering` in the status line (R-46's race), then `[data-not-read]` reads `Sessions: not read. The local service is not answering.`; none of the texts `No session here`, `Loading`, `Nothing is running`; the `Start a session` button is disabled and carries `title` `Not available: the local service is not answering.`.
@@ -332,7 +334,7 @@ The call itself is made by `pilotWrites.sendVerb` (ST-210 N-69, N-70, keyed by `
 | WK-01, WK-02 | R | carried minor (ST-203 m-2), RC-V4 | n/a | T-2, T-5 |
 | WK-03 | U | RC-F2 | n/a | T-1, T-4 |
 | WK-04, WK-05 | U | RC-F2 | n/a | T-7, T-9 |
-| WK-10..16, WK-20..24, WK-30..33, WK-45, WK-46, WK-60 | U | RC-W7, A-C1, A-C2, A-X1, RA-S1, RA-S4, RA-W2 | S4 s3, s4, V9, V13, AC1 | T-1, T-4 |
+| WK-10..16, WK-20..24, WK-47, WK-30..33, WK-45, WK-46, WK-60 | U | RC-W7, A-C1, A-C2, A-X1, RA-S1, RA-S4, RA-W2 | S4 s3, s4, V9, V13, AC1 | T-1, T-4 |
 | WK-40..44, WK-47 | R | RC-W7, DA-C09, RC-F3 | S4 s3 | T-2, T-5 |
 | WK-50, WK-52..56 | R | RC-F1, RC-F2, A-C1 | S4 | T-7, T-10 |
 | WK-51, WK-61, WK-74 | U | RC-F1, A-C3, XR-14 | S4 | T-7, T-9 |
