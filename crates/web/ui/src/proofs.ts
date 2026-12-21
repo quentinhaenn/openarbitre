@@ -26,10 +26,10 @@ export function createProofs() {
 export const proofs = createProofs()
 
 /** What the verdict controls say about the evidence; they stay inert either way (no allowed_actions). */
-export function gate(open: number, total: number): { opened: boolean; text: string } {
-  if (total === 0) return { opened: true, text: 'No evidence is attached to this decision: there is nothing to open. Accept and Refuse stay inert, the fixture serves no allowed_actions.' }
+export function gate(open: number, total: number, src = 'the fixture'): { opened: boolean; text: string } {
+  if (total === 0) return { opened: true, text: `No evidence is attached to this decision: there is nothing to open. Accept and Refuse stay inert, ${src} serves no allowed_actions.` }
   if (open < total) return { opened: false, text: `Open the evidence to enable Accept / Refuse: ${open} of ${total} proof${total === 1 ? '' : 's'} opened by you.` }
-  return { opened: true, text: 'Evidence opened. Accept and Refuse are not wired: the fixture serves no allowed_actions (B.3).' }
+  return { opened: true, text: `Evidence opened. Accept and Refuse are not wired: ${src} serves no allowed_actions (B.3).` }
 }
 
 /** The key one proof away, clamped; the first key when `cur` is unknown. */

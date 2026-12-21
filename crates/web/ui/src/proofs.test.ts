@@ -62,3 +62,9 @@ test('stepping moves one proof and stops at the ends', () => {
   assert.equal(step(ks, 'a', -1), 'a')
   assert.equal(step(ks, 'zz', 1), 'a')
 })
+
+test('gate names the source: the fixture by default, this report when live', () => {
+  assert.match(gate(0, 1).text, /^Open the evidence/)
+  assert.match(gate(1, 1, 'this report').text, /this report serves no allowed_actions/)
+  assert.match(gate(1, 1).text, /the fixture serves no allowed_actions/)
+})

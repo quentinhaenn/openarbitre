@@ -11,7 +11,7 @@ type Dec = {
   fragments: string[]; observations: string[]; evidence: Evid[]; guarantees: Guar[]; review: { state: string }
 }
 export type Report = {
-  repo: string; pr: number; head: string; base: { resolved: string }; profile: string; status: string; reason?: string
+  repo: string; pr: number; head: string; base: { resolved: string; requested_ref?: string }; profile: string; status: string; reason?: string
   decisions?: Dec[]; attributions?: { fragments: Record<string, string[]> }; block_states?: Record<string, string>
   residuals?: { fragments: { total: number; cited: number; mechanical: number; uncited: number }; blocks: { explained: number; partial: number; unexplained: number; mechanical: number } }
   unaddressed: string[]; withdrawn: { id: string; last_state: string; reason: string; successors: string[]; outstanding_rejection?: { actor: string; at: string; reason: string } }[]
@@ -19,6 +19,7 @@ export type Report = {
 }
 type Frag = { id: string; line: number; side: string }
 export type Comparison = {
+  head?: string; base?: { resolved?: string }
   blocks: { occurrence: string; path: string; fragments: Frag[]; old?: { start: number; end: number }; new?: { start: number; end: number } }[]
   observations: { id: string; analyzer: string; kind: string; text: string; evidence: Evid[] }[]
 }
@@ -46,7 +47,7 @@ export type Model = {
   verdicts: { id: VerdictId; label: string; consequence: string; enabled: false; reason: string }[]
 }
 
-const NO_ACTIONS = 'The report carries no allowed_actions yet (B.3): this control is not wired, and nothing is sent from a fixture.'
+const NO_ACTIONS = (live: boolean) => `The report carries no allowed_actions yet (B.3): this control is not wired, and nothing is sent${live ? '' : ' from a fixture'}.`
 const GKIND: Record<string, 'L' | 'T' | 'I' | 'P'> = { law: 'L', test: 'T', invariant: 'I', proof: 'P' }
 const IMPORTANCE = ['high', 'normal', 'low']
 
@@ -75,7 +76,8 @@ function decision(d: Dec, index: number, of: number): DecView {
   }
 }
 
-export function buildModel(r: Report, c?: Comparison): Model {
+export function buildModel(r: Report, c?: Comparison, opt: { live?: boolean } = {}): Model {
+  const live = opt.live === true
   const available = r.status !== 'unavailable'
   const limits = r.limits.filter((l) => l.code !== 'review_fields_unavailable')
   const sorted = available ? [...(r.decisions ?? [])].sort((a, b) => IMPORTANCE.indexOf(a.importance) - IMPORTANCE.indexOf(b.importance)) : null
@@ -107,6 +109,6 @@ export function buildModel(r: Report, c?: Comparison): Model {
       { label: 'Merge', ...unknown, text: 'No merge verdict in this report (A × B, B.3). Nothing here authorises a merge.' },
       { label: 'Review', ...unknown, text: available ? `${n} decision${n === 1 ? '' : 's'} to review: review state is not read yet` : 'No decision to review: the report is unavailable' },
     ],
-    verdicts: n ? (['accept', 'refuse', 'ask'] as const).map((id) => ({ id, ...VERDICT_WORDS[id], enabled: false as const, reason: NO_ACTIONS })) : [],
+    verdicts: n ? (['accept', 'refuse', 'ask'] as const).map((id) => ({ id, ...VERDICT_WORDS[id], enabled: false as const, reason: NO_ACTIONS(live) })) : [],
   }
 }

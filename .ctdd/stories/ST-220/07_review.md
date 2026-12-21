@@ -11,3 +11,11 @@ Fixed: a contradicting proof shown open by default no longer counts as "opened b
 Left, with reason: stepping with `]` counts as opening (stated: Inspect counts as opened); `aria-modal` on the sheet at <= 900 px (no dialog infrastructure, focus is moved and Escape closes); no DOM test harness, so the screen is checked by rendering (captures/) and the store, gate, step, byPath and mechanicalWords are unit-tested; mechanical list is a collapsed row reading 0 because every fixture reports 0 mechanical.
 Wrong case tried: gate comparison inverted, `proofs.test.ts` failed, restored.
 Mobile review page could not scroll (main was overflow hidden at <= 900 px): fixed here.
+
+## Third pass: wiring to real pull requests (diff.report, diff.excerpt)
+
+One independent reviewer (Sonnet, read-only) plus the ponytail lens, one pass. No blocking issue.
+Fixed: opened proofs were keyed by locator, so "Read again" on a moved head kept them opened (fx id now carries the head); the live banner said nothing is sent while "Read again" stores the comparison (reworded); dead `live.head` removed.
+Left, with reason: Full diff opened before the project list is read stays empty until reopened; the clone directory is not in the report, so each declared repository is tried until one holds the commit (suggestion for B: clone path in `Report`, not a prerequisite); the list gives no base, so the clone's default branch is used.
+Wrong case tried: `excerptRef` old/new swapped, `live.test.ts` failed, restored.
+Checked live on a scratch store copy (port 8497, stub for prs.* only): #551 complete with six decisions, excerpts and Full diff read; head not in clone gives head_unavailable; no clone gives pr_not_local.
