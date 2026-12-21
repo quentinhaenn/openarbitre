@@ -124,6 +124,7 @@ try {
   await p.press('Escape')
   for (let i = 0; i < 6 && !(await p.evaluate(() => !!document.querySelector('.dock .next.done'))); i++) await p.evaluate(() => document.querySelector('.dock .next')?.click())
   await wait(() => !!document.querySelector('.dock .next.done'), 'Next source walks every source')
+  assert.ok(await p.evaluate(() => { const r = document.querySelector('.ev.here').getBoundingClientRect(), f = document.querySelector('.fr').getBoundingClientRect(); return r.top >= f.top && r.bottom <= f.bottom }), 'the reading column follows the reader to decision 2')
   await p.press('Escape')
   await wait(() => !document.querySelector('.ins') && document.activeElement?.classList.contains('evb'), 'Escape falls back to the row shown when Next source is gone')
   await p.evaluate(() => document.querySelector('.file-diff').scrollIntoView())

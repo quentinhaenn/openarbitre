@@ -118,3 +118,13 @@ The second Claude-in-Chrome run confirmed the eleventh-pass fixes. Its two invis
 - A new page takes the focus on its title.
 
 The extended journey also hung for good. The newcomer legend's example mark carried the stamp animation, and inside a closed `<details>` Chrome reports that animation finished but never settles its promise. The example marks no longer animate, and the journey's animation wait is bounded at 2 s. Unit tests (764), the 32 render checks and the reading journey passed. The journey gained the Next-source fallback, the running head below the decisions and the page-title focus. The fallback check failed under a mutation.
+
+## Fourteenth pass · the third browser report
+
+The third Claude-in-Chrome run, at 1409, 1024 and 407 px, found no blocker and nothing major.
+- The reading column did not follow the reader to decision 2. The cause was the scroll-restore ref: a new callback on every render, which reset `.fr` to its saved position on every state change, undoing the centred row and j/k jumps. It is now a stable callback, once per pull request.
+- With the reader open, the footer keeps one line and keeps its counts in words. The marks leave the footer, since the running head and the rows carry them. Below 640 px of column, the per-decision progress leaves too, and "Merge" becomes screen-reader text.
+- On phones the reader keeps "Decision N", and the next-step bar is slimmer.
+- Codes read as words in withdrawn refusals (change_removed reads "change removed"). "1 block is not fully explained by any decision".
+
+Left as is: "1 untouched callers" is the analyzer's text. On phones, the status line and the tab bar are shared shell; a merge with the next-step bar is a shell decision. Unit tests (764), the 32 render checks and the reading journey passed. The new follow check, and the running-head check, failed with the unstable ref put back.
