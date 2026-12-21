@@ -387,3 +387,23 @@ fn expected_json_attempt_is_mapped() {
     let (c, _) = planted("s4");
     assert_eq!(record(&c, "session", "s-7", "attempt"), Some("7".into()));
 }
+
+#[test]
+fn items_only_plant_at_a_path_writes_no_fake_copies_or_refs() {
+    let c = ctx_bare("snap-items-only");
+    let s = SqliteStore::open(&c.store, &Options::default()).unwrap();
+    snapshot::plant_items_at(&s, "p", "s2", "/scratch/live-repo");
+    let (all, _) = support::snapshot(&c.store);
+    assert!(!all.is_empty());
+    assert!(all.iter().all(|(_, w)| w.record.category == "chantier"));
+    let repos: Vec<String> = all
+        .iter()
+        .filter_map(|(_, w)| match &w.change {
+            anvil_core::Change::Field { name, value } if name.0 == "repo" => {
+                Some(String::from_utf8_lossy(&value.0).into_owned())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(repos, ["/scratch/live-repo"; 1].repeat(rows("s2").len()));
+}

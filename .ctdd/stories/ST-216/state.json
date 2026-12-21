@@ -181,14 +181,18 @@
       "started": "2026-12-21T21:49:33+01:00"
     },
     "T-18": {
-      "status": "todo",
-      "note": "ignored live test, items-only plant, S4/R3 evidence; pilot go for the paid run",
-      "pr": 2
+      "status": "done",
+      "note": "ignored live test compiles, items-only plant (A-3), evidence skeleton in 07_review.md; paid run NOT run, pilot go needed (PD-4)",
+      "pr": 2,
+      "at": "2026-12-21T22:37:08+01:00",
+      "started": "2026-12-21T22:37:08+01:00"
     },
     "T-19": {
-      "status": "todo",
-      "note": "PR 2 contract, glossary; pilot stop 3",
-      "pr": 2
+      "status": "done",
+      "note": "PR 2 contract rows and glossary written; pilot signature pending (stop 3)",
+      "pr": 2,
+      "at": "2026-12-21T22:37:08+01:00",
+      "started": "2026-12-21T22:37:08+01:00"
     }
   }
 }

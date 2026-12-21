@@ -708,10 +708,12 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         "current",
         "cycle",
         "decision",
+        "decision_warnings",
         "digest",
         "end",
         "freed",
         "history",
+        "merged_outside",
         "phases",
         "project",
         "proposal",
@@ -739,7 +741,13 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     };
     let mut doc: Vec<&str> = props.iter().map(|p| p.name.as_str()).collect();
     doc.sort();
-    assert_eq!(doc, want);
+    // `pr` is documented and appears only when the review names one
+    let mut documented = want.to_vec();
+    documented.insert(
+        documented.iter().position(|k| *k == "project").unwrap(),
+        "pr",
+    );
+    assert_eq!(doc, documented);
 }
 
 // ---- merge gate (rows 24, 28 to 35, 69, 70) ----
