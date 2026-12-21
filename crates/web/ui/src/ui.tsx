@@ -6,7 +6,7 @@ import { useStore } from './store.tsx'
 import { levelOf, type Card as RequestCard } from './card.ts'
 import { GREYED, type GreyedId } from './greyed.ts'
 import { levelSplit } from './levels.ts'
-import { offSentence } from './modules.ts'
+import { offSentence, unofferedTail } from './modules.ts'
 import { href } from './route.ts'
 import { addTarget, removeTarget } from './settings.ts'
 
@@ -80,7 +80,7 @@ export const UNSERVED = 'Not available yet: the local service does not offer thi
 /** The honest line for a part this service does not serve: what is missing and why, never an action id on screen. */
 export function Unoffered({ what, action, className }: { what: string; action: string; className?: string }) {
   const { conn } = useStore()
-  return <p data-unoffered title={`Needs ${action}`} className={className ?? 'text-soft'}>{what}: {conn === 'down' ? 'the local service is not answering.' : 'the local service does not offer this yet.'}</p>
+  return <p data-unoffered title={`Needs ${action}`} className={className ?? 'text-soft'}>{what}: {unofferedTail(conn)}</p>
 }
 
 /** Sidebar count: red for critical, grey for the rest (levels.ts). Nothing when empty. */

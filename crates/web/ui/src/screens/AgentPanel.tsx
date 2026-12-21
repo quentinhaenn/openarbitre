@@ -43,7 +43,7 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
   const [role, setRole] = useState<string>(DEFAULT_ROLE)
   const [launched, setLaunched] = useState<Launch | null>(null)
   useEffect(() => {
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && onClose()
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
   }, [onClose])

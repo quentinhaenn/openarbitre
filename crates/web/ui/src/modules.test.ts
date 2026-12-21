@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { href, parseRoute } from './route.ts'
-import { describe, label, note, offSentence } from './modules.ts'
+import { describe, label, note, offSentence, unofferedTail } from './modules.ts'
 
 test('a turn-off says the data is kept, a turn-on lists the problems', () => {
   assert.deepEqual(note({ ok: true, data: { enabled: false, changed: true } }), ['Data is kept.'])
@@ -21,4 +21,10 @@ test('the module-off sentence names the module and the link opens Settings on it
   assert.deepEqual(parseRoute('#/settings?m=agents'), { page: 'settings', project: undefined, g: undefined, m: 'agents', sel: undefined, layer: undefined, at: undefined })
   assert.equal(label('agents'), 'Agents')
   assert.equal(describe('zzz'), 'No description')
+})
+
+test('an unserved part claims nothing while the service is still answering', () => {
+  assert.equal(unofferedTail('loading'), 'checking what the local service offers…')
+  assert.equal(unofferedTail('live'), 'the local service does not offer this yet.')
+  assert.equal(unofferedTail('down'), 'the local service is not answering.')
 })

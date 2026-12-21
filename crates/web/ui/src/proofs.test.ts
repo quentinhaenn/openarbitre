@@ -40,7 +40,7 @@ test('subscribers hear every change and the snapshot moves', () => {
 })
 
 test('the gate says how many sources are open and what stays off', () => {
-  assert.deepEqual(gate(1, 3), { opened: false, text: 'Open every source to unlock Accept and Refuse: 1 of 3 opened.' })
+  assert.deepEqual(gate(1, 3), { opened: false, text: 'Accept and Refuse are off on sample data; sources opened: 1 of 3.' })
   assert.deepEqual(gate(3, 3), { opened: true, text: 'Every source opened. Accept and Refuse stay off: this is sample data, it cannot record a verdict.' })
   assert.deepEqual(gate(2, 3).opened, false)
   assert.deepEqual(gate(0, 0), { opened: true, text: 'No source is attached to this decision: there is nothing to open. Accept and Refuse stay off: this is sample data.' })

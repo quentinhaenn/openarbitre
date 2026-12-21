@@ -24,7 +24,7 @@ export const proofs = createProofs()
 /** What the verdict controls say about the sources; they stay off either way on sample data. */
 export function gate(open: number, total: number): { opened: boolean; text: string } {
   if (total === 0) return { opened: true, text: 'No source is attached to this decision: there is nothing to open. Accept and Refuse stay off: this is sample data.' }
-  if (open < total) return { opened: false, text: `Open every source to unlock Accept and Refuse: ${open} of ${total} opened.` }
+  if (open < total) return { opened: false, text: `Accept and Refuse are off on sample data; sources opened: ${open} of ${total}.` }
   return { opened: true, text: 'Every source opened. Accept and Refuse stay off: this is sample data, it cannot record a verdict.' }
 }
 
