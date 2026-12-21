@@ -31,3 +31,15 @@ Byte cap derivation (F-2): `MAX_LS_BYTES = 100 MiB` = 20 000 entries x (4 096-by
 | P2-6 | build script ignores the fingerprint (always true) | red: `..._refuses_a_valid_signature_by_another_primary_key`, `..._matches_the_primary...` |
 
 The script tests use a fake `gpg` shim (real gpg is absent here); the real gpg path is not exercised until the real 2.45.0 run.
+
+## PR 2 review fixes (2026-12-21)
+
+| # | Wrong case | Result |
+|---|---|---|
+| R-1 | `segment` size floor compared to `usize::MAX` | red: `st206_long_paths_times_many_fragments_are_refused_before_the_ids_are_built` |
+| R-2 | `attributes_guard` maps every error (GitUnsupported too) to `unsafe_attributes` | red: `st206_git_below_the_floor_is_git_unsupported_never_unsafe_attributes` |
+| R-3 | `rev-parse` without `--no-lazy-fetch` | red: `st206_every_comparison_git_call_pins_no_lazy_fetch_and_no_replace_objects` |
+| R-4 | `merge-base` without `--no-replace-objects` | red: `st206_merge_base_ignores_replace_refs` |
+| R-5 | `build` without the length check of the 40-hex test | red: `st206_build_refuses_a_revision_that_is_not_40_lowercase_hex` |
+| R-6 | common dir decoded lossily | red: `a_non_utf8_common_dir_is_kept_as_raw_bytes` |
+| R-7 | read cap `take(cap+1)` replaced by `take(u64::MAX)` | NOT red, equivalent: the length check after the read still refuses; the cap only bounds memory (not testable without a multi-hundred-MiB diff) |

@@ -1,6 +1,7 @@
 //! Canonical diff, segmentation into blocks and fragments, content hash, anchors (ST-206 T-8,
 //! RG-ST206-15 to 24, 47, 48, 50). `CANON_ARGS` is ST-199's `canon-2`; B.1 never edits it alone.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -88,16 +89,45 @@ impl SegError {
     }
 }
 
-fn run_git(root: &Path, args: &[&str]) -> Result<Vec<u8>, SegError> {
+/// Runs git with stdout cut at `cap` bytes (more is `TooLarge`, child killed); the exit status is left to the caller.
+pub(crate) fn run_git_output(
+    root: &Path,
+    args: &[&str],
+    cap: u64,
+) -> Result<std::process::Output, SegError> {
     let bin = crate::checkout::git_binary().map_err(|e| match e {
         ReadError::GitUnsupported(d) => SegError::GitUnsupported(d),
         ReadError::Git(d) => SegError::Git(d),
         other => SegError::Git(format!("{other:?}")),
     })?;
-    let out = crate::repo::git_prog(&bin.path, root, args)
+    let mut child = crate::repo::git_prog(&bin.path, root, args)
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| SegError::Git(format!("cannot run git ({e})")))?;
+    let mut buf = Vec::new();
+    let read = child
+        .stdout
+        .take()
+        .map(|o| o.take(cap.saturating_add(1)).read_to_end(&mut buf));
+    if buf.len() as u64 > cap {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(SegError::TooLarge);
+    }
+    let mut out = child
+        .wait_with_output()
+        .map_err(|e| SegError::Git(format!("cannot run git ({e})")))?;
+    if let Some(Err(e)) = read {
+        return Err(SegError::Git(format!("cannot read git output ({e})")));
+    }
+    out.stdout = buf;
+    Ok(out)
+}
+
+fn run_git_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, SegError> {
+    let out = run_git_output(root, args, cap)?;
     if out.status.success() {
         return Ok(out.stdout);
     }
@@ -107,20 +137,36 @@ fn run_git(root: &Path, args: &[&str]) -> Result<Vec<u8>, SegError> {
     ))
 }
 
+fn run_git(root: &Path, args: &[&str]) -> Result<Vec<u8>, SegError> {
+    run_git_capped(root, args, MAX_GIT_BYTES)
+}
+
 /// Cap on bytes read from one git stdout (RG-50): more is `SegError::TooLarge`.
 pub const MAX_GIT_BYTES: u64 = 256 * 1024 * 1024;
 
 /// `info/attributes` of the common git dir named by `rev-parse --git-common-dir` output `out` (raw bytes).
 pub fn common_dir_attributes(root: &Path, out: &[u8]) -> PathBuf {
-    let dir = String::from_utf8_lossy(out);
-    root.join(dir.trim_end_matches('\n'))
-        .join("info/attributes")
+    let out = out.strip_suffix(b"\n").unwrap_or(out);
+    #[cfg(unix)]
+    let dir = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(out).to_owned();
+    // ponytail: non-unix paths are read lossily; a non-UTF-8 common dir is misresolved there.
+    #[cfg(not(unix))]
+    let dir = std::ffi::OsString::from(String::from_utf8_lossy(out).into_owned());
+    root.join(dir).join("info/attributes")
 }
 
 /// Refuses when the common git dir's `info/attributes` is non-empty or cannot be checked; never writes (RG-55).
 pub fn attributes_guard(root: &Path) -> Result<(), SegError> {
-    let out = run_git(root, &["rev-parse", "--git-common-dir"])
-        .map_err(|_| SegError::UnsafeAttributes)?;
+    let args = [
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "rev-parse",
+        "--git-common-dir",
+    ];
+    let out = run_git(root, &args).map_err(|e| match e {
+        SegError::Git(_) => SegError::UnsafeAttributes,
+        other => other,
+    })?;
     let file = common_dir_attributes(root, &out);
     match std::fs::metadata(&file) {
         Ok(m) if m.is_file() && m.len() == 0 => Ok(()),
@@ -135,12 +181,18 @@ pub fn attributes_guard(root: &Path) -> Result<(), SegError> {
     }
 }
 
-fn canon_run(root: &Path, extra: &[&str], base: &str, head: &str) -> Result<Vec<u8>, SegError> {
+fn canon_run(
+    root: &Path,
+    extra: &[&str],
+    base: &str,
+    head: &str,
+    cap: u64,
+) -> Result<Vec<u8>, SegError> {
     attributes_guard(root)?;
     let mut args: Vec<&str> = CANON_ARGS.to_vec();
     args.extend_from_slice(extra);
     args.extend_from_slice(&[base, head, "--"]);
-    run_git(root, &args)
+    run_git_capped(root, &args, cap)
 }
 
 /// `canon_diff` reading at most `cap` bytes of git output.
@@ -150,18 +202,17 @@ pub fn canon_diff_capped(
     head: &str,
     cap: u64,
 ) -> Result<Vec<u8>, SegError> {
-    let _ = cap;
-    canon_diff(root, base, head)
+    canon_run(root, &[], base, head, cap)
 }
 
 /// Raw bytes of `CANON` between two 40-hex commits, run from `root` (RG-15, 48, 49, 54, 55).
 pub fn canon_diff(root: &Path, base: &str, head: &str) -> Result<Vec<u8>, SegError> {
-    canon_run(root, &[], base, head)
+    canon_diff_capped(root, base, head, MAX_GIT_BYTES)
 }
 
 /// Sections of `CANON` between the commits, from `--raw -z`, before the text is read (RG-28).
 pub fn section_count(root: &Path, base: &str, head: &str) -> Result<usize, SegError> {
-    let out = canon_run(root, &["--raw", "-z"], base, head)?;
+    let out = canon_run(root, &["--raw", "-z"], base, head, MAX_GIT_BYTES)?;
     let mut toks = out.split(|b| *b == 0).filter(|t| !t.is_empty());
     let mut n = 0;
     while let Some(t) = toks.next() {
@@ -482,6 +533,13 @@ pub fn segment(diff: &[u8]) -> Result<Vec<Block>, SegError> {
         }
     }
     raws.sort_by(|x, y| x.path_raw.cmp(&y.path_raw));
+    // lower bound of the encoded size, checked before any fragment id is built (RG-50)
+    let floor = raws.iter().fold(0usize, |t, r| {
+        t.saturating_add(r.path_raw.len().saturating_mul(r.frags.len() + 2))
+    });
+    if floor > crate::comparison::MAX_COMPARISON_BYTES {
+        return Err(SegError::TooLarge);
+    }
     let mut seen = std::collections::HashMap::<String, usize>::new();
     Ok(raws
         .into_iter()

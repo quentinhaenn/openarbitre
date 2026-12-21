@@ -13,6 +13,10 @@ Passes: (A) fresh reviewer (Sonnet), (B) Opus at medium on `blocks.rs`, `compari
 | (task) | sort on lossy path | sort on raw bytes (test, wrong case P2-3) |
 | A R-11 | n/a | the relaxed test was restored with hand-computed literals; nothing weakened (A recomputed the 11 rows) |
 
+## Fixed in the follow-up commit (2026-12-21)
+B F-2 (size floor `sum(path_len x (fragments+2))` over the 8 MiB cap is `comparison_too_large` before any id is built); A R-1 / B F-4 (`git_unsupported` is no longer mapped to `unsafe_attributes`); B F-3 first half (git stdout read with a 256 MiB cap, over it `comparison_too_large`); B F-8 (`merge-base`, `rev-parse`: `--no-replace-objects --no-lazy-fetch`); A R-2 / B F-9 (40 lowercase hex checked in `build`, `invalid_rev`); B F-5 (common dir read as raw bytes on unix).
+**Held:** B F-1 (path encoding, separate PR `story/st-206-path-encoding`, contract row, awaiting the pilot); B F-7 (key from caller versions: library hardening only, recommended, not done: it changes the `build` signature; see the PR body); B F-3 second half (`--raw -z` still prints the patch: bounded by the cap now, `--name-status -z` would need a parser change).
+
 ## Open (not fixed here), for the pilot / next round
 | Id | Sev | Finding |
 |---|---|---|

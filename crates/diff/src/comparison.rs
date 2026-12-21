@@ -2,14 +2,15 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::process::Stdio;
 
 use anvil_core::Value;
 use sha2::{Digest, Sha256};
 
-use crate::blocks::{MAX_SECTIONS, SegError, attributes_guard, canon_diff, section_count, segment};
+use crate::blocks::{
+    MAX_GIT_BYTES, MAX_SECTIONS, SegError, attributes_guard, canon_diff, run_git_output,
+    section_count, segment,
+};
 use crate::model::{AnalyzerRun, Block, Comparison, Limit, Observation, Pin, Status};
-use crate::reads::ReadError;
 
 /// Encoded comparison over this many bytes is `unavailable comparison_too_large` (RG-50).
 pub const MAX_COMPARISON_BYTES: usize = 8_388_608;
@@ -95,16 +96,30 @@ pub fn build(
     versions: &Versions,
     analyzers: &[&dyn Analyzer],
 ) -> Result<Outcome, SegError> {
+    let hex = |o: &str| o.len() == 40 && o.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    if !(hex(base_oid) && hex(head_oid)) {
+        return Err(SegError::InvalidRev);
+    }
     attributes_guard(root)?;
     let Some(resolved) = merge_base(root, base_oid, head_oid)? else {
         return Ok(unavailable("no_merge_base"));
     };
-    if section_count(root, &resolved, head_oid)? > MAX_SECTIONS {
+    let count = match section_count(root, &resolved, head_oid) {
+        Ok(n) => n,
+        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
+        Err(e) => return Err(e),
+    };
+    if count > MAX_SECTIONS {
         return Ok(unavailable("change_too_large"));
     }
-    let diff = canon_diff(root, &resolved, head_oid)?;
+    let diff = match canon_diff(root, &resolved, head_oid) {
+        Ok(d) => d,
+        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
+        Err(e) => return Err(e),
+    };
     let blocks = match segment(&diff) {
         Ok(b) => b,
+        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
         Err(SegError::TooManyFragments) => return Ok(unavailable("too_many_fragments")),
         Err(e) => return Err(e),
     };
@@ -158,15 +173,14 @@ fn unavailable(reason: &'static str) -> Outcome {
 
 /// First line of `git merge-base`; `None` when the commits share no ancestor (exit 1).
 fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>, SegError> {
-    let bin = crate::checkout::git_binary().map_err(|e| match e {
-        ReadError::GitUnsupported(d) => SegError::GitUnsupported(d),
-        ReadError::Git(d) => SegError::Git(d),
-        other => SegError::Git(format!("{other:?}")),
-    })?;
-    let out = crate::repo::git_prog(&bin.path, root, &["merge-base", base, head])
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| SegError::Git(format!("cannot run git ({e})")))?;
+    let args = [
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "merge-base",
+        base,
+        head,
+    ];
+    let out = run_git_output(root, &args, MAX_GIT_BYTES)?;
     if out.status.success() {
         let text = String::from_utf8_lossy(&out.stdout);
         return Ok(text.lines().next().map(str::to_string));
