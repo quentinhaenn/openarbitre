@@ -66,7 +66,7 @@ Legend: **A** created, **M** modified, **D** deleted. P = pure (`.ts`, no DOM; `
 
 | Layer | Sections (ids of `LAYER_OF`) | Source of the content |
 |---|---|---|
-| 1 Gist | `head` (kind badge, state word), `alert` (banner), `blocking`, `authority`, `verbs` (the note field of a verb that takes one), `pr` (locator text and link), `plan` (the plan-waiting card, moved), `verdict` (`PhaseVerdict`, stories whose documents are readable: store level 2, or repository documents through `repo.file`; moved, Am-15) | view, sessions, story |
+| 1 Gist | `head` (kind badge, state word), `alert` (banner), `blocking`, `authority`, `verbs` (the note field of a verb that takes one), `pr` (locator text and link), `plan` (the plan-waiting card, moved), `verdict` (`PhaseVerdict`, stories whose documents are readable: store level 2, or repository documents through `repo.file`; moved, Am-15; the plan card's `canReview` tests the work item and its pending decision, not the level) | view, sessions, story |
 | 2 Behaviour | `steps` (eight cells), `tasks` (table) | story |
 | 3 Grounds | `sessions` (ordered, with lifecycle, observation, age, attempt, authority, Terminal), `warnings`, `rules` (`RulesCard`) | sessions, `show.warnings`, laws |
 | 4 Source | `history` (`show.history`), `documents` (`PhaseDocuments`; store level 2 from the store, a hand-run story from `repo.file`/`repo.files` under `.ctdd/stories/<id>/` (B.1, ST-206 PR 1) or a labelled fixture until then; `No phase documents read.` otherwise; no `repo` input after S-A4, `agents.story.documents {story}`) | `show` |
