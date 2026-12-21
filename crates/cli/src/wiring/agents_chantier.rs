@@ -2578,7 +2578,7 @@ fn pilot_apply_text(
 }
 
 /// `r` as an error; `rev_stale` carries `{rev, state}` (RG-208-7).
-fn stale_error(name: &str, st: &Stored, r: Refusal) -> ActionError {
+pub(super) fn stale_error(name: &str, st: &Stored, r: Refusal) -> ActionError {
     let stale = r.id == REV_STALE;
     let e = to_error(r);
     if !stale {

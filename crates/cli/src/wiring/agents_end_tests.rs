@@ -633,3 +633,105 @@ fn end_names_session() {
     assert_eq!(refused(res), "not_pilot_action");
     assert!(f.get("c").history.iter().all(|e| e.kind != "ended"));
 }
+
+/// `end` of `c` as the pilot, `rev` as given (`None`: absent, not filled in by the harness).
+fn end_at(f: &Fx, rev: Option<i64>) -> Result<Value, ActionError> {
+    let mut args = super::super::chantier::tests::val(&[("chantier", "c")], &[]);
+    if let (Value::Object(o), Some(r)) = (&mut args, rev) {
+        o.insert("rev".into(), Value::Int(r));
+    }
+    let ctx = f.ctx(None);
+    block_on(f.agents.execute(END, args, &ctx)).expect("ready")
+}
+
+/// Ended `c` (rev 15: its end entry at 15, sent at rev 14) with one kept copy that a cleanup pass would now release.
+fn ended_with_a_kept_copy(tag: &str) -> (Fx, String) {
+    let f = fx(tag);
+    f.merged("c");
+    let copy = f.copy("c", "s-1", "h1", 1);
+    f.agents.repo.set_clean(&copy, false);
+    f.end("c").unwrap();
+    f.agents.repo.set_clean(&copy, true);
+    assert_eq!(f.get("c").history.len(), 15);
+    (f, copy)
+}
+
+fn untouched(f: &Fx, copy: &str, items: usize) {
+    assert_eq!(f.listed(), [copy], "no cleanup ran");
+    assert_eq!(f.get("c").history.len(), 15, "no history entry");
+    assert_eq!(f.stored("c").freed, 0, "nothing freed");
+    assert_eq!(f.items().len(), items, "no question or notification");
+}
+
+#[test]
+fn end_on_an_ended_item_with_an_absent_or_stale_rev_has_no_effect_rg_208_7() {
+    let (f, copy) = ended_with_a_kept_copy("end-ended-rev");
+    let items = f.items().len();
+    let e = end_at(&f, None).unwrap_err();
+    assert_eq!((e.id(), untouched(&f, &copy, items)).0, "input_invalid");
+    for stale in [0, 3, 13, 16] {
+        let e = end_at(&f, Some(stale)).unwrap_err();
+        assert_eq!(e.id(), "rev_stale", "rev {stale}");
+        untouched(&f, &copy, items);
+    }
+}
+
+#[test]
+fn end_on_an_ended_item_replays_at_the_recorded_rev_and_at_the_current_one_rg_208_9() {
+    let (f, _) = ended_with_a_kept_copy("end-ended-replay");
+    // the recorded end was sent at rev 14; the current rev is 15 (a cleanup retry)
+    for ok in [14, 15] {
+        let out = end_at(&f, Some(ok)).unwrap();
+        assert_eq!(txt(&out, "end"), "ended");
+        assert_eq!(f.get("c").history.len(), 15, "no new entry at rev {ok}");
+    }
+    assert!(
+        f.listed().is_empty(),
+        "the legitimate retry still cleans up"
+    );
+}
+
+#[test]
+fn an_end_replayed_twice_cleans_up_once_and_the_second_pass_does_nothing_rg_208_9() {
+    let (f, copy) = ended_with_a_kept_copy("end-replay-twice");
+    end_at(&f, Some(14)).unwrap();
+    assert!(f.listed().is_empty(), "the first replay released the copy");
+    let (items, freed) = (f.items().len(), f.stored("c").freed);
+    assert_eq!(freed, 1, "{copy}: one byte freed");
+    let out = end_at(&f, Some(14)).unwrap();
+    assert_eq!(int_of(&out, "released"), 0);
+    assert_eq!(f.stored("c").freed, 1, "freed not counted twice");
+    assert_eq!(f.items().len(), items, "no second question or notification");
+    assert_eq!(f.get("c").history.len(), 15);
+}
+
+#[test]
+fn an_abandon_replayed_keeps_the_copy_asks_nothing_new_and_writes_no_entry_rg_208_9() {
+    let f = fx("abandon-replay");
+    f.up_to("c", 2);
+    f.agents.repo.add("/r", "main", "h0");
+    f.run(
+        "agents.chantier.review",
+        &[("chantier", "c"), ("locator", REVIEW_AT)],
+        &[],
+    )
+    .unwrap();
+    f.forge
+        .put(ForgeKind::Review, REVIEW_AT, review(ForgeState::Open, "h1"));
+    let copy = f.copy("c", "s-1", "h1", 1);
+    let sent_at = f.get("c").history.len() as i64;
+    f.run(ABANDON, &[("chantier", "c")], &[]).unwrap();
+    let (len, items) = (f.get("c").history.len(), f.items().len());
+    for _ in 0..2 {
+        let mut args = super::super::chantier::tests::val(&[("chantier", "c")], &[]);
+        if let Value::Object(o) = &mut args {
+            o.insert("rev".into(), Value::Int(sent_at));
+        }
+        let out = f.run_as(None, ABANDON, args).unwrap();
+        assert_eq!(txt(&out, "end"), "abandoned");
+        assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: not_proven")]);
+    }
+    assert_eq!(f.get("c").history.len(), len, "no new entry");
+    assert_eq!(f.items().len(), items, "no second question");
+    assert_eq!(f.listed(), [copy], "an abandoned copy is never removed");
+}

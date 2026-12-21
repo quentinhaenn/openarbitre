@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use anvil_agents::adapters::docker::DockerError;
 use anvil_agents::chantier::{Actor, Applied, Call, End, PilotEvent, Step};
 use anvil_agents::refusal::{
-    CHANTIER_NOT_ENDED, NOT_PILOT_ACTION, PHASE_TRANSITION_REFUSED, Refusal,
+    CHANTIER_NOT_ENDED, NOT_PILOT_ACTION, PHASE_TRANSITION_REFUSED, REV_STALE, Refusal,
 };
 use anvil_agents::resource::{
     CopyFacts, Go, Head, Kind, Merge, Reason, Resource, Unavailable, Verdict, copy_verdict,
@@ -18,7 +18,8 @@ use anvil_core::{Author, Clock, ForgeKind, ForgeState, PortError, ProjectRef, Re
 use anvil_sqlite::SqliteStore;
 
 use super::chantier::{
-    CAT, Stored, close_item, load, load_of, pilot_apply, read_stored, rev_of, write_stored,
+    CAT, Stored, close_item, load, load_of, pilot_apply, read_stored, rev_of, stale_error,
+    write_stored,
 };
 use super::session::{Rec, lock, recs};
 use super::*;
@@ -550,6 +551,16 @@ impl<R: Repo> Agents<R> {
             let end = self.ended_state(&st).await.map_err(to_error)?;
             Some(PilotEvent::End { end })
         } else {
+            // already ended: the recorded end's replay or the current rev; else no effect (RG-208-7)
+            let end = PilotEvent::End { end: st.rec.end };
+            let replay = matches!(
+                pilot_apply(name, &st, &end, rev, "", ctx.clock.now()),
+                Ok(Applied::Replay { .. })
+            );
+            if !replay && rev != st.rec.rev() {
+                let why = format!("the work item is at rev {} (you sent {rev})", st.rec.rev());
+                return Err(stale_error(name, &st, Refusal::new(REV_STALE, "rev", why)));
+            }
             None
         };
         let st = match ev {
