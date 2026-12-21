@@ -13,7 +13,14 @@ const LIB: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Emp
 const NEEDS: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    for e in anvil_ctdd::rt::examples(\"REF-01\") {\n        e.get(\"discount\");\n    }\n    for i in 0..10 {\n        anvil_ctdd::rt::when(\"REF-01\", anvil_ctdd::rt::case(&i), true);\n    }\n}\n";
 
 fn git(d: &Path, args: &[&str]) {
-    assert!(Command::new("git").current_dir(d).args(args).status().unwrap().success());
+    assert!(
+        Command::new("git")
+            .current_dir(d)
+            .args(args)
+            .status()
+            .unwrap()
+            .success()
+    );
 }
 
 /// A crate `pricing` whose only tagged test needs the feature `extra`; `metadata` is appended to its manifest.
@@ -40,7 +47,11 @@ fn repo(tag: &str, metadata: &str) -> PathBuf {
     std::fs::write(d.join(".gitignore"), "target/\n").unwrap();
     git(&d, &["init", "-q"]);
     git(&d, &["add", "-A"]);
-    let input = Value::Object([("check".to_string(), Value::Bool(false))].into_iter().collect());
+    let input = Value::Object(
+        [("check".to_string(), Value::Bool(false))]
+            .into_iter()
+            .collect(),
+    );
     run("law.compile", &input, &d, Path::new("")).expect("compiles");
     d
 }
@@ -48,7 +59,11 @@ fn repo(tag: &str, metadata: &str) -> PathBuf {
 fn verify(cwd: &Path) -> Result<Value, ActionError> {
     let target = std::env::var("CARGO_TARGET_DIR")
         .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
-    let input = Value::Object([("target_dir".to_string(), Value::Str(target))].into_iter().collect());
+    let input = Value::Object(
+        [("target_dir".to_string(), Value::Str(target))]
+            .into_iter()
+            .collect(),
+    );
     run("law.verify", &input, cwd, Path::new(""))
 }
 
@@ -61,11 +76,27 @@ fn a_check_behind_a_feature_reads_missing_without_the_declaration() {
 
 #[test]
 fn a_feature_declared_for_law_verify_runs_the_check() {
-    let d = repo("declared", "\n[package.metadata.law]\nfeatures = [\"extra\"]\n");
+    let d = repo(
+        "declared",
+        "\n[package.metadata.law]\nfeatures = [\"extra\"]\n",
+    );
     let v = verify(&d).expect("the tagged test ran");
-    let Value::Object(o) = v else { panic!("object") };
-    let Some(Value::List(l)) = o.get("verdicts") else { panic!("verdicts") };
-    let got: Vec<&str> = l.iter().filter_map(|x| if let Value::Str(s) = x { Some(s.as_str()) } else { None }).collect();
+    let Value::Object(o) = v else {
+        panic!("object")
+    };
+    let Some(Value::List(l)) = o.get("verdicts") else {
+        panic!("verdicts")
+    };
+    let got: Vec<&str> = l
+        .iter()
+        .filter_map(|x| {
+            if let Value::Str(s) = x {
+                Some(s.as_str())
+            } else {
+                None
+            }
+        })
+        .collect();
     assert!(got.iter().any(|s| s.starts_with("REF-01 PASS")), "{got:?}");
 }
 
