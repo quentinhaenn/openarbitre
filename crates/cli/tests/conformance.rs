@@ -23,6 +23,7 @@ const NOW: &str = "1768485900000";
 const ALLOWED: &[(&str, &str)] = &[
     ("calendar", "oauth2.googleapis.com"),
     ("calendar", "www.googleapis.com"),
+    ("ai", "api.anthropic.com"),
 ];
 
 /// Fresh store, every toggleable module enabled, observer variables and pinned time applied.

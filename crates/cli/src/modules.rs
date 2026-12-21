@@ -35,6 +35,11 @@ mod connect;
 #[path = "wiring/envforge.rs"]
 pub(crate) mod envforge;
 
+// ponytail: only the test probe uses it until T-13 (wave 2); the lint is allowed outside `test-actions`.
+#[cfg_attr(not(feature = "test-actions"), allow(dead_code))]
+#[path = "wiring/interpret_ai.rs"]
+pub(crate) mod interpret_ai;
+
 #[path = "wiring/prs.rs"]
 pub(crate) mod prs;
 
