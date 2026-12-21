@@ -16,6 +16,7 @@ import { Scenarios } from './screens/Scenarios.tsx'
 import { NewProject } from './screens/NewProject.tsx'
 import { Cockpit } from './screens/Cockpit.tsx'
 import { Review } from './screens/Review.tsx'
+import { ReviewG3 } from './screens/ReviewG3.tsx'
 import { Roadmap } from './screens/Roadmap.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
@@ -53,7 +54,7 @@ function Shell() {
   const screen: ReactNode = {
     cockpit: <Cockpit />,
     agenda: <Agenda />,
-    review: <Review />,
+    review: r.m === 'live' ? <Review /> : <ReviewG3 />,
     roadmap: <Roadmap />,
     knowledge: <Knowledge />,
     inbox: <InboxScreen />,
@@ -68,9 +69,9 @@ function Shell() {
   }[r.page]
   return (
     <AgentSlot.Provider value={{ at: agent, set: setAgent }}>
-    <div className="flex h-dvh overflow-clip">
+    <div data-shell className="flex h-dvh overflow-clip">
       <Places onTerminals={() => setDock(!dock)} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div data-shell-col className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
         <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24">
           {s.conn === 'down' && (

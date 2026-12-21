@@ -46,6 +46,7 @@ The code leaves a PR cleaner than it was found: a hollow test, dead code or a mi
 - Open the PR as a draft, mark it ready when done. The body states the trade-offs made and where to find them in the code, for a targeted review. A PR too complex to review is split.
 - No AI attribution trailer (`Co-Authored-By`) in commits; the AI policy is in `CONTRIBUTING.md`.
 - A push refused by a guard is a stop: report it, never work around it.
+- A local deployment on macOS follows the order in README.md "The local interface": `cargo build --release`, `scripts/sign.sh`, check with `codesign -dv` and `codesign -dr -`, then `scripts/build-ui.sh`. Never deploy an ad-hoc signed binary; ask the pilot before `sign.sh` creates the identity.
 
 ## Agents and tokens
 
