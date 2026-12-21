@@ -74,3 +74,7 @@ Pilot review of the seventh pass: the direction is right, the craft is not. The 
 The metal is drawn in SVG by `scripts/textures.py`, tuned in a zoomed lab before use: a forged bronze strap with domed rivets, verdigris in the hollows and hairline cracks; hammered, pitted blued iron as a soft-light overlay; a cracked lintel. The cracks are jagged, forking random walks; a first try with thresholded noise drew soft worms. The column light that showed as a band now has 240 px falloffs. A radial pool was tried and dropped: it also faded toward the top and bottom of a tall page, and the contrast check failed it (success 4.37:1).
 
 Reception. Unit tests (764), the 32 shared render checks and the reading journey passed. The journey includes the sampled contrast of the vellum at 1440 and 390.
+
+## Ninth pass · vellum
+
+The pilot chose all three vellum proposals. The aligned fibres are gone; vellum.svg is a skin (clouds at two scales, translucent patches, a cool drift, rare follicles). Its first draw was a smoked marble and was halved. The margins beyond the text block now sink into warm shade. Drypoint ruling frames the text block, on trial. Unit tests, the 32 render checks and the reading journey (with the sampled contrast) passed.

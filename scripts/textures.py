@@ -110,4 +110,23 @@ def seam(vertical):
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{T}" height="{L}"><g transform="matrix(0 1 1 0 0 0)">{body}\n</g></svg>'
 open(f'{out}/seam-h.svg', 'w').write(seam(False))
 open(f'{out}/seam-v.svg', 'w').write(seam(True))
+# 4. Vellum: a skin, not a paper. Clouds at two scales, lighter translucent patches, cool and warm drifts,
+#    and rare follicle specks. No aligned fibres: those read as cloth.
+def layer(freq, octaves, seed, rgb, k, cut, op=1):
+    r, g, b = rgb
+    return (f'<filter id="f{seed}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">'
+            f'<feTurbulence type="fractalNoise" baseFrequency="{freq}" numOctaves="{octaves}" seed="{seed}" stitchTiles="stitch"/>'
+            f'<feColorMatrix values="0 0 0 0 {r} 0 0 0 0 {g} 0 0 0 0 {b} {k} 0 0 0 -{cut}"/></filter>',
+            f'<rect width="100%" height="100%" filter="url(#f{seed})" opacity="{op}"/>')
+layers = [
+    layer('.0032', 3, 41, (.36, .27, .14), .26, .1),        # large warm clouds
+    layer('.011', 3, 42, (.38, .29, .16), .16, .065),        # smaller clouds
+    layer('.008', 2, 43, (1, .99, .96), .5, .24),           # thinner, more translucent skin
+    layer('.0045', 2, 44, (.45, .48, .52), .18, .08),       # a cool drift
+    layer('1.3', 1, 45, (.24, .17, .09), 16, 13.4, .7),     # follicle specks, rare
+    layer('.55', 1, 46, (.3, .22, .12), 11, 8.9, .5),       # a few larger specks
+]
+vellum = ('<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720"><defs>' + ''.join(f for f, _ in layers)
+          + '</defs>' + ''.join(r for _, r in layers) + '</svg>')
+open(f'{out}/vellum.svg', 'w').write(vellum)
 print('ok')

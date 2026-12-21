@@ -1,9 +1,8 @@
 /* ============ G3 system (docs: .ctdd/cadre/mvp/workshop/05-design-system.md, C-AR-19, C-AR-20) ============ */
-/* Materials: vellum is SVG noise as data URIs; metal is drawn SVG in public/textures (scripts/textures.py). html[data-orn="0"] lays every surface flat. */
+/* Materials: drawn SVG in public/textures (scripts/textures.py). html[data-orn="0"] lays every surface flat. */
 html[data-theme=g3] {
-  --tx-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .24 0 0 0 0 .12 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --tx-fibre: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .32' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .24 0 0 0 0 .12 0 0 0 .11 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  --tx-mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='640'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .24 0 0 0 0 .12 0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --tx-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .32 0 0 0 0 .24 0 0 0 0 .12 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --vellum-tex: url(/textures/vellum.svg);
   --iron-tex: url(/textures/iron.svg);
   --lintel-tex: url(/textures/lintel.svg);
   --seam-h: url(/textures/seam-h.svg);
@@ -13,7 +12,7 @@ html[data-theme=g3] {
   --iron-rail: var(--iron-tex), linear-gradient(180deg, color-mix(in srgb, var(--iron) 80%, var(--surface)), var(--iron) 60%);
 }
 /* iron textures are soft-light overlays: mid grey changes nothing, so the palette's colours stay the colours */
-html[data-orn="0"] { --tx-grain: none; --tx-fibre: none; --tx-mottle: none; --iron-tex: none; --lintel-tex: none; --seam-h: none; --seam-v: none }
+html[data-orn="0"] { --tx-grain: none; --vellum-tex: none; --iron-tex: none; --lintel-tex: none; --seam-h: none; --seam-v: none }
 
 /* The lintel: old blued iron, hammered and cracked, with a brass seam; the brand is struck metal */
 html[data-theme=g3] [data-shell=lintel] > nav[aria-label=Places], html[data-theme=g3] [data-shell=lintel] > [data-shell-col] > header {
@@ -37,15 +36,17 @@ html[data-theme=g3] [data-page-head] h1 { font: 500 34px/1.15 var(--font-read); 
 html[data-theme=g3] [data-page-head] p { margin-top: 6px; font: 500 13px var(--font-display); letter-spacing: .16em; text-transform: uppercase; color: var(--gold) }
 html[data-theme=g3] main .bg-action { box-shadow: inset 0 1px 0 rgb(255 255 255 / .25), 0 1px 2px rgb(0 0 0 / .35) }
 
-/* Vellum: grain, fibre and mottle, a lamp pool that stays while the page scrolls, edges browned toward the iron, held by a forged strap where it meets the iron */
+/* Vellum: a skin (clouds, translucent patches, rare follicles), a lamp pool that stays while the page scrolls, edges browned toward the iron, held by a forged strap where it meets the iron */
 html[data-theme=g3] [data-g3] .folio {
   position: relative;
-  /* the lamp's pool lights the reading column and fades out toward the iron: ink keeps 4.5:1 over the texture (C-AR-17, sampled) */
-  background: linear-gradient(90deg, rgb(255 252 245 / 0) calc(var(--gut) - 240px), rgb(255 252 245 / .2) calc(var(--gut) - 120px), rgb(255 252 245 / .33) var(--gut), rgb(255 252 245 / .33) calc(100% - var(--gut)), rgb(255 252 245 / .2) calc(100% - var(--gut) + 120px), rgb(255 252 245 / 0) calc(100% - var(--gut) + 240px)),
-    var(--tx-grain), var(--tx-fibre), var(--tx-mottle),
+  /* drypoint ruling: a scored line, dark with a lit lip, either side of the text block */
+  --ruling: linear-gradient(90deg, transparent calc(var(--gut) - 18px), rgb(98 70 34 / .24) calc(var(--gut) - 18px) calc(var(--gut) - 17px), rgb(255 252 244 / .6) calc(var(--gut) - 17px) calc(var(--gut) - 16px), transparent calc(var(--gut) - 16px) calc(100% - var(--gut) + 16px), rgb(98 70 34 / .24) calc(100% - var(--gut) + 16px) calc(100% - var(--gut) + 17px), rgb(255 252 244 / .6) calc(100% - var(--gut) + 17px) calc(100% - var(--gut) + 18px), transparent calc(100% - var(--gut) + 18px));
+  /* the lamp lights the text block and the margins sink into warm shade toward the iron: ink keeps 4.5:1 over the texture (C-AR-17, sampled) */
+  background: var(--ruling), linear-gradient(90deg, rgb(255 252 245 / 0) calc(var(--gut) - 240px), rgb(255 252 245 / .2) calc(var(--gut) - 120px), rgb(255 252 245 / .33) var(--gut), rgb(255 252 245 / .33) calc(100% - var(--gut)), rgb(255 252 245 / .2) calc(100% - var(--gut) + 120px), rgb(255 252 245 / 0) calc(100% - var(--gut) + 240px)),
+    var(--tx-grain), var(--vellum-tex),
     radial-gradient(64rem 36rem at 38% -10rem, rgb(255 251 242 / .95), rgb(255 251 242 / 0) 72%) fixed,
     linear-gradient(180deg, rgb(64 44 16 / 0) 55%, rgb(64 44 16 / .08)) fixed,
-    linear-gradient(90deg, rgb(64 44 16 / .22), rgb(64 44 16 / 0) 6%, rgb(64 44 16 / 0) 94%, rgb(64 44 16 / .22)),
+    linear-gradient(90deg, rgb(70 46 18 / .3), rgb(70 46 18 / .13) calc(var(--gut) * .5), rgb(70 46 18 / 0) calc(var(--gut) - 24px), rgb(70 46 18 / 0) calc(100% - var(--gut) + 24px), rgb(70 46 18 / .13) calc(100% - var(--gut) * .5), rgb(70 46 18 / .3)),
     var(--bg);
   box-shadow: inset 14px 0 20px -14px rgb(0 0 0 / .55);
 }
@@ -506,3 +507,6 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
   [data-g3] .ev::before { transition: width .14s ease-out }
   [data-g3] .next { transition: border-color .14s, background-color .14s }
 }
+
+@media (max-width: 900px) { html[data-theme=g3] [data-g3] .folio { --ruling: linear-gradient(transparent, transparent) } }
+html[data-orn="0"] [data-g3] .folio { --ruling: linear-gradient(transparent, transparent) }
