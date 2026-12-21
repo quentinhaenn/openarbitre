@@ -613,7 +613,7 @@ fn report_literals() {
         (39, 6, 33)
     );
     assert_eq!((r.blocks.explained, r.blocks.unexplained), (1, 7));
-    assert_eq!(decisions(&ex2)[0].id, "d-config-.config/nextest.toml");
+    assert_eq!(decisions(&ex2)[0].id, "d-o-config-.config/nextest.toml");
     assert_eq!(decisions(&ex2)[0].category, "operational");
 
     let ex3 = report("ex3-partial-offline.json");
@@ -744,4 +744,22 @@ fn a_block_equals_its_own_round_trip_whatever_its_anchor() {
         again, &b,
         "after is not serialized: it must not take part in =="
     );
+}
+
+#[test]
+fn a_deterministic_decision_id_is_d_followed_by_its_observation_id() {
+    let mut seen = 0;
+    // ex5a, ex5b and ex6 are synthetic shapes with hand-named decisions.
+    for f in [
+        "ex2-deterministic-complete.json",
+        "ex3-partial-offline.json",
+    ] {
+        let r = report(f);
+        for d in decisions(&r) {
+            assert_eq!(d.observations.len(), 1, "{f}: {}", d.id);
+            assert_eq!(d.id, format!("d-{}", d.observations[0]), "{f}");
+            seen += 1;
+        }
+    }
+    assert!(seen >= 2, "ex2 and ex3 each carry the config decision");
 }

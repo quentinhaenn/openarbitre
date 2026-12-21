@@ -43,7 +43,7 @@
   "status": "complete",
   "decisions": [
     {
-      "id": "d-config-.config/nextest.toml",
+      "id": "d-o-config-.config/nextest.toml",
       "category": "operational",
       "importance": "normal",
       "before": {
@@ -114,27 +114,27 @@
   "attributions": {
     "fragments": {
       ".config/nextest.toml#1:new:1": [
-        "d-config-.config/nextest.toml"
+        "d-o-config-.config/nextest.toml"
       ],
       ".config/nextest.toml#1:new:2": [
-        "d-config-.config/nextest.toml"
+        "d-o-config-.config/nextest.toml"
       ],
       ".config/nextest.toml#1:new:3": [
-        "d-config-.config/nextest.toml"
+        "d-o-config-.config/nextest.toml"
       ],
       ".config/nextest.toml#1:new:4": [
-        "d-config-.config/nextest.toml"
+        "d-o-config-.config/nextest.toml"
       ],
       ".config/nextest.toml#1:new:5": [
-        "d-config-.config/nextest.toml"
+        "d-o-config-.config/nextest.toml"
       ],
       ".config/nextest.toml#1:new:6": [
-        "d-config-.config/nextest.toml"
+        "d-o-config-.config/nextest.toml"
       ]
     },
     "observations": {
       "o-config-.config/nextest.toml": [
-        "d-config-.config/nextest.toml"
+        "d-o-config-.config/nextest.toml"
       ]
     }
   },
