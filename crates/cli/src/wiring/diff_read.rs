@@ -3,12 +3,17 @@
 
 use std::path::Path;
 
-use anvil_core::{ActionDescriptor, ActionError, ModuleStore, Output, Schema, Store, Value};
+use anvil_core::{
+    ActionDescriptor, ActionError, Change, ModuleStore, Output, Schema, Store, Value, decode,
+};
+use anvil_diff::comparison::{Versions, key};
 use anvil_diff::model::Comparison;
 use anvil_diff::reads::{self, Content, ReadError};
 
+use super::{COMPARISON, present};
 use crate::modules::foundation::{action, list, object, prop, string, text};
 use crate::modules::repo::{int, refused};
+use crate::store::{map_apply, map_store};
 
 pub(super) fn descriptor() -> ActionDescriptor {
     action(
@@ -124,14 +129,38 @@ pub(super) fn excerpt(input: &Value) -> Result<Output, ActionError> {
 
 /// Writes the comparison under its key unless it exists; `true` when written (RG-ST206-27).
 /// A different body under the key, before or after the write, is the tool error `comparison_conflict`.
-// T-15 wires it into `diff.report`; the allow goes then.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(super) async fn store_comparison<S: Store>(
     view: &ModuleStore<'_, S>,
     c: &Comparison,
 ) -> Result<bool, ActionError> {
-    let _ = (view, c);
-    todo!("T-17")
+    let body = anvil_diff::comparison::encode(c);
+    let read = || async {
+        let st = present(view.state(COMPARISON, &c.key).await.map_err(map_store)?);
+        Ok::<_, ActionError>(st.and_then(|s| s.text("body")))
+    };
+    let conflict = || {
+        ActionError::tool_error(
+            "comparison_conflict",
+            format!(
+                "comparison {}: a different body is stored under that key",
+                c.key
+            ),
+        )
+    };
+    match read().await? {
+        Some(old) if old == body => return Ok(false),
+        Some(_) => return Err(conflict()),
+        None => {}
+    }
+    let change = Change::field("body", body.as_bytes());
+    view.apply(&[(COMPARISON.into(), c.key.clone(), change)])
+        .await
+        .map_err(map_apply)?;
+    match read().await? {
+        Some(now) if now == body => Ok(true),
+        _ => Err(conflict()),
+    }
 }
 
 /// The stored comparison under `key`, if present and readable.
@@ -140,13 +169,30 @@ pub(super) async fn stored_comparison<S: Store>(
     view: &ModuleStore<'_, S>,
     key: &str,
 ) -> Result<Option<Comparison>, ActionError> {
-    let _ = (view, key);
-    todo!("T-17")
+    let st = present(view.state(COMPARISON, key).await.map_err(map_store)?);
+    let body = st.and_then(|s| s.text("body"));
+    Ok(body
+        .and_then(|b| decode_comparison(&b))
+        .filter(|c| c.key == key))
+}
+
+fn decode_comparison(body: &str) -> Option<Comparison> {
+    Comparison::from_value(&decode(body)?).ok()
 }
 
 /// Whether the record `id` with `body` is not a comparison whose key is `sha256` of its key fields (RG-ST206-27).
 #[cfg_attr(not(test), allow(dead_code))]
 pub(super) fn comparison_unreadable(id: &str, body: Option<&str>) -> bool {
-    let _ = (id, body);
-    todo!("T-17")
+    let Some(c) = body.and_then(decode_comparison) else {
+        return true;
+    };
+    let versions = Versions {
+        segmentation: c.segmentation.clone(),
+        analyzers: c
+            .analyzers
+            .iter()
+            .map(|a| (a.name.clone(), a.version.clone()))
+            .collect(),
+    };
+    c.key != id || key(&versions, &c.base.requested_oid, &c.head) != id
 }

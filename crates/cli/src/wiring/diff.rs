@@ -602,6 +602,22 @@ impl<S: Store> Module<S> for Diff {
                     });
                 }
             }
+            for (category, id) in records.iter().filter(|(c, _)| c == COMPARISON) {
+                let Some(st) = present(view.state(category, id).await?) else {
+                    continue;
+                };
+                if diff_read::comparison_unreadable(id, st.text("body").as_deref()) {
+                    problems.push(Problem {
+                        record: RecordId {
+                            module: view.module().into(),
+                            category: category.clone(),
+                            id: id.clone(),
+                        },
+                        id: "comparison_unreadable".into(),
+                        message: format!("comparison {id}: not a comparison of that key"),
+                    });
+                }
+            }
             Ok(problems)
         })
     }
