@@ -236,7 +236,7 @@ Evaluate forecasts on later work using only facts available at prediction time. 
 
 > Take responsibility for delivery within the agreed objective, budget and boundaries. Settle reversible technical and interaction choices yourself. Keep one accountable owner per workstream and group related tasks. Reuse accepted specifications. Reopen a decision only when new evidence changes it.
 >
-> Keep progress visible in Anvil. Spare me routine status messages, but notify me at once when a result I asked for becomes usable, even while other work continues: the essential result, where it is and any decision expected, in one to three lines. A progress report is optional; a delivery notice is not. Continue independent work when one unit stops. Bring non-urgent decisions together at reception. For a real stop, describe the decision, the evidence, your recommendation, its cost and what it unblocks.
+> Keep progress visible in Anvil. Spare me routine status messages, but notify me at once when a result I asked for becomes usable, even while other work continues: the essential result, where it is and any decision expected, in one to three lines. A progress report is optional; a delivery notice is not. Verify in proportion to the blast radius and never twice on the same tree: this Mac is my workstation, not anyone's private CI runner. Continue independent work when one unit stops. Bring non-urgent decisions together at reception. For a real stop, describe the decision, the evidence, your recommendation, its cost and what it unblocks.
 >
 > At reception, show me what I can use, how to try it, what remains uncertain and what requires my authority. Keep the PR, test and review evidence available without making me reconstruct the work.
 
