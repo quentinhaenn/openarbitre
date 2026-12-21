@@ -9,7 +9,7 @@ use crate::reconcile::Held;
 use crate::refusal::{
     CHANGED, CHANTIER_ENDED, CITE_INVALID, INPUT_INVALID, NOT_PILOT_ACTION, PHASE_CHANGED,
     PHASE_INVALID, PHASE_NOT_VALIDATED, PHASE_ROLE_REFUSED, PHASE_TRANSITION_REFUSED,
-    PHASE_WAITING, REV_STALE, ROLE_HAS_NO_CARD, Refusal, SESSION_FENCED,
+    PHASE_WAITING, REV_STALE, ROLE_HAS_NO_CARD, Refusal, SESSION_FENCED, SESSION_LOST,
 };
 use crate::session::valid_name;
 use crate::transition::{Cell, Kind, at_of, cell};
@@ -1108,8 +1108,9 @@ impl Chantier {
             }
             PilotEvent::Resume { note, cites, held } => {
                 self.check_cites(cites)?;
-                if matches!(held, Held::Lost(_)) {
-                    todo!("ST-216 T-9: session_lost (RG-216-23)")
+                if let Held::Lost(id) = held {
+                    let why = format!("session {id} is lost: declare it ended or adopt it first");
+                    return Err(Refusal::new(SESSION_LOST, "session", why));
                 }
                 let idle = *held == Held::Free;
                 with_cites(self.decide_in("resume", note, idle, None, now)?, cites)

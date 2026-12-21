@@ -102,17 +102,17 @@
       "at": "2026-12-21T19:53:50+01:00"
     },
     "T-8": {
-      "status": "in_progress",
-      "note": "skeleton + red tests written (agents_recovery_refusal_tests.rs); coder: store_refusal, refusal_of, launch_next, show/list",
+      "status": "done",
+      "note": "green; stored refusal, show/list served",
       "pr": 1,
-      "at": "2026-12-21T19:13:53Z",
+      "at": "2026-12-21T20:30:00+01:00",
       "started": "2026-12-21T19:13:53Z"
     },
     "T-9": {
-      "status": "in_progress",
-      "note": "skeleton + red tests written (Held in Resume, held_of, decide_tests, exit_tests); coder: held_of, apply Lost arm",
+      "status": "done",
+      "note": "green; 4 old tests contradict RG-216-23 (reported)",
       "pr": 1,
-      "at": "2026-12-21T19:13:53Z",
+      "at": "2026-12-21T20:30:00+01:00",
       "started": "2026-12-21T19:13:53Z"
     },
     "T-10a": {

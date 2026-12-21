@@ -14,11 +14,11 @@ use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
 use anvil_agents::precheck::{Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet};
-use anvil_agents::reconcile::{Held, StoredRefusal};
+use anvil_agents::reconcile::{Class, Held, HeldRec, StoredRefusal, class_of, resume_sessions};
 use anvil_agents::refusal::{
-    CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS, PHASE_CHANGED,
-    PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, PRECHECK_FAILED, REV_STALE,
-    REVIEW_SET, Refusal, SESSION_LOST,
+    CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS,
+    PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, PHASE_WAITING,
+    PRECHECK_FAILED, REV_STALE, REVIEW_SET, Refusal, SESSION_LOST,
 };
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
@@ -493,7 +493,6 @@ pub(super) struct Stored {
     /// Failed code passes counted when the pilot last decided after `cap_reached` (RG-138-8).
     pub(super) failed_base: u32,
     /// The stored `launch_refused_*` fields as written, valid or not (RG-216-6).
-    #[allow(dead_code)] // skeleton: read by ST-216 T-8
     pub(super) launch_refused: Option<StoredRefusal>,
 }
 
@@ -575,14 +574,59 @@ pub(super) async fn load<S: Store>(
         lightened: t("lightened"),
         cap_da: t("cap_da").parse().unwrap_or(0),
         failed_base: t("failed_base").parse().unwrap_or(0),
-        launch_refused: None, // skeleton: T-8 reads `refusal_of(&st)`
+        launch_refused: refusal_of(&st),
     }))
 }
 
 /// RG-216-6: the `launch_refused_*` text fields of a work item record, `None` when absent.
-#[allow(dead_code)] // skeleton: called by ST-216 T-8
-fn refusal_of(_st: &RecordState) -> Option<StoredRefusal> {
-    todo!("ST-216 T-8")
+fn refusal_of(st: &RecordState) -> Option<StoredRefusal> {
+    let t = |k: &str| st.text(&format!("launch_refused_{k}")).unwrap_or_default();
+    let id = t("id");
+    (!id.is_empty()).then(|| StoredRefusal {
+        id,
+        message: t("message"),
+        at: t("at").parse().unwrap_or(0),
+        attempt: t("attempt").parse().unwrap_or(0),
+        tries: t("tries").parse().unwrap_or(0),
+        not_before: t("not_before").parse().ok(),
+        cause: t("cause"),
+    })
+}
+
+/// RG-216-6: `launch_refused` as served, `None` while not valid for the current attempt.
+fn served_refusal(
+    r: Option<&StoredRefusal>,
+    rec: &Chantier,
+    all: &[Rec],
+    reg: &scope::Registry<'_>,
+    (name, project): (&str, &str),
+) -> Option<Value> {
+    let r = r?;
+    let mine: Vec<&Rec> = all
+        .iter()
+        .filter(|x| x.chantier == name && scope::is_of(reg, &x.repo, project))
+        .collect();
+    let holders: Vec<Option<u32>> = mine.iter().map(|x| x.attempt).collect();
+    let lost = mine.iter().any(|x| x.lifecycle() == Lifecycle::Lost);
+    if !r.valid_for(rec.attempt(), &holders, lost) {
+        return None;
+    }
+    let text = |v: &str| Value::Str(v.into());
+    let class = match class_of(&r.id) {
+        Class::Transient => "transient",
+        Class::Terminal => "terminal",
+    };
+    let mut o = vec![
+        ("id", text(&r.id)),
+        ("class", text(class)),
+        ("message", text(&r.message)),
+        ("at", Value::Int(r.at as i64)),
+        ("attempt", Value::Int(i64::from(r.attempt))),
+        ("tries", Value::Int(i64::from(r.tries))),
+    ];
+    o.extend(r.not_before.map(|n| ("not_before", Value::Int(n as i64))));
+    o.extend((!r.cause.is_empty()).then(|| ("cause", text(&r.cause))));
+    Some(object(o))
 }
 
 /// The problem a stored record of `category` raises, if it no longer decodes.
@@ -750,9 +794,16 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
 }
 
 /// RG-216-23: what the work item's non-released records hold, through `resume_sessions`.
-#[allow(dead_code)] // skeleton: called by ST-216 T-9
-fn held_of(_records: &[&Rec], _current: u32) -> Held {
-    todo!("ST-216 T-9")
+fn held_of(records: &[&Rec], current: u32) -> Held {
+    let held: Vec<HeldRec> = records
+        .iter()
+        .map(|r| HeldRec {
+            id: r.id.clone(),
+            attempt: r.attempt,
+            lifecycle: r.lifecycle(),
+        })
+        .collect();
+    resume_sessions(&held, current)
 }
 
 /// The latest `submitted` entry of the current phase.
@@ -1651,7 +1702,15 @@ impl<R: anvil_core::Repo> Agents<R> {
             SHOW => match read_stored(ctx, &c, &s(input, "project")).await? {
                 Some(st) => {
                     let sheet = self.sheet_view(ctx, &c, &st, Size::L).await?;
-                    Ok(show_of(&c, &st, &sheet))
+                    let mut out = show_of(&c, &st, &sheet);
+                    let (all, reg) = (recs(&ctx.store).await?, scope::Registry(ctx.projects));
+                    let key = (c.as_str(), st.project.as_str());
+                    let served =
+                        served_refusal(st.launch_refused.as_ref(), &st.rec, &all, &reg, key);
+                    if let (Value::Object(o), Some(v)) = (&mut out, served) {
+                        o.insert("launch_refused".into(), v);
+                    }
+                    Ok(out)
                 }
                 None => Ok(no_cycle(&c)),
             },
@@ -1810,8 +1869,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 Err(e)
                     if e.id() == PHASE_CHANGED
                         || (e.id() == LAUNCH_EXISTS && e.message().ends_with(HAS_SESSION)) => {}
-                // skeleton: T-8 stores it with `store_refusal` unless it is a no-op outcome
-                Err(e) => (refused, why) = (e.id().to_string(), e.message().to_string()),
+                Err(e) => {
+                    let _ = self.store_refusal(ctx, name, repo, l.attempt, &e).await;
+                    (refused, why) = (e.id().to_string(), e.message().to_string());
+                }
             }
         }
         if let Value::Object(o) = out {
@@ -1824,16 +1885,53 @@ impl<R: anvil_core::Repo> Agents<R> {
     /// RG-216-6: stores `e` as the `launch_refused_*` fields of `name` for `attempt`, under the
     /// lock with the record re-read (M-3); `tries` counts on from the stored refusal. No history
     /// entry, `rev` unchanged. A hand launch never calls it.
-    #[allow(dead_code)] // skeleton: called by ST-216 T-8 and T-10b
     pub(super) async fn store_refusal<S: Store>(
         &self,
-        _ctx: &Context<'_, S>,
-        _name: &str,
-        _repo: &str,
-        _attempt: u32,
-        _e: &ActionError,
+        ctx: &Context<'_, S>,
+        name: &str,
+        repo: &str,
+        attempt: u32,
+        e: &ActionError,
     ) -> Result<(), ActionError> {
-        todo!("ST-216 T-8")
+        if matches!(
+            e.id(),
+            LAUNCH_EXISTS | PHASE_CHANGED | PHASE_WAITING | CHANTIER_ENDED
+        ) {
+            return Ok(());
+        }
+        let _lock = lock(&self.data()?)?;
+        let reg = scope::Registry(ctx.projects);
+        let Some(st) = load_of(&ctx.store, &reg, repo, name).await? else {
+            return Ok(());
+        };
+        if st.rec.attempt() != attempt {
+            return Ok(());
+        }
+        let cause = e.data().and_then(|d| input_text(d, "cause")).unwrap_or("");
+        let now = ctx.clock.now();
+        let r = StoredRefusal::next(
+            st.launch_refused.as_ref(),
+            e.id(),
+            e.message(),
+            attempt,
+            now,
+            cause,
+        );
+        let fields = vec![
+            ("launch_refused_id", r.id),
+            ("launch_refused_message", r.message),
+            ("launch_refused_at", r.at.to_string()),
+            ("launch_refused_attempt", r.attempt.to_string()),
+            ("launch_refused_tries", r.tries.to_string()),
+            (
+                "launch_refused_not_before",
+                r.not_before.map_or(String::new(), |n| n.to_string()),
+            ),
+            ("launch_refused_cause", r.cause),
+        ];
+        let w = record(CAT, &st.key, fields);
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        Ok(())
     }
 
     async fn decide_write<S: Store>(
@@ -1852,15 +1950,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let of = |r: &Rec| r.chantier == name && scope::is_of(&reg, &r.repo, &st.project);
         let now = ctx.clock.now();
         let sessions = recs_now(&ctx.store, &data, now).await?;
-        // RG-208-13: sessions of the current attempt only
-        let attempt = Some(st.rec.attempt());
-        let mine = || {
-            let own = sessions
-                .iter()
-                .filter(|(r, _)| of(r) && r.attempt == attempt);
-            own.filter(|(r, _)| !r.released)
-        };
-        let idle = mine().next().is_some() && mine().all(|(_, s)| !s.live());
+        let own: Vec<&Rec> = sessions.iter().map(|(r, _)| r).filter(|r| of(r)).collect();
         // a validate is keyed by what the pilot sent, and a replay is looked up first (RG-208-6, 9)
         let sent = format!("{}\n{}\n{}", ask.digest, ask.cycle, ask.size);
         if ask.option == "validate" {
@@ -1946,8 +2036,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             "resume" => PilotEvent::Resume {
                 note: &ask.note,
                 cites: &ask.cites,
-                // skeleton: T-9 builds it with `held_of` (RG-216-23)
-                held: if idle { Held::Free } else { Held::Live },
+                held: held_of(&own, st.rec.attempt()),
             },
             o => match o.strip_prefix("back-") {
                 Some(phase) => PilotEvent::Reopen {
@@ -2667,8 +2756,16 @@ async fn list_chantiers<S: Store>(ctx: &Context<'_, S>) -> Result<Output, Action
     let who = scope::caller_project(ctx).await?;
     let reg = scope::Registry(ctx.projects);
     let mut out = Vec::new();
+    let all = recs(&ctx.store).await?;
     for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
         let st = row.state;
+        let served = Chantier::decode(|k| st.text(k))
+            .ok()
+            .flatten()
+            .and_then(|c| {
+                let key = (row.name.as_str(), row.project.as_str());
+                served_refusal(refusal_of(&st).as_ref(), &c, &all, &reg, key)
+            });
         let text = |v: &str| Value::Str(v.into());
         let fields = match Chantier::decode(|k| st.text(k)) {
             Ok(Some(c)) => [
@@ -2694,7 +2791,8 @@ async fn list_chantiers<S: Store>(ctx: &Context<'_, S>) -> Result<Output, Action
             ("chantier", text(&row.name)),
             ("project", text(&row.project)),
         ];
-        out.push(object(head.into_iter().chain(fields)));
+        let served = served.map(|v| ("launch_refused", v));
+        out.push(object(head.into_iter().chain(fields).chain(served)));
     }
     Ok(object([("chantiers", Value::List(out))]))
 }
