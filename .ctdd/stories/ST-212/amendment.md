@@ -64,3 +64,7 @@ No `docs/contract/` file (no action, record, error id or type changes). `docs/gl
 | Adapter stories (calendar, later ones) | assert through Observer that traffic IS recorded | still true: recording happens before the stub decision | none |
 
 Grep basis: `rg "Observer|Mode::Open|support::network" crates` lists exactly these files; each use read before this table.
+
+## Sign-off
+
+Signed 2026-12-21 (pilot), including the double-condition lines of `signature_delta.md`.
