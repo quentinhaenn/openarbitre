@@ -1,54 +1,107 @@
-# Local narration experiment, 2026-12-21 (Qwen3 8B over the deterministic report): stopped on memory pressure
+# Local narration experiment, 2026-12-21 (Qwen3 4B and 8B over the deterministic report)
 
-**Status: no narration was produced.** The model loaded once, and loading it alone took the machine to memory-pressure level 4 (critical) within 4 s; the run aborted itself as designed and was stopped. The scripts, the nine inputs and the dry run are ready. The trials resume as soon as the machine can host a 5.6 GB model at normal pressure. Question under test (doctrine, `docs/decisions/proportional-compute.md`): the minimum generative intelligence needed for a useful narration once the information is prepared upstream.
+Question (doctrine, `docs/decisions/proportional-compute.md`): the minimum generative intelligence needed for a useful narration once the information is prepared upstream. Pilot-authorised, local only, outside the protected corpus. Scripts: `scripts/narration-experiment/local/`. Side-by-side reading page for the pilot: `narration-local-2026-12-21.html` (Haiku, 4B, 8B per PR and variant, narrations as generated).
 
-## What was done
+## Method
 
-- **Model**: `qwen3:8b-q4_K_M`, the only model pulled. `ollama show`: quantization `Q4_K_M`, 4096 embedding length, thinking capable (disabled by `think: false`). Ollama 0.40.24, installed by the pilot.
-- **Server**: `ollama serve` started by `run.py` in its own process group on `127.0.0.1:11434`, `OLLAMA_NO_CLOUD=1`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`, `OLLAMA_KEEP_ALIVE=0`; stopped by pid at the end. After the stop: no `ollama` or `llama-server` process left. No brew service, no launchd, nothing at login. The pull and the one aborted trial are the only times it ran.
-- **Variants** (`scripts/narration-experiment/local/`):
-  - **A**: the Haiku input, rebuilt with `build_input.py` from `anvil diff report` (signed binary, scratch store, same heads as `narration-2026-12-21.md`). **Reproduced**: 76 691, 45 863 and 11 941 bytes, i.e. the 76.7, 45.9 and 11.9 kB recorded. The doc records no hash, so byte-identity is not provable. Original prompt and schema, three lists with `[fait]`/`[interprétation]` tags, `verify.py` unchanged.
-  - **B** (`compact.py`): the report cut into units (modules created, one config, one public-API change per file, removed test, changed law, and one impact unit per file grouping its changed symbols). The model sees only `ref | kind | subject (| symbol names)`: no counters, states, residues, ids or evidence. 1.2 to 4.2 kB.
-  - **C**: B plus human context, each block with a source id: PR title and body (full, 4000 characters cap, not reached), headlines of non-merge commits (cap 30, not reached), the story's `Need` (and the acceptance criteria for ST-215, which has no contract file), up to six rows of `docs/contract/ST-<n>.md` ranked by keyword match with the units, and two code excerpts of 10 lines (the definition of the biggest impact symbol, so strictly the signature). 5.1 to 12 kB.
-- **Division of labour, by construction** (`render.py`): code renders the counters, the coverage (blocks explained or not, fragments cited), the residues, the limits, the unreadable files, the guarantee-like fields (declared rationale: `unknown`), the evidence ids and the per-unit facts (adds/removes/changes, callers, tests). The model writes only: a summary, one sentence per unit, up to three typed interpretations (`hypothese`, `risque`, `question`, refs restricted to existing units by a JSON-schema enum), and in C a `purpose` list whose `source` is an enum of the context ids. A model sentence that contains a digit (C: a digit not in the context), a state word (`expliqu`, `couvert`, `garanti`, `vérifi`, `testé`, `résidu`...) or a path not in the input is dropped and counted, never edited. Units the model skipped are still rendered, with their code facts and no sentence. `test_render.py` covers the gate. This replaces the free `[fait]` tag of A: a fact is whatever the code printed.
-- **Guards in `run.py`**: `num_ctx` set per input (estimated tokens at 2.2 bytes per token, plus `num_predict`, rounded up to 1024, never above 40 960), `num_predict` explicit, an input that does not fit is recorded as a limit and never trimmed; the server log is grepped for truncation; `done_reason` and `prompt_eval_count` are kept; a sampler every 2 s of pressure level, swap, Ollama RSS, load and cargo; abort of the generation if the level reaches 2 or swap grows by 1 GiB; wait for idle cargo/rustc and pressure level 1 before each block, and stop the whole run after 30 minutes of abnormal pressure; cold = unload then call, warm = second call with a different first system line (so the prefix cache cannot hide the prefill).
+- **Models**: `qwen3:4b-q4_K_M` and `qwen3:8b-q4_K_M`, the only two pulled; `ollama show` confirms Q4_K_M for both (4.0B and 8B parameters, context 40 960). Ollama 0.40.24, installed by the pilot. `think: false`, temperature 0.3, seed 1, JSON-schema constrained output.
+- **Server**: started by `run.py` in the foreground of the script, `127.0.0.1:11434`, `OLLAMA_NO_CLOUD=1`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`; stopped by pid after each block; model unloaded after each trial. No service, nothing at login, no sudo, no brew, no remote call. After the last block: no ollama or llama-server process. Nothing of the pilot's applications was closed by any script.
+- **Gate before each model block**: memory pressure level 1 held for 600 s (polled every 60 s) and at most 10 `claude` processes (`pgrep -x claude | wc -l`), cargo/rustc idle before each trial; the generation is aborted at level 2 or worse or if swap grows by 1 GiB. Swap stays allocated on macOS: recorded, not gated.
+- **Variants**:
+  - **A**: the Haiku input, rebuilt by `build_input.py` on the same heads as #559: 76 691, 45 863 and 11 941 bytes, matching the 76.7, 45.9 and 11.9 kB recorded (no hash was recorded, byte-identity is not provable). Original prompt, schema and `verify.py`.
+  - **B** (`compact.py`): the report cut into units (modules created, config, public-API change per file, removed test, changed law, impact per file). The model sees `ref | kind | subject` only: no counters, states, residues, ids or evidence. 1.2 to 4.2 kB.
+  - **C**: B plus human context, each block with a source id: PR title and body in full, non-merge commit headlines, the story's `Need` (and the criteria for ST-215), up to six contract rows matched by keyword, and the definition of the biggest impact symbol (10 lines). 5.1 to 12 kB, nothing truncated.
+- **Division of labour, by construction** (`render.py`): code writes the counters, coverage, residues (explained and unexplained blocks), limits, unreadable files, declared-rationale state, evidence ids and per-unit facts (adds/removes/changes, callers, tests). The model writes a summary, one sentence per unit, up to three typed interpretations (`hypothese`, `risque`, `question`) and, in C, `purpose` sentences each tied to a context id. Refs and sources are JSON-schema enums of existing ids: an invented ref cannot be generated. A model sentence with a digit (C: not in the context), a number word, a state word (explained, covered, verified...), a path not in the input or a file name belonging to another unit is dropped and counted, never edited; a unit without sentence is still rendered with its code facts.
+- **Gate versions.** The first gate let three things through, found by hand: a counter spelled as a word (4B C #549: "Cinq modules", there are eight), file names attributed to the wrong unit (4B B #505: "agents.rs" for `wake.rs`, the same attribution defect as Haiku), and it dropped valid sentences because of a full stop glued to a path. The final gate (number words, file names checked per unit, trailing punctuation) was applied to the stored outputs afterwards; all variant B and C texts below and in the page are rendered with it. The raw model outputs are kept locally; the rendering is reproducible from them.
+- **No truncation, no silent loss.** `num_ctx` set per input (estimate at 2.2 bytes per token, plus `num_predict`, rounded up to 1024; never above 40 960). The estimate was high by 1.4 to 2.8 times (actual 3.1 to 3.8 bytes per token); the server log reports `truncated = 0` for every request. One output was cut by its own `num_predict` (4B C #505, below).
 
-## Planned contexts (dry run, nothing sent)
+## Results under everyday load (4B, B and C)
 
-| Variant, PR | Input bytes | Estimated tokens (upper) | `num_ctx` | KV cache (f16) |
-|---|---|---|---|---|
-| B 539 / 549 / 505 | 1 535 / 2 506 / 4 234 | 1.1k / 1.6k / 2.5k | 4096 | 0.56 GiB |
-| C 539 / 549 / 505 | 7 389 / 9 317 / 13 685 | 3.9k / 4.8k / 6.9k | 6144 / 7168 / 9216 | 0.84 / 0.98 / 1.27 GiB |
-| A 539 / 549 / 505 | 13 374 / 47 296 / 78 124 | 6.3k / 21.7k / 35.8k | 9216 / 24576 / 38912 | 1.27 / 3.38 / 5.34 GiB |
+The pilot's normal conditions, about 5 to 6 `claude` processes at the start, load average 15 to 18 when the trial aborted, 7.2 GB of 8 GB swap in use, cargo seen running during trials. Pressure stayed at level 1 for all trials except one.
 
-KV cost is 144 KiB per token (36 layers, 8 KV heads, head dim 128, f16), computed, not measured. Every variant fits the model's 40 960 window; none is known not to fit. A on #505 would need about 5.6 GB (weights) plus 5.3 GB (KV) plus compute buffers, about 11 to 12 GB on a 24 GB machine.
+| Model | Variant, PR | Start: level / swap MB / claude procs | Prompt tokens | Output tokens | Wall cold / warm s | tok/s | RSS peak MB | `ollama ps` size | Peak level / swap MB |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4b | B 505 | 1 / 7155.56 / 5 | 1199 (est 2468) | 1351 | 23.37 / 24.51 | 64.45 | 3305 | 3.3 GB | 1 / 7156 |
+| 4b | B 539 | 1 / 7163.56 / 5 | 399 (est 1096) | 243 | 6.2 / 4.31 | 68.78 | 3219 | 3.3 GB | 1 / 7164 |
+| 4b | B 549 | 1 / 7163.56 / 5 | 688 (est 1581) | 614 | 10.87 / 11.12 | 67.46 | 3304 | 3.3 GB | 1 / 7164 |
+| 4b | C 505 | 1 / 7155.56 / 5 | 4001 (est 6920) | 1800 | 43.04 / aborted 7.97 | 51.21 | 4048 | 4.1 GB | 1 / 7156 |
+| 4b | C 539 | 1 / 7155.56 / 5 | 1979 (est 3881) | 481 | 11.25 / 10.86 | 63.59 | 3609 | 3.7 GB | 1 / 7156 |
+| 4b | C 549 | 1 / 7155.56 / 5 | 2624 (est 4833) | 837 | 18.64 / 16.78 | 60.91 | 3753 | 3.8 GB | 1 / 7156 |
 
-## The one measured trial (B, #539, cold, `num_ctx` 4096): aborted
+4B C #505 warm was **aborted at pressure level 2** (cargo and load 18 at that moment): the guard worked, the model unloaded, the series waited for level 1 again.
 
-| Measure | Value |
-|---|---|
-| Machine | 24 GB, 12 cores; idle level before the start: 2 (warn) for more than 10 minutes, swap 4.6 of 6 GB, then level 1 for the start |
-| `ollama ps` | 5.6 GB, 100% GPU, context 4096 |
-| Ollama RSS peak | 5.3 GB |
-| Pressure | level 4 (critical) after 2 samples (about 4 s); swap 4 616 to 6 237 MB, then 7.3 GB of 8 GB after the unload (macOS grew the swap file); free memory 25% at the end |
-| Load average | 5.8; no cargo or rustc running; the other load was other sessions, Chrome, Slack and a VM |
-| Outcome | generation aborted before any token (no latency, throughput or text); model unloaded, server stopped, pressure back to 1 at idle |
+## Results on the lightened machine (4B and 8B)
 
-The cause is not the context size (4096 is the minimum) but the 5.6 GB of weights on a machine already swapping. The pilot's rule (stop at warn or worse, continue only when back to normal) was applied; a second attempt would repeat the swap-out of other sessions' memory, so it was not made.
+After the pilot freed memory: level 1 held 10 minutes, 2 to 3 `claude` processes, swap 1.8 GB of 3 GB, load 2 to 8. Cold = after an unload; warm = the same call with another first system line (so the prefix cache cannot hide the prefill).
 
-## Haiku reference (from #559, no new remote call)
+| Model | Variant, PR | Start: level / swap MB / claude procs | Prompt tokens | Output tokens | Wall cold / warm s | tok/s | RSS peak MB | `ollama ps` size | Peak level / swap MB |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4b | A 539 | 1 / 1767.56 / 3 | 4282 (est 6329) | 368 | 15.78 / 25.73 | 57.27 | 4009 | 4.1 GB | 1 / 1768 |
+| 4b | A 549 | 1 / 1767.56 / 3 | 15525 (est 21749) | 505 | 54.95 / 94.68 | 40.5 | 6258 | 6.4 GB | 1 / 1768 |
+| 4b | B 505 | 1 / 1831.56 / 2 | 1199 (est 2468) | 1351 | 23.25 / 24.76 | 64.77 | 3305 | 3.3 GB | 1 / 1832 |
+| 4b | B 539 | 1 / 1847.56 / 2 | 399 (est 1096) | 243 | 6.11 / 4.52 | 66.31 | 3260 | 3.3 GB | 1 / 1848 |
+| 4b | B 549 | 1 / 1831.56 / 2 | 688 (est 1581) | 614 | 12.03 / 10.97 | 66.91 | 3266 | 3.3 GB | 1 / 1832 |
+| 4b | C 505 | 1 / 1831.56 / 2 | 4001 (est 6920) | 1800 | 40.64 / 40.72 | 54.57 | 4051 | 4.1 GB | 1 / 1832 |
+| 4b | C 539 | 1 / 1831.56 / 2 | 1979 (est 3881) | 481 | 11.24 / 10.78 | 63.69 | 3609 | 3.7 GB | 1 / 1832 |
+| 4b | C 549 | 1 / 1831.56 / 2 | 2624 (est 4833) | 837 | 18.48 / 16.58 | 61.33 | 3755 | 3.8 GB | 1 / 1832 |
+| 8b | A 539 | 1 / 1767.56 / 2 | 4282 (est 6329) | 466 | 29.39 / 24.61 | 37.27 | 6451 | 5.9 GB | 1 / 1768 |
+| 8b | A 549 | 1 / 1767.56 / 3 | 15525 (est 21749) | 596 | 88.84 / aborted 70.08 | 27.57 | 8702 | 8.2 GB | 1 / 1768 |
+| 8b | B 505 | 1 / 1807.56 / 2 | 1199 (est 2468) | 1179 | 33.14 / 33.18 | 40.71 | 5795 | 5.1 GB | 1 / 1808 |
+| 8b | B 539 | 1 / 1807.56 / 2 | 399 (est 1096) | 190 | 9.5 / 5.81 | 41.81 | 5716 | 5.1 GB | 1 / 1808 |
+| 8b | B 549 | 1 / 1807.56 / 2 | 688 (est 1581) | 663 | 18.67 / 18.08 | 41.64 | 5786 | 5.1 GB | 1 / 1808 |
+| 8b | C 505 | 1 / 1767.56 / 3 | 4001 (est 6920) | 1582 | 60.57 / 62.3 | 33.96 | 6539 | 5.9 GB | 1 / 1768 |
+| 8b | C 539 | 1 / 1807.56 / 2 | 1979 (est 3881) | 460 | 18.31 / 16.88 | 38.77 | 6105 | 5.5 GB | 1 / 1808 |
+| 8b | C 549 | 1 / 1767.56 / 3 | 2624 (est 4833) | 817 | 31.82 / 28.53 | 36.61 | 6227 | 5.6 GB | 1 / 1768 |
 
-Per the #559 doc: CLI-estimated cost `total_cost_usd` 0.004 to 0.010 USD per PR (a local estimate, per-PR values not recorded in the doc); subscription quota consumption: not observable, not estimated; theoretical API-equivalent cost: unknown (no price source cited here). Tokens: 7 713 to 37 579 cache write, 4 139 to 4 785 output, of which 2 357 to 2 916 thinking; 15.3 to 19.6 s wall. The narrations and the hand-found defects are in `narration-2026-12-21.md`.
+Readings:
+- **Memory**: 4B 3.3 GB at 4k context, 4.1 GB at 9k, 6.4 GB at 24k; 8B 5.1 GB at 4k, 5.9 GB at 9k, 8.2 GB at 24k. The KV cache is 144 KiB per token (computed), 3.4 GiB at 24 576 and 0.6 GiB at 4096; the measured sizes agree. Pressure stayed at level 1 in all lightened trials except 8B A #549 warm (aborted at level 2, partial output kept as a limit, no retry).
+- **Speed**: 4B 55 to 68 tok/s on B and C, 8B 34 to 42 tok/s; cold and warm differ little once loaded (load time 0.5 to 3.8 s, files in cache). A narration of #505 (the largest) takes 23 s (4B, B), 33 s (8B, B), 61 s (8B, C). Haiku (#559): 15 to 20 s with thinking.
+- **Input size**: B is 1.1k to 2.5k estimated tokens (399 to 1 199 actual), C 2.0k to 4.0k, A 4.3k (#539) and 15.5k (#549). Prefill is cheap; generation dominates.
+- **Not executable**: A on #505 (about 36k tokens, 38 912 context, 11 to 12 GB for the 8B) was not run on either model: it does not fit reasonably next to the pilot's daily environment. A on #549 and #539 ran on both.
+- **Impact on other work**: load average 2 to 8 during trials, the machine's own state decided the gate, not the model. Not measured: the latency of the other sessions, so the effect on other work is unknown beyond the guards.
 
-**Isolation gap of #559.** The child environment inherited from the parent remains a recorded one-off exception, not generalised. Isolated authentication (a token exported for the adapter) must be solved before any new remote trial; no remote trial is planned or made here.
+## Judgement against the sources (by hand)
 
-## To resume
+One line per trial; the narrations are in the page. Summary of the pattern:
 
-Free memory (close the heaviest applications or end idle sessions) until `sysctl kern.memorystatus_vm_pressure_level` is 1 with swap well under its cap, then:
+- **B is readable and faithful but almost empty.** The model sentences repeat the unit label ("a public API was modified in file X"); everything useful (counts, states, residues, limits, ids) is printed by code. No reason, purpose or effect is invented, but a non-specialist learns nothing about *why*. The economic gain is large (1.2 to 4.2 kB instead of 12 to 77 kB, 6 to 33 s on 4B and 8B) and the marginal value of the generation is small: the code-rendered page is already the narration.
+- **C is where the model earns its keep, and where it can be wrong.** 8B C #539 gives the exact purpose and the exact risk from the PR; 8B C #549 gives the aim, the proposed-contract status and the impact rule. 8B C #505 inverts the story ("decisions no longer carry a revision", "sessions now keyed by (phase, round)": both are the state *before* the PR) and mistranslates "bound transitions". 4B C #539 has the right content in damaged French; 4B C #549 is vague; 4B C #505 is cut at its token cap (unusable, limit recorded).
+- **A (Haiku input) does not suit small models.** 4B A #549 answers in English and enumerates modules; 4B A #539 turns "untouched callers" into "unused callers" (factual error); 8B A #539 ignores the tag format (verifier: 10 of 10 rejected); 8B A #549 is the only acceptable one (3 of 10 rejected).
+- **Errors by class**, under the final gate: attribution (wrong file for a unit, found in 4B B #505, now blocked), inversion of before and after in context (8B C #505, not blockable by construction), garbled French (4B C), generic filler (B, both), format non-compliance (A).
+- **Understandable by a non-specialist?** Only C purpose lines say what the change is for; B and A say what was touched. The doctrine's "small model explains a computed result" holds for restating and qualifying; it does not hold for reading intent out of a rich context without a check.
+
+## Haiku comparison (from #559, no new remote call)
+
+Haiku followed the tag and citation format 59 times of 59 (verifier: 0 rejected) with 3 factual defects (2 attribution errors, 1 distortion) and loose tags; local models, on the same input A, followed the format badly (4B 3 of 9 rejected on #539, 8B 10 of 10) and one degenerated. On B and C the format is enforced by construction, so the comparison there is on content only. Cost, three distinct things: **CLI-estimated** 0.004 to 0.010 USD per PR (`total_cost_usd`, per-PR values not recorded in #559); **subscription quota consumption**: not observable, not estimated; **theoretical API-equivalent**: unknown (no price source cited here). Local trials: no cost, 3.3 to 8.7 GB of memory, 20 to 95 s of GPU.
+
+**Isolation gap of #559.** The inherited parent environment stays a recorded one-off exception and is **not generalised**; isolated authentication must be solved before any new remote trial. No remote trial was made or planned here.
+
+## The 8B failure under extreme load (kept as a result, requalified)
+
+The first 8B attempt (B #539, cold, 4096 context) took the machine to pressure level 4 within about 4 s of the load: Ollama RSS 5.3 GB, swap 4.6 to 6.2 GB then 7.3 of 8 GB, load average 5.8, with about 25 to 30 agent sessions plus Chrome, Slack and a VM running. The run aborted itself before the first token. This is **a test under exceptional load, not evidence that the 8B is incompatible with the pilot's daily use**: on the lightened machine the same model ran 16 trials at level 1 (one warm trial aborted at level 2). It does show the size of the margin: 5 to 6 GB for the 8B at small contexts is a real budget when the machine is saturated.
+
+## Adoption criterion: coexisting with the daily environment
+
+Being able to run next to the pilot's applications, without his closing anything, is an adoption criterion in its own right. Today: the guards (gate, abort at level 2, one generation, unload after each trial) make the run safe but not invisible; under everyday load the 4B ran 11 of 12 trials and was aborted once; the 8B was untested at everyday load apart from the extreme-load failure. Nothing in this experiment closes, pauses or throttles another application, and nothing should.
+
+## Later
+
+An **adaptive policy**: postpone non-urgent generations while local resources are insufficient (pressure, swap, `claude` processes, cargo), run the urgent ones on the smallest model that fits, and fall back to the code-rendered page (variant B without sentences) when nothing fits. **No implicit remote switch**: any remote call stays an explicit, per-use decision of the pilot. Not built here.
+
+## Conclusion on the question
+
+On these three PRs, **the code-rendered page (counters, states, residues, ids, limits) carries the information; a 4B or 8B model adds readable sentences but little meaning on B**. The minimum generative step that adds something is **C with the 8B**, restricted to purpose sentences tied to a context id, with a human or a rule checking the before/after of any "changed" claim; the 4B is fast (about 65 tok/s) but its French and its precision fall short of that role. Open: a check of purpose sentences against their cited block (not general semantic verification: one quoted span per sentence), and a retry with a larger output cap for the 4B C #505 case.
+
+## Limits
+
+One run per case (seed 1, temperature 0.3), three PRs, one reader (judgement by hand, one pass). C #505 4B cut by its cap and not retried. The everyday-load series covers the 4B only. Warm and cold are close because the files are in the page cache; a truly cold disk read is not measured. The 8B A #549 warm trial was aborted at level 2. Variant A on #505 not executed. Raw logs (outputs, server logs, samples) stay local.
+
+## Reproduce
 
 ```text
-python3 -I scripts/narration-experiment/local/run.py <inputs> <out> --dry-run   # checks everything except the model
-python3 -I scripts/narration-experiment/local/run.py <inputs> <out>             # B, C, A; cold then warm; stops the server at the end
+python3 -I scripts/narration-experiment/local/run.py <inputs> <out> --dry-run   # everything but the model
+python3 -I scripts/narration-experiment/local/run.py <inputs> <out>             # blocks 4B B,C; 8B B,C; 4B A; 8B A, with the gate
+python3 -I scripts/narration-experiment/local/evaluate.py <inputs> <out> <page.html> <metrics.md> [judgments.json]
 ```
 
-Inputs are built by `anvil diff report` (scratch store) and `build_input.py` (A), `compact.py` (B, C; C needs `gh pr view --json title,body,commits` read-only). Order of the run: B, C, A, smallest first. Still to do after the run: the verdicts by hand (fidelity, errors, French, understandable by a non-specialist) and the side-by-side reading page for the pilot.
+Inputs: `anvil diff report` on a scratch store, `build_input.py` (A), `compact.py` (B, C; C needs `gh pr view --json title,body,commits`, read only).

@@ -5,7 +5,7 @@ Starts `ollama serve` in the foreground of this script (127.0.0.1, no cloud, one
 Inputs: A<n>.json, B<n>.user.txt/.units.json, C<n>.user.txt/.units.json for n in 505 549 539."""
 import json, os, re, signal, socket, subprocess, sys, threading, time, urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__)); EXP = os.path.dirname(HERE)
-TAG = "qwen3:8b-q4_K_M"          # the only model the pilot authorised
+TAG = "qwen3:8b-q4_K_M"          # set per block in main()
 HOST = "127.0.0.1:11434"; URL = "http://" + HOST
 PRS = ["539", "549", "505"]; NUM_PREDICT = {"A": 2500, "B": 1500, "C": 1800}; MAX_CTX = 40960
 KV_PER_TOKEN = 36 * 8 * 128 * 2 * 2   # layers * kv heads * head dim * (K,V) * f16 bytes; re-read from `ollama show` at run time
@@ -116,51 +116,76 @@ def generate(v, n, d, p, nonce):
             "total_s": (last.get("total_duration") or 0) / 1e9, "tok_per_s": round(last["eval_count"] / (last["eval_duration"] / 1e9), 2) if last.get("eval_duration") else None,
             "ps": ps, "ps_json": psj, "monitor": mon.summary(), "plan": p, "load_end": load(), "free_pct_end": free_pct()}
 
+MODELS = {"4b": "qwen3:4b-q4_K_M", "8b": "qwen3:8b-q4_K_M"}   # the only two models the pilot authorised
+BLOCKS = [("4b", ["B", "C"], PRS), ("8b", ["B", "C"], PRS), ("4b", ["A"], ["539", "549"]), ("8b", ["A"], ["539", "549"])]   # A on #505 not executable here
+GATE_HOURS = 12
+
+def claudes(): return int(sh("sh", "-c", "pgrep -x claude | wc -l") or 0)
+def gate():
+    """Pressure level 1 held 600 s (polled every 60 s) and at most 10 `claude` processes (pgrep -x claude); False after GATE_HOURS."""
+    t0 = time.time(); since = None
+    while time.time() - t0 < GATE_HOURS * 3600:
+        if level() == 1 and claudes() <= 10:
+            since = since or time.time()
+            if time.time() - since >= 600: return True
+        else: since = None
+        time.sleep(60)
+    return False
+
+def serve(out):
+    env = {**os.environ, "OLLAMA_HOST": HOST, "OLLAMA_NO_CLOUD": "1", "OLLAMA_NUM_PARALLEL": "1", "OLLAMA_MAX_LOADED_MODELS": "1", "OLLAMA_KEEP_ALIVE": "0"}
+    log = open(out + "/serve.log", "ab"); srv = subprocess.Popen(["ollama", "serve"], env=env, stdout=log, stderr=log, start_new_session=True)
+    for _ in range(60):
+        try: get("/api/version"); return srv
+        except Exception: time.sleep(1)
+    srv.kill(); sys.exit("server did not start")
+
+def stop(srv):
+    try: unload()
+    except Exception: pass
+    sh("ollama", "stop", TAG); srv.terminate()
+    try: srv.wait(20)
+    except Exception: srv.kill()
+
 def main():
+    global TAG
     d, out = sys.argv[1], sys.argv[2]; dry = "--dry-run" in sys.argv
-    only = (sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else "B,C,A").split(",")
     os.makedirs(out + "/runs", exist_ok=True)
-    plans = {(v, n): plan(v, n, d) for v in only for n in PRS}
+    plans = {(v, n): plan(v, n, d) for _, vs, ns in BLOCKS for v in vs for n in ns}
     for k, p in plans.items(): print(k, {x: p[x] for x in ("bytes", "est_tokens", "num_ctx", "kv_gib", "fits")})
-    print("ollama on PATH:", sh("which", "ollama") or "no", "| pressure level:", level(), "| swap MB:", swap_mb(), "| cargo running:", cargo_running(), "| load:", load())
+    print("ollama on PATH:", sh("which", "ollama") or "no", "| pressure level:", level(), "| swap MB:", swap_mb(), "| claude procs:", claudes(), "| cargo running:", cargo_running(), "| load:", load())
     if dry:
         import render
         for (v, n), p in plans.items():
             if v != "A": render.render(json.load(open(f"{d}/{v}{n}.units.json")), {"summary": [], "units": [], "interpretations": [], "purpose": []}, v)
         json.dump(list(plans.values()), open(out + "/plans.json", "w"), indent=1); print("dry run ok (no server, no model call)"); return
     if not socket.socket().connect_ex(("127.0.0.1", 11434)): sys.exit("port 11434 already served: refusing to run next to another server")
-    env = {**os.environ, "OLLAMA_HOST": HOST, "OLLAMA_NO_CLOUD": "1", "OLLAMA_NUM_PARALLEL": "1", "OLLAMA_MAX_LOADED_MODELS": "1", "OLLAMA_KEEP_ALIVE": "0"}
-    log = open(out + "/serve.log", "ab"); srv = subprocess.Popen(["ollama", "serve"], env=env, stdout=log, stderr=log, start_new_session=True)
-    try:
-        for _ in range(60):
-            try: get("/api/version"); break
-            except Exception: time.sleep(1)
-        print("server", get("/api/version"))
-        if "--pull" in sys.argv: subprocess.run(["ollama", "pull", TAG], env=env, check=True)
-        show = json.loads(sh("curl", "-s", URL + "/api/show", "-d", json.dumps({"model": TAG})))
-        json.dump({k: show.get(k) for k in ("details", "parameters", "model_info")}, open(out + "/show.json", "w"), indent=1)
-        print("details", show.get("details"))
-        for (v, n), p in plans.items():
-            if not p["fits"]: json.dump({"limit": "input does not fit MAX_CTX", "plan": p}, open(f"{out}/runs/{v}{n}-limit.json", "w")); print("LIMIT", v, n); continue
-            if os.path.exists(f"{out}/runs/{v}{n}-warm.json"): continue
-            if not wait_ready(lambda: not cargo_running(), "cargo"): print("cargo never idle"); continue
-            if not wait_ready(lambda: level() == 1, "pressure", 1800):
-                json.dump({"limit": "memory pressure not normal for 30 min, run stopped", "plan": p, "level": level(), "swap_mb": swap_mb()}, open(f"{out}/runs/{v}{n}-limit.json", "w")); print("LIMIT pressure, stopping", v, n); break
-            for phase in ("cold", "warm"):
-                if phase == "cold": unload(); time.sleep(3)
-                r = generate(v, n, d, p, phase); r["phase"] = phase
-                r["truncation_in_server_log"] = bool(re.search(r"trunc", open(out + "/serve.log", errors="replace").read()[-200000:], re.I))
-                json.dump(r, open(f"{out}/runs/{v}{n}-{phase}.json", "w"), ensure_ascii=False, indent=1)
-                print(v, n, phase, r["wall_s"], r["prompt_eval_count"], r["eval_count"], r["tok_per_s"], r["error"], r["monitor"]["max_pressure_level"], r["monitor"]["swap_max_mb"])
-                if r["error"]: unload(); wait_ready(lambda: level() == 1, "pressure", 600); break
-            unload()
-    finally:
-        try: unload()
-        except Exception: pass
-        sh("ollama", "stop", TAG)
-        srv.terminate()
-        try: srv.wait(20)
-        except Exception: srv.kill()
-        print("ollama processes left:", sh("pgrep", "-fl", "ollama") or "none")
+    for m, vs, ns in BLOCKS:
+        TAG = MODELS[m]
+        if not gate():
+            json.dump({"limit": f"gate not met within {GATE_HOURS} h, run stopped", "level": level(), "claude": claudes(), "swap_mb": swap_mb()}, open(f"{out}/runs/{m}-gate-limit.json", "w")); print("GATE NOT MET, stopping"); return
+        srv = serve(out)
+        try:
+            show = json.loads(sh("curl", "-s", URL + "/api/show", "-d", json.dumps({"model": TAG})))
+            json.dump({k: show.get(k) for k in ("details", "parameters", "model_info")}, open(f"{out}/show-{m}.json", "w"), indent=1)
+            for v in vs:
+                for n in ns:
+                    p = plans[(v, n)]; base = f"{out}/runs/{m}-{v}{n}"
+                    if os.path.exists(base + "-warm.json"): continue
+                    if not p["fits"]: json.dump({"limit": "input does not fit MAX_CTX", "plan": p}, open(base + "-limit.json", "w")); continue
+                    if not wait_ready(lambda: not cargo_running(), "cargo", 3600): print("cargo never idle"); continue
+                    if level() != 1 and not gate(): print("gate lost"); return
+                    for phase in ("cold", "warm"):
+                        if phase == "cold": unload(); time.sleep(3)
+                        init = {"level": level(), "swap_mb": swap_mb(), "claude_procs": claudes(), "free_pct": free_pct(), "load1": load()}
+                        r = generate(v, n, d, p, phase); r.update(phase=phase, model=TAG, initial=init)
+                        r["truncation_in_server_log"] = bool(re.search(r"truncated = [1-9]|truncating input", open(out + "/serve.log", errors="replace").read()[-200000:], re.I))
+                        json.dump(r, open(f"{base}-{phase}.json", "w"), ensure_ascii=False, indent=1)
+                        print(m, v, n, phase, r["wall_s"], r["prompt_eval_count"], r["eval_count"], r["tok_per_s"], r["error"], r["monitor"]["max_pressure_level"], flush=True)
+                        unload() if phase == "warm" or r["error"] else None
+                        if r["error"]:
+                            json.dump({"limit": r["error"], "plan": p}, open(base + "-limit.json", "w")); gate(); break
+        finally:
+            stop(srv); print("ollama processes left:", sh("pgrep", "-fl", "ollama") or "none", flush=True)
 
 if __name__ == "__main__": sys.path.insert(0, HERE); main()

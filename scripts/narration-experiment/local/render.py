@@ -5,6 +5,8 @@ A model sentence breaking a hard rule (digit, state word, unknown path) is dropp
 import json, re, sys
 
 STATE = re.compile(r"expliqu|couvert|garanti|vérifi|verifi|testé|teste |résidu|résiduel|prouv|sécuris|sûr", re.I)
+NUMWORD = re.compile(r"\b(deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt|trente|cent|mille|z[ée]ro)\b", re.I)
+FILENAME = re.compile(r"\b[\w-]+\.(?:rs|toml|law|md|json|ts|tsx)\b")
 PATHLIKE = re.compile(r"[\w.-]+(?:/[\w.-]+)+|\b\w+(?:::\w+)+\b")
 
 def check(text, allowed_text, ctx_text):
@@ -13,7 +15,10 @@ def check(text, allowed_text, ctx_text):
     known = set(re.findall(r"\w*\d+\w*", ctx_text))
     for d in re.findall(r"\w*\d+\w*", text):
         if d not in known: return f"digit {d}"
-    for p in PATHLIKE.findall(text):
+    if NUMWORD.search(text): return "number word"
+    for f in FILENAME.findall(text):
+        if f not in allowed_text: return f"file name {f} not in this unit"
+    for p in (x.rstrip(".,;:") for x in PATHLIKE.findall(text)):
         if p not in allowed_text and p not in ctx_text: return f"unknown path {p}"
     return None
 
@@ -43,8 +48,8 @@ def render(data, ans, variant):
     F, U, C = data["facts"], data["units"], data["context"]
     allowed = " ".join(u["subject"] + " " + " ".join(s["name"] for s in u.get("symbols", [])) for u in U)
     ctx = " ".join(C.values()); dropped = []
-    def ok(txt, where):
-        why = check(txt, allowed, ctx if variant == "C" else "")
+    def ok(txt, where, own=None):  # own: the unit's subject and symbols, so a sentence cannot name another unit's file
+        why = check(txt, own or allowed, ctx if variant == "C" else "")
         if why: dropped.append((where, why, txt)); return False
         return True
     bl, fr = F["blocks"], F["fragments"]
@@ -60,7 +65,7 @@ def render(data, ans, variant):
     missing = 0
     for u in U:
         t = by.get(u["ref"], "")
-        t = t if t and ok(t, u["ref"]) else None
+        t = t if t and ok(t, u["ref"], u["subject"] + " " + " ".join(x["name"] for x in u.get("symbols", []))) else None
         missing += t is None
         out.append(f'- **{u["label"]}** : `{u["subject"]}` {"— " + t if t else "(pas de texte du modèle)"}')
         out.append(f'  - Fait (rapport) : {unit_facts(u)}. Réf : {", ".join(u["ids"][:3])}{"…" if len(u["ids"]) > 3 else ""}')
