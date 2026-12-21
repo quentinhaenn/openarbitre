@@ -7,6 +7,7 @@ test('status words follow RC-R1', () => {
   assert.equal(statusWords('partial', [{ code: 'interpret_failed', text: 'interpret: failed (offline)' }]), 'Partial: interpret: failed (offline)')
   assert.equal(statusWords('unavailable', [{ code: 'change_too_large', text: '301 sections in the canonical diff, cap 300' }]), 'Unavailable: 301 sections in the canonical diff, cap 300')
   assert.equal(statusWords('unavailable'), 'Unavailable: no reason given')
+  assert.equal(statusWords('partial'), 'Partial: no reason given')
   assert.equal(statusWords('nonsense'), 'Unknown status: nonsense')
 })
 
@@ -27,6 +28,7 @@ test('a resolved excerpt is never a fact; observed is; model-only reads as Anvil
   assert.equal(evidenceMark([{ kind: 'resolved', scope: 'excerpt' }, { kind: 'observed', scope: 'x' }])?.register, 'fact')
   assert.equal(evidenceMark([{ kind: 'inferred', scope: 'consequence' }])?.word, 'Anvil reads')
   assert.equal(evidenceMark([])?.register, 'unknown')
+  assert.equal(evidenceMark([{ kind: 'novel', scope: 'x' }])?.register, 'unknown')
 })
 
 test('every qualification is listed with its scope', () => {

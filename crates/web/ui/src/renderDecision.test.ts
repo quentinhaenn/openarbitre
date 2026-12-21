@@ -125,7 +125,7 @@ test('ledger never invents checks or a merge verdict', () => {
   const m = buildModel(report('ex1-enriched-complete'), f476)
   assert.equal(m.ledger.find((r) => r.label === 'Checks')!.state, 'unknown')
   assert.equal(m.ledger.find((r) => r.label === 'Merge')!.state, 'unknown')
-  assert.equal(m.ledger.find((r) => r.label === 'Review')!.text, '0 of 2 decisions decided: review state is not read yet')
+  assert.equal(m.ledger.find((r) => r.label === 'Review')!.text, '2 decisions to review: review state is not read yet')
 })
 
 test('the alert comes from a contradiction in the data, absent otherwise', () => {

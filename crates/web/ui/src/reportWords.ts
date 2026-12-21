@@ -8,7 +8,7 @@ export type Support = { kind: string; scope: string }
 export function statusWords(status: string, limits: Limit[] = []): string {
   if (status === 'complete') return 'All analyzers ran'
   const why = limits.map((l) => l.text).join('; ')
-  if (status === 'partial') return `Partial: ${why || 'some analyzers did not run'}`
+  if (status === 'partial') return `Partial: ${why || 'no reason given'}`
   if (status === 'unavailable') return `Unavailable: ${why || 'no reason given'}`
   return `Unknown status: ${status}`
 }
@@ -23,7 +23,7 @@ export const qualWords = (s: Support[]): string[] => s.map((q) => `${q.kind}: ${
 export function evidenceMark(s: Support[]): RegisterMark | null {
   if (s.length === 0) return registerOf('unknown')
   const best = s.find((q) => q.kind === 'observed' || q.kind === 'executed') ?? s.find((q) => q.kind === 'declared' || q.kind === 'confirmed') ?? s.find((q) => q.kind === 'inferred')
-  return best ? registerOf(best.kind) : null
+  return best ? registerOf(best.kind) : s.some((q) => q.kind === 'resolved') ? null : registerOf('unknown')
 }
 
 export type VerdictId = 'accept' | 'refuse' | 'ask'

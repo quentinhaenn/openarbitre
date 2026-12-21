@@ -105,7 +105,7 @@ function Unexplained({ fx, u }: { fx: Fixture; u: UnxView }) {
 }
 
 function Leaf({ fx, m }: { fx: Fixture; m: Model }) {
-  const go1 = (id: string) => document.getElementById(`dec-${id}`)?.scrollIntoView({ block: 'start' })
+  const go1 = (id: string) => { const el = document.getElementById(`dec-${id}`); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
   return (
     <section className="leaf" aria-label={`Review of pull request ${m.pr}`}>
       <div className="rh"><span className="runhead">PR #{m.pr} · {m.repo}</span><span className="rr">head <span className="mono">{short(m.head)}</span></span></div>
@@ -127,7 +127,7 @@ function Leaf({ fx, m }: { fx: Fixture; m: Model }) {
         {m.decisions === null && <div className="blk"><div className="m"><Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text: `${m.statusWords}. Anvil cannot say what changed, so nothing is listed and nothing is implied.`, quals: [] }} /></div></div>}
         {m.owed.length > 0 && (
           <div className="owed" role="group" aria-label="Refusals, independent of the current report">
-            {m.withdrawn.map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: '15px/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at} · {w.owed?.reason}. The decision is withdrawn from the report (last state: {w.lastState}, {w.reason}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">Acknowledge: not served by the fixture.</span></p></div>)}
+            {m.withdrawn.filter((w) => w.owed).map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: '15px/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at} · {w.owed?.reason}. The decision is withdrawn from the report (last state: {w.lastState}, {w.reason}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">Acknowledge: not served by the fixture.</span></p></div>)}
           </div>
         )}
         {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} m={m} />)}
@@ -169,9 +169,9 @@ function Folio({ fx }: { fx: Fixture }) {
             {m.decisions!.length === 1 ? m.decisions!.map((d) => (
               <div key={d.id} className="vd">
                 <span className="vt">Decision 1 of 1 · {d.headline.length > 60 ? `${d.headline.slice(0, 59)}…` : d.headline}</span>
-                <span className="vrow">{m.verdicts.map((v) => <button key={v.id} type="button" aria-disabled="true" title={v.reason} className={`btn${v.id === 'accept' ? ' primary' : ''}`}>{v.label}</button>)}</span>
+                <span className="vrow">{m.verdicts.map((v) => <button key={v.id} type="button" disabled title={v.reason} className="btn">{v.label}</button>)}</span>
               </div>
-            )) : <div className="vd"><span className="vt">{n} decisions · one verdict each, under its evidence</span><span className="vrow">{m.decisions!.map((d) => <button key={d.id} type="button" className="btn" onClick={() => document.getElementById(`dec-${d.id}`)?.scrollIntoView({ block: 'start' })}>Go to decision {d.index}</button>)}</span></div>}
+            )) : <div className="vd"><span className="vt">{n} decisions · one verdict each, under its evidence</span><span className="vrow">{m.decisions!.map((d) => <button key={d.id} type="button" className="btn" onClick={() => { const el = document.getElementById(`dec-${d.id}`); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }}>Go to decision {d.index}</button>)}</span></div>}
             <p className="hintl vhint">Not wired: a fixture serves no allowed_actions. The consequence of each verdict is written above.</p>
           </div>
         )}
@@ -184,7 +184,6 @@ function Folio({ fx }: { fx: Fixture }) {
 export function ReviewG3(): ReactNode {
   const r = useRoute()
   const fx = FIXTURES.find((f) => f.id === r.sel)
-  const [, bump] = useState(0)
   const model = (f: Fixture) => buildModel(f.report, f.comparison)
   return (
     <div data-g3 data-sel={!!fx}>
@@ -195,7 +194,7 @@ export function ReviewG3(): ReactNode {
           {FIXTURES.map((f) => {
             const m = model(f)
             return (
-              <a key={f.id} className="li" href={hashOf({ page: 'review', sel: f.id })} aria-current={fx?.id === f.id ? 'true' : undefined} onClick={() => bump((x) => x + 1)}>
+              <a key={f.id} className="li" href={hashOf({ page: 'review', sel: f.id })} aria-current={fx?.id === f.id ? 'true' : undefined}>
                 <span className="t">#{m.pr} · {f.label}</span>
                 <span className="r">{m.decisions ? `${m.decisions.length} dec.` : '—'}</span>
                 <span className="sub"><span>{m.repo}</span><span>{m.status}</span></span>

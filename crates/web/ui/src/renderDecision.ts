@@ -25,9 +25,9 @@ export type Comparison = {
 
 export type StmtView = { register: Register; word: string; rune: string; text: string; by?: string; quals: string[] }
 export type EvView = { key: string; role: string; roleWord: string; claim: string; path: string; side: string; range: { start: number; end: number }; revision: string; quals: string[]; mark: ReturnType<typeof evidenceMark> }
-export type GuarView = { kind: 'L' | 'T' | 'I' | 'P' | undefined; result: string; words: string; ran: boolean }
+export type GuarView = { kind: 'L' | 'T' | 'I' | 'P' | undefined; result: string; words: string }
 export type DecView = {
-  id: string; index: number; of: number; headline: string; category: string; importance: string
+  id: string; index: number; of: number; headline: string; importance: string
   before: StmtView | null; after: StmtView | null; rationale: StmtView; risks: StmtView[]; questions: StmtView[]
   evidence: EvView[]; guarantees: GuarView[]; counts: { excerpts: number; contradicts: number; checks: number }
   review: string; reviewWords: string
@@ -56,15 +56,15 @@ const ROLE_ORDER: Record<string, number> = { contradicts: 0, supports: 1 }
 const sortEv = (xs: Evid[]): EvView[] => xs.map(ev).map((e, i) => ({ e, i })).sort((a, b) => (ROLE_ORDER[a.e.role] ?? 2) - (ROLE_ORDER[b.e.role] ?? 2) || a.i - b.i).map((x) => x.e)
 
 function guar(g: Guar): GuarView {
-  const result = g.result.replace('_', ' ')
-  return { kind: GKIND[g.kind], result: g.result, ran: g.result === 'pass' || g.result === 'passed', words: `${g.kind} ${g.id}: ${result}. Scope: ${g.scope}.` }
+  const result = g.result.replaceAll('_', ' ')
+  return { kind: GKIND[g.kind], result: g.result, words: `${g.kind} ${g.id}: ${result}. Scope: ${g.scope}.` }
 }
 
 function decision(d: Dec, index: number, of: number): DecView {
   const evidence = sortEv(d.evidence)
   const stale = d.review.state === 'stale'
   return {
-    id: d.id, index, of, headline: d.after.text || d.id, category: d.category, importance: d.importance,
+    id: d.id, index, of, headline: d.after.text || d.id, importance: d.importance,
     before: d.before.text ? stmt(d.before) : null, after: d.after.text ? stmt(d.after) : null,
     rationale: d.rationale === 'unknown' ? { ...registerOf('unknown'), text: 'No rationale is known for this decision.', quals: [] } : stmt(d.rationale, d.rationale.source ? `${d.rationale.source.id}` : undefined),
     risks: d.risks.map((r) => stmt(r)), questions: d.questions.map((q) => ({ ...registerOf('unknown'), text: q, quals: [] })),
@@ -105,7 +105,7 @@ export function buildModel(r: Report, c?: Comparison): Model {
     ledger: [
       { label: 'Checks', ...unknown, text: 'Not in this report: check results are read from the forge, not from B.' },
       { label: 'Merge', ...unknown, text: 'No merge verdict in this report (A × B, B.3). Nothing here authorises a merge.' },
-      { label: 'Review', ...unknown, text: available ? `0 of ${n} decision${n === 1 ? '' : 's'} decided: review state is not read yet` : 'No decision to review: the report is unavailable' },
+      { label: 'Review', ...unknown, text: available ? `${n} decision${n === 1 ? '' : 's'} to review: review state is not read yet` : 'No decision to review: the report is unavailable' },
     ],
     verdicts: n ? (['accept', 'refuse', 'ask'] as const).map((id) => ({ id, ...VERDICT_WORDS[id], enabled: false as const, reason: NO_ACTIONS })) : [],
   }

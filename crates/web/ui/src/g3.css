@@ -98,7 +98,7 @@
   & .vcons { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--rule) } & .vcons b { font: 500 15px var(--ui) }
   & .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 6px; border: 1px solid var(--border-strong); background: var(--surface); font: 500 14px var(--ui); color: var(--text) }
   & .btn:hover { background: var(--hover) } & .btn.primary { background: var(--action); color: var(--on-action); border-color: var(--action) }
-  & .btn[aria-disabled=true] { opacity: .5; cursor: not-allowed }
+  & .btn:disabled, & .btn[aria-disabled=true] { opacity: .5; cursor: not-allowed }
   & .dock { position: sticky; bottom: 0; z-index: 4; box-shadow: 0 -10px 16px -10px rgba(0,0,0,.35) }
   & .vbar::before { display: none }
   & .vbar { max-width: none; margin: 0; border: 1px solid var(--border-strong); padding: 8px 40px 9px; display: grid; gap: 5px }
