@@ -102,14 +102,18 @@
       "at": "2026-12-21T19:53:50+01:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "store_refusal, launch_next stores, launch_refused field, decide output",
-      "pr": 1
+      "status": "in_progress",
+      "note": "skeleton + red tests written (agents_recovery_refusal_tests.rs); coder: store_refusal, refusal_of, launch_next, show/list",
+      "pr": 1,
+      "at": "2026-12-21T19:13:53Z",
+      "started": "2026-12-21T19:13:53Z"
     },
     "T-9": {
-      "status": "todo",
-      "note": "resume wiring and PilotEvent::Resume held with decide_write; scenarios 1, 2 and 13 first half (DA-2, DA-3)",
-      "pr": 1
+      "status": "in_progress",
+      "note": "skeleton + red tests written (Held in Resume, held_of, decide_tests, exit_tests); coder: held_of, apply Lost arm",
+      "pr": 1,
+      "at": "2026-12-21T19:13:53Z",
+      "started": "2026-12-21T19:13:53Z"
     },
     "T-10a": {
       "status": "todo",

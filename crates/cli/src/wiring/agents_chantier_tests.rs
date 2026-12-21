@@ -980,6 +980,7 @@ impl Fx {
             ("repo", self.repo_of(c)),
             ("role", role.into()),
             ("state", "stopped".into()),
+            ("tool_ref", format!("tool-{id}")),
             ("phase", phase.into()),
             ("round", round.to_string()),
             // a past attempt, never the current one (a session of the current attempt: `put_field`)
@@ -3202,3 +3203,11 @@ fn a_reviewer_launch_has_no_pack() {
         ))
     );
 }
+
+#[cfg(test)]
+#[path = "agents_recovery_refusal_tests.rs"]
+mod recovery_refusal_tests;
+
+#[cfg(test)]
+#[path = "agents_recovery_decide_tests.rs"]
+mod recovery_decide_tests;

@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 
 use crate::key::{id, strip_control};
 use crate::pilot::Malformed;
+use crate::reconcile::Held;
 use crate::refusal::{
     CHANGED, CHANTIER_ENDED, CITE_INVALID, INPUT_INVALID, NOT_PILOT_ACTION, PHASE_CHANGED,
     PHASE_INVALID, PHASE_NOT_VALIDATED, PHASE_ROLE_REFUSED, PHASE_TRANSITION_REFUSED,
@@ -860,11 +861,11 @@ pub enum PilotEvent<'a> {
         digest: &'a str,
         confirm: Option<&'a Confirm<'a>>,
     },
-    /// `idle` is computed by the wiring from `Rec.attempt` (RG-208-13).
+    /// `held` is read by the wiring from the session records (RG-216-23).
     Resume {
         note: &'a str,
         cites: &'a [Cite],
-        idle: bool,
+        held: Held,
     },
     /// `back` is `back-<q>` (admitted on `to_validate`), else `reopen-<q>` (any live state).
     Reopen {
@@ -1105,9 +1106,13 @@ impl Chantier {
                 self.check_digest(digest, call.lazy_digest)?;
                 self.decide_in("validate", "", false, *confirm, now)?
             }
-            PilotEvent::Resume { note, cites, idle } => {
+            PilotEvent::Resume { note, cites, held } => {
                 self.check_cites(cites)?;
-                with_cites(self.decide_in("resume", note, *idle, None, now)?, cites)
+                if matches!(held, Held::Lost(_)) {
+                    todo!("ST-216 T-9: session_lost (RG-216-23)")
+                }
+                let idle = *held == Held::Free;
+                with_cites(self.decide_in("resume", note, idle, None, now)?, cites)
             }
             PilotEvent::Reopen {
                 phase, note, cites, ..

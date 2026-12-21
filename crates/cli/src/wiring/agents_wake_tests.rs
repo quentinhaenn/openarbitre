@@ -1307,3 +1307,7 @@ mod shown_tests;
 
 #[path = "agents_ended_tests.rs"]
 mod ended_tests;
+
+#[cfg(test)]
+#[path = "agents_recovery_exit_tests.rs"]
+mod recovery_exit_tests;

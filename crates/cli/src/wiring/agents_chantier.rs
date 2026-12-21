@@ -14,6 +14,7 @@ use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
 use anvil_agents::precheck::{Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet};
+use anvil_agents::reconcile::{Held, StoredRefusal};
 use anvil_agents::refusal::{
     CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS, PHASE_CHANGED,
     PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, PRECHECK_FAILED, REV_STALE,
@@ -491,6 +492,9 @@ pub(super) struct Stored {
     pub(super) cap_da: usize,
     /// Failed code passes counted when the pilot last decided after `cap_reached` (RG-138-8).
     pub(super) failed_base: u32,
+    /// The stored `launch_refused_*` fields as written, valid or not (RG-216-6).
+    #[allow(dead_code)] // skeleton: read by ST-216 T-8
+    pub(super) launch_refused: Option<StoredRefusal>,
 }
 
 /// The work item `name` the caller may read (`project` picks between projects).
@@ -571,7 +575,14 @@ pub(super) async fn load<S: Store>(
         lightened: t("lightened"),
         cap_da: t("cap_da").parse().unwrap_or(0),
         failed_base: t("failed_base").parse().unwrap_or(0),
+        launch_refused: None, // skeleton: T-8 reads `refusal_of(&st)`
     }))
+}
+
+/// RG-216-6: the `launch_refused_*` text fields of a work item record, `None` when absent.
+#[allow(dead_code)] // skeleton: called by ST-216 T-8
+fn refusal_of(_st: &RecordState) -> Option<StoredRefusal> {
+    todo!("ST-216 T-8")
 }
 
 /// The problem a stored record of `category` raises, if it no longer decodes.
@@ -736,6 +747,12 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
         ("phases", Value::List(phases.collect())),
         ("history", Value::List(history.collect())),
     ])
+}
+
+/// RG-216-23: what the work item's non-released records hold, through `resume_sessions`.
+#[allow(dead_code)] // skeleton: called by ST-216 T-9
+fn held_of(_records: &[&Rec], _current: u32) -> Held {
+    todo!("ST-216 T-9")
 }
 
 /// The latest `submitted` entry of the current phase.
@@ -1793,6 +1810,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 Err(e)
                     if e.id() == PHASE_CHANGED
                         || (e.id() == LAUNCH_EXISTS && e.message().ends_with(HAS_SESSION)) => {}
+                // skeleton: T-8 stores it with `store_refusal` unless it is a no-op outcome
                 Err(e) => (refused, why) = (e.id().to_string(), e.message().to_string()),
             }
         }
@@ -1801,6 +1819,21 @@ impl<R: anvil_core::Repo> Agents<R> {
             o.insert("launch_refused".into(), Value::Str(refused));
             o.insert("launch_refused_message".into(), Value::Str(why));
         }
+    }
+
+    /// RG-216-6: stores `e` as the `launch_refused_*` fields of `name` for `attempt`, under the
+    /// lock with the record re-read (M-3); `tries` counts on from the stored refusal. No history
+    /// entry, `rev` unchanged. A hand launch never calls it.
+    #[allow(dead_code)] // skeleton: called by ST-216 T-8 and T-10b
+    pub(super) async fn store_refusal<S: Store>(
+        &self,
+        _ctx: &Context<'_, S>,
+        _name: &str,
+        _repo: &str,
+        _attempt: u32,
+        _e: &ActionError,
+    ) -> Result<(), ActionError> {
+        todo!("ST-216 T-8")
     }
 
     async fn decide_write<S: Store>(
@@ -1913,7 +1946,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             "resume" => PilotEvent::Resume {
                 note: &ask.note,
                 cites: &ask.cites,
-                idle,
+                // skeleton: T-9 builds it with `held_of` (RG-216-23)
+                held: if idle { Held::Free } else { Held::Live },
             },
             o => match o.strip_prefix("back-") {
                 Some(phase) => PilotEvent::Reopen {
