@@ -223,7 +223,7 @@ The call itself is made by `pilotWrites.sendVerb` (ST-210 N-69, N-70, keyed by `
 
 **WK-42 [R] Rows: lifecycle and observation apart.** `li[data-session="s-7"]` contains, as separate elements: `[data-lifecycle]` `Running` (with its rune), `[data-observed]` `Observed: working`, `[data-lastsign]` `last sign 3 min ago`, `[data-attempt]` `a2`, `[data-authority]` `Holds authority`, and the role `coder`; `li[data-session="s-9"]` has `Observed: waiting for your permission`; `li[data-session="s-3"]` has `Running`, `Observed: idle`, `last sign 40 min ago`. **No element of the page has the exact text `Silent`** (the age is shown, the state is not): the rule first asserts `s-3`'s row exists (positive control, O-10 of C.2).
 
-**WK-47 [R] The five session verbs, exactly (A's `other_actions`, no client enablement).** `li[data-session="s-7"]` (running, observation unavailable in `s4-2`) contains five `[data-verb]` in order `stop`, `declare_lost`, `declare_ended`, `reconcile_now`, `resume`; `stop`, `declare_lost`, `reconcile_now` are enabled, `declare_ended` is `disabled` with `[data-reason]` `The session is not lost` and `resume` with `A session is still live` (WK-24 words, text, not a tooltip). At 390 px the five sit in a `<details>` per row whose summary counts the enabled ones (`3 actions`), never in the group head (header budget, A-14); at 1440 they are inline. Wrong case: a verb enabled by the page because the lifecycle looks right fails (the fixture serves `declare_ended` disabled on a running session).
+**WK-49 [R] The five session verbs, exactly (A's `other_actions`, no client enablement).** `li[data-session="s-7"]` (running, observation unavailable in `s4-2`) contains five `[data-verb]` in order `stop`, `declare_lost`, `declare_ended`, `reconcile_now`, `resume`; `stop`, `declare_lost`, `reconcile_now` are enabled, `declare_ended` is `disabled` with `[data-reason]` `The session is not lost` and `resume` with `A session is still live` (WK-24 words, text, not a tooltip). At 390 px the five sit in a `<details>` per row whose summary counts the enabled ones (`3 actions`), never in the group head (header budget, A-14); at 1440 they are inline. Wrong case: a verb enabled by the page because the lifecycle looks right fails (the fixture serves `declare_ended` disabled on a running session).
 
 **WK-43 [R] Unattached sessions are listed.** `section[data-unattached]` has the heading `Not attached to a work item` and rows `s-12` (`no work item`) and `s-13` (`work item at-77 not found`); each has its lifecycle line only if served (in the fixture: `Running`). `s-1` is in `Orchestrators`, never here (Am-4).
 
@@ -334,7 +334,7 @@ The call itself is made by `pilotWrites.sendVerb` (ST-210 N-69, N-70, keyed by `
 | WK-01, WK-02 | R | carried minor (ST-203 m-2), RC-V4 | n/a | T-2, T-5 |
 | WK-03 | U | RC-F2 | n/a | T-1, T-4 |
 | WK-04, WK-05 | U | RC-F2 | n/a | T-7, T-9 |
-| WK-10..16, WK-20..24, WK-47, WK-30..33, WK-45, WK-46, WK-60 | U | RC-W7, A-C1, A-C2, A-X1, RA-S1, RA-S4, RA-W2 | S4 s3, s4, V9, V13, AC1 | T-1, T-4 |
+| WK-10..16, WK-20..24, WK-30..33, WK-45, WK-46, WK-60 | U | RC-W7, A-C1, A-C2, A-X1, RA-S1, RA-S4, RA-W2 | S4 s3, s4, V9, V13, AC1 | T-1, T-4 |
 | WK-40..44, WK-47 | R | RC-W7, DA-C09, RC-F3 | S4 s3 | T-2, T-5 |
 | WK-50, WK-52..56 | R | RC-F1, RC-F2, A-C1 | S4 | T-7, T-10 |
 | WK-51, WK-61, WK-74 | U | RC-F1, A-C3, XR-14 | S4 | T-7, T-9 |
@@ -347,6 +347,6 @@ The call itself is made by `pilotWrites.sendVerb` (ST-210 N-69, N-70, keyed by `
 | WK-93..97 | X | A-C1, A-X1 (S-A3) | S4 | T-15, T-16 |
 | WK-98 | X | S4 acceptance 1 | S4 | T-17 |
 | WK-99, WK-84 | R, F | RC-PR1..PR4 moved to C.3 (A-1), UX review check 5 | none (S2, S3 are C.3's) | T-7, T-10 |
-| WK-48 | R | RC-W7, A-X1 | S4 | T-2, T-5 |
+| WK-48, WK-49 | R | RC-W7, A-X1 | S4 | T-2, T-5 |
 | WK-59, WK-65, WK-66, WK-67 | U | A-X1, RA-C2, RA-S5, XR-14 | S4 | T-7, T-9 (WK-67 and WK-65 with PR 1's `work.ts`: T-1, T-4b) |
 | WK-75, WK-76 | R | RA-S5, RC-F1 | S4 s3 | T-7, T-11 |
