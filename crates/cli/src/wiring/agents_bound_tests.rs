@@ -910,6 +910,21 @@ fn the_old_shape_refusal_reaches_the_pilot_through_the_machine_launch_rg_208_48(
 }
 
 #[test]
+fn a_dead_unreleased_session_without_attempt_does_not_hold_the_item_rg_208_48() {
+    let f = planted("bound-gate-dead", "s2");
+    f.put_field("session", "s-7", "attempt", "");
+    f.put_field("session", "s-7", "state", "stopped");
+    let ctx = f.ctx(None);
+    let gate = block_on(
+        f.agents
+            .launch_gate(&ctx, "at-10", snapshot::REPO, "codeur", Some(7)),
+    )
+    .unwrap()
+    .expect("a dead record does not block");
+    assert_eq!(gate.attempt, 7);
+}
+
+#[test]
 fn launch_gate_by_attempt_refuses_a_superseded_driver() {
     let f = planted("bound-gate-old", "s4");
     let ctx = f.ctx(None);

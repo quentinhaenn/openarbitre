@@ -735,3 +735,47 @@ fn an_abandon_replayed_keeps_the_copy_asks_nothing_new_and_writes_no_entry_rg_20
     assert_eq!(f.items().len(), items, "no second question");
     assert_eq!(f.listed(), [copy], "an abandoned copy is never removed");
 }
+
+#[test]
+fn a_replayed_end_after_the_pilot_settled_asks_again_what_is_still_kept_f_1() {
+    let f = fx("end-settled-replay");
+    f.merged("c");
+    let copy = f.copy("c", "s-1", "h9", 1); // not merged: kept
+    f.end("c").unwrap();
+    let sent_at = f.get("c").history.len() as i64 - 1;
+    f.settle("c", "keep").unwrap();
+    assert_eq!(f.questions().len(), 1);
+    end_at(&f, Some(sent_at)).unwrap();
+    assert_eq!(f.stored("c").question, "cl-c-2");
+    assert_eq!(f.questions().len(), 2);
+    assert_eq!(f.listed(), [copy]);
+    assert_eq!(f.get("c").history.len() as i64, sent_at + 1, "no new entry");
+}
+
+#[test]
+fn a_replayed_abandon_after_the_pilot_settled_asks_again_f_1() {
+    let f = fx("abandon-settled-replay");
+    f.up_to("c", 2);
+    f.agents.repo.add("/r", "main", "h0");
+    f.run(
+        "agents.chantier.review",
+        &[("chantier", "c"), ("locator", REVIEW_AT)],
+        &[],
+    )
+    .unwrap();
+    f.forge
+        .put(ForgeKind::Review, REVIEW_AT, review(ForgeState::Open, "h1"));
+    f.copy("c", "s-1", "h1", 1);
+    let sent_at = f.get("c").history.len() as i64;
+    f.run(ABANDON, &[("chantier", "c")], &[]).unwrap();
+    f.settle("c", "keep").unwrap();
+    let len = f.get("c").history.len();
+    let mut args = super::super::chantier::tests::val(&[("chantier", "c")], &[]);
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(sent_at));
+    }
+    f.run_as(None, ABANDON, args).unwrap();
+    assert_eq!(f.stored("c").question, "cl-c-2");
+    assert_eq!(f.questions().len(), 2);
+    assert_eq!(f.get("c").history.len(), len, "no new entry");
+}
