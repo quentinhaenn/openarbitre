@@ -824,11 +824,11 @@ fn launch_refuses_while_a_live_session_without_attempt_holds_the_item() {
     );
     // the same record released: free
     f.put_field("session", "s-7", "released", "1");
-    assert_eq!(gate(&f).ok().expect("released").attempt, 7);
+    assert_eq!(gate(&f).expect("released").attempt, 7);
     // a record with an attempt of another number is not this refusal
     let f = planted("bound-gate-attempted", "s2");
     f.put_field("session", "s-7", "attempt", "3");
-    assert_eq!(gate(&f).ok().expect("has an attempt").attempt, 7);
+    assert_eq!(gate(&f).expect("has an attempt").attempt, 7);
 }
 
 #[test]
