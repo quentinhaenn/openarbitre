@@ -1,0 +1,161 @@
+{
+  "feature": "ST-216 \u2014 S-A2 Recovery: owed launches, refusal classes, launch lease, lost sessions, reconcile, declare-lost/ended, session.list shape",
+  "started_at": "2026-12-21T00:00:00+00:00",
+  "source": "MVP framing A (cycle/05-breakdown.md S-A2), AR-A4, AR-A5, AR-A6, stream C questions Q1..Q3",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-216/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-216/02_specs.md",
+      "note": "amended at plan: F-1, F-2, F-3, F-4, F-6, F-7, F-8, F-9, F-10, F-11; and by the devil's advocate (see Amendments, RG-216-30 added)"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-216/03_archi.md",
+      "note": "section 13 added by the devil's advocate"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-216/04_plan.md",
+      "zones": ".ctdd/stories/ST-216/zones.toml",
+      "note": "DA folded, awaiting wave validation; 21 tasks (T-6 and T-10 split), stop 5 cleared (17-18 sessions, no cut), PD-11 decided (RA-S2 amended), other PD-x, D-2, D-3 pending with recommendations"
+    },
+    "5_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-216/05_da_review.md",
+      "note": "DA-1..DA-21 resolved (Resolution table); DA-12 resolved: PD-11 accepted"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "L: two PRs, Full zones (executor, launch path, lease, session lifecycle), 21 tasks, none above L",
+    "delivery": "PR 1 Recovery core (T-1..T-5, T-6a, T-6b, T-7..T-9, T-10a, T-10b, T-11..T-14, after S-A1 PR 1 merged, contract stop at T-14), PR 2 Pilot's view and demo (T-15..T-19, live test and contract stop at T-19); S-A2 merged = PR 2; stop 5 informs the pilot of the count change (6 breakdown tasks to 21)",
+    "watch": "merge order on agents_chantier.rs (S-A1, S-A2 PR 1, PR 2, S-A3), PD-8 launch_refused transient, D-2 one launch per run, D-3 forge read, lease taken inside reserve, lost never deleted, F-11 behaviour change, F-12 deployment step, paid live run needs the pilot's go; PD-9 one-launch slot, PD-10 MAX_TRIES, PD-11 launching fact (open), PD-12 deployment step, PD-13 declared not adopted"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "lifecycle, session_fenced, observation_since (max base), session_verdict by lifecycle (pure)",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "owed, owed_launch, prerequisite, decision_check (pure)",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "Held and resume_sessions (pure, additive), refusal consts; PilotEvent change moves to T-9 (DA-3)",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "class_of (launch_refused transient), backoff, MAX_TRIES, StoredRefusal valid_for(any_lost), plan_reconcile + properties; L, Sonnet",
+      "pr": 1,
+      "size": "L"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "LaunchError::Unconfirmed, adapter, F-STORE LaunchErrStarted edit, exhaustive arms",
+      "pr": 1
+    },
+    "T-6a": {
+      "status": "todo",
+      "note": "lease in reserve, undo order, cap one definition (reserve_resume), seams reserved_barrier and launched",
+      "pr": 1,
+      "size": "M"
+    },
+    "T-6b": {
+      "status": "todo",
+      "note": "Unconfirmed outcome, lost, session_lost gate, verdict callers, NotFound grace (DA-21)",
+      "pr": 1,
+      "size": "M"
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "prerequisites in launch_of, delete open_before, F-11 behaviour change",
+      "pr": 1
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "store_refusal, launch_next stores, launch_refused field, decide output",
+      "pr": 1
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "resume wiring and PilotEvent::Resume held with decide_write; scenarios 1, 2 and 13 first half (DA-2, DA-3)",
+      "pr": 1
+    },
+    "T-10a": {
+      "status": "todo",
+      "note": "agents.reconcile facts, report, MarkLost, Adopt, Warn, lease guards; CrashAfterLaunch adoption; L, Sonnet",
+      "pr": 1,
+      "size": "L"
+    },
+    "T-10b": {
+      "status": "todo",
+      "note": "Launch executor, one per run reaching the tool (DA-5), pilot retry, decided seam, scenario 13 second half; L, Sonnet",
+      "pr": 1,
+      "size": "L"
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "adopt_if_lost, StopFenced at idle, stopped_by system, passes_of (F-8)",
+      "pr": 1
+    },
+    "T-12": {
+      "status": "todo",
+      "note": "declare-ended (Lost or ref-less adopted Running), ended_by_pilot, reconcile due/none, session_lost derived invalid (DA-1, DA-8)",
+      "pr": 1
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "serve start run and tick, one flight",
+      "pr": 1
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "PR 1 contract, glossary, cycle.law S rows; pilot stop 1",
+      "pr": 1
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "observation unavailable, declare-lost, session.list fields incl lost_why; L, Sonnet",
+      "pr": 2,
+      "size": "L"
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "other_actions, shared resume_guard over decide_in (DA-10)",
+      "pr": 2
+    },
+    "T-17": {
+      "status": "todo",
+      "note": "pr, warnings, merged_outside, forge read (D-3)",
+      "pr": 2
+    },
+    "T-18": {
+      "status": "todo",
+      "note": "ignored live test, items-only plant, S4/R3 evidence; pilot go for the paid run",
+      "pr": 2
+    },
+    "T-19": {
+      "status": "todo",
+      "note": "PR 2 contract, glossary; pilot stop 3",
+      "pr": 2
+    }
+  }
+}
