@@ -1,5 +1,5 @@
 {
-  "feature": "ST-206 \u2014 B.1 Facts and evidence: reads, segmentation, comparison, analyzers, deterministic report",
+  "feature": "ST-206 — B.1 Facts and evidence: reads, segmentation, comparison, analyzers, deterministic report",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "decision-diff revision 2.5 (frozen); wave 1 unit B.1; pilot points P-1..P-12 pending in 02_specs.md",
   "cycle": "full",
@@ -46,9 +46,10 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "C fixtures ex1-ex6 + report_fixtures (exact file list), normative/informative split, draft branch first (needs #499)",
-      "pr": 2
+      "status": "done",
+      "note": "9 fixtures + report_fixtures (exact list, round trips, keys, ranges); local only, not published: wording of the B.3 marker awaits the pilot",
+      "pr": 2,
+      "at": "2026-12-21T02:30:00+00:00"
     },
     "T-2": {
       "status": "done",
@@ -86,9 +87,10 @@
       "at": "2026-12-20T20:11:49+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "model.rs report types (typed vs opaque), to_value, parse_fragment_id",
-      "pr": 2
+      "status": "done",
+      "note": "model.rs report types, strict from_value/to_value, REVIEW_UNAVAILABLE_* marker; contract text awaits the marker wording",
+      "pr": 2,
+      "at": "2026-12-21T02:30:00+00:00"
     },
     "T-8": {
       "status": "done",
@@ -105,9 +107,10 @@
       "at": "2026-12-21T00:00:00+00:00"
     },
     "T-10": {
-      "status": "todo",
-      "note": "PR 2 contract doc, fixtures check, checks, close",
-      "pr": 2
+      "status": "in_progress",
+      "note": "requested_ref survey on 388d6a38 done (pr2_body_notes.md), contract updated; open: real git 2.45.0 run, pilot decision row 10",
+      "pr": 2,
+      "at": "2026-12-21T02:30:00+00:00"
     },
     "T-11": {
       "status": "todo",

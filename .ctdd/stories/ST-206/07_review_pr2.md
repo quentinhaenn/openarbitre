@@ -1,6 +1,6 @@
 # Phase 8 review: ST-206 PR 2 (T-8 blocks, T-19 unsafe_attributes + build script, T-9 comparison)
 
-**Open in this PR: T-7 (model types, awaiting the P-5 signature), T-1 (fixtures), T-10.** This review covers what exists. The real git 2.45.0 run (RG-56) is NOT done: `PINNED_FINGERPRINT` is empty until the pilot confirms the candidate, so the script fails closed and no build ran. That run is a merge condition.
+**T-7 (model types) and T-1 (fixtures) are written, local, unpublished: the wording of the B.3 review-unavailable marker awaits the pilot. T-10 open (real git 2.45.0 run).** This review covers what exists. The real git 2.45.0 run (RG-56) is NOT done: `PINNED_FINGERPRINT` is empty until the pilot confirms the candidate, so the script fails closed and no build ran. That run is a merge condition.
 
 Passes: (A) fresh reviewer (Sonnet), (B) Opus at medium on `blocks.rs`, `comparison.rs`, `lib.rs` only, (C) ponytail pass inside A. Nothing was run by the reviewers; the full `anvil-diff` suite ran separately (see PR body).
 
@@ -45,3 +45,6 @@ Nothing speculative in the diff. Optional: `Malformed(String)` plus `bad()`; one
 
 ## Verdict
 Approve with changes: F-1 and F-2 (High) need a pilot decision before merge of this Full zone; the rest can be a follow-up commit in this PR. Pilot review of the Full zones is required before merge.
+
+## T-7 / T-1 round (2026-12-21)
+Tests first (red, `report_fixtures.rs`), fresh Haiku coder for `model.rs`; the coder touched no test file (`git diff --name-only`); one table row (`src/limit.rs` new) was missing in the test's own `LINES` and was added by the test author. Not Full-zone files, no Full review. Not reviewed by a fresh reviewer yet: `model.rs` `from_value`/`to_value` (about 600 lines) and the fixtures.

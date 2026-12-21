@@ -51,3 +51,13 @@ The script tests use a fake `gpg` shim (real gpg is absent here); the real gpg p
 | # | Wrong case | Result |
 |---|---|---|
 | E-1 | `encode_path` writes lowercase hex (`%ff`) | red: the 5 path-id tests, incl. `st206_an_invalid_byte_a_literal_percent_sequence_and_a_real_fffd_never_share_an_id` |
+
+## T-1 / T-7 report fixtures and types, 2026-12-21
+
+| # | Wrong case | Result |
+|---|---|---|
+| F-1 | `Fields::finish` accepts unknown keys | red: `types_are_strict_about_keys_and_optionals_stay_absent` |
+| F-2 | ex2 evidence range `1-7` on a 6-line file (one past the end) | red: `evidence_ranges_stay_inside_their_files` |
+| F-3 | ex2 marker code renamed | red: `review_fields_are_explicitly_unavailable_until_b3` |
+| F-4 | ex4 `reason: null` | red: 6 tests (decode refuses null), incl. `fixtures_hold_no_null_and_the_types_refuse_one` |
+| F-5 | missing file, empty dir, extra file; id reused; unresolved fragment; wrong residual | red: the `wrong_case_*` tests (each runs its check on a broken input) |

@@ -56,7 +56,7 @@ const MARKER_TEXT: &str = "unavailable until B.3: Decision.evidence_revision, De
 
 /// Line counts of the files the evidence points at: `(path, side)`; F-476 measured with `git show | wc -l`,
 /// `src/*` synthetic.
-const LINES: [(&str, &str, u32); 14] = [
+const LINES: [(&str, &str, u32); 15] = [
     ("crates/cli/tests/support/conformance.rs", "old", 156),
     ("crates/cli/tests/support/conformance.rs", "new", 149),
     ("crates/cli/tests/conformance.rs", "old", 387),
@@ -71,6 +71,7 @@ const LINES: [(&str, &str, u32); 14] = [
     ("src/auth.rs", "old", 30),
     ("src/auth.rs", "new", 30),
     ("src/limit.rs", "old", 40),
+    ("src/limit.rs", "new", 40),
 ];
 
 fn dir() -> PathBuf {
