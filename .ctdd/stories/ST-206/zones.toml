@@ -1,35 +1,5 @@
-# ST-206 zones: format in CONTRIBUTING.md. A file not listed gets Full.
-# Full by scripts/full-paths.toml: checkout.rs, lib.rs (anvil-diff), serve/gate.rs.
-# Full by omission: blocks.rs, comparison.rs, evidence.rs.
-# wiring/diff.rs, modules.rs: zone declared by earlier stories, wiring lines only here.
-# radius.rs: Std (ST-119 zones.toml), one sibling fn at most (PR 3a).
-Std = [
-  "crates/diff/src/reads.rs",
-  "crates/diff/src/model.rs",
-  "crates/diff/src/analyzers/**",
-  "crates/diff/src/mechanical.rs",
-  "crates/diff/src/account.rs",
-]
-Gen = [
-  "crates/cli/src/wiring/repo.rs",
-  "crates/cli/src/wiring/diff_read.rs",
-  "crates/cli/tests/repo_reads.rs",
-  "crates/cli/tests/gate_repo_reads.rs",
-  "crates/cli/tests/diff_excerpt.rs",
-  "crates/cli/tests/comparison_store.rs",
-  "crates/cli/tests/diff_report.rs",
-  # new test files only: a glob would lower existing .rs tests (judge: zones_lowered needs the ci-change label)
-  "crates/diff/tests/blocks.rs",
-  "crates/diff/tests/reads.rs",
-  "crates/diff/tests/git_floor.rs",
-  "crates/diff/tests/unsafe_attributes.rs",
-  "crates/diff/tests/evidence.rs",
-  "crates/diff/tests/mechanical.rs",
-  "crates/diff/tests/analyzers_*.rs",
-  "crates/diff/tests/analyzers_support/mod.rs",
-  "crates/diff/tests/report_engine.rs",
-  "crates/diff/tests/report_fixtures.rs",
-  "crates/diff/tests/fixtures/report/**",
-  "docs/contract/ST-206.md",
-  ".ctdd/stories/ST-206/**",
-]
+🔍 1 in 1F:
+
+📄 .ctdd/stories/ST-206/zones.toml (1):
+    29: "crates/diff/tests/analyzers_support/mod.rs",
+
