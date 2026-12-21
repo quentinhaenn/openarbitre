@@ -393,6 +393,55 @@ fn reconciler_moved_item_then_pilot_resume_is_rev_stale_with_state() {
     assert_eq!(text(get(data_of(&e), "state"), "current"), "review");
 }
 
+/// `name` as the pilot with `rev` and `cites` exactly as given (`None` sends no `cites`).
+fn with_cites(f: &Fx, name: &str, cites: Option<Value>) -> Result<Value, ActionError> {
+    let mut args = val(
+        &[
+            ("chantier", "at-10"),
+            ("phase", "code"),
+            ("option", "resume"),
+            ("project", "p"),
+        ],
+        &[],
+    );
+    if let Value::Object(o) = &mut args {
+        o.insert("rev".into(), Value::Int(7));
+        if let Some(c) = cites {
+            o.insert("cites".into(), c);
+        }
+    }
+    let ctx = f.ctx(None);
+    block_on(f.agents.execute(name, args, &ctx)).expect("ready")
+}
+
+#[test]
+fn cites_is_required_on_decide_and_reopen_and_must_be_a_list_of_strings() {
+    for name in [DECIDE, REOPEN] {
+        let bad = [
+            (None, "cites"),
+            (Some(Value::Str("x".into())), "cites"),
+            (Some(Value::List(vec![Value::Int(1)])), "cites[0]"),
+        ];
+        for (cites, field) in bad {
+            let f = planted("bound-cites-required", "s2");
+            let e = with_cites(&f, name, cites.clone()).expect_err("input_invalid");
+            assert_eq!(e.id(), "input_invalid", "{name} {cites:?}");
+            assert_eq!(text(data_of(&e), "field"), field, "{name} {cites:?}");
+            assert_eq!(len(&f, "at-10"), 7, "nothing written");
+        }
+        let f = planted("bound-cites-empty", "s2");
+        // an empty list passes the shape check: `reopen` is accepted, `decide resume` is
+        // refused later by the table (the item is not waiting), never as `input_invalid`
+        let r = with_cites(&f, name, Some(Value::List(vec![])));
+        if name == REOPEN {
+            r.expect("an empty list is valid");
+            assert_eq!(len(&f, "at-10"), 8);
+        } else {
+            assert_eq!(refused(r), "phase_transition_refused");
+        }
+    }
+}
+
 /// One citation as the catalogue takes it: a JSON text per list item (an input list is scalar).
 fn cite_value(pr: &str) -> Value {
     Value::Str(format!(

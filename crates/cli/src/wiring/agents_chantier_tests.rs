@@ -190,6 +190,10 @@ pub(crate) fn pilot_rev<S: Store>(ctx: &Context<'_, S>, name: &str, args: Value)
     let Value::Object(mut o) = args else {
         return args;
     };
+    // `cites` is required on decide and reopen (RG-208-45): tests that send none send `[]`
+    if matches!(name, "agents.chantier.decide" | "agents.chantier.reopen") {
+        o.entry("cites".into()).or_insert(Value::List(vec![]));
+    }
     if PILOT.contains(&name) && !o.contains_key("rev") {
         let c = txt(&Value::Object(o.clone()), "chantier");
         let p = txt(&Value::Object(o.clone()), "project");

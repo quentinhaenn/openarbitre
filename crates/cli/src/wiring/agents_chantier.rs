@@ -1155,22 +1155,39 @@ enum Moved {
     Done(Chantier, String),
 }
 
-/// `cites` of a pilot write (RG-208-45): one JSON line each; a malformed one is `input_invalid`.
-fn cites_of(input: &Value) -> Result<Vec<Cite>, ActionError> {
-    let bad = |i| {
-        Refusal::new(
-            INPUT_INVALID,
-            &format!("cites[{i}]"),
-            "a JSON citation line",
-        )
+/// `cites` of a pilot write (RG-208-45): required, a list of JSON citation lines (`[]` when
+/// none); absent, not a list, a non-string item or a malformed line is `input_invalid`.
+/// A session's call carries none (refused later as `not_pilot_action`).
+fn cites_of<S: Store>(ctx: &Context<'_, S>, input: &Value) -> Result<Vec<Cite>, ActionError> {
+    if ctx.principal.session().is_some() {
+        return Ok(Vec::new());
+    }
+    let bad = |f: &str, why| to_error(Refusal::new(INPUT_INVALID, f, why));
+    let items = match input {
+        Value::Object(o) => match o.get("cites") {
+            Some(Value::List(l)) => l,
+            Some(_) => return Err(bad("cites", "a list of JSON citation lines")),
+            None => {
+                return Err(bad(
+                    "cites",
+                    "required: a list of citations (`[]` when none)",
+                ));
+            }
+        },
+        _ => {
+            return Err(bad(
+                "cites",
+                "required: a list of citations (`[]` when none)",
+            ));
+        }
     };
-    let lines = if matches!(input, Value::Object(_)) {
-        strings(input, "cites")
-    } else {
-        Vec::new()
+    let cite = |(i, v): (usize, &Value)| match v {
+        Value::Str(l) => {
+            cite_from_line(l).ok_or_else(|| bad(&format!("cites[{i}]"), "a JSON citation line"))
+        }
+        _ => Err(bad(&format!("cites[{i}]"), "a JSON citation line")),
     };
-    let cite = |(i, l): (usize, &String)| cite_from_line(l).ok_or_else(|| to_error(bad(i)));
-    lines.iter().enumerate().map(cite).collect()
+    items.iter().enumerate().map(cite).collect()
 }
 
 /// RG-208-17: the one fence helper of the session actions (`submit` now; S-A4, S-A6 later).
@@ -1646,14 +1663,14 @@ impl<R: anvil_core::Repo> Agents<R> {
                     size: s(input, "size"),
                     extend_cap: s(input, "extend_cap") == "true",
                     rev: rev_of(ctx, input)?,
-                    cites: cites_of(input)?,
+                    cites: cites_of(ctx, input)?,
                 };
                 self.decide(&c, &ask, ctx).await
             }
             REOPEN => {
                 let phase = s(input, "phase");
                 let p = s(input, "project");
-                let cites = cites_of(input)?;
+                let cites = cites_of(ctx, input)?;
                 let ev = PilotEvent::Reopen {
                     phase: &phase,
                     note: "",
