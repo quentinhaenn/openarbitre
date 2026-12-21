@@ -274,7 +274,11 @@ async fn summarize<S: Store>(
             let head = pull_head(&root, n, head)?;
             (root, Some(head))
         }
-        None => (current_dir()?, head.map(String::from)),
+        None => {
+            let root = current_dir()?;
+            comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
+            (root, head.map(String::from))
+        }
     };
     let computed = summarize_cached(&root, head.as_deref(), base, &super::code::cache_db())?.0;
     let written = computed.default_base && store(view, &computed.summary).await?;
@@ -606,10 +610,8 @@ impl<S: Store> Module<S> for Diff {
                 }
             }
             for (category, id) in records.iter().filter(|(c, _)| c == COMPARISON) {
-                let Some(st) = present(view.state(category, id).await?) else {
-                    continue;
-                };
-                if diff_read::comparison_unreadable(id, st.text("body").as_deref()) {
+                let body = diff_read::earliest_body(view, id).await?;
+                if body.is_some() && diff_read::comparison_unreadable(id, body.as_deref()) {
                     problems.push(Problem {
                         record: RecordId {
                             module: view.module().into(),

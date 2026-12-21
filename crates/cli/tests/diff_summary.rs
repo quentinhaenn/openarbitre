@@ -1112,3 +1112,24 @@ fn a_promisor_clone_is_refused_by_summary_before_any_read() {
         (1, "partial_clone_unsupported".into())
     );
 }
+
+#[test]
+fn summarize_without_pr_is_refused_on_a_promisor_clone() {
+    let (r, _) = g1("s-nopr-promisor", true);
+    put(&r.dir, MONEY, STD);
+    commit(&r.dir);
+    git(&r.dir, &["config", "remote.origin.promisor", "true"]);
+    assert_eq!(
+        fails(&r.summarize(&[])),
+        (1, "partial_clone_unsupported".into())
+    );
+}
+
+#[test]
+fn summarize_without_pr_is_refused_when_info_attributes_exist() {
+    let (r, _) = g1("s-nopr-attrs", true);
+    put(&r.dir, MONEY, STD);
+    commit(&r.dir);
+    std::fs::write(r.dir.join(".git/info/attributes"), "* -diff\n").unwrap();
+    assert_eq!(fails(&r.summarize(&[])), (1, "unsafe_attributes".into()));
+}

@@ -1,6 +1,6 @@
 //! ST-206 T-17: the comparison store (RG-ST206-27, 51): write if absent, checked after, never overwritten.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use anvil_core::{
     ActionError, ApplyError, Author, Category, Change, DeviceId, LocalChange, Module, ModuleStore,
@@ -123,6 +123,9 @@ struct Racy<'a> {
     intruder: Cell<Option<Vec<LocalChange>>>,
     /// The intruder lands before our write (our stamp is the later one) instead of after it.
     before: bool,
+    /// What `stored_comparison` returned at each later write: the restore window (body encoded).
+    window: RefCell<Vec<Option<String>>>,
+    landed: Cell<bool>,
 }
 
 impl Store for Racy<'_> {
@@ -137,15 +140,25 @@ impl Store for Racy<'_> {
         pt: u64,
         changes: &[LocalChange],
     ) -> Result<Vec<Write>, ApplyError> {
+        if self.landed.get() {
+            let clock = SimClock::new(9_000);
+            let v = view(self.inner, &clock);
+            let seen = stored_comparison(&v, &changes[0].record.id).await;
+            self.window
+                .borrow_mut()
+                .push(seen.unwrap().map(|c| encode(&c)));
+        }
         if self.before
             && let Some(other) = self.intruder.take()
         {
+            self.landed.set(true);
             for ch in other {
                 self.inner.apply_local(pt, &[ch]).await?;
             }
         }
         let done = self.inner.apply_local(pt, changes).await?;
         if let Some(other) = self.intruder.take() {
+            self.landed.set(true);
             for ch in other {
                 self.inner.apply_local(pt + 1, &[ch]).await?;
             }
@@ -196,6 +209,8 @@ fn a_concurrent_writer_between_our_write_and_the_check_is_detected() {
         inner: &s,
         intruder: Cell::new(Some(vec![intruder])),
         before: false,
+        window: RefCell::default(),
+        landed: Cell::new(false),
     };
     let err = block_on(store_comparison(&view(&racy, &c), &cmp))
         .unwrap()
@@ -307,6 +322,8 @@ fn a_writer_between_our_read_and_our_write_is_never_overwritten() {
         inner: &s,
         intruder: Cell::new(Some(vec![intruder])),
         before: true,
+        window: RefCell::default(),
+        landed: Cell::new(false),
     };
     let err = block_on(store_comparison(&view(&racy, &c), &cmp))
         .unwrap()
@@ -333,6 +350,8 @@ fn three_writers_converge_on_the_earliest_body() {
         inner: &s,
         intruder: Cell::new(Some(vec![other(b"first"), other(b"second")])),
         before: true,
+        window: RefCell::default(),
+        landed: Cell::new(false),
     };
     // ours is the third and latest write: the record must read as the first body afterwards.
     let err = block_on(store_comparison(&view(&racy, &c), &cmp))
@@ -340,4 +359,59 @@ fn three_writers_converge_on_the_earliest_body() {
         .unwrap_err();
     assert!(conflict(&err), "{err:?}");
     assert_eq!(body_of(&s, &cmp.key).as_deref(), Some("first"));
+}
+
+/// Same key, same analyzers, a different body: a valid comparison of the key that is not ours.
+fn intruder_of(cmp: &Comparison) -> Comparison {
+    let mut other = cmp.clone();
+    other.analyzers[0].limits = vec![anvil_diff::model::Limit {
+        code: "evidence_dropped".into(),
+        text: "o-1: identifier_absent".into(),
+    }];
+    other
+}
+
+#[test]
+fn a_read_during_the_restore_window_never_returns_the_intruder() {
+    let (s, c) = open("window");
+    let cmp = comparison(H1);
+    let other = intruder_of(&cmp);
+    assert_ne!(encode(&other), encode(&cmp));
+    let intruder = LocalChange {
+        record: RecordId {
+            module: "diff".into(),
+            category: COMPARISON.into(),
+            id: cmp.key.clone(),
+        },
+        change: Change::field("body", encode(&other).as_bytes()),
+        author: Author::UiUser,
+    };
+    let racy = Racy {
+        inner: &s,
+        intruder: Cell::new(Some(vec![intruder])),
+        before: false,
+        window: RefCell::default(),
+        landed: Cell::new(false),
+    };
+    let err = block_on(store_comparison(&view(&racy, &c), &cmp))
+        .unwrap()
+        .unwrap_err();
+    assert!(conflict(&err), "{err:?}");
+    // the restore wrote once: the read just before it saw the earliest body, not the intruder's.
+    assert_eq!(*racy.window.borrow(), vec![Some(encode(&cmp))]);
+}
+
+#[test]
+fn an_interrupted_race_never_serves_the_intruder_body() {
+    let (s, c) = open("interrupted");
+    let cmp = comparison(H1);
+    let other = intruder_of(&cmp);
+    let v = view(&s, &c);
+    write_raw(&v, &cmp.key, &encode(&cmp));
+    write_raw(&v, &cmp.key, &encode(&other));
+    // killed before any restore: the intruder's body is the current one ...
+    assert_eq!(body_of(&s, &cmp.key), Some(encode(&other)));
+    // ... and is still never served; the earliest body is.
+    let served = block_on(stored_comparison(&v, &cmp.key)).unwrap().unwrap();
+    assert_eq!(served.map(|c| encode(&c)), Some(encode(&cmp)));
 }
