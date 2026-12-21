@@ -1,49 +1,134 @@
 {
-  "key": "47a649f8a2d5ea6d7b68a06e93d394075327f859113c18015c1e578e848e7f58",
+  "key": "3116520c42b630ec8a0e075739200e0736c9baa3f0ddff25208b0612e6fb461e",
+  "analyzers": [
+    {
+      "limits": [],
+      "name": "files",
+      "status": "ok",
+      "version": "1"
+    },
+    {
+      "limits": [],
+      "name": "impact",
+      "status": "ok",
+      "version": "1"
+    },
+    {
+      "limits": [],
+      "name": "laws",
+      "status": "ok",
+      "version": "1"
+    },
+    {
+      "limits": [],
+      "name": "rules",
+      "status": "ok",
+      "version": "1"
+    },
+    {
+      "limits": [],
+      "name": "structural",
+      "status": "ok",
+      "version": "1"
+    },
+    {
+      "limits": [],
+      "name": "tests",
+      "status": "ok",
+      "version": "1"
+    }
+  ],
   "base": {
     "requested_oid": "b41400e5d9cf641ea953fbb70ed96ce2256d8e8e",
     "resolved": "b41400e5d9cf641ea953fbb70ed96ce2256d8e8e"
   },
-  "head": "5a0f562664ab48eaa42ed85563980a26547154df",
-  "segmentation": "canon-2",
-  "analyzers": [],
   "blocks": [
     {
-      "occurrence": "src/share.rs#1",
       "content": "7fc162072e70ee6e004c47b3024138d8a7296b69b521a82576274fd3c47fe18e",
-      "path": "src/share.rs",
-      "old": {
-        "end": 43,
-        "start": 42
-      },
+      "fragments": [
+        {
+          "id": "src/share.rs#1:old:42",
+          "line": 42,
+          "side": "old",
+          "symbol": "src/share.rs::can_share"
+        },
+        {
+          "id": "src/share.rs#1:old:43",
+          "line": 43,
+          "side": "old",
+          "symbol": "src/share.rs::can_share"
+        },
+        {
+          "id": "src/share.rs#1:new:42",
+          "line": 42,
+          "side": "new",
+          "symbol": "src/share.rs::can_share"
+        },
+        {
+          "id": "src/share.rs#1:new:43",
+          "line": 43,
+          "side": "new",
+          "symbol": "src/share.rs::can_share"
+        }
+      ],
       "new": {
         "end": 43,
         "start": 42
       },
-      "symbols": {},
-      "fragments": [
-        {
-          "id": "src/share.rs#1:old:42",
-          "side": "old",
-          "line": 42
-        },
-        {
-          "id": "src/share.rs#1:old:43",
-          "side": "old",
-          "line": 43
-        },
-        {
-          "id": "src/share.rs#1:new:42",
-          "side": "new",
-          "line": 42
-        },
-        {
-          "id": "src/share.rs#1:new:43",
-          "side": "new",
-          "line": 43
-        }
-      ]
+      "occurrence": "src/share.rs#1",
+      "old": {
+        "end": 43,
+        "start": 42
+      },
+      "path": "src/share.rs",
+      "symbols": {
+        "new": "src/share.rs::can_share",
+        "old": "src/share.rs::can_share"
+      }
     }
   ],
-  "observations": []
+  "head": "5a0f562664ab48eaa42ed85563980a26547154df",
+  "observations": [
+    {
+      "analyzer": "impact",
+      "evidence": [
+        {
+          "claim": "src/share.rs::may_share",
+          "kind": "context",
+          "path": "src/share.rs",
+          "range": {
+            "end": 53,
+            "start": 50
+          },
+          "ref": {
+            "id": "src/share.rs",
+            "revision": "5a0f562664ab48eaa42ed85563980a26547154df",
+            "type": "git_blob"
+          },
+          "role": "context",
+          "side": "new",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            },
+            {
+              "kind": "observed",
+              "scope": "code graph callers"
+            }
+          ]
+        }
+      ],
+      "fragments": [
+        "src/share.rs#1:old:42",
+        "src/share.rs#1:old:43",
+        "src/share.rs#1:new:42",
+        "src/share.rs#1:new:43"
+      ],
+      "id": "o-callers-src/share.rs::can_share",
+      "kind": "callers",
+      "text": "src/share.rs::can_share changed: 1 untouched callers"
+    }
+  ],
+  "segmentation": "canon-2"
 }

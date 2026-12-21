@@ -18,16 +18,35 @@ const HEAD: &str = "#[test]\nfn a() {\n    assert_eq!(1, 1);\n    assert!(true);
 #[test]
 fn st206_a_removed_test_and_a_lowered_assertion_count_are_observed() {
     let d = repo("tests");
-    let base = commit(&d, &[("src/t.rs", b(BASE)), ("src/t.py", b("def test_x(): assert 1\n"))]);
+    let base = commit(
+        &d,
+        &[
+            ("src/t.rs", b(BASE)),
+            ("src/t.py", b("def test_x(): assert 1\n")),
+        ],
+    );
     let head = commit(&d, &[("src/t.rs", b(HEAD)), ("src/t.py", b(""))]);
     let c = compare(&d, &base, &head, &[&Tests]);
     // `dbg` is 2 asserts on both sides (`debug_assert!` is not `assert!`); `same` is untouched; `.py` is not looked at.
-    assert_eq!(ids(&c), ["o-assertions-lowered-src/t.rs::a", "o-test-removed-src/t.rs::gone"]);
+    assert_eq!(
+        ids(&c),
+        [
+            "o-assertions-lowered-src/t.rs::a",
+            "o-test-removed-src/t.rs::gone"
+        ]
+    );
 
     let low = obs(&c, "o-assertions-lowered-src/t.rs::a");
-    assert_eq!((low.analyzer.as_str(), low.kind.as_str()), ("tests", "assertions-lowered"));
+    assert_eq!(
+        (low.analyzer.as_str(), low.kind.as_str()),
+        ("tests", "assertions-lowered")
+    );
     assert!(low.text.contains("assertions 3 -> 2"), "{}", low.text);
-    assert!(low.fragments.contains(&"src/t.rs#1:old:4".to_string()), "{:?}", low.fragments);
+    assert!(
+        low.fragments.contains(&"src/t.rs#1:old:4".to_string()),
+        "{:?}",
+        low.fragments
+    );
     for f in &low.fragments {
         let (_, side, line) = parse_fragment_id(f).unwrap();
         let span = if side == Side::Old { 2..=6 } else { 2..=5 };
@@ -39,17 +58,28 @@ fn st206_a_removed_test_and_a_lowered_assertion_count_are_observed() {
     assert!(!gone.fragments.is_empty());
     for f in &gone.fragments {
         let (_, side, line) = parse_fragment_id(f).unwrap();
-        assert!(side == Side::Old && (8..=11).contains(&line), "{f} is outside `gone`");
+        assert!(
+            side == Side::Old && (8..=11).contains(&line),
+            "{f} is outside `gone`"
+        );
     }
 }
 
 #[test]
 fn st206_a_test_added_or_kept_with_more_assertions_gives_nothing() {
     let d = repo("tests-neutral");
-    let base = commit(&d, &[("src/t.rs", b("#[test]\nfn a() {\n    assert!(true);\n}\n"))]);
+    let base = commit(
+        &d,
+        &[("src/t.rs", b("#[test]\nfn a() {\n    assert!(true);\n}\n"))],
+    );
     let head = commit(
         &d,
-        &[("src/t.rs", b("#[test]\nfn a() {\n    assert!(true);\n    assert!(1 < 2);\n}\n\n#[test]\nfn new() {}\n"))],
+        &[(
+            "src/t.rs",
+            b(
+                "#[test]\nfn a() {\n    assert!(true);\n    assert!(1 < 2);\n}\n\n#[test]\nfn new() {}\n",
+            ),
+        )],
     );
     let c = compare(&d, &base, &head, &[&Tests]);
     assert_eq!(ids(&c), Vec::<&str>::new());
@@ -58,12 +88,19 @@ fn st206_a_test_added_or_kept_with_more_assertions_gives_nothing() {
 const MANIFEST: &str = "[package]\nname = \"demo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n";
 
 fn project(core_cmp: &str, touched_extra: &str) -> Vec<(&'static str, Option<Vec<u8>>)> {
-    let core = format!("pub fn can_share(x: u32) -> bool {{\n    x > {core_cmp}\n}}\n\npub fn other() -> u32 {{\n    7\n}}\n");
+    let core = format!(
+        "pub fn can_share(x: u32) -> bool {{\n    x > {core_cmp}\n}}\n\npub fn other() -> u32 {{\n    7\n}}\n"
+    );
     let user = "use crate::core::can_share;\n\npub fn may(x: u32) -> bool {\n    can_share(x)\n}\n\n#[test]\nfn may_works() {\n    assert!(may(2));\n}\n";
-    let touched = format!("use crate::core::can_share;\n\npub fn t() -> bool {{\n    can_share(1){touched_extra}\n}}\n");
+    let touched = format!(
+        "use crate::core::can_share;\n\npub fn t() -> bool {{\n    can_share(1){touched_extra}\n}}\n"
+    );
     vec![
         ("Cargo.toml", Some(MANIFEST.as_bytes().to_vec())),
-        ("src/lib.rs", Some(b"pub mod core;\npub mod touched;\npub mod user;\n".to_vec())),
+        (
+            "src/lib.rs",
+            Some(b"pub mod core;\npub mod touched;\npub mod user;\n".to_vec()),
+        ),
         ("src/core.rs", Some(core.into_bytes())),
         ("src/user.rs", Some(user.as_bytes().to_vec())),
         ("src/touched.rs", Some(touched.into_bytes())),
@@ -91,13 +128,29 @@ fn st206_impact_names_untouched_callers_and_tests_of_each_changed_symbol_only() 
         "no observation for `other` (unchanged) nor for `t` (changed, no caller)"
     );
     let callers = obs(&c, "o-callers-src/core.rs::can_share");
-    assert_eq!((callers.analyzer.as_str(), callers.kind.as_str()), ("impact", "callers"));
-    assert!(callers.fragments.iter().all(|f| f.starts_with("src/core.rs#")) && !callers.fragments.is_empty());
-    assert_eq!(callers.evidence.len(), 1, "src/touched.rs is changed by the PR, so only `may` is untouched");
+    assert_eq!(
+        (callers.analyzer.as_str(), callers.kind.as_str()),
+        ("impact", "callers")
+    );
+    assert!(
+        callers
+            .fragments
+            .iter()
+            .all(|f| f.starts_with("src/core.rs#"))
+            && !callers.fragments.is_empty()
+    );
+    assert_eq!(
+        callers.evidence.len(),
+        1,
+        "src/touched.rs is changed by the PR, so only `may` is untouched"
+    );
     let e = &callers.evidence[0];
     assert_eq!((e.kind.as_str(), e.role.as_str()), ("context", "context"));
     assert_eq!(e.path.as_deref(), Some("src/user.rs"));
-    assert_eq!((e.side, e.range), (Some(Side::New), Some(Range { start: 3, end: 5 })));
+    assert_eq!(
+        (e.side, e.range),
+        (Some(Side::New), Some(Range { start: 3, end: 5 }))
+    );
     assert_eq!(e.reference.revision, head);
     let kinds: Vec<&str> = e.support.iter().map(|q| q.kind.as_str()).collect();
     assert_eq!(kinds, ["resolved", "observed"]);
@@ -116,10 +169,16 @@ fn st206_impact_is_empty_when_no_rust_file_changed_or_a_symbol_has_no_dependents
     let d = repo("impact-none");
     let base = commit_owned(&d, &project("1", ""));
     let docs = commit(&d, &[("README.md", b("hi\n"))]);
-    assert_eq!(ids(&compare(&d, &base, &docs, &[&Impact])), Vec::<&str>::new());
+    assert_eq!(
+        ids(&compare(&d, &base, &docs, &[&Impact])),
+        Vec::<&str>::new()
+    );
     // only `other` changes: nothing calls it
     let mut p = project("1", "");
-    p[2].1 = Some(b"pub fn can_share(x: u32) -> bool {\n    x > 1\n}\n\npub fn other() -> u32 {\n    8\n}\n".to_vec());
+    p[2].1 = Some(
+        b"pub fn can_share(x: u32) -> bool {\n    x > 1\n}\n\npub fn other() -> u32 {\n    8\n}\n"
+            .to_vec(),
+    );
     let head = commit_owned(&d, &p);
     let c = compare(&d, &base, &head, &[&Impact]);
     assert_eq!(ids(&c), Vec::<&str>::new());

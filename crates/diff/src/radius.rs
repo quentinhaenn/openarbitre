@@ -43,13 +43,30 @@ fn index(
     (texts, files)
 }
 
+/// Head and base projects with the ids of the symbols whose span text changed in a touched file.
+struct Core<'a> {
+    hp: Project,
+    bp: Project,
+    touched: BTreeSet<&'a str>,
+    changed_ids: Vec<String>,
+}
+
+impl Core<'_> {
+    /// The node of `id` when it sits in a file the change does not touch.
+    fn untouched(&self, id: &str) -> Option<(&str, &anvil_codegraph::SymbolNode)> {
+        self.hp
+            .node_of(id)
+            .filter(|(f, _)| !self.touched.contains(f))
+    }
+}
+
 /// `None` when the head has no readable Rust file.
-pub fn radius(
+fn core<'a>(
     head: &Snapshot,
     base: &Snapshot,
-    changed: &[String],
+    changed: &'a [String],
     indexer: &dyn Fn(&str) -> FileIndex,
-) -> Option<Radius> {
+) -> Option<Core<'a>> {
     let owned = crates_of(head);
     let crates: Vec<(&str, &str)> = owned
         .iter()
@@ -71,28 +88,46 @@ pub fn radius(
             .and_then(|t| t.get(span.start_byte..span.end_byte))
             .map(str::to_string)
     };
-    let ids = hp.ids();
-    let changed_ids: Vec<&str> = ids
-        .iter()
-        .filter_map(|id| {
-            let (file, node) = hp.node_of(id)?;
+    let changed_ids = hp
+        .ids()
+        .into_iter()
+        .filter(|id| {
+            let Some((file, node)) = hp.node_of(id) else {
+                return false;
+            };
             if !touched.contains(file) {
-                return None;
+                return false;
             }
             let now = text(&head_texts, file, &node.span);
             let before = bp
                 .node_of(id)
                 .and_then(|(f, n)| text(&base_texts, f, &n.span));
-            (now != before).then_some(id.as_str())
+            now != before
         })
         .collect();
-    let impact = hp.impact(&changed_ids);
-    let untouched = |id: &str| hp.node_of(id).filter(|(f, _)| !touched.contains(f));
+    Some(Core {
+        hp,
+        bp,
+        touched,
+        changed_ids,
+    })
+}
+
+/// `None` when the head has no readable Rust file.
+pub fn radius(
+    head: &Snapshot,
+    base: &Snapshot,
+    changed: &[String],
+    indexer: &dyn Fn(&str) -> FileIndex,
+) -> Option<Radius> {
+    let c = core(head, base, changed, indexer)?;
+    let ids: Vec<&str> = c.changed_ids.iter().map(String::as_str).collect();
+    let impact = c.hp.impact(&ids);
     let mut untouched_callers: Vec<Caller> = impact
         .symbols
         .iter()
         .filter_map(|id| {
-            let (file, node) = untouched(id)?;
+            let (file, node) = c.untouched(id)?;
             (!node.is_test).then(|| Caller {
                 symbol: id.clone(),
                 file: file.to_string(),
@@ -103,7 +138,7 @@ pub fn radius(
     let mut tests: Vec<String> = impact
         .tests
         .into_iter()
-        .filter(|id| untouched(id).is_some())
+        .filter(|id| c.untouched(id).is_some())
         .collect();
     tests.sort();
     Some(Radius {
@@ -136,7 +171,49 @@ pub fn per_symbol(
     head: &Snapshot,
     base: &Snapshot,
     changed: &[String],
-    _indexer: &dyn Fn(&str) -> FileIndex,
+    indexer: &dyn Fn(&str) -> FileIndex,
 ) -> Vec<SymbolImpact> {
-    unimplemented!("ST-206 T-12 {} {} {}", head.paths.len(), base.paths.len(), changed.len());
+    let Some(c) = core(head, base, changed, indexer) else {
+        return Vec::new();
+    };
+    let site = |p: &Project, id: &str| {
+        p.node_of(id).map(|(f, n)| Site {
+            symbol: n.symbol_id.clone(),
+            file: f.to_string(),
+            start_line: n.span.start_line,
+            end_line: n.span.end_line,
+        })
+    };
+    // A caller is untouched when its own text is unchanged, even in a touched file (RG-35).
+    let unchanged = |id: &str| {
+        let node = c.hp.node_of(id).map(|(_, n)| n);
+        node.filter(|_| !c.changed_ids.iter().any(|x| x == id))
+    };
+    c.changed_ids
+        .iter()
+        .filter_map(|id| {
+            let impact = c.hp.impact(&[id.as_str()]);
+            let mut callers: Vec<Site> = impact
+                .symbols
+                .iter()
+                .filter(|s| unchanged(s).is_some_and(|n| !n.is_test))
+                .filter_map(|s| site(&c.hp, s))
+                .collect();
+            let mut tests: Vec<Site> = impact
+                .tests
+                .iter()
+                .filter(|s| unchanged(s).is_some())
+                .filter_map(|s| site(&c.hp, s))
+                .collect();
+            let key = |s: &Site| (s.file.clone(), s.start_line, s.symbol.clone());
+            callers.sort_by_key(key);
+            tests.sort_by_key(key);
+            Some(SymbolImpact {
+                site: site(&c.hp, id)?,
+                base_lines: site(&c.bp, id).map(|s| (s.start_line, s.end_line)),
+                callers,
+                tests,
+            })
+        })
+        .collect()
 }

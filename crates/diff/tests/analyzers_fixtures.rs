@@ -2,10 +2,10 @@
 //! `ANVIL_REGEN_FIXTURES=1` rewrites the two files instead of checking them (review the diff).
 
 mod analyzers_support;
-mod eval_support;
-mod f476_support;
 #[path = "../../agents/tests/common/atlas.rs"]
 mod atlas;
+mod eval_support;
+mod f476_support;
 
 use std::path::PathBuf;
 
@@ -16,7 +16,9 @@ use anvil_diff::comparison::{Analyzer, Outcome, build_with, encode as encode_com
 use anvil_diff::model::Comparison;
 
 fn fixture(name: &str) -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/report").join(name)
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/report")
+        .join(name)
 }
 
 fn run(root: &std::path::Path, base: &str, head: &str) -> Comparison {
@@ -36,7 +38,11 @@ fn check(name: &str, c: &Comparison) {
         return;
     }
     let want = decode(&std::fs::read_to_string(&path).unwrap()).unwrap();
-    assert_eq!(encode(&c.to_value()), encode(&want), "{name} differs from the engine output");
+    assert_eq!(
+        encode(&c.to_value()),
+        encode(&want),
+        "{name} differs from the engine output"
+    );
 }
 
 /// Two-space indented JSON of a canonical string (readable diffs for the fixture files).
@@ -54,7 +60,10 @@ fn write(v: &anvil_core::Value, depth: usize, out: &mut String) {
     match v {
         Object(m) if !m.is_empty() => {
             out.push_str("{\n");
-            for (i, (k, x)) in m.iter().enumerate() {
+            // `key` first, at line 2: the `.gitleaksignore` fingerprints are line-based.
+            let first = m.iter().filter(|(k, _)| *k == "key" && depth == 0);
+            let rest = m.iter().filter(|(k, _)| !(*k == "key" && depth == 0));
+            for (i, (k, x)) in first.chain(rest).enumerate() {
                 out.push_str(&format!("{}{}: ", pad(depth + 1), encode(&Str(k.clone()))));
                 write(x, depth + 1, out);
                 out.push_str(if i + 1 < m.len() { ",\n" } else { "\n" });

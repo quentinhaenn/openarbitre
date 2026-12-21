@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "key": "ea020422fbd8bd8cfab6b984d8c4675a89f2e8a48313528ee8ed222fcbf94d68",
+  "key": "2a4212ff17cf9e65dedc88f276f619380e506fed008b61487fc1b352de9f0e90",
   "repo": "example/atlas",
   "pr": 33,
   "base": {
@@ -11,8 +11,33 @@
   "head": "5a0f562664ab48eaa42ed85563980a26547154df",
   "segmentation": "canon-2",
   "contract": 1,
-  "analyzers": [],
-  "comparison": "47a649f8a2d5ea6d7b68a06e93d394075327f859113c18015c1e578e848e7f58",
+  "analyzers": [
+    {
+      "name": "files",
+      "version": "1"
+    },
+    {
+      "name": "impact",
+      "version": "1"
+    },
+    {
+      "name": "laws",
+      "version": "1"
+    },
+    {
+      "name": "rules",
+      "version": "1"
+    },
+    {
+      "name": "structural",
+      "version": "1"
+    },
+    {
+      "name": "tests",
+      "version": "1"
+    }
+  ],
+  "comparison": "3116520c42b630ec8a0e075739200e0736c9baa3f0ddff25208b0612e6fb461e",
   "context_revision": "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c",
   "profile": "deterministic",
   "status": "complete",
@@ -38,7 +63,9 @@
       "mechanical": 0
     }
   },
-  "unaddressed": [],
+  "unaddressed": [
+    "o-callers-src/share.rs::can_share"
+  ],
   "withdrawn": [],
   "limits": [
     {

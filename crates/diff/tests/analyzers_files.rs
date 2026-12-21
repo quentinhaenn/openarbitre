@@ -6,8 +6,8 @@ mod eval_support;
 use std::fs;
 
 use analyzers_support::{commit, compare, fragment_ids, git, ids, obs, repo};
-use anvil_diff::analyzers::files::Files;
 use anvil_diff::analyzers::dedupe_ids;
+use anvil_diff::analyzers::files::Files;
 use anvil_diff::checkout::{MAX_READ, modes_at, read_tree_capped};
 use anvil_diff::facts::FileProblem;
 use anvil_diff::model::Observation;
@@ -20,6 +20,12 @@ fn nested_repo(d: &std::path::Path, name: &str) {
     commit(&n, &[("f", Some(b"f\n"))]);
 }
 
+/// On-disk exec bit: `git add -A` in `commit` would undo an index-only chmod.
+fn chmod_x(d: &std::path::Path, f: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(d.join(f), fs::Permissions::from_mode(0o755)).unwrap();
+}
+
 fn b(x: &'static str) -> Option<&'static [u8]> {
     Some(x.as_bytes())
 }
@@ -27,7 +33,9 @@ fn b(x: &'static str) -> Option<&'static [u8]> {
 #[test]
 fn st206_files_emits_one_observation_per_applicable_kind_and_none_for_a_plain_file() {
     let d = repo("files");
-    let big: String = (0..30).map(|i| format!("line {i} of the renamed file\n")).collect();
+    let big: String = (0..30)
+        .map(|i| format!("line {i} of the renamed file\n"))
+        .collect();
     let base = commit(
         &d,
         &[
@@ -43,7 +51,7 @@ fn st206_files_emits_one_observation_per_applicable_kind_and_none_for_a_plain_fi
         ],
     );
     git(&d, &["mv", "old.txt", "new.txt"]);
-    git(&d, &["update-index", "--chmod=+x", "exe.sh"]);
+    chmod_x(&d, "exe.sh");
     std::os::unix::fs::symlink("plain.txt", d.join("ln")).unwrap();
     nested_repo(&d, "sub");
     let head = commit(
@@ -81,7 +89,10 @@ fn st206_files_emits_one_observation_per_applicable_kind_and_none_for_a_plain_fi
         "plain.txt, Cargo.lock.bak and gen6.rs (marker on line 6) yield nothing"
     );
     let lock = obs(&c, "o-lockfile-Cargo.lock");
-    assert_eq!((lock.analyzer.as_str(), lock.kind.as_str()), ("files", "lockfile"));
+    assert_eq!(
+        (lock.analyzer.as_str(), lock.kind.as_str()),
+        ("files", "lockfile")
+    );
     assert_eq!(lock.fragments, fragment_ids(&c, "Cargo.lock"));
     assert!(!lock.fragments.is_empty() && !lock.text.is_empty());
     assert_eq!(c.analyzers[0].status, anvil_diff::model::Status::Ok);
@@ -111,11 +122,22 @@ fn st206_the_capped_tree_reads_one_mebibyte_and_marks_one_byte_more_unreadable()
     let d = repo("cap");
     let exact = vec![b'a'; MAX_READ as usize];
     let over = vec![b'b'; MAX_READ as usize + 1];
-    let sha = commit(&d, &[("exact.txt", Some(&exact)), ("over.txt", Some(&over)), ("ok.txt", b("fine\n"))]);
+    let sha = commit(
+        &d,
+        &[
+            ("exact.txt", Some(&exact)),
+            ("over.txt", Some(&over)),
+            ("ok.txt", b("fine\n")),
+        ],
+    );
     let t = read_tree_capped(&d, &sha).unwrap();
     assert_eq!(t.read("exact.txt").unwrap().len(), MAX_READ as usize);
     assert_eq!(t.read("over.txt"), Err(FileProblem::CannotRead));
-    assert_eq!(t.read("ok.txt").unwrap(), "fine\n", "the run goes on after an oversized blob");
+    assert_eq!(
+        t.read("ok.txt").unwrap(),
+        "fine\n",
+        "the run goes on after an oversized blob"
+    );
     assert!(t.paths.contains(&"over.txt".to_string()));
 }
 
@@ -123,8 +145,11 @@ fn st206_the_capped_tree_reads_one_mebibyte_and_marks_one_byte_more_unreadable()
 fn st206_modes_at_reports_the_mode_of_each_existing_path_literally() {
     let d = repo("modes");
     fs::write(d.join(":x"), "x\n").unwrap();
-    commit(&d, &[("a.txt", b("a\n")), ("run.sh", b("r\n")), (":x", b("x\n"))]);
-    git(&d, &["update-index", "--chmod=+x", "run.sh"]);
+    commit(
+        &d,
+        &[("a.txt", b("a\n")), ("run.sh", b("r\n")), (":x", b("x\n"))],
+    );
+    chmod_x(&d, "run.sh");
     std::os::unix::fs::symlink("a.txt", d.join("ln")).unwrap();
     nested_repo(&d, "sub");
     let head = commit(&d, &[]);
@@ -136,7 +161,13 @@ fn st206_modes_at_reports_the_mode_of_each_existing_path_literally() {
     let got: Vec<(&str, &str)> = m.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
     assert_eq!(
         got,
-        [(":x", "100644"), ("a.txt", "100644"), ("ln", "120000"), ("run.sh", "100755"), ("sub", "160000")],
+        [
+            (":x", "100644"),
+            ("a.txt", "100644"),
+            ("ln", "120000"),
+            ("run.sh", "100755"),
+            ("sub", "160000")
+        ],
         "`*.txt` is a name, not a glob; `absent` is left out"
     );
 }

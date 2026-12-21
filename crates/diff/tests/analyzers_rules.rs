@@ -26,7 +26,12 @@ fn b(x: &str) -> Option<&[u8]> {
 }
 
 /// Base: a code file citing the rule on line 3, the spec; head: `after` replaces the code file.
-fn scenario(tag: &str, spec: Option<&str>, before: &str, after: &str) -> (std::path::PathBuf, String, String) {
+fn scenario(
+    tag: &str,
+    spec: Option<&str>,
+    before: &str,
+    after: &str,
+) -> (std::path::PathBuf, String, String) {
     let d = repo(tag);
     let mut files = vec![("src/c.rs", b(before))];
     if let Some(s) = spec {
@@ -46,7 +51,10 @@ fn st206_a_removed_rule_id_still_in_the_spec_is_observed_with_the_spec_range() {
     let c = compare(&d, &base, &head, &[&Rules]);
     assert_eq!(ids(&c), ["o-rule-removed-RG-ST04-5.2"]);
     let o = obs(&c, "o-rule-removed-RG-ST04-5.2");
-    assert_eq!((o.analyzer.as_str(), o.kind.as_str()), ("rules", "rule-removed"));
+    assert_eq!(
+        (o.analyzer.as_str(), o.kind.as_str()),
+        ("rules", "rule-removed")
+    );
     assert_eq!(o.fragments, ["src/c.rs#1:old:3"]);
     assert!(o.text.contains("RG-ST04-5.2") && o.text.contains("src/c.rs"));
     let e = &o.evidence[..];
@@ -55,8 +63,15 @@ fn st206_a_removed_rule_id_still_in_the_spec_is_observed_with_the_spec_range() {
     assert_eq!((e.kind.as_str(), e.role.as_str()), ("spec", "contradicts"));
     assert_eq!(e.path.as_deref(), Some(".ctdd/stories/ST-04/02_specs.md"));
     assert_eq!(e.side, Some(Side::New));
-    assert_eq!(e.range, Some(Range { start: 3, end: 9 }), "heading line 3 to the first `5. ` item, line 9");
-    assert_eq!((e.reference.ty.as_str(), e.reference.id.as_str()), ("git_blob", ".ctdd/stories/ST-04/02_specs.md"));
+    assert_eq!(
+        e.range,
+        Some(Range { start: 3, end: 9 }),
+        "heading line 3 to the first `5. ` item, line 9"
+    );
+    assert_eq!(
+        (e.reference.ty.as_str(), e.reference.id.as_str()),
+        ("git_blob", ".ctdd/stories/ST-04/02_specs.md")
+    );
     assert_eq!(e.reference.revision, head);
     let kinds: Vec<&str> = e.support.iter().map(|q| q.kind.as_str()).collect();
     assert_eq!(kinds, ["resolved", "observed"]);
@@ -78,7 +93,11 @@ fn st206_without_an_item_the_range_is_the_heading_only() {
     let (d, base, head) = scenario("noitem", Some(SPEC), before, "fn a() {}\n");
     let c = compare(&d, &base, &head, &[&Rules]);
     let o = obs(&c, "o-rule-removed-RG-ST04-5.2");
-    assert_eq!(o.fragments, ["src/c.rs#1:old:1"], "one fragment, however many times the id is on the line");
+    assert_eq!(
+        o.fragments,
+        ["src/c.rs#1:old:1"],
+        "one fragment, however many times the id is on the line"
+    );
     assert_eq!(o.evidence[0].range, Some(Range { start: 3, end: 3 }));
 }
 
@@ -94,7 +113,11 @@ fn st206_no_spec_no_heading_or_no_item_keeps_the_observation_with_a_limit() {
         let c = compare(&d, &base, &head, &[&Rules]);
         let o = obs(&c, "o-rule-removed-RG-ST04-5.2");
         assert!(o.evidence.is_empty(), "{tag}");
-        let codes: Vec<&str> = c.analyzers[0].limits.iter().map(|l| l.code.as_str()).collect();
+        let codes: Vec<&str> = c.analyzers[0]
+            .limits
+            .iter()
+            .map(|l| l.code.as_str())
+            .collect();
         assert_eq!(codes, ["rule_not_in_spec"], "{tag}");
     }
 }
@@ -130,8 +153,14 @@ fn st206_ids_are_matched_whole_and_the_same_rule_in_two_files_is_numbered() {
             "o-rule-removed-RG-ST04-5.22",
         ]
     );
-    assert_eq!(obs(&c, "o-rule-removed-RG-ST04-5.2").fragments, ["a.rs#1:old:1"]);
-    assert_eq!(obs(&c, "o-rule-removed-RG-ST04-5.2#2").fragments, ["z.rs#1:old:1"]);
+    assert_eq!(
+        obs(&c, "o-rule-removed-RG-ST04-5.2").fragments,
+        ["a.rs#1:old:1"]
+    );
+    assert_eq!(
+        obs(&c, "o-rule-removed-RG-ST04-5.2#2").fragments,
+        ["z.rs#1:old:1"]
+    );
 }
 
 #[test]

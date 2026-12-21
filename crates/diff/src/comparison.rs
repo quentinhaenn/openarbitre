@@ -39,7 +39,11 @@ pub struct Context<'a> {
 impl Context<'_> {
     /// Commit read on `side`.
     pub fn rev(&self, side: Side) -> &str {
-        if side == Side::Old { self.base } else { self.head }
+        if side == Side::Old {
+            self.base
+        } else {
+            self.head
+        }
     }
 
     /// UTF-8 text of `path` on `side`; `None` when absent, not a regular file, over `MAX_READ` or not text.
@@ -127,7 +131,9 @@ pub fn build(
     head_oid: &str,
     analyzers: &[&dyn Analyzer],
 ) -> Result<Outcome, SegError> {
-    build_with(root, base_oid, head_oid, analyzers, &|_| FileIndex::default())
+    build_with(root, base_oid, head_oid, analyzers, &|_| {
+        FileIndex::default()
+    })
 }
 
 /// `build` on an injected per-file indexer (the code-graph analyzers read it).
@@ -171,12 +177,13 @@ pub fn build_with(
         Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
         Err(e) => return Err(e),
     };
-    let blocks = match segment(&diff) {
+    let mut blocks = match segment(&diff) {
         Ok(b) => b,
         Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
         Err(SegError::TooManyFragments) => return Ok(unavailable("too_many_fragments")),
         Err(e) => return Err(e),
     };
+    crate::analyzers::symbols::annotate(root, &resolved, head_oid, &mut blocks, index);
     let mut sorted: Vec<&dyn Analyzer> = analyzers.to_vec();
     sorted.sort_by_key(|a| a.name());
     let mut runs = Vec::new();
