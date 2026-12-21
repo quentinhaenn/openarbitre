@@ -485,7 +485,10 @@
       "mechanical": 0
     }
   },
-  "unaddressed": [],
+  "unaddressed": [
+    "o-rule-removed-RG-ST04-5.2#2",
+    "o-test-removed-crates/cli/tests/conformance.rs::subsets_all_up_to_six_then_pairs"
+  ],
   "withdrawn": [],
   "limits": [
     {

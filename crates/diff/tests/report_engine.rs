@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anvil_diff::comparison::{
-    Analyzer, MAX_COMPARISON_BYTES, Outcome, Versions, build, encode, key, size_reason,
+    Analyzer, Context, MAX_COMPARISON_BYTES, Outcome, Output, Versions, build, encode, key,
+    size_reason,
 };
-use anvil_diff::model::{Block, Observation, Status, Unreadable};
+use anvil_diff::model::{Status, Unreadable};
 use sha2::{Digest, Sha256};
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -71,12 +72,12 @@ impl Analyzer for Stub {
     fn version(&self) -> &'static str {
         "1"
     }
-    fn run(&self, _: &[Block]) -> Result<Vec<Observation>, String> {
+    fn run(&self, _: &Context) -> Result<Output, String> {
         self.runs.set(self.runs.get() + 1);
         if self.fail {
             Err("boom".into())
         } else {
-            Ok(vec![])
+            Ok(Output::default())
         }
     }
 }
@@ -199,8 +200,8 @@ impl Analyzer for Ver {
     fn version(&self) -> &'static str {
         self.1
     }
-    fn run(&self, _: &[Block]) -> Result<Vec<Observation>, String> {
-        Ok(vec![])
+    fn run(&self, _: &Context) -> Result<Output, String> {
+        Ok(Output::default())
     }
 }
 

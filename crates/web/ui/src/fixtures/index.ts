@@ -22,7 +22,7 @@ export const FIXTURES: Fixture[] = [
   fx('f476', 'ex1-enriched-complete', 'Enriched, complete', ex1, cmp476, w476),
   fx('f476-det', 'ex2-deterministic-complete', 'Deterministic, complete', ex2, cmp476, w476),
   fx('f477', 'ex3-partial-offline', 'Partial, offline', ex3, cmp476, w476),
-  fx('atlas33', 'ex7-atlas33-deterministic', 'Deterministic, no analyzer yet', ex7, atlasCmp),
+  fx('atlas33', 'ex7-atlas33-deterministic', 'Deterministic, no decision', ex7, atlasCmp),
   fx('x6', 'ex6-two-decisions-one-block', 'Synthetic: one block, two decisions', ex6, cmp6),
   fx('x5a', 'ex5a-stale', 'Synthetic: stale decision', ex5a),
   fx('x5b', 'ex5b-withdrawn', 'Synthetic: withdrawn, refusal owed', ex5b),

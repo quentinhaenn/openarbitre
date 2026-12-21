@@ -18,7 +18,7 @@
 |---|---|---|---|---|
 | 1 reads | 1 | T-2, T-18, T-3, T-4, T-5, T-6 | 6 | L |
 | 2 fixtures, types, segmentation, comparison | 2 | T-1, T-7, T-8, T-19, T-9, T-10 | 6 | XL |
-| 3a analyzers | 3 | T-11, T-12, T-16 | 3 | L |
+| 3a analyzers | 3 | T-11, T-12, T-20, T-16 | 4 | L |
 | 3b evidence, account, store, report | 4 | T-13, T-14, T-17, T-15 | 4 | L |
 
 ## Order and dependencies
@@ -27,7 +27,7 @@
 T-1 fixtures ──(draft branch, needs #499)──────────────────────────────┐
 PR 1 : T-2 → T-18 → T-3 → T-4 → T-5 → T-6        (needs P-11 if before K0; neither #499 nor #500)
 PR 2 : T-7 → T-8 → T-19 → T-9 → T-10        (needs #499 + #500 with the AMENDED CANON (`canon-2`) on main, PR 1 merged)
-PR 3a: T-11 → T-12 → T-16                 (needs PR 2 merged)
+PR 3a: T-11 → T-12 → T-20 → T-16          (needs PR 2 merged)
 PR 3b: T-13 → T-14 → T-17 → T-15          (needs PR 3a merged)
 ```
 Within a PR, tasks run by **risk first**: hostile input and refusals, then determinism and caps, then plumbing. T-1 runs first overall, in parallel with PR 1 (same owner, sequential in one worktree: T-1 as soon as #499 is on `main`).
@@ -197,6 +197,12 @@ Needs PR 2 merged. Rules 5 (analyzer reads), 30 to 35. Nothing here publishes a 
 - **Reuse**: `radius::radius` internals, `extract` structural decisions, law kinds from `anvil_ctdd` (no execution).
 - **Wrong case**: report impact for a symbol of the other side (side test fails).
 - **Who / size**: S + C(Haiku). **L**.
+
+### T-20: symbols on fragments and blocks (RG-22; gap found at PR 3a, added by the PR 3a session)
+- **Rules**: 22. **Zone**: Std (`analyzers/symbols.rs`), Full (`comparison.rs`: one call in `build_with` between `segment` and the analyzers).
+- **Why**: PR 2 left `Fragment.symbol` and `Block.symbols` empty ("added by a later step", `segment` doc); the F-476 fixture carries them and `tests`/`impact` observations cite them (`<path>::<symbol_id>`).
+- **Work**: `annotate(root, base, head, &mut blocks, index)`: one index per side and `.rs` file (blob via `entry_at`/`read_at`, path = `old_path` on the old side); innermost span containing the line; block symbol only when one symbol contains the whole range; unreadable or unparsed file: none.
+- **Red tests**: `analyzers_misc.rs` (two symbols tests). **Size**: S.
 
 ### T-16: PR 3a contract, checks, close
 - **Files**: `docs/contract/ST-206.md` (PR 3a section: observation ids and kinds, analyzer names and versions, the version-bump rule, limit codes `rule_not_in_spec`), `state.json`.
