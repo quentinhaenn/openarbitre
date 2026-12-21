@@ -123,3 +123,27 @@ Q-A1 (outcome lookup): recommended "no", the story ships without it. Q-A2: answe
 13 findings: 2 blockers (I-1, I-2), 5 major (I-3..I-7), 6 minor (I-8..I-13).
 
 **Verdict: not ready to sign as written; ready after plan-text amendments.** I-1 and I-2 change where the code sits and add one wrapper in `store.tsx`; I-3..I-7 change literals, two rules and drop three hollow tests. None changes the pilot's decision (three outcomes, no replay, both paths), the size (M, about 6 sessions) or the zones of PR 1. Amend `02_specs.md`, `03_archi.md`, `04_plan.md`, then the pilot signs.
+
+## Disposition of the independent pass
+
+Each finding was checked against the code on `origin/main` before acceptance (fetched 2026-12-21). Result: **13 accepted, 0 rejected, 0 arbitrated** (three accepted with an adjustment, marked). Where applied: `02_specs.md` (rules tagged "Amended by I-n/P-n"), `03_archi.md`, `04_plan.md`, `zones.toml`, `state.json`, `01_story.md`.
+
+| I-n | Decision | Verified on origin/main | Where applied |
+|---|---|---|---|
+| I-1 | accept (adjusted: `actFlow` takes `act`'s confirm text and critical proof as an injected `before` step; `setting`/`decide`/`switchModule` are thin over `aloneFlow`/`windowFlow`) | `npm test` is `node --test src/`; no DOM, no React test library; no test imports `store.tsx` | RG-01, 05..07, 09, 10, 14, 15 amended; `03_archi.md` "flow functions"; T-1/T-2; RG-09 names the binding read as the one check of the wiring |
+| I-2 | accept | `App.tsx:266-271` awaits `t.run()` without `try`; `ensureWindow` returns `askTouch({run})` at `store.tsx:208` | new RG-16 (`guardPrompt`); outcome table column 1; RG-10 amended; `03_archi.md` "prompt wrapper" |
+| I-3 | accept | `sentence` (`card.ts:325-329`) prefixes `Refused: ` to every row | RG-02 (clause deleted), RG-04 (`NOT_CONFIRMED`, special case before the prefix) |
+| I-4 | accept | `Story.tsx:177` `x.message \|\| x.id`, `modules.ts:16` `r.message \|\| r.id`, `Laws.tsx:109,113` `x.message.split`, `agentPanel.ts:57` `r.message`; `Review.tsx` both branches go through `outcomeLine`; `prs.ts:162` | RG-03 (`message: NOT_CONFIRMED`), RG-12 amended; `Laws.tsx`, `Review.tsx` leave `zones.toml` and PR 2; `Story.tsx`, `modules.ts` stay unedited |
+| I-5 | accept | `validate` writes every item and continues on a refusal (`setup.ts:93-96`); `attempt` swallows every throw (`:82-88`); `validateIt` re-sends every ticked item (`SetupPanel.tsx:73`); `write` maps a throw to `null` (`:62`) | RG-11 rewritten (true sequences stop, `validate` continues, unknown item unticked, unknown `mark`); T-4 tests; wrong case (k) |
+| I-6 | accept (adjusted: "lost **or unreadable**", P-1) | `serve/mod.rs` worker threads; `routes.rs` replies after `gate::go`; no `AbortController` in `api.ts` | RG-04 words ("it may still be finishing"); Q-A2 closed (A answered yes) |
+| I-7 | accept (1)(2)(3) | RG-05 had no timer to test; RG-14 recorded an injected body; a call-site table test chooses its own sites | RG-05 (no clock, counting `send`, wrong case c), RG-14 (body built by the flow), T-4 (no call-site table test), RG-12 states the fail-safe reason |
+| I-8 | accept | `finish` rebuilds the `Say` (`store.tsx:182-186`); `SetupPanel.say`, `Knowledge.useSend`, `Agenda.run` build their own | RG-08 (`sayMs` keyed on `NOT_CONFIRMED_HEAD`, no `Say.unknown`); arbitration 4 |
+| I-9 | accept | `decide` has no `ensureWindow` (`store.tsx:288-299`); `onLost` skipped while `busy` (`:214-219`); no `budget` script in `package.json` | vocabulary, outcome table (2), the "why (2) claims only" paragraph; T-3 checks |
+| I-10 | accept | `act` carries `go`, the confirm text and the critical proof (`store.tsx:242-265`) | `01_story.md` stop 1 and size line; RG-10; T-3 reviewer brief |
+| I-11 | accept | `Agenda.tsx:320-330` catches every throw as `The server cannot be reached.` | AC-8, `03_archi.md` future consumers and outside-the-store, arbitration 3 |
+| I-12 | accept (wording only) | `agents.session.send` has no server guard (A: not protected) | RG-12 (`the message may already be in the thread`), table row |
+| I-13 | accept | A answered Q-A1..Q-A3; none blocks | Questions for A (Q-A1..Q-A3 closed, Q-A4/Q-A5 open, "none blocks T-1"); `04_plan.md` Pilot stops |
+
+Additions of the pilot (not DA findings), applied in the same commit: P-1 (RG-17, outcome table, wrong case h, arbitration 9), P-2 (RG-14, RG-19, AC-3), P-3 (RG-18, AC-9), P-4 (RG-19, AC-10, "Guarantees per action"), the local-warning study (arbitration 8, `02_specs.md`).
+
+One point the pass did not see and the fold found: ST-208 PR 1 is not on `origin/main` (branch `origin/story/st-208-bound-transitions`), so the per-action table restates A's answers and is confirmed against that PR at T-3.

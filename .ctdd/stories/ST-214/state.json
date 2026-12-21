@@ -1,30 +1,84 @@
 {
-  "feature": "ST-214 \u2014 Presence fix: the three outcomes of a pilot action",
+  "feature": "ST-214 — Presence fix: the three outcomes of a pilot action",
   "started_at": "2026-12-21T00:00:00+00:00",
   "source": "Pilot decision 2026-12-21: option A of ST-205 I-3 / L-19, global correction in a separate PR",
   "cycle": "full",
   "current_phase": 4,
   "phases": {
-    "1_story": {"status": "done", "file": ".ctdd/stories/ST-214/01_story.md"},
-    "2_specs": {"status": "done", "file": ".ctdd/stories/ST-214/02_specs.md"},
-    "3_architecture": {"status": "done", "file": ".ctdd/stories/ST-214/03_archi.md"},
-    "4_plan": {"status": "to_validate", "file": ".ctdd/stories/ST-214/04_plan.md", "zones": ".ctdd/stories/ST-214/zones.toml", "note": "Full zone (presence): the pilot signs the plan"},
-    "5_devil_advocate": {"status": "todo", "note": "independent pass to follow; no self-DA"},
-    "6_skeleton": {"status": "todo"},
-    "7_implementation": {"status": "todo"},
-    "8_review": {"status": "todo"}
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-214/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-214/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-214/03_archi.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-214/04_plan.md",
+      "zones": ".ctdd/stories/ST-214/zones.toml",
+      "note": "Full zone (presence, authorization): the pilot signs the plan; arbitrations 8 (local warning) and 9 (api.ts flag) need an answer"
+    },
+    "5_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-214/05_da_review.md",
+      "note": "independent pass folded in place (13 findings accepted, see its Disposition); pilot additions P-1..P-4 and A's answers Q-A1..Q-A3 folded"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
   },
   "plan": {
-    "effort": "M; about 6 agent-sessions (S 1, M 2): PR 1 about 3 (T-1 1, T-2 1, T-3 1), PR 2 about 3 (T-4 1, T-5 1, T-6 1); no pilot demonstration",
+    "effort": "M; about 6 agent-sessions (S 1, M 2): PR 1 about 3 (T-1 1, T-2 1, T-3 1), PR 2 about 3 (T-4 1, T-5 1, T-6 1); upper bound 7 if the real-fetch harness of T-1 needs a second session; optional PR 3 (local warning, arbitration 8) about +2; no pilot demonstration",
     "delivery": "Two PRs: 1 story/st-214-outcomes (store, pilotSend.ts, sentence; Full), 2 story/st-214-consumers (call sites; Gen). ST-213 and ST-205 consume it; they are not blocked",
-    "watch": "Stops: the pilot signs the plan (Full, presence) and the go on PR 1; anything touching docs/contract/. Questions for A: Q-A1 outcome lookup or request id, Q-A2 does an aborted request run to its end, Q-A3 which pilot writes are safe twice. No automatic replay."
+    "watch": "Stops: the pilot signs the plan (Full, presence and authorization) and the go on PR 1; anything touching docs/contract/. Q-A1..Q-A3 closed; Q-A4 (end of an ended item) and Q-A5 (review replay) open, neither blocks T-1. No automatic replay, no request id, no lookup mechanism; manual resend only for the protected set after the per-action table. Arbitrations 8 and 9 await the pilot."
   },
   "tasks": {
-    "T-1": {"status": "todo", "note": "Red tests and skeleton: pilotSend.ts, pilotSend.test.ts, card.test.ts (RG-01..10, 13..15)", "pr": 1, "size": "S"},
-    "T-2": {"status": "todo", "note": "Green: sendOnce, store.tsx both paths, card.ts sentence and Say.unknown", "pr": 1, "size": "M"},
-    "T-3": {"status": "todo", "note": "PR 1 checks and independent border review; the pilot's go", "pr": 1, "size": "M"},
-    "T-4": {"status": "todo", "note": "Red tests of the consumers (launchState, validate, helpers)", "pr": 2, "size": "M"},
-    "T-5": {"status": "todo", "note": "Green: the call sites of 03_archi.md", "pr": 2, "size": "M"},
-    "T-6": {"status": "todo", "note": "PR 2 checks and border review, site by site", "pr": 2, "size": "M"}
+    "T-1": {
+      "status": "todo",
+      "note": "Red tests and skeleton: pilotSend.ts (flows), pilotSend.test.ts (incl. real-fetch truncation harness), card.test.ts (RG-01..10, 13..18)",
+      "pr": 1,
+      "size": "S"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "Green: pilotSend.ts flows, store.tsx bindings + guardPrompt + sayMs, card.ts NOT_CONFIRMED",
+      "pr": 1,
+      "size": "M"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "PR 1 checks and independent border review (reads each binding, checks the table against ST-208 PR 1, authorization of act/go); the pilot's go",
+      "pr": 1,
+      "size": "M"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "Red tests of the consumers (launchState, validate, helpers); no call-site table test",
+      "pr": 2,
+      "size": "M"
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Green: the call sites of 03_archi.md that need an edit (not Review, Laws, Story, modules)",
+      "pr": 2,
+      "size": "M"
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "PR 2 checks and border review, site by site",
+      "pr": 2,
+      "size": "M"
+    }
   }
 }
