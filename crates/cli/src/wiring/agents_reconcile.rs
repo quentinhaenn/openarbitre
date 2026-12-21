@@ -131,8 +131,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 struct Gathered {
     facts: Facts,
     items: BTreeMap<String, (String, String, Option<Launch>)>,
-    /// The list read was attempted and answered (D-1: attempted only when a record needs it).
-    observed: bool,
+    /// No record needed the list read (D-1), so the tool counts as observed.
+    no_read_needed: bool,
 }
 
 #[derive(Default)]
@@ -234,7 +234,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
         }
         // ponytail: `available` is true when no read was needed; `since` arrives with T-15
-        let seen = Value::Bool(g.observed || g.facts.read_ok);
+        let seen = Value::Bool(g.no_read_needed || g.facts.read_ok);
         Ok(object([
             ("launched", Value::List(rep.launched)),
             ("refused", Value::List(rep.refused)),
@@ -274,7 +274,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             .any(adoptable)
             .then(|| self.launcher.read(Duration::from_secs(T_READ_SECS)));
         let seen = read.as_ref().and_then(|r| r.as_ref().ok());
-        let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
+        let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), Vec::new());
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
                 continue;
@@ -301,7 +301,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 decision_ok: decision_check(&st.rec, &st.decision, open),
                 merged: None,
             });
-            chantiers.insert(row.name.clone(), st.rec);
+            chantiers.push((row.name.clone(), row.project.clone(), st.rec));
             info.insert(row.key, (row.name, st.repo, launch));
         }
         items.sort_by(|a, b| a.key.cmp(&b.key));
@@ -316,7 +316,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 .flatten()
                 .map(|t| t.map(|g| guards.push(g)).is_ok());
             let name = tool_name(&r.id);
-            let fenced = session_fenced(chantiers.get(&r.chantier), r.attempt, r.released);
+            // ponytail: O(items x records) scan, an index by (name, project) if it ever shows
+            let item = chantiers
+                .iter()
+                .find(|(n, p, _)| *n == r.chantier && scope::is_of(&reg, &r.repo, p))
+                .map(|(_, _, c)| c);
+            let fenced = session_fenced(item, r.attempt, r.released);
             let copy_in_use = fenced && self.copy_in_use(ctx, r).await.is_err();
             sessions.push(SessionRow {
                 id: r.id.clone(),
@@ -347,7 +352,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(Gathered {
             facts,
             items: info,
-            observed: read.is_none(),
+            no_read_needed: read.is_none(),
         })
     }
 
@@ -368,14 +373,14 @@ impl<R: anvil_core::Repo> Agents<R> {
             let why = format!("{id} is not a lost session");
             Refusal::new(SESSION_NOT_LOST, "id", why).to_action_error()
         };
-        let rec = recs(&ctx.store).await?.into_iter().find(|r| r.id == id);
-        let rec = rec
-            .filter(|r| match r.lifecycle() {
-                Lifecycle::Lost => true,
-                Lifecycle::Running => r.tool_ref.is_none(),
-                _ => false,
-            })
-            .ok_or_else(not_lost)?;
+        let _lock = lock(&self.data()?)?;
+        self.seam("locked");
+        let keep = |r: &Rec| match r.lifecycle() {
+            Lifecycle::Lost => true,
+            Lifecycle::Running => r.tool_ref.is_none(),
+            _ => false,
+        };
+        let rec = Self::reread(ctx, id, keep).await?.ok_or_else(not_lost)?;
         let name = tool_name(&rec.id);
         // ponytail: "not listed" is the tool's list only; a tool that hides a session ends it wrongly
         let listed = self.launcher.read(Duration::from_secs(T_READ_SECS));
@@ -384,7 +389,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 .find(|x| x.name == name)
                 .map(|x| x.tool_ref.clone())
         });
+        if found.is_some() && rec.lifecycle() == Lifecycle::Running {
+            return Err(not_lost()); // the tool shows it: reconcile adopts it by name (DA-8)
+        }
         let (ended_as, word) = match (&listed, &found) {
+            // ponytail: an unreadable list ends it as not_found; a live ref-less session stays
+            // unseen (the ceiling is the tool list, RG-216-19)
             (Err(_), _) => ("not_found", "unknown"),
             (_, None) => ("not_found", "no"),
             _ => ("stopped", "yes"),
@@ -425,7 +435,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             .filter(|r| r.chantier == rec.chantier && scope::same_scope(&reg, &r.repo, &rec.repo))
             .map(|r| r.attempt)
             .collect();
-        let st = super::chantier::write_stored(ctx, &rec.chantier, "").await?;
+        let project = scope::ProjectOf::of_repo(&reg, &rec.repo).unwrap_or_default();
+        let st = super::chantier::write_stored(ctx, &rec.chantier, &project).await?;
         Ok(st.is_some_and(|s| owed(&s.rec, &holders).is_some()))
     }
 
@@ -533,7 +544,26 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(true)
     }
 
+    /// The `Lost` record the launch of `attempt` of `name` just left, when it ended `Unconfirmed`.
+    pub(super) async fn lost_by_launch<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        repo: &str,
+        attempt: u32,
+    ) -> Result<Option<String>, ActionError> {
+        let reg = scope::Registry(ctx.projects);
+        let held = |r: &Rec| {
+            r.chantier == name
+                && r.attempt == Some(attempt)
+                && r.lifecycle() == Lifecycle::Lost
+                && scope::same_scope(&reg, &r.repo, repo)
+        };
+        Ok(recs(&ctx.store).await?.into_iter().find(held).map(|r| r.id))
+    }
+
     /// The owed launch through the hand-launch path; `true` when it reached the tool (the slot).
+    /// ponytail: one launch per run (RG-216-8), lift the slot or shorten the period if it queues.
     async fn launch_owed<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -576,15 +606,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 rep.skipped.push(object(row));
             }
             id => {
-                let held = |r: &Rec| {
-                    r.chantier == name
-                        && r.attempt == Some(l.attempt)
-                        && r.lifecycle() == Lifecycle::Lost
-                };
-                if let (SESSION_LOST, Some(r)) =
-                    (id, recs(&ctx.store).await?.into_iter().find(held))
+                if id == SESSION_LOST
+                    && let Some(sid) = self.lost_by_launch(ctx, name, repo, l.attempt).await?
                 {
-                    rep.lost.push(r.id);
+                    rep.lost.push(sid);
                     return Ok(true);
                 }
                 self.store_refusal(ctx, name, repo, l.attempt, &e).await?;

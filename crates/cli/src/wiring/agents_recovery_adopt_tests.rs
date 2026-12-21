@@ -99,6 +99,63 @@ fn ended_or_released_submit_is_session_fenced_and_stays_as_it_was() {
     assert_eq!(lifecycle(&f, "s-8"), Lifecycle::Released);
     assert_eq!(field(&f, "s-8", "adopted"), "", "a released one neither");
     assert_eq!(field(&f, "s-8", "lost"), "1");
+    // Ended at the CURRENT attempt (no supersede for this row): fenced all the same
+    plant(
+        &f,
+        "s-9",
+        2,
+        &[("state", "not_found"), ("ended_by_pilot", "1")],
+    );
+    assert_eq!(refused(submit(&f, "s-9")), "session_fenced");
+    assert_eq!(lifecycle(&f, "s-9"), Lifecycle::Ended(EndedAs::NotFound));
+}
+
+#[test]
+fn same_named_items_of_two_projects_are_fenced_apart() {
+    let (mut f, _) = world("ad-two-projects", &[]);
+    let project = |n: &str, r: &str| anvil_core::ProjectRef {
+        name: n.into(),
+        repos: vec![r.into()],
+    };
+    f.projects = vec![project("p", "/r"), project("q", "/q")];
+    for (p, extra) in [("p", 2), ("q", 4)] {
+        let mut rec = f.get(C);
+        for _ in 0..extra {
+            rec.history.push(entry("resumed", "sheet", "pilot"));
+        }
+        let ctx = f.ctx(None);
+        let w = writes(
+            &anvil_agents::key::scoped(p, "st-5"),
+            &rec,
+            vec![("project", p.into())],
+        );
+        block_on(ctx.store.apply(&w)).unwrap().unwrap();
+    }
+    for (id, name, repo, attempt) in [("s-p3", "st-5", "/r", 3), ("s-q5", "st-5", "/q", 5)] {
+        let tool_ref = tool_knows(&f, id);
+        for (k, v) in [("chantier", name), ("repo", repo), ("role", "planner")] {
+            f.put_field("session", id, k, v);
+        }
+        f.put_field("session", id, "attempt", &attempt.to_string());
+        f.put_field("session", id, "tool_ref", &tool_ref);
+        f.put_field("session", id, "state", "active");
+        let (idle, why) = if id == "s-p3" {
+            (40_000, "done")
+        } else {
+            (u64::MAX, "")
+        };
+        f.sim.script(&format!("an-{id}"), 0, "busy", "blocked", "");
+        f.sim.script(&format!("an-{id}"), idle, "idle", why, "");
+    }
+    plant(&f, "s-c", 1, &[("adopted", "1")]);
+    let out = tick(&f, By::System, 40_000);
+    assert_eq!(
+        names(&out, "stopped"),
+        Vec::<String>::new(),
+        "P is at attempt 3"
+    );
+    assert_eq!(f.sim.stopped(), Vec::<String>::new());
+    assert_eq!(lifecycle(&f, "s-p3"), Lifecycle::Running);
 }
 
 // ---- fenced sessions stopped at their next idle ----

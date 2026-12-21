@@ -1542,6 +1542,7 @@ impl Fx {
     fn submit_as(&self, id: &str) -> Result<Value, ActionError> {
         let now = self.get("st-9").attempt().to_string();
         self.put_field("session", id, "attempt", &now);
+        self.put_field("session", id, "state", "active"); // an ended session is fenced (RG-216-15)
         let by = self.rec_of(id);
         let ctx = self.ctx(None);
         block_on(self.agents.submit_by(&by, "st-9", &ctx)).expect("ready")
@@ -1552,6 +1553,7 @@ impl Fx {
         self.keyed("s-2", "st-9", "codeur", "code", 1);
         let attempt = self.get("st-9").attempt().to_string();
         self.put_field("session", "s-2", "attempt", &attempt);
+        self.put_field("session", "s-2", "state", "active");
         let copy = self.dir.join("copy").to_string_lossy().into_owned();
         self.put_field("session", "s-2", "copy", &copy);
         self.put_field("session", "s-2", "base", COMMIT);

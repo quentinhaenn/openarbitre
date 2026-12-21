@@ -344,27 +344,20 @@ pub(super) struct Rec {
     /// The attempt this session was launched for (ST-208 RG-208-18); `None` when absent.
     pub(super) attempt: Option<u32>,
     /// `pilot` when the pilot stopped it by hand, `agent` when a session did, else empty (RG-138-4).
-    #[allow(dead_code)] // skeleton: read by ST-138 T-4
     pub(super) stopped_by: String,
     /// Digest of the role card at launch (ST-192 RG-192-17).
     pub(super) card: String,
     /// Difficulty tier `1|2|3` of a routed launch, else empty (ST-138).
     pub(super) tier: String,
     /// The tool may have started it without a reference (RG-216-14); never deleted.
-    #[allow(dead_code)] // skeleton: read by ST-216 T-6a
     pub(super) lost: bool,
-    #[allow(dead_code)] // skeleton: read by ST-216 T-10a
-    pub(super) lost_at: Option<u64>,
     /// `launcher_died`, `no_reference`, `timed_out` or `declared`, else empty.
     pub(super) lost_why: String,
     /// A verified session acted on its item: it is running without a reference (RG-216-15).
-    #[allow(dead_code)] // skeleton: read by ST-216 T-6a
     pub(super) adopted: bool,
     /// The pilot declared a ref-less lost session ended (RG-216-19).
-    #[allow(dead_code)] // skeleton: read by ST-216 T-6a
     pub(super) ended_by_pilot: bool,
     /// Launch time (ms), stamped at the reserve.
-    #[allow(dead_code)] // skeleton: read by ST-216 T-6b
     pub(super) started_at: Option<u64>,
     /// `launching = "1"`: a launch was possible (RG-216-13); an absent field reads as present.
     pub(super) launching: bool,
@@ -462,7 +455,6 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             card: t("card"),
             tier: t("tier"),
             lost: t("lost") == "1",
-            lost_at: t("lost_at").parse().ok(),
             lost_why: t("lost_why"),
             adopted: t("adopted") == "1",
             ended_by_pilot: t("ended_by_pilot") == "1",

@@ -134,14 +134,12 @@ impl<R> Agents<R> {
     /// Whether a test made the write at `at` fail. Label `marker`: the write of `launching = 1`
     /// before `launcher.launch` (ST-216 T-6a, RG-216-13).
     #[cfg(test)]
-    #[allow(dead_code)] // skeleton: called by ST-216 T-6a
     pub(super) fn fails(&self, at: &str) -> bool {
         self.failing.borrow().iter().any(|l| l == at)
     }
 
     #[cfg(not(test))]
     #[inline(always)]
-    #[allow(dead_code)] // skeleton: called by ST-216 T-6a
     pub(super) fn fails(&self, _at: &str) -> bool {
         false
     }

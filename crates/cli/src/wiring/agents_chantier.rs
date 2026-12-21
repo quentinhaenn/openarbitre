@@ -18,7 +18,7 @@ use anvil_agents::reconcile::{Class, Held, HeldRec, StoredRefusal, class_of, res
 use anvil_agents::refusal::{
     CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS,
     PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, PHASE_WAITING,
-    PRECHECK_FAILED, REV_STALE, REVIEW_SET, Refusal, SESSION_LOST,
+    PRECHECK_FAILED, REV_STALE, REVIEW_SET, Refusal, SESSION_FENCED, SESSION_LOST,
 };
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
@@ -1243,6 +1243,10 @@ fn cites_of(input: &Value) -> Result<Vec<Cite>, ActionError> {
 
 /// RG-208-17: the one fence helper of the session actions (`submit` now; S-A4, S-A6 later).
 pub(super) fn session_fence(st: &Stored, by: &Rec) -> Result<(), ActionError> {
+    if matches!(by.lifecycle(), Lifecycle::Ended(_) | Lifecycle::Released) {
+        let why = "session ended or released";
+        return Err(to_error(Refusal::new(SESSION_FENCED, "session", why)));
+    }
     anvil_agents::chantier::fenced(&st.rec, by.attempt, by.released).map_err(to_error)
 }
 
@@ -1871,7 +1875,14 @@ impl<R: anvil_core::Repo> Agents<R> {
                     if e.id() == PHASE_CHANGED
                         || (e.id() == LAUNCH_EXISTS && e.message().ends_with(HAS_SESSION)) => {}
                 Err(e) => {
-                    let _ = self.store_refusal(ctx, name, repo, l.attempt, &e).await;
+                    let own_lost = e.id() == SESSION_LOST
+                        && matches!(
+                            self.lost_by_launch(ctx, name, repo, l.attempt).await,
+                            Ok(Some(_))
+                        );
+                    if !own_lost {
+                        let _ = self.store_refusal(ctx, name, repo, l.attempt, &e).await;
+                    }
                     (refused, why) = (e.id().to_string(), e.message().to_string());
                 }
             }

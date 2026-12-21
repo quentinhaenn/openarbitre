@@ -1,6 +1,8 @@
 //! ST-216 T-12 (RG-216-19, D-6, DA-1, DA-8): `agents.session.declare-ended`. F-STORE launcher,
 //! SimStore, pinned clock; no real tool. Red until phase 7.
 
+use std::rc::Rc;
+
 use anvil_agents::launcher::ReadError;
 use anvil_agents::session::EndedAs;
 use anvil_core::{Principal, check_principal};
@@ -262,4 +264,53 @@ fn lost_without_reference_declared_ended_is_ended() {
     let l = lifecycle(&f, "s-7");
     assert_eq!(l, Lifecycle::Ended(EndedAs::NotFound));
     assert!(!l.counts_toward_cap(), "it frees its slot");
+}
+
+// ---- phase 8 fixes (B-1, S-3) ----
+
+#[test]
+fn adopted_before_the_locked_read_is_not_ended() {
+    let (f, _) = world("de-race", &[]);
+    plant(&f, "s-7", 1, LOST);
+    let f = Rc::new(f);
+    let g = f.clone();
+    f.agents.set_seam(move |at| {
+        if at == "locked" {
+            // the reconciler adopts it by name before the declaration reads the record
+            g.put_field("session", "s-7", "tool_ref", "sim-1");
+            g.put_field("session", "s-7", "lost", "");
+        }
+    });
+    let e = declare(&f, "s-7", Some(true)).expect_err("adopted meanwhile");
+    assert_eq!(e.id(), "session_not_lost");
+    assert_eq!(lifecycle(&f, "s-7"), Lifecycle::Running);
+    assert_eq!(field(&f, "s-7", "ended_by_pilot"), "");
+    assert_eq!(f.sim.stopped(), Vec::<String>::new());
+}
+
+#[test]
+fn adopted_without_reference_that_the_tool_lists_is_session_not_lost() {
+    let (f, _) = world("de-adopted-listed", &[]);
+    tool_knows(&f, "s-7");
+    plant(&f, "s-7", 1, &[("adopted", "1")]);
+    let e = declare(&f, "s-7", Some(true)).expect_err("the tool shows it");
+    assert_eq!(e.id(), "session_not_lost");
+    assert_eq!(lifecycle(&f, "s-7"), Lifecycle::Running);
+    assert_eq!(f.sim.stopped(), Vec::<String>::new());
+}
+
+#[test]
+fn resume_whose_launch_ends_unconfirmed_stores_no_session_lost() {
+    let fault = Fault::LaunchErrStarted {
+        times: 1,
+        listed_after_reads: 2,
+    };
+    let (f, _) = world("de-n1", &[fault]);
+    plant(&f, "s-7", 1, ENDED);
+    let out = resume(&f).expect("decided");
+    assert_eq!(cell(&out, "launch_refused"), "session_lost");
+    assert!(
+        f.stored(C).launch_refused.is_none(),
+        "the lost record speaks for itself"
+    );
 }
