@@ -1,5 +1,5 @@
 # ST-218 zones: format in CONTRIBUTING.md. A file not listed gets Full.
-# Full by omission (frozen, I-6): support/mod.rs, support/agents.rs, conformance.rs, scripts/check-tmp-guard.sh.
+# Full by omission (frozen, I-6): support/mod.rs, support/agents.rs, conformance.rs, scripts/check-tmp-guard.sh, scripts/tmp-outside-repo.txt (the exclusion list, RG-ST218-13).
 # T-4 rename PR touches every test file but is Full as a whole: PR-level zone is the strictest.
 # Gen: the call-site migration (test files only, no assertion changes) and the new guard test file.
 # agents_deposit/agents_chantier/agents_exec are added only if the child audit edits them (I-8).
@@ -31,5 +31,6 @@ Gen = [
   "crates/cli/tests/sandbox.rs",
   "crates/cli/tests/diff_excerpt.rs",
   "crates/cli/tests/calendar.rs",
+  "crates/cli/tests/agents_exec.rs",  # ctx_outside_repo, one line (RG-ST218-13)
   # any other non-frozen file of crates/cli/tests/ the batches edit: added here by that PR.
 ]

@@ -20,7 +20,7 @@
     "4_plan": {
       "status": "done",
       "file": ".ctdd/stories/ST-218/04_plan.md",
-      "note": "amendment.md to be signed by the pilot before the code"
+      "note": "amendment.md (single root + exclusion list, P-1) to be signed by the pilot before the code"
     },
     "5_devil_advocate": {
       "status": "done",
@@ -31,7 +31,7 @@
   "tasks": {
     "T-0": {
       "status": "todo",
-      "note": "detector script (Full)",
+      "note": "detector script incl. rule (e) and tmp-outside-repo.txt (Full)",
       "pr": 1
     },
     "T-1": {
@@ -56,8 +56,8 @@
     }
   },
   "plan": {
-    "effort": "L: about 200 edited lines (90 tmp sites, about 130 helper caller lines, about 15 helpers)",
+    "effort": "L: about 200 edited lines (90 tmp sites, about 130 helper caller lines, about 15 helpers), plus about 25 for the exclusion list; split unchanged",
     "delivery": "plan PR, then PR 1 (Full), batch PRs (Gen), last rename PR (Full)",
-    "watch": "27 chained tmp(..).join sites compile and leak; store.rs:55 recreates the parent; guard field last; let (_, e) trap"
+    "watch": "single root CARGO_TARGET_TMPDIR: 2 tests stay on temp_dir() (diff.rs:197, agents_exec.rs:491), list in scripts/tmp-outside-repo.txt; 27 chained tmp(..).join sites compile and leak; store.rs:55 recreates the parent; guard field last; let (_, e) trap"
   }
 }

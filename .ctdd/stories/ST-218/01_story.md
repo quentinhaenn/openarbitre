@@ -4,7 +4,7 @@ Full cycle: the helper `tmp()` in `crates/cli/tests/support/mod.rs` is frozen te
 
 ## Origin
 
-Pilot decision 2026-12-21, point 5, option B: the helper returns a guard that deletes its directory on drop; pilot's words: "`CARGO_TARGET_TMPDIR` peut servir de racine complémentaire, Cargo ne nettoie pas son contenu" (an extra root, not the only one; Cargo does not clean its content, so the guard does). Amended by I-4: the quote was shortened before. Old leftovers (`arbitre-st03-*`, `anvil-st03-*`) are deleted by the coordinator by hand: out of scope.
+Pilot decision 2026-12-21, point 5, option B: the helper returns a guard that deletes its directory on drop; pilot's words: "`CARGO_TARGET_TMPDIR` peut servir de racine complémentaire, Cargo ne nettoie pas son contenu" (an extra root, not the only one; Cargo does not clean its content, so the guard does). Amended by I-4: the quote was shortened before. Amended by the pilot's decision of 2026-12-21 (log #540): agreement in principle for `CARGO_TARGET_TMPDIR` as the SINGLE root of the integration tests concerned, with the `Tmp` guard; the tests that need to be outside a repository are excluded and listed (`amendment.md` section 4). Old leftovers (`arbitre-st03-*`, `anvil-st03-*`) are deleted by the coordinator by hand: out of scope.
 
 ## Need
 
@@ -24,13 +24,14 @@ Every run of the CLI acceptance tests leaves one directory per `tmp()` call in t
 - AC-1 A test that calls `tmp(tag)` leaves no directory behind when it ends, passing or failing by panic (RG-ST218-2, 3), including the 27 chained sites (RG-ST218-11).
 - AC-2 (amended by I-1, I-2) `tmp()` returns a guard; call sites migrate by the rules of RG-ST218-8; the detector of RG-ST218-11 reports no dangerous site, and the compiler is not the check.
 - AC-3 The guard removes only the directory it created, never follows a symlink out of it, never panics in `drop` (RG-ST218-4, 5, 7).
-- AC-4 (amended by I-3, I-4) The default root stays `std::env::temp_dir()` as today; `CARGO_TARGET_TMPDIR` is an opt-in extra root; names stay unique across parallel tests and processes (RG-ST218-6).
+- AC-4 (amended by the pilot, 2026-12-21) `tmp_guard` creates under `CARGO_TARGET_TMPDIR` (system temp dir if Cargo does not set it); the two tests of the exclusion list use `tmp_outside_repo` (system temp dir); names stay unique across parallel tests and processes (RG-ST218-6, 13).
 - AC-5 (amended by I-5) The guard tests fail when the drop is broken (RG-ST218-9, wrong cases in `04_plan.md` T-1); the run-level leak check is a scripted scan after the suite, not a test (RG-ST218-12).
+- AC-7 The exclusion list (`scripts/tmp-outside-repo.txt`, 2 tests) is complete on `origin/main`, enforced by the detector rule (e), a run-time ancestor check and the in-repository step (RG-ST218-13).
 - AC-6 The accepted limits are written in the helper's doc line and in `02_specs.md`: `mem::forget`, abort, kill -9, an interrupted run (Ctrl-C, session cut), a held read-only directory, a child outliving its test.
 
 ## Tasks and split (amended by I-2, I-6, I-7)
 
-Size **L** (about 200 edited lines: about 90 `tmp(` sites, about 130 caller lines of helpers whose return type changes, about 15 helpers or struct fields), zone **Full** for PR 1 (frozen lines), **Gen** for the batches. Three PRs or more after this plan PR, detail in `04_plan.md`: PR 1 guard + tests + detector + the frozen-line changes (Full); PR 2..n call-site batches by category (Gen), each closed by the detector and the post-run scan. The tree compiles after each PR: PR 1 adds the guard as a NEW function `tmp_guard(tag) -> Tmp` and leaves the leaking `tmp()` untouched; each batch moves its files to `tmp_guard`; the last PR (Full, mechanical) deletes the old `tmp()` and renames `tmp_guard` to `tmp`. Migration is judgment work (guard lifetimes), run by Sonnet in one reviewed batch per category, not Haiku.
+Size **L** (unchanged by the single root: about 25 lines more than first counted are the second constructor, `ctx_outside_repo`, the list file and the detector rule; about 200 edited lines: about 90 `tmp(` sites, about 130 caller lines of helpers whose return type changes, about 15 helpers or struct fields), zone **Full** for PR 1 (frozen lines), **Gen** for the batches. Three PRs or more after this plan PR, detail in `04_plan.md`: PR 1 guard + tests + detector + the frozen-line changes (Full); PR 2..n call-site batches by category (Gen), each closed by the detector and the post-run scan. The tree compiles after each PR: PR 1 adds the guard as a NEW function `tmp_guard(tag) -> Tmp` and leaves the leaking `tmp()` untouched; each batch moves its files to `tmp_guard`; the last PR (Full, mechanical) deletes the old `tmp()` and renames `tmp_guard` to `tmp`. Migration is judgment work (guard lifetimes), run by Sonnet in one reviewed batch per category, not Haiku.
 
 ## Follow-up (not in this story)
 
