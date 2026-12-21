@@ -159,10 +159,28 @@ pub(super) async fn store_comparison<S: Store>(
     view.apply(&[(COMPARISON.into(), c.key.clone(), change)])
         .await
         .map_err(map_apply)?;
-    match read().await? {
-        Some(now) if now == body => Ok(true),
-        _ => Err(conflict()),
+    // No conditional write exists: a different body in the record's log means another writer raced us.
+    // The first such body is put back if our write won the stamp race, so nothing is replaced.
+    let writes = view
+        .writes_of(COMPARISON, &c.key)
+        .await
+        .map_err(map_store)?;
+    let theirs = writes.iter().find_map(|w| match &w.change {
+        Change::Field { name, value } if name.0 == "body" && value.0 != body.as_bytes() => {
+            Some(value.0.clone())
+        }
+        _ => None,
+    });
+    let Some(theirs) = theirs else {
+        return Ok(true);
+    };
+    if read().await?.as_deref() == Some(body.as_str()) {
+        let back = Change::field("body", &theirs);
+        view.apply(&[(COMPARISON.into(), c.key.clone(), back)])
+            .await
+            .map_err(map_apply)?;
     }
+    Err(conflict())
 }
 
 /// The stored comparison under `key`, if present and readable.
@@ -257,6 +275,7 @@ pub(super) async fn report<S: Store>(
         ));
     }
     let root = clone_of(view, owner, repo_name).await?;
+    comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
     if !checkout::has_commit(&root, head) {
         return Err(refusal(
             "head_unavailable",

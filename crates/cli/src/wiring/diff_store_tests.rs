@@ -121,6 +121,8 @@ fn a_different_body_under_the_same_key_is_a_conflict_and_is_not_written() {
 struct Racy<'a> {
     inner: &'a anvil_sqlite::SqliteStore,
     intruder: Cell<Option<Vec<LocalChange>>>,
+    /// The intruder lands before our write (our stamp is the later one) instead of after it.
+    before: bool,
 }
 
 impl Store for Racy<'_> {
@@ -135,6 +137,11 @@ impl Store for Racy<'_> {
         pt: u64,
         changes: &[LocalChange],
     ) -> Result<Vec<Write>, ApplyError> {
+        if self.before {
+            if let Some(other) = self.intruder.take() {
+                self.inner.apply_local(pt, &other).await?;
+            }
+        }
         let done = self.inner.apply_local(pt, changes).await?;
         if let Some(other) = self.intruder.take() {
             self.inner.apply_local(pt + 1, &other).await?;
@@ -184,6 +191,7 @@ fn a_concurrent_writer_between_our_write_and_the_check_is_detected() {
     let racy = Racy {
         inner: &s,
         intruder: Cell::new(Some(vec![intruder])),
+        before: false,
     };
     let err = block_on(store_comparison(&view(&racy, &c), &cmp))
         .unwrap()
@@ -276,4 +284,30 @@ fn revalidate_reports_comparison_unreadable_only_for_the_bad_records() {
             ("comparison_unreadable", "b".repeat(64).as_str()),
         ]
     );
+}
+
+#[test]
+fn a_writer_between_our_read_and_our_write_is_never_overwritten() {
+    let (s, c) = open("race-before");
+    let cmp = comparison(H1);
+    let intruder = LocalChange {
+        record: RecordId {
+            module: "diff".into(),
+            category: COMPARISON.into(),
+            id: cmp.key.clone(),
+        },
+        change: Change::field("body", b"first writer"),
+        author: Author::UiUser,
+    };
+    let racy = Racy {
+        inner: &s,
+        intruder: Cell::new(Some(vec![intruder])),
+        before: true,
+    };
+    let err = block_on(store_comparison(&view(&racy, &c), &cmp))
+        .unwrap()
+        .unwrap_err();
+    assert!(conflict(&err), "{err:?}");
+    // our write carried the later stamp: the record must still read as the first writer's body.
+    assert_eq!(body_of(&s, &cmp.key).as_deref(), Some("first writer"));
 }

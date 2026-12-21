@@ -276,3 +276,24 @@ fn evidence_without_range_is_not_range_checked() {
     );
     assert_eq!(run(&d, &sha, e), (1, vec![]));
 }
+
+#[test]
+fn rule_ids_are_compared_exactly_not_by_prefix_substring_or_case() {
+    let d = repo("ev-exact");
+    let body = "x\n**RG-ST04-5.2: subsets**\nsee RG-ST04-5.21 here\nlower rg-st04-7.1 here\nxRG-ST04-9.1 glued\n";
+    let sha = commit(&d, &[("s.md", Some(body.as_bytes()))]);
+    let dropped = |claim: &str, range: (u32, u32)| {
+        let e = ev("s.md", &sha, Side::New, Some(range), claim);
+        run(&d, &sha, e)
+    };
+    let id_absent = (0, vec![lim("evidence_dropped", "o-1: identifier_absent")]);
+    // `RG-ST04-5` is a prefix of the heading's `RG-ST04-5.2`.
+    assert_eq!(dropped("RG-ST04-5 item 1 is required", (2, 2)), id_absent);
+    // `RG-ST04-5.2` is a prefix of `RG-ST04-5.21`.
+    assert_eq!(dropped("RG-ST04-5.2 is required", (3, 3)), id_absent);
+    // case folded and glued ids are not the id.
+    assert_eq!(dropped("RG-ST04-7.1 is required", (4, 4)), id_absent);
+    assert_eq!(dropped("RG-ST04-9.1 is required", (5, 5)), id_absent);
+    // the exact id is kept.
+    assert_eq!(dropped("RG-ST04-5.2 is required", (2, 2)), (1, vec![]));
+}
