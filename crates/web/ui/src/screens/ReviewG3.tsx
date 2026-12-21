@@ -83,7 +83,7 @@ function Code({ fx, ev, range, ctx = 2 }: { fx: Fixture; ev: { side: string; pat
     if (x || !fx.live || err || !repos) return
     if (!ref) return setErr('the report carries no comparison to name the commit')
     let off = false
-    void readWindow(fx, repos, ref, ev.path, ev.side, range, 12).then((r) => {
+    void readWindow(fx, repos, ev.path, ev.side, range, 12).then((r) => {
       if (off) return
       if (!r.ok) return setErr(r.text)
       if (!fx.windows.includes(r.w)) fx.windows.push(r.w)
@@ -315,7 +315,7 @@ function FullDiff({ fx }: { fx: Fixture }) {
     const all = fx.comparison ? blockRequests(fx.comparison, Infinity) : []
     const asked = all.slice(0, DIFF_CAP)
     setDiff('loading')
-    const rs = await Promise.all(asked.map((q) => { const ref = excerptRef(q.side, fx.comparison); return ref ? readWindow(fx, repos, ref, q.path, q.side, q, 0, q.side === 'old' ? 'del' : 'add') : Promise.resolve({ ok: false as const, text: 'no commit named by the comparison' }) }))
+    const rs = await Promise.all(asked.map((q) => readWindow(fx, repos, q.path, q.side, q, 0, q.side === 'old' ? 'del' : 'add')))
     const bad = rs.find((r) => !r.ok)
     setDiff({ wins: rs.flatMap((r) => (r.ok ? [r.w] : [])), asked: asked.length, total: all.length, failed: bad && !bad.ok ? bad.text : null })
   }

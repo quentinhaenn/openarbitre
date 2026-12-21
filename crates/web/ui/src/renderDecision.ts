@@ -20,7 +20,7 @@ export type Report = {
 type Frag = { id: string; line: number; side: string }
 export type Comparison = {
   head?: string; base?: { resolved?: string }
-  blocks: { occurrence: string; path: string; fragments: Frag[]; old?: { start: number; end: number }; new?: { start: number; end: number } }[]
+  blocks: { occurrence: string; path: string; old_path?: string; fragments: Frag[]; old?: { start: number; end: number }; new?: { start: number; end: number } }[]
   observations: { id: string; analyzer: string; kind: string; text: string; evidence: Evid[] }[]
 }
 

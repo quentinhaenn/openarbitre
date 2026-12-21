@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blockRequests, excerptInput, excerptRef, locatorOfSel, outcomeOf, refusalWords, reportInput, selOf, toWindow } from './live.ts'
+import { blockRequests, excerptInput, excerptRef, excerptTarget, locatorOfSel, outcomeOf, refusalWords, reportInput, selOf, toWindow } from './live.ts'
 import { buildModel } from './renderDecision.ts'
 import { comparison, report } from './reviewFixtures.test-util.ts'
 
@@ -87,4 +87,12 @@ test('a live model says this report, not a fixture, and keeps verdicts inert', (
     assert.ok(!/ample data|fixture/.test(v.reason), v.reason)
   }
   assert.match(buildModel(report('ex2-deterministic-complete'), comparison('comparison-f476')).verdicts[0].reason, /Sample data/)
+})
+
+test('a renamed and modified file: old side reads old_path at the base, new side the new path at the head', () => {
+  const c = { head: H, base: { resolved: B }, observations: [], blocks: [{ occurrence: 'b1', path: 'src/new.rs', old_path: 'src/old.rs', fragments: [], old: { start: 3, end: 4 }, new: { start: 5, end: 6 } }, { occurrence: 'b2', path: 'src/same.rs', fragments: [] }] }
+  assert.deepEqual(excerptTarget('old', 'src/new.rs', c), { ref: B, path: 'src/old.rs' })
+  assert.deepEqual(excerptTarget('new', 'src/new.rs', c), { ref: H, path: 'src/new.rs' })
+  assert.deepEqual(excerptTarget('old', 'src/same.rs', c), { ref: B, path: 'src/same.rs' })
+  assert.equal(excerptTarget('old', 'src/new.rs', undefined), null)
 })

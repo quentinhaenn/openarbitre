@@ -37,6 +37,12 @@ export function outcomeOf(r: Result): LiveOutcome {
 type Cmp = Pick<Comparison, 'blocks'> & { head?: string; base?: { resolved?: string } }
 /** `new` reads the head, `old` the resolved merge base; never the requested oid (contract, PR 1). */
 export const excerptRef = (side: string, c?: Cmp): string | null => (side === 'new' ? c?.head : side === 'old' ? c?.base?.resolved : undefined) ?? null
+/** The commit and the path one side reads: a renamed file's old side is its `old_path` at the base. */
+export function excerptTarget(side: string, path: string, c?: Cmp): { ref: string; path: string } | null {
+  const ref = excerptRef(side, c)
+  if (!ref) return null
+  return { ref, path: (side === 'old' && c?.blocks.find((b) => b.path === path && b.old_path)?.old_path) || path }
+}
 export const excerptInput = (repo: string, ref: string, path: string, side: string, r: { start: number; end: number }, context: number): Obj => ({ repo, ref, path, side, start: r.start, end: r.end, context })
 
 export function toWindow(d: Obj, kind: Kind): Window | null {
@@ -89,8 +95,10 @@ const slug = (locator: string) => locator.slice(0, locator.indexOf('#'))
 const cache = new Map<string, Window>()
 
 /** One `diff.excerpt` read. The clone directory is not in the report: each declared repository is tried until one holds the commit (a commit id names one content). */
-export async function readWindow(fx: Fixture, repos: string[], ref: string, path: string, side: string, r: { start: number; end: number }, context: number, kind: Kind = 'ctx'): Promise<{ ok: true; w: Window } | { ok: false; text: string }> {
-  const k = `${fx.id}|${ref}|${path}|${side}|${r.start}-${r.end}|${context}`
+export async function readWindow(fx: Fixture, repos: string[], path: string, side: string, r: { start: number; end: number }, context: number, kind: Kind = 'ctx'): Promise<{ ok: true; w: Window } | { ok: false; text: string }> {
+  const t = excerptTarget(side, path, fx.comparison)
+  if (!t) return { ok: false, text: 'the report carries no comparison to name the commit' }
+  const k = `${fx.id}|${t.ref}|${t.path}|${side}|${r.start}-${r.end}|${context}`
   const hit = cache.get(k)
   if (hit) return { ok: true, w: hit }
   const known = clones.get(slug(fx.live!.locator))
@@ -99,13 +107,14 @@ export async function readWindow(fx: Fixture, repos: string[], ref: string, path
   for (const repo of order) {
     let res: Result
     try {
-      res = await read('diff.excerpt', excerptInput(repo, ref, path, side, r, context))
+      res = await read('diff.excerpt', excerptInput(repo, t.ref, t.path, side, r, context))
     } catch {
       return { ok: false, text: 'the server does not answer' }
     }
     if (res.ok) {
       const w = toWindow(res.data, kind)
       if (!w) return { ok: false, text: 'unexpected excerpt answer' }
+      w.path = path // shown under the file's current path, whichever path the side was read at
       clones.set(slug(fx.live!.locator), repo)
       cache.set(k, w)
       return { ok: true, w }
