@@ -239,7 +239,12 @@ fn front(root: &Path, names: &[String]) -> Result<Front, ActionError> {
 
 /// Passes 4 and 5 (resolve against the code, trace against the committed specs) of the laws of `f`; the code index with the reports.
 fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Report>) {
-    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+    // Fixture trees carry sample tags and are not this repository's code.
+    let refs: Vec<&str> = names
+        .iter()
+        .map(String::as_str)
+        .filter(|n| !n.starts_with("fixtures/"))
+        .collect();
     let (indexed, _) = index_tree(root, &refs, db, EXTRACTOR_VERSION);
     let crate_list = crates(root, names);
     let crate_refs: Vec<(&str, &str)> = crate_list
