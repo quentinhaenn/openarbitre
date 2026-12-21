@@ -1,0 +1,136 @@
+{
+  "feature": "ST-211 — Work (MVP C.5)",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.5; waves 2 (fixtures) and 3 (wiring to S-A2, S-A3)",
+  "cycle": "full",
+  "current_phase": 6,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-211/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-211/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-211/03_archi.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-211/04_plan.md",
+      "zones": ".ctdd/stories/ST-211/zones.toml"
+    },
+    "5_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-211/05_da_review.md"
+    },
+    "6_skeleton": {
+      "status": "todo"
+    },
+    "7_implementation": {
+      "status": "todo"
+    },
+    "8_review": {
+      "status": "todo"
+    }
+  },
+  "plan": {
+    "effort": "M+ (I-15); about 11 agent-sessions (PR 1 about 4, PR 2 about 4, PR 3 about 1, PR 4 about 2 plus the demonstration with the pilot); human estimate 2 to 3 days divided by 3; stop 5 measured on PR 1",
+    "delivery": "Four PRs: 1 story/st-211-agents, 2 story/st-211-work-item (both wave 2, no engine unit needed), 3 story/st-211-wire-a2 (waits S-A2), 4 story/st-211-wire-a3 (waits S-A2, S-A3, never S-A6, and ST-210 PR 3). Local checks only: npm test, tsc, npm run build, npm run render. PR 1 starts after ST-210 PR 1 (clean.ts, FIXTURES map, zones-wide colour guard).",
+    "watch": "Wiring T-13..T-17 wait on S-A2 and S-A3 (critical path); A answered the session row and other_actions shapes 2026-12-21 (F-01, F-03, F-07), the S-A3 view stays assumed until merged (stop 3 on any mismatch); T-10 moves untested pilot-write code (move-only diff, WK-55); route.ts, shell.tsx, App.tsx, rules.mjs shared with ST-210 (start after its PR 2); header budget at 390 (verbs in layer 1, Talk stays 32 px, A-14); fifteen arbitrations A-1..A-15 to the pilot with the plan batch"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "todo",
+      "note": "Red unit tests, PR 1 (wave 2, size M): work, route, model",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "Red render rules, PR 1 (wave 2): tabs 44 px, Agents tab",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "Skeleton and fixture, PR 1 (wave 2)",
+      "pr": 1
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "Pure tables and formatters green, PR 1 (wave 2, Haiku)",
+      "pr": 1
+    },
+    "T-4b": {
+      "status": "todo",
+      "note": "Joins, order, authority, verbs green, PR 1 (wave 2, Sonnet; I-15)",
+      "pr": 1
+    },
+    "T-5": {
+      "status": "todo",
+      "note": "Tabs 44 px, useWork, Agents tab on fixtures (wave 2, Sonnet)",
+      "pr": 1
+    },
+    "T-6": {
+      "status": "todo",
+      "note": "PR 1 checks, review, evidence, read counts",
+      "pr": 1
+    },
+    "T-7": {
+      "status": "todo",
+      "note": "Red tests, PR 2 (wave 2): frame, route, guards, render rules",
+      "pr": 2
+    },
+    "T-8": {
+      "status": "todo",
+      "note": "Skeleton, PR 2 (wave 2)",
+      "pr": 2
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "Pure logic green, PR 2 (wave 2, Haiku)",
+      "pr": 2
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "Story split, work-item frame, Roadmap list (wave 2, Sonnet; moved pilot-write code)",
+      "pr": 2
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "Snapshots and S4 rendering (wave 2, Sonnet)",
+      "pr": 2
+    },
+    "T-12": {
+      "status": "todo",
+      "note": "PR 2 render rules green, evidence, review",
+      "pr": 2
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "WAITS S-A2: bind session rows, check and red; waits S-A2 and a golden sample asked of A (I-11)",
+      "pr": 3
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "WAITS S-A2: adapter green, border review",
+      "pr": 3
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "WAITS S-A3: bind work-item view, check and red (also ST-210 PR 3); waits S-A2 and S-A3, never S-A6 (I-2)",
+      "pr": 4
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "WAITS S-A3: view, served verbs, refusals, border review (also ST-210 PR 3)",
+      "pr": 4
+    },
+    "T-17": {
+      "status": "todo",
+      "note": "WAITS S-A2 and S-A3: S4 walk-through on fixtures with the pilot (real restart is A: ST-216 T-18)",
+      "pr": 4
+    }
+  }
+}

@@ -94,18 +94,6 @@ export const shownOf = (s: Pick<Session, 'shown' | 'state'>): string => {
   return w in SHOWN ? w : 'unknown'
 }
 
-/** Frame 03a filters, in order, with the words each one holds. */
-export const SESSION_FILTERS: [string, string[]][] = [
-  ['All', Object.keys(SHOWN)],
-  ['Waiting for you', ['waiting_permission', 'waiting_answer']],
-  ['Working', ['working']],
-  ['Silent', ['silent']],
-  ['Idle or finished', ['idle', 'finished', 'not_found', 'unknown']],
-]
-
-/** Rows of one filter tab. */
-export const inFilter = (sessions: Session[], words: string[]): Session[] => sessions.filter((s) => words.includes(shownOf(s)))
-
 /** "No sign of activity for 40 min" (floored minutes); nothing without `silent_secs`. */
 export const silentLine = (s: Pick<Session, 'shown' | 'state' | 'silentSecs'>): string | undefined =>
   shownOf(s) === 'silent' && s.silentSecs !== undefined ? `No sign of activity for ${Math.floor(s.silentSecs / 60)} min` : undefined
