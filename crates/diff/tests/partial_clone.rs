@@ -424,3 +424,23 @@ fn st206_build_refuses_a_partial_clone_before_unsafe_attributes_and_before_any_g
         );
     }
 }
+
+#[test]
+fn st206_an_oversized_config_is_refused_not_buffered_and_not_list_too_large() {
+    let f = origin("big-origin");
+    let c = normal_clone(&f, "big-clone");
+    let mut cfg = String::from("[big]\n");
+    for i in 0..60_000 {
+        cfg.push_str(&format!("\tk{i} = 0123456789\n"));
+    }
+    let mut h = fs::OpenOptions::new()
+        .append(true)
+        .open(c.join(".git/config"))
+        .unwrap();
+    std::io::Write::write_all(&mut h, cfg.as_bytes()).unwrap();
+    let e = read_file(&c, &f.head, "t.txt").unwrap_err();
+    assert!(
+        matches!(e, ReadError::Git(ref m) if m.contains("config too large")),
+        "{e:?}"
+    );
+}

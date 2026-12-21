@@ -68,3 +68,22 @@ Sonnet on model.rs and the 9 fixtures: no fixture/code mismatch (keys, counts, r
 5. Contract line 85 vs 89 disagree on limit entry shape (`{code,text}` vs `{analyzer,code,text}`).
 6. report_fixtures.rs:138 `check_ranges` skips evidence without a range; :324 redundant `contains("null")`; :534 asserts a constant; `context_revision` never asserted; unused fields not round-tripped.
 7. Cleanups: model.rs `side_v`/`status_v`/`unreadable_v`, `lists_of`/`texts_of` merge, `Comparison::to_value` impls, `Ok(x.clone())` repeats, `parse_fragment_id` reuse `side_of`, duplicate `LINES` table, pointless sort at report_fixtures.rs:136.
+
+## Round 4 (2026-12-21): independent phase 8 on the Full files, closed
+
+Opus at effort medium on `blocks.rs`, `comparison.rs`, `checkout.rs`, `lib.rs` (fresh agent, read-only, not the author), ponytail pass inside it. No High finding. Refusal order matches the contract. Verdict: approve with changes.
+
+| Id | Sev | Finding | Disposition |
+|---|---|---|---|
+| N-1 | Med | `section_count` rename branch (`R`/`C` = 2 paths) untested: mutated to 1 it undercounts, silent bypass of the 300 cap | FIXED: `st206_section_count_steps_over_both_paths_of_a_rename` (301 with a rename first); mutant tried, red |
+| P-2 | Low | guard reads (`config --list`, `--git-common-dir`) uncapped | FIXED: `guard_run`, 1 MiB, refusal `Git("config too large")` (not `list_too_large`); test red first |
+| P-1 | Low | no wall-clock timeout (FIFO `include.path` hangs a call; crate-wide) | `ponytail:` note in `read_run_capped`; no timeout machinery in this PR |
+| P-3 | Low | signal (d) ignores alternates | contract line added (common dir only) |
+| P-4 | Low | `Batch`, `tree_entries`, `run` (older features: `diff.check`, summary) lack `--no-lazy-fetch` and the guard | follow-up PR, not B.1's four entry points |
+| P-5 | Low | `build` runs the guards 3 times (9 spawns for 3) | held: perf only, refactor in PR 3b |
+| N-2 | Low | stderr drained after stdout: deadlock above 64 KiB of stderr | held, covered by the same ceiling as P-1 |
+| N-3 | Low | `merge-base` and attributes `rev-parse` lack `GIT_NO_LAZY_FETCH`/`GIT_TERMINAL_PROMPT` | held: the flag and the guard (run first) cover it |
+| N-4, N-5 | Low | Debug names in `SegError::Git` text; weak `is_ok()` in `assert_served_everywhere` | held |
+| Ponytail | | `run_git`, `common_dir_attributes`, three canon layers, `Versions::of`, one-line wrappers | held for PR 3b (check use first) |
+
+Round 3 items fixed in this PR: stdin null (S-1), `Block.after` equality (S-2), report key from the comparison's pins (S-3). Open from round 3 Sonnet (model.rs/fixtures, not Full): items 3 to 7 (enumeration tests, RG-46 list, contract limit shape wording, test cleanups).

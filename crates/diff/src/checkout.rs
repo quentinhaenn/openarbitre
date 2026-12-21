@@ -340,6 +340,7 @@ fn read_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
     read_run_capped(root, args, u64::MAX)
 }
 
+// ponytail: no wall-clock timeout: a FIFO `include.path` hangs the call; add a watchdog that kills the child.
 /// `read_run` whose stdout is cut at `cap` bytes: more is `ListTooLarge` (the child is killed).
 fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, ReadError> {
     let bin = git_binary()?;
@@ -416,9 +417,17 @@ pub fn is_promisor_name(name: &std::ffi::OsStr) -> bool {
     return name.to_string_lossy().ends_with(".promisor");
 }
 
+/// A guard read, cut at 1 MiB: more is a refusal (`Git`), never `ListTooLarge`.
+fn guard_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
+    read_run_capped(root, args, 1 << 20).map_err(|e| match e {
+        ReadError::ListTooLarge => ReadError::Git("config too large".into()),
+        other => other,
+    })
+}
+
 /// Whether the common dir's `objects/pack` holds a `.promisor` file; a missing directory is no.
 fn promisor_pack(root: &Path) -> Result<bool, ReadError> {
-    let raw = read_run(
+    let raw = guard_run(
         root,
         &["--no-replace-objects", "rev-parse", "--git-common-dir"],
     )?;
@@ -442,7 +451,7 @@ fn promisor_pack(root: &Path) -> Result<bool, ReadError> {
 /// Refuses a partial clone: `extensions.partialClone`, a `remote.*.promisor` true, any `remote.*.partialclonefilter`,
 /// or a `.promisor` file in the common dir's `objects/pack` (RG-49).
 pub fn partial_clone_guard(root: &Path) -> Result<(), ReadError> {
-    let raw = read_run(
+    let raw = guard_run(
         root,
         &["--no-replace-objects", "config", "--null", "--list"],
     )?;

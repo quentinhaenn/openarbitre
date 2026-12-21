@@ -64,16 +64,25 @@ The script tests use a fake `gpg` shim (real gpg is absent here); the real gpg p
 
 ## Row 10: partial clones refused, 2026-12-21
 
-Wrong cases to run after the guard lands (each one breaks the code once, the named test must go red); results are filled in below.
+Each wrong case breaks the code once; the named tests went red; the code was restored (`git checkout`).
 
-| # | Wrong case | Expected red |
+| # | Wrong case | Result |
 |---|---|---|
-| P-1 | signal (a) check removed | `st206_signal_a_extensions_partial_clone_alone_refuses` |
-| P-2 | signal (b) treats every `promisor` value as false | `st206_signal_b_a_remote_promisor_true_alone_refuses` |
-| P-3 | signal (c) removed (only (b) kept) | `st206_signal_c_a_remote_partial_clone_filter_alone_refuses` |
-| P-4 | signal (d) reads the work-tree `.git/objects/pack` instead of the common dir | `st206_signal_d_is_read_from_the_common_dir_of_a_linked_worktree` |
-| P-5 | (d) matches the name lossily or with `contains` instead of the raw suffix | `st206_signal_d_a_non_utf8_promisor_name_refuses_and_a_near_miss_does_not` |
-| P-6 | guard removed from `canon_run` only | `st206_signal_*` (canon_diff, section_count lines) |
-| P-7 | guard removed from `build` only | `st206_signal_*` (`build` line) |
-| P-8 | guard removed from `resolve_commit` | `st206_signal_*`, `hostile` reads scenario |
-| P-9 | guard moved before `rev_safe` | `st206_a_malformed_revision_is_invalid_rev_before_the_partial_clone_guard` |
+| P-1 | signal (a) check removed | red: `st206_signal_a_extensions_partial_clone_alone_refuses`, `st206_a_signal_in_an_included_config_file_refuses` |
+| P-2 | signal (b) treats every `promisor` value as false | red: `st206_signal_b_a_remote_promisor_true_alone_refuses`, `st206_a_bare_promisor_key_is_true`, `st206_a_signal_in_the_worktree_config_refuses`, `st206_the_signals_are_read_from_a_second_remote_too` |
+| P-3 | signal (c) removed (only (b) kept) | red: `st206_signal_c_a_remote_partial_clone_filter_alone_refuses`, `st206_a_mixed_case_variable_name_is_a_signal` |
+| P-4 | signal (d) reads the work-tree `.git/objects/pack` instead of the common dir | red: `st206_signal_d_is_read_from_the_common_dir_of_a_linked_worktree`, `st206_a_linked_worktree_of_a_normal_clone_is_served` |
+| P-5 | (d) matches lossily with `contains` instead of the raw suffix | red: `st206_a_promisor_name_is_matched_on_raw_bytes`, `st206_signal_d_a_near_miss_name_is_not_a_signal` |
+| P-6 | guard removed from `canon_run` only | red: 12 tests (`st206_signal_*`, real partial clone, worktree of a partial clone) |
+| P-7 | guard removed from `build` only | first run SURVIVED (23 green: `canon_diff` and `section_count` guard again). Test added: `st206_build_refuses_a_partial_clone_before_unsafe_attributes_and_before_any_git_read` (order against `unsafe_attributes`, and an absent base that would fail in `merge_base`). Re-run: red on it alone |
+| P-8 | guard removed from `resolve_commit` | red: 13 tests (every `st206_signal_*`, real partial clone) |
+| P-9 | guard moved before `rev_safe` | red: `st206_a_malformed_revision_is_invalid_rev_before_the_partial_clone_guard` |
+
+## Review round 3 fixes, 2026-12-21
+
+| # | Wrong case | Result |
+|---|---|---|
+| S-1 | `read_run_capped` without `.stdin(Stdio::null())` | red (before the fix, 20 s timeout): `st206_the_reads_never_inherit_the_callers_stdin` (parent holds a pipe open on a child test whose repo config has `include.path=/dev/stdin`) |
+| S-2 | `Block` equality includes `after` (derived `PartialEq`) | red: `a_block_equals_its_own_round_trip_whatever_its_anchor` |
+| S-3 | report key checked from the report's pins only | new assert `own_key` in `keys_are_the_sha256_of_their_preimage` (comparison pins); not broken by hand |
+| S-4 | deterministic decision id not `"d-"` ++ observation id | red before the fixture rename: `a_deterministic_decision_id_is_d_followed_by_its_observation_id`, `report_literals` |

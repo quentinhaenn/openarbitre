@@ -1101,3 +1101,25 @@ fn st206_an_invalid_byte_a_literal_percent_sequence_and_a_real_fffd_never_share_
         ["a%2541.rs#1", "a%25FF.rs#1", "a\u{FFFD}.rs#1", "a%FF.rs#1"]
     );
 }
+
+#[test]
+fn st206_section_count_steps_over_both_paths_of_a_rename() {
+    let body: String = (0..10).map(|i| format!("keep {i}\n")).collect();
+    let moved = format!("{body}more\n");
+    let mut before: Vec<(String, Vec<u8>)> = vec![("a0.txt".into(), body.clone().into_bytes())];
+    let mut after: Vec<(String, Vec<u8>)> = vec![("a0r.txt".into(), moved.into_bytes())];
+    for i in 0..300 {
+        before.push((format!("f{i:03}.txt"), b"a\n".to_vec()));
+        after.push((format!("f{i:03}.txt"), b"b\n".to_vec()));
+    }
+    let b: Vec<(&str, &[u8])> = before
+        .iter()
+        .map(|(p, c)| (p.as_str(), c.as_slice()))
+        .collect();
+    let a: Vec<(&str, &[u8])> = after
+        .iter()
+        .map(|(p, c)| (p.as_str(), c.as_slice()))
+        .collect();
+    let (d, base, head) = pair("sections-rename", &b, &a);
+    assert_eq!(section_count(&d, &base, &head).unwrap(), 301);
+}
