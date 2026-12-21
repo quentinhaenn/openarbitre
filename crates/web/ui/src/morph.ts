@@ -6,7 +6,7 @@ const still = () => !('startViewTransition' in document) || matchMedia('(prefers
 /** Runs a state change inside a view transition; `after` runs once the new state is on screen. */
 export function morph(update: () => void, after?: () => void): void {
   if (still()) return (update(), after?.())
-  void document.startViewTransition(() => flushSync(update)).updateCallbackDone.then(after)
+  void document.startViewTransition(() => flushSync(update)).updateCallbackDone.then(after, after)
 }
 
 /** Follows a hash link inside a view transition. A plain click on the same route, or a modified click, is left to the browser. */

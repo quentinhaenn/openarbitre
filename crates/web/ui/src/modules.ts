@@ -19,4 +19,7 @@ export function note(r: Result | null): string[] {
 }
 
 /** The sentence of a screen greyed because its module is off. */
+/** The tail of the line for a part the service does not serve; nothing is claimed while the answer is pending. */
+export const unofferedTail = (conn: 'loading' | 'live' | 'down') => conn === 'loading' ? 'checking what the local service offers…' : conn === 'down' ? 'the local service is not answering.' : 'the local service does not offer this yet.'
+
 export const offSentence = (id: string) => `This needs the ${label(id)} module, which is off.`

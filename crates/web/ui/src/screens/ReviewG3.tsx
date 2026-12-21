@@ -24,6 +24,7 @@ const src = (f: Fixture) => (f.live ? 'this report' : 'the fixture')
 const useRepos = (): string[] | null => { const d = useProjects().data; return d ? [...new Set(d.projects.flatMap((p) => p.repos))] : null }
 const useLive = () => useSyncExternalStore(live.subscribe, live.snapshot)
 const useProofs = () => useSyncExternalStore(proofs.subscribe, proofs.snapshot)
+// ponytail: module-level state assumes one reader at a time; move into a ref/store if two readers can mount
 let opener: HTMLElement | null = null // where focus returns when the Inspect panel closes
 let stepDir = 0 // direction of the last step in the reader: the next proof slides in from that side
 const inspect = (fx: string, dec: string, key: string, from?: HTMLElement) => {
@@ -98,7 +99,7 @@ function Code({ fx, ev, range, ctx = 2 }: { fx: Fixture; ev: { side: string; pat
   const w = windowOf(fx.windows, x)
   return (
     <div className="code" role="group" aria-label={`${x.path} lines ${x.range.start} to ${x.range.end}, ${x.side} side`}>
-      <div className="head"><span>{x.path} · {x.side === 'old' ? 'before' : 'after'} · l.{x.range.start}–{x.range.end}</span><span>{fx.live ? `read through diff.excerpt at ${short(ref ?? '')}` : 'fixture text from git'}</span></div>
+      <div className="head"><span>{x.path} · {x.side === 'old' ? 'before' : 'after'} · l.{x.range.start}–{x.range.end}</span><span>{fx.live ? `read through diff.excerpt at ${short(ref ?? '')}` : 'fixture text'}</span></div>
       <button className="more" disabled={!x.canUp} onClick={() => setX(expand(x, w, 'up'))}>↑ 5 more lines</button>
       {x.rows.map((r) => <div key={r.n} className={`ln ${r.kind}${r.hit ? ' hit' : ''}`} style={r.hit ? { '--i': r.n - x.range.start } as CSSProperties : undefined}><span className="n">{r.n}</span><span className="sg">{SIGN[r.kind]}</span><span className="tx">{r.text}</span></div>)}
       <button className="more" disabled={!x.canDown} onClick={() => setX(expand(x, w, 'down'))}>↓ 5 more lines</button>
@@ -630,7 +631,7 @@ export function ReviewG3(): ReactNode {
   useEffect(() => {
     if (!fx) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable=true], [role=menu]')) return
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable=true], [role=menu]') || document.querySelector('dialog[open]')) return
       const tg = proofs.target()
       if (tg && e.key === 'Escape') { e.preventDefault(); return closeInspect() }
       if (tg && (e.key === '[' || e.key === ']')) {

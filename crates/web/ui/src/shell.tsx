@@ -86,8 +86,10 @@ function More({ current, onTerminals }: { current?: 'page'; onTerminals: () => v
       initialFocus.current = null
     }
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) (setOpen(false), btn.current?.focus()) } // focus may be on body after a mouse open (Safari)
     addEventListener('mousedown', away)
-    return () => removeEventListener('mousedown', away)
+    addEventListener('keydown', esc)
+    return () => (removeEventListener('mousedown', away), removeEventListener('keydown', esc))
   }, [open])
   const key = (e: React.KeyboardEvent) => {
     if (open && e.key === 'Escape') {
