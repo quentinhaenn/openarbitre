@@ -181,7 +181,7 @@ export const NOTE_MAX = 500
 /** Input of `agents.chantier.decide`: a `note` (with the `project` it goes through) only with changes requested, and only when it is not blank. */
 export const decideInput = (chantier: string, option: string, note = '', project = '', extend = false, rev?: number, digest?: string): Obj => {
   const n = option === OPTION.changes ? note.trim() : ''
-  const base: Obj = !n ? { chantier, option } : project ? { chantier, option, note: n, project } : { chantier, option, note: n }
+  const base: Obj = !n ? { chantier, option, cites: [] } : project ? { chantier, option, cites: [], note: n, project } : { chantier, option, cites: [], note: n }
   const withExtend = extend && option === OPTION.changes ? { ...base, extend_cap: 'true' } : base
   const withRev = rev === undefined ? withExtend : { ...withExtend, rev }
   return option === OPTION.approve && digest ? { ...withRev, digest } : withRev

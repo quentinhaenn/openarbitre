@@ -96,17 +96,17 @@ test('approve sends validate and request changes sends resume', () => {
 })
 
 test('allowing one more round sends resume with extend_cap, on a resume only', () => {
-  assert.deepEqual(decideInput('c', OPTION.changes, '', '', true), { chantier: 'c', option: 'resume', extend_cap: 'true' })
-  assert.deepEqual(decideInput('c', OPTION.approve, '', '', true), { chantier: 'c', option: 'validate' })
-  assert.deepEqual(decideInput('c', OPTION.changes), { chantier: 'c', option: 'resume' })
+  assert.deepEqual(decideInput('c', OPTION.changes, '', '', true),  { chantier: 'c', cites: [], option: 'resume', extend_cap: 'true' })
+  assert.deepEqual(decideInput('c', OPTION.approve, '', '', true),  { chantier: 'c', cites: [], option: 'validate' })
+  assert.deepEqual(decideInput('c', OPTION.changes),  { chantier: 'c', cites: [], option: 'resume' })
 })
 
 test('only changes requested carry a note and its project, trimmed, and a blank one is not sent (case 44)', () => {
-  assert.deepEqual(decideInput('c', OPTION.changes, '  tighten T-2 \n', 'p1'), { chantier: 'c', option: 'resume', note: 'tighten T-2', project: 'p1' })
-  assert.deepEqual(decideInput('c', OPTION.changes, 'x'), { chantier: 'c', option: 'resume', note: 'x' })
-  assert.deepEqual(decideInput('c', OPTION.changes, ' \n ', 'p1'), { chantier: 'c', option: 'resume' })
-  assert.deepEqual(decideInput('c', OPTION.changes), { chantier: 'c', option: 'resume' })
-  assert.deepEqual(decideInput('c', OPTION.approve, 'left over text', 'p1'), { chantier: 'c', option: 'validate' })
+  assert.deepEqual(decideInput('c', OPTION.changes, '  tighten T-2 \n', 'p1'),  { chantier: 'c', cites: [], option: 'resume', note: 'tighten T-2', project: 'p1' })
+  assert.deepEqual(decideInput('c', OPTION.changes, 'x'),  { chantier: 'c', cites: [], option: 'resume', note: 'x' })
+  assert.deepEqual(decideInput('c', OPTION.changes, ' \n ', 'p1'),  { chantier: 'c', cites: [], option: 'resume' })
+  assert.deepEqual(decideInput('c', OPTION.changes),  { chantier: 'c', cites: [], option: 'resume' })
+  assert.deepEqual(decideInput('c', OPTION.approve, 'left over text', 'p1'),  { chantier: 'c', cites: [], option: 'validate' })
   assert.equal(NOTE_MAX, 500)
 })
 
@@ -203,5 +203,5 @@ test('stale_validate_is_refused_and_current_state_shown', () => {
   assert.match(line, /revision 7/)
   assert.match(line, /code/)
   assert.match(line, /read it again/i)
-  assert.deepEqual(decideInput('c', OPTION.approve, '', '', false, 6, 'd1'), { chantier: 'c', option: 'validate', rev: 6, digest: 'd1' })
+  assert.deepEqual(decideInput('c', OPTION.approve, '', '', false, 6, 'd1'),  { chantier: 'c', cites: [], option: 'validate', rev: 6, digest: 'd1' })
 })
