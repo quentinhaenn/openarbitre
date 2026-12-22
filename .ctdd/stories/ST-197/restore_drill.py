@@ -1,6 +1,8 @@
 """Restore drill of ST-197 (01_story.md, section 7). Works on copies of a finished backup only.
 
 usage: python3 -I restore_drill.py <store.YYYY-MM-DD.bak> <anvil binary> <new private directory>
+
+Every child gets ANVIL_STORE (and --store) set to the copy it works on, and an isolated HOME.
 """
 import datetime, hashlib, json, os, re, shutil, sqlite3, subprocess, sys
 from pathlib import Path
@@ -44,12 +46,17 @@ def records(p, finished):
     return out
 
 
+def child_env(store, home):
+    """The only environment a child gets: ours, its `ANVIL_*` replaced, the store named."""
+    keep = {k: v for k, v in os.environ.items() if not k.startswith("ANVIL_")}
+    own = {"HOME": str(home), "XDG_CONFIG_HOME": str(home), "ANVIL_CALENDAR_STORE": "file"}
+    return keep | own | {"ANVIL_STORE": str(store)}
+
+
 def progress(binary, store, home):
     """`agents.progress.list` on a copy: opens the store, decodes every work item, runs no git."""
-    keep = {k: v for k, v in os.environ.items() if not k.startswith("ANVIL_")}
-    env = keep | {"HOME": str(home), "XDG_CONFIG_HOME": str(home), "ANVIL_CALENDAR_STORE": "file"}
     cmd = [str(binary), "agents", "progress", "list", "--store", str(store), "--json"]
-    r = subprocess.run(cmd, env=env, cwd=home, capture_output=True, text=True, timeout=120)
+    r = subprocess.run(cmd, env=child_env(store, home), cwd=home, capture_output=True, text=True, timeout=120)
     out = json.loads(r.stdout) if r.stdout else {}
     if not out.get("ok"):
         stop(f"the copy does not open: {r.stdout or r.stderr}")
