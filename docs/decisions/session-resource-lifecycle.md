@@ -98,7 +98,7 @@ Callers, all existing:
 
 **Identity before any automatic end (pilot, Q-1).** No work item is ended on the sole match of a branch name. The system end (from `close_merged` or from reconcile) requires all of:
 
-- **project and repository**: the merged review's repository is that of the last submitter's session (a project may hold several, so not `st.repo`), and that repository belongs to the work item's project in the registry (`scope::is_of`); the work item key is the scoped `p-<hex>/<name>`, so a homonymous work item of another project never matches;
+- **project and repository**: the merged review's repository is that of the last submitter's session (a project may hold several, so not `st.repo`), and the work item is read in the project that session was started for, even if the repository moved to another project since (pilot, 2026-12-22); the work item key is the scoped `p-<hex>/<name>`, so a homonymous work item of another project never matches;
 - **work item and session**: the head branch is the `branch` of a session record of **this** work item and project, not released, whose id is the work item's last submitter (`last_submitter`);
 - **revision**: the forge's merged head equals the commit of the work item's last `submitted` entry, or that commit is an ancestor of it (a fix pushed after the submit and merged is not enough: the phases must have validated what merged);
 - **review**: when the work item stores a review locator, the merged object is that one.
