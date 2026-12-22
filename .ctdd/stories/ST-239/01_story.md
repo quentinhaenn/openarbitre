@@ -19,21 +19,23 @@ Who may approve does not move: `agents.chantier.decide` stays pilot only, behind
 |---|---|
 | `sheet` | the sheet, folded until opened; the plan (tasks, effort, delivery, watch) is always in view |
 | `da` | the devil's advocate's document |
-| `skeleton` | what changed since the previous phase, files that tag a rule first; what Anvil checked |
-| `code` | what changed since the previous phase; the tasks; what Anvil checked, and that it ran no test |
+| `skeleton` | the change (R-12), files that tag a rule first; what Anvil checked |
+| `code` | the change (R-12); the tasks; what Anvil checked, and that it ran no test |
 | `review` | the review document |
-| a phase of a custom cycle | what changed since the previous phase |
+| a phase of a custom cycle | the change (R-12) |
+| `sheet`, `da`, `review`, when they carry commits | the change (R-12) as well |
 
-- **R-3 nothing to read** No document, an unreadable one, no commit, an incomplete list of changes, a changed file that cannot be read, no change at all, or the `repo` module off (it is by default): Approve is locked and says why. Reading is said while it lasts. A file that is not text, or too large, is named as not shown and does not lock.
+- **R-3 nothing to read** No document, an unreadable one, no commit, an incomplete list of changes, a changed file that cannot be read, or the `repo` module off (it is by default): Approve is locked and says why. Reading is said while it lasts. A file that is not text, or too large, is named as not shown and does not lock.
 - **R-4 what was shown is what is approved** A new hand-over (`rev`, `digest`) folds everything again. At the click a document is read once more; if its text is not the one shown, or cannot be read, nothing is sent. The engine refuses a `rev` or `digest` that moved.
 - **R-5** The reason is beside the button, with a button that opens the next part to read and moves the focus to it.
 - **R-6** Request changes never waits for evidence, and keeps the note typed when the hand-over changes.
 - **R-7 identity** A decision always carries project, work item and `rev`, and an approval its `digest`. A missing one is said and nothing is sent. The page shows the project, the revision and the commit beside the buttons.
 - **R-8 homonyms** Links to a work item carry its project. A name held by two projects with no project in the address gives a choice, never a guess.
 - **R-9 cycle** Approving the sheet needs an explicit choice, Full or Light, with nothing preselected; the size may be given. What Anvil proposes is said beside it, with its reasons. Light against the proposal says what it lightens.
-
-- **R-11 the module is proposed, never switched** (pilot, 2026-12-22: "propose explicitly the activation of the `repo` module when it is needed, without automatic activation"). Off, a scaffold or a build keeps Approve locked, says why, and offers "Turn on repository reading" beside it: `anvil.module.switch` behind the presence window. Only that click switches it, never Approve nor opening the page; the change is then read again and still has to be opened. Request changes stays available. A phase judged on its document offers nothing.
 - **R-10 the whole change** `repo.files` with `since` lists every path that differs between the two exact commits, with its kind, or refuses. It never returns a shortened list.
+- **R-11 the module is proposed, never switched** (pilot, 2026-12-22: "propose explicitly the activation of the `repo` module when it is needed, without automatic activation"). Off, a hand-over that carries commits keeps Approve locked, says why, and offers "Turn on repository reading" beside it: `anvil.module.switch` behind the presence window. Only that click switches it, never Approve nor opening the page; the change is then read again and still has to be opened. Request changes stays available. A hand-over with no commit to show offers nothing.
+- **R-12 one base for every phase** (after the devil's advocate, 2026-12-22). The change shown goes from the last commit the pilot approved (the last `submitted` entry of a phase before its `validated` entry `by: pilot`) to the head handed over. A phase validated automatically, sent back or reopened is no base. Before any approval, the base is where the session of the first hand-over started. It is shown for every phase whose head differs from that base, `sheet`, `da` and `review` included: Light commits its red tests with the sheet, and work refused then carried back to an earlier phase stays in the copy. No base known: Approve is locked.
+- **R-13 nothing changed is said, not locked.** Same commit, or a complete list with no row: a scaffold or a build shows "No file differs", which is opened like any evidence. Before: locked, with the command line as the only way out.
 
 ## Does the engine have to hold the evidence rule too?
 No. The engine cannot know what a screen showed; what it can hold, it already does (`rev` and `digest` required, ST-208 RG-208-8).

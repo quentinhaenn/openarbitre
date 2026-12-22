@@ -33,7 +33,7 @@ const engine = (S) => {
       presence: () => ({ open: true, remaining_s: 600, minutes: 15, sandbox: true, authenticators: [] }),
       'anvil.module.list': () => ({ modules: [{ id: 'repo', enabled: !S.off }] }),
       'agents.gesture.list': () => ({ gestures: [] }),
-      'agents.session.list': () => ({ sessions: [] }),
+      'agents.session.list': () => ({ sessions: S.sessions }),
       'agents.orchestrator.list': () => ({ orchestrators: [] }),
       'anvil.project.list': () => ({ projects: projects.map((name) => ({ name, environment: 'personal', repos: [`/${name}`] })) }),
       'agents.progress.list': () => ({ stories: projects.map((p) => ({ story: 'st-9', title: `Story of ${p}`, source: 'store', repo: `/${p}`, kind: 'std', waiting: S.items[p].current === 'sheet' ? 'plan' : '', current: S.items[p].current, decision: 'ph-1', end: '', steps: S.items[p].phases, tasks: [{ id: 'T-1', status: 'done', note: 'first task', pr: 1 }], plan: { effort: '1 h' } })), unread: [] }),
@@ -54,12 +54,13 @@ const [H1, H2] = ['1'.repeat(40), '2'.repeat(40)]
 const at = (phase, o = {}) => ({
   chantier: 'st-9', project: 'p', current: phase, end: '', alert: '', review: '', rev: 7, digest: HEX, warnings: [], proposal: { cycle: 'full', reasons: ['size_l'] },
   phases: CYCLE.map((name, i) => ({ name, roles: ['r'], pilot: true, round: 1, state: i < CYCLE.indexOf(phase) ? 'validated' : name === phase ? 'to_validate' : 'closed' })),
-  history: CYCLE.slice(0, CYCLE.indexOf(phase) + 1).map((p) => ({ at: 1, kind: 'submitted', phase: p, by: 's-1', note: '', head: p === phase ? H2 : H1, warnings: [] })), ...o,
+  // a document phase commits nothing here; a scaffold and a build do
+  history: CYCLE.slice(0, CYCLE.indexOf(phase) + 1).flatMap((p) => [{ at: 1, kind: 'submitted', phase: p, by: 's-1', note: '', head: p === phase && ['skeleton', 'code'].includes(p) ? H2 : H1, warnings: [] }, ...(p === phase ? [] : [{ at: 1, kind: 'validated', phase: p, by: 'pilot', note: '', head: '', warnings: [] }])]), ...o,
 })
 const state = (phase, o = {}) => ({
-  items: { p: at(phase) }, docs: { sheet: SHEET, da: 'Objection one', review: 'Finding one' },
+  items: { p: at(phase) }, sessions: [{ id: 's-1', chantier: 'st-9', project: 'p', repo: '/p', base: H1, lifecycle: 'released', state: 'stopped' }], docs: { sheet: SHEET, da: 'Objection one', review: 'Finding one' },
   trees: { [H1]: { 'a.rs': 'fn a() {}\n', 'old.rs': 'x\n', 'from.rs': 'moved\n' }, [H2]: { 'a.rs': 'fn a() { 1 }\n', 't.rs': '// CTDD: RG-9-1\n#[test]\nfn red() {}\n', 'to.rs': 'moved\n' } },
-  changes: [{ path: 'a.rs', kind: 'modified', file: true }, { path: 'link', kind: 'added', file: false }, { path: 'old.rs', kind: 'deleted', file: true }, { path: 't.rs', kind: 'added', file: true }, { path: 'to.rs', kind: 'renamed', old_path: 'from.rs', file: true }],
+  changes: [{ path: 'a.rs', kind: 'modified', file: true, mode_changed: true }, { path: 'link', kind: 'added', file: false }, { path: 'old.rs', kind: 'deleted', file: true }, { path: 't.rs', kind: 'added', file: true }, { path: 'to.rs', kind: 'renamed', old_path: 'from.rs', file: true }],
   actions: ['agents.session.list', 'agents.gesture.list', 'agents.progress.list', 'anvil.project.list', 'agents.chantier.list', 'agents.chantier.show', 'agents.story.documents', 'agents.orchestrator.list', 'repo.files', 'repo.file', 'anvil.module.list', 'anvil.module.switch', DECIDE], ...o,
 })
 
@@ -124,7 +125,7 @@ const CASES = {
       const t = await open(state(phase))
       await t.says('Approve waits: open the change first.')
       await t.click('Open the change')
-      for (const words of ['a.rs', 't.rs', 'old.rs', 'link', 'from.rs', 'to.rs', 'fn a() { 1 }', 'fn red() {}']) await t.says(words)
+      for (const words of ['a.rs', 't.rs', 'old.rs', 'link', 'from.rs', 'to.rs', 'executable', 'fn a() { 1 }', 'fn red() {}']) await t.says(words)
       const text = await t.text()
       assert.ok(text.indexOf('t.rs') < text.indexOf('fn a() { 1 }') || phase === 'code', 'red tests come first in the scaffold')
       assert.match(text, phase === 'code' ? /did not run the tests/ : /refused any that did not fail/)
@@ -133,8 +134,47 @@ const CASES = {
       await t.p.close()
     }
   },
+  'commits made in a document phase are shown with the document': async () => {
+    for (const phase of ['sheet', 'da', 'review']) {
+      const S = state(phase)
+      S.items.p.history.at(-1).head = H2
+      const t = await open(S)
+      if (phase === 'sheet') await t.p.waitFor(() => !!document.querySelector('select[aria-label="Cycle"]')).then(() => t.choose('Cycle', 'full'))
+      const [button, part] = { sheet: ['Open the sheet', 'the sheet'], da: ["Open the devil's advocate", "the devil's advocate"], review: ['Open the review', 'the review'] }[phase]
+      await t.says(`open ${part} first`)
+      await t.click(button)
+      await t.says('Approve waits: open the change first.')
+      await t.click('Open the change')
+      await t.says('fn a() { 1 }')
+      await t.click('Approve')
+      assert.deepEqual(await t.sentOne(), [[DECIDE, call('validate', phase === 'sheet' ? { cycle: 'full' } : {})]])
+      await t.p.close()
+    }
+    // the module is asked for as soon as there is a commit to show, and a start nobody recorded locks
+    const S = state('review', { off: true })
+    S.items.p.history.at(-1).head = H2
+    const off = await open(S)
+    assert.ok(await off.ready('Turn on repository reading'))
+    assert.equal(await off.off('Approve'), true)
+    const lost = await open(state('sheet', { sessions: [] }))
+    await lost.says('Approve is locked')
+    assert.ok(await lost.off('Approve'))
+  },
+  'a hand-over that changes no file says so, and is opened like any other': async () => {
+    const same = state('code', { off: true }) // the same commit: nothing to read
+    same.items.p.history.at(-1).head = H1
+    for (const S of [same, state('code', { changes: [] })]) {
+      const t = await open(S)
+      await t.says('Approve waits: open the change first.')
+      await t.click('Open the change')
+      await t.says('No file differs')
+      await t.click('Approve')
+      assert.deepEqual(await t.sentOne(), [[DECIDE, call('validate')]])
+      await t.p.close()
+    }
+  },
   'evidence that cannot be read locks Approve and never Request changes': async () => {
-    for (const [phase, unread, docs, more] of [['da', 'agents.story.documents'], ['review', '', {}], ['code', 'repo.files'], ['code', 'repo.file'], ['skeleton', '', null, { moved: H1 }], ['skeleton', '', null, { changes: [] }], ['code', '', null, { off: true }], ['skeleton', '', null, { off: true }]]) {
+    for (const [phase, unread, docs, more] of [['da', 'agents.story.documents'], ['review', '', {}], ['code', 'repo.files'], ['code', 'repo.file'], ['skeleton', '', null, { moved: H1 }], ['code', '', null, { off: true }], ['skeleton', '', null, { off: true }]]) {
       const t = await open(state(phase, { unread, ...(docs && { docs }), ...more }))
       await t.says('Approve is locked')
       assert.equal(await t.off('Approve'), true)
@@ -171,7 +211,7 @@ const CASES = {
     await refused.sentOne()
     assert.equal(await refused.off('Approve'), true, 'a refused switch leaves Approve locked')
     assert.ok(await refused.ready('Turn on repository reading'), 'and can be asked again')
-    // a phase judged on its document needs no repository reading
+    // a document handed over without a commit needs no repository reading
     const da = await open(state('da', { off: true }))
     await da.says("open the devil's advocate first")
     assert.equal(await da.off('Turn on repository reading'), null)

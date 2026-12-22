@@ -56,7 +56,7 @@ impl Repo {
         git(&self.0, &["rev-parse", "HEAD"])
     }
 
-    /// `path kind old_path file` of each change.
+    /// `path kind old_path file [mode]` of each change.
     fn rows(&self, rev: &str, since: &str, under: &str) -> Vec<String> {
         let c = changes(&self.0, rev, since, under).unwrap();
         assert_eq!((c.rev.as_str(), c.since.as_str()), (rev, since));
@@ -70,7 +70,8 @@ impl Repo {
 
 fn row(c: &Change) -> String {
     let old = c.old_path.as_deref().unwrap_or("-");
-    format!("{} {} {old} {}", c.path, c.kind.as_str(), c.file)
+    let mode = if c.mode_changed { " mode" } else { "" };
+    format!("{} {} {old} {}{mode}", c.path, c.kind.as_str(), c.file)
 }
 
 #[test]
@@ -89,7 +90,7 @@ fn every_kind_is_listed_once_sorted_with_the_old_path_of_a_rename() {
         "edit modified - true",
         "gone deleted - true",
         "link added - false",
-        "mode modified - true",
+        "mode modified - true mode",
         "new added - true",
         "to renamed from true",
     ];
@@ -97,7 +98,10 @@ fn every_kind_is_listed_once_sorted_with_the_old_path_of_a_rename() {
     // the comparison has a direction, and the same commit twice has no change
     let back = r.rows(&since, &rev, "");
     assert!(back.contains(&"gone added - true".to_string()), "{back:?}");
-    assert!(back.contains(&"from renamed to true".to_string()), "{back:?}");
+    assert!(
+        back.contains(&"from renamed to true".to_string()),
+        "{back:?}"
+    );
     assert_eq!(r.rows(&rev, &rev, ""), Vec::<String>::new());
 }
 
@@ -119,7 +123,7 @@ fn a_file_turned_into_a_link_is_modified_and_a_submodule_is_not_a_file() {
 }
 
 #[test]
-fn the_two_trees_are_compared_directly_whatever_the_branches_or_the_settings() {
+fn the_two_trees_are_compared_directly_whatever_the_branches() {
     let r = Repo::new("direct");
     let start = r.commit();
     r.write("edit", "side\n");
@@ -130,12 +134,48 @@ fn the_two_trees_are_compared_directly_whatever_the_branches_or_the_settings() {
     // against the merge base only `keep` would show
     let want = ["edit modified - true", "keep modified - true"];
     assert_eq!(r.rows(&other, &side, ""), want);
-    git(&r.0, &["config", "diff.renames", "false"]);
-    git(&r.0, &["config", "diff.orderFile", "/nonexistent"]);
-    git(&r.0, &["config", "diff.ignoreSubmodules", "all"]);
+}
+
+#[test]
+fn a_submodule_the_repository_asks_to_ignore_is_still_listed() {
+    let r = Repo::new("ignore");
+    let first = r.commit();
+    let modules = "[submodule \"sub\"]\n\tpath = sub\n\turl = ./x\n\tignore = all\n";
+    r.write(".gitmodules", modules);
+    let at = |oid: &str| {
+        git(&r.0, &["add", ".gitmodules"]);
+        let cache = format!("160000,{oid},sub");
+        git(&r.0, &["update-index", "--add", "--cacheinfo", &cache]);
+        git(&r.0, &["commit", "-q", "-m", "c"]);
+        git(&r.0, &["rev-parse", "HEAD"])
+    };
+    let since = at(&first);
+    let rev = at(&since);
+    assert_eq!(r.rows(&rev, &since, ""), ["sub modified - false"]);
+}
+
+#[test]
+fn a_replaced_commit_is_read_as_it_was_written() {
+    let r = Repo::new("replace");
+    let since = r.commit();
+    r.write("edit", "x\n");
+    let rev = r.commit();
+    git(&r.0, &["replace", &rev, &since]);
+    assert_eq!(r.rows(&rev, &since, ""), ["edit modified - true"]);
+}
+
+#[test]
+fn a_mode_that_changes_with_the_text_or_the_name_is_said() {
+    let r = Repo::new("exec");
+    let since = r.commit();
+    r.write("edit", &body("edit").replace("line 3", "line three"));
     fs::rename(r.0.join("from"), r.0.join("to")).unwrap();
-    let moved = r.commit();
-    assert_eq!(r.rows(&moved, &other, ""), ["to renamed from true"]);
+    for f in ["edit", "to"] {
+        fs::set_permissions(r.0.join(f), fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    let rev = r.commit();
+    let want = ["edit modified - true mode", "to renamed from true mode"];
+    assert_eq!(r.rows(&rev, &since, ""), want);
 }
 
 #[test]
@@ -154,26 +194,65 @@ fn under_keeps_a_rename_seen_from_either_side() {
 fn a_commit_that_is_absent_or_not_exact_is_refused() {
     let r = Repo::new("revs");
     let sha = r.commit();
-    for bad in ["refs/heads/main", "main", "HEAD", "", &"d".repeat(40), &sha[..12]] {
+    for bad in [
+        "refs/heads/main",
+        "main",
+        "HEAD",
+        "",
+        &"d".repeat(40),
+        &sha[..12],
+    ] {
         assert_eq!(r.refused(bad, &sha), "invalid_rev", "rev {bad:?}");
         assert_eq!(r.refused(&sha, bad), "invalid_rev", "since {bad:?}");
     }
     // a tree or a blob is not a commit
     let tree = git(&r.0, &["rev-parse", "HEAD^{tree}"]);
     assert_eq!(r.refused(&sha, &tree), "invalid_rev");
+    // an annotated tag has its own id: it is not the commit asked for
+    git(&r.0, &["tag", "-a", "-m", "t", "v1"]);
+    let tag = git(&r.0, &["rev-parse", "v1"]);
+    assert_eq!(r.refused(&tag, &sha), "invalid_rev");
+    assert_eq!(r.refused(&sha, &tag), "invalid_rev");
 }
 
 #[test]
-fn a_missing_object_is_refused_never_skipped() {
-    let r = Repo::new("missing");
+fn a_missing_object_the_comparison_needs_is_refused() {
+    let lose = |r: &Repo, object: &str| {
+        let oid = git(&r.0, &["rev-parse", object]);
+        let file = r.0.join(".git/objects").join(&oid[..2]).join(&oid[2..]);
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::remove_file(&file).unwrap();
+    };
+    // the root tree, a changed directory
+    for (tag, tree) in [("root", "HEAD^{tree}"), ("subtree", "HEAD:dir")] {
+        let r = Repo::new(tag);
+        let since = r.commit();
+        r.write("dir/in", "changed\n");
+        let rev = r.commit();
+        lose(&r, tree);
+        assert_eq!(r.refused(&rev, &since), "object_not_local", "{tag}");
+    }
+    // a text git compares to see a rename: the working copy that still holds it is not read
+    let r = Repo::new("blob");
     let since = r.commit();
-    r.write("dir/in", "changed\n");
+    fs::rename(r.0.join("from"), r.0.join("to")).unwrap();
+    r.write("to", &body("from").replace("line 9", "line nine"));
     let rev = r.commit();
-    let tree = git(&r.0, &["rev-parse", &format!("{rev}:dir")]);
-    let object = r.0.join(".git/objects").join(&tree[..2]).join(&tree[2..]);
-    fs::set_permissions(&object, fs::Permissions::from_mode(0o644)).unwrap();
-    fs::remove_file(&object).unwrap();
+    lose(&r, "HEAD:to");
     assert_eq!(r.refused(&rev, &since), "object_not_local");
+}
+
+#[test]
+fn a_missing_object_the_comparison_does_not_need_leaves_the_list_whole() {
+    let r = Repo::new("unneeded");
+    let since = r.commit();
+    r.write("edit", "x\n");
+    let rev = r.commit();
+    let oid = git(&r.0, &["rev-parse", "HEAD:edit"]);
+    let file = r.0.join(".git/objects").join(&oid[..2]).join(&oid[2..]);
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+    fs::remove_file(&file).unwrap();
+    assert_eq!(r.rows(&rev, &since, ""), ["edit modified - true"]);
 }
 
 #[test]
@@ -195,6 +274,14 @@ fn a_path_that_is_not_text_is_refused_never_left_out() {
     let rev = git(&r.0, &["rev-parse", "HEAD"]);
     assert_eq!(r.refused(&rev, &since), "not_text");
     assert_eq!(r.refused(&since, &rev), "not_text");
+    // the old name of a rename counts as much
+    git(&r.0, &["rm", "-q", "--cached", "keep"]);
+    git(&r.0, &["commit", "-q", "-m", "c"]);
+    let only = git(&r.0, &["rev-parse", "HEAD"]);
+    git(&r.0, &["read-tree", &since]);
+    git(&r.0, &["commit", "-q", "-m", "c"]);
+    let back = git(&r.0, &["rev-parse", "HEAD"]);
+    assert_eq!(r.refused(&back, &only), "not_text");
 }
 
 /// The trees are written by git from its own input: no file is created.
@@ -220,5 +307,8 @@ fn the_limit_is_a_refusal_and_the_last_allowed_list_is_whole() {
         git(&r.0, &["commit-tree", &tree, "-p", &since, "-m", "many"])
     };
     assert_eq!(r.rows(&grow(MAX_LIST), &since, "").len(), MAX_LIST);
-    assert_eq!(r.refused(&grow(MAX_LIST + 1), &since), "list_too_large");
+    let over = grow(MAX_LIST + 1);
+    assert_eq!(r.refused(&over, &since), "list_too_large");
+    let below = changes(&r.0, &over, &since, "dir").unwrap_err();
+    assert_eq!(below.id(), "list_too_large", "counted before `under`");
 }

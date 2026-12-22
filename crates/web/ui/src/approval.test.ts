@@ -9,16 +9,18 @@ import type { Story } from './progress.ts'
 const HEX = 'ab'.repeat(32)
 const verb = (action: string, option: string, expects: Obj, takes_note = false) => ({ action, label: action, name: 'agents.chantier.decide', option, enabled: true, reason: '', takes_note, confirm: false, expects })
 const entry = (kind: string, phase: string, head = '', warnings: string[] = []) => ({ at: 1, kind, phase, by: 's-1', note: '', base: head, head, warnings })
+const approved = (phase: string) => ({ ...entry('validated', phase), by: 'pilot' })
+const starts = (id: string) => (id === 's-1' ? 'z0' : '')
 const show = (o: Obj = {}): Obj => ({
   chantier: 'st-9', project: 'p', current: 'code', end: '', rev: 9, digest: HEX, review: '',
   phases: [{ name: 'sheet', state: 'validated' }, { name: 'skeleton', state: 'validated' }, { name: 'code', state: 'to_validate' }, { name: 'review', state: 'closed' }],
-  history: [entry('created', ''), entry('submitted', 'sheet', 'a1'), entry('submitted', 'skeleton', 'b1'), entry('submitted', 'skeleton', 'b2'), entry('submitted', 'code', 'c1'), entry('submitted', 'code', 'c2', ['rule x.rs:0'])],
+  history: [entry('created', ''), entry('submitted', 'sheet', 'a1'), approved('sheet'), entry('submitted', 'skeleton', 'b1'), entry('submitted', 'skeleton', 'b2'), approved('skeleton'), entry('submitted', 'code', 'c1'), entry('submitted', 'code', 'c2', ['rule x.rs:0'])],
   actions: [verb('validate', 'validate', { chantier: 'st-9', rev: 9, digest: HEX }), verb('resume', 'resume', { chantier: 'st-9', rev: 9 }, true)],
   other_actions: [], ...o,
 })
 
-test('the waiting phase is read whatever its name, with its last hand-over and the one before it', () => {
-  const w = toWaiting(show())!
+test('the waiting phase is read whatever its name, with its last hand-over and the commit last approved', () => {
+  const w = toWaiting(show(), starts)!
   assert.deepEqual([w.chantier, w.project, w.phase, w.rev, w.digest, w.base, w.head, w.warnings], ['st-9', 'p', 'code', 9, HEX, 'b2', 'c2', ['rule x.rs:0']])
   assert.equal(w.approve!.input.option, 'validate')
   assert.equal(w.changes!.input.option, 'resume')
@@ -34,9 +36,31 @@ test('a gesture the engine does not offer is not invented', () => {
   assert.deepEqual([w.approve, w.changes], [null, null])
 })
 
-test('a first phase has no base, and a hand-over without a commit has no head', () => {
-  const w = toWaiting(show({ current: 'sheet', phases: [{ name: 'sheet', state: 'to_validate' }], history: [entry('submitted', 'sheet')] }))!
-  assert.deepEqual([w.base, w.head], ['', ''])
+const LINE = ['sheet', 'da', 'skeleton', 'code']
+/** `current` waits after `history`. */
+const waits = (current: string, history: Obj[], of = starts) => toWaiting(show({ current, phases: LINE.map((name) => ({ name, state: name === current ? 'to_validate' : 'closed' })), history }), of)!
+
+test('what was refused is still shown after the work went back to an earlier phase', () => {
+  const past = [entry('submitted', 'sheet', 'a1'), approved('sheet'), entry('submitted', 'da', 'a1'), approved('da'), entry('submitted', 'skeleton', 'b1'), approved('skeleton'), entry('submitted', 'code', 'c1'), { ...entry('resumed', 'da'), by: 'pilot' }, entry('submitted', 'da', 'c1')]
+  assert.deepEqual([waits('da', past).base, waits('da', past).head], ['b1', 'c1'], 'the refused code is in what the devil\'s advocate hands over')
+  assert.equal(waits('skeleton', [...past, approved('da'), entry('submitted', 'skeleton', 'b3')]).base, 'c1')
+})
+
+test('a phase that needed no approval is not a commit the pilot approved', () => {
+  const past = [entry('submitted', 'sheet', 'a1'), approved('sheet'), entry('submitted', 'skeleton', 'b1'), entry('validated', 'skeleton'), entry('submitted', 'code', 'c1')]
+  assert.equal(waits('code', past).base, 'a1')
+})
+
+test('an approved hand-over without a commit is passed over, never taken as a base', () => {
+  const past = [entry('submitted', 'sheet', 'a1'), approved('sheet'), entry('submitted', 'da'), approved('da'), entry('submitted', 'skeleton', 'b1')]
+  assert.equal(waits('skeleton', past).base, 'a1')
+})
+
+test('before any approval the base is where the first session started, and nothing else stands for it', () => {
+  const past = [entry('submitted', 'sheet', 'a1'), { ...entry('submitted', 'sheet', 'a2'), by: 's-2' }]
+  assert.deepEqual([waits('sheet', past).base, waits('sheet', past).head], ['z0', 'a2'])
+  assert.equal(waits('sheet', past, () => '').base, '')
+  assert.deepEqual([waits('sheet', [entry('submitted', 'sheet')]).head], [''])
 })
 
 test('three phases hand over a document, the others a change', () => {
@@ -69,7 +93,7 @@ test('the rules of the tasks are read from the sheet, once each', () => {
 const [BASE, HEAD] = ['1'.repeat(40), '2'.repeat(40)]
 const answer = (o: Obj = {}): Obj => ({ rev: HEAD, since: BASE, files: ['a'], changes: [{ path: 'a', kind: 'modified', file: true }], ...o })
 test('the list of changes keeps every kind, with the old path of a rename', () => {
-  const changes = [{ path: 'a', kind: 'added', file: true }, { path: 'b', kind: 'modified', file: false }, { path: 'c', kind: 'deleted', file: true }, { path: 'd', kind: 'renamed', old_path: 'e', file: true }]
+  const changes = [{ path: 'a', kind: 'added', file: true }, { path: 'aa', kind: 'modified', file: true, mode_changed: true }, { path: 'b', kind: 'modified', file: false }, { path: 'c', kind: 'deleted', file: true }, { path: 'd', kind: 'renamed', old_path: 'e', file: true }]
   assert.deepEqual(toChanges(answer({ changes }), BASE, HEAD), changes)
   assert.deepEqual(toChanges(answer({ changes: [] }), BASE, HEAD), [])
 })
