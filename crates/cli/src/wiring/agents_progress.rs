@@ -2,7 +2,7 @@
 //! `state.json` files (ST-52). Specs: `.ctdd/stories/ST-52/02_specs.md`.
 
 use std::collections::{HashMap, HashSet};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use anvil_agents::chantier::Chantier;
@@ -292,16 +292,16 @@ fn unreadable(story: &str, source: &str, repo: &str) -> Value {
 }
 
 /// A regular file of at most 1 MiB, never through a symlink (RG-ST52-1).
-pub(super) fn regular(path: &Path) -> Option<std::fs::Metadata> {
+fn regular(path: &Path) -> Option<std::fs::Metadata> {
     let m = std::fs::symlink_metadata(path).ok()?;
     (m.is_file() && m.len() <= MAX_BYTES).then_some(m)
 }
 
-pub(super) fn plain_dir(path: &Path) -> bool {
+fn plain_dir(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
 }
 
-pub(super) fn names(dir: &Path) -> Vec<String> {
+fn names(dir: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
     let mut out: Vec<String> = entries
         .filter_map(|e| e.file_name().into_string().ok())
@@ -311,14 +311,14 @@ pub(super) fn names(dir: &Path) -> Vec<String> {
 }
 
 /// `<repo>/.ctdd/stories`, when no symlink is on the way.
-pub(super) fn stories_of(repo: &Path) -> Option<PathBuf> {
+fn stories_of(repo: &Path) -> Option<PathBuf> {
     let ctdd = repo.join(".ctdd");
     let stories = ctdd.join("stories");
     (plain_dir(&ctdd) && plain_dir(&stories)).then_some(stories)
 }
 
 /// The checkout and its `.claude/worktrees/*` (no symlink on the way), checkout first.
-pub(super) fn roots_of(repo: &Path) -> Vec<PathBuf> {
+fn roots_of(repo: &Path) -> Vec<PathBuf> {
     let mut roots = vec![repo.to_path_buf()];
     let wt = repo.join(".claude/worktrees");
     if plain_dir(&repo.join(".claude")) && plain_dir(&wt) {
@@ -494,11 +494,13 @@ async fn store_rows<S: Store>(
     Ok(out)
 }
 
-/// RG-ST52-1: absolute paths without `..`, at most 20; else `input_invalid`.
-pub(super) fn check(repos: &[String]) -> Result<(), ActionError> {
+/// Absolute paths without `..`, at most 20; no caller left but its test (ST-197 T-10).
+#[cfg(test)]
+fn check(repos: &[String]) -> Result<(), ActionError> {
     let bad = |p: &String| {
         let path = Path::new(p);
-        !path.is_absolute() || path.components().any(|c| c == Component::ParentDir)
+        let up = std::path::Component::ParentDir;
+        !path.is_absolute() || path.components().any(|c| c == up)
     };
     if repos.len() > MAX_REPOS || repos.iter().any(bad) {
         let why = "repo: at most 20 absolute paths without `..`";

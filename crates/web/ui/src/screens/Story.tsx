@@ -1,7 +1,7 @@
-// Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, phase documents, rules and verdicts.
+// Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, documents, rules.
 import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, noTasksLine, progressInput, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type CellState, type Story } from '../progress.ts'
+import { ACTION, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, noTasksLine, progressInput, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, DOCUMENTS, storyInput, docHeading, documentsNote, windowMessage, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -156,54 +156,31 @@ function Markdown({ text }: { text: string }) {
 
 const PLAN_ROWS = [['Effort', 'effort'], ['Delivery', 'delivery'], ['Watch out', 'watch']] as const
 
-/** Frame 06: steps, the plan waiting for review, its tasks grouped by planned pull request. */
-/** Phase documents of a repo story as plain text, with Approve and Request changes bound to what was read (ST-88). */
-function PhaseReview({ s }: { s: Story }) {
-  const { presence, run, can } = useStore()
-  const [note, setNote] = useState('')
-  const [said, setSaid] = useState('')
-  const repos = absolute((useProjects().data?.projects ?? []).flatMap((p) => p.repos))
+/** The cycle documents of a store story, read-only as plain text (ST-197). */
+function Documents({ s, project }: { s: Story; project: string }) {
+  const { can } = useStore()
+  const note = documentsNote(s)
   const real = can([DOCUMENTS]).real
-  const r = useRead(DOCUMENTS, { story: s.story, repo: repos }, real)
-  const v = useRead(VERDICTS, { story: s.story, repo: repos }, real)
-  if (!real || !r?.ok) return null
-  const d = toDocs(r.data)
-  if (!d.found) return null
-  const phase = waitingPhase(d)
-  const sent = v?.ok ? toVerdicts(v.data, s.story) : []
-  const msg = windowMessage(presence?.open)
-  const give = (verdict: 'approve' | 'changes') =>
-    void run(VERDICT, verdictInput(s.story, repos, d, verdict, note)).then((x) => {
-      setSaid(x === null ? 'Open the Touch ID window first.' : x.ok ? '' : x.message || x.id)
-      if (x?.ok) setNote('')
-    })
+  const r = useRead(DOCUMENTS, storyInput(s.story, project), real && !note)
+  if (!note && !real) return null
+  const docs = r?.ok ? toDocs(r.data) : []
   return (
     <Card className="space-y-3 p-4">
-      <h2 className="flex items-center gap-2 font-medium"><ClipboardCheck className="size-4 text-attention" aria-hidden />Phase documents</h2>
-      {d.disagree.length > 0 && <p role="status" className="text-[13px] text-attention">Another copy of this story differs: {d.disagree.join(', ')}. You are reading {d.source}.</p>}
-      {d.phases.some((p) => p.moved) && <p role="status" className="text-[13px] text-attention">Moved without your verdict: {d.phases.filter((p) => p.moved).map((p) => p.name).join(', ')}.</p>}
-      {d.docs.map((x) => (
+      <h2 className="flex items-center gap-2 font-medium"><ClipboardCheck className="size-4 text-attention" aria-hidden />Documents</h2>
+      {note && <p className="text-[13px] text-soft">{note}</p>}
+      {r && !r.ok && <p role="status" className="text-[13px] text-attention">{r.message || r.id}</p>}
+      {r?.ok && docs.length === 0 && <p className="text-[13px] text-soft">No document submitted yet.</p>}
+      {docs.map((x) => (
         <details key={x.name} className="rounded-md border border-line">
-          <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">{x.name}</summary>
+          <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">{docHeading(x)}</summary>
           <div className="max-h-96 space-y-2 overflow-auto border-t border-line px-3 py-2 text-xs"><Markdown text={x.text} /></div>
         </details>
       ))}
-      {sent.map(([p, verdict, state]) => <p key={p} role="status" className="text-[13px] text-attention">{verdictLine(p, verdict, state)}</p>)}
-      {phase && !sent.some(([p, , st]) => p === phase && st === 'pending') && (
-        <div className="space-y-2">
-          <p className="text-[13px] text-soft">The {phase} phase waits for you. The orchestrator applies your verdict; the tool writes no file.</p>
-          <textarea aria-label="Note for the session" rows={3} maxLength={NOTE_MAX} value={note} placeholder="Note (required to request changes)" onChange={(e) => setNote(e.target.value)} className="w-full rounded-md border border-line-strong px-2.5 py-2 text-[13px]" />
-          <div className="flex gap-2">
-            <Button v="primary" disabled={!!msg} onClick={() => give('approve')}><Check className="size-4" aria-hidden />Approve {phase}</Button>
-            <Button disabled={!!msg || !note.trim()} onClick={() => give('changes')}>Request changes</Button>
-          </div>
-          {(msg || said) && <p role="status" className="text-xs text-attention">{msg ?? said}</p>}
-        </div>
-      )}
     </Card>
   )
 }
 
+/** Frame 06: steps, the plan waiting for review, its tasks grouped by planned pull request. */
 function PlanReview({ s }: { s: Story }) {
   const { presence, decide } = useStore()
   const [filter, setFilter] = useState<string>('all')
@@ -286,12 +263,12 @@ function PlanReview({ s }: { s: Story }) {
                 <p className="text-xs text-soft">Request changes sends the plan back to the planner. Sessions of this story can read your note.</p>
               </>
             ) : (
-              <p className="text-xs text-soft">{s.source === 'repo' ? 'This story lives in a repository: decide in the phase documents below.' : 'Nothing to answer here.'}</p>
+              <p className="text-xs text-soft">{s.source === 'repo' ? 'This story is run by hand: decide with its session.' : 'Nothing to answer here.'}</p>
             )}
           </div>
         </Card>
       )}
-      {s.source === 'repo' && <PhaseReview s={s} />}
+      <Documents s={s} project={project} />
       {s.repo.startsWith('/') && <RulesCard repo={s.repo} />}
       <Card className="overflow-hidden">
         <CardHead
