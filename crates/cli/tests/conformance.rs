@@ -61,7 +61,10 @@ fn switch(env: &Env, m: &str, on: bool) {
 /// or build it at every call (`cold`, the default). `docs/decisions/conformance-index.md`.
 fn prepared(check: &str) -> bool {
     let mode = std::env::var("ANVIL_CONFORMANCE_INDEX").unwrap_or_else(|_| "cold".into());
-    assert!(["cold", "prepared"].contains(&&*mode), "unknown mode {mode:?}");
+    assert!(
+        ["cold", "prepared"].contains(&&*mode),
+        "unknown mode {mode:?}"
+    );
     println!("conformance {check}: {mode} index");
     mode == "prepared"
 }
