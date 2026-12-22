@@ -382,8 +382,10 @@ class TestJudge(unittest.TestCase):
         self.assertFalse(rouge)
         self.assertTrue(any("scripts/lib/mutation.py" in l for l in lines))
 
-    def test_label_and_crates_red(self):
-        self.assertTrue(self.judge(["scripts/lib/mutation.py", "crates/core/src/hlc.rs"], labels={"ci-change"})[0])
+    def test_label_covers_scripts_and_crates_together(self):
+        changes = ["scripts/lib/mutation.py", "crates/core/src/hlc.rs"]
+        self.assertTrue(self.judge(changes)[0])
+        self.assertFalse(self.judge(changes, labels={"ci-change"})[0])
 
     def test_changed_zones_lowering_full_path_red(self):
         zones = ".ctdd/stories/ST-05/zones.toml"
@@ -392,6 +394,14 @@ class TestJudge(unittest.TestCase):
         self.assertEqual(lines, [f"full path lowered: {zones} lists crates/agents/src/launcher.rs as Std (crates/agents/src/launcher.rs)"])
         rouge, lines = self.judge([zones], zones_with(ST_05='Gen = ["crates/cli/src/serve/**"]\n'))
         self.assertEqual(lines, [f"full path lowered: {zones} lists crates/cli/src/serve/lock.rs as Gen (crates/cli/src/serve/**)"])
+
+    def test_changed_zones_lowering_a_file_of_a_full_glob_red(self):
+        zones = ".ctdd/stories/ST-05/zones.toml"
+        full = 'Full = ["crates/cli/tests/support/**"]\n'
+        for p in ("crates/cli/tests/support/new.rs", "crates/cli/tests/support/*.rs"):
+            rouge, lines = self.judge([zones], zones_with(ST_05=f'Std = ["{p}"]\n'), full_paths=full)
+            self.assertTrue(rouge, p)
+            self.assertEqual(lines, [f"full path lowered: {zones} lists crates/cli/tests/support/** as Std ({p})"])
 
     def test_untouched_zones_not_judged_for_full_paths(self):
         head = zones_with(ST_05='Std = ["crates/agents/src/launcher.rs"]\n')
