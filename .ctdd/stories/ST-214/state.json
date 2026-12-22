@@ -53,17 +53,18 @@
       "started": "2026-12-22T11:42:20+01:00"
     },
     "T-2": {
-      "status": "in_progress",
-      "note": "Green: sent(), the window step helper, the screens",
+      "status": "done",
+      "note": "core and screens merged, main taken in; 931 unit tests, every existing journey green",
       "size": "M",
-      "at": "2026-12-22T11:42:20+01:00",
+      "at": "2026-12-22T11:59:27+01:00",
       "started": "2026-12-22T11:42:20+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "Checks and independent border review, then the go of the pilot",
+      "status": "in_progress",
+      "note": "independent border review running; the lost-answer journey is being finished",
       "size": "S",
-      "at": "2026-12-22T11:39:35+01:00"
+      "at": "2026-12-22T11:59:27+01:00",
+      "started": "2026-12-22T11:59:27+01:00"
     }
   }
 }

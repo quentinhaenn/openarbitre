@@ -26,5 +26,10 @@ Gen = [
   "crates/web/ui/src/screens/VerbBar.tsx",
   "crates/web/ui/src/screens/Milestones.tsx",
   "crates/web/ui/render/review-live.mjs",
+  "crates/web/ui/src/agentPanel.ts",
+  "crates/web/ui/src/agentPanel.test.ts",
+  "crates/web/ui/src/screens/AgentPanel.tsx",
+  "crates/web/ui/src/screens/Story.tsx",
+  "crates/web/ui/src/screens/Laws.tsx",
   ".ctdd/stories/ST-214/**",
 ]
