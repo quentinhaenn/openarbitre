@@ -1,9 +1,9 @@
 //! `agents.progress.list`: stories with their steps and tasks, from the work item store and from
 //! `state.json` files (ST-52). Specs: `.ctdd/stories/ST-52/02_specs.md`.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Component, Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use anvil_agents::chantier::Chantier;
 use anvil_agents::session::valid_name;
@@ -15,7 +15,8 @@ use super::*;
 pub const LIST: &str = "agents.progress.list";
 
 const MAX_REPOS: usize = 20;
-const MAX_DIRS: usize = 200;
+/// A worktree file this close to its `.git` date was only checked out (ST-233 R-3).
+const CHECKOUT_SLACK: Duration = Duration::from_secs(60);
 const MAX_BYTES: u64 = 1 << 20;
 const NOTE_MAX: usize = 200;
 const TASK_STATUS: [&str; 4] = ["todo", "in_progress", "done", "blocked"];
@@ -46,7 +47,7 @@ pub struct Parsed {
     kind: &'static str,
     /// `feature` of the file, empty when absent.
     title: String,
-    /// The work item's repository path (store source), else empty.
+    /// Repository path of the story.
     repo: String,
 }
 
@@ -91,11 +92,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("story", "Story name.", true),
         word("kind", "Kind of code: full, std, gen or empty.", true),
         word("title", "`feature` of state.json, empty when absent.", true),
-        word(
-            "repo",
-            "Repository path of a store story, else empty.",
-            true,
-        ),
+        word("repo", "Repository path of the story.", true),
         prop(
             "plan",
             "Plan summary from state.json.",
@@ -333,66 +330,103 @@ pub(super) fn roots_of(repo: &Path) -> Vec<PathBuf> {
     let mut roots = vec![repo.to_path_buf()];
     let wt = repo.join(".claude/worktrees");
     if plain_dir(&repo.join(".claude")) && plain_dir(&wt) {
-        let more = names(&wt).into_iter().take(MAX_DIRS).map(|n| wt.join(n));
+        let more = names(&wt).into_iter().map(|n| wt.join(n));
         roots.extend(more.filter(|r| plain_dir(r)));
     }
     roots
 }
 
-/// RG-ST52-1: the checkout and `<repo>/.claude/worktrees/*` are read alike; per story the file
-/// with the latest mtime wins (an unreadable one loses). One cap of 200 story directories per
-/// repo, checkout first.
-fn repo_rows(repo: &Path) -> Vec<Row> {
-    let roots = roots_of(repo);
-    let mut budget = MAX_DIRS;
-    let mut best: std::collections::BTreeMap<String, (SystemTime, Row)> = Default::default();
-    for root in roots {
-        let Some(stories) = stories_of(&root) else {
-            continue;
-        };
-        let dirs: Vec<String> = names(&stories).into_iter().take(budget).collect();
-        budget -= dirs.len();
-        for dir in dirs {
-            let Some((at, value)) = story_row(&stories, &dir) else {
-                continue;
-            };
-            let key = dir.to_lowercase();
-            if best.get(&key).is_none_or(|(old, _)| at > *old) {
-                best.insert(key.clone(), (at, Row { key, value }));
-            }
-        }
-    }
-    best.into_values().map(|(_, r)| r).collect()
+/// One copy of a story: its folder, and whether its `state.json` can be tried.
+struct Candidate {
+    edited: bool,
+    at: SystemTime,
+    name: String,
+    dir: PathBuf,
+    readable: bool,
 }
 
-/// The row of `<stories>/<dir>` and the mtime of its file; `None` when there is nothing to show.
-fn story_row(stories: &Path, dir: &str) -> Option<(SystemTime, Value)> {
-    let path = stories.join(dir);
-    let meta = std::fs::symlink_metadata(&path).ok()?;
-    let bad = || Some((SystemTime::UNIX_EPOCH, unreadable(dir, "repo")));
+/// Every story of the checkout and its worktrees; which copy wins:
+/// `.ctdd/stories/ST-233/01_story.md`, R-2 to R-5.
+fn repo_rows(repo: &Path) -> Vec<Row> {
+    let mut stories: BTreeMap<String, Vec<Candidate>> = BTreeMap::new();
+    for (i, root) in roots_of(repo).into_iter().enumerate() {
+        let Some(dir) = stories_of(&root) else {
+            continue;
+        };
+        // the checkout (first root) has no creation date: its copies count as edited
+        let made = (i > 0)
+            .then(|| std::fs::symlink_metadata(root.join(".git")).ok())
+            .flatten()
+            .filter(|m| m.is_file())
+            .and_then(|m| m.modified().ok());
+        for name in names(&dir) {
+            let dir = dir.join(&name);
+            let Some((at, readable)) = candidate(&dir) else {
+                continue;
+            };
+            let edited = made.is_none_or(|made| at > made + CHECKOUT_SLACK);
+            stories
+                .entry(name.to_lowercase())
+                .or_default()
+                .push(Candidate {
+                    edited,
+                    at,
+                    name,
+                    dir,
+                    readable,
+                });
+        }
+    }
+    let repo = repo.to_string_lossy();
+    let rows = stories.into_iter().filter_map(|(key, mut copies)| {
+        // stable: on a tie the checkout, listed first, stays first
+        copies.sort_by_key(|c| std::cmp::Reverse((c.edited, c.at)));
+        let read = copies.iter().filter(|c| c.readable);
+        let value = read.filter_map(|c| story_row(c, &repo)).next();
+        let value = value.or_else(|| {
+            let p = Parsed {
+                repo: repo.to_string(),
+                ..Parsed::default()
+            };
+            let first = copies.first()?;
+            Some(row(&first.name, "repo", &p, ["", ""], true))
+        })?;
+        Some(Row { key, value })
+    });
+    rows.collect()
+}
+
+/// The date of a story folder's copy and whether it can be read, from metadata only (a symlink
+/// is never followed and dates from the epoch); `None` when there is nothing to show.
+fn candidate(dir: &Path) -> Option<(SystemTime, bool)> {
+    let link = Some((SystemTime::UNIX_EPOCH, false));
+    let meta = std::fs::symlink_metadata(dir).ok()?;
     if meta.is_symlink() {
-        return bad();
+        return link;
     }
     if !meta.is_dir() {
         return None;
     }
-    let file = path.join("state.json");
-    std::fs::symlink_metadata(&file).ok()?;
-    let Some(m) = regular(&file) else {
-        return bad();
-    };
-    let parsed = std::fs::read_to_string(&file)
-        .ok()
-        .and_then(|t| read_state(&t));
-    let Some(p) = parsed else {
-        return bad();
-    };
-    let at = m.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+    let file = dir.join("state.json");
+    let meta = std::fs::symlink_metadata(&file).ok()?;
+    if meta.is_symlink() {
+        return link;
+    }
+    let at = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+    Some((at, regular(&file).is_some()))
+}
+
+/// The row of a copy; `None` when its file is not a state.
+fn story_row(copy: &Candidate, repo: &str) -> Option<Value> {
+    let file = copy.dir.join("state.json");
+    regular(&file)?;
+    let p = read_state(&std::fs::read_to_string(file).ok()?)?;
     let p = Parsed {
-        kind: kind_in(&path),
+        kind: kind_in(&copy.dir),
+        repo: repo.to_string(),
         ..p
     };
-    Some((at, row(dir, "repo", &p, ["", ""], false)))
+    Some(row(&copy.name, "repo", &p, ["", ""], false))
 }
 
 /// RG-ST52-2: tasks, plan and kind from the newest copy of the work item's project; empty when absent.

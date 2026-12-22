@@ -55,8 +55,8 @@ export function toStories(d: Obj): Story[] {
 /** The server takes absolute paths only and refuses the whole call otherwise; at most 20. */
 export const absolute = (repos: string[]): string[] => [...new Set(repos.filter((r) => r.startsWith('/')))].slice(0, 20)
 
-/** A project's stories: repo stories were read from its repos; a store story counts when its repository is one of them. */
-export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => s.source === 'repo' || repos.includes(s.repo))
+/** A project's stories: those whose repository is one of its own, whatever their source. */
+export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => repos.includes(s.repo))
 
 // ---- the 8 columns (frame 09.2) ----
 

@@ -9,7 +9,7 @@ import type { View } from './view.ts'
 /** Why "Reconcile now" is not offered on a shared name whose own project is unknown: the call could not say which one. */
 export const SHARED_NAME = 'another project has a work item of this name, and this would act on both'
 
-/** `proj` is a project name, `NO_PROJECT`, or empty for all; what no project holds is hidden only by a project filter. */
+/** `proj` is a project name, `NO_PROJECT`, or empty for all; what no project holds is hidden only by a project filter, except a file story of an unknown repository, which is kept. */
 export const scopeWork = <T extends { sessions: Session[]; stories: Story[]; views: View[] }>(all: T, scope: Scope, proj: string, p: Projects | null): T => {
   const env = new Map((p?.projects ?? []).map((r) => [r.name, r.environment]))
   const at = placement(p)
