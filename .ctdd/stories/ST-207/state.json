@@ -116,38 +116,38 @@
   },
   "T-11": {
    "status": "done",
-   "note": "PR 2a; rows W-1 to W-7 wait for signature",
+   "note": "PR 2a; rows W-1 to W-7 signed 2026-12-22",
    "pr": 3,
    "started": "2026-12-22T02:37:17+01:00",
-   "at": "2026-12-22T03:00:59+01:00"
+   "at": "2026-12-22T11:47:54+01:00"
   },
   "T-12": {
    "status": "done",
-   "note": "PR 2a; rows W-1 to W-7 wait for signature",
+   "note": "PR 2a; rows W-1 to W-7 signed 2026-12-22",
    "pr": 3,
    "started": "2026-12-22T01:17:51+00:00",
-   "at": "2026-12-22T03:00:59+01:00"
+   "at": "2026-12-22T11:47:54+01:00"
   },
   "T-13": {
    "status": "done",
-   "note": "action, policy, purge; reviewed, fixes in; contract rows X-1 to X-8 to sign",
+   "note": "action, policy, purge; reviewed; rows X-1 to X-8 signed 2026-12-22, L-2 and L-3 wording applied",
    "pr": 4,
-   "at": "2026-12-22T04:20:20+01:00",
+   "at": "2026-12-22T11:47:54+01:00",
    "started": "2026-12-22T03:19:50+01:00"
   },
   "T-14": {
    "status": "done",
-   "note": "PR 2a; rows W-1 to W-7 wait for signature",
+   "note": "PR 2a; rows W-1 to W-7 signed 2026-12-22",
    "pr": 3,
    "started": "2026-12-22T02:37:17+01:00",
-   "at": "2026-12-22T03:00:59+01:00"
+   "at": "2026-12-22T11:47:54+01:00"
   },
   "T-15": {
    "status": "done",
-   "note": "PR 2a; rows W-1 to W-7 wait for signature",
+   "note": "PR 2a; rows W-1 to W-7 signed 2026-12-22",
    "pr": 3,
    "started": "2026-12-22T02:37:17+01:00",
-   "at": "2026-12-22T03:00:59+01:00"
+   "at": "2026-12-22T11:47:54+01:00"
   },
   "T-16": {
    "status": "done",

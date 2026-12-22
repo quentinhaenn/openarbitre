@@ -35,11 +35,11 @@ Known limit: if Anvil is killed during a run, the model process may finish alone
 
 ## Display (W2-E, `crates/web/ui`)
 
-E1 to E3 of `02b_wave2.md`, plus: `declared` passages listed by role with their source, and "the pull request body is not read" said once there. No button to start a run here (stream C).
+E1 to E3 of `02b_wave2.md`, plus: `declared` passages listed by role with their source, and "the pull request body is not read" said once there. No button to start a run here (stream C). A live report says, before any run, what a run would send and what a purge keeps (L-2, L-3); an interpreted one says what was sent.
 
-## Departures from the validated plan, for the pilot
+## Departures from the validated plan (accepted by the pilot, 2026-12-22; conditions on L-2 and L-3 in `docs/contract/ST-207.md` section 15)
 
-| Id | Departure | Recommendation |
+| Id | Departure | Reason |
 |---|---|---|
 | L-1 | No automatic run under a project authorization (RG-43). It would send code to a model unattended at each push, at up to a soft budget of 1 USD per run, with no guaranteed cap | Ship the explicit run; add the authorization with its first caller |
 | L-2 | Changed lines of cycle documents are sent even when the policy is off (P1) | Accept: withholding them would leave them unexplained |

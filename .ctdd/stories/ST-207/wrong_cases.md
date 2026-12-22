@@ -114,3 +114,4 @@ Each was tried alone, made at least one test fail, and was restored.
 - Action: `current` moved after a late result; `already_interpreted` skipped; `ai_for_in` ignoring its list; request left in the run record; the caller's `forge` kept; `taken` empty; no `started` record; no carry at a new head.
 - After the review: no check that `current` moved; restore of withdrawn decisions only; no run record when storing fails; `with_forge` not called; `ai: None` in the dispatch; every failure treated as not sent; `unavailable` moving `decided`; a report's own comparison ignored.
 - Display: alert on a claim of the model; quote equal to the text shown twice; a hidden character left out; "no stated role" first.
+- After lot 2: "changed lines" said without "those of cycle documents included".

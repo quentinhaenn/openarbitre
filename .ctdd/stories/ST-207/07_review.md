@@ -201,3 +201,5 @@ Independent Opus reviewer on `8b83bd2f..554512b0`, by reading only: **approve af
 Over-engineering: `unsent`, double comparison load and `int` done. Not done: sharing `private_write` and `lock` with `agents_session.rs`, because modules do not depend on each other.
 
 Known and left: the `base_key` of an `unavailable` report keeps `origin/` (at worst one duplicate record); when several earlier reports of one analysis hold the same decision with different texts, the first by record key is given back.
+
+Lot 2 (pilot, 2026-12-22): conditions L-2 and L-3 applied to the action texts, the Review page (`runWords`) and the contract. Text only; tested, not read again by an independent reviewer.

@@ -46,7 +46,7 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
             requires_network: BTreeSet::from([Network::Ai]),
             ..pilot(action(
                 "diff.interpret",
-                "Sends the changed lines not explained yet of the current report to the model, once, and stores the report it gives; each run is paid.",
+                "Sends to the model, once, the changed lines of the current report not explained yet, those of cycle documents included whatever the policy, with lines around them and the author's words (commit messages, comments); other text of cycle documents only if diff.policy.set allows it. Stores the report it gives; each run is paid.",
                 vec![
                     prop("pr", "Pull request <owner>/<repo>#<n>.", true, string(None)),
                     prop(
@@ -76,12 +76,12 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
         },
         pilot(action(
             "diff.policy.set",
-            "Says whether cycle documents may be sent to the model as context for a repository (off by default); changed lines are sent either way, those of cycle documents included.",
+            "Says whether cycle documents may be sent to the model as extra context for a repository (off by default). Off is not a full exclusion: the changed lines of cycle documents are part of the diff and are sent either way.",
             vec![
                 prop("repo", "Repository <owner>/<repo>.", true, string(None)),
                 prop(
                     "allow_cycle_docs",
-                    "Send cycle documents as context.",
+                    "Send cycle documents as extra context; their changed lines are sent either way.",
                     true,
                     Schema::Boolean,
                 ),
@@ -93,7 +93,7 @@ pub(super) fn descriptors() -> Vec<ActionDescriptor> {
         )),
         pilot(action(
             "diff.interpretation.purge",
-            "Deletes for good the request a run sent; the record of the run stays.",
+            "Deletes for good the request a run sent. The record of the run stays, and so do the quotes already stored in reports (commit messages, comments, cycle documents).",
             vec![prop("run", "Id of the run.", true, string(None))],
             vec![prop("run", "The run.", true, string(None))],
         )),
