@@ -63,6 +63,7 @@ export async function touchId(ask: Obj): Promise<{ ok: true; proof: Obj } | { ok
   try {
     const allow = (Array.isArray(ch.data.credentials) ? (ch.data.credentials as string[]) : []).map((id) => ({ type: 'public-key' as const, id: unb64(id) }))
     const c = (await navigator.credentials.get({
+      signal: AbortSignal.timeout(65_000), // `timeout` below is only a hint to the browser (ST-214 RG-23)
       publicKey: { challenge: unb64(challenge), rpId: 'localhost', userVerification: 'required', allowCredentials: allow, timeout: 60000 },
     })) as PublicKeyCredential
     const r = c.response as AuthenticatorAssertionResponse
@@ -101,6 +102,7 @@ export async function enrol(): Promise<Result> {
   if (!ch.ok) return ch
   try {
     const c = (await navigator.credentials.create({
+      signal: AbortSignal.timeout(65_000),
       publicKey: {
         challenge: unb64(str(ch.data, 'challenge') ?? ''),
         rp: { name: 'anvil', id: 'localhost' },

@@ -1,8 +1,8 @@
 // Project setup (ST-100): one pass over all repositories, one review of all pending items, one validation.
 import { useState } from 'react'
-import { post, type Obj } from '../api.ts'
+import { post, sent, type Obj } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { canValidate, groups, label, plan, SHOW, startPlan, toSetup, validate, type SetupRepo } from '../setup.ts'
+import { canValidate, groups, label, plan, SHOW, startPlan, staysTicked, toSetup, validate, type SetupRepo } from '../setup.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, Loading } from '../ui.tsx'
 
@@ -21,7 +21,7 @@ const leftOut = (ds: { what: string; reason: string }[]) => {
 const kk = (x: SetupRepo, id: string) => `${x.key}/${id}`
 
 export function SetupPanel({ project }: { project: string }) {
-  const { can, reopenWindow, runInWindow, run, setSay } = useStore()
+  const { can, reopenWindow, runInWindow, run, setSay, reload } = useStore()
   const real = can([SHOW]).real
   const r = useRead(SHOW, { project }, real)
   const [sure, setSure] = useState(false)
@@ -40,13 +40,11 @@ export function SetupPanel({ project }: { project: string }) {
   // First call opens the Touch ID window, the others ride on it.
   const chain = async (calls: { action: string; input: Obj }[], why: string) => {
     let first = true
-    let bad = false
     for (const c of calls) {
       const res = await (first ? ((first = false), runInWindow(c.action, c.input, why)) : run(c.action, c.input))
-      if (res === null) { say('Nothing was sent: the window closed or another action is running.'); bad = true; break }
-      if (!res.ok) { say(outcomeLine(res).text); bad = true; break }
+      if (res === null) break // the store said why
+      if (!res.ok) { say(outcomeLine(res).text); break }
     }
-    return !bad
   }
   const startAll = async () => {
     setSure(false)
@@ -59,18 +57,21 @@ export function SetupPanel({ project }: { project: string }) {
     setBusy(true)
     try {
       if (!(await reopenWindow(`Open the Touch ID window to validate ${total} item(s) of ${project}.`))) return
-      const write = (a: string, i: Obj) => post(a, i).catch(() => null)
+      const write = (a: string, i: Obj) => sent(post(a, i))
       const mark = (a: string, i: Obj) => runInWindow(a, i, `Open the Touch ID window to validate ${total} item(s) of ${project}.`)
       const bad: Record<string, string> = {}
-      const done = new Set<string>()
+      const untick = new Set<string>()
+      let unknown = false
       for (const m of mine) {
         for (const o of await validate(project, m.x, m.calls, write, mark)) {
           if (o.why) bad[kk(m.x, o.id)] = o.why
-          if (o.ok) done.add(kk(m.x, o.id))
+          if (!staysTicked(o)) untick.add(kk(m.x, o.id))
+          if (o.unknown) unknown = true
         }
       }
       setFailed(bad)
-      setTicked((t) => new Set([...t].filter((id) => !done.has(id))))
+      setTicked((t) => new Set([...t].filter((id) => !untick.has(id))))
+      if (unknown) reload()
     } finally {
       setBusy(false)
     }
