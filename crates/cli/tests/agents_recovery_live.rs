@@ -94,7 +94,7 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
                 anvil_sqlite::SqliteStore::open(&store, &anvil_sqlite::Options::default()).unwrap();
             snapshot::plant_items_at(&s, "p", "s2", repo.to_str().unwrap());
         }
-        let item = "AT-10";
+        let item = "at-10";
         let row = |v: &[(OsString, OsString)]| -> Json {
             let (_, l) = go(v, &["agents", "session", "list", "--project", "p"]);
             l["sessions"]
@@ -120,6 +120,8 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
         );
         // unreadable list for 5 minutes after one good read, then declare lost and ended
         go(&vars, &["agents", "session", "refresh"]);
+        // the serve polls every P_SESSION_SECS and would renew the observation: stop it first
+        kill9(&mut s2);
         std::thread::sleep(Duration::from_secs(301));
         go(&blind, &["agents", "session", "refresh"]);
         let id = after["id"].as_str().unwrap().to_string();
@@ -154,6 +156,20 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
         assert_eq!(c, 0, "declare-ended: {d}");
         assert_eq!(row(&vars)["lifecycle"], "ended");
         // (5)-(6) resume: a new attempt, the old session fenced
+        // `rev` is required of a pilot write (RG-208-7); `cites` defaults to none
+        let (_, shown) = go(
+            &vars,
+            &[
+                "agents",
+                "chantier",
+                "show",
+                "--chantier",
+                item,
+                "--project",
+                "p",
+            ],
+        );
+        let rev = shown["rev"].as_i64().unwrap().to_string();
         let (c, d) = go(
             &vars,
             &[
@@ -166,6 +182,8 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
                 "p",
                 "--option",
                 "resume",
+                "--rev",
+                &rev,
             ],
         );
         assert_eq!(c, 0, "resume: {d}");
@@ -179,7 +197,6 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
             .find(|s| s["id"] == id.as_str())
             .unwrap();
         assert_eq!(old["fenced"], true, "{old}");
-        kill9(&mut s2);
     }));
     let _ = std::fs::remove_dir_all(&root);
     if let Err(e) = result {
