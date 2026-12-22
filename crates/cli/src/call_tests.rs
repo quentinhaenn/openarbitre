@@ -243,6 +243,475 @@ mod st206_declared_in_execute {
     }
 }
 
+/// ST-209 RG-209-36: the repository rule of `law.verify`, per caller.
+/// `execute` only ever gets a fixture repository here: without `repo` it would run on this one.
+mod st209_verify_in_execute {
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    use anvil_core::{
+        ActionError, Author, Category, Change, LocalChange, Principal, RecordId, SimClock, Store,
+        Value, ready,
+    };
+    use anvil_memory::ops::{self, Ctx};
+    use anvil_sqlite::SqliteStore;
+
+    use crate::call::execute;
+    use crate::clock::SystemClock;
+    use crate::dispatch::{DispatchError, Dispatcher};
+    use crate::modules;
+
+    const TOKEN: &str = "kg-token";
+
+    fn git(dir: &Path, args: &[&str]) {
+        let o = Command::new("git")
+            .current_dir(dir)
+            .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+            .args(["-c", "commit.gpgsign=false"])
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(o.status.success(), "git {args:?}");
+    }
+
+    /// An empty `laws/` and no `.spec`: a run that passes the rule runs no cargo and returns `Ok`.
+    fn repo(home: &Path, name: &str) -> PathBuf {
+        let d = home.join(name);
+        std::fs::create_dir_all(d.join("laws")).unwrap();
+        std::fs::write(d.join("laws/README.md"), "none\n").unwrap();
+        git(&d, &["init", "-q", "-b", "main"]);
+        git(&d, &["add", "-A"]);
+        git(&d, &["commit", "-q", "-m", "c"]);
+        d
+    }
+
+    fn worktree(of: &Path, home: &Path, name: &str) -> PathBuf {
+        let d = home.join(name);
+        git(
+            of,
+            &["worktree", "add", "-q", "-b", name, d.to_str().unwrap()],
+        );
+        d
+    }
+
+    struct Fx {
+        store: SqliteStore,
+        declared: PathBuf,
+        /// Declared in project `q`.
+        theirs: PathBuf,
+        other: PathBuf,
+        /// A registered worktree of `declared`, no session's copy.
+        wt: PathBuf,
+        mine: PathBuf,
+        peer: PathBuf,
+        their_copy: PathBuf,
+        home: PathBuf,
+    }
+
+    fn fx(tag: &str) -> Fx {
+        // SAFETY: the value never changes; only token-proving tests read it.
+        unsafe { std::env::set_var("ANVIL_SESSION_TOKEN", TOKEN) };
+        let home =
+            std::env::temp_dir().join(format!("anvil-st209-verify-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let home = home.canonicalize().unwrap();
+        let (declared, theirs, other) = (
+            repo(&home, "declared"),
+            repo(&home, "theirs"),
+            repo(&home, "other"),
+        );
+        let store = crate::store::open(&home.join("anvil.db")).unwrap();
+        let clock = SimClock::new(1_800_000_000_000);
+        let ctx = Ctx::new(&clock, Author::UiUser, "declare");
+        for (name, r) in [("p", &declared), ("q", &theirs)] {
+            let repos = [r.display().to_string()];
+            ready(ops::set_project(&store, &ctx, name, "employer", &repos)).unwrap();
+        }
+        let f = Fx {
+            wt: worktree(&declared, &home, "wt"),
+            mine: worktree(&declared, &home, "mine"),
+            peer: worktree(&declared, &home, "peer"),
+            their_copy: worktree(&theirs, &home, "their-copy"),
+            store,
+            declared,
+            theirs,
+            other,
+            home,
+        };
+        f.session("s-mine", &f.declared, &f.mine, TOKEN);
+        f.session("s-peer", &f.declared, &f.peer, TOKEN);
+        f.session("s-q", &f.theirs, &f.their_copy, TOKEN);
+        f
+    }
+
+    impl Fx {
+        /// A started session of `repo` whose working copy is `copy`.
+        fn session(&self, id: &str, repo: &Path, copy: &Path, token: &str) {
+            use sha2::{Digest, Sha256};
+            use std::fmt::Write;
+            let digest = Sha256::digest(token.as_bytes())
+                .iter()
+                .fold(String::new(), |mut a, b| {
+                    let _ = write!(a, "{b:02x}");
+                    a
+                });
+            let record = RecordId {
+                module: "agents".into(),
+                category: "session".into(),
+                id: id.into(),
+            };
+            let changes: Vec<LocalChange> = [
+                ("digest", digest.as_str()),
+                ("role", "codeur"),
+                ("repo", repo.to_str().unwrap()),
+                ("copy", copy.to_str().unwrap()),
+            ]
+            .iter()
+            .map(|(k, v)| LocalChange {
+                record: record.clone(),
+                change: Change::field(k, v.as_bytes()),
+                author: Author::System,
+            })
+            .collect();
+            crate::store::block_on(self.store.apply_local(1_000, &changes))
+                .expect("poll")
+                .expect("session record");
+        }
+
+        /// The role and card stamp the Dispatcher reads for session `id`.
+        fn stamp(&self, id: &str, role: &str, card: &str) {
+            if !["s-mine", "s-peer", "s-q"].contains(&id) {
+                self.session(id, &self.declared, &self.mine, TOKEN);
+            }
+            let record = RecordId {
+                module: "agents".into(),
+                category: "session".into(),
+                id: id.into(),
+            };
+            let changes = [("role", role), ("card", card)].map(|(k, v)| LocalChange {
+                record: record.clone(),
+                change: Change::field(k, v.as_bytes()),
+                author: Author::System,
+            });
+            crate::store::block_on(self.store.apply_local(2_000, &changes))
+                .expect("poll")
+                .expect("card stamp");
+        }
+
+        fn input(&self, repo: Option<&Path>) -> Value {
+            let target = self.home.join("law-target").display().to_string();
+            let mut o = vec![("target_dir".to_string(), Value::Str(target))];
+            if let Some(r) = repo {
+                o.push(("repo".into(), Value::Str(r.display().to_string())));
+            }
+            Value::Object(o.into_iter().collect())
+        }
+
+        fn run(&self, who: &Principal, repo: &Path) -> Result<Value, ActionError> {
+            let m = modules::all();
+            let catalog = modules::catalog(&m, |_| true).unwrap();
+            let action = catalog
+                .actions()
+                .iter()
+                .find(|a| a.name == "law.verify")
+                .unwrap();
+            execute(
+                action,
+                self.input(Some(repo)),
+                who.author(),
+                who.clone(),
+                &m,
+                &self.store,
+                &SystemClock,
+            )
+        }
+
+        /// The rule with `cwd` as the current directory and no `repo` input.
+        fn from(&self, who: &Principal, cwd: &Path) -> Result<Option<String>, ActionError> {
+            modules::repo::verifiable(&self.input(None), cwd, who, &self.store, &SystemClock)
+        }
+
+        /// Whether `law.verify` got as far as running tests, or wrote a verdict.
+        fn ran(&self) -> bool {
+            let records = crate::store::block_on(self.store.records("law", "verdict"))
+                .expect("poll")
+                .expect("records");
+            self.home.join("law-target/law-hits").exists() || !records.is_empty()
+        }
+
+        fn refused(&self, who: &Principal, dir: &Path) {
+            let e = self.run(who, dir).expect_err("refused");
+            assert_eq!(e.id(), "repo_not_declared", "{who:?} {dir:?}");
+            assert!(!self.ran(), "{who:?} {dir:?}");
+            let e = self.from(who, dir).expect_err("refused from cwd");
+            assert_eq!(e.id(), "repo_not_declared", "cwd {who:?} {dir:?}");
+        }
+
+        fn passes(&self, who: &Principal, dir: &Path) {
+            let r = self.run(who, dir);
+            assert!(r.is_ok(), "{who:?} {dir:?}: {r:?}");
+            assert!(self.ran(), "a passing run reaches the tests");
+            std::fs::remove_dir_all(self.home.join("law-target")).unwrap();
+            let r = self.from(who, &dir.join("laws"));
+            let top = (*who != Principal::LocalCli).then(|| dir.display().to_string());
+            assert_eq!(r, Ok(top), "cwd {who:?} {dir:?}");
+        }
+    }
+
+    fn agent(session: Option<&str>) -> Principal {
+        Principal::Agent {
+            session: session.map(Into::into),
+        }
+    }
+
+    #[test]
+    fn the_pilot_and_an_agent_without_session_verify_declared_repositories_and_their_worktrees() {
+        let f = fx("declared");
+        let clone = f.home.join("clone");
+        let from = f.declared.to_str().unwrap();
+        git(&f.home, &["clone", "-q", from, "clone"]);
+        let forged = f.home.join("forged");
+        std::fs::create_dir_all(forged.join("laws")).unwrap();
+        let link = format!("gitdir: {}\n", f.declared.join(".git").display());
+        std::fs::write(forged.join(".git"), link).unwrap();
+        for who in [Principal::Pilot, agent(None), agent(Some("s-unstarted"))] {
+            for dir in [&f.declared, &f.wt, &f.mine] {
+                f.passes(&who, dir);
+            }
+            for dir in [&f.other, &clone, &forged] {
+                f.refused(&who, dir);
+            }
+        }
+    }
+
+    #[test]
+    fn a_session_verifies_its_own_working_copy_only() {
+        let f = fx("session");
+        let me = agent(Some("s-mine"));
+        f.passes(&me, &f.mine);
+        for dir in [
+            &f.peer,
+            &f.their_copy,
+            &f.declared,
+            &f.theirs,
+            &f.wt,
+            &f.other,
+        ] {
+            f.refused(&me, dir);
+        }
+    }
+
+    #[test]
+    fn a_session_copy_outside_its_project_is_refused() {
+        let f = fx("project");
+        // its own copy, but of the other project's repository, or of an undeclared one
+        f.session("s-astray", &f.declared, &f.their_copy, TOKEN);
+        f.refused(&agent(Some("s-astray")), &f.their_copy);
+        f.session("s-lost", &f.other, &f.other, TOKEN);
+        f.refused(&agent(Some("s-lost")), &f.other);
+    }
+
+    #[test]
+    fn a_session_with_another_token_is_refused() {
+        let f = fx("token");
+        f.session("s-forged", &f.declared, &f.wt, "not-the-token");
+        f.refused(&agent(Some("s-forged")), &f.wt);
+    }
+
+    #[test]
+    fn without_repo_the_gate_applies_the_rule_to_the_current_directory() {
+        let f = fx("cwd");
+        // the test process runs in this crate, in no declared project of this store;
+        // the gate alone: it runs no test
+        for who in [Principal::Pilot, agent(None), agent(Some("s-mine"))] {
+            let e =
+                modules::repo::declared("law.verify", f.input(None), &f.store, &who, &SystemClock)
+                    .expect_err("refused");
+            assert_eq!(e.id(), "repo_not_declared", "{who:?}");
+        }
+    }
+
+    #[test]
+    fn the_directory_checked_is_the_one_the_action_gets() {
+        let f = fx("pinned");
+        let link = f.home.join("link");
+        std::os::unix::fs::symlink(f.declared.join("laws"), &link).unwrap();
+        let top = f.declared.display().to_string();
+        let rule = |repo: &str, cwd: &Path| {
+            let o = [("repo".to_string(), Value::Str(repo.into()))];
+            let input = Value::Object(o.into_iter().collect());
+            modules::repo::verifiable(&input, cwd, &Principal::Pilot, &f.store, &SystemClock)
+        };
+        // relative, subdirectory, symlink; an empty `repo` is no `repo`
+        for (repo, cwd) in [
+            ("declared", &f.home),
+            ("declared/laws", &f.home),
+            ("link", &f.home),
+            ("", &f.declared.join("laws")),
+        ] {
+            assert_eq!(rule(repo, cwd), Ok(Some(top.clone())), "{repo:?} {cwd:?}");
+        }
+        assert_eq!(f.from(&Principal::Pilot, &link), Ok(Some(top.clone())));
+        let gate = |who: &Principal| {
+            modules::repo::declared(
+                "law.verify",
+                f.input(Some(&link)),
+                &f.store,
+                who,
+                &SystemClock,
+            )
+        };
+        assert_eq!(gate(&Principal::Pilot), Ok(f.input(Some(&f.declared))));
+        // no limit, nothing rewritten
+        assert_eq!(gate(&Principal::LocalCli), Ok(f.input(Some(&link))));
+    }
+
+    /// F7: through the Dispatcher, the role card answers first, then the repository rule.
+    #[test]
+    fn the_dispatcher_refuses_a_proven_session_on_another_copy() {
+        let f = fx("dispatch");
+        for id in ["s-mine", "s-writer"] {
+            let role = if id == "s-writer" {
+                "story-writer"
+            } else {
+                "codeur"
+            };
+            let card = anvil_agents::card::card_of(role, "").unwrap();
+            f.stamp(id, role, &anvil_agents::card::digest(card));
+        }
+        let m = modules::all();
+        let d = Dispatcher {
+            modules: &m,
+            store: &f.store,
+            clock: &SystemClock,
+            author: Author::Assistant,
+        };
+        let refusal = |id: &str| {
+            let repo = Value::Str(f.peer.display().to_string());
+            let input = Value::Object([("repo".to_string(), repo)].into());
+            d.call(&agent(Some(id)), "law.verify", input)
+                .map_err(DispatchError::into_action_error)
+                .expect_err("refused")
+                .id()
+                .to_string()
+        };
+        // a card with `law.verify`: the repository rule answers
+        assert_eq!(refusal("s-mine"), "repo_not_declared");
+        // a card without it: refused before the repository is looked at
+        assert_eq!(refusal("s-writer"), "role_forbidden");
+        assert!(!f.ran());
+    }
+
+    /// G3: the project the copy was cut for, though the repository has moved since.
+    #[test]
+    fn a_session_answers_to_the_project_its_copy_was_cut_for() {
+        let f = fx("cut");
+        let data = f.home.display().to_string();
+        let copy = PathBuf::from(anvil_agents::session::scoped_copy_path(
+            &data, "p", "c", "s-cut",
+        ));
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        git(
+            &f.declared,
+            &["worktree", "add", "-q", "-b", "cut", copy.to_str().unwrap()],
+        );
+        f.session("s-cut", &f.declared, &copy, TOKEN);
+        let me = agent(Some("s-cut"));
+        f.passes(&me, &copy);
+        // `declared` leaves project `p` for project `q`
+        let clock = SimClock::new(1_800_000_000_001);
+        let ctx = Ctx::new(&clock, Author::UiUser, "move");
+        for (name, repos) in [("p", vec![&f.other]), ("q", vec![&f.theirs, &f.declared])] {
+            let repos: Vec<String> = repos.iter().map(|r| r.display().to_string()).collect();
+            ready(ops::set_project(&f.store, &ctx, name, "employer", &repos)).unwrap();
+        }
+        f.refused(&me, &copy);
+    }
+
+    #[test]
+    fn the_local_command_line_has_no_limit() {
+        let f = fx("cli");
+        f.passes(&Principal::LocalCli, &f.other);
+    }
+
+    #[test]
+    fn law_check_reads_declared_repositories_only() {
+        let f = fx("check");
+        let m = modules::all();
+        let catalog = modules::catalog(&m, |_| true).unwrap();
+        let action = catalog.actions().iter().find(|a| a.name == "law.check");
+        let action = action.unwrap();
+        let input = |repo: Option<&Path>| {
+            let mut o = vec![("domain", "nope"), ("text", "")];
+            let repo = repo.map(|r| r.display().to_string());
+            o.extend(repo.as_deref().map(|r| ("repo", r)));
+            Value::Object(
+                o.into_iter()
+                    .map(|(k, v)| (k.to_string(), Value::Str(v.into())))
+                    .collect(),
+            )
+        };
+        assert!(anvil_core::conforms(&action.input, &input(Some(&f.declared))).is_ok());
+        let missing = anvil_core::conforms(&action.input, &input(None)).unwrap_err();
+        assert!(missing.contains("repo"), "{missing}");
+        let check = |repo: &Path| {
+            execute(
+                action,
+                input(Some(repo)),
+                Author::UiUser,
+                Principal::Pilot,
+                &m,
+                &f.store,
+                &SystemClock,
+            )
+            .expect_err("refused")
+        };
+        for dir in [&f.other, &f.wt, &f.declared.join("laws")] {
+            assert_eq!(check(dir).id(), "repo_not_declared", "{dir:?}");
+        }
+        // past the gate: the action's own refusal
+        assert_eq!(check(&f.declared).id(), "domain_unknown");
+    }
+
+    #[test]
+    fn law_verify_is_mutating_so_an_untrusted_client_is_refused() {
+        let f = fx("untrusted");
+        let m = modules::all();
+        let d = Dispatcher {
+            modules: &m,
+            store: &f.store,
+            clock: &SystemClock,
+            author: Author::Assistant,
+        };
+        let input = Value::Object(
+            [(
+                "repo".to_string(),
+                Value::Str(f.other.display().to_string()),
+            )]
+            .into(),
+        );
+        let refused = |action: &str, input: Value| {
+            let e = d
+                .call(&Principal::UntrustedClient, action, input)
+                .map_err(DispatchError::into_action_error)
+                .expect_err("refused");
+            assert_eq!(
+                (e.category(), e.id()),
+                (Category::Refusal, "principal_forbidden"),
+                "{action}"
+            );
+        };
+        let Value::Object(mut check) = input.clone() else {
+            panic!("object")
+        };
+        check.insert("check".into(), Value::Bool(true));
+        refused("law.verify", input);
+        // ST-209 G2: the flag is on the action, `check` or not
+        refused("law.compile", Value::Object(check));
+    }
+}
+
 /// ST-207 T-13: which action gets the model, and what the wiring tells `diff` (`02c_wave2b.md` I2, S1).
 mod st207_interpret {
     use std::path::PathBuf;

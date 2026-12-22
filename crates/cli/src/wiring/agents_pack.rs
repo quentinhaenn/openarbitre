@@ -137,10 +137,11 @@ pub(super) fn pack_for(
     root: &Path,
     name: &str,
     rec: &Chantier,
+    sheet: Option<&str>,
     base: &str,
     store: &Path,
 ) -> String {
-    let Some(r) = reads_of(root, name, rec) else {
+    let Some(r) = reads_of(root, name, rec, sheet) else {
         return String::new();
     };
     let tree = |sha: &str| checkout::tree_files(root, sha).unwrap_or_default();

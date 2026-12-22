@@ -158,7 +158,6 @@ export function SessionsScreen() {
     if (ok) setForm(false)
   }
   const work = useWorkRows(true, proj)
-  const storyRepos = (useProjects().data?.projects ?? []).flatMap((p) => p.repos)
   const loose = looseSessions(work.sessions)
   const orchestrators = loose.filter((s) => s.orchestrates)
   const others = loose.filter((s) => !s.orchestrates)
@@ -207,7 +206,7 @@ export function SessionsScreen() {
       <Card className="overflow-hidden">
         <CardHead title="Work items" sub={work.fixture ? undefined : 'Observed: sessions, process. Declared: the story files. Nothing here calls a model.'} right={work.fixture ? <Badge>Fixture</Badge> : undefined} />
         {work.rows && !work.viewRead && <p className="px-4 py-2 text-sm">{NOT_READ}</p>}
-        {!work.fixture && <StoriesNotRead repos={storyRepos} />}
+        {!work.fixture && <StoriesNotRead />}
         {!work.rows && !work.off && <Loading />}
         {work.off && <p className="px-4 py-3 text-soft">The local service does not offer the session list: nothing can be observed.</p>}
         {work.stale && <p role="status" className="px-4 py-2 text-sm text-attention">{work.stale}</p>}

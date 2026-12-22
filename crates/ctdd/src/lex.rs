@@ -1,4 +1,4 @@
-use crate::diag::Diagnostic;
+use crate::diag::{Diagnostic, Source};
 use alloc::{format, string::String, vec::Vec};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -162,12 +162,7 @@ const KEYWORDS: [(&str, Kw); 45] = [
 ];
 
 fn diag(code: &'static str, line: u32, col: u32, message: String) -> Diagnostic {
-    Diagnostic {
-        code,
-        line,
-        col,
-        message,
-    }
+    Diagnostic::at(Source::Parse, code, line, col, message)
 }
 
 fn is_word(c: char) -> bool {

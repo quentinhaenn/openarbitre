@@ -1,0 +1,15 @@
+# ST-209 PR 1 zones: format in CONTRIBUTING.md. A file not listed gets Full ("an uncovered file gets Full").
+# crates/ctdd/src/** and crates/ctdd/tests/** are deliberately NOT listed: Full by omission
+# (rt, verdict, diag, revision, facts by choice; parse, lex, resolve, check, sort, spec, trace, ast because
+# the span change can shift canonical hashes). Listing any of them Std would lower an existing Full file.
+# Also Full by omission: crates/agents/tests/*.rs, crates/agents/Cargo.toml, crates/cli/Cargo.toml,
+# crates/cli/tests/*.rs (new S1 tests), crates/web/ui/src/{laws.ts,screens/Laws.tsx} (stale guard).
+# Full by scripts/full-paths.toml: none of the touched files.
+# law_tests.rs stays Gen (ST-130..133). law_diag.rs moved to PR 2 (no caller in PR 1).
+Std = [
+  "crates/cli/src/wiring/law.rs",
+]
+Gen = [
+  "crates/cli/tests/fixtures/s1/expiry_instrumented.rs",
+  "docs/**",
+]

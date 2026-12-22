@@ -3,7 +3,7 @@ use crate::{
     ast::{Law, Rigor, RuleKind},
     canon::{canonical, law_hash, rule_hash},
     check::Exploration,
-    diag::Diagnostic,
+    diag::{Diagnostic, Source},
     examples::{Mark, of_rule},
     resolve::{Status, resolve},
     sort::{Sort, Sorts},
@@ -46,6 +46,24 @@ pub struct Spec {
     pub explored: Vec<(usize, usize)>,
     /// Terminal states: `var=Member` joined by `,` (the armed bytes print their number).
     pub terminals: Vec<String>,
+}
+
+/// Ids of the rules whose committed `\checks`, `\example` or `\min_activations` differ from `fresh` (RG-209-6).
+pub fn outdated<'a>(committed: &Spec, fresh: &'a Spec) -> Vec<&'a str> {
+    let differs = |new: &SpecRule| {
+        committed.rules.iter().any(|old| {
+            old.id == new.id
+                && (old.checks != new.checks
+                    || old.examples != new.examples
+                    || old.min_activations != new.min_activations)
+        })
+    };
+    fresh
+        .rules
+        .iter()
+        .filter(|r| differs(r))
+        .map(|r| r.id.as_str())
+        .collect()
 }
 
 pub fn build(law: &Law, sorts: &Sorts, syms: &dyn Symbols, exp: &Exploration) -> Spec {
@@ -243,12 +261,7 @@ pub fn parse(text: &str) -> Result<Spec, Diagnostic> {
     let mut seen_spec = false;
     for (i, line) in text.lines().enumerate() {
         let n = u32::try_from(i + 1).unwrap_or(u32::MAX);
-        let bad = |m: &str| Diagnostic {
-            code: "spec_malformed",
-            line: n,
-            col: 1,
-            message: m.to_string(),
-        };
+        let bad = |m: &str| Diagnostic::at(Source::Verdict, "spec_malformed", n, 1, m.to_string());
         if line.trim().is_empty() {
             continue;
         }
