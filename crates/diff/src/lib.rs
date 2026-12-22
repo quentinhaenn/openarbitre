@@ -39,6 +39,7 @@ pub use report::{Report, output_schema};
 use anvil_codegraph::{FileIndex, extract_rust};
 use anvil_core::{ActionError, Value};
 
+use repo::NoInvariants;
 use summary::Summary;
 
 /// Readers shipped in this build; adding a language is one line here.
@@ -66,6 +67,15 @@ fn check_report(
     let root = repo::root(cwd)?;
     if let Some(rev) = base {
         repo::check_rev(rev)?;
+        // Only a partial clone stops here: a git too old for the guard can still check a complete one.
+        if let Err(e @ reads::ReadError::PartialCloneUnsupported) =
+            checkout::partial_clone_guard(&root)
+        {
+            return Err(ActionError::tool_error(
+                e.id(),
+                "the base may be missing from a partial clone; clone again without --filter",
+            ));
+        }
     }
     let text = repo::read_invariants(&root).map_err(|i| report::refused(&[i]))?;
     check_body(
@@ -86,7 +96,10 @@ fn check_tree(
     index: &dyn Fn(&str) -> FileIndex,
 ) -> Result<(Report, BTreeSet<String>), ActionError> {
     repo::check_rev(rev)?;
-    let text = repo::read_invariants_at(root, head).map_err(|i| report::refused(&[i]))?;
+    let text = repo::read_invariants_at(root, head).map_err(|e| match e {
+        NoInvariants::Unreadable(d) => report::repository_unreadable(&d),
+        NoInvariants::Refused(i) => report::refused(&[i]),
+    })?;
     check_body(
         root,
         (Some(rev), head),
@@ -118,7 +131,13 @@ fn check_body<'s>(
     let sha = repo::merge_base_at(root, rev, head)?;
     let (at_base, refused) = match repo::read_invariants_at(root, &sha) {
         Ok(text) => prepare(text.as_deref(), &readers).map_err(|p| p.len()),
-        Err(_) => Err(1),
+        Err(NoInvariants::Unreadable(d)) => {
+            return Err(ActionError::tool_error(
+                "base_unreadable",
+                format!("cannot read the invariants of base {rev}: {d}"),
+            ));
+        }
+        Err(NoInvariants::Refused(_)) => Err(1),
     }
     .map_or_else(
         |n| (None, Some(report::base_refused_note(n))),

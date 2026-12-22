@@ -348,6 +348,48 @@ fn changed_lists_tracked_paths_sorted_and_without_renames() {
     assert_eq!(repo::changed(&d, "HEAD").unwrap(), Vec::<String>::new());
 }
 
+/// The change drops the rule its code breaks. A base file git cannot give refuses the check, never a pass with a note.
+#[test]
+fn a_base_file_that_is_not_there_to_read_refuses_the_check() {
+    let (d, a) = pr("hole", DIRTY, Some(&i2()), |d| put(d, INV, &only_a()));
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!(e.id(), "check_failed", "the base rule still judges");
+    let blob = git(&d, &["rev-parse", &format!("{a}:{INV}")]);
+    let object = d.join(".git/objects").join(&blob[..2]).join(&blob[2..]);
+    fs::remove_file(object).unwrap();
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!(
+        (e.category(), e.id()),
+        (Category::ToolError, "base_unreadable")
+    );
+    assert!(e.message().contains("cannot read the invariants of base"));
+    assert!(check_against(&d, None).is_ok(), "the head alone is fine");
+    let summary = anvil_diff::summarize_with(&d, None, Some(&a), &anvil_codegraph::extract_rust);
+    assert_eq!(summary.err().unwrap().id(), "check_failed_unreadable");
+}
+
+#[test]
+fn a_partial_clone_refuses_a_check_against_a_base() {
+    let (d, a) = pr("partial", DIRTY, Some(&i2()), |d| put(d, INV, &only_a()));
+    git(&d, &["config", "uploadpack.allowFilter", "true"]);
+    let c = tmp("partial-clone");
+    let url = format!("file://{}", d.display());
+    git(&c, &["clone", "-q", "--filter=blob:none", &url, "."]);
+    let e = check_against(&c, Some(&a)).unwrap_err();
+    assert_eq!(
+        (e.category(), e.id()),
+        (Category::ToolError, "partial_clone_unsupported")
+    );
+    assert!(
+        e.message().contains("--filter"),
+        "says how to get out: {e:?}"
+    );
+    assert!(
+        check_against(&c, None).is_ok(),
+        "the files on disk are enough"
+    );
+}
+
 #[test]
 fn invariants_blob_at_a_revision() {
     let (d, a) = pr("blob", CLEAN, Some(&i2()), |d| {
@@ -360,10 +402,9 @@ fn invariants_blob_at_a_revision() {
 
 #[test]
 fn invariants_blob_symlink_directory_and_bad_utf8_are_refused() {
-    let issue = |d: &Path| {
-        repo::read_invariants_at(d, &git(d, &["rev-parse", "HEAD"]))
-            .unwrap_err()
-            .to_string()
+    let issue = |d: &Path| match repo::read_invariants_at(d, &git(d, &["rev-parse", "HEAD"])) {
+        Err(repo::NoInvariants::Refused(i)) => i.to_string(),
+        other => panic!("{other:?}"),
     };
     let (d, _) = pr("link", CLEAN, None, |d| {
         fs::create_dir_all(d.join(".anvil")).unwrap();

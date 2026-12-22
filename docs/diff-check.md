@@ -40,7 +40,7 @@ never_typed_as = ["rust:f64", "rust:f32"]
 | 0 | pass, or no invariant declared |
 | 1 | `check_failed`: a violation, or a file in scope the reader could not read entirely |
 | 2 | usage |
-| 3 | `invariants_refused`, `not_a_repository`, `repository_unreadable`, `base_invalid`, `base_unreadable` |
+| 3 | `invariants_refused`, `not_a_repository`, `repository_unreadable`, `base_invalid`, `base_unreadable`, `partial_clone_unsupported` |
 | 4 | module `diff` not enabled |
 
 The report lists `violations`, `unreadable`, `bypassed`, `suspect` (an invariant whose `from` matches no code: probably a typo or a rename) and `not_checked` (source files in a language no reader handles). Only violations and unreadable files change the verdict.
@@ -60,7 +60,7 @@ The report lists `violations`, `unreadable`, `bypassed`, `suspect` (an invariant
 - **Weakenings are alerts, never a verdict.** `weakened` lists, with `violations` = what only the base version reports: `removed` (name gone from the head file), `loosened` (same name, rule changed, scope narrowed, or forbidden entries dropped), `scope_empty` (a base rule that matches no code at head: renamed or deleted code), `bypass_added` (a `[[bypass]]` the base lacks; it applies, check it by hand). The exit code is 1 only when code breaks a rule, so removing a stale rule stays possible; the Action prints each weakening as a warning annotation.
 - **Existing violations.** With `--base` the base rules are applied to the whole head, not just to the changed lines: a repository that already breaks one of its own invariants fails every PR until it is fixed or the rule is changed on the target branch.
 - A refused base file is treated as no base invariant (the repair PR can pass) and says so in `note`. A refused head file is exit 3, as without `--base`.
-- `base` must be a revision: empty, or starting with `-`, is `base_invalid` (exit 3). A missing history (shallow clone, unknown revision) is `base_unreadable` (exit 3), never a silent head-only pass.
+- `base` must be a revision: empty, or starting with `-`, is `base_invalid` (exit 3). A missing history (shallow clone, unknown revision) is `base_unreadable` (exit 3), never a silent head-only pass. So is a base whose invariants file git cannot read. A partial clone (`--filter`) is `partial_clone_unsupported` (exit 3).
 - The report gains `base` (the merge-base sha), `weakened`, `changed_files` (tracked paths that differ from the merge-base to the working tree; untracked files are not listed) and `counts.weakened`, `counts.changed_files`. Without `--base` the output is unchanged.
 - **Network.** The check opens no connection and calls no AI. The Action builds `anvil` from its own checkout (`cargo build --locked`, crates from crates.io), so that step, `actions/checkout` and the toolchain install use the network; the check itself does not.
 - **Trust.** The check trusts the code of the Action ref you pin; it only parses the repository, never runs it. A PR that edits the check itself is outside what the check can prevent: review and the judge's protected paths cover that.

@@ -176,26 +176,34 @@ pub fn merge_base_at(root: &Path, rev: &str, head: &str) -> Result<String, Actio
     Ok(String::from_utf8_lossy(&sha).trim().to_string())
 }
 
+/// Why a revision gave no invariants text.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NoInvariants {
+    /// Git could not read it: what it declares is unknown.
+    Unreadable(String),
+    /// Read, and not a file the check accepts.
+    Refused(Issue),
+}
+
 /// The invariants file as a blob of `sha`, no checkout (RG-ST24-3); `Ok(None)` when absent.
-pub fn read_invariants_at(root: &Path, sha: &str) -> Result<Option<String>, Issue> {
-    let tree = run(root, &["ls-tree", "-z", sha, "--", PATH])
-        .map_err(|_| cannot_read("cannot read the base revision"))?;
+pub fn read_invariants_at(root: &Path, sha: &str) -> Result<Option<String>, NoInvariants> {
+    let tree = run(root, &["ls-tree", "-z", sha, "--", PATH]).map_err(NoInvariants::Unreadable)?;
     let Some(entry) = tree.split(|b| *b == 0).find(|e| !e.is_empty()) else {
         return Ok(None);
     };
     if !entry.starts_with(b"100644 blob ") && !entry.starts_with(b"100755 blob ") {
         let link = entry.starts_with(b"120000 ");
-        return Err(cannot_read(if link {
+        return Err(NoInvariants::Refused(cannot_read(if link {
             "symbolic link"
         } else {
             "not a regular file"
-        }));
+        })));
     }
     let blob = run(root, &["cat-file", "blob", &format!("{sha}:{PATH}")])
-        .map_err(|_| cannot_read("cannot read the base revision"))?;
+        .map_err(NoInvariants::Unreadable)?;
     String::from_utf8(blob)
         .map(Some)
-        .map_err(|_| cannot_read("not valid UTF-8"))
+        .map_err(|_| NoInvariants::Refused(cannot_read("not valid UTF-8")))
 }
 
 /// Tracked paths that differ between `sha` and the working tree, sorted (RG-ST24-7).
