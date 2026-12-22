@@ -1,0 +1,5 @@
+# ST-241 zones: format in CONTRIBUTING.md. A file not listed gets Full (authorization).
+Gen = [
+  "docs/contract/ST-241.md",
+  ".ctdd/stories/ST-241/**",
+]
