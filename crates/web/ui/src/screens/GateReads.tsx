@@ -4,7 +4,7 @@ import { read } from '../api.ts'
 import { clearIf, outcomeLine } from '../card.ts'
 import { acceptWaits, gateOf, recordedWords, short, unlinkedLock, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
 import { COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
-import type { EvView, Report } from '../renderDecision.ts'
+import type { EvView } from '../renderDecision.ts'
 import { diffReviewInput, reasonError, staleBanner, type RDecision, type ReviewState } from '../review.ts'
 import { refusalDraft, sourceTitle } from '../sources.ts'
 import { useStore } from '../store.tsx'
@@ -132,8 +132,7 @@ export function VerdictWell({ item, locator, head, listed, open, total, unreadab
 }
 
 /** The summary decisions no report decision carries, and what stands in the way of reading them. */
-export function GateSection({ gate, report, rest, ...target }: Target & { gate: GateRead; report: Pick<Report, 'base' | 'decisions'>; rest: RDecision[] }) {
-  const base = report.base.resolved
+export function GateSection({ gate, base, rest, ...target }: Target & { gate: GateRead; base: string; rest: RDecision[] }) {
   const { locator, head, again } = target
   const compute = <ComputeSummary pr={locator} head={head} onDone={again} />
   const stale = gate.kind === 'read' ? staleBanner(gate.review.stale) : null
@@ -146,11 +145,11 @@ export function GateSection({ gate, report, rest, ...target }: Target & { gate: 
       {gate.kind === 'refused' && <div className="callout"><p>{gate.text}</p>{gate.id === 'head_unavailable' && <><p>Computing the decision summary fetches this head into the clone.</p>{compute}</>}</div>}
       {gate.kind !== 'loading' && gate.kind !== 'off' && <p className="hintl">{gate.kind === 'down' && 'The service did not answer: the decision summary is not read. '}<button type="button" className="btn quiet" onClick={again}>Read the decision summary again</button></p>}
       {rest.map((d) => (
-        <div key={d.id} className="other">
+        <div key={d.id} id={`sum-${d.id}`} tabIndex={-1} className="other">
           <p className="claim">{d.summary}</p>
           {d.files.length > 0 && <p className="mono">{d.files.join(', ')}</p>}
           <p className="t-meta">{RISK_WORDS[d.risk]} · {COVERAGE_WORDS[d.coverage]}</p>
-          <VerdictWell item={d} open={0} total={0} unreadable={[]} lock={unlinkedLock(gate, report, d)} name={d.summary} {...target} />
+          <VerdictWell item={d} open={0} total={0} unreadable={[]} lock={unlinkedLock(gate, base)} name={d.summary} {...target} />
         </div>
       ))}
     </>

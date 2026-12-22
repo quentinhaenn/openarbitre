@@ -13,6 +13,7 @@ Light cycle, size M, zone Gen (interface only, no action output changes). From t
 - **R-1 nothing moves when a source opens.** The list of pull requests stays and the text keeps its place and its width. From 1280 px the source has its own column, always there once a report with sources is open; below, it opens over the page. On a phone nothing changes.
 - **R-2 only a source that was really shown counts as opened.** A read that failed, or was given up, never does (pilot).
 - **R-3 Accept needs every source opened** (R-2). Its reason is beside it: what is left to open, or which source could not be read.
+  A decision of the summary that could not be matched to the report has its sources nowhere on the page: Accept stays locked, Refuse does not. This holds whatever the reason (another base, the same sentence twice, a reworded report).
 - **R-4 Refuse never waits for a source** (pilot). Ask does not either; it stays off today for its own reason, questions are not served yet (S-A6), and says so.
 - **R-5 an unreadable source says so**: "source unreadable", the cause, and Retry. A read without an answer after 20 s is given up, with that cause; the page says at once that it is reading.
 - **R-6 the refusal is prepared, never sent.** When a source could not be read, the reason field opens filled with `source unreadable: <path>, lines <a>-<b>`. The pilot edits it or not; nothing is recorded before "Record refusal" is pressed (pilot).
@@ -21,6 +22,8 @@ Light cycle, size M, zone Gen (interface only, no action output changes). From t
 - **R-9 a disabled button does not look like the main one**: outlined, readable text, no fill.
 - **R-10 what the report does not give is one quiet line**, "The report gives no earlier text and no reason.", and what it gives takes the room.
 - **R-11 a source is titled by its file and lines**: `src/main.rs, lines 4 to 9`, with "before the change" when it is the old side.
+- **R-12 the old list accepts nothing** (pilot). It links to the decision in this page, where Accept waits for the sources; Reject stays there.
+- **R-13 under 1280 px the open source repeats the decision** it is about: the page under it cannot be read or reached.
 
 ## Out of scope
 - The size of the bottom bar (ST-230). - Dormant repositories in the list (ST-234). - Questions to the session (S-A6).

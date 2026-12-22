@@ -55,7 +55,8 @@ const closeInspect = () => {
   const back = () => (o?.isConnected ? o : t && (document.querySelector<HTMLElement>(`.evb[data-key="${CSS.escape(t.key)}"]`) ?? document.getElementById(`dec-${t.dec}`)))
   morph(() => proofs.inspect(null), () => { const b = back(); if (b && free()) (b.focus({ preventScroll: true }), b.scrollIntoView({ block: 'nearest' })) })
 }
-const focusDec = (id: string) => { const el = document.getElementById(`dec-${id}`); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
+const focusId = (id: string) => { const el = document.getElementById(id); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
+const focusDec = (id: string) => focusId(`dec-${id}`)
 /** The reading column follows the proof shown beside it: a row out of view comes to the middle, a visible one stays put. */
 const scrollNear = (el: HTMLElement | null) => {
   const box = el?.closest('.fr')?.getBoundingClientRect()
@@ -473,7 +474,7 @@ function Leaf({ fx, m, cur, judge, row, refresh }: { fx: Fixture; m: Model; cur:
               {g.items.map((x) => <div key={x.id} className="unad stmt"><p className="t">{x.text}</p><span className="by">{x.from}</span></div>)}</div>)}</>
         )}
         {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} m={m} judge={judge} />)}
-        {fx.live && <GateSection gate={judge.gate} report={fx.report} rest={judge.rest} locator={fx.live.locator} head={m.head} listed={judge.listed} again={judge.again} />}
+        {fx.live && <GateSection gate={judge.gate} base={fx.report.base.resolved} rest={judge.rest} locator={fx.live.locator} head={m.head} listed={judge.listed} again={judge.again} />}
         {m.unaddressed.length > 0 && (
           <><h2 className="dh"><span className="runhead">Unaddressed observations</span><span className="dt">Seen by an analyzer, cited by no decision</span></h2>
             {m.unaddressed.map((u) => <div key={u.id} className="unad"><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} />{u.evidence.length > 0 && <ol className="evl">{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</ol>}</div>)}</>
@@ -549,6 +550,14 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
   const m = modelOf(fx)
   const { gate: summary, again } = useGate(fx.live, m.head)
   const judge: Judge = { gate: summary, ...linkDecisions(fx.report, summary), listed, again }
+  const asked = useRoute().g // a decision of the summary, named by the old list
+  const led = useRef<string>(undefined)
+  useEffect(() => {
+    if (!asked || led.current === asked || summary.kind !== 'read') return
+    led.current = asked
+    const to = [...judge.byId].find(([, s]) => s.id === asked)
+    focusId(to ? `dec-${to[0]}` : `sum-${asked}`)
+  }, [asked, summary.kind]) // eslint-disable-line react-hooks/exhaustive-deps
   const merge = fx.live ? mergeRow(listed, m.head, summary) : null
   const rows = merge ? [checksRow(listed, m.head), rulesRow(summary), verdictsRow(summary, m.head), merge] : m.ledger
   const ds = m.decisions ?? []
@@ -611,9 +620,9 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
 
 type Proof = { key: string; label: string; ev?: EvView; g?: DecView['guarantees'][number] }
 /** The proofs the Inspect panel can step through for one decision (or unaddressed observation), in reading order. */
-function proofList(m: Model, dec: string): { index: number | null; of: number; proofs: Proof[] } {
+function proofList(m: Model, dec: string): { index: number | null; of: number; says?: string; proofs: Proof[] } {
   const d = m.decisions?.find((x) => x.id === dec)
-  if (d) return { index: d.index, of: d.of, proofs: [...d.evidence.map((e) => ({ key: e.key, label: e.claim, ev: e })), ...d.guarantees.map((g, i) => ({ key: `g${i}`, label: g.words, g }))] }
+  if (d) return { index: d.index, of: d.of, says: d.headline, proofs: [...d.evidence.map((e) => ({ key: e.key, label: e.claim, ev: e })), ...d.guarantees.map((g, i) => ({ key: `g${i}`, label: g.words, g }))] }
   const u = m.unaddressed.find((x) => x.id === dec)
   return { index: null, of: 0, proofs: (u?.evidence ?? []).map((e) => ({ key: e.key, label: e.claim, ev: e })) }
 }
@@ -621,7 +630,7 @@ function proofList(m: Model, dec: string): { index: number | null; of: number; p
 function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
   const t = proofs.target()
   if (!t || t.fx !== fx.id) return null
-  const { index, proofs: ps } = proofList(m, t.dec)
+  const { index, says, proofs: ps } = proofList(m, t.dec)
   const i = ps.findIndex((p) => p.key === t.key)
   const p = ps[i]
   if (!p) return null
@@ -638,6 +647,7 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
         <button className="wx" aria-label="Close the Inspect panel (Escape)" onClick={() => closeInspect()}><Rune id="cross" /></button>
       </div>
       <div className="ib" key={`${t.dec}|${t.key}`} data-dir={stepDir}>
+        {says && <p className="idec">{says}</p>}
         {p.ev ? (
           <>
             <h2 className="stitle mono">{sourceTitle(p.ev)}</h2>

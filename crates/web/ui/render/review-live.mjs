@@ -57,7 +57,7 @@ let generation = 1
 const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'prs.merge', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.review']
 const decisions = () => [
   ...(S.twin ? [{ id: 'config:twin', category: 'config', summary: dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'low', coverage: 'uncovered', digest: 'aaaaaaaaaaaaaaaa' }] : []),
-  { id: 'config:.config/nextest.toml', category: 'config', summary: dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'high', coverage: 'uncovered', digest: '0123456789abcdef' },
+  { id: 'config:.config/nextest.toml', category: 'config', summary: S.reworded ? 'the same change in other words' : dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'high', coverage: 'uncovered', digest: '0123456789abcdef' },
   { id: 'module:apart', category: 'module', summary: 'a decision the report does not state', files: ['x.rs'], locations: [], risk: 'low', coverage: 'uncovered', digest: 'fedcba9876543210' },
 ].map((d) => ({ ...d, review: 'to_review', ...S.reviews[d.id] }))
 
@@ -658,9 +658,8 @@ try {
   await slow.close()
 
   // ST-235 review findings
-  const rv = (_name, run) => run()
-  const LOCK = "Accept is locked: this decision could not be matched to the report's sources. Compute the decision summary again."
-  const NONE = 'No source is attached to this decision: nothing backs it here.'
+  const rv = async (name, run) => { await run(); console.log(`ok ST-235 ${name}`) }
+  const LOCK = "Accept is locked: this decision could not be matched to the report's sources."
   const unreadable = () => wait(() => !!document.querySelector('.ins .unreadable button'), 'the source failed')
   const retry = () => p.evaluate(() => document.querySelector('.ins .unreadable button').click())
   const press = (label) => p.evaluate((l) => [...document.querySelectorAll('article .verdict button')].find((b) => b.textContent === l).click(), label)
@@ -672,11 +671,15 @@ try {
     S = { ...fresh(), base: 'b'.repeat(40) }
     await p.goto(SEL)
     await wait(() => document.querySelectorAll('.other .verdict').length === 2, 'nothing is linked on another base')
-    assert.deepEqual(await others(), [[true, false, LOCK], [true, false, LOCK]], 'another base')
+    assert.deepEqual(await others(), Array(2).fill([true, false, `${LOCK} Compute the decision summary again.`]), 'another base')
     S = { ...fresh(), twin: true }
     await p.goto(SEL)
     await wait(() => document.querySelectorAll('.other .verdict').length === 3, 'an ambiguous text is linked to nothing')
-    assert.deepEqual(await others(), [[true, false, LOCK], [true, false, LOCK], [false, false, NONE]], 'the same text twice; the unrelated one as before')
+    assert.deepEqual(await others(), Array(3).fill([true, false, LOCK]), 'the same text twice, and one the report does not state')
+    S = { ...fresh(), reworded: true }
+    await p.goto(SEL)
+    await wait(() => document.querySelectorAll('.other .verdict').length === 2, 'a reworded decision is linked to nothing')
+    assert.deepEqual(await others(), Array(2).fill([true, false, LOCK]), 'other words, the same base')
   })
 
   await rv('2 the drawer keeps the focus off the page', async () => {
@@ -798,6 +801,39 @@ try {
     await openSource()
     await unreadable()
     assert.equal(await text('article .evb .state'), 'not readable')
+  })
+
+  await rv('8 the panel over the page repeats the decision, the pill holds its words', async () => {
+    const said = () => p.evaluate(() => { const e = document.querySelector('.ins .idec'); return e?.getClientRects().length ? e.textContent : null })
+    for (const [w, text] of [[1280, null], [1100, dec.after.text], [390, dec.after.text]]) {
+      await p.setViewport(w, 800)
+      await open()
+      await openSource()
+      await wait(() => !!document.querySelector('.ins .ln.hit'), 'read')
+      assert.equal(await said(), text, `the decision in the panel at ${w}`)
+    }
+    for (const w of [1000, 1100, 1200, 1440]) {
+      await p.setViewport(w, 800)
+      await open({ noText: true })
+      await openSource()
+      await unreadable()
+      const pill = await p.evaluate(() => { const e = document.querySelector('.dock .next'); return [e.textContent.trim(), e.scrollWidth <= e.clientWidth, document.querySelector('.dock').getBoundingClientRect().height <= 56] })
+      assert.deepEqual(pill, ['1 source could not be read', true, true], `the pill at ${w}`)
+    }
+    await p.setViewport(1440, 900)
+  })
+
+  await rv('9 the old list sends the pilot to the decision, and accepts nothing', async () => {
+    for (const [reworded, id] of [[false, `dec-${dec.id}`], [true, 'sum-config:.config/nextest.toml']]) {
+      S = { ...fresh(), reworded }
+      await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}`)
+      await wait(() => [...document.querySelectorAll('a')].some((a) => a.textContent === 'Read the sources and accept'), 'the old list links to the page')
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('main button')].map((b) => b.textContent.trim()).filter((t) => /accept/i.test(t))), [], 'no Accept in the old list')
+      assert.equal(await p.evaluate(() => [...document.querySelectorAll('main button')].filter((b) => b.textContent.trim() === 'Reject').length), 2, 'Reject stays')
+      await p.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.textContent === 'Read the sources and accept').click())
+      await wait((x) => document.activeElement?.id === x, 'the decision has the focus', id)
+      assert.deepEqual(S.sent, [])
+    }
   })
 
   await rv('7 only Accept waits for the sources', async () => {

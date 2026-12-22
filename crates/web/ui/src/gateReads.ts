@@ -136,13 +136,9 @@ export function verdictOff(a: { offered: boolean; listed: Pick<Pr, 'head' | 'sta
   if (a.listed.head !== a.head) return 'The head moved since this report was read: read it again.'
   return null
 }
-/** Why Accept is off for a decision of the summary left apart, whose sources are the report's (ST-235 R-3). */
-export function unlinkedLock(g: GateRead, r: Pick<Report, 'base' | 'decisions'>, s: Pick<RDecision, 'summary'>): string | null {
-  const elsewhere = g.kind === 'read' && g.base !== r.base.resolved
-  return elsewhere || (r.decisions ?? []).some((d) => d.after.text === s.summary)
-    ? "Accept is locked: this decision could not be matched to the report's sources. Compute the decision summary again."
-    : null
-}
+/** Why Accept is off for a decision of the summary left apart: its sources are not on the page (ST-235 R-3). */
+export const unlinkedLock = (g: GateRead, base: string): string =>
+  `Accept is locked: this decision could not be matched to the report's sources.${g.kind === 'read' && g.base !== base ? ' Compute the decision summary again.' : ''}`
 /** Why Accept alone is off, `null` when every source was shown (ST-235 R-3). */
 export function acceptWaits(open: number, total: number, unread: number): string | null {
   if (open >= total) return null

@@ -379,6 +379,7 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & .ib { flex: 1; overflow: auto; padding: 18px clamp(16px, 3.4cqw, 40px) 32px; overscroll-behavior: contain }
   & .roleh { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font: 500 var(--text-sm) var(--ui); color: var(--text-secondary) }
   & .roleh.contradicts { color: var(--error) }
+  & .idec { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); font: var(--text-base)/1.45 var(--read); color: var(--text); overflow-wrap: anywhere }
   & .stitle { margin: 0 0 10px; font-size: var(--text-sm); font-weight: 500; color: var(--text); overflow-wrap: anywhere }
   & .unreadable { display: grid; justify-items: start; gap: 6px; padding: 10px 12px; border-left: 2px solid var(--attention); font: var(--text-sm)/1.45 var(--ui) }
   & .unreadable p { display: flex; gap: 6px; align-items: center; margin: 0; overflow-wrap: anywhere }
@@ -424,6 +425,7 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
 }
 /* The source has its own column from 1280 px, and opens over the page below (ST-235 R-1) */
 @media (min-width: 1280px) {
+  [data-g3] .idec { display: none } /* the decision is beside the source */
   [data-g3][data-col=true] { grid-template-columns: var(--rail) minmax(0, 1fr) 40%; grid-template-rows: minmax(0, 1fr) }
   [data-g3] .nosource { display: grid; place-items: center; padding: 24px; text-align: center; background: var(--iron); border-left: 1px solid color-mix(in srgb, var(--brass) 45%, transparent); font: var(--text-sm)/1.45 var(--ui); color: var(--text-secondary) }
 }
@@ -616,21 +618,21 @@ html[data-theme=g3] [data-g3] .leaf .reg { color: color-mix(in srgb, var(--text)
 
 /* the footer keeps one line: the next source is cut first, its full name is in the text */
 @container (max-width: 1240px) {
-  [data-g3] .dock .next { max-width: 220px }
+  [data-g3] .dock button.next { max-width: 220px }
 }
 /* reader open: the count stays in words */
 @container (max-width: 900px) {
   [data-g3] .dock .progress .pips { display: none } /* the running head and the rows carry the marks; the count stays in words */
-  [data-g3] .dock .next { max-width: 170px }
+  [data-g3] .dock button.next { max-width: 170px }
 }
 @container (max-width: 720px) {
-  [data-g3] .dock .next { max-width: 130px }
+  [data-g3] .dock button.next { max-width: 130px }
 }
 @container (max-width: 640px) {
   [data-g3] .dock .vbar { display: none } /* the running head and the rows show the progress of the decision read */
   [data-g3] .mline .runhead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
   [data-g3] .vbar { gap: 2px 16px }
-  [data-g3] .dock .next { max-width: 200px }
+  [data-g3] .dock button.next { max-width: 200px }
 }
 
 /* ============ Laws (ST-205) ============ */

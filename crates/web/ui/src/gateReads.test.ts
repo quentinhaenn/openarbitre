@@ -201,14 +201,8 @@ test('merge from the page: what the merge does not wait for is said before it', 
   for (const g of [{ kind: 'down' }, { kind: 'loading' }, { kind: 'refused', id: 'x', text: 'x: y' }, read({ decisions: undefined })] as GateRead[]) assert.equal(unsettledLine(g), 'The decisions are not read here. The server reads the summary itself when you merge.', g.kind)
 })
 
-test('a decision the report states but that could not be matched to it locks Accept (ST-235 R-3)', () => {
-  const lock = "Accept is locked: this decision could not be matched to the report's sources. Compute the decision summary again."
-  const item = (g: GateRead) => (g as Extract<GateRead, { kind: 'read' }>).review.items[0]
-  const why = (o: Obj = {}) => {
-    const g = read(o)
-    return unlinkedLock(g, rep, item(g))
-  }
-  assert.equal(why(), lock, 'the same words as a decision of the report, left unmatched')
-  assert.equal(why({ base: OTHER, decisions: [D({ summary: 'else' })] }), lock, 'another base')
-  assert.equal(why({ decisions: [D({ summary: 'else' })] }), null)
+test('a decision left apart from the report never opens Accept: its sources are not on the page (ST-235 R-3)', () => {
+  const lock = "Accept is locked: this decision could not be matched to the report's sources."
+  assert.equal(unlinkedLock(read(), BASE), lock)
+  assert.equal(unlinkedLock(read({ base: OTHER }), BASE), `${lock} Compute the decision summary again.`)
 })
