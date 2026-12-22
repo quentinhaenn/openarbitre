@@ -256,7 +256,11 @@ fn a_merge_that_closes_a_work_item_releases_none_of_its_resources() {
     let files = f.dir.join("sessions/s-1");
     std::fs::create_dir_all(copy).unwrap();
     std::fs::create_dir_all(&files).unwrap();
-    for (k, v) in [("copy", copy), ("state", "stopped"), ("tool_ref", "fk")] {
+    for (k, v) in [
+        ("copy", copy.as_str()),
+        ("state", "stopped"),
+        ("tool_ref", "fk"),
+    ] {
         f.put_field("session", "s-1", k, v);
     }
     for r in [&app, copy] {
@@ -270,7 +274,7 @@ fn a_merge_that_closes_a_work_item_releases_none_of_its_resources() {
     // nor does the reconcile that follows
     f.run(super::super::reconcile::RECONCILE, &[], &[]).unwrap();
     let listed = block_on(f.agents.repo.worktree_list(&app));
-    assert_eq!(listed.unwrap().unwrap(), [copy.clone()]);
+    assert_eq!(listed.unwrap().unwrap(), std::slice::from_ref(copy));
     assert_eq!(f.docker.downs(), Vec::<String>::new());
     assert_eq!(f.field("session", "s-1", "released"), "");
     assert!(files.exists() && std::path::Path::new(copy).exists());
