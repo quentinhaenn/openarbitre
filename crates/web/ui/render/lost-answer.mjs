@@ -330,9 +330,62 @@ const functionSteps = CASES.flatMap((c) => [
   }],
 ])
 
+const windowSteps = [
+  ...[0, 6000].map((wait) => [`a window this page opened has closed${wait ? ' for 6 s' : ''}: ${wait ? 'the next click' : 'the click after the refusal'} opens it again (RG-07)`, async () => {
+    const f = SAY_TO_AGENT
+    S = { ...fresh(), plan: { [f.action]: [{ refuse: NO }, ...(wait ? [] : [{ refuse: 'open the Touch ID window first.', id: 'presence_required' }]), 'ok'] } }
+    f.setup()
+    await goto(f.hash)
+    await click('Agent')
+    await fill(MESSAGE, 'hello')
+    await f.send()
+    await says(NO, 'the refusal was expected')
+    S.open = false
+    await sleep(wait)
+    if (!wait) {
+      await f.send()
+      await requested(f.action, 2)
+      await sleep(300)
+    }
+    await f.send()
+    await requested(f.action, wait ? 2 : 3)
+    assert.equal(sentTo('presence/open-simulated').length, 2, 'the window was expected to be opened again')
+  }]),
+  ['the window is not asked again while a first read of it hangs: a write still leaves (RG-24)', async () => {
+    const c = CASES[0]
+    S = { ...fresh(), open: true }
+    await goto(c.hash)
+    S.plan.presence = 'silent'
+    await sleep(16000)
+    assert.ok(S.held.length <= 1, `one read of the window at most was expected to hang, the stub holds ${S.held.length}`)
+    await c.trigger()
+    await requested(c.action)
+  }],
+  ['a request that cannot be read does not hide what this service offers', async () => {
+    S = { ...fresh(), open: true, plan: { 'agents.gesture.show': 'silent' } }
+    await p.goto('#/inbox')
+    dropMuted()
+    await until(async () => (await shown()).includes('alpha'), 'the inbox was expected to be read')
+  }],
+  ['clean up: an unknown stop is said before a refused one (RG-09)', async () => {
+    S = { ...fresh(), open: true, sessions: [session('s1', 'alpha'), session('s2', 'beta')].map((x) => ({ ...x, state: 'inactive', shown: 'idle' })), plan: { 'agents.session.stop': [{ refuse: NO }, 'lost'], 'pilot/agents.session.stop': [{ refuse: NO }, 'lost'] } }
+    await goto('#/agents')
+    await click('Clean up 2 idle')
+    await says(UNKNOWN, 'the unknown outcome was expected')
+  }],
+  ...['lost', { refuse: NO }].map((mode) => [`a request stays open when deferring it is ${mode === 'lost' ? 'unknown' : 'refused'} (RG-12)`, async () => {
+    S = { ...fresh(), open: true, applyLost: false, plan: { 'pilot/agents.gesture.defer': mode } }
+    await goto('#/cockpit?g=G1')
+    await click('in 1 hour')
+    await says(mode === 'lost' ? UNKNOWN : NO, 'the outcome was expected')
+    await sleep(300)
+    assert.match(await p.evaluate(() => location.hash), /g=G1/)
+  }]),
+]
+
 const lineSteps = [
   ['the unknown line stays longer than 6 s (RG-08, RG-18)', async () => {
-    const c = CASES.at(-1)
+    const c = CASES[0]
     await start(c, 'lost')
     await c.trigger()
     await says(UNKNOWN, 'the unknown outcome was expected')
@@ -666,7 +719,7 @@ const SAY_TO_AGENT = { fields: [[MESSAGE, 'hello']], hash: '#/cockpit', open: tr
 const FORMS = [
   form('panel, add a sub-step', { ...STEP, show: openIf(STEP, async () => {}) }),
   form('panel, refusal note', { ...REFUSAL, show: openIf(REFUSAL, () => click('Refuse')) }),
-  form('verb bar note', { ...VERB, show: openIf(VERB, () => click('Send back')) }),
+  form('verb bar note', { reopens: true, ...VERB, show: openIf(VERB, () => click('Send back')) }),
   form('inbox, add', { ...CAPTURE, show: openIf(CAPTURE, () => click('Note a friction')) }),
   form('inbox, refine', { ...REFINE, show: openIf(REFINE, () => click('Refine', 'gamma')) }),
   form('inbox, edit the proposal', { ...PROPOSE, show: openIf(PROPOSE, async () => { await click('More actions', 'delta'); await click('Edit') }) }),
@@ -694,6 +747,7 @@ const typed = async (f, mode) => {
 }
 const kept = async (f) => {
   await sleep(500)
+  if (!f.reopens) assert.ok(await present(f), 'the form was expected to stay open (RG-12)')
   await f.show()
   await until(() => present(f), 'the form was expected to be open, or to open again')
   for (const [selector, value] of f.fields) assert.equal(await valueOf(selector), value, `${selector} was expected to keep what was typed (AC-5)`)
@@ -944,7 +998,7 @@ const otherSteps = [
 
 // ---- run ----
 
-const STEPS = [...functionSteps, ...lineSteps, ...notSentSteps, ...typedSteps, lateCapture, ...lateTextSteps, ...overlapSteps, ...plainSteps, ...otherSteps]
+const STEPS = [...functionSteps, ...windowSteps, ...lineSteps, ...notSentSteps, ...typedSteps, lateCapture, ...lateTextSteps, ...overlapSteps, ...plainSteps, ...otherSteps]
 const ONLY = process.env.ANVIL_STEP
 
 const started = {}

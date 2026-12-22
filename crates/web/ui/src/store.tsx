@@ -147,8 +147,30 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (p) windowOpen.current = p.open
     return p
   }, [])
+  const looking = useRef(false)
+  /** Shows the window's state; one read at a time, or hung ones would take all the browser's connections. */
+  const showWindow = useCallback(async () => {
+    if (looking.current) return
+    looking.current = true
+    try {
+      const p = await readWindow()
+      if (p) setPresence(p)
+    } catch (e) {
+      if (!(e instanceof Unreachable)) throw e
+    } finally {
+      looking.current = false
+    }
+  }, [readWindow])
   const started = useRef(0)
   const shown = useRef(0)
+  const offer = (a: Result, m: Result) => {
+    if (a.ok) {
+      cat.current = catalogueOf(a.data)
+      setPilotOnly(pilotOnlyOf(a.data))
+      setCatalogue(cat.current)
+    }
+    if (m.ok) setModules(modulesOf(m.data))
+  }
   /** Reads everything, then shows it at once; a read that ends after a newer one is dropped, its failure too (ST-214 RG-24). */
   const refresh = useCallback(async () => {
     const mine = ++started.current
@@ -156,6 +178,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     try {
       a = await read('actions')
       m = await read('anvil.module.list')
+      if (!shown.current) offer(a, m) // the first load does not wait for the requests
       all = await loadCards(a.ok ? catalogueOf(a.data) : (cat.current ?? new Set()))
       p = await readWindow()
     } catch (e) {
@@ -164,12 +187,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     if (mine < shown.current) return
     shown.current = mine
-    if (a.ok) {
-      cat.current = catalogueOf(a.data)
-      setPilotOnly(pilotOnlyOf(a.data))
-      setCatalogue(cat.current)
-    }
-    if (m.ok) setModules(modulesOf(m.data))
+    offer(a, m)
     const active = all.filter((x) => x.active).map((x) => x.card)
     active.forEach((c) => seen.current.add(c.id))
     const left = all.filter((x) => !x.active && seen.current.has(x.card.id)).map((x) => x.card)
@@ -212,7 +230,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!presence?.open) return
     const t = setInterval(() => setPresence((p) => (p ? { ...p, remainingS: Math.max(0, p.remainingS - 1) } : p)), 1000)
-    const r = setInterval(() => void readWindow().then((p) => p && setPresence(p)), 5000)
+    const r = setInterval(() => void showWindow(), 5000)
     return () => {
       clearInterval(t)
       clearInterval(r)
@@ -252,6 +270,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (r.ok) {
           windowOpen.current = true
           openings.current++
+          void showWindow() // so that the page sees it close
         }
         return r.ok ? { ok: true } : { ok: false, text: reason(r) }
       }, (text) => (failed = text))
@@ -276,6 +295,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // A refused pilot call (window closed, or secret lost on reload): ask to reopen, once at a time.
   useEffect(() => {
     setOnPresenceLost(() => {
+      windowOpen.current = false
       if (!touchAsk && !busy.current) void ensureWindow('The Touch ID window must be reopened on this page.')
     })
     return () => setOnPresenceLost(null)

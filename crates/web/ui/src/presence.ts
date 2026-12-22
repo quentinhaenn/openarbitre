@@ -99,6 +99,7 @@ export async function enrol(): Promise<Result> {
   if (!ch.ok) return ch
   try {
     const c = (await navigator.credentials.create({
+      signal: AbortSignal.timeout(65_000),
       publicKey: {
         challenge: unb64(str(ch.data, 'challenge') ?? ''),
         rp: { name: 'anvil', id: 'localhost' },
