@@ -825,7 +825,7 @@ async fn status<S: Store>(
     ctx: &Context<'_, S>,
 ) -> Result<Value, ActionError> {
     let root = repo::root(cwd)?;
-    let names = repo::list(&root)?;
+    let names = listed(&root)?;
     let f = front(&root, &names)?;
     let (index, reports) = if f.laws.is_empty() {
         (None, Vec::new())

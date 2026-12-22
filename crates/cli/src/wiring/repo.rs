@@ -1,5 +1,5 @@
 //! Module `repo`: `repo.files`, `repo.file` (ST-206 PR 1, RG-ST206-8, 9, 12, 13, 43), and the
-//! declared-repository checks the reads and `law.verify` share.
+//! declared-repository checks of the reads, `law.verify` and `law.compile`.
 
 use std::path::Path;
 
@@ -29,9 +29,9 @@ pub(crate) fn int(minimum: i64, maximum: Option<i64>) -> Schema {
 /// The reads that run on a repository the pilot declared, on every caller path (RG-12).
 pub(crate) const READS: [&str; 4] = ["repo.files", "repo.file", "diff.excerpt", "law.check"];
 
-/// RG-12: `input.repo` belongs to a declared project, else `repo_not_declared`; `law.verify` has its own
-/// rule (`verifiable`); any other action passes. Gives back the input to run: for `law.verify`,
-/// `repo` is the directory that was checked.
+/// RG-12: `input.repo` belongs to a declared project, else `repo_not_declared`; `law.verify` and `law.compile`
+/// have their own rule (`verifiable`); any other action passes. Gives back the input to run: for
+/// those two, `repo` is the directory that was checked.
 /// Called once, by `call::execute`, the door every surface shares.
 pub(crate) fn declared(
     name: &str,
@@ -40,7 +40,7 @@ pub(crate) fn declared(
     principal: &Principal,
     clock: &dyn Clock,
 ) -> Result<Value, ActionError> {
-    if name == "law.verify" {
+    if matches!(name, "law.verify" | "law.compile") {
         let cwd = std::env::current_dir().map_err(|_| not_allowed("no working directory"))?;
         let top = verifiable(&input, &cwd, principal, store, clock)?;
         // a `repo` that is not text stays, for the schema to refuse
@@ -101,7 +101,7 @@ fn registered(top: &Path, repos: &[&String]) -> bool {
             })
 }
 
-/// RG-209-36: where `law.verify` may run, per caller (docs/contract/ST-209.md), else `repo_not_declared`.
+/// RG-209-36: where `law.verify` and `law.compile` may run, per caller (docs/contract/ST-209.md), else `repo_not_declared`.
 /// Gives the canonical top level it checked; `None` when the caller has no limit.
 pub(crate) fn verifiable(
     input: &Value,
@@ -115,7 +115,9 @@ pub(crate) fn verifiable(
         Principal::LocalCli => return Ok(None),
         Principal::Pilot => None,
         Principal::Agent { session } => session.as_deref(),
-        Principal::UntrustedClient => return Err(not_allowed("an untrusted client runs no test")),
+        Principal::UntrustedClient => {
+            return Err(not_allowed("an untrusted client may use no repository"));
+        }
     };
     let view = ModuleStore::new(store, "agents", Author::Assistant, clock);
     let me = crate::store::block_on(proven(&view, session))
@@ -129,7 +131,7 @@ pub(crate) fn verifiable(
     let repos: Vec<&String> = match &me {
         Some(s) => {
             if !Path::new(&s.copy).canonicalize().is_ok_and(|c| c == top) {
-                return Err(not_allowed("a session verifies its own working copy only"));
+                return Err(not_allowed("a session uses its own working copy only"));
             }
             let data = data_dir(store.path()).display().to_string();
             // ST-209 G3: the project the copy was cut for, else the repository's (#594)
