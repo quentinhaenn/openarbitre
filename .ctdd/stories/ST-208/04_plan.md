@@ -122,7 +122,7 @@ The pilot signed amendment A1 on 2026-12-20 and it is on `main` in `docs/contrac
 Choices made in PR 2a, where it differs from the text below or from `03_archi.md`:
 | Text | PR 2a | Reason |
 |---|---|---|
-| `normalise` reads paths and hunks itself | new `LineMap::anchors()` in `anvil-core` (add-only, **row to sign**, ST-199 contract) | the anchor paths must be the ones `carry` compares; a second path parser could disagree |
+| `normalise` reads paths and hunks itself | new `LineMap::anchors()` in `anvil-core` (add-only, signed 2026-12-22, `docs/contract/ST-208.md`) | the anchor paths must be the ones `carry` compares; a second path parser could disagree |
 | `blob_line` closure, `blob_id` | dropped: the `index` line of a binary section is kept | `--full-index` prints both full blob ids (T-13 allows it); PR 2b proves it on real git |
 | `PrChange.unreadable` flag | `pr: Option<&PrChange>`, `None` is unreadable | unreadable facts cannot be compared by mistake |
 | `CheckFact` placeholder | `checks: &[Refusal]` | the gate only forwards refusals |

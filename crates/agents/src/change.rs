@@ -3,7 +3,7 @@
 
 use anvil_core::{Anchor, Carried, LineMap};
 
-use crate::chantier::Chantier;
+use crate::chantier::{Chantier, Entry, State};
 use crate::refusal::{PR_PATCH_CHANGED, Refusal};
 
 /// One hunk of the PR on the base side; `path` is the base (old) path.
@@ -29,7 +29,8 @@ pub struct Normalised {
 }
 
 /// The PR as read now. `carried` holds `validated_change(..).anchors` carried to
-/// `change.merge_base`, in the same order.
+/// `change.merge_base`, in the same order: the caller re-checks `rev` under the lock, else they
+/// may belong to another validated change.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrChange {
     pub head: String,
@@ -75,6 +76,9 @@ pub fn normalise(diff: &[u8]) -> Result<Normalised, String> {
             if !utf8 && path.contains('\u{FFFD}') {
                 return Err("unreadable diff: a path is not valid UTF-8".to_string());
             }
+            if matches!(anchor, Anchor::Range { start, end } if end < start) {
+                return Err("unreadable diff: a line number does not fit".to_string());
+            }
             Ok(AnchorRec {
                 path: path.into(),
                 anchor,
@@ -84,12 +88,17 @@ pub fn normalise(diff: &[u8]) -> Result<Normalised, String> {
     Ok(Normalised { text, anchors })
 }
 
-/// The change of the latest `submitted` or `rebound` entry that has one (RG-208-36).
+/// The change of the latest `rebound` entry, or `submitted` entry of a phase still validated,
+/// that has one (RG-208-36). `amend` can drop a phase whose submission was never accepted.
 pub fn validated_change(c: &Chantier) -> Option<&Change> {
+    let done = |e: &Entry| {
+        let mut phases = c.phases.iter();
+        phases.any(|p| p.name == e.phase && p.state == State::Validated)
+    };
     c.history
         .iter()
         .rev()
-        .filter(|e| e.kind == "submitted" || e.kind == "rebound")
+        .filter(|e| e.kind == "rebound" || (e.kind == "submitted" && done(e)))
         .find_map(|e| e.change.as_ref())
 }
 
@@ -114,7 +123,8 @@ pub fn patch_differs(c: &Chantier, pr: Option<&PrChange>) -> Option<&'static str
     (!same).then_some("anchors")
 }
 
-/// RG-208-40: the PR head this answer is about (`None` without a PR), or every refusal.
+/// RG-208-40: the PR head this answer is about, or every refusal. `Ok(None)` is "no PR", never
+/// a permission to merge one.
 pub fn cycle_gate<'a>(
     c: &Chantier,
     name: &str,
@@ -122,7 +132,7 @@ pub fn cycle_gate<'a>(
     checks: &[Refusal],
 ) -> Result<Option<&'a str>, Vec<Refusal>> {
     c.gate(name).map_err(|r| vec![r])?;
-    let has_pr = !c.review.is_empty();
+    let has_pr = pr.is_some() || !c.review.is_empty();
     let mut refused = Vec::new();
     if let Some(what) = has_pr.then(|| patch_differs(c, pr)).flatten() {
         let why = match what {
@@ -137,5 +147,5 @@ pub fn cycle_gate<'a>(
     if !refused.is_empty() {
         return Err(refused);
     }
-    Ok(pr.filter(|_| has_pr).map(|p| p.head.as_str()))
+    Ok(pr.map(|p| p.head.as_str()))
 }

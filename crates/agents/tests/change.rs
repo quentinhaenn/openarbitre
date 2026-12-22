@@ -2,8 +2,7 @@
 //! `end_with` (RG-208-27, 30, 32 to 36, 40, 42). The diffs are literal `CANON` output.
 
 use anvil_agents::change::{
-    AnchorRec, Change, NOT_REQUIRED_YET, PrChange, cycle_gate, normalise, patch_differs,
-    validated_change,
+    AnchorRec, Change, NOT_REQUIRED_YET, PrChange, cycle_gate, normalise, validated_change,
 };
 use anvil_agents::chantier::{
     Actor, Applied, Call, Chantier, End, PilotEvent, State, Step, builtin_light,
@@ -177,8 +176,15 @@ fn anchors_of_two_hunks_are_in_diff_order() {
 #[test]
 fn a_diff_that_does_not_parse_is_an_error() {
     assert!(normalise(b"fatal: bad object\n").is_err());
-    let bad = EDIT.replace("@@ -42 +42 @@", "@@ -x +42 @@");
-    assert!(normalise(bad.as_bytes()).is_err());
+    // the last one parses, but its end does not fit in a line number
+    for hunk in [
+        "@@ -x +42 @@",
+        "@@ -4294967296 +42 @@",
+        "@@ -4294967295,2 +42 @@",
+    ] {
+        let bad = EDIT.replace("@@ -42 +42 @@", hunk);
+        assert!(normalise(bad.as_bytes()).is_err(), "{hunk}");
+    }
 }
 
 /// Two paths that differ by a non-UTF-8 byte must not share an anchor path.
@@ -329,7 +335,6 @@ fn gate_refuses_anchors_that_do_not_land_on_the_current_ones() {
 #[test]
 fn unreadable_is_never_unchanged() {
     assert_eq!(gate(&validated(), None), changed("unreadable"));
-    assert_eq!(patch_differs(&validated(), None), Some("unreadable"));
 }
 
 /// An old work item recorded no change: its PR cannot be compared.
@@ -346,7 +351,45 @@ fn a_work_item_without_a_pr_has_no_change_to_check() {
     let mut c = validated();
     c.review = String::new();
     assert_eq!(gate(&c, None), Ok(None));
-    assert_eq!(gate(&c, Some(&pr("p2", vec![], vec![]))), Ok(None));
+    // a PR found another way is compared all the same
+    assert_eq!(gate(&c, Some(&same())), Ok(Some("h2".into())));
+    let other = pr("p2", vec![at("f.rs", 42, 42)], vec![to(42)]);
+    assert_eq!(gate(&c, Some(&other)), changed("patch"));
+}
+
+/// `amend []` drops the phases left, so "all validated" does not say the last submission was
+/// accepted (review F1).
+#[test]
+fn a_submission_the_pilot_did_not_accept_is_never_the_validated_change() {
+    let resubmitted = |phase: &str, role: &str| {
+        let c = validated().reopen(phase, 9).unwrap().next;
+        let mut c = c.submit(role, "s-2", 10).unwrap().next;
+        c.history.last_mut().unwrap().change = Some(change("p2", vec![at("f.rs", 42, 42)]));
+        c
+    };
+    let waiting = resubmitted("review", "reviewer");
+    let rejected = waiting.decide("resume", 11).unwrap().next;
+    let code = resubmitted("code", "codeur");
+    let bad = pr("p2", vec![at("f.rs", 42, 42)], vec![to(42)]);
+    for (what, c) in [("waiting", waiting), ("rejected", rejected), ("code", code)] {
+        let c = c.amend(&[], 12).unwrap().next;
+        assert!(c.all_validated(), "{what}");
+        assert_eq!(validated_change(&c).unwrap().patch, "p0", "{what}");
+        assert_eq!(gate(&c, Some(&bad)), changed("patch"), "{what}");
+    }
+}
+
+#[test]
+fn a_submission_accepted_after_a_rebind_replaces_it() {
+    let c = validated();
+    let p = pr("p2", vec![], vec![]);
+    let c = stepped(rebind(&c, c.rev(), "h2", Some(&p))).next;
+    assert_eq!(validated_change(&c).unwrap().patch, "p2");
+    let c = c.reopen("review", 21).unwrap().next;
+    let mut c = c.submit("reviewer", "s-2", 22).unwrap().next;
+    c.history.last_mut().unwrap().change = Some(change("p3", vec![]));
+    let c = c.decide("validate", 23).unwrap().next;
+    assert_eq!(validated_change(&c).unwrap().patch, "p3");
 }
 
 #[test]
@@ -388,8 +431,8 @@ proptest! {
         let failed = [Refusal::new("tests_failed", "tests", "red")];
         let checks = if check { NOT_REQUIRED_YET } else { &failed[..] };
         let ok = cycle_gate(&c, "st-1", read.then_some(&p), checks).is_ok();
-        let holds = read && patch && mapped && line == 42;
-        prop_assert_eq!(ok, done && check && (!has_pr || holds));
+        let holds = patch && mapped && line == 42;
+        prop_assert_eq!(ok, done && check && if read { holds } else { !has_pr });
     }
 }
 
@@ -524,6 +567,13 @@ fn rebind_refusals() {
     let open = c.reopen("review", 9).unwrap().next;
     let r = rebind(&open, open.rev(), "h2", Some(&p));
     assert_eq!(id(r), "phase_transition_refused");
+    // stored, an empty hash or base would make the whole record unreadable
+    let (mut no_hash, mut no_base) = (p.clone(), p.clone());
+    no_hash.change.patch = String::new();
+    no_base.change.merge_base = String::new();
+    for p in [no_hash, no_base] {
+        assert_eq!(id(rebind(&c, c.rev(), "h2", Some(&p))), "patch_unreadable");
+    }
     let mut no_pr = validated();
     no_pr.review = String::new();
     let r = rebind(&no_pr, no_pr.rev(), "h2", Some(&p));

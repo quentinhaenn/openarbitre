@@ -276,7 +276,8 @@ impl LineMap {
     }
 
     /// Base-side anchor of every hunk, with its base path, in diff order. Created files, binary
-    /// and mode-only sections have none.
+    /// and mode-only sections have none. A range whose end does not fit gets `end: 0`, which
+    /// `carry` refuses (`BadAnchor`).
     pub fn anchors(&self) -> impl Iterator<Item = (&str, Anchor)> {
         self.sections.iter().flat_map(|s| {
             s.old.iter().flat_map(|path| {
@@ -286,7 +287,7 @@ impl LineMap {
                     } else {
                         Anchor::Range {
                             start: h.a,
-                            end: h.a.saturating_add(h.b.saturating_sub(1)),
+                            end: h.a.checked_add(h.b.saturating_sub(1)).unwrap_or(0),
                         }
                     };
                     (path.as_str(), anchor)

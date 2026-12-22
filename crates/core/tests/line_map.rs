@@ -854,3 +854,15 @@ diff --git a/k.rs b/k.rs
     let got: Vec<_> = map.anchors().collect();
     assert_eq!(got, [("k.rs", Anchor::Range { start: 3, end: 3 })]);
 }
+
+/// An end over `u32::MAX` is never rounded to a real line: `carry` refuses it.
+#[test]
+fn anchors_marks_a_range_that_does_not_fit() {
+    let max = u32::MAX;
+    let at = |hunk: &str| parsed(&file(hunk)).anchors().next().unwrap().1;
+    assert_eq!(at("@@ -4294967295 +1 @@\n"), R(max, max));
+    assert_eq!(at("@@ -4294967294,2 +1 @@\n"), R(max - 1, max));
+    let over = at("@@ -4294967295,2 +1 @@\n");
+    assert_eq!(over, R(max, 0));
+    assert_eq!(carry("", "f", over), Err(LineMapError::BadAnchor));
+}

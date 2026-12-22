@@ -37,7 +37,8 @@
       "note": "PR 1 T-1..T-8 done; T-9 awaiting pilot signature"
     },
     "8_review": {
-      "status": "pending"
+      "status": "pending",
+      "note": "PR 2a reviewed 2026-12-22 (approve with changes, fixed); PR 2b to come"
     }
   },
   "plan": {
@@ -121,31 +122,31 @@
     },
     "T-12": {
       "status": "in_progress",
-      "note": "PR 2a: `normalise` and anchors; hashing and real git in PR 2b",
+      "note": "pure half done in PR 2a; hashing and real git in PR 2b",
       "pr": 2,
       "started": "2026-12-22T10:56:29Z",
-      "at": "2026-12-22T10:56:29Z"
+      "at": "2026-12-22T11:27:21Z"
     },
     "T-13": {
       "status": "in_progress",
-      "note": "PR 2a: the `index` line of a binary section is kept; real git in PR 2b",
+      "note": "pure half done in PR 2a; real git in PR 2b",
       "pr": 2,
       "started": "2026-12-22T10:56:29Z",
-      "at": "2026-12-22T10:56:29Z"
+      "at": "2026-12-22T11:27:21Z"
     },
     "T-14": {
-      "status": "in_progress",
-      "note": "PR 2a: gate core, `rebind`, `end_with`",
+      "status": "done",
+      "note": "PR 2a: gate core, `rebind`, `end_with`; review fixes F1 to F3 in",
       "pr": 2,
       "started": "2026-12-22T10:56:29Z",
-      "at": "2026-12-22T10:56:29Z"
+      "at": "2026-12-22T11:27:21Z"
     },
     "T-15": {
       "status": "in_progress",
-      "note": "PR 2a: rename and copy on literal diffs; `read_change` and `carry_anchors` in PR 2b",
+      "note": "pure half done in PR 2a; `read_change` and `carry_anchors` in PR 2b",
       "pr": 2,
       "started": "2026-12-22T10:56:29Z",
-      "at": "2026-12-22T10:56:29Z"
+      "at": "2026-12-22T11:27:21Z"
     },
     "T-16": {
       "status": "todo",

@@ -247,7 +247,7 @@ pub struct Entry {
     pub event: String,
     /// Written copy of `attempt()` when the entry was appended.
     pub attempt: u32,
-    /// Head of a `submitted` entry (PR 1: stored, not read).
+    /// Head of a `submitted` or `rebound` entry.
     pub head: String,
     /// Submission digest of a `submitted` entry, empty on an old one.
     pub digest: String,
@@ -1100,7 +1100,8 @@ impl Chantier {
         by: &str,
         now: u64,
     ) -> Result<Self, Refusal> {
-        let Some(pr) = pr.filter(|_| !self.review.is_empty()) else {
+        let whole = |p: &&PrChange| !p.change.patch.is_empty() && !p.change.merge_base.is_empty();
+        let Some(pr) = pr.filter(whole).filter(|_| !self.review.is_empty()) else {
             let why = "the PR's change could not be read";
             return Err(Refusal::new(PATCH_UNREADABLE, "pr", why));
         };
