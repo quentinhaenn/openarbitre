@@ -25,17 +25,39 @@ fn lines(id: &str) -> Vec<Vec<String>> {
 }
 
 #[test]
-fn when_returns_the_guard_and_records() {
+fn case_key_is_16_hex_literal() {
+    assert_eq!(rt::case(&42).as_str(), "73475cb40a568e8d");
+    assert_eq!(rt::case(&42u8).as_str(), "73475cb40a568e8d");
+    assert_eq!(rt::case(&(1, "a")).as_str(), "6eb8c3a9c349e69a");
+    assert_eq!(rt::case(&1).as_str(), "6b86b273ff34fce1");
+    assert_ne!(rt::case(&1), rt::case(&2));
+    assert_eq!(rt::case(&"x"), rt::case(&"x"));
+}
+
+#[test]
+fn case_key_of_an_unsized_input_is_its_debug_form() {
+    let s: &str = "a";
+    assert_eq!(rt::case(s), rt::case(&String::from("a")));
+}
+
+#[test]
+fn when_returns_the_guard_and_records_the_key_on_a_hit_only() {
     dir();
-    let got: Vec<bool> = [true, false, true]
-        .into_iter()
-        .map(|g| rt::when("REF-01", g))
-        .collect();
-    assert_eq!(got, vec![true, false, true]);
+    let got = [
+        rt::when("REF-01", rt::case(&1), true),
+        rt::when("REF-01", rt::case(&2), false),
+    ];
+    assert_eq!(got, [true, false]);
     let l = lines("REF-01");
-    assert_eq!(l.iter().filter(|f| f[0] == "call").count(), 3, "{l:?}");
-    assert_eq!(l.iter().filter(|f| f[0] == "hit").count(), 2, "{l:?}");
-    assert!(l.iter().all(|f| f.len() == 2), "{l:?}");
+    assert_eq!(
+        l,
+        vec![
+            vec!["call", "REF-01"],
+            vec!["hit", "REF-01", "6b86b273ff34fce1"],
+            vec!["call", "REF-01"]
+        ],
+        "{l:?}"
+    );
 }
 
 #[test]

@@ -392,7 +392,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (held) return (setSay({ ok: false, text: held }), null)
       busy.current = true
       try {
-        const r = await sent(pilot(action, { input }))
+        const r = await sent(post(action, { ...input }))
         await reread(r)
         return r
       } finally {

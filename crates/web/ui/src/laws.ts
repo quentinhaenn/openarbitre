@@ -1,5 +1,5 @@
 // Laws screen logic (ST-174, ST-205): `law.status` read as domains, findings on their lines, results by rule, the verify task state. Rules LW-nn: .ctdd/stories/ST-205/02_specs.md
-import { list, num, str, strings, type Obj } from './api.ts'
+import { list, num, str, strings, type Obj, type Result } from './api.ts'
 import { hallmarkOf, type Hallmark } from './hallmark.ts'
 import { linesOf, rulesOf, shown, type Rule } from './lawMode.ts'
 
@@ -7,7 +7,7 @@ export const STATUS = 'law.status'
 export const COMPILE = 'law.compile'
 export const VERIFY = 'law.verify'
 
-export type Diag = { line: number; col: number; code: string; kind: string; message: string }
+export type Diag = { file: string; line: number; col: number; code: string; kind: string; message: string }
 /** `stale` is absent when the engine does not say whether the result still holds (LW-109). */
 export type Verdict = { id: string; verdict: string; detail: string; at: number; head: string; stale?: boolean }
 export type Domain = { domain: string; law: string; spec: string; diagnostics: Diag[]; locked: boolean; lockedBy: string[]; verdicts: Verdict[] }
@@ -20,19 +20,23 @@ export const toDomains = (d: Obj): Domain[] =>
       domain: str(o, 'domain') ?? '',
       law: str(o, 'law') ?? '',
       spec: str(o, 'spec') ?? '',
-      diagnostics: list(o, 'diagnostics').map((x) => ({ line: num(x, 'line') ?? 0, col: num(x, 'col') ?? 0, code: word(x, 'code'), kind: word(x, 'kind'), message: word(x, 'message') })),
+      diagnostics: list(o, 'diagnostics').map((x) => ({ file: word(x, 'file'), line: num(x, 'line') ?? 0, col: num(x, 'col') ?? 0, code: word(x, 'code'), kind: word(x, 'kind'), message: word(x, 'message') })),
       locked: str(o, 'skeleton_lock') === 'locked',
       lockedBy: strings(o, 'locked_by').map(shown),
       verdicts: list(o, 'verdicts').map((x) => ({ id: word(x, 'id'), verdict: word(x, 'verdict'), detail: word(x, 'detail'), at: num(x, 'at') ?? 0, head: word(x, 'head'), ...(typeof x.stale === 'boolean' ? { stale: x.stale } : {}) })),
     }
   })
 
+/** A finding of the committed `.spec`, not of the law's text. */
+const ofSpec = (d: Diag) => d.file.endsWith('.spec')
+
 /** The names the compiler could not resolve; the service gives the same kind to other findings (crates/ctdd/src/resolve.rs, trace.rs). */
-export const resolutionTable = (d: Domain): Diag[] => d.diagnostics.filter((x) => x.kind === 'resolve' && (x.code === 'missing' || x.code === 'ambiguous'))
+export const resolutionTable = (d: Domain): Diag[] => d.diagnostics.filter((x) => x.kind === 'resolve' && !ofSpec(x) && (x.code === 'missing' || x.code === 'ambiguous'))
 
 export type Place = { line: number } | { outside: string }
 /** Where a finding sits in the text; never moved to a nearby line (LW-101). */
 export const placeOf = (d: Diag, lines: string[]): Place => {
+  if (ofSpec(d)) return { outside: `line ${d.line} of ${d.file}` }
   if (d.line === 0) return { outside: 'about the whole file' }
   const text = lines[d.line - 1]
   if (text === undefined) return { outside: `line ${d.line} is not in this text` }
@@ -126,4 +130,16 @@ export const verifyReduce = (s: Verify, a: VerifyAction): Verify => {
   if (a.t === 'reset') return { s: 'idle' }
   if (a.t === 'start') return s.s === 'running' ? s : { s: 'running' }
   return s.s === 'running' ? { s: a.ok ? 'done' : 'failed', lines: a.lines } : s
+}
+
+/** The lines of a `law.verify` answer; says when nothing was recorded, or when the result is not for a committed state (RG-209-8, -10). */
+export const verifyLines = (r: Result): string[] => {
+  if (!r.ok) {
+    // a lost answer says nothing about the record
+    const said = r.id === 'law_verify_failed' ? ['Recorded, but the state of the working copy is not in this answer.'] : r.id === 'unreachable' ? [] : ['No verdict was recorded.']
+    return [...said, ...r.message.split('\n')]
+  }
+  const revisions = list(r.data, 'revisions')
+  const stale = !revisions.length ? ['No revision was recorded.'] : revisions.every((x) => x.clean === true) ? [] : ['Stale: the working copy had uncommitted changes.']
+  return [...strings(r.data, 'verdicts'), ...strings(r.data, 'diagnostics'), ...stale]
 }
