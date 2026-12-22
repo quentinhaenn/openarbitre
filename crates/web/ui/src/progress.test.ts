@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, storyInput, docHeading, documentsNote, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -172,26 +172,46 @@ test('a task update shows as a short age, and what is not a date stays as it cam
   assert.equal(sinceWords('yesterday', now), 'yesterday')
 })
 
-test('the documents are read as plain text with the phase waiting and the warnings', () => {
-  const d = toDocs({ found: true, source: '/r', digest: 'd1', disagree: ['/w'], docs: [{ name: '02_specs.md', text: '<b>x</b>' }, 7], phases: [{ name: 'story', state: 'validated', moved_without_verdict: true }, { name: 'specs', state: 'to_validate' }] })
-  assert.deepEqual(d.docs, [{ name: '02_specs.md', text: '<b>x</b>' }])
+// CTDD: RG-197-4
+test('the documents are read by kind with their revision, as plain text', () => {
+  const d = toDocs({ found: true, digest: 'd1', docs: [{ name: 'sheet', text: '<b>x</b>', n: 2, at: '2023-11-14T22:13:20Z' }, 7], phases: [{ name: 'story', state: 'validated', moved_without_verdict: true }, { name: 'specs', state: 'to_validate' }] })
+  assert.deepEqual(d.docs, [{ name: 'sheet', text: '<b>x</b>', n: 2, at: '2023-11-14T22:13:20Z' }])
   assert.deepEqual(d.phases, [{ name: 'story', state: 'validated', moved: true }, { name: 'specs', state: 'to_validate', moved: false }])
   assert.equal(waitingPhase(d), 'specs')
-  assert.deepEqual(d.disagree, ['/w'])
   assert.equal(waitingPhase(toDocs({})), '')
 })
 
-test('a verdict carries the digest and the source that were read, a note only trimmed', () => {
-  const d = toDocs({ found: true, source: '/r', digest: 'd1', phases: [{ name: 'specs', state: 'to_validate' }] })
-  assert.deepEqual(verdictInput('ST-88', ['/r'], d, 'approve'), { story: 'ST-88', repo: ['/r'], phase: 'specs', verdict: 'approve', note: '', digest: 'd1', source: '/r' })
-  assert.equal(verdictInput('ST-88', ['/r'], d, 'changes', '  fix  ').note, 'fix')
+test('a document is headed by its kind in words and its revision', () => {
+  const doc = (name: string, n: number) => ({ name, n, text: '', at: '' })
+  assert.equal(docHeading(doc('sheet', 2)), 'Sheet, revision 2')
+  assert.equal(docHeading(doc('da', 1)), "Devil's advocate, revision 1")
+  assert.equal(docHeading(doc('review', 3)), 'Review, revision 3')
+})
+
+// CTDD: RG-197-30
+test('a hand-run story says where its documents are, a store story reads them', () => {
+  assert.equal(documentsNote(story({ story: 'ST-9', source: 'repo' })), 'The documents of this story are files in its repository.')
+  assert.equal(documentsNote(story({ story: 'ST-9', source: 'store' })), null)
+})
+
+// CTDD: RG-197-30
+test('the documents are asked by story and project, never by repository', () => {
+  assert.deepEqual(storyInput('ST-9', 'acme'), { story: 'ST-9', project: 'acme' })
+  assert.deepEqual(storyInput('ST-9'), { story: 'ST-9' })
+})
+
+// CTDD: RG-197-9
+test('a verdict carries the digest that was read and the project when known, a note only trimmed', () => {
+  const d = toDocs({ found: true, digest: 'd1', phases: [{ name: 'specs', state: 'to_validate' }] })
+  assert.deepEqual(verdictInput('ST-88', d, 'approve'), { story: 'ST-88', phase: 'specs', verdict: 'approve', note: '', digest: 'd1' })
+  assert.deepEqual(verdictInput('ST-88', d, 'changes', '  fix  ', 'acme'), { story: 'ST-88', project: 'acme', phase: 'specs', verdict: 'changes', note: 'fix', digest: 'd1' })
 })
 
 test('verdicts are listed per story and said as sent or out of date', () => {
   const d = { verdicts: [{ story: 'st-88', phase: 'specs', verdict: 'approve', state: 'pending' }, { story: 'st-9', phase: 'plan', verdict: 'changes', state: 'stale' }] }
   assert.deepEqual(toVerdicts(d, 'ST-88'), [['specs', 'approve', 'pending']])
   assert.equal(verdictLine('specs', 'approve', 'pending'), 'Sent: approved on specs. Waiting for the orchestrator to apply it.')
-  assert.match(verdictLine('plan', 'changes', 'stale'), /out of date/)
+  assert.equal(verdictLine('plan', 'changes', 'stale'), 'Your change request of plan is out of date: the documents changed since. Read them and decide again.')
 })
 
 // ST-208 T-8 (RG-208-6, 7): a stale validate is refused; the page says which state it is in now.

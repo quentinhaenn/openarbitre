@@ -3,6 +3,7 @@
 use anvil_agents::key;
 use anvil_core::{Author, Change, ModuleStore, SimClock};
 use anvil_sqlite::SqliteStore;
+use sha2::{Digest, Sha256};
 
 use crate::store::block_on;
 
@@ -69,4 +70,38 @@ pub(crate) fn drop_task(store: &SqliteStore, project: &str, story: &str, task: &
     block_on(view.apply(&[("story_task".into(), id, Change::Delete)]))
         .unwrap()
         .unwrap();
+}
+
+/// Revision `n` of the `kind` document of `story`, written at `at` ms.
+pub(crate) fn story_doc(
+    store: &SqliteStore,
+    project: &str,
+    story: &str,
+    kind: &str,
+    n: u32,
+    text: &str,
+    at: u64,
+) {
+    let digest: String = Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let (n, at) = (n.to_string(), at.to_string());
+    let fields = [
+        ("story", story),
+        ("kind", kind),
+        ("n", n.as_str()),
+        ("author", "s-1"),
+        ("role", "planner"),
+        ("at", at.as_str()),
+        ("digest", digest.as_str()),
+        ("text", text),
+    ];
+    apply(
+        store,
+        "story_doc",
+        project,
+        &format!("{story}.{kind}.{n}"),
+        &fields,
+    );
 }

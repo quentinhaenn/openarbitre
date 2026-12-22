@@ -402,33 +402,26 @@ fn the_epic_end_date_of_a_does_not_move_b() {
 #[test]
 fn a_verdict_of_project_a_is_not_visible_to_project_b() {
     let mut f = fx("sc-verdict");
-    let (ra, rb) = two(&mut f);
-    open_in(&f, "st-1", &ra);
-    let repos: &[&str] = &[&ra, &rb];
-    let docs = f
-        .run(
-            phase_docs::DOCUMENTS,
-            &[("story", "ST-1")],
-            &[("repo", repos)],
-        )
-        .unwrap();
+    two(&mut f);
+    let rec = Chantier::create(&legacy_specs(), "system", 1);
+    let rec = rec.submit("story-writer", "s", 1).unwrap().next;
+    let extra = vec![("project", "a".to_string())];
+    let w = chantier::writes(&scoped("a", "st-1"), &rec, extra);
+    run(f.ctx(None).store.apply(&w)).unwrap();
     let kv = [
         ("story", "ST-1"),
-        ("phase", "specs"),
+        ("phase", "story"),
         ("verdict", "approve"),
         ("note", ""),
-        ("digest", &txt(&docs, "digest")),
-        ("source", &txt(&docs, "source")),
+        ("digest", ""),
     ];
-    f.run(phase_docs::VERDICT, &kv, &[("repo", repos)]).unwrap();
+    f.run(phase_docs::VERDICT, &kv, &[]).unwrap();
     assert_eq!(
-        f.field("phase_verdict", &scoped("a", "st-1.specs"), "verdict"),
+        f.field("phase_verdict", &scoped("a", "st-1.story"), "verdict"),
         "approve"
     );
-    let out = f
-        .run(phase_docs::VERDICTS, &[], &[("repo", repos)])
-        .unwrap();
-    let want = [("specs".to_string(), "a".to_string())];
+    let out = f.run(phase_docs::VERDICTS, &[], &[]).unwrap();
+    let want = [("story".to_string(), "a".to_string())];
     assert_eq!(pairs(&out, "verdicts", "phase", "project"), want);
     let reg = Registry(&f.projects);
     let cat = "phase_verdict";
@@ -511,9 +504,7 @@ fn a_read_never_adopts() {
     f.run(epic::LIST, &[], &[]).unwrap();
     f.run(chantier::LIST, &[], &[]).unwrap();
     f.run(chantier::SHOW, &[("chantier", "st-1")], &[]).unwrap();
-    let repos: &[&str] = &[&ra];
-    f.run(phase_docs::VERDICTS, &[], &[("repo", repos)])
-        .unwrap();
+    f.run(phase_docs::VERDICTS, &[], &[]).unwrap();
     assert_eq!(bare(&f), [true; 4]);
     for (cat, name) in CATS {
         assert!(!exists(&f, cat, &scoped("a", name)), "{cat}");

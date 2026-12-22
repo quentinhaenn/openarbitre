@@ -1,7 +1,7 @@
 // Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, phase documents, rules and verdicts.
 import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, noTasksLine, progressInput, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type CellState, type Story } from '../progress.ts'
+import { ACTION, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, noTasksLine, progressInput, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, storyInput, verdictInput, verdictLine, waitingPhase, windowMessage, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -162,10 +162,9 @@ function PhaseReview({ s }: { s: Story }) {
   const { presence, run, can } = useStore()
   const [note, setNote] = useState('')
   const [said, setSaid] = useState('')
-  const repos = absolute((useProjects().data?.projects ?? []).flatMap((p) => p.repos))
   const real = can([DOCUMENTS]).real
-  const r = useRead(DOCUMENTS, { story: s.story, repo: repos }, real)
-  const v = useRead(VERDICTS, { story: s.story, repo: repos }, real)
+  const r = useRead(DOCUMENTS, storyInput(s.story), real)
+  const v = useRead(VERDICTS, storyInput(s.story), real)
   if (!real || !r?.ok) return null
   const d = toDocs(r.data)
   if (!d.found) return null
@@ -173,14 +172,13 @@ function PhaseReview({ s }: { s: Story }) {
   const sent = v?.ok ? toVerdicts(v.data, s.story) : []
   const msg = windowMessage(presence?.open)
   const give = (verdict: 'approve' | 'changes') =>
-    void run(VERDICT, verdictInput(s.story, repos, d, verdict, note)).then((x) => {
+    void run(VERDICT, verdictInput(s.story, d, verdict, note)).then((x) => {
       setSaid(x === null ? 'Open the Touch ID window first.' : x.ok ? '' : x.message || x.id)
       if (x?.ok) setNote('')
     })
   return (
     <Card className="space-y-3 p-4">
       <h2 className="flex items-center gap-2 font-medium"><ClipboardCheck className="size-4 text-attention" aria-hidden />Phase documents</h2>
-      {d.disagree.length > 0 && <p role="status" className="text-[13px] text-attention">Another copy of this story differs: {d.disagree.join(', ')}. You are reading {d.source}.</p>}
       {d.phases.some((p) => p.moved) && <p role="status" className="text-[13px] text-attention">Moved without your verdict: {d.phases.filter((p) => p.moved).map((p) => p.name).join(', ')}.</p>}
       {d.docs.map((x) => (
         <details key={x.name} className="rounded-md border border-line">

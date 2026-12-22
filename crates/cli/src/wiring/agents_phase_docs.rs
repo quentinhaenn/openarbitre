@@ -1,15 +1,9 @@
-//! Phase documents of a story read from its `.ctdd` files, and the pilot's verdict on a waiting
-//! phase (ST-88). Specs: `.ctdd/stories/ST-88/02_specs.md`. The tool never writes the repository.
-
-use std::path::Path;
-use std::time::SystemTime;
+#![allow(dead_code, unused_imports, unused_variables)] // ST-197 T-10 skeleton: removed by its implementation
 
 use anvil_agents::key;
 use anvil_agents::session::valid_name;
-use sha2::{Digest, Sha256};
 
-use super::progress::{check, names, plain_dir, read_state, regular, roots_of, stories_of};
-use super::session::{hex, lock};
+use super::session::lock;
 use super::*;
 
 pub const DOCUMENTS: &str = "agents.story.documents";
@@ -19,30 +13,12 @@ pub const NAMES: [&str; 3] = [DOCUMENTS, VERDICT, VERDICTS];
 
 const CAT: &str = "phase_verdict";
 const NOTE_MAX: usize = 500;
-/// The only files read; any other name in a story directory is ignored.
-const FILES: [&str; 8] = [
-    "01_story.md",
-    "02_specs.md",
-    "03_architecture.md",
-    "04_plan.md",
-    "05_devil.md",
-    "05_da_review.md",
-    "07_review.md",
-    "arbitrations.md",
-];
-
 pub fn descriptors() -> Vec<ActionDescriptor> {
-    let repos = || {
-        prop(
-            "repo",
-            "Absolute repository paths (at most 20) whose .ctdd/stories are read.",
-            true,
-            list(string(None)),
-        )
-    };
     let doc = vec![
-        word("name", "File name.", true),
-        word("text", "File content, plain text.", true),
+        word("name", "Document kind: sheet, da or review.", true),
+        word("text", "Document content, plain text.", true),
+        prop("n", "Revision number.", true, int()),
+        word("at", "When the revision was written, ISO.", true),
     ];
     let phase = vec![
         word("name", "Phase name.", true),
@@ -65,17 +41,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("note", "The pilot's note.", true),
         word(
             "state",
-            "pending, or stale when the files changed since.",
-            true,
-        ),
-        word(
-            "source",
-            "Copy of the story the verdict was given on.",
+            "pending, or stale when the documents changed since.",
             true,
         ),
         word(
             "digest",
-            "Digest of the files the verdict was given on.",
+            "Digest of the documents the verdict was given on.",
             true,
         ),
         word(
@@ -91,22 +62,22 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     vec![
         action(
             DOCUMENTS,
-            "Reads the phase documents of a story from its newest copy.",
-            vec![word("story", "Story name.", true), repos()],
+            "Reads the latest cycle documents and the phases of a story.",
+            vec![
+                word("story", "Story name.", true),
+                super::scope::project_input(),
+            ],
             vec![
                 prop(
                     "found",
-                    "A copy of the story exists.",
+                    "A work item of that name exists.",
                     true,
                     Schema::Boolean,
                 ),
-                word("source", "Root of the copy read.", true),
-                word("digest", "Digest of the files read.", true),
-                prop(
-                    "disagree",
-                    "Roots of other copies whose files differ.",
+                word(
+                    "digest",
+                    "Digest of the documents read, empty when none.",
                     true,
-                    list(string(None)),
                 ),
                 prop("docs", "Documents.", true, list(Schema::Object(doc))),
                 prop("phases", "Phases.", true, list(Schema::Object(phase))),
@@ -117,7 +88,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "Records the pilot's verdict on a waiting phase; the orchestrator applies it.",
             vec![
                 word("story", "Story name.", true),
-                repos(),
+                super::scope::project_input(),
                 word("phase", "Phase name, waiting for the pilot.", true),
                 word("verdict", "approve or changes.", true),
                 word(
@@ -126,7 +97,6 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     false,
                 ),
                 word("digest", "Digest read with the documents.", true),
-                word("source", "Source read with the documents.", true),
             ],
             vec![word("digest", "Digest the verdict is bound to.", true)],
         )),
@@ -135,7 +105,6 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "Lists the verdicts still waiting to be applied, pending or stale.",
             vec![
                 word("story", "Only this story, else all.", false),
-                repos(),
                 super::scope::project_input(),
             ],
             vec![prop(
@@ -146,84 +115,6 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             )],
         ),
     ]
-}
-
-/// One copy of a story's directory, read within the ST-52 limits.
-struct Copy {
-    source: String,
-    docs: Vec<(String, String)>,
-    phases: Vec<(String, &'static str)>,
-    digest: String,
-    at: SystemTime,
-}
-
-/// The copy of `story` (lowercase) under `root`; nothing when a symlink is on the way.
-fn read_copy(root: &Path, story: &str) -> Option<Copy> {
-    let stories = stories_of(root)?;
-    let dir = names(&stories)
-        .into_iter()
-        .find(|d| d.to_lowercase() == story)?;
-    let dir = stories.join(dir);
-    plain_dir(&dir).then_some(())?;
-    let meta = regular(&dir.join("state.json"))?;
-    let state = std::fs::read_to_string(dir.join("state.json")).ok()?;
-    let mut sha = Sha256::new();
-    sha.update(state.as_bytes());
-    let mut docs = Vec::new();
-    for name in FILES {
-        let Some(text) =
-            regular(&dir.join(name)).and_then(|_| std::fs::read_to_string(dir.join(name)).ok())
-        else {
-            continue;
-        };
-        sha.update(name.as_bytes());
-        sha.update([0]);
-        sha.update(text.as_bytes());
-        docs.push((name.to_string(), text));
-    }
-    let phases = read_state(&state)
-        .map(|p| p.steps.into_iter().map(|(n, s, _)| (n, s)).collect())
-        .unwrap_or_default();
-    Some(Copy {
-        source: root.to_string_lossy().into_owned(),
-        docs,
-        phases,
-        digest: hex(&sha.finalize()),
-        at: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
-    })
-}
-
-/// A checkout, or a worktree named after the story (`st-52`); other agents' worktrees never count.
-fn own_root(root: &Path, story: &str) -> bool {
-    let in_worktrees = root
-        .parent()
-        .is_some_and(|p| p.ends_with(".claude/worktrees"));
-    !in_worktrees
-        || root
-            .file_name()
-            .is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with(story))
-}
-
-/// The newest copy (checkout first on a tie) and the roots of the others that differ.
-fn newest(repos: &[String], story: &str) -> Option<(Copy, Vec<String>)> {
-    let mut all: Vec<Copy> = repos
-        .iter()
-        .flat_map(|r| roots_of(Path::new(r)))
-        .filter(|root| own_root(root, story))
-        .filter_map(|root| read_copy(&root, story))
-        .collect();
-    let mut best = 0;
-    for (i, c) in all.iter().enumerate() {
-        if c.at > all[best].at {
-            best = i;
-        }
-    }
-    (!all.is_empty()).then(|| {
-        let c = all.remove(best);
-        let other = all.into_iter().filter(|o| o.digest != c.digest);
-        let other: Vec<String> = other.map(|o| o.source).collect();
-        (c, other)
-    })
 }
 
 fn story_key(input: &Value) -> Result<String, ActionError> {
@@ -248,12 +139,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let repos = strings(input, "repo");
-        check(&repos)?;
         match name {
-            DOCUMENTS => self.documents(input, &repos, ctx).await,
-            VERDICT => self.verdict(input, &repos, ctx).await,
-            _ => self.verdicts(input, &repos, ctx).await,
+            DOCUMENTS => self.documents(input, ctx).await,
+            VERDICT => self.verdict(input, ctx).await,
+            _ => self.verdicts(input, ctx).await,
         }
     }
 
@@ -280,80 +169,18 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(out)
     }
 
-    /// The project of a story (RG-134-2): its work item's, else the owner of the repository
-    /// the copy was read in.
-    async fn story_project<S: Store>(
-        ctx: &Context<'_, S>,
-        story: &str,
-        repos: &[String],
-        source: &str,
-    ) -> Result<String, ActionError> {
-        if let Ok(Some((_, st))) = scope::read(ctx, "chantier", story, "").await
-            && let Some(p) = st.text("project").filter(|p| !p.is_empty())
-        {
-            return Ok(p);
-        }
-        let reg = scope::Registry(ctx.projects);
-        let home = repos.iter().find(|r| Path::new(source).starts_with(r));
-        scope::project_of_repo(&reg, home.map_or("", String::as_str))
-    }
-
     async fn documents<S: Store>(
         &self,
         input: &Value,
-        repos: &[String],
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let story = story_key(input)?;
-        let Some((c, other)) = newest(repos, &story) else {
-            return Ok(object([
-                ("found", Value::Bool(false)),
-                ("source", text("")),
-                ("digest", text("")),
-                ("disagree", Value::List(vec![])),
-                ("docs", Value::List(vec![])),
-                ("phases", Value::List(vec![])),
-            ]));
-        };
-        let project = Self::story_project(ctx, &story, repos, &c.source)
-            .await
-            .ok();
-        let given = Self::recorded(ctx, &story, project.as_deref()).await?;
-        // Phases before the first verdict predate verdicts: never flagged.
-        let first = c
-            .phases
-            .iter()
-            .position(|(n, _)| given.iter().any(|(p, _)| p == n));
-        let phases = c.phases.iter().enumerate().map(|(i, (n, st))| {
-            let approved = given.iter().any(|(p, v)| p == n && v == "approve");
-            let moved = *st == "validated" && first.is_some_and(|f| i >= f) && !approved;
-            object([
-                ("name", text(n)),
-                ("state", text(st)),
-                ("moved_without_verdict", Value::Bool(moved)),
-            ])
-        });
-        let docs = c
-            .docs
-            .iter()
-            .map(|(n, t)| object([("name", text(n)), ("text", text(t))]));
-        Ok(object([
-            ("found", Value::Bool(true)),
-            ("source", text(&c.source)),
-            ("digest", text(&c.digest)),
-            (
-                "disagree",
-                Value::List(other.iter().map(|o| text(o)).collect()),
-            ),
-            ("docs", Value::List(docs.collect())),
-            ("phases", Value::List(phases.collect())),
-        ]))
+        todo!("ST-197 T-10")
     }
 
     async fn verdict<S: Store>(
         &self,
         input: &Value,
-        repos: &[String],
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let story = story_key(input)?;
@@ -373,90 +200,15 @@ impl<R: anvil_core::Repo> Agents<R> {
             ));
         }
         let _lock = lock(&self.data()?)?;
-        let Some((c, _)) = newest(repos, &story) else {
-            return Err(ActionError::refusal(
-                "story_unknown",
-                format!("no copy of {story}"),
-            ));
-        };
-        if c.digest != s(input, "digest") || c.source != s(input, "source") {
-            let why = "the story files changed since they were read: read them again";
-            return Err(ActionError::refusal("gesture_changed", why));
-        }
-        if !c
-            .phases
-            .iter()
-            .any(|(n, st)| *n == phase && *st == "to_validate")
-        {
-            let why = format!("{phase} is not waiting for the pilot");
-            return Err(ActionError::refusal("phase_not_waiting", why));
-        }
-        let fields = vec![
-            ("verdict", verdict),
-            ("note", note),
-            ("digest", c.digest.clone()),
-            ("source", c.source.clone()),
-        ];
-        let project = Self::story_project(ctx, &story, repos, &c.source).await?;
-        scope::adopt_now(ctx).await?;
-        let mut fields = fields;
-        fields.push(("project", project.clone()));
-        let w = record(
-            CAT,
-            &key::scoped(&project, &format!("{story}.{phase}")),
-            fields,
-        );
-        ctx.store.apply(&w).await.map_err(map_apply)?;
-        Ok(object([("digest", text(&c.digest))]))
+        todo!("ST-197 T-10")
     }
 
     async fn verdicts<S: Store>(
         &self,
         input: &Value,
-        repos: &[String],
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let only = match s(input, "story").as_str() {
-            "" => String::new(),
-            _ => story_key(input)?,
-        };
-        let mut rows = Vec::new();
-        let (who, pick) = (scope::caller_project(ctx).await?, s(input, "project"));
-        let reg = scope::Registry(ctx.projects);
-        for r in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
-            let Some((story, phase)) = r.name.split_once('.') else {
-                continue;
-            };
-            if (!only.is_empty() && story != only) || (!pick.is_empty() && r.project != pick) {
-                continue;
-            }
-            let st = r.state;
-            let (digest, source) = (st.text("digest"), st.text("source"));
-            let now = newest(repos, story).map(|(c, _)| c);
-            let waiting = now.as_ref().is_none_or(|c| {
-                c.phases
-                    .iter()
-                    .any(|(n, s)| n == phase && *s == "to_validate")
-            });
-            if !waiting {
-                continue; // applied: the phase moved on
-            }
-            let same = now.as_ref().is_some_and(|c| {
-                Some(&c.digest) == digest.as_ref() && Some(&c.source) == source.as_ref()
-            });
-            let field = |k: &str| st.text(k).unwrap_or_default();
-            rows.push(object([
-                ("story", text(story)),
-                ("project", text(&r.project)),
-                ("phase", text(phase)),
-                ("verdict", text(&field("verdict"))),
-                ("note", text(&field("note"))),
-                ("state", text(if same { "pending" } else { "stale" })),
-                ("source", text(&field("source"))),
-                ("digest", text(&field("digest"))),
-            ]));
-        }
-        Ok(object([("verdicts", Value::List(rows))]))
+        todo!("ST-197 T-10")
     }
 }
 
