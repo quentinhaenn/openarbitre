@@ -10,7 +10,7 @@ use anvil_core::{RecordState, Repo, Status};
 
 use super::super::foundation::int as input_int;
 use super::pilot::refused;
-use super::scope::{Found, ProjectOf, Registry, project_of_repo, resolve};
+use super::scope::{Found, ProjectOf, Registry, Scope, project_of_repo, resolve, rows};
 use super::session::{Rec, caller, lock};
 use super::*;
 
@@ -132,12 +132,24 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             LIST,
             "Results ready, newest first, then those still awaited, oldest first.",
             vec![project()],
-            vec![prop(
-                "results",
-                "Results not closed.",
-                true,
-                list(Schema::Object(row)),
-            )],
+            vec![
+                prop(
+                    "results",
+                    "Results not closed.",
+                    true,
+                    list(Schema::Object(row)),
+                ),
+                prop(
+                    "unreadable",
+                    "Records that do not decode.",
+                    true,
+                    list(Schema::Object(vec![
+                        word("project", "Project, empty when it does not read.", true),
+                        word("record", "Result.", true),
+                        word("reason", "What does not decode.", true),
+                    ])),
+                ),
+            ],
         ),
     ]
 }
@@ -177,15 +189,7 @@ impl<R: Repo> Agents<R> {
         };
         if name == LIST {
             let only = mine.or((!asked.is_empty()).then_some(asked));
-            let rows = all(ctx).await?.into_iter();
-            let rows = rows
-                .filter(|x| only.as_ref().is_none_or(|p| *p == x.project))
-                .map(|x| ((x.key, x.project), x.row))
-                .collect();
-            let rows = listed(rows)
-                .into_iter()
-                .map(|((key, project), row)| shown(project, key, row));
-            return Ok(object([("results", Value::List(rows.collect()))]));
+            return result_list(only.as_deref(), ctx).await;
         }
         let key = s(input, "key");
         check_key(&key).map_err(refused)?;
@@ -242,14 +246,12 @@ impl<R: Repo> Agents<R> {
         if let Some(row) = &next {
             // RG-224-7: a new request, or a correction that reopens a closed result
             if before.is_none_or(|b| b.state == State::Closed) {
-                let open = all(ctx).await?;
-                let open = open
-                    .iter()
-                    .filter(|x| x.project == project && x.row.state != State::Closed);
-                if open.count() >= OPEN_MAX {
+                let (open, unread) = all(ctx, Some(&project)).await?;
+                let open = open.iter().filter(|x| x.row.state != State::Closed);
+                if open.count() + unread.len() >= OPEN_MAX {
                     return Err(no(
                         RESULT_LIMIT,
-                        "20 results are not closed in this project",
+                        &format!("{OPEN_MAX} results are not closed in this project"),
                     ));
                 }
             }
@@ -308,13 +310,38 @@ fn stored(id: &str, st: &RecordState) -> Result<Stored, ActionError> {
     })
 }
 
-async fn all<S: Store>(ctx: &Context<'_, S>) -> Result<Vec<Stored>, ActionError> {
-    let records = ctx.store.records(CAT).await.map_err(map_store)?;
-    records
-        .iter()
-        .filter(|(_, st)| st.status == Status::Present)
-        .map(|(id, st)| stored(id, st))
-        .collect()
+/// The results of `only`, else of every project, then the records that do not decode.
+async fn all<S: Store>(
+    ctx: &Context<'_, S>,
+    only: Option<&str>,
+) -> Result<(Vec<Stored>, Vec<Value>), ActionError> {
+    let scope = only.map_or(Scope::Pilot, Scope::Session);
+    let (mut good, mut unreadable) = (Vec::new(), Vec::new());
+    for r in rows(&ctx.store, &Registry(ctx.projects), scope, CAT).await? {
+        match stored(&r.key, &r.state) {
+            Ok(x) => good.push(x),
+            Err(e) => unreadable.push(object([
+                ("project", Value::Str(r.project)),
+                ("record", Value::Str(r.name)),
+                ("reason", Value::Str(e.message().into())),
+            ])),
+        }
+    }
+    Ok((good, unreadable))
+}
+
+async fn result_list<S: Store>(
+    only: Option<&str>,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let (good, unreadable) = all(ctx, only).await?;
+    let good = good.into_iter().map(|x| ((x.key, x.project), x.row));
+    let good = listed(good.collect()).into_iter();
+    let good = good.map(|((key, project), row)| shown(project, key, row));
+    Ok(object([
+        ("results", Value::List(good.collect())),
+        ("unreadable", Value::List(unreadable)),
+    ]))
 }
 
 fn fields(project: &str, key: &str, r: &Row) -> Vec<(&'static str, String)> {

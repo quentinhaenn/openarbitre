@@ -345,6 +345,44 @@ fn a_correction_does_not_reopen_a_result_beyond_twenty_s_13() {
 }
 
 #[test]
+fn a_record_that_does_not_decode_hides_no_other_and_blocks_no_other_project_s_14() {
+    let f = two("res-14");
+    ask(&f, &Local, "bench", "q").unwrap();
+    ask(&f, &Local, "good", "q").unwrap();
+    ask(&f, &Local, "bench", "p").unwrap();
+    let ctx = f.ctx(None);
+    let bad = record(CAT, &scoped("q", "bench"), vec![("rev", "x".to_string())]);
+    block_on(ctx.store.apply(&bad)).unwrap().unwrap();
+    let unread = |who: &As| {
+        let out = call(&f, who, LIST, val(&[], &[])).unwrap();
+        let Some(Value::List(l)) = field_of(&out, "unreadable") else {
+            panic!("unreadable")
+        };
+        l.iter()
+            .map(|r| format!("{}/{}", txt(r, "project"), txt(r, "record")))
+            .collect::<Vec<_>>()
+    };
+    let rows = lines(&listed(&f, &Pilot, ""));
+    // oldest request first
+    assert_eq!(rows, ["q/good awaited 0", "p/bench awaited 0"]);
+    assert_eq!(unread(&Pilot), ["q/bench"]);
+    assert_eq!(unread(&Session("s-p")), Vec::<String>::new());
+    ask(&f, &Local, "next", "p").unwrap();
+    ask(&f, &Local, "next", "q").unwrap();
+    let e = give(&f, &Local, "bench", "12 s", "q").unwrap_err();
+    assert_eq!(e.id(), "result_record_invalid");
+}
+
+#[test]
+fn a_session_that_does_not_prove_itself_writes_nothing_s_15() {
+    let f = two("res-15");
+    let kv = [("key", "bench"), ("what", "the bench"), ("project", "p")];
+    let r = f.run_as(Some("s-p"), AWAIT, val(&kv, &[]));
+    assert_eq!(refused(r), "identity_mismatch");
+    assert!(listed(&f, &Pilot, "").is_empty());
+}
+
+#[test]
 fn a_reopened_store_lists_the_same_s_11() {
     let mut f = two("res-11");
     ask(&f, &Local, "bench", "p").unwrap();

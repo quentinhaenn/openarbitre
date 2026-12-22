@@ -20,6 +20,7 @@ import { cardNeed, handleOf, naturesLine, phaseNeed, questionNeed, rowNeeds, ses
 import { asking, asksDecision, askHref, looseAsks, needsRows, sessionWait, type WorkRow } from '../work.ts'
 import { useKeptScroll } from '../kept.ts'
 import { UnsettledList } from './Unsettled.tsx'
+import { workFixture } from '../workFixture.ts'
 import { useSteady, useWorkRows } from '../workSource.tsx'
 import { Panel } from './Panel.tsx'
 import { NeedEntry } from './Need.tsx'
@@ -141,7 +142,7 @@ export function Cockpit() {
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4 self-start">
-          <Results fixture={work.fixture ? work.results : undefined} />
+          <Results fixture={work.fixture ? workFixture(now).results : undefined} />
           <Card className="overflow-hidden">
             <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${every.length}`} sub={naturesLine(every)} />
             <div data-rows className="divide-y divide-line border-t border-line">

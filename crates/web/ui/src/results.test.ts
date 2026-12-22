@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Result } from './api.ts'
-import { announceNew, awaitedLine, byWords, closedLine, closeResultInput, placeOf, toResults, type Awaited } from './results.ts'
+import { announceNew, awaitedLine, byWords, closedLine, closeResultInput, placeOf, toResults, unreadNote, type Awaited } from './results.ts'
 
 const H = 3600_000
 const served = { project: 'p', key: 'bench', what: 'The local narration bench', chantier: 'st-9', state: 'ready', rev: 2, asked_by: 'pilot', asked_at: 5, result: '12 s\nwarm', where: 'review:acme/app#7', decision: 'Keep it?', ready_at: 9, ready_by: 'session:s-1' }
@@ -52,9 +52,21 @@ test('a result ready is spoken once, a corrected one again, the first read says 
   const b = row({ project: 'q', what: 'Other' })
   const next = announceNew([b, a], first.known)
   assert.equal(next.text, 'Result ready: Other')
-  assert.equal(announceNew([{ ...a, rev: 2 }, b], next.known).text, 'Result ready: Bench')
+  const again = announceNew([{ ...a, rev: 2 }, b], next.known)
+  assert.equal(again.text, 'Result corrected, version 2: Bench')
+  assert.equal(announceNew([{ ...a, rev: 3 }, b], again.known).text, 'Result corrected, version 3: Bench')
   assert.equal(announceNew([{ ...a, rev: 2 }, row({ key: 'c' })], first.known).text, '2 results ready')
   assert.equal(announceNew([row({ key: 'w' })], first.known).text, 'Result ready: w')
+})
+
+test('what was not read is said, an older list on screen or not', () => {
+  const no = { ok: false, id: 'x', message: 'm' } as Result
+  const yes = (unreadable: object[]) => ({ ok: true, data: { results: [], unreadable } }) as Result
+  assert.equal(unreadNote(null, false), '')
+  assert.equal(unreadNote(no, false), 'Not read: the results you asked for. One may be ready.')
+  assert.equal(unreadNote(no, true), 'Not read again: this list may be out of date.')
+  assert.equal(unreadNote(yes([]), true), '')
+  assert.equal(unreadNote(yes([{ project: 'q', record: 'bench', reason: 'r' }, { project: '', record: 'b', reason: 'r' }]), true), 'Cannot be read: bench (q), b (unknown project).')
 })
 
 test('a close says what happened, never a bare id', () => {

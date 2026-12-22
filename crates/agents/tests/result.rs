@@ -99,7 +99,7 @@ fn a_request_said_again_in_other_words_is_replaced() {
         (r.what.as_str(), r.state, r.rev),
         ("the bench, warm", State::Awaited, 0)
     );
-    assert_eq!((r.asked_by.as_str(), r.asked_at), ("local", 10));
+    assert_eq!((r.asked_by.as_str(), r.asked_at), ("pilot", 10));
 }
 
 #[test]

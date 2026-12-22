@@ -96,6 +96,7 @@ pub fn step(row: Option<&Row>, event: &Event, by: &str, now: u64) -> Result<Opti
         Event::Await { what, .. } => match row.state {
             State::Awaited if *what != row.what => Ok(Some(Row {
                 what: what.clone(),
+                asked_by: by.into(),
                 ..row.clone()
             })),
             State::Awaited | State::Ready => Ok(None),

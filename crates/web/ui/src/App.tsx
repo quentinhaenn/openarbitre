@@ -229,7 +229,7 @@ function TopBar({ usage }: { usage: Usage }) {
 
 /** The bell: how many results are ready, a link to Needs you, and each new one spoken once (ST-224 RG-224-9). */
 function ResultsBell() {
-  const { real, rows, failed } = useResults()
+  const { real, rows, note } = useResults()
   const announce = useAnnounce()
   const known = useRef<Set<string> | null>(null)
   useEffect(() => {
@@ -246,9 +246,10 @@ function ResultsBell() {
     )
   }
   const n = rows?.filter((r) => r.state === 'ready').length
-  const name = failed ? 'Results could not be read' : n === undefined ? 'Results not read yet' : n === 0 ? 'No result ready' : `${n} result${n === 1 ? '' : 's'} ready`
+  const count = n === undefined ? 'Results not read yet' : n === 0 ? 'No result ready' : `${n} result${n === 1 ? '' : 's'} ready`
+  const name = note ? `${n === undefined ? '' : `${count}. `}${note}` : count
   return (
-    <a className="relative grid size-8 shrink-0 place-items-center rounded-md hover:bg-hover" href={href({ page: 'cockpit' })} aria-label={name} title={name}>
+    <a className="relative grid size-11 shrink-0 place-items-center rounded-md hover:bg-hover md:size-8" href={href({ page: 'cockpit' })} aria-label={name} title={name}>
       <Bell className="size-4" aria-hidden />
       {!!n && <span aria-hidden className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-success px-1 text-center text-[11px] leading-4 font-medium text-on-status tabular-nums">{n}</span>}
     </a>

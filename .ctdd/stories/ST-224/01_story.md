@@ -17,4 +17,4 @@ As the pilot, when a result I asked for becomes usable, I see it in Anvil at onc
 - **AC-7** No model call, nothing outside the application (no push, no mail, no system notification).
 
 ## Out of scope
-Rules per kind of event, quiet hours, grouping, system notifications, detecting that an awaited result will never come: it stays under "Still awaited" with its age. The role cards of the sessions Anvil starts (see the contract, decision 2).
+Rules per kind of event, quiet hours, grouping, system notifications, detecting that an awaited result will never come: it stays under "Still awaited" with its age. The role cards of the sessions Anvil starts (conditions of the signature, `docs/contract/ST-224.md`).

@@ -38,13 +38,21 @@ export const awaitedLine = (rs: Awaited[], now: number): string => {
   const old = ageWords((now - Math.min(...waiting.map((r) => r.askedAt))) / 1000)
   return `Still awaited ${waiting.length}, ${old ? `oldest ${old.replace(/ ago$/, '')}` : `asked ${age(0)}`}`
 }
-/** What the live region says of the ready results not in `known` (`project`, `key`, `rev`), and the marks to keep. */
+/** What the live region says of the ready results not in `known`, and the marks to keep; a corrected one is said as such, its revision makes each text new. */
 export const announceNew = (rs: Awaited[], known: Set<string> | null): { text: string; known: Set<string> } => {
   const mark = (r: Awaited) => JSON.stringify([r.project, r.key, r.rev])
   const ready = rs.filter((r) => r.state === 'ready')
   const fresh = known ? ready.filter((r) => !known.has(mark(r))) : []
-  const text = fresh.length > 1 ? `${fresh.length} results ready` : fresh.length ? `Result ready: ${fresh[0].what}` : ''
+  const one = fresh[0]
+  const text = fresh.length > 1 ? `${fresh.length} results ready` : !one ? '' : one.rev > 1 ? `Result corrected, version ${one.rev}: ${one.what}` : `Result ready: ${one.what}`
   return { text, known: new Set([...(known ?? []), ...ready.map(mark)]) }
+}
+/** What the last read of the list could not give; empty when it gave all. `kept`: an older answer is on screen. */
+export const unreadNote = (last: Result | null, kept: boolean): string => {
+  if (!last) return ''
+  if (!last.ok) return kept ? 'Not read again: this list may be out of date.' : 'Not read: the results you asked for. One may be ready.'
+  const bad = list(last.data, 'unreadable').map((o) => `${str(o, 'record')} (${str(o, 'project') || 'unknown project'})`)
+  return bad.length ? `Cannot be read: ${bad.join(', ')}.` : ''
 }
 const CLOSE_REFUSALS: Record<string, string> = { rev_stale: 'A newer result arrived. Read it, then close it.', result_unknown: 'This result is no longer listed.' }
 /** What the page says after a close: the refusals in words, a moved result asks to read again. */
