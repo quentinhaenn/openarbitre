@@ -18,6 +18,7 @@ const LOC = `${report.repo}#${report.pr}`
 const HEAD = report.head
 const [dec] = report.decisions
 const SEL = `#/review?sel=${encodeURIComponent(`pr:${LOC}`)}`
+const DEC = `${SEL}&g=${encodeURIComponent(dec.id)}` // one decision has its own address (ST-242)
 
 /** What the stub serves; each scenario starts from `fresh()`. */
 const fresh = () => ({
@@ -169,8 +170,14 @@ try {
   const click = (label) => p.evaluate((l) => [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent) === l).click(), label)
   const open = async (state = {}) => {
     S = { ...fresh(), ...state }
-    await p.goto(SEL)
+    await p.goto(DEC)
     await wait(() => !!document.querySelector('article .verdict .vcons'), 'the linked decision has its verdict well')
+  }
+  const openSummary = async (state = {}) => {
+    S = { ...fresh(), ...state }
+    await p.goto('#/review')
+    await p.goto(SEL)
+    await wait(() => !!document.querySelector('[data-level=summary] .purpose a') && !!document.querySelector('.other'), 'the summary, its decisions read')
   }
 
   // ST-231: the list by project and repository. `--list` runs this part alone.
@@ -486,13 +493,13 @@ try {
     const head = async (k) => (await text(`${F(k)} > summary`)).replace(/\s+/g, ' ')
 
     await it('AC-1 nothing long is built, and no text is read, before a fold is opened', async () => {
-      await open({ folds: true })
+      await openSummary({ folds: true })
       await new Promise((r) => setTimeout(r, 300))
       assert.deepEqual(S.asked, [], 'no diff.excerpt')
       assert.deepEqual(await p.evaluate(() => ['stories', 'quotes', 'observations', 'unexplained'].map((k) => { const d = document.querySelector(`[data-fold=${k}]`); return d && [d.open, d.querySelectorAll(':scope > :not(summary) *').length] })), Array(4).fill([false, 0]))
     })
     await it('AC-2 a closed fold says how many and names what to look at', async () => {
-      await open({ folds: true })
+      await openSummary({ folds: true })
       assert.match(await head('stories'), /1 passage changed here · 1 passage not changed here/)
       assert.match(await head('quotes'), /40 commit messages · 2 code comments · 1 other/)
       assert.match(await head('observations'), /^Unaddressed observations ?4 seen by an analyzer, cited by no decision ?1 contradicted by a source · 1 test removed · 2 rules removed · 1 changed item used in 10 places or more$/)
@@ -500,7 +507,7 @@ try {
       assert.ok(await p.evaluate(() => [...document.querySelectorAll('[data-fold] > summary [data-warn]')].length === 2 && [...document.querySelectorAll('[data-fold] > summary [data-warn]')].every((x) => x.checkVisibility())), 'the warnings show while closed')
     })
     await it('AC-3 the counters equal what the folds hold, and closing removes it', async () => {
-      await open({ folds: true })
+      await openSummary({ folds: true })
       const before = await p.evaluate(() => document.querySelectorAll('.fr *').length)
       await toggle(F('quotes'), true)
       await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] details:not([open]) > summary').forEach((x) => x.click()))
@@ -519,7 +526,7 @@ try {
       assert.equal(await p.evaluate(() => document.querySelectorAll('.fr *').length), before, 'closed: the page is back to its size')
     })
     await it('AC-3 the code of a file is read when that file is opened', async () => {
-      await open({ folds: true })
+      await openSummary({ folds: true })
       await toggle(F('unexplained'), true)
       const files = await p.evaluate(() => [...document.querySelectorAll('[data-fold=unexplained] details[data-file]')].map((d) => d.dataset.file))
       assert.deepEqual([...files].sort(), [...new Set(Object.entries(report.block_states).filter(([, s]) => s !== 'explained').map(([k]) => comparison.blocks.find((b) => b.occurrence === k).path))].sort())
@@ -530,26 +537,21 @@ try {
       await toggle(`${F('unexplained')} details[data-file]`, false)
       await wait(() => !document.querySelector('[data-fold=unexplained] .unx'), 'closed: its lines are gone')
     })
-    await it('AC-4 the running head names a decision only when one is read', async () => {
-      await open({ folds: true })
+    await it('AC-4 the running head names a decision only on its address', async () => {
+      await openSummary({ folds: true })
       await toggle(F('quotes'), true)
       await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] details:not([open]) > summary').forEach((x) => x.click()))
       await wait(() => document.querySelectorAll('[data-fold=quotes] .unad').length === 43, 'the messages')
-      await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] .unad')[5].scrollIntoView({ block: 'start' }))
-      await wait(() => !!document.querySelector('.runner[data-on="true"]'), 'the running head shows')
-      const said = await text('.runner[data-on="true"]')
-      assert.match(said, /1 decision below/)
-      assert.doesNotMatch(said, /Decision 1/)
-      await p.evaluate(() => document.querySelector('article').scrollIntoView())
-      await wait(() => /Decision 1/.test(document.querySelector('.runner[data-on="true"]')?.textContent), 'and names it once it is read')
-      await toggle(F('quotes'), false)
-      await p.evaluate(() => { document.querySelector('article').scrollIntoView(); document.querySelector('.fr').scrollTop -= 80; document.querySelector('main').scrollTop -= 80 })
-      await wait(() => /Decision 1/.test(document.querySelector('.runner[data-on="true"]')?.textContent), 'the decision is just under the reading line')
-      await toggle(F('quotes'), true)
-      await wait(() => /1 decision below/.test(document.querySelector('.runner[data-on="true"]')?.textContent), 'a fold opened above it, without a scroll, corrects the head')
+      await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] .unad')[20].scrollIntoView({ block: 'start' }))
+      await wait(() => /Commit messages/.test(document.querySelector('.runner[data-on="true"]')?.textContent), 'the fold being read is named')
+      assert.doesNotMatch(await text('.runner[data-on="true"]'), /Decision \d/)
+      await p.goto(DEC)
+      await wait(() => !!document.querySelector('article .verdict'), 'the decision')
+      await p.evaluate(() => { document.querySelector('.fr').scrollTop = 9e9; document.querySelector('main').scrollTop = 9e9 })
+      await wait(() => /Decision 1 of 1/.test(document.querySelector('.runner[data-on="true"]')?.textContent), 'named on its own address')
     })
     await it('coming back to a pull request finds the same folds open at the same place', async () => {
-      await open({ folds: true })
+      await openSummary({ folds: true })
       await toggle(F('quotes'), true)
       const page = () => [document.querySelector('.fr'), document.querySelector('main')].map((x) => Math.round(x.scrollTop))
       await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] details > summary')[1].scrollIntoView())
@@ -562,21 +564,24 @@ try {
       if (w === 1440) assert.deepEqual(await p.evaluate(page), at)
     })
     await it('the sections are still headings, and a contradicting source is marked on its closed row', async () => {
-      await open({ folds: true })
+      await openSummary({ folds: true })
       assert.deepEqual(await p.evaluate(() => ['observations', 'unexplained'].map((k) => document.querySelector(`[data-fold=${k}] > summary h2`)?.textContent)), ['Unaddressed observations', 'Unexplained changes'])
       await toggle(F('observations'), true)
       assert.match(await text('[data-observation=obs-calls] > summary'), /contradicts/)
     })
     await it('AC-5 a fold is not a source: Accept stays locked, Refuse, the other decisions and the merge need no click', async () => {
-      await open({ folds: true })
-      assert.ok(await p.evaluate(() => ['article .verdict', '.mergebox'].every((s) => { const x = document.querySelector(s); return x && !x.closest('details') })), 'verdict and merge are outside the folds')
+      await openSummary({ folds: true })
+      assert.ok(await p.evaluate(() => { const x = document.querySelector('.mergebox'); return x && !x.closest('details') && x.checkVisibility() }), 'the merge is outside the folds')
       assert.ok(await p.evaluate(() => [...document.querySelectorAll('h2.dh')].some((x) => x.textContent.includes('Other decisions the merge gate reads') && !x.closest('details'))))
       for (const k of ['stories', 'quotes', 'observations', 'unexplained']) await toggle(F(k), true)
+      await p.evaluate(() => document.querySelector('.purpose a').click())
+      await wait(() => !!document.querySelector('article .verdict .vcons'), 'the decision')
+      assert.ok(await p.evaluate(() => !document.querySelector('article .verdict').closest('details')))
       assert.equal((await button('Accept decision 1')).off, true)
       assert.equal((await button('Refuse decision 1')).off, false)
     })
     await it('AC-6 a source opened from a fold closes on its own row', async () => {
-      await open({ folds: true })
+      await openSummary({ folds: true })
       await toggle(F('observations'), true)
       await toggle('[data-observation=obs-calls]', true)
       assert.equal(await p.evaluate(() => document.querySelectorAll('[data-observation=obs-calls] .evb').length), 12)
@@ -593,7 +598,7 @@ try {
       await wait(() => !document.querySelector('.ins') && document.activeElement === document.querySelector('[data-observation=obs-calls] > summary'), 'focus on the closed row')
     })
     if (w === 390) await it('AC-7 the next step is entirely above the navigation', async () => {
-      await open({ folds: true })
+      await openSummary({ folds: true })
       const r = await p.evaluate(() => { const b = document.querySelector('.mnext .next').getBoundingClientRect(), n = document.querySelector('nav[aria-label="Places"]').getBoundingClientRect(); return { bottom: b.bottom, nav: n.top, height: b.height, hit: !!document.elementFromPoint(b.left + b.width / 2, b.bottom - 2)?.closest('.mnext .next') } })
       assert.ok(r.height > 0 && r.bottom <= r.nav && r.hit, JSON.stringify(r))
       assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('[data-fold] > summary')].filter((x) => x.getBoundingClientRect().height < 44).length), 0, 'folds are 44 px high')
@@ -611,7 +616,9 @@ try {
     assert.doesNotMatch(ledger, /none violated|pass/, 'nothing positive without a rule')
     assert.match(ledger, /no merge verdict exists before that/)
     assert.equal((await button('Accept decision 1')).off, true, 'verdicts wait for the sources')
+    await openSummary()
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('h2.dh')].some((x) => x.textContent.includes('Other decisions the merge gate reads'))), true, 'the unmatched summary decision is listed apart')
+    await open()
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow')
     await shot('live-' + w)
 
@@ -683,7 +690,7 @@ try {
   const q = await openPage(started.cdp, started.server.url, dir)
   // the same from the first paint: a list that is always late is still taken
   S = { ...fresh(), projectsMs: 900, churnMs: 200, repos: ['/r/a', '/r/b', '/r/openarbitre'] }
-  await q.goto(SEL)
+  await q.goto(DEC)
   assert.ok(await q.waitFor(() => !!document.querySelector('article .evb'), 8000), 'the report opens')
   await q.evaluate(() => document.querySelector('article .evb').click())
   assert.ok(await q.waitFor(() => !!document.querySelector('.ins .ln.hit'), 5000), 'the source is read on a page just loaded')
@@ -692,7 +699,7 @@ try {
   // no list at all: said, not awaited for ever
   S = { ...fresh(), noProjects: true }
   const n = await openPage(started.cdp, started.server.url, dir)
-  await n.goto(SEL)
+  await n.goto(DEC)
   assert.ok(await n.waitFor(() => !!document.querySelector('article .evb'), 8000), 'the report opens without the project list')
   await n.evaluate(() => document.querySelector('article .evb').click())
   assert.ok(await n.waitFor(() => /declared repositories could not be read \(store_busy: no list\)/.test(document.querySelector('.ins')?.textContent), 5000), 'a refused list is said in the panel')
@@ -701,7 +708,7 @@ try {
   assert.ok(await n.waitFor(() => !!document.querySelector('.ins .ln.hit'), 5000), 'a list that comes later is used')
   // or on Retry, when nothing else changes
   S = { ...fresh(), noProjects: true }
-  await n.goto(SEL)
+  await n.goto(DEC)
   assert.ok(await n.waitFor(() => !!document.querySelector('article .evb'), 8000), 'the report opens again')
   await n.evaluate(() => document.querySelector('article .evb').click())
   assert.ok(await n.waitFor(() => [...document.querySelectorAll('.ins button')].some((b) => b.textContent === 'Retry'), 5000), 'Retry is offered')
@@ -715,7 +722,7 @@ try {
   const pause = (ms) => new Promise((r) => setTimeout(r, ms))
   const until = async (ok, why) => { for (let i = 0; i < 160 && !ok(); i++) await pause(50); assert.ok(ok(), why) }
   const o = await openPage(started.cdp, started.server.url, dir)
-  await o.goto(SEL)
+  await o.goto(DEC)
   await until(() => late.length > 0, 'the list is asked')
   await pause(500)
   const askedOnce = S.lists
@@ -737,6 +744,7 @@ try {
   await open({ oldSummary: true, rules: [{ name: 'layers', state: 'ok', violations: 0 }] })
   assert.match(await text('.ledger'), /Base evaluation unknown/)
   assert.doesNotMatch(await text('.ledger'), /none violated/)
+  await openSummary({ oldSummary: true, rules: [{ name: 'layers', state: 'ok', violations: 0 }] })
   assert.match(await text('.callout'), /Base evaluation unknown/)
 
   // an acceptance given at another head says so
@@ -838,7 +846,7 @@ try {
   assert.equal(await p.evaluate(() => document.querySelectorAll('.vcons').length), 0, 'and offers no verdict')
   S.down = false
   await click('Read the decision summary again')
-  await wait(() => !!document.querySelector('article .verdict .vcons'), 'the summary is read again')
+  await wait(() => !!document.querySelector('.other'), 'the summary is read again')
 
   // a report whose answer is lost: unknown, asked again only by the pilot (ST-214)
   S = { ...fresh(), lostReport: true }
@@ -849,7 +857,7 @@ try {
   assert.equal(S.reports, 1, 'the page does not ask again by itself')
   S.lostReport = false
   await click('Read again')
-  await wait(() => !!document.querySelector('article .verdict .vcons'), 'the report is read again')
+  await wait(() => !!document.querySelector('.purpose a'), 'the report is read again')
   assert.equal(S.reports, 2)
 
   // ST-235: nothing moves when a source opens (R-1), an unreadable source never counts (R-2 to R-7)
@@ -857,7 +865,7 @@ try {
   const TITLE = `${e.path}, lines ${e.range.start} to ${e.range.end}`
   const DRAFT = `source unreadable: ${e.path}, lines ${e.range.start}-${e.range.end}`
   const openSource = () => p.evaluate(() => { const b = document.querySelector('article .evb'); b.focus(); b.click() })
-  const boxes = () => p.evaluate(() => ['.lp', '.fr', '.fr .hero'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x, r.width] }))
+  const boxes = () => p.evaluate(() => ['.lp', '.fr', '.fr .dnav'].map((s) => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x, r.width] }))
   const why = () => p.evaluate(() => { const b = document.querySelector('article [aria-label="Accept decision 1"]'); return document.getElementById(b.getAttribute('aria-describedby'))?.textContent })
   const field = () => p.evaluate(() => document.querySelector('article .verdict input')?.value)
   const toVerdict = () => p.evaluate(() => document.querySelector('article .verdict').scrollIntoView({ block: 'center' }))
@@ -955,7 +963,7 @@ try {
   await slow.addInitScript('const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 20000 ? 1500 : ms, ...a)')
   await slow.setViewport(1440, 900)
   S = { ...fresh(), hold: ['diff.excerpt:.config/nextest.toml'] } // one source only: six held reads would keep every connection
-  await slow.goto(SEL)
+  await slow.goto(DEC)
   assert.ok(await slow.waitFor(() => !!document.querySelector('article .evb'), 5000), 'report read')
   await slow.evaluate(() => document.querySelector('article .evb').click())
   assert.ok(await slow.waitFor(() => /Reading lines/.test(document.querySelector('.ins')?.textContent), 500), 'reading is said at once')
@@ -1065,7 +1073,7 @@ try {
   })
 
   await rv('4 Retry under Unexplained changes keeps the focus', async () => {
-    await open({ noText: true })
+    await openSummary({ noText: true })
     await p.evaluate(() => document.querySelector('[data-fold=unexplained] > summary').click())
     await wait(() => !!document.querySelector('[data-fold=unexplained] details[data-file]'), 'the files of the fold')
     await p.evaluate(() => document.querySelector('[data-fold=unexplained] details[data-file] > summary').click())
@@ -1079,7 +1087,7 @@ try {
     const panel = () => p.evaluate(() => { const i = document.querySelector('.ins'); return [/Reading lines/.test(i.textContent), /declared repositories could not be read/.test(i.textContent)] })
     for (const comes of [false, true]) {
       S = { ...fresh(), noProjects: true }
-      await p.goto(SEL)
+      await p.goto(DEC)
       await wait(() => !!document.querySelector('article .evb'), 'report read')
       await openSource()
       await unreadable()
@@ -1097,7 +1105,7 @@ try {
     const late = await openPage(started.cdp, started.server.url, dir)
     await late.addInitScript('const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 20000 ? 1500 : ms, ...a)')
     S = { ...fresh(), noProjects: true }
-    await late.goto(SEL)
+    await late.goto(DEC)
     assert.ok(await late.waitFor(() => !!document.querySelector('article .evb'), 8000), 'report read')
     await late.evaluate(() => document.querySelector('article .evb').click())
     assert.ok(await late.waitFor(() => !!document.querySelector('.ins .unreadable button'), 5000), 'refused')
@@ -1150,7 +1158,7 @@ try {
   })
 
   await rv('10 another text under the same head is read anew', async () => {
-    const opened = () => p.evaluate(() => document.querySelector('.dock .progress.cur, .dock .progress')?.textContent)
+    const opened = () => p.evaluate(() => document.querySelector('article .eh .ml')?.textContent)
     const readAgain = async (head) => {
       const n = S.reports
       S.head = head
@@ -1163,14 +1171,14 @@ try {
     await open()
     await openSource()
     await wait(() => !!document.querySelector('.ins .ln.hit'), 'read')
-    assert.match(await opened(), /1\/1 opened/)
+    assert.match(await opened(), /1 of 1 opened/)
     await readAgain('c'.repeat(40)) // the branch moves, then comes back
     await readAgain(fresh().head)
-    assert.match(await opened(), /1\/1 opened/, 'the same text stays read')
+    assert.match(await opened(), /1 of 1 opened/, 'the same text stays read')
     await readAgain('c'.repeat(40))
     Object.assign(S, { moved: true, base: 'e'.repeat(40) })
     await readAgain(fresh().head)
-    assert.match(await opened(), /0\/1 opened/, 'the source shown before does not count for the new text')
+    assert.match(await opened(), /0 of 1 opened/, 'the source shown before does not count for the new text')
     await wait(() => !!document.querySelector('article .verdict .vcons'), 'the summary is read again')
     assert.equal(await why(), 'Open every source to accept: 0 of 1 opened.')
   })
@@ -1190,29 +1198,35 @@ try {
     S.noSummary = true
     await click('Read the decision summary again')
     await wait(() => !document.querySelector('[id="sum-module:apart"]'), 'the summary is refused')
-    await p.evaluate(() => document.querySelector('article .evb').focus())
+    await p.evaluate(() => document.querySelector('.purpose a').focus())
     S.noSummary = false
     await click('Read the decision summary again')
     await wait(() => !!document.querySelector('[id="sum-module:apart"]'), 'the summary is back')
     await settled()
-    assert.equal(await p.evaluate(() => document.activeElement.className), 'evb', 'the focus is not taken')
+    assert.ok(await p.evaluate(() => !!document.activeElement.closest('.purpose')), 'the focus is not taken')
   })
 
   await rv('12 a decision without any source is never accepted, and can be refused', async () => {
     S = { ...fresh(), noSource: true }
     await p.goto('#/review')
-    await p.goto(SEL)
+    await p.goto(DEC)
     await wait(() => !!document.querySelector('article .verdict .vcons'), 'the decision is matched')
     assert.deepEqual(await p.evaluate(() => { const v = document.querySelector('article .verdict'), [a, r] = v.querySelectorAll('.vcons button'); return [document.querySelectorAll('article .evb').length, a.textContent, a.disabled, r.textContent, r.disabled, v.querySelector('.gate').textContent, v.querySelector('.gate').classList.contains('ok')] }),
       [0, 'Accept', true, 'Refuse', false, 'Accept is locked: the report gives no source for this decision. You can refuse it.', false])
   })
 
   await rv('7 only Accept waits for the sources', async () => {
-    await open()
+    await openSummary()
+    await p.evaluate(() => document.querySelector('[data-fold=report] > summary').click())
+    await wait(() => !!document.querySelector('.legend li'), 'the legend')
     assert.equal(await text('.legend li:nth-child(4)'), 'You can refuse at any time, and accept once every source is open. A decision without a source cannot be accepted. Asking a question is not available yet.')
     await p.goto('#/review?m=examples&sel=f476')
-    await wait(() => !!document.querySelector('article .verdict .vcons'), 'example')
+    await wait(() => document.querySelectorAll('.purpose a').length === 2, 'the example, not the page before it')
+    await p.evaluate(() => document.querySelector('[data-fold=report] > summary').click())
+    await wait(() => !!document.querySelector('.legend li'), 'the legend')
     assert.equal(await text('.legend li:nth-child(4)'), 'Accept waits for every source to be open; refuse and ask never do. Not on this sample data.')
+    await p.evaluate(() => document.querySelector('.purpose a').click())
+    await wait(() => !!document.querySelector('article .verdict .vcons'), 'its first decision')
     assert.deepEqual(await p.evaluate(() => [...document.querySelector('article .verdict').querySelectorAll('.vcons')].map((v) => /Waits for the evidence/.test(v.textContent))), [true, false, false])
   })
 
