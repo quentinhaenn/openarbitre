@@ -253,7 +253,6 @@ pub struct ItemFacts {
 #[derive(Debug, Clone)]
 pub struct SessionRow {
     pub id: String,
-    pub chantier_key: String,
     pub lifecycle: Lifecycle,
     /// Reserved only.
     pub lease_free: Option<bool>,

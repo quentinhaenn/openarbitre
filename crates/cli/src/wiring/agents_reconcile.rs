@@ -398,7 +398,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             let copy_in_use = fenced && self.copy_in_use(ctx, r).await.is_err();
             sessions.push(SessionRow {
                 id: r.id.clone(),
-                chantier_key: r.chantier.clone(),
                 lifecycle,
                 lease_free,
                 launching: r.launching,
@@ -680,10 +679,9 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<Option<String>, ActionError> {
         let reg = scope::Registry(ctx.projects);
         let held = |r: &Rec| {
-            r.chantier == name
-                && r.attempt == Some(attempt)
+            r.attempt == Some(attempt)
                 && r.lifecycle() == Lifecycle::Lost
-                && scope::same_scope(&reg, &r.repo, repo)
+                && scope::works_for(&reg, r, &super::chantier::key_of(&reg, repo, name), repo)
         };
         Ok(recs(&ctx.store).await?.into_iter().find(held).map(|r| r.id))
     }

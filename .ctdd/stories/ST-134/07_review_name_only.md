@@ -14,6 +14,6 @@ Round 1, independent Opus review by reading (it ran no test). **Verdict: merge a
 | No test on `declare-ended` | `declaring_a_session_ended_looks_at_its_own_work_item` |
 | `session_item_key` copied `key_of` | it calls it |
 
-Left for the next PR, displays and the launch cap: `mine_of`, the sheet proposal, `lost_by_launch`, `agents_session.rs` (cap, list). `is_of` goes with them. The push key `changes` has no test of its own.
+After the review, the displays and the launch cap moved here too, so that the pilot sees what the actions do: `mine_of`, the sheet proposal, `lost_by_launch`, `cap_count`, `agents.session.list`. `is_of` and `SessionRow.chantier_key` are deleted. The push key `changes` has no test of its own.
 
 Round 2, on the fixes: not run yet.

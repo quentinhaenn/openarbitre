@@ -448,7 +448,7 @@ impl Rec {
     }
 }
 
-/// Records of `chantier` in `repo`'s scope that count toward the cap: `counts_toward_cap`
+/// Records of the work item `chantier` of `repo` that count toward the cap: `counts_toward_cap`
 /// of `Rec::lifecycle`, released ones apart (RG-216-1). `reserve` counts through it.
 pub(super) fn cap_count(
     all: &[Rec],
@@ -456,8 +456,9 @@ pub(super) fn cap_count(
     chantier: &str,
     repo: &str,
 ) -> usize {
+    let key = super::chantier::key_of(reg, repo, chantier);
     all.iter()
-        .filter(|r| r.chantier == chantier && scope::same_scope(reg, &r.repo, repo))
+        .filter(|r| scope::works_for(reg, r, &key, repo))
         .filter(|r| r.lifecycle().counts_toward_cap())
         .count()
 }
@@ -1611,7 +1612,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         // the work item of each row, read once per (item, project)
         let mut items = BTreeMap::new();
         for r in &all {
-            let project = scope::ProjectOf::of_repo(&reg, &r.repo).unwrap_or_default();
+            let project = scope::session_project(&reg, r).unwrap_or_default();
             let key = (r.chantier.clone(), project);
             if let std::collections::btree_map::Entry::Vacant(v) = items.entry(key) {
                 // a read: legacy, unresolved or no project is no work item, nothing is adopted
@@ -1697,13 +1698,12 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
             let life = r.lifecycle();
             let unavailable = life == Lifecycle::Running && since.is_some();
-            let project = scope::ProjectOf::of_repo(&reg, &r.repo).unwrap_or_default();
+            let project = scope::session_project(&reg, r).unwrap_or_default();
             let item = items[&(r.chantier.clone(), project)].as_ref();
             let held = super::chantier::held_recs(
                 &all.iter()
                     .copied()
-                    .filter(|x| x.chantier == r.chantier && !x.released)
-                    .filter(|x| scope::same_scope(&reg, &x.repo, &r.repo))
+                    .filter(|x| !x.released && scope::same_item(&reg, x, r))
                     .collect::<Vec<_>>(),
             );
             let resume = anvil_agents::reconcile::resume_guard(item, &held);

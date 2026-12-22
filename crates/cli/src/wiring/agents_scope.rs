@@ -116,19 +116,6 @@ pub(super) fn project_of_repo(
     })
 }
 
-/// A session on `repo` belongs to the item `(project, its repo)`; a legacy item (no project)
-/// has the scope of its repository.
-pub(super) fn is_of(
-    projects: &impl ProjectOf,
-    repo: &str,
-    (project, item_repo): (&str, &str),
-) -> bool {
-    match project {
-        "" => same_scope(projects, repo, item_repo),
-        p => projects.of_repo(repo).as_deref() == Some(p),
-    }
-}
-
 /// The project session `rec` was started for: the one its copy was cut for, else the owner of its
 /// repository (a repository may change project while its sessions live on, RG-134-3).
 pub(super) fn session_project(

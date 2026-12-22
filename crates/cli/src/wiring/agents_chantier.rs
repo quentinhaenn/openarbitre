@@ -568,7 +568,7 @@ pub(super) async fn load_of<S: Store>(
         return Ok(Some(st));
     }
     let legacy = load(view, name).await?;
-    Ok(legacy.filter(|st| scope::is_of(reg, repo, ("", &st.repo))))
+    Ok(legacy.filter(|st| scope::same_scope(reg, repo, &st.repo)))
 }
 
 /// `read_stored` for a write: legacy adoption first, a legacy record that stayed is refused.
@@ -650,13 +650,8 @@ fn refusal_of(st: &RecordState) -> Option<StoredRefusal> {
 }
 
 /// RG-216-6: `launch_refused` as served, `None` while not valid for the current attempt.
-fn served_refusal(
-    name: &str,
-    st: &Stored,
-    all: &[Rec],
-    reg: &scope::Registry<'_>,
-) -> Option<Value> {
-    let mine = mine_of(all, reg, name, st);
+fn served_refusal(st: &Stored, all: &[Rec], reg: &scope::Registry<'_>) -> Option<Value> {
+    let mine = mine_of(all, reg, st);
     let r = valid_refusal(st.launch_refused.as_ref(), &st.rec, &mine)?;
     let text = |v: &str| Value::Str(v.into());
     let class = match class_of(&r.id) {
@@ -873,9 +868,9 @@ struct Seen {
     items: Vec<Item>,
 }
 
-/// The records of the work item `st`, named `name` (RG-217-36).
-fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, name: &str, st: &Stored) -> Vec<&'a Rec> {
-    let of = |x: &&Rec| x.chantier == name && scope::is_of(reg, &x.repo, (&st.project, &st.repo));
+/// The records of the work item `st` (RG-217-36).
+pub(super) fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, st: &Stored) -> Vec<&'a Rec> {
+    let of = |x: &&Rec| scope::works_for(reg, x, &st.key, &st.repo);
     all.iter().filter(of).collect()
 }
 
@@ -891,8 +886,8 @@ fn valid_refusal<'a>(
 }
 
 /// The facts of one item out of what the call read (RG-217-26, 36, 37).
-fn gather(name: &str, st: &Stored, seen: &Seen, reg: &scope::Registry<'_>) -> Gathered {
-    let mine = mine_of(&seen.all, reg, name, st);
+fn gather(st: &Stored, seen: &Seen, reg: &scope::Registry<'_>) -> Gathered {
+    let mine = mine_of(&seen.all, reg, st);
     let fact = |r: &&Rec| {
         let life = match r.lifecycle() {
             Lifecycle::Reserved => Life::Reserved,
@@ -2036,10 +2031,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         let reg = scope::Registry(projects);
         let Some(r) = all.iter().find(|r| {
-            r.id == who
-                && r.chantier == name
-                && scope::is_of(&reg, &r.repo, (&st.project, &st.repo))
-                && !r.copy.is_empty()
+            r.id == who && scope::works_for(&reg, r, &st.key, &st.repo) && !r.copy.is_empty()
         }) else {
             return none;
         };
@@ -2128,7 +2120,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let reg = scope::Registry(ctx.projects);
         let pr = self.pr_for(ctx, st, true).await;
         let mut out = show_of(name, st, &sheet);
-        let served = served_refusal(name, st, &seen.all, &reg);
+        let served = served_refusal(st, &seen.all, &reg);
         let open = !close_item(&seen.items, &st.decision).is_empty();
         let warn = decision_check(&st.rec, &st.decision, open).id().map(|id| {
             let message = Value::Str(warning_message(id).into());
@@ -2142,7 +2134,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             o.insert("merged_outside".into(), Value::Bool(pr == PrState::Merged));
             o.extend(served.map(|v| ("launch_refused".to_string(), v)));
         }
-        let g = gather(name, st, &seen, &reg);
+        let g = gather(st, &seen, &reg);
         let digest = digest_for(&st.rec, &sheet);
         let facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
         Ok(with_view(out, &view(&facts)))
@@ -2161,7 +2153,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             let stored = stored_from(&row.key, &row.state).ok().flatten();
             let served = stored
                 .as_ref()
-                .and_then(|st| served_refusal(&row.name, st, &seen.all, &reg));
+                .and_then(|st| served_refusal(st, &seen.all, &reg));
             let mut fields = vec![
                 ("chantier", text(&row.name)),
                 ("project", text(&row.project)),
@@ -2193,7 +2185,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     // ponytail: one forge read per live item with a review; a short-lived cache if polling cost shows
                     let within = ctx.clock.now().saturating_sub(start) < LIST_FORGE_BUDGET_MS;
                     let pr = self.pr_for(ctx, st, within).await;
-                    let g = gather(&row.name, st, &seen, &reg);
+                    let g = gather(st, &seen, &reg);
                     let facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
                     view_part = view_fields(&view(&facts));
                     fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));

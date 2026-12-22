@@ -730,6 +730,9 @@ fn a_launch_for_a_repo_in_two_projects_is_refused_project_ambiguous_and_leaves_n
 
 #[test]
 fn a_session_is_of_an_item_by_project_or_by_the_items_repository() {
+    // a session whose copy names no project
+    let f = fx("sc-works-for");
+    f.put_field("session", "s-1", "chantier", "x");
     let reg = Fake(vec![
         ("a", "/ra"),
         ("a", "/ra2"),
@@ -751,7 +754,12 @@ fn a_session_is_of_an_item_by_project_or_by_the_items_repository() {
         ("", "/two", "/none", false),
         ("", "", "/rb", false),
     ] {
-        let got = is_of(&reg, session, (project, item));
+        f.put_field("session", "s-1", "repo", session);
+        let key = match project {
+            "" => "x".to_string(),
+            p => scoped(p, "x"),
+        };
+        let got = works_for(&reg, &rec_of(&f, "s-1"), &key, item);
         assert_eq!(got, want, "{project:?} {item} {session}");
     }
 }
@@ -887,9 +895,17 @@ fn a_go_does_not_follow_a_repository_to_another_project_even_when_the_copy_names
     };
     let own = anvil_agents::gesture::WorkItem::Key(scoped("a", "x"));
     assert_eq!(holds(&f), (own.clone(), true));
-    let w = f.projects[0].repos.pop().unwrap();
-    f.projects[1].repos.push(w);
-    assert_eq!(holds(&f), (own, false), "same work item, other project");
+    // its session keeps the same work item, the go dies: owned by both, by `b` alone, by none
+    f.projects[1].repos.push("/w".into());
+    assert_eq!(holds(&f), (own.clone(), false), "two owners");
+    f.projects[0].repos.pop();
+    assert_eq!(
+        holds(&f),
+        (own.clone(), false),
+        "same work item, other project"
+    );
+    f.projects[1].repos.pop();
+    assert_eq!(holds(&f), (own, false), "no owner");
 }
 
 #[test]
@@ -1148,4 +1164,56 @@ fn the_same_work_item_holds_both_ways() {
     let ra = f.field("session", "s-a", "repo");
     f.put_field("session", "s-b", "repo", &ra);
     assert_eq!(same(&f), [true, true], "the same repository");
+}
+
+#[test]
+fn the_views_of_a_work_item_count_its_own_sessions_after_a_repository_moved() {
+    let f = moved_twins("sc-views");
+    let holds = |p: &str| {
+        let st = run(chantier::load(&view(&f), &scoped(p, "x")))
+            .unwrap()
+            .unwrap();
+        let all = run(session::recs(&view(&f))).unwrap();
+        let of = chantier::mine_of(&all, &Registry(&f.projects), &st);
+        of.iter().map(|r| r.id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        (holds("a"), holds("b")),
+        (vec!["s-a".into()], vec!["s-b".into()])
+    );
+}
+
+#[test]
+fn the_session_list_offers_what_its_own_work_item_allows_after_a_repository_moved() {
+    let f = moved_twins("sc-list");
+    // the item of `a` is ended, `s-a` stopped: no resume of `s-a`, whatever the item of `b` says
+    f.put_field("chantier", &scoped("a", "x"), "end", "abandoned");
+    f.put_field("session", "s-a", "state", "stopped");
+    let why = |by: Option<&str>| {
+        let out = f.run_as(by, "agents.session.list", val(&[], &[])).unwrap();
+        let rows = items(&out, "sessions");
+        let row = rows.iter().find(|r| txt(r, "id") == "s-a").expect("a row");
+        let acts = items(row, "other_actions");
+        let resume = acts.iter().find(|a| txt(a, "action") == "resume");
+        txt(resume.expect("resume"), "reason")
+    };
+    assert_eq!(why(None), "work_item_final");
+    // a session of `b` learns nothing of the work item of `a`
+    assert_eq!(why(Some("s-b")), "no_work_item");
+}
+
+#[test]
+fn the_cap_and_a_lost_launch_look_at_the_work_items_own_sessions() {
+    let f = moved_twins("sc-cap");
+    let rb = f.projects[1].repos[1].clone();
+    let all = run(session::recs(&view(&f))).unwrap();
+    assert_eq!(
+        session::cap_count(&all, &Registry(&f.projects), "x", &rb),
+        1
+    );
+    f.put_field("session", "s-a", "lost", "1");
+    let lost = |f: &Fx| run(f.agents.lost_by_launch(&f.ctx(None), "x", &rb, 1)).unwrap();
+    assert_eq!(lost(&f), None, "s-a is of the other work item");
+    f.put_field("session", "s-b", "lost", "1");
+    assert_eq!(lost(&f), Some("s-b".into()));
 }
