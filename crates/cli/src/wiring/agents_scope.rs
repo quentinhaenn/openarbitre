@@ -120,6 +120,14 @@ pub(super) fn is_of(projects: &impl ProjectOf, repo: &str, project: &str) -> boo
     project.is_empty() || projects.of_repo(repo).as_deref() == Some(project)
 }
 
+/// `project` holds `row`; a legacy record only while that project is the only one.
+pub(super) fn held_by(projects: &impl ProjectOf, row: &Row, project: &str) -> bool {
+    match key::unscope(&row.key).0 {
+        Some(_) => row.project == project,
+        None => projects.names() == [project],
+    }
+}
+
 /// Two repositories belong to the same project (both owned by none counts as the same).
 pub(super) fn same_scope(projects: &impl ProjectOf, a: &str, b: &str) -> bool {
     projects.of_repo(a) == projects.of_repo(b)
@@ -177,18 +185,12 @@ pub(super) async fn find<S: Store>(
     name: &str,
     project: Option<&str>,
 ) -> Result<Found, ActionError> {
-    let only = projects.names();
     let mut hits: Vec<Row> = visible(view, projects, scope, category)
         .await?
         .into_iter()
         .filter(|r| r.name == name)
         .collect();
-    // a legacy record matches a given project only while that project is the only one
-    hits.retain(|r| match (project, key::unscope(&r.key).0) {
-        (None, _) => true,
-        (Some(p), Some(_)) => r.project == p,
-        (Some(p), None) => only.len() == 1 && only[0] == p,
-    });
+    hits.retain(|r| project.is_none_or(|p| held_by(projects, r, p)));
     Ok(match hits.len() {
         0 => Found::None,
         1 => {

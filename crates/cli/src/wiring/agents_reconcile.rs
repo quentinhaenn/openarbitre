@@ -293,6 +293,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         guards: &mut Vec<lease::Taken>,
     ) -> Result<Gathered, ActionError> {
         let only = input_text(input, "chantier").unwrap_or_default();
+        let project = input_text(input, "project").unwrap_or_default();
         let reg = scope::Registry(ctx.projects);
         let who = scope::caller_project(ctx).await?;
         let now = ctx.clock.now();
@@ -322,6 +323,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             if !only.is_empty() && row.name != only {
                 continue;
             }
+            if !project.is_empty() && !scope::held_by(&reg, &row, project) {
+                continue;
+            }
             let Some(st) = load(&ctx.store, &row.key).await? else {
                 continue;
             };
@@ -332,7 +336,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
             let any_lost = mine.iter().any(|r| r.lifecycle() == Lifecycle::Lost);
             let story = story_of(&row.name).map(|(id, _)| id);
-            let owed = owed(&st.rec, &holders);
+            // a launch goes to the repository's project: none when that is no longer the given one
+            let moved = !project.is_empty()
+                && scope::ProjectOf::of_repo(&reg, &st.repo).is_some_and(|p| p != project);
+            let owed = owed(&st.rec, &holders).filter(|_| !moved);
             let launch = owed.and(owed_launch(&st.rec, &row.name, story.as_deref()));
             let open = !close_item(&stored_items, &st.decision).is_empty();
             items.push(ItemFacts {
@@ -355,7 +362,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         items.sort_by(|a, b| a.key.cmp(&b.key));
         let mut sessions = Vec::new();
-        for r in all.iter().filter(|r| only.is_empty() || r.chantier == only) {
+        let asked = |r: &&Rec| {
+            (only.is_empty() || r.chantier == only) && scope::is_of(&reg, &r.repo, project)
+        };
+        for r in all.iter().filter(asked) {
             let lifecycle = r.lifecycle();
             if lifecycle == Lifecycle::Released {
                 continue;
