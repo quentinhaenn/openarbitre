@@ -13,7 +13,7 @@ import { go, href, useRoute } from '../route.ts'
 import { useCalendar, usePrLists, useProjects, useRead, useStore } from '../store.tsx'
 import { needsEntries, ofProject } from '../progress.ts'
 import { Badge, Button, Card, CardHead, ConfirmButton, Empty, Loading } from '../ui.tsx'
-import { ProjectProgress, useStories } from './Story.tsx'
+import { ProjectProgress, StoriesNotRead, useStories } from './Story.tsx'
 import { PlanRow, Pinned, Row } from './Requests.tsx'
 import { RulesCard } from './Laws.tsx'
 import { OrchestratorLine, useOrchestrators } from './Orchestrator.tsx'
@@ -193,7 +193,8 @@ export function Project() {
           </div>
           <SetupPanel project={name} />
           <Repositories project={name} repos={row.repos} />
-          {stories ? <ProjectProgress stories={stories} /> : <Loading />}
+          <StoriesNotRead repos={repos} waiting={!stories} />
+          {stories && <ProjectProgress stories={stories} />}
           <Card className="overflow-hidden" id="settings">
             <CardHead title="Project settings" sub="Declared on this device." />
             <div className="space-y-1 border-t border-line px-4 py-3 text-sm">
