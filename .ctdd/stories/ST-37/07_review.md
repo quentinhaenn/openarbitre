@@ -55,3 +55,11 @@ Pilot's amendment (2026-12-22): an unresolved gesture is run by the authenticate
 Accepted, written in `docs/contract/ST-37.md`: one damaged project record reads as a removed project (fails closed); a caller Anvil did not start declares who it is; a gesture deposited before the change gets a new id when deposited again.
 
 Ponytail, on the first change then on the sealing one: `Order` and `Origin` replace argument lists; `Who`, `Party` and `Ticket.chantier` are gone. `grant` writes the stale marker in two places (a new go, a repeated one): left, merging them would hide which check ran.
+
+Independent delta review of the amendment (Opus, by reading, `b11878bc..80c882fd`), 2026-12-22: **go**, nothing blocking. Its three points are fixed after it, and were not reviewed again:
+
+- a go whose work item became unresolved was refused at step 3 without being cleared; the attempt now writes the stale marker and clears the go whoever asks, as signed (`a_go_whose_work_item_is_lost_is_cleared_whoever_asks`);
+- the pilot's run of a never-resolved gesture had no end-to-end test (`a_gesture_whose_work_item_cannot_be_resolved_is_refused_never_matched_by_name`);
+- a comment over 100 columns.
+
+Wrong cases tried on them: the clearing removed, the pilot refused on an unresolved gesture; 4 tests fail, those two among them.
