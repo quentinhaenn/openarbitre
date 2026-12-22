@@ -820,6 +820,43 @@ fn verify_writes_record_before_refusal() {
     assert_eq!(get(v, "stale"), &Value::Bool(false));
 }
 
+// RG-209-7: the model word is the one computed for the domain, in the refusal's record and in `status`.
+#[test]
+fn the_model_word_of_a_verdict_is_the_domains_own() {
+    let f = fx("model-word");
+    let d = committed_rt("model-word", GOOD);
+    let run = f.verify(&d).expect("passes");
+    let out = f.status(&d);
+    for row in [&items(get(&run, "rows"))[0], first_verdict(&out)] {
+        let m = get(get(row, "words"), "model_checked");
+        assert_eq!(
+            (text(get(m, "state")), text(get(m, "reason"))),
+            ("not_explored", "no_state_rules")
+        );
+    }
+}
+
+// RG-209-5, RG-209-7: a rule under its minimum only because an example was not read names that example once stored.
+#[test]
+fn a_stored_verdict_keeps_the_examples_never_read() {
+    let f = fx("unread");
+    let one = GOOD.replace(
+        "examples(\"REF-01\")",
+        "examples(\"REF-01\").into_iter().take(1)",
+    );
+    let d = committed_rt("unread", &one);
+    let e = f.verify(&d).expect_err("an unread example blocks");
+    assert!(
+        e.message().contains("REF-01 VACUOUS example 1 never read"),
+        "{}",
+        e.message()
+    );
+    let out = f.status(&d);
+    let x = get(get(first_verdict(&out), "words"), "rule_exercised");
+    assert_eq!(text(get(x, "state")), "below_minimum");
+    assert_eq!(get(x, "examples_unread"), &Value::List(vec![Value::Int(1)]));
+}
+
 #[test]
 fn verify_output_has_rows_and_revisions_add_only() {
     let f = fx("rows");
