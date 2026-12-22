@@ -229,6 +229,22 @@ pub(crate) fn pilot_rev<S: Store>(ctx: &Context<'_, S>, name: &str, args: Value)
     Value::Object(o)
 }
 
+/// `out`, once it holds what `name` declares: a real caller gets `output_mismatch` otherwise.
+pub(crate) fn as_declared(
+    agents: &Agents<SimRepo>,
+    name: &str,
+    out: Result<Value, ActionError>,
+) -> Result<Value, ActionError> {
+    if let Ok(v) = &out {
+        let all = Module::<anvil_sqlite::SqliteStore>::actions(agents);
+        let action = all.iter().find(|a| a.name == name).expect("declared");
+        if let Err(why) = anvil_core::conforms(&action.output, v) {
+            panic!("{name}: output_mismatch: {why}");
+        }
+    }
+    out
+}
+
 impl Fx {
     pub fn ctx(&self, caller: Option<&str>) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
@@ -263,7 +279,7 @@ impl Fx {
         let args = self.with_rev(caller, name, args);
         let ctx = self.ctx(caller);
         let run: LocalBoxFuture<'_, _> = self.agents.execute(name, args, &ctx);
-        block_on(run).expect("ready")
+        as_declared(&self.agents, name, block_on(run).expect("ready"))
     }
 
     fn with_rev(&self, caller: Option<&str>, name: &str, args: Value) -> Value {
@@ -805,6 +821,9 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         documented.iter().position(|k| *k == "chantier").unwrap(),
         "change",
     );
+    // served only while a refusal of the current attempt is stored
+    documented.push("launch_refused");
+    documented.sort_unstable();
     assert_eq!(doc, documented);
 }
 
@@ -1645,6 +1664,8 @@ fn a_repeated_sheet_validate_is_already_one_entry_one_launch() {
                 ("current", Value::Str(txt(&again, "current"))),
                 ("rev", Value::Int(rev + 1)),
                 ("already", Value::Bool(true)),
+                ("push", Value::Str(String::new())),
+                ("sent_to", Value::Str(String::new())),
             ]),
             "case {i}"
         );

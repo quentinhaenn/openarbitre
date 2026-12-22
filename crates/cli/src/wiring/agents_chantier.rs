@@ -1207,7 +1207,7 @@ fn with_view(mut out: Output, v: &View) -> Output {
     out
 }
 
-/// The four optional output properties `blocking`, `last_transition`, `actions`,
+/// The optional output properties `launch_refused`, `blocking`, `last_transition`, `actions`,
 /// `other_actions` of `show` and of each `list` row.
 fn view_props() -> Vec<Property> {
     let blocking = vec![
@@ -1244,6 +1244,7 @@ fn view_props() -> Vec<Property> {
         prop("at", "Its time, ms.", true, int()),
     ];
     vec![
+        refusal_prop(),
         prop(
             "blocking",
             "What the work item waits for, absent when nothing.",
@@ -1269,6 +1270,32 @@ fn view_props() -> Vec<Property> {
             list(verb_row_schema()),
         ),
     ]
+}
+
+/// The optional `launch_refused` object of `show` and of each `list` row (ST-217, rows of PR B).
+fn refusal_prop() -> Property {
+    let fields = vec![
+        word("id", "Id of the refusal.", true),
+        word("class", "transient or terminal.", true),
+        word("message", "Its message.", true),
+        prop("at", "When it was refused, ms.", true, int()),
+        prop("attempt", "Attempt it was refused for.", true, int()),
+        prop("tries", "Refusals in a row.", true, int()),
+        prop(
+            "not_before",
+            "When the machine tries again, ms; absent when it does not.",
+            false,
+            int(),
+        ),
+        word("cause", "Why a prerequisite blocks it, if any.", false),
+        word("after", "Dependency it waits for, if any.", false),
+    ];
+    prop(
+        "launch_refused",
+        "The machine's last refused launch of the current attempt, absent when none.",
+        false,
+        rows(fields),
+    )
 }
 
 /// The `VerbRow` object schema of `actions` and `other_actions`.
@@ -2597,6 +2624,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             matches!(&out, Value::Object(o) if o.get("already") == Some(&Value::Bool(true)));
         if !replay {
             self.launch_next(ctx, name, &repo, &next, &mut out).await;
+        } else if let Value::Object(o) = &mut out {
+            // a replay queues no note
+            o.extend(["push", "sent_to"].map(|k| (k.to_string(), Value::Str(String::new()))));
         }
         Ok(out)
     }
