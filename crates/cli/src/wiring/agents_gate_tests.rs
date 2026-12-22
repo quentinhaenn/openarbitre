@@ -383,11 +383,35 @@ fn a_replayed_skeleton_submit_writes_nothing_more() {
     assert_eq!(handover_writes(&f), before);
 }
 
-// CTDD: RG-197-26
+// CTDD: RG-197-26: a cited rule with no tagged test gives an empty lock, the bounds still hold
+#[test]
+fn a_cited_rule_with_no_tagged_test_still_bounds_the_code_submit() {
+    let f = fx_builtin("gate-untagged");
+    f.sheet_repo(STD_X);
+    f.write_copy(".ctdd/stories/ST-9/01_story.md", SKELETON_SHEET);
+    f.write_copy(
+        "crates/a/tests/t.rs",
+        "#[test]\nfn t() {\n    assert_eq!(1, 1);\n}\n",
+    );
+    let base = f.commit_copy("skeleton");
+    f.at_phase("code", &[("sheet", COMMIT), ("skeleton", &base)]);
+    f.copy_session("s-4", "codeur", "code", &base);
+    f.task("T-1", "done");
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.write_copy("crates/a/tests/t.rs", "#[test]\nfn t() {}\n");
+    f.commit_copy("code");
+    let why = f.submit_as("s-4").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let want = "file_outside crates/a/tests/t.rs:0";
+    assert!(why.message().contains(want), "{}", why.message());
+}
+
+// CTDD: RG-197-26: nothing is sealed, so a malformed spec at the base does not matter
 #[test]
 fn a_story_that_cites_no_rule_keeps_the_glue_files_free() {
     let f = fx_builtin("gate-empty-lock");
     f.sheet_repo(STD_X);
+    f.write_copy("laws/pricing.spec", "not a spec\n");
     f.write_copy(
         ".ctdd/stories/ST-9/01_story.md",
         &LAW_SHEET.replace("- Rules: REF-01\n", "- Rules:\n"),
