@@ -1584,10 +1584,28 @@ impl Fx {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
-}
 
-fn state_json(status: &str) -> String {
-    format!(r#"{{"tasks": {{"T-1": {{"status": "{status}"}}}}}}"#)
+    /// A `story_task` record (RG-197-1) of `story` in `project`.
+    fn task_of(&self, project: &str, story: &str, id: &str, status: &str) {
+        let key = anvil_agents::key::scoped(project, &format!("{story}.{id}"));
+        for (k, v) in [
+            ("project", project),
+            ("story", story),
+            ("task", id),
+            ("status", status),
+            ("note", "n"),
+            ("at", "1"),
+            ("started", "1"),
+            ("order", "1"),
+        ] {
+            self.put_field("story_task", &key, k, v);
+        }
+    }
+
+    /// Task `id` of `st-9` in project `p`.
+    fn task(&self, id: &str, status: &str) {
+        self.task_of("p", "st-9", id, status);
+    }
 }
 
 #[test]
@@ -1880,17 +1898,14 @@ fn code_is_refused_for_an_unplanned_file_and_for_a_task_not_done() {
     let f = fx_builtin("pre-code");
     f.validated(STD_X, "light");
     f.code_session();
-    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("todo"));
+    f.task("T-1", "todo");
     f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
     f.write_copy("crates/z/other.rs", "fn z() {}\n");
     f.commit_copy("code");
     let why = f.submit_as("s-2").unwrap_err();
     assert_eq!(why.id(), "precheck_failed");
     let m = why.message();
-    assert!(
-        m.contains("tasks_not_done .ctdd/stories/ST-9/state.json#T-1:0"),
-        "{m}"
-    );
+    assert!(m.contains("tasks_not_done story_task:T-1:0"), "{m}");
     assert!(m.contains("file_not_planned crates/z/other.rs:0"), "{m}");
     assert_eq!(f.get("st-9").phases[1].state, P::InProgress);
 }
@@ -1900,7 +1915,7 @@ fn code_with_tasks_done_and_named_files_passes_and_an_ignore_is_found_at_its_lin
     let f = fx_builtin("pre-code-ok");
     f.validated(STD_X, "light");
     f.code_session();
-    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("done"));
+    f.task("T-1", "done");
     f.write_copy("crates/a/src/x.rs", "fn x() {}\n\n#[ignore]\nfn t() {}\n");
     f.commit_copy("code");
     let why = f.submit_as("s-2").unwrap_err();
@@ -1921,7 +1936,7 @@ fn a_full_file_in_a_cycle_the_pilot_lightened_warns_and_the_warning_is_shown() {
     // the file has no zone on the base (Full): the proposal is Full, the pilot lightens it
     f.validated("Std = [\"crates/other/**\"]\n", "light");
     f.code_session();
-    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("done"));
+    f.task("T-1", "done");
     f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
     f.commit_copy("code");
     let out = f.submit_as("s-2").unwrap();
@@ -1947,7 +1962,7 @@ fn a_legacy_work_item_is_never_light_at_code_submit() {
     assert_eq!(rec.phases[rec.current().unwrap()].name, "code");
     f.put("st-9", &rec);
     f.code_session();
-    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("done"));
+    f.task("T-1", "done");
     f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
     f.commit_copy("code");
     let out = f.submit_as("s-2").unwrap();
@@ -2025,7 +2040,7 @@ fn extend_cap_goes_with_resume_or_back_only_and_never_with_a_session() {
 // ---- ST-163: the skeleton lock and the code-submit check (red until the coder) ----
 
 mod lock {
-    use super::super::{code_violations, lock_from_json, seal_skeleton, store_lock};
+    use super::super::{code_violations, lock_json, seal_at, seal_skeleton};
     use super::{git, rev};
     use anvil_codegraph::{extract_rust, rust::items::sha256_hex};
     use anvil_ctdd::lock::{Kind, Lock, Ran, RunResult, Sealed, Violation};
@@ -2074,12 +2089,11 @@ mod lock {
         vec!["REF-01".into()]
     }
 
-    fn skeleton_files() -> [(&'static str, &'static str); 4] {
+    fn skeleton_files() -> [(&'static str, &'static str); 3] {
         [
             ("laws/pricing.law", LAW),
             ("laws/pricing.spec", SPEC),
             (TEST_FILE, TEST_SRC),
-            (".ctdd/stories/ST-9/state.json", STATE),
         ]
     }
 
@@ -2135,9 +2149,9 @@ mod lock {
         assert_eq!(got.files, files);
     }
 
+    // CTDD: RG-197-1, RG-197-11
     #[test]
-    fn lock_round_trips_through_json() {
-        let d = repo("round", &[(".ctdd/stories/ST-9/state.json", STATE)]);
+    fn lock_json_has_the_story_lock_shape() {
         let lock = Lock {
             tests: vec![Sealed {
                 symbol: SYMBOL.into(),
@@ -2145,13 +2159,57 @@ mod lock {
             }],
             files: vec![("laws/pricing.law".into(), "h2".into())],
         };
-        let path = d.join(".ctdd/stories/ST-9/state.json");
-        store_lock(&d, "ST-9", &lock).unwrap();
-        let once = std::fs::read_to_string(&path).unwrap();
-        store_lock(&d, "ST-9", &lock).unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), once);
-        assert_eq!(lock_from_json(&once), Some(lock));
-        assert!(once.contains("\"T-1\""), "{once}");
+        let got: serde_json::Value = serde_json::from_str(&lock_json(&lock)).unwrap();
+        let want = serde_json::json!({
+            "tests": [{"symbol": SYMBOL, "body_hash": "h1"}],
+            "files": [["laws/pricing.law", "h2"]],
+        });
+        assert_eq!(got, want);
+    }
+
+    // CTDD: RG-197-26
+    #[test]
+    fn seal_at_gives_the_same_lock_for_a_base_whatever_came_after_it() {
+        let tagged = "// CTDD: RG-9-2\n#[test]\nfn t1() {\n    assert_eq!(1, 1);\n}\n";
+        let d = repo("seal-at", &[(TEST_FILE, tagged)]);
+        let base = rev(&d);
+        let cited = ["RG-9-2".to_string()];
+        let want = Lock {
+            tests: vec![Sealed {
+                symbol: "crates/a/tests/t.rs#t1".into(),
+                body_hash: body_hash(tagged, "t1"),
+            }],
+            files: vec![],
+        };
+        assert_eq!(seal_at(&d, &base, &cited), Ok(want.clone()));
+        let edited = tagged.replace("1, 1", "2, 2");
+        commit(&d, &[(TEST_FILE, &edited)], "edit");
+        assert_eq!(seal_at(&d, &base, &cited), Ok(want.clone()));
+        assert_eq!(
+            seal_at(&d, &base, &["RG-9-1".to_string()]).map(|l| l.tests),
+            Ok(vec![])
+        );
+    }
+
+    // CTDD: RG-197-26: fail closed
+    #[test]
+    fn seal_at_refuses_a_tree_or_a_blob_it_cannot_read() {
+        let d = repo("seal-unread", &[(TEST_FILE, TEST_SRC)]);
+        let base = rev(&d);
+        let absent = "f".repeat(40);
+        assert!(seal_at(&d, &absent, &cited()).is_err(), "no such commit");
+        let out = std::process::Command::new("git")
+            .current_dir(&d)
+            .args(["rev-parse", &format!("{base}:{TEST_FILE}")])
+            .output()
+            .unwrap();
+        let oid = String::from_utf8(out.stdout).unwrap().trim().to_string();
+        let object = d.join(".git/objects").join(&oid[..2]).join(&oid[2..]);
+        std::fs::remove_file(object).unwrap();
+        assert!(
+            seal_at(&d, &base, &cited()).is_err(),
+            "a listed blob is gone"
+        );
     }
 
     fn law_repo(tag: &str) -> (PathBuf, String) {
@@ -2382,19 +2440,29 @@ impl Fx {
     }
 
     /// `st-9` at `code` on a real repository (zones `zones`): the validated sheet commit and, in
-    /// a full cycle, the validated skeleton commit (with a sealed lock when `lock`).
+    /// a full cycle, the validated skeleton commit (with a test a cited rule tags when `lock`).
     fn coded(&self, zones: &str, full: bool, lock: bool, files: &[(&str, &str)]) -> String {
         self.sheet_repo(zones);
         let sheet = self.commit_root(
             &[&[(".ctdd/stories/ST-9/01_story.md", SHEET)][..], files].concat(),
             "sheet",
         );
-        let state = if lock {
-            r#"{"skeleton_lock":{"tests":[{"symbol":"t::a","body_hash":"h"}],"files":[["crates/a/src/x.rs","h"]]}}"#
-        } else {
-            "{}"
+        // CTDD: RG-197-26: the lock is what the skeleton tree seals; a `state.json` lock counts for nothing
+        let sealed = [(
+            "crates/a/tests/t.rs",
+            "// CTDD: RG-9-1\n#[test]\nfn t1() {}\n",
+        )];
+        let stale = [
+            ("crates/a/tests/t.rs", "#[test]\nfn t1() {}\n"),
+            (
+                ".ctdd/stories/ST-9/state.json",
+                r#"{"skeleton_lock":{"tests":[{"symbol":"t::a","body_hash":"h"}],"files":[["crates/a/src/x.rs","h"]]}}"#,
+            ),
+        ];
+        let skeleton = match lock {
+            true => self.commit_root(&sealed, "skeleton"),
+            false => self.commit_root(&stale, "skeleton"),
         };
-        let skeleton = self.commit_root(&[(".ctdd/stories/ST-9/state.json", state)], "skeleton");
         let mut rec = self.get("st-9");
         if !full {
             rec.phases
@@ -2964,8 +3032,7 @@ const PACK_SHEET: &str =
 const PACK_NO_FILES: &str = "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Reuse: y\n";
 const PACK_DOC_ONLY: &str =
     "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Files: docs/n.md\n- Reuse: y\n";
-const PACK_TEST: &str = "#[test]\nfn t1() { assert_eq!(1, 1); }\n";
-const PACK_STATE: &str = r#"{"skeleton_lock":{"tests":[{"symbol":"crates/a/tests/t.rs#t1","body_hash":"h"}],"files":[]}}"#;
+const PACK_TEST: &str = "// CTDD: RG-9-1\n#[test]\nfn t1() { assert_eq!(1, 1); }\n";
 const PACK_SPEC: &str = include_str!("../../../ctdd/tests/laws/pricing.spec");
 const PACK_INV: &str = "\\spec pricing \\rigor Full \\law_hash c95f9174d675cd5ce7e31db8fd6a754e65142080c665a34880f0a695e5d4410c
 \\rule INV-01 \\hash 6c3550574c7376d1641243e89862f5fcb71a4656e69a08dc392509ba93df8a7c
@@ -3044,7 +3111,6 @@ impl Fx {
         self.packed(
             PACK_SHEET,
             &[
-                (".ctdd/stories/ST-9/state.json", PACK_STATE),
                 ("laws/pricing.spec", PACK_SPEC),
                 ("crates/a/tests/t.rs", PACK_TEST),
             ],
@@ -3151,7 +3217,7 @@ fn a_memory_statement_is_clipped_to_300_characters() {
 #[test]
 fn a_launch_without_sources_is_byte_identical_to_before() {
     let f = fx_builtin("pack-none");
-    let base = f.packed(PACK_NO_FILES, &[(".ctdd/stories/ST-9/state.json", "{}")]);
+    let base = f.packed(PACK_NO_FILES, &[("docs/skeleton.md", "x\n")]);
     f.launch_codeur_machine(&base).unwrap();
     assert_eq!(f.sent_prompt(), Some(with_memory_line(MSG)));
 }
@@ -3159,7 +3225,7 @@ fn a_launch_without_sources_is_byte_identical_to_before() {
 #[test]
 fn an_empty_memory_store_leaves_the_prompt_bare() {
     let f = fx_builtin("pack-empty-memory");
-    let base = f.packed(PACK_DOC_ONLY, &[(".ctdd/stories/ST-9/state.json", "{}")]);
+    let base = f.packed(PACK_DOC_ONLY, &[("docs/skeleton.md", "x\n")]);
     f.launch_codeur_machine(&base).unwrap();
     assert_eq!(f.sent_prompt(), Some(with_memory_line(MSG)));
 }
@@ -3228,6 +3294,9 @@ fn a_reviewer_launch_has_no_pack() {
         ))
     );
 }
+
+#[path = "agents_gate_tests.rs"]
+mod gate_tests;
 
 #[cfg(test)]
 #[path = "agents_recovery_refusal_tests.rs"]

@@ -9,7 +9,7 @@ use anvil_agents::sheet::Sheet;
 use anvil_codegraph::{EXTRACTOR_VERSION, Kind, Project, index_tree};
 use anvil_core::{
     ActionDescriptor, ActionError, Context, LocalBoxFuture, Module, ModuleStore, Output, Problem,
-    Schema, Store, StoreError, Value,
+    Schema, Status, Store, StoreError, Value,
 };
 use anvil_ctdd::check::{Exploration, Severity, explore};
 use anvil_ctdd::sort::Sorts;
@@ -22,6 +22,9 @@ use anvil_diff::repo;
 
 use super::code::crates;
 use super::foundation::{action, list, object, prop, string, text};
+use crate::modules::agents::store_path;
+use crate::modules::foundation::memory::same_dir;
+use crate::store::{block_on, map_store, open_existing};
 
 pub struct Law;
 
@@ -386,23 +389,54 @@ fn store_verdicts(db: &Path, root: &Path, all: &[Verdict]) {
     );
 }
 
-/// Stories whose `skeleton_lock` holds a file of `domain`.
-fn locked_by(root: &Path, domain: &str) -> Vec<String> {
+/// `(story, locked files)` of the `story_lock` records of the project owning `root` (ST-197 RG-197-11).
+/// No store or no project: none, and nothing is created.
+fn story_locks(root: &Path) -> Result<Vec<(String, Vec<String>)>, ActionError> {
+    let Some(db) = open_existing(&store_path()?)? else {
+        return Ok(Vec::new());
+    };
+    // A linked worktree is not registered, its repository is.
+    let main = anvil_diff::checkout::main_tree(root)
+        .map_err(|e| anvil_diff::report::repository_unreadable(&e))?;
+    let root = main.display().to_string();
+    let projects = block_on(anvil_memory::ops::projects(&db))?.map_err(map_store)?;
+    let Some(project) = projects
+        .into_iter()
+        .find(|p| p.repos.iter().any(|r| same_dir(r, &root)))
+    else {
+        return Ok(Vec::new());
+    };
+    let records = block_on(db.records("agents", "story_lock"))?.map_err(map_store)?;
+    let mut out = Vec::new();
+    for (id, st) in records {
+        let ours =
+            st.status == Status::Present && st.text("project").is_some_and(|p| p == project.name);
+        if !ours {
+            continue;
+        }
+        let story = st.text("story").map(|s| s.to_string());
+        let files = st.text("lock").and_then(|l| {
+            let v: serde_json::Value = serde_json::from_str(&l).ok()?;
+            let files = v["files"].as_array()?.iter();
+            files.map(|f| f[0].as_str().map(str::to_string)).collect()
+        });
+        let (Some(story), Some(files)) = (story, files) else {
+            let why = format!("story_lock {}: unreadable", id.id);
+            return Err(ActionError::tool_error("storage_corrupted", why));
+        };
+        out.push((story, files));
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// Stories of `locks` holding a file of `domain`.
+fn locked_by(locks: &[(String, Vec<String>)], domain: &str) -> Vec<String> {
     let held = [format!("laws/{domain}.law"), spec_path(domain)];
-    let mut dirs: Vec<_> = std::fs::read_dir(root.join(".ctdd/stories"))
-        .map(|rd| rd.flatten().map(|e| e.path()).collect())
-        .unwrap_or_default();
-    dirs.sort();
-    dirs.iter()
-        .filter_map(|d| {
-            let state: serde_json::Value =
-                serde_json::from_str(&std::fs::read_to_string(d.join("state.json")).ok()?).ok()?;
-            state["skeleton_lock"]["files"]
-                .as_array()?
-                .iter()
-                .any(|f| f[0].as_str().is_some_and(|p| held.iter().any(|h| h == p)))
-                .then(|| d.file_name()?.to_str().map(str::to_string))?
-        })
+    locks
+        .iter()
+        .filter(|(_, files)| files.iter().any(|f| held.contains(f)))
+        .map(|(story, _)| story.clone())
         .collect()
 }
 
@@ -430,6 +464,7 @@ fn status(cwd: &Path, db: &Path) -> Result<Value, ActionError> {
         let _one = VERDICTS.lock().unwrap_or_else(|e| e.into_inner());
         read_verdicts(db).remove(&root.display().to_string())
     };
+    let locks = story_locks(&root)?;
     let mut domains = Vec::new();
     for p in names.iter().filter(|p| is_law_path(p)) {
         let domain = p
@@ -482,7 +517,7 @@ fn status(cwd: &Path, db: &Path) -> Result<Value, ActionError> {
                 )
             })
             .unwrap_or_default();
-        let by = locked_by(&root, domain);
+        let by = locked_by(&locks, domain);
         domains.push(object([
             ("domain", Value::Str(domain.to_string())),
             ("law", Value::Str(read(p))),

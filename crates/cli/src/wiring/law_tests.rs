@@ -252,7 +252,14 @@ fn text(v: &Value) -> &str {
 }
 
 /// `law.status` of `d`, called from a directory that is no repository.
+/// `status` on a store that does not exist: the pilot's store is never read.
 fn status(d: &Path) -> Value {
+    // nextest: one process per test
+    unsafe { std::env::set_var("ANVIL_STORE", d.join(".git/no-store.db")) };
+    status_of(d)
+}
+
+fn status_of(d: &Path) -> Value {
     run(
         "law.status",
         &repo_input(d),
@@ -332,9 +339,102 @@ fn status_types_a_symbol_that_resolves_to_nothing_as_resolve() {
     );
 }
 
+/// A store with project `p` over `d` and `q` over `other`; `status_of` reads it (`ANVIL_STORE`).
+fn lock_store(d: &Path, other: &Path) -> anvil_sqlite::SqliteStore {
+    let path = d.join(".git/anvil-test.db");
+    let store = crate::store::open(&path).expect("store");
+    for (name, repo) in [("p", d), ("q", other)] {
+        let repos = Value::List(vec![Value::Str(repo.display().to_string())]);
+        let input = obj(&[
+            ("name", Value::Str(name.into())),
+            ("environment", Value::Str("employer".into())),
+            ("repos", repos),
+        ]);
+        let modules = crate::modules::all();
+        let who = anvil_core::Principal::Pilot;
+        crate::dispatch::Dispatcher {
+            modules: &modules,
+            store: &store,
+            clock: &crate::clock::SystemClock,
+            author: who.author(),
+        }
+        .call(&who, "anvil.memory.project.set", input)
+        .expect("project");
+    }
+    // nextest: one process per test
+    unsafe { std::env::set_var("ANVIL_STORE", &path) };
+    store
+}
+
+/// Plants the `story_lock` record of `story` in `project`, holding `file` (RG-197-1).
+fn plant_lock(store: &anvil_sqlite::SqliteStore, project: &str, story: &str, file: &str) {
+    let clock = anvil_core::SimClock::new(1);
+    let view = anvil_core::ModuleStore::new(store, "agents", anvil_core::Author::UiUser, &clock);
+    let key = anvil_agents::key::scoped(project, story);
+    let lock = format!(r#"{{"tests":[],"files":[["{file}","abc"]]}}"#);
+    let changes: Vec<_> = [("project", project), ("story", story), ("lock", &lock)]
+        .iter()
+        .map(|(k, v)| {
+            let change = anvil_core::Change::field(k, v.as_bytes());
+            ("story_lock".to_string(), key.clone(), change)
+        })
+        .collect();
+    crate::store::block_on(view.apply(&changes))
+        .unwrap()
+        .unwrap();
+}
+
+// CTDD: RG-197-11, RG-197-26
 #[test]
-fn status_names_the_stories_whose_skeleton_lock_holds_the_domain() {
+fn status_names_the_stories_of_the_project_whose_story_lock_holds_the_domain() {
     let d = repo("status-lock", LAW);
+    let other = repo("status-lock-other", LAW);
+    let store = lock_store(&d, &other);
+    plant_lock(&store, "p", "st-4", "laws/pricing.spec");
+    plant_lock(&store, "p", "st-1", "laws/pricing.law");
+    plant_lock(&store, "p", "st-3", "laws/other.law");
+    plant_lock(&store, "q", "st-2", "laws/pricing.law");
+    let out = status_of(&d);
+    let dom = only_domain(&out);
+    assert_eq!(text(get(dom, "skeleton_lock")), "locked");
+    assert_eq!(
+        items(get(dom, "locked_by")),
+        [Value::Str("st-1".into()), Value::Str("st-4".into())]
+    );
+}
+
+// CTDD: RG-197-11
+#[test]
+fn status_from_a_linked_worktree_sees_the_locks_of_its_repository() {
+    let d = repo("status-lock-linked", LAW);
+    let other = repo("status-lock-linked-other", LAW);
+    let store = lock_store(&d, &other);
+    plant_lock(&store, "p", "st-1", "laws/pricing.law");
+    let copy = std::env::temp_dir().join(format!("anvil-law-linked-copy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&copy);
+    let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    let to = copy.to_str().unwrap();
+    for args in [
+        &["commit", "-qm", "base"][..],
+        &["worktree", "add", "-q", "--detach", to],
+    ] {
+        let git = Command::new("git")
+            .current_dir(&d)
+            .args(who)
+            .args(args)
+            .status();
+        assert!(git.unwrap().success(), "{args:?}");
+    }
+    let out = status_of(&copy);
+    let dom = only_domain(&out);
+    assert_eq!(text(get(dom, "skeleton_lock")), "locked");
+    assert_eq!(items(get(dom, "locked_by")), [Value::Str("st-1".into())]);
+}
+
+// CTDD: RG-197-11
+#[test]
+fn a_state_json_lock_locks_nothing() {
+    let d = repo("status-lock-file", LAW);
     let story = d.join(".ctdd/stories/ST-1");
     std::fs::create_dir_all(&story).unwrap();
     std::fs::write(
@@ -344,8 +444,17 @@ fn status_names_the_stories_whose_skeleton_lock_holds_the_domain() {
     .unwrap();
     let out = status(&d);
     let dom = only_domain(&out);
-    assert_eq!(text(get(dom, "skeleton_lock")), "locked");
-    assert_eq!(items(get(dom, "locked_by")), [Value::Str("ST-1".into())]);
+    assert_eq!(text(get(dom, "skeleton_lock")), "free");
+    assert_eq!(items(get(dom, "locked_by")), []);
+}
+
+// CTDD: RG-197-26
+#[test]
+fn status_without_a_store_locks_nothing_and_creates_none() {
+    let d = repo("status-no-store", LAW);
+    let out = status(&d);
+    assert_eq!(text(get(only_domain(&out), "skeleton_lock")), "free");
+    assert!(!d.join(".git/no-store.db").exists());
 }
 
 #[test]
