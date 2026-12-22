@@ -163,3 +163,67 @@ test('no analyzer has run (inline report): zero decisions say nothing was run, t
   assert.equal(m.unaddressed.length, 0)
   assert.equal(m.unexplained[0].path, 'src/share.rs')
 })
+
+// ST-207 W2-E: model text and declared sources (02b_wave2.md E1 to E3, 02c_wave2b.md "Display")
+
+const hostile = 'safe\u202Etxt\u200B ![x](http://h/?q=1)'
+const shown = 'safe[U+202E]txt[U+200B] ![x](http://h/?q=1)'
+
+test('only an analyzer raises the contradiction alert, never a claim of the model', () => {
+  const r = report('ex1-enriched-complete')
+  const d = r.decisions!.find((x) => x.id === 'd-subsets')!
+  const real = d.evidence.find((e) => e.role === 'contradicts')!
+  real.support = [{ kind: 'observed', scope: 'analyzer rules' }]
+  d.evidence.unshift({ ...real, claim: 'the model says it breaks', support: [{ kind: 'resolved', scope: 'excerpt' }, { kind: 'inferred', scope: 'model' }] })
+  assert.equal(buildModel(r, f476).alert!.evidence.claim, real.claim)
+  d.evidence = d.evidence.filter((e) => e !== real)
+  assert.equal(buildModel(r, f476).alert, null)
+})
+
+test('a statement carries the whole quote of its source, unless it is the quote', () => {
+  const r = report('ex1-enriched-complete')
+  const d = r.decisions!.find((x) => x.id === 'd-subsets')!
+  const source = { type: 'git_blob', id: 's.md', revision: 'a'.repeat(40), quote: 'Only admins may share.\nGuests never do.' }
+  d.before = { text: 'Only admins may share.', basis: 'inferred', source }
+  d.after = { text: 'Only admins may share. Guests never do.', basis: 'declared', source }
+  const v = buildModel(r, f476).decisions!.find((x) => x.id === 'd-subsets')!
+  assert.deepEqual(v.before!.quote, { text: 'Only admins may share.\nGuests never do.', from: 's.md' })
+  assert.equal(v.after!.quote, undefined)
+  assert.equal(v.risks[0].quote, undefined)
+})
+
+test('characters that hide or reorder text are shown, markdown stays literal', () => {
+  const r = report('ex1-enriched-complete')
+  const d = r.decisions!.find((x) => x.id === 'd-subsets')!
+  const source = { type: 'git_blob', id: 's.md', revision: 'a'.repeat(40), quote: hostile }
+  d.after = { text: hostile, basis: 'inferred' }
+  d.before = { text: 'x', basis: 'inferred', source }
+  d.questions = [hostile]
+  d.evidence[0].claim = hostile
+  const v = buildModel(r, f476).decisions!.find((x) => x.id === 'd-subsets')!
+  assert.equal(v.headline, shown)
+  assert.equal(v.after!.text, shown)
+  assert.equal(v.before!.quote!.text, shown)
+  assert.equal(v.questions[0].text, shown)
+  assert.ok(v.evidence.some((e) => e.claim === shown))
+})
+
+test('declared passages are readable without a model, by role, with their source', () => {
+  const r = report('ex2-deterministic-complete')
+  const sha = 'b'.repeat(40)
+  r.limits.push({ code: 'pr_body_unavailable', text: 'the pull request body is not stored locally' })
+  r.declared = [
+    { id: 's-commit-1', role: 'unsorted', source: 'commit', ref: { type: 'git_commit', id: sha, revision: sha }, text: hostile },
+    { id: 's-doc-9', role: 'target', source: 'cycle_doc', ref: { type: 'git_blob', id: 'a/01_story.md', revision: sha }, section: 'After', path: 'a/01_story.md', range: { start: 9, end: 10 }, text: 'Only admins may share.' },
+    { id: 's-doc-5', role: 'prior', source: 'cycle_doc', ref: { type: 'git_blob', id: 'a/01_story.md', revision: sha }, section: 'Before', path: 'a/01_story.md', range: { start: 5, end: 5 }, text: 'Everyone may share.' },
+  ]
+  const m = buildModel(r, f476)
+  assert.deepEqual(m.declared, [
+    { role: 'prior', title: 'State before', items: [{ id: 's-doc-5', text: 'Everyone may share.', from: 'a/01_story.md l.5 · Before' }] },
+    { role: 'target', title: 'Target', items: [{ id: 's-doc-9', text: 'Only admins may share.', from: 'a/01_story.md l.9–10 · After' }] },
+    { role: 'unsorted', title: 'No stated role', items: [{ id: 's-commit-1', text: shown, from: 'commit bbbbbbbbbbbb' }] },
+  ])
+  assert.equal(m.bodyUnread, true)
+  const none = buildModel(report('ex2-deterministic-complete'), f476)
+  assert.deepEqual([none.declared, none.bodyUnread], [[], false])
+})
