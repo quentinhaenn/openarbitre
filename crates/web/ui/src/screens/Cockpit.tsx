@@ -1,7 +1,7 @@
 // Cockpit: the Needs you queue on the left, PR counts, today's capacity and the next slots on the right (ST-168).
 import { HelpCircle, Inbox, ListChecks, Minus, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { list, post, read, Unreachable, type Obj, type Result } from '../api.ts'
+import { list, post, sent, read, Unreachable, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { capacityText } from '../agenda.ts'
 import { capacitySetInput, needsQueue, nextSlots, oneAsk, slotsEmpty, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
@@ -36,12 +36,7 @@ function Capacity({ env, date }: { env: string; date: string }) {
   const cap = r?.ok ? toCapacity(r.data) : null
   const step = async (dir: -1 | 1) => {
     if (!cap) return
-    try {
-      const x: Result = await post('plan.capacity.set', { ...capacitySetInput(date, cap.minutes, dir), environment: env })
-      s.setSay(outcomeLine(x))
-    } catch {
-      s.setSay({ ok: false, text: 'The server cannot be reached.' })
-    }
+    s.setSay(outcomeLine(await sent(post('plan.capacity.set', { ...capacitySetInput(date, cap.minutes, dir), environment: env }))))
     s.reload()
   }
   return (

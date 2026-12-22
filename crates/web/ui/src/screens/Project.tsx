@@ -1,7 +1,7 @@
 // Project home (frame 01b): the orchestrator line and chat, the sessions and the requests of one project, as the server groups them.
 import { FolderGit2 } from 'lucide-react'
 import { useState } from 'react'
-import { list, post } from '../api.ts'
+import { list, post, sent } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { projectHead, projectWaiting } from '../counters.ts'
 import { hm, toDay, toSession } from '../model.ts'
@@ -37,20 +37,21 @@ function RemoveProject({ name }: { name: string }) {
 function AddTask({ project }: { project: string }) {
   const s = useStore()
   const [title, setTitle] = useState('')
+  const [busy, setBusy] = useState(false)
   const real = s.can(['plan.add', PROJECT_ADD]).real
   const add = async () => {
-    try {
-      s.setSay(outcomeLine(await post('plan.add', addInput(title, '', project))))
-    } catch {
-      s.setSay({ ok: false, text: 'The server cannot be reached.' })
-    }
-    setTitle('')
+    if (busy) return
+    setBusy(true)
+    const r = await sent(post('plan.add', addInput(title, '', project)))
+    s.setSay(outcomeLine(r))
+    if (r.ok) setTitle('')
+    setBusy(false)
     s.reload()
   }
   return (
     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (title.trim()) void add() }}>
       <input aria-label="New task" placeholder="Add a task" value={title} disabled={!real} title={real ? undefined : 'This server cannot file a task under a project yet.'} onChange={(e) => setTitle(e.target.value)} className="h-8 flex-1 rounded-md border border-line-strong px-2.5 text-[13px] disabled:opacity-50" />
-      <Button type="submit" size="sm" disabled={!title.trim() || !real}>Add</Button>
+      <Button type="submit" size="sm" disabled={!title.trim() || !real || busy}>Add</Button>
     </form>
   )
 }
@@ -66,7 +67,7 @@ function Repositories({ project, repos }: { project: string; repos: string[] }) 
     let first = true
     for (const c of replayCalls(project, repo)) {
       const res = await (first ? ((first = false), s.runInWindow(c.action, c.input, `Open the Touch ID window to set up ${repo.repo} again.`)) : s.run(c.action, c.input))
-      if (res === null) return s.setSay({ ok: false, text: 'Nothing was sent: the window closed or another action is running.' })
+      if (res === null) return // the store says why
       if (!res.ok) return s.setSay(outcomeLine(res))
     }
     s.setSay({ ok: true, text: `Setup started on ${repo.repo}.` })
