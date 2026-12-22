@@ -154,26 +154,32 @@ The page alone can already separate changed from unchanged story passages: the r
 | X-4 `allow_cycle_docs` | when allowed, only the passages with `changed: true` go to the model as declared sources. It sends less than today on the six old passages of #618, and adds the changed specification passages, whose changed lines are already sent as diff. Off stays off |
 | W-3 `context_revision` | same formula, another value: the list it hashes changes |
 
-### Draft of the rows, NOT SIGNED
+### Contract rows
 
-To sign after the pilot's answer, in `docs/contract/ST-207.md`.
+**W-1, X-4 and W-3 are signed by the pilot (2026-12-22), as drafted below**; they move to `docs/contract/ST-207.md` with delivery 4. The description row waits for his signature.
 
 - **W-1, relevance (delivery 4).** "`Report.declared` items gain `changed?: bool`, on `cycle_doc` only: `true` when a new-side changed line of the comparison falls in `range`, else `false`. For each `.ctdd/stories/<id>/` holding a changed path, the items are the passages with a role of `01_story.md`, as before, and the changed passages of `01_story.md` and `02_specs.md` under any heading. Absent on a report stored before."
-- **X-4.** "When `allow_cycle_docs` is on, only `cycle_doc` items with `changed: true` are sent as declared sources; the others stay in the report and are listed as withheld, reason `not_changed`. Off, none is sent. Changed lines of cycle documents are part of the diff and are sent either way, as before."
+- **X-4.** "When `allow_cycle_docs` is on, only `cycle_doc` items with `changed: true` are sent as declared sources; the others stay in the report and are listed as withheld, reason `not_changed`. Off, none is sent. Changed lines of cycle documents are part of the diff and are sent either way, as before." The pilot asks for this sentence on the page, beside the switch and where a run is started: "The changed lines are still sent in the diff, whatever this switch says."
 - **W-3.** "Formula unchanged. `sources` covers the wider list and `changed`, so `context_revision` differs from that of a report stored before."
-- **Description, main draft (delivery 3).** "`prs.list` rows gain `body?: string`, the description of the pull request on GitHub, whole, stored with the row; absent when it is empty or was not read. It is for display only: it is not an item of `Report.declared`, no run sends it to a model, and it is not part of what a verdict was given on. **`prs.list` leaves `body` out when the caller is an agent (`Principal::Agent`) or an untrusted client**, on every surface. `pr_body_unavailable` stays in the report."
+- **Description, main draft (delivery 3).** "New read action `prs.description {environment, locator}` -> `{locator, body}`: the description of the pull request on GitHub, whole, `body` empty when there is none. **`pilot_only`**: it answers in the open Touch ID window of the interface, and is neither offered nor answered to an agent, over MCP with or without a session, on the command line, or to an untrusted client. It is read from GitHub at each call and Anvil does not store it. It is for display only: not an item of `Report.declared`, not sent to a model by a run, not part of what a verdict was given on. `prs.list` does not change, and `pr_body_unavailable` stays in the report."
 
-Why the sentence on agents: `prs.list` is on the cards of the orchestrator, "my agent" and reviewer roles (`crates/agents/src/card.rs`) and is offered over MCP. Without it, every agent that lists pull requests would read the descriptions and send them to its model, and text written by anyone on GitHub would reach an agent as if Anvil said it. This is a default, not a barrier: an agent that can run `gh` can still read a description.
+Why a separate action and not `body?` in `prs.list`: `prs.list` is on the cards of the orchestrator, "my agent" and reviewer roles and is offered over MCP. Leaving `body` out for agents is not enough: the page without a window and a shell that lost `ANVIL_SESSION` are the same caller (`Principal::LocalCli`), so an agent that drops its name would receive it (confirmed by auth-architecture, ST-243, from the code). With `pilot_only` the check that exists does the work, and no new test on the caller is written.
 
-There is no `prs.get` action today, so the row names `prs.list` only. Its cost: the page reads the whole list, so the descriptions of all listed pull requests travel with it on the Mac. To measure in delivery 3; if it weighs, one read action for one description replaces it.
+What it costs: the description shows once the Touch ID window is open. Until then the page shows the title, a link to GitHub and "Open the window to read the description here". The verdicts ask for the same window.
+
+What the row promises is what Anvil gives, no more: an agent that can run `gh` can read the description on GitHub.
+
+Tests of delivery 3: over MCP without a session, over MCP with one, and on the command line, the action is refused and MCP does not list it; the page without a window is refused; the page with a window receives it; after a call, the store does not hold the text.
+
+- **Description, lighter alternative.** "`prs.list` rows gain `body?: string`, given to `Principal::Pilot` and `Principal::LocalCli`, never to `Principal::Agent` or an untrusted client. An agent that drops its name, or imitates the page, receives it." No Touch ID, but it does not hold what the pilot asked, and the text stays in the store.
 
 On the page, the description is the author's words and untrusted text: plain text, no link made, no image loaded, no HTML or Markdown rendered, invisible and reordering characters spelled out as elsewhere. It shows its first lines, then "Show all" with its length. Nothing in it can look like a statement of Anvil: it stands under "The author's description, not checked against the code".
 
 What this form loses: the report still says the description was not read; no decision can cite it as its reason; a model does not know it.
 
-- **Description, wider alternative.** "The same `body?`, and the report reads it as `declared` items, `source: pr_body`, role by heading as for any passage; `pr_body_unavailable` stays only when it is not stored." It gives what the main draft loses, at two prices, both from rules already signed: it goes to a model when the pilot starts a run, and editing it on GitHub, even for a typo, makes given verdicts stale (rule D1 of ST-207).
+- **Description, wider alternative.** "The description is stored with the row of `prs.list`, and the report reads it as `declared` items, `source: pr_body`, role by heading as for any passage; `pr_body_unavailable` stays only when it is not stored." It gives what the main draft loses, at two prices, both from rules already signed: it goes to a model when the pilot starts a run, and editing it on GitHub, even for a typo, makes given verdicts stale (rule D1 of ST-207).
 
-The main draft can be widened later without changing `body?`.
+The main draft can be widened later: the action would not change.
 
 ## Alternatives
 
@@ -192,12 +198,14 @@ The main draft can be widened later without changing `body?`.
 |---|---|---|---|
 | 1 | The long sections folded, counted, built when opened; old story passages apart from changed ones; the banner tells the truth; the phone bar is visible. Same page otherwise: 6.5 screens instead of 161 at 1440 px (measured on a throwaway build, not committed) | S | Light |
 | 2 | The summary, the risks, the ranking, one decision at a time, Back | M | Light |
-| 3 | The purpose: Anvil stores the description of the pull request and shows it, for display only | S | Full: contract row |
+| 3 | The purpose: the description of the pull request, for display only, in the Touch ID window | S | Full: contract row |
 | 4 | The relevance rule in the engine: changed story and specification passages, and what a model receives | S | Full: contract rows |
 
 1 and 2 change only the interface. 3 and 4 do not wait for 2, nor for each other.
 
 ## Decisions for the pilot
+
+Answered on 2026-12-22: (1) yes, "short summary, one decision at a time, complementary context folded", with the mock-up to be seen before the final validation of the experience: delivery 2 waits for it; (2) signed: "the changed passages come first, the historical assumptions stay reachable"; (3) yes, display only, sent neither to the model nor to the agents: the row above is to sign.
 
 1. Three levels with alternative A: recommended.
 2. The relevance rule (changed here, extended to the specifications, the rest folded and counted), and its three contract rows: recommended.
