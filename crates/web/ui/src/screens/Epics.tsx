@@ -33,7 +33,7 @@ function EpicCard({ e }: { e: Epic }) {
         sub={<><span className="tabular-nums">{e.done} of {e.total}</span> stories done</>}
         right={
           ask ? (
-            <div className="flex items-center gap-2 text-[13px]">
+            <div className="flex items-center gap-2 text-sm">
               <span>Drop {e.name}? Work items and story files stay.</span>
               <Button size="sm" disabled={!open} onClick={() => void drop()}>Drop</Button>
               <Button size="sm" onClick={() => setAsk(false)}>Cancel</Button>
@@ -59,8 +59,8 @@ export function EpicsView({ epics, projects }: { epics: ReturnType<typeof toEpic
           {g.epics.map((e) => <EpicCard key={e.name} e={e} />)}
         </div>
       ))}
-      {epics.reason && <p role="status" className="text-xs text-attention">Some progress is missing: {epics.reason}.</p>}
-      {epics.unreadable.length > 0 && <p role="status" className="text-xs text-attention">{epics.unreadable.length} epic(s) cannot be read: {epics.unreadable.map((u) => u.record).join(', ')}.</p>}
+      {epics.reason && <p role="status" className="text-sm text-attention">Some progress is missing: {epics.reason}.</p>}
+      {epics.unreadable.length > 0 && <p role="status" className="text-sm text-attention">{epics.unreadable.length} epic(s) cannot be read: {epics.unreadable.map((u) => u.record).join(', ')}.</p>}
     </section>
   )
 }
