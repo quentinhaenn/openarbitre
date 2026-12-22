@@ -25,7 +25,7 @@ export function NeedEntry({ need, critical, project, item, link, children }: { n
     <article data-nature={need.nature} className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-72">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-soft">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
             <Badge className={tone}><Icon className="size-3.5" aria-hidden />{NATURE_WORDS[need.nature]}</Badge>
             {critical && <Badge className="bg-error text-on-status">Critical</Badge>}
             <span className="min-w-0 break-words">
@@ -33,10 +33,10 @@ export function NeedEntry({ need, critical, project, item, link, children }: { n
               {item && <> · {item.href ? <a className="inline-flex min-h-11 items-center underline md:min-h-0" href={item.href}>{item.text}</a> : item.text}</>}
             </span>
           </p>
-          <h3 className="mt-1.5 line-clamp-4 text-[15px] font-medium break-words text-ink">{need.question}</h3>
-          {need.fact && <p className="mt-0.5 line-clamp-3 text-[13px] break-words text-soft">{need.fact}</p>}
+          <h3 className="mt-1.5 line-clamp-4 text-base font-medium break-words text-ink">{need.question}</h3>
+          {need.fact && <p className="mt-0.5 line-clamp-3 text-sm break-words text-soft">{need.fact}</p>}
           {(need.act || need.wait) && (
-            <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 text-[13px]">
+            <dl className="mt-1 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 text-sm">
               {need.act && <><dt className="text-soft">If you act</dt><dd>{need.act}</dd></>}
               {need.wait && <><dt className="text-soft">If you wait</dt><dd>{need.wait}</dd></>}
             </dl>

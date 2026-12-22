@@ -96,3 +96,29 @@ Red tests first (commit "test"), then the fix; the red tests failed for the stat
 - **B-3 fixed.** The catalogue forbids an object list and an optional list in an input, so `cites` is a required list of strings, one JSON line per citation (`cite_line`/`cite_from_line`, `cites_in` and the object parser removed), declared on `decide` and `reopen`, and returned in the `show` history rows. Test: `cites_go_through_the_catalogue_input_check_and_show_returns_them` goes through `dispatch::prepare`. Contract change for T-9: input and row form of `cites`.
 - **B-4 fixed (by removal).** INV-04 was a tautology and REF-04 could not fire: both deleted. The compiler cannot state REF-04 over `released` (`submitter` is ambiguous with `Chantier::submitter`) and INV-A1/A2/A5 need the session record and history as law entities. `laws/cycle.law` keeps TR-04, now with `InProgress -> AllValidated` (submit of a last session phase, amend to nothing); its header names what lands with S-A5 PR 1 (INV-A1, A2, A4, A5). The law-sync test maps the new move. `anvil law compile --check` is clean.
 - Minor done: M-6 (descriptor text), M-8 (stale comment), `cites_in` ponytail cut. Left: M-1 (refusing a missing `digest` breaks ~85 test sites: T-9 contract row or follow-up), M-2, M-3, M-4, M-5 (T-9), M-7, M-9 and the other ponytail cuts (`Entry.actor`, `last_submitted`, `moved_out`, `rev_input`).
+
+# Phase 8 review of PR 2a (validated change, pure core), 2026-12-22
+
+Independent Opus reviewer (skill `reviewer`, then `ponytail-review`), read-only, on `bf4c432f`. **Verdict: approve with changes.** It read the specs, plan and ST-199 contract, ran the code against real git 2.56.1 (800 `CANON` diffs, no collision between two different trees), and linked a scratch program against the crate to reproduce F1 and F3.
+
+| Id | Severity | Finding | Answer |
+|---|---|---|---|
+| F1 | high, reproduced | `validated_change` took the latest submission even when the pilot had not accepted it: reject, then `amend []`, and the gate passed the rejected change | fixed: a `submitted` entry counts only while its phase is in the cycle and validated; RG-208-36 corrected; test on three variants |
+| F2 | medium, reasoned | with no locator on the work item, the gate ignored the PR facts it was given | fixed: facts given are compared; RG-208-40 corrected; the test that pinned the old answer is rewritten |
+| F3 | low, reproduced | `rebind` stored an empty hash or merge base, which made the record undecodable | fixed: `patch_unreadable` |
+| F4 | low, reasoned | the carried anchors may belong to another validated change if the record moves between the read and the gate | duty written on `PrChange`; PR 2b re-checks `rev` under the lock |
+| F5 | low, reasoned | `rebind` compares only the head with what the pilot saw; retargeting the PR changes the patch under the same head | open, PR 2b |
+| F6 | process | `LineMap::anchors()` needs the pilot's signature before this PR merges | signed 2026-12-22, with a condition on numeric bounds, met (`docs/contract/ST-208.md`) |
+| F7 | trivial | stale comment on `Entry.head`; `line_map.rs` not named in `zones.toml` | fixed |
+| P1 | ponytail | an assertion repeated through the inner function | removed |
+| P2 | ponytail | `NOT_REQUIRED_YET` is a named empty list | kept: it marks where S-A5 PR 2 plugs in, as planned |
+
+Not covered by the review: clippy, formatting, mutation testing, `make graph`, F-ATLAS fixtures, other git versions, hostile configuration, a rebase as a separate operation, and the fixes themselves (written after it). About 8 % of clean merges of `main` in its deliberately ambiguous repositories were refused as `patch`; `rebind` is the way out.
+
+For PR 2b: the same empty-value refusal where `Submission.change` is written; `rebound` in the declared history kinds of `agents.chantier.show`; `Ok(None)` is "no PR", never a permission to merge; F4 and F5; whether a rebind clears the alert.
+
+## Wrong cases tried
+
+Eleven breakages caught by `crates/agents/tests/change.rs`: binary `index` line dropped, unreadable read as unchanged, anchor counts ignored, anchor path ignored, `rebound` entry ignored, non-UTF-8 path accepted, check refusals dropped, `end_with` inverted, rebind on another head, rebind of an unchanged patch, anchor end off by one. A twelfth had no effect because the code was dead; that code was deleted.
+
+After the review fixes, seven more, all caught: an unaccepted submission counts, a phase dropped from the cycle counts, a PR without a locator unchecked, `rebind` storing an empty merge base or an empty hash, an invalid range kept, a range end rounded.

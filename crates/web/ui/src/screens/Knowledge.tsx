@@ -46,7 +46,7 @@ function AddNode({ declared, mode }: { declared: string[]; mode: KgScope }) {
   }
   return (
     <details className="rounded-xl border border-edge shadow-card bg-surface px-4 py-2.5">
-      <summary className="cursor-pointer text-[13px] font-medium">Add a node</summary>
+      <summary className="cursor-pointer text-sm font-medium">Add a node</summary>
       <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); void add() }}>
         <div className="flex flex-wrap items-center gap-3">
           <select aria-label="Class" value={f.cls} onChange={(e) => set({ cls: e.target.value })} className={FIELD}>
@@ -92,8 +92,8 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
   const r = useRead('anvil.kg.read', readInput(id, hops))
   const lin = useRead('anvil.kg.lineage', { id })
   const ins = r?.ok ? inspect(r.data) : null
-  if (!r) return <Card className="col-span-7 px-8 py-7"><p className="text-[13px] text-soft">Reading…</p></Card>
-  if (!r.ok || !ins) return <Card className="col-span-7 px-8 py-7"><p className="text-[13px] text-error">{r.ok ? 'This node cannot be read.' : sentence(r.id, r.message)}</p></Card>
+  if (!r) return <Card className="col-span-7 px-8 py-7"><p className="text-sm text-soft">Reading…</p></Card>
+  if (!r.ok || !ins) return <Card className="col-span-7 px-8 py-7"><p className="text-sm text-error">{r.ok ? 'This node cannot be read.' : sentence(r.id, r.message)}</p></Card>
   const near = neighbours(r.data)
   const lineage = lin?.ok ? lineageOf(lin.data) : []
   const link = linkInput(id, rel, other)
@@ -106,8 +106,8 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
         <Badge className={ins.freshness === 'fresh' ? 'bg-success/10 text-success' : 'bg-attention/10 text-attention'}>{ins.freshness}</Badge>
         {ins.node.name && <Badge>{ins.node.name}</Badge>}
       </div>
-      <p className="mt-3 max-w-prose text-[15px] leading-relaxed text-ink">{ins.node.statement}</p>
-      <dl className="mt-4 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px]">
+      <p className="mt-3 max-w-prose text-base leading-relaxed text-ink">{ins.node.statement}</p>
+      <dl className="mt-4 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-soft">Written by</dt>
         <dd>{ins.provenance}</dd>
         <dt className="text-soft">Scope</dt>
@@ -119,9 +119,9 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
         {ins.node.withdrawn ? <Button size="sm" onClick={() => trace('restore')}>Restore</Button> : <Button size="sm" v="danger" onClick={() => trace('withdraw')}>Withdraw</Button>}
       </div>
 
-      <h2 className="mt-5 text-[11px] font-medium tracking-wider text-soft uppercase">Where it comes from</h2>
-      {lineage.length === 0 ? <p className="mt-1 text-[13px] text-soft">No ancestor, question or motive.</p> : (
-        <ul className="mt-1 space-y-0.5 text-[13px]">
+      <h2 className="mt-5 text-xs font-medium tracking-wider text-soft uppercase">Where it comes from</h2>
+      {lineage.length === 0 ? <p className="mt-1 text-sm text-soft">No ancestor, question or motive.</p> : (
+        <ul className="mt-1 space-y-0.5 text-sm">
           {lineage.map((l) => (
             <li key={l.node.id}><button className="cursor-pointer text-left text-action hover:underline" onClick={() => onOpen(l.node.id)}>{l.node.statement}</button> <span className="text-xs text-soft">({l.reason}, {clsText(l.node.cls)})</span></li>
           ))}
@@ -129,7 +129,7 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
       )}
 
       <div className="mt-5 flex items-center gap-3">
-        <h2 className="text-[11px] font-medium tracking-wider text-soft uppercase">Neighbours</h2>
+        <h2 className="text-xs font-medium tracking-wider text-soft uppercase">Neighbours</h2>
         <label className="flex items-center gap-1.5 text-xs text-soft">
           Hops
           <select aria-label="Hops" value={hops} onChange={(e) => setHops(Number(e.target.value))} className="h-7 rounded-md border border-line-strong bg-surface px-1.5 text-xs">
@@ -137,8 +137,8 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
           </select>
         </label>
       </div>
-      {near.length === 0 ? <p className="mt-1 text-[13px] text-soft">No neighbour within {hops} hop{hops > 1 ? 's' : ''}.</p> : (
-        <ul className="mt-1 space-y-0.5 text-[13px]">
+      {near.length === 0 ? <p className="mt-1 text-sm text-soft">No neighbour within {hops} hop{hops > 1 ? 's' : ''}.</p> : (
+        <ul className="mt-1 space-y-0.5 text-sm">
           {near.map((n) => (
             <li key={n.node.id}><button className="cursor-pointer text-left text-action hover:underline" onClick={() => onOpen(n.node.id)}>{n.node.statement}</button> <span className="text-xs text-soft">({clsText(n.node.cls)}, hop {n.hop})</span></li>
           ))}
@@ -189,8 +189,8 @@ function QuestionsCard({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <Card>
       <CardHead title="Questions for you" sub="Decisions agents are waiting on. Answering writes a Decision." />
-      {!need.real && (need.moduleOff ? <ModuleOff module={need.moduleOff} className="px-4 py-3" /> : <Unoffered what="Questions are not available" action={QLIST} className="px-4 py-3 text-[13px] text-soft" />)}
-      {need.real && r && !r.ok && <p className="px-4 py-3 text-[13px] text-error">{sentence(r.id, r.message)}</p>}
+      {!need.real && (need.moduleOff ? <ModuleOff module={need.moduleOff} className="px-4 py-3" /> : <Unoffered what="Questions are not available" action={QLIST} className="px-4 py-3 text-sm text-soft" />)}
+      {need.real && r && !r.ok && <p className="px-4 py-3 text-sm text-error">{sentence(r.id, r.message)}</p>}
       {need.real && r?.ok && qs.length === 0 && <Empty icon={HelpCircle} title="No open question" sub="Nothing to decide." />}
       <ul>
         {qs.map((q) => {
@@ -201,10 +201,10 @@ function QuestionsCard({ onOpen }: { onOpen: (id: string) => void }) {
                 <button className="min-w-0 flex-1 cursor-pointer truncate text-left font-medium hover:underline" onClick={() => onOpen(q.id)}>{q.statement}</button>
                 <Button size="sm" onClick={() => void look(q.id)}>Show</Button>
               </div>
-              {shown?.id === q.id && !shown.r.ok && <p className="text-[13px] text-error">{sentence(shown.r.id, shown.r.message)}</p>}
+              {shown?.id === q.id && !shown.r.ok && <p className="text-sm text-error">{sentence(shown.r.id, shown.r.message)}</p>}
               {sh && <p className="text-xs text-soft">Raises {sh.raises.length ? ids(sh.raises) : 'nothing'} · Answered by {sh.answers.length ? ids(sh.answers) : 'nobody yet'}</p>}
               <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void answer(q.id) }}>
-                <input aria-label={`Decision for ${q.id}`} value={typed[q.id] ?? ''} onChange={(e) => setTyped({ ...typed, [q.id]: e.target.value })} placeholder="Your decision" className="h-8 flex-1 rounded-md border border-line-strong bg-surface px-2.5 text-[13px]" />
+                <input aria-label={`Decision for ${q.id}`} value={typed[q.id] ?? ''} onChange={(e) => setTyped({ ...typed, [q.id]: e.target.value })} placeholder="Your decision" className="h-8 flex-1 rounded-md border border-line-strong bg-surface px-2.5 text-sm" />
                 <Button size="sm" type="submit" disabled={!!wait || !answerInput(q.id, typed[q.id] ?? '')} title={wait ?? undefined}>Answer</Button>
               </form>
             </li>
@@ -304,7 +304,7 @@ export function Knowledge() {
               </button>
             ))}
           </div>
-          {failed && !failed.ok && <p className="text-[13px] text-error">{sentence(failed.id, failed.message)}</p>}
+          {failed && !failed.ok && <p className="text-sm text-error">{sentence(failed.id, failed.message)}</p>}
           <div className="grid grid-cols-12 gap-6">
             <Card className="col-span-5 self-start py-1">
               {shown.map((n) => (

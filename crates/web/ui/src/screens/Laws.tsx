@@ -35,7 +35,7 @@ export function RulesCard({ repo }: { repo: string }) {
       <h2 className="font-medium">Rules and verdicts</h2>
       {domains.map((d) => (
         <div key={d.domain} className="space-y-1">
-          <p className="text-[13px] font-medium">{shown(d.domain)} <span className="font-normal text-soft">{lockLine(d)}</span></p>
+          <p className="text-sm font-medium">{shown(d.domain)} <span className="font-normal text-soft">{lockLine(d)}</span></p>
           <Verdicts rows={d.verdicts} />
         </div>
       ))}
@@ -71,11 +71,11 @@ function Actions({ repo }: { repo: string }) {
         <button type="button" className="btn" disabled onClick={verify}>Verify</button>
       </p>
       <p className="t-fine">{WAITING}</p>
-      {said.length > 0 && <ul role="status" className="t-fine">{said.map((l, i) => <li key={i}>{shown(l)}</li>)}</ul>}
-      {v.s === 'running' && <p role="status" className="t-fine">Verify running in the background</p>}
+      {said.length > 0 && <ul role="status" className="t-meta">{said.map((l, i) => <li key={i}>{shown(l)}</li>)}</ul>}
+      {v.s === 'running' && <p role="status" className="t-meta">Verify running in the background</p>}
       {(v.s === 'done' || v.s === 'failed') && (
         <div role="status">
-          <ul>{v.lines.map((l, i) => <li key={i} className="t-fine">{shown(l)}</li>)}</ul>
+          <ul>{v.lines.map((l, i) => <li key={i} className="t-meta">{shown(l)}</li>)}</ul>
           <button type="button" className="btn quiet" onClick={() => dispatch({ t: 'reset' })}>Clear</button>
         </div>
       )}

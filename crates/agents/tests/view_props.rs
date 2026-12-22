@@ -347,7 +347,7 @@ const KIND_TO_ROWS: [(Kind, &[&str]); 8] = [
     (Kind::Abandon, &["abandon"]),
 ];
 const NOT_OFFERED: [Kind; 2] = [Kind::Submit, Kind::Launch];
-/// `PilotEvent::Rebind` is absent (S-A1 PR 2): `rebind` is never listed yet (RG-217-34).
+/// The `rebind` action is not wired yet (ST-208 T-17b): never listed (RG-217-34).
 const NOT_YET: [Kind; 1] = [Kind::Rebind];
 
 #[test]
