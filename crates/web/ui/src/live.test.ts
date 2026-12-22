@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blockRequests, excerptInput, excerptRef, excerptTarget, locatorOfSel, outcomeOf, refusalWords, reportInput, selOf, toWindow } from './live.ts'
+import { blockRequests, excerptInput, excerptRef, excerptTarget, live, loadReport, locatorOfSel, outcomeOf, refusalWords, reportInput, selOf, toWindow } from './live.ts'
 import { comparison } from './reviewFixtures.test-util.ts'
 
 const H = 'a'.repeat(40)
@@ -84,4 +84,64 @@ test('a renamed and modified file: old side reads old_path at the base, new side
   assert.deepEqual(excerptTarget('new', 'src/new.rs', c), { ref: H, path: 'src/new.rs' })
   assert.deepEqual(excerptTarget('old', 'src/same.rs', c), { ref: B, path: 'src/same.rs' })
   assert.equal(excerptTarget('old', 'src/new.rs', undefined), null)
+})
+
+/** A `fetch` that answers only when told to, and rejects when its request is aborted, as a browser does. */
+function heldFetch() {
+  const real = globalThis.fetch
+  const open: { pr: string; answer: (report: object) => void; aborted: boolean }[] = []
+  globalThis.fetch = ((_url: string, init: RequestInit) => new Promise((resolve, reject) => {
+    const call = { pr: JSON.parse(String(init.body)).pr as string, aborted: false, answer: (report: object) => resolve(new Response(JSON.stringify({ ok: true, data: { report } }))) }
+    init.signal?.addEventListener('abort', () => { call.aborted = true; reject(new DOMException('aborted', 'AbortError')) })
+    open.push(call)
+  })) as typeof fetch
+  return { open, restore: () => void (globalThis.fetch = real) }
+}
+
+test('five quick selections keep one report in flight, the last one', { timeout: 2000 }, async () => {
+  const f = heldFetch()
+  try {
+    const all = [1, 2, 3, 4, 5].map((n) => loadReport(`acme/quick#${n}`, H))
+    assert.deepEqual(f.open.map((c) => [c.pr, c.aborted]), [1, 2, 3, 4, 5].map((n) => [`acme/quick#${n}`, n < 5]))
+    f.open[4].answer({ status: 'complete' })
+    await Promise.all(all)
+    assert.equal(live.get('acme/quick#5')?.kind, 'ok')
+    for (const n of [1, 2, 3, 4]) assert.equal(live.get(`acme/quick#${n}`), undefined, `#${n} is not read, neither loading nor down`)
+  } finally {
+    f.restore()
+  }
+})
+
+test('an abandoned report is read again when selected; an answered one stays while another loads', { timeout: 2000 }, async () => {
+  const f = heldFetch()
+  try {
+    const a = loadReport('acme/back#1', H)
+    const b = loadReport('acme/back#2', H)
+    f.open[1].answer({ status: 'complete' })
+    await Promise.all([a, b])
+    const again = loadReport('acme/back#1', H)
+    assert.equal(f.open.length, 3)
+    assert.equal(live.get('acme/back#2')?.kind, 'ok')
+    f.open[2].answer({ status: 'complete' })
+    await again
+    assert.equal(live.get('acme/back#1')?.kind, 'ok')
+  } finally {
+    f.restore()
+  }
+})
+
+test('the same selection twice sends one request, and loading says since when', { timeout: 2000 }, async () => {
+  const f = heldFetch()
+  try {
+    const before = Date.now()
+    const a = loadReport('acme/twice#1', H)
+    await loadReport('acme/twice#1', H)
+    assert.equal(f.open.length, 1)
+    const s = live.get('acme/twice#1')
+    assert.ok(s?.kind === 'loading' && s.since >= before && s.since <= Date.now())
+    f.open[0].answer({ status: 'complete' })
+    await a
+  } finally {
+    f.restore()
+  }
 })

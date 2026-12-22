@@ -3,6 +3,7 @@
 
 pub mod agent;
 pub mod changes;
+pub mod compute;
 pub mod expose;
 pub mod gate;
 pub mod lock;

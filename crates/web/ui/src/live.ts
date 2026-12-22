@@ -63,7 +63,7 @@ export function blockRequests(c: Pick<Comparison, 'blocks'>, cap: number): { sid
 
 // ---- loaders (explicit user action only) ----
 export type LiveState =
-  | { kind: 'loading' }
+  | { kind: 'loading'; since: number }
   | { kind: 'down' }
   | { kind: 'refused'; id: string; text: string }
   | { kind: 'ok'; fx: Fixture; head: string }

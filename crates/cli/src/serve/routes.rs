@@ -74,6 +74,7 @@ impl Ctx {
 const FORGE_TIMEOUT_MS: u64 = 5_000;
 
 /// The parts of a request the rules read.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Req {
     pub method: String,
     /// Path and query as sent.
@@ -87,11 +88,13 @@ pub struct Req {
 }
 
 /// A refusal to log: rule id and the offending value.
+#[derive(Clone)]
 pub struct Refusal {
     pub rule: &'static str,
     pub value: String,
 }
 
+#[derive(Clone)]
 pub struct Reply {
     pub status: u16,
     pub headers: Vec<(String, String)>,
