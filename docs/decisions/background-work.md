@@ -51,13 +51,13 @@ In `AGENTS.md`, D, in front of a whole suite or a cold build:
 
 It opens the file, waits for its turn, then **becomes** the command, which keeps the lock. So the lock lasts as long as the suite, whatever happens to the session that started it.
 
-The pilot approved the direction on 2026-12-22 and asked for two checks: how it behaves when a session dies, and that a targeted test blocks nobody without reason. Tried with stand-ins, no cargo, under zsh and bash:
+The pilot approved the direction on 2026-12-22 and asked for two checks: how it behaves when a session dies, and that a targeted test blocks nobody without reason. Tried with stand-ins under zsh and bash, then by the reviewer on a tiny crate with `cargo test` and `cargo nextest`:
 
 | Case | Suite | Lock | Next caller |
 |---|---|---|---|
 | The session's shell is killed (KILL, TERM or HUP) | goes on | held by the suite | waits for its real end |
-| Its whole group is killed, or its terminal is closed | stops | freed | starts at once |
-| The suite is killed, a program it started lives on | stopped | held by that program | waits for it; `lsof` names it |
+| Its whole group is killed, or its terminal is closed | stops; under nextest, KILL leaves the running tests alive until they end | freed, or held by those tests | starts at once, or after them |
+| The suite is killed, a program it started lives on | stopped | held by that program, unless Node or Python started it: then the lock is free and it runs on unseen | waits for it; `lsof` names it |
 | The suite ends and leaves a child behind | ended | held by the child | waits for it; `lsof` names it |
 | **A targeted test runs beside it**, without the lock | starts at once | not concerned | not concerned |
 | Five callers wait | | | served in order of arrival |
@@ -67,7 +67,10 @@ The pilot approved the direction on 2026-12-22 and asked for two checks: how it 
 Rules:
 
 - **Whole suites and cold builds only.** A targeted test does not take the lock and never waits for it. **Nor does the pilot's own work.**
-- **Not run** gives an exit code other than 0: 142 after two hours of waiting, 2 when the lock or the command cannot be opened. Do not relaunch in a loop.
+- **This line replaces the `pgrep` check** of `AGENTS.md`, D: followed to the letter, that check makes suites wait for targeted tests again.
+- **Build folders are another lock, Cargo's own.** Two builds in the same folder wait for each other, whatever this line does. So nobody runs a heavy suite in a folder that a targeted test or the pilot uses, and never in the main checkout's `target/`, where Verify builds by default.
+- **One command per line.** In `<line> a && b`, only `a` holds the lock. For several, `make <area>` or `sh -c 'a && b'`. Variables such as `CARGO_TARGET_DIR=…` go before `/usr/bin/perl`.
+- **Not run** gives an exit code other than 0: 142 after two hours of waiting, otherwise a code with a message (2 when the lock or the command is not found, 13 when it may not be run). A suite can return these codes too: the message decides. Do not relaunch in a loop.
 - **A wait that seems too long:** `lsof /Users/<you>/.cargo/anvil-heavy.lock` lists who holds the file and who waits. A person or the orchestrator decides what to stop. With the runner of ST-229, a child that outlives its test was seen for a moment only (25 of 5,036 tests, before the runner waited for them), never for minutes. A test that starts a server and does not stop it would do it.
 - **Never inside a suite:** it would wait for itself, two hours.
 - **The file:** never delete it, or two callers can hold two different locks. Absolute path: another `HOME` would be another lock. Not in the temporary folder, which macOS cleans.
@@ -107,4 +110,4 @@ Until then, a scheduler would be a second source of truth about what runs, besid
 
 ## Review
 
-Independent review (Opus, code read, locks tried on small files): go with corrections, two of them blocking. The shared command was a script of about 60 lines with one file per waiter; it is replaced by `lockf`. The facts of the table were corrected. A second reading moved a check into the `lockf` line; the orchestrator then found that this check made suites wait for targeted tests. The line was replaced the same evening, after the trials above.
+Independent review (Opus, code read, locks tried on small files): go with corrections, two of them blocking. The shared command was a script of about 60 lines with one file per waiter; it is replaced by `lockf`. The facts of the table were corrected. A second reading moved a check into the `lockf` line; the orchestrator then found that this check made suites wait for targeted tests. The line was replaced the same evening, after the trials above; the same reviewer attacked it: the line holds, go once the rules are completed. They are, and were not read again.
