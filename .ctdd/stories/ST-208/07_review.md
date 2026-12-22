@@ -159,6 +159,15 @@ Another independent Opus reviewer, by reading only, together with the `prs.merge
 | F9 | minor | the agent's request was matched to its pull request with the case | fixed |
 | P | ponytail | `match merging`, `Shown` rebuilt, reversed "unstable" test | done |
 
+## Third review: the fixed merge call and the merge of `main` (2026-12-23)
+
+Independent Opus reviewer, reading only, over `68ed8908`, `b8922a40` and the merge of `main` (`084c8155`, `1c682a9f`). No bypass of the go found.
+
+- **Fixed. A project with two repositories ended a validated merge `outside_cycle`.** The change is recorded from the submitting session's clone and was read back from the work item's repository. `change_root` now gives the five readers the same clone (close, manual `end`, merge go, `show`, rebind). The older test passed because it simulates the change; `the_validated_change_is_read_in_the_session_s_clone_not_the_work_item_s_repository` uses real git and fails with `Outside` when the helper returns the item's repository.
+- **Open, not in this PR. The new review page (`ReviewG3.tsx`) still follows a pull request moved to another branch:** `prs.merge` binds the old list only. The server still refuses a branch other than the one sent.
+- Two expectations of tests that had never run were wrong (`timed_out` for `timeout`; a draft go with no `h1` anywhere, while its fingerprint now holds the copy's head). No product code changed for them.
+- Wrong cases tried after the merge: each of the six refusals removed from `held_back` fails the rules test; the check removed at the go, or just before the run, fails three tests each.
+
 # Phase 8 review of `prs.merge` bound to its branch (M-a to M-c), 2026-12-22
 
 The same second reviewer, by reading only. **Verdict: approve with changes.** The answers were written after it and nobody else has read them.
@@ -169,3 +178,5 @@ The same second reviewer, by reading only. **Verdict: approve with changes.** Th
 | F2 | major | after a retarget the box armed Merge, or an open confirmation or reason, for the new branch | fixed: another branch starts a new box, and the old list does not refresh on `pr_target_moved`. Wrong case tried: `render/review-live.mjs` fails without either half |
 | F7 | minor | a merge that lands elsewhere is silent without a tied work item | known limit in the contract |
 | F10 | minor | the refusal repeats the server's words | left |
+
+Since then (2026-12-23): the F1 test ran and passes, with the targeted tests of the handoff. The third review found the same branch move still followed on `ReviewG3.tsx` (`review-reading`'s file): open.
