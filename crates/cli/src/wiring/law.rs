@@ -263,7 +263,7 @@ fn index(root: &Path, names: &[String], db: &Path) -> Index {
     let refs: Vec<&str> = names
         .iter()
         .map(String::as_str)
-        .filter(|n| !n.starts_with("fixtures/"))
+        .filter(|n| !n.split('/').any(|d| d == "fixtures"))
         .collect();
     let (indexed, _) = index_tree(root, &refs, db, EXTRACTOR_VERSION);
     let crate_list = crates(root, names);

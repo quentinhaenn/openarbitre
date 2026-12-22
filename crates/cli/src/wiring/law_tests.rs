@@ -63,12 +63,14 @@ fn compile_writes_the_spec() {
 #[test]
 fn fixture_tags_stay_out_of_the_scan() {
     let d = repo("fixture", LAW);
-    std::fs::create_dir_all(d.join("fixtures/x")).unwrap();
-    std::fs::write(
-        d.join("fixtures/x/t.rs"),
-        "// CTDD: REF-01\n#[test]\nfn sample_in_fixture() {}\n",
-    )
-    .unwrap();
+    for at in ["fixtures/x", "tests/fixtures/x"] {
+        std::fs::create_dir_all(d.join(at)).unwrap();
+        std::fs::write(
+            d.join(at).join("t.rs"),
+            "// CTDD: REF-01\n#[test]\nfn sample_in_fixture() {}\n",
+        )
+        .unwrap();
+    }
     assert!(
         Command::new("git")
             .current_dir(&d)
