@@ -146,3 +146,6 @@ export const sendVerb = async (send: Transport, verbs: Verb[], action: string, o
   if (r === null) return { ok: false, text: NOTHING_SENT }
   return r.ok ? doneLine(v, r.data, note) : { ok: false, text: refusalLine(r, `Refused: ${r.id}`) }
 }
+
+/** Why every gesture is paused; empty when the service is live (ST-211 WK-60). */
+export const pausedLine = (conn: string, fixture = false): string => (fixture || conn === 'live' ? '' : 'The local service is not answering.')

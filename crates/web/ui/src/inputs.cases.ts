@@ -17,6 +17,7 @@ import { addNodeInput, answerInput, linkInput, readInput, searchInput, supersede
 import { tierInput, unsetInput } from './agentSettings.ts'
 import { acceptInput } from './cards.ts'
 import type { Obj } from './api.ts'
+import { RESOLVE, resolveInput } from './orchestrator.ts'
 import { composeMessage, launchInput } from './agentPanel.ts'
 
 export type Pair = { action: string; input: Obj }
@@ -90,6 +91,8 @@ export const CASES: Pair[] = [
   { action: 'plan.blocks.preview', input: { ...SYNC_INPUT } },
   { action: 'plan.blocks.apply', input: { ...SYNC_INPUT } },
   { action: 'agents.chantier.decide', input: decideInput('c1', 'approve') },
+  { action: RESOLVE, input: resolveInput('push-1', 'delivered') },
+  { action: RESOLVE, input: resolveInput('push-1', 'resend') },
   ...verbs,
   { action: 'prs.list', input: listInput('employer') },
   { action: 'prs.version', input: listInput('employer') },
