@@ -2,7 +2,7 @@
 
 Independent reviewer: one Opus agent that wrote none of the code, 2026-12-22, in its own worktree. Three passes: the whole change, then the fixes of the first pass (on `4a888ef1`), then the fixes of the second (on `165b9cad`). All browser work used a stub server.
 
-**Verdict: no go at the first pass, go with amendments at the second, and at the third "no go until one line is fixed, then go".** That line is fixed in `8c116af9`. **The reviewer has not read that commit**: it applied an equivalent line on its own copy and ran the unit tests on it.
+**Verdict: no go at the first pass, go with amendments at the second, and at the third "no go until one line is fixed, then go".** That line is fixed in `8c116af9`. A second independent Opus reviewer, sent by the orchestrator, then read that commit: fixed, no new defect.
 
 ## First pass
 
@@ -40,6 +40,7 @@ After the last pass, the step of finding A failed once in a full run: it expecte
 |---|---|
 | blocking: the limit replaced the signal with which Review (ST-225) drops an older report; two unit tests failed | fixed: both signals are joined |
 | found by the lead at the same time: 120 s would cut a healthy `diff.summarize` (a fetch, then a model call of 120 s) or a long `diff.report` | fixed: 10 min for both, unit test first |
+| wording, asked by the orchestrator: a report without an answer was shown as a service that is down | fixed: the outcome is unknown, and only the pilot asks again; a step in `review-live.mjs` |
 
 Ponytail: nothing to cut at the second pass.
 
