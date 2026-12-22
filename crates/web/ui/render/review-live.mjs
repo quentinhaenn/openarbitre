@@ -66,7 +66,7 @@ const answer = (action, input) => {
     case 'diff.summarize': S.stale = false; return { ...answer('diff.summary', input), written: true }
     case 'pilot/prs.merge': {
       S.merges.push(input.input)
-      if (S.mergeAnswer === 'lost') return 'lost'
+      if (S.mergeAnswer === 'lost') return (S.state = 'merged', 'lost')
       if (S.mergeAnswer && !input.input.override_reason) return refuse(S.mergeAnswer, 'layers')
       S.state = 'merged'
       return { decision_check: input.input.override_reason ? 'overridden' : 'checked', locator: LOC, merge_sha: 'e'.repeat(40) }
@@ -95,7 +95,7 @@ const serve = async () => {
       if (url.pathname === '/api/diff.excerpt' && S.textMs) await new Promise((r) => setTimeout(r, S.textMs))
       if (url.pathname === '/api/diff.summary' && S.down) return res.destroy()
       const d = answer(url.pathname.slice(5), JSON.parse(body || url.searchParams.get('input') || '{}'))
-      if (d === 'lost') return res.destroy()
+      if (d === 'lost') return (res.writeHead(200, { 'Content-Length': 100 }), res.write('{', () => res.destroy())) // cut after the headers: with no byte at all, Chrome itself sends the request again
       res.setHeader('Content-Type', 'application/json')
       return res.end(JSON.stringify(d.ok === false ? d : { ok: true, data: d }))
     }
@@ -118,7 +118,7 @@ try {
   const p = await openPage(started.cdp, started.server.url, dir)
   const text = (sel) => p.evaluate((s) => document.querySelector(s)?.textContent ?? '', sel)
   const wait = async (fn, why, arg) => assert.ok(await p.waitFor(fn, 5000, arg), `${why} | page: ${(await p.evaluate(() => document.querySelector('.fr')?.innerText ?? document.body.innerText)).slice(0, 600)}`)
-  const shot = async (name) => p.save(name + '.png', await p.screenshot())
+  const shot = async (name) => (await p.waitFor(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity), 3000), p.save(name + '.png', await p.screenshot()))
   const button = (label) => p.evaluate((l) => { const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent) === l); return b ? { off: b.disabled } : null }, label)
   const click = (label) => p.evaluate((l) => [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent) === l).click(), label)
   const open = async (state = {}) => {
@@ -207,6 +207,11 @@ try {
   assert.equal((await button('Merge')).off, false, 'the merge asks no more than the gate does')
   await p.evaluate(() => document.querySelector('.mergebox').scrollIntoView())
   await shot('merge')
+  await p.setViewport(390, 844)
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow')
+  await p.evaluate(() => document.querySelector('.mergebox').scrollIntoView())
+  await shot('merge-390')
+  await p.setViewport(1440, 900)
   await click('Merge')
   await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'the page says it is merged')
   assert.deepEqual(S.merges, [{ environment: 'personal', locator: LOC, head: HEAD, title: `Merge ${LOC}: Nextest configuration`, message: '' }])
@@ -228,6 +233,7 @@ try {
   await open({ mergeAnswer: 'lost' })
   await click('Merge')
   await wait(() => /not known|may have|unknown/i.test(document.body.innerText), 'a lost answer is said as unknown')
+  await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'the list is read again: it did merge')
   await new Promise((r) => setTimeout(r, 400))
   assert.equal(S.merges.length, 1, 'and never retried')
 

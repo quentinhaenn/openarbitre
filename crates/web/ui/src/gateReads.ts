@@ -156,10 +156,17 @@ export function recordedWords(i: RDecision, head: string): string | null {
   return `You ${i.review === 'accepted' ? 'accepted' : 'refused'} this decision ${at}${why}${since}${i.review === 'accepted' || since ? '.' : ''}`
 }
 /** Why Merge is off on the page, `null` when it is on: the head read must be the head listed, then what the old list asks. */
-export function mergeHereOff(_l: Listed, _head: string): string | null {
-  throw new Error('todo')
+export function mergeHereOff(l: Listed, head: string): string | null {
+  if (!l) return 'This pull request is not in the current list or scope: it cannot be merged from here.'
+  if (l.pr.state !== 'open') return `This pull request is ${l.pr.state}.`
+  if (l.pr.head !== head) return 'The head moved since this report was read: read it again before merging.'
+  return mergeOff(l.pr, l.old)
 }
 /** What the merge does not wait for, said next to the button; `null` when every decision has a verdict. */
-export function unsettledLine(_g: GateRead): string | null {
-  throw new Error('todo')
+export function unsettledLine(g: GateRead): string | null {
+  if (g.kind !== 'read' || g.review.kind !== 'list') return 'The decisions are not read here. The server reads the summary itself when you merge.'
+  const { total, toReview: n } = decisionCounts(g.review.items)
+  if (total === 0) return 'No decision to judge is listed here. The merge does not wait for one.'
+  if (n === 0) return null
+  return `${count(n, 'decision')} ${n === 1 ? 'has' : 'have'} no verdict. The merge does not wait for ${n === 1 ? 'it' : 'them'}.`
 }
