@@ -81,7 +81,7 @@ const answer = (action, input) => {
     case 'prs.version': return { fetched_at: Date.now(), snapshot_version: 1, status: 'ok' }
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
-    case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
+    case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', base: S.into ?? 'main', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
     case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.folds ? folded() : S.lostReport ? 'lost' : S.noSource ? { report: { ...report, decisions: [{ ...dec, evidence: [] }] }, comparison } : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
     case 'diff.summary': return S.noSummary ? refuse('store_busy', 'busy') : { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
     case 'diff.excerpt': {
@@ -595,7 +595,7 @@ try {
   await p.setViewport(1440, 900)
   await click('Merge')
   await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'the page says it is merged')
-  assert.deepEqual(S.merges, [{ environment: 'personal', locator: LOC, head: HEAD, title: `Merge ${LOC}: Nextest configuration`, message: '' }])
+  assert.deepEqual(S.merges, [{ environment: 'personal', locator: LOC, head: HEAD, base: 'main', title: `Merge ${LOC}: Nextest configuration`, message: '' }])
   assert.equal(await button('Merge'), null, 'a merged pull request offers no merge')
 
   // a violated rule: refused by the server, merged only with a written reason
@@ -1068,7 +1068,7 @@ try {
   await wait(() => !!document.querySelector('button[aria-expanded="true"]') && [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Merge'), 'the old list opens on the pull request, with its merge')
   await click('Merge')
   await wait(() => /Merged/.test(document.body.innerText), 'the old list still merges')
-  assert.deepEqual(S.merges, [{ environment: 'personal', locator: LOC, head: HEAD, title: `Merge ${LOC}: Nextest configuration`, message: '' }])
+  assert.deepEqual(S.merges, [{ environment: 'personal', locator: LOC, head: HEAD, base: 'main', title: `Merge ${LOC}: Nextest configuration`, message: '' }])
   // the old list keeps the head that was refused: the next one is the pilot's to read
   S = { ...fresh(), mergeAnswer: 'pr_head_moved' }
   await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=moved`)
@@ -1080,6 +1080,27 @@ try {
   await new Promise((r) => setTimeout(r, 400))
   assert.equal(S.refreshes, asked, 'the row does not move to a head nobody read')
   assert.match(await text('.mergebox'), /read it again/)
+  // the same for a branch: the row stays where the pilot read it
+  S = { ...fresh(), mergeAnswer: 'pr_target_moved' }
+  await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=target`)
+  await wait(() => /merges into main/.test(document.querySelector('.mergebox')?.textContent), 'the box names the branch')
+  const atMain = S.refreshes
+  S.into = 'release'
+  await click('Merge')
+  await wait(() => /another branch/.test(document.querySelector('.mergebox')?.textContent), 'the refusal is in the box')
+  await new Promise((r) => setTimeout(r, 400))
+  assert.equal(S.refreshes, atMain, 'the row does not move to a branch nobody read')
+  // a box waiting for a reason does not follow the pull request to another branch
+  S = { ...fresh(), mergeAnswer: 'pr_decision_failed' }
+  await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=reason`)
+  await wait(() => /merges into main/.test(document.querySelector('.mergebox')?.textContent), 'main again')
+  await click('Merge')
+  await wait(() => !!document.querySelector('.mergebox [role="alert"] input'), 'a reason is asked')
+  S.into = 'release'
+  await click('Refresh')
+  await wait(() => /merges into release/.test(document.querySelector('.mergebox')?.textContent), 'the box names the new branch')
+  assert.equal(await button('Merge anyway'), null, 'what was asked for main is not sent for release')
+  assert.equal(S.merges.length, 1)
   await p.close()
   console.log('PASS ST-220 live')
 } finally { await cleanup(started) }
