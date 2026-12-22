@@ -1,0 +1,14 @@
+# ST-205 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Not listed on purpose: store.tsx, presence.ts, any .rs file, docs/contract. A task that needs one stops.
+Gen = [
+  "crates/web/ui/src/lawMode.ts",
+  "crates/web/ui/src/lawMode.test.ts",
+  "crates/web/ui/src/laws.ts",
+  "crates/web/ui/src/laws.test.ts",
+  "crates/web/ui/src/guards.test.ts",
+  "crates/web/ui/src/g3.css",
+  "crates/web/ui/src/screens/Laws.tsx",
+  "crates/web/ui/render/laws.mjs",
+  "crates/web/ui/package.json",
+  ".ctdd/stories/ST-205/**",
+]

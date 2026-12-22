@@ -6,7 +6,7 @@ import { projectOf } from './roadmap.ts'
 import { inScope, type Scope } from './scope.ts'
 import type { View } from './view.ts'
 
-/** Why "Reconcile now" is not offered on a name two projects share: the engine reconciles both (ST-211 07_review). */
+/** Why "Reconcile now" is not offered on a shared name whose own project is unknown: the call could not say which one. */
 export const SHARED_NAME = 'another project has a work item of this name, and this would act on both'
 
 /** `proj` is a project name, `NO_PROJECT`, or empty for all; what no project holds is hidden only by a project filter. */
@@ -27,7 +27,7 @@ export const scopeWork = <T extends { sessions: Session[]; stories: Story[]; vie
       .map((s) => ({ ...s, project: known(projectOf(s.repo, p?.projects ?? [])) }))
       // A story read from a repository names none (`repo` empty): kept. Without its views, one no project holds would get an invented cause.
       .filter((s) => (keep(s.project) || (s.source === 'repo' && !s.project)) && (s.project || !count.has(s.story.toLowerCase()) || left.has(s.story.toLowerCase()))),
-    views: views.map((v) => ((count.get(v.chantier.toLowerCase()) ?? 0) > 1 && v.verbs ? { ...v, verbs: v.verbs.map((x) => (x.enabled && x.name === 'agents.reconcile' ? { ...x, enabled: false, reason: SHARED_NAME } : x)) } : v)),
+    views: views.map((v) => (!env.has(v.project) && (count.get(v.chantier.toLowerCase()) ?? 0) > 1 && v.verbs ? { ...v, verbs: v.verbs.map((x) => (x.enabled && x.name === 'agents.reconcile' ? { ...x, enabled: false, reason: SHARED_NAME } : x)) } : v)),
   }
 }
 

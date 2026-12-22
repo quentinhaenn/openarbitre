@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Obj } from './api.ts'
-import { checksRow, gateOf, linkDecisions, mergeRow, openedWords, recordedWords, rulesOf, rulesRow, unjudgedWords, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
+import { checksRow, gateOf, linkDecisions, mergeHereOff, mergeRow, openedWords, recordedWords, rulesOf, rulesRow, unjudgedWords, unsettledLine, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
 import { report } from './reviewFixtures.test-util.ts'
 
 const H = 'a'.repeat(40)
@@ -43,13 +43,16 @@ test('rules: held, weakened, violated, unreadable, not read', () => {
   for (const g of [{ kind: 'loading' }, { kind: 'down' }, { kind: 'off' }, { kind: 'refused', id: 'x', text: 'x: y' }] as GateRead[]) assert.equal(rulesRow(g).state, 'unknown', g.kind)
 })
 
-test('checks: success is "none failing" because skipped and neutral checks count in it', () => {
-  assert.deepEqual(checksRow(listed(), H), { label: 'Checks', state: 'info', word: 'none failing', text: '2 checks on this head: each succeeded, was skipped or is neutral; the list does not tell them apart.' })
+test('checks: a success says what succeeded, was skipped or is neutral', () => {
+  assert.deepEqual(checksRow(listed(), H), { label: 'Checks', state: 'info', word: 'none failing', text: '2 checks on this head: 2 succeeded.' })
+  const three = [{ name: 'ci', state: 'success' }, { name: 'deploy', state: 'skipped' }, { name: 'lint', state: 'neutral' }]
+  assert.deepEqual(checksRow(listed({ items: three }), H), { label: 'Checks', state: 'info', word: 'none failing', text: '3 checks on this head: 1 succeeded, 1 skipped, 1 neutral.' })
+  assert.deepEqual(checksRow(listed({ items: three.slice(1) }), H), { label: 'Checks', state: 'unknown', text: 'None of the checks listed on this head succeeded: 1 skipped, 1 neutral.' })
   assert.deepEqual(checksRow(listed({ items: [{ name: 'ci', state: 'success' }, { name: 'lint', state: 'failure' }] }), H), { label: 'Checks', state: 'unknown', text: 'GitHub sums the checks up as a success, but 1 of 2 checks does not say so: lint.' })
 })
 
 test('checks: a success rollup that lists no check proves nothing', () => {
-  assert.equal(checksRow(listed({ items: [] }), H).state, 'unknown')
+  assert.deepEqual(checksRow(listed({ items: [] }), H), { label: 'Checks', state: 'unknown', text: 'GitHub reports a success but lists no check on this head.' })
 })
 
 test('checks: failing and running ones are named', () => {
@@ -164,4 +167,26 @@ test('why a report decision has no verdict: only a read list says that nothing m
   assert.match(unjudgedWords(read({ base: OTHER }), BASE), /another base \(bbbbbbbb\)/)
   for (const g of [{ kind: 'down' }, { kind: 'off' }, { kind: 'refused', id: 'x', text: 'x: y' }, read({ decisions: undefined })] as GateRead[]) assert.equal(unjudgedWords(g, BASE), 'No verdict can be recorded on this decision: the list of decisions the merge gate reads is not available.', g.kind)
   assert.equal(unjudgedWords({ kind: 'loading' }, BASE), 'Reading the decision summary…')
+})
+
+test('merge from the page: only the head that was read, open, and what the old list already asks', () => {
+  assert.equal(mergeHereOff(listed(), H), null)
+  assert.equal(mergeHereOff(null, H), 'This pull request is not in the current list or scope: it cannot be merged from here.')
+  assert.equal(mergeHereOff(listed({ state: 'merged' }), H), 'This pull request is merged.')
+  assert.equal(mergeHereOff(listed({ state: 'closed' }), H), 'This pull request is closed.')
+  assert.equal(mergeHereOff(listed({ head: OTHER }), H), 'The head moved since this report was read: read it again before merging.')
+  assert.equal(mergeHereOff(listed({}, true), H), 'The list is old: read it again before merging.')
+  assert.equal(mergeHereOff(listed({ draft: true }), H), 'It is a draft.')
+  assert.equal(mergeHereOff(listed({ blocker: 'pr_conflict' }), H), 'It has a merge conflict.')
+})
+
+test('merge from the page: what the merge does not wait for is said before it', () => {
+  assert.equal(unsettledLine(read({ decisions: [D(), D({ id: 'x' }), D({ id: 'y', review: 'accepted' })] })), '2 decisions have no verdict. The merge does not wait for them.')
+  assert.equal(unsettledLine(read()), '1 decision has no verdict. The merge does not wait for it.')
+  assert.equal(unsettledLine(read({ decisions: [D({ review: 'accepted' })] })), null)
+  assert.equal(unsettledLine(read({ decisions: [] })), 'No decision to judge is listed here. The merge does not wait for one.')
+  assert.equal(unsettledLine({ kind: 'off' }), 'No decision check is offered here: the merge runs without one.')
+  assert.equal(unsettledLine(read({ rules: [rule('layers', 'violated')], decisions: [D({ review: 'accepted' })] })), 'Rule violated: layers. The merge is refused, then asks for a written reason.')
+  assert.equal(unsettledLine(read({ rules: [rule('a', 'violated'), rule('b', 'violated')] })), 'Rules violated: a, b. The merge is refused, then asks for a written reason. 1 decision has no verdict. The merge does not wait for it.')
+  for (const g of [{ kind: 'down' }, { kind: 'loading' }, { kind: 'refused', id: 'x', text: 'x: y' }, read({ decisions: undefined })] as GateRead[]) assert.equal(unsettledLine(g), 'The decisions are not read here. The server reads the summary itself when you merge.', g.kind)
 })
