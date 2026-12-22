@@ -258,7 +258,7 @@ fn unavailable(reason: &'static str) -> Outcome {
 }
 
 /// First line of `git merge-base`; `None` when the commits share no ancestor (exit 1).
-fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>, SegError> {
+pub fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>, SegError> {
     let args = [
         "--no-replace-objects",
         "--no-lazy-fetch",
@@ -274,8 +274,40 @@ fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>, Seg
     if out.status.code() == Some(1) && out.stderr.is_empty() {
         return Ok(None);
     }
-    let err = String::from_utf8_lossy(&out.stderr);
-    Err(SegError::Git(
-        err.lines().next().unwrap_or("git failed").into(),
-    ))
+    Err(git_failed(&out.stderr))
+}
+
+/// `(first parent, merge)` of the oldest merge on `target` whose second parent is `head`.
+pub fn merge_of(
+    root: &Path,
+    target: &str,
+    head: &str,
+) -> Result<Option<(String, String)>, SegError> {
+    let range = format!("{head}..{target}");
+    let args = [
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "rev-list",
+        "--merges",
+        "--parents",
+        "--ancestry-path",
+        "--reverse",
+        &range,
+    ];
+    let out = run_git_output(root, &args, MAX_GIT_BYTES)?;
+    if !out.status.success() {
+        return Err(git_failed(&out.stderr));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    Ok(text.lines().find_map(|line| {
+        let mut ids = line.split(' ');
+        let (merge, first) = (ids.next()?, ids.next()?);
+        (ids.next()? == head).then(|| (first.into(), merge.into()))
+    }))
+}
+
+/// Git's first stderr line as an error.
+fn git_failed(stderr: &[u8]) -> SegError {
+    let err = String::from_utf8_lossy(stderr);
+    SegError::Git(err.lines().next().unwrap_or("git failed").into())
 }
