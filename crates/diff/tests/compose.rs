@@ -206,11 +206,6 @@ fn st207_an_observation_without_fragments_is_never_addressed() {
     git(&d, &["mv", "src/a.rs", "src/b.rs"]);
     let h = commit(&d, &[("src/z.txt", "2\n")], "h");
     let mut s = scene(&d, &b, &h);
-    // A structural fact is addressed by its lines alone: with none, nothing addresses it.
-    let mut bare = s.c.observations[0].clone();
-    (bare.id, bare.analyzer) = ("o-bare".into(), "structural".into());
-    (bare.fragments, bare.evidence) = (vec![], vec![]);
-    s.c.observations.push(bare);
     let empty: Vec<String> =
         s.c.observations
             .iter()
@@ -231,6 +226,13 @@ fn st207_an_observation_without_fragments_is_never_addressed() {
         "{:?}",
         r.unaddressed
     );
+    // A structural fact needs only its lines: with none, a model's decision does not claim it.
+    let mut bare = s.c.observations[0].clone();
+    (bare.id, bare.analyzer) = ("o-bare".into(), "structural".into());
+    (bare.fragments, bare.evidence) = (vec![], vec![]);
+    s.c.observations = vec![bare];
+    let got = s.composed(NO, |_| vec![answer("d-z", &s.all_of(&["src/z.txt"]), &[])]);
+    assert_eq!(one(&got).observations, [] as [String; 0]);
 }
 
 #[test]
