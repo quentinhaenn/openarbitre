@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use anvil_agents::chantier::{Actor, Entry, State as P};
 use anvil_agents::key::scoped;
-use anvil_core::{Author, DeviceId, Principal, ProjectRef, RecordState, Schema, SimStore, Status};
+use anvil_core::{Author, DeviceId, Principal, ProjectRef, RecordState, Schema, SimStore};
 
 use super::super::chantier::tests::{Fx, refused, val};
 use super::super::work::tests::{agent, at_phase, prove, world};
@@ -642,6 +642,16 @@ fn an_unknown_story_or_a_kind_with_no_revision_is_an_empty_list() {
     assert_eq!(docs(show(&f, None, &[("story", ITEM)])), vec![]);
     let da = show(&f, None, &[("story", "st-90"), ("kind", "da")]);
     assert_eq!(docs(da), vec![]);
+}
+
+// CTDD: RG-197-4
+#[test]
+fn an_unknown_kind_lists_nothing_and_a_number_needs_its_kind() {
+    let f = shelf("show-inputs");
+    let zones = show(&f, None, &[("story", ITEM), ("kind", "zones")]);
+    assert_eq!(docs(zones), vec![]);
+    let args = with(val(&[("story", ITEM)], &[]), "n", Value::Int(9));
+    assert_eq!(refused(f.run_as(None, SHOW, args)), "input_invalid");
 }
 
 // CTDD: RG-197-4

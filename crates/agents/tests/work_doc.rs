@@ -105,6 +105,13 @@ fn a_text_of_262144_bytes_is_accepted_and_one_more_is_refused() {
     assert_eq!(refused(doc_text(&"a".repeat(262_145))), "doc_too_large");
 }
 
+// CTDD: RG-197-2 (the limit is on the text that is stored)
+#[test]
+fn removed_characters_do_not_count_in_the_size() {
+    let raw = format!("{}\u{0}\r", "a".repeat(262_144));
+    assert_eq!(doc_text(&raw).unwrap().len(), 262_144);
+}
+
 // CTDD: RG-197-2
 #[test]
 fn the_size_of_a_text_counts_bytes_not_characters() {
