@@ -18,8 +18,8 @@ Reproduced on small crates, 2026-12-22: `cp -p`, a directory swapped with `mv`, 
 |---|---|---|
 | Catches the cases above | yes (tried on three) | yes (tried on four) |
 | Dependencies kept | yes | yes: same files, same dates (tried) |
-| Another cargo **building** in the folder | no effect expected (not tried) | waits for its end (tried) |
-| Another cargo **testing** in the folder | no effect expected (not tried) | **breaks it**: its next program is gone, "never executed" (tried) |
+| Another cargo **building** in the folder | both end well, ours waits for its turn and still sees a file replaced meanwhile (tried) | waits for its end (tried) |
+| Another cargo **testing** in the folder | it ends normally (tried) | **breaks it**: its next program is gone, "never executed" (tried) |
 | Side effect | changes dates, never contents, in the checkout; the next build there is longer once | removes the development programs of our crates, not the release one |
 | Time | one rebuild of our crates, to measure | the same |
 
