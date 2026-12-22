@@ -735,7 +735,7 @@ fn a_validation_declared_in_a_file_opens_nothing_st233() {
     let json = format!(r#"{{"phases":{{{}}}}}"#, phases.join(","));
     plant(&f.wt("st-52", "s-1"), "ST-52", &json);
     assert_eq!(plan_state(&f), ("plan".into(), "plan".into()));
-    assert_eq!(refused(f.open("st-52", "codeur")), "phase_role_refused");
+    assert_eq!(refused(f.open("st-52", "codeur")), "phase_waiting");
 }
 
 #[test]
