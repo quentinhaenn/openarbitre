@@ -27,6 +27,11 @@ mod card;
 #[cfg(test)]
 #[path = "agents_card_tests.rs"]
 mod card_tests;
+#[path = "agents_change.rs"]
+mod change;
+#[cfg(test)]
+#[path = "agents_change_tests.rs"]
+mod change_tests;
 #[path = "agents_chantier.rs"]
 mod chantier;
 #[path = "agents_dates.rs"]
