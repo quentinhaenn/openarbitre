@@ -10,7 +10,7 @@ import { useRead, useStore } from '../store.tsx'
 import { Badge, Button } from '../ui.tsx'
 
 /** The merge of a whole pull request, shared by the old list and the review page. */
-export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: ReviewRow; off: string | null; blocked: string[]; note?: string | null; onMerged?: () => void; onRefused: () => void }) {
+export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: ReviewRow; off: string | null; blocked: string[]; note?: string | null; onMerged?: () => void; onRefused: (id: string) => void }) {
   const st = useStore()
   const [refusal, setRefusal] = useState('') // answered by "Merge anyway"
   const [said, setSaid] = useState('') // any other refusal, or a lost answer: stays until the next try
@@ -24,7 +24,7 @@ export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: 
   const box = useRef<HTMLElement>(null)
   const stop = busy || done || blocked.length > 0 || !!off
   // a disabled or removed button drops the focus: it stays in the box
-  useEffect(() => { if (!busy && (refusal || said) && document.activeElement === document.body) box.current?.focus({ preventScroll: true }) }, [busy, refusal, said])
+  useEffect(() => { if (!busy && (refusal || said) && document.activeElement === document.body) (box.current?.querySelector<HTMLElement>('[role="alert"] input') ?? box.current)?.focus({ preventScroll: true }) }, [busy, refusal, said])
   const sess = useRead('agents.session.list')
   const sessions = sess?.ok ? list(sess.data, 'sessions').flatMap((o) => toSession(o) ?? []) : null
   const holding = holder(pr, sessions)
@@ -56,8 +56,9 @@ export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: 
     const o = outcomeLine(r)
     if (mergeAnywayOffered(r.id) || r.id === 'pr_override_reason_invalid') return setRefusal(o.text)
     setSaid(o.text)
+    setRefusal('')
     st.setSay(o) // still told when the pilot left the page
-    onRefused()
+    onRefused(r.id)
   }
   const ask = confirmText(holding, phase)
   return (
@@ -67,7 +68,7 @@ export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: 
       {refusal && (
         <div role="alert" className="mb-2 rounded-lg bg-error/10 px-3 py-2.5 text-[13px] text-error ring-1 ring-error/40">
           <p>{refusal}</p>
-          <input autoFocus value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} aria-label="Reason to merge anyway" className="mt-2 h-8 w-full rounded-md border border-error/40 bg-surface px-2 text-[13px]" />
+          <input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} aria-label="Reason to merge anyway" className="mt-2 h-8 w-full rounded-md border border-error/40 bg-surface px-2 text-[13px]" />
           <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={stop || !why.trim()} onClick={() => void merge(why)}>Merge anyway</Button><Button size="sm" onClick={() => (setRefusal(''), setWhy(''))}>Cancel</Button></div>
         </div>
       )}

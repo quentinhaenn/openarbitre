@@ -80,7 +80,7 @@ export function Review() {
                 return (
                   <li key={key}>
                     <Row p={p} on={on} onPick={() => setOpenKey(toggleOpen(openKey, key))} />
-                    {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} onRefused={() => void envs.find((x) => x.environment === p.environment)?.refresh()} />}
+                    {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} onRefused={(id) => id !== 'pr_head_moved' && void envs.find((x) => x.environment === p.environment)?.refresh()} />}
                   </li>
                 )
               }),
@@ -117,7 +117,7 @@ function Row({ p, on, onPick }: { p: ReviewRow; on: boolean; onPick: () => void 
   )
 }
 
-function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean; onMerged: () => void; onRefused: () => void }) {
+function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean; onMerged: () => void; onRefused: (id: string) => void }) {
   const st = useStore()
   const [rv, setRv] = useState<Rv | null>(null)
   const [n, setN] = useState(0)
@@ -208,7 +208,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
           <ul className="space-y-1 text-[13px]">{notes.map((m) => <li key={m.id}>{m.statement}{m.stale && <Badge className="ml-2 bg-attention/10 text-attention">to recheck</Badge>}</li>)}</ul>
         </section>
       )}
-      <MergeBox key={pr.head} pr={pr} off={mergeOff(pr, old)} blocked={mergeBlockedLines(items)} onMerged={onMerged} onRefused={() => (setN((x) => x + 1), onRefused())} />
+      <MergeBox key={pr.head} pr={pr} off={mergeOff(pr, old)} blocked={mergeBlockedLines(items)} onMerged={onMerged} onRefused={(id) => (setN((x) => x + 1), onRefused(id))} />
     </div>
   )
 }

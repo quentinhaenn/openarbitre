@@ -251,6 +251,14 @@ try {
   await p.evaluate(() => [...document.querySelectorAll('.mergebox button')].filter((b) => /merge/i.test(b.textContent)).forEach((b) => b.click()))
   await new Promise((r) => setTimeout(r, 300))
   assert.equal(S.merges.length, 0, 'a head that was not read is never merged')
+  // same head, but the pull request is blocked under the question
+  await open({ session: true })
+  await click('Merge')
+  await wait(() => [...document.querySelectorAll('.mergebox button')].some((b) => b.textContent === 'Yes, merge'), 'asked')
+  S.blocker = 'pr_conflict'
+  await click('Refresh')
+  await wait(() => /has a merge conflict/.test(document.querySelector('.mergebox')?.textContent), 'blocked under the question')
+  assert.equal((await button('Yes, merge')).off, true, 'the question does not outlive what it was asked for')
   await open({ session: true })
   await click('Merge')
   await wait(() => [...document.querySelectorAll('.mergebox button')].some((b) => b.textContent === 'Yes, merge'), 'asked again')
@@ -308,6 +316,17 @@ try {
   await click('Merge')
   await wait(() => /Merged/.test(document.body.innerText), 'the old list still merges')
   assert.deepEqual(S.merges, [{ environment: 'personal', locator: LOC, head: HEAD, title: `Merge ${LOC}: Nextest configuration`, message: '' }])
+  // the old list keeps the head that was refused: the next one is the pilot's to read
+  S = { ...fresh(), mergeAnswer: 'pr_head_moved' }
+  await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=moved`)
+  await wait(() => [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Merge' && !b.disabled), 'the old list, again')
+  const asked = S.refreshes
+  S.head = 'c'.repeat(40)
+  await click('Merge')
+  await wait(() => /read it again/.test(document.querySelector('.mergebox')?.textContent), 'the refusal is in the box')
+  await new Promise((r) => setTimeout(r, 400))
+  assert.equal(S.refreshes, asked, 'the row does not move to a head nobody read')
+  assert.match(await text('.mergebox'), /read it again/)
   await p.close()
   console.log('PASS ST-220 live')
 } finally { await cleanup(started) }
