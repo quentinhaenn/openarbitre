@@ -16,7 +16,7 @@ test('the four reception cases land in their band', () => {
 })
 
 test('a normal wait stays out of Needs you, a permission and a dead session are in', () => {
-  assert.deepEqual(needsRows(rows).map((r) => r.key), ['fx-2', 'fx-5', 'fx-3'])
+  assert.deepEqual(needsRows(rows).map((r) => r.key), ['fx-2', 'fx-5', 'fx-6', 'fx-7', 'fx-8', 'fx-3'])
 })
 
 test('a merge wait says nothing watches the pull request and links Review', () => {
@@ -59,7 +59,7 @@ test('elapsed words', () => {
 })
 
 test('the counts line separates what needs the pilot from a normal wait', () => {
-  assert.equal(countsLine(rows), '2 need you · 1 failed or unobservable · 1 working · 1 waiting normally')
+  assert.equal(countsLine(rows), '5 need you · 1 failed or unobservable · 1 working · 1 waiting normally')
 })
 
 test('a story with a task still open is not waiting for a merge', () => {
@@ -88,7 +88,7 @@ test('a served blocking replaces the story wait and is kept on the row', () => {
   const r = served([v], [{ ...fx.stories[1], waiting: 'plan', current: 'plan', tasks: [], steps: [{ name: 'plan', state: 'waiting', reason: '' }] }]).find((x) => x.key === 'fx-2')!
   assert.equal(r.band, 'waits')
   assert.deepEqual(r.view, v)
-  assert.doesNotMatch(r.wait.cause, /plan waits for your review/)
+  assert.doesNotMatch(r.wait.cause, /Waiting for your review/)
 })
 
 test('a served wait combines with the session waits: the worst band wins', () => {
@@ -231,8 +231,8 @@ test('a row asks for the decision when it is raised first, behind another condit
   assert.equal(asksDecision(served([], [plan])[0]), true)
   assert.equal(sessionWait({ ...base, lifecycle: 'lost', shown: 'finished' }, { served: true }).band, 'trouble')
   assert.equal(asksDecision(served([view('fx-2', 'session_lost', 'pilot')], [plan])[0]), false)
-  // Blocking view not read, a permission request first: the plan review must keep its own line.
-  assert.equal(asksDecision(served([], [plan], [fx.sessions[2]])[0]), false)
+  // A permission request first: the row still asks for the plan, in its own entry (ST-226 R-2).
+  assert.equal(asksDecision(served([], [plan], [fx.sessions[2]])[0]), true)
 })
 
 test('a message that may not have arrived is the pilot\'s, after a permission request, and stays so when the session ended', () => {
