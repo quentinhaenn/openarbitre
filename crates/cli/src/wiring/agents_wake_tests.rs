@@ -1322,3 +1322,7 @@ mod ended_tests;
 #[cfg(test)]
 #[path = "agents_recovery_exit_tests.rs"]
 mod recovery_exit_tests;
+
+#[cfg(test)]
+#[path = "agents_wake_unconfirmed_tests.rs"]
+mod unconfirmed_tests;

@@ -286,6 +286,20 @@ fn only_one_launch_per_run() {
 }
 
 #[test]
+fn reconcile_output_with_launched_and_refused_rows_conforms_to_its_descriptor() {
+    let (f, _) = world("rl-conforms", &[Fault::LaunchErrNothing { times: 1 }]);
+    f.open("d", "planner").unwrap();
+    let out = reconcile(&f, By::System);
+    assert_eq!(refused_rows(&out).len(), 1);
+    assert_eq!(launched(&out), vec![pair("d", "1")]);
+    let d = crate::modules::agents::reconcile::descriptors()
+        .into_iter()
+        .find(|d| d.name == "agents.reconcile")
+        .expect("reconcile descriptor");
+    assert_eq!(anvil_core::conforms(&d.output, &out), Ok(()));
+}
+
+#[test]
 fn a_refused_first_item_does_not_block_the_second() {
     let (f, _) = world("rl-refused-first", &[Fault::LaunchErrNothing { times: 1 }]);
     f.open("d", "planner").unwrap();
