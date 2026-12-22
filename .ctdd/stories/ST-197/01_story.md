@@ -474,3 +474,7 @@ The machine is the authority (AR-A9). The diff is kept reviewable as before/afte
 - **RG-197-12 (after the review).** No fallback on the default branch: a session always has a base.
 - **RG-197-25 (after the review).** A launch reads every document handed over so far, the phase's own included, so a phase done again starts from its last revision; the call names the story.
 - **RG-197-26 (after the review).** The approved commit of a phase is the one of its latest hand-over (`Chantier::handed_over`), while the phase is validated and in the cycle. Before, it was read from the `validated` entry, which only `sheet` filled, so no real cycle reached the lock check.
+
+## Amendment 2026-12-22 (pilot): the phase verdict actions are removed
+
+Q-A4 and P-6 are reversed: `agents.story.verdict`, `agents.story.verdicts`, the `phase_verdict` record and `moved_without_verdict` are removed in PR 2. AC-7, RG-197-9 and T-13 now apply to `agents.story.documents` only.

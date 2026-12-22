@@ -221,7 +221,7 @@ fn a_launch_for_a_repo_with_no_project_is_refused_project_required() {
 // ---- INV-134-1: no cross-read across the four categories ----
 
 #[test]
-fn a_session_of_a_never_reads_a_record_of_b_in_any_of_the_four_categories() {
+fn a_session_of_a_never_reads_a_record_of_b_in_any_category() {
     let f = fx("sc-inv");
     let reg = Fake(vec![("a", "/ra"), ("b", "/rb")]);
     for (cat, name) in CATS {

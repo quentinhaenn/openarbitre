@@ -19,6 +19,7 @@ A work item kept its tasks in `state.json` and its documents in `.ctdd/stories/<
 
 - PR 1 and PR 2 are deployed together.
 - Just before: a new count on a fresh backup, a verified restore, and no write between the last check and the migration.
+- Just before too: read `agents.story.verdicts` once with the old binary. The new one has no such action, and a verdict still waiting there would be lost.
 - A work item in flight postpones the cutover. It is never closed to make the migration easier.
 - After: the pilot accepts the cycle cards again (Settings > Agents) before any launch.
 
@@ -30,7 +31,7 @@ A work item kept its tasks in `state.json` and its documents in `.ctdd/stories/<
 
 ## Restore drill
 
-Script: `.ctdd/stories/ST-197/restore_drill.py`. It takes a dated backup and works on copies in a new private directory. It never opens the store, runs no git, and fails on a lost record, an altered field, an unreadable work item, or a store or backup that changed meanwhile.
+Script: `.ctdd/stories/ST-197/restore_drill.py`. It takes a dated backup and works on copies in a new private directory. It never opens the store, runs no git, keeps full copies of the store in that directory (delete it when done), and fails on a lost record, an altered field, an unreadable work item, or a store or backup that changed meanwhile.
 
 ```
 python3 -I .ctdd/stories/ST-197/restore_drill.py \
