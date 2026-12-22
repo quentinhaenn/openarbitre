@@ -15,6 +15,7 @@ Opening five pull requests one after another made the whole application unavaila
 - AC-5 At most eight distinct requests wait; one more answers the oldest with 503.
 - AC-6 Every rule of the HTTP surface (host, origin, presence, body size, schema) still applies: the compute threads run the same `routes::handle`.
 - AC-7 The page has at most one `diff.report` in flight. Selecting another pull request aborts it; the abandoned one goes back to "not read" and is read again when selected.
+- AC-7b A request the page abandoned does not run if it had not started: the page names itself in the header `X-Anvil-Page`, and its newest `diff.report` pushes out its waiting ones (answered 503). A closed connection cannot be seen through `tiny_http`. A started one ends, at most two of them, and its comparison is stored for the next opening.
 - AC-8 While a report is computed the page says so with the time elapsed and that the rest of Anvil can be used.
 
 ## Tasks

@@ -22,11 +22,14 @@ pub fn computes(url: &str) -> bool {
     todo!("ST-225 T-1")
 }
 
+/// Who gets the answer, and the page that asked when it says so.
+type Waiter<W> = (Option<String>, W);
+
 /// Requests waiting and running; `W` is who gets the answer.
 pub struct Queue<W> {
     /// Oldest first.
-    waiting: VecDeque<(Key, Vec<W>)>,
-    running: Vec<(Key, Vec<W>)>,
+    waiting: VecDeque<(Key, Vec<Waiter<W>>)>,
+    running: Vec<(Key, Vec<Waiter<W>>)>,
 }
 
 impl<W> Default for Queue<W> {
@@ -39,9 +42,10 @@ impl<W> Default for Queue<W> {
 }
 
 impl<W> Queue<W> {
-    /// Adds a request, as the newest; one that waits already is joined. Returns the waiters pushed out.
-    pub fn push(&mut self, key: Key, waiter: W) -> Vec<W> {
-        let _ = (key, waiter, &mut self.waiting);
+    /// Adds a request, as the newest; one that waits already is joined. A `page` keeps one waiting request: its
+    /// earlier ones are pushed out, and what nobody waits for any more never runs. Returns the waiters pushed out.
+    pub fn push(&mut self, key: Key, page: Option<String>, waiter: W) -> Vec<W> {
+        let _ = (key, page, waiter, &mut self.waiting);
         todo!("ST-225 T-1")
     }
 
@@ -101,9 +105,9 @@ mod tests {
 
     #[test]
     fn the_newest_request_runs_first() {
-        let mut q = Queue::default();
+        let mut q: Queue<usize> = Queue::default();
         for n in 1..=3 {
-            assert_eq!(q.push(pr(n), n), vec![]);
+            assert_eq!(q.push(pr(n), None, n), vec![]);
         }
         assert_eq!(q.take(), Some(pr(3)));
         assert_eq!(q.take(), Some(pr(2)));
@@ -114,10 +118,10 @@ mod tests {
 
     #[test]
     fn identical_waiting_requests_run_once_and_come_back_to_the_front() {
-        let mut q = Queue::default();
-        q.push(pr(1), 10);
-        q.push(pr(2), 20);
-        q.push(pr(1), 11);
+        let mut q: Queue<usize> = Queue::default();
+        q.push(pr(1), None, 10);
+        q.push(pr(2), None, 20);
+        q.push(pr(1), None, 11);
         assert_eq!(q.take(), Some(pr(1)));
         assert_eq!(q.finish(&pr(1)), vec![10, 11]);
         assert_eq!(q.take(), Some(pr(2)));
@@ -127,33 +131,37 @@ mod tests {
 
     #[test]
     fn a_request_identical_to_a_running_one_waits_then_runs() {
-        let mut q = Queue::default();
-        q.push(pr(1), 10);
+        let mut q: Queue<usize> = Queue::default();
+        q.push(pr(1), None, 10);
         assert_eq!(q.take(), Some(pr(1)));
-        q.push(pr(1), 11);
+        q.push(pr(1), None, 11);
         assert_eq!(q.take(), None, "never twice at once");
-        assert_eq!(q.finish(&pr(1)), vec![10], "an answer older than request 11");
+        assert_eq!(
+            q.finish(&pr(1)),
+            vec![10],
+            "an answer older than request 11"
+        );
         assert_eq!(q.take(), Some(pr(1)));
         assert_eq!(q.finish(&pr(1)), vec![11]);
     }
 
     #[test]
     fn a_running_key_does_not_hold_back_the_others() {
-        let mut q = Queue::default();
-        q.push(pr(1), 10);
+        let mut q: Queue<usize> = Queue::default();
+        q.push(pr(1), None, 10);
         q.take();
-        q.push(pr(2), 20);
-        q.push(pr(1), 11);
+        q.push(pr(2), None, 20);
+        q.push(pr(1), None, 11);
         assert_eq!(q.take(), Some(pr(2)));
     }
 
     #[test]
     fn another_presence_or_body_is_another_request() {
-        let mut q = Queue::default();
+        let mut q: Queue<usize> = Queue::default();
         let mut window = pr(1);
         window.req.presence = vec!["secret".into()];
-        q.push(pr(1), 1);
-        q.push(window.clone(), 2);
+        q.push(pr(1), None, 1);
+        q.push(window.clone(), None, 2);
         assert_eq!(q.take(), Some(window.clone()));
         assert_eq!(q.finish(&window), vec![2]);
         assert_eq!(q.take(), Some(pr(1)));
@@ -162,16 +170,51 @@ mod tests {
 
     #[test]
     fn the_ninth_waiting_request_pushes_out_the_oldest_with_all_its_waiters() {
-        let mut q = Queue::default();
-        q.push(pr(0), 99);
+        let mut q: Queue<usize> = Queue::default();
+        q.push(pr(0), None, 99);
         q.take();
-        q.push(pr(1), 1);
-        q.push(pr(1), 101);
+        q.push(pr(1), None, 1);
+        q.push(pr(1), None, 101);
         for n in 2..=8 {
-            assert_eq!(q.push(pr(n), n), vec![], "{n}");
+            assert_eq!(q.push(pr(n), None, n), vec![], "{n}");
         }
-        assert_eq!(q.push(pr(9), 9), vec![1, 101]);
+        assert_eq!(q.push(pr(9), None, 9), vec![1, 101]);
         assert_eq!(q.take(), Some(pr(9)));
-        assert_eq!(q.finish(&pr(0)), vec![99], "a running one is never pushed out");
+        assert_eq!(
+            q.finish(&pr(0)),
+            vec![99],
+            "a running one is never pushed out"
+        );
+    }
+
+    fn page(p: &str) -> Option<String> {
+        Some(p.into())
+    }
+
+    #[test]
+    fn thirty_selections_of_one_page_leave_one_waiting_request() {
+        let mut q: Queue<usize> = Queue::default();
+        q.push(pr(1), page("a"), 1);
+        assert_eq!(q.take(), Some(pr(1)));
+        assert_eq!(q.push(pr(2), page("a"), 2), vec![], "the running one stays");
+        for n in 3..=30 {
+            assert_eq!(q.push(pr(n), page("a"), n), vec![n - 1]);
+        }
+        assert_eq!(q.take(), Some(pr(30)));
+        assert_eq!(q.take(), None, "the abandoned ones never run");
+        assert_eq!(q.finish(&pr(1)), vec![1]);
+    }
+
+    #[test]
+    fn a_page_never_pushes_out_what_another_page_or_a_client_without_one_waits_for() {
+        let mut q: Queue<usize> = Queue::default();
+        q.push(pr(1), page("a"), 1);
+        q.push(pr(1), page("b"), 2);
+        q.push(pr(2), None, 3);
+        assert_eq!(q.push(pr(3), page("a"), 4), vec![1]);
+        assert_eq!(q.take(), Some(pr(3)));
+        assert_eq!(q.take(), Some(pr(2)));
+        assert_eq!(q.take(), Some(pr(1)));
+        assert_eq!(q.finish(&pr(1)), vec![2]);
     }
 }

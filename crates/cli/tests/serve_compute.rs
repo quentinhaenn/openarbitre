@@ -10,7 +10,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use support::surfaces::Env;
-use support::surfaces::gui::{Resp, Server, page};
+use support::surfaces::gui::{Resp, Server, page, send};
 use support::*;
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -50,7 +50,11 @@ impl Held {
         let head = git(&clone, &["rev-parse", "HEAD"]);
 
         let store = home.join("anvil.db");
-        let enable = run(&mut on(&store, &[], &["module", "enable", "--module", "diff"]));
+        let enable = run(&mut on(
+            &store,
+            &[],
+            &["module", "enable", "--module", "diff"],
+        ));
         assert_eq!(enable.code, 0, "{}", enable.stderr);
         let sum = run(on(&store, &[], &["diff", "summarize"]).current_dir(&clone));
         assert_eq!(sum.code, 0, "{}", sum.stderr);
@@ -130,12 +134,59 @@ fn six_pending_reports_leave_the_server_answering_and_two_run_at_a_time() {
 }
 
 #[test]
+fn reports_a_page_abandoned_before_they_started_are_never_computed() {
+    let h = Held::new("serve-compute-page");
+    let s = Server::start(&h.env, &[]);
+    let host = format!("localhost:{}", s.port);
+    let origin = format!("http://{host}");
+    let ask = |n: usize| {
+        let (port, host, origin) = (s.port, host.clone(), origin.clone());
+        let body = format!(r#"{{"pr":"o/r#{n}","head":"{}"}}"#, h.head);
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let headers = [
+                ("Host", host.as_str()),
+                ("Origin", origin.as_str()),
+                ("X-Anvil-Page", "page-1"),
+            ];
+            tx.send(send(port, "POST", "/api/diff.report", &headers, &body))
+        });
+        rx
+    };
+    let mut all = vec![];
+    for n in 1..=12 {
+        all.push(ask(n));
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    until("two reports started", || h.calls() >= 2);
+    let mut dropped = vec![false; 12];
+    let t = Instant::now();
+    while dropped.iter().filter(|d| **d).count() < 9 {
+        assert!(t.elapsed() < Duration::from_secs(8), "dropped {dropped:?}");
+        for (d, r) in dropped.iter_mut().zip(&all) {
+            if let Ok(r) = r.try_recv() {
+                assert_eq!(r.status, 503);
+                *d = true;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(!dropped[11], "the last one is still wanted");
+    assert_eq!(h.calls(), 2, "none of the dropped ones started");
+    h.release();
+    let r = all[11]
+        .recv_timeout(Duration::from_secs(9))
+        .expect("answer");
+    assert_eq!(r.json()["data"]["report"]["pr"], 12);
+}
+
+#[test]
 fn a_foreign_origin_is_refused_for_a_report_too() {
     let h = Held::new("serve-compute-origin");
     h.release();
     let s = Server::start(&h.env, &[]);
     let host = format!("localhost:{}", s.port);
-    let r = support::surfaces::gui::send(
+    let r = send(
         s.port,
         "POST",
         "/api/diff.report",
