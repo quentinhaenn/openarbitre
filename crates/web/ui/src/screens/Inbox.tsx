@@ -6,11 +6,11 @@ import { inboxNew } from '../counters.ts'
 import { acceptAllInput, acceptInput, backgroundTasks, captureDefault, checkDraft, cleanText, contextOf, DRAFT, exportMd, handOffered, inboxStep, inScopeRows, KINDS, type Kind, NEEDS, proposalLine, reposOf, runEach, sections, TEXT_MAX, tickAll, toFrictions, TRIAGE, TRIAGE_AGENT, type Friction } from '../inbox.ts'
 import { needsWindow } from '../orchestrator.ts'
 import { NO_PROJECT } from '../projects.ts'
-import { ACTION, finished, joinStories, repoGroups } from '../progress.ts'
+import { ACTION, finished, progressInput, toStories } from '../progress.ts'
 import { toSession } from '../model.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
-import { useLastRead, useProjects, useRead, useStore, useReads } from '../store.tsx'
+import { useLastRead, useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, MoreMenu, PageHead, Unoffered, UNSERVED } from '../ui.tsx'
 
 /** Runs a write, shows its outcome line, re-reads the store; true when the server accepted. */
@@ -269,8 +269,8 @@ export function Inbox() {
   const [linking, setLinking] = useState(false)
   const canEdit = s.can(['inbox.edit']).real
   const win = needsWindow(s.presence?.open)
-  const prog = useReads(ACTION, repoGroups(projects.flatMap((p) => p.repos)).map((repo) => ({ repo })), s.can([ACTION]).real)
-  const closed = new Set((joinStories(prog) ?? []).filter(finished).map((x) => x.story.toUpperCase()))
+  const prog = useRead(ACTION, progressInput(), s.can([ACTION]).real)
+  const closed = new Set((prog?.ok ? toStories(prog.data) : []).filter(finished).map((x) => x.story.toUpperCase()))
   const every = r?.ok ? toFrictions(r.data) : []
   const { fresh, refine, done, rest } = sections(inScopeRows(every, scope, envOf), closed)
   const linkGroup = async () => {

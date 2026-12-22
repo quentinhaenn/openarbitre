@@ -1,4 +1,4 @@
-//! Project scope of the four categories `chantier`, `epic`, `milestone`, `phase_verdict`
+//! Project scope of the categories `chantier`, `epic`, `milestone`
 //! (ST-134): the project of a repo, find by name, rows, legacy adoption.
 
 use anvil_agents::key;
@@ -101,8 +101,8 @@ pub(super) struct Row {
     pub state: RecordState,
 }
 
-/// The four categories keyed by project (RG-134-1).
-pub(super) const CATEGORIES: [&str; 4] = ["chantier", "epic", "milestone", "phase_verdict"];
+/// The categories keyed by project (RG-134-1).
+pub(super) const CATEGORIES: [&str; 3] = ["chantier", "epic", "milestone"];
 
 /// The project of `repo`, else `project_required` (none or two owners) (RG-134-2).
 pub(super) fn project_of_repo(
@@ -237,7 +237,7 @@ pub(super) async fn rows<S: Store>(
     visible(view, projects, scope, category).await
 }
 
-/// The writes that move every legacy record of the four categories under the one project,
+/// The writes that move every legacy record of those categories under the one project,
 /// old keys deleted; empty with two or more projects or when nothing is legacy (RG-134-4).
 pub(super) async fn adopt<S: Store>(
     view: &ModuleStore<'_, S>,

@@ -1,7 +1,7 @@
 % Work item cycle (ST-208): the W table of crates/agents/src/transition.rs, bound by rev and attempt.
 % Only the W table is stated here. INV-A1 (one record per work item and attempt), INV-A2 (only the pilot
 % validates a pilot phase), INV-A4 (a fenced session cannot submit) and INV-A5 (a session exit changes
-% nothing) land with S-A5 PR 1, when the session record and the history are law entities; until then
+% nothing) wait until the session record and the history are law entities; until then
 % the pure tests in crates/agents/tests hold them.
 \domain cycle
 \rigor Full
@@ -18,8 +18,8 @@
 \allow record_row AllValidated \becomes Final
 
 % Life of a session (ST-216): the moves of session::Lifecycle (RG-216-1). Ended and Released are
-% absorbing (Released wins over every fact); undoing a reservation is a delete, not a state. Vacuous until S-A5 PR 1 makes the
-% session record a law entity (INV-A1, INV-A5, INV-A8 titles then bind here).
+% absorbing (Released wins over every fact); undoing a reservation is a delete, not a state.
+% INV-A1, INV-A5 and INV-A8 bind here once the session record is a law entity.
 \transition TR-05 "Life of a session"
 \initial session_life = Reserved
 \allow session_life Reserved \becomes Running
