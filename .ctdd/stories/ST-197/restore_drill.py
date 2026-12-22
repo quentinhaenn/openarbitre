@@ -3,6 +3,7 @@
 usage: python3 -I restore_drill.py <store.YYYY-MM-DD.bak> <anvil binary> <new private directory>
 
 Every child gets ANVIL_STORE (and --store) set to the copy it works on, and an isolated HOME.
+The private directory keeps full copies of the store, also after a failure: delete it when done.
 """
 import datetime, hashlib, json, os, re, shutil, sqlite3, subprocess, sys
 from pathlib import Path
@@ -29,7 +30,7 @@ def text(v):
 def records(p, finished):
     """{(module, category, id): {field: value}}, last write wins; a deleted record is left out."""
     how = "mode=ro&immutable=1" if finished else "mode=ro"
-    db = sqlite3.connect(f"file:{p}?{how}", uri=True)
+    db = sqlite3.connect(f"{p.as_uri()}?{how}", uri=True)  # as_uri: a `#` in the path would open another file, writable
     last = {}
     rows = db.execute("select module, category, id, field, value, l, c, a from writes")
     for m, cat, i, f, v, *at in rows:
@@ -90,6 +91,8 @@ def main():
     live = source.with_name(re.sub(r"\.\d{4}-\d{2}-\d{2}\.bak$", "", source.name))
     if not binary.is_file():
         stop("no such binary")
+    if out.resolve().is_relative_to(source.parent.resolve()):
+        stop("the private directory must be outside the folder of the store")
     os.umask(0o077)
     out.mkdir(parents=True)  # a new directory only
     home = out / "home"
