@@ -32,7 +32,11 @@ Three causes in `ReviewG3.tsx`:
 
 ### Level 1: the summary
 
-At 1440 px purpose and decisions are on the left, risks and merge in the right column, which is empty today until a source opens. On #618 the end of the merge part is under the edge of the column; the bar at the bottom always says the blockers and the number of risks. Below 1280 px the same parts follow each other: purpose, risks and blockers, decisions, merge, depth.
+One order in the centre at every width: title and purpose, "Risks and blockers", then the decisions, then depth. The pilot asked for it after the first mock-up (2026-12-22): the summary is short enough to be read before the decisions.
+
+- **A risk is one line.** Pressing it shows its detail and a "Show it" button that goes to the exact row; nothing else moves away.
+- **The right column holds the merge part alone at level 1**, from 1280 px up: blockers, checks, rules, verdicts, target, button. An opened source covers it until it closes. Below 1280 px the merge part follows the decisions.
+- The bar at the bottom always says the blockers and the number of risks.
 
 - **Purpose.** The title of the pull request, in the author's words. Anvil does not read the description today, and the page says so. The button at the top of the prototype shows what the description would add (delivery 3).
 - **Risks and blockers.** Never folded. First what blocks the merge, or "No blocker reported. The decision check runs when you merge": the page never says the merge is clear, as today. Then each risk, with names and numbers; a press goes to its proof. On #618:
@@ -98,18 +102,20 @@ The rule: **an observation or a limit of a kind this table does not know gets it
 | No source, no Accept | Said in the row, in the risks and beside the button |
 | Refuse always possible | Same button, never locked by a source |
 | An unreadable source is named | On its decision, beside the verdict, and in the row and the risks of level 1. It is known once tried, as today |
-| Nothing moves when a source opens (R-1) | The column is there at both levels. At level 1 the source covers risks and merge until it closes; the line under the title and the bottom bar still say the blockers and the number of risks. The merge box stays mounted under it, or a typed message would be lost |
+| Nothing moves when a source opens (R-1) | The column is there at both levels. At level 1 the source covers the merge part until it closes; the centre and the bottom bar still say the blockers and the number of risks. The merge box stays mounted under it, or a typed message would be lost |
 
 ### Measured on the prototype, same method
 
 | | 1440 px | 1100 px | 390 px |
 |---|---|---|---|
-| Summary, in screens | 1.8 (161 today) | 2.9 (126) | 3.8 (212) |
-| First decision, in screens from the top | 0.4 (13.4) | 1.1 (11.1) | 1.6 (18.3) |
-| Elements | 195 (11,263) | 195 | 195 |
+| Summary, in screens | 2.2 (161 today) | 2.5 (126) | 3.2 (212) |
+| First decision, in screens from the top | 0.75 (13.4) | 0.75 (11.1) | 1.0 (18.3) |
+| Elements | 199 (11,263) | 199 | 199 |
 | A decision, in screens | 2.0 | 1.8 | 2.2 |
 
-Reached by opening every fold: the 100 quotes, the 37 observations and their 250 places, the 1,640 changed lines. After closing, the elements are back to their first number. The element counts leave out the navigation around the page, in both columns.
+Measured again after the risks moved to the centre: the first decision is in the first screen at 1440 and 1100 px, and just under it at 390 px (title, purpose and six risks fill the phone). Before the move: 0.4, 1.1 and 1.6.
+
+Reached by opening every fold, on the version before the move: the 100 quotes, the 37 observations and their 250 places, the 1,640 changed lines. After closing, the elements are back to their first number. The element counts leave out the navigation around the page, in both columns.
 
 **Real:** the report, the decision summary and the code, computed by a copy of the release binary with no model, a throwaway store and an isolated home; the state GitHub gives (open, no check, no blocker). **Not real:** verdicts and merge do nothing; the four specification passages are not in today's report; the description is a placeholder until delivery 3.
 
@@ -196,7 +202,7 @@ The main draft can be widened later: the action would not change.
 
 | | What the pilot gets | Size | Cycle |
 |---|---|---|---|
-| 1 | The long sections folded, counted, built when opened; old story passages apart from changed ones; the banner tells the truth; the phone bar is visible. Same page otherwise: 6.5 screens instead of 161 at 1440 px (measured on a throwaway build, not committed) | S | Light |
+| 1 | The long sections folded, counted, built when opened; old story passages apart from changed ones; the banner tells the truth; the phone bar is visible. Same page otherwise: 6.8 screens instead of 161 at 1440 px | S | Light |
 | 2 | The summary, the risks, the ranking, one decision at a time, Back | M | Light |
 | 3 | The purpose: the description of the pull request, for display only, in the Touch ID window | S | Full: contract row |
 | 4 | The relevance rule in the engine: changed story and specification passages, and what a model receives | S | Full: contract rows |
@@ -205,7 +211,7 @@ The main draft can be widened later: the action would not change.
 
 ## Decisions for the pilot
 
-Answered on 2026-12-22: (1) yes, "short summary, one decision at a time, complementary context folded", with the mock-up to be seen before the final validation of the experience: delivery 2 waits for it; (2) signed: "the changed passages come first, the historical assumptions stay reachable"; (3) yes, display only, sent neither to the model nor to the agents: the row above is to sign.
+Answered on 2026-12-22: (1) yes, "short summary, one decision at a time, complementary context folded", and on the first mock-up "it is good", with the summary of the right panel moved to the centre, before the decisions: done here, to be shown once; (2) signed: "the changed passages come first, the historical assumptions stay reachable"; (3) yes, display only, sent neither to the model nor to the agents: the row above is to sign.
 
 1. Three levels with alternative A: recommended.
 2. The relevance rule (changed here, extended to the specifications, the rest folded and counted), and its three contract rows: recommended.
@@ -220,7 +226,7 @@ Answered on 2026-12-22: (1) yes, "short summary, one decision at a time, complem
 
 ## Acceptance criteria (deliveries 1 to 3)
 
-- AC-1 On the #618 report, the summary is under 2 screens at 1440 px and under 400 elements; no `diff.excerpt` is asked before a source or a file is opened.
+- AC-1 On the #618 report, the summary is under 2.5 screens at 1440 px and under 400 elements, the first decision starts inside the first screen at 1440 px, and each risk is one line until it is pressed; no `diff.excerpt` is asked before a source or a file is opened.
 - AC-2 Every kind of observation and of limit has a line in "Risks and blockers" or is in the written list of routine kinds; an unknown kind has a line. Tried on the #510 report (laws and rules) and on an invented kind.
 - AC-3 The banner names a decision only when the route does.
 - AC-4 Every quote, observation and changed line of the report can be reached, and the counters equal what the folds hold.
