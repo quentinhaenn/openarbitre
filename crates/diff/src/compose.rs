@@ -45,6 +45,12 @@ const COMPARATIVES: [&str; 10] = [
     "cheaper",
 ];
 
+/// Roles whose passages may be `declared` in each slot (B3).
+pub(crate) const BEFORE: &[Role] = &[Role::Prior];
+pub(crate) const AFTER: &[Role] = &[Role::Target];
+pub(crate) const RATIONALE: &[Role] = &[Role::Justification, Role::Unsorted];
+pub(crate) const RISK: &[Role] = &[Role::Unknown];
+
 /// What every wave 2 function reads.
 #[derive(Clone, Copy)]
 pub struct Inputs<'a> {
@@ -107,9 +113,10 @@ pub(crate) fn at<'a>(c: &'a Comparison, b: &'a Block, side: Side) -> (&'a str, &
 }
 
 pub(crate) fn fragment<'a>(c: &'a Comparison, id: &str) -> Option<(&'a Block, &'a Fragment)> {
-    let occurrence = parse_fragment_id(id)?.0;
+    let (occurrence, side, line) = parse_fragment_id(id)?;
     let b = c.blocks.iter().find(|b| b.occurrence == occurrence)?;
-    Some((b, b.fragments.iter().find(|f| f.id == id)?))
+    let same = |f: &&Fragment| f.line == line && f.side == side;
+    Some((b, b.fragments.iter().find(same)?))
 }
 
 /// The range of line `n` alone.
@@ -287,6 +294,9 @@ fn performance(text: &str) -> bool {
         || words
             .windows(3)
             .any(|w| number(w[0]) && w[1] == "times" && COMPARATIVES.contains(&w[2]))
+        || words.windows(4).any(|w| {
+            number(w[0]) && w[1..3] == ["times", "as"] && ["fast", "slow", "quick"].contains(&w[3])
+        })
 }
 
 fn ask(questions: &mut Vec<String>, text: &str) {
@@ -567,12 +577,13 @@ fn has_word(text: &str, s: &str) -> bool {
         .any(|w| w == s)
 }
 
-/// `s` stands in `text` with no identifier character touching it.
+/// `s` stands in `text` without being cut out of a longer identifier.
 fn stands(text: &str, s: &str) -> bool {
     let ident = |c: char| c.is_alphanumeric() || c == '_';
     text.match_indices(s).any(|(at, _)| {
-        !text[..at].chars().next_back().is_some_and(ident)
-            && !text[at + s.len()..].chars().next().is_some_and(ident)
+        let cut = |a: Option<char>, b: Option<char>| a.is_some_and(ident) && b.is_some_and(ident);
+        !cut(text[..at].chars().next_back(), s.chars().next())
+            && !cut(s.chars().next_back(), text[at + s.len()..].chars().next())
     })
 }
 
@@ -662,13 +673,13 @@ pub fn compose(i: &Inputs, a: &Answer, b: &Built, taken: &BTreeSet<String>) -> C
         used.insert(id.clone());
         let mut questions = m.questions.clone();
         let before = sent
-            .claim(&m.before, &[Role::Prior], &mut questions)
+            .claim(&m.before, BEFORE, &mut questions)
             .unwrap_or_else(|| observed(String::new(), vec![]));
         let after = sent
-            .claim(&m.after, &[Role::Target], &mut questions)
+            .claim(&m.after, AFTER, &mut questions)
             .unwrap_or_else(|| neutral_after(c, &m.fragments));
         let rationale = m.rationale.as_ref().and_then(|s| {
-            let st = sent.statement(s, &[Role::Justification, Role::Unsorted]);
+            let st = sent.statement(s, RATIONALE);
             if performance(&s.text) {
                 ask(&mut questions, &s.text);
                 if st.basis != "declared" {
@@ -680,7 +691,7 @@ pub fn compose(i: &Inputs, a: &Answer, b: &Built, taken: &BTreeSet<String>) -> C
         let risks = m
             .risks
             .iter()
-            .filter_map(|s| sent.claim(s, &[Role::Unknown], &mut questions))
+            .filter_map(|s| sent.claim(s, RISK, &mut questions))
             .collect();
         let mut alternatives = Vec::new();
         for x in &m.alternatives {
@@ -810,8 +821,12 @@ fn inherit(
                 .iter()
                 .enumerate()
                 .filter(|(_, d)| blocks_of(d) == blocks);
+            let common = |n: &usize| {
+                let new = composed.decisions.get(*n).map(fragments_of);
+                new.is_some_and(|x| !x.is_disjoint(&fragments_of(old)))
+            };
             match (done.contains(&old.id), rivals, hits.next(), hits.next()) {
-                (false, 1, Some((n, _)), None) => Some(n),
+                (false, 1, Some((n, _)), None) => Some(n).filter(common),
                 _ => None,
             }
         });

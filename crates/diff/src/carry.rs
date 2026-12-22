@@ -7,9 +7,10 @@ use anvil_core::{Anchor, Carried, LineMap, Value};
 use crate::account::{self, deterministic};
 use crate::blocks::{self, canon_diff, segment};
 use crate::compose::{
-    Files, Inputs, at, blocks_of, by_model, changed_evidence, floor_high, limit, neutral_after,
-    observe, one_line, source_value,
+    AFTER, BEFORE, Files, Inputs, RATIONALE, RISK, at, blocks_of, by_model, changed_evidence,
+    floor_high, limit, neutral_after, observe, one_line, source_value,
 };
+use crate::declared::Role;
 use crate::model::{
     Block, Comparison, Decision, Evidence, Range, Rationale, ReportLimit, Side, Stmt,
 };
@@ -264,16 +265,17 @@ fn followed(
     d: &Decision,
     pairs: &BTreeMap<&str, (&Block, &Block)>,
 ) -> Option<Vec<String>> {
+    let wanted: BTreeSet<&String> = d.fragments.iter().collect();
     let mut out = Vec::new();
     for (old, new) in pairs.values() {
-        if old.fragments.iter().all(|f| d.fragments.contains(&f.id)) {
+        if old.fragments.iter().all(|f| wanted.contains(&f.id)) {
             out.extend(new.fragments.iter().map(|f| f.id.clone()));
             continue;
         }
         for side in [Side::Old, Side::New] {
             let (was, is) = (texts(files, prev, old, side), texts(files, next, new, side));
             for (n, (text, id)) in was.iter().enumerate() {
-                if !d.fragments.contains(id) {
+                if !wanted.contains(id) {
                     continue;
                 }
                 let same_place = old.content == new.content;
@@ -351,9 +353,11 @@ fn follow(
     new
 }
 
-/// The current source behind `old`: same type, quote and, for a file, path (C8).
-fn current_source(i: &Inputs, old: &Value) -> Option<Value> {
+/// The current source behind that of `s`: same type, quote and, for a file, path; its role in `roles` if `declared` (C8).
+fn current_source(i: &Inputs, s: &Stmt, roles: &[Role]) -> Option<Value> {
+    let old = s.source.as_ref()?;
     let Value::Object(m) = old else { return None };
+    let declared = s.basis == "declared";
     let text = |k: &str| match m.get(k) {
         Some(Value::Str(x)) => Some(x.as_str()),
         _ => None,
@@ -362,7 +366,10 @@ fn current_source(i: &Inputs, old: &Value) -> Option<Value> {
     let same = || {
         let items = i.sources.items.iter();
         items.filter(move |x| {
-            x.reference.ty == ty && x.text == quote && (ty != "git_blob" || x.reference.id == id)
+            x.reference.ty == ty
+                && x.text == quote
+                && (ty != "git_blob" || x.reference.id == id)
+                && (!declared || roles.contains(&x.role))
         })
     };
     if let Some(x) = same()
@@ -372,16 +379,18 @@ fn current_source(i: &Inputs, old: &Value) -> Option<Value> {
         return Some(source_value(&x.reference, quote));
     }
     let cut = i.sources.limits.iter().any(|l| l.0 == "declared_truncated");
-    (ty == "git_commit" && cut && is_ancestor(i, id)).then(|| old.clone())
+    let c = i.comparison;
+    let in_range = || is_ancestor(i, id, &c.head) && !is_ancestor(i, id, &c.base.resolved);
+    (ty == "git_commit" && cut && in_range()).then(|| old.clone())
 }
 
-fn is_ancestor(i: &Inputs, commit: &str) -> bool {
+fn is_ancestor(i: &Inputs, commit: &str, of: &str) -> bool {
     let args = [
         "--no-replace-objects",
         "merge-base",
         "--is-ancestor",
         commit,
-        &i.comparison.head,
+        of,
     ];
     commit.bytes().all(|b| b.is_ascii_hexdigit())
         && blocks::run_git_output(i.root, &args, 1024).is_ok_and(|o| o.status.success())
@@ -393,12 +402,20 @@ fn resourced(i: &Inputs, d: &mut Decision) -> bool {
         Rationale::Stmt(x) => Some(x),
         Rationale::Unknown => None,
     };
-    [&mut d.before, &mut d.after]
+    [(&mut d.before, BEFORE), (&mut d.after, AFTER)]
         .into_iter()
-        .chain(rationale)
-        .chain(&mut d.risks)
-        .filter_map(|s| s.source.as_mut())
-        .all(|source| current_source(i, source).map(|now| *source = now).is_some())
+        .chain(rationale.map(|s| (s, RATIONALE)))
+        .chain(d.risks.iter_mut().map(|s| (s, RISK)))
+        .filter(|(s, _)| s.source.is_some())
+        .all(|(s, roles)| {
+            s.source = current_source(i, s, roles);
+            s.source.is_some()
+        })
+}
+
+/// `strip` was applied and no run explained the change since; an `after` emptied by B9 leaves a question.
+fn stripped(d: &Decision) -> bool {
+    d.questions.is_empty() && d.after.support.iter().any(|q| q.scope == "cited lines")
 }
 
 /// Removes what was generated about a change that is no longer the same (C3).
@@ -495,7 +512,10 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
             pairs.insert(*occurrence, (p.block, b.block));
             if f.moved {
                 moved = true;
-                let others = prev.decisions.iter().filter(|x| x.id != d.id);
+                let others = prev
+                    .decisions
+                    .iter()
+                    .filter(|x| x.id != d.id && !is_fact(x));
                 shared |= others
                     .into_iter()
                     .any(|x| blocks_of(x).contains(occurrence));
@@ -519,7 +539,8 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
         };
         let mut new = follow(i, &mut files, d, fragments, &mut out.limits);
         let now = revision::evidence(i, &new).ok();
-        let same = !moved && now.is_some() && now.as_ref() == prev.revisions.get(&d.id);
+        let same =
+            !moved && !stripped(d) && now.is_some() && now.as_ref() == prev.revisions.get(&d.id);
         if same && resourced(i, &mut new) {
             out.kept.push(new);
         } else {

@@ -98,7 +98,7 @@ One change at a time on the source, suites `compose`, `carry` and `revision` run
 
 | Wrong case | Test that fails |
 |---|---|
-| a quote is `declared` whatever its passage's role | `st207_only_a_whole_sentence_in_its_own_role_is_declared` |
+| a quote is `declared` whatever its passage's role | `st207_only_a_whole_passage_in_its_own_role_is_declared` |
 | any substring counts as a quote (cuts a "not") | same |
 | an observation without lines counts as fully cited | `st207_an_observation_without_fragments_is_never_addressed` (survived at first; the test was extended) |
 | a decision is kept without comparing its evidence revision | `st207_identical_code_with_new_evidence_does_not_keep_its_text` |

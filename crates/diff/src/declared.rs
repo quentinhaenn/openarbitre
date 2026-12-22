@@ -114,7 +114,7 @@ pub fn role_of(heading: &str) -> Role {
     own_role(heading).unwrap_or(Role::Unsorted)
 }
 
-/// `None`: names no role, so the parent's applies; `Some(Unsorted)`: a negation or two roles (A2).
+/// `None`: names no role, so the parent's applies; `Some(Unsorted)`: a negation, two roles, or one named in passing (A2).
 fn own_role(heading: &str) -> Option<Role> {
     let marks = |c: char| c.is_whitespace() || "#*_`>[".contains(c);
     let lower = heading.to_lowercase();
@@ -149,7 +149,7 @@ fn own_role(heading: &str) -> Option<Role> {
             }
         }
     }
-    if named.windows(2).any(|w| w[0] != w[1]) {
+    if named.iter().any(|r| Some(*r) != start) {
         Some(Role::Unsorted)
     } else {
         start
@@ -357,7 +357,7 @@ fn commit_items(sha: &str, message: &str, out: &mut Sources) {
 fn is_trailer(line: &str) -> bool {
     // Quote and list markers before the key do not hide it.
     let line = line.trim_start_matches(|c: char| !c.is_alphanumeric());
-    line.split_once(": ").is_some_and(|(key, who)| {
+    line.split_once(':').is_some_and(|(key, who)| {
         !key.contains(char::is_whitespace)
             && key.to_ascii_lowercase().ends_with("-by")
             && who.contains('@')

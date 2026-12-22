@@ -115,18 +115,18 @@
    "pr": 2
   },
   "T-11": {
-   "status": "in_progress",
-   "note": "implemented, in final checks and review (PR 2a)",
+   "status": "done",
+   "note": "PR 2a; rows W-1 to W-7 wait for signature",
    "pr": 3,
    "started": "2026-12-22T02:37:17+01:00",
-   "at": "2026-12-22T02:37:17+01:00"
+   "at": "2026-12-22T03:00:59+01:00"
   },
   "T-12": {
-   "status": "in_progress",
-   "note": "implemented, in final checks and review (PR 2a)",
+   "status": "done",
+   "note": "PR 2a; rows W-1 to W-7 wait for signature",
    "pr": 3,
    "started": "2026-12-22T01:17:51+00:00",
-   "at": "2026-12-22T02:37:17+01:00"
+   "at": "2026-12-22T03:00:59+01:00"
   },
   "T-13": {
    "status": "todo",
@@ -134,18 +134,18 @@
    "pr": 4
   },
   "T-14": {
-   "status": "in_progress",
-   "note": "implemented, in final checks and review (PR 2a)",
+   "status": "done",
+   "note": "PR 2a; rows W-1 to W-7 wait for signature",
    "pr": 3,
    "started": "2026-12-22T02:37:17+01:00",
-   "at": "2026-12-22T02:37:17+01:00"
+   "at": "2026-12-22T03:00:59+01:00"
   },
   "T-15": {
-   "status": "in_progress",
-   "note": "implemented, in final checks and review (PR 2a)",
+   "status": "done",
+   "note": "PR 2a; rows W-1 to W-7 wait for signature",
    "pr": 3,
    "started": "2026-12-22T02:37:17+01:00",
-   "at": "2026-12-22T02:37:17+01:00"
+   "at": "2026-12-22T03:00:59+01:00"
   },
   "T-16": {
    "status": "todo",
