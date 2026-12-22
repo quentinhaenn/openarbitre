@@ -1,0 +1,6 @@
+# ST-232 zones: format in CONTRIBUTING.md. Interface only.
+Gen = [
+  "crates/web/ui/src/**",
+  "crates/web/ui/render/**",
+  ".ctdd/stories/ST-232/**",
+]

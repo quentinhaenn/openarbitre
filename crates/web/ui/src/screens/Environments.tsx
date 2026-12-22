@@ -188,7 +188,7 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
   return (
     <Card>
       <h2 className="px-5 pt-4 text-lg font-medium">{e[0].toUpperCase() + e.slice(1)}</h2>
-      {!gh.can && <p className="px-5 py-3 text-[13px] text-soft">This server cannot connect GitHub from here: enable the prs module.</p>}
+      {!gh.can && <p className="px-5 py-3 text-sm text-soft">This server cannot connect GitHub from here: enable the prs module.</p>}
       <Field label="GitHub" effect={ghb.label}>
         <div className="text-right">
           <div className="flex flex-wrap justify-end gap-2">
@@ -198,7 +198,7 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
             {ghb.connect && <Button size="sm" disabled={!gh.can} onClick={() => void gh.connect(e)}>Connect GitHub</Button>}
           </div>
           {gh.env === e && gh.c?.state === 'running' && (
-            <p role="status" className="mt-2 text-[13px]">
+            <p role="status" className="mt-2 text-sm">
               {gh.c.code ? <>Type <code className="font-mono text-base font-medium">{gh.c.code}</code> at {gh.c.url ? <a className="text-action underline" href={gh.c.url} target="_blank" rel="noreferrer">{gh.c.url}</a> : 'GitHub'}.</> : 'Waiting for the code from gh…'}
             </p>
           )}
@@ -211,9 +211,9 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
             {gob.connect && <Button size="sm" disabled={!go.can} onClick={() => void go.connect(e)}>Connect Google</Button>}
             {gob.disconnect && <Button size="sm" v="danger" disabled={!canDisconnect} onClick={() => void disconnect()}>Disconnect</Button>}
           </div>
-          {go.missing?.env === e && <p role="alert" className="mt-2 text-left text-[13px] text-error">{go.missing.text}</p>}
+          {go.missing?.env === e && <p role="alert" className="mt-2 text-left text-sm text-error">{go.missing.text}</p>}
           {go.env === e && go.g?.state === 'running' && (
-            <p role="status" className="mt-2 text-[13px]">
+            <p role="status" className="mt-2 text-sm">
               {go.g.url ? <>Consent at <a className="text-action underline" href={go.g.url} target="_blank" rel="noreferrer">the Google page</a>.</> : 'Waiting for the consent link…'}
             </p>
           )}

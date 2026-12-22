@@ -3,6 +3,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -27,8 +28,10 @@ class Runner(unittest.TestCase):
     def sh(self, script, **env):
         return subprocess.run([RUNNER, "sh", "-c", script], env={**self.env, **env}, capture_output=True, text=True, timeout=20)
 
-    def start(self, script, **more):
-        p = subprocess.Popen([RUNNER, "sh", "-c", script], env=self.env, **QUIET, **more)
+    def start(self, **more):
+        # one program, not a shell: a shell ignores Ctrl-C while its command ends
+        waits = 'open my $f, ">", "$ENV{TMPDIR}/used"; close $f; sleep 30'
+        p = subprocess.Popen([RUNNER, "perl", "-e", waits], env=self.env, **QUIET, **more)
         self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait()))
         end = time.time() + 10
         while not list(self.root.glob("*/used")):
@@ -57,18 +60,65 @@ class Runner(unittest.TestCase):
         for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
             for send in (os.kill, os.killpg):
                 with self.subTest(signal=s.name, to=send.__name__):
-                    p = self.start('touch "$TMPDIR/used"; exec sleep 30', start_new_session=True)
+                    p = self.start(start_new_session=True)
                     send(p.pid, s)
                     self.assertEqual(p.wait(5), -s)
                     self.assertEqual(self.left(), [])
 
+    def test_a_signal_at_any_moment_of_the_start_is_never_lost(self):
+        for batch in range(12):
+            ps = [subprocess.Popen([RUNNER, "sleep", "30"], env=self.env, **QUIET) for _ in range(20)]
+            for i, p in enumerate(ps):
+                time.sleep(0.001 * (batch % 4))
+                p.send_signal((signal.SIGTERM, signal.SIGHUP)[i % 2])
+            self.assertEqual([p.wait(10) for p in ps], [-signal.SIGTERM, -signal.SIGHUP] * 10)
+        self.assertEqual(self.left(), [])
+
+    def test_a_folder_that_exists_is_never_given_again(self):
+        used = 'd="$TMPDIR/anvil-tests/$$-0"; mkdir -p "$d"; touch "$d/stale"; exec "$0" sh -c \'ls "$TMPDIR"\''
+        r = subprocess.run(["sh", "-c", used, RUNNER], env={**self.env, "NEXTEST_TEST_PHASE": "run"}, capture_output=True, text=True)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertEqual(len(list(self.root.glob("*/stale"))), 1)
+
+    def test_a_link_inside_the_folder_is_removed_not_followed(self):
+        out = Path(self.base.name) / "outside"
+        out.mkdir()
+        (out / "f").touch()
+        self.sh(f'ln -s "{out}" "$TMPDIR/link"; mkdir "$TMPDIR/ro"; ln -s "{out}" "$TMPDIR/ro/link"; chmod 555 "$TMPDIR/ro"')
+        self.assertEqual(self.left(), [])
+        self.assertTrue((out / "f").exists())
+
+    def test_a_command_that_removes_its_own_folder_ends_as_usual(self):
+        r = self.sh('rm -r "$TMPDIR"; exit 3')
+        self.assertEqual((r.returncode, r.stderr, self.left()), (3, "", []))
+
+    def test_no_mode_changes_outside_the_folder(self):
+        out = Path(self.base.name) / "outside"
+        out.touch()
+        out.chmod(0o444)
+        self.sh(f'mkdir "$TMPDIR/ro"; ln "{out}" "$TMPDIR/ro/link"; chmod 555 "$TMPDIR/ro"')
+        self.assertEqual(self.left(), [])
+        self.assertEqual(out.stat().st_mode & 0o777, 0o444)
+
+    def test_it_gives_up_when_no_folder_can_be_used(self):
+        r = subprocess.run(["sh", "-c", 'umask 777; exec "$0" true', RUNNER], env=self.env, capture_output=True, text=True, timeout=20)
+        self.root.chmod(0o700)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("anvil-tests", r.stderr)
+
+    @unittest.skipIf(sys.executable.startswith("/usr/bin"), "macOS removes DYLD_* from its own programs")
+    def test_the_library_paths_nextest_keeps_are_given_back(self):
+        env = {**self.env, "NEXTEST_DYLD_FALLBACK_LIBRARY_PATH": "/kept"}
+        r = subprocess.run([RUNNER, sys.executable, "-c", "import os; print(os.environ.get('DYLD_FALLBACK_LIBRARY_PATH'))"], env=env, capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), "/kept")
+
     def test_a_run_in_progress_is_kept(self):
-        self.start('touch "$TMPDIR/used"; exec sleep 30')
+        self.start()
         self.sh("true")
         self.assertEqual(len(list(self.root.glob("*/used"))), 1)
 
     def test_a_killed_run_is_removed_by_the_next_one_once_its_command_is_dead(self):
-        p = self.start('touch "$TMPDIR/used"; exec sleep 30')
+        p = self.start()
         command = self.child(p)
         p.kill()
         p.wait()
@@ -92,6 +142,10 @@ class Runner(unittest.TestCase):
         unlock = 'import os,subprocess as s; s.Popen(["sh","-c","sleep 0.6; chflags nouchg $TMPDIR/busy"], stdout=-3, stderr=-3)'  # closes the lock, as Chrome does
         r = self.sh(f"touch $TMPDIR/busy; chflags uchg $TMPDIR/busy; python3 -c '{unlock}'")
         self.assertEqual((r.returncode, r.stderr, self.left()), (0, "", []))
+
+    def test_a_child_that_ends_just_after_its_test_leaves_nothing(self):
+        self.sh('touch "$TMPDIR/used"; sleep 0.5 >/dev/null 2>&1 &')
+        self.assertEqual(self.left(), [])
 
     def test_what_is_not_ours_or_cannot_be_read_is_kept(self):
         out = Path(self.base.name) / "elsewhere"

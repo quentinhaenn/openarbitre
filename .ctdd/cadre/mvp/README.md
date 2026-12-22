@@ -49,8 +49,8 @@ Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by th
 | S-A2 | A | ST-216 |
 | S-A3 | A | ST-217 |
 | S-A4 (continues ST-197) | A, planned by C | ST-197 |
-| test `tmp()` guard (issue #535) | C | ST-218 |
-| the 13 other leaking test `tmp` helpers | C | ST-219 |
+| test `tmp()` guard (issue #535): merged into ST-228 | C | ST-218 |
+| the 13 other leaking test `tmp` helpers: merged into ST-228 | C | ST-219 |
 | C.3 review by decision (visual on B.1 fixtures first, then wiring) | C | ST-220 |
 | `claude_code` resume whose delivery is uncertain | A | ST-221 |
 | tests never open the login keychain | A | ST-222 |
@@ -66,8 +66,11 @@ Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by th
 | Needs you: explainable urgency, grouped diagnostics | UX | ST-232 |
 | `agents.progress.list` serves the repository of file stories | UX | ST-233 |
 | watched-repository scope (re-examines ST-190 and #466 first) | B | ST-234 |
+| Review: steady layout, honest disabled actions, quiet empty parts, unreadable source state | UX | ST-235 |
+| store states `deferred` and `admin_closed` (full cycle, after the ST-197 cutover; reason, author, date, ref; resume conditions; never bypasses a mandatory validation; store, Work and Needs you consistent) | A | ST-236 |
+| homonymous stories in different repositories: identity includes repository and project, working copies of one story stay deduplicated | UX | ST-237 |
 
-**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-235.
+**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-238.
 
  Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 
