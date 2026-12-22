@@ -11,14 +11,29 @@ use std::task::{Context, Poll, Waker};
 use anvil_core::{ActionError, ApplyError, Cause, Damage, StoreError};
 use anvil_sqlite::{Options, SqliteStore};
 
+/// The store of this process, for every caller: `flag`, else the environment. A development
+/// build, tests included, refuses the platform default (`docs/decisions/store-isolation.md`).
+/// Absolute, so that a session started elsewhere finds the same file.
+pub fn selected(flag: Option<&OsStr>) -> Result<PathBuf, ActionError> {
+    let path = location(
+        flag,
+        |k| std::env::var_os(k),
+        std::env::consts::OS,
+        cfg!(debug_assertions) || cfg!(test),
+    )?;
+    Ok(std::path::absolute(&path).unwrap_or(path))
+}
+
 /// Store file path: `flag` > non-empty `ANVIL_STORE` > platform default (RG-ST03-5.1).
 /// `env` reads a variable; `os` is `std::env::consts::OS` (no `cfg` here, plan P-13).
 /// Linux and other Unix: absolute `XDG_DATA_HOME`, else `HOME/.local/share`; macOS:
 /// `HOME/Library/Application Support`; `windows` or no usable `HOME` → `no_default_store`.
-pub fn location(
+/// `dev`: the default is refused with `store_not_named`.
+fn location(
     flag: Option<&OsStr>,
     env: impl Fn(&str) -> Option<OsString>,
     os: &str,
+    dev: bool,
 ) -> Result<PathBuf, ActionError> {
     if let Some(f) = flag {
         return Ok(PathBuf::from(f));
@@ -47,7 +62,17 @@ pub fn location(
             None => home.ok_or_else(no_default)?.join(".local/share"),
         },
     };
-    Ok(base.join("anvil").join("anvil.db"))
+    let path = base.join("anvil").join("anvil.db");
+    if dev {
+        return Err(ActionError::tool_error(
+            "store_not_named",
+            format!(
+                "a development build does not open the default store ({}): pass --store or set ANVIL_STORE",
+                path.display()
+            ),
+        ));
+    }
+    Ok(path)
 }
 
 /// Creates missing parent directories, then opens with default options (plan R-4).
@@ -162,7 +187,7 @@ mod tests {
     }
 
     fn at(os: &str, vars: &[(&str, &str)]) -> Result<PathBuf, ActionError> {
-        location(None, env(vars), os)
+        location(None, env(vars), os, false)
     }
 
     #[track_caller]
@@ -186,7 +211,7 @@ mod tests {
     fn flag_beats_env_beats_default() {
         let vars = [("ANVIL_STORE", "/e/a.db"), ("HOME", "/h")];
         assert_eq!(
-            location(Some(OsStr::new("b.db")), env(&vars), "linux").unwrap(),
+            location(Some(OsStr::new("b.db")), env(&vars), "linux", false).unwrap(),
             PathBuf::from("b.db")
         );
         assert_eq!(at("linux", &vars).unwrap(), PathBuf::from("/e/a.db"));
@@ -232,6 +257,26 @@ mod tests {
             at("macos", &[("XDG_DATA_HOME", "/x"), ("HOME", "/h")]).unwrap(),
             PathBuf::from("/h/Library/Application Support/anvil/anvil.db")
         );
+    }
+
+    #[test]
+    fn a_development_build_needs_a_named_store() {
+        let dev = |flag: Option<&str>, vars: &[(&str, &str)]| {
+            location(flag.map(OsStr::new), env(vars), "macos", true)
+        };
+        let home = ("HOME", "/h");
+        tool(dev(None, &[home]).unwrap_err(), "store_not_named");
+        tool(
+            dev(None, &[home, ("ANVIL_STORE", "")]).unwrap_err(),
+            "store_not_named",
+        );
+        let real = "/h/Library/Application Support/anvil/anvil.db";
+        assert_eq!(dev(Some(real), &[home]).unwrap(), PathBuf::from(real));
+        assert_eq!(
+            dev(None, &[home, ("ANVIL_STORE", real)]).unwrap(),
+            PathBuf::from(real)
+        );
+        tool(dev(None, &[]).unwrap_err(), "no_default_store");
     }
 
     #[test]

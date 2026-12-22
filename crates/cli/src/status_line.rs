@@ -26,12 +26,11 @@ pub(crate) fn command(exe: &str, store: &str) -> String {
 }
 
 fn ingest(store_flag: Option<&str>, report: String) -> Result<(), String> {
-    let path = store::location(
-        store_flag.map(std::ffi::OsStr::new),
-        |k| std::env::var_os(k),
-        std::env::consts::OS,
-    )
-    .map_err(|e| e.message().to_string())?;
+    if store_flag == Some("") {
+        return Err("--store is empty".into());
+    }
+    let path = store::selected(store_flag.map(std::ffi::OsStr::new))
+        .map_err(|e| e.message().to_string())?;
     let store = store::open(&path).map_err(|e| e.message().to_string())?;
     let modules = modules::all();
     let catalog = modules::catalog(&modules, |_| true).map_err(|e| e.message)?;
@@ -48,10 +47,7 @@ fn ingest(store_flag: Option<&str>, report: String) -> Result<(), String> {
 
 /// Runs on `args` (what follows `status-line`); the exit code, always 0.
 pub fn run(args: &[&str]) -> u8 {
-    let store = match args {
-        ["--store", p] if !p.is_empty() => Some(*p),
-        _ => None,
-    };
+    let store = anvil_core::pre_scan(args).store;
     let mut report = String::new();
     let read = std::io::stdin()
         .take(MAX_STDIN + 1)
