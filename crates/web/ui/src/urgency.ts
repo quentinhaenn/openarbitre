@@ -139,8 +139,8 @@ function passedBy(s: Story): string {
 }
 
 const DIAGNOSES: { key: Diagnosis['key']; of: (s: Story) => string | null; question: string; clears: string }[] = [
-  { key: 'passed', of: (s) => passedBy(s) || null, question: 'Records waiting for a step that their work has passed', clears: 'in the state.json of each story, mark the step validated or skipped, or give your verdict on it.' },
-  { key: 'unreadable', of: (s) => (stateOf(s) === 'unreadable' ? '' : null), question: 'Records that cannot be read', clears: 'give each state.json a phases object, in the repository.' },
+  { key: 'passed', of: (s) => passedBy(s) || null, question: 'Records waiting for a step that their work has passed', clears: 'in the state.json of each story, mark the step done or skipped, or give your verdict on it.' },
+  { key: 'unreadable', of: (s) => (stateOf(s) === 'unreadable' ? '' : null), question: 'Records that cannot be read', clears: 'give each story a state.json with a phases object, in the repository.' },
 ]
 
 /** The rows that ask something, and the diagnoses of those that only need tidying; every row is in one of the two. */
