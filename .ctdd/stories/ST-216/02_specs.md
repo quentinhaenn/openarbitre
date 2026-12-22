@@ -152,7 +152,7 @@
 
 **RG-216-11 Report, never repair** (AC-7, RA-R3)
 - Pure `decision_check(c: &Chantier, pointer: &str, pointer_open: bool) -> DecisionCheck` with `Ok`, `Missing`, `Unexpected` (amended, F-4: decision item ids are hashes, so an item cannot be attributed to a work item; the check reads the work item's stored pointer and whether that item is open). `Missing`: the item is live, its current phase is `to_validate`, and `pointer` is empty or its item is not open. `Unexpected`: the current phase is not `to_validate` and `pointer` names an open item. A final item is `Ok`. A stray `ph-` item nobody points to is not detectable and is not claimed.
-- Wiring: `show` gains `warnings: [{id, message}]`, ids `decision_missing` and `decision_unexpected` (reconcile and `show` compute it from the same pure function); `agents.reconcile` repeats them in `warnings`. Nothing is created, closed or rewritten.
+- Wiring (amended in PR 2): `show` gains `decision_warnings: [{id, message}]` (the existing `warnings` field is unchanged), ids `decision_missing` and `decision_unexpected` (reconcile and `show` compute it from the same pure function); `agents.reconcile` repeats them in its report `warnings`. Nothing is created, closed or rewritten.
 - Given `sheet to_validate`, `decision ""`, `pointer_open false` / then `decision_missing`, and after the reconcile the store holds the same items and fields (byte-equal export before and after). Given `code in_progress`, `decision "ph-ab12"` open / then `decision_unexpected`. Given `sheet to_validate`, `decision "ph-ab12"` open / then no warning.
 - Counterexample: a reconcile that opens the missing decision item is a violation (it repairs).
 
@@ -252,7 +252,7 @@
 - The first dependency that is not `Finished` refuses the launch `story_blocked` (terminal), field `chantier`, message "<item> is after <dep> (<state>)", and `launch_refused.cause` is `prerequisite_open`, `prerequisite_abandoned` or `prerequisite_not_started`. The cause is also the decide output's `launch_refused_message` text. S-A3 reads `cause` for its three conditions.
 - Rows: dep `ended` / launch accepted; dep `outside_cycle` / accepted; dep `abandoned` / `story_blocked`, cause `prerequisite_abandoned`; dep with no record / `story_blocked`, `prerequisite_not_started`; dep live (reopened or in progress) / `story_blocked`, `prerequisite_open`. Two open dependencies / the first in epic order is named, the cause is its own.
 - Wiring (scenario 8): `at-11` after `at-10`; `at-10` `reopen sheet`: the post-decision driver of `at-11`'s next phase is refused `story_blocked` with cause `prerequisite_open`, stored; the pilot's `agents.reconcile` retries it once (still blocked, `tries 2`); after `at-10` ends, the pilot's reconcile launches. The system's reconcile never retries (terminal).
-- The decision item report: the refusal and its cause appear in the `decide` output (`launch_refused`, `launch_refused_message`) and in `show.launch_refused`; the `warnings` of `show` stay for RG-216-11. (Reading of "the decision item report states them", AC-13: see assumption A-5.)
+- The decision item report: the refusal and its cause appear in the `decide` output (`launch_refused`, `launch_refused_message`) and in `show.launch_refused`; the `decision_warnings` of `show` carry RG-216-11 (the existing `warnings` is unchanged). (Reading of "the decision item report states them", AC-13: see assumption A-5.)
 
 **RG-216-23 `resume` with no session ever run, and after a lost one** (AC-4, RA-W5, scenarios 1, 12, 13)
 - S-A1's RG-208-13 (idle, at least one non-released record of the attempt) is replaced by the pure `resume_sessions(records: &[Rec]) -> Result<(), Refusal>` over the work item's non-released records, in this order:
@@ -309,7 +309,7 @@
 - Counterexample: listing `resume` as enabled while a `lost` record holds the item makes C offer an action RG-216-23 refuses.
 
 **RG-216-26 `agents.chantier.list` and `show`: `pr`, `launch_refused`, `warnings`** (AC-16, Q3)
-- `list` rows and `show` gain `pr` (SD-7): the whole number after the last `#` of `review` (`acme/app#7` gives `7`), `null` when `review` is empty or has no `#<digits>` suffix (a bare URL form is `null` in this story; the locator parser of `agents_end.rs` is reused if it already splits URLs). They also gain `launch_refused` (RG-216-6) and, on `show` only, `warnings` (RG-216-11) and the PR state fact of RG-216-27.
+- `list` rows and `show` gain `pr` (SD-7): the whole number after the last `#` of `review` (`acme/app#7` gives `7`), `null` when `review` is empty or has no `#<digits>` suffix (a bare URL form is `null` in this story; the locator parser of `agents_end.rs` is reused if it already splits URLs). They also gain `launch_refused` (RG-216-6) and, on `show` only, `decision_warnings` (RG-216-11) and the PR state fact of RG-216-27.
 - Recommendation for Q3: **yes**. `pr` is a fact the work item already holds (`review`); C needs it for "one PR, one state"; S-A3 builds its view on the same row and confirms (it adds nothing, it reads `pr`). Add-only; an old client ignores it.
 - Rows: `review "acme/app#7"` / `pr 7`; `review ""` / `null`; `review "acme/app"` / `null`; `review "acme/app#"` / `null`; `review "acme/app#07"` / `7`; `review "x#12#34"` / `34`.
 - Counterexample: `pr` as text `"7"` breaks C's number comparison; the field is an integer.
@@ -370,7 +370,7 @@
 - A-2. `decide_write` gives the pure `decide` an `idle: bool` (read at `5d5644bc`); RG-216-23 replaces it by the records' input; if S-A1's final shape differs (for example a `Sessions` struct) the plan adapts the function, the table stays.
 - A-3. The F-STORE loader `plant(store, project, profile)` writes `REPO = /anvil-fixture/app` (read in `mvp_store_snapshot.rs`); a repository-path parameter is a test-support addition for the live test.
 - A-4. S-A1's `laws/cycle.law` has the W machine and INV-A2; whether it already has the S machine rows is not known.
-- A-5. "The decision item report" (AC-13) is not a defined artifact in the code; read as the decide output plus `show.launch_refused` and `show.warnings`. If the pilot meant the text of the `ph-` pending-decision item, that item is closed when the phase leaves `to_validate`, and a prerequisite refusal happens after it closes: nothing to write there.
+- A-5. "The decision item report" (AC-13) is not a defined artifact in the code; read as the decide output plus `show.launch_refused` and `show.decision_warnings`. If the pilot meant the text of the `ph-` pending-decision item, that item is closed when the phase leaves `to_validate`, and a prerequisite refusal happens after it closes: nothing to write there.
 - A-6. `Principal::Agent { session: None }` is the system caller (`Author::System` in `call.rs`); the `session` thread of `serve` calls actions as `Author::System`.
 - A-7. The review locator form is `owner/repo#n` (as `REVIEW_AT = "acme/app#7"`); other forms give `pr null`.
 
@@ -431,7 +431,7 @@ Every AC of `01_story.md` is covered: AC-1 (3), AC-2 (4, 9), AC-3 (5, 6, 10), AC
 |---|---|
 | error ids | `session_lost {session}`, `confirmation_required`, `observation_available`, `session_not_lost` |
 | actions | `agents.reconcile {chantier?, project?}`, `agents.session.declare-lost {id, confirm}`, `agents.session.declare-ended {id, confirm}` |
-| outputs | `reconcile` report (RG-216-8); `session.list` rows: `lifecycle`, `ended_as`, `observation`, `observation_since`, `fenced`, `attempt`, `lost_since`, `other_actions`; `chantier.list` and `show`: `pr`, `launch_refused`; `show`: `warnings`, `merged_outside` |
+| outputs | `reconcile` report (RG-216-8); `session.list` rows: `lifecycle`, `ended_as`, `observation`, `observation_since`, `fenced`, `attempt`, `lost_since`, `other_actions`; `chantier.list` and `show`: `pr`, `launch_refused`; `show`: `decision_warnings`, `merged_outside` |
 | session record | `lost`, `lost_at`, `lost_why`, `adopted`; `stopped_by` gains the value `system` |
 | work item record | `launch_refused_{id,message,at,attempt,tries,not_before,cause}` |
 | adapter | `LaunchError::Unconfirmed` |

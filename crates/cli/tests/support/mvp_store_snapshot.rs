@@ -160,6 +160,17 @@ pub fn plant<S: Store>(store: &S, project: &str, profile: &str) -> Planted {
     }
 }
 
+/// Items only (A-3, ST-216 T-18): the chantier records of `profile` at the repository `repo`, no
+/// session record, copy or tool reference; a real launch makes those.
+pub fn plant_items_at<S: Store>(store: &S, project: &str, profile: &str, repo: &str) {
+    for row in rows(profile) {
+        let mut f: Vec<(&str, String)> = chantier_of(&row).fields();
+        f.push(("project", project.into()));
+        f.push(("repo", repo.into()));
+        write(store, "chantier", scoped(project, text(&row, "item")), f);
+    }
+}
+
 /// Registers the live sessions on a fresh `sim`, same names and references as the records.
 pub fn plant_sim(sim: &SimLauncher, profile: &str) {
     for l in lives(profile) {
