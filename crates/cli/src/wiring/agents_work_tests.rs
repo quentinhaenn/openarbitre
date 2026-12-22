@@ -936,3 +936,38 @@ fn two_projects_with_the_same_story_never_cross() {
     assert_eq!(notes("p"), ["of p"]);
     assert_eq!(notes("q"), ["pilot"]);
 }
+
+// CTDD: RG-197-7, RG-197-19
+#[test]
+fn an_ended_work_item_takes_no_write() {
+    let f = coding("ended");
+    let mut rec = f.get(ITEM);
+    rec.end = anvil_agents::chantier::End::Abandoned;
+    f.put(ITEM, &rec);
+    let rev = rec.rev() as i64;
+    let before = written(&f);
+    for (name, args) in [
+        (TASK_SET, set_args("T-1", "in_progress")),
+        (PLAN_SET, plan_args(&["T-9=x"], &[])),
+    ] {
+        let r = f.run_as(None, name, twin(args.clone(), ITEM, rev));
+        assert_eq!(refused(r), "chantier_ended", "pilot {name}");
+        let r = f.run_as(Some("s-1"), name, args);
+        r.expect_err("a session on an ended work item");
+    }
+    assert_eq!(written(&f), before);
+}
+
+// CTDD: RG-197-5, RG-197-6
+#[test]
+fn control_characters_are_removed_from_the_texts() {
+    let f = staged("control", "sheet", "planner");
+    let args = plan_args(&["T-1=a\u{1b}[31mb\nc"], &[("watch", "w\u{7}x")]);
+    f.run_as(Some("s-1"), PLAN_SET, args).expect("accepted");
+    assert_eq!(field(&f, "T-1", "note"), "a[31mbc");
+    assert_eq!(meta(&f)[2], "wx");
+    let args = twin(set_args("T-1", "in_progress"), ITEM, 1);
+    let args = with(args, "note", Value::Str("d\r\u{0}e".into()));
+    f.run_as(None, TASK_SET, args).expect("accepted");
+    assert_eq!(field(&f, "T-1", "note"), "de");
+}
