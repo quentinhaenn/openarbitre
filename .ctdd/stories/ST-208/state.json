@@ -175,7 +175,7 @@
     },
     "T-18": {
       "status": "in_progress",
-      "note": "gate at go and run done; the merge call itself waits for the pilot (merge_not_pinned)",
+      "note": "gate at go and run; the merge is one fixed call bound to pull request, head and target branch (N-a, signed 2026-12-22)",
       "pr": 2,
       "at": "2026-12-22T17:30:00+01:00",
       "started": "2026-12-22T16:00:00+01:00"
