@@ -52,6 +52,7 @@ const fresh = () => ({
   refused: [], // the same keys, answered by a refusal
   truncated: false,
   folds: false, // the report with quotes and a widely used function (ST-242)
+  two: false, // a second decision (ST-242 delivery 2)
 })
 let S = fresh()
 const STORY = '.ctdd/stories/ST-01/01_story.md'
@@ -61,6 +62,9 @@ const folded = () => ({
   report: { ...report, unaddressed: [...report.unaddressed, CALLS.id], declared: [said('new', 'cycle_doc', STORY, 5, 6), said('old', 'cycle_doc', STORY, 20, 30), ...Array.from({ length: 40 }, (_, i) => said(`commit ${i}`, 'commit')), said('note', 'comment', 'src/a.rs', 3, 4, 'decision'), said('note of a test', 'comment', 'src/b.rs', 3, 4), said('from tomorrow', 'a-source-of-tomorrow', undefined, 0, 0, 'decision')] },
   comparison: { ...comparison, observations: [...comparison.observations, CALLS], blocks: [...comparison.blocks, { occurrence: 'story', path: STORY, new: { start: 5, end: 5 }, fragments: [{ id: 'story:5', line: 5, side: 'new' }] }] },
 })
+// ST-242 delivery 2: a second decision, so that there is a route between two
+const SECOND = { ...dec, id: 'second', importance: 'low', after: { ...dec.after, text: 'the second decision in words' } }
+const twoDecisions = () => { const f = folded(); return { ...f, report: { ...f.report, decisions: [dec, SECOND] } } }
 let generation = 1
 const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'prs.merge', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.review']
 const decisions = () => [
@@ -82,7 +86,7 @@ const answer = (action, input) => {
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
-    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.folds ? folded() : S.lostReport ? 'lost' : S.noSource ? { report: { ...report, decisions: [{ ...dec, evidence: [] }] }, comparison } : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
+    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.two ? twoDecisions() : S.folds ? folded() : S.lostReport ? 'lost' : S.noSource ? { report: { ...report, decisions: [{ ...dec, evidence: [] }] }, comparison } : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
     case 'diff.summary': return S.noSummary ? refuse('store_busy', 'busy') : { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
@@ -305,6 +309,166 @@ try {
   await p.evaluate(() => localStorage.clear())
   console.log('PASS ST-231 list')
   if (process.argv.includes('--list')) { await p.close(); await cleanup(started); process.exit(0) }
+
+  // ST-242 delivery 2: the summary, then one decision. `--summary` runs this part alone.
+  const failed2 = []
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const it = async (name, run) => {
+      await p.setViewport(w, h)
+      await p.goto('#/review')
+      try { await run(); console.log(`ok ST-242b ${w} ${name}`) } catch (e) { failed2.push(`${w} ${name}`); console.log(`NOT OK ST-242b ${w} ${name}: ${e.message.split(' | page:')[0].split('\n')[0]}`) }
+    }
+    const summary = async (state = {}) => {
+      S = { ...fresh(), two: true, ...state }
+      await p.goto(SEL)
+      await wait(() => !!document.querySelector('[data-level=summary] .purpose a[data-dec]') && !!document.querySelector('.other'), 'the summary is drawn and the decision summary read')
+    }
+    const atDecision = (id) => wait((x) => document.querySelectorAll('article').length === 1 && !!document.getElementById(`dec-${x}`), `decision ${id} alone`, id)
+    const row = (id) => p.evaluate((x) => document.querySelector(`.purpose a[data-dec="${x}"]`).click(), id)
+    const press = (label) => p.evaluate((l) => [...document.querySelectorAll('.fr button')].find((b) => b.textContent.trim().startsWith(l)).click(), label)
+    const has = (id) => p.evaluate((x) => !!document.querySelector(`[data-risk="${x}"]`), id)
+    const dec1 = dec.id
+
+    await it('AC-1 the summary comes first: no article, no text read, every fold closed', async () => {
+      await summary()
+      await new Promise((r) => setTimeout(r, 300))
+      assert.equal(await p.evaluate(() => document.querySelectorAll('article').length), 0)
+      assert.deepEqual(S.asked, [])
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('details[data-fold]')].map((d) => [d.dataset.fold, d.open])), ['stories', 'quotes', 'observations', 'unexplained', 'diff', 'report'].map((k) => [k, false]))
+      assert.ok(await p.evaluate(() => { const [a, b, c] = ['[data-risks]', '.purpose', 'details[data-fold]'].map((s) => document.querySelector(s).getBoundingClientRect().top); return a < b && b < c }), 'risks, decisions, depth')
+      if (w === 1440) assert.ok(await p.evaluate(() => document.querySelector('.purpose a').getBoundingClientRect().top < innerHeight), 'the first decision is in the first screen')
+      assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow')
+      await shot('summary-' + w)
+    })
+    await it('AC-2 AC-3 each risk is one closed line, and no check or no rule is one', async () => {
+      await summary({ checks: 'none', items: [] })
+      for (const id of ['no-check', 'no-rule', 'tests', 'rule-removed', 'wide', 'unexplained', 'contradicted']) assert.ok(await has(id), id)
+      assert.equal(await p.evaluate(() => [...document.querySelectorAll('[data-risk]')].filter((d) => d.open).length), 0)
+      assert.match(await text('[data-blocker]'), /No blocker reported\. The decision check runs when you merge/)
+      await summary({ blocker: 'pr_conflict' })
+      assert.match(await text('[data-blocker]'), /merge conflict/)
+      assert.doesNotMatch(await text('[data-blocker]'), /No blocker reported/)
+    })
+    await it('AC-2 "Show it" opens what holds the row and goes to it', async () => {
+      await summary()
+      await p.evaluate(() => document.querySelector('[data-risk=wide] > summary').click())
+      await p.evaluate(() => [...document.querySelectorAll('[data-risk=wide] button')].find((b) => b.textContent.trim().startsWith('Show it')).click())
+      await wait(() => { const o = document.querySelector('[data-fold=observations][open] [data-observation=obs-calls]'); if (!o) return false; const r = o.getBoundingClientRect(); return o.contains(document.activeElement) && r.top >= 0 && r.top < innerHeight }, 'the row is shown and has the focus')
+      assert.equal(await p.evaluate(() => document.querySelectorAll('article').length), 0)
+    })
+    await it('AC-5 AC-6 AC-7 one decision has an address; previous and next replace it; Back returns in one step', async () => {
+      await summary()
+      await p.evaluate(() => document.querySelector('[data-fold=report] > summary').click())
+      await wait(() => document.querySelector('[data-fold=report]').open, 'a fold left open')
+      await p.evaluate(() => document.querySelectorAll('.purpose a[data-dec]')[0].scrollIntoView({ block: 'center' }))
+      await frames()
+      const where = () => [document.querySelector('.fr'), document.querySelector('main')].map((x) => Math.round(x.scrollTop))
+      const was = await p.evaluate(where)
+      const first = await p.evaluate(() => document.querySelector('.purpose a[data-dec]').dataset.dec)
+      await row(first)
+      await atDecision(first)
+      assert.match(await p.evaluate(() => decodeURIComponent(location.hash)), new RegExp(`g=${first.replaceAll('.', '\\.')}`))
+      assert.match(await text('article'), /Decision 1/)
+      const length = await p.evaluate(() => history.length)
+      await press('Next')
+      const other = first === dec1 ? 'second' : dec1
+      await atDecision(other)
+      assert.equal(await p.evaluate(() => history.length), length, 'next replaces the entry')
+      await p.evaluate(() => { document.querySelector('.fr').scrollTop = 9e9; document.querySelector('main').scrollTop = 9e9 })
+      await wait(() => /Decision 2 of 2/.test(document.querySelector('.runner[data-on="true"]')?.textContent ?? ''), 'the banner names the route')
+      await p.evaluate(() => history.back())
+      await wait(() => !!document.querySelector('[data-level=summary]'), 'one step back is the summary')
+      await wait((x) => document.activeElement === document.querySelector(`.purpose a[data-dec="${x}"]`), 'the focus is on the decision just left', other)
+      assert.equal(await p.evaluate(() => document.querySelector('[data-fold=report]').open), true)
+      assert.deepEqual(await p.evaluate(where), was, 'the same place')
+    })
+    await it('AC-6 "Back to the summary", j, k and esc', async () => {
+      await summary()
+      await p.press('j')
+      await wait(() => document.querySelectorAll('article').length === 1, 'j opens the first decision')
+      const a = await p.evaluate(() => document.querySelector('article').id)
+      await p.press('j')
+      await wait((x) => document.querySelector('article')?.id !== x, 'j goes on', a)
+      await p.press('k')
+      await wait((x) => document.querySelector('article')?.id === x, 'k goes back', a)
+      await p.press('o')
+      await wait(() => !!document.querySelector('.ins .ln.hit'), 'o opens a source')
+      await p.press('Escape')
+      await wait(() => !document.querySelector('.ins') && !!document.querySelector('article'), 'esc closes the source first')
+      await p.press('Escape')
+      await wait(() => !!document.querySelector('[data-level=summary]'), 'then returns to the summary')
+      await row(dec1)
+      await atDecision(dec1)
+      await press('Back to the summary')
+      await wait(() => !!document.querySelector('[data-level=summary]') && location.hash.indexOf('g=') < 0, 'the button returns')
+    })
+    await it('AC-7 the banner names no decision on the summary', async () => {
+      await summary()
+      await p.evaluate(() => { document.querySelector('.fr').scrollTop = 9e9; document.querySelector('main').scrollTop = 9e9 })
+      await wait(() => /Summary|decisions for you|How this report/.test(document.querySelector('.runner[data-on="true"]')?.textContent ?? ''), 'the running head')
+      assert.doesNotMatch(await text('.runner[data-on="true"]'), /Decision \d/)
+    })
+    await it('AC-5 an unknown address says so above the summary', async () => {
+      S = { ...fresh(), two: true }
+      await p.goto(`${SEL}&g=nope`)
+      await wait(() => !!document.querySelector('[data-level=summary] [data-lost]'), 'said')
+    })
+    await it('AC-5 the verdict says what no rule covers, and depth is limited to the files of the decision', async () => {
+      await summary()
+      await row(dec1)
+      await atDecision(dec1)
+      assert.match(await text('article'), /no rule covers it/i)
+      assert.doesNotMatch(await text('article'), /respects|rule satisfied/i)
+      await p.evaluate(() => document.querySelectorAll('[data-fold] > summary').forEach((x) => x.click()))
+      await frames()
+      const own = new Set(dec.evidence.map((e) => e.path))
+      const files = await p.evaluate(() => [...document.querySelectorAll('[data-fold=unexplained] [data-file]')].map((d) => d.dataset.file))
+      assert.deepEqual(files.filter((f) => !own.has(f)), [])
+      assert.equal(await p.evaluate(() => !!document.querySelector('[data-fold=observations], [data-fold=stories]')), false)
+    })
+    await it('AC-9 opening a decision is not reading a source; Refuse never waits', async () => {
+      await summary()
+      await row(dec1)
+      await atDecision(dec1)
+      const off = (verb) => p.evaluate((v) => [...document.querySelectorAll('article .verdict button')].find((b) => b.getAttribute('aria-label')?.startsWith(v)).disabled, verb)
+      assert.deepEqual([await off('Accept'), await off('Refuse')], [true, false])
+      await p.evaluate(() => document.querySelector('article .evd .evb').click())
+      await wait(() => !!document.querySelector('.ins .ln.hit'), 'read')
+      await p.press('Escape')
+      await wait(() => !document.querySelector('.ins'), 'closed')
+      assert.equal(await off('Accept'), false)
+    })
+    await it('AC-8 the merge part: its place, and a typed reason survives a decision and a source', async () => {
+      await summary({ mergeAnswer: 'pr_decision_failed' })
+      assert.ok(await p.evaluate((wide) => {
+        const m = document.querySelector('[data-merge]').getBoundingClientRect()
+        return wide ? m.left >= document.querySelector('.fr').getBoundingClientRect().right - 1 : m.top >= document.querySelector('.purpose').getBoundingClientRect().bottom
+      }, w >= 1280), 'the column on a wide screen, after the decisions below')
+      await click('Merge')
+      await wait(() => !!document.querySelector('.mergebox [role="alert"] input'), 'a reason is asked')
+      await p.evaluate(() => { const i = document.querySelector('.mergebox [role="alert"] input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'typed and kept'); i.dispatchEvent(new Event('input', { bubbles: true })) })
+      const kept = () => p.evaluate(() => document.querySelector('.mergebox [role="alert"] input')?.value)
+      await row(dec1)
+      await atDecision(dec1)
+      assert.equal(await p.evaluate(() => document.querySelector('[data-merge]').checkVisibility()), false)
+      assert.equal(await kept(), 'typed and kept')
+      await press('Back to the summary')
+      await wait(() => !!document.querySelector('[data-level=summary]'), 'back')
+      await p.setViewport(w >= 1280 ? 1100 : 1440, h)
+      await frames()
+      assert.equal(await kept(), 'typed and kept', 'across 1280 px')
+    })
+    if (w === 390) await it('AC-10 the bar says the blockers and the risks, above the navigation', async () => {
+      await summary()
+      const r = await p.evaluate(() => { const b = document.querySelector('.mnext .risklink').getBoundingClientRect(), n = document.querySelector('nav[aria-label="Places"]').getBoundingClientRect(); return { bottom: b.bottom, nav: n.top, height: b.height } })
+      assert.ok(r.height >= 44 && r.bottom <= r.nav, JSON.stringify(r))
+      assert.match(await text('.mnext .risklink'), /no blocker reported.*\d+ risks/i)
+      assert.equal(await p.evaluate(() => [...document.querySelectorAll('[data-risk] > summary, [data-fold] > summary')].filter((x) => x.getBoundingClientRect().height < 44).length), 0)
+      await shot('summary-phone')
+    })
+  }
+  assert.deepEqual(failed2, [], 'ST-242 delivery 2')
+  if (process.argv.includes('--summary')) { await p.close(); await cleanup(started); process.exit(0) }
 
   // ST-242 delivery 1: the long sections are folded and counted. `--folds` runs this part alone.
   const failed = []

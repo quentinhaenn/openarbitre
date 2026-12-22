@@ -4,6 +4,7 @@ Gen = [
   "crates/web/ui/src/folds.test.ts",
   "crates/web/ui/src/screens/ReviewG3.tsx",
   "crates/web/ui/src/g3.css",
+  "crates/web/ui/src/gateReads.ts",
   "crates/web/ui/render/**",
   ".ctdd/stories/ST-242/**",
 ]
