@@ -36,6 +36,7 @@ test('no checks is distinct from checks running', () => {
   const kind = (checks: string, ...states: string[]) => checkKind({ checks: checks as never, items: states.map((state) => ({ name: 'x', state })) })
   assert.deepEqual([kind('success', 'success', 'skipped'), kind('failure', 'failure'), kind('pending', 'pending'), kind('none')], ['pass', 'fail', 'running', 'none'])
   assert.deepEqual([kind('success', 'skipped', 'neutral'), kind('success')], ['none', 'none'], 'nothing succeeded: not a pass')
+  assert.equal(kind('success', 'success', 'failure'), 'none', 'a success its own checks contradict is not a pass')
 })
 
 test('a new list replaces the last known, a failed read keeps it marked old', () => {

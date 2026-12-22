@@ -1,6 +1,6 @@
 // Review screen (ST-171): pure functions over `prs.list`, `diff.summary` and `anvil.kg.context-for`.
 import { list, str, strings, type Obj } from './api.ts'
-import { locatorParts, prsOfProject, type Pr, type PrList } from './prs.ts'
+import { anySucceeded, locatorParts, oddChecks, prsOfProject, type Pr, type PrList } from './prs.ts'
 import type { Scope } from './scope.ts'
 
 export type ReviewRow = Pr & { environment: string }
@@ -72,7 +72,7 @@ export const prState = (p: { state: string; draft: boolean }): 'open' | 'draft' 
   p.state === 'merged' ? 'merged' : p.state === 'closed' ? 'closed' : p.draft ? 'draft' : 'open'
 
 export const checkKind = ({ checks, items }: Pick<Pr, 'checks' | 'items'>): 'pass' | 'fail' | 'running' | 'none' =>
-  checks === 'success' ? (items.some((i) => i.state === 'success') ? 'pass' : 'none') : ({ failure: 'fail', pending: 'running', none: 'none' } as const)[checks]
+  checks === 'success' ? (anySucceeded(items) && oddChecks(items).length === 0 ? 'pass' : 'none') : ({ failure: 'fail', pending: 'running', none: 'none' } as const)[checks]
 
 /** The list to show after a read: the new one, else the last known marked old. */
 export const nextList = (last: PrList | null, read: PrList | null): { list: PrList | null; old: boolean } =>

@@ -156,7 +156,9 @@ test('a project holds the PRs whose repo name is the last segment of one of its 
 test('the checks in words: what succeeded, was skipped or is neutral is counted apart', () => {
   const words = (checks: string, ...states: string[]) => checksWords({ checks: checks as never, items: states.map((state) => ({ name: 'x', state })) })
   assert.equal(words('success', 'success', 'success', 'skipped'), 'No check failing: 2 succeeded, 1 skipped')
-  assert.equal(words('success', 'neutral', 'skipped'), 'No check succeeded: 1 skipped, 1 neutral')
+  assert.equal(words('success', 'neutral', 'skipped'), 'None of the checks listed succeeded: 1 skipped, 1 neutral')
+  assert.equal(words('success', 'success', 'failure'), 'GitHub says success, but 1 of the 2 checks listed does not')
+  assert.equal(words('success', 'pending', 'failure'), 'GitHub says success, but 2 of the 2 checks listed do not')
   assert.equal(words('success'), 'No check listed')
   assert.deepEqual([words('failure', 'failure'), words('pending', 'pending'), words('none')], ['Checks fail', 'Checks running', 'No checks'])
 })

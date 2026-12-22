@@ -9,7 +9,7 @@
     "T-10": {"status": "done", "note": "screen wiring", "started": "2026-12-22T01:15:00Z", "at": "2026-12-22T01:31:00Z"},
     "T-11": {"status": "done", "note": "browser journey on a stubbed service", "started": "2026-12-22T01:15:00Z", "at": "2026-12-22T01:31:00Z"},
     "T-12": {"status": "done", "note": "phase 8 review, two rounds, not blocking", "started": "2026-12-22T01:33:00Z", "at": "2026-12-22T01:33:00Z"},
-    "T-13": {"status": "done", "note": "skipped and neutral checks said as such", "started": "2026-12-22T03:00:00Z", "at": "2026-12-22T02:25:00Z"},
+    "T-13": {"status": "done", "note": "skipped and neutral checks said as such", "started": "2026-12-22T01:36:00Z", "at": "2026-12-22T02:25:00Z"},
     "T-14": {"status": "in_progress", "note": "merge from the review page", "started": "2026-12-22T02:25:00Z", "at": "2026-12-22T02:25:00Z"}
   }
 }
