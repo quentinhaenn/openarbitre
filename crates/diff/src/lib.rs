@@ -170,10 +170,14 @@ fn check_body<'s>(
     let (mut r, covered) =
         check::run_union_detailed(&at_base, &head_inv, (&sha, changed), &snap()?, &readers);
     r.base_refused = !refused.is_empty();
-    r.note = r
-        .base_refused
-        .then(|| report::base_refused_note(refused.len()));
-    r.untested_rules = summary::untested_rules(root, (&sha, head), index);
+    let (untested, unread) = summary::untested_rules(root, (&sha, head), index);
+    r.untested_rules = untested;
+    let notes = [
+        (r.base_refused).then(|| report::base_refused_note(refused.len())),
+        (!unread.is_empty()).then(|| report::unread_rules_note(&unread)),
+    ];
+    let notes: Vec<String> = notes.into_iter().flatten().collect();
+    r.note = (!notes.is_empty()).then(|| notes.join("; "));
     Ok((r, covered))
 }
 
@@ -349,6 +353,7 @@ pub fn summarize_with(
     let lowered = zones::lowered(&at_base_listed, &with_list(&root, at_head, &head), &files);
     let mut summary = summary::from_report(&head, &report, &declared, &zones, &lowered)
         .map_err(|u| unreadable(u.0))?;
+    summary.base_refused = Some(found.base_refused);
     let (decisions, radius) = derive(
         &root,
         index,

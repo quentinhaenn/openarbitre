@@ -37,3 +37,7 @@ Reviewed at `18e04cda`. The focus, the prepared refusal, Retry and `flushSync` h
 The new cases were seen failing on the code before these answers. The answers themselves were not reviewed a third time.
 
 Found while repeating the suites: Escape, then Next source at once, closed the source just opened. Closing now applies only to the source it was asked for (`closeInspect`), with a test in `render/reading.mjs` seen failing first.
+
+Third look, by the orchestrator's reviewer: a source shown once still counted after the report was read again with another text under the same head. The id the marks hang on now changes with the text (`readingId`), with a unit test seen failing first.
+
+**Paused 2026-12-22 for the cutover, not ready to merge.** Browser cases 10 (another text) and 11 (same link twice) are not green yet: 10 stops on its last line, the words of the lock, and 11 has not run to its end, neither on the fix nor on the code before it. The browser suites have not run since main was merged.

@@ -5,7 +5,7 @@
   "phases": {
     "1_story": { "status": "done", "file": ".ctdd/stories/ST-235/01_story.md" },
     "6_implementation": { "status": "done" },
-    "8_review": { "status": "done", "file": ".ctdd/stories/ST-235/07_review.md" }
+    "8_review": { "status": "in_progress", "file": ".ctdd/stories/ST-235/07_review.md" }
   },
   "tasks": {
     "T-1": { "status": "done", "note": "sheet, red tests; start not recorded", "at": "2026-12-22T13:50:48Z" },

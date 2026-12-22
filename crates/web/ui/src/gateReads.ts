@@ -12,7 +12,7 @@ export type GateRead =
   | { kind: 'down' }
   | { kind: 'off' }
   | { kind: 'refused'; id: string; text: string }
-  | { kind: 'read'; base: string; rules: Rule[] | null; review: Review; /** Why the decisions are missing. */ error?: string }
+  | { kind: 'read'; base: string; rules: Rule[] | null; /** Whether the base's rules file was refused; `null` when the summary does not say. */ baseRefused: boolean | null; review: Review; /** Why the decisions are missing. */ error?: string }
 /** The row of the pull request list; `old` when the list is not the latest one. */
 export type Listed = { pr: Pick<Pr, 'head' | 'state' | 'checks' | 'items' | 'draft' | 'blocker' | 'blockerText'>; old: boolean } | null
 
@@ -42,7 +42,7 @@ export function rulesOf(d: Obj): Rule[] | null {
 /** A `diff.summary` answer. */
 export function gateOf(r: Result): GateRead {
   if (!r.ok) return { kind: 'refused', id: r.id, text: refusalWords(r.id, r.message) }
-  return { kind: 'read', base: str(r.data, 'base') ?? '', rules: rulesOf(r.data), review: toReview(r.data), error: str(r.data, 'decisions_error') }
+  return { kind: 'read', base: str(r.data, 'base') ?? '', rules: rulesOf(r.data), baseRefused: typeof r.data.base_refused === 'boolean' ? r.data.base_refused : null, review: toReview(r.data), error: str(r.data, 'decisions_error') }
 }
 /** Why the list says nothing about this head, `null` when it does. */
 function unlisted(l: Listed, head: string): string | null {
@@ -72,16 +72,24 @@ export function checksRow(l: Listed, head: string): LedgerRow {
   if (!anySucceeded(items)) return unknown('Checks', `None of the checks listed on this head succeeded: ${tally(items)}.`)
   return { label: 'Checks', state: 'info', word: 'none failing', text: `${total} ${noun} on this head: ${tally(items)}.` }
 }
+export const BASE_UNKNOWN = 'Base evaluation unknown: this summary was made before Anvil recorded whether the rules of the base were applied. Compute it again to know.'
+const BASE_REFUSED = 'The rules file of the base is refused: only the rules of this head were applied.'
+/** What must be said of the base's rules next to any reading of the summary; empty when they were applied. */
+export const baseWords = (refused: boolean | null): string => (refused === null ? BASE_UNKNOWN : refused ? BASE_REFUSED : '')
 export function rulesRow(g: GateRead): LedgerRow {
   if (g.kind !== 'read') return unknown('Rules', unreadText(g))
   const rules = g.rules
   if (!rules) return unknown('Rules', 'The declared rules could not be read.')
-  if (rules.length === 0) return unknown('Rules', 'This repository declares no rule: nothing was evaluated.')
+  const base = baseWords(g.baseRefused)
+  if (rules.length === 0) return unknown('Rules', base || 'This repository declares no rule: nothing was evaluated.')
   const named = (state: Rule['state']) => rules.filter((r) => r.state === state).map((r) => r.name)
   const [violated, weakened] = [named('violated'), named('weakened')]
   const all = count(rules.length, 'declared rule')
-  if (violated.length) return { label: 'Rules', state: 'need', word: 'violated', text: `${violated.length} of ${all} violated: ${violated.join(', ')}.` }
-  if (weakened.length) return { label: 'Rules', state: 'need', word: 'weakened', text: `This change weakens ${weakened.length} of ${all}: ${weakened.join(', ')}.` }
+  const also = base && ` ${base}`
+  if (violated.length) return { label: 'Rules', state: 'need', word: 'violated', text: `${violated.length} of ${all} violated: ${violated.join(', ')}.${also}` }
+  if (weakened.length) return { label: 'Rules', state: 'need', word: 'weakened', text: `This change weakens ${weakened.length} of ${all}: ${weakened.join(', ')}.${also}` }
+  if (g.baseRefused) return { label: 'Rules', state: 'need', word: 'base refused', text: `${BASE_REFUSED} None of them is violated.` }
+  if (base) return unknown('Rules', base)
   return { label: 'Rules', state: 'info', word: 'none violated', text: `${all}, none violated at this head. The summary does not say whether each one reached code.` }
 }
 export function verdictsRow(g: GateRead, head: string): LedgerRow {

@@ -21,15 +21,15 @@ fn rev_ok(sha: &str) -> Result<(), String> {
     Ok(())
 }
 
-struct Entry {
+pub(crate) struct Entry {
     mode: String,
     kind: String,
-    oid: String,
-    path: String,
+    pub(crate) oid: String,
+    pub(crate) path: String,
 }
 
 /// The entries `git ls-tree -z` prints.
-fn tree_entries(root: &Path, args: &[&str]) -> Result<Vec<Entry>, String> {
+pub(crate) fn tree_entries(root: &Path, args: &[&str]) -> Result<Vec<Entry>, String> {
     // The tree the diff was built on, never a replaced one (RG-24, RG-25).
     let args: Vec<&str> = ["--no-replace-objects"]
         .into_iter()
