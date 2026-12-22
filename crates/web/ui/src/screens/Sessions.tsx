@@ -2,9 +2,10 @@
 import { Bot, Eraser, Plus, Square } from 'lucide-react'
 import { Rune } from '../marks.tsx'
 import { useWorkRows } from '../workSource.tsx'
+import { blockingLine, lastLine } from '../view.ts'
 import { ABANDON, ABANDON_WARNING, abandonInput, abandonLine, canAbandon } from '../progress.ts'
 import { projectOf } from '../roadmap.ts'
-import { BAND_WORDS, countsLine, hhmm, looseSessions, type Band, type SessionView, type WorkRow } from '../work.ts'
+import { BAND_WORDS, countsLine, hhmm, looseSessions, sessionFacts, type Band, type SessionView, type WorkRow } from '../work.ts'
 import { useEffect, useState } from 'react'
 import { list, post, type Result } from '../api.ts'
 import { cleanable, SHOWN, shownOf, silentLine, toSession, type Session } from '../model.ts'
@@ -33,7 +34,8 @@ export function useSessionAct() {
 }
 
 export function SessionRow({ s, onStop, project, note, fixture }: { s: Session; onStop: (p: Promise<Result>) => Promise<void>; project?: string; note?: string; fixture?: boolean }) {
-  const quiet = silentLine(s)
+  const quiet = s.lifecycle ? undefined : silentLine(s) // with a lifecycle, silence is only an age (in the signal)
+  const facts = sessionFacts(s).join(' · ')
   const { presence } = useStore()
   const cmd = attachCommand(s)
   return (
@@ -43,6 +45,7 @@ export function SessionRow({ s, onStop, project, note, fixture }: { s: Session; 
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{s.orchestrates ? 'Orchestrator' : s.role || s.id}{s.orchestrates && <span className="ml-2 text-xs font-normal text-soft">runs {s.orchestrates}</span>}{s.chantier && !s.orchestrates && <span className="ml-2 text-xs font-normal text-soft">story {s.chantier}</span>}{project && <span className="ml-2 text-xs font-normal text-soft">{project}</span>}</p>
           <p className="truncate text-xs text-soft" title={s.copy}>{s.tool} · {s.branch} · {s.copy.split('/').pop()}</p>
+          {facts && <p className="text-[13px] text-soft">{facts}</p>}
           {note && <p className="text-xs text-soft">{note}</p>}
           {quiet && <p className="text-xs text-error">{quiet}</p>}
           {s.alert && <p className="text-xs text-attention">{s.alert}</p>}
@@ -98,6 +101,22 @@ function AbandonGesture({ story, fixture }: { story: NonNullable<WorkRow['story'
   )
 }
 
+export const NOT_READ = 'Not read: what blocks each work item. The causes below come from the sessions and the story files.'
+
+/** What blocks a row, who owns it, since when, then the wait line unless it says the same; `brief` leaves out until and also. */
+export function Blocked({ row, brief }: { row: WorkRow; brief?: boolean }) {
+  const b = row.view?.blocking
+  const line = b && b.condition !== 'ended' ? blockingLine(b, Date.now()) : undefined
+  return (
+    <>
+      {line && <span className="block text-[13px]">{[line.what, `Owner: ${line.owner}`, line.since].filter(Boolean).join(' · ')}</span>}
+      {!brief && line?.until && <span className="block text-[13px]">{line.until}</span>}
+      {!brief && line?.also && <span className="block text-[13px] text-soft">Also: {line.also}</span>}
+      {row.wait.cause && row.wait.cause !== line?.what && <span className="block text-[13px]">{row.wait.cause} {row.wait.by}</span>}
+    </>
+  )
+}
+
 /** One work item: the scan lines always visible, the sessions and links when opened. */
 export function WorkRowView({ row, onStop, fixture }: { row: WorkRow; onStop: (p: Promise<Result>) => Promise<void>; fixture?: boolean }) {
   const look = BAND_LOOK[row.band]
@@ -111,7 +130,8 @@ export function WorkRowView({ row, onStop, fixture }: { row: WorkRow; onStop: (p
             <span className="block font-medium">{row.title}</span>
             <span className="block text-[13px] text-soft">Declared: {row.step} · {row.remaining}</span>
             {row.progress && <span className="block text-[13px] text-soft">Declared: latest progress at {hhmm(row.progress.at)}, {row.progress.text}{row.progress.fresh && <Badge className="ml-2 bg-hover text-ink">New since your visit</Badge>}</span>}
-            {w.cause && <span className="block text-[13px]">{w.cause} {w.by}</span>}
+            <Blocked row={row} />
+            {row.view?.last && <span className="block text-[13px] text-soft">Last step: {lastLine(row.view.last, Date.now())}</span>}
             {w.resume && <span className="block text-[13px] text-soft">{w.resume}</span>}
           </span>
         </summary>
@@ -184,6 +204,7 @@ export function SessionsScreen() {
       {moduleOff && <ModuleOff module={moduleOff} />}
       <Card className="overflow-hidden">
         <CardHead title="Work items" sub={work.fixture ? undefined : 'Observed: sessions, process. Declared: the story files. Nothing here calls a model.'} right={work.fixture ? <Badge>Fixture</Badge> : undefined} />
+        {work.rows && !work.viewRead && <p className="px-4 py-2 text-[13px]">{NOT_READ}</p>}
         {!work.rows && !work.off && <Loading />}
         {work.off && <p className="px-4 py-3 text-soft">The local service does not offer the session list: nothing can be observed.</p>}
         <ul className="divide-y divide-line">

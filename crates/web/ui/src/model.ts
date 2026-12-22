@@ -60,7 +60,7 @@ export type Session = { id: string; role: string; state: string; tool: string; c
 
 export const toSession = (o: Obj): Session | null => {
   const id = str(o, 'id')
-  return id ? { id, role: str(o, 'role') ?? '', state: str(o, 'state') ?? 'unknown', tool: str(o, 'tool') ?? '', chantier: str(o, 'chantier') ?? '', branch: str(o, 'branch') ?? '', copy: str(o, 'copy') ?? '', alert: str(o, 'alert') ?? '', watched: strings(o, 'watched'), parent: str(o, 'parent') ?? '', orchestrates: str(o, 'orchestrates') ?? '', shown: str(o, 'shown'), silentSecs: num(o, 'silent_secs') } : null
+  return id ? { id, role: str(o, 'role') ?? '', state: str(o, 'state') ?? 'unknown', tool: str(o, 'tool') ?? '', chantier: str(o, 'chantier') ?? '', branch: str(o, 'branch') ?? '', copy: str(o, 'copy') ?? '', alert: str(o, 'alert') ?? '', watched: strings(o, 'watched'), parent: str(o, 'parent') ?? '', orchestrates: str(o, 'orchestrates') ?? '', shown: str(o, 'shown'), silentSecs: num(o, 'silent_secs'), lifecycle: str(o, 'lifecycle') || undefined, observation: str(o, 'observation') || undefined, observationSince: num(o, 'observation_since'), attempt: num(o, 'attempt'), fenced: typeof o.fenced === 'boolean' ? o.fenced : undefined, lostSince: num(o, 'lost_since'), lostWhy: str(o, 'lost_why') || undefined, endedAs: str(o, 'ended_as') || undefined, observedAt: num(o, 'observed_at') } : null
 }
 
 // The states the server reports (agents session.rs); "waiting for your answer" and "silent" are not server states yet.

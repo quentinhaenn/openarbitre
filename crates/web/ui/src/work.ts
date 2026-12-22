@@ -1,7 +1,7 @@
 // Work rows: one per work item, from `agents.session.list` (observed) and `agents.progress.list` (declared). Pure; the page passes `now`. Tested by work.test.ts.
 import { shownOf, silentLine, type Session } from './model.ts'
 import { stateOf, titleOf, type Story } from './progress.ts'
-import type { View } from './view.ts'
+import { bandOf, conditionWords, ownerLabel, type Blocking, type View } from './view.ts'
 
 /** you: the pilot must act; trouble: failed or unobservable; working; waits: a normal wait; done. Order is the sort order. */
 export const BANDS = ['you', 'trouble', 'working', 'waits', 'done'] as const
@@ -35,6 +35,14 @@ export const since = (secs: number) => (secs < 90 ? `${Math.max(0, Math.round(se
 /** What one session is doing, from the server's word only; a session that ended is judged against its story. */
 export function sessionWait(s: Session, story?: Story, othersWork = false): Wait {
   const w = shownOf(s)
+  // Served facts first (docs/contract/ST-216.md, PR 2).
+  const over = s.lifecycle === 'ended' || s.lifecycle === 'released'
+  if (s.fenced) return { band: 'done', cause: over ? 'Ended.' : 'Replaced by a newer attempt.', by: '', resume: '' }
+  if (s.lifecycle === 'lost') {
+    const why = LOST_WHY.get(s.lostWhy ?? '')
+    return { band: 'trouble', cause: `Session lost${s.lostSince === undefined ? '' : ` since ${hhmm(s.lostSince)}`}${why ? `, ${why}` : ''}: it may still be running.`, by: 'You, from its terminal.', resume: NOT_GUARANTEED }
+  }
+  if (s.observation === 'unavailable') return { band: 'trouble', cause: `This session cannot be observed${s.observationSince === undefined ? '' : ` since ${hhmm(s.observationSince)}`}.`, by: 'You, from its terminal.', resume: NOT_GUARANTEED }
   if (w === 'waiting_permission') return { band: 'you', cause: 'Asking a permission.', by: 'You can lift it.', resume: 'Resumes when you answer.' }
   if (w === 'waiting_answer') return { band: 'you', cause: 'Waiting for your answer.', by: 'You can lift it.', resume: 'Resumes when you answer.' }
   if (w === 'silent') return { band: 'trouble', cause: `${silentLine(s) ?? 'No sign of activity'}: the observation is stale, the process may still be alive.`, by: 'You, from its terminal.', resume: NOT_GUARANTEED }
@@ -47,8 +55,24 @@ export function sessionWait(s: Session, story?: Story, othersWork = false): Wait
   return { band: 'working', cause: '', by: '', resume: '' }
 }
 
-/** The served facts of a session, in words; empty for a server without them. */
-export const sessionFacts = (_s: Session): string[] => []
+const LOST_WHY = new Map([['launcher_died', 'the launcher died during the start'], ['no_reference', 'the tool gave no reference'], ['timed_out', 'the start timed out'], ['declared', 'as you declared']])
+const LIFECYCLE = new Map([['reserved', 'Reserved'], ['running', 'Running'], ['ended', 'Ended'], ['lost', 'Lost'], ['released', 'Released']])
+const ENDED_AS = new Map([['stopped', 'stopped'], ['not_found', 'not found']])
+const OBSERVED = new Map([['active', 'working'], ['waiting_permission', 'waiting for your permission'], ['inactive', 'idle'], ['stopped', 'stopped'], ['not_found', 'not found']])
+
+/** The served facts of a session, in words; empty for a server without them (ST-211 WK-10, 11, 13). */
+export function sessionFacts(s: Session): string[] {
+  if (!s.lifecycle) return []
+  const how = s.lifecycle === 'ended' ? ENDED_AS.get(s.endedAs ?? '') : undefined
+  const seen = s.observation === 'unavailable' && s.observationSince !== undefined ? `Cannot observe since ${hhmm(s.observationSince)}` : s.observation ? `Observed: ${OBSERVED.get(s.observation) ?? 'unknown: no recent report'}` : ''
+  return [
+    `${LIFECYCLE.get(s.lifecycle) ?? 'Unknown lifecycle'}${how ? ` (${how})` : ''}`,
+    Number.isInteger(s.attempt) && s.attempt! > 0 ? `a${s.attempt}` : '',
+    // An ended or released session is always served fenced: not news.
+    s.fenced && s.lifecycle !== 'ended' && s.lifecycle !== 'released' ? 'superseded' : '',
+    seen,
+  ].filter(Boolean)
+}
 
 /** Agents under their orchestrator: it first, then the sessions it started, then the rest (server order kept). */
 export const underOrchestrator = (ss: Session[]): Session[] => {
@@ -72,6 +96,14 @@ function storyWait(s: Story, live: boolean): Wait | null {
   return null
 }
 
+/** The wait of a work item as served (docs/contract/ST-217.md). */
+function servedWait(b: Blocking): Wait {
+  const band = bandOf(b)
+  return { band, cause: conditionWords(b.condition).words, by: `Owner: ${ownerLabel(b.owner)}.`, resume: band === 'working' || band === 'done' ? '' : NOT_GUARANTEED }
+}
+
+const raised = (v?: View) => !!v?.blocking && v.blocking.condition !== 'ended'
+
 const stamp = (t: { at: string }) => Date.parse(t.at)
 
 function progressOf(s: Story, lastVisit: number): WorkRow['progress'] {
@@ -92,7 +124,7 @@ const stepOf = (s?: Story) => (s ? (s.current ? `Step: ${s.current}` : s.steps.l
 /** Worst band wins; the cause shown is the first of that band. */
 const worst = (ws: Wait[]): Wait => ws.slice().sort((a, b) => rank(a.band) - rank(b.band))[0] ?? { band: 'waits', cause: 'Nothing running.', by: '', resume: NOT_GUARANTEED }
 
-export function buildRows(sessions: Session[], stories: Story[], observedAt: number, lastVisit: number, _views: View[] = []): WorkRow[] {
+export function buildRows(sessions: Session[], stories: Story[], observedAt: number, lastVisit: number, views: View[] = []): WorkRow[] {
   const byStory = new Map(stories.map((s) => [s.story.toLowerCase(), s]))
   const groups = new Map<string, Session[]>()
   for (const s of sessions) {
@@ -101,18 +133,28 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
   }
   const keys = new Set([...groups.keys()].filter((k) => k !== ''))
   for (const s of stories) if (!s.end && (s.tasks.some((t) => t.status === 'in_progress' || t.status === 'blocked') || stateOf(s) === 'waiting' || stateOf(s) === 'unreadable' || prOf(s) > 0)) keys.add(s.story.toLowerCase())
+  const byView = new Map<string, View>()
+  for (const v of views) {
+    const k = v.chantier.toLowerCase()
+    // ponytail: sessions carry no project, so two views of one name share them with the first; fix when sessions serve a project.
+    const key = byView.has(k) ? `${k}@${v.project}` : k
+    byView.set(key, v)
+    if (raised(v)) keys.add(key)
+  }
   const rows = [...keys].map((k): WorkRow => {
+    const view = byView.get(k)
     const story = byStory.get(k)
     const ss = underOrchestrator(groups.get(k) ?? [])
-    const views = ss.map((s): SessionView => ({ s, wait: sessionWait(s, story, ss.some((o) => o !== s && shownOf(o) === 'working')), signal: `Observed ${hhmm(observedAt)} · ${s.silentSecs === undefined ? 'last activity unknown' : `last activity ${since(s.silentSecs)} ago`}` }))
+    const views = ss.map((s): SessionView => ({ s, wait: sessionWait(s, story, ss.some((o) => o !== s && shownOf(o) === 'working')), signal: `Observed ${hhmm(s.observedAt ?? observedAt)} · ${s.silentSecs === undefined ? 'last activity unknown' : `last activity ${since(s.silentSecs)} ago`}` }))
     const live = views.some((v) => v.wait.band === 'working')
-    const sw = story ? storyWait(story, live) : null
+    // An unreadable record outranks what is served; else a served blocking replaces the story's wait.
+    const sw = view?.blocking && !(story && stateOf(story) === 'unreadable') ? servedWait(view.blocking) : story ? storyWait(story, live) : null
     const wait = worst([...views.filter((v) => v.wait.band !== 'done').map((v) => v.wait), ...(sw ? [sw] : []), ...(views.length === 0 && !sw ? [{ band: 'waits' as const, cause: 'No session is running on it.', by: 'You, or an orchestrator.', resume: NOT_GUARANTEED }] : [])])
     const pr = story ? prOf(story) : 0
     const links: Link[] = [...(story ? [{ label: 'Open the work item', href: `#/roadmap?g=${encodeURIComponent(story.story)}` }] : []), ...(pr ? [{ label: `Pull request #${pr} in Review`, href: '#/review' }] : [])]
-    return { key: k, title: story ? `${story.story} · ${titleOf(story) || 'untitled'}` : k, story, band: wait.band, step: stepOf(story), remaining: remainingOf(story), progress: story ? progressOf(story, lastVisit) : undefined, wait, links, sessions: views }
+    return { key: k, title: story ? `${story.story} · ${titleOf(story) || 'untitled'}` : view && k !== view.chantier.toLowerCase() ? `${view.chantier} · ${view.project || 'no project'}` : k, story, view, band: wait.band, step: stepOf(story), remaining: remainingOf(story), progress: story ? progressOf(story, lastVisit) : undefined, wait, links, sessions: views }
   })
-  return rows.filter((r) => r.story || r.sessions.some((v) => v.wait.band !== 'done')).sort((a, b) => rank(a.band) - rank(b.band) || a.key.localeCompare(b.key))
+  return rows.filter((r) => r.story || raised(r.view) || r.sessions.some((v) => v.wait.band !== 'done')).sort((a, b) => rank(a.band) - rank(b.band) || a.key.localeCompare(b.key))
 }
 
 /** Sessions no work item holds: orchestrators and loose agents. */

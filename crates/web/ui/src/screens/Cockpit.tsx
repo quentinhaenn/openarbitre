@@ -19,6 +19,7 @@ import { Rune } from '../marks.tsx'
 import { needsRows, BAND_WORDS } from '../work.ts'
 import { useWorkRows } from '../workSource.tsx'
 import { Panel } from './Panel.tsx'
+import { Blocked, NOT_READ } from './Sessions.tsx'
 import { useStories } from './Story.tsx'
 
 const ENVS = ['employer', 'personal'] as const
@@ -89,6 +90,7 @@ export function Cockpit() {
         <Card className="overflow-hidden self-start">
           <CardHead title={`Waiting for you · ${queue.length + needsRows(work.rows ?? []).length}`} sub="Work that stopped on you first, then critical requests, plan reviews and memory questions. A normal wait stays in Work." />
           <div className="divide-y divide-line border-t border-line">
+            {work.rows && !work.viewRead && <p className="px-4 py-2 text-[13px]">{NOT_READ}</p>}
             {!s.loaded && <Loading />}
             {work.fixture && <p className="px-4 py-2 text-[13px] text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
             {needsRows(work.rows ?? []).map((w) => (
@@ -96,7 +98,7 @@ export function Cockpit() {
                 <Rune id="naudiz" className={cx('mt-0.5 shrink-0', w.band === 'trouble' ? 'text-error' : 'text-attention')} />
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">{w.title}</span>
-                  <span className="block text-[13px]">{w.wait.cause} {w.wait.by}</span>
+                  <Blocked row={w} brief />
                   {w.wait.resume && <span className="block text-[13px] text-soft">{w.wait.resume}</span>}
                 </span>
                 <Badge>{w.band === 'you' ? 'Work' : BAND_WORDS[w.band]}</Badge>
@@ -113,7 +115,7 @@ export function Cockpit() {
                 <Badge>{WORD[n.kind]}</Badge>
               </button>
             ))}
-            {s.loaded && queue.length === 0 && needsRows(work.rows ?? []).length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
+            {s.loaded && work.rows && work.viewRead && queue.length === 0 && needsRows(work.rows).length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
           </div>
         </Card>
         <div className="space-y-4">
