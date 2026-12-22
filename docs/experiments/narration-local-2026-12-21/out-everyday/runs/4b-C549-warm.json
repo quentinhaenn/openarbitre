@@ -1,0 +1,74 @@
+{
+ "v": "C",
+ "n": "549",
+ "nonce": "warm",
+ "wall_s": 16.78,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Des modules sont créés pour analyser des données de diff.\",\n    \"Des API publiques sont modifiées dans plusieurs fichiers.\",\n    \"Les appelants et tests des symboles changés sont non modifiés.\"\n  ],\n  \"units\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Des modules sont créés pour analyser des données de diff.\"\n    },\n    {\n      \"ref\": \"u2\",\n      \"text\": \"Une API publique est modifiée dans le fichier checkout.rs.\"\n    },\n    {\n      \"ref\": \"u3\",\n      \"text\": \"Une API publique est modifiée dans le fichier comparison.rs.\"\n    },\n    {\n      \"ref\": \"u4\",\n      \"text\": \"Une API publique est modifiée dans le fichier lib.rs.\"\n    },\n    {\n      \"ref\": \"u5\",\n      \"text\": \"Une API publique est modifiée dans le fichier radius.rs.\"\n    },\n    {\n      \"ref\": \"u6\",\n      \"text\": \"Les appelants et tests des symboles changés sont non modifiés dans le fichier symbols.rs.\"\n    },\n    {\n      \"ref\": \"u7\",\n      \"text\": \"Les appelants et tests des symboles changés sont non modifiés dans le fichier checkout.rs.\"\n    },\n    {\n      \"ref\": \"u8\",\n      \"text\": \"Les appelants et tests des symboles changés sont non modifiés dans le fichier comparison.rs.\"\n    },\n    {\n      \"ref\": \"u9\",\n      \"text\": \"Les appelants et tests des symboles changés sont non modifiés dans le fichier radius.rs.\"\n    }\n  ],\n  \"interpretations\": [\n    {\n      \"type\": \"hypothese\",\n      \"refs\": [\"u1\", \"u2\", \"u3\", \"u4\", \"u5\", \"u6\", \"u7\", \"u8\", \"u9\"],\n      \"text\": \"Les modules créés pour analyser des données de diff peuvent être utilisés pour identifier les changements dans les symboles.\"\n    },\n    {\n      \"type\": \"risque\",\n      \"refs\": [\"u2\", \"u3\", \"u4\", \"u5\"],\n      \"text\": \"Les modifications des API publiques peuvent affecter les fonctionnalités externes.\"\n    },\n    {\n      \"type\": \"question\",\n      \"refs\": [\"u6\", \"u7\", \"u8\", \"u9\"],\n      \"text\": \"Les appelants et tests non modifiés des symboles changés peuvent être vérifiés pour s'assurer qu'ils fonctionnent correctement.\"\n    }\n  ],\n  \"purpose\": [\n    {\n      \"source\": \"story\",\n      \"text\": \"Un reviewer doit obtenir des faits indépendants du modèle pour valider les modifications.\"\n    },\n    {\n      \"source\": \"spec-1\",\n      \"text\": \"L'impact est calculé en fonction des symboles modifiés et de leur texte.\"\n    },\n    {\n      \"source\": \"spec-2\",\n      \"text\": \"L'impact des symboles est déterminé par leur texte et leur fichier.\"\n    },\n    {\n      \"source\": \"spec-3\",\n      \"text\": \"Les données de répertoire sont récupérées à partir d'un chemin et d'une révision.\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 2624,
+ "eval_count": 746,
+ "prompt_eval_s": 4.527258,
+ "eval_s": 12.191165,
+ "load_s": 0.000928291,
+ "total_s": 16.781166916,
+ "tok_per_s": 61.19,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    3.8 GB    100% GPU     7168       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 3826998312,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T21:44:53.699941+01:00",
+    "size_vram": 3826998312,
+    "context_length": 7168,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 7155.56,
+  "swap_max_mb": 7155.56,
+  "max_ollama_rss_mb": 4226,
+  "max_load1": 3.07,
+  "cargo_seen_running": false,
+  "min_free_pct": 39,
+  "samples": 8,
+  "abort": null
+ },
+ "plan": {
+  "v": "C",
+  "n": "549",
+  "bytes": 9317,
+  "est_tokens": 4833,
+  "num_predict": 1800,
+  "num_ctx": 7168,
+  "fits": true,
+  "kv_gib": 0.98
+ },
+ "load_end": 2.91015625,
+ "free_pct_end": 38,
+ "phase": "warm",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 7155.56,
+  "claude_procs": 5,
+  "free_pct": 41,
+  "load1": 3.06689453125
+ },
+ "truncation_in_server_log": true
+}

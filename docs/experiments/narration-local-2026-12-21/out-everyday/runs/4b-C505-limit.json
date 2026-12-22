@@ -1,0 +1,1 @@
+{"limit": "aborted: memory pressure level 2", "plan": {"v": "C", "n": "505", "bytes": 13685, "est_tokens": 6920, "num_predict": 1800, "num_ctx": 9216, "fits": true, "kv_gib": 1.27}}

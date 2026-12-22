@@ -1,0 +1,686 @@
+{
+ "facts": {
+  "pr": "quentinhaenn/openarbitre#549",
+  "profile": "deterministic",
+  "status": "complete",
+  "decisions": 12,
+  "observations": 49,
+  "unaddressed": 37,
+  "blocks": {
+   "explained": 13,
+   "mechanical": 0,
+   "partial": 0,
+   "unexplained": 104
+  },
+  "explained_blocks": [
+   "crates/diff/src/analyzers/files.rs#1",
+   "crates/diff/src/analyzers/impact.rs#1",
+   "crates/diff/src/analyzers/laws.rs#1",
+   "crates/diff/src/analyzers/mod.rs#1",
+   "crates/diff/src/analyzers/rules.rs#1",
+   "crates/diff/src/analyzers/structural.rs#1",
+   "crates/diff/src/analyzers/symbols.rs#1",
+   "crates/diff/src/analyzers/tests.rs#1",
+   "crates/diff/src/checkout.rs#6",
+   "crates/diff/src/comparison.rs#3",
+   "crates/diff/src/comparison.rs#4",
+   "crates/diff/src/lib.rs#1",
+   "crates/diff/src/radius.rs#11"
+  ],
+  "unexplained_blocks": [
+   ".ctdd/stories/ST-206/04_plan.md#1",
+   ".ctdd/stories/ST-206/04_plan.md#2",
+   ".ctdd/stories/ST-206/04_plan.md#3",
+   ".ctdd/stories/ST-206/state.json#1",
+   ".ctdd/stories/ST-206/state.json#2",
+   ".ctdd/stories/ST-206/state.json#3",
+   ".ctdd/stories/ST-206/state.json#4",
+   ".ctdd/stories/ST-206/state.json#5",
+   ".ctdd/stories/ST-206/state.json#6",
+   "crates/diff/src/checkout.rs#1",
+   "crates/diff/src/checkout.rs#10",
+   "crates/diff/src/checkout.rs#2",
+   "crates/diff/src/checkout.rs#3",
+   "crates/diff/src/checkout.rs#4",
+   "crates/diff/src/checkout.rs#5",
+   "crates/diff/src/checkout.rs#7",
+   "crates/diff/src/checkout.rs#8",
+   "crates/diff/src/checkout.rs#9",
+   "crates/diff/src/comparison.rs#1",
+   "crates/diff/src/comparison.rs#2",
+   "crates/diff/src/comparison.rs#5",
+   "crates/diff/src/comparison.rs#6",
+   "crates/diff/src/comparison.rs#7",
+   "crates/diff/src/comparison.rs#8",
+   "crates/diff/src/comparison.rs#9",
+   "crates/diff/src/radius.rs#1",
+   "crates/diff/src/radius.rs#10",
+   "crates/diff/src/radius.rs#2",
+   "crates/diff/src/radius.rs#3",
+   "crates/diff/src/radius.rs#4",
+   "crates/diff/src/radius.rs#5",
+   "crates/diff/src/radius.rs#6",
+   "crates/diff/src/radius.rs#7",
+   "crates/diff/src/radius.rs#8",
+   "crates/diff/src/radius.rs#9",
+   "crates/diff/tests/analyzers_files.rs#1",
+   "crates/diff/tests/analyzers_fixtures.rs#1",
+   "crates/diff/tests/analyzers_misc.rs#1",
+   "crates/diff/tests/analyzers_rules.rs#1",
+   "crates/diff/tests/analyzers_support/mod.rs#1",
+   "crates/diff/tests/analyzers_tests.rs#1",
+   "crates/diff/tests/fixtures/report/comparison-atlas33.json#1",
+   "crates/diff/tests/fixtures/report/comparison-atlas33.json#2",
+   "crates/diff/tests/fixtures/report/comparison-atlas33.json#3",
+   "crates/diff/tests/fixtures/report/comparison-atlas33.json#4",
+   "crates/diff/tests/fixtures/report/comparison-atlas33.json#5",
+   "crates/diff/tests/fixtures/report/comparison-atlas33.json#6",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#1",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#10",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#11",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#12",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#13",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#14",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#15",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#16",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#17",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#18",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#19",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#2",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#20",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#21",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#22",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#23",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#24",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#25",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#26",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#27",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#28",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#29",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#3",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#30",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#31",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#32",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#33",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#34",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#35",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#4",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#5",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#6",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#7",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#8",
+   "crates/diff/tests/fixtures/report/comparison-f476.json#9",
+   "crates/diff/tests/fixtures/report/ex1-enriched-complete.json#1",
+   "crates/diff/tests/fixtures/report/ex2-deterministic-complete.json#1",
+   "crates/diff/tests/fixtures/report/ex3-partial-offline.json#1",
+   "crates/diff/tests/fixtures/report/ex7-atlas33-deterministic.json#1",
+   "crates/diff/tests/fixtures/report/ex7-atlas33-deterministic.json#2",
+   "crates/diff/tests/fixtures/report/ex7-atlas33-deterministic.json#3",
+   "crates/diff/tests/report_engine.rs#1",
+   "crates/diff/tests/report_engine.rs#2",
+   "crates/diff/tests/report_engine.rs#3",
+   "crates/diff/tests/report_engine.rs#4",
+   "crates/diff/tests/report_engine.rs#5",
+   "crates/diff/tests/report_fixtures.rs#1",
+   "crates/diff/tests/report_fixtures.rs#2",
+   "crates/diff/tests/report_fixtures.rs#3",
+   "crates/web/ui/src/fixtures/index.ts#1",
+   "crates/web/ui/src/renderDecision.test.ts#1",
+   "crates/web/ui/src/renderDecision.test.ts#2",
+   "crates/web/ui/src/renderDecision.test.ts#3",
+   "crates/web/ui/src/renderDecision.test.ts#4",
+   "crates/web/ui/src/renderDecision.test.ts#5",
+   "docs/contract/ST-206.md#1",
+   "docs/contract/ST-206.md#2"
+  ],
+  "fragments": {
+   "cited": 1006,
+   "mechanical": 0,
+   "total": 2736,
+   "uncited": 1730
+  },
+  "limits": {
+   "file_unreadable": 14,
+   "review_fields_unavailable": 1
+  },
+  "unreadable_files": [
+   "crates/diff/src/analyzers/files.rs",
+   "crates/diff/src/analyzers/impact.rs",
+   "crates/diff/src/analyzers/laws.rs",
+   "crates/diff/src/analyzers/mod.rs",
+   "crates/diff/src/analyzers/rules.rs",
+   "crates/diff/src/analyzers/structural.rs",
+   "crates/diff/src/analyzers/symbols.rs",
+   "crates/diff/src/analyzers/tests.rs",
+   "crates/diff/tests/analyzers_files.rs",
+   "crates/diff/tests/analyzers_fixtures.rs",
+   "crates/diff/tests/analyzers_misc.rs",
+   "crates/diff/tests/analyzers_rules.rs",
+   "crates/diff/tests/analyzers_support/mod.rs",
+   "crates/diff/tests/analyzers_tests.rs"
+  ],
+  "rationales": {
+   "unknown": 12
+  }
+ },
+ "units": [
+  {
+   "kind": "module",
+   "label": "modules créés",
+   "subject": "rust:anvil_diff::analyzers, rust:anvil_diff::analyzers::files, rust:anvil_diff::analyzers::impact, rust:anvil_diff::analyzers::laws, rust:anvil_diff::analyzers::rules, rust:anvil_diff::analyzers::structural, rust:anvil_diff::analyzers::symbols, rust:anvil_diff::analyzers::tests",
+   "facts": "8 module(s) créé(s)",
+   "ids": [
+    "d-o-module-rust:anvil_diff::analyzers",
+    "d-o-module-rust:anvil_diff::analyzers::files",
+    "d-o-module-rust:anvil_diff::analyzers::impact",
+    "d-o-module-rust:anvil_diff::analyzers::laws",
+    "d-o-module-rust:anvil_diff::analyzers::rules",
+    "d-o-module-rust:anvil_diff::analyzers::structural",
+    "d-o-module-rust:anvil_diff::analyzers::symbols",
+    "d-o-module-rust:anvil_diff::analyzers::tests"
+   ],
+   "rationale": "unknown",
+   "importance": "mixed",
+   "ref": "u1",
+   "paths": [
+    "crates/diff/src/analyzers/files.rs",
+    "crates/diff/src/analyzers/impact.rs",
+    "crates/diff/src/analyzers/laws.rs",
+    "crates/diff/src/analyzers/mod.rs",
+    "crates/diff/src/analyzers/rules.rs",
+    "crates/diff/src/analyzers/structural.rs",
+    "crates/diff/src/analyzers/symbols.rs",
+    "crates/diff/src/analyzers/tests.rs"
+   ],
+   "blocks": {
+    "crates/diff/src/analyzers/files.rs#1": "explained",
+    "crates/diff/src/analyzers/impact.rs#1": "explained",
+    "crates/diff/src/analyzers/laws.rs#1": "explained",
+    "crates/diff/src/analyzers/mod.rs#1": "explained",
+    "crates/diff/src/analyzers/rules.rs#1": "explained",
+    "crates/diff/src/analyzers/structural.rs#1": "explained",
+    "crates/diff/src/analyzers/symbols.rs#1": "explained",
+    "crates/diff/src/analyzers/tests.rs#1": "explained"
+   },
+   "obs_unaddressed": 0,
+   "obs_total": 0
+  },
+  {
+   "kind": "public-api",
+   "label": "API publique modifiée",
+   "subject": "crates/diff/src/checkout.rs",
+   "facts": "changes the public API of crates/diff/src/checkout.rs: adds 2, removes 0, changes 0",
+   "ids": [
+    "d-o-public-api-crates/diff/src/checkout.rs",
+    "o-public-api-crates/diff/src/checkout.rs"
+   ],
+   "rationale": "unknown",
+   "importance": "high",
+   "ref": "u2",
+   "paths": [
+    "crates/diff/src/checkout.rs"
+   ],
+   "blocks": {
+    "crates/diff/src/checkout.rs#1": "unexplained",
+    "crates/diff/src/checkout.rs#10": "unexplained",
+    "crates/diff/src/checkout.rs#2": "unexplained",
+    "crates/diff/src/checkout.rs#3": "unexplained",
+    "crates/diff/src/checkout.rs#4": "unexplained",
+    "crates/diff/src/checkout.rs#5": "unexplained",
+    "crates/diff/src/checkout.rs#6": "explained",
+    "crates/diff/src/checkout.rs#7": "unexplained",
+    "crates/diff/src/checkout.rs#8": "unexplained",
+    "crates/diff/src/checkout.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 0,
+   "obs_total": 1
+  },
+  {
+   "kind": "public-api",
+   "label": "API publique modifiée",
+   "subject": "crates/diff/src/comparison.rs",
+   "facts": "changes the public API of crates/diff/src/comparison.rs: adds 5, removes 0, changes 1",
+   "ids": [
+    "d-o-public-api-crates/diff/src/comparison.rs",
+    "o-public-api-crates/diff/src/comparison.rs"
+   ],
+   "rationale": "unknown",
+   "importance": "high",
+   "ref": "u3",
+   "paths": [
+    "crates/diff/src/comparison.rs"
+   ],
+   "blocks": {
+    "crates/diff/src/comparison.rs#1": "unexplained",
+    "crates/diff/src/comparison.rs#2": "unexplained",
+    "crates/diff/src/comparison.rs#3": "explained",
+    "crates/diff/src/comparison.rs#4": "explained",
+    "crates/diff/src/comparison.rs#5": "unexplained",
+    "crates/diff/src/comparison.rs#6": "unexplained",
+    "crates/diff/src/comparison.rs#7": "unexplained",
+    "crates/diff/src/comparison.rs#8": "unexplained",
+    "crates/diff/src/comparison.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 0,
+   "obs_total": 1
+  },
+  {
+   "kind": "public-api",
+   "label": "API publique modifiée",
+   "subject": "crates/diff/src/lib.rs",
+   "facts": "changes the public API of crates/diff/src/lib.rs: adds 1, removes 0, changes 0",
+   "ids": [
+    "d-o-public-api-crates/diff/src/lib.rs",
+    "o-public-api-crates/diff/src/lib.rs"
+   ],
+   "rationale": "unknown",
+   "importance": "high",
+   "ref": "u4",
+   "paths": [
+    "crates/diff/src/lib.rs"
+   ],
+   "blocks": {
+    "crates/diff/src/lib.rs#1": "explained"
+   },
+   "obs_unaddressed": 0,
+   "obs_total": 1
+  },
+  {
+   "kind": "public-api",
+   "label": "API publique modifiée",
+   "subject": "crates/diff/src/radius.rs",
+   "facts": "changes the public API of crates/diff/src/radius.rs: adds 3, removes 0, changes 0",
+   "ids": [
+    "d-o-public-api-crates/diff/src/radius.rs",
+    "o-public-api-crates/diff/src/radius.rs"
+   ],
+   "rationale": "unknown",
+   "importance": "normal",
+   "ref": "u5",
+   "paths": [
+    "crates/diff/src/radius.rs"
+   ],
+   "blocks": {
+    "crates/diff/src/radius.rs#1": "unexplained",
+    "crates/diff/src/radius.rs#10": "unexplained",
+    "crates/diff/src/radius.rs#11": "explained",
+    "crates/diff/src/radius.rs#2": "unexplained",
+    "crates/diff/src/radius.rs#3": "unexplained",
+    "crates/diff/src/radius.rs#4": "unexplained",
+    "crates/diff/src/radius.rs#5": "unexplained",
+    "crates/diff/src/radius.rs#6": "unexplained",
+    "crates/diff/src/radius.rs#7": "unexplained",
+    "crates/diff/src/radius.rs#8": "unexplained",
+    "crates/diff/src/radius.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 0,
+   "obs_total": 1
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/diff/src/analyzers/symbols.rs",
+   "symbols": [
+    {
+     "name": "Spans",
+     "full": "crates/diff/src/analyzers/symbols.rs::Spans",
+     "callers": 3,
+     "tests": 32,
+     "ids": [
+      "o-callers-crates/diff/src/analyzers/symbols.rs::Spans",
+      "o-tests-crates/diff/src/analyzers/symbols.rs::Spans"
+     ]
+    },
+    {
+     "name": "annotate",
+     "full": "crates/diff/src/analyzers/symbols.rs::annotate",
+     "callers": 3,
+     "tests": 32,
+     "ids": [
+      "o-callers-crates/diff/src/analyzers/symbols.rs::annotate",
+      "o-tests-crates/diff/src/analyzers/symbols.rs::annotate"
+     ]
+    },
+    {
+     "name": "innermost",
+     "full": "crates/diff/src/analyzers/symbols.rs::innermost",
+     "callers": 3,
+     "tests": 32,
+     "ids": [
+      "o-callers-crates/diff/src/analyzers/symbols.rs::innermost",
+      "o-tests-crates/diff/src/analyzers/symbols.rs::innermost"
+     ]
+    },
+    {
+     "name": "load",
+     "full": "crates/diff/src/analyzers/symbols.rs::load",
+     "callers": 3,
+     "tests": 32,
+     "ids": [
+      "o-callers-crates/diff/src/analyzers/symbols.rs::load",
+      "o-tests-crates/diff/src/analyzers/symbols.rs::load"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/diff/src/analyzers/symbols.rs::Spans",
+    "o-tests-crates/diff/src/analyzers/symbols.rs::Spans",
+    "o-callers-crates/diff/src/analyzers/symbols.rs::annotate",
+    "o-tests-crates/diff/src/analyzers/symbols.rs::annotate",
+    "o-callers-crates/diff/src/analyzers/symbols.rs::innermost",
+    "o-tests-crates/diff/src/analyzers/symbols.rs::innermost",
+    "o-callers-crates/diff/src/analyzers/symbols.rs::load",
+    "o-tests-crates/diff/src/analyzers/symbols.rs::load"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u6",
+   "paths": [
+    "crates/diff/src/analyzers/symbols.rs"
+   ],
+   "blocks": {
+    "crates/diff/src/analyzers/symbols.rs#1": "explained"
+   },
+   "obs_unaddressed": 8,
+   "obs_total": 8
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/diff/src/checkout.rs",
+   "symbols": [
+    {
+     "name": "read_run_capped",
+     "full": "crates/diff/src/checkout.rs::read_run_capped",
+     "callers": 29,
+     "tests": 83,
+     "ids": [
+      "o-callers-crates/diff/src/checkout.rs::read_run_capped",
+      "o-tests-crates/diff/src/checkout.rs::read_run_capped"
+     ]
+    },
+    {
+     "name": "blob_capped",
+     "full": "crates/diff/src/checkout.rs::Batch::blob_capped",
+     "callers": 20,
+     "tests": 4,
+     "ids": [
+      "o-callers-crates/diff/src/checkout.rs::Batch::blob_capped",
+      "o-tests-crates/diff/src/checkout.rs::Batch::blob_capped"
+     ]
+    },
+    {
+     "name": "tree_entries",
+     "full": "crates/diff/src/checkout.rs::tree_entries",
+     "callers": 19,
+     "tests": 4,
+     "ids": [
+      "o-callers-crates/diff/src/checkout.rs::tree_entries",
+      "o-tests-crates/diff/src/checkout.rs::tree_entries"
+     ]
+    },
+    {
+     "name": "blob",
+     "full": "crates/diff/src/checkout.rs::Batch::blob",
+     "callers": 18,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/diff/src/checkout.rs::Batch::blob",
+      "o-tests-crates/diff/src/checkout.rs::Batch::blob"
+     ]
+    },
+    {
+     "name": "read_tree",
+     "full": "crates/diff/src/checkout.rs::read_tree",
+     "callers": 7,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/diff/src/checkout.rs::read_tree",
+      "o-tests-crates/diff/src/checkout.rs::read_tree"
+     ]
+    },
+    {
+     "name": "tree_snapshot",
+     "full": "crates/diff/src/checkout.rs::tree_snapshot",
+     "callers": 7,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/diff/src/checkout.rs::tree_snapshot",
+      "o-tests-crates/diff/src/checkout.rs::tree_snapshot"
+     ]
+    },
+    {
+     "name": "tree_files",
+     "full": "crates/diff/src/checkout.rs::tree_files",
+     "callers": 5,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/diff/src/checkout.rs::tree_files"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/diff/src/checkout.rs::read_run_capped",
+    "o-tests-crates/diff/src/checkout.rs::read_run_capped",
+    "o-callers-crates/diff/src/checkout.rs::Batch::blob_capped",
+    "o-tests-crates/diff/src/checkout.rs::Batch::blob_capped",
+    "o-callers-crates/diff/src/checkout.rs::tree_entries",
+    "o-tests-crates/diff/src/checkout.rs::tree_entries",
+    "o-callers-crates/diff/src/checkout.rs::Batch::blob",
+    "o-tests-crates/diff/src/checkout.rs::Batch::blob",
+    "o-callers-crates/diff/src/checkout.rs::read_tree",
+    "o-tests-crates/diff/src/checkout.rs::read_tree",
+    "o-callers-crates/diff/src/checkout.rs::tree_snapshot",
+    "o-tests-crates/diff/src/checkout.rs::tree_snapshot",
+    "o-callers-crates/diff/src/checkout.rs::tree_files"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u7",
+   "paths": [
+    "crates/diff/src/checkout.rs"
+   ],
+   "blocks": {
+    "crates/diff/src/checkout.rs#1": "unexplained",
+    "crates/diff/src/checkout.rs#10": "unexplained",
+    "crates/diff/src/checkout.rs#2": "unexplained",
+    "crates/diff/src/checkout.rs#3": "unexplained",
+    "crates/diff/src/checkout.rs#4": "unexplained",
+    "crates/diff/src/checkout.rs#5": "unexplained",
+    "crates/diff/src/checkout.rs#6": "explained",
+    "crates/diff/src/checkout.rs#7": "unexplained",
+    "crates/diff/src/checkout.rs#8": "unexplained",
+    "crates/diff/src/checkout.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 13,
+   "obs_total": 13
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/diff/src/comparison.rs",
+   "symbols": [
+    {
+     "name": "Analyzer",
+     "full": "crates/diff/src/comparison.rs::Analyzer",
+     "callers": 4,
+     "tests": 32,
+     "ids": [
+      "o-callers-crates/diff/src/comparison.rs::Analyzer",
+      "o-tests-crates/diff/src/comparison.rs::Analyzer"
+     ]
+    },
+    {
+     "name": "run",
+     "full": "crates/diff/src/comparison.rs::Analyzer::run",
+     "callers": 3,
+     "tests": 32,
+     "ids": [
+      "o-callers-crates/diff/src/comparison.rs::Analyzer::run",
+      "o-tests-crates/diff/src/comparison.rs::Analyzer::run"
+     ]
+    },
+    {
+     "name": "Context",
+     "full": "crates/diff/src/comparison.rs::Context",
+     "callers": 3,
+     "tests": 32,
+     "ids": [
+      "o-callers-crates/diff/src/comparison.rs::Context",
+      "o-tests-crates/diff/src/comparison.rs::Context"
+     ]
+    },
+    {
+     "name": "Output",
+     "full": "crates/diff/src/comparison.rs::Output",
+     "callers": 3,
+     "tests": 32,
+     "ids": [
+      "o-callers-crates/diff/src/comparison.rs::Output",
+      "o-tests-crates/diff/src/comparison.rs::Output"
+     ]
+    },
+    {
+     "name": "build",
+     "full": "crates/diff/src/comparison.rs::build",
+     "callers": 3,
+     "tests": 32,
+     "ids": [
+      "o-callers-crates/diff/src/comparison.rs::build",
+      "o-tests-crates/diff/src/comparison.rs::build"
+     ]
+    },
+    {
+     "name": "build_with",
+     "full": "crates/diff/src/comparison.rs::build_with",
+     "callers": 3,
+     "tests": 32,
+     "ids": [
+      "o-callers-crates/diff/src/comparison.rs::build_with",
+      "o-tests-crates/diff/src/comparison.rs::build_with"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/diff/src/comparison.rs::Analyzer",
+    "o-tests-crates/diff/src/comparison.rs::Analyzer",
+    "o-callers-crates/diff/src/comparison.rs::Analyzer::run",
+    "o-tests-crates/diff/src/comparison.rs::Analyzer::run",
+    "o-callers-crates/diff/src/comparison.rs::Context",
+    "o-tests-crates/diff/src/comparison.rs::Context",
+    "o-callers-crates/diff/src/comparison.rs::Output",
+    "o-tests-crates/diff/src/comparison.rs::Output",
+    "o-callers-crates/diff/src/comparison.rs::build",
+    "o-tests-crates/diff/src/comparison.rs::build",
+    "o-callers-crates/diff/src/comparison.rs::build_with",
+    "o-tests-crates/diff/src/comparison.rs::build_with"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u8",
+   "paths": [
+    "crates/diff/src/comparison.rs"
+   ],
+   "blocks": {
+    "crates/diff/src/comparison.rs#1": "unexplained",
+    "crates/diff/src/comparison.rs#2": "unexplained",
+    "crates/diff/src/comparison.rs#3": "explained",
+    "crates/diff/src/comparison.rs#4": "explained",
+    "crates/diff/src/comparison.rs#5": "unexplained",
+    "crates/diff/src/comparison.rs#6": "unexplained",
+    "crates/diff/src/comparison.rs#7": "unexplained",
+    "crates/diff/src/comparison.rs#8": "unexplained",
+    "crates/diff/src/comparison.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 12,
+   "obs_total": 12
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/diff/src/radius.rs",
+   "symbols": [
+    {
+     "name": "Core",
+     "full": "crates/diff/src/radius.rs::Core",
+     "callers": 3,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/diff/src/radius.rs::Core"
+     ]
+    },
+    {
+     "name": "untouched",
+     "full": "crates/diff/src/radius.rs::Core::untouched",
+     "callers": 3,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/diff/src/radius.rs::Core::untouched"
+     ]
+    },
+    {
+     "name": "core",
+     "full": "crates/diff/src/radius.rs::core",
+     "callers": 3,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/diff/src/radius.rs::core"
+     ]
+    },
+    {
+     "name": "radius",
+     "full": "crates/diff/src/radius.rs::radius",
+     "callers": 3,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/diff/src/radius.rs::radius"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/diff/src/radius.rs::Core",
+    "o-callers-crates/diff/src/radius.rs::Core::untouched",
+    "o-callers-crates/diff/src/radius.rs::core",
+    "o-callers-crates/diff/src/radius.rs::radius"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u9",
+   "paths": [
+    "crates/diff/src/radius.rs"
+   ],
+   "blocks": {
+    "crates/diff/src/radius.rs#1": "unexplained",
+    "crates/diff/src/radius.rs#10": "unexplained",
+    "crates/diff/src/radius.rs#11": "explained",
+    "crates/diff/src/radius.rs#2": "unexplained",
+    "crates/diff/src/radius.rs#3": "unexplained",
+    "crates/diff/src/radius.rs#4": "unexplained",
+    "crates/diff/src/radius.rs#5": "unexplained",
+    "crates/diff/src/radius.rs#6": "unexplained",
+    "crates/diff/src/radius.rs#7": "unexplained",
+    "crates/diff/src/radius.rs#8": "unexplained",
+    "crates/diff/src/radius.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 4,
+   "obs_total": 4
+  }
+ ],
+ "context": {
+  "pr-body": "PR title: ST-206 PR 3a: analyzers, symbols, capped trees (contract proposed)\n## ST-206 PR 3a: analyzers, symbols, capped trees\n\nLibrary only: `crates/diff/src/analyzers/**` (six analyzers: `files`, `impact`, `laws`, `rules`, `structural`, `tests`), `symbols` (RG-22, new task T-20: the plan had no owner for it, PR 2 left `Fragment.symbol` and `Block.symbols` empty), `checkout::{read_tree_capped, modes_at}`, `radius::per_symbol`, `comparison::{Context, Output, build_with}`. No action, no wiring, no store (PR 3b). Contract section: `docs/contract/ST-206.md` \"PR 3a\", **proposed, signature pending**.\n\n### Reference scenarios now give real observations (fixtures regenerated by the engine, for C)\n- `comparison-f476.json` (key unchanged): symbols on fragments and blocks; observations now `o-config-.config/nextest.toml`, `o-rule-removed-RG-ST04-5.2`, **new** `o-rule-removed-RG-ST04-5.2#2` and `o-test-removed-crates/cli/tests/conformance.rs::subsets_all_up_to_six_then_pairs`; texts, claims and evidence are the engine's.\n- `ex1`, `ex2`, `ex3`: `unaddressed` now lists the observations no decision cites (ex1: the two new ids; ex2/ex3: those two plus the rule one).\n- `comparison-atlas33.json` (#33): key `47a649f8...` -> `3116520c...`; six analyzers `ok`; block symbol `src/share.rs::can_share`; one observation `o-callers-src/share.rs::can_share` (caller `may_share`, lines 50-53). `ex7-atlas33-deterministic.json`: `analyzers`, `comparison`, `key` follow; `unaddressed: [\"o-callers-src/share.rs::can_share\"]`. **Still no decision for #33**: a deterministic decision comes only from a `structural` observation (RG-41), and #33 changes a function body. A decision there needs B.2.\n- Normative parts changed (two observation ids, atlas33 keys, ex1-3 `unaddressed`): listed in the contract table as an amendment after C started.\n\n### Spec refinement to sign\n`impact` counts a caller or test as untouched when its own text is unchanged, even in a touched file (`radius` excludes whole files; with that rule #33 yields nothing because `may_share` sits in the same file). `radius()` itself is unchanged.\n\n### Checks (final head, once)\n`cargo fmt --check`; `cargo clippy -p anvil-diff -p anvil --all-targets --all-features -- -D warnings`; `cargo nextest run -p anvil-diff -p anvil --all-features`: 2380 passed, 17 skipped. No `Cargo.toml` change (no `make graph`). `anvil diff summarize` run before each push.\n\n### Wrong cases tried\n- drop `--no-replace-objects` from the analyzers' read path: `analyzers_rules::st206_the_analyzers_read_the_blobs_the_diff_was_built_on_not_replace_refs` fails (found by the phase 8 review, then fixed).\n- tests written first and red (`unimplemented!`) before the coder; a chmod test was wrong (`git add -A` undoes an index-only chmod) and was fixed in the test by me, not by the coder; `report_engine.rs` only changed for the trait signature; `report_fixtures.rs` literals follow the regenerated fixtures.\n- Phase 8: one Opus (medium) review + `ponytail-review` (lean, nothing to cut). Fixed: replace refs, silent skip of unreadable files (limit `file_unreadable`).\n\n### Limits (stated, also in the contract)\n`generated` by marker only for head files of at most 1 MiB and UTF-8; `structural` attaches all fragments of the block holding the location; `impact` is changed symbols x graph edges (no measured speed-up yet); mutation testing suspended (sprint v4.1). Full zones for the pilot: `checkout.rs`, `comparison.rs`, `lib.rs` (`pub mod analyzers;`).",
+  "commits": "- test(diff): ST-206 PR 3a skeleton and red tests for the analyzers\n- feat(diff): ST-206 PR 3a analyzers, capped trees, symbols, regenerate…\n- fix(diff): ST-206 PR 3a review fixes (replace refs, unreadable files)…\n- chore(ST-206): leave the test support module Full by omission (no zon…\n- chore(ST-206): leave the test support module Full by omission (no zon…\n- fix(diff): ST-206 PR 3a DA-549-01 tree reads ignore replace refs; DA-…\n- docs(ST-206): PR 3a contract section signed by the pilot, 2026-12-21",
+  "story": "A reviewer (C, then B.2's interpreter) must get facts that depend on no model: the PR cut into blocks (hunks) and fragments (changed lines), each block with an occurrence id, content hash and base anchor; observations from six analyzers; every reference verified before it is published; excerpts and repository files readable at a revision; one comparison per `(base, head)` pair, reusable by several reports; a deterministic report that runs with no AI. C also needs the JSON fixtures of the report contract **before** the engine exists.",
+  "spec-1": "docs/contract/ST-206.md row: | `impact` | `callers`, `tests` (`<path>::<symbol>`) | per changed Rust symbol, only when non-empty; a caller or test counts as untouched when its own text is unchanged (a caller in a touched file is kept: refines `radius`, which excludes whole files) |",
+  "spec-2": "docs/contract/ST-206.md row: | `impact` untouched = own text unchanged | refines `radius` | spec refinement | signed 2026-12-21 (pilot) |",
+  "spec-3": "docs/contract/ST-206.md row: | `repo.files` | `repo` (string, absolute), `rev` (string, at most 200), `under` (string, `\"\"` or a directory path) | `{rev: 40-hex, files: [string]}` |",
+  "spec-4": "docs/contract/ST-206.md row: | `repo.files`, `repo.file`, `diff.excerpt` (+ module `repo`) | three read actions, shapes above | add | **proposed, signature pending** |",
+  "spec-5": "docs/contract/ST-206.md row: | `Block.symbols`, `mechanical?` | same | - | same |",
+  "spec-6": "docs/contract/ST-206.md row: | `account.git {path, version}` | informative leaf, never in the comparison or the key | added | additive |",
+  "code-1": "crates/diff/src/checkout.rs line 401:\nfn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, ReadError> {\n    let bin = git_binary()?;\n    let mut cmd = git_prog(\n        &bin.path,\n        root,\n        &[\n            \"--no-lazy-fetch\",\n            \"--no-replace-objects\",\n            \"--literal-pathspecs\",\n        ],",
+  "code-2": "crates/diff/src/comparison.rs line 57:\npub trait Analyzer {\n    fn name(&self) -> &'static str;\n    fn version(&self) -> &'static str;\n    fn run(&self, ctx: &Context) -> Result<Output, String>;\n}\n\n/// Versions that enter the key; a test changes one.\n#[derive(Debug, Clone, PartialEq, Eq)]\npub struct Versions {\n    pub segmentation: String,"
+ }
+}

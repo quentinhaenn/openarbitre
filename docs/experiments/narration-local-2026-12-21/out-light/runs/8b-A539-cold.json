@@ -1,0 +1,74 @@
+{
+ "v": "A",
+ "n": "539",
+ "nonce": "cold",
+ "wall_s": 29.39,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Le pull request #539 de la repo quentinhaenn/openarbitre a été analysé de manière déterministe. Il contient 14 observations non traitées et 22 blocs non expliqués.\",\n    \"Les changements touchent principalement des fonctions et tests dans le fichier crates/agents/src/adapters/claude_code.rs, avec des appels et tests non affectés.\",\n    \"Les limites incluent des champs de revue non disponibles jusqu'à B.3.\"\n  ],\n  \"consequences\": [\n    \"Les 14 observations non traitées indiquent que les changements dans les fonctions et tests ne sont pas analysés en profondeur [o-callers-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list, o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::launch].\",\n    \"Les 22 blocs non expliqués incluent des lignes dans le fichier crates/agents/src/adapters/claude_code.rs qui n'ont pas de justification [b:crates/agents/src/adapters/claude_code.rs#1].\",\n    \"Les changements dans les fonctions et tests ne sont pas affectés par les modifications, avec des appels et tests non touchés [o-callers-crates/agents/src/adapters/claude_code.rs::run].\",\n    \"Les champs de revue comme Decision.evidence_revision et Decision.review.actor sont inaccessibles jusqu'à B.3 [lim-1].\"\n  ],\n  \"uncertainties\": [\n    \"La raison des changements dans les fonctions et tests n'est pas expliquée [b:crates/agents/src/adapters/claude_code.rs#1].\",\n    \"Les impacts des modifications sur les appels et tests ne sont pas clairement documentés [o-callers-crates/agents/src/adapters/claude_code.rs::Ran].\",\n    \"Les justifications des blocs non expliqués restent inconnues [b:.ctdd/stories/ST-215/state.json#1].\"\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 4282,
+ "eval_count": 466,
+ "prompt_eval_s": 13.067573,
+ "eval_s": 12.502653,
+ "load_s": 3.799090708,
+ "total_s": 29.3873705,
+ "tok_per_s": 37.27,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:8b-q4_K_M    500a1f067a9f    5.9 GB    100% GPU     9216       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:8b-q4_K_M",
+    "model": "qwen3:8b-q4_K_M",
+    "size": 5921235271,
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "8.2B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T23:33:19.390877+01:00",
+    "size_vram": 5921235271,
+    "context_length": 9216,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1767.56,
+  "swap_max_mb": 1767.56,
+  "max_ollama_rss_mb": 6451,
+  "max_load1": 5.42,
+  "cargo_seen_running": true,
+  "min_free_pct": 49,
+  "samples": 14,
+  "abort": null
+ },
+ "plan": {
+  "v": "A",
+  "n": "539",
+  "bytes": 13374,
+  "est_tokens": 6329,
+  "num_predict": 2500,
+  "num_ctx": 9216,
+  "fits": true,
+  "kv_gib": 1.27
+ },
+ "load_end": 4.8701171875,
+ "free_pct_end": 50,
+ "phase": "cold",
+ "model": "qwen3:8b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1767.56,
+  "claude_procs": 2,
+  "free_pct": 76,
+  "load1": 5.5712890625
+ },
+ "truncation_in_server_log": true
+}

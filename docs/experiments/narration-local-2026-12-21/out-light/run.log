@@ -1,0 +1,47 @@
+('B', '539') {'bytes': 1535, 'est_tokens': 1096, 'num_ctx': 4096, 'kv_gib': 0.56, 'fits': True}
+('B', '549') {'bytes': 2506, 'est_tokens': 1581, 'num_ctx': 4096, 'kv_gib': 0.56, 'fits': True}
+('B', '505') {'bytes': 4234, 'est_tokens': 2468, 'num_ctx': 4096, 'kv_gib': 0.56, 'fits': True}
+('C', '539') {'bytes': 7389, 'est_tokens': 3881, 'num_ctx': 6144, 'kv_gib': 0.84, 'fits': True}
+('C', '549') {'bytes': 9317, 'est_tokens': 4833, 'num_ctx': 7168, 'kv_gib': 0.98, 'fits': True}
+('C', '505') {'bytes': 13685, 'est_tokens': 6920, 'num_ctx': 9216, 'kv_gib': 1.27, 'fits': True}
+('A', '539') {'bytes': 13374, 'est_tokens': 6329, 'num_ctx': 9216, 'kv_gib': 1.27, 'fits': True}
+('A', '549') {'bytes': 47296, 'est_tokens': 21749, 'num_ctx': 24576, 'kv_gib': 3.38, 'fits': True}
+ollama on PATH: /opt/homebrew/bin/ollama | pressure level: 1 | swap MB: 1847.56 | claude procs: 2 | cargo running: True | load: 4.5615234375
+4b B 539 cold 6.11 399 243 66.31 None 1
+4b B 539 warm 4.52 399 253 65.47 None 1
+4b B 549 cold 12.03 688 614 66.91 None 1
+4b B 549 warm 10.97 688 674 68.14 None 1
+4b B 505 cold 23.25 1199 1351 64.77 None 1
+4b B 505 warm 24.76 1199 1452 63.74 None 1
+4b C 539 cold 11.24 1979 481 63.69 None 1
+4b C 539 warm 10.78 1979 484 63.74 None 1
+4b C 549 cold 18.48 2624 837 61.33 None 1
+4b C 549 warm 16.58 2624 746 60.9 None 1
+4b C 505 cold 40.64 4001 1800 54.57 None 1
+4b C 505 warm 40.72 4001 1800 54.38 None 1
+ollama processes left: none
+8b B 539 cold 9.5 399 190 41.81 None 1
+8b B 539 warm 5.81 399 194 41.69 None 1
+8b B 549 cold 18.67 688 663 41.64 None 1
+8b B 549 warm 18.08 688 652 40.43 None 1
+8b B 505 cold 33.14 1199 1179 40.71 None 1
+8b B 505 warm 33.18 1199 1194 40.27 None 1
+8b C 539 cold 18.31 1979 460 38.77 None 1
+8b C 539 warm 16.88 1979 425 39.31 None 1
+8b C 549 cold 31.82 2624 817 36.61 None 1
+8b C 549 warm 28.53 2624 739 36.35 None 1
+8b C 505 cold 60.57 4001 1582 33.96 None 1
+8b C 505 warm 62.3 4001 1599 33.54 None 1
+ollama processes left: 89628 <unrelated shell command matched by pgrep, redacted>
+89635 ugrep -G --ignore-files --hidden -I --encoding=UTF-8 --exclude-dir=.git --exclude-dir=.svn --exclude-dir=.hg --exclude-dir=.bzr --exclude-dir=.jj --exclude-dir=.sl -J1 --line-buffered -E GATE|LIMIT|gate|Error|Traceback|aborted|8b [ABC] [0-9]+ warm|4b A [0-9]+ warm|^ollama processes left: none
+4b A 539 cold 15.78 4282 368 57.27 None 1
+4b A 539 warm 25.73 4282 994 55.77 None 1
+4b A 549 cold 54.95 15525 505 40.5 None 1
+4b A 549 warm 94.68 15525 2091 39.22 None 1
+ollama processes left: 89628 <unrelated shell command matched by pgrep, redacted>
+89635 ugrep -G --ignore-files --hidden -I --encoding=UTF-8 --exclude-dir=.git --exclude-dir=.svn --exclude-dir=.hg --exclude-dir=.bzr --exclude-dir=.jj --exclude-dir=.sl -J1 --line-buffered -E GATE|LIMIT|gate|Error|Traceback|aborted|8b [ABC] [0-9]+ warm|4b A [0-9]+ warm|^ollama processes left: none
+8b A 539 cold 29.39 4282 466 37.27 None 1
+8b A 539 warm 24.61 4282 436 37.36 None 1
+8b A 549 cold 88.84 15525 596 27.57 None 1
+8b A 549 warm 70.08 None None None aborted: memory pressure level 2 2
+ollama processes left: none

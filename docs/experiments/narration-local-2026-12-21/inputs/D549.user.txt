@@ -1,0 +1,28 @@
+Pull request quentinhaenn/openarbitre#549. Observed units (ref | kind | subject), computed by the tool:
+u1 | modules créés | rust:anvil_diff::analyzers, rust:anvil_diff::analyzers::files, rust:anvil_diff::analyzers::impact, rust:anvil_diff::analyzers::laws, rust:anvil_diff::analyzers::rules, rust:anvil_diff::analyzers::structural, rust:anvil_diff::analyzers::symbols, rust:anvil_diff::analyzers::tests
+u2 | API publique modifiée | crates/diff/src/checkout.rs
+u3 | API publique modifiée | crates/diff/src/comparison.rs
+u4 | API publique modifiée | crates/diff/src/lib.rs
+u5 | API publique modifiée | crates/diff/src/radius.rs
+u6 | appelants et tests non modifiés des symboles changés | crates/diff/src/analyzers/symbols.rs | symboles: Spans, annotate, innermost, load
+u7 | appelants et tests non modifiés des symboles changés | crates/diff/src/checkout.rs | symboles: read_run_capped, blob_capped, tree_entries, blob, read_tree, tree_snapshot, tree_files
+u8 | appelants et tests non modifiés des symboles changés | crates/diff/src/comparison.rs | symboles: Analyzer, run, Context, Output, build, build_with
+u9 | appelants et tests non modifiés des symboles changés | crates/diff/src/radius.rs | symboles: Core, untouched, core, radius
+
+Elements written by hand, each with its block and source. Rephrase each one:
+[b1] block=before source=PR #549 body
+PR 2 left `Fragment.symbol` and `Block.symbols` empty, and the plan had no owner for `symbols` (RG-22).
+[b2] block=before source=PR #549 body, Spec refinement to sign
+`radius` excludes whole files from callers and tests; with that rule PR #33 yields nothing because the caller `may_share` sits in the same file.
+[t1] block=target source=PR #549 body
+Library only: six analyzers (`files`, `impact`, `laws`, `rules`, `structural`, `tests`), `symbols`, capped tree reads, `radius::per_symbol`, and `comparison::build_with`. No action, no wiring, no store (that is PR 3b).
+[t2] block=target source=PR #549 body, Spec refinement to sign
+`impact` counts a caller or test as untouched when its own text is unchanged, even in a touched file.
+[t3] block=target source=PR #549 body
+The contract section `docs/contract/ST-206.md` "PR 3a" is proposed; the pilot's signature is pending.
+[j1] block=justification source=PR #549 body
+Symbols were added as a new task (T-20) because the plan had no owner for them.
+[j2] block=justification source=.ctdd/stories/ST-206/01_story.md Need
+A reviewer must get facts that depend on no model: the PR cut into blocks and fragments, observations from six analyzers, and references verified before they are published.
+[x1] block=unknown source=PR #549 body, Limits
+Declared limits: `generated` is detected by marker only for head files of at most 1 MiB and UTF-8; the speed-up of `impact` is not measured yet.

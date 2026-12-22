@@ -1,0 +1,22 @@
+Pull request quentinhaenn/openarbitre#539. Observed units (ref | kind | subject), computed by the tool:
+u1 | appelants et tests non modifiés des symboles changés | crates/agents/src/adapters/claude_code.rs | symboles: list, Ran, read_stream, run, run_in, scratch, launch, stop
+
+Elements written by hand, each with its block and source. Rephrase each one:
+[b1] block=before source=PR #539 body; .ctdd/stories/ST-215/01_story.md Need
+After a normal exit, `run` joined two drain threads without bound. The `claude` daemon, after `claude --bg`, inherits the pipes, so `list`, `launch`, `resume` and `stop` could block forever.
+[t1] block=target source=PR #539 body, Change
+`run` gives the child two private temp files (mode 0600, created exclusively), unlinked right after opening: no pipe and no reader thread. After the main process exits, each file is read up to its size.
+[t2] block=target source=PR #539 body, Trade-offs
+Each stream is capped at 1 MiB; over the cap, or on any read error, the result is the new `Ran::Unreadable`, never a truncated result.
+[t3] block=target source=PR #539 body, Trade-offs
+`list`, `launch`, `resume` and `stop` each get one new arm, mapped to their existing failure variant.
+[j1] block=justification source=PR #539 body; ST-215 story Need
+The daemon must not be killed.
+[j2] block=justification source=PR #539 body, Trade-offs
+A regular file has no read end, so the daemon's next write cannot fail with SIGPIPE; closing the read end of a pipe could kill it.
+[j3] block=justification source=PR #539 body, Trade-offs
+The 1 MiB cap is a decision of the pilot.
+[x1] block=unknown source=PR #539 body, Trade-offs
+Declared residual risk: a daemon holding the unlinked file can keep growing it until it exits or the disk fills, and nobody can see or delete it.
+[x2] block=unknown source=PR #539 body, Trade-offs
+Known: `stop` with exit 0 and over-cap output reports an error; `launch` and `resume` over the cap lose the session id.

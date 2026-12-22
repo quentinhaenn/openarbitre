@@ -1,0 +1,74 @@
+{
+ "v": "B",
+ "n": "539",
+ "nonce": "cold",
+ "wall_s": 6.11,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Un changement de symboles est impliqué dans des tests et des appelants non modifiés.\",\n    \"Les symboles list, Ran, read_stream, run, run_in, scratch, launch, stop sont concernés.\",\n    \"Le fichier crates/agents/src/adapters/claude_code.rs est modifié.\"\n  ],\n  \"units\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Les tests et appelants associés aux symboles list, Ran, read_stream, run, run_in, scratch, launch, stop sont non modifiés.\"\n    }\n  ],\n  \"interpretations\": [\n    {\n      \"type\": \"hypothese\",\n      \"refs\": [\"u1\"],\n      \"text\": \"Peut-il y avoir une incohérence entre les symboles modifiés et les tests associés ?\"\n    },\n    {\n      \"type\": \"risque\",\n      \"refs\": [\"u1\"],\n      \"text\": \"À vérifier si les symboles modifiés affectent les comportements attendus des tests.\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 399,
+ "eval_count": 243,
+ "prompt_eval_s": 0.647848,
+ "eval_s": 3.664791,
+ "load_s": 1.787902,
+ "total_s": 6.106383917,
+ "tok_per_s": 66.31,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    3.3 GB    100% GPU     4096       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 3293262642,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T22:17:56.954069+01:00",
+    "size_vram": 3293262642,
+    "context_length": 4096,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1847.56,
+  "swap_max_mb": 1847.56,
+  "max_ollama_rss_mb": 3260,
+  "max_load1": 3.76,
+  "cargo_seen_running": true,
+  "min_free_pct": 100,
+  "samples": 3,
+  "abort": null
+ },
+ "plan": {
+  "v": "B",
+  "n": "539",
+  "bytes": 1535,
+  "est_tokens": 1096,
+  "num_predict": 1500,
+  "num_ctx": 4096,
+  "fits": true,
+  "kv_gib": 0.56
+ },
+ "load_end": 3.7578125,
+ "free_pct_end": 63,
+ "phase": "cold",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1847.56,
+  "claude_procs": 2,
+  "free_pct": 76,
+  "load1": 3.82421875
+ },
+ "truncation_in_server_log": true
+}
