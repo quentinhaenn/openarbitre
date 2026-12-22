@@ -251,6 +251,8 @@ fn merged_ready(f: &Fx, c: &str) {
         rec = rec.decide("validate", 1).unwrap().next;
     }
     f.put(c, &rec);
+    let app = f.repo_at("app", "https://github.com/acme/app.git");
+    f.put_field("chantier", c, "repo", &app);
     f.session("s-1", c, "codeur");
     f.put_field("session", "s-1", "branch", &format!("an/{c}/s-1"));
 }
@@ -260,7 +262,7 @@ fn reconciler_end_needs_no_rev() {
     let f = world("bound-reconciler");
     merged_ready(&f, "c");
     let ctx = f.ctx(None);
-    let closed = block_on(close_merged(&ctx, &f.dir, "an/c/s-1")).expect("ready");
+    let closed = block_on(close_merged(&ctx, &f.dir, "acme/app#36", "an/c/s-1")).expect("ready");
     assert_eq!(closed, Closed::Ended("c".into()));
     let last = f.get("c").history.last().unwrap().clone();
     assert_eq!(last.kind, "ended");

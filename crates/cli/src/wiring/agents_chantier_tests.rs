@@ -376,6 +376,19 @@ impl Fx {
         PathBuf::from(anvil_agents::session::scoped_copy_path(&data, "p", c, s))
     }
 
+    /// A real repository `name` whose `origin` is `url` (none when empty), as a path.
+    pub fn repo_at(&self, name: &str, url: &str) -> String {
+        let root = self.dir.join(name);
+        if !root.exists() {
+            std::fs::create_dir_all(&root).unwrap();
+            git(&root, &["init", "-q", "-b", "main"]);
+            if !url.is_empty() {
+                git(&root, &["remote", "add", "origin", url]);
+            }
+        }
+        root.to_str().unwrap().into()
+    }
+
     /// The repository of work item `c` (`/r` before it has a record).
     pub fn repo_of(&self, c: &str) -> String {
         let r = self.field("chantier", c, "repo");

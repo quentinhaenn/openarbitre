@@ -15,6 +15,7 @@ use anvil_agents::resource::{
     release_pass, same_path, scoped_chantier_of_path, session_verdict, space,
 };
 use anvil_core::{Author, Clock, ForgeKind, ForgeState, PortError, ProjectRef, Repo};
+use anvil_diff::checkout;
 use anvil_sqlite::SqliteStore;
 
 use super::chantier::{
@@ -794,35 +795,39 @@ impl Closed {
     }
 }
 
-/// Ends the work item whose last `submitted` entry was made by the session whose branch is
-/// `head_ref`, when `Chantier::gate` passes: the final state only, no git write, no cleanup
-/// pass (that stays `agents.chantier.end`). Same lock as `end_run` (`data`).
+/// Ends the work item the merged review `locator` (`<owner>/<repo>#<n>`) belongs to, when
+/// `Chantier::gate` passes: its last `submitted` entry was made by a session not released, on the
+/// branch `head_ref` of the merged repository (`docs/decisions/session-resource-lifecycle.md`,
+/// Q-1). The final state only, no git write, no cleanup pass (that stays `agents.chantier.end`).
+/// Same lock as `end_run` (`data`).
 pub(crate) async fn close_merged<S: Store>(
     ctx: &Context<'_, S>,
     data: &Path,
+    locator: &str,
     head_ref: &str,
 ) -> Closed {
     if head_ref.is_empty() {
         return Closed::Nothing;
     }
-    let Ok(all) = recs(&ctx.store).await else {
+    let Ok(mut held) = recs(&ctx.store).await else {
         return Closed::Failed(String::new());
     };
-    let Some(rec) = all.into_iter().find(|r| r.branch == head_ref) else {
+    held.retain(|r| r.branch == head_ref && !r.released);
+    let Some(first) = held.first().map(|r| r.chantier.clone()) else {
         return Closed::Nothing;
     };
     let Ok(_lock) = lock(data) else {
-        return Closed::Failed(rec.chantier);
+        return Closed::Failed(first);
     };
-    let reg = scope::Registry(ctx.projects);
-    let Ok(Some(st)) = load_of(&ctx.store, &reg, &rec.repo, &rec.chantier).await else {
-        return Closed::Failed(rec.chantier);
+    let mut found = match merged_items(ctx, locator, held).await {
+        Ok(found) => found,
+        Err(name) => return Closed::Failed(name),
     };
-    if st.rec.end != End::None || st.rec.last_submitter() != Some(rec.id.as_str()) {
+    let Some((name, st, proven)) = found.pop() else {
         return Closed::Nothing;
-    }
-    if st.rec.gate(&rec.chantier).is_err() {
-        return Closed::NotReady(rec.chantier);
+    };
+    if !proven || !found.is_empty() || st.rec.gate(&name).is_err() {
+        return Closed::NotReady(name);
     }
     // the system's end: no `rev`, no event key (RG-208-25)
     let call = Call {
@@ -837,15 +842,46 @@ pub(crate) async fn close_merged<S: Store>(
         _ => false,
     };
     if ended {
-        Closed::Ended(rec.chantier)
+        Closed::Ended(name)
     } else {
-        Closed::Failed(rec.chantier)
+        Closed::Failed(name)
     }
 }
 
+/// The work items not ended whose last submitter is one of `held`, with their name and whether
+/// `locator` is proven to be theirs: `origin` of the session's repository reads, and a review the
+/// work item names is this one. Those of another repository are left out; `Err` names a work item
+/// that does not load.
+async fn merged_items<S: Store>(
+    ctx: &Context<'_, S>,
+    locator: &str,
+    held: Vec<Rec>,
+) -> Result<Vec<(String, Stored, bool)>, String> {
+    let reg = scope::Registry(ctx.projects);
+    let merged = locator.rsplit_once('#').map_or("", |(r, _)| r);
+    let mut found = Vec::new();
+    for r in held {
+        let origin = checkout::origin_repo(Path::new(&r.repo)).map(|(o, n)| format!("{o}/{n}"));
+        if origin
+            .as_ref()
+            .is_some_and(|o| !o.eq_ignore_ascii_case(merged))
+        {
+            continue;
+        }
+        let Ok(Some(st)) = load_of(&ctx.store, &reg, &r.repo, &r.chantier).await else {
+            return Err(r.chantier);
+        };
+        if st.rec.end == End::None && st.rec.last_submitter() == Some(r.id.as_str()) {
+            let named = st.rec.review.is_empty() || st.rec.review.eq_ignore_ascii_case(locator);
+            found.push((r.chantier, st, origin.is_some() && named));
+        }
+    }
+    Ok(found)
+}
+
 /// After `prs.merge` (the `with_triage` pattern in `call::execute`): reads `head_ref` of the
-/// output, runs `close_merged`, adds `warnings` when there is one. Any other action, a failed
-/// merge or an output without `head_ref` passes through.
+/// output and `locator`, runs `close_merged`, adds `warnings` when there is one. Any other action, a failed
+/// merge or an output without them passes through.
 pub(crate) fn with_close(
     name: &str,
     mut r: crate::cli::Outcome,
@@ -860,10 +896,11 @@ pub(crate) fn with_close(
     let Ok(Value::Object(out)) = &r else {
         return r;
     };
-    let Some(Value::Str(head)) = out.get("head_ref") else {
+    let (Some(Value::Str(at)), Some(Value::Str(head))) = (out.get("locator"), out.get("head_ref"))
+    else {
         return r;
     };
-    let head = head.clone();
+    let (at, head) = (at.clone(), head.clone());
     let ctx = Context {
         author,
         clock,
@@ -873,7 +910,7 @@ pub(crate) fn with_close(
         projects,
     };
     let data = exec::data_dir(store.path());
-    let closed = crate::store::block_on(close_merged(&ctx, &data, &head))
+    let closed = crate::store::block_on(close_merged(&ctx, &data, &at, &head))
         .unwrap_or(Closed::Failed(String::new()));
     if let (Some(w), Ok(Value::Object(o))) = (closed.warning(), &mut r) {
         o.insert("warnings".into(), Value::List(vec![Value::Str(w.into())]));
