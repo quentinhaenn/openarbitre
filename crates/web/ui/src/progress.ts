@@ -64,6 +64,10 @@ export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter(
 // ---- the 8 columns (frame 09.2) ----
 
 export const COLUMNS = ['Story', 'Specs', 'Architecture', 'Plan', 'Challenge', 'Test scaffold', 'Build', 'Review'] as const
+const STEP_WORDS = new Map([['archi', 'architecture'], ['da', 'challenge'], ['skeleton', 'test scaffold'], ['impl', 'build']])
+/** A step name in words; an unknown one verbatim. */
+export const stepWord = (name: string): string => STEP_WORDS.get(name) ?? name
+
 export type CellState = 'done' | 'progress' | 'waiting' | 'todo' | 'skipped' | 'na'
 export type Cell = { label: string; state: CellState }
 
@@ -122,6 +126,9 @@ export const stateWord = (s: Story): string => {
   const st = stateOf(s)
   return st === 'ended' ? (END[s.end] ?? 'Ended') : STATE_WORDS[st]
 }
+
+/** The step a declared story waits on; empty when it waits on none. */
+export const waitingStep = (s: Story): string => s.steps.find((x) => x.state === 'to_validate')?.name ?? s.waiting
 
 export const finished = (s: Story): boolean => ['done', 'ended'].includes(stateOf(s))
 
