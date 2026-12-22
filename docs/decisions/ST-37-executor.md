@@ -26,7 +26,7 @@ Status: accepted (Quentin's arbitrations Q1 to Q3, 2026-12-05). Cycle files: `.c
 ## Ceilings
 
 - A command that daemonizes and redirects its own output away can outlive the lease (case 17). A cgroup or `launchd` job per run would catch it; not built.
-- Identity is declared (session, chantier, `--as-pilot` on the hidden process): it stops an accidental cross-chantier run, not an adversary. What authorizes a run is the go on the fingerprint and a copy that still conforms.
+- Identity is declared (session, chantier, `--as-pilot` on the hidden process): it stops an accidental cross-chantier run, not an adversary. A declared chantier names one work item: two projects that hold the name need `--project`, and a gesture tied to a work item (its proven depositor's, else its copy's) answers that key only (`docs/contract/ST-37.md`). What authorizes a run is the go on the fingerprint and a copy that still conforms.
 - An untracked or ignored file edited after the go does not stop the run (accepted).
 - The store path of the envelope is read from the arguments of the requesting process (`--store`, `ARBITRE_STORE`, default); a surface that opens another store than its own arguments name would put the files elsewhere.
 - `pending_source_read`: ST-34 has no writer yet. The executor reads the field after the outcome; the value `closed` closes the item, any other value only clears it. A contract test pins this when ST-34 writes it.

@@ -20,10 +20,12 @@ pub(super) struct Ticket {
     pub pilot: bool,
     pub session: String,
     pub chantier: String,
+    /// The caller's work item, as `exec::Caller::item`.
+    pub item: String,
+    pub proven: bool,
     pub expires_at: u64,
 }
 
-/// `Ok` only for a present ticket made for `gesture` and live at `now` (`now < expires_at`).
 /// The ticket of a run by `principal`: pilot and session from the call, never the process env.
 pub(super) fn for_call(principal: &Principal, gesture: &str, chantier: &str, now: u64) -> Ticket {
     Ticket {
@@ -31,10 +33,13 @@ pub(super) fn for_call(principal: &Principal, gesture: &str, chantier: &str, now
         pilot: matches!(principal, Principal::Pilot),
         session: principal.session().unwrap_or_default().into(),
         chantier: chantier.into(),
+        item: String::new(),
+        proven: false,
         expires_at: now + TTL_MS,
     }
 }
 
+/// `Ok` only for a present ticket made for `gesture` and live at `now` (`now < expires_at`).
 pub(super) fn check(ticket: Option<&Ticket>, gesture: &str, now: u64) -> Result<(), ActionError> {
     match ticket {
         Some(t) if t.gesture == gesture && now < t.expires_at => Ok(()),
@@ -53,6 +58,8 @@ pub(super) async fn issue<S: Store>(
         ("pilot", ticket.pilot.to_string()),
         ("session", ticket.session.clone()),
         ("chantier", ticket.chantier.clone()),
+        ("item", ticket.item.clone()),
+        ("proven", ticket.proven.to_string()),
         ("expires_at", ticket.expires_at.to_string()),
     ];
     store
@@ -77,6 +84,8 @@ pub(super) async fn redeem<S: Store>(
             pilot: s.text("pilot")? == "true",
             session: s.text("session")?,
             chantier: s.text("chantier")?,
+            item: s.text("item")?,
+            proven: s.text("proven")? == "true",
             expires_at: s.text("expires_at")?.parse().ok()?,
         })
     });

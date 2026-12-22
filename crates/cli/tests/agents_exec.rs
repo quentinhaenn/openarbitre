@@ -1111,3 +1111,60 @@ fn a_valid_ticket_runs_the_gesture_once() {
     assert_eq!(code, 1);
     assert!(line.starts_with("refused\texec_ticket_invalid\t"), "{line}");
 }
+
+/// Projects `a` and `b`, each holding a work item `x`, and an authorized gesture deposited by the
+/// started session `s-b` of `b/x`.
+fn two_projects_gesture(c: &Ctx) -> String {
+    use anvil_agents::key::scoped;
+    for p in ["a", "b"] {
+        let repo = c.store.parent().unwrap().join(format!("r{p}"));
+        std::fs::create_dir_all(&repo).unwrap();
+        let repo = repo.to_str().unwrap().to_string();
+        let clock = SimClock::new(NOW);
+        let ctx = anvil_memory::ops::Ctx::new(&clock, Author::UiUser, "declare");
+        let repos = [repo.clone()];
+        ready(anvil_memory::ops::set_project(
+            &c.store_handle(),
+            &ctx,
+            p,
+            "employer",
+            &repos,
+        ))
+        .unwrap();
+        for (k, v) in [("project", p), ("repo", repo.as_str())] {
+            c.put_in("chantier", &scoped(p, "x"), k, v);
+        }
+        for (k, v) in [("chantier", "x"), ("repo", repo.as_str()), ("digest", "d")] {
+            c.put_in("session", &format!("s-{p}"), k, v);
+        }
+    }
+    let id = c.granted("ship b", "echo b >> ran.txt", &["--chantier", "x"]);
+    c.put(&id, "session", "s-b");
+    c.put(&id, "verified", "1");
+    id
+}
+
+#[test]
+fn a_name_two_projects_hold_never_takes_the_go_of_the_other_one() {
+    let c = ctx("twins");
+    let id = two_projects_gesture(&c);
+    let ask = |extra: &[&str]| {
+        let r = support::run(&mut c.run_cmd(&id, &[("ANVIL_SESSION", "ext-1")], extra));
+        (
+            r.code,
+            doc(&r)["error"]["id"].as_str().unwrap_or("").to_string(),
+        )
+    };
+    let no = |id: &str| (1, id.to_string());
+    assert_eq!(ask(&["--chantier", "x"]), no("name_ambiguous"));
+    let other = ask(&["--chantier", "x", "--project", "a"]);
+    assert_eq!(other, no("gesture_not_yours"));
+    assert!(!c.copy.join("ran.txt").exists());
+    assert!(
+        !c.field(&id, "authorized").is_empty(),
+        "the go is untouched"
+    );
+    let own = ask(&["--chantier", "x", "--project", "b"]);
+    assert_eq!(own, (0, String::new()));
+    assert_eq!(c.settled(&id)["result"], "success");
+}

@@ -14,12 +14,13 @@ use std::time::Duration;
 use anvil_agents::exec::*;
 use anvil_agents::key::rel_dir;
 use anvil_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
-use anvil_agents::pilot::CopyState;
+use anvil_agents::pilot::{CopyState, Extension};
 use anvil_agents::refusal::*;
 use anvil_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
 use anvil_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
 
-use super::exec_ticket::{self, for_call, issue};
+use super::chantier::{self, tied};
+use super::exec_ticket::{self, Ticket, for_call, issue};
 use super::pilot::{Loaded, fields, pilot_load, refused, unknown, write};
 use super::*;
 
@@ -48,6 +49,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![
                 named("gesture", "Gesture item id."),
                 word("chantier", "Your declared chantier.", false),
+                super::scope::project_input(),
             ],
             run_out,
         )),
@@ -104,13 +106,6 @@ pub(super) fn is_lost(id: &str, ext: &anvil_agents::pilot::Extension) -> bool {
             .is_ok_and(|log| recovery(probe(&log), ext) == Recovery::Lost)
 }
 
-/// Who asks (RG-ST37-1.2): declared, not proven.
-pub(super) struct Who {
-    pub pilot: bool,
-    pub session: String,
-    pub chantier: String,
-}
-
 /// A gesture as the run needs it: facts of ST-44 plus what to run.
 struct Gest {
     id: String,
@@ -118,7 +113,6 @@ struct Gest {
     command: String,
     rel_dir: String,
     target: String,
-    session: String,
     pending: String,
 }
 
@@ -131,7 +125,6 @@ async fn read<S: Store>(ctx: &Context<'_, S>, id: &str) -> Result<Gest, ActionEr
         command: t("command"),
         rel_dir: t("rel_dir"),
         target: t("target"),
-        session: t("session"),
         pending: t("pending_source_read"),
         l,
     })
@@ -161,7 +154,7 @@ impl<R: Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
         id: &str,
-        who: &Who,
+        who: &Ticket,
         store: &Path,
     ) -> Result<Taking, ActionError> {
         let log = log_of(store, id)?;
@@ -207,19 +200,39 @@ impl<R: Repo> Agents<R> {
         launched
     }
 
+    /// Step 3: `who` may ask for the gesture (RG-ST37-1.2).
+    pub(super) async fn may_ask<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        ext: &Extension,
+        who: &Ticket,
+    ) -> Result<bool, ActionError> {
+        let sessions = session::recs(&ctx.store).await?;
+        let reg = scope::Registry(ctx.projects);
+        let ties = tied(&self.data()?, ext, &sessions, &reg);
+        let caller = Caller {
+            pilot: who.pilot,
+            session: &who.session,
+            chantier: &who.chantier,
+            item: &who.item,
+            proven: who.proven,
+        };
+        let owner = Owner {
+            session: &ext.session,
+            chantier: &ext.chantier,
+            item: ties.iter().find_map(|t| t.key.as_deref()).unwrap_or(""),
+        };
+        Ok(allowed(&caller, &owner))
+    }
+
     /// Steps 3 to 6 of RG-ST37-1.1; a stale copy writes its marker and clears the go.
     async fn checks<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         g: &Gest,
-        who: &Who,
+        who: &Ticket,
     ) -> Result<(), ActionError> {
-        let caller = Caller {
-            pilot: who.pilot,
-            session: &who.session,
-            chantier: &who.chantier,
-        };
-        let ok = allowed(&caller, &g.session, &g.l.ext.chantier);
+        let ok = self.may_ask(ctx, &g.l.ext, who).await?;
         take_checks(&g.l.facts(), ok).map_err(refused)?;
         self.merge_gate_in(&ctx.store, ctx.projects, &g.l.ext)
             .await?;
@@ -467,6 +480,31 @@ impl<R: Repo> Agents<R> {
         Ok(())
     }
 
+    /// The ticket of a run of gesture `id`, with the caller's work item: that of the session
+    /// `by` it proves, else the one work item its declared `chantier` names.
+    pub(super) async fn ticket<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        id: &str,
+        by: Option<&session::Rec>,
+        input: &Value,
+    ) -> Result<Ticket, ActionError> {
+        let g = pilot_load(&ctx.store, id).await?;
+        let chantier = s(input, "chantier");
+        let mut t = for_call(&ctx.principal, id, &chantier, ctx.clock.now());
+        let depositor = !t.session.is_empty() && t.session == g.ext.session;
+        if let Some(rec) = by {
+            let reg = scope::Registry(ctx.projects);
+            t.item = scope::session_item_key(&self.data()?.to_string_lossy(), &reg, rec);
+            t.proven = true;
+        } else if !t.pilot && !depositor && !chantier.is_empty() {
+            let project = s(input, "project");
+            let held = scope::read(ctx, chantier::CAT, &chantier, &project).await?;
+            t.item = held.map(|(key, _)| key).unwrap_or_default();
+        }
+        Ok(t)
+    }
+
     /// The `run` action: checks the id, spawns the envelope, reads its first line.
     pub(super) async fn run_action<S: Store>(
         &self,
@@ -477,9 +515,8 @@ impl<R: Repo> Agents<R> {
         if !id_is_file_name(&id) {
             return Err(unknown());
         }
-        pilot_load(&ctx.store, &id).await?;
-        let chantier = s(input, "chantier");
-        let ticket = for_call(&ctx.principal, &id, &chantier, ctx.clock.now());
+        let by = session::caller(&ctx.store, ctx.principal.session()).await?;
+        let ticket = self.ticket(ctx, &id, by.as_ref(), input).await?;
         let tid = issue(&ctx.store, &ticket).await?;
         spawn_envelope(&id, &tid, &store_path()?)
     }
@@ -605,12 +642,7 @@ fn envelope_run(id: &str, store: &Path, line: &dyn Fn(String)) -> Result<(), Act
     let mut tid = String::new();
     let _ = std::io::stdin().lock().read_line(&mut tid);
     let t = crate::store::block_on(exec_ticket::redeem(&ctx.store, tid.trim(), id, clock.now()))??;
-    let who = Who {
-        pilot: t.pilot,
-        session: t.session,
-        chantier: t.chantier,
-    };
-    let taking = crate::store::block_on(agents.take(&ctx, id, &who, store))??;
+    let taking = crate::store::block_on(agents.take(&ctx, id, &t, store))??;
     line("taken".into());
     if let Some(Alert(m)) = crate::store::block_on(agents.finish(&ctx, taking))?? {
         let _ = crate::signals::deposit(&sqlite, clock.now(), "agents", &m);

@@ -171,20 +171,42 @@ pub fn settle(res: Res, critical: bool) -> Settlement {
     }
 }
 
-/// Who asks for a run.
-#[derive(Debug, Clone, Copy)]
+/// Who asks for a run. `item`: the key of the work item the session is proven to work on
+/// (`proven`), else the one the declared `chantier` names; empty when none.
+#[derive(Debug, Clone, Copy, Default)]
 pub struct Caller<'a> {
     pub pilot: bool,
     pub session: &'a str,
     pub chantier: &'a str,
+    pub item: &'a str,
+    pub proven: bool,
 }
 
-/// RG-ST37-1.2: the pilot, the depositing session, or the declared chantier; a gesture with no
-/// chantier (unverified depositor) answers any caller citing it.
-pub fn allowed(c: &Caller, g_session: &str, g_chantier: &str) -> bool {
-    let (gs, gc) = (strip_control(g_session), strip_control(g_chantier));
-    let (cs, cc) = (strip_control(c.session), strip_control(c.chantier));
-    c.pilot || gc.is_empty() || (!cs.is_empty() && cs == gs) || (!cc.is_empty() && cc == gc)
+/// Whose gesture it is. `item`: the key of the work item it is proven to come from, else empty.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Owner<'a> {
+    pub session: &'a str,
+    pub chantier: &'a str,
+    pub item: &'a str,
+}
+
+/// RG-ST37-1.2: the pilot, the depositing session, or a session of the gesture's work item, by
+/// key as soon as both are known, never by the name alone. A gesture that names no chantier
+/// answers any caller citing it, but a proven session of another work item.
+pub fn allowed(c: &Caller, g: &Owner) -> bool {
+    let same = |a: &str, b: &str| {
+        let (a, b) = (strip_control(a), strip_control(b));
+        !a.is_empty() && a == b
+    };
+    let open = strip_control(g.chantier).is_empty();
+    c.pilot
+        || same(c.session, g.session)
+        || match (c.proven, g.item.is_empty()) {
+            (true, true) => open,
+            (true, false) => c.item == g.item,
+            (false, false) if !c.item.is_empty() => open || c.item == g.item,
+            (false, _) => open || same(c.chantier, g.chantier),
+        }
 }
 
 fn denied<T>(id: &'static str, field: &str, why: &str) -> Result<T, Refusal> {

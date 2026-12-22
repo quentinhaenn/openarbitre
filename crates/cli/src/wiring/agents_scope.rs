@@ -128,6 +128,19 @@ pub(super) fn is_of(
     }
 }
 
+/// The key of the work item session `rec` works for: the project its copy was cut for, else the
+/// owner of its repository (a repository may change project while its sessions live on).
+pub(super) fn session_item_key(
+    data: &str,
+    reg: &Registry<'_>,
+    rec: &super::session::Rec,
+) -> String {
+    match anvil_agents::resource::scoped_chantier_of_path(data, &rec.copy) {
+        Some((Some(prefix), _)) => format!("{prefix}/{}", rec.chantier),
+        _ => super::chantier::key_of(reg, &rec.repo, &rec.chantier),
+    }
+}
+
 /// The repository of a scoped `row` now belongs to another project.
 pub(super) fn moved(projects: &impl ProjectOf, row: &Row) -> bool {
     let owner = projects.of_repo(&row.state.text("repo").unwrap_or_default());
