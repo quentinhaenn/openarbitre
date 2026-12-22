@@ -463,7 +463,10 @@ fn candidate(dir: &Path) -> Option<(SystemTime, bool)> {
         return None;
     }
     let file = dir.join("state.json");
-    let meta = std::fs::symlink_metadata(&file).ok()?;
+    let Ok(meta) = std::fs::symlink_metadata(&file) else {
+        // a story sheet without a state is a story whose record is missing
+        return regular(&dir.join("01_story.md")).and(link);
+    };
     if meta.is_symlink() {
         return link;
     }

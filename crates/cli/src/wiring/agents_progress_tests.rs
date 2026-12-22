@@ -719,6 +719,30 @@ fn a_store_phase_is_validated_only_by_the_pilot_st233() {
 }
 
 #[test]
+fn a_story_without_a_state_is_listed_as_unreadable_st233() {
+    let f = fx("pr-nostate");
+    let repo = f.dir.join("nostate");
+    let folder = |root: &Path, n: &str| {
+        let d = root.join(".ctdd/stories").join(n);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    };
+    std::fs::write(folder(&repo, "ST-90").join("01_story.md"), "# x").unwrap();
+    std::fs::write(folder(&repo, "ST-91").join("01_story.md"), "# x").unwrap();
+    plant(&repo.join(".claude/worktrees/w"), "ST-91", DONE);
+    std::fs::write(folder(&repo, "ST-92").join("notes.md"), "x").unwrap();
+    let rows = list_with(&f, &[repo.to_str().unwrap()]);
+    assert_eq!(names_of(&rows), ["ST-90", "ST-91"]);
+    let got = rows.iter().map(|r| obj_flag(r, "unreadable"));
+    assert_eq!(got.collect::<Vec<_>>(), [true, false]);
+    assert_eq!(txt(&rows[0], "repo"), repo.to_str().unwrap());
+}
+
+fn obj_flag(r: &Value, k: &str) -> bool {
+    matches!(r, Value::Object(o) if o.get(k) == Some(&Value::Bool(true)))
+}
+
+#[test]
 fn a_validation_declared_in_a_file_opens_nothing_st233() {
     let f = fx("pr-declared");
     f.up_to("st-52", 2);

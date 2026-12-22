@@ -12,6 +12,7 @@ Light cycle, size S, zone Std. The contract row is signed by the pilot (2026-12-
 - **R-2** every story of the checkout and of its worktrees is listed, once. No shared budget.
 - **R-3 which copy wins.** The checkout's copies, and those of a worktree changed more than 60 s after that worktree was made (the date of its `.git` file), come before untouched ones; then the latest date; on a tie, the checkout. A copy that cannot be read loses to one that can. Without a `.git` file a copy counts as changed.
 - **R-4 no cap** (pilot, 2026-12-22: never again a silent disappearance, still valid at 1000 stories). The 200-folder budget goes, on stories and on worktrees; nothing is left out, so nothing has to be announced. Only names and dates are read for every copy (R-5).
+  A folder with a `01_story.md` and no `state.json` is listed too, as an unreadable record: found on the real records, where ST-37b, ST-212, ST-221 and ST-222 were left out without a word.
 - **R-5** only the winning copies are read, not every copy of every worktree.
 - **R-6** the interface places these stories by their repository; a project page shows its own stories only.
 - **R-7 how a phase ended is a structured value, never read from a note** (pilot, 2026-12-22). `status` of a phase in `state.json`:
