@@ -128,6 +128,12 @@ pub(super) fn is_of(
     }
 }
 
+/// The repository of a scoped `row` now belongs to another project.
+pub(super) fn moved(projects: &impl ProjectOf, row: &Row) -> bool {
+    let owner = projects.of_repo(&row.state.text("repo").unwrap_or_default());
+    !row.project.is_empty() && owner.is_some_and(|p| p != row.project)
+}
+
 /// `project` holds `row`; a legacy record only while that project is the only one.
 pub(super) fn held_by(projects: &impl ProjectOf, row: &Row, project: &str) -> bool {
     match key::unscope(&row.key).0 {

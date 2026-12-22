@@ -264,6 +264,85 @@ fn an_unscoped_item_launches_nothing_while_two_projects_exist() {
     let out = reconcile(&f, By::System);
     assert_eq!(launched(&out), vec![]);
     assert_eq!(refused_rows(&out), vec![]);
+    assert_eq!(skipped(&out), vec![pair(N, "legacy_unscoped")]);
+}
+
+/// `/r` goes from `p` to `q`; the items of `p` still name it.
+fn give_r_to_q(f: &mut Fx) {
+    f.projects[0].repos = vec!["/x".into()];
+    f.projects[1].repos = vec!["/r".into(), "/q".into()];
+}
+
+#[test]
+fn the_serve_loop_never_launches_an_item_whose_repository_moved_to_another_project() {
+    for q_holds_it in [true, false] {
+        let mut f = two_projects(&format!("xp-moved-{q_holds_it}"));
+        let of_q = anvil_agents::key::scoped("q", N);
+        if !q_holds_it {
+            let w = vec![("chantier".to_string(), of_q.clone(), Change::Delete)];
+            block_on(f.ctx(None).store.apply(&w)).unwrap().unwrap();
+        }
+        give_r_to_q(&mut f);
+        for _ in 0..3 {
+            reconcile(&f, By::System);
+        }
+        let mine = if q_holds_it {
+            vec![pair("/q", N)]
+        } else {
+            vec![]
+        };
+        assert_eq!(sessions(&f), mine);
+        let ctx = f.ctx(None);
+        let kept = block_on(super::super::super::chantier::load(&ctx.store, &of_q))
+            .unwrap()
+            .unwrap();
+        assert_eq!(kept.is_some(), q_holds_it, "no item is created in q");
+    }
+}
+
+#[test]
+fn a_session_whose_repository_moved_is_not_fenced_by_the_other_projects_item() {
+    let mut f = two_projects("xp-moved-fence");
+    idle(&f, "s-p", "/r"); // current in `st-5` of `p`, attempt 1
+    let mut rec = f.get(C);
+    rec.history.push(entry("resumed", "sheet", "pilot"));
+    let of_q = anvil_agents::key::scoped("q", N);
+    let at_q = vec![("project", "q".into()), ("repo", "/q".into())];
+    let w = writes(&of_q, &rec, at_q); // attempt 2
+    block_on(f.ctx(None).store.apply(&w)).unwrap().unwrap();
+    give_r_to_q(&mut f);
+    for input in [vec![], vec![("project", "q")]] {
+        f.sim.set_now(40_000);
+        f.clock.set(40_000);
+        f.run("agents.session.refresh", &[], &[]).expect("a poll");
+        let out = run(&f, &input);
+        assert_eq!(names(&out, "stopped"), Vec::<String>::new(), "{input:?}");
+    }
+    assert_eq!(lifecycle(&f, "s-p"), Lifecycle::Running);
+}
+
+/// Resume, delivery and `after` read the item through `load_of`.
+#[test]
+fn a_session_reads_an_unscoped_item_of_its_own_project_only() {
+    let f = two_projects("xp-load");
+    let gone = |p: &str| {
+        (
+            "chantier".to_string(),
+            anvil_agents::key::scoped(p, N),
+            Change::Delete,
+        )
+    };
+    block_on(f.ctx(None).store.apply(&[gone("p"), gone("q")]))
+        .unwrap()
+        .unwrap();
+    unscoped_at_2(&f, "/r");
+    let ctx = f.ctx(None);
+    let reg = super::super::super::scope::Registry(ctx.projects);
+    let reads = |repo: &str| {
+        let got = super::super::super::chantier::load_of(&ctx.store, &reg, repo, N);
+        block_on(got).unwrap().unwrap().is_some()
+    };
+    assert_eq!(["/r", "/q", "/z"].map(reads), [true, false, false]);
 }
 
 /// The list and `declare-ended` read no item for a session whose repository has no project.

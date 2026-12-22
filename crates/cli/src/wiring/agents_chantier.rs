@@ -547,17 +547,22 @@ pub(super) async fn read_stored<S: Store>(
     }
 }
 
-/// The work item `name` of a session on `repo`: its project's record, else the legacy one.
+/// The work item `name` of a session on `repo`: its project's record, else the legacy one of its
+/// own scope.
 pub(super) async fn load_of<S: Store>(
     view: &ModuleStore<'_, S>,
     reg: &scope::Registry<'_>,
     repo: &str,
     name: &str,
 ) -> Result<Option<Stored>, ActionError> {
-    if let Some(st) = load(view, &key_of(reg, repo, name)).await? {
+    let key = key_of(reg, repo, name);
+    if key != name
+        && let Some(st) = load(view, &key).await?
+    {
         return Ok(Some(st));
     }
-    load(view, name).await
+    let legacy = load(view, name).await?;
+    Ok(legacy.filter(|st| scope::is_of(reg, repo, ("", &st.repo))))
 }
 
 /// `read_stored` for a write: legacy adoption first, a legacy record that stayed is refused.

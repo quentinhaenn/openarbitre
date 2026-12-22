@@ -14,8 +14,8 @@ use anvil_agents::reconcile::{
     plan_reconcile,
 };
 use anvil_agents::refusal::{
-    CONFIRMATION_REQUIRED, LAUNCH_EXISTS, NOT_PILOT_ACTION, OBSERVATION_AVAILABLE, PHASE_CHANGED,
-    SESSION_LOST, SESSION_NOT_LOST,
+    CONFIRMATION_REQUIRED, LAUNCH_EXISTS, LEGACY_UNSCOPED, NOT_PILOT_ACTION, OBSERVATION_AVAILABLE,
+    PHASE_CHANGED, SESSION_LOST, SESSION_NOT_LOST,
 };
 use anvil_agents::session::{Lifecycle, T_READ_SECS, session_fenced, state_now};
 use anvil_core::ActionDescriptor;
@@ -162,6 +162,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 struct Gathered {
     facts: Facts,
     items: BTreeMap<String, (String, String, Option<Launch>)>,
+    /// Unscoped items that owe a launch and stay read-only (RG-134-4).
+    unscoped: Vec<String>,
     /// Last good read of the tool when older than `D_OBSERVE_SECS` (RG-216-17).
     since: Option<u64>,
 }
@@ -268,6 +270,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 rep.skipped.push(object(row));
             }
         }
+        for name in &g.unscoped {
+            let row = [("chantier", text(name)), ("why", text(LEGACY_UNSCOPED))];
+            rep.skipped.push(object(row));
+        }
         let seen = [("available", Value::Bool(g.since.is_none()))];
         let since = g.since.map(|t| ("since", Value::Int(t as i64)));
         Ok(object([
@@ -319,7 +325,20 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         let since = observed_since(all.iter(), at, now);
         let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), Vec::new());
-        for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
+        let mut unscoped = Vec::new();
+        let rows = scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await?;
+        // items whose repository went to another project: their sessions answer to no item there
+        let strays: Vec<(String, String)> = (rows.iter())
+            .filter(|r| scope::moved(&reg, r))
+            .map(|r| (r.name.clone(), r.state.text("repo").unwrap_or_default()))
+            .collect();
+        let same = crate::modules::foundation::memory::same_dir;
+        let ties = |r: &Rec, name: &str, item: (&str, &str)| {
+            r.chantier == name
+                && scope::is_of(&reg, &r.repo, item)
+                && !strays.iter().any(|(n, c)| n == name && same(c, &r.repo))
+        };
+        for row in rows {
             if !only.is_empty() && row.name != only {
                 continue;
             }
@@ -331,19 +350,19 @@ impl<R: anvil_core::Repo> Agents<R> {
             };
             let mine: Vec<&Rec> = all
                 .iter()
-                .filter(|r| {
-                    r.chantier == row.name && scope::is_of(&reg, &r.repo, (&row.project, &st.repo))
-                })
+                .filter(|r| ties(r, &row.name, (&row.project, &st.repo)))
                 .collect();
             let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
             let any_lost = mine.iter().any(|r| r.lifecycle() == Lifecycle::Lost);
             let story = story_of(&row.name).map(|(id, _)| id);
-            // a launch goes to the repository's project: none when that is no longer the given one
-            let moved = !project.is_empty()
-                && scope::ProjectOf::of_repo(&reg, &st.repo).is_some_and(|p| p != project);
             // a legacy record is read-only while several projects exist (RG-134-4)
             let frozen = row.project.is_empty() && scope::ProjectOf::count(&reg) > 1;
-            let owed = owed(&st.rec, &holders).filter(|_| !moved && !frozen);
+            let owed = owed(&st.rec, &holders);
+            if frozen && owed.is_some() {
+                unscoped.push(row.name.clone());
+            }
+            // a launch goes to the repository's project, which must still be the item's
+            let owed = owed.filter(|_| !frozen && !scope::moved(&reg, &row));
             let launch = owed.and(owed_launch(&st.rec, &row.name, story.as_deref()));
             let open = !close_item(&stored_items, &st.decision).is_empty();
             items.push(ItemFacts {
@@ -389,7 +408,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             // ponytail: O(items x records) scan, an index by (name, project) if it ever shows
             let item = chantiers
                 .iter()
-                .rfind(|(n, p, c, _)| *n == r.chantier && scope::is_of(&reg, &r.repo, (p, c)))
+                .rfind(|(n, p, c, _)| ties(r, n, (p, c)))
                 .map(|(_, _, _, c)| c);
             let fenced = session_fenced(item, r.attempt, r.released);
             let copy_in_use = fenced && self.copy_in_use(ctx, r).await.is_err();
@@ -418,6 +437,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(Gathered {
             facts,
             items: info,
+            unscoped,
             since,
         })
     }
