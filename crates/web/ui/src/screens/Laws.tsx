@@ -50,7 +50,7 @@ const dated = (x: Result, lines: string[]) => [`${isUnknown(x) ? 'Stopped waitin
 
 /** Compile (check) and Verify of one repo; Verify runs in the background (one at a time). */
 function Actions({ repo }: { repo: string }) {
-  const { run, presence } = useStore()
+  const { run, runAside, presence } = useStore()
   const [v, dispatch] = useReducer(verifyReduce, { s: 'idle' })
   const [said, setSaid] = useState<string[]>([])
   const open = !!presence?.open
@@ -62,7 +62,7 @@ function Actions({ repo }: { repo: string }) {
   const verify = () => {
     if (v.s === 'running') return
     dispatch({ t: 'start' })
-    void run(VERIFY, verifyInput(repo)).then((x) => dispatch(x === null ? { t: 'finish', ok: false, lines: [BUSY] } : { t: 'finish', ok: x.ok, lines: dated(x, verifyLines(x)) }))
+    void runAside(VERIFY, verifyInput(repo)).then((x) => dispatch(x === null ? { t: 'finish', ok: false, lines: [CLOSED] } : { t: 'finish', ok: x.ok, lines: dated(x, verifyLines(x)) }))
   }
   return (
     <div className="acts">

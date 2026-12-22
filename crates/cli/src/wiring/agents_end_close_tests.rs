@@ -2,9 +2,11 @@
 //! real store and `with_close`, the hook `call::execute` runs after `prs.merge`.
 
 use anvil_agents::chantier::End;
-use anvil_core::{Author, Value};
+use anvil_agents::key::scoped;
+use anvil_core::{Author, Change, ProjectRef, Value};
 
 use super::super::chantier::tests::{Fx, fx};
+use super::super::chantier::writes;
 use super::*;
 use crate::store::block_on;
 
@@ -24,7 +26,9 @@ impl Fx {
             }
         }
         self.put(c, &rec);
-        self.merged_as_validated(c);
+        self.records_a_change(c);
+        let app = self.repo_at("app", "git@github.com:Acme/app.git");
+        self.put_field("chantier", c, "repo", &app);
     }
 
     /// A session record `id` of `c` whose branch is `an/<c>/<id>`.
@@ -34,15 +38,70 @@ impl Fx {
     }
 
     fn close(&self, head_ref: &str) -> Closed {
+        self.close_in("acme/app#36", head_ref)
+    }
+
+    fn close_in(&self, target: &str, head_ref: &str) -> Closed {
+        self.close_from(target, head_ref, false)
+    }
+
+    fn close_from(&self, target: &str, head_ref: &str, fork: bool) -> Closed {
         let ctx = self.ctx(None);
-        block_on(close_merged(
-            &ctx,
-            &self.dir,
+        self.pull(target, anvil_core::ForgeState::Merged, Some("main"));
+        let merged = Merged {
+            target,
             head_ref,
-            "acme/app#7",
-            &self.reader(),
-        ))
-        .expect("ready")
+            fork,
+        };
+        block_on(close_merged(&ctx, &self.dir, &merged, &self.reader())).expect("ready")
+    }
+
+    /// Projects `a` and `b`, each with a validated work item `c` on its own repository; the last
+    /// submitters `s-a` and `s-b` both work on the branch `an/c/s`.
+    fn twins(&mut self, origins: [&str; 2]) {
+        self.staged("c", 6, false, "s-a");
+        let model = self.get("c");
+        let ctx = self.ctx(None);
+        let drop = vec![(
+            "chantier".to_string(),
+            self.at("chantier", "c"),
+            Change::Delete,
+        )];
+        block_on(ctx.store.apply(&drop)).unwrap().unwrap();
+        let repos = [("ra", origins[0]), ("rb", origins[1])].map(|(n, o)| self.repo_at(n, o));
+        self.projects = ["a", "b"]
+            .iter()
+            .zip(&repos)
+            .map(|(name, r)| ProjectRef {
+                name: (*name).into(),
+                repos: vec![r.clone()],
+            })
+            .collect();
+        for (p, repo) in ["a", "b"].iter().zip(&repos) {
+            let mut rec = model.clone();
+            for e in rec.history.iter_mut().filter(|e| e.by == "s-a") {
+                e.by = format!("s-{p}");
+            }
+            let extra = vec![("project", (*p).into()), ("repo", repo.clone())];
+            let ctx = self.ctx(None);
+            let w = writes(&scoped(p, "c"), &rec, extra);
+            block_on(ctx.store.apply(&w)).unwrap().unwrap();
+            let s = vec![
+                ("chantier", "c".into()),
+                ("repo", repo.clone()),
+                ("branch", "an/c/s".into()),
+            ];
+            let w = record("session", &format!("s-{p}"), s);
+            block_on(ctx.store.apply(&w)).unwrap().unwrap();
+        }
+    }
+
+    fn twin_ends(&self) -> [End; 2] {
+        ["a", "b"].map(|p| {
+            let ctx = self.ctx(None);
+            let st = block_on(load(&ctx.store, &scoped(p, "c"))).expect("ready");
+            st.expect("loads").expect("a record").rec.end
+        })
     }
 
     fn end_of(&self, c: &str) -> End {
@@ -53,8 +112,10 @@ impl Fx {
 fn merged(head_ref: &str) -> Value {
     object([
         ("environment", Value::Str("employer".into())),
+        ("locator", Value::Str("acme/app#36".into())),
         ("merge_sha", Value::Str("m1".into())),
         ("head_ref", Value::Str(head_ref.into())),
+        ("cross_repo", Value::Bool(false)),
     ])
 }
 
@@ -62,9 +123,9 @@ fn hook(f: &Fx, name: &str, r: Result<Value, ActionError>) -> Result<Value, Acti
     let ctx = f.ctx(None);
     {
         let forge = f.reader();
-        let merged = (name == "prs.merge").then_some("acme/app#7");
+        f.pull("acme/app#36", anvil_core::ForgeState::Merged, Some("main"));
         with_close(
-            merged,
+            name,
             r,
             &f.store,
             Author::UiUser,
@@ -151,6 +212,206 @@ fn only_the_work_item_of_the_branch_is_ended() {
     f.branch_of("s-2", "b");
     assert_eq!(f.close("an/b/s-2"), Closed::Ended("b".into()));
     assert_eq!((f.end_of("a"), f.end_of("b")), (End::None, End::Ended));
+}
+
+#[test]
+fn the_same_branch_in_two_projects_ends_the_one_of_the_merged_repository() {
+    let mut f = fx("close-twins");
+    f.twins(["git@github.com:acme/a.git", "https://github.com/acme/b"]);
+    assert_eq!(f.close_in("Acme/B#5", "an/c/s"), Closed::Ended("c".into()));
+    assert_eq!(f.twin_ends(), [End::None, End::Ended]);
+}
+
+#[test]
+fn in_a_project_of_two_repositories_the_one_of_the_session_counts() {
+    let mut f = fx("close-multi");
+    f.twins(["git@github.com:acme/a.git", "https://github.com/acme/b"]);
+    // `a` holds both; its work item was created on `ra`, its session works on `rb`
+    let rb = f.projects.pop().unwrap().repos.remove(0);
+    f.projects[0].repos.push(rb.clone());
+    f.put_field("session", "s-a", "repo", &rb);
+    let other = f.close_in("acme/a#5", "an/c/s");
+    assert_eq!(other, Closed::NotReady("c".into()));
+    assert_eq!(f.twin_ends(), [End::None, End::None]);
+    assert_eq!(f.close_in("acme/b#5", "an/c/s"), Closed::Ended("c".into()));
+    assert_eq!(f.twin_ends(), [End::Ended, End::None]);
+}
+
+#[test]
+fn two_projects_on_clones_of_the_merged_repository_end_nothing() {
+    let mut f = fx("close-clones");
+    f.twins(["git@github.com:acme/a.git", "https://github.com/acme/a"]);
+    let out = f.close_in("acme/a#5", "an/c/s");
+    assert_eq!(out, Closed::NotReady("c".into()));
+    assert_eq!(f.twin_ends(), [End::None, End::None]);
+}
+
+#[test]
+fn a_merge_ends_the_work_item_its_session_was_started_for_after_the_repository_moved() {
+    let mut f = fx("close-moved");
+    f.twins(["git@github.com:acme/a.git", "https://github.com/acme/b"]);
+    let data = f.dir.to_string_lossy().into_owned();
+    let copy = anvil_agents::session::scoped_copy_path(&data, "a", "c", "s-a");
+    f.put_field("session", "s-a", "copy", &copy);
+    let ra = f.projects[0].repos.remove(0);
+    f.projects[1].repos.push(ra);
+    assert_eq!(f.close_in("acme/a#5", "an/c/s"), Closed::Ended("c".into()));
+    assert_eq!(f.twin_ends(), [End::Ended, End::None]);
+}
+
+#[test]
+fn a_merge_that_closes_a_work_item_releases_none_of_its_resources() {
+    let f = fx("close-keeps");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    let app = f.field("chantier", "c", "repo");
+    let data = f.dir.to_string_lossy().into_owned();
+    let copy = &anvil_agents::session::scoped_copy_path(&data, "p", "c", "s-1");
+    let files = f.dir.join("sessions/s-1");
+    std::fs::create_dir_all(copy).unwrap();
+    std::fs::create_dir_all(&files).unwrap();
+    for (k, v) in [
+        ("copy", copy.as_str()),
+        ("state", "stopped"),
+        ("tool_ref", "fk"),
+    ] {
+        f.put_field("session", "s-1", k, v);
+    }
+    for r in [&app, copy] {
+        f.agents.repo.add(r, "main", "h1");
+    }
+    block_on(f.agents.repo.worktree_add(&app, copy, "b"))
+        .unwrap()
+        .unwrap();
+    f.docker.add_project("s-1");
+    // merged at the head of the copy: a release pass would return it
+    f.put_field("chantier", "c", "review", "acme/app#36");
+    let merged = anvil_core::ForgeObject {
+        state: ForgeState::Merged,
+        version: 1,
+        head: Some("h1".into()),
+        base: Some("main".into()),
+        passed: false,
+    };
+    f.forge.put(ForgeKind::Review, "acme/app#36", merged);
+    assert_eq!(f.close("an/c/s-1"), Closed::Ended("c".into()));
+    // nor does the reconcile that follows
+    f.run(super::super::reconcile::RECONCILE, &[], &[]).unwrap();
+    let listed = block_on(f.agents.repo.worktree_list(&app));
+    assert_eq!(listed.unwrap().unwrap(), std::slice::from_ref(copy));
+    assert_eq!(f.docker.downs(), Vec::<String>::new());
+    assert_eq!(f.field("session", "s-1", "released"), "");
+    assert!(files.exists() && std::path::Path::new(copy).exists());
+    // the explicit `end` that follows returns them all
+    f.run(END, &[("chantier", "c")], &[]).unwrap();
+    let listed = block_on(f.agents.repo.worktree_list(&app));
+    assert_eq!(listed.unwrap().unwrap(), Vec::<String>::new());
+    assert_eq!(f.docker.downs(), ["s-1"]);
+    assert_eq!(f.field("session", "s-1", "released"), "1");
+}
+
+#[test]
+fn a_clone_whose_origin_does_not_read_may_be_the_merged_one() {
+    let mut f = fx("close-alias");
+    f.twins(["git@work:acme/b.git", "https://github.com/acme/b"]);
+    let out = f.close_in("acme/b#5", "an/c/s");
+    assert_eq!(out, Closed::NotReady("c".into()));
+    assert_eq!(f.twin_ends(), [End::None, End::None]);
+}
+
+#[test]
+fn a_merge_in_another_repository_closes_nothing_and_says_so() {
+    let f = fx("close-repo");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    for target in ["acme/other#36", "evil/app#36"] {
+        let out = f.close_in(target, "an/c/s-1");
+        assert_eq!(out, Closed::NotReady("c".into()), "{target}");
+    }
+    assert_eq!(f.end_of("c"), End::None);
+}
+
+#[test]
+fn a_repository_whose_origin_does_not_read_is_not_proven() {
+    let f = fx("close-origin");
+    f.staged("c", 6, false, "s-1");
+    let bare = f.repo_at("bare", "git@work:acme/app.git");
+    f.put_field("chantier", "c", "repo", &bare);
+    f.branch_of("s-1", "c");
+    assert_eq!(f.close("an/c/s-1"), Closed::NotReady("c".into()));
+    assert_eq!(f.end_of("c"), End::None);
+}
+
+#[test]
+fn the_review_a_work_item_names_is_the_only_one_that_ends_it() {
+    let f = fx("close-review");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    f.put_field("chantier", "c", "review", "Acme/App#36");
+    let other = f.close_in("acme/app#37", "an/c/s-1");
+    assert_eq!(other, Closed::NotReady("c".into()));
+    assert_eq!(f.end_of("c"), End::None);
+    assert_eq!(f.close("an/c/s-1"), Closed::Ended("c".into()));
+}
+
+#[test]
+fn a_review_stored_as_its_url_is_the_one_it_points_to() {
+    let f = fx("close-url");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    let url = "https://github.com/Acme/App/pull/36";
+    f.put_field("chantier", "c", "review", url);
+    let other = f.close_in("acme/app#37", "an/c/s-1");
+    assert_eq!(other, Closed::NotReady("c".into()));
+    assert_eq!(f.close("an/c/s-1"), Closed::Ended("c".into()));
+}
+
+#[test]
+fn a_branch_of_a_fork_ends_nothing_and_says_so() {
+    let f = fx("close-fork");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    let fork = |target| f.close_from(target, "an/c/s-1", true);
+    assert_eq!(fork("acme/app#36"), Closed::NotReady("c".into()));
+    f.put_field("chantier", "c", "review", "acme/app#36");
+    assert_eq!(fork("acme/app#36"), Closed::NotReady("c".into()));
+    assert_eq!(f.end_of("c"), End::None);
+}
+
+#[test]
+fn a_merge_that_does_not_say_its_source_ends_nothing() {
+    let f = fx("close-source");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    let Value::Object(mut out) = merged("an/c/s-1") else {
+        unreachable!()
+    };
+    out.remove("cross_repo");
+    let out = hook(&f, "prs.merge", Ok(Value::Object(out))).expect("answer");
+    let want = Value::List(vec![Value::Str("close_not_ready".into())]);
+    assert_eq!(warnings(&out), Some(&want));
+    assert_eq!(f.end_of("c"), End::None);
+}
+
+#[test]
+fn a_named_review_in_a_repository_that_is_not_the_sessions_is_said_not_closed() {
+    let f = fx("close-renamed");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    f.put_field("chantier", "c", "review", "acme/renamed#36");
+    let out = f.close_in("Acme/Renamed#36", "an/c/s-1");
+    assert_eq!(out, Closed::NotReady("c".into()));
+    assert_eq!(f.end_of("c"), End::None);
+}
+
+#[test]
+fn a_released_session_ends_nothing() {
+    let f = fx("close-released");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    f.put_field("session", "s-1", "released", "1");
+    assert_eq!(f.close("an/c/s-1"), Closed::NotReady("c".into()));
+    assert_eq!(f.end_of("c"), End::None);
 }
 
 #[test]

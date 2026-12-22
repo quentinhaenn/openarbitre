@@ -169,6 +169,20 @@ fn an_item_whose_repository_moved_to_another_project_launches_nothing_there() {
     assert_eq!(snapshot(&f), before);
 }
 
+#[test]
+fn a_session_whose_repository_moved_answers_to_the_project_it_was_started_for() {
+    let mut f = two_projects("rp-moved-session");
+    dead(&f, "s-p", "/r");
+    let copy = anvil_agents::session::scoped_copy_path("/d", "p", N, "s-p");
+    f.put_field("session", "s-p", "copy", &copy);
+    f.projects[0].repos = vec!["/x".into()];
+    f.projects[1].repos = vec!["/r".into(), "/q".into()];
+    let out = run(&f, &[("chantier", N), ("project", "q")]);
+    assert_eq!(names(&out, "lost"), Vec::<String>::new());
+    let out = run(&f, &[("chantier", N), ("project", "p")]);
+    assert_eq!(names(&out, "lost"), s(&["s-p"]));
+}
+
 // ---- no project given (the serve loop): a name alone never ties a session to an item ----
 
 /// `st-5` as an unscoped record on `repo` at attempt 2: it fences a session of attempt 1.

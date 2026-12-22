@@ -135,8 +135,8 @@ export const verifyReduce = (s: Verify, a: VerifyAction): Verify => {
 /** The lines of a `law.verify` answer; says when nothing was recorded, or when the result is not for a committed state (RG-209-8, -10). */
 export const verifyLines = (r: Result): string[] => {
   if (!r.ok) {
-    // a lost answer says nothing about the record
-    const said = r.id === 'law_verify_failed' ? ['Recorded, but the state of the working copy is not in this answer.'] : r.id === 'unreachable' ? [] : ['No verdict was recorded.']
+    // a lost answer, or a run already in progress, says nothing about the record
+    const said = r.id === 'law_verify_failed' ? ['Recorded, but the state of the working copy is not in this answer.'] : r.id === 'unreachable' || r.id === 'law_verify_running' ? [] : ['No verdict was recorded.']
     return [...said, ...r.message.split('\n')]
   }
   const revisions = list(r.data, 'revisions')

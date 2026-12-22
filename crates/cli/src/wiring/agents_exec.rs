@@ -395,7 +395,7 @@ impl<R: Repo> Agents<R> {
                 ))
             })?;
         let state = self.go_state(ctx, &g.l.ext).await;
-        self.conforms(ctx, g, &state).await
+        self.refuse_changed(ctx, g, &state).await
     }
 
     /// A go whose origin changed is dead whoever asks: marked, cleared, refused before any check.
@@ -405,13 +405,13 @@ impl<R: Repo> Agents<R> {
         g: &Gest,
     ) -> Result<(), ActionError> {
         match self.origin_check(ctx, &g.l.ext).await {
-            CopyCheck::Read(gone) => self.conforms(ctx, g, &Ok(gone)).await,
+            CopyCheck::Read(gone) => self.refuse_changed(ctx, g, &Ok(gone)).await,
             _ => Ok(()),
         }
     }
 
     /// Step 6: refuses a copy or an origin that changed, writes the marker and clears the go.
-    async fn conforms<S: Store>(
+    async fn refuse_changed<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         g: &Gest,
@@ -717,7 +717,7 @@ impl<R: Repo> Agents<R> {
         let depositor = !t.session.is_empty() && t.session == g.ext.session;
         let reg = scope::Registry(ctx.projects);
         if let Some(rec) = by {
-            t.item = scope::session_item_key(&self.data()?.to_string_lossy(), &reg, rec);
+            t.item = scope::session_item_key(&reg, rec);
             let no = |field| {
                 let why = "another work item than the one of this session";
                 Err(refused(Refusal::new(IDENTITY_CONTRADICTED, field, why)))
@@ -967,7 +967,7 @@ mod tests {
             let repo = SimRepo::default();
             repo.add("/w", "main", "h1");
             repo.set_clean("/w", true);
-            Agents::new(repo, SimForge::default())
+            Agents::new(repo, SimForge::default()).with_data(self.dir.clone())
         }
 
         fn deposit(&self, target: &str) -> String {
