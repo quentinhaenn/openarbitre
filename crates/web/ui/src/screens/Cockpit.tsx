@@ -7,14 +7,14 @@ import { capacityText } from '../agenda.ts'
 import { capacitySetInput, needsQueue, nextSlots, oneAsk, slotsEmpty, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
 import { sessionsRunning } from '../counters.ts'
 import { hm, toSession, type Session } from '../model.ts'
-import { absolute, ACTION as PROGRESS, needsEntries, ofProject } from '../progress.ts'
+import { ACTION as PROGRESS, needsEntries, ofProject, repoGroups, storiesNotRead } from '../progress.ts'
 import { ACTION as PROJECTS, NO_PROJECT, placement } from '../projects.ts'
 import { toQuestions } from '../kg.ts'
 import { LEFT, toLeft } from '../left.ts'
 import { projectOf } from '../roadmap.ts'
 import { href, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
-import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useStore } from '../store.tsx'
+import { useCalendar, useLastRead, useProjects, useRead, useReads, useReviewCounts, useStore } from '../store.tsx'
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem, PageHead, CardLabel } from '../ui.tsx'
 import { cardNeed, handleOf, phaseNeed, questionNeed, rowNeeds, sessionLink, sessionNeeds, type Need } from '../needs.ts'
@@ -139,7 +139,9 @@ export function Cockpit() {
   const projectsReal = s.can([PROJECTS]).real
   const projects = stateFrom(projectsReal, useRead(PROJECTS, {}, projectsReal))
   // Its own read, started once the repositories are known: an answer for none is not the stories.
-  const progress = useRead(PROGRESS, { repo: absolute(rows.flatMap((p) => p.repos)) }, s.can([PROGRESS]).real && projects !== 'reading')
+  const storyRepos = rows.flatMap((p) => p.repos)
+  const progress = useReads(PROGRESS, repoGroups(storyRepos).map((repo) => ({ repo })), s.can([PROGRESS]).real && projects !== 'reading')
+  const unreadStories = storiesNotRead(storyRepos, progress)
   const gesturesReal = s.can([GLIST]).real
   const requestList = useRead(GLIST, {}, gesturesReal)
   const gestures = stateFrom(gesturesReal, requestList)
@@ -149,7 +151,7 @@ export function Cockpit() {
     ["the agents' sessions", !s.loaded || work.reading ? 'reading' : work.rows ? 'read' : 'failed'],
     ['what the agents wait for', work.rows && !work.settled ? 'reading' : 'read'],
     ['the requests', gestures],
-    ['the stories', projects === 'read' ? stateFrom(s.can([PROGRESS]).real, progress) : projects],
+    [unreadStories.length ? `the stories of ${unreadStories.join('; ')}` : 'the stories', projects === 'read' ? stateFrom(s.can([PROGRESS]).real, progress && (progress.find((x) => !x.ok) ?? progress[0])) : projects],
     ['the knowledge questions', stateFrom(qNeed.real, qr)],
     ['the projects', projects],
   ]
