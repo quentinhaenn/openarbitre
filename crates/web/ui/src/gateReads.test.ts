@@ -9,7 +9,7 @@ const OTHER = 'b'.repeat(40)
 const BASE = '87f4fefef4d40fc95d3ce39610c9751837784e3d'
 const TEXT = 'adds configuration .config/nextest.toml'
 const D = (o: Obj = {}): Obj => ({ id: 'config:.config/nextest.toml', category: 'config', summary: TEXT, files: ['.config/nextest.toml'], risk: 'high', coverage: 'uncovered', digest: '0123456789abcdef', review: 'to_review', ...o })
-const read = (o: Obj = {}): GateRead => gateOf({ ok: true, data: { base: BASE, head: H, verdict: 'pass', rules: [], decisions: [D()], ...o } })
+const read = (o: Obj = {}): GateRead => gateOf({ ok: true, data: { base: BASE, head: H, verdict: 'pass', rules: [], decisions: [D()], base_refused: false, ...o } })
 const rule = (name: string, state: string) => ({ name, state, violations: state === 'violated' ? 2 : 0 })
 const listed = (o: Partial<NonNullable<Listed>['pr']> = {}, old = false): Listed => ({ pr: { head: H, state: 'open', checks: 'success', items: [{ name: 'ci', state: 'success' }, { name: 'lint', state: 'success' }], draft: false, ...o }, old })
 
@@ -40,6 +40,21 @@ test('rules: held, weakened, violated, unreadable, not read', () => {
   assert.deepEqual(rulesRow(read({ rules: [rule('a', 'ok'), rule('b', 'weakened')] })), { label: 'Rules', state: 'need', word: 'weakened', text: 'This change weakens 1 of 2 declared rules: b.' })
   assert.deepEqual(rulesRow(read({ rules: [rule('a', 'violated'), rule('b', 'weakened')] })), { label: 'Rules', state: 'need', word: 'violated', text: '1 of 2 declared rules violated: a.' })
   assert.equal(rulesRow(read({ rules: 'x' })).state, 'unknown')
+})
+
+test('rules: a summary is clean only when it says the base rules were applied (ST-225)', () => {
+  const rules = [rule('a', 'ok')]
+  const old = rulesRow(read({ rules, base_refused: undefined }))
+  assert.deepEqual([old.state, old.word], ['unknown', undefined])
+  assert.match(old.text, /^Base evaluation unknown: /)
+  assert.equal(rulesRow(read({ rules, base_refused: 'no' })).state, 'unknown', 'anything else is not a yes')
+  const refused = rulesRow(read({ rules, base_refused: true }))
+  assert.deepEqual([refused.state, refused.word], ['need', 'base refused'])
+  assert.match(refused.text, /only the rules of this head were applied/)
+  const both = rulesRow(read({ rules: [rule('a', 'violated')], base_refused: true }))
+  assert.equal(both.word, 'violated')
+  assert.match(both.text, /^1 of 1 declared rule violated: a\. .*only the rules of this head were applied/)
+  assert.match(rulesRow(read({ rules: [rule('a', 'weakened')], base_refused: undefined })).text, /Base evaluation unknown/)
   for (const g of [{ kind: 'loading' }, { kind: 'down' }, { kind: 'off' }, { kind: 'refused', id: 'x', text: 'x: y' }] as GateRead[]) assert.equal(rulesRow(g).state, 'unknown', g.kind)
 })
 
