@@ -43,6 +43,7 @@ fn summary() -> Summary {
         decisions_error: None,
         impact: None,
         base_refused: Some(false),
+        analysis: None,
     }
 }
 
