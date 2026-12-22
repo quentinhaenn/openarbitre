@@ -66,11 +66,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("chantier", "Work item, may be empty.", true),
         state(),
         rev("Grows with each result delivered."),
-        word(
-            "asked_by",
-            "pilot, session:<id> or local (not verified).",
-            true,
-        ),
+        word("asked_by", "pilot or session:<id>.", true),
         prop("asked_at", "When it was asked for, ms.", true, int()),
         word("result", "The result, empty until ready.", true),
         word(
@@ -191,6 +187,15 @@ impl<R: Repo> Agents<R> {
             let only = mine.or((!asked.is_empty()).then_some(asked));
             return result_list(only.as_deref(), ctx).await;
         }
+        // RG-224-3
+        let by = match who {
+            Some(rec) => format!("session:{}", rec.id),
+            None if ctx.principal.is_pilot() => "pilot".to_string(),
+            None => {
+                let why = "only the pilot, with the presence window open, or a session proven by its token records or delivers a result";
+                return Err(refused(Refusal::new("identity_mismatch", "session", why)));
+            }
+        };
         let key = s(input, "key");
         check_key(&key).map_err(refused)?;
         let event = match name {
@@ -237,11 +242,6 @@ impl<R: Repo> Agents<R> {
             }
         };
         let before = current.as_ref().map(|c| &c.row);
-        let by = match who {
-            _ if ctx.principal.is_pilot() => "pilot".to_string(),
-            Some(rec) => format!("session:{}", rec.id),
-            None => "local".to_string(),
-        };
         let next = step(before, &event, &by, ctx.clock.now()).map_err(refused)?;
         let project = current.as_ref().map_or(project, |c| c.project.clone());
         if let Some(row) = &next {

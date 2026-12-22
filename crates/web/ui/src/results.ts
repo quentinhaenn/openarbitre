@@ -18,9 +18,9 @@ export const toResults = (d: Obj): Awaited[] => list(d, 'results').flatMap((o) =
   return [{ project: text('project'), key: text('key'), what: text('what'), chantier: text('chantier'), state, rev: num(o, 'rev') ?? 0, askedBy: text('asked_by'), askedAt: num(o, 'asked_at') ?? 0, result: text('result'), where: text('where'), decision: text('decision'), readyAt: num(o, 'ready_at') ?? 0, readyBy: text('ready_by') }]
 })
 export const closeResultInput = (r: Pick<Awaited, 'project' | 'key' | 'rev'>): Obj => ({ project: r.project, key: r.key, rev: r.rev })
-/** "you", "session s-1", or "a local command, not verified". */
+/** "you", "session s-1", or "an unknown caller". */
 export const byWords = (by: string): string =>
-  by === 'pilot' ? 'you' : by === 'local' ? 'a local command, not verified' : by.startsWith('session:') ? `session ${by.slice(8)}` : 'an unknown caller'
+  by === 'pilot' ? 'you' : by.startsWith('session:') ? `session ${by.slice(8)}` : 'an unknown caller'
 /** Where a result is: a link for a pull request or a work item, a path to copy for a file, null for anything else. */
 export const placeOf = (where: string): { label: string; href: string } | { path: string } | null => {
   const at = where.indexOf(':')
