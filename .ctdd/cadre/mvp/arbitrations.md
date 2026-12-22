@@ -20,7 +20,7 @@ Last update: 2026-12-22, late evening.
 | Id | Subject | What is missing | Who |
 |---|---|---|---|
 | A-06 | Verify can say PASS on old code. **Signature suspended by the pilot:** he recognises the defect and "the absolute need to correct it", but 45 s at each Verify is disproportionate. Study asked: fingerprint of contents, fingerprints Anvil already has, last verified state, rebuild only when freshness cannot be shown, Cargo's own mechanisms. "In case of uncertainty, rebuild or refuse." #659 stays a draft | Measures on four cases (nothing changed; a file changed; a file replaced by an older one; a local dependency changed). If nothing better is reliable, the 45 s are reconsidered | orchestrator, study under way |
-| A-11 | ST-241, registered accesses for external sessions: final signature | Two cases of the HTTP test with a Touch ID window open (wrong secret refused, right one accepted); whether A-10 changes its text | c-work-2212b |
+| A-11 | ST-241, registered accesses for external sessions. **Paused with D-24.** Ready to sign: the HTTP test with a Touch ID window open passes; no row depends on A-10. To try before it is declared done: a real restore of a backup | His word to resume | orchestrator |
 | A-12 | Authorisation model, step by step (ST-243, #647) | The three conditions of D-20 turned into steps, then one signature per step | auth-architecture |
 | A-13 | A merge asked by an agent never meets the decision check, module `diff` on or off | Cost of calling the check when the pilot gives his go | auth-architecture, b-diff-2212b |
 | A-15 | ST-240: end of a work item reserved to the pilot, with a "Clean up" on closed ones | Exact contract rows | c-work-2212b |
@@ -39,9 +39,9 @@ Last update: 2026-12-22, late evening.
 | D-01 | Merge asked by an agent through one fixed GitHub call (ST-208) | "with all the identity guarantees proposed" | code written, not merged |
 | D-02 | `prs.merge` checks the target branch, Review shows it | | code written, not merged |
 | D-03 | Nothing is accepted without evidence consulted; a rejection stays active until he decides | "A change of the analyser must never silently lift a human decision" | first part merged; second under A-22 |
-| D-04 | The limit of #605 | provisional: "no automatic release of resources may rest on it" | #605 in tests |
-| D-05 | Session attached to its project, shown in Work (#632) | goes are invalidated when the owner changes | in tests |
-| D-06 | Awaited results: unproven callers refused (#634) | | in tests |
+| D-04 | The limit of #605 | provisional: "no automatic release of resources may rest on it" | merged (#605) |
+| D-05 | Session attached to its project, shown in Work (#632) | goes are invalidated when the owner changes | merged (#632) |
+| D-06 | Awaited results: unproven callers refused (#634) | | merged (#634) |
 | D-07 | Two modes of conformance (#628) | "Only the complete mode is proof of complete conformance" | waits for its run |
 | D-08 | One Verify at a time from the page (ST-238 P-0) | Light cycle for this one | merged (#651) |
 | D-09 | Background Verify started by the pilot only, checked on the server | row signed; the rest under A-21 | paused |
@@ -59,6 +59,8 @@ Last update: 2026-12-22, late evening.
 | D-21 | ST-241: named accesses, several per project, revoked one by one; correction rules; limit on the terminal's historical rights accepted provisionally | agreement in principle on the contract | A-11 |
 | D-22 | Stream leads go back to Sonnet, each in a fresh session started from a short handoff | asked by the pilot because of the tokens: since 17:00 UTC, the leads on Opus account for 77 % of the cached tokens read. The orchestrator kept authorisations (ST-243) and critical reviews on Opus, and told him | line of `AGENTS.md` changed, with his yes; five handoffs written |
 | D-23 | `ci-change` label on #652 | set by the pilot | merged (#652) |
+| D-24 | **Refocus on the critical path** (2026-12-23). Finish: #634, the merge asked by an agent (ST-208), the approval of phases on evidence (ST-239), delivery 2 of Review (ST-242), the false PASS of Verify (A-06). Then the pilot's decisions of Review (ST-223, B.3) and the delivery of his requests to the right agent (S-A6) | paused: external accesses (ST-241), the authorisation model (ST-243), build folders (ST-229), background Verify (P-1), Review speed (ST-225) | under way |
+| D-25 | The next units are launched from Anvil, so that he follows them in Work | the difficulty router (ST-137, ST-138) then chooses the model; noted per task: model, passes, corrections asked by the review, tokens. No measured trial of the router was found | to start with ST-239 or ST-223 |
 
 Earlier decisions are in the [log](README.md), the [scope decision](scope-reduction-2026-12-21.md) and the [decision records](../../../docs/decisions/).
 
