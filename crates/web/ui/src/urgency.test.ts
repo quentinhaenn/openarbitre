@@ -130,7 +130,7 @@ test('every blocked task of a finished story is said, one of a running story is 
 })
 
 test('an entry without a project says why', () => {
-  const [none, some] = rowsOf(story({ repo: '' }), story({ story: 'ST-2', repo: '/w/x' }))
+  const [none, some] = rowsOf(story({ repo: '', steps: [step('specs', 'to_validate')] }), story({ story: 'ST-2', repo: '/w/x', steps: [step('specs', 'to_validate')] }))
   assert.equal(projectWords('Anvil', none), 'Anvil')
   assert.equal(projectWords('No project', none), 'No project: its record names no repository')
   assert.equal(projectWords('No project', some), 'No project: no declared project holds /w/x')

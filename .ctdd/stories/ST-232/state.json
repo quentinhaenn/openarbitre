@@ -1,16 +1,38 @@
 {
   "feature": "ST-232 — Needs you: what is urgent, and why",
   "cycle": "light",
-  "current_phase": "6_implementation",
+  "current_phase": "8_review",
   "phases": {
-    "1_story": { "status": "done", "file": ".ctdd/stories/ST-232/01_story.md" },
-    "6_implementation": { "status": "in_progress" },
-    "8_review": { "status": "pending" }
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-232/01_story.md"
+    },
+    "6_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "in_progress"
+    }
   },
   "tasks": {
-    "T-1": { "status": "done", "note": "skeleton, red tests, fixtures, browser check" },
-    "T-2": { "status": "todo", "note": "ranking and diagnoses" },
-    "T-3": { "status": "todo", "note": "the screen" },
-    "T-4": { "status": "todo", "note": "captures" }
+    "T-1": {
+      "status": "done",
+      "note": "skeleton, red tests, fixtures, browser check"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "ranking and diagnoses",
+      "at": "2026-12-22T14:20:00Z"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "groups, reasons, diagnoses, reading states",
+      "at": "2026-12-22T14:20:00Z"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "captures at 1440 and 390",
+      "at": "2026-12-22T14:20:00Z"
+    }
   }
 }
