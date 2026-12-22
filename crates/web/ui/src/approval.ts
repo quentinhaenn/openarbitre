@@ -1,10 +1,10 @@
 // Approving a phase on evidence that was shown: pure rules of screens/Approval.tsx (.ctdd/stories/ST-239/01_story.md). Tested by approval.test.ts.
 import { list, num, str, type Obj, type Result } from './api.ts'
 import { itemVerbs, type Verb } from './pilotWrites.ts'
-import { toDocs, warningsOf, type Story } from './progress.ts'
+import { toDocs, type Story } from './progress.ts'
 import { projectOf } from './roadmap.ts'
 
-export type Waiting = { chantier: string; project: string; phase: string; rev?: number; digest: string; base: string; approved: boolean; head: string; warnings: string[]; approve: Verb | null; changes: Verb | null }
+export type Waiting = { chantier: string; project: string; phase: string; rev?: number; digest: string; base: string; approved: boolean; head: string; approve: Verb | null; changes: Verb | null }
 
 /** The phase of `agents.chantier.show` that waits for the pilot, `null` when none does. `base`: the last commit the pilot approved, else where `startOf` says the work started (R-12). */
 export function toWaiting(show: Obj, startOf: (session: string) => string = () => ''): Waiting | null {
@@ -27,7 +27,7 @@ export function toWaiting(show: Obj, startOf: (session: string) => string = () =
     const v = verbs.find((x) => x.action === action && x.enabled && x.name === 'agents.chantier.decide')
     return v ? { ...v, label } : null
   }
-  return { chantier, project: str(show, 'project') ?? '', phase, rev: num(show, 'rev'), digest: str(show, 'digest') ?? '', base: approved ?? startOf(str(first ?? {}, 'by') ?? ''), approved: !!approved, head: headOf(last), warnings: warningsOf(last ?? {}), approve: verb('validate', 'Approve'), changes: verb('resume', 'Request changes') }
+  return { chantier, project: str(show, 'project') ?? '', phase, rev: num(show, 'rev'), digest: str(show, 'digest') ?? '', base: approved ?? startOf(str(first ?? {}, 'by') ?? ''), approved: !!approved, head: headOf(last), approve: verb('validate', 'Approve'), changes: verb('resume', 'Request changes') }
 }
 
 export type DocKind = 'sheet' | 'da' | 'review'

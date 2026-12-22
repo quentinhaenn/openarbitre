@@ -301,8 +301,10 @@ function PlanReview({ s, project }: { s: Story; project: string }) {
 }
 
 /** The link to a story, carrying its project when one holds its repository (ST-239 R-8). */
-export const storyHref = (s: Story, projects: { name: string; repos: string[] }[], name = projectOf(s.repo, projects)) =>
-  href({ page: 'roadmap', g: s.story, project: name === NO_PROJECT ? undefined : name })
+export const storyHref = (s: Story, projects: { name: string; repos: string[] }[]) => {
+  const name = projectOf(s.repo, projects)
+  return href({ page: 'roadmap', g: s.story, project: name === NO_PROJECT ? undefined : name })
+}
 
 /** The page of one story (route `roadmap` with `g`). */
 export function StoryPage({ id, project }: { id: string; project?: string }) {
@@ -319,16 +321,18 @@ export function StoryPage({ id, project }: { id: string; project?: string }) {
   const back = <a href={href({ page: 'roadmap' })} className="text-sm text-action hover:underline">All stories</a>
   const one = found[0]
   if (!one) return <div className="space-y-4">{back}<StoriesNotRead /><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
-  if (!project && names.length > 1)
+  if (!project && names.length > 1) {
+    const many = names.length === 2 ? 'Two' : String(names.length)
     return (
       <div className="space-y-4">
         {back}
-        <h1 className="text-xl font-medium">{names.length === 2 ? 'Two' : names.length} projects hold this name</h1>
+        <h1 className="text-xl font-medium">{names.includes(NO_PROJECT) ? `This name is held in ${names.length} places` : `${many} projects hold this name`}</h1>
         <ul className="space-y-1 text-sm">
-          {names.filter((n) => n !== NO_PROJECT).map((n) => <li key={n}><a className="inline-flex min-h-11 items-center text-action underline md:min-h-8" href={storyHref(one, projects, n)}>{one.story} in {n}</a></li>)}
+          {names.map((n) => <li key={n}><a className="inline-flex min-h-11 items-center text-action underline md:min-h-8" href={href({ page: 'roadmap', g: one.story, project: n })}>{one.story} in {n === NO_PROJECT ? 'no project' : n}</a></li>)}
         </ul>
       </div>
     )
+  }
   const own = projectOf(one.repo, projects)
   return <PlanReview key={`${one.story}|${one.repo}`} s={one} project={own === NO_PROJECT ? '' : own} />
 }

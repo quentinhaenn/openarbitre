@@ -1,6 +1,6 @@
 // The phase that waits for the pilot: its evidence, then Approve or Request changes (.ctdd/stories/ST-239/01_story.md).
 import { AlertTriangle, Check, ClipboardCheck } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { read, str, strings, type Obj, type Result } from '../api.ts'
 import { approveLock, changesInput, checkedLines, citedRules, docKind, fileInput, hunks, lineDiff, stillShown, toChanges, type Change, type Line, type Part, type Waiting } from '../approval.ts'
 import { clearIf } from '../card.ts'
@@ -8,7 +8,7 @@ import { mdBlocks } from '../markdown.ts'
 import { pausedLine, sendVerb, type Sent, type Verb } from '../pilotWrites.ts'
 import { docHeading, DOCUMENTS, NOTE_MAX, NOTHING_SENT, noteTarget, stepWord, storyInput, toDocs, refusalLine, type Story } from '../progress.ts'
 import { href } from '../route.ts'
-import { useReads, useStore } from '../store.tsx'
+import { useStore } from '../store.tsx'
 import { Button, Card, cx } from '../ui.tsx'
 import { useOrchestrators } from './Orchestrator.tsx'
 
@@ -57,7 +57,8 @@ const LIST_REFUSALS = new Map([
 const UNSHOWN = new Map([['not_text', 'it is not text'], ['too_large', 'it is too large']])
 const SUMMARY = 'cursor-pointer px-3 py-2 text-sm font-medium'
 
-type File = { path: string; title: string; note: string; hunks: Line[][]; tagged: boolean }
+/** `gaps`: the unchanged lines left out before each hunk, then after the last. */
+type File = { path: string; title: string; note: string; hunks: Line[][]; gaps: number[]; tagged: boolean }
 /** The sides a change is read at: old, then new. */
 const sidesOf = (c: Change, base: string, head: string) => [c.kind === 'added' ? null : { rev: base, path: c.old_path ?? c.path }, c.kind === 'deleted' ? null : { rev: head, path: c.path }]
 
@@ -65,54 +66,97 @@ const sidesOf = (c: Change, base: string, head: string) => [c.kind === 'added' ?
 function fileOf(c: Change, reads: (Result | null)[]): File | string {
   const title = `${c.path} (${c.kind}${c.old_path ? ` from ${c.old_path}` : ''})`
   const mode = c.mode_changed ? 'It became executable, or stopped being so.' : ''
-  const file = (note: string, lines: Line[][] = [], tagged = false): File => ({ path: c.path, title, note: [mode, note].filter(Boolean).join(' '), hunks: lines, tagged })
+  const file = (note: string, lines: Line[][] = [], gaps: number[] = [], tagged = false): File => ({ path: c.path, title, note: [mode, note].filter(Boolean).join(' '), hunks: lines, gaps, tagged })
   const unshown = (why: string) => file(`Not shown here: ${why}.`)
   if (!c.file) return unshown('it is a link or a submodule')
   for (const r of reads) {
     if (!r) continue
     if (!r.ok) return UNSHOWN.has(r.id) ? unshown(UNSHOWN.get(r.id)!) : `${c.path} cannot be read: ${r.message || r.id}`
-    if (str(r.data, 'kind') !== 'text') return unshown('it is not text')
+    if (str(r.data, 'kind') !== 'text') return unshown(str(r.data, 'kind') === 'image' ? 'it is an image' : 'it is not text')
   }
   const [before, after] = reads.map((r) => (r?.ok ? (str(r.data, 'text') ?? '') : ''))
-  const h = hunks(lineDiff(before, after), 3)
+  const all = lineDiff(before, after)
+  const h = hunks(all, 3)
+  let end = 0
+  const gaps = h.map((x) => {
+    const from = all.indexOf(x[0])
+    const gap = from - end
+    end = from + x.length
+    return gap
+  })
+  gaps.push(all.length - end)
   const both = c.kind === 'modified' || c.kind === 'renamed'
   const note = both && before === after ? (c.kind === 'renamed' && !mode ? 'The content is the same: it was only renamed.' : mode ? 'The content is the same.' : 'The content is the same: the file mode changed.')
     : h.length ? '' : before === after ? 'No line differs.' : 'Only the final newline differs.'
-  return file(note, h, /CTDD:/.test(after))
+  return file(note, h, gaps, /CTDD:/.test(after))
 }
 
-/** What changed between the two commits of a hand-over: the files once read, else why not yet or why never. */
-function useChange(s: Story, w: Waiting): { files?: File[]; why: string; off?: boolean } | null {
+/** At most this many reads of the change at once: the page keeps a connection free. */
+const AT_ONCE = 4
+type Kept = { r: Result | null; gen: number; flying: boolean }
+
+/** Reads of immutable content: each once while mounted, a failed one again on a later store change; `results` follows `inputs`, `null` until read. */
+function useFixedReads(action: string, inputs: Obj[], enabled: boolean) {
+  const { gen } = useStore()
+  const kept = useRef(new Map<string, Kept>())
+  const flying = useRef(0)
+  const [answers, setAnswers] = useState(0)
+  const keys = enabled ? inputs.map((i) => JSON.stringify(i)) : []
+  useEffect(() => {
+    for (const key of keys) {
+      if (flying.current >= AT_ONCE) return
+      const had = kept.current.get(key)
+      // a file that is not text or too large stays so
+      if (had && (had.flying || !had.r || had.r.ok || UNSHOWN.has(had.r.id) || had.gen >= gen)) continue
+      kept.current.set(key, { r: had?.r ?? null, gen, flying: true })
+      flying.current++
+      void read(action, JSON.parse(key) as Obj)
+        .catch((): Result => ({ ok: false, id: 'unreachable', message: 'the server cannot be reached.' }))
+        .then((r) => {
+          kept.current.set(key, { r, gen, flying: false })
+          flying.current--
+          setAnswers((n) => n + 1)
+        })
+    }
+  })
+  return { results: keys.map((k) => kept.current.get(k)?.r ?? null), answers }
+}
+
+type Compared = { files?: File[]; why: string; off?: boolean; done?: number; total?: number }
+
+/** What changed between the two commits of a hand-over: the files once all read, else why not yet or why never. */
+function useChange(s: Story, w: Waiting): Compared | null {
   const { can } = useStore()
   const reading = can(['repo.files', 'repo.file'])
-  const real = reading.real
   const wanted = !docKind(w.phase) || (!!w.head && w.head !== w.base)
-  const enabled = wanted && real && !!w.head && !!w.base && w.head !== w.base
-  const listed = useReads('repo.files', [changesInput(s.repo, w.base, w.head)], enabled)?.[0]
+  const enabled = wanted && reading.real && !!w.head && !!w.base && w.head !== w.base
+  const listed = useFixedReads('repo.files', [changesInput(s.repo, w.base, w.head)], enabled).results[0]
   const changes = useMemo(() => (listed?.ok ? toChanges(listed.data, w.base, w.head) : null), [listed, w.base, w.head])
-  const inputs = (changes ?? []).filter((c) => c.file).flatMap((c) => sidesOf(c, w.base, w.head).flatMap((x) => (x ? [fileInput(s.repo, x.rev, x.path)] : [])))
-  const contents = useReads('repo.file', inputs, enabled && inputs.length > 0)
+  const inputs = useMemo(() => (changes ?? []).filter((c) => c.file).flatMap((c) => sidesOf(c, w.base, w.head).flatMap((x) => (x ? [fileInput(s.repo, x.rev, x.path)] : []))), [changes])
+  const { results, answers } = useFixedReads('repo.file', inputs, enabled)
+  const done = results.filter(Boolean).length
   const compared = useMemo(() => {
-    if (!changes) return null
-    // the answers kept from an earlier list are not these files'
-    if (inputs.length && (contents?.length !== inputs.length || contents.some((r, i) => r.ok && (r.data.rev !== inputs[i].rev || r.data.path !== inputs[i].path)))) return null
+    if (!changes || done < inputs.length) return null
     let at = 0
-    const all = changes.map((c) => fileOf(c, c.file ? sidesOf(c, w.base, w.head).map((x) => (x ? contents![at++] : null)) : []))
+    const all = changes.map((c) => fileOf(c, c.file ? sidesOf(c, w.base, w.head).map((x) => (x ? results[at++] : null)) : []))
     const why = all.find((f) => typeof f === 'string')
     const files = all.filter((f) => typeof f !== 'string')
     if (w.phase === 'skeleton') files.sort((a, b) => Number(b.tagged) - Number(a.tagged))
     return { why, files }
-  }, [changes, contents])
+  }, [changes, done === inputs.length, answers])
   if (!wanted) return null
   if (!w.head) return { why: 'this hand-over names no commit' }
   if (!w.base) return { why: 'no earlier commit is known to compare with' }
-  if (w.head === w.base) return { files: [], why: '' }
+  if (w.head === w.base) return { files: NO_FILES, why: '' }
   if (!reading.real) return reading.moduleOff ? { why: 'the module that reads repositories is off', off: true } : { why: 'this server does not offer reading repositories' }
   if (listed && !listed.ok) return { why: LIST_REFUSALS.get(listed.id) ?? (listed.message || listed.id) }
   if (listed && !changes) return { why: 'the list of changes could not be read' }
-  if (!compared) return { why: '' }
+  if (!compared) return { why: '', done, total: inputs.length }
   return compared.why ? { why: compared.why } : { files: compared.files, why: '' }
 }
+const NO_FILES: File[] = []
+
+const leftOut = (n: number) => n > 0 && <p className="text-soft">{n} unchanged {n === 1 ? 'line' : 'lines'} not shown</p>
 
 const Diff = ({ lines }: { lines: Line[] }) => (
   <pre className="overflow-auto rounded bg-page p-2 font-mono">
@@ -125,6 +169,22 @@ const Diff = ({ lines }: { lines: Line[] }) => (
     ))}
   </pre>
 )
+
+/** The files of a change; memoised so that typing the note does not render them again. */
+const Files = memo(({ files, since }: { files: File[]; since: string }) =>
+  files.length === 0 ? <p>No file differs {since}.</p> : files.map((f) => (
+    <div key={f.path} className="space-y-1">
+      <p className="font-medium break-all text-ink">{f.title}</p>
+      {f.note && <p className="text-soft">{f.note}</p>}
+      {f.hunks.map((h, i) => (
+        <div key={i} className="space-y-1">
+          {leftOut(f.gaps[i])}
+          <Diff lines={h} />
+        </div>
+      ))}
+      {f.hunks.length > 0 && leftOut(f.gaps[f.hunks.length])}
+    </div>
+  )))
 
 type Props = {
   s: Story
@@ -142,8 +202,9 @@ function Evidence({ s, w, docs, proposal, sealed, busy, setBusy, setSaid }: Prop
   const send = useSend()
   const kind = docKind(w.phase)
   const change = useChange(s, w)
-  const [open, setOpen] = useState<Record<string, boolean>>({})
-  const [seen, setSeen] = useState<Record<string, boolean>>({})
+  // per part, the content it was opened with: another content folds it again
+  const [seen, setSeen] = useState<Record<string, string>>({})
+  const whyId = useId()
   const [cycle, setCycle] = useState('')
   const [size, setSize] = useState('')
   const [switching, setSwitching] = useState(false)
@@ -155,15 +216,13 @@ function Evidence({ s, w, docs, proposal, sealed, busy, setBusy, setSaid }: Prop
     : docs && !docs.ok ? `the document cannot be read: ${docs.message || docs.id}`
     : docs && !doc?.text.trim() ? 'no document was handed over for this phase'
     : ''
-  const loaded: Record<string, boolean> = { ...(kind && { [kind]: !!doc && !why }), change: !!change?.files }
-  useEffect(() => {
-    const now = Object.keys(open).filter((k) => open[k] && loaded[k] && !seen[k])
-    if (now.length) setSeen({ ...seen, ...Object.fromEntries(now.map((k) => [k, true])) })
-  })
-  const part = (name: string, title: string, locked: string): Part & { name: string } => ({ name, title, why: locked, state: locked ? 'missing' : !loaded[name] ? 'reading' : seen[name] ? 'shown' : 'folded' })
+  /** What each part shows now; absent until it can be opened. */
+  const content: Record<string, string | undefined> = { ...(kind && { [kind]: why ? undefined : doc?.text }), change: change?.files && `${w.base} ${w.head}` }
+  const part = (name: string, title: string, locked: string): Part & { name: string } => ({ name, title, why: locked, state: locked ? 'missing' : content[name] === undefined ? 'reading' : seen[name] === content[name] ? 'shown' : 'folded' })
+  const reading = change?.total && !change.files && !change.why ? ` (${change.done} of ${change.total} reads done)` : ''
   const parts = [
     ...(kind ? [part(kind, { sheet: 'the sheet', da: "the devil's advocate", review: 'the review' }[kind], why)] : []),
-    ...(change ? [part('change', 'the change', change.why)] : []),
+    ...(change ? [part('change', `the change${reading}`, change.why)] : []),
   ]
   const next = parts.find((p) => p.state === 'folded')
   const lock = approveLock(parts) ?? (w.phase === 'sheet' && !cycle ? 'Approve waits: choose the Full or the Light cycle.' : null)
@@ -201,7 +260,6 @@ function Evidence({ s, w, docs, proposal, sealed, busy, setBusy, setSaid }: Prop
         const moved = stillShown(kind, doc!.text, now)
         if (moved) {
           root.current?.querySelectorAll('details').forEach((d) => (d.open = false))
-          setOpen({})
           setSeen({})
           st.reload()
           return setSaid({ ok: false, text: `Nothing was sent: ${moved.replace(/\.$/, '')}.` })
@@ -213,7 +271,7 @@ function Evidence({ s, w, docs, proposal, sealed, busy, setBusy, setSaid }: Prop
     }
   }
   const evidence = (name: string, summary: string, body: ReactNode) => (
-    <details data-part={name} className="rounded-md border border-line" onToggle={(e) => { const now = e.currentTarget.open; setOpen((o) => ({ ...o, [name]: now })) }}>
+    <details key={`${name} ${content[name]}`} data-part={name} className="rounded-md border border-line" onToggle={(e) => { if (e.currentTarget.open) setSeen((o) => ({ ...o, [name]: content[name]! })) }}>
       <summary className={SUMMARY}>{summary}</summary>
       <div className="max-h-[32rem] space-y-2 overflow-auto border-t border-line px-3 py-2 text-xs">{body}</div>
     </details>
@@ -240,13 +298,7 @@ function Evidence({ s, w, docs, proposal, sealed, busy, setBusy, setSaid }: Prop
         </ul>
       )}
       {doc && !why && evidence(kind!, docHeading(doc), <Markdown text={doc.text} />)}
-      {change?.files && evidence('change', `Change ${since}: ${change.files.length} ${change.files.length === 1 ? 'file' : 'files'}, ${w.base.slice(0, 7)} to ${w.head.slice(0, 7)}`, change.files.length === 0 ? <p>No file differs {since}.</p> : change.files.map((f) => (
-        <div key={f.path} className="space-y-1">
-          <p className="font-medium break-all text-ink">{f.title}</p>
-          {f.note && <p className="text-soft">{f.note}</p>}
-          {f.hunks.map((h, i) => <Diff key={i} lines={h} />)}
-        </div>
-      )))}
+      {change?.files && evidence('change', `Change ${since}: ${change.files.length} ${change.files.length === 1 ? 'file' : 'files'}, ${w.base.slice(0, 7)} to ${w.head.slice(0, 7)}`, <Files files={change.files} since={since} />)}
       {offered && !switchable && <a className="text-sm text-action underline" href={href({ page: 'settings', m: 'repo' })}>Turn it on in Settings</a>}
       {w.phase === 'sheet' && (
         <div className="space-y-1 text-sm">
@@ -268,13 +320,13 @@ function Evidence({ s, w, docs, proposal, sealed, busy, setBusy, setSaid }: Prop
               </select>
             </label>
           </div>
-          {cycle === 'light' && proposed === 'full' && <p className="text-attention">You choose Light against the proposal: Full-zone files only warn at submit.</p>}
+          {cycle === 'light' && proposed === 'full' && <p className="text-attention">You choose Light against the proposal: no devil's advocate and no test scaffold, so no sealed red tests; files of the Full zone only warn at submit.</p>}
         </div>
       )}
       {w.approve && (
         <div className="flex flex-wrap items-center gap-3">
-          <Button v="primary" disabled={busy || !!paused || !!lock} onClick={() => void approve()}><Check className="size-4" aria-hidden />Approve</Button>
-          <p data-why role="status" className="text-sm text-attention">{lock ?? paused}</p>
+          <Button v="primary" aria-describedby={whyId} disabled={busy || !!paused || !!lock} onClick={() => void approve()}><Check className="size-4" aria-hidden />Approve</Button>
+          <p data-why id={whyId} role="status" className="text-sm text-attention">{lock ?? paused}</p>
           {next && <Button onClick={() => unfold(next.name)}>Open {next.title}</Button>}
           {offered && switchable && <Button disabled={switching || !!paused} onClick={() => void turnOn()}>Turn on repository reading</Button>}
         </div>
