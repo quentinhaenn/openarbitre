@@ -22,7 +22,7 @@
       "status": "done",
       "file": ".ctdd/stories/ST-217/04_plan.md",
       "zones": ".ctdd/stories/ST-217/zones.toml",
-      "note": "16 tasks, three PRs (A pure view, B wiring, C goldens and close); devil advocate folded (05_da_review.md, Folding); regularised 2026-12-22 (pilot): plan decisions PD-1..PD-14 arbitrated and PR A contract signed (mvp/README.md log row 2026-12-22, #567); plan merged in #541; PRs A, B, C merged (#567, #571, #574)"
+      "note": "16 tasks, three PRs (A pure view, B wiring, C goldens and close); devil advocate folded (05_da_review.md, Folding); administrative close 2026-12-22 (pilot): no explicit plan validation found; context: plan merged in #541, PD-1..PD-14 arbitrated and PR A contract signed (mvp/README.md log row 2026-12-22, #567), PRs A, B, C merged (#567, #571, #574)"
     },
     "5_da": {
       "status": "done",
