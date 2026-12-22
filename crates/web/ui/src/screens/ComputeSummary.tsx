@@ -27,7 +27,7 @@ export function ComputeSummary({ pr, head, onDone }: { pr: string; head: string;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button size="sm" disabled={busy} onClick={() => void run()}>{busy ? 'Computing…' : 'Compute decision summary'}</Button>
-      {refusal && <p role="alert" className="text-[13px] text-error">{refusal}</p>}
+      {refusal && <p role="alert" className="text-sm text-error">{refusal}</p>}
     </div>
   )
 }

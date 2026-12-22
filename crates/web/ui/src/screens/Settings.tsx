@@ -66,7 +66,7 @@ function Safety() {
             <ConfirmButton label="Remove" question={`Really remove ${a.label || 'this authenticator'}?`} onConfirm={() => void s.removeKey(a.id)} />
           </Field>
         ))}
-        {auths.length === 0 && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">No authenticator enrolled yet.</p>}
+        {auths.length === 0 && <p className="border-t border-line px-5 py-3 text-sm text-soft">No authenticator enrolled yet.</p>}
       </Card>
       <Card>
         <Field label="Touch ID window" effect="After one Touch ID, merges and approvals need no touch for this long (1 to 480 minutes).">
@@ -89,7 +89,7 @@ function Safety() {
   )
 }
 
-const SEL = 'h-8 rounded-md border border-line-strong bg-transparent px-2 text-[13px]'
+const SEL = 'h-8 rounded-md border border-line-strong bg-transparent px-2 text-sm'
 
 /** Model and thinking of each difficulty tier (`agents.settings.get` is pilot-only: read with the window open). */
 function Tiers() {
@@ -112,9 +112,9 @@ function Tiers() {
         <p className="font-medium">Difficulty tiers</p>
         <p className="text-xs text-soft">A task's tier (1 easiest to 3 hardest) picks the model and thinking of its session when no role is pinned. Reading and saving need the Touch ID window.</p>
       </div>
-      {!can && <Unoffered what="Tiers cannot be set here" action="agents.settings.tier" className="px-5 py-3 text-[13px] text-soft" />}
+      {!can && <Unoffered what="Tiers cannot be set here" action="agents.settings.tier" className="px-5 py-3 text-sm text-soft" />}
       {!tiers && <div className="border-t border-line px-5 py-3"><Button size="sm" onClick={() => void s.readSetting('agents.settings.get').then(load)}>Read the tiers</Button></div>}
-      {tiers?.length === 0 && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">The server reports no tier.</p>}
+      {tiers?.length === 0 && <p className="border-t border-line px-5 py-3 text-sm text-soft">The server reports no tier.</p>}
       {tiers?.map((t) => {
         const input = tierInput(t)
         return (
@@ -159,11 +159,11 @@ function Agents() {
           <p className="font-medium">Pinned model and thinking per role</p>
           <p className="text-xs text-soft">A pin overrides the task's tier at each launch; Unset gives the role back to its tier. A role without a pin runs on its tier. More thinking: better answers on hard tasks, slower and costlier.</p>
         </div>
-        {!can && <Unoffered what="Roles cannot be set here" action="agents.role.set" className="px-5 py-3 text-[13px] text-soft" />}
-        {rows === null && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">Reading the roles…</p>}
+        {!can && <Unoffered what="Roles cannot be set here" action="agents.role.set" className="px-5 py-3 text-sm text-soft" />}
+        {rows === null && <p className="border-t border-line px-5 py-3 text-sm text-soft">Reading the roles…</p>}
         {rows?.map((r) => (
           <div key={r.role} className="flex items-center gap-3 border-t border-line px-5 py-3">
-            <span className="flex-1 font-medium">{r.role}{pinOf(r.role)?.unreadable && <span className="ml-2 text-xs font-normal text-error">pin unreadable: save a new one or unset it</span>}</span>
+            <span className="flex-1 font-medium">{r.role}{pinOf(r.role)?.unreadable && <span className="ml-2 text-sm font-normal text-error">pin unreadable: save a new one or unset it</span>}</span>
             <select aria-label={`${r.role} model`} className={sel} value={r.model} onChange={(e) => edit(r.role, { model: e.target.value })}>
               <option value="">tool default</option>
               {r.model && !(MODELS as readonly string[]).includes(r.model) && <option value={r.model}>{r.model}</option>}
@@ -201,7 +201,7 @@ function RoleCards({ declared }: { declared: string[] | null }) {
     const input = acceptInput(project)
     if (input) void s.setting('agents.card.accept', input).then(() => load(project))
   }
-  if (!readable) return <Card><Unoffered what="Role cards cannot be shown" action="agents.card.list" className="px-5 py-3 text-[13px] text-soft" /></Card>
+  if (!readable) return <Card><Unoffered what="Role cards cannot be shown" action="agents.card.list" className="px-5 py-3 text-sm text-soft" /></Card>
   return (
     <>
       {targets.map((t) => {
@@ -214,16 +214,16 @@ function RoleCards({ declared }: { declared: string[] | null }) {
               {rows && !allAccepted(rows) && <Button size="sm" disabled={!canAccept} onClick={() => accept(t.project)}>Accept</Button>}
             </div>
             <p className="px-5 pb-2 text-xs text-soft">{CEILING}</p>
-            {rows === undefined && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">Reading the cards…</p>}
-            {rows === null && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">The cards could not be read.</p>}
-            {rows?.length === 0 && <p className="border-t border-line px-5 py-3 text-[13px] text-soft">No card for this project.</p>}
+            {rows === undefined && <p className="border-t border-line px-5 py-3 text-sm text-soft">Reading the cards…</p>}
+            {rows === null && <p className="border-t border-line px-5 py-3 text-sm text-soft">The cards could not be read.</p>}
+            {rows?.length === 0 && <p className="border-t border-line px-5 py-3 text-sm text-soft">No card for this project.</p>}
             {rows?.map((c) => (
-              <div key={c.role} className="space-y-1 border-t border-line px-5 py-3 text-[13px]">
+              <div key={c.role} className="space-y-1 border-t border-line px-5 py-3 text-sm">
                 <p className="font-medium">{c.role} <span className="text-xs font-normal text-soft">{c.mode}</span></p>
                 <p className="text-xs text-soft">Tools: {c.tools || 'none'}</p>
                 <ul className="space-y-0.5">
                   {c.actions.map((a) => (
-                    <li key={a.name}>{a.name}{a.offModule && <span className="ml-2 text-xs text-error">{offSentence(a.offModule)}</span>}</li>
+                    <li key={a.name}>{a.name}{a.offModule && <span className="ml-2 text-sm text-error">{offSentence(a.offModule)}</span>}</li>
                   ))}
                 </ul>
                 <p className="text-xs text-soft">Output: {c.output}</p>
@@ -285,11 +285,11 @@ function Modules({ focus }: { focus?: string }) {
   }
   return (
     <Card>
-      {!can && <Unoffered what="Modules cannot be turned on or off here" action="anvil.module.switch" className="px-5 py-3 text-[13px] text-soft" />}
+      {!can && <Unoffered what="Modules cannot be turned on or off here" action="anvil.module.switch" className="px-5 py-3 text-sm text-soft" />}
       {s.modules.map((m) => (
         <Field key={m.id} label={label(m.id)} effect={describe(m.id)}>
           <div className="text-right">
-            <label className="flex items-center gap-2 text-[13px]">
+            <label className="flex items-center gap-2 text-sm">
               {m.enabled ? 'On' : 'Off'}
               <button id={`module-${m.id}`} role="switch" aria-checked={m.enabled} aria-label={`${label(m.id)} module`} disabled={!can || pending !== null} onClick={() => void flip(m.id, !m.enabled)} className={cx('h-6 w-11 cursor-pointer rounded-full p-0.5 transition-colors disabled:cursor-not-allowed disabled:opacity-50', m.enabled ? 'bg-action' : 'bg-line-strong')}>
                 <span className={cx('block size-5 rounded-full bg-surface transition-transform', m.enabled && 'translate-x-5')} />

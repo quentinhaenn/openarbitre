@@ -47,8 +47,8 @@ export function Bubble({ r, who, name = 'Orchestrator' }: { r: ThreadRow; who?: 
   const bad = r.state === 'failed' || r.state === 'skipped'
   return (
     <li className={cx('flex flex-col gap-0.5', mine ? 'items-end' : 'items-start')}>
-      <p className={cx('max-w-[80%] rounded-lg px-3 py-2 text-[13px] whitespace-pre-wrap', mine ? 'bg-action text-on-action' : 'bg-hover text-ink')}>{r.text}</p>
-      <p className="text-[11px] text-soft">
+      <p className={cx('max-w-[80%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap', mine ? 'bg-action text-on-action' : 'bg-hover text-ink')}>{r.text}</p>
+      <p className="text-xs text-soft">
         {mine ? 'You' : name} · <time title={new Date(r.at).toISOString()}>{ago(r.at)}</time>
         {words && <span className={cx('ml-1.5', bad ? 'font-medium text-error' : r.state === 'delivered' ? 'text-success' : 'text-attention')}>{words}</span>}
       </p>
@@ -62,8 +62,8 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
   const { can, presence, run, setSay } = useStore()
   const { real, byProject } = useOrchestrators()
   const [confirm, setConfirm] = useState(false)
-  if (!real) return <Card className="border-dashed bg-page px-4 py-3 text-[13px] text-soft" aria-disabled="true" title={`Needs ${LIST}`}>Orchestrator: {UNSERVED}</Card>
-  if (!byProject) return <Card className="px-4 py-3 text-[13px] text-soft" aria-busy="true">Orchestrator…</Card>
+  if (!real) return <Card className="border-dashed bg-page px-4 py-3 text-sm text-soft" aria-disabled="true" title={`Needs ${LIST}`}>Orchestrator: {UNSERVED}</Card>
+  if (!byProject) return <Card className="px-4 py-3 text-sm text-soft" aria-busy="true">Orchestrator…</Card>
   const o = byProject.get(project)
   const wait = needsWindow(presence?.open)
   const act = async (action: string, input: Record<string, unknown>) => {
@@ -79,7 +79,7 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
         <Workflow className="size-5 text-soft" aria-hidden />
         <div className="min-w-0 flex-1">
           <p className="font-medium">No orchestrator for this project</p>
-          {why && <p role="status" className="text-xs text-attention">{why}</p>}
+          {why && <p role="status" className="text-sm text-attention">{why}</p>}
         </div>
         <Button v="primary" disabled={!!why} onClick={() => void act(START, { project, repo })}>Start it</Button>
       </Card>
@@ -92,7 +92,7 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
     <Card className="overflow-hidden">
       <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <Workflow className="size-5 text-action" aria-hidden />
-        <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-[13px] text-soft">
+        <p className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-sm text-soft">
           <span className="font-medium text-ink">Orchestrator</span>
           <Words o={o} />
         </p>
@@ -100,13 +100,13 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
         {retire && !confirm && <Button v="danger" disabled={!!wait} title={wait ?? undefined} onClick={() => setConfirm(true)}>Retire</Button>}
       </div>
       {confirm && (
-        <div role="group" aria-label="Confirm retire" className="flex flex-wrap items-center gap-3 border-t border-line bg-error/10 px-4 py-2.5 text-[13px] text-error">
+        <div role="group" aria-label="Confirm retire" className="flex flex-wrap items-center gap-3 border-t border-line bg-error/10 px-4 py-2.5 text-sm text-error">
           <span className="min-w-0 flex-1">Retire this orchestrator? Its session stops and is released; its thread and working copy stay. You can start a new one.</span>
           <Button v="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
           <Button v="risky" disabled={!!wait} onClick={() => void act(RETIRE, { project }).then(() => setConfirm(false))}>Retire it</Button>
         </div>
       )}
-      {wait && confirm && <p role="status" className="px-4 pb-2 text-xs text-attention">{wait}</p>}
+      {wait && confirm && <p role="status" className="px-4 pb-2 text-sm text-attention">{wait}</p>}
     </Card>
   )
 }

@@ -149,7 +149,7 @@ function PinChip() {
       <ul className="absolute right-0 z-20 mt-1 w-72 rounded-lg bg-surface p-1 shadow-pop ring-1 ring-line-strong">
         {pinned.map((c) => (
           <li key={c.id}>
-            <a className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-[13px] hover:bg-page" href={href({ page: 'cockpit', g: c.id })}>
+            <a className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-page" href={href({ page: 'cockpit', g: c.id })}>
               <span className="min-w-0 flex-1 truncate">{c.title}</span>
               <span className="text-xs text-soft tabular-nums">{subsCount(c).done}/{subsCount(c).total}</span>
             </a>
@@ -174,11 +174,11 @@ function TopBar({ usage }: { usage: Usage }) {
   }, [ready])
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line bg-surface px-5">
-      <nav aria-label="Where you are" className="flex min-w-0 flex-1 basis-0 items-center gap-1.5 text-[13px]">
+      <nav aria-label="Where you are" className="flex min-w-0 flex-1 basis-0 items-center gap-1.5 text-sm">
         <span className="truncate font-medium text-ink" title={r.page === 'project' ? r.project : PAGE_TITLE[r.page]}>{r.page === 'project' ? r.project : PAGE_TITLE[r.page]}</span>
       </nav>
       {s.conn === 'down' && (
-        <span data-offline role="alert" title="The local service does not answer. You see the last saved data; actions wait until it answers." className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-error ring-1 ring-error/40">
+        <span data-offline role="alert" title="The local service does not answer. You see the last saved data; actions wait until it answers." className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-error ring-1 ring-error/40">
           <XCircle className="size-3.5" aria-hidden />
           <span className="max-md:sr-only">Offline<span className="max-lg:hidden">: saved data, actions paused</span></span>
         </span>
@@ -192,7 +192,7 @@ function TopBar({ usage }: { usage: Usage }) {
           <button
             onClick={() => void s.reopenWindow('This page has no Touch ID session (reloaded, or the window was opened elsewhere).')}
             title="The window is open, but not for this page: reopen it here"
-            className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-attention/10 px-2.5 text-xs font-medium whitespace-nowrap text-attention ring-1 ring-attention/40"
+            className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-attention/10 px-2.5 text-sm font-medium whitespace-nowrap text-attention ring-1 ring-attention/40"
           >
             <Fingerprint className="size-3.5" aria-hidden />
             Touch ID window open elsewhere · reopen here
@@ -212,7 +212,7 @@ function TopBar({ usage }: { usage: Usage }) {
             className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-soft ring-1 ring-line-strong hover:bg-page"
           >
             <Fingerprint className="size-3.5" aria-hidden />
-            {chipText(p)}
+            <span className="min-[900px]:max-[1399px]:sr-only">{chipText(p)}</span>
           </button>
         ))}
       <Button v="ghost" size="icon" disabled={!ready} aria-label="Note a friction" title={ready ? 'Note a friction (F)' : 'Note a friction: turn the inbox on in the Inbox screen'} onClick={() => setCapture(true)}>
@@ -231,7 +231,7 @@ function TopBar({ usage }: { usage: Usage }) {
 function Avatar() {
   const s = useStore()
   const open = s.presence?.open === true
-  const item = 'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] hover:bg-page disabled:cursor-not-allowed disabled:text-soft'
+  const item = 'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm hover:bg-page disabled:cursor-not-allowed disabled:text-soft'
   return (
     <details className="relative">
       <summary aria-label="Your menu" className="grid size-8 cursor-pointer list-none place-items-center rounded-full bg-action text-on-action">
@@ -258,13 +258,13 @@ function TouchPrompt() {
           <Fingerprint className="size-9" aria-hidden />
         </div>
         <p className="mt-3 text-lg font-medium">{t.title}</p>
-        <p className="mt-1 text-[13px] text-soft">{t.why}</p>
+        <p className="mt-1 text-sm text-soft">{t.why}</p>
         {t.critical && (
-          <p className="mt-3 rounded-lg bg-error/10 px-3 py-2 text-left text-xs text-error ring-1 ring-error/40">
+          <p className="mt-3 rounded-lg bg-error/10 px-3 py-2 text-left text-sm text-error ring-1 ring-error/40">
             “{t.critical}” is a critical target (Settings › Safety): Touch ID is asked for every go on it, even while the Touch ID window is open.
           </p>
         )}
-        {err && <p role="alert" className="mt-3 text-left text-xs text-error">{err}</p>}
+        {err && <p role="alert" className="mt-3 text-left text-sm text-error">{err}</p>}
         <div className="mt-5 flex justify-center gap-2">
           <Button v="ghost" disabled={busy} onClick={() => t.done(false)}>Cancel</Button>
           <Button
@@ -297,9 +297,9 @@ function ConfirmPrompt() {
     <Modal title="This is production" onClose={() => c.done(null)} className="fixed top-1/2 left-1/2 w-[420px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2">
       <div className="rounded-2xl bg-surface p-6 shadow-window">
         <p className="text-lg font-medium">This is production</p>
-        <label className="mt-2 block text-[13px] text-soft">
+        <label className="mt-2 block text-sm text-soft">
           Type <b className="font-mono">{c.text}</b> to confirm.
-          <input data-autofocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-2 h-9 w-full rounded-md border border-line-strong px-2.5 font-mono text-[13px]" />
+          <input data-autofocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-2 h-9 w-full rounded-md border border-line-strong px-2.5 font-mono text-sm" />
         </label>
         <div className="mt-4 flex justify-end gap-2">
           <Button v="ghost" onClick={() => c.done(null)}>Cancel</Button>
@@ -361,7 +361,7 @@ function ProjectsList() {
   const rows = pr.data?.projects ?? []
   return (
     <div className="space-y-4">
-      <PageHead title="Projects" right={<a className="text-[13px] text-action hover:underline" href={href({ page: 'new-project' })}>New project</a>} />
+      <PageHead title="Projects" right={<a className="text-sm text-action hover:underline" href={href({ page: 'new-project' })}>New project</a>} />
       {!rows.length && (pr.data ? <Empty title="No project yet" sub="A project groups requests, sessions and knowledge. Create one with New project." /> : conn === 'down' && <p data-unoffered className="text-soft">The project list comes from the local service, which is not answering.</p>)}
       {rows.length > 0 && <ul className="divide-y divide-line rounded-xl border border-edge shadow-card bg-surface">
         {rows.map((p) => (

@@ -1,0 +1,38 @@
+{
+  "feature": "ST-230 — One type scale, readable at real size",
+  "cycle": "light",
+  "current_phase": "8_review",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-230/01_story.md"
+    },
+    "6_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "in_progress"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "red tests"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "tokens, size-adjust and stylesheets on the scale",
+      "at": "2026-12-22T13:20:00Z"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "every screen on the scale; warnings and errors at least text-sm",
+      "at": "2026-12-22T13:20:00Z"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "captures at 1440 and 390; top bar and phone tab bar fixed",
+      "at": "2026-12-22T13:20:00Z"
+    }
+  }
+}
