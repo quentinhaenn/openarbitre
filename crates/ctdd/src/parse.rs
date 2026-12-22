@@ -1,6 +1,9 @@
 use crate::ast::*;
 use crate::lex::{Builtin, Kw, Lit, Op, Tok, Token, lex};
-use crate::{ast::Law, diag::Diagnostic};
+use crate::{
+    ast::Law,
+    diag::{Diagnostic, Source},
+};
 use alloc::{boxed::Box, collections::BTreeMap, string::String, vec, vec::Vec};
 
 type R<T> = Result<T, Diagnostic>;
@@ -9,6 +12,8 @@ struct P<'a> {
     t: &'a [Token],
     i: usize,
     soft: Vec<Diagnostic>,
+    /// Every prefix of every path met, first occurrence only (RG-209-19).
+    terms: Vec<TermPos>,
 }
 
 fn is_primitive(k: Kw) -> bool {
@@ -32,12 +37,7 @@ fn prefix(k: Kw) -> &'static str {
 }
 
 fn syntax(t: &Token, message: &str) -> Diagnostic {
-    Diagnostic {
-        code: "syntax",
-        line: t.line,
-        col: t.col,
-        message: message.into(),
-    }
+    Diagnostic::at(Source::Parse, "syntax", t.line, t.col, message.into())
 }
 
 impl P<'_> {
@@ -115,10 +115,28 @@ impl P<'_> {
         }
     }
 
+    /// Records the path `p` read from token `first` to the last token consumed.
+    fn note_term(&mut self, first: usize, p: &[String]) {
+        let text = p.join(".");
+        if self.terms.iter().any(|t| t.text == text) {
+            return;
+        }
+        let (a, z) = (&self.t[first], &self.t[self.i - 1]);
+        let width = p.last().map_or(0, |s| s.chars().count() as u32);
+        self.terms.push(TermPos {
+            text,
+            start: (a.line, a.col),
+            end: (z.line, z.col + width - 1),
+        });
+    }
+
     fn path(&mut self) -> R<Path> {
+        let first = self.i;
         let mut p = vec![self.term()?];
+        self.note_term(first, &p);
         while self.eat_op(Op::Dot) {
             p.push(self.term()?);
+            self.note_term(first, &p);
         }
         Ok(p)
     }
@@ -622,12 +640,13 @@ impl P<'_> {
         };
         self.i += 1;
         if id.split('-').next() != Some(prefix(k)) {
-            self.soft.push(Diagnostic {
-                code: "id_prefix",
-                line: id_line,
-                col: id_col,
-                message: alloc::format!("id of a {k:?} starts with {}", prefix(k)),
-            });
+            self.soft.push(Diagnostic::at(
+                Source::Parse,
+                "id_prefix",
+                id_line,
+                id_col,
+                alloc::format!("id of a {k:?} starts with {}", prefix(k)),
+            ));
         }
         let Some(Tok::Title(title)) = self.peek() else {
             return Err(self.err("expected a title"));
@@ -640,6 +659,8 @@ impl P<'_> {
             title,
             line,
             kind,
+            terms: core::mem::take(&mut self.terms),
+            end: (0, 0),
         };
         Ok((rule, id_line, id_col))
     }
@@ -650,14 +671,16 @@ fn header(toks: &[Token]) -> R<(String, Rigor, u32)> {
         t: toks,
         i: 0,
         soft: Vec::new(),
+        terms: Vec::new(),
     };
     if toks.is_empty() {
-        return Err(Diagnostic {
-            code: "syntax",
-            line: 1,
-            col: 1,
-            message: "expected \\domain".into(),
-        });
+        return Err(Diagnostic::at(
+            Source::Parse,
+            "syntax",
+            1,
+            1,
+            "expected \\domain".into(),
+        ));
     }
     p.expect_kw(Kw::Domain)?;
     let domain = p.term()?;
@@ -683,6 +706,12 @@ fn header(toks: &[Token]) -> R<(String, Rigor, u32)> {
     }
     p.at_end()?;
     Ok((domain, rigor, bound))
+}
+
+/// Last character of the line of `last`, the block's last token: nothing else can follow it there.
+fn block_end(src: &str, last: &Token) -> (u32, u32) {
+    let line = src.lines().nth(last.line as usize - 1).unwrap_or("");
+    (last.line, line.trim_end().chars().count() as u32)
 }
 
 /// The rules that parsed and every diagnostic, sorted by `(line, col)`; an error skips to the next primitive.
@@ -713,18 +742,21 @@ pub fn parse(src: &str) -> (Law, Vec<Diagnostic>) {
             t: &toks[s..end],
             i: 0,
             soft: Vec::new(),
+            terms: Vec::new(),
         };
         let res = p.rule();
         diags.append(&mut p.soft);
         match res {
-            Ok((rule, id_line, id_col)) => {
+            Ok((mut rule, id_line, id_col)) => {
+                rule.end = block_end(src, &toks[end - 1]);
                 if let Some(first) = first_line.get(&rule.id) {
-                    diags.push(Diagnostic {
-                        code: "duplicate_id",
-                        line: id_line,
-                        col: id_col,
-                        message: alloc::format!("{} already defined at line {first}", rule.id),
-                    });
+                    diags.push(Diagnostic::at(
+                        Source::Parse,
+                        "duplicate_id",
+                        id_line,
+                        id_col,
+                        alloc::format!("{} already defined at line {first}", rule.id),
+                    ));
                 } else {
                     first_line.insert(rule.id.clone(), rule.line);
                 }
@@ -733,6 +765,6 @@ pub fn parse(src: &str) -> (Law, Vec<Diagnostic>) {
             Err(d) => diags.push(d),
         }
     }
-    diags.sort_by_key(|d| (d.line, d.col));
+    diags.sort_by_key(|d| (d.line(), d.col()));
     (law, diags)
 }

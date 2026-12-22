@@ -28,7 +28,7 @@ mod card;
 #[path = "agents_card_tests.rs"]
 mod card_tests;
 #[path = "agents_chantier.rs"]
-mod chantier;
+pub(crate) mod chantier;
 #[path = "agents_dates.rs"]
 mod dates;
 #[path = "agents_end.rs"]

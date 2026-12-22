@@ -6,7 +6,7 @@ export const COMPILE = 'law.compile'
 export const VERIFY = 'law.verify'
 
 export type Diag = { line: number; col: number; code: string; kind: string; message: string }
-export type Verdict = { id: string; verdict: string; detail: string; at: number; head: string }
+export type Verdict = { id: string; verdict: string; detail: string; at: number; head: string; stale: boolean }
 export type Domain = { domain: string; law: string; spec: string; diagnostics: Diag[]; locked: boolean; lockedBy: string[]; verdicts: Verdict[] }
 
 export const toDomains = (d: Obj): Domain[] =>
@@ -17,7 +17,7 @@ export const toDomains = (d: Obj): Domain[] =>
     diagnostics: list(o, 'diagnostics').map((x) => ({ line: num(x, 'line') ?? 0, col: num(x, 'col') ?? 0, code: str(x, 'code') ?? '', kind: str(x, 'kind') ?? '', message: str(x, 'message') ?? '' })),
     locked: str(o, 'skeleton_lock') === 'locked',
     lockedBy: strings(o, 'locked_by'),
-    verdicts: list(o, 'verdicts').map((x) => ({ id: str(x, 'id') ?? '', verdict: str(x, 'verdict') ?? '', detail: str(x, 'detail') ?? '', at: num(x, 'at') ?? 0, head: str(x, 'head') ?? '' })),
+    verdicts: list(o, 'verdicts').map((x) => ({ id: str(x, 'id') ?? '', verdict: str(x, 'verdict') ?? '', detail: str(x, 'detail') ?? '', at: num(x, 'at') ?? 0, head: str(x, 'head') ?? '', stale: x.stale === true })),
   }))
 
 /** Law text split in 1-based lines with the diagnostics of each; `unplaced` holds those outside the text. */
@@ -34,9 +34,10 @@ export const modelCheck = (d: Domain): { state: 'passed' | 'failed' | 'not compi
   return { state: d.spec === '' ? 'not compiled' : diags.length ? 'failed' : 'passed', diags }
 }
 
-export const verdictBadge = (v: string): { label: string; tone: 'ok' | 'bad' | 'warn' } => {
+export const verdictBadge = (v: string, stale = false): { label: string; tone: 'ok' | 'bad' | 'warn' } => {
   const u = v.toUpperCase()
-  return { label: v, tone: u === 'PASS' ? 'ok' : u === 'FAIL' || u === 'DRIFT' ? 'bad' : 'warn' }
+  const tone = u === 'PASS' ? (stale ? 'warn' : 'ok') : u === 'FAIL' || u === 'DRIFT' ? 'bad' : 'warn'
+  return { label: stale ? `${v} · stale` : v, tone }
 }
 
 export const lockLine = (d: Domain): string => (d.locked ? `Skeleton locked${d.lockedBy.length ? ` by ${d.lockedBy.join(', ')}` : ''}` : 'Skeleton free')

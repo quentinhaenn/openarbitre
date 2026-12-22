@@ -1,22 +1,25 @@
 //! Module `law`: `law.compile` (ST-132) and `law.verify` (ST-133) over `anvil_ctdd`.
 //! Reads every `laws/*.law` of the repository, writes `laws/<domain>.spec`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anvil_agents::precheck::Finding;
 use anvil_agents::sheet::Sheet;
 use anvil_codegraph::{EXTRACTOR_VERSION, Kind, Project, index_tree};
 use anvil_core::{
-    ActionDescriptor, ActionError, Context, LocalBoxFuture, Module, ModuleStore, Output, Problem,
-    Schema, Status, Store, StoreError, Value,
+    ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, Module, ModuleStore, Output,
+    Problem, Property, Schema, Status, Store, StoreError, Value,
 };
 use anvil_ctdd::check::{Exploration, Severity, explore};
+use anvil_ctdd::diag::Pos;
+use anvil_ctdd::facts::Explored;
+use anvil_ctdd::revision::{Revision, Row, VerdictRecord, sha256_hex, stale};
 use anvil_ctdd::sort::Sorts;
 use anvil_ctdd::spec::{Spec, build, parse as parse_spec, print};
 use anvil_ctdd::symbols::{Report, Sym, SymKind, Symbols, TaggedTest};
 use anvil_ctdd::trace::{self, LawFile};
-use anvil_ctdd::verdict::{Kind as VKind, Outcome, Verdict, records, verdicts};
+use anvil_ctdd::verdict::{Kind as VKind, Outcome, Verdict, Words, guarantee, records, verdicts};
 use anvil_ctdd::{Diagnostic, parse::parse, sort::infer};
 use anvil_diff::repo;
 
@@ -164,7 +167,7 @@ fn line_of(file: &str, d: &Diagnostic) -> String {
     let at = if file.is_empty() {
         String::new()
     } else {
-        format!("{file}:{}:{} ", d.line, d.col)
+        format!("{file}:{}:{} ", d.line(), d.col())
     };
     format!("{at}{} {}", d.code, d.message)
 }
@@ -206,29 +209,22 @@ fn front(root: &Path, names: &[String]) -> Result<Front, ActionError> {
             .map_err(|_| refusal("law_unreadable", format!("cannot read {p}")))?;
         let (law, diags) = parse(&text);
         f.blocked |= !diags.is_empty();
-        f.typed
-            .extend(diags.iter().map(|d| (p.clone(), "syntax", d.clone())));
+        f.typed.extend(
+            diags
+                .iter()
+                .map(|d| (p.clone(), "syntax", d.clone().in_file(p))),
+        );
         if !diags.is_empty() {
             continue;
         }
         let (sorts, sd) = infer(&law);
         f.blocked |= !sd.is_empty();
         f.typed
-            .extend(sd.iter().map(|d| (p.clone(), "sort", d.clone())));
+            .extend(sd.iter().map(|d| (p.clone(), "sort", d.clone().in_file(p))));
         let exp = explore(&law, &sorts);
         for x in exp.findings.iter().filter(|x| x.severity != Severity::Note) {
             f.blocked |= x.severity == Severity::Error;
-            let line = x
-                .rule
-                .as_deref()
-                .and_then(|id| law.rules.iter().find(|r| r.id == id))
-                .map_or(1, |r| r.line);
-            let d = Diagnostic {
-                code: x.code,
-                line,
-                col: 1,
-                message: x.detail.clone(),
-            };
+            let d = x.to_diagnostic(&law).in_file(p);
             f.typed.push((p.clone(), "model_check", d));
         }
         f.explored.push((sorts, exp));
@@ -266,6 +262,7 @@ fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Repo
         let r = anvil_ctdd::resolve::resolve(&l.law, sorts, &index, true);
         reports.extend(r.reports.into_iter().map(|mut x| {
             x.file = l.path.clone();
+            x.diag.file = l.path.clone();
             x
         }));
     }
@@ -280,20 +277,8 @@ fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Repo
     (index, reports)
 }
 
-/// Compiles the laws of the repository of the call; with `check`, writes nothing and refuses on any error or drift.
-pub(super) fn run(
-    action: &str,
-    input: &Value,
-    cwd: &Path,
-    db: &Path,
-) -> Result<Value, ActionError> {
-    let cwd = repo_dir(input, cwd);
-    let cwd = cwd.as_path();
-    match action {
-        "law.verify" => return verify(input, cwd, db),
-        "law.status" => return status(cwd, db),
-        _ => {}
-    }
+/// Compiles the laws of the repository `cwd`; with `check`, writes nothing and refuses on any error or drift.
+fn compile(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
     let check =
         matches!(input, Value::Object(o) if matches!(o.get("check"), Some(Value::Bool(true))));
     let root = repo::root(cwd)?;
@@ -339,54 +324,6 @@ pub(super) fn run(
             Value::List(lines.into_iter().map(Value::Str).collect()),
         ),
     ]))
-}
-
-/// Verdict record file: next to the cache `db`, the temp dir when `db` has no directory.
-fn verdict_file(db: &Path) -> std::path::PathBuf {
-    let dir = db
-        .parent()
-        .filter(|d| !d.as_os_str().is_empty())
-        .map_or_else(std::env::temp_dir, Path::to_path_buf);
-    dir.join("law-verdicts.json")
-}
-
-static VERDICTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn read_verdicts(db: &Path) -> serde_json::Map<String, serde_json::Value> {
-    std::fs::read_to_string(verdict_file(db))
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
-}
-
-/// Stores the verdicts of `root`: git head, unix time, one entry per rule.
-// ponytail: one file, last write wins across processes; upgrade: store records.
-fn store_verdicts(db: &Path, root: &Path, all: &[Verdict]) {
-    let _one = VERDICTS.lock().unwrap_or_else(|e| e.into_inner());
-    let head = std::process::Command::new("git")
-        .args(["rev-parse", "HEAD"])
-        .current_dir(root)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .unwrap_or_default();
-    let at = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
-    let rows: Vec<serde_json::Value> = all
-        .iter()
-        .map(|v| serde_json::json!({"id": v.rule, "verdict": verdict_word(&v.kind), "detail": v.detail}))
-        .collect();
-    let mut all_repos = read_verdicts(db);
-    all_repos.insert(
-        root.display().to_string(),
-        serde_json::json!({"head": head, "at": at, "verdicts": rows}),
-    );
-    let _ = std::fs::write(
-        verdict_file(db),
-        serde_json::Value::Object(all_repos).to_string(),
-    );
 }
 
 /// `(story, locked files)` of the `story_lock` records of the project owning `root` (ST-197 RG-197-11).
@@ -447,18 +384,280 @@ fn locked_by(locks: &[(String, Vec<String>)], domain: &str) -> Vec<String> {
         .collect()
 }
 
-fn typed_value(kind: &str, d: &Diagnostic) -> Value {
+fn pos_value(p: Pos) -> Value {
     object([
-        ("line", Value::Int(i64::from(d.line))),
-        ("col", Value::Int(i64::from(d.col))),
-        ("code", Value::Str(d.code.to_string())),
-        ("kind", Value::Str(kind.to_string())),
-        ("message", Value::Str(d.message.clone())),
+        ("line", Value::Int(i64::from(p.line))),
+        ("col", Value::Int(i64::from(p.col))),
     ])
 }
 
-/// Per domain: source, spec, typed diagnostics, skeleton lock and last verdicts; a check-mode compile in memory, nothing written.
-fn status(cwd: &Path, db: &Path) -> Result<Value, ActionError> {
+/// A diagnostic as served: the legacy fields (`kind` kept) and `file`, `severity`, `source`, `range` (absent for a whole-file finding).
+fn typed_value(kind: &str, d: &Diagnostic) -> Value {
+    let severity = match d.severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Note => "note",
+    };
+    let mut kv = vec![
+        ("line", Value::Int(i64::from(d.line()))),
+        ("col", Value::Int(i64::from(d.col()))),
+        ("code", Value::Str(d.code.to_string())),
+        ("kind", Value::Str(kind.to_string())),
+        ("message", Value::Str(d.message.clone())),
+        ("file", Value::Str(d.file.clone())),
+        ("severity", Value::Str(severity.into())),
+        ("source", Value::Str(d.source.as_str().into())),
+    ];
+    if let Some(r) = d.range {
+        kv.push((
+            "range",
+            object([("start", pos_value(r.start)), ("end", pos_value(r.end))]),
+        ));
+    }
+    object(kv)
+}
+
+/// Names of the crates the `\checks` of `specs` run in.
+fn check_crates<'a>(specs: impl Iterator<Item = &'a Spec>) -> BTreeSet<String> {
+    specs
+        .flat_map(|s| s.rules.iter().flat_map(|r| r.checks.iter()))
+        .filter_map(|c| {
+            c.strip_prefix("rust:")?
+                .split("::")
+                .next()
+                .map(str::to_string)
+        })
+        .collect()
+}
+
+// ponytail: the root `Cargo.lock` is not read as dirty (cargo rewrites it during the run); a hand edit of it never stales a verdict.
+/// Revision of `domain` read from the working tree now (RG-209-9); `clean` is the targeted `dirty` (D-1): tracked changes, and untracked files under `laws/` or in a verified package.
+fn revision(root: &Path, names: &[String], domain: &str, spec: Option<&Spec>) -> Revision {
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .current_dir(root)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+    };
+    let wanted = check_crates(spec.into_iter());
+    let mut untracked: Vec<String> = ["ls-files", "--others", "--exclude-standard", "--", "laws"]
+        .map(String::from)
+        .to_vec();
+    untracked.extend(
+        crates(root, names)
+            .into_iter()
+            .filter(|(n, _)| wanted.contains(n))
+            .map(|(_, d)| {
+                if d.is_empty() {
+                    ".".into()
+                } else {
+                    d.trim_end_matches('/').to_string()
+                }
+            }),
+    );
+    let untracked: Vec<&str> = untracked.iter().map(String::as_str).collect();
+    let hash =
+        |p: String| std::fs::read(root.join(p)).map_or_else(|_| String::new(), |b| sha256_hex(&b));
+    Revision {
+        head: git(&["rev-parse", "HEAD"]).unwrap_or_default(),
+        clean: git(&[
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+            "--",
+            ".",
+            ":(exclude)Cargo.lock",
+        ])
+        .is_some_and(|s| s.is_empty())
+            && git(&untracked).is_some_and(|s| s.is_empty()),
+        law_hash: hash(format!("laws/{domain}.law")),
+        spec_hash: hash(spec_path(domain)),
+    }
+}
+
+/// The stored JSON text of `rec` (RG-209-8); an absent `cases`, `minimum` or `tests` is left out.
+fn record_text(rec: &VerdictRecord) -> String {
+    let rows: Vec<serde_json::Value> = rec
+        .rows
+        .iter()
+        .map(|r| {
+            let mut row = serde_json::json!({"id": r.id, "verdict": r.verdict, "detail": r.detail, "blocking": r.blocking});
+            for (k, v) in [("cases", r.cases), ("minimum", r.minimum), ("tests", r.tests)] {
+                if let Some(n) = v {
+                    row[k] = n.into();
+                }
+            }
+            row
+        })
+        .collect();
+    serde_json::json!({
+        "repo": rec.repo, "domain": rec.domain, "head": rec.rev.head, "clean": rec.rev.clean,
+        "law_hash": rec.rev.law_hash, "spec_hash": rec.rev.spec_hash, "at": rec.at,
+        "action": rec.action, "commands": rec.commands, "rows": rows,
+    })
+    .to_string()
+}
+
+/// A stored record; `None` when any field, revision included, is missing (RG-209-11).
+fn parse_record(text: &str) -> Option<VerdictRecord> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let s = |k: &str| v[k].as_str().map(String::from);
+    let rows = v["rows"]
+        .as_array()?
+        .iter()
+        .map(|r| {
+            let n = |k: &str| r[k].as_u64().and_then(|n| usize::try_from(n).ok());
+            Some(Row {
+                id: r["id"].as_str()?.into(),
+                verdict: r["verdict"].as_str()?.into(),
+                detail: r["detail"].as_str()?.into(),
+                blocking: r["blocking"].as_bool()?,
+                cases: n("cases"),
+                minimum: n("minimum"),
+                tests: n("tests"),
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(VerdictRecord {
+        repo: s("repo")?,
+        domain: s("domain")?,
+        rev: Revision {
+            head: s("head")?,
+            clean: v["clean"].as_bool()?,
+            law_hash: s("law_hash")?,
+            spec_hash: s("spec_hash")?,
+        },
+        at: v["at"].as_u64()?,
+        action: s("action")?,
+        commands: v["commands"]
+            .as_array()?
+            .iter()
+            .filter_map(|c| c.as_str().map(String::from))
+            .collect(),
+        rows,
+    })
+}
+
+fn kind_of(word: &str) -> VKind {
+    match word {
+        "PASS" => VKind::Pass,
+        "FAIL" => VKind::Fail,
+        "VACUOUS" => VKind::Vacuous,
+        "DRIFT" => VKind::Drift,
+        _ => VKind::Missing,
+    }
+}
+
+/// The model-checking word of a domain.
+// ponytail: not computed until ST-209 T-10 (`facts::explored`); the word reads `not_computed`.
+fn model_checked() -> Explored {
+    Explored::Not("not_computed")
+}
+
+fn int_of(n: usize) -> Value {
+    Value::Int(i64::try_from(n).unwrap_or(i64::MAX))
+}
+
+/// The four words of a row as a value (RG-209-7).
+fn words_value(w: &Words) -> Value {
+    let x = &w.rule_exercised;
+    let mut ex = vec![
+        ("state", Value::Str(x.state.into())),
+        (
+            "examples_unread",
+            Value::List(x.examples_unread.iter().map(|i| int_of(*i)).collect()),
+        ),
+        ("text", Value::Str(x.text.clone())),
+    ];
+    ex.extend(x.cases.map(|n| ("cases", int_of(n))));
+    ex.extend(x.minimum.map(|n| ("minimum", int_of(n))));
+    let model = match &w.model_checked {
+        Explored::Explored { states, bound } => object([
+            ("state", Value::Str("explored".into())),
+            (
+                "states",
+                Value::Int(i64::try_from(*states).unwrap_or(i64::MAX)),
+            ),
+            ("bound", Value::Int(i64::from(*bound))),
+        ]),
+        Explored::Not(r) => object([
+            ("state", Value::Str("not_explored".into())),
+            ("reason", Value::Str((*r).into())),
+        ]),
+    };
+    object([
+        ("test_passed", Value::Str(w.test_passed.into())),
+        ("rule_exercised", object(ex)),
+        ("model_checked", model),
+        ("proof", Value::Str(w.proof.into())),
+    ])
+}
+
+/// A verdict row as a value; `extra` are the fields that differ between `law.verify` and `law.status`.
+fn row_value(r: &Row, extra: Vec<(&str, Value)>) -> Value {
+    let v = Verdict {
+        rule: r.id.clone(),
+        kind: kind_of(&r.verdict),
+        blocking: r.blocking,
+        detail: r.detail.clone(),
+        cases: r.cases,
+        minimum: r.minimum,
+        tests: r.tests.unwrap_or(0),
+        examples_unread: Vec::new(),
+    };
+    let mut kv = vec![
+        ("id", Value::Str(r.id.clone())),
+        ("verdict", Value::Str(r.verdict.clone())),
+        ("detail", Value::Str(r.detail.clone())),
+        ("blocking", Value::Bool(r.blocking)),
+        ("words", words_value(&guarantee(&v, &model_checked()))),
+    ];
+    kv.extend(r.cases.map(|n| ("cases", int_of(n))));
+    kv.extend(r.minimum.map(|n| ("minimum", int_of(n))));
+    kv.extend(r.tests.map(|n| ("tests", int_of(n))));
+    kv.extend(extra);
+    object(kv)
+}
+
+fn strings(v: &[&'static str]) -> Value {
+    Value::List(v.iter().map(|s| Value::Str((*s).into())).collect())
+}
+
+fn revision_value(rev: &Revision) -> Vec<(&'static str, Value)> {
+    vec![
+        ("head", Value::Str(rev.head.clone())),
+        ("clean", Value::Bool(rev.clean)),
+        ("law_hash", Value::Str(rev.law_hash.clone())),
+        ("spec_hash", Value::Str(rev.spec_hash.clone())),
+    ]
+}
+
+/// The stored record of `domain`, when there is one with every field.
+async fn stored<S: Store>(
+    ctx: &Context<'_, S>,
+    root: &Path,
+    domain: &str,
+) -> Result<Option<VerdictRecord>, ActionError> {
+    let st = ctx
+        .store
+        .state(VERDICT_CATEGORY, &verdict_id(root, domain))
+        .await
+        .map_err(map_store)?;
+    Ok(st
+        .filter(|s| s.status == Status::Present)
+        .and_then(|s| s.text(VERDICT_FIELD))
+        .and_then(|t| parse_record(&t)))
+}
+
+/// Per domain: source, spec, typed diagnostics, skeleton lock, current revision and last verdicts with their staleness; a check-mode compile in memory, nothing written.
+async fn status<S: Store>(
+    cwd: &Path,
+    db: &Path,
+    ctx: &Context<'_, S>,
+) -> Result<Value, ActionError> {
     let root = repo::root(cwd)?;
     let names = repo::list(&root)?;
     let f = front(&root, &names)?;
@@ -466,10 +665,6 @@ fn status(cwd: &Path, db: &Path) -> Result<Value, ActionError> {
         Vec::new()
     } else {
         back(&root, &names, db, &f).1
-    };
-    let record = {
-        let _one = VERDICTS.lock().unwrap_or_else(|e| e.into_inner());
-        read_verdicts(db).remove(&root.display().to_string())
     };
     let locks = story_locks(&root)?;
     let mut domains = Vec::new();
@@ -492,41 +687,29 @@ fn status(cwd: &Path, db: &Path) -> Result<Value, ActionError> {
                 .filter(|r| &r.file == p)
                 .map(|r| typed_value("resolve", &r.diag)),
         );
-        let rules: Vec<String> = parse_spec(&spec)
-            .map(|s| s.rules.into_iter().map(|r| r.id).collect())
-            .unwrap_or_default();
-        let verdicts: Vec<Value> = record
-            .as_ref()
-            .and_then(|r| {
-                let head = r["head"].as_str().unwrap_or("");
-                let at = r["at"].as_i64().unwrap_or(0);
-                Some(
-                    r["verdicts"]
-                        .as_array()?
-                        .iter()
-                        .filter(|v| rules.iter().any(|id| Some(id.as_str()) == v["id"].as_str()))
-                        .map(|v| {
-                            object([
-                                ("id", Value::Str(v["id"].as_str().unwrap_or("").into())),
-                                (
-                                    "verdict",
-                                    Value::Str(v["verdict"].as_str().unwrap_or("").into()),
-                                ),
-                                (
-                                    "detail",
-                                    Value::Str(v["detail"].as_str().unwrap_or("").into()),
-                                ),
-                                ("at", Value::Int(at)),
-                                ("head", Value::Str(head.into())),
-                            ])
-                        })
-                        .collect(),
-                )
+        let now = revision(&root, &names, domain, parse_spec(&spec).ok().as_ref());
+        let verdicts: Vec<Value> = stored(ctx, &root, domain)
+            .await?
+            .map(|rec| {
+                let st = stale(&rec, &now);
+                rec.rows
+                    .iter()
+                    .map(|r| {
+                        let mut extra = revision_value(&rec.rev);
+                        extra.extend([
+                            ("at", Value::Int(i64::try_from(rec.at).unwrap_or(i64::MAX))),
+                            ("stale", Value::Bool(st.stale)),
+                            ("stale_reasons", strings(&st.reasons)),
+                        ]);
+                        row_value(r, extra)
+                    })
+                    .collect()
             })
             .unwrap_or_default();
         let by = locked_by(&locks, domain);
         domains.push(object([
             ("domain", Value::Str(domain.to_string())),
+            ("file", Value::Str(p.clone())),
             ("law", Value::Str(read(p))),
             ("spec", Value::Str(spec)),
             ("diagnostics", Value::List(diags)),
@@ -538,10 +721,43 @@ fn status(cwd: &Path, db: &Path) -> Result<Value, ActionError> {
                 "locked_by",
                 Value::List(by.into_iter().map(Value::Str).collect()),
             ),
+            (
+                "revision",
+                object([
+                    ("head", Value::Str(now.head.clone())),
+                    ("clean", Value::Bool(now.clean)),
+                ]),
+            ),
             ("verdicts", Value::List(verdicts)),
         ]));
     }
     Ok(object([("domains", Value::List(domains))]))
+}
+
+/// `features` of the `[package.metadata.law]` table: enabled for the package by `law.verify`.
+// ponytail: one-line string array; a multi-line array is not read.
+fn law_features(toml: &str) -> Vec<String> {
+    let mut in_law = false;
+    for line in toml.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            in_law = t == "[package.metadata.law]";
+        } else if let (true, Some(v)) = (
+            in_law,
+            t.strip_prefix("features")
+                .and_then(|r| r.trim_start().strip_prefix('=')),
+        ) {
+            return v
+                .trim()
+                .trim_start_matches('[')
+                .trim_end_matches(']')
+                .split(',')
+                .map(|f| f.trim().trim_matches('"').to_string())
+                .filter(|f| !f.is_empty())
+                .collect();
+        }
+    }
+    Vec::new()
 }
 
 fn spec_path(domain: &str) -> String {
@@ -601,7 +817,7 @@ pub(super) fn plan_findings(
         Some(Finding {
             rule,
             file,
-            line: r.diag.line as usize,
+            line: r.diag.line() as usize,
         })
     })
     .collect()
@@ -660,20 +876,14 @@ fn verdict_line(v: &Verdict) -> String {
         .to_string()
 }
 
-/// Ids of the rules the `spec_drift` lines of a failed `--check` name.
-fn drifted(message: &str) -> Vec<String> {
-    message
-        .lines()
-        .filter_map(|l| {
-            let mut w = l.split_whitespace().skip_while(|w| *w != "spec_drift");
-            w.next()?;
-            (w.next()? == "rule").then(|| w.next().map(str::to_string))?
-        })
-        .collect()
-}
-
 /// Runs `cargo test` of `krate` with the hits going to `hits`; the merged output of both streams.
-fn cargo_test(root: &Path, krate: &str, target: &Path, hits: &Path) -> Result<String, ActionError> {
+fn cargo_test(
+    root: &Path,
+    krate: &str,
+    features: &[String],
+    target: &Path,
+    hits: &Path,
+) -> Result<String, ActionError> {
     let fail = |m: String| refusal("law_test_run_failed", m);
     let (mut reader, writer) = std::io::pipe().map_err(|e| fail(e.to_string()))?;
     let mut cmd = std::process::Command::new("cargo");
@@ -683,6 +893,9 @@ fn cargo_test(root: &Path, krate: &str, target: &Path, hits: &Path) -> Result<St
         .env("LAW_HITS_DIR", hits)
         .stdout(writer.try_clone().map_err(|e| fail(e.to_string()))?)
         .stderr(writer);
+    if !features.is_empty() {
+        cmd.args(["--features", &features.join(",")]);
+    }
     let mut child = cmd.spawn().map_err(|e| fail(format!("cargo: {e}")))?;
     drop(cmd);
     let mut text = String::new();
@@ -691,25 +904,63 @@ fn cargo_test(root: &Path, krate: &str, target: &Path, hits: &Path) -> Result<St
     Ok(text)
 }
 
-/// Runs the tagged tests of the repository holding `cwd` and gives one verdict per rule; refuses on a blocking verdict, on drift before any test runs.
-fn verify(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
-    let check = Value::Object(
-        [("check".to_string(), Value::Bool(true))]
-            .into_iter()
-            .collect(),
-    );
-    if let Err(e) = run("law.compile", &check, cwd, db) {
-        let ids = drifted(e.message());
-        if ids.is_empty() {
-            return Err(e);
-        }
-        let lines: Vec<String> = ids
-            .iter()
-            .map(|i| format!("{i} DRIFT law changed since the .spec"))
-            .collect();
-        return Err(refusal("law_drift", lines.join("\n")));
+/// The check-mode compile before the tests: refuses on anything but drift; the drifted rule ids per domain, from the trace reports.
+fn precheck(
+    root: &Path,
+    names: &[String],
+    db: &Path,
+) -> Result<BTreeMap<String, Vec<String>>, ActionError> {
+    let f = front(root, names)?;
+    let mut lines: Vec<String> = f.typed.iter().map(|(p, _, d)| line_of(p, d)).collect();
+    if f.blocked {
+        return Err(refusal("law_invalid", lines.join("\n")));
     }
+    let (_, reports) = back(root, names, db, &f);
+    lines.extend(reports.iter().map(|r| line_of(&r.file, &r.diag)));
+    let hard = reports
+        .iter()
+        .any(|r| r.severity == Severity::Error && r.diag.code != "spec_drift");
+    let unspecced = f
+        .laws
+        .iter()
+        .any(|l| !root.join(spec_path(&l.law.domain)).is_file());
+    if hard || unspecced {
+        if unspecced {
+            lines.push("spec_drift: a law has no compiled .spec".to_string());
+        }
+        return Err(refusal("law_check_failed", lines.join("\n")));
+    }
+    let mut drift: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for r in reports.iter().filter(|r| r.diag.code == "spec_drift") {
+        let domain = r
+            .file
+            .strip_prefix("laws/")
+            .and_then(|x| x.strip_suffix(".law"));
+        if let (Some(d), Some(id)) = (domain, r.diag.message.split_whitespace().nth(1)) {
+            drift.entry(d.to_string()).or_default().push(id.to_string());
+        }
+    }
+    Ok(drift)
+}
+
+/// The revisions of the domains of `specs`, in order.
+fn revisions(root: &Path, names: &[String], specs: &[Spec]) -> Vec<Revision> {
+    specs
+        .iter()
+        .map(|s| revision(root, names, &s.domain, Some(s)))
+        .collect()
+}
+
+/// Runs the tagged tests of the repository holding `cwd`, gives one verdict per rule and stores a record per domain; refuses on a blocking verdict.
+async fn verify<S: Store>(
+    input: &Value,
+    cwd: &Path,
+    db: &Path,
+    ctx: &Context<'_, S>,
+) -> Result<Value, ActionError> {
     let root = repo::root(cwd)?;
+    let names = repo::list(&root)?;
+    let drift = precheck(&root, &names, db)?;
     let mut specs = Vec::new();
     let dir = std::fs::read_dir(root.join("laws"))
         .map_err(|_| refusal("law_unreadable", "cannot read laws/"))?;
@@ -727,18 +978,8 @@ fn verify(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
                 .map_err(|d| refusal("law_unreadable", line_of(&f.display().to_string(), &d)))?,
         );
     }
-    let mut crates: Vec<String> = specs
-        .iter()
-        .flat_map(|s| s.rules.iter().flat_map(|r| r.checks.iter()))
-        .filter_map(|c| {
-            c.strip_prefix("rust:")?
-                .split("::")
-                .next()
-                .map(str::to_string)
-        })
-        .collect();
-    crates.sort();
-    crates.dedup();
+    let crates = check_crates(specs.iter());
+    let crate_list = super::code::crates(&root, &names);
     let target = match input {
         Value::Object(o) => match o.get("target_dir") {
             Some(Value::Str(s)) => Some(s.clone()),
@@ -762,7 +1003,9 @@ fn verify(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
     // A target dir outside the repository may hold a same-named crate of another one, seen as fresh: clean the crate, one run at a time.
     static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let before = revisions(&root, &names, &specs);
     let mut found = Vec::new();
+    let mut commands = Vec::new();
     for krate in &crates {
         if !target.starts_with(&root) {
             let _ = std::process::Command::new("cargo")
@@ -771,7 +1014,13 @@ fn verify(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
                 .env("CARGO_TARGET_DIR", &target)
                 .output();
         }
-        let text = cargo_test(&root, krate, &target, &hits)?;
+        let features = crate_list
+            .iter()
+            .find(|(n, _)| n == krate)
+            .and_then(|(_, d)| repo::read_file(&root, &format!("{d}Cargo.toml")).ok())
+            .map(|t| law_features(&t))
+            .unwrap_or_default();
+        let text = cargo_test(&root, krate, &features, &target, &hits)?;
         let o = outcomes(krate, &text);
         if o.is_empty() {
             let tail: Vec<&str> = text.lines().rev().take(20).collect();
@@ -784,6 +1033,14 @@ fn verify(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
                 ),
             ));
         }
+        let with = if features.is_empty() {
+            String::new()
+        } else {
+            format!(" --features {}", features.join(","))
+        };
+        commands.push(format!(
+            "cargo test -p {krate} --no-fail-fast --color never{with}"
+        ));
         found.extend(o);
     }
     let mut hit_text = String::new();
@@ -795,16 +1052,69 @@ fn verify(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
         }
     }
     let _ = std::fs::remove_dir_all(&hits);
+    if revisions(&root, &names, &specs) != before {
+        return Err(refusal(
+            "revision_moved",
+            "the law, the spec or the tree changed while the tests ran; run law.verify again",
+        ));
+    }
+    drop(_one);
     let (recs, diags) = records(&hit_text);
-    let all: Vec<Verdict> = specs
+    let none = Vec::new();
+    let all: Vec<(&Spec, Vec<Verdict>)> = specs
         .iter()
-        .flat_map(|s| verdicts(s, &recs, &found, &[]))
+        .map(|s| {
+            let ids = drift.get(&s.domain).unwrap_or(&none);
+            (s, verdicts(s, &recs, &found, ids))
+        })
         .collect();
-    store_verdicts(db, &root, &all);
-    let lines: Vec<String> = all.iter().map(verdict_line).collect();
-    if all.iter().any(|v| v.blocking) {
+    let at = ctx.clock.now() / 1000;
+    let records: Vec<VerdictRecord> = all
+        .iter()
+        .zip(&before)
+        .map(|((s, vs), rev)| VerdictRecord {
+            repo: root.display().to_string(),
+            domain: s.domain.clone(),
+            rev: rev.clone(),
+            at,
+            action: "law.verify".into(),
+            commands: commands.clone(),
+            rows: vs.iter().map(row_of).collect(),
+        })
+        .collect();
+    let lines: Vec<String> = all.iter().flat_map(|(_, v)| v).map(verdict_line).collect();
+    let writes: Vec<_> = records
+        .iter()
+        .map(|r| {
+            (
+                VERDICT_CATEGORY.to_string(),
+                verdict_id(&root, &r.domain),
+                Change::field(VERDICT_FIELD, record_text(r).as_bytes()),
+            )
+        })
+        .collect();
+    if ctx.store.apply(&writes).await.is_err() {
+        return Err(refusal("verdict_not_recorded", lines.join("\n")));
+    }
+    if all.iter().flat_map(|(_, v)| v).any(|v| v.blocking) {
         return Err(refusal("law_verify_failed", lines.join("\n")));
     }
+    let rows: Vec<Value> = records
+        .iter()
+        .flat_map(|rec| {
+            rec.rows
+                .iter()
+                .map(|r| row_value(r, vec![("domain", Value::Str(rec.domain.clone()))]))
+        })
+        .collect();
+    let revs: Vec<Value> = records
+        .iter()
+        .map(|rec| {
+            let mut kv = revision_value(&rec.rev);
+            kv.insert(0, ("domain", Value::Str(rec.domain.clone())));
+            object(kv)
+        })
+        .collect();
     Ok(object([
         (
             "verdicts",
@@ -814,7 +1124,80 @@ fn verify(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
             "diagnostics",
             Value::List(diags.iter().map(|d| Value::Str(line_of("", d))).collect()),
         ),
+        ("rows", Value::List(rows)),
+        ("revisions", Value::List(revs)),
     ]))
+}
+
+fn row_of(v: &Verdict) -> Row {
+    Row {
+        id: v.rule.clone(),
+        verdict: verdict_word(&v.kind).into(),
+        detail: v.detail.clone(),
+        blocking: v.blocking,
+        cases: v.cases,
+        minimum: v.minimum,
+        tests: Some(v.tests),
+    }
+}
+
+/// Category of the verdict records in module `law` (RG-209-8): id `<repo hash>/<domain>`, one field `record` holding the JSON record
+/// `{repo, domain, head, clean, law_hash, spec_hash, at, action, commands, rows: [{id, verdict, detail, blocking, cases?, minimum?, tests?}]}`.
+pub(super) const VERDICT_CATEGORY: &str = "verdict";
+pub(super) const VERDICT_FIELD: &str = "record";
+
+/// `<sha256 hex of the canonical repository root>/<domain>`.
+pub(super) fn verdict_id(root: &Path, domain: &str) -> String {
+    let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    format!("{}/{domain}", sha256_hex(root.to_string_lossy().as_bytes()))
+}
+
+/// The one entry of every action; the store and the clock come from `ctx` (law.verify writes, law.status reads, law.check touches neither).
+pub(super) async fn run_in<S: Store>(
+    action: &str,
+    input: &Value,
+    cwd: &Path,
+    db: &Path,
+    ctx: &Context<'_, S>,
+) -> Result<Value, ActionError> {
+    let cwd = repo_dir(input, cwd);
+    match action {
+        "law.verify" => verify(input, &cwd, db, ctx).await,
+        "law.status" => status(&cwd, db, ctx).await,
+        "law.check" => check(input, &cwd, db),
+        _ => compile(input, &cwd, db),
+    }
+}
+
+/// `run_in` on a throwaway in-memory store, for the tests that need none.
+#[cfg(test)]
+pub(super) fn run(
+    action: &str,
+    input: &Value,
+    cwd: &Path,
+    db: &Path,
+) -> Result<Value, ActionError> {
+    let store = anvil_core::SimStore::new(anvil_core::DeviceId::from_u128(1));
+    let clock = anvil_core::SimClock::new(1_700_000_000);
+    let ctx = Context {
+        projects: &[],
+        author: anvil_core::Author::UiUser,
+        clock: &clock,
+        store: ModuleStore::new(&store, "law", anvil_core::Author::UiUser, &clock),
+        ai: None,
+        principal: anvil_core::Principal::Pilot,
+    };
+    crate::store::block_on(run_in(action, input, cwd, db, &ctx))?
+}
+
+/// `law.check {domain, text, worktree?}`: the diagnostics and facts of a draft, nothing written (RG-209-24..28).
+fn check(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
+    let _ = (input, cwd, db);
+    // ponytail: a refusal, not todo!(): conformance calls every action; ST-209 T-11 replaces it
+    Err(refusal(
+        "law_check_unimplemented",
+        "ST-209 T-11: law.check is a skeleton",
+    ))
 }
 
 fn descriptors() -> Vec<ActionDescriptor> {
@@ -848,7 +1231,7 @@ fn descriptors() -> Vec<ActionDescriptor> {
         ),
         action(
             "law.verify",
-            "Run the tagged tests and print one verdict per rule (PASS, FAIL, VACUOUS, MISSING, DRIFT); fails on a blocking verdict, or on drift before running any test.",
+            "Run the tagged tests and print one verdict per rule (PASS, FAIL, VACUOUS, MISSING, DRIFT); stores a record per domain; fails on a blocking verdict.",
             vec![prop(
                 "repo",
                 "Repository path (default: the working directory).",
@@ -867,6 +1250,69 @@ fn descriptors() -> Vec<ActionDescriptor> {
                     "One line per diagnostic: file:line:col code message.",
                     true,
                     list(string(None)),
+                ),
+                prop(
+                    "rows",
+                    "One row per rule.",
+                    true,
+                    list(row_props(vec![prop(
+                        "domain",
+                        "Domain.",
+                        true,
+                        string(None),
+                    )])),
+                ),
+                prop(
+                    "revisions",
+                    "The revision each domain was verified at.",
+                    true,
+                    list({
+                        let mut v = vec![prop("domain", "Domain.", true, string(None))];
+                        v.extend(revision_props());
+                        Schema::Object(v)
+                    }),
+                ),
+            ],
+        ),
+        action(
+            "law.check",
+            "Diagnostics and facts of a draft law text against the code of a worktree; evaluates nothing, writes nothing.",
+            vec![
+                prop(
+                    "domain",
+                    "Domain: the stem of an existing laws/*.law.",
+                    true,
+                    string(None),
+                ),
+                prop("text", "The draft law text.", true, string(None)),
+                prop(
+                    "worktree",
+                    "Path of a worktree of the repository (default: the main checkout).",
+                    false,
+                    string(None),
+                ),
+            ],
+            vec![
+                prop("domain", "Domain.", true, string(None)),
+                prop("file", "laws/<domain>.law.", true, string(None)),
+                prop(
+                    "diagnostics",
+                    "Typed diagnostics.",
+                    true,
+                    list(Schema::Object(vec![])),
+                ),
+                prop("law_hash", "sha256 of the text.", true, string(None)),
+                prop(
+                    "spec_hash",
+                    "sha256 of the spec the draft would compile to; empty when it does not parse.",
+                    true,
+                    string(None),
+                ),
+                prop(
+                    "rules",
+                    "Facts per rule.",
+                    true,
+                    list(Schema::Object(vec![])),
                 ),
             ],
         ),
@@ -892,22 +1338,26 @@ fn descriptors() -> Vec<ActionDescriptor> {
                         true,
                         string(None),
                     ),
+                    prop("file", "laws/<domain>.law.", true, string(None)),
                     prop(
                         "diagnostics",
                         "Typed diagnostics.",
                         true,
-                        list(Schema::Object(vec![
-                            prop("line", "Line.", true, int()),
-                            prop("col", "Column.", true, int()),
-                            prop("code", "Diagnostic code.", true, string(None)),
+                        list(diag_schema()),
+                    ),
+                    prop(
+                        "revision",
+                        "Current head and cleanliness of the tree.",
+                        true,
+                        Schema::Object(vec![
+                            prop("head", "Git head; empty when none.", true, string(None)),
                             prop(
-                                "kind",
-                                "syntax, sort, model_check or resolve.",
+                                "clean",
+                                "No tracked change, no untracked file under laws/ or a verified package.",
                                 true,
-                                string(None),
+                                Schema::Boolean,
                             ),
-                            prop("message", "Message.", true, string(None)),
-                        ])),
+                        ]),
                     ),
                     prop("skeleton_lock", "locked or free.", true, string(None)),
                     prop(
@@ -918,28 +1368,174 @@ fn descriptors() -> Vec<ActionDescriptor> {
                     ),
                     prop(
                         "verdicts",
-                        "Last verdicts of law.verify.",
+                        "Last verdicts of law.verify, with the revision they were computed at.",
                         true,
-                        list(Schema::Object(vec![
-                            prop("id", "Rule id.", true, string(None)),
-                            prop(
-                                "verdict",
-                                "PASS, FAIL, VACUOUS, MISSING or DRIFT.",
-                                true,
-                                string(None),
-                            ),
-                            prop("detail", "Detail.", true, string(None)),
-                            prop("at", "Unix seconds.", true, int()),
-                            prop(
-                                "head",
-                                "Git head at verify time; empty when none.",
-                                true,
-                                string(None),
-                            ),
-                        ])),
+                        list(row_props({
+                            let mut v = revision_props();
+                            v.extend([
+                                prop("at", "Unix seconds.", true, int()),
+                                prop(
+                                    "stale",
+                                    "The revision moved since verify.",
+                                    true,
+                                    Schema::Boolean,
+                                ),
+                                prop(
+                                    "stale_reasons",
+                                    "Subset of head, law, spec, dirty.",
+                                    true,
+                                    list(string(None)),
+                                ),
+                            ]);
+                            v
+                        })),
                     ),
                 ])),
             )],
+        ),
+    ]
+}
+
+fn pos_schema() -> Schema {
+    Schema::Object(vec![
+        prop("line", "Line, 1-based.", true, int()),
+        prop("col", "Column, 1-based, in characters.", true, int()),
+    ])
+}
+
+fn diag_schema() -> Schema {
+    Schema::Object(vec![
+        prop("line", "Line; 0 for a whole-file finding.", true, int()),
+        prop("col", "Column; 0 for a whole-file finding.", true, int()),
+        prop("code", "Diagnostic code.", true, string(None)),
+        prop(
+            "kind",
+            "syntax, sort, model_check or resolve.",
+            true,
+            string(None),
+        ),
+        prop("message", "Message.", true, string(None)),
+        prop("file", "Repository-relative file.", true, string(None)),
+        prop("severity", "error, warning or note.", true, string(None)),
+        prop(
+            "source",
+            "parse, sort, model, resolve, trace, verdict, precheck or lock.",
+            true,
+            string(None),
+        ),
+        prop(
+            "range",
+            "Start and inclusive end; absent for a whole-file finding.",
+            false,
+            Schema::Object(vec![
+                prop("start", "First character.", true, pos_schema()),
+                prop("end", "Last character.", true, pos_schema()),
+            ]),
+        ),
+    ])
+}
+
+fn words_schema() -> Schema {
+    Schema::Object(vec![
+        prop(
+            "test_passed",
+            "passed, failed or not_run.",
+            true,
+            string(None),
+        ),
+        prop(
+            "rule_exercised",
+            "How far the tests exercised the rule.",
+            true,
+            Schema::Object(vec![
+                prop(
+                    "state",
+                    "met, below_minimum or not_measured.",
+                    true,
+                    string(None),
+                ),
+                prop("cases", "Distinct cases reported.", false, int()),
+                prop("minimum", "Distinct cases required.", false, int()),
+                prop(
+                    "examples_unread",
+                    "0-based indexes of the unread examples.",
+                    true,
+                    list(int()),
+                ),
+                prop(
+                    "text",
+                    "The measure in words; empty when not measured.",
+                    true,
+                    string(None),
+                ),
+            ]),
+        ),
+        prop(
+            "model_checked",
+            "Whether the model was explored.",
+            true,
+            Schema::Object(vec![
+                prop("state", "explored or not_explored.", true, string(None)),
+                prop("states", "States reached.", false, int()),
+                prop("bound", "Exploration bound.", false, int()),
+                prop("reason", "Why not explored.", false, string(None)),
+            ]),
+        ),
+        prop("proof", "Always none.", true, string(None)),
+    ])
+}
+
+/// The properties of a verdict row, then `extra`.
+fn row_props(extra: Vec<Property>) -> Schema {
+    let mut v = vec![
+        prop("id", "Rule id.", true, string(None)),
+        prop(
+            "verdict",
+            "PASS, FAIL, VACUOUS, MISSING or DRIFT.",
+            true,
+            string(None),
+        ),
+        prop("detail", "Detail.", true, string(None)),
+        prop("blocking", "The row blocks.", true, Schema::Boolean),
+        prop("cases", "Distinct cases (PASS, VACUOUS).", false, int()),
+        prop(
+            "minimum",
+            "Minimum distinct cases (PASS, VACUOUS).",
+            false,
+            int(),
+        ),
+        prop(
+            "tests",
+            "Checks of the rule whose outcome was found.",
+            false,
+            int(),
+        ),
+        prop(
+            "words",
+            "The four words of the guarantee.",
+            true,
+            words_schema(),
+        ),
+    ];
+    v.extend(extra);
+    Schema::Object(v)
+}
+
+fn revision_props() -> Vec<Property> {
+    vec![
+        prop("head", "Git head; empty when none.", true, string(None)),
+        prop(
+            "clean",
+            "No tracked change, no untracked file under laws/ or a verified package.",
+            true,
+            Schema::Boolean,
+        ),
+        prop("law_hash", "sha256 of the law file.", true, string(None)),
+        prop(
+            "spec_hash",
+            "sha256 of the spec file; empty when none.",
+            true,
+            string(None),
         ),
     ]
 }
@@ -964,13 +1560,13 @@ impl<S: Store> Module<S> for Law {
         &'a self,
         action: &'a str,
         input: Value,
-        _ctx: &'a Context<'a, S>,
+        ctx: &'a Context<'a, S>,
     ) -> LocalBoxFuture<'a, Result<Output, ActionError>> {
         Box::pin(async move {
             let cwd = std::env::current_dir().map_err(|_| {
                 ActionError::refusal("code_repo_unreadable", "cannot read the working directory")
             })?;
-            run(action, &input, &cwd, &super::code::cache_db())
+            run_in(action, &input, &cwd, &super::code::cache_db(), ctx).await
         })
     }
 
@@ -986,3 +1582,7 @@ impl<S: Store> Module<S> for Law {
 #[cfg(test)]
 #[path = "law_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "law_features_tests.rs"]
+mod features_tests;

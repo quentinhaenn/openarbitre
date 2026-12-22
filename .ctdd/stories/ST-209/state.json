@@ -1,0 +1,131 @@
+{
+  "feature": "ST-209 — Honest guarantees (MVP unit S-A5, two PRs: engine and law.check, then law.save and gates)",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "MVP breakdown S-A5; pilot decisions D-1, D-2, AR-A8 and PR 2 carried requirement",
+  "cycle": "full",
+  "current_phase": 6,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/03_archi.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/05_da_review.md",
+      "note": "28 objections (3 blocking), go with amendments, all accepted; folded into 02_specs, 03_archi, 04_plan"
+    },
+    "5_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/04_plan.md",
+      "zones": ".ctdd/stories/ST-209/zones.toml",
+      "note": "PR 1 only, plan v2 amended after DA; waiting for pilot validation; merge after ST-201 (#497); G-1 (graph, ci-change) before T-4"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-209/06_skeleton.md",
+      "note": "types, stubs and red tests for T-1, T-2, T-3a, T-3b, T-10, T-11, T-14, T-15, T-18 and the Laws-screen guard; T-4, T-13, T-16, T-17 not in this phase; workspace compiles, red tests fail on purpose"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "L: twelve tasks in one PR plus unit G-1 (own ci-change PR), Full engine zones in four families",
+    "delivery": "PR 1: case keys, verdict records and stale, Missing and Drift rows, diagnostics with spans, agents rules, law.status v2, law.check, S1 verdict and diagnostic; merge after ST-201; PR 2 later",
+    "watch": "stops: G-1 ci-change label (before T-4), parser hash pins (T-3b), contract signature (T-13), scenario step 2 B0 to B0' (T-16), AC5/AC7 amendments, Full-zone families Z1-Z4 granted at plan validation; decided: D-1 targeted dirty, D-2 option 1 (guard), T-18 rigor drift; ST-201 merge for T-14/T-15; F-ATLAS span 12:55-69"
+  },
+  "tasks": {
+    "G-1": {
+      "status": "todo",
+      "note": "graph.py ALLOWED[anvil-agents] += anvil-ctdd; own PR, ci-change label by the pilot, merged before T-4 (mandatory stop)",
+      "pr": 0
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "contract rows first, glossary (law_hash vs .spec \\law_hash); pilot signature before merge",
+      "pr": 1
+    },
+    "T-1": {
+      "status": "done",
+      "note": "case keys, distinct counting, malformed hit records; wrong case: counting lines reads 10 not 1. rt test when_returns_the_guard has a wrong line order (reported)",
+      "pr": 1,
+      "at": "2026-12-20T23:22:12Z",
+      "started": "2026-12-20T23:22:12Z"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "records in the store, stale, Drift, Missing, guarantee, law-verdicts.json deleted, Laws-screen guard; wrong case: stale ignoring the law hash fails 3 revision tests. verify_writes_record_before_refusal expects '1 of 10' for IDLE (reads 0 of 10): test wrong, reported",
+      "pr": 1,
+      "at": "2026-12-20T23:43:40Z",
+      "started": "2026-12-20T23:43:40Z"
+    },
+    "T-3a": {
+      "status": "done",
+      "note": "Diagnostic reshape: file/severity/source/range through every producer and law.status; wrong case: a whole-file finding given a range fails whole_file_finding_has_null_range. Committed with T-2 (law.rs)",
+      "pr": 1,
+      "at": "2026-12-20T23:44:07Z",
+      "started": "2026-12-20T23:44:07Z"
+    },
+    "T-3b": {
+      "status": "done",
+      "note": "terms and end recorded by the parser, resolve range covers the term, message unresolved name; hash pins green (agents rule hashes, law_hash headers, Atlas REF-01). wrong case: end col one past fails 5 spans tests. missing_message_says_unresolved_name expects link.grace_ends but the first missing is request.at (fake Request has no at): test wrong, reported",
+      "pr": 1,
+      "at": "2026-12-21T00:22:08Z",
+      "started": "2026-12-20T23:45:15Z"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "six rules exercised in crates/agents/tests/agents_law.rs (INV-01 12, INV-02 456, INV-03 12, REF-01 11, REF-02 22, REF-03 269 distinct). law verify: REF-01/02 MISSING, two checks in cli agents_session (required-features test-actions) never run by cargo test -p anvil",
+      "pr": 1,
+      "started": "2026-12-21T01:45:41+01:00",
+      "at": "2026-12-21T01:45:41+01:00"
+    },
+    "T-10": {
+      "status": "todo",
+      "note": ".spec facts in law.status v2 | skeleton: facts.rs stubs; tests/facts.rs and status v2 wiring tests",
+      "pr": 1
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "law.check (no repo?, pilot and UI only), mtime snapshot | skeleton: facts::draft and law.check action stubs; tests in facts.rs and law_tests.rs",
+      "pr": 1
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "instrumented S1 verdict at B0', instrumented_b0 helper, provenance (needs ST-201) | skeleton: s1_verdict.rs, fixture and instrumented_b0 helper written; red",
+      "pr": 1
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "real law.check diagnostic on v2 draft, 12:55-69 (needs ST-201, T-3b, T-11) | skeleton: s1_v1_check_covers_exactly_link_grace_ends written; red",
+      "pr": 1
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "lang.md, scenario S1 wording and step 2 B0'->, AC5/AC7 amendments (stops)",
+      "pr": 1
+    },
+    "T-17": {
+      "status": "todo",
+      "note": "review, local checks, PR body; merge after ST-201",
+      "pr": 1
+    },
+    "T-18": {
+      "status": "todo",
+      "note": "\\rigor drift both directions, blocking (pilot amendment): spec_drift on every rule when the rigor differs",
+      "pr": 1
+    }
+  },
+  "ddd_zone": "full"
+}

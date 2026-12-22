@@ -3,7 +3,7 @@ use crate::{
     ast::Law,
     canon::rule_hash,
     check::Severity,
-    diag::Diagnostic,
+    diag::{Diagnostic, Source},
     spec::Spec,
     symbols::{Report, Symbols},
 };
@@ -56,10 +56,8 @@ pub fn check(input: &Input) -> Vec<Report> {
             severity: sev,
             file: file.to_string(),
             diag: Diagnostic {
-                code,
-                line,
-                col: 1,
-                message,
+                severity: sev,
+                ..Diagnostic::at(Source::Trace, code, line, 1, message).in_file(file)
             },
         });
     };
