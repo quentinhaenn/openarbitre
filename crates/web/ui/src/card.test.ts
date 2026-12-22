@@ -79,6 +79,12 @@ test('a stale card can only be sent back and says why', () => {
   assert.equal(c.status, 'Source changed (merged): re-check')
 })
 
+test('ST-37 a request whose work item or project changed says so, not that its source moved', () => {
+  const c = toCard(show({ state: 'stale', stale_reason: 'origin_changed', stale_instruction: 'deposit it again' }))!
+  assert.equal(c.status, 'Its work item or project changed: deposit it again')
+  assert.equal(sentence('gesture_revision_stale', 'why'), 'Refused: the working copy, the work item or the project of this request changed. why')
+})
+
 test('data that is not a gesture card is refused, not guessed', () => {
   assert.equal(toCard({ id: 'x' }), null)
   assert.equal(toCard(show({ form: 'chat' })), null)
