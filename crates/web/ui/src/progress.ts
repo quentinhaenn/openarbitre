@@ -60,15 +60,16 @@ export function repoGroups(repos: string[]): string[][] {
 /** The first 20 absolute repositories, for the actions asked once. */
 export const absolute = (repos: string[]): string[] => repoGroups(repos)[0]
 
-/** The answers to the groups as one list, a failed group left out; `null` when none answered. Each carries the whole store, kept once. */
+/** The answers to the groups as one list, a failed group left out (`storiesNotRead` names it); `null` when none answered. Each carries the whole store, kept once. */
 export function joinStories(answers: Result[] | null): Story[] | null {
   const data = (answers ?? []).flatMap((a) => (a.ok ? [a.data] : []))
   if (!data.length) return null
   return data.flatMap((d, i) => toStories(d).filter((s) => i === 0 || s.source !== 'store')).sort((a, b) => (a.story.toLowerCase() < b.story.toLowerCase() ? -1 : a.story.toLowerCase() > b.story.toLowerCase() ? 1 : 0))
 }
 
-/** The same list for a screen that shows every story: `null` while a group is missing, a hole is never silent (ST-233). */
-export const allStories = (answers: Result[] | null): Story[] | null => (answers?.every((a) => a.ok) ? joinStories(answers) : null)
+/** The repositories whose stories were refused, with the reason: a hole is never silent (ST-233). */
+export const storiesNotRead = (repos: string[], answers: Result[] | null): string[] =>
+  repoGroups(repos).flatMap((g, i) => { const a = answers?.[i]; return a && !a.ok ? [`${g.join(', ') || 'the store'}: ${a.message || a.id}`] : [] })
 
 /** A project's stories: those whose repository is one of its own, whatever their source. */
 export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => repos.includes(s.repo))

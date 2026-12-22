@@ -362,6 +362,8 @@ fn a_copy_only_dated_again_does_not_hide_the_one_that_was_edited_st233() {
         .run(DOCUMENTS, &[("story", "ST-197")], &[("repo", &[&*main])])
         .unwrap();
     assert_eq!(txt(&d, "source"), wt("st-197-replan"));
+    // the three say the same progress: the list shows the checkout, not the copy dated last
+    assert_eq!(txt(&d, "progress_source"), main);
 }
 
 #[test]

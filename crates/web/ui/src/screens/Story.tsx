@@ -2,7 +2,7 @@
 import { AlertTriangle, ArrowLeft, Ban, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, Lock, Pause, SkipForward, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { clearIf } from '../card.ts'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, groups, kindWord, NOTE_MAX, NOTHING_SENT, allStories, notDone, noteTarget, openTasks, openTasksLine, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, twoCopiesLine, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, groups, kindWord, NOTE_MAX, NOTHING_SENT, joinStories, storiesNotRead, notDone, noteTarget, openTasks, openTasksLine, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, twoCopiesLine, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -18,8 +18,15 @@ export function useStories(repos: string[]): Story[] | null {
   const { can } = useStore()
   const r = useReads(ACTION, repoGroups(repos).map((repo) => ({ repo })))
   const c = useRead(CHANTIER_LIST, {}, can([CHANTIER_LIST]).real)
-  const stories = allStories(r)
+  const stories = joinStories(r)
   return can([ACTION]).real && stories ? withAlerts(stories, c?.ok ? c.data : {}) : null
+}
+
+/** Above a list of stories: the repositories that could not be read; "Loading" while `waiting` and nothing was refused. */
+export function StoriesNotRead({ repos, waiting = false }: { repos: string[]; waiting?: boolean }) {
+  const lines = storiesNotRead(repos, useReads(ACTION, repoGroups(repos).map((repo) => ({ repo }))))
+  if (!lines.length) return waiting ? <Loading /> : null
+  return <p role="status" className="px-4 py-2 text-sm break-words text-attention">Not read: {lines.join('; ')}. Stories may be missing here.</p>
 }
 
 const CELL: Record<CellState, string> = {
@@ -368,11 +375,13 @@ function PlanReview({ s }: { s: Story }) {
 export function StoryPage({ id }: { id: string }) {
   const pr = useProjects()
   const { can, catalogue } = useStore()
-  const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
+  const repos = (pr.data?.projects ?? []).flatMap((p) => p.repos)
+  const stories = useStories(repos)
   const one = stories?.find((s) => s.story.toLowerCase() === id.toLowerCase())
-  if (!catalogue || !stories) return <Loading />
+  if (!catalogue) return <Loading />
+  if (!stories && can([ACTION]).real) return <StoriesNotRead repos={repos} waiting />
   if (!can([ACTION]).real) return <Unoffered what="This story cannot be read" action={ACTION} />
-  return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-sm text-action hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
+  return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-sm text-action hover:underline">All stories</a><StoriesNotRead repos={repos} /><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
 }
 
 export const openStory = (story: string) => go({ page: 'roadmap', g: story })

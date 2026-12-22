@@ -107,6 +107,6 @@ The third pass looked at the pilot's two conditions on the documents. Condition 
 |---|---|
 | D-1, major: with one story name in two repositories, the page showed the progress of one and offered a verdict on the other, unannounced | The page asks for the documents, the verdicts and the decision in the repository whose progress it shows (`render/needs.mjs`). |
 | D-2: a copy dated again by a merge could hide the edited one from the documents | Set aside when its state and documents are the checkout's. |
-| D-3: a failed group of repositories vanished without a word | A screen that shows every story keeps "Loading" until every group has answered. |
+| D-3: a failed group of repositories vanished without a word | First answer: keep "Loading" until every group has answered. Replaced after the orchestrator's review: the groups that answered are shown, and a line names the repositories not read, with the reason (`storiesNotRead`), on Needs you, Work, Roadmap, the project page and the story page. |
 
 Known limit, left as is: a worktree edited after the page was read is not announced; the verdict stays bound to the digest and the source that were read.

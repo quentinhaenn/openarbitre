@@ -11,7 +11,7 @@ import { Badge, Card, cx, Empty, Loading, PageHead, Unoffered } from '../ui.tsx'
 import { EpicsView, useEpics } from './Epics.tsx'
 import { Milestones } from './Milestones.tsx'
 import { RoadmapGantt } from './RoadmapGantt.tsx'
-import { OpenTasks, StoryPage, SummaryBar, useStories } from './Story.tsx'
+import { OpenTasks, StoriesNotRead, StoryPage, SummaryBar, useStories } from './Story.tsx'
 
 const SESSIONS = 'agents.session.list'
 const SEG = { done: 'bg-success', current: 'bg-action', todo: 'bg-track' }
@@ -23,19 +23,21 @@ function WhatsLeft() {
   const { can } = useStore()
   const [scope] = useScope()
   const projects = pr.data?.projects ?? []
-  const stories = useStories(projects.flatMap((p) => p.repos))
+  const repos = projects.flatMap((p) => p.repos)
+  const stories = useStories(repos)
   const sr = useRead(SESSIONS, {}, can([SESSIONS]).real)
   const rows = sr?.ok ? list(sr.data, 'sessions') : []
   if (!can([ACTION]).real) return <Unoffered what="Stories cannot be read" action={ACTION} />
-  if (!stories) return <Loading />
+  if (!stories) return <StoriesNotRead repos={repos} waiting />
   const mine = stories.filter((s) => {
     const p = projects.find((x) => x.name === projectOf(s.repo, projects))
     return inScope(scope, p ? { env: p.environment, project: p.name } : {})
   })
   const shown = [...mine.filter(notDone), ...mine.filter((s) => !notDone(s))]
-  if (!shown.length) return <Empty title="No story in this scope" />
+  if (!shown.length) return <><StoriesNotRead repos={repos} /><Empty title="No story in this scope" /></>
   return (
     <section aria-label="What's left" className="space-y-2.5">
+      <StoriesNotRead repos={repos} />
       <SummaryBar stories={mine} card />
       {shown.map((s) => {
         const bar = phaseBar(s)
