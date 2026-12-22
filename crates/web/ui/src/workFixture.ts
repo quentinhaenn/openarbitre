@@ -27,7 +27,7 @@ export function workFixture(now: number): { sessions: Session[]; stories: Story[
   return {
     results: [
       result('share-links', 'The share links that expire', { chantier: 'fx-6', result: 'Links now stop working after one day.', where: 'review:fixture/app#613', decision: 'Keep the one-day grace period, or drop it?', readyAt: now - 12 * m, readyBy: 'session:fx-test' }),
-      result('narration-bench', 'The local narration bench', { askedBy: 'local', result: 'Cold start: 12 s.\nWarm: 1.4 s per page.\nThe small model is enough.', where: 'file:/fixture/bench/narration-results.md', readyAt: now - 65 * m, readyBy: 'local' }),
+      result('narration-bench', 'The local narration bench', { askedBy: 'pilot', result: 'Cold start: 12 s.\nWarm: 1.4 s per page.\nThe small model is enough.', where: 'file:/fixture/bench/narration-results.md', readyAt: now - 65 * m, readyBy: 'session:fx-test' }),
       result('import-notes', 'How long the import of the old notes takes', { state: 'awaited', rev: 0, askedBy: 'session:fx-orch' }),
     ],
     views: [view('fx-2', 'waiting_pilot', 'pilot', 5, { phase: 'specs' }), view('fx-3', 'session_lost', 'pilot', 47), view('fx-4', 'waiting_external', 'event', 110), view('fx-6', 'waiting_pilot', 'pilot', 12, { phase: 'sheet' }), view('fx-8', 'waiting_pilot', 'pilot', 30, { phase: 'review', pr: 613 })],

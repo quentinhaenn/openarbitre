@@ -216,9 +216,11 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & .lbl .reg { margin-left: 10px; font-weight: 400 }
   & .ba { display: grid; grid-template-columns: 1fr 1fr; gap: 32px }
   & .ba > div { padding-top: 10px; border-top: 1px solid var(--rule) }
-  & .ba > div + div { border-top-color: var(--brass) }
+  & .ba > .after { border-top-color: var(--brass) }
+  & .ba > div:only-child { grid-column: 1 / -1 }
   & .side .t { margin: 6px 0 0; font: var(--text-lg)/1.45 var(--read); color: var(--text) }
-  & .side:first-child .t { color: var(--text-secondary) }
+  & .side.before .t { color: var(--text-secondary) }
+  & .missing { margin-top: 10px }
   & .argue { display: grid; gap: 16px; margin: 26px 0 0 }
   & .arg { display: grid; grid-template-columns: 148px minmax(0, 66ch); gap: 4px 20px }
   & .arg dt { display: flex; flex-direction: column; gap: 3px; padding-top: 3px }
@@ -266,9 +268,9 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   /* The verdict sits in its own well: a decision is never confused with its evidence */
   & .verdict { margin-top: 26px; padding: 16px 20px 12px; border-radius: 3px; background: color-mix(in srgb, var(--text) 4.5%, transparent) }
   & .verdict h3 { margin: 0 0 8px; color: var(--text) }
-  & .gate { margin: 0 0 6px; font: var(--text-sm)/1.45 var(--ui); color: var(--attention) } & .gate.ok { color: var(--text-secondary) }
+  & .gate { margin: 0; font: var(--text-sm)/1.45 var(--ui); color: var(--attention) } & .gate.ok { color: var(--text-secondary) }
   & .verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 22px }
-  & .verdict > :is(h3, .gate, .hintl) { grid-column: 1 / -1 }
+  & .verdict > :is(h3, .hintl) { grid-column: 1 / -1 }
   & .vcons { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; border-top: 1px solid var(--rule) }
   & .vcons .btn { justify-content: center; width: 100% }
   & .vcons .t-meta { font-size: var(--text-xs); line-height: 1.45 }
@@ -289,8 +291,10 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & .btn:hover { background: var(--hover) }
   & .btn.primary { background: var(--action); border-color: var(--action); color: var(--on-action) }
   & .btn.primary:hover { background: var(--action-hover) }
-  & .btn:disabled { opacity: .45; cursor: not-allowed }
   & .btn.quiet { border-color: transparent; color: var(--action) }
+  /* off: an outline and readable words, never the fill of the main button (ST-235 R-9) */
+  & .btn:disabled, & .btn.primary:disabled, & .btn.primary:disabled:hover { background: transparent; border: 1px dashed color-mix(in srgb, var(--text) 45%, transparent); color: color-mix(in srgb, var(--text) 35%, var(--text-secondary)); box-shadow: none; cursor: not-allowed }
+  & .btn.quiet:disabled { border-color: transparent }
   & .btn.backb { display: none }
   & .guars .insb { flex: none; white-space: nowrap }
   & .btn kbd { padding: 0 5px; border: 1px solid var(--border-strong); border-radius: 3px; font: var(--text-xs)/16px var(--mono); color: var(--text-secondary) }
@@ -348,6 +352,7 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & .progress .pips { margin: 0 }
   & .next { display: flex; align-items: center; gap: 9px; max-width: 320px; min-width: 0; height: 34px; margin-left: auto; padding: 0 7px 0 15px; border: 1px solid color-mix(in srgb, var(--action) 60%, transparent); border-radius: 17px; background: linear-gradient(180deg, color-mix(in srgb, var(--action) 22%, transparent), color-mix(in srgb, var(--action) 8%, transparent)); color: var(--text); font: 500 var(--text-sm) var(--ui); box-shadow: inset 0 1px 0 rgb(255 255 255 / .08) }
   & .next:hover { border-color: var(--action); background: linear-gradient(180deg, color-mix(in srgb, var(--action) 34%, transparent), color-mix(in srgb, var(--action) 14%, transparent)) }
+  & span.next { flex: none; max-width: none; white-space: nowrap }
   & .next .nl { flex: none }
   & .next .nc { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; color: var(--text-secondary) }
   & .next kbd { flex: none; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border: 1px solid color-mix(in srgb, var(--text) 35%, transparent); border-bottom-width: 2px; border-radius: 4px; font: 500 var(--text-xs)/1 var(--ui); color: var(--text) }
@@ -373,6 +378,11 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & .ib { flex: 1; overflow: auto; padding: 18px clamp(16px, 3.4cqw, 40px) 32px; overscroll-behavior: contain }
   & .roleh { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font: 500 var(--text-sm) var(--ui); color: var(--text-secondary) }
   & .roleh.contradicts { color: var(--error) }
+  & .idec { margin: 0 0 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); font: var(--text-base)/1.45 var(--read); color: var(--text); overflow-wrap: anywhere }
+  & .stitle { margin: 0 0 10px; font-size: var(--text-sm); font-weight: 500; color: var(--text); overflow-wrap: anywhere }
+  & .unreadable { display: grid; justify-items: start; gap: 6px; padding: 10px 12px; border-left: 2px solid var(--attention); font: var(--text-sm)/1.45 var(--ui) }
+  & .unreadable p { display: flex; gap: 6px; align-items: center; margin: 0; overflow-wrap: anywhere }
+  & .nosource { display: none }
   & .iclaim { margin: 0 0 8px; font: var(--text-xl)/1.35 var(--read); color: var(--text); text-wrap: pretty }
   & .imeta { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 0 0 14px; font: var(--text-xs)/1.5 var(--ui); color: var(--text-secondary) }
   & .imeta > span:not(:last-child)::after { content: '·'; padding: 0 8px; opacity: .55 }
@@ -410,9 +420,16 @@ main:has([data-g3]) { display: flex; flex-direction: column; overflow: hidden; p
 main:has([data-g3]) > .mx-auto { flex: 1 1 0; min-height: 0; max-width: none; padding: 0; width: 100% }
 main:has([data-g3]) > nav[aria-label=Work] { display: none }
 @media (min-width: 901px) {
-  [data-g3][data-ins=true] { grid-template-columns: minmax(0, 1fr) 46% }
-  [data-g3][data-ins=true] .lp { display: none }
   [data-g3] .plh, [data-g3] .plist { display: none }
+}
+/* The source has its own column from 1280 px, and opens over the page below (ST-235 R-1) */
+@media (min-width: 1280px) {
+  [data-g3] .idec { display: none } /* the decision is beside the source */
+  [data-g3][data-col=true] { grid-template-columns: var(--rail) minmax(0, 1fr) 40%; grid-template-rows: minmax(0, 1fr) }
+  [data-g3] .nosource { display: grid; place-items: center; padding: 24px; text-align: center; background: var(--iron); border-left: 1px solid color-mix(in srgb, var(--brass) 45%, transparent); font: var(--text-sm)/1.45 var(--ui); color: var(--text-secondary) }
+}
+@media (min-width: 901px) and (max-width: 1279px) {
+  [data-g3] .ins { position: absolute; z-index: 40; top: 0; bottom: 0; right: 0; width: min(600px, calc(100% - var(--rail))); box-shadow: -18px 0 36px -12px rgb(0 0 0 / .65) }
 }
 @media (max-width: 900px) {
   main:has([data-g3]) { overflow-y: auto }
@@ -577,7 +594,7 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
   [data-g3] .next { transition: border-color .14s, background-color .14s }
 }
 
-html[data-theme=g3] [data-g3][data-ins=true] .folio { --halo-x: 27vw }
+@media (min-width: 1280px) { html[data-theme=g3] [data-g3][data-col=true] .folio { --halo-x: calc(var(--rail) / 2 + 30vw) } }
 @media (max-width: 900px) { html[data-theme=g3] [data-g3] .folio { --ruling: linear-gradient(transparent, transparent); --halo-x: 50vw } }
 html[data-orn="0"] [data-g3] .folio { --ruling: linear-gradient(transparent, transparent) }
 
@@ -600,21 +617,21 @@ html[data-theme=g3] [data-g3] .leaf .reg { color: color-mix(in srgb, var(--text)
 
 /* the footer keeps one line: the next source is cut first, its full name is in the text */
 @container (max-width: 1240px) {
-  [data-g3] .dock .next { max-width: 220px }
+  [data-g3] .dock button.next { max-width: 220px }
 }
 /* reader open: the count stays in words */
 @container (max-width: 900px) {
   [data-g3] .dock .progress .pips { display: none } /* the running head and the rows carry the marks; the count stays in words */
-  [data-g3] .dock .next { max-width: 170px }
+  [data-g3] .dock button.next { max-width: 170px }
 }
 @container (max-width: 720px) {
-  [data-g3] .dock .next { max-width: 130px }
+  [data-g3] .dock button.next { max-width: 130px }
 }
 @container (max-width: 640px) {
   [data-g3] .dock .vbar { display: none } /* the running head and the rows show the progress of the decision read */
   [data-g3] .mline .runhead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
   [data-g3] .vbar { gap: 2px 16px }
-  [data-g3] .dock .next { max-width: 200px }
+  [data-g3] .dock button.next { max-width: 200px }
 }
 
 /* ============ Laws (ST-205) ============ */

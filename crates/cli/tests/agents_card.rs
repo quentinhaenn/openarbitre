@@ -7,7 +7,7 @@ use anvil_agents::card::{CARDS, RoleCard, card_of, digest};
 use serde_json::{Value as Json, json};
 use support::agents::{field_of, plant_card};
 use support::memory::*;
-use support::surfaces::gui::{Server, page};
+use support::surfaces::gui::{Server, send};
 use support::surfaces::{Env, mcp::Client};
 use support::*;
 
@@ -269,11 +269,34 @@ fn no_entrance_lets_an_unproven_caller_write_a_result() {
         vars: vec![],
     };
     let server = Server::start(&env, &[]);
-    for (verb, input) in calls {
-        // the headers of the page, which any program can send; no presence window
-        let path = format!("/api/agents.result.{verb}");
-        let r = page(server.port, "POST", &path, &input.to_string());
-        assert_eq!(failure(&r.json()).2, "identity_mismatch", "http {verb}");
+    // no presence window is open: every header below is one any program can send
+    let origin = format!("http://localhost:{}", server.port);
+    let host = format!("localhost:{}", server.port);
+    let bare = vec![("Host", host.as_str())];
+    let own = [bare.clone(), vec![("Origin", &origin)]].concat();
+    let page = [own.clone(), vec![("Sec-Fetch-Site", "same-origin")]].concat();
+    let secret = [page.clone(), vec![("X-Anvil-Presence", "made-up")]].concat();
+    let ways = [
+        ("/api/", &bare, 403, ""),
+        ("/api/", &own, 200, "principal_forbidden"),
+        ("/api/", &page, 200, "identity_mismatch"),
+        ("/api/", &secret, 200, "identity_mismatch"),
+        ("/api/pilot/", &page, 200, "not_pilot_action"),
+        ("/api/pilot/", &secret, 200, "not_pilot_action"),
+    ];
+    for (route, headers, status, want) in ways {
+        for (verb, input) in calls {
+            let path = format!("{route}agents.result.{verb}");
+            let body = match route {
+                "/api/" => input.to_string(),
+                _ => json!({ "input": input }).to_string(),
+            };
+            let r = send(server.port, "POST", &path, headers, &body);
+            assert_eq!(r.status, status, "{path} {headers:?}");
+            if status == 200 {
+                assert_eq!(failure(&r.json()).2, want, "{path} {headers:?}");
+            }
+        }
     }
     let left = f.c.ok(&["agents", "result", "list"]);
     assert_eq!(left["results"], json!([]));

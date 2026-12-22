@@ -3,18 +3,22 @@ export type Target = { fx: string; dec: string; key: string }
 type Ev = { key: string }
 
 export function createProofs() {
-  const seen = new Map<string, boolean>() // proofs whose read is over: true when their text was shown, false when it could not be read
+  const shown = new Set<string>() // proofs whose text was shown
+  const failed = new Map<string, string>() // proofs whose read failed, with its cause
   const subs = new Set<() => void>()
   let cur: Target | null = null
   let ver = 0
   const k = (fx: string, dec: string, key: string) => `${fx}|${dec}|${key}`
+  const id = (t: Target) => k(t.fx, t.dec, t.key)
   const bump = () => { ver++; subs.forEach((f) => f()) }
   return {
-    // a proof counts once its text was shown or could not be read, never while it is still read
-    count: (fx: string, dec: string, es: Ev[]) => es.filter((e) => seen.has(k(fx, dec, e.key))).length,
+    // a proof counts once its text was shown, never when its read failed (ST-235 R-2)
+    count: (fx: string, dec: string, es: Ev[]) => es.filter((e) => shown.has(k(fx, dec, e.key))).length,
     inspect(t: Target | null) { cur = t; bump() },
-    unread: (fx: string, dec: string, es: Ev[]) => es.filter((e) => seen.get(k(fx, dec, e.key)) === false).length,
-    mark(t: Target, read: boolean) { const id = k(t.fx, t.dec, t.key); if (seen.get(id) !== read) (seen.set(id, read), bump()) },
+    unread: (fx: string, dec: string, es: Ev[]) => es.filter((e) => failed.has(k(fx, dec, e.key))).length,
+    mark(t: Target) { if (!shown.has(id(t))) (shown.add(id(t)), failed.delete(id(t)), bump()) },
+    fail(t: Target, cause: string) { if (!shown.has(id(t)) && failed.get(id(t)) !== cause) (failed.set(id(t), cause), bump()) },
+    cause: (t: Target) => failed.get(id(t)) ?? null,
     target: () => cur,
     subscribe(f: () => void) { subs.add(f); return () => void subs.delete(f) },
     snapshot: () => ver,
