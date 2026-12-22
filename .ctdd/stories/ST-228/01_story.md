@@ -4,7 +4,7 @@ Light cycle, size S. ST-218 and ST-219 are merged into this story. Approach vali
 
 ## Need
 
-Tests and browser journeys create folders in the system temp folder and do not remove them. On 2026-12-22 it held 573,635 entries and 45 GB. The disk filled up and test results became unreliable in every session. A normal test must never need a person to recover its disk space.
+Tests and browser journeys create folders in the system temp folder and do not remove them. On 2026-12-22 it held 573,635 entries and 45 GB. One run of the `anvil` crate left about 1.1 GB (measured by stream A). The disk filled up and test results became unreliable in every session. A normal test must never need a person to recover its disk space.
 
 ## Approach
 
