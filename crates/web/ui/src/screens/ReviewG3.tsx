@@ -6,7 +6,7 @@ import { byPath, expand, hunks, pick, windowOf, type Excerpt, type Window } from
 import { FIXTURES, type Fixture } from '../fixtures/index.ts'
 import { hallmarkOf } from '../hallmark.ts'
 import { Rune } from '../marks.tsx'
-import { buildModel, visible, type DecView, type EvView, type Model, type StmtView, type UnxView } from '../renderDecision.ts'
+import { buildModel, spelled, visible, type DecView, type EvView, type Model, type StmtView, type UnxView } from '../renderDecision.ts'
 import { gate, proofs, step } from '../proofs.ts'
 import { morph, morphTo } from '../morph.ts'
 import { mechanicalWords, readWords, REGISTER_HINT, ROLE_HINT, unexplainedWords } from '../reportWords.ts'
@@ -111,7 +111,7 @@ function Code({ fx, ev, range, ctx = 2, onRead }: { fx: Fixture; ev: { side: str
     <div className="code" role="group" aria-label={`${visible(x.path)} lines ${x.range.start} to ${x.range.end}, ${x.side} side`}>
       <div className="head"><span>{visible(x.path)} · {x.side === 'old' ? 'before' : 'after'} · l.{x.range.start}–{x.range.end}</span><span>{fx.live ? `read through diff.excerpt at ${short(ref ?? '')}` : 'fixture text'}</span></div>
       <button className="more" disabled={!x.canUp} onClick={() => setX(expand(x, w, 'up'))}>↑ 5 more lines</button>
-      {x.rows.map((r) => <div key={r.n} className={`ln ${r.kind}${r.hit ? ' hit' : ''}`} style={r.hit ? { '--i': r.n - x.range.start } as CSSProperties : undefined}><span className="n">{r.n}</span><span className="sg">{SIGN[r.kind]}</span><span className="tx">{r.text}</span></div>)}
+      {x.rows.map((r) => <div key={r.n} className={`ln ${r.kind}${r.hit ? ' hit' : ''}`} style={r.hit ? { '--i': r.n - x.range.start } as CSSProperties : undefined}><span className="n">{r.n}</span><span className="sg">{SIGN[r.kind]}</span><span className="tx">{spelled(r.text)}</span></div>)}
       <button className="more" disabled={!x.canDown} onClick={() => setX(expand(x, w, 'down'))}>↓ 5 more lines</button>
     </div>
   )
@@ -344,7 +344,7 @@ function FullDiff({ fx }: { fx: Fixture }) {
   const wins = fx.live ? (diff && diff !== 'loading' ? diff.wins : []) : fx.windows
   const files = byPath(wins)
   const line = (n: number, text: string, kind: keyof typeof SIGN) => (
-    <div key={kind + n} className={`ln ${kind}`}><span className="n">{n}</span><span className="sg">{SIGN[kind]}</span><span className="tx">{text}</span></div>
+    <div key={kind + n} className={`ln ${kind}`}><span className="n">{n}</span><span className="sg">{SIGN[kind]}</span><span className="tx">{spelled(text)}</span></div>
   )
   return (
     <details className="fold file-diff" onToggle={(e) => { setOpen(e.currentTarget.open); if (fx.live && e.currentTarget.open && !diff) void loadDiff() }}>
@@ -425,6 +425,10 @@ function Leaf({ fx, m, cur, judge }: { fx: Fixture; m: Model; cur: string | null
           <div className="owed" role="group" aria-label="Refusals, independent of the current report">
             {m.withdrawn.filter((w) => w.owed).map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: '15px/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at ? new Date(w.owed.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : ''} · {w.owed?.reason.replaceAll('_', ' ')}. The decision is withdrawn from the report (last state: {w.lastState.replaceAll('_', ' ')}, {w.reason.replaceAll('_', ' ')}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">{fx.live ? 'Acknowledge: not available yet.' : 'Acknowledge: not served by the fixture.'}</span></p></div>)}
           </div>
+        )}
+        {m.withdrawn.some((w) => !w.owed) && (
+          <><h2 className="dh"><span className="runhead">Withdrawn decisions</span></h2>
+            <ul>{m.withdrawn.filter((w) => !w.owed).map((w) => <li key={w.id}><span className="mono">{w.id}</span> · {w.reason.replaceAll('_', ' ')}</li>)}</ul></>
         )}
         {(m.declared.length > 0 || m.bodyUnread) && m.decisions !== null && (
           <><h2 className="dh"><span className="runhead">Declared intent</span><span className="dt">Quoted from the author&apos;s documents and commits, not checked against the code</span></h2>
@@ -528,7 +532,7 @@ function Folio({ fx, listed, github }: { fx: Fixture; listed: Listed; github: Gi
         <p className="crumb"><span>{m.repo}</span><span className="fixture-note">{fx.live ? 'Live' : 'Fixture · read only'}</span></p>
         <h1>Pull request <span>#{m.pr}</span></h1>
         {fx.live && <p className="t-meta">{fx.label}</p>}
-        {fx.live && <p className="t-fine">Built by diff.report from the local clone: base {short(m.base)} ({fx.report.base.requested_ref ?? 'default branch'}), head {short(m.head)}. Reading stores the derived comparison. A verdict is recorded in the decision summary the merge gate reads.</p>}
+        {fx.live && <p className="t-fine">Built by diff.report from the local clone: base {short(m.base)} ({fx.report.base.requested_ref ?? 'default branch'}), head {short(m.head)}. Reading stores the derived comparison and, for the pull request’s current head, the report. A verdict is recorded in the decision summary the merge gate reads.</p>}
         <p className="stline"><span>{m.profile} profile</span><span>{m.statusWords}</span><span><span className="mono">{short(m.base)}</span> → <span className="mono">{short(m.head)}</span></span>{m.accounting && <span>{m.accounting.lines.cited} of {m.accounting.lines.total} lines cited</span>}</p>
         <Ledger rows={rows} live={!!fx.live} />
         {github && <p className="t-fine">Checks and blockers come from the GitHub list, {github.label}. <button type="button" className="btn quiet" disabled={github.refreshing} onClick={github.refresh}>{github.refreshing ? 'Refreshing…' : 'Refresh'}</button>{github.error && <span role="alert"> {github.error}</span>}</p>}

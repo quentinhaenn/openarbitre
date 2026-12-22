@@ -129,10 +129,10 @@
    "at": "2026-12-22T03:00:59+01:00"
   },
   "T-13": {
-   "status": "in_progress",
-   "note": "action, policy and purge: red tests written",
+   "status": "done",
+   "note": "action, policy, purge; reviewed, fixes in; contract rows X-1 to X-8 to sign",
    "pr": 4,
-   "at": "2026-12-22T03:19:50+01:00",
+   "at": "2026-12-22T04:20:20+01:00",
    "started": "2026-12-22T03:19:50+01:00"
   },
   "T-14": {
@@ -150,10 +150,10 @@
    "at": "2026-12-22T03:00:59+01:00"
   },
   "T-16": {
-   "status": "in_progress",
-   "note": "stored and current report: red tests written, pure part being coded",
+   "status": "done",
+   "note": "stored and current report; reviewed, fixes in",
    "pr": 4,
-   "at": "2026-12-22T03:19:50+01:00",
+   "at": "2026-12-22T04:20:20+01:00",
    "started": "2026-12-22T03:19:50+01:00"
   },
   "T-17": {

@@ -281,7 +281,7 @@ pub(super) fn report_descriptor() -> ActionDescriptor {
         mutating: true,
         ..action(
             "diff.report",
-            "Builds the deterministic report of a pull request head against its base from the local clone, storing the comparison; never fetches.",
+            "Builds the deterministic report of a pull request head against its base from the local clone, storing the comparison and, for the current head of the pull request, the report; never fetches.",
             vec![
                 prop("pr", "Pull request <owner>/<repo>#<n>.", true, string(None)),
                 prop("head", "Head commit, 40 lowercase hex.", true, string(None)),
@@ -341,6 +341,9 @@ pub(super) async fn report<S: Store>(
             "base is 40 lowercase hex and comes with base_ref, a ref name of at most 200 bytes",
         ));
     }
+    // `current` as it was before the analysis (S6).
+    let pr_key = format!("{owner}/{repo_name}#{n}").to_ascii_lowercase();
+    let seen = diff_current::current(view, &pr_key).await?;
     let root = clone_of(view, owner, repo_name).await?;
     comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
     if !checkout::has_commit(&root, head) {
@@ -385,7 +388,7 @@ pub(super) async fn report<S: Store>(
         Outcome::Unavailable { reason } => {
             let r = account::unavailable(&pr, &versions, (&oid, head), reason);
             match data {
-                Some(data) => diff_current::unavailable(view, &data, r).await,
+                Some(data) => diff_current::unavailable(view, &data, r, seen.as_ref()).await,
                 None => Ok(object([("report", r.to_value())])),
             }
         }
@@ -395,7 +398,7 @@ pub(super) async fn report<S: Store>(
             }
             let a = Analysis::new(root, c, pr);
             if let Some(data) = data {
-                return diff_current::built(view, &data, &a).await;
+                return diff_current::built(view, &data, &a, seen.as_ref()).await;
             }
             let r = compose::report(&a.inputs(), &a.pr, Carry::default(), None);
             Ok(object([

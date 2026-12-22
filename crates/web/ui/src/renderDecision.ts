@@ -56,13 +56,17 @@ const GKIND: Record<string, 'L' | 'T' | 'I' | 'P'> = { law: 'L', test: 'T', inva
 const IMPORTANCE = ['high', 'normal', 'low']
 
 /** Report free text as shown: invisible and reordering characters spelled out. Not for ids or paths used to read. */
-export const visible = (t: string): string => singular(t).replace(/[\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g, (c) => `[U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}]`)
+export const visible = (t: string): string => spelled(singular(t))
+/** The same on code lines, whose words are not touched. */
+export const spelled = (t: string): string => t.replace(/[\u00AD\u034F\u061C\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF\u{E0000}-\u{E007F}]/gu, (c) => `[U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`)
 const quals = (s: Support[]) => qualWords(s).map(visible)
 const flat = (t: string) => t.replace(/\s+/g, ' ').trim()
 
 const stmt = (s: Stmt, by?: string): StmtView => {
   const q = s.source?.quote
-  return { ...registerOf(s.basis), text: visible(s.text), by: by && visible(by), quals: quals(s.support ?? []), quote: q && flat(q) !== flat(s.text) ? { text: visible(q), from: visible(s.source!.id) } : undefined }
+  const same = !!q && flat(q) === flat(s.text)
+  const from = by ?? (same ? s.source!.id : undefined)
+  return { ...registerOf(s.basis), text: visible(s.text), by: from && visible(from), quals: quals(s.support ?? []), quote: q && !same ? { text: visible(q), from: visible(s.source!.id) } : undefined }
 }
 const ev = (e: Evid, i: number): EvView => ({ key: `${e.path}:${e.side}:${e.range.start}-${e.range.end}:${i}`, role: e.role, roleWord: roleWord(e.role), claim: visible(e.claim), path: e.path, side: e.side, range: e.range, revision: e.ref.revision, quals: quals(e.support), mark: evidenceMark(e.support), observed: e.support.some((s) => s.kind === 'observed') })
 const ROLE_ORDER: Record<string, number> = { contradicts: 0, supports: 1 }

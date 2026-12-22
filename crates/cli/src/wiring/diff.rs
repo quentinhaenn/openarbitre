@@ -678,4 +678,6 @@ mod store_tests;
 
 #[cfg(test)]
 #[path = "diff_interpret_tests.rs"]
+// The test shares `tests/support/fake_claude.rs` with the adapter tests.
+#[allow(clippy::duplicate_mod)]
 mod interpret_tests;

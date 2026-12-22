@@ -2,7 +2,7 @@
 //! What is sent, checked and recorded is decided in `anvil_diff::{compose, interpret}`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{DirBuilder, OpenOptions};
+use std::fs::{DirBuilder, OpenOptions, TryLockError};
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -20,13 +20,13 @@ use anvil_diff::compose::{self, Run};
 use anvil_diff::interpret::{
     self, Attempt, Built, Cost, Outcome, Policy, PrMeta, RequestError, RunInput, TIMEOUT_MS,
 };
-use anvil_diff::stored::Stored;
+use anvil_diff::stored::{self, Stored};
 use anvil_sources::forge::pr_locator;
 
 use super::diff_current::{self, REPORT_LOCK};
 use super::diff_read::Analysis;
 use super::{clone_of, present, refusal};
-use crate::modules::foundation::{action, object, prop, string, text};
+use crate::modules::foundation::{self, action, object, prop, string, text};
 use crate::modules::interpret_ai;
 use crate::store::{map_apply, map_store};
 
@@ -148,8 +148,13 @@ async fn target<S: Store>(
         return Err(not_current());
     }
     let stored = diff_current::read(view, &key, &id).await?;
-    let head = field(input, "forge").and_then(|f| text(f, "head"));
-    if head != Some(stored.report.head.as_str()) {
+    let forge = field(input, "forge");
+    let head = forge.and_then(|f| text(f, "head"));
+    let base_ref = forge.and_then(|f| text(f, "base_ref"));
+    let report = &stored.report;
+    if head != Some(report.head.as_str())
+        || base_ref != Some(stored::branch(&report.base.requested_ref))
+    {
         return Err(not_current());
     }
     Ok(Target { key, id, stored })
@@ -161,6 +166,7 @@ async fn not_paid_yet<S: Store>(view: &ModuleStore<'_, S>, t: &Target) -> Result
     let last = all
         .into_iter()
         .filter_map(|(_, st)| decode(&present(Some(st))?.text("body")?))
+        .filter(|r| matches!(r, Value::Object(_)))
         .filter(|r| {
             text(r, "base_key") == Some(t.stored.base_key.as_str())
                 && int(r, "pr") == Some(i64::from(t.stored.report.pr))
@@ -223,7 +229,7 @@ async fn prepare<S: Store>(view: &ModuleStore<'_, S>, t: &Target) -> Result<Prep
         requested_ref: report.base.requested_ref.clone(),
     };
     let analysis = Analysis::new(root, kept, pr);
-    let carry = diff_current::carry_of(view, &t.id, &t.stored, &analysis).await?;
+    let carry = diff_current::carry_of(&t.id, &t.stored, &analysis.comparison, &analysis)?;
     let skip: BTreeSet<String> = carry
         .kept
         .iter()
@@ -307,7 +313,7 @@ fn run_write(run: &str, body: &Value) -> (String, String, Change) {
     (RUN.into(), run.into(), change)
 }
 
-/// The request file, then the record `started`: both exist before the process does (I6).
+/// The record `started`, then the request file: both exist before the process does (I6).
 async fn start<S: Store>(
     view: &ModuleStore<'_, S>,
     data: &Path,
@@ -315,7 +321,6 @@ async fn start<S: Store>(
     base_key: &str,
     (run, started): (&str, i64),
 ) -> Result<(), ActionError> {
-    write_request(&request_file(data, run), &p.built.bytes).map_err(file_failed)?;
     let expires = started.saturating_add(interpret::RETENTION_MS);
     let record = object([
         ("schema", Value::Int(1)),
@@ -329,31 +334,26 @@ async fn start<S: Store>(
         ("outcome", s("started")),
         ("cost", s("unknown")),
     ]);
-    let written = view.apply(&[run_write(run, &record)]).await;
-    if written.is_err() {
-        // Without a record nothing would ever delete the file.
-        remove(&request_file(data, run))?;
+    view.apply(&[run_write(run, &record)])
+        .await
+        .map_err(map_apply)?;
+    if let Err(e) = write_request(&request_file(data, run), &p.built.bytes) {
+        discard(view, data, run).await?;
+        return Err(file_failed(e));
     }
-    written.map_err(map_apply).map(drop)
+    Ok(())
 }
 
-/// The error of a run that sent nothing, its record and file removed (I7).
+/// Removes the record and the file of a run that sent nothing (I7).
 async fn discard<S: Store>(
     view: &ModuleStore<'_, S>,
     data: &Path,
     run: &str,
-    failure: &str,
-) -> ActionError {
-    let gone = view
-        .apply(&[(RUN.into(), run.into(), Change::Delete)])
-        .await;
-    match gone
-        .map_err(map_apply)
-        .and_then(|_| remove(&request_file(data, run)))
-    {
-        Ok(()) => interpret::failure_error(failure, None),
-        Err(e) => e,
-    }
+) -> Result<(), ActionError> {
+    view.apply(&[(RUN.into(), run.into(), Change::Delete)])
+        .await
+        .map_err(map_apply)?;
+    remove(&request_file(data, run))
 }
 
 /// The failure of a result for which no process was started.
@@ -362,7 +362,7 @@ fn unsent(res: &Result<Value, AiError>) -> Option<&str> {
         Err(AiError::NotConfigured) => Some("ai_not_configured"),
         Ok(v) => field(v, "meta")
             .and_then(|m| text(m, "failure"))
-            .filter(|f| matches!(*f, "confinement_unsafe" | "request_too_large")),
+            .filter(|f| *f == "confinement_unsafe"),
         Err(_) => None,
     }
 }
@@ -377,9 +377,9 @@ fn attempts(meta: Option<&Value>, outcome: &Outcome, duration_ms: i64) -> Vec<At
         .iter()
         .filter_map(|a| {
             Some(Attempt {
-                n: int(a, "n")?,
                 outcome: text(a, "outcome")?.into(),
-                duration_ms: int(a, "duration_ms")?,
+                n: foundation::int(a, "n")?,
+                duration_ms: foundation::int(a, "duration_ms")?,
                 cost: field(a, "cost")
                     .and_then(|c| int(c, "microusd"))
                     .map_or(Cost::Unknown, Cost::Micro),
@@ -433,7 +433,7 @@ fn final_record(p: &Prepared, a: &Answered, base_key: &str) -> BTreeMap<String, 
     record
 }
 
-/// Composes, stores and, if the interpreted report is still current, moves `current` (S7).
+/// Stores the outcome of a paid call; if that fails, its run record alone (known limit).
 async fn keep<S: Store>(
     view: &ModuleStore<'_, S>,
     data: &Path,
@@ -442,15 +442,34 @@ async fn keep<S: Store>(
     run: &str,
     a: &Answered,
 ) -> Result<Output, ActionError> {
-    let record = final_record(&p, a, &t.stored.base_key);
-    let cost = record.get("cost").cloned().unwrap_or_else(|| s("unknown"));
+    let record = Value::Object(final_record(&p, a, &t.stored.base_key));
+    let kept = store(view, data, t, p, (run, &record), &a.outcome).await;
+    if kept.is_err() {
+        // The first error is the one told.
+        let _ = view.apply(&[run_write(run, &record)]).await;
+    }
+    kept
+}
+
+/// Composes, stores and, if the interpreted report is still current, moves `current` (S7).
+async fn store<S: Store>(
+    view: &ModuleStore<'_, S>,
+    data: &Path,
+    t: &Target,
+    p: Prepared,
+    (run, record): (&str, &Value),
+    outcome: &Outcome,
+) -> Result<Output, ActionError> {
+    let cost = field(record, "cost")
+        .cloned()
+        .unwrap_or_else(|| s("unknown"));
     let _lock = diff_current::lock(data, REPORT_LOCK)?;
     let still = diff_current::current(view, &t.key)
         .await?
         .is_some_and(|n| n.report == t.id);
     let taken = diff_current::used_ids(view, &t.key).await?;
     let inputs = p.analysis.inputs();
-    let composed = match &a.outcome {
+    let composed = match outcome {
         Outcome::Ok(answer) => Ok(compose::compose(&inputs, answer, &p.built, &taken)),
         Outcome::Failed { offline: true, .. } => Err("offline"),
         Outcome::Failed { id, .. } => Err(id.as_str()),
@@ -469,7 +488,7 @@ async fn keep<S: Store>(
     let stored = Stored::new(&inputs, &p.analysis.pr, report, Some(t.id.clone()));
     let moved: &[&str] = if still { &["report", "decided"] } else { &[] };
     let mut all = diff_current::writes(&t.key, &stored, moved);
-    all.push(run_write(run, &Value::Object(record)));
+    all.push(run_write(run, record));
     view.apply(&all).await.map_err(map_apply)?;
     Ok(object([
         ("id", s(&stored.id())),
@@ -489,8 +508,12 @@ pub(super) async fn interpret<S: Store>(
         .ok_or_else(|| refusal("pr_input_invalid", "pr must be <owner>/<repo>#<n>"))?;
     let data = PathBuf::from(text(input, "data_dir").ok_or_else(not_current)?);
     let one = diff_current::lock_file(&data, "diff-interpret.lock")?;
-    one.try_lock()
-        .map_err(|_| refusal("interpret_running", "another interpretation is running"))?;
+    one.try_lock().map_err(|e| match e {
+        TryLockError::WouldBlock => {
+            refusal("interpret_running", "another interpretation is running")
+        }
+        TryLockError::Error(e) => diff_current::lock_failed(e),
+    })?;
     let view = &ctx.store;
     let t = target(view, input, key).await?;
     if !flag(input, "again") {
@@ -507,7 +530,8 @@ pub(super) async fn interpret<S: Store>(
     let began = Instant::now();
     let res = ai.complete(&p.built.request, TIMEOUT_MS).await;
     if let Some(failure) = unsent(&res) {
-        return Err(discard(view, &data, &run, failure).await);
+        discard(view, &data, &run).await?;
+        return Err(interpret::failure_error(failure, None));
     }
     let answered = Answered {
         outcome: interpret::outcome(&res, &p.built.request),

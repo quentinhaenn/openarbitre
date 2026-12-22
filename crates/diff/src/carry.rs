@@ -555,6 +555,28 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
     out
 }
 
+/// Gives `out` back what an earlier report of the same analysis held in `kept` (S5).
+pub fn restore(out: &mut Carry, earlier: Vec<Decision>) {
+    for d in earlier {
+        if let Some(n) = out.changed.iter().position(|x| x.id == d.id) {
+            out.changed.remove(n);
+            let about = format!("{}: ", d.id);
+            out.limits
+                .retain(|l| l.code != "reinterpretation_needed" || !l.text.starts_with(&about));
+        } else if let Some(n) = out.withdrawn.iter().position(|w| w.id == d.id)
+            && !out
+                .kept
+                .iter()
+                .any(|k| k.fragments.iter().any(|f| d.fragments.contains(f)))
+        {
+            out.withdrawn.remove(n);
+        } else {
+            continue;
+        }
+        out.kept.push(d);
+    }
+}
+
 /// A decision an analyzer stated, not a model (C7).
 fn is_fact(d: &Decision) -> bool {
     d.after

@@ -22,10 +22,16 @@ pub struct Stored {
     pub comparison: Option<Comparison>,
 }
 
+/// A base ref without the `origin/` of the clone (S3).
+pub fn branch(name: &str) -> &str {
+    name.strip_prefix("origin/").unwrap_or(name)
+}
+
 /// The key the report of `i` has without a run: same comparison, base ref and declared sources.
 pub fn base_key(i: &Inputs, p: &PrContext) -> String {
     let sources = revision::sources(&i.sources.items);
-    let context = account::context_revision_with(&p.requested_ref, "deterministic", sources, None);
+    let context =
+        account::context_revision_with(branch(&p.requested_ref), "deterministic", sources, None);
     account::report_key(&i.comparison.key, &context, &p.repo, p.pr)
 }
 
