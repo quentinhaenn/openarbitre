@@ -92,7 +92,7 @@ after_end(item):                        # under the launch lock, as end_run
 
 Callers, all existing:
 
-1. `close_merged` (after `prs.merge`): `Closed::Ended(name)` → `after_end(name)`, with the identity check below.
+1. `close_merged` (after `prs.merge`): `Closed::Ended(name)` → `after_end(name)`, with the identity check below. **Not before the merged revision is verified (pilot, 2026-12-22)**: today `close_merged` does not compare the merged commit with the submitted one, so nothing may release resources automatically on its word.
 2. `end_run` and `abandon` (pilot): already run the pass; they switch to `after_end` so both paths share one function.
 3. `agents.reconcile`: (a) the start run and pilot runs already read the forge (D-3); a live item with a merged review and a passing gate is ended by the system with the same code as `close_merged` (today only reported as `merged_outside`, Q-1); (b) every run calls `after_end` for each finished item that still has a known resource and whose retry is due. Ticks read the forge only through the copy verdict of those items, so an idle machine with nothing pending reads nothing.
 
@@ -170,7 +170,7 @@ The pilot's order holds: Review performance fixes, build integrity, the engaged 
 | This record and the event-waits amendment | Now (docs only). | None. |
 | ST-228/229 build ownership (claim, purge, regression test) | Running, independent. | None; this record only names its interface. |
 | Poll and reconcile instrumentation (durations, timestamps) | With the timeout diagnosis already asked for; not a story. | None. |
-| One story, full cycle (destructive action, Full zone): `after_end`, build and branch kinds, keep-ref, `TMPDIR`, reconcile ending merged items, `released` history | First after R6, before Polish; serves U2 ("close my terminals without losing the thread") and the P3 attention line. Size M to L. | ST-208 PR 2 (S-A1 merged: actors and replay of `end`), ST-216 merged (reconcile, backoff), ST-197 PR 3 (`close_merged`, merged) and S-A4 PR 1 (task state in the store, for the task and work item distinction), ST-228/229 for pool slots (in-copy builds do not wait). |
+| One story, full cycle (destructive action, Full zone): `after_end`, build and branch kinds, keep-ref, `TMPDIR`, reconcile ending merged items, `released` history. **Obligation carried by this story (pilot, 2026-12-22):** it verifies the merged revision (Q-1) before any automatic release relies on a close at merge, and replaces the test `a_merge_that_closes_a_work_item_releases_none_of_its_resources` | First after R6, before Polish; serves U2 ("close my terminals without losing the thread") and the P3 attention line. Size M to L. | ST-208 PR 2 (S-A1 merged: actors and replay of `end`), ST-216 merged (reconcile, backoff), ST-197 PR 3 (`close_merged`, merged) and S-A4 PR 1 (task state in the store, for the task and work item distinction), ST-228/229 for pool slots (in-copy builds do not wait). |
 | Event-driven session observation and adaptive polling; event-wait resume calls `after_end` | With the event waits story. | The instrumentation measurements; the story above. |
 
 Until then the pilot's `agents.chantier.end` gesture and the manual build-dir rule remain the release path.

@@ -859,7 +859,8 @@ pub(crate) async fn close_merged<S: Store>(
     }
 }
 
-/// The work items not ended whose last submitter is one of `held`, with their name and whether
+/// The work items not ended whose last submitter is one of `held`, each read in the project that
+/// session was started for, with their name and whether
 /// the merged review is proven to be theirs; then the name of one whose session is of another
 /// repository than the target and that does not name this review: a namesake, or the target was
 /// renamed. `Err` names a work item that does not load.
