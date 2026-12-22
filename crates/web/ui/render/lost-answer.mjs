@@ -595,7 +595,7 @@ const limitSteps = [
   }],
 ]
 
-/** On a page whose reads of the catalogue are shortened from the load. */
+/** On a page whose reads are shortened from the load, by their value: a read may still wait for its turn (RG-24). */
 const silentReadSteps = [
   ['a silent read shows the service as down (RG-23)', async () => {
     S = { ...fresh(), mute: true }
@@ -1027,7 +1027,7 @@ try {
   }
   await run(await open(INIT), STEPS)
   await run(await open(INIT, LIMITS), limitSteps)
-  await run(await open(INIT, LIMITS, short({ '/api/actions': 600 })), silentReadSteps)
+  await run(await open(INIT, LIMITS, 'window.__shortMs = { 120000: 600 }'), silentReadSteps)
   await run(await open(INIT, LIMITS, short({ '/api/changes': 600 })), quietSteps)
 } finally { await cleanup(started) }
 if (!ran) (failed++, console.log(`no step matches ${ONLY}`))

@@ -160,3 +160,45 @@ test('only the missing answer is unknown', () => {
   assert.equal(isUnknown({ ok: true, data: {} }), false)
   assert.equal(isUnknown(null), false)
 })
+
+test('RG-24 reads that never answer leave a connection for an action, and a waiting read has the same limit', async () => {
+  const [stub, timeout] = [globalThis.fetch, AbortSignal.timeout]
+  const left: { url: string; answer: () => void }[] = []
+  const limits: AbortController[] = []
+  AbortSignal.timeout = () => { const c = new AbortController(); limits.push(c); return c.signal }
+  globalThis.fetch = ((url: string, init: RequestInit) => new Promise((ok, no) => {
+    left.push({ url: url.split('?')[0], answer: () => ok(new Response('{"ok":true,"data":{}}')) })
+    init.signal?.addEventListener('abort', () => no(new Error('aborted')))
+  })) as typeof fetch
+  const turn = () => new Promise((r) => setTimeout(r, 0))
+  const urls = () => left.map((x) => x.url)
+  try {
+    const reads = [1, 2, 3, 4, 5, 6, 7].map((n) => read(`a.r${n}`))
+    await turn()
+    assert.deepEqual(urls(), ['/api/a.r1', '/api/a.r2', '/api/a.r3', '/api/a.r4'])
+    const write = post('a.write')
+    await turn()
+    assert.equal(urls().at(-1), '/api/a.write', 'an action does not wait for the reads')
+    left[4].answer()
+    assert.equal((await write).ok, true)
+    limits[4].abort() // the fifth read reaches its limit while it waits
+    await assert.rejects(reads[4], Unreachable)
+    left[0].answer()
+    limits[1].abort()
+    assert.equal((await reads[0]).ok, true)
+    await assert.rejects(reads[1], Unreachable)
+    await turn()
+    assert.deepEqual(urls().slice(5), ['/api/a.r6', '/api/a.r7'], 'an answer or a limit lets the next one go, in order')
+    left.forEach((x) => x.answer())
+    await Promise.all([reads[2], reads[3], reads[5], reads[6]])
+    const again = [1, 2, 3, 4, 5].map((n) => read(`b.r${n}`))
+    await turn()
+    assert.equal(left.length, 11, 'every place is free again')
+    left.forEach((x) => x.answer())
+    await turn()
+    left.forEach((x) => x.answer())
+    await Promise.all(again)
+  } finally {
+    ;[globalThis.fetch, AbortSignal.timeout] = [stub, timeout]
+  }
+})

@@ -94,15 +94,44 @@ export function callOf(url: string, init?: RequestInit): Call | null {
   return { action, input: objOf(new URLSearchParams(query).get('input')), route: 'read' }
 }
 
+/** Reads sent at once. Chrome opens six connections: an action and the wait for a change must always find one (RG-24). */
+const READS = 4
+let reading = 0
+const queue: (() => void)[] = []
+/** Waits for a place among the reads, within the read's own limit. */
+const place = (signal: AbortSignal) =>
+  reading < READS
+    ? void reading++
+    : new Promise<void>((go, no) => {
+        queue.push(go)
+        signal.addEventListener('abort', () => {
+          const i = queue.indexOf(go)
+          if (i >= 0) no(queue.splice(i, 1))
+        })
+      })
+/** Gives the place to the next read. */
+const leave = () => {
+  const next = queue.shift()
+  if (next) next()
+  else reading--
+}
+
 /** Sends a request, with the window's secret when one is held. */
 async function send(url: string, init: RequestInit = {}): Promise<Result> {
   const c = callOf(url, init)
   if (c) observer?.(c)
   const headers = { ...(init.headers as Record<string, string> | undefined), ...(secret ? { 'X-Anvil-Presence': secret } : {}) }
+  const signal = until(AbortSignal.timeout(waitOf(url)), init.signal)
+  // no-store: Chrome holds a read behind an identical one still in flight
+  const answer = async () => (await fetch(url, { cache: 'no-store', ...init, headers, signal })).text()
   let text: string
   try {
-    // no-store: Chrome holds a read behind an identical one still in flight
-    text = await (await fetch(url, { cache: 'no-store', ...init, headers, signal: until(AbortSignal.timeout(waitOf(url)), init.signal) })).text()
+    if (init.method) text = await answer()
+    else {
+      const turn = place(signal)
+      if (turn) await turn
+      text = await answer().finally(leave)
+    }
   } catch {
     throw new Unreachable()
   }
