@@ -296,7 +296,7 @@ impl<R: Repo> Agents<R> {
         }
     }
 
-    /// Steps 3 to 6 of RG-ST37-1.1; a stale copy writes its marker and clears the go.
+    /// Steps 3 to 6 of RG-ST37-1.1.
     async fn checks<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -304,6 +304,12 @@ impl<R: Repo> Agents<R> {
         who: &Ticket,
     ) -> Result<(), ActionError> {
         let who = self.may_ask(ctx, &g.l.ext, who).await;
+        // a go whose origin changed is dead whoever asks, a caller refused here included
+        if who.is_err()
+            && let CopyCheck::Read(gone) = self.origin_check(ctx, &g.l.ext).await
+        {
+            self.conforms(ctx, g, &Ok(gone)).await?;
+        }
         take_checks(&g.l.facts(), who).map_err(refused)?;
         self.merge_gate_in(&ctx.store, ctx.projects, &g.l.ext)
             .await?;
@@ -327,8 +333,18 @@ impl<R: Repo> Agents<R> {
                 ))
             })?;
         let state = self.go_state(ctx, &g.l.ext).await;
+        self.conforms(ctx, g, &state).await
+    }
+
+    /// Step 6: refuses a copy or an origin that changed, writes the marker and clears the go.
+    async fn conforms<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gest,
+        state: &Result<CopyState, Unreadable>,
+    ) -> Result<(), ActionError> {
         let now = ctx.clock.now() as i64;
-        if let Err(d) = copy_check(&g.l.ext.revision, &state, now) {
+        if let Err(d) = copy_check(&g.l.ext.revision, state, now) {
             if let Some(stale) = &d.stale {
                 let w = fields(
                     &g.id,

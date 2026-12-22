@@ -182,7 +182,8 @@ pub struct Caller<'a> {
 
 /// RG-ST37-1.2: the pilot, the depositing session, or a caller of the gesture's work item, by
 /// key; a gesture of no work item answers any caller that designates none, one whose work item
-/// is unresolved answers the pilot alone. Names are never compared. It only says who may ask: the go is `taker_rule`, `bound` and `Origin::holds`.
+/// is unresolved answers the pilot alone. Names are never compared. It only says who may ask:
+/// the go is `taker_rule`, `bound` and `Origin::holds`.
 pub fn allowed(c: &Caller, g_session: &str, g_item: &WorkItem) -> Result<(), Refusal> {
     let (cs, gs) = (strip_control(c.session), strip_control(g_session));
     let depositor = !cs.is_empty() && cs == gs;
