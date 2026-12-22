@@ -608,6 +608,9 @@ html[data-theme=g3] [data-g3] .leaf .reg { color: color-mix(in srgb, var(--text)
   [data-g3] .dock .progress .pips { display: none } /* the running head and the rows carry the marks; the count stays in words */
   [data-g3] .dock .next { max-width: 170px }
 }
+@container (max-width: 720px) {
+  [data-g3] .dock .next { max-width: 130px }
+}
 @container (max-width: 640px) {
   [data-g3] .dock .vbar { display: none } /* the running head and the rows show the progress of the decision read */
   [data-g3] .mline .runhead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
