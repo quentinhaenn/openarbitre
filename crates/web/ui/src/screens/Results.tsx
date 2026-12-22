@@ -1,23 +1,19 @@
 // "Ready for you": the results the pilot asked for, above what waits for him (ST-224 RG-224-9).
-import { PackageCheck } from 'lucide-react'
+import { Package } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { Result } from '../api.ts'
-import { lastOk } from '../counters.ts'
 import { pausedLine } from '../pilotWrites.ts'
 import { age } from '../motion.ts'
 import { NOTHING_SENT } from '../progress.ts'
-import { awaitedLine, byWords, CLOSE_RESULT, closedLine, closeResultInput, placeOf, RESULTS, toResults, unreadNote, type Awaited } from '../results.ts'
-import { useRead, useStore } from '../store.tsx'
+import { awaitedLine, byWords, CLOSE_RESULT, closedLine, closeResultInput, placeOf, RESULTS, toResults, unreadNote, type Awaited, type Served } from '../results.ts'
+import { useLastRead, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead } from '../ui.tsx'
 import { WRAP } from './VerbBar.tsx'
 
 /** The served results; `rows` is null until read, `note` says what the last read could not give, `real` when the server offers the list. */
-export function useResults(): { real: boolean; rows: Awaited[] | null; note: string } {
+export function useResults(): Served {
   const real = useStore().can([RESULTS]).real
   const r = useRead(RESULTS, {}, real)
-  const last = useRef<Result | null>(null)
-  last.current = lastOk(last.current, r)
-  const kept = last.current
+  const kept = useLastRead(RESULTS, {}, real)
   return { real, rows: real && kept?.ok ? toResults(kept.data) : null, note: real ? unreadNote(r, kept?.ok === true) : '' }
 }
 
@@ -69,7 +65,7 @@ function Ready({ r, fixture }: { r: Awaited; fixture: boolean }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-72">
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
-            <Badge className="bg-success/10 text-success ring-1 ring-success/40"><PackageCheck className="size-3.5" aria-hidden />Result ready</Badge>
+            <Badge><Package className="size-3.5" aria-hidden />Result ready</Badge>
             <span className="min-w-0 break-words">{r.project}{r.chantier && ` · ${r.chantier}`}</span>
           </p>
           <h3 className="mt-1.5 text-base font-medium break-words text-ink">{r.what}</h3>
@@ -92,8 +88,7 @@ function Ready({ r, fixture }: { r: Awaited; fixture: boolean }) {
 }
 
 /** Nothing when nothing is ready or awaited, but what was not read is said; `fixture` rows stand in for the served ones. */
-export function Results({ fixture }: { fixture?: Awaited[] }) {
-  const served = useResults()
+export function Results({ served, fixture }: { served: Served; fixture?: Awaited[] }) {
   const rows = fixture ?? served.rows ?? []
   const note = fixture ? '' : served.note
   if (rows.length === 0 && !note) return null

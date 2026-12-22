@@ -242,20 +242,14 @@ function ResultsBell() {
     known.current = next.known
     if (next.text) announce(next.text)
   }, [rows])
-  if (!real) {
-    return (
-      <Button v="ghost" size="icon" disabled aria-label="Results (not offered by the server)" title="Results: the server does not offer them">
-        <Bell className="size-4" />
-      </Button>
-    )
-  }
+  if (!real) return null
   const n = rows?.filter((r) => r.state === 'ready').length
   const count = n === undefined ? 'Results not read yet' : n === 0 ? 'No result ready' : `${n} result${n === 1 ? '' : 's'} ready`
   const name = note ? `${n === undefined ? '' : `${count}. `}${note}` : count
   return (
     <a className="relative grid size-11 shrink-0 place-items-center rounded-md hover:bg-hover md:size-8" href={href({ page: 'cockpit' })} aria-label={name} title={name}>
       <Bell className="size-4" aria-hidden />
-      {!!n && <span aria-hidden className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-success px-1 text-center text-xs leading-4 font-medium text-on-status tabular-nums">{n}</span>}
+      {(!!n || !!note) && <span aria-hidden className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-action px-1 text-center text-xs leading-4 font-medium text-on-action tabular-nums">{n || '!'}</span>}
     </a>
   )
 }

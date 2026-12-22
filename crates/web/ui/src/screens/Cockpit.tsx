@@ -26,7 +26,8 @@ import { workFixture } from '../workFixture.ts'
 import { useSteady, useWorkRows } from '../workSource.tsx'
 import { Panel } from './Panel.tsx'
 import { NeedEntry } from './Need.tsx'
-import { Results } from './Results.tsx'
+import { Results, useResults } from './Results.tsx'
+import { quiet } from '../results.ts'
 import { NOT_READ } from './Sessions.tsx'
 import { useStories } from './Story.tsx'
 import { VerbBar } from './VerbBar.tsx'
@@ -161,7 +162,9 @@ export function Cockpit() {
   const named = (state: string) => sources.filter((x) => x[1] === state).map((x) => x[0]).join(', ')
   const [reading, failed] = [named('reading'), named('failed')]
   const complete = !reading && !failed
-  const scroller = useKeptScroll('needs', !reading)
+  const results = useResults()
+  const resultsKnown = !results.real || !!results.rows || !!results.note // their card is above the list
+  const scroller = useKeptScroll('needs', !reading && resultsKnown)
   const partial = !complete || (!!work.rows && !work.viewRead) // some work may be missing from the counts
   const kpi = useReviewCounts()
   const agentsReal = s.can(['agents.session.list']).real
@@ -250,13 +253,14 @@ export function Cockpit() {
     ...group('you'),
     ...(records > 0 ? [<GroupHead key="h:tidy" partial={partial} id="tidy" count={records} />, ...diagnoses.map((d) => <div key={`d:${d.key}`}><DiagnosisEntry d={d} projectOf={projectOfRow} /></div>)] : []),
   ]
+  const none = quiet(results) ? 'Nothing waits for you' : 'No request waits for you'
   const nothing = complete && work.rows && work.viewRead && entries.length === 0
   return (
     <div ref={scroller} className="space-y-6">
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4 self-start">
-          <Results fixture={work.fixture ? workFixture(now).results : undefined} />
+          <Results served={results} fixture={work.fixture ? workFixture(now).results : undefined} />
           <Card className="overflow-hidden">
             <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${total}`} sub={ORDER} />
             <div data-rows className="divide-y divide-line border-t border-line">
@@ -267,8 +271,8 @@ export function Cockpit() {
               {work.fixture && <p className="px-4 py-2 text-sm text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
               {work.stale && <p role="status" className="px-4 py-2 text-sm text-attention">{work.stale}</p>}
               {s.loaded && !work.fixture && !left?.ok && <p role="status" className="px-4 py-2 text-sm text-attention">{canLeft && !left ? 'Deadlines are being read: the order does not use them yet.' : 'Deadlines could not be read: the order does not use them.'}</p>}
-              {nothing && records === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
-              {nothing && records > 0 && <p className="px-4 py-3 font-medium">Nothing waits for you</p>}
+              {nothing && records === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title={none} sub="Agents ask here when they need you." />}
+              {nothing && records > 0 && <p className="px-4 py-3 font-medium">{none}</p>}
               {listed}
             </div>
           </Card>

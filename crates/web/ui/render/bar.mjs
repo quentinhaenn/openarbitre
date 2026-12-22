@@ -18,7 +18,7 @@ const gauge = (pct, hours) => ({ kind: 'value', pct: String(pct), resets_at: Dat
 const subs = [{ text: 'a', done: true }, { text: 'b', done: false }]
 const request = { id: 'g1', title: 'Deploy it', form: 'authorize', state: 'waiting', status: 'active', playable: true, verified: true, critical: true, fingerprint: 'f', modified_at: 1, command: 'deploy.sh', scope: 'merge', blockers: [], subs }
 const prs = (many) => Array.from({ length: many ? 28 : 3 }, (_, i) => i + 1).map((n) => ({ locator: `me/anvil#${n}`, title: `T${n}`, author: 'me', url: '', draft: false, state: 'open', review_requested: many || n === 1, updated_at: 1 }))
-const NAMES = ['agents.limits.show', 'agents.gesture.list', 'agents.gesture.show', 'anvil.project.list', 'anvil.module.list', 'inbox.item.list', 'inbox.item.add', 'prs.list', 'prs.account.list']
+const NAMES = ['agents.limits.show', 'agents.gesture.list', 'agents.gesture.show', 'agents.result.list', 'anvil.project.list', 'anvil.module.list', 'inbox.item.list', 'inbox.item.add', 'prs.list', 'prs.account.list']
 const answer = (a) => ({
   actions: { actions: NAMES.map((name) => ({ name, pilot_only: false })) },
   'anvil.module.list': { modules: ['agents', 'inbox', 'anvil', 'prs'].map((id) => ({ id, enabled: true })) },
@@ -27,6 +27,7 @@ const answer = (a) => ({
   'agents.limits.show': { gauges: S.noPct ? { five_hour: { kind: 'reset' }, seven_day: { kind: 'reset' } } : { five_hour: gauge(92, 2), seven_day: gauge(81, 72) }, alerts: [], mode: S.mode },
   'agents.gesture.list': { gestures: S.pin ? Array.from({ length: S.many ? 14 : 1 }, (_, i) => ({ ...request, id: `g${i + 1}` })) : [] },
   'agents.gesture.show': request,
+  'agents.result.list': { results: Array.from({ length: S.many ? 14 : 1 }, (_, i) => ({ project: 'p', key: `r${i}`, what: 'w', state: 'ready', rev: 1 })), unreadable: [] },
   'anvil.project.list': { projects: [{ name: 'a-long-project-name', environment: 'personal', repos: ['/r/anvil'] }] },
   'prs.account.list': { accounts: [{ environment: 'personal', login: 'me' }] },
   'prs.list': { environment: 'personal', viewer: 'me', truncated: false, fetched_at: 1, snapshot_version: 1, status: 'ok', prs: prs(S.many) },

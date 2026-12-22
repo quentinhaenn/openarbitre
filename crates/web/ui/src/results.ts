@@ -27,7 +27,7 @@ export const placeOf = (where: string): { label: string; href: string } | { path
   const kind = where.slice(0, at)
   const to = where.slice(at + 1)
   if (kind === 'file') return to.startsWith('/') ? { path: to } : null
-  if (kind === 'chantier') return to ? { label: 'Open Work', href: href({ page: 'agents' }) } : null
+  if (kind === 'chantier') return to ? { label: `Open Work: ${to}`, href: href({ page: 'agents' }) } : null
   if (kind !== 'review' || !locatorOfSel(selOf(to))) return null
   return { label: `Open pull request #${to.slice(to.indexOf('#') + 1)}`, href: href({ page: 'review', sel: selOf(to) }) }
 }
@@ -47,6 +47,9 @@ export const announceNew = (rs: Awaited[], known: Set<string> | null): { text: s
   const text = fresh.length > 1 ? `${fresh.length} results ready` : !one ? '' : one.rev > 1 ? `Result corrected, version ${one.rev}: ${one.what}` : `Result ready: ${one.what}`
   return { text, known: new Set([...(known ?? []), ...ready.map(mark)]) }
 }
+export type Served = { real: boolean; rows: Awaited[] | null; note: string }
+/** Whether no result waits to be read: false while the list is unread, or not whole. */
+export const quiet = ({ real, rows, note }: Served): boolean => !real || (!!rows && !note && !rows.some((r) => r.state === 'ready'))
 /** What the last read of the list could not give; empty when it gave all. `kept`: an older answer is on screen. */
 export const unreadNote = (last: Result | null, kept: boolean): string => {
   if (!last) return ''

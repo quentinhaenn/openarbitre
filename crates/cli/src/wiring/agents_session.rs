@@ -821,12 +821,17 @@ pub(super) fn write_read_at(data: &Path, ms: u64) -> std::io::Result<()> {
 /// Exclusive lock from the live count to the insert (RG-ST38a-1.1 step 3); ST-39 also holds it
 /// around every write of a work item record (RG-ST39-1.11). Not re-entrant: take it once.
 pub(super) fn lock(data: &Path) -> Result<File, ActionError> {
+    lock_named(data, "sessions.lock")
+}
+
+/// An exclusive lock on `<data>/<name>`, held until the file is dropped.
+pub(super) fn lock_named(data: &Path, name: &str) -> Result<File, ActionError> {
     let io = |e: std::io::Error| ActionError::tool_error("session_lock_failed", e.to_string());
     std::fs::create_dir_all(data).map_err(io)?;
     let f = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(data.join("sessions.lock"))
+        .open(data.join(name))
         .map_err(io)?;
     f.lock().map_err(io)?;
     Ok(f)

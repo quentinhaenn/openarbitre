@@ -186,7 +186,7 @@ fn check_texts(event: &Event) -> Result<(), Refusal> {
 /// The shape of a place (RG-224-6).
 fn is_place(s: &str) -> bool {
     let part = |p: &str| {
-        !p.is_empty()
+        !matches!(p, "" | "." | "..")
             && p.bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
     };
@@ -195,7 +195,8 @@ fn is_place(s: &str) -> bool {
             repo.split_once('/')
                 .is_some_and(|(o, r)| part(o) && part(r))
                 && n.bytes().all(|b| b.is_ascii_digit())
-                && n.parse::<u64>().is_ok_and(|n| n > 0)
+                && !n.starts_with('0')
+                && n.parse::<u64>().is_ok()
         }),
         Some(("chantier", name)) => word(name),
         Some(("file", path)) => path.starts_with('/') && path.split('/').all(|p| p != ".."),

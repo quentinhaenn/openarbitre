@@ -1,10 +1,10 @@
-//! ST-224 T-2: who writes, in which project, what is stored and listed (S-1 to S-11).
+//! ST-224 T-2: who writes, in which project, what is stored and listed (S-1 to S-17).
 
 use anvil_agents::key::scoped;
 use anvil_core::{Principal, ProjectRef, conforms};
 
 use super::super::chantier::tests::{Fx, fx, refused, txt, val};
-use super::super::session::recs;
+use super::super::session::{lock, recs};
 use super::*;
 use crate::store::block_on;
 
@@ -392,4 +392,44 @@ fn a_reopened_store_lists_the_same_s_11() {
     f.store = crate::store::open(&f.dir.join("s.db")).unwrap();
     assert_eq!(listed(&f, &Pilot, ""), before);
     assert_eq!(before.len(), 2);
+}
+
+#[test]
+fn a_delivery_does_not_wait_for_a_work_item_being_ended_s_16() {
+    let f = two("res-16");
+    ask(&f, &Local, "bench", "p").unwrap();
+    // what `agents.chantier.end` holds while it returns containers
+    let held = lock(&f.agents.data().unwrap()).unwrap();
+    let (done, waits) = std::sync::mpsc::channel();
+    let end = std::thread::spawn(move || {
+        let first = waits.recv_timeout(std::time::Duration::from_secs(5));
+        drop(held);
+        first.is_ok()
+    });
+    give(&f, &Local, "bench", "12 s", "p").unwrap();
+    done.send(()).ok();
+    assert!(end.join().unwrap(), "the delivery waited for the lock");
+}
+
+#[test]
+fn an_unreadable_record_counts_unless_it_is_closed_s_17() {
+    let f = two("res-17");
+    let ctx = f.ctx(None);
+    let bad = |key: &str, state: &str| {
+        let fields = vec![("state", state.to_string()), ("rev", "x".to_string())];
+        let w = record(CAT, &scoped("p", key), fields);
+        block_on(ctx.store.apply(&w)).unwrap().unwrap();
+    };
+    bad("open", "awaited");
+    bad("gone", "closed");
+    for i in 0..19 {
+        ask(&f, &Local, &format!("r-{i}"), "p").unwrap();
+    }
+    assert_eq!(refused(ask(&f, &Local, "one-more", "p")), "result_limit");
+    let out = call(&f, &Pilot, LIST, val(&[], &[])).unwrap();
+    let Some(Value::List(l)) = field_of(&out, "unreadable") else {
+        panic!("unreadable")
+    };
+    let named: Vec<_> = l.iter().map(|r| txt(r, "record")).collect();
+    assert_eq!(named, ["open"]);
 }

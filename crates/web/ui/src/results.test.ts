@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Result } from './api.ts'
-import { announceNew, awaitedLine, byWords, closedLine, closeResultInput, placeOf, toResults, unreadNote, type Awaited } from './results.ts'
+import { announceNew, awaitedLine, byWords, closedLine, closeResultInput, placeOf, quiet, toResults, unreadNote, type Awaited } from './results.ts'
 
 const H = 3600_000
 const served = { project: 'p', key: 'bench', what: 'The local narration bench', chantier: 'st-9', state: 'ready', rev: 2, asked_by: 'pilot', asked_at: 5, result: '12 s\nwarm', where: 'review:acme/app#7', decision: 'Keep it?', ready_at: 9, ready_by: 'session:s-1' }
@@ -30,7 +30,7 @@ test('who wrote it is said, and what is not proven is said too', () => {
 
 test('only a pull request and a work item are links; a file is a path to copy', () => {
   assert.deepEqual(placeOf('review:acme/app#7'), { label: 'Open pull request #7', href: '#/review?sel=pr%3Aacme%2Fapp%237' })
-  assert.deepEqual(placeOf('chantier:st-9'), { label: 'Open Work', href: '#/agents' })
+  assert.deepEqual(placeOf('chantier:st-9'), { label: 'Open Work: st-9', href: '#/agents' })
   assert.deepEqual(placeOf('file:/a/b.md'), { path: '/a/b.md' })
   for (const bad of ['', 'javascript:alert(1)', 'https://example.org', 'review:', 'session:s-1']) assert.equal(placeOf(bad), null, bad)
 })
@@ -67,6 +67,16 @@ test('what was not read is said, an older list on screen or not', () => {
   assert.equal(unreadNote(no, true), 'Not read again: this list may be out of date.')
   assert.equal(unreadNote(yes([]), true), '')
   assert.equal(unreadNote(yes([{ project: 'q', record: 'bench', reason: 'r' }, { project: '', record: 'b', reason: 'r' }]), true), 'Cannot be read: bench (q), b (unknown project).')
+})
+
+test('the page says nothing waits only when the results were read and none is ready', () => {
+  const row = (state: string) => toResults({ results: [{ project: 'p', key: 'k', state }] })
+  assert.equal(quiet({ real: false, rows: null, note: '' }), true)
+  assert.equal(quiet({ real: true, rows: null, note: '' }), false)
+  assert.equal(quiet({ real: true, rows: [], note: '' }), true)
+  assert.equal(quiet({ real: true, rows: [], note: 'Not read again.' }), false)
+  assert.equal(quiet({ real: true, rows: row('awaited'), note: '' }), true)
+  assert.equal(quiet({ real: true, rows: row('ready'), note: '' }), false)
 })
 
 test('a close says what happened, never a bare id', () => {

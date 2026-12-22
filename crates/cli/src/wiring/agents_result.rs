@@ -11,7 +11,7 @@ use anvil_core::{RecordState, Repo, Status};
 use super::super::foundation::int as input_int;
 use super::pilot::refused;
 use super::scope::{Found, ProjectOf, Registry, Scope, project_of_repo, resolve, rows};
-use super::session::{Rec, caller, lock};
+use super::session::{Rec, caller, lock_named};
 use super::*;
 
 pub const AWAIT: &str = "agents.result.await";
@@ -222,7 +222,8 @@ impl<R: Repo> Agents<R> {
             None => asked,
         };
         let data = self.data()?;
-        let _lock = lock(&data)?;
+        // its own lock: `end` holds the sessions lock while containers stop (RG-224-2)
+        let _lock = lock_named(&data, "results.lock")?;
         let current = if proven || name == AWAIT {
             let id = scoped(&project, &key);
             let st = ctx.store.state(CAT, &id).await.map_err(map_store)?;
@@ -247,8 +248,7 @@ impl<R: Repo> Agents<R> {
             // RG-224-7: a new request, or a correction that reopens a closed result
             if before.is_none_or(|b| b.state == State::Closed) {
                 let (open, unread) = all(ctx, Some(&project)).await?;
-                let open = open.iter().filter(|x| x.row.state != State::Closed);
-                if open.count() + unread.len() >= OPEN_MAX {
+                if open.len() + unread.len() >= OPEN_MAX {
                     return Err(no(
                         RESULT_LIMIT,
                         &format!("{OPEN_MAX} results are not closed in this project"),
@@ -310,7 +310,7 @@ fn stored(id: &str, st: &RecordState) -> Result<Stored, ActionError> {
     })
 }
 
-/// The results of `only`, else of every project, then the records that do not decode.
+/// The results not closed of `only`, else of every project, then the records that do not decode.
 async fn all<S: Store>(
     ctx: &Context<'_, S>,
     only: Option<&str>,
@@ -318,6 +318,9 @@ async fn all<S: Store>(
     let scope = only.map_or(Scope::Pilot, Scope::Session);
     let (mut good, mut unreadable) = (Vec::new(), Vec::new());
     for r in rows(&ctx.store, &Registry(ctx.projects), scope, CAT).await? {
+        if r.state.text("state").as_deref() == Some(State::Closed.as_str()) {
+            continue; // never listed nor counted: whether it decodes does not matter
+        }
         match stored(&r.key, &r.state) {
             Ok(x) => good.push(x),
             Err(e) => unreadable.push(object([
