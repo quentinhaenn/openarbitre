@@ -3,7 +3,7 @@
  "started_at": "2026-12-22T00:00:00+00:00",
  "source": "decision-diff rev 2.5 (frozen); execution.md unit B.3",
  "cycle": "full",
- "current_phase": 6,
+ "current_phase": 7,
  "phases": {
   "1_story": {
    "status": "done",
@@ -28,39 +28,47 @@
    "note": "two reviews folded in; plan validated by the pilot 2026-12-22 with conditions (D-6 to D-10), folded into v4"
   },
   "6_skeleton": {
-   "status": "in_progress"
+   "status": "done",
+   "note": "PR 1: skeleton and 38 red tests"
   },
   "7_implementation": {
-   "status": "pending"
+   "status": "in_progress",
+   "note": "PR 1 of 3 done"
   },
   "8_review": {
-   "status": "pending"
+   "status": "in_progress",
+   "file": ".ctdd/stories/ST-223/07_review.md",
+   "note": "PR 1 reviewed, then counter-reviewed twice; every finding settled but N-5, a stated limit"
   }
  },
  "tasks": {
   "T-1": {
-   "status": "todo",
+   "status": "done",
    "note": "review revision, state, changed, checks",
-   "at": "2026-12-22T11:50:49+01:00",
-   "pr": 1
+   "at": "2026-12-22T13:48:54+01:00",
+   "pr": 1,
+   "started": "2026-12-22T12:40:52+01:00"
   },
   "T-2": {
-   "status": "todo",
+   "status": "done",
    "note": "rejections, lineage, old objections",
-   "at": "2026-12-22T11:50:49+01:00",
-   "pr": 1
+   "at": "2026-12-22T13:48:54+01:00",
+   "pr": 1,
+   "started": "2026-12-22T12:40:52+01:00"
   },
   "T-3": {
-   "status": "todo",
+   "status": "done",
    "note": "requests, allowed actions",
-   "at": "2026-12-22T11:50:49+01:00",
-   "pr": 1
+   "at": "2026-12-22T13:48:54+01:00",
+   "pr": 1,
+   "started": "2026-12-22T12:40:52+01:00"
   },
   "T-4": {
-   "status": "todo",
+   "status": "done",
    "note": "merge table and override",
-   "at": "2026-12-22T11:50:49+01:00",
-   "pr": 1
+   "at": "2026-12-22T13:48:54+01:00",
+   "pr": 1,
+   "started": "2026-12-22T12:40:52+01:00"
   },
   "T-5": {
    "status": "todo",
@@ -70,8 +78,14 @@
   },
   "T-6": {
    "status": "todo",
-   "note": "actions, pilot-only list",
+   "note": "actions, pilot-only list; accept and acknowledge write the revision of lineage::last_revision; carriers needs the current review revision of every live decision, and the log oldest first",
    "at": "2026-12-22T11:50:49+01:00",
+   "pr": 2
+  },
+  "T-6a": {
+   "status": "todo",
+   "note": "a rejected change put back stays rejected: content hash, five conditions of the pilot; blocks PR 2",
+   "at": "2026-12-22T15:30:00+01:00",
    "pr": 2
   },
   "T-7": {
