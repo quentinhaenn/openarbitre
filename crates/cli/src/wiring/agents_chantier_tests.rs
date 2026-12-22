@@ -214,7 +214,9 @@ pub(crate) fn pilot_rev<S: Store>(ctx: &Context<'_, S>, name: &str, args: Value)
                 && no("digest")
                 && no("sheet_digest")
             {
-                let d = match digest_of(&st.rec, "") {
+                let docs = block_on(latest_docs(ctx, &st.project, &c));
+                let docs = docs_digest(&docs.expect("ready").expect("reads"));
+                let d = match digest_of(&st.rec, &docs) {
                     d if d.len() == 64 => d,
                     _ => "0".repeat(64),
                 };
@@ -1655,7 +1657,7 @@ fn validating_the_sheet_launches_da_once_on_its_model_at_the_stored_base() {
     );
     assert!(prompt.starts_with(&lead), "{prompt}");
     assert!(
-        prompt.contains("- .ctdd/stories/ST-9/01_story.md\n"),
+        prompt.contains("- read: agents.story.doc.show {kind: sheet}\n"),
         "{prompt}"
     );
     assert_eq!(
@@ -1806,7 +1808,7 @@ fn back_code_with_a_note_launches_codeur_round_2_on_the_branch_tip() {
         "Work item st-9, phase code, round 2, role codeur.\n",
     );
     assert!(prompt.starts_with(&lead), "{prompt}");
-    let note = "Pilot's note: cover the edge\nReview: .ctdd/stories/ST-9/07_review.md\n";
+    let note = "Pilot's note: cover the edge\n- review: agents.story.doc.show {kind: review}\n";
     assert!(prompt.contains(note), "{prompt}");
     let start = f.agents.repo.worktree_start(&f.root(), &last.copy);
     assert_eq!(start, Some("c5".to_string()));
@@ -1997,12 +1999,13 @@ fn a_legacy_work_item_is_never_light_at_code_submit() {
 }
 
 #[test]
-fn the_diff_reader_skips_a_deleted_file_and_keeps_a_plus_plus_line_as_content() {
+fn the_diff_reader_lists_deleted_and_empty_files_and_keeps_a_plus_plus_line_as_content() {
     let f = fx_builtin("diff-reader");
     f.sheet_repo(STD_X);
     f.write_copy("old.rs", "a\n");
     let before = f.commit_copy("old");
     std::fs::remove_file(f.dir.join("copy/old.rs")).unwrap();
+    f.write_copy("e.rs", "");
     f.write_copy("n.rs", "x\n++ y\n");
     let after = f.commit_copy("new");
     let copy = f.dir.join("copy");
@@ -2012,7 +2015,10 @@ fn the_diff_reader_skips_a_deleted_file_and_keeps_a_plus_plus_line_as_content() 
         .map(|c| (c.path.as_str(), c.added.clone()))
         .collect();
     let lines = vec![(1, "x".to_string()), (2, "++ y".to_string())];
-    assert_eq!(seen, [("n.rs", lines)]);
+    assert_eq!(
+        seen,
+        [("e.rs", vec![]), ("n.rs", lines), ("old.rs", vec![])]
+    );
 }
 
 /// `st-9` at `da`, three `da` launches already spent, the launch of the fourth refused.

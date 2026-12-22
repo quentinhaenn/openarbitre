@@ -435,7 +435,6 @@ fn a_later_skeleton_that_cites_no_rule_empties_the_lock_record() {
     let f = skeleton_ready("gate-lock-emptied");
     plant_lock(&f, "old");
     f.sheet_doc(&LAW_SHEET.replace("- Rules: REF-01\n", "- Rules:\n"));
-    f.commit_copy("no rule");
     f.submit_as("s-3").unwrap();
     assert_eq!(
         stored_lock(&f),
@@ -765,4 +764,38 @@ fn at_code_the_own_folder_is_cycle_doc_in_repo_and_another_folder_file_not_plann
     let other = "file_not_planned .ctdd/stories/ST-8/notes.md:0";
     assert!(m.contains(other), "{m}");
     assert!(!m.contains("zones.toml"), "{m}");
+}
+
+// CTDD: RG-197-12
+#[test]
+fn an_empty_or_a_deleted_cycle_document_is_found_at_the_sheet_submit() {
+    let f = fx_builtin("doc-repo-empty");
+    f.sheet_repo(STD_X);
+    f.write_copy(".ctdd/stories/ST-9/02_specs.md", "");
+    std::fs::remove_file(f.dir.join("copy/.ctdd/stories/ST-9/01_story.md")).unwrap();
+    f.commit_copy("one empty, one deleted");
+    let why = f.submit_as("s-1").unwrap_err();
+    for file in ["01_story.md", "02_specs.md"] {
+        let want = format!("cycle_doc_in_repo .ctdd/stories/ST-9/{file}:0");
+        assert!(why.message().contains(&want), "{}", why.message());
+    }
+}
+
+#[test]
+fn a_file_deleted_outside_the_plan_is_file_not_planned_at_the_code_submit() {
+    let f = fx_builtin("gate-deleted");
+    f.validated(STD_X, "light");
+    f.code_session();
+    f.task("T-1", "done");
+    let other = "crates/b/src/y.rs";
+    f.write_copy(other, "fn y() {}\n");
+    let base = f.commit_copy("another crate");
+    f.put_field("session", "s-2", "base", &base);
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    std::fs::remove_file(f.dir.join("copy").join(other)).unwrap();
+    f.commit_copy("code");
+    let why = f.submit_as("s-2").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let want = format!("file_not_planned {other}:0");
+    assert!(why.message().contains(&want), "{}", why.message());
 }
