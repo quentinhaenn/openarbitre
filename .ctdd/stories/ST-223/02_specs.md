@@ -1,31 +1,31 @@
-# ST-223 specs (v2, after the devil's advocate review)
+# ST-223 specs (v3, after two reviews)
 
 Terms. *Current report*: the report of the last head seen, named by `CURRENT/<pr>`, whatever its status. *Predecessor*: the last report with a decision list (ST-207 C6). *Carrier*: a decision that owes a rejection. Parts A, B, C and E's table are pure (`crates/diff`), computed at each read; nothing is cached.
 
 ## A. Review revision and state
 
-- **RG-ST223-1** `review_revision(d)` = sha256 of the canonical encoding of the evidence revision (ST-207 D1), category, importance, before, after, rationale, risks, questions, alternatives, each statement with its basis and quoted source. No editorial exemption.
+- **RG-ST223-1** `review_revision(d)` = sha256 of the canonical encoding of the evidence revision (ST-207 D1), category, importance, before, after, rationale, risks, questions, alternatives, each statement with its basis and the text of its quote, never the quote's id or revision (they change at each head or rebase). No editorial exemption.
 - **RG-ST223-2** `state(d, log)`: no verdict gives `to_review`; a verdict at another review revision gives `stale`; `clarification_requested` with an answer gives `to_review`; `acknowledged` on a live decision gives `to_review`; else the verdict.
   Facts and stripped decisions keep their id across heads with new content (ST-207 C3, C7), so an acceptance becomes `stale` through the review revision and never survives a content change.
 - **RG-ST223-3** `changed(snapshot, d)` lists the presented fields and the evidence parts that differ, with both values.
-- **RG-ST223-4** `checks(d)` names each condition that held when a verdict is kept (RB-V7).
+- **RG-ST223-4** `checks(d)` names each condition that held when a verdict is kept (RB-V7); served by `diff.reviews`.
 
 ## B. Log, lineage, rejections
 
 - **RG-ST223-5** Verdict record `review-log/<pr>/<decision>/<stamp>`: `{decision, verdict, reason?, head, report, review_revision, snapshot, at}`; `accepted`, `rejected`, `clarification_requested` or `acknowledged`. Never updated or deleted. The actor is the core principal, never an input.
-- **RG-ST223-6** One file lock is held from the read to the write of every `CURRENT` move, verdict, request, answer and override (the store has no conditional write; same pattern as `agents_session.rs::lock`). Under it, a report is published only if it was computed against the predecessor still in force; otherwise it is recomputed.
-- **RG-ST223-7** `CURRENT/<pr>` always moves to the report of the head, `unavailable` included. The predecessor moves only to a report with a decision list, and in the same `apply` the lineage is written: `lineage/<pr>/<decision>/<report>` = `{reason, successors, review_revision, blocks}`. A lineage never clears anything.
-- **RG-ST223-8** A decision owes a rejection when the latest of `accepted`, `rejected`, `acknowledged` on it is `rejected`; with none of the three it owes if one of its predecessors owes, evaluated on the log as it is now. `clarification_requested` never counts.
-- **RG-ST223-9** A withdrawn decision that owes stays a carrier until acknowledged when it has no successor, or while one of its former blocks is still changed and cited by no successor. Otherwise its successors carry. An `accepted` on one successor clears that one only.
+- **RG-ST223-6** One file lock is held from the read to the write of every `CURRENT` move, verdict, request, answer and override (the store has no conditional write; same pattern as `agents_session.rs::lock`). Under it, a report is published only if it was computed against the predecessor still in force; otherwise it is recomputed. A report whose head or context revision is no longer the PR's is stored aside and never becomes current (RB-R6).
+- **RG-ST223-7** `CURRENT/<pr>` always moves to the report of the head, `unavailable` included. The predecessor moves only to a report with a decision list, and in the same `apply` the lineage is written: `lineage/<pr>/<decision>/<report>` = `{reason, successors, review_revision, blocks}`, `blocks` holding each former block as `followed`, `gone` or `unmapped`. A lineage never clears anything.
+- **RG-ST223-8** A decision owes a rejection when the latest of `accepted`, `rejected`, `acknowledged` on it is `rejected`; with none of the three it owes if one of its predecessors was rejected and not accepted since. An `acknowledged` clears the withdrawn decision alone: its successors still inherit the rejection. `clarification_requested` never counts.
+- **RG-ST223-9** The successors of a withdrawn decision that owes all carry. It stays a carrier itself, until acknowledged, when it has no successor, or while one of its former blocks is still changed, or `unmapped`, and cited by no successor. An `accepted` on one successor clears that one only.
 - **RG-ST223-10** `outstanding_rejections(pr)` is `known([...])`, one entry per carrier, or `unknown(reason)` when a log or lineage record of the PR cannot be read.
 - **RG-ST223-11** An id used once in a PR is never given to another decision, withdrawn ones included (ST-207 B2); so an identical change that comes back after an acknowledgement is a new decision, `to_review`.
 
 ## C. Requests and allowed actions
 
-- **RG-ST223-12** Request `request/<pr>/<id>`: target `{decision, review_revision}` or `{report, block, fragments}`, question, at. Answer `answer/<pr>/<request>/<event>`: responder, text or new head, applicable, at. A repeated event id is a no-op.
+- **RG-ST223-12** Request `request/<pr>/<id>`: target `{decision, review_revision}` or `{report, block, fragments}`, question, at. Answer `answer/<pr>/<request>/<event>`, the event id being an input: responder, text or new head, applicable, at. A repeated event id is a no-op.
 - **RG-ST223-13** A decision target applies while its review revision is current; a fragment target while one of its blocks has a match (ST-207 C) still changed. Otherwise the answer is recorded with `applicable: false`.
-- **RG-ST223-14** `answer(request, pr, responder, answer)` refuses `request_not_found` and `request_other_pr`; the caller (A) has checked the session. An answer never changes a decision, a block or a rejection.
-- **RG-ST223-15** `allowed_actions(pr, head, target)` follows `04-architecture.md` "Allowed actions"; empty when the head or review revision is not current. For a withdrawn carrier the current revision is the one in its lineage record, and the only action is `acknowledge`. The writes call this same function.
+- **RG-ST223-14** `answer(request, pr, event, responder, answer)` refuses `request_not_found` and `request_other_pr`; the caller (A) has checked the session. An answer never changes a decision, a block or a rejection.
+- **RG-ST223-15** `allowed_actions(pr, head, target)` follows `04-architecture.md` "Allowed actions"; empty when the head or review revision is not current. For a withdrawn carrier the current revision is the one in its lineage record, and the only action is `acknowledge`. When the current report is `unavailable`, a carrier of the predecessor is served the same way: `acknowledge`, with the text "not analysed at this head". The writes call this same function.
 
 ## D. Actions (module `diff`)
 
@@ -33,7 +33,7 @@ Terms. *Current report*: the report of the last head seen, named by `CURRENT/<pr
 |---|---|---|
 | `diff.verdict {pr, head, decision, review_revision, verdict, reason?}` | pilot-only | RG-5; `reason` 1 to 200 characters, no control character, required for `rejected`, refused otherwise |
 | `diff.ask {pr, head, decision?, review_revision?, block?, fragments?, question}` | pilot-only | RG-12, plus `clarification_requested` for a decision |
-| `diff.answer {pr, request, answer}` | pilot-only | RG-14, the pilot as responder; sessions answer through A |
+| `diff.answer {pr, request, event, answer}` | pilot-only | RG-14, the pilot as responder; sessions answer through A |
 | `diff.override {pr, head, report, version, codes, reason}` | pilot-only | RG-21 |
 | `diff.reviews {pr}`, `diff.actions {pr, head, target}` | read | RB-L9, L10 |
 | `diff.snapshot {pr, decision, review}`, `diff.version {pr}` | read | RB-X2, X3 |
@@ -45,7 +45,7 @@ Terms. *Current report*: the report of the last head seen, named by `CURRENT/<pr
 
 ## E. One merge verdict
 
-- **RG-ST223-19** `merge_verdict(facts) -> rows` is pure, one row per dimension: state `ok`, `warning` or `refused`, reasons `{code, text, override_allowed}` as in the signed matrix. A fact that cannot be read is refused without override.
+- **RG-ST223-19** `merge_verdict(facts) -> rows` is pure, one row per dimension: state `ok`, `warning` or `refused`, reasons `{code, text, override_allowed}` as in the signed matrix. A fact that cannot be read is refused without override. With an `unavailable` report the review and residuals rows are `warning: not analysed` and the analysis row alone refuses.
 
 | Row | Source of the fact | In the MVP |
 |---|---|---|
@@ -55,23 +55,27 @@ Terms. *Current report*: the report of the last head seen, named by `CURRENT/<pr
 | invariants | the same computation as `diff.summarize` today, called by the facts function | complete, as today |
 | laws, tests | none: `guarantees` is empty (ST-207 B12) | cannot refuse in the MVP: warning `not_run` with "Anvil has no result", never `ok`; `missing` and `vacuous` refuse with override once a source exists |
 | analysis | report status against the required profile | complete; an `unavailable` report is overridable, so a very large PR is not stuck |
-| review | RG-2 on the current report | complete |
+| review | RG-2 on the current report, and the open requests that still apply, lines included | complete |
 | residuals | the report's accounting and zones | complete |
 
-- **RG-ST223-20** Where it runs. (a) `call::execute` for `prs.merge` and `agents.gesture.grant`; (b) `envelope_run` just before `agents.take`, because a gesture run by an agent executes in its own process and never passes through `call::execute`. It applies to a gesture whose first object is a `code_review` and whose scope is `merge` or `production`; head and base are read from the forge at that moment; an unreadable head refuses. `serve/gate.rs` stops injecting and the `decision_*` inputs leave the schema of `prs.merge`.
-- **RG-ST223-21** An override is a record of the pilot for one `{pr, head, report, version}`: it lifts only the codes it names, each with `override_allowed`. Any later verdict, request, answer or report moves the version and voids it. The merge verdict reads it, so `prs.merge` and gestures take it the same way and no merge input carries one. It is recorded with the merge and in the commit trailer.
+- **RG-ST223-20** Where it runs. (a) `call::execute` for `prs.merge` and `agents.gesture.grant`; (b) `envelope_run` just before `agents.take`, because a gesture run by an agent executes in its own process and never passes through `call::execute`. It applies to every `code_review` object, whatever its position, of a gesture whose scope is `merge` or `production`; one refusal refuses the gesture; head and base are read from the forge at that moment; an unreadable head refuses. A refusal in (b) is recorded as the outcome of the gesture, because the requester stops waiting after 10 s. `serve/gate.rs` stops injecting and the `decision_*` inputs leave the schema of `prs.merge`.
+- **RG-ST223-21** An override is a record of the pilot for one `{pr, head, report, version}`: it lifts only the codes it names, each with `override_allowed`. Any later verdict, request, answer or report moves the version and voids it. The merge verdict reads it, so `prs.merge` and gestures take it the same way and no merge input carries one. It is recorded with the merge: in the commit trailer for `prs.merge`, in the outcome record for a gesture, whose stored command is never edited.
 - **RG-ST223-22** `prs.merge` requires the report key and version the pilot saw (`report_not_current` otherwise) and compares base ref, base commit, head and body hash of its own forge read with those the verdict used.
 - **RG-ST223-23** The hook ignores whether the module `diff` is enabled: off gives the refusal `diff_module_off`, whose text names the remedy.
 
-Stated ceilings: a gesture's command text is not parsed, so one deposited with a `draft` scope or without its pull request object can still merge unseen; merges on the forge are detected afterwards by A.
+Stated ceilings: a gesture's command text is not parsed, so one deposited with a `draft` scope or without its pull request object can still merge unseen; a gesture's command does not pin the head, so a push between the verdict and the merge is not seen (`prs.merge` pins it); merges on the forge are detected afterwards by A.
 
 ## Decisions for the pilot
 
 | Id | Question | Recommendation |
 |---|---|---|
-| D-1 | The PR body is part of freshness but Anvil does not store it | Add `body` to the existing GitHub reads (`prs.refresh` and the read before a merge) and keep it in B's store. Until it is stored, freshness refuses, as the matrix says; so this ships in PR 2, before the gate of PR 3 |
+| D-1 | The PR body is part of freshness but Anvil does not store it, and the read before a merge lacks the base commit | Add both to the existing GitHub reads and keep the body in B's store. Cost: when the base moves or the body is edited, even for a typo, the report must be refreshed before the merge. Until it is stored, freshness refuses, as the matrix says; so this ships in PR 2, before the gate of PR 3 |
 | D-2 | Required profile by default | `deterministic`: Anvil merges without a model; a project may require `enriched` |
 | D-3 | Without a model, most Full-zone PRs have unexplained lines and need a named override with a reason | Keep the signed matrix; review the row if more than half of the merges of a month need this override |
-| D-4 | Requirement RB-L7 says a `partial` report adds no lineage; but a partial report shows decisions the pilot can reject | Amend: only an `unavailable` report adds none. Lineage never clears a rejection, so nothing is weakened |
+| D-4 | Requirement RB-L7 says a `partial` report adds no lineage; but a partial report shows decisions the pilot can reject | Amend: only an `unavailable` report adds none. Lineage never clears a rejection (RG-8, 9) |
 | D-5 | Module `diff` off | Refuse merges through Anvil with the remedy (RG-23). Today they pass unchecked |
-| D-6 | The merge part needs A's validated-change function (ST-208 PR 2, not merged) | PR 1 and PR 2 go ahead; PR 3 waits for it |
+| D-6 | The merge part needs A's validated-change function (ST-208 PR 2, not merged) | PR 1 and PR 2 go ahead; PR 3 waits for it. Cost: until PR 3, gestures stay unchecked and a rejection made with `diff.verdict` blocks no merge |
+| D-7 | Some rows are weaker than the signed matrix in the MVP: mandatory checks have no source (frozen), laws and tests have no result | Accept, shown as warnings that say so, never as `ok`; the rows refuse as signed once a source exists |
+| D-8 | The matrix allows an override for a partial analysis and does not name an `unavailable` one | Allow it, with a reason: otherwise a very large PR can never merge through Anvil |
+| D-9 | Rejections already recorded with `diff.review` | Dropped when the screen switches (PR 3): they point at decisions of another kind. The pilot is shown the list once before |
+| D-10 | A rejected decision whose PR became too large to analyse | The pilot may acknowledge it, told that this head is not analysed; if a later report shows the decision again, it is `to_review` |
