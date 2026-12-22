@@ -68,10 +68,10 @@ page ── law.run.start ──> service ── spawns ──> runner (own grou
 - **R-2 One run at a time** (decision D-5), under one lock, `<data>/law/run.lock`, in which the runner writes its `run` and its checkout as soon as it holds it. A second start on the same checkout answers `joined`; on another checkout it is refused `law_verify_running` with the name of the one that runs. A reader takes the lock for an instant to look at it, so a runner that finds it held tries again for one second before it gives up.
 - **R-3 State is derived, not maintained.** Outcome recorded: that outcome. No outcome, and the lock is held **by this run** (the id written in it): `running`. No outcome otherwise: `cut`. The runner holds the lock from before its record is written until after its outcome is. A reader makes two reads, so before it says `cut` it reads the lock, then the record, once more. The record is made of separate fields: a cancel written by the service never puts back an outcome the runner has just written. Every later write names its `run` and is dropped when the record belongs to another one.
 - **R-4 Outcomes:** `done` (`blocking` says whether a verdict blocks), `failed` (the refusal's id and message are kept), `timed_out`, `cancelled`, and the derived `cut`. The verdicts and `done` are one store write: **no other state can come with new verdicts**, and `done` cannot come without them. The run record never repeats them: they are read in `law.status`.
-- **R-5 Attached to the revision.** The record keeps `head`, and `clean` once the revision of every domain is read. The verdicts keep their full revision and their `stale`. A run started on uncommitted changes says so, in `joined` too: an edit made in a tree that was already dirty is not seen as a move (limit of ST-209, unchanged), so a joined run may have read older code.
+- **R-5 Attached to the revision.** The record keeps `head`, and `clean` once the revision of every domain is read. The verdicts keep their full revision and their `stale`. A run started on uncommitted changes says so, in `joined` too: an edit made in a tree that was already dirty is not seen as a move today (limit of ST-209). Amendment C (section 8) closes it.
 - **R-6 Progress** is read from the output files, never written to the store: step (`checking`, `building`, `testing`), crate and its rank (`1 of 2`), tests done, time elapsed. No percentage and no remaining time: cargo does not announce the total before each program starts.
 - **R-7 Restart.** The runner is outside the service's process group, so a restart or a deployment of the service should not stop it, and the page finds it again. Tested on a plain `serve` for a child process (case D); under launchd, only read in its manual: to be checked on the first real deployment. If launchd did stop it, the state would be `cut`, never a false result.
-- **R-8 A dead runner** (killed, crashed, reboot) reads `cut` at once, and nothing can write a verdict after it, because the runner was the only writer. `cargo` may survive it. The next start, on any checkout, looks at the last run of the store: if it has no outcome and the output file of its `cargo` is still locked, that group is stopped, and only then are the old files removed. A run that has an outcome is never signalled: its group id may have been given to someone else. Until that next start, the surviving `cargo` runs without a limit and the page cannot stop it; it can record nothing.
+- **R-8 A dead runner** (killed, crashed, reboot) reads `cut` at once, and nothing can write a verdict after it, because the runner was the only writer. `cargo` may survive it. The next start, on any checkout, looks at the last run of the store: if it has no outcome and the output file of its `cargo` is still locked, that group is stopped, and only then are the old files removed. A run that has an outcome is never signalled: its group id may have been given to someone else. Amendment A (section 8) no longer waits for that next start.
 - **R-9 Cancel** writes the request, naming the run. The runner sees it within a second while `cargo` runs, and between two steps otherwise (compile check, code index, git reads); it stops `cargo`'s group (`SIGTERM`, 5 s, `SIGKILL`), reads nothing of its output, and writes `cancelled`. It looks once more just before the final write; after that write the run is `done` and the cancel answers so.
 - **R-10 Limit: 60 minutes**, a constant, seen at the same moments, same stop, outcome `timed_out`. The live run took 24; the executor's 30 would be too close. A `cargo` that dies of a signal nobody here sent ends the run as `failed`, never as a verdict on the tests that did not run.
 - **R-11 No wait on strangers.** The runner waits for `cargo` itself, not for the last process that keeps its output open (case C). One output file per crate: a stray process cannot write into the next crate's result, nor hold back the next run. The file is opened and locked with the standard library, handed to `cargo`, and the runner keeps no copy: the lock then means "`cargo` or a descendant is alive".
@@ -83,7 +83,7 @@ page ── law.run.start ──> service ── spawns ──> runner (own grou
 
 **The page:** Verify becomes "Verify running: anvil (1 of 2), 1 240 tests done, 12 min" with Cancel, found again after a reload; then the end of the last run, its date and its revision, above the rules. It reads `law.run.show` every 3 s only while a run is in progress and the tab is visible.
 
-**Presence and authorization.** Starting follows the rule `law.verify` has today for the page: a declared repository or one of its registered worktrees, no Touch ID asked by the server (the page asks for an open window, unchanged). Cancelling is recommended `pilot_only`, like `agents.gesture.interrupt`: an agent must not be able to stop the pilot's run through Anvil. Cost: one touch when the window is closed. What a caller gains over `law.verify`: the run outlives it. An MCP client without a session can already run `law.verify` on a declared repository; it could now leave a run behind it, one at a time and for 60 minutes at most. The caller table is in the contract.
+**Presence and authorization.** Starting and cancelling are `pilot_only`, behind the presence window (amendment B, section 8). The page already keeps Verify off without an open window; an extra touch is asked only after a reload. What a caller gains over `law.verify`: the run outlives it.
 
 **With the test runner of ST-228 and the build folders of ST-229** (read in `scripts/test-tmp.pl` and its decision; answers of the stream that owns them, 2026-12-22):
 
@@ -128,3 +128,92 @@ P-0 in detail: the "running" mark is released by a guard, so that a panic cannot
 Two passes, by reading only: nothing was run, and the figures of section 1 were not repeated. The first pass found five blocking points on a first design, in which the runner launched `anvil law verify` through the executor's shell: an old run could write over a new one, a dead runner left a run without a limit, the answer had no safe channel, the conformance suite would have failed, and "one per checkout" was a change of the request that was not asked. The design was replaced by the one above. The second pass closed them and found four major and five minor points on the new one, all written in: whose lock it is and the second look (R-2, R-3), separate fields (R-3), the surviving `cargo` (R-8), when a stop is seen (R-9, R-10), one path for both actions (R-13), what an untrusted client reads and the refusal over HTTP (contract). **Verdict: P-0 go; P-1 and P-2 go with these corrections.** The corrections themselves were not read a third time.
 
 Not checked by anyone: launchd's behaviour with the runner's group, a binary signed again in place while a runner uses it, the limit when the Mac sleeps, the conformance suite by execution.
+
+## 8. Amendments for the pilot's three reservations (2026-12-22)
+
+The pilot's answers, relayed by the orchestrator: P-0 go, its row signed; P-1 go on the architecture, with three reservations before its contract is signed; P-2 yes, with Touch ID; D-4 yes as a comparison, no coverage removed without proof that the guarantees are equal; D-5 one at a time per store. The amendments below were written after the review of section 7.
+
+**Paused on 2026-12-22, and not to build as written.** The pilot's new order puts a faster Verify first (section 9). An independent review (Opus, tiny crates and reading) also found, and nothing below is corrected yet:
+
+- **C-3 is refused.** Its trigger misses a directory replaced by another one (`mv`): false PASS reproduced. It also fires after ordinary edits (`touch`, `sed -i`, an editor that saves by renaming), so its cost is not rare. Cleaning always would close it, but breaks another test run in progress in the same folder (reproduced) and its cost is not measured. **The defect itself stands**, and needs another answer.
+- **C-1, C-2:** keep today's scope for untracked files, else a note written anywhere loses a run; do not hash at each `law.status`; take the dates before the contents at the start and last at the end.
+- **A:** `settle` must empty the run lock's text while it cleans, else a dead run reads `running`; one attempt per run, because a stray process can keep the file held after the group is gone, and the group's number may then be someone else's; read the record after taking the lock.
+- **B:** the runner's own entry point needs the executor's one-time ticket, else a session starts it directly; after a page reload a touch **is** asked, since the secret is lost; `law.run.show` refused to a session and open to an unproven caller is an exception to the rule, to be written as one.
+
+### A. A `cargo` that outlives its runner
+
+**The service cleans up by itself, at its start and every 10 s.** The loop that already calls `agents.reconcile` (`serve/refresh.rs`: once at start, then every `P_SESSION_SECS`) gets a second step, `settle`: the last run has no outcome, nobody holds the run lock, and the output file of its `cargo` is still locked: stop that group, with the executor's `stop_group`, which signals only while the file is held. It holds the run lock meanwhile, so that a start waits for it instead of crossing it. It writes nothing: the run already reads `cut`.
+
+- An orphan then lives about 15 s instead of "until the next Verify". If the service died too, launchd starts it again and the start does it. A service that was started by hand and stays stopped is the case left.
+- Not inside `agents.reconcile`: that would make the agents module depend on the laws. Only the loop knows both.
+- Not launchd: one job per run would stop the group for us, but adds a second way to start and find processes, and works on macOS only.
+- Limit: a process that leaves `cargo`'s group is not reached, here or by a cancel.
+
+Cost: S, about 30 lines and two tests (runner killed, service alive; both killed, service started again).
+
+### B. No right gained by dropping an identity
+
+**`law.run.start` becomes `pilot_only`.** This is form 1 of `docs/decisions/unproven-caller.md` (ST-224, agreed with that stream): the check exists, and no caller has to be recognised. MCP, the command line, a session and a page without the window are all refused the same way.
+
+`law.run.show` stays a read. It gives a state and no right; the text of a failure, which can hold test output, is given to the pilot with the window open only.
+
+Limit, to decide apart: `anvil law verify` in a terminal stays open to a session that drops its identity, as today.
+
+**Signed by the pilot on 2026-12-22, "checked on the server side".** Test asked with it, on a real throwaway server: a start without the presence secret is refused and starts nothing (no process, no record, no file), with the page's own headers forged too, on both routes (`/api/law.run.start`, `/api/pilot/law.run.start`).
+
+Cost: less code than before (the caller table loses its exceptions), one line in `crates/cli/tests/pilot_only/ST-238.txt`.
+
+### C. A verdict on the files really verified
+
+Three different defects. The third was **tried on a throwaway crate and exists today**, on a clean tree too:
+
+| | Defect today | Amendment |
+|---|---|---|
+| C-1 | On uncommitted changes, the record says "dirty" and not which contents | The record carries `files`: one hash over the names and contents of every file git tracks or would track |
+| C-2 | An edit during the run is missed if the tree was already dirty, or if the file is put back before the end | At the end, names, contents and change times (`ctime`, which a program cannot set) must be those of the start; else `revision_moved`, nothing recorded |
+| C-3 | Cargo compares dates. A file replaced by another one with an older date (`cp -p`, `rsync`, an archive) is not rebuilt: **the test of the old code passes and is recorded for the new code** | When a file has changed since the last such cleaning and its date does not say so (`ctime` later than `mtime`), the workspace's crates are cleaned before the run |
+
+- The hash of this repository takes 0.6 s (2 974 files, 63 MiB; one measure). No git filter runs: the files are read directly.
+- Refuted by the review: "C-3 costs nothing in a normal checkout".
+- It applies to `verify` itself, so to the command line and sessions too. It does not depend on the background run.
+- **Not covered**, and said in the contract: files git ignores, the compiler and the environment, dependencies outside the repository, a build folder another checkout also builds in (ST-229). This guards against accidents, not against a program that wants to deceive.
+- **Refused for now:** verifying a private copy of the files. It is stronger (the pilot could edit during a run), but needs a second build folder, about 10 GB, and a first build from zero. To take up again if editing during a run becomes a need.
+
+Cost: M-, about 80 lines in `wiring/law.rs` and `crates/ctdd`, full cycle. **Recommended as its own delivery, before P-1,** because C-3 can give a false PASS today.
+
+**Option C-4**, a separate yes or no: with `files`, a verdict obtained before a commit can stay valid after it, since the contents are the same. `stale` would then compare contents instead of `head` and `dirty`. It changes signed rows of ST-209. Recommended: yes, after C-1 to C-3.
+
+## 9. A fast Verify first: only the tests the laws name (D-4)
+
+Condition set by the pilot: no reduction of coverage without a demonstration that the guarantees are equivalent.
+
+### What the other tests bring to a verdict today
+
+`law.verify` runs every test of `anvil` and `anvil-agents` (about 3 000); the laws name 50. Read in `verify`, `align`, `outcomes` (`wiring/law.rs`) and `verdicts` (`crates/ctdd/src/verdict.rs`).
+
+| What another test can do | Counts today? | With the named tests only |
+|---|---|---|
+| Fail | No. `verdicts` looks at the rule's own tests only, and the exit status of `cargo test` is not read | Same verdict. Lost: nothing recorded, but a reader who took Verify for "the whole suite passes" was already wrong; the page says so |
+| Not compile | Yes: no test runs, `law_test_run_failed` | Same: every test of the crate is still built |
+| Record a case or an example for a rule | Yes: any test's traces count | No longer counted. This can only lower a count, so only turn a PASS into VACUOUS. **None does today:** in the 7 files involved, every test that records is named (by reading; to confirm by running) |
+| Have a name close to a named test in a `#[path]` module | Yes: `align` gives a result to a check only if one test can be meant. 7 of the 50 are in that case | Kept: the full list of names is asked first (`--list`), and `align` works on it, as today |
+| Disturb a named test (shared state, load) or abort its process | Yes, by accident | No longer. A PASS stops meaning "also passes amid the 3 000 others" |
+
+| A named test that is | Today | With the named tests only |
+|---|---|---|
+| Missing or renamed | `MISSING` | Same: it is not in the list |
+| Ignored | `MISSING`, "did not run" | Same: `--exact` still reports it `ignored` (tried) |
+| In two programs under one name | One failure is enough for `FAIL` | Same: the filter runs it in both |
+| The only ones of a crate, all missing | `law_test_run_failed` or `MISSING` | `MISSING`. The command is **not** started: `--exact` without a name runs everything (tried) |
+
+**So the verdict of a rule is the same function of the same inputs, but for two things:** traces of tests that no law names, which can only make it stricter, and interference between tests.
+
+### Design
+
+For each crate: `cargo test … -- --list` (builds everything, gives the real names), then `align` on that list, then `cargo test … -- --exact <names>`. About 40 lines in `wiring/law.rs`. The recorded `commands` hold the exact command.
+
+### To measure before the contract row is signed
+
+- The 7 tests of the `anvil` library, never measured alone.
+- The 50 by this design against a full run, on the same tree: same `kind`, `cases` and `examples_unread` for the 14 rules, and the same set of distinct trace lines.
+- The duration, build included, cold and warm: it decides what of P-1 is still worth building.
