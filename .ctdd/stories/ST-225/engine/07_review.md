@@ -71,3 +71,60 @@ No fetch on purpose goes through `git_prog`: `fetch_pull` (`wiring/diff.rs:149`)
 ## Not checked
 
 Test results, the figures of T-7, the byte comparison of the eight pull requests, behaviour on Linux, and whether a hosting service accepts the trees of L2.
+
+# Second pass (2026-12-22, `e548b316`, diff from `20f18ac2`)
+
+By reading, plus plain `git` in throwaway repositories. No test of this repository was run by the reviewer.
+
+## Final verdict: APPROVED, on condition that the pull request on `diff check` below merges first
+
+| Finding | State |
+|---|---|
+| M1 | Moved to the other branch. Until that one is in `main`, this branch alone still has the hole. |
+| M2 | Fixed: `blobs.rs` is unlisted, so Full. |
+| L1 | Fixed: only a listing that succeeded is kept; the read borrow ends before the insert. A clone with a missing subtree now pays one failed listing per file, which is acceptable. |
+| L2 (a) | Fixed: the header must say `blob`. An entry naming a tag of a blob still answers as before, through the single reads. The new test fails without the fix, since the commit's text would come back. |
+| L2 (b) | Left, agreed. |
+| L3 | Fixed: the ceiling is stated. |
+| L4 | Plan corrected. The `Context` line of `docs/contract/ST-206.md:149` is open, for the pilot. |
+| L5 | `known` is now covered (no `rev-parse --verify` in a build). The dead-reader test still checks only its own citations, and the report's read of the cache rests on the tests of the shared helper. Accepted. |
+
+The two `.env` lines are gone and `git_prog` still sets both variables. No new finding.
+
+# Review of `fix/diff-check-explicit-refusal` (phase 8)
+
+Uncommitted diff on `fcb82baa`: `crates/diff/src/lib.rs`, `src/repo.rs`, `tests/base.rs`. Same limits as above.
+
+## Verdict: CHANGES REQUESTED (small)
+
+The core is right and closes M1: a base file git cannot read is `base_unreadable` (exit 3), a file it read and does not accept keeps its note, as ST-24 decided. A missing `.anvil` directory object is caught too (`ls-tree` exits 1, checked). C1 and C2 are to be fixed before merge.
+
+## Medium
+
+### C1 `diff check --base` now needs git 2.45 on every repository
+`lib.rs`, `check_report`: `partial_clone_guard` goes through `git_binary()`, which refuses git below 2.45.0, and every error of the guard is returned.
+
+- **Case**: a complete clone with Apple's git 2.39.5 (`/usr/bin/git` on this Mac), or any older distribution git. The check worked; it now ends in `git_unsupported`.
+- **Fix**: refuse only on `Err(ReadError::PartialCloneUnsupported)` and let the check go on otherwise. Nothing is lost: a base file that is really missing is still `base_unreadable`.
+
+### C2 A check that could not run exits 1, like a broken rule, and is not documented
+Same lines: `ActionError::refusal` is exit 1. `docs/diff-check.md` gives 1 to `check_failed` only, and `action.yml` describes it as "check failed". Every other "could not run" of this command is exit 3. The message is the bare id, so the Action's annotation reads `partial_clone_unsupported` with no way out.
+
+- **Fix**: `ActionError::tool_error` with a sentence ("this is a partial clone: fetch it without `--filter`"); the id in the exit 3 row of `docs/diff-check.md`, and one line under `--base`. The test's category changes with it.
+
+## Low
+
+- **C3 No test on `diff summarize`.** The change there is good: with an unreadable base it used to store a summary that said nothing of the base's rules, and now ends in `check_failed_unreadable` with nothing stored. One assertion on `summarize_with` in the "hole" test would hold it.
+
+## Other paths where a check that could not run looks like a success
+
+Both exist on `main`; not for this pull request.
+
+- **Sparse checkout** (`repo.rs`, `list`): tracked files missing on disk are left out, and nothing in the report says so. A CI checkout with `sparse-checkout` passes on the files it has. Worth a follow-up: count them in the report, or refuse.
+- **`untested_rules`** (`summary.rs`, `specs_of`, `checks_in`): an unreadable spec or tree reads as absent, so an alert can be missing or extra. It never changes the verdict.
+
+Checked and sound: a failed `git diff` or merge-base is an error, an unreadable head file in scope fails the check, an unreadable zones list makes every path Full. A malformed base file or a link in its place passes with a note, by the ST-24 decision.
+
+## Effect on `diff summarize`
+
+It runs its own guards first, so the new guard in `check_report` does not touch it. Through `check_body` it gains the refusal of C3. An unreadable head file now names `repository_unreadable` instead of `invariants_refused` inside the same `check_failed_unreadable`.
