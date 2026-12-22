@@ -92,18 +92,34 @@ impl Taken {
     /// in the command only: this process holds nothing, so the lease is the group's.
     pub fn launch(self, l: &Launch) -> std::io::Result<Running> {
         writeln!(&self.file, "--- run {} ---", l.started)?;
-        let Run::Shell(command) = l.run else {
-            todo!("ST-208 T-18: a fixed program")
+        let mut cmd = match l.run {
+            Run::Shell(command) => {
+                let mut cmd = Command::new("sh");
+                cmd.arg("-c").arg(command);
+                cmd
+            }
+            Run::Fixed { program, args, .. } => {
+                let mut cmd = Command::new(program);
+                cmd.args(args);
+                cmd
+            }
         };
-        let mut cmd = Command::new("sh");
-        cmd.arg("-c").arg(command).current_dir(l.cwd);
+        cmd.current_dir(l.cwd);
         for (k, _) in std::env::vars_os() {
             if k.to_string_lossy().starts_with("ANVIL_") {
                 cmd.env_remove(k);
             }
         }
-        cmd.envs(PROMPT_OFF)
-            .stdin(Stdio::null())
+        cmd.envs(PROMPT_OFF);
+        if let Run::Fixed { env, .. } = l.run {
+            for (k, v) in env {
+                match v {
+                    Some(v) => cmd.env(k, v),
+                    None => cmd.env_remove(k),
+                };
+            }
+        }
+        cmd.stdin(Stdio::null())
             .stdout(self.file.try_clone()?)
             .stderr(self.file.try_clone()?)
             .process_group(0);

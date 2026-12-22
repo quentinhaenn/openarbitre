@@ -49,7 +49,7 @@ export function workFixture(now: number): { sessions: Session[]; stories: Story[
     ],
     cards: [
       request({ id: 'fx-g1', form: 'authorize', scope: 'preprod', command: 'make deploy-preprod', title: 'Deploy to the test environment', why: 'The branch is green and the test environment is two versions behind.' }),
-      request({ id: 'fx-g2', form: 'authorize', scope: 'merge', critical: true, title: 'Merge the reader', objects: [{ kind: 'code_review', locator: 'fixture/app#612' }] }),
+      request({ id: 'fx-g2', form: 'authorize', scope: 'merge', critical: true, title: 'Merge the reader', target_branch: 'main', head: '4f9c2e1a7b30d5c86e14a92f0b3d7c5e8a1f6b42', objects: [{ kind: 'code_review', locator: 'fixture/app#612' }] }),
       request({ id: 'fx-g3', form: 'decision', title: 'Grace period', question: 'How long does a share link still open after it expires?', options: [{ key: 'none', label: 'Not at all' }, { key: 'day', label: 'One day' }] }),
       request({ id: 'fx-g4', form: 'by_hand', title: 'Create the mail account of the project' }),
     ],

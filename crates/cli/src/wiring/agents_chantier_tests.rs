@@ -229,6 +229,22 @@ pub(crate) fn pilot_rev<S: Store>(ctx: &Context<'_, S>, name: &str, args: Value)
     Value::Object(o)
 }
 
+/// `out`, once it holds what `name` declares: a real caller gets `output_mismatch` otherwise.
+pub(crate) fn as_declared(
+    agents: &Agents<SimRepo>,
+    name: &str,
+    out: Result<Value, ActionError>,
+) -> Result<Value, ActionError> {
+    if let Ok(v) = &out {
+        let all = Module::<anvil_sqlite::SqliteStore>::actions(agents);
+        let action = all.iter().find(|a| a.name == name).expect("declared");
+        if let Err(why) = anvil_core::conforms(&action.output, v) {
+            panic!("{name}: output_mismatch: {why}");
+        }
+    }
+    out
+}
+
 impl Fx {
     pub fn ctx(&self, caller: Option<&str>) -> Context<'_, anvil_sqlite::SqliteStore> {
         self.clock.advance(1);
@@ -263,7 +279,7 @@ impl Fx {
         let args = self.with_rev(caller, name, args);
         let ctx = self.ctx(caller);
         let run: LocalBoxFuture<'_, _> = self.agents.execute(name, args, &ctx);
-        block_on(run).expect("ready")
+        as_declared(&self.agents, name, block_on(run).expect("ready"))
     }
 
     fn with_rev(&self, caller: Option<&str>, name: &str, args: Value) -> Value {
@@ -805,6 +821,9 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         documented.iter().position(|k| *k == "chantier").unwrap(),
         "change",
     );
+    // served only while a refusal of the current attempt is stored
+    documented.push("launch_refused");
+    documented.sort_unstable();
     assert_eq!(doc, documented);
 }
 
@@ -902,6 +921,54 @@ impl Fx {
     fn marked(&self, c: &str, s: &str) -> String {
         anvil_agents::session::scoped_copy_path(&self.dir.to_string_lossy(), "p", c, s)
     }
+}
+
+/// `Shared`, where GitHub's rules hold every pull request back.
+struct Held(Rc<SimForge>);
+
+impl crate::modules::envforge::RepoForge for Held {
+    fn read<'a>(
+        &'a self,
+        _: &'a str,
+        kind: anvil_core::ForgeKind,
+        locator: &'a str,
+    ) -> LocalBoxFuture<'a, Result<anvil_core::ForgeObject, anvil_core::PortError>> {
+        anvil_core::Forge::read(&*self.0, kind, locator)
+    }
+
+    fn merge_call(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<crate::modules::envforge::MergeCall, anvil_core::PortError> {
+        unreachable!("no merge starts here")
+    }
+
+    fn held_back(
+        &self,
+        repo: &str,
+        locator: &str,
+    ) -> Result<Option<anvil_prs::Refusal>, anvil_core::PortError> {
+        assert_eq!((repo, locator), ("r", "acme/app#36"));
+        Ok(Some(anvil_prs::Refusal::Blocked))
+    }
+}
+
+// CTDD: ST-208 N-a, amendment on the rules of the branch
+#[test]
+fn a_merge_the_branch_s_rules_hold_back_gets_no_go() {
+    let mut f = fx("go-held");
+    let id = f.merge_gesture("/w-foreign", "", "merge");
+    f.agents.forge = Box::new(Held(f.forge.clone()));
+    let e = f.grant_into(&id, "main").unwrap_err();
+    assert_eq!(e.id(), "pr_blocked");
+    assert_eq!(f.field("gesture", &id, "authorized"), "");
+    // another scope never asks
+    let draft = f.merge_gesture("/w-foreign", "", "draft");
+    f.grant_seen(&draft, "main", "h1").unwrap();
+    let go = f.field("gesture", &draft, "authorized");
+    assert!(!go.contains("h1") && !go.contains("main"), "{go}");
 }
 
 // CTDD: ST-208 T-d, T-e: `main` and `release` can be at one commit, only the branch differs
@@ -1597,6 +1664,8 @@ fn a_repeated_sheet_validate_is_already_one_entry_one_launch() {
                 ("current", Value::Str(txt(&again, "current"))),
                 ("rev", Value::Int(rev + 1)),
                 ("already", Value::Bool(true)),
+                ("push", Value::Str(String::new())),
+                ("sent_to", Value::Str(String::new())),
             ]),
             "case {i}"
         );

@@ -748,6 +748,7 @@ fn gesture_of(f: &Fx, by: &str, named: bool) -> anvil_agents::pilot::Extension {
         .unwrap()
         .ext;
     ext.scope = "merge".into();
+    ext.command.clear(); // a merge carries none (ST-208 N-a)
     ext
 }
 
@@ -906,8 +907,10 @@ fn a_merge_go_waits_for_the_phases_of_its_own_project_after_a_repository_moved()
     }
     let w = chantier::writes(&scoped("a", "x"), &rec, vec![("project", "a".into())]);
     run(ctx.store.apply(&w)).unwrap();
+    f.pull("acme/app#36", anvil_core::ForgeState::Open, Some("main"));
     let gate = |by: &str| {
-        let g = gesture_of(&f, by, false);
+        let mut g = gesture_of(&f, by, false);
+        g.review = "acme/app#36".into();
         let ctx = f.ctx(None);
         run(f.agents.merge_read(&ctx.store, ctx.projects, &g)).map(drop)
     };

@@ -908,7 +908,11 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 // `command` first: the CLI conformance walker takes a usage line ending in
                 // `<COMMAND>` for a command group.
                 [
-                    vec![word("command", "The command, one or several lines.", true)],
+                    vec![word(
+                        "command",
+                        "The command, one or several lines; none for a merge.",
+                        false,
+                    )],
                     common(),
                     vec![
                         word("scope", scope, false),

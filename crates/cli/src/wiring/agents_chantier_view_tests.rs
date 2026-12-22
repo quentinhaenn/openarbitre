@@ -776,7 +776,8 @@ impl Counted {
             ai: None,
             principal: who,
         };
-        block_on(self.f.agents.execute(name, args, &ctx)).expect("ready")
+        let out = block_on(self.f.agents.execute(name, args, &ctx)).expect("ready");
+        super::super::chantier::tests::as_declared(&self.f.agents, name, out)
     }
 
     fn list(&self, store: &CountingStore<'_>) -> Vec<Value> {

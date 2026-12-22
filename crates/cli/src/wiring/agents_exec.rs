@@ -17,10 +17,11 @@ use anvil_agents::key::{self, rel_dir};
 use anvil_agents::lease::{
     self, Launch, Run, Running, TakeError, Taken, log_path, probe, stop_group,
 };
-use anvil_agents::pilot::{CopyState, Extension, Stale, Unreadable};
+use anvil_agents::pilot::{Authorized, CopyState, Extension, Stale, Unreadable};
 use anvil_agents::refusal::*;
 use anvil_agents::reply::CopyCheck;
 use anvil_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
+use anvil_core::{ForgeKind, ForgeObject, ForgeState, PortError};
 use anvil_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
 use anvil_diff::checkout;
 
@@ -119,6 +120,8 @@ struct Gest {
     rel_dir: String,
     target: String,
     repo: String,
+    /// The first object, as stored.
+    object: String,
     pending: String,
 }
 
@@ -132,6 +135,13 @@ async fn read<S: Store>(ctx: &Context<'_, S>, id: &str) -> Result<Gest, ActionEr
         rel_dir: t("rel_dir"),
         target: t("target"),
         repo: t("repo"),
+        object: match decode(&t("objects")) {
+            Some(Value::List(l)) => match l.into_iter().next() {
+                Some(Value::Str(o)) => o,
+                _ => String::new(),
+            },
+            _ => String::new(),
+        },
         pending: t("pending_source_read"),
         l,
     })
@@ -150,18 +160,36 @@ pub(super) struct Taking {
     running: Running,
     gest: Gest,
     limit: Duration,
+    /// The go a merge was started on.
+    merge_go: Option<Authorized>,
 }
 
-/// ST-208 T-e: the go was not given for `branch`, where the pull request merges now. It is
-/// cleared and the gesture is stale; the refusal to return.
+/// ST-208 T-e, N-a: the pull request is no longer what the go was given for. The go is cleared
+/// and the gesture is stale; the refusal to return.
 async fn retargeted<S: Store>(
     ctx: &Context<'_, S>,
     id: &str,
-    branch: &str,
-) -> Result<ActionError, ActionError> {
+    m: &chantier::MergeRead,
+    go: Option<&Authorized>,
+) -> Result<Option<ActionError>, ActionError> {
+    let (reason, seen_head, field, why) = if go.is_none_or(|a| a.target_branch != m.branch) {
+        let why = format!(
+            "the go was not given for {}, where the pull request merges now",
+            m.branch
+        );
+        ("target_moved", String::new(), "target_branch", why)
+    } else if go.is_none_or(|a| a.head != m.head) {
+        let why = format!(
+            "the go was not given for {}, the head of the pull request now",
+            m.head
+        );
+        ("pr_head_moved", m.head.clone(), "head", why)
+    } else {
+        return Ok(None);
+    };
     let stale = Stale {
-        reason: "target_moved".into(),
-        seen_head: String::new(),
+        reason: reason.into(),
+        seen_head,
         at: ctx.clock.now() as i64,
     };
     let w = fields(
@@ -169,8 +197,17 @@ async fn retargeted<S: Store>(
         vec![("stale", stale.encode()), ("authorized", String::new())],
     );
     ctx.store.apply(&w).await.map_err(map_apply)?;
-    let why = format!("the go was not given for {branch}, where the pull request merges now");
-    Ok(refused(Refusal::new(REVISION_STALE, "target_branch", why)))
+    Ok(Some(refused(Refusal::new(REVISION_STALE, field, why))))
+}
+
+/// A merge whose call did not succeed: GitHub may have merged and lost its answer, so the pull
+/// request read afterwards (`None`: unreadable) decides.
+fn merge_result(res: Res, head: &str, now: Option<&ForgeObject>) -> Res {
+    match now {
+        None => Res::Unknown,
+        Some(p) if p.state == ForgeState::Merged && p.head.as_deref() == Some(head) => Res::Success,
+        Some(_) => res,
+    }
 }
 
 /// The alert of a finished run, deposited by the envelope (a module cannot write signals).
@@ -331,9 +368,8 @@ impl<R: Repo> Agents<R> {
         take_checks(&g.l.facts(), who).map_err(refused)?;
         let ext = &g.l.ext;
         if let Some(m) = self.merge_read(&ctx.store, ctx.projects, ext).await? {
-            let given = ext.authorized.as_ref().map(|a| a.target_branch.as_str());
-            if given != Some(&m.branch) {
-                return Err(retargeted(ctx, &g.id, &m.branch).await?);
+            if let Some(e) = retargeted(ctx, &g.id, &m, ext.authorized.as_ref()).await? {
+                return Err(e);
             }
             self.merge_holds(&ctx.store, ext, &m).await?;
         }
@@ -345,7 +381,7 @@ impl<R: Repo> Agents<R> {
             copy: &g.l.ext.copy,
             revision: &g.l.ext.revision,
             rel_dir: &g.rel_dir,
-            object: "",
+            object: &g.object,
         };
         bound(&g.l.ext.fingerprint, &order)
             .then_some(())
@@ -409,6 +445,10 @@ impl<R: Repo> Agents<R> {
             let why = "deposited again since the checks";
             return Err(refused(Refusal::new(NOT_AUTHORIZED, "authorization", why)));
         }
+        if fresh.l.ext.authorized != g.l.ext.authorized {
+            let why = "another go since the checks";
+            return Err(refused(Refusal::new(NOT_AUTHORIZED, "authorization", why)));
+        }
         // another take may have ended unknown since `take` read: the state read there is stale
         outcome_guard(&fresh.l.ext).map_err(refused)?;
         let settings = ctx
@@ -418,18 +458,44 @@ impl<R: Repo> Agents<R> {
             .map_err(map_store)?;
         let limit = d_exec_secs(settings.and_then(|s| s.text("d_exec_secs")).as_deref());
         let copy = std::path::Path::new(&g.l.ext.copy).join(&g.rel_dir);
-        let launch = Launch {
-            run: Run::Shell(&g.command),
-            cwd: &copy,
-            started,
+        let cannot = |why: String| {
+            let why = format!("cannot start: {why}");
+            refused(Refusal::new(EXEC_UNAVAILABLE, "gesture", why))
         };
-        let running = lease.launch(&launch).map_err(|e| {
-            refused(Refusal::new(
-                EXEC_UNAVAILABLE,
-                "gesture",
-                format!("cannot start: {e}"),
-            ))
-        })?;
+        // ST-208 N-a: a merge never runs in the copy its agent writes
+        let merging = g.l.ext.scope == "merge";
+        let cwd = if merging { Path::new("/") } else { &copy };
+        let merge_go = fresh.l.ext.authorized.clone().filter(|_| merging);
+        let (call, env);
+        let run = match merging {
+            false => Run::Shell(&g.command),
+            true => {
+                let head = merge_go.as_ref().map_or("", |a| a.head.as_str());
+                call = self
+                    .forge
+                    .merge_call(&g.l.ext.repo, &g.l.ext.review, head)
+                    .map_err(|e| {
+                        cannot(match e {
+                            PortError::Failed(m) => m,
+                            other => format!("{other:?}"),
+                        })
+                    })?;
+                env = [
+                    ("GH_TOKEN", Some(call.token.as_str())),
+                    ("GITHUB_TOKEN", None),
+                    ("GH_ENTERPRISE_TOKEN", None),
+                    ("GITHUB_ENTERPRISE_TOKEN", None),
+                    ("GH_HOST", None),
+                ];
+                Run::Fixed {
+                    program: &call.program,
+                    args: &call.args,
+                    env: &env,
+                }
+            }
+        };
+        let launch = Launch { run, cwd, started };
+        let running = lease.launch(&launch).map_err(|e| cannot(e.to_string()))?;
         let run = Executing {
             started,
             pgid: Some(running.pgid),
@@ -440,6 +506,7 @@ impl<R: Repo> Agents<R> {
             running,
             gest: read(ctx, &g.id).await?,
             limit: Duration::from_secs(limit),
+            merge_go,
         })
     }
 
@@ -452,13 +519,35 @@ impl<R: Repo> Agents<R> {
         let ended = t.running.wait(t.limit);
         let fresh = read(ctx, &t.gest.id).await?;
         let cause = ended_cause(&fresh.l.ext, ended.timed_out);
+        let mut res = result_of(cause, ended.code);
+        // the branch the merge landed in, when the go was for another (ST-208 N-a)
+        let mut elsewhere = None;
+        if let Some(go) = &t.merge_go {
+            let ext = &t.gest.l.ext;
+            let now = self.forge.read(&ext.repo, ForgeKind::Review, &ext.review);
+            let now = now.await.ok();
+            if res != Res::Success {
+                res = merge_result(res, &go.head, now.as_ref());
+            }
+            elsewhere = now
+                .filter(|p| p.state == ForgeState::Merged && p.head.as_ref() == Some(&go.head))
+                .and_then(|p| p.base)
+                .filter(|b| *b != go.target_branch)
+                .map(|b| (b, &go.target_branch));
+        }
         let end = Ending {
-            res: result_of(cause, ended.code),
+            res,
             cause,
             code: ended.code,
             copy_changed: self.copy_changed(&fresh).await,
         };
-        let alert = self.write_outcome(ctx, &fresh, &end).await?;
+        let mut alert = self.write_outcome(ctx, &fresh, &end).await?;
+        if let Some((base, branch)) = elsewhere {
+            let title = &fresh.l.item.title;
+            alert = Some(Alert(format!(
+                "{title}: merged into {base}, the go was for {branch}"
+            )));
+        }
         drop(ended.guard);
         Ok(alert)
     }

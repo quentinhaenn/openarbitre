@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse, UNEXPECTED, UNKNOWN_OUTCOME, type Obj, type Result } from './api.ts'
-import { clearIf, lineMs, closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall as pilotCallOrNull, noVersionSentence, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+import { canReread, clearIf, lineMs, closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall as pilotCallOrNull, noVersionSentence, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
 
 const pilotCall = (...a: Parameters<typeof pilotCallOrNull>) => pilotCallOrNull(...a)!
 
@@ -119,7 +119,7 @@ test('refusals read as plain sentences; an unknown id prints the server message'
   assert.equal(sentence('presence_required', ''), 'Refused: open the Touch ID window first.')
   assert.equal(sentence('presence_secret', ''), 'Refused: this page has no Touch ID session (it was reloaded, or the window was reopened elsewhere); open the window again with Touch ID.')
   assert.equal(sentence('production_too_recent', '12 s left'), 'Refused: this production change is too recent; wait. 12 s left')
-  assert.equal(sentence('gesture_changed', 'ignored'), 'Refused: the agent changed this request; read it again.')
+  assert.equal(sentence('gesture_changed', 'it is at bbb'), 'Refused: this request or its pull request changed since you saw it; read it again. it is at bbb')
   assert.equal(sentence('weird_id', 'because'), 'Refused: because')
 })
 
@@ -356,7 +356,7 @@ test('a merge go sends back the branch and the head displayed; another go sends 
 })
 
 test('a merge whose branch or head is unknown cannot be authorized, and says why', () => {
-  const why = 'This pull request is not in the last refresh, so its commit and its target branch are unknown. Refresh the pull requests, then authorize.'
+  const why = 'This pull request is not in the last refresh, so its commit and its target branch are unknown. Refresh the pull requests, then authorize. If it is still missing, it is closed or not in your lists: send the request back.'
   for (const o of [{ target_branch: undefined }, { head: undefined }, { head: '' }]) {
     const c = toCard(show(o))!
     assert.equal(c.goLocked, why)
@@ -366,6 +366,14 @@ test('a merge whose branch or head is unknown cannot be authorized, and says why
   }
   assert.equal(toCard(show())!.goLocked, undefined)
   assert.equal(toCard(show({ scope: 'production', head: undefined }))!.goLocked, undefined)
+})
+
+test('a merge that waits for a go can be read again from GitHub before it', () => {
+  assert.equal(canReread(toCard(show())!), true)
+  assert.equal(canReread(toCard(show({ head: undefined }))!), true)
+  assert.equal(canReread(toCard(show({ state: 'stale', stale_reason: 'pr_head_moved' }))!), true)
+  assert.equal(canReread(toCard(show({ state: 'authorized' }))!), false)
+  assert.equal(canReread(toCard(show({ scope: 'production' }))!), false)
 })
 
 test('a go cleared because the pull request moved can be given again from the card', () => {

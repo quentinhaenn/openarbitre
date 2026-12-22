@@ -2,7 +2,7 @@
 
 use anvil_prs::{
     CheckState, Checked, Mergeable, Pr, PrState, Refusal, Verdict, blocker, decide, head_ok,
-    login_ok, message_ok, message_with_override, parse_locator, reason_ok, title_ok,
+    held_back, login_ok, message_ok, message_with_override, parse_locator, reason_ok, title_ok,
 };
 
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -408,4 +408,39 @@ fn a_pull_request_that_goes_elsewhere_than_shown_is_refused() {
     assert_eq!(id(to(&p, "main")), "pr_target_moved");
     p.head = "f".repeat(40);
     assert_eq!(id(to(&p, "main")), "pr_head_moved");
+}
+
+// CTDD: ST-208 N-a: the pilot's go covers a check the branch does not require, nothing else
+#[test]
+fn what_holds_back_an_authorized_merge_is_the_blocker_without_its_checks() {
+    let mut p = pr();
+    for checks in [
+        CheckState::Failure,
+        CheckState::Pending,
+        CheckState::None,
+        CheckState::Success,
+    ] {
+        p.checks = checks;
+        for (state, want) in [
+            ("clean", None),
+            ("unstable", None),
+            ("behind", Some("pr_behind")),
+            ("blocked", Some("pr_blocked")),
+            ("a word GitHub adds", Some("pr_blocked")),
+        ] {
+            p.merge_state = state.into();
+            assert_eq!(held_back(&p).map(|r| r.id()), want, "{checks:?} {state}");
+        }
+    }
+    p.merge_state = "clean".into();
+    p.mergeable = Mergeable::Unknown;
+    assert_eq!(held_back(&p).unwrap().id(), "pr_mergeability_unknown");
+    p.mergeable = Mergeable::Conflicting;
+    assert_eq!(held_back(&p).unwrap().id(), "pr_conflict");
+    p.draft = true;
+    assert_eq!(held_back(&p).unwrap().id(), "pr_draft");
+    // the merge from Review still refuses the unstable state
+    let mut p = pr();
+    p.merge_state = "unstable".into();
+    assert_eq!(blocker(&p).unwrap().id(), "pr_blocked");
 }

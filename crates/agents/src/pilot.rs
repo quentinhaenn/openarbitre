@@ -63,22 +63,25 @@ impl Authorized {
     pub fn encode(&self) -> String {
         let at = Value::Int(self.at);
         let mut f = vec![("fingerprint", text(&self.fingerprint)), ("at", at)];
-        if !self.target_branch.is_empty() {
-            f.push(("target_branch", text(&self.target_branch)));
+        for (k, v) in [("target_branch", &self.target_branch), ("head", &self.head)] {
+            if !v.is_empty() {
+                f.push((k, text(v)));
+            }
         }
         canonical(f)
     }
 
     pub fn decode(t: &str) -> Result<Option<Self>, Malformed> {
         let Some(o) = object(t)? else { return Ok(None) };
+        let optional = |k: &str| match o.contains_key(k) {
+            true => str_of(&o, k),
+            false => Ok(String::new()),
+        };
         Ok(Some(Self {
             fingerprint: str_of(&o, "fingerprint")?,
             at: int_of(&o, "at")?,
-            target_branch: match o.contains_key("target_branch") {
-                true => str_of(&o, "target_branch")?,
-                false => String::new(),
-            },
-            head: String::new(),
+            target_branch: optional("target_branch")?,
+            head: optional("head")?,
         }))
     }
 }
@@ -323,7 +326,7 @@ pub fn grant_checks(f: &Facts, shown: &Shown) -> Result<Go, Refusal> {
     let Shown {
         fingerprint,
         branch,
-        ..
+        head,
     } = *shown;
     if f.ext.form != "authorize" {
         return not_authorizable("not a gesture to authorize");
@@ -336,7 +339,8 @@ pub fn grant_checks(f: &Facts, shown: &Shown) -> Result<Go, Refusal> {
         Some(a)
             if a.fingerprint == fingerprint
                 && fingerprint == f.ext.fingerprint
-                && a.target_branch == branch =>
+                && a.target_branch == branch
+                && a.head == head =>
         {
             return Ok(Go::Unchanged);
         }

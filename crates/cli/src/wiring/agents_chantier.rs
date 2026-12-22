@@ -1207,7 +1207,7 @@ fn with_view(mut out: Output, v: &View) -> Output {
     out
 }
 
-/// The four optional output properties `blocking`, `last_transition`, `actions`,
+/// The optional output properties `launch_refused`, `blocking`, `last_transition`, `actions`,
 /// `other_actions` of `show` and of each `list` row.
 fn view_props() -> Vec<Property> {
     let blocking = vec![
@@ -1244,6 +1244,7 @@ fn view_props() -> Vec<Property> {
         prop("at", "Its time, ms.", true, int()),
     ];
     vec![
+        refusal_prop(),
         prop(
             "blocking",
             "What the work item waits for, absent when nothing.",
@@ -1269,6 +1270,32 @@ fn view_props() -> Vec<Property> {
             list(verb_row_schema()),
         ),
     ]
+}
+
+/// The optional `launch_refused` object of `show` and of each `list` row (ST-217, rows of PR B).
+fn refusal_prop() -> Property {
+    let fields = vec![
+        word("id", "Id of the refusal.", true),
+        word("class", "transient or terminal.", true),
+        word("message", "Its message.", true),
+        prop("at", "When it was refused, ms.", true, int()),
+        prop("attempt", "Attempt it was refused for.", true, int()),
+        prop("tries", "Refusals in a row.", true, int()),
+        prop(
+            "not_before",
+            "When the machine tries again, ms; absent when it does not.",
+            false,
+            int(),
+        ),
+        word("cause", "Why a prerequisite blocks it, if any.", false),
+        word("after", "Dependency it waits for, if any.", false),
+    ];
+    prop(
+        "launch_refused",
+        "The machine's last refused launch of the current attempt, absent when none.",
+        false,
+        rows(fields),
+    )
 }
 
 /// The `VerbRow` object schema of `actions` and `other_actions`.
@@ -2597,6 +2624,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             matches!(&out, Value::Object(o) if o.get("already") == Some(&Value::Bool(true)));
         if !replay {
             self.launch_next(ctx, name, &repo, &next, &mut out).await;
+        } else if let Value::Object(o) = &mut out {
+            // a replay queues no note
+            o.extend(["push", "sent_to"].map(|k| (k.to_string(), Value::Str(String::new()))));
         }
         Ok(out)
     }
@@ -3488,6 +3518,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         if ext.scope != "merge" {
             return Ok(None);
         }
+        // a gesture deposited before merges stopped carrying a command
+        if !ext.command.is_empty() {
+            return Err(to_error(anvil_agents::gesture::merge_with_command()));
+        }
         let sessions = recs(view).await?;
         let reg = scope::Registry(projects);
         let mut ties: Vec<(String, String, Stored)> = Vec::new();
@@ -3508,7 +3542,14 @@ impl<R: anvil_core::Repo> Agents<R> {
         let pull = pull.map_err(|_| unread("the pull request cannot be read"))?;
         let branch = pull.base.clone().filter(|b| !b.is_empty());
         let branch = branch.ok_or_else(|| unread("the target branch is unknown"))?;
-        Ok(Some(MergeRead { branch, pull, ties }))
+        let head = pull.head.clone().filter(|h| !h.is_empty());
+        let head = head.ok_or_else(|| unread("the head commit is unknown"))?;
+        Ok(Some(MergeRead {
+            branch,
+            head,
+            pull,
+            ties,
+        }))
     }
 
     /// RG-208-40, 41: the pull request read in `m` brings the validated change of every tied work
@@ -3537,7 +3578,15 @@ impl<R: anvil_core::Repo> Agents<R> {
                 return Err(to_error(Refusal::new(PHASE_CHANGED, "phase", why)));
             }
         }
-        Ok(())
+        let unread = |_| {
+            let why = "what holds the merge back cannot be read";
+            to_error(Refusal::new(PATCH_UNREADABLE, "object", why))
+        };
+        let held = self.forge.held_back(&ext.repo, &ext.review);
+        match held.map_err(unread)? {
+            Some(r) => Err(ActionError::refusal(r.id(), r.message())),
+            None => Ok(()),
+        }
     }
 }
 
@@ -3545,6 +3594,8 @@ impl<R: anvil_core::Repo> Agents<R> {
 pub(super) struct MergeRead {
     /// The branch it merges into, never empty.
     pub(super) branch: String,
+    /// The commit it would merge, never empty.
+    pub(super) head: String,
     pull: anvil_core::ForgeObject,
     /// `(key, name, record)`.
     ties: Vec<(String, String, Stored)>,

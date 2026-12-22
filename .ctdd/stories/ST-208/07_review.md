@@ -122,3 +122,25 @@ For PR 2b: the same empty-value refusal where `Submission.change` is written; `r
 Eleven breakages caught by `crates/agents/tests/change.rs`: binary `index` line dropped, unreadable read as unchanged, anchor counts ignored, anchor path ignored, `rebound` entry ignored, non-UTF-8 path accepted, check refusals dropped, `end_with` inverted, rebind on another head, rebind of an unchanged patch, anchor end off by one. A twelfth had no effect because the code was dead; that code was deleted.
 
 After the review fixes, seven more, all caught: an unaccepted submission counts, a phase dropped from the cycle counts, a PR without a locator unchecked, `rebind` storing an empty merge base or an empty hash, an invalid range kept, a range end rounded.
+
+# Phase 8 review of PR 2b (the fixed merge call and its card), 2026-12-22
+
+Independent Opus reviewer (skill `reviewer`, then `ponytail-review`), by reading only, on `6802e23a`. **Verdict: approve with changes.** It found no path that merges another pull request or another head, and none that gives a merge to a shell. The fixes below were written after it and were not reviewed again by it; the story session read their whole diff.
+
+| Id | Severity | Finding | Answer |
+|---|---|---|---|
+| I-1 | high, read not tried | `gh pr merge` itself refuses "blocked" and "behind" without `--admin` (cli/cli, `merge.go`, `blockedReason`); the raw REST call skips that program, so an account allowed to bypass the rules could merge a pull request its branch holds back, against the signed "no `--admin`" | fixed: `anvil_prs::held_back` at the go and at the run, the reading of `prs.merge` without its checks rows. Two contract rows, **proposed**, awaiting the pilot. On this repository `enforce_admins` closes the bypass (told by the orchestrator session) |
+| I-2 | medium | after `pr_head_moved` the card kept the old head, and the refusal blamed the agent | fixed: the refresh is offered before every merge go; neutral words with the server's message |
+| I-3 | medium | no alert followed a merge into another branch when no work item is tied | fixed: the pull request is read once after every call; an alert names both branches |
+| M-1 | low | a failed call and an open pull request give `failure`, though GitHub may finish later | kept, written as a known limit: a new run is bound to the same head |
+| M-2 | low | an object deposited with a version cannot be authorized once the pull request moves | kept, known limit: deposit again |
+| M-3 | low | the locked text gave no way out for a closed pull request | fixed |
+| M-4 | low | the head of the last refresh was shown on finished gestures | fixed: only while the go is still to give |
+| M-5 | low | locators compared with their case | fixed |
+| M-6 | low | `GH_HOST` and `GITHUB_ENTERPRISE_TOKEN` reached `gh`, and the call ran in the copy an agent writes | fixed in both callers of `gh`; the call runs in `/` |
+| M-7 | low | a critical target was matched on the words of the command, which a merge no longer has | kept, known limit: the declared `target` still counts |
+| M-8 | low | `MergeCall` derived `Debug` with a token inside | fixed |
+| P | ponytail | `grant` took an array it rebuilt; `token_of` returned an option every caller turned into the same error | fixed |
+| P | ponytail | `cycle_gate` returns a head nobody reads | left |
+
+The card shows what `blocker` said at the last refresh, checks included, with its age: with checks missing it says so and does not also say "behind". It is information; the refusal reads GitHub again.

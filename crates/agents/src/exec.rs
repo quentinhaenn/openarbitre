@@ -237,6 +237,7 @@ pub fn bound(fingerprint: &str, o: &Order) -> bool {
     ]
     .into_iter()
     .all(is)
+        && (o.scope != "merge" || is((9, o.object)))
 }
 
 /// The taker rule of ST-44, with the reason named; also the recheck of step 7.
