@@ -470,21 +470,26 @@ pub fn from_report(
     })
 }
 
-/// The specs of `laws/*.spec` in the tree `sha`, by domain path; `None` for one that cannot be read.
-type Specs = BTreeMap<String, Option<anvil_ctdd::spec::Spec>>;
+/// The blob and the spec of each `laws/*.spec` of a tree, by domain path; `None` for one that cannot be read.
+type Specs = BTreeMap<String, (String, Option<anvil_ctdd::spec::Spec>)>;
 
 fn specs_of(root: &std::path::Path, sha: &str) -> Result<Specs, String> {
-    let paths = checkout::tree_files(root, sha)?;
-    let is_spec = |p: &&String| {
+    let entries = checkout::tree_entries(root, &["ls-tree", "-r", "-z", "--full-tree", sha])?;
+    let is_spec = |p: &str| {
         p.strip_prefix("laws/")
             .is_some_and(|r| r.ends_with(".spec") && !r.contains('/'))
     };
-    let read = |p: &String| {
+    let read = |p: &str| {
         let text = checkout::blob_at(root, sha, p).ok()??;
         anvil_ctdd::spec::parse(&text).ok()
     };
-    let specs = paths.iter().filter(is_spec);
-    Ok(specs.map(|p| (p.clone(), read(p))).collect())
+    let specs = entries.into_iter().filter(|e| is_spec(&e.path));
+    Ok(specs
+        .map(|e| {
+            let spec = read(&e.path);
+            (e.path, (e.oid, spec))
+        })
+        .collect())
 }
 
 /// The sealed form of each of `checks` in the tree `sha`: a test whose local id ends the check path.
@@ -548,16 +553,19 @@ pub fn untested_rules(
     };
     let (mut rules, mut unread) = (Vec::new(), Vec::new());
     for path in before.keys().chain(after.keys()).collect::<BTreeSet<_>>() {
-        let absent = Some(anvil_ctdd::spec::Spec::default());
-        let sides = (
+        let absent = (String::new(), Some(anvil_ctdd::spec::Spec::default()));
+        let (b, a) = (
             before.get(path).unwrap_or(&absent),
             after.get(path).unwrap_or(&absent),
         );
-        if let (Some(b), Some(a)) = sides {
+        if b.0 == a.0 {
+            continue;
+        }
+        if let (Some(b), Some(a)) = (&b.1, &a.1) {
             rules.extend(compile_contract(b, a).rules);
             continue;
         }
-        let both = [(sides.0, base), (sides.1, head)];
+        let both = [(&b.1, base), (&a.1, head)];
         unread.extend(both.iter().filter(|s| s.0.is_none()).map(|s| at(path, s.1)));
     }
     let checks: Vec<String> = rules.iter().flat_map(|r| r.checks.clone()).collect();

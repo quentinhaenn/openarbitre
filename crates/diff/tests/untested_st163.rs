@@ -105,6 +105,20 @@ fn st225_an_unreadable_spec_is_said_and_a_missing_one_is_not() {
     assert_eq!(note(&check_against(&d, Some("main")).unwrap()), None);
 }
 
+/// A spec that was already unreadable and did not change is no news of this change.
+#[test]
+fn st225_an_unreadable_spec_that_did_not_change_is_not_said() {
+    let d = repo("old-unread");
+    git(&d, &["checkout", "-q", "main"]);
+    fs::write(d.join("laws/pricing.spec"), b"\xff\n").unwrap();
+    git(&d, &["commit", "-q", "-am", "unreadable base"]);
+    git(&d, &["checkout", "-q", "-b", "elsewhere"]);
+    put(&d, "README.md", "x\n");
+    git(&d, &["add", "-A"]);
+    git(&d, &["commit", "-q", "-m", "elsewhere"]);
+    assert_eq!(note(&check_against(&d, Some("main")).unwrap()), None);
+}
+
 /// Two reasons for a note are both kept.
 #[test]
 fn st225_the_note_keeps_the_refused_base_and_the_unread_spec() {
