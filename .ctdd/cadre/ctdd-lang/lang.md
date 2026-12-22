@@ -293,7 +293,7 @@ The verifier runs the tagged tests and reads the hits. One verdict per obligatio
 | `FAIL` | a check fails | yes |
 | `VACUOUS` | distinct cases under the minimum, or an `\example` never read | yes in `Full`, warning in `Std` and `Gen` |
 | `MISSING` | no check, or a check that did not run (ignored, renamed, behind a feature that is off) | yes |
-| `DRIFT` | the rule, or the law's `\rigor` in either direction, changed since the `.spec`; the tests still run | yes |
+| `DRIFT` | the rule, its checks, its examples, its minimum or the law's `\rigor` are not those of the committed `.spec`; the tests still run | yes |
 
 When several apply, the first of `FAIL`, `MISSING`, `DRIFT`, `VACUOUS` is given. A verdict is served as four separate words (test passed, rule exercised, model checked, proof: none) with the revision it was computed on (commit, clean tree, file hashes of the law and the spec); once that revision is no longer the current one it is `stale`. A package whose checks sit behind a cargo feature lists it under `[package.metadata.law] features`, and `verify` enables it.
 

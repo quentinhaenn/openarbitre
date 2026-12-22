@@ -198,7 +198,7 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | execution revision | `revision::Revision {head, clean, law_hash, spec_hash}`, read from the working tree when the tests ran; every shown verdict carries it |
 | `law_hash`, `spec_hash` | sha256 of the bytes of the `.law` and `.spec` files. Not the `\law_hash` in the `.spec` header (hash of the canonical rules, used for drift): never compare the two |
 | `stale` | `revision::stale`: the verdict's revision differs from the current one (`head`, `law`, `spec`), or one of the two trees is not clean (`dirty`); computed on read, never stored |
-| `dirty` | a tracked change, or an untracked file under `laws/` or in the directory of a verified package; another untracked file does not count |
+| `dirty` | a tracked change (`Cargo.lock` included), or an untracked file under `laws/` or in the directory of a verified package; another untracked file does not count |
 | the four words | `verdict::guarantee`: test passed, rule exercised, model checked, proof (always `none`); separate facts, never one "ok" |
 | diagnostic range | `diag::Range {start, end}`: 1-based characters, `end` included; none for a whole-file finding |
 
