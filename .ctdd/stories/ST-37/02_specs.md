@@ -42,11 +42,12 @@ Extension fields (add-only, canonical JSON, empty = absent; record `agents/gestu
 #### RG-ST37-1.2 : Who may ask `@Invariant`
 - **Ref:** US-1/AC-1.1, 1.5; RG-25.4 "Qui"
 - **Formal:** `allowed(caller, g) <=> caller = pilot (UiUser) ∨ caller.session = g.session ∨ declared_chantier(caller) = g.chantier` (control characters stripped on both sides, as ST-44's identity rule). A gesture with no chantier (unverified depositor): any caller citing `g`. Declared, not proven (threat model).
-- **Amended 2026-12-22** (no name-only match across projects): work items are compared by record key, `p-<hash>/<name>`.
-  - The gesture's: its proven depositor's, else the one its copy's path names, else its declared chantier in the project that owns its checkout, when that project holds it; unknown otherwise.
-  - The caller's: that of the session it proves; declaring another `chantier` or `project` is refused `gesture_identity_contradicted`. Without a proven session, the one its declared name designates: `name_ambiguous` when two projects hold it and no `project` is given; with `project`, that project's, held or not; unknown when no project holds the name.
-  - One of the two known: equal keys. Both unknown: the declared names as before, a gesture that names none answers any such caller.
-  - Being known is no go: the taker rule, and the sealed order (command, scope, target, repository, copy, commit, directory) equal to the stored one, still decide (`gesture_not_authorized`).
+- **Amended 2026-12-22**: names are never compared; work items are, by record key, `p-<hash>/<name>`.
+  - The gesture's work item is one of three. **Key**: that of its proven depositor, else the one its copy's path names, else its declared chantier in the project that owns its checkout, when that project holds it. **None**: it declares no chantier and nothing ties it to one. **Unresolved**: it has one that no project can be found for (a name no project holds, a checkout gone or owned by no project, a session record gone).
+  - The caller's: that of the session it proves; declaring another `chantier` or `project` is refused `gesture_identity_contradicted`. Without a proven session, the one its declared name designates: `name_ambiguous` when two projects hold it and no `project` is given; with `project`, that project's, held or not; none when no project holds the name.
+  - The pilot and the depositing session may ask in all three cases. Another caller: Key, the same key, else `gesture_not_yours`; None, a caller that designates none, else `gesture_not_yours`; Unresolved, always `gesture_identity_unresolved`.
+  - Being allowed to ask is no go. The go holds for the order it sealed (command, scope, target, repository, copy, commit, directory; else `gesture_not_authorized`) and for the origin it sealed: the work item above and the project that owns the repository. Another origin, whoever asks: stale, reason `origin_changed`, the marker is written and the go cleared as for a moved head (step 6), refused `gesture_revision_stale`. A go sealed without an origin holds for none.
+  - `agents.reply`, `agents.gesture.show`, `agents.gesture.grant` and the wake notice apply the same origin rule: none of them presents such a go as valid.
 
 #### RG-ST37-1.3 : Where and how the command runs `@Invariant`
 - **Ref:** US-1/AC-1.1, 1.3; RG-25.2 (Q6 b), RG-25.4

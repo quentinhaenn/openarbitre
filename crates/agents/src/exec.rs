@@ -3,6 +3,7 @@
 
 use anvil_core::{Recipient, StoredStatus, Value, decode};
 
+use crate::gesture::WorkItem;
 use crate::key::{canonical, strip_control, text};
 use crate::pilot::{
     CopyState, Extension, Facts, Malformed, Stale, Unreadable, grant_copy, int_of, object,
@@ -171,30 +172,32 @@ pub fn settle(res: Res, critical: bool) -> Settlement {
     }
 }
 
-/// Who asks for a run, and who deposited it. `item`: the key of the work item (`p-<hash>/<name>`),
-/// empty when unknown.
+/// Who asks for a run. `item`: the key of the work item it proves or designates, empty when none.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Party<'a> {
+pub struct Caller<'a> {
+    pub pilot: bool,
     pub session: &'a str,
-    pub chantier: &'a str,
     pub item: &'a str,
 }
 
 /// RG-ST37-1.2: the pilot, the depositing session, or a caller of the gesture's work item, by
-/// key. Without a work item on either side, the declared names: equal, or none on the gesture.
-/// It only says who may ask: the go is `taker_rule` and `bound`.
-pub fn allowed(pilot: bool, c: &Party, g: &Party) -> bool {
-    let same = |a: &str, b: &str| {
-        let (a, b) = (strip_control(a), strip_control(b));
-        !a.is_empty() && a == b
-    };
-    if pilot || same(c.session, g.session) {
-        return true;
+/// key; a gesture of no work item answers any caller that designates none. Names are never
+/// compared. It only says who may ask: the go is `taker_rule`, `bound` and `Origin::holds`.
+pub fn allowed(c: &Caller, g_session: &str, g_item: &WorkItem) -> Result<(), Refusal> {
+    let (cs, gs) = (strip_control(c.session), strip_control(g_session));
+    if c.pilot || (!cs.is_empty() && cs == gs) {
+        return Ok(());
     }
-    if c.item.is_empty() && g.item.is_empty() {
-        return strip_control(g.chantier).is_empty() || same(c.chantier, g.chantier);
+    match g_item {
+        WorkItem::None if c.item.is_empty() => Ok(()),
+        WorkItem::Key(k) if k == c.item => Ok(()),
+        WorkItem::Unresolved => denied(
+            IDENTITY_UNRESOLVED,
+            "chantier",
+            "no project can be found for the gesture's work item: only its session or the pilot may run it",
+        ),
+        _ => denied(NOT_YOURS, "gesture", "not your gesture"),
     }
-    c.item == g.item
 }
 
 fn denied<T>(id: &'static str, field: &str, why: &str) -> Result<T, Refusal> {
@@ -283,10 +286,8 @@ pub fn outcome_guard(ext: &Extension) -> Result<(), Refusal> {
 
 /// Steps 3 to 5 of RG-ST37-1.1 plus ST-72's 4b, the first refusal wins (`who` is `allowed(..)` already
 /// evaluated by the wiring).
-pub fn take_checks(f: &Facts, who: bool) -> Result<(), Refusal> {
-    if !who {
-        return denied(NOT_YOURS, "gesture", "not your gesture");
-    }
+pub fn take_checks(f: &Facts, who: Result<(), Refusal>) -> Result<(), Refusal> {
+    who?;
     taker_rule(f)?;
     outcome_guard(f.ext)?;
     if !f.playable {

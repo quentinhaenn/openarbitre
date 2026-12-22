@@ -229,7 +229,7 @@
 
 **RG-ST33-5.3 : Directory and fingerprint inputs** `@Invariant` [RG-25.2, D-3]
 - **Réf AC :** [US-5/AC-5.1]
-- **Expression formelle :** `rel_dir` = relative path inside the copy (default `.`), normalized, no `..` segment, not absolute, else `gesture_copy_invalid`. `fingerprint` = canonical encoding of `[command, scope, target, repo, copy, revision, rel_dir, version_seen(main object)]`, stored for `authorize` only; deterministic and independent of key order.
+- **Expression formelle :** `rel_dir` = relative path inside the copy (default `.`), normalized, no `..` segment, not absolute, else `gesture_copy_invalid`. `fingerprint` = canonical encoding of `[command, scope, target, repo, copy, revision, rel_dir, work item, project, version_seen(main object)]` (work item and project: RG-ST37-1.2, added 2026-12-22), stored for `authorize` only; deterministic and independent of key order.
 
 **RG-ST33-5.4 : Adapter contract** `@Invariant`
 - **Expression formelle :** `arbitre-sources::git` implements the `Repo` operations used here (`head`, `tracked_clean`) by the git CLI on a real temporary repository: head after commits, clean/dirty tracked file, untracked file ignored, absent path `NotFound`, non-repository `Failed`; remaining `Repo` operations may return `Failed("not implemented")` until ST-38a/ST-42 only if the trait demands them: **decision left to the architect** (every method contract-tested is preferred). Git is called with fixed argument vectors, never through a shell; `copy` is passed after `-C`, never interpolated.

@@ -319,8 +319,8 @@ impl<R: Repo> Agents<R> {
         }
         self.merge_gate_in(&ctx.store, ctx.projects, &l.ext).await?;
         let state = self
-            .copy_state(&l.ext)
-            .await
+            .go_state(ctx, &l.ext)
+            .await?
             .map_err(|Unreadable(why)| tool_error(why))?;
         let now = ctx.clock.now();
         if let Some(stale) = grant_copy(&state, now as i64) {
@@ -401,8 +401,8 @@ impl<R: Repo> Agents<R> {
         ]))
     }
 
-    /// RG-ST44-3.6: a deposit of an authorize gesture whose head moved since the stored
-    /// revision is sealed again; `None` means ST-33's replay applies.
+    /// RG-ST44-3.6: a deposit of an authorize gesture whose head or origin moved since the
+    /// stored ones is sealed again; `None` means ST-33's replay applies.
     pub(super) async fn redeposit<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -421,7 +421,7 @@ impl<R: Repo> Agents<R> {
         };
         let ext = Extension::read(|k| st.text(k));
         match self.repo.head(&g.copy).await {
-            Ok(h) if h == ext.revision => return Ok(None),
+            Ok(h) if h == ext.revision && g.origin.holds(&ext.fingerprint) => return Ok(None),
             Err(e @ (PortError::Unreachable | PortError::Failed(_))) => {
                 return Err(tool_error(format!("{e:?}")));
             }

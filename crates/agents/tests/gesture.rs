@@ -357,7 +357,7 @@ fn seal_applies_copy_facts() {
     assert_eq!(sealed.revision, "h1");
     assert_eq!(
         sealed.fingerprint,
-        r#"["gh pr merge 36","production","repo","app","/work/copy","h1",".",""]"#
+        r#"["gh pr merge 36","production","repo","app","/work/copy","h1",".","","",""]"#
     );
     let mut d = auth();
     d.revision = "old".into();
@@ -389,6 +389,37 @@ fn seal_by_hand_and_decision_skip_dirty_and_revision() {
 }
 
 #[test]
+fn a_go_holds_for_the_origin_it_was_sealed_for_only() {
+    let origin = |item: WorkItem, project: &str| Origin {
+        item,
+        project: project.into(),
+    };
+    let key = |k: &str| WorkItem::Key(k.into());
+    let all = [
+        origin(WorkItem::None, ""),
+        origin(WorkItem::None, "b"),
+        origin(WorkItem::Unresolved, ""),
+        origin(WorkItem::Unresolved, "b"),
+        origin(key("p-b/x"), "b"),
+        origin(key("p-b/x"), "a"),
+        origin(key("p-a/x"), "b"),
+    ];
+    for (i, sealed) in all.iter().enumerate() {
+        let mut g = run(&auth()).unwrap();
+        g.origin = sealed.clone();
+        let fp = g.seal(&present("h1", true)).unwrap().fingerprint;
+        for (j, now) in all.iter().enumerate() {
+            assert_eq!(now.holds(&fp), i == j, "{sealed:?} then {now:?}");
+        }
+    }
+    // sealed before origins were, or unreadable
+    let old = r#"["gh pr merge 36","production","repo","app","/work/copy","h1",".",""]"#;
+    for fp in [old, "", "F1"] {
+        assert!(!all[0].holds(fp), "{fp}");
+    }
+}
+
+#[test]
 fn fingerprint_carries_version_seen() {
     let mut d = auth();
     d.objects = vec![format!("{REVIEW}@abc")];
@@ -399,14 +430,16 @@ fn fingerprint_carries_version_seen() {
 #[test]
 fn key_ignores_session_revision_unblocks_and_pins_content() {
     let k = |d: &Deposit| run(d).unwrap().key();
-    let of = |item: &str| {
+    let of = |item: WorkItem| {
         let mut g = run(&auth()).unwrap();
-        g.item = item.into();
+        g.origin.item = item;
         g.key()
     };
-    assert_eq!(of(""), k(&auth()), "an unknown work item changes no key");
-    assert_ne!(of("p-a/x"), of("p-b/x"), "one deposit, two work items");
-    assert_ne!(of("p-a/x"), of(""));
+    let key = |k: &str| of(WorkItem::Key(k.into()));
+    assert_eq!(of(WorkItem::None), k(&auth()));
+    assert_eq!(of(WorkItem::Unresolved), k(&auth()), "no key to tell");
+    assert_ne!(key("p-a/x"), key("p-b/x"), "one deposit, two work items");
+    assert_ne!(key("p-a/x"), k(&auth()));
     let a = auth();
     let mut b = auth();
     b.revision = "anything".into();

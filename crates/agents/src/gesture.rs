@@ -4,7 +4,7 @@
 //! objects, category, copy path; the first failure wins. `Gesture::seal` then applies
 //! the facts read from the copy.
 
-use anvil_core::{ItemType, Recipient, Value, encode};
+use anvil_core::{ItemType, Recipient, Value, decode, encode};
 
 use crate::key::{canonical, invisible, rel_dir, strip_control, text, texts};
 use crate::refusal::*;
@@ -136,6 +136,43 @@ impl Object {
     }
 }
 
+/// The work item a gesture comes from.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum WorkItem {
+    /// It names none and nothing ties it to one.
+    #[default]
+    None,
+    /// Its record key, with its project (`p-<hash>/<name>`).
+    Key(String),
+    /// It has one that no project can be found for.
+    Unresolved,
+}
+
+/// Where a gesture comes from, sealed by its go: a go holds for this origin only.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Origin {
+    pub item: WorkItem,
+    /// The project that owns its repository, empty when none does.
+    pub project: String,
+}
+
+impl Origin {
+    fn sealed(&self) -> [String; 2] {
+        let item = match &self.item {
+            WorkItem::None => "",
+            WorkItem::Key(k) => k,
+            WorkItem::Unresolved => "?",
+        };
+        [item.into(), self.project.clone()]
+    }
+
+    /// `fingerprint` was sealed for this origin; one sealed before origins were holds for none.
+    pub fn holds(&self, fingerprint: &str) -> bool {
+        let own = self.sealed().map(Value::Str);
+        matches!(decode(fingerprint), Some(Value::List(l)) if l.len() == 10 && l[7..9] == own)
+    }
+}
+
 /// A deposit that passed the rules. `revision` and `fingerprint` are set by `seal`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gesture {
@@ -159,8 +196,8 @@ pub struct Gesture {
     pub question: String,
     pub options: Vec<(String, String)>,
     pub fingerprint: String,
-    /// Key of the work item it comes from, set by the wiring; empty when unknown.
-    pub item: String,
+    /// Set by the wiring.
+    pub origin: Origin,
 }
 
 /// What the copy says (RG-ST33-5.1).
@@ -543,7 +580,7 @@ pub fn check(d: &Deposit, settings: &Settings) -> Result<Gesture, Refusal> {
         question: String::new(),
         options: Vec::new(),
         fingerprint: String::new(),
-        item: String::new(),
+        origin: Origin::default(),
     };
     match d.form {
         Form::Authorize => {
@@ -608,8 +645,8 @@ impl Gesture {
             ),
             ("dir", text(&self.rel_dir)),
         ];
-        if !self.item.is_empty() {
-            parts.push(("item", text(&self.item)));
+        if let WorkItem::Key(k) = &self.origin.item {
+            parts.push(("item", text(k)));
         }
         canonical(parts)
     }
@@ -636,6 +673,7 @@ impl Gesture {
                 );
             }
             let seen = self.objects.first().map_or("", |o| o.version.as_str());
+            let [item, project] = self.origin.sealed();
             self.fingerprint = encode(&texts(&[
                 self.command.clone(),
                 self.scope.clone(),
@@ -644,6 +682,8 @@ impl Gesture {
                 self.copy.clone(),
                 head.clone(),
                 self.rel_dir.clone(),
+                item,
+                project,
                 seen.to_string(),
             ]));
         }

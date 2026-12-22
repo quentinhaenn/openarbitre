@@ -194,6 +194,7 @@ Extension fields added by this story (add-only, canonical JSON in text fields, e
 - **Expression formelle :** `last_outcome` absent → `outcome` absent from the reading ("empty"); `{"result":"success","at":t,"copy_changed":b}` → `outcome: success`; `copy_changed = true` adds the line `copy changed during the run`. Any `result` outside the three words is unreadable (warning). This story writes neither field.
 
 **RG-ST44-3.6 : Redeposit after a stale revision** `@Property` [RG-25.2 "stale", AC-3.6]
+- **Amended 2026-12-22** (RG-ST37-1.2): a redeposit from the same head is also sealed again when the work item or the project is no longer the sealed one; the reading then says `stale`, reason `origin_changed`.
 - **Réf AC :** [US-3/AC-3.2, 3.6]
 - **État externe requis :** the copy's head.
 - **Expression formelle :** a deposit of form `authorize` whose key matches an **active** item (ST-33 RG-ST33-1.7) first reads `head(copy)`. If `head = stored revision` the result is ST-33's `already deposited`, unchanged. Otherwise the deposit is sealed against the copy as a new deposit (RG-ST33-5.1: refusal if the copy is absent, dirty or the declared revision differs from head), then, in one atomic apply, `revision` and `fingerprint` take the new values, `authorized` and `stale` are cleared, missing `--unblocks` edges are added, and the result is `redeposited <id>` (JSON `result: "redeposited"`). If `executing` is non-empty the deposit is refused with `gesture_executing`. The item id, creation time and edges are kept. `deposited_at` is not changed.

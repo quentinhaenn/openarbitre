@@ -84,6 +84,14 @@ impl Ctx {
         self.put(id, "authorized", &a);
     }
 
+    /// Seals the go of `id` for work item `item`, in a checkout no project owns.
+    fn seal_origin(&self, id: &str, item: &str) {
+        let mut l: Vec<String> = serde_json::from_str(&self.field(id, "fingerprint")).unwrap();
+        l[7] = item.into();
+        self.put(id, "fingerprint", &json!(l).to_string());
+        self.grant(id);
+    }
+
     fn run_cmd(&self, id: &str, vars: &[(&str, &str)], extra: &[&str]) -> Command {
         self.cmd(
             &[&["agents", "gesture", "run", "--gesture", id][..], extra].concat(),
@@ -413,19 +421,15 @@ fn an_untracked_file_does_not_stop_the_run() {
 fn nobody_else_may_ask() {
     // row 7, INV-ST37-3
     let c = ctx("who");
-    let id = c.granted("mine", "echo mine", &["--chantier", "alpha"]);
-    let (code, d) = c.run(&id, &[("ANVIL_SESSION", "s2")]);
-    assert_eq!((code, failure(&d).2.as_str()), (1, "gesture_not_yours"));
-    let (code, d) = {
-        let r =
-            support::run(&mut c.run_cmd(&id, &[("ANVIL_SESSION", "s2")], &["--chantier", "beta"]));
-        (r.code, doc(&r))
-    };
-    assert_eq!((code, failure(&d).2.as_str()), (1, "gesture_not_yours"));
+    copy_owned_by_b(&c);
+    let id = c.granted("mine", "echo mine", &["--chantier", "x"]);
+    for extra in [&[][..], &["--chantier", "beta"]] {
+        assert_eq!(asked(&c, &id, extra), "gesture_not_yours", "{extra:?}");
+    }
     assert!(c.log(&id).is_empty());
-    // the declared chantier is enough
-    let r = support::run(&mut c.run_cmd(&id, &[("ANVIL_SESSION", "s2")], &["--chantier", "alpha"]));
-    assert_eq!(r.code, 0, "{}", r.stdout);
+    // its work item is enough
+    let own = ["--chantier", "x", "--project", "b"];
+    assert_eq!(asked(&c, &id, &own), "");
     assert_eq!(c.settled(&id)["result"], "success");
 }
 
@@ -1150,6 +1154,7 @@ fn two_projects_gesture(c: &Ctx) -> String {
     let id = c.granted("ship b", "echo b >> ran.txt", &["--chantier", "x"]);
     c.put(&id, "session", "s-b");
     c.put(&id, "verified", "1");
+    c.seal_origin(&id, &anvil_agents::key::scoped("b", "x"));
     id
 }
 
@@ -1191,22 +1196,11 @@ fn a_name_two_projects_hold_never_takes_the_go_of_the_other_one() {
 fn an_external_gesture_belongs_to_the_project_of_its_checkout() {
     // deposited by a session Anvil did not start, in the main copy of project `b`
     let c = ctx("twins-ext");
-    let id = two_projects_gesture(&c);
-    c.put(&id, "verified", "0");
-    c.put(&id, "session", "ext-0");
-    let ask = |extra: &[&str]| {
-        let vars = [("ANVIL_SESSION", "ext-1")];
-        let r = support::run(&mut c.run_cmd(&id, &vars, extra));
-        let id = doc(&r)["error"]["id"].as_str().unwrap_or("").to_string();
-        (r.code, id)
-    };
-    let refused = (1, "gesture_not_yours".to_string());
-    // no project owns the checkout: `a/x` and `b/x` are both refused
-    assert_eq!(ask(&["--chantier", "x", "--project", "b"]), refused);
-    declare(&c, "b", &c.copy());
-    assert_eq!(ask(&["--chantier", "x", "--project", "a"]), refused);
-    let own = ask(&["--chantier", "x", "--project", "b"]);
-    assert_eq!(own, (0, String::new()));
+    copy_owned_by_b(&c);
+    let id = c.granted("ship b", "echo b", &["--chantier", "x"]);
+    let of = |p| asked(&c, &id, &["--chantier", "x", "--project", p]);
+    assert_eq!(of("a"), "gesture_not_yours");
+    assert_eq!(of("b"), "");
     assert_eq!(c.settled(&id)["result"], "success");
 }
 
@@ -1312,6 +1306,7 @@ fn the_depositing_session_is_never_asked_for_a_project() {
     let id = two_projects_gesture(&c);
     c.put(&id, "session", "ext-1");
     c.put(&id, "verified", "0");
+    c.seal_origin(&id, "?");
     let vars = [("ANVIL_SESSION", "ext-1")];
     let r = support::run(&mut c.run_cmd(&id, &vars, &["--chantier", "x"]));
     assert_eq!(r.code, 0, "{}", r.stdout);
@@ -1392,4 +1387,94 @@ fn a_redeposit_from_another_copy_passes_the_gesture_to_its_session() {
     assert_eq!(code, 0, "{d}");
     assert_eq!(c.settled(&id)["result"], "success");
     assert!(other.join("ran.txt").exists() && !c.copy.join("ran.txt").exists());
+}
+
+/// `b` owns the copy and holds `x`; `a` holds `x` too, on another repository.
+fn copy_owned_by_b(c: &Ctx) {
+    let other = c.store.parent().unwrap().join("ra");
+    std::fs::create_dir_all(&other).unwrap();
+    for (p, repo) in [("a", other.to_str().unwrap()), ("b", c.copy().as_str())] {
+        declare(c, p, repo);
+        plant_item(c, p, repo);
+    }
+}
+
+/// The copy's repository passes from `b` to `a`.
+fn move_copy_to_a(c: &Ctx) {
+    let other = c.store.parent().unwrap().join("rb");
+    std::fs::create_dir_all(&other).unwrap();
+    declare(c, "b", other.to_str().unwrap());
+    declare(c, "a", &c.copy());
+}
+
+fn asked(c: &Ctx, id: &str, extra: &[&str]) -> String {
+    let r = support::run(&mut c.run_cmd(id, &[("ANVIL_SESSION", "ext-1")], extra));
+    doc(&r)["error"]["id"].as_str().unwrap_or("").to_string()
+}
+
+#[test]
+fn a_go_dies_when_its_repository_changes_project() {
+    for (n, extra) in [&["--chantier", "x"][..], &[]].into_iter().enumerate() {
+        let c = ctx(&format!("moved-{n}"));
+        copy_owned_by_b(&c);
+        let id = c.granted("moved", "touch ran.txt", extra);
+        assert_eq!(c.reading(&id)["state"], "authorized");
+        move_copy_to_a(&c);
+        let r = c.reading(&id);
+        assert_eq!(
+            (&r["state"], &r["reason"]),
+            (&json!("stale"), &json!("origin_changed"))
+        );
+        // even the session that deposited it, for which the pilot gave the go
+        assert_eq!(c.refusal_of(&id, S1), "gesture_revision_stale");
+        assert_eq!(c.field(&id, "authorized"), "");
+        // the repository coming back revives nothing
+        copy_owned_by_b(&c);
+        assert_eq!(c.refusal_of(&id, S1), "gesture_not_authorized");
+        assert!(!c.copy.join("ran.txt").exists());
+    }
+}
+
+#[test]
+fn a_gesture_whose_work_item_cannot_be_resolved_is_refused_never_matched_by_name() {
+    // resolved at the go, no longer at the run
+    let c = ctx("lost-item");
+    copy_owned_by_b(&c);
+    let id = c.granted("lost", "touch ran.txt", &["--chantier", "x"]);
+    let own = ["--chantier", "x", "--project", "b"];
+    let other = c.store.parent().unwrap().join("rb");
+    std::fs::create_dir_all(&other).unwrap();
+    declare(&c, "b", other.to_str().unwrap());
+    assert_eq!(asked(&c, &id, &own), "gesture_identity_unresolved");
+    assert_eq!(c.refusal_of(&id, S1), "gesture_revision_stale");
+    // never resolved: the name alone is no proof, the depositing session still runs it
+    let id = c.granted("never", "echo never", &["--chantier", "alpha"]);
+    let named = asked(&c, &id, &["--chantier", "alpha"]);
+    assert_eq!(named, "gesture_identity_unresolved");
+    assert_eq!(c.run(&id, S1).0, 0);
+    assert_eq!(c.settled(&id)["result"], "success");
+    assert!(!c.copy.join("ran.txt").exists());
+}
+
+#[test]
+fn a_go_given_before_the_origin_was_sealed_runs_nothing_until_deposited_again() {
+    let c = ctx("old-go");
+    let id = c.granted("old", "touch ran.txt", &[]);
+    let sealed: Vec<String> = serde_json::from_str(&c.field(&id, "fingerprint")).unwrap();
+    let old = [&sealed[..7], &sealed[sealed.len() - 1..]].concat();
+    c.put(&id, "fingerprint", &json!(old).to_string());
+    c.grant(&id);
+    let r = c.reading(&id);
+    assert_eq!(
+        (&r["state"], &r["reason"]),
+        (&json!("stale"), &json!("origin_changed"))
+    );
+    // deposited again from the same head: same gesture, the old go is gone
+    assert_eq!(c.deposit_cmd("old", "touch ran.txt", &[]), id);
+    assert_eq!(c.field(&id, "authorized"), "");
+    assert_eq!(c.refusal_of(&id, S1), "gesture_not_authorized");
+    assert!(!c.copy.join("ran.txt").exists());
+    c.grant(&id);
+    assert_eq!(c.run(&id, S1).0, 0);
+    assert_eq!(c.settled(&id)["result"], "success");
 }

@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use anvil_agents::launcher::{Capability, LaunchError, Resumed};
 use anvil_agents::pilot::{Extension, Facts};
-use anvil_agents::reply::{CopyCheck, State as Answer, reading};
+use anvil_agents::reply::{State as Answer, reading};
 use anvil_agents::resource::same_path;
 use anvil_agents::session::{Alert, State, T_READ_SECS, check_cap, map_observation, state_now};
 use anvil_agents::setup::check_no_resume;
@@ -784,7 +784,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                 playable: play.contains(&gid),
                 blockers: super::active_blockers(&items, &edges, &gid),
             };
-            let r = reading(&facts, &CopyCheck::Skipped);
+            // a go that holds no more is not announced
+            let r = reading(&facts, &self.origin_check(ctx, &facts).await?);
             let (option, label) = r.answer.clone().unwrap_or_default();
             let note = r.note.clone().unwrap_or_default();
             let sent_at = ext.sent_back.as_ref().map_or(0, |s| s.at);

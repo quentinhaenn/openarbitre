@@ -820,7 +820,7 @@ fn runs(f: &Fx, who: &str, g: &anvil_agents::pilot::Extension) -> bool {
     let by = rec_of(f, who);
     let input = val(&[("gesture", &id), ("chantier", "x")], &[]);
     let t = run(f.agents.ticket(&ctx, &id, Some(&by), &input)).unwrap();
-    run(f.agents.may_ask(&ctx, g, &t)).unwrap()
+    run(f.agents.may_ask(&ctx, g, &t)).unwrap().is_ok()
 }
 
 #[test]
@@ -874,6 +874,42 @@ fn a_session_keeps_its_work_item_when_its_repository_changes_project() {
     // a copy that names no project: the owner of the repository
     f.put_field("session", "s-a", "copy", "/elsewhere");
     assert_eq!(key(&f, "s-a"), scoped("b", "x"));
+}
+
+#[test]
+fn a_go_does_not_follow_a_repository_to_another_project_even_when_the_copy_names_the_first() {
+    let mut f = fx("sc-origin");
+    twin_sessions(&mut f);
+    f.projects[0].repos.push("/w".into());
+    let g = gesture_of(&f, "s-a", true);
+    let holds = |f: &Fx| {
+        let from = run(f.agents.origin_of(&f.ctx(None), &g)).unwrap();
+        (from.item.clone(), from.holds(&g.fingerprint))
+    };
+    let own = anvil_agents::gesture::WorkItem::Key(scoped("a", "x"));
+    assert_eq!(holds(&f), (own.clone(), true));
+    let w = f.projects[0].repos.pop().unwrap();
+    f.projects[1].repos.push(w);
+    assert_eq!(holds(&f), (own, false), "same work item, other project");
+}
+
+#[test]
+fn a_session_whose_work_item_has_no_project_is_unresolved_not_a_name() {
+    let mut f = fx("sc-bare");
+    twin_sessions(&mut f);
+    f.put_field("session", "s-a", "copy", "/elsewhere");
+    let g = gesture_of(&f, "s-a", true);
+    f.projects.clear();
+    let ctx = f.ctx(None);
+    let item = |g: &anvil_agents::pilot::Extension| run(f.agents.origin_of(&ctx, g)).unwrap().item;
+    assert_eq!(item(&g), anvil_agents::gesture::WorkItem::Unresolved);
+    // its session's record is gone
+    let gone = anvil_agents::pilot::Extension {
+        session: "s-gone".into(),
+        chantier: String::new(),
+        ..g
+    };
+    assert_eq!(item(&gone), anvil_agents::gesture::WorkItem::Unresolved);
 }
 
 #[test]
