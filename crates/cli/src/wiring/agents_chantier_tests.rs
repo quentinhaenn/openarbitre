@@ -904,6 +904,54 @@ impl Fx {
     }
 }
 
+/// `Shared`, where GitHub's rules hold every pull request back.
+struct Held(Rc<SimForge>);
+
+impl crate::modules::envforge::RepoForge for Held {
+    fn read<'a>(
+        &'a self,
+        _: &'a str,
+        kind: anvil_core::ForgeKind,
+        locator: &'a str,
+    ) -> LocalBoxFuture<'a, Result<anvil_core::ForgeObject, anvil_core::PortError>> {
+        anvil_core::Forge::read(&*self.0, kind, locator)
+    }
+
+    fn merge_call(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<crate::modules::envforge::MergeCall, anvil_core::PortError> {
+        unreachable!("no merge starts here")
+    }
+
+    fn held_back(
+        &self,
+        repo: &str,
+        locator: &str,
+    ) -> Result<Option<anvil_prs::Refusal>, anvil_core::PortError> {
+        assert_eq!((repo, locator), ("r", "acme/app#36"));
+        Ok(Some(anvil_prs::Refusal::Blocked))
+    }
+}
+
+// CTDD: ST-208 N-a, amendment on the rules of the branch
+#[test]
+fn a_merge_the_branch_s_rules_hold_back_gets_no_go() {
+    let mut f = fx("go-held");
+    let id = f.merge_gesture("/w-foreign", "", "merge");
+    f.agents.forge = Box::new(Held(f.forge.clone()));
+    let e = f.grant_into(&id, "main").unwrap_err();
+    assert_eq!(e.id(), "pr_blocked");
+    assert_eq!(f.field("gesture", &id, "authorized"), "");
+    // another scope never asks
+    let draft = f.merge_gesture("/w-foreign", "", "draft");
+    f.grant_seen(&draft, "main", "h1").unwrap();
+    let go = f.field("gesture", &draft, "authorized");
+    assert!(!go.contains("h1") && !go.contains("main"), "{go}");
+}
+
 // CTDD: ST-208 T-d, T-e: `main` and `release` can be at one commit, only the branch differs
 #[test]
 fn a_merge_go_holds_for_the_destination_it_was_given_for() {
