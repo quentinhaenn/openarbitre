@@ -1612,9 +1612,12 @@ impl<R: anvil_core::Repo> Agents<R> {
             let project = scope::ProjectOf::of_repo(&reg, &r.repo).unwrap_or_default();
             let key = (r.chantier.clone(), project);
             if let std::collections::btree_map::Entry::Vacant(v) = items.entry(key) {
-                // a read: legacy or unresolved is no work item, nothing is adopted
+                // a read: legacy, unresolved or no project is no work item, nothing is adopted
                 let (name, project) = v.key();
-                let found = scope::resolve(ctx, "chantier", name, project).await;
+                let found = match project.as_str() {
+                    "" => Ok(scope::Found::None),
+                    p => scope::resolve(ctx, "chantier", name, p).await,
+                };
                 let st = match found {
                     Ok(scope::Found::One {
                         key, legacy: false, ..

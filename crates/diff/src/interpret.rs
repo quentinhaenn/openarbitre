@@ -96,6 +96,8 @@ pub struct Built {
     /// Recount over the built `request`, only kinds with count > 0.
     pub kinds: BTreeMap<String, i64>,
     pub withheld: Vec<Withheld>,
+    /// Sent item id to `Candidate.id` (`pr_title` for the title).
+    pub origin: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +165,7 @@ pub fn build_request(
         reference: None,
     });
     let mut withheld = Vec::new();
+    let mut origin = BTreeMap::new();
     let mut seq: BTreeMap<Kind, usize> = BTreeMap::new();
     let mut items: Vec<(Kind, Option<&str>, String, Value)> = Vec::new();
     for c in title.iter().chain(cands) {
@@ -202,6 +205,7 @@ pub fn build_request(
                 format!("{prefix}{n}")
             }
         };
+        origin.insert(id.clone(), c.id.clone());
         let mut v = vec![
             ("id", s(&id)),
             ("kind", s(c.kind.as_str())),
@@ -264,6 +268,7 @@ pub fn build_request(
         bytes,
         kinds,
         withheld,
+        origin,
     })
 }
 
@@ -757,6 +762,11 @@ pub struct RunInput<'a> {
     pub outcome: &'a Outcome,
 }
 
+/// The id of the run that sends the request `sha256` at `started_ms`.
+pub fn run_id(sha256: &str, started_ms: i64) -> String {
+    sha256_hex(format!("{sha256}{started_ms}").as_bytes())
+}
+
 /// RG-ST207-25 as a `Value` (integers only; `failure` and `detail` keys absent on success).
 pub fn run_record(input: &RunInput, built: &Built) -> Value {
     let micro = |c: &Cost| match c {
@@ -781,12 +791,7 @@ pub fn run_record(input: &RunInput, built: &Built) -> Value {
         .collect();
     let mut v = vec![
         ("schema", Value::Int(1)),
-        (
-            "run",
-            s(&sha256_hex(
-                format!("{}{}", built.sha256, input.started_ms).as_bytes(),
-            )),
-        ),
+        ("run", s(&run_id(&built.sha256, input.started_ms))),
         ("repo", s(input.repo)),
         ("pr", Value::Int(input.pr)),
         ("head", s(input.head)),
