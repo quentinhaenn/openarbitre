@@ -551,17 +551,22 @@ pub(super) async fn read_stored<S: Store>(
     }
 }
 
-/// The work item `name` of a session on `repo`: its project's record, else the legacy one.
+/// The work item `name` of a session on `repo`: its project's record, else the legacy one of its
+/// own scope.
 pub(super) async fn load_of<S: Store>(
     view: &ModuleStore<'_, S>,
     reg: &scope::Registry<'_>,
     repo: &str,
     name: &str,
 ) -> Result<Option<Stored>, ActionError> {
-    if let Some(st) = load(view, &key_of(reg, repo, name)).await? {
+    let key = key_of(reg, repo, name);
+    if key != name
+        && let Some(st) = load(view, &key).await?
+    {
         return Ok(Some(st));
     }
-    load(view, name).await
+    let legacy = load(view, name).await?;
+    Ok(legacy.filter(|st| scope::is_of(reg, repo, ("", &st.repo))))
 }
 
 /// `read_stored` for a write: legacy adoption first, a legacy record that stayed is refused.
@@ -644,22 +649,13 @@ fn refusal_of(st: &RecordState) -> Option<StoredRefusal> {
 
 /// RG-216-6: `launch_refused` as served, `None` while not valid for the current attempt.
 fn served_refusal(
-    r: Option<&StoredRefusal>,
-    rec: &Chantier,
+    name: &str,
+    st: &Stored,
     all: &[Rec],
     reg: &scope::Registry<'_>,
-    (name, project): (&str, &str),
 ) -> Option<Value> {
-    let r = r?;
-    let mine: Vec<&Rec> = all
-        .iter()
-        .filter(|x| x.chantier == name && scope::is_of(reg, &x.repo, project))
-        .collect();
-    let holders: Vec<Option<u32>> = mine.iter().map(|x| x.attempt).collect();
-    let lost = mine.iter().any(|x| x.lifecycle() == Lifecycle::Lost);
-    if !r.valid_for(rec.attempt(), &holders, lost) {
-        return None;
-    }
+    let mine = mine_of(all, reg, name, st);
+    let r = valid_refusal(st.launch_refused.as_ref(), &st.rec, &mine)?;
     let text = |v: &str| Value::Str(v.into());
     let class = match class_of(&r.id) {
         Class::Transient => "transient",
@@ -875,14 +871,9 @@ struct Seen {
     items: Vec<Item>,
 }
 
-/// The records of work item `name` of `project` (RG-217-36).
-fn mine_of<'a>(
-    all: &'a [Rec],
-    reg: &scope::Registry<'_>,
-    name: &str,
-    project: &str,
-) -> Vec<&'a Rec> {
-    let of = |x: &&Rec| x.chantier == name && scope::is_of(reg, &x.repo, project);
+/// The records of the work item `st`, named `name` (RG-217-36).
+fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, name: &str, st: &Stored) -> Vec<&'a Rec> {
+    let of = |x: &&Rec| x.chantier == name && scope::is_of(reg, &x.repo, (&st.project, &st.repo));
     all.iter().filter(of).collect()
 }
 
@@ -899,7 +890,7 @@ fn valid_refusal<'a>(
 
 /// The facts of one item out of what the call read (RG-217-26, 36, 37).
 fn gather(name: &str, st: &Stored, seen: &Seen, reg: &scope::Registry<'_>) -> Gathered {
-    let mine = mine_of(&seen.all, reg, name, &st.project);
+    let mine = mine_of(&seen.all, reg, name, st);
     let fact = |r: &&Rec| {
         let life = match r.lifecycle() {
             Lifecycle::Reserved => Life::Reserved,
@@ -2102,7 +2093,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let Some(r) = all.iter().find(|r| {
             r.id == who
                 && r.chantier == name
-                && scope::is_of(&reg, &r.repo, &st.project)
+                && scope::is_of(&reg, &r.repo, (&st.project, &st.repo))
                 && !r.copy.is_empty()
         }) else {
             return none;
@@ -2192,8 +2183,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let reg = scope::Registry(ctx.projects);
         let pr = self.pr_for(ctx, st, true).await;
         let mut out = show_of(name, st, &sheet);
-        let key = (name, st.project.as_str());
-        let served = served_refusal(st.launch_refused.as_ref(), &st.rec, &seen.all, &reg, key);
+        let served = served_refusal(name, st, &seen.all, &reg);
         let open = !close_item(&seen.items, &st.decision).is_empty();
         let warn = decision_check(&st.rec, &st.decision, open).id().map(|id| {
             let message = Value::Str(warning_message(id).into());
@@ -2224,10 +2214,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
             let text = |v: &str| Value::Str(v.into());
             let stored = stored_from(&row.key, &row.state).ok().flatten();
-            let key = (row.name.as_str(), row.project.as_str());
-            let served = stored.as_ref().and_then(|st| {
-                served_refusal(st.launch_refused.as_ref(), &st.rec, &seen.all, &reg, key)
-            });
+            let served = stored
+                .as_ref()
+                .and_then(|st| served_refusal(&row.name, st, &seen.all, &reg));
             let mut fields = vec![
                 ("chantier", text(&row.name)),
                 ("project", text(&row.project)),
@@ -2560,7 +2549,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             .await?
             .ok_or_else(unknown_chantier)?;
         let reg = scope::Registry(ctx.projects);
-        let of = |r: &Rec| r.chantier == name && scope::is_of(&reg, &r.repo, &st.project);
+        let of =
+            |r: &Rec| r.chantier == name && scope::is_of(&reg, &r.repo, (&st.project, &st.repo));
         let now = ctx.clock.now();
         let sessions = recs_now(&ctx.store, &data, now).await?;
         let own: Vec<&Rec> = sessions.iter().map(|(r, _)| r).filter(|r| of(r)).collect();
@@ -2743,7 +2733,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             all.iter().find(|r| {
                 r.id == who
                     && r.chantier == name
-                    && scope::is_of(&reg, &r.repo, &st.project)
+                    && scope::is_of(&reg, &r.repo, (&st.project, &st.repo))
                     && !r.released
             })
         });
@@ -3207,7 +3197,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             let all = recs_now(&ctx.store, &self.data()?, now).await?;
             let mine = || {
                 all.iter()
-                    .filter(|(r, _)| r.chantier == name && scope::is_of(&reg, &r.repo, &project))
+                    .filter(|(r, _)| {
+                        r.chantier == name && scope::is_of(&reg, &r.repo, (&project, repo))
+                    })
                     .map(|(r, s)| (r, *s))
             };
             // RG-208-48: a live session of an old record holds no attempt; end it first

@@ -71,3 +71,24 @@ test('unexplained changes: "none" needs the accounting to say so', () => {
   assert.equal(unexplainedWords(1, null), '1 block is not fully explained by any decision')
   assert.equal(unexplainedWords(2, acc()), '2 blocks are not fully explained by any decision')
 })
+
+import { runWords } from './reportWords.ts'
+
+test('before a run, the page tells extra context from changed lines and never promises a full exclusion (L-2, L-3)', () => {
+  assert.equal(
+    runWords(undefined),
+    'No model was run for this report. A run starts only when you ask for it. It sends the changed lines not explained yet, those of cycle documents included, the lines around them, commit messages and code comments. Other text of cycle documents is extra context, sent only if you allowed it for this repository. Files are left out by name: their content is not searched for secrets. Deleting the request later keeps the quotes already stored in reports.',
+  )
+})
+
+test('after a run, the page says what was sent and never reads an absent kind as an exclusion', () => {
+  const run = { run: 'r1', trigger: 'explicit', sent: ['context_excerpt', 'declared_rationale', 'fragment'], cost: { microusd: 4200 } }
+  assert.equal(
+    runWords(run),
+    'A model was run at your request. Sent: lines around the changes, commit messages and code comments, changed lines (those of cycle documents included, if there are any). No extra context from cycle documents. Cost: 0.0042 USD. Deleting the request keeps the quotes already stored in reports.',
+  )
+  const allowed = runWords({ ...run, sent: ['cycle_doc', 'fragment', 'new_kind'], cost: 'unknown' })
+  assert.ok(allowed.includes('Sent: other text of cycle documents, changed lines (those of cycle documents included, if there are any), new_kind. Cost: unknown.'), allowed)
+  assert.ok(!allowed.includes('No extra context'), allowed)
+  assert.ok(runWords({ run: 'r2', trigger: 'explicit' }).includes('What was sent is not recorded. Cost: unknown.'))
+})

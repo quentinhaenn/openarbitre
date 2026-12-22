@@ -34,7 +34,7 @@ pub fn verify(root: &Path, r: &Ref, exists: Exists) -> Result<(), &'static str> 
 }
 
 /// Text of the file at `rev`, `None` when unreadable or not UTF-8.
-fn text_at(root: &Path, rev: &str, path: &str) -> Option<String> {
+pub(crate) fn text_at(root: &Path, rev: &str, path: &str) -> Option<String> {
     let oid = checkout::resolve_commit(root, rev).ok()?;
     let blob = checkout::entry_at(root, &oid, path).ok()?;
     String::from_utf8(checkout::read_at(root, &blob).ok()?).ok()

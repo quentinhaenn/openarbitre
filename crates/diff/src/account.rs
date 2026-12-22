@@ -121,19 +121,15 @@ fn claims(c: &Comparison, id: &str) -> Vec<String> {
     set.into_iter().map(String::from).collect()
 }
 
-fn decide(c: &Comparison, zones: &Zones, o: &Observation) -> Decision {
-    let frags: Vec<_> = c
+/// Sorted symbols of `fragments` and their untouched callers and tests.
+pub(crate) fn scope(c: &Comparison, fragments: &[String]) -> (Vec<String>, Impact) {
+    let wanted: BTreeSet<&String> = fragments.iter().collect();
+    let symbols: Vec<String> = c
         .blocks
         .iter()
-        .flat_map(|b| b.fragments.iter().map(move |f| (b, f)))
-        .filter(|(_, f)| o.fragments.contains(&f.id))
-        .collect();
-    let high = frags
-        .iter()
-        .any(|(b, _)| zone_of(&b.path, zones) == Zone::Full);
-    let symbols: Vec<String> = frags
-        .iter()
-        .filter_map(|(_, f)| f.symbol.clone())
+        .flat_map(|b| &b.fragments)
+        .filter(|f| wanted.contains(&f.id))
+        .filter_map(|f| f.symbol.clone())
         .collect::<BTreeSet<_>>()
         .into_iter()
         .collect();
@@ -146,6 +142,20 @@ fn decide(c: &Comparison, zones: &Zones, o: &Observation) -> Decision {
         v.sort();
         v.dedup();
     }
+    (symbols, impact)
+}
+
+fn decide(c: &Comparison, zones: &Zones, o: &Observation) -> Decision {
+    let frags: Vec<_> = c
+        .blocks
+        .iter()
+        .flat_map(|b| b.fragments.iter().map(move |f| (b, f)))
+        .filter(|(_, f)| o.fragments.contains(&f.id))
+        .collect();
+    let high = frags
+        .iter()
+        .any(|(b, _)| zone_of(&b.path, zones) == Zone::Full);
+    let (symbols, impact) = scope(c, &o.fragments);
     Decision {
         id: format!("d-{}", o.id),
         evidence_revision: None,
@@ -203,7 +213,7 @@ pub struct PrContext {
     pub requested_ref: String,
 }
 
-fn digest(v: Value) -> String {
+pub(crate) fn digest(v: Value) -> String {
     Sha256::digest(anvil_core::encode(&v).as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -216,10 +226,27 @@ fn text(x: &str) -> Value {
 
 /// `hex(sha256(encode({"base_ref", "profile": "deterministic"})))` (P-9).
 pub fn context_revision(requested_ref: &str) -> String {
-    digest(Value::Object(BTreeMap::from([
+    context_revision_with(requested_ref, "deterministic", None, None)
+}
+
+/// `context_revision` with the profile, the sources hash and the run id (ST-207 W2-D, D3).
+pub(crate) fn context_revision_with(
+    requested_ref: &str,
+    profile: &str,
+    sources: Option<String>,
+    run: Option<&str>,
+) -> String {
+    let mut m = BTreeMap::from([
         ("base_ref".to_string(), text(requested_ref)),
-        ("profile".to_string(), text("deterministic")),
-    ])))
+        ("profile".to_string(), text(profile)),
+    ]);
+    if let Some(s) = sources {
+        m.insert("sources".into(), Value::Str(s));
+    }
+    if let Some(r) = run {
+        m.insert("run".into(), text(r));
+    }
+    digest(Value::Object(m))
 }
 
 /// `hex(sha256(encode({"comparison", "context_revision", "pr", "repo"})))` (RG-42).
@@ -284,6 +311,7 @@ pub fn report(c: &Comparison, p: &PrContext, zones: &Zones) -> Report {
         status: if complete { "complete" } else { "partial" }.into(),
         reason: (!complete).then(|| "analyzer_failed".to_string()),
         interpretation: None,
+        declared: None,
         decisions: Some(decisions),
         attributions: a.attributions,
         block_states: a.block_states,
@@ -323,6 +351,7 @@ pub fn unavailable(
         status: "unavailable".into(),
         reason: Some(reason.into()),
         interpretation: None,
+        declared: None,
         decisions: None,
         attributions: Attributions::default(),
         block_states: BTreeMap::new(),
