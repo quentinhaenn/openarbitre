@@ -25,6 +25,10 @@ keyring = { version = "4.2.0", default-features = false }
 # The store (`crates/sqlite`) and the code index cache (`crates/codegraph`, feature `cache`).
 rusqlite = { version = "0.41.1", features = ["bundled"] }
 
+# Names and lines in a backtrace, no variables for a debugger: docs/decisions/build-dirs.md
+[profile.dev]
+debug = "line-tables-only"
+
 # Parsing the whole repository in debug builds (conformance runs `diff.summarize` on it).
 [profile.dev.package.tree-sitter]
 opt-level = 3

@@ -13,10 +13,15 @@ if ($ARGV[0] eq '--cargo') { # cargo's runner: tests only, `cargo run` keeps eve
   # A test runs only from the build folder of its own worktree, kept under a size: docs/decisions/build-dirs.md
   my ($from, $own) = map { my $d = abs_path($_) // ''; $d =~ s{/[^/]*$}{} until $d eq '' || -e "$d/.git"; $d } $ARGV[0], $ENV{CARGO_MANIFEST_DIR} // '.';
   $from eq $own or die "$ARGV[0] was built outside $own: it may hold the code of another worktree. Unset CARGO_TARGET_DIR.\n";
-  my ($target) = $ARGV[0] =~ m{^(.*)/debug/deps/};
-  my $checked = '/.anvil-budget'; # once an hour, and never at each test
-  if (defined $target && ($ENV{NEXTEST_TEST_PHASE} // '') ne 'run' && (!-e "$target$checked" || -M _ > 1 / 24)) {
-    if (open my $h, '>', "$target$checked") { print $h "\n"; close $h; system "$FindBin::Bin/build-budget.pl", $target, 10_000, 15_000 }
+  if (my ($target, $program) = $ARGV[0] =~ m{^(.*)/debug/deps/([^/]+)$}) {
+    my ($phase, $used, $checked) = ($ENV{NEXTEST_TEST_PHASE} // '', "$target/.anvil-used", "$target/.anvil-budget");
+    my $mark = sub { open my $h, '>', $_[0] or return; print $h "\n" };
+    mkdir $used;
+    $mark->("$used/$program") if $phase ne 'run';
+    # `cargo test` does not say which programs it is still going to run: no purge in the hour after one starts. nextest lists them all first.
+    my $hour = sub { -e $_[0] && -M _ < 1 / 24 };
+    $mark->("$target/.anvil-cargo-test") if $phase eq '';
+    if ($phase eq 'run' && !$hour->($checked) && !$hour->("$target/.anvil-cargo-test") && $mark->($checked)) { system "$FindBin::Bin/build-budget.pl", $target, 10_000, 15_000 }
   }
 }
 # macOS removes DYLD_* when it starts a system program such as perl; nextest keeps a copy

@@ -23,10 +23,10 @@ my %unit;
 opendir my $dir, "$debug/deps" or exit 0;
 for my $f (readdir $dir) {
   my ($name, $hash) = $f =~ /^(?:lib(?=.*\.(?:rlib|rmeta|dylib|so|a)$))?(.+?)-([0-9a-f]{16})(?:\.|$)/ or next;
-  my ($atime, $mtime, $blocks) = (lstat "$debug/deps/$f")[8, 9, 12] or next;
+  my ($mtime, $blocks) = (lstat "$debug/deps/$f")[9, 12] or next;
   my $u = $unit{$name}{$hash} //= { built => 0, used => 0, kb => 0, files => [] };
   $u->{built} = $mtime if $mtime > $u->{built};
-  $_ > $u->{used} and $u->{used} = $_ for $atime, $mtime;
+  $_ > $u->{used} and $u->{used} = $_ for $mtime, (lstat "$target/.anvil-used/$f")[9] // 0; # written by test-tmp.pl
   $u->{kb} += $blocks / 2;
   push @{ $u->{files} }, "$debug/deps/$f";
 }

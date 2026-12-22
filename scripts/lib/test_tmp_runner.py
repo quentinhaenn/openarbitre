@@ -291,6 +291,31 @@ class Runner(unittest.TestCase):
                 self.assertEqual(cargo("good", base / "good/target", *args)[0], 0)
 
 
+    def test_the_size_is_checked_once_nextest_has_listed_its_programs(self):
+        target = Path(self.base.name) / "copy/target"
+        program = target / f"debug/deps/probe-{1:016x}"
+        program.parent.mkdir(parents=True)
+        (target.parent / ".git").write_text("")
+        program.write_text("#!/bin/sh\n")
+        program.chmod(0o700)
+        used, checked, plain = target / ".anvil-used" / program.name, target / ".anvil-budget", target / ".anvil-cargo-test"
+        for phase, marks, checks in (("", True, False), ("list", True, False), ("run", False, True)):
+            with self.subTest(phase=phase):
+                used.unlink(missing_ok=True)
+                env = {**self.env, "CARGO_MANIFEST_DIR": str(target.parent), **({"NEXTEST_TEST_PHASE": phase} if phase else {})}
+                subprocess.run([RUNNER, "--cargo", program], env=env, check=True, timeout=20)
+                self.assertEqual((used.exists(), checked.exists()), (marks, checks and not plain.exists()))
+        self.assertTrue(plain.exists())
+        self.assertFalse(checked.exists(), "`cargo test` may still have programs to run: nothing is purged for an hour")
+        os.utime(plain, (time.time() - 3700,) * 2)
+        subprocess.run([RUNNER, "--cargo", program], env=env, check=True, timeout=20)
+        self.assertTrue(checked.exists())
+        os.utime(checked, (time.time() - 1800,) * 2)
+        before = checked.stat().st_mtime
+        subprocess.run([RUNNER, "--cargo", program], env=env, check=True, timeout=20)
+        self.assertEqual(checked.stat().st_mtime, before, "not again within the hour")
+
+
 class Budget(unittest.TestCase):
     """scripts/build-budget.pl <build folder> <budget> <least free space>, in MB (ST-229)."""
 
@@ -305,8 +330,12 @@ class Budget(unittest.TestCase):
         """Two files of one build of `name`, `hours` old; `used`: hours since the last use."""
         for file in (f"{name}-{n:016x}", f"lib{name}-{n:016x}.rlib"):
             (self.deps / file).write_bytes(b"x" * (mb << 19))
-            now = time.time()
-            os.utime(self.deps / file, (now - 3600 * (hours if used is None else used), now - 3600 * hours))
+            os.utime(self.deps / file, (time.time() - 3600 * hours,) * 2)
+        if used is not None:
+            mark = self.target / ".anvil-used" / f"{name}-{n:016x}"
+            mark.parent.mkdir(exist_ok=True)
+            mark.write_text("")
+            os.utime(mark, (time.time() - 3600 * used,) * 2)
 
     def left(self):
         return sorted({(p.name.removeprefix("lib").split("-")[0], int(p.name.split("-")[1][:16], 16)) for p in self.deps.iterdir()})
