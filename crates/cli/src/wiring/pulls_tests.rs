@@ -7,7 +7,8 @@ use std::time::Instant;
 
 use super::{GhPulls, get_argv, list_argv, merge_argv, parse_get, parse_listing, token_argv};
 use anvil_prs::{
-    AccountError, CheckState, MergeError, Mergeable, PrState, PullForge, ReadError, Role, Token,
+    AccountError, CheckState, ItemState, MergeError, Mergeable, PrState, PullForge, ReadError,
+    Role, Token,
 };
 
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -177,7 +178,7 @@ fn the_listing_merges_the_two_searches_by_locator_and_keeps_both_roles() {
             p.items[0].state,
             p.items[1].name.as_str()
         ),
-        ("ci", CheckState::Success, "lint")
+        ("ci", ItemState::Success, "lint")
     );
     assert_eq!(
         (p.mergeable, p.merge_state.as_str(), p.review.as_str()),
@@ -205,8 +206,8 @@ fn a_failing_or_running_check_makes_the_rollup_failure_and_items_keep_their_stat
     assert_eq!(p.mergeable, Mergeable::Conflicting);
     assert_eq!(p.merge_state, "dirty");
     assert_eq!(p.roles, [Role::ReviewRequested]);
-    let states: Vec<CheckState> = p.items.iter().map(|c| c.state).collect();
-    assert_eq!(states, [CheckState::Failure, CheckState::Pending]);
+    let states: Vec<ItemState> = p.items.iter().map(|c| c.state).collect();
+    assert_eq!(states, [ItemState::Failure, ItemState::Pending]);
 }
 
 #[test]
@@ -433,4 +434,30 @@ fn a_timeout_retries_the_list_once_with_20_files() {
     let log = log_of(&log);
     assert_eq!(log.matches("ARGS").count(), 2, "{log}");
     assert!(log.contains("files(first: 20)"), "{log}");
+}
+
+#[test]
+fn a_skipped_or_neutral_check_is_not_a_success_and_the_rollup_stays_githubs() {
+    // ST-220 C-1
+    let one = r#"{"data":{"repository":{"pullRequest":{"number":4,"title":"t","state":"OPEN","headRefOid":"0123456789abcdef0123456789abcdef01234567","repository":{"nameWithOwner":"acme/app"},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS","contexts":{"nodes":[
+        {"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"},
+        {"name":"deploy","status":"COMPLETED","conclusion":"SKIPPED"},
+        {"name":"lint","status":"COMPLETED","conclusion":"NEUTRAL"},
+        {"name":"slow","status":"COMPLETED","conclusion":"CANCELLED"},
+        {"name":"run","status":"IN_PROGRESS","conclusion":null},
+        {"context":"legacy","state":"SUCCESS"}]}}}}]}}}}}"#;
+    let p = parse_get(one).unwrap();
+    assert_eq!(p.checks, CheckState::Success);
+    let states: Vec<ItemState> = p.items.iter().map(|c| c.state).collect();
+    assert_eq!(
+        states,
+        [
+            ItemState::Success,
+            ItemState::Skipped,
+            ItemState::Neutral,
+            ItemState::Failure,
+            ItemState::Pending,
+            ItemState::Success
+        ]
+    );
 }

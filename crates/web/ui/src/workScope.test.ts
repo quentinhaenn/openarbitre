@@ -40,13 +40,14 @@ test('each session and story says its project, empty when none holds it', () => 
   assert.deepEqual(r.stories.map((s) => s.project), ['atlas', 'lib', '', ''])
 })
 
-test('a name two projects share cannot be reconciled from the page, even when a filter hides one of them', () => {
-  const two = { ...all, views: [view('AT-1', 'atlas'), view('at-1', 'lib'), view('l', 'lib')] }
-  for (const env of ['all', 'employer'] as const) {
-    const [first] = scopeWork(two, { env, project: null }, '', P).views
+test('a shared name is reconciled in its own project; one that names no project is not, even when a filter hides the other', () => {
+  const two = { ...all, views: [view('AT-1', ''), view('at-1', 'lib'), view('l', 'lib')] }
+  const gone = { ...two, views: [view('AT-1', 'unlisted'), ...two.views.slice(1)] } // its project was renamed or removed
+  for (const [from, page] of [[two, ''], [two, NO_PROJECT], [gone, '']] as const) {
+    const [first] = scopeWork(from, { env: 'all', project: null }, page, P).views
     assert.deepEqual(first.verbs!.map((v) => [v.action, v.enabled, v.reason]), [['reconcile_now', false, SHARED_NAME], ['abandon', true, '']])
   }
-  assert.equal(scopeWork(two, { env: 'all', project: null }, '', P).views[2].verbs![0].enabled, true)
+  assert.deepEqual(scopeWork(two, { env: 'all', project: null }, '', P).views.slice(1).map((v) => v.verbs![0].enabled), [true, true])
 })
 
 test('a story read from a repository names no repository: a project filter keeps it, unless its own view was filtered out', () => {
