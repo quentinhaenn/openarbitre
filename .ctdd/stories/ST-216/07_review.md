@@ -28,3 +28,23 @@ Record, one block per run:
 - the R3 verdict ("the state machine matches real agent work": yes, or the divergence, which goes to the pilot as an amendment, never into the code silently);
 - the cost shown by the tool;
 - the cleanup done (worktree, copies, sessions stopped).
+
+# The `project` input of `agents.reconcile`
+
+The input was declared and signed (`docs/contract/ST-216.md`) but never read: a run asked for project `q` launched the owed session of project `p`, and marked its sessions lost. Fixed in `gather`: items are kept by the rule every other action uses (`scope::held_by`, taken out of `find`), sessions by the project of their repository. Without `project`, nothing changes.
+
+Red first: five of the first six tests failed, among them a launch landing in `/r` when `/q` was asked. The sixth pins that no `project` still covers both.
+
+## Independent Opus review, two passes
+
+1. Blocker: the launch test failed in `q`, the fixture accepted no role card there. Fixed in the fixture.
+2. A launch works out its project again from the repository, so an item whose repository had moved still launched in the other project. Reproduced by a red test, fixed: no launch is owed then.
+3. The page offered the gesture on a shared name whose project is no longer registered. Fixed, red test first.
+4. No test covered stopping a fenced session. Added.
+
+Second pass: approved, on condition that the project tests pass on the final code. Over-engineering: nothing to cut.
+
+Left as they are:
+
+- An item whose repository moved appears in no list of the report. Saying it would need a new `skipped.why`, a contract change.
+- Older: without `project`, an unscoped legacy item takes the sessions of any project of the same name, so a session can be fenced against the wrong attempt and stopped when idle. Outside this mandate.
