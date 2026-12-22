@@ -371,6 +371,26 @@ mod st209_verify_in_execute {
                 .expect("session record");
         }
 
+        /// The role and card stamp the Dispatcher reads for session `id`.
+        fn stamp(&self, id: &str, role: &str, card: &str) {
+            if !["s-mine", "s-peer", "s-q"].contains(&id) {
+                self.session(id, &self.declared, &self.mine, TOKEN);
+            }
+            let record = RecordId {
+                module: "agents".into(),
+                category: "session".into(),
+                id: id.into(),
+            };
+            let changes = [("role", role), ("card", card)].map(|(k, v)| LocalChange {
+                record: record.clone(),
+                change: Change::field(k, v.as_bytes()),
+                author: Author::System,
+            });
+            crate::store::block_on(self.store.apply_local(2_000, &changes))
+                .expect("poll")
+                .expect("card stamp");
+        }
+
         fn input(&self, repo: Option<&Path>) -> Value {
             let target = self.home.join("law-target").display().to_string();
             let mut o = vec![("target_dir".to_string(), Value::Str(target))];
@@ -400,7 +420,7 @@ mod st209_verify_in_execute {
         }
 
         /// The rule with `cwd` as the current directory and no `repo` input.
-        fn from(&self, who: &Principal, cwd: &Path) -> Result<(), ActionError> {
+        fn from(&self, who: &Principal, cwd: &Path) -> Result<Option<String>, ActionError> {
             modules::repo::verifiable(&self.input(None), cwd, who, &self.store, &SystemClock)
         }
 
@@ -426,7 +446,8 @@ mod st209_verify_in_execute {
             assert!(self.ran(), "a passing run reaches the tests");
             std::fs::remove_dir_all(self.home.join("law-target")).unwrap();
             let r = self.from(who, &dir.join("laws"));
-            assert_eq!(r, Ok(()), "cwd {who:?} {dir:?}");
+            let top = (*who != Principal::LocalCli).then(|| dir.display().to_string());
+            assert_eq!(r, Ok(top), "cwd {who:?} {dir:?}");
         }
     }
 
@@ -497,10 +518,81 @@ mod st209_verify_in_execute {
         // the gate alone: it runs no test
         for who in [Principal::Pilot, agent(None), agent(Some("s-mine"))] {
             let e =
-                modules::repo::declared("law.verify", &f.input(None), &f.store, &who, &SystemClock)
+                modules::repo::declared("law.verify", f.input(None), &f.store, &who, &SystemClock)
                     .expect_err("refused");
             assert_eq!(e.id(), "repo_not_declared", "{who:?}");
         }
+    }
+
+    #[test]
+    fn the_directory_checked_is_the_one_the_action_gets() {
+        let f = fx("pinned");
+        let link = f.home.join("link");
+        std::os::unix::fs::symlink(f.declared.join("laws"), &link).unwrap();
+        let top = f.declared.display().to_string();
+        let rule = |repo: &str, cwd: &Path| {
+            let o = [("repo".to_string(), Value::Str(repo.into()))];
+            let input = Value::Object(o.into_iter().collect());
+            modules::repo::verifiable(&input, cwd, &Principal::Pilot, &f.store, &SystemClock)
+        };
+        // relative, subdirectory, symlink; an empty `repo` is no `repo`
+        for (repo, cwd) in [
+            ("declared", &f.home),
+            ("declared/laws", &f.home),
+            ("link", &f.home),
+            ("", &f.declared.join("laws")),
+        ] {
+            assert_eq!(rule(repo, cwd), Ok(Some(top.clone())), "{repo:?} {cwd:?}");
+        }
+        assert_eq!(f.from(&Principal::Pilot, &link), Ok(Some(top.clone())));
+        let gate = |who: &Principal| {
+            modules::repo::declared(
+                "law.verify",
+                f.input(Some(&link)),
+                &f.store,
+                who,
+                &SystemClock,
+            )
+        };
+        assert_eq!(gate(&Principal::Pilot), Ok(f.input(Some(&f.declared))));
+        // no limit, nothing rewritten
+        assert_eq!(gate(&Principal::LocalCli), Ok(f.input(Some(&link))));
+    }
+
+    /// F7: through the Dispatcher, the role card answers first, then the repository rule.
+    #[test]
+    fn the_dispatcher_refuses_a_proven_session_on_another_copy() {
+        let f = fx("dispatch");
+        for id in ["s-mine", "s-writer"] {
+            let role = if id == "s-writer" {
+                "story-writer"
+            } else {
+                "codeur"
+            };
+            let card = anvil_agents::card::card_of(role, "").unwrap();
+            f.stamp(id, role, &anvil_agents::card::digest(card));
+        }
+        let m = modules::all();
+        let d = Dispatcher {
+            modules: &m,
+            store: &f.store,
+            clock: &SystemClock,
+            author: Author::Assistant,
+        };
+        let refusal = |id: &str| {
+            let repo = Value::Str(f.peer.display().to_string());
+            let input = Value::Object([("repo".to_string(), repo)].into());
+            d.call(&agent(Some(id)), "law.verify", input)
+                .map_err(DispatchError::into_action_error)
+                .expect_err("refused")
+                .id()
+                .to_string()
+        };
+        // a card with `law.verify`: the repository rule answers
+        assert_eq!(refusal("s-mine"), "repo_not_declared");
+        // a card without it: refused before the repository is looked at
+        assert_eq!(refusal("s-writer"), "role_forbidden");
+        assert!(!f.ran());
     }
 
     #[test]

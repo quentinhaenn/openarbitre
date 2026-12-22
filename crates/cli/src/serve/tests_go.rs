@@ -1735,3 +1735,102 @@ fn a_page_write_without_the_secret_is_stored_by_the_command_line_author() {
         Author::CliUser
     );
 }
+
+// ---- ST-209: `law.verify` and `law.compile` over HTTP ------------------------------------------
+
+/// A repository with a law and no `.spec`: a verify that runs ends `law_check_failed`, before any cargo.
+fn law_repo(f: &Fx, tag: &str) -> std::path::PathBuf {
+    let d = dir(&format!("law-repo-{tag}")).canonicalize().unwrap();
+    std::fs::create_dir_all(d.join("laws")).unwrap();
+    let law = "\\domain pricing\n\\rigor Std\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50%\n\\reject \\with discount\n";
+    std::fs::write(d.join("laws/pricing.law"), law).unwrap();
+    let git = std::process::Command::new("git")
+        .current_dir(&d)
+        .args(["init", "-q"])
+        .status();
+    assert!(git.unwrap().success());
+    let s = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
+    let device = crate::store::wait(s.device()).unwrap();
+    let on = anvil_core::LocalChange {
+        record: state_record(device),
+        change: state_change("law", true),
+        author: Author::System,
+    };
+    block_on(s.apply_local(NOW, &[on])).unwrap().unwrap();
+    d
+}
+
+fn declare_repo(f: &Fx, repo: &std::path::Path) {
+    let s = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
+    let clock = anvil_core::SimClock::new(NOW);
+    let mem = anvil_memory::ops::Ctx::new(&clock, Author::UiUser, "declare");
+    let repos = [repo.display().to_string()];
+    anvil_core::ready(anvil_memory::ops::set_project(
+        &s, &mem, "law", "employer", &repos,
+    ))
+    .unwrap();
+}
+
+#[test]
+fn a_page_write_without_the_secret_verifies_declared_repositories_only() {
+    let f = fx("law-undeclared");
+    let d = law_repo(&f, "undeclared");
+    let body = serde_json::json!({"repo": d}).to_string();
+    let r = real(&f, "POST", "/api/law.verify", &body, |_| {});
+    assert_eq!(r.id(), "repo_not_declared", "{}", r.json);
+    // declared, the same request reaches the action
+    declare_repo(&f, &d);
+    let r = real(&f, "POST", "/api/law.verify", &body, |_| {});
+    assert_eq!(r.id(), "law_check_failed", "{}", r.json);
+}
+
+/// The spy stands for the dispatcher: without `repo` a run would be on this very repository.
+#[test]
+fn a_page_write_without_the_secret_or_repo_is_held_to_the_current_directory() {
+    let f = fx("law-cwd");
+    law_repo(&f, "cwd"); // turns the `law` module on
+    let req = Req {
+        method: "POST".into(),
+        url: "/api/law.verify".into(),
+        hosts: vec![format!("localhost:{PORT}")],
+        origins: vec![ORIGIN.into()],
+        fetch_sites: vec!["same-origin".into()],
+        presence: vec![],
+        content_length: None,
+    };
+    let Handled::Reply(r) = handle(&f.ctx, &req, &mut "{}".as_bytes(), &f.modules, spy) else {
+        panic!("parked")
+    };
+    let json: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+    assert_eq!(json["error"]["id"], "repo_not_declared", "{json}");
+    assert_eq!(calls(), Vec::<String>::new());
+}
+
+#[test]
+fn the_compile_check_and_the_verify_of_the_page_reach_their_action() {
+    let f = fx("law-routes");
+    let d = law_repo(&f, "routes");
+    declare_repo(&f, &d);
+    let input = serde_json::json!({"check": true, "repo": d}).to_string();
+    let url = format!("/api/law.compile?input={}", encoded(&input));
+    let r = real(&f, "GET", &url, "", |_| {});
+    assert_eq!(
+        (r.status, r.id().as_str()),
+        (200, "law_check_failed"),
+        "{}",
+        r.json
+    );
+    let body = serde_json::json!({"repo": d}).to_string();
+    let r = real(&f, "POST", "/api/law.verify", &body, |_| {});
+    assert_eq!(
+        (r.status, r.id().as_str()),
+        (200, "law_check_failed"),
+        "{}",
+        r.json
+    );
+}
+
+/// Percent-encodes every byte of `s`.
+fn encoded(s: &str) -> String {
+    s.bytes().map(|b| format!("%{b:02X}")).collect()
+}

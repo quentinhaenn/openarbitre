@@ -246,8 +246,10 @@ The legacy field `kind` of `law.status` diagnostics keeps today's values (`synta
 **RG-209-36 Where `law.verify` runs** (signed 2026-12-22, pilot). `law.verify` is `mutating`. Before any test runs, the top level of the checkout holding `repo`, or the current directory when there is no `repo`, is checked per caller, else `repo_not_declared`:
 - pilot interface, and an agent with no session or with a name no session started: a repository of a declared project, or a worktree git lists for one (asked from its main checkout; the `.git` file of the checkout alone is not trusted);
 - session proven by its token: its own working copy only, and that copy belongs to a repository of the session's project; the role card check still runs;
+- an HTTP request without the presence secret follows the pilot interface's rule, never the local command line's;
 - local command line: no limit (current trust model). A caller is taken for it when `ANVIL_SESSION` is absent, so an agent that removes it escapes this rule; it could also run `cargo test` directly.
-A session, project list or repository that cannot be read refuses.
+A session, project list or repository that cannot be read refuses; `not_a_repository` and `repository_unreadable` apply when no checkout can be read at `repo`. The action runs on the canonical top level that was checked.
+Reading a revision (`law.verify`, `law.status`) runs no program the repository's config names: edits inside a submodule are not seen by `clean`, and a repository that relies on a clean filter (LFS) can read as not clean.
 - Given a session and the copy of another session → `repo_not_declared`, no test runs.
 - Given a separate clone of a declared repository, or a folder whose `.git` file points at it → `repo_not_declared`.
 
@@ -297,7 +299,7 @@ A session, project list or repository that cannot be read refuses.
 ## Contract changes (for `docs/contract/ST-209.md`)
 
 Add-only unless marked **changed**.
-- Action `law.check {domain, text, worktree?}` -> `{domain, file, diagnostics, law_hash, spec_hash, explored, not_explored, rules}`; read-only, not `pilot_only`, no presence. Error ids `domain_unknown`, `worktree_unknown`. Pilot and UI only in PR 1.
+- Action `law.check {repo, domain, text, worktree?}` -> `{domain, file, diagnostics, law_hash, spec_hash, explored, not_explored, rules}`; read-only, not `pilot_only`, no presence. Error ids `domain_unknown`, `worktree_unknown`. Pilot and UI only in PR 1.
 - `law.status` per domain: `file`, `law_hash`, `spec_hash`, `revision {head, clean}`, `explored {states, bound}`, `not_explored`, `rules [{id, hash, range, resolves [{term, ids, status}], checks, examples [{mark, subject, value}]}]`; per diagnostic: `file`, `range`, `severity`, `source`; per verdict row: `clean`, `law_hash`, `spec_hash`, `stale`, `stale_reasons`, `cases`, `minimum`, `tests`, `words`. `law_hash` is the sha256 of the file text, not the `.spec` header's canonical hash (B and C must not compare the two).
 - `law.verify` outputs `rows`, `revisions`; error ids `verdict_not_recorded`, `revision_moved`; verdict kind `Missing` for a check that did not run. **Changed:** drift no longer refuses before running (error id `law_drift` is no longer returned by `law.verify`; the `DRIFT` verdict is); verdict details read `N distinct cases` / `N of M`.
 - Store record `law/verdict/<repo hash>/<domain>` (fields in RG-209-8). **Removed:** `law-verdicts.json`.

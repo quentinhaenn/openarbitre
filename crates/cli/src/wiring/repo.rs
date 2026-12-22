@@ -29,23 +29,31 @@ pub(crate) fn int(minimum: i64, maximum: Option<i64>) -> Schema {
 pub(crate) const READS: [&str; 4] = ["repo.files", "repo.file", "diff.excerpt", "law.check"];
 
 /// RG-12: `input.repo` belongs to a declared project, else `repo_not_declared`; `law.verify` has its own
-/// rule (`verifiable`); `Ok` for any other action.
+/// rule (`verifiable`); any other action passes. Gives back the input to run: for `law.verify`,
+/// `repo` is the directory that was checked.
 /// Called once, by `call::execute`, the door every surface shares.
 pub(crate) fn declared(
     name: &str,
-    input: &Value,
+    mut input: Value,
     store: &SqliteStore,
     principal: &Principal,
     clock: &dyn Clock,
-) -> Result<(), ActionError> {
+) -> Result<Value, ActionError> {
     if name == "law.verify" {
         let cwd = std::env::current_dir().map_err(|_| not_allowed("no working directory"))?;
-        return verifiable(input, &cwd, principal, store, clock);
+        let top = verifiable(&input, &cwd, principal, store, clock)?;
+        // a `repo` that is not text stays, for the schema to refuse
+        if let (Some(top), Value::Object(o)) = (top, &mut input)
+            && matches!(o.get("repo"), None | Some(Value::Str(_)))
+        {
+            o.insert("repo".into(), Value::Str(top));
+        }
+        return Ok(input);
     }
     if !READS.contains(&name) {
-        return Ok(());
+        return Ok(input);
     }
-    let repo = super::foundation::text(input, "repo").unwrap_or_default();
+    let repo = super::foundation::text(&input, "repo").unwrap_or_default();
     let top = Some(Path::new(repo))
         .filter(|p| p.is_absolute())
         .and_then(|p| p.canonicalize().ok());
@@ -65,7 +73,7 @@ pub(crate) fn declared(
     if root.canonicalize().ok() != top {
         return Err(anvil_diff::report::not_a_repository(repo));
     }
-    Ok(())
+    Ok(input)
 }
 
 fn not_allowed(why: impl Into<String>) -> ActionError {
@@ -93,16 +101,17 @@ fn registered(top: &Path, repos: &[&String]) -> bool {
 }
 
 /// RG-209-36: where `law.verify` may run, per caller (docs/contract/ST-209.md), else `repo_not_declared`.
+/// Gives the canonical top level it checked; `None` when the caller has no limit.
 pub(crate) fn verifiable(
     input: &Value,
     cwd: &Path,
     principal: &Principal,
     store: &SqliteStore,
     clock: &dyn Clock,
-) -> Result<(), ActionError> {
+) -> Result<Option<String>, ActionError> {
     let session = match principal {
         // ponytail: no `ANVIL_SESSION` reads as the local command line; ceiling in the contract.
-        Principal::LocalCli => return Ok(()),
+        Principal::LocalCli => return Ok(None),
         Principal::Pilot => None,
         Principal::Agent { session } => session.as_deref(),
         Principal::UntrustedClient => return Err(not_allowed("an untrusted client runs no test")),
@@ -131,7 +140,10 @@ pub(crate) fn verifiable(
         None => projects.iter().flat_map(|p| &p.repos).collect(),
     };
     if registered(&top, &repos) {
-        return Ok(());
+        let top = top.into_os_string().into_string();
+        return top
+            .map(Some)
+            .map_err(|_| not_allowed("the repository's path is not text"));
     }
     Err(not_allowed(if me.is_some() {
         "the working copy belongs to no repository of the session's project"
