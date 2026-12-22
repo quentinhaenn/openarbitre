@@ -162,12 +162,12 @@ The page alone can already separate changed from unchanged story passages: the r
 
 ### Contract rows
 
-**W-1, X-4 and W-3 are signed by the pilot (2026-12-22), as drafted below**; they move to `docs/contract/ST-207.md` with delivery 4. The description row waits for his signature.
+**W-1, X-4 and W-3 are signed by the pilot (2026-12-22), as drafted below**; they move to `docs/contract/ST-207.md` with delivery 4. **The row of `prs.description` (A-14) is signed on 2026-12-22 as drafted below**, "ok pour Touch ID", relayed by the orchestrator session; it moves to the contract with delivery 3.
 
 - **W-1, relevance (delivery 4).** "`Report.declared` items gain `changed?: bool`, on `cycle_doc` only: `true` when a new-side changed line of the comparison falls in `range`, else `false`. For each `.ctdd/stories/<id>/` holding a changed path, the items are the passages with a role of `01_story.md`, as before, and the changed passages of `01_story.md` and `02_specs.md` under any heading. Absent on a report stored before."
 - **X-4.** "When `allow_cycle_docs` is on, only `cycle_doc` items with `changed: true` are sent as declared sources; the others stay in the report and are listed as withheld, reason `not_changed`. Off, none is sent. Changed lines of cycle documents are part of the diff and are sent either way, as before." The pilot asks for this sentence on the page, beside the switch and where a run is started: "The changed lines are still sent in the diff, whatever this switch says."
 - **W-3.** "Formula unchanged. `sources` covers the wider list and `changed`, so `context_revision` differs from that of a report stored before."
-- **Description, main draft (delivery 3).** "New read action `prs.description {environment, locator}` -> `{locator, body}`: the description of the pull request on GitHub, whole, `body` empty when there is none. **`pilot_only`**: it answers in the open Touch ID window of the interface, and is neither offered nor answered to an agent, over MCP with or without a session, on the command line, or to an untrusted client. It is read from GitHub at each call and Anvil does not store it. It is for display only: not an item of `Report.declared`, not sent to a model by a run, not part of what a verdict was given on. `prs.list` does not change, and `pr_body_unavailable` stays in the report."
+- **Description, signed (delivery 3).** "New read action `prs.description {environment, locator}` -> `{locator, body}`: the description of the pull request on GitHub, whole, `body` empty when there is none. **`pilot_only`**: it answers in the open Touch ID window of the interface, and is neither offered nor answered to an agent, over MCP with or without a session, on the command line, or to an untrusted client. It is read from GitHub at each call and Anvil does not store it. It is for display only: not an item of `Report.declared`, not sent to a model by a run, not part of what a verdict was given on. `prs.list` does not change, and `pr_body_unavailable` stays in the report."
 
 Why a separate action and not `body?` in `prs.list`: `prs.list` is on the cards of the orchestrator, "my agent" and reviewer roles and is offered over MCP. Leaving `body` out for agents is not enough: the page without a window and a shell that lost `ANVIL_SESSION` are the same caller (`Principal::LocalCli`), so an agent that drops its name would receive it (confirmed by auth-architecture, ST-243, from the code). With `pilot_only` the check that exists does the work, and no new test on the caller is written.
 
@@ -177,7 +177,7 @@ What the row promises is what Anvil gives, no more: an agent that can run `gh` c
 
 Tests of delivery 3: over MCP without a session, over MCP with one, and on the command line, the action is refused and MCP does not list it; the page without a window is refused; the page with a window receives it; after a call, the store does not hold the text.
 
-- **Description, lighter alternative.** "`prs.list` rows gain `body?: string`, given to `Principal::Pilot` and `Principal::LocalCli`, never to `Principal::Agent` or an untrusted client. An agent that drops its name, or imitates the page, receives it." No Touch ID, but it does not hold what the pilot asked, and the text stays in the store.
+- **Description, lighter alternative, not retained.** "`prs.list` rows gain `body?: string`, given to `Principal::Pilot` and `Principal::LocalCli`, never to `Principal::Agent` or an untrusted client. An agent that drops its name, or imitates the page, receives it." No Touch ID, but it does not hold what the pilot asked, and the text stays in the store.
 
 On the page, the description is the author's words and untrusted text: plain text, no link made, no image loaded, no HTML or Markdown rendered, invisible and reordering characters spelled out as elsewhere. It shows its first lines, then "Show all" with its length. Nothing in it can look like a statement of Anvil: it stands under "The author's description, not checked against the code".
 
@@ -211,7 +211,7 @@ The main draft can be widened later: the action would not change.
 
 ## Decisions for the pilot
 
-Answered on 2026-12-22: (1) yes, "short summary, one decision at a time, complementary context folded", and on the first mock-up "it is good", with the summary of the right panel moved to the centre, before the decisions: done here, to be shown once; (2) signed: "the changed passages come first, the historical assumptions stay reachable"; (3) yes, display only, sent neither to the model nor to the agents: the row above is to sign.
+Answered on 2026-12-22: (1) yes, "short summary, one decision at a time, complementary context folded", and on the first mock-up "it is good", with the summary of the right panel moved to the centre, before the decisions: done here, to be shown once; (2) signed: "the changed passages come first, the historical assumptions stay reachable"; (3) yes, display only, sent neither to the model nor to the agents, read once Touch ID is open: row signed the same day.
 
 1. Three levels with alternative A: recommended.
 2. The relevance rule (changed here, extended to the specifications, the rest folded and counted), and its three contract rows: recommended.
