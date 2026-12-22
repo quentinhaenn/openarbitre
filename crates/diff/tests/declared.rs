@@ -261,6 +261,25 @@ fn st207_a_cycle_document_is_read_only_for_the_story_the_change_touches() {
     );
 }
 
+/// A story without a sheet has nothing to read; a sheet that cannot be read is said.
+#[test]
+fn st225_a_missing_sheet_is_not_an_unreadable_one() {
+    let d = repo("dec-sheet");
+    let b = commit(&d, &[("a.txt", "x\n")], "base");
+    let state = ".ctdd/stories/ST-1/state.json";
+    let h = commit(&d, &[(state, "{}\n")], "no sheet");
+    let limits = |h: &str| -> Vec<String> {
+        let all = collect(&d, &compared(&d, &b, h)).limits;
+        let unread = all.into_iter().filter(|l| l.0 == "declared_unreadable");
+        unread.map(|l| l.1).collect()
+    };
+    assert_eq!(limits(&h), Vec::<String>::new());
+    let sheet = ".ctdd/stories/ST-1/01_story.md";
+    std::fs::write(d.join(sheet), b"## Why\n\n\xff\n").unwrap();
+    let h = commit(&d, &[], "a sheet that is not UTF-8");
+    assert_eq!(limits(&h), [format!("{sheet} at {h}")]);
+}
+
 // ---- A7 and ids --------------------------------------------------------------------------------
 
 #[test]
