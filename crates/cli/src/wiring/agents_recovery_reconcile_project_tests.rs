@@ -300,10 +300,41 @@ fn the_serve_loop_never_launches_an_item_whose_repository_moved_to_another_proje
     }
 }
 
+/// The working copy of `id` is one the engine cut for `st-5` of `project`.
+fn started_for(f: &Fx, id: &str, project: &str) {
+    let of = anvil_agents::key::id("p-", project);
+    let copy = f.dir.join("worktrees").join(of).join(N).join(id);
+    f.put_field("session", id, "copy", &copy.display().to_string());
+}
+
+/// The old record of `p` still names `/r`: it never shields the sessions of its new owner.
+#[test]
+fn the_new_owner_of_a_repository_still_fences_its_own_sessions() {
+    for cut in [true, false] {
+        let mut f = two_projects(&format!("xp-new-owner-{cut}"));
+        let mut rec = f.get(C);
+        rec.history.push(entry("resumed", "sheet", "pilot"));
+        let of_q = anvil_agents::key::scoped("q", N);
+        let w = writes(
+            &of_q,
+            &rec,
+            vec![("project", "q".into()), ("repo", "/r".into())],
+        );
+        block_on(f.ctx(None).store.apply(&w)).unwrap().unwrap(); // attempt 2
+        give_r_to_q(&mut f);
+        idle(&f, "s-q", "/r");
+        if cut {
+            started_for(&f, "s-q", "q");
+        }
+        assert_eq!(names(&tick(&f), "stopped"), s(&["s-q"]), "{cut}");
+    }
+}
+
 #[test]
 fn a_session_whose_repository_moved_is_not_fenced_by_the_other_projects_item() {
     let mut f = two_projects("xp-moved-fence");
     idle(&f, "s-p", "/r"); // current in `st-5` of `p`, attempt 1
+    started_for(&f, "s-p", "p");
     let mut rec = f.get(C);
     rec.history.push(entry("resumed", "sheet", "pilot"));
     let of_q = anvil_agents::key::scoped("q", N);

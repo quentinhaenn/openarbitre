@@ -17,6 +17,7 @@ use anvil_agents::refusal::{
     CONFIRMATION_REQUIRED, LAUNCH_EXISTS, LEGACY_UNSCOPED, NOT_PILOT_ACTION, OBSERVATION_AVAILABLE,
     PHASE_CHANGED, SESSION_LOST, SESSION_NOT_LOST,
 };
+use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, T_READ_SECS, session_fenced, state_now};
 use anvil_core::ActionDescriptor;
 
@@ -123,7 +124,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
                 out(
                     "skipped",
-                    "Owed launches not tried: backoff, terminal, tries_exhausted or blocked_by_session.",
+                    "Owed launches not tried: backoff, terminal, tries_exhausted, blocked_by_session or legacy_unscoped.",
                     rows(&["chantier", "why"]),
                 ),
                 out("lost", "Sessions marked lost.", string(None)),
@@ -326,19 +327,18 @@ impl<R: anvil_core::Repo> Agents<R> {
         let since = observed_since(all.iter(), at, now);
         let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), Vec::new());
         let mut unscoped = Vec::new();
-        let rows = scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await?;
-        // items whose repository went to another project: their sessions answer to no item there
-        let strays: Vec<(String, String)> = (rows.iter())
-            .filter(|r| scope::moved(&reg, r))
-            .map(|r| (r.name.clone(), r.state.text("repo").unwrap_or_default()))
-            .collect();
-        let same = crate::modules::foundation::memory::same_dir;
+        // the copy names the project a session was started for; its repository may have moved since
         let ties = |r: &Rec, name: &str, item: (&str, &str)| {
+            let started = scoped_chantier_of_path(&data.to_string_lossy(), &r.copy);
             r.chantier == name
-                && scope::is_of(&reg, &r.repo, item)
-                && !strays.iter().any(|(n, c)| n == name && same(c, &r.repo))
+                && match (started.and_then(|(p, _)| p), item.0) {
+                    (Some(p), project) if !project.is_empty() => {
+                        p == anvil_agents::key::id("p-", project)
+                    }
+                    _ => scope::is_of(&reg, &r.repo, item),
+                }
         };
-        for row in rows {
+        for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
                 continue;
             }
