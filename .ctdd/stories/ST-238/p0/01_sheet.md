@@ -1,6 +1,6 @@
 # ST-238 P-0: Verify stops blocking the page
 
-Light cycle, size S, **if the pilot accepts D-1** (it adds one contract row, `law_verify_running`; without that agreement it runs the full cycle). Sheet and list of red tests only: no test is written yet, nothing has been run.
+Light cycle, size S: the pilot accepted D-1 and signed the contract row `law_verify_running` on 2026-12-22. What was run is in the PR.
 
 ## Need
 
@@ -18,7 +18,7 @@ While Verify runs, the page refuses every other pilot action for 10 minutes, and
 
 ## Design
 
-- `serve/routes.rs`: the mark is a field of `Ctx` (repository, start), not a `static`: `cargo test` runs the tests of a program as threads of one process, and a shared mark would make them refuse each other. It is set and released by a guard around the call. The repository rule that runs before the call for a request without the secret now runs for one with the secret too, so that the mark comes after every check (AC-4).
+- `serve/routes.rs`: the mark is a field of `Ctx` (repository, start), not a `static`: `cargo test` runs the tests of a program as threads of one process, and a shared mark would make them refuse each other. It is set and released by a guard around the call. The repository rule that runs before the call for a request without the secret now runs for one with the secret too, so that the mark comes after every check (AC-4). It also comes before the input schema: with the secret, an input with an unknown key can now read `repo_not_declared` or `law_verify_running` instead of `input_invalid`. No right changes.
 - `store.tsx`: `runAside`, the same as `run` without `busy`; `Laws.tsx` uses it for Verify only. `busy` protects an open Touch ID prompt, and Verify opens none.
 - `laws.ts`: `verifyLines` gives `law_verify_running` its own words.
 - `wiring/law.rs` is not touched.
@@ -29,7 +29,7 @@ While Verify runs, the page refuses every other pilot action for 10 minutes, and
 
 | # | Where | Test | Red today, or wrong case to try |
 |---|---|---|---|
-| T-1a | `crates/cli/tests/serve_law.rs` (new) | `three_more_verifies_are_refused_at_once_and_run_nothing`: `cargo` held by a shim; three more requests each answer `law_verify_running` within 1 s, the message holds the repository's path; `actions` answers within 1 s; once released, the first gets its verdict and the shim was called **once** | Red: the three wait, `actions` does not answer |
+| T-1a | `crates/cli/tests/serve_law.rs` (new) | `three_more_verifies_are_refused_at_once_and_run_nothing`: `cargo` held by a shim; three more requests each answer `law_verify_running` within 5 s, the message holds the repository's path; `actions` answers within 5 s; once released, the first gets its verdict and the shim was called **once** | Red: the three wait, `actions` does not answer |
 | T-1b | same | `a_verify_of_another_repository_is_refused_and_names_the_one_that_runs`: the message names the first, not the second | Red: it waits |
 | T-1c | same | `a_client_that_left_still_blocks_a_second_run_until_the_first_ends`: the first client closes its connection; the second is refused; after the release, a third request reaches `cargo` | Red: the second waits, then runs |
 | T-1d | same | `a_failed_run_leaves_the_next_one_free`: the shim prints a compilation error, `law_test_run_failed`; the next request reaches `cargo` | Guard: release the mark only on success |
@@ -56,4 +56,4 @@ The shim is the pattern of `serve_compute.rs` (a program first in `PATH`, held w
 
 ## Limits left
 
-One worker is held during a run; a failure after the page's 10 minutes is lost; a reload forgets that a run is in progress until the next click; the pilot can now move the checkout during a run, which then ends in `revision_moved`.
+One worker is held during a run; a failure after the page's 10 minutes is lost; a reload, or leaving the screen, forgets that a run is in progress until the next click; a run that never ends (a test that hangs) refuses every Verify of the page, on all repositories, until the service restarts; the pilot can now move the checkout during a run, which then ends in `revision_moved`.

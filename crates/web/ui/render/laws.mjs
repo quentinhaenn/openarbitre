@@ -77,8 +77,10 @@ const serve = async () => {
       let body = ''
       for await (const c of req) body += c
       const input = JSON.parse(body || url.searchParams.get('input') || '{}')
-      if (S.slow[input.repo]) await new Promise((r) => setTimeout(r, S.slow[input.repo]))
-      const d = answer(url.pathname.slice(5), input)
+      const action = url.pathname.slice(5)
+      const late = S.slow[action] ?? S.slow[input.repo]
+      if (late) await new Promise((r) => setTimeout(r, late))
+      const d = answer(action, input)
       res.setHeader('Content-Type', 'application/json')
       return res.end(JSON.stringify(d.ok === false ? d : { ok: true, data: d }))
     }
@@ -275,6 +277,37 @@ try {
   await wait(() => /record_malformed/.test(document.querySelector('section[aria-label="Laws of /r/atlas"]')?.textContent), 'what a good verification still says is shown')
   assert.match(await text(`section[aria-label="Laws of ${A}"]`), /Answer of \d\d:\d\d UTC[\s\S]*REF-01 PASS 14 of 10/, 'an answer carries its time')
   assert.equal(await p.evaluate(() => document.querySelectorAll('.lp .acts .good').length), 0, 'and is not drawn as a lasting success')
+
+  // ST-238 P-0: Verify and the other actions do not wait for each other; a second Verify is told so
+  const said = (repo, what) => p.waitFor(([r, w]) => document.querySelector(`section[aria-label="Laws of ${r}"]`)?.textContent.includes(w), 5000, [repo, what])
+  const again = async (slow) => {
+    S = { ...fresh(), slow }
+    await p.goto('#/laws')
+    await wait(() => [...document.querySelectorAll('.lp button')].some((b) => b.textContent.trim() === 'Verify' && !b.disabled), 'on in an open window')
+  }
+  await again({ 'law.verify': 2500 })
+  await click(A, 'Verify')
+  assert.ok(await said(A, 'Verify running'), 'the verification is shown')
+  await click(A, 'Compile (check)')
+  assert.ok(await said(A, 'Compiled, no finding.'), 'another action is answered during a verification')
+  assert.ok((await text(`section[aria-label="Laws of ${A}"]`)).includes('Verify running'), 'which is still running')
+  assert.ok(await said(A, 'TMP-01 FAIL'), 'and gives its answer at its end')
+  assert.deepEqual(S.sent.map((x) => x[0]), ['law.compile', 'law.verify'], 'both were sent')
+
+  await again({ 'law.compile': 2500 })
+  await click(A, 'Compile (check)')
+  await click(A, 'Verify')
+  assert.ok(await said(A, 'TMP-01 FAIL'), 'a verification does not wait for another action')
+  assert.ok(await said(A, 'Compiled, no finding.'), 'which ends too')
+  assert.deepEqual(S.sent.map((x) => x[0]), ['law.verify', 'law.compile'], 'the verification ended first')
+
+  await again({})
+  S.verify = refuse('law_verify_running', 'law.verify is already running on /r/beta since 2026-12-22 21:27 UTC.')
+  await click(A, 'Verify')
+  assert.ok(await said(A, 'already running on /r/beta'), 'the run in progress is named')
+  assert.ok(!(await text(`section[aria-label="Laws of ${A}"]`)).includes('No verdict was recorded'), 'it may still record one')
+  assert.deepEqual(await button(A, 'Verify'), { off: false }, 'and Verify can be asked again')
+
   S = { ...fresh(), open: false }
   await p.goto('#/laws')
   await wait(() => document.querySelectorAll('.lp a.li .num').length === 5, 'read, window closed')

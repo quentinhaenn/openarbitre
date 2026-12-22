@@ -57,6 +57,8 @@ type Value = {
   decide: (chantier: string, option: string, note?: string, project?: string, extend?: boolean, rev?: number, digest?: string) => Promise<boolean>
   /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
   run: (action: string, input: Obj) => Promise<Result | null>
+  /** Like `run`, but neither waits for another action nor holds one back (ST-238). */
+  runAside: (action: string, input: Obj) => Promise<Result | null>
   /** Like `run`, but opens the Touch ID window first (merge, account): window first, then the pilot route; `null` when nothing was sent. */
   runInWindow: (action: string, input: Obj, why: string) => Promise<Result | null>
   enrolHere: () => Promise<void>
@@ -386,20 +388,26 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     [alone, finish],
   )
+  const runAside = useCallback(
+    async (action: string, input: Obj): Promise<Result | null> => {
+      if (!windowOpen.current) return (setSay({ ok: false, text: notSent('the Touch ID window is closed.') }), null)
+      const r = await sent(post(action, { ...input }))
+      await reread(r)
+      return r
+    },
+    [reread],
+  )
   const run = useCallback(
     async (action: string, input: Obj): Promise<Result | null> => {
-      const held = busy.current ? HELD : windowOpen.current ? null : notSent('the Touch ID window is closed.')
-      if (held) return (setSay({ ok: false, text: held }), null)
+      if (busy.current) return (setSay({ ok: false, text: HELD }), null)
       busy.current = true
       try {
-        const r = await sent(post(action, { ...input }))
-        await reread(r)
-        return r
+        return await runAside(action, input)
       } finally {
         busy.current = false
       }
     },
-    [reread],
+    [runAside],
   )
   const switchModule = useCallback(
     async (module: string, enabled: boolean): Promise<Result | null> => {
@@ -418,7 +426,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     busy.current = true
     try {
       if (!(await ensureWindow(why))) return null // null: no call left
-      const r = await sent(pilot(action, { input }))
+      const r = await sent(post(action, { ...input }))
       if (isUnknown(r)) {
         setSay({ ok: false, text: UNKNOWN_OUTCOME })
         void reread(r)
@@ -442,8 +450,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(
-    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, reopenWindow: ensureWindow, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload }),
-    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, ensureWindow, decide, run, runInWindow, enrolHere, removeKey, toggleWindow, reload],
+    () => ({ conn, gen, catalogue, modules, switchModule, can: (n) => availability(catalogue, n, modules), cards, recent, loaded, presence, say, setSay, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, reopenWindow: ensureWindow, decide, run, runAside, runInWindow, enrolHere, removeKey, toggleWindow, reload }),
+    [conn, gen, catalogue, modules, switchModule, cards, recent, loaded, presence, say, touchAsk, confirmAsk, act, recheck, checkLive, setting, readSetting, ensureWindow, decide, run, runAside, runInWindow, enrolHere, removeKey, toggleWindow, reload],
   )
   return (
     <Ctx.Provider value={value}>
