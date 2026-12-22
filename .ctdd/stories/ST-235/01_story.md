@@ -11,7 +11,7 @@ Light cycle, size M, zone Gen (interface only, no action output changes). From t
 
 ## Rules
 - **R-1 nothing moves when a source opens.** The list of pull requests stays and the text keeps its place and its width. From 1280 px the source has its own column, always there once a report with sources is open; below, it opens over the page. On a phone nothing changes.
-- **R-2 only a source that was really shown counts as opened.** A read that failed, or was given up, never does (pilot).
+- **R-2 only a source that was really shown counts as opened.** A read that failed, or was given up, never does (pilot). It counts for the text that was shown: a report read again with another text, under the same head, asks for a new reading.
 - **R-3 Accept needs every source opened** (R-2). Its reason is beside it: what is left to open, or which source could not be read.
   A decision of the summary that could not be matched to the report has its sources nowhere on the page: Accept stays locked, Refuse does not. This holds whatever the reason (another base, the same sentence twice, a reworded report).
 - **R-4 Refuse never waits for a source** (pilot). Ask does not either; it stays off today for its own reason, questions are not served yet (S-A6), and says so.

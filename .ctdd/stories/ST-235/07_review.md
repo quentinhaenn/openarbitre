@@ -34,10 +34,18 @@ Reviewed at `18e04cda`. The focus, the prepared refusal, Retry and `flushSync` h
 | D, nit: the names of the browser cases were dropped. | Printed. |
 | Use: below 1280 px the source cannot be compared with its decision. | The panel repeats the decision's sentence there. |
 
-The new cases were seen failing on the code before these answers. The answers themselves were not reviewed a third time.
+The new cases were seen failing on the code before these answers.
 
 Found while repeating the suites: Escape, then Next source at once, closed the source just opened. Closing now applies only to the source it was asked for (`closeInspect`), with a test in `render/reading.mjs` seen failing first.
 
-Third look, by the orchestrator's reviewer: a source shown once still counted after the report was read again with another text under the same head. The id the marks hang on now changes with the text (`readingId`), with a unit test seen failing first.
+## Third pass, by the orchestrator's reviewer (Opus), at `b476465f`: go, with one finding to fix
 
-**Paused 2026-12-22 for the cutover, not ready to merge.** Browser cases 10 (another text) and 11 (same link twice) are not green yet: 10 stops on its last line, the words of the lock, and 11 has not run to its end, neither on the fix nor on the code before it. The browser suites have not run since main was merged.
+The old list without Accept, the decisions left apart and the Escape fix are accepted.
+
+| Finding | Answer |
+|---|---|
+| A source shown once still counted after the report was read again with another text under the same head (another base, for instance). | The id the marks hang on changes with what the report shows (`readingId` in `src/live.ts`); a verdict or a new run changes no text and keeps them. Unit test and browser case 10, seen failing first. |
+| Minor: the same link followed twice does not move the focus again. | Forgotten when the address no longer names a decision. Browser case 11, seen failing without the fix. |
+| Minor: the link drops `m=live`. | Kept so: `m=live` opens the old list, not this page. |
+
+These last answers, and the merge of #630 (conflicts in `GateReads.tsx` and the browser stub), were not reviewed again.
