@@ -435,8 +435,8 @@ fn held_of(f: &Facts) -> Vec<HeldRec> {
     .collect()
 }
 
-/// RG-217-23: the five rows of the named session, plus `settle_*` on a final item with an open
-/// question. The per-record guard is `reconcile::session_verbs`, never re-derived here.
+/// RG-217-23: the five rows of the named session; on a final item, `settle_*` with an open
+/// question, else `clean_up` (RG-238-7). The per-record guard is `reconcile::session_verbs`, never re-derived here.
 fn other_actions(f: &Facts, actions: &[VerbRow]) -> Vec<VerbRow> {
     let live = |r: &&RecordFact| r.life != Life::Released;
     let ns = holder(f).filter(live).or_else(|| {
@@ -533,7 +533,10 @@ fn other_actions(f: &Facts, actions: &[VerbRow]) -> Vec<VerbRow> {
         }
     };
     rows.push(resume);
-    if f.question_open && f.rec.end != End::None {
+    if f.rec.end == End::None {
+        return rows;
+    }
+    if f.question_open {
         for answer in ["release", "keep"] {
             let expects = Expects {
                 chantier: chantier.clone(),
@@ -546,6 +549,16 @@ fn other_actions(f: &Facts, actions: &[VerbRow]) -> Vec<VerbRow> {
                 ..item("agents.chantier.settle", &label, "", false, true, expects)
             });
         }
+    } else {
+        let expects = Expects {
+            chantier,
+            rev: Some(f.rec.rev()),
+            ..Expects::default()
+        };
+        rows.push(VerbRow {
+            action: "clean_up".into(),
+            ..item("agents.chantier.end", "Clean up", "", false, true, expects)
+        });
     }
     rows
 }
