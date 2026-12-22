@@ -49,8 +49,8 @@
       "note": "Inbox.tsx wiring"
     },
     "T-3": {
-      "status": "blocked",
-      "note": "Needs.tsx and Questions.tsx kept: Project.tsx and Knowledge.tsx still import them"
+      "status": "done",
+      "note": "abandoned: Needs.tsx and Questions.tsx kept, Project.tsx and Knowledge.tsx still import them; closed 2026-12-22 (pilot)"
     }
   }
 }
