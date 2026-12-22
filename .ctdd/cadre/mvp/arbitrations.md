@@ -11,6 +11,7 @@ Last update: 2026-12-22, late evening.
 | Id | Question | Recommended | Blocks |
 |---|---|---|---|
 | A-02 | ST-242, second look at the mock-up, once the summary of the risks is in the centre, before the decisions (his request: "I would have liked the summary of the right panel directly in the central screen"). Not ready to show yet | | start of delivery 2 |
+| A-10 | A copy of the store only reads until he takes it over with Touch ID (ST-243 step 0). Rows to sign: "Contract, to sign" in `step-0.md` on #649 at `bcff6467`. **Cost:** one touch right after the deployment, and until it running agents are refused when they write. **Evidence:** what a copy does today was tried; the new rule was tried on a model only, no product code yet; the last corrections were not read again | yes | trials on copies of the store; A-11 may depend on it |
 | A-14 | The description of a pull request shows only once Touch ID is open; before that, the title and a link to GitHub. This is what keeps agents from reading it through Anvil. Exact row: `01_story.md` on #648 | yes | this part of ST-242 |
 | A-07 | `AGENTS.md`, "Model per role", still says that stream leads run on Opus: change the line to D-22 | yes | nothing |
 | A-03 | #654, the sealed run builds in its own folder: full cycle, or go on its short sheet (two lines, one test, no contract row)? Not urgent: the service is not affected | go on the sheet | #654 |
@@ -21,7 +22,6 @@ Last update: 2026-12-22, late evening.
 
 | Id | Subject | What is missing | Who |
 |---|---|---|---|
-| A-10 | A copy of the store acts on nothing real (ST-243 step 0, #649) | A simpler rule is being tried: a store knows its own path, and opened elsewhere it only reads. Until then: no `anvil` command on a copy or a backup of the real store | auth-architecture |
 | A-06 | Verify can say PASS on old code: renew the dates of the source files before each run. **He agreed on condition**: "on paper OK, if we are sure that it really was a false positive". Text ready in `docs/contract/ST-238.md` on #639, to sign after the proof | The control: same broken file, today's date gives FAIL, an old date gives PASS | verify-st238 |
 | A-11 | ST-241, registered accesses for external sessions: final signature | Two cases of the HTTP test with a Touch ID window open (wrong secret refused, right one accepted); whether A-10 changes its text | c-work-2212b |
 | A-12 | Authorisation model, step by step (ST-243, #647) | The three conditions of D-20 turned into steps, then one signature per step | auth-architecture |
@@ -68,7 +68,7 @@ Earlier decisions are in the [log](README.md), the [scope decision](scope-reduct
 
 | Subject | What changed |
 |---|---|
-| A-10 | 1: a sandbox made from a copy stops real sessions. 2: serving any copy does, with no click. 3: any command on a daily backup does too. 4: signature withdrawn after the review, simpler rule under study |
+| A-10 | 1: a sandbox made from a copy stops real sessions. 2: serving any copy does, with no click. 3: any command on a daily backup does too. 4: signature withdrawn after the review, simpler rule under study. 5: a store acts only at its own place; rows complete |
 | A-16 | 1: automatic purge, 10 GB per worktree. 2: purge dropped, tests refuse to start above 8 GB, six worktrees at most. 3: cleaning at each deployment dropped, one mechanism only (D-13) |
 | A-06 (was A-19), A-20, A-21 | The background run came first; Verify is now made fast before it is made asynchronous |
 | D-14 | The line written in #645 must not be used: targeted tests could block it. `lockf` without that fault can pass one waiter over for hours; a one-line form held by the suite is in review |
