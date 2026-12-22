@@ -282,9 +282,9 @@ fn tr_item(o: &mut String, item: &TrItem) {
     }
 }
 
-fn sha_hex(text: &str) -> String {
+pub(crate) fn sha_hex(bytes: &[u8]) -> String {
     let mut hex = String::new();
-    for b in Sha256::digest(text.as_bytes()) {
+    for b in Sha256::digest(bytes) {
         let _ = write!(hex, "{b:02x}");
     }
     hex
@@ -292,12 +292,12 @@ fn sha_hex(text: &str) -> String {
 
 /// Lowercase sha256 hex of the canonical text.
 pub fn rule_hash(rule: &Rule) -> String {
-    sha_hex(&canonical(rule))
+    sha_hex(canonical(rule).as_bytes())
 }
 
 /// Lowercase sha256 hex of the rule hashes, sorted and joined by `\n`.
 pub fn law_hash(law: &Law) -> String {
     let mut hashes: Vec<String> = law.rules.iter().map(rule_hash).collect();
     hashes.sort();
-    sha_hex(&hashes.join("\n"))
+    sha_hex(hashes.join("\n").as_bytes())
 }

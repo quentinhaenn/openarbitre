@@ -72,6 +72,64 @@ pub fn root(cwd: &Path) -> Result<PathBuf, ActionError> {
     }
 }
 
+/// The commit of `HEAD`; `None` when there is none.
+pub fn head(root: &Path) -> Option<String> {
+    let out = run(root, &["rev-parse", "HEAD"]).ok()?;
+    Some(String::from_utf8_lossy(&out).trim_end().to_string())
+}
+
+/// No tracked change, and no untracked file under `under`; no program the config names runs
+/// (docs/contract/ST-209.md). Anything that cannot be read is not clean.
+pub fn clean(root: &Path, under: &[&str]) -> bool {
+    let Some(off) = filters_off(root) else {
+        return false;
+    };
+    // `dirty`: git would run its own `status` inside each submodule, under that config
+    let mut status = git(
+        root,
+        &[
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+            "--ignore-submodules=dirty",
+        ],
+    );
+    // not `-c`: a filter name may hold `=`
+    status
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_CONFIG_COUNT", off.len().to_string());
+    for (i, (key, value)) in off.iter().enumerate() {
+        status.env(format!("GIT_CONFIG_KEY_{i}"), key);
+        status.env(format!("GIT_CONFIG_VALUE_{i}"), value);
+    }
+    let mut untracked = vec!["ls-files", "--others", "--exclude-standard", "--"];
+    untracked.extend(under);
+    status
+        .output()
+        .is_ok_and(|o| o.status.success() && o.stdout.is_empty())
+        && run(root, &untracked).is_ok_and(|o| o.is_empty())
+}
+
+/// The overrides that switch off every filter program; `None` when the config cannot be read.
+fn filters_off(root: &Path) -> Option<Vec<(String, &'static str)>> {
+    let args = ["config", "-z", "--name-only", "--get-regexp", "^filter\\."];
+    let out = git(root, &args).output().ok()?;
+    // 1: no such key
+    if !matches!(out.status.code(), Some(0 | 1)) {
+        return None;
+    }
+    let keys = String::from_utf8(out.stdout).ok()?;
+    let off = keys.split('\0').filter_map(|key| {
+        let value = match key.rsplit_once('.')?.1 {
+            "clean" | "process" => "",
+            "required" => "false",
+            _ => return None,
+        };
+        Some((key.to_string(), value))
+    });
+    Some(off.collect())
+}
+
 /// Files git does not ignore, listed at `root`, sorted. Directories (submodules, nested
 /// repositories) and tracked files missing on disk are left out.
 pub fn list(root: &Path) -> Result<Vec<String>, ActionError> {
@@ -90,11 +148,36 @@ pub fn list(root: &Path) -> Result<Vec<String>, ActionError> {
         .split(|b| *b == 0)
         .filter(|p| !p.is_empty())
         .map(|p| String::from_utf8_lossy(p).into_owned())
-        .filter(|p| fs::symlink_metadata(root.join(p)).is_ok_and(|m| !m.is_dir()))
+        .filter(|p| on_disk(root, p))
         .collect();
     paths.sort();
     paths.dedup();
     Ok(paths)
+}
+
+/// Whether `list` keeps `path`: on disk and not a directory.
+fn on_disk(root: &Path, path: &str) -> bool {
+    fs::symlink_metadata(root.join(path)).is_ok_and(|m| !m.is_dir())
+}
+
+/// Refuses when a sparse checkout leaves out of the disk a tracked file that `needed` accepts.
+/// A tracked file missing for another reason was deleted: `list` leaves it out.
+pub fn refuse_left_out(root: &Path, needed: impl Fn(&str) -> bool) -> Result<(), ActionError> {
+    let out =
+        run(root, &["ls-files", "-z", "-t", "--cached"]).map_err(|e| repository_unreadable(&e))?;
+    let left: Vec<String> = out
+        .split(|b| *b == 0)
+        .filter_map(|e| e.strip_prefix(b"S "))
+        .map(|p| String::from_utf8_lossy(p).into_owned())
+        .filter(|p| needed(p) && !on_disk(root, p))
+        .collect();
+    let Some(first) = left.first() else {
+        return Ok(());
+    };
+    Err(repository_unreadable(&format!(
+        "the sparse checkout leaves out files the check reads ({first}, {} in all); run `git sparse-checkout disable`",
+        left.len()
+    )))
 }
 
 /// Reads `rel` under `root`; symbolic links are not followed (D-8).

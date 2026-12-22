@@ -1,30 +1,58 @@
-//! ST-88: phase documents and verdicts (RG-88-1, 88-10, 88-11), literal values through the real store.
+//! ST-197 T-10: documents of a story come from the store (RG-197-4, 9, 15, 22, 30).
 
-use std::path::Path;
+use anvil_agents::chantier::{Actor, Chantier, Entry};
+use anvil_agents::key::scoped;
+use anvil_core::ProjectRef;
 
-use super::super::chantier::tests::{Fx, fx, refused, txt};
+use super::super::chantier::tests::{Fx, fx, legacy_specs, refused, txt, val};
+use super::super::chantier::writes;
 use super::*;
+use crate::dispatch::prepare;
+use crate::modules::story_records::story_doc;
+use crate::store::block_on;
 
-const WAITING: &str =
-    r#"{"phases":{"1_story":{"status":"validated"},"2_specs":{"status":"to_validate"}}}"#;
+/// sha256 over `sheet\0sha256("v2")\0da\0sha256("devil")\0` (RG-197-9), no phase waiting.
+const V2_DEVIL: &str = "58d72540080a0b23098946ae8d3eeac22190b6b6e40e049a68c574e64004f23c";
+/// sha256 over `<V2_DEVIL>\0specs\02`: `specs` is the second hand-over.
+const WAITING_V2_DEVIL: &str = "92e20809fcf929c5986bf479f6c189152bedb44b8af5ed794c81855ca2b2ec6e";
+/// sha256 over `\0specs\02`: no document, `specs` is the second hand-over.
+const WAITING_NO_DOC: &str = "df59427310802aba7ee0d8ca5b47bfdb5041bb8d23493f3435707953cf15d307";
+/// sha256 over `<V2_DEVIL>\0specs\03`: the third hand-over.
+const AGAIN_V2_DEVIL: &str = "4c190558bcb3c5294897686cd4794c5d98f348bb7b65b6934bf77f1df746817e";
+/// 2023-11-14T22:13:20Z.
+const AT: u64 = 1_700_000_000_000;
 
-/// `<dir>/<sub>` as a repository holding story `ST-88` with `state`; returns the repo path.
-fn repo(f: &Fx, sub: &str, state: &str) -> String {
-    let root = f.dir.join(sub);
-    let story = root.join(".ctdd/stories/ST-88");
-    std::fs::create_dir_all(&story).unwrap();
-    std::fs::write(story.join("state.json"), state).unwrap();
-    root.to_str().unwrap().to_string()
+fn save(f: &Fx, project: &str, story: &str, rec: &Chantier) {
+    let ctx = f.ctx(None);
+    let extra = vec![("project", project.to_string())];
+    let w = writes(&scoped(project, story), rec, extra);
+    block_on(ctx.store.apply(&w)).unwrap().unwrap();
 }
 
-fn file(repo: &str, name: &str, text: &str) {
-    let dir = Path::new(repo).join(".ctdd/stories/ST-88");
-    std::fs::write(dir.join(name), text).unwrap();
+/// A work item with `done` phases validated and, when `waiting`, the next one handed over.
+fn record_at(done: usize, waiting: bool) -> Chantier {
+    let mut rec = Chantier::create(&legacy_specs(), "system", 1);
+    for i in 0..done + usize::from(waiting) {
+        let role = rec.phases[rec.current().unwrap()].roles[0].clone();
+        rec = rec.submit(&role, "s", 1).unwrap().next;
+        if i < done {
+            rec = rec.decide("validate", 1).unwrap().next;
+        }
+    }
+    rec
 }
 
-fn docs(f: &Fx, repo: &str) -> Value {
-    f.run(DOCUMENTS, &[("story", "ST-88")], &[("repo", &[repo])])
-        .unwrap()
+/// Work item `st-88` of project `p`: `story` validated, `specs` waiting for the pilot.
+fn waiting(f: &Fx) {
+    save(f, "p", "st-88", &record_at(1, true));
+}
+
+fn doc(f: &Fx, kind: &str, n: u32, text: &str) {
+    story_doc(&f.store, "p", "st-88", kind, n, text, AT);
+}
+
+fn docs(f: &Fx) -> Value {
+    f.run(DOCUMENTS, &[("story", "ST-88")], &[]).unwrap()
 }
 
 fn items(v: &Value, k: &str) -> Vec<Value> {
@@ -35,337 +63,226 @@ fn items(v: &Value, k: &str) -> Vec<Value> {
     }
 }
 
-fn give(
-    f: &Fx,
-    repo: &str,
-    d: &Value,
-    phase: &str,
-    verdict: &str,
-    note: &str,
-) -> Result<Value, ActionError> {
-    let kv = [
-        ("story", "ST-88"),
-        ("phase", phase),
-        ("verdict", verdict),
-        ("note", note),
-        ("digest", &txt(d, "digest")),
-        ("source", &txt(d, "source")),
-    ];
-    f.run(VERDICT, &kv, &[("repo", &[repo])])
+fn has(v: &Value, k: &str) -> bool {
+    let Value::Object(o) = v else { panic!() };
+    o.get(k).is_some()
 }
 
-fn pending(f: &Fx, repo: &str) -> Vec<(String, String)> {
-    let out = f.run(VERDICTS, &[], &[("repo", &[repo])]).unwrap();
-    let rows = items(&out, "verdicts");
-    rows.iter()
-        .map(|r| (txt(r, "phase"), txt(r, "state")))
-        .collect()
+fn flag(v: &Value, k: &str) -> bool {
+    let Value::Object(o) = v else { panic!() };
+    o.get(k) == Some(&Value::Bool(true))
 }
 
-fn pair(v: &[Value], k1: &str, k2: &str) -> Vec<(String, String)> {
-    v.iter().map(|r| (txt(r, k1), txt(r, k2))).collect()
-}
-
-#[test]
-fn only_listed_files_are_read_and_phases_come_from_state_json() {
-    let f = fx("pd-read");
-    let r = repo(&f, "r", WAITING);
-    file(&r, "02_specs.md", "# specs <b>x</b>");
-    file(&r, "notes.md", "secret");
-    let d = docs(&f, &r);
-    assert_eq!(txt(&d, "source"), r);
-    let names: Vec<String> = items(&d, "docs").iter().map(|x| txt(x, "name")).collect();
-    assert_eq!(names, ["02_specs.md"]);
-    assert_eq!(txt(&items(&d, "docs")[0], "text"), "# specs <b>x</b>");
-    assert_eq!(
-        pair(&items(&d, "phases"), "name", "state"),
-        [
-            ("story".into(), "validated".into()),
-            ("specs".into(), "to_validate".into())
-        ]
-    );
-}
-
-#[test]
-fn a_bad_story_name_is_refused_and_a_missing_story_is_not_found() {
-    let f = fx("pd-name");
-    let r = repo(&f, "r", WAITING);
-    for bad in ["../x", "st/88", ""] {
-        let e = f.run(DOCUMENTS, &[("story", bad)], &[("repo", &[&r])]);
-        assert_eq!(refused(e), "path_refused", "{bad}");
+fn number(v: &Value, k: &str) -> i64 {
+    let Value::Object(o) = v else { panic!() };
+    match o.get(k) {
+        Some(Value::Int(n)) => *n,
+        _ => panic!("no number {k}"),
     }
-    let d = f
-        .run(DOCUMENTS, &[("story", "ST-9")], &[("repo", &[&r])])
-        .unwrap();
-    assert_eq!(items(&d, "docs").len(), 0);
-    assert_eq!(txt(&d, "digest"), "");
 }
 
-#[cfg(unix)]
-#[test]
-fn symlinks_are_never_followed_directory_file_or_stories_dir() {
-    use std::os::unix::fs::symlink;
-    let f = fx("pd-link");
-    // the story directory is a symlink to a real one elsewhere
-    let real = repo(&f, "real", WAITING);
-    let linked = f.dir.join("linked");
-    std::fs::create_dir_all(linked.join(".ctdd/stories")).unwrap();
-    symlink(
-        Path::new(&real).join(".ctdd/stories/ST-88"),
-        linked.join(".ctdd/stories/ST-88"),
-    )
-    .unwrap();
-    let l = linked.to_str().unwrap();
-    assert_eq!(docs(&f, l), docs(&f, "/nonexistent"));
-    // `.ctdd/stories` itself a symlink
-    let via = f.dir.join("via");
-    std::fs::create_dir_all(via.join(".ctdd")).unwrap();
-    symlink(
-        Path::new(&real).join(".ctdd/stories"),
-        via.join(".ctdd/stories"),
-    )
-    .unwrap();
-    assert_eq!(txt(&docs(&f, via.to_str().unwrap()), "digest"), "");
-    // a listed file that is a symlink is skipped
-    std::fs::write(f.dir.join("outside.md"), "outside").unwrap();
-    let dir = Path::new(&real).join(".ctdd/stories/ST-88");
-    symlink(f.dir.join("outside.md"), dir.join("02_specs.md")).unwrap();
-    assert_eq!(items(&docs(&f, &real), "docs").len(), 0);
+fn pairs(v: &Value, list: &str, a: &str, b: &str) -> Vec<(String, String)> {
+    let rows = items(v, list);
+    rows.iter().map(|r| (txt(r, a), txt(r, b))).collect()
 }
 
+// CTDD: RG-197-4
+// CTDD: RG-197-9
+// CTDD: RG-197-15
 #[test]
-fn a_verdict_is_stored_and_listed_pending() {
-    let f = fx("pd-ok");
-    let r = repo(&f, "r", WAITING);
-    file(&r, "02_specs.md", "v1");
-    let d = docs(&f, &r);
-    give(&f, &r, &d, "specs", "changes", " fix the title ").unwrap();
-    let rows = items(
-        &f.run(VERDICTS, &[], &[("repo", &[&r])]).unwrap(),
-        "verdicts",
-    );
-    assert_eq!(rows.len(), 1);
-    let row = &rows[0];
-    let got = [
-        "story", "phase", "verdict", "note", "state", "source", "digest",
-    ]
-    .map(|k| txt(row, k));
+fn documents_are_the_latest_revision_of_each_kind_and_no_file_is_read() {
+    let mut f = fx("pd-read");
+    let repo = f.dir.join("repo");
+    let dir = repo.join(".ctdd/stories/ST-88");
+    std::fs::create_dir_all(&dir).unwrap();
+    let state = r#"{"phases":{"1_story":{"status":"to_validate"}}}"#;
+    std::fs::write(dir.join("state.json"), state).unwrap();
+    std::fs::write(dir.join("01_story.md"), "from the file").unwrap();
+    f.projects = vec![ProjectRef {
+        name: "p".into(),
+        repos: vec![repo.to_str().unwrap().into()],
+    }];
+    waiting(&f);
+    doc(&f, "sheet", 1, "v1");
+    doc(&f, "sheet", 2, "v2");
+    doc(&f, "da", 1, "devil");
+    let d = docs(&f);
+    assert!(flag(&d, "found"));
+    assert_eq!(txt(&d, "digest"), WAITING_V2_DEVIL);
+    let got: Vec<(String, String, i64, String)> = items(&d, "docs")
+        .iter()
+        .map(|x| (txt(x, "name"), txt(x, "text"), number(x, "n"), txt(x, "at")))
+        .collect();
+    let at = "2023-11-14T22:13:20Z".to_string();
     assert_eq!(
         got,
         [
-            "st-88".to_string(),
-            "specs".into(),
-            "changes".into(),
-            "fix the title".into(),
-            "pending".into(),
-            r.clone(),
-            txt(&d, "digest")
+            ("sheet".to_string(), "v2".to_string(), 2, at.clone()),
+            ("da".to_string(), "devil".to_string(), 1, at),
         ]
     );
+    let phases = pairs(&d, "phases", "name", "state");
+    let want = [
+        ("story", "validated"),
+        ("specs", "to_validate"),
+        ("plan", "closed"),
+        ("da", "closed"),
+        ("code", "closed"),
+        ("review", "closed"),
+    ]
+    .map(|(n, s)| (n.to_string(), s.to_string()));
+    assert_eq!(phases, want);
+    assert!(!has(&d, "source") && !has(&d, "disagree"));
 }
 
 #[test]
-fn refusals_leave_nothing_stored() {
-    let f = fx("pd-refuse");
-    let r = repo(&f, "r", WAITING);
-    let d = docs(&f, &r);
-    assert_eq!(
-        refused(give(&f, &r, &d, "story", "approve", "")),
-        "phase_not_waiting"
-    );
-    assert_eq!(
-        refused(give(&f, &r, &d, "nope", "approve", "")),
-        "phase_not_waiting"
-    );
-    assert_eq!(
-        refused(give(&f, &r, &d, "specs", "changes", "  ")),
-        "note_required"
-    );
-    assert_eq!(
-        refused(give(&f, &r, &d, "specs", "maybe", "")),
-        "input_invalid"
-    );
-    assert_eq!(
-        refused(give(&f, &r, &d, "specs", "changes", &"x".repeat(501))),
-        "input_invalid"
-    );
-    let stale = object([
-        ("digest", Value::Str("0".into())),
-        ("source", Value::Str(r.clone())),
-    ]);
-    assert_eq!(
-        refused(give(&f, &r, &stale, "specs", "approve", "")),
-        "gesture_changed"
-    );
-    let other = object([
-        ("digest", Value::Str(txt(&d, "digest"))),
-        ("source", Value::Str("/else".into())),
-    ]);
-    assert_eq!(
-        refused(give(&f, &r, &other, "specs", "approve", "")),
-        "gesture_changed"
-    );
-    let none = f.run(
-        VERDICT,
-        &[
-            ("story", "ST-9"),
-            ("phase", "specs"),
-            ("verdict", "approve"),
-            ("digest", "d"),
-            ("source", "s"),
-        ],
-        &[("repo", &[&r])],
-    );
-    assert_eq!(refused(none), "story_unknown");
-    assert_eq!(pending(&f, &r), []);
-}
-
-#[test]
-fn a_changed_document_makes_the_verdict_stale() {
-    let f = fx("pd-stale");
-    let r = repo(&f, "r", WAITING);
-    file(&r, "02_specs.md", "v1");
-    let d = docs(&f, &r);
-    give(&f, &r, &d, "specs", "approve", "").unwrap();
-    assert_eq!(
-        pending(&f, &r),
-        [("specs".to_string(), "pending".to_string())]
-    );
-    file(&r, "02_specs.md", "v2");
-    assert_eq!(
-        pending(&f, &r),
-        [("specs".to_string(), "stale".to_string())]
-    );
-    let old = give(&f, &r, &d, "specs", "approve", "");
-    assert_eq!(refused(old), "gesture_changed");
-}
-
-#[test]
-fn an_applied_verdict_is_not_replayed_when_the_phase_waits_again() {
-    let f = fx("pd-replay");
-    let r = repo(&f, "r", WAITING);
-    let d = docs(&f, &r);
-    give(&f, &r, &d, "specs", "approve", "").unwrap();
-    // the orchestrator applies it: the phase is validated
-    let done = r#"{"phases":{"1_story":{"status":"validated"},"2_specs":{"status":"validated"}}}"#;
-    file(&r, "state.json", done);
-    assert_eq!(pending(&f, &r), []);
-    // the phase is re-opened with another round: the old verdict is stale, never pending
-    let again = r#"{"phases":{"1_story":{"status":"validated"},"2_specs":{"status":"to_validate","note":"round 2"}}}"#;
-    file(&r, "state.json", again);
-    assert_eq!(
-        pending(&f, &r),
-        [("specs".to_string(), "stale".to_string())]
-    );
-}
-
-#[test]
-fn newest_copy_wins_and_disagreeing_copies_are_flagged_and_bound() {
-    let f = fx("pd-copies");
-    let main = repo(&f, "main", WAITING);
-    file(&main, "02_specs.md", "old");
-    let wt_root = format!("{main}/.claude/worktrees/st-88-w1");
-    let story = Path::new(&wt_root).join(".ctdd/stories/ST-88");
-    std::fs::create_dir_all(&story).unwrap();
-    std::fs::write(story.join("state.json"), WAITING).unwrap();
-    std::fs::write(story.join("02_specs.md"), "new").unwrap();
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
-    let st = std::fs::File::options()
-        .write(true)
-        .open(story.join("state.json"))
-        .unwrap();
-    st.set_modified(later).unwrap();
-    let d = docs(&f, &main);
-    assert_eq!(txt(&d, "source"), wt_root);
-    assert_eq!(txt(&items(&d, "docs")[0], "text"), "new");
-    let other: Vec<String> = match &items(&d, "disagree")[..] {
-        [Value::Str(s)] => vec![s.clone()],
-        x => panic!("{x:?}"),
+fn a_phase_is_validated_only_by_the_pilot_as_in_the_list_st233() {
+    let f = fx("pd-by");
+    let mut rec = record_at(3, false);
+    let of = |rec: &Chantier, i: usize| {
+        let name = &rec.phases[i].name;
+        let hit = |e: &Entry| e.kind == "validated" && e.phase == *name;
+        rec.history.iter().position(hit).unwrap()
     };
-    assert_eq!(other, std::slice::from_ref(&main));
-    // a verdict read on the checkout copy is refused while the newest copy is the worktree
-    let on_main = object([
-        ("digest", Value::Str(txt(&d, "digest"))),
-        ("source", Value::Str(main.clone())),
-    ]);
-    assert_eq!(
-        refused(give(&f, &main, &on_main, "specs", "approve", "")),
-        "gesture_changed"
-    );
-    give(&f, &main, &d, "specs", "approve", "").unwrap();
+    let (one, two) = (of(&rec, 1), of(&rec, 2));
+    rec.history[one].by = "s-1".into();
+    rec.history[one].actor = Actor::Session;
+    rec.history[two].kind = "noted".into(); // its entry is gone
+    save(&f, "p", "st-88", &rec);
+    let phases = items(&docs(&f), "phases");
+    let states: Vec<String> = phases.iter().map(|p| txt(p, "state")).collect();
+    assert_eq!(states[..3], ["validated", "done", "done"]);
 }
 
+// CTDD: RG-197-4
+// CTDD: RG-197-15
 #[test]
-fn st51_shape_one_approve_on_the_last_phase_flags_nothing() {
-    let f = fx("pd-st51");
-    let mut ph: Vec<String> = (1..=7)
-        .map(|i| format!(r#""{i}_p{i}":{{"status":"validated"}}"#))
-        .collect();
-    ph.push(r#""8_review":{"status":"to_validate"}"#.into());
-    let r = repo(&f, "r", &format!(r#"{{"phases":{{{}}}}}"#, ph.join(",")));
-    let d = docs(&f, &r);
-    give(&f, &r, &d, "review", "approve", "").unwrap();
-    let flagged = items(&docs(&f, &r), "phases")
-        .iter()
-        .filter(|p| matches!(p, Value::Object(o) if o.get("moved_without_verdict") == Some(&Value::Bool(true))))
-        .count();
-    assert_eq!(flagged, 0);
+fn found_means_a_work_item_exists_even_with_no_document() {
+    let mut f = fx("pd-found");
+    let repo = f.dir.join("repo");
+    let dir = repo.join(".ctdd/stories/ST-9");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("state.json"), r#"{"phases":{}}"#).unwrap();
+    f.projects = vec![ProjectRef {
+        name: "p".into(),
+        repos: vec![repo.to_str().unwrap().into()],
+    }];
+    waiting(&f);
+    let d = docs(&f);
+    assert!(flag(&d, "found"));
+    assert_eq!(txt(&d, "digest"), WAITING_NO_DOC);
+    assert_eq!(items(&d, "docs").len(), 0);
+    let none = f.run(DOCUMENTS, &[("story", "ST-9")], &[]).unwrap();
+    assert!(!flag(&none, "found"));
+    assert_eq!(txt(&none, "digest"), "");
+    assert_eq!(items(&none, "docs").len(), 0);
+    assert_eq!(items(&none, "phases").len(), 0);
 }
 
+// CTDD: RG-197-30
 #[test]
-fn another_agents_fresh_worktree_never_becomes_the_copy() {
-    let f = fx("pd-agent-wt");
-    let main = repo(&f, "main", WAITING);
-    let story = Path::new(&main).join(".claude/worktrees/agent-abc/.ctdd/stories/ST-88");
-    std::fs::create_dir_all(&story).unwrap();
-    std::fs::write(story.join("state.json"), WAITING).unwrap();
-    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
-    let st = std::fs::File::options()
-        .write(true)
-        .open(story.join("state.json"))
-        .unwrap();
-    st.set_modified(later).unwrap();
-    let d = docs(&f, &main);
-    assert_eq!(txt(&d, "source"), main);
-    assert!(items(&d, "disagree").is_empty());
+fn a_bad_story_name_and_a_repo_input_are_refused() {
+    let f = fx("pd-name");
+    for bad in ["../x", "st/88", ""] {
+        let e = f.run(DOCUMENTS, &[("story", bad)], &[]);
+        assert_eq!(refused(e), "path_refused", "{bad}");
+    }
+    // the catalogue check every surface runs before the module
+    let modules = crate::modules::all();
+    let repo: &[(&str, &[&str])] = &[("repo", &["/r"])];
+    let kv: &[(&str, &str)] = &[("story", "ST-88")];
+    let pilot = anvil_core::Principal::Pilot;
+    assert!(prepare(&modules, &pilot, DOCUMENTS, val(kv, &[])).is_ok());
+    let e = prepare(&modules, &pilot, DOCUMENTS, val(kv, repo)).unwrap_err();
+    let e = format!("{e:?}");
+    assert!(e.contains("UnknownKey") && e.contains("repo"), "{e}");
 }
 
+// CTDD: RG-197-9 (a digest is for one hand-over, never the next one)
 #[test]
-fn a_phase_validated_without_your_verdict_is_flagged_only_after_the_first_verdict() {
-    let f = fx("pd-moved");
-    let r = repo(&f, "r", WAITING);
-    let flags = |d: &Value| -> Vec<bool> {
-        items(d, "phases").iter().map(|p| matches!(p, Value::Object(o) if o.get("moved_without_verdict") == Some(&Value::Bool(true)))).collect()
+fn the_digest_changes_when_the_phase_waits_again_on_the_same_documents() {
+    let resumed = record_at(1, true).decide("resume", 2).unwrap().next;
+    let amended = record_at(1, true).amend(&legacy_specs()[1..], 2).unwrap();
+    // `amend` starts the rounds of the phase again
+    for (name, rec) in [("pd-again", resumed), ("pd-amend", amended.next)] {
+        let f = fx(name);
+        let again = rec.submit("specificateur", "s", 3).unwrap().next;
+        save(&f, "p", "st-88", &again);
+        doc(&f, "sheet", 1, "v2");
+        doc(&f, "da", 1, "devil");
+        assert_eq!(txt(&docs(&f), "digest"), AGAIN_V2_DEVIL, "{name}");
+    }
+}
+
+// CTDD: RG-197-9
+#[test]
+fn with_no_phase_waiting_the_digest_is_the_documents_only() {
+    let f = fx("pd-idle");
+    save(&f, "p", "st-88", &record_at(1, false));
+    doc(&f, "sheet", 1, "v2");
+    doc(&f, "da", 1, "devil");
+    assert_eq!(txt(&docs(&f), "digest"), V2_DEVIL);
+}
+
+fn projects_a_b(f: &mut Fx) {
+    f.projects = ["a", "b"]
+        .map(|name| ProjectRef {
+            name: name.into(),
+            repos: vec![format!("/{name}")],
+        })
+        .to_vec();
+    for (project, text) in [("a", "v2"), ("b", "other")] {
+        save(f, project, "st-88", &record_at(1, true));
+        story_doc(&f.store, project, "st-88", "sheet", 1, text, AT);
+    }
+    story_doc(&f.store, "a", "st-88", "da", 1, "devil", AT);
+}
+
+// CTDD: RG-197-4
+// CTDD: RG-197-9
+#[test]
+fn the_same_name_in_two_projects_never_mixes_documents() {
+    let mut f = fx("pd-two");
+    projects_a_b(&mut f);
+    let of = |p: &str| {
+        let kv = [("story", "ST-88"), ("project", p)];
+        let d = f.run(DOCUMENTS, &kv, &[]).unwrap();
+        (txt(&d, "digest"), pairs(&d, "docs", "name", "text"))
     };
-    assert_eq!(
-        flags(&docs(&f, &r)),
-        [false, false],
-        "no verdict yet: no flag"
-    );
-    let d = docs(&f, &r);
-    give(&f, &r, &d, "specs", "approve", "").unwrap();
-    let done = r#"{"phases":{"1_story":{"status":"validated"},"2_specs":{"status":"validated"},"3_plan":{"status":"validated"}}}"#;
-    file(&r, "state.json", done);
-    assert_eq!(
-        flags(&docs(&f, &r)),
-        [false, false, true],
-        "story predates verdicts, specs approved, plan moved by chat"
-    );
+    let (a, a_docs) = of("a");
+    let (b, b_docs) = of("b");
+    assert_eq!(a, WAITING_V2_DEVIL);
+    let pair = |k: &str, t: &str| (k.to_string(), t.to_string());
+    assert_eq!(a_docs, [pair("sheet", "v2"), pair("da", "devil")]);
+    assert_eq!(b_docs, [pair("sheet", "other")]);
+    assert_ne!(a, b);
+
+    let unnamed = f.run(DOCUMENTS, &[("story", "ST-88")], &[]);
+    assert_eq!(refused(unnamed), "name_ambiguous");
 }
 
 #[test]
-fn only_the_verdict_is_a_pilot_action() {
-    let all = descriptors();
-    let flags: Vec<(&str, bool, bool)> = all
-        .iter()
-        .map(|a| (a.name.as_str(), a.pilot_only, a.mutating))
+fn the_verdict_actions_are_gone_and_phases_carry_name_and_state_only() {
+    let modules = crate::modules::all();
+    let pilot = anvil_core::Principal::Pilot;
+    for gone in ["agents.story.verdict", "agents.story.verdicts"] {
+        let e = prepare(&modules, &pilot, gone, val(&[], &[])).unwrap_err();
+        assert!(
+            format!("{e:?}").starts_with("UnknownAction"),
+            "{gone}: {e:?}"
+        );
+    }
+    let flags: Vec<(String, bool, bool)> = descriptors()
+        .into_iter()
+        .map(|a| (a.name, a.pilot_only, a.mutating))
         .collect();
-    assert_eq!(
-        flags,
-        [
-            (DOCUMENTS, false, false),
-            (VERDICT, true, true),
-            (VERDICTS, false, false)
-        ]
-    );
+    assert_eq!(flags, [(DOCUMENTS.to_string(), false, false)]);
+    let f = fx("pd-shape");
+    waiting(&f);
+    let phases = items(&docs(&f), "phases");
+    assert_eq!(phases.len(), 6);
+    for p in phases {
+        let Value::Object(o) = p else { panic!() };
+        assert_eq!(o.keys().collect::<Vec<_>>(), ["name", "state"]);
+    }
 }

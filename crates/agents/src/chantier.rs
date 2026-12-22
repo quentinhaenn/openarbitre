@@ -16,6 +16,7 @@ use crate::refusal::{
 use crate::session::valid_name;
 use crate::transition::{Cell, Kind, at_of, cell};
 use crate::wake::NOTE_MAX;
+use crate::work::DocKind;
 use anvil_core::Anchor;
 
 pub const MAX_PHASES: usize = 12;
@@ -167,6 +168,10 @@ pub fn validate_cycle(specs: &[Spec]) -> Result<(), Refusal> {
                 &at("roles"),
                 format!("no role card for {r}"),
             ));
+        }
+        // ST-209 G1 (docs/contract/ST-209.md)
+        if !s.pilot && DocKind::parse(&s.name).is_some() {
+            return Err(invalid(at("pilot"), "a document phase needs the pilot"));
         }
     }
     Ok(())
@@ -340,14 +345,12 @@ impl Alert {
     }
 }
 
-/// The pilot's confirmation of `sheet` (RG-76-2): the cycle chosen, the commit whose sheet the
-/// pilot saw (stored as the phase's `base`).
+/// The pilot's confirmation of `sheet` (RG-76-2): the cycle chosen.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Confirm<'a> {
+pub struct Confirm {
     pub light: bool,
     /// Light chosen against a Full proposal: raises `cycle_lightened`.
     pub lightened: bool,
-    pub base: &'a str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -438,6 +441,17 @@ impl Chantier {
             .rev()
             .find(|e| e.kind == "submitted" && e.phase == phase);
         last.map(|e| e.by.as_str())
+    }
+
+    /// The approved commit of `phase` (ST-197 RG-197-26): the one of its latest hand-over, when
+    /// the cycle has the phase and it is validated. Empty when it was handed over with none.
+    pub fn handed_over(&self, phase: &str) -> Option<&str> {
+        let done = |p: &Phase| p.name == phase && p.state == State::Validated;
+        self.phases.iter().any(done).then(|| {
+            let submitted = |e: &&Entry| e.kind == "submitted" && e.phase == phase;
+            let last = self.history.iter().rev().find(submitted);
+            last.map_or("", |e| e.base.as_str())
+        })
     }
 
     /// The session that made the last `submitted` entry, whatever the phase (ST-197 RG-197-13).
@@ -663,9 +677,8 @@ impl Chantier {
         })
     }
 
-    /// Validates `sheet` on the pilot's choice: Light drops `da` and `skeleton`; the commit
-    /// whose sheet matched is stored on the `validated` entry; a Light against a Full proposal
-    /// raises `cycle_lightened`.
+    /// Validates `sheet` on the pilot's choice: Light drops `da` and `skeleton`; a Light against
+    /// a Full proposal raises `cycle_lightened`.
     fn confirm_at(&mut self, i: usize, c: &Confirm, now: u64) {
         if c.light {
             let after = self.phases.split_off(i + 1);
@@ -675,9 +688,6 @@ impl Chantier {
             self.phases.extend(kept);
         }
         self.validate_at(i, "pilot", now);
-        if let Some(e) = self.history.last_mut() {
-            e.base = c.base.into();
-        }
         if c.lightened {
             self.alert = Alert::CycleLightened;
         }
@@ -892,7 +902,7 @@ impl Chantier {
 pub enum PilotEvent<'a> {
     Validate {
         digest: &'a str,
-        confirm: Option<&'a Confirm<'a>>,
+        confirm: Option<&'a Confirm>,
     },
     /// `held` is read by the wiring from the session records (RG-216-23).
     Resume {
@@ -943,9 +953,7 @@ impl PilotEvent<'_> {
         let cites = |c: &[Cite]| Value::Array(c.iter().map(cite_json).collect()).to_string();
         match self {
             PilotEvent::Validate { digest, confirm } => {
-                let c = confirm.map_or(String::new(), |c| {
-                    format!("{}:{}:{}", c.light, c.lightened, c.base)
-                });
+                let c = confirm.map_or(String::new(), |c| format!("{}:{}", c.light, c.lightened));
                 format!("{digest}\n{c}")
             }
             PilotEvent::Resume { note, cites: c, .. } => format!("{note}\n{}", cites(c)),

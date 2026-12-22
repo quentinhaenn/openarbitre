@@ -101,7 +101,7 @@
       "started": "2026-12-08T16:45:40Z"
     },
     "T-10": {
-      "status": "done",
+      "status": "abandoned",
       "note": "abandoned: cut by the devil's advocate, dependencies moved to PR 4 (Gantt); closed 2026-12-22 (pilot)",
       "at": "2026-12-08T16:45:40Z",
       "pr": 3

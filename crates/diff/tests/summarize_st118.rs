@@ -317,3 +317,18 @@ fn head_without_rust_has_no_impact_key() {
     assert_eq!(s.impact, None);
     assert_eq!(s.decisions, Some(vec![]));
 }
+
+#[test]
+fn st225_a_summary_says_whether_the_base_rules_were_applied() {
+    let refused = pr(
+        "base-refused",
+        &[(INV_FILE, "format = 2\n")],
+        &[(INV_FILE, INV)],
+    );
+    assert_eq!(
+        (refused.base_refused, refused.verdict()),
+        (Some(true), "pass")
+    );
+    let applied = pr("base-applied", &[(INV_FILE, INV)], &[("a.txt", "x\n")]);
+    assert_eq!(applied.base_refused, Some(false));
+}

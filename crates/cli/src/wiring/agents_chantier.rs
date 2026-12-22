@@ -15,12 +15,15 @@ use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
-use anvil_agents::precheck::{Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet};
+use anvil_agents::precheck::{
+    Changed, CodeInput, Finding, Outcome, cycle_docs_in_repo, precheck_code, precheck_sheet,
+    tasks_not_done,
+};
 use anvil_agents::reconcile::{
     Class, Held, HeldRec, Prereq, StoredRefusal, class_of, decision_check, resume_sessions,
 };
 use anvil_agents::refusal::{
-    CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS,
+    CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, DOC_CHANGED, INPUT_INVALID, LAUNCH_EXISTS,
     PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, PHASE_WAITING,
     PRECHECK_FAILED, REV_STALE, REVIEW_SET, Refusal, SESSION_FENCED, SESSION_LOST,
 };
@@ -31,14 +34,17 @@ use anvil_agents::view::{
     Facts as ViewFacts, Life, LimitFact, PrState, PrereqFact, RecordFact, RefusalFact, View, view,
 };
 use anvil_agents::wake::{PushKind, push_text};
+use anvil_agents::work::{DocKind, TaskStatus};
 use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
 use anvil_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
 use anvil_diff::bounds::{
     Bound, Change as Diffed, ChangeKind, Locked, LockedBytes, verify_task_bounds,
 };
-use anvil_diff::{checkout, zones};
+use anvil_diff::facts::FileProblem;
+use anvil_diff::{Snapshot, checkout, zones};
 use sha2::{Digest, Sha256};
 
+use super::docs::{Revision, docs_digest, latest, revisions};
 use super::orchestrator::of_project;
 use super::reconcile::warning_message;
 use super::session::{Rec, caller, hex, is_commit, lock, observed_since, read_at, recs, recs_now};
@@ -188,16 +194,16 @@ fn show_out() -> Vec<Property> {
         prop("freed", "Bytes returned at the end.", true, int()),
         prop(
             "proposal",
-            "The machine's cycle proposal for the sheet at `sheet_commit` (size L until the pilot gives one).",
+            "The machine's cycle proposal for the latest `sheet` revision (size L until the pilot gives one).",
             false,
             rows(proposal),
         ),
         word(
             "sheet_digest",
-            "SHA-256 of 01_story.md at the head of the session that submitted `sheet`, else empty.",
+            "SHA-256 of the commit submitted with `sheet` and of the latest `sheet` revision, else empty.",
             false,
         ),
-        word("sheet_commit", "That head, else empty.", false),
+        word("sheet_commit", "That commit, else empty.", false),
         prop(
             "warnings",
             "Warnings of the last submit.",
@@ -243,7 +249,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let phases = || {
         lines(
             "phase",
-            "NAME=ROLE[,ROLE...] (add :auto when the pilot need not validate), in order.",
+            "NAME=ROLE[,ROLE...] (add :auto when the pilot need not validate; a document phase always needs the pilot), in order.",
         )
     };
     let listed = vec![
@@ -503,7 +509,7 @@ fn to_error(r: Refusal) -> ActionError {
     r.to_action_error()
 }
 
-fn unknown_chantier() -> ActionError {
+pub(super) fn unknown_chantier() -> ActionError {
     to_error(Refusal::new(
         CHANTIER_UNKNOWN,
         "chantier",
@@ -608,7 +614,7 @@ pub(super) async fn load<S: Store>(
 }
 
 /// The work item stored under `name` as `st` holds it; `None` when it is no work item.
-pub(super) fn stored_from(name: &str, st: &RecordState) -> Result<Option<Stored>, ActionError> {
+fn stored_from(name: &str, st: &RecordState) -> Result<Option<Stored>, ActionError> {
     let bad = || {
         let why = format!("chantier {name}: a stored field does not decode");
         ActionError::tool_error("chantier_record_invalid", why)
@@ -772,6 +778,8 @@ struct SheetView {
     digest: String,
     commit: String,
     proposal: Option<(bool, Vec<&'static str>)>,
+    /// `docs_digest` of the revisions this view was built from.
+    docs: String,
 }
 
 fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
@@ -837,7 +845,7 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
             ("question", text(&st.question)),
             ("rev", Value::Int(st.rec.rev() as i64)),
             ("attempt", Value::Int(i64::from(st.rec.attempt()))),
-            ("digest", text(&digest_for(&st.rec, sheet))),
+            ("digest", text(&digest_of(&st.rec, &sheet.docs))),
             ("phases", Value::List(phases.collect())),
             ("history", Value::List(history.collect())),
         ]
@@ -1150,11 +1158,6 @@ fn verb_row_schema() -> Schema {
     ])
 }
 
-/// RG-217-24: the digest `show` serves, one helper for `show` and `list`.
-fn digest_for(c: &Chantier, sheet: &SheetView) -> String {
-    digest_of(c, &docs_of(c, sheet))
-}
-
 pub(super) fn held_recs(records: &[&Rec]) -> Vec<HeldRec> {
     let held = |r: &&Rec| HeldRec {
         id: r.id.clone(),
@@ -1192,28 +1195,22 @@ fn digest_of(c: &Chantier, docs: &str) -> String {
     }
 }
 
-/// The sheet digest of a `sheet` submission (the copy's `01_story.md` at `head`), else empty (RG-208-8).
-fn sheet_docs(by: &Rec, name: &str, phase: &str, head: &str) -> String {
-    let story = story_of(name).filter(|_| phase == "sheet" && !head.is_empty());
-    let Some((story, _)) = story.filter(|_| !by.copy.is_empty()) else {
-        return String::new();
-    };
-    let path = format!(".ctdd/stories/{story}/01_story.md");
-    match checkout::blob_at(Path::new(&by.copy), head, &path) {
-        Ok(Some(text)) => hex(&Sha256::digest(format!("{head}\n{text}"))),
-        _ => String::new(),
+/// The latest revision of each kind of the documents of `name`; none for a work item that is no story.
+async fn latest_docs<S: Store>(
+    ctx: &Context<'_, S>,
+    project: &str,
+    name: &str,
+) -> Result<Vec<Revision>, ActionError> {
+    if story_of(name).is_none() {
+        return Ok(Vec::new());
     }
+    Ok(latest(&revisions(&ctx.store, project, name).await?))
 }
 
-/// The sheet digest when the current phase is `sheet` and the copy head is the submitted one.
-fn docs_of(c: &Chantier, sheet: &SheetView) -> String {
-    let at = last_submitted(c).filter(|e| e.phase == "sheet");
-    let same = at.is_some_and(|e| !sheet.commit.is_empty() && e.base == sheet.commit);
-    if same {
-        sheet.digest.clone()
-    } else {
-        String::new()
-    }
+/// The text of the `sheet` document of `latest`.
+fn sheet_of(latest: &[Revision]) -> Option<&str> {
+    let sheet = latest.iter().find(|r| r.doc.kind == DocKind::Sheet);
+    sheet.map(|r| r.text.as_str())
 }
 
 /// A work item with no record: not enforced (RG-ST39-1.1, assumption).
@@ -1309,6 +1306,8 @@ pub(super) struct Gate {
     pub(super) attempt: u32,
     /// The router's inputs for this launch (ST-138 RG-138-4).
     pub(super) route: Route,
+    /// The latest `sheet` document.
+    pub(super) sheet: Option<String>,
     /// The work item's record key, project and record, for `raise_cap` (RG-138-5).
     pub(super) key: String,
     pub(super) project: String,
@@ -1410,6 +1409,16 @@ pub(super) async fn raise_cap<S: Store>(
         .map(drop)
 }
 
+/// What step 1 of a submit found (ST-197 RG-197-23, RG-197-26).
+struct CheckedSubmit {
+    head: String,
+    warnings: Vec<String>,
+    /// The lock a skeleton submit sealed.
+    lock: Option<anvil_ctdd::lock::Lock>,
+    /// The strongest zone of a sheet submit.
+    zone: Option<&'static str>,
+}
+
 /// What the router and the code pack read at the validated bases of `rec`: the sheet's text and the story's lock.
 pub(super) struct Reads {
     pub num: String,
@@ -1419,28 +1428,28 @@ pub(super) struct Reads {
     pub lock: Option<anvil_ctdd::lock::Lock>,
 }
 
-/// `None` when `name` is no story or its sheet is not validated; every read that fails leaves its field empty.
-pub(super) fn reads_of(root: &Path, name: &str, rec: &Chantier) -> Option<Reads> {
-    let (story, num) = story_of(name)?;
-    let validated = |p: &str| {
-        rec.history
-            .iter()
-            .rev()
-            .find(|e| e.phase == p && e.kind == "validated" && !e.base.is_empty())
-            .map(|e| e.base.clone())
+/// `None` when `name` is no story or its sheet is not validated; `sheet` is the latest `sheet` document; every git read that fails leaves its field empty.
+pub(super) fn reads_of(
+    root: &Path,
+    name: &str,
+    rec: &Chantier,
+    sheet: Option<&str>,
+) -> Option<Reads> {
+    let (_, num) = story_of(name)?;
+    let validated = |p| {
+        let base = rec.handed_over(p).filter(|b| !b.is_empty());
+        base.map(String::from)
     };
     let sheet_base = validated("sheet")?;
-    let at = |sha: &str, file: &str| {
-        let path = format!(".ctdd/stories/{story}/{file}");
-        checkout::blob_at(root, sha, &path).ok().flatten()
-    };
     let skeleton_base = validated("skeleton");
+    // Recomputed at the skeleton base (ST-197 RG-197-26); a failed read or an empty seal is no lock.
     let lock = skeleton_base
         .as_deref()
-        .and_then(|b| at(b, "state.json"))
-        .and_then(|s| lock_from_json(&s));
+        .zip(sheet)
+        .and_then(|(b, t)| seal_at(root, b, &cited_of(t, &num)).ok())
+        .filter(|l| !l.tests.is_empty() || !l.files.is_empty());
     Some(Reads {
-        text: at(&sheet_base, "01_story.md"),
+        text: sheet.map(String::from),
         num,
         sheet_base,
         skeleton_base,
@@ -1454,6 +1463,7 @@ fn route_in(
     root: &Path,
     name: &str,
     rec: &Chantier,
+    sheet: Option<&str>,
     role: &str,
     phase: &str,
     failed_passes: u32,
@@ -1462,7 +1472,7 @@ fn route_in(
         failed_passes,
         ..Route::default()
     };
-    let Some(r) = reads_of(root, name, rec) else {
+    let Some(r) = reads_of(root, name, rec, sheet) else {
         return route;
     };
     if let Some(t) = &r.text {
@@ -1489,7 +1499,7 @@ fn route_in(
 /// Distinct crates among the untouched callers of the symbols of `files` in the tree of `base`.
 fn fan_in_at(root: &Path, base: &str, files: &[String]) -> Option<u32> {
     let tree = checkout::read_tree(root, base).ok()?;
-    let none = anvil_diff::Snapshot::from_files(&[]);
+    let none = Snapshot::from_files(&[]);
     let r = anvil_diff::radius::radius(&tree, &none, files, &anvil_codegraph::extract_rust)?;
     let dirs: Vec<String> = tree
         .paths
@@ -1619,6 +1629,26 @@ pub(super) fn session_fence(st: &Stored, by: &Rec) -> Result<(), ActionError> {
     anvil_agents::chantier::fenced(&st.rec, by.attempt, by.released).map_err(to_error)
 }
 
+/// RG-197-19: the caller's session record re-read under `lock(&data)`, then `session_fence`.
+pub(super) async fn fence_under_lock<S: Store>(
+    ctx: &Context<'_, S>,
+    st: &Stored,
+    by: &Rec,
+) -> Result<Rec, ActionError> {
+    // M-3: the session's authority is re-read under the lock (a release or fence in the gap).
+    let by = recs(&ctx.store)
+        .await?
+        .into_iter()
+        .find(|r| r.id == by.id)
+        .unwrap_or_else(|| {
+            let mut gone = by.clone();
+            gone.released = true;
+            gone
+        });
+    session_fence(st, &by)?;
+    Ok(by)
+}
+
 fn parse_size(v: &str) -> Result<Size, ActionError> {
     match v {
         "" | "L" => Ok(Size::L),
@@ -1633,6 +1663,46 @@ pub(super) fn story_of(name: &str) -> Option<(String, String)> {
     let n = name.strip_prefix("st-")?;
     (!n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
         .then(|| (name.to_uppercase(), n.into()))
+}
+
+/// The strictest zone (`full`, `std`, `gen`) `zones` gives `files`; `""` when it covers none (ST-197 RG-197-23).
+fn strongest_zone(files: &[String], zones: &zones::Zones) -> &'static str {
+    if files
+        .iter()
+        .all(|f| zones::covered_zone(f, zones).is_none())
+    {
+        return "";
+    }
+    let has = |z| files.iter().any(|f| zones::zone_of(f, zones) == z);
+    if has(zones::Zone::Full) {
+        "full"
+    } else if has(zones::Zone::Std) {
+        "std"
+    } else {
+        "gen"
+    }
+}
+
+/// The `lock` field of a `story_lock` record: `{tests, files}` (ST-197 RG-197-1).
+fn lock_json(lock: &anvil_ctdd::lock::Lock) -> String {
+    let tests: Vec<_> = lock
+        .tests
+        .iter()
+        .map(|s| serde_json::json!({"symbol": s.symbol, "body_hash": s.body_hash}))
+        .collect();
+    serde_json::json!({"tests": tests, "files": lock.files}).to_string()
+}
+
+/// The rule ids the tasks of the sheet `text` cite, sorted, once each.
+fn cited_of(text: &str, num: &str) -> Vec<String> {
+    let mut cited: Vec<String> = parse_sheet(text, num)
+        .tasks
+        .iter()
+        .flat_map(|t| t.rules.clone().unwrap_or_default())
+        .collect();
+    cited.sort();
+    cited.dedup();
+    cited
 }
 
 /// `Zone` of the cycle rules from the diff crate's.
@@ -1707,62 +1777,37 @@ fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
     Facts { size, files }
 }
 
-/// `skeleton_lock` of a story's `state.json` text; `None` when absent or malformed (ST-163).
-fn lock_from_json(state_json: &str) -> Option<anvil_ctdd::lock::Lock> {
-    let v: serde_json::Value = serde_json::from_str(state_json).ok()?;
-    let l = v.get("skeleton_lock")?;
-    let text = |x: &serde_json::Value, k: &str| Some(x.get(k)?.as_str()?.to_string());
-    let tests = l
-        .get("tests")?
-        .as_array()?
-        .iter()
-        .map(|s| {
-            Some(Sealed {
-                symbol: text(s, "symbol")?,
-                body_hash: text(s, "body_hash")?,
-            })
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let files = l
-        .get("files")?
-        .as_array()?
-        .iter()
-        .map(|f| {
-            Some((
-                f.get(0)?.as_str()?.to_string(),
-                f.get(1)?.as_str()?.to_string(),
-            ))
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(anvil_ctdd::lock::Lock { tests, files })
+fn precheck_failed(why: String) -> ActionError {
+    to_error(Refusal::new(PRECHECK_FAILED, "phase", why))
 }
 
-/// Writes `skeleton_lock` into the copy's `state.json` of `story`, keeping its other keys; same lock, same bytes.
-fn store_lock(copy: &Path, story: &str, lock: &anvil_ctdd::lock::Lock) -> Result<(), String> {
-    let path = copy.join(format!(".ctdd/stories/{story}/state.json"));
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut v: serde_json::Value =
-        serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    let tests: Vec<_> = lock
-        .tests
-        .iter()
-        .map(|s| serde_json::json!({"symbol": s.symbol, "body_hash": s.body_hash}))
-        .collect();
-    let obj = v.as_object_mut().ok_or("state.json is not an object")?;
-    obj.insert(
-        "skeleton_lock".into(),
-        serde_json::json!({"tests": tests, "files": lock.files}),
-    );
-    let out = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
-    std::fs::write(&path, out + "\n").map_err(|e| format!("{}: {e}", path.display()))
+fn show(f: &Finding) -> String {
+    format!("{} {}:{}", f.rule, f.file, f.line)
 }
 
-/// Every test of the Rust files `paths` of the tree `head`: `(tags, sealed)`.
-fn tests_at(copy: &Path, head: &str, paths: &[String]) -> Vec<(Vec<String>, Sealed)> {
+/// Id and status of the tasks of the work item `name`.
+async fn task_states<S: Store>(
+    ctx: &Context<'_, S>,
+    project: &str,
+    name: &str,
+) -> Result<Vec<(String, TaskStatus)>, ActionError> {
+    let tasks = super::work::tasks_of(&ctx.store, project, name).await?;
+    Ok(tasks.into_iter().map(|t| (t.id, t.status)).collect())
+}
+
+/// Every test of the `wanted` Rust files of `tree`: `(tags, sealed)`; `Err` on a failed read.
+fn tests_at(
+    tree: &Snapshot,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<Vec<(Vec<String>, Sealed)>, String> {
     let mut out = Vec::new();
-    for p in paths.iter().filter(|p| p.ends_with(".rs")) {
-        let Ok(Some(text)) = checkout::blob_at(copy, head, p) else {
-            continue;
+    let rust = tree.paths.iter().filter(|p| p.ends_with(".rs"));
+    for p in rust.filter(|p| wanted(p)) {
+        let text = match tree.read(p) {
+            Ok(t) => t,
+            // no Rust test in these
+            Err(FileProblem::NotUtf8 | FileProblem::Symlink) => continue,
+            Err(_) => return Err(format!("{p}: cannot be read")),
         };
         for s in anvil_codegraph::extract_rust(&text).symbols {
             if s.is_test {
@@ -1774,7 +1819,7 @@ fn tests_at(copy: &Path, head: &str, paths: &[String]) -> Vec<(Vec<String>, Seal
             }
         }
     }
-    out
+    Ok(out)
 }
 
 /// Skeleton submit: seals the tests the `cited` rules tag at `head`, runs them with `run`, refuses a test that did not fail.
@@ -1784,28 +1829,41 @@ fn seal_skeleton(
     cited: &[String],
     run: &dyn Fn(&Path, &[Sealed]) -> Vec<RunResult>,
 ) -> Result<anvil_ctdd::lock::Lock, Vec<Violation>> {
-    let paths = checkout::tree_files(copy, head).unwrap_or_default();
-    let tagged: Vec<(String, Sealed)> = tests_at(copy, head, &paths)
+    let lock = seal_at(copy, head, cited).map_err(|why| {
+        vec![Violation {
+            subject: why,
+            kind: Kind::NotRun,
+            detail: String::new(),
+        }]
+    })?;
+    let bad = anvil_ctdd::lock::check_red(&lock, &run(copy, &lock.tests));
+    if bad.is_empty() { Ok(lock) } else { Err(bad) }
+}
+
+/// The lock of the `cited` rules over the tree `head`: nothing is run (ST-197 RG-197-26).
+/// `Err` when the tree or a listed blob cannot be read: an unread base never gives an empty lock.
+fn seal_at(copy: &Path, head: &str, cited: &[String]) -> Result<anvil_ctdd::lock::Lock, String> {
+    let tree = checkout::read_tree(copy, head)?;
+    let read = |p: &str| tree.read(p).map_err(|_| format!("{p}: cannot be read"));
+    let tagged: Vec<(String, Sealed)> = tests_at(&tree, |_| true)?
         .into_iter()
         .flat_map(|(tags, s)| tags.into_iter().map(move |t| (t, s.clone())))
         .collect();
     let mut domains = Vec::new();
-    for spec_path in paths.iter().filter(|p| {
+    for spec_path in tree.paths.iter().filter(|p| {
         p.strip_prefix("laws/")
             .is_some_and(|r| r.ends_with(".spec") && !r.contains('/'))
     }) {
-        let Ok(Some(text)) = checkout::blob_at(copy, head, spec_path) else {
-            continue;
-        };
-        let Ok(spec) = anvil_ctdd::spec::parse(&text) else {
-            continue;
-        };
+        let text = read(spec_path)?;
+        let spec =
+            anvil_ctdd::spec::parse(&text).map_err(|_| format!("{spec_path}: does not parse"))?;
         let law_path = spec_path.replace(".spec", ".law");
         let mut files = vec![(
             spec_path.clone(),
             anvil_codegraph::rust::items::sha256_hex(text.as_bytes()),
         )];
-        if let Ok(Some(law)) = checkout::blob_at(copy, head, &law_path) {
+        if tree.paths.contains(&law_path) {
+            let law = read(&law_path)?;
             files.push((
                 law_path,
                 anvil_codegraph::rust::items::sha256_hex(law.as_bytes()),
@@ -1816,9 +1874,7 @@ fn seal_skeleton(
             files,
         });
     }
-    let lock = anvil_ctdd::lock::seal(cited, &tagged, &domains);
-    let bad = anvil_ctdd::lock::check_red(&lock, &run(copy, &lock.tests));
-    if bad.is_empty() { Ok(lock) } else { Err(bad) }
+    Ok(anvil_ctdd::lock::seal(cited, &tagged, &domains))
 }
 
 /// Code submit: sealed tests, locked files (`Locked::Bytes`) and files outside `allowed` (plus the story folder and `Cargo.lock`), `base` to `head`; sorted.
@@ -1828,9 +1884,10 @@ fn code_violations(
     lock: &anvil_ctdd::lock::Lock,
     (base, head): (&str, &str),
     allowed: &[String],
-) -> Vec<Violation> {
+) -> Result<Vec<Violation>, String> {
     let mut out = Vec::new();
-    let changed = anvil_diff::repo::changed_between(copy, base, head).unwrap_or_default();
+    let changed = anvil_diff::repo::changed_between(copy, base, head)
+        .map_err(|_| "the files changed since the launch base cannot be read".to_string())?;
     let blob = |rev: &str, p: &str| checkout::blob_at(copy, rev, p).ok().flatten();
     let diff: Vec<Diffed> = changed
         .iter()
@@ -1885,13 +1942,16 @@ fn code_violations(
         .collect();
     files.sort();
     files.dedup();
-    let now: Vec<Sealed> = tests_at(copy, head, &files)
+    // A failed read gives no test: every sealed one is then reported.
+    let now: Vec<Sealed> = checkout::read_tree(copy, head)
+        .and_then(|t| tests_at(&t, |p| files.iter().any(|f| f == p)))
+        .unwrap_or_default()
         .into_iter()
         .map(|(_, s)| s)
         .collect();
     out.extend(anvil_ctdd::lock::verify(lock, &now));
     out.sort();
-    out
+    Ok(out)
 }
 
 /// Runs each sealed test alone with `cargo test`; a test that did not run has no result.
@@ -1949,107 +2009,87 @@ fn violation_findings(v: Vec<Violation>) -> Vec<Finding> {
         .collect()
 }
 
-// ponytail: one process per submit of `code`; move to `anvil_diff` if another caller needs it.
-/// The files changed from `base` to `head` in `copy` with their added lines `(line, text)`.
+// ponytail: two processes per submit of `sheet` or `code`; move to `anvil_diff` if another caller needs it.
+/// Every file changed from `base` to `head` in `copy` (deleted, empty and binary ones too) with its added lines `(line, text)`.
 fn added_lines(copy: &Path, base: &str, head: &str) -> Result<Vec<Changed>, String> {
     if !is_commit(base) || !is_commit(head) {
         return Err("the launch base or the head is not a commit id".into());
     }
-    let out = std::process::Command::new("git")
-        .arg("-C")
-        .arg(copy)
-        .args([
-            "-c",
-            "core.quotepath=off",
-            "diff",
-            "--unified=0",
-            "--no-renames",
-        ])
-        .args(["--no-color", "--no-ext-diff", base, head, "--"])
-        .output()
-        .map_err(|e| format!("cannot run git ({e})"))?;
-    if !out.status.success() {
-        return Err("the diff since the launch base cannot be read".into());
-    }
-    let mut files: Vec<Changed> = Vec::new();
+    let diff = |how: &[&str]| {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(copy)
+            .args(["diff", "--no-renames", "--no-color", "--no-ext-diff"])
+            .args(["--text", "--no-textconv", "--submodule=short"])
+            .args(how)
+            .args([base, head, "--"])
+            .output()
+            .map_err(|e| format!("cannot run git ({e})"))?;
+        if !out.status.success() {
+            return Err("the diff since the launch base cannot be read".to_string());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let mut files: Vec<Changed> = diff(&["--name-only", "-z"])?
+        .split_terminator('\0')
+        .map(|p| Changed {
+            path: p.into(),
+            added: Vec::new(),
+        })
+        .collect();
+    // The patch lists the same files in the same order; a type change repeats its header.
+    let mut seen = 0usize;
+    let mut header = String::new();
     let mut line = 0usize;
     let mut in_hunk = false;
-    for l in String::from_utf8_lossy(&out.stdout).lines() {
+    for l in diff(&["--unified=0"])?.lines() {
         if l.starts_with("diff --git ") {
+            seen += usize::from(l != header);
+            header = l.into();
             in_hunk = false;
-        } else if !in_hunk && let Some(path) = l.strip_prefix("+++ ") {
-            if path != "/dev/null" {
-                let path = path.strip_prefix("b/").unwrap_or(path);
-                files.push(Changed {
-                    path: path.into(),
-                    added: Vec::new(),
-                });
-            }
-        } else if !in_hunk && l.starts_with("--- ") {
-            continue;
         } else if let Some(h) = l.strip_prefix("@@ ") {
             in_hunk = true;
             let plus = h.split(' ').find(|p| p.starts_with('+')).unwrap_or("+0");
             let start = plus[1..].split(',').next().unwrap_or("0");
             line = start.parse().unwrap_or(0);
-        } else if let Some(text) = l.strip_prefix('+')
-            && let Some(f) = files.last_mut()
+        } else if in_hunk
+            && let Some(text) = l.strip_prefix('+')
+            && let Some(f) = files.get_mut(seen - 1)
         {
             f.added.push((line, text.into()));
             line += 1;
         }
     }
+    if seen != files.len() {
+        return Err("the diff since the launch base cannot be read".into());
+    }
     Ok(files)
 }
 
+/// The latest `sheet` document, the commit submitted with `sheet` and the proposal. Empty (but
+/// `docs`) when there is no such commit or document.
+fn sheet_view(name: &str, st: &Stored, docs: &[Revision], size: Size) -> SheetView {
+    let none = SheetView {
+        docs: docs_digest(docs),
+        ..SheetView::default()
+    };
+    let submitted = |e: &&Entry| e.kind == "submitted" && e.phase == "sheet";
+    let last = st.rec.history.iter().rev().find(submitted);
+    let commit = last.map(|e| e.base.clone()).filter(|b| !b.is_empty());
+    let (Some(commit), Some((_, num)), Some(text)) = (commit, story_of(name), sheet_of(docs))
+    else {
+        return none;
+    };
+    let p = propose(&facts_of(Path::new(&st.repo), &num, text, size));
+    SheetView {
+        digest: hex(&Sha256::digest(format!("{commit}\n{text}"))),
+        commit,
+        proposal: Some((p.light, p.reasons)),
+        ..none
+    }
+}
+
 impl<R: anvil_core::Repo> Agents<R> {
-    /// The sheet of the session that submitted `sheet`, as committed in its copy, and the
-    /// proposal for it. Empty when there is no such session, copy or sheet.
-    async fn sheet_view<S: Store>(
-        &self,
-        ctx: &Context<'_, S>,
-        name: &str,
-        st: &Stored,
-        size: Size,
-    ) -> Result<SheetView, ActionError> {
-        let all = recs(&ctx.store).await?;
-        Ok(self.sheet_in(&all, ctx.projects, name, st, size).await)
-    }
-
-    /// `sheet_view` over the session records already read.
-    async fn sheet_in(
-        &self,
-        all: &[Rec],
-        projects: &[anvil_core::ProjectRef],
-        name: &str,
-        st: &Stored,
-        size: Size,
-    ) -> SheetView {
-        let none = SheetView::default();
-        let (Some(who), Some((story, num))) = (st.rec.submitter("sheet"), story_of(name)) else {
-            return none;
-        };
-        let reg = scope::Registry(projects);
-        let Some(r) = all.iter().find(|r| {
-            r.id == who && scope::works_for(&reg, r, &st.key, &st.repo) && !r.copy.is_empty()
-        }) else {
-            return none;
-        };
-        let Ok(commit) = self.repo.head(&r.copy).await else {
-            return none;
-        };
-        let path = format!(".ctdd/stories/{story}/01_story.md");
-        let Ok(Some(text)) = checkout::blob_at(Path::new(&r.copy), &commit, &path) else {
-            return none;
-        };
-        let p = propose(&facts_of(Path::new(&st.repo), &num, &text, size));
-        SheetView {
-            digest: hex(&Sha256::digest(format!("{commit}\n{text}"))),
-            commit,
-            proposal: Some((p.light, p.reasons)),
-        }
-    }
-
     /// A `rev_stale` refusal carries the `state` `show` gives (sheet view included, RG-208-7); a read error never replaces it.
     pub(super) async fn restate<S: Store>(
         &self,
@@ -2114,9 +2154,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         st: &Stored,
     ) -> Result<Output, ActionError> {
         let seen = self.seen(ctx).await?;
-        let sheet = self
-            .sheet_in(&seen.all, ctx.projects, name, st, Size::L)
-            .await;
+        let docs = latest_docs(ctx, &st.project, name).await?;
+        let sheet = sheet_view(name, st, &docs, Size::L);
         let reg = scope::Registry(ctx.projects);
         let pr = self.pr_for(ctx, st, true).await;
         let mut out = show_of(name, st, &sheet);
@@ -2135,7 +2174,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             o.extend(served.map(|v| ("launch_refused".to_string(), v)));
         }
         let g = gather(st, &seen, &reg);
-        let digest = digest_for(&st.rec, &sheet);
+        let digest = digest_of(&st.rec, &sheet.docs);
         let facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
         Ok(with_view(out, &view(&facts)))
     }
@@ -2162,17 +2201,12 @@ impl<R: anvil_core::Repo> Agents<R> {
             match &stored {
                 Some(st) => {
                     let c = &st.rec;
-                    // ponytail: the sheet view only for an old `sheet` entry with no stored digest
-                    let old = last_submitted(c)
-                        .is_some_and(|e| e.phase == "sheet" && e.digest.is_empty());
-                    let sheet = match old && c.live().is_ok() {
-                        true => {
-                            self.sheet_in(&seen.all, ctx.projects, &row.name, st, Size::L)
-                                .await
-                        }
-                        false => SheetView::default(),
+                    // ponytail: documents read only for an old entry with no stored digest
+                    let docs = match last_submitted(c).filter(|e| e.digest.is_empty()) {
+                        Some(_) => latest_docs(ctx, &st.project, &row.name).await?,
+                        None => Vec::new(),
                     };
-                    let digest = digest_for(c, &sheet);
+                    let digest = digest_of(c, &docs_digest(&docs));
                     fields.extend([
                         ("current", text(&current_name(c))),
                         ("end", text(c.end.as_str())),
@@ -2319,7 +2353,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         let st = write_stored(ctx, name, project)
             .await?
             .ok_or_else(unknown_chantier)?;
-        let lazy = digest_of(&st.rec, "");
+        let docs = latest_docs(ctx, &st.project, name).await?;
+        let lazy = digest_of(&st.rec, &docs_digest(&docs));
         match pilot_apply(name, &st, ev, rev, &lazy, ctx.clock.now())? {
             Applied::Replay { at } => Ok(Moved::Replay(replayed(name, &st.rec, at))),
             Applied::Step(step) => {
@@ -2513,7 +2548,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             let why = "a note goes with resume or back-<phase> only";
             return Err(to_error(Refusal::new(PHASE_INVALID, "note", why)));
         }
-        let mut docs = String::new();
+        let docs;
         let mut confirm = None;
         let mut wanted = ask.digest.clone();
         if on_sheet {
@@ -2533,8 +2568,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                     )));
                 }
             };
-            let seen = self.sheet_view(ctx, name, &st, size).await?;
-            docs = docs_of(&st.rec, &seen);
+            let seen = sheet_view(name, &st, &latest_docs(ctx, &st.project, name).await?, size);
+            docs = seen.docs.clone();
             let shown = digest_of(&st.rec, &docs);
             // the sheet's own digest or the submission's; a stale one is refused after rev_stale
             let fresh =
@@ -2552,7 +2587,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 fields.push(("size", ask.size.clone())); // read by the forecast (ST-86)
             }
             extra = record(CAT, &st.key, fields);
-            confirm = Some((light, lightened, seen.commit));
+            confirm = Some(Confirm { light, lightened });
         } else {
             let other = [&ask.cycle, &ask.size].iter().any(|v| !v.is_empty());
             let bad_digest = !ask.digest.is_empty() && ask.option != "validate";
@@ -2560,13 +2595,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                 let why = "a digest, cycle or size goes with validate (cycle and size: of the sheet) only";
                 return Err(to_error(Refusal::new(PHASE_INVALID, "cycle", why)));
             }
+            docs = docs_digest(&latest_docs(ctx, &st.project, name).await?);
         }
         let shown = digest_of(&st.rec, &docs);
-        let confirm = confirm.as_ref().map(|(light, lightened, base)| Confirm {
-            light: *light,
-            lightened: *lightened,
-            base,
-        });
         let ev = match ask.option.as_str() {
             "validate" => PilotEvent::Validate {
                 digest: &wanted,
@@ -2797,26 +2828,32 @@ impl<R: anvil_core::Repo> Agents<R> {
         session_fence(&before, by)?;
         let rev0 = before.rec.rev();
         let phase = current_name(&before.rec);
-        let (head, warnings) = self.check_submit(by, name, &before, &phase).await?;
-        let docs = sheet_docs(by, name, &phase, &head);
-        let digest = digest_text(&head, &docs);
+        // One read of the documents feeds the prechecks and the digest (ST-197 RG-197-20).
+        let docs = latest_docs(ctx, &before.project, name).await?;
+        let CheckedSubmit {
+            head,
+            warnings,
+            lock: sealed,
+            zone,
+        } = self
+            .check_submit(by, name, &before, &phase, &docs, ctx)
+            .await?;
+        let digest = digest_text(&head, &docs_digest(&docs));
         self.seam("prechecked");
         let data = self.data()?;
         let _lock = lock(&data)?;
         let st = write_stored(ctx, name, "")
             .await?
             .ok_or_else(unknown_chantier)?;
-        // M-3: the session's authority is re-read under the lock (a release or fence in the gap).
-        let by = recs(&ctx.store)
-            .await?
-            .into_iter()
-            .find(|r| r.id == by.id)
-            .unwrap_or_else(|| {
-                let mut gone = by.clone();
-                gone.released = true;
-                gone
-            });
-        session_fence(&st, &by)?;
+        let by = fence_under_lock(ctx, &st, by).await?;
+        // A task write does not move `rev`: the gate reads the tasks again (ST-197 RG-197-10).
+        if phase == "code" && !by.copy.is_empty() && story_of(name).is_some() {
+            let open = tasks_not_done(&task_states(ctx, &st.project, name).await?);
+            if !open.is_empty() {
+                let all: Vec<_> = open.iter().map(show).collect();
+                return Err(precheck_failed(all.join("; ")));
+            }
+        }
         let who = Submitter {
             role: &by.role,
             id: &by.id,
@@ -2831,10 +2868,37 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         let now = ctx.clock.now();
         let step = st.rec.submit_as(&who, &sub, now).map_err(to_error)?;
+        let new = latest_docs(ctx, &st.project, name).await?;
+        let of = |docs: &[Revision], kind| {
+            let doc = docs.iter().find(|r| r.doc.kind == kind);
+            doc.map(|r| r.doc.digest.clone())
+        };
+        if let Some(k) = DocKind::ALL
+            .into_iter()
+            .find(|k| of(&docs, *k) != of(&new, *k))
+        {
+            let why = "a document changed since the prechecks: submit again";
+            return Err(to_error(Refusal::new(DOC_CHANGED, k.word(), why)));
+        }
         let key = push_key(&st.key, "handover", &step.next.rev().to_string());
         let body = push_text(&PushKind::Handover, &key);
-        let push = new_push(&key, &by.id, "system", "handover", &body, "pending", now);
-        self.write_step_with(ctx, name, &data, &st, &step, push)
+        let mut extra = new_push(&key, &by.id, "system", "handover", &body, "pending", now);
+        // Lock and zone go in the entry's batch (ST-197 RG-197-23, RG-197-26).
+        let story = |category: &str, field: &str, value: String| {
+            let fields = vec![
+                (field, value),
+                ("story", name.to_string()),
+                ("project", st.project.clone()),
+            ];
+            record(category, &key::scoped(&st.project, name), fields)
+        };
+        if let Some(l) = &sealed {
+            extra.extend(story("story_lock", "lock", lock_json(l)));
+        }
+        if let Some(z) = zone {
+            extra.extend(story("story_plan", "zone", z.to_string()));
+        }
+        self.write_step_with(ctx, name, &data, &st, &step, extra)
             .await?;
         let next = step.next;
         let state = next
@@ -2851,25 +2915,64 @@ impl<R: anvil_core::Repo> Agents<R> {
     }
 
     /// The head the next copy starts at, and the prechecks of RG-76-5 for a story's `sheet` and
-    /// `code`: a finding refuses the submit (`precheck_failed`), a warning is returned. A
-    /// session with no copy has no head (empty) and no precheck.
-    async fn check_submit(
+    /// `code`: a finding refuses the submit (`precheck_failed`), a warning is returned. `docs`
+    /// are the latest documents; a session with no copy has no head (empty) and only their check.
+    async fn check_submit<S: Store>(
         &self,
         by: &Rec,
         name: &str,
         st: &Stored,
         phase: &str,
-    ) -> Result<(String, Vec<String>), ActionError> {
-        if by.copy.is_empty() {
-            return Ok((String::new(), Vec::new()));
-        }
-        let head = self.repo.head(&by.copy).await.ok();
-        let (Some((story, num)), "sheet" | "skeleton" | "code") = (story_of(name), phase) else {
-            return Ok((head.unwrap_or_default(), Vec::new()));
+        docs: &[Revision],
+        ctx: &Context<'_, S>,
+    ) -> Result<CheckedSubmit, ActionError> {
+        let checked = |head: String, warnings: Vec<String>| CheckedSubmit {
+            head,
+            warnings,
+            lock: None,
+            zone: None,
         };
-        let fail = |why: String| to_error(Refusal::new(PRECHECK_FAILED, "phase", why));
-        let head = head.ok_or_else(|| fail("the copy's head cannot be read".into()))?;
+        // The document the phase hands over must exist (ST-197 RG-197-20).
+        let needed = match phase {
+            "sheet" | "skeleton" | "code" => Some(("sheet_missing", DocKind::Sheet)),
+            "da" => Some(("document_missing", DocKind::Da)),
+            "review" => Some(("document_missing", DocKind::Review)),
+            _ => None,
+        };
+        // `da` and `review` are written in the attempt that hands them over.
+        let start = (st.rec.attempt() as usize).checked_sub(1);
+        let start = start
+            .and_then(|i| st.rec.history.get(i))
+            .map_or(0, |e| e.at);
+        let has = |kind| {
+            let fresh = |r: &&Revision| kind == DocKind::Sheet || r.at >= start;
+            docs.iter().filter(fresh).any(|r| r.doc.kind == kind)
+        };
+        if let Some((rule, kind)) = needed.filter(|_| story_of(name).is_some())
+            && !has(kind)
+        {
+            return Err(precheck_failed(show(&Finding {
+                rule,
+                file: kind.word().into(),
+                line: 0,
+            })));
+        }
+        if by.copy.is_empty() {
+            return Ok(checked(String::new(), Vec::new()));
+        }
+        let fail = precheck_failed;
+        let head = self.repo.head(&by.copy).await;
+        let head = head.map_err(|_| fail("the copy's head cannot be read".into()))?;
+        let (Some((story, num)), "sheet" | "skeleton" | "code") = (story_of(name), phase) else {
+            return Ok(checked(head, Vec::new()));
+        };
         let copy = Path::new(&by.copy);
+        let sheet = sheet_of(docs).unwrap_or_default();
+        let named: Vec<String> = parse_sheet(sheet, &num)
+            .files()
+            .iter()
+            .map(|f| f.to_string())
+            .collect();
         let at = |sha: &str, file: &str| {
             let path = format!(".ctdd/stories/{story}/{file}");
             checkout::blob_at(copy, sha, &path)
@@ -2878,110 +2981,84 @@ impl<R: anvil_core::Repo> Agents<R> {
         let on_base = checkout::default_base(root)
             .and_then(|b| checkout::zone_files(root, &b).ok())
             .and_then(|f| zones::parse(&f).ok());
-        let outcome =
-            if phase == "sheet" {
-                let text = at(&head, "01_story.md").ok().flatten();
-                let own = at(&head, "zones.toml").ok().flatten();
-                let own = own.and_then(|t| zones::parse(&[("zones.toml", t)]).ok());
-                let has = |f: &str| {
-                    let known = |z: &Option<zones::Zones>| {
-                        z.as_ref()
-                            .is_some_and(|z| zones::covered_zone(f, z).is_some())
-                    };
-                    known(&on_base) || known(&own)
+        let mut lock = None;
+        let mut zone = None;
+        let outcome = if phase == "sheet" {
+            let own = at(&head, "zones.toml").ok().flatten();
+            let own = own.and_then(|t| zones::parse(&[("zones.toml", t)]).ok());
+            let has = |f: &str| {
+                let known = |z: &Option<zones::Zones>| {
+                    z.as_ref()
+                        .is_some_and(|z| zones::covered_zone(f, z).is_some())
                 };
-                let findings = match text {
-                    Some(t) => {
-                        let mut f = precheck_sheet(&t, &num, has);
-                        f.extend(law_findings(root, copy, &head, &by.base, &t, &num));
-                        f
-                    }
-                    None => vec![Finding {
-                        rule: "sheet_missing",
-                        file: "01_story.md".into(),
-                        line: 0,
-                    }],
-                };
-                Outcome {
-                    findings,
-                    warnings: Vec::new(),
-                }
-            } else if phase == "skeleton" {
-                let sheet = at(&head, "01_story.md").ok().flatten();
-                let sheet = sheet.map(|t| parse_sheet(&t, &num)).unwrap_or_default();
-                let mut cited: Vec<String> = sheet
-                    .tasks
-                    .iter()
-                    .flat_map(|t| t.rules.clone().unwrap_or_default())
-                    .collect();
-                cited.sort();
-                cited.dedup();
-                let mut findings = Vec::new();
-                if !cited.is_empty() {
-                    match seal_skeleton(copy, &head, &cited, &run_sealed) {
-                        // ponytail: written in the copy, committed by the session; a failed write is no refusal.
-                        Ok(lock) => drop(store_lock(copy, &story, &lock)),
-                        Err(v) => findings = violation_findings(v),
-                    }
-                }
-                Outcome {
-                    findings,
-                    warnings: Vec::new(),
-                }
+                known(&on_base) || known(&own)
+            };
+            zone = Some(own.as_ref().map_or("", |z| strongest_zone(&named, z)));
+            let mut findings = precheck_sheet(sheet, &num, has);
+            findings.extend(law_findings(copy, &head, &by.base, sheet, &num).map_err(fail)?);
+            let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
+            findings.extend(cycle_docs_in_repo(&story, &changed));
+            Outcome {
+                findings,
+                warnings: Vec::new(),
+            }
+        } else if phase == "skeleton" {
+            let cited = cited_of(sheet, &num);
+            let mut findings = Vec::new();
+            // No rule cited: an empty lock replaces the record of an earlier pass.
+            if cited.is_empty() {
+                lock = Some(anvil_ctdd::lock::Lock::default());
             } else {
-                let sheet_at =
-                    st.rec.history.iter().rev().find(|e| {
-                        e.phase == "sheet" && e.kind == "validated" && !e.base.is_empty()
-                    });
-                let sheet = at(
-                    sheet_at.map_or(head.as_str(), |e| e.base.as_str()),
-                    "01_story.md",
-                );
-                let named: Vec<String> = sheet
-                    .ok()
-                    .flatten()
-                    .map(|t| {
-                        let sheet = parse_sheet(&t, &num);
-                        sheet.files().iter().map(|f| f.to_string()).collect()
-                    })
-                    .unwrap_or_default();
-                let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
-                let phases = |n: &str| st.rec.phases.iter().any(|p| p.name == n);
-                let state_json = at(&head, "state.json").ok().flatten().unwrap_or_default();
-                let input = CodeInput {
-                    story_id: &story,
-                    state_json: &state_json,
-                    named: &named,
-                    changed: &changed,
-                    light: phases("sheet") && !phases("skeleton"),
-                    lightened: !st.lightened.is_empty(),
-                };
-                let full = |p: &str| {
-                    on_base
-                        .as_ref()
-                        .is_none_or(|z| zones::zone_of(p, z) == zones::Zone::Full)
-                };
-                let mut outcome = precheck_code(&input, full);
-                let lock_at =
-                    st.rec.history.iter().rev().find(|e| {
-                        e.phase == "skeleton" && e.kind == "validated" && !e.base.is_empty()
-                    });
-                let lock = lock_at
-                    .and_then(|e| at(&e.base, "state.json").ok().flatten())
-                    .and_then(|s| lock_from_json(&s));
-                if let Some(lock) = lock {
-                    let v = code_violations(copy, &story, &lock, (&by.base, &head), &named);
+                match seal_skeleton(copy, &head, &cited, &run_sealed) {
+                    Ok(sealed) => lock = Some(sealed),
+                    Err(v) => findings = violation_findings(v),
+                }
+            }
+            Outcome {
+                findings,
+                warnings: Vec::new(),
+            }
+        } else {
+            let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
+            let phases = |n: &str| st.rec.phases.iter().any(|p| p.name == n);
+            let tasks = task_states(ctx, &st.project, name).await?;
+            let input = CodeInput {
+                story_id: &story,
+                tasks: &tasks,
+                named: &named,
+                changed: &changed,
+                light: phases("sheet") && !phases("skeleton"),
+                lightened: !st.lightened.is_empty(),
+            };
+            let full = |p: &str| {
+                on_base
+                    .as_ref()
+                    .is_none_or(|z| zones::zone_of(p, z) == zones::Zone::Full)
+            };
+            let mut outcome = precheck_code(&input, full);
+            // Recomputed at the skeleton base, never read from the store (ST-197 RG-197-26).
+            if let Some(base) = st.rec.handed_over("skeleton") {
+                // Bounds follow the cited rules: an empty lock of a cited rule still bounds.
+                let cited = cited_of(sheet, &num);
+                if !cited.is_empty() {
+                    let lock = seal_at(copy, base, &cited).map_err(fail)?;
+                    let v = code_violations(copy, &story, &lock, (&by.base, &head), &named)
+                        .map_err(fail)?;
                     outcome.findings.extend(violation_findings(v));
                 }
-                outcome
-            };
-        let show = |f: &Finding| format!("{} {}:{}", f.rule, f.file, f.line);
+            }
+            outcome
+        };
         if !outcome.findings.is_empty() {
             let all: Vec<String> = outcome.findings.iter().take(20).map(show).collect();
             return Err(fail(all.join("; ")));
         }
         let warned = outcome.warnings.iter().map(show).collect();
-        Ok((head, warned))
+        Ok(CheckedSubmit {
+            lock,
+            zone,
+            ..checked(head, warned)
+        })
     }
 
     /// RG-ST39-2.3: a session sets the main review once, the pilot may change it (with `rev`,
@@ -3111,13 +3188,17 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
             let failed = failed_passes_of(&st.rec.history, &passes_of(mine()));
             let failed = failed.saturating_sub(st.failed_base);
-            let route = route_in(Path::new(repo), name, &st.rec, role, &phase, failed);
+            let docs = latest_docs(ctx, &project, name).await?;
+            let sheet = sheet_of(&docs);
+            let route = route_in(Path::new(repo), name, &st.rec, sheet, role, &phase, failed);
+            let sheet = sheet.map(String::from);
             return Ok(Gate {
                 writes: Vec::new(),
                 phase,
                 round,
                 attempt,
                 route,
+                sheet,
                 key,
                 project,
                 rec: st.rec,
@@ -3141,6 +3222,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             round: 1,
             attempt: rec.attempt(),
             route: Route::default(),
+            sheet: None,
             key,
             project,
             rec,
@@ -3307,18 +3389,16 @@ async fn cycle_set<S: Store>(
     ]))
 }
 
-/// Law checks of a sheet (ST-132 AC-4): laws at the copy's head, `.spec` at the work item's base commit (the repository's default base when none is stored).
+/// Law checks of a sheet (ST-132 AC-4): laws at the copy's head, `.spec` at the launch base.
 fn law_findings(
-    root: &Path,
     copy: &Path,
     head: &str,
     base: &str,
     sheet: &str,
     num: &str,
-) -> Vec<Finding> {
-    let Ok(tree) = checkout::read_tree(copy, head) else {
-        return Vec::new();
-    };
+) -> Result<Vec<Finding>, String> {
+    let tree = checkout::read_tree(copy, head)
+        .map_err(|_| "the tree of the head cannot be read".to_string())?;
     let laws: Vec<(String, String)> = tree
         .paths
         .iter()
@@ -3326,21 +3406,28 @@ fn law_findings(
             p.strip_prefix("laws/")
                 .is_some_and(|r| r.ends_with(".law") && !r.contains('/'))
         })
-        .filter_map(|p| Some((p.clone(), tree.read(p).ok()?)))
-        .collect();
+        .map(|p| {
+            let text = tree.read(p);
+            Ok((p.clone(), text.map_err(|_| format!("{p}: cannot be read"))?))
+        })
+        .collect::<Result<_, String>>()?;
     if laws.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let default = checkout::default_base(root);
+    let unread = std::cell::Cell::new(false);
     let base_spec = |domain: &str| {
         let path = format!("laws/{domain}.spec");
-        match (base.is_empty(), &default) {
-            (false, _) => checkout::blob_at(copy, base, &path).ok().flatten(),
-            (true, Some(b)) => checkout::blob_at(root, b, &path).ok().flatten(),
-            _ => None,
-        }
+        checkout::blob_at(copy, base, &path).unwrap_or_else(|_| {
+            unread.set(true);
+            None
+        })
     };
-    crate::modules::law::plan_findings(&laws, &base_spec, &parse_sheet(sheet, num))
+    let sheet = parse_sheet(sheet, num);
+    let found = crate::modules::law::plan_findings(&laws, &base_spec, &sheet);
+    match unread.get() {
+        true => Err("a law of the launch base cannot be read".into()),
+        false => Ok(found),
+    }
 }
 
 #[cfg(test)]

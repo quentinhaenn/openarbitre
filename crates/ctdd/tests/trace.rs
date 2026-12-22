@@ -66,7 +66,7 @@ fn a_rule_without_a_test_is_no_check() {
     let nc = with(&r, "no_check");
     assert_eq!(nc.len(), 1);
     assert!(nc[0].diag.message.contains("PROP-01"));
-    assert_eq!((nc[0].severity, nc[0].diag.line), (Severity::Error, 28));
+    assert_eq!((nc[0].severity, nc[0].diag.line()), (Severity::Error, 28));
     assert_eq!(nc[0].file, "laws/pricing.law");
     let before = run(
         &[file("laws/pricing.law", PRICING)],
@@ -129,7 +129,7 @@ fn an_id_is_unique_in_the_project() {
     let d = with(&r, "duplicate_id");
     assert_eq!(d.len(), 1);
     assert_eq!(
-        (d[0].file.as_str(), d[0].diag.line),
+        (d[0].file.as_str(), d[0].diag.line()),
         ("laws/pricing.law", 4)
     );
     assert!(
@@ -167,7 +167,7 @@ fn a_task_citing_no_such_rule() {
     );
     let u = with(&r, "unknown_rule");
     assert_eq!(u.len(), 1);
-    assert_eq!(u[0].diag.line, 7);
+    assert_eq!(u[0].diag.line(), 7);
     assert!(u[0].diag.message.contains("REF-99"));
 }
 
@@ -185,7 +185,7 @@ fn drift_is_named_per_rule() {
     let d = with(&r, "spec_drift");
     assert_eq!(d.len(), 1);
     assert!(d[0].diag.message.contains("REF-01"));
-    assert_eq!(d[0].diag.line, 9);
+    assert_eq!(d[0].diag.line(), 9);
     // Same law, same spec: no drift.
     let same = run(
         &[file("laws/pricing.law", PRICING)],
@@ -196,4 +196,70 @@ fn drift_is_named_per_rule() {
         true,
     );
     assert_eq!(with(&same, "spec_drift").len(), 0);
+}
+
+// ST-209 T-18: a change of `\rigor` is drift in both directions (pilot amendment of wave 1).
+// Raising or lowering the rigor moves every rule's minimum, so every rule of the law reads drifted.
+
+fn rigor_drift(committed_rigor: &str, now_rigor: &str) -> Vec<Report> {
+    let committed =
+        spec_of(&PRICING.replace("\\rigor Full", &format!("\\rigor {committed_rigor}")));
+    run(
+        &[file(
+            "laws/pricing.law",
+            &PRICING.replace("\\rigor Full", &format!("\\rigor {now_rigor}")),
+        )],
+        &FakeSymbols::pricing(),
+        &[committed],
+        &[],
+        None,
+        true,
+    )
+}
+
+#[test]
+fn lowering_the_rigor_is_drift_on_every_rule() {
+    let r = rigor_drift("Full", "Std");
+    let d = with(&r, "spec_drift");
+    let mut ids: Vec<&str> = d
+        .iter()
+        .map(|x| x.diag.message.split_whitespace().nth(1).unwrap())
+        .collect();
+    ids.sort();
+    assert_eq!(
+        ids,
+        [
+            "DEG-01", "INV-01", "POL-01", "PROP-01", "REF-01", "TMP-01", "TR-01"
+        ]
+    );
+    assert!(
+        d.iter()
+            .all(|x| x.severity == Severity::Error && x.file == "laws/pricing.law")
+    );
+    assert!(
+        d[0].diag
+            .message
+            .contains("\\rigor changed from Full to Std"),
+        "{}",
+        d[0].diag.message
+    );
+}
+
+#[test]
+fn raising_the_rigor_is_drift_on_every_rule() {
+    let r = rigor_drift("Std", "Full");
+    let d = with(&r, "spec_drift");
+    assert_eq!(d.len(), 7, "{d:?}");
+    assert!(
+        d[0].diag
+            .message
+            .contains("\\rigor changed from Std to Full"),
+        "{}",
+        d[0].diag.message
+    );
+}
+
+#[test]
+fn an_unchanged_rigor_is_not_drift() {
+    assert_eq!(with(&rigor_drift("Full", "Full"), "spec_drift").len(), 0);
 }

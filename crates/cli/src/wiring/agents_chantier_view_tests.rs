@@ -1049,7 +1049,7 @@ fn old_sheet_entry_validate_digest_equal_in_list_and_show() {
         .unwrap();
     assert_eq!(
         text(&s, "sheet_digest"),
-        "63e0fff78e8fe7c64219c65d3ba5db3c4c32166ff99fdf3a14551b58f8ea6c4b"
+        "d74c0d24535d3a2c270898524497dafd68de7acf6305506e6233e8445e28dbc4"
     );
     assert_eq!(
         text(r, "digest"),
@@ -1063,28 +1063,19 @@ fn old_sheet_entry_validate_digest_equal_in_list_and_show() {
 }
 
 #[test]
-fn list_reads_the_sheet_only_for_old_entries() {
+fn list_never_reads_the_head_of_a_copy() {
     // an injected `head` failure is taken by the first `head` call: still pending = not called
-    let (f, _) = world("vw-sheet-reads", &[]);
-    f.agents
-        .repo
-        .fail_next("head", PortError::Failed("pending".into()));
-    let _ = f.run(LIST, &[], &[]).unwrap();
-    let pending = block_on(anvil_core::Repo::head(&f.agents.repo, "/r"))
-        .expect("ready")
-        .is_err();
-    assert!(pending, "no sheet read for an item with no sheet entry");
     let g = fx_builtin("vw-sheet-old");
     g.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
     g.agents
         .repo
-        .fail_next("head", PortError::Failed("taken".into()));
+        .fail_next("head", PortError::Failed("pending".into()));
     let _ = g.run(LIST, &[], &[]).unwrap();
     let copy = g.dir.join("copy").to_string_lossy().into_owned();
-    let taken = block_on(anvil_core::Repo::head(&g.agents.repo, &copy))
+    let pending = block_on(anvil_core::Repo::head(&g.agents.repo, &copy))
         .expect("ready")
-        .is_ok();
-    assert!(taken, "an old sheet entry reads the head once");
+        .is_err();
+    assert!(pending);
 }
 
 // ---- T-8c: external facts, guard layer, call recipe ----

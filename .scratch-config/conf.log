@@ -1,0 +1,80 @@
+   Compiling anvil-core v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/core)
+   Compiling anvil-codegraph v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/codegraph)
+   Compiling anvil-ctdd v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/ctdd)
+   Compiling anvil-calendar v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/calendar)
+   Compiling anvil-prs v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/prs)
+   Compiling anvil-sources v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/sources)
+   Compiling anvil-plan v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/plan)
+   Compiling anvil-inbox v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/inbox)
+   Compiling anvil-agents v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/agents)
+   Compiling anvil-sqlite v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/sqlite)
+   Compiling anvil-memory v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/memory)
+   Compiling anvil-diff v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/diff)
+   Compiling anvil v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 39.25s
+────────────
+ Nextest run ID e39d1746-c159-4b87-be6a-f11d9fad08be with nextest profile: default
+    Starting 3 tests across 1 binary (8 tests and 53 binaries skipped)
+        FAIL [  21.888s] (1/3) anvil::conformance check_6_network_open
+  stdout ───
+
+    running 1 test
+    test check_6_network_open ... FAILED
+
+    failures:
+
+    failures:
+        check_6_network_open
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 21.88s
+
+  stderr ───
+
+    thread 'check_6_network_open' (108963172) panicked at crates/cli/tests/support/surfaces/cli.rs:41:51:
+    no hang
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  22.904s] (2/3) anvil::conformance check_6_network_cut
+  stdout ───
+
+    running 1 test
+    test check_6_network_cut ... FAILED
+
+    failures:
+
+    failures:
+        check_6_network_cut
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 22.90s
+
+  stderr ───
+
+    thread 'check_6_network_cut' (108963170) panicked at crates/cli/tests/support/surfaces/cli.rs:41:51:
+    no hang
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  54.004s] (3/3) anvil::conformance check_5_every_subset_works_alone
+  stdout ───
+
+    running 1 test
+    test check_5_every_subset_works_alone ... FAILED
+
+    failures:
+
+    failures:
+        check_5_every_subset_works_alone
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 54.00s
+
+  stderr ───
+
+    thread 'check_5_every_subset_works_alone' (108963171) panicked at crates/cli/tests/support/surfaces/cli.rs:41:51:
+    no hang
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [  54.004s] 3 tests run: 0 passed, 3 failed, 8 skipped
+        FAIL [  21.888s] (1/3) anvil::conformance check_6_network_open
+        FAIL [  22.904s] (2/3) anvil::conformance check_6_network_cut
+        FAIL [  54.004s] (3/3) anvil::conformance check_5_every_subset_works_alone
+error: test run failed
