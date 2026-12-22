@@ -307,6 +307,14 @@ pub fn base_refused_note(problems: usize) -> String {
     )
 }
 
+/// Note when changed law rules could not be compared with their checks (ST-225).
+pub fn unread_rules_note(what: &[String]) -> String {
+    format!(
+        "changed law rules not fully compared: {} cannot be read",
+        what.join(", ")
+    )
+}
+
 pub fn not_a_repository(dir: &str) -> ActionError {
     ActionError::tool_error(
         "not_a_repository",
@@ -406,7 +414,7 @@ pub fn output_schema() -> Schema {
         ),
         prop(
             "note",
-            "Present when no invariant is declared.",
+            "Present when no invariant is declared, the base file is refused, or a law spec or its tests cannot be read.",
             false,
             Schema::String {
                 min_length: None,

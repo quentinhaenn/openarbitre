@@ -76,3 +76,50 @@ fn diff_reports_untested_rules_without_failing() {
     let want = Value::List(vec![Value::Str("REF-01".into())]);
     assert_eq!(untested(&out), Some(&want));
 }
+
+fn note(v: &Value) -> Option<String> {
+    match v {
+        Value::Object(m) => match m.get("note")? {
+            Value::Str(s) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A spec that cannot be read is said; it is not a spec that is not there.
+#[test]
+fn st225_an_unreadable_spec_is_said_and_a_missing_one_is_not() {
+    let d = repo("unread");
+    fs::write(d.join("laws/pricing.spec"), b"\xff\xfe\n").unwrap();
+    git(&d, &["commit", "-q", "-am", "not text"]);
+    let out = check_against(&d, Some("main")).unwrap();
+    assert_eq!(untested(&out), None, "nothing is claimed of its rules");
+    let said = note(&out).expect("a note");
+    assert!(
+        said.starts_with("changed law rules not fully compared: laws/pricing.spec at "),
+        "{said}"
+    );
+    fs::remove_file(d.join("laws/pricing.spec")).unwrap();
+    git(&d, &["commit", "-q", "-am", "removed"]);
+    assert_eq!(note(&check_against(&d, Some("main")).unwrap()), None);
+}
+
+/// Two reasons for a note are both kept.
+#[test]
+fn st225_the_note_keeps_the_refused_base_and_the_unread_spec() {
+    let d = repo("two-notes");
+    git(&d, &["checkout", "-q", "main"]);
+    put(&d, ".anvil/invariants.toml", "format = 2\n");
+    git(&d, &["commit", "-q", "-am", "refused base"]);
+    git(&d, &["checkout", "-q", "-b", "both"]);
+    put(&d, ".anvil/invariants.toml", INV);
+    fs::write(d.join("laws/pricing.spec"), b"\xff\n").unwrap();
+    git(&d, &["commit", "-q", "-am", "head"]);
+    let said = note(&check_against(&d, Some("main")).unwrap()).expect("a note");
+    assert!(said.contains("base invariants file refused"), "{said}");
+    assert!(
+        said.contains("; changed law rules not fully compared: "),
+        "{said}"
+    );
+}
