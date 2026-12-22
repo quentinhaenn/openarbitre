@@ -45,7 +45,7 @@ test('abandoned tasks and put-off steps are said for what they are (ST-233)', ()
   assert.equal(one(of(['done'])).step, 'All steps finished')
   assert.equal(one(of(['done', 'deferred'])).step, 'Remaining steps deferred')
   assert.deepEqual([['abandoned', 'skipped'], ['skipped'], ['admin_closed', 'abandoned']].map((x) => one(of(x)).step), ['Abandoned', 'No applicable step', 'Closed'])
-  assert.match(one(of(['done'])).wait.cause, /Declared complete with pull request #7/)
+  assert.match(one(of(['done'])).wait.cause, /Declared complete; its merge/)
 })
 
 test('observation and last progress are separate; progress is fresh only after the last visit', () => {
@@ -77,7 +77,7 @@ test('the counts line separates what needs the pilot from a normal wait', () => 
 test('a story with a task still open is not waiting for a merge', () => {
   const half = { ...fx.stories[3], tasks: [fx.stories[3].tasks[0], { ...fx.stories[3].tasks[1], status: 'todo' }] }
   const r = buildRows([], [half], NOW, 0).find((x) => x.key === 'fx-4')!
-  assert.notEqual(r.wait.cause, 'Declared complete with pull request #612; its merge is not observed.')
+  assert.notEqual(r.wait.cause, 'Declared complete; its merge is not observed.')
 })
 
 test('a finished helper beside a working agent, or one with no work item, is not an intervention', () => {
@@ -326,4 +326,29 @@ test('a session on no work item that asks or owes a word is in Needs you, permis
   const s = (id: string, o: Partial<Session>): Session => ({ ...base, id, chantier: '', ...o })
   const asks = looseAsks([s('idle', {}), s('owes', { lifecycle: 'ended', shown: 'finished', unconfirmedReplies: 1 }), s('perm', { shown: 'waiting_permission' }), s('over', { lifecycle: 'ended', shown: 'finished' }), { ...s('item', { shown: 'waiting_permission' }), chantier: 'at-1' }])
   assert.deepEqual(asks.map((x) => x.id), ['perm', 'owes'])
+})
+
+test('the model is said as observed only when it was; a gap shows both', () => {
+  const of = (o: Partial<Session>) => sessionFacts({ ...fx.sessions[0], lifecycle: 'running', ...o })
+  assert.deepEqual(of({ modelAssigned: 'sonnet', modelEffective: 'claude-sonnet-5-6' }), ['Running', 'Model: claude-sonnet-5-6'])
+  assert.deepEqual(of({ modelAssigned: 'sonnet' }), ['Running', 'Model: sonnet (assigned, not observed)'])
+  assert.deepEqual(of({ modelAssigned: 'sonnet', modelEffective: 'claude-opus-5-5', modelGap: true }), ['Running', 'Model: claude-opus-5-5, not the assigned sonnet'])
+  assert.deepEqual(of({ modelEffective: 'claude-opus-5-5' }), ['Running', 'Model: claude-opus-5-5'])
+  assert.deepEqual(of({}), ['Running'])
+})
+
+test('a task pr is not said as a GitHub number; only the served one is', () => {
+  const done = { ...fx.stories[3], tasks: [{ ...fx.stories[3].tasks[0], pr: 2 }] }
+  const bare = buildRows([], [done], NOW, 0)[0]
+  assert.equal(bare.wait.cause, 'Declared complete; its merge is not observed.')
+  assert.deepEqual(bare.links.map((l) => l.label), ['Open the work item', 'Open Review'])
+  const view: View = { chantier: 'fx-4', project: 'fixture', pr: 670 }
+  const served = buildRows([], [done], NOW, 0, [view])[0]
+  assert.equal(served.wait.cause, 'Declared complete with pull request #670; its merge is not observed.')
+  assert.deepEqual(served.links.map((l) => l.label), ['Open the work item', 'Pull request #670 in Review'])
+})
+
+test('a story with no title is named by its id alone', () => {
+  const r = buildRows([], [{ ...fx.stories[0], title: '' }], NOW, 0)[0]
+  assert.equal(r.title, 'FX-1')
 })

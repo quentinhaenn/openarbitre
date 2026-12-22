@@ -260,6 +260,31 @@ fn a_store_story_waiting_for_the_sheet_case_1() {
 
 // CTDD: RG-197-8
 #[test]
+fn a_store_story_takes_its_title_from_the_latest_sheet() {
+    let f = fx("pr-title");
+    f.up_to("st-52", 0);
+    assert_eq!(txt(&listed(&f)[0], "title"), "");
+    for (kind, n, text) in [
+        ("sheet", "2", "# ST-52: Old title"),
+        ("sheet", "10", "Draft.\n\n# ST-52: New title \n\n## Need\n"),
+        ("da", "11", "# Objections"),
+    ] {
+        let key = anvil_agents::key::scoped("p", &format!("st-52.{kind}.{n}"));
+        for (k, v) in [
+            ("project", "p"),
+            ("story", "st-52"),
+            ("kind", kind),
+            ("n", n),
+            ("text", text),
+        ] {
+            f.put_field("story_doc", &key, k, v);
+        }
+    }
+    assert_eq!(txt(&listed(&f)[0], "title"), "ST-52: New title");
+}
+
+// CTDD: RG-197-8
+#[test]
 fn a_store_step_named_plan_does_not_wait_any_more() {
     let f = fx("pr-oldplan");
     f.up_to("st-52", 2);
