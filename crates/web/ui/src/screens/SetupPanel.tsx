@@ -115,7 +115,7 @@ export function SetupPanel({ project }: { project: string }) {
           } />
           {repos.map((x) => groups(x).length > 0 && (
             <section key={x.key} className="border-t border-line">
-              <h3 className="bg-page px-4 py-1.5 font-mono text-xs font-medium text-ink">{x.repo}{!x.trusted && <span className="ml-2 font-sans text-attention">not trusted: cannot validate</span>}</h3>
+              <h3 className="bg-page px-4 py-1.5 font-mono text-xs font-medium text-ink">{x.repo}{!x.trusted && <span className="ml-2 font-sans text-sm text-attention">not trusted: cannot validate</span>}</h3>
               {groups(x).map((g) => {
                 const ids = g.items.map((i) => kk(x, i.id))
                 return (

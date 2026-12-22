@@ -197,7 +197,7 @@ function DayView() {
           <ul className="divide-y divide-line text-sm">
             {p.warnings.map((w) => (
               <li key={w.id} className="flex items-baseline justify-between gap-3 py-1.5">
-                <span className="min-w-0"><span className="font-medium">{w.title}</span> <span className="text-xs text-soft">{warningWords(w)}</span></span>
+                <span className="min-w-0"><span className="font-medium">{w.title}</span> <span className="text-sm text-soft">{warningWords(w)}</span></span>
                 <span className="shrink-0 text-xs text-soft tabular-nums">{w.duration} min</span>
               </li>
             ))}

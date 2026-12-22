@@ -13,7 +13,7 @@ const GUTTER = 190
 const HEAD = 24
 const LANE = 14
 const TICK_PX = 56
-const CHAR_PX = 6
+const CHAR_PX = 7
 
 const hueVar = (h: number) => (h < 0 ? 'var(--text-secondary)' : `var(--hue-${h})`)
 const fillOf = (h: number, shade: number) => `color-mix(in srgb, ${hueVar(h)} ${shade}%, var(--surface))`

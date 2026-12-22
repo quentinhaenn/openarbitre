@@ -43,7 +43,8 @@ At the same nominal size our text looks 11 % smaller than Arial and 9 % smaller 
 - T-4: captures at 1440 and 390, overflow fixed where the larger text breaks a fixed width.
 
 ## Added during implementation
-- **Top bar.** Larger text no longer fitted between 900 and 1599 px (at 1280 px, chips covered three of the places). The places and chips are tighter there; below 1400 px the word "Anvil" gives way to its mark and the Touch ID chip to its icon (its words stay for screen readers and in the title).
+- **Top bar** (rewritten after the review). Larger text made an old overlap worse once quotas and the Touch ID window were live. The quotas move to the status line at the bottom (they stay in the top bar on a phone); the presence, pin and offline chips show an icon and a figure, their full words stay in the title and for screen readers; the "Anvil" word gives way to its mark below 1600 px; the disabled Notifications button is no longer shown. `render/bar.mjs` checks 5 busy states at 15 widths: nothing covers anything.
+- **Messages.** A status or an alert inside accessory text is never below 14 px (`index.css`, base layer).
 - **Phone tab bar.** The count of a place wrapped under its label and pushed the icon out of the bar (already so before this story); it now sits on the icon's corner.
 
 ## Captures

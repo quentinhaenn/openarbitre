@@ -32,8 +32,11 @@ const WHY: Record<string, string> = {
 }
 
 /** The chip text: time left when open, why it closed otherwise. */
+/** What is left of an open window: "42 s", "14 min". */
+export const timeLeft = (p: Presence): string => (p.remainingS < 60 ? `${p.remainingS} s` : `${Math.ceil(p.remainingS / 60)} min`)
+
 export function chipText(p: Presence): string {
-  if (p.open) return p.remainingS < 60 ? `Touch ID window · ${p.remainingS} s` : `Touch ID window · ${Math.ceil(p.remainingS / 60)} min`
+  if (p.open) return `Touch ID window · ${timeLeft(p)}`
   const why = p.reason && WHY[p.reason]
   return why ? `Touch ID window closed: ${why}` : 'Touch ID window closed'
 }
