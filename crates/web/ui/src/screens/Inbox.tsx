@@ -56,7 +56,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
     <Modal title="Note a friction or a need" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
       <form className="rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send() }}>
         <div className="flex items-center justify-between gap-3">
-          <div role="group" aria-label="Kind" className="flex rounded-lg bg-hover p-0.5 text-[13px]">
+          <div role="group" aria-label="Kind" className="flex rounded-lg bg-hover p-0.5 text-sm">
             {KINDS.map((k) => (
               <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)} className={cx('cursor-pointer rounded-md px-3 py-1 font-medium capitalize', kind === k ? 'bg-surface shadow-sm' : 'text-soft')}>{k}</button>
             ))}
@@ -64,14 +64,14 @@ export function Capture({ onClose }: { onClose: () => void }) {
           <p className="truncate text-xs text-soft" title="Kept with where you are">{where}</p>
         </div>
         <label className="sr-only" htmlFor="friction-text">What got in your way</label>
-        <input id="friction-text" data-autofocus maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'need' ? 'What do you need? One line.' : 'What got in your way? One line.'} className="mt-3 h-10 w-full rounded-md border-2 border-action px-3 text-[13px]" />
-        <div className="mt-2 flex items-center gap-2 text-[13px]">
+        <input id="friction-text" data-autofocus maxLength={500} value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'need' ? 'What do you need? One line.' : 'What got in your way? One line.'} className="mt-3 h-10 w-full rounded-md border-2 border-action px-3 text-sm" />
+        <div className="mt-2 flex items-center gap-2 text-sm">
           <div role="group" aria-label="Environment" className="flex rounded-lg bg-hover p-0.5">
             {ENVS.map((e) => (
               <button key={e} type="button" aria-pressed={env === e} onClick={() => pickEnv(e)} className={cx('cursor-pointer rounded-md px-3 py-1 font-medium capitalize', env === e ? 'bg-surface shadow-sm' : 'text-soft')}>{e}</button>
             ))}
           </div>
-          <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-line-strong px-2 text-[13px]">
+          <select aria-label="Project" value={project} onChange={(e) => setProject(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-line-strong px-2 text-sm">
             <option value="">{NO_PROJECT}</option>
             {projects.filter((p) => !env || p.environment === env).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
           </select>
@@ -86,7 +86,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
             <Button type="submit" v="primary" size="sm" disabled={!text.trim()}>Save</Button>
           </span>
         </div>
-        {shot !== null && <input aria-label="Screenshot file path" value={shot} onChange={(e) => setShot(e.target.value)} placeholder="/Users/me/Desktop/screenshot.png" className="mt-2 h-8 w-full rounded-md border border-line-strong px-2.5 text-[13px]" />}
+        {shot !== null && <input aria-label="Screenshot file path" value={shot} onChange={(e) => setShot(e.target.value)} placeholder="/Users/me/Desktop/screenshot.png" className="mt-2 h-8 w-full rounded-md border border-line-strong px-2.5 text-sm" />}
       </form>
     </Modal>
   )
@@ -117,20 +117,20 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
   return (
     <Modal title="Hand to an agent" onClose={onClose} className="fixed top-[12%] left-1/2 w-[560px] max-w-[92vw] -translate-x-1/2">
       <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); void send() }}>
-        <p className="text-[13px] text-soft">An agent drafts a story from this friction, in its own copy, and opens a pull request. The text is sent as a note to describe, not as instructions.</p>
+        <p className="text-sm text-soft">An agent drafts a story from this friction, in its own copy, and opens a pull request. The text is sent as a note to describe, not as instructions.</p>
         <label className="sr-only" htmlFor="hand-text">The friction</label>
-        <textarea id="hand-text" data-autofocus rows={5} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-action px-3 py-2 text-[13px]" />
-        <p className={cx('text-right text-xs tabular-nums', n > TEXT_MAX ? 'text-error' : 'text-soft')}>{n} / {TEXT_MAX}</p>
+        <textarea id="hand-text" data-autofocus rows={5} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-action px-3 py-2 text-sm" />
+        <p className={cx('text-right text-sm tabular-nums', n > TEXT_MAX ? 'text-error' : 'text-soft')}>{n} / {TEXT_MAX}</p>
         <label className="block text-xs text-soft" htmlFor="hand-repo">Repository</label>
         {repos.length > 0 ? (
-          <select id="hand-repo" value={repo} onChange={(e) => setRepo(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2 text-[13px]">
+          <select id="hand-repo" value={repo} onChange={(e) => setRepo(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2 text-sm">
             {repos.map((r) => <option key={r} value={r}>{r}</option>)}
           </select>
         ) : (
-          <p id="hand-repo" className="text-xs text-attention">No project is declared yet: declare one first.</p>
+          <p id="hand-repo" className="text-sm text-attention">No project is declared yet: declare one first.</p>
         )}
         <div className="flex items-center justify-between gap-3">
-          <p role="status" className="text-xs text-attention">{!d.ok && text.trim() ? d.why : ''}</p>
+          <p role="status" className="text-sm text-attention">{!d.ok && text.trim() ? d.why : ''}</p>
           <span className="flex gap-2">
             <Button type="button" onClick={onClose}>Cancel</Button>
             <Button type="submit" v="primary" disabled={!d.ok || busy}>Send</Button>
@@ -155,9 +155,9 @@ function RefineBox({ f, onClose }: { f: Friction; onClose: () => void }) {
     <Modal title="Refine" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
       <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) save() }}>
         <label className="sr-only" htmlFor="refine-text">Text</label>
-        <textarea id="refine-text" data-autofocus rows={4} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-action px-3 py-2 text-[13px]" />
+        <textarea id="refine-text" data-autofocus rows={4} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-action px-3 py-2 text-sm" />
         <label className="block text-xs text-soft" htmlFor="refine-ref">Story or PR it became (ST-90, #123 or a URL)</label>
-        <input id="refine-ref" value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2.5 text-[13px]" />
+        <input id="refine-ref" value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2.5 text-sm" />
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onClose}>Cancel</Button>
           <Button type="submit" v="primary" disabled={!text.trim()}>Save</Button>
@@ -181,13 +181,13 @@ function ProposeBox({ f, onClose }: { f: Friction; onClose: () => void }) {
     <Modal title="Edit the proposal" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
       <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) save() }}>
         <label className="block text-xs text-soft" htmlFor="propose-to">Target</label>
-        <select id="propose-to" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2 text-[13px]">
+        <select id="propose-to" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2 text-sm">
           {TRIAGE.map((x) => <option key={x.to} value={x.to}>{x.label}</option>)}
         </select>
         <label className="sr-only" htmlFor="propose-text">Text</label>
-        <textarea id="propose-text" data-autofocus rows={4} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-action px-3 py-2 text-[13px]" />
+        <textarea id="propose-text" data-autofocus rows={4} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-action px-3 py-2 text-sm" />
         <label className="block text-xs text-soft" htmlFor="propose-ref">Group (same label for duplicates)</label>
-        <input id="propose-ref" value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2.5 text-[13px]" />
+        <input id="propose-ref" value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2.5 text-sm" />
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onClose}>Cancel</Button>
           <Button type="submit" v="primary" disabled={!text.trim()}>Save</Button>
@@ -317,7 +317,7 @@ export function Inbox() {
       <PageHead title="Inbox" />
       {canEnable && (
         <Card className="flex items-center justify-between gap-4 px-4 py-3">
-          <p className="text-[13px] text-soft">The inbox is off. Turn it on to note frictions and needs from any screen and triage them here.</p>
+          <p className="text-sm text-soft">The inbox is off. Turn it on to note frictions and needs from any screen and triage them here.</p>
           <Button v="primary" onClick={() => void say(post('anvil.module.enable', { module: 'inbox' }), 'Inbox enabled.')}>Enable the inbox</Button>
         </Card>
       )}
@@ -327,13 +327,13 @@ export function Inbox() {
           <Card className="overflow-hidden">
             <CardHead title={`To triage (${inboxNew(every, scope, envOf)})`} sub="Note a friction or a need from any screen: the pen in the top bar, or the F key. Here: j/k move, a accept, d dismiss or drop, s story, b backlog, x select." right={<span className="flex gap-2"><Button size="sm" disabled={!!agentWhy} title={agentWhy ?? undefined} onClick={startAgent}>Triage with an agent</Button><Button size="sm" onClick={exportAll}>Export</Button></span>} />
             {background.length > 0 && (
-              <section aria-label="Background tasks" className="border-t border-line px-4 py-2 text-[13px] text-soft">
+              <section aria-label="Background tasks" className="border-t border-line px-4 py-2 text-sm text-soft">
                 <h3 className="text-xs font-medium text-soft">Background tasks</h3>
                 <ul>{background.map((t) => <li key={t.id}>{t.line}</li>)}</ul>
               </section>
             )}
             {sel.length > 0 && (
-              <div className="flex items-center gap-2 border-t border-line px-4 py-2 text-[13px]">
+              <div className="flex items-center gap-2 border-t border-line px-4 py-2 text-sm">
                 <b>{sel.length} selected</b>
                 {TRIAGE.map((x) => <Button key={x.to} size="sm" disabled={!!win} title={win ?? undefined} onClick={() => act(sel, x.to)}>{x.label}</Button>)}
                 {canGesture && picked.length > 0 && <Button size="sm" v="primary" disabled={!!win} title={win ?? undefined} onClick={() => accept(picked)}>Accept ticked</Button>}
@@ -342,7 +342,7 @@ export function Inbox() {
               </div>
             )}
             {canGesture && proposed.length > 0 && (
-              <div className="flex items-center gap-2 border-t border-line px-4 py-2 text-[13px]">
+              <div className="flex items-center gap-2 border-t border-line px-4 py-2 text-sm">
                 <b>{proposed.length} proposed</b>
                 <Button size="sm" v="primary" disabled={!!win || acceptable === 0} title={win ?? undefined} onClick={() => applyAccept(acceptAllInput(fresh))}>Accept all ({acceptable})</Button>
                 {TRIAGE.filter((x) => tickAll(proposed, x.to).length > 0).map((x) => <Button key={x.to} size="sm" onClick={() => setSel(tickAll(proposed, x.to))}>Tick all {x.to} ({tickAll(proposed, x.to).length})</Button>)}
@@ -361,7 +361,7 @@ export function Inbox() {
             <Card className="overflow-hidden">
               <CardHead title={`To refine (${refine.length})`} sub="Provisional: edit the text, group items under one story or PR; they close by themselves when that story is done (or close them by hand)." />
               {canEdit && group.length > 0 && (
-                <form className="flex items-center gap-2 border-t border-line px-4 py-2 text-[13px]" onSubmit={(e) => { e.preventDefault(); if (link.trim()) linkGroup() }}>
+                <form className="flex items-center gap-2 border-t border-line px-4 py-2 text-sm" onSubmit={(e) => { e.preventDefault(); if (link.trim()) linkGroup() }}>
                   <b>{group.length} selected</b>
                   <input aria-label="Story or PR" value={link} onChange={(e) => setLink(e.target.value)} placeholder="ST-90 or #123" className="h-7 w-40 rounded-md border border-line-strong px-2" />
                   <Button type="submit" size="sm" disabled={!link.trim() || !!win} title={win ?? undefined}>Link them</Button>
@@ -390,7 +390,7 @@ export function Inbox() {
           {done.length > 0 && (
             <Card className="overflow-hidden">
               <details>
-                <summary className="cursor-pointer px-4 py-3 text-[13px] font-medium">Done ({done.length})</summary>
+                <summary className="cursor-pointer px-4 py-3 text-sm font-medium">Done ({done.length})</summary>
                 <ul className="divide-y divide-line border-t border-line">{done.map((f) => <Row key={f.id} f={f} />)}</ul>
               </details>
             </Card>

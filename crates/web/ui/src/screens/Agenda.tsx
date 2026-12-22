@@ -57,19 +57,19 @@ function TimelineView() {
   const r = useRead('plan.day.timeline')
   const t = r?.ok ? toTimeline(r.data) : null
   if (!r) return <Loading />
-  if (!t) return <p className="text-[13px] text-soft">The timeline could not be read.</p>
+  if (!t) return <p className="text-sm text-soft">The timeline could not be read.</p>
   const note = agendaNote(t.agenda)
   const allDay = t.events.filter((e) => e.allDay)
   const now = nowTop(t.now, HOUR)
   return (
     <div className="space-y-2">
-      {note && <p role="status" className="text-[13px] text-attention">{note}</p>}
-      {t.agenda === 'none' && <p className="text-[13px] text-soft">No calendar is connected: connect one with `anvil calendar connect`.</p>}
+      {note && <p role="status" className="text-sm text-attention">{note}</p>}
+      {t.agenda === 'none' && <p className="text-sm text-soft">No calendar is connected: connect one with `anvil calendar connect`.</p>}
       {allDay.length > 0 && <p className="rounded-md bg-page px-2.5 py-1 text-xs text-soft ring-1 ring-line-strong">{allDay.length} all-day {allDay.length === 1 ? 'event' : 'events'} on your calendar.</p>}
       <div className="relative" style={{ height: 12 * HOUR }} aria-label="Timeline of today">
         {Array.from({ length: 12 }, (_, i) => (
           <div key={i} className="absolute right-0 left-0 border-t border-line" style={{ top: i * HOUR }}>
-            <span className="absolute -top-2 left-0 bg-surface px-1 text-[11px] text-soft tabular-nums">{8 + i}:00</span>
+            <span className="absolute -top-2 left-0 bg-surface px-1 text-xs text-soft tabular-nums">{8 + i}:00</span>
           </div>
         ))}
         {place(t.events.filter((e) => !e.allDay)).map((e, i) => {
@@ -133,15 +133,15 @@ function DayView() {
     setBusy(false)
   }
   if (!r) return <Loading />
-  if (!p) return <p role="alert" className="text-[13px] text-error">{r.ok ? 'The server answered something this page does not understand.' : outcomeLine(r).text}</p>
+  if (!p) return <p role="alert" className="text-sm text-error">{r.ok ? 'The server answered something this page does not understand.' : outcomeLine(r).text}</p>
   const c = controls(p, off)
   const note = agendaNote(p.agenda)
   const { stay, moves } = rows(p)
   const open = openQuestions(p)
   const list = (title: string, rs: Row[]) => (
     <section aria-label={title}>
-      <h3 className="text-[13px] font-medium">{title} ({rs.length})</h3>
-      <ul className="divide-y divide-line text-[13px]">
+      <h3 className="text-sm font-medium">{title} ({rs.length})</h3>
+      <ul className="divide-y divide-line text-sm">
         {rs.map((x) => (
           <li key={x.id} className="flex items-center gap-2 py-1.5">
             {x.change ? (
@@ -159,7 +159,7 @@ function DayView() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="text-[13px]">
+        <div className="text-sm">
           <h3 className="font-medium">{dayLabel(p.date)}</h3>
           <p>Before: {loadWords(p.before, p.capacity)}. After: {loadWords(p.after, p.capacity)}{p.free > 0 ? `, ${hm(p.free)} free` : ''}.</p>
         </div>
@@ -167,7 +167,7 @@ function DayView() {
         <Button v="primary" size="sm" disabled={!canApply || !c.canApply || busy} title={canApply ? undefined : 'This server cannot apply a day proposal yet.'} onClick={() => void apply()}>{c.label}</Button>
       </div>
       {note && (
-        <p role="status" className="flex items-center gap-2 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-[13px] text-attention">
+        <p role="status" className="flex items-center gap-2 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-sm text-attention">
           <AlertCircle className="size-4 shrink-0" aria-hidden />
           {note}
         </p>
@@ -175,10 +175,10 @@ function DayView() {
       <p className="text-xs text-soft">Proposal only: nothing changes until you apply. Days only, no times. Untick a change to keep it as it is.{c.fresh > 0 && ` ${c.fresh} question${c.fresh === 1 ? '' : 's'} will be asked when you apply.`}</p>
       {open.length > 0 && (
         <section aria-label="Questions" className="space-y-2 rounded-lg border border-line-strong bg-hover p-3">
-          <h3 className="text-[13px] font-medium">Questions for you ({open.length})</h3>
+          <h3 className="text-sm font-medium">Questions for you ({open.length})</h3>
           {open.map((q) => (
             <div key={q.id} role="group" aria-label={q.title} className="space-y-1.5">
-              <p className="text-[13px]">{q.title}</p>
+              <p className="text-sm">{q.title}</p>
               <div className="flex flex-wrap gap-1.5">
                 {q.options.map((o) => (
                   <Button key={o.key} size="sm" disabled={!!wait || busy} onClick={() => void answer(q.id, o.key)}>{o.label}</Button>
@@ -186,15 +186,15 @@ function DayView() {
               </div>
             </div>
           ))}
-          {wait && <p role="status" className="text-xs text-attention">{wait}</p>}
+          {wait && <p role="status" className="text-sm text-attention">{wait}</p>}
         </section>
       )}
       {stay.length > 0 && list('Stays today', stay)}
       {moves.length > 0 && list('Moves', moves)}
       {p.warnings.length > 0 && (
         <section aria-label="Not planned">
-          <h3 className="text-[13px] font-medium">Not planned ({p.warnings.length})</h3>
-          <ul className="divide-y divide-line text-[13px]">
+          <h3 className="text-sm font-medium">Not planned ({p.warnings.length})</h3>
+          <ul className="divide-y divide-line text-sm">
             {p.warnings.map((w) => (
               <li key={w.id} className="flex items-baseline justify-between gap-3 py-1.5">
                 <span className="min-w-0"><span className="font-medium">{w.title}</span> <span className="text-xs text-soft">{warningWords(w)}</span></span>
@@ -204,7 +204,7 @@ function DayView() {
           </ul>
         </section>
       )}
-      {stay.length + moves.length + p.warnings.length === 0 && <p className="text-[13px] text-soft">Nothing planned for today.</p>}
+      {stay.length + moves.length + p.warnings.length === 0 && <p className="text-sm text-soft">Nothing planned for today.</p>}
     </div>
   )
 }
@@ -222,9 +222,9 @@ function WeekColumn({ d, scope }: { d: WeekDay; scope: Scope }) {
   const c = column(d)
   const load = caps.length || d.closed ? weekDayLoad(d, caps) : { text: hm(d.load), over: false }
   return (
-    <li className={cx('rounded-lg border p-2 text-[13px]', d.closed ? 'border-line bg-page text-soft' : 'border-line-strong bg-surface')}>
+    <li className={cx('rounded-lg border p-2 text-sm', d.closed ? 'border-line bg-page text-soft' : 'border-line-strong bg-surface')}>
       <p className="font-medium">{c.label}</p>
-      {d.closed ? <p className="text-xs">Closed</p> : <p className={cx('text-xs tabular-nums', load.over ? 'text-error' : 'text-soft')}>{load.text}{load.over && ', too much'}</p>}
+      {d.closed ? <p className="text-xs">Closed</p> : <p className={cx('text-sm tabular-nums', load.over ? 'text-error' : 'text-soft')}>{load.text}{load.over && ', too much'}</p>}
       {c.blocks && <p className="mt-1 rounded bg-hover px-1.5 py-0.5 text-xs text-soft">{c.blocks}</p>}
       <ul className="mt-1 space-y-1">
         {d.items.map((i) => (
@@ -271,9 +271,9 @@ function WeekView({ scope }: { scope: Scope }) {
         </Button>
       </div>
       {!r && <Loading />}
-      {r && !r.ok && <p role="alert" className="text-[13px] text-error">{outcomeLine(r).text}</p>}
+      {r && !r.ok && <p role="alert" className="text-sm text-error">{outcomeLine(r).text}</p>}
       {note && (
-        <p role="status" className="flex items-center gap-2 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-[13px] text-attention">
+        <p role="status" className="flex items-center gap-2 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-sm text-attention">
           <AlertCircle className="size-4 shrink-0" aria-hidden />
           {note}
         </p>
@@ -286,8 +286,8 @@ function WeekView({ scope }: { scope: Scope }) {
           </ol>
           {week.unplaced.length > 0 && (
             <div>
-              <h3 className="text-[13px] font-medium">Not placed ({week.unplaced.length})</h3>
-              <ul className="divide-y divide-line text-[13px]">
+              <h3 className="text-sm font-medium">Not placed ({week.unplaced.length})</h3>
+              <ul className="divide-y divide-line text-sm">
                 {week.unplaced.map((u) => (
                   <li key={u.id} className="flex items-baseline justify-between gap-3 py-1.5">
                     <span className="min-w-0"><span className="font-medium">{u.title}</span> <span className="text-xs text-soft">{unplacedLine(u)}</span></span>
@@ -331,14 +331,14 @@ function Blocks({ scope }: { scope: Scope }) {
   if (!s.can([...WEEK_NEEDS.blockList]).real) return null
   return (
     <section aria-label="Recurring blocks" className="border-t border-line pt-3">
-      <h3 className="text-[13px] font-medium">Recurring blocks</h3>
+      <h3 className="text-sm font-medium">Recurring blocks</h3>
       <p className="mb-2 text-xs text-soft">Time that is always taken, such as lunch or a stand-up. Declaring a name again replaces it.</p>
-      <ul className="mb-2 text-[13px]">
+      <ul className="mb-2 text-sm">
         {blocks.map((b) => (
           <li key={b.name} className="flex items-center gap-3 py-1">
             <span className="min-w-0 flex-1">
               <span className="font-medium">{b.name}</span>{' '}
-              {b.problem ? <span className="text-xs text-error">ignored: {b.problem}</span> : <span className="text-xs text-soft">{b.minutes} min · {b.days} · {b.environment}</span>}
+              {b.problem ? <span className="text-sm text-error">ignored: {b.problem}</span> : <span className="text-xs text-soft">{b.minutes} min · {b.days} · {b.environment}</span>}
             </span>
             <Button size="icon" v="ghost" aria-label={`Remove ${b.name}`} disabled={!removeOk} onClick={() => void run(post('plan.block.remove', { name: b.name }))}><Trash2 className="size-4" aria-hidden /></Button>
           </li>
@@ -346,10 +346,10 @@ function Blocks({ scope }: { scope: Scope }) {
         {r && blocks.length === 0 && <li className="text-xs text-soft">No block declared.</li>}
       </ul>
       <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (input) void run(post('plan.block.set', input)).then((ok) => { if (ok) { setName(''); setMinutes(''); setDays('') } }) }}>
-        <input aria-label="Block name" placeholder="Name (lunch)" value={name} onChange={(e) => setName(e.target.value)} className="h-8 w-36 rounded-md border border-line-strong px-2.5 text-[13px]" />
-        <input aria-label="Minutes per day" type="number" min={1} max={1440} placeholder="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} className="h-8 w-20 rounded-md border border-line-strong px-2 text-[13px]" />
-        <input aria-label="Days: weekdays, daily or a list such as mon,wed" placeholder="weekdays" value={days} onChange={(e) => setDays(e.target.value)} className="h-8 w-40 rounded-md border border-line-strong px-2.5 text-[13px]" />
-        <select aria-label="Environment of the block" value={environment} onChange={(e) => setEnvironment(e.target.value as Env)} className="h-8 rounded-md border border-line-strong px-2 text-[13px]">
+        <input aria-label="Block name" placeholder="Name (lunch)" value={name} onChange={(e) => setName(e.target.value)} className="h-8 w-36 rounded-md border border-line-strong px-2.5 text-sm" />
+        <input aria-label="Minutes per day" type="number" min={1} max={1440} placeholder="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} className="h-8 w-20 rounded-md border border-line-strong px-2 text-sm" />
+        <input aria-label="Days: weekdays, daily or a list such as mon,wed" placeholder="weekdays" value={days} onChange={(e) => setDays(e.target.value)} className="h-8 w-40 rounded-md border border-line-strong px-2.5 text-sm" />
+        <select aria-label="Environment of the block" value={environment} onChange={(e) => setEnvironment(e.target.value as Env)} className="h-8 rounded-md border border-line-strong px-2 text-sm">
           {ENVS.map((e) => <option key={e} value={e}>{e}</option>)}
         </select>
         <Button type="submit" size="sm" disabled={!input || !setOk}>Declare</Button>
@@ -377,7 +377,7 @@ function SyncDrawer({ scope, sync, setSync }: { scope: Scope; sync: Sync; setSyn
   const left = sync.unresolved.filter((u) => scope.env === 'all' || u.key.endsWith(`/${scope.env}`))
   const pending = !sync.written && sync.ops.length > 0
   return (
-    <div role="region" aria-label="Calendar changes" className="space-y-2 rounded-md border border-line p-3 text-[13px]">
+    <div role="region" aria-label="Calendar changes" className="space-y-2 rounded-md border border-line p-3 text-sm">
       <p role="status">{countsLine(sync)}</p>
       {view.groups.map((g) => (
         <div key={g.environment}>
@@ -497,7 +497,7 @@ export function Agenda() {
               <div className={cx('h-full', over ? 'bg-error' : 'bg-success')} style={{ width: `${Math.min(100, day.capacity > 0 ? (day.load / day.capacity) * 100 : 0)}%` }} />
             </div>
             {over ? (
-              <p className="text-xs text-error">
+              <p className="text-sm text-error">
                 {hm(day.over)} too much. <button type="button" className="cursor-pointer font-medium underline" onClick={() => void openProposal()}>Push overflow to tomorrow ({toMove})…</button>
               </p>
             ) : (
@@ -508,7 +508,7 @@ export function Agenda() {
         )}
       </div>
       {day && day.slipped > 0 && (
-        <p role="status" className="flex items-center gap-2 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-[13px] text-attention">
+        <p role="status" className="flex items-center gap-2 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-sm text-attention">
           <AlertCircle className="size-4" aria-hidden />
           {slippedLine(day.slipped)}
         </p>
@@ -530,7 +530,7 @@ export function Agenda() {
             <Button size="sm" disabled={!syncReal} title={syncReal ? undefined : 'This server cannot write planned blocks to a calendar yet.'} onClick={() => void preview()}><SyncIcon className="size-3.5" aria-hidden />Sync to calendar</Button>
           </div>
         </div>
-        {calProblem && <p role="alert" className="text-[13px] text-attention">{calProblem}</p>}
+        {calProblem && <p role="alert" className="text-sm text-attention">{calProblem}</p>}
         {sync && <div className="flex justify-end"><Button size="sm" v="ghost" onClick={() => setSync(null)}>Close the sync</Button></div>}
         {sync && <SyncDrawer scope={scope} sync={sync} setSync={setSync} />}
         {view === 'week' && weekReal ? (
@@ -545,9 +545,9 @@ export function Agenda() {
       <Card className="overflow-hidden">
         <CardHead title="In order" sub="The server's order. Drag a task by its handle, or focus the handle and press the up or down arrow; the buttons do the same." />
         <form className="flex flex-wrap gap-2 px-4 pb-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) add() }}>
-          <input aria-label="New task" placeholder="Add a task" value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 min-w-40 flex-1 rounded-md border border-line-strong px-2.5 text-[13px]" />
-          <input aria-label="Minutes" type="number" min={1} max={2400} placeholder="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} className="h-8 w-20 rounded-md border border-line-strong px-2 text-[13px]" />
-          <select aria-label="Project" value={picked} disabled={!addReal} title={addReal ? undefined : 'This server cannot file a task under a project yet.'} onChange={(e) => setProject(e.target.value)} className="h-8 rounded-md border border-line-strong px-2 text-[13px] disabled:opacity-50">
+          <input aria-label="New task" placeholder="Add a task" value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 min-w-40 flex-1 rounded-md border border-line-strong px-2.5 text-sm" />
+          <input aria-label="Minutes" type="number" min={1} max={2400} placeholder="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} className="h-8 w-20 rounded-md border border-line-strong px-2 text-sm" />
+          <select aria-label="Project" value={picked} disabled={!addReal} title={addReal ? undefined : 'This server cannot file a task under a project yet.'} onChange={(e) => setProject(e.target.value)} className="h-8 rounded-md border border-line-strong px-2 text-sm disabled:opacity-50">
             <option value="">{NO_PROJECT}</option>
             {projectsInScope(projects, scope).map((p) => <option key={p.name} value={p.name}>{p.name} · {p.environment}</option>)}
           </select>
@@ -588,7 +588,7 @@ export function Agenda() {
                   </p>
                 </div>
                 {projects.length > 0 && (
-                  <select aria-label={`Project of ${i.title}`} disabled={!editReal} title={editReal ? undefined : 'This server cannot change the project of a task yet.'} value={ofItem.get(i.id)?.project ?? ''} className="h-8 rounded-md border border-line-strong px-2 text-[13px]" onChange={(e) => void say(post('plan.edit', projectEdit(i.id, e.target.value)))}>
+                  <select aria-label={`Project of ${i.title}`} disabled={!editReal} title={editReal ? undefined : 'This server cannot change the project of a task yet.'} value={ofItem.get(i.id)?.project ?? ''} className="h-8 rounded-md border border-line-strong px-2 text-sm" onChange={(e) => void say(post('plan.edit', projectEdit(i.id, e.target.value)))}>
                     <option value="">{NO_PROJECT}</option>
                     {projects.map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
                   </select>
@@ -601,7 +601,7 @@ export function Agenda() {
                 )}
               </li>
               {day && over && n === day.fits - 1 && n < visible.length - 1 && filter === 'all' && (
-                <li aria-label="Over capacity below this line" className="flex items-center gap-2 bg-error/10 px-4 py-1 text-[11px] font-medium text-error">
+                <li aria-label="Over capacity below this line" className="flex items-center gap-2 bg-error/10 px-4 py-1 text-sm font-medium text-error">
                   <span className="h-px flex-1 bg-error" />
                   Over capacity below this line
                   <span className="h-px flex-1 bg-error" />
@@ -633,7 +633,7 @@ export function Agenda() {
           <Card className="w-[420px] max-w-[92vw] p-4 shadow-window">
             <h2 className="text-sm font-medium">Move {proposal.moves.length} to tomorrow?</h2>
             <p className="mb-2 text-xs text-soft">Proposed: tasks from the bottom of the list, until the day fits {hm(day?.capacity ?? 0)}. Nothing moves until you confirm.</p>
-            <ul className="mb-3 space-y-1 text-[13px]">
+            <ul className="mb-3 space-y-1 text-sm">
               {proposal.moves.map((m) => (
                 <li key={m.id} className="flex justify-between gap-3">
                   <span className="truncate">{m.title}</span>

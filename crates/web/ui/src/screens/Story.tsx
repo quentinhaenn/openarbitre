@@ -33,7 +33,7 @@ const STATE_BADGE: Record<string, string> = { waiting: 'bg-attention/10 text-att
 
 function CellMark({ state, label, n }: { state: CellState; label: string; n: number }) {
   return (
-    <span title={`${n} ${label}: ${CELL_WORDS[state]}`} className={cx('grid size-[18px] place-items-center rounded text-[10px] font-medium', CELL[state])}>
+    <span title={`${n} ${label}: ${CELL_WORDS[state]}`} className={cx('grid size-[18px] place-items-center rounded text-xs font-medium', CELL[state])}>
       <span className="sr-only">{`${n} ${label}: ${CELL_WORDS[state]}`}</span>
       {state === 'done' && <Check className="size-3" aria-hidden />}
       {state === 'progress' && <Loader className="size-3" aria-hidden />}
@@ -47,7 +47,7 @@ const KindBadge = ({ kind }: { kind: string }) => (kindWord(kind) ? <Badge class
 /** The story row of frame 09.2, shared by the flat list and the epic cards. */
 export function StoryTable({ stories }: { stories: Story[] }) {
   return (
-      <table className="w-full table-fixed border-t border-line text-[13px]">
+      <table className="w-full table-fixed border-t border-line text-sm">
         <thead>
           <tr className="text-left text-xs text-soft">
             <th className="px-4 py-2 font-medium">Story</th>
@@ -180,24 +180,24 @@ function PhaseReview({ s }: { s: Story }) {
   return (
     <Card className="space-y-3 p-4">
       <h2 className="flex items-center gap-2 font-medium"><ClipboardCheck className="size-4 text-attention" aria-hidden />Phase documents</h2>
-      {d.disagree.length > 0 && <p role="status" className="text-[13px] text-attention">Another copy of this story differs: {d.disagree.join(', ')}. You are reading {d.source}.</p>}
-      {d.phases.some((p) => p.moved) && <p role="status" className="text-[13px] text-attention">Moved without your verdict: {d.phases.filter((p) => p.moved).map((p) => p.name).join(', ')}.</p>}
+      {d.disagree.length > 0 && <p role="status" className="text-sm text-attention">Another copy of this story differs: {d.disagree.join(', ')}. You are reading {d.source}.</p>}
+      {d.phases.some((p) => p.moved) && <p role="status" className="text-sm text-attention">Moved without your verdict: {d.phases.filter((p) => p.moved).map((p) => p.name).join(', ')}.</p>}
       {d.docs.map((x) => (
         <details key={x.name} className="rounded-md border border-line">
-          <summary className="cursor-pointer px-3 py-2 text-[13px] font-medium">{x.name}</summary>
+          <summary className="cursor-pointer px-3 py-2 text-sm font-medium">{x.name}</summary>
           <div className="max-h-96 space-y-2 overflow-auto border-t border-line px-3 py-2 text-xs"><Markdown text={x.text} /></div>
         </details>
       ))}
-      {sent.map(([p, verdict, state]) => <p key={p} role="status" className="text-[13px] text-attention">{verdictLine(p, verdict, state)}</p>)}
+      {sent.map(([p, verdict, state]) => <p key={p} role="status" className="text-sm text-attention">{verdictLine(p, verdict, state)}</p>)}
       {phase && !sent.some(([p, , st]) => p === phase && st === 'pending') && (
         <div className="space-y-2">
-          <p className="text-[13px] text-soft">The {phase} phase waits for you. The orchestrator applies your verdict; the tool writes no file.</p>
-          <textarea aria-label="Note for the session" rows={3} maxLength={NOTE_MAX} value={note} placeholder="Note (required to request changes)" onChange={(e) => setNote(e.target.value)} className="w-full rounded-md border border-line-strong px-2.5 py-2 text-[13px]" />
+          <p className="text-sm text-soft">The {phase} phase waits for you. The orchestrator applies your verdict; the tool writes no file.</p>
+          <textarea aria-label="Note for the session" rows={3} maxLength={NOTE_MAX} value={note} placeholder="Note (required to request changes)" onChange={(e) => setNote(e.target.value)} className="w-full rounded-md border border-line-strong px-2.5 py-2 text-sm" />
           <div className="flex gap-2">
             <Button v="primary" disabled={!!msg} onClick={() => give('approve')}><Check className="size-4" aria-hidden />Approve {phase}</Button>
             <Button disabled={!!msg || !note.trim()} onClick={() => give('changes')}>Request changes</Button>
           </div>
-          {(msg || said) && <p role="status" className="text-xs text-attention">{msg ?? said}</p>}
+          {(msg || said) && <p role="status" className="text-sm text-attention">{msg ?? said}</p>}
         </div>
       )}
     </Card>
@@ -224,7 +224,7 @@ function PlanReview({ s }: { s: Story }) {
   return (
     <div className="space-y-5">
       <div>
-        <a href={href({ page: 'roadmap' })} className="mb-2 inline-flex items-center gap-1 text-[13px] text-soft hover:underline"><ArrowLeft className="size-3.5" aria-hidden />All stories</a>
+        <a href={href({ page: 'roadmap' })} className="mb-2 inline-flex items-center gap-1 text-sm text-soft hover:underline"><ArrowLeft className="size-3.5" aria-hidden />All stories</a>
         <p className="flex items-center gap-2 text-sm"><span className="font-medium">{s.story}</span><KindBadge kind={s.kind} /><Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge></p>
         <h1 className="text-2xl font-medium tracking-tight">{titleOf(s) || s.story}</h1>
       </div>
@@ -239,7 +239,7 @@ function PlanReview({ s }: { s: Story }) {
         </ol>
       </Card>
       {alertWord(s.alert) && (
-        <div role="status" className="flex items-center justify-between gap-4 rounded-md bg-attention/10 px-4 py-3 text-[13px] text-attention ring-1 ring-attention/40">
+        <div role="status" className="flex items-center justify-between gap-4 rounded-md bg-attention/10 px-4 py-3 text-sm text-attention ring-1 ring-attention/40">
           <p>{alertWord(s.alert)}</p>
           {s.alert === 'cap_reached' && <Button disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes, '', project, true, s.rev)}>Allow one more round</Button>}
         </div>
@@ -247,15 +247,15 @@ function PlanReview({ s }: { s: Story }) {
       {warnings.length > 0 && (
         <Card className="p-4">
           <h2 className="flex items-center gap-2 font-medium"><AlertTriangle className="size-4 text-attention" aria-hidden />Warnings from the last hand-over</h2>
-          <ul className="mt-2 list-disc pl-5 text-[13px] text-attention">{warnings.map((w) => <li key={w}>{warningWord(w)}</li>)}</ul>
+          <ul className="mt-2 list-disc pl-5 text-sm text-attention">{warnings.map((w) => <li key={w}>{warningWord(w)}</li>)}</ul>
         </Card>
       )}
       {s.waiting === 'plan' && (
         <Card className="flex items-start justify-between gap-6 p-4">
           <div className="min-w-0">
             <h2 className="flex items-center gap-2 font-medium"><ClipboardCheck className="size-4 text-attention" aria-hidden />Plan waiting for your review</h2>
-            <p className="mt-1 text-[13px] text-soft">Approving lets the orchestrator start the next step right away; it runs no command itself. The planned tasks are listed below.</p>
-            <dl className="mt-3 grid grid-cols-[80px_1fr] gap-y-1 text-[13px]">
+            <p className="mt-1 text-sm text-soft">Approving lets the orchestrator start the next step right away; it runs no command itself. The planned tasks are listed below.</p>
+            <dl className="mt-3 grid grid-cols-[80px_1fr] gap-y-1 text-sm">
               <dt className="text-soft">Tasks</dt>
               <dd>{counts.all}</dd>
               {PLAN_ROWS.map(([label, key]) => (
@@ -277,12 +277,12 @@ function PlanReview({ s }: { s: Story }) {
                   value={note}
                   placeholder="Note for the planner (optional)"
                   onChange={(e) => setNote(e.target.value)}
-                  className="w-full rounded-md border border-line-strong px-2.5 py-2 text-[13px]"
+                  className="w-full rounded-md border border-line-strong px-2.5 py-2 text-sm"
                 />
                 <p className="text-right text-xs text-soft">{note.length} / {NOTE_MAX}</p>
                 <p className="text-xs text-soft">{noteTarget(project, hasOrchestrator)}</p>
                 <Button className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes, note, project, false, s.rev).then((ok) => ok && setNote(''))}>Request changes</Button>
-                {msg && <p role="status" className="text-xs text-attention">{msg}</p>}
+                {msg && <p role="status" className="text-sm text-attention">{msg}</p>}
                 <p className="text-xs text-soft">Request changes sends the plan back to the planner. Sessions of this story can read your note.</p>
               </>
             ) : (
@@ -317,7 +317,7 @@ function PlanReview({ s }: { s: Story }) {
               <span className="w-40 text-right">Last update</span>
             </div>
             {g.tasks.map((t) => (
-              <div key={t.id} className="flex items-center gap-4 border-t border-line px-4 py-2.5 text-[13px]">
+              <div key={t.id} className="flex items-center gap-4 border-t border-line px-4 py-2.5 text-sm">
                 <code className="w-10 shrink-0 font-mono text-xs text-soft">{t.id}</code>
                 <span className="min-w-0 flex-1 truncate" title={t.note}>{t.note || 'no note'}</span>
                 <span className={cx('flex w-28 items-center gap-1.5', t.status === 'blocked' && 'font-medium text-error')}>
@@ -343,7 +343,7 @@ export function StoryPage({ id }: { id: string }) {
   const one = stories?.find((s) => s.story.toLowerCase() === id.toLowerCase())
   if (!catalogue || !stories) return <Loading />
   if (!can([ACTION]).real) return <Unoffered what="This story cannot be read" action={ACTION} />
-  return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-[13px] text-action hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
+  return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-sm text-action hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
 }
 
 export const openStory = (story: string) => go({ page: 'roadmap', g: story })

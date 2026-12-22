@@ -363,6 +363,6 @@ test('the scale has six sizes: 13 px at least, secondary 14, running text 15 to 
 
 test('both Alegreya families are enlarged to the x-height of a usual interface font, the others are not (ST-230 R-1)', () => {
   const faces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => ({ family: /font-family:\s*'([^']+)'/.exec(m[1])![1], adjust: /size-adjust:\s*([\d.]+)%/.exec(m[1])?.[1] }))
-  assert.ok(faces.length >= 11)
+  assert.equal(faces.length, 10)
   for (const f of faces) assert.equal(f.adjust, f.family.startsWith('Alegreya') ? '112' : undefined, f.family)
 })

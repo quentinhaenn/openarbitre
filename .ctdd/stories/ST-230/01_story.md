@@ -11,9 +11,9 @@ x-height in % of the nominal size, headless Chrome, canvas `measureText('x')` at
 | Alegreya (reading) | 45.6 | 2056 |
 | JetBrains Mono | 55.0 | 3120 |
 | Arial | 51.9 | 2259 |
-| Inter | 54.7 | 3131 |
+| system-ui (macOS) | 50.8 | 2087 |
 
-At the same nominal size our text looks 16 % smaller than Inter: 13 px of Alegreya Sans has the x-height of 11 px of Inter. The screens mostly use 12 and 13 px. Raising nominal sizes alone would hide the cause.
+At the same nominal size our text looks 11 % smaller than Arial and 9 % smaller than the system font: 13 px of Alegreya Sans has the x-height of 11.5 px of Arial. The screens mostly use 12 and 13 px. Raising nominal sizes alone would hide the cause. (A first version of this table had a row for Inter; Inter is not installed here and the row measured the fallback font. It is removed; the 112 % below was derived from Arial and does not change.)
 
 ## Rules
 - **R-1 apparent size.** The `@font-face` rules of Alegreya and Alegreya Sans carry `size-adjust: 112%`: their x-height becomes Arial's (51.6), and lines stay narrower than Arial's. Cinzel and JetBrains Mono are unchanged. One place, every screen follows.
@@ -41,3 +41,10 @@ At the same nominal size our text looks 16 % smaller than Inter: 13 px of Alegre
 - T-2: tokens, `size-adjust`, `index.css` and `g3.css` on the scale.
 - T-3: the classes of every screen on the scale; R-4.
 - T-4: captures at 1440 and 390, overflow fixed where the larger text breaks a fixed width.
+
+## Added during implementation
+- **Top bar.** Larger text no longer fitted between 900 and 1599 px (at 1280 px, chips covered three of the places). The places and chips are tighter there; below 1400 px the word "Anvil" gives way to its mark and the Touch ID chip to its icon (its words stay for screen readers and in the title).
+- **Phone tab bar.** The count of a place wrapped under its label and pushed the icon out of the bar (already so before this story); it now sits on the icon's corner.
+
+## Captures
+`captures/side.png`: one entry before, after, and in the system font at Confluence's sizes (16 and 14 px), at real size. The other files: pages of the built interface on fixture data. Pages with live data were checked too and are not committed: they can show private work.

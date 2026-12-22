@@ -13,7 +13,7 @@ import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet, UNSERVED } from
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="border-t border-line px-6 py-4">
-    <h3 className="mb-2 text-[11px] font-medium tracking-wider text-soft uppercase">{title}</h3>
+    <h3 className="mb-2 text-xs font-medium tracking-wider text-soft uppercase">{title}</h3>
     {children}
   </section>
 )
@@ -31,7 +31,7 @@ function What({ c }: { c: RequestCard }) {
         : 'Steps only you can do'
   const effect = c.state === 'stale' ? 'None as is: its source changed.' : c.kind === 'authorize' ? effectWords(c.scope) : undefined
   return (
-    <div className="mx-6 mb-3 space-y-0.5 rounded-lg bg-page px-3 py-2 text-[13px] ring-1 ring-line-strong">
+    <div className="mx-6 mb-3 space-y-0.5 rounded-lg bg-page px-3 py-2 text-sm ring-1 ring-line-strong">
       <p><b className="font-medium">What:</b> {what}</p>
       {(effect || c.critical) && (
         <p className={cx(c.critical && 'text-error')}>
@@ -70,7 +70,7 @@ function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
       </div>
       <ul className="space-y-1.5">
         {c.subs.map((st, i) => (
-          <li key={i} className="flex items-center gap-2.5 text-[13px]">
+          <li key={i} className="flex items-center gap-2.5 text-sm">
             <input type="checkbox" id={`sub-${i}`} checked={st.done} disabled={!can.real || !open} onChange={() => void s.act(c, { t: 'tick', index: i, on: !st.done })} className="size-4 cursor-pointer" />
             <label htmlFor={`sub-${i}`} className={cx(st.done && 'text-soft line-through')}>{st.text}</label>
           </li>
@@ -80,7 +80,7 @@ function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
       {can.real && open && (
         <>
           <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); add() }}>
-            <input aria-label="Add a sub-step" placeholder="Add a sub-step" maxLength={SUB_MAX} value={text} onChange={(e) => setText(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-line-strong px-2.5 text-[13px]" />
+            <input aria-label="Add a sub-step" placeholder="Add a sub-step" maxLength={SUB_MAX} value={text} onChange={(e) => setText(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-line-strong px-2.5 text-sm" />
             <Button size="sm" disabled={!text.trim() || total >= SUBS_MAX} title={total >= SUBS_MAX ? `${SUBS_MAX} sub-steps at most` : undefined} onClick={add}>Add</Button>
           </form>
           {c.actions.some((a) => a.t === 'done') && (
@@ -111,7 +111,7 @@ function Notes({ scope, title }: { scope: string; title: string }) {
           const shown = all || open === nid
           return (
             <li key={nid} className="rounded-lg border border-line px-3 py-2">
-              <button className="flex w-full cursor-pointer items-center gap-2 text-left text-[13px] font-medium" aria-expanded={shown} onClick={() => setOpen(open === nid ? null : nid)}>
+              <button className="flex w-full cursor-pointer items-center gap-2 text-left text-sm font-medium" aria-expanded={shown} onClick={() => setOpen(open === nid ? null : nid)}>
                 <BookOpen className="size-4 shrink-0 text-soft" aria-hidden />
                 <span className={cx('min-w-0 flex-1', !shown && 'truncate')}>{str(n, 'statement')}</span>
               </button>
@@ -120,7 +120,7 @@ function Notes({ scope, title }: { scope: string; title: string }) {
           )
         })}
       </ul>
-      {notes.length > 2 && <button className="mt-2 cursor-pointer text-[13px] text-action hover:underline" onClick={() => setAll(!all)}>{all ? 'Fold the summaries' : `Show the summaries (${notes.length})`}</button>}
+      {notes.length > 2 && <button className="mt-2 cursor-pointer text-sm text-action hover:underline" onClick={() => setAll(!all)}>{all ? 'Fold the summaries' : `Show the summaries (${notes.length})`}</button>}
     </Section>
   )
 }
@@ -169,7 +169,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   const canDefer = s.can(['agents.gesture.defer']).real
   const unknown = (
     <>
-      <p className="flex items-start gap-2 rounded-lg bg-attention/10 px-3 py-2.5 text-[13px] text-attention ring-1 ring-attention/40">
+      <p className="flex items-start gap-2 rounded-lg bg-attention/10 px-3 py-2.5 text-sm text-attention ring-1 ring-attention/40">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
         {c.status}
       </p>
@@ -193,7 +193,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   if (c.state === 'stale')
     return (
       <div className="space-y-2">
-        <p className="flex items-start gap-2 rounded-lg bg-attention/10 px-3 py-2.5 text-[13px] text-attention ring-1 ring-attention/40">
+        <p className="flex items-start gap-2 rounded-lg bg-attention/10 px-3 py-2.5 text-sm text-attention ring-1 ring-attention/40">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
           {c.status} It cannot be authorized as is.
         </p>
@@ -206,7 +206,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   if (c.state !== 'waiting')
     return (
       <div aria-live="polite" className="space-y-2 rounded-lg bg-page px-3 py-2.5">
-        <p className="text-[13px] font-medium text-ink">{c.status}</p>
+        <p className="text-sm font-medium text-ink">{c.status}</p>
         <div className="flex gap-2">
           {has('withdraw') && <Button size="sm" onClick={() => void s.act(c, { t: 'withdraw' })}>Withdraw the go</Button>}
           {has('sendBack') && <Button size="sm" onClick={() => void s.act(c, { t: 'sendBack' })}>Send back</Button>}
@@ -216,9 +216,9 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   if (refusing)
     return (
       <div>
-        <label className="block text-[13px] text-soft">
+        <label className="block text-sm text-soft">
           Why you refuse (optional, one line, the agent reads it)
-          <input autoFocus maxLength={200} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} className="mt-1 h-9 w-full rounded-lg border border-line-strong px-3 text-[13px]" />
+          <input autoFocus maxLength={200} value={note} onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))} className="mt-1 h-9 w-full rounded-lg border border-line-strong px-3 text-sm" />
         </label>
         <div className="mt-2 flex justify-end gap-2">
           <Button v="ghost" onClick={() => setRefusing(false)}>Cancel</Button>
@@ -230,9 +230,9 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   return (
     <div className="space-y-3">
       {c.run === 'unknown' && unknown}
-      {c.run === 'failed' && <p role="status" className="rounded-lg bg-error/10 px-3 py-2 text-[13px] text-error ring-1 ring-error/40">{c.status}</p>}
+      {c.run === 'failed' && <p role="status" className="rounded-lg bg-error/10 px-3 py-2 text-sm text-error ring-1 ring-error/40">{c.status}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        {c.kind === 'decision' && <span className="text-[13px] text-soft">Choose an option below, or:</span>}
+        {c.kind === 'decision' && <span className="text-sm text-soft">Choose an option below, or:</span>}
         {c.kind === 'by_hand' && (
           <Button v="primary" onClick={() => confirmed(c) && void s.act(c, { t: 'done' })}>
             <Check className="size-4" aria-hidden />Mark done
@@ -248,7 +248,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         </Button>
         <GreyButton part="answerText"><MessageSquare className="size-3.5" aria-hidden />Answer</GreyButton>
       </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         {isDeferred(c, Date.now()) && (
           <>
             <span className="text-soft">{deferredLine(c)}.</span>
@@ -268,7 +268,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         )}
       </div>
       {crit ? (
-        <p className="text-xs text-error">Critical target “{c.target ?? c.confirmText}” (<a className="underline" href="#/settings">Settings › Safety</a>): Touch ID before the order, every time, even with the window open.</p>
+        <p className="text-sm text-error">Critical target “{c.target ?? c.confirmText}” (<a className="underline" href="#/settings">Settings › Safety</a>): Touch ID before the order, every time, even with the window open.</p>
       ) : (
         c.kind === 'authorize' && (
           <p className="text-xs text-soft">
@@ -295,11 +295,11 @@ export function Panel({ id }: { id?: string }) {
       <div className="px-6 pt-5 pb-4">
         <div className="mb-2 flex items-center gap-2">
           <LevelBadge c={c} full />
-          {c.state === 'stale' && <span className="rounded-md bg-attention/15 px-1.5 py-0.5 text-[11px] font-medium text-attention">Source changed</span>}
-          {!c.verified && <span className="text-[11px] text-soft">unverified depositor</span>}
+          {c.state === 'stale' && <span className="rounded-md bg-attention/15 px-1.5 py-0.5 text-sm font-medium text-attention">Source changed</span>}
+          {!c.verified && <span className="text-xs text-soft">unverified depositor</span>}
         </div>
         <h2 className="text-xl font-medium tracking-tight text-ink">{c.title}</h2>
-        <p className="mt-1 text-[13px] text-soft">
+        <p className="mt-1 text-sm text-soft">
           {folder(c.copy) && <span title={c.copy}>Working copy {folder(c.copy)} · </span>}asked {ago(c.modifiedAt)}
         </p>
       </div>
@@ -312,9 +312,9 @@ export function Panel({ id }: { id?: string }) {
       <Section title="What will happen">
         {c.kind === 'authorize' && (
           <>
-            {c.state === 'stale' && <p className="mb-1 text-xs font-medium text-attention">Obsolete: its source changed, this command will not run.</p>}
-            <pre className={cx('overflow-x-auto rounded-lg px-3.5 py-2.5 font-mono text-[12.5px]', c.state === 'stale' ? 'bg-hover text-soft line-through' : 'bg-term text-term-text')}>$ {c.command}</pre>
-            <dl className="mt-3 grid grid-cols-[120px_1fr] gap-y-1.5 text-[13px]">
+            {c.state === 'stale' && <p className="mb-1 text-sm font-medium text-attention">Obsolete: its source changed, this command will not run.</p>}
+            <pre className={cx('overflow-x-auto rounded-lg px-3.5 py-2.5 font-mono text-xs', c.state === 'stale' ? 'bg-hover text-soft line-through' : 'bg-term text-term-text')}>$ {c.command}</pre>
+            <dl className="mt-3 grid grid-cols-[120px_1fr] gap-y-1.5 text-sm">
               {whereWords(c.scope) && (<><dt className="text-soft">Where</dt><dd>{whereWords(c.scope)}</dd></>)}
               {effectWords(c.scope) && (<><dt className="text-soft">Effect</dt><dd>{effectWords(c.scope)}</dd></>)}
               {c.critical && (<><dt className="text-soft">Critical target</dt><dd className="font-medium text-error">{c.target ?? c.confirmText}</dd></>)}
@@ -330,12 +330,12 @@ export function Panel({ id }: { id?: string }) {
         )}
         {c.kind === 'decision' && (
           <>
-            <p className="text-[15px] font-medium">{c.question ?? c.title}</p>
+            <p className="text-base font-medium">{c.question ?? c.title}</p>
             {c.state === 'waiting' && (
               <div className="mt-3 space-y-2">
                 {c.options.map((o) => (
                   <div key={o.key} className="flex items-center gap-3 rounded-lg border border-line px-3 py-2">
-                    <span className="flex-1 text-[13px] font-medium">{o.label}</span>
+                    <span className="flex-1 text-sm font-medium">{o.label}</span>
                     <Button size="sm" v="primary" onClick={() => void s.act(c, { t: 'choose', key: o.key, label: o.label })}>Choose</Button>
                   </div>
                 ))}
@@ -345,22 +345,22 @@ export function Panel({ id }: { id?: string }) {
         )}
         {c.kind === 'by_hand' && (
           <>
-            <p className="mb-2 text-[13px] text-soft">Follow these steps, then mark it done.</p>
+            <p className="mb-2 text-sm text-soft">Follow these steps, then mark it done.</p>
             <ol className="space-y-1.5">
               {c.steps.map((st, i) => (
-                <li key={st} className="flex gap-2.5 text-[13px]">
-                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-hover text-[11px] font-medium">{i + 1}</span>
+                <li key={st} className="flex gap-2.5 text-sm">
+                  <span className="grid size-5 shrink-0 place-items-center rounded-full bg-hover text-xs font-medium">{i + 1}</span>
                   {st}
                 </li>
               ))}
             </ol>
             {c.address &&
               (c.address.startsWith('https://') ? (
-                <a href={c.address} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-[13px] text-action hover:underline">
+                <a href={c.address} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex items-center gap-1 text-sm text-action hover:underline">
                   Open the console<ExternalLink className="size-3" aria-hidden />
                 </a>
               ) : (
-                <p className="mt-3 text-[13px]">{c.address}</p>
+                <p className="mt-3 text-sm">{c.address}</p>
               ))}
           </>
         )}
@@ -368,7 +368,7 @@ export function Panel({ id }: { id?: string }) {
       </Section>
       <SubSteps c={c} close={close} />
       <Section title="Why it asks">
-        {c.why ? <p className="text-[13px] whitespace-pre-wrap">{c.why}</p> : <p className="text-[13px] text-soft">The agent gave no reason.</p>}
+        {c.why ? <p className="text-sm whitespace-pre-wrap">{c.why}</p> : <p className="text-sm text-soft">The agent gave no reason.</p>}
       </Section>
       <Section title="More context"><div className="space-y-2"><NotYet part="messages" inline /></div></Section>
       <Knows id={c.id} title={c.title} />

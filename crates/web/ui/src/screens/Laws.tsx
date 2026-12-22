@@ -35,7 +35,7 @@ export function RulesCard({ repo }: { repo: string }) {
       <h2 className="font-medium">Rules and verdicts</h2>
       {domains.map((d) => (
         <div key={d.domain} className="space-y-1">
-          <p className="text-[13px] font-medium">{shown(d.domain)} <span className="font-normal text-soft">{lockLine(d)}</span></p>
+          <p className="text-sm font-medium">{shown(d.domain)} <span className="font-normal text-soft">{lockLine(d)}</span></p>
           <Verdicts rows={d.verdicts} />
         </div>
       ))}

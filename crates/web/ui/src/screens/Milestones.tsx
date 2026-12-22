@@ -10,7 +10,7 @@ import { useStories } from './Story.tsx'
 /** ST-86: one story left: what waits for the pilot, steps left, tasks left; finished work is not shown. */
 function LeftStoryRow({ s, reviewable }: { s: LeftStory; reviewable: boolean }) {
   return (
-    <li className="border-t border-line px-4 py-2.5 text-[13px]">
+    <li className="border-t border-line px-4 py-2.5 text-sm">
       <p className="flex items-center gap-2"><a href={href({ page: 'roadmap', g: s.id })} className="font-medium hover:underline">{s.id}</a><span className="truncate">{s.title}</span></p>
       <p className="text-soft"><span className="text-soft">Steps left: </span>{stepsText(s)}</p>
       {s.tasks.length > 0 && <p className="text-soft"><span className="text-soft">Tasks left: </span>{s.tasks.map((t) => (t.note ? `${t.id} ${t.note}` : t.id)).join(', ')}</p>}
@@ -67,7 +67,7 @@ export function Milestones() {
   const groups = leftByProject(left.blocks, pr.data?.projects ?? [])
   return (
     <section aria-label="What's left" className="space-y-4">
-      <p className="text-[13px] font-medium text-ink">{countsLine(left.totals)}{groups.length > 1 && ` · ${groups.length} projects`}</p>
+      <p className="text-sm font-medium text-ink">{countsLine(left.totals)}{groups.length > 1 && ` · ${groups.length} projects`}</p>
       {groups.map((g) => (
         <div key={g.project} className="space-y-2">
           <h2 className="text-sm font-medium text-ink">{g.project} <span className="font-normal text-soft">{countsLine(g.counts)}</span></h2>
@@ -100,7 +100,7 @@ export function Milestones() {
         </div>
       ))}
       {fc && fc.assumptions.length > 0 && <p className="text-xs text-soft">Forecast {fc.assumptions.join('; ')}.</p>}
-      {left.reason && <p role="status" className="text-xs text-attention">Some progress is missing: {left.reason}.</p>}
+      {left.reason && <p role="status" className="text-sm text-attention">Some progress is missing: {left.reason}.</p>}
     </section>
   )
 }

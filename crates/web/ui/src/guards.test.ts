@@ -146,9 +146,9 @@ test('font roles are variables with a generic fallback (R-38)', () => {
     assert.match(v, /(?:^|,)\s*(?:ui-)?(?:serif|sans-serif|monospace)\s*$/, `--font-${n} ends with a generic family`)
   }
 })
-test('the type scale: t-hero 30, t-title 21, t-lead 17, body 15, t-meta 13.5, t-fine 13, runhead 13 (R-38)', () => {
-  const size = (sel: string) => rules(css).filter((r) => r.sel.split(',').map((s) => s.trim()).includes(sel)).map((r) => /font-size\s*:\s*([\d.]+)px/.exec(r.body)?.[1]).find(Boolean)
-  for (const [sel, px] of [['.t-hero', '30'], ['.t-title', '21'], ['.t-lead', '17'], ['body', '15'], ['.t-meta', '13.5'], ['.t-fine', '13'], ['.runhead', '13']] as const) assert.equal(size(sel), px, sel)
+test('each text role sits on its step of the scale: hero, title, lead, body, meta, fine, runhead (R-38, sizes of ST-230 R-2)', () => {
+  const step = (sel: string) => rules(css).filter((r) => r.sel.split(',').map((s) => s.trim()).includes(sel)).map((r) => /font-size\s*:\s*var\(--text-(\w+)\)/.exec(r.body)?.[1]).find(Boolean)
+  for (const [sel, t] of [['.t-hero', '2xl'], ['.t-title', 'xl'], ['.t-lead', 'lg'], ['body', 'base'], ['.t-meta', 'sm'], ['.t-fine', 'xs'], ['.runhead', 'xs']] as const) assert.equal(step(sel), t, sel)
   assert.ok(/\.runhead[^{]*\{[^}]*font-family\s*:\s*var\(--font-display\)/.test(css), '.runhead is set in Cinzel')
 })
 test('no font-size under 13 px, except gutters at 12 (R-38)', () => {
@@ -245,10 +245,11 @@ test('every font size comes from the scale of index.css (ST-230 R-3)', () => {
   assert.deepEqual(files.flatMap((f) => rawSizes(read(f)).map((x) => `${f}: ${x}`)), [])
 })
 
-/** Tags that carry a message and an accessory size (ST-230 R-4). */
-const smallMessages = (s: string) => (s.match(/<\w+[^<>]*\brole="(?:status|alert)"[^<>]*>/g) ?? []).filter((t) => /\btext-xs\b/.test(t))
-test('a status or an alert is never set in the accessory size (ST-230 R-4)', () => {
-  assert.equal(smallMessages('<p role="status" className="text-xs text-attention">').length, 1)
-  assert.equal(smallMessages('<p role="status" className="text-sm">x</p><i className="text-xs">').length, 0)
+/** Tags that carry a message (a status, an alert, a warning or error colour) in the accessory size (ST-230 R-4). */
+const smallMessages = (s: string) => (s.match(/<\w+[^<>]*\btext-xs\b[^<>]*>/g) ?? []).filter((t) => /\brole="(?:status|alert)"|\btext-(?:attention|error)\b/.test(t))
+test('a status, an alert, a warning or an error is never set in the accessory size (ST-230 R-4)', () => {
+  assert.equal(smallMessages('<p role="status" className="text-xs">').length, 1)
+  assert.equal(smallMessages('<span className="text-xs text-error">').length, 1)
+  assert.equal(smallMessages('<p role="status" className="text-sm">x</p><i className="text-xs text-soft">').length, 0)
   assert.deepEqual(sources(/\.tsx$/).flatMap((f) => smallMessages(read(f)).map((x) => `${f}: ${x.slice(0, 90)}`)), [])
 })
