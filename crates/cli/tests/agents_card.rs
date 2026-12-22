@@ -302,6 +302,66 @@ fn no_entrance_lets_an_unproven_caller_write_a_result() {
     assert_eq!(left["results"], json!([]));
 }
 
+// CTDD: RG-224-3
+#[test]
+fn with_a_window_open_only_its_secret_writes_a_result() {
+    let f = fx("result-window");
+    // simulated presence: a sandbox's window opens without Touch ID
+    std::fs::write(f.c.store.with_file_name("sandbox"), "anvil-sandbox v1\n").unwrap();
+    let env = Env {
+        store: f.c.store.clone(),
+        vars: vec![],
+    };
+    let server = Server::start(&env, &[]);
+    let origin = format!("http://localhost:{}", server.port);
+    let host = format!("localhost:{}", server.port);
+    let post = |path: &str, secret: Option<&str>, body: &str| {
+        let mut headers = vec![
+            ("Host", host.as_str()),
+            ("Origin", origin.as_str()),
+            ("Sec-Fetch-Site", "same-origin"),
+        ];
+        headers.extend(secret.map(|s| ("X-Anvil-Presence", s)));
+        send(server.port, "POST", path, &headers, body).json()
+    };
+    let opened = post("/api/presence/open-simulated", None, "{}");
+    let real = opened["data"]["secret"].as_str().expect("secret");
+    // same length, last character changed
+    let (head, last) = real.split_at(real.len() - 1);
+    let near = format!("{head}{}", if last == "A" { "B" } else { "A" });
+    let wrong = [None, Some(""), Some("made-up"), Some(near.as_str())];
+    let rows = || f.c.ok(&["agents", "result", "list"])["results"].clone();
+    let steps = [
+        (
+            "await",
+            json!({"key": "bench", "what": "the bench", "project": "p"}),
+            "awaited",
+            "",
+        ),
+        (
+            "deliver",
+            json!({"key": "bench", "result": "12 s", "where": "file:/tmp/a", "project": "p"}),
+            "ready",
+            "pilot",
+        ),
+    ];
+    for (verb, input, state, ready_by) in steps {
+        let (path, body) = (format!("/api/agents.result.{verb}"), input.to_string());
+        let before = rows();
+        for secret in wrong {
+            let r = post(&path, secret, &body);
+            assert_eq!(failure(&r).2, "identity_mismatch", "{verb} {secret:?}");
+        }
+        assert_eq!(rows(), before, "{verb}: a refused call wrote");
+        let r = post(&path, Some(real), &body);
+        assert_eq!(r["ok"], true, "{verb}: {r}");
+        let all = rows();
+        assert_eq!(all.as_array().unwrap().len(), 1);
+        let got = ["state", "asked_by", "ready_by"].map(|k| all[0][k].as_str().unwrap());
+        assert_eq!(got, [state, "pilot", ready_by]);
+    }
+}
+
 // CTDD: RG-192-17
 #[test]
 fn a_launch_stamps_the_card_digest_and_a_session_with_another_digest_is_refused() {
