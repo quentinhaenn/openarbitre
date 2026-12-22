@@ -1208,7 +1208,6 @@ fn recipe(row: &Value, sheet_digest: &str) -> Value {
     if !option.is_empty() {
         input.insert("option".into(), Value::Str(option));
     }
-    input.insert("project".into(), Value::Str("p".into()));
     if text(row, "action") == "validate" && !sheet_digest.is_empty() {
         input.insert("sheet_digest".into(), Value::Str(sheet_digest.into()));
     }
@@ -1244,12 +1243,22 @@ fn every_row_input_conforms_to_its_descriptor() {
         let sheet = text(&s, "sheet_digest");
         for key in ["actions", "other_actions"] {
             for r in list(&s, key) {
+                // a disabled row is not offered: no call is built from it (e.g. no named session, no `id`)
+                if matches!(get(r, "enabled"), Some(Value::Bool(false))) {
+                    continue;
+                }
                 let name = text(r, "name");
                 let d = all
                     .iter()
                     .find(|a| a.name == name)
                     .unwrap_or_else(|| panic!("no descriptor for {name}"));
-                let input = fill_defaults(d, recipe(r, &sheet)).expect("an object");
+                let mut input = fill_defaults(d, recipe(r, &sheet)).expect("an object");
+                if let Schema::Object(props) = &d.input
+                    && props.iter().any(|p| p.name == "project")
+                    && let Value::Object(o) = &mut input
+                {
+                    o.insert("project".into(), Value::Str("p".into()));
+                }
                 conforms(&d.input, &input)
                     .unwrap_or_else(|e| panic!("{}: {e} in {input:?}", text(r, "action")));
                 checked += 1;

@@ -756,7 +756,7 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         "pr",
     );
     documented.insert(
-        documented.iter().position(|k| *k == "alert").unwrap() + 1,
+        documented.iter().position(|k| *k == "attempt").unwrap() + 1,
         "blocking",
     );
     assert_eq!(doc, documented);
