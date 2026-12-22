@@ -56,7 +56,7 @@ const ACTIONS = [
   'anvil.module.list', 'anvil.module.switch', 'anvil.settings.set', 'anvil.project.list', 'anvil.memory.project.list', 'anvil.kg.search', 'anvil.kg.read', 'anvil.kg.node.add',
   'inbox.list', 'inbox.add', 'inbox.triage', 'inbox.edit', 'inbox.propose', 'inbox.accept', 'inbox.dismiss',
   'plan.list', 'plan.move', 'plan.add', 'plan.capacity.show', 'plan.capacity.set',
-  'prs.list', 'prs.account.list', 'prs.version', 'diff.summary', 'diff.summarize',
+  'prs.list', 'prs.account.list', 'prs.version', 'prs.merge', 'diff.summary', 'diff.summarize',
 ]
 
 const READS = {
@@ -169,12 +169,12 @@ const shown = () => p.evaluate(() => {
   if (live) live.style.display = ''
   return text
 })
-const until = async (fn, why) => assert.ok(await pollUntil(fn, WAIT_MS), `${why} | page: ${(await shown()).replace(/\s+/g, ' ').slice(-300)}`)
+const until = async (fn, why) => assert.ok(await pollUntil(fn, WAIT_MS), `${typeof why === 'function' ? why() : why} | page: ${(await shown()).replace(/\s+/g, ' ').slice(-300)}`)
 const says = (words, why) => until(async () => { const t = await shown(); return typeof words === 'string' ? t.includes(words) : words.test(t) }, why)
 const has = (selector) => p.evaluate((s) => !!document.querySelector(s), selector)
 const valueOf = (selector) => p.evaluate((s) => document.querySelector(s)?.value ?? null, selector)
 const sentTo = (action) => S.sent.filter((x) => x.action === action)
-const requested = (action, n = 1) => until(() => sentTo(action).length >= n, `${n} request(s) for ${action} were expected, the stub got ${sentTo(action).length}`)
+const requested = (action, n = 1) => until(() => sentTo(action).length >= n, () => `${n} request(s) for ${action} were expected, the stub got ${sentTo(action).length}`)
 
 /** The last button of that label (the top dialog comes last), inside the list row holding `row` if given. */
 const button = (label, row, press) => p.evaluate(([label, row, press]) => {
@@ -210,6 +210,11 @@ const submit = async (selector) => {
   await until(async () => (await submitOf(selector))?.off === false, `the form of ${selector} was expected to be sendable`)
   await submitOf(selector, true)
 }
+/** A fresh page on `hash`, once presence is read: a click before that takes the real Touch ID path. */
+const goto = async (hash) => {
+  await p.goto(hash)
+  await until(() => p.evaluate(() => !!document.body.innerText.includes('Local service: answering')), 'the first read was expected')
+}
 const move = (hash) => p.evaluate((h) => { location.hash = h }, hash)
 
 // ---- the store functions, each through a screen that calls it (RG-09) ----
@@ -242,7 +247,7 @@ const CASES = [
 const start = async (c, mode, more = {}) => {
   S = { ...fresh(), open: !!c.open, ...more }
   if (mode) S.plan[c.action] = [mode, 'ok']
-  await p.goto(c.hash)
+  await goto(c.hash)
   await c.prepare?.()
 }
 
@@ -339,7 +344,7 @@ const CANCELLED = /Nothing was sent: [^]*not (complete|allowed)[^]*/
 const dialogSays = (words, why) => until(async () => words.test(await p.evaluate(() => [...document.querySelectorAll('dialog')].pop()?.innerText ?? '')), why)
 const onCard = async (id, more) => {
   S = { ...fresh(), ...more }
-  await p.goto(`#/cockpit?g=${id}`)
+  await goto(`#/cockpit?g=${id}`)
 }
 const AUTHORIZE_CRIT = 'Authorize (Touch ID)'
 const notSentSteps = [
@@ -428,7 +433,7 @@ const notSentSteps = [
   // a silent `done` on G1 holds the page, then each function is tried on another screen
   ...CASES.map((c) => [`${c.fn}: with another action running, not sent and said; free once it ends`, async () => {
     S = { ...fresh(), open: true, plan: { 'pilot/agents.gesture.done': ['silent', 'ok'] } }
-    await p.goto('#/cockpit?g=G1')
+    await goto('#/cockpit?g=G1')
     await click('Mark done')
     await requested('pilot/agents.gesture.done')
     await move(c.held ?? c.hash)
@@ -485,7 +490,7 @@ const limitSteps = [
   }],
   ['a silent read shows the service as down (RG-23)', async () => {
     S = { ...fresh(), mute: true }
-    await p.goto('#/cockpit')
+    await p.goto('#/cockpit') // no chip here: presence is never answered
     await until(() => has('[data-offline]'), 'the "Offline" mark was expected')
     await waited()
   }],
@@ -543,7 +548,7 @@ const typed = async (f, mode) => {
   S = { ...fresh(), open: !!f.open, applyLost: false }
   f.setup?.()
   S.plan[f.action] = [mode, 'ok']
-  await p.goto(f.hash)
+  await goto(f.hash)
   await f.show()
   for (const [selector, value] of f.fields) await fill(selector, value)
   await f.send()
@@ -586,11 +591,23 @@ const typedSteps = FORMS.flatMap((f) => [
   }],
 ])
 
+const lateCapture = ['inbox, add: closed with Esc while sending and opened again, the late success does not close it', async () => {
+  const f = FORMS.find((x) => x.action === 'inbox.add')
+  await typed(f, 'slow')
+  await p.press('Escape')
+  await until(async () => !(await present(f)), 'Esc was expected to close the box')
+  await f.show()
+  await fill(f.fields[0][0], 'a second note')
+  await sleep(1200) // past the late answer
+  assert.equal(await valueOf(f.fields[0][0]), 'a second note', 'the new box stays open with what was typed')
+  assert.equal(sentTo(f.action).length, 1)
+}]
+
 // ---- plain-route writes (RG-06) ----
 
 const plainLost = async (action, body, hash, act, read) => {
   S = { ...fresh(), applyLost: false, plan: { [action]: 'lost' } }
-  await p.goto(hash)
+  await goto(hash)
   await act()
   await unknownOnce(action, body)
   await readAfter(action, read)
@@ -609,7 +626,7 @@ const plainSteps = [
 const repo = (path, more = {}) => ({ repo: path, name: path.slice(3), key: path.slice(3), trusted: false, state: 'none', knowledge: [], epics: [], dropped: [], ...more })
 const onProject = async (setup, plan) => {
   S = { ...fresh(), setup, plan }
-  await p.goto('#/project/p')
+  await goto('#/project/p')
 }
 const trustAll = async () => { await click('Trust all and set up'); await click('Confirm and use Touch ID') }
 const starts = () => S.sent.filter((x) => /^pilot\/agents\.(trust\.set|setup\.start)$/.test(x.action))
@@ -652,7 +669,7 @@ const checkLive = (plan, recovers, refreshes) => async () => {
 const DATE = '[aria-label="Target of M1"]'
 const enterDate = async (mode) => {
   S = { ...fresh(), open: true, plan: { 'pilot/agents.roadmap.dates.set': mode } }
-  await p.goto('#/roadmap')
+  await goto('#/roadmap')
   await fill(DATE, '2026-12-31')
   await p.evaluate((s) => document.querySelector(s).focus(), DATE)
   await p.press('Enter')
@@ -688,7 +705,7 @@ const otherSteps = [
   }],
   ['hand to an agent: a lost mark is "not confirmed", not "could not be marked" (RG-11)', async () => {
     S = { ...fresh(), open: true, plan: { 'pilot/inbox.triage': 'lost' }, applyLost: false }
-    await p.goto('#/inbox')
+    await goto('#/inbox')
     await click('More actions', 'alpha')
     await click('Hand to an agent')
     await submit('#hand-text')
@@ -699,7 +716,7 @@ const otherSteps = [
   }],
   ['removing a key: a lost answer is said (RG-20)', async () => {
     S = { ...fresh(), authenticators: [{ id: 'a1', label: 'Mac' }], plan: { 'presence/remove': 'lost' } }
-    await p.goto('#/settings')
+    await goto('#/settings')
     await click('Remove')
     await click('Yes, remove')
     await unknownOnce('presence/remove', { id: 'a1' })
@@ -710,7 +727,7 @@ const otherSteps = [
   ['check live state: a lost second call is said, never "Checked" (RG-20)', checkLive({ 'anvil.source.refresh': 'lost' }, 1, 1)],
   ['closing the window: a lost answer is said (RG-20)', async () => {
     S = { ...fresh(), plan: { 'presence/close': 'lost' } }
-    await p.goto('#/settings')
+    await goto('#/settings')
     await click('Touch ID window closed')
     await click('Close the Touch ID window')
     await unknownOnce('presence/close', {})
@@ -722,6 +739,17 @@ const otherSteps = [
     await sleep(500)
     assert.deepEqual(sentTo('pilot/agents.roadmap.dates.set').map((x) => x.body), [{ input: { milestone: 'M1', target: '2026-12-31' } }])
   }],
+  ['a refused milestone date: leaving the field sends nothing again, Enter does', async () => {
+    await enterDate([{ refuse: NO }, 'ok'])
+    await says(NO, 'the refusal was expected')
+    await sleep(300)
+    await p.evaluate((s) => document.querySelector(s).blur(), DATE)
+    await sleep(500)
+    assert.equal(sentTo('pilot/agents.roadmap.dates.set').length, 1, 'leaving the field sends nothing again (AC-3)')
+    await p.evaluate((s) => document.querySelector(s).focus(), DATE)
+    await p.press('Enter')
+    await requested('pilot/agents.roadmap.dates.set', 2)
+  }],
   ['a milestone date with a lost answer says so', async () => {
     await enterDate('lost')
     await says(UNKNOWN, 'the unknown outcome was expected')
@@ -730,7 +758,7 @@ const otherSteps = [
 
 // ---- run ----
 
-const STEPS = [...functionSteps, ...lineSteps, ...notSentSteps, ...typedSteps, ...plainSteps, ...otherSteps]
+const STEPS = [...functionSteps, ...lineSteps, ...notSentSteps, ...typedSteps, lateCapture, ...plainSteps, ...otherSteps]
 const ONLY = process.env.ANVIL_STEP
 
 const started = {}
