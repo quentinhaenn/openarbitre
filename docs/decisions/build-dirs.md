@@ -1,75 +1,49 @@
-# Evaluation: build folders, one per worktree (ST-229)
+# Decision: one build folder per worktree, with a size limit (ST-229)
 
-- Date: 2026-12-22 · Status: **proposal, the pilot decides** · Builds on `session-resource-lifecycle.md` ("Build directories", Q-4) and `test-temp.md` (the runner).
+- Date: 2026-12-22 · Status: **accepted in principle** by the pilot ("Oui à ST-229, avec propriété exclusive des artefacts par worktree et budget disque explicite."); the numbers and the text of `AGENTS.md` D and E wait for his answer · Builds on `session-resource-lifecycle.md` ("Build directories", Q-4) and `test-temp.md` (the runner).
 
-## The defect, reproduced
+## The defect
 
-Two worktrees, one function body apart, sources older than the first build, one shared `CARGO_TARGET_DIR`: the tests of the wrong worktree **pass**, with `cargo test` and with nextest. Cargo compares dates and takes the program of the other worktree as fresh. Touching the sources first avoids it, when somebody remembers.
+Two worktrees, one function body apart, sources older than the first build, one shared `CARGO_TARGET_DIR`: the tests of the wrong worktree **passed**, with `cargo test` and with nextest. Cargo compares dates and takes the other worktree's program as fresh. The test `test_a_worktree_never_tests_what_another_one_built` reproduces it; it failed before this decision.
 
-## Proposal
+## Decision
 
-1. **Each worktree builds in its own `target/`.** No slot, no claim file. A slot can change hands only after a purge (pilot rule), so its next build is as cold as in a new folder: slots save no time, and they need a claim, a lock and a purge that this does not. Cargo already locks a folder during a build, and `git worktree remove` takes it away.
-2. **The test runner refuses a program built outside its worktree** (two lines in `scripts/test-tmp.pl`). Tried on the case above: refused through `cargo test` and nextest; each worktree's own folder still works.
-3. **`debug = "line-tables-only"`** for dev and test builds: to measure on the next full run that is needed anyway, before it is decided.
-4. **Old copies.** Cargo never deletes a superseded build. The simplest limit is to delete `target/` when its size passes a budget, at the start of a session. The value needs the measure of point 3.
+1. **Each worktree builds in its own `target/`**, and nobody sets `CARGO_TARGET_DIR`. No slot, no claim file: a slot could change hands only after a purge, so its next build would be as cold as in a new folder. `git worktree remove` takes the folder away.
+2. **The test runner refuses a program built outside its worktree** (`scripts/test-tmp.pl`): the nearest parent folder with a `.git` must be the same for the program and for the crate. The message says what to do.
+3. **Size limit: 10 GB per `target/`** (provisional). Above it, or when the disk has less than 15 GB free, `scripts/build-budget.pl` removes, in that worktree's own folder only, the incremental folders, then the oldest builds that a newer build of the same crate has replaced and that no test run has used for 3 hours, until the size is under the limit. The last build of each crate always stays. If that is not enough, nothing more is removed and the run goes on: a line asks for `cargo clean`.
+4. **Smaller builds**: `debug = "line-tables-only"` (a backtrace keeps names and lines; a debugger no longer shows variables) and `incremental = false` for everybody.
 5. **sccache**: not now, nothing measured asks for it.
 
-## Measured without building anything (2026-12-22)
+## When the size is checked
 
-| | `target` | `target-a` | `target-b` | `target-c` | `target-d` |
+At most once an hour per folder, and only when nextest starts a test: it has listed all its programs by then, and the runner has dated each of them as used. Plain `cargo test` does not say which programs it is still going to run, so nothing is removed in the hour after it starts one (`law.verify` works that way). Nothing is removed while cargo builds there (its own lock, `debug/.cargo-lock`). If a removed build is needed again, cargo builds it again.
+
+## Measured (2026-12-22)
+
+| Build folder, before | `target` | `target-a` | `target-b` | `target-c` | `target-d` |
 |---|---|---|---|---|---|
-| `debug/deps`, GB | 11.2 | 8.1 | 7.3 | 11.0 | 10.5 |
-| of which `.o` files (debug information), GB | 7.1 | 4.4 | 4.0 | 7.0 | 7.1 |
+| Whole folder, GB | 14.0 | 16.4 | 9.5 | 20.5 | 14.6 |
+| `debug/incremental`, GB | 2.2 | 6.0 | 1.8 | 10 | 6.0 |
 
-- `target-c` and `target-d` also hold about 6 GB each in `debug/incremental`; the three others hold none.
-- Superseded copies are a large part: between a quarter and more than three quarters by a rough count (all but the 3 newest variants of each crate). `anvil` alone has 8 to 16 variants in four of the five folders.
-- Spotlight lists no file under `~/Perso`: excluding the build folders would gain nothing there.
+- Object files, which hold the debug information, were 54 to 68 % of `debug/deps`.
+- Keeping only the 4 newest builds of each crate would still leave 8 to 13 GB: removing old builds is not enough alone, hence point 4.
+- With point 4, from an empty folder, `anvil` and one integration test with all their dependencies: 0.97 GB, 69 s.
+- Whole workspace: **not measured yet**.
+- `syspolicyd` (the macOS check of new programs): about 350 % of a core in one reading out of three during that build. macOS protections stay as they are.
+- Spotlight lists no file under `~/Perso`: excluding build folders would gain nothing.
 
-## Cargo's `build-dir`, tried and not kept
+## Moving away from the shared folders
 
-`build.build-dir` with `{workspace-path-hash}` gives each worktree a folder under one parent, and it does isolate the library code. But a test keeps the path of the program it starts (`CARGO_BIN_EXE_*`): after a change of `CARGO_TARGET_DIR`, a test of the wrong worktree started the other's program and passed. It is worth another look only if one parent folder is wanted. `-Z checksum-freshness` would remove the cause, but it is still unstable (cargo 1.99.1).
+`target-d` was deleted on 2026-12-22, on the pilot's yes. `target-a`, `target-b` (except `target-b/git245`, which stays) and `target-c` can go once no session builds there; each session then starts with one cold build in its own `target/`. `target/` of the main checkout stays: it holds the signed release binary. No agent deletes them without the pilot's yes.
+
+## Tried and not kept
+
+Cargo's `build.build-dir` with `{workspace-path-hash}` isolates the libraries, but a test keeps the path of the program it starts (`CARGO_BIN_EXE_*`): after a change of `CARGO_TARGET_DIR`, a test of the wrong worktree started the other's program and passed. `-Z checksum-freshness` would remove the cause; it is still unstable (cargo 1.99.1).
 
 ## Limits
 
-- The runner sees tests only. `cargo clippy` and `cargo build` in a foreign folder are not refused.
-- If a worktree builds in the folder of another one, the owner can then test the wrong code (tried: it happens). Nobody should set `CARGO_TARGET_DIR` any more; the runner refuses only the visitor.
-- `law.verify` with a folder outside the repository would be refused when it runs on this repository; its default, `target/`, is fine.
-- Disk: every active worktree has its own folder. The number of sessions that build at once becomes the limit.
-
-## Not known yet
-
-- Size and time with `line-tables-only`.
-- Processor use of `syspolicyd` and XProtect during a build: the one sample taken had no compiler running (XProtect alone used 50 to 80 % of a core).
-- The pilot's regression test (two worktrees, one function body apart, old dates) is written as a script only, below; it is not in the test suite yet.
-
-## Prototype
-
-Check added to `scripts/test-tmp.pl`, in the `--cargo` block, after the line that lets `cargo run` through (needs `use Cwd qw(abs_path);`):
-
-```perl
-  my ($from, $own) = map { my $d = abs_path($_) // ""; $d =~ s{/[^/]*$}{} until $d eq "" || -e "$d/.git"; $d } $ARGV[0], $ENV{CARGO_MANIFEST_DIR} // ".";
-  $from eq $own or die "$ARGV[0] was built outside $own: it may hold the code of another worktree. Unset CARGO_TARGET_DIR.\n";
-```
-
-Script of the trial (`old`: today's runner, `new`: with the check). It works in a throwaway repository; `runner.pl` is a copy of `scripts/test-tmp.pl` beside it, and the first line names a scratch folder to replace:
-
-```bash
-#!/bin/bash
-# Two worktrees of a throwaway repository, one function body apart, sources older than the first build.
-P=$(mktemp -d /Users/quentin-pro/.claude/jobs/57a2b8e6/tmp/own-XXXX); cd $P; export TMPDIR=$P/tmp/; mkdir tmp; unset CARGO_TARGET_DIR; export CARGO_INCREMENTAL=0
-git init -q -b main main; cd main; mkdir -p src scripts .cargo; cp ../../runner.pl scripts/test-tmp.pl; chmod +x scripts/test-tmp.pl
-printf '[target."cfg(unix)"]\nrunner = "scripts/test-tmp.pl --cargo"\n' > .cargo/config.toml
-printf '[package]\nname="probe"\nversion="0.0.0"\nedition="2021"\n' > Cargo.toml; echo /target > .gitignore
-printf 'pub fn answer() -> u32 { 42 }\n#[test] fn right() { assert_eq!(answer(), 42) }\n' > src/lib.rs
-[ "$1" = new ] && perl -0pi -e 's|(exec \{ \$ARGV\[0\] \} \@ARGV or die "\$ARGV\[0\]: \$!\\n" \}\n)|$1  # A test runs only from the build folder of its own worktree: docs/decisions/build-dirs.md\n  my (\$from, \$own) = map { my \$d = abs_path(\$_) // ""; \$d =~ s{/[^/]*\$}{} until \$d eq "" \|\| -e "\$d/.git"; \$d } \$ARGV[0], \$ENV{CARGO_MANIFEST_DIR} // ".";\n  \$from eq \$own or die "\$ARGV[0] was built outside \$own: it may hold the code of another worktree. Unset CARGO_TARGET_DIR.\\n";\n|; s|use Fcntl|use Cwd qw(abs_path);\nuse Fcntl|' scripts/test-tmp.pl
-perl -c scripts/test-tmp.pl; git add -A; git -c user.name=t -c user.email=t@t commit -qm x --no-verify
-git worktree add -q .claude/worktrees/bad -b bad; sed -i '' 's/{ 42 }/{ 41 }/' .claude/worktrees/bad/src/lib.rs
-find . -name '*.rs' -exec touch -t 202612010000 {} +
-t() { (cd $1; shift; env "$@" cargo test -q 2>&1 | grep -E "^test result|panicked|built outside" | cut -c1-190 | sort -u; env "$@" cargo nextest run --status-level none --final-status-level none 2>&1 | grep -E "Summary|built outside|error" | cut -c1-190 | sort -u); }
-B=.claude/worktrees/bad
-echo "= shared folder: good, then bad"; t . CARGO_TARGET_DIR=$P/shared; t $B CARGO_TARGET_DIR=$P/shared
-echo "= a folder of the main checkout, used by the worktree"; t . CARGO_TARGET_DIR=$P/main/target-c; t $B CARGO_TARGET_DIR=$P/main/target-c
-echo "= own target/"; t .; t $B; t .
-echo "= hole: the worktree only builds in main's folder, then main tests there"
-rm -rf target-h; (cd $B; CARGO_TARGET_DIR=$P/main/target-h cargo test -q --no-run 2>&1 | tail -1); t . CARGO_TARGET_DIR=$P/main/target-h
-```
+- The runner sees tests only. `cargo clippy`, `cargo build` and `cargo run` in a foreign folder are not refused. If a worktree builds in the folder of another one, the owner can then test the wrong code (tried: it happens).
+- A crate copied to a folder with no `.git` above it is refused nowhere: both sides are empty. The tests that build throwaway copies work that way.
+- Between the end of a `cargo test` build and its first test, a nextest run in the same folder could remove an old program about to run. That run fails, and passes when started again.
+- Release builds are counted in the size and never removed.
+- Disk: every active worktree has its own folder. The number of sessions that build at once is the real limit.
