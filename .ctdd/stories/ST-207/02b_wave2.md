@@ -1,6 +1,6 @@
 # ST-207 wave 2: detailed rules and plan (2026-12-22)
 
-Details Part D of `02_specs.md` (RG-ST207-38 to 47) and the wave 2 table of `04_plan.md` now that ST-206 PR 3b and PR 1b are on `main`. It adds no scope. Where it narrows a rule, the row is listed in "Rows to sign".
+Details Part D of `02_specs.md` (RG-ST207-38 to 47) and the wave 2 table of `04_plan.md` now that ST-206 PR 3b and PR 1b are on `main`. It adds no scope. Where it narrows a rule, the row is listed in "Rows signed".
 
 Principle (pilot, 2026-12-22, `docs/experiments/narration-local-2026-12-21.md`): observed facts, prior state, target state, declared justification and unknowns are separate, each with its provenance. A correct citation does not make a sentence faithful, so nothing a model wrote is ever the only carrier of a consequence, a negation, a condition or an exception: the source's own words and the code of both sides are always beside it. All of this works with no model.
 
@@ -64,7 +64,7 @@ Known limits: a comment that starts at the end of a code line and goes on below 
 - **E2** The source quote is shown beside every statement that has one, and `declared` passages are readable without a model.
 - **E3** Model text is plain text: `![x](http://h/?q=1)` renders literally and requests nothing (test). Bidirectional and zero-width characters are made visible.
 
-## Rows to sign (proposed; written in `docs/contract/ST-207.md` section 14)
+## Rows signed by the pilot on 2026-12-22 (written in `docs/contract/ST-207.md` section 14)
 
 | Row | Change |
 |---|---|
