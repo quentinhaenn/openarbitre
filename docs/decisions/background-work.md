@@ -7,7 +7,7 @@
 ## In short
 
 1. **No scheduler.** The kinds of work look alike by their words, not by their needs.
-2. **Share one thing now: the machine.** Heavy suites are ordered by hand between the agents' sessions. One line of macOS, `lockf -k`, gives them an order. Nothing to write.
+2. **Share one thing now: the machine.** Heavy suites are ordered by hand between the agents' sessions. One line, built on `lockf` of macOS, gives them an order. No script to maintain.
 3. **Make work short before making it asynchronous.** Verify took 24 min 20 s on 2026-12-22. Another session measured that one of its tests spends 48.6 s writing its traces and 0.01 s without them, and that 43 of its 50 useful tests take 14 s without traces, build excluded. A short job needs no progress, no resume and no queue.
 
 **The question for the pilot: does every heavy suite of the agents go through that one line? Yes or no.** Recommended: yes. The reason is the rule that exists already (`AGENTS.md`, D: one heavy suite at a time), not a measure: nobody measured what two suites side by side cost.
@@ -46,14 +46,18 @@ One lock for everything would be wrong. "Who may build in this folder", "who may
 In `AGENTS.md`, D, in front of a whole suite or a cold build:
 
 ```
-/usr/bin/lockf -k ~/.cargo/anvil-heavy.lock <command>
+/usr/bin/lockf -k -t 7200 /Users/<you>/.cargo/anvil-heavy.lock sh -c 'while pgrep -x cargo-nextest >/dev/null; do sleep 5; done; exec "$@"' sh <command>
 ```
 
+Tried as written, with a stand-in for `cargo-nextest`: order, a suite started outside the rule, arguments with spaces, exit code, wait limit.
+
 - **Order:** callers are served in order of arrival. The manual promises it with `-k`; tried with 5 and with 8 waiters. The scripts written by two sessions look every few seconds instead of waiting, so the first to look wins.
-- **Exit code** of the command: passed on (tried).
-- **A caller killed** frees the lock, but its command goes on alone (tried): the next suite can then start beside it. So the present check stays, once the lock is held: `pgrep -x cargo-nextest` must be empty. It also sees a session that forgot the rule.
-- **Never one inside another:** a command that holds the lock and asks for it again waits for itself for ever. A script that a suite starts does not use it.
-- **Not in the temporary folder:** `TMPDIR` changes with each test and session, and macOS cleans it.
+- **Only the lock excludes.** The check inside waits for a suite whose caller was killed, or whose session forgot the rule. It narrows the gap and does not close it: such a suite can still start just after the check. One suite per command.
+- **What the check does not see:** `cargo test` (so Verify too), a cold build, tests that outlive their runner. After a killed caller, stop any leftover by hand before starting.
+- **Exit code 75: not run**, after two hours of waiting. Look at who holds the lock; do not relaunch in a loop. The limit covers the lock, not the check inside: a suite that hangs outside the lock is waited for without end, and is stopped by hand.
+- **Never inside a suite:** neither the lock nor the check is used by anything a suite starts. It would wait for itself.
+- **The file:** never delete it and never omit `-k`, or two callers can hold two different locks. Write the absolute path: another `HOME` would be another lock. Not in the temporary folder, which changes with each test and is cleaned by macOS.
+- **A child left behind** by a finished command does not keep the lock: nobody waits for it, and it runs beside the next suite. Accepted.
 - **Disk:** the floor stays a check before starting. The two scripts use 14 GB to start, and stop at 11 or 10 GB. The right value is not known.
 - A targeted test does not take the lock. **The pilot's own work never waits for it.**
 
@@ -88,4 +92,4 @@ Until then, a scheduler would be a second source of truth about what runs, besid
 
 ## Review
 
-Independent review (Opus, code read, locks tried on small files): go with corrections, two of them blocking. The shared command was a script of about 60 lines with one file per waiter; it is replaced by `lockf`. The facts of the table were corrected. This version was not read again.
+Independent review (Opus, code read, locks tried on small files): go with corrections, two of them blocking. The shared command was a script of about 60 lines with one file per waiter; it is replaced by `lockf`. The facts of the table were corrected. A second reading asked one question, whether two suites can run together or a caller wait for ever: yes in narrow cases. The check moved into the line, the wait got a limit, and the cases that remain are written above.
