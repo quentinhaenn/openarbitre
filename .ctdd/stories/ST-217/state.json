@@ -31,10 +31,11 @@
     },
     "6_skeleton": {
       "status": "done",
-      "note": "PR A skeleton + red tests (T-0..T-4, T-6); PR B skeleton + red tests written (T-5, T-7a, T-7b, T-8a, T-8b, T-8c); PR C pending"
+      "note": "all PRs"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done",
+      "note": "PR A, PR B, PR C delivered"
     },
     "8_review": {
       "status": "pending"
