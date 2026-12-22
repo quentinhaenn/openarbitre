@@ -410,6 +410,16 @@ fn read_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
 // ponytail: no wall-clock timeout: a FIFO `include.path` hangs the call; add a watchdog that kills the child.
 /// `read_run` whose stdout is cut at `cap` bytes: more is `ListTooLarge` (the child is killed).
 fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, ReadError> {
+    read_run_env(root, args, cap, &[])
+}
+
+/// `read_run_capped` with `env` added to the child's environment.
+fn read_run_env(
+    root: &Path,
+    args: &[&str],
+    cap: u64,
+    env: &[(&str, &str)],
+) -> Result<Vec<u8>, ReadError> {
     let bin = git_binary()?;
     let mut cmd = git_prog(
         &bin.path,
@@ -421,6 +431,7 @@ fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, Read
         ],
     );
     cmd.args(args)
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -603,8 +614,32 @@ fn ls_tree(root: &Path, args: &[&str]) -> Result<Vec<(String, String, Vec<u8>)>,
         .collect())
 }
 
-fn is_regular(mode: &str) -> bool {
+pub(crate) fn is_regular(mode: &str) -> bool {
     matches!(mode, "100644" | "100755")
+}
+
+/// The raw `diff-tree -z` records from the tree of commit `since` to that of `rev` (docs/contract/ST-239.md).
+pub(crate) fn diff_trees(root: &Path, since: &str, rev: &str) -> Result<Vec<u8>, ReadError> {
+    let args = [
+        // attributes from the empty tree, so none of the working tree's changes the rename detection
+        "--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "diff-tree",
+        "-r",
+        "-z",
+        "--raw",
+        "--no-abbrev",
+        "--find-renames=50%",
+        "-l1000",
+        "--ignore-submodules=none",
+        since,
+        rev,
+    ];
+    // an index that does not exist: git reads an absent one as empty
+    let env = [("GIT_INDEX_FILE", "/var/empty/anvil-no-index")];
+    read_run_env(root, &args, MAX_LS_BYTES, &env).map_err(|e| match e {
+        ReadError::Git(_) => ReadError::ObjectNotLocal,
+        other => other,
+    })
 }
 
 /// The regular file `path` of the tree of commit `oid`, looked up literally (RG-2, 3).
