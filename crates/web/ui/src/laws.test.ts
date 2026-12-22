@@ -202,7 +202,9 @@ test('a verify answer says when nothing was recorded, and when the tree was not 
   const stale = 'Stale: the working copy had uncommitted changes.'
   assert.deepEqual(ok([{ clean: true }]), ['A-1 PASS 10 distinct cases'])
   assert.deepEqual(ok([{ clean: true }, { clean: false }]), ['A-1 PASS 10 distinct cases', stale])
-  assert.deepEqual(ok([]), ['A-1 PASS 10 distinct cases', stale], 'no revision is not a clean one')
+  assert.deepEqual(ok([]), ['A-1 PASS 10 distinct cases', 'No revision was recorded.'], 'no revision is not a clean one')
   assert.deepEqual(verifyLines({ ok: false, id: 'verdict_not_recorded', message: 'A-1 PASS 10 distinct cases' }), ['No verdict was recorded.', 'A-1 PASS 10 distinct cases'])
-  assert.deepEqual(verifyLines({ ok: false, id: 'law_verify_failed', message: 'A-1 PASS 1\nA-2 VACUOUS 0 of 10' }), ['A-1 PASS 1', 'A-2 VACUOUS 0 of 10'])
+  assert.deepEqual(verifyLines({ ok: false, id: 'repo_not_declared', message: 'm' }), ['No verdict was recorded.', 'm'])
+  assert.deepEqual(verifyLines({ ok: false, id: 'unreachable', message: 'm' }), ['m'], 'a lost answer may have been recorded')
+  assert.deepEqual(verifyLines({ ok: false, id: 'law_verify_failed', message: 'A-1 PASS 1\nA-2 VACUOUS 0 of 10' }), ['Recorded, but the state of the working copy is not in this answer.', 'A-1 PASS 1', 'A-2 VACUOUS 0 of 10'])
 })

@@ -59,18 +59,29 @@ fn a_document_with_no_revision_is_absent_in_every_phase_state() {
 
 // ---- the moves of a document ----
 
-/// The moves `laws/document.law` allows (TR-02).
-const ALLOWED: [(DocState, DocState); 9] = [
-    (DocState::Absent, DocState::Open),
-    (DocState::Open, DocState::Waiting),
-    (DocState::Waiting, DocState::Approved),
-    (DocState::Waiting, DocState::Open),
-    (DocState::Approved, DocState::Open),
-    (DocState::Open, DocState::Closed),
-    (DocState::Waiting, DocState::Closed),
-    (DocState::Approved, DocState::Closed),
-    (DocState::Closed, DocState::Open),
-];
+/// The moves `laws/document.law` allows (TR-02), read from its text.
+fn allowed() -> Vec<(DocState, DocState)> {
+    let state = |word: &str| {
+        [
+            DocState::Absent,
+            DocState::Open,
+            DocState::Waiting,
+            DocState::Approved,
+            DocState::Closed,
+        ]
+        .into_iter()
+        .find(|s| format!("{s:?}") == word)
+        .expect("a document state")
+    };
+    let moves: Vec<_> = include_str!("../../../laws/document.law")
+        .lines()
+        .filter_map(|l| l.strip_prefix("\\allow work_doc.state "))
+        .map(|l| l.split_once(" \\becomes ").expect("A \\becomes B"))
+        .map(|(from, to)| (state(from), state(to)))
+        .collect();
+    assert_eq!(moves.len(), 9, "{moves:?}");
+    moves
+}
 
 /// The `da` document of one work item of the full cycle, and the moves it has made.
 struct Item {
@@ -90,7 +101,7 @@ impl Item {
         if from == to {
             return;
         }
-        let allowed = ALLOWED.contains(&(from, to));
+        let allowed = allowed().contains(&(from, to));
         assert!(
             when("TR-02", case(&(from, to)), allowed),
             "{from:?} -> {to:?}"
@@ -155,10 +166,10 @@ fn the_phase_machine_moves_a_document_only_as_allowed() {
     item.decide("validate");
     item.reopen("sheet");
 
-    for m in ALLOWED {
+    for m in allowed() {
         assert!(item.moves.contains(&m), "never produced: {m:?}");
     }
-    assert_eq!(item.moves.len(), ALLOWED.len());
+    assert_eq!(item.moves.len(), allowed().len());
 }
 
 // ---- revision numbers ----
