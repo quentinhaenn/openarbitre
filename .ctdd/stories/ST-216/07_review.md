@@ -8,6 +8,8 @@ _Placeholder: the reviewer and ponytail-review results are added here when hande
 
 **Not yet run.** Needs the pilot's go (PD-4: one paid run by hand, cheapest model and role, calm machine). The test is `crates/cli/tests/agents_recovery_live.rs` (`#[ignore = "live agent, ST-216"]`), it refuses to start without `ANVIL_LIVE_PAID=1`.
 
+**Attempt 2026-12-22 (pilot go, one trial): failed before any launch.** Roles pinned to haiku, $0.05 cap per launch. The first `serve` start reconcile printed `reconcile failed: refused: attempt: wrong type` on the item planted by `plant_items_at` (profile s2); the next `session list` returned no `sessions` array (test line 133). No rerun without a new go from the pilot.
+
 Command:
 
 ```

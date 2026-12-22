@@ -20,7 +20,37 @@ use support::*;
 #[path = "support/mvp_store_snapshot.rs"]
 mod snapshot;
 
-const COST: &str = "one real Claude Code session (cheapest model, $0.10 cap) plus a resume";
+const COST: &str = "one real haiku session plus a resume, $0.05 cap each ($0.10 total)";
+
+/// Pins every phase role of the planted item to haiku, low effort (pilot: cheapest model, PD-4).
+fn pin_haiku(store: &Path) {
+    let s = anvil_sqlite::SqliteStore::open(store, &anvil_sqlite::Options::default()).unwrap();
+    let roles = [
+        "planner",
+        "story-writer",
+        "specificateur",
+        "architecte",
+        "codeur",
+        "reviewer",
+    ];
+    let lcs: Vec<anvil_core::LocalChange> = roles
+        .iter()
+        .flat_map(|r| {
+            [("model", "haiku"), ("effort", "low"), ("set_at", "1")].map(|(k, v)| {
+                anvil_core::LocalChange {
+                    record: anvil_core::RecordId {
+                        module: "agents".into(),
+                        category: "role".into(),
+                        id: (*r).into(),
+                    },
+                    change: anvil_core::Change::field(k, v.as_bytes()),
+                    author: anvil_core::Author::System,
+                }
+            })
+        })
+        .collect();
+    anvil_core::ready(anvil_core::Store::apply_local(&s, 1, &lcs)).expect("role");
+}
 
 /// The paid gate: runs only with `ANVIL_LIVE_PAID=1`; the refusal names the cost.
 fn paid_gate(var: Option<&str>) -> Result<(), String> {
@@ -75,7 +105,7 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
     std::fs::create_dir_all(&root).unwrap();
     let store = root.join("anvil.db");
     let vars: Vec<(OsString, OsString)> = vec![
-        ("ANVIL_CLAUDE_BUDGET_USD".into(), "0.10".into()),
+        ("ANVIL_CLAUDE_BUDGET_USD".into(), "0.05".into()),
         ("HOME".into(), home.clone().into()),
     ];
     // unreadable tool list: the adapter's binary-path override points at a failing command
@@ -94,7 +124,8 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
                 anvil_sqlite::SqliteStore::open(&store, &anvil_sqlite::Options::default()).unwrap();
             snapshot::plant_items_at(&s, "p", "s2", repo.to_str().unwrap());
         }
-        let item = "AT-10";
+        pin_haiku(&store);
+        let item = "at-10";
         let row = |v: &[(OsString, OsString)]| -> Json {
             let (_, l) = go(v, &["agents", "session", "list", "--project", "p"]);
             l["sessions"]
@@ -120,6 +151,8 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
         );
         // unreadable list for 5 minutes after one good read, then declare lost and ended
         go(&vars, &["agents", "session", "refresh"]);
+        // the serve polls every P_SESSION_SECS and would renew the observation: stop it first
+        kill9(&mut s2);
         std::thread::sleep(Duration::from_secs(301));
         go(&blind, &["agents", "session", "refresh"]);
         let id = after["id"].as_str().unwrap().to_string();
@@ -154,6 +187,20 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
         assert_eq!(c, 0, "declare-ended: {d}");
         assert_eq!(row(&vars)["lifecycle"], "ended");
         // (5)-(6) resume: a new attempt, the old session fenced
+        // `rev` is required of a pilot write (RG-208-7); `cites` defaults to none
+        let (_, shown) = go(
+            &vars,
+            &[
+                "agents",
+                "chantier",
+                "show",
+                "--chantier",
+                item,
+                "--project",
+                "p",
+            ],
+        );
+        let rev = shown["rev"].as_i64().unwrap().to_string();
         let (c, d) = go(
             &vars,
             &[
@@ -166,6 +213,8 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
                 "p",
                 "--option",
                 "resume",
+                "--rev",
+                &rev,
             ],
         );
         assert_eq!(c, 0, "resume: {d}");
@@ -179,7 +228,6 @@ fn a_killed_session_and_serve_are_recovered_then_resumed() {
             .find(|s| s["id"] == id.as_str())
             .unwrap();
         assert_eq!(old["fenced"], true, "{old}");
-        kill9(&mut s2);
     }));
     let _ = std::fs::remove_dir_all(&root);
     if let Err(e) = result {
