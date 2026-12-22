@@ -1,5 +1,5 @@
 // Read model and words of the orchestrator line, its chat and the message boxes (ST-50, RG-ST50-4); no DOM, tested by orchestrator.test.ts.
-import { list, num, str, type Obj } from './api.ts'
+import { list, num, str, type Obj, type Result } from './api.ts'
 import { STATE } from './model.ts'
 
 export const LIST = 'agents.orchestrator.list'
@@ -8,6 +8,7 @@ export const START = 'agents.orchestrator.start'
 export const RETIRE = 'agents.orchestrator.retire'
 export const SEND = 'agents.session.send'
 export const PUSHES = 'agents.push.list'
+export const RESOLVE = 'agents.push.resolve'
 export const PASS = 'agents.orchestrator.pass'
 /** The label of the pilot's cross-project agent (ST-71). */
 export const MY_AGENT = 'my:agent'
@@ -136,3 +137,15 @@ export const firstRepo = (repos: string[]): string | undefined => repos.find((r)
 
 /** The box sends only a non-blank text; the text sent is the text as typed, trimmed at the ends. */
 export const sendable = (text: string): string | null => text.trim() || null
+
+/** A push whose delivery is uncertain, whoever sent it (docs/contract/ST-221.md); `at` is when it became so. */
+export type Unsettled = { id: string; at: number; from: string; text: string }
+export const toUnsettled = (_d: Obj): Unsettled[] => []
+
+export type Outcome = 'delivered' | 'resend'
+export const resolveInput = (_id: string, _outcome: Outcome): Obj => ({})
+
+export const RESEND_WARNING = ''
+
+/** What the pilot reads after settling a push. */
+export const resolvedLine = (_r: Result | null): { ok: boolean; text: string } => ({ ok: false, text: '' })

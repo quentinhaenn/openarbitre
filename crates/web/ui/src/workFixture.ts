@@ -23,7 +23,7 @@ export function workFixture(now: number): { sessions: Session[]; stories: Story[
     sessions: [
       sess({ id: 'fx-orch', role: 'orchestrator', orchestrates: 'anvil', chantier: 'FX-1', shown: 'working', silentSecs: 20 }),
       sess({ id: 'fx-test', parent: 'fx-orch', chantier: 'FX-1', shown: 'working', silentSecs: 40, copy: '/fixture/fx-1' }),
-      sess({ id: 'fx-perm', chantier: 'FX-2', state: 'waiting_permission', shown: 'waiting_permission', silentSecs: 300 }),
+      sess({ id: 'fx-perm', chantier: 'FX-2', state: 'waiting_permission', shown: 'waiting_permission', silentSecs: 300, unconfirmedReplies: 1 }),
       sess({ id: 'fx-stale', chantier: 'FX-3', shown: 'silent', silentSecs: 47 * 60 }),
       sess({ id: 'fx-dead', chantier: 'FX-5', state: 'stopped', shown: 'finished', silentSecs: 3 * 3600 }),
     ],

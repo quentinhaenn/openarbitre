@@ -157,3 +157,37 @@ test('a thread row carries its cites and relay', () => {
 test('My agent is no longer a greyed stub', () => {
   assert.equal('overview' in GREYED, false)
 })
+
+import { RESEND_WARNING, resolvedLine, resolveInput, toUnsettled } from './orchestrator.ts'
+import { NOTHING_SENT } from './progress.ts'
+
+test('only unconfirmed pushes are to settle, whoever sent them, oldest first', () => {
+  const p = (id: string, state: string, origin: string, at: string, text: string) => ({ id, state, origin, created_at: '1', unconfirmed_at: at, text })
+  assert.deepEqual(toUnsettled({ pushes: [
+    p('b', 'unconfirmed', 'gesture:g1', '30', 'Anvil: answered'), p('x', 'pending', 'pilot', '', 'later'), p('y', 'failed', 'pilot', '', 'no'),
+    p('a', 'unconfirmed', 'pilot', '20', 'Anvil: message from the pilot: go on [a]'), p('c', 'unconfirmed', 'session:s-2', '40', 'ping'), p('', 'unconfirmed', 'pilot', '50', 'no id'),
+  ] }), [
+    { id: 'a', at: 20, from: 'You', text: 'go on' },
+    { id: 'b', at: 30, from: 'Anvil, for request g1', text: 'Anvil: answered' },
+    { id: 'c', at: 40, from: 'Session s-2', text: 'ping' },
+  ])
+  assert.deepEqual(toUnsettled({}), [])
+})
+
+test('settling sends the push and the outcome, nothing else', () => {
+  assert.deepEqual([resolveInput('a', 'delivered'), resolveInput('b', 'resend')], [{ id: 'a', outcome: 'delivered' }, { id: 'b', outcome: 'resend' }])
+})
+
+test('an uncertain delivery is never said delivered nor lost, and sending again warns of a double', () => {
+  const words = deliveryWords({ id: 'a', at: 1, from: 'pilot', text: 't', state: 'unconfirmed', attempts: 1, error: '', waitingOn: '' })
+  assert.equal(words, 'Not confirmed: it may have arrived')
+  assert.match(RESEND_WARNING, /twice/)
+})
+
+test('after settling, the line says what happens next; a refusal keeps its words', () => {
+  assert.deepEqual(resolvedLine({ ok: true, data: { id: 'a', state: 'delivered' } }), { ok: true, text: 'Recorded: it arrived. Later messages can go.' })
+  assert.deepEqual(resolvedLine({ ok: true, data: { id: 'a', state: 'pending' } }), { ok: true, text: 'Recorded: Anvil will send it again.' })
+  assert.deepEqual(resolvedLine({ ok: false, id: 'push_not_unconfirmed', message: 'a is delivered' }), { ok: false, text: 'a is delivered' })
+  assert.deepEqual(resolvedLine({ ok: false, id: 'odd', message: '' }), { ok: false, text: 'Refused: odd' })
+  assert.deepEqual(resolvedLine(null), { ok: false, text: NOTHING_SENT })
+})

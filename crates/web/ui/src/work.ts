@@ -195,3 +195,12 @@ export const countsLine = (rows: WorkRow[]): string => {
   const n = (b: Band) => rows.filter((r) => r.band === b).length
   return `${n('you')} need you · ${n('trouble')} failed or unobservable · ${n('working')} working · ${n('waits')} waiting normally`
 }
+
+/** The session has a message whose delivery only the pilot can settle; until then it gets no other. */
+export const owesSettling = (_s: Session): boolean => false
+
+/** Who holds the current attempt, from served facts only; it never picks between two (ST-211 WK-14). */
+export const authorityLine = (_attempt: number | undefined, _sessions: Session[], _final: boolean): string => ''
+
+/** Said over rows that are no longer refreshed (ST-211 WK-45); empty when live or still loading. */
+export const lastKnownLine = (_conn: string, _hasRead: boolean): string => ''
