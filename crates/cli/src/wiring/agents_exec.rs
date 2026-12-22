@@ -12,12 +12,13 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use anvil_agents::exec::*;
-use anvil_agents::key::rel_dir;
+use anvil_agents::key::{self, rel_dir};
 use anvil_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
 use anvil_agents::pilot::{CopyState, Extension};
 use anvil_agents::refusal::*;
 use anvil_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
 use anvil_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
+use anvil_diff::checkout;
 
 use super::chantier::{self, tied};
 use super::exec_ticket::{self, Ticket, for_call, issue};
@@ -210,19 +211,24 @@ impl<R: Repo> Agents<R> {
         let sessions = session::recs(&ctx.store).await?;
         let reg = scope::Registry(ctx.projects);
         let ties = tied(&self.data()?, ext, &sessions, &reg);
-        let caller = Caller {
-            pilot: who.pilot,
+        let caller = Party {
             session: &who.session,
             chantier: &who.chantier,
             item: &who.item,
-            proven: who.proven,
         };
-        let owner = Owner {
+        // else the project that owns the checkout of a depositor Anvil did not start
+        let of_checkout = || {
+            let root = checkout::main_tree(Path::new(&ext.copy)).ok()?;
+            let project = scope::ProjectOf::of_repo(&reg, &root.to_string_lossy())?;
+            Some(key::scoped(&project, &ext.chantier))
+        };
+        let tie = ties.into_iter().find_map(|t| t.key);
+        let owner = Party {
             session: &ext.session,
             chantier: &ext.chantier,
-            item: ties.iter().find_map(|t| t.key.as_deref()).unwrap_or(""),
+            item: &tie.or_else(of_checkout).unwrap_or_default(),
         };
-        Ok(allowed(&caller, &owner))
+        Ok(allowed(who.pilot, &caller, &owner))
     }
 
     /// Steps 3 to 6 of RG-ST37-1.1; a stale copy writes its marker and clears the go.
@@ -493,14 +499,20 @@ impl<R: Repo> Agents<R> {
         let chantier = s(input, "chantier");
         let mut t = for_call(&ctx.principal, id, &chantier, ctx.clock.now());
         let depositor = !t.session.is_empty() && t.session == g.ext.session;
+        let reg = scope::Registry(ctx.projects);
         if let Some(rec) = by {
-            let reg = scope::Registry(ctx.projects);
             t.item = scope::session_item_key(&self.data()?.to_string_lossy(), &reg, rec);
-            t.proven = true;
         } else if !t.pilot && !depositor && !chantier.is_empty() {
             let project = s(input, "project");
-            let held = scope::read(ctx, chantier::CAT, &chantier, &project).await?;
-            t.item = held.map(|(key, _)| key).unwrap_or_default();
+            t.item = match scope::read(ctx, chantier::CAT, &chantier, &project).await? {
+                Some((key, _)) if key != chantier => key,
+                // a legacy record: the key its project gives it
+                Some((_, st)) => {
+                    chantier::key_of(&reg, &st.text("repo").unwrap_or_default(), &chantier)
+                }
+                None if project.is_empty() => String::new(),
+                None => key::scoped(&project, &chantier),
+            };
         }
         Ok(t)
     }

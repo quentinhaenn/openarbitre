@@ -12,7 +12,6 @@ fn ticket() -> Ticket {
         session: "s1".into(),
         chantier: "c1".into(),
         item: "p-1/c1".into(),
-        proven: true,
         expires_at: 31_000,
     }
 }

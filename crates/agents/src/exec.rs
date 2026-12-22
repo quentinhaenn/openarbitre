@@ -171,41 +171,30 @@ pub fn settle(res: Res, critical: bool) -> Settlement {
     }
 }
 
-/// Who asks for a run. `item`: the key of the work item the session is proven to work on
-/// (`proven`), else the one the declared `chantier` names; empty when none.
+/// Who asks for a run, and who deposited it. `item`: the key of the work item (`p-<hash>/<name>`),
+/// empty when unknown.
 #[derive(Debug, Clone, Copy, Default)]
-pub struct Caller<'a> {
-    pub pilot: bool,
-    pub session: &'a str,
-    pub chantier: &'a str,
-    pub item: &'a str,
-    pub proven: bool,
-}
-
-/// Whose gesture it is. `item`: the key of the work item it is proven to come from, else empty.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Owner<'a> {
+pub struct Party<'a> {
     pub session: &'a str,
     pub chantier: &'a str,
     pub item: &'a str,
 }
 
-/// RG-ST37-1.2: the pilot, the depositing session, or a session of the gesture's work item, by
-/// key as soon as both are known, never by the name alone. A gesture that names no chantier
-/// answers any caller citing it, but a proven session of another work item.
-pub fn allowed(c: &Caller, g: &Owner) -> bool {
+/// RG-ST37-1.2: the pilot, the depositing session, or a caller of the gesture's work item, by
+/// key. The declared names count only for a caller of no known work item; a gesture that names
+/// no chantier answers any caller but one of another work item.
+pub fn allowed(pilot: bool, c: &Party, g: &Party) -> bool {
     let same = |a: &str, b: &str| {
         let (a, b) = (strip_control(a), strip_control(b));
         !a.is_empty() && a == b
     };
     let open = strip_control(g.chantier).is_empty();
-    c.pilot
+    pilot
         || same(c.session, g.session)
-        || match (c.proven, g.item.is_empty()) {
-            (true, true) => open,
-            (true, false) => c.item == g.item,
-            (false, false) if !c.item.is_empty() => open || c.item == g.item,
-            (false, _) => open || same(c.chantier, g.chantier),
+        || match (c.item, g.item) {
+            ("", _) => open || same(c.chantier, g.chantier),
+            (_, "") => open,
+            (a, b) => a == b,
         }
 }
 

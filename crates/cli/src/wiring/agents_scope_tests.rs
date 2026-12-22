@@ -715,7 +715,6 @@ fn runs(f: &Fx, who: &str, g: &anvil_agents::pilot::Extension) -> bool {
     let by = rec_of(f, who);
     let input = val(&[("gesture", &id), ("chantier", "x")], &[]);
     let t = run(f.agents.ticket(&ctx, &id, Some(&by), &input)).unwrap();
-    assert!(t.proven && !t.pilot);
     run(f.agents.may_ask(&ctx, g, &t)).unwrap()
 }
 

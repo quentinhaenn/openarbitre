@@ -20,9 +20,8 @@ pub(super) struct Ticket {
     pub pilot: bool,
     pub session: String,
     pub chantier: String,
-    /// The caller's work item, as `exec::Caller::item`.
+    /// The caller's work item, as `exec::Party::item`.
     pub item: String,
-    pub proven: bool,
     pub expires_at: u64,
 }
 
@@ -34,7 +33,6 @@ pub(super) fn for_call(principal: &Principal, gesture: &str, chantier: &str, now
         session: principal.session().unwrap_or_default().into(),
         chantier: chantier.into(),
         item: String::new(),
-        proven: false,
         expires_at: now + TTL_MS,
     }
 }
@@ -59,7 +57,6 @@ pub(super) async fn issue<S: Store>(
         ("session", ticket.session.clone()),
         ("chantier", ticket.chantier.clone()),
         ("item", ticket.item.clone()),
-        ("proven", ticket.proven.to_string()),
         ("expires_at", ticket.expires_at.to_string()),
     ];
     store
@@ -85,7 +82,6 @@ pub(super) async fn redeem<S: Store>(
             session: s.text("session")?,
             chantier: s.text("chantier")?,
             item: s.text("item")?,
-            proven: s.text("proven")? == "true",
             expires_at: s.text("expires_at")?.parse().ok()?,
         })
     });

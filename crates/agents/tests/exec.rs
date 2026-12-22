@@ -40,60 +40,51 @@ fn exit_status_mapping() {
     assert_eq!(result_of(Cause::Lost, None), Res::Unknown);
 }
 
+fn party<'a>(session: &'a str, chantier: &'a str, item: &'a str) -> Party<'a> {
+    Party {
+        session,
+        chantier,
+        item,
+    }
+}
+
 #[test]
 fn allowed_by_pilot_session_or_chantier() {
-    let c = |pilot, session, chantier| Caller {
-        pilot,
-        session,
-        chantier,
-        ..Caller::default()
-    };
-    let g = |session, chantier| Owner {
-        session,
-        chantier,
-        item: "",
+    let ok = |pilot, c: (&str, &str), g: (&str, &str)| {
+        allowed(pilot, &party(c.0, c.1, ""), &party(g.0, g.1, ""))
     };
     // a gesture with a chantier
-    assert!(allowed(&c(true, "", ""), &g("s1", "ch")));
-    assert!(allowed(&c(false, "s1", ""), &g("s1", "ch")));
-    assert!(allowed(&c(false, "", "ch"), &g("s1", "ch")));
-    assert!(!allowed(&c(false, "s2", "other"), &g("s1", "ch")));
+    assert!(ok(true, ("", ""), ("s1", "ch")));
+    assert!(ok(false, ("s1", ""), ("s1", "ch")));
+    assert!(ok(false, ("", "ch"), ("s1", "ch")));
+    assert!(!ok(false, ("s2", "other"), ("s1", "ch")));
     // an anonymous caller never matches by emptiness
-    assert!(!allowed(&c(false, "", ""), &g("", "ch")));
+    assert!(!ok(false, ("", ""), ("", "ch")));
     // no chantier: any caller citing it
-    assert!(allowed(&c(false, "", ""), &g("s1", "")));
+    assert!(ok(false, ("", ""), ("s1", "")));
     // control characters are stripped on both sides
-    let noisy = c(false, "s\u{1b}[31m1", "");
-    assert!(allowed(&noisy, &g("s1\u{200b}", "ch")));
+    assert!(ok(false, ("s\u{1b}[31m1", ""), ("s1\u{200b}", "ch")));
 }
 
 #[test]
 fn a_work_item_is_matched_by_key_never_by_name() {
-    let c = |proven, item| Caller {
-        session: "s2",
-        chantier: "x",
-        item,
-        proven,
-        ..Caller::default()
+    let ok = |c_item, g_chantier, g_item| {
+        let c = party("s2", "x", c_item);
+        allowed(false, &c, &party("s1", g_chantier, g_item))
     };
-    let g = |chantier, item| Owner {
-        session: "s1",
-        chantier,
-        item,
-    };
-    // the same name in another project
-    assert!(!allowed(&c(true, "p-a/x"), &g("x", "p-b/x")));
-    assert!(!allowed(&c(false, "p-a/x"), &g("x", "p-b/x")));
-    assert!(allowed(&c(true, "p-b/x"), &g("x", "p-b/x")));
-    assert!(allowed(&c(false, "p-b/x"), &g("other", "p-b/x")));
-    // a proven session is never let in by the name it types, nor by a gesture that names none
-    assert!(!allowed(&c(true, "p-b/x"), &g("x", "")));
-    assert!(!allowed(&c(true, "p-a/x"), &g("", "p-b/x")));
-    assert!(allowed(&c(true, "p-a/x"), &g("", "")));
-    // a name that is no work item: declared on both sides, as before
-    assert!(allowed(&c(false, ""), &g("x", "p-b/x")));
-    assert!(!allowed(&c(false, ""), &g("y", "p-b/x")));
-    assert!(allowed(&c(false, "p-a/x"), &g("", "p-b/x")));
+    // the same name in another project, or in a place no project is known for
+    assert!(!ok("p-a/x", "x", "p-b/x"));
+    assert!(!ok("p-a/x", "x", ""));
+    assert!(ok("p-b/x", "x", "p-b/x"));
+    assert!(ok("p-b/x", "other", "p-b/x"));
+    // a gesture that names no chantier
+    assert!(!ok("p-a/x", "", "p-b/x"));
+    assert!(ok("p-b/x", "", "p-b/x"));
+    assert!(ok("p-a/x", "", ""));
+    // a name no project holds: declared on both sides
+    assert!(ok("", "x", "p-b/x"));
+    assert!(!ok("", "y", "p-b/x"));
+    assert!(ok("", "", "p-b/x"));
 }
 
 #[test]
@@ -409,8 +400,6 @@ proptest! {
     #[test]
     fn allowed_ignores_control(s in "[a-z0-9]{1,8}") {
         let noisy = format!("\u{200b}{s}\u{1b}[0m");
-        let c = Caller { session: &noisy, ..Caller::default() };
-        let g = Owner { session: &s, chantier: "ch", item: "" };
-        prop_assert!(allowed(&c, &g));
+        prop_assert!(allowed(false, &party(&noisy, "", ""), &party(&s, "ch", "")));
     }
 }

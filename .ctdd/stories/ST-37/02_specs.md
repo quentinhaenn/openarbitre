@@ -42,7 +42,11 @@ Extension fields (add-only, canonical JSON, empty = absent; record `agents/gestu
 #### RG-ST37-1.2 : Who may ask `@Invariant`
 - **Ref:** US-1/AC-1.1, 1.5; RG-25.4 "Qui"
 - **Formal:** `allowed(caller, g) <=> caller = pilot (UiUser) ∨ caller.session = g.session ∨ declared_chantier(caller) = g.chantier` (control characters stripped on both sides, as ST-44's identity rule). A gesture with no chantier (unverified depositor): any caller citing `g`. Declared, not proven (threat model).
-- **Amended 2026-12-22** (no name-only match across projects): work items are compared by record key, `p-<hash>/<name>`. The gesture's is its proven depositor's, else its copy's. The caller's is its own when it proves a session (what it declares is ignored), else the one its declared name resolves to (`name_ambiguous` when two projects hold it, unless `project` is given). Both known: equal keys. The caller's unknown: the declared names, as before. A gesture with no chantier: any caller but a proven session of another work item.
+- **Amended 2026-12-22** (no name-only match across projects): work items are compared by record key, `p-<hash>/<name>`.
+  - The gesture's: its proven depositor's, else the one its copy's path names, else its declared chantier in the project that owns its checkout; unknown otherwise.
+  - The caller's: that of the session it proves (what it declares is ignored), else the one its declared name designates: `name_ambiguous` when two projects hold it and no `project` is given; with `project`, that project's, held or not; unknown when no project holds the name.
+  - Caller's unknown: the declared names, as before. Caller's known: equal keys; if the gesture's is unknown, only a gesture that names no chantier.
+  - A gesture that names no chantier also answers any caller that names none.
 
 #### RG-ST37-1.3 : Where and how the command runs `@Invariant`
 - **Ref:** US-1/AC-1.1, 1.3; RG-25.2 (Q6 b), RG-25.4

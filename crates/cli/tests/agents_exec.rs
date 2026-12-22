@@ -1112,6 +1112,16 @@ fn a_valid_ticket_runs_the_gesture_once() {
     assert!(line.starts_with("refused\texec_ticket_invalid\t"), "{line}");
 }
 
+fn declare(c: &Ctx, project: &str, repo: &str) {
+    let clock = SimClock::new(NOW);
+    let ctx = anvil_memory::ops::Ctx::new(&clock, Author::UiUser, "declare");
+    let (store, repos) = (c.store_handle(), [repo.to_string()]);
+    ready(anvil_memory::ops::set_project(
+        &store, &ctx, project, "employer", &repos,
+    ))
+    .unwrap();
+}
+
 /// Projects `a` and `b`, each holding a work item `x`, and an authorized gesture deposited by the
 /// started session `s-b` of `b/x`.
 fn two_projects_gesture(c: &Ctx) -> String {
@@ -1120,17 +1130,7 @@ fn two_projects_gesture(c: &Ctx) -> String {
         let repo = c.store.parent().unwrap().join(format!("r{p}"));
         std::fs::create_dir_all(&repo).unwrap();
         let repo = repo.to_str().unwrap().to_string();
-        let clock = SimClock::new(NOW);
-        let ctx = anvil_memory::ops::Ctx::new(&clock, Author::UiUser, "declare");
-        let repos = [repo.clone()];
-        ready(anvil_memory::ops::set_project(
-            &c.store_handle(),
-            &ctx,
-            p,
-            "employer",
-            &repos,
-        ))
-        .unwrap();
+        declare(c, p, &repo);
         for (k, v) in [("project", p), ("repo", repo.as_str())] {
             c.put_in("chantier", &scoped(p, "x"), k, v);
         }
@@ -1164,7 +1164,50 @@ fn a_name_two_projects_hold_never_takes_the_go_of_the_other_one() {
         !c.field(&id, "authorized").is_empty(),
         "the go is untouched"
     );
+    // a project that does not hold the name never falls back on the name
+    let typo = ask(&["--chantier", "x", "--project", "c"]);
+    assert_eq!(typo.0, 1, "{typo:?}");
+    // the depositing session needs no project, a gesture that names no chantier is still b/x
+    c.put(&id, "chantier", "");
+    let other = ask(&["--chantier", "x", "--project", "a"]);
+    assert_eq!(other, no("gesture_not_yours"));
+    c.put(&id, "chantier", "x");
     let own = ask(&["--chantier", "x", "--project", "b"]);
     assert_eq!(own, (0, String::new()));
+    assert_eq!(c.settled(&id)["result"], "success");
+}
+
+#[test]
+fn an_external_gesture_belongs_to_the_project_of_its_checkout() {
+    // deposited by a session Anvil did not start, in the main copy of project `b`
+    let c = ctx("twins-ext");
+    let id = two_projects_gesture(&c);
+    c.put(&id, "verified", "0");
+    c.put(&id, "session", "ext-0");
+    let ask = |extra: &[&str]| {
+        let vars = [("ANVIL_SESSION", "ext-1")];
+        let r = support::run(&mut c.run_cmd(&id, &vars, extra));
+        let id = doc(&r)["error"]["id"].as_str().unwrap_or("").to_string();
+        (r.code, id)
+    };
+    let refused = (1, "gesture_not_yours".to_string());
+    // no project owns the checkout: `a/x` and `b/x` are both refused
+    assert_eq!(ask(&["--chantier", "x", "--project", "b"]), refused);
+    declare(&c, "b", &c.copy());
+    assert_eq!(ask(&["--chantier", "x", "--project", "a"]), refused);
+    let own = ask(&["--chantier", "x", "--project", "b"]);
+    assert_eq!(own, (0, String::new()));
+    assert_eq!(c.settled(&id)["result"], "success");
+}
+
+#[test]
+fn the_depositing_session_is_never_asked_for_a_project() {
+    let c = ctx("twins-own");
+    let id = two_projects_gesture(&c);
+    c.put(&id, "session", "ext-1");
+    c.put(&id, "verified", "0");
+    let vars = [("ANVIL_SESSION", "ext-1")];
+    let r = support::run(&mut c.run_cmd(&id, &vars, &["--chantier", "x"]));
+    assert_eq!(r.code, 0, "{}", r.stdout);
     assert_eq!(c.settled(&id)["result"], "success");
 }
