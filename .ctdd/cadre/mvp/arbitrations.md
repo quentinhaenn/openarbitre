@@ -4,15 +4,15 @@ One list of what the pilot decided, what waits for his answer, and what is not r
 
 **How it is kept.** An entry keeps its id for life and moves between the three tables. A wording that changes adds a line in "History of the wording"; the old one is not erased. A question enters "Open" only when it can be answered as written. The exact contract text stays in `docs/contract/`; the course of events stays in the [log](README.md).
 
-Last update: 2026-12-22, 23:15.
+Last update: 2026-12-22, late evening.
 
 ## Open: waits for the pilot
 
 | Id | Question | Recommended | Blocks |
 |---|---|---|---|
-| A-01 | Set the `ci-change` label on #652 (one line of the test runner, its test, one sentence) | yes | #652, then #636 |
-| A-02 | ST-242, after seeing the mock-up: is the reading of Review right (short summary, one decision at a time, the rest folded)? | yes | merge of delivery 1, start of delivery 2 |
-| A-06 | Verify can say PASS on old code after a file is replaced by an older one (rare; git does not cause it). Before each Verify, renew the dates of the source files of the verified repository, never their contents, so that our crates are always rebuilt; refuse when a date cannot be written? Cost: 43 to 48 s per Verify when nothing else needed a build, measured on a loaded Mac | yes | the correction |
+| A-02 | ST-242, second look at the mock-up, once the summary of the risks is in the centre, before the decisions (his request: "I would have liked the summary of the right panel directly in the central screen"). Not ready to show yet | | start of delivery 2 |
+| A-14 | The description of a pull request shows only once Touch ID is open; before that, the title and a link to GitHub. This is what keeps agents from reading it through Anvil. Exact row: `01_story.md` on #648 | yes | this part of ST-242 |
+| A-07 | `AGENTS.md`, "Model per role", still says that stream leads run on Opus: change the line to D-22 | yes | nothing |
 | A-03 | #654, the sealed run builds in its own folder: full cycle, or go on its short sheet (two lines, one test, no contract row)? Not urgent: the service is not affected | go on the sheet | #654 |
 | A-04 | #588, scoring: the pilot's blank labelling model | | #588 |
 | A-05 | Delete the backups of the ST-197 cutover, when he judges the new version proven | not yet | nothing |
@@ -22,17 +22,17 @@ Last update: 2026-12-22, 23:15.
 | Id | Subject | What is missing | Who |
 |---|---|---|---|
 | A-10 | A copy of the store acts on nothing real (ST-243 step 0, #649) | A simpler rule is being tried: a store knows its own path, and opened elsewhere it only reads. Until then: no `anvil` command on a copy or a backup of the real store | auth-architecture |
+| A-06 | Verify can say PASS on old code: renew the dates of the source files before each run. **He agreed on condition**: "on paper OK, if we are sure that it really was a false positive". Text ready in `docs/contract/ST-238.md` on #639, to sign after the proof | The control: same broken file, today's date gives FAIL, an old date gives PASS | verify-st238 |
 | A-11 | ST-241, registered accesses for external sessions: final signature | Two cases of the HTTP test with a Touch ID window open (wrong secret refused, right one accepted); whether A-10 changes its text | c-work-2212b |
 | A-12 | Authorisation model, step by step (ST-243, #647) | The three conditions of D-20 turned into steps, then one signature per step | auth-architecture |
 | A-13 | A merge asked by an agent never meets the decision check, module `diff` on or off | Cost of calling the check when the pilot gives his go | auth-architecture, b-diff-2212b |
-| A-14 | Exact contract row of the description of a pull request (ST-242) | The MCP case without an identified session | review-reading |
 | A-15 | ST-240: end of a work item reserved to the pilot, with a "Clean up" on closed ones | Exact contract rows | c-work-2212b |
 | A-16 | Policies D and E of `AGENTS.md`: one build folder per worktree, limits, lock of the heavy suites (ST-229, #650) | The measured size of a whole build; the final line of the lock | c3-review-2212, verify-st238 |
 | A-17 | Delete `target-a`, `target-b` (not `git245`) and `target-c` | The streams must have left them | orchestrator |
 | A-18 | Release of worktrees made outside Anvil, by the one pass of #601 and #603 | How their owner and their end are proven | c3-review-2212 |
 | A-20 | Verify runs only the tests the laws name: contract row | The comparison of guarantees, and the 7 tests not measured | verify-st238 |
 | A-21 | Background Verify (P-1): is it still worth building? His two reservations stay open (orphan `cargo`; a verdict that matches the files verified). Cancel may be proposed alone | The new duration, after A-06 and A-20 | verify-st238 |
-| A-22 | Exact wording of "a rejection stays until the pilot decides" (ST-27), and the repository rule of `law.compile` | The rows | p0-perf-2212b |
+| A-22 | Four texts to sign before the merges of the Review speed stream: a rejection outlives a change of the analyser (`ST-118.md`); the repository rule of `law.compile` and `law.verify`, and `repository_unreadable` (`ST-209.md`); one line in the frozen conformance tests for `law.compile` | The code compiled, tested and reviewed; then the four texts quoted whole, once | next Review speed session |
 
 ## Decided on 2026-12-22
 
@@ -59,6 +59,8 @@ Last update: 2026-12-22, 23:15.
 | D-19 | Description of a pull request: display only | never sent to a model or to agents by Anvil; MCP without a session checked (A-14) | row to sign |
 | D-20 | Sensitive commands go to the page with Touch ID (ST-243, option A): **agreement in principle** | no command leaves the terminal before its equivalent exists in the interface; a documented recovery when Touch ID is unavailable; a robust distinction between a new store and one whose presence data is absent or unreadable. Each step is signed | A-12 |
 | D-21 | ST-241: named accesses, several per project, revoked one by one; correction rules; limit on the terminal's historical rights accepted provisionally | agreement in principle on the contract | A-11 |
+| D-22 | Stream leads go back to Sonnet, each in a fresh session started from a short handoff | asked by the pilot because of the tokens: since 17:00 UTC, the leads on Opus account for 77 % of the cached tokens read. The orchestrator kept authorisations (ST-243) and critical reviews on Opus, and told him | four handoffs written |
+| D-23 | `ci-change` label on #652 | set by the pilot | merge in progress |
 
 Earlier decisions are in the [log](README.md), the [scope decision](scope-reduction-2026-12-21.md) and the [decision records](../../../docs/decisions/).
 
