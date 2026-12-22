@@ -506,10 +506,10 @@ mod decision_tests {
     }
 
     #[test]
-    fn with_no_summary_action_the_verdict_is_unreadable_and_the_clients_is_dropped() {
+    fn with_no_summary_action_the_verdict_is_not_made_and_the_clients_is_dropped() {
         let sent = obj(&[("locator", s("a/b#1")), ("decision_state", s("pass"))]);
         let out = decision_input(sent, None);
-        assert_eq!(state_of(&out), Some("unreadable"));
+        assert_eq!(state_of(&out), Some("not_made"));
         assert_eq!(text(&out, "locator"), Some("a/b#1"));
     }
 
