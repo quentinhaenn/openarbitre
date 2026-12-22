@@ -123,11 +123,12 @@ fn claims(c: &Comparison, id: &str) -> Vec<String> {
 
 /// Sorted symbols of `fragments` and their untouched callers and tests.
 pub(crate) fn scope(c: &Comparison, fragments: &[String]) -> (Vec<String>, Impact) {
+    let wanted: BTreeSet<&String> = fragments.iter().collect();
     let symbols: Vec<String> = c
         .blocks
         .iter()
         .flat_map(|b| &b.fragments)
-        .filter(|f| fragments.contains(&f.id))
+        .filter(|f| wanted.contains(&f.id))
         .filter_map(|f| f.symbol.clone())
         .collect::<BTreeSet<_>>()
         .into_iter()

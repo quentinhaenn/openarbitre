@@ -339,14 +339,21 @@ fn st207_no_attribution_line_and_no_address_is_published() {
     let h = commit(
         &d,
         &[("a.txt", "2\n")],
-        "subject\n\nNever for guests.\nCo-Authored-By: C <c@y.z>\n\nRefs: #12\nSigned-off-by: X <x@y.z>\n\nReviewed-By: Z <z@y.z>",
+        "subject\n\nNever for guests.\nCo-Authored-By: C <c@y.z>\n\nRefs: #12\nStand-by: never in tests\nSigned-off-by: X <x@y.z>\n\nReviewed-By: Z <z@y.z>",
     );
     let s = collect(&d, &compared(&d, &b, &h));
     let texts: Vec<&str> = of(&s.items, "commit")
         .iter()
         .map(|i| i.text.as_str())
         .collect();
-    assert_eq!(texts, ["subject", "Never for guests.", "Refs: #12"]);
+    assert_eq!(
+        texts,
+        [
+            "subject",
+            "Never for guests.",
+            "Refs: #12\nStand-by: never in tests"
+        ]
+    );
 }
 
 #[test]

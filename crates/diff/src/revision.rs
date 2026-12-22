@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use anvil_core::Value;
 
 use crate::account::digest;
-use crate::compose::{Files, Inputs, at, floor_high, fragment};
+use crate::compose::{Files, Inputs, at, floor_high, fragment, one_line};
 use crate::declared::Declared;
 use crate::model::{Decision, Range, Rationale, Side};
 
@@ -44,15 +44,11 @@ fn excerpts(i: &Inputs, d: &Decision) -> Result<Value, String> {
     for id in &d.fragments {
         let (b, f) = fragment(c, id).ok_or_else(|| format!("unknown fragment {id}"))?;
         let (rev, path) = at(c, b, f.side);
-        let line = Range {
-            start: f.line,
-            end: f.line,
-        };
         out.push((
             path.to_string(),
             f.side == Side::New,
             f.line,
-            read(rev, path, line)?,
+            read(rev, path, one_line(f.line))?,
         ));
     }
     for e in &d.evidence {

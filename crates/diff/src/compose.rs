@@ -7,7 +7,7 @@ use anvil_core::Value;
 
 use crate::account::{self, PrContext};
 use crate::analyzers::rules::rule_ids;
-use crate::carry::Carry;
+use crate::carry::{Carry, withdrawn as withdraw};
 use crate::declared::{Declared, Role, Sources};
 use crate::evidence::{filter, text_at};
 use crate::interpret::{
@@ -37,6 +37,12 @@ const PERF: [&str; 13] = [
     "optimized",
     "optimises",
     "optimizes",
+];
+
+/// Words that make `<number> times` a performance claim (B9).
+const COMPARATIVES: [&str; 10] = [
+    "faster", "slower", "quicker", "less", "more", "fewer", "better", "smaller", "larger",
+    "cheaper",
 ];
 
 /// What every wave 2 function reads.
@@ -101,9 +107,14 @@ pub(crate) fn at<'a>(c: &'a Comparison, b: &'a Block, side: Side) -> (&'a str, &
 }
 
 pub(crate) fn fragment<'a>(c: &'a Comparison, id: &str) -> Option<(&'a Block, &'a Fragment)> {
-    c.blocks
-        .iter()
-        .find_map(|b| Some((b, b.fragments.iter().find(|f| f.id == id)?)))
+    let occurrence = parse_fragment_id(id)?.0;
+    let b = c.blocks.iter().find(|b| b.occurrence == occurrence)?;
+    Some((b, b.fragments.iter().find(|f| f.id == id)?))
+}
+
+/// The range of line `n` alone.
+pub(crate) fn one_line(n: u32) -> Range {
+    Range { start: n, end: n }
 }
 
 fn side_name(s: Side) -> &'static str {
@@ -124,6 +135,13 @@ pub(crate) fn reference_value(r: &Ref) -> [(String, Value); 3] {
         ("id".into(), Value::Str(r.id.clone())),
         ("revision".into(), Value::Str(r.revision.clone())),
     ]
+}
+
+/// The `source` of a statement: a reference and the whole passage (B3).
+pub(crate) fn source_value(r: &Ref, quote: &str) -> Value {
+    let mut m: BTreeMap<String, Value> = reference_value(r).into_iter().collect();
+    m.insert("quote".into(), Value::Str(quote.into()));
+    Value::Object(m)
 }
 
 fn qualification(kind: &str, scope: &str) -> Qualification {
@@ -195,11 +213,7 @@ pub fn candidates(i: &Inputs, skip: &BTreeSet<String>) -> Vec<Candidate> {
         let mut any = false;
         for f in b.fragments.iter().filter(|f| !skip.contains(&f.id)) {
             let (rev, path) = at(c, b, f.side);
-            let line = Range {
-                start: f.line,
-                end: f.line,
-            };
-            let Some(text) = files.span(rev, path, line) else {
+            let Some(text) = files.span(rev, path, one_line(f.line)) else {
                 continue;
             };
             any = true;
@@ -253,28 +267,26 @@ fn fold(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// `text` is the whole passage or whole consecutive sentences of it (B3).
+/// `text` is the whole passage (B3).
 fn quoted(passage: &str, text: &str) -> bool {
-    let (p, t) = (fold(passage), fold(text));
-    let ends = |s: &str| s.ends_with(['.', '!', '?']);
-    !t.is_empty()
-        && p.char_indices().any(|(at, _)| {
-            let end = at + t.len();
-            p[at..].starts_with(&t)
-                && (at == 0 || p[..at].strip_suffix(' ').is_some_and(ends))
-                && (end == p.len() || (ends(&t) && p[end..].starts_with(' ')))
-        })
+    let t = fold(text);
+    !t.is_empty() && fold(passage) == t
 }
 
 /// A performance claim (B9, closed list).
 fn performance(text: &str) -> bool {
     let lower = text.to_lowercase();
-    let words: Vec<&str> = lower.split(|c: char| !c.is_alphanumeric()).collect();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
     let number = |w: &str| !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit());
     words
         .iter()
         .any(|w| PERF.contains(w) || w.strip_suffix('x').is_some_and(number))
-        || words.windows(2).any(|w| number(w[0]) && w[1] == "times")
+        || words
+            .windows(3)
+            .any(|w| number(w[0]) && w[1] == "times" && COMPARATIVES.contains(&w[2]))
 }
 
 fn ask(questions: &mut Vec<String>, text: &str) {
@@ -308,21 +320,16 @@ pub(crate) fn neutral_after(c: &Comparison, fragments: &[String]) -> Stmt {
 
 /// One `changed` evidence per contiguous run of cited lines, side and block, old before new (B5).
 pub(crate) fn changed_evidence(c: &Comparison, fragments: &[String]) -> Vec<Evidence> {
+    let wanted: BTreeSet<&String> = fragments.iter().collect();
     let mut out: Vec<Evidence> = Vec::new();
     for b in &c.blocks {
         for (side, claim) in [(Side::Old, "before"), (Side::New, "after")] {
             let mut runs: Vec<(Range, Option<String>)> = Vec::new();
             let cited = b.fragments.iter().filter(|f| f.side == side);
-            for f in cited.filter(|f| fragments.contains(&f.id)) {
+            for f in cited.filter(|f| wanted.contains(&f.id)) {
                 match runs.last_mut() {
                     Some((r, _)) if r.end.checked_add(1) == Some(f.line) => r.end = f.line,
-                    _ => runs.push((
-                        Range {
-                            start: f.line,
-                            end: f.line,
-                        },
-                        f.symbol.clone(),
-                    )),
+                    _ => runs.push((one_line(f.line), f.symbol.clone())),
                 }
             }
             let (rev, path) = at(c, b, side);
@@ -356,8 +363,9 @@ fn overlaps(a: &Evidence, b: &Evidence) -> bool {
 /// Joins contradicting evidence and names the observations `d` addresses (B7, B8).
 pub(crate) fn observe(c: &Comparison, d: &mut Decision) {
     d.observations.clear();
+    let fragments: BTreeSet<String> = d.fragments.iter().cloned().collect();
     for o in &c.observations {
-        let cited = |f: &String| d.fragments.contains(f);
+        let cited = |f: &String| fragments.contains(f);
         let all = !o.fragments.is_empty() && o.fragments.iter().all(cited);
         let any = o.fragments.iter().any(cited);
         let against: Vec<&Evidence> = o
@@ -367,10 +375,10 @@ pub(crate) fn observe(c: &Comparison, d: &mut Decision) {
             .collect();
         let addressed = all
             && (o.analyzer == "structural"
-                || d.evidence
-                    .iter()
-                    .filter(|e| by_model(e))
-                    .any(|m| against.iter().any(|e| overlaps(m, e))));
+                || !against.is_empty()
+                    && against
+                        .iter()
+                        .all(|e| d.evidence.iter().any(|m| by_model(m) && overlaps(m, e))));
         if any {
             for e in against {
                 if !d.evidence.contains(e) {
@@ -395,8 +403,9 @@ fn in_full_zone(i: &Inputs) -> BTreeSet<String> {
 
 /// A cited fragment is in a `Full` zone.
 pub(crate) fn floor_high(i: &Inputs, fragments: &[String]) -> bool {
-    let full = in_full_zone(i);
-    fragments.iter().any(|f| full.contains(f))
+    fragments.iter().any(|id| {
+        fragment(i.comparison, id).is_some_and(|(b, _)| zone_of(&b.path, i.zones) == Zone::Full)
+    })
 }
 
 /// `id`, or `id-2`, `id-3`... when `used` (B2).
@@ -496,12 +505,7 @@ impl<'a> Sent<'a> {
         Stmt {
             text: s.text.clone(),
             basis: basis.into(),
-            source: item.map(|d| {
-                let mut m: BTreeMap<String, Value> =
-                    reference_value(&d.reference).into_iter().collect();
-                m.insert("quote".into(), Value::Str(d.text.clone()));
-                Value::Object(m)
-            }),
+            source: item.map(|d| source_value(&d.reference, &d.text)),
             support: vec![qualification(kind, scope)],
         }
     }
@@ -525,15 +529,11 @@ impl<'a> Sent<'a> {
             })
         });
         let (kind, reference, side, range) = if let Some((b, f)) = fragment(c, &e.item) {
-            if cited.contains(&f.id) {
+            if cited.contains(&f.id) && e.role != "contradicts" {
                 return Ok(None);
             }
             let (rev, path) = at(c, b, f.side);
-            let line = Range {
-                start: f.line,
-                end: f.line,
-            };
-            ("context", blob(path, rev), f.side, line)
+            ("context", blob(path, rev), f.side, one_line(f.line))
         } else if let Some((reference, side, range)) = self.excerpt(&e.item) {
             ("context", reference, side, narrowed.unwrap_or(range))
         } else {
@@ -567,6 +567,15 @@ fn has_word(text: &str, s: &str) -> bool {
         .any(|w| w == s)
 }
 
+/// `s` stands in `text` with no identifier character touching it.
+fn stands(text: &str, s: &str) -> bool {
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(s).any(|(at, _)| {
+        !text[..at].chars().next_back().is_some_and(ident)
+            && !text[at + s.len()..].chars().next().is_some_and(ident)
+    })
+}
+
 /// Every rule id, back-quoted name and symbol of `claim` occurs in `text` (B10).
 fn named_in(c: &Comparison, claim: &str, text: &str) -> bool {
     let ids: BTreeSet<&str> = text
@@ -583,16 +592,18 @@ fn named_in(c: &Comparison, claim: &str, text: &str) -> bool {
         .iter()
         .flat_map(|b| &b.fragments)
         .filter_map(|f| f.symbol.as_deref())
-        .filter_map(|s| s.rsplit("::").next());
+        .filter_map(|s| s.rsplit("::").next())
+        // A plain lowercase word is English, not a symbol.
+        .filter(|s| s.contains(|c: char| c == '_' || c.is_uppercase()));
     claim
         .lines()
         .flat_map(rule_ids)
         .all(|(id, _)| ids.contains(id))
-        && quoted.into_iter().all(|(_, q)| text.contains(q))
+        && quoted.into_iter().all(|(_, q)| stands(text, q))
         && symbols.all(|s| !has_word(claim, s) || has_word(text, s))
 }
 
-fn limit(code: &str, text: String) -> ReportLimit {
+pub(crate) fn limit(code: &str, text: String) -> ReportLimit {
     ReportLimit {
         analyzer: None,
         code: code.into(),
@@ -689,7 +700,7 @@ pub fn compose(i: &Inputs, a: &Answer, b: &Built, taken: &BTreeSet<String>) -> C
                 Ok(x) => found.extend(x),
                 Err(()) => out.limits.push(limit(
                     "evidence_without_excerpt",
-                    format!("{id}: {}", e.claim),
+                    format!("{id}: {}", e.item),
                 )),
             }
         }
@@ -745,26 +756,71 @@ pub(crate) fn blocks_of(d: &Decision) -> BTreeSet<&str> {
         .collect()
 }
 
-/// A composed decision citing the blocks of a changed one takes its id and place (C3).
-fn inherit(changed: &mut [Decision], composed: &mut Composed, limits: &mut Vec<ReportLimit>) {
-    for old in changed {
-        let found = composed
-            .decisions
-            .iter()
-            .position(|d| blocks_of(d) == blocks_of(old));
-        let Some(n) = found else { continue };
+fn fragments_of(d: &Decision) -> BTreeSet<&str> {
+    d.fragments.iter().map(String::as_str).collect()
+}
+
+/// Gives `d` the id `id`, in its limits too.
+fn rename(d: &mut Decision, id: &str, limits: &mut [ReportLimit]) {
+    let prefix = format!("{}: ", d.id);
+    for l in limits {
+        if let Some(rest) = l.text.strip_prefix(&prefix) {
+            l.text = format!("{id}: {rest}");
+        }
+    }
+    d.id = id.into();
+}
+
+/// A composed decision citing the lines, else alone the blocks, of a changed one takes its id and review (C3);
+/// returns the ids inherited.
+fn inherit(
+    changed: &mut [Decision],
+    composed: &mut Composed,
+    limits: &mut Vec<ReportLimit>,
+) -> BTreeSet<String> {
+    let mut done = BTreeSet::new();
+    let mut take = |old: &mut Decision, composed: &mut Composed, n: usize| {
         let mut new = composed.decisions.remove(n);
         let about = format!("{}: ", old.id);
         limits.retain(|l| l.code != "reinterpretation_needed" || !l.text.starts_with(&about));
-        let prefix = format!("{}: ", new.id);
-        for l in &mut composed.limits {
-            if let Some(rest) = l.text.strip_prefix(&prefix) {
-                l.text = format!("{}: {rest}", old.id);
-            }
-        }
-        new.id.clone_from(&old.id);
+        rename(&mut new, &old.id, &mut composed.limits);
+        new.review = old.review.clone();
         *old = new;
+    };
+    for old in changed.iter_mut() {
+        let lines = fragments_of(old);
+        let found = composed
+            .decisions
+            .iter()
+            .position(|d| fragments_of(d) == lines);
+        if let Some(n) = found {
+            take(old, composed, n);
+            done.insert(old.id.clone());
+        }
     }
+    for k in 0..changed.len() {
+        let found = changed.get(k).and_then(|old| {
+            let blocks = blocks_of(old);
+            let rivals = changed
+                .iter()
+                .filter(|x| !done.contains(&x.id) && blocks_of(x) == blocks)
+                .count();
+            let mut hits = composed
+                .decisions
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| blocks_of(d) == blocks);
+            match (done.contains(&old.id), rivals, hits.next(), hits.next()) {
+                (false, 1, Some((n, _)), None) => Some(n),
+                _ => None,
+            }
+        });
+        if let (Some(n), Some(old)) = (found, changed.get_mut(k)) {
+            take(old, composed, n);
+            done.insert(old.id.clone());
+        }
+    }
+    done
 }
 
 /// The report of `i` (B8, B11, C3 inheritance, C4 successors, D3): profile `enriched` iff `run` is given.
@@ -775,6 +831,7 @@ pub fn report(i: &Inputs, p: &PrContext, carry: Carry, run: Option<Run>) -> Repo
         kept,
         mut changed,
         mut withdrawn,
+        mut facts,
         limits: mut carried,
     } = carry;
     let run_id = run.as_ref().map(|x| x.id);
@@ -783,26 +840,77 @@ pub fn report(i: &Inputs, p: &PrContext, carry: Carry, run: Option<Run>) -> Repo
         Some(Err(e)) => (Composed::default(), Some(e)),
         None => (Composed::default(), None),
     };
-    inherit(&mut changed, &mut composed, &mut carried);
+    let inherited = inherit(&mut changed, &mut composed, &mut carried);
+    let observed: BTreeSet<String> = facts
+        .iter()
+        .filter_map(|f| f.observations.first().cloned())
+        .collect();
+    // A composed decision citing exactly a fact's lines is that fact, better told (C7).
+    let mut told = BTreeSet::new();
+    facts.retain(|f| {
+        let lines = fragments_of(f);
+        let found = composed
+            .decisions
+            .iter()
+            .enumerate()
+            .position(|(n, d)| !told.contains(&n) && fragments_of(d) == lines);
+        let Some((n, d)) = found.and_then(|n| Some((n, composed.decisions.get_mut(n)?))) else {
+            return true;
+        };
+        if lines.is_empty() {
+            return true;
+        }
+        rename(d, &f.id, &mut composed.limits);
+        d.review = f.review.clone();
+        told.insert(n);
+        false
+    });
+    // What covers a fact's lines: a stripped decision does not (B8).
+    let covering: Vec<&Decision> = kept
+        .iter()
+        .chain(changed.iter().filter(|d| inherited.contains(&d.id)))
+        .chain(&composed.decisions)
+        .collect();
+    let cites_all = |x: &Decision, f: &Decision| {
+        !f.fragments.is_empty() && fragments_of(f).is_subset(&fragments_of(x))
+    };
+    facts.retain(|f| {
+        let replaced = covering
+            .iter()
+            .any(|x| cites_all(x, f) && fragments_of(x) != fragments_of(f));
+        if replaced {
+            let blocks = blocks_of(f).into_iter().map(String::from).collect();
+            withdrawn.push(withdraw(f, "superseded", blocks));
+        }
+        !replaced
+    });
+    // Facts and fresh decisions, in the analyzer's order; `true` marks a fact.
+    let mut rest = Vec::new();
+    for d in r.decisions.take().unwrap_or_default() {
+        let first = d.observations.first();
+        if let Some(n) = facts.iter().position(|f| f.observations.first() == first) {
+            rest.push((true, facts.remove(n)));
+        } else if !first.is_some_and(|o| observed.contains(o))
+            && !covering.iter().any(|x| cites_all(x, &d))
+        {
+            rest.push((false, d));
+        }
+    }
     let mut decisions = kept;
     decisions.extend(changed);
     decisions.extend(composed.decisions);
     let mut used: BTreeSet<String> = decisions
         .iter()
+        .chain(rest.iter().filter(|x| x.0).map(|x| &x.1))
         .map(|d| d.id.clone())
         .chain(withdrawn.iter().map(|w| w.id.clone()))
         .collect();
-    let published = decisions.len();
-    for mut d in r.decisions.take().unwrap_or_default() {
-        let covered = !d.fragments.is_empty()
-            && decisions[..published]
-                .iter()
-                .any(|x| d.fragments.iter().all(|f| x.fragments.contains(f)));
-        if !covered {
+    for (fact, mut d) in rest {
+        if !fact {
             d.id = unique(&d.id, &used);
             used.insert(d.id.clone());
-            decisions.push(d);
         }
+        decisions.push(d);
     }
     for w in &mut withdrawn {
         w.successors = decisions

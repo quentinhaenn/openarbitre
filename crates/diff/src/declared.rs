@@ -9,7 +9,7 @@ use anvil_core::Value;
 use crate::checkout::{entry_at, read_at};
 use crate::compose::reference_value;
 use crate::mechanical::{HASH_EXT, SENSITIVE_NAMES, SLASH_EXT};
-use crate::model::{Block, Comparison, Range, Ref, Side};
+use crate::model::{Comparison, Range, Ref, Side};
 use crate::reads::ReadError;
 
 /// Newest non-merge commits read; more is the limit `declared_truncated`.
@@ -111,6 +111,11 @@ pub struct Passage {
 
 /// Role named by a heading, closed word list (A2).
 pub fn role_of(heading: &str) -> Role {
+    own_role(heading).unwrap_or(Role::Unsorted)
+}
+
+/// `None`: names no role, so the parent's applies; `Some(Unsorted)`: a negation or two roles (A2).
+fn own_role(heading: &str) -> Option<Role> {
     let marks = |c: char| c.is_whitespace() || "#*_`>[".contains(c);
     let lower = heading.to_lowercase();
     let mut h = lower.trim_start_matches(marks);
@@ -125,22 +130,29 @@ pub fn role_of(heading: &str) -> Role {
         .split(|c: char| !c.is_alphanumeric())
         .filter(|w| !w.is_empty())
         .collect();
-    let (mut start, mut named) = (Role::Unsorted, Vec::new());
+    let negated = words
+        .iter()
+        .any(|w| ["non", "not", "no", "never", "without"].contains(w))
+        || words.windows(3).any(|w| w == ["out", "of", "scope"]);
+    if negated {
+        return Some(Role::Unsorted);
+    }
+    let (mut start, mut named) = (None, Vec::new());
     for (role, list) in PHRASES {
         for phrase in list.split(',') {
             let p: Vec<&str> = phrase.split(' ').collect();
             if words.starts_with(&p) {
-                start = role;
+                start = Some(role);
             }
             if words.windows(p.len()).any(|w| w == p) {
                 named.push(role);
             }
         }
     }
-    if named.iter().all(|r| *r == start) {
-        start
+    if named.windows(2).any(|w| w[0] != w[1]) {
+        Some(Role::Unsorted)
     } else {
-        Role::Unsorted
+        start
     }
 }
 
@@ -176,10 +188,8 @@ pub fn passages(text: &str) -> Vec<Passage> {
         }
         if let Some((level, title)) = heading(lines[i]) {
             open.retain(|h| h.0 < level);
-            let role = match role_of(title) {
-                Role::Unsorted => open.last().map_or(Role::Unsorted, |h| h.1),
-                own => own,
-            };
+            let role =
+                own_role(title).unwrap_or_else(|| open.last().map_or(Role::Unsorted, |h| h.1));
             open.push((level, role, title));
             i += 1;
             continue;
@@ -232,9 +242,7 @@ pub struct Sources {
 pub fn collect(root: &Path, c: &Comparison) -> Sources {
     let mut out = Sources::default();
     commits(root, c, &mut out);
-    for b in &c.blocks {
-        comments(root, c, b, &mut out);
-    }
+    comments(root, c, &mut out);
     cycle_docs(root, c, &mut out);
     out.limit(
         "pr_body_unavailable",
@@ -253,17 +261,14 @@ impl Sources {
     }
 }
 
-fn git_text(root: &Path, args: &[&str]) -> Option<String> {
+fn git_bytes(root: &Path, args: &[&str]) -> Option<Vec<u8>> {
     let out = run_git_output(root, args, MAX_LOG).ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    String::from_utf8(out.stdout).ok()
+    out.status.success().then_some(out.stdout)
 }
 
 fn commits(root: &Path, c: &Comparison, out: &mut Sources) {
     let range = format!("{}..{}", c.base.resolved, c.head);
-    let count = git_text(
+    let count = git_bytes(
         root,
         &[
             "--no-replace-objects",
@@ -274,9 +279,9 @@ fn commits(root: &Path, c: &Comparison, out: &mut Sources) {
             "--",
         ],
     )
-    .and_then(|t| t.trim().parse::<usize>().ok());
+    .and_then(|t| String::from_utf8(t).ok()?.trim().parse::<usize>().ok());
     let newest = format!("--max-count={MAX_COMMITS}");
-    let log = git_text(
+    let log = git_bytes(
         root,
         &[
             "--no-replace-objects",
@@ -302,14 +307,25 @@ fn commits(root: &Path, c: &Comparison, out: &mut Sources) {
             format!("{MAX_COMMITS} of {count} commits read"),
         );
     }
-    let fields: Vec<&str> = log.split('\0').collect();
-    for pair in fields.as_chunks::<2>().0 {
-        commit_items(pair[0], pair[1], out);
+    let fields: Vec<&[u8]> = log.split(|b| *b == 0).collect();
+    for [sha, message] in fields.as_chunks::<2>().0 {
+        let sha = String::from_utf8_lossy(sha);
+        match std::str::from_utf8(message) {
+            Ok(message) => commit_items(&sha, message, out),
+            Err(_) => out.unreadable(format!("commit {}", short(&sha))),
+        }
     }
 }
 
+fn short(sha: &str) -> &str {
+    sha.get(..12).unwrap_or(sha)
+}
+
 fn commit_items(sha: &str, message: &str, out: &mut Sources) {
-    let mut lines = message.lines().skip_while(|l| l.trim().is_empty());
+    let mut lines = message
+        .lines()
+        .filter(|l| !is_trailer(l))
+        .skip_while(|l| l.trim().is_empty());
     let subject: Vec<&str> = lines
         .by_ref()
         .take_while(|l| !l.trim().is_empty())
@@ -318,11 +334,10 @@ fn commit_items(sha: &str, message: &str, out: &mut Sources) {
     let subject = (!subject.is_empty()).then(|| (None, subject.join("\n")));
     let body = passages(&body.join("\n"))
         .into_iter()
-        .filter(|p| !p.text.lines().all(is_trailer))
         .map(|p| (p.section, p.text));
     for (n, (section, text)) in subject.into_iter().chain(body).enumerate() {
         out.items.push(Declared {
-            id: format!("s-commit-{}-{}", sha.get(..12).unwrap_or(sha), n + 1),
+            id: format!("s-commit-{}-{}", short(sha), n + 1),
             role: Role::Unsorted,
             source: "commit",
             reference: Ref {
@@ -338,11 +353,15 @@ fn commit_items(sha: &str, message: &str, out: &mut Sources) {
     }
 }
 
-/// A `...-by:` trailer line (A4).
+/// A `...-by:` trailer line with an address (A4).
 fn is_trailer(line: &str) -> bool {
-    line.split_once(": ")
-        .and_then(|(key, _)| key.strip_suffix("-by"))
-        .is_some_and(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphabetic() || c == '-'))
+    // Quote and list markers before the key do not hide it.
+    let line = line.trim_start_matches(|c: char| !c.is_alphanumeric());
+    line.split_once(": ").is_some_and(|(key, who)| {
+        !key.contains(char::is_whitespace)
+            && key.to_ascii_lowercase().ends_with("-by")
+            && who.contains('@')
+    })
 }
 
 /// The text of `path` at the head.
@@ -383,9 +402,24 @@ fn unmarked<'a>(line: &'a str, prefix: &str) -> &'a str {
     t.strip_prefix(' ').unwrap_or(t)
 }
 
-/// Runs of added full-line comments of one block (A5).
-fn comments(root: &Path, c: &Comparison, b: &Block, out: &mut Sources) {
-    let name = b.path.rsplit('/').next().unwrap_or(&b.path);
+/// Every full-line comment run of the head holding an added line, one read per file (A5).
+fn comments(root: &Path, c: &Comparison, out: &mut Sources) {
+    let mut files: Vec<(&str, BTreeSet<u32>)> = Vec::new();
+    for b in &c.blocks {
+        let new = b.fragments.iter().filter(|f| f.side == Side::New);
+        let new = new.map(|f| f.line);
+        match files.iter_mut().find(|f| f.0 == b.path) {
+            Some(f) => f.1.extend(new),
+            None => files.push((&b.path, new.collect())),
+        }
+    }
+    for (path, new) in files {
+        file_comments(root, c, path, &new, out);
+    }
+}
+
+fn file_comments(root: &Path, c: &Comparison, path: &str, new: &BTreeSet<u32>, out: &mut Sources) {
+    let name = path.rsplit('/').next().unwrap_or(path);
     let ext = name.rsplit_once('.').map_or("", |(_, e)| e);
     let prefix = if SLASH_EXT.contains(&ext) {
         "//"
@@ -394,48 +428,49 @@ fn comments(root: &Path, c: &Comparison, b: &Block, out: &mut Sources) {
     } else {
         return;
     };
-    let new: BTreeSet<u32> = b
-        .fragments
-        .iter()
-        .filter(|f| f.side == Side::New)
-        .map(|f| f.line)
-        .collect();
     if new.is_empty() {
         return;
     }
-    let Ok(text) = head_text(root, c, &b.path) else {
-        out.unreadable(format!("{} at {}", b.path, c.head));
+    let Ok(text) = head_text(root, c, path) else {
+        out.unreadable(format!("{path} at {}", c.head));
         return;
     };
     let lines: Vec<&str> = text.lines().collect();
-    let mut runs: Vec<Vec<(u32, &str)>> = vec![Vec::new()];
-    for n in new {
-        let line = n.checked_sub(1).and_then(|i| lines.get(i as usize));
-        let comment = line.filter(|l| l.trim_start().starts_with(prefix));
-        let last = runs.last().and_then(|r| r.last()).map(|l| l.0);
-        if comment.is_none() || last.is_some_and(|l| l + 1 != n) {
-            runs.push(Vec::new());
-        }
-        if let (Some(line), Some(run)) = (comment, runs.last_mut()) {
-            run.push((n, line));
-        }
-    }
-    for run in runs {
-        let (Some(first), Some(last)) = (run.first(), run.last()) else {
+    let comment = |i: usize| {
+        lines
+            .get(i)
+            .is_some_and(|l| l.trim_start().starts_with(prefix))
+    };
+    // Index after the last published run.
+    let mut done = 0;
+    for &n in new {
+        let Some(at) = (n as usize).checked_sub(1) else {
             continue;
         };
-        let text: Vec<&str> = run.iter().map(|(_, l)| unmarked(l, prefix)).collect();
+        if at < done || !comment(at) {
+            continue;
+        }
+        let (mut start, mut end) = (at, at + 1);
+        while start > done && comment(start - 1) {
+            start -= 1;
+        }
+        while comment(end) {
+            end += 1;
+        }
+        done = end;
+        let run = lines.get(start..end).unwrap_or_default();
+        let text: Vec<&str> = run.iter().map(|l| unmarked(l, prefix)).collect();
         let p = Passage {
             section: None,
             role: Role::Unsorted,
             range: Range {
-                start: first.0,
-                end: last.0,
+                start: line_no(start),
+                end: line_no(end - 1),
             },
             text: text.join("\n"),
         };
         out.items
-            .push(blob_item(c, ("comment", "comment"), &b.path, p));
+            .push(blob_item(c, ("comment", "comment"), path, p));
     }
 }
 

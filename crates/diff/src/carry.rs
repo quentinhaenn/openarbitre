@@ -7,7 +7,8 @@ use anvil_core::{Anchor, Carried, LineMap, Value};
 use crate::account::{self, deterministic};
 use crate::blocks::{self, canon_diff, segment};
 use crate::compose::{
-    Files, Inputs, at, blocks_of, by_model, changed_evidence, floor_high, neutral_after, observe,
+    Files, Inputs, at, blocks_of, by_model, changed_evidence, floor_high, limit, neutral_after,
+    observe, one_line, source_value,
 };
 use crate::model::{
     Block, Comparison, Decision, Evidence, Range, Rationale, ReportLimit, Side, Stmt,
@@ -87,6 +88,8 @@ pub struct Carry {
     pub kept: Vec<Decision>,
     /// C3: same id, generated text removed.
     pub changed: Vec<Decision>,
+    /// C7: deterministic decisions read again, under their former id and review.
+    pub facts: Vec<Decision>,
     pub withdrawn: Vec<Withdrawn>,
     pub limits: Vec<ReportLimit>,
 }
@@ -206,10 +209,16 @@ fn find(base: &Base, p: &Placed, next: &[Placed]) -> Found {
     let carried = base.carry(p);
     let (mut same, mut moved, mut touching) = (Vec::new(), Vec::new(), Vec::new());
     for (n, b) in next.iter().enumerate() {
-        let (Some(a), Some(x)) = (carried, b.anchor) else {
+        if base_path(p.block) != base_path(b.block) {
+            continue;
+        }
+        // A block without a place may be this one: never read as removed (C5).
+        let Some(x) = b.anchor else {
+            touching.push(n);
             continue;
         };
-        if base_path(p.block) != base_path(b.block) || !touches(a, x) {
+        let Some(a) = carried else { continue };
+        if !touches(a, x) {
             continue;
         }
         touching.push(n);
@@ -243,13 +252,7 @@ fn texts(files: &mut Files, c: &Comparison, b: &Block, side: Side) -> Vec<(Strin
     let (rev, path) = at(c, b, side);
     let of_side = b.fragments.iter().filter(|f| f.side == side);
     of_side
-        .filter_map(|f| {
-            let line = Range {
-                start: f.line,
-                end: f.line,
-            };
-            Some((files.span(rev, path, line)?, f.id.clone()))
-        })
+        .filter_map(|f| Some((files.span(rev, path, one_line(f.line))?, f.id.clone())))
         .collect()
 }
 
@@ -334,28 +337,68 @@ fn follow(
         new.importance = "high".into();
     }
     new.fragments = fragments;
-    if d.evidence.iter().any(|e| e.kind == "changed") {
-        new.evidence = changed_evidence(c, &new.fragments);
-        for e in d.evidence.iter().filter(|e| by_model(e)) {
-            match relocate(i, files, e) {
-                Some(e) => new.evidence.push(e),
-                None => limits.push(ReportLimit {
-                    analyzer: None,
-                    code: "evidence_dropped".into(),
-                    text: format!("{}: context_not_found", d.id),
-                }),
-            }
+    new.evidence = changed_evidence(c, &new.fragments);
+    for e in d.evidence.iter().filter(|e| by_model(e)) {
+        match relocate(i, files, e) {
+            Some(e) => new.evidence.push(e),
+            None => limits.push(limit(
+                "evidence_dropped",
+                format!("{}: context_not_found", d.id),
+            )),
         }
-        observe(c, &mut new);
-    } else {
-        // A deterministic decision: its evidence is the analyzer's.
-        let found = deterministic(c, i.zones).into_iter().find(|x| {
-            x.fragments.iter().collect::<BTreeSet<_>>() == new.fragments.iter().collect()
-        });
-        (new.evidence, new.observations) =
-            found.map_or_else(Default::default, |x| (x.evidence, x.observations));
     }
+    observe(c, &mut new);
     new
+}
+
+/// The current source behind `old`: same type, quote and, for a file, path (C8).
+fn current_source(i: &Inputs, old: &Value) -> Option<Value> {
+    let Value::Object(m) = old else { return None };
+    let text = |k: &str| match m.get(k) {
+        Some(Value::Str(x)) => Some(x.as_str()),
+        _ => None,
+    };
+    let (ty, id, quote) = (text("type")?, text("id")?, text("quote")?);
+    let same = || {
+        let items = i.sources.items.iter();
+        items.filter(move |x| {
+            x.reference.ty == ty && x.text == quote && (ty != "git_blob" || x.reference.id == id)
+        })
+    };
+    if let Some(x) = same()
+        .find(|x| x.reference.id == id)
+        .or_else(|| same().next())
+    {
+        return Some(source_value(&x.reference, quote));
+    }
+    let cut = i.sources.limits.iter().any(|l| l.0 == "declared_truncated");
+    (ty == "git_commit" && cut && is_ancestor(i, id)).then(|| old.clone())
+}
+
+fn is_ancestor(i: &Inputs, commit: &str) -> bool {
+    let args = [
+        "--no-replace-objects",
+        "merge-base",
+        "--is-ancestor",
+        commit,
+        &i.comparison.head,
+    ];
+    commit.bytes().all(|b| b.is_ascii_hexdigit())
+        && blocks::run_git_output(i.root, &args, 1024).is_ok_and(|o| o.status.success())
+}
+
+/// Points every source of `d` at the current one; `false` when one is gone (C8).
+fn resourced(i: &Inputs, d: &mut Decision) -> bool {
+    let rationale = match &mut d.rationale {
+        Rationale::Stmt(x) => Some(x),
+        Rationale::Unknown => None,
+    };
+    [&mut d.before, &mut d.after]
+        .into_iter()
+        .chain(rationale)
+        .chain(&mut d.risks)
+        .filter_map(|s| s.source.as_mut())
+        .all(|source| current_source(i, source).map(|now| *source = now).is_some())
 }
 
 /// Removes what was generated about a change that is no longer the same (C3).
@@ -396,11 +439,10 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
         .collect();
     let mut out = Carry::default();
     if matches!(base, Base::Unknown) {
-        out.limits.push(ReportLimit {
-            analyzer: None,
-            code: "correspondence_unavailable".into(),
-            text: "the diff between the two bases cannot be read".into(),
-        });
+        out.limits.push(limit(
+            "correspondence_unavailable",
+            "the diff between the two bases cannot be read".into(),
+        ));
     }
     for w in prev.withdrawn {
         let of: Vec<&Found> = w
@@ -413,14 +455,24 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
             ..w.clone()
         });
     }
+    let facts = deterministic(i.comparison, i.zones);
     for d in prev.decisions {
+        let fact = is_fact(d);
+        let first = d.observations.first();
+        if let Some(now) = facts
+            .iter()
+            .find(|x| fact && x.observations.first() == first)
+        {
+            out.facts.push(Decision {
+                id: d.id.clone(),
+                review: d.review.clone(),
+                ..now.clone()
+            });
+            continue;
+        }
         let cited = blocks_of(d);
         if cited.is_empty() {
-            // Nothing to follow: a fact still observed is published again by the report.
-            let observed = |o| i.comparison.observations.iter().any(|x| &x.id == o);
-            if !d.observations.iter().any(observed) {
-                out.withdrawn.push(withdrawn(d, "change_removed", vec![]));
-            }
+            out.withdrawn.push(withdrawn(d, "change_removed", vec![]));
             continue;
         }
         let of: Vec<&Found> = cited
@@ -449,7 +501,7 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
                     .any(|x| blocks_of(x).contains(occurrence));
             }
         }
-        let fragments = (pairs.len() == cited.len() && !shared)
+        let fragments = (!fact && pairs.len() == cited.len() && !shared)
             .then(|| followed(&mut files, (prev.comparison, i.comparison), d, &pairs))
             .flatten();
         let Some(fragments) = fragments else {
@@ -467,22 +519,30 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
         };
         let mut new = follow(i, &mut files, d, fragments, &mut out.limits);
         let now = revision::evidence(i, &new).ok();
-        if !moved && now.is_some() && now.as_ref() == prev.revisions.get(&d.id) {
+        let same = !moved && now.is_some() && now.as_ref() == prev.revisions.get(&d.id);
+        if same && resourced(i, &mut new) {
             out.kept.push(new);
         } else {
             strip(i.comparison, &mut new);
-            out.limits.push(ReportLimit {
-                analyzer: None,
-                code: "reinterpretation_needed".into(),
-                text: format!("{}: the change or its evidence differs", d.id),
-            });
+            out.limits.push(limit(
+                "reinterpretation_needed",
+                format!("{}: the change or its evidence differs", d.id),
+            ));
             out.changed.push(new);
         }
     }
     out
 }
 
-fn withdrawn(d: &Decision, reason: &str, candidates: Vec<String>) -> Withdrawn {
+/// A decision an analyzer stated, not a model (C7).
+fn is_fact(d: &Decision) -> bool {
+    d.after
+        .support
+        .iter()
+        .any(|q| q.scope == "analyzer structural")
+}
+
+pub(crate) fn withdrawn(d: &Decision, reason: &str, candidates: Vec<String>) -> Withdrawn {
     Withdrawn {
         id: d.id.clone(),
         last_state: d.review.state.clone(),
