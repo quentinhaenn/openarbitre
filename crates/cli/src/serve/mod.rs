@@ -20,10 +20,10 @@ mod tests_terminal;
 pub mod watch;
 pub mod webauthn;
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Instant;
 
 use anvil_core::ActionError;
@@ -48,6 +48,9 @@ struct Shared {
     started: Instant,
     /// False when the watch could not be set up or has stopped: no `live` state for pages.
     watching: Arc<AtomicBool>,
+    /// Analyses waiting and running, and the signal that one may start (ST-225).
+    queue: Mutex<compute::Queue<Request>>,
+    ready: Condvar,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -248,6 +251,8 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         log: Mutex::new(RefusalLog::new(0)),
         started: Instant::now(),
         watching: Arc::new(AtomicBool::new(false)),
+        queue: Mutex::default(),
+        ready: Condvar::new(),
     });
     match watch::spawn(
         &shared.ctx.store,
@@ -263,6 +268,12 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         let _ = std::thread::Builder::new()
             .name("worker".into())
             .spawn(move || worker(&server, &shared));
+    }
+    for _ in 0..compute::THREADS {
+        let shared = Arc::clone(&shared);
+        let _ = std::thread::Builder::new()
+            .name("compute".into())
+            .spawn(move || compute_thread(&shared));
     }
     let stopper = {
         let shared = Arc::clone(&shared);
@@ -310,6 +321,24 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
         presence: header(presence::HEADER),
         content_length: rq.body_length().map(|n| n as u64),
     };
+    if compute::computes(&req.url) {
+        let page = header("X-Anvil-Page")
+            .into_iter()
+            .next()
+            .filter(|_| req.url.split('?').next() == Some("/api/diff.report"));
+        let mut body = Vec::new();
+        // A read error keeps what was read: `routes::handle` judges it.
+        let _ = rq
+            .as_reader()
+            .take(expose::MAX_BODY + 1)
+            .read_to_end(&mut body);
+        let pushed_out = lock(&shared.queue).push(compute::Key { req, body }, page, rq);
+        shared.ready.notify_one();
+        for old in pushed_out {
+            send(old, routes::text(503, "superseded"));
+        }
+        return;
+    }
     let handled = routes::handle(&shared.ctx, &req, rq.as_reader(), modules, call::call_as);
     match handled {
         Handled::Reply(r) => {
@@ -336,6 +365,34 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
             let respond = Box::new(move |a| send(rq, routes::changes_reply(a)));
             lock(&shared.changes).park(since, respond);
         }
+    }
+}
+
+/// Runs the waiting analyses, one at a time (ST-225).
+fn compute_thread(shared: &Shared) {
+    let modules = modules::all();
+    let mut queue = lock(&shared.queue);
+    loop {
+        let Some(key) = queue.take() else {
+            queue = shared.ready.wait(queue).unwrap_or_else(|p| p.into_inner());
+            continue;
+        };
+        drop(queue);
+        let body = &mut &key.body[..];
+        let reply = match routes::handle(&shared.ctx, &key.req, body, &modules, call::call_as) {
+            Handled::Reply(r) => {
+                log_refusal(shared, &key.req, &r);
+                r
+            }
+            _ => routes::text(500, "unexpected"),
+        };
+        let waiters = lock(&shared.queue).finish(&key);
+        // An identical request may start now.
+        shared.ready.notify_all();
+        for rq in waiters {
+            send(rq, reply.clone());
+        }
+        queue = lock(&shared.queue);
     }
 }
 

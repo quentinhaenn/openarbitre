@@ -147,6 +147,7 @@ fn reports_a_page_abandoned_before_they_started_are_never_computed() {
             let headers = [
                 ("Host", host.as_str()),
                 ("Origin", origin.as_str()),
+                ("Sec-Fetch-Site", "same-origin"),
                 ("X-Anvil-Page", "page-1"),
             ];
             tx.send(send(port, "POST", "/api/diff.report", &headers, &body))

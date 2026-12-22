@@ -89,9 +89,9 @@ test('a renamed and modified file: old side reads old_path at the base, new side
 /** A `fetch` that answers only when told to, and rejects when its request is aborted, as a browser does. */
 function heldFetch() {
   const real = globalThis.fetch
-  const open: { pr: string; answer: (report: object) => void; aborted: boolean }[] = []
+  const open: { pr: string; page: string | null; answer: (report: object) => void; aborted: boolean }[] = []
   globalThis.fetch = ((_url: string, init: RequestInit) => new Promise((resolve, reject) => {
-    const call = { pr: JSON.parse(String(init.body)).pr as string, aborted: false, answer: (report: object) => resolve(new Response(JSON.stringify({ ok: true, data: { report } }))) }
+    const call = { pr: JSON.parse(String(init.body)).pr as string, page: new Headers(init.headers).get('X-Anvil-Page'), aborted: false, answer: (report: object) => resolve(new Response(JSON.stringify({ ok: true, data: { report } }))) }
     init.signal?.addEventListener('abort', () => { call.aborted = true; reject(new DOMException('aborted', 'AbortError')) })
     open.push(call)
   })) as typeof fetch
@@ -103,6 +103,7 @@ test('five quick selections keep one report in flight, the last one', { timeout:
   try {
     const all = [1, 2, 3, 4, 5].map((n) => loadReport(`acme/quick#${n}`, H))
     assert.deepEqual(f.open.map((c) => [c.pr, c.aborted]), [1, 2, 3, 4, 5].map((n) => [`acme/quick#${n}`, n < 5]))
+    assert.ok(f.open[0].page && f.open.every((c) => c.page === f.open[0].page), 'every request names the same page')
     f.open[4].answer({ status: 'complete' })
     await Promise.all(all)
     assert.equal(live.get('acme/quick#5')?.kind, 'ok')

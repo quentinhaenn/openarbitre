@@ -18,8 +18,10 @@ pub struct Key {
 
 /// Whether the request `url` (path and query) is computed off the HTTP workers.
 pub fn computes(url: &str) -> bool {
-    let _ = url;
-    todo!("ST-225 T-1")
+    matches!(
+        url.split('?').next(),
+        Some("/api/diff.report" | "/api/diff.summary" | "/api/diff.summarize")
+    )
 }
 
 /// Who gets the answer, and the page that asked when it says so.
@@ -45,26 +47,57 @@ impl<W> Queue<W> {
     /// Adds a request, as the newest; one that waits already is joined. A `page` keeps one waiting request: its
     /// earlier ones are pushed out, and what nobody waits for any more never runs. Returns the waiters pushed out.
     pub fn push(&mut self, key: Key, page: Option<String>, waiter: W) -> Vec<W> {
-        let _ = (key, page, waiter, &mut self.waiting);
-        todo!("ST-225 T-1")
+        let mut out = Vec::new();
+        if page.is_some() {
+            for (_, waiters) in &mut self.waiting {
+                let gone = waiters.extract_if(.., |(p, _)| *p == page);
+                out.extend(gone.map(|(_, w)| w));
+            }
+            self.waiting.retain(|(_, waiters)| !waiters.is_empty());
+        }
+        let same = self.waiting.iter().position(|(k, _)| *k == key);
+        let mut waiters = same
+            .and_then(|i| self.waiting.remove(i))
+            .map_or_else(Vec::new, |(_, w)| w);
+        waiters.push((page, waiter));
+        self.waiting.push_back((key, waiters));
+        if self.waiting.len() > MAX_WAITING
+            && let Some((_, oldest)) = self.waiting.pop_front()
+        {
+            out.extend(oldest.into_iter().map(|(_, w)| w));
+        }
+        out
     }
 
     /// Starts the newest waiting request whose key is not running.
     pub fn take(&mut self) -> Option<Key> {
-        let _ = &mut self.running;
-        todo!("ST-225 T-1")
+        let running = &self.running;
+        let i = self
+            .waiting
+            .iter()
+            .rposition(|(k, _)| running.iter().all(|(r, _)| r != k))?;
+        let job = self.waiting.remove(i)?;
+        let key = job.0.clone();
+        self.running.push(job);
+        Some(key)
     }
 
     /// Ends the running `key`: who gets its answer.
     pub fn finish(&mut self, key: &Key) -> Vec<W> {
-        let _ = key;
-        todo!("ST-225 T-1")
+        let Some(i) = self.running.iter().position(|(k, _)| k == key) else {
+            return Vec::new();
+        };
+        let (_, waiters) = self.running.swap_remove(i);
+        waiters.into_iter().map(|(_, w)| w).collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Nobody pushed out.
+    const NONE: Vec<usize> = Vec::new();
 
     fn key(url: &str, body: &str) -> Key {
         Key {
@@ -107,7 +140,7 @@ mod tests {
     fn the_newest_request_runs_first() {
         let mut q: Queue<usize> = Queue::default();
         for n in 1..=3 {
-            assert_eq!(q.push(pr(n), None, n), vec![]);
+            assert_eq!(q.push(pr(n), None, n), NONE);
         }
         assert_eq!(q.take(), Some(pr(3)));
         assert_eq!(q.take(), Some(pr(2)));
@@ -176,7 +209,7 @@ mod tests {
         q.push(pr(1), None, 1);
         q.push(pr(1), None, 101);
         for n in 2..=8 {
-            assert_eq!(q.push(pr(n), None, n), vec![], "{n}");
+            assert_eq!(q.push(pr(n), None, n), NONE, "{n}");
         }
         assert_eq!(q.push(pr(9), None, 9), vec![1, 101]);
         assert_eq!(q.take(), Some(pr(9)));
@@ -196,7 +229,7 @@ mod tests {
         let mut q: Queue<usize> = Queue::default();
         q.push(pr(1), page("a"), 1);
         assert_eq!(q.take(), Some(pr(1)));
-        assert_eq!(q.push(pr(2), page("a"), 2), vec![], "the running one stays");
+        assert_eq!(q.push(pr(2), page("a"), 2), NONE, "the running one stays");
         for n in 3..=30 {
             assert_eq!(q.push(pr(n), page("a"), n), vec![n - 1]);
         }

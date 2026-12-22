@@ -74,16 +74,29 @@ let ver = 0
 const set = (loc: string, s: LiveState) => (states.set(loc, s), ver++, subs.forEach((f) => f()))
 export const live = { get: (loc: string) => states.get(loc), subscribe: (f: () => void) => (subs.add(f), () => void subs.delete(f)), snapshot: () => ver }
 
-/** `diff.report` is mutating: this runs on an explicit selection or "Read again", never on a timer or a hover. */
+/** One id per page load, sent with every `diff.report` so the server drops the ones this page abandoned. */
+const PAGE = crypto.randomUUID()
+let flight: { loc: string; ctl: AbortController } | null = null
+
+/** `diff.report` is mutating: it runs on an explicit selection or "Read again" only, and a new one aborts the one in flight. */
 export async function loadReport(locator: string, head: string, title?: string): Promise<void> {
   if (states.get(locator)?.kind === 'loading') return
-  set(locator, { kind: 'loading' })
-  let r: Result
-  try {
-    r = await post('diff.report', reportInput(locator, head))
-  } catch {
-    return set(locator, { kind: 'down' })
+  if (flight) {
+    flight.ctl.abort()
+    states.delete(flight.loc)
   }
+  const ctl = new AbortController()
+  flight = { loc: locator, ctl }
+  set(locator, { kind: 'loading', since: Date.now() })
+  let r: Result | null = null
+  try {
+    r = await post('diff.report', reportInput(locator, head), false, { signal: ctl.signal, headers: { 'X-Anvil-Page': PAGE } })
+  } catch {
+    // no answer: 'down' below, unless this call was aborted
+  }
+  if (ctl.signal.aborted) return
+  flight = null
+  if (!r) return set(locator, { kind: 'down' })
   const o = outcomeOf(r)
   if (o.kind === 'refused') return set(locator, o)
   const label = title ?? locator
