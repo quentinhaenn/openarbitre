@@ -111,32 +111,32 @@
       "at": "2026-12-22T02:44:25Z"
     },
     "T-10": {
-      "status": "in_progress",
+      "status": "done",
       "note": "documents and verdicts from the store, agents_phase_docs_tests fixtures migrate here (TF)",
       "pr": 2,
       "started": "2026-12-22T02:30:35+00:00",
-      "at": "2026-12-22T02:30:35+00:00"
+      "at": "2026-12-22T03:39:25Z"
     },
     "T-11": {
-      "status": "in_progress",
+      "status": "done",
       "note": "prechecks read revisions once, submission binds digests, doc_changed (TF); needs S-A1 PR 1; stop Full",
       "pr": 2,
       "started": "2026-12-22T02:30:35+00:00",
-      "at": "2026-12-22T02:30:35+00:00"
+      "at": "2026-12-22T03:39:25Z"
     },
     "T-12": {
-      "status": "in_progress",
+      "status": "done",
       "note": "role cards and launch lines, RG-197-25 literals; needs S-A1 PR 1; stop cards re-acceptance",
       "pr": 2,
       "started": "2026-12-22T02:30:35+00:00",
-      "at": "2026-12-22T02:30:35+00:00"
+      "at": "2026-12-22T03:39:25Z"
     },
     "T-13": {
-      "status": "in_progress",
+      "status": "done",
       "note": "interface and docs (Gen), drops repo plumbing",
       "pr": 2,
       "started": "2026-12-22T02:30:35+00:00",
-      "at": "2026-12-22T02:30:35+00:00"
+      "at": "2026-12-22T03:39:25Z"
     },
     "T-14": {
       "status": "done",
@@ -196,9 +196,11 @@
       "at": "2026-12-22T02:44:25Z"
     },
     "T-23": {
-      "status": "todo",
-      "note": "exit scenarios: story after the merge shows tasks and documents with no file; scenario 6 task part; Light sheet commit with a test file",
-      "pr": 2
+      "status": "done",
+      "note": "end-to-end test with misleading files in the repository; real hand-overs to the lock; the ignored live test is dropped (cost)",
+      "pr": 2,
+      "started": "2026-12-22T03:39:25Z",
+      "at": "2026-12-22T03:39:25Z"
     }
   },
   "ddd_zone": "full"
