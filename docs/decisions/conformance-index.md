@@ -1,38 +1,46 @@
-# The conformance test builds the code index once
+# The conformance test has two modes: cold, and prepared index
 
-- Status: proposed, awaiting the pilot's validation of the revised version
+- Status: proposed, awaiting the pilot's validation of the revised version (2026-12-22)
 - Read with: `crates/cli/tests/conformance.rs` (frozen, this change authorised), the 10 s limit per call in `crates/cli/tests/support/`
 
 ## Problem
 
-Checks 5 and 7 give each call a fresh copy of the store, so most actions that read code built the whole index again: 3.5 to 5.5 s cold, about 0.85 s with an index (measured 2026-12-22). On a busy machine a cold call can reach the 10 s limit, and the test fails without a fault in the product.
+Checks 5 and 7 give each call a fresh copy of the store, so most actions that read code build the whole code index again: 3.5 to 5.5 s, against about 0.85 s with an index (measured 2026-12-22). On a busy machine a call can reach the 10 s limit, and the test fails without a fault in the product. But building from nothing is also what lets these checks see two real faults: a module that needs another one while the index is built (check 5), and a surface that answers differently when there is no index (check 7).
 
 ## Decision
 
-Checks 5 and 7 build the index once on their base environment. Every copy then takes **its own copy** of that file: no call reads or writes the index of another.
+One variable, `ANVIL_CONFORMANCE_INDEX`, selects what checks 5 and 7 start from. The tests are the same in both modes.
 
-Built from nothing, as before:
-
-| Check | What stays cold | What it can still catch |
+| Mode | Checks 5 and 7 | When |
 |---|---|---|
-| 3 and 4 | the first action that reads code | a module that writes outside its own data while the index is built |
-| 6, network cut and open | the first action that reads code | a network call while the index is built |
-| 7 | `code.map`, on every surface | two surfaces that build the index differently |
+| `cold`, **the default** | every call builds the index from nothing, as before this change | at a relevant integration validation, and whenever a change can affect how the index is built, the independence of modules or the parity of surfaces |
+| `prepared` | the index is built once, then each call gets its own copy of it | routine iterations on anything else |
 
-The 10 s limit is unchanged.
+```
+cargo nextest run -p anvil --all-features --success-output final -E 'binary(conformance)'
+ANVIL_CONFORMANCE_INDEX=prepared cargo nextest run -p anvil --all-features --success-output final -E 'binary(conformance)'
+```
+
+**Cold is the default** because the two mistakes do not cost the same: a forgotten variable then costs minutes, never a check that silently saw less. An unknown value fails the test.
+
+**A report names the mode.** Each of the two checks prints it (`conformance check 5: cold index`); `--success-output final` shows it on a pass. A report that says only "conformance passed" is incomplete, and a prepared run never stands for a cold one.
+
+## What the prepared mode does not see
+
+- Check 5: a module that needs another one only while the index is built.
+- Check 7: how the readers of the index other than `code.map` (`code.impact`, `code.symbol`, `law.compile`, `law.status`, `diff.summarize`) differ across surfaces without one. `code.map` is compared without an index in both modes.
+
+Checks 1 to 4 and 6 do not depend on the mode. In 3, 4 and 6, only the first reader of the index, `code.impact`, runs without one, as before.
 
 ## Limits
 
-- Check 5 no longer sees a module that needs another one *only while the index is built*.
-- Check 7 no longer compares across surfaces how the other readers of the index (`code.impact`, `code.symbol`, `law.compile`, `law.status`, `diff.summarize`) behave without one. In checks 3, 4 and 6 only the first reader, `code.impact`, runs without one, as before.
-- `code.*` answers count the files read and those found in the index. Compared copies must therefore start equally warm, which copying the same file guarantees.
-- Each call that still builds the index has 10 s: the first one of checks 3 to 6, the one that warms checks 5 and 7, and `code.map` in check 7. The first run after every source file had been touched failed there: the call waited 24 s on the disk for 3 s of work, and passed when run again. There are now a few such calls instead of one for each action that reads code.
-
-## Measured
-
-2026-12-22, machine load 10 to 21: check 5 in 67.0 s, check 7 in 51.9 s, both passed. No run of the old form was made that day in the same conditions, so no gain is claimed.
+- The cold mode keeps the risk above: a call that reaches 10 s on a busy machine. The answer stays policy C of `AGENTS.md`: diagnose, then run that check again alone. The prepared mode keeps the risk on the few calls that still build the index.
+- `code.*` answers count the files read and those found in the index. Compared copies must start equally warm, which copying the same file guarantees.
 
 ## Rejected
 
 - Raising the limit: it hides a real slowdown.
 - One index shared by all copies: the calls would no longer be independent.
+- The prepared index only (the first version of this change): it gave up the two coverages above for good.
+- The prepared mode as the default: a run that forgot the variable would look like a full one.
+- Two copies of the checks, one per mode: the same code would be kept twice.

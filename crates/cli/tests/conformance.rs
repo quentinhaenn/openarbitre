@@ -57,11 +57,19 @@ fn switch(env: &Env, m: &str, on: bool) {
     assert_eq!(r.code, 0, "{verb} {m}: {}", r.stdout);
 }
 
+/// Whether checks 5 and 7 start from a prepared code index (`ANVIL_CONFORMANCE_INDEX=prepared`)
+/// or build it at every call (`cold`, the default). `docs/decisions/conformance-index.md`.
+fn prepared(check: &str) -> bool {
+    let mode = std::env::var("ANVIL_CONFORMANCE_INDEX").unwrap_or_else(|_| "cold".into());
+    assert!(["cold", "prepared"].contains(&&*mode), "unknown mode {mode:?}");
+    println!("conformance {check}: {mode} index");
+    mode == "prepared"
+}
+
 /// The code index an action builds beside the store.
 const INDEX: &str = "code-index.sqlite";
 
 /// Builds the code index of `env` once: each later `copy` starts with its own copy of it.
-/// Why, and which checks stay cold: `docs/decisions/conformance-index.md`.
 fn warm(env: &Env) {
     let all = toggleable(env);
     let mut actions = all.iter().flat_map(|m| &m.actions);
@@ -212,7 +220,9 @@ fn checks_3_4_data_kept_and_namespace_isolated() {
 fn check_5_every_subset_works_alone() {
     let o = Observer::start(Mode::Cut);
     let base = fresh("conf-5", &o);
-    warm(&base);
+    if prepared("check 5") {
+        warm(&base);
+    }
     let all = toggleable(&base);
     // Same data = same `(record, change)` pairs: stamps differ (`part` has extra writes).
     let data = |e: &Env, m: &str| -> Vec<_> {
@@ -347,7 +357,9 @@ fn check_7_parity_across_surfaces() {
     }
     let cold = copy(&base, "conf-7-cold");
     assert!(!cold.store.with_file_name(INDEX).exists(), "not cold");
-    warm(&base);
+    if prepared("check 7") {
+        warm(&base);
+    }
     for m in toggleable(&base) {
         for a in m
             .actions
