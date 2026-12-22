@@ -140,7 +140,7 @@ fn run(
     let (located, enabled) = crate::locate(store_flag, modules)?;
     let first = action.name.split('.').next();
     if let Some(e) = crate::not_enabled(first, modules, &enabled) {
-        return Err(e);
+        return Err(located.path.err().unwrap_or(e));
     }
     let principal = Principal::Agent {
         session: crate::call::caller(),

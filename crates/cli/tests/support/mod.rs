@@ -56,12 +56,12 @@ pub struct Run {
     pub stderr: String,
 }
 
-/// The binary with `HOME = home`, no `XDG_DATA_HOME`, no `ANVIL_STORE`.
+/// The binary with `HOME = home` and the store `<home>/anvil.db`, unless `args` name another.
 pub fn cmd(home: &Path, args: &[&str]) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_anvil"));
     c.args(args)
         .env_remove("XDG_DATA_HOME")
-        .env_remove("ANVIL_STORE")
+        .env("ANVIL_STORE", store(home))
         .env_remove("XDG_CONFIG_HOME")
         .env("ANVIL_CALENDAR_STORE", "file")
         .env("HOME", home);
