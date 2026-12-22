@@ -599,10 +599,14 @@ html[data-theme=g3] [data-g3] .leaf .reg { color: color-mix(in srgb, var(--text)
 [data-g3] .legend .xw { display: inline-flex; align-items: center; gap: 3px; color: var(--error); font-weight: 500 }
 [data-g3] .legend kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid color-mix(in srgb, var(--text) 30%, transparent); border-bottom-width: 2px; border-radius: 3px; font: 500 var(--text-xs)/1 var(--ui) }
 
-/* reader open: the footer keeps one line; the count stays in words */
+/* the footer keeps one line: the next source is cut first, its full name is in the text */
+@container (max-width: 1240px) {
+  [data-g3] .dock .next { max-width: 220px }
+}
+/* reader open: the count stays in words */
 @container (max-width: 900px) {
   [data-g3] .dock .progress .pips { display: none } /* the running head and the rows carry the marks; the count stays in words */
-  [data-g3] .dock .next { max-width: 250px }
+  [data-g3] .dock .next { max-width: 170px }
 }
 @container (max-width: 640px) {
   [data-g3] .dock .vbar { display: none } /* the running head and the rows show the progress of the decision read */
