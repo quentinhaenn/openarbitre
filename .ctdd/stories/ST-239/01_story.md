@@ -32,6 +32,7 @@ Who may approve does not move: `agents.chantier.decide` stays pilot only, behind
 - **R-8 homonyms** Links to a work item carry its project. A name held by two projects with no project in the address gives a choice, never a guess.
 - **R-9 cycle** Approving the sheet needs an explicit choice, Full or Light, with nothing preselected; the size may be given. What Anvil proposes is said beside it, with its reasons. Light against the proposal says what it lightens.
 
+- **R-11 the module is proposed, never switched** (pilot, 2026-12-22: "propose explicitly the activation of the `repo` module when it is needed, without automatic activation"). Off, a scaffold or a build keeps Approve locked, says why, and offers "Turn on repository reading" beside it: `anvil.module.switch` behind the presence window. Only that click switches it, never Approve nor opening the page; the change is then read again and still has to be opened. Request changes stays available. A phase judged on its document offers nothing.
 - **R-10 the whole change** `repo.files` with `since` lists every path that differs between the two exact commits, with its kind, or refuses. It never returns a shortened list.
 
 ## Does the engine have to hold the evidence rule too?

@@ -25,13 +25,13 @@ const engine = (S) => {
     const action = u.pathname.replace('/api/', '')
     if (action === 'changes') { await new Promise((r) => (wake = r)); return reply({ ok: true, data: { generation } }) }
     const input = init?.body ? JSON.parse(init.body) : JSON.parse(u.searchParams.get('input') ?? '{}')
-    if (action.startsWith('pilot/')) { window.__sent.push([action.slice(6), input.input]); return S.refuse ? reply({ ok: false, error: S.refuse }) : reply({ ok: true, data: { sent_to: 'submitter' } }) }
+    if (action.startsWith('pilot/')) { window.__sent.push([action.slice(6), input.input]); if (action === 'pilot/anvil.module.switch' && !S.refuse) { S.off = !input.input.enabled; generation++; wake?.() } return S.refuse ? reply({ ok: false, error: S.refuse }) : reply({ ok: true, data: { sent_to: 'submitter' } }) }
     const projects = Object.keys(S.items)
     const of = (p) => (p ? S.items[p] && p : projects.length === 1 ? projects[0] : undefined)
     const data = {
-      actions: () => ({ actions: S.actions.map((name) => ({ name })) }),
+      actions: () => ({ actions: S.actions.filter((n) => !S.off || !n.startsWith('repo.')).map((name) => ({ name })) }),
       presence: () => ({ open: true, remaining_s: 600, minutes: 15, sandbox: true, authenticators: [] }),
-      'anvil.module.list': () => ({ modules: [] }),
+      'anvil.module.list': () => ({ modules: [{ id: 'repo', enabled: !S.off }] }),
       'agents.gesture.list': () => ({ gestures: [] }),
       'agents.session.list': () => ({ sessions: [] }),
       'agents.orchestrator.list': () => ({ orchestrators: [] }),
@@ -60,7 +60,7 @@ const state = (phase, o = {}) => ({
   items: { p: at(phase) }, docs: { sheet: SHEET, da: 'Objection one', review: 'Finding one' },
   trees: { [H1]: { 'a.rs': 'fn a() {}\n', 'old.rs': 'x\n', 'from.rs': 'moved\n' }, [H2]: { 'a.rs': 'fn a() { 1 }\n', 't.rs': '// CTDD: RG-9-1\n#[test]\nfn red() {}\n', 'to.rs': 'moved\n' } },
   changes: [{ path: 'a.rs', kind: 'modified', file: true }, { path: 'link', kind: 'added', file: false }, { path: 'old.rs', kind: 'deleted', file: true }, { path: 't.rs', kind: 'added', file: true }, { path: 'to.rs', kind: 'renamed', old_path: 'from.rs', file: true }],
-  actions: ['agents.session.list', 'agents.gesture.list', 'agents.progress.list', 'anvil.project.list', 'agents.chantier.list', 'agents.chantier.show', 'agents.story.documents', 'agents.orchestrator.list', 'repo.files', 'repo.file', DECIDE], ...o,
+  actions: ['agents.session.list', 'agents.gesture.list', 'agents.progress.list', 'anvil.project.list', 'agents.chantier.list', 'agents.chantier.show', 'agents.story.documents', 'agents.orchestrator.list', 'repo.files', 'repo.file', 'anvil.module.list', 'anvil.module.switch', DECIDE], ...o,
 })
 
 const out = mkdtempSync(join(tmpdir(), 'anvil-approval-'))
@@ -134,7 +134,7 @@ const CASES = {
     }
   },
   'evidence that cannot be read locks Approve and never Request changes': async () => {
-    for (const [phase, unread, docs, more] of [['da', 'agents.story.documents'], ['review', '', {}], ['code', 'repo.files'], ['code', 'repo.file'], ['skeleton', '', null, { moved: H1 }], ['skeleton', '', null, { changes: [] }], ['code', '', null, { actions: [DECIDE, 'agents.progress.list', 'anvil.project.list', 'agents.chantier.list', 'agents.chantier.show', 'agents.story.documents'] }]]) {
+    for (const [phase, unread, docs, more] of [['da', 'agents.story.documents'], ['review', '', {}], ['code', 'repo.files'], ['code', 'repo.file'], ['skeleton', '', null, { moved: H1 }], ['skeleton', '', null, { changes: [] }], ['code', '', null, { off: true }], ['skeleton', '', null, { off: true }]]) {
       const t = await open(state(phase, { unread, ...(docs && { docs }), ...more }))
       await t.says('Approve is locked')
       assert.equal(await t.off('Approve'), true)
@@ -143,6 +143,38 @@ const CASES = {
       assert.deepEqual(await t.sentOne(), [[DECIDE, call('resume', { note: 'look again' })]])
       await t.p.close()
     }
+  },
+  'the module that reads repositories is offered when off, and switched by its own click only': async () => {
+    const SWITCH = ['anvil.module.switch', { module: 'repo', enabled: true }]
+    for (const phase of ['skeleton', 'code']) {
+      const t = await open(state(phase, { off: true }))
+      await t.says('Approve is locked')
+      assert.match(await t.why(), /the module that reads repositories is off/)
+      assert.ok(await t.ready('Turn on repository reading'))
+      // a locked Approve does nothing, and nothing was switched by opening the page
+      await t.p.evaluate(() => [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === 'Approve').click())
+      await new Promise((r) => setTimeout(r, 300))
+      assert.deepEqual(await t.sent(), [])
+      await t.click('Turn on repository reading')
+      await t.says('Approve waits: open the change first.')
+      assert.deepEqual(await t.sent(), [SWITCH], 'the switch, and no approval with it')
+      assert.equal(await t.off('Turn on repository reading'), null)
+      await t.click('Open the change')
+      await t.says('fn red() {}')
+      await t.click('Approve')
+      assert.ok(await t.p.waitFor(() => window.__sent.length > 1, 5000))
+      assert.deepEqual(await t.sent(), [SWITCH, [DECIDE, call('validate')]])
+      await t.p.close()
+    }
+    const refused = await open(state('code', { off: true, refuse: { id: 'refused', message: 'not now' } }))
+    await refused.click('Turn on repository reading')
+    await refused.sentOne()
+    assert.equal(await refused.off('Approve'), true, 'a refused switch leaves Approve locked')
+    assert.ok(await refused.ready('Turn on repository reading'), 'and can be asked again')
+    // a phase judged on its document needs no repository reading
+    const da = await open(state('da', { off: true }))
+    await da.says("open the devil's advocate first")
+    assert.equal(await da.off('Turn on repository reading'), null)
   },
   'two projects holding the name: a choice, then the right one': async () => {
     const two = () => state('da', { items: { p: at('da'), q: at('da', { project: 'q', rev: 12, digest: 'cd'.repeat(32) }) } })

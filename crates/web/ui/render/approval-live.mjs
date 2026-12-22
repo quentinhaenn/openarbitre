@@ -94,7 +94,7 @@ let server, chrome, cdp
 try {
   run(BIN, ['sandbox', 'init', '--store', at('store')])
   cpSync(join(fileURLToPath(import.meta.url), '..', '..', '..', 'dist'), at('store', 'web'), { recursive: true })
-  for (const m of ['agents', 'repo']) anvil(['module', 'enable', '--module', m])
+  anvil(['module', 'enable', '--module', 'agents'])
   const repos = { p: repoOf('p'), q: repoOf('q') }
   server = spawn(BIN, ['serve', '--port', '0', '--store', store], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   const errors = []
@@ -132,6 +132,7 @@ try {
   const pick = (label, value) => p.evaluate(([l, v]) => { const s = document.querySelector(`select[aria-label="${l}"]`); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })) }, [label, value])
   const OPEN = { sheet: 'Open the sheet', da: "Open the devil's advocate", review: 'Open the review', skeleton: 'Open the change', code: 'Open the change' }
   const SEEN = { sheet: 'The need, in words.', da: 'the text may be read twice', review: 'none left', skeleton: 'expects four', code: 'four, round' }
+  let switched = 0 // the module starts off: only the click turns it on
   /** The page asks for the evidence, shows it, then one button answers. */
   const answer = async (phase, project, { cycle, changes } = {}) => {
     const before = show('st-1', project)
@@ -143,6 +144,13 @@ try {
     } else {
       const locked = await p.evaluate(() => [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === 'Approve')?.disabled)
       assert.equal(locked, true, `${phase}: Approve waits for the evidence`)
+      const reading = () => anvil(['module', 'list']).modules.find((m) => m.id === 'repo').enabled
+      if (OPEN[phase] === 'Open the change' && !reading()) {
+        await click('Turn on repository reading')
+        await until((t) => [...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === t), OPEN[phase], 'the change, once the module is on')
+        assert.equal(reading(), true, 'the pilot turned it on')
+        switched++
+      }
       await click(OPEN[phase])
       await until((t) => document.querySelector('main').innerText.includes(t), SEEN[phase], `the evidence of ${phase}`)
       if (cycle) { await pick('Cycle', cycle); if (cycle === 'light') await pick('Size', 'S') }
@@ -201,6 +209,7 @@ try {
   const untouched = JSON.stringify(show('st-1', 'p'))
   await cycle('q', 'light', ['sheet', 'code', 'review'], ['sheet'])
   assert.equal(JSON.stringify(show('st-1', 'p')), untouched, 'the work item of the same name in the other project did not move')
+  assert.equal(switched, 1, 'repository reading was offered once, and stayed on')
   await p.goto('#/roadmap?g=st-1')
   await until(() => document.querySelector('main').innerText.includes('Two projects hold this name'), null, 'the choice between the two projects')
   console.log(`PASS ST-239 on a real server (shots: ${at('shots')})`)
