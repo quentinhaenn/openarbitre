@@ -90,11 +90,21 @@ pub fn list(root: &Path) -> Result<Vec<String>, ActionError> {
         .split(|b| *b == 0)
         .filter(|p| !p.is_empty())
         .map(|p| String::from_utf8_lossy(p).into_owned())
-        .filter(|p| fs::symlink_metadata(root.join(p)).is_ok_and(|m| !m.is_dir()))
+        .filter(|p| on_disk(root, p))
         .collect();
     paths.sort();
     paths.dedup();
     Ok(paths)
+}
+
+/// Whether `path` is a crate manifest.
+pub fn is_manifest(path: &str) -> bool {
+    path.rsplit('/').next() == Some("Cargo.toml")
+}
+
+/// Whether `list` keeps `path`: on disk and not a directory.
+fn on_disk(root: &Path, path: &str) -> bool {
+    fs::symlink_metadata(root.join(path)).is_ok_and(|m| !m.is_dir())
 }
 
 /// Refuses when a sparse checkout leaves out of the disk a tracked file that `needed` accepts.
@@ -106,7 +116,7 @@ pub fn refuse_left_out(root: &Path, needed: impl Fn(&str) -> bool) -> Result<(),
         .split(|b| *b == 0)
         .filter_map(|e| e.strip_prefix(b"S "))
         .map(|p| String::from_utf8_lossy(p).into_owned())
-        .filter(|p| needed(p) && fs::symlink_metadata(root.join(p)).is_err())
+        .filter(|p| needed(p) && !on_disk(root, p))
         .collect();
     let Some(first) = left.first() else {
         return Ok(());

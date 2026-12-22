@@ -278,14 +278,21 @@ fn git(d: &Path, args: &[&str]) -> String {
     String::from_utf8(o.stdout).unwrap().trim().to_string()
 }
 
-/// A law or the code it names hidden by a sparse checkout: refused, not checked in part.
+/// Something the law compiler reads is hidden by a sparse checkout: refused, not checked in part.
 #[test]
-fn a_check_refuses_a_sparse_checkout_that_hides_a_law_or_code() {
-    for (tag, file) in [
-        ("sparse-law", "laws/pricing.law"),
-        ("sparse-code", "src/lib.rs"),
+fn a_sparse_checkout_that_hides_a_law_or_code_is_refused() {
+    for (tag, file, refused) in [
+        ("sparse-law", "laws/pricing.law", true),
+        ("sparse-spec", "laws/pricing.spec", true),
+        ("sparse-rust", "src/lib.rs", true),
+        ("sparse-ts", "web/a.test.ts", true),
+        ("sparse-manifest", "Cargo.toml", true),
+        ("sparse-doc", "laws/README.md", false),
     ] {
         let d = repo(tag, LAW);
+        std::fs::create_dir_all(d.join("web")).unwrap();
+        std::fs::write(d.join("web/a.test.ts"), "export const a = 1;\n").unwrap();
+        std::fs::write(d.join("laws/README.md"), "x\n").unwrap();
         compile(&d, false).expect("compiles");
         git(&d, &["add", "-A"]);
         let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
@@ -294,10 +301,15 @@ fn a_check_refuses_a_sparse_checkout_that_hides_a_law_or_code() {
         compile(&d, true).expect("checks");
         let hide = format!("!/{file}");
         git(&d, &["sparse-checkout", "set", "--no-cone", "/*", &hide]);
-        for e in [compile(&d, true), verify(&d)] {
-            let e = e.unwrap_err();
-            assert_eq!(e.id(), "repository_unreadable", "{e:?}");
-            assert!(e.message().contains(file), "{e:?}");
+        assert!(!d.join(file).exists(), "{file}");
+        for r in [compile(&d, true), compile(&d, false)] {
+            if refused {
+                let e = r.unwrap_err();
+                assert_eq!(e.id(), "repository_unreadable", "{e:?}");
+                assert!(e.message().contains(file), "{e:?}");
+            } else {
+                r.expect("a document is not read");
+            }
         }
     }
 }

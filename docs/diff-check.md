@@ -43,7 +43,7 @@ never_typed_as = ["rust:f64", "rust:f32"]
 | 3 | `invariants_refused`, `not_a_repository`, `repository_unreadable`, `base_invalid`, `base_unreadable`, `partial_clone_unsupported` |
 | 4 | module `diff` not enabled |
 
-A sparse checkout that leaves out the invariants file, or code or a `Cargo.toml` the rules need, is `repository_unreadable`: the check would cover part of the repository only. Left-out documents do not matter, and a file deleted on purpose is not a left-out file. `git sparse-checkout disable` brings the files back (in CI: no `sparse-checkout` input on `actions/checkout`).
+A sparse checkout that leaves out the invariants file, or any code or `Cargo.toml` of the repository when rules exist, is `repository_unreadable`: the check would cover part of the repository only. Left-out documents do not matter, and a file deleted on purpose is not a left-out file. `git sparse-checkout disable` brings the files back (in CI: no `sparse-checkout` input on `actions/checkout`). Not detected: the code of submodules is never checked, and a clone made with `--no-checkout` has no file to check.
 
 The report lists `violations`, `unreadable`, `bypassed`, `suspect` (an invariant whose `from` matches no code: probably a typo or a rename) and `not_checked` (source files in a language no reader handles). Violations and unreadable files make it `fail`; with `--base`, a refused base file turns `pass` into `pass-without-base-rules`.
 
