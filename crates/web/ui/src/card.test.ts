@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse, UNEXPECTED, UNKNOWN_OUTCOME, type Obj, type Result } from './api.ts'
-import { lineMs, closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall as pilotCallOrNull, noVersionSentence, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+import { clearIf, lineMs, closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall as pilotCallOrNull, noVersionSentence, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
 
 const pilotCall = (...a: Parameters<typeof pilotCallOrNull>) => pilotCallOrNull(...a)!
 
@@ -333,7 +333,13 @@ test('ST-214 RG-04 what the page itself says is not a refusal of the server', ()
 test('ST-214 RG-08 a line that says unknown stays longer', () => {
   assert.equal(lineMs(UNKNOWN_OUTCOME), 20_000)
   assert.equal(lineMs(`k1: ${UNKNOWN_OUTCOME}`), 20_000)
+  for (const doubt of ['The merge may or may not have happened: refresh the list before trying again.', 'Refused: x; the session may be running', 'A session started, but marking the item is not confirmed.']) assert.equal(lineMs(doubt), 20_000)
   assert.equal(lineMs('Done.'), 6_000)
+  assert.equal(lineMs('Refused: this request moved since you read it.'), 6_000)
+})
+test('ST-214 RG-12 a field is emptied only when it still holds what was sent', () => {
+  assert.equal(clearIf('sent')('sent'), '')
+  assert.equal(clearIf('sent')('typed meanwhile'), 'typed meanwhile')
 })
 test('ST-214 RG-20 a live check whose second answer is not good says so', async () => {
   const lost: Result = { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }

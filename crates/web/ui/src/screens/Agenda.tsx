@@ -2,7 +2,7 @@
 import { AlertCircle, ArrowDown, ArrowUp, CalendarDays, CalendarSync as SyncIcon, Check, GripVertical, LayoutList, Minus, Plus, Trash2, Undo2 } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { list, post, read, sent, type Result } from '../api.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { dayInput, blockSetInput, blocksInScope, addDefaultProject, capacityText, loadText, itemsInScope, nowTop, projectsInScope, slot, syncView, weekDayLoad } from '../agenda.ts'
 import { answerOutcome, answerWait, applyInput, applyOutcome, controls, loadWords, openQuestions, requestLink, rows, toDayProposal, toggle, warningWords, type Row } from '../day.ts'
 import { countsLine, opLine, SYNC_INPUT, SYNC_NEEDS, toSync, unresolvedLine, type Sync } from '../calendarSync.ts'
@@ -326,7 +326,7 @@ function Blocks({ scope }: { scope: Scope }) {
         ))}
         {r && blocks.length === 0 && <li className="text-xs text-soft">No block declared.</li>}
       </ul>
-      <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (input) void run(post('plan.block.set', input)).then((ok) => { if (ok) { setName(''); setMinutes(''); setDays('') } }) }}>
+      <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); if (input) void run(post('plan.block.set', input)).then((ok) => { if (ok) { setName(clearIf(name)); setMinutes(clearIf(minutes)); setDays(clearIf(days)) } }) }}>
         <input aria-label="Block name" placeholder="Name (lunch)" value={name} onChange={(e) => setName(e.target.value)} className="h-8 w-36 rounded-md border border-line-strong px-2.5 text-[13px]" />
         <input aria-label="Minutes per day" type="number" min={1} max={1440} placeholder="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} className="h-8 w-20 rounded-md border border-line-strong px-2 text-[13px]" />
         <input aria-label="Days: weekdays, daily or a list such as mon,wed" placeholder="weekdays" value={days} onChange={(e) => setDays(e.target.value)} className="h-8 w-40 rounded-md border border-line-strong px-2.5 text-[13px]" />
@@ -439,9 +439,9 @@ export function Agenda() {
     const ok = await say(post('plan.add', addInput(title, minutes, addReal ? picked : '')))
     setAdding(false)
     if (!ok) return
-    setTitle((t) => (t === title ? '' : t)) // what was typed meanwhile stays
-    setMinutes('')
-    setProject(null)
+    setTitle(clearIf(title))
+    setMinutes(clearIf(minutes))
+    setProject((p) => (p === project ? null : p))
   }
   const openProposal = async () => {
     const x = await read('plan.overflow').catch(() => null)

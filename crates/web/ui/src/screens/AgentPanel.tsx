@@ -3,7 +3,7 @@ import { BookOpen, Bot, Globe, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { list, str, type Obj } from '../api.ts'
 import { DEFAULT_ROLE, composeMessage, launchInput, launchState, mergeThread, referenceLine, resolveTarget, type Launch } from '../agentPanel.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { toSession } from '../model.ts'
 import { firstRepo, MY_AGENT, needsWindow, PASS, PUSHES, relayWords, RETIRE, SEND, splitCite, START, suggestions, THREAD, toPushes, toThread, type Relay, type ThreadRow } from '../orchestrator.ts'
 import { NOTHING_SENT } from '../progress.ts'
@@ -57,7 +57,7 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
     const r = await runInWindow(SEND, { id: target.session, text: msg.text }, 'Open the Touch ID window to message the agent.')
     setSending(false)
     if (r === null) return setErr(NOTHING_SENT)
-    if (r.ok) setText((t) => (t === text ? '' : t)) // what was typed meanwhile stays
+    if (r.ok) setText(clearIf(text))
     else setErr(outcomeLine(r).text)
   }
 

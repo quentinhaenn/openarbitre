@@ -1,7 +1,7 @@
 // Inbox of frictions: a one-line capture from any screen (`Capture`), the list, triage, and the proposals of the triage agent. Real: inbox.add, list; the gestures (triage, edit, accept, dismiss, delete) are pilot actions. Off until the module is enabled.
 import { useEffect, useRef, useState } from 'react'
 import { isUnknown, list, post, sent, type Obj, type Result } from '../api.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { inboxNew } from '../counters.ts'
 import { acceptAllInput, acceptInput, backgroundTasks, captureDefault, checkDraft, cleanText, contextOf, DRAFT, exportMd, handOffered, inboxStep, inScopeRows, KINDS, type Kind, NEEDS, proposalLine, reposOf, runEach, sections, TEXT_MAX, tickAll, toFrictions, TRIAGE, TRIAGE_AGENT, type Friction } from '../inbox.ts'
 import { needsWindow } from '../orchestrator.ts'
@@ -26,7 +26,6 @@ function useSay() {
 
 const ENVS = ['employer', 'personal'] as const
 
-/** The one-line capture, opened from the top bar or the F key on any screen. */
 /** Closes this box only while it is on screen: a late answer must not close one opened since. */
 function useDone(onClose: () => void) {
   const shown = useRef(false)
@@ -37,10 +36,25 @@ function useDone(onClose: () => void) {
   return () => { if (shown.current) onClose() }
 }
 
-export function Capture({ onClose }: { onClose: () => void }) {
-  const done = useDone(onClose)
-  const route = useRoute()
+/** The Save of a box: off while it sends, closes the box on success. */
+function useSave(onClose: () => void) {
   const say = useSay()
+  const done = useDone(onClose)
+  const [busy, setBusy] = useState(false)
+  const save = async (send: () => Promise<Result | null>, ok: string) => {
+    if (busy) return
+    setBusy(true)
+    const saved = await say(send(), ok)
+    setBusy(false)
+    if (saved) done()
+  }
+  return { busy, save }
+}
+
+/** The one-line capture, opened from the top bar or the F key on any screen. */
+export function Capture({ onClose }: { onClose: () => void }) {
+  const { busy, save } = useSave(onClose)
+  const route = useRoute()
   const [scope] = useScope()
   const projects = useProjects().data?.projects ?? []
   const def = captureDefault(scope, route.project, projects)
@@ -49,20 +63,15 @@ export function Capture({ onClose }: { onClose: () => void }) {
   const [kind, setKind] = useState<Kind>('friction')
   const [text, setText] = useState('')
   const [shot, setShot] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const where = [String(contextOf(route).screen), route.project, route.g && `request ${route.g}`].filter(Boolean).join(' · ')
   const pickEnv = (next: (typeof ENVS)[number]) => {
     const e = env === next ? null : next
     setEnv(e)
     if (!projects.some((p) => p.name === project && (!e || p.environment === e))) setProject('')
   }
-  const send = async () => {
-    if (busy) return
-    setBusy(true)
+  const send = () => {
     const screenshot = shot?.trim()
-    const ok = await say(sent(post('inbox.add', { text: text.trim(), kind, ...contextOf(route), project: project || undefined, ...(screenshot ? { screenshot } : {}) })), 'Noted in the inbox.')
-    setBusy(false)
-    if (ok) done()
+    return save(() => sent(post('inbox.add', { text: text.trim(), kind, ...contextOf(route), project: project || undefined, ...(screenshot ? { screenshot } : {}) })), 'Noted in the inbox.')
   }
   return (
     <Modal title="Note a friction or a need" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
@@ -156,22 +165,14 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
 
 /** Refine a provisional item (ST-91): its text and the story or PR it became. */
 function RefineBox({ f, onClose }: { f: Friction; onClose: () => void }) {
-  const done = useDone(onClose)
-  const say = useSay()
+  const { busy, save } = useSave(onClose)
   const { run } = useStore()
   const [text, setText] = useState(f.text)
   const [ref, setRef] = useState(f.ref ?? '')
-  const [busy, setBusy] = useState(false)
-  const save = async () => {
-    if (busy) return
-    setBusy(true)
-    const ok = await say(run('inbox.edit', { id: f.id, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) }), 'Saved.')
-    setBusy(false)
-    if (ok) done()
-  }
+  const send = () => save(() => run('inbox.edit', { id: f.id, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) }), 'Saved.')
   return (
     <Modal title="Refine" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
-      <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void save() }}>
+      <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void send() }}>
         <label className="sr-only" htmlFor="refine-text">Text</label>
         <textarea id="refine-text" data-autofocus rows={4} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-action px-3 py-2 text-[13px]" />
         <label className="block text-xs text-soft" htmlFor="refine-ref">Story or PR it became (ST-90, #123 or a URL)</label>
@@ -187,22 +188,14 @@ function RefineBox({ f, onClose }: { f: Friction; onClose: () => void }) {
 
 /** Rewrite the proposal of an item (ST-94): target, text and group, through `inbox.propose`. */
 function ProposeBox({ f, onClose }: { f: Friction; onClose: () => void }) {
-  const done = useDone(onClose)
-  const say = useSay()
+  const { busy, save } = useSave(onClose)
   const [to, setTo] = useState(f.proposal?.to ?? 'backlog')
   const [text, setText] = useState(f.proposal?.text ?? f.text)
   const [ref, setRef] = useState(f.proposal?.ref ?? '')
-  const [busy, setBusy] = useState(false)
-  const save = async () => {
-    if (busy) return
-    setBusy(true)
-    const ok = await say(sent(post('inbox.propose', { id: f.id, to, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) })), 'Proposal saved.')
-    setBusy(false)
-    if (ok) done()
-  }
+  const send = () => save(() => sent(post('inbox.propose', { id: f.id, to, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) })), 'Proposal saved.')
   return (
     <Modal title="Edit the proposal" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
-      <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void save() }}>
+      <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void send() }}>
         <label className="block text-xs text-soft" htmlFor="propose-to">Target</label>
         <select id="propose-to" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2 text-[13px]">
           {TRIAGE.map((x) => <option key={x.to} value={x.to}>{x.label}</option>)}
@@ -286,8 +279,8 @@ export function Inbox() {
     const ok = await say(runEach(s.run, group.map((id) => ({ action: 'inbox.edit', input: { id, ref: link.trim() } }))), 'Linked.')
     setLinking(false)
     if (!ok) return
-    setGroup([])
-    setLink('')
+    setGroup((g) => g.filter((id) => !group.includes(id)))
+    setLink(clearIf(link))
   }
   const removeGroup = () => {
     void say(s.run('inbox.delete', { ids: group }), `${group.length} item(s) deleted.`)

@@ -4,7 +4,7 @@ import { useRead, useStore } from '../store.tsx'
 import { Button, Card, ChipInput, Field, UNSERVED } from '../ui.tsx'
 import { GetStarted } from './GetStarted.tsx'
 import { hasSecret, isUnknown, post, pilot, num, sent } from '../api.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { ENVIRONMENTS, toAccounts, toConnect, usableLogins, type Connect } from '../prs.ts'
 import { canConnect, githubBinding, googleBinding, hoursToMinutes, minutesToHours, resumeEnv, shouldReport, shownCalendars, toEnvironments, toGoogle, totalText, type EnvRow, type Google } from '../environments.ts'
 
@@ -134,7 +134,7 @@ function Capacity({ row, minutes, other }: { row: EnvRow; minutes: number | unde
     if (m === null) return
     const r = await sent(post('plan.capacity.set', { environment: row.environment, minutes: m }))
     s.setSay(r.ok ? { ok: true, text: `${row.environment} capacity is ${minutesToHours(m)} h a day.` } : outcomeLine(r))
-    if (r.ok) setV('')
+    if (r.ok) setV(clearIf(v))
     if (r.ok || isUnknown(r)) s.reload()
   }
   return (

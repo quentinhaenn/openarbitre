@@ -131,10 +131,15 @@ test('RG-23 every request has a limit, longer for tests to run or a person to si
   assert.equal(waitOf('/api/plan.list?input=%7B%22q%22%3A%22/law.verify%22%7D'), 120_000)
   const saw = await served(() => undefined, async () => {
     await assert.rejects(read('plan.list'), Unreachable)
-    await assert.rejects(changes(0), Unreachable)
+    assert.equal(await changes(0), null, 'a quiet store is not a dead service: ask again')
     await assert.rejects(openWindow(), Unreachable)
   })
   assert.deepEqual(saw.waits, [120_000, 120_000, 120_000])
+})
+
+test('RG-23 a wait for a change that is cut or dropped by the page is not a quiet store', async () => {
+  await served(cut, async () => { await assert.rejects(changes(0), Unreachable) })
+  await served(() => undefined, async () => { await assert.rejects(changes(0, AbortSignal.abort()), Unreachable) })
 })
 
 test('RG-13 a read is never an unknown outcome', async () => {

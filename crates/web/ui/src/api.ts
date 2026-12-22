@@ -98,7 +98,8 @@ async function send(url: string, init: RequestInit = {}): Promise<Result> {
   const headers = { ...(init.headers as Record<string, string> | undefined), ...(secret ? { 'X-Anvil-Presence': secret } : {}) }
   let text: string
   try {
-    text = await (await fetch(url, { ...init, headers, signal: AbortSignal.timeout(waitOf(url)) })).text()
+    // no-store: Chrome holds a read behind an identical one still in flight
+    text = await (await fetch(url, { cache: 'no-store', ...init, headers, signal: AbortSignal.timeout(waitOf(url)) })).text()
   } catch {
     throw new Unreachable()
   }
@@ -132,15 +133,17 @@ export const pilot = async (action: string, body: Obj): Promise<Result> => {
   return r
 }
 
-/** Long poll: the next generation of the store, `null` on 204 (ask again), throws when down. */
-export async function changes(since: number): Promise<number | null> {
+/** Long poll: the next generation of the store, `null` to ask again (204, or nothing changed within the limit), throws when down. */
+export async function changes(since: number, stop?: AbortSignal): Promise<number | null> {
   const url = `/api/changes?since=${since}`
+  const limit = AbortSignal.timeout(waitOf(url))
   let r: Response
   let text: string
   try {
-    r = await fetch(url, { signal: AbortSignal.timeout(waitOf(url)) })
+    r = await fetch(url, { cache: 'no-store', signal: stop ? AbortSignal.any([stop, limit]) : limit })
     text = await r.text()
   } catch {
+    if (limit.aborted && !stop?.aborted) return null // the server holds this request while nothing changes
     throw new Unreachable()
   }
   if (r.status === 204) return null

@@ -1,7 +1,7 @@
 // The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
 import { AlertTriangle, ArrowUpRight, BookOpen, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { closeAsk, closeLabel, deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, isDeferred, outcomeLine, prOf, SUB_MAX, SUBS_MAX, subsCount, subsOpen, whereWords, type Card as RequestCard } from '../card.ts'
+import { clearIf, closeAsk, closeLabel, deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, isDeferred, outcomeLine, prOf, SUB_MAX, SUBS_MAX, subsCount, subsOpen, whereWords, type Card as RequestCard } from '../card.ts'
 import { askCheck } from '../askCheck.ts'
 import { toSession } from '../model.ts'
 import { needsWindow, SEND } from '../orchestrator.ts'
@@ -64,7 +64,7 @@ function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
     const v = text.trim()
     if (!v || busy) return
     setBusy(true)
-    if (await s.act(c, { t: 'subAdd', text: v })) setText((t) => (t === text ? '' : t)) // what was typed meanwhile stays
+    if (await s.act(c, { t: 'subAdd', text: v })) setText(clearIf(text))
     setBusy(false)
   }
   return (

@@ -334,8 +334,11 @@ export function sentence(id: string, message: string): string {
   return s[1] && message ? `Refused: ${s[0]} ${message}` : `Refused: ${s[0]}`
 }
 
-/** How long a status line stays, in ms: longer when it says that an outcome is unknown (ST-214 RG-08). */
-export const lineMs = (text: string): number => (text.includes(UNKNOWN_OUTCOME) ? 20_000 : 6_000)
+/** How long a status line stays, in ms: longer when it says a doubt (ST-214 RG-08). */
+export const lineMs = (text: string): number => (/\bmay (have|be|or)\b|not confirmed/.test(text) ? 20_000 : 6_000)
+
+/** Empties a field once its text was accepted; what was typed meanwhile stays (ST-214 RG-12). */
+export const clearIf = (was: string) => (now: string): string => (now === was ? '' : now)
 
 /** The line shown after a pilot request. */
 export const outcomeLine = (r: Result): { ok: boolean; text: string } =>

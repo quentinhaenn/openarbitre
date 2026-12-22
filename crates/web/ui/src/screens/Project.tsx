@@ -2,7 +2,7 @@
 import { FolderGit2 } from 'lucide-react'
 import { useState } from 'react'
 import { list, post, sent } from '../api.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { projectHead, projectWaiting } from '../counters.ts'
 import { hm, toDay, toSession } from '../model.ts'
 import { groupSessions } from '../orchestrator.ts'
@@ -44,7 +44,7 @@ function AddTask({ project }: { project: string }) {
     setBusy(true)
     const r = await sent(post('plan.add', addInput(title, '', project)))
     s.setSay(outcomeLine(r))
-    if (r.ok) setTitle((t) => (t === title ? '' : t)) // what was typed meanwhile stays
+    if (r.ok) setTitle(clearIf(title))
     setBusy(false)
     s.reload()
   }

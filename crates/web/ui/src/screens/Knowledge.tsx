@@ -2,7 +2,7 @@
 import { BookOpen, HelpCircle, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { isUnknown, list, post, read, sent, str, Unreachable, type Obj, type Result } from '../api.ts'
-import { sentence } from '../card.ts'
+import { clearIf, sentence } from '../card.ts'
 import { answerWait } from '../day.ts'
 import { addNodeInput, answerInput, byClass, CLASSES, classLabel, classPills, clsText, inScope, inspect, lineageOf, linkInput, mergePage, neighbours, NODE_MAX, readInput, scopeOf, searchInput, supersedeInput, toNode, toPage, toQuestions, toQuestionShow, traceInput, type KgNode, type KgScope, type NodeForm } from '../kg.ts'
 import { useRoute } from '../route.ts'
@@ -183,7 +183,7 @@ function QuestionsCard({ onOpen }: { onOpen: (id: string) => void }) {
     if (!input) return
     const x = await st.run(QANSWER, input)
     if (x) st.setSay(x.ok ? { ok: true, text: 'Answered.' } : { ok: false, text: sentence(x.id, x.message) }) // null: the store says why
-    if (x?.ok) setTyped({ ...typed, [id]: '' })
+    if (x?.ok) setTyped((t) => ({ ...t, [id]: clearIf(typed[id] ?? '')(t[id] ?? '') }))
   }
   const ids = (xs: string[]) => xs.map((x) => <button key={x} className="mr-1 cursor-pointer text-action underline" onClick={() => onOpen(x)}>{x}</button>)
   return (

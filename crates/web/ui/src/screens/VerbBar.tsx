@@ -1,6 +1,7 @@
 // The served gestures of one row, sent through `sendVerb` only (docs/contract/ST-217.md, `VerbRow`).
 import { useEffect, useRef, useState } from 'react'
 import { pausedLine, confirmWords, groupVerbs, reasonWords, sendVerb, stillServed, wayOf, type Sent, type Verb } from '../pilotWrites.ts'
+import { clearIf } from '../card.ts'
 import { NOTE_MAX, NOTHING_SENT } from '../progress.ts'
 import { useStore } from '../store.tsx'
 import { Button } from '../ui.tsx'
@@ -33,7 +34,7 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
       ? { ok: false, text: 'Fixture: nothing was sent.' }
       : await sendVerb((name, input) => st.runInWindow(name, input, `Open the Touch ID window to ${v.label.toLowerCase()}: ${what}.`), [v], v.action, { project, note, confirmed: v.confirm })
     setBusy(false)
-    if (out.ok && v.action === noted.current) setNote('')
+    if (out.ok && v.action === noted.current) setNote(clearIf(note))
     setSaid(out)
     if (out.text !== NOTHING_SENT) st.setSay(out) // the row may leave the list; the store already says why nothing left
     st.reload()
