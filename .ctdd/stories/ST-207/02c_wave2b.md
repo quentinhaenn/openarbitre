@@ -1,37 +1,59 @@
-# ST-207 PR 2b: action, stores, display (2026-12-22)
+# ST-207 PR 2b: action, stores, display (v2, 2026-12-22, after its devil's advocate review)
 
-Details RG-ST207-29, 31, 32, 42, 43, 45 and W2-E on top of PR 2a. Tasks T-13, T-16, W2-E. Authorization and contract: signed before merge.
+Details RG-ST207-29, 31, 32, 42, 43, 45 and W2-E on top of PR 2a. Tasks T-13, T-16, W2-E. Authorization and contract: signed before merge. Review: `05_da_review.md`, "PR 2b".
 
-## Report store (T-16)
+## Which report is current (T-16)
 
-- **S1** `report/<owner/repo#n>/<report key>`: canonical body `{report, revisions: {decision id: evidence revision}, base_key, predecessor?}`. Written once, never changed. `base_key` is the key the same comparison and sources would have without a run.
-- **S2** `current/<owner/repo#n>`: fields `report` (last report of the PR's head) and `decided` (last report with a decision list, ST-207 C6). An `unavailable` report moves `report` only.
-- **S3** `diff.report` first looks at the current report: same `base_key`, it is served as stored, an enriched one included. Else a stored report whose key is `base_key` is served. Else it is composed with `carry` from `decided`, stored, and becomes current.
-- **S4** (RB-R6) A report never becomes current when its head is an ancestor of the current report's head: reading H1 after H2 returns H1 and moves nothing. After a force push the new head is not an ancestor, so it becomes current. A result of a run whose `base_key` is no longer the current one is stored and stays aside. "Superseded" is read as "not the one `current` names"; there is no marker to keep in step.
-- **S5** One file lock, `diff-report.lock` beside the store, is held from the read of `current` to the write (the store has no conditional write). It is not held during a model call: after the call, `current` is read again under it.
-- **S6** A stored body that does not decode is the tool error `report_unreadable`; `current` is not moved and nothing is recomputed over it. `revalidate` reports it.
+- **S1** The forge says what the head is, never the caller and never ancestry. After `prs.refresh`, the wiring writes `pr-facts/<pr>` in B's store: `{head, base_ref, base_oid, at}` for each pull request returned (hook in `call.rs`, same pattern as `with_triage`). B.3 adds the body there. `<pr>` is `owner/repo#n` in lower case, in every key of this sheet.
+- **S2** A report is *current-able* when its head, base ref and base commit are those of `pr-facts`. For any other `diff.report` (unknown pull request, older head, other base) nothing changes from today: composed without `carry`, returned, not stored.
+- **S3** `report/<id>`: canonical body `{report, revisions: {decision id: evidence revision}, base_key, predecessor?, comparison?}`; `id` = sha256 of report key and predecessor id, so the same analysis after another predecessor is another record. Written once. `base_key` is the report key the same comparison and sources would have without a run. `comparison` is there only when `diff.report` did not store it (an analyzer failed): `carry` needs it.
+- **S4** `current/<pr>`: `report` (id of the current report) and `decided` (id of the last one with a decision list, C6). An `unavailable` report moves `report` only. Record, `current` and run record are written in one `apply`.
+- **S5** `diff.report` on a current-able head: the current record has the same `base_key`: served as stored, an interpreted one included. Otherwise it is composed with `carry` from `decided`, stored, and becomes current. A head that comes back after another (reset) is composed again from the last decided report, so nothing decided in between is lost.
+- **S6** One file lock, `diff-report.lock` in the directory of the store (`agents_exec::store_path`; tests give their own), is held from the read of `current` to the write, never during a model call.
+- **S7** (RB-R6) After a model call `current` and `pr-facts` are read again under the lock. If either changed, the report is stored and does not become current; the answer says so. There is no superseded marker: superseded is "not the one `current` names".
+- **S8** A body that does not decode: `report_unreadable`, naming the record; `current` does not move. `revalidate` reports it.
 
 ## Interpretation (T-13)
 
-- **I1** `diff.interpret {pr, head, base?, base_ref?}`: `pilot_only`, mutating, `requires_network {Ai}`, in `AI_ACTIONS`, in the sandbox list. Any other principal gets the existing `pilot_only` refusal before the store opens; no separate `interpret_not_authorized`.
-- **I2** `call.rs`: `ai` is `Some(&ClaudeAi)` only when `ai_for_in(name, AI_ACTIONS)`. No other action, `diff.report` included, can reach a model.
-- **I3** Order: input, clone, comparison, then the run lock of the PR (`try_lock`; held by another run: `interpret_running`; a dead process frees it), then the current report under S5, `candidates` without the lines of kept decisions a model wrote (facts are sent: a run may explain them), `build_request` with the project's policy. Nothing left to explain: refusal `nothing_to_interpret`, no call. Over the size cap: `request_too_large`, no call.
-- **I4** Then one call. Success and failure both store a run record and a report with profile `enriched`; a failure keeps every decision (B11) and answers success with the report, whose status is `partial`. The pilot sees the failure in the report, never an empty screen.
-- **I5** A retry on the same head starts from the last decided report: carried decisions keep their text, and only what is still unexplained is sent.
-- **I6** `taken` is every decision id found in the stored reports of the PR, withdrawn ones included.
-- **I7** The PR title is not stored where the module can read it, so it is not sent.
+- **I1** `diff.interpret {pr, report, again?}`: `pilot_only`, mutating, `requires_network {Ai}`, in `AI_ACTIONS` and in the sandbox list. `report` is the id the pilot saw: not the current one, `report_not_current`, before any call. Other principals get the existing `pilot_only` refusal before the action runs.
+- **I2** No other module action receives an `Ai` (`call.rs`: `ai_for_in(name, AI_ACTIONS)`; every other `Context` keeps `ai: None`). Agent sessions launch their own process and are not concerned.
+- **I3** One run at a time on the machine (`diff-interpret.lock`, `try_lock`): `interpret_running`. A run holds a server worker for up to two minutes.
+- **I4** Never paid twice without being told. A run already recorded for this `base_key`, whatever its outcome, refuses `already_interpreted` with its outcome and cost, unless `again` is true.
+- **I5** Order: I1, I3, I4, then `candidates` without the lines of kept decisions a model wrote (facts are sent: a run may explain them), then `build_request`. No changed line left in the built request (all explained or all withheld): `nothing_to_interpret`. Over the cap: `request_too_large`. None of these calls the model or writes anything.
+- **I6** A run record with outcome `started` is written before the process is spawned, then completed. Found `started` with the lock free, it reads `interrupted`, cost `unknown`, and counts for I4.
+- **I7** The process started, then failed: the report is `enriched`, `partial`, with every decision (B11), and the answer is a success carrying it. No process started (`ai_not_configured`, `confinement_unsafe`): an error, no report, the run record removed.
+- **I8** The port gives no attempt on an error: the record then holds one attempt, its duration measured by the action, cost `unknown`.
+- **I9** `taken` is every decision id in the stored reports of the pull request, withdrawn ones included.
+
+Known limit: if Anvil is killed during a run, the model process may finish alone; its cost is bounded by the soft budget, and I6 leaves the trace.
 
 ## Policy, record, purge (T-13, T-16)
 
-- **P1** `policy/<owner/repo>`: `allow_cycle_docs`, default off, set by `diff.policy.set {repo, allow_cycle_docs}` (`pilot_only`). `allow_memory_notes` has no source that produces a note, so it has no setter and stays off.
-- **P2** Run record of RG-ST207-25 under `interpretation-run/<run>`, trigger `explicit`. Records past `expires_ms` are deleted at the start of the next run. `diff.interpretation.purge {run}` (`pilot_only`) deletes one; reports built from it stay.
+- **P1** `policy/<owner/repo>`: `allow_cycle_docs`, off by default, set by `diff.policy.set {repo, allow_cycle_docs}` (`pilot_only`). Off means that no cycle document is sent as context or as a source; **changed lines under `.ctdd/` are part of the change and are sent**. The action's text says so.
+- **P2** The bytes of the request are never in the store: its log only grows, so a deletion there hides and does not erase, and a backup copies it. They go to a private file, `interpretation/<run>.json` beside the store (0600), deleted for good by `diff.interpretation.purge {run}` (`pilot_only`; `interpret_not_found`) or at the first run after 30 days. The run record keeps the hash, the kinds, the size, the cost and the outcome.
 - **P3** No read action returns the request. The report carries `{run, trigger, sent: [kinds], cost}`.
-- **P4** Deleting removes the record from every read; whether earlier values stay in the append-only log is checked in the code and said in the contract row, not assumed.
 
 ## Display (W2-E, `crates/web/ui`)
 
-E1 to E3 of `02b_wave2.md`, plus: `declared` passages listed by role with their source, and "the pull request body is not read" said once there, since `renderDecision.ts` no longer lists that limit. No button to start a run here (stream C).
+E1 to E3 of `02b_wave2.md`, plus: `declared` passages listed by role with their source, and "the pull request body is not read" said once there. No button to start a run here (stream C).
 
-## Left out of the validated plan, for the pilot
+## Departures from the validated plan, for the pilot
 
-**L-1** RG-ST207-43 also asks for automatic runs under a recorded project authorization. Nothing calls it: the refresh path would have to send code to a model unattended, at up to the soft budget per pull request. Recommendation: ship the explicit run only, and add the authorization with its first caller.
+| Id | Departure | Recommendation |
+|---|---|---|
+| L-1 | No automatic run under a project authorization (RG-43). It would send code to a model unattended at each push, at up to a soft budget of 1 USD per run, with no guaranteed cap | Ship the explicit run; add the authorization with its first caller |
+| L-2 | Changed lines of cycle documents are sent even when the policy is off (P1) | Accept: withholding them would leave them unexplained |
+| L-3 | Request bytes in a file, not in the store (RG-26, RG-45) | Accept: the only way a purge really erases |
+| L-4 | A run needs a current report, hence a pull request seen by `prs.refresh` | Accept: otherwise a run can be paid for a head that no longer counts |
+| L-5 | Smaller: refusal `pilot_only` instead of `interpret_not_authorized`; no superseded marker; no `allow_memory_notes` setter (nothing produces a note); title not sent; `ai_not_configured` is an error, not a partial report (RG-33) | Accept |
+
+The profile a project requires (RB-R8) is decided and stored in B.3 (ST-223, D-2).
+
+## Red tests
+
+- `pr-facts`: written by a refresh; same head re-read gives the same bytes; H1, H2, reset to H1 keeps what was decided at H2; an older head or another base moves nothing; `O/R#7` and `o/r#7` are one pull request.
+- Two processes writing at once: one `current`, no lost decision. A head that moves during the call: stored aside.
+- With a fake binary that counts its spawns: 0 for every other action, for each refusal of I1 to I5, for a second click, and on a sandbox store; 1 for a run. After a failed run, the decision ids are those of before.
+- Killed between `started` and the end: the next run says `interrupted` and asks for `again`.
+- After a purge, the request's text is found nowhere: file, store file, backup.
+- Every new action refused to a session, to MCP and to the plain CLI.
