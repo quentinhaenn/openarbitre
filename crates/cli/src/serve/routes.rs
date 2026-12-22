@@ -5,6 +5,7 @@
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use anvil_core::{
@@ -44,6 +45,45 @@ pub struct Ctx {
     pub shell: String,
     /// The served store carries the sandbox marker, read once at start (ST-167).
     pub sandbox: bool,
+    /// The `law.verify` in progress: at most one (docs/contract/ST-238.md).
+    pub verifying: Mutex<Option<Verifying>>,
+}
+
+/// What `law_verify_running` says of the run in progress.
+pub struct Verifying {
+    /// The top level that was checked, canonical.
+    pub repo: String,
+    /// Start, in ms.
+    pub since: u64,
+}
+
+/// The mark of the run in progress, cleared on drop, a panic included (docs/contract/ST-238.md).
+struct Mark<'a>(&'a Mutex<Option<Verifying>>);
+
+impl<'a> Mark<'a> {
+    /// Tests and marks under one lock; `law_verify_running` when a run is already marked.
+    fn take(slot: &'a Mutex<Option<Verifying>>, repo: String) -> Result<Self, ActionError> {
+        let mut held = slot.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(v) = held.as_ref() {
+            return Err(ActionError::refusal(
+                "law_verify_running",
+                format!(
+                    "law.verify is already running on {} since {}. Nothing was started: try again when it ends.",
+                    v.repo,
+                    anvil_agents::limit::utc_text(v.since)
+                ),
+            ));
+        }
+        let since = anvil_core::Clock::now(&SystemClock);
+        *held = Some(Verifying { repo, since });
+        Ok(Self(slot))
+    }
+}
+
+impl Drop for Mark<'_> {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
 }
 
 impl Ctx {
@@ -67,6 +107,7 @@ impl Ctx {
             terminals: Registry::default(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
             sandbox,
+            verifying: Mutex::new(None),
         }
     }
 }
@@ -365,7 +406,8 @@ fn api(
         ctx.presence.secret_ok(&req.presence),
     );
     // RG-209-36: over HTTP `law.verify` never gets the command line's freedom
-    let input = if action.name == "law.verify" && who == Principal::LocalCli {
+    let verify = action.name == "law.verify" && who != Principal::UntrustedClient;
+    let input = if verify {
         let held =
             modules::repo::declared(&action.name, input, &store, &Principal::Pilot, &SystemClock);
         match held {
@@ -375,6 +417,10 @@ fn api(
     } else {
         input
     };
+    // a `repo` that is not text takes no mark: the call itself refuses it
+    let verified = foundation::text(&input, "repo")
+        .filter(|_| verify)
+        .map(str::to_owned);
     let run = || call(action, input, who.clone(), modules, &store);
     let r = if name == "anvil.source.refresh" {
         super::refresh::joined(run)
@@ -382,6 +428,12 @@ fn api(
         // One GitHub call per environment for the tabs polling together (ST-53 RG-ST53-1.7).
         static PRS: [Flight; 2] = [Flight::new(), Flight::new()];
         PRS[usize::from(personal)].joined(run)
+    } else if let Some(repo) = verified {
+        // one `law.verify` at a time (docs/contract/ST-238.md)
+        match Mark::take(&ctx.verifying, repo) {
+            Ok(_mark) => run(),
+            Err(e) => Err(e),
+        }
     } else {
         run()
     };
