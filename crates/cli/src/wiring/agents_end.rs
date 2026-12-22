@@ -119,6 +119,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     true,
                     Schema::Enum(["release", "keep"].map(String::from).into()),
                 ),
+                super::scope::project_input(),
             ],
             ended_out(),
         )),

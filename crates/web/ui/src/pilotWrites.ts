@@ -76,7 +76,7 @@ export const groupVerbs = (vs: Verb[]): { main: Verb[]; more: Verb[]; off: Verb[
   off: vs.filter((v) => !v.enabled),
 })
 
-const WITH_PROJECT = new Set(['agents.chantier.decide', 'agents.chantier.reopen', 'agents.chantier.end', 'agents.chantier.abandon', 'agents.reconcile'])
+const WITH_PROJECT = new Set(['agents.chantier.decide', 'agents.chantier.reopen', 'agents.chantier.end', 'agents.chantier.abandon', 'agents.chantier.settle', 'agents.reconcile'])
 const WITH_CITES = new Set(['agents.chantier.decide', 'agents.chantier.reopen'])
 
 /** The input of a verb's call: what was served, plus `project`, `cites` and the note where that call takes them. */
