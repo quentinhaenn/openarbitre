@@ -23,9 +23,9 @@ A rule given to agents is not a technical guarantee (pilot).
 
 `ANVIL_STORE` isolates the store, not git. That day a timing loop over the actions of a module, run in a worktree with a throwaway store, called `diff.hook.install`: it rewrote the `pre-push` hook of the whole clone, which the pilot had suspended, for 49 seconds. One push of another session ran it; the real store was refused by rule 2.
 
-**A development build writes a hook only when the hooks directory lies in the system temporary directory** (`hook_development_build`). The directory written counts, not the one the command runs in: worktrees share the hooks of their clone, and `core.hooksPath` can name any place. Tests of the action use an independent repository there.
+**A development build writes a hook only when the file written lies in the system temporary directory** (`hook_development_build`). The real file counts, once every link is followed (`hook::target`), and a link that leads nowhere is refused. The file is then replaced, never written through, so a link put there after the check, or a hard link, is not followed; a hooks directory replaced meanwhile stops the write. It is the file written that counts, not the one the command runs in: worktrees share the hooks of their clone, and `core.hooksPath` can name any place. Tests of the action use an independent repository there.
 
-Limits: a build with `TMPDIR` set to a parent of a real clone is not stopped, nor is a release build.
+Limits: a hooks directory replaced by a link in the instant between the check and the write can receive a temporary file, removed at once; a build with `TMPDIR` set to a parent of a real clone is not stopped, nor is a release build.
 
 ## Rejected
 

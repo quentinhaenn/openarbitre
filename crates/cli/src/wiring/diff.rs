@@ -421,15 +421,6 @@ fn hooks_dir(root: &Path) -> Result<PathBuf, ActionError> {
     Ok(root.join(dir.trim()))
 }
 
-/// Whether `dir`, there or to be created in a directory that is, lies in the temporary directory.
-fn temporary(dir: &Path) -> bool {
-    let real = dir
-        .canonicalize()
-        .or_else(|_| dir.parent().unwrap_or(dir).canonicalize());
-    let tmp = std::env::temp_dir().canonicalize();
-    matches!((real, tmp), (Ok(d), Ok(t)) if d.starts_with(&t))
-}
-
 async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
     let cwd = current_dir()?;
     let root = repo::root(&cwd)?;
@@ -440,8 +431,13 @@ async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, Act
         ));
     }
     let hooks = hooks_dir(&root)?;
+    let target = hook::target(&hooks);
+    let temporary = || {
+        let tmp = std::env::temp_dir().canonicalize();
+        matches!((&target, tmp), (Ok(f), Ok(t)) if f.starts_with(&t))
+    };
     // docs/decisions/store-isolation.md, "Hooks"
-    if cfg!(debug_assertions) && !temporary(&hooks) {
+    if cfg!(debug_assertions) && !temporary() {
         return Err(refusal(
             "hook_development_build",
             format!(
@@ -450,10 +446,13 @@ async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, Act
             ),
         ));
     }
+    let unwritable =
+        |what: &str, e| ActionError::tool_error("hook_unwritable", format!("{what}: {e}"));
+    let target = target.map_err(|e| unwritable("pre-push", e))?;
     let binary = std::env::current_exe()
         .and_then(|b| b.canonicalize())
-        .map_err(|e| ActionError::tool_error("hook_unwritable", format!("binary path: {e}")))?;
-    let done = hook::install(&hooks, &binary).map_err(|e| match e {
+        .map_err(|e| unwritable("binary path", e))?;
+    let done = hook::install(&target, &binary).map_err(|e| match e {
         hook::HookError::Foreign(p) => refusal(
             "hook_foreign",
             format!(
