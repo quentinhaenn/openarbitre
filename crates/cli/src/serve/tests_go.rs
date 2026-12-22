@@ -1314,7 +1314,11 @@ fn the_gate_drops_a_verdict_sent_by_the_client() {
     let Value::Object(o) = seen else {
         panic!("not an object")
     };
-    assert!(!o.contains_key("decision_state"), "{o:?}");
+    // this catalogue has no `diff.summarize`: the client's "pass" does not stand in for it
+    assert_eq!(
+        o.get("decision_state"),
+        Some(&Value::Str("unreadable".into()))
+    );
 }
 
 #[test]

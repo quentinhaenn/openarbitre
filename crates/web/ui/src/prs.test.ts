@@ -94,6 +94,10 @@ test('Merge anyway is offered for a failed or unreadable summary only', () => {
   for (const id of ['pr_draft', 'pr_checks_failed', 'pr_head_moved', 'pr_override_reason_invalid']) assert.equal(mergeAnywayOffered(id), false, id)
 })
 
+test('an unreadable decision summary names the module that may be off', () => {
+  assert.equal(outcomeLine({ ok: false, id: 'pr_decision_unreadable', message: '' }).text, 'Refused: the decision summary could not be read, or the Diff module is off. Merge anyway needs a written reason.')
+})
+
 test('every refusal id of the server has a plain sentence', () => {
   const ids = ['pr_input_invalid', 'pr_not_found', 'pr_not_open', 'pr_head_moved', 'pr_draft', 'pr_conflict', 'pr_mergeability_unknown', 'pr_checks_failed', 'pr_checks_pending', 'pr_checks_missing', 'pr_blocked', 'pr_behind', 'pr_merge_refused', 'pr_forbidden', 'pr_merge_unconfirmed', 'pr_account_unset', 'pr_account_unavailable', 'pr_decision_failed', 'pr_decision_unreadable', 'pr_override_reason_invalid', 'forge_unreachable', 'forge_failed']
   for (const id of ids) assert.doesNotMatch(outcomeLine({ ok: false, id, message: '' }).text, /^Refused: $/, id)
