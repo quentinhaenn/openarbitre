@@ -2331,7 +2331,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             facts.rebind = read;
             if let Value::Object(o) = &mut out {
                 let mine = mine_of(&seen.all, &reg, name, st);
-                let why = now.and_then(|(_, r)| r.err());
+                let why = now.as_ref().and_then(|(_, r)| r.as_ref().err().cloned());
                 o.insert("change".into(), change_value(st, what, read, why, &mine));
             }
         }

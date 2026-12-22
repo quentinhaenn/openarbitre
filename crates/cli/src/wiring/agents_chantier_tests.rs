@@ -801,6 +801,10 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
         documented.iter().position(|k| *k == "attempt").unwrap() + 1,
         "blocking",
     );
+    documented.insert(
+        documented.iter().position(|k| *k == "chantier").unwrap(),
+        "change",
+    );
     assert_eq!(doc, documented);
 }
 
@@ -815,7 +819,7 @@ impl Fx {
 
     fn merge_with(&self, command: &str, copy: &str, chantier: &str, scope: &str) -> String {
         self.agents.repo.add(copy, "main", "h1");
-        self.into_branch("main");
+        self.targets("main");
         let mut kv = vec![
             ("title", "Merge PR 36 of repo X"),
             ("tool", "t"),
@@ -834,7 +838,7 @@ impl Fx {
     }
 
     /// Pull request 36 is open, into `branch`.
-    fn into_branch(&self, branch: &str) {
+    fn targets(&self, branch: &str) {
         self.pull("acme/app#36", anvil_core::ForgeState::Open, Some(branch));
     }
 
@@ -869,7 +873,7 @@ impl Fx {
     fn merge_gesture_into_release(&self, copy: &str) -> String {
         let command = "gh pr merge 36 --match-head-commit h1 --merge";
         let id = self.merge_with(command, copy, "", "merge");
-        self.into_branch("release");
+        self.targets("release");
         id
     }
 
@@ -893,7 +897,7 @@ fn a_merge_go_holds_for_the_destination_it_was_given_for() {
     f.grant_into(&id, "main").unwrap();
     assert!(go().contains(r#""target_branch":"main""#), "{}", go());
 
-    f.into_branch("release");
+    f.targets("release");
     let run = |id: &str| f.take(id);
     let e = run(&id).unwrap_err();
     assert_eq!(e.id(), "gesture_revision_stale");
@@ -905,7 +909,7 @@ fn a_merge_go_holds_for_the_destination_it_was_given_for() {
     // a new go for the new branch, then another one after the pull request moved back
     assert_eq!(f.grant(&id).unwrap_err().id(), "gesture_changed");
     f.grant_into(&id, "release").unwrap();
-    f.into_branch("main");
+    f.targets("main");
     let again = f.grant_into(&id, "main").unwrap();
     assert_eq!(txt(&again, "id"), id);
     assert!(go().contains(r#""target_branch":"main""#), "{}", go());
@@ -951,7 +955,7 @@ fn a_tied_merge_is_gated_by_the_change_and_pinned_to_the_head() {
     assert_eq!(no_change, "pr_patch_changed", "{why}");
     f.records_a_change("c");
     f.grant(&id).unwrap();
-    f.into_branch("release");
+    f.targets("release");
     let (moved, why) = refused(&f.merge_gesture_into_release(&copy), "release");
     assert_eq!(moved, "pr_patch_changed");
     assert!(why.contains("another branch"), "{why}");

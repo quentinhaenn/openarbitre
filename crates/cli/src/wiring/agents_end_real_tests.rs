@@ -159,17 +159,19 @@ impl Real {
 
     /// `c` with every phase validated, `repo` as its repository and the review given.
     fn finished(&self, c: &str) {
-        self.validated(c, 6, None);
+        self.validated(c, 6, "");
     }
 
     /// `c` with `n` phases validated, the last submission made by `s-1` with `change`.
-    fn validated(&self, c: &str, n: usize, change: Option<Change>) {
+    fn validated(&self, c: &str, n: usize, head: &str) {
+        let change = (!head.is_empty()).then(|| self.change(head)).flatten();
         let mut rec = Chantier::create(&legacy_specs(), "system", 1);
         for i in 0..n {
             let role = rec.phases[i].roles[0].clone();
             let mut sub = rec.submit(&role, "s-1", 1).unwrap().next;
             let last = sub.history.iter_mut().rfind(|e| e.kind == "submitted");
-            last.unwrap().change = change.clone();
+            let last = last.unwrap();
+            (last.head, last.change) = (head.into(), change.clone());
             rec = sub.decide("validate", 1).unwrap().next;
         }
         let extra = vec![
@@ -467,7 +469,7 @@ const MERGE: &[&str] = &["--no-ff", "--no-edit"];
 fn a_pull_request_merged_at_its_validated_change_ends_the_work_item() {
     let r = real("at-patch");
     let (_, head) = r.on_github();
-    r.validated("c", 6, r.change(&head));
+    r.validated("c", 6, &head);
     // main moves elsewhere before the merge, and this clone has not seen it
     let gh = r.dir.join("gh");
     commit(&gh, "other.txt", "other");
@@ -510,7 +512,7 @@ fn what_was_merged_and_is_not_the_validated_change_ends_outside_the_cycle() {
     for (tag, merge, why) in cases {
         let r = real(tag);
         let (copy, head) = r.on_github();
-        r.validated("c", 6, r.change(&head));
+        r.validated("c", 6, &head);
         merge(&r, &copy);
         assert_eq!(txt(&r.end("c"), "end"), "outside_cycle", "{tag}");
         assert_eq!(r.ending("c"), bypassed(why), "{tag}");
@@ -522,7 +524,7 @@ fn what_was_merged_and_is_not_the_validated_change_ends_outside_the_cycle() {
 fn a_work_item_that_moves_while_the_forge_is_read_is_not_ended() {
     let r = real("end-moved");
     let (_, head) = r.on_github();
-    r.validated("c", 6, r.change(&head));
+    r.validated("c", 6, &head);
     r.forge_merges(&head, MERGE);
     let next = (r.rec("c").rev() + 1) as i64;
     r.moves_during_the_read("c");
@@ -544,7 +546,7 @@ fn a_merge_from_the_interface_closes_by_the_change_it_brought() {
     let at = |tag: &str, n: usize| {
         let r = real(tag);
         let (copy, head) = r.on_github();
-        r.validated("c", n, r.change(&head));
+        r.validated("c", n, &head);
         (r, copy, head)
     };
     let (r, _, head) = at("close-same", 6);
@@ -613,7 +615,7 @@ fn a_merge_go_is_refused_unless_the_pull_request_is_the_validated_change() {
     let at = |tag: &str| {
         let r = real(tag);
         let (copy, head) = r.on_github();
-        r.validated("c", 6, r.change(&head));
+        r.validated("c", 6, &head);
         r.on_main(ForgeState::Open, &head);
         (r, copy, head)
     };
@@ -673,7 +675,7 @@ fn a_merge_go_is_refused_unless_the_pull_request_is_the_validated_change() {
 fn a_changed_pull_request_is_shown_then_accepted_by_rebind() {
     let r = real("rebind");
     let (copy, first) = r.on_github();
-    r.validated("c", 6, r.change(&first));
+    r.validated("c", 6, &first);
     r.on_main(ForgeState::Open, &first);
     let show = || r.run("agents.chantier.show", &[("chantier", "c")]).unwrap();
     let of = |v: &Value, k: &str| match v {
@@ -774,7 +776,7 @@ fn a_changed_pull_request_is_shown_then_accepted_by_rebind() {
 fn a_rebind_of_an_item_that_moved_while_the_pull_request_was_read_is_refused() {
     let r = real("rebind-moved");
     let (copy, first) = r.on_github();
-    r.validated("c", 6, r.change(&first));
+    r.validated("c", 6, &first);
     let head = commit(&copy, "g.txt", "after");
     r.push(&copy);
     r.on_main(ForgeState::Open, &head);
