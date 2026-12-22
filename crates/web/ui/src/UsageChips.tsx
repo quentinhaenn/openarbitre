@@ -27,7 +27,7 @@ function Chip({ label, which, v }: { label: string; which: 'five_hour' | 'seven_
     <span title={`${label} usage: ${v.text}. ${windowHint(which, v)}`} className={cx('flex h-7 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium whitespace-nowrap ring-1', high ? 'bg-error/10 text-error ring-error/40' : 'bg-surface text-soft ring-line-strong')}>
       <span className="sr-only">{`${label} usage: ${v.text}`}</span>
       <span aria-hidden className="flex items-center gap-1.5">
-        {label}
+        <span>{label}</span> {/* its own flex item: the gap holds without the meter */}
         {v.pct !== undefined && (
           <span className="h-1 w-8 overflow-hidden max-md:hidden rounded-full bg-track">
             <span className={cx('block h-full', high ? 'bg-error' : 'bg-soft')} style={{ width: `${v.pct}%` }} />
