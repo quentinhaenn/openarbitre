@@ -39,14 +39,21 @@ const engine = (S) => {
       'agents.gesture.list': () => ({ gestures: [] }),
       'agents.session.list': () => ({ sessions: S.sessions }),
       'agents.orchestrator.list': () => ({ orchestrators: [] }),
-      'anvil.project.list': () => ({ projects: projects.map((name) => ({ name, environment: 'personal', repos: [`/${name}`] })) }),
+      'anvil.project.list': () => ({ projects: projects.filter((name) => name !== S.loose).map((name) => ({ name, environment: 'personal', repos: [`/${name}`] })) }),
       'agents.progress.list': () => ({ stories: projects.map((p) => ({ story: 'st-9', title: `Story of ${p}`, source: 'store', repo: `/${p}`, kind: 'std', waiting: S.items[p].current === 'sheet' ? 'plan' : '', current: S.items[p].current, decision: 'ph-1', end: '', steps: S.items[p].phases, tasks: [{ id: 'T-1', status: 'done', note: 'first task', pr: 1 }], plan: { effort: '1 h' } })), unread: [] }),
       'agents.chantier.list': () => ({ chantiers: projects.map(item) }),
       'agents.chantier.show': () => of(input.project) && item(of(input.project)),
       'agents.story.documents': () => of(input.project) && { found: true, digest: 'x', docs: Object.entries(S.docs).map(([name, text]) => ({ name, text, n: 1, at: '' })), phases: [] },
       'repo.files': () => S.trees[input.rev] && input.since && { rev: S.moved ?? input.rev, since: input.since, files: S.changes.map((c) => c.path), changes: S.changes },
-      'repo.file': () => S.trees[input.rev]?.[input.path] !== undefined && { rev: input.rev, path: input.path, size: 1, kind: 'text', text: S.trees[input.rev][input.path] },
+      'repo.file': () => S.trees[input.rev]?.[input.path] !== undefined && { rev: input.rev, path: input.path, size: 1, ...(input.path.endsWith('.svg') ? { kind: 'image', mime: 'image/svg+xml', bytes: 'eA==' } : { kind: 'text', text: S.trees[input.rev][input.path] }) },
     }[action]?.()
+    if (S.slow === action) await new Promise((r) => setTimeout(r, 700))
+    if (action === 'repo.file') {
+      window.__reads = (window.__reads ?? 0) + 1
+      window.__most = Math.max(window.__most ?? 0, (window.__now = (window.__now ?? 0) + 1))
+      await new Promise((r) => setTimeout(r, 5))
+      window.__now--
+    }
     if (S.unshown?.[input.path] && action === 'repo.file') return no('refused by the engine', S.unshown[input.path])
     if (S.unread === action) return no('it is busy')
     return data ? reply({ ok: true, data }) : no(action === 'agents.chantier.show' ? 'two projects hold this name' : `no ${action}`)
@@ -120,7 +127,7 @@ const CASES = {
     assert.equal(await t.off('Approve'), true)
     assert.match(await t.text(), /Anvil proposes Full/)
     await t.choose('Cycle', 'light')
-    await t.says('You choose Light against the proposal')
+    await t.says('You choose Light against the proposal: no devil\'s advocate and no test scaffold, so no sealed red tests; files of the Full zone only warn at submit.')
     await t.choose('Size', 'S')
     await t.click('Approve')
     assert.deepEqual(await t.sentOne(), [[DECIDE, call('validate', { cycle: 'light', size: 'S' })]])
@@ -253,6 +260,16 @@ const CASES = {
     assert.deepEqual(await q.sentOne(), [[DECIDE, call('validate', { rev: 12, digest: 'cd'.repeat(32), project: 'q' })]])
     await q.p.close()
   },
+  'a name held by a project and by a repository of no project: both can be reached': async () => {
+    const t = await open(state('da', { loose: 'q', items: { p: at('da'), q: at('da', { project: 'q' }) } }), '#/roadmap?g=st-9')
+    await t.says('st-9 in p')
+    const links = await t.p.evaluate(() => [...document.querySelectorAll('main li a')].map((a) => a.getAttribute('href')))
+    assert.equal(new Set(links).size, 2, links.join(' '))
+    assert.ok(!(await t.text()).includes('Two projects hold this name'), 'one of them is no project')
+    await t.p.goto(links.find((h) => !h.startsWith('#/roadmap/p?')))
+    await t.says('Story of q')
+    await t.p.close()
+  },
   'a new hand-over folds everything, asks again, and keeps the note': async () => {
     const t = await open(state('da'))
     await t.note('keep me')
@@ -275,6 +292,67 @@ const CASES = {
     await t.click('Approve')
     await t.says('Nothing was sent: the document changed since you read it')
     assert.deepEqual(await t.sent(), [])
+    await t.says("Approve waits: open the devil's advocate first.")
+    assert.equal(await t.off('Approve'), true)
+    await t.click("Open the devil's advocate")
+    await t.says('Objection two')
+    await t.p.close()
+  },
+  'a text that arrives after its hand-over folds what was opened before it': async () => {
+    const t = await open(state('da'))
+    await t.says('open the devil')
+    await t.p.evaluate((items) => window.__bump({ items, slow: 'agents.story.documents', docs: { da: 'Objection two' } }), { p: at('da', { rev: 9, digest: 'ef'.repeat(32) }) })
+    await t.says('revision 9')
+    // whatever is on screen before the new text lands is opened, then folded
+    await t.p.evaluate(() => { const d = document.querySelector('details[data-part="da"]'); if (d) d.open = true })
+    await new Promise((r) => setTimeout(r, 100))
+    await t.p.evaluate(() => { const d = document.querySelector('details[data-part="da"]'); if (d) d.open = false })
+    assert.ok(await t.p.waitFor(() => document.querySelector('details[data-part="da"]')?.textContent.includes('Objection two'), 5000), 'the new text')
+    await t.says("Approve waits: open the devil's advocate first.")
+    assert.equal(await t.off('Approve'), true, 'the new text was never on screen')
+    await t.p.close()
+  },
+  'the files of an earlier hand-over never stand for the new ones': async () => {
+    const one = [{ path: 'a.rs', kind: 'modified', file: true }]
+    const S = state('code', { changes: one })
+    const t = await open(S)
+    await t.click('Open the change')
+    await t.says('fn a() { 1 }')
+    const H3 = '3'.repeat(40)
+    const next = at('code', { rev: 9, digest: 'ef'.repeat(32) })
+    next.history.at(-1).head = H3
+    await t.p.evaluate((o) => window.__bump(o), { items: { p: next }, slow: 'repo.file', trees: { ...S.trees, [H3]: { 'a.rs': 'fn a() { 3 }\n' } } })
+    await t.says('commit 3333333')
+    assert.equal(await t.off('Approve'), true)
+    await t.click('Open the change')
+    await t.says('fn a() { 3 }')
+    assert.ok(!(await t.text()).includes('fn a() { 1 }'))
+    await t.p.close()
+  },
+  'a large change is read once, a few files at a time, whatever moves in the store': async () => {
+    const names = Array.from({ length: 200 }, (_, i) => `f${String(i).padStart(3, '0')}.rs`)
+    const tree = (x) => Object.fromEntries(names.map((n) => [n, `${n} ${x}\n`]))
+    const t = await open(state('code', { trees: { [H1]: tree('old'), [H2]: tree('new') }, changes: names.map((path) => ({ path, kind: 'modified', file: true })) }))
+    await t.click('Open the change')
+    await t.says('f199.rs new')
+    for (let i = 0; i < 3; i++) {
+      await t.p.evaluate(() => window.__bump({}))
+      await new Promise((r) => setTimeout(r, 200))
+    }
+    const { reads, most } = await t.p.evaluate(() => ({ reads: window.__reads, most: window.__most }))
+    assert.equal(reads, 400, 'both sides of each file, once')
+    assert.ok(most <= 4, `${most} reads at once: the decision needs a free connection`)
+    await t.click('Approve')
+    await t.sentOne()
+    await t.p.close()
+  },
+  'the lines left out are counted, and an image is called an image': async () => {
+    const lines = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`)
+    const after = lines.map((l, i) => (i === 9 || i === 49 ? `${l} changed` : l))
+    const t = await open(state('code', { trees: { [H1]: { 'l.rs': `${lines.join('\n')}\n`, 'p.svg': 'x' }, [H2]: { 'l.rs': `${after.join('\n')}\n`, 'p.svg': 'y' } }, changes: [{ path: 'l.rs', kind: 'modified', file: true }, { path: 'p.svg', kind: 'modified', file: true }] }))
+    await t.click('Open the change')
+    for (const n of [6, 33, 7]) await t.says(`${n} unchanged lines not shown`)
+    await t.says('it is an image')
     await t.p.close()
   },
   'a revision that moved is refused by the engine and said': async () => {
