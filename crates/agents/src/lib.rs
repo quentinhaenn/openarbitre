@@ -24,6 +24,7 @@ pub mod refusal;
 pub mod reply;
 pub mod report;
 pub mod resource;
+pub mod result;
 pub mod role;
 pub mod router;
 pub mod session;

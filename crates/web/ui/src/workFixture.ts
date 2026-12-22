@@ -1,5 +1,6 @@
 // Fixture: labelled sessions and stories for the four reception cases (`?m=fixture`). Never served by the engine.
 import { toCard, type Card } from './card.ts'
+import type { Awaited } from './results.ts'
 import type { Session } from './model.ts'
 import type { Story } from './progress.ts'
 import type { View } from './view.ts'
@@ -9,7 +10,7 @@ const sess = (o: Partial<Session> & { id: string }): Session => ({ role: 'implem
 const task = (id: string, status: string, note: string, at: number, pr = 0) => ({ id, status, note, at: new Date(at).toISOString(), pr })
 const story = (name: string, title: string, o: Partial<Story>): Story => ({ story: name, title: `${name} — ${title}`, kind: 'gen', repo: '', source: 'repo', current: 'impl', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, rev: 1, ...o })
 
-export function workFixture(now: number): { sessions: Session[]; stories: Story[]; views: View[]; cards: Card[] } {
+export function workFixture(now: number): { sessions: Session[]; stories: Story[]; views: View[]; cards: Card[]; results: Awaited[] } {
   const m = 60_000
   const verb = (action: string, label: string, name: string, input: Verb['input'], o: Partial<Verb> = {}): Verb => ({ action, label, name, input, enabled: true, reason: '', takesNote: false, confirm: false, ...o })
   const common = (chantier: string): Verb[] => [verb('abandon', 'Abandon', 'agents.chantier.abandon', { chantier, rev: 1 }, { confirm: true }), verb('reconcile_now', 'Reconcile now', 'agents.reconcile', { chantier })]
@@ -22,7 +23,13 @@ export function workFixture(now: number): { sessions: Session[]; stories: Story[
   }
   const request = (o: Record<string, unknown>): Card => toCard({ state: 'waiting', playable: true, modified_at: now, objects: [], session: 'fx-test', ...o })!
   const view = (chantier: string, condition: string, owner: string, ago: number, o: Partial<View> = {}): View => ({ chantier, project: 'fixture', blocking: { condition, owner, since: now - ago * m, detail: [] }, verbs: verbs[chantier], ...o })
+  const result = (key: string, what: string, o: Partial<Awaited>): Awaited => ({ project: 'fixture', key, what, chantier: '', state: 'ready', rev: 1, askedBy: 'pilot', askedAt: now - 180 * m, result: '', where: '', decision: '', readyAt: 0, readyBy: '', ...o })
   return {
+    results: [
+      result('share-links', 'The share links that expire', { chantier: 'fx-6', result: 'Links now stop working after one day.', where: 'review:fixture/app#613', decision: 'Keep the one-day grace period, or drop it?', readyAt: now - 12 * m, readyBy: 'session:fx-test' }),
+      result('narration-bench', 'The local narration bench', { askedBy: 'pilot', result: 'Cold start: 12 s.\nWarm: 1.4 s per page.\nThe small model is enough.', where: 'file:/fixture/bench/narration-results.md', readyAt: now - 65 * m, readyBy: 'session:fx-test' }),
+      result('import-notes', 'How long the import of the old notes takes', { state: 'awaited', rev: 0, askedBy: 'session:fx-orch' }),
+    ],
     views: [view('fx-2', 'waiting_pilot', 'pilot', 5, { phase: 'specs' }), view('fx-3', 'session_lost', 'pilot', 47), view('fx-4', 'waiting_external', 'event', 110), view('fx-6', 'waiting_pilot', 'pilot', 12, { phase: 'sheet' }), view('fx-8', 'waiting_pilot', 'pilot', 30, { phase: 'review', pr: 613 })],
     sessions: [
       sess({ id: 'fx-orch', role: 'orchestrator', orchestrates: 'anvil', chantier: 'FX-1', shown: 'working', silentSecs: 20 }),

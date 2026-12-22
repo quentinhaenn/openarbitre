@@ -143,10 +143,9 @@ fn stored_session_lost_invalid_once_no_record_is_lost() {
 
 // ---- plan_reconcile ----
 
-fn session(id: &str, key: &str, lifecycle: Lifecycle) -> SessionRow {
+fn session(id: &str, lifecycle: Lifecycle) -> SessionRow {
     SessionRow {
         id: id.into(),
-        chantier_key: key.into(),
         lifecycle,
         lease_free: None,
         launching: false,
@@ -199,7 +198,7 @@ fn launch(key: &str, attempt: u32) -> Action {
 
 #[test]
 fn row_a_reserved_with_a_free_lease() {
-    let mut s = session("s-7", "at-10", Lifecycle::Reserved);
+    let mut s = session("s-7", Lifecycle::Reserved);
     s.lease_free = Some(true);
     s.launching = true;
     let f = facts(Caller::System, vec![], vec![s.clone()]);
@@ -223,7 +222,7 @@ fn row_a_reserved_with_a_free_lease() {
 #[test]
 fn row_b_reserved_with_a_held_or_unknown_lease_and_other_lifecycles_do_nothing() {
     for lease in [Some(false), None] {
-        let mut s = session("s-7", "at-10", Lifecycle::Reserved);
+        let mut s = session("s-7", Lifecycle::Reserved);
         s.lease_free = lease;
         s.launching = true;
         assert_eq!(
@@ -239,7 +238,7 @@ fn row_b_reserved_with_a_held_or_unknown_lease_and_other_lifecycles_do_nothing()
         Lifecycle::Ended(EndedAs::Stopped),
         Lifecycle::Released,
     ] {
-        let mut s = session("s-7", "at-10", l);
+        let mut s = session("s-7", l);
         s.lease_free = Some(true);
         s.launching = true;
         let out = plan(&facts(Caller::System, vec![], vec![s]));
@@ -253,7 +252,7 @@ fn row_b_reserved_with_a_held_or_unknown_lease_and_other_lifecycles_do_nothing()
 
 #[test]
 fn rows_c_d_adopt_a_lost_session_found_by_name_only_on_a_good_read() {
-    let mut s = session("s-7", "at-10", Lifecycle::Lost);
+    let mut s = session("s-7", Lifecycle::Lost);
     s.found_by_name = Some("ref-9".into());
     let adopt = Action::Adopt {
         session: "s-7".into(),
@@ -270,7 +269,7 @@ fn rows_c_d_adopt_a_lost_session_found_by_name_only_on_a_good_read() {
 
 #[test]
 fn a_running_session_without_reference_is_adopted_when_found_one_with_a_reference_is_not() {
-    let mut s = session("s-7", "at-10", Lifecycle::Running);
+    let mut s = session("s-7", Lifecycle::Running);
     s.found_by_name = Some("ref-9".into());
     let adopt = Action::Adopt {
         session: "s-7".into(),
@@ -286,9 +285,9 @@ fn a_running_session_without_reference_is_adopted_when_found_one_with_a_referenc
 
 #[test]
 fn adopt_not_planned_when_read_not_ok() {
-    let mut lost = session("s-1", "a", Lifecycle::Lost);
+    let mut lost = session("s-1", Lifecycle::Lost);
     lost.found_by_name = Some("r-1".into());
-    let mut running = session("s-2", "a", Lifecycle::Running);
+    let mut running = session("s-2", Lifecycle::Running);
     running.found_by_name = Some("r-2".into());
     let mut f = facts(Caller::Pilot, vec![], vec![lost, running]);
     f.read_ok = false;
@@ -306,7 +305,7 @@ fn row_e_fenced_inactive_is_stopped_active_waiting_unknown_are_not() {
         State::Unknown,
     ];
     for obs in all {
-        let mut s = session("s-7", "at-10", Lifecycle::Running);
+        let mut s = session("s-7", Lifecycle::Running);
         s.has_tool_ref = true;
         s.fenced = true;
         s.observation = obs;
@@ -325,7 +324,7 @@ fn row_e_fenced_inactive_is_stopped_active_waiting_unknown_are_not() {
     }
     // the other conditions
     let base = || {
-        let mut s = session("s-7", "at-10", Lifecycle::Running);
+        let mut s = session("s-7", Lifecycle::Running);
         s.has_tool_ref = true;
         s.fenced = true;
         s.observation = State::Inactive;
@@ -399,7 +398,7 @@ fn row_i_nothing_owed_nothing_launched() {
 
 #[test]
 fn row_j_mark_lost_comes_before_the_launch() {
-    let mut s = session("s-7", "at-10", Lifecycle::Reserved);
+    let mut s = session("s-7", Lifecycle::Reserved);
     s.lease_free = Some(true);
     s.launching = true;
     let f = facts(Caller::System, vec![item("at-10", Some(5))], vec![s]);
@@ -430,14 +429,14 @@ fn transient_tries_9_system_launches_tries_10_system_skips_pilot_launches() {
 
 #[test]
 fn actions_follow_the_rule_order_items_by_key_sessions_by_id() {
-    let mut r2 = session("s-2", "b", Lifecycle::Reserved);
+    let mut r2 = session("s-2", Lifecycle::Reserved);
     r2.lease_free = Some(true);
-    let mut r1 = session("s-1", "b", Lifecycle::Reserved);
+    let mut r1 = session("s-1", Lifecycle::Reserved);
     r1.lease_free = Some(true);
     r1.launching = true;
-    let mut lost = session("s-0", "b", Lifecycle::Lost);
+    let mut lost = session("s-0", Lifecycle::Lost);
     lost.found_by_name = Some("ref-0".into());
-    let mut fenced = session("s-5", "b", Lifecycle::Running);
+    let mut fenced = session("s-5", Lifecycle::Running);
     fenced.has_tool_ref = true;
     fenced.fenced = true;
     fenced.observation = State::Inactive;
@@ -538,7 +537,6 @@ fn any_state() -> impl Strategy<Value = State> {
 fn any_session() -> impl Strategy<Value = SessionRow> {
     (
         "s-[0-9]",
-        "at-1[0-3]",
         any_lifecycle(),
         proptest::option::of(any::<bool>()),
         (
@@ -551,7 +549,6 @@ fn any_session() -> impl Strategy<Value = SessionRow> {
         .prop_map(
             |(
                 id,
-                key,
                 lifecycle,
                 lease_free,
                 (launching, has_tool_ref, found),
@@ -559,7 +556,6 @@ fn any_session() -> impl Strategy<Value = SessionRow> {
             )| {
                 SessionRow {
                     id,
-                    chantier_key: key,
                     lifecycle,
                     lease_free,
                     launching,

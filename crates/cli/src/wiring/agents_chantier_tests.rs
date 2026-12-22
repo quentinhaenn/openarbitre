@@ -394,6 +394,19 @@ impl Fx {
         PathBuf::from(anvil_agents::session::scoped_copy_path(&data, "p", c, s))
     }
 
+    /// A real repository `name` whose `origin` is `url` (none when empty), as a path.
+    pub fn repo_at(&self, name: &str, url: &str) -> String {
+        let root = self.dir.join(name);
+        if !root.exists() {
+            std::fs::create_dir_all(&root).unwrap();
+            git(&root, &["init", "-q", "-b", "main"]);
+            if !url.is_empty() {
+                git(&root, &["remote", "add", "origin", url]);
+            }
+        }
+        root.to_str().unwrap().into()
+    }
+
     /// The repository of work item `c` (`/r` before it has a record).
     pub fn repo_of(&self, c: &str) -> String {
         let r = self.field("chantier", c, "repo");
@@ -685,6 +698,14 @@ fn the_review_is_set_by_the_pilot_and_a_locator_is_checked() {
     f.run(REVIEW, &[("chantier", "c"), ("locator", "acme/app#2")], &[])
         .unwrap();
     assert_eq!(f.get("c").review, "acme/app#2");
+    let url = "https://github.com/acme/app/pull/3/files?w=1";
+    f.run(REVIEW, &[("chantier", "c"), ("locator", url)], &[])
+        .unwrap();
+    assert_eq!(
+        f.get("c").review,
+        "acme/app#3",
+        "a URL is stored as its locator"
+    );
     let empty = f.run(REVIEW, &[("chantier", "c"), ("locator", "")], &[]);
     assert_eq!(refused(empty), "phase_invalid");
     let long = "x".repeat(201);

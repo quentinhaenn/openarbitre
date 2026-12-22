@@ -1,8 +1,7 @@
 // ST-205 T-1. Run after the UI build: the Laws page against a stubbed service (LW-81, LW-102, LW-111, LW-112). No engine, no network. An argument names the folder of the captures.
-import { cleanup, connect, findChrome, launchChrome, openPage } from './check.mjs'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { cleanup, connect, findChrome, launchChrome, openPage, shots } from './check.mjs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -95,7 +94,7 @@ const serve = async () => {
 
 const at = (g, sel) => `#/laws?g=${encodeURIComponent(g)}&sel=${encodeURIComponent(sel)}`
 const started = {}
-const dir = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'anvil-laws-'))
+const dir = process.argv[2] ?? shots('laws')
 mkdirSync(dir, { recursive: true })
 console.log(dir)
 try {

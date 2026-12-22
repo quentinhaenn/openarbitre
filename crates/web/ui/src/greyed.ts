@@ -52,7 +52,7 @@ export const GREYED = {
   answerText: { title: 'Answer with text', what: 'Reply to the agent in free text.', story: 'ST-50, ST-51 (chat with a session)' },
   calendar: { title: 'Calendar', what: 'Timeline of the day with your calendar events and planned blocks.', story: 'ST-10 (needs a server with plan.day.timeline)' },
   cycle: { title: 'Steps by kind of code', what: 'Which steps each kind of code goes through.', story: 'no story yet (zone profiles)' },
-  notifications: { title: 'Notifications', what: 'The bell, the seven kinds, mute and browser notifications.', story: 'no story yet' },
+  notifications: { title: 'Notifications', what: 'Rules per kind of event, mute and browser notifications.', story: 'no story yet' },
   usage: { title: 'Usage gauges', what: 'The 5-hour and 7-day usage with reset time, and the 80 % alert.', story: 'ST-43 (needs a server with agents.limits.show)' },
   files: { title: 'Instructions and skills', what: 'Edit CLAUDE.md, AGENTS.md and skills for every session.', story: 'no story yet' },
 } as const satisfies Record<string, Greyed>

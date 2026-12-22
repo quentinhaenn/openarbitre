@@ -19,6 +19,10 @@ pub const NOT_SENT_BACK: &str = "gesture_not_sent_back";
 pub const NOTE_INVALID: &str = "gesture_note_invalid";
 pub const NOT_AUTHORIZED: &str = "gesture_not_authorized";
 pub const NOT_YOURS: &str = "gesture_not_yours";
+/// A proven session declares another work item or project than its own.
+pub const IDENTITY_CONTRADICTED: &str = "gesture_identity_contradicted";
+/// The gesture has a work item, but no project can be found for it.
+pub const IDENTITY_UNRESOLVED: &str = "gesture_identity_unresolved";
 pub const RUNNING: &str = "gesture_running";
 pub const NOT_RUNNING: &str = "gesture_not_running";
 pub const STARTING: &str = "gesture_starting";
@@ -81,6 +85,11 @@ pub const SESSION_LOST: &str = "session_lost";
 pub const CONFIRMATION_REQUIRED: &str = "confirmation_required";
 pub const OBSERVATION_AVAILABLE: &str = "observation_available";
 pub const SESSION_NOT_LOST: &str = "session_not_lost";
+pub const RESULT_UNKNOWN: &str = "result_unknown";
+pub const RESULT_NOT_AWAITED: &str = "result_not_awaited";
+pub const RESULT_CLOSED: &str = "result_closed";
+pub const RESULT_INVALID: &str = "result_invalid";
+pub const RESULT_LIMIT: &str = "result_limit";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";
 

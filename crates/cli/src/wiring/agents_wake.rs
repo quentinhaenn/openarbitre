@@ -242,7 +242,7 @@ pub(super) async fn pushes<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Pu
 }
 
 /// How a start of a resume is judged.
-enum Plan {
+pub(super) enum Plan {
     /// The pilot's or a session's call: the session must be stopped or not found.
     Resume,
     /// A push: the stored state must still be the one the delivery was planned on.
@@ -280,8 +280,7 @@ pub(super) fn siblings<'a>(
     projects: &impl super::scope::ProjectOf,
 ) -> Vec<&'a Rec> {
     all.iter()
-        .filter(|r| r.chantier == rec.chantier && r.id != rec.id)
-        .filter(|r| super::scope::same_scope(projects, &r.repo, &rec.repo))
+        .filter(|r| r.id != rec.id && super::scope::same_item(projects, r, rec))
         .collect()
 }
 
@@ -296,7 +295,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     /// Checks 1 to 7 of RG-ST38b-2.2 under the launch lock, then the reservation: the stored
     /// state becomes `unknown` (live) and `resuming` is stamped, so the cap holds and a poll
     /// cannot write the old state over it. The tool is called after, outside the lock.
-    async fn reserve_resume<S: Store>(
+    pub(super) async fn reserve_resume<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         id: &str,
@@ -313,10 +312,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         // ST-78: a setup session is started again, never resumed nor woken
         check_no_resume(&rec.role).map_err(|r| refuse(r.id, r.message))?;
         let reg = super::scope::Registry(ctx.projects);
-        let other = |b: &Rec| {
-            b.chantier != rec.chantier || !super::scope::same_scope(&reg, &b.repo, &rec.repo)
-        };
-        if by.is_some_and(other) {
+        if by.is_some_and(|b| !super::scope::same_item(&reg, b, rec)) {
             return Err(refuse(
                 "resume_not_allowed",
                 "a session resumes only its own chantier's sessions",
@@ -354,9 +350,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 format!("the working copy {} no longer exists", rec.copy),
             ));
         }
-        if let Some(st) =
-            super::chantier::load_of(&ctx.store, &reg, &rec.repo, &rec.chantier).await?
-        {
+        if let Some(st) = super::scope::session_item(&ctx.store, &reg, rec).await? {
             st.rec
                 .launch_allowed(&rec.role)
                 .map_err(|r| r.to_action_error())?;
@@ -784,7 +778,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 playable: play.contains(&gid),
                 blockers: super::active_blockers(&items, &edges, &gid),
             };
-            let r = reading(&facts, &CopyCheck::Skipped);
+            // a go that holds no more is not announced, one that cannot be checked waits
+            let check = self.origin_check(ctx, &ext).await;
+            if matches!(check, CopyCheck::Unreadable(_)) {
+                continue;
+            }
+            let r = reading(&facts, &check);
             let (option, label) = r.answer.clone().unwrap_or_default();
             let note = r.note.clone().unwrap_or_default();
             let sent_at = ext.sent_back.as_ref().map_or(0, |s| s.at);
