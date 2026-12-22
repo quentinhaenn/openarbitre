@@ -3,6 +3,7 @@
 
 mod eval_support;
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -260,7 +261,8 @@ fn counted_build_child() {
     );
     let sources = anvil_diff::declared::collect(Path::new(&root), &c);
     let comments = sources.items.iter().filter(|i| i.source == "comment");
-    assert_eq!(comments.count(), c.blocks.len(), "every comment is quoted");
+    let files: BTreeSet<&str> = c.blocks.iter().map(|b| b.path.as_str()).collect();
+    assert_eq!(comments.count(), files.len(), "one comment per file");
 }
 
 /// The git processes of one build of `files` changed files with `cites` evidence items each: `<GIT_NO_LAZY_FETCH> <args>`.
