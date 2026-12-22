@@ -63,6 +63,8 @@ pub(crate) use progress::open_step;
 mod reconcile;
 #[path = "agents_reply.rs"]
 mod reply;
+#[path = "agents_result.rs"]
+mod result;
 #[path = "agents_roadmap.rs"]
 mod roadmap;
 #[path = "agents_role.rs"]
@@ -1026,6 +1028,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(dates::descriptors())
         .chain(setup::descriptors())
         .chain(subs::descriptors())
+        .chain(result::descriptors())
         .chain(card::descriptors())
         .chain(reconcile::descriptors())
         .collect()
@@ -1097,6 +1100,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 roadmap::LEFT => self.roadmap_left(&input, ctx).await,
                 dates::SET => self.dates_set(&input, ctx).await,
                 n if setup::NAMES.contains(&n) => self.setup_action(n, &input, ctx).await,
+                n if result::NAMES.contains(&n) => self.result_action(n, &input, ctx).await,
                 n if subs::NAMES.contains(&n) => self.subs_action(n, &input, ctx).await,
                 n if card::NAMES.contains(&n) => self.card_call(n, &input, ctx).await,
                 exec::RUN => self.run_action(&input, ctx).await,

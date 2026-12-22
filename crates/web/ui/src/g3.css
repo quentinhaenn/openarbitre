@@ -25,7 +25,6 @@ html[data-theme=g3] [data-shell=lintel] [data-brand] img { background: var(--met
 html[data-theme=g3] [data-shell-col] > header > button { background: transparent; box-shadow: none }
 html[data-theme=g3] [data-shell-col] > header > button:hover:not(:disabled) { background: var(--hover) }
 html[data-theme=g3] [data-status-line] { background: var(--iron-rail); background-blend-mode: soft-light, normal }
-@media (max-width: 767px) { [data-shell-col] > header > button[aria-label^="Notifications"] { display: none } } /* disabled, not implemented: no room for it on a phone */
 html[data-theme=g3] [data-shell=lintel] main { background: var(--iron-tex), radial-gradient(60rem 28rem at 50% -8rem, rgb(212 175 106 / .08), transparent 70%), var(--bg); background-blend-mode: soft-light, normal }
 
 /* Primitives: a card is an iron plate, a page head is a title over a running head */
@@ -512,12 +511,12 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
 }
 @media (min-width: 768px) and (max-width: 1100px) {
   [data-shell-col] > header nav[aria-label="Where you are"] { display: none }
+  [data-shell] [aria-label="Filter"] select { width: 110px } /* room for the bell */
 }
 /* Keep the title from competing with scope and status controls; keep those controls scroll reachable on phones. */
 /* The top bar holds the places and every chip from a laptop screen on (ST-230); measured by render/bar.mjs */
 @media (min-width: 768px) {
   [data-shell-col] > header { gap: 8px; padding-inline: 8px 12px }
-  [data-shell-col] > header > button[aria-label^="Notifications"] { display: none } /* disabled, not implemented: no room for it */
 }
 @media (min-width: 768px) and (max-width: 1599px) {
   [data-shell=lintel] > nav[aria-label=Places] [data-brand] { margin-right: 8px; padding-right: 10px }
