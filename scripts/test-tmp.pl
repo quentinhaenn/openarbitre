@@ -73,7 +73,6 @@ my $pid = fork // die "fork: $!\n";
 if (!$pid) {
   sigprocmask(SIG_SETMASK, $before);
   $ENV{TMPDIR} = "$dir/";
-  $ENV{ANVIL_TEST_LOCK} = fileno $lock; # for a command that does not hand its open files to its children (Node)
   exec { $ARGV[0] } @ARGV or do { print STDERR "$ARGV[0]: $!\n"; exit 127 };
 }
 for my $s (@signals) { $SIG{$s} = sub { kill $s, $pid } }

@@ -51,6 +51,10 @@ Wrong cases, all caught, tried before the lock was given to Chrome: no watcher (
 
 On tree `e4161aba`: 26 tests of the runner; the six journeys (`lost-answer` 126 of 126); 32 render rules; leftovers 0 failures in 20; the step that depended on chance, 0 in 20; two wrong pages, each caught on 5 actions of 6; no Chrome and no folder left. Then `main` was merged (documents only) and the stub of `lost-answer.mjs` took its reserved actions from `crates/cli/tests/pilot_only/` instead of a copied list: same result for its 56 actions, `lost-answer` 126 of 126. These last changes were not read by the reviewer.
 
+## Two PRs
+
+A PR with the `ci-change` label may not touch `crates/`, so the line of the runner that gives the lock's number (`ANVIL_TEST_LOCK`) goes alone, with its own test. Until it is merged, the journeys work, but the runner can remove the folder before Chrome is dead, and Chrome makes it again: the leftovers test fails now and then (1 in 10 on this branch without the line).
+
 ## Not checked
 
 Linux.
