@@ -3003,7 +3003,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                     Some(t) => {
                         let cited = cited_of(&t, &num);
                         let mut findings = Vec::new();
-                        if !cited.is_empty() {
+                        // No rule cited: an empty lock replaces the record of an earlier pass.
+                        if cited.is_empty() {
+                            lock = Some(anvil_ctdd::lock::Lock::default());
+                        } else {
                             match seal_skeleton(copy, &head, &cited, &run_sealed) {
                                 Ok(sealed) => lock = Some(sealed),
                                 Err(v) => findings = violation_findings(v),

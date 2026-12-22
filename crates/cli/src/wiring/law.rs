@@ -395,7 +395,10 @@ fn story_locks(root: &Path) -> Result<Vec<(String, Vec<String>)>, ActionError> {
     let Some(db) = open_existing(&store_path()?)? else {
         return Ok(Vec::new());
     };
-    let root = root.display().to_string();
+    // A linked worktree is not registered, its repository is.
+    let main = anvil_diff::checkout::main_tree(root)
+        .map_err(|e| anvil_diff::report::repository_unreadable(&e))?;
+    let root = main.display().to_string();
     let projects = block_on(anvil_memory::ops::projects(&db))?.map_err(map_store)?;
     let Some(project) = projects
         .into_iter()
