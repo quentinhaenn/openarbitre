@@ -11,17 +11,28 @@ use std::task::{Context, Poll, Waker};
 use anvil_core::{ActionError, ApplyError, Cause, Damage, StoreError};
 use anvil_sqlite::{Options, SqliteStore};
 
+/// The store of this process, for every caller: `flag`, else the environment. A development
+/// build refuses the platform default (`docs/decisions/store-isolation.md`).
+pub fn selected(flag: Option<&OsStr>) -> Result<PathBuf, ActionError> {
+    location(
+        flag,
+        |k| std::env::var_os(k),
+        std::env::consts::OS,
+        cfg!(debug_assertions),
+    )
+}
+
 /// Store file path: `flag` > non-empty `ANVIL_STORE` > platform default (RG-ST03-5.1).
 /// `env` reads a variable; `os` is `std::env::consts::OS` (no `cfg` here, plan P-13).
 /// Linux and other Unix: absolute `XDG_DATA_HOME`, else `HOME/.local/share`; macOS:
 /// `HOME/Library/Application Support`; `windows` or no usable `HOME` → `no_default_store`.
-pub fn location(
+/// `dev`: the default is refused with `store_not_named`.
+fn location(
     flag: Option<&OsStr>,
     env: impl Fn(&str) -> Option<OsString>,
     os: &str,
     dev: bool,
 ) -> Result<PathBuf, ActionError> {
-    let _ = dev;
     if let Some(f) = flag {
         return Ok(PathBuf::from(f));
     }
@@ -49,7 +60,17 @@ pub fn location(
             None => home.ok_or_else(no_default)?.join(".local/share"),
         },
     };
-    Ok(base.join("anvil").join("anvil.db"))
+    let path = base.join("anvil").join("anvil.db");
+    if dev {
+        return Err(ActionError::tool_error(
+            "store_not_named",
+            format!(
+                "a development build does not open the default store ({}): pass --store or set ANVIL_STORE",
+                path.display()
+            ),
+        ));
+    }
+    Ok(path)
 }
 
 /// Creates missing parent directories, then opens with default options (plan R-4).

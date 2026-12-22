@@ -350,6 +350,21 @@ fn store_flag_and_environment_locate_the_store() {
     c.close();
 }
 
+#[cfg(debug_assertions)]
+#[test]
+fn a_development_server_refuses_the_default_store() {
+    let home = tmp("mcp-dev");
+    let mut cmd = cmd(&home, &["mcp"]);
+    cmd.env_remove("ANVIL_STORE");
+    let mut c = Client::spawn(&mut cmd);
+    c.handshake();
+    let r = c.call("anvil_test_read", json!({}));
+    assert_eq!(doc(&r)["error"]["id"], "store_not_named", "{r}");
+    c.close();
+    let created = std::fs::read_dir(&home).unwrap().count();
+    assert_eq!(created, 0, "nothing under HOME");
+}
+
 #[test]
 fn an_unreadable_store_is_an_error_with_the_cli_id() {
     // US-5, RG-ST07-1.1.

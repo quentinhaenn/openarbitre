@@ -26,13 +26,8 @@ pub(crate) fn command(exe: &str, store: &str) -> String {
 }
 
 fn ingest(store_flag: Option<&str>, report: String) -> Result<(), String> {
-    let path = store::location(
-        store_flag.map(std::ffi::OsStr::new),
-        |k| std::env::var_os(k),
-        std::env::consts::OS,
-        false,
-    )
-    .map_err(|e| e.message().to_string())?;
+    let path = store::selected(store_flag.map(std::ffi::OsStr::new))
+        .map_err(|e| e.message().to_string())?;
     let store = store::open(&path).map_err(|e| e.message().to_string())?;
     let modules = modules::all();
     let catalog = modules::catalog(&modules, |_| true).map_err(|e| e.message)?;

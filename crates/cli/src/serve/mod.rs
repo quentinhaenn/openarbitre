@@ -198,12 +198,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
     let json = m.get_flag("json");
     let port = m.get_one::<u16>("port").copied().unwrap_or(DEFAULT_PORT);
     let flag = m.get_one::<String>("store").map(std::ffi::OsString::from);
-    let path = match store::location(
-        flag.as_deref(),
-        |k| std::env::var_os(k),
-        std::env::consts::OS,
-        false,
-    ) {
+    let path = match store::selected(flag.as_deref()) {
         Ok(p) => p,
         Err(e) => return finish(Err(e), json),
     };

@@ -62,12 +62,7 @@ fn locate(
     store_flag: Option<&str>,
     modules: &Modules,
 ) -> Result<(Located, BTreeSet<&'static str>), ActionError> {
-    let path = store::location(
-        store_flag.map(OsStr::new),
-        |k| std::env::var_os(k),
-        std::env::consts::OS,
-        false,
-    );
+    let path = store::selected(store_flag.map(OsStr::new));
     let handle = match &path {
         Ok(p) => store::open_existing(p)?,
         Err(_) => None,

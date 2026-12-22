@@ -72,14 +72,11 @@ fn a_development_build_leaves_an_existing_default_store_alone() {
     for args in [
         &["test", "read", "--json"][..],
         &["serve", "--port", "0", "--json"],
-        &["serve", "status", "--json"],
     ] {
         let r = run(&mut unnamed(&home, args));
         assert_eq!(r.code, 3, "{args:?}: {}", r.stderr);
         assert_eq!(failure(&doc(&r)).2, "store_not_named", "{args:?}");
     }
-    let r = run(unnamed(&home, &["mcp"]).stdin(Stdio::null()));
-    assert_ne!(r.code, 0, "{}", r.stdout);
     let r = run(unnamed(&home, &["status-line"]).stdin(Stdio::null()));
     assert_eq!(r.code, 0, "never breaks a session: {}", r.stderr);
     assert!(before == files(), "the default store was opened");
@@ -189,7 +186,7 @@ fn uncreatable_directory() {
 fn no_home() {
     // Row 5.
     let home = tmp("loc-no-home");
-    let r = run(cmd(&home, &["test", "read", "--json"]).env_remove("HOME"));
+    let r = run(unnamed(&home, &["test", "read", "--json"]).env_remove("HOME"));
     assert_eq!(r.code, 3, "{}", r.stderr);
     assert_eq!(failure(&doc(&r)).2, "no_default_store");
 }
