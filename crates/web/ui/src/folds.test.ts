@@ -160,8 +160,9 @@ test('contradiction, missing source, structural, unknown kind, wide use and line
   assert.deepEqual([one(r, 'obs:dependency').at, one(r, 'obs:dependency').fold], [['dep x', 'dep y'], 'observations'])
   assert.match(one(r, 'obs:dependency').words, /2/)
   assert.match(one(r, 'obs:from-tomorrow').words, /from-tomorrow/)
-  assert.match(one(r, 'unexplained').words, /97% of the changed lines are in no decision/)
-  assert.match(one(r, 'wide').words, /used in 10 places or more, explained by no decision/)
+  assert.equal(one(r, 'unexplained').words, '97% of this change is in no decision')
+  assert.equal(one(r, 'wide').words, 'Widely used code in no decision')
+  assert.equal(one(r, 'no-source').words, '1 decision without a source')
 })
 
 test('every warning of the observation fold is a line of the list', () => {
