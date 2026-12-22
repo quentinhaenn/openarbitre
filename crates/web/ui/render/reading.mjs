@@ -121,7 +121,10 @@ try {
   await wait(() => document.querySelector('.ev.here') === document.querySelectorAll('article')[0].querySelectorAll('.ev')[1], 'o then opens the next unopened one')
   await p.evaluate(() => document.querySelectorAll('article')[0].querySelector('.guars .insb').click())
   await wait(() => document.querySelector('.itabs')?.textContent.includes('check 1 of 1'), 'a check is counted apart from the sources')
-  await p.press('Escape')
+  // a source opened while the panel is still closing stays open
+  await p.evaluate(() => { dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })); document.querySelector('.dock .next').click() })
+  await new Promise((r) => setTimeout(r, 900))
+  assert.match(await p.evaluate(() => document.querySelector('.itabs')?.textContent ?? 'closed'), /source \d+ of/, 'Escape then Next source leaves that source open')
   for (let i = 0; i < 6 && !(await p.evaluate(() => !!document.querySelector('.dock .next.done'))); i++) await p.evaluate(() => document.querySelector('.dock .next')?.click())
   await wait(() => !!document.querySelector('.dock .next.done'), 'Next source walks every source')
   assert.ok(await p.evaluate(() => { const r = document.querySelector('.ev.here').getBoundingClientRect(), f = document.querySelector('.fr').getBoundingClientRect(); return r.top >= f.top && r.bottom <= f.bottom }), 'the reading column follows the reader to decision 2')
@@ -137,6 +140,34 @@ try {
   await p.press('k')
   await wait(() => document.activeElement === document.querySelectorAll('article')[0], 'k moves back')
   await wait(() => document.querySelector('.runner[data-on="true"]') && document.querySelector('.progress.cur .progress-link')?.textContent.startsWith('Decision 1'), 'running head and footer follow the decision read')
+  // two crossings in one delivery, as on a busy machine: the running head follows the last one
+  const late = await openPage(started.cdp, started.server.url.replace('127.0.0.1', 'localhost'), dir)
+  await late.addInitScript(`{
+    const Native = IntersectionObserver
+    window.IntersectionObserver = class extends Native {
+      constructor(cb, o) {
+        const held = []
+        super((es) => { held.push(...es); window.held = held.length }, o)
+        window.deliver = () => { window.held = 0; cb(held.splice(0), this) }
+      }
+    }
+  }`)
+  await late.setViewport(1440, 900)
+  await late.goto('#/review?sel=f476')
+  assert.ok(await late.waitFor(() => window.held === 1 && document.querySelectorAll('article').length === 2, 5000), 'the late observer is in place')
+  await late.evaluate(() => window.deliver())
+  const scroll = (...to) => late.evaluate(async (ys) => {
+    const fr = document.querySelector('.fr')
+    for (const [i, y] of ys.entries()) { fr.scrollTo(0, y * fr.scrollHeight); for (let n = 0; window.held !== i + 1; n++) { if (n > 300) throw new Error(`crossing ${i + 1} never came`); await new Promise(requestAnimationFrame) } }
+    window.deliver()
+  }, to)
+  await scroll(1)
+  assert.ok(await late.waitFor(() => !!document.querySelector('.runner[data-on="true"]'), 3500), 'the running head comes with the first crossing')
+  await scroll(0, 1)
+  assert.ok(await late.waitFor(() => !!document.querySelector('.runner[data-on="true"]'), 1000), 'the running head follows the last of two crossings')
+  await scroll(0)
+  assert.ok(await late.waitFor(() => !document.querySelector('.runner[data-on="true"]'), 2000), 'and leaves at the top')
+  await late.close()
   // C-AR-17: the vellum's inks keep 4.5:1 over its texture, sampled with the text hidden
   const INKS = { text: [26, 34, 42], secondary: [82, 76, 69], action: [36, 71, 108], error: [168, 18, 27], success: [44, 100, 16] }
   for (const [w, h, box] of [[1440, 900, { x0: 424, x1: 1290, y0: 90, y1: 800 }], [390, 844, { x0: 24, x1: 366, y0: 140, y1: 740 }]]) {
@@ -144,8 +175,10 @@ try {
     await p.goto('#/review?sel=f476')
     await wait(() => !!document.querySelector('.folio'), 'vellum')
     await settle()
+    // the vellum ends where the source column starts (ST-235 R-1)
+    const right = await p.evaluate(() => document.querySelector('[data-g3] .folio').getBoundingClientRect().right)
     await p.evaluate(() => document.querySelectorAll('[data-g3] .folio *, [data-g3] .mnext').forEach((e) => { e.style.visibility = 'hidden' }))
-    const ground = darkest(decodePng(await p.screenshot()), box)
+    const ground = darkest(decodePng(await p.screenshot()), { ...box, x1: Math.min(box.x1, right - 24) })
     for (const [ink, rgb] of Object.entries(INKS)) assert.ok(ratio(luminance(rgb), ground) >= 4.5, `${ink} at ${w}: ${ratio(luminance(rgb), ground).toFixed(2)}:1 over the darkest vellum`)
   }
   await p.emulateMedia({ 'prefers-reduced-motion': 'reduce' })

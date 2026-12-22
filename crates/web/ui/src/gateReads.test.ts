@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Obj } from './api.ts'
-import { checksRow, gateOf, linkDecisions, mergeHereOff, mergeRow, openedWords, recordedWords, rulesOf, rulesRow, unjudgedWords, unsettledLine, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
+import { acceptWaits, checksRow, gateOf, linkDecisions, mergeHereOff, mergeRow, recordedWords, rulesOf, rulesRow, unjudgedWords, unlinkedLock, unsettledLine, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
+import { mergeBlockedLines } from './review.ts'
 import { report } from './reviewFixtures.test-util.ts'
 
 const H = 'a'.repeat(40)
@@ -161,21 +162,30 @@ test('no link on another base, another file, another text or an ambiguous text',
   assert.deepEqual(linkDecisions(rep, { kind: 'loading' }), { byId: new Map(), rest: [] })
 })
 
-test('verdicts are on only at the listed head, once every source is open', () => {
-  const on = { offered: true, listed: { head: H, state: 'open' as const }, head: H, open: 2, total: 2 }
+test('a verdict needs an open pull request at the head that was read, and nothing about the sources (ST-235 R-4)', () => {
+  const on = { offered: true, listed: { head: H, state: 'open' as const }, head: H }
   assert.equal(verdictOff(on), null)
-  assert.equal(verdictOff({ ...on, open: 0, total: 0 }), null)
-  assert.equal(verdictOff({ ...on, open: 1 }), 'Open every source first: 1 of 2 opened.')
   assert.match(verdictOff({ ...on, listed: { head: OTHER, state: 'open' } })!, /head moved/)
   assert.match(verdictOff({ ...on, listed: null })!, /not in the current list/)
   assert.equal(verdictOff({ ...on, listed: { head: H, state: 'merged' } }), 'This pull request is merged: no verdict can change it.')
   assert.match(verdictOff({ ...on, offered: false })!, /does not record verdicts/)
 })
 
-test('a source that could not be read is never part of "every source opened"', () => {
-  assert.equal(openedWords(2, 0), 'Every source opened.')
-  assert.equal(openedWords(2, 1), 'Every source opened, but 1 of 2 could not be read: what it shows is unknown.')
-  assert.equal(openedWords(0, 0), 'No source is attached to this decision: nothing backs it here.')
+test('Accept waits for every source really shown; a source that could not be read never unlocks it (ST-235 R-2, R-3)', () => {
+  assert.equal(acceptWaits(2, 2, 0), null)
+  assert.equal(acceptWaits(0, 0, 0), 'Accept is locked: the report gives no source for this decision. You can refuse it.')
+  assert.equal(acceptWaits(1, 2, 0), 'Open every source to accept: 1 of 2 opened.')
+  assert.equal(acceptWaits(1, 2, 1), 'Accept is locked: 1 source could not be read. Retry it, or refuse.')
+  assert.equal(acceptWaits(0, 2, 2), 'Accept is locked: 2 sources could not be read. Retry them, or refuse.')
+  assert.equal(acceptWaits(1, 3, 1), 'Open every source to accept: 1 of 3 opened, 1 could not be read.')
+})
+
+test('a refusal blocks the merge whatever the importance of its decision (ST-235 R-8)', () => {
+  for (const risk of ['low', 'normal', 'high']) {
+    const g = read({ decisions: [D({ risk, review: 'rejected', reason: 'no' })] })
+    assert.ok(g.kind === 'read' && g.review.kind === 'list')
+    assert.deepEqual(mergeBlockedLines(g.review.items), ['decision config:.config/nextest.toml: no'], risk)
+  }
 })
 
 test('why a report decision has no verdict: only a read list says that nothing matches', () => {
@@ -205,4 +215,10 @@ test('merge from the page: what the merge does not wait for is said before it', 
   assert.equal(unsettledLine(read({ rules: [rule('layers', 'violated')], decisions: [D({ review: 'accepted' })] })), 'Rule violated: layers. The merge is refused, then asks for a written reason.')
   assert.equal(unsettledLine(read({ rules: [rule('a', 'violated'), rule('b', 'violated')] })), 'Rules violated: a, b. The merge is refused, then asks for a written reason. 1 decision has no verdict. The merge does not wait for it.')
   for (const g of [{ kind: 'down' }, { kind: 'loading' }, { kind: 'refused', id: 'x', text: 'x: y' }, read({ decisions: undefined })] as GateRead[]) assert.equal(unsettledLine(g), 'The decisions are not read here. The server reads the summary itself when you merge.', g.kind)
+})
+
+test('a decision left apart from the report never opens Accept: its sources are not on the page (ST-235 R-3)', () => {
+  const lock = "Accept is locked: this decision could not be matched to the report's sources."
+  assert.equal(unlinkedLock(read(), BASE), lock)
+  assert.equal(unlinkedLock(read({ base: OTHER }), BASE), `${lock} Compute the decision summary again.`)
 })
