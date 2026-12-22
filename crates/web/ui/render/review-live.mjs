@@ -56,10 +56,10 @@ const fresh = () => ({
 })
 let S = fresh()
 const STORY = '.ctdd/stories/ST-01/01_story.md'
-const said = (id, source, path, start, end) => ({ id, role: 'unknown', source, ref: { type: 'blob', id: 'c0ffee', revision: HEAD }, text: `words of ${id}`, ...(path ? { path, range: { start, end } } : {}) })
-const CALLS = { id: 'obs-calls', analyzer: 'impact', kind: 'callers', text: 'src/a.rs::run changed: 12 untouched callers', fragments: [], evidence: Array.from({ length: 12 }, (_, i) => ({ kind: 'code', ref: { type: 'blob', id: 'x', revision: HEAD }, path: 'src/b.rs', side: 'new', range: { start: i + 1, end: i + 1 }, role: 'context', claim: `call ${i + 1}`, support: [] })) }
+const said = (id, source, path, start, end, role = 'unknown') => ({ id, role, source, ref: { type: 'blob', id: 'c0ffee', revision: HEAD }, text: `words of ${id}`, ...(path ? { path, range: { start, end } } : {}) })
+const CALLS = { id: 'obs-calls', analyzer: 'impact', kind: 'callers', text: 'src/a.rs::run changed: 12 untouched callers', fragments: [], evidence: Array.from({ length: 12 }, (_, i) => ({ kind: 'code', ref: { type: 'blob', id: 'x', revision: HEAD }, path: 'src/b.rs', side: 'new', range: { start: i + 1, end: i + 1 }, role: i === 5 ? 'contradicts' : 'context', claim: `call ${i + 1}`, support: [] })) }
 const folded = () => ({
-  report: { ...report, unaddressed: [...report.unaddressed, CALLS.id], declared: [said('new', 'cycle_doc', STORY, 5, 6), said('old', 'cycle_doc', STORY, 20, 30), ...Array.from({ length: 40 }, (_, i) => said(`commit ${i}`, 'commit'))] },
+  report: { ...report, unaddressed: [...report.unaddressed, CALLS.id], declared: [said('new', 'cycle_doc', STORY, 5, 6), said('old', 'cycle_doc', STORY, 20, 30), ...Array.from({ length: 40 }, (_, i) => said(`commit ${i}`, 'commit')), said('note', 'comment', 'src/a.rs', 3, 4, 'decision'), said('note of a test', 'comment', 'src/b.rs', 3, 4), said('from tomorrow', 'a-source-of-tomorrow', undefined, 0, 0, 'decision')] },
   comparison: { ...comparison, observations: [...comparison.observations, CALLS], blocks: [...comparison.blocks, { occurrence: 'story', path: STORY, new: { start: 5, end: 5 }, fragments: [{ id: 'story:5', line: 5, side: 'new' }] }] },
 })
 let generation = 1
@@ -331,8 +331,8 @@ try {
     await it('AC-2 a closed fold says how many and names what to look at', async () => {
       await open({ folds: true })
       assert.match(await head('stories'), /1 passage changed here · 1 passage not changed here/)
-      assert.match(await head('quotes'), /40 commit messages/)
-      assert.match(await head('observations'), /4.*1 test removed.*2 rules removed.*1 changed item used in 10 places or more/)
+      assert.match(await head('quotes'), /40 commit messages · 2 code comments · 1 other/)
+      assert.match(await head('observations'), /^Unaddressed observations ?4 seen by an analyzer, cited by no decision ?1 contradicted by a source · 1 test removed · 2 rules removed · 1 changed item used in 10 places or more$/)
       assert.match(await head('unexplained'), /84% of the changed lines are in no decision/)
       assert.ok(await p.evaluate(() => [...document.querySelectorAll('[data-fold] > summary [data-warn]')].length === 2 && [...document.querySelectorAll('[data-fold] > summary [data-warn]')].every((x) => x.checkVisibility())), 'the warnings show while closed')
     })
@@ -341,7 +341,9 @@ try {
       const before = await p.evaluate(() => document.querySelectorAll('.fr *').length)
       await toggle(F('quotes'), true)
       await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] details:not([open]) > summary').forEach((x) => x.click()))
-      await wait(() => document.querySelectorAll('[data-fold=quotes] .unad').length === 40, 'the 40 messages')
+      await wait(() => document.querySelectorAll('[data-fold=quotes] .unad').length === 43, 'the 40 messages, both comments and the quote of an unknown source')
+      const quoted = await p.evaluate(() => [...document.querySelectorAll('[data-fold=quotes] .unad .t')].map((x) => x.textContent).sort())
+      assert.deepEqual(quoted, folded().report.declared.filter((x) => x.source !== 'cycle_doc').map((x) => x.text).sort(), 'each quote once')
       await toggle(F('quotes'), false)
       await toggle(F('stories'), true)
       await p.evaluate(() => document.querySelectorAll('[data-fold=stories] details:not([open]) > summary').forEach((x) => x.click()))
@@ -369,7 +371,7 @@ try {
       await open({ folds: true })
       await toggle(F('quotes'), true)
       await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] details:not([open]) > summary').forEach((x) => x.click()))
-      await wait(() => document.querySelectorAll('[data-fold=quotes] .unad').length === 40, 'the messages')
+      await wait(() => document.querySelectorAll('[data-fold=quotes] .unad').length === 43, 'the messages')
       await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] .unad')[5].scrollIntoView({ block: 'start' }))
       await wait(() => !!document.querySelector('.runner[data-on="true"]'), 'the running head shows')
       const said = await text('.runner[data-on="true"]')
@@ -377,6 +379,30 @@ try {
       assert.doesNotMatch(said, /Decision 1/)
       await p.evaluate(() => document.querySelector('article').scrollIntoView())
       await wait(() => /Decision 1/.test(document.querySelector('.runner[data-on="true"]')?.textContent), 'and names it once it is read')
+      await toggle(F('quotes'), false)
+      await p.evaluate(() => { document.querySelector('article').scrollIntoView(); document.querySelector('.fr').scrollTop -= 80; document.querySelector('main').scrollTop -= 80 })
+      await wait(() => /Decision 1/.test(document.querySelector('.runner[data-on="true"]')?.textContent), 'the decision is just under the reading line')
+      await toggle(F('quotes'), true)
+      await wait(() => /1 decision below/.test(document.querySelector('.runner[data-on="true"]')?.textContent), 'a fold opened above it, without a scroll, corrects the head')
+    })
+    await it('coming back to a pull request finds the same folds open at the same place', async () => {
+      await open({ folds: true })
+      await toggle(F('quotes'), true)
+      const page = () => [document.querySelector('.fr'), document.querySelector('main')].map((x) => Math.round(x.scrollTop))
+      await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] details > summary')[1].scrollIntoView())
+      await frames()
+      const at = await p.evaluate(page)
+      const hash = await p.evaluate(() => { const h = location.hash; location.hash = '#/review'; return h })
+      await wait(() => !document.querySelector('[data-fold]'), 'the list')
+      await p.evaluate((h) => { location.hash = h }, hash)
+      await wait(() => document.querySelector('[data-fold=quotes]')?.open === true, 'the fold is open again')
+      if (w === 1440) assert.deepEqual(await p.evaluate(page), at)
+    })
+    await it('the sections are still headings, and a contradicting source is marked on its closed row', async () => {
+      await open({ folds: true })
+      assert.deepEqual(await p.evaluate(() => ['observations', 'unexplained'].map((k) => document.querySelector(`[data-fold=${k}] > summary h2`)?.textContent)), ['Unaddressed observations', 'Unexplained changes'])
+      await toggle(F('observations'), true)
+      assert.match(await text('[data-observation=obs-calls] > summary'), /contradicts/)
     })
     await it('AC-5 a fold is not a source: Accept stays locked, Refuse, the other decisions and the merge need no click', async () => {
       await open({ folds: true })
@@ -395,6 +421,13 @@ try {
       await wait(() => !!document.querySelector('.ins .ln.hit'), 'the source is read')
       await p.press('Escape')
       await wait(() => !document.querySelector('.ins') && document.activeElement === document.querySelectorAll('[data-observation=obs-calls] .evb')[3], 'back on its row, the fold still open')
+      await p.evaluate(() => document.querySelectorAll('[data-observation=obs-calls] .evb')[3].click())
+      await wait(() => !!document.querySelector('.ins'), 'open again')
+      await p.evaluate(() => document.querySelector('[data-observation=obs-calls] > summary').click())
+      await wait(() => !document.querySelector('[data-observation=obs-calls] .evb'), 'its row is gone')
+      await p.evaluate(() => document.activeElement?.blur())
+      await p.press('Escape')
+      await wait(() => !document.querySelector('.ins') && document.activeElement === document.querySelector('[data-observation=obs-calls] > summary'), 'focus on the closed row')
     })
     if (w === 390) await it('AC-7 the next step is entirely above the navigation', async () => {
       await open({ folds: true })

@@ -7,7 +7,7 @@ export type QuoteFolds = { compared: boolean; changed: Quoted[]; unchanged: Grou
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
-function groupBy<T>(xs: T[], key: (x: T) => string): [string, T[]][] {
+export function groupBy<T>(xs: T[], key: (x: T) => string): [string, T[]][] {
   const by = new Map<string, T[]>()
   for (const x of xs) {
     const k = key(x)
@@ -66,7 +66,7 @@ export function observationWarnings(ids: string[], c?: Comparison): string[] {
   const others = obs.filter((o) => !ROUTINE.includes(o.kind) && o.kind !== 'binary' && !NAMED.some(([k]) => k === o.kind))
   const lost = ids.length - obs.length
   return [
-    ...count((o) => o.evidence.some((e) => e.role === 'contradicts'), (n) => `${n} contradicted by a source`),
+    ...count((o) => !NAMED.some(([k]) => k === o.kind) && o.evidence.some((e) => e.role === 'contradicts'), (n) => `${n} contradicted by a source`),
     ...NAMED.flatMap(([kind, words]) => count((o) => o.kind === kind, words)),
     ...count((o) => o.kind === 'callers' && o.evidence.filter((e) => !TEST_PATH.test(e.path)).length >= WIDE, (n) => `${plural(n, 'changed item')} used in ${WIDE} places or more`),
     ...count((o) => o.kind === 'binary', (n) => `${plural(n, 'binary file')}, content not shown`),

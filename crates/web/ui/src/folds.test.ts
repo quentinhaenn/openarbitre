@@ -79,6 +79,8 @@ test('widely used means ten places or more outside the tests', () => {
 test('a source that contradicts, in an observation no decision cites, is named first', () => {
   const c = comparison([], [obs('t', 'test-removed'), obs('no', 'callers', [{ ...at('src/a.rs', 1), role: 'contradicts' }])])
   assert.deepEqual(folds.observationWarnings(['t', 'no'], c), ['1 contradicted by a source', '1 test removed'])
+  const removed = comparison([], [obs('r', 'rule-removed', [{ ...at('spec.md', 1), role: 'contradicts' }])])
+  assert.deepEqual(folds.observationWarnings(['r'], removed), ['1 rule removed'], 'one fact is counted once')
 })
 
 test('the share of lines in no decision is rounded down, and says nothing at zero', () => {
