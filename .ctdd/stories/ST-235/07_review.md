@@ -56,4 +56,12 @@ The old list without Accept, the decisions left apart and the Escape fix are acc
 | Low: no test covered the comparison's part of the id. | Covered; each of the base and the blocks, taken out, turns the test red. |
 | Low: no test that a summary read again leaves the focus alone. | In case 11: the summary fails, comes back, the focus stays. Red without the guard. |
 
-These three answers were not reviewed again.
+## Fifth pass, short, on those three answers and the merge of main with #510, at `d7bc7037`: go
+
+No path found by which a shown text changes under the same id. Nothing of #510 meets Review.
+
+| Finding | Answer |
+|---|---|
+| Low: the observations' part of the id was not covered. | Covered; taken out, the test turns red. |
+
+Found while running the suites again: `reading` failed now and then on the running head. The page kept the oldest of two crossings delivered together, so the head stayed wrong until the next scroll. It keeps the last one now (`useGone`, `ReviewG3.tsx`); `render/reading.mjs` delivers two at once, seen failing on the old line.

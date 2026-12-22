@@ -154,6 +154,8 @@ test('a report read again keeps its id only while what it shows is the same (ST-
     const other = await cmp('t2', B, 'b.rs')
     assert.notEqual(other, read, 'other blocks')
     assert.notEqual(await cmp('t2', H, 'b.rs'), other, 'another commit to read the old side at')
+    const seen = (claim: string) => id({ base: { resolved: H }, decisions: [] }, { head: H, base: { resolved: H }, blocks: [], observations: [{ id: 'o1', evidence: [{ claim }] }] })
+    assert.notEqual(await seen('one'), await seen('two'), 'another observation')
   } finally {
     f.restore()
   }

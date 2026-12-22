@@ -140,6 +140,33 @@ try {
   await p.press('k')
   await wait(() => document.activeElement === document.querySelectorAll('article')[0], 'k moves back')
   await wait(() => document.querySelector('.runner[data-on="true"]') && document.querySelector('.progress.cur .progress-link')?.textContent.startsWith('Decision 1'), 'running head and footer follow the decision read')
+  // two crossings in one delivery, as on a busy machine: the running head follows the last one
+  const late = await openPage(started.cdp, started.server.url.replace('127.0.0.1', 'localhost'), dir)
+  await late.addInitScript(`{
+    const Native = IntersectionObserver
+    window.IntersectionObserver = class extends Native {
+      constructor(cb, o) {
+        let held = [], t
+        super((es) => { held.push(...es); clearTimeout(t); t = setTimeout(() => { window.delivered = held.length; cb(held.splice(0), this) }, 400) }, o)
+      }
+    }
+  }`)
+  await late.setViewport(1440, 900)
+  await late.goto('#/review?sel=f476')
+  await late.evaluate(() => location.reload())
+  assert.ok(await late.waitFor(() => window.delivered === 1 && document.querySelectorAll('article').length === 2, 5000), 'the late observer is in place')
+  const scroll = (...to) => late.evaluate(async (ys) => {
+    const fr = document.querySelector('.fr')
+    for (const y of ys) { fr.scrollTo(0, y * fr.scrollHeight); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))) }
+  }, to)
+  await scroll(1)
+  assert.ok(await late.waitFor(() => !!document.querySelector('.runner[data-on="true"]'), 3500), 'the running head comes with the first crossing')
+  await scroll(0, 1)
+  assert.ok(await late.waitFor(() => window.delivered === 2, 3500), 'two crossings, one delivery')
+  assert.ok(await late.waitFor(() => !!document.querySelector('.runner[data-on="true"]'), 1000), 'the running head follows the last of two crossings')
+  await scroll(0)
+  assert.ok(await late.waitFor(() => !document.querySelector('.runner[data-on="true"]'), 2000), 'and leaves at the top')
+  await late.close()
   // C-AR-17: the vellum's inks keep 4.5:1 over its texture, sampled with the text hidden
   const INKS = { text: [26, 34, 42], secondary: [82, 76, 69], action: [36, 71, 108], error: [168, 18, 27], success: [44, 100, 16] }
   for (const [w, h, box] of [[1440, 900, { x0: 424, x1: 1290, y0: 90, y1: 800 }], [390, 844, { x0: 24, x1: 366, y0: 140, y1: 740 }]]) {

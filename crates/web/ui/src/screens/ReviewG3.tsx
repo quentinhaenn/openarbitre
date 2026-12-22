@@ -523,7 +523,7 @@ function useGone(ref: { current: HTMLElement | null }, key: string): boolean {
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const io = new IntersectionObserver(([e]) => setGone(!e.isIntersecting && e.boundingClientRect.top < 0))
+    const io = new IntersectionObserver((es) => { const e = es.at(-1)!; setGone(!e.isIntersecting && e.boundingClientRect.top < 0) }) // one delivery can hold several crossings
     io.observe(el)
     return () => io.disconnect()
   }, [key])
