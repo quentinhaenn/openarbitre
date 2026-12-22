@@ -515,3 +515,36 @@ fn st206_a_git_that_outputs_over_the_cap_is_killed_not_waited_for() {
         .success();
     assert!(!alive, "git process {pid} survived the refusal");
 }
+
+// ---- ST-225: `diff check --base` reads the clone's state whatever the git version --------------------
+
+#[test]
+fn child_check_on_an_old_git() {
+    if !is_child("child_check_on_an_old_git") {
+        return;
+    }
+    let (root, sha) = child_root();
+    assert_eq!(git_binary().unwrap_err().id(), "git_unsupported");
+    let ran = anvil_diff::check_against(&root, Some(&sha));
+    match std::env::var("ST225_PARTIAL") {
+        Ok(_) => assert_eq!(ran.unwrap_err().id(), "partial_clone_unsupported"),
+        Err(_) => assert!(ran.is_ok(), "{ran:?}"),
+    }
+}
+
+#[test]
+fn an_old_git_checks_a_complete_clone_and_refuses_a_partial_one() {
+    let old = stub(
+        "old-check",
+        "git version 2.39.5 (Apple Git-154)",
+        Some(&real_git()),
+    );
+    let (whole, _) = fixture("old-whole");
+    run_child("child_check_on_an_old_git", &old, &whole, &[]);
+    let (partial, _) = fixture("old-partial");
+    let set = ["config", "remote.origin.promisor", "true"];
+    let o = Command::new("git").current_dir(&partial).args(set).status();
+    assert!(o.unwrap().success());
+    let flag = [("ST225_PARTIAL", "1".to_string())];
+    run_child("child_check_on_an_old_git", &old, &partial, &flag);
+}
