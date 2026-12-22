@@ -82,3 +82,14 @@ test('an empty forecast reads as nothing and an epic keeps its alert', () => {
   assert.equal(toForecast(fc).epics[0].alert, 'end_late')
   assert.equal(forecastLine({ milestone: 'X', verdict: 'none', estimate: 'plan', flags: [] }), '')
 })
+
+test('a deferred or unknown step left is said in words (ST-233)', () => {
+  const s = { id: 'ST-1', title: '', state: 'left', steps: [{ name: 'da', state: 'unknown' }, { name: 'review', state: 'deferred' }], tasks: [], gestures: [] }
+  assert.equal(stepsText(s), 'da (unknown status), review (deferred)')
+})
+
+test('a story served with no step and some tasks keeps its tasks and says no step is left (ST-233)', () => {
+  const [block] = toLeft({ blocks: [{ repo: '/r', milestones: [{ milestone: 'm', epics: [{ name: 'e', stories: [{ id: 'ST-1', state: 'left', steps: [], tasks: [{ id: 'T-2', note: 'red tests' }] }] }] }] }] }).blocks
+  const s = block.milestones[0].epics[0].stories[0]
+  assert.deepEqual([stepsText(s), s.tasks], ['none', [{ id: 'T-2', note: 'red tests' }]])
+})

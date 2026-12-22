@@ -7,15 +7,24 @@
   "current_phase": 1,
   "phases": {
     "1_story": {
-      "status": "to_validate",
-      "file": ".ctdd/stories/ST-161/01_story.md"
+      "status": "deferred",
+      "file": ".ctdd/stories/ST-161/01_story.md",
+      "by": "pilot",
+      "reason": "until CI resumes",
+      "at": "2026-12-22"
     },
     "5_plan": {
-      "status": "to_validate",
-      "file": ".ctdd/stories/ST-161/04_plan.md"
+      "status": "deferred",
+      "file": ".ctdd/stories/ST-161/04_plan.md",
+      "by": "pilot",
+      "reason": "until CI resumes",
+      "at": "2026-12-22"
     },
     "6_implementation": {
-      "status": "todo"
+      "status": "deferred",
+      "by": "pilot",
+      "reason": "until CI resumes",
+      "at": "2026-12-22"
     }
   },
   "plan": {
