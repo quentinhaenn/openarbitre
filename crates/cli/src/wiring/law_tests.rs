@@ -1250,21 +1250,47 @@ fn put_old(to: &Path, text: &str) {
     f.set_modified(old).unwrap();
 }
 
-// docs/decisions/verify-stale-build.md
+// docs/decisions/verify-stale-build.md: the same broken file, committed, once with today's date and once with an old one
 #[test]
 fn a_source_replaced_by_an_older_file_is_built_again() {
-    let d = plain_repo("old-file");
-    // relative: an absolute path through a link is taken for a folder outside
-    let target = Path::new("target");
-    let first = match verify_in(&d, target) {
-        Ok(v) => lines(&v).join("\n"),
-        Err(e) => e.message().to_string(),
+    let f = fx("old-file");
+    let test = GOOD.replace(
+        "    for i in 0..10 {",
+        "    assert_eq!(limit(), 50);\n    for i in 0..10 {",
+    );
+    let code = |limit| format!("{HEAD}pub fn limit() -> u8 {{ {limit} }}\n{test}");
+    let d = rt_repo(
+        "old-file",
+        &format!("pub fn limit() -> u8 {{ 50 }}\n{test}"),
+    );
+    std::fs::write(d.join(".gitignore"), "/target\n").unwrap();
+    let lib = d.join("src/lib.rs");
+    let recorded = || {
+        commit(&d);
+        // relative: an absolute path through a link is taken for a folder outside
+        let input = obj(&[
+            ("repo", Value::Str(d.display().to_string())),
+            ("target_dir", Value::Str("target".into())),
+        ]);
+        let _ = f.exec("law.verify", input);
+        let out = f.status(&d);
+        let v = first_verdict(&out);
+        assert_eq!(text(get(v, "head")), head(&d), "the verdict of this commit");
+        format!("{} stale={:?}", text(get(v, "verdict")), get(v, "stale"))
     };
-    assert!(!first.contains("REF-01 FAIL"), "{first}");
-    let broken = LIB.replace("is_refused() {}", "is_refused() { panic!() }");
-    put_old(&d.join("src/lib.rs"), &broken);
-    let e = verify_in(&d, target).expect_err("the new code fails its test");
-    assert!(e.message().contains("REF-01 FAIL"), "{}", e.message());
+    let right = recorded();
+    std::fs::write(&lib, code(51)).unwrap();
+    let broken_today = recorded();
+    std::fs::write(&lib, code(50)).unwrap();
+    let right_again = recorded();
+    put_old(&lib, &code(51));
+    let broken_old = recorded();
+    println!(
+        "right code: {right}\nbroken, today's date: {broken_today}\nright again: {right_again}\nbroken, old date: {broken_old}"
+    );
+    let (pass, fail) = ("PASS stale=Bool(false)", "FAIL stale=Bool(false)");
+    assert_eq!([&*right, &*broken_today, &*right_again], [pass, fail, pass]);
+    assert_eq!(broken_old, fail, "the old program ran");
 }
 
 #[test]
