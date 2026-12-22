@@ -216,14 +216,20 @@ impl<R: Repo> Agents<R> {
             return Ok(key);
         }
         // else the work item it declares, in the project that owns its checkout
-        let owner = |r: &Path| scope::ProjectOf::of_repo(&reg, &r.to_string_lossy());
-        let copy = Path::new(&ext.copy);
-        let project = || owner(copy).or_else(|| owner(&checkout::main_tree(copy).ok()?));
-        let declared = (!ext.chantier.is_empty()).then(project).flatten();
-        let Some(key) = declared.map(|p| key::scoped(&p, &ext.chantier)) else {
+        if ext.chantier.is_empty() {
+            return Ok(String::new());
+        }
+        let owned = |r: PathBuf| {
+            let root = r.to_string_lossy().into_owned();
+            let project = scope::ProjectOf::of_repo(&reg, &root)?;
+            Some((root, key::scoped(&project, &ext.chantier)))
+        };
+        let copy = PathBuf::from(&ext.copy);
+        let main = || checkout::main_tree(&copy).ok().and_then(owned);
+        let Some((root, key)) = owned(copy.clone()).or_else(main) else {
             return Ok(String::new());
         };
-        let held = chantier::load(&ctx.store, &key).await?;
+        let held = chantier::load_of(&ctx.store, &reg, &root, &ext.chantier).await?;
         Ok(held.map(|_| key).unwrap_or_default())
     }
 

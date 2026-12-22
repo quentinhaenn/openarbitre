@@ -1340,3 +1340,49 @@ fn a_known_work_item_is_no_go() {
     assert_eq!(own(), (0, String::new()));
     assert_eq!(c.settled(&id)["result"], "success");
 }
+
+#[test]
+fn a_redeposit_from_another_copy_passes_the_gesture_to_its_session() {
+    let c = ctx("handover");
+    let id = c.granted("hand", "touch ran.txt", &["--chantier", "alpha"]);
+    let other = c.store.parent().unwrap().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("f"), "f").unwrap();
+    for args in [
+        &["init", "-q"][..],
+        &["add", "f"],
+        &["commit", "-q", "-m", "f"],
+    ] {
+        git(&other, args);
+    }
+    let copy = other.to_str().unwrap();
+    let args = [
+        "agents",
+        "gesture",
+        "authorize",
+        "--tool",
+        "claude",
+        "--repo",
+        "app",
+        "--copy",
+        copy,
+        "--title",
+        "hand",
+        "--command",
+        "touch ran.txt",
+        "--object",
+        "other:x",
+        "--chantier",
+        "alpha",
+    ];
+    let s2 = &[("ANVIL_SESSION", "s2")][..];
+    let (code, d) = c.with(&args, s2);
+    assert_eq!((code, id_of(&d)), (0, id.clone()), "{d}");
+    let now = ["session", "copy", "verified", "authorized"].map(|f| c.field(&id, f));
+    assert_eq!(now, ["s2", copy, "0", ""].map(String::from));
+    c.grant(&id);
+    let (code, d) = c.run(&id, s2);
+    assert_eq!(code, 0, "{d}");
+    assert_eq!(c.settled(&id)["result"], "success");
+    assert!(other.join("ran.txt").exists() && !c.copy.join("ran.txt").exists());
+}

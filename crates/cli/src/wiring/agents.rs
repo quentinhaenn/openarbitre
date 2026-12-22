@@ -492,7 +492,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
             if let Some(i) = found.filter(|i| i.stored == StoredStatus::Active) {
                 if g.form == Form::Authorize
-                    && let Some(o) = self.redeposit(ctx, &d, &g, i, &unblocks).await?
+                    && let Some(o) = self
+                        .redeposit(ctx, (&d, verified), &g, i, &unblocks)
+                        .await?
                 {
                     return Ok(o);
                 }

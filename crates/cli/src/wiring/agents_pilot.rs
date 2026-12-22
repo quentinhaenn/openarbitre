@@ -406,7 +406,7 @@ impl<R: Repo> Agents<R> {
     pub(super) async fn redeposit<S: Store>(
         &self,
         ctx: &Context<'_, S>,
-        d: &Deposit,
+        (d, verified): (&Deposit, bool),
         g: &Gesture,
         item: &Item,
         unblocks: &[String],
@@ -456,6 +456,12 @@ impl<R: Repo> Agents<R> {
             ("fingerprint", sealed.fingerprint.clone()),
             ("repo", sealed.repo.clone()),
             ("copy", sealed.copy.clone()),
+            // the copy, tool and session are one identity (ST-44): it passes to this depositor
+            (
+                "session",
+                ctx.principal.session().unwrap_or_default().into(),
+            ),
+            ("verified", if verified { "1" } else { "0" }.into()),
             ("authorized", String::new()),
             ("stale", String::new()),
         ];
