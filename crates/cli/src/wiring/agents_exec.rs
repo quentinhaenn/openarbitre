@@ -603,7 +603,7 @@ impl<R: Repo> Agents<R> {
         let depositor = !t.session.is_empty() && t.session == g.ext.session;
         let reg = scope::Registry(ctx.projects);
         if let Some(rec) = by {
-            t.item = scope::session_item_key(&self.data()?.to_string_lossy(), &reg, rec);
+            t.item = scope::session_item_key(&reg, rec);
             let no = |field| {
                 let why = "another work item than the one of this session";
                 Err(refused(Refusal::new(IDENTITY_CONTRADICTED, field, why)))
