@@ -1197,16 +1197,29 @@ fn a_changed_cargo_lock_makes_a_verdict_stale() {
 fn hits_left_by_a_killed_run_are_not_counted() {
     let target = std::env::var("CARGO_TARGET_DIR")
         .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
-    for n in 0..8 {
-        let left = Path::new(&target)
-            .join("law-hits")
-            .join(format!("{}-{n}", std::process::id()));
-        std::fs::create_dir_all(&left).unwrap();
-        let hits: String = (0..10).map(|i| format!("hit\tREF-01\tk{i}\n")).collect();
-        std::fs::write(left.join("hits.tsv"), hits).unwrap();
+    let left: Vec<PathBuf> = (0..8)
+        .map(|n| {
+            Path::new(&target)
+                .join("law-hits")
+                .join(format!("{}-{n}", std::process::id()))
+        })
+        .collect();
+    let hits: String = (0..10).map(|i| format!("hit\tREF-01\tk{i}\n")).collect();
+    // under the lock, as a run of a neighbour in this process may use one of these names
+    let held = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    for d in &left {
+        std::fs::create_dir_all(d).unwrap();
+        std::fs::write(d.join("hits.tsv"), &hits).unwrap();
     }
+    drop(held);
     let d = committed_rt("lefthits", IDLE);
-    let e = verify(&d).expect_err("vacuous");
+    let ended = verify(&d);
+    let held = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    for d in &left {
+        let _ = std::fs::remove_dir_all(d);
+    }
+    drop(held);
+    let e = ended.expect_err("vacuous");
     assert!(
         e.message().contains("REF-01 VACUOUS 0 of 10"),
         "{}",

@@ -147,6 +147,15 @@ class Runner(unittest.TestCase):
         self.sh("true")
         self.assertEqual(self.left(), [])
 
+    def test_a_child_given_the_lock_by_its_number_keeps_the_folder(self):
+        # Python, like Node, closes the files its child would inherit
+        for given, kept in (("", 0), ("int(os.environ['ANVIL_TEST_LOCK'])", 1)):
+            script = f"import os, subprocess as s; print(s.Popen(['sleep', '30'], pass_fds=[{given}], stdout=-3, stderr=-3).pid)"
+            pid = int(self.sh(f'"{sys.executable}" -c "{script}"').stdout or 0)
+            self.assertTrue(pid, "the child was started")
+            self.addCleanup(os.kill, pid, signal.SIGKILL)
+            self.assertEqual(len(self.left()), kept)
+
     @unittest.skipUnless(shutil.which("chflags"), "needs a file that cannot be removed for a while")
     def test_a_folder_still_being_closed_is_tried_again_without_a_word(self):
         unlock = 'import os,subprocess as s; s.Popen(["sh","-c","sleep 0.6; chflags nouchg $TMPDIR/busy"], stdout=-3, stderr=-3)'  # closes the lock, as Chrome does
