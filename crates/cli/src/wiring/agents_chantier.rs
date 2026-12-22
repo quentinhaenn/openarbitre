@@ -1992,8 +1992,8 @@ fn run_sealed(copy: &Path, tests: &[Sealed]) -> Vec<RunResult> {
         let mut cmd = std::process::Command::new("cargo");
         // Builds in the copy: another folder can hold another worktree's programs.
         cmd.current_dir(copy)
-            .env_remove("CARGO_TARGET_DIR")
-            .args(["test", "-q", "--manifest-path"])
+            .env_remove("CARGO_BUILD_BUILD_DIR")
+            .args(["test", "-q", "--target-dir", "target", "--manifest-path"])
             .arg(&manifest);
         match (Path::new(file).file_stem(), file.contains("/tests/")) {
             (Some(stem), true) => cmd.arg("--test").arg(stem),

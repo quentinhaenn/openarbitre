@@ -2188,11 +2188,12 @@ mod lock {
             .args(["--exact", &name])
             .env(CHILD, &d)
             .env("CARGO_TARGET_DIR", &elsewhere)
+            .env("CARGO_BUILD_BUILD_DIR", &elsewhere)
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&out.stdout);
         assert!(out.status.success() && said.contains("1 passed"), "{said}");
-        assert!(d.join("crates/a/target/debug").is_dir());
+        assert!(d.join("target/debug").is_dir());
         assert!(!elsewhere.exists(), "built in the caller's folder");
         std::fs::remove_dir_all(&d).unwrap();
     }
