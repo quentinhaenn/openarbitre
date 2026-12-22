@@ -1,0 +1,4 @@
+# ST-223 zones: format in CONTRIBUTING.md. A file not listed gets Full. This PR holds documents only.
+Gen = [
+  ".ctdd/stories/ST-223/**",
+]
