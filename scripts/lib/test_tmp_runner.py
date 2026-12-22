@@ -273,7 +273,11 @@ class Runner(unittest.TestCase):
                 os.utime(p, (1.7e9, 1.7e9))
 
         def cargo(name, folder, *args):
-            env = {**self.env, "CARGO_TARGET_DIR": str(folder), "CARGO_INCREMENTAL": "0"}
+            env = {**self.env, "CARGO_INCREMENTAL": "0"}
+            if args[-1] == "--doc":  # cargo gives the runner of a doctest nothing else to judge
+                env["CARGO_TARGET_DIR"] = str(folder)
+            else:
+                args = (*args, "--target-dir", str(folder))
             r = subprocess.run(["cargo", *args], cwd=base / name, env=env, capture_output=True, text=True, timeout=120)
             return r.returncode, r.stdout + r.stderr
 
@@ -288,7 +292,7 @@ class Runner(unittest.TestCase):
                 self.assertNotEqual(code, 0)
                 self.assertIn("1 failed", said, "in its own folder it tests its own code")
                 self.assertEqual(cargo("good", base / "good/target", *args)[0], 0)
-
+        self.assertEqual(cargo("good/src", "../build/out", "test", "--doc")[0], 0, "its own folder, but relative to where cargo was started")
 
     def test_a_build_folder_over_its_limit_stops_nextest_before_the_first_test(self):
         copy = Path(self.base.name) / "copy"
@@ -320,11 +324,15 @@ class Runner(unittest.TestCase):
             self.assertFalse(ran)
             self.assertIn("cargo clean --profile dev", said)
         self.assertTrue(run("list", over - 1)[0])
-        self.assertEqual(measured(), [f"-sk {program.parents[1].resolve()}"] * 3)
+        self.assertEqual(measured(), [f"-sk {program.parents[1]}"] * 3)
         self.assertTrue(run("list", over)[0], "measured once an hour")
         checked = copy / "target/.anvil-size-checked"
         os.utime(checked, (time.time() - 3700,) * 2)
         self.assertFalse(run("list", over)[0])
+        for _ in range(2):
+            ran, said = run("list", "no number: ")
+            self.assertFalse(ran)
+            self.assertIn("cannot be read", said)
 
 
 if __name__ == "__main__":

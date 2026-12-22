@@ -9,7 +9,7 @@ Two worktrees, one function body apart, sources older than the first build, one 
 ## Decision
 
 1. **Each worktree builds in its own `target/`**, and nobody sets `CARGO_TARGET_DIR`. No slot, no claim file: a slot could change hands only after a purge, so its next build would be as cold as in a new folder. `git worktree remove` takes the folder away.
-2. **The test runner refuses a program built outside its worktree** (`scripts/test-tmp.pl`): the nearest parent folder with a `.git` must be the same for the program and for the crate. For a doctest, which cargo builds in a temp folder, `CARGO_TARGET_DIR` is judged. The message says what to do.
+2. **The test runner refuses a program built outside its worktree** (`scripts/test-tmp.pl`): the nearest parent folder with a `.git` must be the same for the program and for the crate. For a doctest, which cargo builds in a temp folder, `CARGO_TARGET_DIR` is judged when it is an absolute path. The message says what to do.
 3. **Limit: 8 GB for `target/debug`.** Above it, nextest does not start: the message asks for `cargo clean --profile dev`, which keeps the signed release binary. The size is read at most once an hour, when nextest lists its tests. Plain `cargo test` (`law.verify`) is never stopped.
 4. **At most 6 worktrees hold a `target/`**, besides the main checkout.
 5. **Smaller builds**: `debug = "line-tables-only"` (a backtrace keeps names and lines; a debugger no longer shows variables) and `incremental = false` for everybody.
@@ -17,10 +17,17 @@ Two worktrees, one function body apart, sources older than the first build, one 
 
 ## The total
 
-(6 + 1) x 8 GB = 56 GB at worst. On 2026-12-22 at 22:31 the disk had 50 GB free, and the three shared folders held 44.6 GB. Without them, 38 GB would stay free even with every folder at its limit. Nine worktrees would leave 14 GB.
+(6 + 1) x 8 GB = 56 GB planned. It is not a hard maximum: only nextest is stopped, at most once an hour and after the build; clippy and `cargo test` never are, and `target/release` is not counted. On 2026-12-22 at 22:31 the disk had 50 GB free, and the three shared folders held 44.6 GB. Without them, 38 GB would stay free with every folder at its limit; nine worktrees would leave 14 GB. Nothing enforces the number of worktrees: the orchestrator counts them.
 
-- **A session that ends runs `cargo clean --profile dev`** in its worktree. For a session that died, or an idle one when a seventh asks for a place, the orchestrator does it, after checking that no process uses the folder. `git worktree remove` does the same when the worktree goes.
-- Nothing enforces the number of worktrees: the orchestrator counts them. An automatic release at the end of a work item belongs to `session-resource-lifecycle.md`.
+## Who releases a build folder
+
+**One mechanism**: the release pass of `session-resource-lifecycle.md`, a story after R6. It removes a finished work item's copy, and `target/` with it. This decision gives it what it needs: a `target/` with one owner, and a lock to hold during a removal (`target/debug/.cargo-lock`, cargo's own). A script that cleaned at each deployment was written and dropped (pilot, 2026-12-22): it would have been a second mechanism, and neither a deployment nor an hour without a build proves that a work item is finished.
+
+**The gap: worktrees made outside Anvil**, those of the `claude --bg` sessions. They are not under `<data>/worktrees`, so the pass never touches them. The look of the folder proves nothing. In the simulation of 2026-12-22 (`.ctdd/stories/ST-229/07_review.md`), three worktrees were merged, clean, with no process inside and no open file; **two of the three were in use**, by sessions whose process has its working directory elsewhere. It is the gap the amendment of `session-resource-lifecycle.md` names.
+
+**Proposal for that story, not built.** The proof comes from the session, never from the folder: at launch, the work item records the worktree's path, its branch and the session. The pass then has the owner (that record, and `git worktree list`), the final state (the work item's) and the inactivity (the session has ended). An idle session has not ended. Without the record, the worktree is kept.
+
+Until then a worktree made outside Anvil is cleaned by hand, one at a time, after a look.
 
 ## Measured (2026-12-22)
 
@@ -43,13 +50,14 @@ Git ignored only `/target`, so every action that indexes the repository also wal
 
 ## Tried and not kept
 
-**Removing replaced builds automatically.** Written, then dropped after its review: builds that share a crate's name are often all in use (library, program, tests, clippy, feature sets), so the oldest were not useless; plain `cargo test` never says what it will still run; and the message was invisible inside a passing test. A cold build of about a minute costs less than those rules.
+**Removing replaced builds automatically.** Written, then dropped after its review: builds that share a crate's name are often all in use (library, program, tests, clippy, feature sets), so the oldest were not useless; plain `cargo test` never says what it will still run; and the message was invisible inside a passing test. A cold build costs less than those rules.
 
 Cargo's `build.build-dir` with `{workspace-path-hash}` isolates the libraries, but a test keeps the path of the program it starts (`CARGO_BIN_EXE_*`): after a change of `CARGO_TARGET_DIR`, a test of the wrong worktree started the other's program and passed. `-Z checksum-freshness` would remove the cause; it is still unstable (cargo 1.99.1).
 
 ## Limits
 
-- The runner sees tests only. `cargo clippy` and `cargo build` in a foreign folder are not refused, nor is `cargo run` with `--target-dir`. If a worktree builds in the folder of another one, the owner can then test the wrong code (tried: it happens).
+- Not refused in a foreign folder: `cargo clippy`, `cargo build`, and doctests or `cargo run` when the folder comes from `--target-dir` or a relative path. If a worktree builds in the folder of another one, the owner can then test the wrong code (tried: it happens).
+- `cargo run` with an absolute `CARGO_TARGET_DIR` outside the worktree is refused too.
 - `law.verify` with a `target_dir` or a `CARGO_TARGET_DIR` outside the repository is refused on a checkout that has this runner; it then says that no test ran.
 - Commands that build a throwaway repository into our `target/` do not read our settings: they can bring back incremental folders. The limit counts them.
 - Several listings at once: only the first measures. The folder can pass the limit during the hour that follows.

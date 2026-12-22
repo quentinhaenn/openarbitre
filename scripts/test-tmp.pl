@@ -6,11 +6,11 @@ use Cwd qw(abs_path);
 use Fcntl qw(:flock);
 use POSIX qw(:signal_h);
 
-if ($ARGV[0] eq '--cargo') { # cargo's runner: tests only, `cargo run` keeps everything
+if ($ARGV[0] eq '--cargo') { # cargo's runner: a temp folder for tests only, `cargo run` keeps everything
   shift;
   my $test = $ARGV[0] =~ m{/deps/[^/]+$};
-  # Only what this worktree built runs, from a build folder under its limit: docs/decisions/build-dirs.md. A doctest sits in a temp folder: its build folder is judged.
-  if (my $built = $test ? $ARGV[0] : $ENV{CARGO_TARGET_DIR}) {
+  # Only what this worktree built runs, from a build folder under its limit: docs/decisions/build-dirs.md. A doctest sits in a temp folder: CARGO_TARGET_DIR is judged, if absolute.
+  if (my ($built) = $test ? $ARGV[0] : ($ENV{CARGO_TARGET_DIR} // '') =~ m{^(/.*)}) {
     my ($from, $own) = map { my $d = abs_path($_) // ''; $d =~ s{/[^/]*$}{} until $d eq '' || -e "$d/.git"; $d } $built, $ENV{CARGO_MANIFEST_DIR} // '.';
     $from eq $own or die "$built is outside $own: it may hold the code of another worktree. Unset CARGO_TARGET_DIR.\n";
   }
@@ -19,10 +19,11 @@ if ($ARGV[0] eq '--cargo') { # cargo's runner: tests only, `cargo run` keeps eve
     if ((!-e $checked || -M _ > 1 / 24) && open my $h, '>', $checked) {
       print $h "\n";
       close $h;
-      open my $du, '-|', 'du', '-sk', $debug or die "du: $!\n";
-      my ($kb) = (<$du> // '') =~ /^(\d+)/;
-      if (($kb // 0) > 8 << 20) {
+      my $read = open my $du, '-|', 'du', '-sk', $debug;
+      my ($kb) = $read ? (<$du> // '') =~ /^(\d+)/ : ();
+      if (!defined $kb || $kb > 8 << 20) {
         unlink $checked;
+        die "the size of $debug cannot be read with du\n" if !defined $kb;
         die sprintf "$debug holds %.1f GB, over its limit of 8 GB. Empty it with `cargo clean --profile dev`, then start again.\n", $kb / (1 << 20);
       }
     }
