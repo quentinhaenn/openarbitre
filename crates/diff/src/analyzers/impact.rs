@@ -1,7 +1,6 @@
 //! `impact` analyzer (ST-206 RG-ST206-35): untouched callers and tests of each changed Rust symbol.
 
 use super::{by_path, dedupe_ids, evidence, observation};
-use crate::checkout::read_tree_capped;
 use crate::comparison::{Analyzer, Context, Output};
 use crate::model::{Evidence, Range, Side};
 use crate::radius::{Site, per_symbol};
@@ -40,10 +39,7 @@ impl Analyzer for Impact {
         if !changed.iter().any(|p| p.ends_with(".rs")) {
             return Ok(Output::default());
         }
-        let (base, head) = (
-            read_tree_capped(ctx.root, ctx.base)?,
-            read_tree_capped(ctx.root, ctx.head)?,
-        );
+        let (base, head) = (ctx.blobs.tree(ctx.base)?, ctx.blobs.tree(ctx.head)?);
         let groups = by_path(ctx.blocks);
         let evidence_of = |sites: &[Site], role: &str, observed: &str| -> Vec<Evidence> {
             sites

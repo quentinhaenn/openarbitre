@@ -394,7 +394,9 @@ fn st206_canon_env_exact() {
         "GIT_ATTR_NOSYSTEM=1",
         "GIT_CONFIG_GLOBAL=/dev/null",
         "GIT_CONFIG_NOSYSTEM=1",
+        "GIT_NO_LAZY_FETCH=1",
         "GIT_OPTIONAL_LOCKS=0",
+        "GIT_TERMINAL_PROMPT=0",
     ];
     let generic: Vec<_> = all.iter().filter(|c| c.0 == "generic").collect();
     let reads: Vec<_> = all.iter().filter(|c| c.0 == "reads").collect();
@@ -402,11 +404,8 @@ fn st206_canon_env_exact() {
     for (_, args, env) in &generic {
         assert_eq!(env, &base, "{args}");
     }
-    let mut with_reads: Vec<&str> = base.to_vec();
-    with_reads.extend(["GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0"]);
-    with_reads.sort_unstable();
     for (_, args, env) in &reads {
-        assert_eq!(env, &with_reads, "{args}");
+        assert_eq!(env, &base, "{args}");
         assert!(args.contains("--no-lazy-fetch"), "{args}");
     }
     let ls = reads

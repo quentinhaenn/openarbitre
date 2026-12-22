@@ -799,3 +799,23 @@ fn st207_a_name_must_stand_as_a_word_and_an_english_word_is_not_a_symbol() {
         .collect();
     assert_eq!(kept, ["the new lock", "`() { x() }` is its body"]);
 }
+
+/// The new side of a changed file is no longer UTF-8: it has no excerpt, never an empty one.
+#[test]
+fn st225_an_unreadable_side_gives_no_excerpt() {
+    let d = repo("latin1");
+    let base = commit(&d, &[("src/a.rs", "const A: u8 = 1;\nfn b() {}\n")], "base");
+    let body = b"const A: u8 = 2; // \xe9t\xe9\nfn b() {}\n";
+    std::fs::write(d.join("src/a.rs"), body).unwrap();
+    let head = commit(&d, &[], "head");
+    let s = scene(&d, &base, &head);
+    let sent: Vec<(Option<String>, String)> = candidates(&s.inputs(), &BTreeSet::new())
+        .into_iter()
+        .filter(|c| c.path.as_deref() == Some("src/a.rs"))
+        .map(|c| (c.side, c.text))
+        .collect();
+    assert_eq!(
+        sent,
+        [(Some("old".to_string()), "const A: u8 = 1;".to_string())]
+    );
+}
