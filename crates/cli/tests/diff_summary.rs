@@ -895,6 +895,40 @@ fn hook_install_wants_the_repository_root() {
     assert!(!r.dir.join(".git/hooks/pre-push").exists());
 }
 
+/// The pilot's clone is not a throwaway one: here, a repository outside the temporary directory the
+/// command is given. The hooks it would write count, not the directory it runs in.
+#[test]
+fn a_development_build_installs_no_hook_outside_the_temporary_directory() {
+    let (r, _) = g1("s33c", true);
+    let tmp = r.dir.with_extension("tmp");
+    let copy = tmp.join("copy");
+    std::fs::create_dir_all(&tmp).unwrap();
+    git(&r.dir, &["worktree", "add", "-q", copy.to_str().unwrap()]);
+    let hook = r.dir.join(".git/hooks/pre-push");
+    let install = |cwd: &Path| {
+        let mut c = on(&r.store(), &r.vars, &["diff", "hook", "install", "--json"]);
+        run(c.current_dir(cwd).env("TMPDIR", &tmp))
+    };
+    let refused = (1, "hook_development_build".to_string());
+    assert_eq!(fails(&install(&r.dir)), refused);
+    assert_eq!(
+        fails(&install(&copy)),
+        refused,
+        "a worktree shares the hooks"
+    );
+    assert!(!hook.exists());
+    // the hooks of the clone sent elsewhere, the clone itself being a throwaway one
+    let own = tmp.join("own");
+    std::fs::create_dir_all(&own).unwrap();
+    git(&own, &["init", "-q"]);
+    let away = r.dir.join(".git/hooks");
+    git(&own, &["config", "core.hooksPath", away.to_str().unwrap()]);
+    assert_eq!(fails(&install(&own)), refused, "core.hooksPath");
+    git(&own, &["config", "--unset", "core.hooksPath"]);
+    assert_eq!(r.ok(&install(&own))["state"], "installed");
+    assert!(!hook.exists());
+}
+
 /// G1 with the hook installed and a bare `origin`; `anvil` is on the `PATH` of pushes.
 struct Pushing {
     r: R,
