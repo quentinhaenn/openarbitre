@@ -116,7 +116,7 @@ fn owed_launch_after_law_saved_is_attempt_3_role_codeur() {
         format!(
             "Work item st-9, phase code, round 1, role codeur.\n{FILES}\
              Documents (Anvil store):\n\
-             - read: agents.story.doc.show {{kind: sheet}}\n\
+             - read: agents.story.doc.show {{story: st-9, kind: sheet}}\n\
              Move your tasks with agents.story.task.set.\n"
         )
     );

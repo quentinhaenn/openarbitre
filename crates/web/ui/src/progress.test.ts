@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, storyInput, docHeading, documentsNote, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { abandonLine, ABANDON_WARNING, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, storyInput, docHeading, documentsNote, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -136,12 +136,10 @@ test('a project shows the hand-run and the store stories of its repositories onl
   assert.deepEqual(ofProject([a, b, c, d, e, f], ['/p']).map((s) => s.story), ['a', 'b'])
 })
 
-test('rows are read from the action output, repos are filtered to absolute paths', () => {
+test('rows are read from the action output', () => {
   const rows = toStories({ stories: [{ story: 'ST-1', title: 't', kind: 'std', source: 'repo', steps: [{ name: 'story', state: 'validated', reason: '' }], tasks: [{ id: 'T-1', status: 'done', pr: 2 }, { bad: 1 }], plan: { effort: '5 h', delivery: 'd', watch: 'w' }, unreadable: false }, { nope: 1 }] })
   assert.equal(rows.length, 1)
   assert.deepEqual([rows[0].kind, rows[0].plan.effort, rows[0].tasks.length, rows[0].tasks[0].pr], ['std', '5 h', 1, 2])
-  assert.deepEqual(absolute(['/a', 'owner/name', '/a', '/b']), ['/a', '/b'])
-  assert.equal(absolute(Array.from({ length: 30 }, (_, i) => `/r${i}`)).length, 20)
 })
 
 test('the work item alerts reach the story by its lowercase name and say what the machine did', () => {

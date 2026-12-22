@@ -1,6 +1,6 @@
 //! ST-197 T-1: the task machine and the plan rules (RG-197-5, 6, 17; law TR-01, INV-04, REF-04).
 
-use anvil_agents::chantier::{Chantier, Spec, State, builtin_full, builtin_light};
+use anvil_agents::chantier::{Chantier, Spec, builtin_full, builtin_light};
 use anvil_agents::machine::owed_launch;
 use anvil_agents::refusal::*;
 use anvil_agents::work::{

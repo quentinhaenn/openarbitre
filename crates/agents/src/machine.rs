@@ -1,7 +1,7 @@
 //! The launch the machine owes after a pilot decision (ST-76 RG-76-3, RG-76-9). Pure: a function
 //! of the work item alone, no store, no clock, no session read, no model.
 
-use crate::chantier::{Chantier, State};
+use crate::chantier::{Chantier, Phase, State};
 
 /// What to start: the phase's first role, on the stored `base`, with this message.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,13 +49,17 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     }
     let start = c.history.get((c.attempt() as usize).checked_sub(1)?)?;
     let role = phase.roles.first()?.clone();
-    let round = phase.round + 1;
     let note = matches!(start.kind.as_str(), "resumed" | "reopened")
         .then_some(start.note.as_str())
         .filter(|n| !n.is_empty());
     let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
-    let da = c.phases.iter().any(|p| p.name == "da");
-    let message = message(name, &phase.name, round, &role, story, (skeleton, da), note);
+    // the documents handed over so far (ST-197 RG-197-25)
+    let done = |k: &str| c.submitter(k).is_some();
+    let docs: Vec<&str> = ["sheet", "da", "review"]
+        .into_iter()
+        .filter(|k| done(k))
+        .collect();
+    let message = message(name, phase, &role, story, skeleton, &docs, note);
     Some(Launch {
         role,
         base: tip(c).into(),
@@ -66,26 +70,25 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
 
 fn message(
     name: &str,
-    phase: &str,
-    round: u32,
+    phase: &Phase,
     role: &str,
     story: Option<&str>,
-    (skeleton, da): (bool, bool),
+    skeleton: bool,
+    docs: &[&str],
     note: Option<&str>,
 ) -> String {
+    let (phase, round) = (phase.name.as_str(), phase.round + 1);
     let mut m = format!("Work item {name}, phase {phase}, round {round}, role {role}.\n");
     m.push_str("Files to read:\n- AGENTS.md, section \"Agents and tokens\"\n");
     if story.is_some() {
         if phase == "code" && skeleton {
             m.push_str("- the skeleton files committed by the skeleton phase\n");
         }
-        // the documents of the phase (ST-197 RG-197-25)
         m.push_str("Documents (Anvil store):\n");
-        if phase != "sheet" {
-            m.push_str("- read: agents.story.doc.show {kind: sheet}\n");
-        }
-        if da && matches!(phase, "skeleton" | "code" | "review") {
-            m.push_str("- read: agents.story.doc.show {kind: da}\n");
+        for k in docs {
+            m.push_str(&format!(
+                "- read: agents.story.doc.show {{story: {name}, kind: {k}}}\n"
+            ));
         }
         if matches!(phase, "sheet" | "da" | "review") {
             m.push_str(&format!(
@@ -100,12 +103,8 @@ fn message(
             }
             _ => {}
         }
-        if let Some(n) = note {
-            m.push_str(&format!(
-                "Pilot's note: {n}\n- review: agents.story.doc.show {{kind: review}}\n"
-            ));
-        }
-    } else if let Some(n) = note {
+    }
+    if let Some(n) = note {
         m.push_str(&format!("Pilot's note: {n}\n"));
     }
     m
@@ -123,7 +122,6 @@ mod tests {
         let confirm = crate::chantier::Confirm {
             light: false,
             lightened: false,
-            base: "c1",
         };
         c.decide_in("validate", "", false, Some(&confirm), 3)
             .unwrap()

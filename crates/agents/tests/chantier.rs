@@ -620,10 +620,12 @@ fn entry_base_and_warnings_round_trip_and_old_entries_decode_rg_76_3() {
     let confirm = Confirm {
         light: false,
         lightened: false,
-        base: "abc123",
     };
     let mut sheet = Chantier::create(&builtin_full(), "system", 1);
-    sheet = sheet.submit("planner", "s-a", 2).unwrap().next;
+    sheet = sheet
+        .submit_with("planner", "s-a", "abc123", &[], 2)
+        .unwrap()
+        .next;
     sheet = sheet
         .decide_in("validate", "", false, Some(&confirm), 3)
         .unwrap()
@@ -653,7 +655,6 @@ fn light_drops_da_and_skeleton_and_goes_with_the_sheet_only_rg_76_2() {
     let confirm = |light| Confirm {
         light,
         lightened: light,
-        base: "b",
     };
     let mut c = Chantier::create(&builtin_full(), "system", 1);
     c = c.submit("planner", "s", 2).unwrap().next;

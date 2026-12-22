@@ -80,6 +80,7 @@ pub(super) struct Revision {
     pub text: String,
 }
 
+// ponytail: decodes every document of the store on each read; a prefix read when it shows.
 /// Every revision of `story` in `project`, in kind order, latest first; a record that does not decode is an error.
 pub(super) async fn revisions<S: Store>(
     view: &ModuleStore<'_, S>,
@@ -110,9 +111,7 @@ pub(super) async fn revisions<S: Store>(
             let why = format!("story_doc {key}: a stored field does not decode");
             return Err(ActionError::tool_error("chantier_record_invalid", why));
         };
-        if row.doc.story == story {
-            out.push(row);
-        }
+        out.push(row);
     }
     out.sort_by_key(|r| (r.doc.kind as u8, std::cmp::Reverse(r.doc.n)));
     Ok(out)
@@ -189,7 +188,7 @@ async fn doc_show<S: Store>(input: &Value, ctx: &Context<'_, S>) -> Result<Outpu
     let Value::Object(o) = input else {
         return Err(refusal(INPUT_INVALID, "story", "an object"));
     };
-    let story = s(input, "story");
+    let story = s(input, "story").to_lowercase();
     let kind = input_text(input, "kind");
     let n = match o.get("n") {
         Some(Value::Int(n)) => Some(*n),

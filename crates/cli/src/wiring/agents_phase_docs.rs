@@ -144,8 +144,10 @@ fn waiting(rec: &Chantier) -> Option<&Phase> {
 /// What a verdict is bound to: the documents, and the waiting hand-over when there is one (RG-197-9).
 fn digest(rec: &Chantier, latest: &[Revision]) -> String {
     let docs = docs_digest(latest);
+    // the count of hand-overs, not `round`: an amend starts the rounds again
+    let n = rec.history.iter().filter(|e| e.kind == "submitted").count();
     match waiting(rec) {
-        Some(p) => sha256_hex(format!("{docs}\0{}\0{}", p.name, p.round).as_bytes()),
+        Some(p) => sha256_hex(format!("{docs}\0{}\0{n}", p.name).as_bytes()),
         None => docs,
     }
 }

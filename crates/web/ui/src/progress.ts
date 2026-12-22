@@ -52,8 +52,6 @@ export function toStories(d: Obj): Story[] {
   })
 }
 
-/** The server takes absolute paths only and refuses the whole call otherwise; at most 20. */
-export const absolute = (repos: string[]): string[] => [...new Set(repos.filter((r) => r.startsWith('/')))].slice(0, 20)
 
 /** What the page sends to `agents.progress.list`: nothing, the server reads the project registry. */
 export const progressInput = (): Obj => ({})

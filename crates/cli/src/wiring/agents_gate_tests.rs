@@ -842,7 +842,7 @@ fn the_lock_binds_the_code_phase_reached_by_real_hand_overs() {
     f.commit_copy("a sealed law changed");
     let why = f.submit_as("s-7").unwrap_err();
     assert_eq!(why.id(), "precheck_failed");
-    let want = "sealed_changed laws/pricing.law:0";
+    let want = "law_locked laws/pricing.law:0";
     assert!(why.message().contains(want), "{}", why.message());
 }
 

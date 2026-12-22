@@ -1759,7 +1759,8 @@ fn a_failed_launch_keeps_the_existing_copy_and_leaves_the_phase_in_progress() {
     block_on(f.agents.repo.worktree_add(&f.root(), "/base-copy", "b"))
         .unwrap()
         .unwrap();
-    let step = f.get("st-9").submit("planner", "s-1", 5).unwrap();
+    let step = f.get("st-9");
+    let step = step.submit_with("planner", "s-1", COMMIT, &[], 5).unwrap();
     f.put("st-9", &step.next);
     f.sim.set_mode(Mode::Refuse("no".into()));
     let out = f.validate_sheet(&[("sheet_digest", DIGEST)]).unwrap();
