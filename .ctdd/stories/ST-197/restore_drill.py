@@ -15,7 +15,9 @@ def sha(p):
 
 
 def stamp(p):
-    return (p.stat().st_mtime_ns, p.stat().st_size) if p.exists() else None
+    """Time and size of the store file and of its -wal, where the last writes are."""
+    files = [p, Path(f"{p}-wal")]
+    return [(f.stat().st_mtime_ns, f.stat().st_size) for f in files if f.exists()]
 
 
 def text(v):
@@ -23,7 +25,7 @@ def text(v):
 
 
 def records(p, finished):
-    """{(module, category, id): {field: value}}, last write wins."""
+    """{(module, category, id): {field: value}}, last write wins; a deleted record is left out."""
     how = "mode=ro&immutable=1" if finished else "mode=ro"
     db = sqlite3.connect(f"file:{p}?{how}", uri=True)
     last = {}
@@ -33,7 +35,13 @@ def records(p, finished):
         if text(f) not in fields or fields[text(f)][0] < at:
             fields[text(f)] = (at, text(v))
     db.close()
-    return {k: {f: v for f, (_, v) in d.items()} for k, d in last.items()}
+    out = {}
+    for k, d in last.items():
+        gone = d.pop("", ([], None))[0]  # a delete is the write of the empty field
+        kept = {f: v for f, (at, v) in d.items() if at > gone}
+        if kept:
+            out[k] = kept
+    return out
 
 
 def progress(binary, store, home):
@@ -54,13 +62,16 @@ def check(binary, store, home, want, when):
     lost = [k for k in want if k not in got]
     if lost:
         stop(f"{when}: records lost {lost[:5]}")
+    altered = [(*k, f) for k, d in want.items() for f, v in d.items() if got[k].get(f) != v]
+    if altered:
+        stop(f"{when}: fields altered {altered[:5]}")
     items = {k: v for k, v in want.items() if k[:2] == ("agents", "chantier")}
     if len(rows) != len(items):
         stop(f"{when}: {len(items)} work items, {len(rows)} rows")
     bad = [r["story"] for r in rows if r["unreadable"]]
     if bad:
         stop(f"{when}: unreadable {bad}")
-    print(f"{when}: opens, {len(want)} records kept, {len(rows)} work items, 0 unreadable")
+    print(f"{when}: opens, {len(want)} records with the same fields, {len(rows)} work items, 0 unreadable")
 
 
 def main():
@@ -79,7 +90,7 @@ def main():
 
     # 1. source, read-only
     before, live_before = sha(source), stamp(live)
-    if live_before and live_before[0] > source.stat().st_mtime_ns:
+    if any(t > source.stat().st_mtime_ns for t, _ in live_before):
         print("WARNING: the store changed after this backup: make a fresh one before the migration")
     pristine = out / "pristine.db"
     shutil.copy2(source, pristine)

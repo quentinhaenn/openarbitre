@@ -464,9 +464,13 @@ The machine is the authority (AR-A9). The diff is kept reviewable as before/afte
 
 ### Amendments made while writing the tests of PR 2 (2026-12-22, stream lead)
 
-- **RG-197-9, 15 (verdict digest).** The digest of `agents.story.documents`, `verdict` and `verdicts` is `D` (the documents digest) when no phase waits, else `sha256(D \0 <phase> \0 <round>)`. Reason: the old digest covered `state.json`, which changed at each hand-over; with the documents alone, an applied approval would be `pending` again when the phase waits again on the same documents. RG-197-20 is unchanged (it binds the commit).
+- **RG-197-9, 15 (verdict digest).** The digest of `agents.story.documents`, `verdict` and `verdicts` is `D` (the documents digest) when no phase waits, else `sha256(D \0 <phase> \0 <hand-overs so far>)` (not `round`, which an amend starts again). Reason: the old digest covered `state.json`, which changed at each hand-over; with the documents alone, an applied approval would be `pending` again when the phase waits again on the same documents. RG-197-20 is unchanged (it binds the commit).
 - **RG-197-2 (order).** `doc_not_open` answers before "phase not in progress": read literally, the rule made `doc_not_open` unreachable. An absent document of a phase not in progress is `phase_role_refused`.
 - **RG-197-4.** An unknown kind lists nothing; `n` without `kind` is `input_invalid`.
 - **RG-197-20.** A `da` or `review` handed over with no revision of its kind is the finding `document_missing`.
 - **RG-197-12.** The own folder's files give `cycle_doc_in_repo` only, never also `file_not_planned`.
 - **T-13.** The story page shows documents read-only. Two approve controls on one page, one of which does not move the machine, would mislead the pilot. The actions stay (Q-A4).
+- **RG-197-20 (after the review).** A `da` or `review` revision counts only when written in the current attempt. An unreadable head refuses in every phase.
+- **RG-197-12 (after the review).** No fallback on the default branch: a session always has a base.
+- **RG-197-25 (after the review).** A launch reads every document handed over so far, the phase's own included, so a phase done again starts from its last revision; the call names the story.
+- **RG-197-26 (after the review).** `validated` entries carry the commit handed over. Before, only `sheet` had one, so no real cycle reached the lock check.
