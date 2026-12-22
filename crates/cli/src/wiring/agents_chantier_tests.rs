@@ -2212,6 +2212,19 @@ mod lock {
         );
     }
 
+    // CTDD: RG-197-26: a law that cannot be sealed refuses, a Latin-1 source does not
+    #[test]
+    fn seal_at_refuses_a_malformed_spec_and_skips_a_source_that_is_not_utf8() {
+        let d = repo("seal-latin1", &[(TEST_FILE, TEST_SRC)]);
+        let want = seal_at(&d, &rev(&d), &cited()).unwrap();
+        std::fs::write(d.join("crates/a/tests/latin.rs"), b"// \xe9\n").unwrap();
+        commit(&d, &[("n.md", "n")], "latin");
+        assert_eq!(seal_at(&d, &rev(&d), &cited()), Ok(want));
+        commit(&d, &[("laws/pricing.spec", "not a spec\n")], "spec");
+        let why = seal_at(&d, &rev(&d), &cited()).unwrap_err();
+        assert!(why.contains("laws/pricing.spec"), "{why}");
+    }
+
     fn law_repo(tag: &str) -> (PathBuf, String) {
         let files = [
             ("laws/chantier.law", "one\n"),

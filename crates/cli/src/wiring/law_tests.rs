@@ -405,6 +405,45 @@ fn status_names_the_stories_of_the_project_whose_story_lock_holds_the_domain() {
 
 // CTDD: RG-197-11
 #[test]
+fn status_ignores_an_ended_work_item_and_refuses_a_lock_that_does_not_decode() {
+    let d = repo("status-lock-end", LAW);
+    let other = repo("status-lock-end-other", LAW);
+    let store = lock_store(&d, &other);
+    plant_lock(&store, "p", "st-1", "laws/pricing.law");
+    let put = |category: &str, key: &str, field: &str, value: &str| {
+        let clock = anvil_core::SimClock::new(2);
+        let who = anvil_core::Author::UiUser;
+        let view = anvil_core::ModuleStore::new(&store, "agents", who, &clock);
+        let key = anvil_agents::key::scoped("p", key);
+        let change = anvil_core::Change::field(field, value.as_bytes());
+        crate::store::block_on(view.apply(&[(category.to_string(), key, change)]))
+            .unwrap()
+            .unwrap();
+    };
+    put("chantier", "st-1", "end", "abandoned");
+    assert_eq!(
+        text(get(only_domain(&status_of(&d)), "skeleton_lock")),
+        "free"
+    );
+    plant_lock(&store, "p", "st-2", "laws/pricing.law");
+    put("story_lock", "st-2", "lock", "{}");
+    let input = repo_input(&d);
+    let why = run("law.status", &input, &std::env::temp_dir(), Path::new("")).unwrap_err();
+    assert_eq!(why.id(), "storage_corrupted");
+}
+
+// CTDD: RG-197-11
+#[test]
+fn a_repository_of_two_projects_shows_the_locks_of_neither() {
+    let d = repo("status-lock-shared", LAW);
+    let store = lock_store(&d, &d);
+    plant_lock(&store, "p", "st-1", "laws/pricing.law");
+    let out = status_of(&d);
+    assert_eq!(text(get(only_domain(&out), "skeleton_lock")), "free");
+}
+
+// CTDD: RG-197-11
+#[test]
 fn status_from_a_linked_worktree_sees_the_locks_of_its_repository() {
     let d = repo("status-lock-linked", LAW);
     let other = repo("status-lock-linked-other", LAW);

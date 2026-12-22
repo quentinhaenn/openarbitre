@@ -215,6 +215,31 @@ fn the_tasks_of_the_store_gate_the_code_submit_not_the_state_json_of_the_commit(
     assert_eq!(txt(&out, "state"), "to_validate");
 }
 
+// CTDD: RG-197-10: the tasks are read again under the lock
+#[test]
+fn a_task_reopened_or_added_during_the_prechecks_refuses_the_code_submit() {
+    for (tag, id) in [("gate-gap-reopen", "T-1"), ("gate-gap-add", "T-2")] {
+        let f = Rc::new(fx_builtin(tag));
+        f.validated(STD_X, "light");
+        f.code_session();
+        f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+        f.commit_copy("code");
+        f.task("T-1", "done");
+        let g = f.clone();
+        f.agents.set_seam(move |at| {
+            if at == "prechecked" {
+                g.task(id, "in_progress");
+            }
+        });
+        let before = handover_writes(&f);
+        let why = f.submit_as("s-2").unwrap_err();
+        assert_eq!(why.id(), "precheck_failed");
+        let want = format!("tasks_not_done story_task:{id}:0");
+        assert!(why.message().contains(&want), "{}", why.message());
+        assert_eq!(handover_writes(&f), before, "nothing written");
+    }
+}
+
 // CTDD: RG-197-10
 #[test]
 fn only_the_tasks_of_this_story_in_this_project_count() {
@@ -356,6 +381,26 @@ fn a_replayed_skeleton_submit_writes_nothing_more() {
     let before = handover_writes(&f);
     assert_eq!(refused(f.submit_as("s-3")), "phase_transition_refused");
     assert_eq!(handover_writes(&f), before);
+}
+
+// CTDD: RG-197-26
+#[test]
+fn a_story_that_cites_no_rule_keeps_the_glue_files_free() {
+    let f = fx_builtin("gate-empty-lock");
+    f.sheet_repo(STD_X);
+    f.write_copy(
+        ".ctdd/stories/ST-9/01_story.md",
+        &LAW_SHEET.replace("- Rules: REF-01\n", "- Rules:\n"),
+    );
+    let base = f.commit_copy("skeleton");
+    f.at_phase("code", &[("sheet", COMMIT), ("skeleton", &base)]);
+    f.copy_session("s-4", "codeur", "code", &base);
+    f.task("T-1", "done");
+    f.write_copy("crates/a/src/lib.rs", "mod x;\n");
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.commit_copy("code");
+    let out = f.submit_as("s-4").unwrap();
+    assert_eq!(txt(&out, "state"), "to_validate");
 }
 
 // CTDD: RG-197-11

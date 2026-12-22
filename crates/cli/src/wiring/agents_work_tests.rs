@@ -334,8 +334,16 @@ fn a_bad_plan_is_refused_and_nothing_is_written() {
         &["T-2=a|pr=4294967296"],
         &["T-3=fine", note.as_str()],
     ];
-    for list in bad {
-        assert_eq!(refused(plan(&f, "s-1", list)), "task_invalid", "{list:?}");
+    for (i, list) in bad.iter().enumerate() {
+        let why = plan(&f, "s-1", list).unwrap_err();
+        assert_eq!(why.id(), "task_invalid", "{list:?}");
+        let field = match i {
+            6 => "pr",
+            7 => "note",
+            _ => "task",
+        };
+        let want = format!("refused (task_invalid): {field}: ");
+        assert!(why.message().starts_with(&want), "{}", why.message());
     }
     for key in ["effort", "delivery", "watch"] {
         let args = plan_args(&["T-2=n"], &[(key, long.as_str())]);
@@ -964,7 +972,7 @@ fn an_ended_work_item_takes_no_write() {
         let r = f.run_as(None, name, twin(args.clone(), ITEM, rev));
         assert_eq!(refused(r), "chantier_ended", "pilot {name}");
         let r = f.run_as(Some("s-1"), name, args);
-        r.expect_err("a session on an ended work item");
+        assert_eq!(refused(r), "session_fenced", "session {name}");
     }
     assert_eq!(written(&f), before);
 }
