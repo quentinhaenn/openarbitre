@@ -67,7 +67,6 @@ fn of<'a>(items: &'a [Declared], source: &str) -> Vec<&'a Declared> {
 #[test]
 fn st207_a_heading_gives_a_role_only_when_it_names_exactly_one() {
     for (h, want) in [
-        ("Need", Role::Justification),
         ("Why", Role::Justification),
         ("2. Rationale", Role::Justification),
         ("What exists today (checked on `main`)", Role::Prior),
@@ -77,6 +76,7 @@ fn st207_a_heading_gives_a_role_only_when_it_names_exactly_one() {
         ("Open questions for the pilot", Role::Unknown),
         ("Hypotheses", Role::Unknown),
         // Not named, or named only in passing: never guessed.
+        ("Need", Role::Unsorted), // names the state before in some stories, the target in others
         ("Target users", Role::Unsorted),
         ("Needle search", Role::Unsorted),
         ("Rules detailed after the merge", Role::Unsorted),
@@ -94,7 +94,7 @@ fn st207_a_heading_gives_a_role_only_when_it_names_exactly_one() {
 
 #[test]
 fn st207_passages_are_verbatim_paragraphs_with_their_section_and_lines() {
-    let text = "intro\n\n## Need\n\nThe limit does not\napply to admins.\n\n### Detail\nunless paused\n\n## Tasks\n- one\n";
+    let text = "intro\n\n## Why\n\nThe limit does not\napply to admins.\n\n### Detail\nunless paused\n\n## Tasks\n- one\n";
     let got: Vec<(Option<String>, Role, (u32, u32), String)> = passages(text)
         .into_iter()
         .map(|p| (p.section, p.role, (p.range.start, p.range.end), p.text))
@@ -105,7 +105,7 @@ fn st207_passages_are_verbatim_paragraphs_with_their_section_and_lines() {
         [
             row(None, Role::Unsorted, (1, 1), "intro"),
             row(
-                Some("Need"),
+                Some("Why"),
                 Role::Justification,
                 (5, 6),
                 "The limit does not\napply to admins."
@@ -162,7 +162,7 @@ fn st207_commit_messages_are_quoted_whole_oldest_first_without_trailers() {
                 Role::Unsorted,
                 "Never for guests,\nexcept in trials."
             ),
-            (one.as_str(), Role::Justification, "support asked"),
+            (one.as_str(), Role::Unsorted, "support asked"),
             (two.as_str(), Role::Unsorted, "second"),
         ]
     );
@@ -236,7 +236,7 @@ fn st207_added_full_line_comments_are_quoted_with_their_place() {
     let got = of(&s.items, "comment");
     assert_eq!(got.len(), 1, "{got:?}");
     let c = got[0];
-    assert_eq!(c.text, "// only when the lock is held,\n// never on retry");
+    assert_eq!(c.text, "only when the lock is held,\nnever on retry");
     assert_eq!(
         (c.path.as_deref(), c.range),
         (Some("src/a.rs"), Some(Range { start: 3, end: 4 }))
@@ -256,12 +256,12 @@ fn st207_added_full_line_comments_are_quoted_with_their_place() {
 #[test]
 fn st207_a_cycle_document_is_read_only_for_the_story_the_change_touches() {
     let d = repo("dec-cycle");
-    let story = "# T\n\n## Need\n\nAdmins only.\n\n## Tasks\n\n- t\n";
+    let story = "# T\n\n## Why\n\nAdmins only.\n\n## Tasks\n\n- t\n";
     let b = commit(
         &d,
         &[
             (".ctdd/stories/ST-1/01_story.md", story),
-            (".ctdd/stories/ST-2/01_story.md", "## Need\n\nother\n"),
+            (".ctdd/stories/ST-2/01_story.md", "## Why\n\nother\n"),
         ],
         "base",
     );
@@ -287,7 +287,7 @@ fn st207_a_cycle_document_is_read_only_for_the_story_the_change_touches() {
         [(
             "Admins only.",
             Role::Justification,
-            Some("Need"),
+            Some("Why"),
             Some(".ctdd/stories/ST-1/01_story.md")
         )]
     );

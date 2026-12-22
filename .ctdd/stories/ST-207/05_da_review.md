@@ -244,3 +244,26 @@ All 18 accepted; none rejected. Rule ids 1-45 keep their number; **RG-ST207-46**
 | O-18 | accepted | plan: T-8 stays M (L if `call.rs` had stayed), T-9 S -> M, T-7 L -> XL, PR 1b 900-1 200 lines, whole story about 3 500-4 800 (story updated); base aligned; ST-206 fragment-id dependency noted in the plan header; no mandatory stop was missing |
 
 Rules added or changed: added 46, 47; changed 1, 4, 5, 6, 12 (V1), 14, 15, 17, 19, 24, 25, 27, 28, 29 (moved to wave 2), 30, 31, 33, 34, 35, 37, 43. Plan tasks changed: T-4, T-5, T-6, T-7, T-8, T-9, T-10, T-11, T-13 and both PR 1b stop lists. New pilot points: **P-11** (retry policy amends AC-6) and **P-12** (local process-helper copy plus follow-up PR); P-1, P-3, P-4, P-9 reworded.
+
+
+# Wave 2 review (2026-12-22, Opus, on the first draft of `02b_wave2.md`)
+
+15 objections (7 blocking, 7 major, 1 minor), all accepted. Found sound: A7, A8, B8, B12, C5, D2, and the #478, DA-AB01 and 1000 to 5000 to 50000 cases under C1.
+
+| Id | Objection | Folded into |
+|---|---|---|
+| DA-1 | cut negation or wrong slot published as declared | B3, A5 |
+| DA-2 | kept text no longer supported | C2, C3 |
+| DA-3 | decision lost on a failed run or a two-step withdrawal | B11, C4, C6 |
+| DA-4 | ignored observation read as addressed | B7 |
+| DA-5 | new decision takes a withdrawn id | B2 |
+| DA-6 | unexplained line shown as support | B5 |
+| DA-7 | cycle document sent without permission | B1 |
+| DA-8 | verbatim performance claim | B9 |
+| DA-9 | model claims not checked | B10 |
+| DA-10 | run missing from the key | D3 |
+| DA-11 | revision inputs | D1, B2 |
+| DA-12 | role word list, `Need` | A2 |
+| DA-13 | unrelated additions matched | C1, C3, W-6 |
+| DA-14 | display contradicts the principle | W2-E, in PR 2b |
+| DA-15 | id mapping; two cuts | B1, B6, A4 |
