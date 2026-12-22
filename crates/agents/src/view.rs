@@ -436,7 +436,7 @@ fn held_of(f: &Facts) -> Vec<HeldRec> {
 }
 
 /// RG-217-23: the five rows of the named session; on a final item, `settle_*` with an open
-/// question, else `clean_up` (RG-238-7). The per-record guard is `reconcile::session_verbs`, never re-derived here.
+/// question, else `clean_up` (RG-240-7). The per-record guard is `reconcile::session_verbs`, never re-derived here.
 fn other_actions(f: &Facts, actions: &[VerbRow]) -> Vec<VerbRow> {
     let live = |r: &&RecordFact| r.life != Life::Released;
     let ns = holder(f).filter(live).or_else(|| {

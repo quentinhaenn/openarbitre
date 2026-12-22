@@ -1,0 +1,8 @@
+# ST-240 zones: format in CONTRIBUTING.md. A file not listed gets Full (`agents_end.rs`: authorization).
+Gen = [
+  "docs/contract/ST-240.md",
+  "docs/contract/ST-197.md",
+  "docs/contract/ST-208.md",
+  "docs/decisions/session-resource-lifecycle.md",
+  ".ctdd/stories/ST-240/**",
+]

@@ -1,9 +1,9 @@
 {
-  "feature": "ST-238 — Only the pilot ends a work item, and nothing is freed on an old merge",
+  "feature": "ST-240 — Only the pilot ends a work item, and nothing is freed on an old merge",
   "cycle": "full",
   "current_phase": "5_da",
   "phases": {
-    "1_story": { "status": "done", "file": ".ctdd/stories/ST-238/01_story.md" },
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-240/01_story.md" },
     "5_da": { "status": "in_progress" }
   },
   "tasks": {

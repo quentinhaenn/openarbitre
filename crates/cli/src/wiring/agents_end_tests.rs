@@ -831,10 +831,10 @@ fn a_replayed_abandon_after_the_pilot_settled_asks_again_f_1() {
     assert_eq!(f.get("c").history.len(), len, "no new entry");
 }
 
-// ---- ST-238: only the pilot ends; an ended item frees nothing on an old merge ----
+// ---- ST-240: only the pilot ends; an ended item frees nothing on an old merge ----
 
 #[test]
-fn only_the_authenticated_pilot_ends_a_work_item_rg_238_1() {
+fn only_the_authenticated_pilot_ends_a_work_item_rg_240_1() {
     use anvil_core::Principal::{Agent, LocalCli, Pilot, UntrustedClient};
     let f = fx("end-who");
     let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
@@ -876,7 +876,7 @@ fn freed(f: &Fx) {
 }
 
 #[test]
-fn an_ended_item_frees_containers_and_sessions_once_the_merge_is_read_again_rg_238_2() {
+fn an_ended_item_frees_containers_and_sessions_once_the_merge_is_read_again_rg_240_2() {
     for end in [End::Ended, End::OutsideCycle] {
         let f = ended_by_the_close("again-merged", end);
         let out = f.end("c").unwrap();
@@ -887,7 +887,7 @@ fn an_ended_item_frees_containers_and_sessions_once_the_merge_is_read_again_rg_2
 }
 
 #[test]
-fn an_ended_item_whose_review_does_not_read_frees_nothing_rg_238_3() {
+fn an_ended_item_whose_review_does_not_read_frees_nothing_rg_240_3() {
     let f = ended_by_the_close("again-down", End::Ended);
     let down = || PortError::Failed("rate limit".into());
     let both = ["compose s-1: unreadable", "session s-1: unreadable"];
@@ -906,7 +906,7 @@ fn an_ended_item_whose_review_does_not_read_frees_nothing_rg_238_3() {
 }
 
 #[test]
-fn an_ended_item_whose_review_is_not_merged_waits_for_the_pilots_answer_rg_238_3() {
+fn an_ended_item_whose_review_is_not_merged_waits_for_the_pilots_answer_rg_240_3() {
     let f = ended_by_the_close("again-open", End::Ended);
     let open = review(ForgeState::Open, "h1");
     f.forge.put(ForgeKind::Review, REVIEW_AT, open);
@@ -921,7 +921,7 @@ fn an_ended_item_whose_review_is_not_merged_waits_for_the_pilots_answer_rg_238_3
 }
 
 #[test]
-fn an_ended_item_that_names_no_review_waits_for_the_pilots_answer_rg_238_3() {
+fn an_ended_item_that_names_no_review_waits_for_the_pilots_answer_rg_240_3() {
     let f = ended_by_the_close("again-none", End::Ended);
     let mut rec = f.get("c");
     rec.review.clear();
@@ -935,7 +935,7 @@ fn an_ended_item_that_names_no_review_waits_for_the_pilots_answer_rg_238_3() {
 }
 
 #[test]
-fn an_ended_item_whose_review_no_longer_exists_waits_for_the_pilots_answer_rg_238_3() {
+fn an_ended_item_whose_review_no_longer_exists_waits_for_the_pilots_answer_rg_240_3() {
     let f = ended_by_the_close("again-gone", End::Ended);
     let mut rec = f.get("c");
     rec.review = "acme/app#404".into();
@@ -950,7 +950,7 @@ fn an_ended_item_whose_review_no_longer_exists_waits_for_the_pilots_answer_rg_23
 }
 
 #[test]
-fn resources_of_an_ended_item_say_what_a_pass_would_do_rg_238_6() {
+fn resources_of_an_ended_item_say_what_a_pass_would_do_rg_240_6() {
     let f = ended_by_the_close("again-list", End::Ended);
     let verdicts = |f: &Fx| {
         let out = f.run(RESOURCES, &[("chantier", "c")], &[]).unwrap();
@@ -973,7 +973,7 @@ fn resources_of_an_ended_item_say_what_a_pass_would_do_rg_238_6() {
 }
 
 #[test]
-fn a_live_session_of_an_ended_item_keeps_its_own_reason_rg_238_3() {
+fn a_live_session_of_an_ended_item_keeps_its_own_reason_rg_240_3() {
     let f = ended_by_the_close("again-live", End::Ended);
     f.session_in("s-1", "c", "", "active", "fk");
     let open = review(ForgeState::Open, "h1");
@@ -989,7 +989,7 @@ fn a_live_session_of_an_ended_item_keeps_its_own_reason_rg_238_3() {
 }
 
 #[test]
-fn an_abandoned_item_has_no_merge_to_wait_for_rg_238_5() {
+fn an_abandoned_item_has_no_merge_to_wait_for_rg_240_5() {
     let f = ended_by_the_close("again-abandoned", End::Abandoned);
     let open = review(ForgeState::Open, "h1");
     f.forge.put(ForgeKind::Review, REVIEW_AT, open);

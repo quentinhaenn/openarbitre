@@ -166,7 +166,7 @@ struct Env<'e, 'c, S, R> {
     project: String,
     repo: String,
     review: String,
-    /// Why a pass on an ended work item may free no container and no session (RG-238-3).
+    /// Why a pass on an ended work item may free no container and no session (RG-240-3).
     unproven: Option<Reason>,
 }
 
@@ -360,7 +360,7 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
             };
             let rec = all.iter().find(|s| s.id == r.id);
             let own = rec.map_or(Verdict::Recoverable, |s| session_verdict(s.lifecycle()));
-            // the session's own reason comes first (RG-238-3)
+            // the session's own reason comes first (RG-240-3)
             match (own, self.0.unproven) {
                 (Verdict::Recoverable, Some(why)) => Verdict::Kept(why),
                 (own, _) => own,
@@ -513,7 +513,7 @@ impl<R: Repo> Agents<R> {
         })
     }
 
-    /// RG-238-2, 3: the merge of an ended work item, read again; `None` when merged or not ended.
+    /// RG-240-2, 3: the merge of an ended work item, read again; `None` when merged or not ended.
     async fn merge_read(&self, st: &Stored) -> Option<Reason> {
         if !matches!(st.rec.end, End::Ended | End::OutsideCycle) {
             return None;
@@ -590,7 +590,7 @@ impl<R: Repo> Agents<R> {
             }
             None
         };
-        // read before the end is settled: the first `end` has already read it (RG-238-5)
+        // read before the end is settled: the first `end` has already read it (RG-240-5)
         let unproven = if abandon {
             None
         } else {

@@ -1341,7 +1341,7 @@ fn final_item_with_question_appends_two_settle_rows() {
 }
 
 #[test]
-fn final_item_without_question_offers_its_cleanup_rg_238_7() {
+fn final_item_without_question_offers_its_cleanup_rg_240_7() {
     let s = Scene::of(ended_item());
     let rows = others(&s);
     assert_eq!(rows.len(), 6);
