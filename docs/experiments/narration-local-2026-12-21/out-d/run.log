@@ -1,0 +1,12 @@
+('D', '539') {'bytes': 3533, 'est_tokens': 1873, 'num_ctx': 5120, 'kv_gib': 0.7, 'fits': True}
+('D', '549') {'bytes': 4372, 'est_tokens': 2274, 'num_ctx': 5120, 'kv_gib': 0.7, 'fits': True}
+('D', '505') {'bytes': 6181, 'est_tokens': 3147, 'num_ctx': 6144, 'kv_gib': 0.84, 'fits': True}
+ollama on PATH: /opt/homebrew/bin/ollama | pressure level: 1 | swap MB: 1703.56 | claude procs: 3 | cargo running: True | load: 4.28759765625
+4b D 539 cold 11.47 938 498 60.74 None 1
+4b D 549 cold 12.85 1182 615 66.76 None 1
+4b D 505 cold 17.33 1729 837 65.53 None 1
+ollama processes left: none
+8b D 539 cold 19.76 938 549 42.08 None 1
+8b D 549 cold 23.99 1182 802 40.28 None 1
+8b D 505 cold 42.88 1729 1472 39.64 None 1
+ollama processes left: none

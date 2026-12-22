@@ -1,0 +1,232 @@
+{
+ "facts": {
+  "pr": "quentinhaenn/openarbitre#539",
+  "profile": "deterministic",
+  "status": "complete",
+  "decisions": 0,
+  "observations": 14,
+  "unaddressed": 14,
+  "blocks": {
+   "explained": 0,
+   "mechanical": 0,
+   "partial": 0,
+   "unexplained": 22
+  },
+  "explained_blocks": [],
+  "unexplained_blocks": [
+   ".ctdd/stories/ST-215/01_story.md#1",
+   ".ctdd/stories/ST-215/03_design.md#1",
+   ".ctdd/stories/ST-215/07_review.md#1",
+   ".ctdd/stories/ST-215/state.json#1",
+   ".ctdd/stories/ST-215/wrong_cases.md#1",
+   "crates/agents/src/adapters/claude_code.rs#1",
+   "crates/agents/src/adapters/claude_code.rs#10",
+   "crates/agents/src/adapters/claude_code.rs#11",
+   "crates/agents/src/adapters/claude_code.rs#12",
+   "crates/agents/src/adapters/claude_code.rs#13",
+   "crates/agents/src/adapters/claude_code.rs#14",
+   "crates/agents/src/adapters/claude_code.rs#15",
+   "crates/agents/src/adapters/claude_code.rs#16",
+   "crates/agents/src/adapters/claude_code.rs#17",
+   "crates/agents/src/adapters/claude_code.rs#2",
+   "crates/agents/src/adapters/claude_code.rs#3",
+   "crates/agents/src/adapters/claude_code.rs#4",
+   "crates/agents/src/adapters/claude_code.rs#5",
+   "crates/agents/src/adapters/claude_code.rs#6",
+   "crates/agents/src/adapters/claude_code.rs#7",
+   "crates/agents/src/adapters/claude_code.rs#8",
+   "crates/agents/src/adapters/claude_code.rs#9"
+  ],
+  "fragments": {
+   "cited": 0,
+   "mechanical": 0,
+   "total": 476,
+   "uncited": 476
+  },
+  "limits": {
+   "review_fields_unavailable": 1
+  },
+  "unreadable_files": [],
+  "rationales": {}
+ },
+ "units": [
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/agents/src/adapters/claude_code.rs",
+   "symbols": [
+    {
+     "name": "list",
+     "full": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::list",
+     "callers": 2,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list",
+      "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list"
+     ]
+    },
+    {
+     "name": "Ran",
+     "full": "crates/agents/src/adapters/claude_code.rs::Ran",
+     "callers": 2,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/agents/src/adapters/claude_code.rs::Ran",
+      "o-tests-crates/agents/src/adapters/claude_code.rs::Ran"
+     ]
+    },
+    {
+     "name": "read_stream",
+     "full": "crates/agents/src/adapters/claude_code.rs::read_stream",
+     "callers": 2,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/agents/src/adapters/claude_code.rs::read_stream",
+      "o-tests-crates/agents/src/adapters/claude_code.rs::read_stream"
+     ]
+    },
+    {
+     "name": "run",
+     "full": "crates/agents/src/adapters/claude_code.rs::run",
+     "callers": 2,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/agents/src/adapters/claude_code.rs::run",
+      "o-tests-crates/agents/src/adapters/claude_code.rs::run"
+     ]
+    },
+    {
+     "name": "run_in",
+     "full": "crates/agents/src/adapters/claude_code.rs::run_in",
+     "callers": 2,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/agents/src/adapters/claude_code.rs::run_in",
+      "o-tests-crates/agents/src/adapters/claude_code.rs::run_in"
+     ]
+    },
+    {
+     "name": "scratch",
+     "full": "crates/agents/src/adapters/claude_code.rs::scratch",
+     "callers": 2,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/agents/src/adapters/claude_code.rs::scratch",
+      "o-tests-crates/agents/src/adapters/claude_code.rs::scratch"
+     ]
+    },
+    {
+     "name": "launch",
+     "full": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::launch",
+     "callers": 0,
+     "tests": 1,
+     "ids": [
+      "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::launch"
+     ]
+    },
+    {
+     "name": "stop",
+     "full": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::stop",
+     "callers": 0,
+     "tests": 1,
+     "ids": [
+      "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::stop"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list",
+    "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list",
+    "o-callers-crates/agents/src/adapters/claude_code.rs::Ran",
+    "o-tests-crates/agents/src/adapters/claude_code.rs::Ran",
+    "o-callers-crates/agents/src/adapters/claude_code.rs::read_stream",
+    "o-tests-crates/agents/src/adapters/claude_code.rs::read_stream",
+    "o-callers-crates/agents/src/adapters/claude_code.rs::run",
+    "o-tests-crates/agents/src/adapters/claude_code.rs::run",
+    "o-callers-crates/agents/src/adapters/claude_code.rs::run_in",
+    "o-tests-crates/agents/src/adapters/claude_code.rs::run_in",
+    "o-callers-crates/agents/src/adapters/claude_code.rs::scratch",
+    "o-tests-crates/agents/src/adapters/claude_code.rs::scratch",
+    "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::launch",
+    "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::stop"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u1",
+   "paths": [
+    "crates/agents/src/adapters/claude_code.rs"
+   ],
+   "blocks": {
+    "crates/agents/src/adapters/claude_code.rs#1": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#10": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#11": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#12": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#13": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#14": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#15": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#16": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#17": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#2": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#3": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#4": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#5": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#6": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#7": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#8": "unexplained",
+    "crates/agents/src/adapters/claude_code.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 14,
+   "obs_total": 14
+  }
+ ],
+ "context": {},
+ "elements": {
+  "b1": {
+   "block": "before",
+   "text": "After a normal exit, `run` joined two drain threads without bound. The `claude` daemon, after `claude --bg`, inherits the pipes, so `list`, `launch`, `resume` and `stop` could block forever.",
+   "prov": "PR #539 body; .ctdd/stories/ST-215/01_story.md Need"
+  },
+  "t1": {
+   "block": "target",
+   "text": "`run` gives the child two private temp files (mode 0600, created exclusively), unlinked right after opening: no pipe and no reader thread. After the main process exits, each file is read up to its size.",
+   "prov": "PR #539 body, Change"
+  },
+  "t2": {
+   "block": "target",
+   "text": "Each stream is capped at 1 MiB; over the cap, or on any read error, the result is the new `Ran::Unreadable`, never a truncated result.",
+   "prov": "PR #539 body, Trade-offs"
+  },
+  "t3": {
+   "block": "target",
+   "text": "`list`, `launch`, `resume` and `stop` each get one new arm, mapped to their existing failure variant.",
+   "prov": "PR #539 body, Trade-offs"
+  },
+  "j1": {
+   "block": "justification",
+   "text": "The daemon must not be killed.",
+   "prov": "PR #539 body; ST-215 story Need"
+  },
+  "j2": {
+   "block": "justification",
+   "text": "A regular file has no read end, so the daemon's next write cannot fail with SIGPIPE; closing the read end of a pipe could kill it.",
+   "prov": "PR #539 body, Trade-offs"
+  },
+  "j3": {
+   "block": "justification",
+   "text": "The 1 MiB cap is a decision of the pilot.",
+   "prov": "PR #539 body, Trade-offs"
+  },
+  "x1": {
+   "block": "unknown",
+   "text": "Declared residual risk: a daemon holding the unlinked file can keep growing it until it exits or the disk fills, and nobody can see or delete it.",
+   "prov": "PR #539 body, Trade-offs"
+  },
+  "x2": {
+   "block": "unknown",
+   "text": "Known: `stop` with exit 0 and over-cap output reports an error; `launch` and `resume` over the cap lose the session id.",
+   "prov": "PR #539 body, Trade-offs"
+  }
+ },
+ "manual": true
+}

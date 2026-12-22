@@ -1,0 +1,74 @@
+{
+ "v": "A",
+ "n": "539",
+ "nonce": "cold",
+ "wall_s": 15.78,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Le rapport indique que 14 observations ont été faites concernant des modifications dans le fichier crates/agents/src/adapters/claude_code.rs, avec 22 blocs non expliqués.\",\n    \"Toutes les observations sont non adressées, ce qui suggère un manque de clarification sur les changements effectués.\",\n    \"Des limites sont présentes concernant les champs de revue non disponibles jusqu'à B.3.\"\n  ],\n  \"consequences\": [\n    \"L'observation [o-callers-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list] indique que 2 appelants sont inutilisés, [fait].\",\n    \"L'observation [o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::launch] indique que 1 test est inutilisé, [fait].\",\n    \"La limite [lim-1] indique que des champs de revue sont inaccessibles jusqu'à B.3, [fait].\"\n  ],\n  \"uncertainties\": [\n    \"Les blocs non expliqués [b:.ctdd/stories/ST-215/01_story.md#1] sont inconnus, [interprétation].\",\n    \"Les blocs non expliqués [b:.ctdd/stories/ST-215/03_design.md#1] sont inconnus, [interprétation].\",\n    \"Les blocs non expliqués [b:.ctdd/stories/ST-215/07_review.md#1] sont inconnus, [interprétation].\"\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 4282,
+ "eval_count": 368,
+ "prompt_eval_s": 7.561851,
+ "eval_s": 6.425682,
+ "load_s": 1.781624625,
+ "total_s": 15.779452375,
+ "tok_per_s": 57.27,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    4.1 GB    100% GPU     9216       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 4133182504,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T23:13:46.222165+01:00",
+    "size_vram": 4133182504,
+    "context_length": 9216,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1767.56,
+  "swap_max_mb": 1767.56,
+  "max_ollama_rss_mb": 4009,
+  "max_load1": 3.58,
+  "cargo_seen_running": false,
+  "min_free_pct": 59,
+  "samples": 7,
+  "abort": null
+ },
+ "plan": {
+  "v": "A",
+  "n": "539",
+  "bytes": 13374,
+  "est_tokens": 6329,
+  "num_predict": 2500,
+  "num_ctx": 9216,
+  "fits": true,
+  "kv_gib": 1.27
+ },
+ "load_end": 3.52294921875,
+ "free_pct_end": 59,
+ "phase": "cold",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1767.56,
+  "claude_procs": 3,
+  "free_pct": 76,
+  "load1": 3.578125
+ },
+ "truncation_in_server_log": true
+}

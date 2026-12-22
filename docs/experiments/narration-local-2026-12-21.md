@@ -1,18 +1,18 @@
 # Local narration experiment, 2026-12-21 (Qwen3 4B and 8B over the deterministic report)
 
-Question (doctrine, `docs/decisions/proportional-compute.md`): the minimum generative intelligence needed for a useful narration once the information is prepared upstream. Pilot-authorised, local only, outside the protected corpus. Scripts: `scripts/narration-experiment/local/`. Side-by-side reading page for the pilot: `narration-local-2026-12-21.html` (Haiku, 4B, 8B per PR and variant, narrations as generated).
+Question (doctrine, `docs/decisions/proportional-compute.md`): the minimum generative intelligence needed for a useful narration once the information is prepared upstream. Pilot-authorised, local only, outside the protected corpus. Scripts: `scripts/narration-experiment/local/`. Side-by-side reading page for the pilot: `narration-local-2026-12-21.html` (Haiku, 4B, 8B per PR and variant, narrations as generated); it is in French on purpose (the pilot's reading page).
 
 ## Method
 
 - **Models**: `qwen3:4b-q4_K_M` and `qwen3:8b-q4_K_M`, the only two pulled; `ollama show` confirms Q4_K_M for both (4.0B and 8B parameters, context 40 960). Ollama 0.40.24, installed by the pilot. `think: false`, temperature 0.3, seed 1, JSON-schema constrained output.
-- **Server**: started by `run.py` in the foreground of the script, `127.0.0.1:11434`, `OLLAMA_NO_CLOUD=1`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`; stopped by pid after each block; model unloaded after each trial. No service, nothing at login, no sudo, no brew, no remote call. After the last block: no ollama or llama-server process. Nothing of the pilot's applications was closed by any script.
+- **Server**: started by `run.py` in the foreground of the script, `127.0.0.1:11434`, `OLLAMA_NO_CLOUD=1`, `OLLAMA_NUM_PARALLEL=1`, `OLLAMA_MAX_LOADED_MODELS=1`; stopped by pid after each block; model unloaded after each trial. No service, nothing at login, no sudo, no brew, no remote call (this covers the model runs; `compact.py` uses `gh` read-only). After the last block: no ollama or llama-server process. Nothing of the pilot's applications was closed by any script.
 - **Gate before each model block**: memory pressure level 1 held for 600 s (polled every 60 s) and at most 10 `claude` processes (`pgrep -x claude | wc -l`), cargo/rustc idle before each trial; the generation is aborted at level 2 or worse or if swap grows by 1 GiB. Swap stays allocated on macOS: recorded, not gated.
 - **Variants**:
   - **A**: the Haiku input, rebuilt by `build_input.py` on the same heads as #559: 76 691, 45 863 and 11 941 bytes, matching the 76.7, 45.9 and 11.9 kB recorded (no hash was recorded, byte-identity is not provable). Original prompt, schema and `verify.py`.
   - **B** (`compact.py`): the report cut into units (modules created, config, public-API change per file, removed test, changed law, impact per file). The model sees `ref | kind | subject` only: no counters, states, residues, ids or evidence. 1.2 to 4.2 kB.
   - **C**: B plus human context, each block with a source id: PR title and body in full, non-merge commit headlines, the story's `Need` (and the criteria for ST-215), up to six contract rows matched by keyword, and the definition of the biggest impact symbol (10 lines). 5.1 to 12 kB, nothing truncated.
 - **Division of labour, by construction** (`render.py`): code writes the counters, coverage, residues (explained and unexplained blocks), limits, unreadable files, declared-rationale state, evidence ids and per-unit facts (adds/removes/changes, callers, tests). The model writes a summary, one sentence per unit, up to three typed interpretations (`hypothese`, `risque`, `question`) and, in C, `purpose` sentences each tied to a context id. Refs and sources are JSON-schema enums of existing ids: an invented ref cannot be generated. A model sentence with a digit (C: not in the context), a number word, a state word (explained, covered, verified...), a path not in the input or a file name belonging to another unit is dropped and counted, never edited; a unit without sentence is still rendered with its code facts.
-- **Gate versions.** The first gate let three things through, found by hand: a counter spelled as a word (4B C #549: "Cinq modules", there are eight), file names attributed to the wrong unit (4B B #505: "agents.rs" for `wake.rs`, the same attribution defect as Haiku), and it dropped valid sentences because of a full stop glued to a path. The final gate (number words, file names checked per unit, trailing punctuation) was applied to the stored outputs afterwards; all variant B and C texts below and in the page are rendered with it. The raw model outputs are kept locally; the rendering is reproducible from them.
+- **Gate versions.** The first gate let three things through, found by hand: a counter spelled as a word (4B C #549: "Cinq modules", there are eight), file names attributed to the wrong unit (4B B #505: "agents.rs" for `wake.rs`, the same attribution defect as Haiku), and it dropped valid sentences because of a full stop glued to a path. The final gate (number words, file names checked per unit, trailing punctuation) was applied to the stored outputs afterwards; all variant B and C texts below and in the page are rendered with it. The raw model outputs are committed (see Artefacts); the rendering is reproducible from them.
 - **No truncation, no silent loss.** `num_ctx` set per input (estimate at 2.2 bytes per token, plus `num_predict`, rounded up to 1024; never above 40 960). The estimate was high by 1.4 to 2.8 times (actual 3.1 to 3.8 bytes per token); the server log reports `truncated = 0` for every request. One output was cut by its own `num_predict` (4B C #505, below).
 
 ## Results under everyday load (4B, B and C)
@@ -94,6 +94,8 @@ On these three PRs, **the code-rendered page (counters, states, residues, ids, l
 
 **Decision (pilot, 2026-12-22):** keep the deterministic rendering alone until B.2; local narration stays experimental and does not delay the return to work (product direction section 2).
 
+**Architectural lesson.** Correct provenance of a sentence does not guarantee its semantic fidelity. Logical consequences, negations, conditions and business exceptions must not depend solely on a generative rephrasing. Observed case: #505 `b1`, where a correctly cited sentence inverted the consequence.
+
 ## Variant D: separated blocks with provenance (manual preparation), 2026-12-22
 
 Why: on #505 the story's `Need` describes the state *before* the change and 8B C presented it as what the PR introduces: an ambiguity in the context preparation. D tests whether separating the blocks removes it. Protocol (product direction section 7): the 3 PRs, the two installed models, **one generation per model and PR (6 in all)**, no stabilisation wait, no cold/warm series, no repeat; guards unchanged (level 2 aborts, one generation at a time, unload after). No download, no remote call, nothing changed in production. The gate before the run was level 1 held and at most 10 `claude` processes (the 10-minute hold was dropped for D, as the pilot asked).
@@ -127,7 +129,7 @@ Results (one run each; start state for all six: level 1, swap 1.7 GB of 3 GB, 3 
 
 ## Limits
 
-One run per case (seed 1, temperature 0.3), three PRs, one reader (judgement by hand, one pass). C #505 4B cut by its cap and not retried. The everyday-load series covers the 4B only. Warm and cold are close because the files are in the page cache; a truly cold disk read is not measured. The 8B A #549 warm trial was aborted at level 2. Variant A on #505 not executed. Raw logs (outputs, server logs, samples) stay local.
+One run per case (seed 1, temperature 0.3), three PRs, one reader (judgement by hand, one pass). C #505 4B cut by its cap and not retried. The everyday-load series covers the 4B only. Warm and cold are close because the files are in the page cache; a truly cold disk read is not measured. The 8B A #549 warm trial was aborted at level 2. Variant A on #505 not executed. Variant D input was hand-written in `d_manual.py`; its effort is not measured and is a limit of the experiment; automating it is B.2 work. Server logs (`serve.log`, 0.1 to 0.4 MB each) and the full per-PR reports (up to 2 MB) are not committed; everything else is (see Artefacts).
 
 ## Reproduce
 
@@ -140,3 +142,7 @@ python3 -I scripts/narration-experiment/local/evaluate.py <inputs> <out> <page.h
 D: `d_manual.py` (manual elements), `run.py ... --d`, `evaluate_d.py`.
 
 Inputs: `anvil diff report` on a scratch store, `build_input.py` (A), `compact.py` (B, C; C needs `gh pr view --json title,body,commits`, read only).
+
+## Artefacts
+
+All experiments are kept, failures included (aborts, cut outputs, the 8B failure under extreme load), under `docs/experiments/narration-local-2026-12-21/`: `inputs/` (variants A to D inputs), `out-everyday/` (4B under everyday load), `out-light/` (4B and 8B, lightened machine), `out-d/` (variant D), `out-early/` (first aborted attempt), `evaluation/` (metrics tables, judgments by hand). Each trial is one JSON file with the raw output, timings and guard readings. Not committed: server logs and the full per-PR reports (size); the reports are rebuilt by `build_input.py`.

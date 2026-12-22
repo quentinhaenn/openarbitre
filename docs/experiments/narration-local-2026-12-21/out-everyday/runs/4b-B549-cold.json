@@ -1,0 +1,74 @@
+{
+ "v": "B",
+ "n": "549",
+ "nonce": "cold",
+ "wall_s": 10.87,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Ces modifications concernent la création de modules et la modification d'API publiques.\",\n    \"Des symboles liés aux analyses et aux comparaisons ont été modifiés.\",\n    \"Les appelants et tests associés à ces symboles n'ont pas été modifiés.\"\n  ],\n  \"units\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Des modules Rust ont été créés pour l'analyse de différences.\"\n    },\n    {\n      \"ref\": \"u2\",\n      \"text\": \"Une fonction publique dans un fichier de checkout a été modifiée.\"\n    },\n    {\n      \"ref\": \"u3\",\n      \"text\": \"Une fonction publique dans un fichier de comparaison a été modifiée.\"\n    },\n    {\n      \"ref\": \"u4\",\n      \"text\": \"Une fonction publique dans un fichier principal de diff a été modifiée.\"\n    },\n    {\n      \"ref\": \"u5\",\n      \"text\": \"Une fonction publique dans un fichier de rayon a été modifiée.\"\n    },\n    {\n      \"ref\": \"u6\",\n      \"text\": \"Des symboles liés aux analyses de symboles ont été modifiés.\"\n    },\n    {\n      \"ref\": \"u7\",\n      \"text\": \"Des symboles liés à la gestion de données dans le checkout ont été modifiés.\"\n    },\n    {\n      \"ref\": \"u8\",\n      \"text\": \"Des symboles liés à l'analyse et aux comparaisons ont été modifiés.\"\n    },\n    {\n      \"ref\": \"u9\",\n      \"text\": \"Des symboles liés aux analyses et aux rayons ont été modifiés.\"\n    }\n  ],\n  \"interpretations\": [\n    {\n      \"type\": \"hypothese\",\n      \"refs\": [\"u1\", \"u2\", \"u3\", \"u4\", \"u5\", \"u6\", \"u7\", \"u8\", \"u9\"],\n      \"text\": \"Peut-on supposer que ces modifications sont liées à une amélioration de l'analyse de différences ?\"\n    },\n    {\n      \"type\": \"risque\",\n      \"refs\": [\"u6\", \"u7\", \"u8\", \"u9\"],\n      \"text\": \"À vérifier : les appelants et tests associés aux symboles modifiés sont-ils correctement mis à jour ?\"\n    },\n    {\n      \"type\": \"question\",\n      \"refs\": [\"u6\", \"u7\", \"u8\", \"u9\"],\n      \"text\": \"Peut-on s'assurer que les symboles modifiés ne perturbent pas les fonctionnalités existantes ?\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 688,
+ "eval_count": 614,
+ "prompt_eval_s": 1.236074,
+ "eval_s": 9.101388,
+ "load_s": 0.526879292,
+ "total_s": 10.86949675,
+ "tok_per_s": 67.46,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    3.3 GB    100% GPU     4096       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 3293262642,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T21:42:47.573087+01:00",
+    "size_vram": 3293262642,
+    "context_length": 4096,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 7163.56,
+  "swap_max_mb": 7163.56,
+  "max_ollama_rss_mb": 3304,
+  "max_load1": 5.14,
+  "cargo_seen_running": false,
+  "min_free_pct": 43,
+  "samples": 5,
+  "abort": null
+ },
+ "plan": {
+  "v": "B",
+  "n": "549",
+  "bytes": 2506,
+  "est_tokens": 1581,
+  "num_predict": 1500,
+  "num_ctx": 4096,
+  "fits": true,
+  "kv_gib": 0.56
+ },
+ "load_end": 5.044921875,
+ "free_pct_end": 42,
+ "phase": "cold",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 7163.56,
+  "claude_procs": 5,
+  "free_pct": 57,
+  "load1": 5.0615234375
+ },
+ "truncation_in_server_log": true
+}
