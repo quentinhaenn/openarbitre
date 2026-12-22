@@ -1,0 +1,5 @@
+# ST-230 zones: format in CONTRIBUTING.md. Interface only: styles and class names.
+Gen = [
+  "crates/web/ui/src/**",
+  ".ctdd/stories/ST-230/**",
+]

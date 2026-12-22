@@ -111,7 +111,7 @@ function Shell({ dir, run, shown, onGone }: { dir: string; run?: string; shown: 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={host} aria-label={`Shell in ${dir}`} className="min-h-0 flex-1 overflow-hidden px-3 py-1" />
-      <p role="status" className="flex min-h-5 items-center gap-2 px-3 text-xs text-attention">
+      <p role="status" className="flex min-h-5 items-center gap-2 px-3 text-sm text-attention">
         {note}
         {lost && <button onClick={() => void reopenWindow('Open the Touch ID window to use a terminal.').then((ok) => ok && (setLost(false), setNote('The window is open: close this tab and open a new shell.')))} className="cursor-pointer underline">Reopen the Touch ID window</button>}
         {note && !note.startsWith('Opening') && <button onClick={onGone} className="cursor-pointer underline">Close the tab</button>}
