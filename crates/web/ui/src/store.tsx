@@ -426,7 +426,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     busy.current = true
     try {
       if (!(await ensureWindow(why))) return null // null: no call left
-      const r = await sent(pilot(action, { input }))
+      const r = await sent(post(action, { ...input }))
       if (isUnknown(r)) {
         setSay({ ok: false, text: UNKNOWN_OUTCOME })
         void reread(r)
