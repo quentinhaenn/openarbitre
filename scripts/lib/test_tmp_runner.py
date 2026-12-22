@@ -1,4 +1,5 @@
 """Tests of scripts/test-tmp.pl (ST-228). Run: python3 -m unittest scripts/lib/test_tmp_runner.py"""
+import fcntl
 import os
 import shutil
 import signal
@@ -258,6 +259,108 @@ class Runner(unittest.TestCase):
         self.assertEqual(len(self.left()), 1, "killed at once by nextest: left for the next run")
         cargo("nextest", "run", "writes")
         self.assertEqual(self.left(), [])
+
+    def test_a_worktree_never_tests_what_another_one_built(self):
+        # ST-229: one function body apart, sources older than the first build, one shared build folder
+        (REPO / "target").mkdir(exist_ok=True)
+        base = Path(tempfile.mkdtemp(prefix="st229-worktrees-", dir=REPO / "target"))
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
+        for name, answer in (("good", 42), ("bad", 41)):
+            (base / name / "src").mkdir(parents=True)
+            (base / name / ".git").write_text("")
+            (base / name / "Cargo.toml").write_text('[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n')
+            (base / name / "src/lib.rs").write_text(f"pub fn answer() -> u32 {{ {answer} }}\n#[test] fn right() {{ assert_eq!(answer(), 42) }}\n")
+            for p in (base / name).rglob("*.*"):
+                os.utime(p, (1.7e9, 1.7e9))
+
+        def cargo(name, folder, *args):
+            env = {**self.env, "CARGO_TARGET_DIR": str(folder), "CARGO_INCREMENTAL": "0"}
+            r = subprocess.run(["cargo", *args], cwd=base / name, env=env, capture_output=True, text=True, timeout=120)
+            return r.returncode, r.stdout + r.stderr
+
+        for args in (("test", "--lib"), ("nextest", "run")):
+            with self.subTest(args=args):
+                self.assertEqual(cargo("good", base / "good/target", *args)[0], 0)
+                code, said = cargo("bad", base / "good/target", *args)
+                self.assertNotEqual(code, 0, "the other worktree's program passed")
+                self.assertIn("was built outside", said)
+                self.assertNotIn("1 passed", said)
+                code, said = cargo("bad", base / "bad/target", *args)
+                self.assertNotEqual(code, 0)
+                self.assertIn("1 failed", said, "in its own folder it tests its own code")
+                self.assertEqual(cargo("good", base / "good/target", *args)[0], 0)
+
+
+class Budget(unittest.TestCase):
+    """scripts/build-budget.pl <build folder> <budget> <least free space>, in MB (ST-229)."""
+
+    def setUp(self):
+        base = tempfile.TemporaryDirectory(prefix="build-budget-")
+        self.addCleanup(base.cleanup)
+        self.target = Path(base.name) / "target"
+        self.deps = self.target / "debug/deps"
+        self.deps.mkdir(parents=True)
+
+    def unit(self, name, n, hours, used=None, mb=1):
+        """Two files of one build of `name`, `hours` old; `used`: hours since the last use."""
+        for file in (f"{name}-{n:016x}", f"lib{name}-{n:016x}.rlib"):
+            (self.deps / file).write_bytes(b"x" * (mb << 19))
+            now = time.time()
+            os.utime(self.deps / file, (now - 3600 * (hours if used is None else used), now - 3600 * hours))
+
+    def left(self):
+        return sorted({(p.name.removeprefix("lib").split("-")[0], int(p.name.split("-")[1][:16], 16)) for p in self.deps.iterdir()})
+
+    def purge(self, budget, free=0):
+        r = subprocess.run([REPO / "scripts/build-budget.pl", self.target, str(budget), str(free)], capture_output=True, text=True, timeout=20)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stderr
+
+    def test_under_the_budget_nothing_goes(self):
+        for n in (1, 2, 3):
+            self.unit("a", n, 50 - n)
+        self.assertEqual(self.purge(3), "")
+        self.assertEqual(len(self.left()), 3)
+
+    def test_the_oldest_replaced_builds_go_until_the_budget_holds(self):
+        for n in (1, 2, 3, 4):
+            self.unit("a", n, 50 - n)
+        self.unit("serde", 9, 900)  # old, never built again: not replaced
+        self.assertIn("2 MB", self.purge(3))
+        self.assertEqual(self.left(), [("a", 3), ("a", 4), ("serde", 9)])
+
+    def test_the_last_build_and_what_was_used_lately_stay(self):
+        self.unit("a", 1, 50, used=1)
+        self.unit("a", 2, 49)
+        self.unit("a", 3, 2)
+        self.unit("a", 4, 1)
+        said = self.purge(1)
+        self.assertEqual(self.left(), [("a", 1), ("a", 3), ("a", 4)])
+        self.assertIn("cargo clean", said, "still over: said, nothing more removed")
+
+    def test_a_disk_nearly_full_counts_as_over_the_budget(self):
+        self.unit("a", 1, 50)
+        self.unit("a", 2, 49)
+        self.purge(1000, free=1 << 40)
+        self.assertEqual(self.left(), [("a", 2)])
+
+    def test_nothing_goes_while_cargo_builds_there(self):
+        self.unit("a", 1, 50)
+        self.unit("a", 2, 49)
+        with open(self.target / "debug/.cargo-lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            self.purge(1)
+        self.assertEqual(len(self.left()), 2)
+
+    def test_incremental_folders_go_first(self):
+        old = self.target / "debug/incremental/a-1x"
+        old.mkdir(parents=True)
+        (old / "f").write_bytes(b"x" * (3 << 20))
+        self.unit("a", 1, 50)
+        self.unit("a", 2, 49)
+        self.purge(2)
+        self.assertFalse(old.exists())
+        self.assertEqual(len(self.left()), 2)
 
 
 if __name__ == "__main__":

@@ -2,12 +2,22 @@
 # Runs a command with a temp folder of its own, removed when it ends. Why and limits: docs/decisions/test-temp.md
 use strict;
 use warnings;
+use Cwd qw(abs_path);
 use Fcntl qw(:flock);
+use FindBin;
 use POSIX qw(:signal_h);
 
 if ($ARGV[0] eq '--cargo') { # cargo's runner: tests only, `cargo run` keeps everything
   shift;
   if ($ARGV[0] !~ m{/deps/[^/]+$}) { exec { $ARGV[0] } @ARGV or die "$ARGV[0]: $!\n" }
+  # A test runs only from the build folder of its own worktree, kept under a size: docs/decisions/build-dirs.md
+  my ($from, $own) = map { my $d = abs_path($_) // ''; $d =~ s{/[^/]*$}{} until $d eq '' || -e "$d/.git"; $d } $ARGV[0], $ENV{CARGO_MANIFEST_DIR} // '.';
+  $from eq $own or die "$ARGV[0] was built outside $own: it may hold the code of another worktree. Unset CARGO_TARGET_DIR.\n";
+  my ($target) = $ARGV[0] =~ m{^(.*)/debug/deps/};
+  my $checked = '/.anvil-budget'; # once an hour, and never at each test
+  if (defined $target && ($ENV{NEXTEST_TEST_PHASE} // '') ne 'run' && (!-e "$target$checked" || -M _ > 1 / 24)) {
+    if (open my $h, '>', "$target$checked") { print $h "\n"; close $h; system "$FindBin::Bin/build-budget.pl", $target, 10_000, 15_000 }
+  }
 }
 # macOS removes DYLD_* when it starts a system program such as perl; nextest keeps a copy
 for (keys %ENV) { $ENV{$1} = $ENV{$_} if /^NEXTEST_(DYLD_\w+)$/ && !defined $ENV{$1} }
