@@ -75,3 +75,15 @@ export function unexplainedWords(n: number, a: Accounting | null): string {
   if (uncited > 0) return `${uncited} ${uncited === 1 ? 'line is' : 'lines are'} not cited; the report does not name their blocks`
   return mechanical > 0 ? `No unexplained line: ${cited} cited, ${mechanical} classified mechanical` : 'Every changed line is cited by a decision'
 }
+
+const SENT: Record<string, string> = {
+  fragment: 'changed lines (those of cycle documents included, if there are any)', context_excerpt: 'lines around the changes',
+  declared_rationale: 'commit messages and code comments', cycle_doc: 'other text of cycle documents', memory_note: 'memory notes',
+}
+/** What a model run would send, or did (contract ST-207 section 15, L-2 and L-3). */
+export function runWords(i?: { run?: string; trigger?: string; sent?: string[]; cost?: { microusd: number } | 'unknown' }): string {
+  if (!i) return 'No model was run for this report. A run starts only when you ask for it. It sends the changed lines not explained yet, those of cycle documents included, the lines around them, commit messages and code comments. Other text of cycle documents is extra context, sent only if you allowed it for this repository. Files are left out by name: their content is not searched for secrets. Deleting the request later keeps the quotes already stored in reports.'
+  const sent = i.sent ? `Sent: ${i.sent.map((k) => (Object.hasOwn(SENT, k) ? SENT[k] : k)).join(', ')}.${i.sent.includes('cycle_doc') ? '' : ' No extra context from cycle documents.'}` : 'What was sent is not recorded.'
+  const cost = typeof i.cost === 'object' ? `${i.cost.microusd / 1e6} USD` : 'unknown'
+  return `A model was run at your request. ${sent} Cost: ${cost}. Deleting the request keeps the quotes already stored in reports.`
+}

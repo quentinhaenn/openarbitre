@@ -33,7 +33,10 @@ pub(crate) fn git_prog(program: impl AsRef<std::ffi::OsStr>, cwd: &Path, args: &
             c.env_remove(k);
         }
     }
-    c.env("GIT_CONFIG_NOSYSTEM", "1")
+    // no download, no prompt (ST-225 R-4, .ctdd/stories/ST-225/engine/02_plan.md)
+    c.env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_ATTR_NOSYSTEM", "1")
         .env(
             "GIT_CONFIG_GLOBAL",
@@ -173,26 +176,34 @@ pub fn merge_base_at(root: &Path, rev: &str, head: &str) -> Result<String, Actio
     Ok(String::from_utf8_lossy(&sha).trim().to_string())
 }
 
+/// Why a revision gave no invariants text.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NoInvariants {
+    /// Git could not read it: what it declares is unknown.
+    Unreadable(String),
+    /// Read, and not a file the check accepts.
+    Refused(Issue),
+}
+
 /// The invariants file as a blob of `sha`, no checkout (RG-ST24-3); `Ok(None)` when absent.
-pub fn read_invariants_at(root: &Path, sha: &str) -> Result<Option<String>, Issue> {
-    let tree = run(root, &["ls-tree", "-z", sha, "--", PATH])
-        .map_err(|_| cannot_read("cannot read the base revision"))?;
+pub fn read_invariants_at(root: &Path, sha: &str) -> Result<Option<String>, NoInvariants> {
+    let tree = run(root, &["ls-tree", "-z", sha, "--", PATH]).map_err(NoInvariants::Unreadable)?;
     let Some(entry) = tree.split(|b| *b == 0).find(|e| !e.is_empty()) else {
         return Ok(None);
     };
     if !entry.starts_with(b"100644 blob ") && !entry.starts_with(b"100755 blob ") {
         let link = entry.starts_with(b"120000 ");
-        return Err(cannot_read(if link {
+        return Err(NoInvariants::Refused(cannot_read(if link {
             "symbolic link"
         } else {
             "not a regular file"
-        }));
+        })));
     }
     let blob = run(root, &["cat-file", "blob", &format!("{sha}:{PATH}")])
-        .map_err(|_| cannot_read("cannot read the base revision"))?;
+        .map_err(NoInvariants::Unreadable)?;
     String::from_utf8(blob)
         .map(Some)
-        .map_err(|_| cannot_read("not valid UTF-8"))
+        .map_err(|_| NoInvariants::Refused(cannot_read("not valid UTF-8")))
 }
 
 /// Tracked paths that differ between `sha` and the working tree, sorted (RG-ST24-7).
@@ -222,4 +233,17 @@ fn diff_names(root: &Path, revs: &[&str]) -> Result<Vec<String>, ActionError> {
 pub fn snapshot(root: &Path, paths: Vec<String>) -> Snapshot<'_> {
     let root = root.to_path_buf();
     Snapshot::new(paths, move |rel| read_file(&root, rel))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_git_command_forbids_downloads_and_prompts() {
+        let c = git_prog("git", Path::new("."), &[]);
+        let env = |k: &str| c.get_envs().find(|(n, _)| *n == k).and_then(|(_, v)| v);
+        assert_eq!(env("GIT_NO_LAZY_FETCH"), Some("1".as_ref()));
+        assert_eq!(env("GIT_TERMINAL_PROMPT"), Some("0".as_ref()));
+    }
 }

@@ -1,20 +1,21 @@
 //! `diff.excerpt` (ST-206 PR 1, RG-ST206-10, 11): lines of a file at a commit with context.
 //! The declared-repository check is shared (`repo::declared`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anvil_core::{
     ActionDescriptor, ActionError, Change, ModuleStore, Output, Schema, Store, StoreError, Value,
     decode,
 };
 use anvil_diff::account::{self, PrContext};
+use anvil_diff::carry::Carry;
 use anvil_diff::comparison::{self, Outcome, Versions, key};
 use anvil_diff::model::{Comparison, Status};
 use anvil_diff::reads::{self, Content, ReadError};
-use anvil_diff::{analyzers, checkout, report_zones};
+use anvil_diff::{analyzers, checkout, compose, declared, report_zones, zones::Zones};
 use anvil_sources::forge::pr_locator;
 
-use super::{COMPARISON, clone_of, head_ok, present, refusal};
+use super::{COMPARISON, clone_of, diff_current, head_ok, present, refusal};
 use crate::modules::foundation::{action, list, object, prop, string, text};
 use crate::modules::repo::{int, refused};
 use crate::store::{map_apply, map_store};
@@ -242,12 +243,45 @@ pub(super) fn comparison_unreadable(id: &str, body: Option<&str>) -> bool {
     c.key != id || key(&versions, &c.base.requested_oid, &c.head) != id
 }
 
+/// What a report of one comparison is composed from.
+pub(super) struct Analysis {
+    pub root: PathBuf,
+    pub comparison: Comparison,
+    pub pr: PrContext,
+    zones: Zones,
+    sources: declared::Sources,
+}
+
+impl Analysis {
+    pub(super) fn new(root: PathBuf, comparison: Comparison, pr: PrContext) -> Self {
+        let zones = report_zones(&root, &comparison.base.resolved, &comparison.head);
+        let sources = declared::collect(&root, &comparison);
+        Self {
+            root,
+            comparison,
+            pr,
+            zones,
+            sources,
+        }
+    }
+
+    pub(super) fn inputs(&self) -> compose::Inputs<'_> {
+        compose::Inputs {
+            root: &self.root,
+            comparison: &self.comparison,
+            zones: &self.zones,
+            sources: &self.sources,
+            repo: &self.pr.repo,
+        }
+    }
+}
+
 pub(super) fn report_descriptor() -> ActionDescriptor {
     ActionDescriptor {
         mutating: true,
         ..action(
             "diff.report",
-            "Builds the deterministic report of a pull request head against its base from the local clone, storing the comparison; never fetches.",
+            "Builds the deterministic report of a pull request head against its base from the local clone, storing the comparison and, for the current head of the pull request, the report; never fetches.",
             vec![
                 prop("pr", "Pull request <owner>/<repo>#<n>.", true, string(None)),
                 prop("head", "Head commit, 40 lowercase hex.", true, string(None)),
@@ -266,6 +300,12 @@ pub(super) fn report_descriptor() -> ActionDescriptor {
             ],
             vec![
                 prop("report", "The report.", true, Schema::Any),
+                prop(
+                    "id",
+                    "Id of the stored report, when it is the current one of the pull request.",
+                    false,
+                    string(None),
+                ),
                 prop(
                     "comparison",
                     "The comparison; absent when unavailable.",
@@ -301,6 +341,9 @@ pub(super) async fn report<S: Store>(
             "base is 40 lowercase hex and comes with base_ref, a ref name of at most 200 bytes",
         ));
     }
+    // `current` as it was before the analysis (S6).
+    let pr_key = format!("{owner}/{repo_name}#{n}").to_ascii_lowercase();
+    let seen = diff_current::current(view, &pr_key).await?;
     let root = clone_of(view, owner, repo_name).await?;
     comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
     if !checkout::has_commit(&root, head) {
@@ -326,31 +369,43 @@ pub(super) async fn report<S: Store>(
     let all = analyzers::all();
     let refs: Vec<&dyn comparison::Analyzer> = all.iter().map(|a| a.as_ref()).collect();
     let versions = Versions::of(&refs);
-    let pr = PrContext {
+    let mut pr = PrContext {
         repo: format!("{owner}/{repo_name}"),
         pr: u32::try_from(n).map_err(|_| input_invalid("pr number is over 4294967295"))?,
         requested_ref,
     };
     let built = match stored_comparison(view, &key(&versions, &oid, head)).await? {
         Some(c) => Outcome::Built(c),
-        // ponytail: uncached indexer; use the blob cache like summarize_cached if slow.
-        None => comparison::build_with(&root, &oid, head, &refs, &anvil_codegraph::extract_rust)
-            .map_err(|e| refusal(e.id(), format!("{e:?}")))?,
+        None => super::with_cached_index(&crate::modules::code::cache_db(), |index| {
+            comparison::build_with(&root, &oid, head, &refs, &index)
+        })
+        .0
+        .map_err(|e| refusal(e.id(), format!("{e:?}")))?,
     };
+    let data = diff_current::current_able(input, head, base.zip(base_ref), &pr.requested_ref);
+    if data.is_some() {
+        pr.repo.make_ascii_lowercase();
+    }
     match built {
         Outcome::Unavailable { reason } => {
             let r = account::unavailable(&pr, &versions, (&oid, head), reason);
-            Ok(object([("report", r.to_value())]))
+            match data {
+                Some(data) => diff_current::unavailable(view, &data, r, seen.as_ref()).await,
+                None => Ok(object([("report", r.to_value())])),
+            }
         }
         Outcome::Built(c) => {
             if c.analyzers.iter().all(|a| a.status == Status::Ok) {
                 store_comparison(view, &c).await?;
             }
-            let zones = report_zones(&root, &c.base.resolved, &c.head);
-            let r = account::report(&c, &pr, &zones);
+            let a = Analysis::new(root, c, pr);
+            if let Some(data) = data {
+                return diff_current::built(view, &data, &a, seen.as_ref()).await;
+            }
+            let r = compose::report(&a.inputs(), &a.pr, Carry::default(), None);
             Ok(object([
                 ("report", r.to_value()),
-                ("comparison", c.to_value()),
+                ("comparison", a.comparison.to_value()),
             ]))
         }
     }

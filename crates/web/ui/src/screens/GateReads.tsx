@@ -1,7 +1,7 @@
 // What the merge gate reads, on the review page: the decision summary and its verdicts (.ctdd/stories/ST-220/04_plan.md, T-5a).
 import { useEffect, useRef, useState } from 'react'
 import { read } from '../api.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { gateOf, openedWords, recordedWords, short, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
 import { COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import { diffReviewInput, reasonError, staleBanner, type RDecision, type ReviewState } from '../review.ts'
@@ -61,7 +61,7 @@ export function VerdictWell({ item, locator, head, listed, open, total, unread, 
       if (!r) return
       if (!r.ok) return setRefusal({ id: r.id, text: outcomeLine(r).text })
       setRefusing(false)
-      setReason('')
+      setReason(clearIf(reason))
       st.setSay({ ok: true, text: `${{ accepted: 'Acceptance recorded', rejected: 'Refusal recorded', to_review: 'Verdict taken back' }[state]} on ${name}, head ${short(head)}.` })
       again()
     } finally {

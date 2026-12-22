@@ -150,3 +150,56 @@ Tests first, each seen red (table in `wrong_cases.md`). F-1: `ai_live.rs` steps 
 - **SKIPPED is not passed**: `step N: PASSED | SKIPPED (reason) | STOPPED (why)` plus a summary; a failed step 0 inside step 1 or 2 fails the test.
 - **ST-212**: the observer of steps 1, 3 and 4 is built in `live_observer()`; `start_live.patch` swaps it to `Observer::start_live()` once ST-212 merges (`git apply`).
 - Opus review of `interpret_ai.rs` and ponytail pass: see the PR body.
+
+---
+
+# Phase 8 review — ST-207 PR 2a (wave 2 engine, 2026-12-22)
+
+Independent reviewer (Opus), read only, two passes, skills `reviewer` and `ponytail-review`. It read and reasoned; it ran no test. Pass 1 on `d9f464f9`: approve after fixes, 4 blocking, 6 major, 7 minor. Pass 2 on `59eb687d`: approve after fixes, 1 blocking, 4 major, 7 minor; it asked for a red test per item and no third pass. The corrections of pass 2 were therefore not read again by the reviewer.
+
+| Finding | Outcome |
+|---|---|
+| F1 edited comment published without its "never" | whole comment quoted (A5) |
+| F2 facts of the analyzer replaced by "Changed: ..." | read again at each head (C7) |
+| F3 decision kept although its quoted source changed | C8 |
+| F4, N5 role inherited under "Non-goals", "Before and after", "State before" | A2 |
+| F5 addresses published | A4; a trailer folded on two lines stays a known limit |
+| F6, F17 one git read per block, quadratic lookups | one read per file, lookups by line; not measured |
+| F7 a sentence taken without its exception | whole passage only (B3, row W-2) |
+| F8, N4 ids swapped, or given to a decision on other lines | same lines first, then same block with a common line (C3) |
+| F9 "3 times" read as speed | B9 |
+| F10 review state lost | kept with the id |
+| F11, F12, F13, F14, F16 | fixed |
+| F15 the title has no `source` | PR 2b, with the action that sends it |
+| N1 a stripped decision passed for a kept one at the next read | stays to reinterpret until a run explains it (C3) |
+| N2 a fact made a decision on its block ambiguous | facts are not rivals |
+| N3 a quote moved under another role stayed `declared` | C8 |
+| Two facts with one name, told apart by order | known limit; B.3 marks a changed content `stale` |
+
+Each fixed behaviour has a test that failed before its fix, except F6 and F17 (speed) and the range check of a truncated commit in C8.
+Deletions proposed by ponytail-review: applied (test helpers shared, one constructor for a line range, one for a limit, `floor_high`).
+
+## PR 2b (2026-12-22, T-13, T-16, W2-E)
+
+Independent Opus reviewer on `8b83bd2f..554512b0`, by reading only: **approve after fixes**, 0 blocking, 7 major, 9 minor. No path to the model without an act of the pilot. The fixes below were not read again by the reviewer; each has a test that failed first unless said otherwise.
+
+| Id | Finding | Outcome |
+|---|---|---|
+| R-1 | a slow report of an old head replaced a newer one | fixed (S6) |
+| R-2 | a reset undone lost paid decisions (withdrawn, or kept without their text) | fixed (S5) |
+| R-3 | a transient analyzer failure stayed in the current report | fixed (S5) |
+| R-4 | one unreadable record blocked `diff.report` | fixed (S8); no repair action: known limit |
+| R-5 | `origin/main` and `main` gave two analyses, so a second payment without notice | fixed (S3) |
+| R-6 | production wiring and critical rules without a failing test | tests added, one through the real dispatch with a counted fake binary |
+| R-7 | a purge does not erase the quoted sources | text corrected: P2, L-3, X-1, X-5 |
+| R-8, R-9, R-13 | cost lost when storing fails; retargeted pull request; display | fixed; the screen itself was type-checked, not rendered |
+| R-10, R-16 | orphan request file; lock error named as a running run | fixed, no test |
+| R-11 | cost grows with every pull request | `ponytail:` note |
+| R-12 | read-only data directory | left: the store itself needs to write there |
+| R-14, R-15 | wording, state | fixed |
+
+Over-engineering: `unsent`, double comparison load and `int` done. Not done: sharing `private_write` and `lock` with `agents_session.rs`, because modules do not depend on each other.
+
+Known and left: the `base_key` of an `unavailable` report keeps `origin/` (at worst one duplicate record); when several earlier reports of one analysis hold the same decision with different texts, the first by record key is given back.
+
+Lot 2 (pilot, 2026-12-22): conditions L-2 and L-3 applied to the action texts, the Review page (`runWords`) and the contract. Text only; tested, not read again by an independent reviewer.

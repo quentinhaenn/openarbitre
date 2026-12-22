@@ -22,7 +22,7 @@
    "status": "done",
    "file": ".ctdd/stories/ST-207/04_plan.md",
    "zones": ".ctdd/stories/ST-207/zones.toml",
-   "note": "v2 after the DA review: wave 1 detailed T-1..T-10 in PR 1a (pr 1) and PR 1b (pr 2); call.rs change moved to T-13; wave 2 T-11..T-17 listed (pr 3, 4, 5)"
+   "note": "v2 after the DA review: wave 1 detailed T-1..T-10 in PR 1a (pr 1) and PR 1b (pr 2); call.rs change moved to T-13; wave 2 T-11..T-17 listed (pr 3, 4, 5); wave 2 detailed in 02b_wave2.md (2026-12-22)"
   },
   "5_da": {
    "status": "done",
@@ -115,34 +115,46 @@
    "pr": 2
   },
   "T-11": {
-   "status": "todo",
-   "note": "wave 2: grouping from recorded answers (AC-10), plain-text rendering (RG-47), after ST-206 PR 3b",
-   "pr": 3
+   "status": "done",
+   "note": "PR 2a; rows W-1 to W-7 signed 2026-12-22",
+   "pr": 3,
+   "started": "2026-12-22T02:37:17+01:00",
+   "at": "2026-12-22T11:47:54+01:00"
   },
   "T-12": {
-   "status": "todo",
-   "note": "wave 2: bases, support, RB-E6, RB-D5 (AC-11)",
-   "pr": 3
+   "status": "done",
+   "note": "PR 2a; rows W-1 to W-7 signed 2026-12-22",
+   "pr": 3,
+   "started": "2026-12-22T01:17:51+00:00",
+   "at": "2026-12-22T11:47:54+01:00"
   },
   "T-13": {
-   "status": "todo",
-   "note": "wave 2: diff.interpret, authorization, settings, pilot-only, plus the call.rs ai_for_in / AI_ACTIONS / sandbox entry moved from wave 1 (AC-8)",
-   "pr": 3
+   "status": "done",
+   "note": "action, policy, purge; reviewed; rows X-1 to X-8 signed 2026-12-22, L-2 and L-3 wording applied",
+   "pr": 4,
+   "at": "2026-12-22T11:47:54+01:00",
+   "started": "2026-12-22T03:19:50+01:00"
   },
   "T-14": {
-   "status": "todo",
-   "note": "wave 2: carry-over (AC-12)",
-   "pr": 4
+   "status": "done",
+   "note": "PR 2a; rows W-1 to W-7 signed 2026-12-22",
+   "pr": 3,
+   "started": "2026-12-22T02:37:17+01:00",
+   "at": "2026-12-22T11:47:54+01:00"
   },
   "T-15": {
-   "status": "todo",
-   "note": "wave 2: evidence revision, context_revision (AC-13)",
-   "pr": 4
+   "status": "done",
+   "note": "PR 2a; rows W-1 to W-7 signed 2026-12-22",
+   "pr": 3,
+   "started": "2026-12-22T02:37:17+01:00",
+   "at": "2026-12-22T11:47:54+01:00"
   },
   "T-16": {
-   "status": "todo",
-   "note": "wave 2: report store, run record store, purge",
-   "pr": 4
+   "status": "done",
+   "note": "stored and current report; reviewed, fixes in",
+   "pr": 4,
+   "at": "2026-12-22T04:20:20+01:00",
+   "started": "2026-12-22T03:19:50+01:00"
   },
   "T-17": {
    "status": "todo",

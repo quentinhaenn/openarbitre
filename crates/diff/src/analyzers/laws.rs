@@ -1,7 +1,6 @@
 //! `laws` analyzer (ST-206 RG-ST206-35): changed `.law` files; nothing is executed.
 
 use super::{by_path, dedupe_ids, evidence, fragment_ids, observation};
-use crate::checkout::entry_at;
 use crate::comparison::{Analyzer, Context, Output};
 use crate::model::{Range, Side};
 
@@ -35,7 +34,7 @@ impl Analyzer for Laws {
                         .map_or(1, |t| t.lines().count().max(1) as u32),
                 },
             };
-            let at_head = entry_at(ctx.root, ctx.head, path).is_ok();
+            let at_head = ctx.blobs.regular(ctx.head, path);
             let ev = at_head.then(|| {
                 evidence(
                     ("changed", "supports"),
