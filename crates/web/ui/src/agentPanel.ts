@@ -3,6 +3,7 @@ import type { Obj, Result } from './api.ts'
 import type { ROLES } from './agentSettings.ts'
 import type { Session } from './model.ts'
 import { MY_AGENT, type Orchestrator, type ThreadRow } from './orchestrator.ts'
+import { NOTHING_SENT } from './progress.ts'
 import type { Selection } from './selection.ts'
 
 export const MAX_TEXT = 1000
@@ -52,7 +53,7 @@ export const mergeThread = (...lists: ThreadRow[][]): ThreadRow[] => {
 
 export type Launch = { state: 'idle' | 'launched' | 'blocked' | 'failed'; text: string }
 export const launchState = (r: Result | null): Launch =>
-  r === null ? { state: 'idle', text: 'Nothing was sent: the Touch ID window is closed.' }
+  r === null ? { state: 'idle', text: NOTHING_SENT }
     : r.ok ? { state: 'launched', text: 'Launched.' }
     : { state: r.id === 'story_blocked' ? 'blocked' : 'failed', text: r.message }
 

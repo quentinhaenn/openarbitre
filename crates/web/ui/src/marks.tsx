@@ -22,9 +22,9 @@ export function Statement({ basis, children, by, onSource }: { basis: unknown; c
   const m = registerOf(basis)
   return (
     <div data-register={m.register} className="flex flex-col gap-1">
-      <span className="inline-flex items-center gap-1.5 text-[13px] text-soft"><Rune id={m.rune} />{m.word}</span>
+      <span className="inline-flex items-center gap-1.5 text-sm text-soft"><Rune id={m.rune} />{m.word}</span>
       <p className="text-ink">{children}</p>
-      <p className="flex items-center gap-2 text-[13px] text-soft">
+      <p className="flex items-center gap-2 text-sm text-soft">
         {by && <span>{by}</span>}
         {onSource ? <button type="button" className="underline" onClick={onSource}>Show in source</button> : <span>no source</span>}
       </p>
@@ -36,7 +36,7 @@ export function Statement({ basis, children, by, onSource }: { basis: unknown; c
 export function Hallmark({ kind, result }: { kind: string; result: unknown }): ReactNode {
   const h = hallmarkOf(kind, result)
   return (
-    <span data-hallmark={h.shape} className="inline-flex items-center gap-1.5 text-[13px] text-ink">
+    <span data-hallmark={h.shape} className="inline-flex items-center gap-1.5 text-sm text-ink">
       {h.kind && <span>{h.kind} </span>}
       <Rune id={h.shape} />
       <span>{h.kind ? `· ${h.word}` : h.word}</span>

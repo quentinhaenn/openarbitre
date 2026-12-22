@@ -58,7 +58,7 @@ const answer = (action, input) => {
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: 'personal', viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
-    case 'diff.report': return { report, comparison }
+    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : { report, comparison }
     case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
     case 'diff.excerpt': {
       if (S.noText) return refuse('object_not_local', 'the blob is not local')
@@ -235,7 +235,7 @@ try {
   // a lost answer is unknown, and is not sent again
   await open({ mergeAnswer: 'lost' })
   await click('Merge')
-  await wait(() => /may have been received/.test(document.body.innerText), 'a lost answer is said as unknown')
+  await wait(() => /this may have been done, or may still be finishing/.test(document.body.innerText), 'a lost answer is said as unknown')
   await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'the list is read again: it did merge')
   await new Promise((r) => setTimeout(r, 400))
   assert.equal(S.merges.length, 1, 'and never retried')
@@ -297,6 +297,18 @@ try {
   S.down = false
   await click('Read the decision summary again')
   await wait(() => !!document.querySelector('article .verdict .vcons'), 'the summary is read again')
+
+  // a report whose answer is lost: unknown, asked again only by the pilot (ST-214)
+  S = { ...fresh(), lostReport: true }
+  await p.goto(SEL)
+  await wait(() => /whether the report was built is unknown/.test(document.querySelector('.hero')?.textContent), 'the outcome is said as unknown')
+  assert.doesNotMatch(await text('.hero'), /server does not answer/)
+  await new Promise((r) => setTimeout(r, 1500))
+  assert.equal(S.reports, 1, 'the page does not ask again by itself')
+  S.lostReport = false
+  await click('Read again')
+  await wait(() => !!document.querySelector('article .verdict .vcons'), 'the report is read again')
+  assert.equal(S.reports, 2)
 
   await open({ noText: true })
   await p.evaluate(() => document.querySelector('article .evb').click())

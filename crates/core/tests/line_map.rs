@@ -763,3 +763,106 @@ fn fixture_rename_with_edit_old_and_new_paths_both_unmapped() {
         assert_eq!(m.carry(p, a), Ok(Unmapped), "{p}");
     }
 }
+
+// ---- ST-208 T-12: the anchors of a diff (RG-208-33) ----
+
+#[test]
+fn anchors_lists_each_hunk_on_its_base_path() {
+    let diff = "\
+diff --git a/x.rs b/x.rs
+--- a/x.rs
++++ b/x.rs
+@@ -0,0 +1,2 @@
++a
++b
+@@ -5,0 +8,3 @@ fn f() {
++c
++d
++e
+@@ -794 +800 @@
+-x
++y
+@@ -800,5 +805,0 @@
+-1
+-2
+-3
+-4
+-5
+diff --git a/f.rs b/g.rs
+similarity index 90%
+rename from f.rs
+rename to g.rs
+--- a/f.rs
++++ b/g.rs
+@@ -5 +5 @@
+-x
++y
+diff --git \"a/q\\\"t.rs\" \"b/q\\\"t.rs\"
+--- \"a/q\\\"t.rs\"
++++ \"b/q\\\"t.rs\"
+@@ -1 +1 @@
+-x
++y
+diff --git a/dead.rs b/dead.rs
+deleted file mode 100644
+--- a/dead.rs
++++ /dev/null
+@@ -1,2 +0,0 @@
+-x
+-y
+";
+    let map = LineMap::parse(diff).unwrap();
+    let got: Vec<_> = map.anchors().collect();
+    let range = |start, end| Anchor::Range { start, end };
+    assert_eq!(
+        got,
+        [
+            ("x.rs", Anchor::After { line: 0 }),
+            ("x.rs", Anchor::After { line: 5 }),
+            ("x.rs", range(794, 794)),
+            ("x.rs", range(800, 804)),
+            ("f.rs", range(5, 5)),
+            ("q\"t.rs", range(1, 1)),
+            ("dead.rs", range(1, 2)),
+        ]
+    );
+}
+
+#[test]
+fn anchors_skips_created_binary_and_mode_only_sections() {
+    let diff = "\
+diff --git a/new.rs b/new.rs
+new file mode 100644
+--- /dev/null
++++ b/new.rs
+@@ -0,0 +1 @@
++a
+diff --git a/i.png b/i.png
+index 1111111111111111111111111111111111111111..2222222222222222222222222222222222222222 100644
+Binary files a/i.png and b/i.png differ
+diff --git a/run.sh b/run.sh
+old mode 100644
+new mode 100755
+diff --git a/k.rs b/k.rs
+--- a/k.rs
++++ b/k.rs
+@@ -3 +3 @@
+-a
++b
+";
+    let map = LineMap::parse(diff).unwrap();
+    let got: Vec<_> = map.anchors().collect();
+    assert_eq!(got, [("k.rs", Anchor::Range { start: 3, end: 3 })]);
+}
+
+/// An end over `u32::MAX` is never rounded to a real line: `carry` refuses it.
+#[test]
+fn anchors_marks_a_range_that_does_not_fit() {
+    let max = u32::MAX;
+    let at = |hunk: &str| parsed(&file(hunk)).anchors().next().unwrap().1;
+    assert_eq!(at("@@ -4294967295 +1 @@\n"), R(max, max));
+    assert_eq!(at("@@ -4294967294,2 +1 @@\n"), R(max - 1, max));
+    let over = at("@@ -4294967295,2 +1 @@\n");
+    assert_eq!(over, R(max, 0));
+    assert_eq!(carry("", "f", over), Err(LineMapError::BadAnchor));
+}

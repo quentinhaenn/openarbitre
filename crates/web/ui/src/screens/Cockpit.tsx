@@ -1,7 +1,7 @@
 // Cockpit: the Needs you queue on the left, PR counts, today's capacity and the next slots on the right (ST-168).
 import { Minus, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { list, post, read, Unreachable, type Obj, type Result } from '../api.ts'
+import { list, post, sent, read, Unreachable, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { capacityText } from '../agenda.ts'
 import { capacitySetInput, needsQueue, nextSlots, oneAsk, slotsEmpty, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
@@ -37,12 +37,7 @@ function Capacity({ env, date }: { env: string; date: string }) {
   const cap = r?.ok ? toCapacity(r.data) : null
   const step = async (dir: -1 | 1) => {
     if (!cap) return
-    try {
-      const x: Result = await post('plan.capacity.set', { ...capacitySetInput(date, cap.minutes, dir), environment: env })
-      s.setSay(outcomeLine(x))
-    } catch {
-      s.setSay({ ok: false, text: 'The server cannot be reached.' })
-    }
+    s.setSay(outcomeLine(await sent(post('plan.capacity.set', { ...capacitySetInput(date, cap.minutes, dir), environment: env }))))
     s.reload()
   }
   return (
@@ -142,11 +137,11 @@ export function Cockpit() {
         <Card className="overflow-hidden self-start">
           <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${every.length}`} sub={naturesLine(every)} />
           <div data-rows className="divide-y divide-line border-t border-line">
-            {work.rows && !work.viewRead && <p className="px-4 py-2 text-[13px]">{NOT_READ}</p>}
-            {s.loaded && !work.rows && <p className="px-4 py-2 text-[13px]">Not read: the agents' sessions. Work that stopped on you may be missing here.</p>}
+            {work.rows && !work.viewRead && <p className="px-4 py-2 text-sm">{NOT_READ}</p>}
+            {s.loaded && !work.rows && <p className="px-4 py-2 text-sm">Not read: the agents' sessions. Work that stopped on you may be missing here.</p>}
             {!s.loaded && <Loading />}
-            {work.fixture && <p className="px-4 py-2 text-[13px] text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
-            {work.stale && <p role="status" className="px-4 py-2 text-[13px] text-attention">{work.stale}</p>}
+            {work.fixture && <p className="px-4 py-2 text-sm text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
+            {work.stale && <p role="status" className="px-4 py-2 text-sm text-attention">{work.stale}</p>}
             {loose.filter(asking).map(looseRow)}
             {needs.map(itemRow)}
             {loose.filter((x) => !asking(x)).map(looseRow)}
@@ -157,14 +152,14 @@ export function Cockpit() {
         <div className="space-y-4">
           <Card className="px-4 py-3.5">
             <CardLabel>Pull requests</CardLabel>
-            <p className="mt-1 text-[28px] leading-none font-medium tracking-tight tabular-nums"><a className="hover:underline" href={href({ page: 'review' })}>{kpi.reviewOpen}</a></p>
+            <p className="mt-1 text-2xl leading-none font-medium tracking-tight tabular-nums"><a className="hover:underline" href={href({ page: 'review' })}>{kpi.reviewOpen}</a></p>
             <p className="mt-2 text-xs text-soft">open non-draft, mine included · {kpi.reviewDrafts} drafts</p>
             <p className="mt-1 text-xs text-soft"><span className={cx('font-medium tabular-nums', kpi.reviewWaiting > 0 && 'text-ink')}>{kpi.reviewWaiting}</span> waiting for your review</p>
           </Card>
           {agentsReal && (
             <Card className="px-4 py-3.5">
               <CardLabel>Agents</CardLabel>
-              <p className="mt-1 text-[13px]"><a className="hover:underline" href={href({ page: 'agents' })}><span className="font-medium tabular-nums">{running ?? '–'}</span> working</a></p>
+              <p className="mt-1 text-sm"><a className="hover:underline" href={href({ page: 'agents' })}><span className="font-medium tabular-nums">{running ?? '–'}</span> working</a></p>
             </Card>
           )}
           <Card className="space-y-1 px-4 py-3.5">
@@ -174,7 +169,7 @@ export function Cockpit() {
           <Card className="px-4 py-3.5">
             <CardLabel>Next 3 slots</CardLabel>
             {slots.length === 0 ? <p className="mt-1 text-xs text-soft">{slotsEmpty(t ? t.agenda : null)}</p> : (
-              <ul className="mt-1 space-y-1 text-[13px]">
+              <ul className="mt-1 space-y-1 text-sm">
                 {slots.map((x) => <li key={`${x.from}-${x.title}`} className="flex gap-2"><span className="w-24 tabular-nums text-soft">{clock(x.from)}–{clock(x.to)}</span><span className="truncate">{x.title || 'Event'}</span></li>)}
               </ul>
             )}

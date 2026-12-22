@@ -63,12 +63,12 @@ export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: 
   const ask = confirmText(holding, phase)
   return (
     <section ref={box} tabIndex={-1} aria-label={`Merge ${locatorText(pr.locator)}`} className="mergebox border-t border-line pt-3 outline-none">
-      {blocked.length > 0 && <ul className="mb-2 text-[13px] text-error">{blocked.map((l) => <li key={l}>{l}</li>)}</ul>}
-      {blocked.length === 0 && off && <p className="mb-2 text-[13px] text-attention">{off}</p>}
+      {blocked.length > 0 && <ul className="mb-2 text-sm text-error">{blocked.map((l) => <li key={l}>{l}</li>)}</ul>}
+      {blocked.length === 0 && off && <p className="mb-2 text-sm text-attention">{off}</p>}
       {refusal && (
-        <div role="alert" className="mb-2 rounded-lg bg-error/10 px-3 py-2.5 text-[13px] text-error ring-1 ring-error/40">
+        <div role="alert" className="mb-2 rounded-lg bg-error/10 px-3 py-2.5 text-sm text-error ring-1 ring-error/40">
           <p>{refusal}</p>
-          <input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} aria-label="Reason to merge anyway" className="mt-2 h-8 w-full rounded-md border border-error/40 bg-surface px-2 text-[13px]" />
+          <input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} aria-label="Reason to merge anyway" className="mt-2 h-8 w-full rounded-md border border-error/40 bg-surface px-2 text-sm" />
           <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={stop || !why.trim()} onClick={() => void merge(why)}>Merge anyway</Button><Button size="sm" onClick={() => (setRefusal(''), setWhy(''))}>Cancel</Button></div>
         </div>
       )}
@@ -79,19 +79,19 @@ export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: 
         </div>
       ) : (
         <>
-          <details className="mb-2 text-[13px]">
+          <details className="mb-2 text-sm">
             <summary className="cursor-pointer text-soft">Merge commit message</summary>
-            <label className="mt-2 block">Title<input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 h-8 w-full rounded-md border border-line-strong px-2 text-[13px]" /></label>
-            <label className="mt-2 block">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} className="mt-1 w-full rounded-md border border-line-strong px-2 py-1 text-[13px]" /></label>
+            <label className="mt-2 block">Title<input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 h-8 w-full rounded-md border border-line-strong px-2 text-sm" /></label>
+            <label className="mt-2 block">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} className="mt-1 w-full rounded-md border border-line-strong px-2 py-1 text-sm" /></label>
           </details>
           {asking && ask && (
-            <div role="alert" className="mb-2 rounded-lg bg-attention/10 px-3 py-2.5 text-[13px] text-attention ring-1 ring-attention/40">
+            <div role="alert" className="mb-2 rounded-lg bg-attention/10 px-3 py-2.5 text-sm text-attention ring-1 ring-attention/40">
               <p>{ask}</p>
               <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={stop} onClick={() => void merge()}>Yes, merge</Button><Button size="sm" onClick={() => setAsking(false)}>Cancel</Button></div>
             </div>
           )}
-          {said && <p role="alert" className="mb-2 text-[13px] text-error">{said}</p>}
-          {note && <p className="mb-2 text-[13px] text-soft">{note}</p>}
+          {said && <p role="alert" className="mb-2 text-sm text-error">{said}</p>}
+          {note && <p className="mb-2 text-sm text-soft">{note}</p>}
           <Button v="primary" disabled={stop} title={off ?? undefined} onClick={() => (ask ? setAsking(true) : void merge())}><GitMerge className="size-4" aria-hidden />Merge</Button>
         </>
       )}

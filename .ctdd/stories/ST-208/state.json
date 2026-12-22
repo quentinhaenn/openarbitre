@@ -30,14 +30,15 @@
     "6_skeleton": {
       "status": "done",
       "file": ".ctdd/stories/ST-208/06_skeleton.md",
-      "note": "PR 1 only (T-1..T-8 red; T-9 contract and T-21 not started, PR 2 skeleton later)"
+      "note": "PR 1, then PR 2a (pure core, 38 red tests); PR 2b (wiring) after ST-197"
     },
     "7_implementation": {
       "status": "pending",
       "note": "PR 1 T-1..T-8 done; T-9 awaiting pilot signature"
     },
     "8_review": {
-      "status": "pending"
+      "status": "pending",
+      "note": "PR 2a reviewed 2026-12-22 (approve with changes, fixed); PR 2b to come"
     }
   },
   "plan": {
@@ -120,24 +121,32 @@
       "pr": 2
     },
     "T-12": {
-      "status": "todo",
-      "note": "change.rs normalise over bytes and patch identity",
-      "pr": 2
+      "status": "in_progress",
+      "note": "pure half done in PR 2a; hashing and real git in PR 2b",
+      "pr": 2,
+      "started": "2026-12-22T10:56:29Z",
+      "at": "2026-12-22T11:27:21Z"
     },
     "T-13": {
-      "status": "todo",
-      "note": "binary and -diff paths (O-8): index line of binary sections via --full-index, blob_id only if needed",
-      "pr": 2
+      "status": "in_progress",
+      "note": "pure half done in PR 2a; real git in PR 2b",
+      "pr": 2,
+      "started": "2026-12-22T10:56:29Z",
+      "at": "2026-12-22T11:27:21Z"
     },
     "T-14": {
-      "status": "todo",
-      "note": "validated_change, cycle_gate (returns head), rebind, end_with; no Checks type",
-      "pr": 2
+      "status": "done",
+      "note": "PR 2a: gate core, `rebind`, `end_with`; review fixes F1 to F3 in",
+      "pr": 2,
+      "started": "2026-12-22T10:56:29Z",
+      "at": "2026-12-22T11:27:21Z"
     },
     "T-15": {
-      "status": "todo",
-      "note": "anchors carry, rename and copy",
-      "pr": 2
+      "status": "in_progress",
+      "note": "pure half done in PR 2a; `read_change` and `carry_anchors` in PR 2b",
+      "pr": 2,
+      "started": "2026-12-22T10:56:29Z",
+      "at": "2026-12-22T11:27:21Z"
     },
     "T-16": {
       "status": "todo",
