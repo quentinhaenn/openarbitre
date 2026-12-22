@@ -30,7 +30,6 @@ use anvil_agents::view::{
     Facts as ViewFacts, Life, LimitFact, PrState, PrereqFact, RecordFact, RefusalFact, View, view,
 };
 use anvil_agents::wake::{PushKind, push_text};
-use anvil_agents::work::TaskStatus;
 use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
 use anvil_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
 use anvil_diff::bounds::{
@@ -1712,30 +1711,6 @@ fn cited_of(text: &str, num: &str) -> Vec<String> {
     cited
 }
 
-/// The tasks of the work item `name` in `project`; an unknown status is not done (ST-197 RG-197-10).
-async fn story_tasks<S: Store>(
-    ctx: &Context<'_, S>,
-    project: &str,
-    name: &str,
-) -> Result<Vec<(String, TaskStatus)>, ActionError> {
-    let all = ctx.store.records("story_task").await.map_err(map_store)?;
-    Ok(all
-        .iter()
-        .filter(|(_, r)| {
-            r.status == Status::Present
-                && r.text("project").is_some_and(|p| p == project)
-                && r.text("story").is_some_and(|s| s == name)
-        })
-        .map(|(key, r)| {
-            let id = r
-                .text("task")
-                .map_or_else(|| key.clone(), |t| t.to_string());
-            let status = r.text("status").and_then(|s| TaskStatus::parse(&s));
-            (id, status.unwrap_or(TaskStatus::Todo))
-        })
-        .collect())
-}
-
 /// `Zone` of the cycle rules from the diff crate's.
 fn zone_of(z: zones::Zone) -> Zone {
     match z {
@@ -3053,7 +3028,11 @@ impl<R: anvil_core::Repo> Agents<R> {
                     .unwrap_or_default();
                 let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
                 let phases = |n: &str| st.rec.phases.iter().any(|p| p.name == n);
-                let tasks = story_tasks(ctx, &st.project, name).await?;
+                let tasks: Vec<_> = super::work::tasks_of(&ctx.store, &st.project, name)
+                    .await?
+                    .into_iter()
+                    .map(|t| (t.id, t.status))
+                    .collect();
                 let input = CodeInput {
                     story_id: &story,
                     tasks: &tasks,

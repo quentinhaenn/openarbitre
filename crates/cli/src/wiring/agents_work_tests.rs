@@ -787,7 +787,8 @@ fn a_session_record_without_attempt_is_fenced() {
 #[test]
 fn a_session_whose_repo_has_no_single_project_writes_nothing() {
     // `/elsewhere` is in no project, `/shared` in two: neither reaches the work item of `p`
-    let registries: [(&str, &[(&str, &[&str])]); 2] = [
+    type Registry<'a> = &'a [(&'a str, &'a [&'a str])];
+    let registries: [(&str, Registry); 2] = [
         ("/elsewhere", &[("p", &["/r"])]),
         ("/shared", &[("p", &["/r", "/shared"]), ("q", &["/shared"])]),
     ];
