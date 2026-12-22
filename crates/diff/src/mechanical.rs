@@ -20,11 +20,11 @@ const LOCKFILES: [&str; 8] = [
 const SENSITIVE_EXT: [&str; 13] = [
     "py", "pyx", "yaml", "yml", "mk", "hs", "nim", "coffee", "pug", "haml", "slim", "md", "rst",
 ];
-const SENSITIVE_NAMES: [&str; 3] = ["Makefile", "makefile", "GNUmakefile"];
-const SLASH_EXT: [&str; 12] = [
+pub(crate) const SENSITIVE_NAMES: [&str; 3] = ["Makefile", "makefile", "GNUmakefile"];
+pub(crate) const SLASH_EXT: [&str; 12] = [
     "rs", "js", "ts", "tsx", "jsx", "java", "c", "h", "cpp", "go", "swift", "kt",
 ];
-const HASH_EXT: [&str; 7] = ["py", "sh", "toml", "yaml", "yml", "mk", "rb"];
+pub(crate) const HASH_EXT: [&str; 7] = ["py", "sh", "toml", "yaml", "yml", "mk", "rb"];
 const PROTECTED: [&str; 16] = [
     "RG-",
     "INV-",

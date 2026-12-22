@@ -256,6 +256,8 @@ Use Anvil on real work now. Start the scored comparison only after the integrate
 
 **Proportionate experiments** (pilot, 22 December 2026). Start with the cheapest experiment that answers the question: one pass over each relevant case. Repetitions, cold and warm runs, several load regimes, stabilisation windows and extra statistics are justified only when the first result leaves an ambiguity that could change the decision. Stop as soon as the decision has what it needs. Optimise elapsed time, machine resources, tokens and the pilot's attention together.
 
+**Evidence before optimisation** (pilot, 22 December 2026). No optimisation of time, memory or storage may degrade the validity of evidence. Caches, shared build directories, pre-computation and cleanup are judged first on this. A build directory belongs to one worktree for its whole life. It is reassigned only after its artefacts are purged, or through a mechanism whose isolation has been demonstrated. A check that cannot be made is a refusal, never an apparent success.
+
 Measure the maintenance cost of controls alongside what they detect and the consequences of a silent failure. Preserve evidence of corrections, elapsed time and review rounds from existing traces. A safeguard that has never fired may still protect an irreversible boundary.
 
 ## 8. How to keep this document useful

@@ -121,10 +121,10 @@ export const read = (action: string, input: Obj = {}): Promise<Result> =>
     : send(`/api/${action}?input=${encodeURIComponent(JSON.stringify(input))}`)
 
 /** `POST /api/<path>`: a presence verb; a pilot-only action goes through `pilot`. The window's secret is sent when held. */
-export const post = (path: string, body: Obj = {}, _secured = false): Promise<Result> =>
+export const post = (path: string, body: Obj = {}, _secured = false, init?: { signal?: AbortSignal; headers?: Record<string, string> }): Promise<Result> =>
   pilotOnly.has(path)
     ? pilot(path, { input: body })
-    : send(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    : send(`/api/${path}`, { method: 'POST', body: JSON.stringify(body), signal: init?.signal, headers: { 'Content-Type': 'application/json', ...init?.headers } })
 
 /** `POST /api/pilot/<action>`: the one way a pilot action runs from this page. */
 export const pilot = async (action: string, body: Obj): Promise<Result> => {

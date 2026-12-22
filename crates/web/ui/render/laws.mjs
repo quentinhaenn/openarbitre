@@ -44,7 +44,7 @@ const sharing = () => ({
   verdicts: [pass('REF-01'), { ...pass('TMP-01'), verdict: 'FAIL', detail: 'expired_at_noon failed' }, pass('OLD-07')],
 })
 const empty = (domain, law) => ({ domain, law, spec: '', skeleton_lock: 'free', locked_by: [], diagnostics: [], verdicts: [] })
-const fresh = () => ({ open: true, sent: [], warns: [], slow: {}, refused: [], verify: null, repos: { [A]: () => [sharing()], [B]: () => [empty('other', '\\domain other\n\\refusal REF-01 "Another refusal"\n\\when a = B\n\\reject \\with no\n\\refusal REF-09 "Only here"\n'), empty('bare', '\\domain bare\n')] } })
+const fresh = () => ({ open: true, sent: [], slow: {}, refused: [], repos: { [A]: () => [sharing()], [B]: () => [empty('other', '\\domain other\n\\refusal REF-01 "Another refusal"\n\\when a = B\n\\reject \\with no\n\\refusal REF-09 "Only here"\n'), empty('bare', '\\domain bare\n')] } })
 /** A law with a used-twice id that has a result, and enough rules to scroll. */
 const long = () => ({ ...empty('long', `\\domain long\n${Array.from({ length: 40 }, (_, i) => `\\invariant INV-${i + 10} "Rule ${i + 10}"\n`).join('')}\\refusal REF-01 "first"\n\\refusal REF-01 "second"\n`), verdicts: [pass('REF-01')] })
 let S = fresh()
@@ -58,8 +58,8 @@ const answer = (action, input) => {
     case 'presence/open-simulated': return { secret: 's' }
     case 'anvil.project.list': return { projects: [{ name: 'p', environment: 'personal', repos: Object.keys(S.repos) }] }
     case 'law.status': return S.refused.includes(input.repo) ? refuse('repo_unreadable', 'the repository could not be read') : { domains: S.repos[input.repo]() }
-    case 'pilot/law.compile': S.sent.push(['law.compile', input.input]); return { diagnostics: S.warns }
-    case 'pilot/law.verify': S.sent.push(['law.verify', input.input]); return S.verify ?? refuse('verify_failed', 'TMP-01 FAIL expired_at_noon failed')
+    // as the server does (serve/gate.rs): neither action is pilot-only
+    case 'pilot/law.compile': case 'pilot/law.verify': S.sent.push(action); return refuse('not_pilot_action', 'not a pilot action')
     default: return refuse('unknown_action', action)
   }
 }
@@ -252,32 +252,20 @@ try {
   assert.match(await text('.fr'), /Reading/)
   await wait(() => /REF-01 names 2 rules/.test(document.querySelector('.say')?.textContent), 'then both are named')
 
-  // compile and verify: same calls, main checkout, one Touch ID window
-  S = fresh()
-  await p.goto('#/laws')
-  await wait(() => document.querySelectorAll('.lp a.li .num').length === 5, 'read')
-  assert.match(await text(`section[aria-label="Laws of ${A}"]`), /main checkout/i)
-  await wait(() => [...document.querySelectorAll('.lp button')].some((b) => b.textContent.trim() === 'Verify' && !b.disabled), 'on in an open window')
-  await click(A, 'Compile (check)')
-  await wait(() => /no finding/i.test(document.querySelector('section[aria-label="Laws of /r/atlas"] [role=status]')?.textContent), 'compiled')
-  await click(A, 'Verify')
-  await wait(() => /TMP-01 FAIL/.test(document.querySelector('section[aria-label="Laws of /r/atlas"]')?.textContent), 'the answer of the verification is shown')
-  assert.deepEqual(S.sent, [['law.compile', { check: true, repo: A }], ['law.verify', { repo: A }]])
-  await shot('verify')
-  S.warns = ['laws/sharing.law:5:1: a warning']
-  await click(A, 'Compile (check)')
-  await wait(() => /a warning/.test(document.querySelector('section[aria-label="Laws of /r/atlas"]')?.textContent), 'a good compilation may still say something')
-  assert.doesNotMatch(await text(`section[aria-label="Laws of ${A}"] [role=status]`), /no finding/i)
-  S.verify = { verdicts: ['REF-01 PASS 14 of 10 activations'], diagnostics: ['hits.txt:3:1: record_malformed'] }
-  await click(A, 'Verify')
-  await wait(() => /record_malformed/.test(document.querySelector('section[aria-label="Laws of /r/atlas"]')?.textContent), 'what a good verification still says is shown')
-  assert.match(await text(`section[aria-label="Laws of ${A}"]`), /Answer of \d\d:\d\d UTC[\s\S]*REF-01 PASS 14 of 10/, 'an answer carries its time')
-  assert.equal(await p.evaluate(() => document.querySelectorAll('.lp .acts .good').length), 0, 'and is not drawn as a lasting success')
-  S = { ...fresh(), open: false }
-  await p.goto('#/laws')
-  await wait(() => document.querySelectorAll('.lp a.li .num').length === 5, 'read, window closed')
-  assert.deepEqual([await button(A, 'Compile (check)'), await button(A, 'Verify')], [{ off: true }, { off: true }])
-  assert.match(await text(`section[aria-label="Laws of ${A}"]`), /Open the Touch ID window first/)
+  // Compile and Verify wait for the store cutover (#510): off, with the reason, whatever the window
+  for (const open of [true, false]) {
+    S = { ...fresh(), open }
+    await p.goto('#/laws')
+    await wait(() => document.querySelectorAll('.lp a.li .num').length === 5, 'read')
+    assert.deepEqual([await button(A, 'Compile (check)'), await button(A, 'Verify')], [{ off: true }, { off: true }])
+    assert.match(await text(`section[aria-label="Laws of ${A}"]`), /Compile and Verify arrive on this page with the store cutover\./)
+    assert.doesNotMatch(await text(`section[aria-label="Laws of ${A}"]`), /Touch ID/, 'opening the window would change nothing')
+    await click(A, 'Compile (check)')
+    await click(A, 'Verify')
+    await new Promise((ok) => setTimeout(ok, 300))
+    assert.deepEqual(S.sent, [], 'no call that ends in a refusal')
+  }
+  await shot('actions-off')
   await p.close()
   console.log('PASS ST-205 laws')
 } finally { await cleanup(started) }

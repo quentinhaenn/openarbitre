@@ -212,6 +212,10 @@ fn refused_base_file_is_treated_as_none_with_a_note() {
     );
     assert!(json.contains("\"weakened\":[]"), "{json}");
     assert!(json.contains("\"invariants\":2"), "{json}");
+    assert!(
+        json.contains("\"verdict\":\"pass-without-base-rules\""),
+        "{json}"
+    );
 }
 
 #[test]
@@ -348,6 +352,101 @@ fn changed_lists_tracked_paths_sorted_and_without_renames() {
     assert_eq!(repo::changed(&d, "HEAD").unwrap(), Vec::<String>::new());
 }
 
+/// The change drops the rule its code breaks. A base file git cannot give refuses the check, never a pass with a note.
+#[test]
+fn a_base_file_that_is_not_there_to_read_refuses_the_check() {
+    let (d, a) = pr("hole", DIRTY, Some(&i2()), |d| put(d, INV, &only_a()));
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!(e.id(), "check_failed", "the base rule still judges");
+    let blob = git(&d, &["rev-parse", &format!("{a}:{INV}")]);
+    let object = d.join(".git/objects").join(&blob[..2]).join(&blob[2..]);
+    fs::remove_file(object).unwrap();
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!(
+        (e.category(), e.id()),
+        (Category::ToolError, "base_unreadable")
+    );
+    assert!(e.message().contains("cannot read the invariants of base"));
+    assert!(check_against(&d, None).is_ok(), "the head alone is fine");
+    let summary = anvil_diff::summarize_with(&d, None, Some(&a), &anvil_codegraph::extract_rust);
+    assert_eq!(summary.err().unwrap().id(), "check_failed_unreadable");
+}
+
+#[test]
+fn a_partial_clone_refuses_a_check_against_a_base() {
+    let (d, a) = pr("partial", DIRTY, Some(&i2()), |d| put(d, INV, &only_a()));
+    git(&d, &["config", "uploadpack.allowFilter", "true"]);
+    let c = tmp("partial-clone");
+    let url = format!("file://{}", d.display());
+    git(&c, &["clone", "-q", "--filter=blob:none", &url, "."]);
+    let e = check_against(&c, Some(&a)).unwrap_err();
+    assert_eq!(
+        (e.category(), e.id()),
+        (Category::ToolError, "partial_clone_unsupported")
+    );
+    assert!(
+        e.message().contains("--filter"),
+        "says how to get out: {e:?}"
+    );
+    assert!(
+        check_against(&c, None).is_ok(),
+        "the files on disk are enough"
+    );
+}
+
+/// The clone's state cannot be known: refused, not assumed complete.
+#[test]
+fn a_clone_whose_state_cannot_be_told_refuses_a_check_against_a_base() {
+    let (d, a) = pr("unknown", CLEAN, Some(&i2()), |_| {});
+    assert!(check_against(&d, Some(&a)).is_ok());
+    // a file where the directory of packs is expected: unreadable for root too
+    let pack = d.join(".git/objects/pack");
+    fs::remove_dir(&pack).unwrap();
+    fs::write(&pack, "").unwrap();
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!(
+        (e.category(), e.id()),
+        (Category::ToolError, "repository_unreadable")
+    );
+    assert!(e.message().contains("partial clone"), "{e:?}");
+}
+
+/// A refused base is none only for a change that brings valid rules; with none left, nothing would be checked.
+#[test]
+fn a_refused_base_without_a_valid_replacement_refuses_the_check() {
+    let removed = |d: &Path| fs::remove_file(d.join(INV)).unwrap();
+    let emptied = |d: &Path| put(d, INV, "# nothing\n");
+    let none = |d: &Path| put(d, INV, "format = 1\n");
+    for (tag, change) in [
+        ("gone", &removed as &dyn Fn(&Path)),
+        ("empty", &emptied),
+        ("no-rule", &none),
+    ] {
+        let (d, a) = pr(tag, CLEAN, Some("format = 2\n"), |d| change(d));
+        let e = check_against(&d, Some(&a)).unwrap_err();
+        assert_eq!(
+            (e.category(), e.id()),
+            (Category::ToolError, "invariants_refused"),
+            "{tag}"
+        );
+        assert!(e.message().contains("base"), "{e:?}");
+        assert!(
+            data(&e).contains(".anvil/invariants.toml:"),
+            "lists the problem"
+        );
+    }
+}
+
+/// Deleting a valid base file changes nothing: its rules still judge.
+#[test]
+fn a_valid_base_judges_a_change_that_deletes_the_file() {
+    let (d, a) = pr("dropped", DIRTY, Some(&i2()), |d| {
+        fs::remove_file(d.join(INV)).unwrap()
+    });
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!(e.id(), "check_failed");
+}
+
 #[test]
 fn invariants_blob_at_a_revision() {
     let (d, a) = pr("blob", CLEAN, Some(&i2()), |d| {
@@ -360,10 +459,9 @@ fn invariants_blob_at_a_revision() {
 
 #[test]
 fn invariants_blob_symlink_directory_and_bad_utf8_are_refused() {
-    let issue = |d: &Path| {
-        repo::read_invariants_at(d, &git(d, &["rev-parse", "HEAD"]))
-            .unwrap_err()
-            .to_string()
+    let issue = |d: &Path| match repo::read_invariants_at(d, &git(d, &["rev-parse", "HEAD"])) {
+        Err(repo::NoInvariants::Refused(i)) => i.to_string(),
+        other => panic!("{other:?}"),
     };
     let (d, _) = pr("link", CLEAN, None, |d| {
         fs::create_dir_all(d.join(".anvil")).unwrap();
