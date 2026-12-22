@@ -316,3 +316,54 @@ fn st208_a_squash_a_fast_forward_or_no_merge_cannot_be_read_as_one() {
     let reverse = git(&p.dir, &["rev-parse", "HEAD"]);
     assert!(read(&reverse).is_err(), "reverse");
 }
+
+// `release` took the same head first, with one more line, and `main` merged `release` after.
+#[test]
+fn st208_the_merge_read_is_the_one_made_on_the_target() {
+    let p = pr("twice");
+    let merge_pr = |on: &[&str], extra: bool| {
+        git(&p.dir, &[&["switch", "-q"], on].concat());
+        put(&p.dir, "own.txt", on.concat());
+        commit(&p.dir);
+        git(&p.dir, &["merge", "-q", "--no-ff", "--no-commit", "pr"]);
+        if extra {
+            put(&p.dir, "extra.txt", "slipped in\n");
+        }
+        commit(&p.dir)
+    };
+    let on_release = merge_pr(&["-c", "release", "main"], true);
+    let on_main = merge_pr(&["main"], false);
+    git(
+        &p.dir,
+        &["merge", "-q", "-X", "ours", "--no-edit", "release"],
+    );
+    let target = git(&p.dir, &["rev-parse", "HEAD"]);
+    let read = |at: &str| merged_change(&p.dir, at, &p.head, Some(&p.old)).expect("merged");
+    let first = |m: &str| git(&p.dir, &["rev-parse", &format!("{m}^1")]);
+    assert_eq!(read(&target).change.merge_base, first(&on_main));
+    assert_eq!(verdict(&p.old, &read(&target)), (true, true));
+    assert_eq!(read(&on_release).change.merge_base, first(&on_release));
+    assert_eq!(verdict(&p.old, &read(&on_release)), (false, true));
+}
+
+#[test]
+fn st208_only_full_commit_ids_are_read() {
+    let p = pr("ids");
+    let short = &p.head[..12];
+    for (target, head) in [("main", &*p.head), (&*p.base, short), (short, &*p.head)] {
+        let e = merged_change(&p.dir, target, head, None).unwrap_err();
+        assert!(e.contains("not a full commit id"), "{target} {head}: {e}");
+        assert_eq!(read_change(&p.dir, target, head).unwrap_err(), e);
+    }
+}
+
+#[test]
+fn st208_one_anchor_that_cannot_be_carried_leaves_the_others() {
+    let p = pr("one-bad");
+    let (target, _) = p.main_moves(|d| put(d, "a.txt", format!("top\n{}", text(&[]))));
+    let good = p.old.anchors[0].clone();
+    let mut bad = good.clone();
+    bad.anchor = Anchor::Range { start: 5, end: 0 };
+    let got = carry_anchors(&p.dir, &p.base, &target, &[bad, good]);
+    assert_eq!(got, [Carried::Unmapped, Carried::Mapped(range(43))]);
+}

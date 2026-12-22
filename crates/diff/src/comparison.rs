@@ -277,7 +277,8 @@ pub fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>,
     Err(git_failed(&out.stderr))
 }
 
-/// `(first parent, merge)` of the oldest merge on `target` whose second parent is `head`.
+/// `(first parent, merge)` of the merge made on `target` itself whose second parent is `head`; one
+/// that came with another branch is not.
 pub fn merge_of(
     root: &Path,
     target: &str,
@@ -290,7 +291,7 @@ pub fn merge_of(
         "rev-list",
         "--merges",
         "--parents",
-        "--ancestry-path",
+        "--first-parent",
         "--reverse",
         &range,
     ];
