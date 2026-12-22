@@ -255,7 +255,7 @@ function ResultsBell() {
   return (
     <a className="relative grid size-11 shrink-0 place-items-center rounded-md hover:bg-hover md:size-8" href={href({ page: 'cockpit' })} aria-label={name} title={name}>
       <Bell className="size-4" aria-hidden />
-      {!!n && <span aria-hidden className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-success px-1 text-center text-[11px] leading-4 font-medium text-on-status tabular-nums">{n}</span>}
+      {!!n && <span aria-hidden className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-success px-1 text-center text-xs leading-4 font-medium text-on-status tabular-nums">{n}</span>}
     </a>
   )
 }
