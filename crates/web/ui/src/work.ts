@@ -77,6 +77,10 @@ const OBSERVED = new Map([['active', 'working'], ['waiting_permission', 'waiting
 
 const count = (n: number | undefined, what: string) => (n ? `${n} message${n === 1 ? '' : 's'} ${what}` : '')
 
+/** The observed model, else the assigned one said as such. */
+const modelWords = ({ modelAssigned: a, modelEffective: e, modelGap }: Session): string =>
+  e ? `Model: ${e}${modelGap && a ? `, not the assigned ${a}` : ''}` : a ? `Model: ${a} (assigned, not observed)` : ''
+
 /** The served facts of a session, in words; empty for a server without them (ST-211 WK-10, 11, 13). */
 export function sessionFacts(s: Session, { attempt, now }: { attempt?: number; now?: number } = {}): string[] {
   if (!s.lifecycle) return []
@@ -86,6 +90,7 @@ export function sessionFacts(s: Session, { attempt, now }: { attempt?: number; n
     `${LIFECYCLE.get(s.lifecycle) ?? 'Unknown lifecycle'}${how ? ` (${how})` : ''}`,
     Number.isInteger(s.attempt) && s.attempt! > 0 ? `a${s.attempt}` : '',
     replaced(s, attempt) ? `superseded by a${attempt}` : '',
+    modelWords(s),
     seen,
     count(s.pendingReplies, 'waiting'),
     count(s.unconfirmedReplies, 'not confirmed'),
@@ -108,19 +113,19 @@ const orderSessions = (ss: Session[], attempt: number): Session[] => {
 }
 
 const liveTasks = (s: Story) => s.tasks.filter((t) => t.status !== 'abandoned')
-const prOf = (s: Story) => s.tasks.reduce((n, t) => t.pr || n, 0)
+// A task's `pr` is a planned PR index or a GitHub number, unmarked: it says one is planned, never which.
+const plansPr = (s: Story) => s.tasks.some((t) => t.pr > 0)
 
 /** The wait of the work item itself, from its declared state. Null: nothing declared holds it. */
-function storyWait(s: Story, live: boolean): Wait | null {
+function storyWait(s: Story, live: boolean, pr?: number): Wait | null {
   const st = stateOf(s)
   if (st === 'unreadable') return { band: 'trouble', cause: 'Its record cannot be read.', by: 'You, in the repository.', resume: NOT_GUARANTEED }
   if (st === 'ended') return { band: 'done', cause: s.end === 'ended' ? 'Closed.' : `Closed: ${s.end.replace('_', ' ')}.`, by: '', resume: '' }
   if (st === 'waiting') return { band: 'you', cause: `Waiting for your review: ${stepWord(waitingStep(s))}.`, by: 'You can lift it.', resume: 'Resumes once you validate it.' }
   const blocked = s.tasks.find((t) => t.status === 'blocked')
   if (blocked) return { band: 'trouble', cause: `Task ${blocked.id} is blocked${blocked.note ? `: ${blocked.note}` : ' (no reason declared)'}.`, by: 'Not declared.', resume: NOT_GUARANTEED }
-  const pr = prOf(s)
   const tasks = liveTasks(s)
-  if (!live && pr > 0 && tasks.length > 0 && tasks.every((t) => t.status === 'done')) return { band: 'waits', cause: `Declared complete with pull request #${pr}; its merge is not observed.`, by: 'The reviewer, or you in Review.', resume: NO_WATCH }
+  if (!live && plansPr(s) && tasks.length > 0 && tasks.every((t) => t.status === 'done')) return { band: 'waits', cause: `Declared complete${pr ? ` with pull request #${pr}` : ''}; its merge is not observed.`, by: 'The reviewer, or you in Review.', resume: NO_WATCH }
   return null
 }
 
@@ -178,7 +183,7 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
     groups.set(k, [...(groups.get(k) ?? []), s])
   }
   const keys = new Set([...groups.keys()].filter((k) => k !== ''))
-  for (const s of stories) if (!s.end && (s.tasks.some((t) => t.status === 'in_progress' || t.status === 'blocked') || stateOf(s) === 'waiting' || stateOf(s) === 'unreadable' || prOf(s) > 0)) keys.add(storyKey(s))
+  for (const s of stories) if (!s.end && (s.tasks.some((t) => t.status === 'in_progress' || t.status === 'blocked') || stateOf(s) === 'waiting' || stateOf(s) === 'unreadable' || plansPr(s))) keys.add(storyKey(s))
   const byView = new Map<string, View>()
   for (const [k, vs] of named) for (const v of vs) {
     const key = vs.length === 1 ? k : `${k}@${v.project}`
@@ -193,12 +198,12 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
     const shown = ss.map((s): SessionView => ({ s, wait: sessionWait(s, { story, served: !!view, final: isFinal(view, story), othersWork: ss.some((o) => o !== s && shownOf(o) === 'working'), attempt: view?.attempt, now: observedAt }), signal: `Observed ${hhmm(s.observedAt ?? observedAt)} · ${s.silentSecs === undefined ? 'last activity unknown' : `last activity ${since(s.silentSecs)} ago`}` }))
     const live = shown.some((v) => v.wait.band === 'working')
     // An unreadable record outranks what is served; else a served blocking replaces the story's wait.
-    const sw = view?.blocking && !(story && stateOf(story) === 'unreadable') ? servedWait(view.blocking) : story ? storyWait(story, live) : null
+    const sw = view?.blocking && !(story && stateOf(story) === 'unreadable') ? servedWait(view.blocking) : story ? storyWait(story, live, view?.pr) : null
     const wait = worst([...shown.filter((v) => v.wait.band !== 'done').map((v) => v.wait), ...(sw ? [sw] : []), ...(shown.length === 0 && !sw ? [{ band: 'waits' as const, cause: 'No session is running on it.', by: 'You, or an orchestrator.', resume: NOT_GUARANTEED }] : [])])
-    const pr = story ? prOf(story) : 0
-    const links: Link[] = [...(story ? [{ label: 'Open the work item', href: `#/roadmap?g=${encodeURIComponent(story.story)}` }] : []), ...(pr ? [{ label: `Pull request #${pr} in Review`, href: '#/review' }] : [])]
+    const pr = view?.pr
+    const links: Link[] = [...(story ? [{ label: 'Open the work item', href: `#/roadmap?g=${encodeURIComponent(story.story)}` }] : []), ...(pr || (story && plansPr(story)) ? [{ label: pr ? `Pull request #${pr} in Review` : 'Open Review', href: '#/review' }] : [])]
     const at = k.indexOf('@')
-    const name = story ? `${story.story} · ${titleOf(story) || 'untitled'}` : at < 0 ? k : (view?.chantier ?? k.slice(0, at))
+    const name = story ? [story.story, titleOf(story)].filter(Boolean).join(' · ') : at < 0 ? k : (view?.chantier ?? k.slice(0, at))
     const title = at < 0 ? name : `${name} · ${k.slice(at + 1) || 'no project'}`
     return { key: k, title, story, view, band: wait.band, step: stepOf(story), remaining: remainingOf(story), progress: story ? progressOf(story, lastVisit) : undefined, wait, links, sessions: shown }
   })
