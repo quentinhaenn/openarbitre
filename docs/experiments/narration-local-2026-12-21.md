@@ -92,6 +92,8 @@ An **adaptive policy**: postpone non-urgent generations while local resources ar
 
 On these three PRs, **the code-rendered page (counters, states, residues, ids, limits) carries the information; a 4B or 8B model adds readable sentences but little meaning on B**. The minimum generative step that adds something is, **provisionally**, **C with the 8B** (see variant D below: structure fixes the #505 ambiguity without a model), restricted to purpose sentences tied to a context id, with a human or a rule checking the before/after of any "changed" claim; the 4B is fast (about 65 tok/s) but its French and its precision fall short of that role. Open: a check of purpose sentences against their cited block (not general semantic verification: one quoted span per sentence), and a retry with a larger output cap for the 4B C #505 case.
 
+**Decision (pilot, 2026-12-22):** keep the deterministic rendering alone until B.2; local narration stays experimental and does not delay the return to work (product direction section 2).
+
 ## Variant D: separated blocks with provenance (manual preparation), 2026-12-22
 
 Why: on #505 the story's `Need` describes the state *before* the change and 8B C presented it as what the PR introduces: an ambiguity in the context preparation. D tests whether separating the blocks removes it. Protocol (product direction section 7): the 3 PRs, the two installed models, **one generation per model and PR (6 in all)**, no stabilisation wait, no cold/warm series, no repeat; guards unchanged (level 2 aborts, one generation at a time, unload after). No download, no remote call, nothing changed in production. The gate before the run was level 1 held and at most 10 `claude` processes (the 10-minute hold was dropped for D, as the pilot asked).
