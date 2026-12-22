@@ -45,6 +45,7 @@ const fresh = () => ({
   waiting: 'plan',
   orchestrators: [],
   setup: [],
+  quiet: false, polls: 0, hanging: new Set(), // the wait for a change
 })
 let S = fresh()
 
@@ -52,7 +53,7 @@ const ACTIONS = [
   'agents.gesture.list', 'agents.gesture.show', 'agents.gesture.grant', 'agents.gesture.done', 'agents.gesture.send-back', 'agents.gesture.defer', 'agents.gesture.tick', 'agents.gesture.sub-add',
   'agents.session.list', 'agents.session.stop', 'agents.session.launch', 'agents.session.send', 'agents.exec.recover', 'anvil.source.refresh',
   'agents.orchestrator.list', 'agents.orchestrator.thread', 'agents.progress.list', 'agents.chantier.list', 'agents.chantier.decide', 'agents.chantier.reopen',
-  'agents.setup.show', 'agents.setup.start', 'agents.setup.mark', 'agents.trust.set', 'agents.story.draft', 'agents.roadmap.left', 'agents.roadmap.dates.set',
+  'agents.setup.show', 'agents.setup.start', 'agents.setup.mark', 'agents.trust.set', 'agents.story.draft', 'anvil.kg.question.list', 'anvil.kg.question.show', 'anvil.kg.question.answer', 'agents.roadmap.left', 'agents.roadmap.dates.set',
   'anvil.module.list', 'anvil.module.switch', 'anvil.settings.set', 'anvil.project.list', 'anvil.memory.project.list', 'anvil.kg.search', 'anvil.kg.read', 'anvil.kg.node.add',
   'inbox.list', 'inbox.add', 'inbox.triage', 'inbox.edit', 'inbox.propose', 'inbox.accept', 'inbox.dismiss',
   'plan.list', 'plan.move', 'plan.add', 'plan.capacity.show', 'plan.capacity.set',
@@ -75,6 +76,7 @@ const READS = {
   'anvil.project.list': () => ({ projects: [{ name: 'p', environment: 'personal', repos: ['/r/p'] }] }),
   'anvil.memory.project.list': () => ({ projects: [{ name: 'p' }] }),
   'anvil.kg.search': () => ({ results: [] }),
+  'anvil.kg.question.list': () => ({ questions: ['k-q1', 'k-q2'].map((id) => ({ id, statement: `Question ${id}`, class: 'question', state: 'open' })) }),
   'inbox.list': () => ({ frictions: S.frictions }),
   'plan.list': () => ({ items: [] }),
   'plan.capacity.show': () => ({ minutes: 360, base: 360 }),
@@ -88,6 +90,7 @@ const READS = {
 const APPLY = {
   'presence/open-simulated': () => ((S.open = true), { secret: 's' }),
   'presence/challenge': () => ({ challenge: 'AAAA', credentials: [] }),
+  'presence/open': () => ((S.open = true), { secret: 's' }),
   'presence/close': () => void (S.open = false),
   'pilot/agents.gesture.done': (b) => void (S.cards[b.input.id].state = 'done'),
   'pilot/agents.gesture.send-back': (b) => void (S.cards[b.input.id].state = 'sent_back'),
@@ -103,6 +106,12 @@ const serve = async () => {
     const url = new URL(req.url, 'http://x')
     const json = (d) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(d)) }
     if (url.pathname === '/api/changes') {
+      if (S.quiet) {
+        const { hanging } = S
+        S.polls++
+        hanging.add(res)
+        return void res.on('close', () => hanging.delete(res))
+      }
       if (url.searchParams.get('since') !== '0') return void setTimeout(() => (res.writeHead(204), res.end()), 200)
       return json({ ok: true, data: { generation: 1 } })
     }
@@ -135,7 +144,10 @@ const serve = async () => {
     if (mode === 'ok') return answer()
     if (mode === 'slow') return void setTimeout(answer, 600)
     if (mode === 'late') return void setTimeout(answer, 1500)
-    if (mode === 'silent') return void S.held.push(answer)
+    if (mode === 'silent') { // a held read keeps what it saw on arrival; `end(true)` cuts it
+      const then = read && JSON.stringify({ ok: true, data: READS[action](body) })
+      return void S.held.push((fail) => (fail === true ? cut() : then ? (res.setHeader('Content-Type', 'application/json'), res.end(then)) : answer()))
+    }
     if (mode === 'text') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('Internal Server Error') }
     if (mode === 'lost') { if (S.applyLost && !read) APPLY[action]?.(body); return cut() }
     return json({ ok: false, error: { id: mode.id ?? 'stub_refusal', message: mode.refuse } })
@@ -154,10 +166,25 @@ if (navigator.credentials) navigator.credentials.get = async () => {
   const b = (...x) => new Uint8Array(x).buffer
   return { rawId: b(1, 2, 3), response: { clientDataJSON: b(4, 5, 6), authenticatorData: b(7, 8, 9), signature: b(10, 11, 12) } }
 }`
-/** Records each limit the page asks for and waits 1/200 of it (RG-23); `window.__div` changes the divisor. */
-const LIMITS = `window.__waits = []
-{ const timeout = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = (ms) => (window.__waits.push(ms), timeout(ms / (window.__div ?? 200))) }`
-
+/**
+ * Records each limit the page asks for (RG-23), and shortens it only for the urls in `window.__short`
+ * (and the limits without a request, by their value, in `window.__shortMs`).
+ */
+const LIMITS = `window.__waits = []; window.__short = {}; window.__shortMs = {}
+{ let arm; const send = window.fetch.bind(window)
+  AbortSignal.timeout = (ms) => {
+    const c = new AbortController()
+    arm = (d) => setTimeout(() => c.abort(new DOMException('signal timed out', 'TimeoutError')), d)
+    window.__waits.push(ms)
+    arm(window.__shortMs[ms] ?? ms)
+    return c.signal
+  }
+  window.fetch = (url, init) => {
+    const d = Object.entries(window.__short).find(([part]) => String(url).includes(part))?.[1]
+    if (d !== undefined) arm?.(d)
+    return send(url, init)
+  } }`
+const short = (urls) => `window.__short = ${JSON.stringify(urls)}`
 let p // the page of the running step
 const WAIT_MS = 3000
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -237,7 +264,7 @@ const CASES = [
   { fn: 'switchModule', hash: '#/settings?m=diff', action: 'pilot/anvil.module.switch', body: { input: { module: 'diff', enabled: false } }, read: 'anvil.module.list', refused: NO,
     trigger: () => click('Diff module'), done: () => has('[aria-label="Diff module"][aria-checked="false"]') },
   { fn: 'run', hash: '#/inbox', open: true, action: 'pilot/inbox.triage', body: { input: { id: 'f1', to: 'story' } }, read: 'inbox.list', refused: `Refused: ${NO}`,
-    trigger: () => click('To a story', 'alpha'), done: async () => (await shown()).includes('To triage (1)'),
+    trigger: () => click('To a story', 'alpha'), done: async () => /to triage \(1\)/i.test(await shown()), // the heading is upper-cased by CSS
     next: (lost) => click('To a story', lost ? 'beta' : 'alpha') },
   { fn: 'runInWindow', hash: '#/agents', action: 'pilot/agents.session.stop', body: { input: { id: 's1' } }, read: 'agents.session.list', refused: NO,
     trigger: () => click('Stop session', 'alpha'), done: async () => !(await button('Stop session', 'alpha')),
@@ -432,10 +459,12 @@ const notSentSteps = [
   }],
   // a silent `done` on G1 holds the page, then each function is tried on another screen
   ...CASES.map((c) => [`${c.fn}: with another action running, not sent and said; free once it ends`, async () => {
-    S = { ...fresh(), open: true, plan: { 'pilot/agents.gesture.done': ['silent', 'ok'] } }
-    await goto('#/cockpit?g=G1')
-    await click('Mark done')
-    await requested('pilot/agents.gesture.done')
+    // `decide` lives on a `g` route: hold the page from a screen with no panel
+    const [holder, hash, hold] = c.fn === 'decide' ? ['pilot/agents.session.stop', '#/agents', () => click('Stop session', 'alpha')] : ['pilot/agents.gesture.done', '#/cockpit?g=G1', MARK_DONE]
+    S = { ...fresh(), open: true, plan: { [holder]: ['silent', 'ok'] } }
+    await goto(hash)
+    await hold()
+    await requested(holder)
     await move(c.held ?? c.hash)
     const before = sentTo(c.action).length
     await c.prepare?.()
@@ -451,14 +480,15 @@ const notSentSteps = [
 
 // ---- the limit (RG-23 to RG-25) ----
 
-const waited = async () => assert.ok((await p.evaluate(() => window.__waits)).includes(120000), 'a limit of 120000 ms was expected to be asked (RG-23)')
+const waited = async (ms = 120000) => assert.ok((await p.evaluate(() => window.__waits)).includes(ms), `a limit of ${ms} ms was expected to be asked (RG-23)`)
+const shorten = (part) => p.evaluate((part) => { window.__short = { [part]: 600 } }, part)
 const limitSteps = [
   ...CASES.map((c) => [`${c.fn}: a silent write is unknown after 120 s, and the page is free while the reads hang`, async () => {
-    await start(c, 'silent', { muteAfterWrite: false })
+    await start(c, 'silent')
+    await shorten(c.action)
     await c.trigger()
     await requested(c.action)
-    // from here the reads never answer and have their real limit: only a page that does not wait for them is free
-    await p.evaluate(() => { window.__div = 1 })
+    // from here the reads never answer and keep their real limit: only a page that does not wait for them is free
     S.muteAfterWrite = true
     S.mute = true
     await unknownOnce(c.action, c.body)
@@ -470,6 +500,7 @@ const limitSteps = [
     const c = CASES[0]
     await start(c)
     S.plan['presence/open-simulated'] = ['silent', 'ok']
+    await shorten('presence/open-simulated')
     await c.trigger()
     await says(/Nothing was sent: \S/, '"Nothing was sent: …" was expected at the limit')
     assert.ok(!(await shown()).includes(UNKNOWN), 'a window step is never unknown')
@@ -481,6 +512,7 @@ const limitSteps = [
   ['an answer that comes after the limit changes nothing (RG-25)', async () => {
     const c = CASES[0]
     await start(c, 'late')
+    await shorten(c.action)
     await c.trigger()
     await says(UNKNOWN, 'the unknown outcome was expected at the limit, before the late answer')
     await sleep(1800)
@@ -488,11 +520,112 @@ const limitSteps = [
     assert.doesNotMatch(await shown(), /Done\.|Already answered|Refused/)
     assert.equal(sentTo(c.action).length, 1)
   }],
+  ['Touch ID that never settles is "Nothing was sent", and the page is free (RG-23)', async () => {
+    const c = CASES[0]
+    await start(c, null, { sandbox: false })
+    await p.evaluate(() => {
+      window.__shortMs = { 65000: 600 }
+      window.__get = navigator.credentials.get
+      navigator.credentials.get = (o) => new Promise((_, no) => o.signal?.addEventListener('abort', () => no(o.signal.reason)))
+    })
+    await c.trigger()
+    await says(/Nothing was sent: Touch ID did not complete/, '"Nothing was sent: …" was expected at the Touch ID limit')
+    await waited(65000)
+    noAction(c.action)
+    await p.evaluate(() => { navigator.credentials.get = window.__get })
+    await c.trigger()
+    await requested(c.action)
+  }],
+]
+
+/** On a page whose reads of the catalogue are shortened from the load. */
+const silentReadSteps = [
   ['a silent read shows the service as down (RG-23)', async () => {
     S = { ...fresh(), mute: true }
     await p.goto('#/cockpit') // no chip here: presence is never answered
     await until(() => has('[data-offline]'), 'the "Offline" mark was expected')
     await waited()
+  }],
+]
+
+/** Marks any moment the page showed the service as down. */
+const watchOffline = () => p.evaluate(() => {
+  window.__off = false
+  new MutationObserver(() => { if (document.querySelector('[data-offline]')) window.__off = true }).observe(document.body, { subtree: true, childList: true, attributes: true })
+})
+const wentOffline = () => p.evaluate(() => window.__off || !!document.querySelector('[data-offline]'))
+
+/** On a page whose wait for a change is shortened from the load. */
+const quietSteps = [
+  ['a quiet store: the wait is asked again at its limit, the page stays live and reads nothing (RG-23)', async () => {
+    S = { ...fresh(), quiet: true }
+    await goto('#/cockpit')
+    await watchOffline()
+    await sleep(400)
+    const reads = () => S.sent.filter((x) => x.action !== 'prs.version').length
+    const before = reads()
+    await until(() => S.polls >= 4, () => `the wait was expected to be sent 4 times, the stub got ${S.polls}`)
+    assert.equal(await wentOffline(), false, 'the page never leaves "answering"')
+    assert.equal(reads(), before, 'no other read is sent')
+    await waited()
+  }],
+]
+
+// ---- overlapping reads, a held page, a long run (RG-23, RG-24) ----
+
+/** A lost `done` on G1 whose re-read is held, then `done` on G2 accepted and shown, then the first read ends. */
+const reversed = (fail) => async () => {
+  S = { ...fresh(), open: true, plan: { 'pilot/agents.gesture.done': ['lost', 'ok'] } }
+  await goto('#/cockpit?g=G1')
+  await watchOffline()
+  S.plan['agents.gesture.show'] = ['silent', 'ok']
+  await MARK_DONE()
+  await says(UNKNOWN, 'the unknown outcome was expected')
+  await until(() => S.held.length === 1, 'the first re-read was expected to be held')
+  await move('#/cockpit?g=G2')
+  await MARK_DONE()
+  await requested('pilot/agents.gesture.done', 2)
+  const open = async () => { await move('#/cockpit'); await move('#/cockpit?g=G2'); await sleep(300) }
+  await sleep(800)
+  await open()
+  assert.equal(await button('Mark done'), null, 'the second action is shown')
+  S.held.forEach((end) => end(fail))
+  await sleep(800)
+  await open()
+  assert.equal(await button('Mark done'), null, 'the newer state stays (RG-24)')
+  assert.equal(await wentOffline(), false, 'the page stays live')
+}
+
+const overlapSteps = [
+  ['two reads in reverse order: the older one is dropped (RG-24)', reversed(false)],
+  ['two reads in reverse order: the older one fails, the page stays live (RG-24)', reversed(true)],
+  ['after a success whose re-read hangs, the next action is held at once and accepted within about 6 s (RG-24)', async () => {
+    S = { ...fresh(), open: true }
+    await goto('#/cockpit?g=G1')
+    S.muteAfterWrite = true
+    await MARK_DONE()
+    await requested('pilot/agents.gesture.done')
+    const sentAt = Date.now()
+    await move('#/cockpit?g=G2')
+    await MARK_DONE()
+    await says(HELD, '"Nothing was sent: another action is running." was expected')
+    assert.equal(sentTo('pilot/agents.gesture.done').length, 1)
+    await sleep(5500 - (Date.now() - sentAt))
+    await MARK_DONE()
+    await requested('pilot/agents.gesture.done', 2)
+    assert.ok(Date.now() - sentAt < 7000, 'the page was held too long')
+  }],
+  ['eight refused plain writes leave one wait at most, and the ninth arrives (RG-23)', async () => {
+    S = { ...fresh(), quiet: true, plan: { 'plan.capacity.set': { refuse: NO } } }
+    await goto('#/cockpit')
+    for (let n = 1; n <= 8; n++) {
+      await click('More capacity, employer')
+      await requested('plan.capacity.set', n)
+      await sleep(250)
+    }
+    await until(() => S.hanging.size <= 1, () => `one wait at most was expected, the stub holds ${S.hanging.size}`)
+    await click('More capacity, employer')
+    await requested('plan.capacity.set', 9)
   }],
 ]
 
@@ -612,6 +745,28 @@ const plainLost = async (action, body, hash, act, read) => {
   await unknownOnce(action, body)
   await readAfter(action, read)
 }
+const DECISION = (n) => `[aria-label="Decision for k-q${n}"]`
+const lateTextSteps = [
+  ['knowledge: what is typed in question 2 while the answer to question 1 is in flight stays (RG-12)', async () => {
+    S = { ...fresh(), open: true, plan: { 'pilot/anvil.kg.question.answer': ['slow', 'ok'] } }
+    await goto('#/knowledge')
+    await fill(DECISION(1), 'first answer')
+    await submit(DECISION(1))
+    await requested('pilot/anvil.kg.question.answer')
+    await fill(DECISION(2), 'second answer')
+    await says('Answered.', 'the answer was expected to be accepted')
+    await sleep(300)
+    assert.equal(await valueOf(DECISION(2)), 'second answer')
+    assert.equal(await valueOf(DECISION(1)), '', 'the answered field is emptied')
+  }],
+  ...[['agenda', AGENDA], ['project', PROJECT]].map(([name, f]) => [`${name}, add a task: what is typed while the previous add is in flight stays (RG-12)`, async () => {
+    await typed(form(name, { ...f, show: async () => {} }), 'slow')
+    await fill(f.fields[0][0], 'the next task')
+    await sleep(1200)
+    assert.equal(await valueOf(f.fields[0][0]), 'the next task')
+  }]),
+]
+
 const plainSteps = [
   ['knowledge: a lost write says the unknown words and reads again', () => plainLost('anvil.kg.node.add', { class: 'decision', statement: 'sharper words', project: 'p' }, '#/knowledge', async () => {
     await fill('textarea[aria-label="Statement"]', 'sharper words')
@@ -639,6 +794,22 @@ const chainStops = (answers, n) => async () => {
   assert.deepEqual(starts().map((x) => x.body.input.repo), ['/r/a', '/r/b'].slice(0, n), 'the chain stops at the first unknown outcome (AC-3)')
   assert.doesNotMatch(await shown(), /Refused|Nothing was sent/)
 }
+
+const chainGoes = async () => {
+  S = { ...fresh(), setup: [repo('/r/a'), repo('/r/b')], sandbox: false }
+  await goto('#/project/p')
+  await watchSaid('Nothing was sent')
+  await trustAll()
+  await until(() => starts().length === 4, () => `two trusts and two starts were expected, the stub got ${starts().length}`)
+  await sleep(500)
+  assert.equal(await p.evaluate(() => window.__asked), 1, 'Touch ID is asked once')
+  assert.equal(await p.evaluate(() => window.__said), false, 'no "Nothing was sent" (RG-22)')
+}
+/** Marks any moment the page showed `words`. */
+const watchSaid = (words) => p.evaluate((words) => {
+  window.__said = false
+  new MutationObserver(() => { if (document.body.innerText.includes(words)) window.__said = true }).observe(document.body, { subtree: true, childList: true, characterData: true })
+}, words)
 
 const knowledge = (id, text) => ({ id, text, class: 'convention', files: [], state: 'pending' })
 const review = async (plan) => {
@@ -677,6 +848,7 @@ const enterDate = async (mode) => {
 }
 
 const otherSteps = [
+  ['setup chain: started with the window closed, every call leaves on one Touch ID (RG-22)', chainGoes],
   ['setup chain: stops when the first call gets no answer', chainStops(['lost'], 1)],
   ['setup chain: stops when a later call gets no answer', chainStops(['ok', 'lost'], 2)],
   ['replay setup: a lost start is unknown, never "Setup started"', async () => {
@@ -758,7 +930,7 @@ const otherSteps = [
 
 // ---- run ----
 
-const STEPS = [...functionSteps, ...lineSteps, ...notSentSteps, ...typedSteps, lateCapture, ...plainSteps, ...otherSteps]
+const STEPS = [...functionSteps, ...lineSteps, ...notSentSteps, ...typedSteps, lateCapture, ...lateTextSteps, ...overlapSteps, ...plainSteps, ...otherSteps]
 const ONLY = process.env.ANVIL_STEP
 
 const started = {}
@@ -785,6 +957,8 @@ try {
   }
   await run(await open(INIT), STEPS)
   await run(await open(INIT, LIMITS), limitSteps)
+  await run(await open(INIT, LIMITS, short({ '/api/actions': 600 })), silentReadSteps)
+  await run(await open(INIT, LIMITS, short({ '/api/changes': 600 })), quietSteps)
 } finally { await cleanup(started) }
 if (failed) console.log(`${failed} step(s) failed`)
 else console.log('PASS ST-214 lost answer')
