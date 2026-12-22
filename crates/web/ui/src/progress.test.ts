@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonInput, abandonLine, ABANDON_WARNING, canAbandon, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { abandonInput, abandonLine, ABANDON_WARNING, canAbandon, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -125,12 +125,15 @@ test('the line after an answer says who got the note (case 44)', () => {
   assert.match(noteLine('fix', {})!, /no session could receive it/)
 })
 
-test('a project shows its repo stories and the store stories of its repositories', () => {
-  const a = story({ story: 'a' })
+// CTDD: RG-197-30
+test('a project shows the hand-run and the store stories of its repositories only', () => {
+  const a = story({ story: 'a', repo: '/p' })
+  const e = story({ story: 'e', repo: '/other' })
+  const f = story({ story: 'f' })
   const b = story({ story: 'b', source: 'store', repo: '/p' })
   const c = story({ story: 'c', source: 'store', repo: '/other' })
   const d = story({ story: 'd', source: 'store' })
-  assert.deepEqual(ofProject([a, b, c, d], ['/p']).map((s) => s.story), ['a', 'b'])
+  assert.deepEqual(ofProject([a, b, c, d, e, f], ['/p']).map((s) => s.story), ['a', 'b'])
 })
 
 test('rows are read from the action output, repos are filtered to absolute paths', () => {
@@ -230,4 +233,22 @@ test('abandon refusals: a stale revision is said with where the work item is; ot
   assert.match(abandonLine({ ok: false, id: 'rev_stale', message: 'x', data: { rev: 7, state: { current: 'build' } } }), /revision 7, phase build/)
   assert.equal(abandonLine({ ok: false, id: 'not_pilot_action', message: 'only the pilot takes this action' }), 'only the pilot takes this action')
   assert.equal(abandonLine(null), 'Nothing was sent: the Touch ID window is closed or another action is running.')
+})
+
+// CTDD: RG-197-30
+test('the progress list is asked for with no repository', () => {
+  assert.deepEqual(progressInput(['/a', '/b']), {})
+})
+
+// CTDD: RG-197-8
+test('the sheet step fills the four sheet columns', () => {
+  const s = story({ story: 'st-1', source: 'store', steps: [step('sheet', 'to_validate'), step('da', 'closed'), step('code', 'closed')] })
+  assert.deepEqual(states(s), ['waiting', 'waiting', 'waiting', 'waiting', 'todo', 'todo', 'todo', 'na'])
+  assert.deepEqual(states(story({ story: 'st-2', source: 'store', steps: [step('sheet', 'validated'), step('code', 'in_progress'), step('review', 'closed')] })), ['done', 'done', 'done', 'done', 'na', 'progress', 'progress', 'todo'])
+})
+
+// CTDD: RG-197-8
+test('a story with no task says who writes them', () => {
+  assert.equal(noTasksLine(story({ story: 'a', source: 'store' })), 'The planner has not set the tasks of this story yet.')
+  assert.equal(noTasksLine(story({ story: 'a' })), "The agent writes them in the story's state.json.")
 })

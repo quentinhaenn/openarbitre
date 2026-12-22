@@ -487,6 +487,14 @@ pub(super) fn check(repos: &[String]) -> Result<(), ActionError> {
     Ok(())
 }
 
+/// RG-197-30: the registry repositories whose hand-run stories `who` may read.
+pub(super) fn hand_run_repos(
+    _projects: &[anvil_core::ProjectRef],
+    _who: scope::Scope<'_>,
+) -> Vec<PathBuf> {
+    Vec::new()
+}
+
 /// The rows of the list: store stories, then the `state.json` stories of `repos` the store does
 /// not know (store wins), sorted by lowercase name. Core of `agents.progress.list`; ST-63 calls it.
 pub(super) async fn rows<S: Store>(

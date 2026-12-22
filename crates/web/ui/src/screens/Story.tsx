@@ -1,7 +1,7 @@
 // Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, phase documents, rules and verdicts.
 import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, noTasksLine, progressInput, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -15,7 +15,7 @@ import { Badge, Button, Card, CardHead, cx, Empty, Loading, Unoffered } from '..
 /** The stories of the store plus those of `repos`; `null` until the first answer or when the server lacks the action. */
 export function useStories(repos: string[]): Story[] | null {
   const { can } = useStore()
-  const r = useRead(ACTION, { repo: absolute(repos) })
+  const r = useRead(ACTION, progressInput(repos))
   const c = useRead(CHANTIER_LIST, {}, can([CHANTIER_LIST]).real)
   return can([ACTION]).real && r?.ok ? withAlerts(toStories(r.data), c?.ok ? c.data : {}) : null
 }
@@ -305,7 +305,7 @@ function PlanReview({ s }: { s: Story }) {
             </div>
           }
         />
-        {s.tasks.length === 0 && <Empty title="No planned tasks" sub="The agent writes them in the story's state.json." />}
+        {s.tasks.length === 0 && <Empty title="No planned tasks" sub={noTasksLine(s)} />}
         {groups(shownTasks).map((g) => (
           <div key={g.header} className="border-t border-line">
             <p className="bg-page px-4 py-2 text-xs font-medium text-ink">{g.header}</p>

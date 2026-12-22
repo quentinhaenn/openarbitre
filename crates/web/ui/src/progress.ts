@@ -54,6 +54,9 @@ export function toStories(d: Obj): Story[] {
 /** The server takes absolute paths only and refuses the whole call otherwise; at most 20. */
 export const absolute = (repos: string[]): string[] => [...new Set(repos.filter((r) => r.startsWith('/')))].slice(0, 20)
 
+/** What the page sends to `agents.progress.list`. */
+export const progressInput = (repos: string[]): Obj => ({ repo: absolute(repos) })
+
 /** A project's stories: repo stories were read from its repos; a store story counts when its repository is one of them. */
 export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => s.source === 'repo' || repos.includes(s.repo))
 
@@ -155,6 +158,9 @@ export function sinceWords(at: string, now: number): string {
   const t = Date.parse(at)
   return Number.isNaN(t) ? at : (ageWords((now - t) / 1000) ?? 'just now')
 }
+
+/** The empty task list of a story, by where it lives. */
+export const noTasksLine = (_s: Story): string => "The agent writes them in the story's state.json."
 
 export const TASK_WORDS: Record<string, string> = { todo: 'Not started', in_progress: 'In progress', done: 'Done', blocked: 'Blocked' }
 export const taskCounts = (tasks: Task[]) => ({
