@@ -276,15 +276,22 @@ fn index(root: &Path, names: &[String], db: &Path) -> Index {
 
 /// The committed spec at `path`, or why it cannot be used (RG-209-15).
 fn read_spec(root: &Path, path: &str) -> Result<Spec, Diagnostic> {
-    let text = repo::read_file(root, path).map_err(|_| Diagnostic {
+    let whole = |code, message: String| Diagnostic {
         file: path.to_string(),
         range: None,
-        code: "spec_unreadable",
+        code,
         severity: Severity::Error,
         source: Source::Verdict,
-        message: "cannot read the .spec".into(),
-    })?;
-    parse_spec(&text).map_err(|d| d.in_file(path))
+        message,
+    };
+    let text = repo::read_file(root, path)
+        .map_err(|_| whole("spec_unreadable", "cannot read the .spec".into()))?;
+    let spec = parse_spec(&text).map_err(|d| d.in_file(path))?;
+    if spec_path(&spec.domain) != path {
+        let said = format!("the .spec is of domain `{}`; compile again", spec.domain);
+        return Err(whole("domain_mismatch", said));
+    }
+    Ok(spec)
 }
 
 /// Passes 4 and 5 (resolve against the code, trace against the committed specs) of the laws of `f`; the code index with the reports.

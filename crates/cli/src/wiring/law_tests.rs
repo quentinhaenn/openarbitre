@@ -1017,6 +1017,26 @@ fn a_spec_without_its_law_is_refused() {
     assert!(e.message().contains("laws/old.spec"), "{}", e.message());
 }
 
+#[test]
+fn a_spec_of_another_domain_than_its_file_is_a_diagnostic_and_blocks() {
+    let f = fx("header");
+    let d = committed_rt("header", GOOD);
+    let spec = read_to(&d, "laws/pricing.spec").replace("\\spec pricing", "\\spec other");
+    std::fs::write(d.join("laws/pricing.spec"), spec).unwrap();
+    commit(&d);
+    let said = "laws/pricing.spec:0:0 domain_mismatch";
+    for e in [
+        compile(&d, true).expect_err("check"),
+        f.verify(&d).expect_err("verify"),
+    ] {
+        assert_eq!(e.id(), "law_check_failed");
+        assert!(e.message().contains(said), "{}", e.message());
+    }
+    let out = f.status(&d);
+    let x = diag_of(only_domain(&out), "domain_mismatch");
+    assert_eq!(text(get(x, "file")), "laws/pricing.spec");
+}
+
 // Phase 8 review: the drift was read before the wait, the revision after it.
 #[test]
 fn a_law_edited_while_verify_waits_is_read_after_the_wait() {
@@ -1452,7 +1472,7 @@ fn status_whole_file_finding_has_no_range_and_reads_0_0() {
     let f = fx("v2-null");
     let d = repo(
         "v2-null",
-        "\\domain model\n\\transition TR-21 \"t\"\n\\allow s A \\becomes B\n",
+        "\\domain pricing\n\\transition TR-21 \"t\"\n\\allow s A \\becomes B\n",
     );
     let out = f.status(&d);
     let diag = diag_of(only_domain(&out), "not_explored");
