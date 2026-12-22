@@ -70,3 +70,11 @@ Second delta review (Opus, by reading, `80c882fd..936b2a86`), 2026-12-22: **go**
 - the pilot's ticket is tested from the principal to the envelope's read (`only_the_authenticated_pilot_gets_a_pilot_ticket`).
 
 Not done: clearing the go when a new approval finds the copy stale. That path is reached only when no go is stored (`grant_checks`), so there is nothing to clear, and a test holds that it writes one field.
+
+Third delta review (Opus, by reading, `936b2a86..3f4a4819` and the merge of `main` at `cf0930fa`), 2026-12-22: **go**, no semantic conflict in the merge. Left as they are, all fail closed (the run is refused, the go must be given again):
+
+- a run whose session copy was deleted now says that the work item or project changed, where it said that the copy is missing (new in `d2fefc0a`: the origin of a copy that is gone does not read as its project);
+- the clearing does not check that the go it clears is the one it read: a go given again in that moment is cleared too;
+- a run refused for its fingerprint, or while another run holds the lease, leaves a dead go in place; it stays unusable while its origin differs.
+
+Not tested: a dead go is kept while its gesture is executing.
