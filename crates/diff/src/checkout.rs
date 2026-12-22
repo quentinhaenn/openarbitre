@@ -491,8 +491,8 @@ fn guard_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
 }
 
 /// Whether the common dir's `objects/pack` holds a `.promisor` file; a missing directory is no.
-fn promisor_pack(root: &Path) -> Result<bool, ReadError> {
-    let raw = guard_run(
+fn promisor_pack(root: &Path, git: GuardGit) -> Result<bool, ReadError> {
+    let raw = git(
         root,
         &["--no-replace-objects", "rev-parse", "--git-common-dir"],
     )?;
@@ -513,10 +513,22 @@ fn promisor_pack(root: &Path) -> Result<bool, ReadError> {
     Ok(false)
 }
 
+/// How a guard runs git.
+type GuardGit = fn(&Path, &[&str]) -> Result<Vec<u8>, ReadError>;
+
+/// `partial_clone_guard` without the version floor: it reads the configuration and the pack directory, no object.
+pub(crate) fn partial_clone_guard_any_git(root: &Path) -> Result<(), ReadError> {
+    refuse_partial(root, |root, args| run(root, args).map_err(ReadError::Git))
+}
+
 /// Refuses a partial clone: `extensions.partialClone`, a `remote.*.promisor` true, any `remote.*.partialclonefilter`,
 /// or a `.promisor` file in the common dir's `objects/pack` (RG-49).
 pub fn partial_clone_guard(root: &Path) -> Result<(), ReadError> {
-    let raw = guard_run(
+    refuse_partial(root, guard_run)
+}
+
+fn refuse_partial(root: &Path, git: GuardGit) -> Result<(), ReadError> {
+    let raw = git(
         root,
         &["--no-replace-objects", "config", "--null", "--list"],
     )?;
@@ -528,7 +540,7 @@ pub fn partial_clone_guard(root: &Path) -> Result<(), ReadError> {
         };
         config_signal(key, value)
     });
-    if configured || promisor_pack(root)? {
+    if configured || promisor_pack(root, git)? {
         return Err(ReadError::PartialCloneUnsupported);
     }
     Ok(())

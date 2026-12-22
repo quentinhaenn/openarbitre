@@ -212,6 +212,10 @@ fn refused_base_file_is_treated_as_none_with_a_note() {
     );
     assert!(json.contains("\"weakened\":[]"), "{json}");
     assert!(json.contains("\"invariants\":2"), "{json}");
+    assert!(
+        json.contains("\"verdict\":\"pass-without-base-rules\""),
+        "{json}"
+    );
 }
 
 #[test]
@@ -388,6 +392,59 @@ fn a_partial_clone_refuses_a_check_against_a_base() {
         check_against(&c, None).is_ok(),
         "the files on disk are enough"
     );
+}
+
+/// The clone's state cannot be known: refused, not assumed complete.
+#[test]
+fn a_clone_whose_state_cannot_be_told_refuses_a_check_against_a_base() {
+    let (d, a) = pr("unknown", CLEAN, Some(&i2()), |_| {});
+    assert!(check_against(&d, Some(&a)).is_ok());
+    // a file where the directory of packs is expected: unreadable for root too
+    let pack = d.join(".git/objects/pack");
+    fs::remove_dir(&pack).unwrap();
+    fs::write(&pack, "").unwrap();
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!(
+        (e.category(), e.id()),
+        (Category::ToolError, "repository_unreadable")
+    );
+    assert!(e.message().contains("partial clone"), "{e:?}");
+}
+
+/// A refused base is none only for a change that brings valid rules; with none left, nothing would be checked.
+#[test]
+fn a_refused_base_without_a_valid_replacement_refuses_the_check() {
+    let removed = |d: &Path| fs::remove_file(d.join(INV)).unwrap();
+    let emptied = |d: &Path| put(d, INV, "# nothing\n");
+    let none = |d: &Path| put(d, INV, "format = 1\n");
+    for (tag, change) in [
+        ("gone", &removed as &dyn Fn(&Path)),
+        ("empty", &emptied),
+        ("no-rule", &none),
+    ] {
+        let (d, a) = pr(tag, CLEAN, Some("format = 2\n"), |d| change(d));
+        let e = check_against(&d, Some(&a)).unwrap_err();
+        assert_eq!(
+            (e.category(), e.id()),
+            (Category::ToolError, "invariants_refused"),
+            "{tag}"
+        );
+        assert!(e.message().contains("base"), "{e:?}");
+        assert!(
+            data(&e).contains(".anvil/invariants.toml:"),
+            "lists the problem"
+        );
+    }
+}
+
+/// Deleting a valid base file changes nothing: its rules still judge.
+#[test]
+fn a_valid_base_judges_a_change_that_deletes_the_file() {
+    let (d, a) = pr("dropped", DIRTY, Some(&i2()), |d| {
+        fs::remove_file(d.join(INV)).unwrap()
+    });
+    let e = check_against(&d, Some(&a)).unwrap_err();
+    assert_eq!(e.id(), "check_failed");
 }
 
 #[test]

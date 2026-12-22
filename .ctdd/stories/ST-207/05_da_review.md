@@ -244,3 +244,46 @@ All 18 accepted; none rejected. Rule ids 1-45 keep their number; **RG-ST207-46**
 | O-18 | accepted | plan: T-8 stays M (L if `call.rs` had stayed), T-9 S -> M, T-7 L -> XL, PR 1b 900-1 200 lines, whole story about 3 500-4 800 (story updated); base aligned; ST-206 fragment-id dependency noted in the plan header; no mandatory stop was missing |
 
 Rules added or changed: added 46, 47; changed 1, 4, 5, 6, 12 (V1), 14, 15, 17, 19, 24, 25, 27, 28, 29 (moved to wave 2), 30, 31, 33, 34, 35, 37, 43. Plan tasks changed: T-4, T-5, T-6, T-7, T-8, T-9, T-10, T-11, T-13 and both PR 1b stop lists. New pilot points: **P-11** (retry policy amends AC-6) and **P-12** (local process-helper copy plus follow-up PR); P-1, P-3, P-4, P-9 reworded.
+
+
+# Wave 2 review (2026-12-22, Opus, on the first draft of `02b_wave2.md`)
+
+15 objections (7 blocking, 7 major, 1 minor), all accepted. Found sound: A7, A8, B8, B12, C5, D2, and the #478, DA-AB01 and 1000 to 5000 to 50000 cases under C1.
+
+| Id | Objection | Folded into |
+|---|---|---|
+| DA-1 | cut negation or wrong slot published as declared | B3, A5 |
+| DA-2 | kept text no longer supported | C2, C3 |
+| DA-3 | decision lost on a failed run or a two-step withdrawal | B11, C4, C6 |
+| DA-4 | ignored observation read as addressed | B7 |
+| DA-5 | new decision takes a withdrawn id | B2 |
+| DA-6 | unexplained line shown as support | B5 |
+| DA-7 | cycle document sent without permission | B1 |
+| DA-8 | verbatim performance claim | B9 |
+| DA-9 | model claims not checked | B10 |
+| DA-10 | run missing from the key | D3 |
+| DA-11 | revision inputs | D1, B2 |
+| DA-12 | role word list, `Need` | A2 |
+| DA-13 | unrelated additions matched | C1, C3, W-6 |
+| DA-14 | display contradicts the principle | W2-E, in PR 2b |
+| DA-15 | id mapping; two cuts | B1, B6, A4 |
+
+## PR 2b, rules S1 to P4 (2026-12-22, Opus)
+
+On `02c_wave2b.md` v1, before any code. Verdict: do not start coding. 4 blocking, 7 major, 6 minor, all accepted; v2 was not reviewed again. The reviewer read code and specs and ran nothing.
+
+| Id | Objection | Folded into |
+|---|---|---|
+| B1 | ancestry cannot say which head is current (reset, moved base, any caller) | S1, S2 |
+| B2 | one key for two contents; an interpreted report lost | S3, S5 |
+| B3 | purge and retention did not erase | P2, L-3 |
+| B4 | ways to pay twice | I1, I4 |
+| M1 | a crash left a paid call without a trace | I6, S4, known limit |
+| M2 | "nothing left to explain" undefined | I5 |
+| M3 | the predecessor's comparison may be missing | S3 |
+| M4 | case of the repository name | S1 |
+| M5 | attempts lost on an error | I8 |
+| M6 | a failure without a call replaced a good report | I7 |
+| M7 | "cycle documents off" is not fully off | P1, L-2 |
+| Minor | unreadable report, words of I1 and I2, lock directory, `interpret_not_found`, server workers | S8, I1, I2, S6, P2, I3 |
+| L-1 | cost understated; other departures unnamed | L-1 to L-5 |
