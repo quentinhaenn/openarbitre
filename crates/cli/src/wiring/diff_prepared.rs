@@ -6,15 +6,14 @@ use std::path::{Path, PathBuf};
 
 use anvil_codegraph::EXTRACTOR_VERSION;
 use anvil_codegraph::rust::items::sha256_hex;
-use anvil_core::{Store, Value, decode, encode};
-use anvil_diff::comparison::{self, Outcome, Versions};
+use anvil_core::{Value, decode, encode};
+use anvil_diff::comparison::{self, Outcome, PASSES_VERSION, Versions};
 use anvil_diff::model::Comparison;
 use anvil_sqlite::SqliteStore;
 use anvil_sqlite::prepared::{Prepared, Row};
 
 use super::diff_current;
 use crate::modules::foundation::{object, text};
-use crate::store::wait;
 
 /// The file, in the directory of the selected store.
 pub(super) const FILE: &str = "comparison-cache.sqlite";
@@ -24,12 +23,13 @@ const MAX_BYTES: u64 = 268_435_456;
 const TOO_LARGE: &str = "comparison_too_large";
 
 /// What the entries of this store are checked and dropped by, from the snapshots of `prs.refresh`: `store`
-/// (`<device>/<file name>`), `complete` (every bound environment has a snapshot, none truncated) and `open` (the
-/// open pull requests, `<owner/repo#n>` in lower case to head).
+/// (the file name of the store), `complete` (every bound environment has a snapshot, none truncated) and `open` (the
+/// open pull requests, `<owner/repo#n>` in lower case to head). `None` for a store named like the file.
 pub(super) fn listed(store: &SqliteStore) -> Option<Value> {
-    let device = wait(store.device()).ok()?;
-    let device: String = device.0.iter().map(|b| format!("{b:02x}")).collect();
     let name = store.path().file_name()?.to_string_lossy();
+    if name.eq_ignore_ascii_case(FILE) {
+        return None;
+    }
     let mut complete = true;
     let mut lists = Vec::new();
     for snapshot in diff_current::snapshots(store) {
@@ -50,7 +50,7 @@ pub(super) fn listed(store: &SqliteStore) -> Option<Value> {
         };
     }
     Some(object([
-        ("store", Value::Str(format!("{device}/{name}"))),
+        ("store", Value::Str(name.into_owned())),
         ("complete", Value::Bool(complete)),
         ("open", Value::Object(open)),
     ]))
@@ -130,16 +130,7 @@ impl Kept {
             return Some(Outcome::Unavailable { reason: TOO_LARGE });
         }
         let mut c = Comparison::from_value(&decode(&row.body)?).ok()?;
-        let analyzers: BTreeMap<String, String> = c
-            .analyzers
-            .iter()
-            .map(|a| (a.name.clone(), a.version.clone()))
-            .collect();
-        if c.base.resolved != self.merge_base
-            || c.head != self.head
-            || c.segmentation != self.versions.segmentation
-            || analyzers != self.versions.analyzers
-        {
+        if c.base.resolved != self.merge_base {
             return None;
         }
         c.base.requested_oid = requested.into();
@@ -191,9 +182,10 @@ fn sum(row: &Row) -> String {
     sha256_hex(encode(&Value::List(parts.to_vec())).as_bytes())
 }
 
-/// The versions an entry is good for: segmentation, analyzers and code extractor.
+/// The versions an entry is good for: segmentation, analyzers, passes and code extractor.
 pub(super) fn versions_text(versions: &Versions, extractor: u32) -> String {
-    let mut out = format!("{} extractor={extractor}", versions.segmentation);
+    let segmentation = &versions.segmentation;
+    let mut out = format!("{segmentation} passes={PASSES_VERSION} extractor={extractor}");
     for (name, version) in &versions.analyzers {
         out.push_str(&format!(" {name}={version}"));
     }

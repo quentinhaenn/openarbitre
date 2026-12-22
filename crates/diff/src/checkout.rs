@@ -129,12 +129,8 @@ pub fn read_tree(root: &Path, sha: &str) -> Result<Snapshot<'static>, String> {
 }
 
 /// `read_tree` where a blob over `MAX_READ` bytes reads as `CannotRead` (that file only, never the run) and no byte of it is allocated (RG-5, RG-30).
-pub fn read_tree_capped(root: &Path, sha: &str) -> Result<Snapshot<'static>, String> {
-    tree_snapshot(root, sha, MAX_READ, Rc::default())
-}
-
-/// `read_tree_capped` raising `failed` when a read of one of its files fails.
-pub(crate) fn read_tree_flagged(
+/// A read of one of its files that fails raises `failed`.
+pub fn read_tree_capped(
     root: &Path,
     sha: &str,
     failed: Rc<Cell<bool>>,

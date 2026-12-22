@@ -18,6 +18,8 @@ use crate::model::{AnalyzerRun, Block, Comparison, Limit, Observation, Pin, Side
 pub const MAX_COMPARISON_BYTES: usize = 8_388_608;
 /// Segmentation label of ST-199's `canon-2`.
 pub const SEGMENTATION: &str = "canon-2";
+/// Bump when `symbols::annotate`, `mechanical` or `evidence` change what a comparison holds: they have no analyzer version.
+pub const PASSES_VERSION: u32 = 1;
 
 /// What an analyzer returns: its observations and the limits it states (RG-30).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

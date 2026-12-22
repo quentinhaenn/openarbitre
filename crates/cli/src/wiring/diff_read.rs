@@ -379,7 +379,9 @@ pub(super) async fn report<S: Store>(
     let (built, kept) = match stored_comparison(view, &key(&versions, &oid, head)).await? {
         Some(c) => (Outcome::Built(c), None),
         None => {
-            let kept = text(input, "data_dir").and_then(|data| {
+            // a base the caller named neither reads nor replaces the entry
+            let data = text(input, "data_dir").filter(|_| base.is_none());
+            let kept = data.and_then(|data| {
                 let merge_base = comparison::merge_base(&root, &oid, head).ok()??;
                 let data = Path::new(data);
                 Kept::of(input, data, &pr_key, &versions, &merge_base, head).filter(Kept::current)

@@ -36,6 +36,10 @@ impl<'a> Blobs<'a> {
         }
     }
 
+    pub(crate) fn root(&self) -> &'a Path {
+        self.root
+    }
+
     pub(crate) fn failed(&self) -> bool {
         self.failed.get()
     }
@@ -44,27 +48,12 @@ impl<'a> Blobs<'a> {
         self.failed.set(true);
     }
 
-    /// `checkout::has_commit`; a commit this build resolved and no longer finds is a failed read.
-    pub(crate) fn has_commit(&self, oid: &str) -> bool {
-        let found = checkout::has_commit(self.root, oid);
-        if !found && self.commits.borrow().contains_key(oid) {
-            self.fail();
-        }
-        found
-    }
-
     /// `checkout::resolve_commit`, once per revision.
     pub fn commit(&self, rev: &str) -> Option<String> {
         self.commits
             .borrow_mut()
             .entry(rev.into())
-            .or_insert_with(|| {
-                let found = checkout::resolve_commit(self.root, rev);
-                if found.is_err() && checkout::rev_safe(rev).is_ok() {
-                    self.fail();
-                }
-                found.ok()
-            })
+            .or_insert_with(|| checkout::resolve_commit(self.root, rev).ok())
             .clone()
     }
 
@@ -80,7 +69,7 @@ impl<'a> Blobs<'a> {
         if let Some(tree) = self.trees.borrow().get(oid) {
             return Ok(tree.clone());
         }
-        let read = checkout::read_tree_flagged(self.root, oid, self.failed.clone());
+        let read = checkout::read_tree_capped(self.root, oid, self.failed.clone());
         let tree = Rc::new(read.inspect_err(|_| self.fail())?);
         self.trees.borrow_mut().insert(oid.into(), tree.clone());
         Ok(tree)

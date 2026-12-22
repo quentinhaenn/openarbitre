@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::analyzers::rules::rule_ids;
 use crate::blobs::Blobs;
+use crate::checkout;
 use crate::model::{Evidence, Limit, Observation, Ref, Side};
 
 /// Port for the reference types git cannot check; B.1's wiring passes `|_| Ok(false)` (fail closed).
@@ -23,7 +24,7 @@ fn verify_in(blobs: &Blobs, r: &Ref, exists: Exists) -> Result<(), &'static str>
             r.id.len() == 40
                 && r.id.bytes().all(|c| c.is_ascii_hexdigit())
                 && r.revision == r.id
-                && blobs.has_commit(&r.id)
+                && checkout::has_commit(blobs.root(), &r.id)
         }
         "pr_revision" | "knowledge_revision" | "cycle_doc_revision" | "test_run"
         | "law_verdict" => {

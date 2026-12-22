@@ -28,18 +28,13 @@ pub struct Prepared {
     path: PathBuf,
 }
 
-/// Whether `e` says the file is not what this module wrote; a busy or locked file is not damaged.
+/// Whether SQLite itself says the file is damaged; a busy file or a healthy database of another shape is not.
 // ponytail: a damaged page is noticed only by the operation that reads it; `quick_check` at open if it happens.
 fn damaged(e: &Error) -> bool {
-    match e {
-        Error::SqlInputError { .. } | Error::QueryReturnedNoRows | Error::InvalidColumnType(..) => {
-            true
-        }
-        _ => matches!(
-            e.sqlite_error_code(),
-            Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt | ErrorCode::Unknown)
-        ),
-    }
+    matches!(
+        e.sqlite_error_code(),
+        Some(ErrorCode::NotADatabase | ErrorCode::DatabaseCorrupt)
+    )
 }
 
 fn delete(path: &Path) {
@@ -77,7 +72,7 @@ fn connect(path: &Path, owner: &str) -> rusqlite::Result<Option<Connection>> {
 
 impl Prepared {
     /// The file at `path`, created for the store `owner` when absent and again when damaged; `None` when it
-    /// belongs to another store, is in use, or cannot be opened. A file in use is never deleted.
+    /// belongs to another store, is another database, is in use, or cannot be opened. None of these is deleted.
     pub fn open(path: &Path, owner: &str) -> Option<Self> {
         let conn = match connect(path, owner) {
             Err(e) if damaged(&e) => {
