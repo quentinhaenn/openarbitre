@@ -43,13 +43,13 @@ At 1440 px purpose and decisions are on the left, risks and merge in the right c
   - widely used code changed outside every decision (10 places or more outside the tests, all named, the others counted);
   - two decisions without a source.
 
-  On other pull requests, also: files the analysers could not read (#634 has 4), rules weakened, a decision contradicted by its source, a source that cannot be read.
-- **Decisions, ranked without a model.** In order: refused or contradicted by an observed source; the risk of the decision summary (high, medium, low); the number of places outside the change that use the changed code; the path. The rule is written above the list. Each row says its risk, its uses, whether a rule covers it and what is left to open. Above seven decisions, the rest is one fold that names the highest risk inside. Refused, contradicted and high-risk decisions are always listed. Decisions of the summary that match nothing in the report are in the same list, marked as such.
+  Every kind of risk has its place, listed below under "Where each risk is named".
+- **Decisions, ranked without a model.** In order: refused or contradicted by an observed source; the risk of the decision summary (high, medium, low); the number of places outside the change that use the changed code; the path. The rule is written above the list. Each row says its risk, its uses, whether a rule covers it, the changed lines it does not explain and what is left to open. Above seven decisions, the rest is one fold that names the highest risk inside. Refused, contradicted and high-risk decisions are always listed. Decisions of the summary that match nothing in the report are in the same list, marked as such.
 - **Merge.** Blockers, checks, rules, verdicts, the target branch and the button, together.
 
 ### Level 2: one decision
 
-What changes, why, consequences (uses the analysers observed), sources, verdict, previous and next. The text the report does not give stays one quiet line (ST-235 R-10). Then depth limited to the files of this decision: comments, unexplained changes, diff.
+What changes, why, consequences (uses the analysers observed), sources, verdict, previous and next. The text the report does not give stays one quiet line (ST-235 R-10). Beside the verdict: whether a rule covers it, and how many changed lines of its files are in no decision. Then depth limited to the files of this decision: comments, unexplained changes, diff.
 
 ### Level 3: depth
 
@@ -59,6 +59,24 @@ Six folds, closed at first: stories and specifications, commit messages and comm
 - **Counters:** what, how many, then the risk in words: "Unexplained changes, 128 blocks in 28 files, 97 % of the changed lines are in no decision".
 - **A fold never holds the only mention of a risk.** The warnings of the folds and the list of level 1 come from one function; a test checks that each warning is in the list.
 - **Empty** sections are one line, not a fold.
+
+### Where each risk is named
+
+The rule: **an observation or a limit of a kind this table does not know gets its own line at level 1.** Nothing is silent because it is new.
+
+| Risk | At level 1 |
+|---|---|
+| Refusal given or kept from an earlier analysis, rule violated, checks failing, blocker of GitHub | first, as a blocker |
+| Report missing or partial, no analyser run, decisions unreadable or too many | first, "Anvil cannot say what changed", with the cause |
+| Decision contradicted by its source, source that cannot be read, decision without a source | a line, and in the row of the decision |
+| Law changed, rule removed, rule weakened, zone lowered (#510: 3 laws, 2 rules) | a line, with their names |
+| Test removed or checking less; widely used code in no decision; lines in no decision | a line |
+| No check reported, no rule on a decision, rules of the base refused or unknown | a line |
+| Files the analysers could not read (#634: 4), commits not all read (#510: 50 of 112), binary files (#629: 13) | a line, with the number |
+| Risks and open questions the report gives for a decision, guarantee that failed, verdict given at another head | in the row of the decision |
+| Callers and tests the change does not touch, lockfiles, generated files, renames | in the fold only, counted |
+
+`zones_lowered` is in the decision summary but today's page does not read it.
 
 ### Banner, route, Back
 
@@ -70,7 +88,7 @@ Six folds, closed at first: stories and specifications, commit messages and comm
 
 - `j` and `k` change decision, `o` opens the next source, `[` and `]` change source, `esc` closes the source, then returns to the summary.
 - Folds are native `<details>`; risk is a word and a rune, never a colour alone. Opening a decision moves the focus to its article and changes the page title.
-- 390 px: one column, the bar above the navigation, 44 px targets for previous, next, folds, the risks link and Merge.
+- 390 px: one column, the bar above the navigation, 44 px targets for previous, next, the next step, folds, the risks link and Merge.
 
 ### Guarantees of ST-235
 
@@ -86,10 +104,10 @@ Six folds, closed at first: stories and specifications, commit messages and comm
 
 | | 1440 px | 1100 px | 390 px |
 |---|---|---|---|
-| Summary, in screens | 1.8 (161 today) | 2.8 (126) | 3.7 (212) |
+| Summary, in screens | 1.8 (161 today) | 2.9 (126) | 3.8 (212) |
 | First decision, in screens from the top | 0.4 (13.4) | 1.1 (11.1) | 1.6 (18.3) |
 | Elements | 195 (11,263) | 195 | 195 |
-| A decision, in screens | 2.0 | 1.7 | 2.1 |
+| A decision, in screens | 2.0 | 1.8 | 2.2 |
 
 Reached by opening every fold: the 100 quotes, the 37 observations and their 250 places, the 1,640 changed lines. After closing, the elements are back to their first number. The element counts leave out the navigation around the page, in both columns.
 
@@ -136,6 +154,20 @@ The page alone can already separate changed from unchanged story passages: the r
 | X-4 `allow_cycle_docs` | when allowed, only the passages with `changed: true` go to the model as declared sources. It sends less than today on the six old passages of #618, and adds the changed specification passages, whose changed lines are already sent as diff. Off stays off |
 | W-3 `context_revision` | same formula, another value: the list it hashes changes |
 
+### Draft of the rows, NOT SIGNED
+
+To sign after the pilot's answer, in `docs/contract/ST-207.md`.
+
+- **W-1, relevance (delivery 4).** "`Report.declared` items gain `changed?: bool`, on `cycle_doc` only: `true` when a new-side changed line of the comparison falls in `range`, else `false`. For each `.ctdd/stories/<id>/` holding a changed path, the items are the passages with a role of `01_story.md`, as before, and the changed passages of `01_story.md` and `02_specs.md` under any heading. Absent on a report stored before."
+- **X-4.** "When `allow_cycle_docs` is on, only `cycle_doc` items with `changed: true` are sent as declared sources; the others stay in the report and are listed as withheld, reason `not_changed`. Off, none is sent. Changed lines of cycle documents are part of the diff and are sent either way, as before."
+- **W-3.** "Formula unchanged. `sources` covers the wider list and `changed`, so `context_revision` differs from that of a report stored before."
+- **Description (delivery 3).** "`prs.list` and `prs.get` rows gain `body?: string`, the description on GitHub, stored with the row. The report reads it as a `declared` item, `source: pr_body`, role by heading as for any passage; `pr_body_unavailable` stays when it is not stored."
+
+Two effects of the description to accept with it, both from rules already signed:
+
+- **It would go to a model** when the pilot starts a run, as a declared source, like the commit messages. It can be shown without being sent: one more sentence in the row.
+- **Editing it on GitHub would make given verdicts stale**: rule D1 of ST-207 counts it among what a verdict was given on.
+
 ## Alternatives
 
 - **A. Summary, then a decision with its own address (recommended).** The banner, Back and the reading position become simple, and only one decision is in the page.
@@ -151,7 +183,7 @@ The page alone can already separate changed from unchanged story passages: the r
 
 | | What the pilot gets | Size | Cycle |
 |---|---|---|---|
-| 1 | The long sections folded, counted, built when opened; old story passages apart from changed ones; the banner tells the truth; the phone bar is visible. Same page otherwise: about 6 screens instead of 161 at 1440 px (computed from today's measures, not built) | S | Light |
+| 1 | The long sections folded, counted, built when opened; old story passages apart from changed ones; the banner tells the truth; the phone bar is visible. Same page otherwise: 6.5 screens instead of 161 at 1440 px (measured on a throwaway build, not committed) | S | Light |
 | 2 | The summary, the risks, the ranking, one decision at a time, Back | M | Light |
 | 3 | The purpose: Anvil reads and stores the description of the pull request | S | Full: contract row |
 | 4 | The relevance rule in the engine: changed story and specification passages, and what a model receives | S | Full: contract rows |
@@ -174,7 +206,7 @@ The page alone can already separate changed from unchanged story passages: the r
 ## Acceptance criteria (deliveries 1 and 2)
 
 - AC-1 On the #618 report, the summary is under 2 screens at 1440 px and under 400 elements; no `diff.excerpt` is asked before a source or a file is opened.
-- AC-2 Every warning on a closed fold has its line in "Risks and blockers"; removing one from the list fails a test.
+- AC-2 Every kind of observation and of limit has a line in "Risks and blockers" or is in the written list of routine kinds; an unknown kind has a line. Tried on the #510 report (laws and rules) and on an invented kind.
 - AC-3 The banner names a decision only when the route does.
 - AC-4 Every quote, observation and changed line of the report can be reached, and the counters equal what the folds hold.
 - AC-5 Opening a fold or a decision leaves Accept locked; the last source shown unlocks it; Refuse is never locked by a source.
@@ -187,4 +219,5 @@ The page alone can already separate changed from unchanged story passages: the r
 
 One Opus reviewer, from the pilot's point of view, on the first version (captures before the text). In one minute they understood the change from its title, that nothing known blocked it, and that four decisions were expected, two of them refusable only. They could not tell what changes after the merge, nor what each decision decides.
 
-Verdict: not ready, two blocking findings. Both are corrected here: the limits of the analysers had no place, and "no check" and "no rule" read as good news. Also corrected: the risk links reach their exact row, the threshold of "widely used" is stated, the test risk says how it counts, the heading filter of rule 1, the lost address, the focus after a reload, the phone targets, and the description moved before the relevance rule in the deliveries. The corrected version was measured and looked at again by its author, not by the reviewer.
+Verdict: not ready, two blocking findings. Both are corrected here: the limits of the analysers had no place, and "no check" and "no rule" read as good news. Also corrected: the risk links reach their exact row, the threshold of "widely used" is stated, the test risk says how it counts, the heading filter of rule 1, the lost address, the focus after a reload, the phone targets, and the description moved before the relevance rule in the deliveries. 
+Second read, by the same reviewer, on the corrected version: both blocking findings corrected, the risk links, the lost address and the reload confirmed. One new blocking finding: a changed law, a removed rule or a lowered zone would be only inside a closed fold. Corrected here by the table "Where each risk is named", the rule on unknown kinds and AC-2; in the prototype, every kind of observation is now drawn and named. Also corrected: the row and the verdict of a decision say how many lines it does not explain and that no rule covers it; the merge link; the height of the next step. These last corrections were measured and looked at by the author; #618 has no law or rule change, so no capture shows one.
