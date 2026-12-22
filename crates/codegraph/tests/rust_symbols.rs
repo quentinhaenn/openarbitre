@@ -190,7 +190,10 @@ fn extractor_version_is_bound_to_the_output_of_a_wide_sample() {
         .collect();
     assert_eq!(
         (EXTRACTOR_VERSION, digest.as_str()),
-        (4, "PIN"),
+        (
+            4,
+            "ca96271de8725e9ba7833a021e7d915b9185c896c428ca1aacb5da03f6f48036"
+        ),
         "bump EXTRACTOR_VERSION, then pin the new digest"
     );
     assert!(idx.symbols.len() > 25 && idx.error.is_some());
