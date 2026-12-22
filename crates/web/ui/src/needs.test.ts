@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { toCard } from './card.ts'
 import type { Session } from './model.ts'
-import { cardNeed, handleOf, naturesLine, phaseNeed, questionNeed, rowNeeds, sessionNeeds } from './needs.ts'
+import { cardNeed, handleOf, phaseNeed, questionNeed, rowNeeds, sessionNeeds } from './needs.ts'
 import { toView } from './view.ts'
 import { buildRows, looseAsks, needsRows, sessionWait } from './work.ts'
 import { workFixture } from './workFixture.ts'
@@ -27,6 +27,10 @@ test('each kind of entry of the fixture has its nature', () => {
     'fx-6': ['spec'],
     'fx-7': ['plan'],
     'fx-8': ['pr_review'],
+    'fx-9': ['spec'],
+    'fx-10': ['intervention'],
+    'fx-11': ['intervention'],
+    'fx-12': ['intervention'],
   })
   assert.deepEqual(looseAsks(fx.sessions).map((s) => sessionNeeds(s)[0].nature), ['arbitration'])
   assert.deepEqual(fx.cards.map((c) => cardNeed(c).nature), ['authorization', 'pr_review', 'arbitration', 'by_hand'])
@@ -86,7 +90,7 @@ test('a story that waits on its specs asks for the specs, not the plan', () => {
   const story = { ...fx.stories[0], steps: [{ name: 'specs', state: 'to_validate', reason: '' }] }
   const r = row('fx-1', rowsOf([], [], [story]))
   assert.equal(r.wait.cause, 'Waiting for your review: specs.')
-  assert.deepEqual([rowNeeds(r, NOW)[0].question, rowNeeds(r, NOW)[0].wait], ['Do you validate the specs?', 'It stays on this step.'])
+  assert.deepEqual([rowNeeds(r, NOW)[0].question, rowNeeds(r, NOW)[0].act, rowNeeds(r, NOW)[0].wait], ['Do you validate the specs?', '', '']) // ST-232 R-6: its reasons say it
 })
 
 test('a lost session forbids to resume the step it stopped on', () => {
@@ -155,8 +159,4 @@ test('an entry carries a link only when no button of its row handles it', () => 
   assert.equal(handle('fx-2', 1), null)
   assert.equal(handle('fx-2', 2), null) // Validate is served: "Review and decide" stands in the buttons
   assert.deepEqual(handle('fx-7'), { label: 'Review and decide', href: '#/roadmap?g=FX-7' })
-})
-
-test('the counts name the natures, in one order', () => {
-  assert.equal(naturesLine([phaseNeed('plan'), phaseNeed('sheet'), phaseNeed('plan')]), 'Spec validation 1 · Plan validation 2')
 })
