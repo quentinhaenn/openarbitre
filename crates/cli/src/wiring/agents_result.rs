@@ -6,7 +6,7 @@ use anvil_agents::refusal::{
     PROJECT_INVALID, PROJECT_REQUIRED, RESULT_INVALID, RESULT_LIMIT, Refusal,
 };
 use anvil_agents::result::{Content, Event, OPEN_MAX, Row, State, check_key, listed, step};
-use anvil_core::{RecordState, Status};
+use anvil_core::{RecordState, Repo, Status};
 
 use super::super::foundation::int as input_int;
 use super::pilot::refused;
@@ -240,8 +240,8 @@ impl<R: Repo> Agents<R> {
         let next = step(before, &event, &by, ctx.clock.now()).map_err(refused)?;
         let project = current.as_ref().map_or(project, |c| c.project.clone());
         if let Some(row) = &next {
-            // RG-224-7
-            if before.is_none() {
+            // RG-224-7: a new request, or a correction that reopens a closed result
+            if before.is_none_or(|b| b.state == State::Closed) {
                 let open = all(ctx).await?;
                 let open = open
                     .iter()

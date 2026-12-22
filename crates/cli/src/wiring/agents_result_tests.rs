@@ -327,6 +327,27 @@ fn a_project_holds_twenty_open_results_s_10() {
 }
 
 #[test]
+fn a_correction_does_not_reopen_a_result_beyond_twenty_s_13() {
+    let f = two("res-13");
+    ask(&f, &Local, "old", "p").unwrap();
+    give(&f, &Local, "old", "12 s", "p").unwrap();
+    close(&f, &Pilot, "old", 1, "p").unwrap();
+    for i in 0..20 {
+        ask(&f, &Local, &format!("r-{i}"), "p").unwrap();
+    }
+    assert_eq!(
+        refused(give(&f, &Local, "old", "14 s", "p")),
+        "result_limit"
+    );
+    assert_eq!(listed(&f, &Pilot, "p").len(), 20);
+    // the twenty themselves can still be delivered
+    give(&f, &Local, "r-0", "ok", "p").unwrap();
+    close(&f, &Pilot, "r-1", 0, "p").unwrap();
+    give(&f, &Local, "old", "14 s", "p").unwrap();
+    assert_eq!(listed(&f, &Pilot, "p").len(), 20);
+}
+
+#[test]
 fn a_reopened_store_lists_the_same_s_11() {
     let mut f = two("res-11");
     ask(&f, &Local, "bench", "p").unwrap();

@@ -100,7 +100,7 @@ export function Results({ fixture }: { fixture?: Awaited[] }) {
   const now = Date.now()
   return (
     <Card className="overflow-hidden">
-      <CardHead title={unread ? 'Ready for you' : `Ready for you · ${ready.length}`} />
+      <CardHead title={unread ? 'Ready for you' : `Ready for you · ${ready.length}`} sub="Announced by whoever delivers it: available to read, neither checked nor approved." />
       <div className="divide-y divide-line border-t border-line">
         {fixture && <p className="px-4 py-2 text-[13px] text-soft"><Badge>Fixture</Badge> The results below are fixtures.</p>}
         {unread && <p className="px-4 py-2 text-[13px]">Not read: the results you asked for. One may be ready.</p>}

@@ -24,13 +24,15 @@ Vocabulary: a **result** is what the pilot asked for. The word "delivery" stays 
 
 **RG-224-6 Where.** `<kind>:<locator>`, `kind` closed: `review` (`owner/repo#n`, opens Review), `chantier` (a work item name, opens Work), `file` (an absolute path without `..`, shown to copy, never opened nor read). Anvil checks the shape, not the existence.
 
-**RG-224-7 Bound.** At most 20 results not `closed` per project: an `await` that would add one is `result_limit`.
+**RG-224-7 Bound.** At most 20 results not `closed` per project: an `await` that would add one, or a `deliver` that would reopen a closed one, is `result_limit` and writes nothing.
 
 **RG-224-8 List.** `ready` (newest `ready_at` first), then `awaited` (oldest `asked_at` first). `closed` are not listed.
 
 **RG-224-9 Interface.** The bell of the header carries the number of `ready` results and leads to Needs you, where they have their own card, "Ready for you", before "Waiting for you" and never in its count nor its natures. An entry: "Result ready", project and work item, `what`, the result, "Decision expected" when there is one, who delivered it and when, the place, and "Got it" (`close` with the `rev` read; it needs the Touch ID window like every pilot write, reading does not). "Still awaited 2, oldest 3 h" folds the others, each with "No longer awaited" (`close`). A `ready` result that appears while the page is open is spoken once in the live region, by (`project`, `key`, `rev`).
 
 **RG-224-10 No side effect.** `await`, `deliver` and `close` write this record only: no session, work item, gesture or push moves. A decision expected is a sentence; the decision itself stays a request or a phase to validate.
+
+**RG-224-12 What it says.** A result ready is a declaration of availability by the one who delivers it. It is never a proof of success, an approval, an authorization, nor the validation of a delivery; the card says so.
 
 **RG-224-11 A refusal that repairs.** `result_not_awaited` says: "nobody recorded this request: call agents.result.await with this key, then deliver again".
 
@@ -45,5 +47,6 @@ Vocabulary: a **result** is what the pilot asked for. The word "delivery" stays 
 - S-8 a command line call without a session records `local`, never `pilot`.
 - S-9 `close` by a session or a local call: `pilot_only`.
 - S-10 the 21st open `await` of a project: `result_limit`; another project is not affected; a repeated `await` of an open key is not counted twice.
+- S-13 twenty open results: a correction of a closed one is `result_limit`, nothing written; delivering one of the twenty is not limited.
 - S-11 the store reopened: `list` is equal.
 - S-12 four lines, 601 characters, an escape character, a right-to-left override: `result_invalid` with the field.
