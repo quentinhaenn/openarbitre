@@ -245,7 +245,7 @@ test('a lost run with no recorded start drops the "since" part, nowhere an empty
 test('Dismiss on a stale request is a send-back carrying a one-line note the server accepts', () => {
   assert.ok(DISMISS_NOTE.length <= 200 && !/[\r\n]/.test(DISMISS_NOTE))
   const c = ran({ state: 'stale', stale_reason: 'merged', stale_instruction: 're-check' })
-  assert.deepEqual(pilotCall(c, { t: 'sendBack' }, DISMISS_NOTE).body.input, { id: 'g1', note: 'Dismissed by the pilot: its source changed.' })
+  assert.deepEqual(pilotCall(c, { t: 'sendBack' }, DISMISS_NOTE).body.input, { id: 'g1', note: 'Dismissed by the pilot: it is out of date.' })
 })
 
 test('the session id of the request is carried for Ask the session to check', () => {

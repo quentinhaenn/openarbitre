@@ -358,7 +358,7 @@ export const prOf = (c: Pick<Card, 'objects'>) => {
   return m ? { repo: m[1], n: m[2] } : null
 }
 /** Frame 07a "Dismiss": the closest existing action is send-back (the request leaves the pilot's list, the agent reads this note). */
-export const DISMISS_NOTE = 'Dismissed by the pilot: its source changed.'
+export const DISMISS_NOTE = 'Dismissed by the pilot: it is out of date.'
 
 /** What "Check live state" tells the pilot (ST-61 RG-3.1). */
 export const LIVE_SAID = 'Checked: runs settled, sources re-read. This cannot look inside a deploy target.'
