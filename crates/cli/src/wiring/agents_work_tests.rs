@@ -478,7 +478,8 @@ fn an_absent_note_or_pr_keeps_the_stored_one() {
     let max = "n".repeat(200);
     let args = with(set_args("T-1", "done"), "note", Value::Str(max.clone()));
     f.run_as(Some("s-1"), TASK_SET, args).expect("accepted");
-    assert_eq!(field(&f, "T-1", "at"), s(now(&f)));
+    let at = s(now(&f));
+    assert_eq!(field(&f, "T-1", "at"), at);
     assert_eq!(field(&f, "T-1", "note"), max);
 }
 
@@ -598,7 +599,15 @@ fn without_a_proven_session_only_the_pilot_may_write() {
             (PLAN_SET, twin(plan_args(&["T-9=x"], &[]), ITEM, 1)),
         ] {
             let r = run_by(&f, who.clone(), name, args);
-            assert_eq!(refused(r), "phase_transition_refused", "{who:?} {name}");
+            // a record with no token stored, called with one: a wrong claim
+            let unstarted =
+                matches!(&who, Principal::Agent { session: Some(x) } if &**x == "s-unstarted");
+            let want = if unstarted {
+                "identity_mismatch"
+            } else {
+                "phase_transition_refused"
+            };
+            assert_eq!(refused(r), want, "{who:?} {name}");
         }
     }
     assert_eq!(written(&f), before);
@@ -728,7 +737,8 @@ fn after_a_resume_only_the_new_session_moves_the_task() {
     assert_eq!(got, "session_fenced");
     assert_eq!(written(&f), before);
     set(&f, "s-2", "T-1", "in_progress").expect("the current attempt");
-    assert_eq!(field(&f, "T-1", "started"), s(now(&f)));
+    let at = s(now(&f));
+    assert_eq!(field(&f, "T-1", "started"), at);
 }
 
 // CTDD: RG-197-19
