@@ -23,4 +23,11 @@ Reproduced on small crates, 2026-12-22: `cp -p`, a directory swapped with `mv`, 
 | Side effect | changes dates, never contents, in the checkout; the next build there is longer once | removes the development programs of our crates, not the release one |
 | Time | one rebuild of our crates, to measure | the same |
 
+**Recommended: the dates.** Its rules:
+
+- **Which files:** those of the checkout being verified, and nothing else: no other worktree, no submodule, no file git ignores. Files git does not track yet are included, because cargo compiles them too: a new module copied with an old date is the same defect.
+- **A link** is followed only when its target is inside the checkout. A link to an old file outside is not corrected: it stays a known limit.
+- **A date that cannot be written** (read-only file, other owner): Verify refuses, names the file, starts no test and records nothing. It never goes on with a build it cannot vouch for.
+- A dependency outside the repository (`path = "../.."`) is not covered.
+
 Refused: rebuilding only when dates look suspicious. It misses the swapped directory and fires after ordinary edits.
