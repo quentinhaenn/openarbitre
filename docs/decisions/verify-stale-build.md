@@ -30,7 +30,7 @@ Reproduced on small crates, 2026-12-22: `cp -p`, a directory swapped with `mv`, 
 | Side effect | changes dates, never contents, in the checkout; the next build there is longer once | removes the development programs of our crates, not the release one |
 | Time | one rebuild of our crates: 43 s and 48 s in two tries on a loaded Mac | the same |
 
-**Recommended: the dates.** For a build folder outside the checkout, the clean stays as well: two checkouts give the same artefact name to the same crate, so another checkout's build made after our dates would be taken as ours. Two known costs: it removes the programs of another run in that folder; a build of another checkout made between the clean and the test is still taken as ours, a narrow gap that ends when shared folders end (ST-229).
+**Recommended: the dates.** For a build folder outside the checkout, links resolved, the clean stays as well: two checkouts give the same artefact name to the same crate, so another checkout's build made after our dates would be taken as ours. Two known costs: it removes the programs of another run in that folder; a build of another checkout made between the clean and the test is still taken as ours, a narrow gap that ends when shared folders end (ST-229).
 
 Rules of the dates:
 

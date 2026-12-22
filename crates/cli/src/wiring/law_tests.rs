@@ -1319,6 +1319,7 @@ fn date_ahead(dir: &Path) {
 }
 
 // docs/decisions/verify-stale-build.md: two checkouts give the same artefact name to the same crate
+#[cfg(unix)]
 #[test]
 fn a_build_of_another_checkout_in_a_folder_outside_is_not_taken() {
     let code = |limit| {
@@ -1339,6 +1340,14 @@ fn a_build_of_another_checkout_in_a_folder_outside_is_not_taken() {
         ours.contains("FAIL"),
         "the other checkout's program ran: {ours}"
     );
+    // the same folder behind a link inside the checkout
+    std::fs::remove_dir_all(broken.join("target")).ok();
+    std::os::unix::fs::symlink(&target, broken.join("target")).unwrap();
+    std::fs::write(broken.join(".gitignore"), "target\n").unwrap();
+    let _ = first(&right);
+    date_ahead(&target.join("debug"));
+    let linked = verdict_in(&broken, Path::new("target"));
+    assert!(linked.contains("FAIL"), "through a link: {linked}");
 }
 
 // cargo's own files, listed by git here, must stay newer than the sources

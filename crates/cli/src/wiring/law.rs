@@ -1366,9 +1366,11 @@ async fn verify<S: Store>(
     let mut found = Vec::new();
     let mut skipped = Vec::new();
     let mut commands = Vec::new();
+    // links resolved: a `target` linked to a shared folder is outside
+    let shared = !matches!((target.canonicalize(), root.canonicalize()), (Ok(t), Ok(r)) if t.starts_with(&r));
     for krate in &crates {
         // another checkout's build in a shared folder would pass for ours (docs/decisions/verify-stale-build.md)
-        if !target.starts_with(&root) {
+        if shared {
             let _ = std::process::Command::new("cargo")
                 .args(["clean", "-p", krate])
                 .current_dir(&root)
