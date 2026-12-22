@@ -30,7 +30,7 @@
     "6_skeleton": {
       "status": "done",
       "file": ".ctdd/stories/ST-208/06_skeleton.md",
-      "note": "PR 1, then PR 2a (pure core, 38 red tests); PR 2b (wiring) after ST-197"
+      "note": "PR 1, PR 2a (pure core, 38 red tests), PR 2b (wiring, then the fixed merge call)"
     },
     "7_implementation": {
       "status": "pending",
@@ -38,7 +38,7 @@
     },
     "8_review": {
       "status": "pending",
-      "note": "PR 2a reviewed 2026-12-22 (approve with changes, fixed); PR 2b to come"
+      "note": "PR 2a reviewed 2026-12-22 (approve with changes, fixed); PR 2b reviewed 2026-12-22 (approve with changes, fixed; two contract rows await the pilot)"
     }
   },
   "plan": {
