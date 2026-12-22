@@ -329,14 +329,16 @@ impl<R: anvil_core::Repo> Agents<R> {
         let mut unscoped = Vec::new();
         // the copy names the project a session was started for; its repository may have moved since
         let ties = |r: &Rec, name: &str, item: (&str, &str)| {
+            if r.chantier != name {
+                return false;
+            }
             let started = scoped_chantier_of_path(&data.to_string_lossy(), &r.copy);
-            r.chantier == name
-                && match (started.and_then(|(p, _)| p), item.0) {
-                    (Some(p), project) if !project.is_empty() => {
-                        p == anvil_agents::key::id("p-", project)
-                    }
-                    _ => scope::is_of(&reg, &r.repo, item),
+            match (started.and_then(|(p, _)| p), item.0) {
+                (Some(p), project) if !project.is_empty() => {
+                    p == anvil_agents::key::id("p-", project)
                 }
+                _ => scope::is_of(&reg, &r.repo, item),
+            }
         };
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
