@@ -10,6 +10,7 @@ Waits: PR 1 on ST-207 PR 2a; PR 2 on ST-207 PR 2b (report store); PR 3 on ST-208
 | 1 | T-4 merge table and override | RG-19, 21 | `crates/diff/src/merge.rs` new | |
 | 2 store and actions | T-5 lock, records, `CURRENT` and predecessor | RG-5 to 7, 17 | `crates/cli/src/wiring/diff_review.rs` new; the `CURRENT` writer and its lock are those of ST-207 PR 2b, extended with the lineage | contract rows, authorization |
 | 2 | T-6 actions, `pilot_only/ST-223.txt` | RG-15, 16, 25, table D | same | |
+| 2 | T-6a content put back: a hash per block in the record, the five conditions of `02_specs.md` "Conditions before the merge gate goes live" | principle, RG-9 | `carry.rs`, `lineage.rs`, `compose.rs` | contract row; blocks the merge of PR 2 |
 | 2 | T-7 PR body and base: GitHub reads, storage, base fetched with the pull request | D-1, RG-22 | `wiring/{pulls,prs,diff}.rs`, `crates/prs/src/model.rs` | |
 | 3 merge | T-8 facts function; hooks in `call::execute` and `envelope_run` | RG-19, 20, 23 | `wiring/merge_verdict.rs` new, `call.rs`, `wiring/agents_exec.rs` (with A) | merge gate |
 | 3 | T-9 `prs.merge` inputs, end of the injection | RG-20 to 22 | `wiring/prs.rs`, `crates/prs/src/rules.rs`, `serve/gate.rs` | merge gate, contract |

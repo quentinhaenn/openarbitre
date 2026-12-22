@@ -46,11 +46,11 @@ function Behaviour({ f }: { f: Fixture }): ReactNode {
         {f.rows.map((row) => (
           <li key={row.when} className="flex flex-col gap-1.5">
             <p>{row.when}</p>
-            <dl className="flex flex-wrap gap-x-6 gap-y-1 text-[13px]">
+            <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
               <div className="flex gap-1.5"><dt>now</dt><dd>{row.now}</dd></div>
               <div className="flex gap-1.5"><dt>proposed</dt><dd>{row.proposed}</dd></div>
             </dl>
-            <span className="inline-flex items-center gap-1.5 text-[13px]"><Glyph id={m.rune} />{m.word}</span>
+            <span className="inline-flex items-center gap-1.5 text-sm"><Glyph id={m.rune} />{m.word}</span>
           </li>
         ))}
       </ul>
@@ -126,7 +126,7 @@ function Source({ f }: { f: Fixture }): ReactNode {
 function Inspect({ f }: { f: Fixture }): ReactNode {
   const p = provenanceOf(f.provenance)
   return (
-    <div className="flex flex-col gap-2 text-[13px]">
+    <div className="flex flex-col gap-2 text-sm">
       <h2 className="t-title">Inspect</h2>
       <p>{p.raisedBy}</p>
       <p>{p.resultFrom}</p>
@@ -179,7 +179,7 @@ export function Scenarios(): ReactNode {
         <nav data-list aria-label="Scenario list" className={r.sel ? 'w-72 shrink-0 max-md:hidden' : 'w-72 shrink-0 max-md:w-auto'}>
           <a data-sel={f.id} href={hashOf({ page: 'scenarios', sel: f.id })} aria-current={r.sel === f.id ? 'true' : undefined} className="flex flex-col gap-1 px-3 py-2">
             <span>{f.title}</span>
-            <span className="flex flex-wrap items-center gap-2 text-[13px]">
+            <span className="flex flex-wrap items-center gap-2 text-sm">
               <span>{f.kind}</span>
               <code>{f.id}</code>
               <span className="inline-flex items-center gap-1"><Glyph id="open-frame" />{f.status}</span>

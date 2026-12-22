@@ -267,6 +267,74 @@ fn validated_and_skipped_steps_are_not_listed() {
 }
 
 #[test]
+fn a_deferred_or_unknown_step_left_is_said_and_an_abandoned_task_is_not_left_st233() {
+    let f = fx("roadmap-putoff");
+    let r = repo(&f, "r1");
+    let st = r#"{"phases":{"1_sheet":{"status":"done"},"2_code":{"status":"parked"},"3_review":{"status":"deferred"}},
+        "tasks":{"T-1":{"status":"abandoned"},"T-2":{"status":"todo"}}}"#;
+    plant(&r, "ST-5", st);
+    epic(&f, "e", "M", &r, &["ST-5=Five"]);
+    let out = left(&f, &[]).unwrap();
+    let Value::List(steps) = at(story_at(&out), &["steps"]) else {
+        panic!()
+    };
+    let got: Vec<_> = steps
+        .iter()
+        .map(|s| (txt(s, "name"), txt(s, "state")))
+        .collect();
+    let want = [("code", "unknown"), ("review", "deferred")];
+    assert_eq!(got, want.map(|(a, b)| (a.to_string(), b.to_string())));
+    assert_eq!(
+        txt(&out, "text"),
+        "M: 1 story left (ST-5): code status unknown, review deferred; 1 task left; 0 gestures waiting for you."
+    );
+}
+
+#[test]
+fn open_tasks_keep_a_story_whose_steps_are_over_in_what_is_left_st233() {
+    let f = fx("roadmap-tasks");
+    let r = repo(&f, "r1");
+    let st = |tasks: &str| {
+        format!(
+            r#"{{"phases":{{"1_a":{{"status":"done"}},"2_b":{{"status":"skipped"}}}},"tasks":{{{tasks}}}}}"#
+        )
+    };
+    plant(
+        &r,
+        "ST-5",
+        &st(r#""T-1":{"status":"blocked","note":"no key"},"T-2":{"status":"done"}"#),
+    );
+    plant(
+        &r,
+        "ST-6",
+        &st(r#""T-1":{"status":"done"},"T-2":{"status":"abandoned"}"#),
+    );
+    epic(&f, "e", "M", &r, &["ST-5=Five", "ST-6=Six"]);
+    let out = left(&f, &[]).unwrap();
+    assert_eq!(counts(at(&out, &["totals"])), [1, 1, 0]);
+    let Value::List(blocks) = at(&out, &["blocks"]) else {
+        panic!()
+    };
+    let Value::List(milestones) = at(&blocks[0], &["milestones"]) else {
+        panic!()
+    };
+    assert_eq!(at(&milestones[0], &["done"]), &Value::Bool(false));
+    let story = story_at(&out);
+    assert_eq!(txt(story, "id"), "ST-5");
+    let Value::List(tasks) = at(story, &["tasks"]) else {
+        panic!()
+    };
+    assert_eq!(
+        (txt(&tasks[0], "id"), txt(&tasks[0], "status")),
+        ("T-1".into(), "blocked".into())
+    );
+    assert_eq!(
+        txt(&out, "text"),
+        "M: 1 story left (ST-5): every step is over but tasks are open; 1 task left; 0 gestures waiting for you."
+    );
+}
+
+#[test]
 fn two_stories_left_join_with_a_slash_and_plural() {
     let f = fx("roadmap-two");
     let r = repo(&f, "r1");

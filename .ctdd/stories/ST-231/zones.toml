@@ -1,0 +1,13 @@
+# ST-231 zones: format in CONTRIBUTING.md. Interface only.
+Gen = [
+  "crates/web/ui/src/prGroups.ts",
+  "crates/web/ui/src/prGroups.test.ts",
+  "crates/web/ui/src/screens/ReviewG3.tsx",
+  "crates/web/ui/src/g3.css",
+  "crates/web/ui/src/theme.ts",
+  "crates/web/ui/src/snapshot.ts",
+  "crates/web/ui/src/store.tsx",
+  "crates/web/ui/src/screens/Review.tsx",
+  "crates/web/ui/render/**",
+  ".ctdd/stories/ST-231/**",
+]

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonLine, ABANDON_WARNING, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, storyInput, docHeading, documentsNote, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { abandonLine, ABANDON_WARNING, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, storyInput, docHeading, documentsNote, waitingForPlan, windowMessage, type Story, storiesNotRead, cellWords, finished, CELL_MARK, openTasks, openTasksLine, notDone } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -9,17 +9,17 @@ const task = (id: string, pr = 0, status = 'todo') => ({ id, status, note: '', a
 const states = (s: Story) => cells(s).map((c) => c.state)
 
 test('the eight columns follow the step names of a repo story', () => {
-  const s = story({ story: 'ST-1', steps: [step('story', 'validated'), step('specs', 'in_progress'), step('archi', 'closed'), step('plan', 'to_validate'), step('da', 'skipped', 'skipped by hand'), step('skeleton', 'closed'), step('implementation', 'closed'), step('review_done', 'validated')] })
+  const s = story({ story: 'ST-1', steps: [step('story', 'done'), step('specs', 'in_progress'), step('archi', 'closed'), step('plan', 'to_validate'), step('da', 'skipped', 'skipped by hand'), step('skeleton', 'closed'), step('implementation', 'closed'), step('review_done', 'done')] })
   assert.deepEqual(states(s), ['done', 'progress', 'todo', 'waiting', 'skipped', 'todo', 'todo', 'done'])
 })
 
 test('a skipped step "not required" and every absent step read as not required', () => {
-  const s = story({ story: 'ST-1', steps: [step('story', 'validated'), step('da', 'skipped', 'Not required for Gen'), step('plan', 'validated')] })
+  const s = story({ story: 'ST-1', steps: [step('story', 'done'), step('da', 'skipped', 'Not required for Gen'), step('plan', 'done')] })
   assert.deepEqual(states(s), ['done', 'na', 'na', 'done', 'na', 'na', 'na', 'na'])
 })
 
 test('the store step "code" fills scaffold and build, an unreadable story has no dashed cells', () => {
-  const s = story({ story: 'st-1', source: 'store', steps: [step('story', 'validated'), step('specs', 'validated'), step('plan', 'validated'), step('da', 'validated'), step('code', 'in_progress'), step('review', 'closed')] })
+  const s = story({ story: 'st-1', source: 'store', steps: [step('story', 'done'), step('specs', 'done'), step('plan', 'done'), step('da', 'done'), step('code', 'in_progress'), step('review', 'closed')] })
   assert.deepEqual(states(s), ['done', 'done', 'na', 'done', 'done', 'progress', 'progress', 'todo'])
   assert.deepEqual(states(story({ story: 'x', unreadable: true })), Array(8).fill('todo'))
 })
@@ -233,11 +233,70 @@ test('the progress list is asked for with no repository', () => {
 test('the sheet step fills the four sheet columns', () => {
   const s = story({ story: 'st-1', source: 'store', steps: [step('sheet', 'to_validate'), step('da', 'closed'), step('code', 'closed')] })
   assert.deepEqual(states(s), ['waiting', 'waiting', 'waiting', 'waiting', 'todo', 'todo', 'todo', 'na'])
-  assert.deepEqual(states(story({ story: 'st-2', source: 'store', steps: [step('sheet', 'validated'), step('code', 'in_progress'), step('review', 'closed')] })), ['done', 'done', 'done', 'done', 'na', 'progress', 'progress', 'todo'])
+  assert.deepEqual(states(story({ story: 'st-2', source: 'store', steps: [step('sheet', 'validated'), step('code', 'in_progress'), step('review', 'closed')] })), ['validated', 'validated', 'validated', 'validated', 'na', 'progress', 'progress', 'todo'])
 })
 
 // CTDD: RG-197-8
 test('a story with no task says who writes them', () => {
   assert.equal(noTasksLine(story({ story: 'a', source: 'store' })), 'The planner has not set the tasks of this story yet.')
   assert.equal(noTasksLine(story({ story: 'a' })), "The agent writes them in the story's state.json.")
+})
+
+test('each way a step ends is said in its own words, and only a named validation is one (ST-233)', () => {
+  const s = story({ story: 'ST-1', steps: [
+    step('story', 'validated'), step('specs', 'done'), step('archi', 'admin_closed', 'merged in #478'), step('plan', 'abandoned', 'cut'),
+    step('da', 'unknown', 'done_pr1'), step('skeleton', 'skipped', 'by hand'), step('impl', 'closed'), step('review', 'deferred', 'until CI resumes')] })
+  assert.deepEqual(states(s), ['validated', 'done', 'admin', 'abandoned', 'unknown', 'skipped', 'todo', 'deferred'])
+  assert.deepEqual(cells(s).map(cellWords), ['validated by the pilot', 'finished, no validation recorded', 'closed administratively, not validated: merged in #478', 'abandoned: cut', 'unknown status: done_pr1', 'skipped: by hand', 'not started', 'deferred: until CI resumes'])
+  assert.equal(cellWords(cells(story({ story: 'a', steps: [step('review', 'deferred')] }))[7]), 'deferred')
+})
+
+test('a story with nothing left but deferred steps is "Deferred": neither done, nor in progress, nor waiting (ST-233)', () => {
+  const s = story({ story: 'ST-1', steps: [step('story', 'done'), step('review', 'deferred')] })
+  assert.deepEqual([stateOf(s), stateWord(s), finished(s)], ['deferred', 'Deferred', false])
+  assert.deepEqual(summary([s]), { total: 1, done: 0, waiting: 0, running: 0 })
+  assert.equal(stateOf(story({ story: 'ST-2', current: 'plan', steps: [step('story', 'deferred'), step('plan', 'to_validate')] })), 'waiting')
+  assert.equal(stateOf(story({ story: 'ST-3', current: 'plan', steps: [step('story', 'done'), step('specs', 'deferred'), step('plan', 'closed')] })), 'progress')
+  assert.equal(stateOf(story({ story: 'ST-4', steps: [step('story', 'done'), step('plan', 'admin_closed'), step('da', 'abandoned')] })), 'done')
+})
+
+test('skipped, closed administratively, deferred and abandoned differ without colour: one mark each (ST-233)', () => {
+  assert.deepEqual([CELL_MARK.skipped, CELL_MARK.admin, CELL_MARK.deferred, CELL_MARK.abandoned], ['skip', 'lock', 'pause', 'ban'])
+})
+
+test('a story where nothing was finished says so: "Abandoned" or "Closed", and it still counts as finished (ST-233)', () => {
+  const of = (...states: string[]) => story({ story: 'ST-1', steps: states.map((x, i) => step(['story', 'specs', 'plan'][i], x)) })
+  for (const [s, state, word] of [
+    [of('abandoned', 'abandoned'), 'abandoned', 'Abandoned'],
+    [of('skipped', 'abandoned'), 'abandoned', 'Abandoned'],
+    [of('admin_closed', 'abandoned'), 'closed', 'Closed'],
+    [of('skipped', 'skipped'), 'inapplicable', 'No applicable step'],
+    [of('admin_closed', 'admin_closed'), 'closed', 'Closed'],
+    [of('admin_closed', 'skipped'), 'closed', 'Closed'],
+    [of('done', 'abandoned'), 'done', 'Done'],
+    [of('validated', 'skipped'), 'done', 'Done'],
+  ] as const) assert.deepEqual([stateOf(s), stateWord(s), finished(s)], [state, word, true])
+})
+
+test('what the list could not read is named with its reason; nothing is said before an answer (ST-233, ST-197)', () => {
+  const unread = (...repos: string[]) => ({ ok: true as const, data: { stories: [], unread: repos.map((repo) => ({ repo, reason: 'the folder does not exist' })) } })
+  assert.deepEqual(storiesNotRead(null), [])
+  assert.deepEqual(storiesNotRead(unread()), [])
+  assert.deepEqual(storiesNotRead(unread('/a', '/b')), ['/a: the folder does not exist', '/b: the folder does not exist'])
+  assert.deepEqual(storiesNotRead(unread('/a', '/b'), ['/b', '/c']), ['/b: the folder does not exist']) // the page of one project
+  assert.deepEqual(storiesNotRead({ ok: false, id: 'store_busy', message: 'no' }, ['/b']), ['the store: no'])
+  assert.deepEqual(storiesNotRead({ ok: false, id: 'store_busy', message: '' }), ['the store: store_busy'])
+})
+
+test('a story whose steps are all over with tasks still open says so and is not hidden with the finished ones (ST-233)', () => {
+  const task = (status: string) => ({ id: status, status, note: '', at: '', pr: 0 })
+  const of = (states: string[], ...tasks: string[]) => story({ story: 'ST-1', steps: states.map((x) => step('plan', x)), tasks: tasks.map(task) })
+  const over = ['done', 'validated', 'admin_closed', 'abandoned', 'skipped']
+  assert.equal(openTasks(of(over, 'todo', 'in_progress', 'blocked', 'done', 'abandoned')), 3)
+  assert.equal(openTasksLine(3), '3 tasks still open')
+  assert.equal(openTasksLine(1), '1 task still open')
+  assert.equal(openTasksLine(0), '')
+  for (const state of ['deferred', 'unknown', 'closed', 'in_progress', 'to_validate']) assert.equal(openTasks(of(['done', state], 'todo')), 0, state)
+  assert.equal(openTasks(of([], 'todo')), 0)
+  assert.deepEqual([notDone(of(['done'], 'blocked')), finished(of(['done'], 'blocked')), notDone(of(['done'], 'done')), notDone({ ...of(['closed'], 'done'), current: 'plan' })], [true, true, false, true])
 })

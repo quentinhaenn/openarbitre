@@ -49,8 +49,9 @@
       "note": "Inbox.tsx wiring"
     },
     "T-3": {
-      "status": "blocked",
-      "note": "Needs.tsx and Questions.tsx kept: Project.tsx and Knowledge.tsx still import them"
+      "status": "done",
+      "note": "Needs.tsx and Questions.tsx deleted on 2026-12-12 by 65bbc025 (ST-175, ST-176); confirmed by the pilot 2026-12-22",
+      "ref": "65bbc025"
     }
   }
 }

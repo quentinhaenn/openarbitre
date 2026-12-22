@@ -283,6 +283,45 @@ fn git(d: &Path, args: &[&str]) -> String {
     String::from_utf8(o.stdout).unwrap().trim().to_string()
 }
 
+/// Something the law compiler reads is hidden by a sparse checkout: refused, not checked in part.
+#[test]
+fn a_sparse_checkout_that_hides_a_law_or_code_is_refused() {
+    for (tag, file, refused) in [
+        ("sparse-law", "laws/pricing.law", true),
+        ("sparse-spec", "laws/pricing.spec", true),
+        ("sparse-rust", "src/lib.rs", true),
+        ("sparse-ts", "web/a.test.ts", true),
+        ("sparse-manifest", "Cargo.toml", true),
+        ("sparse-doc", "laws/README.md", false),
+    ] {
+        let d = repo(tag, LAW);
+        std::fs::create_dir_all(d.join("web")).unwrap();
+        std::fs::write(d.join("web/a.test.ts"), "export const a = 1;\n").unwrap();
+        std::fs::write(d.join("laws/README.md"), "x\n").unwrap();
+        compile(&d, false).expect("compiles");
+        git(&d, &["add", "-A"]);
+        let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+        let commit = ["-c", "commit.gpgsign=false", "commit", "-qm", "c"];
+        git(&d, &[&who[..], &commit[..]].concat());
+        compile(&d, true).expect("checks");
+        let hide = format!("!/{file}");
+        git(&d, &["sparse-checkout", "set", "--no-cone", "/*", &hide]);
+        assert!(!d.join(file).exists(), "{file}");
+        if refused {
+            assert_eq!(verify(&d).unwrap_err().id(), "repository_unreadable");
+        }
+        for r in [compile(&d, true), compile(&d, false)] {
+            if refused {
+                let e = r.unwrap_err();
+                assert_eq!(e.id(), "repository_unreadable", "{e:?}");
+                assert!(e.message().contains(file), "{e:?}");
+            } else {
+                r.expect("a document is not read");
+            }
+        }
+    }
+}
+
 #[test]
 fn status_gives_source_spec_and_no_diagnostic_for_a_clean_domain() {
     let d = repo("status-clean", LAW);

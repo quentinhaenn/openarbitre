@@ -16,7 +16,7 @@ test('the four reception cases land in their band', () => {
 })
 
 test('a normal wait stays out of Needs you, a permission and a dead session are in', () => {
-  assert.deepEqual(needsRows(rows).map((r) => r.key), ['fx-2', 'fx-5', 'fx-6', 'fx-7', 'fx-8', 'fx-3'])
+  assert.deepEqual(needsRows(rows).map((r) => r.key), ['fx-2', 'fx-5', 'fx-6', 'fx-7', 'fx-8', 'fx-9', 'fx-10', 'fx-11', 'fx-12', 'fx-3'])
 })
 
 test('a merge wait says nothing watches the pull request and links Review', () => {
@@ -34,6 +34,18 @@ test('tasks are counted as tasks; without a list the last milestone is shown', (
   assert.equal(remainingOf(fx.stories[0]), '2 of 3 tasks done')
   assert.equal(remainingOf({ ...fx.stories[0], tasks: [], steps: [{ name: 'plan', state: 'validated', reason: '' }, { name: 'impl', state: 'in_progress', reason: '' }] }), 'No task list. Last milestone: plan.')
   assert.equal(remainingOf(undefined), 'Unknown: no declared work item.')
+})
+
+test('abandoned tasks and put-off steps are said for what they are (ST-233)', () => {
+  const task = (id: string, status: string) => ({ id, status, note: '', at: '', pr: 7 })
+  const of = (states: string[], tasks = [task('T-1', 'done'), task('T-2', 'abandoned')]) => ({ ...fx.stories[0], current: '', tasks, steps: states.map((state) => ({ name: 'plan', state, reason: '' })) })
+  assert.equal(remainingOf(of(['done'])), '1 of 1 tasks done')
+  assert.equal(remainingOf(of(['done'], [task('T-2', 'abandoned')])), 'No task list. Last milestone: plan.')
+  const one = (s: ReturnType<typeof of>) => buildRows([], [s], NOW, 0)[0]
+  assert.equal(one(of(['done'])).step, 'All steps finished')
+  assert.equal(one(of(['done', 'deferred'])).step, 'Remaining steps deferred')
+  assert.deepEqual([['abandoned', 'skipped'], ['skipped'], ['admin_closed', 'abandoned']].map((x) => one(of(x)).step), ['Abandoned', 'No applicable step', 'Closed'])
+  assert.match(one(of(['done'])).wait.cause, /Declared complete with pull request #7/)
 })
 
 test('observation and last progress are separate; progress is fresh only after the last visit', () => {
@@ -59,7 +71,7 @@ test('elapsed words', () => {
 })
 
 test('the counts line separates what needs the pilot from a normal wait', () => {
-  assert.equal(countsLine(rows), '5 need you · 1 failed or unobservable · 1 working · 1 waiting normally')
+  assert.equal(countsLine(rows), '6 need you · 4 failed or unobservable · 1 working · 1 waiting normally')
 })
 
 test('a story with a task still open is not waiting for a merge', () => {

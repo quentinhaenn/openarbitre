@@ -29,8 +29,8 @@ test('an environment filter hides only what a project places in the other enviro
 })
 
 test('a project filter keeps that project; "No project" keeps what no project holds', () => {
-  assert.deepEqual(ids('all', 'lib'), [['s-l'], ['L', 'R'], ['l']])
-  assert.deepEqual(ids('all', null, 'atlas'), [['s-a'], ['A', 'R'], ['a']])
+  assert.deepEqual(ids('all', 'lib'), [['s-l'], ['L'], ['l']])
+  assert.deepEqual(ids('all', null, 'atlas'), [['s-a'], ['A'], ['a']])
   assert.deepEqual(ids('all', null, NO_PROJECT), [['s-none'], ['N', 'R'], ['old', 'u']])
 })
 
@@ -50,10 +50,9 @@ test('a shared name is reconciled in its own project; one that names no project 
   assert.deepEqual(scopeWork(two, { env: 'all', project: null }, '', P).views.slice(1).map((v) => v.verbs![0].enabled), [true, true])
 })
 
-test('a story read from a repository names no repository: a project filter keeps it, unless its own view was filtered out', () => {
-  const hidden = { ...all, views: [view('r', 'atlas')] }
-  assert.equal(scopeWork(hidden, { env: 'all', project: 'lib' }, '', P).stories.some((s) => s.story === 'R'), false)
-  assert.equal(scopeWork(hidden, { env: 'all', project: 'atlas' }, '', P).stories.some((s) => s.story === 'R'), true)
+test('a project filter shows its own stories only: one of an unknown repository is not kept (ST-233)', () => {
+  assert.equal(scopeWork(all, { env: 'all', project: 'atlas' }, '', P).stories.some((s) => s.story === 'R'), false)
+  assert.equal(scopeWork(all, { env: 'all', project: null }, '', P).stories.some((s) => s.story === 'R'), true)
 })
 
 test('a kept project the page no longer offers filters nothing', () => {

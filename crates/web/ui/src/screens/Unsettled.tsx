@@ -37,7 +37,7 @@ export function Settle({ id, fixture }: { id: string; fixture?: boolean }) {
   }
 
   return (
-    <div className="space-y-1 py-1 text-[13px] text-ink">
+    <div className="space-y-1 py-1 text-sm text-ink">
       {!said?.ok && <div className="flex flex-wrap items-center gap-2">
         <Button className={WRAP} disabled={busy || !!paused} onClick={() => void send('delivered')}>It arrived</Button>
         <Button className={WRAP} disabled={busy || !!paused} onClick={(e) => { opener.current = e.currentTarget; setSaid(null); setConfirm(true) }}>Send it again</Button>
@@ -63,21 +63,21 @@ const SAMPLE: Unsettled = { id: 'fixture', at: Date.now() - 480_000, from: 'You'
 export function UnsettledList({ session, fixture }: { session: string; fixture?: boolean }) {
   const st = useStore()
   const r = useRead(PUSHES, { session }, !fixture)
-  if (!fixture && !r) return <p className="py-1 text-[13px] text-soft">{pausedLine(st.conn) ? `Not read: ${pausedLine(st.conn)}` : 'Reading the messages…'}</p>
+  if (!fixture && !r) return <p className="py-1 text-sm text-soft">{pausedLine(st.conn) ? `Not read: ${pausedLine(st.conn)}` : 'Reading the messages…'}</p>
   if (!fixture && r && !r.ok) {
     return (
-      <div className="space-y-1 py-1 text-[13px]">
+      <div className="space-y-1 py-1 text-sm">
         <p className="break-words text-attention">Not read: {outcomeLine(r).text}</p>
         {isPresenceLost(r.id) && <Button v="primary" className={WRAP} onClick={() => void st.reopenWindow('Open the Touch ID window to read the messages.').then((ok) => ok && st.reload())}>Open the Touch ID window</Button>}
       </div>
     )
   }
   const items = fixture ? [SAMPLE] : r?.ok ? toUnsettled(r.data) : []
-  if (items.length === 0) return <p className="py-1 text-[13px] text-soft">No uncertain message is left to settle.</p>
+  if (items.length === 0) return <p className="py-1 text-sm text-soft">No uncertain message is left to settle.</p>
   return (
     <ul className="space-y-2">
       {items.map((u) => (
-        <li key={`${u.id}@${u.at}`} className="min-w-0 text-[13px]">
+        <li key={`${u.id}@${u.at}`} className="min-w-0 text-sm">
           {fixture && <Badge>Fixture</Badge>}
           <p className="text-soft">{u.from}{settleTime(u.at, Date.now())}</p>
           <p className="break-words whitespace-pre-wrap">{u.text}</p>

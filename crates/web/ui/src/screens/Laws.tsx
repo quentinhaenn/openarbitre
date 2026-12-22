@@ -1,7 +1,7 @@
 // Laws tab (ST-205): one page per rule, G3 Lamp-lit desk. Logic: ../laws.ts and ../lawMode.ts.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import '../g3.css'
-import { strings, type Result } from '../api.ts'
+import { isUnknown, strings, type Result } from '../api.ts'
 import { clockText } from '../card.ts'
 import { linesOf, rulesOf, segments, shown } from '../lawMode.ts'
 import { bindResults, COMPILE, compileInput, dayOf, findingsLine, findingsOf, lockLine, pickOf, resolutionTable, resultOf, STATUS, statusInput, toDomains, VERIFY, verdictBadge, verifyInput, verifyLines, verifyReduce, type Diag, type Domain, type Verdict } from '../laws.ts'
@@ -35,7 +35,7 @@ export function RulesCard({ repo }: { repo: string }) {
       <h2 className="font-medium">Rules and verdicts</h2>
       {domains.map((d) => (
         <div key={d.domain} className="space-y-1">
-          <p className="text-[13px] font-medium">{shown(d.domain)} <span className="font-normal text-soft">{lockLine(d)}</span></p>
+          <p className="text-sm font-medium">{shown(d.domain)} <span className="font-normal text-soft">{lockLine(d)}</span></p>
           <Verdicts rows={d.verdicts} />
         </div>
       ))}
@@ -45,8 +45,8 @@ export function RulesCard({ repo }: { repo: string }) {
 
 const CLOSED = 'Open the Touch ID window first.'
 const BUSY = 'Another action is running: try again when it ends.'
-/** An answer is dated: the laws may change after it. */
-const dated = (lines: string[]) => [`Answer of ${clockText(Date.now())}`, ...lines]
+/** An answer is dated: the laws may change after it. A lost one is not an answer. */
+const dated = (x: Result, lines: string[]) => [`${isUnknown(x) ? 'Stopped waiting at' : 'Answer of'} ${clockText(Date.now())}`, ...lines]
 
 /** Compile (check) and Verify of one repo; Verify runs in the background (one at a time). */
 function Actions({ repo }: { repo: string }) {
@@ -57,12 +57,12 @@ function Actions({ repo }: { repo: string }) {
   const compile = () =>
     void run(COMPILE, compileInput(repo)).then((x) => {
       const says = x?.ok ? strings(x.data, 'diagnostics') : []
-      setSaid(x === null ? [BUSY] : dated(!x.ok ? x.message.split('\n') : says.length ? ['Compiled. The compiler says:', ...says] : ['Compiled, no finding.']))
+      setSaid(x === null ? [BUSY] : dated(x, !x.ok ? x.message.split('\n') : says.length ? ['Compiled. The compiler says:', ...says] : ['Compiled, no finding.']))
     })
   const verify = () => {
     if (v.s === 'running') return
     dispatch({ t: 'start' })
-    void run(VERIFY, verifyInput(repo)).then((x) => dispatch(x === null ? { t: 'finish', ok: false, lines: [BUSY] } : { t: 'finish', ok: x.ok, lines: dated(verifyLines(x)) }))
+    void run(VERIFY, verifyInput(repo)).then((x) => dispatch(x === null ? { t: 'finish', ok: false, lines: [BUSY] } : { t: 'finish', ok: x.ok, lines: dated(x, verifyLines(x)) }))
   }
   return (
     <div className="acts">
@@ -72,11 +72,11 @@ function Actions({ repo }: { repo: string }) {
       </p>
       <p className="t-fine">Both act on the main checkout of this repository.</p>
       {!open && <p className="t-fine">{CLOSED}</p>}
-      {said.length > 0 && <ul role="status" className="t-fine">{said.map((l, i) => <li key={i}>{shown(l)}</li>)}</ul>}
-      {v.s === 'running' && <p role="status" className="t-fine">Verify running in the background</p>}
+      {said.length > 0 && <ul role="status" className="t-meta">{said.map((l, i) => <li key={i}>{shown(l)}</li>)}</ul>}
+      {v.s === 'running' && <p role="status" className="t-meta">Verify running in the background</p>}
       {(v.s === 'done' || v.s === 'failed') && (
         <div role="status">
-          <ul>{v.lines.map((l, i) => <li key={i} className="t-fine">{shown(l)}</li>)}</ul>
+          <ul>{v.lines.map((l, i) => <li key={i} className="t-meta">{shown(l)}</li>)}</ul>
           <button type="button" className="btn quiet" onClick={() => dispatch({ t: 'reset' })}>Clear</button>
         </div>
       )}

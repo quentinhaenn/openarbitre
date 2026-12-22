@@ -21,15 +21,15 @@ fn rev_ok(sha: &str) -> Result<(), String> {
     Ok(())
 }
 
-struct Entry {
+pub(crate) struct Entry {
     mode: String,
     kind: String,
-    oid: String,
-    path: String,
+    pub(crate) oid: String,
+    pub(crate) path: String,
 }
 
 /// The entries `git ls-tree -z` prints.
-fn tree_entries(root: &Path, args: &[&str]) -> Result<Vec<Entry>, String> {
+pub(crate) fn tree_entries(root: &Path, args: &[&str]) -> Result<Vec<Entry>, String> {
     // The tree the diff was built on, never a replaced one (RG-24, RG-25).
     let args: Vec<&str> = ["--no-replace-objects"]
         .into_iter()
@@ -87,7 +87,10 @@ impl Batch {
             writeln!(stdin, "{oid}").ok()?;
             let mut head = String::new();
             stdout.read_line(&mut head).ok()?;
-            let size: u64 = head.split(' ').nth(2)?.trim().parse().ok()?;
+            // `<oid> blob <size>`: another object under a file's mode is refused, as `cat-file blob` does
+            let mut fields = head.split(' ').skip(1);
+            fields.next().filter(|kind| *kind == "blob")?;
+            let size: u64 = fields.next()?.trim().parse().ok()?;
             if size > max {
                 let n = std::io::copy(&mut stdout.by_ref().take(size + 1), &mut std::io::sink())
                     .ok()?;
@@ -418,8 +421,6 @@ fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, Read
         ],
     );
     cmd.args(args)
-        .env("GIT_NO_LAZY_FETCH", "1")
-        .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -498,8 +499,8 @@ fn guard_run(root: &Path, args: &[&str]) -> Result<Vec<u8>, ReadError> {
 }
 
 /// Whether the common dir's `objects/pack` holds a `.promisor` file; a missing directory is no.
-fn promisor_pack(root: &Path) -> Result<bool, ReadError> {
-    let raw = guard_run(
+fn promisor_pack(root: &Path, git: GuardGit) -> Result<bool, ReadError> {
+    let raw = git(
         root,
         &["--no-replace-objects", "rev-parse", "--git-common-dir"],
     )?;
@@ -520,10 +521,22 @@ fn promisor_pack(root: &Path) -> Result<bool, ReadError> {
     Ok(false)
 }
 
+/// How a guard runs git.
+type GuardGit = fn(&Path, &[&str]) -> Result<Vec<u8>, ReadError>;
+
+/// `partial_clone_guard` without the version floor: it reads the configuration and the pack directory, no object.
+pub(crate) fn partial_clone_guard_any_git(root: &Path) -> Result<(), ReadError> {
+    refuse_partial(root, |root, args| run(root, args).map_err(ReadError::Git))
+}
+
 /// Refuses a partial clone: `extensions.partialClone`, a `remote.*.promisor` true, any `remote.*.partialclonefilter`,
 /// or a `.promisor` file in the common dir's `objects/pack` (RG-49).
 pub fn partial_clone_guard(root: &Path) -> Result<(), ReadError> {
-    let raw = guard_run(
+    refuse_partial(root, guard_run)
+}
+
+fn refuse_partial(root: &Path, git: GuardGit) -> Result<(), ReadError> {
+    let raw = git(
         root,
         &["--no-replace-objects", "config", "--null", "--list"],
     )?;
@@ -535,7 +548,7 @@ pub fn partial_clone_guard(root: &Path) -> Result<(), ReadError> {
         };
         config_signal(key, value)
     });
-    if configured || promisor_pack(root)? {
+    if configured || promisor_pack(root, git)? {
         return Err(ReadError::PartialCloneUnsupported);
     }
     Ok(())

@@ -16,6 +16,17 @@ use crate::model::{
 };
 use crate::revision;
 
+/// What became of a block since the decision citing it was withdrawn (ST-223 RG-7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fate {
+    /// Still changed, at these occurrences of the current head.
+    Followed(Vec<String>),
+    /// Its lines are no longer changed, nor its text elsewhere in the file.
+    Gone,
+    /// Cannot be told; never read as gone.
+    Unmapped,
+}
+
 /// A decision whose change left or can no longer be followed (C4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Withdrawn {
@@ -26,12 +37,20 @@ pub struct Withdrawn {
     pub successors: Vec<String>,
     /// Occurrences of the current head that were candidates.
     pub candidates: Vec<String>,
+    /// Each block it cited, and what became of it; empty: not recorded, or no block cited.
+    pub blocks: BTreeMap<String, Fate>,
 }
 
 impl Withdrawn {
     pub fn to_value(&self) -> Value {
         let s = |x: &str| Value::Str(x.into());
         let list = |x: &[String]| Value::List(x.iter().map(|x| s(x)).collect());
+        let fate = |f: &Fate| match f {
+            Fate::Followed(to) => list(to),
+            Fate::Gone => s("gone"),
+            Fate::Unmapped => s("unmapped"),
+        };
+        let blocks = self.blocks.iter().map(|(b, f)| (b.clone(), fate(f)));
         Value::Object(
             [
                 ("id", s(&self.id)),
@@ -39,6 +58,7 @@ impl Withdrawn {
                 ("reason", s(&self.reason)),
                 ("successors", list(&self.successors)),
                 ("candidates", list(&self.candidates)),
+                ("blocks", Value::Object(blocks.collect())),
             ]
             .into_iter()
             .map(|(k, v)| (k.to_string(), v))
@@ -46,7 +66,7 @@ impl Withdrawn {
         )
     }
 
-    /// Unknown keys are ignored: B.3 adds its own.
+    /// Unknown keys are ignored; an absent `blocks` reads as empty.
     pub fn from_value(v: &Value) -> Result<Self, String> {
         let Value::Object(m) = v else {
             return Err("withdrawn: expected an object".into());
@@ -65,12 +85,34 @@ impl Withdrawn {
                 .collect(),
             _ => Err(format!("withdrawn.{k}: expected a list")),
         };
+        let fate = |v: &Value| match v {
+            Value::Str(x) if x == "gone" => Ok(Fate::Gone),
+            Value::Str(x) if x == "unmapped" => Ok(Fate::Unmapped),
+            Value::List(l) => l
+                .iter()
+                .map(|x| match x {
+                    Value::Str(x) => Ok(x.clone()),
+                    _ => Err("withdrawn.blocks: expected occurrences".to_string()),
+                })
+                .collect::<Result<_, _>>()
+                .map(Fate::Followed),
+            _ => Err("withdrawn.blocks: unknown fate".to_string()),
+        };
+        let blocks = match m.get("blocks") {
+            None => BTreeMap::new(),
+            Some(Value::Object(b)) => b
+                .iter()
+                .map(|(k, v)| Ok((k.clone(), fate(v)?)))
+                .collect::<Result<_, String>>()?,
+            Some(_) => return Err("withdrawn.blocks: expected an object".into()),
+        };
         Ok(Self {
             id: text("id")?,
             last_state: text("last_state")?,
             reason: text("reason")?,
             successors: list("successors")?,
             candidates: list("candidates")?,
+            blocks,
         })
     }
 }
@@ -246,6 +288,47 @@ fn occurrences(found: &[&Found], next: &[Placed]) -> Vec<String> {
         .filter_map(|n| Some(next.get(*n)?.block.occurrence.as_str()))
         .collect();
     set.into_iter().map(String::from).collect()
+}
+
+/// What became of the previous block `p` (ST-223 RG-7); `claimed` counts the former blocks each
+/// block of `next` matches.
+// ponytail: a hunk moved to another file reads as gone, its content hash holds the path; and gone
+// is for good, the record holds no hash to know the text if it is put back.
+fn fate(p: Option<(&Placed, &Found)>, next: &[Placed], claimed: &[usize]) -> Fate {
+    let Some((p, f)) = p.filter(|(_, f)| f.mapped) else {
+        return Fate::Unmapped;
+    };
+    let unplaced = |n: &usize| next.get(*n).is_none_or(|b| b.anchor.is_none());
+    let mut twins = next.iter().zip(claimed);
+    if f.touching.iter().any(unplaced) {
+        Fate::Unmapped
+    } else if !f.touching.is_empty() {
+        Fate::Followed(occurrences(&[f], next))
+    } else if twins.any(|(b, n)| *n == 0 && b.block.content == p.block.content) {
+        Fate::Unmapped
+    } else {
+        Fate::Gone
+    }
+}
+
+/// The fate of an already withdrawn block, one comparison later.
+fn later(was: &Fate, of: impl Fn(&str) -> Fate) -> Fate {
+    let Fate::Followed(places) = was else {
+        return was.clone();
+    };
+    let mut union = BTreeSet::new();
+    for now in places.iter().map(|p| of(p)) {
+        match now {
+            Fate::Followed(to) => union.extend(to),
+            Fate::Gone => {}
+            Fate::Unmapped => return Fate::Unmapped,
+        }
+    }
+    if union.is_empty() {
+        Fate::Gone
+    } else {
+        Fate::Followed(union.into_iter().collect())
+    }
 }
 
 /// Texts of the fragments of `b` on `side`, with their ids.
@@ -454,6 +537,11 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
         .enumerate()
         .map(|(n, p)| (p.block.occurrence.as_str(), n))
         .collect();
+    let of_block = |o: &str| {
+        let n = index.get(o);
+        let p = n.and_then(|n| Some((before.get(*n)?, found.get(*n)?)));
+        fate(p, &next, &claimed)
+    };
     let mut out = Carry::default();
     if matches!(base, Base::Unknown) {
         out.limits.push(limit(
@@ -467,7 +555,12 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
             .iter()
             .filter_map(|o| found.get(*index.get(o.as_str())?))
             .collect();
+        let blocks = w
+            .blocks
+            .iter()
+            .map(|(b, f)| (b.clone(), later(f, of_block)));
         out.withdrawn.push(Withdrawn {
+            blocks: blocks.collect(),
             candidates: occurrences(&of, &next),
             ..w.clone()
         });
@@ -489,7 +582,8 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
         }
         let cited = blocks_of(d);
         if cited.is_empty() {
-            out.withdrawn.push(withdrawn(d, "change_removed", vec![]));
+            out.withdrawn
+                .push(withdrawn(d, "change_removed", vec![], BTreeMap::new()));
             continue;
         }
         let of: Vec<&Found> = cited
@@ -533,8 +627,10 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
             } else {
                 "ambiguous"
             };
+            let blocks = cited.iter().map(|o| (o.to_string(), of_block(o)));
+            let places = occurrences(&of, &next);
             out.withdrawn
-                .push(withdrawn(d, reason, occurrences(&of, &next)));
+                .push(withdrawn(d, reason, places, blocks.collect()));
             continue;
         };
         let mut new = follow(i, &mut files, d, fragments, &mut out.limits);
@@ -585,12 +681,18 @@ fn is_fact(d: &Decision) -> bool {
         .any(|q| q.scope == "analyzer structural")
 }
 
-pub(crate) fn withdrawn(d: &Decision, reason: &str, candidates: Vec<String>) -> Withdrawn {
+pub(crate) fn withdrawn(
+    d: &Decision,
+    reason: &str,
+    candidates: Vec<String>,
+    blocks: BTreeMap<String, Fate>,
+) -> Withdrawn {
     Withdrawn {
         id: d.id.clone(),
         last_state: d.review.state.clone(),
         reason: reason.into(),
         successors: vec![],
         candidates,
+        blocks,
     }
 }
