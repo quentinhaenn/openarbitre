@@ -1,6 +1,6 @@
 # The conformance test has two modes: cold, and prepared index
 
-- Status: proposed, awaiting the pilot's validation of the revised version (2026-12-22)
+- Status: accepted (pilot, 2026-12-22), on the condition stated in the decision
 - Read with: `crates/cli/tests/conformance.rs` (frozen, this change authorised), the 10 s limit per call in `crates/cli/tests/support/`
 
 ## Problem
@@ -23,7 +23,9 @@ ANVIL_CONFORMANCE_INDEX=prepared cargo nextest run -p anvil --all-features -E 'b
 
 **Cold is the default** because the two mistakes do not cost the same: a forgotten variable then costs minutes, never a check that silently saw less. An unknown value fails the test, and each check proves the state it starts from: no index before the start, one after it in prepared mode only.
 
-**A report names the mode.** Each of the two checks prints it (`conformance check 5: cold index`); `.config/nextest.toml` shows it on a pass too. A report that says only "conformance passed" is incomplete, and a prepared run never stands for a cold one.
+**Condition of the pilot: only the complete (`cold`) mode is evidence of full conformance.** A prepared run never is, and a report must not present it as such.
+
+**A report names the mode.** Each of the two checks prints it with what it is worth (`conformance check 5: cold index, complete`; `conformance check 5: prepared index, NOT evidence of full conformance`); `.config/nextest.toml` shows it on a pass too. A report that says only "conformance passed" is incomplete.
 
 ## What the prepared mode does not see
 

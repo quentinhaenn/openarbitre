@@ -65,7 +65,11 @@ fn start(check: &str, base: &Env) {
         ["cold", "prepared"].contains(&&*mode),
         "unknown mode {mode:?}"
     );
-    println!("conformance {check}: {mode} index");
+    let worth = match &*mode {
+        "cold" => "complete",
+        _ => "NOT evidence of full conformance",
+    };
+    println!("conformance {check}: {mode} index, {worth}");
     let index = base.store.with_file_name(INDEX);
     assert!(!index.exists(), "an index before the start");
     if mode == "prepared" {
