@@ -93,15 +93,7 @@ Measured on this Mac (APFS): `cp -Rp`, a clone copy, `ditto`, `tar` and `rsync` 
 
 **What I see and do after a restore that stops every access.** One line at the top of Settings > Agents: "Your Anvil folder was put back from a copy: 3 accesses are refused. Register again the ones you still use." Each has a "Register again" button, which revokes the old one and gives a new file under the same name, with the presence window open. The sessions still running with the old file have to be started again with the new one. What they wrote before stays, under the old access.
 
-**The same idea as ST-243, step 0** (`session_not_here`, #649, waiting for the pilot's go): what belongs to a store lies in its own data folder, looked for there and nowhere else. An access asks one thing more, that its file was not replaced, because an access can be revoked and a session cannot.
-
-| What is put back or opened | Sessions (ST-243, step 0) | Accesses (here) |
-|---|---|---|
-| a store copied to another folder | not here: neither stopped nor resumed | `external_stale` |
-| the store file put back in its folder | still here: Anvil acts on them | hold, the revoked ones excepted |
-| a backup opened in the same folder | **still here**: a limit of both; never serve one | the same: what they write goes to the backup |
-| the whole folder put back by copy, at the same path | still here | all `external_stale` |
-| the whole folder moved to another path | not here | hold: the files moved with it |
+**Beside ST-243.** What a restored or copied store may do to the *sessions* is ST-243's step 0, whose rule is still moving. Nothing here depends on it: an access is judged by its own file alone. A stricter rule there, a store that only reads for instance, can only refuse more.
 
 ST-243 then adds a review after a restore (its step 5). This check stays: it comes first and is finer.
 
