@@ -11,6 +11,7 @@ use anvil_agents::pilot::Extension;
 use anvil_agents::refusal::{
     FORM_INVALID, KEY_COLLISION, ORCHESTRATOR_NO_MERGE, Refusal, SCOPE_INVALID,
 };
+use anvil_agents::reply::CopyCheck;
 use anvil_agents::report::{batch_id, parse_point, parse_question, point_id, question_id};
 use anvil_agents::settings::Settings;
 use anvil_core::{
@@ -465,9 +466,29 @@ impl<R: anvil_core::Repo> Agents<R> {
                 },
             ))
         });
-        let (g, extra) = match checked {
+        let (mut g, extra) = match checked {
             Ok(x) => x,
             Err(r) => {
+                return self
+                    .refuse(ctx, &d, &unblocks, r.to_action_error(), &r)
+                    .await;
+            }
+        };
+        let from = Extension {
+            session: ctx.principal.session().unwrap_or_default().into(),
+            copy: g.copy.clone(),
+            chantier: g.chantier.clone(),
+            verified,
+            ..Default::default()
+        };
+        g.origin = match self.origin_of(ctx, &from).await {
+            Ok(o) => o,
+            Err(anvil_agents::pilot::Unreadable(why)) => {
+                // a copy that is refused anyway says so itself
+                let facts = self.facts(&g).await?;
+                let Err(r) = g.seal(&facts) else {
+                    return Err(tool_error(why));
+                };
                 return self
                     .refuse(ctx, &d, &unblocks, r.to_action_error(), &r)
                     .await;
@@ -491,7 +512,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
             if let Some(i) = found.filter(|i| i.stored == StoredStatus::Active) {
                 if g.form == Form::Authorize
-                    && let Some(o) = self.redeposit(ctx, &d, &g, i, &unblocks).await?
+                    && let Some(o) = self
+                        .redeposit(ctx, (&d, verified), &g, i, &unblocks)
+                        .await?
                 {
                     return Ok(o);
                 }
@@ -1023,7 +1046,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 "agents.gesture.by-hand" => self.deposit(Form::ByHand, &input, ctx).await,
                 "agents.gesture.decide" => self.deposit(Form::Decision, &input, ctx).await,
                 "agents.report" => self.report(&input, ctx).await,
-                "agents.gesture.list" => gestures(&ctx.store).await,
+                "agents.gesture.list" => self.gestures(ctx).await,
                 pilot::SETTINGS_GET => pilot::settings_get(ctx).await,
                 pilot::GRANT
                 | pilot::REVOKE
@@ -1228,45 +1251,52 @@ pub(crate) async fn waiting<S: Store>(
     Ok(out)
 }
 
-async fn gestures<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {
-    let (items, _) = view.items().await.map_err(map_store)?;
-    let (edges, _) = view.edges().await.map_err(map_store)?;
-    let mut rows = Vec::new();
-    for (id, st) in view.records("gesture").await.map_err(map_store)? {
-        let Some(i) = items.iter().find(|i| i.id == id) else {
-            continue;
-        };
-        let t = |k: &str| st.text(k).unwrap_or_default();
-        let waiting = match (t("session"), t("chantier")) {
-            (s, _) if !s.is_empty() => s,
-            (_, c) if !c.is_empty() => format!("{} {c}", t("tool")),
-            _ => format!("{} {}", t("tool"), t("copy")),
-        };
-        let depositor = if t("verified") == "1" {
-            "verified depositor"
-        } else {
-            "unverified depositor"
-        };
-        let mut row = vec![
-            ("id", Value::Str(id.clone())),
-            ("form", Value::Str(t("form"))),
-            ("title", Value::Str(i.title.clone())),
-            ("recipient", Value::Str(i.recipient.as_str().into())),
-            ("status", Value::Str(i.stored.as_str().into())),
-            ("depositor", Value::Str(depositor.into())),
-            ("authorization", yes(!t("authorized").is_empty())),
-            ("stale", yes(!t("stale").is_empty())),
-            ("waiting", Value::Str(waiting)),
-            ("unblocks", Value::Int(unblocks(&items, &edges, &id) as i64)),
-        ];
-        for k in ["category", "address_dropped"] {
-            if !t(k).is_empty() {
-                row.push((k, Value::Str(t(k))));
+impl<R: anvil_core::Repo> Agents<R> {
+    async fn gestures<S: Store>(&self, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+        let view = &ctx.store;
+        let (items, _) = view.items().await.map_err(map_store)?;
+        let (edges, _) = view.edges().await.map_err(map_store)?;
+        let mut rows = Vec::new();
+        for (id, st) in view.records("gesture").await.map_err(map_store)? {
+            let Some(i) = items.iter().find(|i| i.id == id) else {
+                continue;
+            };
+            let t = |k: &str| st.text(k).unwrap_or_default();
+            // a go that holds no more reads as stale (RG-ST37-1.2)
+            let live = i.stored == StoredStatus::Active;
+            let ext = Extension::read(|k| st.text(k));
+            let dead = live && matches!(self.origin_check(ctx, &ext).await, CopyCheck::Read(_));
+            let waiting = match (t("session"), t("chantier")) {
+                (s, _) if !s.is_empty() => s,
+                (_, c) if !c.is_empty() => format!("{} {c}", t("tool")),
+                _ => format!("{} {}", t("tool"), t("copy")),
+            };
+            let depositor = if t("verified") == "1" {
+                "verified depositor"
+            } else {
+                "unverified depositor"
+            };
+            let mut row = vec![
+                ("id", Value::Str(id.clone())),
+                ("form", Value::Str(t("form"))),
+                ("title", Value::Str(i.title.clone())),
+                ("recipient", Value::Str(i.recipient.as_str().into())),
+                ("status", Value::Str(i.stored.as_str().into())),
+                ("depositor", Value::Str(depositor.into())),
+                ("authorization", yes(!t("authorized").is_empty())),
+                ("stale", yes(dead || !t("stale").is_empty())),
+                ("waiting", Value::Str(waiting)),
+                ("unblocks", Value::Int(unblocks(&items, &edges, &id) as i64)),
+            ];
+            for k in ["category", "address_dropped"] {
+                if !t(k).is_empty() {
+                    row.push((k, Value::Str(t(k))));
+                }
             }
+            rows.push(object(row));
         }
-        rows.push(object(row));
+        Ok(object([("gestures", Value::List(rows))]))
     }
-    Ok(object([("gestures", Value::List(rows))]))
 }
 
 async fn refusals<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, ActionError> {

@@ -10,8 +10,7 @@ Last update: 2026-12-22, late evening.
 
 | Id | Question | Recommended | Blocks |
 |---|---|---|---|
-| A-02 | ST-242, second look at the mock-up, once the summary of the risks is in the centre, before the decisions (his request: "I would have liked the summary of the right panel directly in the central screen"). Not ready to show yet | | start of delivery 2 |
-| A-10 | A copy of the store only reads until he takes it over with Touch ID (ST-243 step 0). Rows to sign: "Contract, to sign" in `step-0.md` on #649 at `bcff6467`. **Cost:** one touch right after the deployment, and until it running agents are refused when they write. **Evidence:** what a copy does today was tried; the new rule was tried on a model only, no product code yet; the last corrections were not read again | yes | trials on copies of the store; A-11 may depend on it |
+| A-10 | **Not urgent; he hesitates** ("I do not know"): he asked whether encryption would not be the answer; it settles who reads the file, not which of two copies acts. A copy of the store only reads until he takes it over with Touch ID (ST-243 step 0). Rows to sign: "Contract, to sign" in `step-0.md` on #649 at `bcff6467`. **Cost:** one touch right after the deployment, and until it running agents are refused when they write. **Evidence:** what a copy does today was tried; the new rule was tried on a model only, no product code yet; the last corrections were not read again | yes | trials on copies of the store; A-11 may depend on it |
 | A-03 | #654, the sealed run builds in its own folder: full cycle, or go on its short sheet (two lines, one test, no contract row)? Not urgent: the service is not affected | go on the sheet | #654 |
 | A-04 | #588, scoring: the pilot's blank labelling model | | #588 |
 | A-05 | Delete the backups of the ST-197 cutover, when he judges the new version proven | not yet | nothing |
@@ -20,7 +19,7 @@ Last update: 2026-12-22, late evening.
 
 | Id | Subject | What is missing | Who |
 |---|---|---|---|
-| A-06 | Verify can say PASS on old code: renew the dates of the source files before each run. **He agreed on condition**: "on paper OK, if we are sure that it really was a false positive". Proved with the real `law.verify`: same broken file, FAIL with today's date, PASS with an old one, FAIL with the correction (#659). Text to sign in `docs/contract/ST-238.md` on #639 | The independent review of #659, on build folders shared by two worktrees | orchestrator |
+| A-06 | Verify can say PASS on old code. **Signature suspended by the pilot:** he recognises the defect and "the absolute need to correct it", but 45 s at each Verify is disproportionate. Study asked: fingerprint of contents, fingerprints Anvil already has, last verified state, rebuild only when freshness cannot be shown, Cargo's own mechanisms. "In case of uncertainty, rebuild or refuse." #659 stays a draft | Measures on four cases (nothing changed; a file changed; a file replaced by an older one; a local dependency changed). If nothing better is reliable, the 45 s are reconsidered | orchestrator, study under way |
 | A-11 | ST-241, registered accesses for external sessions: final signature | Two cases of the HTTP test with a Touch ID window open (wrong secret refused, right one accepted); whether A-10 changes its text | c-work-2212b |
 | A-12 | Authorisation model, step by step (ST-243, #647) | The three conditions of D-20 turned into steps, then one signature per step | auth-architecture |
 | A-13 | A merge asked by an agent never meets the decision check, module `diff` on or off | Cost of calling the check when the pilot gives his go | auth-architecture, b-diff-2212b |
@@ -31,6 +30,7 @@ Last update: 2026-12-22, late evening.
 | A-20 | Verify runs only the tests the laws name: contract row | The comparison of guarantees, and the 7 tests not measured | verify-st238 |
 | A-21 | Background Verify (P-1): is it still worth building? His two reservations stay open (orphan `cargo`; a verdict that matches the files verified). Cancel may be proposed alone | The new duration, after A-06 and A-20 | verify-st238 |
 | A-22 | Four texts to sign before the merges of the Review speed stream: a rejection outlives a change of the analyser (`ST-118.md`); the repository rule of `law.compile` and `law.verify`, and `repository_unreadable` (`ST-209.md`); one line in the frozen conformance tests for `law.compile` | The code compiled, tested and reviewed; then the four texts quoted whole, once | next Review speed session |
+| A-23 | Encrypt the store file: it is plain SQLite today, readable by any program of his account | What it would protect against, where the key lives, the cost, a new dependency | not assigned, after the MVP unless he says otherwise |
 
 ## Decided on 2026-12-22
 
@@ -52,7 +52,7 @@ Last update: 2026-12-22, late evening.
 | D-14 | No generic scheduler (#645) | check a dead session and targeted tests | lock line being corrected |
 | D-15 | A merge with the `diff` module off needs a reason (#653) | "mandatory, explicit, recorded in the history and visible before the confirmation. Reserved to the pilot" | go on the code |
 | D-16 | Refusals of a merge asked by an agent: not open, draft, conflict, not computed, behind, blocked (ST-208) | signed; checked at the go and just before the run; "behind" blocks when the rules of the target branch require it | code written, tests to run |
-| D-17 | Review in three levels (ST-242) | he sees the mock-up before the final validation (A-02) | delivery 1 may be written |
+| D-17 | Review in three levels (ST-242), second mock-up accepted (was A-02): "much better, everything in one place, in the right order" | his remark on the right panel and icons was a question, not a request. Orchestrator's review: keep the column (code is read there), remove what repeats the centre, no icon alone; in the UX pass, once the features are settled. **Delivery 2 is the mock-up, nothing added:** ranking the risks is planned after the MVP, with a classical classifier (pilot, 2026-12-22) | delivery 1 merged (#662) and served; delivery 2 started |
 | D-18 | Quotes: changed passages first (rows W-1, W-3, X-4 signed) | old assumptions stay reachable; the interface says that changed lines are sent in the diff whatever `allow_cycle_docs` says | delivery 4 |
 | D-19 | Description of a pull request: display only, and only once Touch ID is open; before that, the title and a link to GitHub (was A-14) | never sent to a model or to agents by Anvil. Row of `prs.description` signed, "ok pour Touch ID" | to be written with ST-242 |
 | D-20 | Sensitive commands go to the page with Touch ID (ST-243, option A): **agreement in principle** | no command leaves the terminal before its equivalent exists in the interface; a documented recovery when Touch ID is unavailable; a robust distinction between a new store and one whose presence data is absent or unreadable. Each step is signed | A-12 |
@@ -66,6 +66,7 @@ Earlier decisions are in the [log](README.md), the [scope decision](scope-reduct
 
 | Subject | What changed |
 |---|---|
+| A-06 | 1: the dates replace the clean of an outside folder. 2: both, after the review reproduced a false PASS between two checkouts. 3: suspended, a way without a rebuild each time is studied |
 | A-10 | 1: a sandbox made from a copy stops real sessions. 2: serving any copy does, with no click. 3: any command on a daily backup does too. 4: signature withdrawn after the review, simpler rule under study. 5: a store acts only at its own place; rows complete |
 | A-16 | 1: automatic purge, 10 GB per worktree. 2: purge dropped, tests refuse to start above 8 GB, six worktrees at most. 3: cleaning at each deployment dropped, one mechanism only (D-13) |
 | A-06 (was A-19), A-20, A-21 | The background run came first; Verify is now made fast before it is made asynchronous |

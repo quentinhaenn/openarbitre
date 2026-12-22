@@ -396,3 +396,21 @@ fn the_new_alert_reads_ended_without_returning_st194() {
         "ended without returning"
     );
 }
+
+#[test]
+fn a_copy_names_its_project_only_in_the_exact_shape_of_a_scoped_copy() {
+    let scoped = scoped_copy_path("/d", "acme", "st-1", "s-1");
+    assert_eq!(copy_prefix(&scoped), Some("p-0724d383f4f6de0f"));
+    for copy in [
+        "",
+        "/elsewhere",
+        "/d/worktrees/st-1/s-1",
+        // a data directory inside a scoped copy, and its own unscoped copy
+        "/d/worktrees/p-0724d383f4f6de0f/st-1/s-1/data/worktrees/st-1/s-2",
+        // a work item named like a prefix, in an unscoped copy
+        "/d/worktrees/p-0724d383f4f6de0f/s-1",
+        "/d/other/p-0724d383f4f6de0f/st-1/s-1",
+    ] {
+        assert_eq!(copy_prefix(copy), None, "{copy}");
+    }
+}

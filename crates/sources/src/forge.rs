@@ -54,6 +54,20 @@ pub fn pr_locator(locator: &str) -> Option<(&str, &str, u64)> {
     Some((o, r, n.parse().ok()?))
 }
 
+/// `owner/repo#n` of a GitHub pull request URL (its tabs, query and fragment dropped); `None` for
+/// anything else.
+pub fn locator_of_url(url: &str) -> Option<String> {
+    let path = url.strip_prefix("https://github.com/")?;
+    let path = path.split(['?', '#']).next()?;
+    let mut parts = path.split('/');
+    let (o, r) = (parts.next()?, parts.next()?);
+    if parts.next()? != "pull" {
+        return None;
+    }
+    let locator = format!("{o}/{r}#{}", parts.next()?);
+    pr_locator(&locator).is_some().then_some(locator)
+}
+
 /// The `gh` arguments reading `locator`; refuses a locator outside the ST-33 grammar
 /// (`..`, space, shell characters) before anything runs.
 pub fn argv(kind: ForgeKind, locator: &str) -> Result<Vec<String>, PortError> {

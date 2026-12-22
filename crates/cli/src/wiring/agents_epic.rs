@@ -648,12 +648,22 @@ pub(super) async fn epic_list<S: Store>(
     project: &str,
     ctx: &Context<'_, S>,
 ) -> Result<Output, ActionError> {
-    let view = &ctx.store;
     let who = scope::caller_project(ctx).await?;
+    epics_in(scope::Scope::of(&who), only, project, ctx).await
+}
+
+/// `epic_list` as `who` reads it.
+pub(super) async fn epics_in<S: Store>(
+    who: scope::Scope<'_>,
+    only: &str,
+    project: &str,
+    ctx: &Context<'_, S>,
+) -> Result<Output, ActionError> {
+    let view = &ctx.store;
     let reg = scope::Registry(ctx.projects);
     let mut epics = Vec::new();
     let mut unreadable = Vec::new();
-    let held = scope::rows(view, &reg, scope::Scope::of(&who), CAT).await?;
+    let held = scope::rows(view, &reg, who, CAT).await?;
     for r in held {
         let off =
             (!only.is_empty() && r.name != only) || (!project.is_empty() && r.project != project);

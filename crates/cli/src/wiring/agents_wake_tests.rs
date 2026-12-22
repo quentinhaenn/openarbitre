@@ -83,6 +83,12 @@ const IDLE: (&str, &str, &str) = ("idle", "done", "");
 const BUSY: (&str, &str, &str) = ("busy", "blocked", "");
 const STOPPED: (&str, &str, &str) = ("", "stopped", "");
 
+/// The fingerprint of a gesture of work item `item`, in a repository of `project`.
+fn sealed_for(item: &str, project: &str) -> String {
+    let l = ["", "", "", "", "", "", "", item, project, ""];
+    anvil_core::encode(&Value::List(l.map(|x| Value::Str(x.into())).into()))
+}
+
 impl W {
     fn agents(&self) -> Agents<SimRepo> {
         Agents::new(SimRepo::default(), SimForge::default())
@@ -175,7 +181,7 @@ impl W {
 
     fn regrant(&self, id: &str, at: i64) {
         let auth = Authorized {
-            fingerprint: "F".into(),
+            fingerprint: self.field("gesture", id, "fingerprint"),
             at,
         };
         let v = if at == 0 {
@@ -187,9 +193,10 @@ impl W {
     }
 
     fn gesture(&self, id: &str, session: &str, to: Recipient, options: &[(&str, &str)]) {
+        let item = anvil_agents::key::scoped("p1", &self.field("session", session, "chantier"));
         let fields = vec![
             ("form", "authorize".into()),
-            ("fingerprint", "F".into()),
+            ("fingerprint", sealed_for(&item, "")),
             ("key", format!("k-{id}")),
             ("session", session.into()),
             ("verified", "1".into()),
@@ -784,6 +791,43 @@ fn the_same_answer_scanned_ten_times_is_one_push_and_a_new_go_is_another_rows_47
 }
 
 #[test]
+fn a_go_given_for_another_project_is_never_announced() {
+    let w = w("origin");
+    w.session("s-a", "c", BUSY);
+    w.gesture("g-1", "s-a", Recipient::Pilot, &[]);
+    let own = anvil_agents::key::scoped("p1", "c");
+    let other = anvil_agents::key::scoped("p2", "c");
+    // its repository then belonged to `p2`; its work item then was the one of `p2`; before origins
+    let old = [sealed_for(&own, "p2"), sealed_for(&other, ""), "F".into()];
+    for (at, fp) in (1..).zip(old) {
+        w.put("gesture", "g-1", vec![("fingerprint", fp)]);
+        w.regrant("g-1", at);
+        w.refresh();
+        assert!(w.pushes().is_empty(), "go {at}");
+        let shown = w.call("agents.gesture.show", &[("id", "g-1")]).unwrap();
+        assert_eq!(txt(&shown, "state"), "stale", "go {at}");
+        let all = items(&w.call("agents.gesture.list", &[]).unwrap(), "gestures");
+        assert_eq!(txt(&all[0], "stale"), "yes", "go {at}");
+        // the pilot's same go again is no longer "unchanged"
+        let fp = w.field("gesture", "g-1", "fingerprint");
+        let again = w.call(
+            "agents.gesture.grant",
+            &[("id", "g-1"), ("fingerprint", &fp)],
+        );
+        assert_eq!(refused(again), "gesture_revision_stale", "go {at}");
+        assert_eq!(w.field("gesture", "g-1", "authorized"), "");
+        let why = w.field("gesture", "g-1", "stale");
+        assert!(why.contains("origin_changed"), "{why}");
+        w.put("gesture", "g-1", vec![("stale", String::new())]);
+    }
+    let fp = sealed_for(&own, "");
+    w.put("gesture", "g-1", vec![("fingerprint", fp)]);
+    w.regrant("g-1", 9);
+    w.refresh();
+    assert_eq!(w.pushes().len(), 1);
+}
+
+#[test]
 fn history_before_the_baseline_is_never_pushed_row_49() {
     let w = w_with("baseline", SimLauncher::new());
     w.session("s-a", "c", IDLE);
@@ -948,6 +992,10 @@ fn the_stop_of_a_push_ignores_the_go_authorized_in_that_copy_row_59() {
     let r = w.session("s-a", "c", IDLE);
     w.go("g-1", "s-a", 1);
     let copy = w.field("session", "s-a", "copy");
+    let git = std::process::Command::new("git")
+        .args(["init", "-q", &copy])
+        .status();
+    assert!(git.unwrap().success());
     w.put("gesture", "g-1", vec![("copy", copy)]);
     w.refresh();
     assert_eq!(w.sim.stopped(), vec![r]);
@@ -1311,6 +1359,20 @@ fn an_orchestrator_is_reached_even_when_the_submitter_is_gone_and_nobody_means_n
         (txt(&out, "sent_to"), txt(&out, "push")),
         (String::new(), String::new())
     );
+}
+
+#[test]
+fn a_note_reaches_the_submitter_by_its_own_work_item_not_by_its_repository() {
+    // (project the copy was cut for, repository, push recipient)
+    for (project, repo, to) in [("p1", "/moved", "submitter"), ("p2", "/w", "")] {
+        let w = w(&format!("note-moved-{project}"));
+        plan_waiting(&w, true, STOPPED);
+        let copy = anvil_agents::session::scoped_copy_path("/d", project, "c", "s-a");
+        w.set("s-a", "copy", &copy);
+        w.set("s-a", "repo", repo);
+        let out = changes(&w, "tighten T-2").unwrap();
+        assert_eq!(txt(&out, "sent_to"), to, "{project}");
+    }
 }
 
 #[path = "agents_shown_tests.rs"]
