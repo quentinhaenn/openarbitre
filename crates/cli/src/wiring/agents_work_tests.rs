@@ -85,14 +85,14 @@ pub(crate) fn task(id: &str, status: TaskStatus, note: &str) -> WorkTask {
 
 const PHASES: [&str; 5] = ["sheet", "da", "skeleton", "code", "review"];
 
-fn world(tag: &str) -> Fx {
+pub(crate) fn world(tag: &str) -> Fx {
     let f = fx_builtin(&format!("work-{tag}"));
     f.agents.repo.add("/r", "main", "h0");
     f
 }
 
 /// Work item `c` of the built-in cycle with `phase` in `state`, the earlier ones validated.
-fn at_phase(f: &Fx, c: &str, phase: &str, state: P) {
+pub(crate) fn at_phase(f: &Fx, c: &str, phase: &str, state: P) {
     if f.present("chantier").is_empty() {
         f.open(c, "planner").unwrap();
     }
@@ -109,7 +109,7 @@ fn at_phase(f: &Fx, c: &str, phase: &str, state: P) {
 }
 
 /// Session `id` proves itself by the process token.
-fn prove(f: &Fx, id: &str) {
+pub(crate) fn prove(f: &Fx, id: &str) {
     f.put_field(
         "session",
         id,
@@ -120,7 +120,7 @@ fn prove(f: &Fx, id: &str) {
 }
 
 /// Proven session `id` of `c` in `role`, at the current attempt.
-fn agent(f: &Fx, id: &str, c: &str, role: &str) {
+pub(crate) fn agent(f: &Fx, id: &str, c: &str, role: &str) {
     f.session(id, c, role);
     f.put_field("session", id, "attempt", &f.get(c).attempt().to_string());
     prove(f, id);
