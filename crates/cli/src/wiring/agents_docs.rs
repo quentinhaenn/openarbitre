@@ -126,7 +126,6 @@ pub(super) fn latest(all: &[Revision]) -> Vec<Revision> {
 }
 
 /// sha256 of `work::docs_preimage` of `latest`; empty when there is none (RG-197-9, RG-197-20).
-#[allow(dead_code, reason = "called by ST-204 and ST-211")]
 pub(super) fn docs_digest(latest: &[Revision]) -> String {
     if latest.is_empty() {
         return String::new();

@@ -267,17 +267,18 @@ export const DOCUMENTS = 'agents.story.documents'
 
 export type Doc = { name: string; text: string; n: number; at: string }
 
-/** The `docs` of `agents.story.documents`; ST-197 T-13 stub. */
-export const toDocs = (_d: Obj): Doc[] => []
+/** The `docs` of `agents.story.documents`. */
+export const toDocs = (d: Obj): Doc[] => list(d, 'docs').map((o) => ({ name: str(o, 'name') ?? '', text: str(o, 'text') ?? '', n: num(o, 'n') ?? 0, at: str(o, 'at') ?? '' }))
 
-/** Input of `agents.story.documents`, `project` only when known; ST-197 T-13 stub. */
-export const storyInput = (_story: string, _project = ''): Obj => ({})
+/** Input of `agents.story.documents`, `project` only when known. */
+export const storyInput = (story: string, project = ''): Obj => (project ? { story, project } : { story })
 
-/** Heading of a document, by kind and revision; ST-197 T-13 stub. */
-export const docHeading = (d: Doc): string => d.name
+const DOC_WORDS: Record<string, string> = { sheet: 'Sheet', da: "Devil's advocate", review: 'Review' }
+/** Heading of a document, by kind and revision. */
+export const docHeading = (d: Doc): string => `${DOC_WORDS[d.name] ?? d.name}, revision ${d.n}`
 
-/** Why a story shows no document here, `null` when its documents are read; ST-197 T-13 stub. */
-export const documentsNote = (_s: Story): string | null => null
+/** Why a story shows no document here, `null` when its documents are read. */
+export const documentsNote = (s: Story): string | null => (s.source === 'repo' ? 'The documents of this story are files in its repository.' : null)
 
 // ---- abandon (agents.chantier.abandon) ----
 
