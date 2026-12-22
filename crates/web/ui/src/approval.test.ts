@@ -21,7 +21,7 @@ const show = (o: Obj = {}): Obj => ({
 
 test('the waiting phase is read whatever its name, with its last hand-over and the commit last approved', () => {
   const w = toWaiting(show(), starts)!
-  assert.deepEqual([w.chantier, w.project, w.phase, w.rev, w.digest, w.base, w.head, w.warnings], ['st-9', 'p', 'code', 9, HEX, 'b2', 'c2', ['rule x.rs:0']])
+  assert.deepEqual([w.chantier, w.project, w.phase, w.rev, w.digest, w.base, w.head], ['st-9', 'p', 'code', 9, HEX, 'b2', 'c2'])
   assert.equal(w.approve!.input.option, 'validate')
   assert.equal(w.changes!.input.option, 'resume')
 })

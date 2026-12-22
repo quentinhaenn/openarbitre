@@ -51,7 +51,7 @@ const engine = (S) => {
     if (action === 'repo.file') {
       window.__reads = (window.__reads ?? 0) + 1
       window.__most = Math.max(window.__most ?? 0, (window.__now = (window.__now ?? 0) + 1))
-      await new Promise((r) => setTimeout(r, 5))
+      await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }) // a timer is throttled in a background tab
       window.__now--
     }
     if (S.unshown?.[input.path] && action === 'repo.file') return no('refused by the engine', S.unshown[input.path])
