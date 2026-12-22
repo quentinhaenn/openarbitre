@@ -120,6 +120,7 @@ fn finished(tag: &str, state: Option<ForgeState>) -> Fx {
     f.put(C, &rec);
     f.put_field("chantier", C, "review", REVIEW_AT);
     if let Some(s) = state {
+        f.merged_as_validated(C);
         f.forge.put(ForgeKind::Review, REVIEW_AT, object_at(s));
     }
     f

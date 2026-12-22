@@ -19,6 +19,7 @@ use crate::store::block_on;
 use anvil_core::Repo as _;
 
 /// The forge a test keeps a handle on (the module owns a box).
+#[derive(Clone)]
 pub(crate) struct Shared(pub Rc<SimForge>);
 
 impl anvil_core::Forge for Shared {
@@ -328,6 +329,34 @@ impl Fx {
         block_on(ctx.store.apply(&w))
             .expect("ready")
             .expect("applied");
+    }
+
+    /// The forge as `close_merged` takes it.
+    pub fn reader(&self) -> Shared {
+        Shared(self.forge.clone())
+    }
+
+    /// The last submission of `c` recorded a change, and pull request 7 merged exactly that (git
+    /// is simulated here; the real one is in `agents_end_real_tests.rs`).
+    pub fn merged_as_validated(&self, c: &str) {
+        super::super::change::simulated::every_pr_is_unchanged();
+        let mut rec = self.get(c);
+        let last = rec.history.iter_mut().rfind(|e| e.kind == "submitted");
+        last.expect("a submission").change = Some(anvil_agents::change::Change {
+            merge_base: "m0".into(),
+            patch: "p0".into(),
+            anchors: vec![],
+        });
+        self.put(c, &rec);
+        let merged = anvil_core::ForgeObject {
+            state: anvil_core::ForgeState::Merged,
+            version: 1,
+            head: Some("h1".into()),
+            base: Some("main".into()),
+            passed: false,
+        };
+        self.forge
+            .put(anvil_core::ForgeKind::Review, "acme/app#7", merged);
     }
 
     /// `c` with its first `n` phases validated.

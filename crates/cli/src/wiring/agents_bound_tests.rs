@@ -260,7 +260,10 @@ fn reconciler_end_needs_no_rev() {
     let f = world("bound-reconciler");
     merged_ready(&f, "c");
     let ctx = f.ctx(None);
-    let closed = block_on(close_merged(&ctx, &f.dir, "an/c/s-1")).expect("ready");
+    f.merged_as_validated("c");
+    let forge = f.reader();
+    let to = close_merged(&ctx, &f.dir, "an/c/s-1", "acme/app#7", &forge);
+    let closed = block_on(to).expect("ready");
     assert_eq!(closed, Closed::Ended("c".into()));
     let last = f.get("c").history.last().unwrap().clone();
     assert_eq!(last.kind, "ended");

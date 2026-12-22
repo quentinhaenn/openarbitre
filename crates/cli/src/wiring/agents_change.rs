@@ -1,20 +1,18 @@
 //! Reads the change of a work item's PR from git (ST-208 RG-208-30, 31, 34, 35). Blocking: call
 //! it outside the launch lock. `Err` is "unreadable", never "unchanged".
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "wired by the next commits of ST-208")
-)]
 
 use std::path::Path;
 
 use anvil_agents::change::{AnchorRec, Change, PrChange, normalise};
-use anvil_core::{Carried, LineMap};
+use anvil_core::{Carried, ForgeObject, ForgeState, LineMap};
 use anvil_diff::blocks::{SegError, canon_diff};
-use anvil_diff::checkout::{commit_sha, default_base};
-use anvil_diff::comparison::{merge_base, merge_of};
+use anvil_diff::checkout::{commit_sha, default_base, has_commit, origin_repo};
+use anvil_diff::comparison::{guards, merge_base, merge_of};
+use anvil_sources::forge::pr_locator;
 use sha2::{Digest, Sha256};
 
 use super::session::{hex, is_commit};
+use crate::modules::diff::fetch;
 
 /// `Change::patch` of a PR that changes nothing.
 pub(super) const EMPTY: &str = "empty";
@@ -121,5 +119,70 @@ fn carried_from(root: &Path, head: &str, change: Change, old: Option<&Change>) -
         head: head.into(),
         change,
         carried,
+    }
+}
+
+/// What `o`, the pull request `locator`, brings to its target: the merge itself once merged, else
+/// its head. Fetches the target, and the head when this clone lacks it.
+pub(super) fn pr_at(
+    root: &Path,
+    locator: &str,
+    o: &ForgeObject,
+    old: Option<&Change>,
+) -> Result<PrChange, String> {
+    #[cfg(test)]
+    if let Some(r) = simulated::read(o, old) {
+        return r;
+    }
+    let no = |what: &str| format!("unreadable change: {what}");
+    let head = o.head.as_deref().ok_or_else(|| no("the head is unknown"))?;
+    let base = o.base.as_deref();
+    let base = base.ok_or_else(|| no("the target branch is unknown"))?;
+    let (owner, repo, n) = pr_locator(locator).ok_or_else(|| no("not a pull request"))?;
+    let here = (owner.to_ascii_lowercase(), repo.to_ascii_lowercase());
+    if origin_repo(root) != Some(here) {
+        return Err(no("the clone is not of the pull request's repository"));
+    }
+    guards(root).map_err(unreadable)?;
+    let tracked = format!("refs/remotes/origin/{base}");
+    fetch(root, &format!("+refs/heads/{base}:{tracked}"))?;
+    if !has_commit(root, head) {
+        fetch(root, &format!("refs/pull/{n}/head"))?;
+    }
+    let target = commit_sha(root, &tracked).ok_or_else(|| no("no target branch"))?;
+    if o.state == ForgeState::Merged {
+        merged_change(root, &target, head, old)
+    } else {
+        pr_change(root, &target, head, old)
+    }
+}
+
+/// Git for the tests whose repositories are names only.
+#[cfg(test)]
+pub(super) mod simulated {
+    use super::*;
+
+    thread_local!(static UNCHANGED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+    /// From now on in this test, every pull request brings exactly the validated change.
+    pub(in super::super) fn every_pr_is_unchanged() {
+        UNCHANGED.set(true);
+    }
+
+    pub(super) fn read(o: &ForgeObject, old: Option<&Change>) -> Option<Result<PrChange, String>> {
+        let all = |c: &Change| {
+            c.anchors
+                .iter()
+                .map(|a| Carried::Mapped(a.anchor))
+                .collect()
+        };
+        UNCHANGED.get().then(|| {
+            let change = old.ok_or("no validated change")?.clone();
+            Ok(PrChange {
+                head: o.head.clone().unwrap_or_default(),
+                carried: all(&change),
+                change,
+            })
+        })
     }
 }

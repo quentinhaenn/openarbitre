@@ -118,6 +118,10 @@ pub(crate) fn execute(
     }
     modules::repo::declared(&action.name, &input, store)?;
     let first = action.name.split('.').next().unwrap_or_default();
+    let merged = match (&input, action.name.as_str()) {
+        (Value::Object(o), "prs.merge") => o.get("locator").cloned(),
+        _ => None,
+    };
     let r = match modules::get(modules, first) {
         None => {
             let env = Env {
@@ -146,9 +150,10 @@ pub(crate) fn execute(
             store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)
         }
     };
-    let r = if action.name == "prs.merge" {
+    let r = if let Some(Value::Str(locator)) = merged {
         let projects = projects_of("agents", store);
-        modules::with_close(&action.name, r, store, author, clock, &projects)
+        let forge = modules::envforge::EnvForge::new(5_000);
+        modules::with_close(Some(&locator), r, store, author, clock, &projects, &forge)
     } else {
         r
     };

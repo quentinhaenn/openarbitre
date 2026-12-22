@@ -24,6 +24,7 @@ impl Fx {
             }
         }
         self.put(c, &rec);
+        self.merged_as_validated(c);
     }
 
     /// A session record `id` of `c` whose branch is `an/<c>/<id>`.
@@ -34,7 +35,14 @@ impl Fx {
 
     fn close(&self, head_ref: &str) -> Closed {
         let ctx = self.ctx(None);
-        block_on(close_merged(&ctx, &self.dir, head_ref)).expect("ready")
+        block_on(close_merged(
+            &ctx,
+            &self.dir,
+            head_ref,
+            "acme/app#7",
+            &self.reader(),
+        ))
+        .expect("ready")
     }
 
     fn end_of(&self, c: &str) -> End {
@@ -52,7 +60,19 @@ fn merged(head_ref: &str) -> Value {
 
 fn hook(f: &Fx, name: &str, r: Result<Value, ActionError>) -> Result<Value, ActionError> {
     let ctx = f.ctx(None);
-    with_close(name, r, &f.store, Author::UiUser, &f.clock, ctx.projects)
+    {
+        let forge = f.reader();
+        let merged = (name == "prs.merge").then_some("acme/app#7");
+        with_close(
+            merged,
+            r,
+            &f.store,
+            Author::UiUser,
+            &f.clock,
+            ctx.projects,
+            &forge,
+        )
+    }
 }
 
 fn warnings(v: &Value) -> Option<&Value> {
