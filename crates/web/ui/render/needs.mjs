@@ -6,6 +6,89 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { cleanup, connect, findChrome, launchChrome, openPage, serveDist } from './check.mjs'
 
+// An engine that answers from `cfg`; `__stub.bump(patch)` changes it and wakes the page's long poll.
+const engine = (cfg) => {
+  let generation = 0
+  let wake
+  window.__stub = { bump: (patch) => { Object.assign(cfg.answers, patch); generation++; wake?.() } }
+  const reply = (body) => new Response(JSON.stringify(body))
+  window.fetch = async (url) => {
+    const action = String(url).split('?')[0].replace('/api/', '')
+    if (action === 'changes') { await new Promise((r) => (wake = r)); return reply({ ok: true, data: { generation } }) }
+    if (cfg.hold.includes(action)) await new Promise(() => {})
+    const data = cfg.refuse.includes(action) ? undefined : cfg.answers[action]
+    return reply(data ? { ok: true, data } : { ok: false, error: { id: 'refused', message: 'refused' } })
+  }
+}
+const SOURCES = ['agents.session.list', 'agents.gesture.list', 'agents.progress.list', 'anvil.kg.question.list', 'anvil.project.list', 'agents.chantier.list', 'agents.roadmap.left']
+const EMPTY = { 'anvil.module.list': { modules: [] }, 'agents.session.list': { sessions: [] }, 'agents.gesture.list': { gestures: [] }, 'agents.progress.list': { stories: [] }, 'anvil.kg.question.list': { questions: [] }, 'anvil.project.list': { projects: [] }, 'agents.chantier.list': { chantiers: [] }, 'agents.roadmap.left': { blocks: [] } }
+
+async function served({ hold = [], refuse = [], without = [], answers = {} } = {}) {
+  const p = await openPage(cdp, server.url, out)
+  await p.setViewport(1440, 900)
+  const actions = { actions: SOURCES.filter((n) => !without.includes(n)).map((name) => ({ name })) }
+  await p.addInitScript(`(${engine})(${JSON.stringify({ hold, refuse, answers: { ...EMPTY, actions, ...answers } })})`)
+  await p.goto('#/cockpit')
+  return p
+}
+const read = () => {
+  const rows = document.querySelector('[data-rows]')
+  return { text: rows.innerText, status: [...rows.querySelectorAll('[role=status]')].map((e) => e.innerText).join(' | '), head: rows.parentElement.innerText.split('\n')[0].toLowerCase() }
+}
+/** The page once `has` is said in the list. */
+async function says(o, has) {
+  const p = await served(o)
+  await p.waitFor((t) => document.querySelector('[data-rows]')?.innerText.includes(t), 4000, has)
+  await new Promise((r) => setTimeout(r, 300))
+  const got = await p.evaluate(read)
+  await p.close()
+  assert.ok(got.text.includes(has), `${JSON.stringify(o)} does not say "${has}": ${got.text}`)
+  return got
+}
+
+async function states() {
+  const settled = await says({}, 'Nothing waits for you')
+  assert.equal(settled.head, 'waiting for you · 0')
+  assert.equal(settled.status, '')
+  for (const [source, words] of [['agents.session.list', "the agents' sessions"], ['agents.gesture.list', 'the requests'], ['agents.progress.list', 'the stories'], ['anvil.kg.question.list', 'the knowledge questions'], ['anvil.project.list', 'the projects']]) {
+    for (const [how, said] of [['hold', 'Reading…'], ['refuse', 'Not read:']]) {
+      if (how === 'hold' && source === 'agents.gesture.list') continue // the whole page waits for it: <Loading />
+      const got = await says({ [how]: [source] }, said)
+      assert.ok(got.status.includes(said) && got.status.includes(words), `${how} ${source}: ${got.status}`)
+      assert.ok(!got.text.includes('Nothing waits for you'), `${how} ${source} says nothing waits`)
+      assert.match(got.head, /at least 0$/, `${how} ${source}`)
+    }
+  }
+  await says({ hold: ['agents.roadmap.left'] }, 'Deadlines are being read: the order does not use them yet.')
+  await says({ refuse: ['agents.roadmap.left'] }, 'Deadlines could not be read: the order does not use them.')
+  await says({ without: ['agents.roadmap.left'] }, 'Deadlines could not be read: the order does not use them.')
+}
+
+// R-8: an entry moves from one group to the other while its note is typed.
+async function moves() {
+  const session = (shown) => ({ sessions: [{ id: 's-1', chantier: 'st-1', role: 'coder', shown }] })
+  const chantiers = [{ chantier: 'st-1', project: 'p', current: 'sheet', blocking: { condition: 'waiting_pilot', owner: 'pilot', detail: [] }, actions: [{ action: 'resume', label: 'Resume', name: 'agents.chantier.decide', expects: { chantier: 'st-1', rev: 1 }, option: 'resume', enabled: true, takes_note: true }] }]
+  const p = await served({ answers: { 'agents.session.list': session('waiting_answer'), 'agents.chantier.list': { chantiers } } })
+  assert.ok(await p.waitFor(() => [...document.querySelectorAll('[data-rows] button')].some((b) => b.innerText.trim() === 'Resume'), 4000), 'a Resume button')
+  const got = await p.evaluate(async (next) => {
+    const wait = () => new Promise((r) => setTimeout(r, 500))
+    const group = () => [...document.querySelectorAll('[data-group]')].map((e) => e.dataset.group).join()
+    ;[...document.querySelectorAll('[data-rows] button')].find((b) => b.innerText.trim() === 'Resume').click()
+    await wait()
+    const t = document.querySelector('[data-rows] textarea, [data-rows] input[type=text], [data-rows] input:not([type])')
+    t.focus()
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(t), 'value').set.call(t, 'my note')
+    t.dispatchEvent(new Event('input', { bubbles: true }))
+    const before = group()
+    window.__stub.bump({ 'agents.session.list': next })
+    await wait()
+    await wait()
+    return { before, after: group(), note: document.contains(t) && t.value, focus: document.activeElement === t }
+  }, session('idle'))
+  assert.deepEqual(got, { before: 'now', after: 'you', note: 'my note', focus: true })
+  await p.close()
+}
+
 const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'anvil-needs-'))
 const server = await serveDist(fileURLToPath(new URL('../../dist', import.meta.url)))
 const chrome = await launchChrome(findChrome())
@@ -26,35 +109,21 @@ try {
       over: document.documentElement.scrollWidth - innerWidth,
       title: document.querySelector('main h2, main h3')?.innerText,
     }))
-    assert.deepEqual(got.groups, [['now', 'blocks work now · 7'], ['you', 'waits for you · 6'], ['tidy', 'records to tidy · 4']])
+    assert.deepEqual(got.groups, [['now', 'blocks work now · 7'], ['you', 'waits for you · 7'], ['tidy', 'records to tidy · 3']])
     assert.match(got.order, /^now\.+you\.+tidy\.+$/, 'each group is followed by its entries')
     assert.deepEqual(got.why, [], 'every entry says why it is there')
     assert.deepEqual(got.diagnoses, [
       ['passed', ['#/roadmap?g=FX-9'], true],
-      ['blocked', ['#/roadmap?g=FX-10'], true],
       ['unreadable', ['#/roadmap?g=FX-11', '#/roadmap?g=FX-12'], true],
     ])
     assert.equal(got.critical, true, 'the critical request comes first')
     assert.equal(got.generic, false, 'no generic line on a declared step')
     assert.equal(got.over, 0, 'no horizontal overflow')
     p.save(`needs-${w}.png`, await p.screenshot())
-    // R-8: a typed note survives while the list is read again
-    const kept = await p.evaluate(async () => {
-      const open = [...document.querySelectorAll('[data-rows] button')].find((b) => b.innerText.trim() === 'Resume')
-      open?.click()
-      await new Promise((r) => setTimeout(r, 300))
-      const t = document.querySelector('[data-rows] textarea, [data-rows] input[type=text], [data-rows] input:not([type])')
-      if (!t) return 'no note field'
-      t.focus()
-      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(t), 'value').set.call(t, 'my note')
-      t.dispatchEvent(new Event('input', { bubbles: true }))
-      window.dispatchEvent(new Event('focus'))
-      await new Promise((r) => setTimeout(r, 1500))
-      return document.contains(t) && t.value
-    })
-    assert.equal(kept, 'my note')
     await p.close()
   }
+  await states()
+  await moves()
   console.log(`PASS ST-232 needs you\nscreenshots: ${out}`)
 } finally {
   await cleanup({ chrome, cdp, server })

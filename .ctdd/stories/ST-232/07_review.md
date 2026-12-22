@@ -73,3 +73,19 @@ R-2 partial (F-5, F-8), R-1 not held (F-1), R-3 not held (F-4, F-5), R-8 partial
 
 ## Not run
 cargo, any `anvil` command, a real asking session or a real dated epic (none live), the 390 capture by eye, screen reader.
+
+## Answers
+
+| Finding | What was done |
+|---|---|
+| F-1 | `diagnose` keeps a row that has waiters; `passedBy` asks for every waiting step before the code, no step in progress, and a later implementation or review step passed (`validated` or `done`) or every task `done` or `abandoned`. |
+| R-7b | The `blocked` diagnosis is gone; several blocked tasks are one intervention that lists each with its note. |
+| F-2 | Group lines reworded as the sheet now says. |
+| F-3 | Sessions, requests, stories, questions, projects (and the blocking views) each say "Reading…" or "Not read: …"; no empty state nor exact count before all are read. |
+| F-4 | Last progress is shown whatever the sessions; a step to validate says what its linked session does. `Rank.idle` is `declared`, "No known session". |
+| F-5 | No duration for an asking session; fixture and test corrected. A silent session keeps its served age. |
+| F-6 | `rankCard` takes the session: ended or lost waits for you. "Last changed … ago". |
+| F-7 | Only a story read from a file is diagnosed `passed`. |
+| F-8 | `deadlines(left, repo)` leaves out the blocks of another repository when both are known. |
+| F-9 | A test per survivor; `render/needs.mjs` moves an entry between groups while a note is typed. |
+| F-10 | A line while deadlines are read, the existing one when the action is not offered; `plain` exported. |

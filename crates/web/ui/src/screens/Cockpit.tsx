@@ -7,8 +7,8 @@ import { capacityText } from '../agenda.ts'
 import { capacitySetInput, needsQueue, nextSlots, oneAsk, slotsEmpty, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
 import { sessionsRunning } from '../counters.ts'
 import { hm, toSession, type Session } from '../model.ts'
-import { needsEntries, ofProject } from '../progress.ts'
-import { NO_PROJECT, placement } from '../projects.ts'
+import { absolute, ACTION as PROGRESS, needsEntries, ofProject } from '../progress.ts'
+import { ACTION as PROJECTS, NO_PROJECT, placement } from '../projects.ts'
 import { toQuestions } from '../kg.ts'
 import { LEFT, toLeft } from '../left.ts'
 import { projectOf } from '../roadmap.ts'
@@ -19,7 +19,7 @@ import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem, PageHead, CardLabel } from '../ui.tsx'
 import { cardNeed, handleOf, phaseNeed, questionNeed, rowNeeds, sessionLink, sessionNeeds, type Need } from '../needs.ts'
 import { asksDecision, askHref, looseAsks, needsRows, sessionWait, type WorkRow } from '../work.ts'
-import { deadlines, diagnose, GROUPS, ORDER, projectWords, rankCard, ranked, rankRow, rankSession, type Diagnosis, type Group, type Rank } from '../urgency.ts'
+import { deadlines, diagnose, GROUPS, ORDER, plain, projectWords, rankCard, ranked, rankRow, rankSession, type Diagnosis, type Group, type Rank } from '../urgency.ts'
 import { useKeptScroll } from '../kept.ts'
 import { UnsettledList } from './Unsettled.tsx'
 import { useSteady, useWorkRows } from '../workSource.tsx'
@@ -31,6 +31,7 @@ import { VerbBar } from './VerbBar.tsx'
 
 const ENVS = ['employer', 'personal'] as const
 const QLIST = 'anvil.kg.question.list'
+const GLIST = 'agents.gesture.list'
 
 function Capacity({ env, date }: { env: string; date: string }) {
   const s = useStore()
@@ -89,14 +90,14 @@ function DiagnosisEntry({ d, projectOf }: { d: Diagnosis; projectOf: (w: WorkRow
   )
 }
 
-function GroupHead({ id, count }: { id: Group; count: number }) {
+function GroupHead({ id, count, partial }: { id: Group; count: number; partial: boolean }) {
   const g = GROUPS.find((x) => x.id === id)!
   const now = id === 'now'
   return (
     <div data-group={id} className={cx('px-4 py-3', now ? 'border-l-4 border-l-attention bg-attention/10' : 'bg-hover')}>
       <h2 className={cx('flex items-center gap-2 font-medium text-ink', id === 'tidy' ? 'text-base' : 'text-lg')}>
         {now && <OctagonAlert className="size-5 shrink-0" aria-hidden />}
-        {g.title} · {count}
+        {g.title} · {partial ? 'at least ' : ''}{count}
       </h2>
       <p className="text-sm text-soft">{g.why}</p>
     </div>
@@ -131,9 +132,29 @@ export function Cockpit() {
   const loose = looseAsks(work.sessions)
   const canLeft = s.can([LEFT]).real
   const left = useRead(LEFT, {}, canLeft)
-  const due = !work.fixture && left?.ok ? deadlines(toLeft(left.data as Obj)) : new Map()
-  const scroller = useKeptScroll('needs', s.loaded && work.settled)
-  const partial = work.rows ? !work.viewRead : s.loaded // some work may be missing from the count
+  const dated = !work.fixture && left?.ok ? toLeft(left.data as Obj) : null
+  const due = (w: WorkRow) => (dated ? deadlines(dated, w.story?.repo) : new Map())
+  // Where each source of the page stands (ST-232 R-9); the fixture reads none.
+  const stateFrom = (real: boolean, x: Result | null) => (!s.loaded ? 'reading' : !real ? 'read' : !x ? 'reading' : x.ok ? 'read' : 'failed')
+  const projectsReal = s.can([PROJECTS]).real
+  const projects = stateFrom(projectsReal, useRead(PROJECTS, {}, projectsReal))
+  // Its own read, started once the repositories are known: an answer for none is not the stories.
+  const progress = useRead(PROGRESS, { repo: absolute(rows.flatMap((p) => p.repos)) }, s.can([PROGRESS]).real && projects !== 'reading')
+  const gesturesReal = s.can([GLIST]).real
+  const gestures = stateFrom(gesturesReal, useRead(GLIST, {}, gesturesReal))
+  const sources = work.fixture ? [] : [
+    ["the agents' sessions", !s.loaded || work.reading ? 'reading' : work.rows ? 'read' : 'failed'],
+    ['what the agents wait for', work.rows && !work.settled ? 'reading' : 'read'],
+    ['the requests', gestures],
+    ['the stories', projects === 'read' ? stateFrom(s.can([PROGRESS]).real, progress) : projects],
+    ['the knowledge questions', stateFrom(qNeed.real, qr)],
+    ['the projects', projects],
+  ]
+  const named = (state: string) => sources.filter((x) => x[1] === state).map((x) => x[0]).join(', ')
+  const [reading, failed] = [named('reading'), named('failed')]
+  const complete = !reading && !failed
+  const scroller = useKeptScroll('needs', complete)
+  const partial = !complete || (!!work.rows && !work.viewRead) // some work may be missing from the counts
   const kpi = useReviewCounts()
   const agentsReal = s.can(['agents.session.list']).real
   const sl = useLastRead('agents.session.list', {}, agentsReal)
@@ -161,10 +182,10 @@ export function Cockpit() {
     )
   }
   /** A plan review or a question: only declared, no agent is known to be stopped on it. */
-  const declaredRank = (n: NeedItem): Rank => ({ group: 'you', critical: n.critical, production: false, waiting: [], idle: true, reasons: [n.kind === 'kg_question' ? 'An open question in Knowledge' : 'Its record waits for your review of the plan'] })
+  const declaredRank = (n: NeedItem): Rank => ({ ...plain, group: 'you', critical: n.critical, declared: true, reasons: [n.kind === 'kg_question' ? 'An open question in Knowledge' : 'Its record waits for your review of the plan'] })
   const rankAsk = (n: NeedItem) => {
     const card = n.kind === 'gesture' && requests.find((c) => c.id === n.ref)
-    return card ? rankCard(card, now) : declaredRank(n)
+    return card ? rankCard(card, now, work.sessions.find((x) => x.id === card.session)) : declaredRank(n)
   }
   const looseRow = (x: Session, reasons: string[]) => sessionNeeds(x, sessionWait(x, { now })).map((n, i) => (
     <NeedEntry key={n.nature} need={n} reasons={i === 0 ? reasons : undefined} project={projectWords(x.project || at.session(x.id))} link={n.nature === 'delivery' ? null : { ...sessionLink(x.id), href: local('#/agents') }}>
@@ -194,14 +215,14 @@ export function Cockpit() {
       </>
     )
   }
-  const { rest, diagnoses } = diagnose(needs)
+  const { rest, diagnoses } = diagnose(needs, work.rows ?? [])
   const entries = useSteady(ranked<Entry>([
     ...loose.map((x): Entry => {
       const rank = rankSession(x, now)
       return { key: `s:${x.id}`, rank, count: sessionNeeds(x, sessionWait(x, { now })).length, render: () => looseRow(x, rank.reasons) }
     }),
     ...rest.map((w): Entry => {
-      const rank = rankRow(w, now, work.rows ?? [], due)
+      const rank = rankRow(w, now, work.rows ?? [], due(w))
       return { key: `w:${w.key}`, rank, count: rowNeeds(w, now).length, render: () => itemRow(w, rank.reasons) }
     }),
     ...asks.map((n): Entry => {
@@ -213,15 +234,15 @@ export function Cockpit() {
   const records = diagnoses.reduce((n, d) => n + d.items.length, 0)
   const group = (id: Rank['group']) => {
     const mine = entries.filter((e) => e.rank.group === id)
-    return mine.length === 0 ? [] : [<GroupHead key={`h:${id}`} id={id} count={mine.reduce((n, e) => n + e.count, 0)} />, ...mine.map((e) => <div key={e.key}>{e.render()}</div>)]
+    return mine.length === 0 ? [] : [<GroupHead key={`h:${id}`} partial={partial} id={id} count={mine.reduce((n, e) => n + e.count, 0)} />, ...mine.map((e) => <div key={e.key}>{e.render()}</div>)]
   }
   // One flat list of siblings: an entry that changes group keeps its typed note (ST-232 R-8).
   const listed = [
     ...group('now'),
     ...group('you'),
-    ...(records > 0 ? [<GroupHead key="h:tidy" id="tidy" count={records} />, ...diagnoses.map((d) => <div key={`d:${d.key}`}><DiagnosisEntry d={d} projectOf={projectOfRow} /></div>)] : []),
+    ...(records > 0 ? [<GroupHead key="h:tidy" partial={partial} id="tidy" count={records} />, ...diagnoses.map((d) => <div key={`d:${d.key}`}><DiagnosisEntry d={d} projectOf={projectOfRow} /></div>)] : []),
   ]
-  const nothing = s.loaded && work.rows && work.viewRead && entries.length === 0
+  const nothing = complete && work.rows && work.viewRead && entries.length === 0
   return (
     <div ref={scroller} className="space-y-6">
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
@@ -229,13 +250,13 @@ export function Cockpit() {
         <Card className="overflow-hidden self-start">
           <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${total}`} sub={ORDER} />
           <div data-rows className="divide-y divide-line border-t border-line">
-            {s.loaded && (work.reading || (work.rows && !work.settled)) && <p role="status" className="px-4 py-2 text-sm">Reading what the agents wait for…</p>}
+            {reading && <p role="status" className="px-4 py-2 text-sm">Reading… {reading}.</p>}
             {work.rows && work.settled && !work.viewRead && <p className="px-4 py-2 text-sm">{NOT_READ}</p>}
-            {s.loaded && !work.rows && !work.reading && <p className="px-4 py-2 text-sm">Not read: the agents' sessions. Work that stopped on you may be missing here.</p>}
+            {failed && <p role="status" className="px-4 py-2 text-sm">Not read: {failed}. Work that waits for you may be missing here.</p>}
             {!s.loaded && <Loading />}
             {work.fixture && <p className="px-4 py-2 text-sm text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
             {work.stale && <p role="status" className="px-4 py-2 text-sm text-attention">{work.stale}</p>}
-            {canLeft && !work.fixture && left && !left.ok && <p role="status" className="px-4 py-2 text-sm text-attention">Deadlines could not be read: the order does not use them.</p>}
+            {s.loaded && !work.fixture && !left?.ok && <p role="status" className="px-4 py-2 text-sm text-attention">{canLeft && !left ? 'Deadlines are being read: the order does not use them yet.' : 'Deadlines could not be read: the order does not use them.'}</p>}
             {nothing && records === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
             {nothing && records > 0 && <p className="px-4 py-3 font-medium">Nothing waits for you</p>}
             {listed}

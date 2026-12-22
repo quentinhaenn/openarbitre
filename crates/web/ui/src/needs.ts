@@ -91,6 +91,8 @@ const factOf = (b: Blocking, view: View, now: number): string => {
 /** A blocked task's note without the "blocked:" some agents start it with. */
 export const unblocked = (note: string): string => note.replace(/^blocked:\s*/i, '')
 
+export const and = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+
 /** What the work item itself asks, as served, else as its story declares; null when it asks nothing. */
 function itemNeed(w: WorkRow, now: number): Need | null {
   const { view, story } = w
@@ -103,8 +105,13 @@ function itemNeed(w: WorkRow, now: number): Need | null {
   }
   if (!story) return null
   if (asksDecision(w)) return phaseNeed(waitingStep(story), 0, { declared: true })
-  const blocked = story.tasks.find((t) => t.status === 'blocked')
-  return blocked ? need('intervention', `What unblocks task ${blocked.id}?`, '', '', unblocked(blocked.note) || 'No reason declared.') : null
+  const blocked = story.tasks.filter((t) => t.status === 'blocked')
+  if (blocked.length === 0) return null
+  const why = (t: (typeof blocked)[number]) => unblocked(t.note) || 'No reason declared.'
+  const [first, ...more] = blocked
+  return more.length === 0
+    ? need('intervention', `What unblocks task ${first.id}?`, '', '', why(first))
+    : need('intervention', `What unblocks tasks ${and(blocked.map((t) => t.id))}?`, '', '', blocked.map((t) => `${t.id}: ${why(t)}`).join('\n'))
 }
 
 /** Every question of a Needs you row, never none: its sessions' first, the work item's own last, above its buttons (R-2). */

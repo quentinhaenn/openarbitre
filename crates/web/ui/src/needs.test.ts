@@ -160,3 +160,10 @@ test('an entry carries a link only when no button of its row handles it', () => 
   assert.equal(handle('fx-2', 2), null) // Validate is served: "Review and decide" stands in the buttons
   assert.deepEqual(handle('fx-7'), { label: 'Review and decide', href: '#/roadmap?g=FX-7' })
 })
+
+test('several blocked tasks of a story are one question that lists each with its note', () => {
+  const tasks = (ids: string[]) => ids.map((id, i) => ({ id, status: 'blocked', note: i ? '' : 'blocked: needs a key', at: '', pr: 0 }))
+  const of = (ids: string[]) => rowNeeds(row('fx-10', rowsOf([], [], [{ ...fx.stories[9], tasks: tasks(ids) }])), NOW).map((n) => [n.nature, n.question, n.fact])
+  assert.deepEqual(of(['T-8']), [['intervention', 'What unblocks task T-8?', 'needs a key']])
+  assert.deepEqual(of(['T-8', 'T-9']), [['intervention', 'What unblocks tasks T-8 and T-9?', 'T-8: needs a key\nT-9: No reason declared.']])
+})
