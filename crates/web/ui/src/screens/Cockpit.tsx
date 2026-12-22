@@ -66,7 +66,7 @@ function DiagnosisEntry({ d, projectOf }: { d: Diagnosis; projectOf: (w: WorkRow
     <ul className="mt-1 space-y-1 text-sm">
       {d.items.slice(from, to).map((i, n) => (
         <li key={i.row.key} className="break-words">
-          <a className="inline-flex min-h-11 items-center underline md:min-h-0" href={`#/roadmap?g=${encodeURIComponent(i.id)}`}>{i.title ? `${i.id} · ${i.title}` : i.id}</a>
+          <a className="inline-flex min-h-11 items-center underline md:min-h-0" href={href({ page: 'roadmap', project: i.row.view?.project || undefined, g: i.id })}>{i.title ? `${i.id} · ${i.title}` : i.id}</a>
           {i.detail && <span>: {i.detail}</span>}
           {!shared && <span className="text-soft"> ({projects[from + n]})</span>}
         </li>
@@ -178,7 +178,7 @@ export function Cockpit() {
   /** The work item of the session that deposited a request. */
   const itemOf = (id: string) => work.sessions.find((x) => x.id === requests.find((c) => c.id === id)?.session)?.chantier
   const askRow = (n: NeedItem, rank: Rank) => {
-    const to = n.kind === 'gesture' ? href({ page: 'cockpit', g: n.ref }) : href({ page: n.kind === 'kg_question' ? 'knowledge' : 'roadmap', g: n.kind === 'plan_review' ? n.ref : undefined })
+    const to = n.kind === 'gesture' ? href({ page: 'cockpit', g: n.ref }) : href({ page: n.kind === 'kg_question' ? 'knowledge' : 'roadmap', project: n.kind === 'plan_review' ? n.project : undefined, g: n.kind === 'plan_review' ? n.ref : undefined })
     const item = n.kind === 'gesture' ? itemOf(n.ref) : n.kind === 'plan_review' ? n.title : undefined
     return (
       <NeedEntry need={askNeed(n)} critical={n.critical} production={rank.production} reasons={rank.reasons} project={projectWords(n.project ?? NO_PROJECT)} item={item ? { text: item } : undefined}

@@ -22,9 +22,6 @@ export type Story = {
   decision: string
   /** The work item's alert kind (`cap_reached`, `cycle_lightened`, ...), empty when none; from `agents.chantier.list`. */
   alert: string
-  /** `rev` and `digest` the pilot read, from `agents.chantier.list`: sent back with every decision (ST-208 RG-208-50). */
-  rev?: number
-  digest?: string
   unreadable: boolean
 }
 
@@ -212,27 +209,11 @@ export const taskCounts = (tasks: Task[]) => ({
   done: tasks.filter((t) => t.status === 'done').length,
 })
 
-/** Approve and Request changes exist only for a store story whose plan waits with an open decision. */
-export const canReview = (s: Story): boolean => s.source === 'store' && s.waiting === 'plan' && s.decision !== '' && !s.end
-
-export const WINDOW_CLOSED = 'Open the Touch ID window to answer: approving or asking for changes needs it.'
-/** Why the buttons are disabled, or null when the window is open. */
-export const windowMessage = (open: boolean | undefined): string | null => (open ? null : WINDOW_CLOSED)
-
-/** The `agents.chantier.decide` option of each button. */
-export const OPTION = { approve: 'validate', changes: 'resume' } as const
+/** A store story with a phase waiting on an open decision. */
+export const canReview = (s: Story): boolean => s.source === 'store' && s.decision !== '' && !s.end && s.steps.some((x) => x.state === 'to_validate')
 
 /** Longest note the server accepts (`wake::NOTE_MAX`). */
 export const NOTE_MAX = 500
-
-/** Input of `agents.chantier.decide`: a `note` (with the `project` it goes through) only with changes requested, and only when it is not blank. */
-export const decideInput = (chantier: string, option: string, note = '', project = '', extend = false, rev?: number, digest?: string): Obj => {
-  const n = option === OPTION.changes ? note.trim() : ''
-  const base: Obj = !n ? { chantier, option, cites: [] } : project ? { chantier, option, cites: [], note: n, project } : { chantier, option, cites: [], note: n }
-  const withExtend = extend && option === OPTION.changes ? { ...base, extend_cap: 'true' } : base
-  const withRev = rev === undefined ? withExtend : { ...withExtend, rev }
-  return option === OPTION.approve && digest ? { ...withRev, digest } : withRev
-}
 
 /** What the pilot reads after `rev_stale`: the revision the work item is at now and the phase it moved to. */
 export const staleLine = (data: Obj): string => {
@@ -246,19 +227,16 @@ export const staleLine = (data: Obj): string => {
 /** Where the note will go, said before the pilot sends it; `project` is empty for a repository in no project. */
 export const noteTarget = (project: string, hasOrchestrator: boolean): string =>
   !project
-    ? 'No project holds this repository: your note goes to the session that wrote the plan.'
+    ? 'No project holds this repository: your note goes to the session that handed this over.'
     : hasOrchestrator
       ? `Your note goes to the orchestrator of ${project}.`
-      : `${project} has no orchestrator: your note goes to the session that wrote the plan.`
-
-/** The line after an answer that carried a note, from where the server sent it; `null` when none was given (the usual line stands). */
-export const noteLine = (note: string, data: Obj): string | null => (note.trim() ? `Plan sent back. ${noteWent(data)}` : null)
+      : `${project} has no orchestrator: your note goes to the session that handed this over.`
 
 /** Where the server says a note went. */
-export const noteWent = (data: Obj, author = 'the session that wrote the plan'): string => {
+export const noteWent = (data: Obj): string => {
   const to = str(data, 'sent_to')
   if (to === 'orchestrator') return "Your note went to the project's orchestrator."
-  if (to === 'submitter') return `Your note went to ${author}, because the project has no orchestrator.`
+  if (to === 'submitter') return 'Your note went to the session that handed this phase over, because the project has no orchestrator.'
   return 'The note is kept in the history; no session could receive it.'
 }
 
@@ -280,11 +258,7 @@ export const alertsOf = (d: Obj): Record<string, string> =>
 /** A story's work item is named after it, lowercased. */
 export const withAlerts = (all: Story[], d: Obj): Story[] => {
   const a = alertsOf(d)
-  const rows = list(d, 'chantiers')
-  return all.map((s) => {
-    const o = rows.find((r) => str(r, 'chantier') === s.story.toLowerCase())
-    return { ...s, alert: a[s.story.toLowerCase()] ?? '', rev: o && num(o, 'rev'), digest: o && str(o, 'digest') }
-  })
+  return all.map((s) => ({ ...s, alert: a[s.story.toLowerCase()] ?? '' }))
 }
 
 const WARNING_WORDS: Record<string, string> = { full_zone_in_light: 'Critical-zone file in a light cycle' }

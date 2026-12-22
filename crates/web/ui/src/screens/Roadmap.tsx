@@ -4,14 +4,14 @@ import { list } from '../api.ts'
 import { ACTION, ALERT_SHORT, alertWord, notDone, titleOf } from '../progress.ts'
 import { projectOf } from '../roadmap.ts'
 import { phaseBar, tierLabel } from '../roadmapView.ts'
-import { href, useRoute } from '../route.ts'
+import { useRoute } from '../route.ts'
 import { inScope, useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Card, cx, Empty, Loading, PageHead, Unoffered } from '../ui.tsx'
 import { EpicsView, useEpics } from './Epics.tsx'
 import { Milestones } from './Milestones.tsx'
 import { RoadmapGantt } from './RoadmapGantt.tsx'
-import { OpenTasks, StoriesNotRead, StoryPage, SummaryBar, useStories } from './Story.tsx'
+import { OpenTasks, StoriesNotRead, StoryPage, storyHref, SummaryBar, useStories } from './Story.tsx'
 
 const SESSIONS = 'agents.session.list'
 const SEG = { done: 'bg-success', current: 'bg-action', todo: 'bg-track' }
@@ -45,8 +45,8 @@ function WhatsLeft() {
           <Card key={s.story} className="space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="flex items-center gap-2 text-xs"><a href={href({ page: 'roadmap', g: s.story })} className="font-medium text-action hover:underline">{s.story}</a><span className="text-soft">{projectOf(s.repo, projects)}</span></p>
-                <h3 className="truncate text-sm font-medium"><a href={href({ page: 'roadmap', g: s.story })} className="hover:underline">{titleOf(s) || s.story}</a></h3>
+                <p className="flex items-center gap-2 text-xs"><a href={storyHref(s, projects)} className="font-medium text-action hover:underline">{s.story}</a><span className="text-soft">{projectOf(s.repo, projects)}</span></p>
+                <h3 className="truncate text-sm font-medium"><a href={storyHref(s, projects)} className="hover:underline">{titleOf(s) || s.story}</a></h3>
               </div>
               <span className="flex items-center gap-1.5">
                 {ALERT_SHORT[s.alert] && <span title={alertWord(s.alert)}><Badge className="bg-attention/10 text-attention ring-1 ring-attention/40">{ALERT_SHORT[s.alert]}</Badge></span>}
@@ -77,7 +77,7 @@ export function Roadmap() {
   const { catalogue, conn } = useStore()
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('left')
   if (!catalogue && conn !== 'down') return <Loading /> // offline the catalogue never comes: each part says what it lacks
-  if (r.g) return <StoryPage id={r.g} />
+  if (r.g) return <StoryPage id={r.g} project={r.project} />
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">

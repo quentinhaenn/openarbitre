@@ -200,7 +200,7 @@ test('session facts: lifecycle, attempt, superseded, observation; nothing for an
 
 test('the row of a decision to take opens the work item, any other one opens Work', () => {
   const [ask, wait] = served([view('at-1', 'waiting_pilot', 'pilot'), view('at-2', 'session_lost', 'pilot')], [])
-  assert.deepEqual([askHref(ask), askHref(wait)], ['#/roadmap?g=at-1', '#/agents'])
+  assert.deepEqual([askHref(ask), askHref(wait)], ['#/roadmap/atlas?g=at-1', '#/agents'])
   const plan = served([], [{ ...fx.stories[1], waiting: 'plan', current: 'plan', tasks: [], steps: [{ name: 'plan', state: 'waiting', reason: '' }] }])[0]
   assert.equal(askHref(plan), '#/roadmap?g=FX-2')
 })
@@ -238,7 +238,7 @@ test('once the engine describes the item, an ended session adds no cause of its 
 test('a row asks for the decision when it is raised first, behind another condition, or declared by the story', () => {
   const lead = (condition: string, detail: string[] = []) => served([{ ...view('at-1', condition, 'pilot'), blocking: { condition, owner: 'pilot', detail } }], [])[0]
   assert.deepEqual([lead('waiting_pilot'), lead('merged_outside', ['waiting_pilot']), lead('session_lost')].map(asksDecision), [true, true, false])
-  assert.equal(askHref(lead('merged_outside', ['waiting_pilot'])), '#/roadmap?g=at-1')
+  assert.equal(askHref(lead('merged_outside', ['waiting_pilot'])), '#/roadmap/atlas?g=at-1')
   const plan = { ...fx.stories[1], waiting: 'plan', current: 'plan', tasks: [], steps: [{ name: 'plan', state: 'waiting', reason: '' }] }
   assert.equal(asksDecision(served([], [plan])[0]), true)
   assert.equal(sessionWait({ ...base, lifecycle: 'lost', shown: 'finished' }, { served: true }).band, 'trouble')

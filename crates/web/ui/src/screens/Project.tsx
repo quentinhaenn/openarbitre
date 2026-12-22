@@ -157,7 +157,7 @@ export function Project() {
             <CardHead title={head.plans ? `${head.title} · ${head.plans}` : head.title} sub={requests.length < projectWaiting(row) ? `${projectWaiting(row) - requests.length} more are reports from agents, which this page does not list as requests yet.` : row.critical ? `${row.critical} critical` : 'Click a request for its full context.'} />
             <div className="divide-y divide-line border-t border-line">
               {!loaded && <Loading />}
-              {plans.map((e) => <PlanRow key={e.id} e={e} />)}
+              {plans.map((e) => <PlanRow key={e.id} e={e} project={name} />)}
               {requests.map((c, i) => (
                 <Row key={c.id} c={c} rank={i + 1} basis={row.requests.find((r) => r.id === c.id)?.basis} />
               ))}

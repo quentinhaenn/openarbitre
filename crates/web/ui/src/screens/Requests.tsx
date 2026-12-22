@@ -92,12 +92,12 @@ export function Pinned({ cards }: { cards: RequestCard[] }) {
 }
 
 /** A story whose plan waits for the pilot, listed with the requests (one count with the project page). */
-export function PlanRow({ e }: { e: PlanEntry }) {
+export function PlanRow({ e, project }: { e: PlanEntry; project?: string }) {
   return (
-    <div role="button" tabIndex={0} onClick={() => openStory(e.story)} onKeyDown={(k) => k.key === 'Enter' && openStory(e.story)} className="flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-page">
+    <div role="button" tabIndex={0} onClick={() => openStory(e.story, project)} onKeyDown={(k) => k.key === 'Enter' && openStory(e.story, project)} className="flex cursor-pointer items-center gap-4 px-4 py-3 hover:bg-page">
       <span className="min-w-0 flex-1 truncate font-medium">{e.title}</span>
       <Badge className="bg-attention/10 text-attention ring-1 ring-attention/40">Plan review</Badge>
-      <Button size="sm" onClick={(ev) => { ev.stopPropagation(); openStory(e.story) }}>Review</Button>
+      <Button size="sm" onClick={(ev) => { ev.stopPropagation(); openStory(e.story, project) }}>Review</Button>
     </div>
   )
 }

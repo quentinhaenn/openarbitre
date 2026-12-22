@@ -7,7 +7,7 @@ import type { Verb } from './pilotWrites.ts'
 
 const sess = (o: Partial<Session> & { id: string }): Session => ({ role: 'implementer', state: 'active', tool: 'claude', chantier: '', branch: '', copy: '', alert: '', watched: [], parent: '', orchestrates: '', shown: 'working', ...o })
 const task = (id: string, status: string, note: string, at: number, pr = 0) => ({ id, status, note, at: new Date(at).toISOString(), pr })
-const story = (name: string, title: string, o: Partial<Story>): Story => ({ story: name, title: `${name} — ${title}`, kind: 'gen', repo: '', source: 'repo', current: 'impl', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, rev: 1, ...o })
+const story = (name: string, title: string, o: Partial<Story>): Story => ({ story: name, title: `${name} — ${title}`, kind: 'gen', repo: '', source: 'repo', current: 'impl', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
 
 export function workFixture(now: number): { sessions: Session[]; stories: Story[]; views: View[]; cards: Card[] } {
   const m = 60_000

@@ -130,20 +130,32 @@ const doneLine = (v: Verb, data: Obj, note: string): Sent => {
   if (refused) return { ok: false, text: `Recorded: ${v.label}. No session started: ${str(data, 'launch_refused_message') || refused}` }
   const launched = str(data, 'launched')
   const carried = !!note && !!launched && !str(data, 'sent_to') // the launch message holds the note
-  return { ok: true, text: say(note && !carried && noteWent(data, 'the session that handed this phase over'), launched && `Session ${launched} started${carried ? ' with your note' : ''}.`) }
+  return { ok: true, text: say(note && !carried && noteWent(data), launched && `Session ${launched} started${carried ? ' with your note' : ''}.`) }
 }
 
-/** Sends one served verb at most once, never retried; a refusal comes back in words. */
-export const sendVerb = async (send: Transport, verbs: Verb[], action: string, o: { project?: string; note?: string; confirmed?: boolean } = {}): Promise<Sent> => {
+/** What a decision lacks of its identity, `null` when whole (ST-239 R-7). */
+const unnamed = (input: Obj): string | null => {
+  if (!str(input, 'chantier')) return 'the work item is not named'
+  if (!str(input, 'project')) return 'the project of this work item is not known'
+  if (!Number.isInteger(input.rev)) return 'the revision of this work item is not known'
+  if (input.option === 'validate' && !/^[0-9a-f]{64}$/.test(str(input, 'digest') ?? '')) return 'what was handed over has no digest'
+  return null
+}
+
+/** Sends one served verb at most once, never retried; a refusal comes back in words. `page`: the evidence was shown, so `validate` may leave. */
+export const sendVerb = async (send: Transport, verbs: Verb[], action: string, o: { project?: string; note?: string; confirmed?: boolean; page?: boolean; extra?: Obj } = {}): Promise<Sent> => {
   const v = verbs.find((x) => x.action === action)
   if (!v) return unsent('this gesture is not offered')
   if (!v.enabled) return unsent(reasonWords(v.reason))
   if (v.confirm && !o.confirmed) return unsent('it needs your confirmation')
-  if (wayOf(v) !== 'send') return unsent('it cannot be sent from here')
+  if (wayOf(v) !== 'send' && !(wayOf(v) === 'page' && o.page)) return unsent('it cannot be sent from here')
   const note = v.takesNote ? (o.note ?? '').trim() : ''
   // Any control character but the line break.
   if ([...note].length > NOTE_MAX || /[^\P{Cc}\n]/u.test(note)) return unsent(`the note is over ${NOTE_MAX} characters or holds a control character`)
-  const r = await send(v.name, callInput(v, o.project ?? '', note))
+  const input = { ...callInput(v, o.project ?? '', note), ...o.extra }
+  const lacks = v.name === 'agents.chantier.decide' ? unnamed(input) : null
+  if (lacks) return unsent(lacks)
+  const r = await send(v.name, input)
   if (r === null) return { ok: false, text: NOTHING_SENT }
   return r.ok ? doneLine(v, r.data, note) : { ok: false, text: refusalLine(r, `Refused: ${r.id}`) }
 }
