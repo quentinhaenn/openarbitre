@@ -24,7 +24,7 @@ use anvil_diff::stored::{self, Stored};
 use anvil_sources::forge::pr_locator;
 
 use super::diff_current::{self, REPORT_LOCK};
-use super::diff_read::Analysis;
+use super::diff_read::{Analysis, shipped_versions};
 use super::{clone_of, present, refusal};
 use crate::modules::foundation::{self, action, object, prop, string, text};
 use crate::modules::interpret_ai;
@@ -152,7 +152,9 @@ async fn target<S: Store>(
     let head = forge.and_then(|f| text(f, "head"));
     let base_ref = forge.and_then(|f| text(f, "base_ref"));
     let report = &stored.report;
-    if head != Some(report.head.as_str())
+    let base = &report.base.requested_oid;
+    if report.comparison != comparison::key(&shipped_versions(), base, &report.head)
+        || head != Some(report.head.as_str())
         || base_ref != Some(stored::branch(&report.base.requested_ref))
     {
         return Err(not_current());

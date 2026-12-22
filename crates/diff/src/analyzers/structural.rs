@@ -17,7 +17,7 @@ impl Analyzer for Structural {
         "structural"
     }
     fn version(&self) -> &'static str {
-        "1"
+        super::indexed_version()
     }
     fn run(&self, ctx: &Context) -> Result<Output, String> {
         let (base, head) = (ctx.blobs.tree(ctx.base)?, ctx.blobs.tree(ctx.head)?);

@@ -10,6 +10,8 @@ use anvil_core::{
     ActionError, Ai, AiError, Author, Change, Context, LocalBoxFuture, Module, ModuleStore,
     Position, Principal, SimClock, Store, Value, decode, encode,
 };
+use anvil_diff::account::PrContext;
+use anvil_diff::comparison::{self, Analyzer, Outcome};
 use anvil_diff::model::{Comparison, Status};
 use anvil_diff::stored::Stored;
 use anvil_sqlite::SqliteStore;
@@ -1207,4 +1209,172 @@ fn requests_older_than_thirty_days_go_at_the_next_run() {
     let _ = fx.interpret(&txt(&out, "id"), true, &fake(&[30]));
     assert!(!old.exists());
     assert_eq!(fx.requests().len(), 2);
+}
+
+// ---- another extractor version (ST-225, ST-206 amendment of 2026-12-22)
+
+/// A shipped analyzer as another extractor version ships it.
+struct Older(Box<dyn Analyzer>);
+
+impl Analyzer for Older {
+    fn name(&self) -> &'static str {
+        self.0.name()
+    }
+    fn version(&self) -> &'static str {
+        match self.0.version() {
+            "1" => "1",
+            _ => "1+extractor-3",
+        }
+    }
+    fn run(&self, ctx: &comparison::Context) -> Result<comparison::Output, String> {
+        self.0.run(ctx)
+    }
+}
+
+/// The report of `head` composed and made current by an older extractor, which named every symbol `old_name`.
+fn by_an_older_extractor(fx: &Fx, head: &str) -> (String, Comparison) {
+    let older: Vec<Older> = anvil_diff::analyzers::all()
+        .into_iter()
+        .map(Older)
+        .collect();
+    let refs: Vec<&dyn Analyzer> = older.iter().map(|a| a as &dyn Analyzer).collect();
+    let index = |t: &str| {
+        let mut found = anvil_codegraph::extract_rust(t);
+        for x in &mut found.symbols {
+            x.symbol_id = "old_name".into();
+        }
+        found
+    };
+    let Outcome::Built(c) =
+        comparison::build_with(&fx.repo, &fx.base, head, &refs, &index).unwrap()
+    else {
+        panic!("unavailable");
+    };
+    let pr = PrContext {
+        repo: "o/r".into(),
+        pr: 7,
+        requested_ref: "main".into(),
+    };
+    block_on(super::diff_read::store_comparison(&fx.view(), &c)).unwrap();
+    let a = super::diff_read::Analysis::new(fx.repo.clone(), c.clone(), pr);
+    let seen = block_on(super::diff_current::current(&fx.view(), "o/r#7"))
+        .unwrap()
+        .unwrap();
+    block_on(super::diff_current::built(
+        &fx.view(),
+        &fx.dir,
+        &a,
+        seen.as_ref(),
+    ))
+    .unwrap();
+    (fx.current().unwrap(), c)
+}
+
+/// `H3` on the branch: a function and a configuration file, so that a symbol and a structural decision exist.
+fn with_code(fx: &Fx) -> String {
+    let files = [
+        ("src/lib.rs", "pub fn new_name() -> u8 {\n    1\n}\n"),
+        (".config/nextest.toml", "[profile.default]\nretries = 1\n"),
+    ];
+    let h3 = commit(&fx.repo, &files);
+    fx.move_to(&h3);
+    h3
+}
+
+fn symbols(c: &Value) -> BTreeSet<String> {
+    let new = |b: &Value| opt(b, "symbols.new").map(|_| txt(b, "symbols.new"));
+    list(c, "blocks").iter().filter_map(new).collect()
+}
+
+#[test]
+fn st225_another_extractor_version_is_a_new_analysis_and_the_old_one_stays_readable() {
+    let fx = fixture("extractor");
+    let h3 = with_code(&fx);
+    let (old, was) = by_an_older_extractor(&fx, &h3);
+    let new = fx.report(&h3);
+    assert_ne!(
+        txt(&new, "id"),
+        old,
+        "head and base are the same, the extractor is not"
+    );
+    assert_eq!(fx.current(), Some(txt(&new, "id")));
+    assert_eq!(
+        symbols(&was.to_value()),
+        BTreeSet::from(["src/lib.rs::old_name".into()])
+    );
+    assert_eq!(
+        symbols(at(&new, "comparison")),
+        BTreeSet::from(["src/lib.rs::new_name".into()]),
+        "the symbols of the blocks are built again"
+    );
+    // the old analysis is evidence: found by its key and by the report that cites it
+    let kept = block_on(super::diff_current::read(&fx.view(), "o/r#7", &old))
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.report.comparison, was.key);
+    let found = block_on(super::diff_current::comparison_of(&fx.view(), &old, &kept))
+        .unwrap()
+        .unwrap();
+    assert_eq!(found, was);
+    // and the same version is served again without a new analysis
+    let writes = fx.writes();
+    assert_eq!(txt(&fx.report(&h3), "id"), txt(&new, "id"));
+    assert_eq!(fx.writes(), writes);
+}
+
+#[test]
+fn st225_a_new_analysis_keeps_what_was_decided() {
+    let fx = fixture("extractor-carry");
+    let id = txt(&fx.report(&fx.h1), "id");
+    fx.interpret(&id, false, &fake(&[5])).unwrap();
+    let (old, _) = by_an_older_extractor(&fx, &fx.h1);
+    let new = fx.report(&fx.h1);
+    assert_ne!(txt(&new, "id"), old);
+    assert!(decisions(&new).contains(&"d-line-5".into()));
+}
+
+#[test]
+fn st225_a_stale_analysis_is_refused_before_any_paid_call() {
+    let fx = fixture("extractor-paid");
+    let (old, _) = by_an_older_extractor(&fx, &fx.h1);
+    let ai = fake(&[5]);
+    for again in [false, true] {
+        let e = fx.interpret(&old, again, &ai).unwrap_err();
+        assert_eq!(e.id(), "report_not_current");
+    }
+    assert_eq!(
+        (ai.calls.get(), fx.runs().len(), fx.requests().len()),
+        (0, 0, 0)
+    );
+    let id = txt(&fx.report(&fx.h1), "id");
+    fx.interpret(&id, false, &ai).unwrap();
+    assert_eq!(ai.calls.get(), 1);
+}
+
+/// The merge gate still fails on a rejection given before the extractor changed.
+#[test]
+fn st225_a_new_analysis_keeps_an_active_rejection_blocking() {
+    let fx = fixture("extractor-reject");
+    let h3 = with_code(&fx);
+    by_an_older_extractor(&fx, &h3);
+    let named = || obj(&[("pr", s("o/r#7")), ("head", s(&h3))]);
+    let summary = || fx.call("diff.summarize", named(), None).unwrap();
+    let before = summary();
+    let d = list(&before, "decisions")
+        .first()
+        .expect("a decision")
+        .clone();
+    let verdict = obj(&[
+        ("pr", s("o/r#7")),
+        ("head", s(&h3)),
+        ("decision", at(&d, "id").clone()),
+        ("digest", at(&d, "digest").clone()),
+        ("state", s("rejected")),
+        ("reason", s("no retries")),
+    ]);
+    fx.call("diff.review", verdict, None).unwrap();
+    fx.report(&h3);
+    let gate = crate::serve::gate::decision_input(obj(&[("head", s(&h3))]), Some(Ok(summary())));
+    assert_eq!(txt(&gate, "decision_state"), "fail");
+    assert!(txt(&gate, "decision_rules").contains("no retries"));
 }
