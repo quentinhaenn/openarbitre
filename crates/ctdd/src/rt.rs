@@ -59,11 +59,34 @@ fn write_line(line: &str) {
     }
 }
 
-/// Returns `guard`; records a `call` line and, when it holds, a `hit` line.
-pub fn when(id: &str, guard: bool) -> bool {
+/// The identity of one input given to production code (RG-209-1): built only by `case`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Case(String);
+
+impl Case {
+    /// 16 lowercase hex characters.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// Key of `input`: first 16 hex characters of `sha256(format!("{input:?}"))`.
+// ponytail: a test can forge keys and an unstable `Debug` gives unstable keys; review checks the key is the production input (OPEN-209-9). Hits of a test that carries no tag of the rule count too.
+pub fn case<T: std::fmt::Debug + ?Sized>(input: &T) -> Case {
+    Case(crate::canon::sha_hex(format!("{input:?}").as_bytes())[..16].to_string())
+}
+
+/// Returns `guard`; records a `call` line and, when it holds, a `hit` line with the case key.
+///
+/// A free string is not a case:
+///
+/// ```compile_fail
+/// anvil_ctdd::rt::when("REF-01", "c1", true);
+/// ```
+pub fn when(id: &str, case: Case, guard: bool) -> bool {
     write_line(&format!("call\t{id}"));
     if guard {
-        write_line(&format!("hit\t{id}"));
+        write_line(&format!("hit\t{id}\t{}", case.as_str()));
     }
     guard
 }

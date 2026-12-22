@@ -37,3 +37,4 @@ pub mod transition;
 pub mod triage;
 pub mod view;
 pub mod wake;
+pub mod work;

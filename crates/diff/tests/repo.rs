@@ -287,3 +287,104 @@ fn repository_unreadable_names_git_first_line() {
         e.message()
     );
 }
+
+/// A committed repository whose config names a `clean`, a `process` and an `fsmonitor` program,
+/// each touching `marker`.
+#[cfg(unix)]
+fn hostile(tag: &str) -> (PathBuf, PathBuf) {
+    let d = repo(tag, &[("a.txt", "a\n"), ("b.dat", "b\n"), ("laws/x", "x")]);
+    git(&d, &["add", "-A"]);
+    let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    git(&d, &[&who[..], &["commit", "-qm", "c"]].concat());
+    let marker = tmp("marker").join("ran");
+    put(
+        &d,
+        ".git/info/attributes",
+        "*.txt filter=c=d\n*.dat filter=p\n",
+    );
+    let touch = format!("touch '{}'; cat", marker.display());
+    // a name with `=`: `-c` could not switch it off
+    git(&d, &["config", "filter.c=d.clean", &touch]);
+    git(&d, &["config", "filter.p.process", &touch]);
+    git(&d, &["config", "filter.p.required", "true"]);
+    git(&d, &["config", "core.fsmonitor", &touch]);
+    (d, marker)
+}
+
+/// Moves the date of `rel`, so that git has to read it again.
+#[cfg(unix)]
+fn redate(d: &Path, rel: &str) {
+    let f = fs::File::options().write(true).open(d.join(rel)).unwrap();
+    f.set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn clean_runs_no_program_the_repository_names() {
+    let (d, marker) = hostile("hostile");
+    redate(&d, "a.txt");
+    redate(&d, "b.dat");
+    assert!(anvil_diff::repo::clean(&d, &["laws"]), "same content");
+    assert!(!marker.exists(), "a program ran");
+    put(&d, "a.txt", "changed\n");
+    assert!(!anvil_diff::repo::clean(&d, &["laws"]), "changed content");
+    assert!(!marker.exists(), "a program ran");
+    // the fixture is armed: the plain command does run them
+    let _ = Command::new("git")
+        .current_dir(&d)
+        .args(["status", "--porcelain", "--untracked-files=no"])
+        .output()
+        .unwrap();
+    assert!(marker.exists(), "nothing to guard against");
+}
+
+#[cfg(unix)]
+#[test]
+fn clean_sees_untracked_files_under_the_given_paths_only() {
+    let (d, _) = hostile("untracked");
+    put(&d, "elsewhere/n", "n");
+    assert!(anvil_diff::repo::clean(&d, &["laws"]));
+    put(&d, "laws/n", "n");
+    assert!(!anvil_diff::repo::clean(&d, &["laws"]));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_config_that_cannot_be_read_is_not_clean() {
+    let (d, _) = hostile("broken");
+    assert!(anvil_diff::repo::clean(&d, &["laws"]));
+    put(&d, ".git/config", "[filter\n");
+    assert!(!anvil_diff::repo::clean(&d, &["laws"]));
+}
+
+#[cfg(unix)]
+#[test]
+fn clean_runs_no_program_a_submodule_names() {
+    let commit = |d: &Path| {
+        git(d, &["add", "-A"]);
+        let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+        git(d, &[&who[..], &["commit", "-qm", "c"]].concat());
+    };
+    let inner = repo("inner", &[("a.txt", "a\n")]);
+    commit(&inner);
+    let d = repo("outer", &[("laws/x", "x")]);
+    let from = inner.to_str().unwrap();
+    let allow = ["-c", "protocol.file.allow=always"];
+    git(
+        &d,
+        &[&allow[..], &["submodule", "add", "-q", from, "sub"]].concat(),
+    );
+    commit(&d);
+    let marker = tmp("marker").join("ran");
+    let sub = d.join("sub");
+    put(
+        &d,
+        ".git/modules/sub/info/attributes",
+        "*.txt filter=mark\n",
+    );
+    let touch = format!("touch '{}'; cat", marker.display());
+    git(&sub, &["config", "filter.mark.clean", &touch]);
+    redate(&sub, "a.txt");
+    assert!(anvil_diff::repo::clean(&d, &["laws"]));
+    assert!(!marker.exists(), "a program of the submodule ran");
+}

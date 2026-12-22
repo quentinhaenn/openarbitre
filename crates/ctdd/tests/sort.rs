@@ -114,7 +114,7 @@ fn a_path_with_two_sorts_is_a_conflict() {
     // Rules on lines 2 and 5; the message names both rule lines as `line N`.
     let (_, d) = sorts_of(&refusals(&["d > 50%", "d > 2h"]));
     assert_eq!(codes(&d), ["sort_conflict"]);
-    assert_eq!(d[0].line, 5);
+    assert_eq!(d[0].line(), 5);
     assert!(d[0].message.contains("line 2"), "{}", d[0].message);
 }
 

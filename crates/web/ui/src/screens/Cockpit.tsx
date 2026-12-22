@@ -7,14 +7,14 @@ import { capacityText } from '../agenda.ts'
 import { capacitySetInput, needsQueue, nextSlots, oneAsk, slotsEmpty, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
 import { sessionsRunning } from '../counters.ts'
 import { hm, toSession, type Session } from '../model.ts'
-import { ACTION as PROGRESS, needsEntries, ofProject, repoGroups, storiesNotRead } from '../progress.ts'
+import { ACTION as PROGRESS, needsEntries, ofProject, progressInput, storiesNotRead } from '../progress.ts'
 import { ACTION as PROJECTS, NO_PROJECT, placement } from '../projects.ts'
 import { toQuestions } from '../kg.ts'
 import { LEFT, toLeft } from '../left.ts'
 import { projectOf } from '../roadmap.ts'
 import { href, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
-import { useCalendar, useLastRead, useProjects, useRead, useReads, useReviewCounts, useStore } from '../store.tsx'
+import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useStore } from '../store.tsx'
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem, PageHead, CardLabel } from '../ui.tsx'
 import { cardNeed, handleOf, phaseNeed, questionNeed, rowNeeds, sessionLink, sessionNeeds, type Need } from '../needs.ts'
@@ -116,7 +116,7 @@ export function Cockpit() {
   const at = placement(pr.data)
   const rows = pr.data?.projects ?? []
   const envOf = (p: string) => rows.find((x) => x.name === p)?.environment || undefined
-  const stories = useStories(rows.flatMap((p) => p.repos))
+  const stories = useStories()
   const plans = [...new Map(rows.flatMap((p) => needsEntries(stories ? ofProject(stories, p.repos) : []).map((e) => [e.id, { ...e, project: p.name }] as const))).values()]
   const qNeed = s.can([QLIST])
   const [qr, setQr] = useState<Result | null>(null)
@@ -141,10 +141,8 @@ export function Cockpit() {
   const stateFrom = (real: boolean, x: Result | null) => (!s.loaded ? 'reading' : !real ? 'read' : !x ? 'reading' : x.ok ? 'read' : 'failed')
   const projectsReal = s.can([PROJECTS]).real
   const projects = stateFrom(projectsReal, useRead(PROJECTS, {}, projectsReal))
-  // Its own read, started once the repositories are known: an answer for none is not the stories.
-  const storyRepos = rows.flatMap((p) => p.repos)
-  const progress = useReads(PROGRESS, repoGroups(storyRepos).map((repo) => ({ repo })), s.can([PROGRESS]).real && projects !== 'reading')
-  const unreadStories = storiesNotRead(storyRepos, progress)
+  const progress = useRead(PROGRESS, progressInput(), s.can([PROGRESS]).real)
+  const unreadStories = storiesNotRead(progress)
   const gesturesReal = s.can([GLIST]).real
   const requestList = useRead(GLIST, {}, gesturesReal)
   const gestures = stateFrom(gesturesReal, requestList)
@@ -154,7 +152,7 @@ export function Cockpit() {
     ["the agents' sessions", !s.loaded || work.reading ? 'reading' : work.rows ? 'read' : 'failed'],
     ['what the agents wait for', work.rows && !work.settled ? 'reading' : 'read'],
     ['the requests', gestures],
-    [unreadStories.length ? `the stories of ${unreadStories.join('; ')}` : 'the stories', projects === 'read' ? stateFrom(s.can([PROGRESS]).real, progress && (progress.find((x) => !x.ok) ?? progress[0])) : projects],
+    [unreadStories.length ? `the stories of ${unreadStories.join('; ')}` : 'the stories', unreadStories.length ? 'failed' : stateFrom(s.can([PROGRESS]).real, progress)],
     ['the knowledge questions', stateFrom(qNeed.real, qr)],
     ['the projects', projects],
   ]

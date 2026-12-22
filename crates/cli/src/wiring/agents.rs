@@ -38,6 +38,8 @@ mod epic;
 #[path = "agents_exec.rs"]
 mod exec;
 pub(crate) use exec::store_path;
+#[path = "agents_docs.rs"]
+mod docs;
 #[path = "agents_exec_ticket.rs"]
 mod exec_ticket;
 #[cfg(test)]
@@ -78,11 +80,13 @@ mod shown;
 mod subs;
 #[path = "agents_wake.rs"]
 mod wake;
+#[path = "agents_work.rs"]
+mod work;
 pub(crate) use end::with_close;
 pub(crate) use session::{Proven, Who, proven, session_facts, who};
 pub(crate) use setup::with_declared;
 
-pub(crate) use exec::{ENVELOPE, envelope};
+pub(crate) use exec::{ENVELOPE, data_dir, envelope};
 
 #[cfg(test)]
 type Seam = Box<dyn FnMut(&str)>;
@@ -993,6 +997,8 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(chantier::descriptors())
         .chain(progress::descriptors())
         .chain(phase_docs::descriptors())
+        .chain(work::descriptors())
+        .chain(docs::descriptors())
         .chain(end::descriptors())
         .chain(epic::descriptors())
         .chain(roadmap::descriptors())
@@ -1059,8 +1065,10 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                     let r = self.chantier_action(n, &input, ctx).await;
                     self.restate(ctx, &input, r).await
                 }
-                progress::LIST => self.progress_list(&input, ctx).await,
-                n if phase_docs::NAMES.contains(&n) => self.phase_docs_action(n, &input, ctx).await,
+                progress::LIST => self.progress_list(ctx).await,
+                phase_docs::DOCUMENTS => self.documents(&input, ctx).await,
+                n if work::NAMES.contains(&n) => self.work_action(n, &input, ctx).await,
+                n if docs::NAMES.contains(&n) => self.docs_action(n, &input, ctx).await,
                 n if end::NAMES.contains(&n) => {
                     let r = self.end_action(n, &input, ctx).await;
                     self.restate(ctx, &input, r).await

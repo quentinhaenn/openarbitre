@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { storiesNotRead, twoCopiesLine, abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story, cellWords, finished, CELL_MARK, repoGroups, joinStories, openTasks, openTasksLine, notDone } from './progress.ts'
+import { abandonLine, ABANDON_WARNING, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, noTasksLine, progressInput, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, storyInput, docHeading, documentsNote, waitingForPlan, windowMessage, type Story, storiesNotRead, cellWords, finished, CELL_MARK, openTasks, openTasksLine, notDone } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -125,21 +125,21 @@ test('the line after an answer says who got the note (case 44)', () => {
   assert.match(noteLine('fix', {})!, /no session could receive it/)
 })
 
-test('a project shows its repo stories and the store stories of its repositories', () => {
+// CTDD: RG-197-30
+test('a project shows the hand-run and the store stories of its repositories only', () => {
   const a = story({ story: 'a', repo: '/p' })
+  const e = story({ story: 'e', repo: '/other' })
+  const f = story({ story: 'f' })
   const b = story({ story: 'b', source: 'store', repo: '/p' })
   const c = story({ story: 'c', source: 'store', repo: '/other' })
   const d = story({ story: 'd', source: 'store' })
-  const e = story({ story: 'e', repo: '/other' }) // read from the files of another project (ST-233)
-  assert.deepEqual(ofProject([a, b, c, d, e], ['/p']).map((s) => s.story), ['a', 'b'])
+  assert.deepEqual(ofProject([a, b, c, d, e, f], ['/p']).map((s) => s.story), ['a', 'b'])
 })
 
-test('rows are read from the action output, repos are filtered to absolute paths', () => {
+test('rows are read from the action output', () => {
   const rows = toStories({ stories: [{ story: 'ST-1', title: 't', kind: 'std', source: 'repo', steps: [{ name: 'story', state: 'validated', reason: '' }], tasks: [{ id: 'T-1', status: 'done', pr: 2 }, { bad: 1 }], plan: { effort: '5 h', delivery: 'd', watch: 'w' }, unreadable: false }, { nope: 1 }] })
   assert.equal(rows.length, 1)
   assert.deepEqual([rows[0].kind, rows[0].plan.effort, rows[0].tasks.length, rows[0].tasks[0].pr], ['std', '5 h', 1, 2])
-  assert.deepEqual(absolute(['/a', 'owner/name', '/a', '/b']), ['/a', '/b'])
-  assert.equal(absolute(Array.from({ length: 30 }, (_, i) => `/r${i}`)).length, 20)
 })
 
 test('the work item alerts reach the story by its lowercase name and say what the machine did', () => {
@@ -170,33 +170,30 @@ test('a task update shows as a short age, and what is not a date stays as it cam
   assert.equal(sinceWords('yesterday', now), 'yesterday')
 })
 
-test('the documents are read as plain text with the phase waiting and the warnings', () => {
-  const d = toDocs({ found: true, source: '/r', digest: 'd1', disagree: ['/w'], docs: [{ name: '02_specs.md', text: '<b>x</b>' }, 7], phases: [{ name: 'story', state: 'validated', moved_without_verdict: true }, { name: 'specs', state: 'to_validate' }] })
-  assert.deepEqual(d.docs, [{ name: '02_specs.md', text: '<b>x</b>' }])
-  assert.deepEqual(d.phases, [{ name: 'story', state: 'validated', moved: true }, { name: 'specs', state: 'to_validate', moved: false }])
-  assert.equal(waitingPhase(d), 'specs')
-  assert.deepEqual(d.disagree, ['/w'])
-  assert.equal(waitingPhase(toDocs({})), '')
+// CTDD: RG-197-4
+test('the documents are read by kind with their revision, as plain text', () => {
+  const d = toDocs({ found: true, digest: 'd1', docs: [{ name: 'sheet', text: '<b>x</b>', n: 2, at: '2023-11-14T22:13:20Z' }, 7], phases: [] })
+  assert.deepEqual(d, [{ name: 'sheet', text: '<b>x</b>', n: 2, at: '2023-11-14T22:13:20Z' }])
+  assert.deepEqual(toDocs({}), [])
 })
 
-test('two different copies are said before the verdict, one copy says nothing (ST-233)', () => {
-  const d = (progress_source?: string) => toDocs({ found: true, source: '/r', digest: 'd1', progress_source })
-  assert.equal(twoCopiesLine(d('/r/.claude/worktrees/a')), 'The progress shown above comes from another copy of this story: /r/.claude/worktrees/a. The documents below, and any verdict you give here, are about /r.')
-  assert.equal(twoCopiesLine(d('')), '')
-  assert.equal(twoCopiesLine(d()), '')
+test('a document is headed by its kind in words and its revision', () => {
+  const doc = (name: string, n: number) => ({ name, n, text: '', at: '' })
+  assert.equal(docHeading(doc('sheet', 2)), 'Sheet, revision 2')
+  assert.equal(docHeading(doc('da', 1)), "Devil's advocate, revision 1")
+  assert.equal(docHeading(doc('review', 3)), 'Review, revision 3')
 })
 
-test('a verdict carries the digest and the source that were read, a note only trimmed', () => {
-  const d = toDocs({ found: true, source: '/r', digest: 'd1', phases: [{ name: 'specs', state: 'to_validate' }] })
-  assert.deepEqual(verdictInput('ST-88', ['/r'], d, 'approve'), { story: 'ST-88', repo: ['/r'], phase: 'specs', verdict: 'approve', note: '', digest: 'd1', source: '/r' })
-  assert.equal(verdictInput('ST-88', ['/r'], d, 'changes', '  fix  ').note, 'fix')
+// CTDD: RG-197-30
+test('a hand-run story says where its documents are, a store story reads them', () => {
+  assert.equal(documentsNote(story({ story: 'ST-9', source: 'repo' })), 'The documents of this story are files in its repository.')
+  assert.equal(documentsNote(story({ story: 'ST-9', source: 'store' })), null)
 })
 
-test('verdicts are listed per story and said as sent or out of date', () => {
-  const d = { verdicts: [{ story: 'st-88', phase: 'specs', verdict: 'approve', state: 'pending' }, { story: 'st-9', phase: 'plan', verdict: 'changes', state: 'stale' }] }
-  assert.deepEqual(toVerdicts(d, 'ST-88'), [['specs', 'approve', 'pending']])
-  assert.equal(verdictLine('specs', 'approve', 'pending'), 'Sent: approved on specs. Waiting for the orchestrator to apply it.')
-  assert.match(verdictLine('plan', 'changes', 'stale'), /out of date/)
+// CTDD: RG-197-30
+test('the documents are asked by story and project, never by repository', () => {
+  assert.deepEqual(storyInput('ST-9', 'acme'), { story: 'ST-9', project: 'acme' })
+  assert.deepEqual(storyInput('ST-9'), { story: 'ST-9' })
 })
 
 // ST-208 T-8 (RG-208-6, 7): a stale validate is refused; the page says which state it is in now.
@@ -225,6 +222,24 @@ test('abandon refusals: a stale revision is said with where the work item is; ot
   assert.match(abandonLine({ ok: false, id: 'rev_stale', message: 'x', data: { rev: 7, state: { current: 'build' } } }), /revision 7, phase build/)
   assert.equal(abandonLine({ ok: false, id: 'not_pilot_action', message: 'only the pilot takes this action' }), 'only the pilot takes this action')
   assert.equal(abandonLine(null), 'Nothing was sent: the Touch ID window is closed or another action is running.')
+})
+
+// CTDD: RG-197-30
+test('the progress list is asked for with no repository', () => {
+  assert.deepEqual(progressInput(), {})
+})
+
+// CTDD: RG-197-8
+test('the sheet step fills the four sheet columns', () => {
+  const s = story({ story: 'st-1', source: 'store', steps: [step('sheet', 'to_validate'), step('da', 'closed'), step('code', 'closed')] })
+  assert.deepEqual(states(s), ['waiting', 'waiting', 'waiting', 'waiting', 'todo', 'todo', 'todo', 'na'])
+  assert.deepEqual(states(story({ story: 'st-2', source: 'store', steps: [step('sheet', 'validated'), step('code', 'in_progress'), step('review', 'closed')] })), ['validated', 'validated', 'validated', 'validated', 'na', 'progress', 'progress', 'todo'])
+})
+
+// CTDD: RG-197-8
+test('a story with no task says who writes them', () => {
+  assert.equal(noTasksLine(story({ story: 'a', source: 'store' })), 'The planner has not set the tasks of this story yet.')
+  assert.equal(noTasksLine(story({ story: 'a' })), "The agent writes them in the story's state.json.")
 })
 
 test('each way a step ends is said in its own words, and only a named validation is one (ST-233)', () => {
@@ -263,24 +278,14 @@ test('a story where nothing was finished says so: "Abandoned" or "Closed", and i
   ] as const) assert.deepEqual([stateOf(s), stateWord(s), finished(s)], [state, word, true])
 })
 
-test('the repositories are asked in groups of 20 and the answers joined: a store story once, every file story, in name order (ST-233)', () => {
-  const repos = Array.from({ length: 21 }, (_, i) => `/r${i}`)
-  assert.deepEqual(repoGroups([...repos, '/r0', 'owner/name']).map((g) => g.length), [20, 1])
-  assert.deepEqual(repoGroups([]), [[]])
-  const row = (name: string, source: string, repo = '') => ({ story: name, source, repo })
-  const answer = (...stories: ReturnType<typeof row>[]) => ({ ok: true as const, data: { stories } })
-  const failed = { ok: false as const, id: 'store_busy', message: 'no' }
-  const second = answer(row('a', 'repo', '/r20'), row('s', 'store'), row('b', 'repo', '/r20'))
-  assert.deepEqual(joinStories([failed, second])!.map((s) => s.story), ['a', 'b', 's'])
-  assert.equal(joinStories([failed, failed]), null)
-  assert.equal(joinStories(null), null)
-  assert.deepEqual(storiesNotRead(repos, [second, failed]), ['/r20: no']) // the hole is named, with its reason
-  assert.deepEqual(storiesNotRead(['/a', '/b'], [failed]), ['/a, /b: no'])
-  assert.deepEqual(storiesNotRead([], [failed]), ['the store: no'])
-  assert.deepEqual(storiesNotRead(repos, [second, second]), [])
-  assert.deepEqual(storiesNotRead(repos, null), [])
-  const joined = joinStories([answer(row('b', 'repo', '/r0'), row('s', 'store')), second])!
-  assert.deepEqual(joined.map((s) => `${s.story}${s.repo}`), ['a/r20', 'b/r0', 'b/r20', 's'])
+test('what the list could not read is named with its reason; nothing is said before an answer (ST-233, ST-197)', () => {
+  const unread = (...repos: string[]) => ({ ok: true as const, data: { stories: [], unread: repos.map((repo) => ({ repo, reason: 'the folder does not exist' })) } })
+  assert.deepEqual(storiesNotRead(null), [])
+  assert.deepEqual(storiesNotRead(unread()), [])
+  assert.deepEqual(storiesNotRead(unread('/a', '/b')), ['/a: the folder does not exist', '/b: the folder does not exist'])
+  assert.deepEqual(storiesNotRead(unread('/a', '/b'), ['/b', '/c']), ['/b: the folder does not exist']) // the page of one project
+  assert.deepEqual(storiesNotRead({ ok: false, id: 'store_busy', message: 'no' }, ['/b']), ['the store: no'])
+  assert.deepEqual(storiesNotRead({ ok: false, id: 'store_busy', message: '' }), ['the store: store_busy'])
 })
 
 test('a story whose steps are all over with tasks still open says so and is not hidden with the finished ones (ST-233)', () => {

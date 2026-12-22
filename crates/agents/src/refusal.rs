@@ -127,3 +127,16 @@ impl Refusal {
         ActionError::refusal(self.id, message).with_data(Value::Object(data))
     }
 }
+
+pub const TASK_TRANSITION_REFUSED: &str = "task_transition_refused";
+pub const TASK_UNKNOWN: &str = "task_unknown";
+pub const TASK_INVALID: &str = "task_invalid";
+pub const PLAN_INVALID: &str = "plan_invalid";
+pub const TASK_PHASE_REFUSED: &str = "task_phase_refused";
+
+pub const DOC_KIND_INVALID: &str = "doc_kind_invalid";
+pub const DOC_NOT_OPEN: &str = "doc_not_open";
+pub const DOC_EMPTY: &str = "doc_empty";
+pub const DOC_TOO_LARGE: &str = "doc_too_large";
+pub const DOC_UNKNOWN: &str = "doc_unknown";
+pub const DOC_CHANGED: &str = "doc_changed";
