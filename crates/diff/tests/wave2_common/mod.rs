@@ -15,6 +15,9 @@ use anvil_diff::model::{Comparison, Decision, Side};
 use anvil_diff::zones::{self, Zones};
 
 pub const REPO: &str = "o/r";
+/// A crate whose modules `a`, `b` and `admin` the code graph resolves.
+pub const CRATE: &str = "[package]\nname = \"k\"\nversion = \"0.1.0\"\nedition = \"2024\"\n";
+pub const LIB: &str = "pub mod a;\npub mod admin;\npub mod b;\n";
 
 pub fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")

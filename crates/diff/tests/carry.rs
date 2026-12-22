@@ -187,15 +187,22 @@ fn st207_a_threshold_edited_twice_keeps_its_id_and_loses_its_text() {
 #[test]
 fn st207_identical_code_with_new_evidence_does_not_keep_its_text() {
     let d = repo("car-caller");
-    let a = "fn a(n: u32) -> bool {\n    n <= 6\n}\n";
-    let b = commit(&d, &[("src/a.rs", a)], "b");
+    let a = "pub fn a(n: u32) -> bool {\n    n <= 6\n}\n";
+    let b = commit(
+        &d,
+        &[("Cargo.toml", CRATE), ("src/lib.rs", LIB), ("src/a.rs", a)],
+        "b",
+    );
     let h = commit(&d, &[("src/a.rs", &a.replace("<=", "<"))], "h");
     let one = at(&d, &b, &h);
     let ds = decisions(&one, &[("d-limit", 0)]);
     git(&d, &["checkout", "-q", "--detach", &b]);
     let b2 = commit(
         &d,
-        &[("src/admin.rs", "fn admin() -> bool {\n    a(9)\n}\n")],
+        &[(
+            "src/admin.rs",
+            "use crate::a::a;\npub fn admin() -> bool {\n    a(9)\n}\n",
+        )],
         "main",
     );
     let h2 = commit(&d, &[("src/a.rs", &a.replace("<=", "<"))], "h");
@@ -435,5 +442,76 @@ fn st207_a_later_run_on_the_same_blocks_inherits_the_id_and_a_failed_one_keeps_t
         !r.limits.iter().any(|l| l.code == "reinterpretation_needed"),
         "{:?}",
         r.limits
+    );
+}
+
+#[test]
+fn st207_a_decision_on_part_of_a_block_never_slides_to_a_line_it_did_not_cite() {
+    let d = repo("car-part");
+    let b = commit(
+        &d,
+        &[("src/a.txt", &lines(9, &[(5, "lock"), (6, "admin")]))],
+        "b",
+    );
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(9, &[(5, "read"), (6, "anyone")])),
+    );
+    let part = |line: u32| {
+        let ids = vec![
+            one.frag("src/a.txt", anvil_diff::model::Side::Old, line),
+            one.frag("src/a.txt", anvil_diff::model::Side::New, line),
+        ];
+        one.composed(Default::default(), |_| vec![answer("d-part", &ids, &[])])
+            .decisions
+    };
+    // A line comes first in the same block: `read` is followed by its text, not by its rank.
+    let next = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(9, &[(5, "grant_all\nread"), (6, "anyone")])),
+    );
+    let got = follow(&one, &part(5), &[], &next);
+    assert_eq!(
+        got.changed[0].fragments,
+        ["src/a.txt#1:old:5", "src/a.txt#1:new:6"]
+    );
+    // The cited line itself was rewritten: nothing says which line replaces it.
+    let next = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(9, &[(5, "try_read"), (6, "anyone")])),
+    );
+    let got = follow(&one, &part(5), &[], &next);
+    assert_eq!(
+        (got.changed.len(), gone(&got.withdrawn)),
+        (0, vec![("d-part", "ambiguous")])
+    );
+}
+
+#[test]
+fn st207_an_unreadable_former_base_withdraws_and_says_so() {
+    let d = repo("car-unread");
+    let b = commit(&d, &[("src/a.txt", &lines(9, &[]))], "b");
+    let one = at(&d, &b, &head(&d, &b, &lines(9, &[(5, "five")])));
+    let ds = decisions(&one, &[("d-five", 0)]);
+    let mut c = one.c.clone();
+    c.base.resolved = "0".repeat(40);
+    let none = BTreeMap::new();
+    let prev = Previous {
+        comparison: &c,
+        decisions: &ds,
+        revisions: &none,
+        withdrawn: &[],
+    };
+    let got = carry(&one.inputs(), &prev);
+    assert_eq!(gone(&got.withdrawn), [("d-five", "ambiguous")]);
+    assert!(
+        got.limits
+            .iter()
+            .any(|l| l.code == "correspondence_unavailable"),
+        "{:?}",
+        got.limits
     );
 }

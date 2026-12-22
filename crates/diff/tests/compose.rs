@@ -205,7 +205,12 @@ fn st207_an_observation_without_fragments_is_never_addressed() {
     );
     git(&d, &["mv", "src/a.rs", "src/b.rs"]);
     let h = commit(&d, &[("src/z.txt", "2\n")], "h");
-    let s = scene(&d, &b, &h);
+    let mut s = scene(&d, &b, &h);
+    // A structural fact is addressed by its lines alone: with none, nothing addresses it.
+    let mut bare = s.c.observations[0].clone();
+    (bare.id, bare.analyzer) = ("o-bare".into(), "structural".into());
+    (bare.fragments, bare.evidence) = (vec![], vec![]);
+    s.c.observations.push(bare);
     let empty: Vec<String> =
         s.c.observations
             .iter()
@@ -607,4 +612,41 @@ fn st207_candidates_leave_out_covered_and_mechanical_lines_and_mark_cycle_docume
     );
     let f = s.frag("src/a.rs", Side::Old, 3);
     assert_eq!(sent.origin[&f], f);
+}
+
+// ---- declared sources in the report (A8) -------------------------------------------------------
+
+#[test]
+fn st207_the_report_without_a_model_publishes_the_declared_sources() {
+    let s = with_message("cmp-a8", "why it changed");
+    let r = published(&s, None);
+    let anvil_core::Value::List(l) = r.declared.clone().unwrap() else {
+        panic!()
+    };
+    let anvil_core::Value::Object(first) = &l[0] else {
+        panic!()
+    };
+    let head = &s.c.head;
+    let want = obj(&[
+        (
+            "id",
+            wave2_common::s(&format!("s-commit-{}-1", &head[..12])),
+        ),
+        ("role", wave2_common::s("unsorted")),
+        ("source", wave2_common::s("commit")),
+        (
+            "ref",
+            obj(&[
+                ("type", wave2_common::s("git_commit")),
+                ("id", wave2_common::s(head)),
+                ("revision", wave2_common::s(head)),
+            ]),
+        ),
+        ("text", wave2_common::s("why it changed")),
+    ]);
+    assert_eq!(anvil_core::Value::Object(first.clone()), want);
+    assert_eq!(l.len(), 3, "the commit and two story passages: {l:?}");
+    assert!(codes(&r.limits).contains(&"pr_body_unavailable"));
+    assert_eq!(codes(&r.limits).last(), Some(&"review_fields_unavailable"));
+    assert_eq!(Report::from_value(&r.to_value()).unwrap(), r);
 }

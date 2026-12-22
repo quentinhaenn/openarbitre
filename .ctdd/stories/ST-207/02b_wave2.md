@@ -44,7 +44,7 @@ Principle (pilot, 2026-12-22, `docs/experiments/narration-local-2026-12-21.md`):
 - **C2** All blocks `same` **and** evidence revision (D1) unchanged: id and presented text kept byte for byte; fragment ids and ranges updated; a context range is found again by its text, and dropped with a limit unless found exactly once. Floor, impact and observation evidence are recomputed every time.
 - **C3** No block unmatched or shared, but one `moved` or the evidence revision changed: id kept, generated text removed (before, rationale, risks, questions, alternatives; category `other`; `after` as in B9), `changed` evidence rebuilt, limit `reinterpretation_needed` naming the id. A later run whose decision cites the same blocks inherits the id.
 - **C4** Otherwise `withdrawn`: `change_removed` when the base side of every former block is no longer changed, else `ambiguous`. The entry keeps `candidates` (blocks of the current head that were candidates); `successors` are the decisions citing one of them, recomputed at each composition, so a run made later on the same head still links them.
-- **C5** An unmapped anchor, or a `line_map` error, is never "unchanged".
+- **C5** An unmapped anchor, or a `line_map` error, is never "unchanged"; an unreadable base diff also gives the limit `correspondence_unavailable`. A decision that cited only part of a block follows its lines by their text; if one is not found exactly once, it is withdrawn (`ambiguous`).
 - **C6** The predecessor is the last report of the PR that has a decision list, whatever its profile; its `withdrawn` entries are carried forward, never dropped.
 
 ## W2-D Revisions (RG-41, RB-V1; new file `crates/diff/src/revision.rs`)

@@ -20,7 +20,7 @@ fn rev(s: &Scene, path: &str) -> String {
     evidence(&s.inputs(), &whole(s, path)).unwrap()
 }
 
-const A: &str = "fn a(n: u32) -> bool {\n    n <= 6\n}\n";
+const A: &str = "pub fn a(n: u32) -> bool {\n    n <= 6\n}\n";
 
 #[test]
 fn st207_a_line_shift_keeps_the_revision_and_a_changed_or_reordered_text_does_not() {
@@ -56,8 +56,17 @@ fn st207_a_line_shift_keeps_the_revision_and_a_changed_or_reordered_text_does_no
 #[test]
 fn st207_a_new_caller_or_a_raised_zone_changes_the_revision_of_identical_code() {
     let d = repo("rev-caller");
-    let caller = "fn b() -> bool {\n    a(1)\n}\n";
-    let b = commit(&d, &[("src/a.rs", A), ("src/b.rs", caller)], "b");
+    let caller = "use crate::a::a;\npub fn b() -> bool {\n    a(1)\n}\n";
+    let b = commit(
+        &d,
+        &[
+            ("Cargo.toml", CRATE),
+            ("src/lib.rs", LIB),
+            ("src/a.rs", A),
+            ("src/b.rs", caller),
+        ],
+        "b",
+    );
     let h = commit(&d, &[("src/a.rs", &A.replace("<=", "<"))], "h");
     let mut s = scene(&d, &b, &h);
     let first = rev(&s, "src/a.rs");
@@ -69,7 +78,10 @@ fn st207_a_new_caller_or_a_raised_zone_changes_the_revision_of_identical_code() 
     git(&d, &["checkout", "-q", "--detach", &b]);
     let b2 = commit(
         &d,
-        &[("src/admin.rs", "fn admin() -> bool {\n    a(9)\n}\n")],
+        &[(
+            "src/admin.rs",
+            "use crate::a::a;\npub fn admin() -> bool {\n    a(9)\n}\n",
+        )],
         "main moves",
     );
     let h2 = commit(&d, &[("src/a.rs", &A.replace("<=", "<"))], "h");
@@ -90,7 +102,7 @@ fn st207_only_sources_cited_or_on_its_files_count() {
         &d,
         &[
             ("src/a.txt", "2\n"),
-            ("src/b.rs", "// only for admins\nfn b() {}\n"),
+            ("src/b.rs", "// only for admins\nfn b() { a() }\n"),
         ],
         "why it changed",
     );

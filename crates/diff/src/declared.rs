@@ -1,10 +1,13 @@
 //! Declared sources (ST-207 wave 2, `02b_wave2.md` W2-A): what authors wrote, verbatim, with its provenance; no model.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::blocks::run_git_output;
+use anvil_core::Value;
+
 use crate::checkout::{entry_at, read_at};
+use crate::compose::reference_value;
 use crate::mechanical::{HASH_EXT, SENSITIVE_NAMES, SLASH_EXT};
 use crate::model::{Block, Comparison, Range, Ref, Side};
 use crate::reads::ReadError;
@@ -68,6 +71,33 @@ pub struct Declared {
     pub path: Option<String>,
     pub range: Option<Range>,
     pub text: String,
+}
+
+impl Declared {
+    pub fn to_value(&self) -> Value {
+        let s = |x: &str| Value::Str(x.into());
+        let mut m = BTreeMap::from([
+            ("id".to_string(), s(&self.id)),
+            ("role".into(), s(self.role.as_str())),
+            ("source".into(), s(self.source)),
+            (
+                "ref".into(),
+                Value::Object(reference_value(&self.reference).into_iter().collect()),
+            ),
+            ("text".into(), s(&self.text)),
+        ]);
+        m.extend(self.section.as_deref().map(|x| ("section".into(), s(x))));
+        m.extend(self.path.as_deref().map(|x| ("path".into(), s(x))));
+        m.extend(self.range.map(|r| {
+            let line = |n: u32| Value::Int(n.into());
+            let r = BTreeMap::from([
+                ("start".to_string(), line(r.start)),
+                ("end".to_string(), line(r.end)),
+            ]);
+            ("range".into(), Value::Object(r))
+        }));
+        Value::Object(m)
+    }
 }
 
 /// A passage of a Markdown text: its nearest heading, role, 1-based lines and exact text.

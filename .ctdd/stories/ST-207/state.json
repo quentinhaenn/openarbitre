@@ -115,31 +115,37 @@
    "pr": 2
   },
   "T-11": {
-   "status": "todo",
-   "note": "wave 2: grouping from recorded answers (AC-10), plain-text rendering (RG-47), after ST-206 PR 3b",
-   "pr": 3
+   "status": "in_progress",
+   "note": "implemented, in final checks and review (PR 2a)",
+   "pr": 3,
+   "started": "2026-12-22T02:37:17+01:00",
+   "at": "2026-12-22T02:37:17+01:00"
   },
   "T-12": {
    "status": "in_progress",
-   "note": "declared sources: skeleton and 10 red tests; bases follow with compose",
+   "note": "implemented, in final checks and review (PR 2a)",
    "pr": 3,
    "started": "2026-12-22T01:17:51+00:00",
-   "at": "2026-12-22T01:17:51+00:00"
+   "at": "2026-12-22T02:37:17+01:00"
   },
   "T-13": {
    "status": "todo",
    "note": "wave 2: diff.interpret, authorization, settings, pilot-only, plus the call.rs ai_for_in / AI_ACTIONS / sandbox entry moved from wave 1 (AC-8)",
-   "pr": 3
+   "pr": 4
   },
   "T-14": {
-   "status": "todo",
-   "note": "wave 2: carry-over (AC-12)",
-   "pr": 4
+   "status": "in_progress",
+   "note": "implemented, in final checks and review (PR 2a)",
+   "pr": 3,
+   "started": "2026-12-22T02:37:17+01:00",
+   "at": "2026-12-22T02:37:17+01:00"
   },
   "T-15": {
-   "status": "todo",
-   "note": "wave 2: evidence revision, context_revision (AC-13)",
-   "pr": 4
+   "status": "in_progress",
+   "note": "implemented, in final checks and review (PR 2a)",
+   "pr": 3,
+   "started": "2026-12-22T02:37:17+01:00",
+   "at": "2026-12-22T02:37:17+01:00"
   },
   "T-16": {
    "status": "todo",

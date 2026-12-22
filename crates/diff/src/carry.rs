@@ -1,11 +1,18 @@
 //! Correspondence of decisions across heads (ST-207 wave 2, `02b_wave2.md` W2-C).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use anvil_core::Value;
+use anvil_core::{Anchor, Carried, LineMap, Value};
 
-use crate::compose::Inputs;
-use crate::model::{Comparison, Decision, ReportLimit};
+use crate::account::{self, deterministic};
+use crate::blocks::{self, canon_diff, segment};
+use crate::compose::{
+    Files, Inputs, at, blocks_of, by_model, changed_evidence, floor_high, neutral_after, observe,
+};
+use crate::model::{
+    Block, Comparison, Decision, Evidence, Range, Rationale, ReportLimit, Side, Stmt,
+};
+use crate::revision;
 
 /// A decision whose change left or can no longer be followed (C4).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,12 +28,48 @@ pub struct Withdrawn {
 
 impl Withdrawn {
     pub fn to_value(&self) -> Value {
-        todo!("T-14")
+        let s = |x: &str| Value::Str(x.into());
+        let list = |x: &[String]| Value::List(x.iter().map(|x| s(x)).collect());
+        Value::Object(
+            [
+                ("id", s(&self.id)),
+                ("last_state", s(&self.last_state)),
+                ("reason", s(&self.reason)),
+                ("successors", list(&self.successors)),
+                ("candidates", list(&self.candidates)),
+            ]
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect(),
+        )
     }
 
     /// Unknown keys are ignored: B.3 adds its own.
-    pub fn from_value(_v: &Value) -> Result<Self, String> {
-        todo!("T-14")
+    pub fn from_value(v: &Value) -> Result<Self, String> {
+        let Value::Object(m) = v else {
+            return Err("withdrawn: expected an object".into());
+        };
+        let text = |k: &str| match m.get(k) {
+            Some(Value::Str(x)) => Ok(x.clone()),
+            _ => Err(format!("withdrawn.{k}: expected a string")),
+        };
+        let list = |k: &str| match m.get(k) {
+            Some(Value::List(l)) => l
+                .iter()
+                .map(|x| match x {
+                    Value::Str(x) => Ok(x.clone()),
+                    _ => Err(format!("withdrawn.{k}: expected strings")),
+                })
+                .collect(),
+            _ => Err(format!("withdrawn.{k}: expected a list")),
+        };
+        Ok(Self {
+            id: text("id")?,
+            last_state: text("last_state")?,
+            reason: text("reason")?,
+            successors: list("successors")?,
+            candidates: list("candidates")?,
+        })
     }
 }
 
@@ -48,7 +91,403 @@ pub struct Carry {
     pub limits: Vec<ReportLimit>,
 }
 
+/// A block with its base-side anchor and its two texts.
+struct Placed<'a> {
+    block: &'a Block,
+    /// `None`: a pure addition whose insertion point could not be recomputed.
+    anchor: Option<Anchor>,
+    old: String,
+    new: String,
+}
+
+fn base_path(b: &Block) -> &str {
+    b.old_path.as_deref().unwrap_or(&b.path)
+}
+
+/// The blocks of `c`; anchors of pure additions are segmented again, the stored comparison lacks them.
+fn placed<'a>(i: &Inputs, files: &mut Files, c: &'a Comparison) -> Vec<Placed<'a>> {
+    let again = c
+        .blocks
+        .iter()
+        .any(|b| b.old.is_none())
+        .then(|| canon_diff(i.root, &c.base.resolved, &c.head).ok())
+        .flatten()
+        .and_then(|d| segment(&d).ok())
+        .unwrap_or_default();
+    c.blocks
+        .iter()
+        .map(|b| {
+            let anchor = if b.old.is_some() {
+                Some(b.anchor())
+            } else {
+                again
+                    .iter()
+                    .find(|x| x.occurrence == b.occurrence && x.content == b.content)
+                    .map(Block::anchor)
+            };
+            let mut text = |side, range: Option<Range>| {
+                let (rev, path) = at(c, b, side);
+                range
+                    .and_then(|r| files.span(rev, path, r))
+                    .unwrap_or_default()
+            };
+            Placed {
+                block: b,
+                anchor,
+                old: text(Side::Old, b.old),
+                new: text(Side::New, b.new),
+            }
+        })
+        .collect()
+}
+
+/// How the base moved between two comparisons.
+enum Base {
+    Same,
+    Moved(LineMap),
+    Unknown,
+}
+
+impl Base {
+    fn between(i: &Inputs, prev: &Comparison) -> Self {
+        let (from, to) = (&prev.base.resolved, &i.comparison.base.resolved);
+        if from == to {
+            return Base::Same;
+        }
+        canon_diff(i.root, from, to)
+            .ok()
+            .and_then(|d| LineMap::parse(&String::from_utf8_lossy(&d)).ok())
+            .map_or(Base::Unknown, Base::Moved)
+    }
+
+    /// The anchor of `p` on the new base; `None` is never "unchanged" (C5).
+    fn carry(&self, p: &Placed) -> Option<Anchor> {
+        let anchor = p.anchor?;
+        match self {
+            Base::Same => Some(anchor),
+            Base::Unknown => None,
+            Base::Moved(map) => {
+                let mut b = p.block.clone();
+                if let Anchor::After { line } = anchor {
+                    b.after = line;
+                }
+                match blocks::carry(map, &b) {
+                    Ok(Carried::Mapped(a)) => Some(a),
+                    _ => None,
+                }
+            }
+        }
+    }
+}
+
+/// The two anchors overlap or name the same insertion point.
+fn touches(a: Anchor, b: Anchor) -> bool {
+    match (a, b) {
+        (Anchor::Range { start: s, end: e }, Anchor::Range { start, end }) => {
+            s <= end && start <= e
+        }
+        (Anchor::After { line: x }, Anchor::After { line: y }) => x == y,
+        (Anchor::Range { start, end }, Anchor::After { line })
+        | (Anchor::After { line }, Anchor::Range { start, end }) => start <= line && line < end,
+    }
+}
+
+/// Where one previous block can be found in the new comparison.
+struct Found {
+    /// `same` blocks, else `moved` ones.
+    candidates: Vec<usize>,
+    moved: bool,
+    /// Blocks changing the same base lines.
+    touching: Vec<usize>,
+    mapped: bool,
+}
+
+fn find(base: &Base, p: &Placed, next: &[Placed]) -> Found {
+    let carried = base.carry(p);
+    let (mut same, mut moved, mut touching) = (Vec::new(), Vec::new(), Vec::new());
+    for (n, b) in next.iter().enumerate() {
+        let (Some(a), Some(x)) = (carried, b.anchor) else {
+            continue;
+        };
+        if base_path(p.block) != base_path(b.block) || !touches(a, x) {
+            continue;
+        }
+        touching.push(n);
+        let text = (!p.old.is_empty() && p.old == b.old) || (!p.new.is_empty() && p.new == b.new);
+        if p.block.content == b.block.content && a == x {
+            same.push(n);
+        } else if p.block.symbols == b.block.symbols && text {
+            moved.push(n);
+        }
+    }
+    let is_moved = same.is_empty();
+    Found {
+        candidates: if is_moved { moved } else { same },
+        moved: is_moved,
+        touching,
+        mapped: carried.is_some(),
+    }
+}
+
+fn occurrences(found: &[&Found], next: &[Placed]) -> Vec<String> {
+    let set: BTreeSet<&str> = found
+        .iter()
+        .flat_map(|f| f.candidates.iter().chain(&f.touching))
+        .filter_map(|n| Some(next.get(*n)?.block.occurrence.as_str()))
+        .collect();
+    set.into_iter().map(String::from).collect()
+}
+
+/// Texts of the fragments of `b` on `side`, with their ids.
+fn texts(files: &mut Files, c: &Comparison, b: &Block, side: Side) -> Vec<(String, String)> {
+    let (rev, path) = at(c, b, side);
+    let of_side = b.fragments.iter().filter(|f| f.side == side);
+    of_side
+        .filter_map(|f| {
+            let line = Range {
+                start: f.line,
+                end: f.line,
+            };
+            Some((files.span(rev, path, line)?, f.id.clone()))
+        })
+        .collect()
+}
+
+/// `d`'s fragments in the matched blocks: the whole block if it cited it all, else each cited line by its text.
+/// `None` when a cited line is not found exactly once.
+fn followed(
+    files: &mut Files,
+    (prev, next): (&Comparison, &Comparison),
+    d: &Decision,
+    pairs: &BTreeMap<&str, (&Block, &Block)>,
+) -> Option<Vec<String>> {
+    let mut out = Vec::new();
+    for (old, new) in pairs.values() {
+        if old.fragments.iter().all(|f| d.fragments.contains(&f.id)) {
+            out.extend(new.fragments.iter().map(|f| f.id.clone()));
+            continue;
+        }
+        for side in [Side::Old, Side::New] {
+            let (was, is) = (texts(files, prev, old, side), texts(files, next, new, side));
+            for (n, (text, id)) in was.iter().enumerate() {
+                if !d.fragments.contains(id) {
+                    continue;
+                }
+                let same_place = old.content == new.content;
+                let mut hits = is
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, (t, _))| t == text && (!same_place || *k == n));
+                let (Some((_, (_, id))), None) = (hits.next(), hits.next()) else {
+                    return None;
+                };
+                out.push(id.clone());
+            }
+        }
+    }
+    Some(out)
+}
+
+/// `e` at its place in the new revision, found by its text exactly once.
+fn relocate(i: &Inputs, files: &mut Files, e: &Evidence) -> Option<Evidence> {
+    let c = i.comparison;
+    let rev = if e.side == Some(Side::Old) {
+        &c.base.resolved
+    } else {
+        &c.head
+    };
+    if &e.reference.revision == rev {
+        return Some(e.clone());
+    }
+    let path = e.reference.id.as_str();
+    let text = files.span(&e.reference.revision, path, e.range?)?;
+    let wanted: Vec<&str> = text.split('\n').collect();
+    let mut hits = files
+        .lines(rev, path)?
+        .windows(wanted.len())
+        .enumerate()
+        .filter(|(_, w)| w.iter().zip(&wanted).all(|(a, b)| a == b))
+        .map(|(n, _)| n);
+    let (Some(n), None) = (hits.next(), hits.next()) else {
+        return None;
+    };
+    let start = u32::try_from(n + 1).ok()?;
+    let end = u32::try_from(n + wanted.len()).ok()?;
+    let mut out = e.clone();
+    out.range = Some(Range { start, end });
+    out.reference.revision.clone_from(rev);
+    Some(out)
+}
+
+/// `d` on its new fragments, facts recomputed and its presented text untouched (C2).
+fn follow(
+    i: &Inputs,
+    files: &mut Files,
+    d: &Decision,
+    fragments: Vec<String>,
+    limits: &mut Vec<ReportLimit>,
+) -> Decision {
+    let c = i.comparison;
+    let mut new = d.clone();
+    (new.symbols, new.impact) = account::scope(c, &fragments);
+    if floor_high(i, &fragments) {
+        new.importance = "high".into();
+    }
+    new.fragments = fragments;
+    if d.evidence.iter().any(|e| e.kind == "changed") {
+        new.evidence = changed_evidence(c, &new.fragments);
+        for e in d.evidence.iter().filter(|e| by_model(e)) {
+            match relocate(i, files, e) {
+                Some(e) => new.evidence.push(e),
+                None => limits.push(ReportLimit {
+                    analyzer: None,
+                    code: "evidence_dropped".into(),
+                    text: format!("{}: context_not_found", d.id),
+                }),
+            }
+        }
+        observe(c, &mut new);
+    } else {
+        // A deterministic decision: its evidence is the analyzer's.
+        let found = deterministic(c, i.zones).into_iter().find(|x| {
+            x.fragments.iter().collect::<BTreeSet<_>>() == new.fragments.iter().collect()
+        });
+        (new.evidence, new.observations) =
+            found.map_or_else(Default::default, |x| (x.evidence, x.observations));
+    }
+    new
+}
+
+/// Removes what was generated about a change that is no longer the same (C3).
+fn strip(c: &Comparison, d: &mut Decision) {
+    d.category = "other".into();
+    d.before = Stmt {
+        text: String::new(),
+        basis: "observed".into(),
+        source: None,
+        support: vec![],
+    };
+    d.after = neutral_after(c, &d.fragments);
+    d.rationale = Rationale::Unknown;
+    d.alternatives.clear();
+    d.risks.clear();
+    d.questions.clear();
+    d.evidence = changed_evidence(c, &d.fragments);
+    observe(c, d);
+}
+
 /// Follows the decisions of `prev` to the comparison of `i` (C1 to C6).
-pub fn carry(_i: &Inputs, _prev: &Previous) -> Carry {
-    todo!("T-14")
+pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
+    let mut files = Files::new(i.root);
+    let before = placed(i, &mut files, prev.comparison);
+    let next = placed(i, &mut files, i.comparison);
+    let base = Base::between(i, prev.comparison);
+    let found: Vec<Found> = before.iter().map(|p| find(&base, p, &next)).collect();
+    let mut claimed = vec![0usize; next.len()];
+    for n in found.iter().flat_map(|f| &f.candidates) {
+        if let Some(x) = claimed.get_mut(*n) {
+            *x += 1;
+        }
+    }
+    let index: BTreeMap<&str, usize> = before
+        .iter()
+        .enumerate()
+        .map(|(n, p)| (p.block.occurrence.as_str(), n))
+        .collect();
+    let mut out = Carry::default();
+    if matches!(base, Base::Unknown) {
+        out.limits.push(ReportLimit {
+            analyzer: None,
+            code: "correspondence_unavailable".into(),
+            text: "the diff between the two bases cannot be read".into(),
+        });
+    }
+    for w in prev.withdrawn {
+        let of: Vec<&Found> = w
+            .candidates
+            .iter()
+            .filter_map(|o| found.get(*index.get(o.as_str())?))
+            .collect();
+        out.withdrawn.push(Withdrawn {
+            candidates: occurrences(&of, &next),
+            ..w.clone()
+        });
+    }
+    for d in prev.decisions {
+        let cited = blocks_of(d);
+        if cited.is_empty() {
+            // Nothing to follow: a fact still observed is published again by the report.
+            let observed = |o| i.comparison.observations.iter().any(|x| &x.id == o);
+            if !d.observations.iter().any(observed) {
+                out.withdrawn.push(withdrawn(d, "change_removed", vec![]));
+            }
+            continue;
+        }
+        let of: Vec<&Found> = cited
+            .iter()
+            .filter_map(|o| found.get(*index.get(o)?))
+            .collect();
+        let mut pairs = BTreeMap::new();
+        let (mut moved, mut shared) = (false, false);
+        for occurrence in &cited {
+            let Some((p, f)) = index
+                .get(occurrence)
+                .and_then(|n| Some((before.get(*n)?, found.get(*n)?)))
+            else {
+                continue;
+            };
+            let [n] = f.candidates[..] else { continue };
+            let (Some(1), Some(b)) = (claimed.get(n), next.get(n)) else {
+                continue;
+            };
+            pairs.insert(*occurrence, (p.block, b.block));
+            if f.moved {
+                moved = true;
+                let others = prev.decisions.iter().filter(|x| x.id != d.id);
+                shared |= others
+                    .into_iter()
+                    .any(|x| blocks_of(x).contains(occurrence));
+            }
+        }
+        let fragments = (pairs.len() == cited.len() && !shared)
+            .then(|| followed(&mut files, (prev.comparison, i.comparison), d, &pairs))
+            .flatten();
+        let Some(fragments) = fragments else {
+            let removed = pairs.is_empty()
+                && of.len() == cited.len()
+                && of.iter().all(|f| f.mapped && f.touching.is_empty());
+            let reason = if removed {
+                "change_removed"
+            } else {
+                "ambiguous"
+            };
+            out.withdrawn
+                .push(withdrawn(d, reason, occurrences(&of, &next)));
+            continue;
+        };
+        let mut new = follow(i, &mut files, d, fragments, &mut out.limits);
+        let now = revision::evidence(i, &new).ok();
+        if !moved && now.is_some() && now.as_ref() == prev.revisions.get(&d.id) {
+            out.kept.push(new);
+        } else {
+            strip(i.comparison, &mut new);
+            out.limits.push(ReportLimit {
+                analyzer: None,
+                code: "reinterpretation_needed".into(),
+                text: format!("{}: the change or its evidence differs", d.id),
+            });
+            out.changed.push(new);
+        }
+    }
+    out
+}
+
+fn withdrawn(d: &Decision, reason: &str, candidates: Vec<String>) -> Withdrawn {
+    Withdrawn {
+        id: d.id.clone(),
+        last_state: d.review.state.clone(),
+        reason: reason.into(),
+        successors: vec![],
+        candidates,
+    }
 }
