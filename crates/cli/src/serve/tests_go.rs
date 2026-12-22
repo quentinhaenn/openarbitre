@@ -1867,6 +1867,24 @@ fn a_store_whose_only_key_is_unreadable_enrols_no_new_one() {
     assert_eq!(f.open_id(), "presence_unreadable");
 }
 
+/// A backup taken before the first key holds none: only the record beside the store tells it from
+/// a new one.
+#[test]
+fn a_backup_from_before_the_first_key_enrols_no_new_one() {
+    let f = fx("key-before");
+    let bak = f.ctx.store.with_file_name("before.bak");
+    let store = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
+    store.backup_to(&bak).unwrap();
+    drop(store);
+    assert_eq!(f.enrol().json["ok"], true);
+    for side in ["a.db-wal", "a.db-shm"] {
+        let _ = std::fs::remove_file(f.ctx.store.with_file_name(side));
+    }
+    std::fs::copy(&bak, &f.ctx.store).unwrap();
+    let r = post(&f, "presence/challenge", r#"{"purpose":"enrol"}"#);
+    assert_eq!(r.id(), "presence_unreadable");
+}
+
 /// The pilot's touch must open the window on a copy, or he could never take it over: the key's
 /// counter moved, and a copy accepts no write.
 #[test]

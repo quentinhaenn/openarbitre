@@ -77,7 +77,7 @@ System is new. Today the background work and a nameless MCP server are the same 
 
 **Three kinds of action.** `access` replaces `pilot_only` in the action's descriptor and has no default, so a new action does not compile until someone chooses.
 
-- `Pilot`: the pilot, and System for its four writes. The 70 of today, and 14 more at step 3.
+- `Pilot`: the pilot, and System for its four writes. The 70 of today, the take-over (step 0), and 14 more at step 3.
 - `Named`: the pilot, or a session or access whose card or list holds it.
 - `Open`: anyone. A test holds the list of open writes in full; making it longer is a pilot decision.
 
@@ -89,7 +89,7 @@ The catalogue still shows `pilot_only`: the page depends on it.
 2. **A handler may only narrow** (this work item, this project). It receives the caller from the door and never widens. A `Named` action that takes a project, a repository or a session compares it with the caller's; `agents.session.launch` does not today.
 3. **A claim that fails is refused, never downgraded**: a wrong token, an unknown name with a token, an `ext-` name that does not match, a stopped session that writes, a stale presence secret on a write. A made-up name without a token stays what it is: a label, unproven.
 4. **A caller without proof is written down as `unproven`**, never as `pilot`. Three places write `pilot` today: `inbox.propose`, the origin of a resumed message, `stopped_by`.
-5. **A new store is recorded as new, never guessed.** Beside the store, `.home` says whether a Touch ID key was ever enrolled. Only a store at its place that never had one leaves the terminal the calls step 3 takes from it, when they write only in that store. An action that acts outside it (session, gesture, law, hook) is not part of this, except on a repository whose working tree and common git folder both lie in the temporary folder: that is what the tests and the CI use. **If the key or this record is absent or unreadable in a store that exists, the store is closed, never open.**
+5. **A new store is recorded as new, never guessed.** Beside the store, `.home` says whether a Touch ID key was ever enrolled. Only a store at its place that never had one leaves the terminal the calls step 3 takes from it, when they write only in that store. An action that acts outside it (session, gesture, law, hook) is not part of this, except on a repository whose working tree and common git folder both lie in the temporary folder: that is what the tests and the CI use. **A store that was ever owned, or that holds a key record, and whose keys cannot be read, is closed, never open:** no window, no new key, and from step 3 no write from the terminal either.
 6. **A store acts only at its own place.** `.home` records the path, the file's number on the disk and the store's own number. Opened anywhere else, by hand, as a backup or as a sandbox, a store only reads, for System too, until the pilot takes it over with Touch ID (step 0).
 
 Rules 5 and 6 have a limit: they do not stop a program written to get round them. It can write a `.home` file, change `HOME` or `TMPDIR`, or edit the store. Such a program can also call `claude` and `git` itself; it is in the last rows of the table above. What a launched session or a gesture does is not contained either.
@@ -108,7 +108,7 @@ Common to both: 23 writes leave the unproven terminal in step 3 (14 become `Pilo
 | Gestures | one touch per 15-minute window, then the click; from the terminal, opening the page first | one command and one touch per shell and per window, then none |
 | What he loses | nothing before its button exists (see below); in the end, the habit of typing 23 commands | nothing |
 | New risk | none | **an agent started from that shell inherits his rights**; a tool that prints its environment prints the pass |
-| Cost | small: five screens must ask for the window first | medium, and it changes presence: pilot stop, full cycle |
+| Cost | small: six screens must ask for the window first | medium, and it changes presence: pilot stop, full cycle |
 
 **Agreed in principle by the pilot on 2026-12-22: option A**, as relayed by the orchestrator, with three conditions. Each step comes back for signature.
 
@@ -117,7 +117,8 @@ Common to both: 23 writes leave the unproven terminal in step 3 (14 become `Pilo
 | Commands | On the page today | Leaves the terminal |
 |---|---|---|
 | `anvil.module.enable`, `.disable` | Settings, the module's switch | step 3 |
-| `agents.chantier.end`, `agents.reconcile` | the work item's row | step 3 |
+| `agents.reconcile` | the work item's row; the general pass runs by itself | step 3 |
+| `agents.chantier.end` | the work item's row, but only when its pull request can be read | step 3, once the page also offers it without the forge |
 | `agents.exec.recover` | "Check live state" of a request; also by itself when the service starts | step 3 |
 | `agents.session.launch`, `.stop` | Sessions; launch also in the agent panel | step 3 |
 | `anvil.kg.node.add`, `.link`, `.unlink`, `.supersede`, `.withdraw`, `.restore` | Knowledge | step 3 |
@@ -135,11 +136,19 @@ Common to both: 23 writes leave the unproven terminal in step 3 (14 become `Pilo
 | Case | What he does | What proves it is him | State |
 |---|---|---|---|
 | closed lid, broken sensor | the same button. macOS should ask for the Mac's password instead: the page requires that the user is verified, not a finger | the Mac's password | no code. **To try once on his Mac**: the behaviour is reported for Safari and other tools; reports on Chrome with the lid closed are mixed |
-| one key lost, another enrolled | open the window with the other one, remove the lost one in Settings | the other key | exists, up to 8 keys. But the page only offers this Mac's own keys: accepting an outside key (USB, phone) is one line in `presence.ts` |
+| one key lost, another enrolled | open the window with the other one, remove the lost one in Settings | the other key | exists, up to 8 keys. But the page only offers this Mac's own keys: accepting an outside key (USB, phone) is one line in `presence.ts`; the server's side was not checked |
 | new Mac, key in iCloud Keychain | the take-over (step 0) | the key that followed | with step 0; to try |
 | new Mac, key in the Chrome profile; or every key lost | **the recovery code** | a code only he has | to build, step 2 |
 
-**The recovery code.** 128 random bits, shown once, when he asks for it in the open window; he keeps it off this Mac (on paper, on his phone). The store keeps only its digest. Typed on the page, it does one thing: enrol a new key. It then stops working and a new one is shown. It works on a copy only as part of a take-over. Its use is written in the record and shown at the next openings. Kept in a file on this Mac it proves nothing, since any program could read it.
+**The recovery code.** 128 random bits, shown once; he keeps it off this Mac (on paper, on his phone), with the page's exact address, so that he does not type it in a look-alike page. The store keeps only its digest.
+
+- **Creating or replacing it** takes a fresh touch made for that, not only an open window.
+- **Using it** does one thing: enrol a new key. It works on a store closed because its keys cannot be read; on a copy, only as part of a take-over; never in a sandbox.
+- **A new code** is then shown. The old one works until he types part of the new one back, so a page closed too early leaves him a valid code.
+- **An older backup** still holds the old digest: he destroys the old paper.
+- **Each use** is written in the record and shown at the next openings.
+
+Kept in a file on this Mac, the code proves nothing, since any program could read it.
 
 If he has neither a key nor the code, nothing opens the store as pilot, and that is meant: reading still works, and a new store can be started.
 
@@ -158,7 +167,7 @@ Each step is one PR, full cycle, and leaves `main` usable.
 | **0. A store acts only at its own place** | rules 5 (new or not) and 6, the take-over; the default store is never a sandbox | M to L | one touch after the update, or after moving the store |
 | **1. Name the callers** | the five callers, `access` with today's values, the pinned list, the record, no more false `pilot`. The surface stays beside the caller; no right changes | M | the record only |
 | **2. Recovery** | the recovery code; outside keys accepted; the procedure in the README, each case tried | S to M | a code to keep |
-| **3. Close the dangerous writes** | the 16 commands whose page exists, then the 7 others, each in the PR that brings its button. In all, 14 become `Pilot`: modules (2), `agents.chantier.end`, `.reconcile`, `.exec.recover`, `.epic.open`, `.session.refresh`, links between items (2), knowledge `supersede`, `unlink`, `withdraw`, `restore`, `diff.hook.install`. 9 become `Named`: launch, stop, resume, `agents.chantier.review`, knowledge `node.add` and `link`, laws (2), the quota report. A launch stays in the caller's project; a session's writes end with its work; rules 5 and 6. Every started session may report its quota use: the reset time must fit the window (5 hours, 7 days), and the number goes down only once the stored window is over. Sessions, Knowledge, Inbox, Setup and the request panel ("Check live state") ask for the window first | M | one touch in more places |
+| **3. Close the dangerous writes** | the 16 commands whose page exists, then the 7 others, each in the PR that brings its button. In all, 14 become `Pilot`: modules (2), `agents.chantier.end`, `.reconcile`, `.exec.recover`, `.epic.open`, `.session.refresh`, links between items (2), knowledge `supersede`, `unlink`, `withdraw`, `restore`, `diff.hook.install`. 9 become `Named`: launch, stop, resume, `agents.chantier.review`, knowledge `node.add` and `link`, laws (2), the quota report. A launch stays in the caller's project; a session's writes end with its work; the terminal's rights on a store never owned (rule 5). Every started session may report its quota use: the reset time must fit the window (5 hours, 7 days), and the number goes down only once the stored window is over. Sessions, Project, Knowledge, Inbox, Setup and the request panel ("Check live state") ask for the window first | M | one touch in more places |
 | **4. Failed claims and side doors** | rules 1 and 3; `calendar connect` and `disconnect` become the pilot's, on the page; `sandbox` and `serve` stay open to a terminal and are refused to a session or an access | S | the page drops a stale secret by itself |
 | **5. Requests to the pilot** | deposits, their settling and `agents.gesture.run` become `Named`, **after** ST-241 is in use and its list can hold them: an agent he starts by hand needs an access first | S | he registers his own agents |
 | **6. Restore** | the mark, and the review on the page | M | a banner after a restore |
