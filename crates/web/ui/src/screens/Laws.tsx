@@ -1,7 +1,7 @@
 // Laws tab (ST-174): per repo and domain, the `.law` with its diagnostics, name table, model check, lock and verdicts. Logic: ../laws.ts.
 import { useReducer, useState } from 'react'
 import { strings } from '../api.ts'
-import { COMPILE, compileInput, lawLines, lockLine, modelCheck, parseVerdictLine, resolutionTable, STATUS, statusInput, toDomains, VERIFY, verdictBadge, verifyInput, verifyReduce, type Diag, type Domain, type Verdict } from '../laws.ts'
+import { COMPILE, compileInput, lawLines, lockLine, modelCheck, resolutionTable, STATUS, statusInput, toDomains, VERIFY, verdictBadge, verifyInput, verifyLines, verifyReduce, type Diag, type Domain, type Verdict, type VerifyBadge } from '../laws.ts'
 import { inScope, useScope } from '../scope.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, Empty, Loading, PageHead, Unoffered } from '../ui.tsx'
@@ -104,13 +104,18 @@ function Actions({ repo }: { repo: string }) {
   const { run, presence } = useStore()
   const [v, dispatch] = useReducer(verifyReduce, { s: 'idle' })
   const [said, setSaid] = useState<string[]>([])
+  const [badges, setBadges] = useState<VerifyBadge[]>([])
   const open = !!presence?.open
   const compile = () =>
     void run(COMPILE, compileInput(repo)).then((x) => setSaid(x === null ? [CLOSED] : x.ok ? ['Compiled, no problem found.', ...strings(x.data, 'diagnostics')] : x.message.split('\n')))
   const verify = () => {
     if (v.s === 'running') return
     dispatch({ t: 'start' })
-    void run(VERIFY, verifyInput(repo)).then((x) => dispatch(x === null ? { t: 'finish', ok: false, lines: [CLOSED] } : x.ok ? { t: 'finish', ok: true, lines: strings(x.data, 'verdicts') } : { t: 'finish', ok: false, lines: x.message.split('\n') }))
+    void run(VERIFY, verifyInput(repo)).then((x) => {
+      const said = x === null ? { badges: [], lines: [CLOSED] } : verifyLines(x)
+      setBadges(said.badges)
+      dispatch({ t: 'finish', ok: !!x?.ok, lines: said.lines })
+    })
   }
   return (
     <div className="space-y-2">
@@ -123,7 +128,8 @@ function Actions({ repo }: { repo: string }) {
       {said.length > 0 && <ul role="status" className="text-xs text-ink">{said.map((l, i) => <li key={i}>{l}</li>)}</ul>}
       {(v.s === 'done' || v.s === 'failed') && (
         <div className="flex flex-wrap gap-1.5" role="status">
-          {v.lines.map((l, i) => { const p = parseVerdictLine(l); return p.verdict ? <VerdictBadge key={i} id={p.id} verdict={p.verdict} detail={p.detail} /> : <span key={i} className="text-xs text-error">{l}</span> })}
+          {badges.map((b) => <VerdictBadge key={b.id} {...b} />)}
+          {v.lines.map((l, i) => <span key={i} className="w-full text-xs text-error">{l}</span>)}
           <Button size="sm" v="ghost" onClick={() => dispatch({ t: 'reset' })}>Clear</Button>
         </div>
       )}
