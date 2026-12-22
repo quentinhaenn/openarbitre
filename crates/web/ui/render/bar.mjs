@@ -24,7 +24,7 @@ const answer = (a) => ({
   'anvil.module.list': { modules: ['agents', 'inbox', 'anvil', 'prs'].map((id) => ({ id, enabled: true })) },
   presence: { open: S.open, remaining_s: 800, minutes: 15, sandbox: true, authenticators: [{ id: 'a', label: 'x' }], ...(S.open ? {} : { reason_closed: 'screen_locked' }) },
   'presence/open-simulated': { secret: 's' },
-  'agents.limits.show': { gauges: { five_hour: gauge(92, 2), seven_day: gauge(81, 72) }, alerts: [], mode: S.mode },
+  'agents.limits.show': { gauges: S.noPct ? { five_hour: { kind: 'reset' }, seven_day: { kind: 'reset' } } : { five_hour: gauge(92, 2), seven_day: gauge(81, 72) }, alerts: [], mode: S.mode },
   'agents.gesture.list': { gestures: S.pin ? Array.from({ length: S.many ? 14 : 1 }, (_, i) => ({ ...request, id: `g${i + 1}` })) : [] },
   'agents.gesture.show': request,
   'anvil.project.list': { projects: [{ name: 'a-long-project-name', environment: 'personal', repos: ['/r/anvil'] }] },
@@ -63,6 +63,7 @@ const clashes = () => {
 
 const STATES = {
   closed: { open: false, mode: 'normal' },
+  noPercentage: { open: false, mode: 'normal', noPct: true },
   reserve: { open: false, mode: 'reserve', pin: true },
   elsewhere: { open: true, mode: 'reserve', pin: true },
   here: { open: false, mode: 'economy', pin: true, here: true },
@@ -91,6 +92,11 @@ try {
       S.down = true
       assert.ok(await p.waitFor(() => !!document.querySelector('[data-offline]'), 6000), 'offline')
     }
+    const gap = await p.evaluate(() => {
+      const [label, rest] = [...document.querySelector('[data-status-line] [aria-label=Usage] [aria-hidden]').childNodes].filter((n) => n.textContent.trim() || n.nodeType === 1).map((n) => { const r = document.createRange(); r.selectNode(n); return r.getBoundingClientRect() })
+      return rest ? rest.left - label.right : 0
+    })
+    if (gap < 3) failed.push(`${name}: the quota label touches what follows it (${gap} px)`)
     for (const w of WIDTHS) {
       await p.setViewport(w, 900)
       await new Promise((r) => setTimeout(r, 60))
@@ -99,8 +105,8 @@ try {
     }
     if (state.pin) {
       await p.setViewport(390, 844)
-      await p.evaluate(() => { document.querySelector('header details').open = true })
-      await new Promise((r) => setTimeout(r, 60))
+      const opened = () => { const d = document.querySelector('header details'); if (d) d.open = true; return !!d?.querySelector(':scope > ul')?.getClientRects().length }
+      assert.ok(await p.waitFor(opened, 5000), `${name}: the pinned list opens`)
       const [l, r] = await p.evaluate(() => { const b = document.querySelector('header details > ul').getBoundingClientRect(); return [b.left, b.right] })
       if (l < 0 || r > 390) failed.push(`${name} 390: the open list goes from ${Math.round(l)} to ${Math.round(r)} px`)
     }
