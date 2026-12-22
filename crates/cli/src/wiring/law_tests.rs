@@ -316,7 +316,10 @@ fn a_sparse_checkout_that_hides_a_law_or_code_is_refused() {
             &d,
             Path::new(""),
         );
-        for r in [draft, compile(&d, true), compile(&d, false)] {
+        // the pilot's store is never read
+        unsafe { std::env::set_var("ANVIL_STORE", d.join(".git/no-store.db")) };
+        let shown = run("law.status", &repo_input(&d), &d, Path::new(""));
+        for r in [draft, shown, compile(&d, true), compile(&d, false)] {
             if refused {
                 let e = r.unwrap_err();
                 assert_eq!(e.id(), "repository_unreadable", "{e:?}");
