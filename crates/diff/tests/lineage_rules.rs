@@ -151,6 +151,14 @@ fn st223_a_rejection_goes_through_a_withdrawn_successor() {
     assert!(owes("d-c", &log(&acked), &chain));
 }
 
+/// A successor neither live nor withdrawn on record (a damaged store) is still owed.
+#[test]
+fn st223_a_successor_without_a_record_of_its_own_still_owes() {
+    let l = [lineage("d-a", &["d-b"], &[(B1, followed(&[B1]))])];
+    let v = log(&[("d-a", Rejected), ("d-a", Acknowledged)]);
+    assert_eq!(carriers(&[], &v, &l), [gone("d-b")]);
+}
+
 #[test]
 fn st223_records_that_loop_still_answer() {
     let l = [lineage("d-a", &["d-b"], &[]), lineage("d-b", &["d-a"], &[])];

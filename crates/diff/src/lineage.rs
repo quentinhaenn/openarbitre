@@ -1,11 +1,13 @@
 //! What a rejection still owes across heads (ST-223 RG-8 to 10, 24). Pure: a lineage never clears
 //! anything, only the pilot does.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::carry::Fate;
+use crate::compose::blocks_of;
 use crate::model::Decision;
-use crate::review::Entry;
+use crate::review::{Entry, Verdict};
+use crate::verdict;
 
 /// One lineage record, written when a report withdraws `decision` and at each later report.
 /// Given oldest first: predecessors are read from all of them, the blocks from the last.
@@ -58,34 +60,119 @@ pub struct Resolution {
 }
 
 /// RG-8: `id` itself owes a rejection.
-pub fn owes(_id: &str, _log: &[Entry], _lineages: &[Lineage]) -> bool {
-    todo!("T-2")
+pub fn owes(id: &str, log: &[Entry], lineages: &[Lineage]) -> bool {
+    let last = |id: &str, kinds: &[Verdict]| {
+        let mut on = log.iter().rev().filter(|e| e.decision == id);
+        on.find(|e| kinds.contains(&e.verdict)).map(|e| e.verdict)
+    };
+    let preds = |id: &str| {
+        let naming = lineages
+            .iter()
+            .filter(|l| l.successors.iter().any(|s| s == id));
+        naming.map(|l| l.decision.as_str()).collect::<Vec<_>>()
+    };
+    use Verdict::{Accepted, Acknowledged, Rejected};
+    if let Some(v) = last(id, &[Accepted, Rejected, Acknowledged]) {
+        return v == Rejected;
+    }
+    let (mut seen, mut todo) = (BTreeSet::new(), preds(id));
+    while let Some(p) = todo.pop() {
+        if !seen.insert(p) {
+            continue;
+        }
+        match last(p, &[Accepted, Rejected]) {
+            Some(Rejected) => return true,
+            Some(_) => {}
+            None => todo.extend(preds(p)),
+        }
+    }
+    false
 }
 
 /// RG-9: the live decisions, then the withdrawn ones, that owe. `live` is the last decision list.
-pub fn carriers(_live: &[Decision], _log: &[Entry], _lineages: &[Lineage]) -> Vec<Carrier> {
-    todo!("T-2")
+pub fn carriers(live: &[Decision], log: &[Entry], lineages: &[Lineage]) -> Vec<Carrier> {
+    let is_live = |id: &str| live.iter().any(|d| d.id == id);
+    let taken_over = |id: &str| {
+        let Some(l) = lineages.iter().rev().find(|l| l.decision == id) else {
+            return false;
+        };
+        let cited = |place: &String| {
+            live.iter()
+                .any(|d| l.successors.contains(&d.id) && blocks_of(d).contains(place.as_str()))
+        };
+        !l.successors.is_empty()
+            && !l.blocks.is_empty()
+            && l.blocks.values().all(|f| match f {
+                Fate::Followed(places) => places.iter().all(cited),
+                Fate::Gone => true,
+                Fate::Unmapped => false,
+            })
+    };
+    let known: BTreeSet<&String> = lineages
+        .iter()
+        .flat_map(|l| l.successors.iter().chain([&l.decision]))
+        .chain(log.iter().map(|e| &e.decision))
+        .collect();
+    let owing = live.iter().filter(|d| owes(&d.id, log, lineages));
+    let withdrawn = known
+        .into_iter()
+        .filter(|id| !is_live(id) && owes(id, log, lineages) && !taken_over(id));
+    owing
+        .map(|d| Carrier::Decision(d.id.clone()))
+        .chain(withdrawn.map(|id| Carrier::Withdrawn(id.clone())))
+        .collect()
 }
 
 /// RG-24: the open objections of the old `(record id, body)` pairs of the PR; `Err` when one does
 /// not decode.
 pub fn objections(
-    _old: &[(String, Vec<u8>)],
-    _resolved: &[Resolution],
+    old: &[(String, Vec<u8>)],
+    resolved: &[Resolution],
 ) -> Result<Vec<Objection>, String> {
-    todo!("T-2")
+    let mut open = Vec::new();
+    for (id, body) in old {
+        let r = verdict::Review::from_body(id, body)
+            .ok_or_else(|| format!("the recorded review {id} cannot be read"))?;
+        let answered = resolved
+            .iter()
+            .any(|x| x.objection == r.decision && x.at == r.at);
+        if r.state == verdict::State::Rejected && !answered {
+            open.push(Objection {
+                id: r.decision,
+                summary: r.summary,
+                reason: r.reason,
+                at: r.at,
+            });
+        }
+    }
+    Ok(open)
 }
 
 /// The resolution of an open objection, or the refusal id; `rejected` says whether a decision
 /// carries a rejection at its current review revision.
 pub fn resolve(
-    _open: &[Objection],
-    _id: &str,
-    _outcome: Outcome,
-    _reason: &str,
-    _rejected: impl Fn(&str) -> bool,
+    open: &[Objection],
+    id: &str,
+    outcome: Outcome,
+    reason: &str,
+    rejected: impl Fn(&str) -> bool,
 ) -> Result<Resolution, &'static str> {
-    todo!("T-2")
+    let objection = open
+        .iter()
+        .find(|o| o.id == id)
+        .ok_or("objection_not_found")?;
+    if !verdict::valid_reason(reason) {
+        return Err("review_reason_invalid");
+    }
+    if matches!(&outcome, Outcome::Moved(d) if !rejected(d)) {
+        return Err("objection_target_invalid");
+    }
+    Ok(Resolution {
+        objection: objection.id.clone(),
+        at: objection.at,
+        outcome,
+        reason: reason.into(),
+    })
 }
 
 /// RG-10.

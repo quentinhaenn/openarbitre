@@ -7,9 +7,9 @@ use anvil_core::Value;
 use crate::account::digest;
 use crate::compose::{Files, Inputs, at, floor_high, fragment, one_line};
 use crate::declared::Declared;
-use crate::model::{Decision, Range, Rationale, Side};
+use crate::model::{Decision, Range, Rationale, Side, Stmt};
 
-fn s(x: &str) -> Value {
+pub(crate) fn s(x: &str) -> Value {
     Value::Str(x.into())
 }
 
@@ -66,6 +66,17 @@ fn excerpts(i: &Inputs, d: &Decision) -> Result<Value, String> {
     Ok(Value::List(out.into_iter().map(entry).collect()))
 }
 
+/// The text of the quote `x` cites.
+pub(crate) fn quote(x: &Stmt) -> Option<&String> {
+    match &x.source {
+        Some(Value::Object(m)) => match m.get("quote") {
+            Some(Value::Str(q)) => Some(q),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Quotes `d` cites, sources on its files and the PR body.
 fn rationales(i: &Inputs, d: &Decision) -> Value {
     let rationale = match &d.rationale {
@@ -76,13 +87,7 @@ fn rationales(i: &Inputs, d: &Decision) -> Value {
         .into_iter()
         .chain(rationale)
         .chain(&d.risks)
-        .filter_map(|x| match &x.source {
-            Some(Value::Object(m)) => match m.get("quote") {
-                Some(Value::Str(q)) => Some(q),
-                _ => None,
-            },
-            _ => None,
-        });
+        .filter_map(quote);
     let files: BTreeSet<&str> = d
         .fragments
         .iter()
@@ -98,19 +103,20 @@ fn rationales(i: &Inputs, d: &Decision) -> Value {
 }
 
 /// What the evidence revision is made of, by name, in the order it is hashed.
-pub fn parts(_i: &Inputs, _d: &Decision) -> Result<Vec<(&'static str, Value)>, String> {
-    todo!("ST-223 T-1")
+pub fn parts(i: &Inputs, d: &Decision) -> Result<Vec<(&'static str, Value)>, String> {
+    let sorted = |v: &[String]| list(v.iter().collect::<BTreeSet<_>>());
+    Ok(vec![
+        ("text", excerpts(i, d)?),
+        ("callers", sorted(&d.impact.callers)),
+        ("tests", sorted(&d.impact.tests)),
+        ("guarantees", Value::List(d.guarantees.clone())),
+        ("full_zone", Value::Bool(floor_high(i, &d.fragments))),
+        ("sources", rationales(i, d)),
+    ])
 }
 
 /// Evidence revision of `d` against `i` (D1); `Err` when a cited text cannot be read.
 pub fn evidence(i: &Inputs, d: &Decision) -> Result<String, String> {
-    let sorted = |v: &[String]| list(v.iter().collect::<BTreeSet<_>>());
-    Ok(digest(Value::List(vec![
-        excerpts(i, d)?,
-        sorted(&d.impact.callers),
-        sorted(&d.impact.tests),
-        Value::List(d.guarantees.clone()),
-        Value::Bool(floor_high(i, &d.fragments)),
-        rationales(i, d),
-    ])))
+    let values = parts(i, d)?.into_iter().map(|p| p.1);
+    Ok(digest(Value::List(values.collect())))
 }

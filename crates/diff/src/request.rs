@@ -50,42 +50,72 @@ pub struct Answer {
 /// RG-13. `revisions`: review revision per live decision; `fates`: what became of the blocks of
 /// the report the request names.
 pub fn applies(
-    _target: &Target,
-    _revisions: &BTreeMap<String, String>,
-    _fates: &BTreeMap<String, Fate>,
+    target: &Target,
+    revisions: &BTreeMap<String, String>,
+    fates: &BTreeMap<String, Fate>,
 ) -> bool {
-    todo!("T-3")
+    match target {
+        Target::Decision {
+            decision,
+            review_revision,
+        } => revisions.get(decision) == Some(review_revision),
+        Target::Lines { block, .. } => matches!(fates.get(block), Some(Fate::Followed(_))),
+    }
 }
 
 /// The latest request on `decision` at `review_revision` has an answer that applied.
 pub fn answered(
-    _decision: &str,
-    _review_revision: &str,
-    _requests: &[Request],
-    _answers: &[Answer],
+    decision: &str,
+    review_revision: &str,
+    requests: &[Request],
+    answers: &[Answer],
 ) -> bool {
-    todo!("T-3")
+    let on = |r: &&Request| {
+        matches!(&r.target, Target::Decision { decision: d, review_revision: v }
+            if d == decision && v == review_revision)
+    };
+    let latest = requests.iter().filter(on).max_by_key(|r| r.at);
+    latest.is_some_and(|r| replied(r, answers))
+}
+
+fn replied(request: &Request, answers: &[Answer]) -> bool {
+    answers
+        .iter()
+        .any(|a| a.applicable && a.request == request.id)
 }
 
 /// The requests that still apply and have no answer that applied.
 pub fn open<'a>(
-    _requests: &'a [Request],
-    _answers: &[Answer],
-    _applies: impl Fn(&Target) -> bool,
+    requests: &'a [Request],
+    answers: &[Answer],
+    applies: impl Fn(&Target) -> bool,
 ) -> Vec<&'a Request> {
-    todo!("T-3")
+    let waiting = |r: &&Request| applies(&r.target) && !replied(r, answers);
+    requests.iter().filter(waiting).collect()
 }
 
 /// RG-14: what to record for `sent`, answered for the pull request `pr`; `None` for an event
 /// already recorded, else the refusal id. `sent.applicable` is recomputed.
 pub fn answer(
-    _requests: &[Request],
-    _answers: &[Answer],
-    _pr: &str,
-    _sent: Answer,
-    _applies: impl Fn(&Target) -> bool,
+    requests: &[Request],
+    answers: &[Answer],
+    pr: &str,
+    sent: Answer,
+    applies: impl Fn(&Target) -> bool,
 ) -> Result<Option<Answer>, &'static str> {
-    todo!("T-3")
+    let request = requests.iter().find(|r| r.id == sent.request);
+    let request = request.ok_or("request_not_found")?;
+    if request.pr != pr {
+        return Err("request_other_pr");
+    }
+    let known = |a: &Answer| a.request == sent.request && a.event == sent.event;
+    if answers.iter().any(known) {
+        return Ok(None);
+    }
+    Ok(Some(Answer {
+        applicable: applies(&request.target),
+        ..sent
+    }))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,6 +162,44 @@ pub struct Now {
 }
 
 /// RG-15; the writes call it too. Empty when the head or the review revision is not current.
-pub fn allowed_actions(_head: &str, _at: Pointed, _now: &Now) -> Vec<Action> {
-    todo!("T-3")
+pub fn allowed_actions(head: &str, at: Pointed, now: &Now) -> Vec<Action> {
+    if head != now.head {
+        return vec![];
+    }
+    let act = |kind| Action {
+        kind,
+        reason_required: kind == Kind::Reject,
+        note: "",
+    };
+    let (decision, revision) = match at {
+        Pointed::Block(block) => {
+            let state = now.blocks.get(block).map(String::as_str);
+            let asks = now.analysed && matches!(state, Some("unexplained" | "partial"));
+            return asks.then(|| act(Kind::Ask)).into_iter().collect();
+        }
+        Pointed::Decision {
+            decision,
+            review_revision,
+        } => (decision, review_revision),
+    };
+    let owed = now.owed.get(decision).is_some_and(|r| r == revision);
+    if !now.analysed {
+        let clear = Action {
+            kind: Kind::Acknowledge,
+            reason_required: true,
+            note: NOT_ANALYSED,
+        };
+        return owed.then_some(clear).into_iter().collect();
+    }
+    let live = now.decisions.get(decision).filter(|(r, _)| r == revision);
+    let kinds: &[Kind] = match live.map(|(_, state)| state) {
+        Some(State::ToReview | State::Stale | State::ClarificationRequested) => {
+            &[Kind::Accept, Kind::Reject, Kind::Ask]
+        }
+        Some(State::Accepted) => &[Kind::Reject, Kind::Ask],
+        Some(State::Rejected) => &[Kind::Accept, Kind::Ask],
+        None if owed => &[Kind::Acknowledge],
+        None => &[],
+    };
+    kinds.iter().copied().map(act).collect()
 }

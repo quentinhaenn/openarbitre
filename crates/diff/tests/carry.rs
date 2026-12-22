@@ -638,6 +638,12 @@ fn st207_a_fact_explained_by_a_run_is_never_lost() {
             vec!["d-conf".to_string()]
         )
     );
+    // ST-223: its successor explains it all, nothing is left without a carrier.
+    let place = format!("{CONF}#1");
+    assert_eq!(
+        w.blocks,
+        BTreeMap::from([(place.clone(), Fate::Followed(vec![place]))])
+    );
 }
 
 #[test]
