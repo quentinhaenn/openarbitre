@@ -96,9 +96,22 @@ pub fn blocker(pr: &Pr) -> Option<Refusal> {
         .or_else(|| rules_blocker(pr))
 }
 
-/// `blocker` without its checks rows, the state "unstable" passing (ST-208 N-a).
+/// `blocker` for an authorized merge: open first, no checks rows, "unstable" passes (ST-208 N-a).
 pub fn held_back(pr: &Pr) -> Option<Refusal> {
-    state_blocker(pr).or_else(|| rules_blocker(pr).filter(|_| pr.merge_state != "unstable"))
+    not_open(pr)
+        .or_else(|| state_blocker(pr))
+        .or_else(|| match pr.merge_state.as_str() {
+            "unstable" => None,
+            _ => rules_blocker(pr),
+        })
+}
+
+fn not_open(pr: &Pr) -> Option<Refusal> {
+    match pr.state {
+        PrState::Merged => Some(Refusal::NotOpen { merged: true }),
+        PrState::Closed => Some(Refusal::NotOpen { merged: false }),
+        PrState::Open => None,
+    }
 }
 
 fn state_blocker(pr: &Pr) -> Option<Refusal> {
@@ -142,10 +155,8 @@ pub fn decide(
     if reason.is_some_and(|r| !reason_ok(r)) {
         return Err(Refusal::OverrideReasonInvalid);
     }
-    match pr.state {
-        PrState::Open => {}
-        PrState::Merged => return Err(Refusal::NotOpen { merged: true }),
-        PrState::Closed => return Err(Refusal::NotOpen { merged: false }),
+    if let Some(r) = not_open(pr) {
+        return Err(r);
     }
     if pr.head != head {
         return Err(Refusal::HeadMoved);

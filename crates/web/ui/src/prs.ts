@@ -142,7 +142,7 @@ export function holder(pr: Pick<Pr, 'headRef' | 'crossRepo'>, sessions: Session[
 
 /** The active request of scope merge citing this PR (RG-ST53-6.3). */
 export const agentRequest = (pr: Pick<Pr, 'locator'>, cards: Card[]): Card | null =>
-  cards.find((c) => c.scope === 'merge' && c.objects.some((o) => o.kind === 'code_review' && o.locator === pr.locator)) ?? null
+  cards.find((c) => c.scope === 'merge' && c.objects.some((o) => o.kind === 'code_review' && o.locator.toLowerCase() === pr.locator.toLowerCase())) ?? null
 
 /** The project of a row: the holder's, else the one of the request, else none (RG-ST53-6.2). */
 export function projectOf(session: Session | null, request: Card | null, at: { session: (id: string) => string; request: (id: string) => { project: string } }, none: string): string {
@@ -183,7 +183,7 @@ const BLOCKER: Record<string, string> = {
   pr_checks_pending: 'Checks are still running.',
   pr_checks_missing: 'It has no checks.',
   pr_behind: 'The branch is behind its base.',
-  pr_blocked: 'The repository’s rules block the merge (a review is probably missing).',
+  pr_blocked: 'The repository’s rules block the merge (a review or a required check is probably missing).',
 }
 
 /** Why Merge now is off for a row, in words; the server's own sentence if the id is new. */

@@ -91,9 +91,13 @@ pub(crate) trait RepoForge {
     /// What merges the pull request `locator` at `head`, as the account of `repo`. Nothing runs.
     fn merge_call(&self, repo: &str, locator: &str, head: &str) -> Result<MergeCall, PortError>;
 
-    /// What GitHub holds the merge back for, checks apart.
-    fn held_back(&self, repo: &str, locator: &str)
-    -> Result<Option<anvil_prs::Refusal>, PortError>;
+    /// What GitHub holds the merge into `branch` back for, checks apart. Another branch is an error.
+    fn held_back(
+        &self,
+        repo: &str,
+        locator: &str,
+        branch: &str,
+    ) -> Result<Option<anvil_prs::Refusal>, PortError>;
 }
 
 impl<F: anvil_core::Forge> RepoForge for F {
@@ -111,7 +115,12 @@ impl<F: anvil_core::Forge> RepoForge for F {
     }
 
     // it can start no merge
-    fn held_back(&self, _: &str, _: &str) -> Result<Option<anvil_prs::Refusal>, PortError> {
+    fn held_back(
+        &self,
+        _: &str,
+        _: &str,
+        _: &str,
+    ) -> Result<Option<anvil_prs::Refusal>, PortError> {
         Ok(None)
     }
 }
@@ -187,6 +196,7 @@ impl RepoForge for EnvForge {
         &self,
         repo: &str,
         locator: &str,
+        branch: &str,
     ) -> Result<Option<anvil_prs::Refusal>, PortError> {
         use super::pulls::GhPulls;
         use anvil_prs::{PullForge, Token};
@@ -195,6 +205,9 @@ impl RepoForge for EnvForge {
         let pr = GhPulls::new(self.timeout_ms, self.timeout_ms)
             .get(&token, locator)
             .map_err(|_| PortError::Failed("the pull request cannot be read".into()))?;
+        if pr.base != branch {
+            return Err(PortError::Failed("the pull request just moved".into()));
+        }
         Ok(anvil_prs::held_back(&pr))
     }
 }

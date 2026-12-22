@@ -24,6 +24,7 @@ use anvil_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, 
 use anvil_core::{ForgeKind, ForgeObject, ForgeState, PortError};
 use anvil_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
 use anvil_diff::checkout;
+use anvil_sources::forge::ACCOUNT_VARS;
 
 use super::chantier::{self, tied};
 use super::exec_ticket::{self, Ticket, for_call, issue};
@@ -467,32 +468,23 @@ impl<R: Repo> Agents<R> {
         let cwd = if merging { Path::new("/") } else { &copy };
         let merge_go = fresh.l.ext.authorized.clone().filter(|_| merging);
         let (call, env);
-        let run = match merging {
-            false => Run::Shell(&g.command),
-            true => {
-                let head = merge_go.as_ref().map_or("", |a| a.head.as_str());
-                call = self
-                    .forge
-                    .merge_call(&g.l.ext.repo, &g.l.ext.review, head)
-                    .map_err(|e| {
-                        cannot(match e {
-                            PortError::Failed(m) => m,
-                            other => format!("{other:?}"),
-                        })
-                    })?;
-                env = [
-                    ("GH_TOKEN", Some(call.token.as_str())),
-                    ("GITHUB_TOKEN", None),
-                    ("GH_ENTERPRISE_TOKEN", None),
-                    ("GITHUB_ENTERPRISE_TOKEN", None),
-                    ("GH_HOST", None),
-                ];
-                Run::Fixed {
-                    program: &call.program,
-                    args: &call.args,
-                    env: &env,
-                }
+        let run = if merging {
+            let head = merge_go.as_ref().map_or("", |a| a.head.as_str());
+            let made = self.forge.merge_call(&g.l.ext.repo, &g.l.ext.review, head);
+            call = made.map_err(|e| {
+                cannot(match e {
+                    PortError::Failed(m) => m,
+                    other => format!("{other:?}"),
+                })
+            })?;
+            env = ACCOUNT_VARS.map(|v| (v, (v == "GH_TOKEN").then_some(call.token.as_str())));
+            Run::Fixed {
+                program: &call.program,
+                args: &call.args,
+                env: &env,
             }
+        } else {
+            Run::Shell(&g.command)
         };
         let launch = Launch { run, cwd, started };
         let running = lease.launch(&launch).map_err(|e| cannot(e.to_string()))?;
@@ -520,8 +512,8 @@ impl<R: Repo> Agents<R> {
         let fresh = read(ctx, &t.gest.id).await?;
         let cause = ended_cause(&fresh.l.ext, ended.timed_out);
         let mut res = result_of(cause, ended.code);
-        // the branch the merge landed in, when the go was for another (ST-208 N-a)
-        let mut elsewhere = None;
+        // what to say of the branch the merge landed in (ST-208 N-a)
+        let mut landing = None;
         if let Some(go) = &t.merge_go {
             let ext = &t.gest.l.ext;
             let now = self.forge.read(&ext.repo, ForgeKind::Review, &ext.review);
@@ -529,11 +521,17 @@ impl<R: Repo> Agents<R> {
             if res != Res::Success {
                 res = merge_result(res, &go.head, now.as_ref());
             }
-            elsewhere = now
+            let branch = &go.target_branch;
+            let landed = now
                 .filter(|p| p.state == ForgeState::Merged && p.head.as_ref() == Some(&go.head))
-                .and_then(|p| p.base)
-                .filter(|b| *b != go.target_branch)
-                .map(|b| (b, &go.target_branch));
+                .and_then(|p| p.base);
+            landing = match landed {
+                Some(b) if b == *branch => None,
+                Some(b) => Some(format!("merged into {b}, the go was for {branch}")),
+                None => (res == Res::Success).then(|| {
+                    format!("merged, but its branch could not be checked; the go was for {branch}")
+                }),
+            };
         }
         let end = Ending {
             res,
@@ -542,11 +540,8 @@ impl<R: Repo> Agents<R> {
             copy_changed: self.copy_changed(&fresh).await,
         };
         let mut alert = self.write_outcome(ctx, &fresh, &end).await?;
-        if let Some((base, branch)) = elsewhere {
-            let title = &fresh.l.item.title;
-            alert = Some(Alert(format!(
-                "{title}: merged into {base}, the go was for {branch}"
-            )));
+        if let Some(words) = landing {
+            alert = Some(Alert(format!("{}: {words}", fresh.l.item.title)));
         }
         drop(ended.guard);
         Ok(alert)

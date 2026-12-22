@@ -144,3 +144,17 @@ Independent Opus reviewer (skill `reviewer`, then `ponytail-review`), by reading
 | P | ponytail | `cycle_gate` returns a head nobody reads | left |
 
 The card shows what `blocker` said at the last refresh, checks included, with its age: with checks missing it says so and does not also say "behind". It is information; the refusal reads GitHub again.
+
+## Second look, on the fixes (`34dd1794`)
+
+Another independent Opus reviewer, by reading only, together with the `prs.merge` change. **Verdict: approve with changes.** Its other findings are recorded with `prs.merge`.
+
+| Id | Severity | Finding | Answer |
+|---|---|---|---|
+| F3 | medium | a pull request merged or closed since the go read "not computed yet, try again" | fixed: `pr_not_open` first, same id and words as `prs.merge` |
+| F4 | medium | the call succeeds but the pull request cannot be read back: no alert | fixed: the alert says the branch could not be checked |
+| F5 | medium | the second read of a run saw the target branch and ignored it | fixed: another branch there is `patch_unreadable`, nothing starts; the next run says where it went |
+| F6 | minor | "a review is probably missing" when a required check fails | fixed |
+| F8 | minor | the contract claimed more variables removed than the code does | fixed: the contract names them, one list for both callers |
+| F9 | minor | the agent's request was matched to its pull request with the case | fixed |
+| P | ponytail | `match merging`, `Shown` rebuilt, reversed "unstable" test | done |
