@@ -2,9 +2,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { read } from '../api.ts'
 import { clearIf, outcomeLine } from '../card.ts'
-import { acceptWaits, gateOf, recordedWords, short, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
+import { acceptWaits, gateOf, recordedWords, short, unlinkedLock, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
 import { COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
-import type { EvView } from '../renderDecision.ts'
+import type { EvView, Report } from '../renderDecision.ts'
 import { diffReviewInput, reasonError, staleBanner, type RDecision, type ReviewState } from '../review.ts'
 import { refusalDraft, sourceTitle } from '../sources.ts'
 import { useStore } from '../store.tsx'
@@ -35,7 +35,7 @@ export function useGate(live: { locator: string } | undefined, head: string): { 
 type Target = { locator: string; head: string; listed: Listed; again: () => void }
 
 /** The verdict recorded on one decision of the summary, and the gestures that change it. */
-export function VerdictWell({ item, locator, head, listed, open, total, unreadable, name, again }: Target & { item: RDecision; open: number; total: number; unreadable: EvView[]; name: string }) {
+export function VerdictWell({ item, locator, head, listed, open, total, unreadable, lock, name, again }: Target & { item: RDecision; open: number; total: number; unreadable: EvView[]; lock?: string | null; name: string }) {
   const st = useStore()
   const [busy, setBusy] = useState(false)
   const [refusing, setRefusing] = useState(false)
@@ -54,7 +54,12 @@ export function VerdictWell({ item, locator, head, listed, open, total, unreadab
     back.current = null
   }, [busy])
   const off = verdictOff({ offered: st.can(['diff.review']).real, listed: listed && listed.pr, head })
-  const wait = acceptWaits(open, total, unreadable.length)
+  const wait = lock ?? acceptWaits(open, total, unreadable.length)
+  const draft = refusalDraft(unreadable)
+  // an open, untouched prefilled reason follows the sources (ST-235 R-6)
+  useEffect(() => {
+    if (refusing && reason === drafted.current && draft !== reason) setReason((drafted.current = draft))
+  }, [draft]) // eslint-disable-line react-hooks/exhaustive-deps
   const why = off ?? wait ?? (total === 0 ? 'No source is attached to this decision: nothing backs it here.' : 'Every source opened.')
   const send = async (state: ReviewState, from: HTMLButtonElement | null, text?: string) => {
     setBusy(true)
@@ -90,7 +95,7 @@ export function VerdictWell({ item, locator, head, listed, open, total, unreadab
       </div>
       <div className="vcons">
         <button ref={refuseRef} type="button" className="btn" disabled={busy || !!off} title={off ?? undefined} aria-label={`Refuse ${name}`} aria-describedby={off ? whyId : undefined} aria-expanded={refusing} onClick={() => {
-          if (!reason || reason === drafted.current) setReason((drafted.current = refusalDraft(unreadable)))
+          if (!reason || reason === drafted.current) setReason((drafted.current = draft))
           setRefusing(true)
         }}>Refuse</button>
         <span className="t-meta">Records your refusal with its reason. Merge is off here while this refusal stands in the summary.</span>
@@ -127,7 +132,8 @@ export function VerdictWell({ item, locator, head, listed, open, total, unreadab
 }
 
 /** The summary decisions no report decision carries, and what stands in the way of reading them. */
-export function GateSection({ gate, base, rest, ...target }: Target & { gate: GateRead; base: string; rest: RDecision[] }) {
+export function GateSection({ gate, report, rest, ...target }: Target & { gate: GateRead; report: Pick<Report, 'base' | 'decisions'>; rest: RDecision[] }) {
+  const base = report.base.resolved
   const { locator, head, again } = target
   const compute = <ComputeSummary pr={locator} head={head} onDone={again} />
   const stale = gate.kind === 'read' ? staleBanner(gate.review.stale) : null
@@ -144,7 +150,7 @@ export function GateSection({ gate, base, rest, ...target }: Target & { gate: Ga
           <p className="claim">{d.summary}</p>
           {d.files.length > 0 && <p className="mono">{d.files.join(', ')}</p>}
           <p className="t-meta">{RISK_WORDS[d.risk]} · {COVERAGE_WORDS[d.coverage]}</p>
-          <VerdictWell item={d} open={0} total={0} unreadable={[]} name={d.summary} {...target} />
+          <VerdictWell item={d} open={0} total={0} unreadable={[]} lock={unlinkedLock(gate, report, d)} name={d.summary} {...target} />
         </div>
       ))}
     </>

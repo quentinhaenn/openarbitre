@@ -18,6 +18,7 @@ import { ENVIRONMENTS } from '../prs.ts'
 import { mergeBlockedLines, reviewRows, type RDecision, type ReviewRow } from '../review.ts'
 import { go, hashOf, parseRoute, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
+import { useMedia } from '../shell.tsx'
 import { LOAD_TIMEOUT_MS } from '../loading.ts'
 import { problemsOf, snapshotLabel, unread } from '../snapshot.ts'
 import { missingLine, sourceTitle } from '../sources.ts'
@@ -29,7 +30,9 @@ import { MergeBox } from './MergeBox.tsx'
 const models = new WeakMap<object, Model>()
 const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison)), models.get(f.report)!)
 /** The declared repositories, read once by the page: a panel that opens never waits for its own read. */
-const Repos = createContext<{ repos: string[] | null; refused: string | null }>({ repos: null, refused: null })
+// `answer` changes with each answer of the list, an identical refusal included
+const Repos = createContext<{ repos: string[] | null; refused: string | null; answer: unknown }>({ repos: null, refused: null, answer: null })
+const DRAWER = '(max-width: 1279px)' // below the source column of g3.css
 const useLive = () => useSyncExternalStore(live.subscribe, live.snapshot)
 const useProofs = () => useSyncExternalStore(proofs.subscribe, proofs.snapshot)
 // ponytail: module-level state assumes one reader at a time; move into a ref/store if two readers can mount
@@ -42,15 +45,15 @@ const inspect = (fx: string, dec: string, key: string, from?: HTMLElement) => {
   if (proofs.target()) open()
   else morph(open)
 }
-/** Closes the reader; focus goes back to what opened it, or to `then`. */
-const closeInspect = (then?: () => void) => {
+/** Closes the reader; focus goes back to what opened it. */
+const closeInspect = () => {
   const o = opener
   const t = proofs.target()
   opener = null
   const free = () => !document.activeElement || document.activeElement === document.body // a key pressed during the transition keeps its focus
   // the opener may be gone (Next source turns into "Every source opened"): fall back to the row shown, then to its decision
   const back = () => (o?.isConnected ? o : t && (document.querySelector<HTMLElement>(`.evb[data-key="${CSS.escape(t.key)}"]`) ?? document.getElementById(`dec-${t.dec}`)))
-  morph(() => proofs.inspect(null), then ?? (() => { const b = back(); if (b && free()) (b.focus({ preventScroll: true }), b.scrollIntoView({ block: 'nearest' })) }))
+  morph(() => proofs.inspect(null), () => { const b = back(); if (b && free()) (b.focus({ preventScroll: true }), b.scrollIntoView({ block: 'nearest' })) })
 }
 const focusDec = (id: string) => { const el = document.getElementById(`dec-${id}`); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
 /** The reading column follows the proof shown beside it: a row out of view comes to the middle, a visible one stays put. */
@@ -89,16 +92,18 @@ function Seal({ kind, result, words }: { kind?: string; result: string; words: s
 
 /** The text of one source; `at` is the proof it counts for, once shown or failed. */
 function Code({ fx, ev, range, ctx = 2, at }: { fx: Fixture; ev: { side: string; path: string }; range: { start: number; end: number }; ctx?: number; at?: Target }) {
-  const { repos, refused } = useContext(Repos)
+  const { repos, refused, answer } = useContext(Repos)
   const { reload } = useStore()
   const [x, setX] = useState<Excerpt | null>(() => pick(fx.windows, ev.side, ev.path, range, ctx))
   const [err, setErr] = useState<string | null>(null)
+  const [retried, setRetried] = useState<unknown>(undefined) // the refusal Retry was pressed on
+  const listRefused = !repos && refused !== null && answer !== retried
   const ref = excerptRef(ev.side, fx.comparison)
   const key = repos?.join('|')
   useEffect(() => setErr(null), [key]) // another list may hold the commit the last one did not
   useEffect(() => {
     if (x || !fx.live || err) return
-    if (!repos && refused) return setErr(`the declared repositories could not be read (${refused})`)
+    if (listRefused) return setErr(`the declared repositories could not be read (${refused})`)
     if (!ref) return setErr('the report carries no comparison to name the commit')
     let off = false
     const late = setTimeout(() => setErr(`no answer after ${LOAD_TIMEOUT_MS / 1000} s`), LOAD_TIMEOUT_MS)
@@ -110,13 +115,12 @@ function Code({ fx, ev, range, ctx = 2, at }: { fx: Fixture; ev: { side: string;
       got ? setX(got) : setErr('the excerpt does not cover the cited lines')
     })
     return () => { off = true; clearTimeout(late) }
-  }, [x, err, ref, key, refused]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [x, err, ref, key, listRefused]) // eslint-disable-line react-hooks/exhaustive-deps
   const failed = x ? null : fx.live ? err : 'its text is not in the fixture'
   useEffect(() => { if (at) x ? proofs.mark(at) : failed && proofs.fail(at, failed) }, [!x, failed]) // eslint-disable-line react-hooks/exhaustive-deps
   const retry = (from: HTMLElement) => {
     from.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true }) // the button goes away with the failure
-    if (at) proofs.retry(at)
-    if (refused) reload() // the list of repositories is what failed: ask for it again
+    if (!repos && refused) (setRetried(answer), reload()) // the list of repositories is what failed: ask for it again
     setErr(null)
   }
   if (!x) {
@@ -217,7 +221,7 @@ function Evidence({ fx, e, id, next }: { fx: Fixture; e: EvView; id: string; nex
         <span className="role" title={ROLE_HINT[e.role]}>{e.role === 'contradicts' && <Rune id="cross" />}{e.roleWord}</span>
         <span className="claim">{e.claim}</span>
         <span className="where mono">{sourceTitle(e)}</span>
-        <span className="state">{here ? 'shown' : proofs.unread(fx.id, id, [e]) ? 'not readable' : seen ? <><Rune id="dagaz" />opened</> : <>open{next && <kbd title="Key o opens the next unopened source">o</kbd>}</>}</span>
+        <span className="state">{proofs.unread(fx.id, id, [e]) ? 'not readable' : here ? 'shown' : seen ? <><Rune id="dagaz" />opened</> : <>open{next && <kbd title="Key o opens the next unopened source">o</kbd>}</>}</span>
       </button>
     </li>
   )
@@ -243,7 +247,7 @@ function Verdicts({ fx, d, m, judge }: { fx: Fixture; d: DecView; m: Model; judg
       <h3 className="runhead">Verdict</h3>
       <p className={`gate${g.opened ? ' ok' : ''}`} role="status">{g.text}</p>
       {m.verdicts.map((v) => {
-        const wait = open < d.evidence.length && v.id !== 'ask'
+        const wait = open < d.evidence.length && v.id === 'accept'
         return (
           <div key={v.id} className="vcons">
             <button type="button" disabled title={v.reason} className={`btn${v.id === 'accept' ? ' primary' : ''}`}>{v.label}</button>
@@ -336,7 +340,7 @@ function Unexplained({ fx, u }: { fx: Fixture; u: UnxView }) {
   const side = sides('new').length ? 'new' : 'old'
   const ls = sides(side)
   return (
-    <div className="unx">
+    <div className="unx" tabIndex={-1}>
       <p className="claim">{u.path ? visible(u.path) : 'path not in the comparison'} · <span className="mono">{u.state === 'partial' ? 'uncited lines' : 'lines'} {u.lines.map((l) => `${l.side} ${l.line}`).join(', ') || '—'}</span></p>
       {u.path && ls.length > 0 && <Code fx={fx} ev={{ side, path: u.path }} range={{ start: Math.min(...ls), end: Math.max(...ls) }} />}
     </div>
@@ -469,7 +473,7 @@ function Leaf({ fx, m, cur, judge, row, refresh }: { fx: Fixture; m: Model; cur:
               {g.items.map((x) => <div key={x.id} className="unad stmt"><p className="t">{x.text}</p><span className="by">{x.from}</span></div>)}</div>)}</>
         )}
         {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} m={m} judge={judge} />)}
-        {fx.live && <GateSection gate={judge.gate} base={fx.report.base.resolved} rest={judge.rest} locator={fx.live.locator} head={m.head} listed={judge.listed} again={judge.again} />}
+        {fx.live && <GateSection gate={judge.gate} report={fx.report} rest={judge.rest} locator={fx.live.locator} head={m.head} listed={judge.listed} again={judge.again} />}
         {m.unaddressed.length > 0 && (
           <><h2 className="dh"><span className="runhead">Unaddressed observations</span><span className="dt">Seen by an analyzer, cited by no decision</span></h2>
             {m.unaddressed.map((u) => <div key={u.id} className="unad"><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} />{u.evidence.length > 0 && <ol className="evl">{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</ol>}</div>)}</>
@@ -582,7 +586,7 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
               <li>Each decision is one change the agent made. Read what changed (Before, After), why, and what could break.</li>
               <li>Sources are the proof. Open each one: its mark <span className="pip" aria-hidden="true" /> turns <span className="pip seen" aria-hidden="true" /> once you have looked.</li>
               <li>A red <span className="xw"><Rune id="cross" />contradicts</span> means a source disagrees with the decision. Look at it first.</li>
-              <li>{fx.live ? 'When every source is open, you can judge: accept or refuse. Asking a question is not available yet.' : 'When every source is open, you can judge: accept, refuse, or ask. Not on this sample data.'}</li>
+              <li>{fx.live ? 'You can refuse at any time, and accept once every source is open. Asking a question is not available yet.' : 'Accept waits for every source to be open; refuse and ask never do. Not on this sample data.'}</li>
               <li><b>Next source</b>, at the bottom, always shows the next step. Keys: <kbd>j</kbd> <kbd>k</kbd> move between decisions, <kbd>o</kbd> opens the next source, <kbd>esc</kbd> goes back.</li>
             </ol>
           </details>
@@ -653,7 +657,7 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
             <p className="hintl" style={{ marginTop: 10 }}>The report includes the result only. The test or law is unavailable.</p>
           </>
         )}
-        <div className="istep"><button className="btn quiet" onClick={() => closeInspect(() => focusDec(t.dec))}>Back to {index ? `decision ${index}` : 'the observation'}</button></div>
+        <div className="istep"><button className="btn quiet" onClick={() => closeInspect()}>Back to {index ? `decision ${index}` : 'the observation'}</button></div>
         <h3 className="sh plh"><span className="runhead">{index ? `Proofs of decision ${index}` : 'Proofs of this observation'}</span></h3>
         <ol className="plist">
           {ps.map((x, j) => <li key={x.key}><button title={x.ev && sourceTitle(x.ev)} aria-current={j === i ? 'true' : undefined} onClick={() => to(x.key, Math.sign(j - i))}><span className="cn">{j + 1}</span><span>{x.label}</span></button></li>)}
@@ -768,6 +772,7 @@ export function ReviewG3(): ReactNode {
   const insOpen = !!fx && t?.fx === fx.id
   // a report with sources keeps a column for them on a wide screen, so that opening one moves nothing (ST-235 R-1)
   const column = !!fx && [...(modelOf(fx).decisions ?? []).map((d) => d.evidence.length + d.guarantees.length), ...modelOf(fx).unaddressed.map((u) => u.evidence.length)].some(Boolean)
+  const covered = useMedia(DRAWER) && insOpen // the panel lies over the page: nothing under it is reached (ST-235 R-1)
   // restores the reading position once per pull request; a fresh callback each render would reset it on every state change
   const restore = useCallback((el: HTMLDivElement | null) => { if (el && fx) el.scrollTop = scrolls.get(fx.id) ?? 0 }, [fx?.id])
   useEffect(() => {
@@ -795,7 +800,7 @@ export function ReviewG3(): ReactNode {
   }, [fx])
   useEffect(() => { const tg = proofs.target(); if (tg && tg.fx !== fx?.id) (opener = null, proofs.inspect(null)) }, [fx])
   return (
-    <Repos value={{ repos: projects.data ? [...new Set(projects.data.projects.flatMap((p) => p.repos))] : null, refused: projects.refused }}>
+    <Repos value={{ repos: projects.data ? [...new Set(projects.data.projects.flatMap((p) => p.repos))] : null, refused: projects.refused, answer: projects.answer }}>
     <div data-g3 data-sel={picked} data-col={column}>
       <nav className="lp" aria-label="Review list">
         <div className="lh"><h2>{examples ? 'Examples' : 'Review'}</h2>{!examples && total && <span className="t-fine">{total}</span>}</div>
@@ -845,7 +850,7 @@ export function ReviewG3(): ReactNode {
           </p>
         </div>
       </nav>
-      <div className="fr" ref={restore} onScroll={(e) => fx && scrolls.set(fx.id, e.currentTarget.scrollTop)} key={fx?.id}>
+      <div className="fr" inert={covered} ref={restore} onScroll={(e) => fx && scrolls.set(fx.id, e.currentTarget.scrollTop)} key={fx?.id}>
         {loc && <LiveNote loc={loc} row={row} ls={ls} answered={answered} />}
         {fx ? <Folio fx={fx} listed={listed} row={row} github={github} /> : !picked && (
           <div className="folio leaf empty">

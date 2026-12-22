@@ -56,6 +56,7 @@ let S = fresh()
 let generation = 1
 const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'prs.merge', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.review']
 const decisions = () => [
+  ...(S.twin ? [{ id: 'config:twin', category: 'config', summary: dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'low', coverage: 'uncovered', digest: 'aaaaaaaaaaaaaaaa' }] : []),
   { id: 'config:.config/nextest.toml', category: 'config', summary: dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'high', coverage: 'uncovered', digest: '0123456789abcdef' },
   { id: 'module:apart', category: 'module', summary: 'a decision the report does not state', files: ['x.rs'], locations: [], risk: 'low', coverage: 'uncovered', digest: 'fedcba9876543210' },
 ].map((d) => ({ ...d, review: 'to_review', ...S.reviews[d.id] }))
@@ -74,7 +75,7 @@ const answer = (action, input) => {
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
     case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : { report, comparison }
-    case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
+    case 'diff.summary': return { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
       if (S.repos.length > 1 && input.repo !== '/r/openarbitre') return refuse('invalid_rev', 'not in this repository')
@@ -149,7 +150,8 @@ try {
   let p = await openPage(started.cdp, started.server.url, dir)
   const text = (sel) => p.evaluate((s) => document.querySelector(s)?.textContent ?? '', sel)
   const wait = async (fn, why, arg) => assert.ok(await p.waitFor(fn, 5000, arg), `${why} | page: ${(await p.evaluate(() => document.querySelector('.fr')?.innerText ?? document.body.innerText)).slice(0, 600)}`)
-  const settled = () => p.waitFor(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity), 3000)
+  const frames = () => p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))) // a view transition creates its animations a frame later
+  const settled = async () => (await frames(), p.waitFor(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity), 3000))
   const shot = async (name) => (await settled(), p.save(name + '.png', await p.screenshot()))
   const button = (label) => p.evaluate((l) => { const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent) === l); return b ? { off: b.disabled } : null }, label)
   const click = (label) => p.evaluate((l) => [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent) === l).click(), label)
@@ -552,11 +554,12 @@ try {
   // R-9: the words of a disabled main button, sampled on what is really behind them
   const offContrast = async () => {
     await settled() // a closing panel cross-fades
-    const at = await p.evaluate(() => { const b = document.querySelector('article [aria-label="Accept decision 1"]'); const c = getComputedStyle(b); const r = b.getBoundingClientRect(); const seen = { fill: c.backgroundColor + ' ' + c.backgroundImage, ink: c.color, border: c.borderTopColor, box: { x0: Math.ceil(r.left) + 3, x1: Math.floor(r.right) - 3, y0: Math.ceil(r.top) + 3, y1: Math.floor(r.bottom) - 3 } }; b.style.transition = 'none'; b.style.color = 'transparent'; return seen })
+    const at = await p.evaluate(() => { const b = document.querySelector('article [aria-label="Accept decision 1"]'); const c = getComputedStyle(b); const r = b.getBoundingClientRect(); const seen = { fill: c.backgroundColor + ' ' + c.backgroundImage, ink: c.color, border: c.borderTopColor, line: c.borderTopStyle, box: { x0: Math.ceil(r.left) + 3, x1: Math.floor(r.right) - 3, y0: Math.ceil(r.top) + 3, y1: Math.floor(r.bottom) - 3 } }; b.style.transition = 'none'; b.style.color = 'transparent'; return seen })
     const ground = darkest(decodePng(await p.screenshot()), at.box)
     await p.evaluate(() => (document.querySelector('article [aria-label="Accept decision 1"]').style.color = ''))
     await p.evaluate(() => (document.querySelector('article [aria-label="Accept decision 1"]').style.transition = ''))
     assert.equal(at.fill, 'rgba(0, 0, 0, 0) none', 'a disabled main button has no fill')
+    assert.equal(at.line, 'dashed', 'its outline is drawn')
     assert.doesNotMatch(at.border, /rgba\(0, 0, 0, 0\)/, 'it keeps an outline')
     const got = ratio(luminance(at.ink.match(/[\d.]+/g).slice(0, 3).map((v) => v * (at.ink.startsWith('color(') ? 255 : 1))), ground)
     assert.ok(got >= 4.5, `disabled Accept: ${got.toFixed(2)}:1`)
@@ -653,6 +656,158 @@ try {
   await slow.evaluate(() => [...document.querySelectorAll('.ins button')].find((b) => b.textContent === 'Retry').click())
   assert.ok(await slow.waitFor(() => !!document.querySelector('.ins .ln.hit') && !document.querySelector('article [aria-label="Accept decision 1"]').disabled, 5000), 'read on Retry')
   await slow.close()
+
+  // ST-235 review findings
+  const rv = (_name, run) => run()
+  const LOCK = "Accept is locked: this decision could not be matched to the report's sources. Compute the decision summary again."
+  const NONE = 'No source is attached to this decision: nothing backs it here.'
+  const unreadable = () => wait(() => !!document.querySelector('.ins .unreadable button'), 'the source failed')
+  const retry = () => p.evaluate(() => document.querySelector('.ins .unreadable button').click())
+  const press = (label) => p.evaluate((l) => [...document.querySelectorAll('article .verdict button')].find((b) => b.textContent === l).click(), label)
+  const type = (value) => p.evaluate((v) => { const i = document.querySelector('article .verdict input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, v); i.dispatchEvent(new Event('input', { bubbles: true })) }, value)
+  await p.setViewport(1440, 900)
+
+  await rv('1 unmatched decisions', async () => {
+    const others = () => p.evaluate(() => [...document.querySelectorAll('.other .verdict')].map((v) => { const [a, r] = v.querySelectorAll('.vcons button'); return [a.disabled, r.disabled, v.querySelector('.gate').textContent] }))
+    S = { ...fresh(), base: 'b'.repeat(40) }
+    await p.goto(SEL)
+    await wait(() => document.querySelectorAll('.other .verdict').length === 2, 'nothing is linked on another base')
+    assert.deepEqual(await others(), [[true, false, LOCK], [true, false, LOCK]], 'another base')
+    S = { ...fresh(), twin: true }
+    await p.goto(SEL)
+    await wait(() => document.querySelectorAll('.other .verdict').length === 3, 'an ambiguous text is linked to nothing')
+    assert.deepEqual(await others(), [[true, false, LOCK], [true, false, LOCK], [false, false, NONE]], 'the same text twice; the unrelated one as before')
+  })
+
+  await rv('2 the drawer keeps the focus off the page', async () => {
+    const reaches = async (shift) => {
+      await p.evaluate(() => document.querySelector('.ins').focus())
+      for (let i = 0; i < 14; i++) {
+        await p.press('Tab', { shift })
+        if (await p.evaluate(() => !!document.activeElement.closest('.fr'))) return true
+      }
+      return false
+    }
+    const onRow = (how) => wait(() => !document.querySelector('.ins') && document.activeElement?.classList.contains('evb'), `${how}: the focus is back on the source row`)
+    const view = async () => {
+      await openSource()
+      await wait(() => !!document.querySelector('.ins .ln.hit'), 'read')
+      await settled()
+    }
+    for (const w of [390, 901, 1100, 1279]) {
+      await p.setViewport(w, 800)
+      await open()
+      await view()
+      assert.deepEqual([await reaches(true), await reaches(false)], [false, false], `nothing behind the panel is reached at ${w}`)
+      await p.evaluate(() => document.querySelector('.ins').focus()) // the Tabs left the focus in the shell's scope controls
+      await p.press('Escape')
+      await onRow(`Escape at ${w}`)
+      await view()
+      await click('Close the Inspect panel (Escape)')
+      await onRow(`X at ${w}`)
+      await view()
+      await click('Back to decision 1')
+      await onRow(`Back to decision at ${w}`)
+    }
+    await p.setViewport(1280, 800)
+    await open()
+    await view()
+    assert.equal(await reaches(true), true, 'beside its column the page is reachable')
+    await p.setViewport(1279, 800)
+    await wait(() => document.querySelector('.fr').inert, 'narrowed under an open source')
+    await p.setViewport(1280, 800)
+    await wait(() => !document.querySelector('.fr').inert, 'widened again')
+    await p.emulateMedia({ 'prefers-reduced-motion': 'reduce' })
+    await p.setViewport(1100, 800)
+    await open()
+    await view()
+    await p.press('Escape')
+    await onRow('Escape with reduced motion')
+    await p.emulateMedia({ 'prefers-reduced-motion': 'no-preference' })
+  })
+  await p.setViewport(1440, 900)
+
+  await rv('3 the prepared reason follows the sources', async () => {
+    await open({ noText: true })
+    await click('Refuse decision 1')
+    assert.equal(await field(), '')
+    await openSource()
+    await unreadable()
+    await wait((d) => document.querySelector('article .verdict input').value === d, 'a failure under an open, untouched form prefills it', DRAFT)
+    S.noText = false
+    await retry()
+    await wait(() => document.querySelector('article .verdict input').value === '', 'and takes it back once the source is read')
+    await open({ noText: true })
+    await openSource()
+    await unreadable()
+    await click('Refuse decision 1')
+    await type(`${DRAFT}, seen elsewhere`)
+    S.noText = false
+    await retry()
+    await wait(() => !!document.querySelector('.ins .ln.hit'), 'read')
+    assert.equal(await field(), `${DRAFT}, seen elsewhere`, 'a typed text is never touched')
+    await press('Record refusal')
+    await wait(() => /You refused this decision/.test(document.querySelector('article .verdict')?.textContent), 'recorded')
+    assert.deepEqual(S.sent.map((x) => x.reason), [`${DRAFT}, seen elsewhere`])
+  })
+
+  await rv('4 Retry under Unexplained changes keeps the focus', async () => {
+    await open({ noText: true })
+    await wait(() => !!document.querySelector('.unx .unreadable button'), 'an unexplained block failed')
+    S.noText = false
+    await p.evaluate(() => { const b = document.querySelector('.unx .unreadable button'); b.focus(); b.click() })
+    assert.equal(await p.evaluate(() => document.activeElement.className), 'unx')
+  })
+
+  await rv('5 Retry on a refused list says it is reading', async () => {
+    const panel = () => p.evaluate(() => { const i = document.querySelector('.ins'); return [/Reading lines/.test(i.textContent), /declared repositories could not be read/.test(i.textContent)] })
+    for (const comes of [false, true]) {
+      S = { ...fresh(), noProjects: true }
+      await p.goto(SEL)
+      await wait(() => !!document.querySelector('article .evb'), 'report read')
+      await openSource()
+      await unreadable()
+      const held = (S.held = [])
+      S.noProjects = !comes
+      await retry()
+      for (let i = 0; i < 100 && !held.length; i++) await new Promise((r) => setTimeout(r, 50))
+      await new Promise((r) => setTimeout(r, 300))
+      assert.deepEqual(await panel(), [true, false], 'reading until the list answers')
+      S.held = null
+      held.forEach((go) => go())
+      if (comes) await wait(() => !!document.querySelector('.ins .ln.hit'), 'read with the list that came')
+      else await wait(() => /declared repositories could not be read \(store_busy: no list\)/.test(document.querySelector('.ins').textContent), 'the same refusal again is said again')
+    }
+    const late = await openPage(started.cdp, started.server.url, dir)
+    await late.addInitScript('const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 20000 ? 1500 : ms, ...a)')
+    S = { ...fresh(), noProjects: true }
+    await late.goto(SEL)
+    assert.ok(await late.waitFor(() => !!document.querySelector('article .evb'), 8000), 'report read')
+    await late.evaluate(() => document.querySelector('article .evb').click())
+    assert.ok(await late.waitFor(() => !!document.querySelector('.ins .unreadable button'), 5000), 'refused')
+    const held = (S.held = [])
+    await late.evaluate(() => document.querySelector('.ins .unreadable button').click())
+    assert.ok(await late.waitFor(() => /no answer after 20 s/.test(document.querySelector('.ins').textContent), 5000), 'a list that does not answer is given up')
+    S.held = null
+    held.forEach((go) => go())
+    await late.close()
+  })
+
+  await rv('6 the row of a failed source', async () => {
+    await open({ noText: true })
+    await openSource()
+    await unreadable()
+    assert.equal(await text('article .evb .state'), 'not readable')
+  })
+
+  await rv('7 only Accept waits for the sources', async () => {
+    await open()
+    assert.equal(await text('.legend li:nth-child(4)'), 'You can refuse at any time, and accept once every source is open. Asking a question is not available yet.')
+    await p.goto('#/review?m=examples&sel=f476')
+    await wait(() => !!document.querySelector('article .verdict .vcons'), 'example')
+    assert.equal(await text('.legend li:nth-child(4)'), 'Accept waits for every source to be open; refuse and ask never do. Not on this sample data.')
+    assert.deepEqual(await p.evaluate(() => [...document.querySelector('article .verdict').querySelectorAll('.vcons')].map((v) => /Waits for the evidence/.test(v.textContent))), [true, false, false])
+  })
 
   await open({ head: 'c'.repeat(40) })
   await wait(() => /head moved/i.test(document.querySelector('article .verdict .gate')?.textContent), 'another head on the list turns the verdicts off')

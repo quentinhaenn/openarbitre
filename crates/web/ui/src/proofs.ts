@@ -19,7 +19,6 @@ export function createProofs() {
     mark(t: Target) { if (!shown.has(id(t))) (shown.add(id(t)), failed.delete(id(t)), bump()) },
     fail(t: Target, cause: string) { if (!shown.has(id(t)) && failed.get(id(t)) !== cause) (failed.set(id(t), cause), bump()) },
     cause: (t: Target) => failed.get(id(t)) ?? null,
-    retry(t: Target) { if (failed.delete(id(t))) bump() },
     target: () => cur,
     subscribe(f: () => void) { subs.add(f); return () => void subs.delete(f) },
     snapshot: () => ver,

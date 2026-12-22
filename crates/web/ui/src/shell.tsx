@@ -1,5 +1,5 @@
 // The shell parts (ST-203 R-45..R-52, R-60..R-62): Places (rail or bar), More menu, Work tabs, status line, live region.
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { useCallback, createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { inboxNew, reviewBadge } from './counters.ts'
 import { NEEDS, toFrictions } from './inbox.ts'
 import { Rune } from './marks.tsx'
@@ -175,12 +175,14 @@ export function LiveRegion({ text }: { text: string }): ReactNode {
 }
 
 const NARROW = '(max-width: 767px)'
-const watch = (f: () => void) => {
-  const m = matchMedia(NARROW)
-  m.addEventListener('change', f)
-  return () => m.removeEventListener('change', f)
+/** Whether the window matches `query`, followed across resizes. */
+export function useMedia(query: string): boolean {
+  const watch = useCallback((f: () => void) => {
+    const m = matchMedia(query)
+    m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [query])
+  return useSyncExternalStore(watch, () => matchMedia(query).matches)
 }
 /** True below the 768 px breakpoint: the Inspect panel is then not rendered at all. */
-export function useNarrow(): boolean {
-  return useSyncExternalStore(watch, () => matchMedia(NARROW).matches)
-}
+export const useNarrow = (): boolean => useMedia(NARROW)

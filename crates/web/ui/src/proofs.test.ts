@@ -71,16 +71,3 @@ test('a read that failed never counts as opened; it keeps its cause until the te
   p.fail(at, 'later failure')
   assert.equal(p.count('f', 'd1', evs), 1, 'what was shown once stays opened')
 })
-
-test('a retry forgets the failure, and is a new state for the page (ST-235 R-5)', () => {
-  const p = createProofs()
-  const at = { fx: 'f', dec: 'd1', key: 'a' }
-  p.fail(at, 'x')
-  const v = p.snapshot()
-  p.retry(at)
-  assert.equal(p.cause(at), null)
-  assert.equal(p.unread('f', 'd1', evs), 0)
-  assert.equal(p.count('f', 'd1', evs), 0)
-  assert.notEqual(p.snapshot(), v)
-})
-

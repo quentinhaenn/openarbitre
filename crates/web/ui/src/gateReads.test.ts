@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Obj } from './api.ts'
-import { acceptWaits, checksRow, gateOf, linkDecisions, mergeHereOff, mergeRow, recordedWords, rulesOf, rulesRow, unjudgedWords, unsettledLine, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
+import { acceptWaits, checksRow, gateOf, linkDecisions, mergeHereOff, mergeRow, recordedWords, rulesOf, rulesRow, unjudgedWords, unlinkedLock, unsettledLine, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
 import { mergeBlockedLines } from './review.ts'
 import { report } from './reviewFixtures.test-util.ts'
 
@@ -199,4 +199,16 @@ test('merge from the page: what the merge does not wait for is said before it', 
   assert.equal(unsettledLine(read({ rules: [rule('layers', 'violated')], decisions: [D({ review: 'accepted' })] })), 'Rule violated: layers. The merge is refused, then asks for a written reason.')
   assert.equal(unsettledLine(read({ rules: [rule('a', 'violated'), rule('b', 'violated')] })), 'Rules violated: a, b. The merge is refused, then asks for a written reason. 1 decision has no verdict. The merge does not wait for it.')
   for (const g of [{ kind: 'down' }, { kind: 'loading' }, { kind: 'refused', id: 'x', text: 'x: y' }, read({ decisions: undefined })] as GateRead[]) assert.equal(unsettledLine(g), 'The decisions are not read here. The server reads the summary itself when you merge.', g.kind)
+})
+
+test('a decision the report states but that could not be matched to it locks Accept (ST-235 R-3)', () => {
+  const lock = "Accept is locked: this decision could not be matched to the report's sources. Compute the decision summary again."
+  const item = (g: GateRead) => (g as Extract<GateRead, { kind: 'read' }>).review.items[0]
+  const why = (o: Obj = {}) => {
+    const g = read(o)
+    return unlinkedLock(g, rep, item(g))
+  }
+  assert.equal(why(), lock, 'the same words as a decision of the report, left unmatched')
+  assert.equal(why({ base: OTHER, decisions: [D({ summary: 'else' })] }), lock, 'another base')
+  assert.equal(why({ decisions: [D({ summary: 'else' })] }), null)
 })

@@ -17,7 +17,7 @@ Light cycle, size M, zone Gen (interface only, no action output changes). From t
 - **R-5 an unreadable source says so**: "source unreadable", the cause, and Retry. A read without an answer after 20 s is given up, with that cause; the page says at once that it is reading.
 - **R-6 the refusal is prepared, never sent.** When a source could not be read, the reason field opens filled with `source unreadable: <path>, lines <a>-<b>`. The pilot edits it or not; nothing is recorded before "Record refusal" is pressed (pilot).
 - **R-7 no automatic verdict** (pilot). A failed read sends nothing and changes no verdict.
-- **R-8 a recorded refusal blocks whatever the importance of its decision** (pilot; B.3, `outstanding_rejections`). The engine does it; the page never softens it.
+- **R-8 a recorded refusal blocks whatever the importance of its decision** (pilot; `read_summary` in `crates/cli/src/serve/gate.rs`, the `rejected` arm, line 385). The engine does it; the page never softens it.
 - **R-9 a disabled button does not look like the main one**: outlined, readable text, no fill.
 - **R-10 what the report does not give is one quiet line**, "The report gives no earlier text and no reason.", and what it gives takes the room.
 - **R-11 a source is titled by its file and lines**: `src/main.rs, lines 4 to 9`, with "before the change" when it is the old side.
