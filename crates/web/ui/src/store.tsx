@@ -1,6 +1,6 @@
 // Page state: everything shown comes from `anvil serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { changes, hasSecret, list, num, pilot, pilotOnlyOf, post, read, setOnPresenceLost, setPilotOnly, str, Unreachable, type Obj, type Result } from './api.ts'
+import { changes, hasSecret, list, num, pilot, pilotOnlyOf, post, read, setOnPresenceLost, setPilotOnly, str, Unreachable, UNKNOWN_OUTCOME, unknownOutcome, type Obj, type Result } from './api.ts'
 import { byDeferral, goPlan, liveCheck, LIVE_SAID, noVersionSentence, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { lastOk, reviewCounts, type ReviewCounts } from './counters.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
@@ -307,8 +307,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         await refresh().catch(() => setConn('down'))
         return r
       } catch (e) {
-        if (!(e instanceof Unreachable)) throw e
-        return { ok: false, id: 'unreachable', message: '' }
+        return unknownOutcome(e)
       } finally {
         busy.current = false
       }
@@ -331,12 +330,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (busy.current) return null
     busy.current = true
     try {
-      if (!(await ensureWindow(why))) return null
-      return await pilot(action, { input })
-    } catch (e) {
-      if (!(e instanceof Unreachable)) throw e
-      setSay({ ok: false, text: 'The server cannot be reached. Nothing was sent.' })
-      return null
+      try {
+        if (!(await ensureWindow(why))) return null // null: no call left
+      } catch (e) {
+        if (!(e instanceof Unreachable)) throw e
+        setSay({ ok: false, text: 'The server cannot be reached. Nothing was sent.' })
+        return null
+      }
+      try {
+        return await pilot(action, { input })
+      } catch (e) {
+        const r = unknownOutcome(e)
+        setSay({ ok: false, text: UNKNOWN_OUTCOME })
+        return r
+      }
     } finally {
       busy.current = false
     }
@@ -367,6 +374,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 }
 
+const inFlight = new Map<string, Promise<Result>>()
+/** One request for identical reads in flight; `gen` in the key, so none reuses one from before a write. */
+function sharedRead(action: string, input: string, gen: number, conn: Conn): Promise<Result> {
+  const k = JSON.stringify([action, input, gen, conn])
+  let p = inFlight.get(k)
+  if (!p) inFlight.set(k, (p = read(action, JSON.parse(input) as Obj).finally(() => inFlight.delete(k))))
+  return p
+}
+
 /** Re-reads `action` whenever the store changes; keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
 export function useRead(action: string, input: Obj = {}, enabled = true) {
   const { gen, conn } = useStore()
@@ -375,7 +391,7 @@ export function useRead(action: string, input: Obj = {}, enabled = true) {
   useEffect(() => {
     if (!enabled) return
     let alive = true
-    read(action, JSON.parse(key) as Obj)
+    sharedRead(action, key, gen, conn)
       .then((x) => alive && setR(x))
       .catch(() => undefined)
     return () => {

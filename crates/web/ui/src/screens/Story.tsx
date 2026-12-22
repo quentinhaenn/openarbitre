@@ -337,7 +337,6 @@ function PlanReview({ s }: { s: Story }) {
 
 /** The page of one story (route `roadmap` with `g`). */
 export function StoryPage({ id }: { id: string }) {
-  const pr = useProjects()
   const { can, catalogue } = useStore()
   const stories = useStories()
   const one = stories?.find((s) => s.story.toLowerCase() === id.toLowerCase())

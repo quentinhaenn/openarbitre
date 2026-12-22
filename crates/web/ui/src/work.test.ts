@@ -1,7 +1,9 @@
 // Work rows: bands, honesty of counts and signals (ST-211). Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildRows, countsLine, needsRows, remainingOf, since } from './work.ts'
+import type { Session } from './model.ts'
+import type { View } from './view.ts'
+import { askHref, asksDecision, buildRows, countsLine, hhmm, needsRows, remainingOf, sessionFacts, sessionWait, since } from './work.ts'
 import { workFixture } from './workFixture.ts'
 
 const NOW = Date.parse('2026-12-21T12:00:00Z')
@@ -75,4 +77,160 @@ test('a finished helper beside a working agent, or one with no work item, is not
 
 test('on a first visit nothing is new', () => {
   assert.equal(buildRows(fx.sessions, fx.stories, NOW, Infinity).some((r) => r.progress?.fresh), false)
+})
+
+// The served view (ST-211): a served blocking replaces the wait derived from the story.
+const view = (chantier: string, condition: string, owner: string, o: Partial<View> = {}): View => ({ chantier, project: 'atlas', blocking: { condition, owner, detail: [] }, ...o })
+const served = (views: View[], stories = fx.stories, sessions: Session[] = []) => buildRows(sessions, stories, NOW, 0, views)
+
+test('a served blocking replaces the story wait and is kept on the row', () => {
+  const v = view('fx-2', 'waiting_external', 'event')
+  const r = served([v], [{ ...fx.stories[1], waiting: 'plan', current: 'plan', tasks: [], steps: [{ name: 'plan', state: 'waiting', reason: '' }] }]).find((x) => x.key === 'fx-2')!
+  assert.equal(r.band, 'waits')
+  assert.deepEqual(r.view, v)
+  assert.doesNotMatch(r.wait.cause, /plan waits for your review/)
+})
+
+test('a served wait combines with the session waits: the worst band wins', () => {
+  const r = served([view('fx-2', 'waiting_external', 'event')], fx.stories, [fx.sessions[2]]).find((x) => x.key === 'fx-2')!
+  assert.equal(r.band, 'you')
+  assert.equal(r.wait.cause, 'Asking a permission.')
+  const s = served([view('fx-1', 'rejection_outstanding', 'pilot')], fx.stories, [fx.sessions[1]]).find((x) => x.key === 'fx-1')!
+  assert.equal(s.band, 'you')
+  assert.match(s.wait.cause, /Rejected decision outstanding/)
+  assert.match(s.wait.by, /\bYou\b/)
+})
+
+test('an unreadable story record stays trouble whatever is served', () => {
+  const r = served([view('fx-1', 'waiting_external', 'event')], [{ ...fx.stories[0], unreadable: true }]).find((x) => x.key === 'fx-1')!
+  assert.equal(r.band, 'trouble')
+})
+
+test('a raised condition is never hidden, even with no story, task or session; ended and nothing raised add no row', () => {
+  const rows = served([view('zz', 'launch_pending', 'system'), view('old', 'ended', ''), { chantier: 'quiet', project: 'atlas' }], [])
+  assert.deepEqual(rows.map((r) => [r.key, r.band]), [['zz', 'waits']])
+  assert.match(rows[0].wait.cause, /Starting the next agent/)
+})
+
+test('the same name in two projects gives two rows', () => {
+  const rows = served([view('at-10', 'waiting_pilot', 'pilot'), view('at-10', 'limit_until', 'provider', { project: 'lib' })], [])
+  assert.deepEqual(rows.map((r) => [r.key, r.band, r.view!.project]), [['at-10@atlas', 'you', 'atlas'], ['at-10@lib', 'waits', 'lib']])
+  assert.deepEqual(rows.map((r) => r.title), ['at-10 · atlas', 'at-10 · lib'])
+})
+
+test('normal, provider and system waits stay out of Needs you', () => {
+  const rows = served([view('a', 'waiting_external', 'event'), view('b', 'limit_until', 'provider'), view('c', 'launch_pending', 'system'), view('d', 'session_lost', 'pilot')], [])
+  assert.equal(rows.length, 4)
+  assert.deepEqual(needsRows(rows).map((r) => r.key), ['d'])
+})
+
+test('the fixture carries a normal wait, a lost session and a pilot-owned condition', () => {
+  const got = buildRows(fx.sessions, fx.stories, NOW, 0, fx.views)
+  assert.deepEqual(['fx-2', 'fx-3', 'fx-4'].map((k) => got.find((r) => r.key === k)!.view?.blocking?.condition), ['waiting_pilot', 'session_lost', 'waiting_external'])
+})
+
+// The served session facts (docs/contract/ST-216.md, PR 2).
+const base: Session = { ...fx.sessions[1], lifecycle: 'running', observation: 'active', attempt: 3 }
+const AT = NOW - 30 * 60_000
+
+test('a lost session is trouble and says since when and why in words', () => {
+  const w = (lostWhy: string) => sessionWait({ ...base, lifecycle: 'lost', observation: undefined, lostSince: AT, lostWhy, silentSecs: 5 })
+  assert.equal(w('timed_out').band, 'trouble')
+  assert.match(w('timed_out').cause, new RegExp(`lost since ${hhmm(AT)}`, 'i'))
+  const causes = ['launcher_died', 'no_reference', 'timed_out', 'declared'].map((x) => w(x).cause)
+  assert.equal(new Set(causes).size, 4)
+  for (const c of causes) assert.doesNotMatch(c, /_/)
+})
+
+test('only a session of an older attempt is replaced: it never makes its row urgent', () => {
+  const old: Session = { ...base, id: 'old', lifecycle: 'lost', lostSince: AT, lostWhy: 'timed_out', attempt: 2, chantier: 'ZZ', shown: 'waiting_permission' }
+  assert.equal(sessionWait(old, { attempt: 3 }).band, 'done')
+  assert.match(sessionWait(old, { attempt: 3 }).cause, /newer attempt/i)
+  const at3: View = { chantier: 'zz', project: '', attempt: 3 }
+  assert.equal(buildRows([{ ...base, chantier: 'ZZ' }, old], [], NOW, 0, [at3])[0].band, 'working')
+  // The current attempt, a session with no attempt and an unknown current attempt still ask.
+  for (const [attempt, current] of [[3, 3], [undefined, 3], [2, undefined]]) assert.equal(sessionWait({ ...base, attempt, state: 'waiting_permission', shown: 'waiting_permission' }, { attempt: current }).band, 'you', `${attempt}/${current}`)
+})
+
+test('a time of another day carries its date in the session sentences too', () => {
+  const day = new Date(2026, 0, 12, 9, 30).getTime()
+  const now = new Date(2026, 0, 15, 12, 0).getTime()
+  assert.match(sessionWait({ ...base, lifecycle: 'lost', lostSince: day }, { now }).cause, /since 12 Jan \d\d:\d\d/)
+  assert.match(sessionFacts({ ...base, observation: 'unavailable', observationSince: day }, { now }).join(), /since 12 Jan \d\d:\d\d/)
+})
+
+test('a running session that cannot be observed is trouble, never dead or stopped, whatever its age', () => {
+  for (const silentSecs of [5, 90_000]) {
+    const w = sessionWait({ ...base, observation: 'unavailable', observationSince: AT, silentSecs })
+    assert.equal(w.band, 'trouble')
+    assert.match(w.cause, new RegExp(`cannot be observed since ${hhmm(AT)}`, 'i'))
+    assert.doesNotMatch(`${w.cause} ${w.by} ${w.resume}`, /\b(dead|stopped)\b/i)
+  }
+  // The engine sees it: a long silence is an age, not a state.
+  assert.equal(sessionWait({ ...base, shown: 'silent', silentSecs: 90_000 }).band, 'working')
+  assert.equal(sessionWait({ ...base, lifecycle: undefined, observation: undefined, shown: 'silent', silentSecs: 90_000 }).band, 'trouble')
+})
+
+test('the signal uses the served observation time, else the time of the read', () => {
+  const signal = (observedAt?: number) => buildRows([{ ...base, observedAt }], [], NOW, 0)[0].sessions[0].signal
+  assert.equal(signal(AT), `Observed ${hhmm(AT)} · last activity 40 s ago`)
+  assert.equal(signal(undefined), `Observed ${hhmm(NOW)} · last activity 40 s ago`)
+})
+
+test('session facts: lifecycle, attempt, superseded, observation; nothing for an older server', () => {
+  assert.deepEqual(sessionFacts(base), ['Running', 'a3', 'Observed: working'])
+  const off = sessionFacts({ ...base, observation: 'unavailable', observationSince: AT }, { attempt: 4 })
+  assert.ok(off.includes(`Cannot observe since ${hhmm(AT)}`), off.join())
+  assert.ok(off.includes('superseded by a4'), off.join())
+  assert.equal(sessionFacts(base, { attempt: 3 }).some((f) => /superseded/.test(f)), false)
+  assert.deepEqual(sessionFacts(fx.sessions[1]), [])
+})
+
+test('the row of a decision to take opens the work item, any other one opens Work', () => {
+  const [ask, wait] = served([view('at-1', 'waiting_pilot', 'pilot'), view('at-2', 'session_lost', 'pilot')], [])
+  assert.deepEqual([askHref(ask), askHref(wait)], ['#/roadmap?g=at-1', '#/agents'])
+  const plan = served([], [{ ...fx.stories[1], waiting: 'plan', current: 'plan', tasks: [], steps: [{ name: 'plan', state: 'waiting', reason: '' }] }])[0]
+  assert.equal(askHref(plan), '#/roadmap?g=FX-2')
+})
+
+test('two projects, one name: a permission request stays with its project and is never judged by the other attempt', () => {
+  const views = [view('at-10', 'working', 'session s-1', { attempt: 5 }), view('at-10', 'working', 'session s-2', { project: 'lib', attempt: 2 })]
+  const ask: Session = { ...base, id: 'ask', chantier: 'AT-10', attempt: 2, state: 'waiting_permission', shown: 'waiting_permission' }
+  const at = (project: string | undefined, vs = views) => needsRows(served(vs, [], [{ ...ask, project }])).map((r) => [r.key, r.sessions.map((v) => v.s.id)])
+  assert.deepEqual(at('lib'), [['at-10@lib', ['ask']]])
+  assert.deepEqual(at(''), [['at-10', ['ask']]], 'no project known: its own row')
+  assert.deepEqual(at('web', [views[0]]), [['at-10@web', ['ask']]], 'the only view is another project\'s')
+  // One view and no project to compare: they are the same work item.
+  assert.deepEqual(served([views[0]], [], [{ ...ask, attempt: 5, project: '' }]).map((r) => r.key), ['at-10'])
+})
+
+test('two projects, one name: each story keeps its own row, named by project', () => {
+  const stories = ['atlas', 'lib'].map((project) => ({ ...fx.stories[0], story: 'AT-10', title: `AT-10 — in ${project}`, project }))
+  const rows = served([view('at-10', 'waiting_pilot', 'pilot'), view('at-10', 'limit_until', 'provider', { project: 'lib' })], stories)
+  assert.deepEqual(rows.map((r) => [r.key, r.title]), [['at-10@atlas', 'AT-10 · in atlas · atlas'], ['at-10@lib', 'AT-10 · in lib · lib']])
+})
+
+test('once the engine describes the item, an ended session adds no cause of its own', () => {
+  const ended = (endedAs: string, shown: string): Session => ({ ...base, lifecycle: 'ended', observation: undefined, endedAs, shown, state: shown, chantier: 'FX-2' })
+  const got = (s: Session, v: View) => { const r = served([v], [fx.stories[1]], [s])[0]; return [r.band, r.wait.cause] }
+  assert.deepEqual(got(ended('stopped', 'finished'), view('fx-2', 'waiting_external', 'event', { attempt: 3 })), ['waits', 'Waiting for an external event'])
+  assert.deepEqual(got(ended('stopped', 'finished'), view('fx-2', 'waiting_pilot', 'pilot', { attempt: 3 })), ['you', 'Waiting for your decision'])
+  assert.deepEqual(got(ended('not_found', 'not_found'), view('fx-2', 'limit_until', 'provider', { attempt: 3 })), ['waits', 'Paused by the provider'])
+  assert.equal(got(ended('stopped', 'finished'), { chantier: 'fx-2', project: 'atlas', attempt: 3 })[0], 'waits')
+  // Not described by the engine: the old rule stands.
+  assert.equal(buildRows([ended('stopped', 'finished')], [fx.stories[1]], NOW, 0)[0].wait.cause, 'Ended without a verified result.')
+  // A live request is never covered by it.
+  assert.equal(got({ ...base, chantier: 'FX-2', shown: 'waiting_permission', state: 'waiting_permission' }, view('fx-2', 'waiting_external', 'event', { attempt: 3 }))[0], 'you')
+})
+
+test('a row asks for the decision when it is raised first, behind another condition, or declared by the story', () => {
+  const lead = (condition: string, detail: string[] = []) => served([{ ...view('at-1', condition, 'pilot'), blocking: { condition, owner: 'pilot', detail } }], [])[0]
+  assert.deepEqual([lead('waiting_pilot'), lead('merged_outside', ['waiting_pilot']), lead('session_lost')].map(asksDecision), [true, true, false])
+  assert.equal(askHref(lead('merged_outside', ['waiting_pilot'])), '#/roadmap?g=at-1')
+  const plan = { ...fx.stories[1], waiting: 'plan', current: 'plan', tasks: [], steps: [{ name: 'plan', state: 'waiting', reason: '' }] }
+  assert.equal(asksDecision(served([], [plan])[0]), true)
+  assert.equal(sessionWait({ ...base, lifecycle: 'lost', shown: 'finished' }, { served: true }).band, 'trouble')
+  assert.equal(asksDecision(served([view('fx-2', 'session_lost', 'pilot')], [plan])[0]), false)
+  // Blocking view not read, a permission request first: the plan review must keep its own line.
+  assert.equal(asksDecision(served([], [plan], [fx.sessions[2]])[0]), false)
 })
