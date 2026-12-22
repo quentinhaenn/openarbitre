@@ -47,6 +47,7 @@ Ponytail: nothing to cut at the second pass.
 ## Accepted
 
 - The browser may resend a request by itself (RG-21), accepted for now by the pilot.
+- Chrome opens six connections. When six reads of the page get no answer, the next action leaves only once one of them ends, and is unknown at its own limit. A cap of 3 or 4 reads at once was built and dropped: with 3, three slow lists keep the page from reading anything else (a step of `review-live.mjs` failed every time), and with 4, one open terminal takes the last connection. A service that answers no read would not answer the action either.
 - `VerbBar` still recognises one case by its sentence; that file is being changed by another stream.
 
 ## Not checked
