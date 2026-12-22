@@ -67,6 +67,7 @@ test('the project comes from the holder, else the request, else none', () => {
 
 test('an agent request is an active merge request citing this PR, nothing else', () => {
   assert.equal(agentRequest(pr, [request({})])?.id, 'cf9c1111')
+  assert.equal(agentRequest({ ...pr, locator: 'Acme/App#7' }, [request({})])?.id, 'cf9c1111', 'GitHub ignores the case')
   assert.equal(agentRequest(pr, [request({ scope: 'production' })]), null)
   assert.equal(agentRequest(pr, [request({ objects: [{ kind: 'code_review', locator: 'acme/app#8' }] })]), null)
   assert.equal(agentRequest(pr, [request({ objects: [{ kind: 'ci_run', locator: 'acme/app#7' }] })]), null)

@@ -1581,10 +1581,14 @@ fn pull(state: &str, head: &str, base: &str) -> String {
 
 /// What GitHub says of pull request 36: whether its checks pass, and what its rules answer.
 fn rules(mergeable: &str, checks: &str, state: &str) -> String {
+    rules_of("OPEN", "main", mergeable, checks, state)
+}
+
+fn rules_of(pr: &str, base: &str, mergeable: &str, checks: &str, state: &str) -> String {
     json!({"data": {"repository": {"pullRequest": {
-        "number": 36, "title": "t", "state": "OPEN", "isDraft": false, "isCrossRepository": false,
+        "number": 36, "title": "t", "state": pr, "isDraft": false, "isCrossRepository": false,
         "additions": 1, "deletions": 1, "updatedAt": "x", "headRefName": "h", "headRefOid": HEAD,
-        "baseRefName": "main", "mergeable": mergeable, "mergeStateStatus": state,
+        "baseRefName": base, "mergeable": mergeable, "mergeStateStatus": state,
         "reviewDecision": null, "author": null, "repository": {"nameWithOwner": "acme/app"},
         "mergeCommit": null,
         "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": checks}}}]}
@@ -1776,6 +1780,33 @@ fn a_pull_request_its_branch_s_rules_hold_back_is_not_merged() {
     assert_eq!(m.merges(), "");
 }
 
+/// Merged or closed between two reads: said as such, not as "not computed yet".
+#[test]
+fn a_pull_request_that_is_no_longer_open_is_not_merged_again() {
+    for (state, word) in [("MERGED", "already merged"), ("CLOSED", "closed")] {
+        let m = Merge::new(&format!("merge-over-{word}").replace(' ', "-"));
+        m.grant();
+        let over = rules_of(state, "main", "UNKNOWN", "SUCCESS", "UNKNOWN");
+        m.file("rules.json", &over);
+        let (code, d) = m.run();
+        assert_eq!((code, failure(&d).2.as_str()), (1, "pr_not_open"));
+        assert!(d.to_string().contains(word), "{d}");
+        assert_eq!(m.merges(), "", "{state}");
+    }
+}
+
+/// Moved between the two reads of one run: the next run says where it went.
+#[test]
+fn a_pull_request_that_moves_during_the_checks_is_not_merged() {
+    let m = Merge::new("merge-moving");
+    m.grant();
+    let moved = rules_of("OPEN", "release", "MERGEABLE", "SUCCESS", "CLEAN");
+    m.file("rules.json", &moved);
+    let (code, d) = m.run();
+    assert_eq!((code, failure(&d).2.as_str()), (1, "patch_unreadable"));
+    assert_eq!(m.merges(), "");
+}
+
 /// A check the branch does not require is the pilot's call.
 #[test]
 fn a_failing_check_the_branch_does_not_require_holds_nothing_back() {
@@ -1821,6 +1852,20 @@ fn a_merge_into_another_branch_than_the_go_s_alerts_the_pilot() {
     until("the alert", || {
         let all = m.c.signals().join("|");
         all.contains("Merge PR 36 of app: merged into release, the go was for main")
+    });
+}
+
+#[test]
+fn a_merge_whose_branch_cannot_be_read_back_alerts_the_pilot() {
+    let m = Merge::new("merge-unread-back");
+    m.grant();
+    assert_eq!(m.run().0, 0);
+    assert_eq!(m.c.settled(&m.id)["result"], "success");
+    until("the alert", || {
+        let all = m.c.signals().join("|");
+        all.contains(
+            "Merge PR 36 of app: merged, but its branch could not be checked; the go was for main",
+        )
     });
 }
 

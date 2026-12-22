@@ -439,6 +439,8 @@ fn what_holds_back_an_authorized_merge_is_the_blocker_without_its_checks() {
     assert_eq!(held_back(&p).unwrap().id(), "pr_conflict");
     p.draft = true;
     assert_eq!(held_back(&p).unwrap().id(), "pr_draft");
+    p.state = PrState::Closed;
+    assert_eq!(held_back(&p).unwrap().id(), "pr_not_open");
     // the merge from Review still refuses the unstable state
     let mut p = pr();
     p.merge_state = "unstable".into();

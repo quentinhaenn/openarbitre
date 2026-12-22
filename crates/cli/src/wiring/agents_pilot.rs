@@ -331,14 +331,16 @@ impl<R: Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         let l = pilot_load(&ctx.store, id).await?;
         let merging = l.ext.scope == "merge";
-        let fingerprint = seen.fingerprint;
-        let branch = if merging { seen.branch } else { "" };
-        let head = if merging { seen.head } else { "" };
         let shown = Shown {
+            branch: if merging { seen.branch } else { "" },
+            head: if merging { seen.head } else { "" },
+            ..seen
+        };
+        let Shown {
             fingerprint,
             branch,
             head,
-        };
+        } = shown;
         if grant_checks(&l.facts(), &shown).map_err(refused)? == Go::Unchanged {
             let CopyCheck::Read(gone) = self.origin_check(ctx, &l.ext).await else {
                 return Ok(changed_obj(id, false));

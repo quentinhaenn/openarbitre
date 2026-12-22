@@ -155,6 +155,15 @@ pub enum Auth<'a> {
     Token(&'a str),
 }
 
+/// What tells `gh` another account or another host than the one Anvil chose.
+pub const ACCOUNT_VARS: [&str; 5] = [
+    "GH_TOKEN",
+    "GITHUB_TOKEN",
+    "GH_ENTERPRISE_TOKEN",
+    "GITHUB_ENTERPRISE_TOKEN",
+    "GH_HOST",
+];
+
 impl Gh {
     /// Stdout of `gh args`; the child lives only for the call and is killed at the timeout.
     fn run(&self, args: &[String]) -> Result<String, PortError> {
@@ -167,13 +176,7 @@ impl Gh {
             .env("GH_PROMPT_DISABLED", "1")
             .env("GH_NO_UPDATE_NOTIFIER", "1");
         if !matches!(auth, Auth::Ambient) {
-            for v in [
-                "GH_TOKEN",
-                "GITHUB_TOKEN",
-                "GH_ENTERPRISE_TOKEN",
-                "GITHUB_ENTERPRISE_TOKEN",
-                "GH_HOST",
-            ] {
+            for v in ACCOUNT_VARS {
                 cmd.env_remove(v);
             }
         }
