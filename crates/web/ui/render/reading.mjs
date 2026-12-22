@@ -146,23 +146,24 @@ try {
     const Native = IntersectionObserver
     window.IntersectionObserver = class extends Native {
       constructor(cb, o) {
-        let held = [], t
-        super((es) => { held.push(...es); clearTimeout(t); t = setTimeout(() => { window.delivered = held.length; cb(held.splice(0), this) }, 400) }, o)
+        const held = []
+        super((es) => { held.push(...es); window.held = held.length }, o)
+        window.deliver = () => { window.held = 0; cb(held.splice(0), this) }
       }
     }
   }`)
   await late.setViewport(1440, 900)
   await late.goto('#/review?sel=f476')
-  await late.evaluate(() => location.reload())
-  assert.ok(await late.waitFor(() => window.delivered === 1 && document.querySelectorAll('article').length === 2, 5000), 'the late observer is in place')
+  assert.ok(await late.waitFor(() => window.held === 1 && document.querySelectorAll('article').length === 2, 5000), 'the late observer is in place')
+  await late.evaluate(() => window.deliver())
   const scroll = (...to) => late.evaluate(async (ys) => {
     const fr = document.querySelector('.fr')
-    for (const y of ys) { fr.scrollTo(0, y * fr.scrollHeight); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))) }
+    for (const [i, y] of ys.entries()) { fr.scrollTo(0, y * fr.scrollHeight); while (window.held !== i + 1) await new Promise(requestAnimationFrame) }
+    window.deliver()
   }, to)
   await scroll(1)
   assert.ok(await late.waitFor(() => !!document.querySelector('.runner[data-on="true"]'), 3500), 'the running head comes with the first crossing')
   await scroll(0, 1)
-  assert.ok(await late.waitFor(() => window.delivered === 2, 3500), 'two crossings, one delivery')
   assert.ok(await late.waitFor(() => !!document.querySelector('.runner[data-on="true"]'), 1000), 'the running head follows the last of two crossings')
   await scroll(0)
   assert.ok(await late.waitFor(() => !document.querySelector('.runner[data-on="true"]'), 2000), 'and leaves at the top')

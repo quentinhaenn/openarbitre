@@ -173,7 +173,7 @@ test('a verdict needs an open pull request at the head that was read, and nothin
 
 test('Accept waits for every source really shown; a source that could not be read never unlocks it (ST-235 R-2, R-3)', () => {
   assert.equal(acceptWaits(2, 2, 0), null)
-  assert.equal(acceptWaits(0, 0, 0), null)
+  assert.equal(acceptWaits(0, 0, 0), 'Accept is locked: the report gives no source for this decision. You can refuse it.')
   assert.equal(acceptWaits(1, 2, 0), 'Open every source to accept: 1 of 2 opened.')
   assert.equal(acceptWaits(1, 2, 1), 'Accept is locked: 1 source could not be read. Retry it, or refuse.')
   assert.equal(acceptWaits(0, 2, 2), 'Accept is locked: 2 sources could not be read. Retry them, or refuse.')

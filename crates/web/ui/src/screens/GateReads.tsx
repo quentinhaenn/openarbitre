@@ -60,7 +60,7 @@ export function VerdictWell({ item, locator, head, listed, open, total, unreadab
   useEffect(() => {
     if (refusing && reason === drafted.current && draft !== reason) setReason((drafted.current = draft))
   }, [draft]) // eslint-disable-line react-hooks/exhaustive-deps
-  const why = off ?? wait ?? (total === 0 ? 'No source is attached to this decision: nothing backs it here.' : 'Every source opened.')
+  const why = off ?? wait ?? 'Every source opened.'
   const send = async (state: ReviewState, from: HTMLButtonElement | null, text?: string) => {
     setBusy(true)
     setRefusal(null)
@@ -90,7 +90,7 @@ export function VerdictWell({ item, locator, head, listed, open, total, unreadab
       )}
       <div className="vcons">
         <button ref={acceptRef} type="button" className="btn primary" disabled={busy || !!off || !!wait} title={off ?? wait ?? undefined} aria-label={`Accept ${name}`} aria-describedby={whyId} onClick={() => void send('accepted', acceptRef.current)}>Accept</button>
-        <p className={`gate${!off && !wait && total > 0 ? ' ok' : ''}`} id={whyId} role="status">{why}{unreadable.length > 0 && ` Unreadable: ${unreadable.map(sourceTitle).join('; ')}.`}</p>
+        <p className={`gate${!off && !wait ? ' ok' : ''}`} id={whyId} role="status">{why}{unreadable.length > 0 && ` Unreadable: ${unreadable.map(sourceTitle).join('; ')}.`}</p>
         <span className="t-meta">Records your acceptance of this decision in the decision summary the merge gate reads. It covers nothing else: not the other decisions, not the unexplained lines, not the merge.</span>
       </div>
       <div className="vcons">

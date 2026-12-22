@@ -75,7 +75,7 @@ const answer = (action, input) => {
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
-    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
+    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : S.noSource ? { report: { ...report, decisions: [{ ...dec, evidence: [] }] }, comparison } : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
     case 'diff.summary': return S.noSummary ? refuse('store_busy', 'busy') : { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
@@ -892,9 +892,18 @@ try {
     assert.equal(await p.evaluate(() => document.activeElement.className), 'evb', 'the focus is not taken')
   })
 
+  await rv('12 a decision without any source is never accepted, and can be refused', async () => {
+    S = { ...fresh(), noSource: true }
+    await p.goto('#/review')
+    await p.goto(SEL)
+    await wait(() => !!document.querySelector('article .verdict'), 'the decision is matched')
+    assert.deepEqual(await p.evaluate(() => { const v = document.querySelector('article .verdict'), [a, r] = v.querySelectorAll('.vcons button'); return [document.querySelectorAll('article .evb').length, a.textContent, a.disabled, r.textContent, r.disabled, v.querySelector('.gate').textContent, v.querySelector('.gate').classList.contains('ok')] }),
+      [0, 'Accept', true, 'Refuse', false, 'Accept is locked: the report gives no source for this decision. You can refuse it.', false])
+  })
+
   await rv('7 only Accept waits for the sources', async () => {
     await open()
-    assert.equal(await text('.legend li:nth-child(4)'), 'You can refuse at any time, and accept once every source is open. Asking a question is not available yet.')
+    assert.equal(await text('.legend li:nth-child(4)'), 'You can refuse at any time, and accept once every source is open. A decision without a source cannot be accepted. Asking a question is not available yet.')
     await p.goto('#/review?m=examples&sel=f476')
     await wait(() => !!document.querySelector('article .verdict .vcons'), 'example')
     assert.equal(await text('.legend li:nth-child(4)'), 'Accept waits for every source to be open; refuse and ask never do. Not on this sample data.')

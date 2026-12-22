@@ -65,3 +65,13 @@ No path found by which a shown text changes under the same id. Nothing of #510 m
 | Low: the observations' part of the id was not covered. | Covered; taken out, the test turns red. |
 
 Found while running the suites again: `reading` failed now and then on the running head. The page kept the oldest of two crossings delivered together, so the head stayed wrong until the next scroll. It keeps the last one now (`useGone`, `ReviewG3.tsx`); `render/reading.mjs` delivers two at once, seen failing on the old line.
+
+## Sixth pass, short, on that last fix at `3710d060`: go
+
+| Finding | Answer |
+|---|---|
+| Low: the new case held the crossings with a timer, so a stalled machine could split them; its reload was not needed. | The case releases them itself; no timer, no reload. Seen failing again on the old line. |
+
+## After the pilot's decision of 2026-12-22 on a decision without any source
+
+Accept is locked when the report gives no source; Refuse stays (`acceptWaits`, sheet R-3). Unit test and browser case 12, both seen failing first.
