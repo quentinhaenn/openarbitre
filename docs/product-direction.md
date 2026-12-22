@@ -37,7 +37,7 @@ Start with a sentence the owner can understand, then the consequence and choice,
 
 - **Work** answers “Where are we?” across all projects, down to a single agent’s latest result.
 - **Needs you** explains what requires the pilot, why it matters now and what happens if it waits. Routine progress stays in Work.
-- **Review** distinguishes observed behaviour, declared purpose, interpretation and unknowns. Keep contradictions and unexplained changes visible. Zero decisions with residual changes still means work to review. After a new push, a moved comment or line anchor alone cannot carry approval forward.
+- **Review** distinguishes observed behaviour, declared purpose, interpretation and unknowns. Keep contradictions and unexplained changes visible. Zero decisions with residual changes still means work to review. After a new push, a moved comment or line anchor alone cannot carry approval forward. Nothing is accepted without evidence that can be consulted and was actually consulted, and a change of the analyser never silently lifts a human decision: a rejection stays active until the pilot decides (pilot, 22 December 2026).
 - **Laws and Knowledge** show what was checked, against which revision, and what is missing or stale. A Git commit date cannot stand in for the date of a human decision. An empty guarantees list gives no assurance.
 
 ## 2. Visible agent progress
