@@ -1,5 +1,4 @@
 """Tests of scripts/test-tmp.pl (ST-228). Run: python3 -m unittest scripts/lib/test_tmp_runner.py"""
-import fcntl
 import os
 import shutil
 import signal
@@ -269,7 +268,7 @@ class Runner(unittest.TestCase):
             (base / name / "src").mkdir(parents=True)
             (base / name / ".git").write_text("")
             (base / name / "Cargo.toml").write_text('[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n')
-            (base / name / "src/lib.rs").write_text(f"pub fn answer() -> u32 {{ {answer} }}\n#[test] fn right() {{ assert_eq!(answer(), 42) }}\n")
+            (base / name / "src/lib.rs").write_text(f"/// ```\n/// assert_eq!(probe::answer(), 42)\n/// ```\npub fn answer() -> u32 {{ {answer} }}\n#[test] fn right() {{ assert_eq!(answer(), 42) }}\n")
             for p in (base / name).rglob("*.*"):
                 os.utime(p, (1.7e9, 1.7e9))
 
@@ -278,12 +277,12 @@ class Runner(unittest.TestCase):
             r = subprocess.run(["cargo", *args], cwd=base / name, env=env, capture_output=True, text=True, timeout=120)
             return r.returncode, r.stdout + r.stderr
 
-        for args in (("test", "--lib"), ("nextest", "run")):
+        for args in (("test", "--lib"), ("test", "--doc"), ("nextest", "run")):
             with self.subTest(args=args):
                 self.assertEqual(cargo("good", base / "good/target", *args)[0], 0)
                 code, said = cargo("bad", base / "good/target", *args)
                 self.assertNotEqual(code, 0, "the other worktree's program passed")
-                self.assertIn("was built outside", said)
+                self.assertIn("Unset CARGO_TARGET_DIR", said)
                 self.assertNotIn("1 passed", said)
                 code, said = cargo("bad", base / "bad/target", *args)
                 self.assertNotEqual(code, 0)
@@ -291,105 +290,41 @@ class Runner(unittest.TestCase):
                 self.assertEqual(cargo("good", base / "good/target", *args)[0], 0)
 
 
-    def test_the_size_is_checked_once_nextest_has_listed_its_programs(self):
-        target = Path(self.base.name) / "copy/target"
-        program = target / f"debug/deps/probe-{1:016x}"
+    def test_a_build_folder_over_its_limit_stops_nextest_before_the_first_test(self):
+        copy = Path(self.base.name) / "copy"
+        program = copy / f"target/debug/deps/probe-{1:016x}"
         program.parent.mkdir(parents=True)
-        (target.parent / ".git").write_text("")
-        program.write_text("#!/bin/sh\n")
+        (copy / ".git").write_text("")
+        program.write_text("#!/bin/sh\necho ran\n")
         program.chmod(0o700)
-        used, checked, plain = target / ".anvil-used" / program.name, target / ".anvil-budget", target / ".anvil-cargo-test"
-        for phase, marks, checks in (("", True, False), ("list", True, False), ("run", False, True)):
-            with self.subTest(phase=phase):
-                used.unlink(missing_ok=True)
-                env = {**self.env, "CARGO_MANIFEST_DIR": str(target.parent), **({"NEXTEST_TEST_PHASE": phase} if phase else {})}
-                subprocess.run([RUNNER, "--cargo", program], env=env, check=True, timeout=20)
-                self.assertEqual((used.exists(), checked.exists()), (marks, checks and not plain.exists()))
-        self.assertTrue(plain.exists())
-        self.assertFalse(checked.exists(), "`cargo test` may still have programs to run: nothing is purged for an hour")
-        os.utime(plain, (time.time() - 3700,) * 2)
-        subprocess.run([RUNNER, "--cargo", program], env=env, check=True, timeout=20)
-        self.assertTrue(checked.exists())
-        os.utime(checked, (time.time() - 1800,) * 2)
-        before = checked.stat().st_mtime
-        subprocess.run([RUNNER, "--cargo", program], env=env, check=True, timeout=20)
-        self.assertEqual(checked.stat().st_mtime, before, "not again within the hour")
+        du = Path(self.base.name) / "bin/du"
+        du.parent.mkdir()
 
+        def run(phase, kb):
+            du.write_text(f'#!/bin/sh\necho "$@" >> {du}.log\necho "{kb}\t$2"\n')
+            du.chmod(0o700)
+            env = {**self.env, "PATH": f"{du.parent}:{self.env['PATH']}", "CARGO_MANIFEST_DIR": str(copy), "NEXTEST_TEST_PHASE": phase}
+            r = subprocess.run([RUNNER, "--cargo", program], env=env, capture_output=True, text=True, timeout=20)
+            return r.returncode == 0 and r.stdout == "ran\n", r.stderr
 
-class Budget(unittest.TestCase):
-    """scripts/build-budget.pl <build folder> <budget> <least free space>, in MB (ST-229)."""
+        def measured():
+            log = Path(f"{du}.log")
+            return log.read_text().splitlines() if log.exists() else []
 
-    def setUp(self):
-        base = tempfile.TemporaryDirectory(prefix="build-budget-")
-        self.addCleanup(base.cleanup)
-        self.target = Path(base.name) / "target"
-        self.deps = self.target / "debug/deps"
-        self.deps.mkdir(parents=True)
-
-    def unit(self, name, n, hours, used=None, mb=1):
-        """Two files of one build of `name`, `hours` old; `used`: hours since the last use."""
-        for file in (f"{name}-{n:016x}", f"lib{name}-{n:016x}.rlib"):
-            (self.deps / file).write_bytes(b"x" * (mb << 19))
-            os.utime(self.deps / file, (time.time() - 3600 * hours,) * 2)
-        if used is not None:
-            mark = self.target / ".anvil-used" / f"{name}-{n:016x}"
-            mark.parent.mkdir(exist_ok=True)
-            mark.write_text("")
-            os.utime(mark, (time.time() - 3600 * used,) * 2)
-
-    def left(self):
-        return sorted({(p.name.removeprefix("lib").split("-")[0], int(p.name.split("-")[1][:16], 16)) for p in self.deps.iterdir()})
-
-    def purge(self, budget, free=0):
-        r = subprocess.run([REPO / "scripts/build-budget.pl", self.target, str(budget), str(free)], capture_output=True, text=True, timeout=20)
-        self.assertEqual(r.returncode, 0, r.stderr)
-        return r.stderr
-
-    def test_under_the_budget_nothing_goes(self):
-        for n in (1, 2, 3):
-            self.unit("a", n, 50 - n)
-        self.assertEqual(self.purge(3), "")
-        self.assertEqual(len(self.left()), 3)
-
-    def test_the_oldest_replaced_builds_go_until_the_budget_holds(self):
-        for n in (1, 2, 3, 4):
-            self.unit("a", n, 50 - n)
-        self.unit("serde", 9, 900)  # old, never built again: not replaced
-        self.assertIn("2 MB", self.purge(3))
-        self.assertEqual(self.left(), [("a", 3), ("a", 4), ("serde", 9)])
-
-    def test_the_last_build_and_what_was_used_lately_stay(self):
-        self.unit("a", 1, 50, used=1)
-        self.unit("a", 2, 49)
-        self.unit("a", 3, 2)
-        self.unit("a", 4, 1)
-        said = self.purge(1)
-        self.assertEqual(self.left(), [("a", 1), ("a", 3), ("a", 4)])
-        self.assertIn("cargo clean", said, "still over: said, nothing more removed")
-
-    def test_a_disk_nearly_full_counts_as_over_the_budget(self):
-        self.unit("a", 1, 50)
-        self.unit("a", 2, 49)
-        self.purge(1000, free=1 << 40)
-        self.assertEqual(self.left(), [("a", 2)])
-
-    def test_nothing_goes_while_cargo_builds_there(self):
-        self.unit("a", 1, 50)
-        self.unit("a", 2, 49)
-        with open(self.target / "debug/.cargo-lock", "w") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            self.purge(1)
-        self.assertEqual(len(self.left()), 2)
-
-    def test_incremental_folders_go_first(self):
-        old = self.target / "debug/incremental/a-1x"
-        old.mkdir(parents=True)
-        (old / "f").write_bytes(b"x" * (3 << 20))
-        self.unit("a", 1, 50)
-        self.unit("a", 2, 49)
-        self.purge(2)
-        self.assertFalse(old.exists())
-        self.assertEqual(len(self.left()), 2)
+        over = 8 * 1024 * 1024 + 1
+        for phase in ("", "run"):
+            self.assertTrue(run(phase, over)[0], "only the start of a nextest run is stopped")
+        self.assertEqual(measured(), [])
+        for _ in range(2):  # refused until it is emptied
+            ran, said = run("list", over)
+            self.assertFalse(ran)
+            self.assertIn("cargo clean --profile dev", said)
+        self.assertTrue(run("list", over - 1)[0])
+        self.assertEqual(measured(), [f"-sk {program.parents[1].resolve()}"] * 3)
+        self.assertTrue(run("list", over)[0], "measured once an hour")
+        checked = copy / "target/.anvil-size-checked"
+        os.utime(checked, (time.time() - 3700,) * 2)
+        self.assertFalse(run("list", over)[0])
 
 
 if __name__ == "__main__":
