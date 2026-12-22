@@ -700,18 +700,28 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     f.open("c", "story-writer").unwrap();
     let shown = f.run(SHOW, &[("chantier", "c")], &[]).unwrap();
     let Value::Object(o) = &shown else { panic!() };
-    let names: Vec<&str> = o.keys().map(String::as_str).collect();
+    // `blocking` is raised or not by the facts: asserted in `agents_chantier_view_tests.rs`
+    let names: Vec<&str> = o
+        .keys()
+        .map(String::as_str)
+        .filter(|k| *k != "blocking")
+        .collect();
     let want = [
+        "actions",
         "alert",
         "attempt",
         "chantier",
         "current",
         "cycle",
         "decision",
+        "decision_warnings",
         "digest",
         "end",
         "freed",
         "history",
+        "last_transition",
+        "merged_outside",
+        "other_actions",
         "phases",
         "project",
         "proposal",
@@ -739,7 +749,17 @@ fn the_output_of_show_has_the_fields_st_52_reads() {
     };
     let mut doc: Vec<&str> = props.iter().map(|p| p.name.as_str()).collect();
     doc.sort();
-    assert_eq!(doc, want);
+    // `pr` is documented and appears only when the review names one
+    let mut documented = want.to_vec();
+    documented.insert(
+        documented.iter().position(|k| *k == "project").unwrap(),
+        "pr",
+    );
+    documented.insert(
+        documented.iter().position(|k| *k == "attempt").unwrap() + 1,
+        "blocking",
+    );
+    assert_eq!(doc, documented);
 }
 
 // ---- merge gate (rows 24, 28 to 35, 69, 70) ----

@@ -1,1 +1,2 @@
 agents.session.declare-ended
+agents.session.declare-lost

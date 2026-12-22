@@ -1,0 +1,74 @@
+{
+ "v": "B",
+ "n": "549",
+ "nonce": "cold",
+ "wall_s": 18.67,
+ "error": null,
+ "content": "{\n  \"summary\": [\"Création de modules d'analyse et modification de l'API publique.\", \"Modification de symboles utilisés dans plusieurs fichiers sans changement des appelants ou tests.\", \"Ajout de nouveaux modules d'analyse pour des fonctionnalités spécifiques.\"],\n  \"units\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Des modules d'analyse ont été créés pour gérer différents aspects comme les fichiers, lois, règles et symboles.\"\n    },\n    {\n      \"ref\": \"u2\",\n      \"text\": \"L'API publique a été modifiée dans le fichier checkout.rs.\"\n    },\n    {\n      \"ref\": \"u3\",\n      \"text\": \"L'API publique a été modifiée dans le fichier comparison.rs.\"\n    },\n    {\n      \"ref\": \"u4\",\n      \"text\": \"L'API publique a été modifiée dans le fichier lib.rs.\"\n    },\n    {\n      \"ref\": \"u5\",\n      \"text\": \"L'API publique a été modifiée dans le fichier radius.rs.\"\n    },\n    {\n      \"ref\": \"u6\",\n      \"text\": \"Les symboles Spans, annotate, innermost et load ont été modifiés, mais leurs appelants et tests ne sont pas touchés.\"\n    },\n    {\n      \"ref\": \"u7\",\n      \"text\": \"Les symboles read_run_capped, blob_capped, tree_entries, blob, read_tree, tree_snapshot et tree_files ont été modifiés, mais leurs appelants et tests ne sont pas touchés.\"\n    },\n    {\n      \"ref\": \"u8\",\n      \"text\": \"Les symboles Analyzer, run, Context, Output, build et build_with ont été modifiés, mais leurs appelants et tests ne sont pas touchés.\"\n    },\n    {\n      \"ref\": \"u9\",\n      \"text\": \"Les symboles Core, untouched, core et radius ont été modifiés, mais leurs appelants et tests ne sont pas touchés.\"\n    }\n  ],\n  \"interpretations\": [\n    {\n      \"type\": \"hypothese\",\n      \"refs\": [\"u1\"],\n      \"text\": \"Les nouveaux modules d'analyse pourraient être utilisés pour améliorer la capacité de l'outil à analyser des différences.\"\n    },\n    {\n      \"type\": \"risque\",\n      \"refs\": [\"u2\", \"u3\", \"u4\", \"u5\"],\n      \"text\": \"Les modifications de l'API publique pourraient affecter des parties externes du système qui dépendent de ces interfaces.\"\n    },\n    {\n      \"type\": \"question\",\n      \"refs\": [\"u6\", \"u7\", \"u8\", \"u9\"],\n      \"text\": \"Les modifications des symboles ne devraient-elles pas être vérifiées pour s'assurer qu'elles ne cassent pas le comportement attendu des appelants ?\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 688,
+ "eval_count": 663,
+ "prompt_eval_s": 1.961509,
+ "eval_s": 15.921731,
+ "load_s": 0.777069375,
+ "total_s": 18.66851425,
+ "tok_per_s": 41.64,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:8b-q4_K_M    500a1f067a9f    5.1 GB    100% GPU     4096       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:8b-q4_K_M",
+    "model": "qwen3:8b-q4_K_M",
+    "size": 5059295313,
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "8.2B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T22:53:29.951589+01:00",
+    "size_vram": 5059295313,
+    "context_length": 4096,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1807.56,
+  "swap_max_mb": 1807.56,
+  "max_ollama_rss_mb": 5786,
+  "max_load1": 2.02,
+  "cargo_seen_running": true,
+  "min_free_pct": 55,
+  "samples": 9,
+  "abort": null
+ },
+ "plan": {
+  "v": "B",
+  "n": "549",
+  "bytes": 2506,
+  "est_tokens": 1581,
+  "num_predict": 1500,
+  "num_ctx": 4096,
+  "fits": true,
+  "kv_gib": 0.56
+ },
+ "load_end": 2.01611328125,
+ "free_pct_end": 56,
+ "phase": "cold",
+ "model": "qwen3:8b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1807.56,
+  "claude_procs": 2,
+  "free_pct": 78,
+  "load1": 1.904296875
+ },
+ "truncation_in_server_log": true
+}

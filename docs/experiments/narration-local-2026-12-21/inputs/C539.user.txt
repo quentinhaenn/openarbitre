@@ -1,0 +1,57 @@
+Pull request quentinhaenn/openarbitre#539. Units to narrate (ref | kind | subject):
+u1 | appelants et tests non modifiés des symboles changés | crates/agents/src/adapters/claude_code.rs | symboles: list, Ran, read_stream, run, run_in, scratch, launch, stop
+
+Context written by humans (not computed by the tool). Each block has a source id:
+[pr-body]
+PR title: fix(agents): ST-215 claude_code::run reads unlinked temp files, never waits on a background holder
+## ST-215: `claude_code::run` no longer waits for a background holder of the pipes
+
+After a normal exit, `run` joined two drain threads without bound. The `claude` daemon (after `claude --bg`) inherits the pipes, so `list`, `launch`, `resume` and `stop` could block forever. The daemon must not be killed.
+
+### Change
+`run` now gives the child two private, 0600, `O_EXCL` temp files (`anvil-claude-run-<pid>-<n>-<out|err>`), unlinked right after opening. No pipe, no reader thread. After the main process exits, each file is read up to its fstat length. The timeout and the group kill on timeout are unchanged. `run(cmd, limit)` calls the new seam `run_in(root, cmd, limit)` with `std::env::temp_dir()`; tests pass a private root (no `unsafe set_var`).
+
+### Trade-offs (details in `.ctdd/stories/ST-215/03_design.md`)
+- **SIGPIPE**: closing the read end of a pipe would make the daemon's next write fail (EPIPE/SIGPIPE) and could kill it. A regular file has no read end: the daemon keeps writing, untouched.
+- **Cap**: 1 MiB (1 048 576 bytes) per stream, named constant `CAP` (pilot decision). Over the cap, or any read error, gives the new `Ran::Unreadable(msg)`, never a truncated `Done`. Boundary tests at exactly 1 048 576 (accepted, verbatim) and 1 048 577 (`Unreadable`). `SpawnFailed` and a non-zero exit with readable output keep their meaning (tests: missing binary, unwritable root, exit 1).
+- **Callers**: one new arm each in `list`, `launch`, `resume`, `stop`, mapped to their existing failure variant. Known: `stop` with exit 0 and over-cap output reports `Err`; `launch`/`resume` over-cap loses the session id (a 1 MiB `claude --bg` answer is implausible).
+- **Residual disk risk**: a daemon holding the unlinked file can keep growing it until it exits or the disk fills; nobody can see or delete it. We must not kill it, and `RLIMIT_FSIZE` needs `pre_exec`/libc and signals the daemon. Possible later mitigation: `/dev/null` for `stop`.
+- Anvil killed (SIGKILL) between create and unlink leaves a 0600 file (microseconds).
+- **macOS TMPDIR trap**: `temp_dir()` is a per-user dir, not `/tmp`, and holds about a million leaked entries (issue #535): listing it hangs. Tests never list it; the fake child checks the private root itself while it runs.
+- No new dependency. fstat-bounded vs read-to-EOF is not testable deterministically (recorded in `wrong_cases.md`).
+
+### Checks (local)
+`cargo fmt --check`, `cargo clippy -p anvil-agents --all-targets --all-features -- -D warnings`, `cargo nextest run -p anvil-agents --all-features` (486 passed, 3 skipped), `cargo test --doc -p anvil-agents`. The 6 red tests were shown red, then made green by a fresh coder without touching tests.
+
+### Wrong cases tried (`.ctdd/stories/ST-215/wrong_cases.md`)
+Files kept linked, group killed on normal exit, silent truncation over cap, `>=` and `> CAP + 1` boundaries, spawn error as `Unreadable`, file-creation error as `Unreadable`, non-zero exit as `Unreadable`: each failed the expected test, then restored.
+
+`anvil diff summarize`: verdict pass, stored.
+[commits]
+- test(agents): ST-215 story, design note and red tests for a bounded c…
+- test(agents): ST-215 red tests and design for unlinked-file stdio in …
+- test(agents): ST-215 run_in seam, private roots, Linux thread count
+- fix(agents): ST-215 claude_code::run reads unlinked temp files, bound…
+[story]
+After a normal exit, `run` joins the stdout/stderr drain threads without bound. A background process that inherited the pipes (the `claude` daemon after `claude --bg`) keeps them open, so `run` (hence `list`, `launch`, `resume`, `stop`) blocks forever. The daemon must never be killed.
+Acceptance criteria:
+1. With a fake executable that prints to stdout and stderr, backgrounds `sleep 30` on its stdio and exits 0, `run` returns `Ran::Done` in under 2 s with stdout and stderr verbatim.
+2. The background process is still alive after `run` returns.
+3. 20 consecutive calls leave the process thread count bounded (no reader thread, none leaked).
+4. The child's stdout/stderr are files (0600, O_EXCL, `anvil-claude-run-<pid>-<n>-<out|err>`) unlinked right after opening: no entry in the temp root even while the child runs.
+5. A timeout still kills the process group as today (`a_timeout_kills_the_grandchild_too`, unchanged).
+6. Each stream is read up to its size observed after the main process exits (a descendant that keeps writing does not extend it); beyond the 1 MiB cap, or on a read error, the call is an error, never a silent truncation.
+7. A fake daemon that survives and keeps writing neither blocks `run` nor dies.
+8. No new dependency; callers (`list`, `launch`, `resume`, `stop`) unchanged.
+[code-1]
+crates/agents/src/adapters/claude_code.rs line 382:
+    fn list(&self, timeout: Duration) -> Result<Vec<Observation>, ReadError> {
+        match run(self.command(&["agents", "--json", "--all"]), timeout) {
+            Ran::Done {
+                ok: true, stdout, ..
+            } => parse_agents(&stdout),
+            Ran::Done { stderr, .. } => Err(ReadError::Failed(stderr.trim().to_string())),
+            Ran::TimedOut => Err(ReadError::Timeout),
+            Ran::SpawnFailed(e) | Ran::Unreadable(e) => Err(ReadError::Failed(e)),
+        }
+    }

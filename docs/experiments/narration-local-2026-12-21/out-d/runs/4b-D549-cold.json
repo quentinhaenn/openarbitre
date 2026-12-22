@@ -1,0 +1,74 @@
+{
+ "v": "D",
+ "n": "549",
+ "nonce": "cold",
+ "wall_s": 12.85,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Six new modules were created for analyzing differences in code. The public API of several files was modified to support these changes.\",\n    \"The symbols module was added as a new task to address a missing owner in the plan. The changes focus on analyzing code differences without modifying existing callers or tests.\"\n  ],\n  \"items\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"New modules were created for analyzing differences in code.\"\n    },\n    {\n      \"ref\": \"u2\",\n      \"text\": \"The public API of the file `checkout.rs` was modified.\"\n    },\n    {\n      \"ref\": \"u3\",\n      \"text\": \"The public API of the file `comparison.rs` was modified.\"\n    },\n    {\n      \"ref\":\n      \"u4\",\n      \"text\": \"The public API of the file `lib.rs` was modified.\"\n    },\n    {\n      \"ref\": \"u5\",\n      \"text\": \"The public API of the file `radius.rs` was modified.\"\n    },\n    {\n      \"ref\": \"u6\",\n      \"text\": \"Callers and tests for the symbol `Spans` were not modified.\"\n    },\n    {\n      \"ref\": \"u7\",\n      \"text\": \"Callers and tests for the symbol `read_run_capped` were not modified.\"\n    },\n    {\n      \"ref\": \"u8\",\n      \"text\": \"Callers and tests for the symbol `Analyzer` were not modified.\"\n    },\n    {\n      \"ref\": \"u9\",\n      \"text\": \"Callers and tests for the symbol `Core` were not modified.\"\n    },\n    {\n      \"ref\": \"b1\",\n      \"text\": \"The `symbols` task had no owner in the plan before the change.\"\n    },\n    {\n      \"ref\": \"b2\",\n      \"text\": \"The `radius` rule excludes whole files from callers and tests.\"\n    },\n    {\n      \"ref\": \"t1\",\n      \"text\": \"Six analyzers were added, and the `symbols` module was included.\"\n    },\n    {\n      \"ref\": \"t2\",\n      \"text\": \"The `impact` rule considers a caller or test as untouched if its text is unchanged.\"\n    },\n    {\n      \"ref\": \"t3\",\n      \"text\": \"A contract document for the pilot's signature is proposed.\"\n    },\n    {\n      \"ref\": \"j1\",\n      \"text\": \"The `symbols` module was added as a new task to address a missing owner.\"\n    },\n    {\n      \"ref\": \"j2\",\n      \"text\": \"A reviewer must get facts that depend on no model before publication.\"\n    },\n    {\n      \"ref\": \"x1\",\n      \"text\": \"The `generated` marker is only detected for head files of at most 1 MiB and UTF-8.\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 1182,
+ "eval_count": 615,
+ "prompt_eval_s": 1.848886,
+ "eval_s": 9.212585,
+ "load_s": 1.780995542,
+ "total_s": 12.848765584,
+ "tok_per_s": 66.76,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    3.5 GB    100% GPU     5120       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 3520814120,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-22T01:08:40.717346+01:00",
+    "size_vram": 3520814120,
+    "context_length": 5120,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1703.56,
+  "swap_max_mb": 1703.56,
+  "max_ollama_rss_mb": 3425,
+  "max_load1": 5.15,
+  "cargo_seen_running": true,
+  "min_free_pct": 64,
+  "samples": 6,
+  "abort": null
+ },
+ "plan": {
+  "v": "D",
+  "n": "549",
+  "bytes": 4372,
+  "est_tokens": 2274,
+  "num_predict": 2500,
+  "num_ctx": 5120,
+  "fits": true,
+  "kv_gib": 0.7
+ },
+ "load_end": 5.154296875,
+ "free_pct_end": 64,
+ "phase": "cold",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1703.56,
+  "claude_procs": 3,
+  "free_pct": 79,
+  "load1": 4.50537109375
+ },
+ "truncation_in_server_log": false
+}

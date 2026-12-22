@@ -1,0 +1,74 @@
+{
+ "v": "B",
+ "n": "505",
+ "nonce": "cold",
+ "wall_s": 23.25,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Cinq modules sont créés, une configuration est ajoutée, plusieurs APIs publiques sont modifiées, un fichier de loi est modifié, un test est supprimé et plusieurs symboles sont modifiés sans modification des appelants ou tests.\",\n    \"Des modules sont créés, une configuration est ajoutée, des API publiques sont modifiées, un fichier de loi est modifié, un test est supprimé et des symboles sont modifiés sans changement d'appelants ou de tests.\",\n    \"Cinq modules sont créés, une configuration est ajoutée, plusieurs API publiques sont modifiées, un fichier de loi est modifié, un test est supprimé et des symboles sont modifiés sans modification des appelants ou tests.\"\n  ],\n  \"units\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Des modules sont créés dans le projet.\"\n    },\n    {\n      \"ref\": \"u2\",\n      \"text\": \"Une configuration est ajoutée dans le fichier zones.toml.\"\n    },\n    {\n      \"ref\": \"u3\",\n      \"text\": \"Une API publique est modifiée dans le fichier chantier.rs.\"\n    },\n    {\n      \"ref\": \"u4\",\n      \"text\": \"Une API publique est modifiée dans le fichier lib.rs.\"\n    },\n    {\n      \"ref\": \"u5\",\n      \"text\": \"Une API publique est modifiée dans le fichier machine.rs.\"\n    },\n    {\n      \"ref\": \"u6\",\n      \"text\": \"Une API publique est modifiée dans le fichier refusal.rs.\"\n    },\n    {\n      \"ref\": \"u7\",\n      \"text\": \"Une API publique est modifiée dans le fichier wake.rs.\"\n    },\n    {\n      \"ref\": \"u8\",\n      \"text\": \"Un fichier de loi est modifié dans le dossier laws.\"\n    },\n    {\n      \"ref\": \"u9\",\n      \"text\": \"Un test est supprimé dans le fichier agents_chantier_tests.rs.\"\n    },\n    {\n      \"ref\": \"u10\",\n      \"text\": \"Des symboles sont modifiés dans le fichier chantier.rs.\"\n    },\n    {\n      \"ref\": \"u11\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents.rs.\"\n    },\n    {\n      \"ref\": \"u12\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_chantier_tests.rs.\"\n    },\n    {\n      \"ref\": \"u13\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_chantier_tests.rs.\"\n    },\n    {\n      \"ref\": \"u14\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_end.rs.\"\n    },\n    {\n      \"ref\": \"u15\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_end_real_tests.rs.\"\n    },\n    {\n      \"ref\": \"u16\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_orchestrator_tests.rs.\"\n    },\n    {\n      \"ref\": \"u17\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_session.rs.\"\n    },\n    {\n      \"ref\": \"u18\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_wake_tests.rs.\"\n    },\n    {\n      \"ref\": \"u19\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_chantier.rs.\"\n    },\n    {\n      \"ref\": \"u20\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_chantier.rs.\"\n    },\n    {\n      \"ref\": \"u21\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_wake.rs.\"\n    },\n    {\n      \"ref\": \"u22\",\n      \"text\": \"Des symboles sont modifiés dans le fichier machine.rs.\"\n    },\n    {\n      \"ref\": \"u23\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_end_tests.rs.\"\n    },\n    {\n      \"ref\": \"u24\",\n      \"text\": \"Des symboles sont modifiés dans le fichier agents_scope_tests.rs.\"\n    },\n    {\n      \"ref\": \"u25\",\n      \"text\": \"Des symboles sont modifiés dans le fichier mvp_store_snapshot.rs.\"\n    }\n  ],\n  \"interpretations\": [\n    {\n      \"type\": \"question\",\n      \"refs\": [\"u10\", \"u11\", \"u12\", \"u13\", \"u14\", \"u15\", \"u16\", \"u17\", \"u18\", \"u19\", \"u20\", \"u21\", \"u22\", \"u23\", \"u24\", \"u25\"],\n      \"text\": \"Peut-on vérifier si les symboles modifiés sont utilisés correctement dans le code ?\"\n    },\n    {\n      \"type\": \"risque\",\n      \"refs\": [\"u9\", \"u10\", \"u11\", \"u12\", \"u13\", \"u14\", \"u15\", \"u16\", \"u17\", \"u18\", \"u19\", \"u20\", \"u21\", \"u22\", \"u23\", \"u24\", \"u25\"],\n      \"text\": \"Peut-on vérifier si les modifications de symboles n'entraînent pas des incohérences ou des erreurs ?\"\n    },\n    {\n      \"type\": \"hypothese\",\n      \"refs\": [\"u1\", \"u2\", \"u3\", \"u4\", \"u5\", \"u6\", \"u7\", \"u8\"],\n      \"text\": \"Peut-on vérifier si les modules créés et la configuration ajoutée sont utilisés dans le code ?\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 1199,
+ "eval_count": 1351,
+ "prompt_eval_s": 1.864766,
+ "eval_s": 20.859754,
+ "load_s": 0.5217975,
+ "total_s": 23.252837667,
+ "tok_per_s": 64.77,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    3.3 GB    100% GPU     4096       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 3293262642,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T22:35:35.218007+01:00",
+    "size_vram": 3293262642,
+    "context_length": 4096,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1831.56,
+  "swap_max_mb": 1831.56,
+  "max_ollama_rss_mb": 3305,
+  "max_load1": 5.78,
+  "cargo_seen_running": true,
+  "min_free_pct": 63,
+  "samples": 11,
+  "abort": null
+ },
+ "plan": {
+  "v": "B",
+  "n": "505",
+  "bytes": 4234,
+  "est_tokens": 2468,
+  "num_predict": 1500,
+  "num_ctx": 4096,
+  "fits": true,
+  "kv_gib": 0.56
+ },
+ "load_end": 5.78466796875,
+ "free_pct_end": 65,
+ "phase": "cold",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1831.56,
+  "claude_procs": 2,
+  "free_pct": 78,
+  "load1": 4.62255859375
+ },
+ "truncation_in_server_log": true
+}

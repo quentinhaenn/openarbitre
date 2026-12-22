@@ -1,0 +1,10 @@
+Pull request quentinhaenn/openarbitre#549. Units to narrate (ref | kind | subject):
+u1 | modules créés | rust:anvil_diff::analyzers, rust:anvil_diff::analyzers::files, rust:anvil_diff::analyzers::impact, rust:anvil_diff::analyzers::laws, rust:anvil_diff::analyzers::rules, rust:anvil_diff::analyzers::structural, rust:anvil_diff::analyzers::symbols, rust:anvil_diff::analyzers::tests
+u2 | API publique modifiée | crates/diff/src/checkout.rs
+u3 | API publique modifiée | crates/diff/src/comparison.rs
+u4 | API publique modifiée | crates/diff/src/lib.rs
+u5 | API publique modifiée | crates/diff/src/radius.rs
+u6 | appelants et tests non modifiés des symboles changés | crates/diff/src/analyzers/symbols.rs | symboles: Spans, annotate, innermost, load
+u7 | appelants et tests non modifiés des symboles changés | crates/diff/src/checkout.rs | symboles: read_run_capped, blob_capped, tree_entries, blob, read_tree, tree_snapshot, tree_files
+u8 | appelants et tests non modifiés des symboles changés | crates/diff/src/comparison.rs | symboles: Analyzer, run, Context, Output, build, build_with
+u9 | appelants et tests non modifiés des symboles changés | crates/diff/src/radius.rs | symboles: Core, untouched, core, radius

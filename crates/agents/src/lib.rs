@@ -33,4 +33,5 @@ pub mod sheet;
 pub mod story;
 pub mod transition;
 pub mod triage;
+pub mod view;
 pub mod wake;

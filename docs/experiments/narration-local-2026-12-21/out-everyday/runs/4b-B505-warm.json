@@ -1,0 +1,74 @@
+{
+ "v": "B",
+ "n": "505",
+ "nonce": "warm",
+ "wall_s": 24.51,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Ces modifications concernent la création de modules, l'ajout de configuration, et la modification d'API publiques.\",\n    \"Des fichiers de loi et des tests ont été modifiés ou supprimés.\",\n    \"Plusieurs symboles ont été changés sans modification des appelants ou tests associés.\"\n  ],\n  \"units\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Des modules ont été créés dans les fichiers rust:anvil::wiring::agents_bound_tests et rust:anvil_agents::transition.\"\n    },\n    {\n      \"ref\": \"u2\",\n      \"text\": \"Une configuration a été ajoutée dans le fichier .ctdd/stories/ST-208/zones.toml.\"\n    },\n    {\n      \"ref\": \"u3\",\n      \"text\": \"L'API publique du fichier crates/agents/src/chantier.rs a été modifiée.\"\n    },\n    {\n      \"ref\": \"u4\",\n      \"text\": \"L'API publique du fichier crates/agents/src/lib.rs a été modifiée.\"\n    },\n    {\n      \"ref\": \"u5\",\n      \"text\": \"L'API publique du fichier crates/agents/src/machine.rs a été modifiée.\"\n    },\n    {\n      \"ref\": \"u6\",\n      \"text\": \"L'API publique du fichier crates/agents/src/refusal.rs a été modifiée.\"\n    },\n    {\n      \"ref\": \"u7\",\n      \"text\": \"L'API publique du fichier crates/agents/src/wake.rs a été modifiée.\"\n    },\n    {\n      \"ref\": \"u8\",\n      \"text\": \"Un fichier de loi a été modifié dans le fichier law file laws/cycle.law.\"\n    },\n    {\n      \"ref\": \"u9\",\n      \"text\": \"Un test a été supprimé dans le fichier test crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing.\"\n    },\n    {\n      \"ref\": \"u10\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/agents/src/chantier.rs.\"\n    },\n    {\n      \"ref\": \"u11\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/agents/src/wake.rs.\"\n    },\n    {\n      \"ref\": \"u12\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/src/wiring/agents.rs.\"\n    },\n    {\n      \"ref\": \"u13\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/src/wiring/agents_chantier_tests.rs.\"\n    },\n    {\n      \"ref\": \"u14\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/src/wiring/agents_end.rs.\"\n    },\n    {\n      \"ref\": \"u15\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/src/wiring/agents_end_real_tests.rs.\"\n    },\n    {\n      \"ref\": \"u16\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/src/wiring/agents_orchestrator_tests.rs.\"\n    },\n    {\n      \"ref\": \"u17\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/src/wiring/agents_session.rs.\"\n    },\n    {\n      \"ref\": \"u18\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/src/wiring/agents_wake_tests.rs.\"\n    },\n    {\n      \"ref\": \"u19\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/tests/agents_chantier.rs.\"\n    },\n    {\n      \"ref\": \"u20\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/tests/agents_session.rs.\"\n    },\n    {\n      \"ref\": \"u21\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/tests/agents_wake.rs.\"\n    },\n    {\n      \"ref\": \"u22\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/agents/src/machine.rs.\"\n    },\n    {\n      \"ref\": \"u23\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/src/wiring/agents_end_tests.rs.\"\n    },\n    {\n      \"ref\": \"u24\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/src/wiring/agents_scope_tests.rs.\"\n    },\n    {\n      \"ref\": \"u25\",\n      \"text\": \"Des symboles ont été changés dans le fichier crates/cli/tests/mvp_store_snapshot.rs.\"\n    }\n  ],\n  \"interpretations\": [\n    {\n      \"type\": \"question\",\n      \"refs\": [\"u10\", \"u11\", \"u12\", \"u13\", \"u14\", \"u15\", \"u16\", \"u17\", \"u18\", \"u19\", \"u20\", \"u21\", \"u22\", \"u23\", \"u24\", \"u25\"],\n      \"text\": \"Peut-on vérifier si les symboles changés sont correctement utilisés ou si des modifications sont nécessaires dans les appelants ou tests associés ?\"\n    },\n    {\n      \"type\": \"risque\",\n      \"refs\": [\"u9\", \"u10\", \"u11\", \"u12\", \"u13\", \"u14\", \"u15\", \"u16\", \"u17\", \"u18\", \"u19\", \"u20\", \"u21\", \"u22\", \"u23\", \"u24\", \"u25\"],\n      \"text\": \"À vérifier si les modifications des symboles ne provoquent pas des incohérences ou des erreurs dans les appelants ou tests associés.\"\n    },\n    {\n      \"type\": \"hypothese\",\n      \"refs\": [\"u1\", \"u2\", \"u3\", \"u4\", \"u5\", \"u6\", \"u7\", \"u8\"],\n      \"text\": \"Peut-on supposer que les modifications des modules et de la configuration sont liées à l'ajout de fonctionnalités ou à la réorganisation du code ?\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 1199,
+ "eval_count": 1452,
+ "prompt_eval_s": 1.86153,
+ "eval_s": 22.594038,
+ "load_s": 0.000932166,
+ "total_s": 24.507416875,
+ "tok_per_s": 64.26,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    3.3 GB    100% GPU     4096       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 3293262642,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T21:43:49.804461+01:00",
+    "size_vram": 3293262642,
+    "context_length": 4096,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 7155.56,
+  "swap_max_mb": 7155.56,
+  "max_ollama_rss_mb": 3667,
+  "max_load1": 4.0,
+  "cargo_seen_running": false,
+  "min_free_pct": 43,
+  "samples": 11,
+  "abort": null
+ },
+ "plan": {
+  "v": "B",
+  "n": "505",
+  "bytes": 4234,
+  "est_tokens": 2468,
+  "num_predict": 1500,
+  "num_ctx": 4096,
+  "fits": true,
+  "kv_gib": 0.56
+ },
+ "load_end": 3.99853515625,
+ "free_pct_end": 40,
+ "phase": "warm",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 7155.56,
+  "claude_procs": 5,
+  "free_pct": 44,
+  "load1": 3.9248046875
+ },
+ "truncation_in_server_log": true
+}
