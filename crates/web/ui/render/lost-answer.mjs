@@ -706,7 +706,7 @@ const noteButton = (press) => p.evaluate((press) => {
 }, !!press)
 const VERB = { fields: one(NOTE), hash: '#/agents', action: 'pilot/agents.chantier.reopen', body: { input: { chantier: 'st-900', rev: 3, cites: [], project: 'p', note: 'sharper words' } },
   send: async () => { await until(async () => (await noteButton())?.off === false, 'the send button of the note was expected'); await noteButton(true) }, pressAgain: () => noteButton(true) }
-const CAPTURE = { fields: one('#friction-text'), hash: '#/inbox', action: 'inbox.add', body: { text: 'sharper words', kind: 'friction', screen: 'inbox', project: 'p' } }
+const CAPTURE = { fields: one('#friction-text'), hash: '#/inbox', action: 'inbox.add', body: { text: 'sharper words', kind: 'friction', screen: 'inbox' } }
 const REFINE = { fields: one('#refine-text'), hash: '#/inbox', open: true, action: 'pilot/inbox.edit', body: { input: { id: 'f3', text: 'sharper words' } }, closes: true }
 const PROPOSE = { fields: one('#propose-text'), hash: '#/inbox', open: true, action: 'inbox.propose', body: { id: 'f4', to: 'backlog', text: 'sharper words' }, closes: true,
   setup: () => S.frictions.push(friction('f4', 'delta', { proposal_at: 1, proposal_to: 'backlog', proposal_text: 'delta' })) }

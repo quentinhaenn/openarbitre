@@ -467,16 +467,17 @@ export function useRead(action: string, input: Obj = {}, enabled = true) {
   const { gen, conn } = useStore()
   const [r, setR] = useState<Result | null>(null)
   const key = JSON.stringify(input)
-  const shown = useRef({ of: '', gen: -1 }) // the question on screen and the store generation of its answer
+  const turn = useRef({ of: '', asked: 0, shown: 0 }) // the question, how many times it was asked, which asking is on screen
   useEffect(() => {
     const of = enabled ? `${action} ${key}` : ''
-    if (shown.current.of !== of) shown.current = { of, gen: -1 }
+    if (turn.current.of !== of) turn.current = { of, asked: 0, shown: 0 }
     if (!enabled) return
-    const mine = shown.current
+    const t = turn.current
+    const n = ++t.asked
     sharedRead(action, key, gen, conn)
       .then((x) => {
-        if (shown.current !== mine || gen < mine.gen) return
-        mine.gen = gen
+        if (turn.current !== t || n < t.shown) return
+        t.shown = n
         setR(x)
       })
       .catch(() => undefined)
@@ -492,13 +493,11 @@ export function useLastRead(action: string, input: Obj = {}, enabled = true) {
   return last.current
 }
 
-let lastProjects: Result | null = null
-/** The project reading when the server offers it (`real`), re-read with the store. A new mount starts from the last answer of the page; `data` is null until the first one, `refused` says why it stays so. */
+/** The project reading when the server offers it (`real`), re-read with the store. `data` is null until the first answer, `refused` says why it stays so. */
 export function useProjects(): { real: boolean; data: Projects | null; refused: string | null } {
   const { can } = useStore()
   const real = can([ACTION]).real
-  const r = lastOk(lastProjects, useLastRead(ACTION))
-  if (r?.ok) lastProjects = r
+  const r = useLastRead(ACTION)
   return { real, data: real && r?.ok ? toProjects(r.data) : null, refused: r && !r.ok ? `${r.id}: ${r.message}` : null }
 }
 

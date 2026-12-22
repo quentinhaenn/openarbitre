@@ -35,6 +35,8 @@ const fresh = () => ({
   churnMs: 0,
   repos: ['/r/anvil'],
   asked: [],
+  lists: 0,
+  held: null,
   down: false,
   state: 'open',
   merges: [],
@@ -105,9 +107,13 @@ const serve = async () => {
       let body = ''
       for await (const c of req) body += c
       if (url.pathname === '/api/diff.excerpt' && S.textMs) await new Promise((r) => setTimeout(r, S.textMs))
-      if (url.pathname === '/api/anvil.project.list' && S.projectsMs) await new Promise((r) => setTimeout(r, S.projectsMs))
       if (url.pathname === '/api/diff.summary' && S.down) return res.destroy()
       const d = answer(url.pathname.slice(5), JSON.parse(body || url.searchParams.get('input') || '{}'))
+      // answered with what was declared when it was asked
+      if (url.pathname === '/api/anvil.project.list') {
+        S.lists++
+        await new Promise((r) => (S.held ? S.held.push(r) : setTimeout(r, S.projectsMs)))
+      }
       if (d === 'lost') return (res.writeHead(200, { 'Content-Length': 100 }), res.write('{', () => res.destroy())) // cut after the headers: with no byte at all, Chrome itself sends the request again
       res.setHeader('Content-Type', 'application/json')
       return res.end(JSON.stringify(d.ok === false ? d : { ok: true, data: d }))
@@ -234,7 +240,32 @@ try {
   assert.ok(await n.waitFor(() => !!document.querySelector('article .evb'), 8000), 'the report opens without the project list')
   await n.evaluate(() => document.querySelector('article .evb').click())
   assert.ok(await n.waitFor(() => /declared repositories could not be read \(store_busy: no list\)/.test(document.querySelector('.ins')?.textContent), 5000), 'a refused list is said in the panel')
+  // the list comes at last while the panel is open: the source is read
+  Object.assign(S, { noProjects: false, churnMs: 200 })
+  assert.ok(await n.waitFor(() => !!document.querySelector('.ins .ln.hit'), 5000), 'a list that comes later is used')
   await n.close()
+  // two lists cross: the one asked first answers last, and does not come back
+  S = { ...fresh(), held: [], noText: true, repos: ['/r/old', '/r/older'] } // no text yet: the page remembers the repository that gave one
+  const late = S.held
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+  const until = async (ok, why) => { for (let i = 0; i < 160 && !ok(); i++) await pause(50); assert.ok(ok(), why) }
+  const o = await openPage(started.cdp, started.server.url, dir)
+  await o.goto(SEL)
+  await until(() => late.length > 0, 'the list is asked')
+  await pause(500)
+  const askedOnce = S.lists
+  Object.assign(S, { held: null, repos: ['/r/openarbitre', '/r/b'], churnMs: 100 })
+  await until(() => S.lists > askedOnce, 'the store changed: the list is asked again')
+  S.churnMs = 0
+  await pause(1500)
+  Object.assign(S, { noText: false, asked: [] })
+  late.forEach((go) => go())
+  await pause(500)
+  assert.ok(await o.waitFor(() => !!document.querySelector('article .evb'), 8000), 'the report opens')
+  await o.evaluate(() => document.querySelector('article .evb').click())
+  assert.ok(await o.waitFor(() => !!document.querySelector('.ins .ln.hit'), 5000), 'the newer list is the one used')
+  assert.deepEqual(new Set(S.asked), new Set(['/r/openarbitre']), 'never the older list')
+  await o.close()
   p = await openPage(started.cdp, started.server.url, dir)
 
   // an acceptance given at another head says so

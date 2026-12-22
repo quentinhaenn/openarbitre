@@ -14,11 +14,11 @@ The excerpt itself is not the cause: 85 ms at a machine load of 35 (deployed bui
 
 ## Acceptance criteria
 
-- AC-1 A source opened on a page that already knows the projects is read without waiting for `anvil.project.list`.
+- AC-1 The review page reads the declared repositories once and hands them to its panels: a source that opens never waits for a read of its own.
 - AC-2 A store that changes faster than a read answers does not starve that read: the late answer is shown, the newer one replaces it, an older one never replaces a newer one.
 - AC-3 The declared repository whose folder is named like the pull request's repository is tried first.
-- AC-4 A refused project list is said in the panel, never awaited for ever.
-- AC-5 The rule "opened" is unchanged: a source counts once its text was shown, or its read failed (said as unread). Closing the panel before does not count.
+- AC-4 A refused project list is said in the panel; when another list arrives, the source is read with it.
+- AC-5 This PR does not touch what counts as opened. ST-235 changes it (pilot, 2026-12-22: only a text that was shown counts, a failed read never does).
 
 ## Tasks
 
