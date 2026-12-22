@@ -327,4 +327,4 @@ impl<R: anvil_core::Repo> Agents<R> {
 
 #[cfg(test)]
 #[path = "agents_work_tests.rs"]
-mod tests;
+pub(super) mod tests;

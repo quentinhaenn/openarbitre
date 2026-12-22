@@ -97,18 +97,18 @@
       "at": "2026-12-22T01:12:00+00:00"
     },
     "T-8": {
-      "status": "in_progress",
-      "note": "document rules, kinds sheet/da/review, restore laws/document.law and renumber TR-02/INV-05/REF-05 (TF)",
+      "status": "done",
+      "note": "document rules and law",
       "pr": 2,
       "started": "2026-12-22T02:30:35+00:00",
-      "at": "2026-12-22T02:30:35+00:00"
+      "at": "2026-12-22T02:44:25Z"
     },
     "T-9": {
-      "status": "in_progress",
-      "note": "doc actions with fence re-read under the lock, no file kinds (TF); needs S-A1 PR 1",
+      "status": "done",
+      "note": "doc.submit and doc.show",
       "pr": 2,
       "started": "2026-12-22T02:30:35+00:00",
-      "at": "2026-12-22T02:30:35+00:00"
+      "at": "2026-12-22T02:44:25Z"
     },
     "T-10": {
       "status": "in_progress",
@@ -182,18 +182,18 @@
       "at": "2026-12-22T01:35:13+00:00"
     },
     "T-21": {
-      "status": "in_progress",
-      "note": "cycle_doc_revision DocRef, doc_ref_exists, latest_doc_ref for B (RG-197-21); consumer rows for C.5/C.6",
+      "status": "done",
+      "note": "DocRef, latest_doc_ref, doc_ref_exists",
       "pr": 2,
       "started": "2026-12-22T02:30:35+00:00",
-      "at": "2026-12-22T02:30:35+00:00"
+      "at": "2026-12-22T02:44:25Z"
     },
     "T-22": {
       "status": "in_progress",
-      "note": "AGENTS.md (7 rows), light-cycle.md, tests-first-coder.md from the machine, work item and hand-run paths: PILOT SIGNATURE",
+      "note": "written, to sign by the pilot",
       "pr": 2,
       "started": "2026-12-22T02:30:35+00:00",
-      "at": "2026-12-22T02:30:35+00:00"
+      "at": "2026-12-22T02:44:25Z"
     },
     "T-23": {
       "status": "todo",

@@ -186,6 +186,8 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | close at merge (ST-197) | `close_merged` in `wiring/agents_end.rs`, run by `with_close` after `prs.merge`: ends the work item when the branch's session is the last submitter and `Chantier::gate` passes; the release stays in `agents.chantier.end` |
 | task, plan meta (ST-197) | `work::WorkTask` and its machine (`work.rs`, `laws/task.law`); records `agents/story_task` and `story_plan`; written by `agents.story.plan.set` (planner) and `agents.story.task.set` (skeleton, code), or the pilot with `rev` |
 | story lock (ST-197) | record `agents/story_lock`: the sealed tests and law files of an accepted skeleton submit, read by `law.status` only; the code submit recomputes the lock from the skeleton commit (`seal_at`) |
+| cycle document, revision (ST-197) | a `sheet`, `da` or `review` of a work item: records `agents/story_doc` (`<story>.<kind>.<n>`), never changed once written; written by `agents.story.doc.submit`, read by `agents.story.doc.show`; its state is computed from its phase (`doc_state`, `laws/document.law`) |
+| documents digest (ST-197) | `docs_digest` in `wiring/agents_docs.rs`: hash of the latest revision of each kind; part of the digest of every submission, so an approval binds commit and documents |
 | hand-run story (ST-197) | a story with no work item: its `state.json` files stay, read by `repo_rows` for `agents.progress.list` (`source: repo`) in the repositories of the project registry, until the MVP ends |
 
 ## Bound transitions (ST-208)
