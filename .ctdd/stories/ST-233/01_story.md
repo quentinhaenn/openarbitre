@@ -28,6 +28,8 @@ Light cycle, size S, zone Std. The contract row is signed by the pilot (2026-12-
   | `pending`, `todo` or none | `closed`, or `in_progress` when current | not started |
   | anything else | `unknown` | the raw value is in `reason` |
 
+  `by` is a declaration in a file: it never proves an authorization, for a transition or a merge (pilot). The 55 old phases that name nobody read `done`; no validation is rebuilt for them.
+
   Optional fields of a phase: `by`, `reason`, and `ref` (the proof; kept in the file, not served). A task may be `abandoned`. A store phase is `validated` when its history says the pilot validated it, else `done`. Measured on the 202 files: 33 `deferred`, 31 `todo`, 5 other words and every `done` were shown as validated; 55 phases say `validated` and name nobody.
 - **R-8 the next active step** is the first one not started, in progress, to validate or unknown. A deferred, administratively closed, abandoned or skipped phase never is, and asks nobody for anything. A story whose only remaining phases are deferred says "Deferred", not "Done".
 - **R-9 the records of 2026-12-22 (#614) are moved to these values**, with the proof in `ref`.
@@ -36,5 +38,5 @@ Light cycle, size S, zone Std. The contract row is signed by the pilot (2026-12-
 - T-1: red tests. - T-2: `agents_progress.rs`, `agents_epic.rs` (no note), `docs/contract/ST-233.md`. - T-4: the phase states (R-7, R-8), Rust then interface. - T-5: the records (R-9). - T-3: `ofProject` and the comment of `workScope.ts`.
 
 ## Out of scope
-- Recording a deferral or an administrative close in the store: a new transition of the state machine, full cycle.
+- Recording a deferral or an administrative close in the store: ST-236, full cycle.
 - Naming who validated the 55 old phases.
