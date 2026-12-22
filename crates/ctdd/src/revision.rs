@@ -19,6 +19,8 @@ pub struct Row {
     pub cases: Option<usize>,
     pub minimum: Option<usize>,
     pub tests: Option<usize>,
+    /// 0-based indexes of the unread `\example`s (RG-209-5).
+    pub examples_unread: Vec<usize>,
 }
 
 /// What `law.verify` stores per repository and domain.

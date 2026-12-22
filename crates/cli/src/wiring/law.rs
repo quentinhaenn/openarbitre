@@ -12,8 +12,9 @@ use anvil_core::{
     Problem, Property, Schema, Status, Store, StoreError, Value,
 };
 use anvil_ctdd::check::{Exploration, Severity, explore};
-use anvil_ctdd::diag::Pos;
-use anvil_ctdd::facts::Explored;
+use anvil_ctdd::diag::{Pos, Range};
+use anvil_ctdd::examples::Mark;
+use anvil_ctdd::facts::{Explored, RuleFacts, explored, rule_facts};
 use anvil_ctdd::revision::{Revision, Row, VerdictRecord, sha256_hex, stale};
 use anvil_ctdd::sort::Sorts;
 use anvil_ctdd::spec::{Spec, build, parse as parse_spec, print};
@@ -236,8 +237,8 @@ fn front(root: &Path, names: &[String]) -> Result<Front, ActionError> {
     Ok(f)
 }
 
-/// Passes 4 and 5 (resolve against the code, trace against the committed specs) of the laws of `f`; the code index with the reports.
-fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Report>) {
+/// The code index of the files `names` of `root`, through the cache at `db`.
+fn index(root: &Path, names: &[String], db: &Path) -> Index {
     // Fixture trees carry sample tags and are not this repository's code.
     let refs: Vec<&str> = names
         .iter()
@@ -250,7 +251,12 @@ fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Repo
         .iter()
         .map(|(n, d)| (n.as_str(), d.as_str()))
         .collect();
-    let index = Index::build(&Project::build(indexed, &crate_refs));
+    Index::build(&Project::build(indexed, &crate_refs))
+}
+
+/// Passes 4 and 5 (resolve against the code, trace against the committed specs) of the laws of `f`; the code index with the reports.
+fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Report>) {
+    let index = index(root, names, db);
     let committed: Vec<Spec> = f
         .laws
         .iter()
@@ -391,6 +397,10 @@ fn pos_value(p: Pos) -> Value {
     ])
 }
 
+fn range_value(r: Range) -> Value {
+    object([("start", pos_value(r.start)), ("end", pos_value(r.end))])
+}
+
 /// A diagnostic as served: the legacy fields (`kind` kept) and `file`, `severity`, `source`, `range` (absent for a whole-file finding).
 fn typed_value(kind: &str, d: &Diagnostic) -> Value {
     let severity = match d.severity {
@@ -409,10 +419,7 @@ fn typed_value(kind: &str, d: &Diagnostic) -> Value {
         ("source", Value::Str(d.source.as_str().into())),
     ];
     if let Some(r) = d.range {
-        kv.push((
-            "range",
-            object([("start", pos_value(r.start)), ("end", pos_value(r.end))]),
-        ));
+        kv.push(("range", range_value(r)));
     }
     object(kv)
 }
@@ -490,6 +497,9 @@ fn record_text(rec: &VerdictRecord) -> String {
                     row[k] = n.into();
                 }
             }
+            if !r.examples_unread.is_empty() {
+                row["examples_unread"] = r.examples_unread.clone().into();
+            }
             row
         })
         .collect();
@@ -518,6 +528,14 @@ fn parse_record(text: &str) -> Option<VerdictRecord> {
                 cases: n("cases"),
                 minimum: n("minimum"),
                 tests: n("tests"),
+                examples_unread: r["examples_unread"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|i| i.as_u64().and_then(|i| usize::try_from(i).ok()))
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             })
         })
         .collect::<Option<Vec<_>>>()?;
@@ -551,10 +569,83 @@ fn kind_of(word: &str) -> VKind {
     }
 }
 
-/// The model-checking word of a domain.
-// ponytail: not computed until ST-209 T-10 (`facts::explored`); the word reads `not_computed`.
-fn model_checked() -> Explored {
-    Explored::Not("not_computed")
+/// `explored` or `not_explored` of the law at `path`, as compiled by `f` (RG-209-20).
+fn explored_of(f: &Front, path: &str) -> Explored {
+    f.laws
+        .iter()
+        .zip(&f.explored)
+        .find(|(l, _)| l.path == path)
+        .map_or_else(
+            || explored(None, None),
+            |(l, (_, exp))| explored(Some(&l.law), Some(exp)),
+        )
+}
+
+/// The one key of an `Explored`: `explored` or `not_explored`.
+fn explored_entry(e: &Explored) -> (&'static str, Value) {
+    match e {
+        Explored::Explored { states, bound } => (
+            "explored",
+            object([
+                (
+                    "states",
+                    Value::Int(i64::try_from(*states).unwrap_or(i64::MAX)),
+                ),
+                ("bound", Value::Int(i64::from(*bound))),
+            ]),
+        ),
+        Explored::Not(r) => ("not_explored", Value::Str((*r).into())),
+    }
+}
+
+/// Rule facts as served by `law.status` and `law.check` (RG-209-22).
+fn rules_value(rules: &[RuleFacts]) -> Value {
+    let strs = |v: &[String]| Value::List(v.iter().cloned().map(Value::Str).collect());
+    Value::List(
+        rules
+            .iter()
+            .map(|r| {
+                let resolves = r
+                    .resolves
+                    .iter()
+                    .map(|x| {
+                        object([
+                            ("term", Value::Str(x.term.clone())),
+                            ("ids", strs(&x.ids)),
+                            ("status", Value::Str(x.status.into())),
+                        ])
+                    })
+                    .collect();
+                let examples = r
+                    .examples
+                    .iter()
+                    .map(|x| {
+                        let mark = match x.mark {
+                            Mark::In => "in",
+                            Mark::Out => "out",
+                            Mark::Probe => "probe",
+                        };
+                        object([
+                            ("mark", Value::Str(mark.into())),
+                            ("subject", Value::Str(x.subject.clone())),
+                            ("value", Value::Str(x.value.clone())),
+                        ])
+                    })
+                    .collect();
+                let mut kv = vec![
+                    ("id", Value::Str(r.id.clone())),
+                    ("hash", Value::Str(r.hash.clone())),
+                    ("resolves", Value::List(resolves)),
+                    ("checks", strs(&r.checks)),
+                    ("examples", Value::List(examples)),
+                ];
+                if let Some(range) = r.range {
+                    kv.push(("range", range_value(range)));
+                }
+                object(kv)
+            })
+            .collect(),
+    )
 }
 
 fn int_of(n: usize) -> Value {
@@ -597,7 +688,7 @@ fn words_value(w: &Words) -> Value {
 }
 
 /// A verdict row as a value; `extra` are the fields that differ between `law.verify` and `law.status`.
-fn row_value(r: &Row, extra: Vec<(&str, Value)>) -> Value {
+fn row_value(r: &Row, model: &Explored, extra: Vec<(&str, Value)>) -> Value {
     let v = Verdict {
         rule: r.id.clone(),
         kind: kind_of(&r.verdict),
@@ -606,14 +697,14 @@ fn row_value(r: &Row, extra: Vec<(&str, Value)>) -> Value {
         cases: r.cases,
         minimum: r.minimum,
         tests: r.tests.unwrap_or(0),
-        examples_unread: Vec::new(),
+        examples_unread: r.examples_unread.clone(),
     };
     let mut kv = vec![
         ("id", Value::Str(r.id.clone())),
         ("verdict", Value::Str(r.verdict.clone())),
         ("detail", Value::Str(r.detail.clone())),
         ("blocking", Value::Bool(r.blocking)),
-        ("words", words_value(&guarantee(&v, &model_checked()))),
+        ("words", words_value(&guarantee(&v, model))),
     ];
     kv.extend(r.cases.map(|n| ("cases", int_of(n))));
     kv.extend(r.minimum.map(|n| ("minimum", int_of(n))));
@@ -661,10 +752,11 @@ async fn status<S: Store>(
     let root = repo::root(cwd)?;
     let names = repo::list(&root)?;
     let f = front(&root, &names)?;
-    let reports = if f.laws.is_empty() {
-        Vec::new()
+    let (index, reports) = if f.laws.is_empty() {
+        (None, Vec::new())
     } else {
-        back(&root, &names, db, &f).1
+        let (index, reports) = back(&root, &names, db, &f);
+        (Some(index), reports)
     };
     let locks = story_locks(&root)?;
     let mut domains = Vec::new();
@@ -688,6 +780,16 @@ async fn status<S: Store>(
                 .map(|r| typed_value("resolve", &r.diag)),
         );
         let now = revision(&root, &names, domain, parse_spec(&spec).ok().as_ref());
+        let model = explored_of(&f, p);
+        // From the law compiled now, never the committed `.spec` (RG-209-22).
+        let rules = f
+            .laws
+            .iter()
+            .zip(&f.explored)
+            .find(|(l, _)| &l.path == p)
+            .zip(index.as_ref())
+            .map(|((l, (sorts, exp)), ix)| rule_facts(&l.law, sorts, ix, exp))
+            .unwrap_or_default();
         let verdicts: Vec<Value> = stored(ctx, &root, domain)
             .await?
             .map(|rec| {
@@ -701,13 +803,13 @@ async fn status<S: Store>(
                             ("stale", Value::Bool(st.stale)),
                             ("stale_reasons", strings(&st.reasons)),
                         ]);
-                        row_value(r, extra)
+                        row_value(r, &model, extra)
                     })
                     .collect()
             })
             .unwrap_or_default();
         let by = locked_by(&locks, domain);
-        domains.push(object([
+        let mut entry = vec![
             ("domain", Value::Str(domain.to_string())),
             ("file", Value::Str(p.clone())),
             ("law", Value::Str(read(p))),
@@ -729,7 +831,12 @@ async fn status<S: Store>(
                 ]),
             ),
             ("verdicts", Value::List(verdicts)),
-        ]));
+            ("law_hash", Value::Str(now.law_hash.clone())),
+            ("spec_hash", Value::Str(now.spec_hash.clone())),
+            ("rules", rules_value(&rules)),
+        ];
+        entry.push(explored_entry(&model));
+        domains.push(object(entry));
     }
     Ok(object([("domains", Value::List(domains))]))
 }
@@ -904,12 +1011,11 @@ fn cargo_test(
     Ok(text)
 }
 
-/// The check-mode compile before the tests: refuses on anything but drift; the drifted rule ids per domain, from the trace reports.
-fn precheck(
-    root: &Path,
-    names: &[String],
-    db: &Path,
-) -> Result<BTreeMap<String, Vec<String>>, ActionError> {
+/// Drifted rule ids per domain, then `explored` per domain.
+type Prechecked = (BTreeMap<String, Vec<String>>, BTreeMap<String, Explored>);
+
+/// The check-mode compile before the tests: refuses on anything but drift; the drifted ids come from the trace reports.
+fn precheck(root: &Path, names: &[String], db: &Path) -> Result<Prechecked, ActionError> {
     let f = front(root, names)?;
     let mut lines: Vec<String> = f.typed.iter().map(|(p, _, d)| line_of(p, d)).collect();
     if f.blocked {
@@ -940,7 +1046,15 @@ fn precheck(
             drift.entry(d.to_string()).or_default().push(id.to_string());
         }
     }
-    Ok(drift)
+    let models = f
+        .laws
+        .iter()
+        .filter_map(|l| {
+            let d = l.path.strip_prefix("laws/")?.strip_suffix(".law")?;
+            Some((d.to_string(), explored_of(&f, &l.path)))
+        })
+        .collect();
+    Ok((drift, models))
 }
 
 /// The revisions of the domains of `specs`, in order.
@@ -960,7 +1074,7 @@ async fn verify<S: Store>(
 ) -> Result<Value, ActionError> {
     let root = repo::root(cwd)?;
     let names = repo::list(&root)?;
-    let drift = precheck(&root, &names, db)?;
+    let (drift, models) = precheck(&root, &names, db)?;
     let mut specs = Vec::new();
     let dir = std::fs::read_dir(root.join("laws"))
         .map_err(|_| refusal("law_unreadable", "cannot read laws/"))?;
@@ -1102,9 +1216,15 @@ async fn verify<S: Store>(
     let rows: Vec<Value> = records
         .iter()
         .flat_map(|rec| {
-            rec.rows
-                .iter()
-                .map(|r| row_value(r, vec![("domain", Value::Str(rec.domain.clone()))]))
+            // A `.spec` with no `.law` was not compiled.
+            let model = models
+                .get(&rec.domain)
+                .cloned()
+                .unwrap_or_else(|| explored(None, None));
+            rec.rows.iter().map(move |r| {
+                let domain = vec![("domain", Value::Str(rec.domain.clone()))];
+                row_value(r, &model, domain)
+            })
         })
         .collect();
     let revs: Vec<Value> = records
@@ -1138,6 +1258,7 @@ fn row_of(v: &Verdict) -> Row {
         cases: v.cases,
         minimum: v.minimum,
         tests: Some(v.tests),
+        examples_unread: v.examples_unread.clone(),
     }
 }
 
@@ -1345,6 +1466,21 @@ fn descriptors() -> Vec<ActionDescriptor> {
                         true,
                         list(diag_schema()),
                     ),
+                    prop("law_hash", "sha256 of the law file.", true, string(None)),
+                    prop(
+                        "spec_hash",
+                        "sha256 of the spec file; empty when none.",
+                        true,
+                        string(None),
+                    ),
+                    explored_prop(),
+                    not_explored_prop(),
+                    prop(
+                        "rules",
+                        "Facts per rule of the law as it is now.",
+                        true,
+                        list(rule_schema()),
+                    ),
                     prop(
                         "revision",
                         "Current head and cleanliness of the tree.",
@@ -1396,6 +1532,68 @@ fn descriptors() -> Vec<ActionDescriptor> {
     ]
 }
 
+fn explored_prop() -> Property {
+    prop(
+        "explored",
+        "The model was explored; else not_explored.",
+        false,
+        Schema::Object(vec![
+            prop("states", "States reached.", true, int()),
+            prop("bound", "Exploration bound.", true, int()),
+        ]),
+    )
+}
+
+fn not_explored_prop() -> Property {
+    prop(
+        "not_explored",
+        "parse_error, no_state_rules, no_initial or state_space_too_large.",
+        false,
+        string(None),
+    )
+}
+
+fn range_schema() -> Schema {
+    Schema::Object(vec![
+        prop("start", "First character.", true, pos_schema()),
+        prop("end", "Last character.", true, pos_schema()),
+    ])
+}
+
+fn rule_schema() -> Schema {
+    Schema::Object(vec![
+        prop("id", "Rule id.", true, string(None)),
+        prop("hash", "Canonical hash of the rule.", true, string(None)),
+        prop(
+            "range",
+            "Keyword to last character, inclusive.",
+            false,
+            range_schema(),
+        ),
+        prop(
+            "resolves",
+            "Terms against the code.",
+            true,
+            list(Schema::Object(vec![
+                prop("term", "As the law writes it.", true, string(None)),
+                prop("ids", "Code items.", true, list(string(None))),
+                prop("status", "exact, ambiguous or missing.", true, string(None)),
+            ])),
+        ),
+        prop("checks", "Tagged tests.", true, list(string(None))),
+        prop(
+            "examples",
+            "Generated boundary rows.",
+            true,
+            list(Schema::Object(vec![
+                prop("mark", "in, out or probe.", true, string(None)),
+                prop("subject", "Path or deadline keyword.", true, string(None)),
+                prop("value", "Printed value.", true, string(None)),
+            ])),
+        ),
+    ])
+}
+
 fn pos_schema() -> Schema {
     Schema::Object(vec![
         prop("line", "Line, 1-based.", true, int()),
@@ -1427,10 +1625,7 @@ fn diag_schema() -> Schema {
             "range",
             "Start and inclusive end; absent for a whole-file finding.",
             false,
-            Schema::Object(vec![
-                prop("start", "First character.", true, pos_schema()),
-                prop("end", "Last character.", true, pos_schema()),
-            ]),
+            range_schema(),
         ),
     ])
 }
