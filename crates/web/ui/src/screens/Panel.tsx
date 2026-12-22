@@ -1,13 +1,15 @@
 // The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
 import { AlertTriangle, ArrowUpRight, BookOpen, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { clearIf, closeAsk, closeLabel, deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, goAgain, isDeferred, outcomeLine, prOf, SUB_MAX, SUBS_MAX, subsCount, subsOpen, whereWords, type Card as RequestCard } from '../card.ts'
+import { canReread, clearIf, closeAsk, closeLabel, deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, goAgain, isDeferred, outcomeLine, prOf, SUB_MAX, SUBS_MAX, subsCount, subsOpen, whereWords, type Card as RequestCard } from '../card.ts'
 import { askCheck } from '../askCheck.ts'
 import { toSession } from '../model.ts'
 import { needsWindow, SEND } from '../orchestrator.ts'
 import { go, parseRoute } from '../route.ts'
 import { list, str } from '../api.ts'
 import { scopesOf } from '../projects.ts'
+import { blockerWords } from '../prs.ts'
+import { snapshotLabel } from '../snapshot.ts'
 import { usePrSnapshots, useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet, UNSERVED } from '../ui.tsx'
 
@@ -20,21 +22,28 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
 
 const Head = ({ sha }: { sha: string }) => <code className="font-mono text-xs" title={sha}>{sha.slice(0, 7)}</code>
 
-/** Why a merge cannot be authorized yet, and the way out: a refresh of the pull requests (ST-208). */
-function Locked({ id, why }: { id: string; why: string }) {
+/** Before a merge go: why it is locked, what GitHub last said, and a refresh of the pull requests (ST-208). */
+function Reread({ c }: { c: RequestCard }) {
   const { reload } = useStore()
-  const { envs } = usePrSnapshots()
+  const { envs, now } = usePrSnapshots()
+  const locator = c.objects.find((o) => o.kind === 'code_review')?.locator.toLowerCase()
+  const said = envs.flatMap(({ state: { list, meta } }) => {
+    const pr = list?.prs.find((p) => p.locator.toLowerCase() === locator)
+    const words = pr && blockerWords(pr)
+    return words && meta?.fetchedAt ? [`GitHub, ${snapshotLabel(meta, now)}: ${words}`] : []
+  })[0]
   const busy = envs.some((e) => e.state.refreshing)
   const failed = envs.map((e) => e.state.refreshError).filter(Boolean).join(' ')
   return (
     <div className="space-y-2">
-      <p id={id} className="rounded-lg bg-attention/10 px-3 py-2.5 text-sm text-attention ring-1 ring-attention/40">{why}</p>
+      {c.goLocked && <p id="go-locked" className="rounded-lg bg-attention/10 px-3 py-2.5 text-sm text-attention ring-1 ring-attention/40">{c.goLocked}</p>}
       {envs.length > 0 ? (
         <Button size="sm" disabled={busy} onClick={() => void Promise.all(envs.map((e) => e.refresh())).then(reload)}>Refresh the pull requests</Button>
       ) : (
         <a className="text-sm text-action hover:underline" href="#/review">Open the pull requests</a>
       )}
       {failed && <p role="status" className="text-sm text-error">{failed}</p>}
+      {said && <p className="text-sm text-soft">{said}</p>}
     </div>
   )
 }
@@ -264,7 +273,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
     <div className="space-y-3">
       {c.run === 'unknown' && unknown}
       {again && <p role="status" className="rounded-lg bg-attention/10 px-3 py-2.5 text-sm text-attention ring-1 ring-attention/40">{c.status}</p>}
-      {c.goLocked && <Locked id="go-locked" why={c.goLocked} />}
+      {canReread(c) && <Reread c={c} />}
       {c.run === 'failed' && <p role="status" className="rounded-lg bg-error/10 px-3 py-2 text-sm text-error ring-1 ring-error/40">{c.status}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {c.kind === 'decision' && <span className="text-sm text-soft">Choose an option below, or:</span>}

@@ -70,7 +70,7 @@ pub(crate) fn forge_for(store: &SqliteStore, env: &str, timeout_ms: u64) -> Opti
 }
 
 /// The fixed merge of a pull request, ready to start (ST-208 N-a).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct MergeCall {
     pub program: String,
     pub args: Vec<String>,
@@ -90,6 +90,10 @@ pub(crate) trait RepoForge {
 
     /// What merges the pull request `locator` at `head`, as the account of `repo`. Nothing runs.
     fn merge_call(&self, repo: &str, locator: &str, head: &str) -> Result<MergeCall, PortError>;
+
+    /// What GitHub holds the merge back for, checks apart.
+    fn held_back(&self, repo: &str, locator: &str)
+    -> Result<Option<anvil_prs::Refusal>, PortError>;
 }
 
 impl<F: anvil_core::Forge> RepoForge for F {
@@ -104,6 +108,11 @@ impl<F: anvil_core::Forge> RepoForge for F {
 
     fn merge_call(&self, _: &str, _: &str, _: &str) -> Result<MergeCall, PortError> {
         Err(PortError::Failed("this forge only reads".into()))
+    }
+
+    // it can start no merge
+    fn held_back(&self, _: &str, _: &str) -> Result<Option<anvil_prs::Refusal>, PortError> {
+        Ok(None)
     }
 }
 
@@ -124,11 +133,14 @@ impl EnvForge {
     }
 
     /// The token of the account of `repo`'s environment, as the store at `path` says.
-    fn token_of(&self, path: &Path, repo: &str) -> Option<String> {
-        let store = crate::store::open_existing(path).ok().flatten()?;
-        let projects = block_on(anvil_memory::ops::projects(&store)).ok()?.ok()?;
-        let env = environment_of(repo, &projects)?;
-        gh_token(&store, env, self.timeout_ms)
+    fn token_of(&self, path: &Path, repo: &str) -> Result<String, PortError> {
+        let found = || {
+            let store = crate::store::open_existing(path).ok().flatten()?;
+            let projects = block_on(anvil_memory::ops::projects(&store)).ok()?.ok()?;
+            let env = environment_of(repo, &projects)?;
+            gh_token(&store, env, self.timeout_ms)
+        };
+        found().ok_or_else(|| Self::no_account(repo))
     }
 
     fn read_now(
@@ -137,12 +149,12 @@ impl EnvForge {
         kind: ForgeKind,
         locator: &str,
     ) -> Result<ForgeObject, PortError> {
-        let none = || Self::no_account(repo);
         // ponytail: opens the store and runs `gh auth token` on every read; cache per call site if reads grow.
-        let path = super::agents::store_path().map_err(|_| none())?;
-        let token = self.token_of(&path, repo).ok_or_else(none)?;
+        let path = super::agents::store_path().map_err(|_| Self::no_account(repo))?;
+        let token = self.token_of(&path, repo)?;
         let forge = AccountForge::new(self.timeout_ms, &token);
-        block_on(anvil_core::Forge::read(&forge, kind, locator)).map_err(|_| none())?
+        block_on(anvil_core::Forge::read(&forge, kind, locator))
+            .map_err(|_| Self::no_account(repo))?
     }
 }
 
@@ -159,8 +171,7 @@ impl RepoForge for EnvForge {
 
     fn merge_call(&self, repo: &str, locator: &str, head: &str) -> Result<MergeCall, PortError> {
         let args = super::pulls::merge_argv(locator, head, None)?;
-        let none = || Self::no_account(repo);
-        let path = super::agents::store_path().map_err(|_| none())?;
+        let path = super::agents::store_path().map_err(|_| Self::no_account(repo))?;
         if crate::sandbox::is_sandbox(&path) {
             let why = "a sandbox store cannot reach the outside";
             return Err(PortError::Failed(why.into()));
@@ -168,8 +179,23 @@ impl RepoForge for EnvForge {
         Ok(MergeCall {
             program: "gh".into(),
             args,
-            token: self.token_of(&path, repo).ok_or_else(none)?,
+            token: self.token_of(&path, repo)?,
         })
+    }
+
+    fn held_back(
+        &self,
+        repo: &str,
+        locator: &str,
+    ) -> Result<Option<anvil_prs::Refusal>, PortError> {
+        use super::pulls::GhPulls;
+        use anvil_prs::{PullForge, Token};
+        let path = super::agents::store_path().map_err(|_| Self::no_account(repo))?;
+        let token = Token::new(&self.token_of(&path, repo)?);
+        let pr = GhPulls::new(self.timeout_ms, self.timeout_ms)
+            .get(&token, locator)
+            .map_err(|_| PortError::Failed("the pull request cannot be read".into()))?;
+        Ok(anvil_prs::held_back(&pr))
     }
 }
 

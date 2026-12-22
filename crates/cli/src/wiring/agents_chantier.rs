@@ -3548,7 +3548,15 @@ impl<R: anvil_core::Repo> Agents<R> {
                 return Err(to_error(Refusal::new(PHASE_CHANGED, "phase", why)));
             }
         }
-        Ok(())
+        let unread = |_| {
+            let why = "what holds the merge back cannot be read";
+            to_error(Refusal::new(PATCH_UNREADABLE, "object", why))
+        };
+        let held = self.forge.held_back(&ext.repo, &ext.review);
+        match held.map_err(unread)? {
+            Some(r) => Err(ActionError::refusal(r.id(), r.message())),
+            None => Ok(()),
+        }
     }
 }
 

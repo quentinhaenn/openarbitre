@@ -100,7 +100,10 @@ const MOVED = ['target_moved', 'pr_head_moved']
 /** A go cleared because the pull request moved: it can be given again from the card. */
 export const goAgain = (c: Pick<Card, 'kind' | 'state' | 'staleReason'>) => c.kind === 'authorize' && c.state === 'stale' && MOVED.includes(c.staleReason ?? '')
 
-const UNPINNED = 'This pull request is not in the last refresh, so its commit and its target branch are unknown. Refresh the pull requests, then authorize.'
+/** A merge whose go is still to give: the pull requests can be read again before it. */
+export const canReread = (c: Pick<Card, 'kind' | 'state' | 'staleReason' | 'scope'>) => c.scope === 'merge' && c.kind === 'authorize' && (c.state === 'waiting' || goAgain(c))
+
+const UNPINNED = 'This pull request is not in the last refresh, so its commit and its target branch are unknown. Refresh the pull requests, then authorize. If it is still missing, it is closed or not in your lists: send the request back.'
 
 /** `null` when the document is not a gesture card. */
 export function toCard(d: Obj): Card | null {
@@ -123,7 +126,7 @@ export function toCard(d: Obj): Card | null {
   const head = str(d, 'head') || undefined
   const staleReason = str(d, 'stale_reason')
   const again = goAgain({ kind, state, staleReason })
-  const goLocked = scope === 'merge' && kind === 'authorize' && (state === 'waiting' || again) && !(targetBranch && head) ? UNPINNED : undefined
+  const goLocked = canReread({ kind, state, staleReason, scope }) && !(targetBranch && head) ? UNPINNED : undefined
   const offered: Action[] =
     state === 'waiting'
       ? kind === 'authorize'
@@ -333,7 +336,7 @@ const SENTENCE: Record<string, [string, boolean]> = {
   nothing_to_name: ['nothing names this production change, so it cannot be confirmed.', false],
   object_changed: ['the pull request changed since you looked; read it again.', true],
   not_verifiable: ['the pull request cannot be checked now.', true],
-  gesture_changed: ['the agent changed this request; read it again.', false],
+  gesture_changed: ['this request or its pull request changed since you saw it; read it again.', true],
   gesture_not_playable: ['this request is blocked.', true],
   gesture_revision_stale: ['the working copy or the pull request moved.', true],
   merge_not_pinned: ['this merge carries its own command, which Anvil no longer runs. Send it back: its agent asks again with the pull request only.', false],

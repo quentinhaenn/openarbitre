@@ -27,6 +27,8 @@ pub(crate) fn with_merge(
         && let Ok(Value::Object(out)) = &mut r
         && text(out, "scope") == "merge"
         && !out.contains_key("head")
+        && text(out, "status") == "active"
+        && text(out, "authorization") == "no"
         && let Some((locator, branch, head)) = listed_pull(out, store, author, clock)
     {
         let command = super::pulls::merge_text(&locator, &head);
@@ -71,7 +73,7 @@ fn listed_pull(
         return None;
     };
     rows.iter().find_map(|row| match row {
-        Value::Object(row) if text(row, "locator") == locator => Some((
+        Value::Object(row) if text(row, "locator").eq_ignore_ascii_case(locator) => Some((
             locator.to_string(),
             text(row, "base").to_string(),
             text(row, "head").to_string(),

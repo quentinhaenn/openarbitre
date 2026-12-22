@@ -160,8 +160,8 @@ pub(super) struct Taking {
     running: Running,
     gest: Gest,
     limit: Duration,
-    /// The head a merge was started at.
-    merge_head: Option<String>,
+    /// The go a merge was started on.
+    merge_go: Option<Authorized>,
 }
 
 /// ST-208 T-e, N-a: the pull request is no longer what the go was given for. The go is cleared
@@ -462,14 +462,15 @@ impl<R: Repo> Agents<R> {
             let why = format!("cannot start: {why}");
             refused(Refusal::new(EXEC_UNAVAILABLE, "gesture", why))
         };
-        let merge_head = (g.l.ext.scope == "merge").then(|| {
-            let go = fresh.l.ext.authorized.as_ref();
-            go.map_or_else(String::new, |a| a.head.clone())
-        });
+        // ST-208 N-a: a merge never runs in the copy its agent writes
+        let merging = g.l.ext.scope == "merge";
+        let cwd = if merging { Path::new("/") } else { &copy };
+        let merge_go = fresh.l.ext.authorized.clone().filter(|_| merging);
         let (call, env);
-        let run = match &merge_head {
-            None => Run::Shell(&g.command),
-            Some(head) => {
+        let run = match merging {
+            false => Run::Shell(&g.command),
+            true => {
+                let head = merge_go.as_ref().map_or("", |a| a.head.as_str());
                 call = self
                     .forge
                     .merge_call(&g.l.ext.repo, &g.l.ext.review, head)
@@ -483,6 +484,8 @@ impl<R: Repo> Agents<R> {
                     ("GH_TOKEN", Some(call.token.as_str())),
                     ("GITHUB_TOKEN", None),
                     ("GH_ENTERPRISE_TOKEN", None),
+                    ("GITHUB_ENTERPRISE_TOKEN", None),
+                    ("GH_HOST", None),
                 ];
                 Run::Fixed {
                     program: &call.program,
@@ -491,11 +494,7 @@ impl<R: Repo> Agents<R> {
                 }
             }
         };
-        let launch = Launch {
-            run,
-            cwd: &copy,
-            started,
-        };
+        let launch = Launch { run, cwd, started };
         let running = lease.launch(&launch).map_err(|e| cannot(e.to_string()))?;
         let run = Executing {
             started,
@@ -507,7 +506,7 @@ impl<R: Repo> Agents<R> {
             running,
             gest: read(ctx, &g.id).await?,
             limit: Duration::from_secs(limit),
-            merge_head,
+            merge_go,
         })
     }
 
@@ -521,12 +520,20 @@ impl<R: Repo> Agents<R> {
         let fresh = read(ctx, &t.gest.id).await?;
         let cause = ended_cause(&fresh.l.ext, ended.timed_out);
         let mut res = result_of(cause, ended.code);
-        if let Some(head) = &t.merge_head
-            && res != Res::Success
-        {
+        // the branch the merge landed in, when the go was for another (ST-208 N-a)
+        let mut elsewhere = None;
+        if let Some(go) = &t.merge_go {
             let ext = &t.gest.l.ext;
             let now = self.forge.read(&ext.repo, ForgeKind::Review, &ext.review);
-            res = merge_result(res, head, now.await.ok().as_ref());
+            let now = now.await.ok();
+            if res != Res::Success {
+                res = merge_result(res, &go.head, now.as_ref());
+            }
+            elsewhere = now
+                .filter(|p| p.state == ForgeState::Merged && p.head.as_ref() == Some(&go.head))
+                .and_then(|p| p.base)
+                .filter(|b| *b != go.target_branch)
+                .map(|b| (b, &go.target_branch));
         }
         let end = Ending {
             res,
@@ -534,7 +541,13 @@ impl<R: Repo> Agents<R> {
             code: ended.code,
             copy_changed: self.copy_changed(&fresh).await,
         };
-        let alert = self.write_outcome(ctx, &fresh, &end).await?;
+        let mut alert = self.write_outcome(ctx, &fresh, &end).await?;
+        if let Some((base, branch)) = elsewhere {
+            let title = &fresh.l.item.title;
+            alert = Some(Alert(format!(
+                "{title}: merged into {base}, the go was for {branch}"
+            )));
+        }
         drop(ended.guard);
         Ok(alert)
     }

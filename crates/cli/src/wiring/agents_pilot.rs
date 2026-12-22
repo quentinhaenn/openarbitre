@@ -302,8 +302,14 @@ impl<R: Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         match name {
             GRANT => {
-                let seen = ["fingerprint", "target_branch", "head"].map(|k| s(input, k));
-                self.grant(&s(input, "id"), &seen, ctx).await
+                let [fingerprint, branch, head] =
+                    ["fingerprint", "target_branch", "head"].map(|k| s(input, k));
+                let shown = Shown {
+                    fingerprint: &fingerprint,
+                    branch: &branch,
+                    head: &head,
+                };
+                self.grant(&s(input, "id"), shown, ctx).await
             }
             REVOKE => revoke_gesture(&s(input, "id"), ctx).await,
             SEND_BACK => send_back_gesture(&s(input, "id"), &s(input, "note"), ctx).await,
@@ -316,19 +322,18 @@ impl<R: Repo> Agents<R> {
     }
 
     /// RG-ST44-1.1: checks 1 to 6 from the store, the pull request of a merge (ST-208 T-d) and
-    /// the copy outside any write, one apply. `seen`: the fingerprint, the branch
-    /// and the head displayed.
+    /// the copy outside any write, one apply. `seen`: what the pilot was shown.
     async fn grant<S: Store>(
         &self,
         id: &str,
-        seen: &[String; 3],
+        seen: Shown<'_>,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let l = pilot_load(&ctx.store, id).await?;
-        let [fingerprint, branch, head] = seen;
         let merging = l.ext.scope == "merge";
-        let branch = if merging { branch.as_str() } else { "" };
-        let head = if merging { head.as_str() } else { "" };
+        let fingerprint = seen.fingerprint;
+        let branch = if merging { seen.branch } else { "" };
+        let head = if merging { seen.head } else { "" };
         let shown = Shown {
             fingerprint,
             branch,
@@ -370,7 +375,7 @@ impl<R: Repo> Agents<R> {
             return Err(refused(stale.refusal(&l.ext.revision)));
         }
         let a = Authorized {
-            fingerprint: fingerprint.clone(),
+            fingerprint: fingerprint.to_string(),
             at: now as i64,
             target_branch: branch.into(),
             head: head.into(),

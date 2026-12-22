@@ -51,7 +51,9 @@ impl Refusal {
             Refusal::HeadMoved => "the pull request changed since it was shown",
             Refusal::Draft => "the pull request is a draft",
             Refusal::Conflict => "the pull request has a merge conflict",
-            Refusal::MergeabilityUnknown => "GitHub has not computed mergeability yet; ask again",
+            Refusal::MergeabilityUnknown => {
+                "GitHub has not computed mergeability yet; try again in a moment"
+            }
             Refusal::ChecksFailed => "checks are failing",
             Refusal::ChecksPending => "checks are still running",
             Refusal::ChecksMissing => "the pull request has no checks",
@@ -89,20 +91,37 @@ pub enum Checked {
 /// Why an open pull request cannot be merged now, `None` when it can: the first of draft,
 /// conflict, mergeability unknown, checks failing, running, none, behind, blocked.
 pub fn blocker(pr: &Pr) -> Option<Refusal> {
+    state_blocker(pr)
+        .or_else(|| checks_blocker(pr))
+        .or_else(|| rules_blocker(pr))
+}
+
+/// `blocker` without its checks rows, the state "unstable" passing (ST-208 N-a).
+pub fn held_back(pr: &Pr) -> Option<Refusal> {
+    state_blocker(pr).or_else(|| rules_blocker(pr).filter(|_| pr.merge_state != "unstable"))
+}
+
+fn state_blocker(pr: &Pr) -> Option<Refusal> {
     if pr.draft {
         return Some(Refusal::Draft);
     }
     match pr.mergeable {
-        Mergeable::Conflicting => return Some(Refusal::Conflict),
-        Mergeable::Unknown => return Some(Refusal::MergeabilityUnknown),
-        Mergeable::Mergeable => {}
+        Mergeable::Conflicting => Some(Refusal::Conflict),
+        Mergeable::Unknown => Some(Refusal::MergeabilityUnknown),
+        Mergeable::Mergeable => None,
     }
+}
+
+fn checks_blocker(pr: &Pr) -> Option<Refusal> {
     match pr.checks {
-        CheckState::Failure => return Some(Refusal::ChecksFailed),
-        CheckState::Pending => return Some(Refusal::ChecksPending),
-        CheckState::None => return Some(Refusal::ChecksMissing),
-        CheckState::Success => {}
+        CheckState::Failure => Some(Refusal::ChecksFailed),
+        CheckState::Pending => Some(Refusal::ChecksPending),
+        CheckState::None => Some(Refusal::ChecksMissing),
+        CheckState::Success => None,
     }
+}
+
+fn rules_blocker(pr: &Pr) -> Option<Refusal> {
     match pr.merge_state.as_str() {
         "clean" => None,
         "behind" => Some(Refusal::Behind),
