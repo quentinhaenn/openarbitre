@@ -39,6 +39,10 @@ const fresh = () => ({
   sent: [],
   prs: undefined,
   projects: undefined,
+  accounts: [{ environment: 'personal', login: 'me' }],
+  hold: [], // actions never answered, "prs.list" or "prs.list:employer"
+  refused: [], // the same keys, answered by a refusal
+  truncated: false,
 })
 let S = fresh()
 const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'prs.merge', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.review']
@@ -55,12 +59,12 @@ const answer = (action, input) => {
     case 'presence': return { open: false, authenticators: [], minutes: 15, sandbox: true }
     case 'presence/open-simulated': return { secret: 's' }
     case 'anvil.project.list': return { projects: S.projects ?? [{ name: 'p', environment: 'personal', repos: ['/r/anvil'] }] }
-    case 'prs.account.list': return { accounts: [{ environment: 'personal', login: 'me' }] }
+    case 'prs.account.list': return { accounts: S.accounts }
     case 'prs.version': return { fetched_at: Date.now(), snapshot_version: 1, status: 'ok' }
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
-    case 'prs.list': return { environment: 'personal', viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
-    case 'diff.report': return { report, comparison }
+    case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
+    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : { report, comparison }
     case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
     case 'diff.excerpt': {
       if (S.noText) return refuse('object_not_local', 'the blob is not local')
@@ -87,6 +91,7 @@ const answer = (action, input) => {
   }
 }
 
+const parked = [] // held requests: Chrome makes the next request for the same address wait on them
 const serve = async () => {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
@@ -99,7 +104,11 @@ const serve = async () => {
       for await (const c of req) body += c
       if (url.pathname === '/api/diff.excerpt' && S.textMs) await new Promise((r) => setTimeout(r, S.textMs))
       if (url.pathname === '/api/diff.summary' && S.down) return res.destroy()
-      const d = answer(url.pathname.slice(5), JSON.parse(body || url.searchParams.get('input') || '{}'))
+      const action = url.pathname.slice(5)
+      const input = JSON.parse(body || url.searchParams.get('input') || '{}')
+      const hit = (keys) => keys.includes(action) || keys.includes(`${action}:${input.environment}`)
+      if (hit(S.hold)) return void parked.push(res)
+      const d = hit(S.refused) ? refuse('gh_failed', 'gh is signed out') : answer(action, input)
       if (d === 'lost') return (res.writeHead(200, { 'Content-Length': 100 }), res.write('{', () => res.destroy())) // cut after the headers: with no byte at all, Chrome itself sends the request again
       res.setHeader('Content-Type', 'application/json')
       return res.end(JSON.stringify(d.ok === false ? d : { ok: true, data: d }))
@@ -153,6 +162,10 @@ try {
     assert.match(g[1][2], /1 open · 2 drafts/)
     assert.match(await text('.lp details[data-project="No project"]'), /No declared project holds/, 'it says why it is there')
     assert.match(await text('.lp details[data-repo="acme/web"]'), /your review/)
+    assert.match(await text('.lp details[data-repo="acme/api"] a.li .sub'), /draft/, 'the row says draft')
+    assert.match(await text('.lp .lh'), /3 open · 2 drafts/, 'the head counts them all')
+    assert.deepEqual(await p.evaluate(() => { const a = document.querySelector('.lp details a.li'); return [a.title, getComputedStyle(a.querySelector('.t')).webkitLineClamp] }), ['Title of me/anvil#3', '3'])
+    assert.ok(await p.evaluate(() => getComputedStyle(document.querySelector('.fr .folio')).backgroundColor.match(/\d+/g).slice(0, 3).every((c) => c > 200)), 'the page is lit with nothing open')
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow')
     await shot('list-' + w)
 
@@ -165,14 +178,71 @@ try {
     await p.goto(`#/review?sel=${encodeURIComponent('pr:me/anvil#3')}`)
     await wait(() => document.querySelector('.lp details[data-repo="me/anvil"] > summary')?.getAttribute('aria-current') === 'true', 'a folded header keeps the mark of the open pull request')
 
-    await p.goto('#/review?m=examples')
+    await p.evaluate(() => document.querySelector('.lp a[href="#/review?m=examples"]')?.click()) // the link at the bottom of the list
     await wait(() => document.querySelectorAll('.lp a.li').length === 8 && !document.querySelector('.lp details[data-project]'), 'the examples, alone')
     assert.match(await text('.lp'), /Examples/)
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('.lp a')].some((a) => a.getAttribute('href') === '#/review')), true, 'a way back to the live list')
     await shot('examples-' + w)
     await p.goto('#/review?sel=f476')
     await wait(() => !!document.querySelector('.folio') && document.querySelectorAll('.lp a.li').length === 8, 'a link to one example still opens it')
+    await p.evaluate(() => [...document.querySelectorAll('.fr button')].find((b) => b.textContent === 'Back to list').click())
+    await wait(() => location.hash === '#/review?m=examples', 'back from an example stays in the examples')
+    assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.lp a.li .t')).webkitLineClamp), 'none', 'only the grouped list is cut')
   }
+  // a list being read, refused or cut, and projects not yet read
+  await p.setViewport(1440, 900)
+  const two = [{ environment: 'personal', login: 'me' }, { environment: 'employer', login: 'work' }]
+  const list = async (state, closed = []) => {
+    S = { ...fresh(), ...GROUPED, ...state }
+    parked.splice(0).forEach((r) => r.destroy())
+    await p.goto('#/review')
+    await p.evaluate((c) => localStorage.setItem('anvil.work.closed', c), JSON.stringify(closed))
+    await p.goto('#/review')
+  }
+  const says = (re, why) => wait((s) => new RegExp(s, 'i').test(document.querySelector('.lp').textContent), why, re.source)
+  const head = () => text('.lp .lh')
+  const nothing = /No pull request matches/
+
+  await list({ hold: ['prs.list'] })
+  await says(/Reading the pull requests…/, 'it says it is reading')
+  assert.match(await text('.lp [role=status]'), /Reading the pull requests…/)
+  assert.doesNotMatch(await head(), /none|open|draft/, 'no total while reading')
+  assert.doesNotMatch(await text('.lp'), nothing)
+
+  await list({ accounts: two, hold: ['prs.list:employer'] })
+  await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'the read environment is listed')
+  await says(/Reading the pull requests…/, 'the other is still being read')
+  assert.doesNotMatch(await head(), /open|draft/)
+
+  await list({ accounts: two, refused: ['prs.list:employer'] })
+  await says(/employer: .*gh is signed out/, 'the failed environment is named with its cause')
+  await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'the other environment stays listed')
+  assert.match(await head(), /at least 3 open · 2 drafts/)
+
+  await list({ truncated: true })
+  await says(/personal list is truncated/, 'a cut list says so')
+  await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'its rows are listed')
+  assert.match(await head(), /at least 3 open/)
+
+  await list({ prs: [] })
+  await says(nothing, 'read and empty')
+  assert.match(await head(), /none/)
+
+  const shownRows = () => p.evaluate(() => [...document.querySelectorAll('.lp a.li')].filter((a) => a.checkVisibility()).length)
+  await list({ hold: ['anvil.project.list'] }, ['p:No project'])
+  await says(/Reading the projects…/, 'no project is claimed before they are read')
+  assert.equal(await shownRows(), 5, 'a saved fold hides nothing meanwhile')
+  assert.doesNotMatch(await text('.lp'), /No project|No declared project/)
+
+  await list({ refused: ['anvil.project.list'] }, ['p:No project'])
+  await says(/The projects could not be read\./, 'the failure is said')
+  assert.equal(await shownRows(), 5)
+  assert.doesNotMatch(await text('.lp'), /No declared project/)
+
+  await list({}, ['p:Anvil'])
+  await p.goto(`#/review?sel=${encodeURIComponent('pr:me/anvil#3')}`)
+  await wait(() => document.querySelector('.lp details[data-project="Anvil"] > summary')?.getAttribute('aria-current') === 'true', 'a folded project keeps the mark')
+
   await p.evaluate(() => localStorage.clear())
   console.log('PASS ST-231 list')
   if (process.argv.includes('--list')) { await p.close(); await cleanup(started); process.exit(0) }
@@ -282,7 +352,7 @@ try {
   // a lost answer is unknown, and is not sent again
   await open({ mergeAnswer: 'lost' })
   await click('Merge')
-  await wait(() => /may have been received/.test(document.body.innerText), 'a lost answer is said as unknown')
+  await wait(() => /this may have been done, or may still be finishing/.test(document.body.innerText), 'a lost answer is said as unknown')
   await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'the list is read again: it did merge')
   await new Promise((r) => setTimeout(r, 400))
   assert.equal(S.merges.length, 1, 'and never retried')
@@ -344,6 +414,18 @@ try {
   S.down = false
   await click('Read the decision summary again')
   await wait(() => !!document.querySelector('article .verdict .vcons'), 'the summary is read again')
+
+  // a report whose answer is lost: unknown, asked again only by the pilot (ST-214)
+  S = { ...fresh(), lostReport: true }
+  await p.goto(SEL)
+  await wait(() => /whether the report was built is unknown/.test(document.querySelector('.hero')?.textContent), 'the outcome is said as unknown')
+  assert.doesNotMatch(await text('.hero'), /server does not answer/)
+  await new Promise((r) => setTimeout(r, 1500))
+  assert.equal(S.reports, 1, 'the page does not ask again by itself')
+  S.lostReport = false
+  await click('Read again')
+  await wait(() => !!document.querySelector('article .verdict .vcons'), 'the report is read again')
+  assert.equal(S.reports, 2)
 
   await open({ noText: true })
   await p.evaluate(() => document.querySelector('article .evb').click())

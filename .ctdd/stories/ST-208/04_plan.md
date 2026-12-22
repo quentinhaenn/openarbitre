@@ -115,6 +115,23 @@ The pilot signed amendment A1 on 2026-12-20 and it is on `main` in `docs/contrac
 
 ## PR 2 "Validated change" (Git and merge gate; needs ST-199, F-ATLAS; rebases on PR 1)
 
+**Split in two (2026-12-22), same tasks and stops.** ST-197 (#583, #589) rewrites `agents_chantier.rs`, so:
+- **PR 2a, pure core**: `change.rs`, `chantier.rs`, `refusal.rs`; T-14 whole, the pure half of T-12, T-13 and T-15. Nothing calls it yet, so no behaviour changes.
+- **PR 2b, wiring**, after ST-197 merges: T-10, T-11, T-16 to T-20, and the real-git half of T-12, T-13 and T-15.
+
+Choices made in PR 2a, where it differs from the text below or from `03_archi.md`:
+| Text | PR 2a | Reason |
+|---|---|---|
+| `normalise` reads paths and hunks itself | new `LineMap::anchors()` in `anvil-core` (add-only, signed 2026-12-22, `docs/contract/ST-208.md`) | the anchor paths must be the ones `carry` compares; a second path parser could disagree |
+| `blob_line` closure, `blob_id` | dropped: the `index` line of a binary section is kept | `--full-index` prints both full blob ids (T-13 allows it); PR 2b proves it on real git |
+| `PrChange.unreadable` flag | `pr: Option<&PrChange>`, `None` is unreadable | unreadable facts cannot be compared by mistake |
+| `CheckFact` placeholder | `checks: &[Refusal]` | the gate only forwards refusals |
+| `end_with(merged, patch_ok: Option<bool>)` | `patch_ok: bool`, `false` when unreadable | `None` would have ended the item as `ended` |
+| three `Entry` fields | one `Entry.change: Option<Change>`, stored flat as specified | a half-written change does not decode |
+| `Submission.change` | PR 2b | its only constructor in the wiring is in `agents_chantier.rs` |
+
+Open for PR 2b: after a `rebind`, `machine::tip` still starts the next copy at the last submitted head (RG-208-41), so a reopened phase does not contain the commits the pilot just accepted.
+
 **T-10 `git_canon.rs`: the one `CANON` runner over the shared list** (PR 2; RG-208-29, 31; size M; Full).
 - Files: `crates/cli/src/wiring/git_canon.rs` NEW (`Renames`, `canon_args`, `canon_diff` returning `Vec<u8>`, `merge_base`, `fetch_target`, `merge_commit_of`; `blob_id` only if T-13 keeps it), `wiring/diff.rs` (`fetch_pull` to `pub(super)`, `fetch_ref` sibling; its scrub list stays, for fetch only), `wiring/mod.rs`.
 - Reuse: **`CANON_ARGS` of B.1 (ST-206), merged first; never copy a token (duty 6)**; `diff::checkout::{default_base, commit_sha, has_commit}`, `fetch_pull`'s deadline; no second Git runner.

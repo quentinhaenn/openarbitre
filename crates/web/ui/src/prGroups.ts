@@ -6,15 +6,16 @@ import { safeStore } from './theme.ts'
 
 export type RepoGroup = { key: string; repo: string; rows: ReviewRow[] }
 export type ProjectGroup = { key: string; project: string; repos: RepoGroup[]; rows: ReviewRow[] }
-type Declared = { name: string; repos: string[] }[]
+type Declared = { name: string; repos: string[]; environment?: string }[]
 type Store = Pick<Storage, 'getItem' | 'setItem'>
 const KEY = 'anvil.work.closed'
 
 /** Declared projects in their order, "No project" last; the rows keep theirs (R-1). */
 export function groupPrs(rows: ReviewRow[], projects: Declared): ProjectGroup[] {
   let left = rows
-  return [...projects, { name: NO_PROJECT, repos: null }].flatMap(({ name, repos }) => {
-    const held = repos ? (prsOfProject(left, repos) as ReviewRow[]) : left
+  return [...projects, { name: NO_PROJECT, repos: null, environment: '' }].flatMap(({ name, repos, environment }) => {
+    const near = environment ? left.filter((p) => !p.environment || p.environment === environment) : left
+    const held = repos ? (prsOfProject(near, repos) as ReviewRow[]) : left
     if (!held.length) return []
     left = left.filter((p) => !held.includes(p))
     const byRepo = new Map<string, ReviewRow[]>()

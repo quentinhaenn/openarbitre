@@ -12,13 +12,13 @@ import { gate, proofs, step } from '../proofs.ts'
 import { morph, morphTo } from '../morph.ts'
 import { mechanicalWords, readWords, REGISTER_HINT, ROLE_HINT, runWords, unexplainedWords } from '../reportWords.ts'
 import { blockRequests, excerptRef, live, loadReport, locatorOfSel, readWindow, selOf } from '../live.ts'
-import { countWords, groupPrs, readClosed, writeClosed } from '../prGroups.ts'
+import { countWords, groupPrs, readClosed, writeClosed, type RepoGroup } from '../prGroups.ts'
 import { NO_PROJECT } from '../projects.ts'
 import { ENVIRONMENTS } from '../prs.ts'
 import { mergeBlockedLines, reviewRows, type RDecision, type ReviewRow } from '../review.ts'
 import { go, hashOf, parseRoute, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
-import { snapshotLabel } from '../snapshot.ts'
+import { problemsOf, snapshotLabel, unread } from '../snapshot.ts'
 import { usePrSnapshots, useProjects } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
 import { GateSection, useGate, VerdictWell } from './GateReads.tsx'
@@ -527,7 +527,7 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
   return (
     <>
     <div className="folio leaf">
-      <button className="btn backb" onClick={() => go({ page: 'review' })}>Back to list</button>
+      <button className="btn backb" onClick={() => go(fx.live ? { page: 'review' } : { page: 'review', m: 'examples' })}>Back to list</button>
       {cur === 'past' && ds.length > 0 && (
         <div className="runner" data-on={gone} inert={!gone}><span className="num">#{m.pr}</span><span className="runhead">{judge.rest.length ? 'Other decisions, accounting and file changes' : 'Accounting and file changes'}</span></div>
       )}
@@ -662,7 +662,7 @@ function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: R
   if (!row) return block('not listed', answered ? 'This pull request is not in the current list or scope, so its head is not known. Nothing is read.' : 'Waiting for the pull request list. Nothing is read yet.')
   if (!ls) return block('reading', 'Reading the report through diff.report from the local clone. Nothing is fetched.')
   if (ls.kind === 'loading') return block('reading', 'The report is being computed from the local clone. Nothing is fetched. You can use the rest of Anvil meanwhile.', <Elapsed since={ls.since} />)
-  if (ls.kind === 'down') return block('server', 'The server does not answer, so the report could not be read.', <p>{again}</p>)
+  if (ls.kind === 'down') return block('no answer', 'No readable answer came back, so whether the report was built is unknown. The page does not ask again by itself: use Read again.', <p>{again}</p>)
   if (ls.kind === 'refused') return block('refused', ls.text, <>
     {ls.id === 'head_unavailable' && <><p>Compute the decision summary to fetch this head into the clone, then the report is read again.</p><ComputeSummary pr={loc} head={row.head} onDone={() => { if (locatorOfSel(parseRoute(location.hash).sel) === loc) void loadReport(loc, row.head, row.title) }} /></>}
     <p>{again}</p>
@@ -676,7 +676,6 @@ function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: R
 function Fold({ name, level, rows, open, current, onFold, children }: { name: string; level: 'project' | 'repo'; rows: ReviewRow[]; open: boolean; current: boolean; onFold: (open: boolean) => void; children: ReactNode }): ReactNode {
   return (
     <details {...{ [`data-${level}`]: name }} open={open} onToggle={(e) => {
-      if (e.target !== e.currentTarget) return // a nested details
       if (e.currentTarget.open !== open) onFold(e.currentTarget.open)
     }}>
       <summary aria-current={current && !open ? 'true' : undefined}><ChevronRight size={14} aria-hidden="true" /><span className="nm">{name}</span><span className="ct">{countWords(rows)}</span></summary>
@@ -721,6 +720,19 @@ export function ReviewG3(): ReactNode {
       </a>
     )
   }
+  const repoFold = (repo: RepoGroup) => (
+    <Fold key={repo.key} level="repo" name={repo.repo} rows={repo.rows} open={!closed.has(repo.key)} current={repo.rows.some((p) => p.locator === loc)} onFold={fold(repo.key)}>
+      {repo.rows.map(prRow)}
+    </Fold>
+  )
+  const groups = groupPrs(rows, projects.data?.projects ?? [])
+  // what is not read, failed or cut is said, never counted as none (ST-231)
+  const inScope = envs.filter((x) => scope.env === 'all' || x.environment === scope.env)
+  const reading = !answered || inScope.some((x) => unread(x.state)) || (rows.length === 0 && (inScope.some((x) => x.state.refreshing) || (scope.project !== null && projects.pending)))
+  const failed = inScope.flatMap((x) => { const why = problemsOf(x.state); return why.length ? [{ environment: x.environment, why: why.join(' ') }] : [] })
+  const cut = inScope.filter((x) => x.state.list?.truncated)
+  const partial = failed.length > 0 || cut.length > 0
+  const total = reading || (partial && rows.length === 0) ? null : `${partial ? 'at least ' : ''}${countWords(rows)}`
   useProofs()
   const t = proofs.target()
   const insOpen = !!fx && t?.fx === fx.id
@@ -753,22 +765,35 @@ export function ReviewG3(): ReactNode {
   return (
     <div data-g3 data-sel={picked} data-ins={insOpen}>
       <nav className="lp" aria-label="Review list">
-        <div className="lh"><h2>{examples ? 'Examples' : 'Review'}</h2>{!examples && <span className="t-fine">{countWords(rows)}</span>}</div>
+        <div className="lh"><h2>{examples ? 'Examples' : 'Review'}</h2>{!examples && total && <span className="t-fine">{total}</span>}</div>
         <nav className="views" aria-label="Work views"><a aria-current="page" href={hashOf({ page: 'review' })}>Review</a><a href={hashOf({ page: 'agents' })}>Agents</a><a href={hashOf({ page: 'roadmap' })}>Roadmap</a></nav>
         <div className="lb2">
           {examples ? (
             <p className="lnote">Made-up reports to learn the page. Nothing here is live. <a href={hashOf({ page: 'review' })}>Back to your pull requests</a></p>
-          ) : groupPrs(rows, projects.data?.projects ?? []).map((g) => (
-            <Fold key={g.key} level="project" name={g.project} rows={g.rows} open={!closed.has(g.key)} current={g.rows.some((p) => p.locator === loc)} onFold={fold(g.key)}>
-              {g.project === NO_PROJECT && projects.data && <p className="lnote">No declared project holds this repository. <a href={hashOf({ page: 'projects' })}>Declare it in Projects</a></p>}
-              {g.repos.map((repo) => (
-                <Fold key={repo.key} level="repo" name={repo.repo} rows={repo.rows} open={!closed.has(repo.key)} current={repo.rows.some((p) => p.locator === loc)} onFold={fold(repo.key)}>
-                  {repo.rows.map(prRow)}
-                </Fold>
-              ))}
-            </Fold>
-          ))}
-          {!examples && rows.length === 0 && <p className="t-fine" style={{ padding: '0 14px' }}>{!answered ? 'Reading the pull request list…' : envs.length === 0 ? 'No GitHub account is set (Environments), or the prs module is off: no live pull request to list.' : 'No pull request matches the scope.'}</p>}
+          ) : (
+            <>
+              {reading && <p className="lnote" role="status">Reading the pull requests…</p>}
+              {failed.map((x) => <p key={x.environment} className="lnote warn" role="alert">{x.environment}: {x.why}</p>)}
+              {cut.map((x) => <p key={x.environment} className="lnote warn">The {x.environment} list is truncated: some pull requests are missing.</p>)}
+              {projects.pending ? rows.length > 0 && (
+                <>
+                  <p className="lph" role="status">Reading the projects…</p>
+                  {groups.flatMap((g) => g.repos).map(repoFold)}
+                </>
+              ) : groups.map((g) => {
+                const key = projects.data ? g.key : `${g.key}?` // unread projects: the saved "No project" fold does not apply
+                return (
+                  <Fold key={key} level="project" name={g.project} rows={g.rows} open={!closed.has(key)} current={g.rows.some((p) => p.locator === loc)} onFold={fold(key)}>
+                    {g.project === NO_PROJECT && (projects.data
+                      ? <p className="lnote">No declared project holds this repository. <a href={hashOf({ page: 'projects' })}>Declare it in Projects</a></p>
+                      : <p className="lnote warn">The projects could not be read.</p>)}
+                    {g.repos.map(repoFold)}
+                  </Fold>
+                )
+              })}
+              {rows.length === 0 && !reading && !partial && <p className="lnote">{envs.length === 0 ? 'No GitHub account is set (Environments), or the prs module is off: no live pull request to list.' : 'No pull request matches the scope.'}</p>}
+            </>
+          )}
           {examples && FIXTURES.map((f) => {
             const m = modelOf(f)
             const ds = m.decisions ?? []

@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import { read } from '../api.ts'
 import { locatorOfSel } from '../live.ts'
 import { useRoute } from '../route.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { ENVIRONMENTS, locatorText, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
 import { ageWords, groupRows, rowKey, scoreWords, SORT_MODES, toggleOpen, type SortMode } from '../review.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
-import { PR_NEEDS, snapshotLabel } from '../snapshot.ts'
+import { PR_NEEDS, problemsOf, snapshotLabel, unread } from '../snapshot.ts'
 import { usePrSnapshots, useProjects, useStore } from '../store.tsx'
 import { Badge, Button, Card, Empty, Loading, ModuleOff } from '../ui.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
@@ -33,9 +33,8 @@ export function Review() {
   const shown = reviewRows(envs.flatMap((x) => x.state.list ?? []), scope, (p) => projects.data?.projects.find((q) => q.name === p)?.repos ?? [])
   const old = envs.some((x) => x.state.old)
   const refreshing = envs.some((x) => x.state.refreshing)
-  const problems = [...new Set(envs.flatMap((x) => [x.state.refreshError, x.state.old ? x.state.error : '']).filter(Boolean))]
-  const problem = problems.map((t) => (/[.!?]$/.test(t) ? t : `${t}.`)).join(' ')
-  const loading = !answered || (shown.length === 0 && (refreshing || envs.some((x) => !x.state.list && !x.state.error)))
+  const problem = [...new Set(envs.flatMap((x) => problemsOf(x.state)))].join(' ')
+  const loading = !answered || (shown.length === 0 && (refreshing || envs.some((x) => unread(x.state))))
   // the pull request named by the route opens once, when the list first holds it
   const wanted = locatorOfSel(useRoute().sel)
   const hit = shown.find((p) => p.locator === wanted)
@@ -156,7 +155,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
     const r = await st.runInWindow('diff.review', diffReviewInput(pr.locator, pr.head, d, state, text), `Open the Touch ID window to record your review of ${d.id}.`)
     if (!r) return
     if (!r.ok) st.setSay(outcomeLine(r))
-    else (setRejecting(null), setReason(''))
+    else (setRejecting((x) => (x === d.id ? null : x)), setReason(clearIf(reason)))
     setN((x) => x + 1)
   }
   const items = rv?.items ?? []

@@ -12,7 +12,7 @@ const projects = [
   { name: 'BulQ', repos: ['/me/bulq', '/me/bulq-infra'] },
   { name: 'Empty', repos: ['/me/nothing'] },
 ]
-const shape = (rs: ReviewRow[], ps = projects) => groupPrs(rs, ps).map((g) => [g.project, g.repos.map((r) => [r.repo, r.rows.map((p) => p.locator.split('#')[1])])])
+const shape = (rs: ReviewRow[], ps: { name: string; repos: string[]; environment?: string }[] = projects) => groupPrs(rs, ps).map((g) => [g.project, g.repos.map((r) => [r.repo, r.rows.map((p) => p.locator.split('#')[1])])])
 
 test('projects in their declared order, then repositories, each row once and in its order (R-1)', () => {
   assert.deepEqual(shape(rows(['AtBulq/bulq#22'], ['AtBulq/bulq-infra#7'], ['me/openarbitre#3'], ['AtBulq/bulq#5'])), [
@@ -62,4 +62,16 @@ test('a refused, absent or damaged storage opens everything and never throws (R-
   assert.deepEqual([...writeClosed(new Set(), 'p:A', false, refused)], ['p:A'])
   for (const bad of ['{', '3', 'null', '{"a":1}']) assert.equal(readClosed({ getItem: () => bad, setItem: () => {} }).size, 0, bad)
   assert.deepEqual([...readClosed({ getItem: () => '["p:A",3,null]', setItem: () => {} })], ['p:A'])
+})
+
+test('a project holds only the pull requests of its own environment, when both are known', () => {
+  const two = rows(['acme/anvil#1'], ['me/anvil#2'])
+  two[1].environment = 'personal'
+  assert.deepEqual(shape(two, [{ name: 'Mine', environment: 'personal', repos: ['/r/anvil'] }, { name: 'Work', environment: 'employer', repos: ['/w/anvil'] }]), [['Mine', [['me/anvil', ['2']]]], ['Work', [['acme/anvil', ['1']]]]])
+  assert.deepEqual(shape(two, [{ name: 'Any', environment: '', repos: ['/r/anvil'] }]), [['Any', [['acme/anvil', ['1']], ['me/anvil', ['2']]]]])
+})
+
+test('a locator that cannot be parsed is its own header, in full', () => {
+  const [odd] = rows(['x/app#1'])
+  assert.deepEqual(groupPrs([{ ...odd, locator: 'not-a-locator' }], [])[0].repos.map((r) => r.repo), ['not-a-locator'])
 })

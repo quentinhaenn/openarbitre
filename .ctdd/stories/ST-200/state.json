@@ -21,10 +21,10 @@
       "note": "go with changes, folded"
     },
     "5_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-200/01_story.md",
       "zones": ".ctdd/stories/ST-200/zones.toml",
-      "note": "the plan is the tasks of the sheet; waits for the wave 0 batch validation"
+      "note": "validated by the pilot 2026-12-20 (wave 0 plans, mvp/README.md log row 2026-12-20; execution.md section 2), #499"
     },
     "6_skeleton": {
       "status": "done",

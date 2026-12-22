@@ -1,8 +1,8 @@
 // Knowledge v2 (ST-175): a navigable list of graph nodes, an inspector with neighbours and lineage, and the open questions. Logic: ../kg.ts.
 import { BookOpen, HelpCircle, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { list, post, read, str, Unreachable, type Obj, type Result } from '../api.ts'
-import { sentence } from '../card.ts'
+import { isUnknown, list, post, read, sent, str, Unreachable, type Obj, type Result } from '../api.ts'
+import { clearIf, sentence } from '../card.ts'
 import { answerWait } from '../day.ts'
 import { addNodeInput, answerInput, byClass, CLASSES, classLabel, classPills, clsText, inScope, inspect, lineageOf, linkInput, mergePage, neighbours, NODE_MAX, readInput, scopeOf, searchInput, supersedeInput, toNode, toPage, toQuestions, toQuestionShow, traceInput, type KgNode, type KgScope, type NodeForm } from '../kg.ts'
 import { useRoute } from '../route.ts'
@@ -16,8 +16,6 @@ const QLIST = 'anvil.kg.question.list'
 const QSHOW = 'anvil.kg.question.show'
 const QANSWER = 'anvil.kg.question.answer'
 const FIELD = 'h-9 rounded-lg border border-line-strong bg-surface px-2'
-const NOT_SENT = 'Nothing was sent: the window closed or another action is running.'
-const DOWN = 'The server cannot be reached. Nothing was sent.'
 
 const modeKey = (m: KgScope) => (m.mode === 'project' ? `project:${m.project}` : m.mode)
 const modeOf = (k: string): KgScope => (k.startsWith('project:') ? { mode: 'project', project: k.slice(8) } : { mode: k === 'env' ? 'env' : 'all' })
@@ -26,16 +24,10 @@ const modeOf = (k: string): KgScope => (k.startsWith('project:') ? { mode: 'proj
 function useSend() {
   const st = useStore()
   return async (action: string, input: Obj, ok: string): Promise<boolean> => {
-    try {
-      const r = await post(action, input)
-      st.setSay(r.ok ? { ok: true, text: ok } : { ok: false, text: sentence(r.id, r.message) })
-      if (r.ok) st.reload()
-      return r.ok
-    } catch (e) {
-      if (!(e instanceof Unreachable)) throw e
-      st.setSay({ ok: false, text: DOWN })
-      return false
-    }
+    const r = await sent(post(action, input))
+    st.setSay(r.ok ? { ok: true, text: ok } : { ok: false, text: sentence(r.id, r.message) })
+    if (r.ok || isUnknown(r)) st.reload()
+    return r.ok
   }
 }
 
@@ -190,8 +182,8 @@ function QuestionsCard({ onOpen }: { onOpen: (id: string) => void }) {
     const input = answerInput(id, typed[id] ?? '')
     if (!input) return
     const x = await st.run(QANSWER, input)
-    st.setSay(!x ? { ok: false, text: NOT_SENT } : x.ok ? { ok: true, text: 'Answered.' } : { ok: false, text: sentence(x.id, x.message) })
-    if (x?.ok) setTyped({ ...typed, [id]: '' })
+    if (x) st.setSay(x.ok ? { ok: true, text: 'Answered.' } : { ok: false, text: sentence(x.id, x.message) }) // null: the store says why
+    if (x?.ok) setTyped((t) => ({ ...t, [id]: clearIf(typed[id] ?? '')(t[id] ?? '') }))
   }
   const ids = (xs: string[]) => xs.map((x) => <button key={x} className="mr-1 cursor-pointer text-action underline" onClick={() => onOpen(x)}>{x}</button>)
   return (
