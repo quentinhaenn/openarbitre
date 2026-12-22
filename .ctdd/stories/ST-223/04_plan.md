@@ -1,6 +1,6 @@
 # ST-223 plan (v4, validated by the pilot on 2026-12-22 with the conditions of `02_specs.md`)
 
-Waits: PR 1 on ST-207 PR 2a; PR 2 on ST-207 PR 2b (report store); PR 3 on ST-208 PR 2 (`cycle_gate`, not merged on 2026-12-22). Architecture: `decision-diff/04-architecture.md`, plus the files below.
+Waits: PR 1 on ST-207 PR 2a; PR 2 on ST-207 PR 2b (report store); PR 3 on ST-208 PR 2 (`cycle_gate`, not merged on 2026-12-22). **ST-208 PR 2 is prioritised** (pilot, D-6): it is taken before PR 1 of this story, so that PR 3 waits as little as possible. Architecture: `decision-diff/04-architecture.md`, plus the files below.
 
 | PR | Task | Rules | Files | Stop |
 |---|---|---|---|---|

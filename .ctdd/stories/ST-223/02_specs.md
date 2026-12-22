@@ -52,7 +52,7 @@ Terms. *Current report*: the report of the last head seen, named by `CURRENT/<pr
 
 | Row | Source of the fact | In the MVP |
 |---|---|---|
-| cycle | A's `cycle_gate` (ST-208 PR 2), work item found by repository and branch | an unreadable lookup refuses; no work item: `ok`, reason `no_work_item`; mandatory checks have no source until S-A5 PR 2 (frozen): stated in the row as `absent` |
+| cycle | A's `cycle_gate` (ST-208 PR 2), work item found by repository and branch | an unreadable lookup refuses. The row is never `ok` while one of its mandatory checks is `absent`, and they have no source until S-A5 PR 2 (frozen): so in the MVP it is at best a `warning`, reason `checks_absent`, with a validated work item (D-7). Without a work item: `warning`, reason `no_work_item`, since no cycle was followed |
 | freshness | `CURRENT/<pr>`; comparison key and context recomputed; base ref, base commit, head and body as the forge gives them now | complete |
 | rejections | RG-10 | complete |
 | invariants | the same computation as `diff.summarize` today, called by the facts function | complete, as today |
@@ -62,7 +62,7 @@ Terms. *Current report*: the report of the last head seen, named by `CURRENT/<pr
 | residuals | the report's accounting and zones | complete |
 
 - **RG-ST223-20** Where it runs. (a) `call::execute` for `prs.merge` and `agents.gesture.grant`; (b) `envelope_run` just before `agents.take`, because a gesture run by an agent executes in its own process and never passes through `call::execute`. It applies to every `code_review` object, whatever its position, of a gesture whose scope is `merge` or `production`; one refusal refuses the gesture; head and base are read from the forge at that moment; an unreadable head refuses. A refusal in (b) is recorded as the outcome of the gesture, because the requester stops waiting after 10 s. `serve/gate.rs` stops injecting and the `decision_*` inputs leave the schema of `prs.merge`.
-- **RG-ST223-21** An override is a record of the pilot for one `{pr, head, report, version}`: it lifts only the codes it names, each with `override_allowed`. Any later verdict, request, answer or report moves the version and voids it. The merge verdict reads it, so `prs.merge` and gestures take it the same way and no merge input carries one. (D-8) Its reason is required, and it holds the report id and the version it was given for. No rejection reason, objection to re-examine or `unknown` rejections is ever overridable, nor lifted by an override of another row. It is recorded with the merge: in the commit trailer for `prs.merge`, in the outcome record for a gesture, whose stored command is never edited.
+- **RG-ST223-21** An override is a record of the pilot for one `{pr, head, report, version}`: it lifts only the codes it names, each with `override_allowed`. Any later verdict, request, answer or report moves the version and voids it. The merge verdict reads it, so `prs.merge` and gestures take it the same way and no merge input carries one. (D-8) It is bound to the report and the revision: it holds only for the report id, the head commit and the version it was given for, and is void as soon as one of them differs. Its reason is required. No rejection reason, objection to re-examine or `unknown` rejections is ever overridable, nor lifted by an override of another row. It is recorded with the merge: in the commit trailer for `prs.merge`, in the outcome record for a gesture, whose stored command is never edited.
 - **RG-ST223-22** `prs.merge` requires the report key and version the pilot saw (`report_not_current` otherwise) and compares base ref, base commit, head and body hash of its own forge read with those the verdict used.
 - **RG-ST223-23** The hook ignores whether the module `diff` is enabled: off gives the refusal `diff_module_off`, whose text names the remedy.
 
@@ -70,7 +70,7 @@ Stated ceilings: a gesture's command text is not parsed, so one deposited with a
 
 ## Decisions of the pilot (2026-12-22, decision lot 2, relayed by the orchestrator)
 
-D-1 to D-5 accepted. D-6 accepted with RG-25. D-7 accepted for the MVP only, with the four states. D-8 accepted, bound to report and revision, never over a rejection. **D-9 refused as proposed**, replaced by RG-24. D-10 accepted as two distinct gestures (RG-15). The amended text was not read again by a reviewer.
+D-1 to D-5 accepted. D-6 accepted with RG-25, ST-208 PR 2 being prioritised. D-7 accepted for the MVP only, with the four states. D-8 accepted, bound to report and revision, never over a rejection. **D-9 refused as proposed**, replaced by RG-24. D-10 accepted as two distinct gestures (RG-15). The amended text was not read again by a reviewer.
 
 | Id | Question | Proposal, as amended |
 |---|---|---|
