@@ -1,14 +1,12 @@
 // The served view of a work item (`agents.chantier.list` row) in words: docs/contract/ST-217.md; .ctdd/stories/ST-211/02_specs.md WK-20..22. Pure, no clock. Tested by view.test.ts.
 import type { Verb } from './pilotWrites.ts'
-import { num, str, strings, type Obj } from './api.ts'
+import { num, obj, str, strings, type Obj } from './api.ts'
 import { since, stamp, type Band } from './work.ts'
 
 export type Blocking = { condition: string; owner: string; since?: number; until?: number; detail: string[] }
 export type Transition = { rev: number; kind: string; phase: string; by: string; at: number }
 export type View = { chantier: string; project: string; attempt?: number; blocking?: Blocking; last?: Transition; verbs?: Verb[] }
 export type BlockingLine = { what: string; owner: string; since?: string; until?: string; also?: string }
-
-const obj = (x: unknown): Obj => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Obj) : {})
 
 /** Null without a work item name; a malformed part reads as absent. */
 export const toView = (row: Obj): View | null => {

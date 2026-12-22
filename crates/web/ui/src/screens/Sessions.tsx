@@ -39,9 +39,9 @@ export function SessionRow({ s, onStop, project, note, fixture, attempt }: { s: 
   const cmd = attachCommand(s)
   return (
     <li>
-      <div className="flex items-center gap-3 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
         <span className={cx('size-2 shrink-0 rounded-full', SHOWN[shownOf(s)].dot)} aria-hidden />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <p className="truncate font-medium">{s.orchestrates ? 'Orchestrator' : s.role || s.id}{s.orchestrates && <span className="ml-2 text-xs font-normal text-soft">runs {s.orchestrates}</span>}{s.chantier && !s.orchestrates && <span className="ml-2 text-xs font-normal text-soft">story {s.chantier}</span>}{project && <span className="ml-2 text-xs font-normal text-soft">{project}</span>}</p>
           <p className="truncate text-xs text-soft" title={s.copy}>{s.tool} · {s.branch} · {s.copy.split('/').pop()}</p>
           {facts && <p className="text-[13px] text-soft">{facts}</p>}
@@ -53,7 +53,7 @@ export function SessionRow({ s, onStop, project, note, fixture, attempt }: { s: 
         {cmd && <Button size="sm" v="ghost" disabled={fixture || presence?.open !== true} title={presence?.open === true ? undefined : refusalSentence('presence_required', '')} onClick={() => openTerminal({ dir: s.copy, label: `attach ${s.id}`, run: cmd })}>Terminal</Button>}
         {live(s) && !s.verbs?.length && <Button size="sm" v="ghost" disabled={fixture} className="text-error" onClick={() => void onStop(post('agents.session.stop', { id: s.id }))}><Square className="size-3.5" aria-hidden />Stop</Button>}
       </div>
-      {!!s.verbs?.length && <div className="px-4 pb-2"><VerbBar verbs={s.verbs} project="" what={`session ${s.id}`} fixture={fixture} /></div>}
+      {s.verbs && <div className="px-4 pb-2 empty:hidden"><VerbBar verbs={s.verbs} project="" what={`session ${s.id}`} fixture={fixture} /></div>}
     </li>
   )
 }
@@ -68,15 +68,15 @@ const BAND_LOOK: Record<Band, { rune: string; tone: string }> = {
 
 export const NOT_READ = 'Not read: what blocks each work item. The causes below come from the sessions and the story files.'
 
-/** What blocks a row, who owns it, since when, then the wait line unless it says the same; `brief` leaves out until and also. */
-export function Blocked({ row, brief }: { row: WorkRow; brief?: boolean }) {
+/** What blocks a row, who owns it, since when, then the wait line unless it says the same. */
+export function Blocked({ row }: { row: WorkRow }) {
   const b = row.view?.blocking
   const line = b && b.condition !== 'ended' ? blockingLine(b, Date.now()) : undefined
   return (
     <>
       {line && <span className="block text-[13px]">{[line.what, `Owner: ${line.owner}`, line.since].filter(Boolean).join(' · ')}</span>}
-      {!brief && line?.until && <span className="block text-[13px]">{line.until}</span>}
-      {!brief && line?.also && <span className="block text-[13px] text-soft">Also: {line.also}</span>}
+      {line?.until && <span className="block text-[13px]">{line.until}</span>}
+      {line?.also && <span className="block text-[13px] text-soft">Also: {line.also}</span>}
       {row.wait.cause && row.wait.cause !== line?.what && <span className="block text-[13px]">{row.wait.cause} {row.wait.by}</span>}
     </>
   )

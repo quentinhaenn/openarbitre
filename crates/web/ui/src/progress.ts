@@ -206,12 +206,14 @@ export const noteTarget = (project: string, hasOrchestrator: boolean): string =>
       : `${project} has no orchestrator: your note goes to the session that wrote the plan.`
 
 /** The line after an answer that carried a note, from where the server sent it; `null` when none was given (the usual line stands). */
-export const noteLine = (note: string, data: Obj): string | null => {
-  if (!note.trim()) return null
+export const noteLine = (note: string, data: Obj): string | null => (note.trim() ? `Plan sent back. ${noteWent(data)}` : null)
+
+/** Where the server says a note went. */
+export const noteWent = (data: Obj): string => {
   const to = str(data, 'sent_to')
-  if (to === 'orchestrator') return "Plan sent back. Your note went to the project's orchestrator."
-  if (to === 'submitter') return 'Plan sent back. Your note went to the session that wrote the plan, because the project has no orchestrator.'
-  return 'Plan sent back. The note is kept in the history; no session could receive it.'
+  if (to === 'orchestrator') return "Your note went to the project's orchestrator."
+  if (to === 'submitter') return 'Your note went to the session that wrote the plan, because the project has no orchestrator.'
+  return 'The note is kept in the history; no session could receive it.'
 }
 
 export const CHANTIER_LIST = 'agents.chantier.list'
@@ -318,10 +320,14 @@ export function abandonResult(d: Obj): { end: string; released: number; kept: st
 /** Said only when no call left the page. */
 export const NOTHING_SENT = 'Nothing was sent: the Touch ID window is closed or another action is running.'
 
+/** A refusal in words; `bare` stands in for an empty message. */
+export const refusalLine = (r: { id: string; message: string; data?: Obj }, bare = r.id): string =>
+  r.id === 'rev_stale' || r.id === 'gesture_changed' ? staleLine(r.data ?? {}) : r.message || bare
+
 /** The line shown after the call: the result, or the refusal with its existing wording. */
 export function abandonLine(r: { ok: true; data: Obj } | { ok: false; id: string; message: string; data?: Obj } | null): string {
-  if (r === null) return 'Nothing was sent: the Touch ID window is closed or another action is running.'
-  if (!r.ok) return r.id === 'rev_stale' || r.id === 'gesture_changed' ? staleLine(r.data ?? {}) : r.message || r.id
+  if (r === null) return NOTHING_SENT
+  if (!r.ok) return refusalLine(r)
   const a = abandonResult(r.data)
   const released = `${a.released} resource${a.released === 1 ? '' : 's'} released`
   return `Ended as ${a.end || 'abandoned'}: ${released}${a.kept.length ? `, kept: ${a.kept.join('; ')}` : ', nothing kept'}${a.unavailable.length ? `. Not readable: ${a.unavailable.join(', ')}` : ''}.`

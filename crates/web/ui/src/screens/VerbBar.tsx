@@ -1,29 +1,32 @@
 // The served gestures of one row, sent through `sendVerb` only (docs/contract/ST-217.md, `VerbRow`).
-import { useRef, useState } from 'react'
-import { confirmWords, groupVerbs, reasonWords, sendVerb, wayOf, type Sent, type Verb } from '../pilotWrites.ts'
+import { useEffect, useRef, useState } from 'react'
+import { confirmWords, groupVerbs, reasonWords, sendVerb, stillServed, wayOf, type Sent, type Verb } from '../pilotWrites.ts'
 import { NOTE_MAX } from '../progress.ts'
 import { useStore } from '../store.tsx'
 import { Button } from '../ui.tsx'
 
 const TARGET = 'min-h-11 md:min-h-8'
+const WRAP = `${TARGET} h-auto py-1.5 whitespace-normal!`
 const SUMMARY = 'min-h-11 cursor-pointer py-3 text-[13px] md:min-h-8 md:py-1.5'
 
 export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; project: string; what: string; fixture?: boolean }) {
   const st = useStore()
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<Verb | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<Sent | null>(null)
   const opener = useRef<HTMLButtonElement | null>(null)
   const { main, more, off } = groupVerbs(verbs)
-  const asked = verbs.find((v) => v.action === open && v.enabled)
+  const moved = open !== null && !stillServed(open, verbs)
+  const status = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (said) status.current?.focus() }, [said]) // the button that had focus is gone
 
   const send = async (v: Verb) => {
     setOpen(null)
     setBusy(true)
     const out = fixture
       ? { ok: false, text: 'Fixture: nothing was sent.' }
-      : await sendVerb((name, input) => st.runInWindow(name, input, `Open the Touch ID window to ${v.label.toLowerCase()}: ${what}.`), verbs, v.action, { project, note, confirmed: v.confirm })
+      : await sendVerb((name, input) => st.runInWindow(name, input, `Open the Touch ID window to ${v.label.toLowerCase()}: ${what}.`), [v], v.action, { project, note, confirmed: v.confirm })
     setBusy(false)
     setSaid(out)
     st.setSay(out) // the row may leave the list
@@ -37,17 +40,17 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
     if (wayOf(v) === 'page') return <a key={v.action} className={`inline-flex items-center text-[13px] font-medium underline ${TARGET}`} href={`#/roadmap?g=${encodeURIComponent(String(v.input.chantier ?? ''))}`}>Review and decide</a>
     if (wayOf(v) === 'cli') return <p key={v.action} className="text-[13px]">{v.label}: from the command line, it needs a phase list.</p>
     return (
-      <Button key={v.action} className={TARGET} disabled={busy} onClick={(e) => {
+      <Button key={v.action} className={WRAP} disabled={busy} onClick={(e) => {
         setSaid(null)
         if (!v.takesNote && !v.confirm) return void send(v)
         opener.current = e.currentTarget
         setNote('')
-        setOpen(v.action)
+        setOpen(v)
       }}>{v.label}</Button>
     )
   }
 
-  if (verbs.length === 0 && !said) return null
+  if (verbs.length === 0 && !said && !open) return null
   return (
     <div className="space-y-1 py-1">
       <div className="flex flex-wrap items-center gap-2">{main.map(button)}</div>
@@ -63,22 +66,22 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
           <ul className="text-[13px] text-soft">{off.map((v) => <li key={v.action}>{v.label}: {reasonWords(v.reason)}</li>)}</ul>
         </details>
       )}
-      {asked && (
-        <div key={asked.action} role="group" aria-label={asked.label} className="space-y-2 rounded-md border border-line-strong p-3 text-[13px]" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() } }}>
-          {asked.takesNote && (
+      {open && (
+        <div key={open.action} role="group" aria-label={open.label} className="space-y-2 rounded-md border border-line-strong p-3 text-[13px]" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() } }}>
+          {open.takesNote && (
             <label className="block">
               Note (optional)
-              <textarea autoFocus value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} className="mt-1 block w-full rounded-md border border-line-strong px-2.5 py-1.5" />
+              <textarea autoFocus readOnly={moved} value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} className="mt-1 block w-full rounded-md border border-line-strong px-2.5 py-1.5" />
             </label>
           )}
-          {asked.confirm && <p>{confirmWords(asked)}</p>}
+          {moved ? <p role="status">This moved since you opened it. Nothing was sent: close this and read it again.</p> : open.confirm && <p>{confirmWords(open)}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button v={asked.confirm ? 'danger' : 'primary'} className={TARGET} disabled={busy} onClick={() => void send(asked)}>{asked.confirm ? `Confirm: ${asked.label}` : asked.label}</Button>
-            <Button v="ghost" autoFocus={!asked.takesNote} className={TARGET} onClick={cancel}>Cancel</Button>
+            {!moved && <Button v={open.confirm ? 'danger' : 'primary'} className={WRAP} disabled={busy} onClick={() => void send(open)}>{open.confirm ? `Confirm: ${open.label}` : open.label}</Button>}
+            <Button v="ghost" autoFocus={!open.takesNote} className={WRAP} onClick={cancel}>{moved ? 'Close' : 'Cancel'}</Button>
           </div>
         </div>
       )}
-      {said && <p role="status" className="text-[13px] break-words">{said.text}</p>}
+      {said && <p ref={status} tabIndex={-1} role="status" className="text-[13px] break-words">{said.text}</p>}
     </div>
   )
 }

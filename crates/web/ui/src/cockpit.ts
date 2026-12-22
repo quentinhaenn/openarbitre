@@ -21,7 +21,7 @@ export function needsQueue(i: QueueInput, s: Scope): NeedItem[] {
 }
 
 /** The queue without the plan reviews that a work row (by its key) already asks for. */
-export const oneAsk = (queue: NeedItem[], rowKeys: string[]): NeedItem[] => queue.filter((n) => n.kind !== 'plan_review' || !rowKeys.includes(n.ref.toLowerCase()))
+export const oneAsk = (queue: NeedItem[], rowKeys: string[]): NeedItem[] => queue.filter((n) => n.kind !== 'plan_review' || ![n.ref.toLowerCase(), `${n.ref.toLowerCase()}@${n.project}`].some((k) => rowKeys.includes(k)))
 
 export function toCapacity(d: Obj): { minutes: number; base: number; overridden: boolean } | null {
   const minutes = num(d, 'minutes')

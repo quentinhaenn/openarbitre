@@ -1,21 +1,16 @@
 // The served gestures and the one way to send them (ST-210 N-69, docs/contract/ST-217.md "Call recipe"). Pure; the page passes the transport. Tested by pilotWrites.test.ts.
-import { list, str, type Obj, type Result } from './api.ts'
-import { ABANDON_WARNING, abandonLine, CLEANUP_WARNING, NOTE_MAX, NOTHING_SENT, staleLine } from './progress.ts'
+import { list, obj, str, strings, type Obj, type Result } from './api.ts'
+import { ABANDON_WARNING, abandonLine, CLEANUP_WARNING, NOTE_MAX, NOTHING_SENT, noteWent, refusalLine } from './progress.ts'
 
 export type Verb = { action: string; label: string; name: string; input: Obj; enabled: boolean; reason: string; takesNote: boolean; confirm: boolean }
 export type Sent = { ok: boolean; text: string }
 export type Transport = (name: string, input: Obj) => Promise<Result | null>
-
-
-const obj = (x: unknown): Obj => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Obj) : {})
 
 /** One served entry; null when it names no gesture or no call. */
 const toVerb = (o: Obj, name: string | undefined, input: Obj, takesNote: boolean, confirm: boolean): Verb | null => {
   const [action, label] = [str(o, 'action'), str(o, 'label')]
   return action && label && name ? { action, label, name, input, enabled: o.enabled === true, reason: str(o, 'reason') ?? '', takesNote, confirm } : null
 }
-
-const entries = (row: Obj, key: string): Obj[] => list(row, key).map(obj)
 
 const flatVerb = (o: Obj): Verb[] => {
   const option = str(o, 'option')
@@ -25,16 +20,16 @@ const flatVerb = (o: Obj): Verb[] => {
 
 /** The gestures of a work item row: `actions`, then the `other_actions` it does not already list. */
 export const itemVerbs = (row: Obj): Verb[] => {
-  const main = entries(row, 'actions').flatMap(flatVerb)
+  const main = list(row, 'actions').flatMap(flatVerb)
   const listed = new Set(main.map((v) => v.action))
-  return [...main, ...entries(row, 'other_actions').flatMap(flatVerb).filter((v) => !listed.has(v.action))]
+  return [...main, ...list(row, 'other_actions').flatMap(flatVerb).filter((v) => !listed.has(v.action))]
 }
 
 const SESSION_VERBS = new Set(['stop', 'declare_lost', 'declare_ended'])
 
 /** The gestures about one session of `agents.session.list`; the work item's own ones are left to its row. */
 export const sessionVerbs = (row: Obj): Verb[] =>
-  entries(row, 'other_actions').flatMap((o) => {
+  list(row, 'other_actions').flatMap((o) => {
     const expects = obj(o.expects)
     const input = obj(expects.input)
     const v = SESSION_VERBS.has(str(o, 'action') ?? '') ? toVerb(o, str(expects, 'action'), input, false, input.confirm === true) : null
@@ -61,7 +56,7 @@ export const reasonWords = (reason: string): string => REASONS.get(reason) ?? re
 const CONFIRM = new Map([
   ['abandon', ABANDON_WARNING],
   ['end', `It closes the work item, then one cleanup runs. ${CLEANUP_WARNING}`],
-  ['declare_lost', 'Anvil stops counting on this session. It stops nothing: the session may still be running.'],
+  ['declare_lost', 'Anvil marks the session lost. It stops nothing: the session still counts toward the session limit and blocks a resume until you declare it ended, and it may still be running.'],
   ['declare_ended', 'Anvil asks the tool to stop the session if it still finds it, then treats it as ended. A process it cannot find may still be running.'],
   ['settle_release', 'It releases what the end question covers, which can remove a clean copy not proven merged.'],
   ['settle_keep', 'It keeps everything and closes the question.'],
@@ -91,9 +86,47 @@ export const callInput = (v: Verb, project: string, note: string): Obj => ({
 })
 
 /** The gesture the pilot opened is still the one served: same call, same state. */
-export const stillServed = (_v: Verb, _verbs: Verb[]): boolean => true
+export const stillServed = (v: Verb, verbs: Verb[]): boolean => verbs.some((x) => x.enabled && JSON.stringify(x) === JSON.stringify(v))
 
 const unsent = (why: string): Sent => ({ ok: false, text: `Nothing was sent: ${why}.` })
+
+const SKIPPED = new Map([
+  ['terminal', 'the last refusal is final'],
+  ['tries_exhausted', 'it was tried too many times'],
+  ['backoff', 'it waits before the next try'],
+  ['blocked_by_session', 'a session already holds this phase'],
+])
+
+const FOUND = new Map([
+  ['yes', 'Anvil stopped it.'],
+  ['no', 'The tool no longer lists it.'],
+  ['unknown', 'The tool could not be read: its process may still be running.'],
+])
+
+/** These answer with what the cleanup did. */
+const CLEANS = new Set(['agents.chantier.end', 'agents.chantier.abandon', 'agents.chantier.settle'])
+
+/** The line of an accepted call, by verb name. */
+const doneLine = (v: Verb, data: Obj, note: string): Sent => {
+  if (CLEANS.has(v.name)) return { ok: true, text: abandonLine({ ok: true, data }) }
+  const say = (...more: (string | false | undefined)[]) => [`Done: ${v.label}.`, ...more].filter(Boolean).join(' ')
+  if (v.name === 'agents.reconcile') {
+    const launched = list(data, 'launched').map((x) => `Session ${str(x, 'session')} started.`)
+    const refused = list(data, 'refused').map((x) => reasonWords(str(x, 'id') ?? ''))
+    const skipped = list(data, 'skipped').map((x) => SKIPPED.get(str(x, 'why') ?? '') ?? str(x, 'why') ?? '')
+    const left = [
+      refused.length > 0 && `${launched.length ? 'Not' : 'No session'} started: ${refused.join(', ')}.`,
+      skipped.length > 0 && `Not started: ${skipped.join(', ')}.`,
+      ...strings(data, 'lost').map((id) => `Session ${id} is lost.`),
+    ].filter(Boolean)
+    return { ok: left.length === 0, text: say(...launched, ...left, launched.length + left.length === 0 && 'Nothing to start.') }
+  }
+  if (v.name === 'agents.session.declare-ended') return { ok: true, text: say(FOUND.get(str(data, 'found') ?? ''), str(data, 'reconcile') === 'due' && 'The next agent can start: use Reconcile now.') }
+  const refused = str(data, 'launch_refused')
+  if (refused) return { ok: false, text: `Recorded: ${v.label}. No session started: ${str(data, 'launch_refused_message') || refused}` }
+  const launched = str(data, 'launched')
+  return { ok: true, text: say(note && noteWent(data), launched && `Session ${launched} started.`) }
+}
 
 /** Sends one served verb at most once, never retried; a refusal comes back in words. */
 export const sendVerb = async (send: Transport, verbs: Verb[], action: string, o: { project?: string; note?: string; confirmed?: boolean } = {}): Promise<Sent> => {
@@ -107,10 +140,5 @@ export const sendVerb = async (send: Transport, verbs: Verb[], action: string, o
   if ([...note].length > NOTE_MAX || /[^\P{Cc}\n]/u.test(note)) return unsent(`the note is over ${NOTE_MAX} characters or holds a control character`)
   const r = await send(v.name, callInput(v, o.project ?? '', note))
   if (r === null) return { ok: false, text: NOTHING_SENT }
-  if (!r.ok) return { ok: false, text: r.id === 'rev_stale' || r.id === 'gesture_changed' ? staleLine(r.data ?? {}) : r.message || `Refused: ${r.id}` }
-  if (v.action === 'abandon' || v.action === 'end') return { ok: true, text: abandonLine(r) }
-  const refused = str(r.data, 'launch_refused')
-  if (refused) return { ok: false, text: `Recorded: ${v.label}. No session started: ${str(r.data, 'launch_refused_message') || refused}` }
-  const launched = str(r.data, 'launched')
-  return { ok: true, text: `Done: ${v.label}.${launched ? ` Session ${launched} started.` : ''}` }
+  return r.ok ? doneLine(v, r.data, note) : { ok: false, text: refusalLine(r, `Refused: ${r.id}`) }
 }

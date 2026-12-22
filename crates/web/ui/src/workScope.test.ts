@@ -14,7 +14,7 @@ const reconcile: Verb = { action: 'reconcile_now', label: 'Reconcile now', name:
 const view = (chantier: string, project: string): View => ({ chantier, project, verbs: [reconcile, { ...reconcile, action: 'abandon', name: 'agents.chantier.abandon' }] })
 const all = {
   sessions: ['s-a', 's-l', 's-none'].map((id) => ({ ...fx.sessions[1], id })),
-  stories: [{ ...fx.stories[0], story: 'A', repo: '/a' }, { ...fx.stories[0], story: 'L', repo: '/l' }, { ...fx.stories[0], story: 'N', repo: '' }],
+  stories: [{ ...fx.stories[0], story: 'A', repo: '/a' }, { ...fx.stories[0], story: 'L', repo: '/l' }, { ...fx.stories[0], story: 'N', repo: '', source: 'store' }, { ...fx.stories[0], story: 'R', repo: '', source: 'repo' }],
   views: [view('a', 'atlas'), view('l', 'lib'), view('old', ''), view('u', 'unlisted')],
 }
 const ids = (env: 'all' | 'employer' | 'personal', project: string | null, page = '', p: Projects | null = P) => {
@@ -23,21 +23,21 @@ const ids = (env: 'all' | 'employer' | 'personal', project: string | null, page 
 }
 
 test('an environment filter hides only what a project places in the other environment', () => {
-  assert.deepEqual(ids('employer', null), [['s-a', 's-none'], ['A', 'N'], ['a', 'old', 'u']])
-  assert.deepEqual(ids('all', null), [['s-a', 's-l', 's-none'], ['A', 'L', 'N'], ['a', 'l', 'old', 'u']])
-  assert.deepEqual(ids('employer', null, '', null), [['s-a', 's-l', 's-none'], ['A', 'L', 'N'], ['a', 'l', 'old', 'u']])
+  assert.deepEqual(ids('employer', null), [['s-a', 's-none'], ['A', 'N', 'R'], ['a', 'old', 'u']])
+  assert.deepEqual(ids('all', null), [['s-a', 's-l', 's-none'], ['A', 'L', 'N', 'R'], ['a', 'l', 'old', 'u']])
+  assert.deepEqual(ids('employer', null, '', null), [['s-a', 's-l', 's-none'], ['A', 'L', 'N', 'R'], ['a', 'l', 'old', 'u']])
 })
 
 test('a project filter keeps that project; "No project" keeps what no project holds', () => {
-  assert.deepEqual(ids('all', 'lib'), [['s-l'], ['L'], ['l']])
-  assert.deepEqual(ids('all', null, 'atlas'), [['s-a'], ['A'], ['a']])
-  assert.deepEqual(ids('all', null, NO_PROJECT), [['s-none'], ['N'], ['old', 'u']])
+  assert.deepEqual(ids('all', 'lib'), [['s-l'], ['L', 'R'], ['l']])
+  assert.deepEqual(ids('all', null, 'atlas'), [['s-a'], ['A', 'R'], ['a']])
+  assert.deepEqual(ids('all', null, NO_PROJECT), [['s-none'], ['N', 'R'], ['old', 'u']])
 })
 
 test('each session and story says its project, empty when none holds it', () => {
   const r = scopeWork(all, { env: 'all', project: null }, '', P)
   assert.deepEqual(r.sessions.map((s) => s.project), ['atlas', 'lib', ''])
-  assert.deepEqual(r.stories.map((s) => s.project), ['atlas', 'lib', ''])
+  assert.deepEqual(r.stories.map((s) => s.project), ['atlas', 'lib', '', ''])
 })
 
 test('a name two projects share cannot be reconciled from the page, even when a filter hides one of them', () => {
@@ -47,4 +47,10 @@ test('a name two projects share cannot be reconciled from the page, even when a 
     assert.deepEqual(first.verbs!.map((v) => [v.action, v.enabled, v.reason]), [['reconcile_now', false, SHARED_NAME], ['abandon', true, '']])
   }
   assert.equal(scopeWork(two, { env: 'all', project: null }, '', P).views[2].verbs![0].enabled, true)
+})
+
+test('a story read from a repository names no repository: a project filter keeps it, unless its own view was filtered out', () => {
+  const hidden = { ...all, views: [view('r', 'atlas')] }
+  assert.equal(scopeWork(hidden, { env: 'all', project: 'lib' }, '', P).stories.some((s) => s.story === 'R'), false)
+  assert.equal(scopeWork(hidden, { env: 'all', project: 'atlas' }, '', P).stories.some((s) => s.story === 'R'), true)
 })

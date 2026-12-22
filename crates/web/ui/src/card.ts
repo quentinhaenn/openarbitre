@@ -316,7 +316,7 @@ const SENTENCE: Record<string, [string, boolean]> = {
   last_authenticator: ['the last authenticator cannot be removed.', false],
   lock_unreadable: ['the screen lock cannot be read on this machine.', false],
   settings_invalid: ['that setting is not valid.', true],
-  unreachable: ['the server cannot be reached; nothing was sent.', false],
+  unreachable: ['the server stopped answering; this may have been received. Read the state before trying again.', false],
   orchestrator_exists: ['this project already has an orchestrator.', false],
   orchestrator_unknown: ['this project has no orchestrator.', false],
   launcher_cannot_push: ['this launcher cannot deliver messages to a session.', false],

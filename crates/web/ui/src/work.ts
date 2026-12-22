@@ -39,11 +39,13 @@ export const since = (secs: number) => (secs < 90 ? `${Math.max(0, Math.round(se
 const replaced = (s: Session, attempt?: number) => s.attempt !== undefined && attempt !== undefined && s.attempt < attempt
 
 /** What one session is doing, from the server's word only; a session that ended is judged against its story. */
-export function sessionWait(s: Session, { story, othersWork = false, attempt, now }: { story?: Story; othersWork?: boolean; attempt?: number; now?: number } = {}): Wait {
+export function sessionWait(s: Session, { story, othersWork = false, attempt, now, served = false }: { story?: Story; othersWork?: boolean; attempt?: number; now?: number; served?: boolean } = {}): Wait {
   const w = shownOf(s)
   // Served facts first (docs/contract/ST-216.md, PR 2).
   const over = s.lifecycle === 'ended' || s.lifecycle === 'released'
   if (replaced(s, attempt)) return { band: 'done', cause: over ? 'Ended.' : 'Replaced by a newer attempt.', by: '', resume: '' }
+  // The engine describes the item: an ended session adds no cause.
+  if (served && (over || w === 'finished')) return { band: 'done', cause: 'Ended.', by: '', resume: '' }
   if (s.lifecycle === 'lost') {
     const why = LOST_WHY.get(s.lostWhy ?? '')
     return { band: 'trouble', cause: `Session lost${s.lostSince === undefined ? '' : ` since ${stamp(s.lostSince, now)}`}${why ? `, ${why}` : ''}: it may still be running.`, by: 'You, from its terminal.', resume: NOT_GUARANTEED }
@@ -51,7 +53,7 @@ export function sessionWait(s: Session, { story, othersWork = false, attempt, no
   if (s.observation === 'unavailable') return { band: 'trouble', cause: `This session cannot be observed${s.observationSince === undefined ? '' : ` since ${stamp(s.observationSince, now)}`}.`, by: 'You, from its terminal.', resume: NOT_GUARANTEED }
   if (w === 'waiting_permission') return { band: 'you', cause: 'Asking a permission.', by: 'You can lift it.', resume: 'Resumes when you answer.' }
   if (w === 'waiting_answer') return { band: 'you', cause: 'Waiting for your answer.', by: 'You can lift it.', resume: 'Resumes when you answer.' }
-  if (w === 'silent') return { band: 'trouble', cause: `${silentLine(s) ?? 'No sign of activity'}: the observation is stale, the process may still be alive.`, by: 'You, from its terminal.', resume: NOT_GUARANTEED }
+  if (w === 'silent' && !s.lifecycle) return { band: 'trouble', cause: `${silentLine(s) ?? 'No sign of activity'}: the observation is stale, the process may still be alive.`, by: 'You, from its terminal.', resume: NOT_GUARANTEED }
   if (w === 'unknown' || w === 'not_found') return { band: 'trouble', cause: 'This session cannot be observed: no recent report.', by: 'You, from its terminal.', resume: NOT_GUARANTEED }
   if (w === 'finished') {
     const closed = !story || story.end !== '' || othersWork
@@ -130,19 +132,25 @@ const stepOf = (s?: Story) => (s ? (s.current ? `Step: ${s.current}` : s.steps.l
 const worst = (ws: Wait[]): Wait => ws.slice().sort((a, b) => rank(a.band) - rank(b.band))[0] ?? { band: 'waits', cause: 'Nothing running.', by: '', resume: NOT_GUARANTEED }
 
 export function buildRows(sessions: Session[], stories: Story[], observedAt: number, lastVisit: number, views: View[] = []): WorkRow[] {
-  const byStory = new Map(stories.map((s) => [s.story.toLowerCase(), s]))
+  const named = new Map<string, View[]>()
+  for (const v of views) named.set(v.chantier.toLowerCase(), [...(named.get(v.chantier.toLowerCase()) ?? []), v])
+  // The row of lowercased name `k` in project `p` ('' or absent: unknown).
+  const keyOf = (k: string, p = '') => {
+    const vs = named.get(k)
+    return !p || !vs || (vs.length === 1 && (!vs[0].project || vs[0].project === p)) ? k : `${k}@${p}`
+  }
+  const storyKey = (s: Story) => keyOf(s.story.toLowerCase(), s.project)
+  const byStory = new Map(stories.map((s) => [storyKey(s), s]))
   const groups = new Map<string, Session[]>()
   for (const s of sessions) {
-    const k = s.chantier ? s.chantier.toLowerCase() : ''
+    const k = s.chantier ? keyOf(s.chantier.toLowerCase(), s.project) : ''
     groups.set(k, [...(groups.get(k) ?? []), s])
   }
   const keys = new Set([...groups.keys()].filter((k) => k !== ''))
-  for (const s of stories) if (!s.end && (s.tasks.some((t) => t.status === 'in_progress' || t.status === 'blocked') || stateOf(s) === 'waiting' || stateOf(s) === 'unreadable' || prOf(s) > 0)) keys.add(s.story.toLowerCase())
+  for (const s of stories) if (!s.end && (s.tasks.some((t) => t.status === 'in_progress' || t.status === 'blocked') || stateOf(s) === 'waiting' || stateOf(s) === 'unreadable' || prOf(s) > 0)) keys.add(storyKey(s))
   const byView = new Map<string, View>()
-  for (const v of views) {
-    const k = v.chantier.toLowerCase()
-    // ponytail: sessions carry no project, so two views of one name share them with the first; fix when sessions serve a project.
-    const key = byView.has(k) ? `${k}@${v.project}` : k
+  for (const [k, vs] of named) for (const v of vs) {
+    const key = vs.length === 1 ? k : `${k}@${v.project}`
     byView.set(key, v)
     if (raised(v)) keys.add(key)
   }
@@ -150,26 +158,29 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
     const view = byView.get(k)
     const story = byStory.get(k)
     const ss = underOrchestrator(groups.get(k) ?? [])
-    const views = ss.map((s): SessionView => ({ s, wait: sessionWait(s, { story, othersWork: ss.some((o) => o !== s && shownOf(o) === 'working'), attempt: view?.attempt, now: observedAt }), signal: `Observed ${hhmm(s.observedAt ?? observedAt)} · ${s.silentSecs === undefined ? 'last activity unknown' : `last activity ${since(s.silentSecs)} ago`}` }))
-    const live = views.some((v) => v.wait.band === 'working')
+    const shown = ss.map((s): SessionView => ({ s, wait: sessionWait(s, { story, served: !!view, othersWork: ss.some((o) => o !== s && shownOf(o) === 'working'), attempt: view?.attempt, now: observedAt }), signal: `Observed ${hhmm(s.observedAt ?? observedAt)} · ${s.silentSecs === undefined ? 'last activity unknown' : `last activity ${since(s.silentSecs)} ago`}` }))
+    const live = shown.some((v) => v.wait.band === 'working')
     // An unreadable record outranks what is served; else a served blocking replaces the story's wait.
     const sw = view?.blocking && !(story && stateOf(story) === 'unreadable') ? servedWait(view.blocking) : story ? storyWait(story, live) : null
-    const wait = worst([...views.filter((v) => v.wait.band !== 'done').map((v) => v.wait), ...(sw ? [sw] : []), ...(views.length === 0 && !sw ? [{ band: 'waits' as const, cause: 'No session is running on it.', by: 'You, or an orchestrator.', resume: NOT_GUARANTEED }] : [])])
+    const wait = worst([...shown.filter((v) => v.wait.band !== 'done').map((v) => v.wait), ...(sw ? [sw] : []), ...(shown.length === 0 && !sw ? [{ band: 'waits' as const, cause: 'No session is running on it.', by: 'You, or an orchestrator.', resume: NOT_GUARANTEED }] : [])])
     const pr = story ? prOf(story) : 0
     const links: Link[] = [...(story ? [{ label: 'Open the work item', href: `#/roadmap?g=${encodeURIComponent(story.story)}` }] : []), ...(pr ? [{ label: `Pull request #${pr} in Review`, href: '#/review' }] : [])]
-    return { key: k, title: story ? `${story.story} · ${titleOf(story) || 'untitled'}` : view && k !== view.chantier.toLowerCase() ? `${view.chantier} · ${view.project || 'no project'}` : k, story, view, band: wait.band, step: stepOf(story), remaining: remainingOf(story), progress: story ? progressOf(story, lastVisit) : undefined, wait, links, sessions: views }
+    const at = k.indexOf('@')
+    const name = story ? `${story.story} · ${titleOf(story) || 'untitled'}` : at < 0 ? k : (view?.chantier ?? k.slice(0, at))
+    const title = at < 0 ? name : `${name} · ${k.slice(at + 1) || 'no project'}`
+    return { key: k, title, story, view, band: wait.band, step: stepOf(story), remaining: remainingOf(story), progress: story ? progressOf(story, lastVisit) : undefined, wait, links, sessions: shown }
   })
   return rows.filter((r) => r.story || raised(r.view) || r.sessions.some((v) => v.wait.band !== 'done')).sort((a, b) => rank(a.band) - rank(b.band) || a.key.localeCompare(b.key))
 }
 
 /** The row itself asks for the decision, first or behind another condition. */
-export const asksDecision = (_row: WorkRow): boolean => false
+export const asksDecision = ({ view, story }: WorkRow): boolean => {
+  const b = view?.blocking
+  return b ? b.condition === 'waiting_pilot' || b.detail.includes('waiting_pilot') : !!story && stateOf(story) === 'waiting'
+}
 
 /** Where a Needs you row leads: a decision to take opens the work item, the rest opens Work. */
-export const askHref = ({ view, story }: WorkRow): string => {
-  const toDecide = view?.blocking ? view.blocking.condition === 'waiting_pilot' : !!story && stateOf(story) === 'waiting'
-  return toDecide ? `#/roadmap?g=${encodeURIComponent(story?.story ?? view!.chantier)}` : '#/agents'
-}
+export const askHref = (row: WorkRow): string => (asksDecision(row) ? `#/roadmap?g=${encodeURIComponent(row.story?.story ?? row.view!.chantier)}` : '#/agents')
 
 /** Sessions no work item holds: orchestrators and loose agents. */
 export const looseSessions = (sessions: Session[]): Session[] => underOrchestrator(sessions.filter((s) => !s.chantier))

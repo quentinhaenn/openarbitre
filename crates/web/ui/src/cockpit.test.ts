@@ -75,7 +75,7 @@ test('no next slot says why: only a read calendar has nothing more today', () =>
 })
 
 test('a plan review already shown as a work row is asked once; every other ask stays', () => {
-  const q = needsQueue({ cards, questions, plans: [...plans, { id: 'plan:st-2', story: 'ST-2', title: 'Review the plan: y', project: 'p-emp' }], projectOf, envOf }, { env: 'all' } as never)
+  const q = needsQueue({ cards, questions, plans: [...plans, { id: 'plan:st-2', story: 'ST-2', title: 'Review the plan: y', project: 'p-emp' }], projectOf, envOf }, { env: 'all', project: null })
   const keys = (rows: string[]) => oneAsk(q, rows).map((n) => n.key)
   assert.deepEqual(keys(['st-2', 'c1']), q.map((n) => n.key).filter((k) => k !== 'p:plan:st-2'))
   assert.deepEqual(keys([]), q.map((n) => n.key))
