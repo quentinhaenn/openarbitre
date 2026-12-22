@@ -971,3 +971,32 @@ fn a_merge_go_waits_for_the_phases_of_its_own_project_after_a_repository_moved()
     assert_eq!(gate("s-a"), Ok(()));
     assert_eq!(refused(gate("s-b")), "phase_not_validated");
 }
+
+#[test]
+fn only_the_authenticated_pilot_gets_a_pilot_ticket() {
+    use super::super::exec_ticket::{issue, redeem};
+    let mut f = fx("sc-ticket");
+    twin_sessions(&mut f);
+    gesture_of(&f, "s-a", true);
+    let id = f.items().last().expect("a gesture").id.clone();
+    let pilot_of = |principal: anvil_core::Principal| {
+        let ctx = anvil_core::Context {
+            principal,
+            ..f.ctx(None)
+        };
+        let t = run(f.agents.ticket(&ctx, &id, None, &val(&[], &[]))).unwrap();
+        // as the envelope reads it back
+        let tid = run(issue(&ctx.store, &t)).unwrap();
+        let back = run(redeem(&ctx.store, &tid, &id, ctx.clock.now())).unwrap();
+        (back.pilot, back.item)
+    };
+    let nothing = String::new;
+    assert_eq!(pilot_of(anvil_core::Principal::Pilot), (true, nothing()));
+    assert_eq!(
+        pilot_of(anvil_core::Principal::LocalCli),
+        (false, nothing())
+    );
+    let session = Some("s-a".into());
+    let agent = anvil_core::Principal::Agent { session };
+    assert!(!pilot_of(agent).0);
+}

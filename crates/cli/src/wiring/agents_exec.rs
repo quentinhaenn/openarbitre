@@ -303,13 +303,8 @@ impl<R: Repo> Agents<R> {
         g: &Gest,
         who: &Ticket,
     ) -> Result<(), ActionError> {
+        self.clear_dead_go(ctx, g).await?;
         let who = self.may_ask(ctx, &g.l.ext, who).await;
-        // a go whose origin changed is dead whoever asks, a caller refused here included
-        if who.is_err()
-            && let CopyCheck::Read(gone) = self.origin_check(ctx, &g.l.ext).await
-        {
-            self.conforms(ctx, g, &Ok(gone)).await?;
-        }
         take_checks(&g.l.facts(), who).map_err(refused)?;
         self.merge_gate_in(&ctx.store, ctx.projects, &g.l.ext)
             .await?;
@@ -334,6 +329,18 @@ impl<R: Repo> Agents<R> {
             })?;
         let state = self.go_state(ctx, &g.l.ext).await;
         self.conforms(ctx, g, &state).await
+    }
+
+    /// A go whose origin changed is dead whoever asks: marked, cleared, refused before any check.
+    async fn clear_dead_go<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        g: &Gest,
+    ) -> Result<(), ActionError> {
+        match self.origin_check(ctx, &g.l.ext).await {
+            CopyCheck::Read(gone) => self.conforms(ctx, g, &Ok(gone)).await,
+            _ => Ok(()),
+        }
     }
 
     /// Step 6: refuses a copy or an origin that changed, writes the marker and clears the go.
@@ -632,7 +639,16 @@ impl<R: Repo> Agents<R> {
             return Err(unknown());
         }
         let by = session::caller(&ctx.store, ctx.principal.session()).await?;
-        let ticket = self.ticket(ctx, &id, by.as_ref(), input).await?;
+        let ticket = match self.ticket(ctx, &id, by.as_ref(), input).await {
+            Ok(t) => t,
+            Err(e) => {
+                let g = read(ctx, &id).await?;
+                if !g.l.ext.executing {
+                    self.clear_dead_go(ctx, &g).await?;
+                }
+                return Err(e);
+            }
+        };
         let tid = issue(&ctx.store, &ticket).await?;
         spawn_envelope(&id, &tid, &store_path()?)
     }
