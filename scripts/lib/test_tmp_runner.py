@@ -1,0 +1,154 @@
+"""Tests of scripts/test-tmp.pl (ST-228). Run: python3 -m unittest scripts/lib/test_tmp_runner.py"""
+import os
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[2]
+RUNNER = REPO / "scripts/test-tmp.pl"
+QUIET = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+
+
+class Runner(unittest.TestCase):
+    def setUp(self):
+        self.base = tempfile.TemporaryDirectory(prefix="tmp-runner-")
+        self.addCleanup(self.base.cleanup)
+        self.root = Path(self.base.name) / "anvil-tests"
+        self.env = {k: v for k, v in os.environ.items() if not k.startswith("NEXTEST")}
+        self.env["TMPDIR"] = self.base.name + "/"
+
+    def left(self):
+        return sorted(p.name for p in self.root.iterdir()) if self.root.is_dir() else []
+
+    def sh(self, script, **env):
+        return subprocess.run([RUNNER, "sh", "-c", script], env={**self.env, **env}, capture_output=True, text=True, timeout=20)
+
+    def start(self, script, **more):
+        p = subprocess.Popen([RUNNER, "sh", "-c", script], env=self.env, **QUIET, **more)
+        self.addCleanup(lambda: (p.poll() is None and p.kill(), p.wait()))
+        end = time.time() + 10
+        while not list(self.root.glob("*/used")):
+            self.assertLess(time.time(), end, "the command did not start")
+            time.sleep(0.02)
+        return p
+
+    def child(self, p):
+        return int(subprocess.check_output(["pgrep", "-P", str(p.pid)], text=True))
+
+    def test_a_folder_of_its_own_removed_at_the_end(self):
+        r = self.sh('touch "$TMPDIR/used"; mkdir "$TMPDIR/ro"; touch "$TMPDIR/ro/f"; chmod 555 "$TMPDIR/ro"; echo "$TMPDIR"')
+        self.assertEqual(Path(r.stdout.strip()).parent, self.root)
+        self.assertEqual(self.left(), [])
+
+    def test_a_failed_and_a_crashed_command_leave_nothing(self):
+        self.assertEqual(self.sh('touch "$TMPDIR/used"; exit 101').returncode, 101)
+        self.assertEqual(self.sh('touch "$TMPDIR/used"; kill -SEGV $$').returncode, -signal.SIGSEGV)
+        self.assertEqual(self.left(), [])
+
+    def test_streams_pass(self):
+        r = subprocess.run([RUNNER, "sh", "-c", "cat; echo err >&2"], env=self.env, input="in", capture_output=True, text=True)
+        self.assertEqual((r.stdout, r.stderr), ("in", "err\n"))
+
+    def test_a_signal_ends_the_command_and_is_reported(self):
+        for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            for send in (os.kill, os.killpg):
+                with self.subTest(signal=s.name, to=send.__name__):
+                    p = self.start('touch "$TMPDIR/used"; exec sleep 30', start_new_session=True)
+                    send(p.pid, s)
+                    self.assertEqual(p.wait(5), -s)
+                    self.assertEqual(self.left(), [])
+
+    def test_a_run_in_progress_is_kept(self):
+        self.start('touch "$TMPDIR/used"; exec sleep 30')
+        self.sh("true")
+        self.assertEqual(len(list(self.root.glob("*/used"))), 1)
+
+    def test_a_killed_run_is_removed_by_the_next_one_once_its_command_is_dead(self):
+        p = self.start('touch "$TMPDIR/used"; exec sleep 30')
+        command = self.child(p)
+        p.kill()
+        p.wait()
+        self.sh("true")
+        self.assertEqual(len(self.left()), 1, "the command still runs: kept")
+        os.kill(command, signal.SIGKILL)
+        time.sleep(0.2)
+        self.sh("true")
+        self.assertEqual(self.left(), [])
+
+    def test_a_child_that_outlives_the_command_keeps_the_folder(self):
+        pid = int(self.sh('touch "$TMPDIR/used"; sleep 30 >/dev/null 2>&1 & echo $!').stdout)
+        self.assertEqual(len(self.left()), 1)
+        os.kill(pid, signal.SIGKILL)
+        time.sleep(0.2)
+        self.sh("true")
+        self.assertEqual(self.left(), [])
+
+    def test_what_is_not_ours_or_cannot_be_read_is_kept(self):
+        out = Path(self.base.name) / "elsewhere"
+        for d in (out, self.root, self.root / "other", self.root / "1-0"):
+            d.mkdir()
+        (out / "f").touch()
+        (self.root / "2-0").symlink_to(out)
+        (self.root / "1-0").chmod(0)
+        self.sh("true")
+        (self.root / "1-0").chmod(0o700)
+        self.assertEqual(self.left(), ["1-0", "2-0", "other"])
+        self.assertTrue((out / "f").exists())
+
+    def test_a_test_of_a_nextest_run_touches_its_own_folder_only(self):
+        (self.root / "1-0").mkdir(parents=True)
+        self.sh('touch "$TMPDIR/used"', NEXTEST_TEST_PHASE="run")
+        self.assertEqual(self.left(), ["1-0"])
+        self.sh("true")
+        self.assertEqual(self.left(), [])
+
+    def test_many_at_once_never_lose_their_folder(self):
+        script = 'touch "$TMPDIR/used"; sleep 0.05; test -e "$TMPDIR/used"'
+        for _ in range(4):
+            ps = [subprocess.Popen([RUNNER, "sh", "-c", script], env=self.env, **QUIET) for _ in range(20)]
+            self.assertEqual([p.wait(20) for p in ps], [0] * 20)
+        self.assertEqual(self.left(), [])
+
+    def test_the_folder_is_outside_any_repository(self):
+        env = {k: v for k, v in os.environ.items() if k != "TMPDIR"} | {"TMPDIR": os.environ.get("TMPDIR", "/tmp")}
+        r = subprocess.run([RUNNER, "sh", "-c", 'cd "$TMPDIR" && git rev-parse --show-toplevel'], env=env, capture_output=True, text=True)
+        self.assertIn("not a git repository", r.stderr)
+
+    def test_cargo_and_nextest_use_it_and_cargo_run_does_not(self):
+        crate = REPO / "target/st228-crate"  # inside the repository: cargo reads its .cargo/config.toml
+        shutil.rmtree(crate, ignore_errors=True)
+        self.addCleanup(shutil.rmtree, crate, ignore_errors=True)
+        (crate / "src").mkdir(parents=True)
+        (crate / "Cargo.toml").write_text('[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n')
+        (crate / "src/main.rs").write_text(
+            'fn main() { println!("{}", std::env::temp_dir().display()) }\n'
+            '#[test] fn writes() { let d = std::env::temp_dir(); std::fs::write(d.join("used"), "").unwrap(); assert!(d.to_str().unwrap().contains("/anvil-tests/")); }\n'
+            '#[test] fn hangs() { if std::env::var_os("HANG").is_some() { std::thread::sleep(std::time::Duration::from_secs(30)) } }\n'
+        )
+        env = {**self.env, "CARGO_TARGET_DIR": str(crate / "target"), "CARGO_INCREMENTAL": "0"}
+
+        def cargo(*args, **more):
+            return subprocess.run(["cargo", *args], cwd=crate, env={**env, **more}, capture_output=True, text=True, timeout=120)
+
+        self.assertEqual(cargo("run", "-q").stdout.strip(), self.env["TMPDIR"])
+        self.assertFalse(self.root.exists(), "`cargo run` creates nothing")
+        for args in (("test", "-q"), ("nextest", "run")):
+            with self.subTest(args=args):
+                r = cargo(*args)
+                self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+                self.assertEqual(self.left(), [])
+        config = crate / "slow.toml"
+        config.write_text('[profile.default]\nslow-timeout = { period = "1s", terminate-after = 1, grace-period = "0s" }\n')
+        r = cargo("nextest", "run", "--config-file", str(config), "hangs", HANG="1")
+        self.assertIn("TIMEOUT", r.stderr)
+        self.assertEqual(len(self.left()), 1, "killed at once by nextest: left for the next run")
+        cargo("nextest", "run", "writes")
+        self.assertEqual(self.left(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
