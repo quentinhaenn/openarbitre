@@ -1,5 +1,5 @@
 // Review by decision (C.3, G3 Lamp-lit desk). Live pull requests are read through diff.report, diff.excerpt and diff.summary; B's fixtures are the examples (ST-231). Verdicts are sent for live ones only.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import '../g3.css'
 import { checksRow, linkDecisions, mergeHereOff, mergeRow, rulesRow, short, unjudgedWords, unsettledLine, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
@@ -21,15 +21,15 @@ import { useScope } from '../scope.ts'
 import { LOAD_TIMEOUT_MS } from '../loading.ts'
 import { problemsOf, snapshotLabel, unread } from '../snapshot.ts'
 import { missingLine, sourceTitle } from '../sources.ts'
-import { usePrSnapshots, useProjects } from '../store.tsx'
+import { usePrSnapshots, useProjects, useStore } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
 import { GateSection, useGate, VerdictWell } from './GateReads.tsx'
 import { MergeBox } from './MergeBox.tsx'
 
 const models = new WeakMap<object, Model>()
 const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison)), models.get(f.report)!)
-/** The declared repositories, `null` until the project list is read. */
-const useRepos = (): string[] | null => { const d = useProjects().data; return d ? [...new Set(d.projects.flatMap((p) => p.repos))] : null }
+/** The declared repositories, read once by the page: a panel that opens never waits for its own read. */
+const Repos = createContext<{ repos: string[] | null; refused: string | null }>({ repos: null, refused: null })
 const useLive = () => useSyncExternalStore(live.subscribe, live.snapshot)
 const useProofs = () => useSyncExternalStore(proofs.subscribe, proofs.snapshot)
 // ponytail: module-level state assumes one reader at a time; move into a ref/store if two readers can mount
@@ -89,13 +89,16 @@ function Seal({ kind, result, words }: { kind?: string; result: string; words: s
 
 /** The text of one source; `at` is the proof it counts for, once shown or failed. */
 function Code({ fx, ev, range, ctx = 2, at }: { fx: Fixture; ev: { side: string; path: string }; range: { start: number; end: number }; ctx?: number; at?: Target }) {
-  const repos = useRepos()
+  const { repos, refused } = useContext(Repos)
+  const { reload } = useStore()
   const [x, setX] = useState<Excerpt | null>(() => pick(fx.windows, ev.side, ev.path, range, ctx))
   const [err, setErr] = useState<string | null>(null)
   const ref = excerptRef(ev.side, fx.comparison)
   const key = repos?.join('|')
+  useEffect(() => setErr(null), [key]) // another list may hold the commit the last one did not
   useEffect(() => {
     if (x || !fx.live || err) return
+    if (!repos && refused) return setErr(`the declared repositories could not be read (${refused})`)
     if (!ref) return setErr('the report carries no comparison to name the commit')
     let off = false
     const late = setTimeout(() => setErr(`no answer after ${LOAD_TIMEOUT_MS / 1000} s`), LOAD_TIMEOUT_MS)
@@ -107,12 +110,13 @@ function Code({ fx, ev, range, ctx = 2, at }: { fx: Fixture; ev: { side: string;
       got ? setX(got) : setErr('the excerpt does not cover the cited lines')
     })
     return () => { off = true; clearTimeout(late) }
-  }, [x, err, ref, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [x, err, ref, key, refused]) // eslint-disable-line react-hooks/exhaustive-deps
   const failed = x ? null : fx.live ? err : 'its text is not in the fixture'
   useEffect(() => { if (at) x ? proofs.mark(at) : failed && proofs.fail(at, failed) }, [!x, failed]) // eslint-disable-line react-hooks/exhaustive-deps
   const retry = (from: HTMLElement) => {
     from.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true }) // the button goes away with the failure
     if (at) proofs.retry(at)
+    if (refused) reload() // the list of repositories is what failed: ask for it again
     setErr(null)
   }
   if (!x) {
@@ -356,7 +360,7 @@ const DIFF_CAP = 60
 type Diff = { wins: Window[]; asked: number; total: number; failed: string | null } | 'loading'
 
 function FullDiff({ fx }: { fx: Fixture }) {
-  const repos = useRepos()
+  const { repos } = useContext(Repos)
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [diff, setDiff] = useState<Diff | null>(null)
@@ -711,7 +715,7 @@ function Fold({ name, level, rows, open, current, onFold, children }: { name: st
 
 export function ReviewG3(): ReactNode {
   const r = useRoute()
-  const { envs, now, answered } = usePrSnapshots()
+  const { envs, now, answered, refused } = usePrSnapshots()
   const projects = useProjects()
   const [scope] = useScope()
   const opens = ENVIRONMENTS.map((e) => envs.find((x) => x.environment === e)?.open)
@@ -750,14 +754,15 @@ export function ReviewG3(): ReactNode {
       {repo.rows.map(prRow)}
     </Fold>
   )
-  const groups = groupPrs(rows, projects.data?.projects ?? [])
+  // a selected project holds its rows itself, whatever folder name another one shares
+  const groups = groupPrs(rows, (projects.data?.projects ?? []).filter((p) => scope.project === null || p.name === scope.project))
   // what is not read, failed or cut is said, never counted as none (ST-231)
   const inScope = envs.filter((x) => scope.env === 'all' || x.environment === scope.env)
   const reading = !answered || inScope.some((x) => unread(x.state)) || (rows.length === 0 && (inScope.some((x) => x.state.refreshing) || (scope.project !== null && projects.pending)))
   const failed = inScope.flatMap((x) => { const why = problemsOf(x.state); return why.length ? [{ environment: x.environment, why: why.join(' ') }] : [] })
   const cut = inScope.filter((x) => x.state.list?.truncated)
   const partial = failed.length > 0 || cut.length > 0
-  const total = reading || (partial && rows.length === 0) ? null : `${partial ? 'at least ' : ''}${countWords(rows)}`
+  const total = refused || reading || (partial && rows.length === 0) ? null : `${partial ? 'at least ' : ''}${countWords(rows)}`
   useProofs()
   const t = proofs.target()
   const insOpen = !!fx && t?.fx === fx.id
@@ -790,6 +795,7 @@ export function ReviewG3(): ReactNode {
   }, [fx])
   useEffect(() => { const tg = proofs.target(); if (tg && tg.fx !== fx?.id) (opener = null, proofs.inspect(null)) }, [fx])
   return (
+    <Repos value={{ repos: projects.data ? [...new Set(projects.data.projects.flatMap((p) => p.repos))] : null, refused: projects.refused }}>
     <div data-g3 data-sel={picked} data-col={column}>
       <nav className="lp" aria-label="Review list">
         <div className="lh"><h2>{examples ? 'Examples' : 'Review'}</h2>{!examples && total && <span className="t-fine">{total}</span>}</div>
@@ -799,26 +805,23 @@ export function ReviewG3(): ReactNode {
             <p className="lnote">Made-up reports to learn the page. Nothing here is live. <a href={hashOf({ page: 'review' })}>Back to your pull requests</a></p>
           ) : (
             <>
+              {refused && <p className="lnote warn" role="alert">The GitHub accounts could not be read. {refused}</p>}
               {reading && <p className="lnote" role="status">Reading the pull requests…</p>}
               {failed.map((x) => <p key={x.environment} className="lnote warn" role="alert">{x.environment}: {x.why}</p>)}
               {cut.map((x) => <p key={x.environment} className="lnote warn">The {x.environment} list is truncated: some pull requests are missing.</p>)}
-              {projects.pending ? rows.length > 0 && (
+              {!projects.pending && !projects.data && <p className="lnote warn" role="alert">The projects could not be read. {projects.refused}</p>}
+              {!projects.data ? (
                 <>
-                  <p className="lph" role="status">Reading the projects…</p>
+                  {projects.pending && rows.length > 0 && <p className="lph" role="status">Reading the projects…</p>}
                   {groups.flatMap((g) => g.repos).map(repoFold)}
                 </>
-              ) : groups.map((g) => {
-                const key = projects.data ? g.key : `${g.key}?` // unread projects: the saved "No project" fold does not apply
-                return (
-                  <Fold key={key} level="project" name={g.project} rows={g.rows} open={!closed.has(key)} current={g.rows.some((p) => p.locator === loc)} onFold={fold(key)}>
-                    {g.project === NO_PROJECT && (projects.data
-                      ? <p className="lnote">No declared project holds this repository. <a href={hashOf({ page: 'projects' })}>Declare it in Projects</a></p>
-                      : <p className="lnote warn">The projects could not be read.</p>)}
-                    {g.repos.map(repoFold)}
-                  </Fold>
-                )
-              })}
-              {rows.length === 0 && !reading && !partial && <p className="lnote">{envs.length === 0 ? 'No GitHub account is set (Environments), or the prs module is off: no live pull request to list.' : 'No pull request matches the scope.'}</p>}
+              ) : groups.map((g) => (
+                <Fold key={g.key} level="project" name={g.project} rows={g.rows} open={!closed.has(g.key)} current={g.rows.some((p) => p.locator === loc)} onFold={fold(g.key)}>
+                  {g.project === NO_PROJECT && <p className="lnote">No declared project holds this repository. <a href={hashOf({ page: 'projects' })}>Declare it in Projects</a></p>}
+                  {g.repos.map(repoFold)}
+                </Fold>
+              ))}
+              {rows.length === 0 && !refused && !reading && !partial && <p className="lnote">{envs.length === 0 ? 'No GitHub account is set (Environments), or the prs module is off: no live pull request to list.' : 'No pull request matches the scope.'}</p>}
             </>
           )}
           {examples && FIXTURES.map((f) => {
@@ -854,5 +857,6 @@ export function ReviewG3(): ReactNode {
       </div>
       {fx && insOpen ? <Inspector fx={fx} m={modelOf(fx)} /> : column && <div className="nosource"><p>Open a source to read it here.</p></div>}
     </div>
+    </Repos>
   )
 }

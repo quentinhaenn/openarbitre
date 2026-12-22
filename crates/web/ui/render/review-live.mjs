@@ -31,6 +31,13 @@ const fresh = () => ({
   stale: false,
   noText: false,
   textMs: 0,
+  projectsMs: 0,
+  noProjects: false,
+  churnMs: 0,
+  repos: ['/r/anvil'],
+  asked: [],
+  lists: 0,
+  held: null,
   down: false,
   state: 'open',
   merges: [],
@@ -46,6 +53,7 @@ const fresh = () => ({
   truncated: false,
 })
 let S = fresh()
+let generation = 1
 const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'prs.merge', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.review']
 const decisions = () => [
   { id: 'config:.config/nextest.toml', category: 'config', summary: dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'high', coverage: 'uncovered', digest: '0123456789abcdef' },
@@ -59,7 +67,7 @@ const answer = (action, input) => {
     case 'anvil.module.list': return { modules: ['prs', 'diff', 'anvil'].map((id) => ({ id, enabled: true })) }
     case 'presence': return { open: false, authenticators: [], minutes: 15, sandbox: true }
     case 'presence/open-simulated': return { secret: 's' }
-    case 'anvil.project.list': return { projects: S.projects ?? [{ name: 'p', environment: 'personal', repos: ['/r/anvil'] }] }
+    case 'anvil.project.list': return S.noProjects ? refuse('store_busy', 'no list') : { projects: S.projects ?? [{ name: 'p', environment: 'personal', repos: S.repos }] }
     case 'prs.account.list': return { accounts: S.accounts }
     case 'prs.version': return { fetched_at: Date.now(), snapshot_version: 1, status: 'ok' }
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
@@ -68,6 +76,8 @@ const answer = (action, input) => {
     case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : { report, comparison }
     case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
     case 'diff.excerpt': {
+      S.asked.push(input.repo)
+      if (S.repos.length > 1 && input.repo !== '/r/openarbitre') return refuse('invalid_rev', 'not in this repository')
       if (S.noText) return refuse('object_not_local', 'the blob is not local')
       const start = Math.max(1, input.start - input.context)
       const end = input.end + input.context
@@ -97,6 +107,7 @@ const serve = async () => {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
     if (url.pathname === '/api/changes') {
+      if (S.churnMs) return void setTimeout(() => res.end(JSON.stringify({ ok: true, data: { generation: ++generation } })), S.churnMs)
       if (url.searchParams.get('since') !== '0') return void setTimeout(() => (res.writeHead(204), res.end()), 1000)
       return res.end(JSON.stringify({ ok: true, data: { generation: 1 } }))
     }
@@ -107,9 +118,14 @@ const serve = async () => {
       if (url.pathname === '/api/diff.summary' && S.down) return res.destroy()
       const action = url.pathname.slice(5)
       const input = JSON.parse(body || url.searchParams.get('input') || '{}')
-      const hit = (keys) => keys.includes(action) || keys.includes(`${action}:${input.environment}`)
+      const hit = (keys) => keys.includes(action) || keys.includes(`${action}:${input.environment ?? input.path}`)
       if (hit(S.hold)) return void parked.push(res)
       const d = hit(S.refused) ? refuse('gh_failed', 'gh is signed out') : answer(action, input)
+      // answered with what was declared when it was asked
+      if (action === 'anvil.project.list') {
+        S.lists++
+        await new Promise((r) => (S.held ? S.held.push(r) : setTimeout(r, S.projectsMs)))
+      }
       if (d === 'lost') return (res.writeHead(200, { 'Content-Length': 100 }), res.write('{', () => res.destroy())) // cut after the headers: with no byte at all, Chrome itself sends the request again
       res.setHeader('Content-Type', 'application/json')
       return res.end(JSON.stringify(d.ok === false ? d : { ok: true, data: d }))
@@ -130,7 +146,7 @@ try {
   started.server = await serve()
   started.chrome = await launchChrome(findChrome())
   started.cdp = await connect(started.chrome.wsUrl)
-  const p = await openPage(started.cdp, started.server.url, dir)
+  let p = await openPage(started.cdp, started.server.url, dir)
   const text = (sel) => p.evaluate((s) => document.querySelector(s)?.textContent ?? '', sel)
   const wait = async (fn, why, arg) => assert.ok(await p.waitFor(fn, 5000, arg), `${why} | page: ${(await p.evaluate(() => document.querySelector('.fr')?.innerText ?? document.body.innerText)).slice(0, 600)}`)
   const settled = () => p.waitFor(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getTiming().iterations === Infinity), 3000)
@@ -238,8 +254,39 @@ try {
 
   await list({ refused: ['anvil.project.list'] }, ['p:No project'])
   await says(/The projects could not be read\./, 'the failure is said')
+  await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'every row is still listed')
   assert.equal(await shownRows(), 5)
-  assert.doesNotMatch(await text('.lp'), /No declared project/)
+  assert.equal(await p.evaluate(() => document.querySelectorAll('.lp details[data-project]').length), 0, 'no project is claimed')
+  assert.doesNotMatch(await text('.lp'), /No project|No declared project/)
+  await p.evaluate(() => document.querySelectorAll('.lp details > summary').forEach((x) => x.click()))
+  await wait(() => !document.querySelector('.lp details[open]'), 'everything folded')
+  assert.ok(await p.evaluate(() => [...document.querySelectorAll('.lp .warn')].some((x) => x.checkVisibility() && /projects could not be read/.test(x.textContent))), 'folding never hides the warning')
+
+  await list({ refused: ['prs.account.list'] })
+  await says(/The GitHub accounts could not be read\..*gh is signed out/, 'the refused account list is said')
+  assert.doesNotMatch(await head(), /none|open|draft/, 'no total without the accounts')
+  assert.doesNotMatch(await text('.lp'), /No GitHub account is set|No pull request matches/)
+
+  const inBar = (label) => p.evaluate((l) => [...document.querySelectorAll('button[aria-pressed]')].find((x) => x.textContent === l).click(), label)
+  await list({ accounts: two, refused: ['prs.list:employer'] })
+  await says(/employer: /, 'every environment: the failure shows')
+  await inBar('Personal')
+  await wait(() => !/employer: /.test(document.querySelector('.lp').textContent) && document.querySelector('.lp .lh').textContent === 'Review3 open · 2 drafts', 'another environment selected: its failure is not the pilot\'s')
+
+  const twins = [{ name: 'Web A', environment: 'personal', repos: ['/a/web'] }, { name: 'Web B', environment: 'personal', repos: ['/b/web'] }]
+  await list({ projects: twins })
+  await wait(() => !!document.querySelector('.lp details[data-project="Web A"]'), 'all projects: the first one holds the rows')
+  await p.evaluate(() => {
+    const select = [...document.querySelectorAll('select')].find((x) => x.options[0]?.textContent === 'All projects')
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'Web B')
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await wait(() => [...document.querySelectorAll('.lp details[data-project]')].map((d) => d.dataset.project).join() === 'Web B', 'the selected project holds its own rows')
+
+  // the old list says why a first read was refused
+  S = { ...fresh(), accounts: two, refused: ['prs.list:employer'] }
+  await p.goto('#/review?m=live')
+  await wait(() => [...document.querySelectorAll('[role=alert]')].some((x) => /gh is signed out/.test(x.textContent)), 'the old list gives the reason')
 
   await list({}, ['p:Anvil'])
   await p.goto(`#/review?sel=${encodeURIComponent('pr:me/anvil#3')}`)
@@ -315,6 +362,70 @@ try {
   await wait(() => !document.querySelector('.ins'), 'closed before the text')
   assert.equal((await button('Accept decision 1')).off, true, 'the verdict still waits')
   assert.match(await text('article .verdict .gate'), /0 of 1 opened/)
+
+  // agents write to the store faster than the project list answers: the source still opens (ST-225)
+  await open()
+  Object.assign(S, { projectsMs: 2000, churnMs: 200 })
+  await new Promise((r) => setTimeout(r, 1200))
+  const from = Date.now()
+  await p.evaluate(() => document.querySelector('article .evb').click())
+  await wait(() => !!document.querySelector('.ins .ln.hit'), 'the source is read while the store changes')
+  assert.ok(Date.now() - from < 1500, 'without waiting for the project list, which the page already has')
+  await p.press('Escape')
+  await wait(() => ![...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Accept decision 1').disabled, 'and the verdict is on')
+  await p.close()
+  const q = await openPage(started.cdp, started.server.url, dir)
+  // the same from the first paint: a list that is always late is still taken
+  S = { ...fresh(), projectsMs: 900, churnMs: 200, repos: ['/r/a', '/r/b', '/r/openarbitre'] }
+  await q.goto(SEL)
+  assert.ok(await q.waitFor(() => !!document.querySelector('article .evb'), 8000), 'the report opens')
+  await q.evaluate(() => document.querySelector('article .evb').click())
+  assert.ok(await q.waitFor(() => !!document.querySelector('.ins .ln.hit'), 5000), 'the source is read on a page just loaded')
+  assert.deepEqual(new Set(S.asked), new Set(['/r/openarbitre']), 'only the repository named like the pull request is asked')
+  await q.close()
+  // no list at all: said, not awaited for ever
+  S = { ...fresh(), noProjects: true }
+  const n = await openPage(started.cdp, started.server.url, dir)
+  await n.goto(SEL)
+  assert.ok(await n.waitFor(() => !!document.querySelector('article .evb'), 8000), 'the report opens without the project list')
+  await n.evaluate(() => document.querySelector('article .evb').click())
+  assert.ok(await n.waitFor(() => /declared repositories could not be read \(store_busy: no list\)/.test(document.querySelector('.ins')?.textContent), 5000), 'a refused list is said in the panel')
+  // the list comes at last while the panel is open: the source is read
+  Object.assign(S, { noProjects: false, churnMs: 200 })
+  assert.ok(await n.waitFor(() => !!document.querySelector('.ins .ln.hit'), 5000), 'a list that comes later is used')
+  // or on Retry, when nothing else changes
+  S = { ...fresh(), noProjects: true }
+  await n.goto(SEL)
+  assert.ok(await n.waitFor(() => !!document.querySelector('article .evb'), 8000), 'the report opens again')
+  await n.evaluate(() => document.querySelector('article .evb').click())
+  assert.ok(await n.waitFor(() => [...document.querySelectorAll('.ins button')].some((b) => b.textContent === 'Retry'), 5000), 'Retry is offered')
+  S.noProjects = false
+  await n.evaluate(() => [...document.querySelectorAll('.ins button')].find((b) => b.textContent === 'Retry').click())
+  assert.ok(await n.waitFor(() => !!document.querySelector('.ins .ln.hit'), 5000), 'Retry asks for the list again')
+  await n.close()
+  // two lists cross: the one asked first answers last, and does not come back
+  S = { ...fresh(), held: [], noText: true, repos: ['/r/old', '/r/older'] } // no text yet: the page remembers the repository that gave one
+  const late = S.held
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms))
+  const until = async (ok, why) => { for (let i = 0; i < 160 && !ok(); i++) await pause(50); assert.ok(ok(), why) }
+  const o = await openPage(started.cdp, started.server.url, dir)
+  await o.goto(SEL)
+  await until(() => late.length > 0, 'the list is asked')
+  await pause(500)
+  const askedOnce = S.lists
+  Object.assign(S, { held: null, repos: ['/r/openarbitre', '/r/b'], churnMs: 100 })
+  await until(() => S.lists > askedOnce, 'the store changed: the list is asked again')
+  S.churnMs = 0
+  await pause(1500)
+  Object.assign(S, { noText: false, asked: [] })
+  late.forEach((go) => go())
+  await pause(500)
+  assert.ok(await o.waitFor(() => !!document.querySelector('article .evb'), 8000), 'the report opens')
+  await o.evaluate(() => document.querySelector('article .evb').click())
+  assert.ok(await o.waitFor(() => !!document.querySelector('.ins .ln.hit'), 5000), 'the newer list is the one used')
+  assert.deepEqual(new Set(S.asked), new Set(['/r/openarbitre']), 'never the older list')
+  await o.close()
+  p = await openPage(started.cdp, started.server.url, dir)
 
   // an acceptance given at another head says so
   await open({ reviews: { 'config:.config/nextest.toml': { review: 'accepted', reviewed_head: 'd'.repeat(40) } } })
@@ -530,13 +641,13 @@ try {
   const slow = await openPage(started.cdp, started.server.url, dir)
   await slow.addInitScript('const st = window.setTimeout; window.setTimeout = (f, ms, ...a) => st(f, ms === 20000 ? 1500 : ms, ...a)')
   await slow.setViewport(1440, 900)
-  S = { ...fresh(), hold: ['diff.excerpt'] }
+  S = { ...fresh(), hold: ['diff.excerpt:.config/nextest.toml'] } // one source only: six held reads would keep every connection
   await slow.goto(SEL)
   assert.ok(await slow.waitFor(() => !!document.querySelector('article .evb'), 5000), 'report read')
   await slow.evaluate(() => document.querySelector('article .evb').click())
   assert.ok(await slow.waitFor(() => /Reading lines/.test(document.querySelector('.ins')?.textContent), 500), 'reading is said at once')
   assert.ok(await slow.waitFor(() => /Source unreadable/.test(document.querySelector('.ins').textContent) && /no answer after 20 s/.test(document.querySelector('.ins').textContent), 5000), 'and given up, with that cause')
-  assert.equal(await slow.evaluate(() => document.querySelector('article [aria-label="Accept decision 1"]').disabled), true)
+  assert.ok(await slow.waitFor(() => document.querySelector('article [aria-label="Accept decision 1"]')?.disabled === true, 5000), 'Accept is there and waits')
   S.hold = []
   parked.splice(0).forEach((r) => r.destroy())
   await slow.evaluate(() => [...document.querySelectorAll('.ins button')].find((b) => b.textContent === 'Retry').click())

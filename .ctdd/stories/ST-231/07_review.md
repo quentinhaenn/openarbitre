@@ -105,4 +105,52 @@ All in commit bb768c98.
 | F-7 | `zones.toml` and `state.json` completed (`at` from the commit times; `started` was not recorded). Nested-toggle guard deleted. |
 
 The journey's stub now parks held requests and destroys them before the next case: Chrome makes a request for the same address wait on one still open.
-The ST-220 part of `review-live.mjs` fails intermittently under load (load average 15 to 30), on the tree before these fixes as well (`05fb1d91`); it passed complete on this tree.
+The random failures of the ST-220 part of `review-live.mjs` (also seen on `05fb1d91`) came from Chrome keeping the pages left behind with their open connections, six at most. Fixed by a launch flag in `render/check.mjs` (`c8ce3b5a`).
+
+## Second pass
+
+Reviewed: the fixes of `bb768c98`, then the two merges of main (`68727e72`, `74e7083e`), at `74e7083e` (tree `1bda8b44`).
+
+### Verdict: CHANGES REQUESTED, two small fixes (S-1, S-2)
+
+F-2, F-4, F-5, F-6 and F-7 are fixed. F-1 and F-3 are fixed in every case first reported; each keeps one uncovered path, below. The merge lost nothing.
+
+### S-1 [MEDIUM] A refused account list still reads as "none" (rest of F-1)
+`ReviewG3.tsx`, `reading` and `failed`; `store.tsx`, `answered = acc !== null`. With `prs.account.list` refused, the page says "none" and "No GitHub account is set (Environments), or the prs module is off". Neither is known. The wording is older than this story, but it is the false "none" F-1 is about.
+Fix: expose the refusal of `prs.account.list` from `usePrSnapshots`, show "The GitHub accounts could not be read." with its reason, and no total. Add the case to the journey.
+
+### S-2 [MEDIUM] Folding the group of a failed project list hides the failure, and is remembered
+`ReviewG3.tsx`, the `${g.key}?` key. The separate key does its job: a saved "No project" fold hides nothing. But the warning sits inside the foldable group, and the new key is saved too (`["p:No project?"]`). After one fold, the next failure shows "No project · 3 open · 2 drafts", 0 rows and no reason: F-3 again. The heading "No project" is also a claim that cannot be made then.
+Fix: treat failure like pending: "The projects could not be read." as a line above, then the repositories without a project header. The second key goes away.
+
+### S-3 [MINOR] A project scope can show its rows under another project
+Two personal projects A (`/r/web`) and B (`/s/web`), scope set to B: the rows appear under "A". `groupPrs` receives every project whatever the scope. Present in the first version, missed in my first pass.
+Fix: when a project is selected, pass only that project to `groupPrs`.
+
+### S-4 [NIT] Tests and old list
+- The filter of failures by the selected environment (`inScope`) can be removed with the journey still green.
+- `problemsOf` in the old list is right: a refused first read now shows its reason, and the other environment stays listed. No test covers that screen. When every list is refused it still adds "No pull request matches the scope." under the reason, as before.
+
+### Merge
+- One conflict, in the `review-live.mjs` stub. The result keeps this branch's `prs.list` and main's `diff.report` (`S.reports`, `S.lostReport`). Compared with an automatic merge, nothing else was edited by hand; the second merge has no manual change.
+- The Chrome flag in `check.mjs` changes the test browser only.
+
+### What I ran
+- In the worktree: unit tests, 978 pass, 0 fail.
+- In a scratch copy of this tree: `tsc` clean, build, one full `review-live.mjs` (ST-231 and ST-220 parts PASS, 44 s).
+- A scratch probe of 14 states of the list and 2 of the old list, one browser at a time.
+- 9 wrong cases on the copy: 8 caught, among them the environment check, the refused first read, the saved fold on failure and "at least". The one that passed is in S-4.
+
+### Not checked
+- `laws.mjs`, `lost-answer.mjs`, `bar.mjs`, `npm run render`, cargo, the deployed interface, a screen reader.
+- The cause given for the random failures (pages kept with their connections): the full journey passed once here, I did not reproduce the failure without the flag.
+- The Laws list on screen: the clamp's scope was read in the CSS, and measured by the journey on the examples list only.
+
+### Answers to the second pass
+
+| Finding | Done |
+|---|---|
+| S-1 | `usePrSnapshots` gives `refused`. The list says the accounts could not be read, with the reason, without total or empty sentence. Journey case. |
+| S-2 | A failed project list is shown like a pending one: a warning above the list, outside any fold, repositories without a project header. The second fold key is gone. Journey case. |
+| S-3 | With a project selected, `groupPrs` gets that project only. Journey case. |
+| S-4 | Journey cases for the environment filter and for the old list; each seen failing on a broken copy. |
