@@ -152,6 +152,8 @@ Cost: S, about 30 lines and two tests (runner killed, service alive; both killed
 
 Limit, to decide apart: `anvil law verify` in a terminal stays open to a session that drops its identity, as today.
 
+**Signed by the pilot on 2026-12-22, "checked on the server side".** Test asked with it, on a real throwaway server: a start without the presence secret is refused and starts nothing (no process, no record, no file), with the page's own headers forged too, on both routes (`/api/law.run.start`, `/api/pilot/law.run.start`).
+
 Cost: less code than before (the caller table loses its exceptions), one line in `crates/cli/tests/pilot_only/ST-238.txt`.
 
 ### C. A verdict on the files really verified
