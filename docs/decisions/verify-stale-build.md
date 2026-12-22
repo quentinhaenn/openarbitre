@@ -21,7 +21,7 @@ Reproduced on small crates, 2026-12-22: `cp -p`, a directory swapped with `mv`, 
 | Another cargo **building** in the folder | both end well, ours waits for its turn and still sees a file replaced meanwhile (tried) | waits for its end (tried) |
 | Another cargo **testing** in the folder | it ends normally (tried) | **breaks it**: its next program is gone, "never executed" (tried) |
 | Side effect | changes dates, never contents, in the checkout; the next build there is longer once | removes the development programs of our crates, not the release one |
-| Time | one rebuild of our crates, to measure | the same |
+| Time | 43 s and 48 s in two tries (the two builds Verify runs, dependencies kept, on a loaded Mac: upper figures). About 0 s today when nothing changed; 72 s from an empty folder, with or without it | the same, not measured |
 
 **Recommended: the dates.** Its rules:
 
