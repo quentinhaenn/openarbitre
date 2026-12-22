@@ -9,6 +9,8 @@ pub enum Refusal {
         merged: bool,
     },
     HeadMoved,
+    /// The branch it now merges into.
+    TargetMoved(String),
     Draft,
     Conflict,
     MergeabilityUnknown,
@@ -30,6 +32,7 @@ impl Refusal {
         match self {
             Refusal::NotOpen { .. } => "pr_not_open",
             Refusal::HeadMoved => "pr_head_moved",
+            Refusal::TargetMoved(_) => "pr_target_moved",
             Refusal::Draft => "pr_draft",
             Refusal::Conflict => "pr_conflict",
             Refusal::MergeabilityUnknown => "pr_mergeability_unknown",
@@ -49,6 +52,11 @@ impl Refusal {
             Refusal::NotOpen { merged: true } => "the pull request is already merged",
             Refusal::NotOpen { merged: false } => "the pull request is closed",
             Refusal::HeadMoved => "the pull request changed since it was shown",
+            Refusal::TargetMoved(branch) => {
+                return format!(
+                    "the pull request now merges into {branch}, not into the branch it was shown with"
+                );
+            }
             Refusal::Draft => "the pull request is a draft",
             Refusal::Conflict => "the pull request has a merge conflict",
             Refusal::MergeabilityUnknown => "GitHub has not computed mergeability yet; ask again",
@@ -110,13 +118,13 @@ pub fn blocker(pr: &Pr) -> Option<Refusal> {
     }
 }
 
-/// `Ok` iff `pr` is open, still at `head`, has no blocker, and the decision `verdict` is not a
-/// fail (`None` = no summary exists yet: allowed, reported as `NotAvailable`). A fail or an
+/// `Ok` iff `pr` is open, still at `head` and into `base`, has no blocker, and the decision
+/// `verdict` is not a fail (`None` = no summary exists yet: allowed, reported as `NotAvailable`). A fail or an
 /// unreadable summary passes only with a valid `override_reason`; nothing else is derogable.
 pub fn decide(
     pr: &Pr,
     head: &str,
-    _base: &str,
+    base: &str,
     verdict: Option<&Verdict>,
     override_reason: Option<&str>,
 ) -> Result<Checked, Refusal> {
@@ -131,6 +139,9 @@ pub fn decide(
     }
     if pr.head != head {
         return Err(Refusal::HeadMoved);
+    }
+    if pr.base != base {
+        return Err(Refusal::TargetMoved(pr.base.clone()));
     }
     if let Some(r) = blocker(pr) {
         return Err(r);

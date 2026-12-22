@@ -22,7 +22,8 @@ export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: 
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false) // merged: the list may be late to say it
   const box = useRef<HTMLElement>(null)
-  const stop = busy || done || blocked.length > 0 || !!off
+  const offReason = off ?? (pr.base ? null : 'The target branch is unknown: read the list again.')
+  const stop = busy || done || blocked.length > 0 || !!offReason
   // a disabled or removed button drops the focus: it stays in the box
   useEffect(() => { if (!busy && (refusal || said) && document.activeElement === document.body) (box.current?.querySelector<HTMLElement>('[role="alert"] input') ?? box.current)?.focus({ preventScroll: true }) }, [busy, refusal, said])
   const sess = useRead('agents.session.list')
@@ -60,11 +61,11 @@ export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: 
     st.setSay(o) // still told when the pilot left the page
     onRefused(r.id)
   }
-  const ask = confirmText(holding, phase)
+  const ask = confirmText(holding, phase, pr.base)
   return (
     <section ref={box} tabIndex={-1} aria-label={`Merge ${locatorText(pr.locator)}`} className="mergebox border-t border-line pt-3 outline-none">
       {blocked.length > 0 && <ul className="mb-2 text-sm text-error">{blocked.map((l) => <li key={l}>{l}</li>)}</ul>}
-      {blocked.length === 0 && off && <p className="mb-2 text-sm text-attention">{off}</p>}
+      {blocked.length === 0 && offReason && <p className="mb-2 text-sm text-attention">{offReason}</p>}
       {refusal && (
         <div role="alert" className="mb-2 rounded-lg bg-error/10 px-3 py-2.5 text-sm text-error ring-1 ring-error/40">
           <p>{refusal}</p>
@@ -92,7 +93,8 @@ export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: 
           )}
           {said && <p role="alert" className="mb-2 text-sm text-error">{said}</p>}
           {note && <p className="mb-2 text-sm text-soft">{note}</p>}
-          <Button v="primary" disabled={stop} title={off ?? undefined} onClick={() => (ask ? setAsking(true) : void merge())}><GitMerge className="size-4" aria-hidden />Merge</Button>
+          {pr.base && <p className="mb-2 text-sm text-soft">This merges into <b className="font-medium text-ink">{pr.base}</b>.</p>}
+          <Button v="primary" disabled={stop} title={offReason ?? undefined} onClick={() => (ask ? setAsking(true) : void merge())}><GitMerge className="size-4" aria-hidden />Merge</Button>
         </>
       )}
       <p className="mt-2 text-xs text-soft">Merges with the {pr.environment} GitHub account. Touch ID is asked unless its window is already open on this page.</p>
