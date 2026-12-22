@@ -94,8 +94,8 @@ export function callOf(url: string, init?: RequestInit): Call | null {
   return { action, input: objOf(new URLSearchParams(query).get('input')), route: 'read' }
 }
 
-/** Reads sent at once. Chrome opens six connections: an action and the wait for a change must always find one (RG-24). */
-const READS = 4
+/** Reads sent at once. Chrome opens six connections: the wait for a change and one terminal hold two, the next action needs one (RG-24). */
+const READS = 3
 let reading = 0
 const queue: (() => void)[] = []
 /** Waits for a place among the reads, within the read's own limit. */
