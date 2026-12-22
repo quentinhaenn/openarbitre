@@ -11,7 +11,7 @@ use anvil_diff::lineage::{
 };
 use anvil_diff::model::Decision;
 use anvil_diff::request::{Now, Pointed, allowed_actions};
-use anvil_diff::review::{Entry, Verdict};
+use anvil_diff::review::{Entry, State, Verdict};
 use anvil_diff::verdict;
 use review_common::*;
 
@@ -34,7 +34,7 @@ fn log(verdicts: &[(&str, Verdict)]) -> Vec<Entry> {
 /// Every live decision is at the revision `entry` judges.
 fn carriers(live: &[Decision], log: &[Entry], lineages: &[Lineage]) -> Vec<Carrier> {
     let now = live.iter().map(|d| (d.id.clone(), "r1".to_string()));
-    lineage::carriers(live, &now.collect(), log, lineages)
+    lineage::carriers(live, &now.collect(), &BTreeMap::new(), log, lineages)
 }
 
 fn live(id: &str) -> Carrier {
@@ -290,10 +290,10 @@ fn st223_an_acceptance_of_another_content_clears_nothing() {
         verdict_at("d-b", Accepted, 7),
     ];
     let at = |r: &str| BTreeMap::from([("d-b".to_string(), r.to_string())]);
-    assert_eq!(lineage::carriers(&ds, &at("r1"), &v, &l), []);
-    assert_eq!(lineage::carriers(&ds, &at("r2"), &v, &l), [gone("d-a")]);
+    assert_eq!(lineage::carriers(\&ds, \&at("r1"), \&BTreeMap::new(), \&v, \&l), []);
+    assert_eq!(lineage::carriers(\&ds, \&at("r2"), \&BTreeMap::new(), \&v, \&l), [gone("d-a")]);
     let unknown = BTreeMap::new();
-    assert_eq!(lineage::carriers(&ds, &unknown, &v, &l), [gone("d-a")]);
+    assert_eq!(lineage::carriers(\&ds, \&unknown, \&BTreeMap::new(), \&v, \&l), [gone("d-a")]);
 }
 
 /// The store does not list lineages by time.
@@ -527,4 +527,114 @@ fn st223_resolving_an_objection() {
         assert_eq!(got, Err("review_reason_invalid"), "{bad:?}");
     }
     assert!(go("api.changed", Resolved::Settled, &long[..200]).is_ok());
+}
+
+// ---- RG-26: a refused content that comes back
+
+/// A verdict at `at` on blocks holding `contents`.
+fn held(d: &str, v: Verdict, at: i64, contents: &[&str]) -> Entry {
+    Entry {
+        contents: contents.iter().map(|c| c.to_string()).collect(),
+        ..verdict_at(d, v, at)
+    }
+}
+
+/// `carriers` when the current report has `blocks`: occurrence, content.
+fn with_blocks(
+    live: &[Decision],
+    blocks: &[(&str, &str)],
+    log: &[Entry],
+    lineages: &[Lineage],
+) -> Vec<Carrier> {
+    let now = live.iter().map(|d| (d.id.clone(), "r1".to_string()));
+    let of = |(b, c): &(&str, &str)| (b.to_string(), c.to_string());
+    let contents = blocks.iter().map(of).collect();
+    lineage::carriers(live, &now.collect(), &contents, log, lineages)
+}
+
+/// `d-a` refused on two blocks, one removed; the rest accepted through `d-b`.
+fn rest_accepted() -> (Vec<Entry>, Vec<Lineage>) {
+    let log = vec![
+        held("d-a", Rejected, 10, &["one", "two"]),
+        held("d-b", Accepted, 20, &["one"]),
+    ];
+    let fates = [(B1, followed(&[B1])), (B2, Fate::Gone)];
+    (log, vec![lineage("d-a", &["d-b"], &fates)])
+}
+
+#[test]
+fn st223_accepting_the_rest_does_not_lift_the_part_put_back() {
+    let (log, l) = rest_accepted();
+    let rest = [on("d-b", &[B1])];
+    assert_eq!(with_blocks(&rest, &[(B1, "one")], &log, &l), []);
+    // put back, nobody explains it: the decision it was refused on owes again
+    let back = [(B1, "one"), (B2, "two")];
+    assert_eq!(with_blocks(&rest, &back, &log, &l), [gone("d-a")]);
+    // put back, told by a new decision: that one owes
+    let told = [on("d-b", &[B1]), on("d-n", &[B2])];
+    assert_eq!(with_blocks(&told, &back, &log, &l), [live("d-n")]);
+}
+
+#[test]
+fn st223_a_refused_content_is_known_whatever_its_file() {
+    let (log, l) = rest_accepted();
+    let ds = [on("d-b", &[B1]), on("d-n", &["src/other.rs#1"])];
+    let back = [(B1, "one"), ("src/other.rs#1", "two")];
+    assert_eq!(with_blocks(&ds, &back, &log, &l), [live("d-n")]);
+}
+
+#[test]
+fn st223_only_a_later_act_on_that_content_clears_it() {
+    let (mut log, l) = rest_accepted();
+    let ds = [on("d-b", &[B1]), on("d-n", &[B2])];
+    let back = [(B1, "one"), (B2, "two")];
+    log.push(held("d-n", ClarificationRequested, 30, &["two"]));
+    assert_eq!(with_blocks(&ds, &back, &log, &l), [live("d-n")], "a question");
+    log.push(held("d-n", Accepted, 40, &["two"]));
+    assert_eq!(with_blocks(&ds, &back, &log, &l), []);
+    // an acknowledgement clears it too, and is not the acceptance of the rest
+    let (mut log, l) = rest_accepted();
+    log.push(held("d-a", Acknowledged, 30, &["one", "two"]));
+    assert_eq!(with_blocks(&ds, &back, &log, &l), []);
+    // refused again since
+    log.push(held("d-n", Rejected, 40, &["two"]));
+    assert_eq!(with_blocks(&ds, &back, &log, &l), [live("d-n")]);
+}
+
+#[test]
+fn st223_a_decision_that_keeps_its_id_does_not_hide_the_part_put_back() {
+    // no lineage at all: `d-a` lost its second block, was accepted, then the block came back
+    let log = [
+        held("d-a", Rejected, 10, &["one", "two"]),
+        held("d-a", Accepted, 20, &["one"]),
+    ];
+    let ds = [on("d-a", &[B1])];
+    assert_eq!(with_blocks(&ds, &[(B1, "one")], &log, &[]), []);
+    let back = [(B1, "one"), (B2, "two")];
+    assert_eq!(with_blocks(&ds, &back, &log, &[]), [gone("d-a")]);
+}
+
+#[test]
+fn st223_a_refused_content_already_owed_is_owed_once() {
+    let log = [held("d-a", Rejected, 10, &["one"])];
+    let ds = [on("d-a", &[B1]), on("d-twin", &[B2])];
+    let twins = [(B1, "one"), (B2, "one")];
+    assert_eq!(with_blocks(&ds, &twins, &log, &[]), [live("d-a")]);
+}
+
+#[test]
+fn st223_a_live_decision_that_owes_a_part_nobody_explains_can_be_acknowledged() {
+    let n = Now {
+        head: "h2".into(),
+        analysed: true,
+        decisions: [("d-a".to_string(), ("r1".to_string(), State::Accepted))].into(),
+        owed: [("d-a".to_string(), "r1".to_string())].into(),
+        blocks: BTreeMap::new(),
+    };
+    let point = Pointed::Decision {
+        decision: "d-a",
+        review_revision: "r1",
+    };
+    let got = allowed_actions("h2", point, &n);
+    assert!(got.iter().any(|a| a.verdict == Acknowledged), "{got:?}");
 }
