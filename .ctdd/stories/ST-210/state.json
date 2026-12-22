@@ -1,5 +1,5 @@
 {
-  "feature": "ST-210 \u2014 Needs you (MVP C.2)",
+  "feature": "ST-210 — Needs you (MVP C.2)",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.2; waves 2 (fixtures) and 3 (wiring)",
   "cycle": "full",
@@ -108,9 +108,11 @@
       "pr": 2
     },
     "T-11": {
-      "status": "todo",
-      "note": "Wiring A: blocking view conditions incl. ended and prerequisite rows (waits S-A3)",
-      "pr": 3
+      "status": "done",
+      "note": "Served blocking conditions, owner, since, until and also in the existing Needs you view (Cockpit.tsx); NeedsYou.tsx (T-5..T-10) not built",
+      "pr": 3,
+      "at": "2026-12-22T01:13:47+00:00",
+      "started": "2026-12-22T01:40:15+01:00"
     },
     "T-12": {
       "status": "todo",
@@ -118,9 +120,11 @@
       "pr": 5
     },
     "T-13": {
-      "status": "todo",
-      "note": "Wiring A: served verbs and pilotWrites.ts (waits S-A3); border review; cites descriptor is a stop 3 (A-15)",
-      "pr": 3
+      "status": "done",
+      "note": "pilotWrites.ts and VerbBar.tsx: the served verbs, one send, no retry; validate is a link, amend is CLI-only",
+      "pr": 3,
+      "at": "2026-12-22T01:13:47+00:00",
+      "started": "2026-12-22T01:40:15+01:00"
     },
     "T-14": {
       "status": "todo",
