@@ -49,8 +49,8 @@ Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by th
 | S-A2 | A | ST-216 |
 | S-A3 | A | ST-217 |
 | S-A4 (continues ST-197) | A, planned by C | ST-197 |
-| test `tmp()` guard (issue #535) | C | ST-218 |
-| the 13 other leaking test `tmp` helpers | C | ST-219 |
+| test `tmp()` guard (issue #535): merged into ST-228 | C | ST-218 |
+| the 13 other leaking test `tmp` helpers: merged into ST-228 | C | ST-219 |
 | C.3 review by decision (visual on B.1 fixtures first, then wiring) | C | ST-220 |
 | `claude_code` resume whose delivery is uncertain | A | ST-221 |
 | tests never open the login keychain | A | ST-222 |
