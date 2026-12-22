@@ -5,6 +5,7 @@
 use std::io::Read;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use anvil_core::{
@@ -44,6 +45,16 @@ pub struct Ctx {
     pub shell: String,
     /// The served store carries the sandbox marker, read once at start (ST-167).
     pub sandbox: bool,
+    /// The `law.verify` in progress: at most one (docs/contract/ST-238.md).
+    pub verifying: Mutex<Option<Verifying>>,
+}
+
+/// What `law_verify_running` says of the run in progress.
+pub struct Verifying {
+    /// The top level that was checked, canonical.
+    pub repo: String,
+    /// Start, in ms.
+    pub since: u64,
 }
 
 impl Ctx {
@@ -67,6 +78,7 @@ impl Ctx {
             terminals: Registry::default(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into()),
             sandbox,
+            verifying: Mutex::new(None),
         }
     }
 }
