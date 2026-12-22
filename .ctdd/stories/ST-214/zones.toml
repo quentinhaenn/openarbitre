@@ -1,0 +1,30 @@
+# ST-214 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# Not edited: presence.ts, App.tsx, crates/cli/src/serve/, docs/contract/, any .rs file.
+Full = [
+  "crates/web/ui/src/api.ts",
+  "crates/web/ui/src/api.test.ts",
+  "crates/web/ui/src/store.tsx",
+  "crates/web/ui/render/lost-answer.mjs",
+  "crates/web/ui/src/screens/Panel.tsx",
+]
+Std = [
+  "crates/web/ui/src/card.ts",
+  "crates/web/ui/src/card.test.ts",
+]
+Gen = [
+  "crates/web/ui/src/setup.ts",
+  "crates/web/ui/src/setup.test.ts",
+  "crates/web/ui/src/screens/SetupPanel.tsx",
+  "crates/web/ui/src/screens/Knowledge.tsx",
+  "crates/web/ui/src/screens/ComputeSummary.tsx",
+  "crates/web/ui/src/screens/Agenda.tsx",
+  "crates/web/ui/src/screens/Inbox.tsx",
+  "crates/web/ui/src/screens/Project.tsx",
+  "crates/web/ui/src/screens/Sessions.tsx",
+  "crates/web/ui/src/screens/Cockpit.tsx",
+  "crates/web/ui/src/screens/Environments.tsx",
+  "crates/web/ui/src/screens/VerbBar.tsx",
+  "crates/web/ui/src/screens/Milestones.tsx",
+  "crates/web/ui/render/review-live.mjs",
+  ".ctdd/stories/ST-214/**",
+]
