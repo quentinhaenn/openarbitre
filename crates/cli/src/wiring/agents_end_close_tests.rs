@@ -270,6 +270,15 @@ fn a_merge_that_closes_a_work_item_releases_none_of_its_resources() {
         .unwrap()
         .unwrap();
     f.docker.add_project("s-1");
+    // merged at the head of the copy: a release pass would return it
+    f.put_field("chantier", "c", "review", "acme/app#36");
+    let merged = anvil_core::ForgeObject {
+        state: ForgeState::Merged,
+        version: 1,
+        head: Some("h1".into()),
+        passed: false,
+    };
+    f.forge.put(ForgeKind::Review, "acme/app#36", merged);
     assert_eq!(f.close("an/c/s-1"), Closed::Ended("c".into()));
     // nor does the reconcile that follows
     f.run(super::super::reconcile::RECONCILE, &[], &[]).unwrap();
@@ -278,6 +287,12 @@ fn a_merge_that_closes_a_work_item_releases_none_of_its_resources() {
     assert_eq!(f.docker.downs(), Vec::<String>::new());
     assert_eq!(f.field("session", "s-1", "released"), "");
     assert!(files.exists() && std::path::Path::new(copy).exists());
+    // the explicit `end` that follows returns them all
+    f.run(END, &[("chantier", "c")], &[]).unwrap();
+    let listed = block_on(f.agents.repo.worktree_list(&app));
+    assert_eq!(listed.unwrap().unwrap(), Vec::<String>::new());
+    assert_eq!(f.docker.downs(), ["s-1"]);
+    assert_eq!(f.field("session", "s-1", "released"), "1");
 }
 
 #[test]
