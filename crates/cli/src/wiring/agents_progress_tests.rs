@@ -565,17 +565,6 @@ fn no_record_gives_no_store_row_and_a_missing_repo_no_rows_cases_14_15() {
     assert_eq!(names_of(&listed(&f)), ["ST-1"]);
 }
 
-/// The paths `agents.story.*` still take as input (`check`).
-#[test]
-fn a_hostile_repo_path_is_refused_case_19() {
-    let run = |repos: &[&str]| check(&repos.iter().map(|r| r.to_string()).collect::<Vec<_>>());
-    assert_eq!(refused(run(&["relative/dir"])), "input_invalid");
-    assert_eq!(refused(run(&["/a/../etc"])), "input_invalid");
-    let many = vec!["/nonexistent/x"; 21];
-    assert_eq!(refused(run(&many)), "input_invalid");
-    assert!(run(&many[..20]).is_ok());
-}
-
 // CTDD: RG-197-30
 #[test]
 fn the_list_takes_no_repo_input() {

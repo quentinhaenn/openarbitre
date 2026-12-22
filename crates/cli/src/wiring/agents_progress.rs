@@ -494,21 +494,6 @@ async fn store_rows<S: Store>(
     Ok(out)
 }
 
-/// Absolute paths without `..`, at most 20; no caller left but its test (ST-197 T-10).
-#[cfg(test)]
-fn check(repos: &[String]) -> Result<(), ActionError> {
-    let bad = |p: &String| {
-        let path = Path::new(p);
-        let up = std::path::Component::ParentDir;
-        !path.is_absolute() || path.components().any(|c| c == up)
-    };
-    if repos.len() > MAX_REPOS || repos.iter().any(bad) {
-        let why = "repo: at most 20 absolute paths without `..`";
-        return Err(ActionError::refusal("input_invalid", why));
-    }
-    Ok(())
-}
-
 /// RG-197-30: the registry repositories whose hand-run stories `who` may read.
 // ponytail: the first 20 of the registry, the others are not read; page if a registry outgrows it.
 pub(super) fn hand_run_repos(projects: &[ProjectRef], who: scope::Scope<'_>) -> Vec<PathBuf> {
