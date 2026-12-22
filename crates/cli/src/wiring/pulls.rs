@@ -4,8 +4,8 @@
 
 use anvil_core::PortError;
 use anvil_prs::{
-    AccountError, Check, CheckState, Listing, MergeAnswer, MergeError, Mergeable, Pr, PrState,
-    PullForge, ReadError, Role, Token, head_ok, login_ok, parse_locator,
+    AccountError, Check, CheckState, ItemState, Listing, MergeAnswer, MergeError, Mergeable, Pr,
+    PrState, PullForge, ReadError, Role, Token, head_ok, login_ok, parse_locator,
 };
 use serde_json::Value;
 
@@ -147,17 +147,19 @@ fn text(v: &Value, k: &str) -> String {
     clean(v[k].as_str().unwrap_or_default(), 300)
 }
 
-fn check_state(node: &Value) -> CheckState {
+fn check_state(node: &Value) -> ItemState {
     // CheckRun: `conclusion` once completed; StatusContext: `state`.
     let word = node["conclusion"]
         .as_str()
         .or_else(|| node["state"].as_str())
         .unwrap_or_default();
     match word {
-        "SUCCESS" | "NEUTRAL" | "SKIPPED" => CheckState::Success,
+        "SUCCESS" => ItemState::Success,
+        "NEUTRAL" => ItemState::Neutral,
+        "SKIPPED" => ItemState::Skipped,
         "FAILURE" | "ERROR" | "TIMED_OUT" | "CANCELLED" | "ACTION_REQUIRED" | "STARTUP_FAILURE"
-        | "STALE" => CheckState::Failure,
-        _ => CheckState::Pending,
+        | "STALE" => ItemState::Failure,
+        _ => ItemState::Pending,
     }
 }
 
