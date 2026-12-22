@@ -126,11 +126,12 @@ test('the line after an answer says who got the note (case 44)', () => {
 })
 
 test('a project shows its repo stories and the store stories of its repositories', () => {
-  const a = story({ story: 'a' })
+  const a = story({ story: 'a', repo: '/p' })
   const b = story({ story: 'b', source: 'store', repo: '/p' })
   const c = story({ story: 'c', source: 'store', repo: '/other' })
   const d = story({ story: 'd', source: 'store' })
-  assert.deepEqual(ofProject([a, b, c, d], ['/p']).map((s) => s.story), ['a', 'b'])
+  const e = story({ story: 'e', repo: '/other' }) // read from the files of another project (ST-233)
+  assert.deepEqual(ofProject([a, b, c, d, e], ['/p']).map((s) => s.story), ['a', 'b'])
 })
 
 test('rows are read from the action output, repos are filtered to absolute paths', () => {

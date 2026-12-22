@@ -1,0 +1,15 @@
+{
+  "feature": "ST-233 — A story read from a file names its repository, and none disappears",
+  "cycle": "light",
+  "current_phase": "6_implementation",
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-233/01_story.md" },
+    "6_implementation": { "status": "in_progress" },
+    "8_review": { "status": "pending" }
+  },
+  "tasks": {
+    "T-1": { "status": "done", "note": "red tests" },
+    "T-2": { "status": "todo", "note": "reader, epic note, contract file" },
+    "T-3": { "status": "todo", "note": "interface places them" }
+  }
+}

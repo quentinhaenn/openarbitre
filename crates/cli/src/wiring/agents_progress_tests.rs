@@ -389,8 +389,8 @@ fn size_and_count_are_capped_case_20() {
         plant(&many, &format!("S-{i:03}"), DONE);
     }
     let rows = list_with(&f, &[many.to_str().unwrap()]);
-    assert_eq!(rows.len(), 200);
-    assert_eq!(txt(&rows[199], "story"), "S-199");
+    assert_eq!(rows.len(), 205); // the old cap of 200 hid five of them (ST-233)
+    assert_eq!(txt(&rows[204], "story"), "S-204");
 }
 
 #[test]
@@ -511,16 +511,112 @@ fn a_symlinked_worktree_file_or_root_is_refused_a7() {
 }
 
 #[test]
-fn worktree_stories_count_in_the_cap_of_200_a7() {
-    let f = fx("pr-wt-cap");
+fn a_full_checkout_never_hides_the_stories_of_its_worktrees_st233() {
+    let f = fx("pr-wt-full");
     let repo = f.dir.join("repo");
-    for i in 0..200 {
+    for i in 0..205 {
         plant(&repo, &format!("S-{i:03}"), DONE);
+        stamp(&repo, &format!("S-{i:03}"), 10);
     }
-    plant(&repo.join(".claude/worktrees/w1"), "Z-extra", DONE);
+    let wt = repo.join(".claude/worktrees/w1");
+    plant(&wt, "Z-extra", DONE);
+    plant(&wt, "S-000", &with_task("T-NEW"));
+    stamp(&wt, "S-000", 20);
     let rows = list_with(&f, &[repo.to_str().unwrap()]);
-    assert_eq!(rows.len(), 200);
-    assert!(!names_of(&rows).contains(&"Z-extra".to_string()));
+    assert_eq!(rows.len(), 206);
+    assert_eq!(txt(&rows[205], "story"), "Z-extra");
+    assert_eq!(task_ids(&rows[0]), ["T-NEW"]);
+}
+
+#[test]
+fn a_file_story_names_its_repository_even_from_a_worktree_st233() {
+    let f = fx("pr-repo");
+    let (one, two) = (f.dir.join("one"), f.dir.join("two"));
+    let (a, b) = (one.to_str().unwrap(), two.to_str().unwrap());
+    plant(&one, "ST-90", DONE);
+    plant(&one.join(".claude/worktrees/w1"), "ST-91", DONE);
+    plant(&one, "ST-92", "not json");
+    plant(&two, "ST-93", DONE);
+    let rows = list_with(&f, &[a, b]);
+    let got: Vec<_> = rows
+        .iter()
+        .map(|r| (txt(r, "story"), txt(r, "repo")))
+        .collect();
+    let want = [("ST-90", a), ("ST-91", a), ("ST-92", a), ("ST-93", b)];
+    assert_eq!(got, want.map(|(s, r)| (s.to_string(), r.to_string())));
+}
+
+/// Makes `root` a worktree created at `secs`.
+fn made_at(root: &Path, secs: u64) {
+    let git = root.join(".git");
+    std::fs::write(&git, "gitdir: elsewhere").unwrap();
+    let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000 + secs);
+    let f = std::fs::File::options().write(true).open(git).unwrap();
+    f.set_modified(at).unwrap();
+}
+
+#[test]
+fn a_copy_untouched_since_its_worktree_was_made_loses_to_an_edited_one_st233() {
+    let f = fx("pr-fresh");
+    let repo = f.dir.join("repo");
+    let (old, new) = (
+        repo.join(".claude/worktrees/a-old"),
+        repo.join(".claude/worktrees/b-new"),
+    );
+    for (story, main, edited) in [("ST-1", 10, 500), ("ST-2", 10, 10), ("ST-3", 700, 500)] {
+        plant(&repo, story, &with_task("T-MAIN"));
+        stamp(&repo, story, main);
+        plant(&old, story, &with_task("T-EDITED"));
+        stamp(&old, story, edited);
+        plant(&new, story, &with_task("T-UNTOUCHED"));
+        stamp(&new, story, 1_000 + 60); // 60 s after its worktree: still the checkout of the files
+    }
+    plant(&new, "ST-4", &with_task("T-ONLY"));
+    stamp(&new, "ST-4", 1_000);
+    made_at(&old, 0);
+    made_at(&new, 1_000);
+    let read = || {
+        let rows = list_with(&f, &[repo.to_str().unwrap()]);
+        rows.iter().flat_map(task_ids).collect::<Vec<_>>()
+    };
+    assert_eq!(read(), ["T-EDITED", "T-MAIN", "T-MAIN", "T-ONLY"]);
+    stamp(&new, "ST-1", 1_000 + 61);
+    assert_eq!(read()[0], "T-UNTOUCHED"); // one second more: edited there
+}
+
+#[test]
+fn an_unreadable_copy_loses_to_a_readable_one_whatever_the_dates_st233() {
+    let f = fx("pr-bad-copy");
+    let repo = f.dir.join("repo");
+    let wt = repo.join(".claude/worktrees/w1");
+    plant(&repo, "ST-1", &with_task("T-1"));
+    stamp(&repo, "ST-1", 10);
+    plant(&wt, "ST-1", "not json");
+    stamp(&wt, "ST-1", 20);
+    let rows = list_with(&f, &[repo.to_str().unwrap()]);
+    assert_eq!((rows.len(), task_ids(&rows[0])), (1, vec!["T-1".into()]));
+}
+
+#[test]
+fn above_the_cap_the_stories_changed_last_stay_and_the_others_are_counted_st233() {
+    let f = fx("pr-cap-1000");
+    let repo = f.dir.join("repo");
+    for i in 0..1003 {
+        plant(&repo, &format!("S-{i:04}"), DONE);
+        stamp(&repo, &format!("S-{i:04}"), if i < 3 { 10 } else { 20 });
+    }
+    let run = |r: &Path| {
+        let out = f
+            .run(LIST, &[], &[("repo", &[r.to_str().unwrap()])])
+            .unwrap();
+        let Value::Object(o) = &out else { panic!() };
+        let names = names_of(val_list(&out, "stories"));
+        (names.len(), names[0].clone(), o.get("left_out").cloned())
+    };
+    assert_eq!(run(&repo), (1000, "S-0003".into(), Some(Value::Int(3))));
+    let small = f.dir.join("small");
+    plant(&small, "ST-1", DONE);
+    assert_eq!(run(&small), (1, "ST-1".into(), Some(Value::Int(0))));
 }
 
 #[test]
