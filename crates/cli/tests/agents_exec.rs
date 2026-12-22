@@ -1493,6 +1493,35 @@ fn a_go_whose_work_item_is_lost_is_cleared_whoever_asks() {
     }
 }
 
+/// Every run tried while the repository is another project's, the ones refused before the origin
+/// is reached included.
+#[test]
+fn any_run_tried_after_a_move_clears_the_go() {
+    let ext = &[("ANVIL_SESSION", "ext-1")][..];
+    let x = &["--chantier", "x"][..];
+    // (caller, its flags, scope of the gesture, the refusal without a move)
+    let cases = [
+        (ext, x, "draft", "name_ambiguous"),
+        (S1, &[][..], "merge", "phase_not_validated"),
+    ];
+    for (n, (vars, extra, scope, before)) in cases.into_iter().enumerate() {
+        let c = ctx(&format!("tried-{n}"));
+        copy_owned_by_b(&c);
+        let id = c.granted("tried", "touch ran.txt", x);
+        c.put(&id, "scope", scope);
+        let ask = || {
+            let r = support::run(&mut c.run_cmd(&id, vars, extra));
+            failure(&doc(&r)).2
+        };
+        assert_eq!(ask(), before);
+        assert!(!c.field(&id, "authorized").is_empty(), "the go is kept");
+        move_copy_to_a(&c);
+        assert_eq!(ask(), "gesture_revision_stale", "{before}");
+        assert_eq!(c.field(&id, "authorized"), "", "{before}");
+        assert!(!c.copy.join("ran.txt").exists());
+    }
+}
+
 #[test]
 fn a_go_given_before_the_origin_was_sealed_runs_nothing_until_deposited_again() {
     let c = ctx("old-go");

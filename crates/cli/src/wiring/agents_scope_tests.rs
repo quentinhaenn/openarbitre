@@ -1218,3 +1218,103 @@ fn the_cap_and_a_lost_launch_look_at_the_work_items_own_sessions() {
     f.put_field("session", "s-b", "lost", "1");
     assert_eq!(lost(&f), Some("s-b".into()));
 }
+
+#[test]
+fn only_the_authenticated_pilot_gets_a_pilot_ticket() {
+    use super::super::exec_ticket::{issue, redeem};
+    let mut f = fx("sc-ticket");
+    twin_sessions(&mut f);
+    gesture_of(&f, "s-a", true);
+    let id = f.items().last().expect("a gesture").id.clone();
+    let pilot_of = |principal: anvil_core::Principal| {
+        let ctx = anvil_core::Context {
+            principal,
+            ..f.ctx(None)
+        };
+        let t = run(f.agents.ticket(&ctx, &id, None, &val(&[], &[]))).unwrap();
+        // as the envelope reads it back
+        let tid = run(issue(&ctx.store, &t)).unwrap();
+        let back = run(redeem(&ctx.store, &tid, &id, ctx.clock.now())).unwrap();
+        (back.pilot, back.item)
+    };
+    let nothing = String::new;
+    assert_eq!(pilot_of(anvil_core::Principal::Pilot), (true, nothing()));
+    assert_eq!(
+        pilot_of(anvil_core::Principal::LocalCli),
+        (false, nothing())
+    );
+    let session = Some("s-a".into());
+    let agent = anvil_core::Principal::Agent { session };
+    assert!(!pilot_of(agent).0);
+}
+
+/// An epic of `repo` with `stories`, `after` among their waits.
+fn epic_in(f: &Fx, name: &str, repo: &str, stories: &[&str], after: &[&str]) {
+    for id in stories.iter().map(|s| s.split('=').next().unwrap()) {
+        let d = std::path::Path::new(repo).join(".ctdd/stories").join(id);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("state.json"), WAITING).unwrap();
+    }
+    let kv = [
+        ("name", name),
+        ("title", name),
+        ("milestone", "m"),
+        ("repo", repo),
+    ];
+    let lists: [(&str, &[&str]); 2] = [("story", stories), ("after", after)];
+    f.run(epic::OPEN, &kv, &lists).unwrap();
+}
+
+/// The refusal of a launch of `name` on `repo` by the machine, empty when it starts.
+fn launch_refusal(f: &Fx, name: &str, repo: &str) -> String {
+    let ctx = f.ctx(None);
+    let go = f
+        .agents
+        .launch_machine(name, repo, "story-writer", "", "go", None, &ctx);
+    run(go).err().map_or(String::new(), |e| e.id().to_string())
+}
+
+#[test]
+fn a_story_waits_for_the_story_of_another_project_until_it_ends() {
+    let mut f = fx("sc-foreign-dep");
+    let (ra, rb) = two(&mut f);
+    epic_in(&f, "eb", &rb, &["ST-9=n", "ST-3=t"], &["ST-3=ST-9"]);
+    epic_in(&f, "ea", &ra, &["ST-2=b"], &["ST-2=ST-9"]);
+    assert_eq!(launch_refusal(&f, "st-2", &ra), "story_blocked");
+    open_in(&f, "st-9", &rb);
+    assert_eq!(launch_refusal(&f, "st-2", &ra), "story_blocked", "open");
+    // the waits of a namesake in the other project's epic are not this story's
+    assert_ne!(launch_refusal(&f, "st-3", &ra), "story_blocked");
+    assert_eq!(launch_refusal(&f, "st-3", &rb), "story_blocked");
+    f.put_field("chantier", &scoped("b", "st-9"), "end", "ended");
+    assert_ne!(launch_refusal(&f, "st-2", &ra), "story_blocked", "ended");
+}
+
+#[test]
+fn a_legacy_epic_still_holds_its_stories_with_two_projects() {
+    let mut f = fx("sc-legacy-dep");
+    let (ra, rb) = two(&mut f);
+    epic_in(&f, "e", &ra, &["ST-1=a", "ST-2=b"], &["ST-2=ST-1"]);
+    let key = scoped("a", "e");
+    for k in [
+        "title",
+        "milestone",
+        "repo",
+        "stories",
+        "after",
+        "created_at",
+        "updated_at",
+    ] {
+        f.put_field("epic", "e", k, &f.field("epic", &key, k));
+    }
+    let ctx = f.ctx(None);
+    let gone = vec![("epic".to_string(), key.clone(), Change::Delete)];
+    run(ctx.store.apply(&gone)).unwrap();
+    assert!(!exists(&f, "epic", &key) && exists(&f, "epic", "e"));
+    assert_eq!(launch_refusal(&f, "st-2", &ra), "story_blocked");
+    assert_ne!(
+        launch_refusal(&f, "st-2", &rb),
+        "story_blocked",
+        "not its epic"
+    );
+}

@@ -16,4 +16,14 @@ Round 1, independent Opus review by reading (it ran no test). **Verdict: merge a
 
 After the review, the displays and the launch cap moved here too, so that the pilot sees what the actions do: `mine_of`, the sheet proposal, `lost_by_launch`, `cap_count`, `agents.session.list`. `is_of` and `SessionRow.chantier_key` are deleted. The push key `changes` has no test of its own.
 
-Round 2, on the fixes: not run yet.
+Round 2, same reviewer, by reading, on `65e61889`. **Verdict: merge after fixes.** Round 1 is closed; nothing loosened elsewhere; `agents.session.list` reveals nothing new.
+
+| Finding | Answer |
+|---|---|
+| The epic fix of round 1 let a launch start when its wait is on another project's story, or in a legacy epic with two projects | fixed: every epic is read, the waits are those of the launch's project, each story is looked up where it is declared; `a_story_waits_for_the_story_of_another_project_until_it_ends`, `a_legacy_epic_still_holds_its_stories_with_two_projects` |
+| "What the pilot sees" was wrong on the Work page, more so when both projects hold the name | text corrected; the page itself is a follow-up |
+| Two sentences on merges and on stopped sessions | corrected |
+
+These answers were not reviewed again.
+
+Older than this change, left as they are: reopening a phase of a work item also clears the merge go of another project's gesture that declares the same name (it only removes a go); `returned_ids` looks a work item up by its bare name, so a session can be shown as ended without a return; the agent panel picks a live session by name alone (`agentPanel.ts`).

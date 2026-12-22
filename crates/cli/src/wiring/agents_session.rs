@@ -950,8 +950,13 @@ fn tool_ref_error(e: LaunchError) -> ActionError {
     }
 }
 
-/// Ids of the epic stories `chantier` comes after, in epic order (ids outside the epic are ignored).
-fn deps_of(listed: &Value, chantier: &str) -> Vec<String> {
+/// The stories `chantier` comes after in the epics `mine` holds (`project`, `repo`), in epic
+/// order, each with the `(project, repo)` that declares it: `mine` first, else another project.
+fn deps_of(
+    listed: &Value,
+    chantier: &str,
+    mine: impl Fn(&str, &str) -> bool,
+) -> Vec<(String, String, String)> {
     let field = |v: &Value, k: &str| match v {
         Value::Object(o) => o.get(k).cloned(),
         _ => None,
@@ -960,27 +965,35 @@ fn deps_of(listed: &Value, chantier: &str) -> Vec<String> {
         Some(Value::List(l)) => l,
         _ => Vec::new(),
     };
-    let id = |s: &Value| match field(s, "id") {
-        Some(Value::Str(i)) => i,
+    let text = |v: &Value, k: &str| match field(v, k) {
+        Some(Value::Str(t)) => t,
         _ => String::new(),
     };
-    let stories: Vec<Value> = list(field(listed, "epics"))
-        .iter()
-        .flat_map(|e| list(field(e, "stories")))
-        .collect();
+    // (own epic, story, project, repo)
+    let mut stories: Vec<(bool, Value, String, String)> = Vec::new();
+    for e in list(field(listed, "epics")) {
+        let (project, repo) = (text(&e, "project"), text(&e, "repo"));
+        let own = mine(&project, &repo);
+        let of = |s| (own, s, project.clone(), repo.clone());
+        stories.extend(list(field(&e, "stories")).into_iter().map(of));
+    }
     let after: Vec<String> = stories
         .iter()
-        .filter(|s| id(s).eq_ignore_ascii_case(chantier))
-        .flat_map(|s| list(field(s, "after")))
+        .filter(|(own, s, ..)| *own && text(s, "id").eq_ignore_ascii_case(chantier))
+        .flat_map(|(_, s, ..)| list(field(s, "after")))
         .filter_map(|d| match d {
-            Value::Str(d) => Some(d),
+            Value::Str(d) => Some(d.to_lowercase()),
             _ => None,
         })
         .collect();
-    let mut deps: Vec<String> = Vec::new();
-    for d in stories.iter().map(id) {
-        if after.iter().any(|a| a.eq_ignore_ascii_case(&d)) && !deps.contains(&d) {
-            deps.push(d);
+    let named = |s: &Value| text(s, "id").to_lowercase();
+    let owned = |id: &str| stories.iter().any(|(own, s, ..)| *own && named(s) == id);
+    let mut deps = Vec::new();
+    for (own, s, project, repo) in &stories {
+        let id = named(s);
+        let dep = (id.clone(), project.clone(), repo.clone());
+        if after.contains(&id) && (*own || !owned(&id)) && !deps.contains(&dep) {
+            deps.push(dep);
         }
     }
     deps
@@ -1026,13 +1039,25 @@ impl<R: anvil_core::Repo> Agents<R> {
         ask: &Start,
     ) -> Result<(), ActionError> {
         let reg = scope::Registry(ctx.projects);
-        // the epics of the project the launch lands in, whoever asks
-        let project = scope::ProjectOf::of_repo(&reg, &ask.repo).unwrap_or_default();
-        let who = scope::Scope::Session(&project);
+        let home = scope::ProjectOf::of_repo(&reg, &ask.repo);
+        // whoever asks: the waits of the project the launch lands in, on any project's stories
+        let who = scope::Scope::Pilot;
         let listed = super::epic::epics_in(who, "", "", ctx, &self.data()?).await?;
-        for dep in deps_of(&listed, &ask.chantier) {
-            let name = dep.to_lowercase();
-            let st = super::chantier::load_of(&ctx.store, &reg, &ask.repo, &name).await?;
+        let mine = |project: &str, repo: &str| match project {
+            "" => scope::same_scope(&reg, repo, &ask.repo),
+            p => home.as_deref() == Some(p),
+        };
+        for (name, project, repo) in deps_of(&listed, &ask.chantier, mine) {
+            let st = match project.as_str() {
+                "" => super::chantier::load_of(&ctx.store, &reg, &repo, &name).await?,
+                p if home.as_deref() == Some(p) => {
+                    super::chantier::load_of(&ctx.store, &reg, &ask.repo, &name).await?
+                }
+                p => {
+                    let key = anvil_agents::key::scoped(p, &name);
+                    super::chantier::load(&ctx.store, &key).await?
+                }
+            };
             let cause = match anvil_agents::reconcile::prerequisite(st.as_ref().map(|s| &s.rec)) {
                 Prereq::Finished => continue,
                 Prereq::Open => ("prerequisite_open", "open"),
