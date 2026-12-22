@@ -2,7 +2,9 @@
 
 Independent Opus reviewer, 2026-12-22, commit `20f18ac2`, tree `b0bfc805`. By reading, plus plain `git` in throwaway repositories. No cargo, no anvil binary: no test of this repository was run by the reviewer.
 
-## Verdict: CHANGES REQUESTED (small)
+## Final verdict: APPROVED at `2d060738` (see "Third pass")
+
+## First pass: CHANGES REQUESTED (small)
 
 `diff.report` itself is sound: no case was found, on a well-formed repository, where a stored comparison differs from the one `main` stores. M1 and M2 are to be settled before merge, each by a few lines or by the pilot's explicit acceptance. The lows are at the author's choice.
 
@@ -93,6 +95,8 @@ The two `.env` lines are gone and `git_prog` still sets both variables. No new f
 
 # Review of `fix/diff-check-explicit-refusal` (phase 8)
 
+First pass only; the whole review, approved, is in `../diff-check/07_review.md`. Merged as #602.
+
 Uncommitted diff on `fcb82baa`: `crates/diff/src/lib.rs`, `src/repo.rs`, `tests/base.rs`. Same limits as above.
 
 ## Verdict: CHANGES REQUESTED (small)
@@ -128,3 +132,35 @@ Checked and sound: a failed `git diff` or merge-base is an error, an unreadable 
 ## Effect on `diff summarize`
 
 It runs its own guards first, so the new guard in `check_report` does not touch it. Through `check_body` it gains the refusal of C3. An unreadable head file now names `repository_unreadable` instead of `invariants_refused` inside the same `check_failed_unreadable`.
+
+# Third pass (2026-12-22, `2d060738`, tree `022703c9`, changes since `e548b316`)
+
+By reading, plus one plain `git diff` in a throwaway repository.
+
+## Final verdict: APPROVED
+
+#602 is merged, so the condition of the second pass is met. The branch's own changes since then are the merge resolution in `compose.rs` and `evidence.rs`, the contract line and the review files. The two other merges changed nothing by hand (`git show --remerge-diff` is empty).
+
+## `compose.rs`, `Files`
+
+Same answers as the `text_at` it replaces: a missing commit, a missing file, a file over `MAX_READ` or not UTF-8 is `None`; names that are not ASCII take the single reads; the partial clone guard still runs, once per revision instead of once per file. The callers in `compose`, `carry` and `revision` treat `None` as before.
+
+- **Memory**: each `Files` lives for one call. It holds every text twice, in `Blobs` and as lines, and `carry` can open four commits. Bounded by the files the blocks and the evidence name.
+- **Cost**: `revision::evidence` opens a `Files` per decision, so a decision lists each tree it reads again. By process count this is still no more than the single reads. Passing one `Files` in is the way out if it is ever measured as slow.
+
+`text_at` had no other user; dropping it in `evidence.rs` is right.
+
+## "An unreadable file read as empty cannot be observed": not quite
+
+- True for `carry.rs:311`: `wanted` has at least one line, and an empty file has no window of that size. True for one-line spans, which start at line 1 or later.
+- **False in `candidates`** (`compose.rs:249-258`). An unreadable file gives `len` 0, so a block that starts in the first 11 lines gets the range `{1, 0}`. `span` on an empty file answers `Some("")` for it, since `[][0..0]` exists, and an empty excerpt would be sent. With `None` nothing is.
+- **Case**: a file whose first line goes from UTF-8 to Latin-1. Git shows it as text (checked), the old line is read, the new side is not.
+- The code is right today, since it answers `None`. **E1 (low)**: a test on `candidates` with that file, asserting that no excerpt has an empty text, would catch the wrong case that no test catches now.
+
+## Contract
+
+The line matches the code and names the signature. **E2 (low)**: the document says amendments are listed in the sign-off tables; the one of PR 3a has no row for `blobs`.
+
+## Readers of git objects that came with `main`
+
+None skips the rules. `declared.rs`, `carry.rs` (`canon_diff`, `is_ancestor`) and `compose.rs` all go through `git_prog`, so no download. `diff.report` and `diff.interpret` run `comparison::guards` before they read (`diff_read.rs:348`, `diff_interpret.rs:224`). #580 and #587 add no process of their own outside tests.
