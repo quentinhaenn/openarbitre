@@ -655,3 +655,46 @@ fn a_new_story_keeps_its_plan_and_its_sheet_in_the_store_whatever_the_repository
         (Some("store"), Some("plan"))
     );
 }
+
+// CTDD: ST-217 "Rows PR B adds": a refusal in the store never hides a work item from the page
+#[test]
+fn a_stored_refusal_is_read_over_http_in_list_and_show() {
+    use support::surfaces::{Env, gui};
+    let f = fx("refused-http");
+    let session = session_of(&f.launch("alpha", "story-writer"));
+    let attempt = f.show("alpha")["attempt"].as_i64().unwrap();
+    // the session no longer holds the current attempt: the refusal counts; a terminal one, which
+    // the reconcile that `serve` runs at its start does not launch again
+    f.plant("session", &session, "attempt", "1000");
+    let key = anvil_agents::key::scoped("p", "alpha");
+    for (field, value) in [
+        ("id", "story_blocked"),
+        ("message", "alpha is after st-8 (open)"),
+        ("at", "5000"),
+        ("attempt", &attempt.to_string()),
+        ("tries", "3"),
+        ("cause", "prerequisite_open"),
+        ("after", "st-8"),
+    ] {
+        f.plant("chantier", &key, &format!("launch_refused_{field}"), value);
+    }
+    let vars = f.vars(&[]);
+    let env = Env {
+        store: f.c.store.clone(),
+        vars: vars.iter().map(|(k, v)| (k.into(), v.into())).collect(),
+    };
+    let server = gui::Server::start(&env, &[]);
+    let read = |path: &str| {
+        let r = gui::page(server.port, "GET", path, "");
+        assert_eq!(r.json()["ok"], true, "{path}: {}", r.json());
+        success(&r.json())
+    };
+    let want = serde_json::json!({
+        "id": "story_blocked", "class": "terminal", "message": "alpha is after st-8 (open)",
+        "at": 5000, "attempt": attempt, "tries": 3, "cause": "prerequisite_open", "after": "st-8",
+    });
+    let list = read("/api/agents.chantier.list");
+    assert_eq!(list["chantiers"][0]["launch_refused"], want, "{list}");
+    let show = read("/api/agents.chantier.show?input=%7B%22chantier%22%3A%22alpha%22%7D");
+    assert_eq!(show["launch_refused"], want, "{show}");
+}
