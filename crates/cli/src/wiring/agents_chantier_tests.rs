@@ -947,11 +947,13 @@ fn the_builtin_cycle_is_what_a_missing_cycle_gives() {
 // ---- ST-76 PR 2: alert kind, session key, caps, confirmation on the sheet digest ----
 
 /// The commit of the copy once `SHEET` is committed (dates and identity are fixed).
-const COMMIT: &str = "e71dd124532dfab714f41c1d54d2ce615ca78cd6";
+const COMMIT: &str = "ed7270150c362a640e8cb1e16b90b9327f34d8c3";
 /// SHA-256 of `COMMIT`, a newline and `SHEET`.
-const DIGEST: &str = "63e0fff78e8fe7c64219c65d3ba5db3c4c32166ff99fdf3a14551b58f8ea6c4b";
+const DIGEST: &str = "d74c0d24535d3a2c270898524497dafd68de7acf6305506e6233e8445e28dbc4";
 const SHEET: &str =
     "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
+/// What the commits hold as `01_story.md`: a reader of the commit fails on it (RG-197-10).
+const STALE_SHEET: &str = "**RG-9-7 stale**\n**T-7 stale**\n- Files: crates/stale/src/s.rs\n";
 
 fn git(dir: &std::path::Path, args: &[&str]) {
     let cfg = [
@@ -1030,8 +1032,15 @@ impl Fx {
         self.put("st-9", &step.next);
     }
 
-    /// `sheeted` before the hand-over: the sheet is committed, its phase still `in_progress`.
+    /// `sheeted` before the hand-over: the sheet is a `story_doc` revision, its phase still
+    /// `in_progress`.
     fn sheet_repo(&self, zones: &str) {
+        self.bare_repo(zones);
+        self.sheet_doc(SHEET);
+    }
+
+    /// `sheet_repo` with no document in the store.
+    fn bare_repo(&self, zones: &str) {
         let root = self.dir.join("repo");
         std::fs::create_dir_all(root.join(".ctdd/stories/ST-8")).unwrap();
         std::fs::create_dir_all(root.join("scripts")).unwrap();
@@ -1051,7 +1060,7 @@ impl Fx {
         git(&root, &["commit", "-q", "-m", "c"]);
         let copy = self.dir.join("copy");
         std::fs::create_dir_all(copy.join(".ctdd/stories/ST-9")).unwrap();
-        std::fs::write(copy.join(".ctdd/stories/ST-9/01_story.md"), SHEET).unwrap();
+        std::fs::write(copy.join(".ctdd/stories/ST-9/01_story.md"), STALE_SHEET).unwrap();
         git(&copy, &["init", "-q", "-b", "main"]);
         git(&copy, &["add", "-A"]);
         git(&copy, &["commit", "-q", "-m", "sheet"]);
@@ -1062,6 +1071,7 @@ impl Fx {
         self.put_field(CAT, "st-9", "repo", &root);
         self.keyed("s-1", "st-9", "planner", "sheet", 1);
         self.put_field("session", "s-1", "copy", &copy);
+        self.put_field("session", "s-1", "base", &head);
         self.agents.repo.add(&root, "main", "r0");
     }
 
@@ -1193,10 +1203,8 @@ fn a_stale_digest_is_gesture_changed_a_missing_one_input_invalid_and_nothing_is_
     );
     // RG-208-8: absent is input_invalid, never compared
     assert_eq!(refused(f.validate_sheet(&[])), "input_invalid");
-    // the sheet is edited and committed after `show`
-    let path = f.dir.join("copy/.ctdd/stories/ST-9/01_story.md");
-    std::fs::write(path, format!("{SHEET}one more line\n")).unwrap();
-    f.commit_copy("edit");
+    // a new sheet revision lands after `show` (CTDD: RG-197-10)
+    f.sheet_doc(&format!("{SHEET}one more line\n"));
     assert_eq!(
         refused(f.validate_sheet(&[("sheet_digest", DIGEST)])),
         "gesture_changed"
@@ -1219,17 +1227,13 @@ fn a_commit_of_another_file_after_show_changes_the_digest() {
     assert_eq!(f.get("st-9").phases[0].state, P::ToValidate);
 }
 
+// CTDD: RG-197-10
 #[test]
-fn an_untracked_sheet_is_not_read_and_validate_is_refused() {
-    let f = fx_builtin("sheet-untracked");
-    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
-    let copy = f.dir.join("copy");
-    git(
-        &copy,
-        &["rm", "-q", "--cached", ".ctdd/stories/ST-9/01_story.md"],
-    );
-    std::fs::write(copy.join(".gitignore"), "01_story.md\n").unwrap();
-    f.commit_copy("untrack");
+fn with_no_sheet_revision_nothing_is_shown_and_validate_is_refused() {
+    let f = fx_builtin("sheet-norevision");
+    f.bare_repo("Std = [\"crates/a/src/x.rs\"]\n");
+    let step = f.get("st-9").submit("planner", "s-1", 5).unwrap();
+    f.put("st-9", &step.next);
     let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
     assert_eq!(txt(&shown, "sheet_digest"), "");
     assert_eq!(
@@ -1585,6 +1589,32 @@ impl Fx {
         std::fs::write(path, text).unwrap();
     }
 
+    /// The next `sheet` revision of `st-9` (the fields of `DOC_CAT`, RG-197-1).
+    fn sheet_doc(&self, text: &str) {
+        self.doc("sheet", text);
+    }
+
+    fn doc(&self, kind: &str, text: &str) {
+        let key = |n: u32| anvil_agents::key::scoped("p", &format!("st-9.{kind}.{n}"));
+        let n = (1..)
+            .find(|n| self.field("story_doc", &key(*n), "n").is_empty())
+            .unwrap();
+        let digest = anvil_codegraph::rust::items::sha256_hex(text.as_bytes());
+        for (k, v) in [
+            ("project", "p"),
+            ("story", "st-9"),
+            ("kind", kind),
+            ("n", &n.to_string()),
+            ("author", "s-1"),
+            ("role", "planner"),
+            ("at", "1"),
+            ("digest", &digest),
+            ("text", text),
+        ] {
+            self.put_field("story_doc", &key(n), k, v);
+        }
+    }
+
     /// A `story_task` record (RG-197-1) of `story` in `project`.
     fn task_of(&self, project: &str, story: &str, id: &str, status: &str) {
         let key = anvil_agents::key::scoped(project, &format!("{story}.{id}"));
@@ -1869,10 +1899,7 @@ fn a_sheet_leaving_a_new_law_rule_unplanned_is_refused_rule_not_planned() {
     f.sheet_repo(STD_X);
     let law = "\\domain pricing\n\n\\refusal REF-01 \"a\"\n\\when discount > 50%\n\\reject \\with x\n\n\\refusal REF-02 \"b\"\n\\when discount > 80%\n\\reject \\with y\n";
     f.write_copy("laws/pricing.law", law);
-    f.write_copy(
-        ".ctdd/stories/ST-9/01_story.md",
-        "**T-1 t**\n- Rules: REF-02\n- Files: crates/a/src/x.rs\n- Reuse: y\n",
-    );
+    f.sheet_doc("**T-1 t**\n- Rules: REF-02\n- Files: crates/a/src/x.rs\n- Reuse: y\n");
     f.commit_copy("law");
     let why = f.submit_as("s-1").unwrap_err();
     assert_eq!(why.id(), "precheck_failed");
@@ -2457,7 +2484,11 @@ impl Fx {
     fn coded(&self, zones: &str, full: bool, lock: bool, files: &[(&str, &str)]) -> String {
         self.sheet_repo(zones);
         let sheet = self.commit_root(
-            &[&[(".ctdd/stories/ST-9/01_story.md", SHEET)][..], files].concat(),
+            &[
+                &[(".ctdd/stories/ST-9/01_story.md", STALE_SHEET)][..],
+                files,
+            ]
+            .concat(),
             "sheet",
         );
         // CTDD: RG-197-26: the lock is what the skeleton tree seals; a `state.json` lock counts for nothing
@@ -3093,8 +3124,9 @@ impl Fx {
     /// head). Returns the skeleton commit.
     fn packed(&self, sheet: &str, skeleton: &[(&str, &str)]) -> String {
         self.sheet_repo(GEN_X);
+        self.sheet_doc(sheet);
         let files = [
-            &[(".ctdd/stories/ST-9/01_story.md", sheet)][..],
+            &[(".ctdd/stories/ST-9/01_story.md", STALE_SHEET)][..],
             &ROOT_FILES,
         ]
         .concat();

@@ -121,8 +121,9 @@ mod tests {
             .next
     }
 
+    // CTDD: RG-197-25
     #[test]
-    fn validating_the_sheet_launches_da_on_the_sheet_base_with_its_files() {
+    fn validating_the_sheet_launches_da_on_the_sheet_base_with_its_documents() {
         let l = next_launch(&after_sheet(), "st-76", Some("ST-76")).unwrap();
         assert_eq!((l.role.as_str(), l.base.as_str()), ("devil-advocate", "c1"));
         assert_eq!(
@@ -130,8 +131,9 @@ mod tests {
             "Work item st-76, phase da, round 1, role devil-advocate.\n\
              Files to read:\n\
              - AGENTS.md, section \"Agents and tokens\"\n\
-             - .ctdd/stories/ST-76/01_story.md\n\
-             - .ctdd/stories/ST-76/arbitrations.md\n"
+             Documents (Anvil store):\n\
+             - read: agents.story.doc.show {kind: sheet}\n\
+             - submit: agents.story.doc.submit {kind: da}\n"
         );
     }
 
@@ -167,7 +169,7 @@ mod tests {
         assert_eq!((l.role.as_str(), l.base.as_str()), ("codeur", "c5"));
         assert!(
             l.message.ends_with(
-                "Pilot's note: fix the edge\nReview: .ctdd/stories/ST-76/07_review.md\n"
+                "Pilot's note: fix the edge\n- review: agents.story.doc.show {kind: review}\n"
             ),
             "{}",
             l.message
@@ -185,7 +187,8 @@ mod tests {
         c = c.decide_with("back-code", "fix", 7).unwrap().next;
         let fix = next_launch(&c, "st-9", Some("ST-9")).unwrap();
         assert_eq!(fix.base, "c3");
-        assert!(fix.message.contains("07_review.md"), "{}", fix.message);
+        let review = "- review: agents.story.doc.show {kind: review}\n";
+        assert!(fix.message.ends_with(review), "{}", fix.message);
         c = c.submit_with("codeur", "s-4", "c4", &[], 8).unwrap().next;
         c = c.decide("validate", 9).unwrap().next;
         let again = next_launch(&c, "st-9", Some("ST-9")).unwrap();

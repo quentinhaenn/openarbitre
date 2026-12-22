@@ -92,6 +92,11 @@ fn excluded(path: &str, story: &str, named: &[String]) -> bool {
     glue && crate_of(path).is_some_and(|c| named.iter().any(|n| crate_of(n) == Some(c)))
 }
 
+/// One `cycle_doc_in_repo` per changed cycle document of the story's own folder (ST-197 RG-197-12).
+pub fn cycle_docs_in_repo(_story_id: &str, _changed: &[Changed]) -> Vec<Finding> {
+    todo!("ST-197 T-11")
+}
+
 /// An assertion that only checks presence, not a value (`AGENTS.md`, tests must be able to fail).
 fn weak(line: &str) -> bool {
     let l = line.trim();
@@ -248,10 +253,11 @@ mod tests {
     }
 
     #[test]
-    fn a_clean_code_submit_passes_with_state_and_dist_and_lock_changed() {
+    fn a_clean_code_submit_passes_with_zones_and_dist_and_lock_changed() {
         let changed = [
             ch("crates/a/src/x.rs", &["assert_eq!(f(), 3);"]),
-            ch(".ctdd/stories/ST-76/state.json", &[]),
+            ch(".ctdd/stories/ST-76/zones.toml", &[]),
+            ch(".ctdd/stories/ST-76/mutants_equivalents.toml", &[]),
             ch("crates/web/dist/app.js", &[]),
             ch("Cargo.lock", &[]),
             ch("crates/a/src/lib.rs", &[]),
@@ -355,7 +361,7 @@ mod tests {
     fn light_does_not_count_the_excluded_files_even_when_their_zone_is_full() {
         let n = named();
         let changed = [
-            ch(".ctdd/stories/ST-76/state.json", &[]),
+            ch(".ctdd/stories/ST-76/zones.toml", &[]),
             ch("crates/web/dist/app.js", &[]),
             ch("Cargo.lock", &[]),
         ];
@@ -374,6 +380,41 @@ mod tests {
             rules(&o.findings),
             [("file_not_planned", ".ctdd/stories/st-76/state.json", 0)]
         );
+    }
+
+    // CTDD: RG-197-12
+    #[test]
+    fn a_cycle_document_of_the_own_folder_is_found_the_two_toml_files_are_not() {
+        let changed = [
+            ch(".ctdd/stories/ST-9/01_story.md", &[]),
+            ch(".ctdd/stories/ST-9/06_skeleton.md", &[]),
+            ch(".ctdd/stories/ST-9/state.json", &[]),
+            ch(".ctdd/stories/ST-9/zones.toml", &[]),
+            ch(".ctdd/stories/ST-9/mutants_equivalents.toml", &[]),
+            ch(".ctdd/stories/ST-90/01_story.md", &[]),
+            ch("crates/a/src/x.rs", &[]),
+        ];
+        assert_eq!(
+            rules(&cycle_docs_in_repo("ST-9", &changed)),
+            [
+                ("cycle_doc_in_repo", ".ctdd/stories/ST-9/01_story.md", 0),
+                ("cycle_doc_in_repo", ".ctdd/stories/ST-9/06_skeleton.md", 0),
+                ("cycle_doc_in_repo", ".ctdd/stories/ST-9/state.json", 0),
+            ]
+        );
+    }
+
+    // CTDD: RG-197-12
+    #[test]
+    fn a_code_submit_finds_the_cycle_document_even_when_a_task_names_it() {
+        let path = ".ctdd/stories/ST-76/01_story.md";
+        let named = vec![path.to_string()];
+        let changed = [ch(path, &[])];
+        let t = done();
+        let mut i = code(&named, &changed, &t);
+        i.light = true;
+        let o = precheck_code(&i, |_| true);
+        assert_eq!(rules(&o.findings), [("cycle_doc_in_repo", path, 0)]);
     }
 
     #[test]
