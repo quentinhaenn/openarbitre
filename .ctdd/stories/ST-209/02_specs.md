@@ -56,7 +56,7 @@ Devil's advocate `05_da_review.md` (28 objections, go with amendments): all acce
 | stale | A recorded verdict whose execution revision differs from the current one (RG-209-10) |
 | the four words | `test passed`, `rule exercised`, `model checked`, `proof` (RA-G9) |
 | position | `{line, col}`, 1-based, counted in Unicode scalar values from the start of the raw line (what `lex.rs` counts) |
-| range | `{start: position, end?: position}`; `end` **inclusive**; `range: null` means the whole file |
+| range | `{start: position, end?: position}`; `end` **inclusive**; no `range` key means the whole file (written `range: null` below: `Value` has no null) |
 
 ## Rules
 

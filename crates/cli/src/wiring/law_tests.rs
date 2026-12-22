@@ -1859,6 +1859,45 @@ fn status_runs_no_program_of_the_repository() {
     assert!(!marker.exists(), "a program of the repository ran");
 }
 
+/// A partial clone whose HEAD tree is missing: git would fetch it, through a program the config names.
+#[test]
+fn status_fetches_nothing_in_a_partial_clone() {
+    let f = fx("partial");
+    let d = repo("partial", LAW);
+    commit(&d);
+    let first = |what: &str| {
+        let out = std::process::Command::new("git")
+            .args(["rev-parse", what])
+            .current_dir(&d)
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    let (old, tree) = (first("HEAD"), first("HEAD^{tree}"));
+    std::fs::write(d.join("src/more.rs"), "").unwrap();
+    commit(&d);
+    git(&d, &["reset", "-q", "--soft", &old]);
+    let marker = f.dir.join("ran");
+    let pack = format!("touch '{}'; git-upload-pack", marker.display());
+    let url = d.display().to_string();
+    for (key, value) in [
+        ("core.repositoryFormatVersion", "1"),
+        ("extensions.partialClone", "origin"),
+        ("remote.origin.promisor", "true"),
+        ("remote.origin.url", &url),
+        ("remote.origin.uploadpack", &pack),
+    ] {
+        git(&d, &["config", key, value]);
+    }
+    let object = d.join(".git/objects").join(&tree[..2]).join(&tree[2..]);
+    std::fs::remove_file(object).unwrap();
+    let got = f.status(&d);
+    assert!(!marker.exists(), "a program of the repository ran");
+    let revision = get(only_domain(&got), "revision");
+    assert_eq!(text(get(revision, "head")), old);
+    assert_eq!(get(revision, "clean"), &Value::Bool(false));
+}
+
 // ST-209 G2: `law.compile` writes files
 #[test]
 fn compile_is_mutating_and_not_pilot_only() {

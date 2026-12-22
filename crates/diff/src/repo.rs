@@ -92,7 +92,9 @@ pub fn clean(root: &Path, under: &[&str]) -> bool {
         ],
     );
     // not `-c`: a filter name may hold `=`
-    status.env("GIT_CONFIG_COUNT", off.len().to_string());
+    status
+        .env("GIT_NO_LAZY_FETCH", "1")
+        .env("GIT_CONFIG_COUNT", off.len().to_string());
     for (i, (key, value)) in off.iter().enumerate() {
         status.env(format!("GIT_CONFIG_KEY_{i}"), key);
         status.env(format!("GIT_CONFIG_VALUE_{i}"), value);
