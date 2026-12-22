@@ -137,7 +137,7 @@ fn spec_round_trips() {
     assert_eq!(print(&spec), GOLDEN);
     let bad = "\\spec pricing \\law_hash ab\n\\bogus x\n";
     let e = parse(bad).expect_err("unknown keyword");
-    assert_eq!((e.code, e.line), ("spec_malformed", 2));
+    assert_eq!((e.code, e.line()), ("spec_malformed", 2));
 }
 
 #[test]

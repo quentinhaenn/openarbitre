@@ -7,6 +7,10 @@ use anvil_sqlite::SqliteStore;
 #[path = "wiring/anvil.rs"]
 pub mod foundation;
 
+#[cfg(test)]
+#[path = "wiring/story_records_fixture.rs"]
+pub(crate) mod story_records;
+
 #[path = "wiring/agents.rs"]
 mod agents;
 pub(crate) use agents::{Who, who, with_close, with_declared};

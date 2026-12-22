@@ -52,24 +52,15 @@ export function toStories(d: Obj): Story[] {
   })
 }
 
-/** The server takes absolute paths only and refuses the whole call otherwise, at most 20 a call: every repository, in groups (ST-233). */
-export function repoGroups(repos: string[]): string[][] {
-  const all = [...new Set(repos.filter((r) => r.startsWith('/')))]
-  return Array.from({ length: Math.max(1, Math.ceil(all.length / 20)) }, (_, i) => all.slice(i * 20, (i + 1) * 20))
-}
-/** The first 20 absolute repositories, for the actions asked once. */
-export const absolute = (repos: string[]): string[] => repoGroups(repos)[0]
+/** What the page sends to `agents.progress.list`: nothing, the server reads the project registry. */
+export const progressInput = (): Obj => ({})
 
-/** The answers to the groups as one list, a failed group left out (`storiesNotRead` names it); `null` when none answered. Each carries the whole store, kept once. */
-export function joinStories(answers: Result[] | null): Story[] | null {
-  const data = (answers ?? []).flatMap((a) => (a.ok ? [a.data] : []))
-  if (!data.length) return null
-  return data.flatMap((d, i) => toStories(d).filter((s) => i === 0 || s.source !== 'store')).sort((a, b) => (a.story.toLowerCase() < b.story.toLowerCase() ? -1 : a.story.toLowerCase() > b.story.toLowerCase() ? 1 : 0))
+/** What the list could not read, with the reason: a repository of the registry (of `repos` only, when given), or the whole list (ST-233). */
+export function storiesNotRead(answer: Result | null, repos?: string[]): string[] {
+  if (!answer) return []
+  if (!answer.ok) return [`the store: ${answer.message || answer.id}`]
+  return list(answer.data, 'unread').filter((u) => !repos || repos.includes(str(u, 'repo') ?? '')).map((u) => `${str(u, 'repo')}: ${str(u, 'reason')}`)
 }
-
-/** The repositories whose stories were refused, with the reason: a hole is never silent (ST-233). */
-export const storiesNotRead = (repos: string[], answers: Result[] | null): string[] =>
-  repoGroups(repos).flatMap((g, i) => { const a = answers?.[i]; return a && !a.ok ? [`${g.join(', ') || 'the store'}: ${a.message || a.id}`] : [] })
 
 /** A project's stories: those whose repository is one of its own, whatever their source. */
 export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => repos.includes(s.repo))
@@ -86,6 +77,7 @@ export type Cell = { label: string; state: CellState; reason?: string }
 
 /** Columns (0-based) a step name fills; the store's `code` covers scaffold and build. */
 function slots(name: string): number[] {
+  if (name === 'sheet') return [0, 1, 2, 3]
   if (name === 'code') return [5, 6]
   if (name.startsWith('impl')) return [6]
   if (name.startsWith('review')) return [7]
@@ -207,6 +199,10 @@ export function sinceWords(at: string, now: number): string {
   return Number.isNaN(t) ? at : (ageWords((now - t) / 1000) ?? 'just now')
 }
 
+/** The empty task list of a story, by where it lives. */
+export const noTasksLine = (s: Story): string =>
+  s.source === 'store' ? 'The planner has not set the tasks of this story yet.' : "The agent writes them in the story's state.json."
+
 export const TASK_WORDS: Record<string, string> = { todo: 'Not started', in_progress: 'In progress', done: 'Done', blocked: 'Blocked', abandoned: 'Abandoned' }
 export const taskCounts = (tasks: Task[]) => ({
   all: tasks.length,
@@ -303,61 +299,24 @@ export function warningWord(w: string): string {
 /** The warnings of the last submit, from `agents.chantier.show`. */
 export const warningsOf = (d: Obj): string[] => (Array.isArray(d.warnings) ? d.warnings.filter((w): w is string => typeof w === 'string') : [])
 
-// ---- phase documents and verdicts of a repo story (ST-88) ----
+// ---- cycle documents of a store story (ST-197 T-13) ----
 
 export const DOCUMENTS = 'agents.story.documents'
-export const VERDICT = 'agents.story.verdict'
-export const VERDICTS = 'agents.story.verdicts'
 
-export type PhaseDocs = {
-  found: boolean
-  source: string
-  digest: string
-  disagree: string[]
-  progressSource: string
-  docs: { name: string; text: string }[]
-  phases: { name: string; state: string; moved: boolean }[]
-}
+export type Doc = { name: string; text: string; n: number; at: string }
 
-export function toDocs(d: Obj): PhaseDocs {
-  return {
-    found: d.found === true,
-    source: str(d, 'source') ?? '',
-    digest: str(d, 'digest') ?? '',
-    disagree: strings(d, 'disagree'),
-    progressSource: str(d, 'progress_source') ?? '',
-    docs: list(d, 'docs').map((o) => ({ name: str(o, 'name') ?? '', text: str(o, 'text') ?? '' })),
-    phases: list(d, 'phases').map((o) => ({ name: str(o, 'name') ?? '', state: str(o, 'state') ?? '', moved: o.moved_without_verdict === true })),
-  }
-}
+/** The `docs` of `agents.story.documents`. */
+export const toDocs = (d: Obj): Doc[] => list(d, 'docs').map((o) => ({ name: str(o, 'name') ?? '', text: str(o, 'text') ?? '', n: num(o, 'n') ?? 0, at: str(o, 'at') ?? '' }))
 
-/** What to know before a verdict: the progress shown and the documents read come from two different copies. */
-export const twoCopiesLine = (d: PhaseDocs): string =>
-  d.progressSource && `The progress shown above comes from another copy of this story: ${d.progressSource}. The documents below, and any verdict you give here, are about ${d.source}.`
+/** Input of `agents.story.documents`, `project` only when known. */
+export const storyInput = (story: string, project = ''): Obj => (project ? { story, project } : { story })
 
-/** The phase waiting for the pilot, if any. */
-export const waitingPhase = (d: PhaseDocs): string => d.phases.find((p) => p.state === 'to_validate')?.name ?? ''
+const DOC_WORDS: Record<string, string> = { sheet: 'Sheet', da: "Devil's advocate", review: 'Review' }
+/** Heading of a document, by kind and revision. */
+export const docHeading = (d: Doc): string => `${DOC_WORDS[d.name] ?? d.name}, revision ${d.n}`
 
-/** Input of `agents.story.verdict`: bound to the digest and the source that were read. */
-export const verdictInput = (story: string, repos: string[], d: PhaseDocs, verdict: 'approve' | 'changes', note = ''): Obj => ({
-  story,
-  repo: repos,
-  phase: waitingPhase(d),
-  verdict,
-  note: note.trim(),
-  digest: d.digest,
-  source: d.source,
-})
-
-/** What the pilot reads once a verdict is recorded and until the orchestrator applies it. */
-export const verdictLine = (phase: string, verdict: string, state: string): string =>
-  state === 'stale'
-    ? `Your ${verdict === 'approve' ? 'approval' : 'change request'} of ${phase} is out of date: the files changed since. Read them and decide again.`
-    : `Sent: ${verdict === 'approve' ? 'approved' : 'changes requested'} on ${phase}. Waiting for the orchestrator to apply it.`
-
-/** Verdicts still listed for a story: `[phase, verdict, state]`. */
-export const toVerdicts = (d: Obj, story: string): [string, string, string][] =>
-  list(d, 'verdicts').filter((o) => str(o, 'story') === story.toLowerCase()).map((o) => [str(o, 'phase') ?? '', str(o, 'verdict') ?? '', str(o, 'state') ?? ''])
+/** Why a story shows no document here, `null` when its documents are read. */
+export const documentsNote = (s: Story): string | null => (s.source === 'repo' ? 'The documents of this story are files in its repository.' : null)
 
 // ---- abandon (agents.chantier.abandon) ----
 

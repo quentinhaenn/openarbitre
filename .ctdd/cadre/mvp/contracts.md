@@ -46,7 +46,7 @@ Sources: A revision 3.4 `a14819f2` and B revision 2.4 `cb9acab5`, both on `main`
 |---|---|---|---|---|---|---|
 | `law.status` v2 (verdict records, `stale`, `explored`; per rule `resolves`, `checks`, examples with mark; `law_hash`, `spec_hash`) | RA-G3, RA-G8, RA-G10 | A | B, C | S-A5 PR 1 | defined | S1 step 2 |
 | Diagnostics shape | RA-G7 | A | C | S-A5 PR 1 | defined | S1 step 3 |
-| `law.check {domain, text, worktree?}`, read-only, no presence | RA-G11 | A | C | S-A5 PR 1 | defined | S1-V1 |
+| `law.check {repo, domain, text, worktree?}`, read-only, no presence | RA-G11 | A | C | S-A5 PR 1 | defined | S1-V1 |
 | `law.save {repo, worktree, path, base, text}`, pilot-only, never `main`, `conflict {theirs}`, `copy_busy {session, state}` (`lost` included); commits the law file alone, author the pilot; moving the next base bumps `rev`; a create-only intent settled first by the next save or the reconciler (one lock per work item); result `{hash, commit, next_base, rev}` | RA-G12, RA-G13 | A | C | S-A5 PR 2 | defined | S1-V2, V3 |
 | Guarantee words | RA-G9 | A | B, C | S-A5 | defined; C RC-L10 aligned | S1-V6 |
 | Law hashes at plan validation | RA-G5 | A | C | S-A5 PR 2 | defined | S1-V4 |
@@ -56,7 +56,8 @@ Sources: A revision 3.4 `a14819f2` and B revision 2.4 `cb9acab5`, both on `main`
 
 | Contract | Source of truth | Owner | Consumers | Story | Status | Proof |
 |---|---|---|---|---|---|---|
-| Cycle documents in the store, `cycle_doc_revision` | RA-K1–K3, RA-B4 | A | B, C | S-A4 | defined | S5 step 3 |
+| Tasks and plan in the store: `agents.progress.list` without the `repo` input; rows `source: store` (records) or `source: repo` (hand-run stories, `repo` filled) | RA-K1, RG-197-8, RG-197-30 | A | C | S-A4 PR 1 | defined; C.5 consumes this shape | S6 task part |
+| Cycle documents in the store, `cycle_doc_revision` (`DocRef`, `latest_doc_ref`, `doc_ref_exists`); reads `agents.story.doc.show` (C.6) and `agents.story.documents` (C.5) | RA-K1–K3, RA-B4, RG-197-21 | A | B, C | S-A4 PR 2 | defined: `docs/contract/ST-197.md` | S5 step 3 |
 | Repository files at a revision: `repo.files {repo, rev, under}`, `repo.file {repo, rev, path}` (text; committed images as bytes) | K-3; [cross-review-abc.md XR-17](cross-review-abc.md#2-objections) | B | C | B.1 | defined by the pilot 2026-12-20; B 2.5 in progress | S5 steps 3, 5 |
 | Knowledge graph actions (`anvil.kg.*`), unchanged | `crates/cli/src/wiring/kg.rs` | existing module, no change in the MVP | C | — | defined | S5 steps 1, 2, 8 |
 | Graph provenance and relation word in `kg.read` | C K-2 | — | C | — | deferred: neighbours by hop, "not exposed yet" | S5-V1 |

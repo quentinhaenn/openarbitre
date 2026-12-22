@@ -20,6 +20,7 @@ use super::presence::{self, Presence};
 use super::refresh::Flight;
 use super::terminal::Registry;
 use crate::cli::Outcome;
+use crate::clock::SystemClock;
 use crate::modules::{self, Modules, foundation};
 use crate::store;
 
@@ -363,6 +364,17 @@ fn api(
         ctx.port,
         ctx.presence.secret_ok(&req.presence),
     );
+    // RG-209-36: over HTTP `law.verify` never gets the command line's freedom
+    let input = if action.name == "law.verify" && who == Principal::LocalCli {
+        let held =
+            modules::repo::declared(&action.name, input, &store, &Principal::Pilot, &SystemClock);
+        match held {
+            Ok(i) => i,
+            Err(e) => return document_reply(kind, 200, &Err(e)),
+        }
+    } else {
+        input
+    };
     let run = || call(action, input, who.clone(), modules, &store);
     let r = if name == "anvil.source.refresh" {
         super::refresh::joined(run)

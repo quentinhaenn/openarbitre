@@ -1,8 +1,8 @@
-// Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, phase documents, rules and verdicts.
+// Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, documents, rules.
 import { AlertTriangle, ArrowLeft, Ban, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, Lock, Pause, SkipForward, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { clearIf } from '../card.ts'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, groups, kindWord, NOTE_MAX, NOTHING_SENT, joinStories, storiesNotRead, notDone, noteTarget, openTasks, openTasksLine, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, twoCopiesLine, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
+import { ACTION, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, groups, kindWord, NOTE_MAX, noteTarget, OPTION, noTasksLine, progressInput, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, DOCUMENTS, storyInput, docHeading, documentsNote, windowMessage, type CellState, type Story, CELL_MARK, cellWords, storiesNotRead, notDone, openTasks, openTasksLine, type Cell } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -10,21 +10,21 @@ import { NO_PROJECT } from '../projects.ts'
 import { setSelection } from '../selection.ts'
 import { useOrchestrators } from './Orchestrator.tsx'
 import { RulesCard } from './Laws.tsx'
-import { useProjects, useRead, useReads, useStore } from '../store.tsx'
+import { useProjects, useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Unoffered } from '../ui.tsx'
 
-/** The stories of the store plus those of `repos`; `null` until the first answer or when the server lacks the action. */
-export function useStories(repos: string[]): Story[] | null {
+/** The stories of the store and of the registered repositories; `null` until the first answer or when the server lacks the action. */
+export function useStories(): Story[] | null {
   const { can } = useStore()
-  const r = useReads(ACTION, repoGroups(repos).map((repo) => ({ repo })))
+  const r = useRead(ACTION, progressInput())
   const c = useRead(CHANTIER_LIST, {}, can([CHANTIER_LIST]).real)
-  const stories = joinStories(r)
+  const stories = r?.ok ? toStories(r.data) : null
   return can([ACTION]).real && stories ? withAlerts(stories, c?.ok ? c.data : {}) : null
 }
 
-/** Above a list of stories: the repositories that could not be read; "Loading" while `waiting` and nothing was refused. */
-export function StoriesNotRead({ repos, waiting = false }: { repos: string[]; waiting?: boolean }) {
-  const lines = storiesNotRead(repos, useReads(ACTION, repoGroups(repos).map((repo) => ({ repo }))))
+/** Above a list of stories: what could not be read (of `repos` only, when given); "Loading" while `waiting` and nothing was refused. */
+export function StoriesNotRead({ repos, waiting = false }: { repos?: string[]; waiting?: boolean }) {
+  const lines = storiesNotRead(useRead(ACTION, progressInput()), repos)
   if (!lines.length) return waiting ? <Loading /> : null
   return <p role="status" className="px-4 py-2 text-sm break-words text-attention">Not read: {lines.join('; ')}. Stories may be missing here.</p>
 }
@@ -189,55 +189,31 @@ function Markdown({ text }: { text: string }) {
 
 const PLAN_ROWS = [['Effort', 'effort'], ['Delivery', 'delivery'], ['Watch out', 'watch']] as const
 
-/** Frame 06: steps, the plan waiting for review, its tasks grouped by planned pull request. */
-/** Phase documents of a repo story as plain text, with Approve and Request changes bound to what was read (ST-88). */
-function PhaseReview({ s }: { s: Story }) {
-  const { presence, run, can } = useStore()
-  const [note, setNote] = useState('')
-  const [said, setSaid] = useState('')
-  const repos = absolute([s.repo]) // the repository whose progress is shown, never one of the same story name
+/** The cycle documents of a store story, read-only as plain text (ST-197). */
+function Documents({ s, project }: { s: Story; project: string }) {
+  const { can } = useStore()
+  const note = documentsNote(s)
   const real = can([DOCUMENTS]).real
-  const r = useRead(DOCUMENTS, { story: s.story, repo: repos }, real)
-  const v = useRead(VERDICTS, { story: s.story, repo: repos }, real)
-  if (!real || !r?.ok) return null
-  const d = toDocs(r.data)
-  if (!d.found) return null
-  const phase = waitingPhase(d)
-  const sent = v?.ok ? toVerdicts(v.data, s.story) : []
-  const msg = windowMessage(presence?.open)
-  const give = (verdict: 'approve' | 'changes') =>
-    void run(VERDICT, verdictInput(s.story, repos, d, verdict, note)).then((x) => {
-      setSaid(x === null ? NOTHING_SENT : x.ok ? '' : x.message || x.id)
-      if (x?.ok) setNote(clearIf(note))
-    })
+  const r = useRead(DOCUMENTS, storyInput(s.story, project), real && !note)
+  if (!note && !real) return null
+  const docs = r?.ok ? toDocs(r.data) : []
   return (
     <Card className="space-y-3 p-4">
-      <h2 className="flex items-center gap-2 font-medium"><ClipboardCheck className="size-4 text-attention" aria-hidden />Phase documents</h2>
-      {twoCopiesLine(d) && <p role="alert" className="flex items-start gap-2 text-sm text-attention"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />{twoCopiesLine(d)}</p>}
-      {d.disagree.length > 0 && <p role="status" className="text-sm text-attention">Another copy of this story differs: {d.disagree.join(', ')}. You are reading {d.source}.</p>}
-      {d.phases.some((p) => p.moved) && <p role="status" className="text-sm text-attention">Moved without your verdict: {d.phases.filter((p) => p.moved).map((p) => p.name).join(', ')}.</p>}
-      {d.docs.map((x) => (
+      <h2 className="flex items-center gap-2 font-medium"><ClipboardCheck className="size-4 text-attention" aria-hidden />Documents</h2>
+      {note && <p className="text-sm text-soft">{note}</p>}
+      {r && !r.ok && <p role="status" className="text-sm text-attention">{r.message || r.id}</p>}
+      {r?.ok && docs.length === 0 && <p className="text-sm text-soft">No document submitted yet.</p>}
+      {docs.map((x) => (
         <details key={x.name} className="rounded-md border border-line">
-          <summary className="cursor-pointer px-3 py-2 text-sm font-medium">{x.name}</summary>
+          <summary className="cursor-pointer px-3 py-2 text-sm font-medium">{docHeading(x)}</summary>
           <div className="max-h-96 space-y-2 overflow-auto border-t border-line px-3 py-2 text-xs"><Markdown text={x.text} /></div>
         </details>
       ))}
-      {sent.map(([p, verdict, state]) => <p key={p} role="status" className="text-sm text-attention">{verdictLine(p, verdict, state)}</p>)}
-      {phase && !sent.some(([p, , st]) => p === phase && st === 'pending') && (
-        <div className="space-y-2">
-          <p className="text-sm text-soft">The {phase} phase waits for you. The orchestrator applies your verdict; the tool writes no file.</p>
-          <textarea aria-label="Note for the session" rows={3} maxLength={NOTE_MAX} value={note} placeholder="Note (required to request changes)" onChange={(e) => setNote(e.target.value)} className="w-full rounded-md border border-line-strong px-2.5 py-2 text-sm" />
-          <div className="flex gap-2">
-            <Button v="primary" disabled={!!msg} onClick={() => give('approve')}><Check className="size-4" aria-hidden />Approve {phase}</Button>
-            <Button disabled={!!msg || !note.trim()} onClick={() => give('changes')}>Request changes</Button>
-          </div>
-          {(msg || said) && <p role="status" className="text-sm text-attention">{msg ?? said}</p>}
-        </div>
-      )}
     </Card>
   )
 }
 
+/** Frame 06: steps, the plan waiting for review, its tasks grouped by planned pull request. */
 function PlanReview({ s }: { s: Story }) {
   const { presence, decide } = useStore()
   const [filter, setFilter] = useState<string>('all')
@@ -322,12 +298,12 @@ function PlanReview({ s }: { s: Story }) {
                 <p className="text-xs text-soft">Request changes sends the plan back to the planner. Sessions of this story can read your note.</p>
               </>
             ) : (
-              <p className="text-xs text-soft">{s.source === 'repo' ? 'This story lives in a repository: decide in the phase documents below.' : 'Nothing to answer here.'}</p>
+              <p className="text-xs text-soft">{s.source === 'repo' ? 'This story is run by hand: decide with its session.' : 'Nothing to answer here.'}</p>
             )}
           </div>
         </Card>
       )}
-      {s.source === 'repo' && <PhaseReview s={s} />}
+      <Documents s={s} project={project} />
       {s.repo.startsWith('/') && <RulesCard repo={s.repo} />}
       <Card className="overflow-hidden">
         <CardHead
@@ -341,7 +317,7 @@ function PlanReview({ s }: { s: Story }) {
             </div>
           }
         />
-        {s.tasks.length === 0 && <Empty title="No planned tasks" sub="The agent writes them in the story's state.json." />}
+        {s.tasks.length === 0 && <Empty title="No planned tasks" sub={noTasksLine(s)} />}
         {groups(shownTasks).map((g) => (
           <div key={g.header} className="border-t border-line">
             <p className="bg-page px-4 py-2 text-xs font-medium text-ink">{g.header}</p>
@@ -373,15 +349,13 @@ function PlanReview({ s }: { s: Story }) {
 
 /** The page of one story (route `roadmap` with `g`). */
 export function StoryPage({ id }: { id: string }) {
-  const pr = useProjects()
   const { can, catalogue } = useStore()
-  const repos = (pr.data?.projects ?? []).flatMap((p) => p.repos)
-  const stories = useStories(repos)
+  const stories = useStories()
   const one = stories?.find((s) => s.story.toLowerCase() === id.toLowerCase())
   if (!catalogue) return <Loading />
-  if (!stories && can([ACTION]).real) return <StoriesNotRead repos={repos} waiting />
+  if (!stories && can([ACTION]).real) return <StoriesNotRead waiting />
   if (!can([ACTION]).real) return <Unoffered what="This story cannot be read" action={ACTION} />
-  return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-sm text-action hover:underline">All stories</a><StoriesNotRead repos={repos} /><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
+  return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-sm text-action hover:underline">All stories</a><StoriesNotRead /><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
 }
 
 export const openStory = (story: string) => go({ page: 'roadmap', g: story })

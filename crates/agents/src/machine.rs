@@ -1,7 +1,7 @@
 //! The launch the machine owes after a pilot decision (ST-76 RG-76-3, RG-76-9). Pure: a function
 //! of the work item alone, no store, no clock, no session read, no model.
 
-use crate::chantier::{Chantier, State};
+use crate::chantier::{Chantier, Phase, State};
 
 /// What to start: the phase's first role, on the stored `base`, with this message.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,12 +49,17 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
     }
     let start = c.history.get((c.attempt() as usize).checked_sub(1)?)?;
     let role = phase.roles.first()?.clone();
-    let round = phase.round + 1;
     let note = matches!(start.kind.as_str(), "resumed" | "reopened")
         .then_some(start.note.as_str())
         .filter(|n| !n.is_empty());
     let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
-    let message = message(name, &phase.name, round, &role, story, skeleton, note);
+    // the documents handed over so far (ST-197 RG-197-25)
+    let done = |k: &str| c.submitter(k).is_some() && c.phases.iter().any(|p| p.name == k);
+    let docs: Vec<&str> = ["sheet", "da", "review"]
+        .into_iter()
+        .filter(|k| done(k))
+        .collect();
+    let message = message(name, phase, &role, story, skeleton, &docs, note);
     Some(Launch {
         role,
         base: tip(c).into(),
@@ -65,30 +70,41 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
 
 fn message(
     name: &str,
-    phase: &str,
-    round: u32,
+    phase: &Phase,
     role: &str,
     story: Option<&str>,
     skeleton: bool,
+    docs: &[&str],
     note: Option<&str>,
 ) -> String {
+    let (phase, round) = (phase.name.as_str(), phase.round + 1);
     let mut m = format!("Work item {name}, phase {phase}, round {round}, role {role}.\n");
     m.push_str("Files to read:\n- AGENTS.md, section \"Agents and tokens\"\n");
-    if let Some(s) = story {
-        let dir = format!(".ctdd/stories/{s}");
-        m.push_str(&format!("- {dir}/01_story.md\n- {dir}/arbitrations.md\n"));
-        match phase {
-            "skeleton" => m.push_str(&format!("- {dir}/05_da_review.md\n")),
-            "code" if skeleton => {
-                m.push_str("- the skeleton files committed by the skeleton phase\n")
+    if story.is_some() {
+        if phase == "code" && skeleton {
+            m.push_str("- the skeleton files committed by the skeleton phase\n");
+        }
+        m.push_str("Documents (Anvil store):\n");
+        for k in docs {
+            m.push_str(&format!(
+                "- read: agents.story.doc.show {{story: {name}, kind: {k}}}\n"
+            ));
+        }
+        if matches!(phase, "sheet" | "da" | "review") {
+            m.push_str(&format!(
+                "- submit: agents.story.doc.submit {{kind: {phase}}}\n"
+            ));
+        }
+        // the store action of the role (docs/contract/ST-197.md "PR 1")
+        match (phase, role) {
+            ("sheet", "planner") => m.push_str("Record the tasks with agents.story.plan.set.\n"),
+            ("skeleton" | "code", "skeleton" | "codeur") => {
+                m.push_str("Move your tasks with agents.story.task.set.\n")
             }
-            "review" => m.push_str(&format!("- {dir}/07_review.md\n")),
             _ => {}
         }
-        if let Some(n) = note {
-            m.push_str(&format!("Pilot's note: {n}\nReview: {dir}/07_review.md\n"));
-        }
-    } else if let Some(n) = note {
+    }
+    if let Some(n) = note {
         m.push_str(&format!("Pilot's note: {n}\n"));
     }
     m
@@ -102,19 +118,19 @@ mod tests {
     /// `sheet` submitted by `s-1` at `c1`, validated by the pilot on `c1`; `da` is in progress.
     fn after_sheet() -> Chantier {
         let c = Chantier::create(&builtin_full(), "system", 1);
-        let c = c.submit_with("planner", "s-1", "c0", &[], 2).unwrap().next;
+        let c = c.submit_with("planner", "s-1", "c1", &[], 2).unwrap().next;
         let confirm = crate::chantier::Confirm {
             light: false,
             lightened: false,
-            base: "c1",
         };
         c.decide_in("validate", "", false, Some(&confirm), 3)
             .unwrap()
             .next
     }
 
+    // CTDD: RG-197-25
     #[test]
-    fn validating_the_sheet_launches_da_on_the_sheet_base_with_its_files() {
+    fn validating_the_sheet_launches_da_on_the_sheet_base_with_its_documents() {
         let l = next_launch(&after_sheet(), "st-76", Some("ST-76")).unwrap();
         assert_eq!((l.role.as_str(), l.base.as_str()), ("devil-advocate", "c1"));
         assert_eq!(
@@ -122,8 +138,9 @@ mod tests {
             "Work item st-76, phase da, round 1, role devil-advocate.\n\
              Files to read:\n\
              - AGENTS.md, section \"Agents and tokens\"\n\
-             - .ctdd/stories/ST-76/01_story.md\n\
-             - .ctdd/stories/ST-76/arbitrations.md\n"
+             Documents (Anvil store):\n\
+             - read: agents.story.doc.show {story: st-76, kind: sheet}\n\
+             - submit: agents.story.doc.submit {kind: da}\n"
         );
     }
 
@@ -158,9 +175,9 @@ mod tests {
         let l = next_launch(&back, "st-76", Some("ST-76")).unwrap();
         assert_eq!((l.role.as_str(), l.base.as_str()), ("codeur", "c5"));
         assert!(
-            l.message.ends_with(
-                "Pilot's note: fix the edge\nReview: .ctdd/stories/ST-76/07_review.md\n"
-            ),
+            l.message
+                .contains("- read: agents.story.doc.show {story: st-76, kind: review}\n")
+                && l.message.ends_with("Pilot's note: fix the edge\n"),
             "{}",
             l.message
         );
@@ -177,7 +194,8 @@ mod tests {
         c = c.decide_with("back-code", "fix", 7).unwrap().next;
         let fix = next_launch(&c, "st-9", Some("ST-9")).unwrap();
         assert_eq!(fix.base, "c3");
-        assert!(fix.message.contains("07_review.md"), "{}", fix.message);
+        let review = "- read: agents.story.doc.show {story: st-9, kind: review}\n";
+        assert!(fix.message.contains(review), "{}", fix.message);
         c = c.submit_with("codeur", "s-4", "c4", &[], 8).unwrap().next;
         c = c.decide("validate", 9).unwrap().next;
         let again = next_launch(&c, "st-9", Some("ST-9")).unwrap();
