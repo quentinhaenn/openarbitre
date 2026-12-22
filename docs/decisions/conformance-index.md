@@ -14,16 +14,16 @@ One variable, `ANVIL_CONFORMANCE_INDEX`, selects what checks 5 and 7 start from.
 | Mode | Checks 5 and 7 | When |
 |---|---|---|
 | `cold`, **the default** | every call builds the index from nothing, as before this change | at a relevant integration validation, and whenever a change can affect how the index is built, the independence of modules or the parity of surfaces |
-| `prepared` | the index is built once, then each call gets its own copy of it | routine iterations on anything else |
+| `prepared` | the index is built once, then each call gets its own copy of it, except `code.map` in check 7 | routine iterations on anything else |
 
 ```
-cargo nextest run -p anvil --all-features --success-output final -E 'binary(conformance)'
-ANVIL_CONFORMANCE_INDEX=prepared cargo nextest run -p anvil --all-features --success-output final -E 'binary(conformance)'
+cargo nextest run -p anvil --all-features -E 'binary(conformance)'
+ANVIL_CONFORMANCE_INDEX=prepared cargo nextest run -p anvil --all-features -E 'binary(conformance)'
 ```
 
-**Cold is the default** because the two mistakes do not cost the same: a forgotten variable then costs minutes, never a check that silently saw less. An unknown value fails the test.
+**Cold is the default** because the two mistakes do not cost the same: a forgotten variable then costs minutes, never a check that silently saw less. An unknown value fails the test, and each check proves the state it starts from: no index before the start, one after it in prepared mode only.
 
-**A report names the mode.** Each of the two checks prints it (`conformance check 5: cold index`); `--success-output final` shows it on a pass. A report that says only "conformance passed" is incomplete, and a prepared run never stands for a cold one.
+**A report names the mode.** Each of the two checks prints it (`conformance check 5: cold index`); `.config/nextest.toml` shows it on a pass too. A report that says only "conformance passed" is incomplete, and a prepared run never stands for a cold one.
 
 ## What the prepared mode does not see
 

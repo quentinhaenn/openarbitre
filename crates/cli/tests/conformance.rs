@@ -57,16 +57,21 @@ fn switch(env: &Env, m: &str, on: bool) {
     assert_eq!(r.code, 0, "{verb} {m}: {}", r.stdout);
 }
 
-/// Whether checks 5 and 7 start from a prepared code index (`ANVIL_CONFORMANCE_INDEX=prepared`)
+/// Checks 5 and 7 start from a code index prepared in `base` (`ANVIL_CONFORMANCE_INDEX=prepared`)
 /// or build it at every call (`cold`, the default). `docs/decisions/conformance-index.md`.
-fn prepared(check: &str) -> bool {
+fn start(check: &str, base: &Env) {
     let mode = std::env::var("ANVIL_CONFORMANCE_INDEX").unwrap_or_else(|_| "cold".into());
     assert!(
         ["cold", "prepared"].contains(&&*mode),
         "unknown mode {mode:?}"
     );
     println!("conformance {check}: {mode} index");
-    mode == "prepared"
+    let index = base.store.with_file_name(INDEX);
+    assert!(!index.exists(), "an index before the start");
+    if mode == "prepared" {
+        warm(base);
+        assert!(index.exists(), "no index at {INDEX}: `copy` would miss it");
+    }
 }
 
 /// The code index an action builds beside the store.
@@ -223,9 +228,7 @@ fn checks_3_4_data_kept_and_namespace_isolated() {
 fn check_5_every_subset_works_alone() {
     let o = Observer::start(Mode::Cut);
     let base = fresh("conf-5", &o);
-    if prepared("check 5") {
-        warm(&base);
-    }
+    start("check 5", &base);
     let all = toggleable(&base);
     // Same data = same `(record, change)` pairs: stamps differ (`part` has extra writes).
     let data = |e: &Env, m: &str| -> Vec<_> {
@@ -325,6 +328,8 @@ fn check_7_parity_across_surfaces() {
     // RG-STA1-10.1: GUI \ pilot_only ⊆ CLI ⊆ MCP, same result on the intersection.
     let o = Observer::start(Mode::Cut);
     let base = fresh("conf-7", &o);
+    let cold = copy(&base, "conf-7-cold");
+    start("check 7", &base);
     let pilot = pilot_names(&base);
     let catalogue: BTreeSet<String> = toggleable(&base).iter().flat_map(names).collect();
     let all = surfaces::all();
@@ -357,11 +362,6 @@ fn check_7_parity_across_surfaces() {
     }
     if let (Some(cli), Some(mcp)) = (of("cli"), of("mcp")) {
         assert!(cli.is_subset(mcp), "CLI within MCP");
-    }
-    let cold = copy(&base, "conf-7-cold");
-    assert!(!cold.store.with_file_name(INDEX).exists(), "not cold");
-    if prepared("check 7") {
-        warm(&base);
     }
     for m in toggleable(&base) {
         for a in m
