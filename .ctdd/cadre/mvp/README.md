@@ -52,8 +52,9 @@ Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by th
 | test `tmp()` guard (issue #535) | C | ST-218 |
 | the 13 other leaking test `tmp` helpers | C | ST-219 |
 | C.3 review by decision (visual on B.1 fixtures first, then wiring) | C | ST-220 |
+| B.3 review decisions, verdict freshness, one merge verdict | B | ST-223 |
 
-**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-221.
+**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-224.
 
  Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 

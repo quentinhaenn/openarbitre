@@ -1,0 +1,40 @@
+{
+ "feature": "ST-223 — B.3 Review decisions, verdict freshness and their link to merge",
+ "started_at": "2026-12-22T00:00:00+00:00",
+ "source": "decision-diff rev 2.5 (frozen); execution.md unit B.3",
+ "cycle": "full",
+ "current_phase": 5,
+ "phases": {
+  "1_story": {
+   "status": "done",
+   "file": ".ctdd/stories/ST-223/01_story.md"
+  },
+  "2_specs": {
+   "status": "done",
+   "file": ".ctdd/stories/ST-223/02_specs.md"
+  },
+  "3_archi": {
+   "status": "done",
+   "file": ".ctdd/cadre/mvp/decision-diff/04-architecture.md",
+   "note": "frozen architecture reused; file list in 04_plan.md"
+  },
+  "4_plan": {
+   "status": "done",
+   "file": ".ctdd/stories/ST-223/04_plan.md"
+  },
+  "5_da": {
+   "status": "to_validate",
+   "file": ".ctdd/stories/ST-223/05_da_review.md",
+   "note": "15 objections folded in; plan waits for the pilot's validation (D-1 to D-6)"
+  },
+  "6_skeleton": {
+   "status": "pending"
+  },
+  "7_implementation": {
+   "status": "pending"
+  },
+  "8_review": {
+   "status": "pending"
+  }
+ }
+}
