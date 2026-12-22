@@ -18,6 +18,8 @@ Two independent Opus reviews, by reading; neither ran a test.
 | Nothing tells a session to use the actions | T-4, waits for the pilot |
 | Documents out of step, glossary | corrected |
 
-The answers to round 2 were not reviewed again.
+**Round 3**, the answers to round 2, `5cb5b137..0874759d`, same reviewer: **merge** once the pilot has signed the contract changes; no code change. The lock, the skipped closed records, the page and the bell hold. Its findings were wording: a signed condition had been reworded without a mark (restored; the precision is a separate sentence, to sign), and small gaps in the texts (filled).
+
+Not done: the tasks of `state.json` carry no `started` nor `at`; they were not recorded at the time and are not made up here.
 
 Left as they are: the token-proven path of a session is tested by its refusal only (S-15); no test runs two calls at once; `await` said again keeps `rev`, so a close may end a request reworded meanwhile (as specified).
