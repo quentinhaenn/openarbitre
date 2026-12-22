@@ -3,6 +3,7 @@
 use strict;
 use warnings;
 use Fcntl qw(:flock);
+use POSIX qw(:signal_h);
 
 if ($ARGV[0] eq '--cargo') { # cargo's runner: tests only, `cargo run` keeps everything
   shift;
@@ -14,14 +15,27 @@ for (keys %ENV) { $ENV{$1} = $ENV{$_} if /^NEXTEST_(DYLD_\w+)$/ && !defined $ENV
 (my $root = ($ENV{TMPDIR} || '/tmp') . '/anvil-tests') =~ s{//+}{/}g;
 mkdir $root, 0700;
 
-# Removes a folder nobody holds; held, unreadable or not ours: kept. Silent; `tries`: a program such as Chrome may still be closing.
+my $RM = '/bin/rm -rf ' . ($^O eq 'darwin' ? '-x' : '--one-file-system') . ' "$1"';
+my $REMOVE = "{ $RM || { /usr/bin/find \"\$1\" -xdev -type d -exec /bin/chmod u+rwx {} \\; ; $RM; }; } 2>/dev/null";
+
+# Locks a folder; undef if it is held, unreadable, or no longer the one of that name.
+sub hold {
+  my $d = shift;
+  open my $h, '<', $d or return;
+  flock $h, LOCK_EX | LOCK_NB or return;
+  my ($held, $named) = (join('.', (stat $h)[0, 1]), join('.', (lstat $d)[0, 1]));
+  return $held eq $named ? $h : undef;
+}
+
+# Removes a folder nobody holds; any other is kept. Silent; `tries`: a child, or a program such as Chrome, may still be closing.
 sub drop {
   my ($d, $tries) = @_;
-  return if -l $d || !open my $h, '<', $d;
-  return if !flock $h, LOCK_EX | LOCK_NB;
-  return if rmdir $d;
-  while (system('/bin/sh', '-c', '{ rm -rf "$1" || { chmod -R u+rwx "$1"; rm -rf "$1"; }; } 2>/dev/null', 'sh', $d) && --$tries > 0) {
-    select undef, undef, undef, 0.1;
+  while ($tries-- > 0) {
+    if (my $h = hold($d)) {
+      return if rmdir $d or !system '/bin/sh', '-c', $REMOVE, 'sh', $d;
+    }
+    return if !-e $d;
+    select undef, undef, undef, 0.1 if $tries;
   }
 }
 
@@ -30,23 +44,27 @@ if (($ENV{NEXTEST_TEST_PHASE} // '') ne 'run' && opendir my $all, $root) {
   drop("$root/$_", 1) for grep { /^\d+-\d+$/ } readdir $all;
 }
 
-$^F = 255; # the command inherits the lock: it ends with the last process that holds it
-my ($dir, $lock, $n) = ('', undef, 0);
-do {
-  $dir = "$root/$$-" . $n++;
-  mkdir $dir, 0700 or $!{EEXIST} or die "$dir: $!\n";
-} until open($lock, '<', $dir) && flock($lock, LOCK_EX | LOCK_NB) && -d $dir;
+# A signal waits until there is a command to pass it to.
+my @signals = grep { ($SIG{$_} // '') ne 'IGNORE' } qw(TERM INT HUP);
+my $before = POSIX::SigSet->new;
+sigprocmask(SIG_BLOCK, POSIX::SigSet->new(SIGTERM, SIGINT, SIGHUP), $before);
 
-my ($pid, $early);
-for my $s (grep { ($SIG{$_} // '') ne 'IGNORE' } qw(TERM INT HUP)) {
-  $SIG{$s} = sub { $pid ? kill $s, $pid : ($early = $s) };
+$^F = 255; # the command inherits the lock: it ends with the last process that holds it
+my ($dir, $lock);
+for my $n (0 .. 99) { # a folder that exists is another run's
+  $dir = "$root/$$-$n";
+  last if mkdir($dir, 0700) && ($lock = hold($dir));
 }
-$pid = fork // die "fork: $!\n";
+$lock or die "no temp folder could be made in $root: $!\n";
+
+my $pid = fork // die "fork: $!\n";
 if (!$pid) {
+  sigprocmask(SIG_SETMASK, $before);
   $ENV{TMPDIR} = "$dir/";
   exec { $ARGV[0] } @ARGV or do { print STDERR "$ARGV[0]: $!\n"; exit 127 };
 }
-kill $early, $pid if $early;
+for my $s (@signals) { $SIG{$s} = sub { kill $s, $pid } }
+sigprocmask(SIG_SETMASK, $before);
 1 while waitpid($pid, 0) != $pid;
 my $st = $?;
 close $lock;
