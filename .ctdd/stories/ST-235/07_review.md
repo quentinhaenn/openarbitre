@@ -35,3 +35,5 @@ Reviewed at `18e04cda`. The focus, the prepared refusal, Retry and `flushSync` h
 | Use: below 1280 px the source cannot be compared with its decision. | The panel repeats the decision's sentence there. |
 
 The new cases were seen failing on the code before these answers. The answers themselves were not reviewed a third time.
+
+Found while repeating the suites: Escape, then Next source at once, closed the source just opened. Closing now applies only to the source it was asked for (`closeInspect`), with a test in `render/reading.mjs` seen failing first.

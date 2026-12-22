@@ -53,7 +53,8 @@ const closeInspect = () => {
   const free = () => !document.activeElement || document.activeElement === document.body // a key pressed during the transition keeps its focus
   // the opener may be gone (Next source turns into "Every source opened"): fall back to the row shown, then to its decision
   const back = () => (o?.isConnected ? o : t && (document.querySelector<HTMLElement>(`.evb[data-key="${CSS.escape(t.key)}"]`) ?? document.getElementById(`dec-${t.dec}`)))
-  morph(() => proofs.inspect(null), () => { const b = back(); if (b && free()) (b.focus({ preventScroll: true }), b.scrollIntoView({ block: 'nearest' })) })
+  // another source may be opened before the transition starts: it stays
+  morph(() => { if (proofs.target() === t) proofs.inspect(null) }, () => { const b = back(); if (b && !proofs.target() && free()) (b.focus({ preventScroll: true }), b.scrollIntoView({ block: 'nearest' })) })
 }
 const focusId = (id: string) => { const el = document.getElementById(id); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
 const focusDec = (id: string) => focusId(`dec-${id}`)

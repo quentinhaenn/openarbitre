@@ -121,7 +121,10 @@ try {
   await wait(() => document.querySelector('.ev.here') === document.querySelectorAll('article')[0].querySelectorAll('.ev')[1], 'o then opens the next unopened one')
   await p.evaluate(() => document.querySelectorAll('article')[0].querySelector('.guars .insb').click())
   await wait(() => document.querySelector('.itabs')?.textContent.includes('check 1 of 1'), 'a check is counted apart from the sources')
-  await p.press('Escape')
+  // a source opened while the panel is still closing stays open
+  await p.evaluate(() => { dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })); document.querySelector('.dock .next').click() })
+  await new Promise((r) => setTimeout(r, 900))
+  assert.match(await p.evaluate(() => document.querySelector('.itabs')?.textContent ?? 'closed'), /source \d+ of/, 'Escape then Next source leaves that source open')
   for (let i = 0; i < 6 && !(await p.evaluate(() => !!document.querySelector('.dock .next.done'))); i++) await p.evaluate(() => document.querySelector('.dock .next')?.click())
   await wait(() => !!document.querySelector('.dock .next.done'), 'Next source walks every source')
   assert.ok(await p.evaluate(() => { const r = document.querySelector('.ev.here').getBoundingClientRect(), f = document.querySelector('.fr').getBoundingClientRect(); return r.top >= f.top && r.bottom <= f.bottom }), 'the reading column follows the reader to decision 2')
