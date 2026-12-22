@@ -629,6 +629,7 @@ impl Prs {
             ("locator", Value::Str(locator.into())),
             ("merge_sha", Value::Str(merge_sha)),
             ("head_ref", Value::Str(pr.head_ref.clone())),
+            ("cross_repo", Value::Bool(pr.cross_repo)),
             ("recorded", Value::Bool(recorded)),
             ("decision_check", Value::Str(check.into())),
         ]))
@@ -887,6 +888,12 @@ impl<S: Store> Module<S> for Prs {
                         "Head branch of the merged pull request.",
                         false,
                         string(None),
+                    ),
+                    prop(
+                        "cross_repo",
+                        "The head branch is of another repository (a fork).",
+                        false,
+                        Schema::Boolean,
                     ),
                     prop(
                         "warnings",

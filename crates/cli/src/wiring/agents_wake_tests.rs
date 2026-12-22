@@ -1363,6 +1363,20 @@ fn an_orchestrator_is_reached_even_when_the_submitter_is_gone_and_nobody_means_n
     );
 }
 
+#[test]
+fn a_note_reaches_the_submitter_by_its_own_work_item_not_by_its_repository() {
+    // (project the copy was cut for, repository, push recipient)
+    for (project, repo, to) in [("p1", "/moved", "submitter"), ("p2", "/w", "")] {
+        let w = w(&format!("note-moved-{project}"));
+        plan_waiting(&w, true, STOPPED);
+        let copy = anvil_agents::session::scoped_copy_path("/d", project, "c", "s-a");
+        w.set("s-a", "copy", &copy);
+        w.set("s-a", "repo", repo);
+        let out = changes(&w, "tighten T-2").unwrap();
+        assert_eq!(txt(&out, "sent_to"), to, "{project}");
+    }
+}
+
 #[path = "agents_shown_tests.rs"]
 mod shown_tests;
 

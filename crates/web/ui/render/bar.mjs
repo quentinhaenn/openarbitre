@@ -1,16 +1,15 @@
 // ST-230. Run after the UI build: nothing in the top bar covers anything else, in its busiest states, against a stubbed service.
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { cleanup, connect, findChrome, launchChrome, openPage } from './check.mjs'
+import { cleanup, connect, findChrome, launchChrome, openPage, shots } from './check.mjs'
 
 const DIST = normalize(fileURLToPath(new URL('../../dist/', import.meta.url)))
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' }
 const WIDTHS = [768, 800, 899, 900, 1024, 1180, 1260, 1261, 1279, 1280, 1365, 1366, 1440, 1441, 1512, 1599, 1600, 1728, 1920]
-const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'anvil-bar-'))
+const out = process.argv[2] ?? shots('bar')
 mkdirSync(out, { recursive: true })
 
 let S = {}

@@ -266,6 +266,73 @@ fn a_session_of_another_work_item_cannot_hand_this_one_over() {
     assert_eq!(f.show("alpha")["phases"][0]["state"], "in_progress");
 }
 
+/// `alpha` of `p` and of `q`, each with its live session; the repository of both is `q`'s now.
+fn moved(tag: &str) -> (Fx, String, String) {
+    let f = fx(tag);
+    let old = session_of(&f.launch("alpha", "story-writer"));
+    let elsewhere = f.dir.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let store = SqliteStore::open(&f.c.store, &Options::default()).unwrap();
+    let clock = anvil_core::SimClock::new(NOW);
+    let ctx = anvil_memory::ops::Ctx::new(&clock, Author::UiUser, "declare");
+    for (p, repo) in [("p", elsewhere.to_str().unwrap()), ("q", &f.c.copy())] {
+        let repos = [repo.to_string()];
+        let set = anvil_memory::ops::set_project(&store, &ctx, p, "employer", &repos);
+        ready(set).unwrap();
+    }
+    accept_cards(&f.c.store, "q");
+    let new = session_of(&f.launch("alpha", "story-writer"));
+    (f, old, new)
+}
+
+fn show_in(f: &Fx, project: &str) -> Json {
+    let args = ["--chantier", "alpha", "--project", project];
+    let (code, d) = f.run(&[&["agents", "chantier", "show"][..], &args].concat(), &[]);
+    assert_eq!(code, 0, "{d}");
+    d
+}
+
+#[test]
+fn after_its_repository_changed_project_a_session_hands_over_its_own_work_item_only() {
+    let (f, old, new) = moved("moved-submit");
+    let states = || ["p", "q"].map(|p| show_in(&f, p)["phases"][0]["state"].clone());
+    assert_eq!(states(), ["in_progress", "in_progress"]);
+    let submit = ["agents", "chantier", "submit", "--chantier", "alpha"];
+    let (code, d) = f.as_session(&old, &submit);
+    assert_eq!(code, 0, "{d}");
+    assert_eq!(states(), ["to_validate", "in_progress"]);
+    let (code, d) = f.as_session(&new, &submit);
+    assert_eq!(code, 0, "{d}");
+    assert_eq!(states(), ["to_validate", "to_validate"]);
+    // one notice each: the second did not replace the first
+    let (_, d) = f.run(&["agents", "push", "list"], &[]);
+    let told = d["pushes"].as_array().unwrap().iter();
+    let mut told: Vec<_> = told.map(|p| p["session"].as_str().unwrap()).collect();
+    told.sort_unstable();
+    let mut both = [old, new];
+    both.sort_unstable();
+    assert_eq!(told, both);
+}
+
+#[test]
+fn after_its_repository_changed_project_a_session_gives_its_own_review_and_stops_no_namesake() {
+    let (f, old, new) = moved("moved-review");
+    let role = |id: &str, role: &str| {
+        f.plant("session", id, "role", role);
+        f.plant("session", id, "card", &stamp_of(role));
+    };
+    role(&old, "reviewer");
+    let give = ["--chantier", "alpha", "--locator", "acme/app#1"];
+    let give = [&["agents", "chantier", "review"][..], &give].concat();
+    let (code, d) = f.as_session(&old, &give);
+    assert_eq!(code, 0, "{d}");
+    let review = ["p", "q"].map(|p| show_in(&f, p)["review"].clone());
+    assert_eq!(review, ["acme/app#1", ""]);
+    role(&new, "orchestrator");
+    let (code, d) = f.as_session(&new, &["agents", "session", "stop", "--id", &old]);
+    assert_eq!((code, failure(&d).2.as_str()), (1, "stop_not_allowed"));
+}
+
 #[test]
 fn the_reviewer_gives_the_review_once_another_role_is_refused_and_the_pilot_may_change_it_row_40() {
     // ST-192 D-12: only the reviewer card lists `agents.chantier.review`
@@ -291,6 +358,12 @@ fn the_reviewer_gives_the_review_once_another_role_is_refused_and_the_pilot_may_
     assert_eq!(code, 0, "{d}");
     let (code, _) = f.as_session(&a, &give("acme/app#1"));
     assert_eq!(code, 0, "the same value again is not a change");
+    let url = "https://github.com/acme/app/pull/1";
+    let (code, _) = f.as_session(&a, &give(url));
+    assert_eq!(code, 0, "its URL is the same review");
+    f.plant("chantier", "alpha", "review", url);
+    let (code, _) = f.as_session(&a, &give(url));
+    assert_eq!(code, 0, "one stored as its URL before");
     let (code, d) = f.as_session(&a, &give("acme/app#2"));
     assert_eq!((code, failure(&d).2.as_str()), (1, "review_set"));
     assert_eq!(f.show("alpha")["review"], "acme/app#1");

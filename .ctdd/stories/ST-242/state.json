@@ -1,0 +1,8 @@
+{
+  "feature": "ST-242 — Review: read a pull request in three levels",
+  "cycle": "light",
+  "current_phase": "1_story",
+  "phases": {
+    "1_story": { "status": "to_validate", "file": ".ctdd/stories/ST-242/01_story.md" }
+  }
+}

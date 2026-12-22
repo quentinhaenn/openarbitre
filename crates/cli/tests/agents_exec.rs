@@ -1881,7 +1881,7 @@ fn a_merge_call_cut_by_the_time_limit_is_judged_by_the_pull_request() {
         let o = m.c.settled(&m.id);
         assert_eq!(
             (o["result"].as_str(), o["cause"].as_str()),
-            (Some(want), Some("timed_out")),
+            (Some(want), Some("timeout")),
             "{tag}"
         );
     }

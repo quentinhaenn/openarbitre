@@ -291,7 +291,12 @@ impl Real {
 
     fn close(&self) -> Closed {
         let ctx = self.ctx();
-        let to = close_merged(&ctx, &self.dir, "an/c/s-1", REVIEW_AT, &self.reader);
+        let merged = Merged {
+            target: REVIEW_AT,
+            head_ref: "an/c/s-1",
+            fork: false,
+        };
+        let to = close_merged(&ctx, &self.dir, &merged, &self.reader);
         block_on(to).expect("ready")
     }
 
