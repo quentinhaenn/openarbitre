@@ -50,7 +50,7 @@ html[data-theme=g3] [data-g3] .folio {
   /* drypoint ruling: a scored line, dark with a lit lip, either side of the text block */
   --ruling: linear-gradient(90deg, transparent calc(var(--gut) - 18px), rgb(98 70 34 / .24) calc(var(--gut) - 18px) calc(var(--gut) - 17px), rgb(255 252 244 / .6) calc(var(--gut) - 17px) calc(var(--gut) - 16px), transparent calc(var(--gut) - 16px) calc(100% - var(--gut) + 16px), rgb(98 70 34 / .24) calc(100% - var(--gut) + 16px) calc(100% - var(--gut) + 17px), rgb(255 252 244 / .6) calc(100% - var(--gut) + 17px) calc(100% - var(--gut) + 18px), transparent calc(100% - var(--gut) + 18px));
   /* the lamp's halo, fixed to the window over the text block; the margins sink into warm shade toward the iron: ink keeps 4.5:1 over the texture (C-AR-17, sampled) */
-  --halo-x: calc(288px + (100vw - 288px) / 2);
+  --halo-x: calc(var(--rail) + (100vw - var(--rail)) / 2);
   background: var(--ruling), radial-gradient(ellipse 820px 100vh at var(--halo-x) 36vh, rgb(255 252 245 / .44), rgb(255 252 245 / .35) 74%, rgb(255 252 245 / 0)) fixed,
     var(--tx-grain), var(--vellum-tex),
     radial-gradient(64rem 36rem at 38% -10rem, rgb(255 251 242 / .95), rgb(255 251 242 / 0) 72%) fixed,
@@ -63,7 +63,7 @@ html[data-theme=g3] [data-g3] .folio::before, html[data-theme=g3] [data-g3] .fol
 html[data-theme=g3] [data-g3] .folio::before { top: 0; bottom: 0; left: 0; width: 14px; background: var(--seam-v) 0 22px repeat-y; box-shadow: 3px 0 5px rgb(20 12 4 / .35) }
 html[data-theme=g3] [data-g3] .folio::after { top: 0; left: 0; right: 0; height: 14px; background: var(--seam-h) 22px 0 repeat-x; box-shadow: 0 3px 5px rgb(20 12 4 / .35) }
 html[data-theme=g3] [data-g3] .runner { background: color-mix(in srgb, #F3EEE4 86%, transparent) }
-html[data-theme=g3] [data-g3] :is(.lp, .ins, .dock) { background: var(--iron-rail); background-blend-mode: soft-light, normal }
+html[data-theme=g3] [data-g3] :is(.ins, .dock) { background: var(--iron-rail); background-blend-mode: soft-light, normal }
 html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 50% 30%, rgb(212 175 106 / .08), transparent 70%), var(--ground) }
 
 /* Brass is metal: struck marks catch the light; ink plates sit on the page */
@@ -79,8 +79,8 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
 /* G3 Lamp-lit desk, review screen (C.3, ST-220): iron around, vellum under the lamp, brass only where the eye should stop. Scoped to [data-g3]. */
 [data-g3] {
   --ui: var(--font-ui); --read: var(--font-read); --display: var(--font-display); --mono: var(--font-code);
-  --brass: var(--hallmark); --ground: var(--bg);
-  display: grid; grid-template-columns: 288px minmax(0, 1fr); height: 100%; min-height: 0; position: relative; background: var(--iron); font-family: var(--ui);
+  --brass: var(--hallmark); --ground: var(--bg); --rail: 320px;
+  display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); height: 100%; min-height: 0; position: relative; background: var(--iron); font-family: var(--ui);
   & button { font-family: inherit; cursor: pointer }
   & .mono { font-family: var(--mono); font-size: .92em }
   & .runhead { font: 500 var(--text-xs)/1.2 var(--display); letter-spacing: .16em; text-transform: uppercase }
@@ -90,7 +90,7 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & :is(button, a, summary):focus-visible { outline: 2px solid var(--action); outline-offset: 2px }
 
   /* The list of pull requests */
-  & .lp { display: flex; flex-direction: column; min-height: 0; background: var(--iron); border-right: 1px solid var(--border) }
+  & .lp { display: flex; flex-direction: column; min-height: 0; background: var(--iron); border-right: 1px solid var(--border-strong); box-shadow: inset -12px 0 14px -12px rgb(0 0 0 / .55) }
   & .lh { display: flex; align-items: baseline; justify-content: space-between; padding: 20px 16px 12px }
   & .lh h2 { font: 500 var(--text-xl) var(--read) }
   & .lb2 { overflow: auto; flex: 1; padding-bottom: 24px }
@@ -100,10 +100,29 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & .li { isolation: isolate }
   & .li .num { font: var(--text-xs)/1.5 var(--mono); color: var(--text-secondary) }
   & .li[aria-current=true] .num { color: var(--brass) }
-  & .li .t { font: 500 var(--text-base)/1.3 var(--ui); color: var(--text-secondary) }
+  & .li .t { font: 500 var(--text-base)/1.3 var(--ui); color: var(--text-secondary); }
+  & .lp details .li .t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere }
+  & .lp summary { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 4px 16px; cursor: pointer; list-style: none; color: var(--text) }
+  & .lp summary::-webkit-details-marker { display: none }
+  & .lp summary:hover { background: var(--hover) }
+  & .lp summary:focus-visible { outline-offset: -2px }
+  & .lp summary[aria-current] { box-shadow: inset 2px 0 0 var(--brass); background: color-mix(in srgb, var(--brass) 10%, transparent) }
+  & .lp summary svg { flex: none; color: var(--text-secondary) }
+  & .lp details[open] > summary svg { transform: rotate(90deg) }
+  & .lp summary .nm { flex: 1; min-width: 0; font: 500 var(--text-sm) var(--ui); overflow-wrap: anywhere }
+  & .lp summary .ct { font: var(--text-xs) var(--ui); color: var(--text-secondary); white-space: nowrap }
+  & .lp details[data-project] { border-top: 1px solid var(--border) }
+  & .lp details[data-project] > summary { padding-block: 8px }
+  & .lp .lph { margin: 0; padding: 12px 16px; border-top: 1px solid var(--border); color: var(--text) }
+  & .lp .lph, & .lp details[data-project] > summary .nm { font: 500 var(--text-xs)/1.2 var(--display); letter-spacing: .16em; text-transform: uppercase }
+  & .lp :is(.lnote, .lfoot) { margin: 0; padding: 8px 16px; font: var(--text-sm)/1.45 var(--ui); color: var(--text-secondary) }
+  & .lp details .li .sub { grid-column: 2 }
+  & .lp .lnote.warn { color: var(--attention) }
+  & .lp .lfoot { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 12px }
+  & .lp :is(.lnote, .lfoot) a { display: inline-flex; align-items: center; min-height: 32px; color: inherit; text-decoration: underline }
   & .li[aria-current=true] .t, & .li:hover .t { color: var(--text) }
   & .li .r { grid-area: 2 / 2; justify-self: end; font: var(--text-xs) var(--ui); color: var(--text-secondary); white-space: nowrap }
-  & .li .sub { grid-area: 2 / 1 / 3 / 3; display: flex; flex-wrap: wrap; gap: 0 10px; margin-right: 72px; font: var(--text-xs)/1.35 var(--ui); color: var(--text-secondary); overflow-wrap: anywhere }
+  & .li .sub { grid-area: 2 / 1 / 3 / 3; display: flex; flex-wrap: wrap; gap: 0 10px; margin-right: 72px; font: var(--text-sm)/1.35 var(--ui); color: var(--text-secondary); overflow-wrap: anywhere }
   & .li .xm { display: inline-flex; align-items: center; gap: 4px; color: var(--error) }
   & .li .meter { position: absolute; left: 16px; right: 15px; bottom: 3px; height: 2px; border-radius: 1px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden }
   & .li .meter i { display: block; height: 100%; background: var(--brass) }
@@ -140,6 +159,7 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & .pip.here { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text) }
   & .empty { display: grid; place-items: center; align-content: center; gap: 4px; min-height: 100%; padding: 40px; text-align: center; font: var(--text-base)/1.5 var(--ui); color: var(--text-secondary) }
   & .empty img { width: 132px; height: auto; margin-bottom: 14px; opacity: .9; filter: drop-shadow(0 12px 32px rgb(212 175 106 / .2)) }
+  & .folio.empty { color: var(--text) }
   & .empty .et { margin: 0; font: 500 var(--text-xl) var(--read); color: var(--text) }
   & .empty p { margin: 0 }
 
@@ -399,7 +419,8 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
   main:has([data-g3]) { overflow-y: auto }
   [data-g3] { display: block; height: auto; min-width: 0; max-width: 100% }
   [data-g3][data-sel=true] .lp, [data-g3][data-sel=false] .fr { display: none }
-  [data-g3] .lp { border-right: 0 }
+  [data-g3] .lp { border-right: 0; box-shadow: none }
+  [data-g3] .lp summary, [data-g3] .lp :is(.lnote, .lfoot) a { min-height: 44px }
   [data-g3] .fr { overflow: visible }
   [data-g3] .btn.backb { display: inline-flex }
   [data-g3] .folio { --gut: 18px }
@@ -587,6 +608,9 @@ html[data-theme=g3] [data-g3] .leaf .reg { color: color-mix(in srgb, var(--text)
   [data-g3] .dock .progress .pips { display: none } /* the running head and the rows carry the marks; the count stays in words */
   [data-g3] .dock .next { max-width: 170px }
 }
+@container (max-width: 720px) {
+  [data-g3] .dock .next { max-width: 130px }
+}
 @container (max-width: 640px) {
   [data-g3] .dock .vbar { display: none } /* the running head and the rows show the progress of the decision read */
   [data-g3] .mline .runhead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
@@ -597,7 +621,7 @@ html[data-theme=g3] [data-g3] .leaf .reg { color: color-mix(in srgb, var(--text)
 /* ============ Laws (ST-205) ============ */
 /* List, the rule on vellum, the source on iron. */
 [data-g3].laws {
-  grid-template-columns: 288px minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: minmax(0, 1fr);
+  --rail: 288px; grid-template-columns: var(--rail) minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: minmax(0, 1fr);
   & ul { margin: 0; padding: 0; list-style: none }
   & p { margin: 0 }
 
@@ -652,7 +676,7 @@ html[data-theme=g3] [data-g3] .leaf .reg { color: color-mix(in srgb, var(--text)
 /* no room for three columns: the source goes under the rule */
 @media (min-width: 901px) and (max-width: 1180px) {
   [data-g3].laws {
-    grid-template-columns: 288px minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-columns: var(--rail) minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
     & .lp, & .fr.none { grid-row: 1 / -1 }
     & .src { grid-column: 2; border-left: 0; border-top: 1px solid var(--border) }
   }

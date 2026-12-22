@@ -6,7 +6,7 @@ use std::path::Path;
 
 use anvil_agents::precheck::Finding;
 use anvil_agents::sheet::Sheet;
-use anvil_codegraph::{EXTRACTOR_VERSION, Kind, Project, index_tree};
+use anvil_codegraph::{EXTRACTOR_VERSION, Kind, Project, index_tree, lang_of};
 use anvil_core::{
     ActionDescriptor, ActionError, Context, LocalBoxFuture, Module, ModuleStore, Output, Problem,
     Schema, Store, StoreError, Value,
@@ -294,6 +294,12 @@ pub(super) fn run(
     let check =
         matches!(input, Value::Object(o) if matches!(o.get("check"), Some(Value::Bool(true))));
     let root = repo::root(cwd)?;
+    repo::refuse_left_out(&root, |p| {
+        is_law_path(p)
+            || (p.starts_with("laws/") && p.ends_with(".spec"))
+            || lang_of(p).is_some()
+            || anvil_diff::extract::paths::is_manifest(p)
+    })?;
     let names = repo::list(&root)?;
     let f = front(&root, &names)?;
     let mut lines: Vec<String> = f.typed.iter().map(|(p, _, d)| line_of(p, d)).collect();
