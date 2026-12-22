@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::change::PrChange;
 use crate::chantier::{
     Actor, Applied, Call, Chantier, CiteTarget, End, PilotEvent, State, option_label,
 };
@@ -119,6 +120,8 @@ pub struct Facts<'a> {
     pub refusal: Option<RefusalFact>,
     pub pr: PrState,
     pub patch_changed: Option<Since>,
+    /// The pull request as read now when it differs: what `rebind` would accept.
+    pub rebind: Option<&'a PrChange>,
     pub rejections: Rejections,
     pub limit: Option<LimitFact>,
     pub request_open: Option<Since>,
@@ -148,6 +151,7 @@ impl<'a> Facts<'a> {
             refusal: None,
             pr: PrState::NoReview,
             patch_changed: None,
+            rebind: None,
             rejections: Rejections::Absent,
             limit: None,
             request_open: None,
@@ -181,7 +185,7 @@ pub struct LastTransition {
     pub at: u64,
 }
 
-/// What a call must carry that only the engine knows (RG-217-3): eight optional members.
+/// What a call must carry that only the engine knows (RG-217-3): optional members.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Expects {
     pub chantier: Option<String>,
@@ -192,6 +196,9 @@ pub struct Expects {
     pub confirm: Option<bool>,
     pub extend_cap: Option<String>,
     pub answer: Option<String>,
+    pub head: Option<String>,
+    pub base: Option<String>,
+    pub target: Option<String>,
 }
 
 /// One offered gesture (RG-217-3).
@@ -684,7 +691,32 @@ fn w_actions(f: &Facts) -> Vec<VerbRow> {
             base(),
         ));
     }
-    // `rebind` waits for its action (ST-208 T-17b): never listed (RG-217-34)
+    if let Some(pr) = f.rebind {
+        let (head, c) = (&pr.head, &pr.change);
+        let ev = PilotEvent::Rebind {
+            head,
+            base: &c.merge_base,
+            target: &c.target,
+            pr: Some(pr),
+        };
+        if ok(ev) {
+            let expects = Expects {
+                head: Some(head.clone()),
+                base: Some(c.merge_base.clone()),
+                target: Some(c.target.clone()),
+                ..base()
+            };
+            rows.push(verb(
+                "rebind",
+                "Accept the new change".into(),
+                "agents.chantier.rebind",
+                "",
+                false,
+                true,
+                expects,
+            ));
+        }
+    }
     let snapshot = match f.pr {
         PrState::NoReview => Some(None),
         PrState::Open => Some(Some(false)),

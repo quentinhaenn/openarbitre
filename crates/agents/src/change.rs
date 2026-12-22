@@ -90,9 +90,14 @@ pub fn normalise(diff: &[u8]) -> Result<Normalised, String> {
     Ok(Normalised { text, anchors })
 }
 
-/// The change of the latest `rebound` entry, or `submitted` entry of a phase still validated,
-/// that has one (RG-208-36). `amend` can drop a phase whose submission was never accepted.
+/// The change of `validated_entry`.
 pub fn validated_change(c: &Chantier) -> Option<&Change> {
+    validated_entry(c)?.change.as_ref()
+}
+
+/// The latest `rebound` entry, or `submitted` entry of a phase still validated, that has a change
+/// (RG-208-36). `amend` can drop a phase whose submission was never accepted.
+pub fn validated_entry(c: &Chantier) -> Option<&Entry> {
     let done = |e: &Entry| {
         let mut phases = c.phases.iter();
         phases.any(|p| p.name == e.phase && p.state == State::Validated)
@@ -101,7 +106,7 @@ pub fn validated_change(c: &Chantier) -> Option<&Change> {
         .iter()
         .rev()
         .filter(|e| e.kind == "rebound" || (e.kind == "submitted" && done(e)))
-        .find_map(|e| e.change.as_ref())
+        .find(|e| e.change.is_some())
 }
 
 /// `None` when the PR still is the validated change, else `target`, `patch`, `anchors` or `unreadable`
@@ -157,4 +162,61 @@ pub fn cycle_gate<'a>(
         return Err(refused);
     }
     Ok(pr.map(|p| p.head.as_str()))
+}
+
+/// A `+` or `-` line that only one of two changes has, its sign kept (RG-208-43).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LineMove {
+    pub path: String,
+    /// In the second change only, else in the first only.
+    pub added: bool,
+    pub text: String,
+}
+
+/// The lines two normalised texts do not share, those of `old` first; at most `max`, and whether
+/// some are left out.
+pub fn lines_between(old: &[u8], new: &[u8], max: usize) -> (Vec<LineMove>, bool) {
+    let (old, new) = (signed_lines(old), signed_lines(new));
+    let only = |of: &[(String, String)], other: &[(String, String)], added| {
+        let mut left = std::collections::BTreeMap::new();
+        for l in other {
+            *left.entry(l.clone()).or_insert(0usize) += 1;
+        }
+        let mut out = Vec::new();
+        for l in of {
+            match left.get_mut(l) {
+                Some(n) if *n > 0 => *n -= 1,
+                _ => out.push(LineMove {
+                    path: l.0.clone(),
+                    added,
+                    text: l.1.clone(),
+                }),
+            }
+        }
+        out
+    };
+    let mut all = only(&old, &new, false);
+    all.extend(only(&new, &old, true));
+    let more = all.len() > max;
+    all.truncate(max);
+    (all, more)
+}
+
+/// `(path, line)` of the `+` and `-` lines of a normalised text; the header lines of a file end at
+/// its first `@@`.
+fn signed_lines(text: &[u8]) -> Vec<(String, String)> {
+    let text = String::from_utf8_lossy(text);
+    let (mut path, mut hunk, mut out) = (String::new(), false, Vec::new());
+    for l in text.lines() {
+        if l.starts_with("diff --git ") {
+            (path, hunk) = (String::new(), false);
+        } else if l == "@@" {
+            hunk = true;
+        } else if hunk && l.starts_with(['+', '-']) {
+            out.push((path.clone(), l.to_string()));
+        } else if let Some(p) = l.strip_prefix("--- a/").or(l.strip_prefix("+++ b/")) {
+            path = p.to_string();
+        }
+    }
+    out
 }

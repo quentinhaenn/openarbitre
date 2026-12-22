@@ -839,6 +839,26 @@ fn rebind_not_listed_without_patch_changed() {
     assert!(!s.actions().contains(&"rebind".to_string()));
 }
 
+// CTDD: ST-208 T-c: the row carries what the pilot saw, all of it
+#[test]
+fn rebind_is_listed_with_the_head_the_base_and_the_target_read_now() {
+    let mut s = validated().pr(PrState::Open);
+    s.rec.review = "acme/app#7".into();
+    s.patch_changed = Some(Since { since: None });
+    s.rebind = Some(pr_now());
+    let v = s.view();
+    let row = v.actions.iter().find(|a| a.action == "rebind").unwrap();
+    assert_eq!((row.name, row.confirm), ("agents.chantier.rebind", true));
+    let x = &row.expects;
+    let sent = [&x.head, &x.base, &x.target].map(|v| v.as_deref());
+    assert_eq!(sent, [Some("h9"), Some("m9"), Some("main")]);
+    assert_eq!(x.rev, Some(s.rec.rev()));
+    // unreadable: raised, nothing to accept
+    s.rebind = None;
+    assert_eq!(s.raised()[0], "pr_patch_changed");
+    assert!(!s.actions().contains(&"rebind".to_string()));
+}
+
 #[test]
 fn end_rows() {
     let tail = |s: &Scene| s.actions().last().cloned().unwrap();

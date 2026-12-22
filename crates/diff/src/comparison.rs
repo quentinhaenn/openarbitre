@@ -306,6 +306,38 @@ pub fn merge_of(
     }))
 }
 
+/// The commits of `to` that none of `not` has, oldest first, each with whether it is a merge.
+pub fn commits_between(
+    root: &Path,
+    not: &[&str],
+    to: &str,
+) -> Result<Vec<(String, bool)>, SegError> {
+    let not: Vec<String> = not.iter().map(|n| format!("^{n}")).collect();
+    let args = [
+        "--no-replace-objects",
+        "--no-lazy-fetch",
+        "rev-list",
+        "--parents",
+        "--topo-order",
+        "--reverse",
+        to,
+    ];
+    let args: Vec<&str> = args
+        .into_iter()
+        .chain(not.iter().map(String::as_str))
+        .collect();
+    let out = run_git_output(root, &args, MAX_GIT_BYTES)?;
+    if !out.status.success() {
+        return Err(git_failed(&out.stderr));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let row = |l: &str| {
+        let mut ids = l.split(' ');
+        Some((ids.next()?.to_string(), ids.count() > 1))
+    };
+    Ok(text.lines().filter_map(row).collect())
+}
+
 /// Git's first stderr line as an error.
 fn git_failed(stderr: &[u8]) -> SegError {
     let err = String::from_utf8_lossy(stderr);

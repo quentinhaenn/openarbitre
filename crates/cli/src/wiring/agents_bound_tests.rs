@@ -1094,7 +1094,8 @@ fn resume_idle_is_keyed_by_the_current_attempt_rg_208_13() {
 
 // ---- `rev` is required on every pilot write (pilot signature, point 1) ----
 
-const PILOT_WRITES: [&str; 6] = [
+const PILOT_WRITES: [&str; 7] = [
+    REBIND,
     DECIDE,
     REOPEN,
     AMEND,

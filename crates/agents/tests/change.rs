@@ -2,7 +2,8 @@
 //! `end_with` (RG-208-27, 30, 32 to 36, 40, 42). The diffs are literal `CANON` output.
 
 use anvil_agents::change::{
-    AnchorRec, Change, NOT_REQUIRED_YET, PrChange, cycle_gate, normalise, validated_change,
+    AnchorRec, Change, LineMove, NOT_REQUIRED_YET, PrChange, cycle_gate, lines_between, normalise,
+    validated_change,
 };
 use anvil_agents::chantier::{
     Actor, Applied, Call, Chantier, End, PilotEvent, State, Step, builtin_light,
@@ -523,6 +524,43 @@ fn stored_change_shape() {
     ] {
         assert!(entry(bad).is_err(), "{bad}");
     }
+}
+
+// ---- T-17b: what the pilot reads before `rebind` ----
+
+fn moved(path: &str, added: bool, text: &str) -> LineMove {
+    LineMove {
+        path: path.into(),
+        added,
+        text: text.into(),
+    }
+}
+
+// CTDD: RG-208-43
+#[test]
+fn the_lines_only_one_of_two_changes_has() {
+    let of = |file: &str, body: &str| {
+        format!("diff --git a/{file} b/{file}\n--- a/{file}\n+++ b/{file}\n@@\n{body}")
+    };
+    let old = of("f.rs", "-a\n+b\n+b\n") + &of("g.rs", "+same\n");
+    let new = of("f.rs", "-a\n+b\n+c\n") + &of("g.rs", "+same\n+++ b/no path\n");
+    let (got, more) = lines_between(old.as_bytes(), new.as_bytes(), 10);
+    let want = [
+        moved("f.rs", false, "+b"),
+        moved("f.rs", true, "+c"),
+        moved("g.rs", true, "+++ b/no path"),
+    ];
+    assert_eq!((got.as_slice(), more), (&want[..], false));
+    let (got, more) = lines_between(old.as_bytes(), new.as_bytes(), 2);
+    assert_eq!((got.as_slice(), more), (&want[..2], true));
+    let (got, more) = lines_between(old.as_bytes(), new.as_bytes(), 3);
+    assert_eq!((got.len(), more), (3, false));
+    // the same line in another file is another line; a deleted file keeps its name
+    let gone =
+        "diff --git a/f.rs b/f.rs\ndeleted file mode 100644\n--- a/f.rs\n+++ /dev/null\n@@\n-x\n";
+    let (got, _) = lines_between(gone.as_bytes(), of("h.rs", "-x\n").as_bytes(), 9);
+    assert_eq!(got, [moved("f.rs", false, "-x"), moved("h.rs", true, "-x")]);
+    assert_eq!(lines_between(b"", b"", 9), (vec![], false));
 }
 
 // ---- T-14: rebind ----

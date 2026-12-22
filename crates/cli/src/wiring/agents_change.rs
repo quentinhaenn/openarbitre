@@ -3,11 +3,12 @@
 
 use std::path::Path;
 
-use anvil_agents::change::{AnchorRec, Change, PrChange, normalise};
+use anvil_agents::change::{AnchorRec, Change, LineMove, PrChange, lines_between, normalise};
+use anvil_agents::chantier::Entry;
 use anvil_core::{Carried, ForgeObject, ForgeState, LineMap};
 use anvil_diff::blocks::{SegError, canon_diff};
 use anvil_diff::checkout::{commit_sha, default_base, has_commit, origin_repo};
-use anvil_diff::comparison::{guards, merge_base, merge_of};
+use anvil_diff::comparison::{commits_between, guards, merge_base, merge_of};
 use anvil_sources::forge::pr_locator;
 use sha2::{Digest, Sha256};
 
@@ -185,6 +186,82 @@ pub(super) fn pr_at(
     }?;
     read.change.target = base.into();
     Ok(read)
+}
+
+/// A commit neither the validated head nor the target has.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct NewCommit {
+    pub sha: String,
+    pub merge: bool,
+    /// The first session of the work item whose branch has it, else empty.
+    pub session: String,
+    /// That session never handed a phase over, or was released.
+    pub fenced: bool,
+}
+
+/// What the pilot reads before `rebind` (RG-208-43).
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(super) struct Moves {
+    pub lines: Vec<LineMove>,
+    pub commits: Vec<NewCommit>,
+    /// Some lines or commits are left out.
+    pub truncated: bool,
+}
+
+/// The most lines, and the most commits, served.
+pub(super) const MOVES_MAX: usize = 200;
+
+/// What `pr` brings that the validated entry `old` did not. `sessions`: `(id, branch, fenced)`,
+/// oldest first.
+pub(super) fn moves(
+    root: &Path,
+    old: &Entry,
+    pr: &PrChange,
+    sessions: &[(String, String, bool)],
+) -> Result<Moves, String> {
+    let before = old
+        .change
+        .as_ref()
+        .ok_or_else(|| no("no validated change"))?;
+    full_ids(&old.head, &pr.head)?;
+    let text = |base: &str, tip: &str| -> Result<Vec<u8>, String> {
+        let diff = canon_diff(root, base, tip).map_err(unreadable)?;
+        Ok(normalise(&diff)?.text)
+    };
+    let (a, b) = (
+        text(&before.merge_base, &old.head)?,
+        text(&pr.change.merge_base, &pr.head)?,
+    );
+    let (lines, more) = lines_between(&a, &b, MOVES_MAX);
+    let mut found =
+        commits_between(root, &[&old.head, &pr.change.merge_base], &pr.head).map_err(unreadable)?;
+    let truncated = more || found.len() > MOVES_MAX;
+    // the newest ones: what was pushed last is what the pilot has not seen
+    found.drain(..found.len().saturating_sub(MOVES_MAX));
+    let mine: Vec<_> = sessions
+        .iter()
+        .filter_map(|(id, branch, fenced)| {
+            let tip = commit_sha(root, &format!("refs/heads/{branch}"))?;
+            let has = commits_between(root, &[&old.head], &tip).ok()?;
+            Some((id, *fenced, has))
+        })
+        .collect();
+    let row = |(sha, merge): (String, bool)| {
+        let by = mine
+            .iter()
+            .find(|(.., has)| has.iter().any(|(s, _)| *s == sha));
+        NewCommit {
+            merge,
+            session: by.map_or_else(String::new, |(id, ..)| (*id).clone()),
+            fenced: by.is_some_and(|(_, fenced, _)| *fenced),
+            sha,
+        }
+    };
+    Ok(Moves {
+        lines,
+        commits: found.into_iter().map(row).collect(),
+        truncated,
+    })
 }
 
 /// Git for the tests whose repositories are names only.

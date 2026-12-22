@@ -180,7 +180,8 @@ pub(crate) fn refused<T: std::fmt::Debug>(r: Result<T, ActionError>) -> String {
 /// A pilot write that sends no `rev` gets the record's current one (ST-208 RG-208-50: the UI
 /// reads it with `show`); tests of a stale or missing `rev` pass their own.
 pub(crate) fn pilot_rev<S: Store>(ctx: &Context<'_, S>, name: &str, args: Value) -> Value {
-    const PILOT: [&str; 6] = [
+    const PILOT: [&str; 7] = [
+        "agents.chantier.rebind",
         "agents.chantier.decide",
         "agents.chantier.reopen",
         "agents.chantier.amend",

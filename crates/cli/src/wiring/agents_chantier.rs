@@ -5,7 +5,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use anvil_agents::change::{Change as AChange, NOT_REQUIRED_YET, cycle_gate, validated_change};
+use anvil_agents::change::{
+    Change as AChange, LineMove, NOT_REQUIRED_YET, PrChange, cycle_gate, patch_differs,
+    validated_change, validated_entry,
+};
 use anvil_agents::chantier::{
     Actor, Alert, Applied, Call, Chantier, Cite, Confirm, Entry, PilotEvent, Spec, State as Phase,
     Step, Submission, Submitter, builtin_full, cite_from_line, cite_line, decode_specs,
@@ -32,7 +35,8 @@ use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
 use anvil_agents::sheet::parse_sheet;
 use anvil_agents::view::{
-    Facts as ViewFacts, Life, LimitFact, PrState, PrereqFact, RecordFact, RefusalFact, View, view,
+    Facts as ViewFacts, Life, LimitFact, PrState, PrereqFact, RecordFact, RefusalFact, Since, View,
+    view,
 };
 use anvil_agents::wake::{PushKind, push_text};
 use anvil_agents::work::{DocKind, TaskStatus};
@@ -46,7 +50,7 @@ use anvil_diff::facts::FileProblem;
 use anvil_diff::{Snapshot, checkout, zones};
 use sha2::{Digest, Sha256};
 
-use super::change::{pr_at, submitted_change};
+use super::change::{NewCommit, moves, pr_at, submitted_change};
 use super::docs::{Revision, docs_digest, latest, revisions};
 use super::orchestrator::of_project;
 use super::reconcile::warning_message;
@@ -60,9 +64,12 @@ pub const SUBMIT: &str = "agents.chantier.submit";
 pub const DECIDE: &str = "agents.chantier.decide";
 pub const REOPEN: &str = "agents.chantier.reopen";
 pub const AMEND: &str = "agents.chantier.amend";
+pub const REBIND: &str = "agents.chantier.rebind";
 pub const CYCLE_SET: &str = "agents.chantier.cycle-set";
 pub const REVIEW: &str = "agents.chantier.review";
-pub const NAMES: [&str; 8] = [SHOW, LIST, SUBMIT, DECIDE, REOPEN, AMEND, CYCLE_SET, REVIEW];
+pub const NAMES: [&str; 9] = [
+    SHOW, LIST, SUBMIT, DECIDE, REOPEN, AMEND, REBIND, CYCLE_SET, REVIEW,
+];
 
 pub(super) const CAT: &str = "chantier";
 const CYCLE: &str = "cycle";
@@ -80,6 +87,59 @@ fn rows(fields: Vec<Property>) -> Schema {
 }
 
 /// Output schema of `show`: the contract ST-52 reads (`03_archi.md`, store layout). Add-only.
+/// The `change` member of `show` (RG-208-43).
+fn change_out() -> Vec<Property> {
+    let line = vec![
+        word("path", "File.", true),
+        word(
+            "side",
+            "added: only the pull request has it; removed: only the validated change had it.",
+            true,
+        ),
+        word("text", "The line with its + or - sign.", true),
+    ];
+    let commit = vec![
+        word("sha", "Commit.", true),
+        prop("merge", "It is a merge.", true, Schema::Boolean),
+        word(
+            "session",
+            "First session of the work item whose branch has it, else empty.",
+            true,
+        ),
+        prop(
+            "fenced",
+            "That session handed nothing over, or was released.",
+            true,
+            Schema::Boolean,
+        ),
+    ];
+    vec![
+        word("differs", "target, patch, anchors or unreadable.", true),
+        word("head", "Head of the pull request now.", false),
+        word("base", "Its merge base now.", false),
+        word("target", "The branch it merges into now.", false),
+        prop(
+            "lines",
+            "Lines only one of the two changes has.",
+            false,
+            list(rows(line)),
+        ),
+        prop(
+            "commits",
+            "Commits neither the validated head nor the target has, oldest first.",
+            false,
+            list(rows(commit)),
+        ),
+        prop(
+            "truncated",
+            "Lines after the first 200, or commits before the last 200, are left out.",
+            false,
+            Schema::Boolean,
+        ),
+        word("unreadable", "Why something could not be read.", false),
+    ]
+}
+
 fn show_out() -> Vec<Property> {
     let phase = vec![
         word("name", "Phase name.", true),
@@ -105,7 +165,7 @@ fn show_out() -> Vec<Property> {
         prop("at", "Time, ms.", true, int()),
         word(
             "kind",
-            "created, submitted, validated, resumed, reopened, amended, ended, abandoned or cycle_bypassed.",
+            "created, submitted, validated, resumed, reopened, amended, rebound, ended, abandoned or cycle_bypassed.",
             true,
         ),
         word("phase", "Phase, if any.", true),
@@ -173,6 +233,12 @@ fn show_out() -> Vec<Property> {
             "Number after the `#` of the review, absent when none.",
             false,
             int(),
+        ),
+        prop(
+            "change",
+            "How the pull request differs from the validated change, once every phase is validated; absent when it does not.",
+            false,
+            rows(change_out()),
         ),
         prop(
             "decision_warnings",
@@ -459,6 +525,24 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Message of that refusal, else empty.",
                     false,
                 ),
+                moved_rev.clone(),
+                moved_already.clone(),
+            ],
+        )),
+        pilot(action(
+            REBIND,
+            "Accepts what the pull request brings now as the validated change; no phase moves.",
+            vec![
+                name(),
+                named("head", "Head of the pull request displayed."),
+                named("base", "Merge base displayed."),
+                named("target", "Branch it merges into, displayed."),
+                super::scope::project_input(),
+                rev_input(),
+            ],
+            vec![
+                word("chantier", "Work item.", true),
+                word("current", "Current phase, empty here.", true),
                 moved_rev.clone(),
                 moved_already.clone(),
             ],
@@ -885,6 +969,69 @@ fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, name: &str, st: &Store
     all.iter().filter(of).collect()
 }
 
+/// The `change` member of `show`: how the pull request differs from the validated change `what`
+/// names, and what `rebind` would accept (RG-208-43).
+fn change_value(
+    st: &Stored,
+    what: &str,
+    pr: Option<&PrChange>,
+    unread: Option<String>,
+    mine: &[&Rec],
+) -> Value {
+    let text = |v: &str| Value::Str(v.into());
+    let mut o = vec![("differs", text(what))];
+    let mut why = unread;
+    if let Some(pr) = pr {
+        o.extend([
+            ("head", text(&pr.head)),
+            ("base", text(&pr.change.merge_base)),
+            ("target", text(&pr.change.target)),
+        ]);
+        let mut sessions: Vec<&&Rec> = mine.iter().filter(|r| !r.branch.is_empty()).collect();
+        sessions.sort_by_key(|r| (r.started_at, r.id.clone()));
+        let handed = |id: &str| {
+            let mut h = st.rec.history.iter();
+            h.any(|e| e.kind == "submitted" && e.by == id)
+        };
+        let sessions: Vec<_> = sessions
+            .iter()
+            .map(|r| (r.id.clone(), r.branch.clone(), r.released || !handed(&r.id)))
+            .collect();
+        let read = validated_entry(&st.rec)
+            .ok_or_else(|| "no change was recorded when it was validated".to_string())
+            .and_then(|old| moves(Path::new(&st.repo), old, pr, &sessions));
+        match read {
+            Ok(m) => {
+                let line = |l: &LineMove| {
+                    let side = if l.added { "added" } else { "removed" };
+                    object([
+                        ("path", text(&l.path)),
+                        ("side", text(side)),
+                        ("text", text(&l.text)),
+                    ])
+                };
+                let commit = |c: &NewCommit| {
+                    object([
+                        ("sha", text(&c.sha)),
+                        ("merge", Value::Bool(c.merge)),
+                        ("session", text(&c.session)),
+                        ("fenced", Value::Bool(c.fenced)),
+                    ])
+                };
+                o.push(("lines", Value::List(m.lines.iter().map(line).collect())));
+                o.push((
+                    "commits",
+                    Value::List(m.commits.iter().map(commit).collect()),
+                ));
+                o.push(("truncated", Value::Bool(m.truncated)));
+            }
+            Err(e) => why = Some(e),
+        }
+    }
+    o.extend(why.map(|w| ("unreadable", text(&w))));
+    object(o)
+}
+
 /// The stored refusal while it holds for the current attempt (RG-216-6).
 fn valid_refusal<'a>(
     r: Option<&'a StoredRefusal>,
@@ -988,6 +1135,9 @@ fn verb_value(r: &anvil_agents::view::VerbRow) -> Value {
         ("confirm", x.confirm.map(Value::Bool)),
         ("extend_cap", x.extend_cap.as_deref().map(text)),
         ("answer", x.answer.as_deref().map(text)),
+        ("head", x.head.as_deref().map(text)),
+        ("base", x.base.as_deref().map(text)),
+        ("target", x.target.as_deref().map(text)),
     ];
     object([
         ("action", text(&r.action)),
@@ -1132,6 +1282,9 @@ fn verb_row_schema() -> Schema {
         prop("confirm", "Must be true.", false, Schema::Boolean),
         word("extend_cap", "`true` to raise the cap, as text.", false),
         word("answer", "release or keep.", false),
+        word("head", "With rebind: the head displayed.", false),
+        word("base", "With rebind: the merge base displayed.", false),
+        word("target", "With rebind: the branch displayed.", false),
     ];
     rows(vec![
         word("action", "Gesture id.", true),
@@ -2144,7 +2297,17 @@ impl<R: anvil_core::Repo> Agents<R> {
         let docs = latest_docs(ctx, &st.project, name).await?;
         let sheet = sheet_view(name, st, &docs, Size::L);
         let reg = scope::Registry(ctx.projects);
-        let pr = self.pr_for(ctx, st, true).await;
+        let mut pr = self.pr_for(ctx, st, true).await;
+        // git is read only when the merge is next: every phase validated, the pull request open
+        let mut now = None;
+        if pr == PrState::Open && st.rec.all_validated() {
+            now = self.pr_now(st).await;
+            if now.as_ref().is_some_and(|(s, _)| *s == ForgeState::Merged) {
+                (pr, now) = (PrState::Merged, None);
+            }
+        }
+        let read = now.as_ref().and_then(|(_, r)| r.as_ref().ok());
+        let differs = now.as_ref().and_then(|_| patch_differs(&st.rec, read));
         let mut out = show_of(name, st, &sheet);
         let served = served_refusal(name, st, &seen.all, &reg);
         let open = !close_item(&seen.items, &st.decision).is_empty();
@@ -2162,7 +2325,16 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         let g = gather(name, st, &seen, &reg);
         let digest = digest_of(&st.rec, &sheet.docs);
-        let facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
+        let mut facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
+        if let Some(what) = differs {
+            facts.patch_changed = Some(Since { since: None });
+            facts.rebind = read;
+            if let Value::Object(o) = &mut out {
+                let mine = mine_of(&seen.all, &reg, name, st);
+                let why = now.and_then(|(_, r)| r.err());
+                o.insert("change".into(), change_value(st, what, read, why, &mine));
+            }
+        }
         Ok(with_view(out, &view(&facts)))
     }
 
@@ -2316,12 +2488,46 @@ impl<R: anvil_core::Repo> Agents<R> {
                     }
                 }
             }
+            REBIND => {
+                let p = s(input, "project");
+                let [head, base, target] = ["head", "base", "target"].map(|k| s(input, k));
+                let rev = rev_of(ctx, input)?;
+                let st = read_stored(ctx, &c, &p)
+                    .await?
+                    .ok_or_else(unknown_chantier)?;
+                // read outside the lock: `apply` refuses a `rev` that moved since
+                let pr = self.pr_now(&st).await.and_then(|(_, r)| r.ok());
+                self.seam("pr_read");
+                let ev = PilotEvent::Rebind {
+                    head: &head,
+                    base: &base,
+                    target: &target,
+                    pr: pr.as_ref(),
+                };
+                match self.pilot_event(ctx, &c, &p, rev, &ev).await? {
+                    Moved::Replay(out) => Ok(out),
+                    Moved::Done(next, _) => Ok(moved(&c, &next)),
+                }
+            }
             CYCLE_SET => cycle_set(&s(input, "repo"), &strings(input, "phase"), ctx).await,
             _ => {
                 let (locator, p) = (s(input, "locator"), s(input, "project"));
                 self.review(&c, &locator, &p, rev_of(ctx, input), ctx).await
             }
         }
+    }
+
+    /// The pull request of `st`, read now, and the change it brings; `None` without a review or
+    /// when the forge cannot be read.
+    async fn pr_now(&self, st: &Stored) -> Option<(ForgeState, Result<PrChange, String>)> {
+        let review = st.rec.review.as_str();
+        if review.is_empty() {
+            return None;
+        }
+        let o = self.forge.read(&st.repo, ForgeKind::Review, review).await;
+        let o = o.ok()?;
+        let old = validated_change(&st.rec);
+        Some((o.state, pr_at(Path::new(&st.repo), review, &o, old)))
     }
 
     /// The one write path of a pilot event (RG-ST39-1.11, RG-208-6): under the lock, read, one

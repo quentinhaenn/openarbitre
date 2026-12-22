@@ -232,7 +232,10 @@ fn catalogue_accepts_the_new_properties() {
             "digest",
             "confirm",
             "extend_cap",
-            "answer"
+            "answer",
+            "head",
+            "base",
+            "target"
         ]
     );
     assert!(matches!(
@@ -1771,7 +1774,7 @@ fn golden_08_lists_resume_extend_cap() {
     }
 }
 
-/// `rebind` is `NOT_YET` (plan preflight delta b): no golden lists it until S-A1 PR 2.
+/// `rebind` needs the change read now, which no golden has.
 #[test]
 fn golden_19_lists_rebind_only_with_patch_changed() {
     let with = ids_of("19_pr_patch_changed", "actions");

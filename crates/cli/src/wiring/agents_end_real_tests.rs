@@ -668,6 +668,128 @@ fn a_merge_go_is_refused_unless_the_pull_request_is_the_validated_change() {
     assert_eq!(what, "phase_changed", "{why}");
 }
 
+// CTDD: RG-208-42, RG-208-43, T-c
+#[test]
+fn a_changed_pull_request_is_shown_then_accepted_by_rebind() {
+    let r = real("rebind");
+    let (copy, first) = r.on_github();
+    r.validated("c", 6, r.change(&first));
+    r.on_main(ForgeState::Open, &first);
+    let show = || r.run("agents.chantier.show", &[("chantier", "c")]).unwrap();
+    let of = |v: &Value, k: &str| match v {
+        Value::Object(o) => o.get(k).cloned(),
+        _ => None,
+    };
+    let list = |v: &Value, k: &str| match of(v, k) {
+        Some(Value::List(l)) => l,
+        other => panic!("{k}: {other:?}"),
+    };
+    let ids = |v: &Value| -> Vec<String> {
+        list(v, "actions")
+            .iter()
+            .map(|a| txt(a, "action"))
+            .collect()
+    };
+    let s = show();
+    assert_eq!(of(&s, "change"), None, "the validated change");
+    assert!(!ids(&s).contains(&"rebind".into()));
+
+    // main moves, is merged, and the merge brings one more line
+    let gh = r.dir.join("gh");
+    commit(&gh, "other.txt", "other");
+    git(&gh, &["push", "-q", "origin", "main"]);
+    let main = git(&gh, &["rev-parse", "main"]);
+    git(&copy, &["fetch", "-q", "origin"]);
+    git(&copy, &["merge", "-q", "--no-edit", "origin/main"]);
+    let merge = git(&copy, &["rev-parse", "HEAD"]);
+    let head = commit(&copy, "g.txt", "after");
+    r.push(&copy);
+    r.on_main(ForgeState::Open, &head);
+    let e = r.go(&copy, &head, "main").unwrap_err();
+    assert_eq!(e.id(), "pr_patch_changed");
+    let s = show();
+    let c = of(&s, "change").expect("it differs");
+    let read = ["differs", "head", "base", "target"].map(|k| txt(&c, k));
+    assert_eq!(read, ["patch", &head, &main, "main"]);
+    let line = |l: &Value| (txt(l, "path"), txt(l, "side"), txt(l, "text"));
+    let lines: Vec<_> = list(&c, "lines").iter().map(line).collect();
+    assert_eq!(lines, [("g.txt".into(), "added".into(), "+after".into())]);
+    let commit_of = |c: &Value| {
+        (
+            txt(c, "sha"),
+            of(c, "merge"),
+            txt(c, "session"),
+            of(c, "fenced"),
+        )
+    };
+    let yes = |b| Some(Value::Bool(b));
+    let commits: Vec<_> = list(&c, "commits").iter().map(commit_of).collect();
+    let by_s1 = |sha: &str, merge| (sha.to_string(), yes(merge), "s-1".to_string(), yes(false));
+    assert_eq!(
+        commits,
+        [by_s1(&merge, true), by_s1(&head, false)],
+        "not main's own commit"
+    );
+    assert_eq!(of(&c, "truncated"), yes(false));
+    assert!(ids(&s).contains(&"rebind".into()));
+
+    // each of what the pilot saw is checked, then the change is the validated one
+    let rebind = |head: &str, base: &str, target: &str| {
+        let kv = [
+            ("chantier", "c"),
+            ("head", head),
+            ("base", base),
+            ("target", target),
+        ];
+        r.run("agents.chantier.rebind", &kv)
+    };
+    for (h, b, t) in [
+        (&*first, &*main, "main"),
+        (&head, &first, "main"),
+        (&head, &main, "release"),
+    ] {
+        assert_eq!(
+            rebind(h, b, t).unwrap_err().id(),
+            "phase_changed",
+            "{h} {b} {t}"
+        );
+    }
+    rebind(&head, &main, "main").expect("accepted");
+    r.go(&copy, &head, "main").expect("the accepted change");
+    let s = show();
+    assert_eq!(of(&s, "change"), None);
+    let last = list(&s, "history").pop().unwrap();
+    assert_eq!(
+        (txt(&last, "kind"), txt(&last, "by")),
+        ("rebound".into(), "pilot".into())
+    );
+    assert_eq!(
+        rebind(&head, &main, "main").unwrap_err().id(),
+        "patch_unchanged"
+    );
+}
+
+// CTDD: RG-208-42: the pull request is read before the lock
+#[test]
+fn a_rebind_of_an_item_that_moved_while_the_pull_request_was_read_is_refused() {
+    let r = real("rebind-moved");
+    let (copy, first) = r.on_github();
+    r.validated("c", 6, r.change(&first));
+    let head = commit(&copy, "g.txt", "after");
+    r.push(&copy);
+    r.on_main(ForgeState::Open, &head);
+    r.moves_during_the_read("c");
+    let base = git(&r.repo, &["rev-parse", "origin/main"]);
+    let kv = [
+        ("chantier", "c"),
+        ("head", &*head),
+        ("base", &*base),
+        ("target", "main"),
+    ];
+    let e = r.run("agents.chantier.rebind", &kv).unwrap_err();
+    assert_eq!(e.id(), "rev_stale");
+}
+
 /// R-6: the time `resources` takes on a copy with a build directory. Run by hand:
 /// `cargo test -p anvil --all-features --bin anvil -- --ignored --nocapture timing`.
 #[test]

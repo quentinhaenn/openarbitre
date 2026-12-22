@@ -167,16 +167,18 @@
       "started": "2026-12-22T12:30:00+01:00"
     },
     "T-17b": {
-      "status": "blocked",
-      "note": "waits for the pilot: rebind also names the merge base (review F5)",
+      "status": "in_progress",
+      "note": "action, view and tests written; not compiled (no build before the ST-197 cutover)",
       "pr": 2,
-      "at": "2026-12-22T15:55:00+01:00"
+      "at": "2026-12-22T17:30:00+01:00",
+      "started": "2026-12-22T17:12:00+01:00"
     },
     "T-18": {
-      "status": "blocked",
-      "note": "waits for the pilot: ForgeObject.base, the PR target (review F5); then rev re-checked under the lock (F4); pilot stop",
+      "status": "in_progress",
+      "note": "gate at go and run done; the merge call itself waits for the pilot (merge_not_pinned)",
       "pr": 2,
-      "at": "2026-12-22T15:55:00+01:00"
+      "at": "2026-12-22T17:30:00+01:00",
+      "started": "2026-12-22T16:00:00+01:00"
     },
     "T-19": {
       "status": "todo",
@@ -184,9 +186,11 @@
       "pr": 2
     },
     "T-20": {
-      "status": "todo",
+      "status": "in_progress",
       "note": "PR 2 contract, glossary; pilot stop",
-      "pr": 2
+      "pr": 2,
+      "started": "2026-12-22T17:30:00+01:00",
+      "at": "2026-12-22T17:30:00+01:00"
     },
     "T-21": {
       "status": "todo",
