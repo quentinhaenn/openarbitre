@@ -310,6 +310,7 @@ export type PhaseDocs = {
   source: string
   digest: string
   disagree: string[]
+  progressSource: string
   docs: { name: string; text: string }[]
   phases: { name: string; state: string; moved: boolean }[]
 }
@@ -320,10 +321,15 @@ export function toDocs(d: Obj): PhaseDocs {
     source: str(d, 'source') ?? '',
     digest: str(d, 'digest') ?? '',
     disagree: strings(d, 'disagree'),
+    progressSource: str(d, 'progress_source') ?? '',
     docs: list(d, 'docs').map((o) => ({ name: str(o, 'name') ?? '', text: str(o, 'text') ?? '' })),
     phases: list(d, 'phases').map((o) => ({ name: str(o, 'name') ?? '', state: str(o, 'state') ?? '', moved: o.moved_without_verdict === true })),
   }
 }
+
+/** What to know before a verdict: the progress shown and the documents read come from two different copies. */
+export const twoCopiesLine = (d: PhaseDocs): string =>
+  d.progressSource && `The progress shown above comes from another copy of this story: ${d.progressSource}. The documents below, and any verdict you give here, are about ${d.source}.`
 
 /** The phase waiting for the pilot, if any. */
 export const waitingPhase = (d: PhaseDocs): string => d.phases.find((p) => p.state === 'to_validate')?.name ?? ''

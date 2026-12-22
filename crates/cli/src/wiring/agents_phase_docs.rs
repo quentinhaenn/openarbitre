@@ -9,7 +9,7 @@ use anvil_agents::session::valid_name;
 use sha2::{Digest, Sha256};
 
 use super::progress::{
-    check, edited, made, names, plain_dir, read_state, regular, roots_of, stories_of,
+    check, edited, made, names, plain_dir, read_state, regular, roots_of, shown_root, stories_of,
 };
 use super::session::{hex, lock};
 use super::*;
@@ -110,6 +110,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     true,
                     list(string(None)),
                 ),
+                word(
+                    "progress_source",
+                    "Root of the copy that supplied the progress listed, when its files differ from those read; else empty.",
+                    true,
+                ),
                 prop("docs", "Documents.", true, list(Schema::Object(doc))),
                 prop("phases", "Phases.", true, list(Schema::Object(phase))),
             ],
@@ -197,7 +202,8 @@ fn read_copy(root: &Path, story: &str) -> Option<Copy> {
     })
 }
 
-/// A checkout, or a worktree named after the story (`st-52`); other agents' worktrees never count.
+/// A checkout, or a worktree named after the story (`st-52`, `st-52-w1`, never `st-520`); other
+/// agents' worktrees never count.
 fn own_root(root: &Path, story: &str) -> bool {
     let in_worktrees = root
         .parent()
@@ -205,7 +211,13 @@ fn own_root(root: &Path, story: &str) -> bool {
     !in_worktrees
         || root
             .file_name()
-            .is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with(story))
+            .and_then(|n| {
+                n.to_string_lossy()
+                    .to_lowercase()
+                    .strip_prefix(story)
+                    .map(|r| r.is_empty() || r.starts_with('-'))
+            })
+            .unwrap_or(false)
 }
 
 /// The newest copy (checkout first on a tie) and the roots of the others that differ.
@@ -228,6 +240,16 @@ fn newest(repos: &[String], story: &str) -> Option<(Copy, Vec<String>)> {
         let other: Vec<String> = other.map(|o| o.source).collect();
         (c, other)
     })
+}
+
+/// Root of the copy that supplied the progress listed, when its files differ from those of `c`.
+fn progress_source(repos: &[String], story: &str, c: &Copy) -> String {
+    let home = repos.iter().find(|r| Path::new(&c.source).starts_with(r));
+    let shown = home.and_then(|r| shown_root(Path::new(r), story));
+    shown
+        .filter(|root| read_copy(root, story).is_none_or(|o| o.digest != c.digest))
+        .map(|root| root.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 fn story_key(input: &Value) -> Result<String, ActionError> {
@@ -315,6 +337,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 ("source", text("")),
                 ("digest", text("")),
                 ("disagree", Value::List(vec![])),
+                ("progress_source", text("")),
                 ("docs", Value::List(vec![])),
                 ("phases", Value::List(vec![])),
             ]));
@@ -350,6 +373,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 "disagree",
                 Value::List(other.iter().map(|o| text(o)).collect()),
             ),
+            ("progress_source", text(&progress_source(repos, &story, &c))),
             ("docs", Value::List(docs.collect())),
             ("phases", Value::List(phases.collect())),
         ]))

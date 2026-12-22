@@ -91,7 +91,7 @@ No gate or transition reads it, nor a `validated` read from a file.
 | F-8 | Fixed: `5b_x` phases (11 records), phases written as a word, folders that cannot be entered, folders without a `state.json`. A record none of whose phases can be placed is unreadable (ST-226). |
 | F-9 | Not here: the forecast keeps its date. Named in the sheet. |
 | F-11 | Rows added and signed on 2026-12-22. The forecast has no new output. |
-| F-13 | Partly: the same order of copies, but the documents still read only the checkout and the worktrees named after the story (`own_root`), so the two can differ. Kept: a verdict must not be read on another story's worktree. |
+| F-13 | Partly: the same order of copies, but the documents still read only the checkout and the worktrees named after the story (`own_root`), so the two can differ. Kept (pilot): a verdict must not be read on another story's worktree. The name is now matched whole, and the difference is served (`progress_source`) and said on screen. |
 | F-15 | ST-169 T-3 is done by `65bbc025` (pilot); ST-217 cites its PRs. The deferrals of ST-160, 161 and 162 are the pilot's word of 2026-12-22, recorded here for the first time. |
 | F-16 | `AGENTS.md` updated. ST-52's specs are history; `docs/contract/ST-233.md` replaces them on these points. |
 

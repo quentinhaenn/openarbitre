@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story, cellWords, finished, CELL_MARK, repoGroups, joinStories, openTasks, openTasksLine, notDone } from './progress.ts'
+import { twoCopiesLine, abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story, cellWords, finished, CELL_MARK, repoGroups, joinStories, openTasks, openTasksLine, notDone } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -177,6 +177,13 @@ test('the documents are read as plain text with the phase waiting and the warnin
   assert.equal(waitingPhase(d), 'specs')
   assert.deepEqual(d.disagree, ['/w'])
   assert.equal(waitingPhase(toDocs({})), '')
+})
+
+test('two different copies are said before the verdict, one copy says nothing (ST-233)', () => {
+  const d = (progress_source?: string) => toDocs({ found: true, source: '/r', digest: 'd1', progress_source })
+  assert.equal(twoCopiesLine(d('/r/.claude/worktrees/a')), 'The progress shown above comes from another copy of this story: /r/.claude/worktrees/a. The documents below, and any verdict you give here, are about /r.')
+  assert.equal(twoCopiesLine(d('')), '')
+  assert.equal(twoCopiesLine(d()), '')
 })
 
 test('a verdict carries the digest and the source that were read, a note only trimmed', () => {

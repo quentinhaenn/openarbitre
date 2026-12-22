@@ -426,9 +426,9 @@ struct Candidate {
     readable: bool,
 }
 
-/// Every story of the checkout and its worktrees; which copy wins:
-/// `.ctdd/stories/ST-233/01_story.md`, R-2 to R-5.
-fn repo_rows(repo: &Path) -> Vec<Row> {
+/// The copies of every story of the checkout and its worktrees (or of `only`), the one to show
+/// first: `.ctdd/stories/ST-233/01_story.md`, R-2 to R-5.
+fn copies(repo: &Path, only: Option<&str>) -> BTreeMap<String, Vec<Candidate>> {
     let mut stories: BTreeMap<String, Vec<Candidate>> = BTreeMap::new();
     for (i, root) in roots_of(repo).into_iter().enumerate() {
         let Some(dir) = stories_of(&root) else {
@@ -436,6 +436,9 @@ fn repo_rows(repo: &Path) -> Vec<Row> {
         };
         let made = made(&root);
         for name in names(&dir) {
+            if only.is_some_and(|o| name.to_lowercase() != o) {
+                continue;
+            }
             let dir = dir.join(&name);
             let Some((at, readable)) = candidate(&dir) else {
                 continue;
@@ -454,8 +457,7 @@ fn repo_rows(repo: &Path) -> Vec<Row> {
                 });
         }
     }
-    let repo = repo.to_string_lossy();
-    let rows = stories.into_iter().filter_map(|(key, mut copies)| {
+    for copies in stories.values_mut() {
         // stable: on a tie the checkout, listed first, stays first
         copies.sort_by_key(|c| std::cmp::Reverse((c.edited, c.at)));
         // one that says what the checkout says was only dated again, by a merge
@@ -464,6 +466,22 @@ fn repo_rows(repo: &Path) -> Vec<Row> {
             let mut i = 0..;
             copies.retain(|c| i.next() >= Some(main) || !same(&said, &c.dir));
         }
+    }
+    stories
+}
+
+/// Root of the copy the list shows for `story` (lowercase).
+pub(super) fn shown_root(repo: &Path, story: &str) -> Option<PathBuf> {
+    let copies = copies(repo, Some(story)).remove(story)?;
+    let read = |c: &&Candidate| c.readable && story_row(c, "").is_some();
+    let shown = copies.iter().find(read).or(copies.first())?;
+    shown.dir.ancestors().nth(3).map(Path::to_path_buf)
+}
+
+fn repo_rows(repo: &Path) -> Vec<Row> {
+    let stories = copies(repo, None);
+    let repo = repo.to_string_lossy();
+    let rows = stories.into_iter().filter_map(|(key, copies)| {
         let read = copies.iter().filter(|c| c.readable);
         let value = read.filter_map(|c| story_row(c, &repo)).next();
         let value = value.or_else(|| {
