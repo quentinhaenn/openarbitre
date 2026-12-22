@@ -78,6 +78,15 @@ export const live = { get: (loc: string) => states.get(loc), subscribe: (f: () =
 const PAGE = crypto.randomUUID()
 let flight: { loc: string; ctl: AbortController } | null = null
 
+const readings = new Map<string, { text: string; n: number }>()
+/** The id sources are marked read under: another one as soon as the report shows another text for the same head (ST-235 R-2). */
+function readingId(at: string, r: Report, c?: Comparison): string {
+  const text = JSON.stringify([r.base?.resolved, r.decisions?.map((d) => ({ ...d, review: null })), c && [c.head, c.base?.resolved, c.blocks, c.observations]])
+  const last = readings.get(at)
+  if (last?.text !== text) readings.set(at, { text, n: (last?.n ?? 0) + 1 })
+  return `${at}@${readings.get(at)!.n}`
+}
+
 /** `diff.report` is mutating: it runs on an explicit selection or "Read again" only, and a new one aborts the one in flight. */
 export async function loadReport(locator: string, head: string, title?: string): Promise<void> {
   if (states.get(locator)?.kind === 'loading') return
@@ -103,7 +112,7 @@ export async function loadReport(locator: string, head: string, title?: string):
   const o = outcomeOf(r)
   if (o.kind === 'refused') return set(locator, o)
   const label = title ?? locator
-  set(locator, { kind: 'ok', head, fx: { id: `${selOf(locator)}@${head}`, file: locator, label, report: o.report, comparison: o.comparison, windows: [], live: { locator } } })
+  set(locator, { kind: 'ok', head, fx: { id: readingId(`${selOf(locator)}@${head}`, o.report, o.comparison), file: locator, label, report: o.report, comparison: o.comparison, windows: [], live: { locator } } })
 }
 
 const clones = new Map<string, string>() // owner/repo -> the declared directory that held its commit

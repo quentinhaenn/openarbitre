@@ -5,7 +5,7 @@ const still = () => !('startViewTransition' in document) || matchMedia('(prefers
 
 /** Runs a state change inside a view transition; `after` runs once the new state is on screen. */
 export function morph(update: () => void, after?: () => void): void {
-  if (still()) return (update(), after?.())
+  if (still()) return (flushSync(update), after?.())
   void document.startViewTransition(() => flushSync(update)).updateCallbackDone.then(after, after)
 }
 
