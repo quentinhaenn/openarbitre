@@ -19,8 +19,8 @@ use support::*;
 
 const LAW: &str = "\\domain pricing\n\\rigor Std\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50% \\and profile \\in [Employee, Management]\n\\reject \\with authorization_required\n";
 const LIB: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Employee, Management }\npub const AUTHORIZATION_REQUIRED: &str = \"authorization_required\";\n// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {}\n";
-/// Above "at once", below the 10 s the client waits.
-const AT_ONCE: Duration = Duration::from_secs(1);
+/// Well under the 30 s of the shim and the 10 s the client waits, with room for a loaded machine.
+const AT_ONCE: Duration = Duration::from_secs(5);
 
 /// Two declared repositories, and a `cargo` that adds a line to `calls`, then waits while `hold` exists.
 struct Held {

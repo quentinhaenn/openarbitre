@@ -299,6 +299,7 @@ try {
   await click(A, 'Verify')
   assert.ok(await said(A, 'TMP-01 FAIL'), 'a verification does not wait for another action')
   assert.ok(await said(A, 'Compiled, no finding.'), 'which ends too')
+  assert.deepEqual(S.sent.map((x) => x[0]), ['law.verify', 'law.compile'], 'the verification ended first')
 
   await again({})
   S.verify = refuse('law_verify_running', 'law.verify is already running on /r/beta since 2026-12-22 21:27 UTC.')

@@ -417,7 +417,7 @@ fn api(
     } else {
         input
     };
-    // the checked top level; a `repo` that is not text is refused by the schema, unmarked
+    // a `repo` that is not text takes no mark: the call itself refuses it
     let verified = foundation::text(&input, "repo")
         .filter(|_| verify)
         .map(str::to_owned);

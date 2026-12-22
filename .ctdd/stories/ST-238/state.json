@@ -1,7 +1,7 @@
 {
  "story": "ST-238",
  "cycle": "full (P-1, P-2), light (P-0)",
- "phase": "proposal waiting for the pilot",
+ "phase": "P-0 in review; P-1 paused; D-4 to measure",
  "tasks": {},
  "phases": {
   "1_story": {
