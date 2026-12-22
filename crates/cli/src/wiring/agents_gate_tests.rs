@@ -799,3 +799,77 @@ fn a_file_deleted_outside_the_plan_is_file_not_planned_at_the_code_submit() {
     let want = format!("file_not_planned {other}:0");
     assert!(why.message().contains(&want), "{}", why.message());
 }
+
+/// Validates the waiting phase with the digest `show` gives.
+fn approve(f: &Fx) {
+    let digest = shown_digest(f);
+    let mut kv = vec![
+        ("chantier", "st-9"),
+        ("option", "validate"),
+        ("digest", digest.as_str()),
+    ];
+    if f.get("st-9").phases[0].state == P::ToValidate {
+        kv.push(("cycle", "full"));
+    }
+    f.run(DECIDE, &kv, &[]).unwrap();
+}
+
+// CTDD: RG-197-26: no history written by hand, only submits and decisions
+#[test]
+fn the_lock_binds_the_code_phase_reached_by_real_hand_overs() {
+    let f = fx_builtin("gate-real");
+    f.sheet_repo(STD_X);
+    f.sheet_doc(LAW_SHEET);
+    f.write_copy("laws/pricing.law", LAW);
+    f.write_copy("laws/pricing.spec", SPEC);
+    f.commit_copy("laws");
+    f.submit_as("s-1").unwrap();
+    approve(&f);
+    f.copy_session("s-5", "devil-advocate", "da", COMMIT);
+    f.doc("da", "no findings\n");
+    f.submit_as("s-5").unwrap();
+    approve(&f);
+    f.copy_session("s-6", "skeleton", "skeleton", COMMIT);
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    let skeleton = f.commit_copy("skeleton");
+    f.submit_as("s-6").unwrap();
+    approve(&f);
+    f.copy_session("s-7", "codeur", "code", &skeleton);
+    f.task("T-1", "done");
+    f.write_copy("laws/pricing.law", &format!("{LAW}\n"));
+    f.commit_copy("a sealed law changed");
+    let why = f.submit_as("s-7").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let want = "sealed_changed laws/pricing.law:0";
+    assert!(why.message().contains(want), "{}", why.message());
+}
+
+// CTDD: RG-197-20: a document of an earlier attempt is not handed over again
+#[test]
+fn a_review_or_da_done_again_needs_a_new_revision() {
+    for (phase, role) in [("da", "devil-advocate"), ("review", "reviewer")] {
+        let f = doc_phase(&format!("doc-again-{phase}"), phase, role);
+        f.doc(phase, "no findings\n");
+        f.submit_as("s-9").unwrap();
+        f.run(DECIDE, &[("chantier", "st-9"), ("option", "resume")], &[])
+            .unwrap();
+        let why = f.submit_as("s-9").unwrap_err();
+        let want = format!("document_missing {phase}:0");
+        assert!(why.message().contains(&want), "{}", why.message());
+        f.doc(phase, "no findings\n");
+        f.submit_as("s-9").unwrap();
+    }
+}
+
+// CTDD: RG-197-20
+#[test]
+fn a_da_or_review_whose_head_cannot_be_read_is_refused() {
+    for (phase, role) in [("da", "devil-advocate"), ("review", "reviewer")] {
+        let f = doc_phase(&format!("doc-nohead-{phase}"), phase, role);
+        f.doc(phase, "no findings\n");
+        f.put_field("session", "s-9", "copy", "/nowhere");
+        let before = handover_writes(&f);
+        assert_eq!(refused(f.submit_as("s-9")), "precheck_failed", "{phase}");
+        assert_eq!(handover_writes(&f), before, "{phase}");
+    }
+}

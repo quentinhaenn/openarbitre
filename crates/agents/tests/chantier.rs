@@ -822,3 +822,22 @@ fn resume_on_in_progress_follows_held() {
         e.reason
     );
 }
+
+// CTDD: RG-197-26: the approved commit is the submitted one, for every phase
+#[test]
+fn validate_keeps_the_submitted_commit_on_its_entry() {
+    let mut c = Chantier::create(&builtin_full(), "system", 1);
+    for (role, base) in [
+        ("planner", "c1"),
+        ("devil-advocate", "c2"),
+        ("skeleton", "c3"),
+    ] {
+        c = c.submit_with(role, "s", base, &[], 2).unwrap().next;
+        c = c.decide("validate", 3).unwrap().next;
+        let last = c.history.last().unwrap();
+        assert_eq!(
+            (last.kind.as_str(), last.base.as_str()),
+            ("validated", base)
+        );
+    }
+}

@@ -119,7 +119,7 @@ mod tests {
     /// `sheet` submitted by `s-1` at `c1`, validated by the pilot on `c1`; `da` is in progress.
     fn after_sheet() -> Chantier {
         let c = Chantier::create(&builtin_full(), "system", 1);
-        let c = c.submit_with("planner", "s-1", "c0", &[], 2).unwrap().next;
+        let c = c.submit_with("planner", "s-1", "c1", &[], 2).unwrap().next;
         let confirm = crate::chantier::Confirm {
             light: false,
             lightened: false,
@@ -141,7 +141,7 @@ mod tests {
              Files to read:\n\
              - AGENTS.md, section \"Agents and tokens\"\n\
              Documents (Anvil store):\n\
-             - read: agents.story.doc.show {kind: sheet}\n\
+             - read: agents.story.doc.show {story: st-76, kind: sheet}\n\
              - submit: agents.story.doc.submit {kind: da}\n"
         );
     }
@@ -177,9 +177,9 @@ mod tests {
         let l = next_launch(&back, "st-76", Some("ST-76")).unwrap();
         assert_eq!((l.role.as_str(), l.base.as_str()), ("codeur", "c5"));
         assert!(
-            l.message.ends_with(
-                "Pilot's note: fix the edge\n- review: agents.story.doc.show {kind: review}\n"
-            ),
+            l.message
+                .contains("- read: agents.story.doc.show {story: st-76, kind: review}\n")
+                && l.message.ends_with("Pilot's note: fix the edge\n"),
             "{}",
             l.message
         );
@@ -196,8 +196,8 @@ mod tests {
         c = c.decide_with("back-code", "fix", 7).unwrap().next;
         let fix = next_launch(&c, "st-9", Some("ST-9")).unwrap();
         assert_eq!(fix.base, "c3");
-        let review = "- review: agents.story.doc.show {kind: review}\n";
-        assert!(fix.message.ends_with(review), "{}", fix.message);
+        let review = "- read: agents.story.doc.show {story: st-9, kind: review}\n";
+        assert!(fix.message.contains(review), "{}", fix.message);
         c = c.submit_with("codeur", "s-4", "c4", &[], 8).unwrap().next;
         c = c.decide("validate", 9).unwrap().next;
         let again = next_launch(&c, "st-9", Some("ST-9")).unwrap();

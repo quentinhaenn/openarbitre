@@ -13,12 +13,12 @@ use crate::store::block_on;
 
 /// sha256 over `sheet\0sha256("v2")\0da\0sha256("devil")\0` (RG-197-9), no phase waiting.
 const V2_DEVIL: &str = "58d72540080a0b23098946ae8d3eeac22190b6b6e40e049a68c574e64004f23c";
-/// sha256 over `<V2_DEVIL>\0specs\01`: `specs` handed over once.
-const WAITING_V2_DEVIL: &str = "72996dbb83e556902c1263bcb5a69f298fb49c8117575cd5b5fad71b75a696ea";
-/// sha256 over `\0specs\01`: no document, `specs` handed over once.
-const WAITING_NO_DOC: &str = "26aecfeca08127fb2dbc8d2170509b3df38f2d470395c37229950b76d84fee92";
-/// sha256 over `\0review\01`.
-const REVIEW_NO_DOC: &str = "775c8b71f82880743d37826ab86e7e4e88a3fe6320b08b4709d75e2aeddcb18a";
+/// sha256 over `<V2_DEVIL>\0specs\02`: `specs` is the second hand-over.
+const WAITING_V2_DEVIL: &str = "92e20809fcf929c5986bf479f6c189152bedb44b8af5ed794c81855ca2b2ec6e";
+/// sha256 over `\0specs\02`: no document, `specs` is the second hand-over.
+const WAITING_NO_DOC: &str = "df59427310802aba7ee0d8ca5b47bfdb5041bb8d23493f3435707953cf15d307";
+/// sha256 over `\0review\06`.
+const REVIEW_NO_DOC: &str = "17c578e6f969454d31b33f14c707fce1a36072bc487d8b190b4842a7266ffb88";
 /// 2023-11-14T22:13:20Z.
 const AT: u64 = 1_700_000_000_000;
 
@@ -341,12 +341,27 @@ fn an_old_verdict_is_stale_when_the_phase_waits_again_on_the_same_documents() {
     doc(&f, "sheet", 1, "v2");
     doc(&f, "da", 1, "devil");
     give(&f, WAITING_V2_DEVIL, "specs", "approve").unwrap();
-    let mut again = record_at(1, true);
-    again.phases[1].round = 2;
+    let resumed = record_at(1, true).decide("resume", 2).unwrap().next;
+    let again = resumed.submit("specificateur", "s", 3).unwrap().next;
     save(&f, "p", "st-88", &again);
     assert_eq!(pending(&f), one("specs", "stale"));
     let old = give(&f, WAITING_V2_DEVIL, "specs", "approve");
     assert_eq!(refused(old), "gesture_changed");
+}
+
+// CTDD: RG-197-9: `amend` starts the rounds of a phase again
+#[test]
+fn an_old_verdict_is_stale_after_an_amend_that_keeps_the_phase() {
+    let f = fx("pd-amend");
+    waiting(&f);
+    doc(&f, "sheet", 1, "v2");
+    doc(&f, "da", 1, "devil");
+    give(&f, WAITING_V2_DEVIL, "specs", "approve").unwrap();
+    let amended = record_at(1, true).amend(&legacy_specs()[1..], 2).unwrap();
+    let again = amended.next.submit("specificateur", "s", 3).unwrap().next;
+    assert_eq!(again.phases[1].round, 1);
+    save(&f, "p", "st-88", &again);
+    assert_eq!(pending(&f), one("specs", "stale"));
 }
 
 // CTDD: RG-197-9

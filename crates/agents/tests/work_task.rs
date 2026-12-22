@@ -501,13 +501,10 @@ mod props {
 /// The message owed by a full cycle at `phase` in progress, for work item `name`.
 fn launch_message(cycle: &[Spec], phase: &str, name: &str, story: Option<&str>) -> String {
     let mut c = Chantier::create(cycle, "system", 1);
-    let cur = c.phases.iter().position(|p| p.name == phase).unwrap();
-    for (i, p) in c.phases.iter_mut().enumerate().take(cur + 1) {
-        p.state = if i < cur {
-            State::Validated
-        } else {
-            State::InProgress
-        };
+    while c.phases[c.current().unwrap()].name != phase {
+        let role = c.phases[c.current().unwrap()].roles[0].clone();
+        c = c.submit_with(&role, "s", "c", &[], 2).unwrap().next;
+        c = c.decide("validate", 3).unwrap().next;
     }
     owed_launch(&c, name, story).expect("a launch").message
 }
@@ -537,7 +534,7 @@ fn the_sheet_message_submits_the_sheet_then_tells_the_planner_to_record_the_task
 #[test]
 fn the_da_message_reads_the_sheet_and_submits_da() {
     let rest = "Documents (Anvil store):\n\
-        - read: agents.story.doc.show {kind: sheet}\n\
+        - read: agents.story.doc.show {story: st-9, kind: sheet}\n\
         - submit: agents.story.doc.submit {kind: da}\n";
     assert_eq!(full("da"), want("da", "devil-advocate", rest));
 }
@@ -546,8 +543,8 @@ fn the_da_message_reads_the_sheet_and_submits_da() {
 #[test]
 fn the_skeleton_message_reads_sheet_and_da_and_moves_the_tasks() {
     let rest = "Documents (Anvil store):\n\
-        - read: agents.story.doc.show {kind: sheet}\n\
-        - read: agents.story.doc.show {kind: da}\n\
+        - read: agents.story.doc.show {story: st-9, kind: sheet}\n\
+        - read: agents.story.doc.show {story: st-9, kind: da}\n\
         Move your tasks with agents.story.task.set.\n";
     assert_eq!(full("skeleton"), want("skeleton", "skeleton", rest));
 }
@@ -557,8 +554,8 @@ fn the_skeleton_message_reads_sheet_and_da_and_moves_the_tasks() {
 fn the_code_message_names_the_skeleton_files_reads_sheet_and_da_and_submits_nothing() {
     let rest = "- the skeleton files committed by the skeleton phase\n\
         Documents (Anvil store):\n\
-        - read: agents.story.doc.show {kind: sheet}\n\
-        - read: agents.story.doc.show {kind: da}\n\
+        - read: agents.story.doc.show {story: st-9, kind: sheet}\n\
+        - read: agents.story.doc.show {story: st-9, kind: da}\n\
         Move your tasks with agents.story.task.set.\n";
     assert_eq!(full("code"), want("code", "codeur", rest));
 }
@@ -567,8 +564,8 @@ fn the_code_message_names_the_skeleton_files_reads_sheet_and_da_and_submits_noth
 #[test]
 fn the_review_message_reads_sheet_and_da_and_submits_review() {
     let rest = "Documents (Anvil store):\n\
-        - read: agents.story.doc.show {kind: sheet}\n\
-        - read: agents.story.doc.show {kind: da}\n\
+        - read: agents.story.doc.show {story: st-9, kind: sheet}\n\
+        - read: agents.story.doc.show {story: st-9, kind: da}\n\
         - submit: agents.story.doc.submit {kind: review}\n";
     assert_eq!(full("review"), want("review", "reviewer", rest));
 }
@@ -578,18 +575,18 @@ fn the_review_message_reads_sheet_and_da_and_submits_review() {
 fn a_light_cycle_has_no_da_to_read() {
     let light = |phase| launch_message(&builtin_light(), phase, "st-9", Some("ST-9"));
     let rest = "Documents (Anvil store):\n\
-        - read: agents.story.doc.show {kind: sheet}\n\
+        - read: agents.story.doc.show {story: st-9, kind: sheet}\n\
         Move your tasks with agents.story.task.set.\n";
     assert_eq!(light("code"), want("code", "codeur", rest));
     let rest = "Documents (Anvil store):\n\
-        - read: agents.story.doc.show {kind: sheet}\n\
+        - read: agents.story.doc.show {story: st-9, kind: sheet}\n\
         - submit: agents.story.doc.submit {kind: review}\n";
     assert_eq!(light("review"), want("review", "reviewer", rest));
 }
 
 // CTDD: RG-197-25
 #[test]
-fn a_fix_round_names_the_review_document_after_the_pilots_note() {
+fn a_fix_round_reads_the_review_and_carries_the_pilots_note() {
     let mut c = Chantier::create(&builtin_full(), "system", 1);
     for (role, by) in [
         ("planner", "s-1"),
@@ -609,11 +606,11 @@ fn a_fix_round_names_the_review_document_after_the_pilots_note() {
             "Work item st-9, phase code, round 2, role codeur.\n{HEAD}\
              - the skeleton files committed by the skeleton phase\n\
              Documents (Anvil store):\n\
-             - read: agents.story.doc.show {{kind: sheet}}\n\
-             - read: agents.story.doc.show {{kind: da}}\n\
+             - read: agents.story.doc.show {{story: st-9, kind: sheet}}\n\
+             - read: agents.story.doc.show {{story: st-9, kind: da}}\n\
+             - read: agents.story.doc.show {{story: st-9, kind: review}}\n\
              Move your tasks with agents.story.task.set.\n\
-             Pilot's note: fix the edge\n\
-             - review: agents.story.doc.show {{kind: review}}\n"
+             Pilot's note: fix the edge\n"
         )
     );
 }
@@ -631,5 +628,38 @@ fn another_role_or_a_work_item_with_no_story_is_told_neither() {
         got,
         "Work item x, phase code, round 1, role codeur.\n\
          Files to read:\n- AGENTS.md, section \"Agents and tokens\"\n"
+    );
+}
+
+// CTDD: RG-197-25: a phase done again reads what was handed over, never a document that is not there
+#[test]
+fn a_phase_done_again_reads_the_documents_handed_over_so_far() {
+    let mut c = Chantier::create(&builtin_full(), "system", 1);
+    c = c.submit_with("planner", "s-1", "c", &[], 2).unwrap().next;
+    let said = |c: &Chantier| owed_launch(c, "st-9", Some("ST-9")).unwrap().message;
+    let resumed = c.decide_with("resume", "split T-2", 3).unwrap().next;
+    let rest = "Documents (Anvil store):\n\
+        - read: agents.story.doc.show {story: st-9, kind: sheet}\n\
+        - submit: agents.story.doc.submit {kind: sheet}\n\
+        Record the tasks with agents.story.plan.set.\n\
+        Pilot's note: split T-2\n";
+    assert_eq!(
+        said(&resumed),
+        want("sheet", "planner", rest).replace("round 1", "round 2")
+    );
+    c = c.decide("validate", 3).unwrap().next;
+    c = c
+        .submit_with("devil-advocate", "s-2", "c", &[], 4)
+        .unwrap()
+        .next;
+    let back = c.decide_with("back-sheet", "", 5).unwrap().next;
+    let rest = "Documents (Anvil store):\n\
+        - read: agents.story.doc.show {story: st-9, kind: sheet}\n\
+        - read: agents.story.doc.show {story: st-9, kind: da}\n\
+        - submit: agents.story.doc.submit {kind: sheet}\n\
+        Record the tasks with agents.story.plan.set.\n";
+    assert_eq!(
+        said(&back),
+        want("sheet", "planner", rest).replace("round 1", "round 2")
     );
 }

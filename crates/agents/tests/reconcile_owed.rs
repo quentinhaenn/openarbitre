@@ -151,9 +151,8 @@ fn next_launch_unchanged_after_a_pilot_decision() {
         ("codeur", "c3", 7)
     );
     assert!(
-        l.message.ends_with(
-            "Pilot's note: fix the edge\n- review: agents.story.doc.show {kind: review}\n"
-        )
+        l.message
+            .contains("- read: agents.story.doc.show {story: st-9, kind: review}\n")
     );
     assert_eq!(Some(l), next_launch(&back, "st-9", Some("ST-9")));
 }

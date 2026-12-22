@@ -1030,7 +1030,8 @@ impl Fx {
     /// from a clean copy at commit `c0ffee`; the pilot has yet to answer.
     fn sheeted(&self, zones: &str) {
         self.sheet_repo(zones);
-        let step = self.get("st-9").submit("planner", "s-1", 5).unwrap();
+        let step = self.get("st-9");
+        let step = step.submit_with("planner", "s-1", COMMIT, &[], 5).unwrap();
         self.put("st-9", &step.next);
     }
 
@@ -1215,18 +1216,27 @@ fn a_stale_digest_is_gesture_changed_a_missing_one_input_invalid_and_nothing_is_
 }
 
 #[test]
-fn a_commit_of_another_file_after_show_changes_the_digest() {
-    let f = fx_builtin("sheet-other-file");
-    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
-    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
-    let read = txt(&shown, "sheet_digest");
-    std::fs::write(f.dir.join("copy/other.txt"), "x").unwrap();
-    f.commit_copy("other");
-    assert_eq!(
-        refused(f.validate_sheet(&[("sheet_digest", &read)])),
-        "gesture_changed"
-    );
-    assert_eq!(f.get("st-9").phases[0].state, P::ToValidate);
+fn an_approval_covers_the_submitted_commit_never_a_later_one() {
+    for with in ["sheet_digest", "digest"] {
+        let f = fx_builtin(&format!("sheet-later-{with}"));
+        f.sheet_repo("Std = [\"crates/a/src/x.rs\"]\n");
+        f.submit_as("s-1").unwrap();
+        // the planner's session is still live and commits again
+        std::fs::write(f.dir.join("copy/other.txt"), "x").unwrap();
+        let later = f.commit_copy("other");
+        assert_ne!(later, COMMIT);
+        let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+        assert_eq!(txt(&shown, "sheet_commit"), COMMIT);
+        assert_eq!(txt(&shown, "sheet_digest"), DIGEST);
+        f.validate_sheet(&[(with, &txt(&shown, with)), ("cycle", "full")])
+            .unwrap();
+        let rec = f.get("st-9");
+        let last = rec.history.last().unwrap();
+        assert_eq!(
+            (last.kind.as_str(), last.base.as_str()),
+            ("validated", COMMIT)
+        );
+    }
 }
 
 // CTDD: RG-197-10
@@ -1609,7 +1619,7 @@ impl Fx {
             ("n", &n.to_string()),
             ("author", "s-1"),
             ("role", "planner"),
-            ("at", "1"),
+            ("at", &anvil_core::Clock::now(&self.clock).to_string()),
             ("digest", &digest),
             ("text", text),
         ] {
@@ -1657,7 +1667,7 @@ fn validating_the_sheet_launches_da_once_on_its_model_at_the_stored_base() {
     );
     assert!(prompt.starts_with(&lead), "{prompt}");
     assert!(
-        prompt.contains("- read: agents.story.doc.show {kind: sheet}\n"),
+        prompt.contains("- read: agents.story.doc.show {story: st-9, kind: sheet}\n"),
         "{prompt}"
     );
     assert_eq!(
@@ -1808,8 +1818,12 @@ fn back_code_with_a_note_launches_codeur_round_2_on_the_branch_tip() {
         "Work item st-9, phase code, round 2, role codeur.\n",
     );
     assert!(prompt.starts_with(&lead), "{prompt}");
-    let note = "Pilot's note: cover the edge\n- review: agents.story.doc.show {kind: review}\n";
-    assert!(prompt.contains(note), "{prompt}");
+    let review = "- read: agents.story.doc.show {story: st-9, kind: review}\n";
+    assert!(prompt.contains(review), "{prompt}");
+    assert!(
+        prompt.contains("Pilot's note: cover the edge\n"),
+        "{prompt}"
+    );
     let start = f.agents.repo.worktree_start(&f.root(), &last.copy);
     assert_eq!(start, Some("c5".to_string()));
     let made = f.rec_of(&txt(&out, "launched"));
@@ -1996,6 +2010,28 @@ fn a_legacy_work_item_is_never_light_at_code_submit() {
     f.commit_copy("code");
     let out = f.submit_as("s-2").unwrap();
     assert_eq!(txt(&out, "state"), "to_validate");
+}
+
+#[test]
+fn attributes_and_a_type_change_hide_no_line_from_the_diff_reader() {
+    let f = fx_builtin("diff-attributes");
+    f.sheet_repo(STD_X);
+    f.write_copy("a.rs", "a\n");
+    let before = f.commit_copy("old");
+    f.write_copy("z.rs", "#[ignore]\n");
+    let copy = f.dir.join("copy");
+    std::fs::remove_file(copy.join("a.rs")).unwrap();
+    std::os::unix::fs::symlink("z.rs", copy.join("a.rs")).unwrap();
+    let after = f.commit_copy("new");
+    // never committed: the submit reads the copy as the session left it
+    f.write_copy(".gitattributes", "*.rs -diff\n");
+    let got = added_lines(&copy, &before, &after).unwrap();
+    let seen: Vec<_> = got
+        .iter()
+        .map(|c| (c.path.as_str(), c.added.clone()))
+        .collect();
+    let line = |t: &str| vec![(1, t.to_string())];
+    assert_eq!(seen, [("a.rs", line("z.rs")), ("z.rs", line("#[ignore]"))]);
 }
 
 #[test]

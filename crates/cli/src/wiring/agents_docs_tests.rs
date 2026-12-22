@@ -802,3 +802,13 @@ fn an_unreadable_store_is_an_error_not_an_absent_ref() {
     let latest = block_on(latest_doc_ref(&view, "p", ITEM, DocKind::Sheet)).expect("ready");
     assert!(latest.is_err(), "{latest:?}");
 }
+
+// CTDD: RG-197-4: the story id and the work item name are the same story
+#[test]
+fn the_story_id_in_capitals_reads_the_same_documents() {
+    let f = shelf("show-capitals");
+    let want = docs(show(&f, None, &[("story", ITEM)]));
+    assert!(!want.is_empty());
+    let capitals = ITEM.to_uppercase();
+    assert_eq!(docs(show(&f, None, &[("story", capitals.as_str())])), want);
+}
