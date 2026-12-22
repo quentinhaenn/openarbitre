@@ -123,7 +123,8 @@ fn verify_in(home: &Path, copy: &Path) -> serde_json::Value {
             "--json",
         ],
     );
-    let o = c.output().unwrap();
+    // the local command line, also when the tests run inside an agent session
+    let o = c.env_remove("ANVIL_SESSION").output().unwrap();
     let run = Run {
         code: o.status.code().unwrap_or(-1),
         stdout: String::from_utf8_lossy(&o.stdout).into(),
