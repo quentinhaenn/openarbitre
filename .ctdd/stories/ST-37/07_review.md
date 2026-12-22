@@ -39,3 +39,15 @@ Mutation testing is suspended (sprint v4.1); catch-up session on `crates/agents/
 ## Wrong cases tried (one broken variant per behaviour, test went red)
 
 `settle` consume branch; take order (playable before the taker rule); exit mapping (`Exited` guard); recovery newer-outcome test; recheck after `executing`; copy conformity check; fingerprint-to-command binding; caller check; `ARBITRE_*` scrubbing; pending read closing; unreadable settings as critical (inverted); no `stop_group` on interrupt; interrupt not recorded; stop only while held; lock not taken; stdout not inherited by the command. Survivor: file mode at creation (equivalent).
+
+## 2026-12-22: who may ask for a run, by work item key
+
+Range: branch `fix/gesture-item-identity`. Independent Opus review by reading, five passes; `ponytail:ponytail-review` on the final source diff.
+
+**Verdict: merge once the local checks pass; pilot approval required (authorization).**
+
+Found and fixed: a mistyped `project` fell back to the name; a gesture from outside Anvil was matched by name; a gesture with no chantier got an empty work item key; two projects shared one gesture for the same deposit; the executor compared only the command and directory with the go (now scope, target, repository, copy and commit too); a redeposit resealed the repository and copy without storing them, then kept the previous session; a legacy work item record was not recognised.
+
+Accepted, written in `docs/contract/ST-37.md`: the work item and project are recomputed at each run, not sealed by the go; a caller Anvil did not start declares who it is; a gesture deposited before the change gets a new id when deposited again.
+
+Ponytail: nothing to cut (`Party` and `Order` replace `Caller` and an argument list; `Who` is gone).
