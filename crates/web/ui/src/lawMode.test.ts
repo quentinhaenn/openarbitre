@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { KEYWORDS, lexLine, linesOf, rulesOf, segments, shown } from './lawMode.ts'
+import { KEYWORDS, RULES, lexLine, linesOf, rulesOf, segments, shown } from './lawMode.ts'
 
 const repo = (p: string) => readFileSync(new URL(`../../../../${p}`, import.meta.url), 'utf8')
 /** `class:text` of every token. */
@@ -29,6 +29,8 @@ test('LW-02 what the compiler does not know is never coloured as a keyword', () 
   assert.deepEqual(read(' % b'), ['invalid:%', 'term:b'], 'a comment starts at the first character')
   for (const c of ['@', '#', ';', '!', '😀']) assert.deepEqual(read(c), [`invalid:${c}`])
   assert.deepEqual(read('5xyz'), ['invalid:5xyz'])
+  assert.deepEqual(read('5ms 5s 5min 5h 5d'), ['literal:5ms', 'literal:5s', 'literal:5min', 'literal:5h', 'literal:5d'])
+  assert.deepEqual(read('first length empty other'), ['builtin:first', 'builtin:length', 'builtin:empty', 'term:other'])
   assert.deepEqual(read('a "bc d'), ['term:a', 'invalid:"bc d'], 'an unclosed title runs to the end')
 })
 
@@ -56,6 +58,14 @@ test('LW-03 the keywords are the compiler\'s, both ways', () => {
   assert.throws(() => keywordsOf('fn main() {}'), /could not be read/)
 })
 
+test('LW-100 what starts a rule is what the compiler says, the seven of them', () => {
+  const m = /fn is_primitive[\s\S]*?matches!\(\s*k,\s*([\w\s|]+?)\s*\)/.exec(repo('crates/ctdd/src/parse.rs'))
+  assert.deepEqual([...RULES].sort(), m![1].split('|').map((x) => x.trim().toLowerCase()).sort())
+  assert.equal(RULES.length, 7)
+  for (const w of RULES) assert.deepEqual(rulesOf([`\\${w} XX-01 "t"`]).map((r) => r.id), ['XX-01'], w)
+  assert.deepEqual(rulesOf(linesOf(repo('crates/ctdd/tests/laws/pricing.law'))).filter((r) => r.id === 'DEG-01').map((r) => r.title), ['Stock service down'])
+})
+
 test('LW-04 hostile lines are read in bounded time, each character once', () => {
   const lines = ['a'.repeat(100_000), '"'.repeat(100_000), '\\'.repeat(100_000), '1.'.repeat(50_000), '😀'.repeat(50_000), 'a\u0000b', 'a \u202e b \u2066', 'x \ud800 y', '\\refusal REF-01 "a 😀 b"\r']
   for (const l of lines) {
@@ -75,6 +85,7 @@ test('LW-04 hostile lines are read in bounded time, each character once', () => 
 
 test('LW-04 control and direction characters are written out', () => {
   assert.equal(shown('a\u202eb\u2066c\u0000\u200f'), 'a⟨U+202E⟩b⟨U+2066⟩c⟨U+0000⟩⟨U+200F⟩')
+  for (const c of ['\u061c', '\u200b', '\u200e', '\u202a', '\u2069', '\ufeff', '\u0085', '\u007f']) assert.match(shown(c), /^⟨U\+[0-9A-F]{4}⟩$/)
   assert.equal(shown('\ta é 😀 <b>'), '\ta é 😀 <b>')
 })
 
@@ -97,6 +108,8 @@ test('LW-100 the rules of a law, without the comment that introduces the next on
   assert.equal(rs[3].title, 'No launch for a role without a card')
   assert.deepEqual(rulesOf(linesOf(repo('laws/cycle.law'))).map((r) => r.id), ['TR-04', 'TR-05'])
   assert.deepEqual(rulesOf(['% \\refusal REF-01 "a comment"', '\\domain x', '\\when REF-02']), [])
+  assert.deepEqual(rulesOf(['\\refusal Expired "a value is not an id"']), [])
+  assert.deepEqual(rulesOf(['\ufeff@\\refusal REF-01 "after characters the compiler skips"']).map((r) => r.id), ['REF-01'])
   assert.deepEqual(rulesOf([]), [])
 })
 

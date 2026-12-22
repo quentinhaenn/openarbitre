@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { linesOf, rulesOf } from './lawMode.ts'
-import { bindResults, compileInput, findingsLine, findingsOf, lockLine, parseVerdictLine, pickOf, placeOf, resolutionTable, resultOf, statusInput, toDomains, verdictBadge, verifyInput, verifyReduce, type Diag, type Verdict } from './laws.ts'
+import { bindResults, compileInput, dayOf, findingsLine, findingsOf, lockLine, pickOf, placeOf, resolutionTable, resultOf, statusInput, toDomains, verdictBadge, verifyInput, verifyReduce, type Diag, type Verdict } from './laws.ts'
 
 const raw = {
   domains: [{
@@ -32,9 +32,9 @@ const diag = (line: number, col: number, code = 'c'): Diag => ({ line, col, code
 const verdict = (o: Partial<Verdict> = {}): Verdict => ({ id: 'REF-01', verdict: 'PASS', detail: '3 tests', at: 1700000000, head: 'abcdef0123', ...o })
 
 test('LW-101 a finding stays on its line, columns count characters', () => {
-  assert.deepEqual(placeOf(diag(2, 6), ['a', 'b 😀 cde']), { line: 2, col: 6 })
-  assert.deepEqual(placeOf(diag(1, 1), ['']), { line: 1, col: 1 })
-  assert.deepEqual(placeOf(diag(1, 4), ['abc']), { line: 1, col: 4 }, 'just after the last character')
+  assert.deepEqual(placeOf(diag(2, 6), ['a', 'b 😀 cde']), { line: 2 })
+  assert.deepEqual(placeOf(diag(1, 1), ['']), { line: 1 })
+  assert.deepEqual(placeOf(diag(1, 4), ['abc']), { line: 1 }, 'just after the last character')
   assert.ok('outside' in placeOf(diag(1, 5), ['a😀c']), 'five UTF-16 units are not five characters')
 })
 
@@ -56,12 +56,18 @@ test('LW-101, LW-114 findings by line; an old spec is not one of them', () => {
 })
 
 test('no finding is neither a test result nor a proof', () => {
-  assert.equal(findingsLine(0), 'No finding when this law was read. This is not a test result and not a proof.')
-  assert.equal(findingsLine(1), '1 finding when this law was read.')
-  assert.equal(findingsLine(2), '2 findings when this law was read.')
+  assert.equal(findingsLine([]), 'No finding when this law was read. This is not a test result and not a proof.')
+  assert.equal(findingsLine([diag(1, 1)]), '1 finding when this law was read.')
+  assert.equal(findingsLine([diag(1, 1), diag(1, 1)]), '2 findings when this law was read.')
+  assert.equal(findingsLine([{ ...diag(1, 1), kind: 'syntax' }]), '1 finding when this law was read. The later checks did not run.')
 })
 
-test('the names the compiler could not resolve', () => assert.deepEqual(resolutionTable(auth).map((d) => d.code), ['unknown_name']))
+test('LW-114 only a name is a name: what else is served as "resolve" stays with the findings', () => {
+  const codes = ['missing', 'spec_drift', 'no_check', 'ambiguous', 'duplicate_id', 'unknown_rule', 'rule_not_planned']
+  const d = { ...auth, diagnostics: codes.map((c) => diag(1, 1, c)) }
+  assert.deepEqual(resolutionTable(d).map((x) => x.code), ['missing', 'ambiguous'])
+  assert.equal(findingsOf(d, ['x']).all.length, 6)
+})
 
 test('LW-109 a result is a success only when the engine says it is current', () => {
   const unknown = resultOf(verdict())
@@ -94,8 +100,33 @@ test('LW-41 results attach by id, never by position', () => {
   const rules = rulesOf(['\\refusal REF-01 "a"', '\\refusal REF-02 "b"', '\\refusal REF-03 "c"', '\\refusal REF-03 "d"'])
   const b = bindResults(rules, [verdict({ id: 'REF-04' }), verdict({ id: 'REF-02' }), verdict({ id: 'REF-03' })])
   assert.deepEqual(['REF-01', 'REF-02', 'REF-03', 'REF-04'].map((id) => b.of(id)?.id ?? null), [null, 'REF-02', null, null])
-  assert.deepEqual(b.orphans.map((v) => v.id), ['REF-04'])
+  assert.deepEqual(b.loose.map((v) => v.id), ['REF-04', 'REF-03'], 'a result attached to no rule is still shown')
+  assert.deepEqual(['REF-01', 'REF-02', 'REF-03'].map(b.why), ['', '', 'id used twice'])
 })
+
+test('LW-41 two results for one id: neither is chosen', () => {
+  const b = bindResults(rulesOf(['\\refusal REF-01 "a"']), [verdict(), verdict({ verdict: 'FAIL' })])
+  assert.equal(b.of('REF-01'), null)
+  assert.equal(b.why('REF-01'), 'several results')
+  assert.deepEqual(b.loose.map((v) => v.verdict), ['PASS', 'FAIL'])
+})
+
+test('LW-04 the short words of an answer are safe to show', () => {
+  const x = 'a\u202eb'
+  const y = 'a⟨U+202E⟩b'
+  const [d] = toDomains({ domains: [{ domain: x, locked_by: [x], skeleton_lock: 'locked', diagnostics: [{ code: x, message: x }], verdicts: [{ id: x, verdict: x, detail: x, head: x }] }] })
+  assert.deepEqual([d.lockedBy, d.diagnostics[0].code, d.diagnostics[0].message, d.verdicts[0].id, d.verdicts[0].verdict, d.verdicts[0].detail, d.verdicts[0].head], [[y], y, y, y, y, y, y])
+  assert.equal(d.domain, x, 'the address needs the name as it is')
+})
+
+test('many findings on one line are read in bounded time', () => {
+  const d = { ...auth, diagnostics: Array.from({ length: 20_000 }, () => diag(1, 1)) }
+  const t0 = performance.now()
+  assert.equal(findingsOf(d, ['x']).on.get(1)?.length, 20_000)
+  assert.ok(performance.now() - t0 < 200)
+})
+
+test('a day is never invented', () => assert.deepEqual([1700000000, 0, 1e18].map(dayOf), ['2023-11-14', 'date not recorded', 'date not recorded']))
 
 test('LW-109 the badge of the rules card follows the same rule', () => {
   assert.deepEqual(verdictBadge(verdict()), { label: 'PASS · may be old', tone: 'warn' })
@@ -117,6 +148,9 @@ test('LW-111 the address names a rule, a file, or says why not', () => {
   const law = '\\refusal REF-01 "a"\n\\refusal REF-02 "b"\n'
   const reads = [{ repo: '/a', domains: [{ ...auth, law, domain: 'one' }, { ...auth, law: '\\refusal REF-01 "a"', domain: 'two' }] }, { repo: '/b', domains: [{ ...auth, law, domain: 'one' }] }]
   assert.equal(pickOf(undefined, undefined, reads), null)
+  assert.deepEqual(pickOf('/c', 'one/REF-01', reads, ['/c']), { say: '/c could not be read, so one/REF-01 cannot be looked up.' })
+  assert.deepEqual(pickOf(undefined, 'REF-02', [reads[0]], ['/b', '/c']), { say: '/b, /c could not be read, so REF-02 cannot be looked up.' }, 'one answer is not known to be the only one')
+  assert.deepEqual(pickOf('/a', 'one/REF-02', reads, ['/c']), { repo: '/a', domain: 'one', id: 'REF-02' }, 'another repository does not matter')
   assert.equal(pickOf('/a', undefined, reads), null)
   assert.deepEqual(pickOf('/b', 'one/REF-02', reads), { repo: '/b', domain: 'one', id: 'REF-02' })
   assert.deepEqual(pickOf('/a', 'two/', reads), { repo: '/a', domain: 'two', id: '' })
@@ -130,7 +164,7 @@ test('LW-111 the address names a rule, a file, or says why not', () => {
 })
 
 test('LW-32 no sentence of the page claims that a law is right', () => {
-  const all = [findingsLine(0), findingsLine(3), ...[undefined, true, false].flatMap((stale) => ['PASS', 'FAIL', 'MISSING'].map((v) => resultOf(verdict({ verdict: v, stale })).words)), resultOf(null).words]
+  const all = [findingsLine([]), findingsLine([diag(1, 1)]), ...[undefined, true, false].flatMap((stale) => ['PASS', 'FAIL', 'MISSING'].map((v) => resultOf(verdict({ verdict: v, stale })).words)), resultOf(null).words]
   for (const s of all) assert.doesNotMatch(s, /\b(safe|valid|correct|verified|proven|ok)\b/i)
 })
 
@@ -153,9 +187,4 @@ test('verify runs as a background task: one at a time', () => {
   assert.deepEqual(verifyReduce(run, { t: 'finish', ok: false, lines: ['A-2 FAIL'] }), { s: 'failed', lines: ['A-2 FAIL'] })
   assert.deepEqual(verifyReduce({ s: 'done', lines: [] }, { t: 'reset' }), { s: 'idle' })
   assert.deepEqual(verifyReduce({ s: 'idle' }, { t: 'finish', ok: true, lines: [] }), { s: 'idle' })
-})
-
-test('a verdict line is split into id, verdict and detail', () => {
-  assert.deepEqual(parseVerdictLine('A-2 FAIL 0 hits in 2 tests'), { id: 'A-2', verdict: 'FAIL', detail: '0 hits in 2 tests' })
-  assert.deepEqual(parseVerdictLine('A-3 PASS'), { id: 'A-3', verdict: 'PASS', detail: '' })
 })

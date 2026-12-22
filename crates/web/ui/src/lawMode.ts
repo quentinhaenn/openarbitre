@@ -14,7 +14,8 @@ export const KEYWORDS: readonly string[] = [
 // ponytail: units and builtins are copied from lex.rs and not checked against it (a fractional duration is not refused)
 const UNITS = ['', '%', 'ms', 's', 'min', 'h', 'd']
 const BUILTINS = ['count', 'first', 'length', 'empty']
-const RULES = ['invariant', 'refusal', 'policy', 'transition', 'temporal', 'property'].map((w) => `\\${w}`)
+/** The keywords that start a rule, as `is_primitive` of crates/ctdd/src/parse.rs. */
+export const RULES: readonly string[] = ['invariant', 'refusal', 'policy', 'transition', 'temporal', 'property', 'degraded']
 
 /** Tokens of one line, UTF-16 offsets; every non-space character is covered once. */
 export const lexLine = (line: string): Token[] => {
@@ -81,9 +82,9 @@ export const linesOf = (law: string): string[] => {
 
 export const rulesOf = (lines: string[]): Rule[] => {
   const heads = lines.flatMap((l, i) => {
-    const [kw, id, title] = lexLine(l)
+    const [kw, id, title] = lexLine(l).filter((t) => t.cls !== 'invalid') // the compiler skips a bad character
     const text = (t: Token) => l.slice(t.from, t.to)
-    if (!kw || !RULES.includes(text(kw)) || id?.cls !== 'id') return []
+    if (kw?.cls !== 'keyword' || !RULES.includes(text(kw).slice(1)) || id?.cls !== 'id') return []
     return [{ id: text(id), title: title?.cls === 'title' ? text(title).slice(1, -1) : '', start: i + 1 }]
   })
   return heads.map((h, n) => {

@@ -38,10 +38,13 @@
       "note": "PR 1: lawMode.ts and laws.ts signatures, red tests, render/laws.mjs"
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "in_progress",
+      "note": "PR 1 done; PR 2 waits for #510 and the reading of PR 1"
     },
     "8_review": {
-      "status": "todo"
+      "status": "in_progress",
+      "file": ".ctdd/stories/ST-205/07_review.md",
+      "note": "PR 1 reviewed: go with amendments, folded"
     }
   },
   "tasks": {
@@ -72,9 +75,9 @@
       "started": "2026-12-22T11:23:33+01:00"
     },
     "T-4": {
-      "status": "in_progress",
-      "note": "checks, captures, review; then the pilot reads PR 1",
-      "at": "2026-12-22T11:32:59+01:00",
+      "status": "done",
+      "note": "checks green, independent Opus review folded; the pilot reads PR 1 before PR 2",
+      "at": "2026-12-22T11:49:36+01:00",
       "pr": 1,
       "started": "2026-12-22T11:32:59+01:00"
     },
