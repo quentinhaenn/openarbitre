@@ -405,6 +405,34 @@ fn status_names_the_stories_of_the_project_whose_story_lock_holds_the_domain() {
 
 // CTDD: RG-197-11
 #[test]
+fn status_from_a_linked_worktree_sees_the_locks_of_its_repository() {
+    let d = repo("status-lock-linked", LAW);
+    let other = repo("status-lock-linked-other", LAW);
+    let store = lock_store(&d, &other);
+    plant_lock(&store, "p", "st-1", "laws/pricing.law");
+    let copy = std::env::temp_dir().join(format!("anvil-law-linked-copy-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&copy);
+    let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    let to = copy.to_str().unwrap();
+    for args in [
+        &["commit", "-qm", "base"][..],
+        &["worktree", "add", "-q", "--detach", to],
+    ] {
+        let git = Command::new("git")
+            .current_dir(&d)
+            .args(who)
+            .args(args)
+            .status();
+        assert!(git.unwrap().success(), "{args:?}");
+    }
+    let out = status_of(&copy);
+    let dom = only_domain(&out);
+    assert_eq!(text(get(dom, "skeleton_lock")), "locked");
+    assert_eq!(items(get(dom, "locked_by")), [Value::Str("st-1".into())]);
+}
+
+// CTDD: RG-197-11
+#[test]
 fn a_state_json_lock_locks_nothing() {
     let d = repo("status-lock-file", LAW);
     let story = d.join(".ctdd/stories/ST-1");

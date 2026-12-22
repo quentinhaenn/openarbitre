@@ -358,6 +358,23 @@ fn a_replayed_skeleton_submit_writes_nothing_more() {
     assert_eq!(handover_writes(&f), before);
 }
 
+// CTDD: RG-197-11
+#[test]
+fn a_later_skeleton_that_cites_no_rule_empties_the_lock_record() {
+    let f = skeleton_ready("gate-lock-emptied");
+    plant_lock(&f, "old");
+    f.write_copy(
+        ".ctdd/stories/ST-9/01_story.md",
+        &LAW_SHEET.replace("- Rules: REF-01\n", "- Rules:\n"),
+    );
+    f.commit_copy("no rule");
+    f.submit_as("s-3").unwrap();
+    assert_eq!(
+        stored_lock(&f),
+        serde_json::json!({"tests": [], "files": []})
+    );
+}
+
 /// `st-9` at `code`, tasks done: a test tagged by a rule that only the sheet at the skeleton
 /// base cites; the code session `s-2` launched at that base.
 fn code_ready(tag: &str) -> Fx {
