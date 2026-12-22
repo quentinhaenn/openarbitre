@@ -1437,3 +1437,416 @@ fn settle_rows_are_accepted_and_a_stale_question_gives_no_row() {
         "a closed question gives no row"
     );
 }
+
+// ---- T-9: golden samples (RG-217-30, 31, 32, 39) ----
+
+#[allow(clippy::duplicate_mod)] // the pure builders are also included by the agents tests
+#[path = "../../../agents/tests/view_common/mod.rs"]
+mod view_common;
+
+use anvil_agents::chantier::End as GEnd;
+use anvil_agents::reconcile::Prereq;
+use anvil_core::{decode, encode};
+use view_common::{
+    Scene, all_validated, at10_code_in_progress, at10_code_to_validate, at10_resumed_citing,
+    at12_sheet_to_validate, decision_cite, ended_item, pin, prereq, s0, with_holder,
+};
+
+const NOW: u64 = view_common::NOW;
+
+/// The view fields of one situation as `list` and `show` serve them (RG-217-1..3, 27).
+fn view_half(s: &Scene) -> Value {
+    let v = anvil_agents::view::view(&s.facts());
+    let mut out = super::super::super::view_fields(&v);
+    out.push(("attempt", Value::Int(i64::from(v.attempt))));
+    if let Some(n) = super::super::super::pr_of(&s.rec.review) {
+        out.push(("pr", Value::Int(n as i64)));
+    }
+    object(out)
+}
+
+/// The canonical text of a golden: both halves from one situation, one trailing newline.
+fn golden_text(s: &Scene) -> String {
+    let half = view_half(s);
+    format!(
+        "{}\n",
+        encode(&object([("list", half.clone()), ("show", half)]))
+    )
+}
+
+fn check(name: &str, committed: &str, s: &Scene) {
+    assert_eq!(golden_text(s), committed, "{name}");
+}
+
+fn with_review(mut s: Scene, review: &str) -> Scene {
+    s.rec.review = review.into();
+    s
+}
+
+fn running(attempt: u32) -> anvil_agents::view::RecordFact {
+    with_holder("s-7", Some(attempt), anvil_agents::view::Life::Running)
+}
+
+fn life(life: anvil_agents::view::Life) -> Scene {
+    Scene::of(at10_code_in_progress()).records(vec![with_holder("s-7", Some(7), life)])
+}
+
+fn since(t: u64) -> Option<anvil_agents::view::Since> {
+    Some(anvil_agents::view::Since { since: Some(t) })
+}
+
+fn prereq_scene(cause: Prereq) -> Scene {
+    let mut s = Scene::of(at10_code_in_progress()).refused("story_blocked", false);
+    s.prerequisites = vec![prereq("st-12", cause)];
+    s
+}
+
+fn observed() -> Scene {
+    let mut r = running(7);
+    r.observation_since = Some(1_768_485_500_000);
+    Scene::of(at10_code_in_progress()).records(vec![r])
+}
+
+fn limited() -> Scene {
+    let mut s = s0();
+    s.limit = Some(anvil_agents::view::LimitFact {
+        until: 1_768_492_800_000,
+        since: Some(1_768_480_500_000),
+    });
+    s
+}
+
+macro_rules! goldens {
+    ($($test:ident: $file:literal => $scene:expr;)*) => {
+        $(
+            #[test]
+            fn $test() {
+                let committed = include_str!(concat!("../../tests/golden/chantier_view/", $file, ".json"));
+                check($file, committed, &$scene);
+            }
+        )*
+
+        /// Every committed file with its text, in the order of the table.
+        fn committed() -> Vec<(&'static str, &'static str)> {
+            vec![$(($file, include_str!(concat!("../../tests/golden/chantier_view/", $file, ".json")))),*]
+        }
+    };
+}
+
+goldens! {
+    golden_01_working: "01_working" => {
+        let mut r = running(7);
+        r.started_at = Some(view_common::t(7) + 5_000);
+        Scene::of(at10_code_in_progress()).records(vec![r])
+    };
+    golden_02_working_correcting: "02_working_correcting" => {
+        let mut s = Scene::of(at10_resumed_citing(&[decision_cite("d-subsets")])).known(&["d-subsets"]);
+        s.records = vec![with_holder("s-11", Some(8), anvil_agents::view::Life::Running)];
+        s
+    };
+    golden_03_waiting_pilot_sheet: "03_waiting_pilot_sheet" => {
+        Scene::of(at12_sheet_to_validate()).records(vec![with_holder("s-9", Some(1), anvil_agents::view::Life::Running)])
+    };
+    golden_04_rejection_unknown: "04_rejection_unknown" => {
+        let mut s = Scene::of(at10_code_to_validate());
+        s.rejections = anvil_agents::view::Rejections::Unknown { since: Some(view_common::t(8)) };
+        s
+    };
+    golden_05_rejection_outstanding: "05_rejection_outstanding" => {
+        Scene::of(at10_code_to_validate()).known(&["d-subsets"])
+    };
+    golden_06_launch_pending: "06_launch_pending" => Scene::of(at10_code_in_progress());
+    golden_07_launch_refused_transient: "07_launch_refused_transient" =>
+        Scene::of(at10_code_in_progress()).refused("copy_failed", true);
+    golden_07b_launch_refused_quota: "07b_launch_refused_quota" =>
+        Scene::of(at10_code_in_progress()).refused("quota_economy", true);
+    golden_08_launch_refused_escalation: "08_launch_refused_escalation" =>
+        Scene::of(at10_code_in_progress()).refused("escalation_exhausted", false);
+    golden_09_launch_refused_terminal: "09_launch_refused_terminal" =>
+        Scene::of(at10_code_in_progress()).refused("repo_not_trusted", false);
+    golden_10_no_live_session: "10_no_live_session" => life(anvil_agents::view::Life::Ended);
+    golden_11_session_lost: "11_session_lost" => {
+        let mut r = with_holder("s-7", Some(7), anvil_agents::view::Life::Lost);
+        r.lost_since = Some(1_768_480_800_000);
+        Scene::of(at10_code_in_progress()).records(vec![r])
+    };
+    golden_12_limit_until: "12_limit_until" => limited();
+    golden_13_observation_unavailable: "13_observation_unavailable" => observed();
+    golden_15_request_open: "15_request_open" => {
+        let mut s = Scene::of(all_validated()).pr(anvil_agents::view::PrState::Open);
+        s.request_open = since(1_768_485_000_000);
+        s
+    };
+    golden_16_delivery_failed: "16_delivery_failed" => {
+        let mut s = s0();
+        s.delivery_failed = Some(anvil_agents::view::Since { since: None });
+        s
+    };
+    golden_17a_prerequisite_open: "17a_prerequisite_open" => prereq_scene(Prereq::Open);
+    golden_17b_prerequisite_abandoned: "17b_prerequisite_abandoned" => prereq_scene(Prereq::Abandoned);
+    golden_17c_prerequisite_not_started: "17c_prerequisite_not_started" => prereq_scene(Prereq::NotStarted);
+    golden_18_law_changed_since_plan: "18_law_changed_since_plan" => {
+        let mut s = s0();
+        s.law_changed_since_plan = true;
+        s
+    };
+    golden_19_pr_patch_changed: "19_pr_patch_changed" => {
+        let mut s = Scene::of(all_validated()).pr(anvil_agents::view::PrState::Open);
+        s.patch_changed = Some(anvil_agents::view::Since { since: None });
+        s
+    };
+    golden_20_merged_outside: "20_merged_outside" =>
+        with_review(Scene::of(all_validated()).pr(anvil_agents::view::PrState::Merged), REVIEW_AT);
+    golden_20b_merged_outside_code: "20b_merged_outside_code" => s0().pr(anvil_agents::view::PrState::Merged);
+    golden_21a_ended: "21a_ended" => Scene::of(ended_item());
+    golden_21a2_ended_question_open: "21a2_ended_question_open" => {
+        let mut s = Scene::of(ended_item());
+        s.question_open = true;
+        s
+    };
+    golden_21b_outside_cycle: "21b_outside_cycle" =>
+        Scene::of(pin(at10_code_in_progress().finish(GEnd::OutsideCycle, "pilot", 2)));
+    golden_21c_abandoned: "21c_abandoned" =>
+        Scene::of(pin(at10_code_in_progress().finish(GEnd::Abandoned, "pilot", 2)));
+    golden_22_nothing_raised: "22_nothing_raised" =>
+        Scene::of(all_validated()).pr(anvil_agents::view::PrState::Open);
+    golden_24a_pr_present: "24a_pr_present" =>
+        with_review(Scene::of(all_validated()).pr(anvil_agents::view::PrState::Open), REVIEW_AT);
+    golden_24b_pr_absent: "24b_pr_absent" =>
+        with_review(Scene::of(all_validated()).pr(anvil_agents::view::PrState::Open), "");
+    golden_t1_rejection_vs_lost: "t1_rejection_vs_lost" =>
+        life(anvil_agents::view::Life::Lost).known(&["d-subsets"]);
+    golden_t2_merged_waiting_observation: "t2_merged_waiting_observation" => {
+        let mut r = running(7);
+        r.observation_since = Some(NOW - 1000);
+        Scene::of(at10_code_to_validate()).records(vec![r]).pr(anvil_agents::view::PrState::Merged)
+    };
+    golden_t3_lost_vs_pending: "t3_lost_vs_pending" =>
+        Scene::of(at10_code_in_progress())
+            .records(vec![with_holder("s-3", Some(3), anvil_agents::view::Life::Lost)]);
+    golden_t4_limit_vs_working: "t4_limit_vs_working" => {
+        let mut s = s0();
+        s.limit = Some(anvil_agents::view::LimitFact { until: NOW + 1, since: None });
+        s
+    };
+    golden_t5_refused_vs_prerequisite: "t5_refused_vs_prerequisite" => prereq_scene(Prereq::Open);
+}
+
+/// File 23 is read through the real `list`: a row that does not decode has no view field.
+#[test]
+fn golden_23_unreadable_row() {
+    let (f, _) = world("gd-23", &[]);
+    f.put_field("chantier", C, "phases", "{broken");
+    let row = row_of(&f);
+    let keys = [
+        "attempt",
+        "blocking",
+        "last_transition",
+        "actions",
+        "other_actions",
+        "pr",
+    ];
+    let present = keys
+        .iter()
+        .filter_map(|k| get(&row, k).map(|v| (*k, v.clone())));
+    let got = format!("{}\n", encode(&object([("list", object(present))])));
+    let committed = include_str!("../../tests/golden/chantier_view/23_unreadable_row.json");
+    assert_eq!(got, committed);
+    for k in VIEW_KEYS {
+        assert!(!has(&row, k), "{k}");
+    }
+    assert_eq!(committed, "{\"list\":{\"attempt\":0}}\n");
+}
+
+fn file(name: &str) -> Value {
+    let text = committed()
+        .into_iter()
+        .find(|(n, _)| *n == name)
+        .unwrap_or_else(|| panic!("no golden {name}"))
+        .1;
+    decode(text.trim_end()).unwrap_or_else(|| panic!("{name} is canonical JSON"))
+}
+
+fn show_half(name: &str) -> Value {
+    get(&file(name), "show").expect("a show half").clone()
+}
+
+fn ids_of(name: &str, k: &str) -> Vec<String> {
+    action_ids(&show_half(name), k)
+}
+
+#[test]
+fn every_golden_is_canonical_with_one_trailing_newline() {
+    for (name, text) in committed() {
+        let body = text
+            .strip_suffix('\n')
+            .unwrap_or_else(|| panic!("{name}: no newline"));
+        assert!(!body.ends_with('\n'), "{name}: one newline only");
+        let v = decode(body).unwrap_or_else(|| panic!("{name}: not JSON"));
+        assert_eq!(encode(&v), body, "{name}: canonical");
+    }
+}
+
+#[test]
+fn list_and_show_halves_are_equal_in_every_golden() {
+    // `23_unreadable_row` has no show half: `golden_23_unreadable_row` reads it
+    let files = committed();
+    assert_eq!(files.len(), 35);
+    for (name, _) in files {
+        let v = file(name);
+        let show = get(&v, "show").unwrap_or_else(|| panic!("{name}: no show half"));
+        assert_eq!(get(&v, "list"), Some(show), "{name}");
+    }
+}
+
+#[test]
+fn every_golden_conforms_to_the_declared_output_schema() {
+    let f = fx_builtin("gd-schema");
+    let show = show_descriptor(&f);
+    let props = out_props(&show);
+    for (name, _) in committed() {
+        let v = file(name);
+        for half in ["list", "show"] {
+            let Some(Value::Object(members)) = get(&v, half) else {
+                continue;
+            };
+            let declared: Vec<Property> = props
+                .iter()
+                .filter(|p| members.contains_key(&p.name))
+                .cloned()
+                .collect();
+            assert_eq!(
+                declared.len(),
+                members.len(),
+                "{name}.{half}: a member is not declared"
+            );
+            conforms(&Schema::Object(declared), &Value::Object(members.clone()))
+                .unwrap_or_else(|e| panic!("{name}.{half}: {e}"));
+        }
+    }
+}
+
+#[test]
+fn golden_24a_pr_33_present_and_24b_absent() {
+    assert_eq!(
+        get(&show_half("24a_pr_present"), "pr"),
+        Some(&Value::Int(33))
+    );
+    assert_eq!(
+        get(&show_half("20_merged_outside"), "pr"),
+        Some(&Value::Int(33))
+    );
+    assert!(!has(&show_half("24b_pr_absent"), "pr"));
+}
+
+#[test]
+fn golden_20_has_no_since_and_end_before_abandon() {
+    let blocking = get(&show_half("20_merged_outside"), "blocking")
+        .unwrap()
+        .clone();
+    assert_eq!(text(&blocking, "condition"), "merged_outside");
+    assert!(!has(&blocking, "since"));
+    for name in ["20_merged_outside", "20b_merged_outside_code"] {
+        let ids = ids_of(name, "actions");
+        let at = |id: &str| ids.iter().position(|x| x == id).unwrap();
+        assert!(at("end") < at("abandon"), "{name}: {ids:?}");
+    }
+}
+
+#[test]
+fn golden_08_lists_resume_extend_cap() {
+    let want = [
+        "resume",
+        "resume_extend_cap",
+        "reopen-sheet",
+        "reopen-da",
+        "reopen-skeleton",
+        "reopen-code",
+        "amend",
+        "abandon",
+    ];
+    assert_eq!(ids_of("08_launch_refused_escalation", "actions"), want);
+    for name in [
+        "07_launch_refused_transient",
+        "09_launch_refused_terminal",
+        "06_launch_pending",
+    ] {
+        assert!(
+            !ids_of(name, "actions").contains(&"resume_extend_cap".into()),
+            "{name}"
+        );
+    }
+}
+
+/// `rebind` is `NOT_YET` (plan preflight delta b): no golden lists it until S-A1 PR 2.
+#[test]
+fn golden_19_lists_rebind_only_with_patch_changed() {
+    let with = ids_of("19_pr_patch_changed", "actions");
+    assert_eq!(
+        with,
+        [
+            "reopen-sheet",
+            "reopen-da",
+            "reopen-skeleton",
+            "reopen-code",
+            "reopen-review",
+            "amend",
+            "abandon"
+        ]
+    );
+    assert_eq!(
+        text(
+            get(&show_half("19_pr_patch_changed"), "blocking").unwrap(),
+            "condition"
+        ),
+        "pr_patch_changed"
+    );
+    for (name, _) in committed() {
+        if let Some(show) = get(&file(name), "show")
+            && name != "19_pr_patch_changed"
+        {
+            assert!(
+                !action_ids(show, "actions").contains(&"rebind".into()),
+                "{name}"
+            );
+        }
+    }
+}
+
+#[test]
+fn golden_10_has_no_since() {
+    let b = get(&show_half("10_no_live_session"), "blocking")
+        .unwrap()
+        .clone();
+    assert_eq!(text(&b, "condition"), "no_live_session");
+    assert!(!has(&b, "since"));
+}
+
+#[test]
+fn golden_21a_has_five_other_actions() {
+    assert_eq!(
+        ids_of("21a_ended", "other_actions"),
+        [
+            "stop",
+            "declare_lost",
+            "declare_ended",
+            "reconcile_now",
+            "resume"
+        ]
+    );
+    assert_eq!(
+        ids_of("21a2_ended_question_open", "other_actions"),
+        [
+            "stop",
+            "declare_lost",
+            "declare_ended",
+            "reconcile_now",
+            "resume",
+            "settle_release",
+            "settle_keep"
+        ]
+    );
+    let resume = row_named(&show_half("21a_ended"), "other_actions", "resume");
+    assert_eq!(text(&resume, "reason"), "work_item_final");
+    assert!(ids_of("21a_ended", "actions").is_empty());
+}
