@@ -97,6 +97,11 @@ fn rationales(i: &Inputs, d: &Decision) -> Value {
     list(cited.chain(near).collect::<BTreeSet<_>>())
 }
 
+/// What the evidence revision is made of, by name, in the order it is hashed.
+pub fn parts(_i: &Inputs, _d: &Decision) -> Result<Vec<(&'static str, Value)>, String> {
+    todo!("ST-223 T-1")
+}
+
 /// Evidence revision of `d` against `i` (D1); `Err` when a cited text cannot be read.
 pub fn evidence(i: &Inputs, d: &Decision) -> Result<String, String> {
     let sorted = |v: &[String]| list(v.iter().collect::<BTreeSet<_>>());

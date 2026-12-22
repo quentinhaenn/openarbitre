@@ -16,6 +16,17 @@ use crate::model::{
 };
 use crate::revision;
 
+/// What became of a block since the decision citing it was withdrawn (ST-223 RG-7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fate {
+    /// Still changed, at these occurrences of the current head.
+    Followed(Vec<String>),
+    /// Its lines are no longer changed.
+    Gone,
+    /// Cannot be told; never read as gone.
+    Unmapped,
+}
+
 /// A decision whose change left or can no longer be followed (C4).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Withdrawn {
@@ -26,6 +37,8 @@ pub struct Withdrawn {
     pub successors: Vec<String>,
     /// Occurrences of the current head that were candidates.
     pub candidates: Vec<String>,
+    /// Each block it cited, and what became of it; empty when it was not recorded.
+    pub blocks: BTreeMap<String, Fate>,
 }
 
 impl Withdrawn {
@@ -71,6 +84,7 @@ impl Withdrawn {
             reason: text("reason")?,
             successors: list("successors")?,
             candidates: list("candidates")?,
+            blocks: BTreeMap::new(), // T-2
         })
     }
 }
@@ -592,5 +606,6 @@ pub(crate) fn withdrawn(d: &Decision, reason: &str, candidates: Vec<String>) -> 
         reason: reason.into(),
         successors: vec![],
         candidates,
+        blocks: BTreeMap::new(), // T-2
     }
 }
