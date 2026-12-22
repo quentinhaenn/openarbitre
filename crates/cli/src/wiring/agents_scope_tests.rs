@@ -6,7 +6,7 @@ use anvil_agents::key::scoped;
 use anvil_core::{ActionError, Author, ModuleStore, ProjectRef, Status, Value};
 
 use super::super::chantier::tests::{Fx, fx, legacy_specs, refused, txt, val};
-use super::super::{chantier, dates, epic, phase_docs, record, session};
+use super::super::{chantier, dates, end, epic, phase_docs, record, session};
 use super::*;
 use crate::store::block_on;
 
@@ -319,6 +319,54 @@ fn sibling_sessions_of_another_project_are_not_resumed() {
         .map(|r| r.id.clone())
         .collect();
     assert_eq!(ids, ["s-3"]);
+}
+
+#[test]
+fn settling_the_end_of_a_never_touches_the_same_name_in_b() {
+    let mut f = fx("sc-settle");
+    let (ra, rb) = two(&mut f);
+    let data = f.dir.to_string_lossy().into_owned();
+    let mut copies = Vec::new();
+    for (p, repo, id) in [("a", &ra, "s-1"), ("b", &rb, "s-2")] {
+        open_in(&f, "st-1", repo);
+        let copy = anvil_agents::session::scoped_copy_path(&data, p, "st-1", id);
+        f.agents.repo.add(repo, "main", "h0");
+        f.agents.repo.add(&copy, "main", "h1");
+        run(f.agents.repo.worktree_add(repo, &copy, "x")).unwrap();
+        let kv = [("chantier", "st-1"), ("project", p)];
+        let out = f.run(end::ABANDON, &kv, &[]).unwrap();
+        assert_ne!(txt(&out, "question"), "", "{p}: the copy is asked about");
+        copies.push(copy);
+    }
+    let asked = |p: &str| f.field("chantier", &scoped(p, "st-1"), "question");
+    let open = asked("a");
+    let input = |extra: &[(&str, &str)]| {
+        let mut kv = vec![("chantier", "st-1"), ("answer", "release")];
+        kv.extend_from_slice(extra);
+        val(&kv, &[])
+    };
+    let settle = end::descriptors()
+        .into_iter()
+        .find(|d| d.name == end::SETTLE)
+        .unwrap();
+    // the schema first: the dispatcher refuses a key it does not declare
+    let named = input(&[("project", "b")]);
+    assert_eq!(anvil_core::conforms(&settle.input, &named), Ok(()));
+    let bare = f.run_as(None, end::SETTLE, input(&[]));
+    assert_eq!(refused(bare), "name_ambiguous");
+    let ghost = f.run_as(None, end::SETTLE, input(&[("project", "ghost")]));
+    assert_eq!(refused(ghost), "chantier_unknown");
+    f.run_as(None, end::SETTLE, named).unwrap();
+    let left = |repo: &str| run(f.agents.repo.worktree_list(repo)).unwrap();
+    assert_eq!(left(&rb), Vec::<String>::new());
+    assert_eq!(left(&ra), [copies[0].clone()]);
+    assert_eq!((asked("a"), asked("b")), (open.clone(), String::new()));
+    let active = |id: &str| {
+        let all = f.items();
+        all.iter()
+            .any(|i| i.id == id && i.stored == anvil_core::StoredStatus::Active)
+    };
+    assert!(active(&open), "the question of a stays open");
 }
 
 // ---- T-3: epic, milestone, verdict ----
