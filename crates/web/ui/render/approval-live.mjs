@@ -79,7 +79,7 @@ const handOver = (name, project, repo, round = 1) => {
   const say = (...args) => anvil(['agents', ...args], as)
   if (DOCS[phase]) say('story', 'doc', 'submit', '--kind', DOCS[phase][0], '--text', `${DOCS[phase][1]}\nRound ${round}.\n`)
   if (phase === 'sheet') say('story', 'plan', 'set', '--task', 'T-1=Change the text|pr=1', '--effort', '1 h', '--delivery', 'one PR', '--watch', 'nothing')
-  if (phase === 'sheet' || phase === 'skeleton') writeFileSync(join(s.copy, 'src', 'red.txt'), `expects four, round ${round}\n`)
+  if (phase === 'sheet' || phase === 'skeleton') writeFileSync(join(s.copy, 'src', 'red.txt'), `expects four, ${phase} ${round}\n`)
   if (phase === 'code') {
     writeFileSync(join(s.copy, 'src', 'a.txt'), `one\ntwo\nfour, round ${round}\n`)
     for (const status of ['in_progress', 'done']) say('story', 'task', 'set', '--task', 'T-1', '--status', status)
@@ -130,11 +130,17 @@ try {
     await p.evaluate((l) => [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === l).click(), label)
   }
   const pick = (label, value) => p.evaluate(([l, v]) => { const s = document.querySelector(`select[aria-label="${l}"]`); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })) }, [label, value])
-  const OPEN = { sheet: 'Open the sheet', da: "Open the devil's advocate", review: 'Open the review', skeleton: 'Open the change', code: 'Open the change' }
-  const SEEN = { sheet: 'The need, in words.', da: 'the text may be read twice', review: 'none left', skeleton: 'expects four', code: 'four, round' }
+  const DOC = { sheet: ['Open the sheet', 'The need, in words.'], da: ["Open the devil's advocate", 'the text may be read twice'], review: ['Open the review', 'none left'] }
+  const CHANGE = 'Open the change'
+  /** What the page must show of `phase` before Approve: its document, then the commits it carries (`carried` overrides). */
+  const partsOf = (phase, round, carried) => {
+    const own = { sheet: `expects four, sheet ${round}`, skeleton: `expects four, skeleton ${round}`, code: `four, round ${round}` }[phase]
+    return [DOC[phase], (carried ?? own) && [CHANGE, carried ?? own]].filter(Boolean)
+  }
+  const approveOff = () => p.evaluate(() => [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === 'Approve')?.disabled)
   let switched = 0 // the module starts off: only the click turns it on
   /** The page asks for the evidence, shows it, then one button answers. */
-  const answer = async (phase, project, { cycle, changes } = {}) => {
+  const answer = async (phase, project, { cycle, changes, round = 1, carried } = {}) => {
     const before = show('st-1', project)
     assert.deepEqual([before.current, before.phases.find((x) => x.name === phase).state], [phase, 'to_validate'])
     await until((r) => document.querySelector('[data-approval]')?.innerText.includes(`revision ${r}`), before.rev, `revision ${before.rev} of ${phase}`)
@@ -142,18 +148,22 @@ try {
       await p.evaluate((v) => { const a = document.querySelector('[data-approval] textarea'); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(a), 'value').set.call(a, v); a.dispatchEvent(new Event('input', { bubbles: true })) }, changes)
       await click('Request changes')
     } else {
-      const locked = await p.evaluate(() => [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === 'Approve')?.disabled)
-      assert.equal(locked, true, `${phase}: Approve waits for the evidence`)
       const reading = () => anvil(['module', 'list']).modules.find((m) => m.id === 'repo').enabled
-      if (OPEN[phase] === 'Open the change' && !reading()) {
+      const parts = partsOf(phase, round, carried)
+      if (parts.some(([button]) => button === CHANGE) && !reading()) {
         await click('Turn on repository reading')
-        await until((t) => [...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === t), OPEN[phase], 'the change, once the module is on')
+        await until(() => ![...document.querySelectorAll('main button')].some((b) => b.innerText.trim() === 'Turn on repository reading'), null, 'the module turned on')
         assert.equal(reading(), true, 'the pilot turned it on')
         switched++
       }
-      await click(OPEN[phase])
-      await until((t) => document.querySelector('main').innerText.includes(t), SEEN[phase], `the evidence of ${phase}`)
       if (cycle) { await pick('Cycle', cycle); if (cycle === 'light') await pick('Size', 'S') }
+      for (const [button, shown] of parts) {
+        assert.equal(await approveOff(), true, `${phase}: Approve waits for "${button}"`)
+        assert.ok(!(await text()).includes(shown), `${phase}: "${shown}" is not on screen before it is opened`)
+        await click(button)
+        await until((t) => document.querySelector('main').innerText.includes(t), shown, `the evidence of ${phase}`)
+      }
+      if (parts.length === 1 && DOC[phase]) assert.ok(!(await text()).includes(CHANGE), `${phase} carries no commit: no change to open`)
       p.save(`${project}-${phase}.png`, await p.screenshot())
       await click('Approve')
     }
@@ -165,8 +175,15 @@ try {
       await new Promise((r) => setTimeout(r, 100))
     }
   }
+  /** A pilot gesture the test needs without the page. */
+  const gesture = (input) => p.evaluate(async (input) => {
+    const post = async (path, body, secret) => (await fetch(`/api/${path}`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...(secret && { 'X-Anvil-Presence': secret }) } })).json()
+    const { data: { secret } } = await post('presence/open-simulated', {})
+    const r = await post('pilot/agents.chantier.decide', { input: { cites: [], ...input } }, secret)
+    if (!r.ok) throw new Error(JSON.stringify(r.error))
+  }, input)
   /** One whole cycle of `st-1` in `project`; `back` names the phases sent back once. */
-  const cycle = async (project, kind, phases, back) => {
+  const cycle = async (project, kind, phases, back, refused) => {
     const repo = repos[project]
     anvil(['agents', 'session', 'launch', '--chantier', 'st-1', '--repo', repo, '--role', 'planner'])
     await p.goto(`#/roadmap/${project}?g=st-1`)
@@ -177,8 +194,21 @@ try {
         assert.deepEqual([after.current, after.history.at(-1).kind, after.history.at(-1).note], [phase, 'resumed', `again, ${phase}`])
         assert.equal(handOver('st-1', project, repo, 2), phase)
       }
+      if (phase === refused?.at) {
+        // refused work stays in the copy: the earlier phase carries it, and must show it
+        await gesture({ chantier: 'st-1', project, rev: show('st-1', project).rev, option: `back-${refused.to}`, note: 'again from there' })
+        assert.equal(handOver('st-1', project, repo, 2), refused.to)
+        await answer(refused.to, project, { carried: 'four, round 1' })
+        for (const between of phases.slice(phases.indexOf(refused.to) + 1, phases.indexOf(phase))) {
+          assert.equal(handOver('st-1', project, repo, 2), between)
+          await answer(between, project, { round: 2 })
+        }
+        assert.equal(handOver('st-1', project, repo, 2), phase)
+        console.log(`ok   ${kind} ${project}: ${phase} refused back to ${refused.to}, its commit shown there before Approve`)
+      }
       const head = show('st-1', project)
-      const after = await answer(phase, project, phase === 'sheet' ? { cycle: kind } : {})
+      const round = back.includes(phase) || phase === refused?.at ? 2 : 1
+      const after = await answer(phase, project, { round, ...(phase === 'sheet' && { cycle: kind }) })
       const last = after.history.filter((e) => e.kind === 'validated').at(-1)
       assert.deepEqual([last.phase, last.by, after.phases.find((x) => x.name === phase).state], [phase, 'pilot', 'validated'])
       assert.equal(after.rev, head.rev + 1)
@@ -193,19 +223,13 @@ try {
     handOver('st-9', 'p', repos.p)
     const { rev, digest } = show('st-9', 'p')
     writeFileSync(join(fake, 'refuse'), '')
-    await p.evaluate(async (input) => {
-      const post = async (path, body, secret) => (await fetch(`/api/${path}`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...(secret && { 'X-Anvil-Presence': secret }) } })).json()
-      const { data: { secret } } = await post('presence/open-simulated', {})
-      const r = await post('pilot/agents.chantier.decide', { input }, secret)
-      if (!r.ok) throw new Error(JSON.stringify(r.error))
-      await post('presence/close', {}, secret)
-    }, { chantier: 'st-9', project: 'p', rev, digest, option: 'validate', cites: [] })
+    await gesture({ chantier: 'st-9', project: 'p', rev, digest, option: 'validate' })
     rmSync(join(fake, 'refuse'))
     assert.equal(show('st-9', 'p').launch_refused.id, 'repo_not_trusted', 'the refused launch is in the store')
     console.log('ok   a neighbour holds a refused launch')
   }
   // `p` and `q` hold the same name: every answer must reach its own project.
-  await cycle('p', 'full', ['sheet', 'da', 'skeleton', 'code', 'review'], ['da', 'code'])
+  await cycle('p', 'full', ['sheet', 'da', 'skeleton', 'code', 'review'], ['da'], { at: 'code', to: 'da' })
   const untouched = JSON.stringify(show('st-1', 'p'))
   await cycle('q', 'light', ['sheet', 'code', 'review'], ['sheet'])
   assert.equal(JSON.stringify(show('st-1', 'p')), untouched, 'the work item of the same name in the other project did not move')
