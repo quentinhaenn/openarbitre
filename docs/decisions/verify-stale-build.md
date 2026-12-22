@@ -1,6 +1,6 @@
 # Known limit: a verdict can be wrong after a file is replaced by an older one
 
-- Date: 2026-12-22 · Status: **open defect; the correction waits for the pilot** · Concerns `law.verify`, from the page, a session or the command line.
+- Date: 2026-12-22 · Status: **corrected by the change that carries this line** (pilot, 2026-12-22, A-06) · Concerns `law.verify`, from the page, a session or the command line.
 
 ## The limit
 
@@ -8,9 +8,16 @@ Cargo decides what to rebuild from file dates, not from contents. If a source fi
 
 Reproduced on small crates, 2026-12-22: `cp -p`, a directory swapped with `mv`, a link to an older file, and the same in a crate the tested one depends on.
 
+**Proved with the real `law.verify`** (test `a_source_replaced_by_an_older_file_is_built_again`), verdicts read in the store, each version committed:
+
+| Code | File date | Verdict before the correction | After |
+|---|---|---|---|
+| broken | today | FAIL | FAIL |
+| the same | old | **PASS** | FAIL |
+
 **It is rare.** Git is not a cause: `switch`, `restore`, `stash pop`, `merge`, `reset --hard` and `worktree add` write the current date (tried). It takes a copy that keeps dates, a move, an archive or a synchronisation tool.
 
-**Until it is corrected**, after such an operation: `touch` the replaced files, then verify again.
+**How to detect one after the fact:** a stored verdict does not tell. Verify the same commit again with the correction: a PASS that becomes FAIL was false.
 
 ## Corrections compared
 
