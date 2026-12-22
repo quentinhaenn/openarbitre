@@ -3,10 +3,12 @@
 
 use anvil_agents::chantier::Chantier;
 use anvil_agents::key::scoped;
-use anvil_core::{ActionError, Author, ModuleStore, ProjectRef, Status, Value};
+use anvil_core::{
+    ActionError, Author, ModuleStore, ProjectRef, Repo as _, Status, StoredStatus, Value,
+};
 
 use super::super::chantier::tests::{Fx, fx, legacy_specs, refused, txt, val};
-use super::super::{chantier, dates, epic, record, session};
+use super::super::{chantier, dates, end, epic, record, session};
 use super::*;
 use crate::store::block_on;
 
@@ -320,6 +322,109 @@ fn sibling_sessions_of_another_project_are_not_resumed() {
     assert_eq!(ids, ["s-3"]);
 }
 
+/// `st-1` of project `p` on `repo`: its copy, a stopped session and a compose project of that
+/// name, then abandoned, which asks what to do with the copy. Returns the copy.
+fn abandoned(f: &Fx, p: &str, repo: &str, id: &str) -> String {
+    let data = f.dir.to_string_lossy();
+    let copy = anvil_agents::session::scoped_copy_path(&data, p, "st-1", id);
+    f.agents.repo.add(&copy, "main", "h1");
+    run(f.agents.repo.worktree_add(repo, &copy, "x")).unwrap();
+    for (k, v) in [
+        ("chantier", "st-1"),
+        ("repo", repo),
+        ("role", "coder"),
+        ("copy", &copy),
+        ("state", "stopped"),
+        ("tool_ref", "fk"),
+    ] {
+        f.put_field("session", id, k, v);
+    }
+    let kv = [("chantier", "st-1"), ("project", p)];
+    let out = f.run(end::ABANDON, &kv, &[]).unwrap();
+    assert_ne!(txt(&out, "question"), "", "{p}: the copy is asked about");
+    f.docker.add_project(id);
+    copy
+}
+
+fn settle_args(extra: &[(&str, &str)]) -> Value {
+    let mut kv = vec![("chantier", "st-1"), ("answer", "release")];
+    kv.extend_from_slice(extra);
+    val(&kv, &[])
+}
+
+#[test]
+fn settling_the_end_of_b_never_touches_the_same_name_in_a() {
+    let mut f = fx("sc-settle");
+    let (ra, rb) = two(&mut f);
+    for repo in [&ra, &rb] {
+        open_in(&f, "st-1", repo);
+        f.agents.repo.add(repo, "main", "h0");
+    }
+    let kept = abandoned(&f, "a", &ra, "s-1");
+    abandoned(&f, "b", &rb, "s-2");
+    let asked = |p: &str| f.field("chantier", &scoped(p, "st-1"), "question");
+    let open = asked("a");
+    let settle = end::descriptors()
+        .into_iter()
+        .find(|d| d.name == end::SETTLE)
+        .unwrap();
+    // the schema first: the dispatcher refuses a key it does not declare
+    let named = settle_args(&[("project", "b")]);
+    assert_eq!(anvil_core::conforms(&settle.input, &named), Ok(()));
+    let bare = f.run_as(None, end::SETTLE, settle_args(&[]));
+    assert_eq!(refused(bare), "name_ambiguous");
+    let ghost = f.run_as(None, end::SETTLE, settle_args(&[("project", "ghost")]));
+    assert_eq!(refused(ghost), "chantier_unknown");
+    f.run_as(None, end::SETTLE, named).unwrap();
+    let left = |repo: &str| run(f.agents.repo.worktree_list(repo)).unwrap();
+    assert_eq!(left(&rb), Vec::<String>::new());
+    assert_eq!(left(&ra), [kept]);
+    assert_eq!(f.docker.downs(), ["s-2"]);
+    assert_eq!((asked("a"), asked("b")), (open.clone(), String::new()));
+    let stays = |i: &anvil_core::Item| i.id == open && i.stored == StoredStatus::Active;
+    assert!(f.items().iter().any(stays), "the question of a stays open");
+}
+
+#[test]
+fn a_repository_that_changed_project_keeps_its_sessions_from_the_new_owner() {
+    let mut f = fx("sc-moved");
+    let (ra, rb) = two(&mut f);
+    for repo in [&ra, &rb] {
+        open_in(&f, "st-1", repo);
+        f.agents.repo.add(repo, "main", "h0");
+    }
+    // the session of a has not been returned yet: a is not ended
+    let copy =
+        anvil_agents::session::scoped_copy_path(&f.dir.to_string_lossy(), "a", "st-1", "s-1");
+    for (k, v) in [
+        ("chantier", "st-1"),
+        ("repo", &ra),
+        ("role", "coder"),
+        ("copy", &copy),
+        ("state", "stopped"),
+        ("tool_ref", "fk"),
+    ] {
+        f.put_field("session", "s-1", k, v);
+    }
+    f.docker.add_project("s-1");
+    f.projects = vec![
+        ProjectRef {
+            name: "b".into(),
+            repos: vec![ra.clone(), rb.clone()],
+        },
+        ProjectRef {
+            name: "a".into(),
+            repos: vec![],
+        },
+    ];
+    abandoned(&f, "b", &rb, "s-2");
+    f.run_as(None, end::SETTLE, settle_args(&[("project", "b")]))
+        .unwrap();
+    assert_eq!(f.docker.downs(), ["s-2"]);
+    assert_eq!(f.field("session", "s-1", "released"), "");
+    assert_eq!(f.field("session", "s-2", "released"), "1");
+}
+
 // ---- T-3: epic, milestone, verdict ----
 
 #[test]
@@ -562,4 +667,43 @@ fn a_launch_for_a_repo_in_two_projects_is_refused_project_ambiguous_and_leaves_n
     assert!(e.message().contains(&ra), "{}", e.message());
     assert_eq!(f.session_ids(), before);
     assert!(f.sim.launched().is_empty());
+}
+
+// ---- a name alone never ties a session to an item ----
+
+#[test]
+fn a_session_is_of_an_item_by_project_or_by_the_items_repository() {
+    let reg = Fake(vec![
+        ("a", "/ra"),
+        ("a", "/ra2"),
+        ("b", "/rb"),
+        ("c", "/two"),
+        ("d", "/two"),
+    ]);
+    // (item project, item repo, session repo)
+    for (project, item, session, want) in [
+        ("a", "/ra", "/ra2", true),
+        ("a", "/ra", "/rb", false),
+        ("a", "/ra", "/none", false),
+        ("", "/ra", "/ra2", true),
+        ("", "/ra", "/rb", false),
+        ("", "/ra", "/none", false),
+        ("", "/none", "/none", true),
+        ("", "/none", "/other", false),
+        ("", "/none", "/rb", false),
+        ("", "/two", "/none", false),
+        ("", "", "/rb", false),
+    ] {
+        let got = is_of(&reg, session, (project, item));
+        assert_eq!(got, want, "{project:?} {item} {session}");
+    }
+}
+
+#[test]
+fn two_repositories_no_project_owns_share_a_scope_only_when_they_are_one() {
+    let reg = Fake(vec![("a", "/ra"), ("a", "/ra2")]);
+    assert!(same_scope(&reg, "/ra", "/ra2"));
+    assert!(same_scope(&reg, "/none", "/none"));
+    assert!(!same_scope(&reg, "/none", "/other"));
+    assert!(!same_scope(&reg, "/ra", "/none"));
 }

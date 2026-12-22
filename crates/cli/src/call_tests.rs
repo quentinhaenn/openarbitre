@@ -98,6 +98,14 @@ mod sandbox_cut {
     }
 
     #[test]
+    fn an_interpretation_in_a_sandbox_answers_sandbox_no_write() {
+        assert_eq!(
+            run("diff.interpret", true).unwrap_err().id(),
+            "sandbox_no_write"
+        );
+    }
+
+    #[test]
     fn a_real_store_is_not_cut() {
         for name in ["prs.refresh", "calendar.refresh", "plan.calendar.refresh"] {
             let id = run(name, false).err().map(|e| e.id().to_string());
@@ -665,5 +673,136 @@ mod st209_verify_in_execute {
             (e.category(), e.id()),
             (Category::Refusal, "principal_forbidden")
         );
+    }
+}
+
+/// ST-207 T-13: which action gets the model, and what the wiring tells `diff` (`02c_wave2b.md` I2, S1).
+mod st207_interpret {
+    use std::path::PathBuf;
+
+    use anvil_core::{Author, Change, ModuleStore, Network, SimClock, Value, encode};
+    use anvil_sqlite::SqliteStore;
+
+    use crate::call::{AI_ACTIONS, ai_for_in};
+    use crate::modules::{self, with_forge};
+    use crate::store::block_on;
+
+    #[test]
+    fn only_the_interpretation_gets_a_model() {
+        let mut with = vec![];
+        let mut declared = vec![];
+        for m in modules::all() {
+            for a in m.actions() {
+                if ai_for_in(&a.name, &AI_ACTIONS).is_some() {
+                    with.push(a.name.clone());
+                }
+                if a.requires_network.contains(&Network::Ai) {
+                    declared.push(a.name);
+                }
+            }
+        }
+        assert_eq!(with, ["diff.interpret"]);
+        assert_eq!(declared, ["diff.interpret"]);
+        assert!(ai_for_in("diff.interpret", &[]).is_none());
+        assert!(ai_for_in("diff.interpret.x", &AI_ACTIONS).is_none());
+    }
+
+    fn open(tag: &str) -> (PathBuf, SqliteStore) {
+        let dir = std::env::temp_dir().join(format!("anvil-forge-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = crate::store::open(&dir.join("s.db")).unwrap();
+        (dir, store)
+    }
+
+    fn s(x: &str) -> Value {
+        Value::Str(x.into())
+    }
+
+    fn obj(kv: &[(&str, Value)]) -> Value {
+        Value::Object(kv.iter().map(|(k, v)| (k.to_string(), v.clone())).collect())
+    }
+
+    /// A snapshot as `prs.refresh` leaves it: `locator` at `head` on `main`.
+    fn snapshot(store: &SqliteStore, env: &str, at: u64, locator: &str, head: &str) {
+        let clock = SimClock::new(at);
+        let view = ModuleStore::new(store, "prs", Author::System, &clock);
+        let row = obj(&[
+            ("locator", s(locator)),
+            ("head", s(head)),
+            ("base", s("main")),
+            ("base_oid", s("b0")),
+        ]);
+        let body = encode(&obj(&[("prs", Value::List(vec![row]))]));
+        let put = |category: &str, field: &str, text: &str| {
+            let change = Change::field(field, text.as_bytes());
+            (category.to_string(), env.to_string(), change)
+        };
+        block_on(view.apply(&[
+            put("account", "login", "me"),
+            put("snapshot", "account", "me"),
+            put("snapshot", "body", &body),
+            put("snapshot", "fetched_at", &at.to_string()),
+        ]))
+        .unwrap()
+        .unwrap();
+    }
+
+    fn asked(pr: &str) -> Value {
+        obj(&[
+            ("pr", s(pr)),
+            ("data_dir", s("/evil")),
+            ("forge", obj(&[("head", s("evil"))])),
+        ])
+    }
+
+    fn facts(head: &str) -> Value {
+        obj(&[
+            ("head", s(head)),
+            ("base_ref", s("main")),
+            ("base_oid", s("b0")),
+        ])
+    }
+
+    #[test]
+    fn the_wiring_replaces_what_the_caller_says_of_the_forge() {
+        let (dir, store) = open("facts");
+        let dir = s(&dir.to_string_lossy());
+        let told = |name: &str, pr: &str| with_forge(name, asked(pr), &store);
+        assert_eq!(
+            told("diff.report", "o/r#7"),
+            obj(&[("pr", s("o/r#7")), ("data_dir", dir.clone())])
+        );
+        snapshot(&store, "employer", 5_000, "O/r#7", "h-old");
+        snapshot(&store, "personal", 6_000, "o/R#7", "h-new");
+        for name in ["diff.report", "diff.interpret"] {
+            let want = [
+                ("pr", s("o/r#7")),
+                ("data_dir", dir.clone()),
+                ("forge", facts("h-new")),
+            ];
+            assert_eq!(told(name, "o/r#7"), obj(&want), "{name}");
+        }
+        assert_eq!(
+            told("diff.report", "o/r#8"),
+            obj(&[("pr", s("o/r#8")), ("data_dir", dir)])
+        );
+        assert_eq!(told("diff.summary", "o/r#7"), asked("o/r#7"));
+    }
+
+    #[test]
+    fn a_snapshot_of_another_login_says_nothing() {
+        let (_, store) = open("login");
+        snapshot(&store, "personal", 6_000, "o/r#7", "h1");
+        let clock = SimClock::new(7_000);
+        let view = ModuleStore::new(&store, "prs", Author::System, &clock);
+        let change = Change::field("login", b"someone-else");
+        block_on(view.apply(&[("account".into(), "personal".into(), change)]))
+            .unwrap()
+            .unwrap();
+        let Value::Object(m) = with_forge("diff.report", asked("o/r#7"), &store) else {
+            panic!()
+        };
+        assert_eq!(m.get("forge"), None);
     }
 }
