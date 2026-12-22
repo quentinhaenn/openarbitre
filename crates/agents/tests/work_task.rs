@@ -39,12 +39,9 @@ fn every_cell_of_the_table_is_decided() {
         for to in ALL {
             let mv = TaskMove { from, to };
             let r = move_task(mv, 500, 100);
-            // TR-01: every pair is a move or a transition refusal
-            let decided = match &r {
-                Ok(_) => true,
-                Err(e) => e.id == TASK_TRANSITION_REFUSED,
-            };
-            assert!(when("TR-01", case(&(mv, 500u64, 100u64)), decided));
+            // TR-01: production moves the task exactly when the table does
+            let same = r.is_ok() == legal(from, to);
+            assert!(when("TR-01", case(&(mv, 500u64, 100u64)), same));
             if legal(from, to) {
                 assert!(r.is_ok(), "{from:?} -> {to:?} must pass");
             } else {
@@ -270,12 +267,12 @@ fn a_task_in_progress_or_done_has_a_start_time_after_any_legal_move() {
         (Done, InProgress, 900, 100, 100),
     ];
     for (from, to, now, before, after) in rows {
-        let m = move_task(TaskMove { from, to }, now, before).unwrap();
+        let mv = TaskMove { from, to };
+        let m = move_task(mv, now, before).unwrap();
         assert_eq!(m.started, after, "{from:?} -> {to:?}");
-        // INV-04: the case is the task after the move
         assert!(when(
             "INV-04",
-            case(&(to, m.started)),
+            case(&(mv, now, before)),
             !matches!(to, InProgress | Done) || m.started > 0
         ));
     }

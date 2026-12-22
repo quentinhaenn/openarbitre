@@ -129,8 +129,8 @@ fn table_cells_match_rg_208_11() {
         for (k, want) in KINDS.into_iter().zip(cells) {
             let got = cell(at, k);
             assert_eq!(got, want, "{at:?} x {k:?}");
-            // TR-04: the table decides every pair
-            assert!(when("TR-04", case(&(at, k)), matches!(got, O | R(_))));
+            // TR-04: production answers what the table above says, move or refusal
+            when("TR-04", case(&(at, k)), got == want);
         }
     }
 }
