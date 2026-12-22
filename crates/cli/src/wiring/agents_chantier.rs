@@ -36,6 +36,7 @@ use anvil_agents::wake::{PushKind, push_text};
 use anvil_agents::work::{DocKind, TaskStatus};
 use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
 use anvil_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
+use anvil_diff::blocks::canon_diff_no_renames;
 use anvil_diff::bounds::{
     Bound, Change as Diffed, ChangeKind, Locked, LockedBytes, verify_task_bounds,
 };
@@ -2003,26 +2004,16 @@ fn violation_findings(v: Vec<Violation>) -> Vec<Finding> {
         .collect()
 }
 
-// ponytail: two processes per submit of `sheet` or `code`; move to `anvil_diff` if another caller needs it.
+// ponytail: two diffs per submit of `sheet` or `code`.
 /// Every file changed from `base` to `head` in `copy` (deleted, empty and binary ones too) with its added lines `(line, text)`.
 fn added_lines(copy: &Path, base: &str, head: &str) -> Result<Vec<Changed>, String> {
     if !is_commit(base) || !is_commit(head) {
         return Err("the launch base or the head is not a commit id".into());
     }
     let diff = |how: &[&str]| {
-        let out = std::process::Command::new("git")
-            .arg("-C")
-            .arg(copy)
-            .args(["diff", "--no-renames", "--no-color", "--no-ext-diff"])
-            .args(["--text", "--no-textconv", "--submodule=short"])
-            .args(how)
-            .args([base, head, "--"])
-            .output()
-            .map_err(|e| format!("cannot run git ({e})"))?;
-        if !out.status.success() {
-            return Err("the diff since the launch base cannot be read".to_string());
-        }
-        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        let out = canon_diff_no_renames(copy, how, base, head);
+        let out = out.map_err(|e| format!("the diff since the launch base: {}", e.id()))?;
+        Ok::<_, String>(String::from_utf8_lossy(&out).into_owned())
     };
     let mut files: Vec<Changed> = diff(&["--name-only", "-z"])?
         .split_terminator('\0')
@@ -2036,7 +2027,7 @@ fn added_lines(copy: &Path, base: &str, head: &str) -> Result<Vec<Changed>, Stri
     let mut header = String::new();
     let mut line = 0usize;
     let mut in_hunk = false;
-    for l in diff(&["--unified=0"])?.lines() {
+    for l in diff(&["--text"])?.lines() {
         if l.starts_with("diff --git ") {
             seen += usize::from(l != header);
             header = l.into();

@@ -2030,6 +2030,72 @@ fn attributes_and_a_type_change_hide_no_line_from_the_diff_reader() {
     assert_eq!(seen, [("a.rs", line("z.rs")), ("z.rs", line("#[ignore]"))]);
 }
 
+// CTDD: RG-208-38: with renames on, the new path would have no line and the old one no entry
+#[test]
+fn a_file_moved_unchanged_is_a_deletion_and_a_whole_new_file_for_the_diff_reader() {
+    let f = fx_builtin("diff-moved");
+    f.sheet_repo(STD_X);
+    let copy = f.dir.join("copy");
+    f.write_copy("gen.rs", "a\nb\n");
+    f.write_copy("empty.rs", "");
+    let before = f.commit_copy("old");
+    git(&copy, &["mv", "gen.rs", "full.rs"]);
+    git(&copy, &["mv", "empty.rs", "none.rs"]);
+    let after = f.commit_copy("moved");
+    let got = added_lines(&copy, &before, &after).unwrap();
+    let seen: Vec<_> = got
+        .iter()
+        .map(|c| (c.path.as_str(), c.added.len()))
+        .collect();
+    let want = [
+        ("empty.rs", 0),
+        ("full.rs", 2),
+        ("gen.rs", 0),
+        ("none.rs", 0),
+    ];
+    assert_eq!(seen, want);
+}
+
+// CTDD: RG-208-38, RG-208-39
+#[test]
+fn neither_configuration_nor_a_replacement_hides_a_change_from_the_diff_reader() {
+    let f = fx_builtin("diff-hidden");
+    f.sheet_repo(STD_X);
+    let copy = f.dir.join("copy");
+    f.write_copy("a.rs", "a\n");
+    f.write_copy("b.bin", "a\0\n");
+    let before = f.commit_copy("old");
+    f.write_copy("a.rs", "a\n#[ignore]\n");
+    f.write_copy("b.bin", "a\0\n#[ignore]\n");
+    f.commit_copy("new");
+    let link = format!("160000,{before},sub");
+    git(&copy, &["update-index", "--add", "--cacheinfo", &link]);
+    git(&copy, &["commit", "-q", "-m", "a submodule"]);
+    let after = rev(&copy);
+    // git reads a clean working file instead of the blob
+    f.write_copy("a.rs", "edited since\n");
+    git(&copy, &["config", "diff.ignoreSubmodules", "all"]);
+    git(
+        &copy,
+        &[
+            "replace",
+            &format!("{after}:a.rs"),
+            &format!("{before}:a.rs"),
+        ],
+    );
+    let got = added_lines(&copy, &before, &after).unwrap();
+    let seen: Vec<_> = got
+        .iter()
+        .map(|c| (c.path.as_str(), c.added.clone()))
+        .collect();
+    let ignored = vec![(2, "#[ignore]".to_string())];
+    let sub = vec![(1, format!("Subproject commit {before}"))];
+    assert_eq!(
+        seen,
+        [("a.rs", ignored.clone()), ("b.bin", ignored), ("sub", sub)]
+    );
+}
+
 #[test]
 fn the_diff_reader_lists_deleted_and_empty_files_and_keeps_a_plus_plus_line_as_content() {
     let f = fx_builtin("diff-reader");
