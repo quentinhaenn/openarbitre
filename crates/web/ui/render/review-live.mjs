@@ -31,6 +31,9 @@ const fresh = () => ({
   noText: false,
   textMs: 0,
   down: false,
+  state: 'open',
+  merges: [],
+  mergeAnswer: undefined,
   sent: [],
 })
 let S = fresh()
@@ -50,7 +53,8 @@ const answer = (action, input) => {
     case 'anvil.project.list': return { projects: [{ name: 'p', environment: 'personal', repos: ['/r/anvil'] }] }
     case 'prs.account.list': return { accounts: [{ environment: 'personal', login: 'me' }] }
     case 'prs.version': return { fetched_at: Date.now(), snapshot_version: 1, status: 'ok' }
-    case 'prs.list': return { environment: 'personal', viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: [{ locator: LOC, title: 'Nextest configuration', head: S.head, state: 'open', checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
+    case 'prs.refresh': return { environment: 'personal', status: 'ok' }
+    case 'prs.list': return { environment: 'personal', viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: [{ locator: LOC, title: 'Nextest configuration', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
     case 'diff.report': return { report, comparison }
     case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
     case 'diff.excerpt': {
@@ -60,6 +64,13 @@ const answer = (action, input) => {
       return { ref: input.ref, path: input.path, side: input.side, range: { start: input.start, end: input.end }, window: { start, end }, lines: Array.from({ length: end - start + 1 }, (_, i) => ({ line: start + i, text: `line ${start + i}`, in_range: true })) }
     }
     case 'diff.summarize': S.stale = false; return { ...answer('diff.summary', input), written: true }
+    case 'pilot/prs.merge': {
+      S.merges.push(input.input)
+      if (S.mergeAnswer === 'lost') return 'lost'
+      if (S.mergeAnswer && !input.input.override_reason) return refuse(S.mergeAnswer, 'layers')
+      S.state = 'merged'
+      return { decision_check: input.input.override_reason ? 'overridden' : 'checked', locator: LOC, merge_sha: 'e'.repeat(40) }
+    }
     case 'pilot/diff.review': {
       S.sent.push(input.input)
       if (S.stale) return refuse('review_stale', 'the decision is not in the stored summary of that head, or it changed')
@@ -84,6 +95,7 @@ const serve = async () => {
       if (url.pathname === '/api/diff.excerpt' && S.textMs) await new Promise((r) => setTimeout(r, S.textMs))
       if (url.pathname === '/api/diff.summary' && S.down) return res.destroy()
       const d = answer(url.pathname.slice(5), JSON.parse(body || url.searchParams.get('input') || '{}'))
+      if (d === 'lost') return res.destroy()
       res.setHeader('Content-Type', 'application/json')
       return res.end(JSON.stringify(d.ok === false ? d : { ok: true, data: d }))
     }
@@ -187,6 +199,46 @@ try {
   assert.match(await text('article .vnow'), /another head \(dddddddd\): the files may have changed since/)
   assert.match(await text('.ledger'), /1 given at another head/)
   await shot('carried')
+
+  // merge from the page: what it does not wait for is said, one call for the head read
+  await p.setViewport(1440, 900)
+  await open()
+  assert.match(await text('.mergebox'), /2 decisions have no verdict\. The merge does not wait for them\./)
+  assert.equal((await button('Merge')).off, false, 'the merge asks no more than the gate does')
+  await p.evaluate(() => document.querySelector('.mergebox').scrollIntoView())
+  await shot('merge')
+  await click('Merge')
+  await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'the page says it is merged')
+  assert.deepEqual(S.merges, [{ environment: 'personal', locator: LOC, head: HEAD, title: `Merge ${LOC}: Nextest configuration`, message: '' }])
+  assert.equal(await button('Merge'), null, 'a merged pull request offers no merge')
+
+  // a violated rule: refused by the server, merged only with a written reason
+  await open({ mergeAnswer: 'pr_decision_failed' })
+  await click('Merge')
+  await wait(() => !!document.querySelector('.mergebox [role="alert"] input'), 'the refusal asks for a reason')
+  assert.equal((await button('Merge anyway')).off, true)
+  await p.evaluate(() => document.querySelector('.mergebox [role="alert"]').scrollIntoView())
+  await shot('merge-refused')
+  await p.evaluate(() => { const i = document.querySelector('.mergebox [role="alert"] input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'known and accepted'); i.dispatchEvent(new Event('input', { bubbles: true })) })
+  await click('Merge anyway')
+  await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'merged with the reason')
+  assert.deepEqual(S.merges.map((m) => m.override_reason), [undefined, 'known and accepted'])
+
+  // a lost answer is unknown, and is not sent again
+  await open({ mergeAnswer: 'lost' })
+  await click('Merge')
+  await wait(() => /not known|may have|unknown/i.test(document.body.innerText), 'a lost answer is said as unknown')
+  await new Promise((r) => setTimeout(r, 400))
+  assert.equal(S.merges.length, 1, 'and never retried')
+
+  // off: a refused decision, another head
+  await open({ reviews: { 'config:.config/nextest.toml': { review: 'rejected', reason: 'too wide', reviewed_head: HEAD } } })
+  assert.equal((await button('Merge')).off, true, 'a refused decision turns the merge off')
+  await open()
+  S.head = 'c'.repeat(40)
+  await click('Refresh')
+  await wait(() => /head moved since this report was read: read it again before merging/.test(document.querySelector('.mergebox')?.textContent), 'another head turns the merge off')
+  assert.equal((await button('Merge')).off, true)
 
   // a summary that cannot be read claims nothing and can be read again
   S = { ...fresh(), down: true }

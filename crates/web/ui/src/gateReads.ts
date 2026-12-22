@@ -155,3 +155,11 @@ export function recordedWords(i: RDecision, head: string): string | null {
   const since = i.reviewedHead === head ? '' : i.review === 'rejected' ? '. The files may have changed since' : ': the files may have changed since'
   return `You ${i.review === 'accepted' ? 'accepted' : 'refused'} this decision ${at}${why}${since}${i.review === 'accepted' || since ? '.' : ''}`
 }
+/** Why Merge is off on the page, `null` when it is on: the head read must be the head listed, then what the old list asks. */
+export function mergeHereOff(_l: Listed, _head: string): string | null {
+  throw new Error('todo')
+}
+/** What the merge does not wait for, said next to the button; `null` when every decision has a verdict. */
+export function unsettledLine(_g: GateRead): string | null {
+  throw new Error('todo')
+}
