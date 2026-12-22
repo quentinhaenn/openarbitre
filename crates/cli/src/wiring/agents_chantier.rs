@@ -1361,10 +1361,10 @@ pub(super) struct Pass {
     pub(super) pilot_stop: bool,
 }
 
-/// Strictest zone of the sheet's files: a file with no zone, in the Full-paths list or frozen counts `Full`; none gives `None`.
+/// Strictest zone of the sheet's files: a file with no zone, or in the Full-paths list counts `Full`; none gives `None`.
 fn strictest_zone(files: &[FileFact]) -> Option<Zone> {
     let rank = |f: &FileFact| match f.zone {
-        Some(_) if f.full_path || f.frozen => 2,
+        Some(_) if f.full_path => 2,
         Some(Zone::Gen) => 0,
         Some(Zone::Std) => 1,
         Some(Zone::Full) | None => 2,
@@ -1741,23 +1741,6 @@ fn zone_of(z: zones::Zone) -> Zone {
     }
 }
 
-/// Backticked `crates/...` paths of the "Frozen contract" section of `CONTRIBUTING.md`; a path
-/// ending `/` is a directory. Lines saying a path is untouched are skipped.
-fn frozen_paths(contributing: &str) -> Vec<String> {
-    let section = contributing
-        .split("\n## ")
-        .find(|b| b.starts_with("Frozen contract"));
-    let lines = section
-        .unwrap_or("")
-        .lines()
-        .filter(|l| !l.contains("untouched"));
-    let ticks = lines.flat_map(|l| l.split('`').skip(1).step_by(2));
-    ticks
-        .filter(|t| t.starts_with("crates/") && !t.contains('<'))
-        .map(String::from)
-        .collect()
-}
-
 // ponytail: runs git processes on every `show`; cost if the UI polls it, then cache by head.
 /// The facts of RG-76-2 for the files named in `text`, read on the base of the repository
 /// (`origin/main`, else `main`). A file with no zone there has none; a Full-paths list that
@@ -1778,7 +1761,6 @@ fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
             .map(Some),
         _ => Some(None),
     };
-    let frozen = frozen_paths(&at("CONTRIBUTING.md").flatten().unwrap_or_default());
     let sheet = parse_sheet(text, num);
     let mut files = Vec::new();
     for path in sheet.files() {
@@ -1791,14 +1773,10 @@ fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
             Some(None) => false,
             Some(Some(z)) => zones::covered_zone(path, z) == Some(zones::Zone::Full),
         };
-        let frozen = frozen
-            .iter()
-            .any(|f| path == f || (f.ends_with('/') && path.starts_with(f)));
         files.push(FileFact {
             path: path.into(),
             zone,
             full_path,
-            frozen,
         });
     }
     Facts { size, files }

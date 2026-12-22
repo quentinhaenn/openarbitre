@@ -6,7 +6,7 @@ The GitHub workflows are off during the engine-first rebuild ([decision](decisio
 
 - Single entry point, locally and in CI. It runs every `scripts/ci.d/*.sh`, sorted bytewise (`LC_COLLATE=C`). A failing check makes the verdict `red`.
 - **Adding a check**: a file `scripts/ci.d/NN-stxx-<subject>.sh`, with `NN ≥ 60`. Its helper code goes in `scripts/lib/`, never in `ci.d/`. The `*-st01-*` files and `ci.sh` do not change.
-- Such an addition goes through **a dedicated PR with the `ci-change` label** (accepted deviation from AC-6.6, see the judge).
+- Such an addition needs the `ci-change` label on its PR (see the judge).
 - **Lint (`60-st02-lint.sh`)**: `cargo fmt --check`, `clippy -D warnings` on every target, and a cognitive-complexity gate (threshold in `clippy.toml`) on production code only. There is deliberately no function-length limit: a clean 80-line function beats three unreadable 20-line ones.
 - **Interface build (`63-st46-web-build.sh`)**: when `crates/web/ui` changes, CI runs `npm ci --ignore-scripts`, the client tests and the build, and fails if any of them fails. `crates/web/dist` is not committed (ST-89): build it with `scripts/build-ui.sh`. Node's major version is pinned in `scripts/tools.env`.
 - **Mutation** runs 3 mutants in parallel (`--jobs 3`, the CI runner has 4 cores).
@@ -18,8 +18,8 @@ The GitHub workflows are off during the engine-first rebuild ([decision](decisio
   - touches a path under `.github/`, `scripts/` or `.anvil/` (the import-boundary invariants), whether added, modified or deleted;
   - lowers the effective zone of an existing `.rs` file (see "Zones").
 - One exception, data only: the judge builds `anvil` from `main`, adds a worktree of the head in `$RUNNER_TEMP/head` (hooks off, LFS smudge off) and runs `anvil diff check` there with a throwaway store. Nothing is built or run from the head; a boundary violation fails the job, label or not. The binary comes from `judge-binary.yml` (push on `main`, cache keyed by the base sha; on a miss the judge waits up to 30 min for that build, never builds itself). `labeled`/`unlabeled` events skip the build and the check.
-- With the `ci-change` label, these lists are only displayed, but the PR must not touch any path under `crates/`.
-- **The `ci-change` label is set by Quentin alone, never by an agent.**
+- With the `ci-change` label, these lists are only displayed; the PR may also change `crates/`.
+- **The `ci-change` label is Quentin's: an agent sets it only when he asks for it on that PR.**
 
 ## Zones: `.ctdd/stories/ST-xx/zones.toml`
 

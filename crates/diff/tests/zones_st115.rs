@@ -132,7 +132,8 @@ fn gate_files_are_full() {
     // wrong case: drop one gate file from scripts/full-paths.toml (the real file, read here)
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/full-paths.toml");
     let list = fs::read_to_string(file).unwrap();
-    let z = zones("Gen = [\"crates/cli/**\", \"crates/diff/**\", \"scripts/**\"]\n").with_full_paths(Some(&list));
+    let z = zones("Gen = [\"crates/cli/**\", \"crates/diff/**\", \"scripts/**\"]\n")
+        .with_full_paths(Some(&list));
     for p in [
         "crates/diff/src/zones.rs",
         "crates/diff/src/checkout.rs",

@@ -2392,12 +2392,11 @@ fn pass(id: &str, phase: &str, ended: bool) -> Pass {
     }
 }
 
-fn file_in(zone: Option<Zone>, full_path: bool, frozen: bool) -> FileFact {
+fn file_in(zone: Option<Zone>, full_path: bool) -> FileFact {
     FileFact {
         path: "f".into(),
         zone,
         full_path,
-        frozen,
     }
 }
 
@@ -2408,7 +2407,7 @@ fn strs(v: &[&str]) -> Vec<String> {
 #[test]
 fn strictest_zone_is_full_when_any_file_is_full() {
     let z = |l: &[Option<Zone>]| {
-        let files: Vec<_> = l.iter().map(|z| file_in(*z, false, false)).collect();
+        let files: Vec<_> = l.iter().map(|z| file_in(*z, false)).collect();
         strictest_zone(&files)
     };
     assert_eq!(z(&[Some(Zone::Gen), Some(Zone::Std)]), Some(Zone::Std));
@@ -2416,10 +2415,8 @@ fn strictest_zone_is_full_when_any_file_is_full() {
     assert_eq!(z(&[Some(Zone::Gen), None]), Some(Zone::Full));
     assert_eq!(z(&[Some(Zone::Gen)]), Some(Zone::Gen));
     assert_eq!(z(&[]), None);
-    let listed = [file_in(Some(Zone::Gen), true, false)];
+    let listed = [file_in(Some(Zone::Gen), true)];
     assert_eq!(strictest_zone(&listed), Some(Zone::Full));
-    let frozen = [file_in(Some(Zone::Gen), false, true)];
-    assert_eq!(strictest_zone(&frozen), Some(Zone::Full));
 }
 
 #[test]

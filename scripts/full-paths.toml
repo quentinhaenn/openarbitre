@@ -31,5 +31,7 @@ Full = [
   "crates/codegraph/src/lib.rs",
   "crates/codegraph/src/cache.rs",
   "crates/codegraph/src/tree.rs",
+  "crates/cli/tests/conformance.rs",
+  "crates/cli/tests/support/**",
   "scripts/full-paths.toml",
 ]
