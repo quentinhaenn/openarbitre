@@ -67,8 +67,9 @@ Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by th
 | `agents.progress.list` serves the repository of file stories | UX | ST-233 |
 | watched-repository scope (re-examines ST-190 and #466 first) | B | ST-234 |
 | Review: steady layout, honest disabled actions, quiet empty parts, unreadable source state | UX | ST-235 |
+| store states `deferred` and `admin_closed` (full cycle, after the ST-197 cutover; reason, author, date, ref; resume conditions; never bypasses a mandatory validation; store, Work and Needs you consistent) | A | ST-236 |
 
-**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-236.
+**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-237.
 
  Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 
