@@ -85,7 +85,12 @@ fn pr_props() -> Vec<Property> {
     let s = || string(None);
     let check = Schema::Object(vec![
         prop("name", "Check name.", true, s()),
-        prop("state", "success, failure, pending or none.", true, s()),
+        prop(
+            "state",
+            "success, skipped, neutral, failure or pending.",
+            true,
+            s(),
+        ),
     ]);
     vec![
         prop("locator", "owner/repo#n.", true, s()),
