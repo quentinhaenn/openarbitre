@@ -45,11 +45,11 @@
   },
   "tasks": {
     "T-1": {
-      "status": "in_progress",
-      "note": "skeleton + red tests",
+      "status": "done",
+      "note": "task machine, plan rules, laws/task.law; 22 green, wrong case todo->done tried (3 red)",
       "pr": 1,
       "started": "2026-12-22T00:32:59+00:00",
-      "at": "2026-12-22T00:32:59+00:00"
+      "at": "2026-12-22T00:39:40+00:00"
     },
     "T-2": {
       "status": "todo",
