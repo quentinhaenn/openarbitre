@@ -62,23 +62,24 @@ pub struct Resolution {
     pub reason: String,
 }
 
+/// The withdrawn decisions `id` succeeded to.
+fn predecessors<'a>(id: &str, lineages: &'a [Lineage]) -> Vec<&'a str> {
+    let named = |l: &&Lineage| l.successors.iter().any(|s| s == id);
+    let of = lineages.iter().filter(named);
+    of.map(|l| l.decision.as_str()).collect()
+}
+
 /// RG-8: `id` itself owes a rejection.
 pub fn owes(id: &str, log: &[Entry], lineages: &[Lineage]) -> bool {
+    use Verdict::{Accepted, Acknowledged, Rejected};
     let last = |id: &str, kinds: &[Verdict]| {
         let mut on = log.iter().rev().filter(|e| e.decision == id);
         on.find(|e| kinds.contains(&e.verdict)).map(|e| e.verdict)
     };
-    let preds = |id: &str| {
-        let naming = lineages
-            .iter()
-            .filter(|l| l.successors.iter().any(|s| s == id));
-        naming.map(|l| l.decision.as_str()).collect::<Vec<_>>()
-    };
-    use Verdict::{Accepted, Rejected};
-    if let Some(v) = last(id, &CLEARING) {
+    if let Some(v) = last(id, &[Accepted, Rejected, Acknowledged]) {
         return v == Rejected;
     }
-    let (mut seen, mut todo) = (BTreeSet::new(), preds(id));
+    let (mut seen, mut todo) = (BTreeSet::new(), predecessors(id, lineages));
     while let Some(p) = todo.pop() {
         if !seen.insert(p) {
             continue;
@@ -86,26 +87,48 @@ pub fn owes(id: &str, log: &[Entry], lineages: &[Lineage]) -> bool {
         match last(p, &[Accepted, Rejected]) {
             Some(Rejected) => return true,
             Some(_) => {}
-            None => todo.extend(preds(p)),
+            None => todo.extend(predecessors(p, lineages)),
         }
     }
     false
 }
 
-const CLEARING: [Verdict; 3] = [Verdict::Accepted, Verdict::Rejected, Verdict::Acknowledged];
+/// When `id`, or a decision it succeeded to, was last rejected.
+fn rejected_at(id: &str, log: &[Entry], lineages: &[Lineage]) -> Option<i64> {
+    let (mut seen, mut todo) = (BTreeSet::new(), vec![id]);
+    while let Some(p) = todo.pop() {
+        if seen.insert(p) {
+            todo.extend(predecessors(p, lineages));
+        }
+    }
+    let on = log.iter().filter(|e| seen.contains(e.decision.as_str()));
+    on.filter(|e| e.verdict == Verdict::Rejected)
+        .map(|e| e.at)
+        .max()
+}
 
 /// RG-9: the live decisions that owe, then the withdrawn ones whose rejection no successor took
-/// over. `live` is the last decision list.
-pub fn carriers(live: &[Decision], log: &[Entry], lineages: &[Lineage]) -> Vec<Carrier> {
+/// over. `live` is the last decision list, `revisions` the review revision of each.
+pub fn carriers(
+    live: &[Decision],
+    revisions: &BTreeMap<String, String>,
+    log: &[Entry],
+    lineages: &[Lineage],
+) -> Vec<Carrier> {
     let is_live = |id: &str| live.iter().any(|d| d.id == id);
-    // A verdict given before the pilot could know of the succession takes nothing over.
-    let judged_since = |id: &str, by: &str| {
+    // C-3: an acceptance of what `by` is now, given once it was named after the rejection.
+    let accepted_for = |id: &str, by: &str| {
+        let rejected = rejected_at(id, log, lineages);
         let naming = lineages
             .iter()
             .filter(|l| l.decision == id && l.successors.iter().any(|s| s == by));
-        let named = naming.map(|l| l.at).min();
-        log.iter()
-            .any(|e| e.decision == by && CLEARING.contains(&e.verdict) && Some(e.at) > named)
+        let named = naming.map(|l| l.at).filter(|at| Some(*at) > rejected).min();
+        log.iter().any(|e| {
+            e.decision == by
+                && e.verdict == Verdict::Accepted
+                && revisions.get(by) == Some(&e.review_revision)
+                && named.is_some_and(|n| e.at > n)
+        })
     };
     let taken_over = |id: &str| {
         let Some(l) = latest(id, lineages) else {
@@ -114,13 +137,13 @@ pub fn carriers(live: &[Decision], log: &[Entry], lineages: &[Lineage]) -> Vec<C
         let successors: Vec<_> = live
             .iter()
             .filter(|d| l.successors.contains(&d.id))
-            .filter(|d| owes(&d.id, log, lineages) || judged_since(id, &d.id))
+            .filter(|d| owes(&d.id, log, lineages) || accepted_for(id, &d.id))
             .collect();
         let cited = |place: &String| {
             let mut by = successors.iter();
             by.any(|d| blocks_of(d).contains(place.as_str()))
         };
-        !l.successors.is_empty()
+        !successors.is_empty()
             && !l.blocks.is_empty()
             && l.blocks.values().all(|f| match f {
                 Fate::Followed(places) => places.iter().all(cited),
@@ -198,11 +221,13 @@ pub fn resolve(
 /// The review revision an acknowledgement of the withdrawn `id` names: its lineage's, else its
 /// last verdict's, else a fixed word, so that no carrier is out of reach.
 pub fn last_revision(id: &str, log: &[Entry], lineages: &[Lineage]) -> String {
-    let verdict = || log.iter().rev().find(|e| e.decision == id);
-    latest(id, lineages)
-        .map(|l| &l.review_revision)
-        .or_else(|| verdict().map(|e| &e.review_revision))
-        .map_or_else(|| "unrecorded".into(), String::clone)
+    let verdict = log.iter().rev().find(|e| e.decision == id);
+    let known = [
+        latest(id, lineages).map(|l| &l.review_revision),
+        verdict.map(|e| &e.review_revision),
+    ];
+    let found = known.into_iter().flatten().find(|r| !r.is_empty());
+    found.map_or_else(|| "unrecorded".into(), String::clone)
 }
 
 fn latest<'a>(id: &str, lineages: &'a [Lineage]) -> Option<&'a Lineage> {

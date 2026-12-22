@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use anvil_diff::carry::Fate;
 use anvil_diff::lineage::{
-    Carrier, Lineage, Objection, Outstanding, Resolution, Resolved, carriers, last_revision,
+    self, Carrier, Lineage, Objection, Outstanding, Resolution, Resolved, last_revision,
     objections, outstanding, owes, resolve,
 };
 use anvil_diff::model::Decision;
@@ -23,8 +23,18 @@ fn on(id: &str, blocks: &[&str]) -> Decision {
     decision(id, &f.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
-fn log(of: &[(&str, Verdict)]) -> Vec<Entry> {
-    of.iter().map(|(d, v)| entry(d, *v, "r1")).collect()
+fn log(verdicts: &[(&str, Verdict)]) -> Vec<Entry> {
+    let at = |(n, (d, v)): (usize, &(&str, Verdict))| Entry {
+        at: 10 * (n as i64 + 1),
+        ..entry(d, *v, "r1")
+    };
+    verdicts.iter().enumerate().map(at).collect()
+}
+
+/// Every live decision is at the revision `entry` judges.
+fn carriers(live: &[Decision], log: &[Entry], lineages: &[Lineage]) -> Vec<Carrier> {
+    let now = live.iter().map(|d| (d.id.clone(), "r1".to_string()));
+    lineage::carriers(live, &now.collect(), log, lineages)
 }
 
 fn live(id: &str) -> Carrier {
@@ -121,6 +131,13 @@ fn st223_a_part_no_successor_explains_is_still_owed_by_the_withdrawn_one() {
     assert_eq!(with(Fate::Unmapped), [gone("d-a")]);
     assert_eq!(with(followed(&[B1])), []);
     assert_eq!(with(Fate::Gone), []);
+    // every block gone: the successors that count must be there all the same
+    let all = [lineage("d-a", &["d-b"], &[(B1, Fate::Gone)])];
+    assert_eq!(carriers(&ds, &v, &all), []);
+    assert_eq!(carriers(&ds, &v[..1], &all), [live("d-b")]);
+    let stranger = [lineage("d-a", &["d-z"], &[(B1, Fate::Gone)])];
+    let got = carriers(&ds, &v, &stranger);
+    assert_eq!(got, [gone("d-a"), gone("d-z")]);
     // a lineage that did not record its blocks proves nothing
     let l = [lineage("d-a", &["d-b"], &[])];
     assert_eq!(carriers(&ds, &v, &l), [gone("d-a")]);
@@ -151,7 +168,8 @@ fn st223_an_acceptance_older_than_the_succession_clears_nothing() {
     let mut v = before.to_vec();
     v.push(at("d-x", ClarificationRequested, 6));
     assert_eq!(carriers(&ds, &v, &[named(5)]), [gone("d-a")]);
-    assert_eq!(carriers(&ds, &before, &[named(1)]), [gone("d-a")]);
+    let very = [at("d-a", Rejected, 2), at("d-x", Accepted, 5)];
+    assert_eq!(carriers(&ds, &very, &[named(5)]), [gone("d-a")]);
     // cleared by the acknowledgement, or by a verdict given once it was named
     let mut acked = before.to_vec();
     acked.push(at("d-a", Acknowledged, 6));
@@ -162,12 +180,93 @@ fn st223_an_acceptance_older_than_the_succession_clears_nothing() {
     assert_eq!(carriers(&ds, &v, &[named(5), named(9)]), []);
 }
 
+fn verdict_at(d: &str, v: Verdict, at: i64) -> Entry {
+    Entry {
+        at,
+        ..entry(d, v, "r1")
+    }
+}
+
+fn named_at(d: &str, by: &str, at: i64) -> Lineage {
+    Lineage {
+        at,
+        ..lineage(d, &[by], &[(B1, followed(&[B1]))])
+    }
+}
+
+/// C-2: the pilot acknowledged the successor on a head that was not analysed, never the rejected
+/// decision.
+#[test]
+fn st223_acknowledging_a_successor_clears_that_one_alone() {
+    let l = [named_at("d-a", "d-c", 5)];
+    let mut v = vec![
+        verdict_at("d-a", Rejected, 1),
+        verdict_at("d-c", Acknowledged, 7),
+    ];
+    let ds = [on("d-c", &[B1])];
+    assert_eq!(carriers(&ds, &v, &l), [gone("d-a")]);
+    v.push(verdict_at("d-c", Accepted, 8));
+    assert_eq!(carriers(&ds, &v, &l), []);
+}
+
+/// The branch went back, the pilot rejected there, the branch came forward again.
+#[test]
+fn st223_an_acceptance_older_than_the_rejection_clears_nothing() {
+    let ds = [on("d-b", &[B1])];
+    let mut l = vec![named_at("d-a", "d-b", 5)];
+    let mut v = vec![
+        verdict_at("d-b", Accepted, 7),
+        verdict_at("d-a", Rejected, 9),
+    ];
+    assert_eq!(carriers(&ds, &v, &l), [gone("d-a")], "not named since");
+    l.push(named_at("d-a", "d-b", 11));
+    assert_eq!(carriers(&ds, &v, &l), [gone("d-a")]);
+    v.push(verdict_at("d-b", Accepted, 12));
+    assert_eq!(carriers(&ds, &v, &l), []);
+}
+
+/// The same, when the rejection was given on a predecessor.
+#[test]
+fn st223_an_inherited_rejection_keeps_its_own_time() {
+    let ds = [on("d-b", &[B1])];
+    let l = [
+        named_at("d-r", "d-a", 3),
+        named_at("d-a", "d-b", 5),
+        named_at("d-r", "d-a", 10),
+        named_at("d-a", "d-b", 11),
+    ];
+    let mut v = vec![
+        verdict_at("d-b", Accepted, 7),
+        verdict_at("d-r", Rejected, 9),
+        verdict_at("d-r", Acknowledged, 10),
+    ];
+    assert_eq!(carriers(&ds, &v, &l), [gone("d-a")]);
+    v.push(verdict_at("d-b", Accepted, 12));
+    assert_eq!(carriers(&ds, &v, &l), []);
+}
+
+/// The successor took more lines after the pilot accepted it.
+#[test]
+fn st223_an_acceptance_of_another_content_clears_nothing() {
+    let ds = [on("d-b", &[B1])];
+    let l = [named_at("d-a", "d-b", 5)];
+    let v = [
+        verdict_at("d-a", Rejected, 1),
+        verdict_at("d-b", Accepted, 7),
+    ];
+    let at = |r: &str| BTreeMap::from([("d-b".to_string(), r.to_string())]);
+    assert_eq!(lineage::carriers(&ds, &at("r1"), &v, &l), []);
+    assert_eq!(lineage::carriers(&ds, &at("r2"), &v, &l), [gone("d-a")]);
+    let unknown = BTreeMap::new();
+    assert_eq!(lineage::carriers(&ds, &unknown, &v, &l), [gone("d-a")]);
+}
+
 /// The store does not list lineages by time.
 #[test]
 fn st223_the_order_of_the_lineage_records_does_not_matter() {
     let old = lineage("d-a", &["d-b"], &[(B1, followed(&[B1]))]);
     let new = Lineage {
-        at: 5,
+        at: 25,
         ..lineage("d-a", &["d-b"], &[(B1, Fate::Unmapped)])
     };
     let v = log(&[("d-a", Rejected), ("d-b", Accepted)]);
@@ -188,6 +287,19 @@ fn st223_every_withdrawn_carrier_can_be_acknowledged() {
     let revision = |id: &str| last_revision(id, &v, &l);
     assert_eq!(revision("d-a"), "r-gone", "its lineage first");
     assert_eq!(revision("d-lost"), "r1", "else its last verdict");
+    assert_eq!(last_revision("d-a", &v, &[]), "r1");
+    let newer = Lineage {
+        at: 99,
+        review_revision: "r-newer".into(),
+        ..l[0].clone()
+    };
+    let both = [newer, l[0].clone()];
+    assert_eq!(last_revision("d-a", &v, &both), "r-newer");
+    let empty = Lineage {
+        review_revision: String::new(),
+        ..l[0].clone()
+    };
+    assert_eq!(last_revision("d-a", &v, &[empty]), "r1", "nothing recorded");
     let ids = ["d-a", "d-b", "d-lost"];
     let now = Now {
         head: "h".into(),

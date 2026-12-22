@@ -292,7 +292,8 @@ fn occurrences(found: &[&Found], next: &[Placed]) -> Vec<String> {
 
 /// What became of the previous block `p` (ST-223 RG-7); `claimed` counts the former blocks each
 /// block of `next` matches.
-// ponytail: a hunk moved to another file reads as gone, its content hash holds the path.
+// ponytail: a hunk moved to another file reads as gone, its content hash holds the path; and gone
+// is for good, the record holds no hash to know the text if it is put back.
 fn fate(p: Option<(&Placed, &Found)>, next: &[Placed], claimed: &[usize]) -> Fate {
     let Some((p, f)) = p.filter(|(_, f)| f.mapped) else {
         return Fate::Unmapped;

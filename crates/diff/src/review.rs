@@ -85,10 +85,18 @@ pub fn snapshot(d: &Decision, parts: Vec<(&'static str, Value)>) -> BTreeMap<Str
 /// RG-2: the state of `decision`, whose review revision is `now`. `answered`: its latest request
 /// at this revision has an answer that applies (`request::answered`).
 pub fn state(decision: &str, now: &str, log: &[Entry], answered: bool) -> State {
-    let Some(last) = log.iter().rev().find(|e| e.decision == decision) else {
+    let on = || log.iter().rev().filter(|e| e.decision == decision);
+    let Some(last) = on().next() else {
         return State::ToReview;
     };
+    // C-5: an acknowledgement leaves a question open, only an acceptance or an answer closes it
+    let closing = [Verdict::Accepted, Verdict::ClarificationRequested];
+    let asked = || {
+        let e = on().find(|e| closing.contains(&e.verdict));
+        e.is_some_and(|e| e.verdict != Verdict::Accepted && e.review_revision == now)
+    };
     match last.verdict {
+        Verdict::Acknowledged if !answered && asked() => State::ClarificationRequested,
         Verdict::Acknowledged => State::ToReview,
         _ if last.review_revision != now => State::Stale,
         Verdict::Accepted => State::Accepted,

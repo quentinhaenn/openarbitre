@@ -47,8 +47,9 @@ pub struct Answer {
     pub at: i64,
 }
 
-/// RG-13; a block nobody can follow still applies: only the pilot closes its question. `revisions`: review revision per live decision; `fates`: what became of the blocks of
-/// the report the request names.
+/// RG-13; a block nobody can follow still applies: only the pilot closes its question.
+/// `revisions`: review revision per live decision; `fates`: what became of the blocks of the
+/// report the request names.
 pub fn applies(
     target: &Target,
     revisions: &BTreeMap<String, String>,

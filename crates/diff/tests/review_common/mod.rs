@@ -65,11 +65,11 @@ pub fn entry(decision: &str, verdict: Verdict, revision: &str) -> Entry {
     }
 }
 
-/// Written before every verdict of `entry`.
+/// Written between the first and the second verdict of a `log`.
 pub fn lineage(decision: &str, successors: &[&str], blocks: &[(&str, Fate)]) -> Lineage {
     Lineage {
         decision: decision.into(),
-        at: 0,
+        at: 15,
         review_revision: "r-gone".into(),
         successors: strings(successors),
         blocks: blocks

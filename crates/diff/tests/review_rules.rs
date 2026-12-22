@@ -158,7 +158,7 @@ fn st223_presented_names_every_field_with_the_quote_text() {
 #[test]
 fn st223_state_table() {
     use Verdict::*;
-    let cases: [Case; 13] = [
+    let cases: [Case; 20] = [
         ("none", vec![], false, State::ToReview),
         ("accepted", vec![(Accepted, "r1")], false, State::Accepted),
         ("rejected", vec![(Rejected, "r1")], false, State::Rejected),
@@ -219,6 +219,57 @@ fn st223_state_table() {
         (
             "acknowledged, back with another content",
             vec![(Rejected, "r0"), (Acknowledged, "r0")],
+            false,
+            State::ToReview,
+        ),
+        // C-5: only an acceptance given after the question, at this content, closes it
+        (
+            "asked, then accepted",
+            vec![(ClarificationRequested, "r1"), (Accepted, "r1")],
+            false,
+            State::Accepted,
+        ),
+        (
+            "accepted, then asked",
+            vec![(Accepted, "r1"), (ClarificationRequested, "r1")],
+            false,
+            State::ClarificationRequested,
+        ),
+        (
+            "asked, then accepted elsewhere",
+            vec![(ClarificationRequested, "r1"), (Accepted, "r0")],
+            false,
+            State::Stale,
+        ),
+        (
+            "asked, then acknowledged",
+            vec![
+                (Rejected, "r1"),
+                (ClarificationRequested, "r1"),
+                (Acknowledged, "r1"),
+            ],
+            false,
+            State::ClarificationRequested,
+        ),
+        (
+            "asked elsewhere, then acknowledged",
+            vec![(ClarificationRequested, "r0"), (Acknowledged, "r1")],
+            false,
+            State::ToReview,
+        ),
+        (
+            "asked, answered, then acknowledged",
+            vec![(ClarificationRequested, "r1"), (Acknowledged, "r1")],
+            true,
+            State::ToReview,
+        ),
+        (
+            "asked, accepted, then acknowledged",
+            vec![
+                (ClarificationRequested, "r1"),
+                (Accepted, "r1"),
+                (Acknowledged, "r1"),
+            ],
             false,
             State::ToReview,
         ),
