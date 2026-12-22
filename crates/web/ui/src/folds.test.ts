@@ -70,7 +70,7 @@ test('binary files are named: nothing on the page can show what changed in them'
 
 test('widely used means ten places or more outside the tests', () => {
   const places = (n: number, path = 'src/a.rs') => Array.from({ length: n }, (_, i) => at(path, i + 1))
-  const c = comparison([], [obs('nine', 'callers', [...places(9), ...places(30, 'crates/x/tests/a.rs')]), obs('ten', 'callers', places(10)), obs('more', 'callers', places(11)), obs('covered', 'tests', places(40))])
+  const c = comparison([], [obs('nine', 'callers', [...places(9), ...places(30, 'crates/x/tests/a.rs'), ...places(30, 'crates/x/src/a_tests.rs'), ...places(30, 'src/a.test.ts')]), obs('ten', 'callers', places(10)), obs('more', 'callers', places(11)), obs('covered', 'tests', places(40))])
   assert.deepEqual(folds.observationWarnings(['nine'], c), [])
   assert.deepEqual(folds.observationWarnings(['ten'], c), ['1 changed item used in 10 places or more'])
   assert.deepEqual(folds.observationWarnings(ids(c.observations), c), ['2 changed items used in 10 places or more'])

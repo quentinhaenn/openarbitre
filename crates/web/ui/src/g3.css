@@ -331,6 +331,8 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & .fold > summary:hover .runhead { color: var(--text) }
   & .fold > summary .runhead { color: var(--text-secondary) }
   & .fold > .hintl { padding-bottom: 12px }
+  & .fold.sub { margin: 0; overflow-wrap: anywhere }
+  & .fold .warn { display: inline-flex; gap: 6px; align-items: center; font: var(--text-sm)/1.45 var(--ui); color: var(--text) }
   & .file-diff { scroll-margin-block: 12px }
   & .fdiff { border-top: 1px solid var(--rule) }
   & .fdiff > summary { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; padding: 11px 4px; cursor: pointer; font: var(--text-xs)/1.5 var(--mono); overflow-wrap: anywhere; scroll-margin-top: 12px }
@@ -448,6 +450,7 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
   [data-g3] .dock .next { display: none }
   [data-g3] .mnext { position: sticky; bottom: 0; z-index: 6; display: flex; padding: 5px 10px; background: color-mix(in srgb, var(--iron) 88%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--border) }
   [data-g3] .mnext .next { flex: 1; max-width: none; margin: 0 }
+  [data-g3] .fold > summary { min-height: 44px; box-sizing: border-box; align-content: center }
   [data-g3] .ins { position: fixed; z-index: 40; inset: 0 0 56px; width: 100%; max-width: 100vw; box-sizing: border-box; border-left: 0 }
   [data-g3] .itabs { padding-left: 14px; gap: 6px }
 }
@@ -558,6 +561,7 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
 @media (max-width: 767px) {
   /* the status line, the tab bar and the next-step bar would stack: a live connection says nothing, so its line steps aside */
   [data-shell-col]:has([data-g3]) [data-status-line][data-conn=live] { display: none }
+  [data-shell-col]:has([data-g3]):has([data-status-line][data-conn=live]) > main { margin-bottom: 56px } /* that line held the room of the fixed navigation */
 }
 [data-shell=lintel] [role=menuitem]:focus-visible { background: var(--hover) }
 [data-shell=lintel] [role=menuitem] { font-size: var(--text-base); border-radius: 4px }
