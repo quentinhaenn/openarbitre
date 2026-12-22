@@ -7,7 +7,7 @@
 ## In short
 
 1. **No scheduler.** The kinds of work look alike by their words, not by their needs.
-2. **Share one thing now: the machine.** Heavy suites are ordered by hand between the agents' sessions. One line, built on `lockf` of macOS, gives them an order. No script to maintain.
+2. **Share one thing now: the machine.** Heavy suites are ordered by hand between the agents' sessions. One line, in which the suite itself holds a lock, gives them an order. No script to maintain.
 3. **Make work short before making it asynchronous.** Verify took 24 min 20 s on 2026-12-22. Another session measured that one of its tests spends 48.6 s writing its traces and 0.01 s without them, and that 43 of its 50 useful tests take 14 s without traces, build excluded. A short job needs no progress, no resume and no queue.
 
 **The question for the pilot: does every heavy suite of the agents go through that one line? Yes or no.** Recommended: yes. The reason is the rule that exists already (`AGENTS.md`, D: one heavy suite at a time), not a measure: nobody measured what two suites side by side cost.
@@ -46,20 +46,35 @@ One lock for everything would be wrong. "Who may build in this folder", "who may
 In `AGENTS.md`, D, in front of a whole suite or a cold build:
 
 ```
-/usr/bin/lockf -k -t 7200 /Users/<you>/.cargo/anvil-heavy.lock sh -c 'while pgrep -x cargo-nextest >/dev/null; do sleep 5; done; exec "$@"' sh <command>
+/usr/bin/perl -MFcntl=:flock -e '$^F=255; open H, q(>>), shift or die qq(lock: $!\n); alarm 7200; flock H, LOCK_EX or die qq(lock: $!\n); alarm 0; exec @ARGV or die qq($ARGV[0]: $!\n)' /Users/<you>/.cargo/anvil-heavy.lock <command>
 ```
 
-Tried as written, with a stand-in for `cargo-nextest`: order, a suite started outside the rule, arguments with spaces, exit code, wait limit.
+It opens the file, waits for its turn, then **becomes** the command, which keeps the lock. So the lock lasts as long as the suite, whatever happens to the session that started it.
 
-- **Order:** callers are served in order of arrival. The manual promises it with `-k`; tried with 5 and with 8 waiters. The scripts written by two sessions look every few seconds instead of waiting, so the first to look wins.
-- **Only the lock excludes.** The check inside waits for a suite whose caller was killed, or whose session forgot the rule. It narrows the gap and does not close it: such a suite can still start just after the check. One suite per command.
-- **What the check does not see:** `cargo test` (so Verify too), a cold build, tests that outlive their runner. After a killed caller, stop any leftover by hand before starting.
-- **Exit code 75: not run**, after two hours of waiting. Look at who holds the lock; do not relaunch in a loop. The limit covers the lock, not the check inside: a suite that hangs outside the lock is waited for without end, and is stopped by hand.
-- **Never inside a suite:** neither the lock nor the check is used by anything a suite starts. It would wait for itself.
-- **The file:** never delete it and never omit `-k`, or two callers can hold two different locks. Write the absolute path: another `HOME` would be another lock. Not in the temporary folder, which changes with each test and is cleaned by macOS.
-- **A child left behind** by a finished command does not keep the lock: nobody waits for it, and it runs beside the next suite. Accepted.
+The pilot approved the direction on 2026-12-22 and asked for two checks: how it behaves when a session dies, and that a targeted test blocks nobody without reason. Tried with stand-ins, no cargo, under zsh and bash:
+
+| Case | Suite | Lock | Next caller |
+|---|---|---|---|
+| The session's shell is killed (KILL, TERM or HUP) | goes on | held by the suite | waits for its real end |
+| Its whole group is killed, or its terminal is closed | stops | freed | starts at once |
+| The suite is killed, a program it started lives on | stopped | held by that program | waits for it; `lsof` names it |
+| The suite ends and leaves a child behind | ended | held by the child | waits for it; `lsof` names it |
+| **A targeted test runs beside it**, without the lock | starts at once | not concerned | not concerned |
+| Five callers wait | | | served in order of arrival |
+| A waiting caller is killed | goes on | | the others keep their order |
+| Six sessions that queue again at once, 180 suites | | | never more than 5 suites of the others in between, the strict minimum |
+
+Rules:
+
+- **Whole suites and cold builds only.** A targeted test does not take the lock and never waits for it. **Nor does the pilot's own work.**
+- **Not run** gives an exit code other than 0: 142 after two hours of waiting, 2 when the lock or the command cannot be opened. Do not relaunch in a loop.
+- **A wait that seems too long:** `lsof /Users/<you>/.cargo/anvil-heavy.lock` lists who holds the file and who waits. A person or the orchestrator decides what to stop. With the runner of ST-229, a child that outlives its test was seen for a moment only (25 of 5,036 tests, before the runner waited for them), never for minutes. A test that starts a server and does not stop it would do it.
+- **Never inside a suite:** it would wait for itself, two hours.
+- **The file:** never delete it, or two callers can hold two different locks. Absolute path: another `HOME` would be another lock. Not in the temporary folder, which macOS cleans.
+- **It binds only those who use it.** A whole suite started without the line runs beside the others, and nothing prevents it.
 - **Disk:** the floor stays a check before starting. The two scripts use 14 GB to start, and stop at 11 or 10 GB. The right value is not known.
-- A targeted test does not take the lock. **The pilot's own work never waits for it.**
+
+Forms refused: `lockf -k <file>` with a `pgrep` check inside (**the first version of this page: do not use it**; a suite held the lock while it waited for the targeted test of another session, and everyone behind it waited too); `lockf` on an inherited file (0 of 16 runs in order of arrival; a caller was passed over by 34 suites, which is hours with real ones); one file per waiter (two suites could start together).
 
 It replaces the waiting part of these scripts, not their other uses (choosing a build folder, renewing dates, keeping a log).
 
@@ -92,4 +107,4 @@ Until then, a scheduler would be a second source of truth about what runs, besid
 
 ## Review
 
-Independent review (Opus, code read, locks tried on small files): go with corrections, two of them blocking. The shared command was a script of about 60 lines with one file per waiter; it is replaced by `lockf`. The facts of the table were corrected. A second reading asked one question, whether two suites can run together or a caller wait for ever: yes in narrow cases. The check moved into the line, the wait got a limit, and the cases that remain are written above.
+Independent review (Opus, code read, locks tried on small files): go with corrections, two of them blocking. The shared command was a script of about 60 lines with one file per waiter; it is replaced by `lockf`. The facts of the table were corrected. A second reading moved a check into the `lockf` line; the orchestrator then found that this check made suites wait for targeted tests. The line was replaced the same evening, after the trials above.
