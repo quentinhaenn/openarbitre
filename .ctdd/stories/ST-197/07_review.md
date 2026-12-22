@@ -150,10 +150,21 @@ T-1 to T-6 conform. T-7: the `AGENTS.md` and `light-cycle.md` parts moved to T-2
 |---|---|---|
 | R-1 | fixed: `submit_by` reads the tasks again under the lock | `a_task_reopened_or_added_during_the_prechecks_refuses_the_code_submit` |
 | R-2 | fixed: `seal_at` reads through `checkout::read_tree` (one `ls-tree`, one `cat-file --batch`) | existing `seal_at` tests |
-| R-3 | fixed: an empty lock holds nothing | `a_story_that_cites_no_rule_keeps_the_glue_files_free` |
+| R-3 | fixed: a story that cites no rule has no file bounds (corrected by the second pass, F-1) | `a_story_that_cites_no_rule_keeps_the_glue_files_free` |
 | R-4, R-5 | fixed: a malformed `.spec` refuses, a source that is not UTF-8 is skipped | `seal_at_refuses_a_malformed_spec_and_skips_a_source_that_is_not_utf8` |
 | R-6 | fixed: `note` and `pr` as fields; contract text completed | `a_bad_plan_is_refused_and_nothing_is_written` |
 | R-7 | fixed: an ended work item locks nothing | `status_ignores_an_ended_work_item_and_refuses_a_lock_that_does_not_decode` |
-| R-8 | `law.status`: cannot happen, a repository has one project (`memory_repo_taken`, `crates/memory/src/ops.rs:121`). Hand-run story hidden by a same name in another project: left, known limit of `main` (`ponytail:` comment), hand-run stories end with the MVP | |
+| R-8 | `law.status`: left: a repository has one project (`memory_repo_taken`, `crates/memory/src/ops.rs:121`), except when the same folder is registered under two spellings (F-4); display only. Hand-run story hidden by a same name in another project: left, known limit of `main` (`ponytail:` comment), hand-run stories end with the MVP | |
 | R-9 | fixed, except `--store`, read only | same tests |
 | Over-engineering | one `story_task` decoder, `TASK_STATUS` deleted; the three test helpers stay | |
+
+## Second pass (same reviewer, the fixes only, `69705bd1..2b8f4467`): CHANGES REQUESTED, then fixed
+
+| Finding | Decision | Test |
+|---|---|---|
+| F-1 [MAJOR] the fix of R-3 looked at the lock, not at the cited rules: a cited rule with no tagged test left the coder without file bounds | fixed: the bounds follow the cited rules | `a_cited_rule_with_no_tagged_test_still_bounds_the_code_submit` |
+| F-2 a story that cites no rule was stuck by a malformed `.spec` at the skeleton commit | fixed by F-1 | `a_story_that_cites_no_rule_keeps_the_glue_files_free` |
+| F-3 contract wording of that case | fixed | |
+| F-4 `memory_repo_taken` compares strings: `/r` and `/r/` may belong to two projects; `law.status` then shows the first | left, display only; the guard belongs to `anvil.memory.project.set` | |
+
+R-1, R-2, R-7 and the single decoder were confirmed. The fixes of this pass were not reviewed again.

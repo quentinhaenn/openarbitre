@@ -1458,7 +1458,7 @@ pub(super) fn reads_of(root: &Path, name: &str, rec: &Chantier) -> Option<Reads>
             let cited = cited_of(&at(b, "01_story.md")?, &num);
             seal_at(root, b, &cited).ok()
         })
-        .filter(holds);
+        .filter(|l| !l.tests.is_empty() || !l.files.is_empty());
     Some(Reads {
         text: at(&sheet_base, "01_story.md"),
         num,
@@ -1803,11 +1803,6 @@ async fn task_states<S: Store>(
 ) -> Result<Vec<(String, TaskStatus)>, ActionError> {
     let tasks = super::work::tasks_of(&ctx.store, project, name).await?;
     Ok(tasks.into_iter().map(|t| (t.id, t.status)).collect())
-}
-
-/// Whether `lock` seals anything: a story that cites no rule has an empty one.
-fn holds(lock: &anvil_ctdd::lock::Lock) -> bool {
-    !lock.tests.is_empty() || !lock.files.is_empty()
 }
 
 /// Every test of the `wanted` Rust files of `tree`: `(tags, sealed)`; `Err` on a failed read.
@@ -3089,8 +3084,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let sheet = at(&e.base, "01_story.md")
                         .map_err(fail)?
                         .ok_or_else(|| fail("no 01_story.md at the skeleton base".into()))?;
-                    let lock = seal_at(copy, &e.base, &cited_of(&sheet, &num)).map_err(fail)?;
-                    if holds(&lock) {
+                    // Bounds follow the cited rules: an empty lock of a cited rule still bounds.
+                    let cited = cited_of(&sheet, &num);
+                    if !cited.is_empty() {
+                        let lock = seal_at(copy, &e.base, &cited).map_err(fail)?;
                         let v = code_violations(copy, &story, &lock, (&by.base, &head), &named);
                         outcome.findings.extend(violation_findings(v));
                     }
