@@ -1227,6 +1227,92 @@ fn hits_left_by_a_killed_run_are_not_counted() {
     );
 }
 
+/// A compiled repository without dependency, whose own `target/` is ignored.
+fn plain_repo(tag: &str) -> PathBuf {
+    let d = repo(tag, LAW);
+    std::fs::write(d.join(".gitignore"), "/target\n").unwrap();
+    settle_lock(&d);
+    compile(&d, false).expect("compiles");
+    d
+}
+
+fn verify_in(d: &Path, target: &Path) -> Result<Value, ActionError> {
+    let target = Value::Str(target.display().to_string());
+    let input = Value::Object([("target_dir".to_string(), target)].into_iter().collect());
+    run("law.verify", &input, d, Path::new(""))
+}
+
+/// Replaces `to` by a file dated before any build, as `cp -p` does.
+fn put_old(to: &Path, text: &str) {
+    std::fs::write(to, text).unwrap();
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+    let f = std::fs::File::options().write(true).open(to).unwrap();
+    f.set_modified(old).unwrap();
+}
+
+// docs/decisions/verify-stale-build.md
+#[test]
+fn a_source_replaced_by_an_older_file_is_built_again() {
+    let d = plain_repo("old-file");
+    // relative: an absolute path through a link is taken for a folder outside
+    let target = Path::new("target");
+    let first = match verify_in(&d, target) {
+        Ok(v) => lines(&v).join("\n"),
+        Err(e) => e.message().to_string(),
+    };
+    assert!(!first.contains("REF-01 FAIL"), "{first}");
+    let broken = LIB.replace("is_refused() {}", "is_refused() { panic!() }");
+    put_old(&d.join("src/lib.rs"), &broken);
+    let e = verify_in(&d, target).expect_err("the new code fails its test");
+    assert!(e.message().contains("REF-01 FAIL"), "{}", e.message());
+}
+
+#[test]
+fn a_build_folder_outside_keeps_the_programs_of_another_run() {
+    let d = plain_repo("outside");
+    let target = std::env::temp_dir().join(format!("anvil-law-out-{}", std::process::id()));
+    let _ = verify_in(&d, &target);
+    let other = target.join("debug/deps/pricing-0123456789abcdef");
+    std::fs::write(&other, "").unwrap();
+    let _ = verify_in(&d, &target);
+    assert!(other.exists(), "a run in progress there loses its program");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_date_that_cannot_be_renewed_refuses_before_any_build() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = plain_repo("no-date");
+    let held = d.join("notes.txt");
+    std::fs::write(&held, "").unwrap();
+    let mode = |m| std::fs::set_permissions(&held, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0o000);
+    let e = verify_in(&d, Path::new("target"));
+    mode(0o644);
+    let e = e.expect_err("nothing vouches for this build");
+    assert_eq!(e.id(), "law_unwritable");
+    assert!(e.message().contains("notes.txt"), "{}", e.message());
+    assert!(!d.join("target/debug").exists(), "nothing was built");
+}
+
+#[cfg(unix)]
+#[test]
+fn only_the_files_of_the_checkout_get_a_new_date() {
+    let d = plain_repo("dates");
+    let outside = std::env::temp_dir().join(format!("anvil-law-far-{}", std::process::id()));
+    put_old(&outside, "");
+    put_old(&d.join("target.txt"), "");
+    std::os::unix::fs::symlink(&outside, d.join("far.txt")).unwrap();
+    let date = |p: &Path| std::fs::metadata(p).unwrap().modified().unwrap();
+    let before = date(&outside);
+    let _ = verify_in(&d, Path::new("target"));
+    assert_eq!(date(&outside), before, "a link does not reach outside");
+    assert!(
+        date(&d.join("target.txt")) > before,
+        "an untracked file is renewed"
+    );
+}
+
 #[test]
 fn a_malformed_hit_line_is_located_even_when_the_run_is_refused() {
     let bad = "    { use std::io::Write; let p = std::path::Path::new(&std::env::var(\"LAW_HITS_DIR\").unwrap()).join(\"hits.tsv\"); writeln!(std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap(), \"hit\\tREF-01\").unwrap(); }\n";
