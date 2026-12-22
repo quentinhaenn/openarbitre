@@ -25,3 +25,5 @@ Form 2 is written in one handler today (`result_as`, `wiring/agents_result.rs`).
 ## What does not change
 
 Every other right of a terminal stays as it is: starting or stopping sessions, the shared memory, `law.verify` on the command line. On those, dropping the identity still gives more rights than keeping it. Closing them is a separate decision, action by action, because the pilot's own terminal uses them.
+
+A related limit, read in the code and not tried: the presence window can end on the server a few seconds before the page knows it. An action that is not `pilot_only` and that the page sends in between (stopping or launching a session, `agents.reconcile`) is then judged and recorded as a terminal's, not as the pilot's. A `pilot_only` action is refused instead.
