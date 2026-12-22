@@ -68,6 +68,9 @@ pub(crate) trait Backend: Send + Sync {
     fn remove(&self, account: &str) -> std::io::Result<()>;
     fn accounts(&self) -> std::io::Result<Vec<String>>;
     fn set_accounts(&self, ids: &[String]) -> std::io::Result<()>;
+    fn is_keychain(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Clone)]
@@ -93,6 +96,11 @@ impl Store {
         }
         let _ = file;
         Self::file(dir)
+    }
+
+    /// Whether secrets rest in the login keychain (ST-222: no test may).
+    pub fn is_keychain(&self) -> bool {
+        self.backend.is_keychain()
     }
 
     /// In memory, for tests and callers that must not touch the disk.
@@ -289,6 +297,9 @@ fn io(e: keyring::Error) -> std::io::Error {
 
 #[cfg(target_os = "macos")]
 impl Backend for Keychain {
+    fn is_keychain(&self) -> bool {
+        true
+    }
     fn get(&self, a: &str) -> std::io::Result<Option<String>> {
         match Self::entry(a)?.get_password() {
             Ok(s) => Ok(Some(s)),
