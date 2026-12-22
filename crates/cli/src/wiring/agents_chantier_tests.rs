@@ -949,8 +949,9 @@ impl crate::modules::envforge::RepoForge for Held {
         &self,
         repo: &str,
         locator: &str,
+        branch: &str,
     ) -> Result<Option<anvil_prs::Refusal>, anvil_core::PortError> {
-        assert_eq!((repo, locator), ("r", "acme/app#36"));
+        assert_eq!((repo, locator, branch), ("r", "acme/app#36", "main"));
         Ok(Some(anvil_prs::Refusal::Blocked))
     }
 }
