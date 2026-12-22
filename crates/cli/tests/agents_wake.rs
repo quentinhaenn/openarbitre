@@ -483,7 +483,7 @@ fn an_unreadable_resume_answer_is_kept_unconfirmed_and_never_sent_twice_st_221()
     );
 }
 
-/// ST-243 step 0: what a copy of a store may do to the original's sessions.
+/// ST-243 step 0: a store that is not at its own place only reads.
 mod a_copy_of_the_store {
     use super::*;
 
@@ -509,21 +509,16 @@ mod a_copy_of_the_store {
         (f, a)
     }
 
-    /// `sandbox init --copy-from` the original; without `marked`, the marker goes: a copy by hand.
-    fn copied(f: &Fx, marked: bool) -> PathBuf {
-        let dir = f.c.store.parent().unwrap().join("copied");
-        let (to, from) = (dir.display().to_string(), f.c.store.display().to_string());
-        let args = ["sandbox", "init", "--store", &to, "--copy-from", &from];
-        let r = anvil(f.c.store.parent().unwrap(), &args);
-        assert_eq!(r.code, 0, "{}", r.stderr);
-        if !marked {
-            std::fs::remove_file(dir.join("sandbox")).unwrap();
-        }
-        dir.join("anvil.db")
+    /// A finished copy of the original at `path`, by SQLite, as the daily backup makes it.
+    fn copy_to(f: &Fx, path: PathBuf) -> PathBuf {
+        let s = SqliteStore::open(&f.c.store, &Options::default()).unwrap();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        s.backup_to(&path).unwrap();
+        path
     }
 
     /// `args` on `store`, with the same fake tool: `(exit code, document)`.
-    fn on_copy(f: &Fx, store: &std::path::Path, args: &[&str]) -> (i32, Json) {
+    fn on_store(f: &Fx, store: &std::path::Path, args: &[&str]) -> (i32, Json) {
         let mut c = on(store, &[], &[args, &["--json"]].concat());
         f.c.tick.set(f.c.tick.get() + 1);
         c.env("ANVIL_TEST_NOW", (NOW + f.c.tick.get()).to_string());
@@ -533,166 +528,110 @@ mod a_copy_of_the_store {
         (r.code, doc(&r))
     }
 
-    fn untouched(f: &Fx) {
-        assert_eq!(f.log("stop.log"), "", "no session stopped");
-        assert_eq!(f.log("resume.log"), "", "no session resumed");
+    fn branches(f: &Fx) -> String {
+        let mut c = std::process::Command::new("git");
+        let o = c
+            .arg("-C")
+            .arg(&f.c.copy)
+            .args(["branch", "--list"])
+            .output();
+        String::from_utf8(o.expect("git").stdout).unwrap()
     }
 
-    #[test]
-    fn delivers_none_of_the_originals_messages_and_the_original_still_does() {
-        for marked in [true, false] {
-            let (f, _) = original(if marked { "copy-push-sb" } else { "copy-push" });
-            let copy = copied(&f, marked);
-            let (code, d) = on_copy(&f, &copy, &["agents", "session", "refresh"]);
-            assert_eq!(code, 0, "the poll itself goes on: {d}");
-            untouched(&f);
-            let (_, d) = on_copy(&f, &copy, &["agents", "push", "list"]);
-            assert_eq!(d["data"]["pushes"][0]["state"], "pending", "{d}");
-            assert_eq!(d["data"]["pushes"][0]["attempts"], 0, "{d}");
-            f.ok(&["agents", "session", "refresh"]);
-            assert_eq!(f.log("resume.log").trim(), "fk1", "marked: {marked}");
+    /// Every command that acts is refused on `copy`, and nothing real moved.
+    fn only_reads(f: &Fx, a: &str, copy: &std::path::Path) {
+        let (repo, before) = (f.c.copy.to_str().unwrap(), branches(f));
+        let launch = ["agents", "session", "launch", "--chantier", "beta"];
+        let launch = [&launch[..], &["--repo", repo, "--role", "story-writer"]].concat();
+        for args in [
+            &["agents", "session", "refresh"][..],
+            &["agents", "session", "stop", "--id", a],
+            &["agents", "session", "resume", "--id", a, "--prompt", "hi"],
+            &launch,
+        ] {
+            let (code, d) = on_store(f, copy, args);
+            assert_eq!(code, 1, "{copy:?} {args:?}: {d}");
+            assert_eq!(d["error"]["id"], "store_is_copy", "{copy:?} {args:?}");
         }
+        let (code, d) = on_store(f, copy, &["agents", "push", "list"]);
+        assert_eq!(code, 0, "a copy is read: {d}");
+        assert_eq!(d["data"]["pushes"][0]["state"], "pending", "{d}");
+        assert_eq!(f.log("stop.log"), "", "{copy:?}");
+        assert_eq!(f.log("resume.log"), "", "{copy:?}");
+        assert_eq!(branches(f), before, "{copy:?}");
     }
 
     #[test]
-    fn neither_resumes_nor_stops_a_session_of_the_original() {
-        for marked in [true, false] {
-            let (f, a) = original(if marked { "copy-act-sb" } else { "copy-act" });
-            let copy = copied(&f, marked);
-            let resume = ["agents", "session", "resume", "--id", &a, "--prompt", "hi"];
-            let (code, d) = on_copy(&f, &copy, &resume);
-            assert_eq!(code, 1, "{d}");
-            assert_eq!(d["error"]["id"], "session_not_here", "marked: {marked}");
-
-            f.tool_says(&[(
-                "fk1",
-                &format!("an-{a}"),
-                r#","status":"idle","state":"done""#,
-            )]);
-            on_copy(&f, &copy, &["agents", "session", "refresh"]);
-            let (code, d) = on_copy(&f, &copy, &["agents", "session", "stop", "--id", &a]);
-            assert_eq!(code, 1, "{d}");
-            assert_eq!(d["error"]["id"], "session_not_here", "marked: {marked}");
-            untouched(&f);
+    fn only_reads_wherever_it_lies() {
+        let (f, a) = original("copy-places");
+        let home = f.c.store.parent().unwrap().to_path_buf();
+        for place in [
+            home.join("elsewhere/anvil.db"),
+            home.join("anvil.db.2026-12-13.bak"),
+            home.join("renamed.db"),
+            home.parent().unwrap().join(format!("up-{a}.db")),
+        ] {
+            only_reads(&f, &a, &copy_to(&f, place));
         }
+        f.ok(&["agents", "session", "refresh"]);
+        assert_eq!(f.log("resume.log").trim(), "fk1", "the original still acts");
     }
 
     #[test]
-    fn a_store_reached_through_a_link_still_owns_its_sessions() {
-        let (f, a) = original("copy-link");
+    fn a_sandbox_made_from_a_store_only_reads() {
+        let (f, a) = original("copy-sandbox");
         let home = f.c.store.parent().unwrap();
-        let link = home.parent().unwrap().join("copy-link-to-home");
-        let _ = std::fs::remove_file(&link);
-        std::os::unix::fs::symlink(home, &link).unwrap();
+        let dir = home.join("sb");
+        let (to, from) = (dir.display().to_string(), f.c.store.display().to_string());
+        let args = ["sandbox", "init", "--store", &to, "--copy-from", &from];
+        let r = anvil(home, &args);
+        assert_eq!(r.code, 0, "{}", r.stderr);
+        only_reads(&f, &a, &dir.join("anvil.db"));
+    }
+
+    #[test]
+    fn a_folder_copied_whole_only_reads() {
+        let (f, a) = original("copy-folder");
+        let home = f.c.store.parent().unwrap();
+        let dir = home.join("whole");
+        copy_to(&f, dir.join("anvil.db"));
+        std::fs::copy(home.join("anvil.db.home"), dir.join("anvil.db.home")).unwrap();
+        only_reads(&f, &a, &dir.join("anvil.db"));
+    }
+
+    /// The first opening after the update: no place is recorded, and none is taken in silence.
+    #[test]
+    fn a_store_with_no_recorded_place_only_reads() {
+        let (f, a) = original("copy-unplaced");
+        std::fs::remove_file(f.c.store.with_file_name("anvil.db.home")).unwrap();
+        only_reads(&f, &a, &f.c.store.clone());
+        assert!(!f.c.store.with_file_name("anvil.db.home").exists());
+    }
+
+    #[test]
+    fn a_store_reached_through_a_link_still_acts() {
+        let (f, _) = original("copy-link");
+        let link = tmp("copy-link-to").join("home");
+        std::os::unix::fs::symlink(f.c.store.parent().unwrap(), &link).unwrap();
         let store = link.join(f.c.store.file_name().unwrap());
-        let (code, d) = on_copy(&f, &store, &["agents", "session", "resume", "--id", &a]);
-        std::fs::remove_file(&link).unwrap();
+        let (code, d) = on_store(&f, &store, &["agents", "session", "refresh"]);
         assert_eq!(code, 0, "{d}");
         assert_eq!(f.log("resume.log").trim(), "fk1");
     }
 
-    /// A finished copy of the original as `name`, in the same folder.
-    fn beside(f: &Fx, name: &str) -> PathBuf {
-        let path = f.c.store.with_file_name(name);
-        let s = SqliteStore::open(&f.c.store, &Options::default()).unwrap();
-        s.backup_to(&path).unwrap();
-        path
-    }
-
-    #[test]
-    fn a_dated_backup_is_opened_by_no_command() {
-        let (f, a) = original("copy-bak");
-        let bak = beside(&f, "anvil.db.2026-12-13.bak");
-        let before = std::fs::read(&bak).unwrap();
-        let resume = ["agents", "session", "resume", "--id", &a, "--prompt", "hi"];
-        for args in [
-            &["agents", "session", "refresh"][..],
-            &["agents", "session", "list"],
-            &resume,
-            &["serve", "--port", "0"],
-        ] {
-            let (code, d) = on_copy(&f, &bak, args);
-            assert_eq!(code, 1, "{args:?}: {d}");
-            assert_eq!(d["error"]["id"], "store_is_backup", "{args:?}");
-        }
-        untouched(&f);
-        assert_eq!(std::fs::read(&bak).unwrap(), before, "the backup is intact");
-        assert!(
-            !f.c.store
-                .with_file_name("anvil.db.2026-12-13.bak-wal")
-                .exists()
-        );
-    }
-
-    #[test]
-    fn a_renamed_copy_in_the_same_folder_acts_on_no_session() {
-        let (f, a) = original("copy-renamed");
-        let copy = beside(&f, "renamed.db");
-        let (code, d) = on_copy(&f, &copy, &["agents", "session", "refresh"]);
-        assert_eq!(code, 0, "{d}");
-        let resume = ["agents", "session", "resume", "--id", &a, "--prompt", "hi"];
-        let (code, d) = on_copy(&f, &copy, &resume);
-        assert_eq!(code, 1, "{d}");
-        assert_eq!(d["error"]["id"], "session_not_here", "{d}");
-        untouched(&f);
-    }
-
     /// The restore runbook (`docs/decisions/ST-197-work-state-in-store.md`): files aside, `.bak` copied.
     #[test]
-    fn a_backup_put_back_over_the_store_acts_on_its_sessions_again() {
+    fn a_backup_put_back_over_the_store_acts_again() {
         let (f, _) = original("copy-restored");
-        let bak = beside(&f, "anvil.db.2026-12-13.bak");
+        let bak = copy_to(&f, f.c.store.with_file_name("anvil.db.2026-12-13.bak"));
         for side in ["anvil.db", "anvil.db-wal", "anvil.db-shm"] {
             let file = f.c.store.with_file_name(side);
             if file.exists() {
-                std::fs::rename(&file, f.c.store.with_file_name(format!("aside-{side}"))).unwrap();
+                std::fs::rename(&file, file.with_file_name(format!("aside-{side}"))).unwrap();
             }
         }
         std::fs::copy(&bak, &f.c.store).unwrap();
         f.ok(&["agents", "session", "refresh"]);
         assert_eq!(f.log("resume.log").trim(), "fk1");
-    }
-
-    /// A session started before the store file was recorded: its folder decides.
-    #[test]
-    fn a_session_with_no_recorded_store_is_judged_by_its_folder() {
-        let (f, _) = original("copy-old-record");
-        let id = f.launch("beta");
-        f.put("session", &id, &[("store", "")]);
-        f.ok(&["agents", "session", "stop", "--id", &id]);
-        assert_eq!(f.log("stop.log").trim(), "fk2");
-    }
-
-    #[test]
-    fn a_sandbox_launches_nothing_and_leaves_the_clone_as_it_was() {
-        let (f, _) = original("copy-launch");
-        let copy = copied(&f, true);
-        let repo = f.c.copy.to_str().unwrap().to_string();
-        let state = || {
-            let git = |args: &[&str]| {
-                let mut c = std::process::Command::new("git");
-                let o = c.arg("-C").arg(&repo).args(args).output().expect("git");
-                assert!(o.status.success(), "{o:?}");
-                String::from_utf8(o.stdout).unwrap()
-            };
-            (git(&["branch", "--list"]), git(&["worktree", "list"]))
-        };
-        let (before, argv) = (state(), f.log("argv.log"));
-        let args = [
-            "agents",
-            "session",
-            "launch",
-            "--chantier",
-            "beta",
-            "--repo",
-            &repo,
-            "--role",
-            "story-writer",
-        ];
-        let (code, d) = on_copy(&f, &copy, &args);
-        assert_eq!(code, 1, "{d}");
-        assert_eq!(d["error"]["id"], "sandbox_no_write", "{d}");
-        assert_eq!(state(), before);
-        assert_eq!(f.log("argv.log"), argv, "the tool was not called");
     }
 }

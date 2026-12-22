@@ -146,6 +146,19 @@ None has to wait. One signed row changes later, at step 4 (ST-37), and needs a n
 | ST-37 (#618), who runs a gesture | all | step 4 refuses an unproven caller, also for a gesture tied to no work item, which its signed table opens to "any caller that designates none" |
 | ST-134 (#632), project of a session | all | that project is what the door gives the handlers |
 
+## Open point, not for now: a merge an agent asks for
+
+The decision check runs for the page's own merge (`prs.merge`) only. When an agent asks for a merge, the pilot authorises a command (`agents.gesture.grant`, scope `merge`) and that command merges: the check is never made and the card does not say so, with the module `diff` on or off. By reading (`gate::go`, `serve/gate.rs`); not tried.
+
+Calling the check when he authorises would cost:
+
+- **In the gate:** one call to `with_decision` for scope `merge`, on the first object of the request, which is already a pull request. Its commit is optional today: without it there is nothing to check, so it becomes required for this scope. Agents that leave it out are refused until they give it.
+- **In the contract, to sign:** the two refusals `pr_decision_failed` and `pr_decision_unreadable` on `grant`, and a field for the written reason, kept with the approval.
+- **On the page:** "Authorise anyway" with a reason, as for "Merge anyway".
+- **For him:** the check is computed at his click, so it is slower; the time was not measured.
+
+**What it would not close.** The scope is what the agent declares: a merge asked as `draft` meets no check. And the branch can move between the approval and the run, unless the command names the commit. A sure answer is another one: agents ask for a merge, and Anvil makes it through `prs.merge`. That belongs with the requests to the pilot (step 4).
+
 ## Asked of the pilot
 
 1. **Step 0 now**, as its own fix. Recommended: **yes**. Cost: a sandbox starts no agent, so a trial of a launch needs an ordinary throwaway store. Until it is in, no copy of the real store is served, by hand or as a sandbox.

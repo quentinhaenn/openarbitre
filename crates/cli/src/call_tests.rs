@@ -105,24 +105,6 @@ mod sandbox_cut {
         );
     }
 
-    /// ST-243 step 0: a sandbox runs no gesture and writes no hook.
-    #[test]
-    fn gestures_and_hooks_in_a_sandbox_answer_sandbox_no_write() {
-        for name in STARTS {
-            assert_eq!(
-                run(name, true).unwrap_err().id(),
-                "sandbox_no_write",
-                "{name}"
-            );
-        }
-    }
-
-    const STARTS: [&str; 3] = [
-        "agents.gesture.run",
-        "agents.gesture.interrupt",
-        "diff.hook.install",
-    ];
-
     #[test]
     fn a_real_store_is_not_cut() {
         for name in ["prs.refresh", "calendar.refresh", "plan.calendar.refresh"] {
@@ -859,4 +841,38 @@ mod st207_interpret {
         };
         assert_eq!(m.get("forge"), None);
     }
+}
+
+/// ST-243 step 0: the check is at the one door, so an action added later meets it too.
+#[test]
+fn every_writing_action_of_the_catalogue_is_refused_on_a_copy() {
+    let dir = std::env::temp_dir().join(format!("anvil-copy-door-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let copy = dir.join("copy.db");
+    let original = crate::store::open(&dir.join("anvil.db")).unwrap();
+    original.backup_to(&copy).unwrap();
+    let store = crate::store::open(&copy).unwrap();
+    let modules = crate::modules::all();
+    let catalog = crate::modules::catalog(&modules, |_| true).expect("catalogue");
+    let writing = catalog
+        .actions()
+        .iter()
+        .filter(|a| a.mutating && a.name != "anvil.store.adopt");
+    let mut seen = 0;
+    for a in writing {
+        seen += 1;
+        let e = crate::call::execute(
+            a,
+            anvil_core::Value::Object(Default::default()),
+            Author::System,
+            Principal::Pilot,
+            &modules,
+            &store,
+            &crate::clock::SystemClock,
+        );
+        assert_eq!(e.expect_err(&a.name).id(), "store_is_copy", "{}", a.name);
+    }
+    assert!(seen > 100, "{seen} writing actions");
+    let _ = std::fs::remove_dir_all(&dir);
 }

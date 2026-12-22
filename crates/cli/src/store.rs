@@ -219,32 +219,6 @@ mod tests {
         assert_eq!(at("windows", &vars).unwrap(), PathBuf::from("/e/a.db"));
     }
 
-    /// ST-243 step 0: a dated backup is never a store in use, reached by a link or not.
-    #[test]
-    fn a_dated_backup_is_refused_and_other_names_are_not() {
-        let d = tmp();
-        let bak = d.join("anvil.db.2026-12-13.bak");
-        std::fs::write(&bak, "").unwrap();
-        let link = d.join("link.db");
-        std::os::unix::fs::symlink(&bak, &link).unwrap();
-        for p in [&bak, &link, &d.join("x.db.2026-12-13.bak.2026-12-14.bak")] {
-            let e = selected(Some(p.as_os_str())).unwrap_err();
-            assert_eq!(
-                (e.category(), e.id()),
-                (Category::Refusal, "store_is_backup")
-            );
-        }
-        for name in [
-            "anvil.db",
-            "second.bak",
-            "anvil.db.2026-13-45.bak",
-            "anvil.db.2026-12-13.bak.tmp",
-        ] {
-            let p = d.join(name);
-            assert_eq!(selected(Some(p.as_os_str())).unwrap(), p, "{name}");
-        }
-    }
-
     #[test]
     fn empty_env_ignored() {
         assert_eq!(
