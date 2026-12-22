@@ -515,3 +515,316 @@ fn st207_an_unreadable_former_base_withdraws_and_says_so() {
         got.limits
     );
 }
+
+// ---- phase 8 findings --------------------------------------------------------------------------
+
+fn pr() -> PrContext {
+    PrContext {
+        repo: REPO.into(),
+        pr: 1,
+        requested_ref: "main".into(),
+    }
+}
+
+const CONF: &str = ".config/nextest.toml";
+
+/// `base` with `x = 1` in the configuration, then a head per value.
+fn conf(tag: &str) -> (std::path::PathBuf, String) {
+    let d = repo(tag);
+    let b = commit(&d, &[(CONF, "x = 1\n"), ("src/a.txt", "1\n")], "b");
+    (d, b)
+}
+
+fn conf_at(d: &Path, b: &str, value: u32) -> Scene {
+    git(d, &["checkout", "-q", "--detach", b]);
+    let h = commit(
+        d,
+        &[(CONF, &format!("x = {value}\n")), ("src/a.txt", "2\n")],
+        "h",
+    );
+    at(d, b, &h)
+}
+
+fn plain(s: &Scene) -> Vec<Decision> {
+    report(&s.inputs(), &pr(), Carry::default(), None)
+        .decisions
+        .unwrap()
+}
+
+#[test]
+fn st207_a_fact_is_read_again_and_keeps_only_its_id_and_review() {
+    let (d, b) = conf("car-fact");
+    let one = conf_at(&d, &b, 2);
+    let mut ds = plain(&one);
+    assert_eq!(ids(&ds), ["d-o-config-.config/nextest.toml"]);
+    ds[0].review.state = "rejected".into();
+    // Same head, then another value: always the analyzer's own words, never "Changed: ...".
+    for next in [&one, &conf_at(&d, &b, 3)] {
+        let got = follow(&one, &ds, &[], next);
+        assert_eq!(
+            (
+                got.kept.len(),
+                got.changed.len(),
+                got.withdrawn.len(),
+                got.limits.len()
+            ),
+            (0, 0, 0, 0)
+        );
+        let mut want = plain(next);
+        want[0].review.state = "rejected".into();
+        let r = report(&next.inputs(), &pr(), got, None);
+        assert_eq!(r.decisions.unwrap(), want);
+    }
+    let gone_head = conf_at(&d, &b, 1);
+    let got = follow(&one, &ds, &[], &gone_head);
+    assert_eq!(
+        gone(&got.withdrawn),
+        [("d-o-config-.config/nextest.toml", "change_removed")]
+    );
+    assert_eq!(got.withdrawn[0].last_state, "rejected");
+}
+
+#[test]
+fn st207_a_fact_explained_by_a_run_is_never_lost() {
+    let (d, b) = conf("car-explained");
+    let s = conf_at(&d, &b, 2);
+    let mut ds = plain(&s);
+    ds[0].review.state = "rejected".into();
+    let run = |paths: &[&str]| {
+        let new = s.composed(Default::default(), |_| {
+            vec![answer("d-conf", &s.all_of(paths), &[])]
+        });
+        report(
+            &s.inputs(),
+            &pr(),
+            follow(&s, &ds, &[], &s),
+            Some(Run {
+                id: "run-1",
+                outcome: Ok(new),
+            }),
+        )
+    };
+    // Exactly its lines: same decision, better told.
+    let r = run(&[CONF]);
+    let got = r.decisions.unwrap();
+    assert_eq!(
+        (
+            ids(&got),
+            got[0].after.text.as_str(),
+            got[0].review.state.as_str()
+        ),
+        (
+            vec!["d-o-config-.config/nextest.toml"],
+            "new state",
+            "rejected"
+        )
+    );
+    assert!(r.withdrawn.is_empty());
+    // More than its lines: replaced, and said so.
+    let r = run(&[CONF, "src/a.txt"]);
+    assert_eq!(ids(r.decisions.as_ref().unwrap()), ["d-conf"]);
+    let w = Withdrawn::from_value(&r.withdrawn[0]).unwrap();
+    assert_eq!(
+        (
+            w.id.as_str(),
+            w.reason.as_str(),
+            w.last_state.as_str(),
+            w.successors
+        ),
+        (
+            "d-o-config-.config/nextest.toml",
+            "superseded",
+            "rejected",
+            vec!["d-conf".to_string()]
+        )
+    );
+}
+
+#[test]
+fn st207_a_stripped_decision_does_not_hide_the_fact_on_its_lines() {
+    let (d, b) = conf("car-strip");
+    let one = conf_at(&d, &b, 2);
+    let ds = one
+        .composed(Default::default(), |_| {
+            vec![answer("d-model", &one.all_of(&[CONF]), &[])]
+        })
+        .decisions;
+    let next = conf_at(&d, &b, 3);
+    let got = follow(&one, &ds, &[], &next);
+    assert_eq!(ids(&got.changed), ["d-model"]);
+    let r = report(&next.inputs(), &pr(), got, None);
+    assert_eq!(
+        ids(&r.decisions.unwrap()),
+        ["d-model", "d-o-config-.config/nextest.toml"]
+    );
+}
+
+#[test]
+fn st207_a_decision_whose_quoted_source_changed_is_not_kept() {
+    let d = repo("car-quote");
+    let story = |t: &str| format!("## After\n\n{t}\n");
+    let path = ".ctdd/stories/ST-1/01_story.md";
+    let b = commit(
+        &d,
+        &[
+            ("src/a.txt", "1\n"),
+            (path, &story("Only admins may share.")),
+        ],
+        "b",
+    );
+    let on = |text: &str, message: &str| {
+        git(&d, &["checkout", "-q", "--detach", &b]);
+        let h = commit(
+            &d,
+            &[
+                ("src/a.txt", "2\n"),
+                (".ctdd/stories/ST-1/state.json", "{}\n"),
+                (path, &story(text)),
+            ],
+            message,
+        );
+        scene(&d, &b, &h)
+    };
+    let admins = "Only admins may share.";
+    let one = &on(admins, "Guests may share.");
+    let quoting = |slot: &'static str, kind: &'static str, text: &'static str| {
+        one.composed(CYCLE_DOCS, move |x| {
+            let source = item(x, kind, text);
+            vec![answer(
+                "d-a",
+                &one.all_of(&["src/a.txt"]),
+                &[(slot, declared(text, &source))],
+            )]
+        })
+        .decisions
+    };
+    let from_story = quoting("after", "cycle_doc", admins);
+    let from_commit = quoting("rationale", "declared_rationale", "Guests may share.");
+    let kept = |ds: &[Decision], next: &Scene| follow(one, ds, &[], next).kept;
+    // The story now says the opposite; the commit was amended into the opposite.
+    assert_eq!(
+        ids(&kept(
+            &from_story,
+            &on("Everyone may share.", "Guests may share.")
+        )),
+        [] as [&str; 0]
+    );
+    let amended = on(admins, "Guests may not share.");
+    assert_eq!(ids(&kept(&from_commit, &amended)), [] as [&str; 0]);
+    assert_eq!(
+        ids(&kept(&from_story, &amended)),
+        ["d-a"],
+        "its own source did not move"
+    );
+    // A rebased commit with the same words is the same source, under its new name.
+    git(&d, &["checkout", "-q", "--detach", &b]);
+    commit(&d, &[("src/z.txt", "z\n")], "first");
+    let h = commit(
+        &d,
+        &[
+            ("src/a.txt", "2\n"),
+            (".ctdd/stories/ST-1/state.json", "{}\n"),
+        ],
+        "Guests may share.",
+    );
+    let got = kept(&from_commit, &scene(&d, &b, &h));
+    assert_eq!(ids(&got), ["d-a"]);
+    let Rationale::Stmt(why) = &got[0].rationale else {
+        panic!()
+    };
+    let anvil_core::Value::Object(source) = why.source.as_ref().unwrap() else {
+        panic!()
+    };
+    assert_eq!((&source["id"], &source["revision"]), (&s(&h), &s(&h)));
+}
+
+#[test]
+fn st207_two_decisions_of_one_block_never_swap_their_ids() {
+    let d = repo("car-swap");
+    let b = commit(
+        &d,
+        &[("src/a.txt", &lines(9, &[(5, "lock"), (6, "admin")]))],
+        "b",
+    );
+    let sc = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(9, &[(5, "read"), (6, "anyone")])),
+    );
+    let part = |line: u32| -> Vec<String> {
+        [anvil_diff::model::Side::Old, anvil_diff::model::Side::New]
+            .map(|side| sc.frag("src/a.txt", side, line))
+            .into()
+    };
+    let mut changed = sc
+        .composed(Default::default(), |_| {
+            vec![
+                answer("d-lock", &part(5), &[]),
+                answer("d-auth", &part(6), &[]),
+            ]
+        })
+        .decisions;
+    changed[1].review.state = "rejected".into();
+    let run = |answers: Vec<anvil_core::Value>| {
+        let new = sc.composed_with(Default::default(), &["d-lock", "d-auth"], |_| {
+            answers.clone()
+        });
+        let carry = Carry {
+            changed: changed.clone(),
+            ..Carry::default()
+        };
+        report(
+            &sc.inputs(),
+            &pr(),
+            carry,
+            Some(Run {
+                id: "run-1",
+                outcome: Ok(new),
+            }),
+        )
+        .decisions
+        .unwrap()
+    };
+    let got = run(vec![
+        answer("d-1", &part(6), &[("after", inferred("anyone may share"))]),
+        answer("d-2", &part(5), &[("after", inferred("a read lock"))]),
+    ]);
+    let told: Vec<(&str, &str, &str)> = got
+        .iter()
+        .map(|d| {
+            (
+                d.id.as_str(),
+                d.after.text.as_str(),
+                d.review.state.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [
+            ("d-lock", "a read lock", "to_review"),
+            ("d-auth", "anyone may share", "rejected")
+        ]
+    );
+    // One decision for the whole block: which of the two it continues is unknown.
+    let got = run(vec![answer("d-both", &sc.all_of(&["src/a.txt"]), &[])]);
+    assert_eq!(ids(&got), ["d-lock", "d-auth", "d-both"]);
+}
+
+#[test]
+fn st207_a_new_addition_without_a_place_is_never_read_as_removed() {
+    let d = repo("car-noplace");
+    let b = commit(&d, &[("src/a.txt", &lines(6, &[]))], "b");
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(6, &[(3, "line 3\naudit(user);")])),
+    );
+    let ds = decisions(&one, &[("d-audit", 0)]);
+    let mut next = at(&d, &b, &one.c.head);
+    next.c.blocks[0].content = "not the one git gives".into();
+    assert_eq!(
+        gone(&follow(&one, &ds, &[], &next).withdrawn),
+        [("d-audit", "ambiguous")]
+    );
+}

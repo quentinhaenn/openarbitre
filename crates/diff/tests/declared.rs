@@ -1,54 +1,14 @@
 //! ST-207 T-12: declared sources, verbatim and with provenance (`02b_wave2.md` W2-A). No model.
 
 mod eval_support;
+mod wave2_common;
 
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::Path;
 
 use anvil_diff::comparison::{Analyzer, Outcome, build};
 use anvil_diff::declared::{Declared, Role, collect, passages, role_of};
 use anvil_diff::model::{Comparison, Range};
-
-fn git(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
-        .current_dir(dir)
-        .args([
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null")
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).trim_end().to_string()
-}
-
-fn commit(d: &Path, files: &[(&str, &str)], message: &str) -> String {
-    for (p, b) in files {
-        fs::create_dir_all(d.join(p).parent().unwrap()).unwrap();
-        fs::write(d.join(p), b).unwrap();
-    }
-    git(d, &["add", "-A"]);
-    git(d, &["commit", "-q", "--allow-empty", "-m", message]);
-    git(d, &["rev-parse", "HEAD"])
-}
-
-fn repo(tag: &str) -> PathBuf {
-    let d = eval_support::tmp(tag);
-    git(&d, &["init", "-q", "-b", "main"]);
-    d
-}
+use wave2_common::{commit, git, repo};
 
 fn compared(d: &Path, base: &str, head: &str) -> Comparison {
     let none: [&dyn Analyzer; 0] = [];
@@ -237,10 +197,13 @@ fn st207_added_full_line_comments_are_quoted_with_their_place() {
     let got = of(&s.items, "comment");
     assert_eq!(got.len(), 1, "{got:?}");
     let c = got[0];
-    assert_eq!(c.text, "only when the lock is held,\nnever on retry");
+    assert_eq!(
+        c.text,
+        "old note\nonly when the lock is held,\nnever on retry"
+    );
     assert_eq!(
         (c.path.as_deref(), c.range),
-        (Some("src/a.rs"), Some(Range { start: 3, end: 4 }))
+        (Some("src/a.rs"), Some(Range { start: 2, end: 4 }))
     );
     assert_eq!(
         (c.reference.ty.as_str(), c.reference.id.as_str()),
@@ -319,4 +282,97 @@ fn st207_the_missing_pr_body_is_said_and_ids_are_unique_and_stable() {
     unique.dedup();
     assert_eq!(unique.len(), 3);
     assert_eq!(collect(&d, &c), s);
+}
+
+// ---- phase 8 findings --------------------------------------------------------------------------
+
+#[test]
+fn st207_an_edited_comment_is_quoted_whole_and_once() {
+    let d = repo("dec-whole");
+    let text = |two: &str, eleven: &str| {
+        let mut l: Vec<String> = (1..=12).map(|n| format!("// c{n}")).collect();
+        l[0] = "// Admins must never".into();
+        l[1] = format!("// {two}");
+        l[10] = format!("// {eleven}");
+        l.join("\n") + "\nfn a() {}\n"
+    };
+    let b = commit(&d, &[("src/a.rs", &text("bypass this check.", "x"))], "b");
+    let h = commit(
+        &d,
+        &[("src/a.rs", &text("bypass this check, even in tests.", "y"))],
+        "h",
+    );
+    let s = collect(&d, &compared(&d, &b, &h));
+    let got = of(&s.items, "comment");
+    assert_eq!(got.len(), 1, "{got:?}");
+    assert!(
+        got[0]
+            .text
+            .starts_with("Admins must never\nbypass this check, even in tests.\nc3"),
+        "{:?}",
+        got[0].text
+    );
+    assert_eq!(got[0].range, Some(Range { start: 1, end: 12 }));
+}
+
+#[test]
+fn st207_a_heading_with_two_roles_or_a_negation_does_not_inherit() {
+    for (parent, child, want) in [
+        ("What changes", "Details", Role::Target),
+        ("What changes", "Before and after", Role::Unsorted),
+        ("Goals", "Non-goals", Role::Unsorted),
+        ("Goals", "Out of scope", Role::Unsorted),
+        ("Goals", "Goals and non-goals", Role::Unsorted),
+        ("Tasks", "What does not change", Role::Unsorted),
+    ] {
+        let got = passages(&format!("## {parent}\n\n### {child}\n\ntext\n"));
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].role, want, "{parent} > {child}");
+    }
+    assert_eq!(role_of("Goals and non-goals"), Role::Unsorted);
+}
+
+#[test]
+fn st207_no_attribution_line_and_no_address_is_published() {
+    let d = repo("dec-mail");
+    let b = commit(&d, &[("a.txt", "1\n")], "b");
+    let h = commit(
+        &d,
+        &[("a.txt", "2\n")],
+        "subject\n\nNever for guests.\nCo-Authored-By: C <c@y.z>\n\nRefs: #12\nSigned-off-by: X <x@y.z>\n\nReviewed-By: Z <z@y.z>",
+    );
+    let s = collect(&d, &compared(&d, &b, &h));
+    let texts: Vec<&str> = of(&s.items, "commit")
+        .iter()
+        .map(|i| i.text.as_str())
+        .collect();
+    assert_eq!(texts, ["subject", "Never for guests.", "Refs: #12"]);
+}
+
+#[test]
+fn st207_one_commit_that_is_not_utf8_does_not_hide_the_others() {
+    let d = repo("dec-utf8");
+    let b = commit(&d, &[("a.txt", "1\n")], "b");
+    let one = commit(&d, &[("a.txt", "2\n")], "readable");
+    // `git commit` repairs such a message, so the object is written raw.
+    let tree = git(&d, &["rev-parse", "HEAD^{tree}"]);
+    let mut raw =
+        format!("tree {tree}\nparent {one}\nauthor t <t@t> 1 +0000\ncommitter t <t@t> 1 +0000\n\n")
+            .into_bytes();
+    raw.extend(b"caf\xe9 only for admins\n");
+    std::fs::write(d.join(".git/raw"), raw).unwrap();
+    let h = git(&d, &["hash-object", "-t", "commit", "-w", ".git/raw"]);
+    let s = collect(&d, &compared(&d, &b, &h));
+    let texts: Vec<&str> = of(&s.items, "commit")
+        .iter()
+        .map(|i| i.text.as_str())
+        .collect();
+    assert_eq!(texts, ["readable"]);
+    let said: Vec<_> = s
+        .limits
+        .iter()
+        .filter(|l| l.0 == "declared_unreadable")
+        .collect();
+    assert_eq!(said.len(), 1, "{:?}", s.limits);
+    assert!(said[0].1.contains(&h[..12]), "{said:?}");
 }

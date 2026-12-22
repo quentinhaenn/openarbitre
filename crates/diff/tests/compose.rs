@@ -165,19 +165,26 @@ fn st207_citing_the_contradicting_text_addresses_the_observation() {
         "b",
     );
     let h = commit(&d, &[("src/a.rs", "fn a() {}\n")], "h");
-    let s = scene(&d, &b, &h);
+    let mut s = scene(&d, &b, &h);
     let f = [s.frag("src/a.rs", Side::Old, 1)];
-    let got = s.composed(CYCLE_DOCS, |b| {
-        let x = item(b, "cycle_doc", "admins only");
-        vec![answer(
-            "d-a",
-            &f,
-            &[(
-                "evidence",
-                anvil_core::Value::List(vec![cite(&x, "contradicts", "RG-ST1-1 still applies")]),
-            )],
-        )]
-    });
+    let run = |s: &Scene| {
+        s.composed(CYCLE_DOCS, |b| {
+            let x = item(b, "cycle_doc", "admins only");
+            vec![answer(
+                "d-a",
+                &f,
+                &[(
+                    "evidence",
+                    anvil_core::Value::List(vec![cite(
+                        &x,
+                        "contradicts",
+                        "RG-ST1-1 still applies",
+                    )]),
+                )],
+            )]
+        })
+    };
+    let got = run(&s);
     let r = published(
         &s,
         Some(Run {
@@ -190,6 +197,21 @@ fn st207_citing_the_contradicting_text_addresses_the_observation() {
         r.decisions.unwrap()[0].observations,
         ["o-rule-removed-RG-ST1-1"]
     );
+    // A second contradicting passage nobody cited: not addressed.
+    let o =
+        s.c.observations
+            .iter_mut()
+            .find(|o| o.id == "o-rule-removed-RG-ST1-1")
+            .unwrap();
+    let mut second = o
+        .evidence
+        .iter()
+        .find(|e| e.role == "contradicts")
+        .unwrap()
+        .clone();
+    second.range = Some(Range { start: 5, end: 5 });
+    o.evidence.push(second);
+    assert_eq!(one(&run(&s)).observations, [] as [String; 0]);
 }
 
 #[test]
@@ -323,7 +345,7 @@ fn with_message(tag: &str, message: &str) -> Scene {
 }
 
 #[test]
-fn st207_only_a_whole_sentence_in_its_own_role_is_declared() {
+fn st207_only_a_whole_passage_in_its_own_role_is_declared() {
     let s = with_message(
         "cmp-decl",
         "We must not remove the admin check. Support asked for the rest.",
@@ -350,7 +372,7 @@ fn st207_only_a_whole_sentence_in_its_own_role_is_declared() {
     };
     let ok = run(
         "after",
-        "Only admins may share.",
+        "Only admins may share. Guests never do.",
         "cycle_doc",
         "Only admins",
     );
@@ -376,7 +398,7 @@ fn st207_only_a_whole_sentence_in_its_own_role_is_declared() {
     assert_eq!(
         run(
             "rationale",
-            "Support asked for the rest.",
+            "We must not remove the admin check. Support asked for the rest.",
             commit_id,
             "Support asked"
         )
@@ -384,7 +406,14 @@ fn st207_only_a_whole_sentence_in_its_own_role_is_declared() {
         "declared"
     );
     // A negation cut off, an old state given as the target, an unsorted source as the target, a paraphrase.
+    // A sentence alone leaves the exception of the next one out.
     for (slot, text, kind, needle) in [
+        (
+            "after",
+            "Only admins may share.",
+            "cycle_doc",
+            "Only admins",
+        ),
         (
             "rationale",
             "remove the admin check.",
@@ -399,7 +428,7 @@ fn st207_only_a_whole_sentence_in_its_own_role_is_declared() {
         ),
         (
             "after",
-            "Support asked for the rest.",
+            "We must not remove the admin check. Support asked for the rest.",
             commit_id,
             "Support asked",
         ),
@@ -651,4 +680,119 @@ fn st207_the_report_without_a_model_publishes_the_declared_sources() {
     assert!(codes(&r.limits).contains(&"pr_body_unavailable"));
     assert_eq!(codes(&r.limits).last(), Some(&"review_fields_unavailable"));
     assert_eq!(Report::from_value(&r.to_value()).unwrap(), r);
+}
+
+// ---- phase 8 findings --------------------------------------------------------------------------
+
+#[test]
+fn st207_the_context_revision_covers_the_profile_the_run_and_the_sources() {
+    let mut s = with_message("cmp-ctx", "m");
+    let mut item = s.sources.items[0].clone();
+    (item.reference.id, item.text) = ("abc".into(), "why".into());
+    s.sources = anvil_diff::declared::Sources {
+        items: vec![item],
+        limits: vec![],
+    };
+    let r = published(
+        &s,
+        Some(Run {
+            id: "run-1",
+            outcome: Ok(Default::default()),
+        }),
+    );
+    // sha256 of {"base_ref","profile","run","sources"}, computed outside this code.
+    assert_eq!(
+        r.context_revision,
+        "754344f2ec24d0aba65eedff3c1eafcbc4f2bb118e5bf9f8da6aa529e77a5fa9"
+    );
+}
+
+#[test]
+fn st207_a_count_is_not_a_performance_claim() {
+    let s = with_message("cmp-times", "m");
+    let f = s.all_of(&["src/a.txt"]);
+    for (text, asked) in [
+        ("Retries 3 times before failing", 0),
+        ("Reads are 3 times faster", 1),
+        ("Uses 3 times less memory", 1),
+    ] {
+        let got = s.composed(NO, |_| {
+            vec![answer("d-a", &f, &[("after", inferred(text))])]
+        });
+        assert_eq!(one(&got).questions.len(), asked, "{text}");
+        assert_eq!(one(&got).after.text == text, asked == 0, "{text}");
+    }
+}
+
+#[test]
+fn st207_model_words_stay_out_of_limits_and_its_contradictions_are_kept() {
+    let s = with_message("cmp-limits", "why it changed");
+    let f = s.all_of(&["src/a.txt"]);
+    let got = s.composed(NO, |b| {
+        let commit = item(b, "declared_rationale", "why it changed");
+        vec![answer(
+            "d-a",
+            &f,
+            &[(
+                "evidence",
+                anvil_core::Value::List(vec![
+                    cite(&commit, "supports", "everything is fine"),
+                    cite(&f[0], "supports", "the line itself"),
+                    cite(&f[1], "contradicts", "this line breaks it"),
+                ]),
+            )],
+        )]
+    });
+    assert_eq!(codes(&got.limits), ["evidence_without_excerpt"]);
+    assert!(!got.limits[0].text.contains("fine"), "{:?}", got.limits);
+    let kept: Vec<(&str, &str)> = one(&got)
+        .evidence
+        .iter()
+        .filter(|e| e.kind != "changed")
+        .map(|e| (e.role.as_str(), e.claim.as_str()))
+        .collect();
+    assert_eq!(kept, [("contradicts", "this line breaks it")]);
+}
+
+#[test]
+fn st207_a_name_must_stand_as_a_word_and_an_english_word_is_not_a_symbol() {
+    let d = repo("cmp-names");
+    let b = commit(
+        &d,
+        &[
+            ("src/a.rs", "fn new() {}\n"),
+            ("src/b.rs", "fn can_share() {}\n"),
+        ],
+        "b",
+    );
+    let h = commit(
+        &d,
+        &[
+            ("src/a.rs", "fn new() { x() }\n"),
+            ("src/b.rs", "fn can_share() { x() }\n"),
+        ],
+        "h",
+    );
+    let s = scene(&d, &b, &h);
+    let got = s.composed(NO, |b| {
+        let x = item(b, "context_excerpt", "can_share");
+        vec![answer(
+            "d-b",
+            &s.all_of(&["src/b.rs"]),
+            &[(
+                "evidence",
+                anvil_core::Value::List(vec![
+                    cite(&x, "context", "the new lock"),
+                    cite(&x, "context", "`share` decides"),
+                ]),
+            )],
+        )]
+    });
+    let kept: Vec<&str> = one(&got)
+        .evidence
+        .iter()
+        .filter(|e| e.kind != "changed")
+        .map(|e| e.claim.as_str())
+        .collect();
+    assert_eq!(kept, ["the new lock"]);
 }

@@ -4,7 +4,7 @@ mod eval_support;
 mod wave2_common;
 
 use anvil_diff::declared::Sources;
-use anvil_diff::model::{Decision, Side};
+use anvil_diff::model::Decision;
 use anvil_diff::revision::{evidence, sources};
 use wave2_common::*;
 
@@ -141,5 +141,4 @@ fn st207_an_unreadable_citation_is_an_error_not_a_hash() {
     let mut dec = whole(&s, "src/a.txt");
     dec.fragments = vec!["src/gone.txt#1:new:1".into()];
     assert!(evidence(&s.inputs(), &dec).is_err());
-    let _ = s.frag("src/a.txt", Side::New, 1);
 }
