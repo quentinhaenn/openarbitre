@@ -54,7 +54,8 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
         .then_some(start.note.as_str())
         .filter(|n| !n.is_empty());
     let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
-    let message = message(name, &phase.name, round, &role, story, skeleton, note);
+    let da = c.phases.iter().any(|p| p.name == "da");
+    let message = message(name, &phase.name, round, &role, story, (skeleton, da), note);
     Some(Launch {
         role,
         base: tip(c).into(),
@@ -69,21 +70,27 @@ fn message(
     round: u32,
     role: &str,
     story: Option<&str>,
-    skeleton: bool,
+    (skeleton, da): (bool, bool),
     note: Option<&str>,
 ) -> String {
     let mut m = format!("Work item {name}, phase {phase}, round {round}, role {role}.\n");
     m.push_str("Files to read:\n- AGENTS.md, section \"Agents and tokens\"\n");
-    if let Some(s) = story {
-        let dir = format!(".ctdd/stories/{s}");
-        m.push_str(&format!("- {dir}/01_story.md\n- {dir}/arbitrations.md\n"));
-        match phase {
-            "skeleton" => m.push_str(&format!("- {dir}/05_da_review.md\n")),
-            "code" if skeleton => {
-                m.push_str("- the skeleton files committed by the skeleton phase\n")
-            }
-            "review" => m.push_str(&format!("- {dir}/07_review.md\n")),
-            _ => {}
+    if story.is_some() {
+        if phase == "code" && skeleton {
+            m.push_str("- the skeleton files committed by the skeleton phase\n");
+        }
+        // the documents of the phase (ST-197 RG-197-25)
+        m.push_str("Documents (Anvil store):\n");
+        if phase != "sheet" {
+            m.push_str("- read: agents.story.doc.show {kind: sheet}\n");
+        }
+        if da && matches!(phase, "skeleton" | "code" | "review") {
+            m.push_str("- read: agents.story.doc.show {kind: da}\n");
+        }
+        if matches!(phase, "sheet" | "da" | "review") {
+            m.push_str(&format!(
+                "- submit: agents.story.doc.submit {{kind: {phase}}}\n"
+            ));
         }
         // the store action of the role (docs/contract/ST-197.md "PR 1")
         match (phase, role) {
@@ -94,7 +101,9 @@ fn message(
             _ => {}
         }
         if let Some(n) = note {
-            m.push_str(&format!("Pilot's note: {n}\nReview: {dir}/07_review.md\n"));
+            m.push_str(&format!(
+                "Pilot's note: {n}\n- review: agents.story.doc.show {{kind: review}}\n"
+            ));
         }
     } else if let Some(n) = note {
         m.push_str(&format!("Pilot's note: {n}\n"));
@@ -121,8 +130,9 @@ mod tests {
             .next
     }
 
+    // CTDD: RG-197-25
     #[test]
-    fn validating_the_sheet_launches_da_on_the_sheet_base_with_its_files() {
+    fn validating_the_sheet_launches_da_on_the_sheet_base_with_its_documents() {
         let l = next_launch(&after_sheet(), "st-76", Some("ST-76")).unwrap();
         assert_eq!((l.role.as_str(), l.base.as_str()), ("devil-advocate", "c1"));
         assert_eq!(
@@ -130,8 +140,9 @@ mod tests {
             "Work item st-76, phase da, round 1, role devil-advocate.\n\
              Files to read:\n\
              - AGENTS.md, section \"Agents and tokens\"\n\
-             - .ctdd/stories/ST-76/01_story.md\n\
-             - .ctdd/stories/ST-76/arbitrations.md\n"
+             Documents (Anvil store):\n\
+             - read: agents.story.doc.show {kind: sheet}\n\
+             - submit: agents.story.doc.submit {kind: da}\n"
         );
     }
 
@@ -167,7 +178,7 @@ mod tests {
         assert_eq!((l.role.as_str(), l.base.as_str()), ("codeur", "c5"));
         assert!(
             l.message.ends_with(
-                "Pilot's note: fix the edge\nReview: .ctdd/stories/ST-76/07_review.md\n"
+                "Pilot's note: fix the edge\n- review: agents.story.doc.show {kind: review}\n"
             ),
             "{}",
             l.message
@@ -185,7 +196,8 @@ mod tests {
         c = c.decide_with("back-code", "fix", 7).unwrap().next;
         let fix = next_launch(&c, "st-9", Some("ST-9")).unwrap();
         assert_eq!(fix.base, "c3");
-        assert!(fix.message.contains("07_review.md"), "{}", fix.message);
+        let review = "- review: agents.story.doc.show {kind: review}\n";
+        assert!(fix.message.ends_with(review), "{}", fix.message);
         c = c.submit_with("codeur", "s-4", "c4", &[], 8).unwrap().next;
         c = c.decide("validate", 9).unwrap().next;
         let again = next_launch(&c, "st-9", Some("ST-9")).unwrap();

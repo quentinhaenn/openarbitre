@@ -16,7 +16,7 @@ use super::*;
 const LAW: &str = include_str!("../../../ctdd/tests/laws/pricing.law");
 const SPEC: &str = include_str!("../../../ctdd/tests/laws/pricing.spec");
 const LAW_SHEET: &str = "**T-1 t**\n- Rules: REF-01\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
-/// The sheet at the skeleton base cites RG-9-2; the one at the sheet base (`SHEET`) does not.
+/// The later sheet revision, citing RG-9-2; the commits hold `STALE_SHEET`, which does not.
 const SKELETON_SHEET: &str = "**RG-9-1 x**\n**RG-9-2 y**\n**T-1 t**\n- Rules: RG-9-1, RG-9-2\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
 const TEST_FILE: &str = "crates/a/tests/t.rs";
 const TEST: &str = "// CTDD: RG-9-2\n#[test]\nfn t1() {\n    assert_eq!(1, 1);\n}\n";
@@ -69,7 +69,7 @@ impl Fx {
 fn skeleton_ready(tag: &str) -> Fx {
     let f = fx_builtin(tag);
     f.sheet_repo(STD_X);
-    f.write_copy(".ctdd/stories/ST-9/01_story.md", LAW_SHEET);
+    f.sheet_doc(LAW_SHEET);
     f.write_copy(STATE_FILE, "{}\n");
     f.write_copy("laws/pricing.law", LAW);
     f.write_copy("laws/pricing.spec", SPEC);
@@ -200,7 +200,13 @@ fn the_tasks_of_the_store_gate_the_code_submit_not_the_state_json_of_the_commit(
     let f = fx_builtin("gate-tasks");
     f.validated(STD_X, "light");
     f.code_session();
-    f.write_copy(STATE_FILE, r#"{"tasks":{"T-1":{"status":"done"}}}"#);
+    // the state file is part of the launch base: it is not a change of this submit
+    let rebase = |state: &str| {
+        f.write_copy(STATE_FILE, state);
+        let at = f.commit_copy("state");
+        f.put_field("session", "s-2", "base", &at);
+    };
+    rebase(r#"{"tasks":{"T-1":{"status":"done"}}}"#);
     f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
     f.commit_copy("code");
     f.task("T-1", "todo");
@@ -208,8 +214,9 @@ fn the_tasks_of_the_store_gate_the_code_submit_not_the_state_json_of_the_commit(
     assert_eq!(why.id(), "precheck_failed");
     let m = why.message();
     assert!(m.contains("tasks_not_done story_task:T-1:0"), "{m}");
-    f.write_copy(STATE_FILE, r#"{"tasks":{"T-1":{"status":"todo"}}}"#);
-    f.commit_copy("file says todo");
+    rebase(r#"{"tasks":{"T-1":{"status":"todo"}}}"#);
+    f.write_copy("crates/a/src/x.rs", "fn x() { 1; }\n");
+    f.commit_copy("more code");
     f.task("T-1", "done");
     let out = f.submit_as("s-2").unwrap();
     assert_eq!(txt(&out, "state"), "to_validate");
@@ -285,7 +292,7 @@ fn sheet_ready(tag: &str, own: &str) -> Fx {
     let f = fx_builtin(tag);
     f.sheet_repo("Std = [\"crates/a/src/x.rs\"]\nGen = [\"crates/a/src/w.rs\"]\n");
     let two = SHEET.replace("crates/a/src/x.rs", "crates/a/src/x.rs, crates/a/src/w.rs");
-    f.write_copy(".ctdd/stories/ST-9/01_story.md", &two);
+    f.sheet_doc(&two);
     f.write_copy(OWN, own);
     f.commit_copy("zones");
     f
@@ -314,12 +321,10 @@ fn a_sheet_submit_stores_the_strongest_zone_of_the_storys_zones() {
 #[test]
 fn a_refused_sheet_submit_writes_no_zone_and_an_accepted_one_writes_it_with_the_entry() {
     let f = Rc::new(sheet_ready("gate-zone-refused", BOTH_STD));
-    f.write_copy(".ctdd/stories/ST-9/01_story.md", "**T-1 bare**\n");
-    f.commit_copy("bad sheet");
+    f.sheet_doc("**T-1 bare**\n");
     assert_eq!(refused(f.submit_as("s-1")), "precheck_failed");
     assert_eq!(of_story(&f, "story_plan", "zone"), "");
-    f.write_copy(".ctdd/stories/ST-9/01_story.md", SHEET);
-    f.commit_copy("good sheet");
+    f.sheet_doc(SHEET);
     move_in_the_gap(&f);
     assert_eq!(refused(f.submit_as("s-1")), "phase_changed");
     assert_eq!(of_story(&f, "story_plan", "zone"), "");
@@ -388,7 +393,7 @@ fn a_replayed_skeleton_submit_writes_nothing_more() {
 fn a_cited_rule_with_no_tagged_test_still_bounds_the_code_submit() {
     let f = fx_builtin("gate-untagged");
     f.sheet_repo(STD_X);
-    f.write_copy(".ctdd/stories/ST-9/01_story.md", SKELETON_SHEET);
+    f.sheet_doc(SKELETON_SHEET);
     f.write_copy(
         "crates/a/tests/t.rs",
         "#[test]\nfn t() {\n    assert_eq!(1, 1);\n}\n",
@@ -412,10 +417,7 @@ fn a_story_that_cites_no_rule_keeps_the_glue_files_free() {
     let f = fx_builtin("gate-empty-lock");
     f.sheet_repo(STD_X);
     f.write_copy("laws/pricing.spec", "not a spec\n");
-    f.write_copy(
-        ".ctdd/stories/ST-9/01_story.md",
-        &LAW_SHEET.replace("- Rules: REF-01\n", "- Rules:\n"),
-    );
+    f.sheet_doc(&LAW_SHEET.replace("- Rules: REF-01\n", "- Rules:\n"));
     let base = f.commit_copy("skeleton");
     f.at_phase("code", &[("sheet", COMMIT), ("skeleton", &base)]);
     f.copy_session("s-4", "codeur", "code", &base);
@@ -432,11 +434,7 @@ fn a_story_that_cites_no_rule_keeps_the_glue_files_free() {
 fn a_later_skeleton_that_cites_no_rule_empties_the_lock_record() {
     let f = skeleton_ready("gate-lock-emptied");
     plant_lock(&f, "old");
-    f.write_copy(
-        ".ctdd/stories/ST-9/01_story.md",
-        &LAW_SHEET.replace("- Rules: REF-01\n", "- Rules:\n"),
-    );
-    f.commit_copy("no rule");
+    f.sheet_doc(&LAW_SHEET.replace("- Rules: REF-01\n", "- Rules:\n"));
     f.submit_as("s-3").unwrap();
     assert_eq!(
         stored_lock(&f),
@@ -449,7 +447,7 @@ fn a_later_skeleton_that_cites_no_rule_empties_the_lock_record() {
 fn code_ready(tag: &str) -> Fx {
     let f = fx_builtin(tag);
     f.sheet_repo(STD_X);
-    f.write_copy(".ctdd/stories/ST-9/01_story.md", SKELETON_SHEET);
+    f.sheet_doc(SKELETON_SHEET);
     f.write_copy(TEST_FILE, TEST);
     let skeleton = f.commit_copy("skeleton");
     f.at_phase("code", &[("sheet", COMMIT), ("skeleton", &skeleton)]);
@@ -541,23 +539,6 @@ fn a_skeleton_base_that_is_not_a_commit_of_the_copy_refuses_the_code_submit() {
 
 // CTDD: RG-197-26
 #[test]
-fn a_skeleton_base_without_its_sheet_refuses_the_code_submit() {
-    let f = code_ready("gate-closed-sheet");
-    std::fs::remove_file(f.dir.join("copy/.ctdd/stories/ST-9/01_story.md")).unwrap();
-    let bare = f.commit_copy("no sheet");
-    let mut rec = f.get("st-9");
-    for e in rec.history.iter_mut().filter(|e| e.phase == "skeleton") {
-        e.base = bare.clone();
-    }
-    f.put("st-9", &rec);
-    f.put_field("session", "s-2", "base", &bare);
-    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
-    f.commit_copy("code");
-    assert_refused_and_nothing_written(&f, "s-2");
-}
-
-// CTDD: RG-197-26
-#[test]
 fn a_skeleton_submit_whose_head_tree_cannot_be_read_is_refused() {
     let f = skeleton_ready("gate-closed-head");
     let copy = f.dir.join("copy").to_string_lossy().into_owned();
@@ -571,7 +552,7 @@ fn a_skeleton_submit_whose_head_tree_cannot_be_read_is_refused() {
 fn a_readable_skeleton_base_with_no_tagged_test_passes_the_code_submit() {
     let f = fx_builtin("gate-closed-untagged");
     f.sheet_repo(STD_X);
-    f.write_copy(".ctdd/stories/ST-9/01_story.md", SKELETON_SHEET);
+    f.sheet_doc(SKELETON_SHEET);
     f.write_copy(TEST_FILE, "#[test]\nfn t1() {}\n");
     let skeleton = f.commit_copy("skeleton");
     f.at_phase("code", &[("sheet", COMMIT), ("skeleton", &skeleton)]);
@@ -581,4 +562,240 @@ fn a_readable_skeleton_base_with_no_tagged_test_passes_the_code_submit() {
     f.commit_copy("code");
     let out = f.submit_as("s-2").unwrap();
     assert_eq!(txt(&out, "state"), "to_validate");
+}
+
+// ---- ST-197 T-11: the prechecks and the submission digest read the revisions ----
+
+/// `sha256(COMMIT "\n" docs)`, `docs` the sha256 of `kind \0 sha256(text) \0` per latest revision.
+const D_SHEET: &str = "3b3ae202488c9a59b47d6e42a613d28c7d543628a91dd827325a1e465da3685b";
+/// The same with a `da` revision `no findings\n`.
+const D_DA: &str = "67af0d18f4a8bed008721aaae5dd5d23dae9f285e447cb41a8e85144ada63772";
+/// The same with a `da` revision `one finding\n`.
+const D_DA2: &str = "f08446e53dad950bf6d0946660c3b863584c8e90ac44a5f2d883288d2a72dca3";
+
+fn submitted_digest(f: &Fx) -> String {
+    let rec = f.get("st-9");
+    let e = rec.history.iter().rev().find(|e| e.kind == "submitted");
+    e.expect("a submitted entry").digest.clone()
+}
+
+/// The digest `show` gives, checked equal to the one of `list`.
+fn shown_digest(f: &Fx) -> String {
+    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+    let all = f.run("agents.chantier.list", &[], &[]).unwrap();
+    let Value::Object(o) = &all else { panic!() };
+    let Some(Value::List(rows)) = o.get("chantiers") else {
+        panic!("{all:?}")
+    };
+    let row = rows.iter().find(|r| txt(r, "chantier") == "st-9").unwrap();
+    assert_eq!(txt(row, "digest"), txt(&shown, "digest"), "list and show");
+    txt(&shown, "digest")
+}
+
+fn validate_with(f: &Fx, digest: &str) -> Result<Value, ActionError> {
+    let kv = [
+        ("chantier", "st-9"),
+        ("option", "validate"),
+        ("digest", digest),
+    ];
+    f.run(DECIDE, &kv, &[])
+}
+
+/// `st-9` at `phase` (`da` or `review`) with its sheet revision, session `s-9` in the copy.
+fn doc_phase(tag: &str, phase: &str, role: &str) -> Fx {
+    let f = fx_builtin(tag);
+    f.sheet_repo(STD_X);
+    f.at_phase(phase, &[("sheet", COMMIT)]);
+    f.copy_session("s-9", role, phase, COMMIT);
+    f
+}
+
+// CTDD: RG-197-20
+#[test]
+fn the_sheet_submission_digest_binds_the_head_and_the_sheet_revision() {
+    let f = fx_builtin("doc-digest-sheet");
+    f.sheet_repo(STD_X);
+    f.submit_as("s-1").unwrap();
+    assert_eq!(submitted_digest(&f), D_SHEET);
+    assert_eq!(shown_digest(&f), D_SHEET);
+    validate_with(&f, D_SHEET).unwrap();
+    assert_eq!(f.get("st-9").phases[0].state, P::Validated);
+}
+
+// CTDD: RG-197-20
+#[test]
+fn a_da_submission_digest_binds_the_sheet_and_the_da_revision() {
+    let f = doc_phase("doc-digest-da", "da", "devil-advocate");
+    f.doc("da", "no findings\n");
+    f.submit_as("s-9").unwrap();
+    assert_eq!(submitted_digest(&f), D_DA);
+    assert_eq!(shown_digest(&f), D_DA);
+    validate_with(&f, D_DA).unwrap();
+    assert_eq!(f.get("st-9").phases[1].state, P::Validated);
+}
+
+// CTDD: RG-197-20
+#[test]
+fn after_a_resume_and_a_new_revision_the_old_digest_is_refused() {
+    let f = doc_phase("doc-digest-resume", "da", "devil-advocate");
+    f.doc("da", "no findings\n");
+    f.submit_as("s-9").unwrap();
+    f.run(DECIDE, &[("chantier", "st-9"), ("option", "resume")], &[])
+        .unwrap();
+    f.doc("da", "one finding\n");
+    f.submit_as("s-9").unwrap();
+    assert_eq!(submitted_digest(&f), D_DA2);
+    assert_eq!(refused(validate_with(&f, D_DA)), "gesture_changed");
+    assert_eq!(f.get("st-9").phases[1].state, P::ToValidate);
+    validate_with(&f, D_DA2).unwrap();
+}
+
+// CTDD: RG-197-3, RG-197-20
+#[test]
+fn a_revision_landing_after_the_prechecks_is_doc_changed_by_its_first_kind() {
+    for (tag, landing, want) in [
+        ("sheet", &["sheet"][..], "sheet"),
+        ("da", &["da"][..], "da"),
+        ("review", &["review"][..], "review"),
+        ("both", &["da", "sheet"][..], "sheet"),
+    ] {
+        let f = Rc::new(doc_phase(&format!("doc-gap-{tag}"), "da", "devil-advocate"));
+        f.doc("da", "no findings\n");
+        let g = f.clone();
+        f.agents.set_seam(move |at| {
+            if at == "prechecked" {
+                for kind in landing {
+                    g.doc(kind, "later\n");
+                }
+            }
+        });
+        let before = handover_writes(&f);
+        let why = f.submit_as("s-9").unwrap_err();
+        assert_eq!(why.id(), "doc_changed", "{tag}");
+        let Some(data) = why.data() else {
+            panic!("{why:?}")
+        };
+        assert_eq!(txt(data, "field"), want, "{tag}");
+        assert_eq!(handover_writes(&f), before, "no entry, no push: {tag}");
+    }
+}
+
+// CTDD: RG-197-20
+#[test]
+fn a_da_or_review_hand_over_with_no_revision_of_its_kind_is_refused() {
+    for (phase, role) in [("da", "devil-advocate"), ("review", "reviewer")] {
+        let f = doc_phase(&format!("doc-missing-{phase}"), phase, role);
+        let before = handover_writes(&f);
+        let why = f.submit_as("s-9").unwrap_err();
+        assert_eq!(why.id(), "precheck_failed", "{phase}");
+        let want = format!("document_missing {phase}:0");
+        assert!(why.message().contains(&want), "{}", why.message());
+        assert_eq!(handover_writes(&f), before, "{phase}");
+        f.doc(phase, "no findings\n");
+        assert_eq!(txt(&f.submit_as("s-9").unwrap(), "state"), "to_validate");
+    }
+}
+
+// CTDD: RG-197-10
+#[test]
+fn with_no_sheet_revision_the_sheet_skeleton_and_code_submits_are_sheet_missing() {
+    let phases = [
+        ("sheet", "planner"),
+        ("skeleton", "skeleton"),
+        ("code", "codeur"),
+    ];
+    for (n, (phase, role)) in phases.into_iter().enumerate() {
+        let f = fx_builtin(&format!("doc-nosheet-{phase}"));
+        f.bare_repo(STD_X);
+        // a complete sheet in the commit is not a sheet
+        f.write_copy(".ctdd/stories/ST-9/01_story.md", SHEET);
+        let base = f.commit_copy("sheet in the commit");
+        let bases = [("sheet", base.as_str()), ("skeleton", base.as_str())];
+        f.at_phase(phase, &bases[..n.min(2)]);
+        f.copy_session("s-9", role, phase, &base);
+        f.task("T-1", "done");
+        let why = f.submit_as("s-9").unwrap_err();
+        assert_eq!(why.id(), "precheck_failed", "{phase}");
+        assert!(why.message().contains("sheet_missing"), "{}", why.message());
+    }
+}
+
+// CTDD: RG-197-12
+#[test]
+fn a_cycle_document_committed_in_the_own_story_folder_refuses_the_sheet_submit() {
+    let f = fx_builtin("doc-repo-sheet");
+    f.sheet_repo(STD_X);
+    f.write_copy(".ctdd/stories/ST-9/02_specs.md", "x\n");
+    f.commit_copy("a cycle document");
+    let why = f.submit_as("s-1").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let want = "cycle_doc_in_repo .ctdd/stories/ST-9/02_specs.md:0";
+    assert!(why.message().contains(want), "{}", why.message());
+}
+
+// CTDD: RG-197-12
+#[test]
+fn zones_mutants_and_another_storys_folder_pass_the_sheet_submit() {
+    let f = fx_builtin("doc-repo-exempt");
+    f.sheet_repo(STD_X);
+    f.write_copy(OWN, STD_X);
+    f.write_copy(".ctdd/stories/ST-9/mutants_equivalents.toml", "\n");
+    f.write_copy(".ctdd/stories/ST-8/01_story.md", "x\n");
+    f.commit_copy("hand-edited files");
+    assert_eq!(txt(&f.submit_as("s-1").unwrap(), "state"), "to_validate");
+}
+
+// CTDD: RG-197-12
+#[test]
+fn at_code_the_own_folder_is_cycle_doc_in_repo_and_another_folder_file_not_planned() {
+    let f = fx_builtin("doc-repo-code");
+    f.validated(STD_X, "light");
+    f.code_session();
+    f.task("T-1", "done");
+    f.write_copy(".ctdd/stories/ST-9/01_story.md", "edited\n");
+    f.write_copy(OWN, STD_X);
+    f.write_copy(".ctdd/stories/ST-8/notes.md", "x\n");
+    f.commit_copy("code");
+    let why = f.submit_as("s-2").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let m = why.message();
+    let own = "cycle_doc_in_repo .ctdd/stories/ST-9/01_story.md:0";
+    assert!(m.contains(own), "{m}");
+    let other = "file_not_planned .ctdd/stories/ST-8/notes.md:0";
+    assert!(m.contains(other), "{m}");
+    assert!(!m.contains("zones.toml"), "{m}");
+}
+
+// CTDD: RG-197-12
+#[test]
+fn an_empty_or_a_deleted_cycle_document_is_found_at_the_sheet_submit() {
+    let f = fx_builtin("doc-repo-empty");
+    f.sheet_repo(STD_X);
+    f.write_copy(".ctdd/stories/ST-9/02_specs.md", "");
+    std::fs::remove_file(f.dir.join("copy/.ctdd/stories/ST-9/01_story.md")).unwrap();
+    f.commit_copy("one empty, one deleted");
+    let why = f.submit_as("s-1").unwrap_err();
+    for file in ["01_story.md", "02_specs.md"] {
+        let want = format!("cycle_doc_in_repo .ctdd/stories/ST-9/{file}:0");
+        assert!(why.message().contains(&want), "{}", why.message());
+    }
+}
+
+#[test]
+fn a_file_deleted_outside_the_plan_is_file_not_planned_at_the_code_submit() {
+    let f = fx_builtin("gate-deleted");
+    f.validated(STD_X, "light");
+    f.code_session();
+    f.task("T-1", "done");
+    let other = "crates/b/src/y.rs";
+    f.write_copy(other, "fn y() {}\n");
+    let base = f.commit_copy("another crate");
+    f.put_field("session", "s-2", "base", &base);
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    std::fs::remove_file(f.dir.join("copy").join(other)).unwrap();
+    f.commit_copy("code");
+    let why = f.submit_as("s-2").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let want = format!("file_not_planned {other}:0");
+    assert!(why.message().contains(&want), "{}", why.message());
 }

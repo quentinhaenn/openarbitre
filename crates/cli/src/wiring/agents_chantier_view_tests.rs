@@ -1049,7 +1049,7 @@ fn old_sheet_entry_validate_digest_equal_in_list_and_show() {
         .unwrap();
     assert_eq!(
         text(&s, "sheet_digest"),
-        "63e0fff78e8fe7c64219c65d3ba5db3c4c32166ff99fdf3a14551b58f8ea6c4b"
+        "d74c0d24535d3a2c270898524497dafd68de7acf6305506e6233e8445e28dbc4"
     );
     assert_eq!(
         text(r, "digest"),

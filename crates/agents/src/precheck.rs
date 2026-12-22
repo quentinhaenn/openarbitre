@@ -92,6 +92,17 @@ fn excluded(path: &str, story: &str, named: &[String]) -> bool {
     glue && crate_of(path).is_some_and(|c| named.iter().any(|n| crate_of(n) == Some(c)))
 }
 
+/// One `cycle_doc_in_repo` per changed cycle document of the story's own folder (ST-197 RG-197-12).
+pub fn cycle_docs_in_repo(story_id: &str, changed: &[Changed]) -> Vec<Finding> {
+    let dir = format!(".ctdd/stories/{story_id}/");
+    let doc = |c: &&Changed| {
+        let name = c.path.strip_prefix(&dir);
+        name.is_some_and(|n| n != "zones.toml" && n != "mutants_equivalents.toml")
+    };
+    let found = |c: &Changed| found("cycle_doc_in_repo", &c.path, 0);
+    changed.iter().filter(doc).map(found).collect()
+}
+
 /// An assertion that only checks presence, not a value (`AGENTS.md`, tests must be able to fail).
 fn weak(line: &str) -> bool {
     let l = line.trim();
@@ -116,11 +127,13 @@ pub fn tasks_not_done(tasks: &[(String, TaskStatus)]) -> Vec<Finding> {
 pub fn precheck_code(i: &CodeInput, is_full: impl Fn(&str) -> bool) -> Outcome {
     let mut o = Outcome::default();
     o.findings.extend(tasks_not_done(i.tasks));
+    o.findings.extend(cycle_docs_in_repo(i.story_id, i.changed));
+    let own = format!(".ctdd/stories/{}/", i.story_id);
     for c in i.changed {
         if !excluded(&c.path, i.story_id, i.named) && !i.named.contains(&c.path) {
             o.findings.push(found("file_not_planned", &c.path, 0));
         }
-        if !c.path.ends_with(".rs") {
+        if !c.path.ends_with(".rs") || c.path.starts_with(&own) {
             continue;
         }
         for (n, text) in &c.added {
@@ -248,10 +261,11 @@ mod tests {
     }
 
     #[test]
-    fn a_clean_code_submit_passes_with_state_and_dist_and_lock_changed() {
+    fn a_clean_code_submit_passes_with_zones_and_dist_and_lock_changed() {
         let changed = [
             ch("crates/a/src/x.rs", &["assert_eq!(f(), 3);"]),
-            ch(".ctdd/stories/ST-76/state.json", &[]),
+            ch(".ctdd/stories/ST-76/zones.toml", &[]),
+            ch(".ctdd/stories/ST-76/mutants_equivalents.toml", &[]),
             ch("crates/web/dist/app.js", &[]),
             ch("Cargo.lock", &[]),
             ch("crates/a/src/lib.rs", &[]),
@@ -355,7 +369,7 @@ mod tests {
     fn light_does_not_count_the_excluded_files_even_when_their_zone_is_full() {
         let n = named();
         let changed = [
-            ch(".ctdd/stories/ST-76/state.json", &[]),
+            ch(".ctdd/stories/ST-76/zones.toml", &[]),
             ch("crates/web/dist/app.js", &[]),
             ch("Cargo.lock", &[]),
         ];
@@ -374,6 +388,41 @@ mod tests {
             rules(&o.findings),
             [("file_not_planned", ".ctdd/stories/st-76/state.json", 0)]
         );
+    }
+
+    // CTDD: RG-197-12
+    #[test]
+    fn a_cycle_document_of_the_own_folder_is_found_the_two_toml_files_are_not() {
+        let changed = [
+            ch(".ctdd/stories/ST-9/01_story.md", &[]),
+            ch(".ctdd/stories/ST-9/06_skeleton.md", &[]),
+            ch(".ctdd/stories/ST-9/state.json", &[]),
+            ch(".ctdd/stories/ST-9/zones.toml", &[]),
+            ch(".ctdd/stories/ST-9/mutants_equivalents.toml", &[]),
+            ch(".ctdd/stories/ST-90/01_story.md", &[]),
+            ch("crates/a/src/x.rs", &[]),
+        ];
+        assert_eq!(
+            rules(&cycle_docs_in_repo("ST-9", &changed)),
+            [
+                ("cycle_doc_in_repo", ".ctdd/stories/ST-9/01_story.md", 0),
+                ("cycle_doc_in_repo", ".ctdd/stories/ST-9/06_skeleton.md", 0),
+                ("cycle_doc_in_repo", ".ctdd/stories/ST-9/state.json", 0),
+            ]
+        );
+    }
+
+    // CTDD: RG-197-12
+    #[test]
+    fn a_code_submit_finds_the_cycle_document_even_when_a_task_names_it() {
+        let path = ".ctdd/stories/ST-76/01_story.md";
+        let named = vec![path.to_string()];
+        let changed = [ch(path, &[])];
+        let t = done();
+        let mut i = code(&named, &changed, &t);
+        i.light = true;
+        let o = precheck_code(&i, |_| true);
+        assert_eq!(rules(&o.findings), [("cycle_doc_in_repo", path, 0)]);
     }
 
     #[test]

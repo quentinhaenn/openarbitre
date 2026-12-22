@@ -1,6 +1,6 @@
 //! ST-197 T-1: the task machine and the plan rules (RG-197-5, 6, 17; law TR-01, INV-04, REF-04).
 
-use anvil_agents::chantier::{Chantier, Spec, State, builtin_full};
+use anvil_agents::chantier::{Chantier, Spec, State, builtin_full, builtin_light};
 use anvil_agents::machine::owed_launch;
 use anvil_agents::refusal::*;
 use anvil_agents::work::{
@@ -513,47 +513,119 @@ fn launch_message(cycle: &[Spec], phase: &str, name: &str, story: Option<&str>) 
 }
 
 const HEAD: &str = "Files to read:\n\
-    - AGENTS.md, section \"Agents and tokens\"\n\
-    - .ctdd/stories/ST-9/01_story.md\n\
-    - .ctdd/stories/ST-9/arbitrations.md\n";
+    - AGENTS.md, section \"Agents and tokens\"\n";
 
-// CTDD: RG-197-16
-#[test]
-fn the_planner_of_the_sheet_is_told_to_record_the_tasks() {
-    let got = launch_message(&builtin_full(), "sheet", "st-9", Some("ST-9"));
-    let want = format!(
-        "Work item st-9, phase sheet, round 1, role planner.\n{HEAD}\
-         Record the tasks with agents.story.plan.set.\n"
-    );
-    assert_eq!(got, want);
+/// The literal message of a launch of `st-9` in round 1: the head, then `rest`.
+fn want(phase: &str, role: &str, rest: &str) -> String {
+    format!("Work item st-9, phase {phase}, round 1, role {role}.\n{HEAD}{rest}")
 }
 
-// CTDD: RG-197-16
-#[test]
-fn skeleton_and_code_are_told_to_move_their_tasks() {
-    let got = launch_message(&builtin_full(), "skeleton", "st-9", Some("ST-9"));
-    let want = format!(
-        "Work item st-9, phase skeleton, round 1, role skeleton.\n{HEAD}\
-         - .ctdd/stories/ST-9/05_da_review.md\n\
-         Move your tasks with agents.story.task.set.\n"
-    );
-    assert_eq!(got, want);
-    let got = launch_message(&builtin_full(), "code", "st-9", Some("ST-9"));
-    let want = format!(
-        "Work item st-9, phase code, round 1, role codeur.\n{HEAD}\
-         - the skeleton files committed by the skeleton phase\n\
-         Move your tasks with agents.story.task.set.\n"
-    );
-    assert_eq!(got, want);
+fn full(phase: &str) -> String {
+    launch_message(&builtin_full(), phase, "st-9", Some("ST-9"))
 }
 
-// CTDD: RG-197-16
+// CTDD: RG-197-25
+#[test]
+fn the_sheet_message_submits_the_sheet_then_tells_the_planner_to_record_the_tasks() {
+    let rest = "Documents (Anvil store):\n\
+        - submit: agents.story.doc.submit {kind: sheet}\n\
+        Record the tasks with agents.story.plan.set.\n";
+    assert_eq!(full("sheet"), want("sheet", "planner", rest));
+}
+
+// CTDD: RG-197-25
+#[test]
+fn the_da_message_reads_the_sheet_and_submits_da() {
+    let rest = "Documents (Anvil store):\n\
+        - read: agents.story.doc.show {kind: sheet}\n\
+        - submit: agents.story.doc.submit {kind: da}\n";
+    assert_eq!(full("da"), want("da", "devil-advocate", rest));
+}
+
+// CTDD: RG-197-25
+#[test]
+fn the_skeleton_message_reads_sheet_and_da_and_moves_the_tasks() {
+    let rest = "Documents (Anvil store):\n\
+        - read: agents.story.doc.show {kind: sheet}\n\
+        - read: agents.story.doc.show {kind: da}\n\
+        Move your tasks with agents.story.task.set.\n";
+    assert_eq!(full("skeleton"), want("skeleton", "skeleton", rest));
+}
+
+// CTDD: RG-197-25
+#[test]
+fn the_code_message_names_the_skeleton_files_reads_sheet_and_da_and_submits_nothing() {
+    let rest = "- the skeleton files committed by the skeleton phase\n\
+        Documents (Anvil store):\n\
+        - read: agents.story.doc.show {kind: sheet}\n\
+        - read: agents.story.doc.show {kind: da}\n\
+        Move your tasks with agents.story.task.set.\n";
+    assert_eq!(full("code"), want("code", "codeur", rest));
+}
+
+// CTDD: RG-197-25
+#[test]
+fn the_review_message_reads_sheet_and_da_and_submits_review() {
+    let rest = "Documents (Anvil store):\n\
+        - read: agents.story.doc.show {kind: sheet}\n\
+        - read: agents.story.doc.show {kind: da}\n\
+        - submit: agents.story.doc.submit {kind: review}\n";
+    assert_eq!(full("review"), want("review", "reviewer", rest));
+}
+
+// CTDD: RG-197-25
+#[test]
+fn a_light_cycle_has_no_da_to_read() {
+    let light = |phase| launch_message(&builtin_light(), phase, "st-9", Some("ST-9"));
+    let rest = "Documents (Anvil store):\n\
+        - read: agents.story.doc.show {kind: sheet}\n\
+        Move your tasks with agents.story.task.set.\n";
+    assert_eq!(light("code"), want("code", "codeur", rest));
+    let rest = "Documents (Anvil store):\n\
+        - read: agents.story.doc.show {kind: sheet}\n\
+        - submit: agents.story.doc.submit {kind: review}\n";
+    assert_eq!(light("review"), want("review", "reviewer", rest));
+}
+
+// CTDD: RG-197-25
+#[test]
+fn a_fix_round_names_the_review_document_after_the_pilots_note() {
+    let mut c = Chantier::create(&builtin_full(), "system", 1);
+    for (role, by) in [
+        ("planner", "s-1"),
+        ("devil-advocate", "s-2"),
+        ("skeleton", "s-3"),
+        ("codeur", "s-4"),
+    ] {
+        c = c.submit_with(role, by, "c", &[], 2).unwrap().next;
+        c = c.decide("validate", 3).unwrap().next;
+    }
+    c = c.submit_with("reviewer", "s-5", "c", &[], 4).unwrap().next;
+    let back = c.decide_with("back-code", "fix the edge", 5).unwrap().next;
+    let got = owed_launch(&back, "st-9", Some("ST-9")).expect("a launch");
+    assert_eq!(
+        got.message,
+        format!(
+            "Work item st-9, phase code, round 2, role codeur.\n{HEAD}\
+             - the skeleton files committed by the skeleton phase\n\
+             Documents (Anvil store):\n\
+             - read: agents.story.doc.show {{kind: sheet}}\n\
+             - read: agents.story.doc.show {{kind: da}}\n\
+             Move your tasks with agents.story.task.set.\n\
+             Pilot's note: fix the edge\n\
+             - review: agents.story.doc.show {{kind: review}}\n"
+        )
+    );
+}
+
+// CTDD: RG-197-25
 #[test]
 fn another_role_or_a_work_item_with_no_story_is_told_neither() {
     let writer = [Spec::new("sheet", &["story-writer"], true)];
     let got = launch_message(&writer, "sheet", "st-9", Some("ST-9"));
-    let want = format!("Work item st-9, phase sheet, round 1, role story-writer.\n{HEAD}");
-    assert_eq!(got, want);
+    let rest = "Documents (Anvil store):\n\
+        - submit: agents.story.doc.submit {kind: sheet}\n";
+    assert_eq!(got, want("sheet", "story-writer", rest));
     let got = launch_message(&builtin_full(), "code", "x", None);
     assert_eq!(
         got,
