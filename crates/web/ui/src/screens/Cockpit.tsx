@@ -16,10 +16,10 @@ import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useSto
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem, PageHead, CardLabel } from '../ui.tsx'
 import { Rune } from '../marks.tsx'
-import { asksDecision, askHref, lastKnownLine, looseSessions, needsRows, owesSettling, sessionWait, BAND_WORDS } from '../work.ts'
+import { asksDecision, askHref, looseAsks, needsRows, owesSettling, sessionWait, BAND_WORDS } from '../work.ts'
 import { useKeptScroll } from '../kept.ts'
 import { UnsettledList } from './Unsettled.tsx'
-import { useWorkRows } from '../workSource.tsx'
+import { useSteady, useWorkRows } from '../workSource.tsx'
 import { Panel } from './Panel.tsx'
 import { Blocked, NOT_READ } from './Sessions.tsx'
 import { useStories } from './Story.tsx'
@@ -77,11 +77,10 @@ export function Cockpit() {
   const questions = qr?.ok ? toQuestions(qr.data as Obj).map((x) => ({ id: x.id, kind: 'question', key: x.statement, state: x.state, domain: [], codomain: [] })) : []
   const queue = needsQueue({ cards: s.cards, questions, plans, projectOf: (id) => (at.request(id).project === 'No project' ? undefined : at.request(id).project), envOf }, scope)
   const work = useWorkRows()
-  const needs = needsRows(work.rows ?? [])
+  const needs = useSteady(needsRows(work.rows ?? []))
   const asks = oneAsk(queue, needs.filter((w) => asksDecision(w)).map((w) => w.key))
-  const owing = looseSessions(work.sessions).filter(owesSettling)
-  const stale = work.fixture ? '' : lastKnownLine(s.conn, !!work.rows)
-  const scroller = useKeptScroll('needs', s.loaded && !!work.rows)
+  const loose = looseAsks(work.sessions)
+  const scroller = useKeptScroll('needs', s.loaded && !!work.rows && work.viewRead)
   const partial = work.rows ? !work.viewRead : s.loaded // some work may be missing from the count
   const kpi = useReviewCounts()
   const agentsReal = s.can(['agents.session.list']).real
@@ -97,13 +96,23 @@ export function Cockpit() {
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card className="overflow-hidden self-start">
-          <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${asks.length + needs.length + owing.length}`} sub="Work that stopped on you first, then critical requests, plan reviews and memory questions. A normal wait stays in Work." />
-          <div className="divide-y divide-line border-t border-line">
+          <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${asks.length + needs.length + loose.length}`} sub="Work that stopped on you first, then critical requests, plan reviews and memory questions. A normal wait stays in Work." />
+          <div data-rows className="divide-y divide-line border-t border-line">
             {work.rows && !work.viewRead && <p className="px-4 py-2 text-[13px]">{NOT_READ}</p>}
             {s.loaded && !work.rows && <p className="px-4 py-2 text-[13px]">Not read: the agents' sessions. Work that stopped on you may be missing here.</p>}
             {!s.loaded && <Loading />}
             {work.fixture && <p className="px-4 py-2 text-[13px] text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
-            {stale && <p role="status" className="px-4 py-2 text-[13px] text-attention">{stale}</p>}
+            {work.stale && <p role="status" className="px-4 py-2 text-[13px] text-attention">{work.stale}</p>}
+            {loose.map((x) => (
+              <div key={x.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
+                <Rune id="naudiz" className="mt-0.5 shrink-0 text-attention" />
+                <div className="min-w-0 flex-1 basis-48 break-words">
+                  <a className="flex min-h-11 items-center font-medium underline md:min-h-8" href={work.fixture ? href({ page: 'agents', m: 'fixture' }) : '#/agents'}>{x.orchestrates ? 'Orchestrator' : x.role || x.id}</a>
+                  <span className="block text-[13px]">{sessionWait(x, { now: Date.now() }).cause}</span>
+                  {owesSettling(x) && <UnsettledList session={x.id} fixture={work.fixture} />}
+                </div>
+              </div>
+            ))}
             {needs.map((w) => {
               const to = askHref(w)
               return (
@@ -125,16 +134,6 @@ export function Cockpit() {
                 </div>
               )
             })}
-            {owing.map((x) => (
-              <div key={x.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
-                <Rune id="naudiz" className="mt-0.5 shrink-0 text-attention" />
-                <div className="min-w-0 flex-1 basis-48 break-words">
-                  <a className="flex min-h-11 items-center font-medium underline md:min-h-8" href={work.fixture ? href({ page: 'agents', m: 'fixture' }) : '#/agents'}>{x.orchestrates ? 'Orchestrator' : x.role || x.id}</a>
-                  <span className="block text-[13px]">{sessionWait(x, { now: Date.now() }).cause}</span>
-                  <UnsettledList session={x.id} fixture={work.fixture} />
-                </div>
-              </div>
-            ))}
             {asks.map((n) => (
               <button key={n.key} onClick={() => open_(n)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-page">
                 {n.kind === 'kg_question' ? <HelpCircle className="size-4 text-soft" aria-hidden /> : n.kind === 'plan_review' ? <ListChecks className="size-4 text-soft" aria-hidden /> : <Inbox className="size-4 text-soft" aria-hidden />}
@@ -146,7 +145,7 @@ export function Cockpit() {
                 <Badge>{WORD[n.kind]}</Badge>
               </button>
             ))}
-            {s.loaded && work.rows && work.viewRead && asks.length === 0 && needs.length === 0 && owing.length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
+            {s.loaded && work.rows && work.viewRead && asks.length === 0 && needs.length === 0 && loose.length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
           </div>
         </Card>
         <div className="space-y-4">

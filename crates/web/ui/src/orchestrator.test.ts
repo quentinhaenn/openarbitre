@@ -158,7 +158,7 @@ test('My agent is no longer a greyed stub', () => {
   assert.equal('overview' in GREYED, false)
 })
 
-import { RESEND_WARNING, resolvedLine, resolveInput, toUnsettled } from './orchestrator.ts'
+import { settleTime, RESEND_WARNING, resolvedLine, resolveInput, toUnsettled } from './orchestrator.ts'
 import { NOTHING_SENT } from './progress.ts'
 
 test('only unconfirmed pushes are to settle, whoever sent them, oldest first', () => {
@@ -190,4 +190,10 @@ test('after settling, the line says what happens next; a refusal keeps its words
   assert.deepEqual(resolvedLine({ ok: false, id: 'push_not_unconfirmed', message: 'a is delivered' }), { ok: false, text: 'a is delivered' })
   assert.deepEqual(resolvedLine({ ok: false, id: 'odd', message: '' }), { ok: false, text: 'Refused: odd' })
   assert.deepEqual(resolvedLine(null), { ok: false, text: NOTHING_SENT })
+})
+
+test('an uncertain delivery with no served time shows no invented date', () => {
+  assert.deepEqual(toUnsettled({ pushes: [{ id: 'a', state: 'unconfirmed', origin: 'pilot', text: 'x' }] })[0].at, 0)
+  assert.equal(settleTime(0, 5), '')
+  assert.match(settleTime(Date.UTC(2026, 11, 22, 12), Date.UTC(2026, 11, 22, 13)), /^ · \d\d:\d\d$/)
 })

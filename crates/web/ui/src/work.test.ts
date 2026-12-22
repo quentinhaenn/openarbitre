@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Session } from './model.ts'
 import type { View } from './view.ts'
-import { askHref, asksDecision, authorityLine, buildRows, countsLine, hhmm, lastKnownLine, needsRows, owesSettling, remainingOf, sessionFacts, sessionWait, since } from './work.ts'
+import { askHref, asksDecision, authorityFor, authorityLine, buildRows, countsLine, hhmm, lastKnownLine, looseAsks, needsRows, owesSettling, remainingOf, sessionFacts, sessionWait, since, steady } from './work.ts'
 import { workFixture } from './workFixture.ts'
 
 const NOW = Date.parse('2026-12-21T12:00:00Z')
@@ -235,14 +235,20 @@ test('a row asks for the decision when it is raised first, behind another condit
   assert.equal(asksDecision(served([], [plan], [fx.sessions[2]])[0]), false)
 })
 
-test('a message that may not have arrived is the pilot\'s, after a permission request, never on a session that is over', () => {
+test('a message that may not have arrived is the pilot\'s, after a permission request, and stays so when the session ended', () => {
   const s: Session = { ...base, unconfirmedReplies: 1 }
   const w = sessionWait(s)
   assert.deepEqual([w.band, w.cause], ['you', 'A message to this session may not have arrived: it gets no other until you say.'])
   assert.match(sessionWait({ ...s, unconfirmedReplies: 2 }).cause, /^2 messages to this session may not have arrived/)
   assert.equal(sessionWait({ ...s, state: 'waiting_permission', shown: 'waiting_permission' }).cause, 'Asking a permission.')
-  const over: Partial<Session>[] = [{ lifecycle: 'ended' }, { lifecycle: 'released' }, { lifecycle: 'lost' }, { unconfirmedReplies: 0 }, { unconfirmedReplies: undefined }]
-  assert.deepEqual([owesSettling(s), ...over.map((o) => owesSettling({ ...s, ...o }))], [true, false, false, false, false, false])
+  // The engine leaves the session stopped after an uncertain delivery: `ended` is the usual case (docs/contract/ST-221.md).
+  const all: Partial<Session>[] = [{}, { lifecycle: 'ended' }, { lifecycle: 'lost' }, { lifecycle: 'released' }, { unconfirmedReplies: 0 }, { unconfirmedReplies: undefined }]
+  assert.deepEqual(all.map((o) => owesSettling({ ...s, ...o })), [true, true, true, false, false, false])
+  const ended: Session = { ...s, state: 'stopped', shown: 'finished', lifecycle: 'ended', endedAs: 'stopped' }
+  assert.deepEqual([sessionWait(ended, { served: true }).band, sessionWait(ended).band, sessionWait(ended, { served: true, final: true }).band], ['you', 'you', 'done'])
+  const row = served([view('at-1', 'waiting_external', 'event', { attempt: 3 })], [], [{ ...ended, chantier: 'at-1' }])
+  assert.deepEqual(needsRows(row).map((r) => [r.key, r.band]), [['at-1', 'you']])
+  assert.deepEqual(needsRows(served([view('at-1', 'ended', 'nobody', { attempt: 3 })], [], [{ ...ended, chantier: 'at-1' }])), [])
   assert.equal(sessionWait({ ...s, attempt: 2 }, { attempt: 3 }).band, 'done')
 })
 
@@ -280,4 +286,32 @@ test('rows that are no longer refreshed say so (WK-45)', () => {
   assert.equal(lastKnownLine('down', true), 'Last known state, not live: the local service is not answering.')
   assert.equal(lastKnownLine('loading', true), 'Last known state, not live: the local service is not answering.')
   assert.deepEqual([lastKnownLine('live', true), lastKnownLine('live', false), lastKnownLine('loading', false), lastKnownLine('down', false)], ['', '', '', ''])
+})
+
+test('a fenced session holds nothing; a holder the row does not list is not denied', () => {
+  const s: Session = { ...base, id: 's-11', attempt: 3 }
+  assert.equal(authorityLine(3, [{ ...s, fenced: true }], false), 'No session holds authority. Session s-11 (attempt a3) may still be running.')
+  const row = (owner: string, ss: Session[]) => served([view('at-1', 'working', owner, { attempt: 3 })], [], ss.map((x) => ({ ...x, chantier: 'at-1' })))[0]
+  assert.equal(authorityFor(row('session s-11', [])), '')
+  assert.match(authorityFor(row('session s-11', [s])), /^Session s-11 holds authority/)
+  assert.match(authorityFor(row('pilot', [])), /^No session holds authority/)
+})
+
+test('a permission request leads Needs you, whatever moved last', () => {
+  const ask: Session = { ...base, id: 's-1', chantier: 'at-1', state: 'waiting_permission', shown: 'waiting_permission' }
+  const later = view('at-2', 'waiting_pilot', 'pilot', { last: { rev: 1, kind: 'x', phase: '', by: 'p', at: 20 } })
+  const rows = served([later, view('at-1', 'working', 'session s-1', { attempt: 3 })], [], [ask])
+  assert.deepEqual([rows.map((r) => r.key), needsRows(rows).map((r) => r.key)], [['at-2', 'at-1'], ['at-1', 'at-2']])
+})
+
+test('the order on screen is held while the pilot is in the list; new rows go last', () => {
+  const r = (...ks: string[]) => ks.map((key) => ({ key }))
+  assert.deepEqual(steady(r('c', 'b', 'new', 'a'), ['a', 'b', 'gone', 'c']).map((x) => x.key), ['a', 'b', 'c', 'new'])
+  assert.deepEqual(steady(r('b', 'a'), []).map((x) => x.key), ['b', 'a'])
+})
+
+test('a session on no work item that asks or owes a word is in Needs you, permission first', () => {
+  const s = (id: string, o: Partial<Session>): Session => ({ ...base, id, chantier: '', ...o })
+  const asks = looseAsks([s('idle', {}), s('owes', { lifecycle: 'ended', shown: 'finished', unconfirmedReplies: 1 }), s('perm', { shown: 'waiting_permission' }), s('over', { lifecycle: 'ended', shown: 'finished' }), { ...s('item', { shown: 'waiting_permission' }), chantier: 'at-1' }])
+  assert.deepEqual(asks.map((x) => x.id), ['perm', 'owes'])
 })

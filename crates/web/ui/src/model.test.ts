@@ -117,3 +117,7 @@ test('a session reads how many messages wait and how many are not confirmed', ()
   assert.deepEqual([s.pendingReplies, s.unconfirmedReplies], [2, 1])
   assert.deepEqual([toSession({ id: 's-8' })!.pendingReplies, toSession({ id: 's-8', unconfirmed_replies: '1' })!.unconfirmedReplies], [undefined, undefined])
 })
+
+test('a session is fenced only when the server says so', () => {
+  assert.deepEqual([true, false, undefined, 'true'].map((fenced) => toSession({ id: 's', fenced })!.fenced), [true, undefined, undefined, undefined])
+})

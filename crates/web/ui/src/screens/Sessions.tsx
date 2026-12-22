@@ -1,12 +1,13 @@
 // Sessions (frame 03a): supervision list, state, stop and start (`agents.session.*`); the chat is the agent panel.
 import { Bot, Eraser, Plus, Square } from 'lucide-react'
 import { Rune } from '../marks.tsx'
-import { useWorkRows } from '../workSource.tsx'
+import { useSteady, useWorkRows } from '../workSource.tsx'
 import { blockingLine, lastLine } from '../view.ts'
 import { VerbBar } from './VerbBar.tsx'
 import { UnsettledList } from './Unsettled.tsx'
 import { kept, useKeptScroll } from '../kept.ts'
-import { authorityLine, BAND_WORDS, countsLine, hhmm, lastKnownLine, looseSessions, owesSettling, sessionFacts, type Band, type SessionView, type WorkRow } from '../work.ts'
+import { offeredProject } from '../workScope.ts'
+import { authorityFor, BAND_WORDS, countsLine, hhmm, looseSessions, owesSettling, sessionFacts, type Band, type SessionView, type WorkRow } from '../work.ts'
 import { useEffect, useState } from 'react'
 import { list, post, type Result } from '../api.ts'
 import { cleanable, SHOWN, shownOf, silentLine, toSession, type Session } from '../model.ts'
@@ -91,9 +92,8 @@ export function WorkRowView({ row, onStop, fixture }: { row: WorkRow; onStop: (p
   const w = row.wait
   const mine = new Set<unknown>(row.sessions.map((v) => v.s.id)) // their session row shows these
   const [open, setOpen] = useState(() => kept.open.has(row.key))
-  const final = !!row.story?.end || row.view?.blocking?.condition === 'ended'
   const attempt = row.view?.attempt
-  const authority = row.view && (attempt !== undefined || row.sessions.length > 0) ? authorityLine(attempt, row.sessions.map((v) => v.s), final) : ''
+  const authority = authorityFor(row)
   return (
     <li>
       <details open={open} onToggle={(e) => {
@@ -132,9 +132,13 @@ export function SessionsScreen() {
   const st = useStore()
   const r = useRead('agents.session.list')
   const route = useRoute()
-  const [proj, setProj] = useState(route.project ?? kept.project)
-  useEffect(() => setProj(route.project ?? kept.project), [route.project])
+  const [picked, setProj] = useState(route.project ?? kept.project)
+  useEffect(() => {
+    if (route.project) kept.project = '' // the global choice replaces the kept one
+    setProj(route.project ?? kept.project)
+  }, [route.project])
   const pr = useProjects()
+  const proj = offeredProject(picked, pr.data)
   const at = placement(pr.data)
   const [form, setForm] = useState(false)
   const [v, setV] = useState({ repo: '', chantier: '', role: '' })
@@ -150,8 +154,8 @@ export function SessionsScreen() {
   const loose = looseSessions(work.sessions)
   const orchestrators = loose.filter((s) => s.orchestrates)
   const others = loose.filter((s) => !s.orchestrates)
-  const stale = work.fixture ? '' : lastKnownLine(st.conn, !!work.rows)
-  const scroller = useKeptScroll('work', !!work.rows)
+  const rows = useSteady(work.rows ?? [])
+  const scroller = useKeptScroll('work', !!work.rows && work.viewRead)
   const looseList = (heading: string, ss: Session[]) => (
     <>
       <p className="px-4 pt-3 text-[13px] font-medium text-soft">{heading}</p>
@@ -197,10 +201,10 @@ export function SessionsScreen() {
         {work.rows && !work.viewRead && <p className="px-4 py-2 text-[13px]">{NOT_READ}</p>}
         {!work.rows && !work.off && <Loading />}
         {work.off && <p className="px-4 py-3 text-soft">The local service does not offer the session list: nothing can be observed.</p>}
-        {stale && <p role="status" className="px-4 py-2 text-[13px] text-attention">{stale}</p>}
+        {work.stale && <p role="status" className="px-4 py-2 text-[13px] text-attention">{work.stale}</p>}
         {orchestrators.length > 0 && <div className="border-b border-line">{looseList('Orchestrators', orchestrators)}</div>}
-        <ul className="divide-y divide-line">
-          {(work.rows ?? []).map((row) => <WorkRowView key={row.key} row={row} onStop={act} fixture={work.fixture} />)}
+        <ul data-rows className="divide-y divide-line">
+          {rows.map((row) => <WorkRowView key={row.key} row={row} onStop={act} fixture={work.fixture} />)}
         </ul>
         {work.rows && work.rows.length === 0 && <Empty icon={Bot} title="No work item here" sub="Work items appear as soon as an agent starts working." />}
         {others.length > 0 && <div className="border-t border-line">{looseList('Sessions on no work item', others)}</div>}

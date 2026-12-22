@@ -1,12 +1,11 @@
 // The served gestures of one row, sent through `sendVerb` only (docs/contract/ST-217.md, `VerbRow`).
 import { useEffect, useRef, useState } from 'react'
-import { confirmWords, groupVerbs, reasonWords, sendVerb, stillServed, wayOf, type Sent, type Verb } from '../pilotWrites.ts'
+import { pausedLine, confirmWords, groupVerbs, reasonWords, sendVerb, stillServed, wayOf, type Sent, type Verb } from '../pilotWrites.ts'
 import { NOTE_MAX } from '../progress.ts'
 import { useStore } from '../store.tsx'
 import { Button } from '../ui.tsx'
 
 const TARGET = 'min-h-11 md:min-h-8'
-export const NOT_SERVING = 'The local service is not answering.'
 export const WRAP = `${TARGET} h-auto py-1.5 whitespace-normal!`
 const SUMMARY = 'min-h-11 cursor-pointer py-3 text-[13px] md:min-h-8 md:py-1.5'
 
@@ -18,7 +17,7 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
   const [said, setSaid] = useState<Sent | null>(null)
   const opener = useRef<HTMLButtonElement | null>(null)
   const { main, more, off } = groupVerbs(verbs)
-  const down = !fixture && st.conn !== 'live'
+  const paused = pausedLine(st.conn, fixture)
   const moved = open !== null && !stillServed(open, verbs)
   const status = useRef<HTMLParagraphElement>(null)
   // Only when the button that had focus is gone: the pilot may be typing elsewhere.
@@ -45,7 +44,7 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
     if (wayOf(v) === 'page') return <a key={v.action} className={`inline-flex items-center text-[13px] font-medium underline ${TARGET}`} href={`#/roadmap?g=${encodeURIComponent(String(v.input.chantier ?? ''))}`}>Review and decide</a>
     if (wayOf(v) === 'cli') return <p key={v.action} className="text-[13px]">{v.label}: from the command line, it needs a phase list.</p>
     return (
-      <Button key={v.action} className={WRAP} disabled={busy || down} onClick={(e) => {
+      <Button key={v.action} className={WRAP} disabled={busy || !!paused} onClick={(e) => {
         setSaid(null)
         if (!v.takesNote && !v.confirm) return void send(v)
         opener.current = e.currentTarget
@@ -81,12 +80,12 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
           )}
           {moved ? <p role="status">This moved since you opened it. Nothing was sent: close this and read it again.</p> : open.confirm && <p>{confirmWords(open)}</p>}
           <div className="flex flex-wrap gap-2">
-            {!moved && <Button v={open.confirm ? 'danger' : 'primary'} className={WRAP} disabled={busy || down} onClick={() => void send(open)}>{open.confirm ? `Confirm: ${open.label}` : open.label}</Button>}
+            {!moved && <Button v={open.confirm ? 'danger' : 'primary'} className={WRAP} disabled={busy || !!paused} onClick={() => void send(open)}>{open.confirm ? `Confirm: ${open.label}` : open.label}</Button>}
             <Button v="ghost" autoFocus={!open.takesNote} className={WRAP} onClick={cancel}>{moved ? 'Close' : 'Cancel'}</Button>
           </div>
         </div>
       )}
-      {down && (main.length > 0 || more.length > 0 || open) && <p className="text-[13px] text-attention">{NOT_SERVING}</p>}
+      {paused && (main.length > 0 || more.length > 0 || open) && <p className="text-[13px] text-attention">{paused}</p>}
       {said && <p ref={status} tabIndex={-1} role="status" className="text-[13px] break-words">{said.text}</p>}
     </div>
   )
