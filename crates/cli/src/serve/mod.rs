@@ -106,7 +106,13 @@ fn host_settings() -> (String, String) {
 }
 
 /// `serve install` and `serve uninstall` (RG-ST35-5.1, 5.2).
-fn manage(sub: &str, m: &clap::ArgMatches, path: PathBuf, json: bool) -> Done {
+/// `store` counts for `install` only.
+fn manage(
+    sub: &str,
+    m: &clap::ArgMatches,
+    store: Result<PathBuf, ActionError>,
+    json: bool,
+) -> Done {
     let Some(home) = std::env::var_os("HOME")
         .filter(|h| !h.is_empty())
         .map(PathBuf::from)
@@ -126,7 +132,7 @@ fn manage(sub: &str, m: &clap::ArgMatches, path: PathBuf, json: bool) -> Done {
     let r = if sub == "uninstall" {
         agent::uninstall(&host)
     } else {
-        install(&host, m, &path)
+        store.and_then(|p| install(&host, m, &p))
     };
     finish(r, json)
 }
@@ -202,19 +208,14 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
     let json = m.get_flag("json");
     let port = m.get_one::<u16>("port").copied().unwrap_or(DEFAULT_PORT);
     let flag = m.get_one::<String>("store").map(std::ffi::OsString::from);
-    let path = match store::location(
-        flag.as_deref(),
-        |k| std::env::var_os(k),
-        std::env::consts::OS,
-    ) {
-        Ok(p) => p,
-        Err(e) => return finish(Err(e), json),
-    };
-    // The watcher needs the directory of the store: a bare file name has none.
-    let path = std::path::absolute(&path).unwrap_or(path);
+    let path = store::selected(flag.as_deref());
     if let Some((sub, sm)) = m.subcommand() {
         return manage(sub, sm, path, json);
     }
+    let path = match path {
+        Ok(p) => p,
+        Err(e) => return finish(Err(e), json),
+    };
     // Never created by `serve` (P-12).
     match store::open_existing(&path) {
         Ok(Some(store)) => {
