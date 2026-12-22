@@ -76,6 +76,14 @@ pub fn call_as(
         .map_err(DispatchError::into_action_error)
 }
 
+/// The only module actions that receive an `Ai` (ST-207 I2).
+pub(crate) const AI_ACTIONS: [&str; 1] = ["diff.interpret"];
+
+/// The model port for `name`, built only when `list` names it.
+pub(crate) fn ai_for_in(_name: &str, _list: &[&str]) -> Option<modules::interpret_ai::ClaudeAi> {
+    todo!("I2")
+}
+
 /// Runs `action` on a filled, conforming `input` as `principal`; the Dispatcher's last step.
 pub(crate) fn execute(
     action: &ActionDescriptor,
@@ -97,6 +105,7 @@ pub(crate) fn execute(
             | "prs.account.connect"
             | "prs.merge"
             | "prs.refresh"
+            | "diff.interpret"
     ) && crate::sandbox::is_sandbox(store.path())
     {
         return Err(ActionError::refusal(

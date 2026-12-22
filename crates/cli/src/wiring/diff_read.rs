@@ -268,6 +268,12 @@ pub(super) fn report_descriptor() -> ActionDescriptor {
             vec![
                 prop("report", "The report.", true, Schema::Any),
                 prop(
+                    "id",
+                    "Id of the stored report, when it is the current one of the pull request.",
+                    false,
+                    string(None),
+                ),
+                prop(
                     "comparison",
                     "The comparison; absent when unavailable.",
                     false,

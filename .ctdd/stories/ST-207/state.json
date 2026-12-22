@@ -129,9 +129,11 @@
    "at": "2026-12-22T03:00:59+01:00"
   },
   "T-13": {
-   "status": "todo",
-   "note": "wave 2: diff.interpret, authorization, settings, pilot-only, plus the call.rs ai_for_in / AI_ACTIONS / sandbox entry moved from wave 1 (AC-8)",
-   "pr": 4
+   "status": "in_progress",
+   "note": "action, policy and purge: red tests written",
+   "pr": 4,
+   "at": "2026-12-22T03:19:50+01:00",
+   "started": "2026-12-22T03:19:50+01:00"
   },
   "T-14": {
    "status": "done",
@@ -148,9 +150,11 @@
    "at": "2026-12-22T03:00:59+01:00"
   },
   "T-16": {
-   "status": "todo",
-   "note": "wave 2: report store, run record store, purge",
-   "pr": 4
+   "status": "in_progress",
+   "note": "stored and current report: red tests written, pure part being coded",
+   "pr": 4,
+   "at": "2026-12-22T03:19:50+01:00",
+   "started": "2026-12-22T03:19:50+01:00"
   },
   "T-17": {
    "status": "todo",
