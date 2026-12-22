@@ -67,6 +67,7 @@ for my $s (@signals) { $SIG{$s} = sub { kill $s, $pid } }
 sigprocmask(SIG_SETMASK, $before);
 1 while waitpid($pid, 0) != $pid;
 my $st = $?;
+$SIG{$_} = sub { } for @signals; # no command any more, only its folder to remove
 close $lock;
 drop($dir, 20);
 if (my $s = $st & 127) { # end as the command did

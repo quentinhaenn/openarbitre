@@ -22,7 +22,7 @@ A shell cannot hold such a lock on macOS, and it delays signals until its comman
 
 ## Browser journeys
 
-A journey of `crates/web/ui/render/` starts itself again under the same runner. Chrome is a separate matter: left to quit by itself it can take more than 12 seconds (5 of 15 trials). A small shell waits for the journey to end, killed or not, then kills every process that uses its profile (0.8 s at most in 15 trials). Captures go to `target/render/<journey>/`, replaced at each run.
+A journey of `crates/web/ui/render/` starts itself again under the same runner. Chrome is a separate matter: left to quit by itself it can take more than 12 seconds (5 of 15 trials). A small shell waits for the journey to end, killed or not, then kills every process that uses its profile (0.8 s at most in 15 trials). On macOS Chrome ignores `TMPDIR` and copies itself at each start: the journey sets `MAC_CHROMIUM_TMPDIR` and turns the copy off. Captures go to `target/render/<journey>/`, replaced at each run.
 
 ## Limits
 
