@@ -1,6 +1,7 @@
 //! ST-208 T-2, T-3, T-4: history, `rev`, attempt, `apply`, `submit_as`, the fence and the launch
 //! attempt (RG-208-1..26, 45, 48). Pure: no store, no clock. Red until phase 7.
 
+use anvil_agents::change::{Change, PrChange};
 use anvil_agents::chantier::{
     Actor, Applied, Call, Chantier, Cite, CiteTarget, End, PilotEvent, Side, Spec, State,
     Submission, Submitter, builtin_light, fenced,
@@ -653,21 +654,19 @@ fn cites_over_twenty_or_wrong_pr_are_cite_invalid() {
     assert_eq!((e.id, e.field.as_str()), (CITE_INVALID, "cites[0].pr"));
 }
 
-/// RG-208-11, both directions, read from `transition::all()` (Rebind is PR 2).
+/// RG-208-11, both directions, read from `transition::all()`.
 #[test]
 fn generated_state_by_event_matrix_matches_table() {
     use anvil_agents::transition::{Cell, Kind, RecordRow, all};
     let mut seen = 0;
     for (at, kind, cell) in all() {
-        if kind == Kind::Rebind {
-            continue;
-        }
-        let c = match at {
+        let mut c = match at {
             RecordRow::InProgress => handed().decide("validate", 3).unwrap().next,
             RecordRow::ToValidate => code_handed(),
             RecordRow::AllValidated => all_validated(),
             RecordRow::Final => all_validated().finish(End::Ended, "system", 9),
         };
+        c.review = "acme/app#33".into();
         let rev = c.rev();
         let got: Result<(), &'static str> = match kind {
             Kind::Submit => {
@@ -691,7 +690,20 @@ fn generated_state_by_event_matrix_matches_table() {
             Kind::Launch => c.launch_allowed("codeur").map_err(|e| e.id),
             _ => {
                 let extra = [Spec::new("extra", &["codeur"], true)];
+                let pr = PrChange {
+                    head: "h".into(),
+                    change: Change {
+                        merge_base: "m".into(),
+                        patch: "p".into(),
+                        anchors: vec![],
+                    },
+                    carried: vec![],
+                };
                 let ev = match kind {
+                    Kind::Rebind => PilotEvent::Rebind {
+                        head: "h",
+                        pr: Some(&pr),
+                    },
                     Kind::Validate => validate("d1"),
                     Kind::Resume => resume(true),
                     Kind::Back => reopen("sheet", true),
@@ -714,7 +726,7 @@ fn generated_state_by_event_matrix_matches_table() {
         assert_eq!(got, want, "{at:?} x {kind:?}");
         seen += 1;
     }
-    assert_eq!(seen, 36);
+    assert_eq!(seen, 40);
 }
 
 // ---- T-4: submit, fence, launch attempt ----
