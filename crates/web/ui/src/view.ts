@@ -5,7 +5,7 @@ import { since, stamp, type Band } from './work.ts'
 
 export type Blocking = { condition: string; owner: string; since?: number; until?: number; detail: string[] }
 export type Transition = { rev: number; kind: string; phase: string; by: string; at: number }
-export type View = { chantier: string; project: string; attempt?: number; blocking?: Blocking; last?: Transition; verbs?: Verb[] }
+export type View = { chantier: string; project: string; attempt?: number; blocking?: Blocking; last?: Transition; verbs?: Verb[]; phase?: string; pr?: number; refusal?: string }
 export type BlockingLine = { what: string; owner: string; since?: string; until?: string; also?: string }
 
 /** Null without a work item name; a malformed part reads as absent. */
@@ -16,12 +16,16 @@ export const toView = (row: Obj): View | null => {
   const t = obj(row.last_transition)
   const [attempt, from, until] = [num(row, 'attempt'), num(b, 'since'), num(b, 'until')]
   const condition = str(b, 'condition')
+  const [phase, pr, refusal] = [str(row, 'current'), num(row, 'pr'), str(obj(row.launch_refused), 'message')]
   const [rev, at, kind, by] = [num(t, 'rev'), num(t, 'at'), str(t, 'kind'), str(t, 'by')]
   return {
     chantier,
     project: str(row, 'project') ?? '',
     ...(attempt === undefined ? {} : { attempt }),
     ...(condition ? { blocking: { condition, owner: str(b, 'owner') ?? '', ...(from === undefined ? {} : { since: from }), ...(until === undefined ? {} : { until }), detail: strings(b, 'detail') } } : {}),
+    ...(phase ? { phase } : {}),
+    ...(pr === undefined ? {} : { pr }),
+    ...(refusal ? { refusal } : {}),
     ...(rev === undefined || at === undefined || !kind || !by ? {} : { last: { rev, kind, phase: str(t, 'phase') ?? '', by, at } }),
   }
 }
