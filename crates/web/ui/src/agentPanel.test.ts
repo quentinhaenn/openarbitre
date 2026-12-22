@@ -82,7 +82,7 @@ test('merge_breaks_ties_by_id', () => {
 })
 
 test('launch_state_from_the_result', () => {
-  assert.deepEqual(launchState(null), { state: 'idle', text: 'Nothing was sent: the Touch ID window is closed.' })
+  assert.deepEqual(launchState(null), { state: 'idle', text: 'Nothing was sent: the Touch ID window is closed or another action is running.' })
   assert.deepEqual(launchState({ ok: true, data: { result: 'started' } }), { state: 'launched', text: 'Launched.' })
   assert.deepEqual(launchState({ ok: false, id: 'story_blocked', message: 'ST-9 is after unfinished ST-8' }), { state: 'blocked', text: 'ST-9 is after unfinished ST-8' })
   assert.deepEqual(launchState({ ok: false, id: 'role_unknown', message: 'no such role' }), { state: 'failed', text: 'no such role' })
