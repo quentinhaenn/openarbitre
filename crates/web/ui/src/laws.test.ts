@@ -81,6 +81,10 @@ test('LW-40 only a pass can be a success, and age never softens a failure', () =
   assert.equal(resultOf(verdict({ head: '', stale: false })).words, 'pass, 2023-11-14.')
 })
 
+test('a result without a usable date says so', () => {
+  for (const at of [0, -5, 1e18]) assert.equal(resultOf(verdict({ at, stale: false })).words, 'pass at abcdef0, date not recorded.')
+})
+
 test('LW-41 a rule without a result does not look like one that holds', () => {
   const none = resultOf(null)
   assert.deepEqual([none.mark.shape, none.words], ['unstruck', 'No result recorded. This does not mean it holds.'])
@@ -121,6 +125,8 @@ test('LW-111 the address names a rule, a file, or says why not', () => {
   assert.deepEqual(pickOf('/a', 'one/REF-09', reads), { say: 'one/REF-09 is not in the laws of this scope.' })
   assert.deepEqual(pickOf(undefined, 'REF-01', reads), { say: 'REF-01 names 3 rules: one in /a, two in /a, one in /b. Choose one in the list.' })
   assert.deepEqual(pickOf('/a', 'REF-02', reads), { repo: '/a', domain: 'one', id: 'REF-02' })
+  const twice = [{ repo: '/a', domains: [{ ...auth, domain: 'one', law: law + law }] }]
+  assert.deepEqual(pickOf('/a', 'one/REF-01', twice), { repo: '/a', domain: 'one', id: 'REF-01' }, 'an id used twice in one law still opens')
 })
 
 test('LW-32 no sentence of the page claims that a law is right', () => {

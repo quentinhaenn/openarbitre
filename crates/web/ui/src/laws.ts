@@ -1,7 +1,7 @@
 // Laws screen logic (ST-174, ST-205): `law.status` read as domains, findings on their lines, results by rule, the verify task state. Rules LW-nn: .ctdd/stories/ST-205/02_specs.md
 import { list, num, str, strings, type Obj } from './api.ts'
-import type { Hallmark } from './hallmark.ts'
-import type { Rule } from './lawMode.ts'
+import { hallmarkOf, type Hallmark } from './hallmark.ts'
+import { linesOf, rulesOf, type Rule } from './lawMode.ts'
 
 export const STATUS = 'law.status'
 export const COMPILE = 'law.compile'
@@ -20,36 +20,86 @@ export const toDomains = (d: Obj): Domain[] =>
     diagnostics: list(o, 'diagnostics').map((x) => ({ line: num(x, 'line') ?? 0, col: num(x, 'col') ?? 0, code: str(x, 'code') ?? '', kind: str(x, 'kind') ?? '', message: str(x, 'message') ?? '' })),
     locked: str(o, 'skeleton_lock') === 'locked',
     lockedBy: strings(o, 'locked_by'),
-    verdicts: list(o, 'verdicts').map((x) => ({ id: str(x, 'id') ?? '', verdict: str(x, 'verdict') ?? '', detail: str(x, 'detail') ?? '', at: num(x, 'at') ?? 0, head: str(x, 'head') ?? '' })),
+    verdicts: list(o, 'verdicts').map((x) => ({ id: str(x, 'id') ?? '', verdict: str(x, 'verdict') ?? '', detail: str(x, 'detail') ?? '', at: num(x, 'at') ?? 0, head: str(x, 'head') ?? '', ...(typeof x.stale === 'boolean' ? { stale: x.stale } : {}) })),
   }))
 
 export const resolutionTable = (d: Domain): Diag[] => d.diagnostics.filter((x) => x.kind === 'resolve')
 
-const todo = (): never => { throw new Error('ST-205 T-2') }
-
 export type Place = { line: number; col: number } | { outside: string }
 /** Where a finding sits in the text; never moved to a nearby line (LW-101). */
-export const placeOf = (_d: Diag, _lines: string[]): Place => todo()
+export const placeOf = (d: Diag, lines: string[]): Place => {
+  if (d.line === 0) return { outside: 'about the whole file' }
+  const text = lines[d.line - 1]
+  if (text === undefined) return { outside: `line ${d.line} is not in this text` }
+  if (!Number.isInteger(d.col) || d.col < 1 || d.col > [...text].length + 1) return { outside: `column ${d.col} is not in line ${d.line}` }
+  return { line: d.line, col: d.col }
+}
 
 /** Findings by line, those outside the text, and whether the compiled spec is older than the law (LW-101, LW-114). */
-export const findingsOf = (_d: Domain, _lines: string[]): { on: Map<number, Diag[]>; outside: { d: Diag; why: string }[]; all: Diag[]; oldSpec: boolean } => todo()
+export const findingsOf = (d: Domain, lines: string[]): { on: Map<number, Diag[]>; outside: { d: Diag; why: string }[]; all: Diag[]; oldSpec: boolean } => {
+  const all = d.diagnostics.filter((x) => x.code !== 'spec_drift')
+  const on = new Map<number, Diag[]>()
+  const outside: { d: Diag; why: string }[] = []
+  for (const x of all) {
+    const p = placeOf(x, lines)
+    if ('outside' in p) outside.push({ d: x, why: p.outside })
+    else on.set(p.line, [...(on.get(p.line) ?? []), x])
+  }
+  return { on, outside, all, oldSpec: all.length < d.diagnostics.length }
+}
 
 /** What the page says about the findings of a law just read. */
-export const findingsLine = (_n: number): string => todo()
+export const findingsLine = (n: number): string =>
+  n === 0 ? 'No finding when this law was read. This is not a test result and not a proof.' : `${n} finding${n === 1 ? '' : 's'} when this law was read.`
 
 /** The mark and the words of a result; `null` is a rule without one (LW-40, LW-41, LW-109). */
-export const resultOf = (_v: Verdict | null): { mark: Hallmark; words: string } => todo()
+export const resultOf = (v: Verdict | null): { mark: Hallmark; words: string } => {
+  if (!v) return { mark: hallmarkOf(undefined, 'none'), words: 'No result recorded. This does not mean it holds.' }
+  const word = v.verdict.toLowerCase()
+  let mark = hallmarkOf(undefined, word)
+  if (mark.struck && v.stale !== false) mark = v.stale ? hallmarkOf(undefined, 'stale') : { ...hallmarkOf(undefined, 'none'), word: mark.word }
+  const when = new Date(v.at * 1000)
+  const day = v.at > 0 && !Number.isNaN(when.getTime()) ? when.toISOString().slice(0, 10) : 'date not recorded'
+  const at = `${word}${v.head && ` at ${v.head.slice(0, 7)}`}, ${day}.`
+  const holds = v.stale === false ? '' : v.stale ? ' Stale: something changed since.' : ' Whether it still holds is not known.'
+  return { mark, words: at + holds }
+}
 
 /** Results attached by rule id, and those whose rule is gone (LW-41). */
-export const bindResults = (_rules: Rule[], _verdicts: Verdict[]): { of: (id: string) => Verdict | null; orphans: Verdict[] } => todo()
+export const bindResults = (rules: Rule[], verdicts: Verdict[]): { of: (id: string) => Verdict | null; orphans: Verdict[] } => {
+  const twice = new Map(rules.map((r) => [r.id, r.twice]))
+  return {
+    of: (id) => (twice.get(id) === false ? verdicts.find((v) => v.id === id) ?? null : null),
+    orphans: verdicts.filter((v) => !twice.has(v.id)),
+  }
+}
 
 /** Badge of the rules card on the story and project pages: green only for a result the engine says is current (LW-109). */
-export const verdictBadge = (_v: Verdict): { label: string; tone: 'ok' | 'bad' | 'warn' } => todo()
+export const verdictBadge = (v: Verdict): { label: string; tone: 'ok' | 'bad' | 'warn' } => {
+  const h = hallmarkOf(undefined, v.verdict.toLowerCase())
+  const age = v.stale === false ? '' : v.stale ? ' · stale' : ' · may be old'
+  return { label: v.verdict + age, tone: h.shape === 'broken' || h.word === 'drift' ? 'bad' : h.struck && v.stale === false ? 'ok' : 'warn' }
+}
 
 export type Read = { repo: string; domains: Domain[] }
 export type Picked = { repo: string; domain: string; id: string } | { say: string }
 /** The rule an address names (LW-111): `g` a repository, `sel` `<domain>/<rule id>`, `<domain>/` for the whole file, or a bare rule id. `null`: nothing asked. */
-export const pickOf = (_g: string | undefined, _sel: string | undefined, _reads: Read[]): Picked | null => todo()
+export const pickOf = (g: string | undefined, sel: string | undefined, reads: Read[]): Picked | null => {
+  if (!sel) return null
+  const cut = sel.lastIndexOf('/')
+  const domain = sel.slice(0, Math.max(cut, 0))
+  const id = sel.slice(cut + 1)
+  const hits = reads
+    .filter((r) => !g || r.repo === g)
+    .flatMap((r) =>
+      r.domains
+        .filter((d) => (cut < 0 || d.domain === domain) && (!id || rulesOf(linesOf(d.law)).some((x) => x.id === id)))
+        .map((d) => ({ repo: r.repo, domain: d.domain, id })),
+    )
+  if (hits.length === 1) return hits[0]
+  if (!hits.length) return { say: `${sel} is not in the laws of this scope.` }
+  return { say: `${sel} names ${hits.length} ${id ? 'rules' : 'files'}: ${hits.map((h) => `${h.domain} in ${h.repo}`).join(', ')}. Choose one in the list.` }
+}
 
 export const lockLine = (d: Domain): string => (d.locked ? `Skeleton locked${d.lockedBy.length ? ` by ${d.lockedBy.join(', ')}` : ''}` : 'Skeleton free')
 

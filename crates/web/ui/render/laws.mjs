@@ -44,7 +44,9 @@ const sharing = () => ({
   verdicts: [pass('REF-01'), { ...pass('TMP-01'), verdict: 'FAIL', detail: 'expired_at_noon failed' }, pass('OLD-07')],
 })
 const empty = (domain, law) => ({ domain, law, spec: '', skeleton_lock: 'free', locked_by: [], diagnostics: [], verdicts: [] })
-const fresh = () => ({ open: true, sent: [], slow: {}, refused: false, repos: { [A]: () => [sharing()], [B]: () => [empty('other', '\\domain other\n\\refusal REF-01 "Another refusal"\n\\when a = B\n\\reject \\with no\n\\refusal REF-09 "Only here"\n'), empty('bare', '\\domain bare\n')] } })
+const fresh = () => ({ open: true, sent: [], warns: [], slow: {}, refused: false, repos: { [A]: () => [sharing()], [B]: () => [empty('other', '\\domain other\n\\refusal REF-01 "Another refusal"\n\\when a = B\n\\reject \\with no\n\\refusal REF-09 "Only here"\n'), empty('bare', '\\domain bare\n')] } })
+/** A law with a used-twice id that has a result, and enough rules to scroll. */
+const long = () => ({ ...empty('long', `\\domain long\n${Array.from({ length: 40 }, (_, i) => `\\invariant INV-${i + 10} "Rule ${i + 10}"\n`).join('')}\\refusal REF-01 "first"\n\\refusal REF-01 "second"\n`), verdicts: [pass('REF-01')] })
 let S = fresh()
 
 const refuse = (id, message) => ({ ok: false, error: { id, message } })
@@ -56,7 +58,7 @@ const answer = (action, input) => {
     case 'presence/open-simulated': return { secret: 's' }
     case 'anvil.project.list': return { projects: [{ name: 'p', environment: 'personal', repos: Object.keys(S.repos) }] }
     case 'law.status': return S.refused ? refuse('repo_unreadable', 'the repository could not be read') : { domains: S.repos[input.repo]() }
-    case 'pilot/law.compile': S.sent.push(['law.compile', input.input]); return { diagnostics: [] }
+    case 'pilot/law.compile': S.sent.push(['law.compile', input.input]); return { diagnostics: S.warns }
     case 'pilot/law.verify': S.sent.push(['law.verify', input.input]); return refuse('verify_failed', 'TMP-01 FAIL expired_at_noon failed')
     default: return refuse('unknown_action', action)
   }
@@ -116,6 +118,7 @@ try {
     assert.match(await text(`section[aria-label="Laws of ${B}"]`), /bare[\s\S]*No rule/, 'a law without a rule says so')
     assert.equal(await p.evaluate(() => document.title.includes('owned') || !!document.querySelector('main img[src="x"]')), false, 'a law is text, never markup')
     assert.ok(await noSideways(), 'the list never goes sideways')
+    assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.lp a.li .sub')].slice(0, 3).map((x) => x.textContent)), ['fail · may be old', 'pass · may be old', 'no result'], 'the list says no more than the page')
     if (w === 390) assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.lp a, .lp button')].filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.textContent)), [], 'touch targets of 44 px')
     await shot('list-' + w)
 
@@ -170,6 +173,33 @@ try {
   }
   await p.setViewport(1440, 900)
 
+  // an id used twice, and a rule opened from the bottom of a long list
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    S = { ...fresh(), repos: { [A]: () => [long()] } }
+    await p.setViewport(w, h)
+    await p.goto('#/laws')
+    await wait(() => document.querySelectorAll('.lp a.li .num').length === 42, 'a long list')
+    assert.match(await p.evaluate(() => [...document.querySelectorAll('.lp a.li .sub')].at(-1).textContent), /id used twice/)
+    await p.evaluate(() => { const a = [...document.querySelectorAll('.lp a.li')].at(-1); a.scrollIntoView(); a.click() })
+    await rule()
+    assert.match(await text('.fr'), /This id is used twice in this law: no result can be attached to it\./)
+    assert.doesNotMatch(await text('.fr'), /No result recorded|14 of 10/, 'and nothing else is said of its result')
+    assert.equal(await p.evaluate(() => document.querySelectorAll('.src .ln.hit').length), 2)
+    await wait(() => { const b = document.querySelector('.fr h1').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight }, 'the rule opens at its title')
+    if (w === 390) await wait(() => document.activeElement === document.querySelector('.fr h1'), 'the focus follows on a phone')
+    await shot('twice-' + w)
+  }
+
+  // a window between the two: the source goes under the rule
+  S = fresh()
+  await p.setViewport(1000, 800)
+  await p.goto(at(A, 'sharing/REF-01'))
+  await rule()
+  assert.ok((await box('.fr .folio')).w >= 560 && (await box('.src')).w >= 560 && (await box('.src')).h >= 250, 'room for both')
+  assert.ok(await noSideways())
+  await shot('rule-1000')
+  await p.setViewport(1440, 900)
+
   // the whole file, and an empty spec
   await p.goto(at(B, 'bare/'))
   await wait(() => /bare/.test(document.querySelector('.fr h1')?.textContent), 'a file without a rule opens')
@@ -212,6 +242,10 @@ try {
   await wait(() => /TMP-01 FAIL/.test(document.querySelector('section[aria-label="Laws of /r/atlas"]')?.textContent), 'the answer of the verification is shown')
   assert.deepEqual(S.sent, [['law.compile', { check: true, repo: A }], ['law.verify', { repo: A }]])
   await shot('verify')
+  S.warns = ['laws/sharing.law:5:1: a warning']
+  await click(A, 'Compile (check)')
+  await wait(() => /a warning/.test(document.querySelector('section[aria-label="Laws of /r/atlas"]')?.textContent), 'a good compilation may still say something')
+  assert.doesNotMatch(await text(`section[aria-label="Laws of ${A}"] [role=status]`), /no finding/i)
   S = { ...fresh(), open: false }
   await p.goto('#/laws')
   await wait(() => document.querySelectorAll('.lp a.li .num').length === 5, 'read, window closed')

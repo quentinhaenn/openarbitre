@@ -58,24 +58,25 @@
       "started": "2026-12-22T11:23:33+01:00"
     },
     "T-2": {
-      "status": "in_progress",
-      "note": "source and findings",
-      "at": "2026-12-22T11:23:33+01:00",
+      "status": "done",
+      "note": "28 unit tests green; wrong cases tried",
+      "at": "2026-12-22T11:32:59+01:00",
       "pr": 1,
       "started": "2026-12-22T11:23:33+01:00"
     },
     "T-3": {
-      "status": "in_progress",
-      "note": "page",
-      "at": "2026-12-22T11:23:33+01:00",
+      "status": "done",
+      "note": "render/laws.mjs green",
+      "at": "2026-12-22T11:32:59+01:00",
       "pr": 1,
       "started": "2026-12-22T11:23:33+01:00"
     },
     "T-4": {
-      "status": "todo",
+      "status": "in_progress",
       "note": "checks, captures, review; then the pilot reads PR 1",
-      "at": "2026-12-22T04:03:46+01:00",
-      "pr": 1
+      "at": "2026-12-22T11:32:59+01:00",
+      "pr": 1,
+      "started": "2026-12-22T11:32:59+01:00"
     },
     "T-5": {
       "status": "todo",
