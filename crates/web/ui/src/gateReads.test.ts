@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Obj } from './api.ts'
+import { checksRow, gateOf, linkDecisions, mergeRow, openedWords, recordedWords, rulesOf, rulesRow, unjudgedWords, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
+import { report } from './reviewFixtures.test-util.ts'
+
+const H = 'a'.repeat(40)
+const OTHER = 'b'.repeat(40)
+const BASE = '87f4fefef4d40fc95d3ce39610c9751837784e3d'
+const TEXT = 'adds configuration .config/nextest.toml'
+const D = (o: Obj = {}): Obj => ({ id: 'config:.config/nextest.toml', category: 'config', summary: TEXT, files: ['.config/nextest.toml'], risk: 'high', coverage: 'uncovered', digest: '0123456789abcdef', review: 'to_review', ...o })
+const read = (o: Obj = {}): GateRead => gateOf({ ok: true, data: { base: BASE, head: H, verdict: 'pass', rules: [], decisions: [D()], ...o } })
+const rule = (name: string, state: string) => ({ name, state, violations: state === 'violated' ? 2 : 0 })
+const listed = (o: Partial<NonNullable<Listed>['pr']> = {}, old = false): Listed => ({ pr: { head: H, state: 'open', checks: 'success', items: [{ name: 'ci', state: 'success' }, { name: 'lint', state: 'success' }], draft: false, ...o }, old })
+
+test('a summary answer: base, rules, decisions; a refusal keeps its own words', () => {
+  const g = read({ rules: [rule('layers', 'ok')] })
+  assert.ok(g.kind === 'read')
+  assert.equal(g.base, BASE)
+  assert.deepEqual(g.rules, [{ name: 'layers', state: 'ok' }])
+  assert.equal(g.review.items.length, 1)
+  assert.deepEqual(gateOf({ ok: false, id: 'odd_id', message: 'some words' }), { kind: 'refused', id: 'odd_id', text: 'odd_id: some words' })
+  assert.match((gateOf({ ok: false, id: 'pr_not_local', message: 'x' }) as { text: string }).text, /anvil diff summarize/)
+})
+
+test('one unreadable rule makes the rules unknown, never fewer rules', () => {
+  assert.equal(rulesOf({ rules: [rule('a', 'ok'), rule('b', 'odd')] }), null)
+  assert.equal(rulesOf({ rules: [{ state: 'ok' }] }), null)
+  assert.equal(rulesOf({}), null)
+  assert.deepEqual(rulesOf({ rules: [] }), [])
+})
+
+test('no declared rule is not a pass, even when the engine verdict says pass', () => {
+  assert.deepEqual(rulesRow(read()), { label: 'Rules', state: 'unknown', text: 'This repository declares no rule: nothing was evaluated.' })
+})
+
+test('rules: held, weakened, violated, unreadable, not read', () => {
+  assert.deepEqual(rulesRow(read({ rules: [rule('a', 'ok'), rule('b', 'ok')] })), { label: 'Rules', state: 'info', word: 'none violated', text: '2 declared rules, none violated at this head. The summary does not say whether each one reached code.' })
+  assert.deepEqual(rulesRow(read({ rules: [rule('a', 'ok')] })).text, '1 declared rule, none violated at this head. The summary does not say whether each one reached code.')
+  assert.deepEqual(rulesRow(read({ rules: [rule('a', 'ok'), rule('b', 'weakened')] })), { label: 'Rules', state: 'need', word: 'weakened', text: 'This change weakens 1 of 2 declared rules: b.' })
+  assert.deepEqual(rulesRow(read({ rules: [rule('a', 'violated'), rule('b', 'weakened')] })), { label: 'Rules', state: 'need', word: 'violated', text: '1 of 2 declared rules violated: a.' })
+  assert.equal(rulesRow(read({ rules: 'x' })).state, 'unknown')
+  for (const g of [{ kind: 'loading' }, { kind: 'down' }, { kind: 'off' }, { kind: 'refused', id: 'x', text: 'x: y' }] as GateRead[]) assert.equal(rulesRow(g).state, 'unknown', g.kind)
+})
+
+test('checks: success is "none failing" because skipped and neutral checks count in it', () => {
+  assert.deepEqual(checksRow(listed(), H), { label: 'Checks', state: 'info', word: 'none failing', text: '2 checks on this head: each succeeded, was skipped or is neutral; the list does not tell them apart.' })
+  assert.deepEqual(checksRow(listed({ items: [{ name: 'ci', state: 'success' }, { name: 'lint', state: 'failure' }] }), H), { label: 'Checks', state: 'unknown', text: 'GitHub sums the checks up as a success, but 1 of 2 checks does not say so: lint.' })
+})
+
+test('checks: a success rollup that lists no check proves nothing', () => {
+  assert.equal(checksRow(listed({ items: [] }), H).state, 'unknown')
+})
+
+test('checks: failing and running ones are named', () => {
+  assert.deepEqual(checksRow(listed({ checks: 'failure', items: [{ name: 'ci', state: 'failure' }, { name: 'lint', state: 'success' }] }), H), { label: 'Checks', state: 'need', word: 'failing', text: '1 of 2 checks failing: ci.' })
+  assert.deepEqual(checksRow(listed({ checks: 'pending', items: [{ name: 'ci', state: 'pending' }, { name: 'lint', state: 'success' }] }), H), { label: 'Checks', state: 'unknown', text: '1 of 2 checks still running: ci.' })
+  assert.deepEqual(checksRow(listed({ checks: 'none', items: [] }), H), { label: 'Checks', state: 'unknown', text: 'GitHub reports no check on this head.' })
+})
+
+test('checks and merge of another head, of an old list or of an unlisted pull request are unknown', () => {
+  for (const l of [listed({ head: OTHER }), listed({}, true), null]) {
+    assert.equal(checksRow(l, H).state, 'unknown')
+    assert.equal(mergeRow(l, H, read()).state, 'unknown')
+  }
+  assert.match(checksRow(listed({ head: OTHER }), H).text, /bbbbbbbb/)
+  assert.match(checksRow(listed({}, true), H).text, /last read of GitHub failed/)
+})
+
+test('merge: no known blocker is never a pass', () => {
+  const m = mergeRow(listed(), H, read({ rules: [rule('a', 'ok')], decisions: [D({ review: 'accepted' })] }))
+  assert.deepEqual(m, { label: 'Merge', state: 'unknown', text: 'GitHub reports no blocker. The decision check runs when you merge: no merge verdict exists before that.' })
+})
+
+test('merge: what refuses it is said, the recorded refusal first', () => {
+  const g = read({ rules: [rule('layers', 'violated')], decisions: [D({ review: 'rejected', reason: 'too wide' })] })
+  assert.deepEqual(mergeRow(listed({ blocker: 'pr_conflict' }), H, g), { label: 'Merge', state: 'need', word: 'blocked', text: 'You refused decision config:.config/nextest.toml: too wide. Rule violated: layers. It has a merge conflict.' })
+  assert.equal(mergeRow(listed({ draft: true }), H, read()).text, 'It is a draft.')
+  assert.equal(mergeRow(listed({}, true), H, g).state, 'need', 'a recorded refusal blocks whatever the list says')
+})
+
+test('merge: facts read at another head never block or clear the head listed', () => {
+  const g = read({ rules: [rule('layers', 'violated')], decisions: [D({ review: 'rejected' })] })
+  const m = mergeRow(listed({ head: OTHER, blocker: 'pr_conflict' }), H, g)
+  assert.equal(m.state, 'unknown')
+  assert.doesNotMatch(m.text, /refused|violated|conflict/)
+})
+
+test('merge: a pull request that left the list is unknown, whatever its summary holds', () => {
+  assert.deepEqual(mergeRow(null, H, read({ decisions: [D({ review: 'rejected' })] })), { label: 'Merge', state: 'unknown', text: 'The pull request is not in the current list or scope.' })
+})
+
+test('merge: a merged or closed pull request has nothing left to merge', () => {
+  assert.deepEqual(mergeRow(listed({ state: 'merged' }), H, read()), { label: 'Merge', state: 'info', word: 'merged', text: 'GitHub reports this pull request as merged.' })
+  assert.equal(mergeRow(listed({ state: 'closed' }), H, read()).word, 'closed')
+})
+
+test('a verdict given at another head is said as such', () => {
+  const g = read({ decisions: [D({ review: 'accepted', reviewed_head: OTHER }), D({ id: 'x', review: 'accepted', reviewed_head: H })] })
+  assert.deepEqual(verdictsRow(g, H), { label: 'Verdicts', state: 'info', word: 'given', text: '2 decisions in the summary: 2 accepted, 0 refused, 0 without a verdict. 1 given at another head: the files may have changed since.' })
+  const item = (o: Obj) => (read({ decisions: [D(o)] }) as Extract<GateRead, { kind: 'read' }>).review.items[0]
+  assert.equal(recordedWords(item({ review: 'accepted', reviewed_head: H }), H), 'You accepted this decision at this head.')
+  assert.equal(recordedWords(item({ review: 'accepted', reviewed_head: OTHER }), H), 'You accepted this decision at another head (bbbbbbbb): the files may have changed since.')
+  assert.equal(recordedWords(item({ review: 'rejected', reason: 'too wide', reviewed_head: H }), H), 'You refused this decision at this head: too wide')
+  assert.equal(recordedWords(item({ review: 'rejected', reason: 'too wide.', reviewed_head: OTHER }), H), 'You refused this decision at another head (bbbbbbbb): too wide. The files may have changed since.')
+  assert.equal(recordedWords(item({ review: 'accepted' }), H), 'You accepted this decision at an unknown head: the files may have changed since.')
+  assert.equal(recordedWords(item({}), H), null)
+})
+
+test('decisions that could not be extracted are not an empty list', () => {
+  assert.equal(verdictsRow(read({ decisions: undefined, decisions_error: 'decisions_unreadable' }), H).text, 'The decisions could not be extracted: review the full diff.')
+})
+
+test('verdicts: counted, never read as more than what was judged', () => {
+  assert.deepEqual(verdictsRow(read({ decisions: [D(), D({ id: 'x', review: 'accepted' })] }), H), { label: 'Verdicts', state: 'need', word: 'to give', text: '2 decisions in the summary: 1 accepted, 0 refused, 1 without a verdict.' })
+  assert.deepEqual(verdictsRow(read({ decisions: [D({ review: 'accepted' })] }), H), { label: 'Verdicts', state: 'info', word: 'given', text: '1 decision in the summary: 1 accepted, 0 refused, 0 without a verdict.' })
+  assert.equal(verdictsRow(read({ decisions: [D({ review: 'rejected' })] }), H).word, 'refused')
+  assert.deepEqual(verdictsRow(read({ decisions: [] }), H), { label: 'Verdicts', state: 'unknown', text: 'The decision summary lists no decision: there is nothing to judge.' })
+  assert.equal(verdictsRow(read({ decisions: undefined }), H).state, 'unknown')
+  assert.match(verdictsRow(read({ decisions: undefined, decisions_error: 'change_too_large' }), H).text, /too large/)
+  assert.equal(verdictsRow({ kind: 'loading' }, H).state, 'unknown')
+})
+
+const rep = report('ex2-deterministic-complete')
+test('a report decision takes the summary decision that says the same on the same file and base', () => {
+  const { byId, rest } = linkDecisions(rep, read({ decisions: [D(), D({ id: 'config:other', summary: 'adds configuration other' })] }))
+  assert.equal(byId.get('d-o-config-.config/nextest.toml')?.id, 'config:.config/nextest.toml')
+  assert.deepEqual(rest.map((d) => d.id), ['config:other'])
+})
+
+test('no link on another base, another file, another text or an ambiguous text', () => {
+  for (const o of [{ base: OTHER }, { decisions: [D({ files: ['x'] })] }, { decisions: [D({ summary: 'else' })] }, { decisions: [D(), D({ id: 'twin' })] }]) {
+    const { byId, rest } = linkDecisions(rep, read(o))
+    assert.equal(byId.size, 0, JSON.stringify(o))
+    assert.ok(rest.length > 0)
+  }
+  const twice = { ...rep, decisions: [rep.decisions![0], { ...rep.decisions![0], id: 'd-twin' }] }
+  assert.equal(linkDecisions(twice, read()).byId.size, 0, 'two report decisions, one summary decision')
+  const bare = { ...rep, decisions: [{ ...rep.decisions![0], evidence: [] }] }
+  assert.equal(linkDecisions(bare, read()).byId.size, 1, 'no source: the text, unique both ways, is enough')
+  assert.equal(linkDecisions(bare, read({ decisions: [D(), D({ id: 'twin' })] })).byId.size, 0)
+  assert.deepEqual(linkDecisions(rep, { kind: 'loading' }), { byId: new Map(), rest: [] })
+})
+
+test('verdicts are on only at the listed head, once every source is open', () => {
+  const on = { offered: true, listed: { head: H, state: 'open' as const }, head: H, open: 2, total: 2 }
+  assert.equal(verdictOff(on), null)
+  assert.equal(verdictOff({ ...on, open: 0, total: 0 }), null)
+  assert.equal(verdictOff({ ...on, open: 1 }), 'Open every source first: 1 of 2 opened.')
+  assert.match(verdictOff({ ...on, listed: { head: OTHER, state: 'open' } })!, /head moved/)
+  assert.match(verdictOff({ ...on, listed: null })!, /not in the current list/)
+  assert.equal(verdictOff({ ...on, listed: { head: H, state: 'merged' } }), 'This pull request is merged: no verdict can change it.')
+  assert.match(verdictOff({ ...on, offered: false })!, /does not record verdicts/)
+})
+
+test('a source that could not be read is never part of "every source opened"', () => {
+  assert.equal(openedWords(2, 0), 'Every source opened.')
+  assert.equal(openedWords(2, 1), 'Every source opened, but 1 of 2 could not be read: what it shows is unknown.')
+  assert.equal(openedWords(0, 0), 'No source is attached to this decision: nothing backs it here.')
+})
+
+test('why a report decision has no verdict: only a read list says that nothing matches', () => {
+  assert.match(unjudgedWords(read({ decisions: [] }), BASE), /no single decision of the summary the merge gate reads states the same change/)
+  assert.match(unjudgedWords(read({ base: OTHER }), BASE), /another base \(bbbbbbbb\)/)
+  for (const g of [{ kind: 'down' }, { kind: 'off' }, { kind: 'refused', id: 'x', text: 'x: y' }, read({ decisions: undefined })] as GateRead[]) assert.equal(unjudgedWords(g, BASE), 'No verdict can be recorded on this decision: the list of decisions the merge gate reads is not available.', g.kind)
+  assert.equal(unjudgedWords({ kind: 'loading' }, BASE), 'Reading the decision summary…')
+})

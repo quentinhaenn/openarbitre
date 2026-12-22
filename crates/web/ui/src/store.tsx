@@ -179,10 +179,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const askTouch = useCallback((a: Omit<TouchAsk, 'done'>) => new Promise<boolean>((res) => setTouchAsk({ ...a, done: (ok) => (setTouchAsk(null), res(ok)) })), [])
   const askConfirm = useCallback((text: string) => new Promise<string | null>((res) => setConfirmAsk({ text, done: (v) => (setConfirmAsk(null), res(v)) })), [])
   const reload = useCallback(() => setNudge((n) => n + 1), [])
+  // After a gesture: a failed read marks the service down and restarts the loop, which marks it live again.
+  const refreshed = useCallback(() => refresh().catch(() => { setConn('down'); reload() }), [refresh, reload])
   const finish = useCallback(async (r: Result, text?: string) => {
     const o = outcomeLine(r)
     setSay({ ok: o.ok, text: text ?? o.text })
-    await refresh().catch(() => setConn('down'))
+    await refreshed()
   }, [refresh])
 
   // One click: Touch ID is asked inside the click; the modal stays as the retry when the browser refuses it.
@@ -304,7 +306,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       busy.current = true
       try {
         const r = await pilot(action, { input })
-        await refresh().catch(() => setConn('down'))
+        await refreshed()
         return r
       } catch (e) {
         return unknownOutcome(e)
@@ -320,7 +322,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await alone(async () => {
         if (!(await ensureWindow(`Open the Touch ID window to turn the ${module} module ${enabled ? 'on' : 'off'}.`))) return
         out.r = await pilot('anvil.module.switch', { input: { module, enabled } })
-        await refresh().catch(() => setConn('down'))
+        await refreshed()
       })
       return out.r
     },
@@ -354,11 +356,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const checkLive = useCallback(async () => {
     const r = await liveCheck((a) => post(a), (a) => availability(catalogue, [a]).real)
     setSay(r.ok ? { ok: true, text: LIVE_SAID } : outcomeLine(r))
-    await refresh().catch(() => setConn('down'))
+    await refreshed()
   }, [catalogue, refresh])
   const toggleWindow = useCallback(async () => {
     if (presence?.open) return finish(await closeWindow())
-    if (await ensureWindow('Open the Touch ID window: merges and approvals then need no touch until it closes.')) await refresh().catch(() => setConn('down'))
+    if (await ensureWindow('Open the Touch ID window: merges and approvals then need no touch until it closes.')) await refreshed()
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(

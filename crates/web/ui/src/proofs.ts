@@ -3,16 +3,18 @@ export type Target = { fx: string; dec: string; key: string }
 type Ev = { key: string }
 
 export function createProofs() {
-  const open = new Set<string>() // proofs the pilot has shown in the reader
+  const seen = new Map<string, boolean>() // proofs whose read is over: true when their text was shown, false when it could not be read
   const subs = new Set<() => void>()
   let cur: Target | null = null
   let ver = 0
   const k = (fx: string, dec: string, key: string) => `${fx}|${dec}|${key}`
   const bump = () => { ver++; subs.forEach((f) => f()) }
   return {
-    // counts only what the pilot opened or inspected: a contradicting proof shown by default is not read yet
-    count: (fx: string, dec: string, es: Ev[]) => es.filter((e) => open.has(k(fx, dec, e.key))).length,
-    inspect(t: Target | null) { if (t) open.add(k(t.fx, t.dec, t.key)); cur = t; bump() },
+    // a proof counts once its text was shown or could not be read, never while it is still read
+    count: (fx: string, dec: string, es: Ev[]) => es.filter((e) => seen.has(k(fx, dec, e.key))).length,
+    inspect(t: Target | null) { cur = t; bump() },
+    unread: (fx: string, dec: string, es: Ev[]) => es.filter((e) => seen.get(k(fx, dec, e.key)) === false).length,
+    mark(t: Target, read: boolean) { const id = k(t.fx, t.dec, t.key); if (seen.get(id) !== read) (seen.set(id, read), bump()) },
     target: () => cur,
     subscribe(f: () => void) { subs.add(f); return () => void subs.delete(f) },
     snapshot: () => ver,
@@ -21,12 +23,11 @@ export function createProofs() {
 
 export const proofs = createProofs()
 
-/** What the verdict controls say about the sources; they stay off either way on sample data. */
-export function gate(open: number, total: number, live = false): { opened: boolean; text: string } {
-  const why = live ? 'this report carries no allowed_actions' : 'this is sample data'
-  if (total === 0) return { opened: true, text: `No source is attached to this decision: there is nothing to open. Accept and Refuse stay off: ${why}.` }
-  if (open < total) return { opened: false, text: live ? `Accept and Refuse are off: ${why}; sources opened: ${open} of ${total}.` : `Accept and Refuse are off on sample data; sources opened: ${open} of ${total}.` }
-  return { opened: true, text: `Every source opened. Accept and Refuse stay off: ${why}, it cannot record a verdict.` }
+/** What the verdict controls say about the sources on sample data; they stay off either way. */
+export function gate(open: number, total: number): { opened: boolean; text: string } {
+  if (total === 0) return { opened: false, text: 'No source is attached to this decision: nothing backs it here. Accept and Refuse stay off: this is sample data.' }
+  if (open < total) return { opened: false, text: `Accept and Refuse are off on sample data; sources opened: ${open} of ${total}.` }
+  return { opened: true, text: 'Every source opened. Accept and Refuse stay off: this is sample data, it cannot record a verdict.' }
 }
 
 /** The key one proof away, clamped; the first key when `cur` is unknown. */

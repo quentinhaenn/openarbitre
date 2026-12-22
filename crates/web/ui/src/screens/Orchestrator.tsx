@@ -6,6 +6,7 @@ import { STATE } from '../model.ts'
 import { deliveryWords, firstRepo, LIST, lineOf, needsWindow, RETIRE, START, toOrchestrators, type Orchestrator, type ThreadRow } from '../orchestrator.ts'
 import { useRead, useStore } from '../store.tsx'
 import { ago, Badge, Button, Card, cx, UNSERVED } from '../ui.tsx'
+import { Settle } from './Unsettled.tsx'
 
 /** The orchestrators by project from one read; `real` is false when the server does not offer the list. */
 export function useOrchestrators(): { real: boolean; byProject: Map<string, Orchestrator> | null } {
@@ -51,6 +52,7 @@ export function Bubble({ r, who, name = 'Orchestrator' }: { r: ThreadRow; who?: 
         {mine ? 'You' : name} · <time title={new Date(r.at).toISOString()}>{ago(r.at)}</time>
         {words && <span className={cx('ml-1.5', bad ? 'font-medium text-error' : r.state === 'delivered' ? 'text-success' : 'text-attention')}>{words}</span>}
       </p>
+      {mine && r.state === 'unconfirmed' && <Settle id={r.id} />}
     </li>
   )
 }

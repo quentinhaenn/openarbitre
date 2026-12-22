@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { NO_PROJECT, type Projects } from './projects.ts'
 import type { Verb } from './pilotWrites.ts'
 import type { View } from './view.ts'
-import { scopeWork, SHARED_NAME } from './workScope.ts'
+import { offeredProject, scopeWork, SHARED_NAME } from './workScope.ts'
 import { workFixture } from './workFixture.ts'
 
 const fx = workFixture(0)
@@ -53,4 +53,10 @@ test('a story read from a repository names no repository: a project filter keeps
   const hidden = { ...all, views: [view('r', 'atlas')] }
   assert.equal(scopeWork(hidden, { env: 'all', project: 'lib' }, '', P).stories.some((s) => s.story === 'R'), false)
   assert.equal(scopeWork(hidden, { env: 'all', project: 'atlas' }, '', P).stories.some((s) => s.story === 'R'), true)
+})
+
+test('a kept project the page no longer offers filters nothing', () => {
+  const none = { ...P, unassigned: { waiting: 0, critical: 0, live: 0, requests: [], sessions: [] } }
+  assert.deepEqual([offeredProject('atlas', P), offeredProject('gone', P), offeredProject(NO_PROJECT, P), offeredProject(NO_PROJECT, none), offeredProject('', P)], ['atlas', '', '', NO_PROJECT, ''])
+  assert.equal(offeredProject('atlas', null), 'atlas') // not read yet: kept
 })

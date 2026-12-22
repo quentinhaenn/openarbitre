@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { UNKNOWN_OUTCOME, type Obj, type Result } from './api.ts'
-import { confirmWords, groupVerbs, itemVerbs, reasonWords, sendVerb, sessionVerbs, stillServed, wayOf, type Verb } from './pilotWrites.ts'
+import { confirmWords, pausedLine, groupVerbs, itemVerbs, reasonWords, sendVerb, sessionVerbs, stillServed, wayOf, type Verb } from './pilotWrites.ts'
 import { NOTE_MAX, NOTHING_SENT } from './progress.ts'
 
 const DIR = new URL('../../../cli/tests/golden/chantier_view/', import.meta.url)
@@ -181,4 +181,8 @@ test('an opened gesture is sent only while the engine still serves the same one'
   assert.equal(stillServed(v, [verb(), { ...v, input: { ...v.input } }]), true)
   for (const now of [[], [{ ...v, input: { id: 's-8', confirm: true } }], [{ ...v, enabled: false, reason: 'not_lost' }], [{ ...v, action: 'other' }]]) assert.equal(stillServed(v, now), false)
   assert.equal(stillServed(verb(), [verb({ input: { chantier: 'at-10', rev: 9, option: 'resume' } })]), false)
+})
+
+test('gestures pause while the service is not live, never on the fixture (WK-60)', () => {
+  assert.deepEqual([pausedLine('down'), pausedLine('loading'), pausedLine('live'), pausedLine('down', true)], ['The local service is not answering.', 'The local service is not answering.', '', ''])
 })
