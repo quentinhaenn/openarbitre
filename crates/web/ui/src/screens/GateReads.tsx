@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { read } from '../api.ts'
 import { clearIf, outcomeLine } from '../card.ts'
-import { BASE_UNKNOWN, gateOf, openedWords, recordedWords, short, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
+import { BASE_UNKNOWN, freshWords, gateOf, openedWords, recordedWords, short, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
 import { COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import { diffReviewInput, reasonError, staleBanner, type RDecision, type ReviewState } from '../review.ts'
 import { useStore } from '../store.tsx'
@@ -124,13 +124,18 @@ export function GateSection({ gate, base, rest, ...target }: Target & { gate: Ga
   const { locator, head, again } = target
   const compute = <ComputeSummary pr={locator} head={head} onDone={again} />
   const stale = gate.kind === 'read' ? staleBanner(gate.review.stale) : null
+  // why the summary is to be computed again: one button for all of it
+  const why = gate.kind !== 'read' ? [] : [
+    gate.base !== base && `The decision summary compares this head with another base (${short(gate.base)}) than this report (${short(base)}). Compute it again before you judge.`,
+    freshWords(gate.freshness, gate.staleBecause),
+    gate.baseRefused === null && BASE_UNKNOWN,
+    gate.review.kind === 'absent' && (gate.error ? 'The decisions of this head could not be extracted: review the full diff.' : 'The decision summary holds no decision list for this head.'),
+  ].filter((w): w is string => !!w)
   return (
     <>
       {rest.length > 0 && <h2 className="dh"><span className="runhead">Other decisions the merge gate reads</span><span className="dt">In the decision summary, matched to no decision above</span></h2>}
       {stale && <p className="callout">{stale}</p>}
-      {gate.kind === 'read' && gate.base !== base && <div className="callout"><p>The decision summary compares this head with another base ({short(gate.base)}) than this report ({short(base)}). Compute it again before you judge.</p>{compute}</div>}
-      {gate.kind === 'read' && gate.baseRefused === null && <div className="callout"><p>{BASE_UNKNOWN}</p>{compute}</div>}
-      {gate.kind === 'read' && gate.review.kind === 'absent' && <div className="callout"><p>{gate.error ? 'The decisions of this head could not be extracted: review the full diff.' : 'The decision summary holds no decision list for this head.'}</p>{compute}</div>}
+      {why.length > 0 && <div className="callout">{why.map((w) => <p key={w}>{w}</p>)}{compute}</div>}
       {gate.kind === 'refused' && <div className="callout"><p>{gate.text}</p>{gate.id === 'head_unavailable' && <><p>Computing the decision summary fetches this head into the clone.</p>{compute}</>}</div>}
       {gate.kind !== 'loading' && gate.kind !== 'off' && <p className="hintl">{gate.kind === 'down' && 'The service did not answer: the decision summary is not read. '}<button type="button" className="btn quiet" onClick={again}>Read the decision summary again</button></p>}
       {rest.map((d) => (

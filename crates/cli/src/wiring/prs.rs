@@ -141,7 +141,7 @@ fn pr_props() -> Vec<Property> {
         prop("impact", "high, medium, unknown or low.", false, s()),
         prop(
             "decisions",
-            "Decisions of the stored summary.",
+            "Decisions of the stored summary as last computed, by the current analysis; absent otherwise.",
             false,
             int(),
         ),

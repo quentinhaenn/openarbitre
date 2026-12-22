@@ -13,6 +13,7 @@ use anvil_core::{
     ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
     Output, Problem, RecordId, Schema, Status, Store, StoreError, Value,
 };
+use anvil_diff::analyzers::indexed_version;
 use anvil_diff::summary::Summary;
 use anvil_diff::verdict::{self, Review};
 use anvil_diff::{checkout, comparison, hook, repo};
@@ -48,6 +49,27 @@ fn output() -> Schema {
     anvil_diff::summary::output_schema()
 }
 
+/// `diff.summary` answers: the contract keys and their age.
+fn summary_output() -> Schema {
+    let Schema::Object(mut props) = output() else {
+        unreachable!("the summary schema is an object")
+    };
+    let words = |w: &[&str]| Schema::Enum(w.iter().map(|w| w.to_string()).collect());
+    props.push(prop(
+        "freshness",
+        "Whether the summary still describes the head, computed at each read.",
+        true,
+        words(&["current", "stale", "unknown"]),
+    ));
+    props.push(prop(
+        "stale_because",
+        "What is known to differ; present only when stale.",
+        false,
+        Schema::List(Box::new(words(&["base", "analysis"]))),
+    ));
+    Schema::Object(props)
+}
+
 fn summarize_output() -> Schema {
     let Schema::Object(mut props) = output() else {
         unreachable!("the summary schema is an object")
@@ -75,9 +97,12 @@ async fn stored<S: Store>(
     Ok(body.and_then(|b| Summary::from_body(head, b.as_bytes())))
 }
 
-/// Decisions of the stored summary of `head`, if any (ST-181).
+/// Decisions of the stored summary of `head` by the current analysis, if any (ST-181, ST-225).
 pub(super) async fn decision_count<S: Store>(view: &ModuleStore<'_, S>, head: &str) -> Option<u64> {
     let summary = stored(view, head).await.ok()??;
+    if summary.analysis.as_deref() != Some(indexed_version()) {
+        return None;
+    }
     Some(summary.decisions?.len() as u64)
 }
 
@@ -298,6 +323,37 @@ async fn summarize<S: Store>(
     Ok(with_written(computed.summary.reviewed(&reviews), written))
 }
 
+/// The answer plus `freshness`, and `stale_because` when stale (docs/contract/ST-118.md, ST-225).
+fn with_age(v: Value, because: &[&str], known: bool) -> Value {
+    let Value::Object(mut m) = v else {
+        unreachable!("a summary is an object")
+    };
+    let word = match (because.is_empty(), known) {
+        (false, _) => "stale",
+        (true, true) => "current",
+        (true, false) => "unknown",
+    };
+    m.insert("freshness".into(), Value::Str(word.into()));
+    if !because.is_empty() {
+        let list = because.iter().map(|b| Value::Str((*b).into())).collect();
+        m.insert("stale_because".into(), Value::List(list));
+    }
+    Value::Object(m)
+}
+
+/// Whether the stored base is still the merge base of the head with the local default branch;
+/// `None` when the clone cannot tell.
+async fn same_base<S: Store>(
+    view: &ModuleStore<'_, S>,
+    (owner, name): (&str, &str),
+    s: &Summary,
+) -> Option<bool> {
+    let root = clone_of(view, owner, name).await.ok()?;
+    comparison::guards(&root).ok()?;
+    let rev = checkout::default_base(&root)?;
+    Some(repo::merge_base_at(&root, &rev, &s.head).ok()? == s.base)
+}
+
 async fn summary<S: Store>(
     input: &Value,
     view: &ModuleStore<'_, S>,
@@ -311,7 +367,14 @@ async fn summary<S: Store>(
     let pr = text(input, "pr").unwrap_or_default();
     let reviews = reviews_of(view, pr).await?;
     if let Some(found) = stored(view, head).await? {
-        return Ok(found.reviewed(&reviews));
+        let analysis = found.analysis.as_deref().map(|a| a == indexed_version());
+        let base = same_base(view, (owner, repo), &found).await;
+        let because: Vec<&str> = [("base", base), ("analysis", analysis)]
+            .into_iter()
+            .filter_map(|(key, same)| (same == Some(false)).then_some(key))
+            .collect();
+        let known = base.is_some() && analysis.is_some();
+        return Ok(with_age(found.reviewed(&reviews), &because, known));
     }
     let root = clone_of(view, owner, repo).await?;
     comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
@@ -321,12 +384,8 @@ async fn summary<S: Store>(
             "no stored summary, and the head is not in the local clone",
         ));
     }
-    Ok(
-        summarize_cached(&root, Some(head), None, &super::code::cache_db())?
-            .0
-            .summary
-            .reviewed(&reviews),
-    )
+    let computed = summarize_cached(&root, Some(head), None, &super::code::cache_db())?.0;
+    Ok(with_age(computed.summary.reviewed(&reviews), &[], true))
 }
 
 /// The readable reviews of the pull request `pr`; an unreadable record is ignored.
@@ -539,7 +598,7 @@ impl<S: Store> Module<S> for Diff {
                     prop("pr", "Pull request <owner>/<repo>#<n>.", true, string(None)),
                     prop("head", "Head commit, 40 lowercase hex.", true, string(None)),
                 ],
-                output(),
+                summary_output(),
                 false,
             ),
             ActionDescriptor {

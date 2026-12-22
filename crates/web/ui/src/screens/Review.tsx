@@ -4,7 +4,7 @@ import { read } from '../api.ts'
 import { locatorOfSel } from '../live.ts'
 import { useRoute } from '../route.ts'
 import { clearIf, outcomeLine } from '../card.ts'
-import { baseWords, gateOf } from '../gateReads.ts'
+import { baseWords, freshWords, gateOf } from '../gateReads.ts'
 import { ENVIRONMENTS, locatorText, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
 import { ageWords, groupRows, rowKey, scoreWords, SORT_MODES, toggleOpen, type SortMode } from '../review.ts'
@@ -121,6 +121,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
   const st = useStore()
   const [rv, setRv] = useState<Rv | null>(null)
   const [base, setBase] = useState<boolean | null>(false)
+  const [aged, setAged] = useState('')
   const [n, setN] = useState(0)
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [reason, setReason] = useState('')
@@ -139,8 +140,9 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
         const g = gateOf(r)
         setRv(g.kind === 'read' ? g.review : toReview({}))
         setBase(g.kind === 'read' ? g.baseRefused : false)
+        setAged(g.kind === 'read' ? freshWords(g.freshness, g.staleBecause) : '')
       })
-      .catch(() => alive && (setRv(toReview({})), setBase(false)))
+      .catch(() => alive && (setRv(toReview({})), setBase(false), setAged('')))
     return () => {
       alive = false
     }
@@ -185,7 +187,8 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
       {rv?.kind === 'too_large' && <p className="text-sm text-soft">Change too large to list its decisions.</p>}
       {banner && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40">{banner}</p>}
       {baseWords(base) && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40">{baseWords(base)}</p>}
-      {base === null && rv?.kind !== 'absent' && <ComputeSummary pr={pr.locator} head={pr.head} onDone={() => setN((x) => x + 1)} />}
+      {aged && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40">{aged}</p>}
+      {(base === null || aged) && rv?.kind !== 'absent' && <ComputeSummary pr={pr.locator} head={pr.head} onDone={() => setN((x) => x + 1)} />}
       <ul className="space-y-3">
         {items.map((d) => (
           <li key={d.id} className="rounded-lg border border-line px-3 py-2.5 text-sm">

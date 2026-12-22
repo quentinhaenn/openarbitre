@@ -37,6 +37,7 @@ const fresh = () => ({
   asked: [],
   lists: 0,
   oldSummary: false,
+  age: { freshness: 'current' },
   held: null,
   down: false,
   state: 'open',
@@ -74,7 +75,7 @@ const answer = (action, input) => {
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
     case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : { report, comparison }
-    case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
+    case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), ...S.age, decisions: decisions() }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
       if (S.repos.length > 1 && input.repo !== '/r/openarbitre') return refuse('invalid_rev', 'not in this repository')
@@ -83,7 +84,7 @@ const answer = (action, input) => {
       const end = input.end + input.context
       return { ref: input.ref, path: input.path, side: input.side, range: { start: input.start, end: input.end }, window: { start, end }, lines: Array.from({ length: end - start + 1 }, (_, i) => ({ line: start + i, text: `line ${start + i}`, in_range: true })) }
     }
-    case 'diff.summarize': S.stale = false; return { ...answer('diff.summary', input), written: true }
+    case 'diff.summarize': S.stale = false; S.age = { freshness: 'current' }; return { ...answer('diff.summary', input), written: true }
     case 'pilot/prs.merge': {
       S.merges.push(input.input)
       if (S.mergeAnswer === 'lost') return (S.state = 'merged', 'lost')
@@ -340,6 +341,15 @@ try {
   assert.match(await text('.ledger'), /1 of 1 check failing: ci/)
   assert.match(await text('.ledger'), /merge conflict/)
   await shot('blocked')
+
+  // a summary that is out of date says so, clears nothing, and computing it again does (ST-225)
+  await open({ rules: [{ name: 'layers', state: 'ok', violations: 0 }], age: { freshness: 'stale', stale_because: ['base'] } })
+  const OLD = /This summary is out of date: the commit this head is compared with changed since\./
+  assert.match(await text('.ledger'), OLD)
+  assert.match(await text('.fr .callout'), OLD)
+  await shot('out-of-date')
+  await click('Compute decision summary')
+  await wait(() => !/out of date/.test(document.querySelector('.fr').textContent), 'computed again, it is current')
 
   await open({ stale: true })
   await p.evaluate(() => document.querySelector('article .evb').click())
