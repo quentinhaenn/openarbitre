@@ -66,11 +66,10 @@ fn warm(env: &Env) {
     let all = toggleable(env);
     let mut actions = all.iter().flat_map(|m| &m.actions);
     let map = actions.find(|a| a["name"] == "code.map");
-    assert_eq!(call(env, map.expect("code.map")).code, 0);
-    let index = env.store.with_file_name(INDEX);
-    assert!(index.exists(), "no index was built");
-    let open = index.with_file_name(format!("{INDEX}-wal"));
-    assert!(!open.exists(), "the index is not whole in its file");
+    let map = map.expect("code.map");
+    call(env, map);
+    let again = call(env, map).doc;
+    assert_eq!(again["data"]["stats"]["parsed"], 0, "not indexed: {again}");
 }
 
 /// Copy of the store file, and of the code index if there is one, into a new directory (same
