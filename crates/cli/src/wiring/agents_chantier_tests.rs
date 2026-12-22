@@ -1225,6 +1225,18 @@ fn light_against_a_full_proposal_is_the_pilots_and_raises_cycle_lightened() {
 }
 
 #[test]
+fn a_full_paths_list_that_does_not_read_counts_every_file_as_listed() {
+    let f = fx_builtin("sheet-list-unreadable");
+    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
+    let root = f.dir.join("repo");
+    std::fs::write(root.join("scripts/full-paths.toml"), [0xff, 0xfe]).unwrap();
+    git(&root, &["commit", "-qam", "not UTF-8"]);
+    let d = [("sheet_digest", DIGEST), ("cycle", "light"), ("size", "S")];
+    f.validate_sheet(&d).unwrap();
+    assert_eq!(f.field(CAT, "st-9", "lightened"), "full_path");
+}
+
+#[test]
 fn a_size_l_given_at_decide_keeps_the_proposal_full() {
     let f = fx_builtin("sheet-reasons");
     f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
