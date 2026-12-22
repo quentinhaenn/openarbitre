@@ -925,6 +925,18 @@ fn a_session_whose_work_item_has_no_project_is_unresolved_not_a_name() {
     let ctx = f.ctx(None);
     let item = |g: &anvil_agents::pilot::Extension| run(f.agents.origin_of(&ctx, g)).unwrap().item;
     assert_eq!(item(&g), anvil_agents::gesture::WorkItem::Unresolved);
+    // only the authenticated pilot may ask: not a terminal, not even the session that deposited it
+    let asks = |principal: anvil_core::Principal| {
+        let who = super::super::exec_ticket::for_call(&principal, "g", 1);
+        run(f.agents.may_ask(&ctx, &g, &who)).map_err(|r| r.id)
+    };
+    let depositor = anvil_core::Principal::Agent {
+        session: Some("s-a".into()),
+    };
+    assert_eq!(asks(anvil_core::Principal::Pilot), Ok(()));
+    for other in [depositor, anvil_core::Principal::LocalCli] {
+        assert_eq!(asks(other), Err("gesture_identity_unresolved"));
+    }
     // its session's record is gone
     let gone = anvil_agents::pilot::Extension {
         session: "s-gone".into(),

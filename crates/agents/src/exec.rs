@@ -181,21 +181,21 @@ pub struct Caller<'a> {
 }
 
 /// RG-ST37-1.2: the pilot, the depositing session, or a caller of the gesture's work item, by
-/// key; a gesture of no work item answers any caller that designates none. Names are never
-/// compared. It only says who may ask: the go is `taker_rule`, `bound` and `Origin::holds`.
+/// key; a gesture of no work item answers any caller that designates none, one whose work item
+/// is unresolved answers the pilot alone. Names are never compared. It only says who may ask: the go is `taker_rule`, `bound` and `Origin::holds`.
 pub fn allowed(c: &Caller, g_session: &str, g_item: &WorkItem) -> Result<(), Refusal> {
     let (cs, gs) = (strip_control(c.session), strip_control(g_session));
-    if c.pilot || (!cs.is_empty() && cs == gs) {
-        return Ok(());
-    }
+    let depositor = !cs.is_empty() && cs == gs;
     match g_item {
-        WorkItem::None if c.item.is_empty() => Ok(()),
-        WorkItem::Key(k) if k == c.item => Ok(()),
+        _ if c.pilot => Ok(()),
         WorkItem::Unresolved => denied(
             IDENTITY_UNRESOLVED,
             "chantier",
-            "no project can be found for the gesture's work item: only its session or the pilot may run it",
+            "no project can be found for the gesture's work item: only the pilot may run it",
         ),
+        _ if depositor => Ok(()),
+        WorkItem::None if c.item.is_empty() => Ok(()),
+        WorkItem::Key(k) if k == c.item => Ok(()),
         _ => denied(NOT_YOURS, "gesture", "not your gesture"),
     }
 }

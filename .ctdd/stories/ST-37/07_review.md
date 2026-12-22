@@ -50,6 +50,8 @@ Found and fixed: a mistyped `project` fell back to the name; a gesture from outs
 
 After the pilot suspended the signature: the go seals its work item and project (`Origin`), and an unresolved work item is refused, never matched by name. Found and fixed in that change: a gesture marked stale could not be sealed again from the same head; a failed read counted as "no project" and cleared a valid go; `grant` and `list` presented a dead go as valid; a gesture sealed again between the checks and the launch ran the checked order.
 
+Pilot's amendment (2026-12-22): an unresolved gesture is run by the authenticated pilot only; before, the session that deposited it could too.
+
 Accepted, written in `docs/contract/ST-37.md`: one damaged project record reads as a removed project (fails closed); a caller Anvil did not start declares who it is; a gesture deposited before the change gets a new id when deposited again.
 
 Ponytail, on the first change then on the sealing one: `Order` and `Origin` replace argument lists; `Who`, `Party` and `Ticket.chantier` are gone. `grant` writes the stale marker in two places (a new go, a repeated one): left, merging them would hide which check ran.
