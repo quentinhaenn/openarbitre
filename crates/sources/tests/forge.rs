@@ -76,6 +76,24 @@ fn pull_requests_map_to_merged_closed_open_with_a_version_that_follows_updates()
     assert_eq!(m.version, parse(ForgeKind::Review, MERGED).unwrap().version);
 }
 
+// CTDD: ST-208 F5: without the branch, a retargeted pull request reads as unchanged
+#[test]
+fn a_pull_request_names_the_branch_it_merges_into_and_nothing_else_does() {
+    let base = |kind, body: &str| parse(kind, body).unwrap().base;
+    let on =
+        |b: &str| format!(r#"{{"state":"open","updated_at":"t","head":{{"sha":"x"}},"base":{b}}}"#);
+    let of = |b: &str| base(ForgeKind::Review, &on(b));
+    assert_eq!(
+        of(r#"{"ref":"release/1","sha":"y"}"#).as_deref(),
+        Some("release/1")
+    );
+    assert_eq!(base(ForgeKind::Review, OPEN), None, "absent");
+    assert_eq!(of(r#"{"ref":""}"#), None, "empty");
+    assert_eq!(of(r#"{"ref":7}"#), None, "not a text");
+    let run = r#"{"status":"queued","base":{"ref":"main"}}"#;
+    assert_eq!(base(ForgeKind::CiRun, run), None);
+}
+
 #[test]
 fn ci_runs_are_closed_only_when_completed_and_passed_only_on_success() {
     let run =

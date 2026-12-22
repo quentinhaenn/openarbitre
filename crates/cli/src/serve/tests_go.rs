@@ -137,6 +137,7 @@ impl Forge for Sim {
                 },
                 version: self.version.load(Ordering::SeqCst),
                 head: None,
+                base: None,
                 passed: false,
             })
         };

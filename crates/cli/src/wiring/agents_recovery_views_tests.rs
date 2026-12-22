@@ -18,6 +18,7 @@ fn object_at(state: ForgeState) -> ForgeObject {
         state,
         version: 1,
         head: None,
+        base: None,
         passed: false,
     }
 }

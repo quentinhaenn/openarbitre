@@ -153,6 +153,7 @@ impl Real {
             state,
             version: 1,
             head: Some(head.into()),
+            base: None,
             passed: false,
         };
         self.forge.put(ForgeKind::Review, REVIEW_AT, o);

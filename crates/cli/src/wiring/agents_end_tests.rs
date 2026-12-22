@@ -43,6 +43,7 @@ fn review(state: ForgeState, head: &str) -> ForgeObject {
         state,
         version: 1,
         head: Some(head.into()),
+        base: None,
         passed: false,
     }
 }
