@@ -10,11 +10,11 @@ use std::time::{Duration, Instant};
 
 use anvil_codegraph::{Cache, EXTRACTOR_VERSION, FileIndex, Stats, blob_sha, extract_rust};
 use anvil_core::{
-    ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
-    Output, Problem, RecordId, Schema, Status, Store, StoreError, Value,
+    ActionDescriptor, ActionError, Change, Context, Field, LocalBoxFuture, LoggedAs, Module,
+    ModuleStore, Output, Problem, RecordId, Schema, Status, Store, StoreError, Value,
 };
 use anvil_diff::summary::Summary;
-use anvil_diff::verdict::{self, Review};
+use anvil_diff::verdict::{self, Review, Unreadable};
 use anvil_diff::{checkout, comparison, hook, repo};
 use anvil_sources::forge::pr_locator;
 
@@ -291,12 +291,12 @@ async fn summarize<S: Store>(
     let computed = summarize_cached(&root, head.as_deref(), base, &super::code::cache_db())?.0;
     let written = computed.default_base && store(view, &computed.summary).await?;
     register(view, &repo::root(&root)?).await;
-    let reviews = match pr {
+    let (reviews, unread) = match pr {
         Some(p) => reviews_of(view, p).await?,
-        None => Vec::new(),
+        None => Default::default(),
     };
     Ok(with_written(
-        computed.summary.reviewed(&reviews, &[]),
+        computed.summary.reviewed(&reviews, &unread),
         written,
     ))
 }
@@ -312,9 +312,9 @@ async fn summary<S: Store>(
         .and_then(pr_locator)
         .ok_or_else(pr_invalid)?;
     let pr = text(input, "pr").unwrap_or_default();
-    let reviews = reviews_of(view, pr).await?;
+    let (reviews, unread) = reviews_of(view, pr).await?;
     if let Some(found) = stored(view, head).await? {
-        return Ok(found.reviewed(&reviews, &[]));
+        return Ok(found.reviewed(&reviews, &unread));
     }
     let root = clone_of(view, owner, repo).await?;
     comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
@@ -328,25 +328,40 @@ async fn summary<S: Store>(
         summarize_cached(&root, Some(head), None, &super::code::cache_db())?
             .0
             .summary
-            .reviewed(&reviews, &[]),
+            .reviewed(&reviews, &unread),
     )
 }
 
-/// The readable reviews of the pull request `pr`; an unreadable record is ignored.
+/// The reviews of the pull request `pr`: the readable ones, and the records that do not decode.
 async fn reviews_of<S: Store>(
     view: &ModuleStore<'_, S>,
     pr: &str,
-) -> Result<Vec<Review>, ActionError> {
+) -> Result<(Vec<Review>, Vec<Unreadable>), ActionError> {
     let prefix = verdict::prefix(pr);
     let all = view.records(REVIEW).await.map_err(map_store)?;
-    Ok(all
-        .into_iter()
-        .filter(|(id, _)| id.starts_with(&prefix))
-        .filter_map(|(id, st)| {
-            let st = present(Some(st))?;
-            Review::from_body(&id, st.text("body")?.as_bytes())
-        })
-        .collect())
+    let (mut reviews, mut unread) = (Vec::new(), Vec::new());
+    for (id, st) in all {
+        let Some(decision) = id.strip_prefix(&prefix) else {
+            continue;
+        };
+        let Some(st) = present(Some(st)) else {
+            continue;
+        };
+        let body = match st.fields.get(&Field("body".into())).map(|f| &f.change) {
+            Some(Change::Field { value, .. }) => Some(&value.0),
+            _ => None,
+        };
+        match body.and_then(|b| Review::from_body(&id, b)) {
+            Some(r) => reviews.push(r),
+            None => unread.push(Unreadable {
+                decision: decision.into(),
+                digest: body.map_or_else(String::new, |b| {
+                    anvil_codegraph::rust::items::sha256_hex(b)[..16].to_string()
+                }),
+            }),
+        }
+    }
+    Ok((reviews, unread))
 }
 
 /// `diff.review`: the pilot's judgement of one decision of the stored summary of `head`.
@@ -384,25 +399,42 @@ async fn review<S: Store>(
             "a reason is one line of at most 200 characters and only goes with accepted or rejected",
         ));
     }
-    let decided = stored(view, head)
-        .await?
+    let shown = stored(view, head).await?;
+    let analysis = shown.as_ref().and_then(|s| s.analysis.clone());
+    let judged = shown
         .and_then(|s| s.decisions)
         .and_then(|ds| ds.into_iter().find(|d| d.id == id && d.digest() == digest))
-        .ok_or_else(|| {
-            refusal(
-                "review_stale",
-                "the decision is not in the stored summary of that head, or it changed",
-            )
-        })?;
+        .map(|d| d.summary);
+    // A refusal that still blocks, or a record that does not read, is taken back by its own digest (ST-225).
+    let words = match judged {
+        Some(words) => Some(words),
+        None if state == verdict::State::ToReview => {
+            let (reviews, unread) = reviews_of(view, pr).await?;
+            let held = reviews.into_iter().find(|r| {
+                r.state == verdict::State::Rejected && r.decision == id && r.digest == digest
+            });
+            let unread = unread
+                .iter()
+                .any(|u| u.decision == id && u.digest == digest);
+            held.map(|r| r.summary).or_else(|| unread.then(String::new))
+        }
+        None => None,
+    };
+    let words = words.ok_or_else(|| {
+        refusal(
+            "review_stale",
+            "the decision is not in the stored summary of that head, or it changed",
+        )
+    })?;
     let rec = Review {
         decision: id.into(),
         state,
         reason: reason.map(String::from),
         head: head.into(),
         digest: digest.into(),
-        summary: decided.summary,
+        summary: words,
         at: i64::try_from(now).unwrap_or(i64::MAX),
-        analysis: None,
+        analysis,
     };
     let change = Change::field("body", &rec.to_body());
     view.apply(&[(REVIEW.into(), verdict::key(pr, id), change)])
@@ -550,7 +582,7 @@ impl<S: Store> Module<S> for Diff {
                 pilot_only: true,
                 ..descriptor(
                     "diff.review",
-                    "Records the pilot's judgement of one decision of a stored pull request summary; the last one wins and it applies while the decision's digest is unchanged.",
+                    "Records the pilot's judgement of one decision of a stored pull request summary; the last one wins and it applies while the decision's digest is unchanged. to_review also takes back, by its digest, a refusal or an unreadable record that still blocks.",
                     vec![
                         prop("pr", "Pull request <owner>/<repo>#<n>.", true, string(None)),
                         prop("head", "Head commit, 40 lowercase hex.", true, string(None)),

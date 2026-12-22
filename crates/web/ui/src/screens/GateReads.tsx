@@ -4,7 +4,7 @@ import { read } from '../api.ts'
 import { clearIf, outcomeLine } from '../card.ts'
 import { BASE_UNKNOWN, gateOf, openedWords, recordedWords, short, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
 import { COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
-import { diffReviewInput, reasonError, staleBanner, type RDecision, type ReviewState } from '../review.ts'
+import { diffReviewInput, heldOf, reasonError, staleBanner, type RDecision, type ReviewState, type Stale } from '../review.ts'
 import { useStore } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
 
@@ -119,6 +119,40 @@ export function VerdictWell({ item, locator, head, listed, open, total, unread, 
   )
 }
 
+/** The refusals that still block with no decision to carry them (ST-225); `box` and `btn` are the classes of the page that shows them. */
+export function HeldRows({ stale, items, locator, head, listed, again, box = 'callout', btn = 'btn' }: Target & { stale: Stale[]; items: RDecision[]; box?: string; btn?: string }) {
+  const st = useStore()
+  const [busy, setBusy] = useState(false)
+  const off = verdictOff({ offered: st.can(['diff.review']).real, listed: listed && listed.pr, head, open: 0, total: 0 })
+  const takeBack = async (s: Stale) => {
+    setBusy(true)
+    try {
+      const r = await st.runInWindow('diff.review', diffReviewInput(locator, head, { id: s.decision, digest: s.digest }, 'to_review'), 'Open the Touch ID window to record your verdict.')
+      if (!r) return
+      st.setSay(r.ok ? { ok: true, text: `Verdict taken back on ${s.decision}, head ${short(head)}.` } : outcomeLine(r))
+      again()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return heldOf(stale).map((s) => {
+    const now = items.find((i) => i.id === s.decision)
+    return (
+      <div key={`${s.decision} ${s.digest}`} className={box} data-held={s.decision}>
+        {s.state === 'unreadable' ? <p>A recorded verdict on {s.decision} cannot be read: it blocks the merge until you take it back.</p> : (
+          <>
+            <p>A refusal from an earlier analysis still blocks the merge.</p>
+            <p>Refused on {s.decision}: {s.summary}</p>
+            <p>{s.reason ? `Reason: ${s.reason}` : 'No reason recorded.'} Given at head {short(s.head)}.</p>
+            <p>{now ? `The current analysis says under the same name: ${now.summary}` : 'The current analysis lists no decision under this name.'}</p>
+          </>
+        )}
+        <button type="button" className={btn} disabled={busy || !!off} title={off ?? undefined} aria-label={`Take back this refusal on ${s.decision}`} onClick={() => void takeBack(s)}>Take back this refusal</button>
+      </div>
+    )
+  })
+}
+
 /** The summary decisions no report decision carries, and what stands in the way of reading them. */
 export function GateSection({ gate, base, rest, ...target }: Target & { gate: GateRead; base: string; rest: RDecision[] }) {
   const { locator, head, again } = target
@@ -128,6 +162,7 @@ export function GateSection({ gate, base, rest, ...target }: Target & { gate: Ga
     <>
       {rest.length > 0 && <h2 className="dh"><span className="runhead">Other decisions the merge gate reads</span><span className="dt">In the decision summary, matched to no decision above</span></h2>}
       {stale && <p className="callout">{stale}</p>}
+      {gate.kind === 'read' && <HeldRows stale={gate.review.stale} items={gate.review.items} {...target} />}
       {gate.kind === 'read' && gate.base !== base && <div className="callout"><p>The decision summary compares this head with another base ({short(gate.base)}) than this report ({short(base)}). Compute it again before you judge.</p>{compute}</div>}
       {gate.kind === 'read' && gate.baseRefused === null && <div className="callout"><p>{BASE_UNKNOWN}</p>{compute}</div>}
       {gate.kind === 'read' && gate.review.kind === 'absent' && <div className="callout"><p>{gate.error ? 'The decisions of this head could not be extracted: review the full diff.' : 'The decision summary holds no decision list for this head.'}</p>{compute}</div>}

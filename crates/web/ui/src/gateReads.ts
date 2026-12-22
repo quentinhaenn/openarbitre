@@ -3,7 +3,7 @@ import { list, str, type Obj, type Result } from './api.ts'
 import { refusalWords } from './live.ts'
 import { anySucceeded, mergeOff, oddChecks, tally, type Pr } from './prs.ts'
 import type { Report } from './renderDecision.ts'
-import { decisionCounts, mergeBlockedLines, toReview, type RDecision, type Review } from './review.ts'
+import { decisionCounts, heldLine, heldOf, mergeBlockedLines, toReview, type RDecision, type Review } from './review.ts'
 
 export type LedgerRow = { label: string; state: 'unknown' | 'need' | 'info'; word?: string; text: string }
 export type Freshness = 'current' | 'stale' | 'unknown'
@@ -95,8 +95,15 @@ export function rulesRow(g: GateRead): LedgerRow {
   if (base) return unknown('Rules', base)
   return { label: 'Rules', state: 'info', word: 'none violated', text: `${all}, none violated at this head. The summary does not say whether each one reached code.` }
 }
+const heldWords = (n: number) => `${count(n, 'earlier refusal')} still ${n === 1 ? 'blocks' : 'block'} the merge.`
 export function verdictsRow(g: GateRead, head: string): LedgerRow {
   if (g.kind !== 'read') return unknown('Verdicts', unreadText(g))
+  const row = listedVerdicts(g, head)
+  const held = heldOf(g.review.stale).length
+  return held ? { label: 'Verdicts', state: 'need', word: 'refused', text: `${row.text} ${heldWords(held)}` } : row
+}
+/** What the listed decisions say of the verdicts. */
+function listedVerdicts(g: Extract<GateRead, { kind: 'read' }>, head: string): LedgerRow {
   if (g.review.kind === 'too_large') return unknown('Verdicts', 'The change is too large to list its decisions.')
   if (g.review.kind === 'absent') return unknown('Verdicts', g.error ? 'The decisions could not be extracted: review the full diff.' : 'The decision summary carries no decisions.')
   const c = decisionCounts(g.review.items)
@@ -116,6 +123,7 @@ export function mergeRow(l: Listed, head: string, g: GateRead): LedgerRow {
   const facts: string[] = []
   if (g.kind === 'read') {
     facts.push(...mergeBlockedLines(g.review.items).map((line) => `You refused ${line.replace(/\.$/, '')}.`))
+    facts.push(...heldOf(g.review.stale).map((s) => `D${heldLine(s).slice(1).replace(/\.$/, '')}.`))
     const broken = violated(g)
     if (broken.length) facts.push(`${broken.length === 1 ? 'Rule' : 'Rules'} violated: ${broken.join(', ')}.`)
   }
@@ -178,11 +186,14 @@ export function mergeHereOff(l: Listed, head: string): string | null {
 /** What to know before the merge, said next to the button; `null` when there is nothing. */
 export function unsettledLine(g: GateRead): string | null {
   if (g.kind === 'off') return 'No decision check is offered here: the merge runs without one.'
-  if (g.kind !== 'read' || g.review.kind !== 'list') return 'The decisions are not read here. The server reads the summary itself when you merge.'
+  const held = g.kind === 'read' ? heldOf(g.review.stale).length : 0
+  const refused = held ? `${heldWords(held)} The merge is refused, then asks for a written reason.` : ''
+  if (g.kind !== 'read' || g.review.kind !== 'list') return [refused, 'The decisions are not read here. The server reads the summary itself when you merge.'].filter(Boolean).join(' ')
   const { total, toReview: n } = decisionCounts(g.review.items)
   const broken = violated(g)
-  if (total === 0 && broken.length === 0) return 'No decision to judge is listed here. The merge does not wait for one.'
+  if (total === 0 && broken.length === 0 && !held) return 'No decision to judge is listed here. The merge does not wait for one.'
   const said = [
+    refused,
     broken.length > 0 && `${broken.length === 1 ? 'Rule' : 'Rules'} violated: ${broken.join(', ')}. The merge is refused, then asks for a written reason.`,
     n > 0 && `${count(n, 'decision')} ${n === 1 ? 'has' : 'have'} no verdict. The merge does not wait for ${n === 1 ? 'it' : 'them'}.`,
   ].filter(Boolean)

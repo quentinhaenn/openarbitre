@@ -27,6 +27,7 @@ const fresh = () => ({
   blocker: undefined,
   rules: [],
   reviews: {},
+  refusal: null, // a row of stale_reviews that still blocks (ST-225)
   stale: false,
   noText: false,
   textMs: 0,
@@ -74,7 +75,7 @@ const answer = (action, input) => {
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
     case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : { report, comparison }
-    case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
+    case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions(), ...(S.refusal ? { stale_reviews: [S.refusal] } : {}) }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
       if (S.repos.length > 1 && input.repo !== '/r/openarbitre') return refuse('invalid_rev', 'not in this repository')
@@ -95,6 +96,7 @@ const answer = (action, input) => {
       S.sent.push(input.input)
       if (S.stale) return refuse('review_stale', 'the decision is not in the stored summary of that head, or it changed')
       const { decision, state, reason, head } = input.input
+      if (S.refusal?.decision === decision && S.refusal.digest === input.input.digest) return (S.refusal = null, { decision, state })
       S.reviews[decision] = state === 'to_review' ? {} : { review: state, reviewed_head: head, ...(reason ? { reason } : {}) }
       return { decision, state }
     }
@@ -340,6 +342,16 @@ try {
   assert.match(await text('.ledger'), /1 of 1 check failing: ci/)
   assert.match(await text('.ledger'), /merge conflict/)
   await shot('blocked')
+
+  // a refusal of an earlier analysis: its old words, its reason, and the pilot takes it back (ST-225)
+  await open({ refusal: { decision: 'module:gone', state: 'rejected', digest: '1111111111111111', head: 'b'.repeat(40), summary: 'the words judged then', reason: 'too wide', blocks: true } })
+  const callout = await text('[data-held="module:gone"]')
+  for (const said of [/earlier analysis still blocks the merge/, /the words judged then/, /too wide/, /bbbbbbbb/, /lists no decision under this name/]) assert.match(callout, said)
+  assert.match(await text('.ledger'), /1 earlier refusal still blocks the merge/)
+  await shot('held')
+  await click('Take back this refusal on module:gone')
+  await wait(() => !document.querySelector('[data-held]'), 'the row is gone once taken back')
+  assert.deepEqual(S.sent, [{ pr: LOC, head: HEAD, decision: 'module:gone', digest: '1111111111111111', state: 'to_review' }])
 
   await open({ stale: true })
   await p.evaluate(() => document.querySelector('article .evb').click())
