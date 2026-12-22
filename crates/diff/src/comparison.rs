@@ -143,20 +143,6 @@ pub fn build(
     })
 }
 
-/// `build_with`, and whether the result is sound: every analyzer succeeded and no git read of the build failed.
-pub fn build_checked(
-    root: &Path,
-    base_oid: &str,
-    head_oid: &str,
-    analyzers: &[&dyn Analyzer],
-    index: &dyn Fn(&str) -> FileIndex,
-) -> Result<(Outcome, bool), SegError> {
-    Ok((
-        build_with(root, base_oid, head_oid, analyzers, index)?,
-        false,
-    ))
-}
-
 /// `build` on an injected per-file indexer (the code-graph analyzers read it).
 pub fn build_with(
     root: &Path,
@@ -165,6 +151,17 @@ pub fn build_with(
     analyzers: &[&dyn Analyzer],
     index: &dyn Fn(&str) -> FileIndex,
 ) -> Result<Outcome, SegError> {
+    build_checked(root, base_oid, head_oid, analyzers, index).map(|(outcome, _)| outcome)
+}
+
+/// `build_with`, and whether the result is sound: every analyzer succeeded and no git read of the build failed.
+pub fn build_checked(
+    root: &Path,
+    base_oid: &str,
+    head_oid: &str,
+    analyzers: &[&dyn Analyzer],
+    index: &dyn Fn(&str) -> FileIndex,
+) -> Result<(Outcome, bool), SegError> {
     let hex = |o: &str| o.len() == 40 && o.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     if !(hex(base_oid) && hex(head_oid)) {
         return Err(SegError::InvalidRev);
@@ -182,28 +179,28 @@ pub fn build_with(
     }
     guards(root)?;
     let Some(resolved) = merge_base(root, base_oid, head_oid)? else {
-        return Ok(unavailable("no_merge_base"));
+        return Ok((unavailable("no_merge_base"), true));
     };
     let blobs = Blobs::new(root);
     blobs.known(&resolved);
     blobs.known(head_oid);
     let count = match section_count(root, &resolved, head_oid) {
         Ok(n) => n,
-        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
+        Err(SegError::TooLarge) => return Ok((unavailable("comparison_too_large"), true)),
         Err(e) => return Err(e),
     };
     if count > MAX_SECTIONS {
-        return Ok(unavailable("change_too_large"));
+        return Ok((unavailable("change_too_large"), true));
     }
     let diff = match canon_diff(root, &resolved, head_oid) {
         Ok(d) => d,
-        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
+        Err(SegError::TooLarge) => return Ok((unavailable("comparison_too_large"), true)),
         Err(e) => return Err(e),
     };
     let mut blocks = match segment(&diff) {
         Ok(b) => b,
-        Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
-        Err(SegError::TooManyFragments) => return Ok(unavailable("too_many_fragments")),
+        Err(SegError::TooLarge) => return Ok((unavailable("comparison_too_large"), true)),
+        Err(SegError::TooManyFragments) => return Ok((unavailable("too_many_fragments"), true)),
         Err(e) => return Err(e),
     };
     crate::analyzers::symbols::annotate(&blobs, &resolved, head_oid, &mut blocks, index);
@@ -267,9 +264,10 @@ pub fn build_with(
     }
     crate::mechanical::mark_in(&blobs, &mut c);
     if let Some(reason) = size_reason(encode(&c).len()) {
-        return Ok(unavailable(reason));
+        return Ok((unavailable(reason), !blobs.failed()));
     }
-    Ok(Outcome::Built(c))
+    let sound = !blobs.failed() && c.analyzers.iter().all(|a| a.status == Status::Ok);
+    Ok((Outcome::Built(c), sound))
 }
 
 fn unavailable(reason: &'static str) -> Outcome {

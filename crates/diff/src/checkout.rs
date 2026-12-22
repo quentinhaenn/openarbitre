@@ -1,9 +1,11 @@
 //! Git shell at a sha: data-only checkout, zones files, base, main tree, origin (ST-64 RG-ST64-8, 9).
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};
 
 use crate::facts::{FileProblem, Snapshot};
@@ -123,15 +125,29 @@ impl Drop for Batch {
 
 /// The tracked files of the tree of `sha` as an in-memory snapshot: no checkout.
 pub fn read_tree(root: &Path, sha: &str) -> Result<Snapshot<'static>, String> {
-    tree_snapshot(root, sha, u64::MAX)
+    tree_snapshot(root, sha, u64::MAX, Rc::default())
 }
 
 /// `read_tree` where a blob over `MAX_READ` bytes reads as `CannotRead` (that file only, never the run) and no byte of it is allocated (RG-5, RG-30).
 pub fn read_tree_capped(root: &Path, sha: &str) -> Result<Snapshot<'static>, String> {
-    tree_snapshot(root, sha, MAX_READ)
+    tree_snapshot(root, sha, MAX_READ, Rc::default())
 }
 
-fn tree_snapshot(root: &Path, sha: &str, max: u64) -> Result<Snapshot<'static>, String> {
+/// `read_tree_capped` raising `failed` when a read of one of its files fails.
+pub(crate) fn read_tree_flagged(
+    root: &Path,
+    sha: &str,
+    failed: Rc<Cell<bool>>,
+) -> Result<Snapshot<'static>, String> {
+    tree_snapshot(root, sha, MAX_READ, failed)
+}
+
+fn tree_snapshot(
+    root: &Path,
+    sha: &str,
+    max: u64,
+    failed: Rc<Cell<bool>>,
+) -> Result<Snapshot<'static>, String> {
     rev_ok(sha)?;
     let entries = tree_entries(root, &["ls-tree", "-r", "-z", "--full-tree", sha])?;
     let files: BTreeMap<String, (String, bool)> = entries
@@ -147,10 +163,11 @@ fn tree_snapshot(root: &Path, sha: &str, max: u64) -> Result<Snapshot<'static>, 
             return Err(FileProblem::Symlink);
         }
         let mut b = batch.lock().unwrap_or_else(|e| e.into_inner());
-        let bytes = b
-            .blob_capped(oid, max)
-            .flatten()
-            .ok_or(FileProblem::CannotRead)?;
+        let read = b.blob_capped(oid, max);
+        if read.is_none() {
+            failed.set(true);
+        }
+        let bytes = read.flatten().ok_or(FileProblem::CannotRead)?;
         String::from_utf8(bytes).map_err(|_| FileProblem::NotUtf8)
     }))
 }
