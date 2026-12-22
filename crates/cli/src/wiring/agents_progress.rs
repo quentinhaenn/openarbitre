@@ -19,7 +19,6 @@ const MAX_REPOS: usize = 20;
 const MAX_DIRS: usize = 200;
 const MAX_BYTES: u64 = 1 << 20;
 const NOTE_MAX: usize = 200;
-const TASK_STATUS: [&str; 4] = ["todo", "in_progress", "done", "blocked"];
 
 pub struct Task {
     id: String,
@@ -222,10 +221,7 @@ fn task_of(id: &str, t: &Json) -> Task {
     let status = text("status");
     Task {
         id: id.to_string(),
-        status: TASK_STATUS
-            .into_iter()
-            .find(|s| *s == status)
-            .unwrap_or("todo"),
+        status: TaskStatus::parse(status).unwrap_or(TaskStatus::Todo).word(),
         note: text("note").chars().take(NOTE_MAX).collect(),
         at: text("at").to_string(),
         started: text("started").to_string(),
@@ -390,25 +386,24 @@ fn story_row(stories: &Path, dir: &str, repo: &str) -> Option<(SystemTime, Value
     Some((at, row(dir, "repo", &p, ["", ""], false)))
 }
 
-/// Epoch ms as ISO text, 0 as empty; `None` when not a number.
-fn iso(ms: Option<String>) -> Option<String> {
-    let ms: i64 = ms?.parse().ok()?;
+/// Epoch ms as ISO text, 0 as empty; `None` when out of range.
+fn iso(ms: u64) -> Option<String> {
     if ms == 0 {
         return Some(String::new());
     }
-    let at = jiff::Timestamp::from_millisecond(ms).ok()?;
+    let at = jiff::Timestamp::from_millisecond(i64::try_from(ms).ok()?).ok()?;
     Some(at.to_string())
 }
 
 fn stored_task(st: &RecordState) -> Option<Task> {
-    let text = |k| st.text(k).unwrap_or_default();
+    let (_, t) = super::work::decode(st)?;
     Some(Task {
-        id: text("task"),
-        status: TaskStatus::parse(&text("status"))?.word(),
-        note: text("note").chars().take(NOTE_MAX).collect(),
-        at: iso(st.text("at"))?,
-        started: iso(st.text("started"))?,
-        pr: text("pr").parse::<u32>().map_or(0, i64::from),
+        id: t.id,
+        status: t.status.word(),
+        note: t.note.chars().take(NOTE_MAX).collect(),
+        at: iso(t.at)?,
+        started: iso(t.started)?,
+        pr: t.pr.map_or(0, i64::from),
     })
 }
 

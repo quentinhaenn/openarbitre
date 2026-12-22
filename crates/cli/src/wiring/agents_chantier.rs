@@ -14,7 +14,9 @@ use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
-use anvil_agents::precheck::{Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet};
+use anvil_agents::precheck::{
+    Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet, tasks_not_done,
+};
 use anvil_agents::reconcile::{
     Class, Held, HeldRec, Prereq, StoredRefusal, class_of, decision_check, resume_sessions,
 };
@@ -30,12 +32,14 @@ use anvil_agents::view::{
     Facts as ViewFacts, Life, LimitFact, PrState, PrereqFact, RecordFact, RefusalFact, View, view,
 };
 use anvil_agents::wake::{PushKind, push_text};
+use anvil_agents::work::TaskStatus;
 use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
 use anvil_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
 use anvil_diff::bounds::{
     Bound, Change as Diffed, ChangeKind, Locked, LockedBytes, verify_task_bounds,
 };
-use anvil_diff::{checkout, zones};
+use anvil_diff::facts::FileProblem;
+use anvil_diff::{Snapshot, checkout, zones};
 use sha2::{Digest, Sha256};
 
 use super::orchestrator::of_project;
@@ -1454,7 +1458,7 @@ pub(super) fn reads_of(root: &Path, name: &str, rec: &Chantier) -> Option<Reads>
             let cited = cited_of(&at(b, "01_story.md")?, &num);
             seal_at(root, b, &cited).ok()
         })
-        .filter(|l| !l.tests.is_empty() || !l.files.is_empty());
+        .filter(holds);
     Some(Reads {
         text: at(&sheet_base, "01_story.md"),
         num,
@@ -1505,7 +1509,7 @@ fn route_in(
 /// Distinct crates among the untouched callers of the symbols of `files` in the tree of `base`.
 fn fan_in_at(root: &Path, base: &str, files: &[String]) -> Option<u32> {
     let tree = checkout::read_tree(root, base).ok()?;
-    let none = anvil_diff::Snapshot::from_files(&[]);
+    let none = Snapshot::from_files(&[]);
     let r = anvil_diff::radius::radius(&tree, &none, files, &anvil_codegraph::extract_rust)?;
     let dirs: Vec<String> = tree
         .paths
@@ -1783,16 +1787,42 @@ fn facts_of(root: &Path, num: &str, text: &str, size: Size) -> Facts {
     Facts { size, files }
 }
 
-/// Every test of the Rust files `paths` of the tree `head`: `(tags, sealed)`; `Err` on a failed read.
+fn precheck_failed(why: String) -> ActionError {
+    to_error(Refusal::new(PRECHECK_FAILED, "phase", why))
+}
+
+fn show(f: &Finding) -> String {
+    format!("{} {}:{}", f.rule, f.file, f.line)
+}
+
+/// Id and status of the tasks of the work item `name`.
+async fn task_states<S: Store>(
+    ctx: &Context<'_, S>,
+    project: &str,
+    name: &str,
+) -> Result<Vec<(String, TaskStatus)>, ActionError> {
+    let tasks = super::work::tasks_of(&ctx.store, project, name).await?;
+    Ok(tasks.into_iter().map(|t| (t.id, t.status)).collect())
+}
+
+/// Whether `lock` seals anything: a story that cites no rule has an empty one.
+fn holds(lock: &anvil_ctdd::lock::Lock) -> bool {
+    !lock.tests.is_empty() || !lock.files.is_empty()
+}
+
+/// Every test of the `wanted` Rust files of `tree`: `(tags, sealed)`; `Err` on a failed read.
 fn tests_at(
-    copy: &Path,
-    head: &str,
-    paths: &[String],
+    tree: &Snapshot,
+    wanted: impl Fn(&str) -> bool,
 ) -> Result<Vec<(Vec<String>, Sealed)>, String> {
     let mut out = Vec::new();
-    for p in paths.iter().filter(|p| p.ends_with(".rs")) {
-        let Some(text) = checkout::blob_at(copy, head, p)? else {
-            continue;
+    let rust = tree.paths.iter().filter(|p| p.ends_with(".rs"));
+    for p in rust.filter(|p| wanted(p)) {
+        let text = match tree.read(p) {
+            Ok(t) => t,
+            // no Rust test in these
+            Err(FileProblem::NotUtf8 | FileProblem::Symlink) => continue,
+            Err(_) => return Err(format!("{p}: cannot be read")),
         };
         for s in anvil_codegraph::extract_rust(&text).symbols {
             if s.is_test {
@@ -1827,30 +1857,28 @@ fn seal_skeleton(
 
 /// The lock of the `cited` rules over the tree `head`: nothing is run (ST-197 RG-197-26).
 /// `Err` when the tree or a listed blob cannot be read: an unread base never gives an empty lock.
-// ponytail: one git read per `.rs` file of the tree, also on each code launch; batch with `read_tree` if slow.
 fn seal_at(copy: &Path, head: &str, cited: &[String]) -> Result<anvil_ctdd::lock::Lock, String> {
-    let paths = checkout::tree_files(copy, head)?;
-    let tagged: Vec<(String, Sealed)> = tests_at(copy, head, &paths)?
+    let tree = checkout::read_tree(copy, head)?;
+    let read = |p: &str| tree.read(p).map_err(|_| format!("{p}: cannot be read"));
+    let tagged: Vec<(String, Sealed)> = tests_at(&tree, |_| true)?
         .into_iter()
         .flat_map(|(tags, s)| tags.into_iter().map(move |t| (t, s.clone())))
         .collect();
     let mut domains = Vec::new();
-    for spec_path in paths.iter().filter(|p| {
+    for spec_path in tree.paths.iter().filter(|p| {
         p.strip_prefix("laws/")
             .is_some_and(|r| r.ends_with(".spec") && !r.contains('/'))
     }) {
-        let Some(text) = checkout::blob_at(copy, head, spec_path)? else {
-            continue;
-        };
-        let Ok(spec) = anvil_ctdd::spec::parse(&text) else {
-            continue;
-        };
+        let text = read(spec_path)?;
+        let spec =
+            anvil_ctdd::spec::parse(&text).map_err(|_| format!("{spec_path}: does not parse"))?;
         let law_path = spec_path.replace(".spec", ".law");
         let mut files = vec![(
             spec_path.clone(),
             anvil_codegraph::rust::items::sha256_hex(text.as_bytes()),
         )];
-        if let Some(law) = checkout::blob_at(copy, head, &law_path)? {
+        if tree.paths.contains(&law_path) {
+            let law = read(&law_path)?;
             files.push((
                 law_path,
                 anvil_codegraph::rust::items::sha256_hex(law.as_bytes()),
@@ -1929,7 +1957,8 @@ fn code_violations(
     files.sort();
     files.dedup();
     // A failed read gives no test: every sealed one is then reported.
-    let now: Vec<Sealed> = tests_at(copy, head, &files)
+    let now: Vec<Sealed> = checkout::read_tree(copy, head)
+        .and_then(|t| tests_at(&t, |p| files.iter().any(|f| f == p)))
         .unwrap_or_default()
         .into_iter()
         .map(|(_, s)| s)
@@ -2865,6 +2894,14 @@ impl<R: anvil_core::Repo> Agents<R> {
             .await?
             .ok_or_else(unknown_chantier)?;
         let by = fence_under_lock(ctx, &st, by).await?;
+        // A task write does not move `rev`: the gate reads the tasks again (ST-197 RG-197-10).
+        if phase == "code" && !by.copy.is_empty() && story_of(name).is_some() {
+            let open = tasks_not_done(&task_states(ctx, &st.project, name).await?);
+            if !open.is_empty() {
+                let all: Vec<_> = open.iter().map(show).collect();
+                return Err(precheck_failed(all.join("; ")));
+            }
+        }
         let who = Submitter {
             role: &by.role,
             id: &by.id,
@@ -2937,7 +2974,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let (Some((story, num)), "sheet" | "skeleton" | "code") = (story_of(name), phase) else {
             return Ok(checked(head.unwrap_or_default(), Vec::new()));
         };
-        let fail = |why: String| to_error(Refusal::new(PRECHECK_FAILED, "phase", why));
+        let fail = precheck_failed;
         let head = head.ok_or_else(|| fail("the copy's head cannot be read".into()))?;
         let copy = Path::new(&by.copy);
         let at = |sha: &str, file: &str| {
@@ -3028,11 +3065,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     .unwrap_or_default();
                 let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
                 let phases = |n: &str| st.rec.phases.iter().any(|p| p.name == n);
-                let tasks: Vec<_> = super::work::tasks_of(&ctx.store, &st.project, name)
-                    .await?
-                    .into_iter()
-                    .map(|t| (t.id, t.status))
-                    .collect();
+                let tasks = task_states(ctx, &st.project, name).await?;
                 let input = CodeInput {
                     story_id: &story,
                     tasks: &tasks,
@@ -3057,12 +3090,13 @@ impl<R: anvil_core::Repo> Agents<R> {
                         .map_err(fail)?
                         .ok_or_else(|| fail("no 01_story.md at the skeleton base".into()))?;
                     let lock = seal_at(copy, &e.base, &cited_of(&sheet, &num)).map_err(fail)?;
-                    let v = code_violations(copy, &story, &lock, (&by.base, &head), &named);
-                    outcome.findings.extend(violation_findings(v));
+                    if holds(&lock) {
+                        let v = code_violations(copy, &story, &lock, (&by.base, &head), &named);
+                        outcome.findings.extend(violation_findings(v));
+                    }
                 }
                 outcome
             };
-        let show = |f: &Finding| format!("{} {}:{}", f.rule, f.file, f.line);
         if !outcome.findings.is_empty() {
             let all: Vec<String> = outcome.findings.iter().take(20).map(show).collect();
             return Err(fail(all.join("; ")));

@@ -130,8 +130,8 @@ pub fn validate_plan(
         if t.note.chars().count() > TEXT_MAX {
             return Err(Refusal::new(
                 TASK_INVALID,
-                &t.id,
-                "note over 200 characters",
+                "note",
+                format!("{} over 200 characters", t.id),
             ));
         }
     }

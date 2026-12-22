@@ -10,7 +10,7 @@ use anvil_agents::refusal::{
 use anvil_agents::work::{
     TEXT_MAX, TaskInput, TaskMove, TaskStatus, WorkTask, move_task, replan, validate_plan,
 };
-use anvil_core::Status;
+use anvil_core::{RecordState, Status};
 
 use super::chantier::{
     Stored, fence_under_lock, rev_input, rev_of, stale_error, story_of, unknown_chantier,
@@ -80,6 +80,24 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     ]
 }
 
+/// `(order, task)` of a `story_task` record; `None` when a field does not decode.
+pub(super) fn decode(st: &RecordState) -> Option<(u32, WorkTask)> {
+    let t = |k: &str| st.text(k).unwrap_or_default();
+    let pr = match t("pr").as_str() {
+        "" => None,
+        n => Some(n.parse().ok()?),
+    };
+    let task = WorkTask {
+        id: t("task"),
+        status: TaskStatus::parse(&t("status"))?,
+        note: t("note"),
+        at: t("at").parse().ok()?,
+        started: t("started").parse().ok()?,
+        pr,
+    };
+    Some((t("order").parse().ok()?, task))
+}
+
 /// The tasks of `story` in `project`, in plan order (`order`).
 pub(super) async fn tasks_of<S: Store>(
     view: &ModuleStore<'_, S>,
@@ -92,23 +110,7 @@ pub(super) async fn tasks_of<S: Store>(
         if st.status != Status::Present || !key.starts_with(&prefix) {
             continue;
         }
-        let t = |k: &str| st.text(k).unwrap_or_default();
-        let decoded = (|| {
-            let pr = match t("pr").as_str() {
-                "" => None,
-                n => Some(n.parse().ok()?),
-            };
-            let task = WorkTask {
-                id: t("task"),
-                status: TaskStatus::parse(&t("status"))?,
-                note: t("note"),
-                at: t("at").parse().ok()?,
-                started: t("started").parse().ok()?,
-                pr,
-            };
-            Some((t("order").parse::<u32>().ok()?, task))
-        })();
-        let Some(row) = decoded else {
+        let Some(row) = decode(&st) else {
             let why = format!("story_task {key}: a stored field does not decode");
             return Err(ActionError::tool_error("chantier_record_invalid", why));
         };
@@ -145,13 +147,16 @@ fn task_writes(
 
 /// `T-n=<note>[|pr=<k>]`: only a trailing all-digit suffix is the pr.
 fn task_input(entry: &str) -> Result<TaskInput, ActionError> {
-    let bad = |why| refusal(TASK_INVALID, "task", why);
-    let (id, rest) = entry.split_once('=').ok_or_else(|| bad("`T-n=<note>`"))?;
+    let bad = |field, why| refusal(TASK_INVALID, field, why);
+    let (id, rest) = entry
+        .split_once('=')
+        .ok_or_else(|| bad("task", "`T-n=<note>`"))?;
     let digits = |k: &str| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit());
     let (note, pr) = match rest.rsplit_once("|pr=") {
-        Some((note, k)) if digits(k) => {
-            (note, Some(k.parse().map_err(|_| bad("pr out of range"))?))
-        }
+        Some((note, k)) if digits(k) => (
+            note,
+            Some(k.parse().map_err(|_| bad("pr", "out of range"))?),
+        ),
         _ => (rest, None),
     };
     Ok(TaskInput {

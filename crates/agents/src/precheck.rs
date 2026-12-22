@@ -102,17 +102,20 @@ fn weak(line: &str) -> bool {
             || l.contains("!") && l.contains(".is_empty()"))
 }
 
+/// One finding per task not done; `*` when the story has none (ST-197 RG-197-10).
+pub fn tasks_not_done(tasks: &[(String, TaskStatus)]) -> Vec<Finding> {
+    if tasks.is_empty() {
+        return vec![found("tasks_not_done", "story_task:*", 0)];
+    }
+    let open = tasks.iter().filter(|(_, s)| *s != TaskStatus::Done);
+    open.map(|(id, _)| found("tasks_not_done", &format!("story_task:{id}"), 0))
+        .collect()
+}
+
 /// `code` phase; `is_full(path)`: zone `Full` on the base.
 pub fn precheck_code(i: &CodeInput, is_full: impl Fn(&str) -> bool) -> Outcome {
     let mut o = Outcome::default();
-    // Tasks not done (ST-197 RG-197-10).
-    if i.tasks.is_empty() {
-        o.findings.push(found("tasks_not_done", "story_task:*", 0));
-    }
-    for (id, _) in i.tasks.iter().filter(|(_, s)| *s != TaskStatus::Done) {
-        let record = format!("story_task:{id}");
-        o.findings.push(found("tasks_not_done", &record, 0));
-    }
+    o.findings.extend(tasks_not_done(i.tasks));
     for c in i.changed {
         if !excluded(&c.path, i.story_id, i.named) && !i.named.contains(&c.path) {
             o.findings.push(found("file_not_planned", &c.path, 0));
