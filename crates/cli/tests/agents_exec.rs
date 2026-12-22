@@ -1051,6 +1051,7 @@ fn put_ticket(c: &Ctx, tid: &str, gesture: &str, expires_at: u64) {
         ("pilot", "true".into()),
         ("session", String::new()),
         ("chantier", String::new()),
+        ("item", String::new()),
         ("expires_at", expires_at.to_string()),
     ] {
         c.put_in("exec_ticket", tid, f, &v);
@@ -1122,18 +1123,26 @@ fn declare(c: &Ctx, project: &str, repo: &str) {
     .unwrap();
 }
 
+/// The work item `x` of `project`, on `repo`.
+fn plant_item(c: &Ctx, project: &str, repo: &str) {
+    use anvil_agents::chantier::{Chantier, builtin_light};
+    let key = anvil_agents::key::scoped(project, "x");
+    let rec = Chantier::create(&builtin_light(), "system", 1);
+    let own = [("project", project.to_string()), ("repo", repo.to_string())];
+    for (k, v) in rec.fields().into_iter().chain(own) {
+        c.put_in("chantier", &key, k, &v);
+    }
+}
+
 /// Projects `a` and `b`, each holding a work item `x`, and an authorized gesture deposited by the
 /// started session `s-b` of `b/x`.
 fn two_projects_gesture(c: &Ctx) -> String {
-    use anvil_agents::key::scoped;
     for p in ["a", "b"] {
         let repo = c.store.parent().unwrap().join(format!("r{p}"));
         std::fs::create_dir_all(&repo).unwrap();
         let repo = repo.to_str().unwrap().to_string();
         declare(c, p, &repo);
-        for (k, v) in [("project", p), ("repo", repo.as_str())] {
-            c.put_in("chantier", &scoped(p, "x"), k, v);
-        }
+        plant_item(c, p, &repo);
         for (k, v) in [("chantier", "x"), ("repo", repo.as_str()), ("digest", "d")] {
             c.put_in("session", &format!("s-{p}"), k, v);
         }
@@ -1218,7 +1227,6 @@ fn an_external_gesture_that_names_no_chantier_answers_a_caller_that_names_none()
 
 #[test]
 fn the_same_deposit_in_two_projects_is_two_gestures() {
-    use anvil_agents::key::scoped;
     let c = ctx("twins-key");
     let other = c.store.parent().unwrap().join("other");
     std::fs::create_dir_all(&other).unwrap();
@@ -1259,8 +1267,7 @@ fn the_same_deposit_in_two_projects_is_two_gestures() {
     assert_eq!(deposit(&c.copy()), deposit(&other));
     for (p, repo) in [("a", c.copy()), ("b", other.clone())] {
         declare(&c, p, &repo);
-        c.put_in("chantier", &scoped(p, "x"), "project", p);
-        c.put_in("chantier", &scoped(p, "x"), "repo", &repo);
+        plant_item(&c, p, &repo);
     }
     let (a, b) = (deposit(&c.copy()), deposit(&other));
     assert_ne!(a, b);
