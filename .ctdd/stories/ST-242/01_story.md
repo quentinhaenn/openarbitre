@@ -32,7 +32,11 @@ Three causes in `ReviewG3.tsx`:
 
 ### Level 1: the summary
 
-At 1440 px purpose and decisions are on the left, risks and merge in the right column, which is empty today until a source opens. On #618 the end of the merge part is under the edge of the column; the bar at the bottom always says the blockers and the number of risks. Below 1280 px the same parts follow each other: purpose, risks and blockers, decisions, merge, depth.
+One order in the centre at every width: title and purpose, "Risks and blockers", then the decisions, then depth. The pilot asked for it after the first mock-up (2026-12-22): the summary is short enough to be read before the decisions.
+
+- **A risk is one line.** Pressing it shows its detail and a "Show it" button that goes to the exact row; nothing else moves away.
+- **The right column holds the merge part alone at level 1**, from 1280 px up: blockers, checks, rules, verdicts, target, button. An opened source covers it until it closes. Below 1280 px the merge part follows the decisions.
+- The bar at the bottom always says the blockers and the number of risks.
 
 - **Purpose.** The title of the pull request, in the author's words. Anvil does not read the description today, and the page says so. The button at the top of the prototype shows what the description would add (delivery 3).
 - **Risks and blockers.** Never folded. First what blocks the merge, or "No blocker reported. The decision check runs when you merge": the page never says the merge is clear, as today. Then each risk, with names and numbers; a press goes to its proof. On #618:
@@ -68,11 +72,13 @@ The rule: **an observation or a limit of a kind this table does not know gets it
 |---|---|
 | Refusal given or kept from an earlier analysis, rule violated, checks failing, blocker of GitHub | first, as a blocker |
 | Report missing or partial, no analyser run, decisions unreadable or too many | first, "Anvil cannot say what changed", with the cause |
-| Decision contradicted by its source, source that cannot be read, decision without a source | a line, and in the row of the decision |
+| Decision or observation contradicted by a source, source that cannot be read, decision without a source | a line, and in the row of the decision |
 | Law changed, rule removed, rule weakened, zone lowered (#510: 3 laws, 2 rules) | a line, with their names |
+| Structural change no decision cites (dependency, public API, module, migration, configuration), change of file mode, symbolic link, submodule | a line per kind, with the number |
 | Test removed or checking less; widely used code in no decision; lines in no decision | a line |
 | No check reported, no rule on a decision, rules of the base refused or unknown | a line |
 | Files the analysers could not read (#634: 4), commits not all read (#510: 50 of 112), binary files (#629: 13) | a line, with the number |
+| Other limits of the report: rule absent from the specification, source dropped, narration failed, correspondence with the older report unavailable | a line per kind |
 | Risks and open questions the report gives for a decision, guarantee that failed, verdict given at another head | in the row of the decision |
 | Callers and tests the change does not touch, lockfiles, generated files, renames | in the fold only, counted |
 
@@ -98,18 +104,20 @@ The rule: **an observation or a limit of a kind this table does not know gets it
 | No source, no Accept | Said in the row, in the risks and beside the button |
 | Refuse always possible | Same button, never locked by a source |
 | An unreadable source is named | On its decision, beside the verdict, and in the row and the risks of level 1. It is known once tried, as today |
-| Nothing moves when a source opens (R-1) | The column is there at both levels. At level 1 the source covers risks and merge until it closes; the line under the title and the bottom bar still say the blockers and the number of risks. The merge box stays mounted under it, or a typed message would be lost |
+| Nothing moves when a source opens (R-1) | The column is there at both levels. At level 1 the source covers the merge part until it closes; the centre and the bottom bar still say the blockers and the number of risks. The merge box stays mounted under it, or a typed message would be lost |
 
 ### Measured on the prototype, same method
 
 | | 1440 px | 1100 px | 390 px |
 |---|---|---|---|
-| Summary, in screens | 1.8 (161 today) | 2.9 (126) | 3.8 (212) |
-| First decision, in screens from the top | 0.4 (13.4) | 1.1 (11.1) | 1.6 (18.3) |
-| Elements | 195 (11,263) | 195 | 195 |
+| Summary, in screens | 2.2 (161 today) | 2.5 (126) | 3.2 (212) |
+| First decision, in screens from the top | 0.75 (13.4) | 0.75 (11.1) | 1.0 (18.3) |
+| Elements | 199 (11,263) | 199 | 199 |
 | A decision, in screens | 2.0 | 1.8 | 2.2 |
 
-Reached by opening every fold: the 100 quotes, the 37 observations and their 250 places, the 1,640 changed lines. After closing, the elements are back to their first number. The element counts leave out the navigation around the page, in both columns.
+Measured again after the risks moved to the centre: the first decision is in the first screen at 1440 and 1100 px, and just under it at 390 px (title, purpose and six risks fill the phone). Before the move: 0.4, 1.1 and 1.6.
+
+Reached by opening every fold, on the version before the move: the 100 quotes, the 37 observations and their 250 places, the 1,640 changed lines. After closing, the elements are back to their first number. The element counts leave out the navigation around the page, in both columns.
 
 **Real:** the report, the decision summary and the code, computed by a copy of the release binary with no model, a throwaway store and an isolated home; the state GitHub gives (open, no check, no blocker). **Not real:** verdicts and merge do nothing; the four specification passages are not in today's report; the description is a placeholder until delivery 3.
 
@@ -154,26 +162,32 @@ The page alone can already separate changed from unchanged story passages: the r
 | X-4 `allow_cycle_docs` | when allowed, only the passages with `changed: true` go to the model as declared sources. It sends less than today on the six old passages of #618, and adds the changed specification passages, whose changed lines are already sent as diff. Off stays off |
 | W-3 `context_revision` | same formula, another value: the list it hashes changes |
 
-### Draft of the rows, NOT SIGNED
+### Contract rows
 
-To sign after the pilot's answer, in `docs/contract/ST-207.md`.
+**W-1, X-4 and W-3 are signed by the pilot (2026-12-22), as drafted below**; they move to `docs/contract/ST-207.md` with delivery 4. **The row of `prs.description` (A-14) is signed on 2026-12-22 as drafted below**, "ok pour Touch ID", relayed by the orchestrator session; it moves to the contract with delivery 3.
 
 - **W-1, relevance (delivery 4).** "`Report.declared` items gain `changed?: bool`, on `cycle_doc` only: `true` when a new-side changed line of the comparison falls in `range`, else `false`. For each `.ctdd/stories/<id>/` holding a changed path, the items are the passages with a role of `01_story.md`, as before, and the changed passages of `01_story.md` and `02_specs.md` under any heading. Absent on a report stored before."
-- **X-4.** "When `allow_cycle_docs` is on, only `cycle_doc` items with `changed: true` are sent as declared sources; the others stay in the report and are listed as withheld, reason `not_changed`. Off, none is sent. Changed lines of cycle documents are part of the diff and are sent either way, as before."
+- **X-4.** "When `allow_cycle_docs` is on, only `cycle_doc` items with `changed: true` are sent as declared sources; the others stay in the report and are listed as withheld, reason `not_changed`. Off, none is sent. Changed lines of cycle documents are part of the diff and are sent either way, as before." The pilot asks for this sentence on the page, beside the switch and where a run is started: "The changed lines are still sent in the diff, whatever this switch says."
 - **W-3.** "Formula unchanged. `sources` covers the wider list and `changed`, so `context_revision` differs from that of a report stored before."
-- **Description, main draft (delivery 3).** "`prs.list` rows gain `body?: string`, the description of the pull request on GitHub, whole, stored with the row; absent when it is empty or was not read. It is for display only: it is not an item of `Report.declared`, no run sends it to a model, and it is not part of what a verdict was given on. **`prs.list` leaves `body` out when the caller is an agent (`Principal::Agent`) or an untrusted client**, on every surface. `pr_body_unavailable` stays in the report."
+- **Description, signed (delivery 3).** "New read action `prs.description {environment, locator}` -> `{locator, body}`: the description of the pull request on GitHub, whole, `body` empty when there is none. **`pilot_only`**: it answers in the open Touch ID window of the interface, and is neither offered nor answered to an agent, over MCP with or without a session, on the command line, or to an untrusted client. It is read from GitHub at each call and Anvil does not store it. It is for display only: not an item of `Report.declared`, not sent to a model by a run, not part of what a verdict was given on. `prs.list` does not change, and `pr_body_unavailable` stays in the report."
 
-Why the sentence on agents: `prs.list` is on the cards of the orchestrator, "my agent" and reviewer roles (`crates/agents/src/card.rs`) and is offered over MCP. Without it, every agent that lists pull requests would read the descriptions and send them to its model, and text written by anyone on GitHub would reach an agent as if Anvil said it. This is a default, not a barrier: an agent that can run `gh` can still read a description.
+Why a separate action and not `body?` in `prs.list`: `prs.list` is on the cards of the orchestrator, "my agent" and reviewer roles and is offered over MCP. Leaving `body` out for agents is not enough: the page without a window and a shell that lost `ANVIL_SESSION` are the same caller (`Principal::LocalCli`), so an agent that drops its name would receive it (confirmed by auth-architecture, ST-243, from the code). With `pilot_only` the check that exists does the work, and no new test on the caller is written.
 
-There is no `prs.get` action today, so the row names `prs.list` only. Its cost: the page reads the whole list, so the descriptions of all listed pull requests travel with it on the Mac. To measure in delivery 3; if it weighs, one read action for one description replaces it.
+What it costs: the description shows once the Touch ID window is open. Until then the page shows the title, a link to GitHub and "Open the window to read the description here". The verdicts ask for the same window.
+
+What the row promises is what Anvil gives, no more: an agent that can run `gh` can read the description on GitHub.
+
+Tests of delivery 3: over MCP without a session, over MCP with one, and on the command line, the action is refused and MCP does not list it; the page without a window is refused; the page with a window receives it; after a call, the store does not hold the text.
+
+- **Description, lighter alternative, not retained.** "`prs.list` rows gain `body?: string`, given to `Principal::Pilot` and `Principal::LocalCli`, never to `Principal::Agent` or an untrusted client. An agent that drops its name, or imitates the page, receives it." No Touch ID, but it does not hold what the pilot asked, and the text stays in the store.
 
 On the page, the description is the author's words and untrusted text: plain text, no link made, no image loaded, no HTML or Markdown rendered, invisible and reordering characters spelled out as elsewhere. It shows its first lines, then "Show all" with its length. Nothing in it can look like a statement of Anvil: it stands under "The author's description, not checked against the code".
 
 What this form loses: the report still says the description was not read; no decision can cite it as its reason; a model does not know it.
 
-- **Description, wider alternative.** "The same `body?`, and the report reads it as `declared` items, `source: pr_body`, role by heading as for any passage; `pr_body_unavailable` stays only when it is not stored." It gives what the main draft loses, at two prices, both from rules already signed: it goes to a model when the pilot starts a run, and editing it on GitHub, even for a typo, makes given verdicts stale (rule D1 of ST-207).
+- **Description, wider alternative.** "The description is stored with the row of `prs.list`, and the report reads it as `declared` items, `source: pr_body`, role by heading as for any passage; `pr_body_unavailable` stays only when it is not stored." It gives what the main draft loses, at two prices, both from rules already signed: it goes to a model when the pilot starts a run, and editing it on GitHub, even for a typo, makes given verdicts stale (rule D1 of ST-207).
 
-The main draft can be widened later without changing `body?`.
+The main draft can be widened later: the action would not change.
 
 ## Alternatives
 
@@ -190,14 +204,16 @@ The main draft can be widened later without changing `body?`.
 
 | | What the pilot gets | Size | Cycle |
 |---|---|---|---|
-| 1 | The long sections folded, counted, built when opened; old story passages apart from changed ones; the banner tells the truth; the phone bar is visible. Same page otherwise: 6.5 screens instead of 161 at 1440 px (measured on a throwaway build, not committed) | S | Light |
+| 1 | The long sections folded, counted, built when opened; old story passages apart from changed ones; the banner tells the truth; the phone bar is visible. Same page otherwise: 6.8 screens instead of 161 at 1440 px | S | Light |
 | 2 | The summary, the risks, the ranking, one decision at a time, Back | M | Light |
-| 3 | The purpose: Anvil stores the description of the pull request and shows it, for display only | S | Full: contract row |
+| 3 | The purpose: the description of the pull request, for display only, in the Touch ID window | S | Full: contract row |
 | 4 | The relevance rule in the engine: changed story and specification passages, and what a model receives | S | Full: contract rows |
 
 1 and 2 change only the interface. 3 and 4 do not wait for 2, nor for each other.
 
 ## Decisions for the pilot
+
+Answered on 2026-12-22: (1) yes, "short summary, one decision at a time, complementary context folded", and on the first mock-up "it is good", with the summary of the right panel moved to the centre, before the decisions: done here, to be shown once; (2) signed: "the changed passages come first, the historical assumptions stay reachable"; (3) yes, display only, sent neither to the model nor to the agents, read once Touch ID is open: row signed the same day.
 
 1. Three levels with alternative A: recommended.
 2. The relevance rule (changed here, extended to the specifications, the rest folded and counted), and its three contract rows: recommended.
@@ -212,7 +228,7 @@ The main draft can be widened later without changing `body?`.
 
 ## Acceptance criteria (deliveries 1 to 3)
 
-- AC-1 On the #618 report, the summary is under 2 screens at 1440 px and under 400 elements; no `diff.excerpt` is asked before a source or a file is opened.
+- AC-1 On the #618 report, the summary is under 2.5 screens at 1440 px and under 400 elements, the first decision starts inside the first screen at 1440 px, and each risk is one line until it is pressed; no `diff.excerpt` is asked before a source or a file is opened.
 - AC-2 Every kind of observation and of limit has a line in "Risks and blockers" or is in the written list of routine kinds; an unknown kind has a line. Tried on the #510 report (laws and rules) and on an invented kind.
 - AC-3 The banner names a decision only when the route does.
 - AC-4 Every quote, observation and changed line of the report can be reached, and the counters equal what the folds hold.
@@ -229,3 +245,5 @@ One Opus reviewer, from the pilot's point of view, on the first version (capture
 
 Verdict: not ready, two blocking findings. Both are corrected here: the limits of the analysers had no place, and "no check" and "no rule" read as good news. Also corrected: the risk links reach their exact row, the threshold of "widely used" is stated, the test risk says how it counts, the heading filter of rule 1, the lost address, the focus after a reload, the phone targets, and the description moved before the relevance rule in the deliveries. 
 Second read, by the same reviewer, on the corrected version: both blocking findings corrected, the risk links, the lost address and the reload confirmed. One new blocking finding: a changed law, a removed rule or a lowered zone would be only inside a closed fold. Corrected here by the table "Where each risk is named", the rule on unknown kinds and AC-2; in the prototype, every kind of observation is now drawn and named. Also corrected: the row and the verdict of a decision say how many lines it does not explain and that no rule covers it; the merge link; the height of the next step. These last corrections were measured and looked at by the author, and will be read again with the review of delivery 1; #618 has no law or rule change, so no capture shows one.
+
+Third read, by another Opus reviewer with the code of delivery 1: every kind has a place through the rule on unknown kinds, but kinds the engine already emits were missing from the table, and a contradicted observation too. Added above; not re-read.
