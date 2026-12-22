@@ -680,6 +680,10 @@ fn the_review_is_set_by_the_pilot_and_a_locator_is_checked() {
     f.run(REVIEW, &[("chantier", "c"), ("locator", "acme/app#2")], &[])
         .unwrap();
     assert_eq!(f.get("c").review, "acme/app#2");
+    let url = "https://github.com/acme/app/pull/3/files?w=1";
+    f.run(REVIEW, &[("chantier", "c"), ("locator", url)], &[])
+        .unwrap();
+    assert_eq!(f.get("c").review, "acme/app#3", "a URL is stored as its locator");
     let empty = f.run(REVIEW, &[("chantier", "c"), ("locator", "")], &[]);
     assert_eq!(refused(empty), "phase_invalid");
     let long = "x".repeat(201);

@@ -788,7 +788,7 @@ pub(crate) enum Closed {
     Nothing,
     /// The work item (its name) is now `ended`.
     Ended(String),
-    /// Matched, but a phase is not validated: unchanged.
+    /// Matched, but a phase is not validated or the review is not proven its own: unchanged.
     NotReady(String),
     /// Matched and ready, but the write failed: unchanged.
     Failed(String),
@@ -805,17 +805,24 @@ impl Closed {
     }
 }
 
-/// Ends the work item the merged review `locator` (`<owner>/<repo>#<n>`) belongs to, when
-/// `Chantier::gate` passes: its last `submitted` entry was made by a session not released, on the
-/// branch `head_ref` of the merged repository (`docs/decisions/session-resource-lifecycle.md`,
-/// Q-1). The final state only, no git write, no cleanup pass (that stays `agents.chantier.end`).
-/// Same lock as `end_run` (`data`).
+/// The merged review: `target` is where it merged (`<owner>/<repo>#<n>`), its source the branch
+/// `head_ref` of that same repository, or of another one (`fork`).
+pub(crate) struct Merged<'a> {
+    pub target: &'a str,
+    pub head_ref: &'a str,
+    pub fork: bool,
+}
+
+/// Ends the work item the merged review belongs to, when `Chantier::gate` passes: its last
+/// `submitted` entry was made by a session not released, on the source branch, in the target
+/// repository (`docs/decisions/session-resource-lifecycle.md`, Q-1). The final state only, no git
+/// write, no cleanup pass (that stays `agents.chantier.end`). Same lock as `end_run` (`data`).
 pub(crate) async fn close_merged<S: Store>(
     ctx: &Context<'_, S>,
     data: &Path,
-    locator: &str,
-    head_ref: &str,
+    merged: &Merged<'_>,
 ) -> Closed {
+    let head_ref = merged.head_ref;
     if head_ref.is_empty() {
         return Closed::Nothing;
     }
@@ -829,7 +836,7 @@ pub(crate) async fn close_merged<S: Store>(
     let Ok(_lock) = lock(data) else {
         return Closed::Failed(first);
     };
-    let mut found = match merged_items(ctx, locator, held).await {
+    let mut found = match merged_items(ctx, merged, held).await {
         Ok(found) => found,
         Err(name) => return Closed::Failed(name),
     };
@@ -859,32 +866,32 @@ pub(crate) async fn close_merged<S: Store>(
 }
 
 /// The work items not ended whose last submitter is one of `held`, with their name and whether
-/// `locator` is proven to be theirs: `origin` of the session's repository reads, and a review the
-/// work item names is this one. Those of another repository are left out; `Err` names a work item
-/// that does not load.
+/// the merged review is proven to be theirs. Left out: a session of another repository than the
+/// target, unless its work item names this review. `Err` names a work item that does not load.
 async fn merged_items<S: Store>(
     ctx: &Context<'_, S>,
-    locator: &str,
+    merged: &Merged<'_>,
     held: Vec<Rec>,
 ) -> Result<Vec<(String, Stored, bool)>, String> {
     let reg = scope::Registry(ctx.projects);
-    let merged = locator.rsplit_once('#').map_or("", |(r, _)| r);
+    let target = merged.target.rsplit_once('#').map_or("", |(r, _)| r);
     let mut found = Vec::new();
     for r in held {
         let origin = checkout::origin_repo(Path::new(&r.repo)).map(|(o, n)| format!("{o}/{n}"));
-        if origin
-            .as_ref()
-            .is_some_and(|o| !o.eq_ignore_ascii_case(merged))
-        {
-            continue;
-        }
+        let here = origin.map(|o| o.eq_ignore_ascii_case(target));
         let Ok(Some(st)) = load_of(&ctx.store, &reg, &r.repo, &r.chantier).await else {
             return Err(r.chantier);
         };
-        if st.rec.end == End::None && st.rec.last_submitter() == Some(r.id.as_str()) {
-            let named = st.rec.review.is_empty() || st.rec.review.eq_ignore_ascii_case(locator);
-            found.push((r.chantier, st, origin.is_some() && named));
+        let review = &st.rec.review;
+        let named = review.eq_ignore_ascii_case(merged.target);
+        if st.rec.end != End::None
+            || st.rec.last_submitter() != Some(r.id.as_str())
+            || (here == Some(false) && !named && !merged.fork)
+        {
+            continue;
         }
+        let proven = !merged.fork && here == Some(true) && (named || review.is_empty());
+        found.push((r.chantier, st, proven));
     }
     Ok(found)
 }
@@ -906,11 +913,18 @@ pub(crate) fn with_close(
     let Ok(Value::Object(out)) = &r else {
         return r;
     };
-    let (Some(Value::Str(at)), Some(Value::Str(head))) = (out.get("locator"), out.get("head_ref"))
+    let (Some(Value::Str(target)), Some(Value::Str(head_ref))) =
+        (out.get("locator"), out.get("head_ref"))
     else {
         return r;
     };
-    let (at, head) = (at.clone(), head.clone());
+    let (target, head_ref) = (target.clone(), head_ref.clone());
+    let merged = Merged {
+        target: &target,
+        head_ref: &head_ref,
+        // unknown: not proven
+        fork: out.get("cross_repo") != Some(&Value::Bool(false)),
+    };
     let ctx = Context {
         author,
         clock,
@@ -920,7 +934,7 @@ pub(crate) fn with_close(
         projects,
     };
     let data = exec::data_dir(store.path());
-    let closed = crate::store::block_on(close_merged(&ctx, &data, &at, &head))
+    let closed = crate::store::block_on(close_merged(&ctx, &data, &merged))
         .unwrap_or(Closed::Failed(String::new()));
     if let (Some(w), Ok(Value::Object(o))) = (closed.warning(), &mut r) {
         o.insert("warnings".into(), Value::List(vec![Value::Str(w.into())]));

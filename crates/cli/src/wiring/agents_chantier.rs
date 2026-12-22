@@ -3001,6 +3001,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             let why = "1 to 200 characters, no control character";
             return Err(to_error(Refusal::new(PHASE_INVALID, "locator", why)));
         }
+        let from_url = anvil_sources::forge::locator_of_url(locator);
+        let locator = from_url.as_deref().unwrap_or(locator);
         let by = caller(&ctx.store, ctx.principal.session()).await?;
         let data = self.data()?;
         let _lock = lock(&data)?;

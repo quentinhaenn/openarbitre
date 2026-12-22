@@ -1005,6 +1005,7 @@ fn the_merge_answer_names_the_head_branch_st_197() {
     f.bind("employer", "emp");
     let out = f.merge().expect("merged");
     assert_eq!(field(&out, "head_ref"), Value::Str("x".into()));
+    assert_eq!(field(&out, "cross_repo"), Value::Bool(false));
 }
 
 #[test]

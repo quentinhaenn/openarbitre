@@ -40,9 +40,18 @@ impl Fx {
         self.close_in("acme/app#36", head_ref)
     }
 
-    fn close_in(&self, locator: &str, head_ref: &str) -> Closed {
+    fn close_in(&self, target: &str, head_ref: &str) -> Closed {
+        self.close_from(target, head_ref, false)
+    }
+
+    fn close_from(&self, target: &str, head_ref: &str, fork: bool) -> Closed {
         let ctx = self.ctx(None);
-        block_on(close_merged(&ctx, &self.dir, locator, head_ref)).expect("ready")
+        let merged = Merged {
+            target,
+            head_ref,
+            fork,
+        };
+        block_on(close_merged(&ctx, &self.dir, &merged)).expect("ready")
     }
 
     /// Projects `a` and `b`, each with a validated work item `c` on its own repository; the last
@@ -104,6 +113,7 @@ fn merged(head_ref: &str) -> Value {
         ("locator", Value::Str("acme/app#36".into())),
         ("merge_sha", Value::Str("m1".into())),
         ("head_ref", Value::Str(head_ref.into())),
+        ("cross_repo", Value::Bool(false)),
     ])
 }
 
@@ -194,8 +204,21 @@ fn only_the_work_item_of_the_branch_is_ended() {
 fn the_same_branch_in_two_projects_ends_the_one_of_the_merged_repository() {
     let mut f = fx("close-twins");
     f.twins(["git@github.com:acme/a.git", "https://github.com/acme/b"]);
-    assert_eq!(f.close_in("acme/b#5", "an/c/s"), Closed::Ended("c".into()));
+    assert_eq!(f.close_in("Acme/B#5", "an/c/s"), Closed::Ended("c".into()));
     assert_eq!(f.twin_ends(), [End::None, End::Ended]);
+}
+
+#[test]
+fn in_a_project_of_two_repositories_the_one_of_the_session_counts() {
+    let mut f = fx("close-multi");
+    f.twins(["git@github.com:acme/a.git", "https://github.com/acme/b"]);
+    // `a` holds both; its work item was created on `ra`, its session works on `rb`
+    let rb = f.projects.pop().unwrap().repos.remove(0);
+    f.projects[0].repos.push(rb.clone());
+    f.put_field("session", "s-a", "repo", &rb);
+    assert_eq!(f.close_in("acme/a#5", "an/c/s"), Closed::Nothing);
+    assert_eq!(f.close_in("acme/b#5", "an/c/s"), Closed::Ended("c".into()));
+    assert_eq!(f.twin_ends(), [End::Ended, End::None]);
 }
 
 #[test]
@@ -238,6 +261,44 @@ fn the_review_a_work_item_names_is_the_only_one_that_ends_it() {
     assert_eq!(other, Closed::NotReady("c".into()));
     assert_eq!(f.end_of("c"), End::None);
     assert_eq!(f.close("an/c/s-1"), Closed::Ended("c".into()));
+}
+
+#[test]
+fn a_branch_of_a_fork_ends_nothing_and_says_so() {
+    let f = fx("close-fork");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    let fork = |target| f.close_from(target, "an/c/s-1", true);
+    assert_eq!(fork("acme/app#36"), Closed::NotReady("c".into()));
+    f.put_field("chantier", "c", "review", "acme/app#36");
+    assert_eq!(fork("acme/app#36"), Closed::NotReady("c".into()));
+    assert_eq!(f.end_of("c"), End::None);
+}
+
+#[test]
+fn a_merge_that_does_not_say_its_source_ends_nothing() {
+    let f = fx("close-source");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    let Value::Object(mut out) = merged("an/c/s-1") else {
+        unreachable!()
+    };
+    out.remove("cross_repo");
+    let out = hook(&f, "prs.merge", Ok(Value::Object(out))).expect("answer");
+    let want = Value::List(vec![Value::Str("close_not_ready".into())]);
+    assert_eq!(warnings(&out), Some(&want));
+    assert_eq!(f.end_of("c"), End::None);
+}
+
+#[test]
+fn a_named_review_in_a_repository_that_is_not_the_sessions_is_said_not_closed() {
+    let f = fx("close-renamed");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    f.put_field("chantier", "c", "review", "acme/renamed#36");
+    let out = f.close_in("Acme/Renamed#36", "an/c/s-1");
+    assert_eq!(out, Closed::NotReady("c".into()));
+    assert_eq!(f.end_of("c"), End::None);
 }
 
 #[test]
