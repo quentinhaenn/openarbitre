@@ -85,6 +85,14 @@ fn message(
             "review" => m.push_str(&format!("- {dir}/07_review.md\n")),
             _ => {}
         }
+        // the store action of the role (docs/contract/ST-197.md "PR 1")
+        match (phase, role) {
+            ("sheet", "planner") => m.push_str("Record the tasks with agents.story.plan.set.\n"),
+            ("skeleton" | "code", "skeleton" | "codeur") => {
+                m.push_str("Move your tasks with agents.story.task.set.\n")
+            }
+            _ => {}
+        }
         if let Some(n) = note {
             m.push_str(&format!("Pilot's note: {n}\nReview: {dir}/07_review.md\n"));
         }

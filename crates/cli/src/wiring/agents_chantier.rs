@@ -497,7 +497,7 @@ fn to_error(r: Refusal) -> ActionError {
     r.to_action_error()
 }
 
-fn unknown_chantier() -> ActionError {
+pub(super) fn unknown_chantier() -> ActionError {
     to_error(Refusal::new(
         CHANTIER_UNKNOWN,
         "chantier",

@@ -76,7 +76,7 @@ impl CardGate<'_> {
     }
 }
 
-const PLANNER: [CardAction; 19] = [
+const PLANNER: [CardAction; 20] = [
     "agents.chantier.submit",
     "agents.report",
     "agents.chantier.show",
@@ -96,6 +96,7 @@ const PLANNER: [CardAction; 19] = [
     "law.status",
     "law.compile",
     "agents.push.list",
+    "agents.story.plan.set",
 ];
 const ARCHITECTE: [CardAction; 18] = [
     "agents.chantier.submit",
@@ -154,7 +155,7 @@ const DEVIL_ADVOCATE: [CardAction; 16] = [
     "law.status",
     "agents.push.list",
 ];
-const SKELETON: [CardAction; 20] = [
+const SKELETON: [CardAction; 21] = [
     "agents.chantier.submit",
     "agents.report",
     "agents.chantier.show",
@@ -175,6 +176,7 @@ const SKELETON: [CardAction; 20] = [
     "law.verify",
     "diff.summarize",
     "agents.push.list",
+    "agents.story.task.set",
 ];
 const REVIEWER: [CardAction; 21] = [
     "agents.chantier.submit",
