@@ -110,6 +110,12 @@ const clones = new Map<string, string>() // owner/repo -> the declared directory
 const slug = (locator: string) => locator.slice(0, locator.indexOf('#'))
 const cache = new Map<string, Window>()
 
+/** The declared repositories, those whose folder is named like the pull request's repository first. */
+export const reposFor = (locator: string, repos: string[]): string[] => {
+  const named = (r: string) => r.replace(/\/+$/, '').endsWith(`/${slug(locator).split('/')[1]}`)
+  return [...repos.filter(named), ...repos.filter((r) => !named(r))]
+}
+
 /** One `diff.excerpt` read. The clone directory is not in the report: each declared repository is tried until one holds the commit (a commit id names one content). */
 export async function readWindow(fx: Fixture, repos: string[], path: string, side: string, r: { start: number; end: number }, context: number, kind: Kind = 'ctx'): Promise<{ ok: true; w: Window } | { ok: false; text: string }> {
   const t = excerptTarget(side, path, fx.comparison)
@@ -118,7 +124,7 @@ export async function readWindow(fx: Fixture, repos: string[], path: string, sid
   const hit = cache.get(k)
   if (hit) return { ok: true, w: hit }
   const known = clones.get(slug(fx.live!.locator))
-  const order = known ? [known] : repos
+  const order = known ? [known] : reposFor(fx.live!.locator, repos)
   let last = 'no declared project repository'
   for (const repo of order) {
     let res: Result

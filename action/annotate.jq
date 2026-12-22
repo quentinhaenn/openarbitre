@@ -12,6 +12,9 @@ def place: (capture("^(?<file>.*):(?<line>[0-9]+):(?<col>[0-9]+)$")? // {file: .
       | "::error \(.at | place),title=\(.invariant | prop)::\(.problem | esc)"),
     (($d.weakened // [])[]
       | "::warning title=\("Invariant \(.kind)" | prop)::\("\(.invariant): \(.detail)" | esc)"),
+    (if ($d.note // "" | startswith("base invariants file refused")) then
+       "::warning title=diff check::\("base rules not applied: \($d.note)" | esc)"
+     else empty end),
     (if $e != null and $e.id != "check_failed" then
        "::error title=diff check::\($e.message | esc)",
        (($d.problems // [])[] | "::error title=diff check::\(. | esc)")

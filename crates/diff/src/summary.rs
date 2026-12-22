@@ -3,11 +3,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use anvil_core::{Property, Schema, Value, decode, encode};
-use anvil_ctdd::contract::{Contract, compile_contract, untested};
+use anvil_ctdd::contract::{Change, Contract, compile_contract, untested};
 use anvil_ctdd::lock::Sealed;
 
 use crate::checkout;
 use crate::extract::{Category, Coverage, Risk};
+use crate::facts::FileProblem;
 use crate::zones::Zone;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,6 +97,8 @@ pub struct Summary {
     pub decisions_error: Option<String>,
     /// `None` when the head has no readable Rust.
     pub impact: Option<Radius>,
+    /// The base's rules file was refused: only the head's rules were applied. `None` in a body written before the key.
+    pub base_refused: Option<bool>,
 }
 
 /// The report cannot certify the head (RG-ST64-2.1); the message says why.
@@ -208,6 +211,9 @@ impl Summary {
                     ("tests", strs(&r.tests)),
                 ]),
             );
+        }
+        if let Some(b) = self.base_refused {
+            out.insert("base_refused".into(), Value::Bool(b));
         }
         Value::Object(out)
     }
@@ -332,6 +338,11 @@ impl Summary {
             None => None,
             Some(r) => Some(radius_of(r)?),
         };
+        let base_refused = match field(&v, "base_refused") {
+            None => None,
+            Some(Value::Bool(b)) => Some(*b),
+            Some(_) => return None,
+        };
         let summary = Summary {
             head,
             base: text("base")?,
@@ -341,6 +352,7 @@ impl Summary {
             decisions,
             decisions_error,
             impact,
+            base_refused,
         };
         (text("verdict")? == summary.verdict()).then_some(summary)
     }
@@ -454,42 +466,55 @@ pub fn from_report(
         decisions: None,
         decisions_error: None,
         impact: None,
+        base_refused: None,
     })
 }
 
-/// The specs of `laws/*.spec` in the tree `sha`, by domain path.
-fn specs_of(root: &std::path::Path, sha: &str) -> BTreeMap<String, anvil_ctdd::spec::Spec> {
-    let paths = checkout::tree_files(root, sha).unwrap_or_default();
-    let is_spec = |p: &&String| {
+/// The blob and the spec of each `laws/*.spec` of a tree, by domain path; `None` for one that cannot be read.
+type Specs = BTreeMap<String, (String, Option<anvil_ctdd::spec::Spec>)>;
+
+fn specs_of(root: &std::path::Path, sha: &str) -> Result<Specs, String> {
+    let entries = checkout::tree_entries(root, &["ls-tree", "-r", "-z", sha])?;
+    let is_spec = |p: &str| {
         p.strip_prefix("laws/")
             .is_some_and(|r| r.ends_with(".spec") && !r.contains('/'))
     };
-    paths
-        .iter()
-        .filter(is_spec)
-        .filter_map(|p| {
-            let text = checkout::blob_at(root, sha, p).ok()??;
-            Some((p.clone(), anvil_ctdd::spec::parse(&text).ok()?))
+    let read = |p: &str| {
+        let text = checkout::blob_at(root, sha, p).ok()??;
+        anvil_ctdd::spec::parse(&text).ok()
+    };
+    let specs = entries.into_iter().filter(|e| is_spec(&e.path));
+    Ok(specs
+        .map(|e| {
+            let spec = read(&e.path);
+            (e.path, (e.oid, spec))
         })
-        .collect()
+        .collect())
 }
 
-/// The sealed form of each of `checks` in the tree `sha`: a test whose local id ends the check path.
+/// The sealed form of each of `checks` in the tree `sha`: a test whose local id ends the check path. `Err` names the
+/// first test file that has no text when a check was found in none of the others: it may be there.
 fn checks_in(
     root: &std::path::Path,
     sha: &str,
     checks: &[String],
     index: &dyn Fn(&str) -> anvil_codegraph::FileIndex,
-) -> Vec<Sealed> {
+) -> Result<Vec<Sealed>, String> {
     if checks.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
-    let Ok(tree) = checkout::read_tree(root, sha) else {
-        return Vec::new();
-    };
+    let tree = checkout::read_tree(root, sha).map_err(|_| "tests".to_string())?;
     let mut tests: Vec<(String, String)> = Vec::new();
+    let mut skipped = None;
     for p in tree.paths.iter().filter(|p| p.ends_with(".rs")) {
-        let Ok(text) = tree.read(p) else { continue };
+        let text = match tree.read(p) {
+            Ok(text) => text,
+            Err(FileProblem::CannotRead | FileProblem::NotUtf8) => {
+                skipped.get_or_insert(p);
+                continue;
+            }
+            Err(FileProblem::Symlink) => continue,
+        };
         let index = index(&text);
         let found = index.symbols.into_iter().filter(|s| s.is_test);
         tests.extend(found.map(|s| (s.symbol_id, s.body_hash)));
@@ -508,34 +533,61 @@ fn checks_in(
                 symbol: c.clone(),
                 body_hash: hash.clone(),
             });
+        } else if let Some(p) = skipped {
+            return Err(p.clone());
         }
     }
-    out
+    Ok(out)
 }
 
-/// Rules of `laws/*.spec` changed from `base` to `head` whose checks did not change (ST-163).
+/// Rules of `laws/*.spec` changed from `base` to `head` whose checks did not change (ST-163), and what could not be
+/// read to tell: nothing is claimed of it (ST-225).
 pub fn untested_rules(
     root: &std::path::Path,
     (base, head): (&str, &str),
     index: &dyn Fn(&str) -> anvil_codegraph::FileIndex,
-) -> Vec<String> {
-    let (before, after) = (specs_of(root, base), specs_of(root, head));
-    let mut rules = Vec::new();
+) -> (Vec<String>, Vec<String>) {
+    let at = |what: &str, sha: &str| format!("{what} at {}", sha.get(..8).unwrap_or(sha));
+    let specs = |sha| specs_of(root, sha).map_err(|_| at("laws/", sha));
+    let (before, after) = match (specs(base), specs(head)) {
+        (Ok(before), Ok(after)) => (before, after),
+        (before, after) => {
+            return (
+                Vec::new(),
+                before.err().into_iter().chain(after.err()).collect(),
+            );
+        }
+    };
+    let (mut rules, mut unread) = (Vec::new(), Vec::new());
     for path in before.keys().chain(after.keys()).collect::<BTreeSet<_>>() {
-        let none = anvil_ctdd::spec::Spec::default();
-        let c = compile_contract(
-            before.get(path).unwrap_or(&none),
-            after.get(path).unwrap_or(&none),
+        let absent = (String::new(), Some(anvil_ctdd::spec::Spec::default()));
+        let (b, a) = (
+            before.get(path).unwrap_or(&absent),
+            after.get(path).unwrap_or(&absent),
         );
-        rules.extend(c.rules);
+        if b.0 == a.0 {
+            continue;
+        }
+        if let (Some(b), Some(a)) = (&b.1, &a.1) {
+            rules.extend(compile_contract(b, a).rules);
+            continue;
+        }
+        let both = [(&b.1, base), (&a.1, head)];
+        unread.extend(both.iter().filter(|s| s.0.is_none()).map(|s| at(path, s.1)));
     }
-    let checks: Vec<String> = rules.iter().flat_map(|r| r.checks.clone()).collect();
+    // only a changed rule is judged: the check of an added or removed one is rightly absent on one side
+    let checks: Vec<String> = (rules.iter().filter(|r| r.change == Change::Changed))
+        .flat_map(|r| r.checks.clone())
+        .collect();
     let contract = Contract { rules };
-    untested(
-        &contract,
-        &checks_in(root, base, &checks, index),
-        &checks_in(root, head, &checks, index),
-    )
+    let sealed = |sha| checks_in(root, sha, &checks, index).map_err(|what| at(&what, sha));
+    match (sealed(base), sealed(head)) {
+        (Ok(before), Ok(after)) => (untested(&contract, &before, &after), unread),
+        (before, after) => {
+            unread.extend(before.err().into_iter().chain(after.err()));
+            (Vec::new(), unread)
+        }
+    }
 }
 
 pub fn output_schema() -> Schema {
@@ -591,6 +643,11 @@ pub fn output_schema() -> Schema {
             "zones_lowered",
             "Head-tree files whose zone the head lowered against the base.",
             Schema::List(Box::new(text())),
+        ),
+        opt(
+            "base_refused",
+            "Whether the base's rules file was refused, so that only the head's rules were applied; absent when the summary was made before this key: unknown.",
+            Schema::Boolean,
         ),
         opt(
             "decisions",

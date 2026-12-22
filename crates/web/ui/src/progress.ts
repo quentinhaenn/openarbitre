@@ -1,5 +1,5 @@
 // Story progress (ST-52): rows of `agents.progress.list` and the pure rules the screens use.
-import { list, num, str, strings, type Obj } from './api.ts'
+import { list, num, str, strings, type Obj, type Result } from './api.ts'
 import { ageWords } from './orchestrator.ts'
 
 export const ACTION = 'agents.progress.list'
@@ -58,7 +58,14 @@ export const absolute = (repos: string[]): string[] => [...new Set(repos.filter(
 /** What the page sends to `agents.progress.list`: nothing, the server reads the project registry. */
 export const progressInput = (): Obj => ({})
 
-/** A project's stories: those whose repository is one of its repos. */
+/** What the list could not read, with the reason: a repository of the registry (of `repos` only, when given), or the whole list (ST-233). */
+export function storiesNotRead(answer: Result | null, repos?: string[]): string[] {
+  if (!answer) return []
+  if (!answer.ok) return [`the store: ${answer.message || answer.id}`]
+  return list(answer.data, 'unread').filter((u) => !repos || repos.includes(str(u, 'repo') ?? '')).map((u) => `${str(u, 'repo')}: ${str(u, 'reason')}`)
+}
+
+/** A project's stories: those whose repository is one of its own, whatever their source. */
 export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => repos.includes(s.repo))
 
 // ---- the 8 columns (frame 09.2) ----
@@ -68,8 +75,8 @@ const STEP_WORDS = new Map([['archi', 'architecture'], ['da', 'challenge'], ['sk
 /** A step name in words; an unknown one verbatim. */
 export const stepWord = (name: string): string => STEP_WORDS.get(name) ?? name
 
-export type CellState = 'done' | 'progress' | 'waiting' | 'todo' | 'skipped' | 'na'
-export type Cell = { label: string; state: CellState }
+export type CellState = 'validated' | 'done' | 'admin' | 'deferred' | 'abandoned' | 'unknown' | 'progress' | 'waiting' | 'todo' | 'skipped' | 'na'
+export type Cell = { label: string; state: CellState; reason?: string }
 
 /** Columns (0-based) a step name fills; the store's `code` covers scaffold and build. */
 function slots(name: string): number[] {
@@ -77,12 +84,14 @@ function slots(name: string): number[] {
   if (name === 'code') return [5, 6]
   if (name.startsWith('impl')) return [6]
   if (name.startsWith('review')) return [7]
+  if (name.startsWith('devil')) return [4]
   const i = ['story', 'specs', 'archi', 'plan', 'da', 'skeleton'].indexOf(name)
   return i < 0 ? [] : [i]
 }
 
 function cellOf(s: Step): CellState {
-  if (s.state === 'validated') return 'done'
+  if (s.state === 'validated' || s.state === 'done' || s.state === 'deferred' || s.state === 'abandoned' || s.state === 'unknown') return s.state
+  if (s.state === 'admin_closed') return 'admin'
   if (s.state === 'in_progress') return 'progress'
   if (s.state === 'to_validate') return 'waiting'
   if (s.state === 'skipped') return /not required/i.test(s.reason) ? 'na' : 'skipped'
@@ -92,13 +101,23 @@ function cellOf(s: Step): CellState {
 /** Eight cells; a step the story does not have is "not required" (light cycle, store cycle), none at all for an unreadable story. */
 export function cells(s: Story): Cell[] {
   const out: Cell[] = COLUMNS.map((label) => ({ label, state: s.unreadable ? 'todo' : 'na' }))
-  for (const step of s.steps) for (const i of slots(step.name)) out[i].state = cellOf(step)
+  for (const step of s.steps) {
+    const state = cellOf(step)
+    const reason = WITH_REASON.includes(state) ? step.reason : ''
+    for (const i of slots(step.name)) out[i] = { label: out[i].label, state, ...(reason && { reason }) }
+  }
   return out
 }
+const WITH_REASON: CellState[] = ['skipped', 'admin', 'deferred', 'abandoned', 'unknown']
 
-export const CELL_WORDS: Record<CellState, string> = { done: 'done', progress: 'in progress', waiting: 'waiting for you', todo: 'not started', skipped: 'skipped', na: 'not required for this kind of code' }
+export const CELL_WORDS: Record<CellState, string> = { validated: 'validated by the pilot', done: 'finished, no validation recorded', admin: 'closed administratively, not validated', deferred: 'deferred', abandoned: 'abandoned', unknown: 'unknown status', progress: 'in progress', waiting: 'waiting for you', todo: 'not started', skipped: 'skipped', na: 'not required for this kind of code' }
+/** A cell in words, with its recorded reason or raw status. */
+export const cellWords = (c: Cell): string => (c.reason ? `${CELL_WORDS[c.state]}: ${c.reason}` : CELL_WORDS[c.state])
 
 // ---- kind of code, state ----
+
+/** The mark of each state, so none is told by colour alone (ST-233). */
+export const CELL_MARK: Record<CellState, 'check' | 'loader' | 'bang' | 'question' | 'skip' | 'lock' | 'pause' | 'ban' | ''> = { validated: 'check', done: 'check', admin: 'lock', deferred: 'pause', abandoned: 'ban', unknown: 'question', progress: 'loader', waiting: 'bang', todo: '', skipped: 'skip', na: '' }
 
 const KIND: Record<string, string> = { full: 'Critical', std: 'Normal', gen: 'Generic' }
 export const kindWord = (kind: string): string => KIND[kind] ?? ''
@@ -110,18 +129,25 @@ export function titleOf(s: Story): string {
   return t.toLowerCase().startsWith(s.story.toLowerCase()) && /^[\s—–:-]/.test(rest) ? rest.replace(/^[\s—–:-]+/, '') : t
 }
 
-export type State = 'unreadable' | 'waiting' | 'ended' | 'done' | 'progress' | 'todo'
+export type State = 'unreadable' | 'waiting' | 'ended' | 'deferred' | 'abandoned' | 'closed' | 'inapplicable' | 'done' | 'progress' | 'todo'
+/** What a story with no step finished is called: empty when one was, or when a step is neither skipped, closed nor abandoned (ST-233). */
+export const unfinished = (steps: Step[]): 'abandoned' | 'closed' | 'inapplicable' | '' => {
+  if (steps.length === 0 || !steps.every((x) => ['skipped', 'admin_closed', 'abandoned'].includes(x.state))) return ''
+  if (steps.some((x) => x.state === 'admin_closed')) return 'closed'
+  return steps.some((x) => x.state === 'abandoned') ? 'abandoned' : 'inapplicable'
+}
 export function stateOf(s: Story): State {
   if (s.unreadable) return 'unreadable'
   if (s.end) return 'ended'
   if (s.waiting === 'plan' || s.steps.some((x) => x.state === 'to_validate')) return 'waiting'
-  if (s.steps.length > 0 && s.current === '') return 'done'
-  if (s.steps.some((x) => x.state === 'validated' || x.state === 'in_progress')) return 'progress'
+  if (s.current === '' && s.steps.some((x) => x.state === 'deferred')) return 'deferred'
+  if (s.steps.length > 0 && s.current === '') return unfinished(s.steps) || 'done'
+  if (s.steps.some((x) => x.state === 'validated' || x.state === 'done' || x.state === 'in_progress')) return 'progress'
   return 'todo'
 }
 
 const END: Record<string, string> = { ended: 'Ended', abandoned: 'Abandoned', outside_cycle: 'Outside the cycle' }
-export const STATE_WORDS: Record<Exclude<State, 'ended'>, string> = { unreadable: 'Unreadable', waiting: 'Waiting for you', done: 'Done', progress: 'In progress', todo: 'Not started' }
+export const STATE_WORDS: Record<Exclude<State, 'ended'>, string> = { unreadable: 'Unreadable', waiting: 'Waiting for you', deferred: 'Deferred', abandoned: 'Abandoned', closed: 'Closed', inapplicable: 'No applicable step', done: 'Done', progress: 'In progress', todo: 'Not started' }
 export const stateWord = (s: Story): string => {
   const st = stateOf(s)
   return st === 'ended' ? (END[s.end] ?? 'Ended') : STATE_WORDS[st]
@@ -130,7 +156,15 @@ export const stateWord = (s: Story): string => {
 /** The step a declared story waits on; empty when it waits on none. */
 export const waitingStep = (s: Story): string => s.steps.find((x) => x.state === 'to_validate')?.name ?? s.waiting
 
-export const finished = (s: Story): boolean => ['done', 'ended'].includes(stateOf(s))
+export const finished = (s: Story): boolean => ['done', 'abandoned', 'closed', 'inapplicable', 'ended'].includes(stateOf(s))
+
+const OVER = ['done', 'validated', 'admin_closed', 'abandoned', 'skipped']
+/** Tasks still open in a story whose steps are all over (ST-233). */
+export const openTasks = (s: Story): number =>
+  s.steps.length > 0 && s.steps.every((x) => OVER.includes(x.state)) ? s.tasks.filter((t) => ['todo', 'in_progress', 'blocked'].includes(t.status)).length : 0
+export const openTasksLine = (n: number): string => (n ? `${n} ${n === 1 ? 'task' : 'tasks'} still open` : '')
+/** What a view that sets finished stories aside still shows. */
+export const notDone = (s: Story): boolean => !finished(s) || openTasks(s) > 0
 
 export function summary(all: Story[]) {
   const n = (st: State) => all.filter((s) => stateOf(s) === st).length
@@ -172,7 +206,7 @@ export function sinceWords(at: string, now: number): string {
 export const noTasksLine = (s: Story): string =>
   s.source === 'store' ? 'The planner has not set the tasks of this story yet.' : "The agent writes them in the story's state.json."
 
-export const TASK_WORDS: Record<string, string> = { todo: 'Not started', in_progress: 'In progress', done: 'Done', blocked: 'Blocked' }
+export const TASK_WORDS: Record<string, string> = { todo: 'Not started', in_progress: 'In progress', done: 'Done', blocked: 'Blocked', abandoned: 'Abandoned' }
 export const taskCounts = (tasks: Task[]) => ({
   all: tasks.length,
   todo: tasks.filter((t) => t.status === 'todo').length,
@@ -279,6 +313,7 @@ export type PhaseDocs = {
   source: string
   digest: string
   disagree: string[]
+  progressSource: string
   docs: { name: string; text: string }[]
   phases: { name: string; state: string; moved: boolean }[]
 }
@@ -289,10 +324,15 @@ export function toDocs(d: Obj): PhaseDocs {
     source: str(d, 'source') ?? '',
     digest: str(d, 'digest') ?? '',
     disagree: strings(d, 'disagree'),
+    progressSource: str(d, 'progress_source') ?? '',
     docs: list(d, 'docs').map((o) => ({ name: str(o, 'name') ?? '', text: str(o, 'text') ?? '' })),
     phases: list(d, 'phases').map((o) => ({ name: str(o, 'name') ?? '', state: str(o, 'state') ?? '', moved: o.moved_without_verdict === true })),
   }
 }
+
+/** What to know before a verdict: the progress shown and the documents read come from two different copies. */
+export const twoCopiesLine = (d: PhaseDocs): string =>
+  d.progressSource && `The progress shown above comes from another copy of this story: ${d.progressSource}. The documents below, and any verdict you give here, are about ${d.source}.`
 
 /** The phase waiting for the pilot, if any. */
 export const waitingPhase = (d: PhaseDocs): string => d.phases.find((p) => p.state === 'to_validate')?.name ?? ''

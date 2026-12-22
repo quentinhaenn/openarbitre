@@ -179,6 +179,26 @@ fn extractor_version_is_bound_to_the_output() {
     // Wrong case: add a field to the output without bumping EXTRACTOR_VERSION; the digest fails.
 }
 
+/// ST-225: stored comparisons are built from cached indexes, so any change of the extractor's output, a grammar
+/// upgrade included, must bump `EXTRACTOR_VERSION`. The sample is frozen: never edit it.
+#[test]
+fn extractor_version_is_bound_to_the_output_of_a_wide_sample() {
+    let idx = extract_rust(include_str!("fixtures/rust/wide.rs.txt"));
+    let digest: String = Sha256::digest(format!("{idx:?}").as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(
+        (EXTRACTOR_VERSION, digest.as_str()),
+        (
+            4,
+            "ca96271de8725e9ba7833a021e7d915b9185c896c428ca1aacb5da03f6f48036"
+        ),
+        "bump EXTRACTOR_VERSION, then pin the new digest"
+    );
+    assert!(idx.symbols.len() > 25 && idx.error.is_some());
+}
+
 // ST-132 T-1 (red).
 #[test]
 fn struct_members_are_its_fields() {

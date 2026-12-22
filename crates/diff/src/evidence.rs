@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use crate::analyzers::rules::rule_ids;
+use crate::blobs::Blobs;
 use crate::checkout;
 use crate::model::{Evidence, Limit, Observation, Ref, Side};
 
@@ -11,14 +12,19 @@ pub type Exists<'a> = &'a dyn Fn(&Ref) -> Result<bool, String>;
 
 /// `Ok` when `r` verifies; else the drop code: `ref_absent`, `ref_unverifiable`, `ref_unreadable`, `ref_type_unknown`.
 pub fn verify(root: &Path, r: &Ref, exists: Exists) -> Result<(), &'static str> {
+    verify_in(&Blobs::new(root), r, exists)
+}
+
+fn verify_in(blobs: &Blobs, r: &Ref, exists: Exists) -> Result<(), &'static str> {
     let ok = match r.ty.as_str() {
-        "git_blob" => checkout::resolve_commit(root, &r.revision)
-            .is_ok_and(|oid| checkout::entry_at(root, &oid, &r.id).is_ok()),
+        "git_blob" => blobs
+            .commit(&r.revision)
+            .is_some_and(|oid| blobs.regular(&oid, &r.id)),
         "git_commit" => {
             r.id.len() == 40
                 && r.id.bytes().all(|c| c.is_ascii_hexdigit())
                 && r.revision == r.id
-                && checkout::has_commit(root, &r.id)
+                && checkout::has_commit(blobs.root(), &r.id)
         }
         "pr_revision" | "knowledge_revision" | "cycle_doc_revision" | "test_run"
         | "law_verdict" => {
@@ -33,15 +39,8 @@ pub fn verify(root: &Path, r: &Ref, exists: Exists) -> Result<(), &'static str> 
     if ok { Ok(()) } else { Err("ref_absent") }
 }
 
-/// Text of the file at `rev`, `None` when unreadable or not UTF-8.
-pub(crate) fn text_at(root: &Path, rev: &str, path: &str) -> Option<String> {
-    let oid = checkout::resolve_commit(root, rev).ok()?;
-    let blob = checkout::entry_at(root, &oid, path).ok()?;
-    String::from_utf8(checkout::read_at(root, &blob).ok()?).ok()
-}
-
 /// Detail of the RG-38 failure of `e`'s range, if any.
-fn range_failure(root: &Path, (base, head): (&str, &str), e: &Evidence) -> Option<&'static str> {
+fn range_failure(blobs: &Blobs, (base, head): (&str, &str), e: &Evidence) -> Option<&'static str> {
     let r = e.range.as_ref()?;
     let rev = if e.side == Some(Side::Old) {
         base
@@ -49,7 +48,7 @@ fn range_failure(root: &Path, (base, head): (&str, &str), e: &Evidence) -> Optio
         head
     };
     let path = e.path.as_deref().unwrap_or(&e.reference.id);
-    let Some(text) = text_at(root, rev, path) else {
+    let Some(text) = blobs.commit(rev).and_then(|oid| blobs.text(&oid, path)) else {
         return Some("past_end");
     };
     let lines: Vec<&str> = text.lines().collect();
@@ -76,13 +75,23 @@ pub fn filter(
     observations: &mut [Observation],
     exists: Exists,
 ) -> Vec<(String, Limit)> {
+    filter_in(&Blobs::new(root), revs, observations, exists)
+}
+
+/// `filter` on the reads of a build.
+pub(crate) fn filter_in(
+    blobs: &Blobs,
+    revs: (&str, &str),
+    observations: &mut [Observation],
+    exists: Exists,
+) -> Vec<(String, Limit)> {
     let mut out = Vec::new();
     for o in observations {
         let (id, analyzer) = (o.id.clone(), o.analyzer.clone());
         o.evidence.retain(|e| {
-            let (code, text) = match verify(root, &e.reference, exists) {
+            let (code, text) = match verify_in(blobs, &e.reference, exists) {
                 Err(c) => (c, format!("{id}: {} {}", e.reference.ty, e.reference.id)),
-                Ok(()) => match range_failure(root, revs, e) {
+                Ok(()) => match range_failure(blobs, revs, e) {
                     Some(d) => ("evidence_dropped", format!("{id}: {d}")),
                     None => return true,
                 },

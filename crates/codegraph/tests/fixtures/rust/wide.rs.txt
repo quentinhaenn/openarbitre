@@ -1,0 +1,99 @@
+//! Frozen sample of the constructs the extractor reads. Never edited: its digest is pinned.
+#![allow(dead_code)]
+use std::collections::{BTreeMap, HashMap as Map};
+use std::fmt::{self, Display};
+pub use self::inner::{Deep, deep as shallow};
+use super::*;
+
+/// A documented constant.
+pub const LIMIT: usize = 3;
+static mut COUNT: u8 = 0;
+pub type Pair<T> = (T, T);
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Quote<'a, T: Display> {
+    pub price: u64,
+    pub(crate) tags: Vec<&'a str>,
+    value: Option<Box<T>>,
+}
+struct Unit;
+pub struct Tuple(pub u8, String);
+
+#[non_exhaustive]
+pub enum State {
+    Closed,
+    InProgress(u8),
+    ToValidate { by: String, at: u64 },
+}
+
+pub trait Priced: Display {
+    const FREE: bool = false;
+    type Money;
+    fn price(&self) -> u64;
+    fn double(&self) -> u64 {
+        self.price() * 2
+    }
+}
+
+impl<'a, T: Display> Quote<'a, T> {
+    pub fn new(price: u64) -> Self {
+        Self { price, tags: vec![], value: None }
+    }
+    async fn send(&mut self) -> Result<(), fmt::Error> {
+        let sum: u64 = [1u64, 2].iter().map(|x| x + helper(*x)).sum();
+        self.price = sum;
+        Ok(())
+    }
+}
+impl<T: Display> Priced for Quote<'_, T> {
+    type Money = u64;
+    fn price(&self) -> u64 {
+        match self.price {
+            0 => shallow(),
+            p if p > 10 => Map::<u64, u64>::new().len() as u64,
+            p => crate::inner::deep() + p,
+        }
+    }
+}
+impl<T: Display> Display for Quote<'_, T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.price)
+    }
+}
+
+fn helper(x: u64) -> u64 {
+    let q: Quote<'_, u8> = Quote::new(x);
+    q.double()
+}
+pub unsafe extern "C" fn raw(p: *const u8) -> u8 {
+    unsafe { *p }
+}
+macro_rules! twice {
+    ($e:expr) => {
+        $e + $e
+    };
+}
+
+pub mod inner {
+    pub struct Deep;
+    pub fn deep() -> u64 {
+        twice!(super::LIMIT) as u64
+    }
+    mod hidden {
+        pub(super) fn far() {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn prices() {
+        assert_eq!(helper(2), 4);
+    }
+    #[tokio::test(flavor = "current_thread")]
+    async fn sends() {
+        Quote::<u8>::new(1).send().await.unwrap();
+    }
+}
+fn broken( {

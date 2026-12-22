@@ -32,7 +32,7 @@ export function Row({ c, rank, project, basis }: { c: RequestCard; rank: number;
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <p className={cx('truncate font-medium', stale ? 'text-soft line-through' : 'text-ink')}>{c.title}</p>
-          {stale && <span className="shrink-0 rounded-md bg-attention/15 px-1.5 py-0.5 text-[11px] font-medium text-attention">Source changed: not to do as is</span>}
+          {stale && <span className="shrink-0 rounded-md bg-attention/15 px-1.5 py-0.5 text-sm font-medium text-attention">Source changed: not to do as is</span>}
         </div>
         <div className="mt-0.5 flex items-center gap-2 text-xs whitespace-nowrap text-soft">
           {folder(c.copy) && <span title={c.copy}>{folder(c.copy)}</span>}
@@ -43,9 +43,9 @@ export function Row({ c, rank, project, basis }: { c: RequestCard; rank: number;
           {!c.verified && <span>· unverified depositor</span>}
         </div>
         {c.run === 'unknown' ? (
-          <p className="mt-1 text-xs font-medium text-attention">{c.unknownLine}</p>
+          <p className="mt-1 text-sm font-medium text-attention">{c.unknownLine}</p>
         ) : c.run === 'failed' ? (
-          <p className="mt-1 text-xs font-medium text-error">{c.status}</p>
+          <p className="mt-1 text-sm font-medium text-error">{c.status}</p>
         ) : (
           c.state === 'executing' && <p className="mt-1 text-xs font-medium text-action">{c.status}</p>
         )}

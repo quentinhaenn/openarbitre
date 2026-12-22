@@ -278,14 +278,16 @@ impl Open {
     }
 }
 
-/// Open steps and all steps of a progress row.
+/// Open steps and all steps of a progress row; a deferred step is in neither, and a story with
+/// only deferred steps has nothing left (ST-233).
 fn steps(story: &Value) -> (usize, usize) {
     let all = field(story, "progress").map_or(&[][..], |p| rows(p, "steps"));
-    let open = all
-        .iter()
-        .filter(|st| !matches!(txt(st, "state"), "validated" | "skipped"))
+    let states = || all.iter().map(|st| txt(st, "state"));
+    let open = states()
+        .filter(|s| crate::modules::agents::open_step(s))
         .count();
-    (open, all.len())
+    let kept = states().filter(|s| *s != "deferred").count();
+    (open, if kept == 0 { all.len() } else { kept })
 }
 
 fn zone(story: &Value) -> &str {

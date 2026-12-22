@@ -1,4 +1,11 @@
-# ST-223 zones: format in CONTRIBUTING.md. A file not listed gets Full. This PR holds documents only.
+# ST-223 zones: format in CONTRIBUTING.md. A file not listed gets Full.
 Gen = [
   ".ctdd/stories/ST-223/**",
+  "crates/diff/tests/carry.rs",
+  "crates/diff/tests/lineage_rules.rs",
+  "crates/diff/tests/merge_rules.rs",
+  "crates/diff/tests/request_rules.rs",
+  "crates/diff/tests/review_common/**",
+  "crates/diff/tests/review_rules.rs",
+  "crates/diff/tests/revision.rs",
 ]

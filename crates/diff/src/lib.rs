@@ -2,6 +2,7 @@
 
 pub mod account;
 pub mod analyzers;
+pub mod blobs;
 pub mod blocks;
 pub mod bounds;
 pub mod carry;
@@ -19,12 +20,16 @@ pub mod facts;
 pub mod hook;
 pub mod interpret;
 pub mod invariants;
+pub mod lineage;
 pub mod mechanical;
+pub mod merge;
 pub mod model;
 pub mod radius;
 pub mod reads;
 pub mod repo;
 pub mod report;
+pub mod request;
+pub mod review;
 pub mod revision;
 pub mod rust;
 pub mod stored;
@@ -43,6 +48,7 @@ pub use report::{Report, output_schema};
 use anvil_codegraph::{FileIndex, extract_rust};
 use anvil_core::{ActionError, Value};
 
+use repo::NoInvariants;
 use summary::Summary;
 
 /// Readers shipped in this build; adding a language is one line here.
@@ -70,14 +76,31 @@ fn check_report(
     let root = repo::root(cwd)?;
     if let Some(rev) = base {
         repo::check_rev(rev)?;
+        checkout::partial_clone_guard_any_git(&root).map_err(|e| {
+            let why = match &e {
+                reads::ReadError::PartialCloneUnsupported => {
+                    "the base may be missing from a partial clone; clone again without --filter"
+                        .into()
+                }
+                other => format!("cannot tell whether this is a partial clone: {other}"),
+            };
+            ActionError::tool_error(e.id(), why)
+        })?;
     }
     let text = repo::read_invariants(&root).map_err(|i| report::refused(&[i]))?;
+    if text.is_none() {
+        repo::refuse_left_out(&root, |p| p == invariants::PATH)?;
+    }
     check_body(
         &root,
         (base, "HEAD"),
         text,
         index,
-        || Ok(repo::snapshot(&root, repo::list(&root)?)),
+        || {
+            let readers = readers_with(index);
+            repo::refuse_left_out(&root, |p| check::reads(p, &readers))?;
+            Ok(repo::snapshot(&root, repo::list(&root)?))
+        },
         |sha| repo::changed(&root, sha),
     )
 }
@@ -90,7 +113,10 @@ fn check_tree(
     index: &dyn Fn(&str) -> FileIndex,
 ) -> Result<(Report, BTreeSet<String>), ActionError> {
     repo::check_rev(rev)?;
-    let text = repo::read_invariants_at(root, head).map_err(|i| report::refused(&[i]))?;
+    let text = repo::read_invariants_at(root, head).map_err(|e| match e {
+        NoInvariants::Unreadable(d) => report::repository_unreadable(&d),
+        NoInvariants::Refused(i) => report::refused(&[i]),
+    })?;
     check_body(
         root,
         (Some(rev), head),
@@ -121,31 +147,37 @@ fn check_body<'s>(
     };
     let sha = repo::merge_base_at(root, rev, head)?;
     let (at_base, refused) = match repo::read_invariants_at(root, &sha) {
-        Ok(text) => prepare(text.as_deref(), &readers).map_err(|p| p.len()),
-        Err(_) => Err(1),
+        Ok(text) => prepare(text.as_deref(), &readers),
+        Err(NoInvariants::Unreadable(d)) => {
+            return Err(ActionError::tool_error(
+                "base_unreadable",
+                format!("cannot read the invariants of base {rev}: {d}"),
+            ));
+        }
+        Err(NoInvariants::Refused(i)) => Err(vec![i]),
     }
-    .map_or_else(
-        |n| (None, Some(report::base_refused_note(n))),
-        |b| (b, None),
-    );
+    .map_or_else(|p| (None, p), |b| (b, vec![]));
     let (at_base, head_inv) = (at_base.unwrap_or_default(), head_inv.unwrap_or_default());
     let changed = changed(&sha)?;
     if at_base.invariants.is_empty() && head_inv.invariants.is_empty() {
+        if !refused.is_empty() {
+            return Err(report::base_refused(&refused));
+        }
         let mut r = check::nothing_declared();
-        r.note = Some(
-            [r.note.take(), refused]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join("; "),
-        );
         (r.base, r.changed_files) = (Some(sha), changed);
         return Ok((r, BTreeSet::new()));
     }
     let (mut r, covered) =
         check::run_union_detailed(&at_base, &head_inv, (&sha, changed), &snap()?, &readers);
-    r.note = refused;
-    r.untested_rules = summary::untested_rules(root, (&sha, head), index);
+    r.base_refused = !refused.is_empty();
+    let (untested, unread) = summary::untested_rules(root, (&sha, head), index);
+    r.untested_rules = untested;
+    let notes = [
+        (r.base_refused).then(|| report::base_refused_note(refused.len())),
+        (!unread.is_empty()).then(|| report::unread_rules_note(&unread)),
+    ];
+    let notes: Vec<String> = notes.into_iter().flatten().collect();
+    r.note = (!notes.is_empty()).then(|| notes.join("; "));
     Ok((r, covered))
 }
 
@@ -321,6 +353,7 @@ pub fn summarize_with(
     let lowered = zones::lowered(&at_base_listed, &with_list(&root, at_head, &head), &files);
     let mut summary = summary::from_report(&head, &report, &declared, &zones, &lowered)
         .map_err(|u| unreadable(u.0))?;
+    summary.base_refused = Some(found.base_refused);
     let (decisions, radius) = derive(
         &root,
         index,

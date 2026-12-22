@@ -80,7 +80,7 @@ fn only_listed_files_are_read_and_phases_come_from_state_json() {
     assert_eq!(
         pair(&items(&d, "phases"), "name", "state"),
         [
-            ("story".into(), "validated".into()),
+            ("story".into(), "done".into()), // nobody named (ST-233)
             ("specs".into(), "to_validate".into())
         ]
     );
@@ -293,6 +293,93 @@ fn newest_copy_wins_and_disagreeing_copies_are_flagged_and_bound() {
         "gesture_changed"
     );
     give(&f, &main, &d, "specs", "approve", "").unwrap();
+}
+
+#[test]
+fn an_untouched_worktree_copy_loses_to_the_checkout_as_in_the_list_st233() {
+    let f = fx("pd-untouched");
+    let main = repo(&f, "main", WAITING);
+    let wt = format!("{main}/.claude/worktrees/st-88-w1");
+    repo(&f, "main/.claude/worktrees/st-88-w1", WAITING);
+    std::fs::write(Path::new(&wt).join(".git"), "gitdir: elsewhere").unwrap();
+    let state = Path::new(&wt).join(".ctdd/stories/ST-88/state.json");
+    let later = |secs| {
+        let at = std::time::SystemTime::now() + std::time::Duration::from_secs(secs);
+        let st = std::fs::File::options().write(true).open(&state).unwrap();
+        st.set_modified(at).unwrap();
+    };
+    later(60);
+    assert_eq!(txt(&docs(&f, &main), "source"), main);
+    later(900);
+    assert_eq!(txt(&docs(&f, &main), "source"), main); // only dated again
+    file(&wt, "02_specs.md", "revised");
+    assert_eq!(txt(&docs(&f, &main), "source"), wt);
+}
+
+/// A copy of `story` under `root`, dated `secs` from now; the worktree itself has no date.
+fn copy_at(root: &str, story: &str, doc: &str, secs: u64) {
+    let dir = Path::new(root).join(".ctdd/stories").join(story);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("state.json"), WAITING).unwrap();
+    std::fs::write(dir.join("02_specs.md"), doc).unwrap();
+    let at = std::time::SystemTime::now() + std::time::Duration::from_secs(secs);
+    let st = std::fs::File::options()
+        .write(true)
+        .open(dir.join("state.json"))
+        .unwrap();
+    st.set_modified(at).unwrap();
+}
+
+#[test]
+fn a_worktree_of_st_200_never_supplies_the_documents_of_st_20_st233() {
+    let f = fx("pd-prefix");
+    let main = f.dir.join("main").to_str().unwrap().to_string();
+    let wt = |n: &str| format!("{main}/.claude/worktrees/{n}");
+    copy_at(&main, "ST-20", "from main", 0);
+    copy_at(&wt("st-200"), "ST-20", "from st-200", 900);
+    let read = || {
+        let d = f
+            .run(DOCUMENTS, &[("story", "ST-20")], &[("repo", &[&*main])])
+            .unwrap();
+        (txt(&d, "source"), txt(&items(&d, "docs")[0], "text"))
+    };
+    assert_eq!(read(), (main.clone(), "from main".into()));
+    copy_at(&wt("st-20-w1"), "ST-20", "from st-20-w1", 600);
+    assert_eq!(read(), (wt("st-20-w1"), "from st-20-w1".into()));
+    copy_at(&wt("st-20"), "ST-20", "from st-20", 700);
+    assert_eq!(read(), (wt("st-20"), "from st-20".into()));
+}
+
+#[test]
+fn a_copy_only_dated_again_does_not_hide_the_one_that_was_edited_st233() {
+    let f = fx("pd-redated");
+    let main = f.dir.join("main").to_str().unwrap().to_string();
+    let wt = |n: &str| format!("{main}/.claude/worktrees/{n}");
+    copy_at(&main, "ST-197", "same", 0);
+    copy_at(&wt("st-197"), "ST-197", "same", 900); // a merge
+    copy_at(&wt("st-197-replan"), "ST-197", "edited", 600);
+    let d = f
+        .run(DOCUMENTS, &[("story", "ST-197")], &[("repo", &[&*main])])
+        .unwrap();
+    assert_eq!(txt(&d, "source"), wt("st-197-replan"));
+    // the three say the same progress: the list shows the checkout, not the copy dated last
+    assert_eq!(txt(&d, "progress_source"), main);
+}
+
+#[test]
+fn the_copy_that_supplied_the_progress_is_named_when_it_differs_st233() {
+    let f = fx("pd-progress");
+    let main = repo(&f, "main", WAITING);
+    file(&main, "02_specs.md", "same");
+    assert_eq!(txt(&docs(&f, &main), "progress_source"), "");
+    let other = format!("{main}/.claude/worktrees/a-lead");
+    copy_at(&other, "ST-88", "same", 900);
+    assert_eq!(txt(&docs(&f, &main), "progress_source"), ""); // the same words
+    let state = Path::new(&other).join(".ctdd/stories/ST-88/state.json");
+    std::fs::write(&state, r#"{"phases":{"1_story":{"status":"done"}}}"#).unwrap();
+    let d = docs(&f, &main);
+    assert_eq!(txt(&d, "source"), main);
+    assert_eq!(txt(&d, "progress_source"), other);
 }
 
 #[test]

@@ -8,7 +8,9 @@ use anvil_agents::key;
 use anvil_agents::session::valid_name;
 use sha2::{Digest, Sha256};
 
-use super::progress::{check, names, plain_dir, read_state, regular, roots_of, stories_of};
+use super::progress::{
+    check, edited, made, names, plain_dir, read_state, regular, roots_of, shown_root, stories_of,
+};
 use super::session::{hex, lock};
 use super::*;
 
@@ -48,12 +50,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("name", "Phase name.", true),
         word(
             "state",
-            "closed, in_progress, to_validate, validated or skipped.",
+            "closed, in_progress, to_validate, validated, done, skipped, admin_closed, deferred, abandoned or unknown.",
             true,
         ),
         prop(
             "moved_without_verdict",
-            "Validated with no approval recorded here, in a story that has verdicts.",
+            "Validated or done with no approval recorded here, in a story that has verdicts.",
             true,
             Schema::Boolean,
         ),
@@ -108,6 +110,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     true,
                     list(string(None)),
                 ),
+                word(
+                    "progress_source",
+                    "Root of the copy that supplied the progress listed, when its files differ from those read; else empty.",
+                    true,
+                ),
                 prop("docs", "Documents.", true, list(Schema::Object(doc))),
                 prop("phases", "Phases.", true, list(Schema::Object(phase))),
             ],
@@ -154,7 +161,8 @@ struct Copy {
     docs: Vec<(String, String)>,
     phases: Vec<(String, &'static str)>,
     digest: String,
-    at: SystemTime,
+    /// Changed since its worktree was made, then its date: the order of ST-233 R-3.
+    rank: (bool, SystemTime),
 }
 
 /// The copy of `story` (lowercase) under `root`; nothing when a symlink is on the way.
@@ -181,19 +189,21 @@ fn read_copy(root: &Path, story: &str) -> Option<Copy> {
         sha.update(text.as_bytes());
         docs.push((name.to_string(), text));
     }
+    let at = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
     let phases = read_state(&state)
-        .map(|p| p.steps.into_iter().map(|(n, s, _)| (n, s)).collect())
+        .map(|p| p.steps.into_iter().map(|s| (s.name, s.state)).collect())
         .unwrap_or_default();
     Some(Copy {
         source: root.to_string_lossy().into_owned(),
         docs,
         phases,
         digest: hex(&sha.finalize()),
-        at: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+        rank: (edited(made(root), at), at),
     })
 }
 
-/// A checkout, or a worktree named after the story (`st-52`); other agents' worktrees never count.
+/// A checkout, or a worktree named after the story (`st-52`, `st-52-w1`, never `st-520`); other
+/// agents' worktrees never count.
 fn own_root(root: &Path, story: &str) -> bool {
     let in_worktrees = root
         .parent()
@@ -201,20 +211,38 @@ fn own_root(root: &Path, story: &str) -> bool {
     !in_worktrees
         || root
             .file_name()
-            .is_some_and(|n| n.to_string_lossy().to_lowercase().starts_with(story))
+            .and_then(|n| {
+                n.to_string_lossy()
+                    .to_lowercase()
+                    .strip_prefix(story)
+                    .map(|r| r.is_empty() || r.starts_with('-'))
+            })
+            .unwrap_or(false)
 }
 
 /// The newest copy (checkout first on a tie) and the roots of the others that differ.
 fn newest(repos: &[String], story: &str) -> Option<(Copy, Vec<String>)> {
-    let mut all: Vec<Copy> = repos
-        .iter()
-        .flat_map(|r| roots_of(Path::new(r)))
-        .filter(|root| own_root(root, story))
-        .filter_map(|root| read_copy(&root, story))
-        .collect();
+    let mut all: Vec<Copy> = Vec::new();
+    for repo in repos {
+        let mut checkout = None;
+        for (i, root) in roots_of(Path::new(repo)).into_iter().enumerate() {
+            let Some(c) = own_root(&root, story)
+                .then(|| read_copy(&root, story))
+                .flatten()
+            else {
+                continue;
+            };
+            if i == 0 {
+                checkout = Some(c.digest.clone());
+            } else if checkout.as_ref() == Some(&c.digest) {
+                continue; // the checkout's very files, only dated again by a merge
+            }
+            all.push(c);
+        }
+    }
     let mut best = 0;
     for (i, c) in all.iter().enumerate() {
-        if c.at > all[best].at {
+        if c.rank > all[best].rank {
             best = i;
         }
     }
@@ -224,6 +252,16 @@ fn newest(repos: &[String], story: &str) -> Option<(Copy, Vec<String>)> {
         let other: Vec<String> = other.map(|o| o.source).collect();
         (c, other)
     })
+}
+
+/// Root of the copy that supplied the progress listed, when its files differ from those of `c`.
+fn progress_source(repos: &[String], story: &str, c: &Copy) -> String {
+    let home = repos.iter().find(|r| Path::new(&c.source).starts_with(r));
+    let shown = home.and_then(|r| shown_root(Path::new(r), story));
+    shown
+        .filter(|root| read_copy(root, story).is_none_or(|o| o.digest != c.digest))
+        .map(|root| root.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 fn story_key(input: &Value) -> Result<String, ActionError> {
@@ -311,6 +349,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 ("source", text("")),
                 ("digest", text("")),
                 ("disagree", Value::List(vec![])),
+                ("progress_source", text("")),
                 ("docs", Value::List(vec![])),
                 ("phases", Value::List(vec![])),
             ]));
@@ -326,7 +365,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             .position(|(n, _)| given.iter().any(|(p, _)| p == n));
         let phases = c.phases.iter().enumerate().map(|(i, (n, st))| {
             let approved = given.iter().any(|(p, v)| p == n && v == "approve");
-            let moved = *st == "validated" && first.is_some_and(|f| i >= f) && !approved;
+            let moved =
+                matches!(*st, "validated" | "done") && first.is_some_and(|f| i >= f) && !approved;
             object([
                 ("name", text(n)),
                 ("state", text(st)),
@@ -345,6 +385,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 "disagree",
                 Value::List(other.iter().map(|o| text(o)).collect()),
             ),
+            ("progress_source", text(&progress_source(repos, &story, &c))),
             ("docs", Value::List(docs.collect())),
             ("phases", Value::List(phases.collect())),
         ]))

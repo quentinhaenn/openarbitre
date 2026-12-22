@@ -394,7 +394,9 @@ fn st206_canon_env_exact() {
         "GIT_ATTR_NOSYSTEM=1",
         "GIT_CONFIG_GLOBAL=/dev/null",
         "GIT_CONFIG_NOSYSTEM=1",
+        "GIT_NO_LAZY_FETCH=1",
         "GIT_OPTIONAL_LOCKS=0",
+        "GIT_TERMINAL_PROMPT=0",
     ];
     let generic: Vec<_> = all.iter().filter(|c| c.0 == "generic").collect();
     let reads: Vec<_> = all.iter().filter(|c| c.0 == "reads").collect();
@@ -402,11 +404,8 @@ fn st206_canon_env_exact() {
     for (_, args, env) in &generic {
         assert_eq!(env, &base, "{args}");
     }
-    let mut with_reads: Vec<&str> = base.to_vec();
-    with_reads.extend(["GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0"]);
-    with_reads.sort_unstable();
     for (_, args, env) in &reads {
-        assert_eq!(env, &with_reads, "{args}");
+        assert_eq!(env, &base, "{args}");
         assert!(args.contains("--no-lazy-fetch"), "{args}");
     }
     let ls = reads
@@ -514,4 +513,37 @@ fn st206_a_git_that_outputs_over_the_cap_is_killed_not_waited_for() {
         .status
         .success();
     assert!(!alive, "git process {pid} survived the refusal");
+}
+
+// ---- ST-225: `diff check --base` reads the clone's state whatever the git version --------------------
+
+#[test]
+fn child_check_on_an_old_git() {
+    if !is_child("child_check_on_an_old_git") {
+        return;
+    }
+    let (root, sha) = child_root();
+    assert_eq!(git_binary().unwrap_err().id(), "git_unsupported");
+    let ran = anvil_diff::check_against(&root, Some(&sha));
+    match std::env::var("ST225_PARTIAL") {
+        Ok(_) => assert_eq!(ran.unwrap_err().id(), "partial_clone_unsupported"),
+        Err(_) => assert!(ran.is_ok(), "{ran:?}"),
+    }
+}
+
+#[test]
+fn an_old_git_checks_a_complete_clone_and_refuses_a_partial_one() {
+    let old = stub(
+        "old-check",
+        "git version 2.39.5 (Apple Git-154)",
+        Some(&real_git()),
+    );
+    let (whole, _) = fixture("old-whole");
+    run_child("child_check_on_an_old_git", &old, &whole, &[]);
+    let (partial, _) = fixture("old-partial");
+    let set = ["config", "remote.origin.promisor", "true"];
+    let o = Command::new("git").current_dir(&partial).args(set).status();
+    assert!(o.unwrap().success());
+    let flag = [("ST225_PARTIAL", "1".to_string())];
+    run_child("child_check_on_an_old_git", &old, &partial, &flag);
 }
