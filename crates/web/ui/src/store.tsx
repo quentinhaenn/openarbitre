@@ -134,6 +134,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const cat = useRef<Set<string> | null>(null)
   const busy = useRef(false)
 
+  // Read when an action starts: a chain of actions keeps the functions of the click that began it.
+  const windowOpen = useRef(false)
+  const openings = useRef(0)
+  /** The window's state; a read that an opening overtook says "closed" too late, so it is done again. */
+  const readWindow = useCallback(async (): Promise<Presence | null> => {
+    let n: number, p: Presence | null
+    do {
+      n = openings.current
+      p = await readPresence()
+    } while (n !== openings.current)
+    if (p) windowOpen.current = p.open
+    return p
+  }, [])
   const started = useRef(0)
   const shown = useRef(0)
   /** Reads everything, then shows it at once; a read that ends after a newer one is dropped, its failure too (ST-214 RG-24). */
@@ -144,7 +157,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       a = await read('actions')
       m = await read('anvil.module.list')
       all = await loadCards(a.ok ? catalogueOf(a.data) : (cat.current ?? new Set()))
-      p = await readPresence()
+      p = await readWindow()
     } catch (e) {
       if (mine < shown.current) return
       throw e
@@ -199,7 +212,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!presence?.open) return
     const t = setInterval(() => setPresence((p) => (p ? { ...p, remainingS: Math.max(0, p.remainingS - 1) } : p)), 1000)
-    const r = setInterval(() => void readPresence().then((p) => p && setPresence(p)), 5000)
+    const r = setInterval(() => void readWindow().then((p) => p && setPresence(p)), 5000)
     return () => {
       clearInterval(t)
       clearInterval(r)
@@ -230,16 +243,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // One click: Touch ID is asked inside the click; the modal stays as the retry when the browser refuses it.
   const opening = useRef(false)
-  // Read when an action starts: a chain of actions keeps the functions of the click that began it.
-  const windowOpen = useRef(false)
-  useEffect(() => { windowOpen.current = !!presence?.open }, [presence])
   const ensureWindow = useCallback(
     async (why: string) => {
       if (windowOpen.current && hasSecret()) return true // open without our secret (reload): reopen
       let failed = ''
       const run = beforeSend(async () => {
         const r = await openWindow(presence?.sandbox)
-        if (r.ok) windowOpen.current = true
+        if (r.ok) {
+          windowOpen.current = true
+          openings.current++
+        }
         return r.ok ? { ok: true } : { ok: false, text: reason(r) }
       }, (text) => (failed = text))
       if (opening.current) return (setSay({ ok: false, text: HELD }), false)

@@ -127,7 +127,7 @@ const serve = async () => {
     const body = JSON.parse(raw || url.searchParams.get('input') || '{}')
     S.sent.push({ action, body })
     const read = req.method === 'GET'
-    if (read && S.mute) return
+    if (read && S.mute) return void muted.add(res)
     // cut after the headers: with no byte at all, Chrome itself sends the request again (RG-21)
     const cut = () => { res.writeHead(200, { 'Content-Length': 100 }); res.write('{', () => res.destroy()) }
     if (read && S.dropReads) return cut()
@@ -237,9 +237,13 @@ const submit = async (selector) => {
   await until(async () => (await submitOf(selector))?.off === false, `the form of ${selector} was expected to be sendable`)
   await submitOf(selector, true)
 }
+/** Reads left without an answer by an earlier step: each holds one of Chrome's six connections to the stub. */
+const muted = new Set()
+const dropMuted = () => { muted.forEach((res) => res.destroy()); muted.clear() }
 /** A fresh page on `hash`, once presence is read: a click before that takes the real Touch ID path. */
 const goto = async (hash) => {
   await p.goto(hash)
+  dropMuted()
   await until(() => p.evaluate(() => !!document.body.innerText.includes('Local service: answering')), 'the first read was expected')
 }
 const move = (hash) => p.evaluate((h) => { location.hash = h }, hash)

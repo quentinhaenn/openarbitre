@@ -15,9 +15,12 @@ export function ComputeSummary({ pr, head, onDone }: { pr: string; head: string;
     setBusy(true)
     setRefusal('')
     const r = await sent(post('diff.summarize', summarizeInput(pr, head)))
-    if (r.ok) onDone()
-    else setRefusal(outcomeLine(r).text)
-    if (isUnknown(r)) st.reload()
+    if (!r.ok) setRefusal(outcomeLine(r).text)
+    if (isUnknown(r)) {
+      st.setSay(outcomeLine(r)) // the read below may replace this box
+      st.reload()
+    }
+    if (r.ok || isUnknown(r)) onDone()
     setBusy(false)
   }
   return (
