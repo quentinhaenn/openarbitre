@@ -155,24 +155,19 @@ fn reports_a_page_abandoned_before_they_started_are_never_computed() {
         rx
     };
     let mut all = vec![];
-    for n in 1..=12 {
+    for n in 1..=2 {
         all.push(ask(n));
-        std::thread::sleep(Duration::from_millis(60));
+        until("a report started", || h.calls() >= n);
     }
-    until("two reports started", || h.calls() >= 2);
-    let mut dropped = vec![false; 12];
-    let t = Instant::now();
-    while dropped.iter().filter(|d| **d).count() < 9 {
-        assert!(t.elapsed() < Duration::from_secs(8), "dropped {dropped:?}");
-        for (d, r) in dropped.iter_mut().zip(&all) {
-            if let Ok(r) = r.try_recv() {
-                assert_eq!(r.status, 503);
-                *d = true;
-            }
-        }
-        std::thread::sleep(Duration::from_millis(20));
+    all.push(ask(3));
+    std::thread::sleep(Duration::from_millis(400));
+    for n in 4..=12 {
+        all.push(ask(n));
+        let r = all[n - 2].recv_timeout(Duration::from_secs(8));
+        let r = r.expect("the one before is dropped");
+        assert_eq!(r.status, 503);
+        assert_eq!(r.json()["error"]["id"], "superseded", "{}", r.body);
     }
-    assert!(!dropped[11], "the last one is still wanted");
     assert_eq!(h.calls(), 2, "none of the dropped ones started");
     h.release();
     let r = all[11]
@@ -181,19 +176,67 @@ fn reports_a_page_abandoned_before_they_started_are_never_computed() {
     assert_eq!(r.json()["data"]["report"]["pr"], 12);
 }
 
+/// What must never run is answered without waiting for a computation, and takes nobody's place.
 #[test]
-fn a_foreign_origin_is_refused_for_a_report_too() {
+fn a_refused_request_never_enters_the_queue() {
     let h = Held::new("serve-compute-origin");
-    h.release();
     let s = Server::start(&h.env, &[]);
+    let two: Vec<_> = (1..=2).map(|n| h.report(s.port, n)).collect();
+    until("two reports started", || h.calls() >= 2);
+    let waiting = h.report(s.port, 3);
+    std::thread::sleep(Duration::from_millis(400));
+
     let host = format!("localhost:{}", s.port);
-    let r = send(
-        s.port,
-        "POST",
-        "/api/diff.report",
-        &[("Host", &host), ("Origin", "https://evil.example")],
-        "{}",
+    let origin = format!("http://{host}");
+    let (own, foreign) = (("Origin", origin.as_str()), "https://evil.example");
+    let at_once = |method: &str, path: &str, headers: &[(&str, &str)], want: u16| {
+        let t = Instant::now();
+        let r = send(s.port, method, path, headers, "");
+        assert_eq!(r.status, want, "{method} {path} {headers:?}");
+        assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+    };
+    let host = ("Host", host.as_str());
+    for n in 1..=9 {
+        let path = format!("/api/diff.report?n={n}");
+        at_once("POST", &path, &[host, ("Origin", foreign)], 403);
+    }
+    let cross = ("Sec-Fetch-Site", "cross-site");
+    at_once("GET", "/api/diff.summary", &[host, cross], 403);
+    let evil = ("Host", "evil.example");
+    at_once("POST", "/api/diff.report", &[evil, own], 421);
+    at_once("DELETE", "/api/diff.report", &[host, own], 405);
+    // declared, never sent
+    let huge = ("Content-Length", "1048577");
+    at_once("POST", "/api/diff.report", &[host, own, huge], 413);
+
+    assert!(waiting.try_recv().is_err(), "still waiting");
+    h.release();
+    for r in two.iter().chain([&waiting]) {
+        let r = r.recv_timeout(Duration::from_secs(9)).expect("an answer");
+        assert_eq!(r.status, 200);
+    }
+}
+
+#[test]
+fn a_stored_summary_is_read_while_two_reports_compute() {
+    let h = Held::new("serve-compute-summary");
+    let s = Server::start(&h.env, &[]);
+    let _two: Vec<_> = (1..=2).map(|n| h.report(s.port, n)).collect();
+    until("two reports started", || h.calls() >= 2);
+    let _third = h.report(s.port, 3);
+    std::thread::sleep(Duration::from_millis(400));
+    let input = format!(
+        "%7B%22pr%22%3A%22o%2Fr%231%22%2C%22head%22%3A%22{}%22%7D",
+        h.head
     );
-    assert_eq!(r.status, 403);
-    assert_eq!(h.calls(), 0, "nothing ran");
+    let t = Instant::now();
+    let r = page(
+        s.port,
+        "GET",
+        &format!("/api/diff.summary?input={input}"),
+        "",
+    );
+    assert_eq!(r.json()["ok"], true, "{}", r.body);
+    assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+    h.release();
 }

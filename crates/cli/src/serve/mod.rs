@@ -322,22 +322,7 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
         content_length: rq.body_length().map(|n| n as u64),
     };
     if compute::computes(&req.url) {
-        let page = header("X-Anvil-Page")
-            .into_iter()
-            .next()
-            .filter(|_| req.url.split('?').next() == Some("/api/diff.report"));
-        let mut body = Vec::new();
-        // A read error keeps what was read: `routes::handle` judges it.
-        let _ = rq
-            .as_reader()
-            .take(expose::MAX_BODY + 1)
-            .read_to_end(&mut body);
-        let pushed_out = lock(&shared.queue).push(compute::Key { req, body }, page, rq);
-        shared.ready.notify_one();
-        for old in pushed_out {
-            send(old, routes::text(503, "superseded"));
-        }
-        return;
+        return enqueue(shared, req, header("X-Anvil-Page").into_iter().next(), rq);
     }
     let handled = routes::handle(&shared.ctx, &req, rq.as_reader(), modules, call::call_as);
     match handled {
@@ -368,7 +353,42 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
     }
 }
 
-/// Runs the waiting analyses, one at a time (ST-225).
+/// Hands a request over to the compute threads; one the HTTP rules refuse is answered here and never waits.
+fn enqueue(shared: &Shared, req: routes::Req, page: Option<String>, mut rq: Request) {
+    let mut body = Vec::new();
+    let refused = routes::refusal(shared.ctx.port, &req).or_else(|| {
+        if !expose::body_ok(req.content_length) {
+            return Some(routes::too_large(&format!("{:?}", req.content_length)));
+        }
+        let read = rq
+            .as_reader()
+            .take(expose::MAX_BODY + 1)
+            .read_to_end(&mut body);
+        (read.is_err() || body.len() as u64 > expose::MAX_BODY)
+            .then(|| routes::too_large("unbounded"))
+    });
+    if let Some(r) = refused {
+        log_refusal(shared, &req, &r);
+        return send(rq, r);
+    }
+    let pushed_out = lock(&shared.queue).push(compute::Key { req, body }, page, rq);
+    shared.ready.notify_all();
+    for old in pushed_out {
+        let e = ActionError::tool_error(
+            "superseded",
+            "not started: newer requests took its place; ask again",
+        );
+        send(
+            old,
+            routes::document_reply(expose::Kind::Write, 503, &Err(e)),
+        );
+    }
+}
+
+/// Runs the waiting requests, one at a time (ST-225).
+///
+/// ponytail: a client that pipelines on one connection, or never reads its answer, can hold a thread in `send`;
+/// answer from a short-lived thread if one ever does.
 fn compute_thread(shared: &Shared) {
     let modules = modules::all();
     let mut queue = lock(&shared.queue);

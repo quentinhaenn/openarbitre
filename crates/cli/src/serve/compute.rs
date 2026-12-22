@@ -4,8 +4,10 @@ use std::collections::VecDeque;
 
 use super::routes::Req;
 
-/// Threads that run them.
-pub const THREADS: usize = 2;
+/// Threads that run them: one more than the analyses, for the summary reads.
+pub const THREADS: usize = MAX_ANALYSES + 1;
+/// Most requests other than `diff.summary` running.
+const MAX_ANALYSES: usize = 2;
 /// Most distinct requests waiting; one more pushes out the oldest.
 pub const MAX_WAITING: usize = 8;
 
@@ -22,6 +24,11 @@ pub fn computes(url: &str) -> bool {
         url.split('?').next(),
         Some("/api/diff.report" | "/api/diff.summary" | "/api/diff.summarize")
     )
+}
+
+/// `diff.summary` reads what is stored in most cases, so it never waits for the analyses.
+fn reads(key: &Key) -> bool {
+    key.req.url.split('?').next() == Some("/api/diff.summary")
 }
 
 /// Who gets the answer, and the page that asked when it says so.
@@ -69,13 +76,14 @@ impl<W> Queue<W> {
         out
     }
 
-    /// Starts the newest waiting request whose key is not running.
+    /// Starts the newest waiting request whose key is not running, within `MAX_ANALYSES`.
     pub fn take(&mut self) -> Option<Key> {
         let running = &self.running;
+        let full = running.iter().filter(|(r, _)| !reads(r)).count() >= MAX_ANALYSES;
         let i = self
             .waiting
             .iter()
-            .rposition(|(k, _)| running.iter().all(|(r, _)| r != k))?;
+            .rposition(|(k, _)| (reads(k) || !full) && running.iter().all(|(r, _)| r != k))?;
         let job = self.waiting.remove(i)?;
         let key = job.0.clone();
         self.running.push(job);
@@ -147,6 +155,24 @@ mod tests {
         assert_eq!(q.finish(&pr(3)), vec![3]);
         assert_eq!(q.take(), Some(pr(1)));
         assert_eq!(q.take(), None);
+    }
+
+    #[test]
+    fn reports_leave_a_thread_to_a_summary_read() {
+        let mut q: Queue<usize> = Queue::default();
+        let read = key("/api/diff.summary?input=%7B%7D", "");
+        q.push(read.clone(), None, 9);
+        q.push(pr(1), None, 1);
+        q.push(key("/api/diff.summarize", "{}"), None, 2);
+        q.push(pr(3), None, 3);
+        assert_eq!(q.take(), Some(pr(3)));
+        assert_eq!(q.take(), Some(key("/api/diff.summarize", "{}")));
+        assert_eq!(q.take(), Some(read.clone()), "older than the third report");
+        assert_eq!(q.take(), None);
+        q.finish(&read);
+        assert_eq!(q.take(), None, "two analyses run");
+        q.finish(&pr(3));
+        assert_eq!(q.take(), Some(pr(1)));
     }
 
     #[test]
@@ -247,6 +273,7 @@ mod tests {
         assert_eq!(q.push(pr(3), page("a"), 4), vec![1]);
         assert_eq!(q.take(), Some(pr(3)));
         assert_eq!(q.take(), Some(pr(2)));
+        assert_eq!(q.finish(&pr(3)), vec![4]);
         assert_eq!(q.take(), Some(pr(1)));
         assert_eq!(q.finish(&pr(1)), vec![2]);
     }

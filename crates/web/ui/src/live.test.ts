@@ -89,9 +89,9 @@ test('a renamed and modified file: old side reads old_path at the base, new side
 /** A `fetch` that answers only when told to, and rejects when its request is aborted, as a browser does. */
 function heldFetch() {
   const real = globalThis.fetch
-  const open: { pr: string; page: string | null; answer: (report: object) => void; aborted: boolean }[] = []
+  const open: { pr: string; page: string | null; answer: (report: object) => void; aborted: boolean; superseded: () => void }[] = []
   globalThis.fetch = ((_url: string, init: RequestInit) => new Promise((resolve, reject) => {
-    const call = { pr: JSON.parse(String(init.body)).pr as string, page: new Headers(init.headers).get('X-Anvil-Page'), aborted: false, answer: (report: object) => resolve(new Response(JSON.stringify({ ok: true, data: { report } }))) }
+    const call = { pr: JSON.parse(String(init.body)).pr as string, page: new Headers(init.headers).get('X-Anvil-Page'), aborted: false, superseded: () => resolve(new Response(JSON.stringify({ ok: false, error: { id: 'superseded', message: 'not started' } }), { status: 503 })), answer: (report: object) => resolve(new Response(JSON.stringify({ ok: true, data: { report } }))) }
     init.signal?.addEventListener('abort', () => { call.aborted = true; reject(new DOMException('aborted', 'AbortError')) })
     open.push(call)
   })) as typeof fetch
@@ -142,6 +142,30 @@ test('the same selection twice sends one request, and loading says since when', 
     assert.ok(s?.kind === 'loading' && s.since >= before && s.since <= Date.now())
     f.open[0].answer({ status: 'complete' })
     await a
+  } finally {
+    f.restore()
+  }
+})
+
+test('a report the server dropped before starting it is asked once more, then shown as refused', { timeout: 2000 }, async () => {
+  const f = heldFetch()
+  const tick = () => new Promise((r) => setTimeout(r, 5))
+  try {
+    const a = loadReport('acme/late#1', H)
+    f.open[0].superseded()
+    await tick()
+    assert.equal(f.open.length, 2)
+    assert.equal(live.get('acme/late#1')?.kind, 'loading')
+    f.open[1].answer({ status: 'complete' })
+    await a
+    assert.equal(live.get('acme/late#1')?.kind, 'ok')
+    const b = loadReport('acme/late#2', H)
+    f.open[2].superseded()
+    await tick()
+    f.open[3].superseded()
+    await b
+    assert.equal(f.open.length, 4)
+    assert.deepEqual([live.get('acme/late#2')].map((s) => s?.kind === 'refused' && s.id), ['superseded'])
   } finally {
     f.restore()
   }

@@ -24,7 +24,7 @@
 
 ## Long analyses (2026-12-22, ST-225)
 
-`diff.report`, `diff.summary` and `diff.summarize` can take minutes on a cold pull request, so the workers only queue them and two `compute` threads run them: newest first (the pull request being looked at), identical waiting requests joined into one run, at most 8 waiting. More workers would not do: four cold reports already held all four, any higher count is filled the same way, and it would not bound how many run at once, drop abandoned ones or choose what runs next.
+`diff.report`, `diff.summary` and `diff.summarize` can take minutes on a cold pull request, so the workers only check the HTTP rules and queue them, and three `compute` threads run them, two at most on reports and `diff.summarize`, the third for `diff.summary` reads: newest first (the pull request being looked at), identical waiting requests joined into one run, at most 8 waiting. More workers would not do: four cold reports already held all four, any higher count is filled the same way, and it would not bound how many run at once, drop abandoned ones or choose what runs next.
 
 ## Thresholds
 

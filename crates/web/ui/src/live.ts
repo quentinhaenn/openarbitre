@@ -88,9 +88,12 @@ export async function loadReport(locator: string, head: string, title?: string):
   const ctl = new AbortController()
   flight = { loc: locator, ctl }
   set(locator, { kind: 'loading', since: Date.now() })
+  const ask = () => post('diff.report', reportInput(locator, head), false, { signal: ctl.signal, headers: { 'X-Anvil-Page': PAGE } })
   let r: Result | null = null
   try {
-    r = await post('diff.report', reportInput(locator, head), false, { signal: ctl.signal, headers: { 'X-Anvil-Page': PAGE } })
+    r = await ask()
+    // an abandoned request that reached the server late can take this one's place, once
+    if (!r.ok && r.id === 'superseded') r = await ask()
   } catch {
     // no answer: 'down' below, unless this call was aborted
   }
