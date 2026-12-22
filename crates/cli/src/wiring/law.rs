@@ -367,18 +367,23 @@ fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Repo
     (index, reports)
 }
 
-/// Compiles the laws of the repository `cwd`; with `check`, writes nothing and refuses on any error or drift.
-fn compile(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
-    let check =
-        matches!(input, Value::Object(o) if matches!(o.get("check"), Some(Value::Bool(true))));
-    let root = repo::root(cwd)?;
-    repo::refuse_left_out(&root, |p| {
+/// The files of `root`; refused when a sparse checkout hides one that the law compiler reads.
+fn listed(root: &Path) -> Result<Vec<String>, ActionError> {
+    repo::refuse_left_out(root, |p| {
         is_law_path(p)
             || (p.starts_with("laws/") && p.ends_with(".spec"))
             || lang_of(p).is_some()
             || anvil_diff::extract::paths::is_manifest(p)
     })?;
-    let names = repo::list(&root)?;
+    repo::list(root)
+}
+
+/// Compiles the laws of the repository `cwd`; with `check`, writes nothing and refuses on any error or drift.
+fn compile(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
+    let check =
+        matches!(input, Value::Object(o) if matches!(o.get("check"), Some(Value::Bool(true))));
+    let root = repo::root(cwd)?;
+    let names = listed(&root)?;
     let f = front(&root, &names)?;
     let mut lines: Vec<String> = f.typed.iter().map(|(p, _, d)| line_of(p, d)).collect();
     if f.blocked {
@@ -1263,7 +1268,7 @@ async fn verify<S: Store>(
     let root = repo::root(cwd)?;
     // A target dir outside the repository may hold a same-named crate of another one, seen as fresh: clean the crate, one run at a time.
     let one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let names = repo::list(&root)?;
+    let names = listed(&root)?;
     // The revision is read before what it dates: specs here, laws and code in `precheck` (RG-209-9).
     let texts = spec_texts(&root);
     let parsed: Vec<_> = texts
@@ -1559,7 +1564,7 @@ fn worktree(root: &Path, asked: Option<&str>) -> Result<std::path::PathBuf, Acti
 fn check(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
     let asked = text(input, "worktree");
     let root = worktree(&repo::root(cwd)?, asked)?;
-    let names = repo::list(&root)?;
+    let names = listed(&root)?;
     let domain = text(input, "domain").unwrap_or_default();
     let file = format!("laws/{domain}.law");
     if !is_law_path(&file) || !names.contains(&file) {

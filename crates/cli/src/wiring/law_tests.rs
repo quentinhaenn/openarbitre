@@ -310,7 +310,13 @@ fn a_sparse_checkout_that_hides_a_law_or_code_is_refused() {
         if refused {
             assert_eq!(verify(&d).unwrap_err().id(), "repository_unreadable");
         }
-        for r in [compile(&d, true), compile(&d, false)] {
+        let draft = run(
+            "law.check",
+            &check_input("pricing", LAW, None),
+            &d,
+            Path::new(""),
+        );
+        for r in [draft, compile(&d, true), compile(&d, false)] {
             if refused {
                 let e = r.unwrap_err();
                 assert_eq!(e.id(), "repository_unreadable", "{e:?}");
@@ -573,6 +579,8 @@ fn fx(tag: &str) -> Fx {
     let dir = std::env::temp_dir().join(format!("anvil-lawfx-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
+    // nextest: one process per test; the ambient store is never read
+    unsafe { std::env::set_var("ANVIL_STORE", dir.join("no-store.db")) };
     Fx {
         store: crate::store::open(&dir.join("s.db")).expect("store"),
         clock: SimClock::new(1_700_000_000),

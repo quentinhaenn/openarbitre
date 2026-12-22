@@ -4,82 +4,83 @@ Decision and conditions: `ST-197-work-state-in-store.md`. The window is not an a
 
 **No data is rewritten.** The new binary reads the same store and starts writing new kinds of records. "Migration" here is the first start of the new binary on the real store (step 10).
 
-**Any stop condition before step 8 costs nothing**: start the old server again (rollback R4) and choose another window.
+**A stop before step 9 costs nothing**: run `r4` (the old server starts again) and choose another window.
 
-## Values
+## How to run it
 
-Keep one terminal open for the whole window. `ANVIL_STORE` must not be set: `serve install` would record it in the launch file.
+Every step is one call of `.ctdd/stories/ST-197/cutover.sh`, the script that was rehearsed. It checks its own proofs. A step is done only when its last line is `STEP <n> OK`. On `STOP: <reason>`, do nothing else and read the "If it stops" column.
+
+The values are in one file, given with "stack ready". Use the copies of the script and of the drill that are beside it, not those of a checkout: step 8 changes the checkout.
 
 ```sh
-unset ANVIL_STORE ANVIL_SESSION
-R=$HOME/Perso/openarbitre                               # main checkout
-S="$HOME/Library/Application Support/anvil/anvil.db"    # the real store
-K=$HOME/anvil-cutover-2026-12-22                        # kept folder, private
-OLD=$HOME/Perso/anvil-rollback-2026-12-22-f09ef2de      # deployed signed binary and its interface (anvil, dist/)
-NEW=<signed binary given with "stack ready">
-NEWSHA=<its sha256, same message>
-HEAD510=<head of #510, same message>
-DRILL=<restore_drill.py given with "stack ready">
-D=gui/$(id -u); L=dev.anvil.serve
-stamp() { stat -f '%N %m %z' "$S" "$S-wal" 2>/dev/null | shasum; }
+G=$HOME/anvil-handoff-2026-12-22/go
+bash $G/cutover.sh $G/values 1
 ```
+
+| Value | What it is |
+|---|---|
+| `R` | the main checkout |
+| `S` | the real store |
+| `K` | the kept folder, private, made by step 1 (must not exist before) |
+| `OLD` | the deployed signed binary and its interface (`anvil`, `dist/`) |
+| `NEW` | the final signed binary and its interface, built from the same tree (`anvil`, `dist/`) |
+| `NEWSHA` | the sha256 of `NEW/anvil` |
+| `TREE` | the tree of the head of #510, which `main` must have after the merge |
+| `DRILL` | the restore drill |
+
+From step 1 on, nobody runs `cargo build --release` in the main checkout: it would replace the served binary.
 
 ## Before the window
 
-| # | Command | Binary | Proof | Stop if |
-|---|---|---|---|---|
-| 1 | `mkdir -m 700 "$K" && cp -p ~/Library/LaunchAgents/$L.plist "$K/" && codesign -v "$OLD/anvil" && shasum -a 256 "$OLD/anvil" $R/target/release/anvil && diff -rq "$OLD/dist" "$(dirname "$S")/web" && echo SAME INTERFACE` | none | `codesign` silent, the two sums are equal, `SAME INTERFACE` | anything else: the rollback copy is not what is deployed |
-| 2 | `shasum -a 256 "$NEW"; codesign -v "$NEW" && codesign -dv "$NEW" 2>&1 \| grep Identifier; df -h /System/Volumes/Data` | none | the sum is `$NEWSHA`, `Identifier=dev.anvil.anvil`, 10 GB free or more | anything else |
-
-From here on nobody runs `cargo build --release` in the main checkout: it would replace the served binary.
+| Step | What it does | If it stops |
+|---|---|---|
+| `1` | Keeps the launch file. Checks that `OLD` is exactly what is deployed (binary, signing requirement, interface) and that the main checkout is clean and on `main` | No window: the rollback copy, or the checkout, is not what we think |
+| `2` | Checks the new binary: tested sha256, same signing requirement as the old one (Touch ID and the keychain depend on it), 10 GB free | No window |
 
 ## Window, up to the go
 
-| # | Command | Binary | Proof | Stop if |
-|---|---|---|---|---|
-| 3 | `"$OLD/anvil" agents story verdicts --store "$S" --json` | **old** | `"ok":true` and `"verdicts":[]` | a verdict is `pending`: the pilot applies it, or the window moves |
-| 4 | `launchctl bootout $D/$L; sleep 2; pgrep -fl 'anvil (serve\|mcp)'; lsof "$S" "$S-wal" "$S-shm"` | none | no line from `pgrep`, no line from `lsof` | a process is left. An `anvil mcp` belongs to a Claude session and can open the store at any call, even when `lsof` shows nothing: close that session, or have the pilot confirm it uses another store. Never kill it blindly |
-| 5 | `stamp \| tee "$K/stamp"; /usr/bin/sqlite3 "file:$S?mode=ro" "PRAGMA integrity_check; VACUUM INTO '$K/anvil.db.2026-12-22.bak'"; chmod 400 "$K/anvil.db.2026-12-22.bak"` | none (`sqlite3`) | `ok`, and the file exists | any other output |
-| 6 | `python3 -I "$DRILL" "$K/anvil.db.2026-12-22.bak" "$NEW" "$HOME/anvil-drill-2026-12-22" \| tee "$K/drill.txt"; stamp \| diff - "$K/stamp" && echo STORE UNCHANGED` | **new**, on copies only | `not ended: 0 []`, `0 unreadable` three times, `DRILL PASSED, no work item in flight`, `STORE UNCHANGED` | a work item is not ended (never close it for the window), any `DRILL FAILED`, or the store changed |
+| Step | What it does | If it stops |
+|---|---|---|
+| `3` | Reads the verdicts with the **old** binary: none may wait | The pilot applies the verdict, or the window moves |
+| `4` | Stops the server. Checks that no Anvil process is left and that nobody holds the store open | An `anvil mcp` belongs to a Claude session, which can open the store at any call: close that session. Never kill it blindly |
+| `5` | Copies the store files into `K/try-<n>`, then checks and backs up **that copy**. The store is only read | Read the message. Running 4 and 5 again is safe: each try has its own folder |
+| `6` | Runs the restore drill with the **new** binary, on copies: every record is kept, every work item is readable, none is in flight, and the store did not change | A work item in flight is never closed for the window: the window moves |
 
-Step 5 uses `sqlite3` because Anvil's own backup is one per day and today's name is taken (`backup_exists`).
-
-**Step 7. Go or no-go, by the pilot**, on the outputs of steps 3 to 6. No go: rollback R4.
+**Step 7. Go or no-go, by the pilot**, on the output of steps 3 to 6. No go: run `r4`.
 
 ## Window, after the go
 
-| # | Command | Binary | Proof | Stop if |
-|---|---|---|---|---|
-| 8 | Merge #583, then #589, then #510 (merge commits, branches kept: deleting a base branch closes the PR above it). Before each of the last two: `gh pr edit <n> --base main`. Then `git -C $R pull --ff-only && git -C $R diff --stat $HEAD510 HEAD -- '*.rs' '*.toml' Cargo.lock laws` | none | the three are merged, and the last command prints nothing. If `crates/web/ui` changed on `main` since the final run, `npm test` in that folder passes | a conflict, or a Rust, manifest or law file differs from what was tested: no deployment, R4 |
-| 9 | `stamp \| diff - "$K/stamp" && rm -f $R/target/release/anvil && cp -p "$NEW" $R/target/release/anvil && shasum -a 256 $R/target/release/anvil && codesign -v $R/target/release/anvil` | none | the sum is `$NEWSHA` | the store changed since step 5: back to step 4. Do not rebuild: this exact binary passed the drill |
-| 10 | `cd $R && bash scripts/build-ui.sh` (builds the interface, then `serve install` starts the server) | **new, first opening of the real store** | the JSON of `serve install`, with `"ok":true` | an error: rollback |
-| 11 | the four checks below | new | as said below | any of them fails: rollback |
-| 12 | **The pilot** opens `http://localhost:8406`, opens the Touch ID window, looks at Work and Needs you, then accepts the cards (Settings > Agents) | new | the known work items are there, every card reads accepted | something is missing or unreadable: rollback |
-
-Checks of step 11:
-
-```sh
-launchctl print $D/$L | grep -E 'state|pid|program ='      # running, target/release/anvil
-A=http://localhost:8406/api
-curl -s "$A/agents.progress.list" | python3 -c 'import json,sys; r=[s for s in json.load(sys.stdin)["data"]["stories"] if s["source"]=="store"]; print(len(r), "work items,", sum(s["unreadable"] for s in r), "unreadable")'   # the numbers of the drill
-curl -s "$A/agents.story.verdicts"; echo                   # refused: the new binary has no such action
-/usr/bin/sqlite3 "file:$S?mode=ro" "PRAGMA quick_check"     # ok
-```
+| Step | What it does | If it stops |
+|---|---|---|
+| merge | Merge **#510 only**, with a merge commit. Its base is `main` and it contains #583 and #589, which GitHub then marks as merged | A conflict means that `main` moved: no deployment, `r4` |
+| `8` | Updates the main checkout and checks that its tree is exactly `TREE` | No deployment, `r4` |
+| `9` | Checks that the store has not changed since step 5, then replaces the served binary | Store changed: steps 4 to 6 again. Do not rebuild |
+| `10` | **First opening of the real store by the new binary**: installs the interface and starts the server, with the same recorded PATH as today | Rollback |
+| `11` | Checks the server, the number of work items against the drill, that none is unreadable, that the old verdict action is gone, and the store itself. Prints the time of the progress list and the repositories it could not read | Rollback |
+| 12 | **The pilot** opens `http://localhost:8406`, opens the Touch ID window, looks at Work and Needs you, then accepts the cards (Settings > Agents) | Something is missing or unreadable: rollback |
 
 No agent is launched before step 12 is done. Then tell the sessions that the window is over.
 
+On the first session launched after step 12, check what no test on a throwaway store could show: a real agent session with its token submits its document, moves its tasks, and runs `law.verify` on its own copy only.
+
 ## Rollback
 
-Allowed from step 8 on, for any stop condition, or on the pilot's word. **Everything written since step 10 is lost from the store** (it stays in the files set aside). In this order:
+Allowed from step 8 on, for any stop, or on the pilot's word. **Everything written since step 10 leaves the store**; it stays in `K/aside-<n>`.
 
-| # | Command | Binary | Proof |
-|---|---|---|---|
-| R1 | `launchctl bootout $D/$L; sleep 2; pgrep -fl 'anvil (serve\|mcp)'; lsof "$S" "$S-wal" "$S-shm"` | none | no process, no open file |
-| R2 | Only if step 10 ran: `mkdir "$K/aside" && for f in "$S" "$S-wal" "$S-shm"; do [ -e "$f" ] && mv "$f" "$K/aside/"; done; cp "$K/anvil.db.2026-12-22.bak" "$S" && chmod 600 "$S" && /usr/bin/sqlite3 "file:$S?mode=ro" "PRAGMA integrity_check"` | none | `ok`. The three files move together: an old `-wal` beside a replaced file corrupts it |
-| R3 | `rm -f $R/target/release/anvil && cp -p "$OLD/anvil" $R/target/release/anvil && codesign -v $R/target/release/anvil && shasum -a 256 $R/target/release/anvil "$OLD/anvil"` | none | two equal sums |
-| R4 | `$R/target/release/anvil serve install --web "$OLD/dist"` | **old** | `"ok":true` with `--json`, or the address line |
-| R5 | `launchctl print $D/$L \| grep state; "$OLD/anvil" agents story verdicts --store "$S" --json; curl -s "http://localhost:8406/api/agents.progress.list" \| head -c 300` | old | running, `"ok":true` twice |
+| Step | What it does |
+|---|---|
+| `r1` | Stops the server; no process, no open file |
+| `r2` | Only if step 10 started (it refuses otherwise): sets the three store files aside together, then puts back the backup of step 5 |
+| `r3` | Puts the old binary back |
+| `r4` | Starts the old server with the old interface. It refuses if the served binary is not the old one |
+| `r5` | Checks that the old binary reads the store and answers |
 
-If #583, #589 and #510 were already merged, `main` is then ahead of what is deployed: nobody deploys `main` until the pilot decides between a fix and a revert.
+If #510 was already merged, `main` is ahead of what is deployed: nobody deploys `main` until the pilot decides between a fix and a revert.
 
-Keep `$K` until the pilot has worked a day on the new version. It holds full copies of the store, and so does `~/anvil-drill-2026-12-22`: the orchestrator deletes both on the pilot's word.
+To try again after a rollback: steps 4 to 6, a new go, then 9 to 12.
+
+Keep `K` until the pilot has worked a day on the new version. It holds full copies of the store: the orchestrator deletes it on the pilot's word.
+
+## What was rehearsed
+
+On 2026-12-22, with the two real signed binaries, on a throwaway home and store with stand-ins for `launchctl` and `pgrep`: every step forward, every step back, then forward again. Tried on purpose, and stopped as expected: a write after the backup, a wrong tree, `r2` before step 10, `r4` before `r3`, step 9 with the server running, step 10 without step 9. That store had no work item. Stopping and starting the real service with the old binary was rehearsed separately the same day.
