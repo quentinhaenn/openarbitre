@@ -141,7 +141,10 @@ export function Cockpit() {
   // Its own read, started once the repositories are known: an answer for none is not the stories.
   const progress = useRead(PROGRESS, { repo: absolute(rows.flatMap((p) => p.repos)) }, s.can([PROGRESS]).real && projects !== 'reading')
   const gesturesReal = s.can([GLIST]).real
-  const gestures = stateFrom(gesturesReal, useRead(GLIST, {}, gesturesReal))
+  const requestList = useRead(GLIST, {}, gesturesReal)
+  const gestures = stateFrom(gesturesReal, requestList)
+  // The store drops an active request it cannot show: counted here, so it is never silently absent.
+  const hidden = s.loaded && requestList?.ok ? list(requestList.data, 'gestures').filter((g) => g.status === 'active' && !s.cards.some((x) => x.id === g.id)).length : 0
   const sources = work.fixture ? [] : [
     ["the agents' sessions", !s.loaded || work.reading ? 'reading' : work.rows ? 'read' : 'failed'],
     ['what the agents wait for', work.rows && !work.settled ? 'reading' : 'read'],
@@ -150,10 +153,11 @@ export function Cockpit() {
     ['the knowledge questions', stateFrom(qNeed.real, qr)],
     ['the projects', projects],
   ]
+  if (hidden > 0) sources.push([`${hidden} request${hidden === 1 ? '' : 's'}`, 'failed'])
   const named = (state: string) => sources.filter((x) => x[1] === state).map((x) => x[0]).join(', ')
   const [reading, failed] = [named('reading'), named('failed')]
   const complete = !reading && !failed
-  const scroller = useKeptScroll('needs', complete)
+  const scroller = useKeptScroll('needs', !reading)
   const partial = !complete || (!!work.rows && !work.viewRead) // some work may be missing from the counts
   const kpi = useReviewCounts()
   const agentsReal = s.can(['agents.session.list']).real

@@ -89,3 +89,66 @@ cargo, any `anvil` command, a real asking session or a real dated epic (none liv
 | F-8 | `deadlines(left, repo)` leaves out the blocks of another repository when both are known. |
 | F-9 | A test per survivor; `render/needs.mjs` moves an entry between groups while a note is typed. |
 | F-10 | A line while deadlines are read, the existing one when the action is not offered; `plain` exported. |
+
+## Second pass
+
+Reviewed at `b951d77f`: fixes of `89c30ceb`, rule R-7b, the answers above, and the fit with ST-233 (`14260370`).
+
+### Verdict: CHANGES REQUESTED, for S-1 only
+F-1 to F-10 and R-7b are really fixed, F-8 and F-9 with small remainders (S-2, S-6). S-1 is one false "Nothing waits for you", and the fix is small. S-2 to S-6 can follow.
+
+### First-pass findings, checked by running
+- F-1: the three cases now stay out of tidy; the story with a waiter is in "Blocks work now". F-2, F-5, F-6, F-7: fixed.
+- F-3: each source held or refused is named, with "at least" and no empty state (browser). Exception: S-1.
+- F-4: "Its session is idle". Exception: S-3.
+- R-7b: one intervention per story, each blocked task on its line, never tidied.
+- R-8: the browser check now moves an entry between groups; note and focus are kept.
+
+### New findings
+- **S-1 (major) A request that fails to load is hidden, and the page says "Nothing waits for you".** `store.tsx:103-107` drops a refused `agents.gesture.show`, and also an answer `toCard` cannot read. Tried in the browser with one active request whose show is refused: "Waiting for you · 0", "Nothing waits for you", no status line. The dropping is older than this story, but `complete` (`Cockpit.tsx:148`, `:155`) now vouches for it. Fix: the page already reads the list; compare its active ids with `s.cards`, say "Not read: 1 request" and count it as not complete.
+- **S-2 (medium, older than this story) Two stories of the same id in two projects make one row; the other vanishes.** `work.ts:160-165`: without a served view `keyOf` ignores the project, and `byStory` keeps the last. Tried with ST-12 in `/a` and `/b`: only one is shown. No case today (one repository has stories). ST-233 serves the repository that allows the fix: key by project when two stories share an id. Its own story.
+- **S-3 (minor) `doing` can say something false** - `urgency.ts:61-64`. A replaced session that still runs reads "Its session has ended" (`urgency.test.ts` asserts it); say "was replaced". A session that cannot be observed reads "Its session is working" just above "Is session s-1 still working?"; say "cannot be observed".
+- **S-4 (minor) The scroll place is not restored while any source is refused** - `Cockpit.tsx:156` passes `complete`, which stays false after a failure. Use `!reading`.
+- **S-5 (minor) An unknown later step does not raise a doubt** - see ST-233 below.
+- **S-6 (minor) Survivors**, of 20 mutations (16 killed): `blocking.since` ignored in `rankRow` (the fixture has both ages at 5 min), `Math.max` to `Math.min` in `passedBy`, the "lost" word and the choice of the linked session in `doing`.
+
+### Opinions asked
+- **Exact numbers in the diagnosis titles while loading:** drop the number from the title ("Records that cannot be read"); the group heading already counts. R-9 says no exact count before all is read. For this group "at least" is not certain either: a waiter found in `agents.chantier.list` takes a record out of it. Minor.
+- **A single request that fails to load:** yes, something is hidden (S-1).
+- **"No known session" on every row:** useful on a step to validate, where it says that no agent is stopped. Noise on a finished story with blocked tasks, on an unreadable record, and where the engine already says it ("Nobody works on it"). Show it only when `declared && asksDecision(row)`. Minor.
+
+### ST-233 states
+No line makes a `deferred`, `admin_closed`, `abandoned` or `done` step ask anything: only `to_validate` does. None of them, nor `unknown`, is read as passed (`urgency.ts:121` takes `validated` and `done` only). An `admin_closed` or `abandoned` implementation after a waiting plan leaves the plan in "Waits for you": right, in doubt.
+
+Lines that would be wrong:
+
+| Line here | What goes wrong | In ST-233's branch |
+|---|---|---|
+| `urgency.ts:125` | plan to validate, implementation `done`, review `unknown`: tidied, though the unknown word may mean work in progress. Refuse `unknown` like `in_progress` | not touched: to do here |
+| `work.ts:118-119`, `needs.ts:108` | a blocked task of a story whose remaining steps are all `deferred` or `abandoned` still asks "What unblocks...". The step does not ask, its task does: R-7b does not settle it, the pilot decides | not changed |
+| `work.ts:65-67` | a dead session on a finished, deferred or closed story still asks "Relaunch it or close it?" (`closed` looks at `story.end` only). Older than both stories | not changed |
+| `progress.ts:59` | `ofProject` gives every file story to every project, so a plan review can name the wrong project | fixed |
+| `progress.ts:81-85`, `:115`; `work.ts:147`, `:151` | the new words read "not started" or "All steps validated" (Work and Roadmap, not Needs you) | fixed |
+| `work.ts:121`, `:146` | an `abandoned` task keeps "1 of 2 tasks done" and hides the wait for the merge | fixed |
+
+`repo` on file stories: `deadlines`, `projectWords` and `projectOf` read it correctly. "Its record names no repository" then becomes rare, which is right. `git merge-tree` of the two branches reports no conflict. ST-233 adds a state `deferred` to `stateOf`; `urgency.ts` handles it with no change.
+
+### Ran
+On a scratch copy: `tsc` clean, build, `render/needs.mjs` pass, two extra browser cases on the stub (S-1, S-2), 20 mutations, the scenario script with the ST-233 states. In the worktree: `npm test` files, 989 of 990 pass; the RG-17 test failed once under load and passes alone. Two law tests failed only in the scratch copy and pass here.
+
+### Not checked
+cargo, any `anvil` command, the deployed interface or live data, the merged code of ST-232 and ST-233 (only that they merge), a screen reader, S-4 in the browser, the changes that came from ST-230 and `main`.
+
+### Answers to the second pass
+
+| Finding | What was done |
+|---|---|
+| S-1 | The active ids of the request list are compared with the cards read; the missing ones are said ("Not read: 1 request") and the page is incomplete. |
+| S-2 | Not done: follow-up. |
+| S-3 | "Its session was replaced" and "Its session cannot be observed"; the test that said "ended" is corrected. |
+| S-4 | The scroll place waits for `!reading` only. |
+| S-5 | An `unknown` step refuses the diagnosis, like `in_progress`. |
+| S-6 | A test with an exact value per survivor. |
+| Opinions | Diagnosis titles without a number; "No known session" only on a declared step that asks for a decision. |
+
+Follow-ups, not done: blocked tasks of a story whose remaining steps are deferred or abandoned still ask; a dead session on a finished, deferred or closed story still asks to relaunch it.

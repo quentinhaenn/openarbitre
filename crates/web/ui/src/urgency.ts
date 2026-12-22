@@ -6,7 +6,7 @@ import { SHOWN, shownOf, type Session } from './model.ts'
 import { and } from './needs.ts'
 import { stateOf, titleOf, waitingStep, type Story } from './progress.ts'
 import { NO_PROJECT } from './projects.ts'
-import { asking, asksDecision, owesSettling, sessionWait, since, type SessionView, type Wait, type WorkRow } from './work.ts'
+import { asking, asksDecision, owesSettling, replaced, sessionWait, since, type SessionView, type Wait, type WorkRow } from './work.ts'
 
 export type Group = 'now' | 'you' | 'tidy'
 /** The groups in order: title, and what being in it means. */
@@ -58,9 +58,12 @@ const HELD = 'Its agent gets no other message until you settle one'
 const deadlineLine = (d: Deadline, now: number) => `${d.what} ${d.day < todayIso(new Date(now)) ? 'was due' : d.what.startsWith('Epic') ? 'ends' : 'is due'} ${dayWords(d.day)}`
 
 /** What a session that does not ask is doing. */
-function doing({ s, wait }: SessionView): string {
-  if (wait.band === 'done' || shownOf(s) === 'finished') return 'Its session has ended'
-  return `Its session is ${s.lifecycle === 'lost' ? 'lost' : SHOWN[shownOf(s)].label.toLowerCase()}`
+function doing({ s }: SessionView, attempt?: number): string {
+  if (shownOf(s) === 'finished' || s.lifecycle === 'ended' || s.lifecycle === 'released') return 'Its session has ended'
+  if (replaced(s, attempt)) return 'Its session was replaced'
+  if (s.lifecycle === 'lost') return 'Its session is lost'
+  if (s.observation === 'unavailable') return 'Its session cannot be observed'
+  return `Its session is ${SHOWN[shownOf(s)].label.toLowerCase()}`
 }
 
 export const plain = { critical: false, production: false, waiting: [] as string[], declared: false }
@@ -74,10 +77,10 @@ export function rankRow(row: WorkRow, now: number, all: WorkRow[], due: Map<stri
   const last = row.progress?.at
   const linked = row.sessions.find((v) => v.wait.band !== 'done') ?? row.sessions[0]
   const reasons = [
-    asks ? STOPPED : held ? HELD : linked && asksDecision(row) && doing(linked),
+    asks ? STOPPED : held ? HELD : linked && asksDecision(row) && doing(linked, row.view?.attempt),
     waiting.length > 0 && `${and(waiting)} ${waiting.length === 1 ? 'waits' : 'wait'} for it`,
     deadline && deadlineLine(deadline, now),
-    row.sessions.length === 0 && 'No known session',
+    declared && asksDecision(row) && 'No known session',
     last !== undefined && `Last progress ${since((now - last) / 1000)} ago`,
   ].filter((x): x is string => !!x)
   return { ...plain, group: asks || held || waiting.length > 0 ? 'now' : 'you', waiting, deadline, declared, since: row.view?.blocking?.since ?? last, reasons }
@@ -122,7 +125,7 @@ const passed = (state: string) => state === 'validated' || state === 'done'
 
 /** What shows that the waiting steps were passed; empty when nothing does (sheet, "A step already passed"). */
 function passedBy(s: Story): string {
-  if (s.source !== 'repo' || stateOf(s) !== 'waiting' || s.steps.some((x) => x.state === 'in_progress')) return ''
+  if (s.source !== 'repo' || stateOf(s) !== 'waiting' || s.steps.some((x) => x.state === 'in_progress' || x.state === 'unknown')) return ''
   const listed = s.steps.filter((x) => x.state === 'to_validate').map((x) => x.name)
   const asked = listed.length > 0 ? listed : [waitingStep(s)]
   if (asked.some((name) => CODE.test(name))) return ''
@@ -135,9 +138,9 @@ function passedBy(s: Story): string {
   return why && `${and(asked)} to validate, ${why}`
 }
 
-const DIAGNOSES: { key: Diagnosis['key']; of: (s: Story) => string | null; question: (n: number) => string; clears: string }[] = [
-  { key: 'passed', of: (s) => passedBy(s) || null, question: (n) => (n === 1 ? '1 record waits for a step that its work has passed' : `${n} records wait for a step that their work has passed`), clears: 'in the state.json of each story, mark the step validated or skipped, or give your verdict on it.' },
-  { key: 'unreadable', of: (s) => (stateOf(s) === 'unreadable' ? '' : null), question: (n) => (n === 1 ? '1 record cannot be read' : `${n} records cannot be read`), clears: 'give each state.json a phases object, in the repository.' },
+const DIAGNOSES: { key: Diagnosis['key']; of: (s: Story) => string | null; question: string; clears: string }[] = [
+  { key: 'passed', of: (s) => passedBy(s) || null, question: 'Records waiting for a step that their work has passed', clears: 'in the state.json of each story, mark the step validated or skipped, or give your verdict on it.' },
+  { key: 'unreadable', of: (s) => (stateOf(s) === 'unreadable' ? '' : null), question: 'Records that cannot be read', clears: 'give each state.json a phases object, in the repository.' },
 ]
 
 /** The rows that ask something, and the diagnoses of those that only need tidying; every row is in one of the two. */
@@ -154,7 +157,7 @@ export function diagnose(rows: WorkRow[], all: WorkRow[] = rows): { rest: WorkRo
   }
   const diagnoses = DIAGNOSES.flatMap(({ key, question, clears }) => {
     const items = found.get(key)
-    return items ? [{ key, question: question(items.length), clears, items }] : []
+    return items ? [{ key, question, clears, items }] : []
   })
   return { rest, diagnoses }
 }

@@ -62,10 +62,10 @@ const left = toLeft({ blocks: [{ repo: '/r', milestones: [
 test('the deadline of a story is the nearest of its epic and its milestone', () => {
   const due = deadlines(left)
   assert.deepEqual([...due], [['fx-6', { day: '2026-12-24', what: 'Epic “Reading”' }], ['fx-7', { day: '2026-12-31', what: 'Milestone “MVP”' }]])
-  assert.deepEqual(rank('fx-6', due).reasons, ['Epic “Reading” ends 24 Dec 2026', 'No known session'])
-  assert.deepEqual(rankRow(row('fx-6'), NOW + 5 * DAY, all, due).reasons, ['Epic “Reading” was due 24 Dec 2026', 'No known session'])
-  assert.deepEqual(rankRow(row('fx-6'), Date.parse('2026-12-24T12:00:00Z'), all, due).reasons, ['Epic “Reading” ends 24 Dec 2026', 'No known session'])
-  assert.deepEqual(rank('fx-8', due).reasons, ['No known session'])
+  assert.deepEqual(rank('fx-6', due).reasons, ['Epic “Reading” ends 24 Dec 2026'])
+  assert.deepEqual(rankRow(row('fx-6'), NOW + 5 * DAY, all, due).reasons, ['Epic “Reading” was due 24 Dec 2026'])
+  assert.deepEqual(rankRow(row('fx-6'), Date.parse('2026-12-24T12:00:00Z'), all, due).reasons, ['Epic “Reading” ends 24 Dec 2026'])
+  assert.deepEqual(rank('fx-8', due).reasons, [])
 })
 
 const card = (o: object) => rankCard(toCard({ id: 'g-1', title: 'T', form: 'authorize', state: 'waiting', playable: true, modified_at: NOW - 3 * 3600_000, objects: [], session: 's-1', ...o })!, NOW)
@@ -97,7 +97,7 @@ test('identical diagnoses make one entry, and no record is lost', () => {
   const needs = needsRows(all)
   const { rest, diagnoses } = diagnose(needs)
   assert.deepEqual(diagnoses.map((d) => [d.key, d.items.map((i) => i.id)]), [['passed', ['FX-9']], ['unreadable', ['FX-11', 'FX-12']]])
-  assert.deepEqual(diagnoses.map((d) => d.question), ['1 record waits for a step that its work has passed', '2 records cannot be read'])
+  assert.deepEqual(diagnoses.map((d) => d.question), ['Records waiting for a step that their work has passed', 'Records that cannot be read'])
   assert.deepEqual([...rest, ...diagnoses.flatMap((d) => d.items.map((i) => i.row))].map((r) => r.key).sort(), needs.map((r) => r.key).sort())
   assert.ok(diagnoses.every((d) => /state\.json/.test(d.clears)))
   assert.deepEqual(diagnoses[0].items[0], { id: 'FX-9', title: 'Faster tests', detail: 'story to validate, implementation already validated', row: row('fx-9') })
@@ -174,7 +174,7 @@ test('a held message blocks work now; a replaced session that asked does not', (
   assert.deepEqual([held.group, held.reasons], ['now', ['Its agent gets no other message until you settle one']])
   const view = toView({ chantier: 'ST-1', project: '', attempt: 2 })!
   const old = ranks(one(toValidate, [session({ shown: 'waiting_permission', attempt: 1, lifecycle: 'running' })], [view]))
-  assert.deepEqual([old.group, old.reasons], ['you', ['Its session has ended']])
+  assert.deepEqual([old.group, old.reasons], ['you', ['Its session was replaced']])
 })
 
 test('a record whose session is not over, or owes a word, is not something to tidy', () => {
@@ -226,4 +226,39 @@ test('an entry without a project says why', () => {
   assert.equal(projectWords('No project', none), 'No project: its record names no repository')
   assert.equal(projectWords('No project', some), 'No project: no declared project holds /w/x')
   assert.equal(projectWords('No project'), 'No project')
+})
+
+test('no known session is said on a declared step that asks for a decision, nowhere else', () => {
+  assert.deepEqual(ranks(one(toValidate, [])).reasons, ['No known session'])
+  assert.deepEqual(ranks(one({ steps: [step('review', 'validated')], tasks: [task('T-8', 'blocked')] }, [])).reasons, [])
+  assert.deepEqual(ranks(one({ unreadable: true }, [])).reasons, [])
+})
+
+test('what a session does is never more than what is known of it', () => {
+  const says = (...sessions: Session[]) => ranks(one(toValidate, sessions)).reasons
+  assert.deepEqual(says(session({ shown: 'working', observation: 'unavailable' })), ['Its session cannot be observed'])
+  assert.deepEqual(says(session({ lifecycle: 'lost' })), ['Its session is lost'])
+  const served = [toView({ chantier: 'ST-1', project: '' })!] // the engine describes the item: an ended session is done
+  assert.deepEqual(ranks(one(toValidate, [session({ lifecycle: 'ended' }), session({ id: 's-2', shown: 'idle' })], served)).reasons, ['Its session is idle']) // the live one speaks
+})
+
+test('the age of a held row is the one of its blocking, not of its last progress', () => {
+  const view = toView({ chantier: 'ST-1', project: '', blocking: { condition: 'waiting_pilot', owner: 'pilot', detail: [], since: NOW - 3 * DAY } })!
+  const r = one({ ...toValidate, tasks: [{ ...task('T-1', 'todo'), at: new Date(NOW - DAY).toISOString() }] }, [], [view])
+  assert.equal(ranks(r).since, NOW - 3 * DAY)
+})
+
+test('a step passed is judged after the last waiting one', () => {
+  assert.deepEqual(passed({ steps: [step('plan', 'to_validate'), step('implementation', 'validated'), step('da', 'to_validate')] }), [])
+})
+
+test('an unknown step is a doubt; of the other states ST-233 serves only done passes', () => {
+  const plan = step('plan', 'to_validate')
+  const built = step('implementation', 'done')
+  assert.deepEqual(passed({ steps: [plan, built, step('review', 'unknown')] }), [])
+  assert.deepEqual(passed({ steps: [plan, step('review', 'unknown')], tasks: [task('T-1', 'done')] }), [])
+  for (const state of ['admin_closed', 'deferred', 'abandoned']) {
+    assert.deepEqual(passed({ steps: [plan, step('implementation', state)] }), [], state)
+    assert.deepEqual(passed({ steps: [plan, built, step('review', state)] }), [['passed', 'plan to validate, implementation already done']], state)
+  }
 })

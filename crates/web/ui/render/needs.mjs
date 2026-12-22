@@ -20,7 +20,7 @@ const engine = (cfg) => {
     return reply(data ? { ok: true, data } : { ok: false, error: { id: 'refused', message: 'refused' } })
   }
 }
-const SOURCES = ['agents.session.list', 'agents.gesture.list', 'agents.progress.list', 'anvil.kg.question.list', 'anvil.project.list', 'agents.chantier.list', 'agents.roadmap.left']
+const SOURCES = ['agents.session.list', 'agents.gesture.list', 'agents.gesture.show', 'agents.progress.list', 'anvil.kg.question.list', 'anvil.project.list', 'agents.chantier.list', 'agents.roadmap.left']
 const EMPTY = { 'anvil.module.list': { modules: [] }, 'agents.session.list': { sessions: [] }, 'agents.gesture.list': { gestures: [] }, 'agents.progress.list': { stories: [] }, 'anvil.kg.question.list': { questions: [] }, 'anvil.project.list': { projects: [] }, 'agents.chantier.list': { chantiers: [] }, 'agents.roadmap.left': { blocks: [] } }
 
 async function served({ hold = [], refuse = [], without = [], answers = {} } = {}) {
@@ -62,6 +62,44 @@ async function states() {
   await says({ hold: ['agents.roadmap.left'] }, 'Deadlines are being read: the order does not use them yet.')
   await says({ refuse: ['agents.roadmap.left'] }, 'Deadlines could not be read: the order does not use them.')
   await says({ without: ['agents.roadmap.left'] }, 'Deadlines could not be read: the order does not use them.')
+}
+
+// A request the list names but that cannot be shown: refused (no answer) or unreadable.
+async function hiddenRequests() {
+  const gestures = (...status) => ({ 'agents.gesture.list': { gestures: status.map((s, i) => ({ id: `g-${i}`, status: s })) } })
+  for (const [o, words] of [
+    [{ answers: gestures('active') }, 'Not read: 1 request.'],
+    [{ answers: gestures('active', 'active') }, 'Not read: 2 requests.'],
+    [{ answers: { ...gestures('active'), 'agents.gesture.show': {} } }, 'Not read: 1 request.'],
+  ]) {
+    const got = await says(o, words)
+    assert.ok(!got.text.includes('Nothing waits for you'), 'a hidden request and nothing waits')
+    assert.match(got.head, /at least 0$/)
+  }
+  assert.equal((await says({ answers: gestures('done') }, 'Nothing waits for you')).status, '')
+}
+
+// The scroll place comes back even when a source is refused.
+async function scrolls() {
+  const p = await served({ refuse: ['anvil.kg.question.list'] })
+  await p.setViewport(1440, 300)
+  assert.ok(await p.waitFor(() => document.querySelector('[data-rows]')?.innerText.includes('Not read:'), 4000), 'the refusal is said')
+  const top = await p.evaluate(async () => {
+    const wait = () => new Promise((r) => setTimeout(r, 500))
+    const main = () => document.querySelector('main')
+    main().dispatchEvent(new Event('pointerdown'))
+    main().scrollTop = 80
+    await wait()
+    location.hash = '#/laws'
+    await wait()
+    main().scrollTop = 0
+    location.hash = '#/cockpit'
+    await wait()
+    await wait()
+    return main().scrollTop
+  })
+  assert.equal(top, 80)
+  await p.close()
 }
 
 // R-8: an entry moves from one group to the other while its note is typed.
@@ -124,6 +162,8 @@ try {
     await p.close()
   }
   await states()
+  await hiddenRequests()
+  await scrolls()
   await moves()
   console.log(`PASS ST-232 needs you\nscreenshots: ${out}`)
 } finally {
