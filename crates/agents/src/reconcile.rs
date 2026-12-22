@@ -40,6 +40,17 @@ pub enum DecisionCheck {
     Unexpected,
 }
 
+impl DecisionCheck {
+    /// The warning id, `None` when fine.
+    pub fn id(self) -> Option<&'static str> {
+        match self {
+            DecisionCheck::Ok => None,
+            DecisionCheck::Missing => Some("decision_missing"),
+            DecisionCheck::Unexpected => Some("decision_unexpected"),
+        }
+    }
+}
+
 /// RG-216-11: `pointer` is the stored decision item id, `pointer_open` whether that item is open.
 pub fn decision_check(c: &Chantier, pointer: &str, pointer_open: bool) -> DecisionCheck {
     use crate::chantier::State as P;
@@ -82,6 +93,31 @@ pub fn resume_sessions(records: &[HeldRec], current: u32) -> Held {
     } else {
         Held::Free
     }
+}
+
+/// RG-216-25: the shared dry run of `resume`: `item` is `None` for a pseudo work item, `records`
+/// are its non-released records. Reasons: `no_work_item`, `work_item_final`, `session_live`,
+/// `session_lost`, `phase_not_resumable`. The phase part is `Chantier::decide_in("resume")`.
+pub fn resume_guard(item: Option<&Chantier>, records: &[HeldRec]) -> Result<(), &'static str> {
+    let c = item.ok_or("no_work_item")?;
+    c.live().map_err(|_| "work_item_final")?;
+    let held = resume_sessions(records, c.attempt());
+    if matches!(held, Held::Lost(_)) {
+        return Err("session_lost");
+    }
+    let idle = held == Held::Free;
+    c.decide_in("resume", "", idle, None, 0)
+        .map(drop)
+        .map_err(|_| {
+            let busy = c
+                .current()
+                .is_some_and(|i| c.phases[i].state == crate::chantier::State::InProgress);
+            if busy {
+                "session_live"
+            } else {
+                "phase_not_resumable"
+            }
+        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -265,15 +301,12 @@ pub fn plan_reconcile(f: &Facts) -> Vec<Action> {
         }
     }
     for i in &items {
-        let id = match i.decision_ok {
-            DecisionCheck::Ok => continue,
-            DecisionCheck::Missing => "decision_missing",
-            DecisionCheck::Unexpected => "decision_unexpected",
-        };
-        out.push(Action::Warn {
-            chantier: i.key.clone(),
-            id: id.into(),
-        });
+        if let Some(id) = i.decision_ok.id() {
+            out.push(Action::Warn {
+                chantier: i.key.clone(),
+                id: id.into(),
+            });
+        }
     }
     for i in items.iter().filter(|i| i.merged == Some(true)) {
         out.push(Action::MergedOutside {

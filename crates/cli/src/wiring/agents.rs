@@ -1049,6 +1049,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 session::TIER_SET => session::tier_set(&input, ctx).await,
                 reconcile::RECONCILE => self.reconcile(&input, ctx).await,
                 reconcile::DECLARE_ENDED => self.declare_ended(&input, ctx).await,
+                reconcile::DECLARE_LOST => self.declare_lost(&input, ctx).await,
                 n if chantier::NAMES.contains(&n) => {
                     let r = self.chantier_action(n, &input, ctx).await;
                     self.restate(ctx, &input, r).await

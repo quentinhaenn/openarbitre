@@ -747,3 +747,7 @@ mod adopt;
 mod declare_ended;
 #[path = "agents_recovery_reconcile_launch_tests.rs"]
 mod launch;
+#[path = "agents_recovery_observe_tests.rs"]
+mod observe;
+#[path = "agents_recovery_views_tests.rs"]
+mod views;

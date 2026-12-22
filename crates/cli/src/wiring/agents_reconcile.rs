@@ -14,18 +14,21 @@ use anvil_agents::reconcile::{
     plan_reconcile,
 };
 use anvil_agents::refusal::{
-    CONFIRMATION_REQUIRED, LAUNCH_EXISTS, NOT_PILOT_ACTION, PHASE_CHANGED, SESSION_LOST,
-    SESSION_NOT_LOST,
+    CONFIRMATION_REQUIRED, LAUNCH_EXISTS, NOT_PILOT_ACTION, OBSERVATION_AVAILABLE, PHASE_CHANGED,
+    SESSION_LOST, SESSION_NOT_LOST,
 };
 use anvil_agents::session::{Lifecycle, T_READ_SECS, session_fenced, state_now};
 use anvil_core::ActionDescriptor;
 
 use super::chantier::{HAS_SESSION, close_item, load, story_of};
-use super::session::{CAT as SESSION, Rec, lock, read_at, recs, settings};
+use super::session::{
+    CAT as SESSION, Rec, lock, observed_since, read_at, recs, refuse, settings, write_read_at,
+};
 use super::*;
 
 pub const RECONCILE: &str = "agents.reconcile";
 pub const DECLARE_ENDED: &str = "agents.session.declare-ended";
+pub const DECLARE_LOST: &str = "agents.session.declare-lost";
 
 fn rows(fields: &[&str]) -> Schema {
     Schema::Object(
@@ -70,8 +73,25 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             ],
         ))
     };
+    let lost = ActionDescriptor {
+        pilot_only: true,
+        ..mutating(action(
+            DECLARE_LOST,
+            "Declares a running session lost when the tool list was unreadable for over five minutes.",
+            vec![
+                word("id", "Session id.", true),
+                prop("confirm", "Must be true.", true, Schema::Boolean),
+            ],
+            vec![
+                word("id", "Session id.", true),
+                word("lifecycle", "lost.", true),
+                prop("since", "When it was declared (ms).", true, int()),
+            ],
+        ))
+    };
     vec![
         declare,
+        lost,
         mutating(action(
             RECONCILE,
             "Retries owed launches, marks dead launches lost, adopts found sessions; reports, never repairs.",
@@ -131,8 +151,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
 struct Gathered {
     facts: Facts,
     items: BTreeMap<String, (String, String, Option<Launch>)>,
-    /// No record needed the list read (D-1), so the tool counts as observed.
-    no_read_needed: bool,
+    /// Last good read of the tool when older than `D_OBSERVE_SECS` (RG-216-17).
+    since: Option<u64>,
 }
 
 #[derive(Default)]
@@ -144,6 +164,7 @@ struct Report {
     adopted: Vec<String>,
     stopped: Vec<String>,
     warnings: Vec<Value>,
+    merged_outside: Vec<String>,
 }
 
 fn strs(v: &[String]) -> Value {
@@ -154,7 +175,7 @@ fn text(v: &str) -> Value {
     Value::Str(v.into())
 }
 
-fn warning_message(id: &str) -> &'static str {
+pub(super) fn warning_message(id: &str) -> &'static str {
     match id {
         "decision_missing" => "the phase waits for the pilot and no decision item is open",
         _ => "a decision item is open while the phase does not wait for the pilot",
@@ -211,7 +232,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                     let done = self.stop_fenced(ctx, &data, session).await?;
                     rep.stopped.extend(done.then(|| session.clone()));
                 }
-                // MergedOutside: T-17; a second Launch: the slot is spent
+                Action::MergedOutside { chantier } => {
+                    rep.merged_outside.push(g.items[chantier].0.clone());
+                }
+                // a second Launch: the slot is spent
                 _ => {}
             }
         }
@@ -233,8 +257,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                 rep.skipped.push(object(row));
             }
         }
-        // ponytail: `available` is true when no read was needed; `since` arrives with T-15
-        let seen = Value::Bool(g.no_read_needed || g.facts.read_ok);
+        let seen = [("available", Value::Bool(g.since.is_none()))];
+        let since = g.since.map(|t| ("since", Value::Int(t as i64)));
         Ok(object([
             ("launched", Value::List(rep.launched)),
             ("refused", Value::List(rep.refused)),
@@ -243,8 +267,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("adopted", strs(&rep.adopted)),
             ("stopped", strs(&rep.stopped)),
             ("warnings", Value::List(rep.warnings)),
-            ("merged_outside", Value::List(Vec::new())),
-            ("observation", object([("available", seen)])),
+            ("merged_outside", strs(&rep.merged_outside)),
+            ("observation", object(seen.into_iter().chain(since))),
         ]))
     }
 
@@ -262,8 +286,12 @@ impl<R: anvil_core::Repo> Agents<R> {
         let who = scope::caller_project(ctx).await?;
         let now = ctx.clock.now();
         let a_session_ms = settings(&ctx.store).await?.a_session_ms;
-        let at = read_at(data);
+        let mut at = read_at(data);
         let all = recs(&ctx.store).await?;
+        let caller = match ctx.author {
+            anvil_core::Author::System => Caller::System,
+            _ => Caller::Pilot,
+        };
         let (stored_items, _) = ctx.store.items().await.map_err(map_store)?;
         let adoptable = |r: &Rec| {
             let l = r.lifecycle();
@@ -274,6 +302,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             .any(adoptable)
             .then(|| self.launcher.read(Duration::from_secs(T_READ_SECS)));
         let seen = read.as_ref().and_then(|r| r.as_ref().ok());
+        if seen.is_some() && write_read_at(data, now).is_ok() {
+            at = Some(now);
+        }
+        let since = observed_since(all.iter(), at, now);
         let (mut items, mut info, mut chantiers) = (Vec::new(), BTreeMap::new(), Vec::new());
         for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), "chantier").await? {
             if !only.is_empty() && row.name != only {
@@ -299,7 +331,13 @@ impl<R: anvil_core::Repo> Agents<R> {
                 refused: (st.launch_refused.clone())
                     .filter(|r| r.valid_for(st.rec.attempt(), &holders, any_lost)),
                 decision_ok: decision_check(&st.rec, &st.decision, open),
-                merged: None,
+                // the forge is read for a pilot run only (D-3)
+                merged: match caller {
+                    Caller::Pilot if st.rec.live().is_ok() => {
+                        self.review_merged(&st.repo, &st.rec.review).await
+                    }
+                    _ => None,
+                },
             });
             chantiers.push((row.name.clone(), row.project.clone(), st.rec));
             info.insert(row.key, (row.name, st.repo, launch));
@@ -338,10 +376,6 @@ impl<R: anvil_core::Repo> Agents<R> {
                 copy_in_use,
             });
         }
-        let caller = match ctx.author {
-            anvil_core::Author::System => Caller::System,
-            _ => Caller::Pilot,
-        };
         let facts = Facts {
             now: ctx.clock.now(),
             caller,
@@ -352,7 +386,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(Gathered {
             facts,
             items: info,
-            no_read_needed: read.is_none(),
+            since,
         })
     }
 
@@ -419,6 +453,56 @@ impl<R: anvil_core::Repo> Agents<R> {
             ("stopped", Value::Bool(ended_as == "stopped")),
             ("found", text(word)),
             ("reconcile", text(if due { "due" } else { "none" })),
+        ]))
+    }
+
+    /// RG-216-18: the pilot declares a running session lost once the list was unreadable for
+    /// more than `D_OBSERVE_SECS`; writes `lost`, `lost_at`, `lost_why = declared` only.
+    pub(super) async fn declare_lost<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let confirmed =
+            matches!(input, Value::Object(o) if o.get("confirm") == Some(&Value::Bool(true)));
+        if !confirmed {
+            let why = "confirm must be true";
+            return Err(Refusal::new(CONFIRMATION_REQUIRED, "confirm", why).to_action_error());
+        }
+        let id = input_text(input, "id").unwrap_or_default();
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let all = recs(&ctx.store).await?;
+        let live = all
+            .iter()
+            .find(|r| r.id == id && r.lifecycle() == Lifecycle::Running);
+        let Some(rec) = live else {
+            return Err(refuse(
+                "session_not_live",
+                format!("{id} is not a live session"),
+            ));
+        };
+        let now = ctx.clock.now();
+        if self.launcher.read(Duration::from_secs(T_READ_SECS)).is_ok() {
+            // a failed stamp leaves the old time: the poll's file stays the only source
+            let _ = write_read_at(&data, now);
+        }
+        if observed_since(all.iter(), read_at(&data), now).is_none() {
+            let why = "the tool list is readable: stop the session instead";
+            return Err(Refusal::new(OBSERVATION_AVAILABLE, "id", why).to_action_error());
+        }
+        let fields = vec![
+            ("lost", "1".into()),
+            ("lost_at", now.to_string()),
+            ("lost_why", "declared".into()),
+        ];
+        let w = record(SESSION, &rec.id, fields);
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        let since = Value::Int(now as i64);
+        Ok(object([
+            ("id", text(&rec.id)),
+            ("lifecycle", text("lost")),
+            ("since", since),
         ]))
     }
 
@@ -536,7 +620,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         if Self::reread(ctx, id, keep).await?.is_none() {
             return Ok(false);
         }
-        let fields = vec![("tool_ref", tool_ref.to_string()), ("lost", String::new())];
+        let fields = vec![
+            ("tool_ref", tool_ref.to_string()),
+            ("lost", String::new()),
+            ("lost_why", String::new()),
+        ];
         ctx.store
             .apply(&record(SESSION, id, fields))
             .await

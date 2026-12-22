@@ -665,3 +665,136 @@ proptest! {
         }
     }
 }
+
+// ---- T-16: resume_guard (RG-216-25, RG-216-23) ----
+
+mod guard {
+    use anvil_agents::chantier::{Chantier, End, builtin_full};
+    use anvil_agents::reconcile::{HeldRec, resume_guard};
+    use anvil_agents::session::{EndedAs, Lifecycle};
+
+    fn rec(id: &str, attempt: Option<u32>, lifecycle: Lifecycle) -> HeldRec {
+        HeldRec {
+            id: id.into(),
+            attempt,
+            lifecycle,
+        }
+    }
+
+    /// Attempt 1, first phase `in_progress`.
+    fn in_progress() -> Chantier {
+        Chantier::create(&builtin_full(), "pilot", 1)
+    }
+
+    fn to_validate() -> Chantier {
+        let c = in_progress();
+        let role = c.phases[0].roles[0].clone();
+        c.submit(&role, "s", 1).unwrap().next
+    }
+
+    fn all_validated() -> Chantier {
+        let mut c = in_progress();
+        while let Some(i) = c.current() {
+            let role = c.phases[i].roles[0].clone();
+            let sub = c.submit(&role, "s", 1).unwrap().next;
+            c = sub.decide("validate", 1).unwrap().next;
+        }
+        c
+    }
+
+    const RUN: Lifecycle = Lifecycle::Running;
+    const END: Lifecycle = Lifecycle::Ended(EndedAs::Stopped);
+
+    #[test]
+    fn rows_of_the_table_in_progress() {
+        let c = in_progress();
+        let rows: [(Vec<HeldRec>, Result<(), &str>); 7] = [
+            (vec![], Ok(())),
+            (vec![rec("a", Some(1), END)], Ok(())),
+            (vec![rec("a", Some(1), RUN)], Err("session_live")),
+            (
+                vec![rec("a", Some(1), Lifecycle::Reserved)],
+                Err("session_live"),
+            ),
+            (vec![rec("a", None, RUN)], Ok(())), // an old record holds no attempt
+            (
+                vec![rec("a", Some(1), Lifecycle::Lost)],
+                Err("session_lost"),
+            ),
+            // a Lost record wins over a live one of the current attempt
+            (
+                vec![rec("a", Some(1), RUN), rec("b", Some(1), Lifecycle::Lost)],
+                Err("session_lost"),
+            ),
+        ];
+        for (records, want) in rows {
+            assert_eq!(resume_guard(Some(&c), &records), want, "{records:?}");
+        }
+    }
+
+    #[test]
+    fn to_validate_accepts_whatever_the_sessions_except_lost() {
+        let c = to_validate();
+        assert_eq!(resume_guard(Some(&c), &[rec("a", Some(1), RUN)]), Ok(()));
+        assert_eq!(resume_guard(Some(&c), &[]), Ok(()));
+        assert_eq!(
+            resume_guard(Some(&c), &[rec("a", Some(1), Lifecycle::Lost)]),
+            Err("session_lost")
+        );
+    }
+
+    #[test]
+    fn a_final_item_is_work_item_final_a_pseudo_item_is_no_work_item() {
+        for end in [End::Ended, End::OutsideCycle, End::Abandoned] {
+            let c = in_progress().finish(end, "pilot", 2);
+            assert_eq!(
+                resume_guard(Some(&c), &[rec("a", Some(1), END)]),
+                Err("work_item_final"),
+                "{end:?}"
+            );
+        }
+        assert_eq!(resume_guard(None, &[]), Err("no_work_item"));
+        assert_eq!(
+            resume_guard(None, &[rec("a", Some(1), Lifecycle::Lost)]),
+            Err("no_work_item")
+        );
+    }
+
+    #[test]
+    fn nothing_waiting_is_phase_not_resumable() {
+        let c = all_validated();
+        assert_eq!(c.current(), None);
+        assert_eq!(resume_guard(Some(&c), &[]), Err("phase_not_resumable"));
+        assert_eq!(
+            resume_guard(Some(&c), &[rec("a", Some(1), END)]),
+            Err("phase_not_resumable")
+        );
+    }
+
+    #[test]
+    fn live_record_on_a_not_resumable_phase_is_phase_not_resumable() {
+        let c = all_validated();
+        let a = c.attempt();
+        let cases = [
+            vec![rec("a", Some(a), RUN)],
+            vec![rec("a", Some(a), Lifecycle::Reserved)],
+        ];
+        for records in cases {
+            assert_eq!(
+                resume_guard(Some(&c), &records),
+                Err("phase_not_resumable"),
+                "{records:?}"
+            );
+        }
+        // an older attempt holds nothing: same word
+        let older = [rec("a", Some(a + 1), RUN)];
+        assert_eq!(resume_guard(Some(&c), &older), Err("phase_not_resumable"));
+    }
+
+    #[test]
+    fn older_attempt_live_record_does_not_block_an_in_progress_resume() {
+        let c = in_progress();
+        let older = [rec("a", Some(c.attempt() + 1), RUN)];
+        assert_eq!(resume_guard(Some(&c), &older), Ok(()));
+    }
+}

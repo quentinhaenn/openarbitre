@@ -21,12 +21,12 @@ use anvil_agents::role::{
     ModelSource, gap, gap_alert, validate_effort, validate_model, validate_role,
 };
 use anvil_agents::router::{self, Tiers};
-use anvil_agents::session::Lifecycle;
 use anvil_agents::session::{
     Alert, Identity, State, T_READ_SECS, Tracked, Update, branch_name, check_cap, check_start,
     copy_path, ended_without_return, identify, launch_message, plan_poll, scoped_copy_path,
     state_now, valid_name, watched_rules,
 };
+use anvil_agents::session::{EndedAs, Lifecycle};
 use anvil_agents::settings::SessionSettings;
 use anvil_agents::setup;
 use anvil_agents::story;
@@ -110,6 +110,69 @@ fn list_rows() -> Vec<Property> {
         int(0, i64::MAX),
     ));
     rows.push(word("shown", "The word the screen shows (ST-70).", true));
+    let more = [
+        ("lifecycle", "reserved, running, ended, lost or released."),
+        ("ended_as", "stopped or not_found when ended, else empty."),
+        (
+            "observation",
+            "The poll's word while running, or unavailable; else empty.",
+        ),
+        (
+            "lost_why",
+            "launcher_died, no_reference, timed_out or declared when lost.",
+        ),
+    ];
+    rows.extend(more.map(|(n, d)| word(n, d, true)));
+    rows.push(prop(
+        "fenced",
+        "The attempt is superseded.",
+        true,
+        Schema::Boolean,
+    ));
+    let ms = [
+        (
+            "observation_since",
+            "Last good read (ms) while unavailable.",
+        ),
+        ("attempt", "Attempt the session was launched for."),
+        ("lost_since", "When it was marked lost (ms)."),
+        ("observed_at", "Last good read of the tool (ms)."),
+    ];
+    rows.extend(ms.map(|(n, d)| prop(n, d, false, int(0, i64::MAX))));
+    rows.push(prop(
+        "declared",
+        "What the session said it does: `doing`, `doing_at`.",
+        false,
+        Schema::Object(vec![
+            word("doing", "Its activity line.", false),
+            prop("doing_at", "When it said it (ms).", false, int(0, i64::MAX)),
+        ]),
+    ));
+    let input = vec![
+        word("id", "Session id.", false),
+        prop("confirm", "Always true.", false, Schema::Boolean),
+        word("chantier", "Work item.", false),
+        word("option", "Decision option.", false),
+        prop("rev", "Revision to send.", false, int(0, i64::MAX)),
+    ];
+    let entry = ["action", "label", "reason"].map(|n| word(n, "Action fact.", true));
+    let mut entry: Vec<Property> = entry.into();
+    entry.push(prop("enabled", "Offered now.", true, Schema::Boolean));
+    entry.push(prop(
+        "expects",
+        "The action to call and its input.",
+        true,
+        Schema::Object(vec![
+            word("action", "Action name.", true),
+            prop("input", "Its input.", true, Schema::Object(input)),
+        ]),
+    ));
+    rows.push(prop(
+        "other_actions",
+        "The five gestures of the row, in a fixed order.",
+        true,
+        list(Schema::Object(entry)),
+    ));
     rows.push(prop(
         "silent_secs",
         "Seconds since the last sign, present when shown is silent.",
@@ -353,6 +416,8 @@ pub(super) struct Rec {
     pub(super) lost: bool,
     /// `launcher_died`, `no_reference`, `timed_out` or `declared`, else empty.
     pub(super) lost_why: String,
+    /// When it was marked lost (ms).
+    pub(super) lost_at: Option<u64>,
     /// A verified session acted on its item: it is running without a reference (RG-216-15).
     pub(super) adopted: bool,
     /// The pilot declared a ref-less lost session ended (RG-216-19).
@@ -389,6 +454,109 @@ pub(super) fn cap_count(
         .filter(|r| r.chantier == chantier && scope::same_scope(reg, &r.repo, repo))
         .filter(|r| r.lifecycle().counts_toward_cap())
         .count()
+}
+
+/// RG-216-25: the five `other_actions` of a `session.list` row, in the fixed order. `unavailable`
+/// is `observation_since(..).is_some()`; `resume` is `resume_guard` for the row's work item.
+pub(super) fn other_actions(
+    rec: &Rec,
+    unavailable: bool,
+    resume: Result<(), &'static str>,
+) -> Value {
+    let life = rec.lifecycle();
+    let running = life == Lifecycle::Running;
+    let gate = |ok: bool, why: &'static str| if ok { Ok(()) } else { Err(why) };
+    let confirm = [
+        ("id", Value::Str(rec.id.clone())),
+        ("confirm", Value::Bool(true)),
+    ];
+    let id = [("id", Value::Str(rec.id.clone()))];
+    let item = [("chantier", Value::Str(rec.chantier.clone()))];
+    let resume_in = [item[0].clone(), ("option", Value::Str("resume".into()))];
+    let entry =
+        |action: &str, label: &str, on: Result<(), &str>, to: &str, input: &[(&str, Value)]| {
+            let expects = object([
+                ("action", Value::Str(to.into())),
+                ("input", object(input.iter().cloned())),
+            ]);
+            object([
+                ("action", Value::Str(action.into())),
+                ("label", Value::Str(label.into())),
+                ("enabled", Value::Bool(on.is_ok())),
+                ("reason", Value::Str(on.err().unwrap_or_default().into())),
+                ("expects", expects),
+            ])
+        };
+    let lost = gate(running, "not_running").and(gate(unavailable, "observation_available"));
+    Value::List(vec![
+        entry(
+            "stop",
+            "Stop",
+            gate(running && rec.tool_ref.is_some(), "not_running"),
+            "agents.session.stop",
+            &id,
+        ),
+        entry(
+            "declare_lost",
+            "Declare lost",
+            lost,
+            "agents.session.declare-lost",
+            &confirm,
+        ),
+        entry(
+            "declare_ended",
+            "Declare ended",
+            gate(life == Lifecycle::Lost, "not_lost"),
+            "agents.session.declare-ended",
+            &confirm,
+        ),
+        entry(
+            "reconcile_now",
+            "Reconcile now",
+            Ok(()),
+            "agents.reconcile",
+            &item,
+        ),
+        entry(
+            "resume",
+            "Resume",
+            resume,
+            "agents.chantier.decide",
+            &resume_in,
+        ),
+    ])
+}
+
+/// Adds the work item's `rev` to the `resume` entry's `expects.input`.
+fn with_rev(actions: Value, rev: u64) -> Value {
+    let Value::List(entries) = actions else {
+        return actions;
+    };
+    let patch = |mut e: Value| {
+        if let Value::Object(o) = &mut e
+            && o.get("action") == Some(&Value::Str("resume".into()))
+            && let Some(Value::Object(x)) = o.get_mut("expects")
+            && let Some(Value::Object(i)) = x.get_mut("input")
+        {
+            i.insert("rev".into(), Value::Int(rev as i64));
+        }
+        e
+    };
+    Value::List(entries.into_iter().map(patch).collect())
+}
+
+/// RG-216-17: when the tool list was last seen, if that is older than `D_OBSERVE_SECS`.
+pub(super) fn observed_since<'a>(
+    all: impl Iterator<Item = &'a Rec>,
+    read_at: Option<u64>,
+    now: u64,
+) -> Option<u64> {
+    let running = all.filter(|r| r.lifecycle() == Lifecycle::Running);
+    anvil_agents::session::observation_since(
+        read_at,
+        running.filter_map(|r| r.started_at).min(),
+        now,
+    )
 }
 
 fn alerts_of(text: &str) -> Vec<(String, i64)> {
@@ -456,6 +624,7 @@ pub(super) async fn recs<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Rec>
             tier: t("tier"),
             lost: t("lost") == "1",
             lost_why: t("lost_why"),
+            lost_at: t("lost_at").parse().ok(),
             adopted: t("adopted") == "1",
             ended_by_pilot: t("ended_by_pilot") == "1",
             started_at: t("started_at").parse().ok(),
@@ -1428,7 +1597,29 @@ impl<R: anvil_core::Repo> Agents<R> {
         let ask_of = asks(&super::waiting(&ctx.store).await?);
         let listed = recs_now(&ctx.store, &data, now).await?;
         let returned = returned_ids(&ctx.store, &listed).await?;
-        let rows = listed.into_iter().map(|(r, state)| {
+        let all: Vec<&Rec> = listed.iter().map(|(r, _)| r).collect();
+        let (reg, observed) = (scope::Registry(ctx.projects), read_at(&data));
+        let since = observed_since(all.iter().copied(), observed, now);
+        // the work item of each row, read once per (item, project)
+        let mut items = BTreeMap::new();
+        for r in &all {
+            let project = scope::ProjectOf::of_repo(&reg, &r.repo).unwrap_or_default();
+            let key = (r.chantier.clone(), project);
+            if let std::collections::btree_map::Entry::Vacant(v) = items.entry(key) {
+                // a read: legacy or unresolved is no work item, nothing is adopted
+                let (name, project) = v.key();
+                let found = scope::resolve(ctx, "chantier", name, project).await;
+                let st = match found {
+                    Ok(scope::Found::One {
+                        key, legacy: false, ..
+                    }) => super::chantier::load(&ctx.store, &key).await?,
+                    _ => None,
+                };
+                v.insert(st.map(|s| s.rec));
+            }
+        }
+        let rows = listed.iter().map(|(r, state)| {
+            let state = *state;
             // the transcript is read for a running session only (RG-ST70-3.1)
             let sign = (state == State::Active && !r.tool_session.is_empty())
                 .then(|| self.launcher.last_sign(&r.tool_session))
@@ -1456,8 +1647,8 @@ impl<R: anvil_core::Repo> Agents<R> {
                 ("id", text(&r.id)),
                 ("chantier", text(&r.chantier)),
                 ("role", text(&r.role)),
-                ("model_assigned", text(&assigned_text(&r))),
-                ("model_effective", text(effective_text(&r))),
+                ("model_assigned", text(&assigned_text(r))),
+                ("model_effective", text(effective_text(r))),
                 (
                     "model_source",
                     text(r.model_source.map_or("", ModelSource::as_str)),
@@ -1489,6 +1680,66 @@ impl<R: anvil_core::Repo> Agents<R> {
             if let Some(a) = age.filter(|_| word == Shown::Silent) {
                 row.push(("silent_secs", Value::Int((a / 1000) as i64)));
             }
+            let life = r.lifecycle();
+            let unavailable = life == Lifecycle::Running && since.is_some();
+            let project = scope::ProjectOf::of_repo(&reg, &r.repo).unwrap_or_default();
+            let item = items[&(r.chantier.clone(), project)].as_ref();
+            let held = super::chantier::held_recs(
+                &all.iter()
+                    .copied()
+                    .filter(|x| x.chantier == r.chantier && !x.released)
+                    .filter(|x| scope::same_scope(&reg, &x.repo, &r.repo))
+                    .collect::<Vec<_>>(),
+            );
+            let resume = anvil_agents::reconcile::resume_guard(item, &held);
+            let actions = with_rev(
+                other_actions(r, unavailable, resume),
+                item.map_or(0, |c| c.rev()),
+            );
+            let observation = match life {
+                Lifecycle::Running if unavailable => "unavailable",
+                Lifecycle::Running => state.as_str(),
+                _ => "",
+            };
+            let ended_as = match life {
+                Lifecycle::Ended(EndedAs::Stopped) => "stopped",
+                Lifecycle::Ended(EndedAs::NotFound) => "not_found",
+                _ => "",
+            };
+            let fenced = anvil_agents::session::session_fenced(item, r.attempt, r.released);
+            row.extend([
+                ("lifecycle", text(life.as_str())),
+                ("ended_as", text(ended_as)),
+                ("observation", text(observation)),
+                ("fenced", Value::Bool(fenced)),
+                (
+                    "lost_why",
+                    text(if life == Lifecycle::Lost {
+                        &r.lost_why
+                    } else {
+                        ""
+                    }),
+                ),
+                ("other_actions", actions),
+            ]);
+            let int = |n: u64| Value::Int(n as i64);
+            let optional = [
+                ("observation_since", since.filter(|_| unavailable).map(int)),
+                ("attempt", r.attempt.map(|a| int(a.into()))),
+                (
+                    "lost_since",
+                    r.lost_at.filter(|_| life == Lifecycle::Lost).map(int),
+                ),
+                ("observed_at", observed.map(int)),
+            ];
+            row.extend(optional.into_iter().filter_map(|(k, v)| Some((k, v?))));
+            if !r.doing.is_empty() {
+                let at = r.doing_at.map(|t| ("doing_at", int(t)));
+                row.push((
+                    "declared",
+                    object([("doing", text(&r.doing))].into_iter().chain(at)),
+                ));
+            }
             object(row)
         });
         Ok(object([("sessions", Value::List(rows.collect()))]))
@@ -1519,7 +1770,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         if !matches!(cur.lifecycle(), Lifecycle::Lost | Lifecycle::Reserved) {
             return Ok(cur);
         }
-        let fields = vec![("adopted", "1".into()), ("lost", String::new())];
+        let fields = vec![
+            ("adopted", "1".into()),
+            ("lost", String::new()),
+            ("lost_why", String::new()),
+        ];
         ctx.store
             .apply(&record(CAT, &rec.id, fields))
             .await
