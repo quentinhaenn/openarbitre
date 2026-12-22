@@ -61,8 +61,15 @@ const ACTIONS = [
   'prs.list', 'prs.account.list', 'prs.version', 'prs.merge', 'diff.summary', 'diff.summarize',
 ]
 
+/** The `pilot_only` ones, as the server declares them. Like the server, the stub refuses an action sent by the other route. */
+const RESERVED = new Set([
+  'agents.gesture.grant', 'agents.gesture.done', 'agents.gesture.send-back', 'agents.gesture.defer', 'agents.gesture.tick', 'agents.gesture.sub-add',
+  'agents.session.send', 'agents.orchestrator.thread', 'agents.chantier.decide', 'agents.chantier.reopen', 'agents.setup.start', 'agents.setup.mark', 'agents.trust.set', 'agents.story.draft',
+  'agents.roadmap.dates.set', 'anvil.kg.question.answer', 'anvil.module.switch', 'anvil.settings.set', 'inbox.triage', 'inbox.edit', 'inbox.accept', 'inbox.dismiss', 'prs.merge',
+])
+
 const READS = {
-  actions: () => ({ actions: ACTIONS.map((name) => ({ name, pilot_only: false, inputs: name === 'plan.add' ? ['project'] : [] })) }),
+  actions: () => ({ actions: ACTIONS.map((name) => ({ name, pilot_only: RESERVED.has(name), inputs: name === 'plan.add' ? ['project'] : [] })) }),
   presence: () => ({ open: S.open, remaining_s: 600, minutes: S.minutes, sandbox: S.sandbox, authenticators: S.authenticators }),
   'anvil.module.list': () => ({ modules: ['agents', 'anvil', 'diff', 'inbox', 'plan', 'prs'].map((id) => ({ id, enabled: id !== 'diff' || S.diff })) }),
   'agents.gesture.list': () => ({ gestures: Object.values(S.cards).map((c) => ({ id: c.id, status: c.state === 'done' || c.state === 'sent_back' ? c.state : 'active' })) }),
@@ -99,7 +106,7 @@ const APPLY = {
   'pilot/agents.chantier.decide': () => void (S.waiting = ''),
   'pilot/anvil.module.switch': (b) => ((S.diff = b.input.enabled), { enabled: b.input.enabled }),
   'pilot/inbox.triage': (b) => void (S.frictions = S.frictions.map((f) => (f.id === b.input.id ? { ...f, status: b.input.to } : f))),
-  'pilot/agents.session.stop': (b) => void (S.sessions = S.sessions.map((x) => (x.id === b.input.id ? { ...x, state: 'stopped', other_actions: [] } : x))),
+  'agents.session.stop': (b) => void (S.sessions = S.sessions.map((x) => (x.id === b.id ? { ...x, state: 'stopped', other_actions: [] } : x))),
 }
 
 const serve = async () => {
@@ -132,6 +139,8 @@ const serve = async () => {
     // cut after the headers: with no byte at all, Chrome itself sends the request again (RG-21)
     const cut = () => { res.writeHead(200, { 'Content-Length': 100 }); res.write('{', () => res.destroy()) }
     if (read && S.dropReads) return cut()
+    const name = action.replace('pilot/', '')
+    if (!read && ACTIONS.includes(name) && RESERVED.has(name) !== (name !== action)) return json({ ok: false, error: { id: name === action ? 'presence_required' : 'not_pilot_action', message: `${name}: wrong route` } })
     const planned = S.plan[action]
     const mode = Array.isArray(planned) ? (planned.length > 1 ? planned.shift() : planned[0]) : planned ?? 'ok'
     if (!read && !action.startsWith('presence/')) {
@@ -273,7 +282,7 @@ const CASES = [
   { fn: 'run', hash: '#/inbox', open: true, action: 'pilot/inbox.triage', body: { input: { id: 'f1', to: 'story' } }, read: 'inbox.list', refused: `Refused: ${NO}`,
     trigger: () => click('To a story', 'alpha'), done: async () => /to triage \(1\)/i.test(await shown()), // the heading is upper-cased by CSS
     next: (lost) => click('To a story', lost ? 'beta' : 'alpha') },
-  { fn: 'runInWindow', hash: '#/agents', action: 'pilot/agents.session.stop', body: { input: { id: 's1' } }, read: 'agents.session.list', refused: NO,
+  { fn: 'runInWindow', hash: '#/agents', action: 'agents.session.stop', body: { id: 's1' }, read: 'agents.session.list', refused: NO,
     trigger: () => click('Stop session', 'alpha'), done: async () => !(await button('Stop session', 'alpha')),
     next: (lost) => click('Stop session', lost ? 'beta' : 'alpha') },
 ]
@@ -371,7 +380,7 @@ const windowSteps = [
     await until(async () => (await shown()).includes('alpha'), 'the inbox was expected to be read')
   }],
   ['clean up: an unknown stop is said before a refused one (RG-09)', async () => {
-    S = { ...fresh(), open: true, sessions: [session('s1', 'alpha'), session('s2', 'beta')].map((x) => ({ ...x, state: 'inactive', shown: 'idle' })), plan: { 'agents.session.stop': [{ refuse: NO }, 'lost'], 'pilot/agents.session.stop': [{ refuse: NO }, 'lost'] } }
+    S = { ...fresh(), open: true, sessions: [session('s1', 'alpha'), session('s2', 'beta')].map((x) => ({ ...x, state: 'inactive', shown: 'idle' })), plan: { 'agents.session.stop': [{ refuse: NO }, 'lost'] } }
     await goto('#/agents')
     await click('Clean up 2 idle')
     await says(UNKNOWN, 'the unknown outcome was expected')
@@ -520,7 +529,7 @@ const notSentSteps = [
   // a silent `done` on G1 holds the page, then each function is tried on another screen
   ...CASES.map((c) => [`${c.fn}: with another action running, not sent and said; free once it ends`, async () => {
     // `decide` lives on a `g` route: hold the page from a screen with no panel
-    const [holder, hash, hold] = c.fn === 'decide' ? ['pilot/agents.session.stop', '#/agents', () => click('Stop session', 'alpha')] : ['pilot/agents.gesture.done', '#/cockpit?g=G1', MARK_DONE]
+    const [holder, hash, hold] = c.fn === 'decide' ? ['agents.session.stop', '#/agents', () => click('Stop session', 'alpha')] : ['pilot/agents.gesture.done', '#/cockpit?g=G1', MARK_DONE]
     S = { ...fresh(), open: true, plan: { [holder]: ['silent', 'ok'] } }
     await goto(hash)
     await hold()
