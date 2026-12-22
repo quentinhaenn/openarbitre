@@ -127,6 +127,9 @@ test('RG-23 a server that never answers ends as unknown at the limit, asked once
 test('RG-23 every request has a limit, longer for tests to run or a person to sign in', async () => {
   assert.equal(waitOf('/api/pilot/law.verify'), 600_000)
   assert.equal(waitOf('/api/pilot/anvil.calendar.connect'), 600_000)
+  assert.equal(waitOf('/api/diff.summarize'), 600_000)
+  assert.equal(waitOf('/api/diff.report'), 600_000)
+  assert.equal(waitOf('/api/diff.summary?input=%7B%7D'), 120_000)
   assert.equal(waitOf('/api/pilot/anvil.calendar.connection'), 120_000)
   assert.equal(waitOf('/api/plan.list?input=%7B%22q%22%3A%22/law.verify%22%7D'), 120_000)
   const saw = await served(() => undefined, async () => {

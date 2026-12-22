@@ -41,7 +41,10 @@ export const sent = <T extends Result | null>(answer: Promise<T>): Promise<T | R
 /** The page cannot say whether the write happened. */
 export const isUnknown = (r: Result | null): boolean => r?.ok === false && r.id === 'unreachable'
 /** How long a request may wait for its answer, in ms (ST-214 RG-23). */
-export const waitOf = (url: string): number => (/\/(law\.verify|anvil\.calendar\.connect)$/.test(url.split('?')[0]) ? 600_000 : 120_000)
+export const waitOf = (url: string): number => (/\/(law\.verify|anvil\.calendar\.connect|diff\.(summarize|report))$/.test(url.split('?')[0]) ? 600_000 : 120_000)
+
+/** The limit of a request, joined with the page's own reason to stop it. */
+const until = (limit: AbortSignal, stop?: AbortSignal | null) => (stop ? AbortSignal.any([stop, limit]) : limit)
 
 /** The window's secret (ST-85, D-9): JS memory only, never stored; a reload loses it. */
 let secret: string | null = null
@@ -99,7 +102,7 @@ async function send(url: string, init: RequestInit = {}): Promise<Result> {
   let text: string
   try {
     // no-store: Chrome holds a read behind an identical one still in flight
-    text = await (await fetch(url, { cache: 'no-store', ...init, headers, signal: AbortSignal.timeout(waitOf(url)) })).text()
+    text = await (await fetch(url, { cache: 'no-store', ...init, headers, signal: until(AbortSignal.timeout(waitOf(url)), init.signal) })).text()
   } catch {
     throw new Unreachable()
   }
@@ -140,7 +143,7 @@ export async function changes(since: number, stop?: AbortSignal): Promise<number
   let r: Response
   let text: string
   try {
-    r = await fetch(url, { cache: 'no-store', signal: stop ? AbortSignal.any([stop, limit]) : limit })
+    r = await fetch(url, { cache: 'no-store', signal: until(limit, stop) })
     text = await r.text()
   } catch {
     if (limit.aborted && !stop?.aborted) return null // the server holds this request while nothing changes
