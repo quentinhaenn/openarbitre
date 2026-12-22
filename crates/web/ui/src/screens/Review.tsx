@@ -1,8 +1,8 @@
 import { AlertTriangle, ChevronRight, CheckCircle2, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { read } from '../api.ts'
-import { locatorOfSel } from '../live.ts'
-import { useRoute } from '../route.ts'
+import { locatorOfSel, selOf } from '../live.ts'
+import { hashOf, useRoute } from '../route.ts'
 import { clearIf, outcomeLine } from '../card.ts'
 import { baseWords, gateOf } from '../gateReads.ts'
 import { ENVIRONMENTS, locatorText, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
@@ -158,8 +158,8 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
       alive = false
     }
   }, [seedKey])
-  const send = async (d: RDecision, state: 'accepted' | 'rejected', text?: string) => {
-    const r = await st.runInWindow('diff.review', diffReviewInput(pr.locator, pr.head, d, state, text), `Open the Touch ID window to record your review of ${d.id}.`)
+  const reject = async (d: RDecision, text: string) => {
+    const r = await st.runInWindow('diff.review', diffReviewInput(pr.locator, pr.head, d, 'rejected', text), `Open the Touch ID window to record your review of ${d.id}.`)
     if (!r) return
     if (!r.ok) st.setSay(outcomeLine(r))
     else (setRejecting((x) => (x === d.id ? null : x)), setReason(clearIf(reason)))
@@ -201,10 +201,10 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
               <div className="mt-2 space-y-1">
                 <input value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" placeholder="Why (one line, 200 characters)" className="h-8 w-full rounded-md border border-line-strong px-2 text-sm" />
                 {reason && reasonError(reason) && <p className="text-sm text-error">{reasonError(reason)}</p>}
-                <div className="flex gap-2"><Button v="risky" size="sm" disabled={reasonError(reason) !== null} onClick={() => void send(d, 'rejected', reason)}>Reject</Button><Button size="sm" onClick={() => setRejecting(null)}>Cancel</Button></div>
+                <div className="flex gap-2"><Button v="risky" size="sm" disabled={reasonError(reason) !== null} onClick={() => void reject(d, reason)}>Reject</Button><Button size="sm" onClick={() => setRejecting(null)}>Cancel</Button></div>
               </div>
             ) : (
-              <div className="mt-2 flex gap-2"><Button size="sm" onClick={() => void send(d, 'accepted')}>Accept</Button><Button v="danger" size="sm" onClick={() => (setRejecting(d.id), setReason(''))}>Reject</Button></div>
+              <div className="mt-2 flex gap-2"><a className="self-center text-sm text-action hover:underline" href={hashOf({ page: 'review', sel: selOf(pr.locator), g: d.id })}>Read the sources and decide</a><Button v="danger" size="sm" onClick={() => (setRejecting(d.id), setReason(''))}>Reject</Button></div>
             )}
           </li>
         ))}
