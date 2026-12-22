@@ -35,11 +35,11 @@ Fourteen, by hand. Three were wrong and are now tests: an accepted neighbour on 
 
 - Before the review: 36. 34 caught, one did not compile (the visited set of `owes`), one survived: in `later()` of `carry.rs`, a followed block that can no longer be told. A test was added; it now fails on that case.
 - On the fixes: 15. 14 caught, one did not compile (the order of `Acknowledged` in `state`).
-- On the counter-review's: 21 different ones (some tried again after a change). 18 were caught at once; three survived and have a test since: an acceptance at the very moment of the naming, a question on older content, the latest of two inherited rejections.
+- On the counter-review's: 17 different ones (some tried again after a change). 14 were caught at once; three survived and have a test since: an acceptance at the very moment of the naming, a question on older content, the latest of two inherited rejections.
 
 ## Counter-review (2026-12-22, on `42854c36`, then on `d6ba8926`)
 
-**First reading: changes requested**, two High. **Second reading: approved once R-1 and its test are in**, with no third reading needed. Both are in, R-2 too. By hand, nothing run by the reviewer.
+**First reading: changes requested**, two High. **Second reading: approved once S-1 and its test are in**, with no third reading needed. Both are in, S-2 too. By hand, nothing run by the reviewer.
 
 | Id | Severity | Finding | Outcome |
 |---|---|---|---|
@@ -47,10 +47,10 @@ Fourteen, by hand. Three were wrong and are now tests: an accepted neighbour on 
 | N-2 | **High** | An acceptance older than the rejection took it over, when a branch went back and forth | Fixed, also when the rejection is inherited |
 | N-3 | Medium | An acknowledgement closed an unanswered question; against the pilot's precision on C-5 | Fixed |
 | N-4 | Medium | A successor that took more lines after its acceptance covered them | Fixed: the acceptance must be of the current revision |
-| N-5 | Medium | A rejected part undone, then put back as it was, is no longer owed once the successor of the rest is accepted: it comes back as a new decision, a warning at normal importance | **Not fixed**, stated in RG-24 and R-1: the record holds no content hash |
+| N-5 | Medium | A rejected part undone, then put back as it was, is no longer owed once the successor of the rest is accepted: it comes back as a new decision, a warning at normal importance | **Not fixed**, stated under "Stated ceilings" of the specs and in contract row R-1: the record holds no content hash |
 | N-6 | Low | Successors that do not count, empty revision, a comment | Fixed. The reason `change_removed` of a moved hunk stays: a tested ST-207 choice, no rule here reads it. Two lineage records of the same time: left as they are |
-| R-1 | Low | An acceptance or a question of another content closed the question | Fixed (C-5) |
-| R-2 | Low | A rejection already settled could be asked for once more | Fixed, one walk instead of two |
+| S-1 | Low | An acceptance or a question of another content closed the question | Fixed (C-5) |
+| S-2 | Low | A rejection already settled could be asked for once more | Fixed, one walk instead of two |
 
 PR 2 must give `carriers` the current review revision of every live decision, and the log oldest first.
 

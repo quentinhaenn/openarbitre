@@ -38,7 +38,7 @@
   "8_review": {
    "status": "in_progress",
    "file": ".ctdd/stories/ST-223/07_review.md",
-   "note": "PR 1 reviewed, findings settled"
+   "note": "PR 1 reviewed, then counter-reviewed twice; every finding settled but N-5, a stated limit"
   }
  },
  "tasks": {
@@ -78,7 +78,7 @@
   },
   "T-6": {
    "status": "todo",
-   "note": "actions, pilot-only list; owed revisions from lineage::last_revision",
+   "note": "actions, pilot-only list; accept and acknowledge write the revision of lineage::last_revision; carriers needs the current review revision of every live decision, and the log oldest first",
    "at": "2026-12-22T11:50:49+01:00",
    "pr": 2
   },
