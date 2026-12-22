@@ -63,3 +63,10 @@ Independent delta review of the amendment (Opus, by reading, `b11878bc..80c882fd
 - a comment over 100 columns.
 
 Wrong cases tried on them: the clearing removed, the pilot refused on an unresolved gesture; 4 tests fail, those two among them.
+
+Second delta review (Opus, by reading, `80c882fd..936b2a86`), 2026-12-22: **go**. Folded in after it, not reviewed again:
+
+- a run refused before step 3 (a name two projects hold, a contradicted identity) or by the merge gate kept a dead go; now any run tried clears it, except while the gesture is executing (`any_run_tried_after_a_move_clears_the_go`, each case seen failing without its fix);
+- the pilot's ticket is tested from the principal to the envelope's read (`only_the_authenticated_pilot_gets_a_pilot_ticket`).
+
+Not done: clearing the go when a new approval finds the copy stale. That path is reached only when no go is stored (`grant_checks`), so there is nothing to clear, and a test holds that it writes one field.
