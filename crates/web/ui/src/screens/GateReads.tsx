@@ -86,7 +86,7 @@ export function VerdictWell({ item, locator, head, listed, open, total, unread, 
       </div>
       <div className="vcons">
         <button ref={refuseRef} type="button" className="btn" disabled={busy || !!off} title={off ?? undefined} aria-label={`Refuse ${name}`} aria-expanded={refusing} onClick={() => setRefusing(true)}>Refuse</button>
-        <span className="t-meta">Records your refusal with its reason. Merge is then off here until you accept the decision or take the refusal back.</span>
+        <span className="t-meta">Records your refusal with its reason. Merge is off here while this refusal stands in the summary.</span>
         {refusing && (
           <form className="vwhy" onSubmit={(e) => { e.preventDefault(); if (!busy && !off && !bad) void send('rejected', refuseRef.current, reason) }}>
             <label>Why you refuse

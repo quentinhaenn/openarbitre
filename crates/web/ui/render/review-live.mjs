@@ -34,6 +34,8 @@ const fresh = () => ({
   state: 'open',
   merges: [],
   mergeAnswer: undefined,
+  session: false,
+  refreshes: 0,
   sent: [],
 })
 let S = fresh()
@@ -53,8 +55,9 @@ const answer = (action, input) => {
     case 'anvil.project.list': return { projects: [{ name: 'p', environment: 'personal', repos: ['/r/anvil'] }] }
     case 'prs.account.list': return { accounts: [{ environment: 'personal', login: 'me' }] }
     case 'prs.version': return { fetched_at: Date.now(), snapshot_version: 1, status: 'ok' }
-    case 'prs.refresh': return { environment: 'personal', status: 'ok' }
-    case 'prs.list': return { environment: 'personal', viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: [{ locator: LOC, title: 'Nextest configuration', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
+    case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
+    case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
+    case 'prs.list': return { environment: 'personal', viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
     case 'diff.report': return { report, comparison }
     case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
     case 'diff.excerpt': {
@@ -67,8 +70,8 @@ const answer = (action, input) => {
     case 'pilot/prs.merge': {
       S.merges.push(input.input)
       if (S.mergeAnswer === 'lost') return (S.state = 'merged', 'lost')
-      if (S.mergeAnswer && !input.input.override_reason) return refuse(S.mergeAnswer, 'layers')
-      S.state = 'merged'
+      if (S.mergeAnswer && S.mergeAnswer !== 'slow list' && !input.input.override_reason) return refuse(S.mergeAnswer, 'layers')
+      if (S.mergeAnswer !== 'slow list') S.state = 'merged'
       return { decision_check: input.input.override_reason ? 'overridden' : 'checked', locator: LOC, merge_sha: 'e'.repeat(40) }
     }
     case 'pilot/diff.review': {
@@ -232,10 +235,42 @@ try {
   // a lost answer is unknown, and is not sent again
   await open({ mergeAnswer: 'lost' })
   await click('Merge')
-  await wait(() => /not known|may have|unknown/i.test(document.body.innerText), 'a lost answer is said as unknown')
+  await wait(() => /may have been received/.test(document.body.innerText), 'a lost answer is said as unknown')
   await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'the list is read again: it did merge')
   await new Promise((r) => setTimeout(r, 400))
   assert.equal(S.merges.length, 1, 'and never retried')
+
+  // the question of a working session: a head that moves under it sends nothing
+  await open({ session: true })
+  await click('Merge')
+  await wait(() => /still working on this branch/.test(document.querySelector('.mergebox')?.textContent), 'the merge asks first')
+  assert.equal(S.merges.length, 0)
+  S.head = 'c'.repeat(40)
+  await click('Refresh')
+  await wait(() => /head moved since this report was read: read it again before merging/.test(document.querySelector('.mergebox')?.textContent), 'the head moved under the question')
+  await p.evaluate(() => [...document.querySelectorAll('.mergebox button')].filter((b) => /merge/i.test(b.textContent)).forEach((b) => b.click()))
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal(S.merges.length, 0, 'a head that was not read is never merged')
+  await open({ session: true })
+  await click('Merge')
+  await wait(() => [...document.querySelectorAll('.mergebox button')].some((b) => b.textContent === 'Yes, merge'), 'asked again')
+  await click('Yes, merge')
+  await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'merged after the question')
+
+  // merged, the list not read again yet: no second merge
+  await open({ mergeAnswer: 'slow list' })
+  await click('Merge')
+  await wait(() => /Merged/.test(document.body.innerText), 'merged')
+  assert.equal((await button('Merge')).off, true, 'no second merge on a list that is late')
+  assert.equal(S.merges.length, 1)
+
+  // not confirmed: said in the box, GitHub is read again
+  await open({ mergeAnswer: 'pr_merge_unconfirmed' })
+  const before = S.refreshes
+  await click('Merge')
+  await wait(() => /may or may not have happened/.test(document.querySelector('.mergebox')?.textContent), 'the doubt stays in the box')
+  await new Promise((r) => setTimeout(r, 300))
+  assert.equal(S.refreshes, before + 1, 'and GitHub is asked once')
 
   // off: a refused decision, another head
   await open({ reviews: { 'config:.config/nextest.toml': { review: 'rejected', reason: 'too wide', reviewed_head: HEAD } } })
@@ -270,6 +305,9 @@ try {
   S = fresh()
   await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}`)
   await wait(() => !!document.querySelector('button[aria-expanded="true"]') && [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Merge'), 'the old list opens on the pull request, with its merge')
+  await click('Merge')
+  await wait(() => /Merged/.test(document.body.innerText), 'the old list still merges')
+  assert.deepEqual(S.merges, [{ environment: 'personal', locator: LOC, head: HEAD, title: `Merge ${LOC}: Nextest configuration`, message: '' }])
   await p.close()
   console.log('PASS ST-220 live')
 } finally { await cleanup(started) }

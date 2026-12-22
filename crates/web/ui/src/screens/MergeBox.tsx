@@ -1,24 +1,30 @@
 import { Bot, GitMerge } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { list, read, str } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { toSession } from '../model.ts'
-import { agentRequest, confirmText, defaultTitle, footerText, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput } from '../prs.ts'
+import { agentRequest, confirmText, defaultTitle, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput } from '../prs.ts'
 import type { ReviewRow } from '../review.ts'
 import { go } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button } from '../ui.tsx'
 
 /** The merge of a whole pull request, shared by the old list and the review page. */
-export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: ReviewRow; off: string | null; blocked: string[]; note?: string | null; onMerged: () => void; onRefused: () => void }) {
+export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: ReviewRow; off: string | null; blocked: string[]; note?: string | null; onMerged?: () => void; onRefused: () => void }) {
   const st = useStore()
-  const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(null)
+  const [refusal, setRefusal] = useState('') // answered by "Merge anyway"
+  const [said, setSaid] = useState('') // any other refusal, or a lost answer: stays until the next try
   const [why, setWhy] = useState('')
   const [title, setTitle] = useState(defaultTitle(pr))
   const [message, setMessage] = useState('')
   const [asking, setAsking] = useState(false)
   const [phase, setPhase] = useState('')
   const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState(false) // merged: the list may be late to say it
+  const box = useRef<HTMLElement>(null)
+  const stop = busy || done || blocked.length > 0 || !!off
+  // a disabled or removed button drops the focus: it stays in the box
+  useEffect(() => { if (!busy && (refusal || said) && document.activeElement === document.body) box.current?.focus({ preventScroll: true }) }, [busy, refusal, said])
   const sess = useRead('agents.session.list')
   const sessions = sess?.ok ? list(sess.data, 'sessions').flatMap((o) => toSession(o) ?? []) : null
   const holding = holder(pr, sessions)
@@ -36,30 +42,33 @@ export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: 
   }, [holding?.chantier])
   const merge = async (reasonText = '') => {
     setAsking(false)
+    if (stop) return
     setBusy(true)
+    setSaid('')
     const r = await st.runInWindow('prs.merge', mergeInput(pr.environment, pr, title, message, reasonText), `Open the Touch ID window to merge ${locatorText(pr.locator)}.`).finally(() => setBusy(false))
     if (!r) return
     if (r.ok) {
+      setDone(true)
       st.setSay({ ok: true, text: mergedText(pr.locator, str(r.data, 'decision_check') ?? '') })
       st.reload()
-      return onMerged()
+      return onMerged?.()
     }
     const o = outcomeLine(r)
-    if (mergeAnywayOffered(r.id) || r.id === 'pr_override_reason_invalid') return setRefusal({ id: r.id, text: o.text })
-    st.setSay(o)
-    st.reload() // a lost answer may be a merge: the list says it
+    if (mergeAnywayOffered(r.id) || r.id === 'pr_override_reason_invalid') return setRefusal(o.text)
+    setSaid(o.text)
+    st.setSay(o) // still told when the pilot left the page
     onRefused()
   }
   const ask = confirmText(holding, phase)
   return (
-    <section className="mergebox border-t border-line pt-3">
+    <section ref={box} tabIndex={-1} aria-label={`Merge ${locatorText(pr.locator)}`} className="mergebox border-t border-line pt-3 outline-none">
       {blocked.length > 0 && <ul className="mb-2 text-[13px] text-error">{blocked.map((l) => <li key={l}>{l}</li>)}</ul>}
       {blocked.length === 0 && off && <p className="mb-2 text-[13px] text-attention">{off}</p>}
       {refusal && (
         <div role="alert" className="mb-2 rounded-lg bg-error/10 px-3 py-2.5 text-[13px] text-error ring-1 ring-error/40">
-          <p>{refusal.text}</p>
-          <input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} aria-label="Reason to merge anyway" className="mt-2 h-8 w-full rounded-md border border-error/40 bg-surface px-2 text-[13px]" />
-          <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={busy || !why.trim() || blocked.length > 0 || !!off} onClick={() => void merge(why)}>Merge anyway</Button><Button size="sm" onClick={() => setRefusal(null)}>Cancel</Button></div>
+          <p>{refusal}</p>
+          <input autoFocus value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} aria-label="Reason to merge anyway" className="mt-2 h-8 w-full rounded-md border border-error/40 bg-surface px-2 text-[13px]" />
+          <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={stop || !why.trim()} onClick={() => void merge(why)}>Merge anyway</Button><Button size="sm" onClick={() => (setRefusal(''), setWhy(''))}>Cancel</Button></div>
         </div>
       )}
       {req ? (
@@ -77,14 +86,15 @@ export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: 
           {asking && ask && (
             <div role="alert" className="mb-2 rounded-lg bg-attention/10 px-3 py-2.5 text-[13px] text-attention ring-1 ring-attention/40">
               <p>{ask}</p>
-              <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={busy} onClick={() => void merge()}>Yes, merge</Button><Button size="sm" onClick={() => setAsking(false)}>Cancel</Button></div>
+              <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={stop} onClick={() => void merge()}>Yes, merge</Button><Button size="sm" onClick={() => setAsking(false)}>Cancel</Button></div>
             </div>
           )}
+          {said && <p role="alert" className="mb-2 text-[13px] text-error">{said}</p>}
           {note && <p className="mb-2 text-[13px] text-soft">{note}</p>}
-          <Button v="primary" disabled={busy || blocked.length > 0 || !!off} title={off ?? undefined} onClick={() => (ask ? setAsking(true) : void merge())}><GitMerge className="size-4" aria-hidden />Merge</Button>
+          <Button v="primary" disabled={stop} title={off ?? undefined} onClick={() => (ask ? setAsking(true) : void merge())}><GitMerge className="size-4" aria-hidden />Merge</Button>
         </>
       )}
-      <p className="mt-2 text-xs text-soft">{footerText(st.presence?.open === true)}</p>
+      <p className="mt-2 text-xs text-soft">Merges with the {pr.environment} GitHub account. Touch ID is asked unless its window is already open on this page.</p>
     </section>
   )
 }

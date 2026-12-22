@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { outcomeLine, toCard } from './card.ts'
 import { toSession } from './model.ts'
 import {
-  agentRequest, checksWords, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
+  agentRequest, checksWords, blockerWords, confirmText, defaultTitle, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
 } from './prs.ts'
 
 const pr = { locator: 'acme/app#7', headRef: 'an/login/s-aaaaaaaaaaaa', crossRepo: false }
@@ -70,11 +70,6 @@ test('an agent request is an active merge request citing this PR, nothing else',
   assert.equal(agentRequest(pr, [request({ scope: 'production' })]), null)
   assert.equal(agentRequest(pr, [request({ objects: [{ kind: 'code_review', locator: 'acme/app#8' }] })]), null)
   assert.equal(agentRequest(pr, [request({ objects: [{ kind: 'ci_run', locator: 'acme/app#7' }] })]), null)
-})
-
-test('the footer sentence follows the window', () => {
-  assert.equal(footerText(false), 'Touch ID once, then the window stays open. Merge now and Hand to an agent exclude each other: handing it adds one request in Needs you, authorized once.')
-  assert.equal(footerText(true), 'No Touch ID needed (window open). Merge now and Hand to an agent exclude each other: handing it adds one request in Needs you, authorized once.')
 })
 
 test('a merge asks once, naming the session and the unvalidated step', () => {

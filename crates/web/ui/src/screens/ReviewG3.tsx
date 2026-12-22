@@ -390,7 +390,7 @@ function FullDiff({ fx }: { fx: Fixture }) {
   )
 }
 
-function Leaf({ fx, m, cur, judge, row }: { fx: Fixture; m: Model; cur: string | null; judge: Judge; row?: ReviewRow }) {
+function Leaf({ fx, m, cur, judge, row, refresh }: { fx: Fixture; m: Model; cur: string | null; judge: Judge; row?: ReviewRow; refresh?: () => void }) {
   const alert = m.alert
   return (
     <section className="sheet" aria-label={`Review of pull request ${m.pr}`}>
@@ -443,7 +443,7 @@ function Leaf({ fx, m, cur, judge, row }: { fx: Fixture; m: Model; cur: string |
         {fx.live && row?.state === 'open' && (
           <>
             <h2 className="dh"><span className="runhead">Merge</span><span className="dt">For the whole pull request, apart from the verdicts</span></h2>
-            <MergeBox pr={row} off={mergeHereOff(judge.listed, m.head)} blocked={judge.gate.kind === 'read' ? mergeBlockedLines(judge.gate.review.items) : []} note={unsettledLine(judge.gate)} onMerged={judge.again} onRefused={judge.again} />
+            <MergeBox key={row.head} pr={row} off={mergeHereOff(judge.listed, m.head)} blocked={judge.gate.kind === 'read' ? mergeBlockedLines(judge.gate.review.items) : []} note={unsettledLine(judge.gate)} onRefused={() => (judge.again(), refresh?.())} />
           </>
         )}
       </div>
@@ -542,7 +542,7 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
           </details>
         )}
       </header>
-      <Leaf fx={fx} m={m} cur={cur} judge={judge} row={row} />
+      <Leaf fx={fx} m={m} cur={cur} judge={judge} row={row} refresh={github?.refresh} />
     </div>
     <div className="mnext"><NextStep fx={fx} ds={ds} cur={cur} /></div>
     <div className="dock">
