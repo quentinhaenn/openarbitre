@@ -242,3 +242,42 @@ fn stored_session_lost_is_null_once_the_lost_record_is_ended() {
     assert_eq!(served(&f), None);
     assert_eq!(stored(&f, "id"), "session_lost", "no write cleared it");
 }
+
+// CTDD: ST-217 "Rows PR B adds": a refusal with every optional field is an answer callers can read
+#[test]
+fn a_stored_refusal_is_declared_by_show_and_list() {
+    let f = fx_builtin("rf-declared");
+    f.coded(GEN_X, true, true, &ROOT_FILES);
+    let attempt = f.get(KEY).attempt();
+    plant(&f, "session_cap_reached", attempt, 3, "45000", "why");
+    f.put_field("chantier", KEY, "launch_refused_after", "st-8");
+    // `run` checks both answers against their declared output
+    let m = served(&f).expect("served by show");
+    let mut keys: Vec<&str> = m.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "after",
+            "at",
+            "attempt",
+            "cause",
+            "class",
+            "id",
+            "message",
+            "not_before",
+            "tries"
+        ]
+    );
+    let Value::Object(o) = f.run(LIST, &[], &[]).expect("list") else {
+        panic!("an object")
+    };
+    let Some(Value::List(rows)) = o.get("chantiers") else {
+        panic!("rows")
+    };
+    let row = rows.iter().find(|r| txt(r, "chantier") == KEY);
+    let Some(Value::Object(row)) = row else {
+        panic!("the row")
+    };
+    assert_eq!(row.get("launch_refused"), Some(&Value::Object(m)));
+}
