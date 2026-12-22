@@ -26,8 +26,8 @@ One PR, `story/st-214-outcomes`, about four agent sessions. The first version pl
 
 ## Wrong cases to try
 
-Each must fail a test, and the PR says so: (a) `sent` also used on the window step; (b) `sent` that leaves `unexpected` alone; (c) one retry on a lost answer; (d) the prompt's `run` without its helper; (e) `alone` still saying "Nothing was sent"; (f) an unknown setup item left ticked; (g) "Refused:" before the unknown words; (h) an unknown outcome changed to a success when the next read works; (i) `sent` around a read; (j) a cancelled Touch ID said as refused, or not said; (k) a form that closes, or a text that goes, on an unknown outcome.
+Each must fail a test, and the PR says so: (a) `sent` also used on the window step; (b) `sent` that leaves `unexpected` alone; (c) one retry on a lost answer; (d) the prompt's `run` without its helper; (e) `alone` saying "Nothing was sent" for a lost send; (f) an unknown setup item left ticked; (g) "Refused:" before the unknown words; (h) an unknown outcome changed to a success when the next read works; (i) `sent` around a read; (j) a cancelled Touch ID said as refused, or not said; (k) a form that closes, or a text that goes, on an unknown outcome; (l) "Checked" after a lost second call of `liveCheck`; (m) a date sent twice, on Enter then on leaving the field.
 
 ## Not verified by this plan
 
-The real Touch ID prompt and a real service that stops in the middle of a write. The pilot can see the second one cheaply: stop the service, click a setting, start it again.
+The real Touch ID prompt and a real service that stops in the middle of a write. The pilot can see a lost send cheaply: with the Touch ID window open, stop the service, then click a setting.

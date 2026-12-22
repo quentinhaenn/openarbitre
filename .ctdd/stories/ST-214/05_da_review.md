@@ -184,3 +184,15 @@ One fresh reviewer (Opus, read-only, `devil-advocate` and `ponytail-review`) on 
 | M-7 the read after a plain-route write | accepted: RG-06 |
 | m-1 to m-8 | accepted; m-5 becomes RG-23, m-8 is the measure above |
 | Ponytail: one test less in `sent`, `sent` inside the local helpers, RG-15 deleted | accepted |
+
+## Independent pass on the second version, round 2
+
+The same reviewer, on 0b4bd9c9. **No design blocker left; five text corrections asked before the signature**, and six minor ones. All accepted and applied:
+
+- N-1: `run` and `runInWindow` say why nothing was sent, not only `alone` (RG-22).
+- N-2: one form of words for outcome (1), true for the window, the proof and the header (RG-22).
+- N-3: AC-5 restated, so that `VerbBar` and `MergeBox` meet it.
+- N-4: the typed reference in `Inbox`; a date sent twice in `Milestones`; the minutes and project in `Agenda`.
+- N-5: `liveCheck` ignored its second answer and would have said "Checked" after a lost one.
+
+The reviewer asked for no third pass, only a check of those lines; the session that wrote the plan did that check.

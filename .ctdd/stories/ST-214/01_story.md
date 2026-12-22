@@ -41,10 +41,10 @@ The page must never say "Nothing was sent" or "Refused" for (3): the pilot would
 - **AC-2** A lost or unreadable answer is never worded "Nothing was sent", "Refused" or "failed".
 - **AC-3** The page never sends an action a second time without a new click of the pilot. A sequence stops at the first unknown outcome; independent items sent together each get their own. (What the browser itself may do: RG-21.)
 - **AC-4** A server that cannot be reached while the window opens is outcome (1), and never locks the page.
-- **AC-5** What the pilot typed stays, and the form that holds it stays open, until the server has accepted. A confirmation question or a selection may close: the next send then needs a new choice.
+- **AC-5** What the pilot typed is kept until the server has accepted: its form stays open, or opens again with the text in it. A confirmation question or a selection may close: the next send then needs a new choice.
 - **AC-6** Reads keep their behaviour.
 - **AC-7** No `.rs` file, `docs/contract/`, `presence.ts`, `App.tsx`, server action or dependency changes.
-- **AC-8** ST-213 and ST-205 read the three outcomes with one adapter: `null` not sent, id `unreachable` unknown, any other id refused. Two server ids state a doubt and count as unknown too: `pr_merge_unconfirmed`, and `session_lost` as the answer of a launch.
+- **AC-8** ST-213 and ST-205 read the three outcomes with one adapter: `null` not sent, id `unreachable` unknown, any other id refused. Two server ids state a doubt and count as unknown too: `pr_merge_unconfirmed`, and `session_lost` as the answer of a launch, whose words on the page do not change.
 - **AC-9** A successful re-read never turns an unknown outcome into a success or a failure.
 - **AC-10** What each action guarantees when sent twice is written before any resend by hand (`02_specs.md`).
 

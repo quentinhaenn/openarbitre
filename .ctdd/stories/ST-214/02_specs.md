@@ -9,7 +9,7 @@ Rule ids are stable: a rule kept from the first version keeps its number. Layers
 | When | the window did not open, or another action holds the page | the send returned a refusal the server wrote | the send got no answer, or one the page cannot read |
 | Value | `null` (`runInWindow`, `run`, `switchModule`), `false` (`setting`, `decide`) | the server's `{ok: false, id, message}` | `{ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME}`; `false` for `setting`, `decide` |
 | Words | why, and that nothing was sent (RG-22) | `Refused: …`, as today | `UNKNOWN_OUTCOME`, without "Refused" |
-| After | page free | page free, state read again as today | page free, state read again once, line kept 20 s |
+| After | page free | page free, state read again as today | page free, state read again, line kept 20 s |
 
 `UNKNOWN_OUTCOME` becomes: `No readable answer came back: this may have been done, or may still be finishing. Read the state before trying again.`
 
@@ -20,7 +20,7 @@ Rule ids are stable: a rule kept from the first version keeps its number. Layers
 - **RG-01 [J]** Not sent is `null` or `false`, and no action request leaves. `decide` has no window step: its only outcome (1) is a page held by another action.
 - **RG-02 [H]** A refusal the server wrote is returned unchanged.
 - **RG-03 [H]** Only the send of the action can give (3). A server that cannot be reached during the window step gives (1).
-- **RG-04 [U]** `sentence('unreachable', …)` and `outcomeLine` give `UNKNOWN_OUTCOME` alone. The page's own ids `touch_id`, `enrol` and `unexpected`, and `pr_merge_unconfirmed`, also lose the "Refused" prefix. The unknown words match none of `/nothing was sent|refused|failed|not applied/i`.
+- **RG-04 [U]** `sentence('unreachable', …)` and `outcomeLine` give `UNKNOWN_OUTCOME` alone. The page's own ids `touch_id`, `enrol` and `unexpected`, and `pr_merge_unconfirmed`, also lose the "Refused" prefix; that last one reads "The merge may or may not have happened: refresh the list before trying again." The unknown words match none of `/nothing was sent|refused|failed|not applied/i`.
 - **RG-05 [J]** After an unknown outcome the page has called `fetch` once for the action. No timer, no retry.
 - **RG-06 [J]** After an unknown outcome the state is read again at least once, for plain-route writes as well. If that read fails too, the page shows the service as down.
 - **RG-07 [J]** After each outcome the next action is accepted.
@@ -31,13 +31,13 @@ Rule ids are stable: a rule kept from the first version keeps its number. Layers
 - **RG-12 [J]** AC-5, on each screen of G-10 and on the message typed to an agent. A form that now stays open turns its button off while it sends.
 - **RG-13 [H]** `read` never gives the unknown outcome: a read that is lost stays `Unreachable`, an unreadable one stays `unexpected`.
 - **RG-14 [J]** The body of each write is the same as before: the stub records it, the test compares it with a literal. No key or request id is added.
-- **RG-16 [J]** A server that cannot be reached inside the Touch ID prompt shows "The server cannot be reached. Nothing was sent." in the prompt. Cancel frees the page.
+- **RG-16 [J]** A server that cannot be reached inside the Touch ID prompt shows "Nothing was sent: the server cannot be reached." in the prompt. Cancel frees the page.
 - **RG-17 [H]** Four real answers: cut after the headers, JSON cut short, plain text, a refusal. The first three give (3), the last gives (2). The server receives one request each time.
 - **RG-18 [J]** The outcome stays unknown when the read that follows shows the action done.
 - **RG-19** The page never promises "no second effect". What a resend by hand does: next table.
-- **RG-20 [J]** Enrolling, removing a key, re-checking a source, "Check live state" and closing the window say their unknown outcome too.
-- **RG-21** Known limit, measured: **the browser itself can send a request again**. When a reused connection closes without a single byte of answer, Chrome may resend it, unseen by the page. In one of three such runs, one `fetch` reached the stub six times; the two others, once. An answer cut after its headers was not resent (one run). `anvil serve` closes a connection that way when its process stops in the middle of a request (read in the code, not reproduced). A pilot action resent to the restarted server is then refused, because the window's secret lives in memory only; a plain-route write has no such guard. Nothing is built for it here (arbitration 6). The test stubs send the headers before they cut.
-- **RG-22 [J]** Outcome (1) is said: "The Touch ID window did not open: nothing was sent." followed by the reason; "Touch ID was cancelled: nothing was sent."; "Nothing was sent: another action is running." The same after a cancelled proof or production confirmation in `act`.
+- **RG-20 [J]** Enrolling, removing a key, re-checking a source, "Check live state" and closing the window say their unknown outcome too. "Check live state" says "Checked" only when both its calls succeeded.
+- **RG-21** Known limit, measured: **the browser itself can send a request again**. When a reused connection closes without a single byte of answer, Chrome may resend it, unseen by the page. In one of three such runs, one `fetch` reached the stub six times; the two others, once. An answer cut after its headers was not resent (two runs). `anvil serve` closes a connection that way when its process stops in the middle of a request (read in the code, not reproduced). A pilot action resent to the restarted server is then refused, because the window's secret lives in memory only; a plain-route write has no such guard. Nothing is built for it here (arbitration 6). The test stubs send the headers before they cut.
+- **RG-22 [J]** Outcome (1) is always said, as "Nothing was sent: " followed by the reason, without "Refused": the page is held ("another action is running."), the window is closed (`run`: "the Touch ID window is closed."), Touch ID was cancelled, or the reason the window, the proof or the production confirmation gave. The browser's own message is kept word for word: `needsFreshClick` reads it.
 - **RG-23** Known limit: a server that accepts a request and never answers holds the page, since `api.ts` has no timeout. Not changed here: a timeout would create unknown outcomes for actions that are only slow.
 
 ## What a second send does
