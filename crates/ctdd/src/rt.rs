@@ -71,7 +71,7 @@ impl Case {
 }
 
 /// Key of `input`: first 16 hex characters of `sha256(format!("{input:?}"))`.
-// ponytail: a test can forge keys and an unstable `Debug` gives unstable keys; review checks the key is the production input (OPEN-209-9).
+// ponytail: a test can forge keys and an unstable `Debug` gives unstable keys; review checks the key is the production input (OPEN-209-9). Hits of a test that carries no tag of the rule count too.
 pub fn case<T: std::fmt::Debug + ?Sized>(input: &T) -> Case {
     Case(crate::canon::sha_hex(format!("{input:?}").as_bytes())[..16].to_string())
 }

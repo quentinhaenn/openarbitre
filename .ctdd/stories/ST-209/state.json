@@ -86,7 +86,7 @@
     },
     "T-4": {
       "status": "done",
-      "note": "six rules exercised in crates/agents/tests/agents_law.rs (INV-01 12, INV-02 456, INV-03 12, REF-01 11, REF-02 22, REF-03 269 distinct). law verify: REF-01/02 MISSING, two checks in cli agents_session (required-features test-actions) never run by cargo test -p anvil | superseded: law.verify now enables test-actions for anvil (REF-01, REF-02), the T-4 tests carry the CTDD tag",
+      "note": "six rules exercised in crates/agents/tests/agents_law.rs (INV-01 12, INV-02 456, INV-03 12, REF-01 11, REF-02 22, REF-03 269 distinct). law verify: REF-01/02 MISSING, two checks in cli agents_session (required-features test-actions) never run by cargo test -p anvil | superseded: law.verify now enables test-actions for anvil (REF-01, REF-02), the T-4 tests carry the CTDD tag | cycle, task, document exercised too; TR-02 8, REF-05 3, REF-04 1 of 10: pilot decision",
       "pr": 1,
       "started": "2026-12-21T01:45:41+01:00",
       "at": "2026-12-21T01:45:41+01:00"
@@ -118,7 +118,7 @@
     },
     "T-17": {
       "status": "in_progress",
-      "note": "phase 8 review done (3 blocking, 7 major, 9 minor), fixes in progress",
+      "note": "two review passes done and fixed; pilot: minimum of REF-04, REF-05, TR-02; contract and wording to sign",
       "pr": 1
     },
     "T-18": {

@@ -39,16 +39,11 @@ fn a_document_with_a_revision_follows_its_owner_phase() {
         (State::Closed, DocState::Closed),
     ];
     for (owner, want) in cases {
-        for last_n in [1u32, 7] {
-            let got = doc_state(last_n, owner);
-            assert_eq!(got, want, "{last_n} {owner:?}");
-            // TR-02: absent, the initial state, exactly when there is no revision
-            assert!(when(
-                "TR-02",
-                case(&(last_n, owner)),
-                (got == DocState::Absent) == (last_n == 0)
-            ));
-        }
+        assert_eq!(doc_state(7, owner), want, "{owner:?}");
+        let got = doc_state(1, owner);
+        assert_eq!(got, want, "{owner:?}");
+        // TR-02: absent, the initial state, exactly when there is no revision
+        assert!(when("TR-02", case(&(1u32, owner)), got != DocState::Absent));
     }
 }
 
@@ -97,7 +92,7 @@ fn a_waiting_approved_or_closed_document_takes_no_revision() {
         for last_n in [1u32, 2, 7, 40] {
             assert!(when(
                 "REF-05",
-                case(&(state, last_n)),
+                case(&state),
                 matches!(
                     state,
                     DocState::Waiting | DocState::Approved | DocState::Closed

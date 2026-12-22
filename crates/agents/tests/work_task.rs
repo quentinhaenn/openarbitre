@@ -8,7 +8,7 @@ use anvil_agents::work::{
     TaskStatus::{self, *},
     WorkTask, move_task, replan, skips_a_step, validate_plan,
 };
-use anvil_ctdd::rt::{case, when};
+use anvil_ctdd::rt::{case, examples, when};
 
 const ALL: [TaskStatus; 4] = [Todo, InProgress, Done, Blocked];
 
@@ -251,6 +251,16 @@ fn a_task_in_progress_or_done_has_a_start_time_after_any_legal_move() {
             }
         }
     }
+    // the law's boundary values of `started`, taken as the time before the move
+    for e in examples("INV-04") {
+        let before: u64 = e.get("work_task.started").parse().unwrap();
+        let mv = TaskMove {
+            from: Blocked,
+            to: InProgress,
+        };
+        let want = if before == 0 { 77 } else { before };
+        assert_eq!(move_task(mv, 77, before).unwrap().started, want);
+    }
     // (from, to, now, started before, started after)
     let rows = [
         (Todo, Todo, 77, 0, 0),
@@ -288,7 +298,7 @@ fn todo_to_done_is_refused_and_names_the_id() {
     // the refusal depends on neither the clock nor the start time
     for now in [0u64, 1, 500, 900, u64::MAX] {
         for started in [0u64, 1, 500] {
-            assert!(when("REF-04", case(&(mv, now, started)), skips_a_step(mv)));
+            assert!(when("REF-04", case(&mv), skips_a_step(mv)));
             assert_eq!(
                 refused_id(move_task(mv, now, started)),
                 "task_transition_refused",

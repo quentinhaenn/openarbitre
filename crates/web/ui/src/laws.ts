@@ -5,7 +5,7 @@ export const STATUS = 'law.status'
 export const COMPILE = 'law.compile'
 export const VERIFY = 'law.verify'
 
-export type Diag = { line: number; col: number; code: string; kind: string; message: string }
+export type Diag = { file: string; line: number; col: number; code: string; kind: string; message: string }
 export type Verdict = { id: string; verdict: string; detail: string; at: number; head: string; stale: boolean }
 export type Domain = { domain: string; law: string; spec: string; diagnostics: Diag[]; locked: boolean; lockedBy: string[]; verdicts: Verdict[] }
 
@@ -14,20 +14,23 @@ export const toDomains = (d: Obj): Domain[] =>
     domain: str(o, 'domain') ?? '',
     law: str(o, 'law') ?? '',
     spec: str(o, 'spec') ?? '',
-    diagnostics: list(o, 'diagnostics').map((x) => ({ line: num(x, 'line') ?? 0, col: num(x, 'col') ?? 0, code: str(x, 'code') ?? '', kind: str(x, 'kind') ?? '', message: str(x, 'message') ?? '' })),
+    diagnostics: list(o, 'diagnostics').map((x) => ({ file: str(x, 'file') ?? '', line: num(x, 'line') ?? 0, col: num(x, 'col') ?? 0, code: str(x, 'code') ?? '', kind: str(x, 'kind') ?? '', message: str(x, 'message') ?? '' })),
     locked: str(o, 'skeleton_lock') === 'locked',
     lockedBy: strings(o, 'locked_by'),
     verdicts: list(o, 'verdicts').map((x) => ({ id: str(x, 'id') ?? '', verdict: str(x, 'verdict') ?? '', detail: str(x, 'detail') ?? '', at: num(x, 'at') ?? 0, head: str(x, 'head') ?? '', stale: x.stale !== false })),
   }))
 
+/** A finding of the committed `.spec`, not of the law's text. */
+const ofSpec = (x: Diag) => x.file.endsWith('.spec')
+
 /** Law text split in 1-based lines with the diagnostics of each; `unplaced` holds those outside the text. */
 export const lawLines = (d: Domain): { lines: { n: number; text: string; diags: Diag[] }[]; unplaced: Diag[] } => {
   const texts = d.law === '' ? [] : d.law.replace(/\n$/, '').split('\n')
-  const lines = texts.map((text, i) => ({ n: i + 1, text, diags: d.diagnostics.filter((x) => x.line === i + 1) }))
-  return { lines, unplaced: d.diagnostics.filter((x) => x.line < 1 || x.line > texts.length) }
+  const lines = texts.map((text, i) => ({ n: i + 1, text, diags: d.diagnostics.filter((x) => !ofSpec(x) && x.line === i + 1) }))
+  return { lines, unplaced: d.diagnostics.filter((x) => ofSpec(x) || x.line < 1 || x.line > texts.length) }
 }
 
-export const resolutionTable = (d: Domain): Diag[] => d.diagnostics.filter((x) => x.kind === 'resolve')
+export const resolutionTable = (d: Domain): Diag[] => d.diagnostics.filter((x) => x.kind === 'resolve' && !ofSpec(x))
 
 export const modelCheck = (d: Domain): { state: 'passed' | 'failed' | 'not compiled'; diags: Diag[] } => {
   const diags = d.diagnostics.filter((x) => x.kind === 'model_check')
@@ -64,7 +67,8 @@ export type VerifyBadge = { id: string; verdict: string; detail: string; stale: 
 /** A `law.verify` answer as badges and plain lines; a badge only for a recorded verdict, never green on a refusal (RG-209-8, -10). */
 export const verifyLines = (r: Result): { badges: VerifyBadge[]; lines: string[] } => {
   if (r.ok) {
-    const stale = list(r.data, 'revisions').some((x) => x.clean !== true)
+    const revisions = list(r.data, 'revisions')
+    const stale = !revisions.length || revisions.some((x) => x.clean !== true)
     return { badges: strings(r.data, 'verdicts').map((l) => ({ ...parseVerdictLine(l), stale })), lines: strings(r.data, 'diagnostics') }
   }
   const lines = r.message.split('\n')

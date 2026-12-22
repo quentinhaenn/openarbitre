@@ -1242,35 +1242,93 @@ fn align_renames_only_when_one_test_can_be_meant() {
             .collect()
     };
     let names = |got: Vec<Outcome>| -> Vec<String> { got.into_iter().map(|o| o.test).collect() };
-    let checks = ["rust:x::w::a_tests::t".to_string()];
     let index = |ids: &'static [&'static str]| {
         move |_: &str| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>()
     };
-    // one unknown outcome, one index id left: the same test
+    let checks = ["rust:x::w::a_tests::t".to_string()];
+    let mounted = |c: &str| mounted_name(c, "src/w/a_tests.rs", "a");
     let one = index(&["rust:x::w::a_tests::t"]);
-    assert_eq!(names(align(ran(&["rust:x::a::t"]), &checks, &one)), checks);
-    // another test of that name that the index knows under its own id did run: the check did not
-    let two = index(&["rust:x::w::a_tests::t", "rust:x::b::t"]);
+    let go = |ids: &[&str], skipped: &[&str], names_of: &dyn Fn(&str) -> Vec<String>| {
+        let skipped: Vec<String> = skipped.iter().map(|s| s.to_string()).collect();
+        names(align(ran(ids), &skipped, &checks, names_of, &mounted))
+    };
+    // one unknown outcome in the module the file is mounted as, one index id left: the same test
+    assert_eq!(go(&["rust:x::a::t"], &[], &one), checks);
+    assert_eq!(go(&["rust:x::deep::a::t"], &[], &one), checks);
+    // same name in another module (a test made by a macro is unknown to the index too)
+    assert_eq!(go(&["rust:x::props::t"], &[], &one), ["rust:x::props::t"]);
+    assert_eq!(go(&["rust:x::ba::t"], &[], &one), ["rust:x::ba::t"]);
+    // cargo named a second candidate and did not run it: it may be the check
     assert_eq!(
-        names(align(ran(&["rust:x::b::t"]), &checks, &two)),
-        ["rust:x::b::t"]
+        go(&["rust:x::p::a::t"], &["rust:x::a::t"], &one),
+        ["rust:x::p::a::t"]
     );
+    // another test the index knows under its own id did run: the check did not
+    let two = index(&["rust:x::w::a_tests::t", "rust:x::b::a::t"]);
+    assert_eq!(go(&["rust:x::b::a::t"], &[], &two), ["rust:x::b::a::t"]);
     // two index ids left for one outcome: nobody knows which ran
-    let left = index(&["rust:x::w::a_tests::t", "rust:x::w::b_tests::t"]);
-    assert_eq!(
-        names(align(ran(&["rust:x::b::t"]), &checks, &left)),
-        ["rust:x::b::t"]
-    );
+    let left = index(&["rust:x::w::a_tests::t", "rust:x::v::a_tests::t"]);
+    assert_eq!(go(&["rust:x::a::t"], &[], &left), ["rust:x::a::t"]);
     // two unknown outcomes for one index id
     assert_eq!(
-        names(align(ran(&["rust:x::a::t", "rust:x::b::t"]), &checks, &one)),
-        ["rust:x::a::t", "rust:x::b::t"]
+        go(&["rust:x::a::t", "rust:x::b::a::t"], &[], &one),
+        ["rust:x::a::t", "rust:x::b::a::t"]
     );
     // another crate, another name
     assert_eq!(
-        names(align(ran(&["rust:y::a::t", "rust:x::a::u"]), &checks, &one)),
+        go(&["rust:y::a::t", "rust:x::a::u"], &[], &one),
         ["rust:y::a::t", "rust:x::a::u"]
     );
+    // a check outside any `#[path]` module is never matched by name
+    let none = align(ran(&["rust:x::a::t"]), &[], &checks, &one, &|_| None);
+    assert_eq!(names(none), ["rust:x::a::t"]);
+}
+
+#[test]
+fn ignored_tests_are_named_apart_from_the_outcomes() {
+    let out = "\
+     Running unittests src/lib.rs (target/debug/deps/x-1)\n\nrunning 3 tests\ntest a::t ... ok\ntest a::u ... ignored\ntest a::v ... ignored, slow\n";
+    assert_eq!(ignored("x", out), ["rust:x::a::u", "rust:x::a::v"]);
+    assert_eq!(outcomes("x", out).len(), 1);
+}
+
+#[test]
+fn a_file_mounted_twice_has_no_module_name() {
+    let d = repo("mounts", LAW);
+    std::fs::write(
+        d.join("src/a.rs"),
+        "#[cfg(test)]\n#[path = \"a_tests.rs\"]\n#[allow(dead_code)]\npub(super) mod tests;\n#[path = \"../up.rs\"]\nmod up;\n#[path = \"b.rs\"]\nmod b;\n",
+    )
+    .unwrap();
+    std::fs::write(d.join("src/c.rs"), "#[path = \"b.rs\"]\nmod other;\n").unwrap();
+    git(&d, &["add", "-A"]);
+    let names = ["src/a.rs", "src/c.rs"].map(String::from);
+    let want = [
+        ("src/a_tests.rs", Some("tests")),
+        ("src/b.rs", None),
+        ("up.rs", Some("up")),
+    ];
+    let got = mounts(&d, &names);
+    let got: Vec<(&str, Option<&str>)> = got
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_deref()))
+        .collect();
+    assert_eq!(got, want);
+}
+
+// Phase 8 review, second pass: git does not list an ignored law, so nothing compared it with its spec.
+#[test]
+fn a_spec_whose_law_git_ignores_is_refused() {
+    let f = fx("gitignored");
+    let d = committed_rt("gitignored", GOOD);
+    git(&d, &["rm", "-q", "--cached", "laws/pricing.law"]);
+    std::fs::write(d.join(".gitignore"), "laws/pricing.law\n").unwrap();
+    let lib = read_to(&d, "src/lib.rs").replace("// CTDD: REF-01\n", "");
+    std::fs::write(d.join("src/lib.rs"), lib).unwrap();
+    commit(&d);
+    let e = f.verify(&d).expect_err("the law is not read");
+    assert_eq!(e.id(), "law_check_failed");
+    assert!(e.message().contains("laws/pricing.spec"), "{}", e.message());
 }
 
 #[test]

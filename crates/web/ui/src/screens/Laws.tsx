@@ -50,7 +50,7 @@ export function RulesCard({ repo }: { repo: string }) {
   )
 }
 
-const DiagLine = ({ d }: { d: Diag }) => <span className="text-error">{d.line}:{d.col} {d.code}: {d.message}</span>
+const DiagLine = ({ d }: { d: Diag }) => <span className="text-error">{d.file.endsWith('.spec') && `${d.file}:`}{d.line}:{d.col} {d.code}: {d.message}</span>
 
 function LawText({ d }: { d: Domain }) {
   const { lines, unplaced } = lawLines(d)

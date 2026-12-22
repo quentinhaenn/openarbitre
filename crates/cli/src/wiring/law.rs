@@ -40,6 +40,8 @@ struct Index {
     tests: Vec<TaggedTest>,
     /// Ids of every function by last name, tests included.
     fns: BTreeMap<String, Vec<String>>,
+    /// File of each function id.
+    files: BTreeMap<String, String>,
 }
 
 fn last(id: &str) -> &str {
@@ -66,11 +68,15 @@ impl Index {
             by_id: BTreeMap::new(),
             tests: Vec::new(),
             fns: BTreeMap::new(),
+            files: BTreeMap::new(),
         };
         for (id, n) in nodes {
             if n.kind == Kind::Fn {
                 let same = ix.fns.entry(last(id).to_string()).or_default();
                 same.push(id.clone());
+                if let Some((file, _)) = p.node_of(id) {
+                    ix.files.insert(id.clone(), file.to_string());
+                }
             }
             if n.is_test {
                 if !n.tags.is_empty() {
@@ -230,7 +236,7 @@ fn front(root: &Path, names: &[String]) -> Result<Front, ActionError> {
             continue;
         }
         // The file's stem names the domain (RG-209-26).
-        let stem = p.trim_start_matches("laws/").trim_end_matches(".law");
+        let stem = stem_of(p);
         if law.domain != stem {
             f.blocked = true;
             let d = mismatch(stem, &text, &law.domain);
@@ -272,6 +278,13 @@ fn index(root: &Path, names: &[String], db: &Path) -> Index {
         .map(|(n, d)| (n.as_str(), d.as_str()))
         .collect();
     Index::build(&Project::build(indexed, &crate_refs))
+}
+
+/// `a` for `laws/a.law`.
+fn stem_of(path: &str) -> &str {
+    path.strip_prefix("laws/")
+        .and_then(|r| r.strip_suffix(".law"))
+        .unwrap_or(path)
 }
 
 /// The committed spec at `path`, or why it cannot be used (RG-209-15).
@@ -828,10 +841,7 @@ async fn status<S: Store>(
     let locks = story_locks(&root)?;
     let mut domains = Vec::new();
     for p in names.iter().filter(|p| is_law_path(p)) {
-        let domain = p
-            .strip_prefix("laws/")
-            .and_then(|r| r.strip_suffix(".law"))
-            .unwrap_or(p);
+        let domain = stem_of(p);
         let read = |path: &str| repo::read_file(&root, path).unwrap_or_default();
         let spec = read(&spec_path(domain));
         let mut diags: Vec<Value> = f
@@ -997,8 +1007,8 @@ pub(super) fn plan_findings(
     .collect()
 }
 
-/// Test outcomes of a plain `cargo test` output of crate `krate`, as check ids (`rust:x::tests::a`; an integration test of `tests/b.rs`: `rust:x::tests::b::a`).
-pub(super) fn outcomes(krate: &str, output: &str) -> Vec<Outcome> {
+/// `(check id, status)` of each test line of a plain `cargo test` output of crate `krate` (`rust:x::tests::a`; an integration test of `tests/b.rs`: `rust:x::tests::b::a`).
+fn test_lines<'a>(krate: &str, output: &'a str) -> Vec<(String, &'a str)> {
     let mut prefix: Option<String> = None;
     let mut out = Vec::new();
     for line in output.lines() {
@@ -1019,19 +1029,35 @@ pub(super) fn outcomes(krate: &str, output: &str) -> Vec<Outcome> {
         } else if let (Some(p), Some(r)) = (&prefix, t.strip_prefix("test "))
             && let Some((name, status)) = r.rsplit_once(" ... ")
         {
-            let passed = match status {
-                "ok" => true,
-                "FAILED" => false,
-                _ => continue,
-            };
             let name = name.strip_suffix(" - should panic").unwrap_or(name);
-            out.push(Outcome {
-                test: format!("rust:{krate}::{p}{name}"),
-                passed,
-            });
+            out.push((format!("rust:{krate}::{p}{name}"), status));
         }
     }
     out
+}
+
+/// The tests that ran.
+pub(super) fn outcomes(krate: &str, output: &str) -> Vec<Outcome> {
+    test_lines(krate, output)
+        .into_iter()
+        .filter_map(|(test, status)| {
+            let passed = match status {
+                "ok" => true,
+                "FAILED" => false,
+                _ => return None,
+            };
+            Some(Outcome { test, passed })
+        })
+        .collect()
+}
+
+/// The tests cargo named and did not run (`ignored`, `ignored, <reason>`).
+fn ignored(krate: &str, output: &str) -> Vec<String> {
+    test_lines(krate, output)
+        .into_iter()
+        .filter(|(_, status)| status.starts_with("ignored"))
+        .map(|(test, _)| test)
+        .collect()
 }
 
 fn verdict_word(k: &VKind) -> &'static str {
@@ -1131,28 +1157,78 @@ fn precheck(root: &Path, names: &[String], db: &Path) -> Result<Prechecked, Acti
 /// One `law.verify` at a time in this process.
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Module name a `#[path]` attribute gives to each mounted file of `names`; `None` for a file mounted twice.
+// ponytail: line scan; an attribute built by a macro or split over lines is not seen, its checks stay MISSING.
+fn mounts(root: &Path, names: &[String]) -> BTreeMap<String, Option<String>> {
+    let mut out: BTreeMap<String, Option<String>> = BTreeMap::new();
+    for n in names.iter().filter(|n| n.ends_with(".rs")) {
+        let text = repo::read_file(root, n).unwrap_or_default();
+        let mut lines = text.lines().map(str::trim);
+        while let Some(line) = lines.next() {
+            let Some(rel) = line
+                .strip_prefix("#[path = \"")
+                .and_then(|r| r.strip_suffix("\"]"))
+            else {
+                continue;
+            };
+            let Some(name) = lines
+                .by_ref()
+                .find(|l| !l.starts_with("#["))
+                .and_then(|l| l.strip_suffix(';')?.rsplit_once("mod ").map(|m| m.1))
+            else {
+                continue;
+            };
+            let mut at: Vec<&str> = n.split('/').collect();
+            at.pop();
+            for part in rel.split('/') {
+                match part {
+                    ".." => drop(at.pop()),
+                    _ => at.push(part),
+                }
+            }
+            out.entry(at.join("/"))
+                .and_modify(|m| *m = None)
+                .or_insert_with(|| Some(name.to_string()));
+        }
+    }
+    out
+}
+
+/// End of the runtime name of `check`, a test of `file` mounted by `#[path]` as `module`: `::module::<name in the file>`.
+fn mounted_name(check: &str, file: &str, module: &str) -> Option<String> {
+    let stem = file.rsplit('/').next()?.strip_suffix(".rs")?;
+    let inner = check.split_once(&format!("::{stem}::"))?.1;
+    Some(format!("::{module}::{inner}"))
+}
+
 /// Gives the outcome of a test in a `#[path]` module the id the code index knows it by, when only one test can be meant.
-// ponytail: by crate and last name; two candidates on either side stay MISSING (RG-209-35).
+/// `ignored`: tests cargo named without running them; `mounted`: the end of a check's runtime name, `None` outside a `#[path]` module.
+// ponytail: a check behind a feature that is off can still take the outcome of a macro-made test of the same module and name.
 fn align(
     mut outcomes: Vec<Outcome>,
+    ignored: &[String],
     checks: &[String],
     same_name: &dyn Fn(&str) -> Vec<String>,
+    mounted: &dyn Fn(&str) -> Option<String>,
 ) -> Vec<Outcome> {
     let krate = |id: &str| id.split("::").next().unwrap_or(id).to_string();
     for check in checks {
+        let Some(end) = mounted(check) else { continue };
         if outcomes.iter().any(|o| &o.test == check) {
             continue;
         }
-        let (k, name) = (krate(check), last(check));
-        let ids = same_name(name);
+        let k = krate(check);
+        let ids = same_name(last(check));
         let free: Vec<&String> = ids
             .iter()
             .filter(|i| krate(i) == k && !outcomes.iter().any(|o| o.test == **i))
             .collect();
-        let mut unknown = outcomes
-            .iter_mut()
-            .filter(|o| krate(&o.test) == k && last(&o.test) == name && !ids.contains(&o.test));
-        if let (true, Some(one), None) = (free == [check], unknown.next(), unknown.next()) {
+        let could_be = |id: &String| krate(id) == k && id.ends_with(&end) && !ids.contains(id);
+        if free != [check] || ignored.iter().any(could_be) {
+            continue;
+        }
+        let mut unknown = outcomes.iter_mut().filter(|o| could_be(&o.test));
+        if let (Some(one), None) = (unknown.next(), unknown.next()) {
             one.test = check.clone();
         }
     }
@@ -1214,7 +1290,9 @@ async fn verify<S: Store>(
     let mut specs = Vec::new();
     for (f, text, spec) in parsed {
         let shown = f.display().to_string();
-        if !f.with_extension("law").is_file() {
+        // The listed files, as `front` reads them: an ignored law was not checked for drift.
+        let stem = f.file_stem().unwrap_or_default().to_string_lossy();
+        if !names.contains(&format!("laws/{stem}.law")) {
             return Err(refusal(
                 "law_check_failed",
                 format!("{shown} has no .law of the same name"),
@@ -1260,6 +1338,7 @@ async fn verify<S: Store>(
         )
     })?;
     let mut found = Vec::new();
+    let mut skipped = Vec::new();
     let mut commands = Vec::new();
     for krate in &crates {
         if !target.starts_with(&root) {
@@ -1277,6 +1356,7 @@ async fn verify<S: Store>(
             .unwrap_or_default();
         let text = cargo_test(&root, krate, &features, &target, &hits)?;
         let o = outcomes(krate, &text);
+        skipped.extend(ignored(krate, &text));
         if o.is_empty() {
             let tail: Vec<&str> = text.lines().rev().take(20).collect();
             let _ = std::fs::remove_dir_all(&hits);
@@ -1310,7 +1390,7 @@ async fn verify<S: Store>(
     if revisions(&root, &names, &specs) != before {
         return Err(refusal(
             "revision_moved",
-            "the law, the spec or the tree changed while the tests ran; run law.verify again",
+            "the law, the spec or the tree (Cargo.lock included) changed while the tests ran; run law.verify again",
         ));
     }
     drop(one);
@@ -1318,7 +1398,13 @@ async fn verify<S: Store>(
         .iter()
         .flat_map(|s| s.rules.iter().flat_map(|r| r.checks.clone()))
         .collect();
-    let found = align(found, &checks, &|name| index.functions(name));
+    let mounts = mounts(&root, &names);
+    let mounted = |check: &str| {
+        let file = index.files.get(check)?;
+        mounted_name(check, file, mounts.get(file)?.as_deref()?)
+    };
+    let same_name = |name: &str| index.functions(name);
+    let found = align(found, &skipped, &checks, &same_name, &mounted);
     let (recs, diags) = records(&hit_text);
     let none = Vec::new();
     let all: Vec<(&Spec, Vec<Verdict>)> = specs
@@ -1501,7 +1587,7 @@ fn check(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
     for p in names.iter().filter(|p| is_law_path(p) && **p != file) {
         let law = repo::read_file(&root, p)
             .map_err(|_| refusal("law_unreadable", format!("cannot read {p}")))?;
-        let stem = p.trim_start_matches("laws/").trim_end_matches(".law");
+        let stem = stem_of(p);
         others.push((stem.to_string(), law));
     }
     let draft_text = text(input, "text").unwrap_or_default();

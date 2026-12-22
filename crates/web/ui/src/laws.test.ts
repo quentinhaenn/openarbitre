@@ -106,3 +106,15 @@ test('a verify answer shows a badge only for a verdict that was recorded, and st
   assert.deepEqual(verifyLines({ ok: false, id: 'verdict_not_recorded', message: 'A-1 PASS 10 distinct cases' }), { badges: [], lines: ['No verdict was recorded.', 'A-1 PASS 10 distinct cases'] })
   assert.deepEqual(verifyLines({ ok: false, id: 'revision_moved', message: 'the law, the spec or the tree changed' }), { badges: [], lines: ['the law, the spec or the tree changed'] })
 })
+
+test('a finding of the .spec is not placed on the law, nor in its name table', () => {
+  const [d] = toDomains({ domains: [{ domain: 'a', law: 'one\ntwo', spec: 's', diagnostics: [{ file: 'laws/a.spec', line: 2, col: 1, code: 'spec_syntax', kind: 'resolve', message: 'm' }], verdicts: [] }] })
+  const { lines, unplaced } = lawLines(d)
+  assert.deepEqual(lines.map((l) => l.diags.length), [0, 0])
+  assert.deepEqual(unplaced.map((x) => [x.file, x.code]), [['laws/a.spec', 'spec_syntax']])
+  assert.deepEqual(resolutionTable(d), [])
+})
+
+test('a verify answer with no revision is not shown as fresh', () => {
+  assert.equal(verifyLines({ ok: true, data: { verdicts: ['A-1 PASS'] } }).badges[0].stale, true)
+})
