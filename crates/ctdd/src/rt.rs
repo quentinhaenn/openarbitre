@@ -1,5 +1,6 @@
 //! Runtime of tagged tests: `when` counts activations, `examples` hands out the `.spec` boundaries (lang 7.2, L-24).
 use crate::spec::parse;
+use std::fs::File;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -46,15 +47,20 @@ pub fn laws_from(dir: &Path) {
     let _ = LAWS.set(dir.to_path_buf());
 }
 
-/// Appends one line; a write failure never fails a test.
-fn write_line(line: &str) {
+/// `hits.tsv`, opened at the first line; `None` when nothing is recorded.
+static FILE: OnceLock<Option<File>> = OnceLock::new();
+
+fn open_hits() -> Option<File> {
     let dir = HITS.get_or_init(|| std::env::var_os("LAW_HITS_DIR").map(PathBuf::from));
-    let Some(dir) = dir else { return };
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(dir.join("hits.tsv"))
-    {
+    let mut how = File::options();
+    how.create(true).append(true);
+    how.open(dir.as_ref()?.join("hits.tsv")).ok()
+}
+
+/// Appends one line; a write failure never fails a test.
+// One unbuffered write per line: several test programs append to the same file, and a buffer would cut lines or lose the last ones.
+fn write_line(line: &str) {
+    if let Some(mut f) = FILE.get_or_init(open_hits).as_ref() {
         let _ = f.write_all(format!("{line}\n").as_bytes());
     }
 }
