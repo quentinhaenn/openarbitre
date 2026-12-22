@@ -430,10 +430,29 @@ async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, Act
             format!("run it from the repository root: {}", root.display()),
         ));
     }
+    let hooks = hooks_dir(&root)?;
+    let target = hook::target(&hooks);
+    let temporary = || {
+        let tmp = std::env::temp_dir().canonicalize();
+        matches!((&target, tmp), (Ok(f), Ok(t)) if f.starts_with(&t))
+    };
+    // docs/decisions/store-isolation.md, "Hooks"
+    if cfg!(debug_assertions) && !temporary() {
+        return Err(refusal(
+            "hook_development_build",
+            format!(
+                "a development build writes no hook at {}: use the installed `anvil`, or a repository in the temporary directory",
+                target.as_ref().unwrap_or(&hooks).display()
+            ),
+        ));
+    }
+    let unwritable =
+        |what: &str, e| ActionError::tool_error("hook_unwritable", format!("{what}: {e}"));
+    let target = target.map_err(|e| unwritable("pre-push", e))?;
     let binary = std::env::current_exe()
         .and_then(|b| b.canonicalize())
-        .map_err(|e| ActionError::tool_error("hook_unwritable", format!("binary path: {e}")))?;
-    let done = hook::install(&hooks_dir(&root)?, &binary).map_err(|e| match e {
+        .map_err(|e| unwritable("binary path", e))?;
+    let done = hook::install(&target, &binary).map_err(|e| match e {
         hook::HookError::Foreign(p) => refusal(
             "hook_foreign",
             format!(
