@@ -4,6 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import '../g3.css'
 import { checksRow, linkDecisions, mergeHereOff, mergeRow, rulesRow, short, unjudgedWords, unsettledLine, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
 import { byPath, expand, hunks, pick, windowOf, type Excerpt, type Window } from '../excerpt.ts'
+import { groupBy, observationWarnings, quoteFolds, quoteWords, reading, storyWords, unexplainedWarning } from '../folds.ts'
 import { FIXTURES, type Fixture } from '../fixtures/index.ts'
 import { hallmarkOf } from '../hallmark.ts'
 import { Rune } from '../marks.tsx'
@@ -52,7 +53,7 @@ const closeInspect = () => {
   opener = null
   const free = () => !document.activeElement || document.activeElement === document.body // a key pressed during the transition keeps its focus
   // the opener may be gone (Next source turns into "Every source opened"): fall back to the row shown, then to its decision
-  const back = () => (o?.isConnected ? o : t && (document.querySelector<HTMLElement>(`.evb[data-key="${CSS.escape(t.key)}"]`) ?? document.getElementById(`dec-${t.dec}`)))
+  const back = () => (o?.isConnected ? o : t && (document.querySelector<HTMLElement>(`.evb[data-key="${CSS.escape(t.key)}"]`) ?? document.getElementById(`dec-${t.dec}`) ?? document.querySelector<HTMLElement>(`[data-observation="${CSS.escape(t.dec)}"] > summary`) ?? document.querySelector<HTMLElement>('[data-fold=observations] > summary')))
   // another source may be opened before the transition starts: it stays
   morph(() => { if (proofs.target() === t) proofs.inspect(null) }, () => { const b = back(); if (b && !proofs.target() && free()) (b.focus({ preventScroll: true }), b.scrollIntoView({ block: 'nearest' })) })
 }
@@ -67,6 +68,7 @@ const scrollNear = (el: HTMLElement | null) => {
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const SIGN = { add: '+', del: '−', ctx: ' ' }
 const scrolls = new Map<string, number>()
+const openFolds = new Set<string>() // the folds left open, so that a restored position means the same thing
 
 const St = ({ rune, tone, children }: { rune: string; tone?: string; children: ReactNode }) => <span className={`st ${tone ?? ''}`}><Rune id={rune} />{children}</span>
 const LSTATE = { unknown: ['perthro', 'calm'], need: ['naudiz', 'need'], info: ['struck-block', 'calm'] } as const
@@ -198,15 +200,21 @@ function useCurrent(fx: Fixture, ids: string[]): string | null {
       let c: string | null = null
       for (const id of ids) if ((document.getElementById(`dec-${id}`)?.getBoundingClientRect().top ?? Infinity) <= line) c = id
       const last = document.getElementById(`dec-${ids.at(-1)}`)
-      setCur(last && last.getBoundingClientRect().bottom < line ? 'past' : c)
+      // a short page ends before the last decision can pass the line
+      const page = scrollers.find((s) => s && getComputedStyle(s).overflowY !== 'visible') // .fr, or main on a phone
+      const atEnd = !!page && page.scrollTop > 0 && page.scrollTop + page.clientHeight >= page.scrollHeight - 2
+      setCur(last && last.getBoundingClientRect().bottom < (atEnd ? innerHeight / 2 : line) ? 'past' : c)
     }
+    const scrollers = [document.querySelector('[data-g3] .fr'), document.querySelector('main')]
     let raf = 0
     const on = () => (cancelAnimationFrame(raf), (raf = requestAnimationFrame(pick)))
-    const scrollers = [document.querySelector('[data-g3] .fr'), document.querySelector('main')]
     scrollers.forEach((s) => s?.addEventListener('scroll', on, { passive: true }))
     addEventListener('resize', on)
+    const sized = new ResizeObserver(on) // a fold opened or closed moves the decisions without a scroll
+    const sheet = document.querySelector('[data-g3] .sheet')
+    if (sheet) sized.observe(sheet)
     pick()
-    return () => (cancelAnimationFrame(raf), scrollers.forEach((s) => s?.removeEventListener('scroll', on)), removeEventListener('resize', on))
+    return () => (cancelAnimationFrame(raf), sized.disconnect(), scrollers.forEach((s) => s?.removeEventListener('scroll', on)), removeEventListener('resize', on))
   }, [fx.id])
   return cur
 }
@@ -349,6 +357,80 @@ function Unexplained({ fx, u }: { fx: Fixture; u: UnxView }) {
   )
 }
 
+/** A closed section: what it holds is built only while it is open. `id` keeps it open when the page comes back. */
+function Lazy({ id, summary, children, className = 'fold', ...rest }: { id: string; summary: ReactNode; children: () => ReactNode; className?: string; 'data-fold'?: string; 'data-observation'?: string; 'data-file'?: string }) {
+  const [open, setOpen] = useState(openFolds.has(id))
+  const toggled = (on: boolean) => { openFolds[on ? 'add' : 'delete'](id); setOpen(on) }
+  return (
+    <details className={className} {...rest} open={open} onToggle={(e) => { if (e.target === e.currentTarget) toggled(e.currentTarget.open) }}>
+      <summary>{summary}</summary>
+      {open && children()}
+    </details>
+  )
+}
+const Head = ({ as: Tag = 'h2', title, words, warn }: { as?: 'h2' | 'h3' | 'h4'; title: string; words: string; warn?: string | null }) => <><Tag className="runhead">{title}</Tag><span className="t-fine">{words}</span>{warn && <span className="warn" data-warn><Rune id="naudiz" />{warn}</span>}</>
+
+/** The quotes of `items`, under the headings of their roles. */
+function Passages({ m, items }: { m: Model; items: { id: string }[] }) {
+  const ids = new Set(items.map((x) => x.id))
+  return m.declared.map((g) => {
+    const xs = g.items.filter((x) => ids.has(x.id))
+    return xs.length > 0 && <div key={g.role} className="declared"><h3 className="runhead">{g.title}</h3>
+      {xs.map((x) => <div key={x.id} className="unad stmt"><p className="t">{x.text}</p><span className="by">{x.from}</span></div>)}</div>
+  })
+}
+
+function Quotes({ fx, m }: { fx: Fixture; m: Model }) {
+  const q = quoteFolds(fx.report.declared, fx.comparison)
+  const group = (key: string, title: string, items: { id: string }[]) => <Lazy key={key} id={`${fx.id} ${key}`} className="fold sub" summary={<Head as="h4" title={title} words={plural(items.length, 'passage')} />}>{() => <Passages m={m} items={items} />}</Lazy>
+  return (
+    <>
+      {q.changed.length + q.unchanged.length > 0 && (
+        <Lazy id={`${fx.id} stories`} data-fold="stories" summary={<Head as="h3" title="Stories and specifications" words={storyWords(q)} />}>{() => <>
+          {q.changed.length > 0 && <><h3 className="runhead">Changed here</h3><Passages m={m} items={q.changed} /></>}
+          {q.compared && q.unchanged.length > 0 && <h3 className="runhead">Not changed here</h3>}
+          {q.unchanged.map((g) => group(`story:${g.story}`, visible(g.story), g.items))}
+        </>}</Lazy>
+      )}
+      {q.commits.length + q.comments.length + q.other.length > 0 && (
+        <Lazy id={`${fx.id} quotes`} data-fold="quotes" summary={<Head as="h3" title="Commit messages and comments" words={quoteWords(q)} />}>{() => <>
+          {q.commits.length > 0 && group('commits', 'Commit messages', q.commits)}
+          {q.comments.map((g) => group(`comment:${g.path}`, visible(g.path), g.items))}
+          <Passages m={m} items={q.other} />
+        </>}</Lazy>
+      )}
+    </>
+  )
+}
+
+function Observations({ fx, m }: { fx: Fixture; m: Model }) {
+  const warn = observationWarnings(m.unaddressed.map((u) => u.id), fx.comparison).join(' · ')
+  return (
+    <Lazy id={`${fx.id} observations`} data-fold="observations" summary={<Head title="Unaddressed observations" words={`${m.unaddressed.length} seen by an analyzer, cited by no decision`} warn={warn} />}>
+      {() => m.unaddressed.map((u) => u.evidence.length > 0
+          ? <Lazy key={u.id} id={`${fx.id} observation:${u.id}`} data-observation={u.id} className="fold sub" summary={<><span title={REGISTER_HINT.fact}><St rune="struck-block">observed</St></span><span>{u.text}</span><span className="t-fine">{plural(u.evidence.length, 'source')}</span>{u.evidence.some((e) => e.role === 'contradicts') && <span className="xw"><Rune id="cross" />contradicts</span>}</>}>
+              {() => <ol className="evl">{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</ol>}
+            </Lazy>
+          : <div key={u.id} data-observation={u.id} className="unad"><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} /></div>)}
+    </Lazy>
+  )
+}
+
+/** One closed fold per file; the code of a file is read when it opens. */
+function Unexplaineds({ fx, m }: { fx: Fixture; m: Model }) {
+  if (!m.unexplained.length) return <h2 className="dh"><span className="runhead">Unexplained changes</span><span className="dt">{unexplainedWords(0, m.accounting)}</span></h2>
+  return (
+    <Lazy id={`${fx.id} unexplained`} data-fold="unexplained" summary={<Head title="Unexplained changes" words={unexplainedWords(m.unexplained.length, m.accounting)} warn={unexplainedWarning(m.accounting)} />}>{() => <>
+      {groupBy(m.unexplained, (u) => u.path ?? '').map(([path, us]) => (
+        <Lazy key={path} id={`${fx.id} file:${path}`} data-file={path} className="fold sub" summary={<><span className="mono">{path ? visible(path) : 'path not in the comparison'}</span><span className="t-fine">{plural(us.length, 'block')}</span></>}>
+          {() => us.map((u) => <Unexplained key={u.key} fx={fx} u={u} />)}
+        </Lazy>
+      ))}
+      <p className="hintl">{fx.live ? 'Asking about these lines or for a correction is not available yet.' : 'Ask about these lines, ask for a correction and examine: not served by the fixture.'}</p>
+    </>}</Lazy>
+  )
+}
+
 function Mechanical({ m }: { m: Model }) {
   const a = m.accounting!
   const none = a.lines.mechanical === 0 && a.blocks.mechanical === 0
@@ -471,21 +553,17 @@ function Leaf({ fx, m, cur, judge, row, refresh }: { fx: Fixture; m: Model; cur:
         {(m.declared.length > 0 || m.bodyUnread) && m.decisions !== null && (
           <><h2 className="dh"><span className="runhead">Declared intent</span><span className="dt">Quoted from the author&apos;s documents and commits, not checked against the code</span></h2>
             {m.bodyUnread && <p className="hintl">The pull request description is not read.</p>}
-            {m.declared.map((g) => <div key={g.role} className="declared"><h3 className="runhead">{g.title}</h3>
-              {g.items.map((x) => <div key={x.id} className="unad stmt"><p className="t">{x.text}</p><span className="by">{x.from}</span></div>)}</div>)}</>
+            <Quotes fx={fx} m={m} /></>
         )}
         {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} m={m} judge={judge} />)}
         {fx.live && <GateSection gate={judge.gate} base={fx.report.base.resolved} rest={judge.rest} locator={fx.live.locator} head={m.head} listed={judge.listed} again={judge.again} />}
-        {m.unaddressed.length > 0 && (
-          <><h2 className="dh"><span className="runhead">Unaddressed observations</span><span className="dt">Seen by an analyzer, cited by no decision</span></h2>
-            {m.unaddressed.map((u) => <div key={u.id} className="unad"><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} />{u.evidence.length > 0 && <ol className="evl">{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</ol>}</div>)}</>
-        )}
+        {m.unaddressed.length > 0 && <Observations fx={fx} m={m} />}
         {(m.unexplained.length > 0 || m.accounting) && m.decisions !== null && (
-          <><h2 className="dh"><span className="runhead">Unexplained changes</span><span className="dt">{unexplainedWords(m.unexplained.length, m.accounting)}</span></h2>
+          <>
+            <Unexplaineds fx={fx} m={m} />
             {m.accounting && <p className="counts"><b>{m.accounting.lines.total} changed lines</b> · {m.accounting.lines.cited} cited by a decision · {m.accounting.lines.uncited} not cited · blocks: {m.accounting.blocks.explained} explained, {m.accounting.blocks.partial} partial, {m.accounting.blocks.unexplained} unexplained</p>}
             {m.noAnalyzers && m.unexplained.length > 0 && <p className="callout">Unexplained because nothing was run, not because nothing was found.</p>}
-            {m.unexplained.map((u) => <Unexplained key={u.key} fx={fx} u={u} />)}
-            {m.unexplained.length > 0 && <p className="hintl" style={{ marginTop: 8 }}>{fx.live ? 'Asking about these lines or for a correction is not available yet.' : 'Ask about these lines, ask for a correction and examine: not served by the fixture.'}</p>}</>
+          </>
         )}
         {m.accounting && m.decisions !== null && <Mechanical m={m} />}
         {m.decisions !== null && <FullDiff fx={fx} />}
@@ -566,12 +644,16 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
   const cur = useCurrent(fx, ds.map((d) => d.id))
   const hero = useRef<HTMLElement>(null)
   const gone = useGone(hero, fx.id)
-  const d = cur === 'past' ? null : ds.find((x) => x.id === cur) ?? ds[0]
+  const head = reading(cur, ds)
+  const d = head?.at === 'decision' ? ds.find((x) => x.id === head.id) : undefined
   return (
     <>
     <div className="folio leaf">
       <button className="btn backb" onClick={() => go(fx.live ? { page: 'review' } : { page: 'review', m: 'examples' })}>Back to list</button>
-      {cur === 'past' && ds.length > 0 && (
+      {head?.at === 'before' && (
+        <div className="runner" data-on={gone} inert={!gone}><span className="num">#{m.pr}</span><span className="runhead">{head.words}</span></div>
+      )}
+      {head?.at === 'past' && (
         <div className="runner" data-on={gone} inert={!gone}><span className="num">#{m.pr}</span><span className="runhead">{judge.rest.length ? 'Other decisions, accounting and file changes' : 'Accounting and file changes'}</span></div>
       )}
       {d && (
