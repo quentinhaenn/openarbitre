@@ -2,13 +2,16 @@
 // Hand-mirrored from crates/cli/src/serve (expose.rs security_headers, routes.rs content_type): a change there is NOT picked up automatically.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RULES } from './rules.mjs'
 
 const UI = join(dirname(fileURLToPath(import.meta.url)), '..') // crates/web/ui; dist is ../dist (vite outDir)
+const ROOT = join(UI, '../../..')
+// Every journey imports this file: it starts again under the runner that removes its temp folder (docs/decisions/test-temp.md).
+if (!tmpdir().includes('/anvil-tests/')) process.execve(join(ROOT, 'scripts/test-tmp.pl'), ['test-tmp.pl', process.execPath, ...process.argv.slice(1)])
 const CSP = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.css': 'text/css', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
 const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -35,6 +38,13 @@ export const findChrome = (flag) => {
   return found
 }
 
+/** Where a journey writes its captures: kept, replaced by the next run. */
+export const shots = (name) => {
+  const dir = join(ROOT, 'target/render', name)
+  mkdirSync(dir, { recursive: true })
+  return dir
+}
+
 /** Poll `fn` until it returns truthy or `ms` elapse; returns the last value. */
 export const pollUntil = async (fn, ms, everyMs = 25) => {
   const end = Date.now() + ms
@@ -48,7 +58,7 @@ export const pollUntil = async (fn, ms, everyMs = 25) => {
 /** Start headless Chrome (fresh mkdtemp profile), read DevToolsActivePort. Returns { pid, wsUrl, profileDir, proc }. */
 export const launchChrome = async (chromePath) => {
   const profileDir = mkdtempSync(join(tmpdir(), 'anvil-render-profile-'))
-  const proc = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', 'about:blank'], { stdio: 'ignore' })
+  const proc = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', '--remote-debugging-pipe', `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] }) // the pipe is not read: Chrome quits when it closes, even if this process is killed
   const portFile = join(profileDir, 'DevToolsActivePort')
   const ready = await pollUntil(() => existsSync(portFile) && readFileSync(portFile, 'utf8').split('\n')[1], NAV_MS, 50)
   if (!ready) { proc.kill('SIGKILL'); throw new Error('Chrome did not publish DevToolsActivePort') }
@@ -113,7 +123,7 @@ export const openPage = async (cdp, baseUrl, shotDir) => {
   }
 }
 
-/** Kill only the pids this run started, remove the profile dir, close the server. */
+/** Kill only the pids this run started, close the server; the runner removes the profile dir. */
 export const cleanup = async (started) => {
   const { chrome, server, cdp } = started
   started.chrome = started.server = started.cdp = null
@@ -122,7 +132,6 @@ export const cleanup = async (started) => {
     const exited = new Promise((r) => chrome.proc.once('exit', r))
     try { process.kill(chrome.pid, 'SIGTERM') } catch {}
     if ((await Promise.race([exited.then(() => 1), new Promise((r) => setTimeout(r, EXIT_MS))])) !== 1) try { process.kill(chrome.pid, 'SIGKILL') } catch {}
-    rmSync(chrome.profileDir, { recursive: true, force: true })
   }
   await server?.close()
 }
@@ -134,7 +143,7 @@ export const main = async (argv) => {
   const die = (code) => cleanup(started).finally(() => process.exit(code))
   for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => die(130))
   process.on('uncaughtException', (e) => { console.error(e); die(1) })
-  const shotDir = mkdtempSync(join(tmpdir(), 'anvil-render-shots-'))
+  const shotDir = shots('rules')
   let failed = 0
   try {
     const chromePath = findChrome(arg('--chrome'))

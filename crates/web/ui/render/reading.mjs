@@ -1,14 +1,12 @@
 // ST-220. Run after the UI build. Uses the same isolated, read-only fixture server as check.mjs.
-import { cleanup, connect, findChrome, launchChrome, openPage, serveDist } from './check.mjs'
+import { cleanup, connect, findChrome, launchChrome, openPage, serveDist, shots } from './check.mjs'
 import { fileURLToPath } from 'node:url'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { darkest, decodePng, luminance, ratio } from './contrast.mjs'
 
 const started = {}
-const dir = mkdtempSync(join(tmpdir(), 'anvil-reading-'))
+const dir = shots('reading')
 console.log(dir)
 try {
   started.server = await serveDist(fileURLToPath(new URL('../../dist/', import.meta.url)))

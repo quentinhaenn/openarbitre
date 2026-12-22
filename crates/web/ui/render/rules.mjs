@@ -13,7 +13,7 @@
 //   page.setTheme(id)            set `data-theme` on <html> (g1|g2|g3)
 //   page.emulateMedia(features)  Emulation.setEmulatedMedia, e.g. { 'prefers-reduced-motion': 'reduce' }
 //   page.addInitScript(src)      run `src` in every new document before its scripts (Page.addScriptToEvaluateOnNewDocument)
-//   page.save(name, png)         write a screenshot into the runner's mkdtemp directory (never committed)
+//   page.save(name, png)         write a screenshot into target/render/rules (never committed)
 // PR 2 addition (the only one): page.press(key, { shift }) presses and releases a real key with Input.dispatchKeyEvent
 //   (keyDown with `key`, `code`, `windowsVirtualKeyCode`, and `text` for Enter; keyUp; `shift` sets the modifier), so Tab moves
 //   focus and Enter activates a link or button. Back, Forward and reload go through evaluate (history.back()), not a key chord.

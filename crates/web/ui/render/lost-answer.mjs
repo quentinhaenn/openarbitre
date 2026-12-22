@@ -1,9 +1,8 @@
 // ST-214 [J]. Run after the UI build: a lost, unreadable or missing answer, against a stubbed service. No engine, no network.
 // Rules: .ctdd/stories/ST-214/02_specs.md.
-import { cleanup, connect, findChrome, launchChrome, openPage, pollUntil } from './check.mjs'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { cleanup, connect, findChrome, launchChrome, openPage, pollUntil, shots } from './check.mjs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -1002,7 +1001,7 @@ const STEPS = [...functionSteps, ...windowSteps, ...lineSteps, ...notSentSteps, 
 const ONLY = process.env.ANVIL_STEP
 
 const started = {}
-const dir = mkdtempSync(join(tmpdir(), 'anvil-lost-answer-'))
+const dir = shots('lost-answer')
 let failed = 0
 let ran = 0
 try {

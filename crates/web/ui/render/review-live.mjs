@@ -1,8 +1,7 @@
 // ST-220 T-11. Run after the UI build: the live review against a stubbed service, over B's report fixture. No engine, no network.
-import { cleanup, connect, findChrome, launchChrome, openPage } from './check.mjs'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { cleanup, connect, findChrome, launchChrome, openPage, shots } from './check.mjs'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { tmpdir } from 'node:os'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -112,7 +111,7 @@ const serve = async () => {
 }
 
 const started = {}
-const dir = mkdtempSync(join(tmpdir(), 'anvil-review-live-'))
+const dir = shots('review-live')
 console.log(dir)
 try {
   started.server = await serve()
