@@ -1,7 +1,7 @@
 // What the merge gate reads today (ST-220 T-5a): checks, declared rules, recorded verdicts. Pure; anything not served is `unknown`.
 import { list, str, type Obj, type Result } from './api.ts'
 import { refusalWords } from './live.ts'
-import { mergeOff, type Pr } from './prs.ts'
+import { mergeOff, tally, type Pr } from './prs.ts'
 import type { Report } from './renderDecision.ts'
 import { decisionCounts, mergeBlockedLines, toReview, type RDecision, type Review } from './review.ts'
 
@@ -66,9 +66,10 @@ export function checksRow(l: Listed, head: string): LedgerRow {
     return unknown('Checks', running.length ? `${running.length} of ${total} ${noun} still running: ${running.join(', ')}.` : 'GitHub reports checks still running.')
   }
   if (checks === 'none' || items.length === 0) return unknown('Checks', 'GitHub reports no check on this head.')
-  const odd = items.filter((i) => i.state !== 'success').map((i) => i.name)
+  const odd = items.filter((i) => !['success', 'skipped', 'neutral'].includes(i.state)).map((i) => i.name)
   if (odd.length) return unknown('Checks', `GitHub sums the checks up as a success, but ${odd.length} of ${total} ${noun} ${odd.length === 1 ? 'does' : 'do'} not say so: ${odd.join(', ')}.`)
-  return { label: 'Checks', state: 'info', word: 'none failing', text: `${total} ${noun} on this head: ${items.length === 1 ? 'it' : 'each'} succeeded, was skipped or is neutral; the list does not tell them apart.` }
+  if (!items.some((i) => i.state === 'success')) return unknown('Checks', `No check succeeded on this head: ${tally(items)}.`)
+  return { label: 'Checks', state: 'info', word: 'none failing', text: `${total} ${noun} on this head: ${tally(items)}.` }
 }
 export function rulesRow(g: GateRead): LedgerRow {
   if (g.kind !== 'read') return unknown('Rules', unreadText(g))

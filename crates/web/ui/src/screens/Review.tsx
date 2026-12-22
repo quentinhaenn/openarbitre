@@ -94,7 +94,7 @@ export function Review() {
 
 function Row({ p, on, onPick }: { p: ReviewRow; on: boolean; onPick: () => void }) {
   const [SI, st] = STATE_ICON[prState(p)]
-  const [CI, ct] = CHECK_ICON[checkKind(p.checks)]
+  const [CI, ct] = CHECK_ICON[checkKind(p)]
   const age = ageWords(p.updatedAt, Date.now())
   const score = scoreWords(p)
   return (
@@ -112,7 +112,7 @@ function Row({ p, on, onPick }: { p: ReviewRow; on: boolean; onPick: () => void 
       {score && <span className="text-xs whitespace-nowrap text-soft">{score}</span>}
       <span className="text-xs whitespace-nowrap text-soft tabular-nums">+{p.additions} -{p.deletions}</span>
       {age && <span className="w-8 text-right text-xs text-soft tabular-nums" title={p.updatedAt}>{age}</span>}
-      <CI className={`size-4 shrink-0 ${ct}`} aria-label={checksWords(p.checks)} />
+      <CI className={`size-4 shrink-0 ${ct}`} aria-label={checksWords(p)} />
     </button>
   )
 }

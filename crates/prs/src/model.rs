@@ -24,6 +24,16 @@ pub enum CheckState {
     Failure,
 }
 
+/// What one check said; `Skipped` and `Neutral` are not successes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemState {
+    Pending,
+    Success,
+    Skipped,
+    Neutral,
+    Failure,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     Assignee,
@@ -34,7 +44,7 @@ pub enum Role {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Check {
     pub name: String,
-    pub state: CheckState,
+    pub state: ItemState,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

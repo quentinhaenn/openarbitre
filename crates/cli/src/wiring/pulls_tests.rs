@@ -7,7 +7,8 @@ use std::time::Instant;
 
 use super::{GhPulls, get_argv, list_argv, merge_argv, parse_get, parse_listing, token_argv};
 use anvil_prs::{
-    AccountError, CheckState, ItemState, MergeError, Mergeable, PrState, PullForge, ReadError, Role, Token,
+    AccountError, CheckState, ItemState, MergeError, Mergeable, PrState, PullForge, ReadError,
+    Role, Token,
 };
 
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";

@@ -114,7 +114,20 @@ export const locatorText = (locator: string) => locator.replace('#', ' #')
 export const ROLE: Record<string, string> = { review_requested: 'Review requested', assignee: 'Assigned', authored: 'Yours' }
 export const roleWords = (roles: string[]) => roles.map((r) => ROLE[r] ?? r).join(' · ')
 
-export const checksWords = (c: CheckState) => ({ success: 'No check failing', failure: 'Checks fail', pending: 'Checks running', none: 'No checks' })[c]
+/** "2 succeeded, 1 skipped, 1 neutral": the checks that did not fail, by what they said. */
+export const tally = (items: Pr['items']): string =>
+  [['success', 'succeeded'], ['skipped', 'skipped'], ['neutral', 'neutral']]
+    .flatMap(([state, word]) => {
+      const n = items.filter((i) => i.state === state).length
+      return n ? [`${n} ${word}`] : []
+    })
+    .join(', ')
+
+export function checksWords({ checks, items }: Pick<Pr, 'checks' | 'items'>): string {
+  if (checks !== 'success') return { failure: 'Checks fail', pending: 'Checks running', none: 'No checks' }[checks]
+  if (items.length === 0) return 'No check listed'
+  return `${items.some((i) => i.state === 'success') ? 'No check failing' : 'No check succeeded'}: ${tally(items)}`
+}
 
 /** The session that holds a PR: its branch is the PR's head branch, and the PR is not from a fork (RG-ST53-2.1). The last listed wins. */
 export function holder(pr: Pick<Pr, 'headRef' | 'crossRepo'>, sessions: Session[] | null): Session | null {
