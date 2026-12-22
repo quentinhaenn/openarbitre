@@ -119,6 +119,7 @@ try {
     assert.equal(got.critical, true, 'the critical request comes first')
     assert.equal(got.generic, false, 'no generic line on a declared step')
     assert.equal(got.over, 0, 'no horizontal overflow')
+    await new Promise((r) => setTimeout(r, 900)) // the entrance fade is over
     p.save(`needs-${w}.png`, await p.screenshot())
     await p.close()
   }
