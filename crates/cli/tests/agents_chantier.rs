@@ -657,16 +657,18 @@ fn a_stored_refusal_is_read_over_http_in_list_and_show() {
     let f = fx("refused-http");
     let session = session_of(&f.launch("alpha", "story-writer"));
     let attempt = f.show("alpha")["attempt"].as_i64().unwrap();
-    // the session no longer holds the current attempt: the refusal counts
+    // the session no longer holds the current attempt: the refusal counts; a terminal one, which
+    // the reconcile that `serve` runs at its start does not launch again
     f.plant("session", &session, "attempt", "1000");
     let key = anvil_agents::key::scoped("p", "alpha");
     for (field, value) in [
-        ("id", "session_cap_reached"),
-        ("message", "8 sessions run"),
+        ("id", "story_blocked"),
+        ("message", "alpha is after st-8 (open)"),
         ("at", "5000"),
         ("attempt", &attempt.to_string()),
         ("tries", "3"),
-        ("not_before", "45000"),
+        ("cause", "prerequisite_open"),
+        ("after", "st-8"),
     ] {
         f.plant("chantier", &key, &format!("launch_refused_{field}"), value);
     }
@@ -682,8 +684,8 @@ fn a_stored_refusal_is_read_over_http_in_list_and_show() {
         success(&r.json())
     };
     let want = serde_json::json!({
-        "id": "session_cap_reached", "class": "transient", "message": "8 sessions run",
-        "at": 5000, "attempt": attempt, "tries": 3, "not_before": 45000,
+        "id": "story_blocked", "class": "terminal", "message": "alpha is after st-8 (open)",
+        "at": 5000, "attempt": attempt, "tries": 3, "cause": "prerequisite_open", "after": "st-8",
     });
     let list = read("/api/agents.chantier.list");
     assert_eq!(list["chantiers"][0]["launch_refused"], want, "{list}");
