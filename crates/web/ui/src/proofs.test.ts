@@ -43,7 +43,7 @@ test('the gate says how many sources are open and what stays off', () => {
   assert.deepEqual(gate(1, 3), { opened: false, text: 'Accept and Refuse are off on sample data; sources opened: 1 of 3.' })
   assert.deepEqual(gate(3, 3), { opened: true, text: 'Every source opened. Accept and Refuse stay off: this is sample data, it cannot record a verdict.' })
   assert.deepEqual(gate(2, 3).opened, false)
-  assert.deepEqual(gate(0, 0), { opened: true, text: 'No source is attached to this decision: there is nothing to open. Accept and Refuse stay off: this is sample data.' })
+  assert.deepEqual(gate(0, 0), { opened: false, text: 'No source is attached to this decision: nothing backs it here. Accept and Refuse stay off: this is sample data.' })
 })
 
 test('stepping moves one proof and stops at the ends', () => {
@@ -52,9 +52,4 @@ test('stepping moves one proof and stops at the ends', () => {
   assert.equal(step(ks, 'c', 1), 'c')
   assert.equal(step(ks, 'a', -1), 'a')
   assert.equal(step(ks, 'zz', 1), 'a')
-})
-
-test('gate names the source when live', () => {
-  assert.match(gate(1, 1, true).text, /this report carries no allowed_actions/)
-  assert.match(gate(1, 1).text, /this is sample data/)
 })

@@ -58,3 +58,14 @@ export const ROLE_HINT: Record<string, string> = {
   context: 'This source helps you understand the decision.',
   drift: 'This source changed after the decision was made.',
 }
+
+/** The report status in the list: what was read, never "complete" alone (RC-R1). */
+export function readWords(_status: string): string {
+  throw new Error('T-9')
+}
+
+type Accounting = { lines: { total: number; cited: number; mechanical: number; uncited: number } }
+/** The line under "Unexplained changes": `n` blocks listed as unexplained or partial. */
+export function unexplainedWords(_n: number, _a: Accounting | null): string {
+  throw new Error('T-9')
+}
