@@ -81,7 +81,7 @@ let flight: { loc: string; ctl: AbortController } | null = null
 const readings = new Map<string, { text: string; n: number }>()
 /** The id sources are marked read under: another one as soon as the report shows another text for the same head (ST-235 R-2). */
 function readingId(at: string, r: Report, c?: Comparison): string {
-  const text = JSON.stringify([r.base?.resolved, r.decisions?.map((d) => ({ ...d, review: null })), c])
+  const text = JSON.stringify([r.base?.resolved, r.decisions?.map((d) => ({ ...d, review: null })), c && [c.head, c.base?.resolved, c.blocks, c.observations]])
   const last = readings.get(at)
   if (last?.text !== text) readings.set(at, { text, n: (last?.n ?? 0) + 1 })
   return `${at}@${readings.get(at)!.n}`

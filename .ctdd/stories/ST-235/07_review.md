@@ -48,4 +48,12 @@ The old list without Accept, the decisions left apart and the Escape fix are acc
 | Minor: the same link followed twice does not move the focus again. | Forgotten when the address no longer names a decision. Browser case 11, seen failing without the fix. |
 | Minor: the link drops `m=live`. | Kept so: `m=live` opens the old list, not this page. |
 
-These last answers, and the merge of #630 (conflicts in `GateReads.tsx` and the browser stub), were not reviewed again.
+## Fourth pass, by the independent reviewer (Opus), on those answers and the merge of #630, at `4be6e7d3`: go
+
+| Finding | Answer |
+|---|---|
+| Low: marks were lost when only the tip of the default branch had moved. | The id takes from the comparison only what places and shows a text: head, base read, blocks, observations. |
+| Low: no test covered the comparison's part of the id. | Covered; each of the base and the blocks, taken out, turns the test red. |
+| Low: no test that a summary read again leaves the focus alone. | In case 11: the summary fails, comes back, the focus stays. Red without the guard. |
+
+These three answers were not reviewed again.

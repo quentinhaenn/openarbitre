@@ -89,9 +89,9 @@ test('a renamed and modified file: old side reads old_path at the base, new side
 /** A `fetch` that answers only when told to, and rejects when its request is aborted, as a browser does. */
 function heldFetch() {
   const real = globalThis.fetch
-  const open: { pr: string; page: string | null; answer: (report: object) => void; aborted: boolean; superseded: () => void }[] = []
+  const open: { pr: string; page: string | null; answer: (report: object, comparison?: object) => void; aborted: boolean; superseded: () => void }[] = []
   globalThis.fetch = ((_url: string, init: RequestInit) => new Promise((resolve, reject) => {
-    const call = { pr: JSON.parse(String(init.body)).pr as string, page: new Headers(init.headers).get('X-Anvil-Page'), aborted: false, superseded: () => resolve(new Response(JSON.stringify({ ok: false, error: { id: 'superseded', message: 'not started' } }), { status: 503 })), answer: (report: object) => resolve(new Response(JSON.stringify({ ok: true, data: { report } }))) }
+    const call = { pr: JSON.parse(String(init.body)).pr as string, page: new Headers(init.headers).get('X-Anvil-Page'), aborted: false, superseded: () => resolve(new Response(JSON.stringify({ ok: false, error: { id: 'superseded', message: 'not started' } }), { status: 503 })), answer: (report: object, comparison?: object) => resolve(new Response(JSON.stringify({ ok: true, data: { report, comparison } }))) }
     init.signal?.addEventListener('abort', () => { call.aborted = true; reject(new DOMException('aborted', 'AbortError')) })
     open.push(call)
   })) as typeof fetch
@@ -134,9 +134,9 @@ test('an abandoned report is read again when selected; an answered one stays whi
 test('a report read again keeps its id only while what it shows is the same (ST-235 R-2)', { timeout: 2000 }, async () => {
   const f = heldFetch()
   try {
-    const id = async (report: object) => {
+    const id = async (report: object, comparison?: object) => {
       const p = loadReport('acme/again#1', H)
-      f.open.at(-1)!.answer(report)
+      f.open.at(-1)!.answer(report, comparison)
       await p
       const s = live.get('acme/again#1')
       return s?.kind === 'ok' ? s.fx.id : null
@@ -148,6 +148,12 @@ test('a report read again keeps its id only while what it shows is the same (ST-
     const moved = await id({ base: { resolved: H }, decisions: [dec('adds a', 'to_review')] })
     assert.notEqual(moved, first, 'another base: the old side is another text')
     assert.notEqual(await id({ base: { resolved: H }, decisions: [dec('adds b', 'to_review')] }), moved, 'another decision text')
+    const cmp = (tip: string, base: string, path: string) => id({ base: { resolved: H }, decisions: [] }, { key: tip, head: H, base: { requested_oid: tip, resolved: base }, blocks: [{ path }], observations: [] })
+    const read = await cmp('t1', B, 'a.rs')
+    assert.equal(await cmp('t2', B, 'a.rs'), read, 'only the tip of the default branch moved')
+    const other = await cmp('t2', B, 'b.rs')
+    assert.notEqual(other, read, 'other blocks')
+    assert.notEqual(await cmp('t2', H, 'b.rs'), other, 'another commit to read the old side at')
   } finally {
     f.restore()
   }

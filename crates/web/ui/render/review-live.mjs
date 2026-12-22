@@ -76,7 +76,7 @@ const answer = (action, input) => {
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
     case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
-    case 'diff.summary': return { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
+    case 'diff.summary': return S.noSummary ? refuse('store_busy', 'busy') : { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
       if (S.repos.length > 1 && input.repo !== '/r/openarbitre') return refuse('invalid_rev', 'not in this repository')
@@ -878,6 +878,18 @@ try {
       await p.evaluate((h) => { document.activeElement.blur(); location.hash = h }, SEL)
       await settled()
     }
+    // the summary fails, then comes back: the focus stays where the pilot put it
+    await p.evaluate((h) => { location.hash = h }, at)
+    await wait(() => document.activeElement?.id === 'sum-module:apart', 'once more')
+    S.noSummary = true
+    await click('Read the decision summary again')
+    await wait(() => !document.querySelector('[id="sum-module:apart"]'), 'the summary is refused')
+    await p.evaluate(() => document.querySelector('article .evb').focus())
+    S.noSummary = false
+    await click('Read the decision summary again')
+    await wait(() => !!document.querySelector('[id="sum-module:apart"]'), 'the summary is back')
+    await settled()
+    assert.equal(await p.evaluate(() => document.activeElement.className), 'evb', 'the focus is not taken')
   })
 
   await rv('7 only Accept waits for the sources', async () => {
