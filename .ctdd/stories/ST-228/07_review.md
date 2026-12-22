@@ -23,7 +23,7 @@ All eight closed. One new low point: a signal during the removal went to a proce
 
 ## After the review: the root folder (asked by the pilot on the PR)
 
-The runner now checks that the root is its own before anything else (AC-3b), with five tests, seen failing first. **Not read by the reviewer yet.**
+The runner now checks that the root is its own before anything else (AC-3b), with five tests, seen failing first. Third pass of the reviewer (`7f892d2f`): **go**, three low remarks. Two are limits in the record; the third (a private folder of the user that already has the sticky bit passes as ours) comes with the mark and is accepted. 2,400 first launches at once: no failure, nothing left.
 
 Ponytail: nothing to cut.
 
