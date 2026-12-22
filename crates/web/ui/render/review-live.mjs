@@ -52,8 +52,16 @@ const fresh = () => ({
   hold: [], // actions never answered, "prs.list" or "prs.list:employer"
   refused: [], // the same keys, answered by a refusal
   truncated: false,
+  folds: false, // the report with quotes and a widely used function (ST-242)
 })
 let S = fresh()
+const STORY = '.ctdd/stories/ST-01/01_story.md'
+const said = (id, source, path, start, end) => ({ id, role: 'unknown', source, ref: { type: 'blob', id: 'c0ffee', revision: HEAD }, text: `words of ${id}`, ...(path ? { path, range: { start, end } } : {}) })
+const CALLS = { id: 'obs-calls', analyzer: 'impact', kind: 'callers', text: 'src/a.rs::run changed: 12 untouched callers', fragments: [], evidence: Array.from({ length: 12 }, (_, i) => ({ kind: 'code', ref: { type: 'blob', id: 'x', revision: HEAD }, path: 'src/b.rs', side: 'new', range: { start: i + 1, end: i + 1 }, role: 'context', claim: `call ${i + 1}`, support: [] })) }
+const folded = () => ({
+  report: { ...report, unaddressed: [...report.unaddressed, CALLS.id], declared: [said('new', 'cycle_doc', STORY, 5, 6), said('old', 'cycle_doc', STORY, 20, 30), ...Array.from({ length: 40 }, (_, i) => said(`commit ${i}`, 'commit'))] },
+  comparison: { ...comparison, observations: [...comparison.observations, CALLS], blocks: [...comparison.blocks, { occurrence: 'story', path: STORY, new: { start: 5, end: 5 }, fragments: [{ id: 'story:5', line: 5, side: 'new' }] }] },
+})
 let generation = 1
 const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'prs.merge', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.review']
 const decisions = () => [
@@ -75,7 +83,7 @@ const answer = (action, input) => {
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
-    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : S.noSource ? { report: { ...report, decisions: [{ ...dec, evidence: [] }] }, comparison } : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
+    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.folds ? folded() : S.lostReport ? 'lost' : S.noSource ? { report: { ...report, decisions: [{ ...dec, evidence: [] }] }, comparison } : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
     case 'diff.summary': return S.noSummary ? refuse('store_busy', 'busy') : { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
@@ -298,6 +306,105 @@ try {
   await p.evaluate(() => localStorage.clear())
   console.log('PASS ST-231 list')
   if (process.argv.includes('--list')) { await p.close(); await cleanup(started); process.exit(0) }
+
+  // ST-242 delivery 1: the long sections are folded and counted. `--folds` runs this part alone.
+  const failed = []
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    const it = async (name, run) => {
+      await p.setViewport(w, h)
+      try { await run(); console.log(`ok ST-242 ${w} ${name}`) } catch (e) { failed.push(`${w} ${name}`); console.log(`NOT OK ST-242 ${w} ${name}: ${e.message.split(' | page:')[0].split('\n')[0]}`) }
+    }
+    const F = (k) => `[data-fold=${k}]`
+    const toggle = async (sel, on) => {
+      await p.evaluate((s) => document.querySelector(`${s} > summary`).click(), sel)
+      await wait(({ s, on }) => document.querySelector(s).open === on, `${sel} ${on ? 'open' : 'closed'}`, { s: sel, on })
+      await frames()
+    }
+    const head = async (k) => (await text(`${F(k)} > summary`)).replace(/\s+/g, ' ')
+
+    await it('AC-1 nothing long is built, and no text is read, before a fold is opened', async () => {
+      await open({ folds: true })
+      await new Promise((r) => setTimeout(r, 300))
+      assert.deepEqual(S.asked, [], 'no diff.excerpt')
+      assert.deepEqual(await p.evaluate(() => ['stories', 'quotes', 'observations', 'unexplained'].map((k) => { const d = document.querySelector(`[data-fold=${k}]`); return d && [d.open, d.querySelectorAll(':scope > :not(summary) *').length] })), Array(4).fill([false, 0]))
+    })
+    await it('AC-2 a closed fold says how many and names what to look at', async () => {
+      await open({ folds: true })
+      assert.match(await head('stories'), /1 passage changed here · 1 passage not changed here/)
+      assert.match(await head('quotes'), /40 commit messages/)
+      assert.match(await head('observations'), /4.*1 test removed.*2 rules removed.*1 changed item used in 10 places or more/)
+      assert.match(await head('unexplained'), /84% of the changed lines are in no decision/)
+      assert.ok(await p.evaluate(() => [...document.querySelectorAll('[data-fold] > summary [data-warn]')].length === 2 && [...document.querySelectorAll('[data-fold] > summary [data-warn]')].every((x) => x.checkVisibility())), 'the warnings show while closed')
+    })
+    await it('AC-3 the counters equal what the folds hold, and closing removes it', async () => {
+      await open({ folds: true })
+      const before = await p.evaluate(() => document.querySelectorAll('.fr *').length)
+      await toggle(F('quotes'), true)
+      await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] details:not([open]) > summary').forEach((x) => x.click()))
+      await wait(() => document.querySelectorAll('[data-fold=quotes] .unad').length === 40, 'the 40 messages')
+      await toggle(F('quotes'), false)
+      await toggle(F('stories'), true)
+      await p.evaluate(() => document.querySelectorAll('[data-fold=stories] details:not([open]) > summary').forEach((x) => x.click()))
+      await wait(() => document.querySelectorAll('[data-fold=stories] .unad').length === 2, 'both passages')
+      assert.match(await text(F('stories')), /changed.*words of new.*not change.*words of old/is, 'the changed one comes first')
+      await toggle(F('stories'), false)
+      await toggle(F('observations'), true)
+      assert.equal(await p.evaluate(() => document.querySelectorAll('[data-fold=observations] [data-observation]').length), 4)
+      await toggle(F('observations'), false)
+      assert.equal(await p.evaluate(() => document.querySelectorAll('.fr *').length), before, 'closed: the page is back to its size')
+    })
+    await it('AC-3 the code of a file is read when that file is opened', async () => {
+      await open({ folds: true })
+      await toggle(F('unexplained'), true)
+      const files = await p.evaluate(() => [...document.querySelectorAll('[data-fold=unexplained] details[data-file]')].map((d) => d.dataset.file))
+      assert.deepEqual([...files].sort(), [...new Set(Object.entries(report.block_states).filter(([, s]) => s !== 'explained').map(([k]) => comparison.blocks.find((b) => b.occurrence === k).path))].sort())
+      assert.deepEqual(S.asked, [], 'opening the list reads nothing')
+      await toggle(`${F('unexplained')} details[data-file]`, true)
+      await wait(() => !!document.querySelector('[data-fold=unexplained] .unx .ln'), 'the lines of the first file')
+      assert.ok(S.asked.length > 0)
+      await toggle(`${F('unexplained')} details[data-file]`, false)
+      await wait(() => !document.querySelector('[data-fold=unexplained] .unx'), 'closed: its lines are gone')
+    })
+    await it('AC-4 the running head names a decision only when one is read', async () => {
+      await open({ folds: true })
+      await toggle(F('quotes'), true)
+      await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] details:not([open]) > summary').forEach((x) => x.click()))
+      await wait(() => document.querySelectorAll('[data-fold=quotes] .unad').length === 40, 'the messages')
+      await p.evaluate(() => document.querySelectorAll('[data-fold=quotes] .unad')[5].scrollIntoView({ block: 'start' }))
+      await wait(() => !!document.querySelector('.runner[data-on="true"]'), 'the running head shows')
+      const said = await text('.runner[data-on="true"]')
+      assert.match(said, /1 decision below/)
+      assert.doesNotMatch(said, /Decision 1/)
+      await p.evaluate(() => document.querySelector('article').scrollIntoView())
+      await wait(() => /Decision 1/.test(document.querySelector('.runner[data-on="true"]')?.textContent), 'and names it once it is read')
+    })
+    await it('AC-5 a fold is not a source: Accept stays locked, Refuse, the other decisions and the merge need no click', async () => {
+      await open({ folds: true })
+      assert.ok(await p.evaluate(() => ['article .verdict', '.mergebox'].every((s) => { const x = document.querySelector(s); return x && !x.closest('details') })), 'verdict and merge are outside the folds')
+      assert.ok(await p.evaluate(() => [...document.querySelectorAll('h2.dh')].some((x) => x.textContent.includes('Other decisions the merge gate reads') && !x.closest('details'))))
+      for (const k of ['stories', 'quotes', 'observations', 'unexplained']) await toggle(F(k), true)
+      assert.equal((await button('Accept decision 1')).off, true)
+      assert.equal((await button('Refuse decision 1')).off, false)
+    })
+    await it('AC-6 a source opened from a fold closes on its own row', async () => {
+      await open({ folds: true })
+      await toggle(F('observations'), true)
+      await toggle('[data-observation=obs-calls]', true)
+      assert.equal(await p.evaluate(() => document.querySelectorAll('[data-observation=obs-calls] .evb').length), 12)
+      await p.evaluate(() => { const b = document.querySelectorAll('[data-observation=obs-calls] .evb')[3]; b.focus(); b.click() })
+      await wait(() => !!document.querySelector('.ins .ln.hit'), 'the source is read')
+      await p.press('Escape')
+      await wait(() => !document.querySelector('.ins') && document.activeElement === document.querySelectorAll('[data-observation=obs-calls] .evb')[3], 'back on its row, the fold still open')
+    })
+    if (w === 390) await it('AC-7 the next step is entirely above the navigation', async () => {
+      await open({ folds: true })
+      const r = await p.evaluate(() => { const b = document.querySelector('.mnext .next').getBoundingClientRect(), n = document.querySelector('nav[aria-label="Places"]').getBoundingClientRect(); return { bottom: b.bottom, nav: n.top, height: b.height, hit: !!document.elementFromPoint(b.left + b.width / 2, b.bottom - 2)?.closest('.mnext .next') } })
+      assert.ok(r.height > 0 && r.bottom <= r.nav && r.hit, JSON.stringify(r))
+      assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('[data-fold] > summary')].filter((x) => x.getBoundingClientRect().height < 44).length), 0, 'folds are 44 px high')
+    })
+  }
+  assert.deepEqual(failed, [], 'ST-242 delivery 1')
+  if (process.argv.includes('--folds')) { await p.close(); await cleanup(started); process.exit(0) }
 
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.setViewport(w, h)
@@ -763,6 +870,9 @@ try {
 
   await rv('4 Retry under Unexplained changes keeps the focus', async () => {
     await open({ noText: true })
+    await p.evaluate(() => document.querySelector('[data-fold=unexplained] > summary').click())
+    await wait(() => !!document.querySelector('[data-fold=unexplained] details[data-file]'), 'the files of the fold')
+    await p.evaluate(() => document.querySelector('[data-fold=unexplained] details[data-file] > summary').click())
     await wait(() => !!document.querySelector('.unx .unreadable button'), 'an unexplained block failed')
     S.noText = false
     await p.evaluate(() => { const b = document.querySelector('.unx .unreadable button'); b.focus(); b.click() })
