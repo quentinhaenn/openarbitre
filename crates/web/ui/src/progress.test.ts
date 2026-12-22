@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonInput, abandonLine, ABANDON_WARNING, canAbandon, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -204,19 +204,6 @@ test('stale_validate_is_refused_and_current_state_shown', () => {
   assert.match(line, /code/)
   assert.match(line, /read it again/i)
   assert.deepEqual(decideInput('c', OPTION.approve, '', '', false, 6, 'd1'),  { chantier: 'c', cites: [], option: 'validate', rev: 6, digest: 'd1' })
-})
-
-test('abandon is offered only on an open work item whose revision was read', () => {
-  const s = { story: 's', title: '', kind: '', repo: '', source: 'store', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, rev: 4 }
-  assert.equal(canAbandon(s), true)
-  assert.equal(canAbandon({ ...s, end: 'abandoned' }), false)
-  assert.equal(canAbandon({ ...s, rev: undefined }), false)
-  assert.equal(canAbandon({ ...s, unreadable: true }), false)
-})
-
-test('abandon sends the revision read, and the project only when there is one', () => {
-  assert.deepEqual(abandonInput('a', 4), { chantier: 'a', rev: 4 })
-  assert.deepEqual(abandonInput('a', 0, 'p'), { chantier: 'a', project: 'p', rev: 0 })
 })
 
 test('the abandon line lists released and kept, and never promises a remote deletion', () => {

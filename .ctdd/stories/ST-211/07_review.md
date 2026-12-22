@@ -30,3 +30,40 @@ Verified in the code before writing the confirmation: abandon runs `pilot_apply(
 Independent reviewer (one pass): the warning text was inexact in three places, all fixed: "private files" of stopped sessions (not "records"); the local branch is deleted with the copy only if fully merged; what is kept opens an end question that can later release a clean copy not proven merged; compose goes down even if a session still uses it. The `null` result wording said "window closed" although a busy guard also returns null: now "closed or another action is running". Risk noted and handled: the row can leave the list once ended, so the result line is also sent to the status line (`setSay`).
 
 Wrong case tried: dropping `!s.end` from `canAbandon` failed `abandon is offered only on an open work item...`. Checks: `npm test` 795, `tsc`, vite build; the `ui_inputs_conform_to_the_catalogue` Rust test (feature `test-actions`) passes with the new case; no Rust change. Captures: `captures/abandon-confirm-*` and `abandon-result-*` (fixture: nothing is sent).
+
+# Served view and gestures (ST-211 T-13..T-16, ST-210 T-11 and T-13)
+
+Reviewer: one independent Opus pass on `f829315a`, given the contracts and the specs but not the author's reasoning, then a second pass by the same reviewer limited to the fixes. Plus one ponytail-review.
+
+## First pass: changes required, 4 blockers
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | "Nothing was sent" said when the server stopped answering after the call left | Fixed: `unknownOutcome` (`api.ts`), used by `run` and `runInWindow`; `null` now means that no call left |
+| 2 | An ended session of the current attempt put a normal wait in Needs you with a cause of its own | Fixed: once the engine describes the item, an ended session adds no cause |
+| 3 | Needs you hid the other raised conditions, and `oneAsk` then dropped the plan review | Fixed: `until` and `also` always shown; a plan review is dropped only when the row asks for that decision |
+| 4 | Two projects with one work item name: a live permission request was judged by the other project's attempt and disappeared | Fixed: sessions, stories and views join on (project, name); an unknown project gets its own row |
+| 5 | "Done: Reconcile now." said on a refused launch; settle and declare-ended hid what was kept or not seen | Fixed: one result line per action |
+| 6 | `agents.reconcile` ignores `project` and acts on every item of the name | Engine defect, reported. The page does not offer the gesture on a shared name |
+| 7 | The confirmation could change target during a background refresh | Fixed: the opened gesture is kept, and refused once it is no longer the one served |
+| 8 | A quiet session called unobservable while the engine observes it | Fixed: silence is a state only for a server without `lifecycle` |
+| 9 | Filters dropped blocked items without a word | Fixed: one rule in `workScope.ts`, tested |
+| 10 | Needs you silent when the sessions are not read | Fixed: the gap is said and the count reads "at least" |
+| 11, 12 | Focus lost after sending; controls crushed at 390 px | Fixed; seen in Chrome at 390 px (`captures/served-*`) |
+| 13 | Tests that locked in or missed the above | Fixed: 17 tests seen red before the fixes |
+
+Found while fixing, not by the reviewer: a story read from a repository names no repository, so the new project filter would have hidden it. Fixed with its test.
+
+ponytail-review: `brief`, the second `NOTE_MAX`, the second `obj`, `entries`, the repeated refusal and "nothing sent" lines removed. The `LIFECYCLE` map stays: an unknown word must not be shown as a known one.
+
+Wrong cases tried: `waiting_external` in the pilot's band; `sendVerb` ignoring `enabled`; the join on the name only; `served` ignored. Each failed at least one test and was restored.
+
+## Second pass, on the fixes (`21d8c44e`): no blocker left, five small corrections, all applied
+
+- "Keep" answered "nothing kept": it now says that everything is kept. Test added.
+- A note carried by a launch was said lost, and "the session that wrote the plan" was used for any phase. Tests added.
+- The result line took the focus from wherever the pilot was typing: only when the button that had it is gone.
+- `ofProject` ran before `scopeWork` and dropped store stories under "No project": removed from `workSource.tsx`.
+- Blocking view not read, a permission request first: the plan review keeps its own line. Test added.
+
+The reviewer asked for no third full pass once these were in. Not covered by a test: the rendering of `VerbBar.tsx` and the filter that shows a session's gestures on its own row (seen in Chrome on the fixture only).
