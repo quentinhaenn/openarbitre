@@ -87,9 +87,11 @@ What A costs: a session that also uses memory or `law.*` through Anvil cannot do
 | the backup opened where it lies, or copied elsewhere | refused | in the same folder: still holds; elsewhere: refused |
 | the whole disk, from a snapshot | **lives again**: nothing changed for Anvil to see | still holds |
 
-Measured on this Mac (APFS): `cp -Rp`, a clone copy, `ditto`, `tar` and `rsync` each give the copy another number; `mv` keeps it; three files created after a deletion did not reuse it. Not measured: a real Time Machine restore, another disk format.
+Measured on this Mac (APFS): `cp -Rp`, a clone copy, `ditto`, `tar` and `rsync` each give the copy another number; `mv` keeps it; three files created after a deletion did not reuse it. **A real Time Machine restore was not tried**, nor another disk format. If it kept the numbers, a revoked access would live again: to try before the code is declared done.
 
 **Nothing silent.** Settings > Agents shows each access as active, revoked, or "refused: its file is missing or was replaced. This happens after a restore. Register it again." The refused session gets the same reason.
+
+**What I see and do after a restore that stops every access.** One line at the top of Settings > Agents: "Your Anvil folder was put back from a copy: 3 accesses are refused. Register again the ones you still use." Each has a "Register again" button, which revokes the old one and gives a new file under the same name, with the presence window open. The sessions still running with the old file have to be started again with the new one. What they wrote before stays, under the old access.
 
 Rejected: a counter outside the store that invalidates every access when it does not match. It protects no better (a folder put back brings the counter back with it), adds a file to keep in step, and cuts accesses that were never revoked.
 
