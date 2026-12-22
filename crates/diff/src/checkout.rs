@@ -87,7 +87,10 @@ impl Batch {
             writeln!(stdin, "{oid}").ok()?;
             let mut head = String::new();
             stdout.read_line(&mut head).ok()?;
-            let size: u64 = head.split(' ').nth(2)?.trim().parse().ok()?;
+            // `<oid> blob <size>`: another object under a file's mode is refused, as `cat-file blob` does
+            let mut fields = head.split(' ').skip(1);
+            fields.next().filter(|kind| *kind == "blob")?;
+            let size: u64 = fields.next()?.trim().parse().ok()?;
             if size > max {
                 let n = std::io::copy(&mut stdout.by_ref().take(size + 1), &mut std::io::sink())
                     .ok()?;
@@ -410,8 +413,6 @@ fn read_run_capped(root: &Path, args: &[&str], cap: u64) -> Result<Vec<u8>, Read
         ],
     );
     cmd.args(args)
-        .env("GIT_NO_LAZY_FETCH", "1")
-        .env("GIT_TERMINAL_PROMPT", "0")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
