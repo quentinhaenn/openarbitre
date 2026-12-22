@@ -27,6 +27,7 @@ pub mod repo;
 pub mod report;
 pub mod revision;
 pub mod rust;
+pub mod stored;
 pub mod summary;
 pub mod verdict;
 pub mod zones;
