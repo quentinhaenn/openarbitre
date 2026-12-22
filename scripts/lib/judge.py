@@ -60,7 +60,7 @@ def full_paths_lines(changed: list[str], zones_head: dict[str, str], full_paths:
     lines = []
     for path in changed:
         for zone, patterns in read_zones({path: zones_head[path]}).items():
-            lines += [f"full path lowered: {path} lists {q} as {zone} ({p})" for p in patterns for q in full if zone != "Full" and covers(p, q)]
+            lines += [f"full path lowered: {path} lists {q} as {zone} ({p})" for p in patterns for q in full if zone != "Full" and (covers(p, q) or covers(q, p))]
     return lines
 
 def git(*args: str) -> str:

@@ -12,7 +12,7 @@ A story runs the **light cycle** when all of these hold:
 
 - size S or M;
 - zone `Gen` or `Std` for every file it touches (`zones.toml`);
-- it touches neither the frozen contract (`CONTRIBUTING.md`, "Frozen contract") nor authorization, the presence window or the executor;
+- it touches no file of `scripts/full-paths.toml` (checked by the machine), and neither the frozen contract (`CONTRIBUTING.md`, "Frozen contract"; the pilot's judgement) nor authorization, the presence window or the executor;
 - the machine can tell: the sheet names files, and their zones are listed on the base (`no_file`, `zone_not_on_base` otherwise).
 
 Light cycle, three phases of the machine, each validated by the pilot: `sheet` (a `sheet` document in the store: need, acceptance criteria, task list; the red tests are committed with it) → `code` (a fresh session, tasks moved with `agents.story.task.set`) → `review` (`reviewer` and `ponytail-review`, a `review` document). Unchanged: tests that fail when the code is broken (wrong case tried), CI green, one PR per story unless too big to review.
