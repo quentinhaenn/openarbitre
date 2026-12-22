@@ -88,12 +88,19 @@ fn check_report(
         })?;
     }
     let text = repo::read_invariants(&root).map_err(|i| report::refused(&[i]))?;
+    if text.is_none() {
+        repo::refuse_left_out(&root, |p| p == invariants::PATH)?;
+    }
     check_body(
         &root,
         (base, "HEAD"),
         text,
         index,
-        || Ok(repo::snapshot(&root, repo::list(&root)?)),
+        || {
+            let readers = readers_with(index);
+            repo::refuse_left_out(&root, |p| check::reads(p, &readers))?;
+            Ok(repo::snapshot(&root, repo::list(&root)?))
+        },
         |sha| repo::changed(&root, sha),
     )
 }
