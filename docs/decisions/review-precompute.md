@@ -14,9 +14,9 @@ Deployed build, eight real pull requests of this repository, throwaway store.
 | Fact | Measure |
 |---|---|
 | Comparison never built | 0.9 to 13.5 s each, 31 s for the eight, with the parse cache full |
-| Report whose comparison is stored, machine load 7 to 16 | 0.10 to 0.38 s |
+| Report whose comparison is stored, machine load 7 to 16 (`main` before #607) | 0.10 to 0.38 s |
 | The same, machine load about 20 | 0.26 s (#482), 1.0 to 1.3 s (#589), 2.4 to 5.6 s (#510) |
-| Where that time goes on #510 | 81 % rereads the changed documents, several git processes per file (`declared::collect`) |
+| Where that time goes on #510 | 78 % rereads the changed documents, several git processes per file (`declared::collect`) |
 | Size of a comparison | 1.4 MiB on average, 3.8 MiB at most here, 8 MiB at most by rule |
 | Merges into `main` on 2026-12-22 | about 50, with 16 open pull requests |
 
