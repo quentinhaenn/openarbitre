@@ -39,3 +39,22 @@ One blocking and four important findings on the first version of this plan. Take
 - The parse cache separates extractors by `EXTRACTOR_VERSION` only. A stored comparison built from rows of another extractor under the same version would be kept. `diff.summarize` has lived with this; the guard test in `crates/codegraph/tests/rust_symbols.rs` gets a broader sample (T-6).
 - `cache_db` follows `ANVIL_STORE`, not `--store` (known, ST-227).
 - Texts asked by path stay in memory for the build: at most the changed files (300 sections, 1 MiB each side) and the evidence files. Measured in T-7.
+
+## Measures (T-7, 2026-12-22)
+
+Release builds, `diff report` from the command line on eight real pull requests of this repository, one run each. The comparisons are byte-identical to those of `main` d28b009d on all eight, with the parse cache empty at the start and with it full. Before: machine load 7 to 16. After: load 20 to 33, so the gain is not overstated by the load.
+
+| Pull request | Before | After, cache empty at the start of the series | After, cache full | Git processes before | after |
+|---|---|---|---|---|---|
+| #510 | 226.4 s | 15.3 s | 13.5 s | not counted | 31 |
+| #589 | 86.7 s | 10.1 s | 4.6 s | not counted | 31 |
+| #587 | 59.3 s | 3.7 s | 3.3 s | not counted | 31 |
+| #588 | 46.1 s | 3.2 s | 2.5 s | 7,709 | 31 |
+| #580 | 21.9 s | 2.1 s | 2.0 s | 3,303 | 31 |
+| #583 | 20.1 s | 4.2 s | 3.2 s | 2,190 | 31 |
+| #482 | 7.0 s | 0.7 s | 0.9 s | 1,080 | 31 |
+| #538 | 5.7 s | 2.6 s | 0.9 s | 464 | 31 |
+
+"Before" already parsed every file afresh; only the first pull request of the "empty" series really starts from nothing. The "full" series also carries a wrapper that counts git processes. Peak memory: before 110 to 143 MB (#482, #538, #580, #583), after 120 to 174 MB on the same four and 242 MB at most (#510). The texts kept for the build are the likely cause; it is bounded as said above.
+
+Opening a report already stored is unchanged by this work (0.1 to 0.4 s before; not measured again).
