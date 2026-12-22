@@ -2,7 +2,7 @@
 use anvil_ctdd::rt::{case, when};
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 const PROGRAMS: usize = 4;
 const THREADS: usize = 4;
@@ -37,6 +37,7 @@ fn programs_writing_at_once_lose_and_cut_no_line() {
                 .args(["--exact", "writer"])
                 .env("LAW_HITS_DIR", &dir)
                 .env("RT_PARALLEL_WRITER", p.to_string())
+                .stdout(Stdio::null())
                 .spawn()
                 .unwrap()
         })

@@ -47,8 +47,8 @@ pub fn laws_from(dir: &Path) {
     let _ = LAWS.set(dir.to_path_buf());
 }
 
-/// `hits.tsv`, opened at the first line; `None` when nothing is recorded.
-static FILE: OnceLock<Option<File>> = OnceLock::new();
+/// `hits.tsv`, kept once it could be opened.
+static FILE: OnceLock<File> = OnceLock::new();
 
 fn open_hits() -> Option<File> {
     let dir = HITS.get_or_init(|| std::env::var_os("LAW_HITS_DIR").map(PathBuf::from));
@@ -60,7 +60,12 @@ fn open_hits() -> Option<File> {
 /// Appends one line; a write failure never fails a test.
 // One unbuffered write per line: several test programs append to the same file, and a buffer would cut lines or lose the last ones.
 fn write_line(line: &str) {
-    if let Some(mut f) = FILE.get_or_init(open_hits).as_ref() {
+    if FILE.get().is_none()
+        && let Some(f) = open_hits()
+    {
+        let _ = FILE.set(f);
+    }
+    if let Some(mut f) = FILE.get() {
         let _ = f.write_all(format!("{line}\n").as_bytes());
     }
 }
