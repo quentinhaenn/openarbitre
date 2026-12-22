@@ -9,8 +9,12 @@ import { go } from '../route.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button } from '../ui.tsx'
 
-/** The merge of a whole pull request, shared by the old list and the review page. */
-export function MergeBox({ pr, off, blocked, note, onMerged, onRefused }: { pr: ReviewRow; off: string | null; blocked: string[]; note?: string | null; onMerged?: () => void; onRefused: (id: string) => void }) {
+type Props = { pr: ReviewRow; off: string | null; blocked: string[]; note?: string | null; onMerged?: () => void; onRefused: (id: string) => void }
+
+/** The merge of a whole pull request, shared by the old list and the review page. Another target branch starts a new box. */
+export const MergeBox = (p: Props) => <Box key={p.pr.base} {...p} />
+
+function Box({ pr, off, blocked, note, onMerged, onRefused }: Props) {
   const st = useStore()
   const [refusal, setRefusal] = useState('') // answered by "Merge anyway"
   const [said, setSaid] = useState('') // any other refusal, or a lost answer: stays until the next try

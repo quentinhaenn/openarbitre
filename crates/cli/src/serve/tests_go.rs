@@ -1289,7 +1289,7 @@ fn a_malformed_body_is_input_invalid() {
 // ---- ST-53: the merge is a pilot action --------------------------------------------------------
 
 fn merge(f: &Fx) -> Resp {
-    let input = r#"{"environment":"employer","locator":"a/b#1","head":"0123456789abcdef0123456789abcdef01234567","title":"t","message":"","decision_state":"pass"}"#;
+    let input = r#"{"environment":"employer","locator":"a/b#1","head":"0123456789abcdef0123456789abcdef01234567","base":"main","title":"t","message":"","decision_state":"pass"}"#;
     post(f, "pilot/prs.merge", &format!(r#"{{"input":{input}}}"#))
 }
 
