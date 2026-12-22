@@ -222,6 +222,7 @@ fn the_tasks_of_the_store_gate_the_code_submit_not_the_state_json_of_the_commit(
     assert_eq!(txt(&out, "state"), "to_validate");
 }
 
+// CTDD: RG-197-10: the tasks are read again under the lock
 #[test]
 fn a_task_reopened_or_added_during_the_prechecks_refuses_the_code_submit() {
     for (tag, id) in [("gate-gap-reopen", "T-1"), ("gate-gap-add", "T-2")] {
