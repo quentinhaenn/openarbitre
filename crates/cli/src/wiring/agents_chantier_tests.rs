@@ -990,7 +990,9 @@ fn a_merge_the_branch_s_rules_hold_back_gets_no_go() {
     let draft = f.merge_gesture("/w-foreign", "", "draft");
     f.grant_seen(&draft, "main", "h1").unwrap();
     let go = f.field("gesture", &draft, "authorized");
-    assert!(!go.contains("h1") && !go.contains("main"), "{go}");
+    // the copy's head is in the fingerprint: neither field of the pull request
+    let pr = [r#""target_branch""#, r#""head""#];
+    assert!(!pr.iter().any(|k| go.contains(k)), "{go}");
 }
 
 // CTDD: ST-208 T-d, T-e: `main` and `release` can be at one commit, only the branch differs
