@@ -251,16 +251,17 @@ fn a_merge_that_closes_a_work_item_releases_none_of_its_resources() {
     f.staged("c", 6, false, "s-1");
     f.branch_of("s-1", "c");
     let app = f.field("chantier", "c", "repo");
-    let copy = f.dir.join("copy-s-1");
+    let data = f.dir.to_string_lossy().into_owned();
+    let copy = &anvil_agents::session::scoped_copy_path(&data, "p", "c", "s-1");
     let files = f.dir.join("sessions/s-1");
-    for d in [&copy, &files] {
-        std::fs::create_dir_all(d).unwrap();
-    }
-    let copy = copy.to_str().unwrap();
+    std::fs::create_dir_all(copy).unwrap();
+    std::fs::create_dir_all(&files).unwrap();
     for (k, v) in [("copy", copy), ("state", "stopped"), ("tool_ref", "fk")] {
         f.put_field("session", "s-1", k, v);
     }
-    f.agents.repo.add(copy, "main", "h1");
+    for r in [&app, copy] {
+        f.agents.repo.add(r, "main", "h1");
+    }
     block_on(f.agents.repo.worktree_add(&app, copy, "b"))
         .unwrap()
         .unwrap();
@@ -269,7 +270,7 @@ fn a_merge_that_closes_a_work_item_releases_none_of_its_resources() {
     // nor does the reconcile that follows
     f.run(super::super::reconcile::RECONCILE, &[], &[]).unwrap();
     let listed = block_on(f.agents.repo.worktree_list(&app));
-    assert_eq!(listed.unwrap().unwrap(), [copy]);
+    assert_eq!(listed.unwrap().unwrap(), [copy.clone()]);
     assert_eq!(f.docker.downs(), Vec::<String>::new());
     assert_eq!(f.field("session", "s-1", "released"), "");
     assert!(files.exists() && std::path::Path::new(copy).exists());
