@@ -8,7 +8,7 @@ On 22 December the local narration results were ready for an hour before the pil
 As the pilot, when a result I asked for becomes usable, I see it in Anvil at once: what it says, where it is, and any decision expected. It is still there when I come back, once, until I close it.
 
 ## Acceptance
-- **AC-1** Only a result recorded as asked for is announced; the entry says who recorded the request (you, a session, or an unverified local command). Any other finished work stays in Work.
+- **AC-1** Only a result recorded as asked for is announced; the entry says who recorded the request (you, a session,). Any other finished work stays in Work.
 - **AC-2** The announcement holds the essential result (three lines at most), where it is, and the decision expected if there is one. A pull request opens in Review; a work item opens Work; a file is a path to copy.
 - **AC-3** It is kept while I am away: closing the page, restarting the service or the machine loses nothing.
 - **AC-4** The same result announced twice shows once; a corrected result replaces the first one and is announced again, even after I closed it.
