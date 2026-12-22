@@ -1027,3 +1027,20 @@ fn st223_a_stored_withdrawal_without_its_blocks_still_reads() {
     let read = Withdrawn::from_value(&anvil_core::Value::Object(m)).unwrap();
     assert_eq!(read.blocks, BTreeMap::new());
 }
+
+/// A changed block without a place may be the former one: it cannot be told.
+#[test]
+fn st223_a_block_that_may_be_one_without_a_place_is_unmapped() {
+    let d = repo("car-fate-noplace");
+    let b = commit(&d, &[("src/a.txt", &lines(6, &[]))], "b");
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(6, &[(3, "line 3\naudit(user);")])),
+    );
+    let ds = decisions(&one, &[("d-audit", 0)]);
+    let mut next = at(&d, &b, &one.c.head);
+    next.c.blocks[0].content = "not the one git gives".into();
+    let got = follow(&one, &ds, &[], &next).withdrawn;
+    assert_eq!(fates(&got[0]), [("src/a.txt#1", Fate::Unmapped)]);
+}

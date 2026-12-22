@@ -52,10 +52,16 @@ fn st223_only_a_later_verdict_of_the_pilot_clears_a_rejection() {
 /// A stale rejection is still owed: the review revision plays no part here.
 #[test]
 fn st223_a_rejection_survives_a_content_change() {
-    let old = [entry("d-a", Rejected, "r0"), entry("d-b", Rejected, "r1")];
-    let got = carriers(&[on("d-a", &[B1])], &old[..1], &[]);
-    assert_eq!(got, [live("d-a")]);
-    assert_eq!(carriers(&[on("d-b", &[B1])], &old, &[]), [live("d-b")]);
+    let old = [entry("d-a", Rejected, "r0")];
+    assert_eq!(carriers(&[on("d-a", &[B1])], &old, &[]), [live("d-a")]);
+}
+
+/// Neither live nor in a lineage: something was lost, the rejection was not.
+#[test]
+fn st223_a_rejection_without_any_trace_of_its_decision_is_still_owed() {
+    let v = log(&[("d-lost", Rejected), ("d-ok", Accepted), ("d-b", Rejected)]);
+    let got = carriers(&[on("d-b", &[B1])], &v, &[]);
+    assert_eq!(got, [live("d-b"), gone("d-lost")]);
 }
 
 /// AB-05: rejected, then the change is removed.
