@@ -5,7 +5,7 @@ import { SYNC_INPUT } from './calendarSync.ts'
 import { pilotCall, toCard, type Action } from './card.ts'
 import { stepCapacity } from './model.ts'
 import { addInput, projectEdit } from './projects.ts'
-import { decideInput } from './progress.ts'
+import { abandonInput, decideInput } from './progress.ts'
 import { compileInput, statusInput, verifyInput } from './laws.ts'
 import { mergeInput } from './prs.ts'
 import { diffReviewInput } from './review.ts'
@@ -73,6 +73,7 @@ export const CASES: Pair[] = [
   { action: 'plan.blocks.preview', input: { ...SYNC_INPUT } },
   { action: 'plan.blocks.apply', input: { ...SYNC_INPUT } },
   { action: 'agents.chantier.decide', input: decideInput('c1', 'approve') },
+  { action: 'agents.chantier.abandon', input: abandonInput('c1', 3, 'p1') },
   { action: 'prs.list', input: listInput('employer') },
   { action: 'prs.version', input: listInput('employer') },
   { action: 'prs.refresh', input: refreshInput('employer') },
