@@ -158,3 +158,14 @@ Another independent Opus reviewer, by reading only, together with the `prs.merge
 | F8 | minor | the contract claimed more variables removed than the code does | fixed: the contract names them, one list for both callers |
 | F9 | minor | the agent's request was matched to its pull request with the case | fixed |
 | P | ponytail | `match merging`, `Shown` rebuilt, reversed "unstable" test | done |
+
+# Phase 8 review of `prs.merge` bound to its branch (M-a to M-c), 2026-12-22
+
+The same second reviewer, by reading only. **Verdict: approve with changes.** The answers were written after it and nobody else has read them.
+
+| Id | Severity | Finding | Answer |
+|---|---|---|---|
+| F1 | blocking | the gate's test sent no `base` | fixed; that test has not run yet |
+| F2 | major | after a retarget the box armed Merge, or an open confirmation or reason, for the new branch | fixed: another branch starts a new box, and the old list does not refresh on `pr_target_moved`. Wrong case tried: `render/review-live.mjs` fails without either half |
+| F7 | minor | a merge that lands elsewhere is silent without a tied work item | known limit in the contract |
+| F10 | minor | the refusal repeats the server's words | left |
