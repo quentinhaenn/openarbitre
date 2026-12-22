@@ -97,6 +97,7 @@ const SKIPPED = new Map([
   ['tries_exhausted', 'it was tried too many times'],
   ['backoff', 'it waits before the next try'],
   ['blocked_by_session', 'a session already holds this phase'],
+  ['legacy_unscoped', 'its record names no project and several exist: it is read-only'],
 ])
 
 const FOUND = new Map([
