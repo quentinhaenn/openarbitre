@@ -204,7 +204,7 @@ pub fn verdicts(
                 v.detail = format!("check {c} did not run");
             } else if drift.contains(&rule.id) {
                 v.kind = Kind::Drift;
-                v.detail = String::from("law changed since the .spec");
+                v.detail = String::from("differs from the .spec; compile again");
             } else {
                 let mine = records.iter().filter(|r| r.id == rule.id);
                 let keys: BTreeSet<&str> = mine

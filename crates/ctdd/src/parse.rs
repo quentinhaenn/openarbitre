@@ -12,7 +12,7 @@ struct P<'a> {
     t: &'a [Token],
     i: usize,
     soft: Vec<Diagnostic>,
-    /// Every prefix of every path met, first occurrence only (RG-209-19).
+    /// Every path prefix, called name, reject term and binder variable, first occurrence only (RG-209-19).
     terms: Vec<TermPos>,
 }
 
@@ -158,6 +158,7 @@ impl P<'_> {
         };
         self.i += 1;
         let var = self.term()?;
+        self.note_term(self.i - 1, core::slice::from_ref(&var));
         let within = if self.eat_kw(Kw::In) {
             Some(self.path()?)
         } else {
@@ -326,6 +327,7 @@ impl P<'_> {
             }
             Tok::Term(name) if self.peek_at(1) == Some(&Tok::Op(Op::LParen)) => {
                 self.i += 1;
+                self.note_term(self.i - 1, core::slice::from_ref(&name));
                 Ok(Operand::Call(self.call(name)?))
             }
             Tok::Term(_) => self.path_operand(),
@@ -419,6 +421,7 @@ impl P<'_> {
 
     fn call_term(&mut self) -> R<Call> {
         let name = self.term()?;
+        self.note_term(self.i - 1, core::slice::from_ref(&name));
         self.call(name)
     }
 
@@ -553,10 +556,12 @@ impl P<'_> {
                 let when = self.when()?;
                 self.expect_kw(Kw::Reject)?;
                 self.expect_kw(Kw::With)?;
+                let reject = self.term()?;
+                self.note_term(self.i - 1, core::slice::from_ref(&reject));
                 RuleKind::Refusal {
                     scope,
                     when,
-                    reject: self.term()?,
+                    reject,
                 }
             }
             Kw::Policy => RuleKind::Policy { acts: self.acts()? },

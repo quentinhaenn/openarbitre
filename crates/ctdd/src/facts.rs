@@ -168,16 +168,18 @@ pub fn draft(
             .map(|r| r.diag),
     );
     // The draft goes last: a rule id already taken is reported on it.
-    let mut laws: Vec<LawFile> = others
-        .iter()
-        .filter_map(|(d, t)| {
-            let (law, diags) = parse(t);
-            diags.is_empty().then(|| LawFile {
-                path: format!("laws/{d}.law"),
-                law,
-            })
-        })
-        .collect();
+    let mut laws: Vec<LawFile> = Vec::new();
+    // Parse diagnostics of the other laws, under their own file (RG-209-25).
+    let mut elsewhere = Vec::new();
+    for (d, t) in others {
+        let path = format!("laws/{d}.law");
+        let (law, diags) = parse(t);
+        if diags.is_empty() {
+            laws.push(LawFile { path, law });
+        } else {
+            elsewhere.extend(diags.into_iter().map(|x| x.in_file(&path)));
+        }
+    }
     laws.push(LawFile {
         path: file.clone(),
         law: law.clone(),
@@ -198,7 +200,11 @@ pub fn draft(
     );
     let spec = build(&law, &sorts, syms, &exp);
     DraftResult {
-        diagnostics: diagnostics.into_iter().map(|d| d.in_file(&file)).collect(),
+        diagnostics: diagnostics
+            .into_iter()
+            .map(|d| d.in_file(&file))
+            .chain(elsewhere)
+            .collect(),
         law_hash,
         spec_hash: sha256_hex(print(&spec).as_bytes()),
         explored: explored(Some(&law), Some(&exp)),
@@ -207,7 +213,7 @@ pub fn draft(
 }
 
 /// `domain_mismatch` on the `\domain` term (RG-209-26).
-fn mismatch(domain: &str, text: &str, written: &str) -> Option<Diagnostic> {
+pub fn mismatch(domain: &str, text: &str, written: &str) -> Option<Diagnostic> {
     let (toks, _) = lex(text);
     let at = &toks
         .windows(2)
@@ -217,7 +223,7 @@ fn mismatch(domain: &str, text: &str, written: &str) -> Option<Diagnostic> {
         "domain_mismatch",
         at.line,
         at.col,
-        format!("the draft is domain `{written}`, not `{domain}`"),
+        format!("the law is domain `{written}`, not `{domain}`"),
     );
     let end = u32::try_from(written.chars().count()).unwrap_or(u32::MAX);
     d.range = d.range.map(|mut r| {
