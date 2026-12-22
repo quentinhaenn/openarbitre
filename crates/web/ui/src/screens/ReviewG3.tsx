@@ -23,7 +23,6 @@ import { MergeBox } from './MergeBox.tsx'
 
 const models = new WeakMap<object, Model>()
 const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison)), models.get(f.report)!)
-/** The declared repositories, `null` until the project list is read. */
 /** The declared repositories, read once by the page: a panel that opens never waits for its own read. */
 const Repos = createContext<{ repos: string[] | null; refused: string | null }>({ repos: null, refused: null })
 const useLive = () => useSyncExternalStore(live.subscribe, live.snapshot)

@@ -2,7 +2,11 @@
 
 Independent Opus reviewer, 2026-12-22, commit `678c4ce2`, tree `d05fa310`. By reading; the scenarios below are traced in the code, not reproduced in a browser.
 
-## Verdict: CHANGES REQUESTED (small)
+## Final verdict: APPROVED at `8ff9e43d` (see "Second pass")
+
+Subject to the browser suites, which the author runs on that tree.
+
+## First pass, `678c4ce2`: CHANGES REQUESTED (small)
 
 The cause is right and the fix removes the wait: `useRead` no longer starves, and an older store generation never replaces a newer one. Two effects of the new project list need a correction (F1, F2), and one rule of AC-2 has no test (F3).
 
@@ -38,3 +42,28 @@ Lean. `reposFor` can be one stable sort: `[...repos].sort((a, b) => +named(b) - 
 
 - Run on this tree: `npx --no-install tsc --noEmit` (clean), `node --test src/` (966 pass).
 - Not run: the browser suites (in use by the author), any cargo command, any wrong case. The "can fail" statements above are by reading.
+
+## Second pass
+
+Merge candidate `8ff9e43d`, tree `e5e8bab4`, `main` at `9fab44ed` merged in. By reading again.
+
+| Finding | Result |
+|---|---|
+| F1 | Fixed: `err` is cleared when the list changes, and a browser case covers a refused list followed by a good one. The case of a stale list from an earlier mount no longer exists. |
+| F2, F7, F8 | Gone with `lastProjects`. Other screens start from `null` again, and `lost-answer.mjs` is unchanged from `main`. |
+| F3 | Fixed: a browser case releases the first list answers last. The author reports that it fails when an older answer is accepted. |
+| F4 | Fixed: `useRead` counts its askings, so two reads of one generation are ordered too. |
+| F5 | Open, not blocking: with no answer at all, the next store or connection change asks again, and the verdict stays locked meanwhile. Follow-up. |
+| F6 | Open, not blocking: existed before, and "File changes" gives no right to judge. Follow-up. |
+
+Checked:
+
+- `useRead`, every caller: a new question or `enabled` off then on starts a new count, so an old answer cannot come back. StrictMode asks twice, shares one request and sets the same answer. The gap between a pilot's write and the next answer is as in the first pass.
+- The two effects of `Code`. First mount: clearing does nothing, and an error set by the reading effect is queued after it, so it stays. List changed with an error shown: the reading effect returns, the clear renders again, and `err` in its dependencies starts the read. List changed during a read: the old read is ignored and a new one starts. The mark stays as it was during the new read, then follows its result; what a failed read counts for is ST-235.
+- Context: `Folio` (with `FullDiff`) and `Inspector` are both under the provider, and nothing else uses them. `FullDiff` takes the list when it is opened, as before. The page stays mounted from one pull request to the next, so only its first list is waited for.
+
+| New | Severity | Where | Finding |
+|---|---|---|---|
+| F9 | nit | `screens/ReviewG3.tsx:26` | The comment of the removed `useRepos` is left above the one of `Repos`. Delete it. |
+
+Run on this tree: `tsc --noEmit` (clean), `node --test src/` (970 pass). Not run by the reviewer: the browser suites, cargo, any wrong case (the five listed by the author are his report).
