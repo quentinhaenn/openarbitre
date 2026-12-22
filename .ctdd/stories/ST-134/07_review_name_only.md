@@ -24,6 +24,6 @@ Round 2, same reviewer, by reading, on `65e61889`. **Verdict: merge after fixes.
 | "What the pilot sees" was wrong on the Work page, more so when both projects hold the name | text corrected; the page itself is a follow-up |
 | Two sentences on merges and on stopped sessions | corrected |
 
-These answers were not reviewed again.
+Round 3, same reviewer, by reading: these answers and the field `project` on each row of `agents.session.list` (asked by the pilot). **Verdict: go.** Two low findings, left as they are: the refusal of a launch that waits on another project's story does not name that project; the lookup of such a story has no fallback for a legacy epic, so it refuses. A wait on a story nobody declared is ignored, as specified.
 
 Older than this change, left as they are: reopening a phase of a work item also clears the merge go of another project's gesture that declares the same name (it only removes a go); `returned_ids` looks a work item up by its bare name, so a session can be shown as ended without a return; the agent panel picks a live session by name alone (`agentPanel.ts`).
