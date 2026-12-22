@@ -331,6 +331,42 @@ fn a_sparse_checkout_that_hides_a_law_or_code_is_refused() {
     }
 }
 
+/// A write stays in the repository that was checked: neither `laws/` nor a `.spec` is followed out of it.
+#[test]
+fn compile_follows_no_link_out_of_the_repository() {
+    let elsewhere = repo("link-elsewhere", LAW);
+    let theirs = elsewhere.join("laws/pricing.spec");
+    std::fs::write(&theirs, "theirs\n").unwrap();
+    for (tag, link) in [("link-spec", "laws/pricing.spec"), ("link-laws", "laws")] {
+        let d = repo(tag, LAW);
+        git(&d, &["add", "-A"]);
+        if link == "laws" {
+            std::fs::remove_dir_all(d.join("laws")).unwrap();
+        }
+        std::os::unix::fs::symlink(elsewhere.join(link), d.join(link)).unwrap();
+        let e = compile(&d, false).expect_err("refused");
+        assert_eq!(e.id(), "law_unwritable", "{link}: {e:?}");
+        assert_eq!(std::fs::read_to_string(&theirs).unwrap(), "theirs\n");
+    }
+}
+
+/// Without a law, hidden code changes nothing in what `law.status` says.
+#[test]
+fn status_of_a_partial_checkout_without_a_law_is_empty_not_refused() {
+    let d = repo("sparse-no-law", LAW);
+    std::fs::remove_dir_all(d.join("laws")).unwrap();
+    git(&d, &["add", "-A"]);
+    let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+    let commit = ["-c", "commit.gpgsign=false", "commit", "-qm", "c"];
+    git(&d, &[&who[..], &commit[..]].concat());
+    git(
+        &d,
+        &["sparse-checkout", "set", "--no-cone", "/*", "!/src/lib.rs"],
+    );
+    assert!(!d.join("src/lib.rs").exists());
+    assert!(items(get(&status(&d), "domains")).is_empty());
+}
+
 #[test]
 fn status_gives_source_spec_and_no_diagnostic_for_a_clean_domain() {
     let d = repo("status-clean", LAW);

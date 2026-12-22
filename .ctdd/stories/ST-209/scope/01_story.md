@@ -12,7 +12,8 @@ Light sheet. Two follow-ups of #510. The fix of `law.compile` is authorised by t
 - AC-1 `law.compile` follows the repository rule of `law.verify` for every caller, with or without `check`. A refusal is `repo_not_declared` and nothing is written.
 - AC-2 It runs on the top level that was checked. Without `repo`, the current directory is held to the same rule.
 - AC-3 The local command line keeps no limit.
-- AC-4 `law.status` refuses `repository_unreadable` when a sparse checkout hides a file the law compiler reads, and names it. A hidden document changes nothing.
+- AC-4 `law.status` refuses `repository_unreadable` when a sparse checkout hides a file the law compiler reads, and names it. A hidden document changes nothing, nor does hidden code in a repository without a law.
+- AC-5 `law.compile` writes through no symbolic link: `laws/` or a `.spec` that is one is refused `law_unwritable`, and nothing is written.
 
 ## Tasks
 

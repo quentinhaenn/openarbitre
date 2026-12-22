@@ -367,13 +367,15 @@ fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Repo
     (index, reports)
 }
 
+/// A law, or what `law.compile` made of one.
+fn law_or_spec(p: &str) -> bool {
+    is_law_path(p) || (p.starts_with("laws/") && p.ends_with(".spec"))
+}
+
 /// The files of `root`; refused when a sparse checkout hides one that the law compiler reads.
 fn listed(root: &Path) -> Result<Vec<String>, ActionError> {
     repo::refuse_left_out(root, |p| {
-        is_law_path(p)
-            || (p.starts_with("laws/") && p.ends_with(".spec"))
-            || lang_of(p).is_some()
-            || anvil_diff::extract::paths::is_manifest(p)
+        law_or_spec(p) || lang_of(p).is_some() || anvil_diff::extract::paths::is_manifest(p)
     })?;
     repo::list(root)
 }
@@ -409,6 +411,17 @@ fn compile(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
     }
     let mut written = Vec::new();
     if !check {
+        // no write through a link: it could leave the repository that was checked
+        let link = |p: &str| {
+            std::fs::symlink_metadata(root.join(p)).is_ok_and(|m| m.file_type().is_symlink())
+        };
+        let specs = f.laws.iter().map(|l| spec_path(&l.law.domain));
+        if let Some(p) = std::iter::once("laws".to_string())
+            .chain(specs)
+            .find(|p| link(p))
+        {
+            return Err(refusal("law_unwritable", format!("{p} is a symbolic link")));
+        }
         for (l, (sorts, exp)) in f.laws.iter().zip(&f.explored) {
             let path = spec_path(&l.law.domain);
             let text = print(&build(&l.law, sorts, &index, exp));
@@ -825,7 +838,12 @@ async fn status<S: Store>(
     ctx: &Context<'_, S>,
 ) -> Result<Value, ActionError> {
     let root = repo::root(cwd)?;
-    let names = listed(&root)?;
+    // without a law, no code is read: hidden code changes nothing
+    repo::refuse_left_out(&root, law_or_spec)?;
+    let mut names = repo::list(&root)?;
+    if names.iter().any(|p| is_law_path(p)) {
+        names = listed(&root)?;
+    }
     let f = front(&root, &names)?;
     let (index, reports) = if f.laws.is_empty() {
         (None, Vec::new())

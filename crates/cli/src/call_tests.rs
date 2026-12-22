@@ -412,13 +412,13 @@ mod st209_verify_in_execute {
             self.act("law.verify", who, self.input(Some(repo)))
         }
 
-        /// `law.compile` of `repo`, which writes its `.spec` files.
-        fn compile(&self, who: &Principal, repo: &Path) -> Result<Value, ActionError> {
+        /// `law.compile` of `repo`, which writes its `.spec` files unless `check`.
+        fn compile(&self, who: &Principal, repo: &Path, check: bool) -> Result<Value, ActionError> {
             let Value::Object(mut o) = self.input(Some(repo)) else {
                 panic!("object")
             };
             o.remove("target_dir");
-            o.insert("check".into(), Value::Bool(false));
+            o.insert("check".into(), Value::Bool(check));
             self.act("law.compile", who, Value::Object(o))
         }
 
@@ -673,8 +673,10 @@ mod st209_verify_in_execute {
             (me.clone(), &f.other),
         ];
         for (who, dir) in refused {
-            let e = f.compile(&who, dir).expect_err("refused");
-            assert_eq!(e.id(), "repo_not_declared", "{who:?} {dir:?}");
+            for check in [false, true] {
+                let e = f.compile(&who, dir, check).expect_err("refused");
+                assert_eq!(e.id(), "repo_not_declared", "{who:?} {dir:?} {check}");
+            }
             assert!(!dir.join("laws/pricing.spec").exists(), "{who:?} {dir:?}");
         }
         let passing = [
@@ -685,9 +687,11 @@ mod st209_verify_in_execute {
             (Principal::LocalCli, &f.other),
         ];
         for (who, dir) in passing {
-            f.compile(&who, dir)
-                .unwrap_or_else(|e| panic!("{who:?} {dir:?}: {e:?}"));
-            assert!(dir.join("laws/pricing.spec").exists(), "{who:?} {dir:?}");
+            for check in [false, true] {
+                f.compile(&who, dir, check)
+                    .unwrap_or_else(|e| panic!("{who:?} {dir:?} {check}: {e:?}"));
+                assert!(dir.join("laws/pricing.spec").exists(), "{who:?} {dir:?}");
+            }
         }
     }
 

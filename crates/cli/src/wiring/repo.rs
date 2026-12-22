@@ -29,7 +29,10 @@ pub(crate) fn int(minimum: i64, maximum: Option<i64>) -> Schema {
 /// The reads that run on a repository the pilot declared, on every caller path (RG-12).
 pub(crate) const READS: [&str; 4] = ["repo.files", "repo.file", "diff.excerpt", "law.check"];
 
-/// RG-12: `input.repo` belongs to a declared project, else `repo_not_declared`; `law.verify` and `law.compile`
+/// The actions held to `verifiable`: they run or write in a repository.
+pub(crate) const HELD: [&str; 2] = ["law.verify", "law.compile"];
+
+/// RG-12: `input.repo` belongs to a declared project, else `repo_not_declared`; those of `HELD`
 /// have their own rule (`verifiable`); any other action passes. Gives back the input to run: for
 /// those two, `repo` is the directory that was checked.
 /// Called once, by `call::execute`, the door every surface shares.
@@ -40,7 +43,7 @@ pub(crate) fn declared(
     principal: &Principal,
     clock: &dyn Clock,
 ) -> Result<Value, ActionError> {
-    if matches!(name, "law.verify" | "law.compile") {
+    if HELD.contains(&name) {
         let cwd = std::env::current_dir().map_err(|_| not_allowed("no working directory"))?;
         let top = verifiable(&input, &cwd, principal, store, clock)?;
         // a `repo` that is not text stays, for the schema to refuse

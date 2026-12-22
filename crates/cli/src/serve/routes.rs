@@ -364,9 +364,8 @@ fn api(
         ctx.port,
         ctx.presence.secret_ok(&req.presence),
     );
-    // RG-209-36: over HTTP `law.verify` and `law.compile` never get the command line's freedom
-    let input = if matches!(action.name.as_str(), "law.verify" | "law.compile")
-        && who == Principal::LocalCli
+    // RG-209-36: over HTTP these actions never get the command line's freedom
+    let input = if modules::repo::HELD.contains(&action.name.as_str()) && who == Principal::LocalCli
     {
         let held =
             modules::repo::declared(&action.name, input, &store, &Principal::Pilot, &SystemClock);
