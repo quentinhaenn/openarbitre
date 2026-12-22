@@ -158,9 +158,9 @@
   },
   "T-17": {
    "status": "blocked",
-   "note": "definitions and thresholds proposed (02d_scoring.md); scorer waits for the label format and the pilot",
+   "note": "definitions v2 after devil's advocate (02d_scoring.md); waits for the label format and the pilot (Q-1 to Q-5)",
    "pr": 5,
-   "at": "2026-12-22T04:42:31+01:00",
+   "at": "2026-12-22T04:45:42+01:00",
    "started": "2026-12-22T04:42:31+01:00"
   },
   "T-18": {
