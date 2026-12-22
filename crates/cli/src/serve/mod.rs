@@ -202,6 +202,7 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         flag.as_deref(),
         |k| std::env::var_os(k),
         std::env::consts::OS,
+        false,
     ) {
         Ok(p) => p,
         Err(e) => return finish(Err(e), json),

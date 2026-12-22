@@ -66,6 +66,7 @@ fn locate(
         store_flag.map(OsStr::new),
         |k| std::env::var_os(k),
         std::env::consts::OS,
+        false,
     );
     let handle = match &path {
         Ok(p) => store::open_existing(p)?,

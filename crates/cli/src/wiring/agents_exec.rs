@@ -87,6 +87,7 @@ pub(crate) fn store_path() -> Result<PathBuf, ActionError> {
         scan.store.map(OsStr::new),
         |k| std::env::var_os(k),
         std::env::consts::OS,
+        false,
     )
 }
 

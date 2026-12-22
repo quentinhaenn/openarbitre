@@ -3,6 +3,7 @@
 mod support;
 
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use support::*;
 
@@ -15,21 +16,112 @@ fn default_under(home: &Path) -> PathBuf {
     }
 }
 
+/// `args` with no store named.
+fn unnamed(home: &Path, args: &[&str]) -> Command {
+    let mut c = cmd(home, args);
+    c.env_remove("ANVIL_STORE");
+    c
+}
+
+/// Row 1: a release build uses the default store, a development build refuses it.
+#[track_caller]
+fn default_store(r: &Run, home: &Path) {
+    if cfg!(debug_assertions) {
+        assert_eq!(r.code, 3, "{}", r.stderr);
+        assert_eq!(failure(&doc(r)).2, "store_not_named");
+        assert!(!default_under(home).parent().unwrap().exists());
+    } else {
+        assert_eq!(r.code, 0, "{}", r.stderr);
+        assert!(default_under(home).exists());
+    }
+}
+
+const WRITE: [&str; 5] = ["test", "write", "--key", "k", "--json"];
+
 #[test]
 fn default_location() {
-    // Row 1.
     let home = tmp("loc-default");
-    let r = anvil(&home, &["test", "write", "--key", "k"]);
-    assert_eq!(r.code, 0, "{}", r.stderr);
-    assert!(default_under(&home).exists());
+    default_store(&run(&mut unnamed(&home, &WRITE)), &home);
 }
 
 #[test]
 fn empty_env_falls_back_to_default() {
     let home = tmp("loc-empty-env");
-    let r = run(cmd(&home, &["test", "write", "--key", "k"]).env("ANVIL_STORE", ""));
+    let r = run(cmd(&home, &WRITE).env("ANVIL_STORE", ""));
+    default_store(&r, &home);
+}
+
+/// Every way in: command, assistant server, interface.
+#[cfg(debug_assertions)]
+#[test]
+fn a_development_build_leaves_an_existing_default_store_alone() {
+    let home = tmp("loc-dev");
+    let db = default_under(&home);
+    std::fs::create_dir_all(db.parent().unwrap()).unwrap();
+    populate(&db);
+    let files = || {
+        let mut v: Vec<_> = std::fs::read_dir(db.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap())
+            .map(|e| (e.file_name(), std::fs::read(e.path()).unwrap()))
+            .collect();
+        v.sort();
+        v
+    };
+    let before = files();
+    for args in [
+        &["test", "read", "--json"][..],
+        &["serve", "--port", "0", "--json"],
+        &["serve", "status", "--json"],
+    ] {
+        let r = run(&mut unnamed(&home, args));
+        assert_eq!(r.code, 3, "{args:?}: {}", r.stderr);
+        assert_eq!(failure(&doc(&r)).2, "store_not_named", "{args:?}");
+    }
+    let r = run(unnamed(&home, &["mcp"]).stdin(Stdio::null()));
+    assert_ne!(r.code, 0, "{}", r.stdout);
+    let r = run(unnamed(&home, &["status-line"]).stdin(Stdio::null()));
+    assert_eq!(r.code, 0, "never breaks a session: {}", r.stderr);
+    assert!(before == files(), "the default store was opened");
+    // named, the same file opens
+    let r = on_store(&home, &db, &["test", "read"], true);
     assert_eq!(r.code, 0, "{}", r.stderr);
-    assert!(default_under(&home).exists());
+}
+
+#[test]
+fn help_and_version_need_no_store() {
+    let home = tmp("loc-help");
+    for args in [&["--help"][..], &["--version"], &["module", "--help"]] {
+        let r = run(&mut unnamed(&home, args));
+        assert_eq!(r.code, 0, "{args:?}: {}", r.stderr);
+    }
+}
+
+/// The code index sits beside the selected store, `--store` included.
+#[test]
+fn code_index_follows_the_store() {
+    let home = tmp("loc-index");
+    let repo = home.join("repo");
+    std::fs::create_dir_all(repo.join("src")).unwrap();
+    std::fs::write(repo.join("Cargo.toml"), "[package]\nname = \"x\"\n").unwrap();
+    std::fs::write(repo.join("src/lib.rs"), "pub fn f() {}\n").unwrap();
+    agents::git(&repo, &["init", "-q"]);
+    agents::git(&repo, &["add", "."]);
+    let store = home.join("chosen/a.db");
+    let s = store.display().to_string();
+    let r = anvil(
+        &home,
+        &["module", "enable", "--module", "code", "--store", &s],
+    );
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let other = home.join("other/b.db");
+    let r = run(cmd(&home, &["code", "map", "--store", &s])
+        .env("ANVIL_STORE", &other)
+        .current_dir(&repo));
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(home.join("chosen/code-index.sqlite").exists());
+    assert!(!home.join("other").exists());
+    assert!(!default_under(&home).parent().unwrap().exists());
 }
 
 #[test]

@@ -19,7 +19,9 @@ pub fn location(
     flag: Option<&OsStr>,
     env: impl Fn(&str) -> Option<OsString>,
     os: &str,
+    dev: bool,
 ) -> Result<PathBuf, ActionError> {
+    let _ = dev;
     if let Some(f) = flag {
         return Ok(PathBuf::from(f));
     }
@@ -162,7 +164,7 @@ mod tests {
     }
 
     fn at(os: &str, vars: &[(&str, &str)]) -> Result<PathBuf, ActionError> {
-        location(None, env(vars), os)
+        location(None, env(vars), os, false)
     }
 
     #[track_caller]
@@ -186,7 +188,7 @@ mod tests {
     fn flag_beats_env_beats_default() {
         let vars = [("ANVIL_STORE", "/e/a.db"), ("HOME", "/h")];
         assert_eq!(
-            location(Some(OsStr::new("b.db")), env(&vars), "linux").unwrap(),
+            location(Some(OsStr::new("b.db")), env(&vars), "linux", false).unwrap(),
             PathBuf::from("b.db")
         );
         assert_eq!(at("linux", &vars).unwrap(), PathBuf::from("/e/a.db"));
@@ -232,6 +234,26 @@ mod tests {
             at("macos", &[("XDG_DATA_HOME", "/x"), ("HOME", "/h")]).unwrap(),
             PathBuf::from("/h/Library/Application Support/anvil/anvil.db")
         );
+    }
+
+    #[test]
+    fn a_development_build_needs_a_named_store() {
+        let dev = |flag: Option<&str>, vars: &[(&str, &str)]| {
+            location(flag.map(OsStr::new), env(vars), "macos", true)
+        };
+        let home = ("HOME", "/h");
+        tool(dev(None, &[home]).unwrap_err(), "store_not_named");
+        tool(
+            dev(None, &[home, ("ANVIL_STORE", "")]).unwrap_err(),
+            "store_not_named",
+        );
+        let real = "/h/Library/Application Support/anvil/anvil.db";
+        assert_eq!(dev(Some(real), &[home]).unwrap(), PathBuf::from(real));
+        assert_eq!(
+            dev(None, &[home, ("ANVIL_STORE", real)]).unwrap(),
+            PathBuf::from(real)
+        );
+        tool(dev(None, &[]).unwrap_err(), "no_default_store");
     }
 
     #[test]

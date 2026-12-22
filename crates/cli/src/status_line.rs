@@ -30,6 +30,7 @@ fn ingest(store_flag: Option<&str>, report: String) -> Result<(), String> {
         store_flag.map(std::ffi::OsStr::new),
         |k| std::env::var_os(k),
         std::env::consts::OS,
+        false,
     )
     .map_err(|e| e.message().to_string())?;
     let store = store::open(&path).map_err(|e| e.message().to_string())?;
