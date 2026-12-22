@@ -109,6 +109,12 @@ fn list_rows() -> Vec<Property> {
         true,
         int(0, i64::MAX),
     ));
+    rows.push(prop(
+        "unconfirmed_replies",
+        "Pushes of this session whose delivery is unconfirmed.",
+        true,
+        int(0, i64::MAX),
+    ));
     rows.push(word("shown", "The word the screen shows (ST-70).", true));
     rows.push(prop(
         "silent_secs",
@@ -772,7 +778,7 @@ fn tool_ref_error(e: LaunchError) -> ActionError {
         ),
         LaunchError::Refused(why) => refuse("launch_refused", why),
         LaunchError::Other(why) => ActionError::tool_error("launch_failed", why),
-        LaunchError::Unconfirmed(why) => refuse(
+        LaunchError::Unconfirmed(why) | LaunchError::DeliveryUnconfirmed(why) => refuse(
             anvil_agents::refusal::SESSION_LOST,
             format!("{why}: the session may be running"),
         ),
@@ -1422,7 +1428,8 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         let data = self.data()?;
         let caps = self.launcher.capabilities();
-        let waiting = self.pending_replies(&ctx.store).await?;
+        let waiting = self.push_sessions(&ctx.store, "pending").await?;
+        let unconfirmed = self.push_sessions(&ctx.store, "unconfirmed").await?;
         let limits = super::limit::open_limits(&ctx.store).await?;
         let now = ctx.clock.now();
         let ask_of = asks(&super::waiting(&ctx.store).await?);
@@ -1482,6 +1489,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 (
                     "pending_replies",
                     Value::Int(waiting.iter().filter(|s| **s == r.id).count() as i64),
+                ),
+                (
+                    "unconfirmed_replies",
+                    Value::Int(unconfirmed.iter().filter(|s| **s == r.id).count() as i64),
                 ),
                 ("limit", super::limit::limit_value(limits.get(&r.id))),
                 ("shown", text(word.as_str())),

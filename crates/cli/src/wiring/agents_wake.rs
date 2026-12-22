@@ -28,6 +28,7 @@ pub const UNLINKED: &str = "agents.session.unlinked";
 pub const ATTACH: &str = "agents.session.attach";
 pub const SEND: &str = "agents.session.send";
 pub const PUSH_LIST: &str = "agents.push.list";
+pub const PUSH_RESOLVE: &str = "agents.push.resolve";
 
 const SESSION: &str = "session";
 const PUSH: &str = "push";
@@ -45,11 +46,20 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("id", "Push id.", true),
         word("session", "Session id.", true),
         word("origin", "`gesture:<id>` or `pilot`.", true),
-        word("state", "pending, delivered, failed or skipped.", true),
+        word(
+            "state",
+            "pending, delivered, failed, skipped or unconfirmed.",
+            true,
+        ),
         prop("attempts", "Failed tries.", true, int.clone()),
         word("created_at", "Time queued (ms).", true),
         word("delivered_at", "Time delivered (ms), else empty.", true),
-        word("via", "`same` or `copy` once delivered.", true),
+        word(
+            "unconfirmed_at",
+            "Time the delivery became unconfirmed (ms), else empty.",
+            true,
+        ),
+        word("via", "`same`, `copy` or `pilot` once delivered.", true),
         word("error", "Last error or refusal id.", true),
         word("text", "The pushed text (the pilot only).", false),
     ];
@@ -105,6 +115,18 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![
                 word("push", "Push id.", true),
                 word("state", "pending.", true),
+            ],
+        ))),
+        pilot(mutating(action(
+            PUSH_RESOLVE,
+            "Settles a push whose delivery is unconfirmed, after the pilot checked the session: delivered, or resend.",
+            vec![
+                named("id", "Push id."),
+                word("outcome", "`delivered` or `resend`.", true),
+            ],
+            vec![
+                word("id", "Push id.", true),
+                word("state", "delivered or pending.", true),
             ],
         ))),
         action(
@@ -188,6 +210,7 @@ pub(super) struct Push {
     pub(super) error: String,
     pub(super) created_at: u64,
     delivered_at: String,
+    unconfirmed_at: String,
     via: String,
     alerted: bool,
 }
@@ -209,6 +232,7 @@ pub(super) async fn pushes<S: Store>(view: &ModuleStore<'_, S>) -> Result<Vec<Pu
             error: t("error"),
             created_at: t("created_at").parse().unwrap_or(0),
             delivered_at: t("delivered_at"),
+            unconfirmed_at: t("unconfirmed_at"),
             via: t("via"),
             alerted: t("alerted") == "1",
         });
@@ -223,6 +247,8 @@ enum Plan {
     Resume,
     /// A push: the stored state must still be the one the delivery was planned on.
     Push(State),
+    /// `Push`, and the named push must still be `pending` under the lock (ST-221).
+    Pending(State, String),
 }
 
 /// Why a delivery attempt did not deliver.
@@ -230,6 +256,8 @@ enum Attempt {
     /// A fresh read did not say `inactive` (or failed): nothing was stopped, not a try.
     Skipped,
     Failed(String),
+    /// The tool started but the delivery is uncertain (ST-221): never retried.
+    Unconfirmed(String),
 }
 
 fn resume_error(e: &LaunchError) -> ActionError {
@@ -241,6 +269,7 @@ fn resume_error(e: &LaunchError) -> ActionError {
         LaunchError::Refused(why) => refuse("resume_refused", why.clone()),
         LaunchError::Other(why) => ActionError::tool_error("resume_failed", why.clone()),
         LaunchError::Unconfirmed(why) => refuse("session_lost", format!("{why}: may be running")),
+        LaunchError::DeliveryUnconfirmed(why) => refuse("delivery_unconfirmed", why.clone()),
     }
 }
 
@@ -294,10 +323,23 @@ impl<R: anvil_core::Repo> Agents<R> {
             ));
         }
         let live_of = |r: &Rec| state_now(r.state, at, now, cfg.a_session_ms);
+        let plan = match plan {
+            Plan::Pending(expected, push) => {
+                let pending = pushes(&ctx.store)
+                    .await?
+                    .iter()
+                    .any(|p| p.id == push && p.state == "pending");
+                if !pending {
+                    return Err(refuse("push_settled", "the push is no longer pending"));
+                }
+                Plan::Push(expected)
+            }
+            plan => plan,
+        };
         let judged = match plan {
             Plan::Resume => live_of(rec),
             Plan::Push(expected) if live_of(rec) == expected => State::Stopped,
-            Plan::Push(_) => {
+            Plan::Push(_) | Plan::Pending(..) => {
                 return Err(refuse(
                     "session_running",
                     "the session is no longer in the state this delivery was planned on",
@@ -395,14 +437,36 @@ impl<R: anvil_core::Repo> Agents<R> {
             None => None,
         };
         let by = caller(&ctx.store, ctx.principal.session()).await?;
+        let key = format!("push-{}", random_hex(8)?);
         let rec = self
             .reserve_resume(ctx, &id, by.as_ref(), Plan::Resume)
             .await?;
         let reference = rec.tool_ref.clone().unwrap_or_default();
         let answer = self.launcher.resume(&reference, prompt.as_deref());
         let outcome = answer.clone().map_err(drop);
-        self.settle_resume(ctx, &rec, &outcome, rec.state, vec![], None)
+        let mut extra = vec![];
+        let mut kept = None;
+        if let (Err(LaunchError::DeliveryUnconfirmed(why)), Some(text)) = (&answer, &prompt) {
+            let origin = by
+                .as_ref()
+                .map_or("pilot".to_string(), |b| format!("session:{}", b.id));
+            let now = ctx.clock.now();
+            extra = new_push(&key, &id, &origin, "pilot", text, "unconfirmed", now);
+            extra.extend(record(
+                PUSH,
+                &key,
+                vec![("unconfirmed_at", now.to_string()), ("error", why.clone())],
+            ));
+            kept = Some(key.clone());
+        }
+        self.settle_resume(ctx, &rec, &outcome, rec.state, extra, None)
             .await?;
+        if let (Err(LaunchError::DeliveryUnconfirmed(why)), Some(key)) = (&answer, kept) {
+            return Err(refuse(
+                "delivery_unconfirmed",
+                format!("{why}: the message is kept as {key}; check the session, then resolve it"),
+            ));
+        }
         let r = answer.map_err(|e| resume_error(&e))?;
         Ok(object([
             ("id", Value::Str(id)),
@@ -561,6 +625,65 @@ impl<R: anvil_core::Repo> Agents<R> {
         ]))
     }
 
+    /// `agents.push.resolve` (ST-221 RG-221-5), under the launch lock.
+    pub(super) async fn push_resolve<S: Store>(
+        &self,
+        input: &Value,
+        ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        let (id, outcome) = (s(input, "id"), s(input, "outcome"));
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let all = pushes(&ctx.store).await?;
+        let p = all
+            .iter()
+            .find(|p| p.id == id)
+            .ok_or_else(|| refuse("push_unknown", format!("{id} is not a push")))?;
+        if p.state != "unconfirmed" {
+            return Err(refuse(
+                "push_not_unconfirmed",
+                format!("{id} is {}: only an unconfirmed push is resolved", p.state),
+            ));
+        }
+        let now = ctx.clock.now();
+        let (state, fields) = match outcome.as_str() {
+            "delivered" => (
+                "delivered",
+                vec![
+                    ("state", "delivered".to_string()),
+                    ("delivered_at", now.to_string()),
+                    ("via", "pilot".into()),
+                    ("error", String::new()),
+                ],
+            ),
+            "resend" => (
+                "pending",
+                vec![
+                    ("state", "pending".to_string()),
+                    ("error", String::new()),
+                    ("created_at", now.to_string()),
+                    ("alerted", String::new()),
+                    ("attempts", "0".into()),
+                    ("unconfirmed_at", String::new()),
+                ],
+            ),
+            _ => {
+                return Err(refuse(
+                    "outcome_invalid",
+                    "the outcome is `delivered` or `resend`",
+                ));
+            }
+        };
+        ctx.store
+            .apply(&record(PUSH, &id, fields))
+            .await
+            .map_err(map_apply)?;
+        Ok(object([
+            ("id", Value::Str(id)),
+            ("state", Value::Str(state.into())),
+        ]))
+    }
+
     /// `agents.push.list` (RG-ST38b-3.3): a proven session sees its own rows, without the text.
     pub(super) async fn push_list<S: Store>(
         &self,
@@ -586,6 +709,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     ("attempts", Value::Int(i64::from(p.attempts))),
                     ("created_at", Value::Str(p.created_at.to_string())),
                     ("delivered_at", text(&p.delivered_at)),
+                    ("unconfirmed_at", text(&p.unconfirmed_at)),
                     ("via", text(&p.via)),
                     ("error", text(&p.error)),
                 ];
@@ -597,15 +721,16 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(object([("pushes", Value::List(rows.collect()))]))
     }
 
-    /// Pending replies of each session, for `session list`.
-    pub(super) async fn pending_replies<S: Store>(
+    /// Session of each push in `state`, for `session list`.
+    pub(super) async fn push_sessions<S: Store>(
         &self,
         view: &ModuleStore<'_, S>,
+        state: &str,
     ) -> Result<Vec<String>, ActionError> {
         let all = pushes(view).await?;
         Ok(all
             .into_iter()
-            .filter(|p| p.state == "pending")
+            .filter(|p| p.state == state)
             .map(|p| p.session)
             .collect())
     }
@@ -729,7 +854,16 @@ impl<R: anvil_core::Repo> Agents<R> {
         let (cfg, at) = (settings(&ctx.store).await?, read_at(&data));
         let all = pushes(&ctx.store).await?;
         let sessions = recs(&ctx.store).await?;
-        for p in all.iter().filter(|p| p.state == "pending") {
+        // a session with an unconfirmed push gets nothing else until the pilot settles it (order, forks)
+        let held_back: BTreeSet<&str> = all
+            .iter()
+            .filter(|p| p.state == "unconfirmed")
+            .map(|p| p.session.as_str())
+            .collect();
+        for p in all
+            .iter()
+            .filter(|p| p.state == "pending" && !held_back.contains(p.session.as_str()))
+        {
             let Some(rec) = sessions.iter().find(|r| r.id == p.session && !r.released) else {
                 let w = record(
                     PUSH,
@@ -749,12 +883,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 Delivery::StopThenWake => State::Inactive,
             };
             let held = match self
-                .reserve_resume(ctx, &rec.id, None, Plan::Push(expected))
+                .reserve_resume(ctx, &rec.id, None, Plan::Pending(expected, p.id.clone()))
                 .await
             {
                 Ok(held) => held,
                 Err(e) => {
-                    if p.error != e.id() {
+                    if p.error != e.id() && e.id() != "push_settled" {
                         let w = record(PUSH, &p.id, vec![("error", e.id().to_string())]);
                         ctx.store.apply(&w).await.map_err(map_apply)?;
                     }
@@ -798,7 +932,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
             self.launcher
                 .resume(&reference, Some(&p.text))
-                .map_err(|e| Attempt::Failed(format!("{e:?}")))
+                .map_err(|e| match e {
+                    LaunchError::DeliveryUnconfirmed(w) => Attempt::Unconfirmed(w),
+                    e => Attempt::Failed(format!("{e:?}")),
+                })
         })();
         let now = ctx.clock.now();
         let (outcome, push_fields, alert) = match &attempt {
@@ -813,6 +950,14 @@ impl<R: anvil_core::Repo> Agents<R> {
                 (Ok(r.clone()), fields, None)
             }
             Err(Attempt::Skipped) => (Err(()), vec![], None),
+            Err(Attempt::Unconfirmed(why)) => {
+                let fields = vec![
+                    ("state", "unconfirmed".to_string()),
+                    ("unconfirmed_at", now.to_string()),
+                    ("error", why.clone()),
+                ];
+                (Err(()), fields, None)
+            }
             Err(Attempt::Failed(why)) => {
                 let attempts = p.attempts + 1;
                 let dead = failed_now(attempts);

@@ -1034,6 +1034,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 wake::ATTACH => self.session_attach(&input, ctx).await,
                 wake::SEND => self.session_send(&input, ctx).await,
                 wake::PUSH_LIST => self.push_list(&input, ctx).await,
+                wake::PUSH_RESOLVE => self.push_resolve(&input, ctx).await,
                 orchestrator::START => self.orchestrator_start(&input, ctx).await,
                 orchestrator::RETIRE => self.orchestrator_retire(&input, ctx).await,
                 orchestrator::SAY => self.orchestrator_say(&input, ctx).await,

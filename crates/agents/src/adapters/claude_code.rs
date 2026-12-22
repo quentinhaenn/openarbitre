@@ -458,16 +458,22 @@ impl Launcher for ClaudeCode {
     fn resume(&self, reference: &str, message: Option<&str>) -> Result<Resumed, LaunchError> {
         let mut cmd = Command::new(&self.bin);
         scrub(&mut cmd).args(resume_args(reference, message));
-        match run(cmd, LAUNCH_TIMEOUT) {
+        match run(cmd, self.launch_timeout) {
             Ran::Done {
                 ok: true,
                 stdout,
                 stderr,
-            } => parse_resumed(&format!("{stdout}\n{stderr}"))
-                .ok_or_else(|| LaunchError::Other(format!("unrecognised answer: {stdout}"))),
+            } => parse_resumed(&format!("{stdout}\n{stderr}")).ok_or_else(|| {
+                LaunchError::DeliveryUnconfirmed(format!("unrecognised answer: {stdout}"))
+            }),
             Ran::Done { stderr, stdout, .. } => Err(launch_failure(&stderr, &stdout)),
-            Ran::TimedOut => Err(LaunchError::Other("the tool did not answer".into())),
-            Ran::SpawnFailed(e) | Ran::Unreadable(e) => Err(LaunchError::Other(e)),
+            Ran::TimedOut => Err(LaunchError::DeliveryUnconfirmed(
+                "the tool did not answer".into(),
+            )),
+            Ran::Unreadable(e) => Err(LaunchError::DeliveryUnconfirmed(format!(
+                "answer not read: {e}"
+            ))),
+            Ran::SpawnFailed(e) => Err(LaunchError::Other(e)),
         }
     }
 
