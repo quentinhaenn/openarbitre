@@ -32,9 +32,9 @@ const STEP = /^(?:var\(--text-(?:xs|sm|base|lg|xl|2xl)\)|[\d.]+em|max\(1em, var\
 const rawSizes = (s: string) => {
   const css = s.replace(/\/\*[\s\S]*?\*\//g, '')
   return [
-    ...(css.match(/\btext-\[(?:[\d.]|length:|clamp|calc|min\(|max\()[^\]]*\]|\btext-[3-9]xl\b|\[font(?:-size)?:[^\]]*\]|\bfontSize\b/g) ?? []),
-    ...[...css.matchAll(/(?<![\w[-])font-size\s*:\s*([^\s;}'"][^;}'"]*)/g)].map((m) => m[1].trim()).filter((v) => !STEP.test(v)),
-    ...[...css.matchAll(/(?<![\w[-])font\s*:\s*([^\s;}'"][^;}'"]*)/g)].map((m) => m[1].trim()).filter((v) => !STEP.test(v.replace(/^500\s+/, '').split(/[/\s](?![^(]*\))/)[0])),
+    ...(css.match(/\btext-\[(?!color:)[^\]]*\]|\btext-\((?!color:)[^)]*\)|\btext-[3-9]xl\b|\[font(?:-size)?:[^\]]*\]|\bfontSize\b/g) ?? []),
+    ...[...css.matchAll(/(?<![\w[-])font-size['"]?\s*:\s*['"]?([^\s;}'"][^;}'"]*)/gi)].map((m) => m[1].trim()).filter((v) => !STEP.test(v)),
+    ...[...css.matchAll(/(?<![\w[-])font\s*:\s*['"]?([^\s;}'"][^;}'"]*)/gi)].map((m) => m[1].trim()).filter((v) => !STEP.test(v.replace(/^500\s+/, '').split(/[/\s](?![^(]*\))/)[0])),
   ]
 }
 const inlineStyle = (s: string) => s.match(/\bstyle\s*=\s*[{"']|<style\b/g) ?? []
@@ -64,8 +64,8 @@ test('every guard catches its negative fixture and lets a clean one through (R-6
   assert.deepEqual(verdigrisText('.l-clause { color: var(--verdigris-ink) }'), ['color: var(--verdigris-ink)'])
   assert.deepEqual(verdigrisText('.edge { border-color: var(--verdigris); background-color: var(--verdigris) }'), [])
   assert.deepEqual(rawSizes('className="text-[13px] text-sm" { font: 500 14.5px/1.4 var(--ui); font-size: 1rem }'), ['text-[13px]', '1rem', '500 14.5px/1.4 var(--ui)'])
-  for (const bad of ['text-[clamp(10px,1vw,12px)]', 'text-[length:11px]', 'text-[calc(1rem-4px)]', 'text-[.7rem]', 'text-3xl', '[font-size:11px]', '[font:11px_x]', 'style={{ fontSize: 11 }}', '<text fontSize="11">', 'a { font-size: 9pt }', 'a { font-size: 80% }', 'a { font-size: small }', 'a { font-size: 1.2vw }', 'a { font-size: var(--fs) }', 'a { font-size: calc(.8*var(--text-xs)) }', 'a { font: var(--fs)/1.4 var(--ui) }', '@media (width > 1px) { a { font-size: 11px } }']) assert.equal(rawSizes(bad).length, 1, bad)
-  assert.deepEqual(rawSizes('text-[--x] text-[color:red] text-2xl font-medium'), [])
+  for (const bad of ['text-[clamp(10px,1vw,12px)]', 'text-[length:11px]', 'text-[calc(1rem-4px)]', 'text-[.7rem]', 'text-3xl', '[font-size:11px]', '[font:11px_x]', 'style={{ fontSize: 11 }}', '<text fontSize="11">', 'a { font-size: 9pt }', 'a { font-size: 80% }', 'a { font-size: small }', 'a { font-size: 1.2vw }', 'a { font-size: var(--fs) }', 'a { font-size: calc(.8*var(--text-xs)) }', 'a { font: var(--fs)/1.4 var(--ui) }', '@media (width > 1px) { a { font-size: 11px } }', "style={{ font: '15px/1.4 var(--ui)' }}", "a: { 'font-size': '11px' }", 'text-[var(--x)]', 'text-(length:--x)', 'text-[small]', 'a { FONT-SIZE: 11px }']) assert.equal(rawSizes(bad).length, 1, bad)
+  assert.deepEqual(rawSizes('text-[color:red] text-2xl font-medium'), [])
   assert.deepEqual(rawSizes('font: 500 var(--text-sm)/32px var(--ui); font-size: .92em; font-family: var(--ui); font-weight: 500'), [])
   assert.deepEqual(inlineStyle('<div style={{ width: 3 }}>'), ['style={'])
   assert.deepEqual(inlineStyle('<style>a{}</style>'), ['<style'])

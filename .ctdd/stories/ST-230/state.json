@@ -11,7 +11,9 @@
       "status": "done"
     },
     "8_review": {
-      "status": "in_progress"
+      "status": "done",
+      "file": ".ctdd/stories/ST-230/07_review.md",
+      "note": "two independent passes, every finding answered"
     }
   },
   "tasks": {
@@ -33,6 +35,11 @@
       "status": "done",
       "note": "captures at 1440 and 390; top bar and phone tab bar fixed",
       "at": "2026-12-22T13:20:00Z"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "review fixes: quotas in the status line, messages at 14 px, allow-list guard, render/bar.mjs",
+      "at": "2026-12-22T14:50:00Z"
     }
   }
 }
