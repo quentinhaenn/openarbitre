@@ -69,6 +69,7 @@ test('a card bar counts done, waiting and running of the stories of that project
     { story: 'B', source: 'repo', repo: '/w/a', steps: [{ name: 'story', state: 'validated' }, { name: 'plan', state: 'to_validate' }], current: 'plan', waiting: 'plan' },
     { story: 'C', source: 'repo', repo: '/w/a', steps: [{ name: 'story', state: 'in_progress' }], current: 'story' },
     { story: 'D', source: 'repo', repo: '/w/a' },
+    { story: 'F', source: 'repo', repo: '/w/b', steps: [{ name: 'story', state: 'done' }] },
     { story: 'E', source: 'store', repo: '/w/other', steps: [{ name: 'story', state: 'validated' }] },
   ] })
   assert.deepEqual(summary(ofProject(s, ['/w/a'])), { total: 4, done: 1, waiting: 1, running: 1 })

@@ -53,10 +53,10 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const SPEC = ['sheet', 'story', 'specs', 'archi']
 const CODE = /^(review|code|impl)/
 
-/** The validation of `phase`; `pr`: the pull request the engine serves; `declared`: no engine record moves on the verdict, a session reads it; `lost`: a lost session forbids to resume. */
+/** The validation of `phase`; `pr`: the pull request the engine serves; `declared`: no engine record moves on the verdict, nothing is promised; `lost`: a lost session forbids to resume. */
 export function phaseNeed(phase: string, pr = 0, { declared = false, lost = false } = {}): Need {
   const [act, wait] = declared
-    ? ['Your verdict is recorded for the session that drives this work.', 'It stays on this step.']
+    ? ['', ''] // its reasons say it (ST-232 R-6)
     : [`Validate: this step is closed. ${lost ? 'To resume it instead, first declare its lost session ended.' : 'Resume: an agent takes it up again with your note.'}`, 'It stays on this step, no agent works on it.']
   if (SPEC.includes(phase)) return need('spec', `Do you validate the ${stepWord(phase)}?`, act, wait)
   if (phase === 'plan') return need('plan', 'Do you validate the plan?', act, wait)
@@ -88,6 +88,11 @@ const factOf = (b: Blocking, view: View, now: number): string => {
   return [b.condition === 'launch_refused' && view.refusal?.message, l.since && cap(l.since), l.also && `Also: ${l.also}`].filter(Boolean).join(' · ')
 }
 
+/** A blocked task's note without the "blocked:" some agents start it with. */
+export const unblocked = (note: string): string => note.replace(/^blocked:\s*/i, '')
+
+export const and = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+
 /** What the work item itself asks, as served, else as its story declares; null when it asks nothing. */
 function itemNeed(w: WorkRow, now: number): Need | null {
   const { view, story } = w
@@ -100,8 +105,13 @@ function itemNeed(w: WorkRow, now: number): Need | null {
   }
   if (!story) return null
   if (asksDecision(w)) return phaseNeed(waitingStep(story), 0, { declared: true })
-  const blocked = story.tasks.find((t) => t.status === 'blocked')
-  return blocked ? need('intervention', `What unblocks task ${blocked.id}?`, '', '', blocked.note || 'No reason declared.') : null
+  const blocked = story.tasks.filter((t) => t.status === 'blocked')
+  if (blocked.length === 0) return null
+  const why = (t: (typeof blocked)[number]) => unblocked(t.note) || 'No reason declared.'
+  const [first, ...more] = blocked
+  return more.length === 0
+    ? need('intervention', `What unblocks task ${first.id}?`, '', '', why(first))
+    : need('intervention', `What unblocks tasks ${and(blocked.map((t) => t.id))}?`, '', '', blocked.map((t) => `${t.id}: ${why(t)}`).join('\n'))
 }
 
 /** Every question of a Needs you row, never none: its sessions' first, the work item's own last, above its buttons (R-2). */
@@ -139,7 +149,3 @@ export function handleOf(w: WorkRow, n: Need): { label: string; href: string } |
   if (asksDecision(w)) return main.some((v) => wayOf(v) === 'page') ? null : { label: 'Review and decide', href: askHref(w) }
   return main.length > 0 ? null : { label: 'Open in Work', href: askHref(w) }
 }
-
-/** "Authorization 2 · PR review 1", in the order of the natures. */
-export const naturesLine = (all: Need[]): string =>
-  (Object.keys(NATURE_WORDS) as Nature[]).flatMap((k) => { const n = all.filter((x) => x.nature === k).length; return n > 0 ? [`${NATURE_WORDS[k]} ${n}`] : [] }).join(' · ')

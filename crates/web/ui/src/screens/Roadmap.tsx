@@ -1,7 +1,7 @@
 // Roadmap (ST-173, ST-174): What's left (story cards), Epics and Gantt tabs, or one story page. Layout: .ctdd/cadre/ui-v2/wireframe.tsx.
 import { useState } from 'react'
 import { list } from '../api.ts'
-import { ACTION, ALERT_SHORT, alertWord, finished, titleOf } from '../progress.ts'
+import { ACTION, ALERT_SHORT, alertWord, notDone, titleOf } from '../progress.ts'
 import { projectOf } from '../roadmap.ts'
 import { phaseBar, tierLabel } from '../roadmapView.ts'
 import { href, useRoute } from '../route.ts'
@@ -11,7 +11,7 @@ import { Badge, Card, cx, Empty, Loading, PageHead, Unoffered } from '../ui.tsx'
 import { EpicsView, useEpics } from './Epics.tsx'
 import { Milestones } from './Milestones.tsx'
 import { RoadmapGantt } from './RoadmapGantt.tsx'
-import { StoryPage, SummaryBar, useStories } from './Story.tsx'
+import { OpenTasks, StoriesNotRead, StoryPage, SummaryBar, useStories } from './Story.tsx'
 
 const SESSIONS = 'agents.session.list'
 const SEG = { done: 'bg-success', current: 'bg-action', todo: 'bg-track' }
@@ -27,15 +27,16 @@ function WhatsLeft() {
   const sr = useRead(SESSIONS, {}, can([SESSIONS]).real)
   const rows = sr?.ok ? list(sr.data, 'sessions') : []
   if (!can([ACTION]).real) return <Unoffered what="Stories cannot be read" action={ACTION} />
-  if (!stories) return <Loading />
+  if (!stories) return <StoriesNotRead waiting />
   const mine = stories.filter((s) => {
     const p = projects.find((x) => x.name === projectOf(s.repo, projects))
     return inScope(scope, p ? { env: p.environment, project: p.name } : {})
   })
-  const shown = [...mine.filter((s) => !finished(s)), ...mine.filter(finished)]
-  if (!shown.length) return <Empty title="No story in this scope" />
+  const shown = [...mine.filter(notDone), ...mine.filter((s) => !notDone(s))]
+  if (!shown.length) return <><StoriesNotRead /><Empty title="No story in this scope" /></>
   return (
     <section aria-label="What's left" className="space-y-2.5">
+      <StoriesNotRead />
       <SummaryBar stories={mine} card />
       {shown.map((s) => {
         const bar = phaseBar(s)
@@ -55,6 +56,7 @@ function WhatsLeft() {
             <div className="flex items-center gap-3">
               <div role="img" aria-label={`Phase: ${bar.name}`} className="flex gap-1">{bar.segments.map((g, i) => <span key={i} className={cx('h-1.5 w-7 rounded-full', SEG[g])} />)}</div>
               <span className="text-xs text-soft">{bar.name}</span>
+              <OpenTasks s={s} />
             </div>
           </Card>
         )

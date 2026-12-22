@@ -2,12 +2,12 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use anvil_diff::hook::{HookError, MARKER, State, install, script};
+use anvil_diff::hook::{HookError, Installed, MARKER, State, install, script, target};
 
 const SHA1: &str = "1111111111111111111111111111111111111111";
 const SHA2: &str = "2222222222222222222222222222222222222222";
@@ -22,7 +22,11 @@ fn tmp(tag: &str) -> PathBuf {
     ));
     let _ = fs::remove_dir_all(&p);
     fs::create_dir_all(&p).unwrap();
-    p
+    p.canonicalize().unwrap()
+}
+
+fn install_in(dir: &Path) -> Result<Installed, HookError> {
+    install(&target(dir).unwrap(), Path::new("/opt/anvil"))
 }
 
 /// Writes an executable and waits until it can run (ETXTBSY-safe, as `crates/cli/tests/support`).
@@ -166,7 +170,7 @@ fn script_text() {
 #[test]
 fn case31_fresh_install_then_unchanged() {
     let dir = tmp("install").join("hooks");
-    let first = install(&dir, Path::new("/opt/anvil")).unwrap();
+    let first = install_in(&dir).unwrap();
     assert_eq!(
         (first.path.clone(), first.state),
         (dir.join("pre-push"), State::Installed)
@@ -179,10 +183,7 @@ fn case31_fresh_install_then_unchanged() {
         fs::metadata(&first.path).unwrap().permissions().mode() & 0o777,
         0o755
     );
-    assert_eq!(
-        install(&dir, Path::new("/opt/anvil")).unwrap().state,
-        State::Unchanged
-    );
+    assert_eq!(install_in(&dir).unwrap().state, State::Unchanged);
 }
 
 #[test]
@@ -191,10 +192,7 @@ fn an_older_marked_hook_is_replaced() {
     let path = dir.join("pre-push");
     fs::write(&path, format!("#!/bin/sh\n{MARKER}\necho old\n")).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-    assert_eq!(
-        install(&dir, Path::new("/opt/anvil")).unwrap().state,
-        State::Installed
-    );
+    assert_eq!(install_in(&dir).unwrap().state, State::Installed);
     assert_eq!(
         fs::read_to_string(&path).unwrap(),
         script(Path::new("/opt/anvil"))
@@ -210,9 +208,59 @@ fn case32_foreign_hook_is_refused_untouched() {
     let dir = tmp("foreign");
     let path = dir.join("pre-push");
     fs::write(&path, "#!/bin/sh\necho mine\n").unwrap();
-    assert_eq!(
-        install(&dir, Path::new("/opt/anvil")),
-        Err(HookError::Foreign(path.clone()))
-    );
+    assert_eq!(install_in(&dir), Err(HookError::Foreign(path.clone())));
     assert_eq!(fs::read_to_string(&path).unwrap(), "#!/bin/sh\necho mine\n");
+}
+
+#[test]
+fn the_target_is_the_real_file_or_an_error() {
+    let d = tmp("target");
+    let (dir, away) = (d.join("hooks"), d.join("away"));
+    assert_eq!(target(&d.join("a/b")).unwrap(), d.join("a/b/pre-push"));
+    fs::create_dir_all(&away).unwrap();
+    symlink(&away, &dir).unwrap();
+    assert_eq!(target(&dir).unwrap(), away.join("pre-push"));
+    let deep = target(&dir.join("a/b")).unwrap();
+    assert_eq!(deep, away.join("a/b/pre-push"), "a link above");
+    assert!(target(&d.join("a/../../b")).is_err(), "`..` of nothing");
+    symlink(d.join("mine"), away.join("pre-push")).unwrap();
+    assert!(target(&dir).is_err(), "the file leads nowhere");
+    fs::write(d.join("mine"), "").unwrap();
+    assert_eq!(target(&dir).unwrap(), d.join("mine"));
+    fs::remove_dir_all(&away).unwrap();
+    assert!(target(&dir).is_err(), "the directory leads nowhere");
+}
+
+/// What the check saw may change before the write: a link met then is not followed.
+#[test]
+fn a_link_that_appears_after_the_target_was_read_is_not_followed() {
+    let d = tmp("race");
+    let (dir, away) = (d.join("hooks"), d.join("away"));
+    fs::create_dir_all(&dir).unwrap();
+    let old = format!("#!/bin/sh\n{MARKER}\necho old\n");
+    fs::write(d.join("mine"), &old).unwrap();
+    let read = target(&dir).unwrap();
+    symlink(d.join("mine"), dir.join("pre-push")).unwrap();
+    install(&read, Path::new("/opt/anvil")).unwrap();
+    assert_eq!(fs::read_to_string(d.join("mine")).unwrap(), old);
+    assert!(!read.is_symlink());
+    // the directory itself
+    fs::remove_dir_all(&dir).unwrap();
+    fs::create_dir_all(&away).unwrap();
+    symlink(&away, &dir).unwrap();
+    let got = install(&read, Path::new("/opt/anvil"));
+    assert!(matches!(got, Err(HookError::Io(_))), "{got:?}");
+    assert_eq!(fs::read_dir(&away).unwrap().count(), 0, "nothing is left");
+}
+
+#[test]
+fn a_hook_shared_by_a_hard_link_is_replaced_not_written_through() {
+    let d = tmp("hard");
+    let old = format!("#!/bin/sh\n{MARKER}\necho old\n");
+    fs::write(d.join("mine"), &old).unwrap();
+    let dir = d.join("hooks");
+    fs::create_dir_all(&dir).unwrap();
+    fs::hard_link(d.join("mine"), dir.join("pre-push")).unwrap();
+    assert_eq!(install_in(&dir).unwrap().state, State::Installed);
+    assert_eq!(fs::read_to_string(d.join("mine")).unwrap(), old);
 }

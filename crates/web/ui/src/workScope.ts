@@ -25,8 +25,8 @@ export const scopeWork = <T extends { sessions: Session[]; stories: Story[]; vie
     sessions: all.sessions.map((s) => ({ ...s, project: known(at.session(s.id)) })).filter((s) => keep(s.project)),
     stories: all.stories
       .map((s) => ({ ...s, project: known(projectOf(s.repo, p?.projects ?? [])) }))
-      // A story read from a repository names none (`repo` empty): kept. Without its views, one no project holds would get an invented cause.
-      .filter((s) => (keep(s.project) || (s.source === 'repo' && !s.project)) && (s.project || !count.has(s.story.toLowerCase()) || left.has(s.story.toLowerCase()))),
+      // Without its views, a story no project holds would get an invented cause.
+      .filter((s) => keep(s.project) && (s.project || !count.has(s.story.toLowerCase()) || left.has(s.story.toLowerCase()))),
     views: views.map((v) => (!env.has(v.project) && (count.get(v.chantier.toLowerCase()) ?? 0) > 1 && v.verbs ? { ...v, verbs: v.verbs.map((x) => (x.enabled && x.name === 'agents.reconcile' ? { ...x, enabled: false, reason: SHARED_NAME } : x)) } : v)),
   }
 }

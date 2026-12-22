@@ -1,28 +1,99 @@
 {
   "story": "ST-225",
   "cycle": "light (PR 1), full (PR 2)",
-  "phase": "review (PR 1 approved)",
+  "phase": "a summary says what it could not check",
   "tasks": {
     "T-1": {
       "status": "done",
       "note": "compute queue",
       "started": "2026-12-22T10:52:57Z",
       "at": "2026-12-22T11:45:00Z",
-      "pr": 1
+      "pr": 599
     },
     "T-2": {
       "status": "done",
       "note": "compute threads in serve, refusals before the queue",
       "started": "2026-12-22T10:52:57Z",
       "at": "2026-12-22T11:45:00Z",
-      "pr": 1
+      "pr": 599
     },
     "T-3": {
       "status": "done",
       "note": "one report in flight in the page",
       "started": "2026-12-22T10:52:57Z",
       "at": "2026-12-22T11:45:00Z",
-      "pr": 1
+      "pr": 599
+    },
+    "T-4": {
+      "status": "done",
+      "note": "blobs.rs, no download on any git process",
+      "started": "2026-12-22T10:57:00Z",
+      "at": "2026-12-22T11:55:00Z",
+      "pr": 607
+    },
+    "T-5": {
+      "status": "done",
+      "note": "comparison, evidence, mechanical and analyzers on Blobs",
+      "started": "2026-12-22T10:57:00Z",
+      "at": "2026-12-22T11:55:00Z",
+      "pr": 607
+    },
+    "T-6": {
+      "status": "done",
+      "note": "diff.report indexes through the blob cache",
+      "started": "2026-12-22T10:57:00Z",
+      "at": "2026-12-22T11:55:00Z",
+      "pr": 607
+    },
+    "T-7": {
+      "status": "done",
+      "note": "eight comparisons byte-identical, measured",
+      "started": "2026-12-22T10:57:00Z",
+      "at": "2026-12-22T11:55:00Z",
+      "pr": 607
+    },
+    "T-8": {
+      "status": "done",
+      "note": "a source opens without waiting for the project list",
+      "started": "2026-12-22T13:27:00Z",
+      "at": "2026-12-22T14:20:00Z",
+      "pr": 620
+    },
+    "T-9": {
+      "status": "done",
+      "note": "base_refused stored, served and shown",
+      "started": "2026-12-22T14:20:00Z",
+      "at": "2026-12-22T16:05:00Z"
+    },
+    "T-10": {
+      "status": "done",
+      "note": "unread law specs and tests named, never counted as absent",
+      "started": "2026-12-22T14:20:00Z",
+      "at": "2026-12-22T16:05:00Z"
+    }
+  },
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-225/01_story.md"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-225/engine/02_plan.md",
+      "zones": ".ctdd/stories/ST-225/zones.toml",
+      "note": "the engine PR ran the full cycle; the other PRs are light"
+    },
+    "5_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-225/engine/02_plan.md"
+    },
+    "7_implementation": {
+      "status": "in_progress",
+      "note": "599, 602, 607 and 620 merged; sparse checkout and summaries in progress"
+    },
+    "8_review": {
+      "status": "in_progress",
+      "file": ".ctdd/stories/ST-225/engine/07_review.md"
     }
   }
 }

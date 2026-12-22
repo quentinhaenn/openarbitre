@@ -5,7 +5,7 @@ mod wave2_common;
 
 use anvil_diff::declared::Sources;
 use anvil_diff::model::Decision;
-use anvil_diff::revision::{evidence, sources};
+use anvil_diff::revision::{evidence, parts, sources};
 use wave2_common::*;
 
 /// The decision `d-a` citing every changed line of `path`.
@@ -141,4 +141,43 @@ fn st207_an_unreadable_citation_is_an_error_not_a_hash() {
     let mut dec = whole(&s, "src/a.txt");
     dec.fragments = vec!["src/gone.txt#1:new:1".into()];
     assert!(evidence(&s.inputs(), &dec).is_err());
+}
+
+/// ST-223 RG-3: a changed revision names the part that moved, and only it.
+#[test]
+fn st223_the_parts_name_what_moved() {
+    let d = repo("rev-parts");
+    let b = commit(
+        &d,
+        &[("Cargo.toml", CRATE), ("src/lib.rs", LIB), ("src/a.rs", A)],
+        "b",
+    );
+    let h = commit(&d, &[("src/a.rs", &A.replace("<=", "<"))], "h");
+    let mut s = scene(&d, &b, &h);
+    let mut dec = whole(&s, "src/a.rs");
+    let first = parts(&s.inputs(), &dec).unwrap();
+    let names: Vec<&str> = first.iter().map(|p| p.0).collect();
+    assert_eq!(
+        names,
+        [
+            "text",
+            "callers",
+            "tests",
+            "guarantees",
+            "full_zone",
+            "sources"
+        ]
+    );
+    let moved = |s: &Scene, d: &Decision| -> Vec<&str> {
+        let now = parts(&s.inputs(), d).unwrap();
+        let pairs = first.iter().zip(&now).filter(|(a, b)| a != b);
+        pairs.map(|(a, _)| a.0).collect()
+    };
+    assert!(moved(&s, &dec).is_empty());
+    s.zones = zones_of("Full = [\"src/a.rs\"]\n");
+    assert_eq!(moved(&s, &dec), ["full_zone"]);
+    dec.impact.callers.push("src/z.rs#z".into());
+    assert_eq!(moved(&s, &dec), ["callers", "full_zone"]);
+    dec.fragments.push("src/a.rs#9:new:1".into());
+    assert!(parts(&s.inputs(), &dec).is_err(), "unreadable is not empty");
 }

@@ -27,9 +27,9 @@ export function workFixture(now: number): { sessions: Session[]; stories: Story[
     sessions: [
       sess({ id: 'fx-orch', role: 'orchestrator', orchestrates: 'anvil', chantier: 'FX-1', shown: 'working', silentSecs: 20 }),
       sess({ id: 'fx-test', parent: 'fx-orch', chantier: 'FX-1', shown: 'working', silentSecs: 40, copy: '/fixture/fx-1' }),
-      sess({ id: 'fx-perm', chantier: 'FX-2', state: 'waiting_permission', shown: 'waiting_permission', silentSecs: 300, unconfirmedReplies: 1 }),
+      sess({ id: 'fx-perm', chantier: 'FX-2', state: 'waiting_permission', shown: 'waiting_permission', unconfirmedReplies: 1 }),
       sess({ id: 'fx-stale', chantier: 'FX-3', shown: 'silent', silentSecs: 47 * 60 }),
-      sess({ id: 'fx-ask', role: 'planner', state: 'waiting_answer', shown: 'waiting_answer', silentSecs: 90 }),
+      sess({ id: 'fx-ask', role: 'planner', state: 'waiting_answer', shown: 'waiting_answer' }),
       sess({ id: 'fx-dead', chantier: 'FX-5', state: 'stopped', shown: 'finished', silentSecs: 3 * 3600 }),
     ],
     stories: [
@@ -41,6 +41,11 @@ export function workFixture(now: number): { sessions: Session[]; stories: Story[
       story('FX-6', 'Share links that expire', { current: 'sheet', steps: [{ name: 'sheet', state: 'to_validate', reason: '' }] }),
       story('FX-7', 'Import of the old notes', { current: 'plan', waiting: 'plan', steps: [{ name: 'specs', state: 'validated', reason: '' }, { name: 'plan', state: 'to_validate', reason: '' }] }),
       story('FX-8', 'Reader of renamed files', { current: 'review', steps: [{ name: 'review', state: 'to_validate', reason: '' }] }),
+      // records to tidy (ST-232)
+      story('FX-9', 'Faster tests', { current: 'story', steps: [{ name: 'story', state: 'to_validate', reason: '' }, { name: 'implementation', state: 'validated', reason: '' }], tasks: [task('T-1', 'todo', 'jobs', now - 13 * 86400_000)] }),
+      story('FX-10', 'Calendar reading', { current: '', steps: [{ name: 'review', state: 'validated', reason: '' }], tasks: [task('T-1', 'done', 'reader', now - 9 * 86400_000), task('T-8', 'blocked', 'blocked: needs the account of the pilot', now - 9 * 86400_000), task('T-9', 'blocked', 'blocked: waits for the same account', now - 9 * 86400_000)] }),
+      story('FX-11', '', { title: '', unreadable: true, current: '' }),
+      story('FX-12', '', { title: '', unreadable: true, current: '' }),
     ],
     cards: [
       request({ id: 'fx-g1', form: 'authorize', scope: 'preprod', command: 'make deploy-preprod', title: 'Deploy to the test environment', why: 'The branch is green and the test environment is two versions behind.' }),

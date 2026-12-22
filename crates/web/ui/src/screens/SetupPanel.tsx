@@ -1,8 +1,8 @@
 // Project setup (ST-100): one pass over all repositories, one review of all pending items, one validation.
 import { useState } from 'react'
-import { post, type Obj } from '../api.ts'
+import { post, sent, type Obj } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { canValidate, groups, label, plan, SHOW, startPlan, toSetup, validate, type SetupRepo } from '../setup.ts'
+import { canValidate, groups, label, plan, SHOW, startPlan, staysTicked, toSetup, validate, type SetupRepo } from '../setup.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, Loading } from '../ui.tsx'
 
@@ -21,7 +21,7 @@ const leftOut = (ds: { what: string; reason: string }[]) => {
 const kk = (x: SetupRepo, id: string) => `${x.key}/${id}`
 
 export function SetupPanel({ project }: { project: string }) {
-  const { can, reopenWindow, runInWindow, run, setSay } = useStore()
+  const { can, reopenWindow, runInWindow, run, setSay, reload } = useStore()
   const real = can([SHOW]).real
   const r = useRead(SHOW, { project }, real)
   const [sure, setSure] = useState(false)
@@ -40,13 +40,11 @@ export function SetupPanel({ project }: { project: string }) {
   // First call opens the Touch ID window, the others ride on it.
   const chain = async (calls: { action: string; input: Obj }[], why: string) => {
     let first = true
-    let bad = false
     for (const c of calls) {
       const res = await (first ? ((first = false), runInWindow(c.action, c.input, why)) : run(c.action, c.input))
-      if (res === null) { say('Nothing was sent: the window closed or another action is running.'); bad = true; break }
-      if (!res.ok) { say(outcomeLine(res).text); bad = true; break }
+      if (res === null) break // the store said why
+      if (!res.ok) { say(outcomeLine(res).text); break }
     }
-    return !bad
   }
   const startAll = async () => {
     setSure(false)
@@ -59,18 +57,21 @@ export function SetupPanel({ project }: { project: string }) {
     setBusy(true)
     try {
       if (!(await reopenWindow(`Open the Touch ID window to validate ${total} item(s) of ${project}.`))) return
-      const write = (a: string, i: Obj) => post(a, i).catch(() => null)
+      const write = (a: string, i: Obj) => sent(post(a, i))
       const mark = (a: string, i: Obj) => runInWindow(a, i, `Open the Touch ID window to validate ${total} item(s) of ${project}.`)
       const bad: Record<string, string> = {}
-      const done = new Set<string>()
+      const untick = new Set<string>()
+      let unknown = false
       for (const m of mine) {
         for (const o of await validate(project, m.x, m.calls, write, mark)) {
           if (o.why) bad[kk(m.x, o.id)] = o.why
-          if (o.ok) done.add(kk(m.x, o.id))
+          if (!staysTicked(o)) untick.add(kk(m.x, o.id))
+          if (o.unknown) unknown = true
         }
       }
       setFailed(bad)
-      setTicked((t) => new Set([...t].filter((id) => !done.has(id))))
+      setTicked((t) => new Set([...t].filter((id) => !untick.has(id))))
+      if (unknown) reload()
     } finally {
       setBusy(false)
     }
@@ -87,7 +88,7 @@ export function SetupPanel({ project }: { project: string }) {
         } />
         <ul className="divide-y divide-line border-t border-line">
           {repos.map((x) => (
-            <li key={x.key} className="flex flex-wrap items-center gap-2 px-4 py-2 text-[13px]">
+            <li key={x.key} className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
               <code className="font-mono text-xs">{x.repo}</code>
               {x.trusted ? <Badge className="bg-success/10 text-success">Trusted</Badge> : <Badge className="bg-attention/10 text-attention">Not trusted</Badge>}
               <span className="text-soft">{x.summary || `Setup: ${x.state === 'none' ? 'not started' : x.state}`}</span>
@@ -98,7 +99,7 @@ export function SetupPanel({ project }: { project: string }) {
           ))}
         </ul>
         {sure && (
-          <div className="space-y-2 border-t border-line bg-attention/10 px-4 py-3 text-[13px]">
+          <div className="space-y-2 border-t border-line bg-attention/10 px-4 py-3 text-sm">
             {untrusted.length > 0 ? <p>You are about to trust these repositories: setup agents will read them.</p> : <p>All repositories are already trusted. Setup will start again on each one that is not running.</p>}
             <ul className="list-disc pl-5">{untrusted.map((x) => <li key={x.key}><code className="font-mono text-xs">{x.repo}</code></li>)}</ul>
             <div className="flex gap-2">
@@ -115,7 +116,7 @@ export function SetupPanel({ project }: { project: string }) {
           } />
           {repos.map((x) => groups(x).length > 0 && (
             <section key={x.key} className="border-t border-line">
-              <h3 className="bg-page px-4 py-1.5 font-mono text-xs font-medium text-ink">{x.repo}{!x.trusted && <span className="ml-2 font-sans text-attention">not trusted: cannot validate</span>}</h3>
+              <h3 className="bg-page px-4 py-1.5 font-mono text-xs font-medium text-ink">{x.repo}{!x.trusted && <span className="ml-2 font-sans text-sm text-attention">not trusted: cannot validate</span>}</h3>
               {groups(x).map((g) => {
                 const ids = g.items.map((i) => kk(x, i.id))
                 return (
@@ -141,7 +142,7 @@ export function SetupPanel({ project }: { project: string }) {
                               )}
                               <textarea className="w-full resize-y rounded border border-line-strong px-2 py-1 text-sm leading-snug" rows={Math.ceil(text.length / 100) + text.split('\n').length - 1} value={text} onChange={(e) => setEdits((d) => ({ ...d, [id]: e.target.value }))} />
                               <div className="flex flex-wrap gap-1">
-                                {i.files.map((f) => <code key={f} className="rounded bg-hover px-1.5 py-0.5 font-mono text-[11px] text-soft">{f}</code>)}
+                                {i.files.map((f) => <code key={f} className="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-soft">{f}</code>)}
                                 {i.kind === 'epic' && <span className="text-xs text-soft">{i.milestone} · {i.stories.join(', ')}</span>}
                               </div>
                             </div>

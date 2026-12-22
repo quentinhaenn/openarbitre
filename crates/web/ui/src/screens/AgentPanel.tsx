@@ -3,9 +3,10 @@ import { BookOpen, Bot, Globe, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { list, str, type Obj } from '../api.ts'
 import { DEFAULT_ROLE, composeMessage, launchInput, launchState, mergeThread, referenceLine, resolveTarget, type Launch } from '../agentPanel.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { toSession } from '../model.ts'
 import { firstRepo, MY_AGENT, needsWindow, PASS, PUSHES, relayWords, RETIRE, SEND, splitCite, START, suggestions, THREAD, toPushes, toThread, type Relay, type ThreadRow } from '../orchestrator.ts'
+import { NOTHING_SENT } from '../progress.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useSelection } from '../selection.ts'
@@ -14,7 +15,6 @@ import { scopeLabel } from '../projects.ts'
 import { Badge, Button, Card, cx, UNSERVED } from '../ui.tsx'
 import { Bubble, useOrchestrators } from './Orchestrator.tsx'
 
-const CLOSED = 'Nothing was sent: the Touch ID window is closed.'
 
 /** The chat window, mounted only while open, so nothing is read when it is closed. Esc closes. */
 export function AgentPanel({ onClose }: { onClose: () => void }) {
@@ -56,8 +56,8 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
     setErr('')
     const r = await runInWindow(SEND, { id: target.session, text: msg.text }, 'Open the Touch ID window to message the agent.')
     setSending(false)
-    if (r === null) return setErr(CLOSED)
-    if (r.ok) setText('')
+    if (r === null) return setErr(NOTHING_SENT)
+    if (r.ok) setText(clearIf(text))
     else setErr(outcomeLine(r).text)
   }
 
@@ -90,14 +90,14 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
         {target.kind === 'my-agent' && mine && <p className="text-xs text-soft">{mine.state}{mine.doing && ` · ${mine.doing}`}</p>}
         {!open ? (
           <div className="space-y-2">
-            <p className="text-[13px] text-soft">Reading the thread needs the Touch ID window.</p>
+            <p className="text-sm text-soft">Reading the thread needs the Touch ID window.</p>
             <Button v="primary" onClick={() => void reopenWindow('Open the Touch ID window to read the thread.')}>Open the Touch ID window</Button>
           </div>
         ) : (
           <>
-            {failed && !failed.ok && <p role="alert" className="text-xs text-error">{outcomeLine(failed).text}</p>}
+            {failed && !failed.ok && <p role="alert" className="text-sm text-error">{outcomeLine(failed).text}</p>}
             {!failed && <p className="text-xs text-soft">Loading the thread…</p>}
-            {rows && rows.length === 0 && <p className="text-[13px] text-soft">Nothing said yet.</p>}
+            {rows && rows.length === 0 && <p className="text-sm text-soft">Nothing said yet.</p>}
             {rows && rows.length > 0 && <ul aria-label={`Thread with ${target.label}`} className="space-y-2.5">{rows.map((m) => target.kind === 'my-agent' ? (
               <li key={m.id} className="space-y-1">
                 <ul><Bubble r={m} who={who} name={name} /></ul>
@@ -112,10 +112,10 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
             <p className="font-medium">Launch the story</p>
             <p className="text-xs text-soft">{target.story} has no live session. {repo ? `Repository: ${repo}` : 'No repository with an absolute path is declared.'}</p>
             <div className="flex items-center gap-2">
-              <input aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} className="h-8 w-32 rounded-md border border-line-strong px-2 text-[13px]" />
+              <input aria-label="Role" value={role} onChange={(e) => setRole(e.target.value)} className="h-8 w-32 rounded-md border border-line-strong px-2 text-sm" />
               <Button v="primary" disabled={!repo || !role.trim()} onClick={() => void launch()}>Launch</Button>
             </div>
-            {launched && <p role={launched.state === 'blocked' || launched.state === 'failed' ? 'alert' : 'status'} className={launched.state === 'launched' ? 'text-xs text-success' : 'text-xs text-error'}>{launched.text}</p>}
+            {launched && <p role={launched.state === 'blocked' || launched.state === 'failed' ? 'alert' : 'status'} className={launched.state === 'launched' ? 'text-sm text-success' : 'text-sm text-error'}>{launched.text}</p>}
           </Card>
         )}
       </div>
@@ -124,7 +124,7 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
           <div className="space-y-2">
             <p className="font-medium">No agent started</p>
             {own && <Button v="primary" disabled={!!startWhy} title={startWhy ?? undefined} onClick={() => void act(START, { project: owner, repo }, 'Open the Touch ID window to start it: it starts a session.')}>{target.kind === 'my-agent' ? 'Start my agent' : 'Start it'}</Button>}
-            {own && startWhy && <p role="status" className="text-xs text-attention">{startWhy}</p>}
+            {own && startWhy && <p role="status" className="text-sm text-attention">{startWhy}</p>}
           </div>
         ) : (
           <>
@@ -146,17 +146,17 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
                     void send()
                   }
                 }}
-                className="min-h-9 flex-1 resize-y rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px]"
+                className="min-h-9 flex-1 resize-y rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm"
               />
               <Button v="primary" disabled={!msg.ok || sending || !can([SEND]).real} onClick={() => void send()}><Bot className="size-3.5" aria-hidden />Send</Button>
             </div>
-            {over !== undefined && <p role="alert" className="text-xs text-error">too long (over {over})</p>}
-            {err && <p role="alert" className="text-xs text-error">{err}</p>}
+            {over !== undefined && <p role="alert" className="text-sm text-error">too long (over {over})</p>}
+            {err && <p role="alert" className="text-sm text-error">{err}</p>}
           </>
         )}
         {own && target.session && can([RETIRE]).real && !confirm && <Button v="danger" size="sm" onClick={() => setConfirm(true)}>Retire</Button>}
         {confirm && (
-          <div role="group" aria-label="Confirm retire" className="flex items-center gap-3 text-[13px] text-error">
+          <div role="group" aria-label="Confirm retire" className="flex items-center gap-3 text-sm text-error">
             <span className="flex-1">Retire {target.kind === 'my-agent' ? 'my agent' : 'this orchestrator'}? Its session stops; its thread stays.</span>
             <Button v="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
             <Button v="risky" onClick={() => void act(RETIRE, { project: owner }, 'Open the Touch ID window to retire it.').then(() => setConfirm(false))}>Retire it</Button>
@@ -187,7 +187,7 @@ function Cite({ entry }: { entry: string }) {
         {c && <Badge>{scopeLabel(c.scope)}</Badge>}
       </button>
       {open && (
-        <div className="mt-1 rounded-md border border-line bg-page px-3 py-2 text-[13px]">
+        <div className="mt-1 rounded-md border border-line bg-page px-3 py-2 text-sm">
           {gone ? GONE : <p className="whitespace-pre-wrap">{statement}</p>}
           {!gone && list(d ?? {}, 'attestations').map((a, i) => <p key={i} className="text-xs text-soft">Last confirmed by {str(a, 'author') ?? '?'}</p>).slice(-1)}
         </div>
@@ -205,17 +205,17 @@ function RelayCard({ id, relay, hasOrchestrator }: { id: string; relay: Relay; h
   const pass = async () => {
     setErr('')
     const r = await run(PASS, { message: id })
-    if (r === null) setErr('Nothing was sent: the window closed or another action is running.')
+    if (r === null) setErr(NOTHING_SENT)
     else if (!r.ok) setErr(outcomeLine(r).text)
   }
   return (
-    <div className="max-w-[80%] rounded-md border border-action/40 bg-action/10 px-3 py-2 text-[13px]">
+    <div className="max-w-[80%] rounded-md border border-action/40 bg-action/10 px-3 py-2 text-sm">
       <p className="text-xs font-medium text-action">Proposed message for the {relay.project} orchestrator</p>
       <p className="mt-1 whitespace-pre-wrap">{relay.text}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        {relay.push ? <span className={cx('text-xs', relay.state === 'delivered' ? 'text-success' : 'text-attention')}>{words}</span> : <Button v="primary" disabled={!!wait} onClick={() => void pass()}>Pass it</Button>}
-        {!relay.push && wait && <span role="status" className="text-xs text-attention">{wait}</span>}
-        {err && <span role="alert" className="text-xs text-error">{err}</span>}
+        {relay.push ? <span className={cx('text-sm', relay.state === 'delivered' ? 'text-success' : 'text-attention')}>{words}</span> : <Button v="primary" disabled={!!wait} onClick={() => void pass()}>Pass it</Button>}
+        {!relay.push && wait && <span role="status" className="text-sm text-attention">{wait}</span>}
+        {err && <span role="alert" className="text-sm text-error">{err}</span>}
       </div>
     </div>
   )
