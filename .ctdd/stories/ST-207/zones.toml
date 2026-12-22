@@ -8,6 +8,9 @@ Full = [
   "crates/diff/src/carry.rs",
   "crates/diff/src/revision.rs",
   "crates/cli/src/wiring/interpret_ai.rs",
+  "crates/diff/src/stored.rs",
+  "crates/cli/src/wiring/diff_current.rs",
+  "crates/cli/src/wiring/diff_interpret.rs",
 ]
 # New test files only, one by one: a glob would lower existing .rs files (judge: zones_lowered needs ci-change).
 Gen = [
@@ -26,6 +29,9 @@ Gen = [
   "crates/diff/tests/wave2_common/mod.rs",
   "crates/diff/tests/carry.rs",
   "crates/diff/tests/revision.rs",
+  "crates/diff/tests/stored.rs",
+  "crates/cli/src/wiring/diff_interpret_tests.rs",
+  "crates/cli/tests/pilot_only/ST-207.txt",
   "crates/diff/tests/fixtures/interpret/**",
   "docs/contract/ST-207.md",
   ".ctdd/stories/ST-207/**",

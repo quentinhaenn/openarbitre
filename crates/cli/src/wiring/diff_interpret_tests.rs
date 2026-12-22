@@ -194,10 +194,11 @@ impl Fx {
     }
 
     fn interpret(&self, id: &str, again: bool, ai: &Fake) -> Result<Value, ActionError> {
-        let mut input = vec![("pr", s("o/r#7")), ("report", s(id))];
-        if again {
-            input.push(("again", Value::Bool(true)));
-        }
+        let input = [
+            ("pr", s("o/r#7")),
+            ("report", s(id)),
+            ("again", Value::Bool(again)),
+        ];
         self.call("diff.interpret", obj(&input), Some(ai))
     }
 
@@ -521,7 +522,10 @@ fn one_run_makes_one_call_and_its_report_becomes_current() {
         at(&out, "report.interpretation.cost.microusd"),
         &Value::Int(4200)
     );
-    assert_eq!(list(&out, "report.interpretation.sent"), [s("fragment")]);
+    assert_eq!(
+        list(&out, "report.interpretation.sent"),
+        ["context_excerpt", "declared_rationale", "fragment"].map(s)
+    );
     let run = fx.runs().remove(0);
     assert_eq!(txt(&run, "run"), txt(&out, "report.interpretation.run"));
     assert_eq!(txt(&run, "outcome"), "ok");
@@ -626,6 +630,18 @@ fn a_request_over_the_cap_is_refused_before_the_call() {
 }
 
 #[test]
+fn a_clone_that_may_fetch_is_refused_before_it_is_read() {
+    let fx = fixture("promisor");
+    let id = txt(&fx.report(&fx.h1), "id");
+    git(&fx.repo, &["config", "remote.origin.promisor", "true"]);
+    let input = obj(&[("pr", s("o/r#7")), ("head", s(&fx.h1))]);
+    let want = fx.call("diff.report", input, None).unwrap_err();
+    let ai = fake(&[5]);
+    let e = fx.interpret(&id, false, &ai).unwrap_err();
+    assert_eq!((e.id(), ai.calls.get()), (want.id(), 0));
+}
+
+#[test]
 fn one_run_at_a_time_on_the_machine() {
     let fx = fixture("busy");
     let id = txt(&fx.report(&fx.h1), "id");
@@ -692,7 +708,11 @@ fn when_nothing_was_sent_it_is_an_error_and_the_report_stays() {
     }
     let fx = fixture("no-port");
     let id = txt(&fx.report(&fx.h1), "id");
-    let input = obj(&[("pr", s("o/r#7")), ("report", s(&id))]);
+    let input = obj(&[
+        ("pr", s("o/r#7")),
+        ("report", s(&id)),
+        ("again", Value::Bool(false)),
+    ]);
     let e = fx.call("diff.interpret", input, None).unwrap_err();
     assert_eq!(e.id(), "ai_not_configured");
 }

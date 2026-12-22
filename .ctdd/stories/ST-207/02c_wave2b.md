@@ -15,7 +15,7 @@ Details RG-ST207-29, 31, 32, 42, 43, 45 and W2-E on top of PR 2a. Tasks T-13, T-
 
 ## Interpretation (T-13)
 
-- **I1** `diff.interpret {pr, report, again?}`: `pilot_only`, mutating, `requires_network {Ai}`, in `AI_ACTIONS` and in the sandbox list. `report` is the id the pilot saw: not the current one, `report_not_current`, before any call. Other principals get the existing `pilot_only` refusal before the action runs.
+- **I1** `diff.interpret {pr, report, again}`: `pilot_only`, mutating, `requires_network {Ai}`, in `AI_ACTIONS` and in the sandbox list. `report` is the id the pilot saw: not the current one, `report_not_current`, before any call. Other principals get the existing `pilot_only` refusal before the action runs.
 - **I2** No other module action receives an `Ai` (`call.rs`: `ai_for_in(name, AI_ACTIONS)`; every other `Context` keeps `ai: None`). Agent sessions launch their own process and are not concerned.
 - **I3** One run at a time on the machine (`diff-interpret.lock`, `try_lock`): `interpret_running`. A run holds a server worker for up to two minutes.
 - **I4** Never paid twice without being told. A run already recorded for this `base_key`, whatever its outcome, refuses `already_interpreted` with its outcome and cost, unless `again` is true.

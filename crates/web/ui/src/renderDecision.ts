@@ -18,7 +18,7 @@ export type Report = {
   decisions?: Dec[]; attributions?: { fragments: Record<string, string[]> }; block_states?: Record<string, string>
   residuals?: { fragments: { total: number; cited: number; mechanical: number; uncited: number }; blocks: { explained: number; partial: number; unexplained: number; mechanical: number } }
   unaddressed: string[]; withdrawn: { id: string; last_state: string; reason: string; successors: string[]; outstanding_rejection?: { actor: string; at: string; reason: string } }[]
-  analyzers?: { name: string }[]; limits: Limit[]; interpretation?: { run: string; trigger: string; cost: { input_tokens: number; output_tokens: number } }
+  analyzers?: { name: string }[]; limits: Limit[]; interpretation?: { run: string; trigger: string; sent?: string[]; cost?: { microusd: number } | 'unknown' }
 }
 type Frag = { id: string; line: number; side: string }
 export type Comparison = {

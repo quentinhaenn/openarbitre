@@ -633,6 +633,22 @@ impl<S: Store> Module<S> for Diff {
                     });
                 }
             }
+            for (category, id) in records.iter().filter(|(c, _)| c == diff_current::REPORT) {
+                let Some(st) = present(view.state(category, id).await?) else {
+                    continue;
+                };
+                if diff_current::unreadable(id, st.text("body").as_deref()) {
+                    problems.push(Problem {
+                        record: RecordId {
+                            module: view.module().into(),
+                            category: category.clone(),
+                            id: id.clone(),
+                        },
+                        id: "report_unreadable".into(),
+                        message: format!("report {id}: not a stored report of that id"),
+                    });
+                }
+            }
             Ok(problems)
         })
     }

@@ -2,7 +2,7 @@
 //! Used by the CLI (`main.rs`) and by `anvil serve`.
 
 use anvil_core::{
-    ActionDescriptor, ActionError, Author, Category, Clock, Context, ModuleStore, Principal,
+    ActionDescriptor, ActionError, Ai, Author, Category, Clock, Context, ModuleStore, Principal,
     ProjectRef, Value, conforms,
 };
 use anvil_sqlite::SqliteStore;
@@ -80,8 +80,11 @@ pub fn call_as(
 pub(crate) const AI_ACTIONS: [&str; 1] = ["diff.interpret"];
 
 /// The model port for `name`, built only when `list` names it.
-pub(crate) fn ai_for_in(_name: &str, _list: &[&str]) -> Option<modules::interpret_ai::ClaudeAi> {
-    todo!("I2")
+pub(crate) fn ai_for_in(name: &str, list: &[&str]) -> Option<modules::interpret_ai::ClaudeAi> {
+    list.contains(&name).then(|| {
+        let vars: Vec<(String, String)> = std::env::vars().collect();
+        modules::interpret_ai::ClaudeAi::new(modules::interpret_ai::resolve_binary(&vars))
+    })
 }
 
 /// Runs `action` on a filled, conforming `input` as `principal`; the Dispatcher's last step.
@@ -129,13 +132,15 @@ pub(crate) fn execute(
         Some(m) => {
             let input = modules::with_declared(&action.name, input, store);
             let input = modules::calendar_snapshot::with_max_age(&action.name, input, store);
+            let input = modules::with_forge(&action.name, input, store);
             let projects = projects_of(m.id(), store);
+            let ai = ai_for_in(&action.name, &AI_ACTIONS);
             let ctx = Context {
                 projects: &projects,
                 author,
                 clock,
                 store: ModuleStore::new(store, m.id(), author, clock),
-                ai: None,
+                ai: ai.as_ref().map(|a| a as &dyn Ai),
                 principal,
             };
             store::block_on(m.execute(&action.name, input, &ctx)).and_then(|r| r)

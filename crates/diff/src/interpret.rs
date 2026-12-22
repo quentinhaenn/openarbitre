@@ -762,6 +762,11 @@ pub struct RunInput<'a> {
     pub outcome: &'a Outcome,
 }
 
+/// The id of the run that sends the request `sha256` at `started_ms`.
+pub fn run_id(sha256: &str, started_ms: i64) -> String {
+    sha256_hex(format!("{sha256}{started_ms}").as_bytes())
+}
+
 /// RG-ST207-25 as a `Value` (integers only; `failure` and `detail` keys absent on success).
 pub fn run_record(input: &RunInput, built: &Built) -> Value {
     let micro = |c: &Cost| match c {
@@ -786,12 +791,7 @@ pub fn run_record(input: &RunInput, built: &Built) -> Value {
         .collect();
     let mut v = vec![
         ("schema", Value::Int(1)),
-        (
-            "run",
-            s(&sha256_hex(
-                format!("{}{}", built.sha256, input.started_ms).as_bytes(),
-            )),
-        ),
+        ("run", s(&run_id(&built.sha256, input.started_ms))),
         ("repo", s(input.repo)),
         ("pr", Value::Int(input.pr)),
         ("head", s(input.head)),
