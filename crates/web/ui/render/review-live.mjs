@@ -866,7 +866,7 @@ try {
     await readAgain(fresh().head)
     assert.match(await opened(), /0\/1 opened/, 'the source shown before does not count for the new text')
     await wait(() => !!document.querySelector('article .verdict .vcons'), 'the summary is read again')
-    assert.match(await why(), /^Accept is locked/)
+    assert.equal(await why(), 'Open every source to accept: 0 of 1 opened.')
   })
 
   await rv('11 the same decision asked again has the focus again', async () => {
