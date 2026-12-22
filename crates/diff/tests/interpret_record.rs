@@ -19,6 +19,7 @@ const STDIN: &str = r#"{"items":[{"id":"a.rs#1:new:1","kind":"fragment","line":1
 
 fn built() -> Built {
     Built {
+        origin: Default::default(),
         request: parse(STDIN),
         bytes: STDIN.into(),
         sha256: REQ_SHA.into(),

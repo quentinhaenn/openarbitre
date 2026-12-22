@@ -23,6 +23,7 @@ Gen = [
   "crates/diff/tests/interpret_common/mod.rs",
   "crates/diff/tests/declared.rs",
   "crates/diff/tests/compose.rs",
+  "crates/diff/tests/wave2_common/mod.rs",
   "crates/diff/tests/carry.rs",
   "crates/diff/tests/revision.rs",
   "crates/diff/tests/fixtures/interpret/**",

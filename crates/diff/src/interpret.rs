@@ -96,6 +96,8 @@ pub struct Built {
     /// Recount over the built `request`, only kinds with count > 0.
     pub kinds: BTreeMap<String, i64>,
     pub withheld: Vec<Withheld>,
+    /// Sent item id to `Candidate.id` (`pr_title` for the title).
+    pub origin: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +165,7 @@ pub fn build_request(
         reference: None,
     });
     let mut withheld = Vec::new();
+    let mut origin = BTreeMap::new();
     let mut seq: BTreeMap<Kind, usize> = BTreeMap::new();
     let mut items: Vec<(Kind, Option<&str>, String, Value)> = Vec::new();
     for c in title.iter().chain(cands) {
@@ -202,6 +205,7 @@ pub fn build_request(
                 format!("{prefix}{n}")
             }
         };
+        origin.insert(id.clone(), c.id.clone());
         let mut v = vec![
             ("id", s(&id)),
             ("kind", s(c.kind.as_str())),
@@ -264,6 +268,7 @@ pub fn build_request(
         bytes,
         kinds,
         withheld,
+        origin,
     })
 }
 

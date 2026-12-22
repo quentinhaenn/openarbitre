@@ -1,0 +1,439 @@
+//! ST-207 T-14: decisions followed across heads (`02b_wave2.md` W2-C; RB-V3 to V5, S2-V7, AB-04).
+
+mod eval_support;
+mod wave2_common;
+
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use anvil_diff::account::PrContext;
+use anvil_diff::carry::{Carry, Previous, Withdrawn, carry};
+use anvil_diff::compose::{Run, report};
+use anvil_diff::declared::Sources;
+use anvil_diff::model::{Decision, Rationale};
+use anvil_diff::revision::evidence;
+use wave2_common::*;
+
+/// A scene whose declared sources are left out: they are tested in `revision.rs`.
+fn at(d: &Path, base: &str, head: &str) -> Scene {
+    Scene {
+        sources: Sources::default(),
+        ..scene(d, base, head)
+    }
+}
+
+/// One decision per `(id, block)`, block being an index in the comparison.
+fn decisions(s: &Scene, of: &[(&str, usize)]) -> Vec<Decision> {
+    s.composed(Default::default(), |_| {
+        of.iter()
+            .map(|(id, n)| {
+                let ids: Vec<String> = s.c.blocks[*n]
+                    .fragments
+                    .iter()
+                    .map(|f| f.id.clone())
+                    .collect();
+                answer(
+                    id,
+                    &ids,
+                    &[
+                        ("before", inferred("text before")),
+                        ("after", inferred("text after")),
+                    ],
+                )
+            })
+            .collect()
+    })
+    .decisions
+}
+
+fn follow(prev: &Scene, ds: &[Decision], withdrawn: &[Withdrawn], next: &Scene) -> Carry {
+    let revisions: BTreeMap<String, String> = ds
+        .iter()
+        .map(|d| (d.id.clone(), evidence(&prev.inputs(), d).unwrap()))
+        .collect();
+    carry(
+        &next.inputs(),
+        &Previous {
+            comparison: &prev.c,
+            decisions: ds,
+            revisions: &revisions,
+            withdrawn,
+        },
+    )
+}
+
+fn ids(ds: &[Decision]) -> Vec<&str> {
+    ds.iter().map(|d| d.id.as_str()).collect()
+}
+
+fn gone(w: &[Withdrawn]) -> Vec<(&str, &str)> {
+    w.iter()
+        .map(|w| (w.id.as_str(), w.reason.as_str()))
+        .collect()
+}
+
+/// `n` numbered lines, `edit` replacing some (1-based).
+fn lines(n: u32, edit: &[(u32, &str)]) -> String {
+    (1..=n)
+        .map(|i| {
+            edit.iter()
+                .find(|(l, _)| *l == i)
+                .map_or(format!("line {i}\n"), |(_, t)| format!("{t}\n"))
+        })
+        .collect()
+}
+
+fn head(d: &Path, base: &str, text: &str) -> String {
+    git(d, &["checkout", "-q", "--detach", base]);
+    commit(d, &[("src/a.txt", text)], "h")
+}
+
+#[test]
+fn st207_the_same_head_changes_nothing() {
+    let d = repo("car-same");
+    let b = commit(&d, &[("src/a.txt", &lines(20, &[]))], "b");
+    let s = at(&d, &b, &head(&d, &b, &lines(20, &[(5, "five")])));
+    let ds = decisions(&s, &[("d-five", 0)]);
+    let got = follow(&s, &ds, &[], &s);
+    assert_eq!(
+        got,
+        Carry {
+            kept: ds,
+            ..Carry::default()
+        }
+    );
+}
+
+#[test]
+fn st207_a_change_elsewhere_keeps_the_decision_and_moves_its_lines() {
+    let d = repo("car-shift");
+    let b = commit(&d, &[("src/a.txt", &lines(20, &[]))], "b");
+    let one = at(&d, &b, &head(&d, &b, &lines(20, &[(10, "ten")])));
+    let ds = decisions(&one, &[("d-ten", 0)]);
+    let two = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(20, &[(2, "line 2\nadded"), (10, "ten")])),
+    );
+    let got = follow(&one, &ds, &[], &two);
+    assert_eq!(
+        (ids(&got.kept), got.changed.len(), got.withdrawn.len()),
+        (vec!["d-ten"], 0, 0)
+    );
+    let k = &got.kept[0];
+    assert_eq!(
+        (&k.before, &k.after, &k.rationale),
+        (&ds[0].before, &ds[0].after, &ds[0].rationale)
+    );
+    assert_eq!(k.fragments, ["src/a.txt#2:old:10", "src/a.txt#2:new:11"]);
+    let lines: Vec<u32> = k
+        .evidence
+        .iter()
+        .filter(|e| e.kind == "changed")
+        .map(|e| e.range.unwrap().start)
+        .collect();
+    assert_eq!(lines, [10, 11]);
+}
+
+#[test]
+fn st207_a_threshold_edited_twice_keeps_its_id_and_loses_its_text() {
+    let d = repo("car-threshold");
+    let b = commit(
+        &d,
+        &[("src/a.txt", &lines(9, &[(5, "amount <= 1000")]))],
+        "b",
+    );
+    let of = |n: &str| {
+        at(
+            &d,
+            &b,
+            &head(&d, &b, &lines(9, &[(5, &format!("amount <= {n}"))])),
+        )
+    };
+    let (one, two) = (of("5000"), of("50000"));
+    let ds = decisions(&one, &[("d-amount", 0)]);
+    let got = follow(&one, &ds, &[], &two);
+    assert_eq!(
+        (ids(&got.changed), got.kept.len(), got.withdrawn.len()),
+        (vec!["d-amount"], 0, 0)
+    );
+    let c = &got.changed[0];
+    assert_eq!(
+        (
+            c.before.text.as_str(),
+            c.after.text.as_str(),
+            c.after.basis.as_str()
+        ),
+        ("", "Changed: src/a.txt", "observed")
+    );
+    assert_eq!(
+        (
+            &c.rationale,
+            c.risks.len(),
+            c.alternatives.len(),
+            c.category.as_str()
+        ),
+        (&Rationale::Unknown, 0, 0, "other")
+    );
+    assert!(
+        got.limits
+            .iter()
+            .any(|l| l.code == "reinterpretation_needed" && l.text.contains("d-amount")),
+        "{:?}",
+        got.limits
+    );
+}
+
+#[test]
+fn st207_identical_code_with_new_evidence_does_not_keep_its_text() {
+    let d = repo("car-caller");
+    let a = "fn a(n: u32) -> bool {\n    n <= 6\n}\n";
+    let b = commit(&d, &[("src/a.rs", a)], "b");
+    let h = commit(&d, &[("src/a.rs", &a.replace("<=", "<"))], "h");
+    let one = at(&d, &b, &h);
+    let ds = decisions(&one, &[("d-limit", 0)]);
+    git(&d, &["checkout", "-q", "--detach", &b]);
+    let b2 = commit(
+        &d,
+        &[("src/admin.rs", "fn admin() -> bool {\n    a(9)\n}\n")],
+        "main",
+    );
+    let h2 = commit(&d, &[("src/a.rs", &a.replace("<=", "<"))], "h");
+    let got = follow(&one, &ds, &[], &at(&d, &b2, &h2));
+    assert_eq!((got.kept.len(), ids(&got.changed)), (0, vec!["d-limit"]));
+}
+
+#[test]
+fn st207_an_edit_moved_to_an_identical_line_is_not_the_same_decision() {
+    // DA-AB01: same base, same text, another occurrence.
+    let d = repo("car-ab01");
+    let two = [(4, "x == 1"), (14, "x == 1")];
+    let b = commit(&d, &[("src/a.txt", &lines(20, &two))], "b");
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(20, &[(4, "x == 2"), (14, "x == 1")])),
+    );
+    let ds = decisions(&one, &[("d-x", 0)]);
+    let next = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(20, &[(4, "x == 1"), (14, "x == 2")])),
+    );
+    let got = follow(&one, &ds, &[], &next);
+    assert_eq!(
+        (got.kept.len(), got.changed.len(), gone(&got.withdrawn)),
+        (0, 0, vec![("d-x", "change_removed")])
+    );
+}
+
+#[test]
+fn st207_of_two_identical_edits_only_the_one_undone_is_withdrawn() {
+    // #478.
+    let d = repo("car-478");
+    let b = commit(
+        &d,
+        &[("src/a.txt", &lines(20, &[(4, "x == 1"), (14, "x == 1")]))],
+        "b",
+    );
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(20, &[(4, "x == 2"), (14, "x == 2")])),
+    );
+    let ds = decisions(&one, &[("d-first", 0), ("d-second", 1)]);
+    let next = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(20, &[(4, "x == 1"), (14, "x == 2")])),
+    );
+    let got = follow(&one, &ds, &[], &next);
+    assert_eq!(
+        (ids(&got.kept), gone(&got.withdrawn)),
+        (vec!["d-second"], vec![("d-first", "change_removed")])
+    );
+}
+
+#[test]
+fn st207_two_unrelated_additions_at_one_point_do_not_match() {
+    let d = repo("car-add");
+    let b = commit(&d, &[("src/a.txt", &lines(6, &[]))], "b");
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(6, &[(3, "line 3\naudit(user);")])),
+    );
+    let ds = decisions(&one, &[("d-audit", 0)]);
+    let next = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(6, &[(3, "line 3\ngrant_admin(user);")])),
+    );
+    let got = follow(&one, &ds, &[], &next);
+    assert_eq!(
+        (got.kept.len(), got.changed.len(), gone(&got.withdrawn)),
+        (0, 0, vec![("d-audit", "ambiguous")])
+    );
+    // The same addition, one line lower after an edit above it, is followed through the recomputed anchor.
+    let same = at(
+        &d,
+        &b,
+        &head(
+            &d,
+            &b,
+            &lines(6, &[(1, "new\nline 1"), (3, "line 3\naudit(user);")]),
+        ),
+    );
+    assert_eq!(ids(&follow(&one, &ds, &[], &same).kept), ["d-audit"]);
+}
+
+#[test]
+fn st207_a_moved_base_keeps_shifted_lines_and_refuses_rewritten_ones() {
+    let d = repo("car-base");
+    let b = commit(&d, &[("src/a.txt", &lines(20, &[]))], "b");
+    let one = at(&d, &b, &head(&d, &b, &lines(20, &[(10, "ten")])));
+    let ds = decisions(&one, &[("d-ten", 0)]);
+    let shifted = head(&d, &b, &lines(20, &[(2, "line 2\nmain")]));
+    let next = at(
+        &d,
+        &shifted,
+        &head(
+            &d,
+            &shifted,
+            &lines(20, &[(2, "line 2\nmain"), (10, "ten")]),
+        ),
+    );
+    assert_eq!(ids(&follow(&one, &ds, &[], &next).kept), ["d-ten"]);
+    let rewritten = head(&d, &b, &lines(20, &[(10, "main ten")]));
+    let next = at(
+        &d,
+        &rewritten,
+        &head(&d, &rewritten, &lines(20, &[(10, "ten")])),
+    );
+    let got = follow(&one, &ds, &[], &next);
+    assert_eq!(
+        (got.kept.len(), got.changed.len(), gone(&got.withdrawn)),
+        (0, 0, vec![("d-ten", "ambiguous")])
+    );
+}
+
+#[test]
+fn st207_a_withdrawn_decision_is_carried_and_linked_by_a_later_run_on_the_same_head() {
+    let d = repo("car-link");
+    let b = commit(
+        &d,
+        &[("src/a.txt", &lines(9, &[(5, "lock"), (6, "admin")]))],
+        "b",
+    );
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(9, &[(5, "read"), (6, "anyone")])),
+    );
+    let ds = decisions(&one, &[("d-lock", 0)]);
+    let next = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(9, &[(5, "read"), (6, "admin")])),
+    );
+    let p = PrContext {
+        repo: REPO.into(),
+        pr: 1,
+        requested_ref: "main".into(),
+    };
+    // First report on the new head: no model.
+    let got = follow(&one, &ds, &[], &next);
+    assert_eq!(gone(&got.withdrawn), [("d-lock", "ambiguous")]);
+    assert_eq!(got.withdrawn[0].candidates, ["src/a.txt#1"]);
+    let r = report(&next.inputs(), &p, got.clone(), None);
+    let stored = Withdrawn::from_value(&r.withdrawn[0]).unwrap();
+    assert_eq!(
+        (stored.last_state.as_str(), stored.successors.len()),
+        ("to_review", 0)
+    );
+    // Then a run on it: the new decision is named as successor and does not take the old id.
+    let again = follow(&next, &r.decisions.unwrap(), &[stored], &next);
+    let ids: Vec<String> = next.c.blocks[0]
+        .fragments
+        .iter()
+        .map(|f| f.id.clone())
+        .collect();
+    let new = next.composed_with(Default::default(), &["d-lock"], |_| {
+        vec![answer("d-lock", &ids, &[])]
+    });
+    let r = report(
+        &next.inputs(),
+        &p,
+        again,
+        Some(Run {
+            id: "run-1",
+            outcome: Ok(new),
+        }),
+    );
+    let w = Withdrawn::from_value(&r.withdrawn[0]).unwrap();
+    assert_eq!(
+        (w.id.as_str(), w.successors),
+        ("d-lock", vec!["d-lock-2".to_string()])
+    );
+}
+
+#[test]
+fn st207_a_later_run_on_the_same_blocks_inherits_the_id_and_a_failed_one_keeps_the_decision() {
+    let d = repo("car-inherit");
+    let b = commit(
+        &d,
+        &[("src/a.txt", &lines(9, &[(5, "amount <= 1000")]))],
+        "b",
+    );
+    let of = |n: &str| {
+        at(
+            &d,
+            &b,
+            &head(&d, &b, &lines(9, &[(5, &format!("amount <= {n}"))])),
+        )
+    };
+    let (one, two) = (of("5000"), of("50000"));
+    let got = follow(&one, &decisions(&one, &[("d-amount", 0)]), &[], &two);
+    let p = PrContext {
+        repo: REPO.into(),
+        pr: 1,
+        requested_ref: "main".into(),
+    };
+    let failed = report(
+        &two.inputs(),
+        &p,
+        got.clone(),
+        Some(Run {
+            id: "run-1",
+            outcome: Err("offline"),
+        }),
+    );
+    assert_eq!(ids(failed.decisions.as_ref().unwrap()), ["d-amount"]);
+    let frags: Vec<String> = two.c.blocks[0]
+        .fragments
+        .iter()
+        .map(|f| f.id.clone())
+        .collect();
+    let new = two.composed_with(Default::default(), &["d-amount"], |_| {
+        vec![answer("d-raise", &frags, &[])]
+    });
+    let r = report(
+        &two.inputs(),
+        &p,
+        got,
+        Some(Run {
+            id: "run-2",
+            outcome: Ok(new),
+        }),
+    );
+    let ds = r.decisions.unwrap();
+    assert_eq!(
+        (ids(&ds), ds[0].after.text.as_str()),
+        (vec!["d-amount"], "new state")
+    );
+    assert!(
+        !r.limits.iter().any(|l| l.code == "reinterpretation_needed"),
+        "{:?}",
+        r.limits
+    );
+}

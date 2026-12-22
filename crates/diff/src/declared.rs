@@ -1,11 +1,38 @@
 //! Declared sources (ST-207 wave 2, `02b_wave2.md` W2-A): what authors wrote, verbatim, with its provenance; no model.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use crate::model::{Comparison, Range, Ref};
+use crate::blocks::run_git_output;
+use crate::checkout::{entry_at, read_at};
+use crate::mechanical::{HASH_EXT, SENSITIVE_NAMES, SLASH_EXT};
+use crate::model::{Block, Comparison, Range, Ref, Side};
+use crate::reads::ReadError;
 
 /// Newest non-merge commits read; more is the limit `declared_truncated`.
 pub const MAX_COMMITS: usize = 50;
+/// Byte cap of the commit messages read.
+const MAX_LOG: u64 = 4 * 1024 * 1024;
+
+/// Heading phrases of each role (A2).
+const PHRASES: [(Role, &str); 4] = [
+    (
+        Role::Justification,
+        "why,rationale,reason,reasons,motivation,justification,problem",
+    ),
+    (
+        Role::Prior,
+        "before,prior state,current state,what exists,existing,today,previously",
+    ),
+    (
+        Role::Target,
+        "after,target state,target behaviour,acceptance criteria,expected,goal,goals,what changes",
+    ),
+    (
+        Role::Unknown,
+        "open question,open questions,unknown,unknowns,hypotheses,assumptions,to confirm",
+    ),
+];
 
 /// From the source's own heading only (A2); `Unsorted` when it names zero or two roles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,13 +80,115 @@ pub struct Passage {
 }
 
 /// Role named by a heading, closed word list (A2).
-pub fn role_of(_heading: &str) -> Role {
-    todo!("T-12")
+pub fn role_of(heading: &str) -> Role {
+    let marks = |c: char| c.is_whitespace() || "#*_`>[".contains(c);
+    let lower = heading.to_lowercase();
+    let mut h = lower.trim_start_matches(marks);
+    if let Some(rest) = h
+        .trim_start_matches(|c: char| c.is_ascii_digit())
+        .strip_prefix('.')
+        .filter(|_| h.starts_with(|c: char| c.is_ascii_digit()))
+    {
+        h = rest;
+    }
+    let words: Vec<&str> = h
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let (mut start, mut named) = (Role::Unsorted, Vec::new());
+    for (role, list) in PHRASES {
+        for phrase in list.split(',') {
+            let p: Vec<&str> = phrase.split(' ').collect();
+            if words.starts_with(&p) {
+                start = role;
+            }
+            if words.windows(p.len()).any(|w| w == p) {
+                named.push(role);
+            }
+        }
+    }
+    if named.iter().all(|r| *r == start) {
+        start
+    } else {
+        Role::Unsorted
+    }
+}
+
+/// Level and text of an ATX heading line.
+fn heading(line: &str) -> Option<(usize, &str)> {
+    let t = line.trim_start_matches(' ');
+    let level = t.len() - t.trim_start_matches('#').len();
+    let text = t[level..].strip_prefix(' ')?;
+    (line.len() - t.len() <= 3 && (1..=6).contains(&level)).then(|| (level, text.trim()))
+}
+
+/// Marker character and length of a line opening a fence.
+fn fence(line: &str) -> Option<(char, usize)> {
+    let t = line.trim_start();
+    let mark = t.chars().next().filter(|c| matches!(c, '`' | '~'))?;
+    let rest = t.trim_start_matches(mark);
+    let len = t.len() - rest.len();
+    (len >= 3 && !(mark == '`' && rest.contains('`'))).then_some((mark, len))
 }
 
 /// Blank-line paragraphs of `text`; a fenced block is one passage (A2, A3).
-pub fn passages(_text: &str) -> Vec<Passage> {
-    todo!("T-12")
+pub fn passages(text: &str) -> Vec<Passage> {
+    let lines: Vec<&str> = text.lines().collect();
+    let blank = |l: &str| l.trim().is_empty();
+    let mut out = Vec::new();
+    // Open headings: (level, effective role, text).
+    let mut open: Vec<(usize, Role, &str)> = Vec::new();
+    let mut i = 0;
+    while i < lines.len() {
+        if blank(lines[i]) {
+            i += 1;
+            continue;
+        }
+        if let Some((level, title)) = heading(lines[i]) {
+            open.retain(|h| h.0 < level);
+            let role = match role_of(title) {
+                Role::Unsorted => open.last().map_or(Role::Unsorted, |h| h.1),
+                own => own,
+            };
+            open.push((level, role, title));
+            i += 1;
+            continue;
+        }
+        let mut end = i + 1;
+        if let Some((mark, len)) = fence(lines[i]) {
+            let closes = |l: &str| {
+                let t = l.trim();
+                t.len() >= len && t.chars().all(|c| c == mark)
+            };
+            end = match lines[end..].iter().position(|l| closes(l)) {
+                Some(n) => end + n + 1,
+                None => lines.iter().rposition(|l| !blank(l)).map_or(end, |n| n + 1),
+            };
+        } else {
+            while lines
+                .get(end)
+                .is_some_and(|l| !blank(l) && heading(l).is_none() && fence(l).is_none())
+            {
+                end += 1;
+            }
+        }
+        out.push(Passage {
+            section: open.last().map(|h| h.2.to_string()),
+            role: open.last().map_or(Role::Unsorted, |h| h.1),
+            range: Range {
+                start: line_no(i),
+                end: line_no(end - 1),
+            },
+            text: lines[i..end].join("\n"),
+        });
+        i = end;
+    }
+    out
+}
+
+/// 1-based line number of index `i`.
+fn line_no(i: usize) -> u32 {
+    u32::try_from(i + 1).unwrap_or(u32::MAX)
 }
 
 /// What `collect` returns: items in the order commits, comments, cycle documents, and the limits `(code, text)`.
@@ -70,6 +199,236 @@ pub struct Sources {
 }
 
 /// Local sources of `c` (A4 to A7), read from git objects only; never fetches.
-pub fn collect(_root: &Path, _c: &Comparison) -> Sources {
-    todo!("T-12")
+pub fn collect(root: &Path, c: &Comparison) -> Sources {
+    let mut out = Sources::default();
+    commits(root, c, &mut out);
+    for b in &c.blocks {
+        comments(root, c, b, &mut out);
+    }
+    cycle_docs(root, c, &mut out);
+    out.limit(
+        "pr_body_unavailable",
+        "the pull request body is not stored locally",
+    );
+    out
+}
+
+impl Sources {
+    fn limit(&mut self, code: &str, text: impl Into<String>) {
+        self.limits.push((code.into(), text.into()));
+    }
+
+    fn unreadable(&mut self, what: impl Into<String>) {
+        self.limit("declared_unreadable", what);
+    }
+}
+
+fn git_text(root: &Path, args: &[&str]) -> Option<String> {
+    let out = run_git_output(root, args, MAX_LOG).ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    String::from_utf8(out.stdout).ok()
+}
+
+fn commits(root: &Path, c: &Comparison, out: &mut Sources) {
+    let range = format!("{}..{}", c.base.resolved, c.head);
+    let count = git_text(
+        root,
+        &[
+            "--no-replace-objects",
+            "rev-list",
+            "--count",
+            "--no-merges",
+            &range,
+            "--",
+        ],
+    )
+    .and_then(|t| t.trim().parse::<usize>().ok());
+    let newest = format!("--max-count={MAX_COMMITS}");
+    let log = git_text(
+        root,
+        &[
+            "--no-replace-objects",
+            "log",
+            "--no-merges",
+            "--reverse",
+            "--no-show-signature",
+            "--encoding=UTF-8",
+            &newest,
+            "-z",
+            "--format=%H%x00%B",
+            &range,
+            "--",
+        ],
+    );
+    let (Some(count), Some(log)) = (count, log) else {
+        out.unreadable(format!("commits {range}"));
+        return;
+    };
+    if count > MAX_COMMITS {
+        out.limit(
+            "declared_truncated",
+            format!("{MAX_COMMITS} of {count} commits read"),
+        );
+    }
+    let fields: Vec<&str> = log.split('\0').collect();
+    for pair in fields.as_chunks::<2>().0 {
+        commit_items(pair[0], pair[1], out);
+    }
+}
+
+fn commit_items(sha: &str, message: &str, out: &mut Sources) {
+    let mut lines = message.lines().skip_while(|l| l.trim().is_empty());
+    let subject: Vec<&str> = lines
+        .by_ref()
+        .take_while(|l| !l.trim().is_empty())
+        .collect();
+    let body: Vec<&str> = lines.collect();
+    let subject = (!subject.is_empty()).then(|| (None, subject.join("\n")));
+    let body = passages(&body.join("\n"))
+        .into_iter()
+        .filter(|p| !p.text.lines().all(is_trailer))
+        .map(|p| (p.section, p.text));
+    for (n, (section, text)) in subject.into_iter().chain(body).enumerate() {
+        out.items.push(Declared {
+            id: format!("s-commit-{}-{}", sha.get(..12).unwrap_or(sha), n + 1),
+            role: Role::Unsorted,
+            source: "commit",
+            reference: Ref {
+                ty: "git_commit".into(),
+                id: sha.into(),
+                revision: sha.into(),
+            },
+            section,
+            path: None,
+            range: None,
+            text,
+        });
+    }
+}
+
+/// A `...-by:` trailer line (A4).
+fn is_trailer(line: &str) -> bool {
+    line.split_once(": ")
+        .and_then(|(key, _)| key.strip_suffix("-by"))
+        .is_some_and(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_alphabetic() || c == '-'))
+}
+
+/// The text of `path` at the head.
+fn head_text(root: &Path, c: &Comparison, path: &str) -> Result<String, ReadError> {
+    let bytes = read_at(root, &entry_at(root, &c.head, path)?)?;
+    String::from_utf8(bytes).map_err(|_| ReadError::Git("not UTF-8".into()))
+}
+
+fn blob_item(
+    c: &Comparison,
+    (kind, source): (&str, &'static str),
+    path: &str,
+    p: Passage,
+) -> Declared {
+    Declared {
+        id: format!("s-{kind}-{path}-{}", p.range.start),
+        role: p.role,
+        source,
+        reference: Ref {
+            ty: "git_blob".into(),
+            id: path.into(),
+            revision: c.head.clone(),
+        },
+        section: p.section,
+        path: Some(path.into()),
+        range: Some(p.range),
+        text: p.text,
+    }
+}
+
+/// A comment line without indentation, marker and one space.
+fn unmarked<'a>(line: &'a str, prefix: &str) -> &'a str {
+    let t = line.trim_start();
+    let marker = ["///", "//!", prefix]
+        .into_iter()
+        .find(|m| m.starts_with(prefix) && t.starts_with(m));
+    let t = marker.and_then(|m| t.strip_prefix(m)).unwrap_or(t);
+    t.strip_prefix(' ').unwrap_or(t)
+}
+
+/// Runs of added full-line comments of one block (A5).
+fn comments(root: &Path, c: &Comparison, b: &Block, out: &mut Sources) {
+    let name = b.path.rsplit('/').next().unwrap_or(&b.path);
+    let ext = name.rsplit_once('.').map_or("", |(_, e)| e);
+    let prefix = if SLASH_EXT.contains(&ext) {
+        "//"
+    } else if HASH_EXT.contains(&ext) || SENSITIVE_NAMES.contains(&name) {
+        "#"
+    } else {
+        return;
+    };
+    let new: BTreeSet<u32> = b
+        .fragments
+        .iter()
+        .filter(|f| f.side == Side::New)
+        .map(|f| f.line)
+        .collect();
+    if new.is_empty() {
+        return;
+    }
+    let Ok(text) = head_text(root, c, &b.path) else {
+        out.unreadable(format!("{} at {}", b.path, c.head));
+        return;
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    let mut runs: Vec<Vec<(u32, &str)>> = vec![Vec::new()];
+    for n in new {
+        let line = n.checked_sub(1).and_then(|i| lines.get(i as usize));
+        let comment = line.filter(|l| l.trim_start().starts_with(prefix));
+        let last = runs.last().and_then(|r| r.last()).map(|l| l.0);
+        if comment.is_none() || last.is_some_and(|l| l + 1 != n) {
+            runs.push(Vec::new());
+        }
+        if let (Some(line), Some(run)) = (comment, runs.last_mut()) {
+            run.push((n, line));
+        }
+    }
+    for run in runs {
+        let (Some(first), Some(last)) = (run.first(), run.last()) else {
+            continue;
+        };
+        let text: Vec<&str> = run.iter().map(|(_, l)| unmarked(l, prefix)).collect();
+        let p = Passage {
+            section: None,
+            role: Role::Unsorted,
+            range: Range {
+                start: first.0,
+                end: last.0,
+            },
+            text: text.join("\n"),
+        };
+        out.items
+            .push(blob_item(c, ("comment", "comment"), &b.path, p));
+    }
+}
+
+/// The role-bearing passages of the story sheets the change touches (A6).
+fn cycle_docs(root: &Path, c: &Comparison, out: &mut Sources) {
+    let stories: BTreeSet<&str> = c
+        .blocks
+        .iter()
+        .filter_map(|b| b.path.strip_prefix(".ctdd/stories/")?.split_once('/'))
+        .map(|(id, _)| id)
+        .collect();
+    for id in stories {
+        let path = format!(".ctdd/stories/{id}/01_story.md");
+        match head_text(root, c, &path) {
+            Ok(text) => out.items.extend(
+                passages(&text)
+                    .into_iter()
+                    .filter(|p| p.role != Role::Unsorted)
+                    .map(|p| blob_item(c, ("doc", "cycle_doc"), &path, p)),
+            ),
+            // A story without a sheet has nothing to read.
+            Err(ReadError::PathAbsent) => {}
+            Err(_) => out.unreadable(format!("{path} at {}", c.head)),
+        }
+    }
 }

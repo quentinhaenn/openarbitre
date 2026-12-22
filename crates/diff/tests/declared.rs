@@ -95,7 +95,8 @@ fn st207_a_heading_gives_a_role_only_when_it_names_exactly_one() {
 #[test]
 fn st207_passages_are_verbatim_paragraphs_with_their_section_and_lines() {
     let text = "intro\n\n## Why\n\nThe limit does not\napply to admins.\n\n### Detail\nunless paused\n\n## Tasks\n- one\n";
-    let got: Vec<(Option<String>, Role, (u32, u32), String)> = passages(text)
+    type Row = (Option<String>, Role, (u32, u32), String);
+    let got: Vec<Row> = passages(text)
         .into_iter()
         .map(|p| (p.section, p.role, (p.range.start, p.range.end), p.text))
         .collect();
