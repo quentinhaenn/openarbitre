@@ -150,3 +150,31 @@ Tests first, each seen red (table in `wrong_cases.md`). F-1: `ai_live.rs` steps 
 - **SKIPPED is not passed**: `step N: PASSED | SKIPPED (reason) | STOPPED (why)` plus a summary; a failed step 0 inside step 1 or 2 fails the test.
 - **ST-212**: the observer of steps 1, 3 and 4 is built in `live_observer()`; `start_live.patch` swaps it to `Observer::start_live()` once ST-212 merges (`git apply`).
 - Opus review of `interpret_ai.rs` and ponytail pass: see the PR body.
+
+---
+
+# Phase 8 review — ST-207 PR 2a (wave 2 engine, 2026-12-22)
+
+Independent reviewer (Opus), read only, two passes, skills `reviewer` and `ponytail-review`. It read and reasoned; it ran no test. Pass 1 on `d9f464f9`: approve after fixes, 4 blocking, 6 major, 7 minor. Pass 2 on `59eb687d`: approve after fixes, 1 blocking, 4 major, 7 minor; it asked for a red test per item and no third pass. The corrections of pass 2 were therefore not read again by the reviewer.
+
+| Finding | Outcome |
+|---|---|
+| F1 edited comment published without its "never" | whole comment quoted (A5) |
+| F2 facts of the analyzer replaced by "Changed: ..." | read again at each head (C7) |
+| F3 decision kept although its quoted source changed | C8 |
+| F4, N5 role inherited under "Non-goals", "Before and after", "State before" | A2 |
+| F5 addresses published | A4; a trailer folded on two lines stays a known limit |
+| F6, F17 one git read per block, quadratic lookups | one read per file, lookups by line; not measured |
+| F7 a sentence taken without its exception | whole passage only (B3, row W-2) |
+| F8, N4 ids swapped, or given to a decision on other lines | same lines first, then same block with a common line (C3) |
+| F9 "3 times" read as speed | B9 |
+| F10 review state lost | kept with the id |
+| F11, F12, F13, F14, F16 | fixed |
+| F15 the title has no `source` | PR 2b, with the action that sends it |
+| N1 a stripped decision passed for a kept one at the next read | stays to reinterpret until a run explains it (C3) |
+| N2 a fact made a decision on its block ambiguous | facts are not rivals |
+| N3 a quote moved under another role stayed `declared` | C8 |
+| Two facts with one name, told apart by order | known limit; B.3 marks a changed content `stale` |
+
+Each fixed behaviour has a test that failed before its fix, except F6 and F17 (speed) and the range check of a truncated commit in C8.
+Deletions proposed by ponytail-review: applied (test helpers shared, one constructor for a line range, one for a limit, `floor_high`).

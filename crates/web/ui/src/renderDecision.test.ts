@@ -97,6 +97,14 @@ test('partial offline report keeps its limits; the review marker is not a limit'
   assert.equal(m.pr, 477)
 })
 
+test('the missing pull request body is not given as the reason of a partial report', () => {
+  const r = report('ex3-partial-offline')
+  r.limits.unshift({ code: 'pr_body_unavailable', text: 'the pull request body is not stored locally' })
+  const m = buildModel(r, f476)
+  assert.equal(m.statusWords, 'Partial: interpret: failed (offline)')
+  assert.deepEqual(m.limits.map((l) => l.code), ['interpret_failed'])
+})
+
 test('stale is named and what changed is unavailable, not guessed', () => {
   const d = buildModel(report('ex5a-stale')).decisions![0]
   assert.equal(d.review, 'stale')

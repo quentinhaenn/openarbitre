@@ -669,6 +669,8 @@ pub struct Report {
     pub reason: Option<String>,
     /// B.2 field, opaque here.
     pub interpretation: Option<Value>,
+    /// Declared sources (`declared::Declared::to_value`), absent when there is none (ST-207 A8).
+    pub declared: Option<Value>,
     /// Absent when `unavailable`.
     pub decisions: Option<Vec<Decision>>,
     pub attributions: Attributions,
@@ -1087,6 +1089,7 @@ impl Report {
             status: m.text("status")?,
             reason: m.opt_text("reason")?,
             interpretation: m.opt("interpretation"),
+            declared: m.opt("declared"),
             decisions: m.opt_each("decisions", Decision::from_value)?,
             attributions: Attributions::from_value(&m.take("attributions")?)?,
             block_states: texts_of(m.take("block_states")?, "block_states")?,
@@ -1139,6 +1142,7 @@ impl Report {
         ]);
         put(&mut m, "reason", self.reason.as_deref().map(s));
         put(&mut m, "interpretation", self.interpretation.clone());
+        put(&mut m, "declared", self.declared.clone());
         put(
             &mut m,
             "decisions",

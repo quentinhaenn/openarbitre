@@ -79,7 +79,7 @@ function decision(d: Dec, index: number, of: number): DecView {
 
 export function buildModel(r: Report, c?: Comparison): Model {
   const available = r.status !== 'unavailable'
-  const limits = r.limits.filter((l) => l.code !== 'review_fields_unavailable')
+  const limits = r.limits.filter((l) => l.code !== 'review_fields_unavailable' && l.code !== 'pr_body_unavailable')
   const sorted = available ? [...(r.decisions ?? [])].sort((a, b) => IMPORTANCE.indexOf(a.importance) - IMPORTANCE.indexOf(b.importance)) : null
   const decisions = sorted && sorted.map((d, i) => decision(d, i + 1, sorted.length))
   const cited = new Set(Object.keys(r.attributions?.fragments ?? {}))

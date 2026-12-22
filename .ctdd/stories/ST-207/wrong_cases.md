@@ -91,3 +91,17 @@ Not exercised by a test: the budget string actually reaching a second attempt's 
 | RG-ST207-19 report | print a skipped step as PASSED | `a_skipped_step_is_never_counted_as_passed` |
 
 Deleted with the retry design: `remaining_budget` and its table test, `argv(budget)` and its "only the budget differs" test, the `Flaky` fake and the tests built on it (replaced by `Exit1Conn` tests). Not tried: the `argv_is_the_literal_vector` pin already fails when `BUDGET_USD` changes (existing test).
+
+## Wave 2, PR 2a (2026-12-22)
+
+One change at a time on the source, suites `compose`, `carry` and `revision` run (only `compose` for the third), then restored.
+
+| Wrong case | Test that fails |
+|---|---|
+| a quote is `declared` whatever its passage's role | `st207_only_a_whole_passage_in_its_own_role_is_declared` |
+| any substring counts as a quote (cuts a "not") | same |
+| an observation without lines counts as fully cited | `st207_an_observation_without_fragments_is_never_addressed` (survived at first; the test was extended) |
+| a decision is kept without comparing its evidence revision | `st207_identical_code_with_new_evidence_does_not_keep_its_text` |
+| a cited line is followed by its rank in the block | `st207_a_decision_on_part_of_a_block_never_slides_to_a_line_it_did_not_cite` |
+| two empty texts count as the same text | `st207_two_unrelated_additions_at_one_point_do_not_match` |
+| callers left out of the evidence revision | `st207_a_new_caller_or_a_raised_zone_changes_the_revision_of_identical_code`, `st207_identical_code_with_new_evidence_does_not_keep_its_text` |

@@ -3,6 +3,10 @@
 # crates/cli/src/call.rs (Full by earlier story) is NOT touched in wave 1; wave 2 T-13 changes it. Nothing under crates/core/ is touched or listed.
 # interpret_ai.rs is raised explicitly: crates/cli/src/** is Gen from ST-01 and the strictest zone wins.
 Full = [
+  "crates/diff/src/declared.rs",
+  "crates/diff/src/compose.rs",
+  "crates/diff/src/carry.rs",
+  "crates/diff/src/revision.rs",
   "crates/cli/src/wiring/interpret_ai.rs",
 ]
 # New test files only, one by one: a glob would lower existing .rs files (judge: zones_lowered needs ci-change).
@@ -17,6 +21,11 @@ Gen = [
   "crates/diff/tests/interpret_validate.rs",
   "crates/diff/tests/interpret_record.rs",
   "crates/diff/tests/interpret_common/mod.rs",
+  "crates/diff/tests/declared.rs",
+  "crates/diff/tests/compose.rs",
+  "crates/diff/tests/wave2_common/mod.rs",
+  "crates/diff/tests/carry.rs",
+  "crates/diff/tests/revision.rs",
   "crates/diff/tests/fixtures/interpret/**",
   "docs/contract/ST-207.md",
   ".ctdd/stories/ST-207/**",

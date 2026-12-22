@@ -8,10 +8,11 @@ use anvil_core::{
     decode,
 };
 use anvil_diff::account::{self, PrContext};
+use anvil_diff::carry::Carry;
 use anvil_diff::comparison::{self, Outcome, Versions, key};
 use anvil_diff::model::{Comparison, Status};
 use anvil_diff::reads::{self, Content, ReadError};
-use anvil_diff::{analyzers, checkout, report_zones};
+use anvil_diff::{analyzers, checkout, compose, declared, report_zones};
 use anvil_sources::forge::pr_locator;
 
 use super::{COMPARISON, clone_of, head_ok, present, refusal};
@@ -347,7 +348,15 @@ pub(super) async fn report<S: Store>(
                 store_comparison(view, &c).await?;
             }
             let zones = report_zones(&root, &c.base.resolved, &c.head);
-            let r = account::report(&c, &pr, &zones);
+            let sources = declared::collect(&root, &c);
+            let inputs = compose::Inputs {
+                root: &root,
+                comparison: &c,
+                zones: &zones,
+                sources: &sources,
+                repo: &pr.repo,
+            };
+            let r = compose::report(&inputs, &pr, Carry::default(), None);
             Ok(object([
                 ("report", r.to_value()),
                 ("comparison", c.to_value()),
