@@ -159,6 +159,8 @@ pub struct Gesture {
     pub question: String,
     pub options: Vec<(String, String)>,
     pub fingerprint: String,
+    /// Key of the work item it comes from, set by the wiring; empty when unknown.
+    pub item: String,
 }
 
 /// What the copy says (RG-ST33-5.1).
@@ -541,6 +543,7 @@ pub fn check(d: &Deposit, settings: &Settings) -> Result<Gesture, Refusal> {
         question: String::new(),
         options: Vec::new(),
         fingerprint: String::new(),
+        item: String::new(),
     };
     match d.form {
         Form::Authorize => {
@@ -566,7 +569,8 @@ pub fn check(d: &Deposit, settings: &Settings) -> Result<Gesture, Refusal> {
 }
 
 impl Gesture {
-    /// Deposit key (RG-ST33-1.7): not the session, the revision, `--unblocks` nor time.
+    /// Deposit key (RG-ST33-1.7): not the session, the revision, `--unblocks` nor time. The same
+    /// deposit from two work items is two gestures.
     pub fn key(&self) -> String {
         let where_ = if self.chantier.is_empty() {
             &self.copy
@@ -588,7 +592,7 @@ impl Gesture {
                 ),
             ),
         ]);
-        canonical(vec![
+        let mut parts = vec![
             ("tool", text(&self.tool)),
             ("where", text(where_)),
             ("form", text(self.form.as_str())),
@@ -603,7 +607,11 @@ impl Gesture {
                 texts(&self.objects.iter().map(Object::to_text).collect::<Vec<_>>()),
             ),
             ("dir", text(&self.rel_dir)),
-        ])
+        ];
+        if !self.item.is_empty() {
+            parts.push(("item", text(&self.item)));
+        }
+        canonical(parts)
     }
 
     /// Applies the copy facts (RG-ST33-5.1) and freezes revision and fingerprint (5.2, 5.3).

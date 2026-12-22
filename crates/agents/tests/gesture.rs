@@ -399,6 +399,14 @@ fn fingerprint_carries_version_seen() {
 #[test]
 fn key_ignores_session_revision_unblocks_and_pins_content() {
     let k = |d: &Deposit| run(d).unwrap().key();
+    let of = |item: &str| {
+        let mut g = run(&auth()).unwrap();
+        g.item = item.into();
+        g.key()
+    };
+    assert_eq!(of(""), k(&auth()), "an unknown work item changes no key");
+    assert_ne!(of("p-a/x"), of("p-b/x"), "one deposit, two work items");
+    assert_ne!(of("p-a/x"), of(""));
     let a = auth();
     let mut b = auth();
     b.revision = "anything".into();

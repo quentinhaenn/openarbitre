@@ -43,10 +43,10 @@ Extension fields (add-only, canonical JSON, empty = absent; record `agents/gestu
 - **Ref:** US-1/AC-1.1, 1.5; RG-25.4 "Qui"
 - **Formal:** `allowed(caller, g) <=> caller = pilot (UiUser) ∨ caller.session = g.session ∨ declared_chantier(caller) = g.chantier` (control characters stripped on both sides, as ST-44's identity rule). A gesture with no chantier (unverified depositor): any caller citing `g`. Declared, not proven (threat model).
 - **Amended 2026-12-22** (no name-only match across projects): work items are compared by record key, `p-<hash>/<name>`.
-  - The gesture's: its proven depositor's, else the one its copy's path names, else its declared chantier in the project that owns its checkout; unknown otherwise.
+  - The gesture's: its proven depositor's, else the one its copy's path names, else its declared chantier in the project that owns its checkout, when that project holds it; unknown otherwise.
   - The caller's: that of the session it proves; declaring another `chantier` or `project` is refused `gesture_identity_contradicted`. Without a proven session, the one its declared name designates: `name_ambiguous` when two projects hold it and no `project` is given; with `project`, that project's, held or not; unknown when no project holds the name.
   - One of the two known: equal keys. Both unknown: the declared names as before, a gesture that names none answers any such caller.
-  - Being known is no go: the taker rule, and the sealed order (command, scope, target, repository, copy, directory) equal to the stored one, still decide (`gesture_not_authorized`).
+  - Being known is no go: the taker rule, and the sealed order (command, scope, target, repository, copy, commit, directory) equal to the stored one, still decide (`gesture_not_authorized`).
 
 #### RG-ST37-1.3 : Where and how the command runs `@Invariant`
 - **Ref:** US-1/AC-1.1, 1.3; RG-25.2 (Q6 b), RG-25.4

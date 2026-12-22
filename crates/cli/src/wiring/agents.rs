@@ -458,7 +458,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 },
             ))
         });
-        let (g, extra) = match checked {
+        let (mut g, extra) = match checked {
             Ok(x) => x,
             Err(r) => {
                 return self
@@ -466,6 +466,14 @@ impl<R: anvil_core::Repo> Agents<R> {
                     .await;
             }
         };
+        let from = Extension {
+            session: ctx.principal.session().unwrap_or_default().into(),
+            copy: g.copy.clone(),
+            chantier: g.chantier.clone(),
+            verified,
+            ..Default::default()
+        };
+        g.item = self.item_of(ctx, &from).await?;
         let key = g.key();
         let mut last_error = None;
         for _ in 0..ATTEMPTS {

@@ -454,6 +454,8 @@ impl<R: Repo> Agents<R> {
         let mut own_fields = vec![
             ("revision", sealed.revision.clone()),
             ("fingerprint", sealed.fingerprint.clone()),
+            ("repo", sealed.repo.clone()),
+            ("copy", sealed.copy.clone()),
             ("authorized", String::new()),
             ("stale", String::new()),
         ];

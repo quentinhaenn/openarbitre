@@ -209,11 +209,12 @@ pub struct Order<'a> {
     pub target: &'a str,
     pub repo: &'a str,
     pub copy: &'a str,
+    pub revision: &'a str,
     pub rel_dir: &'a str,
 }
 
 /// The authorized fingerprint seals this very order (INV-ST37-2), in the order of
-/// `Gesture::seal`; its commit is `copy_check`'s.
+/// `Gesture::seal`.
 pub fn bound(fingerprint: &str, o: &Order) -> bool {
     let Some(Value::List(l)) = decode(fingerprint) else {
         return false;
@@ -225,6 +226,7 @@ pub fn bound(fingerprint: &str, o: &Order) -> bool {
         (2, o.target),
         (3, o.repo),
         (4, o.copy),
+        (5, o.revision),
         (6, o.rel_dir),
     ]
     .into_iter()

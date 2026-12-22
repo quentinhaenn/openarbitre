@@ -203,6 +203,30 @@ impl<R: Repo> Agents<R> {
         launched
     }
 
+    /// The key of the work item a gesture comes from (RG-ST37-1.2), empty when unknown.
+    pub(super) async fn item_of<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        ext: &Extension,
+    ) -> Result<String, ActionError> {
+        let sessions = session::recs(&ctx.store).await?;
+        let reg = scope::Registry(ctx.projects);
+        let mut ties = tied(&self.data()?, ext, &sessions, &reg).into_iter();
+        if let Some(key) = ties.find_map(|t| t.key) {
+            return Ok(key);
+        }
+        // else the work item it declares, in the project that owns its checkout
+        let owner = |r: &Path| scope::ProjectOf::of_repo(&reg, &r.to_string_lossy());
+        let copy = Path::new(&ext.copy);
+        let project = || owner(copy).or_else(|| owner(&checkout::main_tree(copy).ok()?));
+        let declared = (!ext.chantier.is_empty()).then(project).flatten();
+        let Some(key) = declared.map(|p| key::scoped(&p, &ext.chantier)) else {
+            return Ok(String::new());
+        };
+        let held = chantier::load(&ctx.store, &key).await?;
+        Ok(held.map(|_| key).unwrap_or_default())
+    }
+
     /// Step 3: `who` may ask for the gesture (RG-ST37-1.2).
     pub(super) async fn may_ask<S: Store>(
         &self,
@@ -210,26 +234,15 @@ impl<R: Repo> Agents<R> {
         ext: &Extension,
         who: &Ticket,
     ) -> Result<bool, ActionError> {
-        let sessions = session::recs(&ctx.store).await?;
-        let reg = scope::Registry(ctx.projects);
-        let ties = tied(&self.data()?, ext, &sessions, &reg);
         let caller = Party {
             session: &who.session,
             chantier: &who.chantier,
             item: &who.item,
         };
-        // else the declared chantier, in the project that owns the checkout
-        let of_checkout = || {
-            let owner = |r: &Path| scope::ProjectOf::of_repo(&reg, &r.to_string_lossy());
-            let copy = Path::new(&ext.copy);
-            let project = owner(copy).or_else(|| owner(&checkout::main_tree(copy).ok()?))?;
-            (!ext.chantier.is_empty()).then(|| key::scoped(&project, &ext.chantier))
-        };
-        let tie = ties.into_iter().find_map(|t| t.key);
         let owner = Party {
             session: &ext.session,
             chantier: &ext.chantier,
-            item: &tie.or_else(of_checkout).unwrap_or_default(),
+            item: &self.item_of(ctx, ext).await?,
         };
         Ok(allowed(who.pilot, &caller, &owner))
     }
@@ -251,6 +264,7 @@ impl<R: Repo> Agents<R> {
             target: &g.target,
             repo: &g.repo,
             copy: &g.l.ext.copy,
+            revision: &g.l.ext.revision,
             rel_dir: &g.rel_dir,
         };
         bound(&g.l.ext.fingerprint, &order)

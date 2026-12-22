@@ -1196,15 +1196,106 @@ fn an_external_gesture_belongs_to_the_project_of_its_checkout() {
     assert_eq!(ask(&["--chantier", "x", "--project", "b"]), refused);
     declare(&c, "b", &c.copy());
     assert_eq!(ask(&["--chantier", "x", "--project", "a"]), refused);
-    // one that names no chantier answers any caller citing it
-    c.put(&id, "chantier", "");
-    assert_eq!(ask(&[]), (0, String::new()));
-    assert_eq!(c.settled(&id)["result"], "success");
-    c.put(&id, "chantier", "x");
-    c.put(&id, "last_outcome", "");
-    c.grant(&id);
     let own = ask(&["--chantier", "x", "--project", "b"]);
     assert_eq!(own, (0, String::new()));
+    assert_eq!(c.settled(&id)["result"], "success");
+}
+
+#[test]
+fn an_external_gesture_that_names_no_chantier_answers_a_caller_that_names_none() {
+    let c = ctx("twins-open");
+    two_projects_gesture(&c);
+    declare(&c, "b", &c.copy());
+    let id = c.granted("open", "echo open", &[]);
+    let ask = |extra: &[&str]| {
+        let vars = [("ANVIL_SESSION", "ext-1")];
+        support::run(&mut c.run_cmd(&id, &vars, extra)).code
+    };
+    assert_eq!(ask(&["--chantier", "x", "--project", "b"]), 1);
+    assert_eq!(ask(&[]), 0);
+    assert_eq!(c.settled(&id)["result"], "success");
+}
+
+#[test]
+fn the_same_deposit_in_two_projects_is_two_gestures() {
+    use anvil_agents::key::scoped;
+    let c = ctx("twins-key");
+    let other = c.store.parent().unwrap().join("other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("f"), "f").unwrap();
+    for args in [
+        &["init", "-q"][..],
+        &["add", "f"],
+        &["commit", "-q", "-m", "f"],
+    ] {
+        git(&other, args);
+    }
+    let other = other.to_str().unwrap().to_string();
+    let deposit = |copy: &str| {
+        let args = [
+            "agents",
+            "gesture",
+            "authorize",
+            "--tool",
+            "claude",
+            "--repo",
+            "app",
+            "--copy",
+            copy,
+            "--title",
+            "ship",
+            "--command",
+            "make",
+            "--object",
+            "other:x",
+            "--chantier",
+            "x",
+        ];
+        let (code, d) = c.with(&args, S1);
+        assert_eq!(code, 0, "{d}");
+        id_of(&d)
+    };
+    // no project holds `x`: one deposit, whatever the copy
+    assert_eq!(deposit(&c.copy()), deposit(&other));
+    for (p, repo) in [("a", c.copy()), ("b", other.clone())] {
+        declare(&c, p, &repo);
+        c.put_in("chantier", &scoped(p, "x"), "project", p);
+        c.put_in("chantier", &scoped(p, "x"), "repo", &repo);
+    }
+    let (a, b) = (deposit(&c.copy()), deposit(&other));
+    assert_ne!(a, b);
+    assert_eq!(a, deposit(&c.copy()), "still idempotent");
+}
+
+#[test]
+fn a_redeposited_gesture_runs_as_it_was_approved() {
+    let c = ctx("again");
+    let id = c.granted("again", "echo again", &[]);
+    c.commit("next.txt");
+    let copy = c.copy();
+    let args = [
+        "agents",
+        "gesture",
+        "authorize",
+        "--tool",
+        "claude",
+        "--repo",
+        "acme/app",
+        "--copy",
+        &copy,
+        "--title",
+        "again",
+        "--command",
+        "echo again",
+        "--object",
+        "other:x",
+    ];
+    let (code, d) = c.with(&args, S1);
+    assert_eq!((code, id_of(&d)), (0, id.clone()), "{d}");
+    assert_eq!(c.refusal_of(&id, S1), "gesture_not_authorized", "a new go");
+    c.grant(&id);
+    let (code, d) = c.run(&id, S1);
+    assert_eq!(code, 0, "{d}");
     assert_eq!(c.settled(&id)["result"], "success");
 }
 

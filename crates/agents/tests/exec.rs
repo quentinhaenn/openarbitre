@@ -419,6 +419,7 @@ fn a_go_covers_only_the_order_it_sealed() {
         target: "app",
         repo: "acme/app",
         copy: "/w",
+        revision: "c0ffee",
         rel_dir: "sub",
     };
     assert!(bound(&fp, &o));
@@ -431,6 +432,7 @@ fn a_go_covers_only_the_order_it_sealed() {
         Order { target: "x", ..o },
         Order { repo: "x", ..o },
         Order { copy: "x", ..o },
+        Order { revision: "x", ..o },
         Order { rel_dir: "x", ..o },
     ];
     for other in others {
