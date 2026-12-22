@@ -482,3 +482,145 @@ fn an_unreadable_resume_answer_is_kept_unconfirmed_and_never_sent_twice_st_221()
         (Some("stopped"), Some(1))
     );
 }
+
+/// ST-243 step 0: what a copy of a store may do to the original's sessions.
+mod a_copy_of_the_store {
+    use super::*;
+
+    /// `alpha` stopped in the original, one message waiting for it; nothing sent yet.
+    fn original(tag: &str) -> (Fx, String) {
+        let f = fx(tag);
+        let a = f.launch("alpha");
+        f.tool_says(&[("fk1", &format!("an-{a}"), r#","state":"stopped""#)]);
+        f.ok(&["agents", "session", "refresh"]);
+        f.put(
+            "push",
+            "push-1",
+            &[
+                ("session", a.as_str()),
+                ("origin", "pilot"),
+                ("kind", "pilot"),
+                ("text", "from the original [push-1]"),
+                ("state", "pending"),
+                ("attempts", "0"),
+                ("created_at", "1"),
+            ],
+        );
+        (f, a)
+    }
+
+    /// `sandbox init --copy-from` the original; without `marked`, the marker goes: a copy by hand.
+    fn copied(f: &Fx, marked: bool) -> PathBuf {
+        let dir = f.c.store.parent().unwrap().join("copied");
+        let (to, from) = (dir.display().to_string(), f.c.store.display().to_string());
+        let args = ["sandbox", "init", "--store", &to, "--copy-from", &from];
+        let r = anvil(f.c.store.parent().unwrap(), &args);
+        assert_eq!(r.code, 0, "{}", r.stderr);
+        if !marked {
+            std::fs::remove_file(dir.join("sandbox")).unwrap();
+        }
+        dir.join("anvil.db")
+    }
+
+    /// `args` on `store`, with the same fake tool: `(exit code, document)`.
+    fn on_copy(f: &Fx, store: &std::path::Path, args: &[&str]) -> (i32, Json) {
+        let mut c = on(store, &[], &[args, &["--json"]].concat());
+        f.c.tick.set(f.c.tick.get() + 1);
+        c.env("ANVIL_TEST_NOW", (NOW + f.c.tick.get()).to_string());
+        c.env_remove("ANVIL_SESSION");
+        c.envs(f.vars(&[]));
+        let r = support::run(&mut c);
+        (r.code, doc(&r))
+    }
+
+    fn untouched(f: &Fx) {
+        assert_eq!(f.log("stop.log"), "", "no session stopped");
+        assert_eq!(f.log("resume.log"), "", "no session resumed");
+    }
+
+    #[test]
+    fn delivers_none_of_the_originals_messages_and_the_original_still_does() {
+        for marked in [true, false] {
+            let (f, _) = original(if marked { "copy-push-sb" } else { "copy-push" });
+            let copy = copied(&f, marked);
+            let (code, d) = on_copy(&f, &copy, &["agents", "session", "refresh"]);
+            assert_eq!(code, 0, "the poll itself goes on: {d}");
+            untouched(&f);
+            let (_, d) = on_copy(&f, &copy, &["agents", "push", "list"]);
+            assert_eq!(d["data"]["pushes"][0]["state"], "pending", "{d}");
+            assert_eq!(d["data"]["pushes"][0]["attempts"], 0, "{d}");
+            f.ok(&["agents", "session", "refresh"]);
+            assert_eq!(f.log("resume.log").trim(), "fk1", "marked: {marked}");
+        }
+    }
+
+    #[test]
+    fn neither_resumes_nor_stops_a_session_of_the_original() {
+        for marked in [true, false] {
+            let (f, a) = original(if marked { "copy-act-sb" } else { "copy-act" });
+            let copy = copied(&f, marked);
+            let resume = ["agents", "session", "resume", "--id", &a, "--prompt", "hi"];
+            let (code, d) = on_copy(&f, &copy, &resume);
+            assert_eq!(code, 1, "{d}");
+            assert_eq!(d["error"]["id"], "session_not_here", "marked: {marked}");
+
+            f.tool_says(&[(
+                "fk1",
+                &format!("an-{a}"),
+                r#","status":"idle","state":"done""#,
+            )]);
+            on_copy(&f, &copy, &["agents", "session", "refresh"]);
+            let (code, d) = on_copy(&f, &copy, &["agents", "session", "stop", "--id", &a]);
+            assert_eq!(code, 1, "{d}");
+            assert_eq!(d["error"]["id"], "session_not_here", "marked: {marked}");
+            untouched(&f);
+        }
+    }
+
+    #[test]
+    fn a_store_reached_through_a_link_still_owns_its_sessions() {
+        let (f, a) = original("copy-link");
+        let home = f.c.store.parent().unwrap();
+        let link = home.parent().unwrap().join("copy-link-to-home");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(home, &link).unwrap();
+        let store = link.join(f.c.store.file_name().unwrap());
+        let (code, d) = on_copy(&f, &store, &["agents", "session", "resume", "--id", &a]);
+        std::fs::remove_file(&link).unwrap();
+        assert_eq!(code, 0, "{d}");
+        assert_eq!(f.log("resume.log").trim(), "fk1");
+    }
+
+    #[test]
+    fn a_sandbox_launches_nothing_and_leaves_the_clone_as_it_was() {
+        let (f, _) = original("copy-launch");
+        let copy = copied(&f, true);
+        let repo = f.c.copy.to_str().unwrap().to_string();
+        let state = || {
+            let git = |args: &[&str]| {
+                let mut c = std::process::Command::new("git");
+                let o = c.arg("-C").arg(&repo).args(args).output().expect("git");
+                assert!(o.status.success(), "{o:?}");
+                String::from_utf8(o.stdout).unwrap()
+            };
+            (git(&["branch", "--list"]), git(&["worktree", "list"]))
+        };
+        let (before, argv) = (state(), f.log("argv.log"));
+        let args = [
+            "agents",
+            "session",
+            "launch",
+            "--chantier",
+            "beta",
+            "--repo",
+            &repo,
+            "--role",
+            "story-writer",
+        ];
+        let (code, d) = on_copy(&f, &copy, &args);
+        assert_eq!(code, 1, "{d}");
+        assert_eq!(d["error"]["id"], "sandbox_no_write", "{d}");
+        assert_eq!(state(), before);
+        assert_eq!(f.log("argv.log"), argv, "the tool was not called");
+    }
+}

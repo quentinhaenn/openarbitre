@@ -371,6 +371,54 @@ fn a_real_store_is_not_affected() {
 
 // T-4: journeys ----------------------------------------------------------------------------
 
+/// ST-243 step 0: a key enrolled in a sandbox would outlive its marker.
+#[test]
+fn a_sandbox_enrols_no_key_even_with_its_window_open() {
+    let e = sandbox("sb-enrol");
+    let s = Server::start(&e, &[]);
+    let secret = secret_of(&open_simulated(s.port));
+    let before = written(&e);
+    let (host, origin) = (
+        format!("localhost:{}", s.port),
+        format!("http://localhost:{}", s.port),
+    );
+    let ask = |path: &str, body: &str| {
+        let headers = [
+            ("Host", host.as_str()),
+            ("Origin", origin.as_str()),
+            ("Sec-Fetch-Site", "same-origin"),
+            ("X-Anvil-Presence", secret.as_str()),
+        ];
+        send(s.port, "POST", path, &headers, body)
+    };
+    let r = ask("/api/presence/challenge", r#"{"purpose":"enrol"}"#);
+    assert_eq!(error_id(&r), "sandbox_no_write", "{}", r.body);
+    let r = ask("/api/presence/enrol", "{}");
+    assert_eq!(error_id(&r), "sandbox_no_write", "{}", r.body);
+    assert_eq!(written(&e), before);
+}
+
+/// ST-243 step 0: a marker beside the platform's default store gives nothing.
+#[test]
+fn the_default_store_is_never_a_sandbox() {
+    let home = tmp("sb-default");
+    let data = if cfg!(target_os = "macos") {
+        home.join("Library/Application Support")
+    } else {
+        home.join(".local/share")
+    };
+    let store = data.join("anvil/anvil.db");
+    std::fs::create_dir_all(store.parent().unwrap()).unwrap();
+    populate(&store);
+    std::fs::write(store.with_file_name("sandbox"), "anvil-sandbox v1\n").unwrap();
+    let mut vars = vars();
+    vars.push(("HOME".into(), home.into()));
+    let s = Server::start(&Env { store, vars }, &[]);
+    let r = open_simulated(s.port);
+    assert_eq!(error_id(&r), "sandbox_only", "{}", r.body);
+    assert!(!r.body.contains("secret"));
+}
+
 fn journeys() -> Vec<(String, String)> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/journeys");
     let mut v: Vec<_> = std::fs::read_dir(&dir)

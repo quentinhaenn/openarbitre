@@ -105,6 +105,24 @@ mod sandbox_cut {
         );
     }
 
+    /// ST-243 step 0: a sandbox runs no gesture and writes no hook.
+    #[test]
+    fn gestures_and_hooks_in_a_sandbox_answer_sandbox_no_write() {
+        for name in STARTS {
+            assert_eq!(
+                run(name, true).unwrap_err().id(),
+                "sandbox_no_write",
+                "{name}"
+            );
+        }
+    }
+
+    const STARTS: [&str; 3] = [
+        "agents.gesture.run",
+        "agents.gesture.interrupt",
+        "diff.hook.install",
+    ];
+
     #[test]
     fn a_real_store_is_not_cut() {
         for name in ["prs.refresh", "calendar.refresh", "plan.calendar.refresh"] {
