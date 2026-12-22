@@ -201,7 +201,8 @@ pub fn read_state(text: &str) -> Option<Parsed> {
     })
 }
 
-/// The phase states: `.ctdd/stories/ST-233/01_story.md`, R-7.
+/// The phase states: `.ctdd/stories/ST-233/01_story.md`, R-7. `by` is declared in a file: never a
+/// proof for a transition or a merge (`docs/contract/ST-233.md`).
 fn step_of(name: &str, current: bool, v: &Json) -> Step {
     let text = |k: &str| v.get(k).and_then(Json::as_str);
     let cut = |t: &str| t.chars().take(NOTE_MAX).collect::<String>();

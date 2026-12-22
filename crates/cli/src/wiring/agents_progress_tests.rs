@@ -719,6 +719,26 @@ fn a_store_phase_is_validated_only_by_the_pilot_st233() {
 }
 
 #[test]
+fn a_validation_declared_in_a_file_opens_nothing_st233() {
+    let f = fx("pr-declared");
+    f.up_to("st-52", 2);
+    f.hand_over("st-52", "planner");
+    let all = [
+        "1_sheet",
+        "2_specs",
+        "3_plan",
+        "4_da",
+        "5_skeleton",
+        "6_code",
+    ];
+    let phases = all.map(|p| format!(r#""{p}":{{"status":"validated","by":"pilot"}}"#));
+    let json = format!(r#"{{"phases":{{{}}}}}"#, phases.join(","));
+    plant(&f.wt("st-52", "s-1"), "ST-52", &json);
+    assert_eq!(plan_state(&f), ("plan".into(), "plan".into()));
+    assert_eq!(refused(f.open("st-52", "codeur")), "phase_role_refused");
+}
+
+#[test]
 fn a_copy_reached_through_a_symlink_gives_no_tasks_case_18() {
     let f = fx("pr-copylink");
     f.up_to("st-52", 0);
@@ -784,7 +804,7 @@ fn kind_and_plan_reach_the_row_for_repo_and_store_stories_ac_52_9_10() {
         txt(plan, "watch"),
     ];
     assert_eq!(got, ["5 h", "2 PRs", "T-2"]);
-    assert_eq!(txt(&rows[0], "repo"), "");
+    assert_eq!(txt(&rows[0], "repo"), repo.to_str().unwrap());
     assert_eq!(txt(&rows[0], "title"), "ST-90 — Synonyms");
     assert_eq!(txt(&rows[1], "title"), "");
     assert_eq!(txt(&rows[2], "title"), "ST-90 — Synonyms");

@@ -13,7 +13,7 @@ const GUTTER = 190
 const HEAD = 24
 const LANE = 14
 const TICK_PX = 56
-const CHAR_PX = 6
+const CHAR_PX = 7
 
 const hueVar = (h: number) => (h < 0 ? 'var(--text-secondary)' : `var(--hue-${h})`)
 const fillOf = (h: number, shade: number) => `color-mix(in srgb, ${hueVar(h)} ${shade}%, var(--surface))`
@@ -33,7 +33,7 @@ function Chart({ g }: { g: Gantt }) {
   const summary = `Gantt from ${g.from}, ${g.days} days, ${g.bands.length} project${g.bands.length === 1 ? '' : 's'}, ${g.bands.reduce((n, b) => n + b.rows.length, 0)} epics; the table below has the same data`
   return (
     <div className="overflow-x-auto">
-      <svg role="img" aria-label={summary} width={x(g.days) + 8} height={height} className="text-[11px]">
+      <svg role="img" aria-label={summary} width={x(g.days) + 8} height={height} className="text-xs">
         <defs>
           <pattern id="gantt-hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6 L6 0" stroke="currentColor" strokeWidth="1.5" /></pattern>
           <marker id="gantt-arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L6 3 L0 6 z" fill="var(--text-secondary)" /></marker>
