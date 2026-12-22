@@ -939,8 +939,52 @@ fn a_submission_records_the_change_its_head_brings_to_main() {
     let (at, change) = last_change(&f);
     let change = change.expect("a change");
     assert_eq!((at, &change.merge_base), (head.clone(), &main));
-    let read = super::super::change::read_change(&copy, &main, &head);
-    assert_eq!(Ok(change), read);
+    let read = super::super::change::read_change(&copy, &main, &head).unwrap();
+    assert_eq!(change.target, "main");
+    let target = change.target.clone();
+    assert_eq!(change, anvil_agents::change::Change { target, ..read });
+}
+
+// CTDD: ST-208 T-a: with a pull request, what counts is the branch it merges into
+#[test]
+fn a_submission_with_a_pull_request_records_what_it_brings_to_its_target() {
+    use anvil_core::ForgeState::Open;
+    let (f, copy, main, first) = code_on_a_branch("change-release");
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\nfn z() {}\n");
+    let head = f.commit_copy("code, again");
+    let bare = f.dir.join("origin.git");
+    let to = bare.to_str().unwrap();
+    git(&f.dir, &["init", "-q", "--bare", to]);
+    let url = "https://github.com/acme/app.git";
+    git(&copy, &["remote", "add", "origin", url]);
+    git(&copy, &["config", &format!("url.{to}.insteadOf"), url]);
+    let refs = [
+        format!("{main}:refs/heads/main"),
+        format!("{first}:refs/heads/release"),
+    ];
+    git(&copy, &["push", "-q", "origin", &refs[0], &refs[1]]);
+    let mut rec = f.get("st-9");
+    rec.review = "acme/app#7".into();
+    f.put("st-9", &rec);
+
+    let before = handover_writes(&f);
+    f.forge.fail_next(anvil_core::PortError::Unreachable);
+    assert_eq!(f.submit_as("s-2").unwrap_err().id(), "precheck_failed");
+    f.pull("acme/app#7", Open, None);
+    assert_eq!(f.submit_as("s-2").unwrap_err().id(), "precheck_failed");
+    f.pull("acme/app#7", Open, Some("nowhere"));
+    assert_eq!(f.submit_as("s-2").unwrap_err().id(), "precheck_failed");
+    assert_eq!(handover_writes(&f), before, "nothing written");
+
+    f.pull("acme/app#7", Open, Some("release"));
+    f.submit_as("s-2").unwrap();
+    let (at, change) = last_change(&f);
+    let change = change.expect("a change");
+    assert_eq!((at, change.target.as_str()), (head.clone(), "release"));
+    assert_eq!(change.merge_base, first);
+    let read = |t: &str| super::super::change::read_change(&copy, t, &head).unwrap();
+    assert_eq!(change.patch, read(&first).patch);
+    assert_ne!(change.patch, read(&main).patch);
 }
 
 // CTDD: RG-208-21: a commit that lands after the prechecks is not what was submitted
@@ -957,7 +1001,8 @@ fn the_change_recorded_is_the_one_the_prechecks_saw() {
     });
     f.submit_as("s-2").unwrap();
     assert_ne!(rev(&copy), head, "a commit did land");
-    let read = super::super::change::read_change(&copy, &main, &head).unwrap();
+    let mut read = super::super::change::read_change(&copy, &main, &head).unwrap();
+    read.target = "main".into();
     assert_eq!(last_change(&f), (head, Some(read)));
 }
 

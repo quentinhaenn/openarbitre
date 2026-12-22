@@ -64,11 +64,13 @@ pub const NEXT_REDEPOSIT: &str =
     "deposit it again from your current head (same deposit command); the pilot will give a new go";
 pub const NEXT_COMMIT: &str = "commit or revert your changes to tracked files, then deposit it again from your current head; the pilot will give a new go";
 pub const NEXT_RESTORE: &str = "the working copy is missing: restore it, or deposit from another copy; the pilot will give a new go";
+pub const NEXT_RETARGETED: &str = "the pull request now merges into another branch: put it back, or wait for the pilot, who will give a new go";
 
 fn stale_next(reason: &str) -> &'static str {
     match reason {
         "tracked_modified" => NEXT_COMMIT,
         "copy_missing" => NEXT_RESTORE,
+        "target_moved" => NEXT_RETARGETED,
         _ => NEXT_REDEPOSIT,
     }
 }
@@ -91,7 +93,8 @@ impl From<Result<CopyState, Unreadable>> for CopyCheck {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
     pub state: State,
-    /// Stale only: `head_moved`, `gesture_changed`, `tracked_modified`, `copy_missing`.
+    /// Stale only: `head_moved`, `gesture_changed`, `tracked_modified`, `copy_missing`,
+    /// `target_moved`.
     pub reason: Option<String>,
     pub seen_head: Option<String>,
     /// Answered only: `(key, label)`.

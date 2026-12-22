@@ -698,12 +698,15 @@ fn generated_state_by_event_matrix_matches_table() {
                         merge_base: "m".into(),
                         patch: "p".into(),
                         anchors: vec![],
+                        target: "main".into(),
                     },
                     carried: vec![],
                 };
                 let ev = match kind {
                     Kind::Rebind => PilotEvent::Rebind {
                         head: "h",
+                        base: "m",
+                        target: "main",
                         pr: Some(&pr),
                     },
                     Kind::Validate => validate("d1"),

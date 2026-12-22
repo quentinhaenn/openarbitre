@@ -222,7 +222,9 @@ impl Real {
     /// The change `head` brings to `main`.
     fn change(&self, head: &str) -> Option<Change> {
         let main = git(&self.repo, &["rev-parse", "origin/main"]);
-        Some(read_change(&self.repo, &main, head).expect("readable"))
+        let mut read = read_change(&self.repo, &main, head).expect("readable");
+        read.target = "main".into();
+        Some(read)
     }
 
     /// The forge merges pull request 7, at `head`, into `main`, with `how`.
@@ -571,6 +573,99 @@ fn a_merge_from_the_interface_closes_by_the_change_it_brought() {
     r.forge_merges(&head, MERGE);
     assert_eq!(r.close(), Closed::NotReady("c".into()), "a phase is left");
     assert_eq!(r.ending("c"), (End::None, Alert::None, vec![]));
+}
+
+impl Real {
+    /// The go on a merge gesture deposited from `copy`, pinned to `head`, displayed as into
+    /// `branch`.
+    fn go(&self, copy: &Path, head: &str, branch: &str) -> Result<Value, ActionError> {
+        let s = |v: &str| Value::Str(v.into());
+        let one = |v: &str| Value::List(vec![s(v)]);
+        let command = format!("gh pr merge 7 --match-head-commit {head} --merge");
+        let args = object([
+            ("title", s("Merge pull request 7")),
+            ("tool", s("t")),
+            ("repo", s(self.repo.to_str().unwrap())),
+            ("copy", s(copy.to_str().unwrap())),
+            ("command", s(&command)),
+            ("scope", s("merge")),
+            ("unblocks", Value::List(vec![])),
+            ("object", one(&format!("code_review:{REVIEW_AT}"))),
+        ]);
+        let ctx = self.ctx();
+        let run: LocalBoxFuture<'_, _> =
+            self.agents.execute("agents.gesture.authorize", args, &ctx);
+        let id = txt(&block_on(run).expect("ready").expect("deposited"), "id");
+        let st = block_on(ctx.store.state("gesture", &id)).unwrap().unwrap();
+        let fp = st.unwrap().text("fingerprint").unwrap();
+        let kv = [
+            ("id", &*id),
+            ("fingerprint", &*fp),
+            ("target_branch", branch),
+        ];
+        self.run("agents.gesture.grant", &kv)
+    }
+}
+
+// CTDD: RG-208-34, RG-208-40, RG-208-41, review F4 and F5 of PR 2a
+#[test]
+fn a_merge_go_is_refused_unless_the_pull_request_is_the_validated_change() {
+    let at = |tag: &str| {
+        let r = real(tag);
+        let (copy, head) = r.on_github();
+        r.validated("c", 6, r.change(&head));
+        r.on_main(ForgeState::Open, &head);
+        (r, copy, head)
+    };
+    let id = |r: Result<Value, ActionError>| {
+        let e = r.unwrap_err();
+        (e.id().to_string(), e.message().to_string())
+    };
+    let (r, copy, head) = at("go-same");
+    r.go(&copy, &head, "main").expect("the validated change");
+
+    // main moves elsewhere and is merged into the branch: another head, the same change
+    let gh = r.dir.join("gh");
+    commit(&gh, "other.txt", "other");
+    git(&gh, &["push", "-q", "origin", "main"]);
+    git(&copy, &["fetch", "-q", "origin"]);
+    git(&copy, &["merge", "-q", "--no-edit", "origin/main"]);
+    r.push(&copy);
+    let head = git(&copy, &["rev-parse", "HEAD"]);
+    r.on_main(ForgeState::Open, &head);
+    r.go(&copy, &head, "main").expect("only main moved");
+
+    let head = commit(&copy, "g.txt", "pushed after the validation");
+    r.push(&copy);
+    r.on_main(ForgeState::Open, &head);
+    let (what, why) = id(r.go(&copy, &head, "main"));
+    assert_eq!(what, "pr_patch_changed", "{why}");
+
+    // `main` and `release` at one commit: same head, same merge base, same patch
+    let (r, copy, head) = at("go-release");
+    git(&r.dir.join("gh"), &["push", "-q", "origin", "main:release"]);
+    let mut o = ForgeObject {
+        state: ForgeState::Open,
+        version: 2,
+        head: Some(head.clone()),
+        base: Some("release".into()),
+        passed: false,
+    };
+    r.forge.put(ForgeKind::Review, REVIEW_AT, o.clone());
+    let (what, why) = id(r.go(&copy, &head, "release"));
+    assert_eq!(what, "pr_patch_changed");
+    assert!(why.contains("another branch"), "{why}");
+    o.head = Some("f".repeat(40));
+    o.base = Some("main".into());
+    r.forge.put(ForgeKind::Review, REVIEW_AT, o);
+    let (what, why) = id(r.go(&copy, &"f".repeat(40), "main"));
+    assert_eq!(what, "pr_patch_changed", "a head no one can fetch");
+    assert!(why.contains("fetch"), "{why}");
+
+    let (r, copy, head) = at("go-moved");
+    r.moves_during_the_read("c");
+    let (what, why) = id(r.go(&copy, &head, "main"));
+    assert_eq!(what, "phase_changed", "{why}");
 }
 
 /// R-6: the time `resources` takes on a copy with a build directory. Run by hand:

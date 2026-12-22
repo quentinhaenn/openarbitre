@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use anvil_core::{Item, PortError, Recipient, StoredStatus, Value, decode};
 
 use crate::exec::{Executing, Interrupt};
+use crate::gesture::parse_object;
 use crate::key::{canonical, strip_control, text, texts};
 use crate::refusal::*;
 
@@ -48,17 +49,22 @@ pub(crate) fn int_of(o: &Obj, k: &str) -> Result<i64, Malformed> {
     }
 }
 
-/// `{"fingerprint","at"}`.
+/// `{"fingerprint","at"}`, and for a merge the branch it goes into (ST-208 T-e).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Authorized {
     pub fingerprint: String,
     pub at: i64,
+    pub target_branch: String,
 }
 
 impl Authorized {
     pub fn encode(&self) -> String {
         let at = Value::Int(self.at);
-        canonical(vec![("fingerprint", text(&self.fingerprint)), ("at", at)])
+        let mut f = vec![("fingerprint", text(&self.fingerprint)), ("at", at)];
+        if !self.target_branch.is_empty() {
+            f.push(("target_branch", text(&self.target_branch)));
+        }
+        canonical(f)
     }
 
     pub fn decode(t: &str) -> Result<Option<Self>, Malformed> {
@@ -66,6 +72,10 @@ impl Authorized {
         Ok(Some(Self {
             fingerprint: str_of(&o, "fingerprint")?,
             at: int_of(&o, "at")?,
+            target_branch: match o.contains_key("target_branch") {
+                true => str_of(&o, "target_branch")?,
+                false => String::new(),
+            },
         }))
     }
 }
@@ -175,6 +185,10 @@ pub struct Extension {
     pub chantier: String,
     /// Declared scope (`merge` is gated by the work item's phases, ST-39).
     pub scope: String,
+    pub repo: String,
+    pub command: String,
+    /// Locator of the first object when it is a code review.
+    pub review: String,
     /// The depositor was a started session proven by its token (`verified` = 1).
     pub verified: bool,
     pub last_outcome: Option<Outcome>,
@@ -225,6 +239,17 @@ impl Extension {
             interrupt: interrupt.map(|i| i.at),
             chantier: t("chantier"),
             scope: t("scope"),
+            repo: t("repo"),
+            command: t("command"),
+            review: match decode(&t("objects")) {
+                Some(Value::List(l)) => match l.into_iter().next() {
+                    Some(Value::Str(o)) => parse_object(&o)
+                        .filter(|o| o.kind == "code_review")
+                        .map_or_else(String::new, |o| o.locator),
+                    _ => String::new(),
+                },
+                _ => String::new(),
+            },
             verified: t("verified") == "1",
             last_outcome,
             deferred_until: t("deferred_until").parse().ok(),
@@ -282,8 +307,30 @@ pub enum Go {
     CheckCopy,
 }
 
-/// RG-ST44-1.1 steps 1 to 6, the first failure wins. `fingerprint` is the one displayed.
-pub fn grant_checks(f: &Facts, fingerprint: &str) -> Result<Go, Refusal> {
+/// The command merges the pull request `locator` at `head`, and nothing else (ST-208,
+/// arbitration 2).
+// ponytail: reads the text, not the shell: a command that merges some other way is for the pilot
+// to see on the card.
+pub fn pinned(command: &str, locator: &str, head: &str) -> Result<(), Refusal> {
+    let number = locator.rsplit_once('#').map_or("", |(_, n)| n);
+    let want = format!("gh pr merge {number} --match-head-commit {head}");
+    let line = command.replace("\\\n", " ");
+    let line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    let once = |t: &str| line.matches(t).count() == 1;
+    let whole = line
+        .split_once(&want)
+        .is_some_and(|(_, rest)| !rest.starts_with(|c: char| c.is_alphanumeric()));
+    let named = !number.is_empty() && !head.is_empty();
+    if named && whole && once("gh pr merge") && once("--match-head-commit") {
+        return Ok(());
+    }
+    let why = format!("deposit it again with `{want}`, once, and the other options after it");
+    refuse(MERGE_NOT_PINNED, "command", why)
+}
+
+/// RG-ST44-1.1 steps 1 to 6, the first failure wins. `fingerprint` and, for a merge, `branch` are
+/// the ones displayed.
+pub fn grant_checks(f: &Facts, fingerprint: &str, branch: &str) -> Result<Go, Refusal> {
     if f.ext.form != "authorize" {
         return not_authorizable("not a gesture to authorize");
     }
@@ -292,7 +339,11 @@ pub fn grant_checks(f: &Facts, fingerprint: &str) -> Result<Go, Refusal> {
         return not_authorizable("addressed to an agent");
     }
     match &f.ext.authorized {
-        Some(a) if a.fingerprint == fingerprint && fingerprint == f.ext.fingerprint => {
+        Some(a)
+            if a.fingerprint == fingerprint
+                && fingerprint == f.ext.fingerprint
+                && a.target_branch == branch =>
+        {
             return Ok(Go::Unchanged);
         }
         Some(a) if a.fingerprint != fingerprint => return changed(),

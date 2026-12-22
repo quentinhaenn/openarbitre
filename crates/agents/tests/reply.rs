@@ -151,6 +151,9 @@ fn earlier_row_wins_a_tie() {
     );
     assert_eq!(r.reason.as_deref(), Some("copy_missing"));
     assert_eq!(r.next, NEXT_RESTORE);
+    marked.stale = stale("target_moved");
+    let r = read(&item(Active, Pilot), &marked, true, CopyCheck::Skipped);
+    assert_eq!(r.next, NEXT_RETARGETED);
 }
 
 #[test]

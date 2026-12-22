@@ -19,6 +19,8 @@ pub struct Change {
     pub merge_base: String,
     pub patch: String,
     pub anchors: Vec<AnchorRec>,
+    /// The branch it merges into; empty when unknown, which never compares as the same.
+    pub target: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,12 +104,18 @@ pub fn validated_change(c: &Chantier) -> Option<&Change> {
         .find_map(|e| e.change.as_ref())
 }
 
-/// `None` when the PR still is the validated change, else `patch`, `anchors` or `unreadable`
+/// `None` when the PR still is the validated change, else `target`, `patch`, `anchors` or `unreadable`
 /// (RG-208-34). `pr` is `None` when its facts could not be read.
 pub fn patch_differs(c: &Chantier, pr: Option<&PrChange>) -> Option<&'static str> {
     let (Some(pr), Some(old)) = (pr, validated_change(c)) else {
         return Some("unreadable");
     };
+    if old.target.is_empty() || pr.change.target.is_empty() {
+        return Some("unreadable");
+    }
+    if old.target != pr.change.target {
+        return Some("target");
+    }
     if old.patch != pr.change.patch {
         return Some("patch");
     }
@@ -136,6 +144,7 @@ pub fn cycle_gate<'a>(
     let mut refused = Vec::new();
     if let Some(what) = has_pr.then(|| patch_differs(c, pr)).flatten() {
         let why = match what {
+            "target" => "the PR now merges into another branch than the validated one",
             "patch" => "the PR's patch differs from the validated one",
             "anchors" => "the PR's changes no longer sit where they were validated",
             _ => "the PR's change could not be compared with a validated one",

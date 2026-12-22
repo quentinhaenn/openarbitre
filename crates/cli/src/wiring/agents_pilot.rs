@@ -6,7 +6,7 @@ use anvil_agents::pilot::{
     Authorized, DEFER_MAX_MINUTES, Extension, Facts, Go, SendBack, Unreadable, conform, defer,
     done, grant_checks, grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
 };
-use anvil_agents::refusal::{EXECUTING, Refusal, UNKNOWN};
+use anvil_agents::refusal::{CHANGED, EXECUTING, Refusal, UNKNOWN};
 use anvil_agents::reply::{Carrier, allowed};
 use anvil_core::{
     ActionDescriptor, ActionError, Context, Item, ItemOp, Output, Recipient, Repo, Store,
@@ -61,7 +61,15 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         pilot(action(
             GRANT,
             "Authorizes a gesture (the go) on the fingerprint displayed.",
-            vec![gesture_id(), named("fingerprint", "Fingerprint displayed.")],
+            vec![
+                gesture_id(),
+                named("fingerprint", "Fingerprint displayed."),
+                word(
+                    "target_branch",
+                    "Branch displayed, required for a merge.",
+                    false,
+                ),
+            ],
             changed_out(),
         )),
         pilot(action(
@@ -293,8 +301,8 @@ impl<R: Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         match name {
             GRANT => {
-                self.grant(&s(input, "id"), &s(input, "fingerprint"), ctx)
-                    .await
+                let seen = [s(input, "fingerprint"), s(input, "target_branch")];
+                self.grant(&s(input, "id"), &seen, ctx).await
             }
             REVOKE => revoke_gesture(&s(input, "id"), ctx).await,
             SEND_BACK => send_back_gesture(&s(input, "id"), &s(input, "note"), ctx).await,
@@ -306,18 +314,31 @@ impl<R: Repo> Agents<R> {
         }
     }
 
-    /// RG-ST44-1.1: checks 1 to 6 from the store, the copy outside any write, one apply.
+    /// RG-ST44-1.1: checks 1 to 6 from the store, the pull request of a merge (ST-208 T-d) and
+    /// the copy outside any write, one apply. `seen`: the fingerprint and the branch displayed.
     async fn grant<S: Store>(
         &self,
         id: &str,
-        fingerprint: &str,
+        seen: &[String; 2],
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let l = pilot_load(&ctx.store, id).await?;
-        if grant_checks(&l.facts(), fingerprint).map_err(refused)? == Go::Unchanged {
+        let [fingerprint, branch] = seen;
+        let branch = if l.ext.scope == "merge" { branch } else { "" };
+        if grant_checks(&l.facts(), fingerprint, branch).map_err(refused)? == Go::Unchanged {
             return Ok(changed_obj(id, false));
         }
-        self.merge_gate_in(&ctx.store, ctx.projects, &l.ext).await?;
+        let merge = self.merge_read(&ctx.store, ctx.projects, &l.ext).await?;
+        if let Some(m) = &merge {
+            if m.branch != branch {
+                let why = format!(
+                    "the pull request merges into {}: display it again",
+                    m.branch
+                );
+                return Err(refused(Refusal::new(CHANGED, "target_branch", why)));
+            }
+            self.merge_holds(&ctx.store, &l.ext, m).await?;
+        }
         let state = self
             .copy_state(&l.ext)
             .await
@@ -329,8 +350,9 @@ impl<R: Repo> Agents<R> {
             return Err(refused(stale.refusal(&l.ext.revision)));
         }
         let a = Authorized {
-            fingerprint: fingerprint.into(),
+            fingerprint: fingerprint.clone(),
             at: now as i64,
+            target_branch: branch.into(),
         };
         let w = fields(
             id,
@@ -1462,6 +1484,7 @@ mod tests {
             &Authorized {
                 fingerprint: fp,
                 at: 9,
+                target_branch: String::new(),
             }
             .encode(),
         );

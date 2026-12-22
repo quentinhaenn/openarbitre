@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use anvil_agents::change::{Change as AChange, NOT_REQUIRED_YET, cycle_gate, validated_change};
 use anvil_agents::chantier::{
     Actor, Alert, Applied, Call, Chantier, Cite, Confirm, Entry, PilotEvent, Spec, State as Phase,
     Step, Submission, Submitter, builtin_full, cite_from_line, cite_line, decode_specs,
@@ -13,7 +14,7 @@ use anvil_agents::chantier::{
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
-use anvil_agents::pilot::Extension;
+use anvil_agents::pilot::{Extension, pinned};
 use anvil_agents::precheck::{
     Changed, CodeInput, Finding, Outcome, cycle_docs_in_repo, precheck_code, precheck_sheet,
     tasks_not_done,
@@ -23,8 +24,9 @@ use anvil_agents::reconcile::{
 };
 use anvil_agents::refusal::{
     CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, DOC_CHANGED, INPUT_INVALID, LAUNCH_EXISTS,
-    PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, PHASE_WAITING,
-    PRECHECK_FAILED, REV_STALE, REVIEW_SET, Refusal, SESSION_FENCED, SESSION_LOST,
+    PATCH_UNREADABLE, PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED,
+    PHASE_WAITING, PR_PATCH_CHANGED, PRECHECK_FAILED, REV_STALE, REVIEW_SET, Refusal,
+    SESSION_FENCED, SESSION_LOST,
 };
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
@@ -44,7 +46,7 @@ use anvil_diff::facts::FileProblem;
 use anvil_diff::{Snapshot, checkout, zones};
 use sha2::{Digest, Sha256};
 
-use super::change::submitted_change;
+use super::change::{pr_at, submitted_change};
 use super::docs::{Revision, docs_digest, latest, revisions};
 use super::orchestrator::of_project;
 use super::reconcile::warning_message;
@@ -2831,7 +2833,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let change = if head.is_empty() {
             None
         } else {
-            let read = submitted_change(Path::new(&by.copy), &head);
+            let read = self.change_of(&before, &by.copy, &head).await;
             let why = |e| format!("the change identity cannot be read: {e}");
             Some(read.map_err(|e| precheck_failed(why(e)))?)
         };
@@ -2914,6 +2916,20 @@ impl<R: anvil_core::Repo> Agents<R> {
     /// The head the next copy starts at, and the prechecks of RG-76-5 for a story's `sheet` and
     /// `code`: a finding refuses the submit (`precheck_failed`), a warning is returned. `docs`
     /// are the latest documents; a session with no copy has no head (empty) and only their check.
+    /// The change `head` brings to the target of the work item's pull request, read from the
+    /// forge now, or to the default branch without one (T-a).
+    async fn change_of(&self, st: &Stored, copy: &str, head: &str) -> Result<AChange, String> {
+        let copy = Path::new(copy);
+        if st.rec.review.is_empty() {
+            return submitted_change(copy, head, None);
+        }
+        let pr = st.rec.review.as_str();
+        let read = self.forge.read(&st.repo, ForgeKind::Review, pr).await;
+        let read = read.map_err(|_| "the pull request cannot be read")?;
+        let branch = read.base.ok_or("the target branch is unknown")?;
+        submitted_change(copy, head, Some((pr, &branch)))
+    }
+
     async fn check_submit<S: Store>(
         &self,
         by: &Rec,
@@ -3250,40 +3266,78 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok(())
     }
 
-    /// RG-ST39-2.2: a merge go needs every phase of every work item the gesture is tied to.
-    #[cfg(test)]
-    pub(super) async fn merge_gate<S: Store>(
-        &self,
-        view: &ModuleStore<'_, S>,
-        ext: &Extension,
-    ) -> Result<(), ActionError> {
-        self.merge_gate_in(view, &[], ext).await
-    }
-
-    /// `merge_gate` with the project registry that names a session's project.
-    pub(super) async fn merge_gate_in<S: Store>(
+    /// RG-ST39-2.2: a merge go needs every phase of every work item the gesture is tied to; then
+    /// the pull request is read, `None` for a gesture that merges nothing.
+    pub(super) async fn merge_read<S: Store>(
         &self,
         view: &ModuleStore<'_, S>,
         projects: &[anvil_core::ProjectRef],
         ext: &Extension,
-    ) -> Result<(), ActionError> {
+    ) -> Result<Option<MergeRead>, ActionError> {
         if ext.scope != "merge" {
-            return Ok(());
+            return Ok(None);
         }
         let sessions = recs(view).await?;
         let reg = scope::Registry(projects);
+        let mut ties: Vec<(String, String, Stored)> = Vec::new();
         for tie in tied(&self.data()?, ext, &sessions, &reg) {
             for (key, _) in view.records(CAT).await.map_err(map_store)? {
-                if !tie.is(&key) {
+                if !tie.is(&key) || ties.iter().any(|(k, ..)| *k == key) {
                     continue;
                 }
                 if let Some(st) = load(view, &key).await? {
                     st.rec.gate(&tie.name).map_err(to_error)?;
+                    ties.push((key, tie.name.clone(), st));
                 }
+            }
+        }
+        let unread = |why: &str| to_error(Refusal::new(PATCH_UNREADABLE, "object", why));
+        let pull = self.forge.read(&ext.repo, ForgeKind::Review, &ext.review);
+        let pull = pull.await;
+        let pull = pull.map_err(|_| unread("the pull request cannot be read"))?;
+        let branch = pull.base.clone().filter(|b| !b.is_empty());
+        let branch = branch.ok_or_else(|| unread("the target branch is unknown"))?;
+        Ok(Some(MergeRead { branch, pull, ties }))
+    }
+
+    /// RG-208-40, 41: the pull request read in `m` brings the validated change of every tied work
+    /// item, none of them moved meanwhile, and the command merges exactly that head.
+    pub(super) async fn merge_holds<S: Store>(
+        &self,
+        view: &ModuleStore<'_, S>,
+        ext: &Extension,
+        m: &MergeRead,
+    ) -> Result<(), ActionError> {
+        for (key, name, st) in &m.ties {
+            let old = validated_change(&st.rec);
+            let pr = pr_at(Path::new(&st.repo), &ext.review, &m.pull, old);
+            let pr = pr.map_err(|why| {
+                to_error(Refusal::new(
+                    PR_PATCH_CHANGED,
+                    "unreadable",
+                    format!("{name}: {why}"),
+                ))
+            })?;
+            let head = cycle_gate(&st.rec, name, Some(&pr), NOT_REQUIRED_YET);
+            let head = head.map_err(|mut all| to_error(all.swap_remove(0)))?;
+            pinned(&ext.command, &ext.review, head.unwrap_or_default()).map_err(to_error)?;
+            let now = load(view, key).await?;
+            if now.is_none_or(|now| now.rec.rev() != st.rec.rev()) {
+                let why = format!("{name} changed while its pull request was read");
+                return Err(to_error(Refusal::new(PHASE_CHANGED, "phase", why)));
             }
         }
         Ok(())
     }
+}
+
+/// A merge gesture's pull request as read now, and the work items it is tied to.
+pub(super) struct MergeRead {
+    /// The branch it merges into, never empty.
+    pub(super) branch: String,
+    pull: anvil_core::ForgeObject,
+    /// `(key, name, record)`.
+    ties: Vec<(String, String, Stored)>,
 }
 
 /// `SetStatus done` of the item `id` when it is still active.

@@ -14,7 +14,7 @@ use std::time::Duration;
 use anvil_agents::exec::*;
 use anvil_agents::key::rel_dir;
 use anvil_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
-use anvil_agents::pilot::CopyState;
+use anvil_agents::pilot::{CopyState, Stale};
 use anvil_agents::refusal::*;
 use anvil_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
 use anvil_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
@@ -152,6 +152,27 @@ pub(super) struct Taking {
     limit: Duration,
 }
 
+/// ST-208 T-e: the go was not given for `branch`, where the pull request merges now. It is
+/// cleared and the gesture is stale; the refusal to return.
+async fn retargeted<S: Store>(
+    ctx: &Context<'_, S>,
+    id: &str,
+    branch: &str,
+) -> Result<ActionError, ActionError> {
+    let stale = Stale {
+        reason: "target_moved".into(),
+        seen_head: String::new(),
+        at: ctx.clock.now() as i64,
+    };
+    let w = fields(
+        id,
+        vec![("stale", stale.encode()), ("authorized", String::new())],
+    );
+    ctx.store.apply(&w).await.map_err(map_apply)?;
+    let why = format!("the go was not given for {branch}, where the pull request merges now");
+    Ok(refused(Refusal::new(REVISION_STALE, "target_branch", why)))
+}
+
 /// The alert of a finished run, deposited by the envelope (a module cannot write signals).
 pub(super) struct Alert(pub String);
 
@@ -221,8 +242,14 @@ impl<R: Repo> Agents<R> {
         };
         let ok = allowed(&caller, &g.session, &g.l.ext.chantier);
         take_checks(&g.l.facts(), ok).map_err(refused)?;
-        self.merge_gate_in(&ctx.store, ctx.projects, &g.l.ext)
-            .await?;
+        let ext = &g.l.ext;
+        if let Some(m) = self.merge_read(&ctx.store, ctx.projects, ext).await? {
+            let given = ext.authorized.as_ref().map(|a| a.target_branch.as_str());
+            if given != Some(&m.branch) {
+                return Err(retargeted(ctx, &g.id, &m.branch).await?);
+            }
+            self.merge_holds(&ctx.store, ext, &m).await?;
+        }
         bound(&g.l.ext.fingerprint, &g.command, &g.rel_dir)
             .then_some(())
             .and_then(|()| rel_dir(&g.rel_dir))
@@ -800,6 +827,7 @@ mod tests {
         anvil_agents::pilot::Authorized {
             fingerprint: fp,
             at: 1,
+            target_branch: String::new(),
         }
         .encode()
     }

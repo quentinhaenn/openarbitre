@@ -26,11 +26,43 @@ pub(super) fn read_change(root: &Path, target: &str, head: &str) -> Result<Chang
     diff_change(root, base, head)
 }
 
-/// What `head` brings to the default branch, as a submission from `copy` records it.
-// ponytail: the target as this clone last fetched it; a head that merged a newer one fetched it too
-pub(super) fn submitted_change(copy: &Path, head: &str) -> Result<Change, String> {
-    let target = default_base(copy).and_then(|b| commit_sha(copy, &b));
-    read_change(copy, &target.ok_or("no target branch")?, head)
+/// What `head` brings to the branch it merges into, as a submission from `copy` records it: the
+/// target of the pull request `pr` (its locator and branch), else the default branch.
+// ponytail: the default branch as this clone last fetched it; a head that merged a newer one
+// fetched it too
+pub(super) fn submitted_change(
+    copy: &Path,
+    head: &str,
+    pr: Option<(&str, &str)>,
+) -> Result<Change, String> {
+    let (branch, target) = if let Some((locator, branch)) = pr {
+        (branch.to_string(), target_of(copy, locator, branch)?)
+    } else {
+        let base = default_base(copy).ok_or("no target branch")?;
+        let commit = commit_sha(copy, &base).ok_or("no target branch")?;
+        (base.trim_start_matches("origin/").to_string(), commit)
+    };
+    Ok(Change {
+        target: branch,
+        ..read_change(copy, &target, head)?
+    })
+}
+
+/// The commit of `branch`, fetched now from the repository of the pull request `locator`.
+fn target_of(root: &Path, locator: &str, branch: &str) -> Result<String, String> {
+    let (owner, repo, _) = pr_locator(locator).ok_or_else(|| no("not a pull request"))?;
+    let here = (owner.to_ascii_lowercase(), repo.to_ascii_lowercase());
+    if origin_repo(root) != Some(here) {
+        return Err(no("the clone is not of the pull request's repository"));
+    }
+    guards(root).map_err(unreadable)?;
+    let tracked = format!("refs/remotes/origin/{branch}");
+    fetch(root, &format!("+refs/heads/{branch}:{tracked}"))?;
+    commit_sha(root, &tracked).ok_or_else(|| no("no target branch"))
+}
+
+fn no(what: &str) -> String {
+    format!("unreadable change: {what}")
 }
 
 /// `anchors` read on `from`, carried to the commit `to` in the same order; anything that cannot
@@ -107,6 +139,7 @@ fn diff_change(root: &Path, base: String, tip: &str) -> Result<Change, String> {
         merge_base: base,
         patch,
         anchors: read.anchors,
+        target: String::new(),
     })
 }
 
@@ -134,27 +167,24 @@ pub(super) fn pr_at(
     if let Some(r) = simulated::read(o, old) {
         return r;
     }
-    let no = |what: &str| format!("unreadable change: {what}");
     let head = o.head.as_deref().ok_or_else(|| no("the head is unknown"))?;
     let base = o.base.as_deref();
     let base = base.ok_or_else(|| no("the target branch is unknown"))?;
-    let (owner, repo, n) = pr_locator(locator).ok_or_else(|| no("not a pull request"))?;
-    let here = (owner.to_ascii_lowercase(), repo.to_ascii_lowercase());
-    if origin_repo(root) != Some(here) {
-        return Err(no("the clone is not of the pull request's repository"));
-    }
-    guards(root).map_err(unreadable)?;
-    let tracked = format!("refs/remotes/origin/{base}");
-    fetch(root, &format!("+refs/heads/{base}:{tracked}"))?;
+    let target = target_of(root, locator, base)?;
     if !has_commit(root, head) {
+        let (_, _, n) = pr_locator(locator).ok_or_else(|| no("not a pull request"))?;
         fetch(root, &format!("refs/pull/{n}/head"))?;
+        if !has_commit(root, head) {
+            return Err(no("the head could not be fetched"));
+        }
     }
-    let target = commit_sha(root, &tracked).ok_or_else(|| no("no target branch"))?;
-    if o.state == ForgeState::Merged {
+    let mut read = if o.state == ForgeState::Merged {
         merged_change(root, &target, head, old)
     } else {
         pr_change(root, &target, head, old)
-    }
+    }?;
+    read.change.target = base.into();
+    Ok(read)
 }
 
 /// Git for the tests whose repositories are names only.
@@ -164,7 +194,8 @@ pub(super) mod simulated {
 
     thread_local!(static UNCHANGED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
-    /// From now on in this test, every pull request brings exactly the validated change.
+    /// From now on in this test, every pull request brings exactly the validated change,
+    /// to its own target.
     pub(in super::super) fn every_pr_is_unchanged() {
         UNCHANGED.set(true);
     }
@@ -177,7 +208,10 @@ pub(super) mod simulated {
                 .collect()
         };
         UNCHANGED.get().then(|| {
-            let change = old.ok_or("no validated change")?.clone();
+            let change = Change {
+                target: o.base.clone().unwrap_or_default(),
+                ..old.ok_or("no validated change")?.clone()
+            };
             Ok(PrChange {
                 head: o.head.clone().unwrap_or_default(),
                 carried: all(&change),

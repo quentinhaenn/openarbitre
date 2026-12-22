@@ -177,6 +177,7 @@ impl W {
         let auth = Authorized {
             fingerprint: "F".into(),
             at,
+            target_branch: String::new(),
         };
         let v = if at == 0 {
             String::new()

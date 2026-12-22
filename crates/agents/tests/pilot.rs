@@ -14,7 +14,10 @@ fn id<T: std::fmt::Debug>(r: Result<T, Refusal>) -> &'static str {
 #[test]
 fn go_nominal_then_copy_step() {
     let (i, e) = (item(Active, Pilot), ext());
-    assert_eq!(grant_checks(&facts(&i, &e, true), "F1"), Ok(Go::CheckCopy));
+    assert_eq!(
+        grant_checks(&facts(&i, &e, true), "F1", ""),
+        Ok(Go::CheckCopy)
+    );
     assert_eq!(grant_copy(&CopyState::Conforming, 1), None);
 }
 
@@ -22,7 +25,7 @@ fn go_nominal_then_copy_step() {
 fn go_refusals_by_step() {
     let (active, pilot) = (item(Active, Pilot), ext());
     let go = |i: &anvil_core::Item, e: &Extension, playable, fp| {
-        grant_checks(&facts(i, e, playable), fp)
+        grant_checks(&facts(i, e, playable), fp, "")
     };
     let mut by_hand = ext();
     by_hand.form = "by_hand".into();
@@ -54,25 +57,28 @@ fn go_checks_run_in_the_fixed_order() {
     let active = item(Active, Pilot);
     let e = ext();
     // changed fingerprint (5) and blocked (6) -> changed
-    assert_eq!(id(grant_checks(&facts(&active, &e, false), "F0")), CHANGED);
+    assert_eq!(
+        id(grant_checks(&facts(&active, &e, false), "F0", "")),
+        CHANGED
+    );
     // not authorizable (1) and executing (4) -> not authorizable
     let mut both = ext();
     both.form = "decision".into();
     both.executing = true;
     assert_eq!(
-        id(grant_checks(&facts(&active, &both, true), "F1")),
+        id(grant_checks(&facts(&active, &both, true), "F1", "")),
         NOT_AUTHORIZABLE
     );
     // executing (4) and changed (5) -> executing
     let mut running = ext();
     running.executing = true;
     assert_eq!(
-        id(grant_checks(&facts(&active, &running, true), "F0")),
+        id(grant_checks(&facts(&active, &running, true), "F0", "")),
         EXECUTING
     );
     // blocked (6) wins over a stale copy (7): step 7 is never reached
     assert_eq!(
-        id(grant_checks(&facts(&active, &e, false), "F1")),
+        id(grant_checks(&facts(&active, &e, false), "F1", "")),
         NOT_PLAYABLE
     );
 }
@@ -82,16 +88,81 @@ fn a_repeated_go_changes_nothing_a_go_on_another_fingerprint_is_changed() {
     let i = item(Active, Pilot);
     let mut e = ext();
     e.authorized = authorized("F1");
-    assert_eq!(grant_checks(&facts(&i, &e, true), "F1"), Ok(Go::Unchanged));
+    assert_eq!(
+        grant_checks(&facts(&i, &e, true), "F1", ""),
+        Ok(Go::Unchanged)
+    );
     // first answer wins even while executing or blocked
     e.executing = true;
-    assert_eq!(grant_checks(&facts(&i, &e, false), "F1"), Ok(Go::Unchanged));
-    assert_eq!(id(grant_checks(&facts(&i, &e, true), "F0")), CHANGED);
+    assert_eq!(
+        grant_checks(&facts(&i, &e, false), "F1", ""),
+        Ok(Go::Unchanged)
+    );
+    assert_eq!(id(grant_checks(&facts(&i, &e, true), "F0", "")), CHANGED);
     // authorization on a fingerprint the gesture no longer has: never "unchanged"
     let mut moved = ext();
     moved.fingerprint = "F2".into();
     moved.authorized = authorized("F1");
-    assert_eq!(id(grant_checks(&facts(&i, &moved, true), "F1")), CHANGED);
+    assert_eq!(
+        id(grant_checks(&facts(&i, &moved, true), "F1", "")),
+        CHANGED
+    );
+}
+
+// CTDD: ST-208 T-d, T-e: a go is for one fingerprint and one branch
+#[test]
+fn a_go_for_another_branch_is_a_new_go_with_every_check() {
+    let i = item(Active, Pilot);
+    let mut e = ext();
+    e.authorized = authorized("F1");
+    let for_main = |a: Authorized| Authorized {
+        target_branch: "main".into(),
+        ..a
+    };
+    e.authorized = e.authorized.map(for_main);
+    let go = |e: &Extension, playable, branch| grant_checks(&facts(&i, e, playable), "F1", branch);
+    assert_eq!(go(&e, true, "main"), Ok(Go::Unchanged));
+    assert_eq!(go(&e, true, "release"), Ok(Go::CheckCopy));
+    assert_eq!(go(&e, true, ""), Ok(Go::CheckCopy));
+    assert_eq!(id(go(&e, false, "release")), NOT_PLAYABLE);
+    e.executing = true;
+    assert_eq!(id(go(&e, true, "release")), EXECUTING);
+}
+
+// CTDD: RG-208-41, arbitration 2: another pull request can have the same head
+#[test]
+fn a_merge_command_names_the_checked_pull_request_and_the_validated_head() {
+    let check = |c: &str| pinned(c, "acme/app#7", "abc1");
+    for c in [
+        "gh pr merge 7 --match-head-commit abc1",
+        "GH_TOKEN=$(gh auth token) gh  pr merge 7 \\\n --match-head-commit abc1 --merge -d",
+        "gh pr merge 7 --match-head-commit abc1 && git pull",
+        "gh pr merge 7 --match-head-commit abc1; git pull",
+    ] {
+        assert_eq!(check(c), Ok(()), "{c}");
+    }
+    for c in [
+        "",
+        "gh pr merge 7",
+        "gh pr merge 7 --match-head-commit",
+        "gh pr merge 7 --match-head-commit abc12",
+        "gh pr merge 7 --match-head-commit abc",
+        "gh pr merge 8 --match-head-commit abc1",
+        "gh pr merge 77 --match-head-commit abc1",
+        "gh pr merge 7 --match-head-commit abc1 --match-head-commit abc2",
+        "gh pr merge 7 --match-head-commit abc1 && gh pr merge 8",
+        "gh pr merge 7 # --match-head-commit abc1",
+        "gh pr merge 7 --body '--match-head-commit abc1'",
+    ] {
+        let r = check(c).unwrap_err();
+        assert_eq!((r.id, r.field.as_str()), (MERGE_NOT_PINNED, "command"));
+        let text = "gh pr merge 7 --match-head-commit abc1";
+        assert!(r.reason.contains(text), "{}", r.reason);
+    }
+    for (pr, head) in [("", "abc1"), ("acme/app#7", ""), ("acme/app", "abc1")] {
+        assert!(pinned("gh pr merge 7 --match-head-commit abc1", pr, head).is_err());
+        assert!(pinned("gh pr merge  --match-head-commit ", pr, head).is_err());
+    }
 }
 
 #[test]
@@ -268,9 +339,19 @@ fn codecs_round_trip_and_malformed_is_none() {
     let a = Authorized {
         fingerprint: "F".into(),
         at: 3,
+        target_branch: String::new(),
     };
     assert_eq!(a.encode(), r#"{"at":3,"fingerprint":"F"}"#);
-    assert_eq!(Authorized::decode(&a.encode()), Ok(Some(a)));
+    assert_eq!(Authorized::decode(&a.encode()), Ok(Some(a.clone())));
+    let a = Authorized {
+        target_branch: "main".into(),
+        ..a
+    };
+    let stored = r#"{"at":3,"fingerprint":"F","target_branch":"main"}"#;
+    assert_eq!(a.encode(), stored);
+    assert_eq!(Authorized::decode(stored), Ok(Some(a)));
+    let bad = r#"{"at":3,"fingerprint":"F","target_branch":1}"#;
+    assert_eq!(Authorized::decode(bad), Err(Malformed));
     let s = Stale {
         reason: "head_moved".into(),
         seen_head: "h".into(),
