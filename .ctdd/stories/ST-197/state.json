@@ -37,7 +37,8 @@
     },
     "8_review": {
       "status": "in_progress",
-      "note": "PR 1"
+      "file": ".ctdd/stories/ST-197/07_review.md",
+      "note": "PR 1: independent Opus review, 2 majors and the minors fixed; pilot stop before merge. PR 2 to come"
     }
   },
   "plan": {
