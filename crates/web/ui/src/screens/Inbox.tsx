@@ -1,6 +1,6 @@
 // Inbox of frictions: a one-line capture from any screen (`Capture`), the list, triage, and the proposals of the triage agent. Real: inbox.add, list; the gestures (triage, edit, accept, dismiss, delete) are pilot actions. Off until the module is enabled.
-import { useEffect, useState } from 'react'
-import { list, post, type Obj, type Result } from '../api.ts'
+import { useEffect, useRef, useState } from 'react'
+import { isUnknown, list, post, sent, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { inboxNew } from '../counters.ts'
 import { acceptAllInput, acceptInput, backgroundTasks, captureDefault, checkDraft, cleanText, contextOf, DRAFT, exportMd, handOffered, inboxStep, inScopeRows, KINDS, type Kind, NEEDS, proposalLine, reposOf, runEach, sections, TEXT_MAX, tickAll, toFrictions, TRIAGE, TRIAGE_AGENT, type Friction } from '../inbox.ts'
@@ -13,24 +13,32 @@ import { useScope } from '../scope.ts'
 import { useLastRead, useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, MoreMenu, PageHead, Unoffered, UNSERVED } from '../ui.tsx'
 
-/** Runs a call, shows its outcome line, re-reads the store. */
+/** Runs a write, shows its outcome line, re-reads the store; true when the server accepted. */
 function useSay() {
   const s = useStore()
   return async (p: Promise<Result | null>, ok = 'Done.') => {
-    try {
-      const x = await p
-      s.setSay(!x ? { ok: false, text: 'Nothing was sent: open the Touch ID window first.' } : x.ok ? { ok: true, text: ok } : outcomeLine(x))
-    } catch {
-      s.setSay({ ok: false, text: 'The server cannot be reached.' })
-    }
+    const x = await p
+    if (x) s.setSay(x.ok ? { ok: true, text: ok } : outcomeLine(x)) // null: the store says why
     s.reload()
+    return !!x?.ok
   }
 }
 
 const ENVS = ['employer', 'personal'] as const
 
 /** The one-line capture, opened from the top bar or the F key on any screen. */
+/** Closes this box only while it is on screen: a late answer must not close one opened since. */
+function useDone(onClose: () => void) {
+  const shown = useRef(false)
+  useEffect(() => {
+    shown.current = true
+    return () => { shown.current = false }
+  }, [])
+  return () => { if (shown.current) onClose() }
+}
+
 export function Capture({ onClose }: { onClose: () => void }) {
+  const done = useDone(onClose)
   const route = useRoute()
   const say = useSay()
   const [scope] = useScope()
@@ -41,20 +49,24 @@ export function Capture({ onClose }: { onClose: () => void }) {
   const [kind, setKind] = useState<Kind>('friction')
   const [text, setText] = useState('')
   const [shot, setShot] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const where = [String(contextOf(route).screen), route.project, route.g && `request ${route.g}`].filter(Boolean).join(' · ')
   const pickEnv = (next: (typeof ENVS)[number]) => {
     const e = env === next ? null : next
     setEnv(e)
     if (!projects.some((p) => p.name === project && (!e || p.environment === e))) setProject('')
   }
-  const send = () => {
+  const send = async () => {
+    if (busy) return
+    setBusy(true)
     const screenshot = shot?.trim()
-    void say(post('inbox.add', { text: text.trim(), kind, ...contextOf(route), project: project || undefined, ...(screenshot ? { screenshot } : {}) }), 'Noted in the inbox.')
-    onClose()
+    const ok = await say(sent(post('inbox.add', { text: text.trim(), kind, ...contextOf(route), project: project || undefined, ...(screenshot ? { screenshot } : {}) })), 'Noted in the inbox.')
+    setBusy(false)
+    if (ok) done()
   }
   return (
     <Modal title="Note a friction or a need" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
-      <form className="rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send() }}>
+      <form className="rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void send() }}>
         <div className="flex items-center justify-between gap-3">
           <div role="group" aria-label="Kind" className="flex rounded-lg bg-hover p-0.5 text-[13px]">
             {KINDS.map((k) => (
@@ -83,7 +95,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
           </label>
           <span className="flex items-center gap-3">
             Enter to save · Esc to cancel
-            <Button type="submit" v="primary" size="sm" disabled={!text.trim()}>Save</Button>
+            <Button type="submit" v="primary" size="sm" disabled={!text.trim() || busy}>Save</Button>
           </span>
         </div>
         {shot !== null && <input aria-label="Screenshot file path" value={shot} onChange={(e) => setShot(e.target.value)} placeholder="/Users/me/Desktop/screenshot.png" className="mt-2 h-8 w-full rounded-md border border-line-strong px-2.5 text-[13px]" />}
@@ -94,6 +106,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
 
 /** Hand a friction to a story-writer session (ST-67): editable text, repository, then the item is triaged `story`. */
 function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose: () => void }) {
+  const done = useDone(onClose)
   const { run, setSay, reload } = useStore()
   const [text, setText] = useState(f.text)
   const [repo, setRepo] = useState(repos[0] ?? '')
@@ -105,14 +118,14 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
     setBusy(true)
     const r = await run(DRAFT, { text: d.text, repo: d.repo })
     if (!r || !r.ok) {
-      setSay(r ? outcomeLine(r) : { ok: false, text: 'Nothing was sent: open the Touch ID window first.' })
+      if (r) setSay(outcomeLine(r))
       return setBusy(false)
     }
     // launch first, then triage: a failed triage leaves the item `new` while the session runs (A-4)
     const t = await run('inbox.triage', { id: f.id, to: 'story' })
-    setSay(t?.ok ? { ok: true, text: 'A story-writer session started on it.' } : { ok: false, text: 'A session started, but the item could not be marked: it stays new.' })
+    setSay(t?.ok ? { ok: true, text: 'A story-writer session started on it.' } : { ok: false, text: isUnknown(t) ? 'A session started, but marking the item is not confirmed.' : 'A session started, but the item could not be marked: it stays new.' })
     reload()
-    onClose()
+    done()
   }
   return (
     <Modal title="Hand to an agent" onClose={onClose} className="fixed top-[12%] left-1/2 w-[560px] max-w-[92vw] -translate-x-1/2">
@@ -143,24 +156,29 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
 
 /** Refine a provisional item (ST-91): its text and the story or PR it became. */
 function RefineBox({ f, onClose }: { f: Friction; onClose: () => void }) {
+  const done = useDone(onClose)
   const say = useSay()
   const { run } = useStore()
   const [text, setText] = useState(f.text)
   const [ref, setRef] = useState(f.ref ?? '')
-  const save = () => {
-    void say(run('inbox.edit', { id: f.id, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) }), 'Saved.')
-    onClose()
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (busy) return
+    setBusy(true)
+    const ok = await say(run('inbox.edit', { id: f.id, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) }), 'Saved.')
+    setBusy(false)
+    if (ok) done()
   }
   return (
     <Modal title="Refine" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
-      <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) save() }}>
+      <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void save() }}>
         <label className="sr-only" htmlFor="refine-text">Text</label>
         <textarea id="refine-text" data-autofocus rows={4} maxLength={500} value={text} onChange={(e) => setText(e.target.value)} className="w-full rounded-md border-2 border-action px-3 py-2 text-[13px]" />
         <label className="block text-xs text-soft" htmlFor="refine-ref">Story or PR it became (ST-90, #123 or a URL)</label>
         <input id="refine-ref" value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2.5 text-[13px]" />
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onClose}>Cancel</Button>
-          <Button type="submit" v="primary" disabled={!text.trim()}>Save</Button>
+          <Button type="submit" v="primary" disabled={!text.trim() || busy}>Save</Button>
         </div>
       </form>
     </Modal>
@@ -169,17 +187,22 @@ function RefineBox({ f, onClose }: { f: Friction; onClose: () => void }) {
 
 /** Rewrite the proposal of an item (ST-94): target, text and group, through `inbox.propose`. */
 function ProposeBox({ f, onClose }: { f: Friction; onClose: () => void }) {
+  const done = useDone(onClose)
   const say = useSay()
   const [to, setTo] = useState(f.proposal?.to ?? 'backlog')
   const [text, setText] = useState(f.proposal?.text ?? f.text)
   const [ref, setRef] = useState(f.proposal?.ref ?? '')
-  const save = () => {
-    void say(post('inbox.propose', { id: f.id, to, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) }), 'Proposal saved.')
-    onClose()
+  const [busy, setBusy] = useState(false)
+  const save = async () => {
+    if (busy) return
+    setBusy(true)
+    const ok = await say(sent(post('inbox.propose', { id: f.id, to, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) })), 'Proposal saved.')
+    setBusy(false)
+    if (ok) done()
   }
   return (
     <Modal title="Edit the proposal" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
-      <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) save() }}>
+      <form className="space-y-3 rounded-2xl bg-surface p-4 shadow-window" onSubmit={(e) => { e.preventDefault(); if (text.trim()) void save() }}>
         <label className="block text-xs text-soft" htmlFor="propose-to">Target</label>
         <select id="propose-to" value={to} onChange={(e) => setTo(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2 text-[13px]">
           {TRIAGE.map((x) => <option key={x.to} value={x.to}>{x.label}</option>)}
@@ -190,7 +213,7 @@ function ProposeBox({ f, onClose }: { f: Friction; onClose: () => void }) {
         <input id="propose-ref" value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} className="h-8 w-full rounded-md border border-line-strong px-2.5 text-[13px]" />
         <div className="flex justify-end gap-2">
           <Button type="button" onClick={onClose}>Cancel</Button>
-          <Button type="submit" v="primary" disabled={!text.trim()}>Save</Button>
+          <Button type="submit" v="primary" disabled={!text.trim() || busy}>Save</Button>
         </div>
       </form>
     </Modal>
@@ -250,14 +273,19 @@ export function Inbox() {
   const [proposing, setProposing] = useState<Friction | null>(null)
   const [group, setGroup] = useState<string[]>([])
   const [link, setLink] = useState('')
+  const [linking, setLinking] = useState(false)
   const canEdit = s.can(['inbox.edit']).real
   const win = needsWindow(s.presence?.open)
   const prog = useRead(ACTION, { repo: absolute(projects.flatMap((p) => p.repos)) }, s.can([ACTION]).real)
   const closed = new Set((prog?.ok ? toStories(prog.data) : []).filter(finished).map((x) => x.story.toUpperCase()))
   const every = r?.ok ? toFrictions(r.data) : []
   const { fresh, refine, done, rest } = sections(inScopeRows(every, scope, envOf), closed)
-  const linkGroup = () => {
-    void say(runEach(s.run, group.map((id) => ({ action: 'inbox.edit', input: { id, ref: link.trim() } }))), 'Linked.')
+  const linkGroup = async () => {
+    if (linking) return
+    setLinking(true)
+    const ok = await say(runEach(s.run, group.map((id) => ({ action: 'inbox.edit', input: { id, ref: link.trim() } }))), 'Linked.')
+    setLinking(false)
+    if (!ok) return
     setGroup([])
     setLink('')
   }
@@ -318,7 +346,7 @@ export function Inbox() {
       {canEnable && (
         <Card className="flex items-center justify-between gap-4 px-4 py-3">
           <p className="text-[13px] text-soft">The inbox is off. Turn it on to note frictions and needs from any screen and triage them here.</p>
-          <Button v="primary" onClick={() => void say(post('anvil.module.enable', { module: 'inbox' }), 'Inbox enabled.')}>Enable the inbox</Button>
+          <Button v="primary" onClick={() => void say(sent(post('anvil.module.enable', { module: 'inbox' })), 'Inbox enabled.')}>Enable the inbox</Button>
         </Card>
       )}
       {!real && !canEnable && <Unoffered what="The inbox is not available" action={NEEDS.join(', ')} />}
@@ -361,10 +389,10 @@ export function Inbox() {
             <Card className="overflow-hidden">
               <CardHead title={`To refine (${refine.length})`} sub="Provisional: edit the text, group items under one story or PR; they close by themselves when that story is done (or close them by hand)." />
               {canEdit && group.length > 0 && (
-                <form className="flex items-center gap-2 border-t border-line px-4 py-2 text-[13px]" onSubmit={(e) => { e.preventDefault(); if (link.trim()) linkGroup() }}>
+                <form className="flex items-center gap-2 border-t border-line px-4 py-2 text-[13px]" onSubmit={(e) => { e.preventDefault(); if (link.trim()) void linkGroup() }}>
                   <b>{group.length} selected</b>
                   <input aria-label="Story or PR" value={link} onChange={(e) => setLink(e.target.value)} placeholder="ST-90 or #123" className="h-7 w-40 rounded-md border border-line-strong px-2" />
-                  <Button type="submit" size="sm" disabled={!link.trim() || !!win} title={win ?? undefined}>Link them</Button>
+                  <Button type="submit" size="sm" disabled={!link.trim() || !!win || linking} title={win ?? undefined}>Link them</Button>
                   <Button type="button" size="sm" v="ghost" disabled={!!win} title={win ?? undefined} onClick={removeGroup}>Delete ticked</Button>
                 </form>
               )}

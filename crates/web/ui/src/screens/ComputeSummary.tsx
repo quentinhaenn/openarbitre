@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { post } from '../api.ts'
+import { isUnknown, post, sent } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { summarizeInput } from '../summarize.ts'
 import { useStore } from '../store.tsx'
@@ -14,15 +14,11 @@ export function ComputeSummary({ pr, head, onDone }: { pr: string; head: string;
   const run = async () => {
     setBusy(true)
     setRefusal('')
-    try {
-      const r = await post('diff.summarize', summarizeInput(pr, head))
-      if (r.ok) onDone()
-      else setRefusal(outcomeLine(r).text)
-    } catch {
-      setRefusal('The server cannot be reached. Nothing was sent.')
-    } finally {
-      setBusy(false)
-    }
+    const r = await sent(post('diff.summarize', summarizeInput(pr, head)))
+    if (r.ok) onDone()
+    else setRefusal(outcomeLine(r).text)
+    if (isUnknown(r)) st.reload()
+    setBusy(false)
   }
   return (
     <div className="flex flex-wrap items-center gap-2">

@@ -1,6 +1,6 @@
 // A request (gesture) card: a pure function of the `agents.gesture.show` data, and the pilot call it can make.
 // Ported from the Leptos `card.rs`; field names are the show contract. Words: wireframe/jargon.md.
-import { list, num, str, strings, type Obj, type Result } from './api.ts'
+import { UNKNOWN_OUTCOME, list, num, str, strings, type Obj, type Result } from './api.ts'
 import { PR_SENTENCE } from './prs.ts'
 
 export type Kind = 'authorize' | 'by_hand' | 'decision'
@@ -316,21 +316,26 @@ const SENTENCE: Record<string, [string, boolean]> = {
   last_authenticator: ['the last authenticator cannot be removed.', false],
   lock_unreadable: ['the screen lock cannot be read on this machine.', false],
   settings_invalid: ['that setting is not valid.', true],
-  unreachable: ['the server stopped answering; this may have been received. Read the state before trying again.', false],
   orchestrator_exists: ['this project already has an orchestrator.', false],
   orchestrator_unknown: ['this project has no orchestrator.', false],
   launcher_cannot_push: ['this launcher cannot deliver messages to a session.', false],
   storage_unavailable: ['the store could not be read.', true],
 }
 
+/** The page's own ids: their message is said as it is (ST-214 RG-04). */
+const OWN = new Set(['touch_id', 'enrol', 'unexpected'])
+
 export function sentence(id: string, message: string): string {
+  if (id === 'unreachable') return UNKNOWN_OUTCOME
+  if (OWN.has(id)) return message
+  if (id === 'pr_merge_unconfirmed') return SENTENCE[id][0].replace(/^./, (c) => c.toUpperCase())
   const s = SENTENCE[id]
   if (!s) return `Refused: ${message}`
   return s[1] && message ? `Refused: ${s[0]} ${message}` : `Refused: ${s[0]}`
 }
 
 /** How long a status line stays, in ms: longer when it says that an outcome is unknown (ST-214 RG-08). */
-export const lineMs = (_text: string): number => { throw new Error('ST-214 T-2') }
+export const lineMs = (text: string): number => (text.includes(UNKNOWN_OUTCOME) ? 20_000 : 6_000)
 
 /** The line shown after a pilot request. */
 export const outcomeLine = (r: Result): { ok: boolean; text: string } =>
@@ -355,10 +360,13 @@ export const DISMISS_NOTE = 'Dismissed by the pilot: its source changed.'
 /** What "Check live state" tells the pilot (ST-61 RG-3.1). */
 export const LIVE_SAID = 'Checked: runs settled, sources re-read. This cannot look inside a deploy target.'
 
-/** Settle lost runs, then re-read the sources when offered; the first refusal is the result. Never a pilot call. */
+/** Settle lost runs, then re-read the sources when offered; the first answer that is not ok is the result. Never a pilot call. */
 export async function liveCheck(call: (action: string) => Promise<Result>, offered: (action: string) => boolean): Promise<Result> {
   const r = await call('agents.exec.recover')
   if (!r.ok) return r
-  if (offered('anvil.source.refresh')) await call('anvil.source.refresh')
+  if (offered('anvil.source.refresh')) {
+    const read = await call('anvil.source.refresh')
+    if (!read.ok) return read
+  }
   return r
 }

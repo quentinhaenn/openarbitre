@@ -1,7 +1,7 @@
 // Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, phase documents, rules and verdicts.
 import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, noteTarget, OPTION, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, NOTHING_SENT, noteTarget, OPTION, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -174,7 +174,7 @@ function PhaseReview({ s }: { s: Story }) {
   const msg = windowMessage(presence?.open)
   const give = (verdict: 'approve' | 'changes') =>
     void run(VERDICT, verdictInput(s.story, repos, d, verdict, note)).then((x) => {
-      setSaid(x === null ? 'Open the Touch ID window first.' : x.ok ? '' : x.message || x.id)
+      setSaid(x === null ? NOTHING_SENT : x.ok ? '' : x.message || x.id)
       if (x?.ok) setNote('')
     })
   return (

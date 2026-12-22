@@ -573,3 +573,79 @@ html[data-theme=g3] [data-g3] .leaf .reg { color: color-mix(in srgb, var(--text)
   [data-g3] .vbar { gap: 2px 16px }
   [data-g3] .dock .next { max-width: 200px }
 }
+
+/* ============ Laws (ST-205) ============ */
+/* List, the rule on vellum, the source on iron. */
+[data-g3].laws {
+  grid-template-columns: 288px minmax(0, 1fr) minmax(0, 1.3fr); grid-template-rows: minmax(0, 1fr);
+  & ul { margin: 0; padding: 0; list-style: none }
+  & p { margin: 0 }
+
+  & .say { margin: 0 16px 8px; padding: 8px 10px; border-left: 2px solid var(--attention); font: 14px/1.45 var(--ui); color: var(--attention); overflow-wrap: anywhere }
+  & .gh h3 { margin: 0; color: var(--text) }
+  & .gh p { overflow-wrap: anywhere }
+  & .note { padding: 8px 16px; font: 14px/1.45 var(--ui); color: var(--text-secondary) }
+  & .acts { display: grid; gap: 4px; padding: 4px 16px 8px; overflow-wrap: anywhere }
+  & .acts > p:first-child { display: flex; flex-wrap: wrap; gap: 8px }
+  & .file { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; min-height: 36px; padding: 6px 15px; border-top: 1px solid var(--border); color: var(--text); text-decoration: none }
+  & .file:hover, & .file[aria-current] { background: var(--hover) }
+  & .li { grid-template-columns: 56px minmax(0, 1fr) }
+  & .li .t { overflow-wrap: anywhere }
+  & .li .sub { grid-area: 2 / 2; margin: 0 }
+  & a.btn { text-decoration: none }
+  & .acts .quiet { justify-self: start; padding-left: 0 }
+
+  & .fr.none { grid-column: 2 / -1 }
+  & .hero { padding-bottom: 0 }
+  & .hero h1 { overflow-wrap: anywhere }
+  & .blk .seal { display: flex }
+  & .detail { margin: 6px 0 0 33px; font: 14px/1.45 var(--ui); color: var(--text-secondary); overflow-wrap: anywhere }
+  & .warn { margin: 12px 0; padding-left: 12px; border-left: 2px solid var(--attention); font: 15px/1.45 var(--ui); color: var(--attention) }
+  & .finds :is(button, .out) { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 8px 4px; border: 0; border-bottom: 1px solid var(--rule); background: none; text-align: left; font: 14px/1.45 var(--ui); color: var(--text); overflow-wrap: anywhere }
+  & .finds button:hover { background: var(--hover) }
+  & .finds :is(button, .out) > span { min-width: 0 }
+  & :is(.finds, .fnd) svg { flex: none; align-self: center; color: var(--error) }
+  & .entry { padding: 6px 0; border-bottom: 1px solid var(--rule); font: 14px/1.45 var(--ui); overflow-wrap: anywhere }
+  & summary { min-height: 32px; cursor: pointer; font: 500 14px/32px var(--ui); color: var(--action) }
+  & .spec { max-height: 360px; padding: 10px 12px }
+
+  & .src { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 20px 16px 16px; border-left: 1px solid var(--border); background: var(--iron-rail, var(--iron)); background-blend-mode: soft-light, normal }
+  & .src h2 { margin: 0; color: var(--text-secondary); overflow-wrap: anywhere }
+  & .src .code { flex: 0 1 auto; min-height: 0; margin-bottom: 0; padding: 6px 0; container-type: inline-size; color: var(--text) }
+  & .src .row { width: max-content; min-width: 100% }
+  & .src .ln { white-space: pre; overflow-wrap: normal; line-height: 24px }
+  & .src .ln.hit { background: color-mix(in srgb, var(--brass) 13%, transparent) }
+  & .src .ln.flagged .n { color: var(--error) }
+  & .src .ln:focus { outline: 2px solid var(--action); outline-offset: -2px }
+  & .src .sg { display: inline-flex; align-self: center; color: var(--error) }
+  & .fnd { position: sticky; left: 0; width: 100cqw; box-sizing: border-box; padding: 4px 12px 6px 64px; font: 13px/1.45 var(--ui); background: color-mix(in srgb, var(--error) 9%, transparent) }
+  & .fnd p { display: flex; gap: 8px; overflow-wrap: anywhere }
+  & .k-comment { font-style: italic; color: var(--text-secondary) }
+  & .k-keyword { color: var(--bronze-ink) }
+  & .k-id { padding: 0 3px; border: 1px solid color-mix(in srgb, var(--brass) 60%, transparent); border-radius: 3px; color: var(--bronze-ink) }
+  & :is(.k-title, .k-value) { font-style: italic }
+  & .k-builtin { color: var(--action) }
+  & .k-literal { color: var(--success) }
+  & .k-operator { color: var(--text-secondary) }
+  & .k-invalid { text-decoration: underline wavy var(--error); text-underline-offset: 3px }
+}
+/* no room for three columns: the source goes under the rule */
+@media (min-width: 901px) and (max-width: 1180px) {
+  [data-g3].laws {
+    grid-template-columns: 288px minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr);
+    & .lp, & .fr.none { grid-row: 1 / -1 }
+    & .src { grid-column: 2; border-left: 0; border-top: 1px solid var(--border) }
+  }
+}
+@media (prefers-reduced-motion: no-preference) { [data-g3].laws .src .code { scroll-behavior: smooth } }
+@media (max-width: 900px) {
+  [data-g3].laws {
+    & .folio { --gut: 26px }
+    & .src { padding: 16px 12px 24px; border-left: 0; border-top: 1px solid var(--border) }
+    & :is(.lp a, .lp button, .fr a, .fr button, .fr summary, .file) { min-height: 44px }
+    & .btn { height: auto }
+    & .fr .backb { align-self: flex-start }
+    & summary { line-height: 44px }
+    & .fnd { padding-left: 46px }
+  }
+}

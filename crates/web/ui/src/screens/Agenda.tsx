@@ -1,7 +1,7 @@
 // Agenda (frames 04, 04b): the day and the week in one place: capacity per environment, the calendar timeline, your list, recurring blocks, and the calendar sync. Real: plan.list, plan.day, plan.day.timeline, plan.week, plan.block.*, plan.blocks.*, plan.capacity.*, plan.arbitrate.
 import { AlertCircle, ArrowDown, ArrowUp, CalendarDays, CalendarSync as SyncIcon, Check, GripVertical, LayoutList, Minus, Plus, Trash2, Undo2 } from 'lucide-react'
 import { Fragment, useState } from 'react'
-import { list, post, read, type Result } from '../api.ts'
+import { list, post, read, sent, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { dayInput, blockSetInput, blocksInScope, addDefaultProject, capacityText, loadText, itemsInScope, nowTop, projectsInScope, slot, syncView, weekDayLoad } from '../agenda.ts'
 import { answerOutcome, answerWait, applyInput, applyOutcome, controls, loadWords, openQuestions, requestLink, rows, toDayProposal, toggle, warningWords, type Row } from '../day.ts'
@@ -33,12 +33,7 @@ function Capacity({ env, date }: { env: Env; date: string }) {
   const view = cap && capacityText(cap)
   const step = async (dir: -1 | 1) => {
     if (!cap) return
-    try {
-      const x: Result = await post('plan.capacity.set', { ...capacitySetInput(date, cap.minutes, dir), environment: env })
-      s.setSay(outcomeLine(x))
-    } catch {
-      s.setSay({ ok: false, text: 'The server cannot be reached.' })
-    }
+    s.setSay(outcomeLine(await sent(post('plan.capacity.set', { ...capacitySetInput(date, cap.minutes, dir), environment: env }))))
     s.reload()
   }
   return (
@@ -111,11 +106,7 @@ function DayView() {
   const canApply = s.can([...DAY_NEEDS.apply]).real
   const wait = answerWait(s.can([...DAY_NEEDS.answer]).real, s.presence?.open)
   const say = async (p: Promise<Result>, text: (x: Result) => { ok: boolean; text: string }) => {
-    try {
-      s.setSay(text(await p))
-    } catch {
-      s.setSay({ ok: false, text: 'The server cannot be reached.' })
-    }
+    s.setSay(text(await sent(p)))
     s.reload()
   }
   const apply = async () => {
@@ -128,7 +119,7 @@ function DayView() {
     if (wait || busy) return
     setBusy(true)
     const x = await s.run(ASK, { id, option })
-    s.setSay(x ? answerOutcome(x) : { ok: false, text: 'Nothing was sent: the window closed or another action is running.' })
+    if (x) s.setSay(answerOutcome(x)) // null: the store says why
     s.reload()
     setBusy(false)
   }
@@ -247,12 +238,8 @@ function WeekView({ scope }: { scope: Scope }) {
   const week = r?.ok ? toWeek(r.data) : null
   const canApply = s.can([...WEEK_NEEDS.apply]).real
   const say = async (p: Promise<Result>, text?: (x: Result) => { ok: boolean; text: string }) => {
-    try {
-      const x = await p
-      s.setSay(text ? text(x) : outcomeLine(x))
-    } catch {
-      s.setSay({ ok: false, text: 'The server cannot be reached.' })
-    }
+    const x = await sent(p)
+    s.setSay(text ? text(x) : outcomeLine(x))
     s.reload()
   }
   const apply = () => week && void say(post('plan.week.apply', weekApplyInput(week)), (x) => weekApplyOutcome(x))
@@ -317,16 +304,10 @@ function Blocks({ scope }: { scope: Scope }) {
   const removeOk = s.can([...WEEK_NEEDS.blockRemove]).real
   const input = blockSetInput(name, minutes, days, environment)
   const run = async (p: Promise<Result>): Promise<boolean> => {
-    let ok = false
-    try {
-      const x = await p
-      ok = x.ok
-      s.setSay(outcomeLine(x))
-    } catch {
-      s.setSay({ ok: false, text: 'The server cannot be reached.' })
-    }
+    const x = await sent(p)
+    s.setSay(outcomeLine(x))
     s.reload()
-    return ok
+    return x.ok
   }
   if (!s.can([...WEEK_NEEDS.blockList]).real) return null
   return (
@@ -411,6 +392,7 @@ export function Agenda() {
   const dayRead = useRead('plan.day', dayInput(scope))
   const [title, setTitle] = useState('')
   const [minutes, setMinutes] = useState('')
+  const [adding, setAdding] = useState(false)
   const [project, setProject] = useState<string | null>(null)
   const [proposal, setProposal] = useState<Proposal | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
@@ -436,13 +418,10 @@ export function Agenda() {
   const defaultProject = addDefaultProject(scope, projects)
   const picked = project ?? defaultProject
   const say = async (p: Promise<Result>, okText?: string) => {
-    try {
-      const x = await p
-      s.setSay(okText && x.ok ? { ok: true, text: okText } : outcomeLine(x))
-    } catch {
-      s.setSay({ ok: false, text: 'The server cannot be reached.' })
-    }
+    const x = await sent(p)
+    s.setSay(okText && x.ok ? { ok: true, text: okText } : outcomeLine(x))
     s.reload()
+    return x.ok
   }
   const move = (i: Item, n: number, to: number) => {
     const position = positionAt(visible, n, to)
@@ -454,9 +433,13 @@ export function Agenda() {
     e.preventDefault()
     move(i, n, n + d)
   }
-  const add = () => {
-    void say(post('plan.add', addInput(title, minutes, addReal ? picked : '')))
-    setTitle('')
+  const add = async () => {
+    if (adding) return
+    setAdding(true)
+    const ok = await say(post('plan.add', addInput(title, minutes, addReal ? picked : '')))
+    setAdding(false)
+    if (!ok) return
+    setTitle((t) => (t === title ? '' : t)) // what was typed meanwhile stays
     setMinutes('')
     setProject(null)
   }
@@ -544,14 +527,14 @@ export function Agenda() {
       </Card>
       <Card className="overflow-hidden">
         <CardHead title="In order" sub="The server's order. Drag a task by its handle, or focus the handle and press the up or down arrow; the buttons do the same." />
-        <form className="flex flex-wrap gap-2 px-4 pb-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) add() }}>
+        <form className="flex flex-wrap gap-2 px-4 pb-3" onSubmit={(e) => { e.preventDefault(); if (title.trim()) void add() }}>
           <input aria-label="New task" placeholder="Add a task" value={title} onChange={(e) => setTitle(e.target.value)} className="h-8 min-w-40 flex-1 rounded-md border border-line-strong px-2.5 text-[13px]" />
           <input aria-label="Minutes" type="number" min={1} max={2400} placeholder="min" value={minutes} onChange={(e) => setMinutes(e.target.value)} className="h-8 w-20 rounded-md border border-line-strong px-2 text-[13px]" />
           <select aria-label="Project" value={picked} disabled={!addReal} title={addReal ? undefined : 'This server cannot file a task under a project yet.'} onChange={(e) => setProject(e.target.value)} className="h-8 rounded-md border border-line-strong px-2 text-[13px] disabled:opacity-50">
             <option value="">{NO_PROJECT}</option>
             {projectsInScope(projects, scope).map((p) => <option key={p.name} value={p.name}>{p.name} · {p.environment}</option>)}
           </select>
-          <Button type="submit" size="sm" disabled={!title.trim() || off}>Add</Button>
+          <Button type="submit" size="sm" disabled={!title.trim() || off || adding}>Add</Button>
         </form>
         <div role="group" aria-label="Filter the list" className="flex flex-wrap gap-1.5 px-4 pb-3">
           {FILTERS.map((f) => (
