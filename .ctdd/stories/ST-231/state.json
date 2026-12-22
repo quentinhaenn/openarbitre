@@ -9,8 +9,8 @@
   },
   "tasks": {
     "T-1": { "status": "done", "note": "skeleton, red tests, red browser journey" },
-    "T-2": { "status": "todo", "note": "prGroups.ts" },
-    "T-3": { "status": "todo", "note": "list, examples path, styles" },
+    "T-2": { "status": "done", "note": "prGroups.ts" },
+    "T-3": { "status": "done", "note": "list, examples path, styles" },
     "T-4": { "status": "todo", "note": "captures" }
   }
 }
