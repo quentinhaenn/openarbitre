@@ -36,6 +36,7 @@ const fresh = () => ({
   repos: ['/r/anvil'],
   asked: [],
   lists: 0,
+  oldSummary: false,
   held: null,
   down: false,
   state: 'open',
@@ -73,7 +74,7 @@ const answer = (action, input) => {
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
     case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : { report, comparison }
-    case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
+    case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
       if (S.repos.length > 1 && input.repo !== '/r/openarbitre') return refuse('invalid_rev', 'not in this repository')
@@ -416,6 +417,12 @@ try {
   await o.close()
   p = await openPage(started.cdp, started.server.url, dir)
 
+  // a summary made before the base was recorded never reads as clean (ST-225)
+  await open({ oldSummary: true, rules: [{ name: 'layers', state: 'ok', violations: 0 }] })
+  assert.match(await text('.ledger'), /Base evaluation unknown/)
+  assert.doesNotMatch(await text('.ledger'), /none violated/)
+  assert.match(await text('.callout'), /Base evaluation unknown/)
+
   // an acceptance given at another head says so
   await open({ reviews: { 'config:.config/nextest.toml': { review: 'accepted', reviewed_head: 'd'.repeat(40) } } })
   assert.match(await text('article .vnow'), /another head \(dddddddd\): the files may have changed since/)
@@ -540,6 +547,11 @@ try {
   assert.equal((await button('Accept decision 1')).off, true)
   assert.match(await text('.ledger'), /cccccccc/, 'the checks of the other head are not claimed')
   await shot('moved')
+
+  // the old list says it too, and offers to compute again (ST-225)
+  S = { ...fresh(), oldSummary: true }
+  await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=base`)
+  await wait(() => /Base evaluation unknown/.test(document.body.innerText) && [...document.querySelectorAll('button')].some((b) => /Compute decision summary/.test(b.textContent)), 'the old list says the base evaluation is unknown')
 
   S = fresh()
   await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}`)

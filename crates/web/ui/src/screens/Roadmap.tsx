@@ -23,21 +23,20 @@ function WhatsLeft() {
   const { can } = useStore()
   const [scope] = useScope()
   const projects = pr.data?.projects ?? []
-  const repos = projects.flatMap((p) => p.repos)
-  const stories = useStories(repos)
+  const stories = useStories()
   const sr = useRead(SESSIONS, {}, can([SESSIONS]).real)
   const rows = sr?.ok ? list(sr.data, 'sessions') : []
   if (!can([ACTION]).real) return <Unoffered what="Stories cannot be read" action={ACTION} />
-  if (!stories) return <StoriesNotRead repos={repos} waiting />
+  if (!stories) return <StoriesNotRead waiting />
   const mine = stories.filter((s) => {
     const p = projects.find((x) => x.name === projectOf(s.repo, projects))
     return inScope(scope, p ? { env: p.environment, project: p.name } : {})
   })
   const shown = [...mine.filter(notDone), ...mine.filter((s) => !notDone(s))]
-  if (!shown.length) return <><StoriesNotRead repos={repos} /><Empty title="No story in this scope" /></>
+  if (!shown.length) return <><StoriesNotRead /><Empty title="No story in this scope" /></>
   return (
     <section aria-label="What's left" className="space-y-2.5">
-      <StoriesNotRead repos={repos} />
+      <StoriesNotRead />
       <SummaryBar stories={mine} card />
       {shown.map((s) => {
         const bar = phaseBar(s)
