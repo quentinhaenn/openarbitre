@@ -1,0 +1,2526 @@
+{
+ "pr": {
+  "repo": "quentinhaenn/openarbitre",
+  "number": 505
+ },
+ "status": "complete",
+ "profile": "deterministic",
+ "counts": {
+  "decisions": 8,
+  "observations": 86,
+  "unaddressed_observations": 78,
+  "blocks_unexplained": 225,
+  "blocks_explained": 6,
+  "fragments_total": 6321,
+  "fragments_cited": 1383
+ },
+ "decisions": [
+  {
+   "id": "d-o-config-.ctdd/stories/ST-208/zones.toml",
+   "category": "operational",
+   "importance": "high",
+   "before": "",
+   "after": "adds configuration .ctdd/stories/ST-208/zones.toml",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-config-.ctdd/stories/ST-208/zones.toml"
+   ],
+   "evidence": [
+    {
+     "path": ".ctdd/stories/ST-208/zones.toml",
+     "lines": "1-15",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-module-rust:anvil::wiring::agents_bound_tests",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "creates module rust:anvil::wiring::agents_bound_tests",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-module-rust:anvil::wiring::agents_bound_tests"
+   ],
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_bound_tests.rs",
+     "lines": "1-1274",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-module-rust:anvil_agents::transition",
+   "category": "architecture",
+   "importance": "high",
+   "before": "",
+   "after": "creates module rust:anvil_agents::transition",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-module-rust:anvil_agents::transition"
+   ],
+   "evidence": [
+    {
+     "path": "crates/agents/src/transition.rs",
+     "lines": "1-85",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-public-api-crates/agents/src/chantier.rs",
+   "category": "architecture",
+   "importance": "high",
+   "before": "",
+   "after": "changes the public API of crates/agents/src/chantier.rs: adds 22, removes 0, changes 1",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-public-api-crates/agents/src/chantier.rs"
+   ],
+   "evidence": [
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "20-20",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-public-api-crates/agents/src/lib.rs",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "changes the public API of crates/agents/src/lib.rs: adds 1, removes 0, changes 0",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-public-api-crates/agents/src/lib.rs"
+   ],
+   "evidence": [
+    {
+     "path": "crates/agents/src/lib.rs",
+     "lines": "33-33",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-public-api-crates/agents/src/machine.rs",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "changes the public API of crates/agents/src/machine.rs: adds 0, removes 0, changes 1",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-public-api-crates/agents/src/machine.rs"
+   ],
+   "evidence": []
+  },
+  {
+   "id": "d-o-public-api-crates/agents/src/refusal.rs",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "changes the public API of crates/agents/src/refusal.rs: adds 7, removes 0, changes 0",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-public-api-crates/agents/src/refusal.rs"
+   ],
+   "evidence": [
+    {
+     "path": "crates/agents/src/refusal.rs",
+     "lines": "70-76",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-public-api-crates/agents/src/wake.rs",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "changes the public API of crates/agents/src/wake.rs: adds 0, removes 0, changes 1",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-public-api-crates/agents/src/wake.rs"
+   ],
+   "evidence": []
+  }
+ ],
+ "observations": [
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Actor",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Actor changed: 66 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "288-291",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Step"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "335-341",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "476-507",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::submit"
+    },
+    {
+     "more": 63
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Actor::as_str",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Actor::as_str changed: 39 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "40-49",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::State::parse"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "258-262",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::End::parse"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "312-321",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Alert::parse"
+    },
+    {
+     "more": 36
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Chantier::attempt",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::attempt changed: 10 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "23-25",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::fresh"
+    },
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "39-41",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::upto"
+    },
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "453-455",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::waiting_plan"
+    },
+    {
+     "more": 7
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Chantier::create",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::create changed: 10 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "23-25",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::fresh"
+    },
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "39-41",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::upto"
+    },
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "453-455",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::waiting_plan"
+    },
+    {
+     "more": 7
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Chantier::fields",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::fields changed: 7 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "608-614",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::encode_phases"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "600-606",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::writes"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "961-974",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::raise_cap"
+    },
+    {
+     "more": 4
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Chantier::log_note",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::log_note changed: 29 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "393-395",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::log"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "476-507",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::submit"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "511-531",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::submit_with"
+    },
+    {
+     "more": 26
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Chantier::rev",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::rev changed: 20 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "415-422",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::submitter"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "425-428",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::last_submitter"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "511-531",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::submit_with"
+    },
+    {
+     "more": 17
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Chantier::stamp",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::stamp changed: 10 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "23-25",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::fresh"
+    },
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "39-41",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::upto"
+    },
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "453-455",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::waiting_plan"
+    },
+    {
+     "more": 7
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Cite",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Cite changed: 66 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "288-291",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Step"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "335-341",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "476-507",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::submit"
+    },
+    {
+     "more": 63
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::CiteTarget",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::CiteTarget changed: 66 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "288-291",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Step"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "335-341",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "476-507",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::submit"
+    },
+    {
+     "more": 63
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Entry",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Entry changed: 66 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "288-291",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Step"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "335-341",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "476-507",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::submit"
+    },
+    {
+     "more": 63
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/chantier.rs::Side",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Side changed: 66 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "288-291",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Step"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "335-341",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier"
+    },
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "476-507",
+     "role": "context",
+     "claim": "crates/agents/src/chantier.rs::Chantier::submit"
+    },
+    {
+     "more": 63
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/wake.rs::PushKind",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/wake.rs::PushKind changed: 6 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/orchestrator.rs",
+     "lines": "161-170",
+     "role": "context",
+     "claim": "crates/agents/src/orchestrator.rs::pilot_text"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1983-2033",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::Agents::note_push"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_orchestrator.rs",
+     "lines": "343-432",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_orchestrator.rs::Agents::orchestrator_thread"
+    },
+    {
+     "more": 3
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/wake.rs::PushKind::word",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/wake.rs::PushKind::word changed: 1 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_wake.rs",
+     "lines": "615-718",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_wake.rs::Agents::push_scan"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/wake.rs::push_text",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/wake.rs::push_text changed: 6 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/orchestrator.rs",
+     "lines": "161-170",
+     "role": "context",
+     "claim": "crates/agents/src/orchestrator.rs::pilot_text"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1983-2033",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::Agents::note_push"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_orchestrator.rs",
+     "lines": "343-432",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_orchestrator.rs::Agents::orchestrator_thread"
+    },
+    {
+     "more": 3
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents.rs::Agents",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents.rs::Agents changed: 1 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents.rs",
+     "lines": "355-708",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents.rs::impl Agents<R>"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents.rs::Seam",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents.rs::Seam changed: 1 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents.rs",
+     "lines": "355-708",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents.rs::impl Agents<R>"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed changed: 8 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1006-1010",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::sheeted"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1013-1045",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::sheet_repo"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1525-1529",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::validated"
+    },
+    {
+     "more": 5
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open changed: 9 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "332-342",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::up_to"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1006-1010",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::sheeted"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1013-1045",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::sheet_repo"
+    },
+    {
+     "more": 6
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as changed: 11 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "272-279",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "749-766",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::merge_gesture"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "768-775",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::grant"
+    },
+    {
+     "more": 8
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev changed: 11 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "272-279",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "749-766",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::merge_gesture"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "768-775",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::grant"
+    },
+    {
+     "more": 8
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::entry",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::entry changed: 4 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "2360-2394",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::coded"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "2398-2409",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::fail"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "2988-3015",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::packed"
+    },
+    {
+     "more": 1
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev changed: 11 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "272-279",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "749-766",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::merge_gesture"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "768-775",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::grant"
+    },
+    {
+     "more": 8
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_end.rs::close_merged",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_end.rs::close_merged changed: 1 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_end.rs",
+     "lines": "849-882",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_end.rs::with_close"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_end.rs::settle_end",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_end.rs::settle_end changed: 1 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_end.rs",
+     "lines": "849-882",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_end.rs::with_close"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_end_real_tests.rs::Real::run",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_end_real_tests.rs::Real::run changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_end_real_tests.rs",
+     "lines": "129-149",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_end_real_tests.rs::Real::finished"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_end_real_tests.rs",
+     "lines": "168-170",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_end_real_tests.rs::Real::end"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_end_real_tests.rs",
+     "lines": "172-178",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_end_real_tests.rs::Real::settle"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over changed: 1 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_orchestrator_tests.rs",
+     "lines": "244-254",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_orchestrator_tests.rs::O::story"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_session.rs::Rec",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_session.rs::Rec changed: 18 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::recs_now"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "446-460",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::session_facts"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "497-503",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::caller"
+    },
+    {
+     "more": 15
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_session.rs::Start",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_session.rs::Start changed: 13 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "774-808",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::Agents::session_launch"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "812-827",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::Agents::launch_orchestrator"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "831-847",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::Agents::launch_setup"
+    },
+    {
+     "more": 10
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_session.rs::recs",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_session.rs::recs changed: 11 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::recs_now"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "446-460",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::session_facts"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "497-503",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::caller"
+    },
+    {
+     "more": 8
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_session.rs::start_of",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_session.rs::start_of changed: 5 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "774-808",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::Agents::session_launch"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "812-827",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::Agents::launch_orchestrator"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_session.rs",
+     "lines": "831-847",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_session.rs::Agents::launch_setup"
+    },
+    {
+     "more": 2
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/src/wiring/agents_wake_tests.rs::W::call",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_wake_tests.rs::W::call changed: 9 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_wake_tests.rs",
+     "lines": "26-30",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_wake_tests.rs::w"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_wake_tests.rs",
+     "lines": "33-35",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_wake_tests.rs::fresh"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_wake_tests.rs",
+     "lines": "113-115",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_wake_tests.rs::W::refresh"
+    },
+    {
+     "more": 6
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/tests/agents_chantier.rs::Fx::rev_for",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/agents_chantier.rs::Fx::rev_for changed: 7 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "139-143",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::Fx::launch"
+    },
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "146-150",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::Fx::refused_launch"
+    },
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "152-156",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::Fx::show"
+    },
+    {
+     "more": 4
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/tests/agents_chantier.rs::Fx::run",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/agents_chantier.rs::Fx::run changed: 7 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "139-143",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::Fx::launch"
+    },
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "146-150",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::Fx::refused_launch"
+    },
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "152-156",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::Fx::show"
+    },
+    {
+     "more": 4
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/tests/agents_chantier.rs::Fx::validate_all",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/agents_chantier.rs::Fx::validate_all changed: 1 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "463-478",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::ready_to_end"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/tests/agents_session.rs::Fx::free_key",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/agents_session.rs::Fx::free_key changed: 10 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_session.rs",
+     "lines": "79-86",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_session.rs::Fx::run"
+    },
+    {
+     "path": "crates/cli/tests/agents_session.rs",
+     "lines": "104-108",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_session.rs::Fx::ok"
+    },
+    {
+     "path": "crates/cli/tests/agents_session.rs",
+     "lines": "110-114",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_session.rs::Fx::refused"
+    },
+    {
+     "more": 7
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/cli/tests/agents_wake.rs::Fx::run",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/agents_wake.rs::Fx::run changed: 2 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_wake.rs",
+     "lines": "91-95",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_wake.rs::Fx::ok"
+    },
+    {
+     "path": "crates/cli/tests/agents_wake.rs",
+     "lines": "97-111",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_wake.rs::Fx::launch"
+    }
+   ]
+  },
+  {
+   "id": "o-config-.ctdd/stories/ST-208/zones.toml",
+   "kind": "config",
+   "analyzer": "structural",
+   "text": "adds configuration .ctdd/stories/ST-208/zones.toml",
+   "evidence": [
+    {
+     "path": ".ctdd/stories/ST-208/zones.toml",
+     "lines": "1-15",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-law-changed-laws/cycle.law",
+   "kind": "law-changed",
+   "analyzer": "laws",
+   "text": "law file laws/cycle.law changed",
+   "evidence": [
+    {
+     "path": "laws/cycle.law",
+     "lines": "1-18",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-module-rust:anvil::wiring::agents_bound_tests",
+   "kind": "module",
+   "analyzer": "structural",
+   "text": "creates module rust:anvil::wiring::agents_bound_tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_bound_tests.rs",
+     "lines": "1-1274",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-module-rust:anvil_agents::transition",
+   "kind": "module",
+   "analyzer": "structural",
+   "text": "creates module rust:anvil_agents::transition",
+   "evidence": [
+    {
+     "path": "crates/agents/src/transition.rs",
+     "lines": "1-85",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-public-api-crates/agents/src/chantier.rs",
+   "kind": "public-api",
+   "analyzer": "structural",
+   "text": "changes the public API of crates/agents/src/chantier.rs: adds 22, removes 0, changes 1",
+   "evidence": [
+    {
+     "path": "crates/agents/src/chantier.rs",
+     "lines": "20-20",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-public-api-crates/agents/src/lib.rs",
+   "kind": "public-api",
+   "analyzer": "structural",
+   "text": "changes the public API of crates/agents/src/lib.rs: adds 1, removes 0, changes 0",
+   "evidence": [
+    {
+     "path": "crates/agents/src/lib.rs",
+     "lines": "33-33",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-public-api-crates/agents/src/machine.rs",
+   "kind": "public-api",
+   "analyzer": "structural",
+   "text": "changes the public API of crates/agents/src/machine.rs: adds 0, removes 0, changes 1",
+   "evidence": []
+  },
+  {
+   "id": "o-public-api-crates/agents/src/refusal.rs",
+   "kind": "public-api",
+   "analyzer": "structural",
+   "text": "changes the public API of crates/agents/src/refusal.rs: adds 7, removes 0, changes 0",
+   "evidence": [
+    {
+     "path": "crates/agents/src/refusal.rs",
+     "lines": "70-76",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-public-api-crates/agents/src/wake.rs",
+   "kind": "public-api",
+   "analyzer": "structural",
+   "text": "changes the public API of crates/agents/src/wake.rs: adds 0, removes 0, changes 1",
+   "evidence": []
+  },
+  {
+   "id": "o-test-removed-crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing",
+   "kind": "test-removed",
+   "analyzer": "tests",
+   "text": "test crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing removed",
+   "evidence": []
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Actor",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Actor changed: 121 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "110-122",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::validating_the_sheet_launches_da_on_the_sheet_base_with_its_files"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "more": 118
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Actor::as_str",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Actor::as_str changed: 67 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "110-122",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::validating_the_sheet_launches_da_on_the_sheet_base_with_its_files"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "more": 64
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Chantier::attempt",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::attempt changed: 66 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "110-122",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::validating_the_sheet_launches_da_on_the_sheet_base_with_its_files"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "more": 63
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Chantier::create",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::create changed: 56 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "163-182",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::the_second_review_starts_on_the_fix_not_on_the_first_review_base"
+    },
+    {
+     "more": 53
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Chantier::fields",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::fields changed: 15 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "350-369",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::record_fields_round_trip_and_unreadable_is_malformed"
+    },
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "481-489",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::no_note_or_a_blank_one_stores_nothing_case_35"
+    },
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "560-580",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::the_note_survives_the_record_and_an_old_history_decodes_case_41"
+    },
+    {
+     "more": 12
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Chantier::launch_allowed",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::launch_allowed changed: 1 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/tests/chantier.rs",
+     "lines": "87-101",
+     "role": "context",
+     "claim": "crates/agents/tests/chantier.rs::launch_gate_rows_2_3_4_25"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Chantier::log_note",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::log_note changed: 91 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "139-161",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_fix_round_starts_on_the_branch_tip_with_the_note_and_the_review"
+    },
+    {
+     "more": 88
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Chantier::rev",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::rev changed: 61 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "110-122",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::validating_the_sheet_launches_da_on_the_sheet_base_with_its_files"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "more": 58
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Chantier::stamp",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Chantier::stamp changed: 56 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "163-182",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::the_second_review_starts_on_the_fix_not_on_the_first_review_base"
+    },
+    {
+     "more": 53
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Cite",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Cite changed: 121 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "110-122",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::validating_the_sheet_launches_da_on_the_sheet_base_with_its_files"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "more": 118
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::CiteTarget",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::CiteTarget changed: 121 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "110-122",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::validating_the_sheet_launches_da_on_the_sheet_base_with_its_files"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "more": 118
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Entry",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Entry changed: 121 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "110-122",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::validating_the_sheet_launches_da_on_the_sheet_base_with_its_files"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "more": 118
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/chantier.rs::Side",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/chantier.rs::Side changed: 121 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "97-108",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::after_sheet"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "110-122",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::validating_the_sheet_launches_da_on_the_sheet_base_with_its_files"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "more": 118
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/machine.rs::Launch",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/machine.rs::Launch changed: 7 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "110-122",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::validating_the_sheet_launches_da_on_the_sheet_base_with_its_files"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "132-137",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::only_a_pilot_entry_calls_for_a_launch"
+    },
+    {
+     "more": 4
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/machine.rs::next_launch",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/machine.rs::next_launch changed: 7 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "110-122",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::validating_the_sheet_launches_da_on_the_sheet_base_with_its_files"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "124-130",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::a_phase_waiting_for_the_pilot_launches_nothing"
+    },
+    {
+     "path": "crates/agents/src/machine.rs",
+     "lines": "132-137",
+     "role": "context",
+     "claim": "crates/agents/src/machine.rs::tests::only_a_pilot_entry_calls_for_a_launch"
+    },
+    {
+     "more": 4
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/wake.rs::PushKind",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/wake.rs::PushKind changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/tests/orchestrator.rs",
+     "lines": "100-132",
+     "role": "context",
+     "claim": "crates/agents/tests/orchestrator.rs::the_pilot_text_comes_out_of_the_line_a_push_stores"
+    },
+    {
+     "path": "crates/agents/tests/orchestrator.rs",
+     "lines": "357-368",
+     "role": "context",
+     "claim": "crates/agents/tests/orchestrator.rs::a_relay_body_is_prefixed_and_survives_the_push_line"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/wake.rs::push_text",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/wake.rs::push_text changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/tests/orchestrator.rs",
+     "lines": "100-132",
+     "role": "context",
+     "claim": "crates/agents/tests/orchestrator.rs::the_pilot_text_comes_out_of_the_line_a_push_stores"
+    },
+    {
+     "path": "crates/agents/tests/orchestrator.rs",
+     "lines": "357-368",
+     "role": "context",
+     "claim": "crates/agents/tests/orchestrator.rs::a_relay_body_is_prefixed_and_survives_the_push_line"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::code_session",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::code_session changed: 4 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1852-1870",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::code_is_refused_for_an_unplanned_file_and_for_a_task_not_done"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1872-1890",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::code_with_tasks_done_and_named_files_passes_and_an_ignore_is_found_at_its_line"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1892-1909",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::a_full_file_in_a_cycle_the_pilot_lightened_warns_and_the_warning_is_shown"
+    },
+    {
+     "more": 1
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed changed: 46 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1057-1070",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::show_reads_the_sheet_digest_commit_and_the_proposal_with_size_l_until_given"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1091-1111",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_pilot_confirms_light_on_a_std_file_and_the_phase_base_is_stored"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1113-1131",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::full_is_the_default_and_the_base_is_stored_too"
+    },
+    {
+     "more": 43
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::launch_codeur_machine",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::launch_codeur_machine changed: 6 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "3078-3089",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::a_machine_code_launch_carries_the_pack"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "3111-3123",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::a_memory_statement_is_clipped_to_300_characters"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "3125-3131",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::a_launch_without_sources_is_byte_identical_to_before"
+    },
+    {
+     "more": 3
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open changed: 67 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "411-429",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_first_launch_creates_the_list_from_the_builtin_cycle_row_1"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "431-443",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_launch_gate_rows_2_3_4_25"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "445-455",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::a_changed_file_in_a_copy_changes_nothing_row_5"
+    },
+    {
+     "more": 64
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as changed: 52 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "411-429",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_first_launch_creates_the_list_from_the_builtin_cycle_row_1"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "431-443",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_launch_gate_rows_2_3_4_25"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "457-479",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_repository_cycle_beats_the_default_which_beats_the_builtin_row_6"
+    },
+    {
+     "more": 49
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::submit_as",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::submit_as changed: 8 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1780-1806",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::a_session_cannot_launch_the_next_phase_by_itself"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1808-1819",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::a_sheet_with_a_file_that_has_no_zone_is_refused_precheck_failed"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "1822-1839",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::a_sheet_leaving_a_new_law_rule_unplanned_is_refused_rule_not_planned"
+    },
+    {
+     "more": 5
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev changed: 52 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "411-429",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_first_launch_creates_the_list_from_the_builtin_cycle_row_1"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "431-443",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_launch_gate_rows_2_3_4_25"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "457-479",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_repository_cycle_beats_the_default_which_beats_the_builtin_row_6"
+    },
+    {
+     "more": 49
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::entry",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::entry changed: 22 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "2266-2279",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::a_back_code_counts_one_failed_pass"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "2281-2291",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::an_ended_code_session_without_its_submit_counts"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "2293-2301",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::a_quota_stall_resume_adds_none"
+    },
+    {
+     "more": 19
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev changed: 52 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "411-429",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_first_launch_creates_the_list_from_the_builtin_cycle_row_1"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "431-443",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_launch_gate_rows_2_3_4_25"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier_tests.rs",
+     "lines": "457-479",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier_tests.rs::the_repository_cycle_beats_the_default_which_beats_the_builtin_row_6"
+    },
+    {
+     "more": 49
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_end_real_tests.rs::Real::run",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_end_real_tests.rs::Real::run changed: 7 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_end_real_tests.rs",
+     "lines": "202-219",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_end_real_tests.rs::a_squash_merged_copy_is_returned_by_the_review_head_and_its_branch_stays_row_46"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_end_real_tests.rs",
+     "lines": "221-244",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_end_real_tests.rs::a_copy_with_only_untracked_files_is_kept_by_gits_own_refusal_row_50_r1"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_end_real_tests.rs",
+     "lines": "246-266",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_end_real_tests.rs::an_unpushed_commit_waits_for_the_accord_and_survives_it_on_its_branch_rows_48_63"
+    },
+    {
+     "more": 4
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_end_tests.rs::end_as",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_end_tests.rs::end_as changed: 1 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_end_tests.rs",
+     "lines": "618-624",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_end_tests.rs::end_names_pilot_without_session"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_end_tests.rs::ended_by",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_end_tests.rs::ended_by changed: 1 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_end_tests.rs",
+     "lines": "618-624",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_end_tests.rs::end_names_pilot_without_session"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over changed: 3 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_orchestrator_tests.rs",
+     "lines": "474-490",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_orchestrator_tests.rs::no_phase_and_no_cap_apply_to_it_and_it_counts_for_no_work_item_rows_10_11"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_orchestrator_tests.rs",
+     "lines": "718-746",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_orchestrator_tests.rs::only_a_proven_orchestrator_says_rows_33_34"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_orchestrator_tests.rs",
+     "lines": "883-926",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_orchestrator_tests.rs::only_the_pushes_and_chat_of_the_orchestrators_of_the_project_appear_row_40_43"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_scope_tests.rs::open_in",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_scope_tests.rs::open_in changed: 4 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_scope_tests.rs",
+     "lines": "249-266",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_scope_tests.rs::two_projects_hold_a_chantier_named_st_1"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_scope_tests.rs",
+     "lines": "268-279",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_scope_tests.rs::a_bare_name_held_by_two_projects_is_ambiguous"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_scope_tests.rs",
+     "lines": "281-294",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_scope_tests.rs::the_pilot_lists_every_project_and_a_session_its_own"
+    },
+    {
+     "more": 1
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_wake_tests.rs::W::call",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_wake_tests.rs::W::call changed: 39 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_wake_tests.rs",
+     "lines": "284-306",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_wake_tests.rs::a_stopped_session_is_woken_with_its_reference_and_nothing_else_moves_rows_19_75"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_wake_tests.rs",
+     "lines": "308-335",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_wake_tests.rs::a_copy_is_one_link_and_the_gestures_still_name_the_same_session_rows_20_74"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_wake_tests.rs",
+     "lines": "337-362",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_wake_tests.rs::a_running_session_is_never_resumed_and_the_tool_is_not_called_row_21"
+    },
+    {
+     "more": 36
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/src/wiring/agents_wake_tests.rs::W::open",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/src/wiring/agents_wake_tests.rs::W::open changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_wake_tests.rs",
+     "lines": "404-447",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_wake_tests.rs::the_cap_the_phase_the_copy_and_the_prompt_refuse_before_the_tool_rows_25_27_29_31"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_wake_tests.rs",
+     "lines": "921-943",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_wake_tests.rs::a_refused_check_never_stops_the_session_and_is_not_a_try_row_58"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/tests/agents_chantier.rs::Fx::rev_for",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/agents_chantier.rs::Fx::rev_for changed: 8 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "185-215",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::the_first_launch_starts_at_the_first_phase_and_a_coder_is_refused_rows_1_2_4"
+    },
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "217-253",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::a_session_hands_its_phase_over_and_the_pilot_sees_one_decision_rows_9_11_12"
+    },
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "255-267",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::a_session_of_another_work_item_cannot_hand_this_one_over"
+    },
+    {
+     "more": 5
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/tests/agents_chantier.rs::Fx::run",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/agents_chantier.rs::Fx::run changed: 8 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "185-215",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::the_first_launch_starts_at_the_first_phase_and_a_coder_is_refused_rows_1_2_4"
+    },
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "217-253",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::a_session_hands_its_phase_over_and_the_pilot_sees_one_decision_rows_9_11_12"
+    },
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "255-267",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::a_session_of_another_work_item_cannot_hand_this_one_over"
+    },
+    {
+     "more": 5
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/tests/agents_chantier.rs::Fx::validate_all",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/agents_chantier.rs::Fx::validate_all changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "485-495",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::the_end_reads_the_review_with_the_environment_account_never_the_ambient_login"
+    },
+    {
+     "path": "crates/cli/tests/agents_chantier.rs",
+     "lines": "497-506",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_chantier.rs::the_end_without_an_account_does_not_read_the_forge"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/tests/agents_session.rs::Fx::free_key",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/agents_session.rs::Fx::free_key changed: 25 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_session.rs",
+     "lines": "270-340",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_session.rs::a_start_makes_one_copy_one_branch_and_a_session_that_is_unknown_until_polled"
+    },
+    {
+     "path": "crates/cli/tests/agents_session.rs",
+     "lines": "342-379",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_session.rs::the_cap_refuses_at_n_and_leaves_nothing_and_two_concurrent_starts_at_n_minus_one_give_one"
+    },
+    {
+     "path": "crates/cli/tests/agents_session.rs",
+     "lines": "381-399",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_session.rs::a_stopped_session_does_not_count_and_the_other_chantiers_are_not_capped"
+    },
+    {
+     "more": 22
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/tests/agents_wake.rs::Fx::run",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/agents_wake.rs::Fx::run changed: 6 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_wake.rs",
+     "lines": "151-184",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_wake.rs::two_resumes_at_once_with_one_place_left_give_one_winner_row_26"
+    },
+    {
+     "path": "crates/cli/tests/agents_wake.rs",
+     "lines": "186-204",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_wake.rs::a_session_resumes_only_its_own_chantiers_sessions_row_30"
+    },
+    {
+     "path": "crates/cli/tests/agents_wake.rs",
+     "lines": "206-254",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_wake.rs::a_session_reads_only_its_own_pushes_without_the_text_and_the_pilot_all_of_them_row_73"
+    },
+    {
+     "more": 3
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/cli/tests/mvp_store_snapshot.rs::check_profile",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/cli/tests/mvp_store_snapshot.rs::check_profile changed: 3 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/mvp_store_snapshot.rs",
+     "lines": "128-139",
+     "role": "context",
+     "claim": "crates/cli/tests/mvp_store_snapshot.rs::s1_shows_at_12_with_its_sheet_to_validate"
+    },
+    {
+     "path": "crates/cli/tests/mvp_store_snapshot.rs",
+     "lines": "141-154",
+     "role": "context",
+     "claim": "crates/cli/tests/mvp_store_snapshot.rs::s2_shows_at_10_with_its_code_in_progress_and_earlier_phases_validated"
+    },
+    {
+     "path": "crates/cli/tests/mvp_store_snapshot.rs",
+     "lines": "156-168",
+     "role": "context",
+     "claim": "crates/cli/tests/mvp_store_snapshot.rs::s4_shows_its_three_rows"
+    }
+   ]
+  }
+ ],
+ "unaddressed": [
+  "o-callers-crates/agents/src/chantier.rs::Actor",
+  "o-callers-crates/agents/src/chantier.rs::Actor::as_str",
+  "o-callers-crates/agents/src/chantier.rs::Chantier::attempt",
+  "o-callers-crates/agents/src/chantier.rs::Chantier::create",
+  "o-callers-crates/agents/src/chantier.rs::Chantier::fields",
+  "o-callers-crates/agents/src/chantier.rs::Chantier::log_note",
+  "o-callers-crates/agents/src/chantier.rs::Chantier::rev",
+  "o-callers-crates/agents/src/chantier.rs::Chantier::stamp",
+  "o-callers-crates/agents/src/chantier.rs::Cite",
+  "o-callers-crates/agents/src/chantier.rs::CiteTarget",
+  "o-callers-crates/agents/src/chantier.rs::Entry",
+  "o-callers-crates/agents/src/chantier.rs::Side",
+  "o-callers-crates/agents/src/wake.rs::PushKind",
+  "o-callers-crates/agents/src/wake.rs::PushKind::word",
+  "o-callers-crates/agents/src/wake.rs::push_text",
+  "o-callers-crates/cli/src/wiring/agents.rs::Agents",
+  "o-callers-crates/cli/src/wiring/agents.rs::Seam",
+  "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed",
+  "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open",
+  "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as",
+  "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev",
+  "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::entry",
+  "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev",
+  "o-callers-crates/cli/src/wiring/agents_end.rs::close_merged",
+  "o-callers-crates/cli/src/wiring/agents_end.rs::settle_end",
+  "o-callers-crates/cli/src/wiring/agents_end_real_tests.rs::Real::run",
+  "o-callers-crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over",
+  "o-callers-crates/cli/src/wiring/agents_session.rs::Rec",
+  "o-callers-crates/cli/src/wiring/agents_session.rs::Start",
+  "o-callers-crates/cli/src/wiring/agents_session.rs::recs",
+  "o-callers-crates/cli/src/wiring/agents_session.rs::start_of",
+  "o-callers-crates/cli/src/wiring/agents_wake_tests.rs::W::call",
+  "o-callers-crates/cli/tests/agents_chantier.rs::Fx::rev_for",
+  "o-callers-crates/cli/tests/agents_chantier.rs::Fx::run",
+  "o-callers-crates/cli/tests/agents_chantier.rs::Fx::validate_all",
+  "o-callers-crates/cli/tests/agents_session.rs::Fx::free_key",
+  "o-callers-crates/cli/tests/agents_wake.rs::Fx::run",
+  "o-law-changed-laws/cycle.law",
+  "o-test-removed-crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing",
+  "o-tests-crates/agents/src/chantier.rs::Actor",
+  "o-tests-crates/agents/src/chantier.rs::Actor::as_str",
+  "o-tests-crates/agents/src/chantier.rs::Chantier::attempt",
+  "o-tests-crates/agents/src/chantier.rs::Chantier::create",
+  "o-tests-crates/agents/src/chantier.rs::Chantier::fields",
+  "o-tests-crates/agents/src/chantier.rs::Chantier::launch_allowed",
+  "o-tests-crates/agents/src/chantier.rs::Chantier::log_note",
+  "o-tests-crates/agents/src/chantier.rs::Chantier::rev",
+  "o-tests-crates/agents/src/chantier.rs::Chantier::stamp",
+  "o-tests-crates/agents/src/chantier.rs::Cite",
+  "o-tests-crates/agents/src/chantier.rs::CiteTarget",
+  "o-tests-crates/agents/src/chantier.rs::Entry",
+  "o-tests-crates/agents/src/chantier.rs::Side",
+  "o-tests-crates/agents/src/machine.rs::Launch",
+  "o-tests-crates/agents/src/machine.rs::next_launch",
+  "o-tests-crates/agents/src/wake.rs::PushKind",
+  "o-tests-crates/agents/src/wake.rs::push_text",
+  "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::code_session",
+  "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed",
+  "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::launch_codeur_machine",
+  "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open",
+  "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as",
+  "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::submit_as",
+  "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev",
+  "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::entry",
+  "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev",
+  "o-tests-crates/cli/src/wiring/agents_end_real_tests.rs::Real::run",
+  "o-tests-crates/cli/src/wiring/agents_end_tests.rs::end_as",
+  "o-tests-crates/cli/src/wiring/agents_end_tests.rs::ended_by",
+  "o-tests-crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over",
+  "o-tests-crates/cli/src/wiring/agents_scope_tests.rs::open_in",
+  "o-tests-crates/cli/src/wiring/agents_wake_tests.rs::W::call",
+  "o-tests-crates/cli/src/wiring/agents_wake_tests.rs::W::open",
+  "o-tests-crates/cli/tests/agents_chantier.rs::Fx::rev_for",
+  "o-tests-crates/cli/tests/agents_chantier.rs::Fx::run",
+  "o-tests-crates/cli/tests/agents_chantier.rs::Fx::validate_all",
+  "o-tests-crates/cli/tests/agents_session.rs::Fx::free_key",
+  "o-tests-crates/cli/tests/agents_wake.rs::Fx::run",
+  "o-tests-crates/cli/tests/mvp_store_snapshot.rs::check_profile"
+ ],
+ "limits": [
+  {
+   "id": "lim-1",
+   "code": "file_unreadable",
+   "text": "crates/agents/src/transition.rs"
+  },
+  {
+   "id": "lim-2",
+   "code": "file_unreadable",
+   "text": "crates/agents/tests/bound.rs"
+  },
+  {
+   "id": "lim-3",
+   "code": "file_unreadable",
+   "text": "crates/agents/tests/transition.rs"
+  },
+  {
+   "id": "lim-4",
+   "code": "file_unreadable",
+   "text": "crates/cli/src/wiring/agents_bound_tests.rs"
+  },
+  {
+   "id": "lim-5",
+   "code": "review_fields_unavailable",
+   "text": "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed"
+  }
+ ],
+ "unexplained_blocks": [
+  {
+   "id": "b:.ctdd/stories/ST-208/01_story.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-208/02_specs.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-208/03_archi.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-208/04_plan.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-208/05_da_review.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-208/06_skeleton.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-208/07_review.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-208/08_review_final.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-208/state.json#1"
+  },
+  {
+   "id": "b:AGENTS.md#1"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#1"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#10"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#11"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#12"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#13"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#14"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#15"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#16"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#2"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#4"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#5"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#6"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#7"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#8"
+  },
+  {
+   "id": "b:crates/agents/src/chantier.rs#9"
+  },
+  {
+   "id": "b:crates/agents/src/machine.rs#1"
+  },
+  {
+   "id": "b:crates/agents/src/machine.rs#2"
+  },
+  {
+   "id": "b:crates/agents/src/machine.rs#3"
+  },
+  {
+   "id": "b:crates/agents/src/wake.rs#1"
+  },
+  {
+   "id": "b:crates/agents/src/wake.rs#2"
+  },
+  {
+   "id": "b:crates/agents/src/wake.rs#3"
+  },
+  {
+   "id": "b:crates/agents/tests/bound.rs#1"
+  },
+  {
+   "id": "b:crates/agents/tests/transition.rs#1"
+  },
+  {
+   "id": "b:crates/cli/src/wiring/agents.rs#1"
+  },
+  {
+   "id": "b:crates/cli/src/wiring/agents.rs#2"
+  },
+  {
+   "id": "b:crates/cli/src/wiring/agents.rs#3"
+  },
+  {
+   "id": "b:crates/cli/src/wiring/agents.rs#4"
+  },
+  {
+   "id": "b:crates/cli/src/wiring/agents.rs#5"
+  },
+  {
+   "id": "b:crates/cli/src/wiring/agents.rs#6"
+  },
+  {
+   "id": "b:crates/cli/src/wiring/agents_chantier.rs#1"
+  },
+  {
+   "more": 185
+  }
+ ]
+}

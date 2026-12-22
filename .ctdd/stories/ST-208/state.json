@@ -1,0 +1,178 @@
+{
+  "feature": "ST-208 \u2014 S-A1 Bound transitions: rev, attempt, fence, validated change (patch and anchors), cycle gate",
+  "started_at": "2026-12-20T00:00:00+00:00",
+  "source": "MVP framing A (cycle/05-breakdown.md S-A1), pilot decisions PD-1..PD-4 (2026-12-20)",
+  "cycle": "full",
+  "current_phase": 6,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-208/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-208/02_specs.md"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-208/03_archi.md"
+    },
+    "4_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-208/05_da_review.md"
+    },
+    "5_plan": {
+      "status": "validated",
+      "file": ".ctdd/stories/ST-208/04_plan.md",
+      "zones": ".ctdd/stories/ST-208/zones.toml",
+      "note": "wave 1 validated 2026-12-20, delegation for both PRs. two PRs: PR 1 T-1..T-9 and T-21; PR 2 T-10..T-20 (T-17 split a/b); DA folded, 16/16 accepted; amended for canon-2 (ST-199 A1 signed and merged: stop 1 lifted; PR 2 starts after ST-206 B.1 CANON_ARGS is merged); mandatory stop 2 = payload-digest event key; amendments: binary change must change the patch hash (T-13 full blob ids), full payload hash in the event key (8 hex display only), s4 has s-7 active on a2 (no-session variant via T-21 follow-up), outside_cycle after prs.merge gate failure, gesture merges pinned, prs.merge gap until B.3, PR locator bound, floor_git fails with diagnostic; PR 2 starts after B.1 merges (CANON_ARGS announced by the orchestrator); stops kept: T-9, T-20 signatures, T-18 merge gate, T-16 zone-check list, usual mandatory stops"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-208/06_skeleton.md",
+      "note": "PR 1 only (T-1..T-8 red; T-9 contract and T-21 not started, PR 2 skeleton later)"
+    },
+    "7_implementation": {
+      "status": "pending",
+      "note": "PR 1 T-1..T-8 done; T-9 awaiting pilot signature"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "L: two PRs, Full zones (chantier, machine, session, merge gate), 22 tasks",
+    "delivery": "PR 1 Bound transitions (T-1..T-9, merges first, starts after K0.1 and K0.3), PR 2 Validated change (T-10..T-20, after ST-199 with A1 (merged), ST-206 B.1 CANON_ARGS and ST-201 on main); S-A1 merged = PR 2",
+    "watch": "agents_chantier.rs merge order, added_lines per-site decision (renames off, derived from CANON_ARGS), canon-2 refusals (unsafe_attributes, git_unsupported, canon_failed) and one hostile test per hole, floor git >= 2.45.0 for tests (open decision 9), B.1 CANON_ARGS before PR 2, B.3 before S-A6, payload-digest event key (stop 2), close_merged gate failure (arbitration 1), gesture-merge pin (arbitration 2)"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "green in crates/agents",
+      "pr": 1,
+      "at": "2026-12-20T20:30:25Z",
+      "started": "2026-12-20T17:06:06+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "green in crates/agents",
+      "pr": 1,
+      "at": "2026-12-20T20:30:25Z",
+      "started": "2026-12-20T17:06:06+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "green in crates/agents",
+      "pr": 1,
+      "at": "2026-12-20T20:30:25Z",
+      "started": "2026-12-20T17:06:06+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "green in crates/agents; launch_carries_the_attempt asserts a test defect (attempt_5 ends on a pilot resumed entry)",
+      "pr": 1,
+      "at": "2026-12-20T20:30:25Z",
+      "started": "2026-12-20T17:06:06+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "green: pilot routes with rev, apply, replay, end/abandon actors; 30 old wiring tests need the new contract (see report)",
+      "pr": 1,
+      "at": "2026-12-20T20:57:48Z",
+      "started": "2026-12-20T17:06:06+00:00"
+    },
+    "T-6": {
+      "status": "done",
+      "note": "green: two-step submit, closing push, session_fence, Rec.attempt, launch_gate(expected)",
+      "pr": 1,
+      "at": "2026-12-20T20:57:48Z",
+      "started": "2026-12-20T17:06:06+00:00"
+    },
+    "T-7": {
+      "status": "done",
+      "note": "green: laws/cycle.law and tagged tests were complete at skeleton; compile --check clean",
+      "pr": 1,
+      "at": "2026-12-20T20:57:48Z",
+      "started": "2026-12-20T17:06:06+00:00"
+    },
+    "T-8": {
+      "status": "done",
+      "note": "green: rev and digest sent, rev_stale/gesture_changed shown (progress.ts, store.tsx, Story.tsx, api.ts)",
+      "pr": 1,
+      "at": "2026-12-20T20:57:48Z",
+      "started": "2026-12-20T17:06:06+00:00"
+    },
+    "T-9": {
+      "status": "done",
+      "note": "contract rows, glossary, AGENTS.md line written; awaiting pilot signature (stop 2: event key)",
+      "pr": 1,
+      "at": "2026-12-20T21:20:00Z",
+      "started": "2026-12-20T21:05:00Z"
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "git_canon.rs: the CANON runner over B.1's shared CANON_ARGS (never copies tokens), Off derived by 3 token edits, no GIT_* in child but the three",
+      "pr": 2
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "consume canon-2: preflight (git >= 2.45.0, info/attributes), refusals unsafe_attributes/git_unsupported/canon_failed, one hostile test per hole; needs B.1 merged; no stop (amendment A1 merged)",
+      "pr": 2
+    },
+    "T-12": {
+      "status": "todo",
+      "note": "change.rs normalise over bytes and patch identity",
+      "pr": 2
+    },
+    "T-13": {
+      "status": "todo",
+      "note": "binary and -diff paths (O-8): index line of binary sections via --full-index, blob_id only if needed",
+      "pr": 2
+    },
+    "T-14": {
+      "status": "todo",
+      "note": "validated_change, cycle_gate (returns head), rebind, end_with; no Checks type",
+      "pr": 2
+    },
+    "T-15": {
+      "status": "todo",
+      "note": "anchors carry, rename and copy",
+      "pr": 2
+    },
+    "T-16": {
+      "status": "todo",
+      "note": "path list from changed_between; empty/binary/mode-only/submodule Gen to Full; hostile file list; added_lines per-site decision",
+      "pr": 2
+    },
+    "T-17a": {
+      "status": "todo",
+      "note": "submit records change (head, patch, anchors, merge base)",
+      "pr": 2
+    },
+    "T-17b": {
+      "status": "todo",
+      "note": "rebind action, show diff and commits",
+      "pr": 2
+    },
+    "T-18": {
+      "status": "todo",
+      "note": "merge gate, close_merged outside the lock, end_run; pilot stop",
+      "pr": 2
+    },
+    "T-19": {
+      "status": "todo",
+      "note": "citations, Git half",
+      "pr": 2
+    },
+    "T-20": {
+      "status": "todo",
+      "note": "PR 2 contract, glossary; pilot stop",
+      "pr": 2
+    },
+    "T-21": {
+      "status": "todo",
+      "note": "follow-up requests: ST-202 s4 attempt entry, ST-201 main-inserts-above head",
+      "pr": 1
+    }
+  }
+}

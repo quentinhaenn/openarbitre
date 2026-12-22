@@ -115,6 +115,12 @@ fn check_profile(profile: &str) {
         assert_eq!(record(&c, "session", id, "role"), text(&s["role"]));
         assert_eq!(record(&c, "session", id, "state"), text(&s["state"]));
         assert_eq!(record(&c, "session", id, "tool_ref"), text(&s["tool_ref"]));
+        let attempt = s["attempt"].as_u64().map(|n| n.to_string());
+        assert_eq!(
+            record(&c, "session", id, "attempt"),
+            attempt,
+            "{item} attempt"
+        );
         assert_eq!(record(&c, "session", id, "copy"), text(&s["copy"]));
     }
 }
@@ -358,4 +364,46 @@ fn the_model_gaining_a_key_the_loader_does_not_map_fails_here() {
             "the model now holds {k}: map it and update expected.json"
         );
     }
+}
+
+/// ST-208 T-6: the loader maps `attempt` (the session record's text), so `expected.json` no
+/// longer lists it as unmapped.
+#[test]
+fn expected_json_attempt_is_mapped() {
+    let want = expected();
+    let keys = |k: &str| -> Vec<String> {
+        let list = want[k].as_array().unwrap();
+        list.iter().map(|x| x.as_str().unwrap().into()).collect()
+    };
+    assert!(keys("mapped_keys").contains(&"attempt".to_string()));
+    assert_eq!(keys("unmapped_keys"), ["pr", "note"]);
+    for profile in PROFILES {
+        let (_, p) = planted(profile);
+        assert!(
+            p.unmapped.iter().all(|(k, _)| !k.ends_with("/attempt")),
+            "{profile}"
+        );
+    }
+    let (c, _) = planted("s4");
+    assert_eq!(record(&c, "session", "s-7", "attempt"), Some("7".into()));
+}
+
+#[test]
+fn items_only_plant_at_a_path_writes_no_fake_copies_or_refs() {
+    let c = ctx_bare("snap-items-only");
+    let s = SqliteStore::open(&c.store, &Options::default()).unwrap();
+    snapshot::plant_items_at(&s, "p", "s2", "/scratch/live-repo");
+    let (all, _) = support::snapshot(&c.store);
+    assert!(!all.is_empty());
+    assert!(all.iter().all(|(_, w)| w.record.category == "chantier"));
+    let repos: Vec<String> = all
+        .iter()
+        .filter_map(|(_, w)| match &w.change {
+            anvil_core::Change::Field { name, value } if name.0 == "repo" => {
+                Some(String::from_utf8_lossy(&value.0).into_owned())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(repos, ["/scratch/live-repo"; 1].repeat(rows("s2").len()));
 }

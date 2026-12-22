@@ -2,26 +2,35 @@
 //! `anvil_agents::chantier`; this file reads, sequences and writes. The end and the cleanup
 //! are in `agents_end.rs`. Specs and decisions: `.ctdd/stories/ST-39/`.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use anvil_agents::chantier::{
-    Alert, Chantier, Confirm, Spec, State as Phase, Step, builtin_full, decode_specs, encode_specs,
-    validate_cycle,
+    Actor, Alert, Applied, Call, Chantier, Cite, Confirm, Entry, PilotEvent, Spec, State as Phase,
+    Step, Submission, Submitter, builtin_full, cite_from_line, cite_line, decode_specs,
+    encode_specs, validate_cycle,
 };
 use anvil_agents::cycle::{Facts, FileFact, Size, Zone, propose};
 use anvil_agents::key::{self, id};
 use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
 use anvil_agents::precheck::{Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet};
+use anvil_agents::reconcile::{
+    Class, Held, HeldRec, Prereq, StoredRefusal, class_of, decision_check, resume_sessions,
+};
 use anvil_agents::refusal::{
-    CHANGED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, LAUNCH_EXISTS, PHASE_CYCLE_INVALID,
-    PHASE_INVALID, PHASE_TRANSITION_REFUSED, PRECHECK_FAILED, REVIEW_SET, Refusal,
+    CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS,
+    PHASE_CHANGED, PHASE_CYCLE_INVALID, PHASE_INVALID, PHASE_TRANSITION_REFUSED, PHASE_WAITING,
+    PRECHECK_FAILED, REV_STALE, REVIEW_SET, Refusal, SESSION_FENCED, SESSION_LOST,
 };
 use anvil_agents::resource::scoped_chantier_of_path;
-use anvil_agents::session::valid_name;
+use anvil_agents::session::{Lifecycle, valid_name};
 use anvil_agents::sheet::parse_sheet;
+use anvil_agents::view::{
+    Facts as ViewFacts, Life, LimitFact, PrState, PrereqFact, RecordFact, RefusalFact, View, view,
+};
 use anvil_agents::wake::{PushKind, push_text};
-use anvil_core::{RecordState, Status};
+use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
 use anvil_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
 use anvil_diff::bounds::{
     Bound, Change as Diffed, ChangeKind, Locked, LockedBytes, verify_task_bounds,
@@ -30,7 +39,8 @@ use anvil_diff::{checkout, zones};
 use sha2::{Digest, Sha256};
 
 use super::orchestrator::of_project;
-use super::session::{Rec, caller, hex, is_commit, lock, recs, recs_now};
+use super::reconcile::warning_message;
+use super::session::{Rec, caller, hex, is_commit, lock, observed_since, read_at, recs, recs_now};
 use super::wake::{new_push, push_key};
 use super::*;
 
@@ -102,8 +112,28 @@ fn show_out() -> Vec<Property> {
             false,
             list(string(None)),
         ),
+        word("actor", "pilot, session or system.", false),
+        prop(
+            "cites",
+            "Citations of a resume, back or reopen, one JSON line each, else empty.",
+            false,
+            list(string(None)),
+        ),
+        word(
+            "event",
+            "Key of a pilot event (`<rev>:<option>:<hash>`), else empty.",
+            false,
+        ),
+        prop(
+            "attempt",
+            "Attempt when the entry was written.",
+            false,
+            int(),
+        ),
+        word("head", "Head of a submission, else empty.", false),
+        word("digest", "Digest of a submission, else empty.", false),
     ];
-    vec![
+    let mut out = vec![
         word("chantier", "Work item.", true),
         word(
             "project",
@@ -128,6 +158,27 @@ fn show_out() -> Vec<Property> {
             true,
         ),
         word("review", "Main review, if given.", true),
+        prop(
+            "pr",
+            "Number after the `#` of the review, absent when none.",
+            false,
+            int(),
+        ),
+        prop(
+            "decision_warnings",
+            "decision_missing or decision_unexpected, with the message.",
+            false,
+            list(rows(vec![
+                word("id", "Warning id.", true),
+                word("message", "Warning text.", true),
+            ])),
+        ),
+        prop(
+            "merged_outside",
+            "The review is merged while the work item is live (one forge read).",
+            false,
+            Schema::Boolean,
+        ),
         prop("freed", "Bytes returned at the end.", true, int()),
         prop(
             "proposal",
@@ -149,9 +200,36 @@ fn show_out() -> Vec<Property> {
         ),
         word("decision", "Open decision item, if any.", true),
         word("question", "Open end question item, if any.", true),
+        prop(
+            "rev",
+            "Number of history entries: send it with every pilot write.",
+            false,
+            int(),
+        ),
+        prop(
+            "attempt",
+            "Current attempt (0 when no phase is current).",
+            false,
+            int(),
+        ),
+        word(
+            "digest",
+            "Digest of the current phase's latest submission, else empty.",
+            false,
+        ),
         prop("phases", "The phases, in order.", true, list(rows(phase))),
         prop("history", "Append-only history.", true, list(rows(entry))),
-    ]
+    ];
+    out.extend(view_props());
+    out
+}
+
+/// `cites` of `resume`, `back-<q>` and `reopen-<q>` (RG-208-45): one `cite_line` JSON per item.
+fn cites_input() -> Property {
+    lines(
+        "cites",
+        "Citations of the review (at most 20), one JSON line each: {pr, decision, review_revision} or {pr, head, path, side, lines: {start, end}}. Empty list when none.",
+    )
 }
 
 pub fn descriptors() -> Vec<ActionDescriptor> {
@@ -172,10 +250,40 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             true,
         ),
         word("review", "Main review, if given.", true),
+        prop(
+            "pr",
+            "Number after the `#` of the review, absent when none.",
+            false,
+            int(),
+        ),
         word(
             "project",
             "Project of the work item, empty for a legacy record.",
             false,
+        ),
+        prop("rev", "Number of history entries.", false, int()),
+        prop("attempt", "Current attempt.", false, int()),
+        word(
+            "digest",
+            "Digest of the current phase's latest submission, else empty.",
+            false,
+        ),
+    ]
+    .into_iter()
+    .chain(view_props())
+    .collect::<Vec<_>>();
+    let [moved_rev, moved_already] = [
+        prop(
+            "rev",
+            "Position of the entry written (the keyed one on a replay).",
+            false,
+            int(),
+        ),
+        prop(
+            "already",
+            "True when the same event was already recorded.",
+            false,
+            Schema::Boolean,
         ),
     ];
     vec![
@@ -247,6 +355,13 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Project of the work item's repository, when it has one: where the note goes.",
                     false,
                 ),
+                rev_input(),
+                word(
+                    "digest",
+                    "With validate (required): the `digest` of the submission the pilot read, 64 hex; absent or malformed is input_invalid, a different one is refused as gesture_changed.",
+                    false,
+                ),
+                cites_input(),
             ],
             vec![
                 word("chantier", "Work item.", true),
@@ -276,6 +391,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Message of that refusal, else empty.",
                     false,
                 ),
+                moved_rev.clone(),
+                moved_already.clone(),
             ],
         )),
         pilot(action(
@@ -285,6 +402,8 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 name(),
                 named("phase", "A validated or current phase."),
                 super::scope::project_input(),
+                rev_input(),
+                cites_input(),
             ],
             vec![
                 word("chantier", "Work item.", true),
@@ -304,15 +423,34 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     "Message of that refusal, else empty.",
                     false,
                 ),
+                moved_rev.clone(),
+                moved_already.clone(),
             ],
         )),
         pilot(action(
             AMEND,
             "Replaces the phases that are not validated.",
-            vec![name(), phases(), super::scope::project_input()],
+            vec![name(), phases(), super::scope::project_input(), rev_input()],
             vec![
                 word("chantier", "Work item.", true),
                 word("current", "Current phase.", true),
+                word(
+                    "launched",
+                    "Session the machine started, else empty.",
+                    false,
+                ),
+                word(
+                    "launch_refused",
+                    "Error id when the machine's launch was refused, else empty.",
+                    false,
+                ),
+                word(
+                    "launch_refused_message",
+                    "Message of that refusal, else empty.",
+                    false,
+                ),
+                moved_rev.clone(),
+                moved_already.clone(),
             ],
         )),
         pilot(action(
@@ -334,10 +472,22 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 name(),
                 named("locator", "Review `owner/repo#n` or its URL."),
                 super::scope::project_input(),
+                prop(
+                    "rev",
+                    "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale. A session sends none.",
+                    false,
+                    int(),
+                ),
             ],
             vec![
                 word("chantier", "Work item.", true),
                 word("review", "The review now stored.", true),
+                prop(
+                    "rev",
+                    "Position of the entry written (the keyed one on a replay).",
+                    false,
+                    int(),
+                ),
             ],
         )),
     ]
@@ -381,6 +531,8 @@ pub(super) struct Stored {
     pub(super) cap_da: usize,
     /// Failed code passes counted when the pilot last decided after `cap_reached` (RG-138-8).
     pub(super) failed_base: u32,
+    /// The stored `launch_refused_*` fields as written, valid or not (RG-216-6).
+    pub(super) launch_refused: Option<StoredRefusal>,
 }
 
 /// The work item `name` the caller may read (`project` picks between projects).
@@ -438,9 +590,14 @@ pub(super) async fn load<S: Store>(
     view: &ModuleStore<'_, S>,
     name: &str,
 ) -> Result<Option<Stored>, ActionError> {
-    let Some(st) = present(view.state(CAT, name).await.map_err(map_store)?) else {
-        return Ok(None);
-    };
+    match present(view.state(CAT, name).await.map_err(map_store)?) {
+        Some(st) => stored_from(name, &st),
+        None => Ok(None),
+    }
+}
+
+/// The work item stored under `name` as `st` holds it; `None` when it is no work item.
+pub(super) fn stored_from(name: &str, st: &RecordState) -> Result<Option<Stored>, ActionError> {
     let bad = || {
         let why = format!("chantier {name}: a stored field does not decode");
         ActionError::tool_error("chantier_record_invalid", why)
@@ -461,7 +618,61 @@ pub(super) async fn load<S: Store>(
         lightened: t("lightened"),
         cap_da: t("cap_da").parse().unwrap_or(0),
         failed_base: t("failed_base").parse().unwrap_or(0),
+        launch_refused: refusal_of(st),
     }))
+}
+
+/// RG-216-6: the `launch_refused_*` text fields of a work item record, `None` when absent.
+fn refusal_of(st: &RecordState) -> Option<StoredRefusal> {
+    let t = |k: &str| st.text(&format!("launch_refused_{k}")).unwrap_or_default();
+    let id = t("id");
+    (!id.is_empty()).then(|| StoredRefusal {
+        id,
+        message: t("message"),
+        at: t("at").parse().unwrap_or(0),
+        attempt: t("attempt").parse().unwrap_or(0),
+        tries: t("tries").parse().unwrap_or(0),
+        not_before: t("not_before").parse().ok(),
+        cause: t("cause"),
+        after: t("after"),
+    })
+}
+
+/// RG-216-6: `launch_refused` as served, `None` while not valid for the current attempt.
+fn served_refusal(
+    r: Option<&StoredRefusal>,
+    rec: &Chantier,
+    all: &[Rec],
+    reg: &scope::Registry<'_>,
+    (name, project): (&str, &str),
+) -> Option<Value> {
+    let r = r?;
+    let mine: Vec<&Rec> = all
+        .iter()
+        .filter(|x| x.chantier == name && scope::is_of(reg, &x.repo, project))
+        .collect();
+    let holders: Vec<Option<u32>> = mine.iter().map(|x| x.attempt).collect();
+    let lost = mine.iter().any(|x| x.lifecycle() == Lifecycle::Lost);
+    if !r.valid_for(rec.attempt(), &holders, lost) {
+        return None;
+    }
+    let text = |v: &str| Value::Str(v.into());
+    let class = match class_of(&r.id) {
+        Class::Transient => "transient",
+        Class::Terminal => "terminal",
+    };
+    let mut o = vec![
+        ("id", text(&r.id)),
+        ("class", text(class)),
+        ("message", text(&r.message)),
+        ("at", Value::Int(r.at as i64)),
+        ("attempt", Value::Int(i64::from(r.attempt))),
+        ("tries", Value::Int(i64::from(r.tries))),
+    ];
+    o.extend(r.not_before.map(|n| ("not_before", Value::Int(n as i64))));
+    o.extend((!r.cause.is_empty()).then(|| ("cause", text(&r.cause))));
+    o.extend((!r.after.is_empty()).then(|| ("after", text(&r.after))));
+    Some(object(o))
 }
 
 /// The problem a stored record of `category` raises, if it no longer decodes.
@@ -539,6 +750,15 @@ fn parse_specs(input: &[String]) -> Result<Vec<Spec>, Refusal> {
     Ok(out)
 }
 
+/// RG-216-26: the whole number after the last `#` of a review locator, else `None`.
+pub(super) fn pr_of(review: &str) -> Option<u64> {
+    let (_, n) = review.rsplit_once('#')?;
+    n.bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| n.parse().ok())
+        .flatten()
+}
+
 fn current_name(c: &Chantier) -> String {
     c.current()
         .map(|i| c.phases[i].name.clone())
@@ -580,6 +800,15 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
                 "warnings",
                 Value::List(e.warnings.iter().map(|w| text(w)).collect()),
             ),
+            ("actor", text(e.actor.as_str())),
+            (
+                "cites",
+                Value::List(e.cites.iter().map(|c| text(&cite_line(c))).collect()),
+            ),
+            ("event", text(&e.event)),
+            ("attempt", Value::Int(i64::from(e.attempt))),
+            ("head", text(&e.head)),
+            ("digest", text(&e.digest)),
         ])
     });
     let (light, reasons) = sheet.proposal.clone().unwrap_or((false, vec!["no_file"]));
@@ -592,25 +821,407 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
     ]);
     let last = st.rec.history.iter().rev().find(|e| e.kind == "submitted");
     let warnings = last.map_or(Vec::new(), |e| e.warnings.iter().map(|w| text(w)).collect());
+    object(
+        [
+            ("chantier", text(name)),
+            ("project", text(&st.project)),
+            ("cycle", text("enforced")),
+            ("source", text(&st.source)),
+            ("current", text(&current_name(&st.rec))),
+            ("end", text(st.rec.end.as_str())),
+            ("alert", text(st.rec.alert.as_str())),
+            ("review", text(&st.rec.review)),
+            ("freed", Value::Int(st.freed as i64)),
+            ("proposal", proposal),
+            ("sheet_digest", text(&sheet.digest)),
+            ("sheet_commit", text(&sheet.commit)),
+            ("warnings", Value::List(warnings)),
+            ("decision", text(&st.decision)),
+            ("question", text(&st.question)),
+            ("rev", Value::Int(st.rec.rev() as i64)),
+            ("attempt", Value::Int(i64::from(st.rec.attempt()))),
+            ("digest", text(&digest_for(&st.rec, sheet))),
+            ("phases", Value::List(phases.collect())),
+            ("history", Value::List(history.collect())),
+        ]
+        .into_iter()
+        .chain(pr_of(&st.rec.review).map(|n| ("pr", Value::Int(n as i64)))),
+    )
+}
+
+/// RG-217-29: the clock budget of the forge reads of one `list` call.
+const LIST_FORGE_BUDGET_MS: u64 = 10_000;
+
+/// What the wiring reads for one item besides its record (RG-217-26): the session records of its
+/// `(project, name)`, the valid stored refusal, the prerequisites it names, the stored limit.
+#[derive(Default)]
+pub(super) struct Gathered {
+    pub(super) records: Vec<RecordFact>,
+    pub(super) refusal: Option<RefusalFact>,
+    pub(super) prerequisites: Vec<PrereqFact>,
+    pub(super) limit: Option<LimitFact>,
+    pub(super) question_open: bool,
+}
+
+/// What one `show` or `list` call reads once, for every item (RG-217-26).
+struct Seen {
+    all: Vec<Rec>,
+    since: Option<u64>,
+    limits: BTreeMap<String, (String, u64)>,
+    items: Vec<Item>,
+}
+
+/// The records of work item `name` of `project` (RG-217-36).
+fn mine_of<'a>(
+    all: &'a [Rec],
+    reg: &scope::Registry<'_>,
+    name: &str,
+    project: &str,
+) -> Vec<&'a Rec> {
+    let of = |x: &&Rec| x.chantier == name && scope::is_of(reg, &x.repo, project);
+    all.iter().filter(of).collect()
+}
+
+/// The stored refusal while it holds for the current attempt (RG-216-6).
+fn valid_refusal<'a>(
+    r: Option<&'a StoredRefusal>,
+    rec: &Chantier,
+    mine: &[&Rec],
+) -> Option<&'a StoredRefusal> {
+    let holders: Vec<Option<u32>> = mine.iter().map(|x| x.attempt).collect();
+    let lost = mine.iter().any(|x| x.lifecycle() == Lifecycle::Lost);
+    r.filter(|r| r.valid_for(rec.attempt(), &holders, lost))
+}
+
+/// The facts of one item out of what the call read (RG-217-26, 36, 37).
+fn gather(name: &str, st: &Stored, seen: &Seen, reg: &scope::Registry<'_>) -> Gathered {
+    let mine = mine_of(&seen.all, reg, name, &st.project);
+    let fact = |r: &&Rec| {
+        let life = match r.lifecycle() {
+            Lifecycle::Reserved => Life::Reserved,
+            Lifecycle::Running => Life::Running,
+            Lifecycle::Ended(_) => Life::Ended,
+            Lifecycle::Lost => Life::Lost,
+            Lifecycle::Released => Life::Released,
+        };
+        RecordFact {
+            id: r.id.clone(),
+            attempt: r.attempt,
+            life,
+            started_at: r.started_at,
+            lost_since: r.lost_at,
+            observation_since: seen.since.filter(|_| life == Life::Running),
+            has_ref: r.tool_ref.is_some(),
+            adopted: r.adopted,
+        }
+    };
+    let stored = valid_refusal(st.launch_refused.as_ref(), &st.rec, &mine);
+    let kind = |cause: &str| match cause {
+        "prerequisite_open" => Some(Prereq::Open),
+        "prerequisite_abandoned" => Some(Prereq::Abandoned),
+        "prerequisite_not_started" => Some(Prereq::NotStarted),
+        _ => None,
+    };
+    // ponytail: the latest limit of any kept record; per-attempt matching if windows overlap
+    let limit = mine
+        .iter()
+        .filter(|r| !r.released)
+        .filter_map(|r| seen.limits.get(&r.id))
+        .map(|(_, until)| *until)
+        .max()
+        .map(|until| LimitFact { until, since: None });
+    Gathered {
+        records: mine.iter().map(fact).collect(),
+        refusal: stored.map(|r| RefusalFact {
+            id: r.id.clone(),
+            transient: class_of(&r.id) == Class::Transient,
+            at: r.at,
+            not_before: r.not_before,
+        }),
+        prerequisites: stored
+            .filter(|r| r.id == "story_blocked")
+            .and_then(|r| {
+                Some(PrereqFact {
+                    story: r.after.clone(),
+                    kind: kind(&r.cause)?,
+                })
+            })
+            .into_iter()
+            .collect(),
+        limit,
+        question_open: !close_item(&seen.items, &st.question).is_empty(),
+    }
+}
+
+/// The view's facts for one item (RG-217-26): later stories' facts stay at their absent value
+/// through `Facts::later_absent` (RG-217-16).
+fn collect<'a>(
+    name: &'a str,
+    st: &'a Stored,
+    g: &'a Gathered,
+    pr: PrState,
+    digest: &'a str,
+    now: u64,
+) -> ViewFacts<'a> {
+    ViewFacts {
+        refusal: g.refusal.clone(),
+        pr,
+        limit: g.limit.clone(),
+        prerequisites: g.prerequisites.clone(),
+        question_open: g.question_open,
+        ..ViewFacts::later_absent(name, &st.rec, &g.records, now, digest)
+    }
+}
+
+fn verb_value(r: &anvil_agents::view::VerbRow) -> Value {
+    let text = |v: &str| Value::Str(v.into());
+    let x = &r.expects;
+    let expects = [
+        ("chantier", x.chantier.as_deref().map(text)),
+        ("id", x.id.as_deref().map(text)),
+        ("phase", x.phase.as_deref().map(text)),
+        ("rev", x.rev.map(|n| Value::Int(n as i64))),
+        ("digest", x.digest.as_deref().map(text)),
+        ("confirm", x.confirm.map(Value::Bool)),
+        ("extend_cap", x.extend_cap.as_deref().map(text)),
+        ("answer", x.answer.as_deref().map(text)),
+    ];
     object([
-        ("chantier", text(name)),
-        ("project", text(&st.project)),
-        ("cycle", text("enforced")),
-        ("source", text(&st.source)),
-        ("current", text(&current_name(&st.rec))),
-        ("end", text(st.rec.end.as_str())),
-        ("alert", text(st.rec.alert.as_str())),
-        ("review", text(&st.rec.review)),
-        ("freed", Value::Int(st.freed as i64)),
-        ("proposal", proposal),
-        ("sheet_digest", text(&sheet.digest)),
-        ("sheet_commit", text(&sheet.commit)),
-        ("warnings", Value::List(warnings)),
-        ("decision", text(&st.decision)),
-        ("question", text(&st.question)),
-        ("phases", Value::List(phases.collect())),
-        ("history", Value::List(history.collect())),
+        ("action", text(&r.action)),
+        ("label", text(&r.label)),
+        ("name", text(r.name)),
+        ("option", text(&r.option)),
+        ("enabled", Value::Bool(r.enabled)),
+        ("reason", text(r.reason)),
+        ("takes_note", Value::Bool(r.takes_note)),
+        ("confirm", Value::Bool(r.confirm)),
+        (
+            "expects",
+            object(expects.into_iter().filter_map(|(k, v)| Some((k, v?)))),
+        ),
     ])
+}
+
+/// The wire members of `view` (RG-217-1..3): an absent time or a `None` is an absent key.
+fn view_fields(v: &View) -> Vec<(&'static str, Value)> {
+    let text = |v: &str| Value::Str(v.into());
+    let time = |t: u64| Value::Int(t as i64);
+    let mut out = Vec::new();
+    if let Some(b) = &v.blocking {
+        let members = [
+            ("condition", Some(text(b.condition))),
+            ("owner", Some(text(&b.owner))),
+            ("since", b.since.map(time)),
+            ("until", b.until.map(time)),
+            (
+                "detail",
+                Some(Value::List(b.detail.iter().map(|d| text(d)).collect())),
+            ),
+        ];
+        out.push((
+            "blocking",
+            object(members.into_iter().filter_map(|(k, v)| Some((k, v?)))),
+        ));
+    }
+    if let Some(l) = &v.last_transition {
+        out.push((
+            "last_transition",
+            object([
+                ("rev", time(l.rev)),
+                ("kind", text(&l.kind)),
+                ("phase", text(&l.phase)),
+                ("by", text(&l.by)),
+                ("at", time(l.at)),
+            ]),
+        ));
+    }
+    out.push((
+        "actions",
+        Value::List(v.actions.iter().map(verb_value).collect()),
+    ));
+    out.push((
+        "other_actions",
+        Value::List(v.other_actions.iter().map(verb_value).collect()),
+    ));
+    out
+}
+
+/// `out` plus `view_fields(v)`; `show_of` itself is not edited (RG-217-35).
+fn with_view(mut out: Output, v: &View) -> Output {
+    if let Value::Object(o) = &mut out {
+        o.extend(view_fields(v).into_iter().map(|(k, x)| (k.to_string(), x)));
+    }
+    out
+}
+
+/// The four optional output properties `blocking`, `last_transition`, `actions`,
+/// `other_actions` of `show` and of each `list` row.
+fn view_props() -> Vec<Property> {
+    let blocking = vec![
+        word("condition", "Id of the leading blocking condition.", true),
+        word(
+            "owner",
+            "Who can lift it: pilot, system, provider, event, session <id> or story <id>.",
+            true,
+        ),
+        prop(
+            "since",
+            "When it started, ms; absent when unknown.",
+            false,
+            int(),
+        ),
+        prop(
+            "until",
+            "When the provider lifts it, ms; only on limit_until.",
+            false,
+            int(),
+        ),
+        prop(
+            "detail",
+            "Ids of the other raised conditions, in priority order.",
+            true,
+            list(string(None)),
+        ),
+    ];
+    let last = vec![
+        prop("rev", "Number of history entries.", true, int()),
+        word("kind", "Kind of the last history entry.", true),
+        word("phase", "Its phase, if any.", true),
+        word("by", "pilot, system or a session id.", true),
+        prop("at", "Its time, ms.", true, int()),
+    ];
+    vec![
+        prop(
+            "blocking",
+            "What the work item waits for, absent when nothing.",
+            false,
+            rows(blocking),
+        ),
+        prop(
+            "last_transition",
+            "The last history entry, absent when none.",
+            false,
+            rows(last),
+        ),
+        prop(
+            "actions",
+            "The pilot's gestures the engine accepts now.",
+            false,
+            list(verb_row_schema()),
+        ),
+        prop(
+            "other_actions",
+            "The five gestures of the named session, plus settle rows.",
+            false,
+            list(verb_row_schema()),
+        ),
+    ]
+}
+
+/// The `VerbRow` object schema of `actions` and `other_actions`.
+fn verb_row_schema() -> Schema {
+    let expects = vec![
+        word("chantier", "Work item.", false),
+        word("id", "Session id.", false),
+        word("phase", "Phase to reopen.", false),
+        prop("rev", "Revision the row was read at.", false, int()),
+        word("digest", "Digest of the submission to validate.", false),
+        prop("confirm", "Must be true.", false, Schema::Boolean),
+        word("extend_cap", "`true` to raise the cap, as text.", false),
+        word("answer", "release or keep.", false),
+    ];
+    rows(vec![
+        word("action", "Gesture id.", true),
+        word("label", "Text for the button.", true),
+        word("name", "Action to call.", true),
+        word("option", "Value of `option`, else empty.", true),
+        prop(
+            "enabled",
+            "True when the engine accepts it now.",
+            true,
+            Schema::Boolean,
+        ),
+        word("reason", "Why it is disabled, else empty.", true),
+        prop(
+            "takes_note",
+            "The call takes a note.",
+            true,
+            Schema::Boolean,
+        ),
+        prop(
+            "confirm",
+            "Ask the pilot to confirm first.",
+            true,
+            Schema::Boolean,
+        ),
+        prop("expects", "What the call must carry.", true, rows(expects)),
+    ])
+}
+
+/// RG-217-24: the digest `show` serves, one helper for `show` and `list`.
+fn digest_for(c: &Chantier, sheet: &SheetView) -> String {
+    digest_of(c, &docs_of(c, sheet))
+}
+
+pub(super) fn held_recs(records: &[&Rec]) -> Vec<HeldRec> {
+    let held = |r: &&Rec| HeldRec {
+        id: r.id.clone(),
+        attempt: r.attempt,
+        lifecycle: r.lifecycle(),
+    };
+    records.iter().map(held).collect()
+}
+
+/// RG-216-23: what the work item's non-released records hold, through `resume_sessions`.
+fn held_of(records: &[&Rec], current: u32) -> Held {
+    resume_sessions(&held_recs(records), current)
+}
+
+/// The latest `submitted` entry of the current phase.
+fn last_submitted(c: &Chantier) -> Option<&Entry> {
+    let phase = c.current().map(|i| c.phases[i].name.as_str());
+    let sub = |e: &&Entry| e.kind == "submitted" && Some(e.phase.as_str()) == phase;
+    c.history.iter().rev().find(sub)
+}
+
+/// RG-208-8: `sha256(head ++ "\n" ++ docs)`.
+fn digest_text(head: &str, docs: &str) -> String {
+    hex(&Sha256::digest(format!("{head}\n{docs}")))
+}
+
+/// The digest the pilot is shown: stored by the latest `submitted` entry of the current phase,
+/// else computed lazily from its `base` (old entries hold the submitted head there); empty
+/// when none was submitted.
+fn digest_of(c: &Chantier, docs: &str) -> String {
+    match last_submitted(c) {
+        Some(e) if !e.digest.is_empty() => e.digest.clone(),
+        Some(e) => digest_text(&e.base, docs),
+        None => String::new(),
+    }
+}
+
+/// The sheet digest of a `sheet` submission (the copy's `01_story.md` at `head`), else empty (RG-208-8).
+fn sheet_docs(by: &Rec, name: &str, phase: &str, head: &str) -> String {
+    let story = story_of(name).filter(|_| phase == "sheet" && !head.is_empty());
+    let Some((story, _)) = story.filter(|_| !by.copy.is_empty()) else {
+        return String::new();
+    };
+    let path = format!(".ctdd/stories/{story}/01_story.md");
+    match checkout::blob_at(Path::new(&by.copy), head, &path) {
+        Ok(Some(text)) => hex(&Sha256::digest(format!("{head}\n{text}"))),
+        _ => String::new(),
+    }
+}
+
+/// The sheet digest when the current phase is `sheet` and the copy head is the submitted one.
+fn docs_of(c: &Chantier, sheet: &SheetView) -> String {
+    let at = last_submitted(c).filter(|e| e.phase == "sheet");
+    let same = at.is_some_and(|e| !sheet.commit.is_empty() && e.base == sheet.commit);
+    if same {
+        sheet.digest.clone()
+    } else {
+        String::new()
+    }
 }
 
 /// A work item with no record: not enforced (RG-ST39-1.1, assumption).
@@ -638,6 +1249,9 @@ fn no_cycle(name: &str) -> Output {
         ("warnings", none()),
         ("decision", text("")),
         ("question", text("")),
+        ("rev", Value::Int(0)),
+        ("attempt", Value::Int(0)),
+        ("digest", text("")),
         ("phases", none()),
         ("history", none()),
     ])
@@ -693,6 +1307,8 @@ pub(super) struct Gate {
     pub(super) writes: Vec<(String, String, Change)>,
     pub(super) phase: String,
     pub(super) round: u32,
+    /// The attempt this launch is for (ST-208 RG-208-19).
+    pub(super) attempt: u32,
     /// The router's inputs for this launch (ST-138 RG-138-4).
     pub(super) route: Route,
     /// The work item's record key, project and record, for `raise_cap` (RG-138-5).
@@ -775,7 +1391,7 @@ fn passes_of<'a>(
                 .alerts
                 .iter()
                 .any(|(a, _)| a.starts_with(anvil_agents::session::Alert::LimitHit.as_str())),
-            pilot_stop: r.stopped_by == "pilot",
+            pilot_stop: matches!(r.stopped_by.as_str(), "pilot" | "system"),
         })
         .collect()
 }
@@ -897,6 +1513,112 @@ struct Ask {
     cycle: String,
     size: String,
     extend_cap: bool,
+    /// The `rev` the pilot saw (required, RG-208-7).
+    rev: u64,
+    cites: Vec<Cite>,
+}
+
+/// `rev` of a pilot write: a whole number, 0 or more; absent or anything else is `input_invalid`
+/// (never read as 0). A session reads 0 (`end` as a session carries none); dispatch refuses a session on pilot-only actions.
+pub(super) fn rev_of<S: Store>(ctx: &Context<'_, S>, input: &Value) -> Result<u64, ActionError> {
+    if ctx.principal.session().is_some() {
+        return Ok(0);
+    }
+    let bad = |why| to_error(Refusal::new(INPUT_INVALID, "rev", why));
+    match input {
+        Value::Object(o) => match o.get("rev") {
+            Some(Value::Int(n)) if *n >= 0 => Ok(*n as u64),
+            Some(_) => Err(bad("a whole number, 0 or more")),
+            None => Err(bad("required: the `rev` read with `show`")),
+        },
+        _ => Err(bad("required: the `rev` read with `show`")),
+    }
+}
+
+/// The `rev` input property of a pilot write.
+pub(super) fn rev_input() -> Property {
+    prop(
+        "rev",
+        "The `rev` of the work item the pilot read (`show`): a different one is refused as rev_stale.",
+        false,
+        int(),
+    )
+}
+
+/// `digest` of a write, else the older `sheet_digest` (the sheet's own guard). A pilot's
+/// `validate` must carry one, 64 lowercase hex: absent or malformed is `input_invalid`
+/// (RG-208-8); a wrong one is refused later as `gesture_changed`.
+fn digest_in(input: &Value) -> Result<String, ActionError> {
+    let d = s(input, "digest");
+    let d = if d.is_empty() {
+        s(input, "sheet_digest")
+    } else {
+        d
+    };
+    if s(input, "option") != "validate" {
+        return Ok(d);
+    }
+    let hex64 = |v: &Value| matches!(v, Value::Str(t) if t.len() == 64 && t.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
+    let sent = match input {
+        Value::Object(o) => o.get("digest").or_else(|| o.get("sheet_digest")),
+        _ => None,
+    };
+    match sent {
+        Some(v) if hex64(v) => Ok(d),
+        _ => Err(to_error(Refusal::new(
+            INPUT_INVALID,
+            "digest",
+            "required with validate: the 64-hex `digest` read with `show`",
+        ))),
+    }
+}
+
+/// The outcome of one pilot event under the lock.
+enum Moved {
+    /// The event key was already recorded: the answer, nothing written.
+    Replay(Output),
+    /// The record written and the repository of the work item.
+    Done(Chantier, String),
+}
+
+/// `cites` of a pilot write (RG-208-45): required, a list of JSON citation lines (`[]` when
+/// none); absent, not a list, a non-string item or a malformed line is `input_invalid`.
+fn cites_of(input: &Value) -> Result<Vec<Cite>, ActionError> {
+    let bad = |f: &str, why| to_error(Refusal::new(INPUT_INVALID, f, why));
+    let items = match input {
+        Value::Object(o) => match o.get("cites") {
+            Some(Value::List(l)) => l,
+            Some(_) => return Err(bad("cites", "a list of JSON citation lines")),
+            None => {
+                return Err(bad(
+                    "cites",
+                    "required: a list of citations (`[]` when none)",
+                ));
+            }
+        },
+        _ => {
+            return Err(bad(
+                "cites",
+                "required: a list of citations (`[]` when none)",
+            ));
+        }
+    };
+    let cite = |(i, v): (usize, &Value)| match v {
+        Value::Str(l) => {
+            cite_from_line(l).ok_or_else(|| bad(&format!("cites[{i}]"), "a JSON citation line"))
+        }
+        _ => Err(bad(&format!("cites[{i}]"), "a JSON citation line")),
+    };
+    items.iter().enumerate().map(cite).collect()
+}
+
+/// RG-208-17: the one fence helper of the session actions (`submit` now; S-A4, S-A6 later).
+pub(super) fn session_fence(st: &Stored, by: &Rec) -> Result<(), ActionError> {
+    if matches!(by.lifecycle(), Lifecycle::Ended(_) | Lifecycle::Released) {
+        let why = "session ended or released";
+        return Err(to_error(Refusal::new(SESSION_FENCED, "session", why)));
+    }
+    anvil_agents::chantier::fenced(&st.rec, by.attempt, by.released).map_err(to_error)
 }
 
 fn parse_size(v: &str) -> Result<Size, ActionError> {
@@ -909,7 +1631,7 @@ fn parse_size(v: &str) -> Result<Size, ActionError> {
 }
 
 /// Story id and number of a work item named after its story (`st-76`: `ST-76`, `76`).
-fn story_of(name: &str) -> Option<(String, String)> {
+pub(super) fn story_of(name: &str) -> Option<(String, String)> {
     let n = name.strip_prefix("st-")?;
     (!n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
         .then(|| (name.to_uppercase(), n.into()))
@@ -1292,33 +2014,227 @@ impl<R: anvil_core::Repo> Agents<R> {
         st: &Stored,
         size: Size,
     ) -> Result<SheetView, ActionError> {
+        let all = recs(&ctx.store).await?;
+        Ok(self.sheet_in(&all, ctx.projects, name, st, size).await)
+    }
+
+    /// `sheet_view` over the session records already read.
+    async fn sheet_in(
+        &self,
+        all: &[Rec],
+        projects: &[anvil_core::ProjectRef],
+        name: &str,
+        st: &Stored,
+        size: Size,
+    ) -> SheetView {
         let none = SheetView::default();
         let (Some(who), Some((story, num))) = (st.rec.submitter("sheet"), story_of(name)) else {
-            return Ok(none);
+            return none;
         };
-        let all = recs(&ctx.store).await?;
-        let reg = scope::Registry(ctx.projects);
+        let reg = scope::Registry(projects);
         let Some(r) = all.iter().find(|r| {
             r.id == who
                 && r.chantier == name
                 && scope::is_of(&reg, &r.repo, &st.project)
                 && !r.copy.is_empty()
         }) else {
-            return Ok(none);
+            return none;
         };
         let Ok(commit) = self.repo.head(&r.copy).await else {
-            return Ok(none);
+            return none;
         };
         let path = format!(".ctdd/stories/{story}/01_story.md");
         let Ok(Some(text)) = checkout::blob_at(Path::new(&r.copy), &commit, &path) else {
-            return Ok(none);
+            return none;
         };
         let p = propose(&facts_of(Path::new(&st.repo), &num, &text, size));
-        Ok(SheetView {
+        SheetView {
             digest: hex(&Sha256::digest(format!("{commit}\n{text}"))),
             commit,
             proposal: Some((p.light, p.reasons)),
+        }
+    }
+
+    /// A `rev_stale` refusal carries the `state` `show` gives (sheet view included, RG-208-7); a read error never replaces it.
+    pub(super) async fn restate<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        input: &Value,
+        r: Result<Output, ActionError>,
+    ) -> Result<Output, ActionError> {
+        let Err(e) = r else { return r };
+        let Some(Value::Object(mut d)) = e.data().cloned().filter(|_| e.id() == REV_STALE) else {
+            return Err(e);
+        };
+        // the state under the lock stays unless the item is still at that `rev` and readable
+        let c = s(input, "chantier");
+        let at = d.get("rev").cloned();
+        if let Ok(Some(st)) = read_stored(ctx, &c, &s(input, "project")).await
+            && at == Some(Value::Int(st.rec.rev() as i64))
+            && let Ok(state) = self.shown(ctx, &c, &st).await
+        {
+            d.insert("state".into(), state);
+        }
+        Err(e.with_data(Value::Object(d)))
+    }
+
+    /// What one call reads once for every item (RG-217-26).
+    async fn seen<S: Store>(&self, ctx: &Context<'_, S>) -> Result<Seen, ActionError> {
+        let all = recs(&ctx.store).await?;
+        let at = self.data().ok().and_then(|d| read_at(&d));
+        let since = observed_since(all.iter(), at, ctx.clock.now());
+        let limits = super::limit::open_limits(&ctx.store).await?;
+        let (items, _) = ctx.store.items().await.map_err(map_store)?;
+        Ok(Seen {
+            all,
+            since,
+            limits,
+            items,
         })
+    }
+
+    /// The `PrState` of `st` (RG-217-29): read for a live item with a review, a pilot principal
+    /// and `within` budget; else `Unreadable` without a read.
+    async fn pr_for<S: Store>(&self, ctx: &Context<'_, S>, st: &Stored, within: bool) -> PrState {
+        let pilot = matches!(
+            ctx.principal,
+            anvil_core::Principal::Pilot | anvil_core::Principal::LocalCli
+        );
+        match (
+            st.rec.review.as_str(),
+            within && pilot && st.rec.live().is_ok(),
+        ) {
+            ("", _) => PrState::NoReview,
+            (review, true) => self.pr_state(&st.repo, review).await,
+            _ => PrState::Unreadable,
+        }
+    }
+
+    /// `show` of a work item with a record: the fields of `show_of`, the decision warnings, the
+    /// merged-outside fact, the stored refusal and the blocking view (one forge read).
+    async fn shown<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        st: &Stored,
+    ) -> Result<Output, ActionError> {
+        let seen = self.seen(ctx).await?;
+        let sheet = self
+            .sheet_in(&seen.all, ctx.projects, name, st, Size::L)
+            .await;
+        let reg = scope::Registry(ctx.projects);
+        let pr = self.pr_for(ctx, st, true).await;
+        let mut out = show_of(name, st, &sheet);
+        let key = (name, st.project.as_str());
+        let served = served_refusal(st.launch_refused.as_ref(), &st.rec, &seen.all, &reg, key);
+        let open = !close_item(&seen.items, &st.decision).is_empty();
+        let warn = decision_check(&st.rec, &st.decision, open).id().map(|id| {
+            let message = Value::Str(warning_message(id).into());
+            object([("id", Value::Str(id.into())), ("message", message)])
+        });
+        if let Value::Object(o) = &mut out {
+            o.insert(
+                "decision_warnings".into(),
+                Value::List(warn.into_iter().collect()),
+            );
+            o.insert("merged_outside".into(), Value::Bool(pr == PrState::Merged));
+            o.extend(served.map(|v| ("launch_refused".to_string(), v)));
+        }
+        let g = gather(name, st, &seen, &reg);
+        let digest = digest_for(&st.rec, &sheet);
+        let facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
+        Ok(with_view(out, &view(&facts)))
+    }
+
+    /// `list`: one read of the records, the items and the limits for every row; the forge only as
+    /// `pr_for` says, within `LIST_FORGE_BUDGET_MS` (RG-217-26, 29, 36).
+    async fn list_chantiers<S: Store>(&self, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+        let who = scope::caller_project(ctx).await?;
+        let reg = scope::Registry(ctx.projects);
+        let seen = self.seen(ctx).await?;
+        let start = ctx.clock.now();
+        let mut out = Vec::new();
+        for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
+            let text = |v: &str| Value::Str(v.into());
+            let stored = stored_from(&row.key, &row.state).ok().flatten();
+            let key = (row.name.as_str(), row.project.as_str());
+            let served = stored.as_ref().and_then(|st| {
+                served_refusal(st.launch_refused.as_ref(), &st.rec, &seen.all, &reg, key)
+            });
+            let mut fields = vec![
+                ("chantier", text(&row.name)),
+                ("project", text(&row.project)),
+            ];
+            let mut view_part = Vec::new();
+            match &stored {
+                Some(st) => {
+                    let c = &st.rec;
+                    // ponytail: the sheet view only for an old `sheet` entry with no stored digest
+                    let old = last_submitted(c)
+                        .is_some_and(|e| e.phase == "sheet" && e.digest.is_empty());
+                    let sheet = match old && c.live().is_ok() {
+                        true => {
+                            self.sheet_in(&seen.all, ctx.projects, &row.name, st, Size::L)
+                                .await
+                        }
+                        false => SheetView::default(),
+                    };
+                    let digest = digest_for(c, &sheet);
+                    fields.extend([
+                        ("current", text(&current_name(c))),
+                        ("end", text(c.end.as_str())),
+                        ("alert", text(c.alert.as_str())),
+                        ("review", text(&c.review)),
+                        ("rev", Value::Int(c.rev() as i64)),
+                        ("attempt", Value::Int(i64::from(c.attempt()))),
+                        ("digest", text(&digest)),
+                    ]);
+                    // ponytail: one forge read per live item with a review; a short-lived cache if polling cost shows
+                    let within = ctx.clock.now().saturating_sub(start) < LIST_FORGE_BUDGET_MS;
+                    let pr = self.pr_for(ctx, st, within).await;
+                    let g = gather(&row.name, st, &seen, &reg);
+                    let facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
+                    view_part = view_fields(&view(&facts));
+                    fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
+                }
+                None => fields.extend([
+                    ("current", text("unreadable")),
+                    ("end", text("")),
+                    ("alert", text("")),
+                    ("review", text("")),
+                    ("rev", Value::Int(0)),
+                    ("attempt", Value::Int(0)),
+                    ("digest", text("")),
+                ]),
+            }
+            fields.extend(served.map(|v| ("launch_refused", v)));
+            fields.extend(view_part);
+            out.push(object(fields));
+        }
+        Ok(object([("chantiers", Value::List(out))]))
+    }
+
+    /// RG-217-15, 29: one forge read of `review` as the view's `PrState`. `NoReview` for an
+    /// empty locator; `Unreadable` for a failed read; a review closed without merge reads `Open`
+    /// (never merged). The one reader: `review_merged` derives from it.
+    pub(super) async fn pr_state(&self, repo: &str, review: &str) -> PrState {
+        if review.is_empty() {
+            return PrState::NoReview;
+        }
+        match self.forge.read(repo, ForgeKind::Review, review).await {
+            Ok(o) if o.state == ForgeState::Merged => PrState::Merged,
+            Ok(_) => PrState::Open,
+            Err(_) => PrState::Unreadable,
+        }
+    }
+
+    /// `Some(merged)` of one read of `review`, `None` when there is none or it is unreadable.
+    pub(super) async fn review_merged(&self, repo: &str, review: &str) -> Option<bool> {
+        match self.pr_state(repo, review).await {
+            PrState::Merged => Some(true),
+            PrState::Open => Some(false),
+            _ => None,
+        }
     }
 
     pub(super) async fn chantier_action<S: Store>(
@@ -1330,56 +2246,98 @@ impl<R: anvil_core::Repo> Agents<R> {
         let c = s(input, "chantier");
         match name {
             SHOW => match read_stored(ctx, &c, &s(input, "project")).await? {
-                Some(st) => {
-                    let sheet = self.sheet_view(ctx, &c, &st, Size::L).await?;
-                    Ok(show_of(&c, &st, &sheet))
-                }
+                Some(st) => self.shown(ctx, &c, &st).await,
                 None => Ok(no_cycle(&c)),
             },
-            LIST => list_chantiers(ctx).await,
+            LIST => self.list_chantiers(ctx).await,
             SUBMIT => self.submit(&c, ctx).await,
             DECIDE => {
                 let ask = Ask {
                     option: s(input, "option"),
                     note: s(input, "note"),
                     project: s(input, "project"),
-                    digest: s(input, "sheet_digest"),
+                    digest: digest_in(input)?,
                     cycle: s(input, "cycle"),
                     size: s(input, "size"),
                     extend_cap: s(input, "extend_cap") == "true",
+                    rev: rev_of(ctx, input)?,
+                    cites: cites_of(input)?,
                 };
                 self.decide(&c, &ask, ctx).await
             }
             REOPEN => {
                 let phase = s(input, "phase");
                 let p = s(input, "project");
-                let next = self
-                    .transition(ctx, &c, &p, |r, now| r.reopen(&phase, now))
+                let cites = cites_of(input)?;
+                let ev = PilotEvent::Reopen {
+                    phase: &phase,
+                    note: "",
+                    cites: &cites,
+                    back: false,
+                };
+                let done = self
+                    .pilot_event(ctx, &c, &p, rev_of(ctx, input)?, &ev)
                     .await?;
+                let (next, repo) = match done {
+                    Moved::Replay(out) => return Ok(out),
+                    Moved::Done(next, repo) => (next, repo),
+                };
                 let mut out = moved(&c, &next);
-                let repo = read_stored(ctx, &c, &p).await?.map(|s| s.repo);
-                self.launch_next(ctx, &c, &repo.unwrap_or_default(), &next, &mut out)
-                    .await;
+                self.launch_next(ctx, &c, &repo, &next, &mut out).await;
                 Ok(out)
             }
             AMEND => {
                 let list = parse_specs(&strings(input, "phase")).map_err(to_error)?;
                 let p = s(input, "project");
-                let next = self
-                    .transition(ctx, &c, &p, |r, now| r.amend(&list, now))
-                    .await?;
-                Ok(moved(&c, &next))
+                let ev = PilotEvent::Amend { list: &list };
+                match self
+                    .pilot_event(ctx, &c, &p, rev_of(ctx, input)?, &ev)
+                    .await?
+                {
+                    Moved::Replay(out) => Ok(out),
+                    Moved::Done(next, repo) => {
+                        let mut out = moved(&c, &next);
+                        self.launch_next(ctx, &c, &repo, &next, &mut out).await;
+                        Ok(out)
+                    }
+                }
             }
             CYCLE_SET => cycle_set(&s(input, "repo"), &strings(input, "phase"), ctx).await,
             _ => {
                 let (locator, p) = (s(input, "locator"), s(input, "project"));
-                self.review(&c, &locator, &p, ctx).await
+                self.review(&c, &locator, &p, rev_of(ctx, input), ctx).await
             }
         }
     }
 
-    /// The one write path of a transition (RG-ST39-1.11): under the lock, read, apply the rule,
-    /// write the record, the decision item and the merge-go withdrawal in one batch.
+    /// The one write path of a pilot event (RG-ST39-1.11, RG-208-6): under the lock, read, one
+    /// `apply`, write the record, the decision item and the merge-go withdrawal in one batch.
+    async fn pilot_event<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        project: &str,
+        rev: u64,
+        ev: &PilotEvent<'_>,
+    ) -> Result<Moved, ActionError> {
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        self.seam("locked");
+        let st = write_stored(ctx, name, project)
+            .await?
+            .ok_or_else(unknown_chantier)?;
+        let lazy = digest_of(&st.rec, "");
+        match pilot_apply(name, &st, ev, rev, &lazy, ctx.clock.now())? {
+            Applied::Replay { at } => Ok(Moved::Replay(replayed(name, &st.rec, at))),
+            Applied::Step(step) => {
+                self.write_step(ctx, name, &data, &st, &step).await?;
+                Ok(Moved::Done(step.next, st.repo))
+            }
+        }
+    }
+
+    /// `pilot_event` for a closure (the tests' way to run one rule under the lock).
+    #[cfg(test)]
     async fn transition<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -1389,6 +2347,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<Chantier, ActionError> {
         let data = self.data()?;
         let _lock = lock(&data)?;
+        self.seam("locked");
         let st = write_stored(ctx, name, project)
             .await?
             .ok_or_else(unknown_chantier)?;
@@ -1407,7 +2366,12 @@ impl<R: anvil_core::Repo> Agents<R> {
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let (mut out, next, repo) = self.decide_write(name, ask, ctx).await?;
-        self.launch_next(ctx, name, &repo, &next, &mut out).await;
+        self.seam("decided");
+        let replay =
+            matches!(&out, Value::Object(o) if o.get("already") == Some(&Value::Bool(true)));
+        if !replay {
+            self.launch_next(ctx, name, &repo, &next, &mut out).await;
+        }
         Ok(out)
     }
 
@@ -1425,10 +2389,33 @@ impl<R: anvil_core::Repo> Agents<R> {
         let story = story_of(name).map(|(id, _)| id);
         let (mut started, mut refused, mut why) = (String::new(), String::new(), String::new());
         if let Some(l) = next_launch(next, name, story.as_deref()) {
-            let run = self.launch_machine(name, repo, &l.role, &l.base, &l.message, ctx);
+            let run = self.launch_machine(
+                name,
+                repo,
+                &l.role,
+                &l.base,
+                &l.message,
+                Some(l.attempt),
+                ctx,
+            );
             match run.await {
                 Ok(o) => started = input_text(&o, "session").unwrap_or_default().to_string(),
-                Err(e) => (refused, why) = (e.id().to_string(), e.message().to_string()),
+                // superseded or the attempt already launched: nothing to do (RG-208-20);
+                // the old-shape refusal (RG-208-48) is shown
+                Err(e)
+                    if e.id() == PHASE_CHANGED
+                        || (e.id() == LAUNCH_EXISTS && e.message().ends_with(HAS_SESSION)) => {}
+                Err(e) => {
+                    let own_lost = e.id() == SESSION_LOST
+                        && matches!(
+                            self.lost_by_launch(ctx, name, repo, l.attempt).await,
+                            Ok(Some(_))
+                        );
+                    if !own_lost {
+                        let _ = self.store_refusal(ctx, name, repo, l.attempt, &e).await;
+                    }
+                    (refused, why) = (e.id().to_string(), e.message().to_string());
+                }
             }
         }
         if let Value::Object(o) = out {
@@ -1436,6 +2423,61 @@ impl<R: anvil_core::Repo> Agents<R> {
             o.insert("launch_refused".into(), Value::Str(refused));
             o.insert("launch_refused_message".into(), Value::Str(why));
         }
+    }
+
+    /// RG-216-6: stores `e` as the `launch_refused_*` fields of `name` for `attempt`, under the
+    /// lock with the record re-read (M-3); `tries` counts on from the stored refusal. No history
+    /// entry, `rev` unchanged. A hand launch never calls it.
+    pub(super) async fn store_refusal<S: Store>(
+        &self,
+        ctx: &Context<'_, S>,
+        name: &str,
+        repo: &str,
+        attempt: u32,
+        e: &ActionError,
+    ) -> Result<(), ActionError> {
+        if matches!(
+            e.id(),
+            LAUNCH_EXISTS | PHASE_CHANGED | PHASE_WAITING | CHANTIER_ENDED
+        ) {
+            return Ok(());
+        }
+        let _lock = lock(&self.data()?)?;
+        let reg = scope::Registry(ctx.projects);
+        let Some(st) = load_of(&ctx.store, &reg, repo, name).await? else {
+            return Ok(());
+        };
+        if st.rec.attempt() != attempt {
+            return Ok(());
+        }
+        let cause = e.data().and_then(|d| input_text(d, "cause")).unwrap_or("");
+        let now = ctx.clock.now();
+        let after = e.data().and_then(|d| input_text(d, "after")).unwrap_or("");
+        let r = StoredRefusal::next(
+            st.launch_refused.as_ref(),
+            e.id(),
+            e.message(),
+            attempt,
+            now,
+            cause,
+        )
+        .with_after(after);
+        let fields = vec![
+            ("launch_refused_id", r.id),
+            ("launch_refused_message", r.message),
+            ("launch_refused_at", r.at.to_string()),
+            ("launch_refused_attempt", r.attempt.to_string()),
+            ("launch_refused_tries", r.tries.to_string()),
+            (
+                "launch_refused_not_before",
+                r.not_before.map_or(String::new(), |n| n.to_string()),
+            ),
+            ("launch_refused_cause", r.cause),
+            ("launch_refused_after", r.after),
+        ];
+        let w = record(CAT, &st.key, fields);
+        ctx.store.apply(&w).await.map_err(map_apply)?;
+        Ok(())
     }
 
     async fn decide_write<S: Store>(
@@ -1446,6 +2488,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(Output, Chantier, String), ActionError> {
         let data = self.data()?;
         let _lock = lock(&data)?;
+        self.seam("locked");
         let st = write_stored(ctx, name, &ask.project)
             .await?
             .ok_or_else(unknown_chantier)?;
@@ -1453,9 +2496,15 @@ impl<R: anvil_core::Repo> Agents<R> {
         let of = |r: &Rec| r.chantier == name && scope::is_of(&reg, &r.repo, &st.project);
         let now = ctx.clock.now();
         let sessions = recs_now(&ctx.store, &data, now).await?;
-        let mine = || sessions.iter().filter(|(r, _)| of(r) && !r.released);
-        let ran = sessions.iter().any(|(r, _)| of(r));
-        let idle = ran && mine().all(|(_, s)| !s.live());
+        let own: Vec<&Rec> = sessions.iter().map(|(r, _)| r).filter(|r| of(r)).collect();
+        // a validate is keyed by what the pilot sent, and a replay is looked up first (RG-208-6, 9)
+        let sent = format!("{}\n{}\n{}", ask.digest, ask.cycle, ask.size);
+        if ask.option == "validate" {
+            let key = format!("{}:validate:{}", ask.rev, hex(&Sha256::digest(&sent)));
+            if let Some(at) = st.rec.event_at(&key) {
+                return Ok((replayed(name, &st.rec, at), st.rec, st.repo));
+            }
+        }
         let on_sheet = st.rec.current().is_some_and(|i| {
             let p = &st.rec.phases[i];
             p.name == "sheet" && p.state == Phase::ToValidate
@@ -1466,7 +2515,15 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Err(to_error(Refusal::new(PHASE_INVALID, "extend_cap", why)));
         }
         let mut extra = Vec::new();
-        let step = if on_sheet {
+        let bare_note = ask.option == "validate" && !ask.note.is_empty();
+        if bare_note {
+            let why = "a note goes with resume or back-<phase> only";
+            return Err(to_error(Refusal::new(PHASE_INVALID, "note", why)));
+        }
+        let mut docs = String::new();
+        let mut confirm = None;
+        let mut wanted = ask.digest.clone();
+        if on_sheet {
             if story_of(name).is_none() {
                 let why = "no story sheet for this work item: amend the cycle";
                 return Err(to_error(Refusal::new(PHASE_INVALID, "chantier", why)));
@@ -1484,12 +2541,13 @@ impl<R: anvil_core::Repo> Agents<R> {
                 }
             };
             let seen = self.sheet_view(ctx, name, &st, size).await?;
-            let stale = seen.digest.is_empty() || seen.digest != ask.digest;
-            if stale {
-                let why = "the sheet changed since it was read: read it again";
-                return Err(to_error(Refusal::new(CHANGED, "sheet_digest", why)));
-            }
-            let (proposed_light, reasons) = seen.proposal.unwrap_or((false, Vec::new()));
+            docs = docs_of(&st.rec, &seen);
+            let shown = digest_of(&st.rec, &docs);
+            // the sheet's own digest or the submission's; a stale one is refused after rev_stale
+            let fresh =
+                !seen.digest.is_empty() && (ask.digest == seen.digest || ask.digest == shown);
+            wanted = if fresh { shown } else { "stale".into() };
+            let (proposed_light, reasons) = seen.proposal.clone().unwrap_or((false, Vec::new()));
             let lightened = light && !proposed_light;
             let why = if lightened {
                 reasons.join(",")
@@ -1501,25 +2559,60 @@ impl<R: anvil_core::Repo> Agents<R> {
                 fields.push(("size", ask.size.clone())); // read by the forecast (ST-86)
             }
             extra = record(CAT, &st.key, fields);
-            let confirm = Confirm {
-                light,
-                lightened,
-                base: &seen.commit,
-            };
-            st.rec
-                .decide_in(&ask.option, &ask.note, idle, Some(&confirm), now)
-                .map_err(to_error)?
+            confirm = Some((light, lightened, seen.commit));
         } else {
-            let other = [&ask.digest, &ask.cycle, &ask.size]
-                .iter()
-                .any(|v| !v.is_empty());
-            if other {
-                let why = "a digest, cycle or size goes with validate of the sheet only";
+            let other = [&ask.cycle, &ask.size].iter().any(|v| !v.is_empty());
+            let bad_digest = !ask.digest.is_empty() && ask.option != "validate";
+            if other || bad_digest {
+                let why = "a digest, cycle or size goes with validate (cycle and size: of the sheet) only";
                 return Err(to_error(Refusal::new(PHASE_INVALID, "cycle", why)));
             }
-            st.rec
-                .decide_in(&ask.option, &ask.note, idle, None, now)
-                .map_err(to_error)?
+        }
+        let shown = digest_of(&st.rec, &docs);
+        let confirm = confirm.as_ref().map(|(light, lightened, base)| Confirm {
+            light: *light,
+            lightened: *lightened,
+            base,
+        });
+        let ev = match ask.option.as_str() {
+            "validate" => PilotEvent::Validate {
+                digest: &wanted,
+                confirm: confirm.as_ref(),
+            },
+            "resume" => PilotEvent::Resume {
+                note: &ask.note,
+                cites: &ask.cites,
+                held: held_of(&own, st.rec.attempt()),
+            },
+            o => match o.strip_prefix("back-") {
+                Some(phase) => PilotEvent::Reopen {
+                    phase,
+                    note: &ask.note,
+                    cites: &ask.cites,
+                    back: true,
+                },
+                None => {
+                    let why = format!("unknown option {o}");
+                    return Err(to_error(Refusal::new(
+                        PHASE_TRANSITION_REFUSED,
+                        "phase",
+                        why,
+                    )));
+                }
+            },
+        };
+        let text = if ask.option == "validate" {
+            sent
+        } else if ask.extend_cap {
+            format!("{}\nextend_cap", ev.canonical())
+        } else {
+            ev.canonical()
+        };
+        let step = match pilot_apply_text(name, &st, &ev, ask.rev, &shown, now, &text)? {
+            Applied::Step(step) => step,
+            Applied::Replay { at } => {
+                return Ok((replayed(name, &st.rec, at), st.rec, st.repo));
+            }
         };
         if ask.extend_cap {
             let spent = |p: &str| {
@@ -1699,7 +2792,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         self.submit_by(&by, name, ctx).await
     }
 
-    /// `submit` of the proven session `by`: prechecks, then the transition.
+    /// `submit` of the proven session `by` (RG-208-21): step 1 fences and prechecks outside the
+    /// lock; step 2, under it, re-checks and writes the entry and the closing push in one batch.
     async fn submit_by<S: Store>(
         &self,
         by: &Rec,
@@ -1709,13 +2803,50 @@ impl<R: anvil_core::Repo> Agents<R> {
         let before = write_stored(ctx, name, "")
             .await?
             .ok_or_else(unknown_chantier)?;
+        let by = &self.adopt_if_lost(ctx, by).await?;
+        session_fence(&before, by)?;
+        let rev0 = before.rec.rev();
         let phase = current_name(&before.rec);
-        let (base, warnings) = self.check_submit(by, name, &before, &phase).await?;
-        let next = self
-            .transition(ctx, name, "", |r, now| {
-                r.submit_with(&by.role, &by.id, &base, &warnings, now)
-            })
+        let (head, warnings) = self.check_submit(by, name, &before, &phase).await?;
+        let docs = sheet_docs(by, name, &phase, &head);
+        let digest = digest_text(&head, &docs);
+        self.seam("prechecked");
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let st = write_stored(ctx, name, "")
+            .await?
+            .ok_or_else(unknown_chantier)?;
+        // M-3: the session's authority is re-read under the lock (a release or fence in the gap).
+        let by = recs(&ctx.store)
+            .await?
+            .into_iter()
+            .find(|r| r.id == by.id)
+            .unwrap_or_else(|| {
+                let mut gone = by.clone();
+                gone.released = true;
+                gone
+            });
+        session_fence(&st, &by)?;
+        let who = Submitter {
+            role: &by.role,
+            id: &by.id,
+            attempt: by.attempt,
+            released: by.released,
+        };
+        let sub = Submission {
+            expected_rev: rev0,
+            head: &head,
+            digest: &digest,
+            warnings: &warnings,
+        };
+        let now = ctx.clock.now();
+        let step = st.rec.submit_as(&who, &sub, now).map_err(to_error)?;
+        let key = push_key(name, "handover", &step.next.rev().to_string());
+        let body = push_text(&PushKind::Handover, &key);
+        let push = new_push(&key, &by.id, "system", "handover", &body, "pending", now);
+        self.write_step_with(ctx, name, &data, &st, &step, push)
             .await?;
+        let next = step.next;
         let state = next
             .phases
             .iter()
@@ -1863,12 +2994,14 @@ impl<R: anvil_core::Repo> Agents<R> {
         Ok((head, warned))
     }
 
-    /// RG-ST39-2.3: a session sets the main review once, the pilot may change it.
+    /// RG-ST39-2.3: a session sets the main review once, the pilot may change it (with `rev`,
+    /// as an entry of the history, RG-208-6).
     async fn review<S: Store>(
         &self,
         name: &str,
         locator: &str,
         project: &str,
+        rev: Result<u64, ActionError>,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let ok = !locator.is_empty()
@@ -1884,20 +3017,50 @@ impl<R: anvil_core::Repo> Agents<R> {
         let st = write_stored(ctx, name, project)
             .await?
             .ok_or_else(unknown_chantier)?;
-        st.rec.live().map_err(to_error)?;
+        let reply = |review: &str, rev: u64| {
+            object([
+                ("chantier", Value::Str(name.into())),
+                ("review", Value::Str(review.into())),
+                ("rev", Value::Int(rev as i64)),
+            ])
+        };
         if let Some(b) = &by {
+            session_fence(&st, b)?;
             let moved = !st.rec.review.is_empty() && st.rec.review != locator;
             if b.chantier != name || moved {
                 let why = "a session gives the review of its own work item once";
                 return Err(to_error(Refusal::new(REVIEW_SET, "locator", why)));
             }
+            let w = record(CAT, &st.key, vec![("review", locator.to_string())]);
+            ctx.store.apply(&w).await.map_err(map_apply)?;
+            return Ok(reply(locator, st.rec.rev()));
         }
-        let w = record(CAT, &st.key, vec![("review", locator.to_string())]);
+        // read after the item and the session branch: both surfaces answer an unknown item alike
+        let rev = rev?;
+        let key = format!("{rev}:review:{}", hex(&Sha256::digest(locator)));
+        if let Some(at) = st.rec.event_at(&key) {
+            return Ok(reply(locator, at)); // the key hashes the locator: it is the keyed one
+        }
+        st.rec.live().map_err(to_error)?;
+        if rev != st.rec.rev() {
+            let why = format!("the work item is at rev {} (you sent {rev})", st.rec.rev());
+            let stale = Refusal::new(REV_STALE, "rev", why);
+            return Err(stale_error(name, &st, stale));
+        }
+        let mut next = st.rec.clone();
+        next.review = locator.to_string();
+        next.history.push(Entry {
+            at: ctx.clock.now(),
+            kind: "reviewed".into(),
+            by: "pilot".into(),
+            actor: Actor::Pilot,
+            event: key,
+            attempt: next.attempt(),
+            ..Entry::default()
+        });
+        let w = record(CAT, &st.key, next.fields());
         ctx.store.apply(&w).await.map_err(map_apply)?;
-        Ok(object([
-            ("chantier", Value::Str(name.into())),
-            ("review", Value::Str(locator.into())),
-        ]))
+        Ok(reply(locator, next.rev()))
     }
 
     /// RG-ST39-1.1, 1.4, under the launch lock and before the cap: the stored phases allow
@@ -1910,12 +3073,21 @@ impl<R: anvil_core::Repo> Agents<R> {
         name: &str,
         repo: &str,
         role: &str,
+        expected: Option<u32>,
     ) -> Result<Gate, ActionError> {
         let reg = scope::Registry(ctx.projects);
         let project = scope::project_of_repo(&reg, repo)?;
         scope::adopt_now(ctx).await?;
         let key = key::scoped(&project, name);
         if let Some(st) = load(&ctx.store, &key).await? {
+            let attempt = st.rec.attempt();
+            if expected.is_some_and(|n| n != attempt) {
+                let why = format!(
+                    "attempt {attempt} of {name} is current, not {}",
+                    expected.unwrap_or_default()
+                );
+                return Err(to_error(Refusal::new(PHASE_CHANGED, "attempt", why)));
+            }
             st.rec.launch_allowed(role).map_err(to_error)?;
             let i = st.rec.current().unwrap_or_default();
             let (phase, round) = (st.rec.phases[i].name.clone(), st.rec.phases[i].round + 1);
@@ -1926,9 +3098,18 @@ impl<R: anvil_core::Repo> Agents<R> {
                     .filter(|(r, _)| r.chantier == name && scope::is_of(&reg, &r.repo, &project))
                     .map(|(r, s)| (r, *s))
             };
-            if mine().any(|(r, _)| r.phase == phase && r.round == round) {
-                let why = format!("{phase} round {round} of {name} already has a session");
-                return Err(to_error(Refusal::new(LAUNCH_EXISTS, "phase", why)));
+            // RG-208-48: a live session of an old record holds no attempt; end it first
+            if mine().any(|(r, s)| r.attempt.is_none() && !r.released && s.live()) {
+                let why = format!("a session of {name} predates the attempt count: end it first");
+                return Err(ActionError::refusal(LAUNCH_EXISTS, why));
+            }
+            if mine().any(|(r, _)| r.attempt == Some(attempt)) {
+                let why = format!("attempt {attempt} of {name}{HAS_SESSION}");
+                return Err(ActionError::refusal(LAUNCH_EXISTS, why));
+            }
+            if let Some((r, _)) = mine().find(|(r, _)| r.lifecycle() == Lifecycle::Lost) {
+                let why = format!("{} may still be running: declare it ended first", r.id);
+                return Err(ActionError::refusal(SESSION_LOST, why));
             }
             let launched = |p: &str| mine().filter(|(r, _)| r.phase == p).count();
             if phase == "da" && launched("da").saturating_sub(st.cap_da) >= 3 {
@@ -1944,6 +3125,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 writes: Vec::new(),
                 phase,
                 round,
+                attempt,
                 route,
                 key,
                 project,
@@ -1966,6 +3148,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             writes: writes(&key, &rec, extra),
             phase,
             round: 1,
+            attempt: rec.attempt(),
             route: Route::default(),
             key,
             project,
@@ -2048,37 +3231,72 @@ fn moved(name: &str, next: &Chantier) -> Output {
     object([
         ("chantier", Value::Str(name.into())),
         ("current", Value::Str(current_name(next))),
+        ("rev", Value::Int(next.rev() as i64)),
+        ("already", Value::Bool(false)),
     ])
 }
 
-async fn list_chantiers<S: Store>(ctx: &Context<'_, S>) -> Result<Output, ActionError> {
-    let who = scope::caller_project(ctx).await?;
-    let reg = scope::Registry(ctx.projects);
-    let mut out = Vec::new();
-    for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
-        let st = row.state;
-        let text = |v: &str| Value::Str(v.into());
-        let fields = match Chantier::decode(|k| st.text(k)) {
-            Ok(Some(c)) => [
-                ("current", text(&current_name(&c))),
-                ("end", text(c.end.as_str())),
-                ("alert", text(c.alert.as_str())),
-                ("review", text(&c.review)),
-            ],
-            _ => [
-                ("current", text("unreadable")),
-                ("end", text("")),
-                ("alert", text("")),
-                ("review", text("")),
-            ],
-        };
-        let head = [
-            ("chantier", text(&row.name)),
-            ("project", text(&row.project)),
-        ];
-        out.push(object(head.into_iter().chain(fields)));
+/// RG-208-9: the event is already recorded at position `at`; nothing else happens.
+fn replayed(name: &str, c: &Chantier, at: u64) -> Output {
+    object([
+        ("chantier", Value::Str(name.into())),
+        ("current", Value::Str(current_name(c))),
+        ("rev", Value::Int(at as i64)),
+        ("already", Value::Bool(true)),
+    ])
+}
+
+/// RG-208-6, 7: one `apply` of a pilot event; `rev_stale` carries the current state.
+pub(super) fn pilot_apply(
+    name: &str,
+    st: &Stored,
+    ev: &PilotEvent<'_>,
+    rev: u64,
+    lazy: &str,
+    now: u64,
+) -> Result<Applied, ActionError> {
+    pilot_apply_text(name, st, ev, rev, lazy, now, &ev.canonical())
+}
+
+/// `pilot_apply` keyed by `text` instead of the event's canonical payload.
+fn pilot_apply_text(
+    name: &str,
+    st: &Stored,
+    ev: &PilotEvent<'_>,
+    rev: u64,
+    lazy: &str,
+    now: u64,
+    text: &str,
+) -> Result<Applied, ActionError> {
+    let payload = hex(&Sha256::digest(text));
+    let call = Call {
+        actor: Actor::Pilot,
+        rev,
+        payload: &payload,
+        lazy_digest: lazy,
+        now,
+    };
+    st.rec
+        .apply(ev, &call)
+        .map_err(|r| stale_error(name, st, r))
+}
+
+/// Ends the `launch_exists` message of an attempt that already has a session.
+pub(super) const HAS_SESSION: &str = " already has a session";
+
+/// `r` as an error; `rev_stale` carries `{rev, state}` (RG-208-7).
+pub(super) fn stale_error(name: &str, st: &Stored, r: Refusal) -> ActionError {
+    let stale = r.id == REV_STALE;
+    let e = to_error(r);
+    if !stale {
+        return e;
     }
-    Ok(object([("chantiers", Value::List(out))]))
+    let Some(Value::Object(mut d)) = e.data().cloned() else {
+        return e;
+    };
+    d.insert("rev".into(), Value::Int(st.rec.rev() as i64));
+    d.insert("state".into(), show_of(name, st, &SheetView::default()));
+    e.with_data(Value::Object(d))
 }
 
 async fn cycle_set<S: Store>(
@@ -2141,3 +3359,7 @@ fn law_findings(
 #[cfg(test)]
 #[path = "agents_chantier_tests.rs"]
 pub(super) mod tests;
+
+#[cfg(test)]
+#[path = "agents_bound_tests.rs"]
+mod bound_tests;

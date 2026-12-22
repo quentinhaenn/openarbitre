@@ -74,7 +74,7 @@ impl Fx {
         v
     }
 
-    /// A launch is followed by a hand-over of its phase: its key is free again (ST-76 RG-76-6;
+    /// A launch is followed by a hand-over of its phase: its attempt is no longer current (ST-208 RG-208-19;
     /// these tests count launches, not keys).
     fn run(&self, args: &[&str], extra: &[(&str, &str)]) -> (i32, Json) {
         let (code, d) = self.c.with(args, &self.vars(extra));
@@ -94,7 +94,7 @@ impl Fx {
         };
         let lc = LocalChange {
             record,
-            change: Change::field("round", b"9"),
+            change: Change::field("attempt", b"1000"),
             author: Author::System,
         };
         self.c.tick.set(self.c.tick.get() + 100);
@@ -618,9 +618,24 @@ fn a_vanished_session_is_not_found_once_a_failed_read_changes_nothing_and_an_unk
             .contains("state vocabulary")
     );
     // vanished from a good read: not found, one alert, still listed
+    // past the 60 s listing grace (RG-216-30): a session younger than that is not yet not_found
     f.tool_says(&[]);
-    assert_eq!(f.refresh()["alerts"], 1);
-    assert_eq!(f.refresh()["alerts"], 0);
+    let late = (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis()
+        + 61_000)
+        .to_string();
+    let refresh_late = || {
+        let (code, d) = f.c.with(
+            &["agents", "session", "refresh"],
+            &f.vars(&[("ANVIL_TEST_NOW", late.as_str())]),
+        );
+        assert_eq!(code, 0, "{d}");
+        d
+    };
+    assert_eq!(refresh_late()["alerts"], 1);
+    assert_eq!(refresh_late()["alerts"], 0);
     let row = f.row(&id);
     assert_eq!(
         (row["state"].as_str(), row["alert"].as_str()),

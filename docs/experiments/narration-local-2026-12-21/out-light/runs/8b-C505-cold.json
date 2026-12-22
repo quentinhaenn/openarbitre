@@ -1,0 +1,74 @@
+{
+ "v": "C",
+ "n": "505",
+ "nonce": "cold",
+ "wall_s": 60.57,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Des modules ont été créés pour gérer les transitions liées aux contrats.\",\n    \"Une configuration a été ajoutée pour gérer les zones dans le cadre du projet ST-208.\",\n    \"L'API publique a été modifiée dans plusieurs fichiers pour implémenter les nouvelles fonctionnalités.\"\n  ],\n  \"units\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Des modules ont été créés pour gérer les transitions liées aux contrats.\"\n    },\n    {\n      \"ref\": \"u2\",\n      \"text\": \"Un fichier de configuration a été ajouté pour gérer les zones dans le cadre du projet ST-208.\"\n    },\n    {\n      \"ref\": \"u3\",\n      \"text\": \"L'API publique a été modifiée dans le fichier chantier.rs pour implémenter les nouvelles fonctionnalités.\"\n    },\n    {\n      \"ref\": \"u4\",\n      \"text\": \"L'API publique a été modifiée dans le fichier lib.rs pour implémenter les nouvelles fonctionnalités.\"\n    },\n    {\n      \"ref\": \"u5\",\n      \"text\": \"L'API publique a été modifiée dans le fichier machine.rs pour implémenter les nouvelles fonctionnalités.\"\n    },\n    {\n      \"ref\": \"u6\",\n      \"text\": \"L'API publique a été modifiée dans le fichier refusal.rs pour implémenter les nouvelles fonctionnalités.\"\n    },\n    {\n      \"ref\": \"u7\",\n      \"text\": \"L'API publique a été modifiée dans le fichier wake.rs pour implémenter les nouvelles fonctionnalités.\"\n    },\n    {\n      \"ref\": \"u8\",\n      \"text\": \"Un fichier de loi a été modifié pour gérer les cycles dans le cadre du projet ST-208.\"\n    },\n    {\n      \"ref\": \"u9\",\n      \"text\": \"Un test a été supprimé pour gérer les validations liées aux contrats.\"\n    },\n    {\n      \"ref\": \"u10\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier chantier.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u11\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier wake.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u12\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u13\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_chantier_tests.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u14\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_end.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u15\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_end_real_tests.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u16\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_orchestrator_tests.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u17\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_session.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u18\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_wake_tests.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u19\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_chantier.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u20\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_session.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u21\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_wake.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u22\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier machine.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u23\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_end_tests.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u24\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier agents_scope_tests.rs sans changer les appelants et les tests.\"\n    },\n    {\n      \"ref\": \"u25\",\n      \"text\": \"Des symboles ont été modifiés dans le fichier mvp_store_snapshot.rs sans changer les appelants et les tests.\"\n    }\n  ],\n  \"interpretations\": [\n    {\n      \"type\": \"hypothese\",\n      \"refs\": [\"u3\", \"u4\", \"u5\", \"u6\", \"u7\"],\n      \"text\": \"Les modifications de l'API publique pourraient affecter les comportements des modules liés aux transitions.\"\n    },\n    {\n      \"type\": \"risque\",\n      \"refs\": [\"u9\", \"u10\", \"u11\", \"u12\", \"u13\", \"u14\", \"u15\", \"u16\", \"u17\", \"u18\", \"u19\", \"u20\", \"u21\", \"u22\", \"u23\", \"u24\", \"u25\"],\n      \"text\": \"Les symboles modifiés pourraient avoir des effets secondaires non anticipés sur les tests et les appelants.\"\n    },\n    {\n      \"type\": \"question\",\n      \"refs\": [\"u1\", \"u2\", \"u8\"],\n      \"text\": \"Les nouveaux modules et la configuration ajoutée pourraient nécessiter des tests supplémentaires pour valider leur fonctionnalité.\"\n    }\n  ],\n  \"purpose\": [\n    {\n      \"source\": \"pr-body\",\n      \"text\": \"Le but de ce PR est de planifier et implémenter les transitions liées aux contrats pour le projet ST-208.\"\n    },\n    {\n      \"source\": \"pr-body\",\n      \"text\": \"Les tests ont été migrés vers le contrat de rev et d'attempt, et les tests anciens ont été déplacés.\"\n    },\n    {\n      \"source\": \"story\",\n      \"text\": \"Les décisions du pilote sur une phase ne portent plus de révision, et les sessions sont maintenant clés par (phase, round).\"\n    },\n    {\n      \"source\": \"spec-1\",\n      \"text\": \"Le geste changé est refusé si le digest n'est pas le dernier soumission.\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 4001,
+ "eval_count": 1582,
+ "prompt_eval_s": 13.194387,
+ "eval_s": 46.578324,
+ "load_s": 0.775023792,
+ "total_s": 60.564889667,
+ "tok_per_s": 33.96,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:8b-q4_K_M    500a1f067a9f    5.9 GB    100% GPU     9216       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:8b-q4_K_M",
+    "model": "qwen3:8b-q4_K_M",
+    "size": 5921235271,
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "8.2B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T23:02:23.501648+01:00",
+    "size_vram": 5921235271,
+    "context_length": 9216,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1767.56,
+  "swap_max_mb": 1767.56,
+  "max_ollama_rss_mb": 6539,
+  "max_load1": 4.83,
+  "cargo_seen_running": true,
+  "min_free_pct": 49,
+  "samples": 29,
+  "abort": null
+ },
+ "plan": {
+  "v": "C",
+  "n": "505",
+  "bytes": 13685,
+  "est_tokens": 6920,
+  "num_predict": 1800,
+  "num_ctx": 9216,
+  "fits": true,
+  "kv_gib": 1.27
+ },
+ "load_end": 4.833984375,
+ "free_pct_end": 49,
+ "phase": "cold",
+ "model": "qwen3:8b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1767.56,
+  "claude_procs": 3,
+  "free_pct": 77,
+  "load1": 3.35302734375
+ },
+ "truncation_in_server_log": true
+}

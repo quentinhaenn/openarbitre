@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::path::Path;
 
 use anvil_agents::resource::*;
-use anvil_agents::session::{State, copy_path};
+use anvil_agents::session::copy_path;
 use anvil_core::LocalBoxFuture;
 
 fn ready<F: std::future::Future>(f: F) -> F::Output {
@@ -167,37 +167,6 @@ fn only_the_three_covered_reasons_are_covered_by_the_accord() {
     .map(Reason::as_str)
     .collect();
     assert_eq!(covered, ["not_proven", "go_authorized", "no_rule"]);
-}
-
-#[test]
-fn session_verdict_rows_55_56() {
-    assert_eq!(
-        session_verdict(Some(State::Stopped), true),
-        Verdict::Recoverable
-    );
-    assert_eq!(
-        session_verdict(Some(State::NotFound), true),
-        Verdict::Recoverable
-    );
-    // a crashed launch: no tool reference, whatever the state
-    assert_eq!(session_verdict(None, false), Verdict::Recoverable);
-    assert_eq!(
-        session_verdict(Some(State::Active), false),
-        Verdict::Recoverable
-    );
-    for s in [
-        State::Active,
-        State::WaitingPermission,
-        State::Inactive,
-        State::Unknown,
-    ] {
-        assert_eq!(
-            session_verdict(Some(s), true),
-            kept(Reason::SessionLive),
-            "{s:?}"
-        );
-    }
-    assert_eq!(session_verdict(None, true), kept(Reason::SessionLive));
 }
 
 #[test]

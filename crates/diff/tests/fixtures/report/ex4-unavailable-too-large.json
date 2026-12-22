@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "key": "43422da15db182e831352c44ad2f21549c27c4c33d70a7f821d3ecd3ca62f7fe",
+  "repo": "example/synthetic",
+  "pr": 7,
+  "base": {
+    "requested_ref": "main",
+    "requested_oid": "462ea7a433034ad182323488a6a3ab2ad0169bb5",
+    "resolved": "462ea7a433034ad182323488a6a3ab2ad0169bb5"
+  },
+  "head": "558521444d0d92b49bcd0cc156050570a1140414",
+  "segmentation": "canon-2",
+  "contract": 1,
+  "analyzers": [
+    {
+      "name": "files",
+      "version": "1"
+    },
+    {
+      "name": "impact",
+      "version": "1"
+    },
+    {
+      "name": "laws",
+      "version": "1"
+    },
+    {
+      "name": "rules",
+      "version": "1"
+    },
+    {
+      "name": "structural",
+      "version": "1"
+    },
+    {
+      "name": "tests",
+      "version": "1"
+    }
+  ],
+  "comparison": "87908b7d38ed78f55dd30c8d41cf6075804873c281bb9ea2fb7626af66e9473e",
+  "context_revision": "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c",
+  "profile": "deterministic",
+  "status": "unavailable",
+  "reason": "change_too_large",
+  "attributions": {
+    "fragments": {},
+    "observations": {}
+  },
+  "block_states": {},
+  "unaddressed": [],
+  "withdrawn": [],
+  "limits": [
+    {
+      "code": "change_too_large",
+      "text": "301 sections in the canonical diff, cap 300"
+    }
+  ]
+}

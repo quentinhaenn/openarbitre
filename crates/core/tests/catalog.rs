@@ -813,3 +813,49 @@ fn fill_defaults_non_object_is_error() {
         assert!(filled(vec![], raw.clone()).is_err(), "{raw:?}");
     }
 }
+
+// ---- ST-206 PR 3b: the output-only opaque schema (`Schema::Any`) -------------------------------
+
+#[test]
+fn any_accepts_every_value_in_an_output_and_is_refused_in_an_input() {
+    let out = Schema::Object(vec![prop("report", true, Schema::Any)]);
+    for v in [
+        s("x"),
+        Value::Int(3),
+        Value::Bool(true),
+        obj(&[("k", s("v"))]),
+        Value::List(vec![s("a")]),
+    ] {
+        assert_eq!(conforms(&out, &obj(&[("report", v)])), Ok(()));
+    }
+    assert!(
+        conforms(&out, &obj(&[])).is_err(),
+        "required key still required"
+    );
+    let ok = ActionDescriptor {
+        output: out,
+        ..action("test.any")
+    };
+    assert!(build(&[("test", vec![ok])]).is_ok());
+    for (case, input) in [
+        ("plain", vec![prop("x", true, Schema::Any)]),
+        ("list item", vec![prop("x", true, list(Schema::Any))]),
+        ("optional", vec![prop("x", false, Schema::Any)]),
+    ] {
+        let e = build(&[("test", vec![with_input("test.any", input)])]).expect_err(case);
+        assert!(e.message.contains("any"), "{case}: {}", e.message);
+    }
+}
+
+#[test]
+fn any_is_an_empty_json_schema_with_its_description() {
+    let a = ActionDescriptor {
+        output: Schema::Object(vec![prop("report", true, Schema::Any)]),
+        ..action("test.any")
+    };
+    let enc = encode(&a.output_json_schema());
+    assert!(
+        enc.contains(r#""report":{"description":"The report."}"#),
+        "{enc}"
+    );
+}

@@ -1,0 +1,154 @@
+{
+  "feature": "ST-217 \u2014 S-A3 The blocking view: what blocks each work item, who owns it, which actions are allowed",
+  "started_at": "2026-12-21T00:00:00+00:00",
+  "source": "MVP stream A unit S-A3 (cycle/05-breakdown.md, RA-C1, RA-C2, RA-W2, RA-W5, RA-W7, INV-A6); wave 2 (execution.md); starts after S-A2 (ST-216) merges",
+  "cycle": "full",
+  "current_phase": 6,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-217/01_story.md",
+      "note": "Q1-Q4 answered with recommendations; Q2 wire shape is a pilot decision"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-217/02_specs.md"
+    },
+    "3_archi": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-217/03_archi.md"
+    },
+    "4_plan": {
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-217/04_plan.md",
+      "zones": ".ctdd/stories/ST-217/zones.toml",
+      "note": "16 tasks, three PRs (A pure view, B wiring, C goldens and close); PD-1..PD-14 and the ST-216/ST-211/ST-210 amendments answered at stop 0; devil advocate folded (05_da_review.md, Folding)"
+    },
+    "5_da": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-217/05_da_review.md",
+      "note": "25 findings (3 blocking, 15 major, 7 minor), all dispositioned in the Folding table; plan back to the pilot"
+    },
+    "6_skeleton": {
+      "status": "done",
+      "note": "all PRs"
+    },
+    "7_implementation": {
+      "status": "done",
+      "note": "PR A, PR B, PR C delivered"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "L overall: three PRs, 16 tasks (S: T-0, T-1b, T-10, T-11; M: T-1, T-3, T-5, T-6, T-8a, T-8b; L: T-2, T-4, T-7a, T-7b, T-8c, T-9; none above L); about 1 400-1 700 lines in PR A, 1 700-1 900 in PR B, about 800 in PR C plus 36 golden files",
+    "delivery": "A (pure view) after S-A2 PR 1; B (wiring) after S-A2 PR 2 and A; C (goldens, close) after B; stop 0 signs the contract and the ST-216/ST-211/ST-210 amendments before the skeleton; goldens generated once and reviewed after the code",
+    "watch": "S-A2 amendments A1..A4 (session_verbs, cause/after, PrState reader, absent pr); chantier.rs Full edit (option_label, PD-14); ms versus seconds for ST-211; list forge bounds (PD-8); later facts absent in production; view.rs named Full in zones.toml"
+  },
+  "tasks": {
+    "T-0": {
+      "status": "done",
+      "note": "contract docs/contract/ST-217.md written, proposed, signature pending (pilot)",
+      "at": "2026-12-21T12:00:00+00:00",
+      "pr": 1,
+      "started": "2026-12-21T12:00:00+00:00"
+    },
+    "T-1": {
+      "status": "done",
+      "note": "view.rs skeleton, view_common (Scene), Facts::later_absent; preflight deltas at the head of 04_plan.md",
+      "at": "2026-12-21T12:00:00+00:00",
+      "pr": 1,
+      "started": "2026-12-21T12:00:00+00:00"
+    },
+    "T-1b": {
+      "status": "done",
+      "note": "option_label in chantier.rs with unit tests (Full, stop 1 cleared by plan)",
+      "at": "2026-12-21T12:00:00+00:00",
+      "pr": 1,
+      "started": "2026-12-21T12:00:00+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "PR A green",
+      "at": "2026-12-21T22:15:11Z",
+      "pr": 1,
+      "started": "2026-12-21T12:00:00+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "PR A green",
+      "at": "2026-12-21T22:15:11Z",
+      "pr": 1,
+      "started": "2026-12-21T12:00:00+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "PR A green",
+      "at": "2026-12-21T22:15:11Z",
+      "pr": 1,
+      "started": "2026-12-21T12:00:00+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "skeleton: reconcile::session_verbs (todo!) and View.other_actions (empty); red: view.rs T-5 block (18 tests), session_verbs.rs (5), wiring twin session_list_offers_declare_ended_for_a_running_record_without_a_reference, other_actions_rows_equal_session_list_rows",
+      "at": "2026-12-22T00:00:00+00:00",
+      "pr": 2
+    },
+    "T-6": {
+      "status": "done",
+      "note": "PR A green",
+      "at": "2026-12-21T22:15:11Z",
+      "pr": 1,
+      "started": "2026-12-21T12:00:00+00:00"
+    },
+    "T-7a": {
+      "status": "done",
+      "note": "skeleton: Gathered, collect, view_fields, with_view, view_props, verb_row_schema, pr_state (todo!), StoredRefusal.after; red tests in crates/cli/src/wiring/agents_chantier_view_tests.rs (in-crate: the binary's Agents is not reachable from crates/cli/tests)",
+      "at": "2026-12-22T00:00:00+00:00",
+      "pr": 2
+    },
+    "T-7b": {
+      "status": "done",
+      "note": "skeleton: LIST_FORGE_BUDGET_MS, digest_for (todo!); red: list_groups_records_by_project_and_name, old_sheet_entry_validate_digest_equal_in_list_and_show, list_reads_the_sheet_only_for_old_entries, list_row_equals_show_view_fields_for_each_item",
+      "at": "2026-12-22T00:00:00+00:00",
+      "pr": 2
+    },
+    "T-8a": {
+      "status": "done",
+      "note": "CountingStore, CountingForge (clock tick per read), SimRepo fail_next as the head counter; red: wrappers_count_and_delegate",
+      "at": "2026-12-22T00:00:00+00:00",
+      "pr": 2
+    },
+    "T-8b": {
+      "status": "done",
+      "note": "red tests written: counts, budget, principal, one show read, equality, digest",
+      "at": "2026-12-22T00:00:00+00:00",
+      "pr": 2
+    },
+    "T-8c": {
+      "status": "done",
+      "note": "red tests written except presence, quota, limit window and rebind (see the PR body); scenario 15 uses end_for (F-ATLAS not needed); call recipe conformance written",
+      "at": "2026-12-22T00:00:00+00:00",
+      "pr": 2
+    },
+    "T-9": {
+      "status": "todo",
+      "note": "36 goldens: builders, one reviewed generation (L)",
+      "at": "2026-12-21T00:00:00+00:00",
+      "pr": 3
+    },
+    "T-10": {
+      "status": "todo",
+      "note": "conformance check, glossary, close (S)",
+      "at": "2026-12-21T00:00:00+00:00",
+      "pr": 3
+    },
+    "T-11": {
+      "status": "todo",
+      "note": "pr on show/list, conditional on S-A2 (S)",
+      "at": "2026-12-21T00:00:00+00:00",
+      "pr": 3
+    }
+  }
+}

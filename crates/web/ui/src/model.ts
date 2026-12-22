@@ -1,4 +1,5 @@
 // Pure mappers from API data to what the screens show; no DOM, tested by model.test.ts.
+import type { Verb } from './pilotWrites.ts'
 import { list, num, str, strings, type Obj } from './api.ts'
 
 export type Item = { id: string; title: string; type: string; position: number; priority: string; urgent: boolean; overdue: boolean; slipped: boolean; later: boolean; planned?: string; due?: string; minutes: number; proposed: boolean; creator: string }
@@ -56,11 +57,11 @@ export const stepCapacity = (minutes: number, dir: -1 | 1): number => Math.min(1
 
 export const slippedLine = (n: number) => `${n} task${n === 1 ? '' : 's'} slipped from yesterday. ${n === 1 ? 'It is' : 'They are'} marked below.`
 
-export type Session = { id: string; role: string; state: string; tool: string; chantier: string; branch: string; copy: string; alert: string; watched: string[]; parent: string; orchestrates: string; shown?: string; silentSecs?: number }
+export type Session = { id: string; role: string; state: string; tool: string; chantier: string; branch: string; copy: string; alert: string; watched: string[]; parent: string; orchestrates: string; shown?: string; silentSecs?: number; lifecycle?: string; observation?: string; observationSince?: number; attempt?: number; lostSince?: number; lostWhy?: string; endedAs?: string; observedAt?: number; verbs?: Verb[]; project?: string; pendingReplies?: number; unconfirmedReplies?: number; fenced?: true }
 
 export const toSession = (o: Obj): Session | null => {
   const id = str(o, 'id')
-  return id ? { id, role: str(o, 'role') ?? '', state: str(o, 'state') ?? 'unknown', tool: str(o, 'tool') ?? '', chantier: str(o, 'chantier') ?? '', branch: str(o, 'branch') ?? '', copy: str(o, 'copy') ?? '', alert: str(o, 'alert') ?? '', watched: strings(o, 'watched'), parent: str(o, 'parent') ?? '', orchestrates: str(o, 'orchestrates') ?? '', shown: str(o, 'shown'), silentSecs: num(o, 'silent_secs') } : null
+  return id ? { id, role: str(o, 'role') ?? '', state: str(o, 'state') ?? 'unknown', tool: str(o, 'tool') ?? '', chantier: str(o, 'chantier') ?? '', branch: str(o, 'branch') ?? '', copy: str(o, 'copy') ?? '', alert: str(o, 'alert') ?? '', watched: strings(o, 'watched'), parent: str(o, 'parent') ?? '', orchestrates: str(o, 'orchestrates') ?? '', shown: str(o, 'shown'), silentSecs: num(o, 'silent_secs'), lifecycle: str(o, 'lifecycle') || undefined, observation: str(o, 'observation') || undefined, observationSince: num(o, 'observation_since'), attempt: num(o, 'attempt'), lostSince: num(o, 'lost_since'), lostWhy: str(o, 'lost_why') || undefined, endedAs: str(o, 'ended_as') || undefined, observedAt: num(o, 'observed_at'), pendingReplies: num(o, 'pending_replies'), unconfirmedReplies: num(o, 'unconfirmed_replies'), fenced: o.fenced === true || undefined } : null
 }
 
 // The states the server reports (agents session.rs); "waiting for your answer" and "silent" are not server states yet.
@@ -93,18 +94,6 @@ export const shownOf = (s: Pick<Session, 'shown' | 'state'>): string => {
   const w = s.shown ?? FROM_STATE[s.state] ?? s.state
   return w in SHOWN ? w : 'unknown'
 }
-
-/** Frame 03a filters, in order, with the words each one holds. */
-export const SESSION_FILTERS: [string, string[]][] = [
-  ['All', Object.keys(SHOWN)],
-  ['Waiting for you', ['waiting_permission', 'waiting_answer']],
-  ['Working', ['working']],
-  ['Silent', ['silent']],
-  ['Idle or finished', ['idle', 'finished', 'not_found', 'unknown']],
-]
-
-/** Rows of one filter tab. */
-export const inFilter = (sessions: Session[], words: string[]): Session[] => sessions.filter((s) => words.includes(shownOf(s)))
 
 /** "No sign of activity for 40 min" (floored minutes); nothing without `silent_secs`. */
 export const silentLine = (s: Pick<Session, 'shown' | 'state' | 'silentSecs'>): string | undefined =>

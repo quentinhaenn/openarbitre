@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { buildModel } from './renderDecision.ts'
+import { comparison, report } from './reviewFixtures.test-util.ts'
+
+const f476 = comparison('comparison-f476')
+
+test('enriched #476: two decisions, headline from the after statement', () => {
+  const m = buildModel(report('ex1-enriched-complete'), f476)
+  assert.deepEqual(m.decisions!.map((d) => d.id), ['d-subsets', 'd-nextest'])
+  assert.equal(m.decisions![0].headline, 'Check 5 runs each module alone (6 runs for 6 modules).')
+  assert.equal(m.decisions![0].index, 1)
+  assert.equal(m.decisions![0].of, 2)
+  assert.equal(m.statusWords, 'All analyzers ran')
+})
+
+test('contradicting evidence comes first and is counted', () => {
+  const d = buildModel(report('ex1-enriched-complete'), f476).decisions![0]
+  assert.deepEqual(d.evidence.map((e) => e.role), ['contradicts', 'supports', 'supports', 'context'])
+  assert.equal(d.evidence[0].path, '.ctdd/stories/ST-04/02_specs.md')
+  assert.equal(d.counts.contradicts, 1)
+  assert.equal(d.counts.excerpts, 4)
+})
+
+test('facts are told from interpretations', () => {
+  const d = buildModel(report('ex1-enriched-complete'), f476).decisions![0]
+  assert.equal(d.after!.register, 'fact')
+  assert.equal(d.rationale!.register, 'intent')
+  assert.equal(d.risks[0].register, 'reading')
+  assert.equal(d.questions[0].register, 'unknown')
+})
+
+test('resolved-only excerpt carries no register; unknown rationale says so', () => {
+  const m = buildModel(report('ex1-enriched-complete'), f476)
+  assert.equal(m.decisions![0].evidence.find((e) => e.role === 'supports')!.mark, null)
+  assert.equal(m.decisions![1].rationale!.register, 'unknown')
+  assert.match(m.decisions![1].rationale!.text, /No rationale is known/)
+  assert.equal(m.decisions![1].before, null)
+})
+
+test('guarantees say what was not run', () => {
+  const g = buildModel(report('ex1-enriched-complete'), f476).decisions![0].guarantees[0]
+  assert.equal(g.kind, 'T')
+  assert.equal(g.result, 'not_run')
+  assert.match(g.words, /subsets_are_each_module_alone: not run/)
+  assert.match(g.words, /subset list only/)
+})
+
+test('unavailable is not zero decisions', () => {
+  const m = buildModel(report('ex4-unavailable-too-large'))
+  assert.equal(m.decisions, null)
+  assert.equal(m.noDecisions, false)
+  assert.equal(m.accounting, null)
+  assert.equal(m.statusWords, 'Unavailable: 301 sections in the canonical diff, cap 300')
+  assert.deepEqual(m.unexplained, [])
+})
+
+test('complete with zero decisions still lists blocks and residuals', () => {
+  const m = buildModel({ ...report('ex2-deterministic-complete'), decisions: [] }, f476)
+  assert.equal(m.noDecisions, true)
+  assert.equal(m.decisions!.length, 0)
+  assert.equal(m.unexplained.length, 7)
+})
+
+test('deterministic #476: seven unexplained blocks, one contradiction unaddressed', () => {
+  const m = buildModel(report('ex2-deterministic-complete'), f476)
+  assert.equal(m.decisions!.length, 1)
+  assert.equal(m.unexplained.length, 7)
+  assert.equal(m.accounting!.lines.total, 39)
+  assert.equal(m.accounting!.lines.cited, 6)
+  assert.equal(m.unaddressed.length, 3)
+  assert.match(m.unaddressed[0].text, /RG-ST04-5\.2 (is )?removed/)
+  assert.equal(m.unaddressed[0].evidence[0].role, 'contradicts')
+})
+
+test('unexplained blocks take path and lines from the comparison, never from an id', () => {
+  const m = buildModel(report('ex2-deterministic-complete'), f476)
+  assert.ok(m.unexplained.some((b) => b.path === 'Makefile' && b.lines.length >= 1))
+  const bare = buildModel(report('ex2-deterministic-complete'))
+  assert.equal(bare.unexplained.length, 7)
+  assert.ok(bare.unexplained.every((b) => b.path === null && b.lines.length === 0))
+})
+
+test('partial lines are kept', () => {
+  const m = buildModel(report('ex6-two-decisions-one-block'), comparison('comparison-ex6'))
+  assert.equal(m.unexplained.length, 1)
+  assert.equal(m.unexplained[0].state, 'partial')
+  assert.equal(m.unexplained[0].lines.length, 2)
+  assert.equal(m.accounting!.lines.uncited, 2)
+})
+
+test('partial offline report keeps its limits; the review marker is not a limit', () => {
+  const m = buildModel(report('ex3-partial-offline'), f476)
+  assert.equal(m.statusWords, 'Partial: interpret: failed (offline)')
+  assert.deepEqual(m.limits.map((l) => l.code), ['interpret_failed'])
+  assert.equal(m.reviewFieldsUnavailable, true)
+  assert.equal(m.pr, 477)
+})
+
+test('stale is named and what changed is unavailable, not guessed', () => {
+  const d = buildModel(report('ex5a-stale')).decisions![0]
+  assert.equal(d.review, 'stale')
+  assert.match(d.reviewWords, /stale/)
+  assert.match(d.reviewWords, /unavailable/)
+})
+
+test('withdrawn decision: last state and the refusal still owed', () => {
+  const m = buildModel(report('ex5b-withdrawn'))
+  assert.equal(m.decisions!.length, 0)
+  assert.equal(m.withdrawn[0].id, 'd-limit')
+  assert.equal(m.withdrawn[0].lastState, 'stale')
+  assert.equal(m.withdrawn[0].owed!.reason, 'loses boundary coverage')
+  assert.equal(m.owed.length, 1)
+})
+
+test('no control is enabled: fixtures carry no allowed_actions', () => {
+  const m = buildModel(report('ex1-enriched-complete'), f476)
+  assert.deepEqual(m.verdicts.map((v) => v.id), ['accept', 'refuse', 'ask'])
+  assert.ok(m.verdicts.every((v) => v.enabled === false))
+  assert.equal(m.verdicts[0].reason, 'Sample data: a verdict cannot be recorded here.')
+  assert.equal(buildModel(report('ex4-unavailable-too-large')).verdicts.length, 0)
+})
+
+test('ledger never invents checks or a merge verdict', () => {
+  const m = buildModel(report('ex1-enriched-complete'), f476)
+  assert.equal(m.ledger.find((r) => r.label === 'Checks')!.state, 'unknown')
+  assert.equal(m.ledger.find((r) => r.label === 'Merge')!.state, 'unknown')
+  assert.equal(m.ledger.find((r) => r.label === 'Review')!.text, '2 decisions to review: review state is not read yet')
+})
+
+test('the alert comes from a contradiction in the data, absent otherwise', () => {
+  assert.match(buildModel(report('ex1-enriched-complete'), f476).alert!.text, /contradicts/)
+  assert.equal(buildModel(report('ex5a-stale')).alert, null)
+})
+
+test('#33 (analyzers ran): no decision, one caller observation unaddressed, the block stays unexplained', () => {
+  const m = buildModel(report('ex7-atlas33-deterministic'), comparison('comparison-atlas33'))
+  assert.equal(m.pr, 33)
+  assert.equal(m.noAnalyzers, false)
+  assert.equal(m.noDecisions, true)
+  assert.equal(m.unaddressed.length, 1)
+  assert.match(m.unaddressed[0].text, /can_share/)
+  assert.equal(m.unexplained[0].path, 'src/share.rs')
+  assert.deepEqual(m.unexplained[0].lines.map((l) => `${l.side}${l.line}`), ['old42', 'old43', 'new42', 'new43'])
+  assert.equal(buildModel(report('ex1-enriched-complete'), f476).noAnalyzers, false)
+})
+
+test('no analyzer has run (inline report): zero decisions say nothing was run, the block stays unexplained', () => {
+  const r = { ...report('ex7-atlas33-deterministic'), analyzers: [], unaddressed: [] }
+  const c = { ...comparison('comparison-atlas33'), analyzers: [], observations: [] }
+  const m = buildModel(r, c)
+  assert.equal(m.noAnalyzers, true)
+  assert.equal(m.statusWords, 'No analyzer has run for this change yet')
+  assert.equal(m.noDecisions, true)
+  assert.equal(m.unaddressed.length, 0)
+  assert.equal(m.unexplained[0].path, 'src/share.rs')
+})

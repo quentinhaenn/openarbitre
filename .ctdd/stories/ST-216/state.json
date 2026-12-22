@@ -1,0 +1,198 @@
+{
+  "feature": "ST-216 — S-A2 Recovery: owed launches, refusal classes, launch lease, lost sessions, reconcile, declare-lost/ended, session.list shape",
+  "started_at": "2026-12-21T00:00:00+00:00",
+  "source": "MVP framing A (cycle/05-breakdown.md S-A2), AR-A4, AR-A5, AR-A6, stream C questions Q1..Q3",
+  "cycle": "full",
+  "current_phase": 5,
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-216/01_story.md"
+    },
+    "2_specs": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-216/02_specs.md",
+      "note": "amended at plan: F-1, F-2, F-3, F-4, F-6, F-7, F-8, F-9, F-10, F-11; and by the devil's advocate (see Amendments, RG-216-30 added)"
+    },
+    "3_architecture": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-216/03_archi.md",
+      "note": "section 13 added by the devil's advocate"
+    },
+    "4_plan": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-216/04_plan.md",
+      "zones": ".ctdd/stories/ST-216/zones.toml",
+      "note": "DA folded, awaiting wave validation; 21 tasks (T-6 and T-10 split), stop 5 cleared (17-18 sessions, no cut), PD-11 decided (RA-S2 amended), other PD-x, D-2, D-3 pending with recommendations"
+    },
+    "5_devil_advocate": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-216/05_da_review.md",
+      "note": "DA-1..DA-21 resolved (Resolution table); DA-12 resolved: PD-11 accepted"
+    },
+    "6_skeleton": {
+      "status": "pending"
+    },
+    "7_implementation": {
+      "status": "pending"
+    },
+    "8_review": {
+      "status": "pending"
+    }
+  },
+  "plan": {
+    "effort": "L: two PRs, Full zones (executor, launch path, lease, session lifecycle), 21 tasks, none above L",
+    "delivery": "PR 1 Recovery core (T-1..T-5, T-6a, T-6b, T-7..T-9, T-10a, T-10b, T-11..T-14, after S-A1 PR 1 merged, contract stop at T-14), PR 2 Pilot's view and demo (T-15..T-19, live test and contract stop at T-19); S-A2 merged = PR 2; stop 5 informs the pilot of the count change (6 breakdown tasks to 21)",
+    "watch": "merge order on agents_chantier.rs (S-A1, S-A2 PR 1, PR 2, S-A3), PD-8 launch_refused transient, D-2 one launch per run, D-3 forge read, lease taken inside reserve, lost never deleted, F-11 behaviour change, F-12 deployment step, paid live run needs the pilot's go; PD-9 one-launch slot, PD-10 MAX_TRIES, PD-11 launching fact (open), PD-12 deployment step, PD-13 declared not adopted"
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "red tests crates/agents/tests/session_lifecycle.rs written, skeleton stubs todo!(); logic pending | lifecycle, session_fenced, observation_since (max base), session_verdict by lifecycle (pure)",
+      "pr": 1,
+      "started": "2026-12-21T19:00:00+00:00",
+      "at": "2026-12-21T18:16:51+00:00"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "red tests reconcile_owed.rs written, skeleton stubs todo!(); logic pending | owed, owed_launch, prerequisite, decision_check (pure)",
+      "pr": 1,
+      "started": "2026-12-21T19:00:00+00:00",
+      "at": "2026-12-21T18:16:51+00:00"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "red test resume_sessions_rows (reconcile_owed.rs) written, stub todo!(); logic pending | Held and resume_sessions (pure, additive), refusal consts; PilotEvent change moves to T-9 (DA-3)",
+      "pr": 1,
+      "started": "2026-12-21T19:00:00+00:00",
+      "at": "2026-12-21T18:16:51+00:00"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "red tests reconcile_plan.rs written, stubs todo!(); logic pending | class_of (launch_refused transient), backoff, MAX_TRIES, StoredRefusal valid_for(any_lost), plan_reconcile + properties; L, Sonnet",
+      "pr": 1,
+      "size": "L",
+      "started": "2026-12-21T19:00:00+00:00",
+      "at": "2026-12-21T18:16:51+00:00"
+    },
+    "T-5": {
+      "status": "done",
+      "note": "green; 6 old tests need fixture updates (reported)",
+      "pr": 1,
+      "at": "2026-12-21T19:53:50+01:00"
+    },
+    "T-6a": {
+      "status": "done",
+      "note": "green; 6 old tests need fixture updates (reported)",
+      "pr": 1,
+      "size": "M",
+      "at": "2026-12-21T19:53:50+01:00"
+    },
+    "T-6b": {
+      "status": "done",
+      "note": "green; 6 old tests need fixture updates (reported)",
+      "pr": 1,
+      "size": "M",
+      "at": "2026-12-21T19:53:50+01:00"
+    },
+    "T-7": {
+      "status": "done",
+      "note": "green; 6 old tests need fixture updates (reported)",
+      "pr": 1,
+      "at": "2026-12-21T19:53:50+01:00"
+    },
+    "T-8": {
+      "status": "done",
+      "note": "green; stored refusal, show/list served",
+      "pr": 1,
+      "at": "2026-12-21T20:30:00+01:00",
+      "started": "2026-12-21T19:13:53Z"
+    },
+    "T-9": {
+      "status": "done",
+      "note": "green; 4 old tests contradict RG-216-23 (reported)",
+      "pr": 1,
+      "at": "2026-12-21T20:30:00+01:00",
+      "started": "2026-12-21T19:13:53Z"
+    },
+    "T-10a": {
+      "status": "done",
+      "note": "green; one test reported wrong (record_between_lease_and_reserve_is_invisible)",
+      "pr": 1,
+      "size": "L",
+      "at": "2026-12-21T21:30:00+01:00",
+      "started": "2026-12-21T20:36:57+01:00"
+    },
+    "T-10b": {
+      "status": "done",
+      "note": "green",
+      "pr": 1,
+      "size": "L",
+      "at": "2026-12-21T21:30:00+01:00",
+      "started": "2026-12-21T20:36:57+01:00"
+    },
+    "T-11": {
+      "status": "done",
+      "note": "green",
+      "pr": 1,
+      "at": "2026-12-21T21:03:49+01:00",
+      "started": "2026-12-21T20:57:21+01:00"
+    },
+    "T-12": {
+      "status": "done",
+      "note": "green",
+      "pr": 1,
+      "at": "2026-12-21T21:03:49+01:00",
+      "started": "2026-12-21T20:57:21+01:00"
+    },
+    "T-13": {
+      "status": "done",
+      "note": "green",
+      "pr": 1,
+      "at": "2026-12-21T21:03:49+01:00",
+      "started": "2026-12-21T20:57:21+01:00"
+    },
+    "T-14": {
+      "status": "done",
+      "note": "PR 1 contract rows written (docs/contract/ST-216.md, proposed, signature pending), glossary, cycle.law TR-05 (entity session_life = SessionLife), test cycle_law_session_moves_equal_lifecycle_table | pilot signature (stop 1) pending",
+      "pr": 1,
+      "at": "2026-12-21T21:30:00+00:00"
+    },
+    "T-15": {
+      "status": "done",
+      "note": "green: declare_lost, list lifecycle fields, reconcile observation since",
+      "pr": 2,
+      "size": "L",
+      "at": "2026-12-21T22:28:19+01:00",
+      "started": "2026-12-21T21:49:33+01:00"
+    },
+    "T-16": {
+      "status": "done",
+      "note": "green: resume_guard, other_actions (rev patched by session_list)",
+      "pr": 2,
+      "at": "2026-12-21T22:28:19+01:00",
+      "started": "2026-12-21T21:49:33+01:00"
+    },
+    "T-17": {
+      "status": "done",
+      "note": "green: pr_of, pr, decision_warnings, merged_outside (pilot run only)",
+      "pr": 2,
+      "at": "2026-12-21T22:28:19+01:00",
+      "started": "2026-12-21T21:49:33+01:00"
+    },
+    "T-18": {
+      "status": "done",
+      "note": "ignored live test compiles, items-only plant (A-3), evidence skeleton in 07_review.md; paid run NOT run, pilot go needed (PD-4)",
+      "pr": 2,
+      "at": "2026-12-21T22:37:08+01:00",
+      "started": "2026-12-21T22:37:08+01:00"
+    },
+    "T-19": {
+      "status": "done",
+      "note": "PR 2 contract rows and glossary written; pilot signature pending (stop 3)",
+      "pr": 2,
+      "at": "2026-12-21T22:37:08+01:00",
+      "started": "2026-12-21T22:37:08+01:00"
+    }
+  }
+}

@@ -5,7 +5,8 @@ import { outcomeLine } from '../card.ts'
 import { STATE } from '../model.ts'
 import { deliveryWords, firstRepo, LIST, lineOf, needsWindow, RETIRE, START, toOrchestrators, type Orchestrator, type ThreadRow } from '../orchestrator.ts'
 import { useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, cx, ago } from '../ui.tsx'
+import { ago, Badge, Button, Card, cx, UNSERVED } from '../ui.tsx'
+import { Settle } from './Unsettled.tsx'
 
 /** The orchestrators by project from one read; `real` is false when the server does not offer the list. */
 export function useOrchestrators(): { real: boolean; byProject: Map<string, Orchestrator> | null } {
@@ -51,6 +52,7 @@ export function Bubble({ r, who, name = 'Orchestrator' }: { r: ThreadRow; who?: 
         {mine ? 'You' : name} · <time title={new Date(r.at).toISOString()}>{ago(r.at)}</time>
         {words && <span className={cx('ml-1.5', bad ? 'font-medium text-error' : r.state === 'delivered' ? 'text-success' : 'text-attention')}>{words}</span>}
       </p>
+      {mine && r.state === 'unconfirmed' && <Settle id={r.id} />}
     </li>
   )
 }
@@ -60,7 +62,7 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
   const { can, presence, run, setSay } = useStore()
   const { real, byProject } = useOrchestrators()
   const [confirm, setConfirm] = useState(false)
-  if (!real) return <Card className="border-dashed bg-page px-4 py-3 text-[13px] text-soft" aria-disabled="true">Orchestrator: not available on this server (it lacks {LIST}).</Card>
+  if (!real) return <Card className="border-dashed bg-page px-4 py-3 text-[13px] text-soft" aria-disabled="true" title={`Needs ${LIST}`}>Orchestrator: {UNSERVED}</Card>
   if (!byProject) return <Card className="px-4 py-3 text-[13px] text-soft" aria-busy="true">Orchestrator…</Card>
   const o = byProject.get(project)
   const wait = needsWindow(presence?.open)
@@ -71,7 +73,7 @@ export function OrchestratorLine({ project, repos }: { project: string; repos: s
   }
   if (!o) {
     const repo = firstRepo(repos)
-    const why = !can([START]).real ? `Not available on this server: it lacks ${START}.` : !repo ? 'This project has no repository with an absolute path: declare one first.' : wait ? 'Open the Touch ID window to start it: it starts a session.' : null
+    const why = !can([START]).real ? UNSERVED : !repo ? 'This project has no repository with an absolute path: declare one first.' : wait ? 'Open the Touch ID window to start it: it starts a session.' : null
     return (
       <Card className="flex items-center gap-3 px-4 py-3">
         <Workflow className="size-5 text-soft" aria-hidden />

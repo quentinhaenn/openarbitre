@@ -222,7 +222,7 @@ impl O {
         self.put("push", key, fields);
     }
 
-    /// A hand-over of the work item's first phase, so the next launch has a new key (RG-76-6).
+    /// A hand-over of the work item's first phase, (a hand-over and a resume) so the next launch has a new attempt (RG-208-3).
     fn hand_over(&self, chantier: &str) {
         use super::super::chantier::{load, writes};
         let ctx = self.ctx();
@@ -230,8 +230,9 @@ impl O {
         let Some(st) = block_on(load(&ctx.store, &key)).unwrap().unwrap() else {
             return;
         };
-        let mut rec = st.rec;
-        rec.phases[0].round += 1;
+        let now = ctx.clock.now();
+        let rec = st.rec.submit("story-writer", "s", now).unwrap().next;
+        let rec = rec.decide("resume", now).unwrap().next;
         block_on(
             ctx.store
                 .apply(&writes(&key, &rec, vec![("project", "p".into())])),
@@ -643,6 +644,8 @@ fn the_gap_and_the_alert_words_come_from_the_session_rows_24_67() {
     f.refresh();
     assert_eq!(txt(&f.row(ACME), "alert"), "waiting for permission");
     f.sim.vanish(&name, 0);
+    // RG-216-30: NotFound is held for the listing grace after the launch
+    f.clock.advance(61_000);
     f.refresh();
     let r = f.row(ACME);
     assert_eq!(

@@ -2,7 +2,7 @@
 
 
 export type Obj = Record<string, unknown>
-export type Result<T = Obj> = { ok: true; data: T } | { ok: false; id: string; message: string }
+export type Result<T = Obj> = { ok: true; data: T } | { ok: false; id: string; message: string; data?: Obj }
 
 export const UNEXPECTED = 'The server answered something this page does not understand.'
 
@@ -14,7 +14,10 @@ export function parse(text: string): Result {
       const o = d as Obj
       if (o.ok === true && o.data && typeof o.data === 'object') return { ok: true, data: o.data as Obj }
       const e = o.error as Obj | undefined
-      if (o.ok === false && e) return { ok: false, id: String(e.id ?? ''), message: String(e.message ?? '') }
+      if (o.ok === false && e) {
+        const data = e.data && typeof e.data === 'object' ? (e.data as Obj) : undefined
+        return { ok: false, id: String(e.id ?? ''), message: String(e.message ?? ''), ...(data ? { data } : {}) }
+      }
     }
   } catch {
     // falls through to the unexpected answer
@@ -24,6 +27,13 @@ export function parse(text: string): Result {
 
 /** The server does not answer (service down), as opposed to a refusal. */
 export class Unreachable extends Error {}
+
+export const UNKNOWN_OUTCOME = 'The server stopped answering: this may have been received. Read the state before trying again.'
+/** The result of a call that left and got no answer; anything else is thrown again. */
+export const unknownOutcome = (e: unknown): Result => {
+  if (e instanceof Unreachable) return { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }
+  throw e
+}
 
 /** The window's secret (ST-85, D-9): JS memory only, never stored; a reload loses it. */
 let secret: string | null = null
@@ -129,6 +139,8 @@ export async function changes(since: number): Promise<number | null> {
   return g
 }
 
+/** `x` when it is a plain object, else an empty one. */
+export const obj = (x: unknown): Obj => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Obj) : {})
 export const str = (o: Obj, k: string): string | undefined => (typeof o[k] === 'string' ? (o[k] as string) : undefined)
 export const num = (o: Obj, k: string): number | undefined => (typeof o[k] === 'number' ? (o[k] as number) : undefined)
 export const list = (o: Obj, k: string): Obj[] => (Array.isArray(o[k]) ? (o[k] as unknown[]).filter((x): x is Obj => !!x && typeof x === 'object') : [])

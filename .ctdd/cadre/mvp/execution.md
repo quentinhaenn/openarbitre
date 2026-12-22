@@ -6,7 +6,7 @@ The single source for what starts when, who runs it and where the pilot stops th
 
 ## 1. Execution graph
 
-The orchestrator reads only this table to know what may run. **Start after**: units merged on `main` (or, where marked *fixtures*, published on a branch) before work may begin. **Merge after**: units that must be on `main` before this one merges (shared files, integration). "plan" means the pilot's batch validation of the wave's plans (§2). The wave is the depth in the graph, for reporting only. Critical path: **K0.1 → S-A1 → S-A2 → S-A3 → S-A4 PR 1, PR 2 → S-A5 PR 2 → S-A6 → B.3 wiring → C.3 wiring → R6**.
+The orchestrator reads only this table to know what may run. **Start after**: units merged on `main` (or, where marked *fixtures*, published on a branch) before work may begin. **Merge after**: units that must be on `main` before this one merges (shared files, integration). "plan" means the pilot's batch validation of the wave's plans (§2). The wave is the depth in the graph, for reporting only. Critical path: **K0.1 → S-A1 → S-A2 → S-A3 → S-A4 PR 1, PR 2 → S-A6 → B.3 wiring → C.3 wiring → R6**.
 
 | Unit | Stream | Start after | Merge after | Wave | Pilot stop before merge |
 |---|---|---|---|---|---|
@@ -28,15 +28,15 @@ The orchestrator reads only this table to know what may run. **Start after**: un
 | B.2 interpretation (grouping, correspondence, scored run) | B | plan; B.1; B.2 T-adapter, T-data-policy; pilot labels | B.1 | 2 | thresholds frozen before the scored run |
 | C.2 Needs you, C.5 Work, C.6 Knowledge (T-2 on) | C | plan; C.1 (fixtures) | C.1 | 2 | — |
 | C.4 law reader and editor (T-1 on) | C | plan; C.1; C.4 T-0 and the CodeMirror amendment | C.1 | 2 | new dependency (amendment recorded) |
-| S-A5 PR 2: bound checks, test lock, `law.save` | A | plan; S-A5 PR 1, S-A3, S-A4 PR 2 | S-A4 PR 2 | 3 | `law.save` (pilot write, presence) |
+| S-A5 PR 2: bound checks, test lock, `law.save` (**frozen**, [scope decision](scope-reduction-2026-12-21.md)) | A | plan; S-A5 PR 1, S-A3, S-A4 PR 2 | S-A4 PR 2 | 3 | `law.save` (pilot write, presence) |
 | B.3 review and governance, joint task Q-B1 | B | plan; B.2; S-A1; state functions may start on K0 fixtures | B.2, S-A1 | 3 | merge gate on every path (`prs.rs`, `serve/gate.rs`) |
-| S-A6 delivery of B's requests | A | plan; S-A3; B.3 state functions (fixtures) | S-A5 PR 2 (`agents_chantier.rs` order), B.3 | 3 | — |
+| S-A6 delivery of B's requests | A | plan; S-A3; B.3 state functions (fixtures) | S-A4 PR 2 (`agents_chantier.rs` order; S-A5 PR 2 frozen, scope decision 2026-12-21), B.3 | 3 | — |
 | C.3 review by decision | C | plan; C.1; B.1 fixtures | B.3, S-A1, S-A6 (wiring task only) | 3 | verdicts (pilot writes) |
-| Wiring tasks of C.2, C.4, C.5, C.6 | C | the story; its engine units below | C.2 ← S-A3, S-A6, B.3 · C.4 check ← S-A5 PR 1, save ← S-A5 PR 2 · C.5 ← S-A2, S-A3 · C.6 documents ← B.1, store documents ← S-A4 PR 2 | 3 | — |
+| Wiring tasks of C.2, C.4, C.5, C.6 | C | the story; its engine units below | C.2 ← S-A3, S-A6, B.3 · C.4 check ← S-A5 PR 1, save ← S-A5 PR 2 (frozen) · C.5 ← S-A2, S-A3 · C.6 documents ← B.1, store documents ← S-A4 PR 2 | 3 | — |
 | R0–R6 rehearsals | all | R0: C.1 and fixtures; R6: every unit above | — | 4 | every rehearsal is with the pilot |
 | Polish | C (A, B fixes) | R6 | — | 5 | — |
 
-`agents_chantier.rs` merges in A's order S-A1 → S-A2 → S-A3 → S-A4 → S-A5 PR 2 → S-A6. Integrators of shared files: README "Integrators of shared files".
+`agents_chantier.rs` merges in A's order S-A1 → S-A2 → S-A3 → S-A4 → S-A6 (S-A5 PR 2 frozen; it rejoins before S-A6 if unfrozen). Integrators of shared files: README "Integrators of shared files".
 
 ## 2. Autonomy protocol
 
@@ -44,8 +44,8 @@ Decided by the pilot on 2026-12-20: **plans validated by wave; three stream sess
 
 **Roles.**
 - *General orchestrator* (one session): owns this graph, the README board and log; dispatches units; checks each report against `main`, the PR and `state.json`; merges; escalates. Never writes a stream's code.
-- *Stream leads A, B, C* (one long-lived session each, at most three at once): run their units in graph order, one story at a time, each phase in a fresh subagent (`AGENTS.md`, "Agents and tokens"). An idle lead may take a unit of another stream that shares no file with running work (candidates: S-A5 PR 1, K0 fixtures); the owning lead reviews it.
-- *Fresh subagents per role and story*: Sonnet for story, specs, plan, skeleton, implementation, review; Haiku for mechanical work; Opus at effort medium for one devil's-advocate or review pass on a Full zone or the merge gate.
+- *Stream leads A, B, C* (each an independent `claude --bg` session on Opus, at most three at once): run their units in graph order, one story at a time, each phase in a fresh subagent (`AGENTS.md`, "Agents and tokens"). An idle lead may take a unit of another stream that shares no file with running work (candidates: S-A5 PR 1, K0 fixtures); the owning lead reviews it.
+- *Fresh subagents per role and story* (pilot, 2026-12-22): Sonnet for implementation on an established mandate; Haiku for mechanical work; Opus (effort medium) for design and architectural arbitration and for critical independent review (devil's advocate, review pass on a Full zone or the merge gate).
 
 **Delegation granted by a wave's validation** (DA-F12). When the pilot validates the plans of a wave in chat, that validation is the go on **logic** for exactly those units, and it lasts until each of them merges or the pilot withdraws it. It overrides, for these units only, the rule of `AGENTS.md` that a go on a plan covers scaffolding only. Within it, agents run every later phase without asking: skeleton and red tests, implementation by a fresh coder, review (reviewer and ponytail-review, `07_review.md` present), local checks, merge. A unit not in a validated wave gets nothing. The mandatory stops below take precedence over this delegation: when one applies, the unit stops at that point even if its plan is validated. Wave 0 is validated like any other wave (its plans in one batch at launch), except the CodeMirror spike, which produces measures only and merges nothing but its report, and the pilot's own labelling task. The orchestrator records each validation in the README log with the list of units it covers.
 
@@ -60,9 +60,11 @@ Decided by the pilot on 2026-12-20: **plans validated by wave; three stream sess
 
 **Independent reviews at the borders**: Q-B1 (A's cycle row in B's gate), `law.save` (S-A5 PR 2), S-A6 ↔ B.3 delivery, each C wiring task. The reviewer reads the contract row and the scenario, not the implementer's summary.
 
-**Merge.** Local checks of `AGENTS.md` on the touched crates (and `npm test` for the UI), `main` merged into the branch first, `anvil diff summarize` before push, merge commit. The orchestrator merges; a PR changing CI waits for the pilot's label.
+**Merge.** Local checks of `AGENTS.md` on the touched crates under its verification policy (A to D: proportionate tests, no rerun on an identical tree, conformance only when affected, one heavy suite at a time), `main` merged into the branch first, `anvil diff summarize` before push, merge commit. The orchestrator merges; a PR changing CI waits for the pilot's label.
 
 **State and resumption.** Task status lives in each story's `state.json` (`tasks`, `started`, `pr`); the README log gets a row per merge, stop or decision. A lead's report: unit, PR and head, what was demonstrated, next unit, blocker, decision needed. After an interruption the orchestrator rebuilds its view from: this file, the README log, `gh pr list`, each open story's `state.json`, and `git log origin/main`; it never infers completion from an agent's exit.
+
+**Delivery notices and proportionate experiments** ([product direction §6, §7](../../../docs/product-direction.md)). The orchestrator notifies the pilot at once when a result he asked for is usable, even mid-stream: result, location, decision expected, one to three lines; progress reports stay optional. An experiment starts with one pass per relevant case and stops when the decision has what it needs; repetitions and extra regimes only to settle an ambiguity that could change the decision.
 
 **Budget.** Three stream sessions; one subagent at a time inside each. Mutation testing stays suspended until the sprint's catch-up session.
 

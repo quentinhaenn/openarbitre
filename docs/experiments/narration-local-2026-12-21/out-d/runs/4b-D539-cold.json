@@ -1,0 +1,74 @@
+{
+ "v": "D",
+ "n": "539",
+ "nonce": "cold",
+ "wall_s": 11.47,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"The `run` function now uses private files instead of pipes, preventing background daemons from blocking. Changes limit stream size and adjust error handling for better control.\",\n    \"The change reduces risks by ensuring files are unlinked and capped, but could leave unlinked files growing indefinitely if not monitored.\"\n  ],\n  \"items\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"symboles: list, Ran, read_stream, run, run_in, scratch, launch, stop\"\n    },\n    {\n      \"ref\": \"b1\",\n      \"text\": \"After a normal exit, `run` joined two drain threads without bound.\"\n    },\n    {\n      \"ref\": \"t1\",\n      \"text\": \"`run` gives the child two private temp files (mode 0600, created exclusively), unlinked right after opening: no pipe and no reader thread.\"\n    },\n    {\n      \"ref\": \"t2\",\n      \"text\": \"Each stream is capped at 1 MiB; over the cap, or on any read error, the result is the new `Ran::Unreadable`, never a truncated result.\"\n    },\n    {\n      \"ref\":\n      \"t3\",\n      \"text\": \"`list`, `launch`, `resume` and `stop` each get one new arm, mapped to their existing failure variant.\"\n    },\n    {\n      \"ref\": \"j1\",\n      \"text\": \"The daemon must not be killed.\"\n    },\n    {\n      \"ref\": \"j2\",\n      \"text\": \"A regular file has no read end, so the daemon's next write cannot fail with SIGPIPE; closing the read end of a pipe could kill it.\"\n    },\n    {\n      \"ref\": \"j3\",\n      \"text\": \"The 1 MiB cap is a decision of the pilot.\"\n    },\n    {\n      \"ref\": \"x1\",\n      \"text\": \"Declared residual risk: a daemon holding the unlinked file can keep growing it until it exits or the disk fills, and nobody can see or delete it.\"\n    },\n    {\n      \"ref\": \"x2\",\n      \"text\": \"Known: `stop` with exit 0 and over-cap output reports an error; `launch` and `resume` over the cap lose the session id.\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 938,
+ "eval_count": 498,
+ "prompt_eval_s": 1.480222,
+ "eval_s": 8.199135,
+ "load_s": 1.787940375,
+ "total_s": 11.473417791,
+ "tok_per_s": 60.74,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    3.5 GB    100% GPU     5120       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 3520814120,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-22T01:03:24.379084+01:00",
+    "size_vram": 3520814120,
+    "context_length": 5120,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1703.56,
+  "swap_max_mb": 1703.56,
+  "max_ollama_rss_mb": 3419,
+  "max_load1": 6.56,
+  "cargo_seen_running": true,
+  "min_free_pct": 64,
+  "samples": 5,
+  "abort": null
+ },
+ "plan": {
+  "v": "D",
+  "n": "539",
+  "bytes": 3533,
+  "est_tokens": 1873,
+  "num_predict": 2500,
+  "num_ctx": 5120,
+  "fits": true,
+  "kv_gib": 0.7
+ },
+ "load_end": 6.5556640625,
+ "free_pct_end": 64,
+ "phase": "cold",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1703.56,
+  "claude_procs": 3,
+  "free_pct": 79,
+  "load1": 4.1513671875
+ },
+ "truncation_in_server_log": false
+}

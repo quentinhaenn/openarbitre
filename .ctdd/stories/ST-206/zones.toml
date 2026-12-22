@@ -22,6 +22,7 @@ Gen = [
   "crates/diff/tests/blocks.rs",
   "crates/diff/tests/reads.rs",
   "crates/diff/tests/git_floor.rs",
+  "crates/diff/tests/unsafe_attributes.rs",
   "crates/diff/tests/evidence.rs",
   "crates/diff/tests/mechanical.rs",
   "crates/diff/tests/analyzers_*.rs",

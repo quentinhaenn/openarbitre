@@ -5,7 +5,7 @@
 
 # Anvil
 
-A local-first tool, written in Rust, to keep human mastery of a project built with AI agents: what waits for your decision, what the agents did, and why the code is the way it is. See [docs/positioning.md](docs/positioning.md).
+A local-first tool, written in Rust, to keep human mastery of a project built with AI agents: what waits for your decision, what the agents did, and why the code is the way it is. Direction, priorities and scope: [docs/product-direction.md](docs/product-direction.md); positioning: [docs/positioning.md](docs/positioning.md).
 
 > **Status: early, used by its author, under an engine-first rebuild** ([docs/decisions/engine-first-refonte.md](docs/decisions/engine-first-refonte.md)). Commands, records and screens may change, GitHub workflows are off, and there is no release: build it from source. Developed on macOS; presence proofs, and so every pilot-only action that needs one, work only there.
 
@@ -129,9 +129,13 @@ On macOS, keep it running as a per-user launchd agent:
 
 ```sh
 cargo build --release
-scripts/build-ui.sh   # builds the interface into crates/web/dist (not committed; needs Node)
-target/release/anvil serve install    # prints address, agent, interface, log
+bash scripts/sign.sh                   # signs target/release/anvil with the anvil-local identity
+codesign -dv target/release/anvil      # check: Authority=anvil-local, not Signature=adhoc
+codesign -dr - target/release/anvil    # check: designated => identifier "dev.anvil.anvil" ...
+bash scripts/build-ui.sh               # builds the interface and runs `anvil serve install`
 ```
+
+Deploy in exactly this order. An unsigned (ad-hoc) binary makes the keychain ask again at every build. Keep the `anvil-local` identity between builds, and sign only trusted builds meant for deployment. If `scripts/sign.sh` would create the identity (it prints "creating"), ask the pilot first; never change keychain-wide permissions.
 
 `serve install` copies the interface next to the store (`<data>/web/`), writes `~/Library/LaunchAgents/dev.anvil.serve.plist` for the binary you ran it with (run it again after moving the binary) and loads it; `--port` and `--store` are recorded in it. Open `http://localhost:8406`: the page shows what waits for you and follows changes made from a terminal; it is installable (Dock icon) but has no offline mode. The agent restarts after a crash no sooner than every 30 seconds and not after a clean stop. Logs: `~/Library/Logs/anvil-serve.log`. Status: `launchctl print gui/$(id -u)/dev.anvil.serve`. Remove it with `anvil serve uninstall` (the store, the interface copy and the log stay).
 

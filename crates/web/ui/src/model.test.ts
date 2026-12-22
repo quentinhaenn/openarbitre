@@ -1,7 +1,7 @@
 // Mappers of plan items and sessions. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cleanable, filterItems, hm, inFilter, positionAt, SESSION_FILTERS, shownOf, silentLine, slippedLine, STATE, stepCapacity, toDay, toItem, toProposal, toSession } from './model.ts'
+import { cleanable, filterItems, hm, positionAt, shownOf, silentLine, slippedLine, STATE, stepCapacity, toDay, toItem, toProposal, toSession } from './model.ts'
 
 test('a plan item keeps what the server states and nothing else', () => {
   const i = toItem({ id: 'a1', title: 'Write', position: 3, type: 'gesture', priority: 'high', urgent: true, due: '2026-12-08', duration: 45, duration_origin: 'proposed', creator: 'agents', overdue: true })!
@@ -81,18 +81,6 @@ test('quick filters split the list by creator, urgency and priority', () => {
   assert.equal(ids('high'), 'cd')
 })
 
-const frame = ['working', 'waiting_permission', 'waiting_permission', 'waiting_answer', 'silent'].map((shown, i) => toSession({ id: `s${i}`, state: 'active', shown })!)
-
-test('frame 03a: five filters, their counts, in order', () => {
-  assert.deepEqual(SESSION_FILTERS.map(([l, w]) => `${l} ${inFilter(frame, w).length}`), ['All 5', 'Waiting for you 3', 'Working 1', 'Silent 1', 'Idle or finished 0'])
-})
-
-test('Idle or finished holds idle, finished, not found and unknown', () => {
-  const rows = ['idle', 'finished', 'not_found', 'unknown'].map((shown, i) => toSession({ id: `t${i}`, shown })!)
-  assert.equal(inFilter(rows, SESSION_FILTERS[4][1]).length, 4)
-  assert.equal(inFilter(rows, SESSION_FILTERS[1][1]).length + inFilter(rows, SESSION_FILTERS[3][1]).length, 0)
-})
-
 test('a row without shown takes the word of its state', () => {
   const w = (state: string) => shownOf(toSession({ id: 'a', state })!)
   assert.deepEqual(['active', 'inactive', 'stopped', 'waiting_permission', 'not_found', 'unknown'].map(w), ['working', 'idle', 'finished', 'waiting_permission', 'not_found', 'unknown'])
@@ -115,4 +103,21 @@ test('Clean up ends the idle sessions the server still holds, not working, stopp
   const s = (id: string, state: string) => toSession({ id, state })!
   const asking = toSession({ id: 'f', state: 'inactive', shown: 'waiting_answer' })!
   assert.deepEqual(cleanable([asking, s('a', 'inactive'), s('b', 'active'), s('c', 'stopped'), s('d', 'not_found'), s('e', 'weird')]).map((x) => x.id), ['a'])
+})
+
+test('a session reads the served lifecycle facts; absent or empty stays undefined', () => {
+  const s = toSession({ id: 's-7', lifecycle: 'lost', observation: 'unavailable', observation_since: 1768485500000, attempt: 3, lost_since: 1768480800000, lost_why: 'timed_out', ended_as: 'stopped', observed_at: 1768485000000 })!
+  assert.deepEqual([s.lifecycle, s.observation, s.observationSince, s.attempt, s.lostSince, s.lostWhy, s.endedAs, s.observedAt], ['lost', 'unavailable', 1768485500000, 3, 1768480800000, 'timed_out', 'stopped', 1768485000000])
+  const e = toSession({ id: 's-8', lifecycle: 'running', ended_as: '', lost_why: '', observation: '' })!
+  assert.deepEqual([e.lifecycle, e.endedAs, e.lostWhy, e.observation, e.attempt, e.lostSince], ['running', undefined, undefined, undefined, undefined, undefined])
+})
+
+test('a session reads how many messages wait and how many are not confirmed', () => {
+  const s = toSession({ id: 's-7', pending_replies: 2, unconfirmed_replies: 1 })!
+  assert.deepEqual([s.pendingReplies, s.unconfirmedReplies], [2, 1])
+  assert.deepEqual([toSession({ id: 's-8' })!.pendingReplies, toSession({ id: 's-8', unconfirmed_replies: '1' })!.unconfirmedReplies], [undefined, undefined])
+})
+
+test('a session is fenced only when the server says so', () => {
+  assert.deepEqual([true, false, undefined, 'true'].map((fenced) => toSession({ id: 's', fenced })!.fenced), [true, undefined, undefined, undefined])
 })

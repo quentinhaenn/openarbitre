@@ -114,7 +114,7 @@ export const locatorText = (locator: string) => locator.replace('#', ' #')
 export const ROLE: Record<string, string> = { review_requested: 'Review requested', assignee: 'Assigned', authored: 'Yours' }
 export const roleWords = (roles: string[]) => roles.map((r) => ROLE[r] ?? r).join(' · ')
 
-export const checksWords = (c: CheckState) => ({ success: 'Checks pass', failure: 'Checks fail', pending: 'Checks running', none: 'No checks' })[c]
+export const checksWords = (c: CheckState) => ({ success: 'No check failing', failure: 'Checks fail', pending: 'Checks running', none: 'No checks' })[c]
 
 /** The session that holds a PR: its branch is the PR's head branch, and the PR is not from a fork (RG-ST53-2.1). The last listed wins. */
 export function holder(pr: Pick<Pr, 'headRef' | 'crossRepo'>, sessions: Session[] | null): Session | null {
@@ -200,7 +200,7 @@ export const PR_SENTENCE: Record<string, [string, boolean]> = {
 
 /** The line after a merge: what the decision check did. */
 export const mergedText = (locator: string, decisionCheck: string) =>
-  `Merged ${locatorText(locator)}. ${({ checked: 'Decision check passed.', overridden: 'Merged anyway: the reason is in the commit and the journal.', not_available: 'Decision check not available yet.' } as Record<string, string>)[decisionCheck] ?? ''}`.trim()
+  `Merged ${locatorText(locator)}. ${({ checked: 'The decision check found no violated rule and no refused decision.', overridden: 'Merged anyway: the reason is in the commit and the journal.', not_available: 'Decision check not available yet.' } as Record<string, string>)[decisionCheck] ?? ''}`.trim()
 
 export type Decision = { id: string; category: string; summary: string; files: string[]; risk: string; coverage: string }
 /** What the panel shows of `decisions` in a `diff.summary` answer (add-only key, never read by the gate). */
@@ -225,7 +225,7 @@ export function toDecisions(d: Obj): Decisions {
 }
 
 export const RISK_WORDS: Record<string, string> = { high: 'High risk', medium: 'Medium risk', low: 'Low risk', unrated: 'Not rated (no zone file)', unknown: 'Risk unknown' }
-export const COVERAGE_WORDS: Record<string, string> = { respects: 'Respects the rules', violates: 'Violates a rule', uncovered: 'No rule covers it', unknown: 'Coverage unknown' }
+export const COVERAGE_WORDS: Record<string, string> = { respects: 'No violation in the rules that read its files', violates: 'Violates a rule', uncovered: 'No rule covers it', unknown: 'Coverage unknown' }
 export const decisionsNote = (d: Decisions) =>
   d.kind === 'absent' ? 'Decisions: not computed yet.' : d.kind === 'too_large' ? 'Change too large to list its decisions.' : d.items.length === 0 ? 'No decision in this change.' : ''
 

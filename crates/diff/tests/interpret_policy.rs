@@ -338,6 +338,15 @@ fn deny_list_withholds_each_listed_path() {
         "Secrets.TOML",
         ".Git/config",
         "ID_RSA",
+        "id_ecdsa",
+        "id_dsa",
+        "id_ecdsa.pub",
+        "ID_DSA",
+        "id_rsa.pub",
+        "keys/id_ed25519.pub",
+        ".env/key",
+        "a/.env/b",
+        "x/.ENV/y",
     ];
     for p in denied {
         let b = build(
@@ -371,6 +380,10 @@ fn near_misses_of_the_deny_list_are_sent() {
         ".claude-notes/x.md",
         "a..b/c.rs",
         "src/keystore.rs",
+        "my.env.rs",
+        "dotenv/x.rs",
+        "id_dsa.md",
+        "id_ecdsa_notes.rs",
     ];
     for p in allowed {
         let b = build(&[frag(p, "canary-A")], &Policy::default());

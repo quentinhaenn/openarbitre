@@ -1,0 +1,499 @@
+{
+  "schema": 1,
+  "key": "239a7d46497f1d40f879768e0f2f5c60459fbb67f52a2b5e2d5d413a08cc3f31",
+  "repo": "quentinhaenn/openarbitre",
+  "pr": 476,
+  "base": {
+    "requested_ref": "main",
+    "requested_oid": "87f4fefef4d40fc95d3ce39610c9751837784e3d",
+    "resolved": "87f4fefef4d40fc95d3ce39610c9751837784e3d"
+  },
+  "head": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325",
+  "segmentation": "canon-2",
+  "contract": 1,
+  "analyzers": [
+    {
+      "name": "files",
+      "version": "1"
+    },
+    {
+      "name": "impact",
+      "version": "1"
+    },
+    {
+      "name": "laws",
+      "version": "1"
+    },
+    {
+      "name": "rules",
+      "version": "1"
+    },
+    {
+      "name": "structural",
+      "version": "1"
+    },
+    {
+      "name": "tests",
+      "version": "1"
+    }
+  ],
+  "comparison": "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b",
+  "context_revision": "ea3cc398529dbbf1c03a2477b3c4a21a676eba80011ffc417e78b2771d9dc3ee",
+  "profile": "enriched",
+  "status": "complete",
+  "interpretation": {
+    "run": "run-476-1",
+    "trigger": "pilot",
+    "sent": [
+      "fragments",
+      "excerpts",
+      "rationale"
+    ],
+    "cost": {
+      "input_tokens": 18432,
+      "output_tokens": 2210
+    }
+  },
+  "decisions": [
+    {
+      "id": "d-subsets",
+      "category": "test",
+      "importance": "high",
+      "before": {
+        "text": "Check 5 runs every non-empty subset of modules up to 6, singles and pairs above (63 runs for 6 modules).",
+        "basis": "observed",
+        "support": [
+          {
+            "kind": "observed",
+            "scope": "code text"
+          }
+        ]
+      },
+      "after": {
+        "text": "Check 5 runs each module alone (6 runs for 6 modules).",
+        "basis": "observed",
+        "support": [
+          {
+            "kind": "observed",
+            "scope": "code text"
+          }
+        ]
+      },
+      "rationale": {
+        "text": "pilot, 2026-12-13; was every subset, then pairs, over 11 minutes",
+        "basis": "declared",
+        "source": {
+          "type": "git_blob",
+          "id": "crates/cli/tests/support/conformance.rs",
+          "revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325"
+        },
+        "support": []
+      },
+      "alternatives": [],
+      "risks": [
+        {
+          "text": "Interactions between two enabled modules are no longer checked.",
+          "basis": "inferred",
+          "support": [
+            {
+              "kind": "inferred",
+              "scope": "consequence"
+            }
+          ]
+        }
+      ],
+      "questions": [
+        "Is losing interaction coverage acceptable?",
+        "Should RG-ST04-5.2 item 5 be amended?",
+        "What is the measured speed-up? No run is attached."
+      ],
+      "symbols": [
+        "crates/cli/tests/support/conformance.rs::subsets"
+      ],
+      "fragments": [
+        "crates/cli/tests/support/conformance.rs#1:old:68",
+        "crates/cli/tests/support/conformance.rs#1:old:69",
+        "crates/cli/tests/support/conformance.rs#1:new:68",
+        "crates/cli/tests/support/conformance.rs#1:new:69",
+        "crates/cli/tests/support/conformance.rs#2:old:71",
+        "crates/cli/tests/support/conformance.rs#2:old:72",
+        "crates/cli/tests/support/conformance.rs#2:old:73",
+        "crates/cli/tests/support/conformance.rs#2:old:74",
+        "crates/cli/tests/support/conformance.rs#2:old:75",
+        "crates/cli/tests/support/conformance.rs#2:old:76",
+        "crates/cli/tests/support/conformance.rs#2:old:77",
+        "crates/cli/tests/support/conformance.rs#2:old:78",
+        "crates/cli/tests/support/conformance.rs#2:new:71",
+        "crates/cli/tests/conformance.rs#1:old:353",
+        "crates/cli/tests/conformance.rs#1:old:354",
+        "crates/cli/tests/conformance.rs#1:old:355",
+        "crates/cli/tests/conformance.rs#1:old:356",
+        "crates/cli/tests/conformance.rs#1:old:357",
+        "crates/cli/tests/conformance.rs#1:old:358",
+        "crates/cli/tests/conformance.rs#1:old:359",
+        "crates/cli/tests/conformance.rs#1:old:360",
+        "crates/cli/tests/conformance.rs#1:new:353",
+        "crates/cli/tests/conformance.rs#1:new:354",
+        "crates/cli/tests/conformance.rs#1:new:355",
+        "crates/cli/tests/conformance.rs#1:new:356"
+      ],
+      "observations": [
+        "o-rule-removed-RG-ST04-5.2"
+      ],
+      "evidence": [
+        {
+          "kind": "changed",
+          "ref": {
+            "type": "git_blob",
+            "id": "crates/cli/tests/support/conformance.rs",
+            "revision": "87f4fefef4d40fc95d3ce39610c9751837784e3d"
+          },
+          "path": "crates/cli/tests/support/conformance.rs",
+          "side": "old",
+          "range": {
+            "start": 68,
+            "end": 78
+          },
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets",
+          "role": "supports",
+          "claim": "before",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            }
+          ]
+        },
+        {
+          "kind": "changed",
+          "ref": {
+            "type": "git_blob",
+            "id": "crates/cli/tests/support/conformance.rs",
+            "revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325"
+          },
+          "path": "crates/cli/tests/support/conformance.rs",
+          "side": "new",
+          "range": {
+            "start": 68,
+            "end": 71
+          },
+          "symbol": "crates/cli/tests/support/conformance.rs::subsets",
+          "role": "supports",
+          "claim": "after",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            }
+          ]
+        },
+        {
+          "kind": "context",
+          "ref": {
+            "type": "git_blob",
+            "id": "crates/cli/tests/conformance.rs",
+            "revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325"
+          },
+          "path": "crates/cli/tests/conformance.rs",
+          "side": "new",
+          "range": {
+            "start": 192,
+            "end": 192
+          },
+          "role": "context",
+          "claim": "only caller",
+          "support": [
+            {
+              "kind": "observed",
+              "scope": "code graph callers"
+            }
+          ]
+        },
+        {
+          "kind": "spec",
+          "ref": {
+            "type": "git_blob",
+            "id": ".ctdd/stories/ST-04/02_specs.md",
+            "revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325"
+          },
+          "path": ".ctdd/stories/ST-04/02_specs.md",
+          "side": "new",
+          "range": {
+            "start": 199,
+            "end": 205
+          },
+          "role": "contradicts",
+          "claim": "RG-ST04-5.2 item 5 still requires each subset",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            },
+            {
+              "kind": "observed",
+              "scope": "rule id removed from the code, rule still in the spec"
+            }
+          ]
+        }
+      ],
+      "guarantees": [
+        {
+          "kind": "test",
+          "id": "subsets_are_each_module_alone",
+          "source_revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325",
+          "result": "not_run",
+          "scope": "subset list only, not check 5 itself"
+        }
+      ],
+      "impact": {
+        "callers": [],
+        "tests": []
+      },
+      "review": {
+        "state": "to_review"
+      }
+    },
+    {
+      "id": "d-nextest",
+      "category": "operational",
+      "importance": "normal",
+      "before": {
+        "text": "",
+        "basis": "observed",
+        "support": []
+      },
+      "after": {
+        "text": "Local checks run cargo nextest; law tests run alone; doctests run separately for anvil-core only.",
+        "basis": "observed",
+        "support": [
+          {
+            "kind": "observed",
+            "scope": "code text"
+          }
+        ]
+      },
+      "rationale": "unknown",
+      "alternatives": [],
+      "risks": [],
+      "questions": [
+        "Do crates other than anvil-core have doctests that nextest now skips?"
+      ],
+      "symbols": [],
+      "fragments": [
+        ".config/nextest.toml#1:new:1",
+        ".config/nextest.toml#1:new:2",
+        ".config/nextest.toml#1:new:3",
+        ".config/nextest.toml#1:new:4",
+        ".config/nextest.toml#1:new:5",
+        ".config/nextest.toml#1:new:6",
+        "AGENTS.md#1:old:44",
+        "AGENTS.md#1:new:44",
+        "AGENTS.md#2:old:55",
+        "AGENTS.md#2:new:55",
+        "Makefile#1:old:2",
+        "Makefile#1:new:2",
+        "Makefile#2:old:6",
+        "Makefile#2:new:6"
+      ],
+      "observations": [
+        "o-config-.config/nextest.toml"
+      ],
+      "evidence": [
+        {
+          "kind": "changed",
+          "ref": {
+            "type": "git_blob",
+            "id": ".config/nextest.toml",
+            "revision": "2ee6b93981c80a9d87817f3c5d152ca08e4f4325"
+          },
+          "path": ".config/nextest.toml",
+          "side": "new",
+          "range": {
+            "start": 1,
+            "end": 6
+          },
+          "role": "supports",
+          "claim": "after",
+          "support": [
+            {
+              "kind": "resolved",
+              "scope": "excerpt"
+            }
+          ]
+        }
+      ],
+      "guarantees": [],
+      "impact": {
+        "callers": [],
+        "tests": []
+      },
+      "review": {
+        "state": "to_review"
+      }
+    }
+  ],
+  "attributions": {
+    "fragments": {
+      "crates/cli/tests/support/conformance.rs#1:old:68": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#1:old:69": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#1:new:68": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#1:new:69": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#2:old:71": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#2:old:72": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#2:old:73": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#2:old:74": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#2:old:75": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#2:old:76": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#2:old:77": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#2:old:78": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/support/conformance.rs#2:new:71": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:old:353": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:old:354": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:old:355": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:old:356": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:old:357": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:old:358": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:old:359": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:old:360": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:new:353": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:new:354": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:new:355": [
+        "d-subsets"
+      ],
+      "crates/cli/tests/conformance.rs#1:new:356": [
+        "d-subsets"
+      ],
+      ".config/nextest.toml#1:new:1": [
+        "d-nextest"
+      ],
+      ".config/nextest.toml#1:new:2": [
+        "d-nextest"
+      ],
+      ".config/nextest.toml#1:new:3": [
+        "d-nextest"
+      ],
+      ".config/nextest.toml#1:new:4": [
+        "d-nextest"
+      ],
+      ".config/nextest.toml#1:new:5": [
+        "d-nextest"
+      ],
+      ".config/nextest.toml#1:new:6": [
+        "d-nextest"
+      ],
+      "AGENTS.md#1:old:44": [
+        "d-nextest"
+      ],
+      "AGENTS.md#1:new:44": [
+        "d-nextest"
+      ],
+      "AGENTS.md#2:old:55": [
+        "d-nextest"
+      ],
+      "AGENTS.md#2:new:55": [
+        "d-nextest"
+      ],
+      "Makefile#1:old:2": [
+        "d-nextest"
+      ],
+      "Makefile#1:new:2": [
+        "d-nextest"
+      ],
+      "Makefile#2:old:6": [
+        "d-nextest"
+      ],
+      "Makefile#2:new:6": [
+        "d-nextest"
+      ]
+    },
+    "observations": {
+      "o-rule-removed-RG-ST04-5.2": [
+        "d-subsets"
+      ],
+      "o-config-.config/nextest.toml": [
+        "d-nextest"
+      ]
+    }
+  },
+  "block_states": {
+    ".config/nextest.toml#1": "explained",
+    "AGENTS.md#1": "explained",
+    "AGENTS.md#2": "explained",
+    "Makefile#1": "explained",
+    "Makefile#2": "explained",
+    "crates/cli/tests/conformance.rs#1": "explained",
+    "crates/cli/tests/support/conformance.rs#1": "explained",
+    "crates/cli/tests/support/conformance.rs#2": "explained"
+  },
+  "residuals": {
+    "fragments": {
+      "total": 39,
+      "cited": 39,
+      "mechanical": 0,
+      "uncited": 0
+    },
+    "blocks": {
+      "explained": 8,
+      "partial": 0,
+      "unexplained": 0,
+      "mechanical": 0
+    }
+  },
+  "unaddressed": [
+    "o-rule-removed-RG-ST04-5.2#2",
+    "o-test-removed-crates/cli/tests/conformance.rs::subsets_all_up_to_six_then_pairs"
+  ],
+  "withdrawn": [],
+  "limits": [
+    {
+      "code": "review_fields_unavailable",
+      "text": "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed"
+    }
+  ]
+}

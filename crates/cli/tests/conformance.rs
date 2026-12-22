@@ -23,6 +23,7 @@ const NOW: &str = "1768485900000";
 const ALLOWED: &[(&str, &str)] = &[
     ("calendar", "oauth2.googleapis.com"),
     ("calendar", "www.googleapis.com"),
+    ("ai", "api.anthropic.com"),
 ];
 
 /// Fresh store, every toggleable module enabled, observer variables and pinned time applied.
@@ -105,6 +106,12 @@ fn call(env: &Env, a: &Json) -> Called {
 /// `wiring/law_tests.rs`.
 fn runs_tests(a: &Json) -> bool {
     a["name"] == "law.verify"
+}
+
+/// `agents.reconcile` is refused to an agent session by design (RG-216-8: the pilot or the system),
+/// and the MCP surface is an agent session: its result differs by surface; covered by wiring tests.
+fn authority_by_surface(a: &Json) -> bool {
+    a["name"] == "agents.reconcile"
 }
 
 fn names(m: &ModuleInfo) -> BTreeSet<String> {
@@ -318,7 +325,11 @@ fn check_7_parity_across_surfaces() {
         assert!(cli.is_subset(mcp), "CLI within MCP");
     }
     for m in toggleable(&base) {
-        for a in m.actions.iter().filter(|a| !runs_tests(a)) {
+        for a in m
+            .actions
+            .iter()
+            .filter(|a| !runs_tests(a) && !authority_by_surface(a))
+        {
             let name = a["name"].as_str().expect("name");
             let calls: Vec<_> = seen
                 .iter()

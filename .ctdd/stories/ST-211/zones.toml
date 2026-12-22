@@ -1,0 +1,31 @@
+# ST-211 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+# No .rs file, no crates/core or crates/plan, no docs/contract, no scripts/ or .github/ (no ci-change label).
+# Presence and authorization code (presence.ts, serve/gate.rs, the gesture Bar in Panel.tsx) is not modified: C.5 calls it through store.tsx and pilotWrites.ts (ST-210).
+# Review.tsx, review.ts, prs.ts belong to C.3 and are not touched.
+# The colour guard of guards.test.ts reads every story's zones.toml once ST-210 PR 1 is merged (I-3): this story makes no guard edit and starts after it.
+# pilotWrites.ts (ServedVerb, sendVerb) is ST-210's file: called, not edited. inputs.cases.ts and ui-inputs.json are not listed: new action strings are named constants (I-19).
+Gen = [
+  "crates/web/ui/src/work.ts",
+  "crates/web/ui/src/work.test.ts",
+  "crates/web/ui/src/workFixture.ts",
+  "crates/web/ui/src/workSource.tsx",
+  "crates/web/ui/src/route.ts",
+  "crates/web/ui/src/route.test.ts",
+  "crates/web/ui/src/frame.ts",
+  "crates/web/ui/src/frame.test.ts",
+  "crates/web/ui/src/model.ts",
+  "crates/web/ui/src/model.test.ts",
+  "crates/web/ui/src/motion.ts",
+  "crates/web/ui/src/shell.tsx",
+  "crates/web/ui/src/App.tsx",
+  "crates/web/ui/src/guards.test.ts",
+  "crates/web/ui/src/index.css",
+  "crates/web/ui/src/screens/WorkItem.tsx",
+  "crates/web/ui/src/screens/Sessions.tsx",
+  "crates/web/ui/src/screens/Story.tsx",
+  "crates/web/ui/src/screens/Roadmap.tsx",
+  "crates/web/ui/src/screens/Frame.tsx",
+  "crates/web/ui/src/screens/Milestones.tsx",
+  "crates/web/ui/render/rules.mjs",
+  ".ctdd/stories/ST-211/**",
+]

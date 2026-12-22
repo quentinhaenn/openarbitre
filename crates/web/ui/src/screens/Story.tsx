@@ -10,7 +10,7 @@ import { setSelection } from '../selection.ts'
 import { useOrchestrators } from './Orchestrator.tsx'
 import { RulesCard } from './Laws.tsx'
 import { useProjects, useRead, useStore } from '../store.tsx'
-import { Badge, Button, Card, CardHead, cx, Empty, Loading } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, Loading, Unoffered } from '../ui.tsx'
 
 /** The stories of the store plus those of `repos`; `null` until the first answer or when the server lacks the action. */
 export function useStories(repos: string[]): Story[] | null {
@@ -241,7 +241,7 @@ function PlanReview({ s }: { s: Story }) {
       {alertWord(s.alert) && (
         <div role="status" className="flex items-center justify-between gap-4 rounded-md bg-attention/10 px-4 py-3 text-[13px] text-attention ring-1 ring-attention/40">
           <p>{alertWord(s.alert)}</p>
-          {s.alert === 'cap_reached' && <Button disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes, '', project, true)}>Allow one more round</Button>}
+          {s.alert === 'cap_reached' && <Button disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes, '', project, true, s.rev)}>Allow one more round</Button>}
         </div>
       )}
       {warnings.length > 0 && (
@@ -269,7 +269,7 @@ function PlanReview({ s }: { s: Story }) {
           <div className="w-[230px] shrink-0 space-y-2">
             {canReview(s) ? (
               <>
-                <Button v="primary" className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.approve)}><Check className="size-4" aria-hidden />Approve: next step</Button>
+                <Button v="primary" className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.approve, '', '', false, s.rev, s.digest)}><Check className="size-4" aria-hidden />Approve: next step</Button>
                 <textarea
                   aria-label="Note for the session that wrote the plan"
                   rows={3}
@@ -281,7 +281,7 @@ function PlanReview({ s }: { s: Story }) {
                 />
                 <p className="text-right text-xs text-soft">{note.length} / {NOTE_MAX}</p>
                 <p className="text-xs text-soft">{noteTarget(project, hasOrchestrator)}</p>
-                <Button className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes, note, project).then((ok) => ok && setNote(''))}>Request changes</Button>
+                <Button className="w-full" disabled={!!msg} onClick={() => void decide(s.story, OPTION.changes, note, project, false, s.rev).then((ok) => ok && setNote(''))}>Request changes</Button>
                 {msg && <p role="status" className="text-xs text-attention">{msg}</p>}
                 <p className="text-xs text-soft">Request changes sends the plan back to the planner. Sessions of this story can read your note.</p>
               </>
@@ -342,7 +342,7 @@ export function StoryPage({ id }: { id: string }) {
   const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
   const one = stories?.find((s) => s.story.toLowerCase() === id.toLowerCase())
   if (!catalogue || !stories) return <Loading />
-  if (!can([ACTION]).real) return <p className="text-soft">This server does not offer {ACTION}.</p>
+  if (!can([ACTION]).real) return <Unoffered what="This story cannot be read" action={ACTION} />
   return one ? <PlanReview key={one.story} s={one} /> : <div className="space-y-4"><a href={href({ page: 'roadmap' })} className="text-[13px] text-action hover:underline">All stories</a><Empty icon={AlertTriangle} title="No such story" sub="It is not in the store nor in the repositories of your projects." /></div>
 }
 

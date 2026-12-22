@@ -1,0 +1,74 @@
+{
+ "v": "D",
+ "n": "505",
+ "nonce": "cold",
+ "wall_s": 17.33,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Des modules de test ont été créés pour des fonctionnalités liées aux agents. Des API ont été modifiées pour gérer les transitions et les validations.\",\n    \"Un fichier de loi a été modifié pour gérer les cycles, et certains tests ont été supprimés car ils ne sont plus nécessaires.\"\n  ],\n  \"items\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"modules créés\"\n    },\n    {\n      \"ref\": \"u2\",\n      \"text\": \"configuration ajoutée\"\n    },\n    {\n      \"ref\": \"u3\",\n      \"text\": \"API publique modifiée\"\n    },\n    {\n      \"ref\": \"u4\",\n      \"text\": \"API publique modifiée\"\n    },\n    {\n      \"ref\": \"u5\",\n      \"text\": \"API publique modifiée\"\n    },\n    {\n      \"ref\": \"u6\",\n      \"text\": \"API publique modifiée\"\n    },\n    {\n      \"ref\": \"u7\",\n      \"text\": \"API publique modifiée\"\n    },\n    {\n      \"ref\": \"u8\",\n      \"text\": \"fichier de loi modifié\"\n    },\n    {\n      \"ref\": \"u9\",\n      \"text\": \"test supprimé\"\n    },\n    {\n      \"ref\": \"u10\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u11\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u12\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u13\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u14\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u15\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u16\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u17\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u18\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u19\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u20\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u21\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u22\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u23\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u24\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    },\n    {\n      \"ref\": \"u25\",\n      \"text\": \"appelants et tests non modifiés des symboles changés\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 1729,
+ "eval_count": 837,
+ "prompt_eval_s": 2.758085,
+ "eval_s": 12.772782,
+ "load_s": 1.782391792,
+ "total_s": 17.324557583,
+ "tok_per_s": 65.53,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    3.7 GB    100% GPU     6144       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 3673906216,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-22T01:12:01.340565+01:00",
+    "size_vram": 3673906216,
+    "context_length": 6144,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1703.56,
+  "swap_max_mb": 1703.56,
+  "max_ollama_rss_mb": 3569,
+  "max_load1": 7.98,
+  "cargo_seen_running": true,
+  "min_free_pct": 64,
+  "samples": 8,
+  "abort": null
+ },
+ "plan": {
+  "v": "D",
+  "n": "505",
+  "bytes": 6181,
+  "est_tokens": 3147,
+  "num_predict": 2500,
+  "num_ctx": 6144,
+  "fits": true,
+  "kv_gib": 0.84
+ },
+ "load_end": 7.45166015625,
+ "free_pct_end": 64,
+ "phase": "cold",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1703.56,
+  "claude_procs": 3,
+  "free_pct": 79,
+  "load1": 7.9755859375
+ },
+ "truncation_in_server_log": false
+}
