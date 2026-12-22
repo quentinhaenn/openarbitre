@@ -30,7 +30,8 @@ const LOST_REC: &[(&str, &str)] = &[
 fn call(f: &Fx, name: &str, input: Value, at: u64) -> Result<Value, ActionError> {
     f.clock.set(at - 1);
     let ctx = f.ctx(None);
-    block_on(f.agents.execute(name, input, &ctx)).expect("ready")
+    let out = block_on(f.agents.execute(name, input, &ctx)).expect("ready");
+    super::super::super::chantier::tests::as_declared(&f.agents, name, out)
 }
 
 fn declare(f: &Fx, id: &str, confirm: Option<bool>, at: u64) -> Result<Value, ActionError> {
