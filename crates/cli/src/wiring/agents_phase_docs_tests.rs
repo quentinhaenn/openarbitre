@@ -296,6 +296,25 @@ fn newest_copy_wins_and_disagreeing_copies_are_flagged_and_bound() {
 }
 
 #[test]
+fn an_untouched_worktree_copy_loses_to_the_checkout_as_in_the_list_st233() {
+    let f = fx("pd-untouched");
+    let main = repo(&f, "main", WAITING);
+    let wt = format!("{main}/.claude/worktrees/st-88-w1");
+    repo(&f, "main/.claude/worktrees/st-88-w1", WAITING);
+    std::fs::write(Path::new(&wt).join(".git"), "gitdir: elsewhere").unwrap();
+    let state = Path::new(&wt).join(".ctdd/stories/ST-88/state.json");
+    let later = |secs| {
+        let at = std::time::SystemTime::now() + std::time::Duration::from_secs(secs);
+        let st = std::fs::File::options().write(true).open(&state).unwrap();
+        st.set_modified(at).unwrap();
+    };
+    later(60);
+    assert_eq!(txt(&docs(&f, &main), "source"), main);
+    later(900);
+    assert_eq!(txt(&docs(&f, &main), "source"), wt);
+}
+
+#[test]
 fn st51_shape_one_approve_on_the_last_phase_flags_nothing() {
     let f = fx("pd-st51");
     let mut ph: Vec<String> = (1..=7)

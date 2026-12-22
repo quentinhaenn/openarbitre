@@ -154,10 +154,12 @@ struct Left {
 }
 
 /// Progress step state, its id in the answer, its words.
-const STEP_STATES: [(&str, &str, &str); 3] = [
+const STEP_STATES: [(&str, &str, &str); 5] = [
     ("in_progress", "in_progress", "in progress"),
     ("to_validate", "to_validate", "to validate"),
     ("closed", "not_started", "not started"),
+    ("unknown", "unknown", "status unknown"),
+    ("deferred", "deferred", "deferred"),
 ];
 
 /// `None` when the story is finished. `row` is a declared story of `agents.epic.list`.

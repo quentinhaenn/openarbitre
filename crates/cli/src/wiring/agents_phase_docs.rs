@@ -8,7 +8,9 @@ use anvil_agents::key;
 use anvil_agents::session::valid_name;
 use sha2::{Digest, Sha256};
 
-use super::progress::{check, names, plain_dir, read_state, regular, roots_of, stories_of};
+use super::progress::{
+    check, edited, made, names, plain_dir, read_state, regular, roots_of, stories_of,
+};
 use super::session::{hex, lock};
 use super::*;
 
@@ -154,7 +156,8 @@ struct Copy {
     docs: Vec<(String, String)>,
     phases: Vec<(String, &'static str)>,
     digest: String,
-    at: SystemTime,
+    /// Changed since its worktree was made, then its date: the order of ST-233 R-3.
+    rank: (bool, SystemTime),
 }
 
 /// The copy of `story` (lowercase) under `root`; nothing when a symlink is on the way.
@@ -181,6 +184,7 @@ fn read_copy(root: &Path, story: &str) -> Option<Copy> {
         sha.update(text.as_bytes());
         docs.push((name.to_string(), text));
     }
+    let at = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
     let phases = read_state(&state)
         .map(|p| p.steps.into_iter().map(|s| (s.name, s.state)).collect())
         .unwrap_or_default();
@@ -189,7 +193,7 @@ fn read_copy(root: &Path, story: &str) -> Option<Copy> {
         docs,
         phases,
         digest: hex(&sha.finalize()),
-        at: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+        rank: (edited(made(root), at), at),
     })
 }
 
@@ -214,7 +218,7 @@ fn newest(repos: &[String], story: &str) -> Option<(Copy, Vec<String>)> {
         .collect();
     let mut best = 0;
     for (i, c) in all.iter().enumerate() {
-        if c.at > all[best].at {
+        if c.rank > all[best].rank {
             best = i;
         }
     }

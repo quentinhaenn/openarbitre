@@ -554,7 +554,7 @@ fn a_copy_untouched_since_its_worktree_was_made_loses_to_an_edited_one_st233() {
         plant(&old, story, &with_task("T-EDITED"));
         stamp(&old, story, edited);
         plant(&new, story, &with_task("T-UNTOUCHED"));
-        stamp(&new, story, 1_000 + 60); // 60 s after its worktree: still the checkout of the files
+        stamp(&new, story, 1_000 + 300); // still the checkout of the files
     }
     plant(&new, "ST-4", &with_task("T-ONLY"));
     stamp(&new, "ST-4", 1_000);
@@ -565,7 +565,7 @@ fn a_copy_untouched_since_its_worktree_was_made_loses_to_an_edited_one_st233() {
         rows.iter().flat_map(task_ids).collect::<Vec<_>>()
     };
     assert_eq!(read(), ["T-EDITED", "T-MAIN", "T-MAIN", "T-ONLY"]);
-    stamp(&new, "ST-1", 1_000 + 61);
+    stamp(&new, "ST-1", 1_000 + 301);
     assert_eq!(read()[0], "T-UNTOUCHED"); // one second more: edited there
 }
 
@@ -623,7 +623,10 @@ fn each_way_a_phase_ends_keeps_its_own_state_st233() {
         "12_l":{"status":""},
         "13_m":{"status":"todo"},
         "14_n":{"status":"todo"},
-        "15_o":{}}}"#;
+        "15_o":{},
+        "15b_p":{"status":"done"},
+        "16_q":"done",
+        "17_r":{"status":"parked","reason":"waits for the tool"}}}"#;
     let p = read_state(json).unwrap();
     assert_eq!(
         full_steps(&p),
@@ -643,6 +646,9 @@ fn each_way_a_phase_ends_keeps_its_own_state_st233() {
             ("m", "closed", "", ""),
             ("n", "in_progress", "", ""),
             ("o", "closed", "", ""),
+            ("p", "done", "", ""),
+            ("q", "done", "", ""),
+            ("r", "unknown", "parked: waits for the tool", ""),
         ]
     );
     let steps = val_list(&row("st", "repo", &p, ["", ""], false), "steps").to_vec();
@@ -669,6 +675,20 @@ fn the_next_active_step_passes_over_what_is_put_off_or_closed_st233() {
         assert_eq!(current(&["done", over]), "", "{over}");
     }
     assert_eq!(current(&["odd", "pending"]), "s0"); // unknown: still open
+}
+
+#[test]
+fn on_a_tie_the_checkout_wins_st233() {
+    let f = fx("pr-tie");
+    let repo = f.dir.join("repo");
+    let wt = repo.join(".claude/worktrees/w");
+    plant(&wt, "ST-1", &with_task("T-WORKTREE"));
+    plant(&repo, "ST-1", &with_task("T-MAIN"));
+    stamp(&wt, "ST-1", 5_000);
+    stamp(&repo, "ST-1", 5_000);
+    made_at(&wt, 0);
+    let rows = list_with(&f, &[repo.to_str().unwrap()]);
+    assert_eq!(task_ids(&rows[0]), ["T-MAIN"]);
 }
 
 #[test]
@@ -731,10 +751,11 @@ fn a_story_without_a_state_is_listed_as_unreadable_st233() {
     std::fs::write(folder(&repo, "ST-91").join("01_story.md"), "# x").unwrap();
     plant(&repo.join(".claude/worktrees/w"), "ST-91", DONE);
     std::fs::write(folder(&repo, "ST-92").join("notes.md"), "x").unwrap();
+    plant(&repo, "ST-93", r#"{"phases":{"sheet":"done"}}"#); // no phase it can place
     let rows = list_with(&f, &[repo.to_str().unwrap()]);
-    assert_eq!(names_of(&rows), ["ST-90", "ST-91"]);
+    assert_eq!(names_of(&rows), ["ST-90", "ST-91", "ST-93"]);
     let got = rows.iter().map(|r| obj_flag(r, "unreadable"));
-    assert_eq!(got.collect::<Vec<_>>(), [true, false]);
+    assert_eq!(got.collect::<Vec<_>>(), [true, false, true]);
     assert_eq!(txt(&rows[0], "repo"), repo.to_str().unwrap());
 }
 

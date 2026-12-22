@@ -352,7 +352,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         ),
         prop(
             "finished",
-            "At least one step, all validated or skipped.",
+            "At least one step, none open, unknown or deferred.",
             true,
             Schema::Boolean,
         ),

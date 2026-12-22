@@ -267,6 +267,30 @@ fn validated_and_skipped_steps_are_not_listed() {
 }
 
 #[test]
+fn a_deferred_or_unknown_step_left_is_said_and_an_abandoned_task_is_not_left_st233() {
+    let f = fx("roadmap-putoff");
+    let r = repo(&f, "r1");
+    let st = r#"{"phases":{"1_sheet":{"status":"done"},"2_code":{"status":"parked"},"3_review":{"status":"deferred"}},
+        "tasks":{"T-1":{"status":"abandoned"},"T-2":{"status":"todo"}}}"#;
+    plant(&r, "ST-5", st);
+    epic(&f, "e", "M", &r, &["ST-5=Five"]);
+    let out = left(&f, &[]).unwrap();
+    let Value::List(steps) = at(story_at(&out), &["steps"]) else {
+        panic!()
+    };
+    let got: Vec<_> = steps
+        .iter()
+        .map(|s| (txt(s, "name"), txt(s, "state")))
+        .collect();
+    let want = [("code", "unknown"), ("review", "deferred")];
+    assert_eq!(got, want.map(|(a, b)| (a.to_string(), b.to_string())));
+    assert_eq!(
+        txt(&out, "text"),
+        "M: 1 story left (ST-5): code status unknown, review deferred; 1 task left; 0 gestures waiting for you."
+    );
+}
+
+#[test]
 fn two_stories_left_join_with_a_slash_and_plural() {
     let f = fx("roadmap-two");
     let r = repo(&f, "r1");

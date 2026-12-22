@@ -16,7 +16,7 @@ pub const LIST: &str = "agents.progress.list";
 
 const MAX_REPOS: usize = 20;
 /// A worktree file this close to its `.git` date was only checked out (ST-233 R-3).
-const CHECKOUT_SLACK: Duration = Duration::from_secs(60);
+const CHECKOUT_SLACK: Duration = Duration::from_secs(300);
 const MAX_BYTES: u64 = 1 << 20;
 const NOTE_MAX: usize = 200;
 const TASK_STATUS: [&str; 5] = ["todo", "in_progress", "done", "blocked", "abandoned"];
@@ -70,12 +70,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         ),
         word(
             "reason",
-            "The recorded reason, or the raw value of an unknown status, else empty.",
+            "The recorded reason, after the raw value for an unknown status; else empty.",
             true,
         ),
         word(
             "by",
-            "Who validated or closed the step, empty when not recorded.",
+            "Who validated or closed the step, empty when not recorded. Declared in a file: never a proof.",
             true,
         ),
     ];
@@ -162,10 +162,15 @@ pub fn read_state(text: &str) -> Option<Parsed> {
     let mut keyed: Vec<_> = phases
         .iter()
         .filter_map(|(key, v)| {
+            // `5_plan`, and `5b_skeleton` right after it
             let (n, name) = key.split_once('_')?;
+            let n = n.trim_end_matches(|c: char| c.is_ascii_lowercase());
             Some((n.parse::<u64>().ok()?, key, name, v))
         })
         .collect();
+    if keyed.is_empty() && !phases.is_empty() {
+        return None;
+    }
     keyed.sort_by_key(|(n, key, ..)| (*n, *key));
     let steps = keyed
         .into_iter()
@@ -206,7 +211,7 @@ pub fn read_state(text: &str) -> Option<Parsed> {
 fn step_of(name: &str, current: bool, v: &Json) -> Step {
     let text = |k: &str| v.get(k).and_then(Json::as_str);
     let cut = |t: &str| t.chars().take(NOTE_MAX).collect::<String>();
-    let raw = match v.get("status") {
+    let raw = match v.get("status").or(v.as_str().map(|_| v)) {
         None | Some(Json::Null) => "pending".to_string(),
         Some(Json::String(s)) => s.clone(),
         Some(other) => other.to_string(),
@@ -225,17 +230,19 @@ fn step_of(name: &str, current: bool, v: &Json) -> Step {
         s if s.starts_with("skipped") => "skipped",
         _ => "unknown",
     };
-    let fallback = match state {
-        "skipped" => {
-            raw["skipped".len()..].trim_matches(|c: char| c.is_whitespace() || "():-".contains(c))
-        }
-        "unknown" => &raw,
-        _ => "",
+    let reason = text("reason").unwrap_or_default();
+    let reason = match state {
+        "unknown" if reason.is_empty() => raw.clone(),
+        "unknown" => format!("{raw}: {reason}"),
+        "skipped" if reason.is_empty() => raw["skipped".len()..]
+            .trim_matches(|c: char| c.is_whitespace() || "():-".contains(c))
+            .to_string(),
+        _ => reason.to_string(),
     };
     Step {
         name: name.to_string(),
         state,
-        reason: cut(text("reason").unwrap_or(fallback)),
+        reason: cut(&reason),
         by: cut(by),
     }
 }
@@ -391,6 +398,18 @@ pub(super) fn roots_of(repo: &Path) -> Vec<PathBuf> {
     roots
 }
 
+/// When git made this worktree; `None` for a checkout, whose `.git` is a folder.
+pub(super) fn made(root: &Path) -> Option<SystemTime> {
+    let git = std::fs::symlink_metadata(root.join(".git")).ok()?;
+    git.is_file().then(|| git.modified().ok()).flatten()
+}
+
+/// Whether a copy dated `at` changed since its worktree was made (ST-233 R-3).
+/// ponytail: by date; a merge in a worktree dates its files again. Compare with its HEAD if it matters.
+pub(super) fn edited(made: Option<SystemTime>, at: SystemTime) -> bool {
+    made.is_none_or(|made| at > made + CHECKOUT_SLACK)
+}
+
 /// One copy of a story: its folder, and whether its `state.json` can be tried.
 struct Candidate {
     edited: bool,
@@ -404,22 +423,17 @@ struct Candidate {
 /// `.ctdd/stories/ST-233/01_story.md`, R-2 to R-5.
 fn repo_rows(repo: &Path) -> Vec<Row> {
     let mut stories: BTreeMap<String, Vec<Candidate>> = BTreeMap::new();
-    for (i, root) in roots_of(repo).into_iter().enumerate() {
+    for root in roots_of(repo) {
         let Some(dir) = stories_of(&root) else {
             continue;
         };
-        // the checkout (first root) has no creation date: its copies count as edited
-        let made = (i > 0)
-            .then(|| std::fs::symlink_metadata(root.join(".git")).ok())
-            .flatten()
-            .filter(|m| m.is_file())
-            .and_then(|m| m.modified().ok());
+        let made = made(&root);
         for name in names(&dir) {
             let dir = dir.join(&name);
             let Some((at, readable)) = candidate(&dir) else {
                 continue;
             };
-            let edited = made.is_none_or(|made| at > made + CHECKOUT_SLACK);
+            let edited = edited(made, at);
             stories
                 .entry(name.to_lowercase())
                 .or_default()
@@ -463,9 +477,13 @@ fn candidate(dir: &Path) -> Option<(SystemTime, bool)> {
         return None;
     }
     let file = dir.join("state.json");
-    let Ok(meta) = std::fs::symlink_metadata(&file) else {
+    let meta = match std::fs::symlink_metadata(&file) {
+        Ok(meta) => meta,
         // a story sheet without a state is a story whose record is missing
-        return regular(&dir.join("01_story.md")).and(link);
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return regular(&dir.join("01_story.md")).and(link);
+        }
+        Err(_) => return link,
     };
     if meta.is_symlink() {
         return link;
@@ -476,9 +494,7 @@ fn candidate(dir: &Path) -> Option<(SystemTime, bool)> {
 
 /// The row of a copy; `None` when its file is not a state.
 fn story_row(copy: &Candidate, repo: &str) -> Option<Value> {
-    let file = copy.dir.join("state.json");
-    regular(&file)?;
-    let p = read_state(&std::fs::read_to_string(file).ok()?)?;
+    let p = read_state(&std::fs::read_to_string(copy.dir.join("state.json")).ok()?)?;
     let p = Parsed {
         kind: kind_in(&copy.dir),
         repo: repo.to_string(),
