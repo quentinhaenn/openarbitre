@@ -59,7 +59,7 @@ fn extension(path: &str) -> Option<&str> {
 pub(crate) fn reads(path: &str, readers: &[Box<dyn Reader + '_>]) -> bool {
     readers.iter().any(|r| r.handles(path))
         || extension(path).is_some_and(|e| KNOWN.contains(&e))
-        || crate::repo::is_manifest(path)
+        || crate::extract::paths::is_manifest(path)
 }
 
 /// The report for declared `invariants` on `snapshot`.

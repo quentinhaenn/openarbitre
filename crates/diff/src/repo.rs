@@ -97,11 +97,6 @@ pub fn list(root: &Path) -> Result<Vec<String>, ActionError> {
     Ok(paths)
 }
 
-/// Whether `path` is a crate manifest.
-pub fn is_manifest(path: &str) -> bool {
-    path.rsplit('/').next() == Some("Cargo.toml")
-}
-
 /// Whether `list` keeps `path`: on disk and not a directory.
 fn on_disk(root: &Path, path: &str) -> bool {
     fs::symlink_metadata(root.join(path)).is_ok_and(|m| !m.is_dir())

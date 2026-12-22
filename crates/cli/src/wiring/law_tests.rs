@@ -302,6 +302,9 @@ fn a_sparse_checkout_that_hides_a_law_or_code_is_refused() {
         let hide = format!("!/{file}");
         git(&d, &["sparse-checkout", "set", "--no-cone", "/*", &hide]);
         assert!(!d.join(file).exists(), "{file}");
+        if refused {
+            assert_eq!(verify(&d).unwrap_err().id(), "repository_unreadable");
+        }
         for r in [compile(&d, true), compile(&d, false)] {
             if refused {
                 let e = r.unwrap_err();

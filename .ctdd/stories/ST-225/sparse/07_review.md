@@ -1,10 +1,28 @@
 # Phase 8 review: checks on a sparse checkout (PR #612)
 
-Commit reviewed: `29779d05`. Independent, read only.
+Independent, read only. Pass 1: `29779d05`. Pass 2: `e3d97dbf..ab773baf`.
 
-**Verdict: CHANGES REQUESTED** (one blocking hole, F-1; F-2 goes with it). The `diff check` side holds.
+**Final verdict: APPROVED** (pass 2). Pass 1 was CHANGES REQUESTED (F-1 blocking, F-2 with it).
 
-## Findings
+## Pass 2
+
+| Finding | State at `ab773baf` |
+|---|---|
+| F-1 hidden TypeScript | Fixed. The guard uses `lang_of`, the function the indexer filters on, plus the laws, the specs and the manifests: everything `front`, `back` and the spec reading of `verify` open. |
+| F-2 law test | Fixed. Five refused cases, one per arm of the predicate (Rust and TypeScript for `lang_of`), and a hidden document that passes. |
+| F-3 other incomplete scopes | Submodules and `--no-checkout` documented, not fixed. Names that are not UTF-8 are neither. Follow-up. |
+| F-4 partial `.spec` written | Fixed: the guard no longer depends on `check`; the test covers both modes. |
+| F-5 existence test | Fixed for a directory (`on_disk`, shared with `list`; no test covers that case). Case-insensitive disk: open, rare. |
+| F-6 wording | Docs and `laws/README.md` fixed. Hidden code under `fixtures/` still refuses: accepted, on the safe side. PR body: see N-2. |
+
+New, none blocking:
+- **N-1 (low, delete):** `repo::is_manifest` (`crates/diff/src/repo.rs:101`) repeats the public `extract::paths::is_manifest` (`crates/diff/src/extract/paths.rs:37`), same body. Remove the new one and call the existing one from `check.rs` and `law.rs`.
+- **N-2 (low, before merge):** the PR body is stale. Row 3 omits TypeScript, says any file under `laws/`, and omits `law compile` without `--check`; the count is still 998; the tree is not named (`ab773baf` is tree `111bdfc7`); the review line and the known limits (submodules, `--no-checkout`) need an update.
+- **N-3 (low):** the test no longer calls `verify` on a sparse checkout. It is still refused, by reading: `verify` runs `law.compile` with `check` first, and `drifted` finds no `spec_drift` in the refusal, so the error is returned as is. One `verify(&d)` assertion on a refused case would keep that.
+
+Not run in pass 2: cargo, `anvil`. The 1010 passing tests and the wrong cases are the author's report.
+
+## Findings of pass 1
 
 ### F-1 (high, blocking): `law compile --check` still passes with hidden TypeScript
 `crates/cli/src/wiring/law.rs:298-300` guards `laws/`, `.rs` and `Cargo.toml`. `back` gives every listed file to `index_tree`, which indexes what `anvil_codegraph::lang_of` accepts (`crates/codegraph/src/lib.rs:28`): also `.ts`, `.mts`, `.tsx`. Their symbols and their `// CTDD:` tests enter the same `Index` as the Rust ones.

@@ -298,7 +298,7 @@ pub(super) fn run(
         is_law_path(p)
             || (p.starts_with("laws/") && p.ends_with(".spec"))
             || lang_of(p).is_some()
-            || repo::is_manifest(p)
+            || anvil_diff::extract::paths::is_manifest(p)
     })?;
     let names = repo::list(&root)?;
     let f = front(&root, &names)?;
