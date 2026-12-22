@@ -13,6 +13,7 @@ use anvil_diff::stored::{self, Stored};
 use anvil_sources::forge::pr_locator;
 use anvil_sqlite::SqliteStore;
 
+use super::diff_prepared;
 use super::diff_read::{Analysis, stored_comparison};
 use super::present;
 use crate::clock::SystemClock;
@@ -29,7 +30,8 @@ pub(super) const CURRENT: &str = "current";
 const WITH_FORGE: [&str; 3] = ["diff.report", "diff.interpret", "diff.interpretation.purge"];
 
 /// Adds the directory of the store and what the last `prs.refresh` said of the pull request `pr`
-/// (`forge`: `head`, `base_ref`, `base_oid`; absent when unknown), replacing what the caller sent.
+/// (`forge`: `head`, `base_ref`, `base_oid`; absent when unknown), and for `diff.report` of the open ones
+/// (`prepared`), replacing what the caller sent.
 pub(crate) fn with_forge(name: &str, input: Value, store: &SqliteStore) -> Value {
     if !WITH_FORGE.contains(&name) {
         return input;
@@ -39,6 +41,12 @@ pub(crate) fn with_forge(name: &str, input: Value, store: &SqliteStore) -> Value
     };
     m.remove("data_dir");
     m.remove("forge");
+    m.remove("prepared");
+    if name == "diff.report"
+        && let Some(listed) = diff_prepared::listed(store)
+    {
+        m.insert("prepared".into(), listed);
+    }
     if let Some(dir) = store.path().parent() {
         m.insert("data_dir".into(), Value::Str(dir.display().to_string()));
     }
@@ -52,25 +60,45 @@ pub(crate) fn with_forge(name: &str, input: Value, store: &SqliteStore) -> Value
     Value::Object(m)
 }
 
+/// `(fetched_at, body)` of the list of each environment bound to an account; `None` when it cannot be read.
+pub(super) fn snapshots(store: &SqliteStore) -> Vec<Option<(u64, String)>> {
+    let view = ModuleStore::new(store, "prs", Author::System, &SystemClock);
+    let bound = prs::ENVIRONMENTS
+        .iter()
+        .filter_map(|env| match wait(prs::login_of(&view, env)) {
+            Ok(None) => None,
+            Ok(Some(login)) => {
+                let snap = snapshot::read(&view, env, &login).ok().flatten();
+                Some(snap.map(|s| (s.fetched_at, s.body)))
+            }
+            Err(_) => Some(None),
+        });
+    bound.collect()
+}
+
+/// The rows of a list body, and whether the list was cut short.
+pub(super) fn list_of(body: &str) -> Option<(Vec<Value>, bool)> {
+    let Value::Object(mut body) = decode(body)? else {
+        return None;
+    };
+    let truncated = body.get("truncated") != Some(&Value::Bool(false));
+    match body.remove("prs")? {
+        Value::List(rows) => Some((rows, truncated)),
+        _ => None,
+    }
+}
+
 /// The row of `pr` in the latest snapshot of `prs.refresh` that has it (S1).
 fn facts(store: &SqliteStore, pr: &str) -> Option<Value> {
-    let view = ModuleStore::new(store, "prs", Author::System, &SystemClock);
-    let found = prs::ENVIRONMENTS.iter().filter_map(|env| {
-        let login = wait(prs::login_of(&view, env)).ok()??;
-        let snap = snapshot::read(&view, env, &login).ok()??;
-        Some((snap.fetched_at, row(&snap.body, pr)?))
-    });
+    let found = snapshots(store)
+        .into_iter()
+        .flatten()
+        .filter_map(|(at, body)| Some((at, row(&body, pr)?)));
     found.max_by_key(|f| f.0).map(|f| f.1)
 }
 
 fn row(body: &str, pr: &str) -> Option<Value> {
-    let Value::Object(body) = decode(body)? else {
-        return None;
-    };
-    let Value::List(rows) = body.get("prs")? else {
-        return None;
-    };
-    rows.iter().find_map(|r| {
+    list_of(body)?.0.iter().find_map(|r| {
         text(r, "locator").filter(|l| l.eq_ignore_ascii_case(pr))?;
         let fact = |k| Some(Value::Str(text(r, k)?.into()));
         Some(object([

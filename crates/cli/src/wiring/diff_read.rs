@@ -15,6 +15,7 @@ use anvil_diff::reads::{self, Content, ReadError};
 use anvil_diff::{analyzers, checkout, compose, declared, report_zones, zones::Zones};
 use anvil_sources::forge::pr_locator;
 
+use super::diff_prepared::Kept;
 use super::{COMPARISON, clone_of, diff_current, head_ok, present, refusal};
 use crate::modules::foundation::{action, list, object, prop, string, text};
 use crate::modules::repo::{int, refused};
@@ -374,13 +375,34 @@ pub(super) async fn report<S: Store>(
         pr: u32::try_from(n).map_err(|_| input_invalid("pr number is over 4294967295"))?,
         requested_ref,
     };
-    let built = match stored_comparison(view, &key(&versions, &oid, head)).await? {
-        Some(c) => Outcome::Built(c),
-        None => super::with_cached_index(&crate::modules::code::cache_db(), |index| {
-            comparison::build_with(&root, &oid, head, &refs, &index)
-        })
-        .0
-        .map_err(|e| refusal(e.id(), format!("{e:?}")))?,
+    // `kept`: the place of this comparison in the file, when the stored one is missing.
+    let (built, kept) = match stored_comparison(view, &key(&versions, &oid, head)).await? {
+        Some(c) => (Outcome::Built(c), None),
+        None => {
+            // a base the caller named neither reads nor replaces the entry
+            let data = text(input, "data_dir").filter(|_| base.is_none());
+            let kept = data.and_then(|data| {
+                let merge_base = comparison::merge_base(&root, &oid, head).ok()??;
+                let data = Path::new(data);
+                Kept::of(input, data, &pr_key, &versions, &merge_base, head).filter(Kept::current)
+            });
+            let built = match kept.as_ref().and_then(|k| k.read(&oid)) {
+                Some(out) => out,
+                None => {
+                    let db = crate::modules::code::cache_db();
+                    let (out, sound) = super::with_cached_index(&db, |index| {
+                        comparison::build_checked(&root, &oid, head, &refs, &index)
+                    })
+                    .0
+                    .map_err(|e| refusal(e.id(), format!("{e:?}")))?;
+                    if let Some(kept) = kept.as_ref().filter(|_| sound) {
+                        kept.write(&out);
+                    }
+                    out
+                }
+            };
+            (built, kept)
+        }
     };
     let data = diff_current::current_able(input, head, base.zip(base_ref), &pr.requested_ref);
     if data.is_some() {
@@ -395,8 +417,13 @@ pub(super) async fn report<S: Store>(
             }
         }
         Outcome::Built(c) => {
-            if c.analyzers.iter().all(|a| a.status == Status::Ok) {
-                store_comparison(view, &c).await?;
+            if c.analyzers.iter().all(|a| a.status == Status::Ok)
+                && let Err(e) = store_comparison(view, &c).await
+            {
+                if let Some(kept) = kept.filter(|_| e.id() == "comparison_conflict") {
+                    kept.forget();
+                }
+                return Err(e);
             }
             let a = Analysis::new(root, c, pr);
             if let Some(data) = data {
