@@ -29,17 +29,19 @@ export function parse(text: string): Result {
 export class Unreachable extends Error {}
 
 export const UNKNOWN_OUTCOME = 'No readable answer came back: this may have been done, or may still be finishing. Read the state before trying again.'
+const UNKNOWN: Result = { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }
 /** The result of a call that left and got no answer; anything else is thrown again. */
 export const unknownOutcome = (e: unknown): Result => {
-  if (e instanceof Unreachable) return { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }
+  if (e instanceof Unreachable) return UNKNOWN
   throw e
 }
 /** The answer of a write: a lost or unreadable one is an unknown outcome (ST-214). Never for a read. */
-export const sent = (_answer: Promise<Result>): Promise<Result> => { throw new Error('ST-214 T-2') }
+export const sent = <T extends Result | null>(answer: Promise<T>): Promise<T | Result> =>
+  answer.then((r) => (r && !r.ok && r.id === 'unexpected' ? UNKNOWN : r), unknownOutcome)
 /** The page cannot say whether the write happened. */
-export const isUnknown = (_r: Result | null): boolean => { throw new Error('ST-214 T-2') }
+export const isUnknown = (r: Result | null): boolean => r?.ok === false && r.id === 'unreachable'
 /** How long a request may wait for its answer, in ms (ST-214 RG-23). */
-export const waitOf = (_url: string): number => { throw new Error('ST-214 T-2') }
+export const waitOf = (url: string): number => (/\/(law\.verify|anvil\.calendar\.connect)$/.test(url.split('?')[0]) ? 600_000 : 120_000)
 
 /** The window's secret (ST-85, D-9): JS memory only, never stored; a reload loses it. */
 let secret: string | null = null
@@ -96,7 +98,7 @@ async function send(url: string, init: RequestInit = {}): Promise<Result> {
   const headers = { ...(init.headers as Record<string, string> | undefined), ...(secret ? { 'X-Anvil-Presence': secret } : {}) }
   let text: string
   try {
-    text = await (await fetch(url, { ...init, headers })).text()
+    text = await (await fetch(url, { ...init, headers, signal: AbortSignal.timeout(waitOf(url)) })).text()
   } catch {
     throw new Unreachable()
   }
@@ -132,15 +134,18 @@ export const pilot = async (action: string, body: Obj): Promise<Result> => {
 
 /** Long poll: the next generation of the store, `null` on 204 (ask again), throws when down. */
 export async function changes(since: number): Promise<number | null> {
+  const url = `/api/changes?since=${since}`
   let r: Response
+  let text: string
   try {
-    r = await fetch(`/api/changes?since=${since}`)
+    r = await fetch(url, { signal: AbortSignal.timeout(waitOf(url)) })
+    text = await r.text()
   } catch {
     throw new Unreachable()
   }
   if (r.status === 204) return null
   if (r.status !== 200) throw new Unreachable()
-  const g = (parse(await r.text()) as { data?: Obj }).data?.generation
+  const g = (parse(text) as { data?: Obj }).data?.generation
   if (typeof g !== 'number') throw new Unreachable()
   return g
 }
