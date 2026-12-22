@@ -35,4 +35,5 @@
 \obligation allowed_succeed_others_refused \min_activations 10
 \checks rust:anvil-agents::tests::work_doc::a_document_with_a_revision_follows_its_owner_phase
 \checks rust:anvil-agents::tests::work_doc::a_document_with_no_revision_is_absent_in_every_phase_state
+\checks rust:anvil-agents::tests::work_doc::the_phase_machine_moves_a_document_only_as_allowed
 \explored 0 5

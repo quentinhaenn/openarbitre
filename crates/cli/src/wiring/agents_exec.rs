@@ -86,7 +86,7 @@ pub(crate) fn store_path() -> Result<PathBuf, ActionError> {
     crate::store::selected(scan.store.map(OsStr::new))
 }
 
-pub(super) fn data_dir(store: &Path) -> PathBuf {
+pub(crate) fn data_dir(store: &Path) -> PathBuf {
     store
         .parent()
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)

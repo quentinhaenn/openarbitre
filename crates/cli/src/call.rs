@@ -116,7 +116,7 @@ pub(crate) fn execute(
             "a sandbox store cannot reach the outside",
         ));
     }
-    modules::repo::declared(&action.name, &input, store)?;
+    let input = modules::repo::declared(&action.name, input, store, &principal, clock)?;
     let first = action.name.split('.').next().unwrap_or_default();
     let merged = match (&input, action.name.as_str()) {
         (Value::Object(o), "prs.merge") => o.get("locator").cloned(),

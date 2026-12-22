@@ -7,11 +7,11 @@ use anvil_codegraph::FileIndex;
 use anvil_core::Value;
 use sha2::{Digest, Sha256};
 
+use crate::blobs::Blobs;
 use crate::blocks::{
     MAX_GIT_BYTES, MAX_SECTIONS, SegError, attributes_guard, canon_diff, partial_clone_guard,
     run_git_output, section_count, segment,
 };
-use crate::checkout::{entry_at, read_at};
 use crate::model::{AnalyzerRun, Block, Comparison, Limit, Observation, Pin, Side, Status};
 
 /// Encoded comparison over this many bytes is `unavailable comparison_too_large` (RG-50).
@@ -34,6 +34,8 @@ pub struct Context<'a> {
     pub head: &'a str,
     pub blocks: &'a [Block],
     pub index: &'a dyn Fn(&str) -> FileIndex,
+    /// The reads of this build, shared by every analyzer.
+    pub blobs: &'a Blobs<'a>,
 }
 
 impl Context<'_> {
@@ -48,8 +50,7 @@ impl Context<'_> {
 
     /// UTF-8 text of `path` on `side`; `None` when absent, not a regular file, over `MAX_READ` or not text.
     pub fn text(&self, side: Side, path: &str) -> Option<String> {
-        let blob = entry_at(self.root, self.rev(side), path).ok()?;
-        String::from_utf8(read_at(self.root, &blob).ok()?).ok()
+        self.blobs.text(self.rev(side), path).map(|t| t.to_string())
     }
 }
 
@@ -169,6 +170,9 @@ pub fn build_with(
     let Some(resolved) = merge_base(root, base_oid, head_oid)? else {
         return Ok(unavailable("no_merge_base"));
     };
+    let blobs = Blobs::new(root);
+    blobs.known(&resolved);
+    blobs.known(head_oid);
     let count = match section_count(root, &resolved, head_oid) {
         Ok(n) => n,
         Err(SegError::TooLarge) => return Ok(unavailable("comparison_too_large")),
@@ -188,7 +192,7 @@ pub fn build_with(
         Err(SegError::TooManyFragments) => return Ok(unavailable("too_many_fragments")),
         Err(e) => return Err(e),
     };
-    crate::analyzers::symbols::annotate(root, &resolved, head_oid, &mut blocks, index);
+    crate::analyzers::symbols::annotate(&blobs, &resolved, head_oid, &mut blocks, index);
     let mut sorted: Vec<&dyn Analyzer> = analyzers.to_vec();
     sorted.sort_by_key(|a| a.name());
     let mut runs = Vec::new();
@@ -199,6 +203,7 @@ pub fn build_with(
         head: head_oid,
         blocks: &blocks,
         index,
+        blobs: &blobs,
     };
     for a in sorted {
         let (status, limits) = match a.run(&ctx) {
@@ -235,8 +240,8 @@ pub fn build_with(
         observations,
     };
     // ponytail: non-git refs fail closed until B.2/B.3/S-A4/S-A5 supply the port.
-    let dropped = crate::evidence::filter(
-        root,
+    let dropped = crate::evidence::filter_in(
+        &blobs,
         (&c.base.resolved, head_oid),
         &mut c.observations,
         &|_| Ok(false),
@@ -246,7 +251,7 @@ pub fn build_with(
             r.limits.push(limit);
         }
     }
-    crate::mechanical::mark(root, &mut c);
+    crate::mechanical::mark_in(&blobs, &mut c);
     if let Some(reason) = size_reason(encode(&c).len()) {
         return Ok(unavailable(reason));
     }

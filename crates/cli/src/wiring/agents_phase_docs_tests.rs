@@ -1,6 +1,6 @@
 //! ST-197 T-10: documents of a story come from the store (RG-197-4, 9, 15, 22, 30).
 
-use anvil_agents::chantier::Chantier;
+use anvil_agents::chantier::{Actor, Chantier, Entry};
 use anvil_agents::key::scoped;
 use anvil_core::ProjectRef;
 
@@ -133,6 +133,25 @@ fn documents_are_the_latest_revision_of_each_kind_and_no_file_is_read() {
     .map(|(n, s)| (n.to_string(), s.to_string()));
     assert_eq!(phases, want);
     assert!(!has(&d, "source") && !has(&d, "disagree"));
+}
+
+#[test]
+fn a_phase_is_validated_only_by_the_pilot_as_in_the_list_st233() {
+    let f = fx("pd-by");
+    let mut rec = record_at(3, false);
+    let of = |rec: &Chantier, i: usize| {
+        let name = &rec.phases[i].name;
+        let hit = |e: &Entry| e.kind == "validated" && e.phase == *name;
+        rec.history.iter().position(hit).unwrap()
+    };
+    let (one, two) = (of(&rec, 1), of(&rec, 2));
+    rec.history[one].by = "s-1".into();
+    rec.history[one].actor = Actor::Session;
+    rec.history[two].kind = "noted".into(); // its entry is gone
+    save(&f, "p", "st-88", &rec);
+    let phases = items(&docs(&f), "phases");
+    let states: Vec<String> = phases.iter().map(|p| txt(p, "state")).collect();
+    assert_eq!(states[..3], ["validated", "done", "done"]);
 }
 
 // CTDD: RG-197-4

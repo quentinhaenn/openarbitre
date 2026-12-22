@@ -2,10 +2,10 @@
 use crate::{
     ast::{
         Act, Binder, Call, CmpOp, DeadlineArg, Expr, Forbidden, Given, Law, Move, Operand, Rule,
-        RuleKind, TrItem, When,
+        RuleKind, TermPos, TrItem, When,
     },
     check::Severity,
-    diag::Diagnostic,
+    diag::{Diagnostic, Pos, Range, Source},
     sort::{Sort, Sorts},
     symbols::{Report, Sym, SymKind, Symbols},
 };
@@ -52,6 +52,7 @@ pub fn resolve(law: &Law, sorts: &Sorts, syms: &dyn Symbols, code_written: bool)
         seen: BTreeSet::new(),
         bound: Vec::new(),
         line: 1,
+        terms: Vec::new(),
     };
     for rule in &law.rules {
         r.rule(rule);
@@ -105,6 +106,8 @@ struct Resolver<'a> {
     /// Variables bound to a list (`\in`): their paths are elements, not code names.
     bound: Vec<String>,
     line: u32,
+    /// Spans of the current rule's terms.
+    terms: Vec<TermPos>,
 }
 
 impl Resolver<'_> {
@@ -116,12 +119,29 @@ impl Resolver<'_> {
             severity: sev,
             file: String::new(),
             diag: Diagnostic {
-                code,
-                line: self.line,
-                col: 1,
-                message,
+                severity: sev,
+                ..Diagnostic::at(Source::Resolve, code, self.line, 1, message)
             },
         });
+    }
+
+    /// `report`, the range being the term as written when its position is known.
+    fn report_term(&mut self, sev: Severity, code: &'static str, message: String, term: &str) {
+        let n = self.reports.len();
+        self.report(sev, code, message);
+        let span = self.terms.iter().find(|t| t.text == term);
+        if let (true, Some(t)) = (self.reports.len() > n, span) {
+            self.reports[n].diag.range = Some(Range {
+                start: Pos {
+                    line: t.start.0,
+                    col: t.start.1,
+                },
+                end: Pos {
+                    line: t.end.0,
+                    col: t.end.1,
+                },
+            });
+        }
     }
 
     fn collect(&self, names: &[(&str, &[SymKind])]) -> Vec<Sym> {
@@ -150,12 +170,18 @@ impl Resolver<'_> {
                 } else {
                     Severity::Warning
                 };
-                self.report(sev, "missing", format!("`{term}` is not in the code"));
+                self.report_term(
+                    sev,
+                    "missing",
+                    format!("unresolved name `{term}`: not in the code"),
+                    term,
+                );
             }
-            Status::Ambiguous => self.report(
+            Status::Ambiguous => self.report_term(
                 Severity::Error,
                 "ambiguous",
                 format!("`{term}` is ambiguous: {}", ids.join(", ")),
+                term,
             ),
             Status::Exact => {}
         }
@@ -433,6 +459,7 @@ impl Resolver<'_> {
 
     fn rule(&mut self, rule: &Rule) {
         self.line = rule.line;
+        self.terms.clone_from(&rule.terms);
         match &rule.kind {
             RuleKind::Invariant {
                 scope,

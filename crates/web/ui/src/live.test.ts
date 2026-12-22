@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { blockRequests, excerptInput, excerptRef, excerptTarget, live, loadReport, locatorOfSel, outcomeOf, refusalWords, reportInput, selOf, toWindow } from './live.ts'
+import { blockRequests, excerptInput, excerptRef, excerptTarget, live, loadReport, locatorOfSel, outcomeOf, refusalWords, reportInput, reposFor, selOf, toWindow } from './live.ts'
 import { comparison } from './reviewFixtures.test-util.ts'
 
 const H = 'a'.repeat(40)
@@ -169,4 +169,9 @@ test('a report the server dropped before starting it is asked once more, then sh
   } finally {
     f.restore()
   }
+})
+
+test('the repository named like the pull request is tried first, the others keep their order', () => {
+  assert.deepEqual(reposFor('o/anvil#12', ['/r/a', '/r/not-anvil', '/r/anvil/', '/r/b']), ['/r/anvil/', '/r/a', '/r/not-anvil', '/r/b'])
+  assert.deepEqual(reposFor('o/none#1', ['/r/a', '/r/b']), ['/r/a', '/r/b'])
 })

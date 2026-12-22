@@ -62,6 +62,7 @@ mod phase_docs;
 mod pilot;
 #[path = "agents_progress.rs"]
 mod progress;
+pub(crate) use progress::open_step;
 #[path = "agents_reconcile.rs"]
 mod reconcile;
 #[path = "agents_reply.rs"]
@@ -88,7 +89,7 @@ pub(crate) use end::with_close;
 pub(crate) use session::{Proven, Who, proven, session_facts, who};
 pub(crate) use setup::with_declared;
 
-pub(crate) use exec::{ENVELOPE, envelope};
+pub(crate) use exec::{ENVELOPE, data_dir, envelope};
 
 #[cfg(test)]
 type Seam = Box<dyn FnMut(&str)>;

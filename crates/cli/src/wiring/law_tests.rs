@@ -63,12 +63,14 @@ fn compile_writes_the_spec() {
 #[test]
 fn fixture_tags_stay_out_of_the_scan() {
     let d = repo("fixture", LAW);
-    std::fs::create_dir_all(d.join("fixtures/x")).unwrap();
-    std::fs::write(
-        d.join("fixtures/x/t.rs"),
-        "// CTDD: REF-01\n#[test]\nfn sample_in_fixture() {}\n",
-    )
-    .unwrap();
+    for at in ["fixtures/x", "tests/fixtures/x"] {
+        std::fs::create_dir_all(d.join(at)).unwrap();
+        std::fs::write(
+            d.join(at).join("t.rs"),
+            "// CTDD: REF-01\n#[test]\nfn sample_in_fixture() {}\n",
+        )
+        .unwrap();
+    }
     assert!(
         Command::new("git")
             .current_dir(&d)
@@ -112,8 +114,18 @@ fn errors_are_printed_with_line_and_column() {
 
 const FULL_LAW: &str = "\\domain pricing\n\\rigor Full\n\n\\refusal REF-01 \"No discount above half\"\n\\when discount > 50% \\and profile \\in [Employee, Management]\n\\reject \\with authorization_required\n";
 const HEAD: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Employee, Management }\npub const AUTHORIZATION_REQUIRED: &str = \"authorization_required\";\n";
-const GOOD: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    for e in anvil_ctdd::rt::examples(\"REF-01\") {\n        e.get(\"discount\");\n    }\n    for _ in 0..10 {\n        anvil_ctdd::rt::when(\"REF-01\", true);\n    }\n}\n";
-const IDLE: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    anvil_ctdd::rt::when(\"REF-01\", false);\n}\n";
+const GOOD: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    for e in anvil_ctdd::rt::examples(\"REF-01\") {\n        e.get(\"discount\");\n    }\n    for i in 0..10 {\n        anvil_ctdd::rt::when(\"REF-01\", anvil_ctdd::rt::case(&i), true);\n    }\n}\n";
+const IDLE: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    anvil_ctdd::rt::when(\"REF-01\", anvil_ctdd::rt::case(&0), false);\n}\n";
+
+/// Rewrites the lock as the tests' cargo run would, so that the run leaves it alone.
+pub(super) fn settle_lock(d: &Path) {
+    let o = Command::new("cargo")
+        .args(["metadata", "--offline", "--format-version", "1"])
+        .current_dir(d)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
 
 /// A repository with the crate `pricing` (runtime on), the law and its compiled spec, committed.
 fn rt_repo(tag: &str, test: &str) -> PathBuf {
@@ -128,9 +140,10 @@ fn rt_repo(tag: &str, test: &str) -> PathBuf {
         ),
     )
     .unwrap();
-    // The outer lock resolves the dependencies of `anvil-ctdd` without the network.
-    std::fs::copy(outer.join("Cargo.lock"), d.join("Cargo.lock")).unwrap();
     std::fs::write(d.join("src/lib.rs"), format!("{HEAD}{test}")).unwrap();
+    // The outer lock resolves the dependencies of `anvil-ctdd` without the network; cargo then keeps what this crate needs.
+    std::fs::copy(outer.join("Cargo.lock"), d.join("Cargo.lock")).unwrap();
+    settle_lock(&d);
     compile(&d, false).expect("compiles");
     d
 }
@@ -205,21 +218,6 @@ fn outcome_maps_to_its_check() {
     );
 }
 
-#[test]
-fn verify_refuses_on_drift_before_running() {
-    let d = rt_repo("verify-drift", GOOD);
-    std::fs::write(
-        d.join("laws/pricing.law"),
-        FULL_LAW.replace("> 50%", "> 51%"),
-    )
-    .unwrap();
-    let e = verify(&d).expect_err("drift refused");
-    assert!(e.message().contains("REF-01 DRIFT"), "{}", e.message());
-    let hits = d.join("target/law-hits");
-    let n = std::fs::read_dir(&hits).map(|r| r.count()).unwrap_or(0);
-    assert_eq!(n, 0, "no test must have run");
-}
-
 // ST-165 T-1 red tests: `law.status`, the verdict record of `law.verify`, the `repo` input.
 
 fn obj(kv: &[(&str, Value)]) -> Value {
@@ -283,6 +281,51 @@ fn git(d: &Path, args: &[&str]) -> String {
         .unwrap();
     assert!(o.status.success(), "git {args:?}");
     String::from_utf8(o.stdout).unwrap().trim().to_string()
+}
+
+/// Something the law compiler reads is hidden by a sparse checkout: refused, not checked in part.
+#[test]
+fn a_sparse_checkout_that_hides_a_law_or_code_is_refused() {
+    for (tag, file, refused) in [
+        ("sparse-law", "laws/pricing.law", true),
+        ("sparse-spec", "laws/pricing.spec", true),
+        ("sparse-rust", "src/lib.rs", true),
+        ("sparse-ts", "web/a.test.ts", true),
+        ("sparse-manifest", "Cargo.toml", true),
+        ("sparse-doc", "laws/README.md", false),
+    ] {
+        let d = repo(tag, LAW);
+        std::fs::create_dir_all(d.join("web")).unwrap();
+        std::fs::write(d.join("web/a.test.ts"), "export const a = 1;\n").unwrap();
+        std::fs::write(d.join("laws/README.md"), "x\n").unwrap();
+        compile(&d, false).expect("compiles");
+        git(&d, &["add", "-A"]);
+        let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+        let commit = ["-c", "commit.gpgsign=false", "commit", "-qm", "c"];
+        git(&d, &[&who[..], &commit[..]].concat());
+        compile(&d, true).expect("checks");
+        let hide = format!("!/{file}");
+        git(&d, &["sparse-checkout", "set", "--no-cone", "/*", &hide]);
+        assert!(!d.join(file).exists(), "{file}");
+        if refused {
+            assert_eq!(verify(&d).unwrap_err().id(), "repository_unreadable");
+        }
+        let draft = run(
+            "law.check",
+            &check_input("pricing", LAW, None),
+            &d,
+            Path::new(""),
+        );
+        for r in [draft, compile(&d, true), compile(&d, false)] {
+            if refused {
+                let e = r.unwrap_err();
+                assert_eq!(e.id(), "repository_unreadable", "{e:?}");
+                assert!(e.message().contains(file), "{e:?}");
+            } else {
+                r.expect("a document is not read");
+            }
+        }
+    }
 }
 
 #[test]
@@ -487,61 +530,6 @@ fn status_without_a_store_locks_nothing_and_creates_none() {
 }
 
 #[test]
-fn verify_stores_its_verdicts_per_repository_and_status_reads_them() {
-    let d = rt_repo("status-verdict", GOOD);
-    git(
-        &d,
-        &[
-            "-c",
-            "user.name=t",
-            "-c",
-            "user.email=t@t",
-            "commit",
-            "-qm",
-            "x",
-        ],
-    );
-    let head = git(&d, &["rev-parse", "HEAD"]);
-    let other = repo("status-other", LAW);
-    let target = std::env::var("CARGO_TARGET_DIR")
-        .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
-    // From a directory that is no repository: the `repo` input decides.
-    let input = obj(&[
-        ("repo", Value::Str(d.display().to_string())),
-        ("target_dir", Value::Str(target)),
-    ]);
-    run("law.verify", &input, &std::env::temp_dir(), Path::new("")).expect("verified");
-    let out = status(&d);
-    let v = &items(get(only_domain(&out), "verdicts"))[0];
-    assert_eq!(text(get(v, "id")), "REF-01");
-    assert_eq!(text(get(v, "verdict")), "PASS");
-    assert_eq!(text(get(v, "head")), head);
-    assert!(
-        matches!(get(v, "at"), Value::Int(t) if *t > 1_700_000_000),
-        "{v:?}"
-    );
-    assert!(text(get(v, "detail")).len() < 200);
-    // Another repository keeps its own record.
-    let out = status(&other);
-    assert!(items(get(only_domain(&out), "verdicts")).is_empty());
-}
-
-#[test]
-fn a_blocking_verdict_is_stored_too() {
-    let d = rt_repo("status-blocked", IDLE);
-    let target = std::env::var("CARGO_TARGET_DIR")
-        .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
-    let input = obj(&[
-        ("repo", Value::Str(d.display().to_string())),
-        ("target_dir", Value::Str(target)),
-    ]);
-    run("law.verify", &input, &std::env::temp_dir(), Path::new("")).expect_err("vacuous blocks");
-    let out = status(&d);
-    let v = &items(get(only_domain(&out), "verdicts"))[0];
-    assert_eq!(text(get(v, "verdict")), "VACUOUS");
-}
-
-#[test]
 fn compile_takes_the_repository_of_its_input() {
     let d = repo("compile-repo", LAW);
     let input = obj(&[
@@ -550,4 +538,1420 @@ fn compile_takes_the_repository_of_its_input() {
     ]);
     run("law.compile", &input, &std::env::temp_dir(), Path::new("")).expect("compiles");
     assert!(d.join("laws/pricing.spec").is_file());
+}
+
+// ST-209 T-2, T-3a, T-10, T-11, T-18 red tests: records in the store, `stale`, the four words, law.status v2, law.check.
+// Every call goes through `run_in` with a store and a pinned clock; the cache db sits in the test's own directory.
+
+use crate::store::block_on;
+use anvil_core::{
+    Author, Change, Context, DeviceId, ModuleStore, Position, Principal, SimClock, SimStore, Store,
+};
+
+const SHA_LAW: fn(&str) -> String = |t| anvil_ctdd::revision::sha256_hex(t.as_bytes());
+
+fn exec_on<S: Store>(
+    store: &S,
+    clock: &SimClock,
+    action: &str,
+    input: Value,
+    db: &Path,
+    cwd: &Path,
+) -> Result<Value, ActionError> {
+    let ctx = Context {
+        projects: &[],
+        author: Author::UiUser,
+        clock,
+        store: ModuleStore::new(store, "law", Author::UiUser, clock),
+        ai: None,
+        principal: Principal::Pilot,
+    };
+    block_on(run_in(action, &input, cwd, db, &ctx)).expect("ready")
+}
+
+struct Fx {
+    dir: PathBuf,
+    store: anvil_sqlite::SqliteStore,
+    clock: SimClock,
+}
+
+fn fx(tag: &str) -> Fx {
+    let dir = std::env::temp_dir().join(format!("anvil-lawfx-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    // nextest: one process per test; the ambient store is never read
+    unsafe { std::env::set_var("ANVIL_STORE", dir.join("no-store.db")) };
+    Fx {
+        store: crate::store::open(&dir.join("s.db")).expect("store"),
+        clock: SimClock::new(1_700_000_000),
+        dir,
+    }
+}
+
+impl Fx {
+    fn exec(&self, action: &str, input: Value) -> Result<Value, ActionError> {
+        self.exec_in(&std::env::temp_dir(), action, input)
+    }
+
+    /// From `cwd`, as the CLI does for an action with no `repo` input.
+    fn exec_in(&self, cwd: &Path, action: &str, input: Value) -> Result<Value, ActionError> {
+        exec_on(
+            &self.store,
+            &self.clock,
+            action,
+            input,
+            &self.dir.join("cache.db"),
+            cwd,
+        )
+    }
+
+    fn status(&self, d: &Path) -> Value {
+        self.exec("law.status", repo_input(d)).expect("status")
+    }
+
+    fn verify(&self, d: &Path) -> Result<Value, ActionError> {
+        let target = std::env::var("CARGO_TARGET_DIR")
+            .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
+        let input = obj(&[
+            ("repo", Value::Str(d.display().to_string())),
+            ("target_dir", Value::Str(target)),
+        ]);
+        self.exec("law.verify", input)
+    }
+
+    /// Plants a verdict record as `law.verify` would have stored it.
+    fn plant(&self, d: &Path, domain: &str, record: &str) {
+        let root = d.canonicalize().unwrap();
+        let w = vec![(
+            VERDICT_CATEGORY.to_string(),
+            verdict_id(&root, domain),
+            Change::field(VERDICT_FIELD, record.as_bytes()),
+        )];
+        let view = ModuleStore::new(&self.store, "law", Author::UiUser, &self.clock);
+        block_on(view.apply(&w)).expect("ready").expect("applied");
+    }
+}
+
+fn commit(d: &Path) {
+    git(d, &["add", "-A"]);
+    git(
+        d,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-qm",
+            "x",
+            "--allow-empty",
+        ],
+    );
+}
+
+fn head(d: &Path) -> String {
+    git(d, &["rev-parse", "HEAD"])
+}
+
+/// A committed `rt_repo`: a verdict needs a clean named head.
+fn committed_rt(tag: &str, test: &str) -> PathBuf {
+    let d = rt_repo(tag, test);
+    commit(&d);
+    d
+}
+
+fn read_to(d: &Path, rel: &str) -> String {
+    std::fs::read_to_string(d.join(rel)).unwrap()
+}
+
+fn record_json(d: &Path, rev_head: &str, clean: bool, law: &str, spec: &str) -> String {
+    serde_json::json!({
+        "repo": d.canonicalize().unwrap().display().to_string(), "domain": "pricing",
+        "head": rev_head, "clean": clean, "law_hash": law, "spec_hash": spec,
+        "at": 1_700_000_000, "action": "law.verify", "commands": ["cargo test -p pricing --no-fail-fast --color never"],
+        "rows": [{"id": "REF-01", "verdict": "PASS", "detail": "14 distinct cases", "blocking": false, "cases": 14, "minimum": 10, "tests": 1}]
+    })
+    .to_string()
+}
+
+/// A committed, compiled repository with a planted record equal to its current revision, but for `tweak`.
+fn planted(tag: &str, tweak: impl Fn(&mut serde_json::Value)) -> (Fx, PathBuf) {
+    let f = fx(tag);
+    let d = repo(tag, LAW);
+    compile(&d, false).expect("compiles");
+    commit(&d);
+    let mut rec: serde_json::Value = serde_json::from_str(&record_json(
+        &d,
+        &head(&d),
+        true,
+        &SHA_LAW(LAW),
+        &SHA_LAW(&read_to(&d, "laws/pricing.spec")),
+    ))
+    .unwrap();
+    tweak(&mut rec);
+    f.plant(&d, "pricing", &rec.to_string());
+    (f, d)
+}
+
+fn first_verdict(out: &Value) -> &Value {
+    &items(get(only_domain(out), "verdicts"))[0]
+}
+
+fn reasons_of(v: &Value) -> Vec<String> {
+    items(get(v, "stale_reasons"))
+        .iter()
+        .map(|r| text(r).to_string())
+        .collect()
+}
+
+// RG-209-8..11: records, stale, revision fields.
+
+#[test]
+fn verdict_id_is_per_repository_root_and_domain() {
+    let a = verdict_id(Path::new("/tmp/a"), "pricing");
+    let b = verdict_id(Path::new("/tmp/b"), "pricing");
+    assert_ne!(a, b);
+    let (hash, domain) = a.split_once('/').expect("<hash>/<domain>");
+    assert_eq!((hash.len(), domain), (64, "pricing"));
+}
+
+#[test]
+fn a_planted_record_equal_to_the_revision_is_fresh_and_shows_every_revision_field() {
+    let (f, d) = planted("stale-fresh", |_| {});
+    let out = f.status(&d);
+    let v = first_verdict(&out);
+    assert_eq!(get(v, "stale"), &Value::Bool(false));
+    assert_eq!(reasons_of(v), Vec::<String>::new());
+    assert_eq!(text(get(v, "head")), head(&d));
+    assert_eq!(get(v, "clean"), &Value::Bool(true));
+    assert_eq!(text(get(v, "law_hash")), SHA_LAW(LAW));
+    assert_eq!(
+        text(get(v, "spec_hash")),
+        SHA_LAW(&read_to(&d, "laws/pricing.spec"))
+    );
+    assert_eq!(get(v, "at"), &Value::Int(1_700_000_000));
+    assert_eq!(text(get(v, "detail")), "14 distinct cases");
+    assert_eq!(get(v, "cases"), &Value::Int(14));
+    assert_eq!(get(v, "minimum"), &Value::Int(10));
+}
+
+#[test]
+fn stale_by_head() {
+    let (f, d) = planted("stale-head", |r| r["head"] = "0".repeat(40).into());
+    assert_eq!(reasons_of(first_verdict(&f.status(&d))), ["head"]);
+}
+
+#[test]
+fn an_uncommitted_law_edit_is_stale_by_law_and_dirty() {
+    let (f, d) = planted("stale-law", |_| {});
+    std::fs::write(d.join("laws/pricing.law"), format!("{LAW}% edited\n")).unwrap();
+    assert_eq!(reasons_of(first_verdict(&f.status(&d))), ["law", "dirty"]);
+}
+
+#[test]
+fn a_dirty_tracked_file_is_stale_by_dirty_only() {
+    let (f, d) = planted("stale-dirty", |_| {});
+    std::fs::write(d.join("src/lib.rs"), format!("{LIB}// edited\n")).unwrap();
+    assert_eq!(reasons_of(first_verdict(&f.status(&d))), ["dirty"]);
+}
+
+#[test]
+fn a_record_computed_on_a_dirty_tree_is_never_fresh() {
+    let (f, d) = planted("stale-recdirty", |r| r["clean"] = false.into());
+    assert_eq!(reasons_of(first_verdict(&f.status(&d))), ["dirty"]);
+}
+
+/// D-1 third option: an untracked file under `laws/` or in a verified package is dirty; elsewhere it is not.
+fn nested_repo(tag: &str) -> PathBuf {
+    let d = repo(tag, LAW);
+    std::fs::create_dir_all(d.join("pricing")).unwrap();
+    for f in ["Cargo.toml", "src"] {
+        std::fs::rename(d.join(f), d.join("pricing").join(f)).unwrap();
+    }
+    git(&d, &["add", "-A"]);
+    d
+}
+
+fn planted_nested(tag: &str) -> (Fx, PathBuf) {
+    let f = fx(tag);
+    let d = nested_repo(tag);
+    compile(&d, false).expect("compiles");
+    commit(&d);
+    let rec = record_json(
+        &d,
+        &head(&d),
+        true,
+        &SHA_LAW(LAW),
+        &SHA_LAW(&read_to(&d, "laws/pricing.spec")),
+    );
+    f.plant(&d, "pricing", &rec);
+    (f, d)
+}
+
+#[test]
+fn untracked_file_outside_tested_crates_is_not_dirty() {
+    let (f, d) = planted_nested("untracked-out");
+    std::fs::create_dir_all(d.join("brand-inbox")).unwrap();
+    std::fs::write(d.join("brand-inbox/x.md"), "x").unwrap();
+    let out = f.status(&d);
+    assert_eq!(get(first_verdict(&out), "stale"), &Value::Bool(false));
+    assert_eq!(
+        get(get(only_domain(&out), "revision"), "clean"),
+        &Value::Bool(true)
+    );
+}
+
+#[test]
+fn untracked_file_under_laws_is_dirty() {
+    let (f, d) = planted_nested("untracked-laws");
+    std::fs::write(d.join("laws/notes.md"), "x").unwrap();
+    assert_eq!(reasons_of(first_verdict(&f.status(&d))), ["dirty"]);
+}
+
+#[test]
+fn untracked_file_in_a_verified_package_is_dirty() {
+    let (f, d) = planted_nested("untracked-pkg");
+    std::fs::write(d.join("pricing/src/extra.rs"), "x").unwrap();
+    assert_eq!(reasons_of(first_verdict(&f.status(&d))), ["dirty"]);
+}
+
+#[test]
+fn record_missing_revision_field_not_shown() {
+    let (f, d) = planted("rec-norev", |r| {
+        r.as_object_mut().unwrap().remove("head");
+    });
+    assert!(items(get(only_domain(&f.status(&d)), "verdicts")).is_empty());
+}
+
+#[test]
+fn leftover_law_verdicts_json_ignored() {
+    let f = fx("leftover");
+    let d = repo("leftover", LAW);
+    compile(&d, false).expect("compiles");
+    commit(&d);
+    let file = f.dir.join("law-verdicts.json");
+    let body = format!(
+        r#"{{"{}": {{"head": "h", "at": 1700000000, "verdicts": [{{"id": "REF-01", "verdict": "PASS", "detail": "x"}}]}}}}"#,
+        d.display()
+    );
+    std::fs::write(&file, &body).unwrap();
+    let before = std::fs::metadata(&file).unwrap().modified().unwrap();
+    assert!(items(get(only_domain(&f.status(&d)), "verdicts")).is_empty());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), body);
+    assert_eq!(
+        std::fs::metadata(&file).unwrap().modified().unwrap(),
+        before
+    );
+}
+
+#[test]
+fn a_verdict_row_carries_the_four_words() {
+    let (f, d) = planted("words", |_| {});
+    let out = f.status(&d);
+    let w = get(first_verdict(&out), "words");
+    assert_eq!(text(get(w, "test_passed")), "passed");
+    assert_eq!(text(get(get(w, "rule_exercised"), "state")), "met");
+    assert_eq!(
+        text(get(get(w, "rule_exercised"), "text")),
+        "14 distinct cases reported by tests, minimum 10"
+    );
+    assert_eq!(text(get(w, "proof")), "none");
+}
+
+// RG-209-6, -8, -13, -35, T-18: `law.verify` (nested cargo runs).
+
+#[test]
+fn verify_writes_record_before_refusal() {
+    let f = fx("rec-before");
+    let d = committed_rt("rec-before", IDLE);
+    let e = f.verify(&d).expect_err("vacuous blocks");
+    assert_eq!(e.id(), "law_verify_failed");
+    let out = f.status(&d);
+    let v = first_verdict(&out);
+    assert_eq!(
+        (text(get(v, "verdict")), text(get(v, "detail"))),
+        (
+            "VACUOUS",
+            "0 of 10; example 0 never read; example 1 never read"
+        )
+    );
+    assert_eq!(text(get(v, "head")), head(&d));
+    assert_eq!(get(v, "clean"), &Value::Bool(true));
+    assert_eq!(get(v, "stale"), &Value::Bool(false));
+}
+
+// RG-209-7: the model word is the one computed for the domain, in the refusal's record and in `status`.
+#[test]
+fn the_model_word_of_a_verdict_is_the_domains_own() {
+    let f = fx("model-word");
+    let d = committed_rt("model-word", GOOD);
+    let run = f.verify(&d).expect("passes");
+    let out = f.status(&d);
+    for row in [&items(get(&run, "rows"))[0], first_verdict(&out)] {
+        let m = get(get(row, "words"), "model_checked");
+        assert_eq!(
+            (text(get(m, "state")), text(get(m, "reason"))),
+            ("not_explored", "no_state_rules")
+        );
+    }
+}
+
+// RG-209-5, RG-209-7: a rule under its minimum only because an example was not read names that example once stored.
+#[test]
+fn a_stored_verdict_keeps_the_examples_never_read() {
+    let f = fx("unread");
+    let one = GOOD.replace(
+        "examples(\"REF-01\")",
+        "examples(\"REF-01\").into_iter().take(1)",
+    );
+    let d = committed_rt("unread", &one);
+    let e = f.verify(&d).expect_err("an unread example blocks");
+    assert!(
+        e.message().contains("REF-01 VACUOUS example 1 never read"),
+        "{}",
+        e.message()
+    );
+    let out = f.status(&d);
+    let x = get(get(first_verdict(&out), "words"), "rule_exercised");
+    assert_eq!(text(get(x, "state")), "below_minimum");
+    assert_eq!(get(x, "examples_unread"), &Value::List(vec![Value::Int(1)]));
+}
+
+#[test]
+fn verify_output_has_rows_and_revisions_add_only() {
+    let f = fx("rows");
+    let d = committed_rt("rows", GOOD);
+    let v = f.verify(&d).expect("passes");
+    assert!(
+        lines(&v)
+            .iter()
+            .any(|l| l == "REF-01 PASS 10 distinct cases"),
+        "{:?}",
+        lines(&v)
+    );
+    let row = &items(get(&v, "rows"))[0];
+    assert_eq!(text(get(row, "domain")), "pricing");
+    assert_eq!(
+        (get(row, "cases"), get(row, "minimum"), get(row, "tests")),
+        (&Value::Int(10), &Value::Int(10), &Value::Int(1))
+    );
+    let rev = &items(get(&v, "revisions"))[0];
+    assert_eq!(text(get(rev, "head")), head(&d));
+    assert_eq!(text(get(rev, "law_hash")), SHA_LAW(FULL_LAW));
+}
+
+#[test]
+fn drifted_law_emits_drift_verdict_after_running_the_tests() {
+    let f = fx("drift-run");
+    let d = committed_rt("drift-run", GOOD);
+    std::fs::write(
+        d.join("laws/pricing.law"),
+        FULL_LAW.replace("> 50%", "> 51%"),
+    )
+    .unwrap();
+    let e = f.verify(&d).expect_err("drift blocks");
+    assert_eq!(e.id(), "law_verify_failed");
+    assert!(
+        e.message()
+            .contains("REF-01 DRIFT differs from the .spec; compile again"),
+        "{}",
+        e.message()
+    );
+    // the tests ran: the stored words say so
+    let w = get(first_verdict(&f.status(&d)), "words").clone();
+    assert_eq!(text(get(&w, "test_passed")), "passed");
+    assert_eq!(
+        text(get(get(&w, "rule_exercised"), "state")),
+        "not_measured"
+    );
+}
+
+#[test]
+fn new_rule_absent_from_spec_is_a_blocking_drift_row() {
+    let f = fx("new-rule");
+    let d = committed_rt("new-rule", GOOD);
+    let law = format!(
+        "{FULL_LAW}\n\\refusal REF-02 \"No discount above 80\"\n\\when discount > 80%\n\\reject \\with authorization_required\n"
+    );
+    std::fs::write(d.join("laws/pricing.law"), law).unwrap();
+    let lib = read_to(&d, "src/lib.rs")
+        + "// CTDD: REF-02\n#[test]\nfn discount_above_80_is_refused() {}\n";
+    std::fs::write(d.join("src/lib.rs"), lib).unwrap();
+    let e = f.verify(&d).expect_err("a new rule never compiled blocks");
+    assert_eq!(e.id(), "law_verify_failed");
+    assert!(
+        e.message()
+            .contains("REF-02 DRIFT rule not in the .spec; compile again"),
+        "{}",
+        e.message()
+    );
+}
+
+#[test]
+fn ignored_check_is_missing_not_pass() {
+    let f = fx("ignored");
+    let ignored = GOOD.replace("#[test]", "#[test]\n#[ignore]") + "#[test]\nfn another() {}\n";
+    let d = committed_rt("ignored", &ignored);
+    let e = f.verify(&d).expect_err("a check that did not run blocks");
+    assert!(
+        e.message().contains(
+            "REF-01 MISSING check rust:pricing::discount_above_half_is_refused did not run"
+        ),
+        "{}",
+        e.message()
+    );
+}
+
+#[test]
+fn failing_store_gives_verdict_not_recorded() {
+    let d = committed_rt("store-fail", GOOD);
+    let store = SimStore::new(DeviceId::from_u128(1));
+    store.unavailable(10_000);
+    let clock = SimClock::new(1_700_000_000);
+    let target = std::env::var("CARGO_TARGET_DIR")
+        .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
+    let input = obj(&[
+        ("repo", Value::Str(d.display().to_string())),
+        ("target_dir", Value::Str(target)),
+    ]);
+    let db = std::env::temp_dir().join(format!("anvil-lawfx-sf-{}.db", std::process::id()));
+    let e = exec_on(
+        &store,
+        &clock,
+        "law.verify",
+        input,
+        &db,
+        &std::env::temp_dir(),
+    )
+    .expect_err("not recorded");
+    assert_eq!(e.id(), "verdict_not_recorded");
+    assert!(
+        e.message().contains("REF-01 PASS 10 distinct cases"),
+        "{}",
+        e.message()
+    );
+}
+
+// Phase 8 review: a law whose `\domain` is not its file name escaped the drift check.
+#[test]
+fn a_law_whose_domain_is_not_its_file_name_blocks_every_action() {
+    let f = fx("stem");
+    let d = committed_rt("stem", GOOD);
+    std::fs::rename(d.join("laws/pricing.law"), d.join("laws/foo.law")).unwrap();
+    git(&d, &["add", "-A"]);
+    let said = "laws/foo.law:1:9 domain_mismatch";
+    for e in [
+        compile(&d, false).expect_err("compile"),
+        f.verify(&d).expect_err("verify"),
+    ] {
+        assert_eq!(e.id(), "law_invalid");
+        assert!(e.message().contains(said), "{}", e.message());
+    }
+    let out = f.status(&d);
+    let x = diag_of(only_domain(&out), "domain_mismatch");
+    assert_eq!(
+        (text(get(x, "file")), text(get(x, "source"))),
+        ("laws/foo.law", "parse")
+    );
+}
+
+#[test]
+fn a_spec_without_its_law_is_refused() {
+    let f = fx("orphan");
+    let d = committed_rt("orphan", GOOD);
+    std::fs::copy(d.join("laws/pricing.spec"), d.join("laws/old.spec")).unwrap();
+    commit(&d);
+    let e = f.verify(&d).expect_err("no law");
+    assert_eq!(e.id(), "law_check_failed");
+    assert!(e.message().contains("laws/old.spec"), "{}", e.message());
+}
+
+#[test]
+fn a_spec_of_another_domain_than_its_file_is_a_diagnostic_and_blocks() {
+    let f = fx("header");
+    let d = committed_rt("header", GOOD);
+    let spec = read_to(&d, "laws/pricing.spec").replace("\\spec pricing", "\\spec other");
+    std::fs::write(d.join("laws/pricing.spec"), spec).unwrap();
+    commit(&d);
+    let said = "laws/pricing.spec:0:0 domain_mismatch";
+    for e in [
+        compile(&d, true).expect_err("check"),
+        f.verify(&d).expect_err("verify"),
+    ] {
+        assert_eq!(e.id(), "law_check_failed");
+        assert!(e.message().contains(said), "{}", e.message());
+    }
+    let out = f.status(&d);
+    let x = diag_of(only_domain(&out), "domain_mismatch");
+    assert_eq!(text(get(x, "file")), "laws/pricing.spec");
+}
+
+// Phase 8 review: the drift was read before the wait, the revision after it.
+#[test]
+fn a_law_edited_while_verify_waits_is_read_after_the_wait() {
+    let d = committed_rt("waits", GOOD);
+    let held = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let at = d.clone();
+    let run = std::thread::spawn(move || verify(&at).map_err(|e| e.message().to_string()));
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    std::fs::write(
+        d.join("laws/pricing.law"),
+        FULL_LAW.replace("> 50%", "> 51%"),
+    )
+    .unwrap();
+    commit(&d);
+    drop(held);
+    let said = run.join().unwrap().expect_err("the law drifted");
+    assert!(said.contains("REF-01 DRIFT"), "{said}");
+}
+
+// Phase 8 review: a check, an example or a minimum the committed `.spec` does not carry.
+#[test]
+fn a_tagged_test_the_spec_does_not_list_is_drift() {
+    let f = fx("newcheck");
+    let d = committed_rt("newcheck", GOOD);
+    let lib = read_to(&d, "src/lib.rs")
+        + "// CTDD: REF-01\n#[test]\nfn a_second_check_fails() { panic!() }\n";
+    std::fs::write(d.join("src/lib.rs"), lib).unwrap();
+    commit(&d);
+    let e = f.verify(&d).expect_err("the spec is out of date");
+    assert!(e.message().contains("REF-01 DRIFT"), "{}", e.message());
+    assert!(compile(&d, true).is_err());
+    compile(&d, false).expect("compiles");
+    let e = f.verify(&d).expect_err("the new check fails");
+    assert!(e.message().contains("REF-01 FAIL"), "{}", e.message());
+}
+
+#[test]
+fn an_edited_minimum_or_a_deleted_example_in_the_spec_is_drift() {
+    let edits: [fn(&str) -> String; 2] = [
+        |s| s.replace("\\min_activations 10", "\\min_activations 0"),
+        |s| {
+            let i = s.find("\\example").expect("an example");
+            let end = i + s[i..].find('\n').unwrap() + 1;
+            format!("{}{}", &s[..i], &s[end..])
+        },
+    ];
+    for (n, edit) in edits.iter().enumerate() {
+        let tag = format!("specedit{n}");
+        let f = fx(&tag);
+        let d = committed_rt(&tag, GOOD);
+        let old = read_to(&d, "laws/pricing.spec");
+        let new = edit(&old);
+        assert_ne!(old, new);
+        std::fs::write(d.join("laws/pricing.spec"), new).unwrap();
+        commit(&d);
+        let e = f.verify(&d).expect_err("the spec was edited by hand");
+        assert!(e.message().contains("REF-01 DRIFT"), "{}", e.message());
+        let out = f.status(&d);
+        assert_eq!(
+            text(get(diag_of(only_domain(&out), "spec_drift"), "source")),
+            "trace"
+        );
+    }
+}
+
+#[test]
+fn a_spec_that_cannot_be_read_is_a_diagnostic_and_fails_the_check() {
+    for (tag, bytes) in [
+        ("badspec", &b"<<<<<<< HEAD\n"[..]),
+        ("binspec", &[0xff, 0xfe, 0x00][..]),
+    ] {
+        let d = repo(tag, LAW);
+        compile(&d, false).expect("compiles");
+        std::fs::write(d.join("laws/pricing.spec"), bytes).unwrap();
+        let e = compile(&d, true).expect_err("not a spec");
+        assert!(
+            e.message().contains("laws/pricing.spec:"),
+            "{}",
+            e.message()
+        );
+        let out = status(&d);
+        let found = items(get(only_domain(&out), "diagnostics"))
+            .iter()
+            .any(|x| {
+                text(get(x, "file")) == "laws/pricing.spec" && text(get(x, "severity")) == "error"
+            });
+        assert!(found, "{out:?}");
+        // a compile writes it again
+        compile(&d, false).expect("compiles");
+        compile(&d, true).expect("clean");
+    }
+}
+
+#[test]
+fn a_changed_cargo_lock_makes_a_verdict_stale() {
+    let f = fx("lock");
+    let d = committed_rt("lock", GOOD);
+    f.verify(&d).expect("passes");
+    assert_eq!(
+        get(first_verdict(&f.status(&d)), "stale"),
+        &Value::Bool(false)
+    );
+    let lock = read_to(&d, "Cargo.lock") + "\n# edited\n";
+    std::fs::write(d.join("Cargo.lock"), lock).unwrap();
+    assert_eq!(reasons_of(first_verdict(&f.status(&d))), ["dirty"]);
+}
+
+#[test]
+fn hits_left_by_a_killed_run_are_not_counted() {
+    let target = std::env::var("CARGO_TARGET_DIR")
+        .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
+    for n in 0..8 {
+        let left = Path::new(&target)
+            .join("law-hits")
+            .join(format!("{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&left).unwrap();
+        let hits: String = (0..10).map(|i| format!("hit\tREF-01\tk{i}\n")).collect();
+        std::fs::write(left.join("hits.tsv"), hits).unwrap();
+    }
+    let d = committed_rt("lefthits", IDLE);
+    let e = verify(&d).expect_err("vacuous");
+    assert!(
+        e.message().contains("REF-01 VACUOUS 0 of 10"),
+        "{}",
+        e.message()
+    );
+}
+
+#[test]
+fn a_malformed_hit_line_is_located_even_when_the_run_is_refused() {
+    let bad = "    { use std::io::Write; let p = std::path::Path::new(&std::env::var(\"LAW_HITS_DIR\").unwrap()).join(\"hits.tsv\"); writeln!(std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap(), \"hit\\tREF-01\").unwrap(); }\n";
+    let said = "target/law-hits/hits.tsv:1:1 record_malformed";
+    let at = "fn discount_above_half_is_refused() {\n";
+    let d = committed_rt("malformed-ok", &GOOD.replace(at, &format!("{at}{bad}")));
+    let out = verify(&d).expect("passes");
+    assert!(
+        items(get(&out, "diagnostics"))
+            .iter()
+            .any(|x| text(x).contains(said)),
+        "{out:?}"
+    );
+    let d = committed_rt("malformed-no", &IDLE.replace(at, &format!("{at}{bad}")));
+    let e = verify(&d).expect_err("vacuous");
+    assert!(e.message().contains(said), "{}", e.message());
+}
+
+// RG-209-8: what `law.verify` writes, read back from the store.
+#[test]
+fn the_stored_record_names_its_time_and_its_commands() {
+    let f = fx("rec-fields");
+    let d = committed_rt("rec-fields", GOOD);
+    f.verify(&d).expect("passes");
+    let all = block_on(f.store.records("law", VERDICT_CATEGORY))
+        .unwrap()
+        .unwrap();
+    assert_eq!(all.len(), 1);
+    let json = all[0]
+        .1
+        .text(VERDICT_FIELD)
+        .expect("the record")
+        .to_string();
+    let r: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(r["at"], 1_700_000); // seconds; the clock is in ms
+    assert_eq!(r["action"], "law.verify");
+    assert_eq!(
+        r["commands"],
+        serde_json::json!(["cargo test -p pricing --no-fail-fast --color never"])
+    );
+}
+
+// Phase 8 review: `cargo test` names a test by its module path, the code index by its file.
+#[test]
+fn a_check_in_a_path_module_is_matched_to_its_outcome() {
+    let f = fx("pathmod");
+    let d = committed_rt(
+        "pathmod",
+        "#[cfg(test)]\n#[path = \"w/a_tests.rs\"]\nmod a;\n",
+    );
+    std::fs::create_dir_all(d.join("src/w")).unwrap();
+    std::fs::write(d.join("src/w/a_tests.rs"), GOOD).unwrap();
+    git(&d, &["add", "-A"]);
+    compile(&d, false).expect("compiles");
+    commit(&d);
+    let spec = read_to(&d, "laws/pricing.spec");
+    assert!(
+        spec.contains("rust:pricing::w::a_tests::discount_above_half_is_refused"),
+        "{spec}"
+    );
+    let out = f.verify(&d).expect("passes");
+    assert_eq!(lines(&out), ["REF-01 PASS 10 distinct cases"]);
+}
+
+#[test]
+fn align_renames_only_when_one_test_can_be_meant() {
+    let ran = |ids: &[&str]| -> Vec<Outcome> {
+        ids.iter()
+            .map(|t| Outcome {
+                test: t.to_string(),
+                passed: true,
+            })
+            .collect()
+    };
+    let names = |got: Vec<Outcome>| -> Vec<String> { got.into_iter().map(|o| o.test).collect() };
+    let index = |ids: &'static [&'static str]| {
+        move |_: &str| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>()
+    };
+    let checks = ["rust:x::w::a_tests::t".to_string()];
+    let mounted = |c: &str| mounted_name(c, "src/w/a_tests.rs", "a");
+    let one = index(&["rust:x::w::a_tests::t"]);
+    let go = |ids: &[&str], skipped: &[&str], names_of: &dyn Fn(&str) -> Vec<String>| {
+        let skipped: Vec<String> = skipped.iter().map(|s| s.to_string()).collect();
+        names(align(ran(ids), &skipped, &checks, names_of, &mounted))
+    };
+    // one unknown outcome in the module the file is mounted as, one index id left: the same test
+    assert_eq!(go(&["rust:x::a::t"], &[], &one), checks);
+    assert_eq!(go(&["rust:x::deep::a::t"], &[], &one), checks);
+    // same name in another module (a test made by a macro is unknown to the index too)
+    assert_eq!(go(&["rust:x::props::t"], &[], &one), ["rust:x::props::t"]);
+    assert_eq!(go(&["rust:x::ba::t"], &[], &one), ["rust:x::ba::t"]);
+    // cargo named a second candidate and did not run it: it may be the check
+    assert_eq!(
+        go(&["rust:x::p::a::t"], &["rust:x::a::t"], &one),
+        ["rust:x::p::a::t"]
+    );
+    // another test the index knows under its own id did run: the check did not
+    let two = index(&["rust:x::w::a_tests::t", "rust:x::b::a::t"]);
+    assert_eq!(go(&["rust:x::b::a::t"], &[], &two), ["rust:x::b::a::t"]);
+    // two index ids left for one outcome: nobody knows which ran
+    let left = index(&["rust:x::w::a_tests::t", "rust:x::v::a_tests::t"]);
+    assert_eq!(go(&["rust:x::a::t"], &[], &left), ["rust:x::a::t"]);
+    // two unknown outcomes for one index id
+    assert_eq!(
+        go(&["rust:x::a::t", "rust:x::b::a::t"], &[], &one),
+        ["rust:x::a::t", "rust:x::b::a::t"]
+    );
+    // another crate, another name
+    assert_eq!(
+        go(&["rust:y::a::t", "rust:x::a::u"], &[], &one),
+        ["rust:y::a::t", "rust:x::a::u"]
+    );
+    // a check outside any `#[path]` module is never matched by name
+    let none = align(ran(&["rust:x::a::t"]), &[], &checks, &one, &|_| None);
+    assert_eq!(names(none), ["rust:x::a::t"]);
+}
+
+#[test]
+fn ignored_tests_are_named_apart_from_the_outcomes() {
+    let out = "\
+     Running unittests src/lib.rs (target/debug/deps/x-1)\n\nrunning 3 tests\ntest a::t ... ok\ntest a::u ... ignored\ntest a::v ... ignored, slow\n";
+    assert_eq!(ignored("x", out), ["rust:x::a::u", "rust:x::a::v"]);
+    assert_eq!(outcomes("x", out).len(), 1);
+}
+
+#[test]
+fn a_file_mounted_twice_has_no_module_name() {
+    let d = repo("mounts", LAW);
+    std::fs::write(
+        d.join("src/a.rs"),
+        "#[cfg(test)]\n#[path = \"a_tests.rs\"]\n#[allow(dead_code)]\npub(super) mod tests;\n#[path = \"../up.rs\"]\nmod up;\n#[path = \"b.rs\"]\nmod b;\n",
+    )
+    .unwrap();
+    std::fs::write(d.join("src/c.rs"), "#[path = \"b.rs\"]\nmod other;\n").unwrap();
+    git(&d, &["add", "-A"]);
+    let names = ["src/a.rs", "src/c.rs"].map(String::from);
+    let want = [
+        ("src/a_tests.rs", Some("tests")),
+        ("src/b.rs", None),
+        ("up.rs", Some("up")),
+    ];
+    let got = mounts(&d, &names);
+    let got: Vec<(&str, Option<&str>)> = got
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_deref()))
+        .collect();
+    assert_eq!(got, want);
+}
+
+// Phase 8 review, second pass: git does not list an ignored law, so nothing compared it with its spec.
+#[test]
+fn a_spec_whose_law_git_ignores_is_refused() {
+    let f = fx("gitignored");
+    let d = committed_rt("gitignored", GOOD);
+    git(&d, &["rm", "-q", "--cached", "laws/pricing.law"]);
+    std::fs::write(d.join(".gitignore"), "laws/pricing.law\n").unwrap();
+    let lib = read_to(&d, "src/lib.rs").replace("// CTDD: REF-01\n", "");
+    std::fs::write(d.join("src/lib.rs"), lib).unwrap();
+    commit(&d);
+    let e = f.verify(&d).expect_err("the law is not read");
+    assert_eq!(e.id(), "law_check_failed");
+    assert!(e.message().contains("laws/pricing.spec"), "{}", e.message());
+}
+
+#[test]
+fn revision_moved_between_reads_writes_no_record() {
+    let f = fx("moved");
+    // the test itself edits the law while `law.verify` runs it
+    let mover = GOOD.replace(
+        "    for i in 0..10 {",
+        "    std::fs::OpenOptions::new().append(true).open(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/laws/pricing.law\")).unwrap().write_all(b\"% moved\\n\").unwrap();\n    for i in 0..10 {",
+    );
+    let mover = format!("use std::io::Write;\n{mover}");
+    let d = committed_rt("moved", &mover);
+    let e = f.verify(&d).expect_err("the revision moved");
+    assert_eq!(e.id(), "revision_moved");
+    assert!(items(get(only_domain(&f.status(&d)), "verdicts")).is_empty());
+}
+
+fn rigor_repo(tag: &str, from: &str, to: &str) -> PathBuf {
+    let d = committed_rt(tag, GOOD);
+    let compiled = FULL_LAW.replace("\\rigor Full", &format!("\\rigor {from}"));
+    std::fs::write(d.join("laws/pricing.law"), compiled).unwrap();
+    compile(&d, false).expect("compiles at the first rigor");
+    commit(&d);
+    std::fs::write(
+        d.join("laws/pricing.law"),
+        FULL_LAW.replace("\\rigor Full", &format!("\\rigor {to}")),
+    )
+    .unwrap();
+    d
+}
+
+#[test]
+fn rigor_lowered_in_the_law_blocks_verify_as_drift() {
+    let f = fx("rigor-down");
+    let d = rigor_repo("rigor-down", "Full", "Std");
+    let e = f.verify(&d).expect_err("a lowered rigor is drift");
+    assert_eq!(e.id(), "law_verify_failed");
+    assert!(e.message().contains("REF-01 DRIFT"), "{}", e.message());
+}
+
+#[test]
+fn rigor_raised_in_the_law_blocks_verify_as_drift() {
+    let f = fx("rigor-up");
+    let d = rigor_repo("rigor-up", "Std", "Full");
+    let e = f.verify(&d).expect_err("a raised rigor is drift");
+    assert_eq!(e.id(), "law_verify_failed");
+    assert!(e.message().contains("REF-01 DRIFT"), "{}", e.message());
+}
+
+// RG-209-14..18, -20..23: law.status v2.
+
+fn diag_of<'a>(dom: &'a Value, code: &str) -> &'a Value {
+    items(get(dom, "diagnostics"))
+        .iter()
+        .find(|d| text(get(d, "code")) == code)
+        .unwrap_or_else(|| panic!("no {code} in {dom:?}"))
+}
+
+#[test]
+fn status_domain_v2_fields() {
+    let f = fx("v2");
+    let d = repo("v2", LAW);
+    compile(&d, false).expect("compiles");
+    commit(&d);
+    let out = f.status(&d);
+    let dom = only_domain(&out);
+    assert_eq!(text(get(dom, "file")), "laws/pricing.law");
+    assert_eq!(text(get(dom, "law_hash")), SHA_LAW(LAW));
+    assert_eq!(
+        text(get(dom, "spec_hash")),
+        SHA_LAW(&read_to(&d, "laws/pricing.spec"))
+    );
+    let rev = get(dom, "revision");
+    assert_eq!(
+        (text(get(rev, "head")), get(rev, "clean")),
+        (head(&d).as_str(), &Value::Bool(true))
+    );
+    // exactly one of explored and not_explored
+    let Value::Object(o) = dom else { panic!() };
+    assert!(
+        o.contains_key("not_explored") ^ o.contains_key("explored"),
+        "{o:?}"
+    );
+    assert_eq!(text(get(dom, "not_explored")), "no_state_rules");
+    let rules = items(get(dom, "rules"));
+    assert_eq!(rules.len(), 1);
+    assert_eq!(text(get(&rules[0], "id")), "REF-01");
+    assert_eq!(text(get(&rules[0], "hash")).len(), 64);
+}
+
+#[test]
+fn status_edit_of_the_law_moves_law_hash_not_spec_hash() {
+    let f = fx("v2-edit");
+    let d = repo("v2-edit", LAW);
+    compile(&d, false).expect("compiles");
+    commit(&d);
+    let before = f.status(&d);
+    std::fs::write(d.join("laws/pricing.law"), format!("{LAW}% edit\n")).unwrap();
+    let after = f.status(&d);
+    let (b, a) = (only_domain(&before), only_domain(&after));
+    assert_ne!(text(get(b, "law_hash")), text(get(a, "law_hash")));
+    assert_eq!(text(get(b, "spec_hash")), text(get(a, "spec_hash")));
+}
+
+#[test]
+fn status_no_spec_gives_empty_spec_and_spec_hash() {
+    let f = fx("v2-nospec");
+    let d = repo("v2-nospec", LAW);
+    let out = f.status(&d);
+    let dom = only_domain(&out);
+    assert_eq!(
+        (text(get(dom, "spec")), text(get(dom, "spec_hash"))),
+        ("", "")
+    );
+}
+
+#[test]
+fn status_rule_facts_name_an_unresolved_term_as_missing() {
+    let f = fx("v2-missing");
+    let d = repo("v2-missing", &LAW.replace("discount", "nonexistent"));
+    let out = f.status(&d);
+    let rules = items(get(only_domain(&out), "rules"));
+    let r = items(get(&rules[0], "resolves"))
+        .iter()
+        .find(|x| text(get(x, "term")) == "nonexistent")
+        .expect("the term");
+    assert_eq!(
+        (text(get(r, "status")), items(get(r, "ids")).len()),
+        ("missing", 0)
+    );
+}
+
+#[test]
+fn status_diagnostic_carries_file_severity_source_and_an_inclusive_end() {
+    let f = fx("v2-diag");
+    let d = repo("v2-diag", "\\domain pricing\n\n\\foo bar\n");
+    let out = f.status(&d);
+    let diag = diag_of(only_domain(&out), "unknown_keyword");
+    assert_eq!(text(get(diag, "file")), "laws/pricing.law");
+    assert_eq!(
+        (text(get(diag, "severity")), text(get(diag, "source"))),
+        ("error", "parse")
+    );
+    let r = get(diag, "range");
+    assert_eq!(get(get(r, "start"), "line"), &Value::Int(3));
+    assert_eq!(get(get(r, "end"), "col"), &Value::Int(1));
+    assert_eq!(get(diag, "line"), &Value::Int(3));
+}
+
+#[test]
+fn status_every_source_has_a_file_and_the_legacy_kind_is_unchanged() {
+    let f = fx("v2-sources");
+    let d = repo("v2-sources", LAW);
+    std::fs::remove_file(d.join("laws/pricing.law")).unwrap();
+    let laws = [
+        ("parse", "\\domain parse\n\n\\foo bar\n"),
+        (
+            "sortd",
+            "\\domain sortd\n\n\\refusal REF-11 \"a\"\n\\when d > 50%\n\\reject \\with x\n\n\\refusal REF-12 \"b\"\n\\when d > 2h\n\\reject \\with x\n",
+        ),
+        (
+            "model",
+            "\\domain model\n\\transition TR-21 \"t\"\n\\allow s A \\becomes B\n",
+        ),
+        (
+            "res",
+            "\\domain res\n\n\\refusal REF-31 \"r\"\n\\when nonexistent_thing > 1\n\\reject \\with x\n",
+        ),
+    ];
+    for (name, src) in laws {
+        std::fs::write(d.join(format!("laws/{name}.law")), src).unwrap();
+    }
+    git(&d, &["add", "-A"]);
+    let out = f.status(&d);
+    let mut seen: Vec<(String, String)> = Vec::new();
+    for dom in items(get(&out, "domains")) {
+        for diag in items(get(dom, "diagnostics")) {
+            assert_eq!(text(get(diag, "file")), text(get(dom, "file")), "{diag:?}");
+            seen.push((
+                text(get(diag, "source")).into(),
+                text(get(diag, "kind")).into(),
+            ));
+        }
+    }
+    for want in [
+        ("parse", "syntax"),
+        ("sort", "sort"),
+        ("model", "model_check"),
+        ("resolve", "resolve"),
+        ("trace", "resolve"),
+    ] {
+        assert!(
+            seen.iter().any(|s| (s.0.as_str(), s.1.as_str()) == want),
+            "{want:?} in {seen:?}"
+        );
+    }
+}
+
+#[test]
+fn status_whole_file_finding_has_no_range_and_reads_0_0() {
+    let f = fx("v2-null");
+    let d = repo(
+        "v2-null",
+        "\\domain pricing\n\\transition TR-21 \"t\"\n\\allow s A \\becomes B\n",
+    );
+    let out = f.status(&d);
+    let diag = diag_of(only_domain(&out), "not_explored");
+    let Value::Object(o) = diag else { panic!() };
+    assert!(!o.contains_key("range"), "{o:?}");
+    assert_eq!(
+        (get(diag, "line"), get(diag, "col")),
+        (&Value::Int(0), &Value::Int(0))
+    );
+    assert_eq!(text(get(diag, "source")), "model");
+}
+
+// RG-209-24..30: law.check.
+
+fn check_input(domain: &str, text: &str, worktree: Option<&Path>) -> Value {
+    let mut kv = vec![
+        ("domain", Value::Str(domain.into())),
+        ("text", Value::Str(text.into())),
+    ];
+    if let Some(w) = worktree {
+        kv.push(("worktree", Value::Str(w.display().to_string())));
+    }
+    obj(&kv)
+}
+
+fn checked(tag: &str) -> (Fx, PathBuf) {
+    let d = repo(tag, LAW);
+    compile(&d, false).expect("compiles");
+    commit(&d);
+    (fx(tag), d)
+}
+
+#[test]
+fn check_descriptor_is_not_pilot_only_not_mutating() {
+    let a = Module::<anvil_sqlite::SqliteStore>::actions(&Law);
+    let c = a.iter().find(|x| x.name == "law.check").expect("law.check");
+    assert_eq!((c.pilot_only, c.mutating), (false, false));
+}
+
+#[test]
+fn check_unknown_domain() {
+    let (f, d) = checked("chk-domain");
+    for bad in ["nope", "../x", ""] {
+        let e = f
+            .exec_in(&d, "law.check", check_input(bad, LAW, None))
+            .expect_err(bad);
+        assert_eq!(e.id(), "domain_unknown", "{bad:?}");
+    }
+}
+
+#[test]
+fn check_unknown_worktree_is_refused_before_the_domain() {
+    let (f, d) = checked("chk-wt");
+    let outside = std::env::temp_dir();
+    for bad in [outside.as_path(), Path::new(""), Path::new("../x")] {
+        let e = f
+            .exec_in(&d, "law.check", check_input("nope", LAW, Some(bad)))
+            .expect_err("refused");
+        assert_eq!(e.id(), "worktree_unknown", "{bad:?}");
+    }
+}
+
+// RG-209-24, P-2 of ST-205: `repo` names the repository, whatever the server's folder.
+#[test]
+fn check_repo_picks_the_repository_and_its_worktrees() {
+    let (f, here) = checked("chk-repo-here");
+    let (_, there) = checked("chk-repo-there");
+    git(&here, &["rm", "-q", "laws/pricing.law"]);
+    commit(&here);
+    let ask = |repo: &str, worktree: Option<&Path>| {
+        let Value::Object(mut o) = check_input("pricing", LAW, worktree) else {
+            panic!()
+        };
+        o.insert("repo".into(), Value::Str(repo.into()));
+        let input = Value::Object(o);
+        let all = Module::<anvil_sqlite::SqliteStore>::actions(&Law);
+        let c = all.iter().find(|x| x.name == "law.check").unwrap();
+        assert_eq!(anvil_core::conforms(&c.input, &input), Ok(()));
+        f.exec_in(&here, "law.check", input)
+    };
+    let there_s = there.display().to_string();
+    assert_eq!(
+        ask(&here.display().to_string(), None).unwrap_err().id(),
+        "domain_unknown"
+    );
+    let out = ask(&there_s, None).expect("the other repository");
+    assert_eq!(text(get(&out, "file")), "laws/pricing.law");
+    ask(&there_s, Some(&there)).expect("its own checkout");
+    let e = ask(&there_s, Some(&here)).expect_err("a folder of another repository");
+    assert_eq!(e.id(), "worktree_unknown");
+    let none = std::env::temp_dir().join("anvil-no-such-repository");
+    let e = ask(&none.display().to_string(), None).expect_err("no repository");
+    assert_eq!(e.id(), "repository_unreadable");
+}
+
+#[test]
+fn check_domain_mismatch_is_one_parse_error_and_the_facts_come_back() {
+    let (f, d) = checked("chk-mismatch");
+    let draft = LAW.replace("\\domain pricing", "\\domain other");
+    let out = f
+        .exec_in(&d, "law.check", check_input("pricing", &draft, None))
+        .expect("an answer");
+    let diags = items(get(&out, "diagnostics"));
+    let m: Vec<_> = diags
+        .iter()
+        .filter(|x| text(get(x, "code")) == "domain_mismatch")
+        .collect();
+    assert_eq!(m.len(), 1, "{diags:?}");
+    assert_eq!(text(get(m[0], "source")), "parse");
+    assert_eq!(items(get(&out, "rules")).len(), 1);
+}
+
+#[test]
+fn check_empty_text_is_an_answer_with_a_syntax_error_at_1_1() {
+    let (f, d) = checked("chk-empty");
+    let out = f
+        .exec_in(&d, "law.check", check_input("pricing", "", None))
+        .expect("an answer");
+    let diag = &items(get(&out, "diagnostics"))[0];
+    assert_eq!(
+        (text(get(diag, "code")), get(diag, "line"), get(diag, "col")),
+        ("syntax", &Value::Int(1), &Value::Int(1))
+    );
+    assert!(items(get(&out, "rules")).is_empty());
+    assert_eq!(text(get(&out, "spec_hash")), "");
+}
+
+#[test]
+fn check_twice_gives_identical_results_and_hashes_the_text() {
+    let (f, d) = checked("chk-twice");
+    let a = f
+        .exec_in(&d, "law.check", check_input("pricing", LAW, None))
+        .unwrap();
+    let b = f
+        .exec_in(&d, "law.check", check_input("pricing", LAW, None))
+        .unwrap();
+    assert_eq!(a, b);
+    assert_eq!(text(get(&a, "law_hash")), SHA_LAW(LAW));
+    assert_eq!(text(get(&a, "file")), "laws/pricing.law");
+}
+
+#[test]
+fn check_has_no_evaluation_field() {
+    let (f, d) = checked("chk-noeval");
+    let out = f
+        .exec_in(&d, "law.check", check_input("pricing", LAW, None))
+        .unwrap();
+    let Value::Object(o) = &out else { panic!() };
+    let mut keys: Vec<&str> = o
+        .keys()
+        .map(String::as_str)
+        .filter(|k| !["explored", "not_explored"].contains(k))
+        .collect();
+    keys.sort();
+    assert_eq!(
+        keys,
+        [
+            "diagnostics",
+            "domain",
+            "file",
+            "law_hash",
+            "rules",
+            "spec_hash"
+        ]
+    );
+    assert!(o.contains_key("explored") ^ o.contains_key("not_explored"));
+}
+
+#[test]
+fn check_uses_worktree_symbols_not_main() {
+    let (f, d) = checked("chk-symbols");
+    let wt = d
+        .parent()
+        .unwrap()
+        .join(format!("{}-wt", d.file_name().unwrap().to_str().unwrap()));
+    let _ = std::fs::remove_dir_all(&wt);
+    git(
+        &d,
+        &["worktree", "add", "-q", "-b", "b", wt.to_str().unwrap()],
+    );
+    std::fs::write(
+        wt.join("src/lib.rs"),
+        LIB.replace("pub discount: u8", "pub discount: u8, pub grace: u8"),
+    )
+    .unwrap();
+    let draft = LAW.replace("discount", "grace");
+    let missing = |out: &Value| {
+        items(get(out, "diagnostics"))
+            .iter()
+            .any(|x| text(get(x, "code")) == "missing")
+    };
+    let on_wt = f
+        .exec_in(&d, "law.check", check_input("pricing", &draft, Some(&wt)))
+        .unwrap();
+    let on_main = f
+        .exec_in(&d, "law.check", check_input("pricing", &draft, None))
+        .unwrap();
+    assert!(!missing(&on_wt), "{on_wt:?}");
+    assert!(missing(&on_main), "{on_main:?}");
+    // RG-209-27: no `worktree` is the main checkout, even from a linked one.
+    let from_wt = f
+        .exec_in(&wt, "law.check", check_input("pricing", &draft, None))
+        .unwrap();
+    assert!(missing(&from_wt), "{from_wt:?}");
+    std::fs::remove_file(wt.join("laws/pricing.law")).unwrap();
+    let gone = f
+        .exec_in(&d, "law.check", check_input("pricing", LAW, Some(&wt)))
+        .expect_err("no law file in that worktree");
+    assert_eq!(gone.id(), "domain_unknown");
+}
+
+/// sha256 and mtime of every file of `root` but `.git/objects` and `target`, plus refs and status.
+fn snapshot(root: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for e in std::fs::read_dir(&dir).unwrap().flatten() {
+            let p = e.path();
+            let rel = p.strip_prefix(root).unwrap().display().to_string();
+            if rel == ".git/objects" || rel == "target" {
+                continue;
+            }
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                let m = std::fs::metadata(&p).unwrap().modified().unwrap();
+                out.push(format!(
+                    "{rel} {} {m:?}",
+                    SHA_LAW(&String::from_utf8_lossy(&std::fs::read(&p).unwrap()))
+                ));
+            }
+        }
+    }
+    out.sort();
+    // Without it this very read would refresh `.git/index`.
+    out.push(git(root, &["--no-optional-locks", "status", "--porcelain"]));
+    out.push(git(root, &["for-each-ref"]));
+    out
+}
+
+// INV-209-6: a file touched with the same bytes is what makes `git status` rewrite the index.
+#[test]
+fn status_leaves_the_tree_and_the_index_as_they_are() {
+    let (f, d) = checked("st-readonly");
+    std::fs::File::options()
+        .write(true)
+        .open(d.join("src/lib.rs"))
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60))
+        .unwrap();
+    let tree = snapshot(&d);
+    f.status(&d);
+    assert_eq!(snapshot(&d), tree);
+}
+
+#[test]
+fn check_is_read_only_tree_and_store_byte_identical() {
+    let (f, d) = checked("chk-readonly");
+    let dump = || {
+        format!(
+            "{:?}",
+            block_on(f.store.writes_since(Position::START))
+                .unwrap()
+                .unwrap()
+        )
+    };
+    let (tree, store) = (snapshot(&d), dump());
+    f.exec_in(
+        &d,
+        "law.check",
+        check_input("pricing", &LAW.replace("> 50%", "> 51%"), None),
+    )
+    .unwrap();
+    assert_eq!(snapshot(&d), tree);
+    assert_eq!(dump(), store);
+}
+
+// RG-209-8: a verdict row is keyed by law and rule, not by rule id alone.
+#[test]
+fn two_laws_sharing_a_rule_id_are_each_served_their_own_verdict() {
+    let f = fx("two-laws");
+    let d = repo("two-laws", LAW);
+    let other = LAW.replace("\\domain pricing", "\\domain billing");
+    std::fs::write(d.join("laws/billing.law"), other).unwrap();
+    commit(&d);
+    for (domain, verdict) in [("billing", "FAIL"), ("pricing", "PASS")] {
+        let mut rec: serde_json::Value =
+            serde_json::from_str(&record_json(&d, &head(&d), true, "l", "s")).unwrap();
+        rec["domain"] = domain.into();
+        rec["rows"][0]["verdict"] = verdict.into();
+        f.plant(&d, domain, &rec.to_string());
+    }
+    let out = f.status(&d);
+    let served: Vec<(&str, &str)> = items(get(&out, "domains"))
+        .iter()
+        .flat_map(|dom| {
+            items(get(dom, "verdicts"))
+                .iter()
+                .map(|v| (text(get(dom, "domain")), text(get(v, "verdict"))))
+        })
+        .collect();
+    assert_eq!(served, [("billing", "FAIL"), ("pricing", "PASS")]);
+}
+
+// RG-209-9: `law.status` reads any repository, so reading it runs no program its config names.
+#[test]
+fn status_runs_no_program_of_the_repository() {
+    let f = fx("hostile");
+    let d = repo("hostile", LAW);
+    commit(&d);
+    let marker = f.dir.join("ran");
+    std::fs::write(d.join(".gitattributes"), "*.rs filter=mark\n").unwrap();
+    let touch = format!("touch '{}'; cat", marker.display());
+    git(&d, &["config", "filter.mark.clean", &touch]);
+    git(&d, &["config", "core.fsmonitor", &touch]);
+    // the date moves, the content does not: git must run the filter to tell
+    let file = std::fs::File::options()
+        .write(true)
+        .open(d.join("src/lib.rs"))
+        .unwrap();
+    file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+    f.status(&d);
+    assert!(!marker.exists(), "a program of the repository ran");
+}
+
+/// A partial clone whose HEAD tree is missing: git would fetch it, through a program the config names.
+#[test]
+fn status_fetches_nothing_in_a_partial_clone() {
+    let f = fx("partial");
+    let d = repo("partial", LAW);
+    commit(&d);
+    let first = |what: &str| {
+        let out = std::process::Command::new("git")
+            .args(["rev-parse", what])
+            .current_dir(&d)
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    let (old, tree) = (first("HEAD"), first("HEAD^{tree}"));
+    std::fs::write(d.join("src/more.rs"), "").unwrap();
+    commit(&d);
+    git(&d, &["reset", "-q", "--soft", &old]);
+    let marker = f.dir.join("ran");
+    let pack = format!("touch '{}'; git-upload-pack", marker.display());
+    let url = d.display().to_string();
+    for (key, value) in [
+        ("core.repositoryFormatVersion", "1"),
+        ("extensions.partialClone", "origin"),
+        ("remote.origin.promisor", "true"),
+        ("remote.origin.url", &url),
+        ("remote.origin.uploadpack", &pack),
+    ] {
+        git(&d, &["config", key, value]);
+    }
+    let object = d.join(".git/objects").join(&tree[..2]).join(&tree[2..]);
+    std::fs::remove_file(object).unwrap();
+    let got = f.status(&d);
+    assert!(!marker.exists(), "a program of the repository ran");
+    let revision = get(only_domain(&got), "revision");
+    assert_eq!(text(get(revision, "head")), old);
+    assert_eq!(get(revision, "clean"), &Value::Bool(false));
+}
+
+// ST-209 G2: `law.compile` writes files
+#[test]
+fn compile_is_mutating_and_not_pilot_only() {
+    let a = Module::<anvil_sqlite::SqliteStore>::actions(&Law);
+    let c = a
+        .iter()
+        .find(|x| x.name == "law.compile")
+        .expect("law.compile");
+    assert_eq!((c.pilot_only, c.mutating), (false, true));
 }

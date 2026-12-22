@@ -1869,33 +1869,6 @@ fn a_launch_carries_the_cards_mode_rules_and_stamp() {
     assert_eq!(f.field("session", &id, "card"), digest(card));
 }
 
-// CTDD: REF-02, DA-13
-#[test]
-fn a_machine_launch_without_accepted_permissions_is_refused_by_its_id_and_the_phase_stays() {
-    let f = fx_builtin("machine-unaccepted");
-    f.put_field(
-        "card",
-        &anvil_agents::key::scoped("p", "devil-advocate"),
-        "digest",
-        "0000000000000000",
-    );
-    let out = f.validated(STD_X, "full");
-    assert_eq!(txt(&out, "launched"), "");
-    assert_eq!(txt(&out, "launch_refused"), "permissions_not_accepted");
-    assert_eq!(
-        txt(&out, "launch_refused_message"),
-        "the devil-advocate permissions are not accepted for project p: accept them in Settings > Agents"
-    );
-    assert_eq!(f.sim.launched().len(), 0);
-    let da = &f.get("st-9").phases[1];
-    assert_eq!((da.name.as_str(), da.state), ("da", P::InProgress));
-    assert_eq!(
-        f.session_ids().len(),
-        1,
-        "no session record of the refused launch"
-    );
-}
-
 #[test]
 fn a_restart_does_not_launch_a_second_time_launch_exists() {
     let f = fx_builtin("machine-restart");
@@ -3628,3 +3601,61 @@ mod recovery_decide_tests;
 #[cfg(test)]
 #[path = "agents_recovery_reconcile_tests.rs"]
 mod recovery_reconcile_tests;
+
+// CTDD: REF-02, DA-13
+#[test]
+fn a_machine_launch_without_accepted_permissions_is_refused_by_its_id_and_the_phase_stays() {
+    let f = fx_builtin("machine-unaccepted");
+    f.put_field(
+        "card",
+        &anvil_agents::key::scoped("p", "devil-advocate"),
+        "digest",
+        "0000000000000000",
+    );
+    let out = f.validated(STD_X, "full");
+    assert_eq!(txt(&out, "launched"), "");
+    assert_eq!(txt(&out, "launch_refused"), "permissions_not_accepted");
+    assert_eq!(
+        txt(&out, "launch_refused_message"),
+        "the devil-advocate permissions are not accepted for project p: accept them in Settings > Agents"
+    );
+    assert_eq!(f.sim.launched().len(), 0);
+    let da = &f.get("st-9").phases[1];
+    assert_eq!((da.name.as_str(), da.state), ("da", P::InProgress));
+    assert_eq!(
+        f.session_ids().len(),
+        1,
+        "no session record of the refused launch"
+    );
+}
+
+// ST-209 G1: the actions and the stored cycle
+#[test]
+fn a_document_phase_left_to_itself_is_refused_and_nothing_is_written() {
+    let f = fx_builtin("doc-auto");
+    for phases in [["sheet=planner:auto"], ["review=reviewer:auto"]] {
+        let e = f.run(CYCLE_SET, &[], &[("phase", &phases)]).unwrap_err();
+        assert_eq!(e.id(), "phase_invalid", "{phases:?}");
+        assert!(e.message().contains("phases[0].pilot"), "{}", e.message());
+    }
+    assert_eq!(f.field("cycle", "default", "phases"), "");
+    let f = fx("doc-auto-amend");
+    f.up_to("c", 3);
+    let before = f.field(CAT, "c", "phases");
+    let phases: &[&str] = &["code=codeur", "review=reviewer:auto"];
+    let e = f
+        .run(AMEND, &[("chantier", "c")], &[("phase", phases)])
+        .unwrap_err();
+    assert!(e.message().contains("phases[1].pilot"), "{}", e.message());
+    assert_eq!(f.field(CAT, "c", "phases"), before);
+}
+
+#[test]
+fn a_stored_cycle_with_a_document_phase_left_to_itself_never_runs() {
+    let f = fx_builtin("doc-auto-stored");
+    let stored = encode_specs(&[Spec::new("sheet", &["story-writer"], false)]);
+    f.put_field("cycle", "default", "phases", &stored);
+    f.open("c", "story-writer").unwrap();
+    assert_eq!(f.stored("c").source, "builtin");
+    assert!(f.get("c").phases.iter().all(|p| p.pilot));
+}

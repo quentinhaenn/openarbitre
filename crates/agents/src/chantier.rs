@@ -16,6 +16,7 @@ use crate::refusal::{
 use crate::session::valid_name;
 use crate::transition::{Cell, Kind, at_of, cell};
 use crate::wake::NOTE_MAX;
+use crate::work::DocKind;
 use anvil_core::Anchor;
 
 pub const MAX_PHASES: usize = 12;
@@ -167,6 +168,10 @@ pub fn validate_cycle(specs: &[Spec]) -> Result<(), Refusal> {
                 &at("roles"),
                 format!("no role card for {r}"),
             ));
+        }
+        // ST-209 G1 (docs/contract/ST-209.md)
+        if !s.pilot && DocKind::parse(&s.name).is_some() {
+            return Err(invalid(at("pilot"), "a document phase needs the pilot"));
         }
     }
     Ok(())
