@@ -37,6 +37,8 @@ const fresh = () => ({
   session: false,
   refreshes: 0,
   sent: [],
+  prs: undefined,
+  projects: undefined,
 })
 let S = fresh()
 const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'prs.merge', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.review']
@@ -52,12 +54,12 @@ const answer = (action, input) => {
     case 'anvil.module.list': return { modules: ['prs', 'diff', 'anvil'].map((id) => ({ id, enabled: true })) }
     case 'presence': return { open: false, authenticators: [], minutes: 15, sandbox: true }
     case 'presence/open-simulated': return { secret: 's' }
-    case 'anvil.project.list': return { projects: [{ name: 'p', environment: 'personal', repos: ['/r/anvil'] }] }
+    case 'anvil.project.list': return { projects: S.projects ?? [{ name: 'p', environment: 'personal', repos: ['/r/anvil'] }] }
     case 'prs.account.list': return { accounts: [{ environment: 'personal', login: 'me' }] }
     case 'prs.version': return { fetched_at: Date.now(), snapshot_version: 1, status: 'ok' }
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
-    case 'prs.list': return { environment: 'personal', viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
+    case 'prs.list': return { environment: 'personal', viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
     case 'diff.report': return { report, comparison }
     case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
     case 'diff.excerpt': {
@@ -129,6 +131,51 @@ try {
     await p.goto(SEL)
     await wait(() => !!document.querySelector('article .verdict .vcons'), 'the linked decision has its verdict well')
   }
+
+  // ST-231: the list by project and repository. `--list` runs this part alone.
+  const row = (locator, more = {}) => ({ locator, title: `Title of ${locator}`, head_ref: 'x', head: 'a'.repeat(40), state: 'open', checks: 'success', items: [], roles: [], updated_at: '2026-12-22T00:00:00Z', ...more })
+  const GROUPED = {
+    projects: [{ name: 'Anvil', environment: 'personal', repos: ['/r/anvil'] }, { name: 'Shop', environment: 'personal', repos: ['/r/web', '/r/api'] }],
+    prs: [row('acme/web#1', { review_requested: true }), row('acme/api#2', { draft: true }), row('me/anvil#3'), row('acme/web#4', { draft: true }), row('x/other#5')],
+  }
+  const groups = () => p.evaluate(() => [...document.querySelectorAll('.lp details[data-project]')].map((d) => [d.dataset.project, d.open, d.querySelector('summary').innerText.replace(/\s+/g, ' ').trim(), [...d.querySelectorAll('details[data-repo]')].map((r) => [r.dataset.repo, r.open, r.querySelectorAll('a.li').length])]))
+  const fold = (sel) => p.evaluate((s) => document.querySelector(`${s} > summary`).click(), sel)
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.setViewport(w, h)
+    S = { ...fresh(), ...GROUPED }
+    await p.goto('#/review')
+    await p.evaluate(() => localStorage.clear())
+    await p.goto('#/review')
+    await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'five live rows, no fixture among them')
+    const g = await groups()
+    assert.deepEqual(g.map((x) => x[0]), ['Anvil', 'Shop', 'No project'])
+    assert.deepEqual(g[1][3], [['acme/web', true, 2], ['acme/api', true, 1]])
+    assert.match(g[1][2], /1 open · 2 drafts/)
+    assert.match(await text('.lp details[data-project="No project"]'), /No declared project holds/, 'it says why it is there')
+    assert.match(await text('.lp details[data-repo="acme/web"]'), /your review/)
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow')
+    await shot('list-' + w)
+
+    await fold('.lp details[data-project="Shop"]')
+    await fold('.lp details[data-repo="me/anvil"]')
+    await p.goto('#/review')
+    await wait(() => document.querySelectorAll('.lp details[data-project]').length === 3, 'the list is back')
+    const again = await groups()
+    assert.deepEqual([again[0][1], again[0][3][0][1], again[1][1], again[2][1]], [true, false, false, true], 'what was folded stays folded after a reload')
+    await p.goto(`#/review?sel=${encodeURIComponent('pr:me/anvil#3')}`)
+    await wait(() => document.querySelector('.lp details[data-repo="me/anvil"] > summary')?.getAttribute('aria-current') === 'true', 'a folded header keeps the mark of the open pull request')
+
+    await p.goto('#/review?m=examples')
+    await wait(() => document.querySelectorAll('.lp a.li').length === 8 && !document.querySelector('.lp details[data-project]'), 'the examples, alone')
+    assert.match(await text('.lp'), /Examples/)
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('.lp a')].some((a) => a.getAttribute('href') === '#/review')), true, 'a way back to the live list')
+    await shot('examples-' + w)
+    await p.goto('#/review?sel=f476')
+    await wait(() => !!document.querySelector('.folio') && document.querySelectorAll('.lp a.li').length === 8, 'a link to one example still opens it')
+  }
+  await p.evaluate(() => localStorage.clear())
+  console.log('PASS ST-231 list')
+  if (process.argv.includes('--list')) { await p.close(); await cleanup(started); process.exit(0) }
 
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.setViewport(w, h)
