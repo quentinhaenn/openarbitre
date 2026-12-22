@@ -42,12 +42,14 @@ Mutation testing is suspended (sprint v4.1); catch-up session on `crates/agents/
 
 ## 2026-12-22: who may ask for a run, by work item key
 
-Range: branch `fix/gesture-item-identity`. Independent Opus review by reading, five passes; `ponytail:ponytail-review` on the final source diff.
+Range: branch `fix/gesture-item-identity`. Independent Opus review by reading, seven passes; `ponytail:ponytail-review` on both source diffs.
 
 **Verdict: merge once the local checks pass; pilot approval required (authorization).**
 
 Found and fixed: a mistyped `project` fell back to the name; a gesture from outside Anvil was matched by name; a gesture with no chantier got an empty work item key; two projects shared one gesture for the same deposit; the executor compared only the command and directory with the go (now scope, target, repository, copy and commit too); a redeposit resealed the repository and copy without storing them, then kept the previous session; a legacy work item record was not recognised.
 
-Accepted, written in `docs/contract/ST-37.md`: the work item and project are recomputed at each run, not sealed by the go; a caller Anvil did not start declares who it is; a gesture deposited before the change gets a new id when deposited again.
+After the pilot suspended the signature: the go seals its work item and project (`Origin`), and an unresolved work item is refused, never matched by name. Found and fixed in that change: a gesture marked stale could not be sealed again from the same head; a failed read counted as "no project" and cleared a valid go; `grant` and `list` presented a dead go as valid; a gesture sealed again between the checks and the launch ran the checked order.
 
-Ponytail: nothing to cut (`Party` and `Order` replace `Caller` and an argument list; `Who` is gone).
+Accepted, written in `docs/contract/ST-37.md`: one damaged project record reads as a removed project (fails closed); a caller Anvil did not start declares who it is; a gesture deposited before the change gets a new id when deposited again.
+
+Ponytail, on the first change then on the sealing one: `Order` and `Origin` replace argument lists; `Who`, `Party` and `Ticket.chantier` are gone. `grant` writes the stale marker in two places (a new go, a repeated one): left, merging them would hide which check ran.
