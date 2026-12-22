@@ -14,7 +14,7 @@ use anvil_agents::card::{self, RoleCard, card_of};
 use anvil_agents::launcher::{Capability, LaunchError, LaunchSpec, Observation};
 use anvil_agents::lease;
 use anvil_agents::orchestrator::{self, check_plain_role, check_unique, reserved};
-use anvil_agents::reconcile::Prereq;
+use anvil_agents::reconcile::{Prereq, SessionVerbFacts};
 use anvil_agents::refusal::{LAUNCH_EXISTS, MY_AGENT_NO_LAUNCH};
 use anvil_agents::role::Declaration;
 use anvil_agents::role::{
@@ -463,9 +463,11 @@ pub(super) fn other_actions(
     unavailable: bool,
     resume: Result<(), &'static str>,
 ) -> Value {
-    let life = rec.lifecycle();
-    let running = life == Lifecycle::Running;
-    let gate = |ok: bool, why: &'static str| if ok { Ok(()) } else { Err(why) };
+    let [stop, lost, ended] = anvil_agents::reconcile::session_verbs(&SessionVerbFacts {
+        lifecycle: rec.lifecycle(),
+        has_ref: rec.tool_ref.is_some(),
+        observation_since: unavailable.then_some(0), // only presence is read
+    });
     let confirm = [
         ("id", Value::Str(rec.id.clone())),
         ("confirm", Value::Bool(true)),
@@ -487,26 +489,19 @@ pub(super) fn other_actions(
                 ("expects", expects),
             ])
         };
-    let lost = gate(running, "not_running").and(gate(unavailable, "observation_available"));
     Value::List(vec![
-        entry(
-            "stop",
-            "Stop",
-            gate(running && rec.tool_ref.is_some(), "not_running"),
-            "agents.session.stop",
-            &id,
-        ),
+        entry("stop", "Stop", stop.1, "agents.session.stop", &id),
         entry(
             "declare_lost",
             "Declare lost",
-            lost,
+            lost.1,
             "agents.session.declare-lost",
             &confirm,
         ),
         entry(
             "declare_ended",
             "Declare ended",
-            gate(life == Lifecycle::Lost, "not_lost"),
+            ended.1,
             "agents.session.declare-ended",
             &confirm,
         ),
@@ -1034,7 +1029,10 @@ impl<R: anvil_core::Repo> Agents<R> {
                 Prereq::Abandoned => ("prerequisite_abandoned", "abandoned"),
                 Prereq::NotStarted => ("prerequisite_not_started", "not started"),
             };
-            let data = object([("cause", Value::Str(cause.0.into()))]);
+            let data = object([
+                ("cause", Value::Str(cause.0.into())),
+                ("after", Value::Str(name.clone())),
+            ]);
             let why = format!("{} is after {name} ({})", ask.chantier, cause.1);
             return Err(refuse("story_blocked", why).with_data(data));
         }

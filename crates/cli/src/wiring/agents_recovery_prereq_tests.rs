@@ -102,6 +102,8 @@ fn blocked(e: &ActionError, item: &str, dep: &str, cause: &str) {
         panic!("data with the cause: {e:?}")
     };
     assert_eq!(data.get("cause"), Some(&Value::Str(cause.into())), "{e:?}");
+    // ST-217 A2: the refusal names the dependency, so a stored copy needs no epic read
+    assert_eq!(data.get("after"), Some(&Value::Str(dep.into())), "{e:?}");
 }
 
 #[test]

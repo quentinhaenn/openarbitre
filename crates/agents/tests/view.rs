@@ -1149,3 +1149,454 @@ fn candidate_loop_never_mutates_the_item() {
     let _ = s.view();
     assert_eq!(s.rec, before);
 }
+
+// ---- T-5: `other_actions`, the five of the named session (RG-217-23, 25) ----
+
+fn others(s: &Scene) -> Vec<VerbRow> {
+    s.view().other_actions
+}
+
+/// `(action, enabled, reason)` of every row.
+fn brief(rows: &[VerbRow]) -> Vec<(&str, bool, &str)> {
+    rows.iter()
+        .map(|r| (r.action.as_str(), r.enabled, r.reason))
+        .collect()
+}
+
+fn labels(rows: &[VerbRow]) -> Vec<&str> {
+    rows.iter().map(|r| r.label.as_str()).collect()
+}
+
+fn rec_with(id: &str, attempt: u32, life: Life, edit: fn(&mut RecordFact)) -> RecordFact {
+    let mut r = with_holder(id, Some(attempt), life);
+    edit(&mut r);
+    r
+}
+
+#[test]
+fn running_readable() {
+    let rows = others(&s0());
+    assert_eq!(
+        brief(&rows),
+        [
+            ("stop", true, ""),
+            ("declare_lost", false, "observation_available"),
+            ("declare_ended", false, "not_lost"),
+            ("reconcile_now", true, ""),
+            ("resume", false, "session_live"),
+        ]
+    );
+    assert_eq!(
+        labels(&rows),
+        [
+            "Stop s-7",
+            "Declare s-7 lost",
+            "Declare s-7 ended",
+            "Reconcile now",
+            "Resume"
+        ]
+    );
+}
+
+#[test]
+fn lost_record() {
+    let s =
+        Scene::of(at10_code_in_progress()).records(vec![with_holder("s-7", Some(7), Life::Lost)]);
+    assert_eq!(
+        brief(&others(&s)),
+        [
+            ("stop", false, "not_running"),
+            ("declare_lost", false, "not_running"),
+            ("declare_ended", true, ""),
+            ("reconcile_now", true, ""),
+            ("resume", false, "session_lost"),
+        ]
+    );
+}
+
+#[test]
+fn running_with_observation_since_declare_lost_enabled() {
+    let r = rec_with("s-7", 7, Life::Running, |r| {
+        r.observation_since = Some(t(8))
+    });
+    let rows = others(&Scene::of(at10_code_in_progress()).records(vec![r]));
+    assert_eq!(
+        brief(&rows)[..3],
+        [
+            ("stop", true, ""),
+            ("declare_lost", true, ""),
+            ("declare_ended", false, "not_lost"),
+        ]
+    );
+}
+
+#[test]
+fn ended_holder_in_progress_resume_enabled() {
+    let s =
+        Scene::of(at10_code_in_progress()).records(vec![with_holder("s-7", Some(7), Life::Ended)]);
+    assert_eq!(
+        brief(&others(&s)),
+        [
+            ("stop", false, "not_running"),
+            ("declare_lost", false, "not_running"),
+            ("declare_ended", false, "not_lost"),
+            ("reconcile_now", true, ""),
+            ("resume", true, ""),
+        ]
+    );
+}
+
+#[test]
+fn no_record_ns_none() {
+    let s = Scene::of(at10_code_in_progress());
+    let rows = others(&s);
+    assert_eq!(
+        brief(&rows),
+        [
+            ("stop", false, "not_running"),
+            ("declare_lost", false, "not_running"),
+            ("declare_ended", false, "not_lost"),
+            ("reconcile_now", true, ""),
+            ("resume", true, ""),
+        ]
+    );
+    assert_eq!(
+        labels(&rows),
+        [
+            "Stop",
+            "Declare lost",
+            "Declare ended",
+            "Reconcile now",
+            "Resume"
+        ]
+    );
+    for r in &rows[..3] {
+        assert_eq!(
+            r.expects.id, None,
+            "{}: no id without a named session",
+            r.action
+        );
+    }
+}
+
+#[test]
+fn running_without_reference_stop_disabled_declare_ended_enabled() {
+    let r = rec_with("s-7", 7, Life::Running, |r| r.has_ref = false);
+    let rows = others(&Scene::of(at10_code_in_progress()).records(vec![r]));
+    assert_eq!(
+        brief(&rows)[..3],
+        [
+            ("stop", false, "not_running"),
+            ("declare_lost", false, "observation_available"),
+            ("declare_ended", true, ""),
+        ]
+    );
+}
+
+#[test]
+fn final_item_has_five_resume_work_item_final() {
+    let rows = others(&Scene::of(ended_item()));
+    assert_eq!(
+        brief(&rows),
+        [
+            ("stop", false, "not_running"),
+            ("declare_lost", false, "not_running"),
+            ("declare_ended", false, "not_lost"),
+            ("reconcile_now", true, ""),
+            ("resume", false, "work_item_final"),
+        ]
+    );
+    assert!(Scene::of(ended_item()).view().actions.is_empty());
+}
+
+#[test]
+fn final_item_with_question_appends_two_settle_rows() {
+    let mut s = Scene::of(ended_item());
+    s.question_open = true;
+    let rows = others(&s);
+    assert_eq!(rows.len(), 7);
+    assert_eq!(
+        rows[5],
+        VerbRow {
+            action: "settle_release".into(),
+            label: "Settle: release".into(),
+            name: "agents.chantier.settle",
+            option: String::new(),
+            enabled: true,
+            reason: "",
+            takes_note: false,
+            confirm: true,
+            expects: Expects {
+                chantier: Some("at-10".into()),
+                answer: Some("release".into()),
+                ..Expects::default()
+            },
+        }
+    );
+    assert_eq!(rows[6].action, "settle_keep");
+    assert_eq!(rows[6].label, "Settle: keep");
+    assert_eq!(rows[6].expects.answer.as_deref(), Some("keep"));
+    assert!(rows[6].confirm && rows[6].enabled);
+}
+
+#[test]
+fn final_item_without_question_has_five() {
+    assert_eq!(others(&Scene::of(ended_item())).len(), 5);
+}
+
+#[test]
+fn question_open_on_a_live_item_adds_no_settle_row() {
+    let mut s = s0();
+    s.question_open = true;
+    assert_eq!(others(&s).len(), 5);
+}
+
+#[test]
+fn declare_row_literal() {
+    let s =
+        Scene::of(at10_code_in_progress()).records(vec![with_holder("s-7", Some(7), Life::Lost)]);
+    let row = others(&s).remove(2);
+    assert_eq!(
+        row,
+        VerbRow {
+            action: "declare_ended".into(),
+            label: "Declare s-7 ended".into(),
+            name: "agents.session.declare-ended",
+            option: String::new(),
+            enabled: true,
+            reason: "",
+            takes_note: false,
+            confirm: true,
+            expects: Expects {
+                id: Some("s-7".into()),
+                confirm: Some(true),
+                ..Expects::default()
+            },
+        }
+    );
+    let r = rec_with("s-7", 7, Life::Running, |r| {
+        r.observation_since = Some(t(8))
+    });
+    let lost = others(&Scene::of(at10_code_in_progress()).records(vec![r])).remove(1);
+    assert_eq!(lost.name, "agents.session.declare-lost");
+    assert_eq!(lost.label, "Declare s-7 lost");
+    assert_eq!(lost.expects.id.as_deref(), Some("s-7"));
+    assert_eq!(lost.expects.confirm, Some(true));
+    assert!(lost.confirm);
+}
+
+#[test]
+fn stop_reconcile_and_resume_rows_literal() {
+    let rows = others(&s0());
+    assert_eq!(
+        rows[0],
+        VerbRow {
+            action: "stop".into(),
+            label: "Stop s-7".into(),
+            name: "agents.session.stop",
+            option: String::new(),
+            enabled: true,
+            reason: "",
+            takes_note: false,
+            confirm: false,
+            expects: Expects {
+                id: Some("s-7".into()),
+                ..Expects::default()
+            },
+        }
+    );
+    assert_eq!(
+        rows[3],
+        VerbRow {
+            action: "reconcile_now".into(),
+            label: "Reconcile now".into(),
+            name: "agents.reconcile",
+            option: String::new(),
+            enabled: true,
+            reason: "",
+            takes_note: false,
+            confirm: false,
+            expects: Expects {
+                chantier: Some("at-10".into()),
+                ..Expects::default()
+            },
+        }
+    );
+    assert_eq!(
+        rows[4],
+        VerbRow {
+            action: "resume".into(),
+            label: "Resume".into(),
+            name: "agents.chantier.decide",
+            option: "resume".into(),
+            enabled: false,
+            reason: "session_live",
+            takes_note: true,
+            confirm: false,
+            expects: exp("at-10", 7),
+        }
+    );
+}
+
+#[test]
+fn named_session_is_the_holder_of_the_current_attempt_even_ended() {
+    let records = vec![
+        with_holder("s-9", Some(3), Life::Running),
+        with_holder("s-2", Some(7), Life::Ended),
+    ];
+    let rows = others(&Scene::of(at10_code_in_progress()).records(records));
+    assert_eq!(rows[0].label, "Stop s-2");
+}
+
+#[test]
+fn named_session_without_a_holder_is_the_highest_id_live_or_lost() {
+    let records = vec![
+        with_holder("s-2", Some(3), Life::Running),
+        with_holder("s-9", Some(4), Life::Lost),
+        with_holder("s-11", Some(5), Life::Ended),
+        with_holder("s-12", Some(6), Life::Released),
+    ];
+    let rows = others(&Scene::of(at10_code_in_progress()).records(records));
+    assert_eq!(rows[0].label, "Stop s-9");
+    assert_eq!(rows[2].expects.id.as_deref(), Some("s-9"));
+}
+
+#[test]
+fn a_released_holder_is_not_named() {
+    let records = vec![
+        with_holder("s-7", Some(7), Life::Released),
+        with_holder("s-2", Some(3), Life::Running),
+    ];
+    let rows = others(&Scene::of(at10_code_in_progress()).records(records));
+    assert_eq!(rows[0].label, "Stop s-2");
+}
+
+const REASONS: [&str; 9] = [
+    "",
+    "not_running",
+    "observation_available",
+    "not_lost",
+    "no_work_item",
+    "work_item_final",
+    "session_live",
+    "session_lost",
+    "phase_not_resumable",
+];
+
+const LIVES: [Life; 5] = [
+    Life::Reserved,
+    Life::Running,
+    Life::Ended,
+    Life::Lost,
+    Life::Released,
+];
+
+/// One scene per (life, has_ref, observed) of a current-attempt holder.
+fn every_holder() -> Vec<Scene> {
+    let mut out = Vec::new();
+    for life in LIVES {
+        for has_ref in [false, true] {
+            for observed in [false, true] {
+                let mut r = with_holder("s-7", Some(7), life);
+                r.has_ref = has_ref;
+                r.observation_since = observed.then(|| t(8));
+                out.push(Scene::of(at10_code_in_progress()).records(vec![r]));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn reasons_are_a_closed_set() {
+    let mut scenes = every_holder();
+    scenes.extend([s0(), Scene::of(ended_item()), validated()]);
+    for s in scenes {
+        let rows = others(&s);
+        assert!(rows.len() >= 5, "five rows always");
+        for r in rows {
+            assert!(REASONS.contains(&r.reason), "{}: {:?}", r.action, r.reason);
+            assert_eq!(r.enabled, r.reason.is_empty(), "{}", r.action);
+        }
+    }
+}
+
+#[test]
+fn per_record_rows_equal_session_verbs_for_generated_records() {
+    use anvil_agents::reconcile::{SessionVerbFacts, session_verbs};
+    use anvil_agents::session::{EndedAs, Lifecycle};
+    for s in every_holder() {
+        let r = &s.records[0];
+        // a Released holder is not named: its rows come from no session
+        if r.life == Life::Released {
+            continue;
+        }
+        let lifecycle = match r.life {
+            Life::Reserved => Lifecycle::Reserved,
+            Life::Running => Lifecycle::Running,
+            Life::Ended => Lifecycle::Ended(EndedAs::Stopped),
+            Life::Lost => Lifecycle::Lost,
+            Life::Released => unreachable!(),
+        };
+        let verbs = session_verbs(&SessionVerbFacts {
+            lifecycle,
+            has_ref: r.has_ref,
+            observation_since: r.observation_since,
+        });
+        let rows = others(&s);
+        assert_eq!(rows.len(), 5, "{r:?}");
+        for (row, (action, on)) in rows.iter().zip(verbs) {
+            assert_eq!(row.action, action);
+            assert_eq!(row.enabled, on.is_ok(), "{action} {r:?}");
+            assert_eq!(row.reason, on.err().unwrap_or(""), "{action} {r:?}");
+        }
+    }
+}
+
+#[test]
+fn resume_row_equals_actions_membership() {
+    let mut scenes = every_holder();
+    scenes.extend([
+        s0(),
+        Scene::of(ended_item()),
+        validated(),
+        Scene::of(at12_sheet_to_validate()),
+        Scene::of(at10_code_in_progress()),
+    ]);
+    for s in scenes {
+        let v = s.view();
+        let listed = v.actions.iter().find(|r| r.action == "resume");
+        let mirror = v
+            .other_actions
+            .iter()
+            .find(|r| r.action == "resume")
+            .expect("resume is always one of the five");
+        assert_eq!(mirror.enabled, listed.is_some(), "{:?}", s.records);
+        if let Some(l) = listed {
+            assert_eq!(mirror.reason, "");
+            assert_eq!(
+                (
+                    &mirror.label,
+                    mirror.name,
+                    &mirror.option,
+                    mirror.takes_note,
+                    &mirror.expects
+                ),
+                (&l.label, l.name, &l.option, l.takes_note, &l.expects)
+            );
+        } else {
+            assert_ne!(mirror.reason, "", "a disabled resume says why");
+        }
+    }
+}
+
+#[test]
+fn resume_reason_equals_resume_guard() {
+    for s in every_holder() {
+        let rows = others(&s);
+        let held = held_recs(&s.records);
+        let want = resume_guard(Some(&s.rec), &held);
+        assert_eq!(rows.len(), 5);
+        assert_eq!(rows[4].reason, want.err().unwrap_or(""), "{:?}", s.records);
+    }
+}

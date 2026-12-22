@@ -2,6 +2,7 @@
 //! `anvil_agents::chantier`; this file reads, sequences and writes. The end and the cleanup
 //! are in `agents_end.rs`. Specs and decisions: `.ctdd/stories/ST-39/`.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use anvil_agents::chantier::{
@@ -15,7 +16,7 @@ use anvil_agents::machine::next_launch;
 use anvil_agents::pilot::Extension;
 use anvil_agents::precheck::{Changed, CodeInput, Finding, Outcome, precheck_code, precheck_sheet};
 use anvil_agents::reconcile::{
-    Class, Held, HeldRec, StoredRefusal, class_of, decision_check, resume_sessions,
+    Class, Held, HeldRec, Prereq, StoredRefusal, class_of, decision_check, resume_sessions,
 };
 use anvil_agents::refusal::{
     CHANTIER_ENDED, CHANTIER_UNKNOWN, CYCLE_CAP_REACHED, INPUT_INVALID, LAUNCH_EXISTS,
@@ -25,6 +26,9 @@ use anvil_agents::refusal::{
 use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_agents::session::{Lifecycle, valid_name};
 use anvil_agents::sheet::parse_sheet;
+use anvil_agents::view::{
+    Facts as ViewFacts, Life, LimitFact, PrState, PrereqFact, RecordFact, RefusalFact, View, view,
+};
 use anvil_agents::wake::{PushKind, push_text};
 use anvil_core::{ForgeKind, ForgeState, RecordState, Status};
 use anvil_ctdd::lock::{DomainFiles, Kind, Ran, RunResult, Sealed, Violation};
@@ -36,7 +40,7 @@ use sha2::{Digest, Sha256};
 
 use super::orchestrator::of_project;
 use super::reconcile::warning_message;
-use super::session::{Rec, caller, hex, is_commit, lock, recs, recs_now};
+use super::session::{Rec, caller, hex, is_commit, lock, observed_since, read_at, recs, recs_now};
 use super::wake::{new_push, push_key};
 use super::*;
 
@@ -129,7 +133,7 @@ fn show_out() -> Vec<Property> {
         word("head", "Head of a submission, else empty.", false),
         word("digest", "Digest of a submission, else empty.", false),
     ];
-    vec![
+    let mut out = vec![
         word("chantier", "Work item.", true),
         word(
             "project",
@@ -215,7 +219,9 @@ fn show_out() -> Vec<Property> {
         ),
         prop("phases", "The phases, in order.", true, list(rows(phase))),
         prop("history", "Append-only history.", true, list(rows(entry))),
-    ]
+    ];
+    out.extend(view_props());
+    out
 }
 
 /// `cites` of `resume`, `back-<q>` and `reopen-<q>` (RG-208-45): one `cite_line` JSON per item.
@@ -262,7 +268,10 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             "Digest of the current phase's latest submission, else empty.",
             false,
         ),
-    ];
+    ]
+    .into_iter()
+    .chain(view_props())
+    .collect::<Vec<_>>();
     let [moved_rev, moved_already] = [
         prop(
             "rev",
@@ -581,9 +590,14 @@ pub(super) async fn load<S: Store>(
     view: &ModuleStore<'_, S>,
     name: &str,
 ) -> Result<Option<Stored>, ActionError> {
-    let Some(st) = present(view.state(CAT, name).await.map_err(map_store)?) else {
-        return Ok(None);
-    };
+    match present(view.state(CAT, name).await.map_err(map_store)?) {
+        Some(st) => stored_from(name, &st),
+        None => Ok(None),
+    }
+}
+
+/// The work item stored under `name` as `st` holds it; `None` when it is no work item.
+pub(super) fn stored_from(name: &str, st: &RecordState) -> Result<Option<Stored>, ActionError> {
     let bad = || {
         let why = format!("chantier {name}: a stored field does not decode");
         ActionError::tool_error("chantier_record_invalid", why)
@@ -604,7 +618,7 @@ pub(super) async fn load<S: Store>(
         lightened: t("lightened"),
         cap_da: t("cap_da").parse().unwrap_or(0),
         failed_base: t("failed_base").parse().unwrap_or(0),
-        launch_refused: refusal_of(&st),
+        launch_refused: refusal_of(st),
     }))
 }
 
@@ -620,6 +634,7 @@ fn refusal_of(st: &RecordState) -> Option<StoredRefusal> {
         tries: t("tries").parse().unwrap_or(0),
         not_before: t("not_before").parse().ok(),
         cause: t("cause"),
+        after: t("after"),
     })
 }
 
@@ -656,6 +671,7 @@ fn served_refusal(
     ];
     o.extend(r.not_before.map(|n| ("not_before", Value::Int(n as i64))));
     o.extend((!r.cause.is_empty()).then(|| ("cause", text(&r.cause))));
+    o.extend((!r.after.is_empty()).then(|| ("after", text(&r.after))));
     Some(object(o))
 }
 
@@ -824,16 +840,327 @@ fn show_of(name: &str, st: &Stored, sheet: &SheetView) -> Output {
             ("question", text(&st.question)),
             ("rev", Value::Int(st.rec.rev() as i64)),
             ("attempt", Value::Int(i64::from(st.rec.attempt()))),
-            (
-                "digest",
-                text(&digest_of(&st.rec, &docs_of(&st.rec, sheet))),
-            ),
+            ("digest", text(&digest_for(&st.rec, sheet))),
             ("phases", Value::List(phases.collect())),
             ("history", Value::List(history.collect())),
         ]
         .into_iter()
         .chain(pr_of(&st.rec.review).map(|n| ("pr", Value::Int(n as i64)))),
     )
+}
+
+/// RG-217-29: the clock budget of the forge reads of one `list` call.
+const LIST_FORGE_BUDGET_MS: u64 = 10_000;
+
+/// What the wiring reads for one item besides its record (RG-217-26): the session records of its
+/// `(project, name)`, the valid stored refusal, the prerequisites it names, the stored limit.
+#[derive(Default)]
+pub(super) struct Gathered {
+    pub(super) records: Vec<RecordFact>,
+    pub(super) refusal: Option<RefusalFact>,
+    pub(super) prerequisites: Vec<PrereqFact>,
+    pub(super) limit: Option<LimitFact>,
+    pub(super) question_open: bool,
+}
+
+/// What one `show` or `list` call reads once, for every item (RG-217-26).
+struct Seen {
+    all: Vec<Rec>,
+    since: Option<u64>,
+    limits: BTreeMap<String, (String, u64)>,
+    items: Vec<Item>,
+}
+
+/// The records of work item `name` of `project` (RG-217-36).
+fn mine_of<'a>(
+    all: &'a [Rec],
+    reg: &scope::Registry<'_>,
+    name: &str,
+    project: &str,
+) -> Vec<&'a Rec> {
+    let of = |x: &&Rec| x.chantier == name && scope::is_of(reg, &x.repo, project);
+    all.iter().filter(of).collect()
+}
+
+/// The stored refusal while it holds for the current attempt (RG-216-6).
+fn valid_refusal<'a>(
+    r: Option<&'a StoredRefusal>,
+    rec: &Chantier,
+    mine: &[&Rec],
+) -> Option<&'a StoredRefusal> {
+    let holders: Vec<Option<u32>> = mine.iter().map(|x| x.attempt).collect();
+    let lost = mine.iter().any(|x| x.lifecycle() == Lifecycle::Lost);
+    r.filter(|r| r.valid_for(rec.attempt(), &holders, lost))
+}
+
+/// The facts of one item out of what the call read (RG-217-26, 36, 37).
+fn gather(name: &str, st: &Stored, seen: &Seen, reg: &scope::Registry<'_>) -> Gathered {
+    let mine = mine_of(&seen.all, reg, name, &st.project);
+    let fact = |r: &&Rec| {
+        let life = match r.lifecycle() {
+            Lifecycle::Reserved => Life::Reserved,
+            Lifecycle::Running => Life::Running,
+            Lifecycle::Ended(_) => Life::Ended,
+            Lifecycle::Lost => Life::Lost,
+            Lifecycle::Released => Life::Released,
+        };
+        RecordFact {
+            id: r.id.clone(),
+            attempt: r.attempt,
+            life,
+            started_at: r.started_at,
+            lost_since: r.lost_at,
+            observation_since: seen.since.filter(|_| life == Life::Running),
+            has_ref: r.tool_ref.is_some(),
+            adopted: r.adopted,
+        }
+    };
+    let stored = valid_refusal(st.launch_refused.as_ref(), &st.rec, &mine);
+    let kind = |cause: &str| match cause {
+        "prerequisite_open" => Some(Prereq::Open),
+        "prerequisite_abandoned" => Some(Prereq::Abandoned),
+        "prerequisite_not_started" => Some(Prereq::NotStarted),
+        _ => None,
+    };
+    // ponytail: the latest limit of any kept record; per-attempt matching if windows overlap
+    let limit = mine
+        .iter()
+        .filter(|r| !r.released)
+        .filter_map(|r| seen.limits.get(&r.id))
+        .map(|(_, until)| *until)
+        .max()
+        .map(|until| LimitFact { until, since: None });
+    Gathered {
+        records: mine.iter().map(fact).collect(),
+        refusal: stored.map(|r| RefusalFact {
+            id: r.id.clone(),
+            transient: class_of(&r.id) == Class::Transient,
+            at: r.at,
+            not_before: r.not_before,
+        }),
+        prerequisites: stored
+            .filter(|r| r.id == "story_blocked")
+            .and_then(|r| {
+                Some(PrereqFact {
+                    story: r.after.clone(),
+                    kind: kind(&r.cause)?,
+                })
+            })
+            .into_iter()
+            .collect(),
+        limit,
+        question_open: !close_item(&seen.items, &st.question).is_empty(),
+    }
+}
+
+/// The view's facts for one item (RG-217-26): later stories' facts stay at their absent value
+/// through `Facts::later_absent` (RG-217-16).
+fn collect<'a>(
+    name: &'a str,
+    st: &'a Stored,
+    g: &'a Gathered,
+    pr: PrState,
+    digest: &'a str,
+    now: u64,
+) -> ViewFacts<'a> {
+    ViewFacts {
+        refusal: g.refusal.clone(),
+        pr,
+        limit: g.limit.clone(),
+        prerequisites: g.prerequisites.clone(),
+        question_open: g.question_open,
+        ..ViewFacts::later_absent(name, &st.rec, &g.records, now, digest)
+    }
+}
+
+fn verb_value(r: &anvil_agents::view::VerbRow) -> Value {
+    let text = |v: &str| Value::Str(v.into());
+    let x = &r.expects;
+    let expects = [
+        ("chantier", x.chantier.as_deref().map(text)),
+        ("id", x.id.as_deref().map(text)),
+        ("phase", x.phase.as_deref().map(text)),
+        ("rev", x.rev.map(|n| Value::Int(n as i64))),
+        ("digest", x.digest.as_deref().map(text)),
+        ("confirm", x.confirm.map(Value::Bool)),
+        ("extend_cap", x.extend_cap.as_deref().map(text)),
+        ("answer", x.answer.as_deref().map(text)),
+    ];
+    object([
+        ("action", text(&r.action)),
+        ("label", text(&r.label)),
+        ("name", text(r.name)),
+        ("option", text(&r.option)),
+        ("enabled", Value::Bool(r.enabled)),
+        ("reason", text(r.reason)),
+        ("takes_note", Value::Bool(r.takes_note)),
+        ("confirm", Value::Bool(r.confirm)),
+        (
+            "expects",
+            object(expects.into_iter().filter_map(|(k, v)| Some((k, v?)))),
+        ),
+    ])
+}
+
+/// The wire members of `view` (RG-217-1..3): an absent time or a `None` is an absent key.
+fn view_fields(v: &View) -> Vec<(&'static str, Value)> {
+    let text = |v: &str| Value::Str(v.into());
+    let time = |t: u64| Value::Int(t as i64);
+    let mut out = Vec::new();
+    if let Some(b) = &v.blocking {
+        let members = [
+            ("condition", Some(text(b.condition))),
+            ("owner", Some(text(&b.owner))),
+            ("since", b.since.map(time)),
+            ("until", b.until.map(time)),
+            (
+                "detail",
+                Some(Value::List(b.detail.iter().map(|d| text(d)).collect())),
+            ),
+        ];
+        out.push((
+            "blocking",
+            object(members.into_iter().filter_map(|(k, v)| Some((k, v?)))),
+        ));
+    }
+    if let Some(l) = &v.last_transition {
+        out.push((
+            "last_transition",
+            object([
+                ("rev", time(l.rev)),
+                ("kind", text(&l.kind)),
+                ("phase", text(&l.phase)),
+                ("by", text(&l.by)),
+                ("at", time(l.at)),
+            ]),
+        ));
+    }
+    out.push((
+        "actions",
+        Value::List(v.actions.iter().map(verb_value).collect()),
+    ));
+    out.push((
+        "other_actions",
+        Value::List(v.other_actions.iter().map(verb_value).collect()),
+    ));
+    out
+}
+
+/// `out` plus `view_fields(v)`; `show_of` itself is not edited (RG-217-35).
+fn with_view(mut out: Output, v: &View) -> Output {
+    if let Value::Object(o) = &mut out {
+        o.extend(view_fields(v).into_iter().map(|(k, x)| (k.to_string(), x)));
+    }
+    out
+}
+
+/// The four optional output properties `blocking`, `last_transition`, `actions`,
+/// `other_actions` of `show` and of each `list` row.
+fn view_props() -> Vec<Property> {
+    let blocking = vec![
+        word("condition", "Id of the leading blocking condition.", true),
+        word(
+            "owner",
+            "Who can lift it: pilot, system, provider, event, session <id> or story <id>.",
+            true,
+        ),
+        prop(
+            "since",
+            "When it started, ms; absent when unknown.",
+            false,
+            int(),
+        ),
+        prop(
+            "until",
+            "When the provider lifts it, ms; only on limit_until.",
+            false,
+            int(),
+        ),
+        prop(
+            "detail",
+            "Ids of the other raised conditions, in priority order.",
+            true,
+            list(string(None)),
+        ),
+    ];
+    let last = vec![
+        prop("rev", "Number of history entries.", true, int()),
+        word("kind", "Kind of the last history entry.", true),
+        word("phase", "Its phase, if any.", true),
+        word("by", "pilot, system or a session id.", true),
+        prop("at", "Its time, ms.", true, int()),
+    ];
+    vec![
+        prop(
+            "blocking",
+            "What the work item waits for, absent when nothing.",
+            false,
+            rows(blocking),
+        ),
+        prop(
+            "last_transition",
+            "The last history entry, absent when none.",
+            false,
+            rows(last),
+        ),
+        prop(
+            "actions",
+            "The pilot's gestures the engine accepts now.",
+            false,
+            list(verb_row_schema()),
+        ),
+        prop(
+            "other_actions",
+            "The five gestures of the named session, plus settle rows.",
+            false,
+            list(verb_row_schema()),
+        ),
+    ]
+}
+
+/// The `VerbRow` object schema of `actions` and `other_actions`.
+fn verb_row_schema() -> Schema {
+    let expects = vec![
+        word("chantier", "Work item.", false),
+        word("id", "Session id.", false),
+        word("phase", "Phase to reopen.", false),
+        prop("rev", "Revision the row was read at.", false, int()),
+        word("digest", "Digest of the submission to validate.", false),
+        prop("confirm", "Must be true.", false, Schema::Boolean),
+        word("extend_cap", "`true` to raise the cap, as text.", false),
+        word("answer", "release or keep.", false),
+    ];
+    rows(vec![
+        word("action", "Gesture id.", true),
+        word("label", "Text for the button.", true),
+        word("name", "Action to call.", true),
+        word("option", "Value of `option`, else empty.", true),
+        prop(
+            "enabled",
+            "True when the engine accepts it now.",
+            true,
+            Schema::Boolean,
+        ),
+        word("reason", "Why it is disabled, else empty.", true),
+        prop(
+            "takes_note",
+            "The call takes a note.",
+            true,
+            Schema::Boolean,
+        ),
+        prop(
+            "confirm",
+            "Ask the pilot to confirm first.",
+            true,
+            Schema::Boolean,
+        ),
+        prop("expects", "What the call must carry.", true, rows(expects)),
+    ])
+}
+
+/// RG-217-24: the digest `show` serves, one helper for `show` and `list`.
+fn digest_for(c: &Chantier, sheet: &SheetView) -> String {
+    digest_of(c, &docs_of(c, sheet))
 }
 
 pub(super) fn held_recs(records: &[&Rec]) -> Vec<HeldRec> {
@@ -1687,33 +2014,45 @@ impl<R: anvil_core::Repo> Agents<R> {
         st: &Stored,
         size: Size,
     ) -> Result<SheetView, ActionError> {
+        let all = recs(&ctx.store).await?;
+        Ok(self.sheet_in(&all, ctx.projects, name, st, size).await)
+    }
+
+    /// `sheet_view` over the session records already read.
+    async fn sheet_in(
+        &self,
+        all: &[Rec],
+        projects: &[anvil_core::ProjectRef],
+        name: &str,
+        st: &Stored,
+        size: Size,
+    ) -> SheetView {
         let none = SheetView::default();
         let (Some(who), Some((story, num))) = (st.rec.submitter("sheet"), story_of(name)) else {
-            return Ok(none);
+            return none;
         };
-        let all = recs(&ctx.store).await?;
-        let reg = scope::Registry(ctx.projects);
+        let reg = scope::Registry(projects);
         let Some(r) = all.iter().find(|r| {
             r.id == who
                 && r.chantier == name
                 && scope::is_of(&reg, &r.repo, &st.project)
                 && !r.copy.is_empty()
         }) else {
-            return Ok(none);
+            return none;
         };
         let Ok(commit) = self.repo.head(&r.copy).await else {
-            return Ok(none);
+            return none;
         };
         let path = format!(".ctdd/stories/{story}/01_story.md");
         let Ok(Some(text)) = checkout::blob_at(Path::new(&r.copy), &commit, &path) else {
-            return Ok(none);
+            return none;
         };
         let p = propose(&facts_of(Path::new(&st.repo), &num, &text, size));
-        Ok(SheetView {
+        SheetView {
             digest: hex(&Sha256::digest(format!("{commit}\n{text}"))),
             commit,
             proposal: Some((p.light, p.reasons)),
-        })
+        }
     }
 
     /// A `rev_stale` refusal carries the `state` `show` gives (sheet view included, RG-208-7); a read error never replaces it.
@@ -1732,48 +2071,170 @@ impl<R: anvil_core::Repo> Agents<R> {
         let at = d.get("rev").cloned();
         if let Ok(Some(st)) = read_stored(ctx, &c, &s(input, "project")).await
             && at == Some(Value::Int(st.rec.rev() as i64))
-            && let Ok(sheet) = self.sheet_view(ctx, &c, &st, Size::L).await
+            && let Ok(state) = self.shown(ctx, &c, &st).await
         {
-            let mut state = show_of(&c, &st, &sheet);
-            if self.read_facts(ctx, &st, &mut state).await.is_ok() {
-                d.insert("state".into(), state);
-            }
+            d.insert("state".into(), state);
         }
         Err(e.with_data(Value::Object(d)))
     }
 
-    /// RG-216-11, 27: the decision warnings and the merged-outside fact `show` carries.
-    async fn read_facts<S: Store>(
+    /// What one call reads once for every item (RG-217-26).
+    async fn seen<S: Store>(&self, ctx: &Context<'_, S>) -> Result<Seen, ActionError> {
+        let all = recs(&ctx.store).await?;
+        let at = self.data().ok().and_then(|d| read_at(&d));
+        let since = observed_since(all.iter(), at, ctx.clock.now());
+        let limits = super::limit::open_limits(&ctx.store).await?;
+        let (items, _) = ctx.store.items().await.map_err(map_store)?;
+        Ok(Seen {
+            all,
+            since,
+            limits,
+            items,
+        })
+    }
+
+    /// The `PrState` of `st` (RG-217-29): read for a live item with a review, a pilot principal
+    /// and `within` budget; else `Unreadable` without a read.
+    async fn pr_for<S: Store>(&self, ctx: &Context<'_, S>, st: &Stored, within: bool) -> PrState {
+        let pilot = matches!(
+            ctx.principal,
+            anvil_core::Principal::Pilot | anvil_core::Principal::LocalCli
+        );
+        match (
+            st.rec.review.as_str(),
+            within && pilot && st.rec.live().is_ok(),
+        ) {
+            ("", _) => PrState::NoReview,
+            (review, true) => self.pr_state(&st.repo, review).await,
+            _ => PrState::Unreadable,
+        }
+    }
+
+    /// `show` of a work item with a record: the fields of `show_of`, the decision warnings, the
+    /// merged-outside fact, the stored refusal and the blocking view (one forge read).
+    async fn shown<S: Store>(
         &self,
         ctx: &Context<'_, S>,
+        name: &str,
         st: &Stored,
-        out: &mut Value,
-    ) -> Result<(), ActionError> {
-        let (items, _) = ctx.store.items().await.map_err(map_store)?;
-        let open = !close_item(&items, &st.decision).is_empty();
+    ) -> Result<Output, ActionError> {
+        let seen = self.seen(ctx).await?;
+        let sheet = self
+            .sheet_in(&seen.all, ctx.projects, name, st, Size::L)
+            .await;
+        let reg = scope::Registry(ctx.projects);
+        let pr = self.pr_for(ctx, st, true).await;
+        let mut out = show_of(name, st, &sheet);
+        let key = (name, st.project.as_str());
+        let served = served_refusal(st.launch_refused.as_ref(), &st.rec, &seen.all, &reg, key);
+        let open = !close_item(&seen.items, &st.decision).is_empty();
         let warn = decision_check(&st.rec, &st.decision, open).id().map(|id| {
             let message = Value::Str(warning_message(id).into());
             object([("id", Value::Str(id.into())), ("message", message)])
         });
-        let merged = st.rec.live().is_ok()
-            && self.review_merged(&st.repo, &st.rec.review).await == Some(true);
-        if let Value::Object(o) = out {
+        if let Value::Object(o) = &mut out {
             o.insert(
                 "decision_warnings".into(),
                 Value::List(warn.into_iter().collect()),
             );
-            o.insert("merged_outside".into(), Value::Bool(merged));
+            o.insert("merged_outside".into(), Value::Bool(pr == PrState::Merged));
+            o.extend(served.map(|v| ("launch_refused".to_string(), v)));
         }
-        Ok(())
+        let g = gather(name, st, &seen, &reg);
+        let digest = digest_for(&st.rec, &sheet);
+        let facts = collect(name, st, &g, pr, &digest, ctx.clock.now());
+        Ok(with_view(out, &view(&facts)))
     }
 
-    /// One forge read of `review`: `Some(merged)`, `None` when there is none or it is unreadable.
-    pub(super) async fn review_merged(&self, repo: &str, review: &str) -> Option<bool> {
-        if review.is_empty() {
-            return None;
+    /// `list`: one read of the records, the items and the limits for every row; the forge only as
+    /// `pr_for` says, within `LIST_FORGE_BUDGET_MS` (RG-217-26, 29, 36).
+    async fn list_chantiers<S: Store>(&self, ctx: &Context<'_, S>) -> Result<Output, ActionError> {
+        let who = scope::caller_project(ctx).await?;
+        let reg = scope::Registry(ctx.projects);
+        let seen = self.seen(ctx).await?;
+        let start = ctx.clock.now();
+        let mut out = Vec::new();
+        for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
+            let text = |v: &str| Value::Str(v.into());
+            let stored = stored_from(&row.key, &row.state).ok().flatten();
+            let key = (row.name.as_str(), row.project.as_str());
+            let served = stored.as_ref().and_then(|st| {
+                served_refusal(st.launch_refused.as_ref(), &st.rec, &seen.all, &reg, key)
+            });
+            let mut fields = vec![
+                ("chantier", text(&row.name)),
+                ("project", text(&row.project)),
+            ];
+            let mut view_part = Vec::new();
+            match &stored {
+                Some(st) => {
+                    let c = &st.rec;
+                    // ponytail: the sheet view only for an old `sheet` entry with no stored digest
+                    let old = last_submitted(c)
+                        .is_some_and(|e| e.phase == "sheet" && e.digest.is_empty());
+                    let sheet = match old && c.live().is_ok() {
+                        true => {
+                            self.sheet_in(&seen.all, ctx.projects, &row.name, st, Size::L)
+                                .await
+                        }
+                        false => SheetView::default(),
+                    };
+                    let digest = digest_for(c, &sheet);
+                    fields.extend([
+                        ("current", text(&current_name(c))),
+                        ("end", text(c.end.as_str())),
+                        ("alert", text(c.alert.as_str())),
+                        ("review", text(&c.review)),
+                        ("rev", Value::Int(c.rev() as i64)),
+                        ("attempt", Value::Int(i64::from(c.attempt()))),
+                        ("digest", text(&digest)),
+                    ]);
+                    // ponytail: one forge read per live item with a review; a short-lived cache if polling cost shows
+                    let within = ctx.clock.now().saturating_sub(start) < LIST_FORGE_BUDGET_MS;
+                    let pr = self.pr_for(ctx, st, within).await;
+                    let g = gather(&row.name, st, &seen, &reg);
+                    let facts = collect(&row.name, st, &g, pr, &digest, ctx.clock.now());
+                    view_part = view_fields(&view(&facts));
+                    fields.extend(pr_of(&c.review).map(|n| ("pr", Value::Int(n as i64))));
+                }
+                None => fields.extend([
+                    ("current", text("unreadable")),
+                    ("end", text("")),
+                    ("alert", text("")),
+                    ("review", text("")),
+                    ("rev", Value::Int(0)),
+                    ("attempt", Value::Int(0)),
+                    ("digest", text("")),
+                ]),
+            }
+            fields.extend(served.map(|v| ("launch_refused", v)));
+            fields.extend(view_part);
+            out.push(object(fields));
         }
-        let read = self.forge.read(repo, ForgeKind::Review, review).await;
-        read.ok().map(|o| o.state == ForgeState::Merged)
+        Ok(object([("chantiers", Value::List(out))]))
+    }
+
+    /// RG-217-15, 29: one forge read of `review` as the view's `PrState`. `NoReview` for an
+    /// empty locator; `Unreadable` for a failed read; a review closed without merge reads `Open`
+    /// (never merged). The one reader: `review_merged` derives from it.
+    pub(super) async fn pr_state(&self, repo: &str, review: &str) -> PrState {
+        if review.is_empty() {
+            return PrState::NoReview;
+        }
+        match self.forge.read(repo, ForgeKind::Review, review).await {
+            Ok(o) if o.state == ForgeState::Merged => PrState::Merged,
+            Ok(_) => PrState::Open,
+            Err(_) => PrState::Unreadable,
+        }
+    }
+
+    /// `Some(merged)` of one read of `review`, `None` when there is none or it is unreadable.
+    pub(super) async fn review_merged(&self, repo: &str, review: &str) -> Option<bool> {
+        match self.pr_state(repo, review).await {
+            PrState::Merged => Some(true),
+            PrState::Open => Some(false),
+            _ => None,
+        }
     }
 
     pub(super) async fn chantier_action<S: Store>(
@@ -1785,22 +2246,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         let c = s(input, "chantier");
         match name {
             SHOW => match read_stored(ctx, &c, &s(input, "project")).await? {
-                Some(st) => {
-                    let sheet = self.sheet_view(ctx, &c, &st, Size::L).await?;
-                    let mut out = show_of(&c, &st, &sheet);
-                    let (all, reg) = (recs(&ctx.store).await?, scope::Registry(ctx.projects));
-                    let key = (c.as_str(), st.project.as_str());
-                    let served =
-                        served_refusal(st.launch_refused.as_ref(), &st.rec, &all, &reg, key);
-                    self.read_facts(ctx, &st, &mut out).await?;
-                    if let Value::Object(o) = &mut out {
-                        o.extend(served.map(|v| ("launch_refused".to_string(), v)));
-                    }
-                    Ok(out)
-                }
+                Some(st) => self.shown(ctx, &c, &st).await,
                 None => Ok(no_cycle(&c)),
             },
-            LIST => list_chantiers(ctx).await,
+            LIST => self.list_chantiers(ctx).await,
             SUBMIT => self.submit(&c, ctx).await,
             DECIDE => {
                 let ask = Ask {
@@ -2003,6 +2452,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         let cause = e.data().and_then(|d| input_text(d, "cause")).unwrap_or("");
         let now = ctx.clock.now();
+        let after = e.data().and_then(|d| input_text(d, "after")).unwrap_or("");
         let r = StoredRefusal::next(
             st.launch_refused.as_ref(),
             e.id(),
@@ -2010,7 +2460,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             attempt,
             now,
             cause,
-        );
+        )
+        .with_after(after);
         let fields = vec![
             ("launch_refused_id", r.id),
             ("launch_refused_message", r.message),
@@ -2022,6 +2473,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 r.not_before.map_or(String::new(), |n| n.to_string()),
             ),
             ("launch_refused_cause", r.cause),
+            ("launch_refused_after", r.after),
         ];
         let w = record(CAT, &st.key, fields);
         ctx.store.apply(&w).await.map_err(map_apply)?;
@@ -2845,60 +3297,6 @@ pub(super) fn stale_error(name: &str, st: &Stored, r: Refusal) -> ActionError {
     d.insert("rev".into(), Value::Int(st.rec.rev() as i64));
     d.insert("state".into(), show_of(name, st, &SheetView::default()));
     e.with_data(Value::Object(d))
-}
-
-async fn list_chantiers<S: Store>(ctx: &Context<'_, S>) -> Result<Output, ActionError> {
-    let who = scope::caller_project(ctx).await?;
-    let reg = scope::Registry(ctx.projects);
-    let mut out = Vec::new();
-    let all = recs(&ctx.store).await?;
-    for row in scope::rows(&ctx.store, &reg, scope::Scope::of(&who), CAT).await? {
-        let st = row.state;
-        let served = Chantier::decode(|k| st.text(k))
-            .ok()
-            .flatten()
-            .and_then(|c| {
-                let key = (row.name.as_str(), row.project.as_str());
-                served_refusal(refusal_of(&st).as_ref(), &c, &all, &reg, key)
-            });
-        let text = |v: &str| Value::Str(v.into());
-        let fields = match Chantier::decode(|k| st.text(k)) {
-            Ok(Some(c)) => [
-                ("current", text(&current_name(&c))),
-                ("end", text(c.end.as_str())),
-                ("alert", text(c.alert.as_str())),
-                ("review", text(&c.review)),
-                ("rev", Value::Int(c.rev() as i64)),
-                ("attempt", Value::Int(i64::from(c.attempt()))),
-                ("digest", text(&digest_of(&c, ""))),
-            ],
-            _ => [
-                ("current", text("unreadable")),
-                ("end", text("")),
-                ("alert", text("")),
-                ("review", text("")),
-                ("rev", Value::Int(0)),
-                ("attempt", Value::Int(0)),
-                ("digest", text("")),
-            ],
-        };
-        let head = [
-            ("chantier", text(&row.name)),
-            ("project", text(&row.project)),
-        ];
-        let served = served.map(|v| ("launch_refused", v));
-        let review = Chantier::decode(|k| st.text(k))
-            .ok()
-            .flatten()
-            .map(|c| c.review);
-        let pr = review
-            .and_then(|r| pr_of(&r))
-            .map(|n| ("pr", Value::Int(n as i64)));
-        out.push(object(
-            head.into_iter().chain(fields).chain(served).chain(pr),
-        ));
-    }
-    Ok(object([("chantiers", Value::List(out))]))
 }
 
 async fn cycle_set<S: Store>(

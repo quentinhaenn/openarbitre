@@ -159,9 +159,19 @@ pub struct StoredRefusal {
     /// Transient only.
     pub not_before: Option<u64>,
     pub cause: String,
+    /// The dependency a `story_blocked` refusal waits for, else empty (RG-217-37 A2).
+    pub after: String,
 }
 
 impl StoredRefusal {
+    /// The same refusal naming the dependency it waits for.
+    pub fn with_after(self, after: &str) -> StoredRefusal {
+        StoredRefusal {
+            after: after.into(),
+            ..self
+        }
+    }
+
     /// Served only for the current attempt with no holder; `session_lost` also needs `any_lost`.
     pub fn valid_for(&self, current: u32, holders: &[Option<u32>], any_lost: bool) -> bool {
         self.attempt == current
@@ -189,8 +199,38 @@ impl StoredRefusal {
             tries,
             not_before: (class_of(id) == Class::Transient).then(|| now + backoff_ms(tries)),
             cause: cause.into(),
+            after: String::new(),
         }
     }
+}
+
+/// What the per-record session verbs read (RG-217-37 A1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SessionVerbFacts {
+    pub lifecycle: Lifecycle,
+    pub has_ref: bool,
+    /// Set when the tool list was not read in time (RG-216-17); only a `Running` record keeps it.
+    pub observation_since: Option<u64>,
+}
+
+/// `(action, Ok when enabled | Err(reason))`.
+pub type Verb = (&'static str, Result<(), &'static str>);
+
+/// RG-216-25, one guard for `session.list` and the view: `stop`, `declare_lost`,
+/// `declare_ended`, in that order. Reasons: `not_running`, `observation_available`, `not_lost`.
+pub fn session_verbs(f: &SessionVerbFacts) -> [Verb; 3] {
+    let running = f.lifecycle == Lifecycle::Running;
+    let gate = |ok: bool, why| if ok { Ok(()) } else { Err(why) };
+    let ended = f.lifecycle == Lifecycle::Lost || (running && !f.has_ref);
+    [
+        ("stop", gate(running && f.has_ref, "not_running")),
+        (
+            "declare_lost",
+            gate(running, "not_running")
+                .and(gate(f.observation_since.is_some(), "observation_available")),
+        ),
+        ("declare_ended", gate(ended, "not_lost")),
+    ]
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
