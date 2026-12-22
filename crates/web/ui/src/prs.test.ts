@@ -94,8 +94,9 @@ test('Merge anyway is offered for a failed or unreadable summary only', () => {
   for (const id of ['pr_draft', 'pr_checks_failed', 'pr_head_moved', 'pr_override_reason_invalid']) assert.equal(mergeAnywayOffered(id), false, id)
 })
 
-test('an unreadable decision summary names the module that may be off', () => {
-  assert.equal(outcomeLine({ ok: false, id: 'pr_decision_unreadable', message: '' }).text, 'Refused: the decision summary could not be read, or the Diff module is off. Merge anyway needs a written reason.')
+test('a decision check that was not made says so and why, and Merge anyway is offered', () => {
+  assert.equal(outcomeLine({ ok: false, id: 'pr_decision_not_made', message: '' }).text, 'Refused: the decision check was not made: the Diff module is off. Merge anyway needs a written reason.')
+  assert.equal(mergeAnywayOffered('pr_decision_not_made'), true)
 })
 
 test('every refusal id of the server has a plain sentence', () => {

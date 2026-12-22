@@ -1,6 +1,6 @@
 # ST-243 - A merge never skips the decision check in silence
 
-**Waits for the pilot's go: it changes the merge gate. No product code yet; the red tests are written, not run.** Does not wait for the rest of ST-243.
+**No product code yet; the red tests are written, not run.** It changes the merge gate, so the contract rows below are the pilot's to sign. Does not wait for the rest of ST-243.
 
 ## Today
 
@@ -10,30 +10,46 @@ This was a written choice: ST-53, `02_specs.md` RG-ST53-3.8 and row 49, from bef
 
 ## Change
 
-With no decision check to call, the gate sends `unreadable` instead of nothing. The merge is then refused with `pr_decision_unreadable`, which exists, and **Merge anyway** asks for a written reason, kept in the commit and in the journal.
+With no decision check to call, the gate sends `not_made` instead of nothing. The merge is refused, says why, and **Merge anyway** asks for a written reason.
 
 | Contract | Before | After |
 |---|---|---|
-| `prs.merge` from the page, module `diff` off | merged, `decision_check = not_available` | refused `pr_decision_unreadable`; with a reason, merged and `overridden` |
-| text of `pr_decision_unreadable` | "could not be read" | "could not be read, or the Diff module is off" |
+| `prs.merge` from the page, module `diff` off | merged, `decision_check = not_available` | refused; with a reason, merged and `overridden` |
+| new refusal `pr_decision_not_made` | none | "the decision check was not made: the Diff module is off" |
+| `decision_state`, set by the gate only | `pass`, `fail`, `unreadable` | also `not_made` |
+| commit line `Decision-Check:`, journal field `override_check` | `fail (...)`, `unreadable` | also `not made (diff module off)`, `not_made` |
 
-No new id, no new field. RG-ST53-3.8 and its rows 49 and 51 are rewritten with the code.
+A first version reused `pr_decision_unreadable`. It would have told the pilot, and the history, that a summary was broken when none had been made.
+
+RG-ST53-3.8 and its rows 49 and 51 are rewritten with the code.
 
 **Cost:** while the module is off, every merge from the page needs a reason. Turning the module on removes it.
 
+### The pilot's conditions, as relayed on 2026-12-22
+
+| Condition | How it is met | Check |
+|---|---|---|
+| mandatory | the server refuses without it. Blank, spaces or invisible characters are refused too (`reason_ok`) | `prs_tests.rs`, new test |
+| explicit | one line he types, 1 to 500 characters, never filled in for him | read: `MergeBox.tsx` starts it empty |
+| recorded in the history | in the merge commit and in the journal's merge record, with what the check was | same test |
+| visible before the confirmation | the first click merges nothing. The box then shows that the check was not made and why, above the reason and the "Merge anyway" button | `prs.test.ts` for the sentence; the page is to be looked at once built |
+| reserved to the pilot | `prs.merge` is `pilot_only`: only the page's pilot route, with the open Touch ID window | exists: `the_generic_route_refuses_a_merge`, `a_merge_with_the_window_closed_never_reaches_the_action` |
+
 ## Plan
 
-1. `decision_input`: `None` gives `("unreadable", Vec::new())`.
-2. The sentence, in `crates/prs/src/rules.rs` and `crates/web/ui/src/prs.ts`.
-3. ST-53's three lines, and the doc comment of `decision_input`.
+1. `Verdict::NotMade` and `Refusal::DecisionNotMade` (`crates/prs/src/rules.rs`): refusal, sentence, commit line.
+2. `decision_input`: `None` gives `("not_made", Vec::new())`; `verdict_of` and `override_check` in `wiring/prs.rs`.
+3. The page: the sentence, and `mergeAnywayOffered`.
+4. ST-53's three lines, the doc comments of `decision_input` and `decide`.
 
 ## Red tests
 
-- `gate.rs`, `with_no_summary_action_the_verdict_is_unreadable_and_the_clients_is_dropped`: replaces a test that required the opposite.
+- `gate.rs`, `with_no_summary_action_the_verdict_is_not_made_and_the_clients_is_dropped`: replaces a test that required the opposite.
 - `serve/tests_go.rs`, `the_gate_drops_a_verdict_sent_by_the_client`: the same, through the whole gate.
-- `prs.test.ts`, `an unreadable decision summary names the module that may be off`.
+- `prs_tests.rs`, `a_check_that_was_not_made_needs_a_reason_kept_in_the_commit_and_the_journal`.
+- `prs.test.ts`, `a decision check that was not made says so and why, and Merge anyway is offered`.
 
-Unchanged: `prs_tests.rs` keeps `not_available` for a call made without the gate. `prs.merge` is `pilot_only`, so only the page reaches it.
+Unchanged: `prs_tests.rs` keeps `not_available` for a call made without the gate; nothing but the page reaches `prs.merge`.
 
 ## Not covered
 

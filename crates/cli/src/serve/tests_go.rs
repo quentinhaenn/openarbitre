@@ -1317,7 +1317,7 @@ fn the_gate_drops_a_verdict_sent_by_the_client() {
     // this catalogue has no `diff.summarize`: the client's "pass" does not stand in for it
     assert_eq!(
         o.get("decision_state"),
-        Some(&Value::Str("unreadable".into()))
+        Some(&Value::Str("not_made".into()))
     );
 }
 

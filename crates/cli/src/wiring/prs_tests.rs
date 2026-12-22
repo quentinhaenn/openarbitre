@@ -525,6 +525,37 @@ fn an_unreadable_summary_can_be_overridden() {
     );
 }
 
+/// ST-243, merge-check.md: a check that was not made asks for a reason, and the record says so.
+#[test]
+fn a_check_that_was_not_made_needs_a_reason_kept_in_the_commit_and_the_journal() {
+    let f = fixture("not-made");
+    f.bind("employer", "emp");
+    let state = ("decision_state", "not_made");
+    assert_eq!(id(f.merge_with(&[state])), "pr_decision_not_made");
+    for blank in ["", "   ", "\u{200B}"] {
+        let r = f.merge_with(&[state, ("override_reason", blank)]);
+        assert_eq!(id(r), "pr_override_reason_invalid", "{blank:?}");
+    }
+    assert_eq!(f.calls("merge"), 0);
+    let out = f
+        .merge_with(&[state, ("override_reason", "read by hand")])
+        .expect("merged");
+    assert_eq!(
+        field(&out, "decision_check"),
+        Value::Str("overridden".into())
+    );
+    assert_eq!(
+        f.sim.calls().last().expect("call").message,
+        "body\n\nDecision-Override: read by hand\nDecision-Check: not made (diff module off)"
+    );
+    let (_, merge) = &f.merges()[0];
+    assert_eq!(
+        merge.text("override_reason").as_deref(),
+        Some("read by hand")
+    );
+    assert_eq!(merge.text("override_check").as_deref(), Some("not_made"));
+}
+
 #[test]
 fn a_reason_with_a_pass_or_no_verdict_leaves_no_trace() {
     for state in [Some("pass"), None] {
