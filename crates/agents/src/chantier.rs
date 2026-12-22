@@ -3,18 +3,20 @@
 
 use serde_json::{Value, json};
 
-use crate::change::{Change, PrChange};
+use crate::change::{AnchorRec, Change, PrChange, patch_differs};
 use crate::key::{id, strip_control};
 use crate::pilot::Malformed;
 use crate::reconcile::Held;
 use crate::refusal::{
-    CHANGED, CHANTIER_ENDED, CITE_INVALID, INPUT_INVALID, NOT_PILOT_ACTION, PHASE_CHANGED,
-    PHASE_INVALID, PHASE_NOT_VALIDATED, PHASE_ROLE_REFUSED, PHASE_TRANSITION_REFUSED,
-    PHASE_WAITING, REV_STALE, ROLE_HAS_NO_CARD, Refusal, SESSION_FENCED, SESSION_LOST,
+    CHANGED, CHANTIER_ENDED, CITE_INVALID, INPUT_INVALID, NOT_PILOT_ACTION, PATCH_UNCHANGED,
+    PATCH_UNREADABLE, PHASE_CHANGED, PHASE_INVALID, PHASE_NOT_VALIDATED, PHASE_ROLE_REFUSED,
+    PHASE_TRANSITION_REFUSED, PHASE_WAITING, REV_STALE, ROLE_HAS_NO_CARD, Refusal, SESSION_FENCED,
+    SESSION_LOST,
 };
 use crate::session::valid_name;
 use crate::transition::{Cell, Kind, at_of, cell};
 use crate::wake::NOTE_MAX;
+use anvil_core::Anchor;
 
 pub const MAX_PHASES: usize = 12;
 pub const MAX_ROLES: usize = 8;
@@ -772,8 +774,11 @@ impl Chantier {
 
     /// `end_for` once the merged patch was read (RG-208-27). `patch_ok`: the merged change is the
     /// validated one, `false` when unreadable; ignored unless the PR is merged.
-    pub fn end_with(&self, _merged: Option<bool>, _patch_ok: bool) -> Option<End> {
-        todo!("T-14")
+    pub fn end_with(&self, merged: Option<bool>, patch_ok: bool) -> Option<End> {
+        match self.end_for(merged) {
+            Some(End::Ended) if merged == Some(true) && !patch_ok => Some(End::OutsideCycle),
+            end => end,
+        }
     }
 
     /// The final state; `OutsideCycle` raises the alert and logs `cycle_bypassed`.
@@ -833,6 +838,13 @@ impl Chantier {
                 }
                 if !e.cites.is_empty() {
                     o["cites"] = e.cites.iter().map(cite_json).collect();
+                }
+                if let Some(c) = &e.change {
+                    o["merge_base"] = c.merge_base.as_str().into();
+                    o["patch"] = c.patch.as_str().into();
+                    if !c.anchors.is_empty() {
+                        o["anchors"] = c.anchors.iter().map(anchor_json).collect();
+                    }
                 }
                 o
             })
@@ -1080,6 +1092,35 @@ impl Chantier {
         ))
     }
 
+    /// RG-208-42: accepts the PR as read now as the validated change; phases untouched.
+    fn rebind(
+        &self,
+        head: &str,
+        pr: Option<&PrChange>,
+        by: &str,
+        now: u64,
+    ) -> Result<Self, Refusal> {
+        let Some(pr) = pr.filter(|_| !self.review.is_empty()) else {
+            let why = "the PR's change could not be read";
+            return Err(Refusal::new(PATCH_UNREADABLE, "pr", why));
+        };
+        if head != pr.head {
+            let why = "the PR head moved since you saw it";
+            return Err(Refusal::new(PHASE_CHANGED, "head", why));
+        }
+        if patch_differs(self, Some(pr)).is_none() {
+            let why = "the PR still is the validated change";
+            return Err(Refusal::new(PATCH_UNCHANGED, "patch", why));
+        }
+        let mut n = self.clone();
+        n.log("rebound", "", by, now);
+        if let Some(e) = n.history.last_mut() {
+            e.head = head.into();
+            e.change = Some(pr.change.clone());
+        }
+        Ok(n)
+    }
+
     /// RG-208-6: unknown actor, replay, final, `rev_stale`, table, digest, specifics.
     pub fn apply(&self, ev: &PilotEvent, call: &Call) -> Result<Applied, Refusal> {
         let system_end = call.actor == Actor::System && matches!(ev, PilotEvent::End { .. });
@@ -1153,7 +1194,7 @@ impl Chantier {
             PilotEvent::Amend { list } => self.amend(list, now)?,
             PilotEvent::Abandon => done(self.finish(End::Abandoned, by, now)),
             PilotEvent::End { end } => done(self.finish(*end, by, now)),
-            PilotEvent::Rebind { .. } => todo!("T-14"),
+            PilotEvent::Rebind { head, pr } => done(self.rebind(head, *pr, by, now)?),
         };
         step.next.stamp(self.history.len());
         if !system_end && let Some(e) = step.next.history.last_mut() {
@@ -1267,7 +1308,7 @@ fn entry_of(o: &Value) -> Result<Entry, Malformed> {
                 .map(cite_of)
                 .collect::<Result<_, _>>()?,
         },
-        change: None, // T-14: decode `merge_base`, `patch`, `anchors`
+        change: change_of(o)?,
     })
 }
 
@@ -1279,6 +1320,60 @@ pub fn cite_line(c: &Cite) -> String {
 /// The citation of a JSON line, `None` when malformed.
 pub fn cite_from_line(line: &str) -> Option<Cite> {
     cite_of(&serde_json::from_str(line).ok()?).ok()
+}
+
+fn anchor_json(a: &AnchorRec) -> Value {
+    match a.anchor {
+        Anchor::Range { start, end } => {
+            json!({"path": a.path, "kind": "range", "start": start, "end": end})
+        }
+        Anchor::After { line } => json!({"path": a.path, "kind": "after", "line": line}),
+    }
+}
+
+fn anchor_of(o: &Value) -> Result<AnchorRec, Malformed> {
+    let n = |k: &str| {
+        let v = o.get(k).and_then(Value::as_u64);
+        v.and_then(|v| u32::try_from(v).ok()).ok_or(Malformed)
+    };
+    let anchor = match str_in(o, "kind")?.as_str() {
+        "range" => Anchor::Range {
+            start: n("start")?,
+            end: n("end")?,
+        },
+        "after" => Anchor::After { line: n("line")? },
+        _ => return Err(Malformed),
+    };
+    Ok(AnchorRec {
+        path: str_in(o, "path")?,
+        anchor,
+    })
+}
+
+fn change_of(o: &Value) -> Result<Option<Change>, Malformed> {
+    if ["merge_base", "patch", "anchors"]
+        .iter()
+        .all(|k| o.get(k).is_none())
+    {
+        return Ok(None);
+    }
+    let text = |k: &str| {
+        let v = str_in(o, k)?;
+        if v.is_empty() { Err(Malformed) } else { Ok(v) }
+    };
+    Ok(Some(Change {
+        merge_base: text("merge_base")?,
+        patch: text("patch")?,
+        anchors: match o.get("anchors") {
+            None => Vec::new(),
+            Some(a) => a
+                .as_array()
+                .ok_or(Malformed)?
+                .iter()
+                .map(anchor_of)
+                .collect::<Result<_, _>>()?,
+        },
+    }))
 }
 
 fn cite_json(c: &Cite) -> Value {
