@@ -1,6 +1,6 @@
 //! ST-197 T-8: the pure document rules (RG-197-2, 3, 9, 17, 21, 22, 28).
 
-use anvil_agents::chantier::State;
+use anvil_agents::chantier::{Chantier, State, Step, builtin_full};
 use anvil_agents::refusal::Refusal;
 use anvil_agents::work::{
     DocKind, DocRef, DocState, doc_state, doc_text, docs_preimage, next_revision,
@@ -55,6 +55,110 @@ fn a_document_with_no_revision_is_absent_in_every_phase_state() {
         assert_eq!(got, DocState::Absent, "{owner:?}");
         assert!(when("TR-02", case(&(0u32, owner)), got == DocState::Absent));
     }
+}
+
+// ---- the moves of a document ----
+
+/// The moves `laws/document.law` allows (TR-02).
+const ALLOWED: [(DocState, DocState); 9] = [
+    (DocState::Absent, DocState::Open),
+    (DocState::Open, DocState::Waiting),
+    (DocState::Waiting, DocState::Approved),
+    (DocState::Waiting, DocState::Open),
+    (DocState::Approved, DocState::Open),
+    (DocState::Open, DocState::Closed),
+    (DocState::Waiting, DocState::Closed),
+    (DocState::Approved, DocState::Closed),
+    (DocState::Closed, DocState::Open),
+];
+
+/// The `da` document of one work item of the full cycle, and the moves it has made.
+struct Item {
+    chantier: Chantier,
+    last_n: u32,
+    moves: Vec<(DocState, DocState)>,
+}
+
+impl Item {
+    fn state(&self) -> DocState {
+        let phase = self.chantier.phases.iter().find(|p| p.name == "da");
+        doc_state(self.last_n, phase.expect("da").state)
+    }
+
+    fn moved(&mut self, from: DocState) {
+        let to = self.state();
+        if from == to {
+            return;
+        }
+        let allowed = ALLOWED.contains(&(from, to));
+        assert!(
+            when("TR-02", case(&(from, to)), allowed),
+            "{from:?} -> {to:?}"
+        );
+        if !self.moves.contains(&(from, to)) {
+            self.moves.push((from, to));
+        }
+    }
+
+    fn step(&mut self, f: impl FnOnce(&Chantier) -> Result<Step, Refusal>) {
+        let from = self.state();
+        self.chantier = f(&self.chantier).expect("the machine takes the step").next;
+        self.moved(from);
+    }
+
+    fn revise(&mut self) {
+        let from = self.state();
+        self.last_n = next_revision(from, self.last_n).expect("takes a revision");
+        self.moved(from);
+    }
+
+    fn submit(&mut self, role: &str) {
+        self.step(|c| c.submit(role, "s-1", 1));
+    }
+
+    fn decide(&mut self, option: &str) {
+        self.step(|c| c.decide(option, 1));
+    }
+
+    fn reopen(&mut self, phase: &str) {
+        self.step(|c| c.reopen(phase, 1));
+    }
+
+    /// `sheet` handed over and validated: the `da` phase starts.
+    fn pass_sheet(&mut self) {
+        self.submit("planner");
+        self.decide("validate");
+    }
+}
+
+// CTDD: TR-02
+#[test]
+fn the_phase_machine_moves_a_document_only_as_allowed() {
+    let mut item = Item {
+        chantier: Chantier::create(&builtin_full(), "pilot", 1),
+        last_n: 0,
+        moves: Vec::new(),
+    };
+    item.pass_sheet();
+    item.revise();
+    item.submit("devil-advocate");
+    item.decide("validate");
+    item.reopen("da");
+    item.submit("devil-advocate");
+    item.decide("resume");
+    item.reopen("sheet");
+    item.pass_sheet();
+    item.submit("devil-advocate");
+    item.decide("back-sheet");
+    item.pass_sheet();
+    item.submit("devil-advocate");
+    item.decide("validate");
+    item.reopen("sheet");
+
+    for m in ALLOWED {
+        assert!(item.moves.contains(&m), "never produced: {m:?}");
+    }
+    assert_eq!(item.moves.len(), ALLOWED.len());
 }
 
 // ---- revision numbers ----

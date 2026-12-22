@@ -1809,3 +1809,30 @@ fn check_is_read_only_tree_and_store_byte_identical() {
     assert_eq!(snapshot(&d), tree);
     assert_eq!(dump(), store);
 }
+
+// RG-209-8: a verdict row is keyed by law and rule, not by rule id alone.
+#[test]
+fn two_laws_sharing_a_rule_id_are_each_served_their_own_verdict() {
+    let f = fx("two-laws");
+    let d = repo("two-laws", LAW);
+    let other = LAW.replace("\\domain pricing", "\\domain billing");
+    std::fs::write(d.join("laws/billing.law"), other).unwrap();
+    commit(&d);
+    for (domain, verdict) in [("billing", "FAIL"), ("pricing", "PASS")] {
+        let mut rec: serde_json::Value =
+            serde_json::from_str(&record_json(&d, &head(&d), true, "l", "s")).unwrap();
+        rec["domain"] = domain.into();
+        rec["rows"][0]["verdict"] = verdict.into();
+        f.plant(&d, domain, &rec.to_string());
+    }
+    let out = f.status(&d);
+    let served: Vec<(&str, &str)> = items(get(&out, "domains"))
+        .iter()
+        .flat_map(|dom| {
+            items(get(dom, "verdicts"))
+                .iter()
+                .map(|v| (text(get(dom, "domain")), text(get(v, "verdict"))))
+        })
+        .collect();
+    assert_eq!(served, [("billing", "FAIL"), ("pricing", "PASS")]);
+}
