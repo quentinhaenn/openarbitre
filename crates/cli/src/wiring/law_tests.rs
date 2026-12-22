@@ -1836,3 +1836,25 @@ fn two_laws_sharing_a_rule_id_are_each_served_their_own_verdict() {
         .collect();
     assert_eq!(served, [("billing", "FAIL"), ("pricing", "PASS")]);
 }
+
+// RG-209-9: `law.status` reads any repository, so reading it runs no program its config names.
+#[test]
+fn status_runs_no_program_of_the_repository() {
+    let f = fx("hostile");
+    let d = repo("hostile", LAW);
+    commit(&d);
+    let marker = f.dir.join("ran");
+    std::fs::write(d.join(".gitattributes"), "*.rs filter=mark\n").unwrap();
+    let touch = format!("touch '{}'; cat", marker.display());
+    git(&d, &["config", "filter.mark.clean", &touch]);
+    git(&d, &["config", "core.fsmonitor", &touch]);
+    // the date moves, the content does not: git must run the filter to tell
+    let file = std::fs::File::options()
+        .write(true)
+        .open(d.join("src/lib.rs"))
+        .unwrap();
+    file.set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+    f.status(&d);
+    assert!(!marker.exists(), "a program of the repository ran");
+}

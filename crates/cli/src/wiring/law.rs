@@ -522,24 +522,10 @@ fn check_crates<'a>(specs: impl Iterator<Item = &'a Spec>) -> BTreeSet<String> {
         .collect()
 }
 
-/// Trimmed standard output of a git command in `root`, which leaves the index as it is; `None` when it fails.
-fn git(root: &Path, args: &[&str]) -> Option<String> {
-    std::process::Command::new("git")
-        .current_dir(root)
-        .arg("--no-optional-locks")
-        .args(args)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-}
-
 /// Revision of `domain` read from the working tree now (RG-209-9); `clean` is the targeted `dirty` (D-1): tracked changes, and untracked files under `laws/` or in a verified package.
 fn revision(root: &Path, names: &[String], domain: &str, spec: Option<&Spec>) -> Revision {
     let wanted = check_crates(spec.into_iter());
-    let mut untracked: Vec<String> = ["ls-files", "--others", "--exclude-standard", "--", "laws"]
-        .map(String::from)
-        .to_vec();
+    let mut untracked: Vec<String> = vec!["laws".into()];
     untracked.extend(
         crates(root, names)
             .into_iter()
@@ -556,10 +542,8 @@ fn revision(root: &Path, names: &[String], domain: &str, spec: Option<&Spec>) ->
     let hash =
         |p: String| std::fs::read(root.join(p)).map_or_else(|_| String::new(), |b| sha256_hex(&b));
     Revision {
-        head: git(root, &["rev-parse", "HEAD"]).unwrap_or_default(),
-        clean: git(root, &["status", "--porcelain", "--untracked-files=no"])
-            .is_some_and(|s| s.is_empty())
-            && git(root, &untracked).is_some_and(|s| s.is_empty()),
+        head: repo::head(root).unwrap_or_default(),
+        clean: repo::clean(root, &untracked),
         law_hash: hash(format!("laws/{domain}.law")),
         spec_hash: hash(spec_path(domain)),
     }
