@@ -70,8 +70,15 @@ Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by th
 | Review: steady layout, honest disabled actions, quiet empty parts, unreadable source state | UX | ST-235 |
 | store states `deferred` and `admin_closed` (full cycle, after the ST-197 cutover; reason, author, date, ref; resume conditions; never bypasses a mandatory validation; store, Work and Needs you consistent) | A | ST-236 |
 | homonymous stories in different repositories: identity includes repository and project, working copies of one story stay deduplicated | UX | ST-237 |
+| Verify: page not blocked, no false PASS, then faster | Laws | ST-238 |
+| approval of every phase on evidence that was shown | UX | ST-239 |
+| only the pilot ends a work item | C | ST-240 |
+| registered accesses for external sessions (paused) | C | ST-241 |
+| Review read in three levels | C.3 | ST-242 |
+| one model of identity and authorisation (paused) | all | ST-243 |
+| S-A6 delivery of the pilot's requests to the right agent | A | ST-244 |
 
-**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-238.
+**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-245.
 
  Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 
