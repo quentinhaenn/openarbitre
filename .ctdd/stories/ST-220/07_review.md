@@ -35,3 +35,27 @@ Ponytail lens: the `live` option of `buildModel`, `src()` and two copies of `sho
 Left, with reason: `toReview` drops a decision without id or summary (the engine emits none); `j`/`k` do not reach "Other decisions" (B.3 brings one list); `o` stays on a source still being read, `]` moves on; `render/*.mjs` journeys are run by hand, like `reading.mjs`.
 Wrong cases tried, each made a test fail, then restored: link ignoring the base; zero rules reading as evaluated; the head check of a verdict removed; an unreadable source not counted; a source counted on opening; an unlisted pull request keeping its blocker; verdicts of another head not counted; a merged pull request accepting verdicts.
 Not checked: a verdict against the real service with a real Touch ID window. The journey uses a stubbed service.
+
+## Fifth pass (T-13): skipped and neutral checks
+
+One independent reviewer (Opus, read-only, `reviewer` + `ponytail-review`), one round on 61e5842c: not blocking, 3 should-fix, 5 nits. The merge guard is unchanged in code and in behaviour.
+Fixed: a success rollup contradicted by its own checks is no longer drawn as a pass in the old list; "none of the checks listed succeeded" (the list stops at 50); the contract row is written as a proposal in `04_plan.md`, for the pilot to sign; an empty list under a success says so; the counts are in the icon's tooltip; a test renamed after what it checks; one helper instead of three copies.
+Left, with reason: a list stored before the upgrade keeps `success` for a skipped check until its next refresh (no migration for a cache).
+Wrong cases tried, each made a test fail, then restored: `SKIPPED` read as a success in the engine; a success rollup always drawn as a pass; the contradicting checks ignored.
+The fixes after the review were checked by tests, not by a second review.
+
+## Sixth pass (T-14): the merge from the review page
+
+One independent reviewer (Opus, read-only, `reviewer` + `ponytail-review`), two rounds.
+
+**Round 1, on c6fa7b5e: blocking.** With the "a session is still working" question open, a push made "Yes, merge" send the new head, which the pilot had not read. Seven should-fix with it. Fixed: one condition stops the three merge buttons and `merge()` itself; a new head starts the box again (no reason or refusal survives it); no second merge after a success; GitHub is read again after an unconfirmed one, and its words stay in the box; the box names the account that merges; three sentences that claimed too much; the focus stays in the box; a check that could not fail.
+
+**Round 2, on 102e006f: not blocking.** One should-fix, introduced by round 1: in the old list, the refresh after `pr_head_moved` moved the row to a head nobody had read and removed the refusal. Fixed, with a journey case that failed first. Three nits fixed. These last fixes were checked by the tests and journeys, not by a third review.
+
+Left, with reason:
+- a pull request listed by both accounts opens with the first one (as before); the box names the account;
+- a rule refusal is silent when the pilot leaves the page while the merge is in flight (as in the old list): nothing was merged;
+- a merge already being refreshed is not refreshed twice: the outcome text stays in the box.
+
+Wrong cases tried, each made a journey fail, then restored: the question ignoring a moved head, or a blocked pull request; Merge on again after a success; GitHub not read again after a refusal; a refused decision that does not stop the merge.
+Not checked: a merge on real GitHub, and the real Touch ID prompt.
