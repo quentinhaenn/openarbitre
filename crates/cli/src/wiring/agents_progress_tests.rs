@@ -85,25 +85,6 @@ fn waiting_and_current_steps_cases_7_8() {
 }
 
 #[test]
-fn recorded_statuses_count_as_done_case_16() {
-    let json = r#"{"phases":{
-        "3_archi":{"status":"passe_avec_reserves"},
-        "7_impl":{"status":"done_pr2"},
-        "8_review_done_awaiting_pr":{"status":"done_pr1"},
-        "9_x":{}}}"#;
-    let p = read_state(json).unwrap();
-    assert_eq!(
-        steps_of(&p),
-        [
-            ("archi", "validated"),
-            ("impl", "validated"),
-            ("review_done_awaiting_pr", "validated"),
-            ("x", "closed"),
-        ]
-    );
-}
-
-#[test]
 fn a_skipped_step_keeps_its_reason_and_does_not_hold_the_story_case_24() {
     let json = r#"{"phases":{
         "1_story":{"status":"done"},
@@ -598,25 +579,77 @@ fn an_unreadable_copy_loses_to_a_readable_one_whatever_the_dates_st233() {
 }
 
 #[test]
-fn above_the_cap_the_stories_changed_last_stay_and_the_others_are_counted_st233() {
-    let f = fx("pr-cap-1000");
+fn a_thousand_stories_and_more_are_all_listed_st233() {
+    let f = fx("pr-many");
     let repo = f.dir.join("repo");
     for i in 0..1003 {
         plant(&repo, &format!("S-{i:04}"), DONE);
-        stamp(&repo, &format!("S-{i:04}"), if i < 3 { 10 } else { 20 });
     }
-    let run = |r: &Path| {
-        let out = f
-            .run(LIST, &[], &[("repo", &[r.to_str().unwrap()])])
-            .unwrap();
-        let Value::Object(o) = &out else { panic!() };
-        let names = names_of(val_list(&out, "stories"));
-        (names.len(), names[0].clone(), o.get("left_out").cloned())
-    };
-    assert_eq!(run(&repo), (1000, "S-0003".into(), Some(Value::Int(3))));
-    let small = f.dir.join("small");
-    plant(&small, "ST-1", DONE);
-    assert_eq!(run(&small), (1, "ST-1".into(), Some(Value::Int(0))));
+    for i in 0..203 {
+        let root = repo.join(format!(".claude/worktrees/w-{i:03}"));
+        plant(&root, &format!("W-{i:03}"), DONE);
+    }
+    let names = names_of(&list_with(&f, &[repo.to_str().unwrap()]));
+    assert_eq!(names.len(), 1206);
+    assert_eq!((&*names[1002], &*names[1205]), ("S-1002", "W-202"));
+}
+
+/// Steps with their reason.
+fn full_steps(p: &Parsed) -> Vec<(&str, &str, &str)> {
+    p.steps
+        .iter()
+        .map(|(n, s, r)| (n.as_str(), *s, r.as_str()))
+        .collect()
+}
+
+#[test]
+fn only_done_and_validated_read_as_validated_st233() {
+    let json = r#"{"current_phase":"9_i","phases":{
+        "1_a":{"status":"done"},
+        "2_b":{"status":"validated"},
+        "3_c":{"status":"deferred"},
+        "4_d":{"status":"deferred (until CI resumes)"},
+        "5_e":{"status":"done_pr1"},
+        "6_f":{"status":"Validated"},
+        "7_g":{"status":3},
+        "8_h":{"status":"todo"},
+        "9_i":{"status":"todo"},
+        "10_j":{"status":""},
+        "11_k":{}}}"#;
+    let p = read_state(json).unwrap();
+    assert_eq!(
+        full_steps(&p),
+        [
+            ("a", "validated", ""),
+            ("b", "validated", ""),
+            ("c", "deferred", ""),
+            ("d", "deferred", "until CI resumes"),
+            ("e", "unknown", "done_pr1"),
+            ("f", "unknown", "Validated"),
+            ("g", "unknown", "3"),
+            ("h", "closed", ""),
+            ("i", "in_progress", ""),
+            ("j", "unknown", ""),
+            ("k", "closed", ""),
+        ]
+    );
+}
+
+#[test]
+fn a_deferred_or_unknown_step_keeps_its_story_open_st233() {
+    let f = fx("pr-deferred");
+    let repo = f.dir.join("repo");
+    for (story, status) in [("ST-1", "deferred"), ("ST-2", "odd"), ("ST-3", "done")] {
+        let json = r#"{"phases":{"1_story":{"status":"done"},"2_review":{"status":"X"}}}"#;
+        plant(&repo, story, &json.replace('X', status));
+    }
+    let rows = list_with(&f, &[repo.to_str().unwrap()]);
+    let got: Vec<_> = rows
+        .iter()
+        .map(|r| (txt(r, "current"), txt(r, "waiting")))
+        .collect();
+    let want = [("review", ""), ("review", ""), ("", "")];
+    assert_eq!(got, want.map(|(c, w)| (c.to_string(), w.to_string())));
 }
 
 #[test]

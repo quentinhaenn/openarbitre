@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story } from './progress.ts'
+import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story, cellWords, finished } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -218,4 +218,20 @@ test('abandon refusals: a stale revision is said with where the work item is; ot
   assert.match(abandonLine({ ok: false, id: 'rev_stale', message: 'x', data: { rev: 7, state: { current: 'build' } } }), /revision 7, phase build/)
   assert.equal(abandonLine({ ok: false, id: 'not_pilot_action', message: 'only the pilot takes this action' }), 'only the pilot takes this action')
   assert.equal(abandonLine(null), 'Nothing was sent: the Touch ID window is closed or another action is running.')
+})
+
+test('a deferred step is said deferred and an unknown status is said unknown with its raw value, never done (ST-233)', () => {
+  const s = story({ story: 'ST-1', current: 'review', steps: [step('story', 'validated'), step('da', 'unknown', 'done_pr1'), step('review', 'deferred', 'until CI resumes')] })
+  assert.deepEqual(states(s), ['done', 'na', 'na', 'na', 'unknown', 'na', 'na', 'deferred'])
+  assert.equal(cells(s)[4].label, 'Challenge')
+  assert.deepEqual(cells(s).map(cellWords).filter((_, i) => [0, 4, 7].includes(i)), ['done', 'unknown status "done_pr1"', 'deferred: until CI resumes'])
+  assert.equal(cellWords(cells(story({ story: 'a', steps: [step('review', 'deferred')] }))[7]), 'deferred')
+})
+
+test('a story whose current step is deferred is "Deferred", neither done nor in progress (ST-233)', () => {
+  const s = story({ story: 'ST-1', current: 'review', steps: [step('story', 'validated'), step('review', 'deferred')] })
+  assert.deepEqual([stateOf(s), stateWord(s), finished(s)], ['deferred', 'Deferred', false])
+  assert.deepEqual(summary([s]), { total: 1, done: 0, waiting: 0, running: 0 })
+  const later = story({ story: 'ST-2', current: 'plan', steps: [step('story', 'deferred'), step('plan', 'to_validate')] })
+  assert.equal(stateOf(later), 'waiting')
 })
