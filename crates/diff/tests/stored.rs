@@ -87,6 +87,12 @@ fn the_base_key_is_the_key_without_a_run() {
         ..pr()
     };
     assert_ne!(base_key(&s.inputs(), &release), plain.key);
+    // The clone's default branch and the name the forge gives are one base.
+    let origin = PrContext {
+        requested_ref: "origin/main".into(),
+        ..pr()
+    };
+    assert_eq!(base_key(&s.inputs(), &origin), plain.key);
 }
 
 #[test]

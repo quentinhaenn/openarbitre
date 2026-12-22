@@ -8,12 +8,18 @@ use std::process::Command;
 
 use anvil_core::{
     ActionError, Ai, AiError, Author, Change, Context, LocalBoxFuture, Module, ModuleStore,
-    Position, Principal, SimClock, Store, Value, decode,
+    Position, Principal, SimClock, Store, Value, decode, encode,
 };
+use anvil_diff::model::{Comparison, Status};
+use anvil_diff::stored::Stored;
 use anvil_sqlite::SqliteStore;
 
 use super::Diff;
 use crate::store::{block_on, wait};
+
+#[path = "../../tests/support/fake_claude.rs"]
+mod fake_claude;
+use fake_claude::{Fake as Claude, MODEL_ID, Mode};
 
 const DAY: u64 = 86_400_000;
 
@@ -95,6 +101,7 @@ fn decisions(v: &Value) -> Vec<String> {
 struct Forge {
     head: String,
     base: String,
+    base_ref: String,
 }
 
 struct Fx {
@@ -129,6 +136,7 @@ fn fixture(tag: &str) -> Fx {
         forge: RefCell::new(Some(Forge {
             head: h1.clone(),
             base: base.clone(),
+            base_ref: "main".into(),
         })),
         clock: SimClock::new(1_000_000),
         dir,
@@ -168,7 +176,7 @@ impl Fx {
         if let Some(f) = self.forge.borrow().as_ref() {
             let facts = [
                 ("head", s(&f.head)),
-                ("base_ref", s("main")),
+                ("base_ref", s(&f.base_ref)),
                 ("base_oid", s(&f.base)),
             ];
             m.insert("forge".into(), obj(&facts));
@@ -245,7 +253,7 @@ struct Fake<'a> {
     seen: RefCell<Vec<Value>>,
     lines: Vec<i64>,
     fails: Option<AiError>,
-    unsafe_: bool,
+    failure: Option<&'static str>,
     during: Option<During<'a>>,
 }
 
@@ -255,7 +263,7 @@ fn fake<'a>(lines: &[i64]) -> Fake<'a> {
         seen: RefCell::new(vec![]),
         lines: lines.to_vec(),
         fails: None,
-        unsafe_: false,
+        failure: None,
         during: None,
     }
 }
@@ -302,10 +310,6 @@ impl Ai for Fake<'_> {
         }
         let r = match self.fails {
             Some(e) => Err(e),
-            None if self.unsafe_ => {
-                let meta = obj(&[("failure", s("confinement_unsafe"))]);
-                Ok(obj(&[("meta", meta)]))
-            }
             None => {
                 let attempt = obj(&[
                     ("n", Value::Int(1)),
@@ -313,13 +317,22 @@ impl Ai for Fake<'_> {
                     ("duration_ms", Value::Int(1200)),
                     ("cost", obj(&[("microusd", Value::Int(4200))])),
                 ]);
-                let meta = obj(&[
+                let mut meta = vec![
                     ("attempts", Value::List(vec![attempt])),
                     ("cost", Value::Int(4200)),
                     ("model_id", s("model-x")),
                     ("claude_version", s("2.1.0")),
-                ]);
-                Ok(obj(&[("answer", self.answer(request)), ("meta", meta)]))
+                ];
+                match self.failure {
+                    Some(f) => {
+                        meta.push(("failure", s(f)));
+                        Ok(obj(&[("meta", obj(&meta))]))
+                    }
+                    None => Ok(obj(&[
+                        ("answer", self.answer(request)),
+                        ("meta", obj(&meta)),
+                    ])),
+                }
             }
         };
         Box::pin(async move { r })
@@ -455,20 +468,193 @@ fn an_interpreted_report_is_what_the_next_read_serves() {
     assert_eq!(txt(&read, "report.profile"), "enriched");
 }
 
+/// The codes and texts of the limits of an answer.
+fn limits(v: &Value) -> Vec<(String, String)> {
+    let l = list(v, "report.limits").iter();
+    l.map(|x| (txt(x, "code"), txt(x, "text"))).collect()
+}
+
 #[test]
-fn an_unreadable_current_report_is_named_and_left_in_place() {
+fn an_unreadable_record_never_stops_the_report_and_is_named() {
     let fx = fixture("broken");
     let id = txt(&fx.report(&fx.h1), "id");
     let (key, _) = fx.records("report").remove(0);
     fx.write("report", &key, "body", "{\"report\":1}");
-    let input = obj(&[("pr", s("o/r#7")), ("head", s(&fx.h1))]);
-    let e = fx.call("diff.report", input, None).unwrap_err();
-    assert_eq!(e.id(), "report_unreadable");
-    assert!(e.message().contains(&id), "{}", e.message());
-    assert_eq!(fx.current(), Some(id));
+    for head in [fx.h1.clone(), fx.h2.clone()] {
+        fx.move_to(&head);
+        let out = fx.report(&head);
+        assert_eq!(opt(&out, "id"), None);
+        assert_eq!(txt(&out, "report.head"), head);
+        let told = limits(&out);
+        let named =
+            |(code, text): &(String, String)| code == "report_unreadable" && text.contains(&id);
+        assert_eq!(told.iter().filter(|l| named(l)).count(), 1, "{told:?}");
+    }
+    assert_eq!(fx.current(), Some(id.clone()));
+    fx.move_to(&fx.h1);
+    let ai = fake(&[5]);
+    let e = fx.interpret(&id, false, &ai).unwrap_err();
+    assert_eq!((e.id(), ai.calls.get()), ("report_unreadable", 0));
     let problems = wait(Diff.revalidate(&[("report".into(), key)], &fx.view())).unwrap();
     let found: Vec<&str> = problems.iter().map(|p| p.id.as_str()).collect();
     assert_eq!(found, ["report_unreadable"]);
+}
+
+/// The current report as if an analyzer had failed in it: same id, its comparison inside.
+fn with_a_failed_analyzer(fx: &Fx) {
+    let id = fx.current().unwrap();
+    let all = fx.records("report");
+    let (key, st) = all.iter().find(|(k, _)| k.ends_with(&id)).unwrap();
+    let mut kept = Stored::from_value(&decode(&st.text("body").unwrap()).unwrap()).unwrap();
+    let (_, st) = fx.records("comparison").remove(0);
+    let c = decode(&st.text("body").unwrap()).unwrap();
+    let mut c = Comparison::from_value(&c).unwrap();
+    c.analyzers[0].status = Status::Failed;
+    kept.comparison = Some(c);
+    kept.report.status = "partial".into();
+    fx.write("report", key, "body", &encode(&kept.to_value()));
+}
+
+#[test]
+fn a_report_with_a_failed_analyzer_is_composed_again_once_none_fails() {
+    let fx = fixture("retry");
+    let id = txt(&fx.report(&fx.h1), "id");
+    let told = txt(&fx.interpret(&id, false, &fake(&[5])).unwrap(), "id");
+    with_a_failed_analyzer(&fx);
+    let again = fx.report(&fx.h1);
+    assert_eq!(txt(&again, "report.status"), "complete");
+    assert_ne!(txt(&again, "id"), told);
+    assert_eq!(fx.current(), Some(txt(&again, "id")));
+    assert!(decisions(&again).contains(&"d-line-5".into()));
+}
+
+#[test]
+fn a_report_with_its_own_comparison_is_followed_without_the_stored_one() {
+    let fx = fixture("own-cmp");
+    let id = txt(&fx.report(&fx.h1), "id");
+    fx.interpret(&id, false, &fake(&[5])).unwrap();
+    with_a_failed_analyzer(&fx);
+    let (key, _) = fx.records("comparison").remove(0);
+    block_on(
+        fx.view()
+            .apply(&[("comparison".into(), key, Change::Delete)]),
+    )
+    .unwrap()
+    .unwrap();
+    fx.move_to(&fx.h2);
+    let next = fx.report(&fx.h2);
+    assert!(opt(&next, "id").is_some());
+    assert!(decisions(&next).contains(&"d-line-5".into()));
+}
+
+#[test]
+fn a_reset_undone_brings_back_the_decisions_with_their_text() {
+    let fx = fixture("undone");
+    fx.report(&fx.h1);
+    fx.move_to(&fx.h2);
+    let second = txt(&fx.report(&fx.h2), "id");
+    let told = fx.interpret(&second, false, &fake(&[30])).unwrap();
+    let of = |v: &Value| {
+        let mut l = list(v, "report.decisions").iter();
+        l.find(|d| txt(d, "id") == "d-line-30").cloned()
+    };
+    let before = of(&told).unwrap();
+    fx.move_to(&fx.h1);
+    assert_eq!(of(&fx.report(&fx.h1)), None);
+    fx.move_to(&fx.h2);
+    let back = fx.report(&fx.h2);
+    assert_eq!(of(&back), Some(before));
+    let gone: Vec<String> = list(&back, "report.withdrawn")
+        .iter()
+        .map(|w| txt(w, "id"))
+        .collect();
+    assert!(!gone.contains(&"d-line-30".into()), "{gone:?}");
+}
+
+#[test]
+fn a_report_too_large_in_between_loses_no_decision() {
+    let fx = fixture("large");
+    let id = txt(&fx.report(&fx.h1), "id");
+    fx.interpret(&id, false, &fake(&[5])).unwrap();
+    let many: Vec<(String, &str)> = (0..301).map(|i| (format!("m/{i}.txt"), "x\n")).collect();
+    let files: Vec<(&str, &str)> = many.iter().map(|(p, t)| (p.as_str(), *t)).collect();
+    let large = commit(&fx.repo, &files);
+    fx.move_to(&large);
+    let out = fx.report(&large);
+    assert_eq!(txt(&out, "report.status"), "unavailable");
+    assert_eq!(fx.current(), Some(txt(&out, "id")));
+    let e = fx
+        .interpret(&txt(&out, "id"), false, &fake(&[]))
+        .unwrap_err();
+    assert_eq!(e.id(), "nothing_to_interpret");
+    fx.move_to(&fx.h2);
+    let next = fx.report(&fx.h2);
+    assert!(decisions(&next).contains(&"d-line-5".into()));
+}
+
+#[test]
+fn a_slow_report_of_another_head_does_not_replace_a_newer_one() {
+    let fx = fixture("slow");
+    let first = txt(&fx.report(&fx.h1), "id");
+    fx.move_to(&fx.h2);
+    let second = txt(&fx.report(&fx.h2), "id");
+    git(&fx.repo, &["checkout", "-q", "--detach", &fx.base]);
+    let third = commit(&fx.repo, &[("src/a.txt", &text("5", "line 30"))]);
+    // The slow one starts while `first` is current, and waits for the lock.
+    fx.write("current", "o/r#7", "report", &first);
+    fx.write("current", "o/r#7", "decided", &first);
+    let held = std::fs::File::create(fx.dir.join("diff-report.lock")).unwrap();
+    held.lock().unwrap();
+    let (dir, base) = (fx.dir.clone(), fx.base.clone());
+    let late = std::thread::scope(|t| {
+        let slow = t.spawn(|| {
+            let other = Fx {
+                store: crate::store::open(&dir.join("s.db")).unwrap(),
+                clock: SimClock::new(2_000_000),
+                repo: dir.join("clone"),
+                forge: RefCell::new(Some(Forge {
+                    head: third.clone(),
+                    base: base.clone(),
+                    base_ref: "main".into(),
+                })),
+                h1: String::new(),
+                h2: String::new(),
+                dir,
+                base,
+            };
+            opt(&other.report(&third), "id").cloned()
+        });
+        std::thread::sleep(std::time::Duration::from_millis(2000));
+        fx.clock.set(3_000_000);
+        fx.write("current", "o/r#7", "report", &second);
+        fx.write("current", "o/r#7", "decided", &second);
+        held.unlock().unwrap();
+        slow.join().unwrap()
+    });
+    assert_eq!(late, None);
+    assert_eq!(fx.current(), Some(second));
+}
+
+#[test]
+fn the_default_branch_and_its_name_are_one_analysis() {
+    let fx = fixture("origin");
+    git(
+        &fx.repo,
+        &["update-ref", "refs/remotes/origin/main", &fx.base],
+    );
+    let id = txt(&fx.report(&fx.h1), "id");
+    let told = txt(&fx.interpret(&id, false, &fake(&[5])).unwrap(), "id");
+    let input = obj(&[
+        ("pr", s("o/r#7")),
+        ("head", s(&fx.h1)),
+        ("base", s(&fx.base)),
+        ("base_ref", s("main")),
+    ]);
+    let named = fx.call("diff.report", input, None).unwrap();
+    assert_eq!(txt(&named, "id"), told);
+    let ai = fake(&[30]);
+    let e = fx.interpret(&told, false, &ai).unwrap_err();
+    assert_eq!((e.id(), ai.calls.get()), ("already_interpreted", 0));
 }
 
 #[test]
@@ -487,6 +673,7 @@ fn a_report_waits_for_the_lock_of_another_process() {
                 forge: RefCell::new(Some(Forge {
                     head: h1.clone(),
                     base: base.clone(),
+                    base_ref: "main".into(),
                 })),
                 h2: String::new(),
                 dir,
@@ -690,15 +877,15 @@ fn a_failed_call_keeps_every_decision_and_is_recorded() {
 
 #[test]
 fn when_nothing_was_sent_it_is_an_error_and_the_report_stays() {
-    for (fails, unsafe_, want) in [
-        (Some(AiError::NotConfigured), false, "ai_not_configured"),
-        (None, true, "confinement_unsafe"),
+    for (fails, failure, want) in [
+        (Some(AiError::NotConfigured), None, "ai_not_configured"),
+        (None, Some("confinement_unsafe"), "confinement_unsafe"),
     ] {
         let fx = fixture(want);
         let id = txt(&fx.report(&fx.h1), "id");
         let ai = Fake {
             fails,
-            unsafe_,
+            failure,
             ..fake(&[])
         };
         assert_eq!(fx.interpret(&id, false, &ai).unwrap_err().id(), want);
@@ -715,6 +902,117 @@ fn when_nothing_was_sent_it_is_an_error_and_the_report_stays() {
     ]);
     let e = fx.call("diff.interpret", input, None).unwrap_err();
     assert_eq!(e.id(), "ai_not_configured");
+}
+
+#[test]
+fn a_paid_run_without_a_usable_answer_keeps_its_cost() {
+    for failure in ["no_structured_output", "tool_activity"] {
+        let fx = fixture(failure);
+        let id = txt(&fx.report(&fx.h1), "id");
+        let ai = Fake {
+            failure: Some(failure),
+            ..fake(&[])
+        };
+        let out = fx.interpret(&id, false, &ai).unwrap();
+        assert_eq!(txt(&out, "report.status"), "partial");
+        let run = fx.runs().remove(0);
+        assert_eq!(
+            (txt(&run, "outcome"), txt(&run, "failure")),
+            ("failed".into(), "output_invalid".into())
+        );
+        assert_eq!(txt(&run, "detail"), failure);
+        assert_eq!(at(&run, "cost.microusd"), &Value::Int(4200));
+        assert_eq!(fx.requests().len(), 1);
+    }
+}
+
+#[test]
+fn a_paid_run_whose_report_cannot_be_stored_keeps_its_cost() {
+    let fx = fixture("nostore");
+    let id = txt(&fx.report(&fx.h1), "id");
+    let ai = Fake {
+        during: Some(Box::new(|| {
+            fx.write("report", "o/r#7/another", "body", "{}");
+        })),
+        ..fake(&[5])
+    };
+    let e = fx.interpret(&id, false, &ai).unwrap_err();
+    assert_eq!(e.id(), "report_unreadable");
+    assert_eq!(fx.current(), Some(id));
+    let run = fx.runs().remove(0);
+    assert_eq!(txt(&run, "outcome"), "ok");
+    assert_eq!(at(&run, "cost.microusd"), &Value::Int(4200));
+}
+
+#[test]
+fn a_pull_request_moved_to_another_base_is_not_interpreted_on_the_old_one() {
+    let fx = fixture("retarget");
+    let id = txt(&fx.report(&fx.h1), "id");
+    fx.forge.borrow_mut().as_mut().unwrap().base_ref = "release".into();
+    let ai = fake(&[5]);
+    let e = fx.interpret(&id, false, &ai).unwrap_err();
+    assert_eq!((e.id(), ai.calls.get()), ("report_not_current", 0));
+}
+
+/// Through the real dispatch: the snapshot gives the head, the port starts one process, only for this action.
+#[test]
+fn the_dispatch_gives_the_facts_and_the_model_to_the_right_action() {
+    let fx = fixture("e2e");
+    let bin = Claude::new(&fx.dir, Mode::Ok);
+    // SAFETY: nextest runs one test per process; nothing else reads this variable.
+    unsafe { std::env::set_var("ANVIL_CLAUDE", &bin.bin) };
+    let row = obj(&[
+        ("locator", s("o/r#7")),
+        ("head", s(&fx.h1)),
+        ("base", s("main")),
+        ("base_oid", s(&fx.base)),
+    ]);
+    let body = encode(&obj(&[("prs", Value::List(vec![row]))]));
+    let prs = ModuleStore::new(&fx.store, "prs", Author::System, &fx.clock);
+    let put = |category: &str, field: &str, text: &str| {
+        let change = Change::field(field, text.as_bytes());
+        (category.to_string(), "personal".to_string(), change)
+    };
+    block_on(prs.apply(&[
+        put("account", "login", "me"),
+        put("snapshot", "account", "me"),
+        put("snapshot", "body", &body),
+        put("snapshot", "fetched_at", "5"),
+    ]))
+    .unwrap()
+    .unwrap();
+    let modules = crate::modules::all();
+    let go = |name: &str, input: Value| {
+        let all = Module::<SqliteStore>::actions(&Diff);
+        let action = all.into_iter().find(|a| a.name == name).unwrap();
+        crate::call::execute(
+            &action,
+            input,
+            Author::UiUser,
+            Principal::Pilot,
+            &modules,
+            &fx.store,
+            &fx.clock,
+        )
+    };
+    let read = go(
+        "diff.report",
+        obj(&[("pr", s("o/r#7")), ("head", s(&fx.h1))]),
+    )
+    .unwrap();
+    let id = txt(&read, "id");
+    assert_eq!(bin.spawns(), 0);
+    let input = obj(&[
+        ("pr", s("o/r#7")),
+        ("report", s(&id)),
+        ("again", Value::Bool(false)),
+    ]);
+    let out = go("diff.interpret", input).unwrap();
+    assert_eq!(bin.spawns(), 1);
+    assert_eq!(at(&out, "current"), &Value::Bool(true));
+    assert_eq!(txt(&fx.runs()[0], "model_id"), MODEL_ID);
+    let sent = std::fs::read(&fx.requests()[0]).unwrap();
+    assert_eq!(bin.dumped("stdin"), sent, "the file is what was sent");
 }
 
 #[test]
@@ -825,7 +1123,7 @@ fn a_policy_needs_a_repository_name() {
 }
 
 #[test]
-fn a_purge_erases_the_request_everywhere() {
+fn a_purge_erases_the_code_lines_everywhere() {
     let fx = fixture("purge");
     let canary = "canary-5f1d";
     let head = commit(&fx.repo, &[("src/a.txt", &text(canary, "thirty"))]);
