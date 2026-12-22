@@ -76,7 +76,7 @@ export const groupVerbs = (vs: Verb[]): { main: Verb[]; more: Verb[]; off: Verb[
   off: vs.filter((v) => !v.enabled),
 })
 
-const WITH_PROJECT = new Set(['agents.chantier.decide', 'agents.chantier.reopen', 'agents.chantier.end', 'agents.chantier.abandon', 'agents.reconcile'])
+const WITH_PROJECT = new Set(['agents.chantier.decide', 'agents.chantier.reopen', 'agents.chantier.end', 'agents.chantier.abandon', 'agents.chantier.settle', 'agents.reconcile'])
 const WITH_CITES = new Set(['agents.chantier.decide', 'agents.chantier.reopen'])
 
 /** The input of a verb's call: what was served, plus `project`, `cites` and the note where that call takes them. */
@@ -97,6 +97,7 @@ const SKIPPED = new Map([
   ['tries_exhausted', 'it was tried too many times'],
   ['backoff', 'it waits before the next try'],
   ['blocked_by_session', 'a session already holds this phase'],
+  ['legacy_unscoped', 'its record names no project and several exist: it is read-only'],
 ])
 
 const FOUND = new Map([
