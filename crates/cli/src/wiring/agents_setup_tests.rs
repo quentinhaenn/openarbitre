@@ -2071,11 +2071,20 @@ fn the_plan_counts_a_done_batch_unread_only_for_files_changed_since_its_head() {
     assert_eq!((int(total, "low"), int(total, "high")), (61_980, 82_639));
 }
 
+/// Names the store of `f` for the handlers that open it by path (`store_path`); held by the
+/// test, so that two of them never share the variable in one process.
+fn named_store(f: &F) -> std::sync::MutexGuard<'static, ()> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    // SAFETY: the writers are serialized by `ONE`.
+    unsafe { std::env::set_var("ANVIL_STORE", f.dir.join("s.db")) };
+    one
+}
+
 #[test]
 fn the_unread_action_lists_unread_files_largest_first_with_no_ratio() {
     let (f, first) = gitted("p-unread");
-    // SAFETY: set before any other thread of this test reads it.
-    unsafe { std::env::set_var("ANVIL_STORE", f.dir.join("s.db")) };
+    let _named = named_store(&f);
     f.batch("crates/x", "code", "done", &first, vec![]);
     f.batch("docs", "specs", "cut", &first, vec![]);
     f.track(
@@ -2243,10 +2252,7 @@ fn stale_lists_accepted_decisions_whose_document_changed_or_is_gone_and_whose_no
     block_on(fact::write(&f.store, 5_000_001, &ends, Author::UiUser))
         .expect("ready")
         .unwrap();
-    // the handler opens the store file named by ANVIL_STORE (`store_path`); nextest runs one
-    // process per test, so the variable does not leak
-    // SAFETY: set before any other thread of this test reads it.
-    unsafe { std::env::set_var("ANVIL_STORE", f.dir.join("s.db")) };
+    let _named = named_store(&f);
     let kv = [("project", "acme"), ("repo", f.repo.as_str())];
     let stale = |f: &F| {
         let out = f.call("agents.setup.stale", &kv).unwrap();

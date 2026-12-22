@@ -15,7 +15,7 @@ A rule given to agents is not a technical guarantee (pilot).
 ## Decision
 
 1. **One function decides the store**: `store::selected` (`crates/cli/src/store.rs`). The commands, `serve`, `mcp`, the status line, the executor and the code index all use it.
-2. **A development build refuses the default**, with the error id `store_not_named` (category `tool_error`, exit 3). "Development" is a build with debug assertions, or a unit test in any profile. Naming the store, the real one included, always works. Help, usage and `--version` need no store.
+2. **A development build refuses the default**, with the error id `store_not_named` (category `tool_error`, exit 3). "Development" is a build with debug assertions, or a unit test in any profile. Naming the store, the real one included, always works. Top-level help, the help of the foundation and of the modules on by default, and `--version` need no store; a module that is off reports the missing store first.
 3. **The code index sits beside the selected store.** Without a location it is a private temporary cache.
 4. **Test children name their store**: `cmd()` in `crates/cli/tests/support/mod.rs` sets `ANVIL_STORE` to a store in the test's own directory.
 
@@ -27,7 +27,7 @@ A rule given to agents is not a technical guarantee (pilot).
 ## Limits
 
 - **A release build still opens the default store**, wherever it was built: that is what the pilot runs. Agents that build one, for a drill or a measure, must name the store.
-- With a release build, `--store` as the last word, with no value, reads the default store before the usage error (`pre_scan`).
+- With a release build, `--store` as the last word, with no value, falls back to the environment, then reads the default store, before the usage error if there is one (`pre_scan`).
 - `scripts/build-ui.sh` ends with `serve install`: run in a worktree that has its own release binary, it copies that interface beside the real store and points the service at that binary. It does not open the store.
 - A build made before this change is not protected: rebuild each target directory.
 - The guard prevents accidents. It does not stop a program that names the real store.

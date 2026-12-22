@@ -100,6 +100,12 @@ fn the_status_line_uses_the_store_it_is_given() {
     .stdin(Stdio::null()));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert_eq!((named.exists(), other.exists()), (true, false));
+    let r = run(cmd(&home, &["status-line", "--store", ""])
+        .env("ANVIL_STORE", &other)
+        .stdin(Stdio::null()));
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(r.stderr.contains("--store is empty"), "{}", r.stderr);
+    assert!(!other.exists());
 }
 
 #[test]

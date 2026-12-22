@@ -26,6 +26,9 @@ pub(crate) fn command(exe: &str, store: &str) -> String {
 }
 
 fn ingest(store_flag: Option<&str>, report: String) -> Result<(), String> {
+    if store_flag == Some("") {
+        return Err("--store is empty".into());
+    }
     let path = store::selected(store_flag.map(std::ffi::OsStr::new))
         .map_err(|e| e.message().to_string())?;
     let store = store::open(&path).map_err(|e| e.message().to_string())?;
