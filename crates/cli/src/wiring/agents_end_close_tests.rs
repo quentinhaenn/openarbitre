@@ -233,6 +233,19 @@ fn two_projects_on_clones_of_the_merged_repository_end_nothing() {
 }
 
 #[test]
+fn a_merge_ends_the_work_item_its_session_was_started_for_after_the_repository_moved() {
+    let mut f = fx("close-moved");
+    f.twins(["git@github.com:acme/a.git", "https://github.com/acme/b"]);
+    let data = f.dir.to_string_lossy().into_owned();
+    let copy = anvil_agents::session::scoped_copy_path(&data, "a", "c", "s-a");
+    f.put_field("session", "s-a", "copy", &copy);
+    let ra = f.projects[0].repos.remove(0);
+    f.projects[1].repos.push(ra);
+    assert_eq!(f.close_in("acme/a#5", "an/c/s"), Closed::Ended("c".into()));
+    assert_eq!(f.twin_ends(), [End::Ended, End::None]);
+}
+
+#[test]
 fn a_clone_whose_origin_does_not_read_may_be_the_merged_one() {
     let mut f = fx("close-alias");
     f.twins(["git@work:acme/b.git", "https://github.com/acme/b"]);

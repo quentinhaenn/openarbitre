@@ -19,8 +19,8 @@ use anvil_diff::checkout;
 use anvil_sqlite::SqliteStore;
 
 use super::chantier::{
-    CAT, Stored, as_locator, close_item, load, load_of, pilot_apply, read_stored, rev_input,
-    rev_of, stale_error, write_stored,
+    CAT, Stored, as_locator, close_item, load, pilot_apply, read_stored, rev_input, rev_of,
+    stale_error, write_stored,
 };
 use super::session::{Rec, lock, recs};
 use super::*;
@@ -161,9 +161,8 @@ struct Env<'e, 'c, S, R> {
     ctx: &'e Context<'c, S>,
     data: PathBuf,
     name: String,
-    /// The record's key and project (`p-<hex>/<name>`, or bare and empty when legacy).
+    /// The record's key (`p-<hex>/<name>`, or bare when legacy).
     key: String,
-    project: String,
     repo: String,
     review: String,
 }
@@ -173,18 +172,14 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
         recs(&self.ctx.store).await.map_err(|_| Unavailable)
     }
 
-    /// `s` worked for this work item, in its project: the one its copy was cut for, else the owner
-    /// of its repository (a repository may change project while its sessions live on).
+    /// `s` worked for this work item, in its project.
     fn owns(&self, s: &Rec) -> bool {
-        let of_copy = scoped_chantier_of_path(&self.data.to_string_lossy(), &s.copy);
-        let same = match (anvil_agents::key::unscope(&self.key).0, of_copy) {
-            (Some(mine), Some((Some(theirs), _))) => mine == theirs,
-            _ => {
-                let reg = scope::Registry(self.ctx.projects);
-                scope::is_of(&reg, &s.repo, (&self.project, &self.repo))
-            }
-        };
-        s.chantier == self.name && same
+        scope::works_for(
+            &scope::Registry(self.ctx.projects),
+            s,
+            &self.key,
+            &self.repo,
+        )
     }
 
     /// Paths of the copies of the work item: the worktrees listed under its directory (the
@@ -498,7 +493,6 @@ impl<R: Repo> Agents<R> {
             data: self.data()?,
             name: name.into(),
             key: st.key.clone(),
-            project: st.project.clone(),
             repo: st.repo.clone(),
             review: st.rec.review.clone(),
         })
@@ -880,7 +874,7 @@ async fn merged_items<S: Store>(
     for r in held {
         let origin = checkout::origin_repo(Path::new(&r.repo)).map(|(o, n)| format!("{o}/{n}"));
         let here = origin.map(|o| o.eq_ignore_ascii_case(target));
-        let Ok(Some(st)) = load_of(&ctx.store, &reg, &r.repo, &r.chantier).await else {
+        let Ok(Some(st)) = scope::session_item(&ctx.store, &reg, &r).await else {
             return Err(r.chantier);
         };
         if st.rec.end != End::None || st.rec.last_submitter() != Some(r.id.as_str()) {

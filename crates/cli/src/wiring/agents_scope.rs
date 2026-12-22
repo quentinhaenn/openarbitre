@@ -128,17 +128,73 @@ pub(super) fn is_of(
     }
 }
 
-/// The key of the work item session `rec` works for: the project its copy was cut for, else the
-/// owner of its repository (a repository may change project while its sessions live on).
-pub(super) fn session_item_key(
-    data: &str,
-    reg: &Registry<'_>,
+/// The project prefix a session's copy was cut under (`<data>/worktrees/p-<hex>/…`).
+fn copy_prefix(copy: &str) -> Option<&str> {
+    let parts: Vec<&str> = copy.split('/').collect();
+    let cut = |w: &&[&str]| w[0] == "worktrees" && key::is_prefix(w[1]);
+    parts.windows(2).rfind(cut).map(|w| w[1])
+}
+
+/// The project session `rec` was started for: the one its copy was cut for, else the owner of its
+/// repository (a repository may change project while its sessions live on, RG-134-3).
+pub(super) fn session_project(
+    projects: &impl ProjectOf,
     rec: &super::session::Rec,
-) -> String {
-    match anvil_agents::resource::scoped_chantier_of_path(data, &rec.copy) {
-        Some((Some(prefix), _)) => format!("{prefix}/{}", rec.chantier),
-        _ => super::chantier::key_of(reg, &rec.repo, &rec.chantier),
+) -> Option<String> {
+    match copy_prefix(&rec.copy) {
+        Some(p) => projects.names().into_iter().find(|n| key::id("p-", n) == p),
+        None => projects.of_repo(&rec.repo),
     }
+}
+
+/// The key of the work item session `rec` works for, in the project of `session_project`.
+pub(super) fn session_item_key(projects: &impl ProjectOf, rec: &super::session::Rec) -> String {
+    match copy_prefix(&rec.copy) {
+        Some(prefix) => format!("{prefix}/{}", rec.chantier),
+        None => match projects.of_repo(&rec.repo) {
+            Some(p) => key::scoped(&p, &rec.chantier),
+            None => rec.chantier.clone(),
+        },
+    }
+}
+
+/// `rec` works for the item stored under `item` on `item_repo`; a legacy item (bare key) has the
+/// scope of its repository.
+pub(super) fn works_for(
+    projects: &impl ProjectOf,
+    rec: &super::session::Rec,
+    item: &str,
+    item_repo: &str,
+) -> bool {
+    match key::unscope(item) {
+        (Some(_), _) => session_item_key(projects, rec) == item,
+        (None, name) => rec.chantier == name && same_scope(projects, &rec.repo, item_repo),
+    }
+}
+
+/// Two sessions work for the same work item.
+pub(super) fn same_item(
+    projects: &impl ProjectOf,
+    a: &super::session::Rec,
+    b: &super::session::Rec,
+) -> bool {
+    works_for(projects, a, &session_item_key(projects, b), &b.repo)
+}
+
+/// The work item `rec` works for: its own key's record, else the legacy one of its scope.
+pub(super) async fn session_item<S: Store>(
+    view: &ModuleStore<'_, S>,
+    projects: &impl ProjectOf,
+    rec: &super::session::Rec,
+) -> Result<Option<super::chantier::Stored>, ActionError> {
+    for k in [session_item_key(projects, rec), rec.chantier.clone()] {
+        if let Some(st) = super::chantier::load(view, &k).await?
+            && works_for(projects, rec, &st.key, &st.repo)
+        {
+            return Ok(Some(st));
+        }
+    }
+    Ok(None)
 }
 
 /// The repository of a scoped `row` now belongs to another project.
@@ -288,7 +344,7 @@ pub(super) async fn adopt<S: Store>(
 }
 
 /// The project of the calling session (`None`: the pilot or an unstarted identity); a session
-/// whose repo has no single project gets `""` and reads nothing scoped.
+/// with no single project gets `""` and reads nothing scoped.
 pub(super) async fn caller_project<S: Store>(
     ctx: &Context<'_, S>,
 ) -> Result<Option<String>, ActionError> {
@@ -296,9 +352,7 @@ pub(super) async fn caller_project<S: Store>(
         return Ok(None);
     };
     Ok(Some(
-        Registry(ctx.projects)
-            .of_repo(&rec.repo)
-            .unwrap_or_default(),
+        session_project(&Registry(ctx.projects), &rec).unwrap_or_default(),
     ))
 }
 

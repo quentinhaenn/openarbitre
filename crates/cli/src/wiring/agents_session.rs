@@ -1808,9 +1808,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let not_live = || refuse("session_not_live", format!("{id} is not a live session"));
         let rec = all.iter().find(|r| r.id == id).ok_or_else(not_live)?;
         let reg = scope::Registry(ctx.projects);
-        let other =
-            |b: &Rec| b.chantier != rec.chantier || !scope::same_scope(&reg, &b.repo, &rec.repo);
-        if by.as_ref().is_some_and(other) {
+        if by.as_ref().is_some_and(|b| !scope::same_item(&reg, b, rec)) {
             return Err(refuse(
                 "stop_not_allowed",
                 "a session stops only its own chantier's sessions",

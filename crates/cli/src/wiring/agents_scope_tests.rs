@@ -865,8 +865,7 @@ fn a_proven_session_that_declares_another_work_item_is_refused() {
 fn a_session_keeps_its_work_item_when_its_repository_changes_project() {
     let mut f = fx("sc-key");
     let [ra, rb] = twin_sessions(&mut f);
-    let data = f.dir.to_string_lossy().into_owned();
-    let key = |f: &Fx, id: &str| session_item_key(&data, &Registry(&f.projects), &rec_of(f, id));
+    let key = |f: &Fx, id: &str| session_item_key(&Registry(&f.projects), &rec_of(f, id));
     f.projects[0].repos.clear();
     f.projects[1].repos = vec![ra, rb];
     assert_eq!(key(&f, "s-a"), scoped("a", "x"));
@@ -958,4 +957,66 @@ fn a_merge_go_waits_for_the_phases_of_its_own_project_after_a_repository_moved()
     };
     assert_eq!(gate("s-a"), Ok(()));
     assert_eq!(refused(gate("s-b")), "phase_not_validated");
+}
+
+// ---- a repository that moved: its sessions act on the work item they were started for ----
+
+/// `twin_sessions`, both live, after `a` gave its repository to `b`.
+fn moved_twins(tag: &str) -> Fx {
+    let mut f = fx(tag);
+    let [ra, rb] = twin_sessions(&mut f);
+    for id in ["s-a", "s-b"] {
+        for (k, v) in [("role", "story-writer"), ("state", "active")] {
+            f.put_field("session", id, k, v);
+        }
+        f.put_field("session", id, "tool_ref", &format!("ref-{id}"));
+        f.put_field("session", id, "attempt", "1");
+    }
+    f.projects[0].repos.clear();
+    f.projects[1].repos = vec![ra, rb];
+    f
+}
+
+#[test]
+fn a_session_reads_the_project_its_copy_was_cut_for() {
+    let mut f = moved_twins("sc-home");
+    let of = |f: &Fx, id: &str| session_project(&Registry(&f.projects), &rec_of(f, id));
+    assert_eq!(of(&f, "s-a"), Some("a".into()));
+    assert_eq!(of(&f, "s-b"), Some("b".into()));
+    // `a` is removed: its session has no project, never the new owner's
+    f.projects.remove(0);
+    assert_eq!(of(&f, "s-a"), None);
+    // a copy that names no project: the owner of the repository
+    f.put_field("session", "s-a", "copy", "/elsewhere");
+    assert_eq!(of(&f, "s-a"), Some("b".into()));
+}
+
+#[test]
+fn sessions_of_two_projects_on_one_projects_repositories_are_not_siblings() {
+    let f = moved_twins("sc-kin");
+    let all = run(session::recs(&view(&f))).unwrap();
+    let a = rec_of(&f, "s-a");
+    let reg = Registry(&f.projects);
+    assert!(super::super::wake::siblings(&all, &a, &reg).is_empty());
+}
+
+#[test]
+fn a_session_does_not_resume_the_namesake_whose_repository_joined_its_project() {
+    let f = moved_twins("sc-acts");
+    let by = rec_of(&f, "s-b");
+    let plan = super::super::wake::Plan::Resume;
+    let r = run(f
+        .agents
+        .reserve_resume(&f.ctx(None), "s-a", Some(&by), plan));
+    assert_eq!(r.expect_err("refused").id(), "resume_not_allowed");
+}
+
+#[test]
+fn a_resume_is_checked_against_the_sessions_own_work_item() {
+    let f = moved_twins("sc-wake");
+    f.put_field("session", "s-a", "state", "stopped");
+    std::fs::create_dir_all(rec_of(&f, "s-a").copy).unwrap();
+    f.put_field("chantier", &scoped("a", "x"), "end", "abandoned");
+    let r = f.run_as(None, super::super::wake::RESUME, val(&[("id", "s-a")], &[]));
+    assert_eq!(refused(r), "chantier_ended");
 }

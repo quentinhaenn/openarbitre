@@ -1285,7 +1285,7 @@ pub(super) fn tied(
     if ext.verified
         && let Some(r) = sessions.iter().find(|r| r.id == ext.session)
     {
-        let key = Some(scope::session_item_key(&data.to_string_lossy(), reg, r));
+        let key = Some(scope::session_item_key(reg, r));
         out.push(Tie {
             key,
             name: r.chantier.clone(),
@@ -2688,7 +2688,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 None => return Ok(none),
             },
         };
-        let key = push_key(name, "changes", &now.to_string());
+        let key = push_key(&st.key, "changes", &now.to_string());
         let said = format!(
             "changes requested on the {} phase of {name}: {}",
             e.phase, e.note
@@ -2842,7 +2842,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         let now = ctx.clock.now();
         let step = st.rec.submit_as(&who, &sub, now).map_err(to_error)?;
-        let key = push_key(name, "handover", &step.next.rev().to_string());
+        let key = push_key(&st.key, "handover", &step.next.rev().to_string());
         let body = push_text(&PushKind::Handover, &key);
         let push = new_push(&key, &by.id, "system", "handover", &body, "pending", now);
         self.write_step_with(ctx, name, &data, &st, &step, push)
