@@ -99,6 +99,8 @@ pub struct Summary {
     pub impact: Option<Radius>,
     /// The base's rules file was refused: only the head's rules were applied. `None` in a body written before the key.
     pub base_refused: Option<bool>,
+    /// Version of the analysis that made it (`analyzers::indexed_version`). `None` in a body written before the key.
+    pub analysis: Option<String>,
 }
 
 /// The report cannot certify the head (RG-ST64-2.1); the message says why.
@@ -353,6 +355,7 @@ impl Summary {
             decisions_error,
             impact,
             base_refused,
+            analysis: None,
         };
         (text("verdict")? == summary.verdict()).then_some(summary)
     }
@@ -467,6 +470,7 @@ pub fn from_report(
         decisions_error: None,
         impact: None,
         base_refused: None,
+        analysis: None,
     })
 }
 

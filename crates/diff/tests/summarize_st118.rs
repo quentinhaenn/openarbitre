@@ -332,3 +332,10 @@ fn st225_a_summary_says_whether_the_base_rules_were_applied() {
     let applied = pr("base-applied", &[(INV_FILE, INV)], &[("a.txt", "x\n")]);
     assert_eq!(applied.base_refused, Some(false));
 }
+
+#[test]
+fn st225_a_summary_says_which_analysis_made_it() {
+    let s = pr("analysis", &[("a.txt", "a\n")], &[("a.txt", "b\n")]);
+    let want = format!("1+extractor-{}", anvil_codegraph::EXTRACTOR_VERSION);
+    assert_eq!(s.analysis, Some(want));
+}

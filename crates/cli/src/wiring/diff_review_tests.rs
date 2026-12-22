@@ -43,6 +43,7 @@ fn summary(head: &str, api_text: &str) -> Summary {
         decisions_error: None,
         impact: None,
         base_refused: Some(false),
+        analysis: Some(anvil_diff::analyzers::indexed_version().into()),
     }
 }
 
@@ -345,4 +346,181 @@ fn a_review_of_another_pr_does_not_apply() {
     let row = f.read("acme/app#12", HEAD);
     assert_eq!(s(decision_row(&row, DEP), "review"), Some("to_review"));
     assert_eq!(s(decision_row(&row, API), "review"), Some("rejected"));
+}
+
+// ---- freshness of a stored summary (ST-225, docs/contract/ST-118.md)
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let o = Command::new("git")
+        .current_dir(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "git {args:?}");
+    String::from_utf8_lossy(&o.stdout).trim().to_string()
+}
+
+/// `main` at `base`; the pull request adds `mid`, then `head`.
+struct Clone {
+    root: PathBuf,
+    base: String,
+    mid: String,
+    head: String,
+}
+
+fn cloned(f: &Fx, tag: &str) -> Clone {
+    let root = std::env::temp_dir().join(format!("anvil-fresh-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    let url = "https://github.com/acme/app";
+    git(&root, &["remote", "add", "origin", url]);
+    let commit = || {
+        git(&root, &["commit", "-q", "--allow-empty", "-m", "c"]);
+        git(&root, &["rev-parse", "HEAD"])
+    };
+    let base = commit();
+    git(&root, &["switch", "-q", "-c", "feat"]);
+    let (mid, head) = (commit(), commit());
+    let path = Change::field("path", root.to_str().unwrap().as_bytes());
+    block_on(f.view().apply(&[("clone".into(), "acme/app".into(), path)]))
+        .unwrap()
+        .unwrap();
+    Clone {
+        root,
+        base,
+        mid,
+        head,
+    }
+}
+
+impl Clone {
+    /// The summary of the head as it is stored, against `base`, made by `analysis`.
+    fn summary(&self, base: &str, analysis: Option<&str>) -> Summary {
+        Summary {
+            base: base.into(),
+            analysis: analysis.map(Into::into),
+            ..summary(&self.head, "New endpoint")
+        }
+    }
+
+    fn main_at(&self, commit: &str) {
+        git(&self.root, &["update-ref", "refs/heads/main", commit]);
+    }
+}
+
+/// `freshness`, then `stale_because`.
+fn age(v: &Value) -> (String, Vec<String>) {
+    let because = match v {
+        Value::Object(m) => match m.get("stale_because") {
+            Some(Value::List(l)) => l
+                .iter()
+                .map(|x| match x {
+                    Value::Str(s) => s.clone(),
+                    other => panic!("{other:?}"),
+                })
+                .collect(),
+            None => vec![],
+            other => panic!("{other:?}"),
+        },
+        _ => panic!("object"),
+    };
+    (s(v, "freshness").expect("freshness").into(), because)
+}
+
+fn aged(word: &str, because: &[&str]) -> (String, Vec<String>) {
+    (word.into(), because.iter().map(|b| b.to_string()).collect())
+}
+
+#[test]
+fn a_stored_summary_is_current_while_its_merge_base_and_its_analysis_are() {
+    let f = fx("fresh");
+    let c = cloned(&f, "fresh");
+    let now = anvil_diff::analyzers::indexed_version();
+    f.keep(&c.summary(&c.base, Some(now)));
+    let read = || age(&f.read(PR, &c.head));
+    assert_eq!(read(), aged("current", &[]));
+    // `main` moves on its own side: the merge base is the same
+    git(&c.root, &["switch", "-q", "main"]);
+    git(&c.root, &["commit", "-q", "--allow-empty", "-m", "side"]);
+    assert_ne!(git(&c.root, &["rev-parse", "main"]), c.base);
+    assert_eq!(read(), aged("current", &[]));
+    // `main` takes part of the pull request: the merge base moves
+    git(&c.root, &["switch", "-q", "--detach"]);
+    c.main_at(&c.mid);
+    assert_eq!(read(), aged("stale", &["base"]));
+    f.keep(&c.summary(&c.base, Some("1+extractor-0")));
+    assert_eq!(read(), aged("stale", &["base", "analysis"]));
+    c.main_at(&c.base);
+    assert_eq!(read(), aged("stale", &["analysis"]));
+}
+
+#[test]
+fn a_summary_that_does_not_name_its_analysis_is_unknown_never_current() {
+    let f = fx("fresh-old");
+    let c = cloned(&f, "fresh-old");
+    f.keep(&c.summary(&c.base, None));
+    assert_eq!(age(&f.read(PR, &c.head)), aged("unknown", &[]));
+    // what is known to differ is said all the same
+    c.main_at(&c.mid);
+    assert_eq!(age(&f.read(PR, &c.head)), aged("stale", &["base"]));
+}
+
+#[test]
+fn a_merge_base_that_cannot_be_found_leaves_the_age_unknown() {
+    let now = anvil_diff::analyzers::indexed_version();
+    // no local clone
+    let f = fx("fresh-none");
+    assert_eq!(age(&f.read(PR, HEAD)), aged("unknown", &[]));
+    f.keep(&Summary {
+        analysis: Some("1+extractor-0".into()),
+        ..summary(HEAD, "New endpoint")
+    });
+    assert_eq!(age(&f.read(PR, HEAD)), aged("stale", &["analysis"]));
+    // the head is not in the clone
+    let c = cloned(&f, "fresh-none");
+    f.keep(&Summary {
+        base: c.base.clone(),
+        analysis: Some(now.into()),
+        ..summary(HEAD2, "New endpoint")
+    });
+    assert_eq!(age(&f.read(PR, HEAD2)), aged("unknown", &[]));
+    // no default branch
+    f.keep(&c.summary(&c.base, Some(now)));
+    assert_eq!(age(&f.read(PR, &c.head)), aged("current", &[]));
+    git(&c.root, &["update-ref", "-d", "refs/heads/main"]);
+    assert_eq!(age(&f.read(PR, &c.head)), aged("unknown", &[]));
+}
+
+#[test]
+fn the_age_of_a_summary_is_computed_at_each_read_and_never_stored() {
+    let f = fx("fresh-kept");
+    let c = cloned(&f, "fresh-kept");
+    f.keep(&c.summary(&c.base, Some("1+extractor-0")));
+    let stored = || {
+        let rec = RecordId {
+            module: "diff".into(),
+            category: "summary".into(),
+            id: c.head.clone(),
+        };
+        wait(f.store.state(&rec))
+            .unwrap()
+            .unwrap()
+            .text("body")
+            .unwrap()
+    };
+    let before = stored();
+    f.read(PR, &c.head);
+    assert_eq!(stored(), before);
+    assert!(!before.contains("freshness") && !before.contains("stale_because"));
+}
+
+#[test]
+fn a_summary_computed_for_the_read_is_current() {
+    let f = fx("fresh-now");
+    let c = cloned(&f, "fresh-now");
+    assert_eq!(age(&f.read(PR, &c.head)), aged("current", &[]));
 }

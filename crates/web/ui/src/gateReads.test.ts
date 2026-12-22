@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Obj } from './api.ts'
-import { checksRow, gateOf, linkDecisions, mergeHereOff, mergeRow, openedWords, recordedWords, rulesOf, rulesRow, unjudgedWords, unsettledLine, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
+import { checksRow, freshWords, gateOf, linkDecisions, mergeHereOff, mergeRow, openedWords, recordedWords, rulesOf, rulesRow, unjudgedWords, unsettledLine, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
 import { report } from './reviewFixtures.test-util.ts'
 
 const H = 'a'.repeat(40)
@@ -9,7 +9,7 @@ const OTHER = 'b'.repeat(40)
 const BASE = '87f4fefef4d40fc95d3ce39610c9751837784e3d'
 const TEXT = 'adds configuration .config/nextest.toml'
 const D = (o: Obj = {}): Obj => ({ id: 'config:.config/nextest.toml', category: 'config', summary: TEXT, files: ['.config/nextest.toml'], risk: 'high', coverage: 'uncovered', digest: '0123456789abcdef', review: 'to_review', ...o })
-const read = (o: Obj = {}): GateRead => gateOf({ ok: true, data: { base: BASE, head: H, verdict: 'pass', rules: [], decisions: [D()], base_refused: false, ...o } })
+const read = (o: Obj = {}): GateRead => gateOf({ ok: true, data: { base: BASE, head: H, verdict: 'pass', rules: [], decisions: [D()], base_refused: false, freshness: 'current', ...o } })
 const rule = (name: string, state: string) => ({ name, state, violations: state === 'violated' ? 2 : 0 })
 const listed = (o: Partial<NonNullable<Listed>['pr']> = {}, old = false): Listed => ({ pr: { head: H, state: 'open', checks: 'success', items: [{ name: 'ci', state: 'success' }, { name: 'lint', state: 'success' }], draft: false, ...o }, old })
 
@@ -57,6 +57,39 @@ test('rules: a summary is clean only when it says the base rules were applied (S
   assert.match(rulesRow(read({ rules: [rule('a', 'weakened')], base_refused: undefined })).text, /Base evaluation unknown/)
   assert.match(rulesRow(read({ rules: [], base_refused: undefined })).text, /Base evaluation unknown/, 'no rule may be a refused base')
   for (const g of [{ kind: 'loading' }, { kind: 'down' }, { kind: 'off' }, { kind: 'refused', id: 'x', text: 'x: y' }] as GateRead[]) assert.equal(rulesRow(g).state, 'unknown', g.kind)
+})
+
+test('freshness: only a summary served as current is current (ST-225)', () => {
+  const of = (o: Obj) => { const g = read(o); assert.ok(g.kind === 'read'); return [g.freshness, g.staleBecause] }
+  assert.deepEqual(of({}), ['current', []])
+  assert.deepEqual(of({ freshness: 'stale', stale_because: ['base', 'analysis'] }), ['stale', ['base', 'analysis']])
+  assert.deepEqual(of({ freshness: 'unknown' }), ['unknown', []])
+  assert.deepEqual(of({ freshness: undefined }), ['unknown', []])
+  assert.deepEqual(of({ freshness: 'odd' }), ['unknown', []])
+})
+
+test('freshness in words: nothing when current, the cause when out of date', () => {
+  assert.equal(freshWords('current', []), '')
+  assert.equal(freshWords('stale', ['base']), 'This summary is out of date: the commit this head is compared with changed since. Compute it again.')
+  assert.equal(freshWords('stale', ['analysis']), 'This summary is out of date: Anvil reads code differently since. Compute it again.')
+  assert.equal(freshWords('stale', ['base', 'analysis']), 'This summary is out of date: the commit this head is compared with changed since, and Anvil reads code differently since. Compute it again.')
+  assert.equal(freshWords('stale', []), 'This summary is out of date. Compute it again.')
+  assert.equal(freshWords('unknown', []), 'Anvil cannot tell whether this summary is still current. Compute it again to know.')
+})
+
+test('freshness: an old summary clears nothing, and what it holds against the change stays said', () => {
+  const old = { freshness: 'stale', stale_because: ['base'] }
+  const words = freshWords('stale', ['base'])
+  assert.deepEqual(rulesRow(read({ rules: [rule('a', 'ok')], ...old })), { label: 'Rules', state: 'unknown', text: `1 declared rule, none violated at this head. The summary does not say whether each one reached code. ${words}` })
+  assert.deepEqual(rulesRow(read({ rules: [rule('a', 'violated')], ...old })), { label: 'Rules', state: 'need', word: 'violated', text: `1 of 1 declared rule violated: a. ${words}` })
+  const given = verdictsRow(read({ decisions: [D({ review: 'accepted' })], ...old }), H)
+  assert.deepEqual([given.state, given.word], ['unknown', undefined])
+  assert.ok(given.text.endsWith(words))
+  const refused = verdictsRow(read({ decisions: [D({ review: 'rejected' })], ...old }), H)
+  assert.deepEqual([refused.state, refused.word], ['need', 'refused'])
+  assert.ok(refused.text.endsWith(words))
+  assert.equal(rulesRow(read({ rules: [rule('a', 'ok')], freshness: 'unknown' })).state, 'unknown')
+  assert.equal(verdictsRow(read({ decisions: [D({ review: 'accepted' })] }), H).state, 'info', 'a current one still counts')
 })
 
 test('checks: a success says what succeeded, was skipped or is neutral', () => {

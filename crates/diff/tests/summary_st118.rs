@@ -219,3 +219,18 @@ fn st225_body_roundtrips_what_it_says_of_the_base_rules() {
     let bad = body_with("\"base_refused\":\"no\"");
     assert_eq!(Summary::from_body(HEAD, &bad), None);
 }
+
+#[test]
+fn st225_body_roundtrips_the_version_of_its_analysis() {
+    assert_eq!(plain().analysis, None);
+    assert!(!encode(&plain().to_value()).contains("analysis"));
+    let s = Summary {
+        analysis: Some("1+extractor-3".into()),
+        ..plain()
+    };
+    assert!(encode(&s.to_value()).starts_with("{\"analysis\":\"1+extractor-3\","));
+    assert_eq!(Summary::from_body(HEAD, &s.to_body()), Some(s.clone()));
+    assert_eq!(conforms(&output_schema(), &s.to_value()), Ok(()));
+    let bad = body_with("\"analysis\":4");
+    assert_eq!(Summary::from_body(HEAD, &bad), None);
+}
