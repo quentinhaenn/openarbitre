@@ -1,0 +1,49 @@
+# ST-224 specs
+
+Vocabulary: a **result** is what the pilot asked for. The word "delivery" stays with messages to sessions (ST-221).
+
+**RG-224-1 Record.** Category `result`, key `scoped(project, key)` (`anvil_agents::key`, as the work items). Fields: `project`, `key`, `what`, `chantier` (may be empty), `asked_by`, `asked_at`, `state`, `rev`, `result`, `where`, `decision`, `ready_at`, `ready_by`, `closed_at`. Times in ms. Never deleted.
+
+**RG-224-2 Transitions.** Content is (`result`, `where`, `decision`). `rev` only grows. A new request takes a new key.
+
+| From | `await` | `deliver` | `close` with `rev` |
+|---|---|---|---|
+| none | `awaited`, `rev` 0 | `result_not_awaited` | `result_unknown` |
+| `awaited` | same `what`: unchanged; other: `what` replaced | `ready`, `rev` + 1 | `closed`; another `rev`: `rev_stale` |
+| `ready` | unchanged | same content: unchanged; other: `ready`, `rev` + 1, `ready_at` now | `closed`; another `rev`: `rev_stale` |
+| `closed`, was ready | `result_closed` | same content: unchanged; other: `ready`, `rev` + 1 | unchanged |
+| `closed`, never ready (`rev` 0) | `result_closed` | `result_not_awaited` | unchanged |
+
+"Unchanged" answers `changed: false` and writes nothing. Each read, check and write runs under the module lock, taken once.
+
+**RG-224-3 Who.** `asked_by` and `ready_by` are `pilot` (the interface, `Principal::Pilot`), `session:<id>` (proven by its token) or `local` (the command line, or an agent Anvil did not start). `await`, `deliver`: all three. `close`: the pilot only. `list`: a proven session reads its own project, the others every project. The interface writes "recorded by a local command, not verified" for `local`. Nothing stops a session from recording a request and delivering it itself: the provenance shown and the bound of RG-224-7 are the limits.
+
+**RG-224-4 Project.** A proven session: the one project that owns its repository, else `project_required`; an input `project` that names another one is `result_invalid` (field `project`). Any other caller: `await` requires `project` (`project_required`) and it must be registered (`project_invalid`); `deliver` and `close` may omit it when one project holds the key, else `name_ambiguous`.
+
+**RG-224-5 Texts.** `key`: `[a-z0-9-]`, 1 to 64. `what`: one line, 1 to 200 characters. `result`: 1 to 600 characters, at most three lines. `decision`: one line, 0 to 200. `where`: at most 500. A control or `key::invisible` character is refused, except the line breaks of `result`. A breach is `result_invalid`, its field one of `key`, `what`, `result`, `where`, `decision`, `chantier`, `project`. The interface shows the texts as text, never as markup.
+
+**RG-224-6 Where.** `<kind>:<locator>`, `kind` closed: `review` (`owner/repo#n`, opens Review), `chantier` (a work item name, opens Work), `file` (an absolute path without `..`, shown to copy, never opened nor read). Anvil checks the shape, not the existence.
+
+**RG-224-7 Bound.** At most 20 results not `closed` per project: an `await` that would add one is `result_limit`.
+
+**RG-224-8 List.** `ready` (newest `ready_at` first), then `awaited` (oldest `asked_at` first). `closed` are not listed.
+
+**RG-224-9 Interface.** The bell of the header carries the number of `ready` results and leads to Needs you, where they have their own card, "Ready for you", before "Waiting for you" and never in its count nor its natures. An entry: "Result ready", project and work item, `what`, the result, "Decision expected" when there is one, who delivered it and when, the place, and "Got it" (`close` with the `rev` read; it needs the Touch ID window like every pilot write, reading does not). "Still awaited 2, oldest 3 h" folds the others, each with "No longer awaited" (`close`). A `ready` result that appears while the page is open is spoken once in the live region, by (`project`, `key`, `rev`).
+
+**RG-224-10 No side effect.** `await`, `deliver` and `close` write this record only: no session, work item, gesture or push moves. A decision expected is a sentence; the decision itself stays a request or a phase to validate.
+
+**RG-224-11 A refusal that repairs.** `result_not_awaited` says: "nobody recorded this request: call agents.result.await with this key, then deliver again".
+
+## Scenarios
+- S-1 `await` by the pilot, `deliver` by a proven session of the project: `ready`, `rev` 1, first in `list`, `ready_by` `session:<id>`.
+- S-2 the same `deliver` twice: one row, `changed: false`, `ready_at` unmoved.
+- S-3 another content: `rev` 2; `close` with `rev` 1 is `rev_stale` and the row stays `ready`. The same race from `awaited`: a `close` read at `rev` 0 after a deliver is `rev_stale`.
+- S-4 `deliver` on an unknown key: `result_not_awaited`, nothing written.
+- S-5 closed after ready: the same content stays closed; another content is `ready` again; `await` is `result_closed`.
+- S-6 projects `p` and `q` both await `bench`: a session of `q` delivers its own, the one of `p` stays `awaited`; the same session naming `p` is `result_invalid`; a local call without `project` is `name_ambiguous`.
+- S-7 an unregistered project: `project_invalid`, nothing written. A proven session whose repository has no project: `project_required`.
+- S-8 a command line call without a session records `local`, never `pilot`.
+- S-9 `close` by a session or a local call: `pilot_only`.
+- S-10 the 21st open `await` of a project: `result_limit`; another project is not affected; a repeated `await` of an open key is not counted twice.
+- S-11 the store reopened: `list` is equal.
+- S-12 four lines, 601 characters, an escape character, a right-to-left override: `result_invalid` with the field.

@@ -1,0 +1,14 @@
+# ST-224 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+Std = [
+  "crates/agents/src/result.rs",
+  "crates/agents/tests/result.rs",
+]
+Gen = [
+  "crates/web/ui/src/results.ts",
+  "crates/web/ui/src/results.test.ts",
+  "crates/web/ui/src/screens/Results.tsx",
+  "crates/web/ui/src/screens/Cockpit.tsx",
+  "crates/web/ui/src/App.tsx",
+  "crates/web/ui/src/workFixture.ts",
+  ".ctdd/stories/ST-224/**",
+]
