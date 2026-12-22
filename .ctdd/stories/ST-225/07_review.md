@@ -2,7 +2,9 @@
 
 Independent Opus reviewer, read-only, correctness and over-engineering, 2026-12-22, commit `82dc99ee`. By reading only: no test, build or browser was run.
 
-## Verdict: CHANGES REQUESTED
+## Final verdict: APPROVED at `36f0e8f8` (see "Second pass")
+
+## First pass (`82dc99ee`): CHANGES REQUESTED
 
 The queue itself is correct. H1 and M1 to M3 are to be fixed before merge; the lows are at the author's choice.
 
@@ -82,3 +84,29 @@ net: -2 lines possible.
 ## Not checked
 
 Tests, clippy and build (another build was running); the real size of M3's window; a live browser, including its local network prompt; the measured durations of the story; the thread count test, which is Linux only.
+
+## Second pass (`36f0e8f8`): APPROVED
+
+Only the fixes were read; again by reading only, no test was run.
+
+| Finding | Outcome |
+|---|---|
+| H1 | closed: `routes::refusal`, the declared size and the body read all come before `push`; the test holds git and sends nine foreign requests while a report waits |
+| M1 | closed for a stored summary while reports compute (see R1 for the limit) |
+| M2 | closed: `superseded` document, shown with its message by the report, the summary and `ComputeSummary` |
+| M3 | closed: one more request, which in turn pushes out the late one; an abort between the two sends nothing |
+| L1, L4, L5 | stated in the code or the story |
+| L2 | closed; A then stays "refused" until "Read again", which is acceptable |
+| L3 | closed: 413 |
+| L6 | open: `state.json` is unchanged |
+| Over-engineering, tests | done; the 60 ms order is replaced by waiting for each 503 |
+
+Other routes: `refusal` keeps the order (host, fetch site, method, origin), statuses, texts, headers and logged values of the old code, and `too_large` those of the two 413; the answers are the same bytes. On the queued routes only, an oversized body is now refused before the action is looked up, and for a `GET` too.
+
+Methods: `GET` on `diff.report` or `diff.summarize` and `POST` on `diff.summary` still get 405, from a compute thread (R2).
+
+### Left, none blocking
+
+- **R1 (low) Summaries can hold all three threads.** `compute.rs` `take` limits the analyses, not the reads. `diff.summary` does not store what it computes and the page does not abort it, so visiting three read pull requests without a stored summary runs three computations, and the next report, or a stored summary, waits for one to end. Acceptable: at most three run, and no HTTP worker is held. Limiting reads to two as well would always leave a thread to a report. "The third for `diff.summary` reads" in the decision record is true of reports, not of reads.
+- **R2 (low) A 405 for the wrong read or write method still queues**, so it can wait and take a place. It needs a caller that passes the origin rules: the page itself, a local client, or a browser that sends no `Sec-Fetch-Site`. Fix: check the method of the route in `enqueue`.
+- **R3 (low) AC-7b's list of what still runs is short of two cases**: selecting a pull request already read (no abort is sent), and `diff.summary` or `diff.summarize`, never dropped by a page change.
