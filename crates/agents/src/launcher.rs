@@ -57,6 +57,8 @@ pub enum LaunchError {
     Other(String),
     /// The tool may have started the session but gave no reference (RG-216-14).
     Unconfirmed(String),
+    /// A resume started the tool but the delivery of the message is uncertain (ST-221): never retried.
+    DeliveryUnconfirmed(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

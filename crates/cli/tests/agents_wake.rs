@@ -18,6 +18,7 @@ case "$1" in
   --bg)
     if [ "$2" = "--resume" ]; then
       echo "$3" >> "$F/resume.log"
+      [ -f "$F/overcap" ] && { head -c 1048577 /dev/zero | tr '\0' a; exit 0; }
       [ -f "$F/slow" ] && sleep 1
       echo "note: woke session $3 with its saved options"
       echo "backgrounded · $3 · woken"
@@ -435,4 +436,49 @@ fn a_go_given_by_the_pilot_reaches_the_session_that_asked_at_the_next_tick() {
         "Anvil: the pilot gave the go on gesture {gid}. go given; run it with agents gesture run --gesture <id> ["
     );
     assert!(f.log("argv.log").contains(&want), "{}", f.log("argv.log"));
+}
+
+#[test]
+fn an_unreadable_resume_answer_is_kept_unconfirmed_and_never_sent_twice_st_221() {
+    let f = fx("unconfirmed");
+    f.declare();
+    let a = f.launch("alpha");
+    f.tool_says(&[("fk1", &format!("an-{a}"), r#","state":"stopped""#)]);
+    f.ok(&["agents", "session", "refresh"]);
+    f.put(
+        "push",
+        "push-1",
+        &[
+            ("session", a.as_str()),
+            ("origin", "pilot"),
+            ("kind", "pilot"),
+            ("text", "Anvil: message from the pilot: hi [push-1]"),
+            ("state", "pending"),
+            ("attempts", "0"),
+            ("created_at", "1"),
+        ],
+    );
+    std::fs::write(f.dir.join("overcap"), "").unwrap();
+    // every call of the binary is a new process: three ticks, one call of the tool
+    for _ in 0..3 {
+        f.ok(&["agents", "session", "refresh"]);
+    }
+    assert_eq!(
+        f.log("resume.log").lines().count(),
+        1,
+        "{}",
+        f.log("argv.log")
+    );
+    let rows = f.ok(&["agents", "push", "list"])["pushes"].clone();
+    assert_eq!(rows[0]["state"], "unconfirmed");
+    assert!(!rows[0]["unconfirmed_at"].as_str().unwrap().is_empty());
+    assert_eq!(
+        rows[0]["text"],
+        "Anvil: message from the pilot: hi [push-1]"
+    );
+    let row = f.ok(&["agents", "session", "list"])["sessions"][0].clone();
+    assert_eq!(
+        (row["state"].as_str(), row["unconfirmed_replies"].as_i64()),
+        (Some("stopped"), Some(1))
+    );
 }

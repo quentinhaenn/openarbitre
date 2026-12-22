@@ -48,3 +48,4 @@ Pilot only (absent from the CLI and the tool server): `agents.role.set`, `agents
 ## Ceilings kept
 
 A delivery blocks the tick up to the adapter's timeouts (stop 15 s, wake 60 s); the tick reads the tool again afterwards. `attach` holds the launch lock across one tool read (8 s at most). A push is at least once: a crash after the wake and before the record is written delivers the notice again (its key ends the text). Pending pushes need `serve` (or a manual `agents session refresh`) running. A role declaration cannot be deleted.
+- ST-221: a resume whose process started but whose delivery is uncertain (timeout, unreadable output, exit 0 with an unrecognised answer) is kept as an `unconfirmed` push, never retried; the pilot settles it with `agents.push.resolve`. Contract: `docs/contract/ST-221.md`.
