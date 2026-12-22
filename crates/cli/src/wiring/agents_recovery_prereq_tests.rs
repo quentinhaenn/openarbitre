@@ -57,11 +57,12 @@ fn world(tag: &str, validated: &[&str]) -> W {
 }
 
 impl W {
-    /// The work item `name` with the given end, planted without a repository.
+    /// The work item `name` with the given end, on the repository.
     fn item(&self, name: &str, end: End) {
         let mut rec = Chantier::create(&builtin_full(), "system", 1);
         rec.end = end;
         self.f.put(name, &rec);
+        self.f.put_field("chantier", name, "repo", &self.repo);
     }
 
     fn launch(&self, name: &str) -> Result<Value, ActionError> {

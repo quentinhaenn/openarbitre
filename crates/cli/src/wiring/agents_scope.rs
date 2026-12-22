@@ -115,9 +115,23 @@ pub(super) fn project_of_repo(
     })
 }
 
-/// A session on `repo` belongs to `project` (an empty project, a legacy record, takes any).
-pub(super) fn is_of(projects: &impl ProjectOf, repo: &str, project: &str) -> bool {
-    project.is_empty() || projects.of_repo(repo).as_deref() == Some(project)
+/// A session on `repo` belongs to the item `(project, its repo)`; a legacy item (no project)
+/// has the scope of its repository.
+pub(super) fn is_of(
+    projects: &impl ProjectOf,
+    repo: &str,
+    (project, item_repo): (&str, &str),
+) -> bool {
+    match project {
+        "" => same_scope(projects, repo, item_repo),
+        p => projects.of_repo(repo).as_deref() == Some(p),
+    }
+}
+
+/// The repository of a scoped `row` now belongs to another project.
+pub(super) fn moved(projects: &impl ProjectOf, row: &Row) -> bool {
+    let owner = projects.of_repo(&row.state.text("repo").unwrap_or_default());
+    !row.project.is_empty() && owner.is_some_and(|p| p != row.project)
 }
 
 /// `project` holds `row`; a legacy record only while that project is the only one.
@@ -128,9 +142,12 @@ pub(super) fn held_by(projects: &impl ProjectOf, row: &Row, project: &str) -> bo
     }
 }
 
-/// Two repositories belong to the same project (both owned by none counts as the same).
+/// Two repositories belong to the same project, or are the same one when neither has a project.
 pub(super) fn same_scope(projects: &impl ProjectOf, a: &str, b: &str) -> bool {
-    projects.of_repo(a) == projects.of_repo(b)
+    match (projects.of_repo(a), projects.of_repo(b)) {
+        (None, None) => crate::modules::foundation::memory::same_dir(a, b),
+        (a, b) => a == b,
+    }
 }
 
 /// Present records of `category` the `scope` may read, with their project (`""` when legacy).
