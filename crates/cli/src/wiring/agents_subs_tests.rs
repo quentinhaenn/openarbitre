@@ -8,6 +8,7 @@ use crate::store::block_on;
 struct Fx {
     store: anvil_sqlite::SqliteStore,
     clock: SimClock,
+    dir: std::path::PathBuf,
 }
 
 fn fx(tag: &str) -> Fx {
@@ -16,6 +17,7 @@ fn fx(tag: &str) -> Fx {
     Fx {
         store: crate::store::open(&dir.join("s.db")).expect("store"),
         clock: SimClock::new(1_000),
+        dir,
     }
 }
 
@@ -62,7 +64,7 @@ impl Fx {
             ai: None,
             principal: anvil_core::Principal::Pilot,
         };
-        let agents = Agents::new(repo, SimForge::default());
+        let agents = Agents::new(repo, SimForge::default()).with_data(self.dir.clone());
         let run: LocalBoxFuture<'_, _> = agents.execute(name, input, &ctx);
         block_on(run).expect("ready")
     }

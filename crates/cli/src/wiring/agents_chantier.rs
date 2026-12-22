@@ -1274,7 +1274,7 @@ fn no_cycle(name: &str) -> Output {
 
 /// A work item a gesture is tied to: its exact record key, or only the name it declared.
 pub(super) struct Tie {
-    key: Option<String>,
+    pub(super) key: Option<String>,
     name: String,
 }
 
@@ -1293,12 +1293,17 @@ pub(super) fn key_of(reg: &scope::Registry<'_>, repo: &str, name: &str) -> Strin
 
 /// Sessions' and gestures' work items a gesture is tied to (RG-ST39-2.1): its verified
 /// depositor's, its copy's marker, the one it declared.
-fn tied(data: &Path, ext: &Extension, sessions: &[Rec], reg: &scope::Registry<'_>) -> Vec<Tie> {
+pub(super) fn tied(
+    data: &Path,
+    ext: &Extension,
+    sessions: &[Rec],
+    reg: &scope::Registry<'_>,
+) -> Vec<Tie> {
     let mut out = Vec::new();
     if ext.verified
         && let Some(r) = sessions.iter().find(|r| r.id == ext.session)
     {
-        let key = Some(key_of(reg, &r.repo, &r.chantier));
+        let key = Some(scope::session_item_key(&data.to_string_lossy(), reg, r));
         out.push(Tie {
             key,
             name: r.chantier.clone(),

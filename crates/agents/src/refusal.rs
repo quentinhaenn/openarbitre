@@ -19,6 +19,10 @@ pub const NOT_SENT_BACK: &str = "gesture_not_sent_back";
 pub const NOTE_INVALID: &str = "gesture_note_invalid";
 pub const NOT_AUTHORIZED: &str = "gesture_not_authorized";
 pub const NOT_YOURS: &str = "gesture_not_yours";
+/// A proven session declares another work item or project than its own.
+pub const IDENTITY_CONTRADICTED: &str = "gesture_identity_contradicted";
+/// The gesture has a work item, but no project can be found for it.
+pub const IDENTITY_UNRESOLVED: &str = "gesture_identity_unresolved";
 pub const RUNNING: &str = "gesture_running";
 pub const NOT_RUNNING: &str = "gesture_not_running";
 pub const STARTING: &str = "gesture_starting";
