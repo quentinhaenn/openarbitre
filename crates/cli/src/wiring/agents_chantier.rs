@@ -2013,55 +2013,56 @@ fn violation_findings(v: Vec<Violation>) -> Vec<Finding> {
         .collect()
 }
 
-// ponytail: one process per submit of `code`; move to `anvil_diff` if another caller needs it.
-/// The files changed from `base` to `head` in `copy` with their added lines `(line, text)`.
+// ponytail: two processes per submit of `sheet` or `code`; move to `anvil_diff` if another caller needs it.
+/// Every file changed from `base` to `head` in `copy` (deleted, empty and binary ones too) with its added lines `(line, text)`.
 fn added_lines(copy: &Path, base: &str, head: &str) -> Result<Vec<Changed>, String> {
     if !is_commit(base) || !is_commit(head) {
         return Err("the launch base or the head is not a commit id".into());
     }
-    let out = std::process::Command::new("git")
-        .arg("-C")
-        .arg(copy)
-        .args([
-            "-c",
-            "core.quotepath=off",
-            "diff",
-            "--unified=0",
-            "--no-renames",
-        ])
-        .args(["--no-color", "--no-ext-diff", base, head, "--"])
-        .output()
-        .map_err(|e| format!("cannot run git ({e})"))?;
-    if !out.status.success() {
-        return Err("the diff since the launch base cannot be read".into());
-    }
-    let mut files: Vec<Changed> = Vec::new();
+    let diff = |how: &[&str]| {
+        let out = std::process::Command::new("git")
+            .arg("-C")
+            .arg(copy)
+            .args(["diff", "--no-renames", "--no-color", "--no-ext-diff"])
+            .args(how)
+            .args([base, head, "--"])
+            .output()
+            .map_err(|e| format!("cannot run git ({e})"))?;
+        if !out.status.success() {
+            return Err("the diff since the launch base cannot be read".to_string());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let mut files: Vec<Changed> = diff(&["--name-only", "-z"])?
+        .split_terminator('\0')
+        .map(|p| Changed {
+            path: p.into(),
+            added: Vec::new(),
+        })
+        .collect();
+    // The patch lists the same files in the same order, one `diff --git` line each.
+    let mut seen = 0usize;
     let mut line = 0usize;
     let mut in_hunk = false;
-    for l in String::from_utf8_lossy(&out.stdout).lines() {
+    for l in diff(&["--unified=0"])?.lines() {
         if l.starts_with("diff --git ") {
+            seen += 1;
             in_hunk = false;
-        } else if !in_hunk && let Some(path) = l.strip_prefix("+++ ") {
-            if path != "/dev/null" {
-                let path = path.strip_prefix("b/").unwrap_or(path);
-                files.push(Changed {
-                    path: path.into(),
-                    added: Vec::new(),
-                });
-            }
-        } else if !in_hunk && l.starts_with("--- ") {
-            continue;
         } else if let Some(h) = l.strip_prefix("@@ ") {
             in_hunk = true;
             let plus = h.split(' ').find(|p| p.starts_with('+')).unwrap_or("+0");
             let start = plus[1..].split(',').next().unwrap_or("0");
             line = start.parse().unwrap_or(0);
-        } else if let Some(text) = l.strip_prefix('+')
-            && let Some(f) = files.last_mut()
+        } else if in_hunk
+            && let Some(text) = l.strip_prefix('+')
+            && let Some(f) = files.get_mut(seen - 1)
         {
             f.added.push((line, text.into()));
             line += 1;
         }
+    }
+    if seen != files.len() {
+        return Err("the diff since the launch base cannot be read".into());
     }
     Ok(files)
 }
