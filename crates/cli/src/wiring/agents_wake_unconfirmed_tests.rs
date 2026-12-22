@@ -237,7 +237,11 @@ fn after_a_resend_a_certain_failure_retries_and_a_new_uncertainty_needs_the_pilo
     u.ticks(2);
     assert_eq!(u.push("push-1", "state"), "pending");
     assert_eq!(u.push("push-1", "attempts"), "2");
-    assert_eq!(u.calls(), 3, "a certain failure is retried by the ordinary path");
+    assert_eq!(
+        u.calls(),
+        3,
+        "a certain failure is retried by the ordinary path"
+    );
     u.script(SLEEP);
     u.ticks(1);
     assert_eq!(u.push("push-1", "state"), "unconfirmed");
