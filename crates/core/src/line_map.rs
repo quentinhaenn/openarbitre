@@ -275,6 +275,27 @@ impl LineMap {
         Ok(LineMap { sections })
     }
 
+    /// Base-side anchor of every hunk, with its base path, in diff order. Created files, binary
+    /// and mode-only sections have none. A range whose end does not fit gets `end: 0`, which
+    /// `carry` refuses (`BadAnchor`).
+    pub fn anchors(&self) -> impl Iterator<Item = (&str, Anchor)> {
+        self.sections.iter().flat_map(|s| {
+            s.old.iter().flat_map(|path| {
+                s.hunks.iter().map(move |h| {
+                    let anchor = if h.b == 0 {
+                        Anchor::After { line: h.a }
+                    } else {
+                        Anchor::Range {
+                            start: h.a,
+                            end: h.a.checked_add(h.b.saturating_sub(1)).unwrap_or(0),
+                        }
+                    };
+                    (path.as_str(), anchor)
+                })
+            })
+        })
+    }
+
     /// Carries a base-side anchor of `path` through the diff; `Unmapped` is never a guess.
     pub fn carry(&self, path: &str, anchor: Anchor) -> Result<Carried, LineMapError> {
         if let Anchor::Range { start, end } = anchor

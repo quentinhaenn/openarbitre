@@ -242,7 +242,7 @@ Phase `p` = `current()`. Final means `end != None`. "ok" lists the resulting sta
 - A rename inside the PR itself is part of the patch (RG-208-30 keeps `rename from/to`): a pure rename of a file by the PR changes the patch relative to no rename; a PR whose validated change had the rename and whose current change has none gives `pr_patch_changed` detail `patch`.
 
 **RG-208-36 Which change is the validated one** (AC-18, AC-19)
-- `validated_change(record)`: the latest history entry of kind `submitted` or `rebound` that has a `patch`; `None` if none. The gate requires all phases validated (RG-208-40), so the latest such entry is the last phase's accepted submission or a later `rebind`.
+- `validated_change(record)`: the latest history entry that has a `patch` and is either `rebound`, or `submitted` for a phase that is still in the cycle and validated; `None` if none. (Corrected 2026-12-22, review F1 of PR 2a: `amend []` drops the phases left, so "all validated" does not prove the last submission was accepted.) The gate requires all phases validated (RG-208-40), so the latest such entry is the last phase's accepted submission or a later `rebind`.
 - Counterexamples: taking the first submission (sheet) as the validated change; taking a `submitted` entry whose phase was reopened after it and not resubmitted (the record is then not all-validated, so the gate refuses first).
 - Boundary: no entry with a patch (work item without a copy or without a PR): the gate's change check is `not applicable` and passes only when the work item has no PR (RG-208-40).
 
@@ -280,7 +280,7 @@ Grep (this phase, `crates/agents`, `crates/cli/src`, `crates/core/src`, `crates/
   2. `chantier_ended` is not its business (callers check `live`);
   3. `pr_patch_changed` (detail `patch` | `anchors` | `unreadable`) when the work item has a PR (`review` locator set) and `validated_change` is absent, or `patch`/anchors differ or the PR facts are unreadable (fail closed); action hint `rebind`;
   4. the check refusals when required (RG-208-44).
-- Boundary: a work item with no `review` locator: step 3 does not apply (no PR), `Ok`; a work item whose `review` is set but whose change facts are missing: `pr_patch_changed` detail `unreadable`, never `Ok`.
+- Boundary: a work item with no `review` locator and no PR facts: step 3 does not apply (no PR), `Ok` with no head, which never permits merging a PR; PR facts given without a locator are compared like any other (corrected 2026-12-22, review F2 of PR 2a); a work item whose `review` is set but whose change facts are missing: `pr_patch_changed` detail `unreadable`, never `Ok`.
 - Pure table test over (validated or not, patch same/different, anchors same/shifted/unmapped, PR set or not, unreadable). Property: adding a refusal source never turns a refused case into `Ok`.
 
 **RG-208-41 Wiring of the gate** (AC-19)
