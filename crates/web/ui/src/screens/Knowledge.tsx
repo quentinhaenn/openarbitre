@@ -1,8 +1,8 @@
 // Knowledge v2 (ST-175): a navigable list of graph nodes, an inspector with neighbours and lineage, and the open questions. Logic: ../kg.ts.
 import { BookOpen, HelpCircle, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { list, post, read, str, Unreachable, type Obj, type Result } from '../api.ts'
-import { sentence } from '../card.ts'
+import { isUnknown, list, post, read, sent, str, Unreachable, type Obj, type Result } from '../api.ts'
+import { clearIf, sentence } from '../card.ts'
 import { answerWait } from '../day.ts'
 import { addNodeInput, answerInput, byClass, CLASSES, classLabel, classPills, clsText, inScope, inspect, lineageOf, linkInput, mergePage, neighbours, NODE_MAX, readInput, scopeOf, searchInput, supersedeInput, toNode, toPage, toQuestions, toQuestionShow, traceInput, type KgNode, type KgScope, type NodeForm } from '../kg.ts'
 import { useRoute } from '../route.ts'
@@ -16,8 +16,6 @@ const QLIST = 'anvil.kg.question.list'
 const QSHOW = 'anvil.kg.question.show'
 const QANSWER = 'anvil.kg.question.answer'
 const FIELD = 'h-9 rounded-lg border border-line-strong bg-surface px-2'
-const NOT_SENT = 'Nothing was sent: the window closed or another action is running.'
-const DOWN = 'The server cannot be reached. Nothing was sent.'
 
 const modeKey = (m: KgScope) => (m.mode === 'project' ? `project:${m.project}` : m.mode)
 const modeOf = (k: string): KgScope => (k.startsWith('project:') ? { mode: 'project', project: k.slice(8) } : { mode: k === 'env' ? 'env' : 'all' })
@@ -26,16 +24,10 @@ const modeOf = (k: string): KgScope => (k.startsWith('project:') ? { mode: 'proj
 function useSend() {
   const st = useStore()
   return async (action: string, input: Obj, ok: string): Promise<boolean> => {
-    try {
-      const r = await post(action, input)
-      st.setSay(r.ok ? { ok: true, text: ok } : { ok: false, text: sentence(r.id, r.message) })
-      if (r.ok) st.reload()
-      return r.ok
-    } catch (e) {
-      if (!(e instanceof Unreachable)) throw e
-      st.setSay({ ok: false, text: DOWN })
-      return false
-    }
+    const r = await sent(post(action, input))
+    st.setSay(r.ok ? { ok: true, text: ok } : { ok: false, text: sentence(r.id, r.message) })
+    if (r.ok || isUnknown(r)) st.reload()
+    return r.ok
   }
 }
 
@@ -54,7 +46,7 @@ function AddNode({ declared, mode }: { declared: string[]; mode: KgScope }) {
   }
   return (
     <details className="rounded-xl border border-edge shadow-card bg-surface px-4 py-2.5">
-      <summary className="cursor-pointer text-[13px] font-medium">Add a node</summary>
+      <summary className="cursor-pointer text-sm font-medium">Add a node</summary>
       <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); void add() }}>
         <div className="flex flex-wrap items-center gap-3">
           <select aria-label="Class" value={f.cls} onChange={(e) => set({ cls: e.target.value })} className={FIELD}>
@@ -100,8 +92,8 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
   const r = useRead('anvil.kg.read', readInput(id, hops))
   const lin = useRead('anvil.kg.lineage', { id })
   const ins = r?.ok ? inspect(r.data) : null
-  if (!r) return <Card className="col-span-7 px-8 py-7"><p className="text-[13px] text-soft">Reading…</p></Card>
-  if (!r.ok || !ins) return <Card className="col-span-7 px-8 py-7"><p className="text-[13px] text-error">{r.ok ? 'This node cannot be read.' : sentence(r.id, r.message)}</p></Card>
+  if (!r) return <Card className="col-span-7 px-8 py-7"><p className="text-sm text-soft">Reading…</p></Card>
+  if (!r.ok || !ins) return <Card className="col-span-7 px-8 py-7"><p className="text-sm text-error">{r.ok ? 'This node cannot be read.' : sentence(r.id, r.message)}</p></Card>
   const near = neighbours(r.data)
   const lineage = lin?.ok ? lineageOf(lin.data) : []
   const link = linkInput(id, rel, other)
@@ -114,8 +106,8 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
         <Badge className={ins.freshness === 'fresh' ? 'bg-success/10 text-success' : 'bg-attention/10 text-attention'}>{ins.freshness}</Badge>
         {ins.node.name && <Badge>{ins.node.name}</Badge>}
       </div>
-      <p className="mt-3 max-w-prose text-[15px] leading-relaxed text-ink">{ins.node.statement}</p>
-      <dl className="mt-4 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px]">
+      <p className="mt-3 max-w-prose text-base leading-relaxed text-ink">{ins.node.statement}</p>
+      <dl className="mt-4 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-soft">Written by</dt>
         <dd>{ins.provenance}</dd>
         <dt className="text-soft">Scope</dt>
@@ -127,9 +119,9 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
         {ins.node.withdrawn ? <Button size="sm" onClick={() => trace('restore')}>Restore</Button> : <Button size="sm" v="danger" onClick={() => trace('withdraw')}>Withdraw</Button>}
       </div>
 
-      <h2 className="mt-5 text-[11px] font-medium tracking-wider text-soft uppercase">Where it comes from</h2>
-      {lineage.length === 0 ? <p className="mt-1 text-[13px] text-soft">No ancestor, question or motive.</p> : (
-        <ul className="mt-1 space-y-0.5 text-[13px]">
+      <h2 className="mt-5 text-xs font-medium tracking-wider text-soft uppercase">Where it comes from</h2>
+      {lineage.length === 0 ? <p className="mt-1 text-sm text-soft">No ancestor, question or motive.</p> : (
+        <ul className="mt-1 space-y-0.5 text-sm">
           {lineage.map((l) => (
             <li key={l.node.id}><button className="cursor-pointer text-left text-action hover:underline" onClick={() => onOpen(l.node.id)}>{l.node.statement}</button> <span className="text-xs text-soft">({l.reason}, {clsText(l.node.cls)})</span></li>
           ))}
@@ -137,7 +129,7 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
       )}
 
       <div className="mt-5 flex items-center gap-3">
-        <h2 className="text-[11px] font-medium tracking-wider text-soft uppercase">Neighbours</h2>
+        <h2 className="text-xs font-medium tracking-wider text-soft uppercase">Neighbours</h2>
         <label className="flex items-center gap-1.5 text-xs text-soft">
           Hops
           <select aria-label="Hops" value={hops} onChange={(e) => setHops(Number(e.target.value))} className="h-7 rounded-md border border-line-strong bg-surface px-1.5 text-xs">
@@ -145,8 +137,8 @@ function Inspector({ id, onOpen }: { id: string; onOpen: (id: string) => void })
           </select>
         </label>
       </div>
-      {near.length === 0 ? <p className="mt-1 text-[13px] text-soft">No neighbour within {hops} hop{hops > 1 ? 's' : ''}.</p> : (
-        <ul className="mt-1 space-y-0.5 text-[13px]">
+      {near.length === 0 ? <p className="mt-1 text-sm text-soft">No neighbour within {hops} hop{hops > 1 ? 's' : ''}.</p> : (
+        <ul className="mt-1 space-y-0.5 text-sm">
           {near.map((n) => (
             <li key={n.node.id}><button className="cursor-pointer text-left text-action hover:underline" onClick={() => onOpen(n.node.id)}>{n.node.statement}</button> <span className="text-xs text-soft">({clsText(n.node.cls)}, hop {n.hop})</span></li>
           ))}
@@ -190,15 +182,15 @@ function QuestionsCard({ onOpen }: { onOpen: (id: string) => void }) {
     const input = answerInput(id, typed[id] ?? '')
     if (!input) return
     const x = await st.run(QANSWER, input)
-    st.setSay(!x ? { ok: false, text: NOT_SENT } : x.ok ? { ok: true, text: 'Answered.' } : { ok: false, text: sentence(x.id, x.message) })
-    if (x?.ok) setTyped({ ...typed, [id]: '' })
+    if (x) st.setSay(x.ok ? { ok: true, text: 'Answered.' } : { ok: false, text: sentence(x.id, x.message) }) // null: the store says why
+    if (x?.ok) setTyped((t) => ({ ...t, [id]: clearIf(typed[id] ?? '')(t[id] ?? '') }))
   }
   const ids = (xs: string[]) => xs.map((x) => <button key={x} className="mr-1 cursor-pointer text-action underline" onClick={() => onOpen(x)}>{x}</button>)
   return (
     <Card>
       <CardHead title="Questions for you" sub="Decisions agents are waiting on. Answering writes a Decision." />
-      {!need.real && (need.moduleOff ? <ModuleOff module={need.moduleOff} className="px-4 py-3" /> : <Unoffered what="Questions are not available" action={QLIST} className="px-4 py-3 text-[13px] text-soft" />)}
-      {need.real && r && !r.ok && <p className="px-4 py-3 text-[13px] text-error">{sentence(r.id, r.message)}</p>}
+      {!need.real && (need.moduleOff ? <ModuleOff module={need.moduleOff} className="px-4 py-3" /> : <Unoffered what="Questions are not available" action={QLIST} className="px-4 py-3 text-sm text-soft" />)}
+      {need.real && r && !r.ok && <p className="px-4 py-3 text-sm text-error">{sentence(r.id, r.message)}</p>}
       {need.real && r?.ok && qs.length === 0 && <Empty icon={HelpCircle} title="No open question" sub="Nothing to decide." />}
       <ul>
         {qs.map((q) => {
@@ -209,10 +201,10 @@ function QuestionsCard({ onOpen }: { onOpen: (id: string) => void }) {
                 <button className="min-w-0 flex-1 cursor-pointer truncate text-left font-medium hover:underline" onClick={() => onOpen(q.id)}>{q.statement}</button>
                 <Button size="sm" onClick={() => void look(q.id)}>Show</Button>
               </div>
-              {shown?.id === q.id && !shown.r.ok && <p className="text-[13px] text-error">{sentence(shown.r.id, shown.r.message)}</p>}
+              {shown?.id === q.id && !shown.r.ok && <p className="text-sm text-error">{sentence(shown.r.id, shown.r.message)}</p>}
               {sh && <p className="text-xs text-soft">Raises {sh.raises.length ? ids(sh.raises) : 'nothing'} · Answered by {sh.answers.length ? ids(sh.answers) : 'nobody yet'}</p>}
               <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); void answer(q.id) }}>
-                <input aria-label={`Decision for ${q.id}`} value={typed[q.id] ?? ''} onChange={(e) => setTyped({ ...typed, [q.id]: e.target.value })} placeholder="Your decision" className="h-8 flex-1 rounded-md border border-line-strong bg-surface px-2.5 text-[13px]" />
+                <input aria-label={`Decision for ${q.id}`} value={typed[q.id] ?? ''} onChange={(e) => setTyped({ ...typed, [q.id]: e.target.value })} placeholder="Your decision" className="h-8 flex-1 rounded-md border border-line-strong bg-surface px-2.5 text-sm" />
                 <Button size="sm" type="submit" disabled={!!wait || !answerInput(q.id, typed[q.id] ?? '')} title={wait ?? undefined}>Answer</Button>
               </form>
             </li>
@@ -312,7 +304,7 @@ export function Knowledge() {
               </button>
             ))}
           </div>
-          {failed && !failed.ok && <p className="text-[13px] text-error">{sentence(failed.id, failed.message)}</p>}
+          {failed && !failed.ok && <p className="text-sm text-error">{sentence(failed.id, failed.message)}</p>}
           <div className="grid grid-cols-12 gap-6">
             <Card className="col-span-5 self-start py-1">
               {shown.map((n) => (

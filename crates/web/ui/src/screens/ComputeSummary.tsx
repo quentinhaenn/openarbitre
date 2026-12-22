@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { post } from '../api.ts'
+import { isUnknown, post, sent } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { summarizeInput } from '../summarize.ts'
 import { useStore } from '../store.tsx'
@@ -14,20 +14,19 @@ export function ComputeSummary({ pr, head, onDone }: { pr: string; head: string;
   const run = async () => {
     setBusy(true)
     setRefusal('')
-    try {
-      const r = await post('diff.summarize', summarizeInput(pr, head))
-      if (r.ok) onDone()
-      else setRefusal(outcomeLine(r).text)
-    } catch {
-      setRefusal('The server cannot be reached. Nothing was sent.')
-    } finally {
-      setBusy(false)
+    const r = await sent(post('diff.summarize', summarizeInput(pr, head)))
+    if (!r.ok) setRefusal(outcomeLine(r).text)
+    if (isUnknown(r)) {
+      st.setSay(outcomeLine(r)) // the read below may replace this box
+      st.reload()
     }
+    if (r.ok || isUnknown(r)) onDone()
+    setBusy(false)
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button size="sm" disabled={busy} onClick={() => void run()}>{busy ? 'Computing…' : 'Compute decision summary'}</Button>
-      {refusal && <p role="alert" className="text-[13px] text-error">{refusal}</p>}
+      {refusal && <p role="alert" className="text-sm text-error">{refusal}</p>}
     </div>
   )
 }

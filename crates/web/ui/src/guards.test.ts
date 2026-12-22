@@ -27,6 +27,16 @@ const rules = (text: string) => [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchA
 const outlineRemoved = (text: string) => rules(text).filter((r) => /outline(-style|-width)?\s*:\s*(none|0)\b/.test(r.body) && !/^:where\([^)]*\):focus:not\(:focus-visible\)$/.test(r.sel)).map((r) => r.sel)
 const heavyWeights = (text: string) => text.match(/font-weight\s*:\s*(?:[6-9]00|bold|bolder)\b/g) ?? []
 const verdigrisText = (text: string) => text.match(/(?<![\w-])color\s*:\s*var\(--verdigris[\w-]*\)/g) ?? []
+/** Font sizes outside the scale (ST-230 R-3): a size is `var(--text-<step>)`, or `em` inside a sentence; any other class, style or declaration is returned. */
+const STEP = /^(?:var\(--text-(?:xs|sm|base|lg|xl|2xl)\)|[\d.]+em|max\(1em, var\(--text-sm\)\))$/
+const rawSizes = (s: string) => {
+  const css = s.replace(/\/\*[\s\S]*?\*\//g, '')
+  return [
+    ...(css.match(/\btext-\[(?!color:)[^\]]*\]|\btext-\((?!color:)[^)]*\)|\btext-[3-9]xl\b|\[font(?:-size)?:[^\]]*\]|\bfontSize\b/g) ?? []),
+    ...[...css.matchAll(/(?<![\w[-])font-size['"]?\s*:\s*['"]?([^\s;}'"][^;}'"]*)/gi)].map((m) => m[1].trim()).filter((v) => !STEP.test(v)),
+    ...[...css.matchAll(/(?<![\w[-])font\s*:\s*['"]?([^\s;}'"][^;}'"]*)/gi)].map((m) => m[1].trim()).filter((v) => !STEP.test(v.replace(/^500\s+/, '').split(/[/\s](?![^(]*\))/)[0])),
+  ]
+}
 const inlineStyle = (s: string) => s.match(/\bstyle\s*=\s*[{"']|<style\b/g) ?? []
 /** Non-test sources (relative to src/) that import `module` (a path relative to src/, with extension). */
 const importers = (module: string) => sources(/\.tsx?$/).filter((f) => [...read(f).matchAll(/from\s+['"](\.{1,2}\/[^'"]+)['"]/g)].some((m) => normalize(join(dirname(f), m[1])) === module))
@@ -53,6 +63,10 @@ test('every guard catches its negative fixture and lets a clean one through (R-6
   assert.deepEqual(heavyWeights('b { font-weight: 500 } p { font-weight: 400 }'), [])
   assert.deepEqual(verdigrisText('.l-clause { color: var(--verdigris-ink) }'), ['color: var(--verdigris-ink)'])
   assert.deepEqual(verdigrisText('.edge { border-color: var(--verdigris); background-color: var(--verdigris) }'), [])
+  assert.deepEqual(rawSizes('className="text-[13px] text-sm" { font: 500 14.5px/1.4 var(--ui); font-size: 1rem }'), ['text-[13px]', '1rem', '500 14.5px/1.4 var(--ui)'])
+  for (const bad of ['text-[clamp(10px,1vw,12px)]', 'text-[length:11px]', 'text-[calc(1rem-4px)]', 'text-[.7rem]', 'text-3xl', '[font-size:11px]', '[font:11px_x]', 'style={{ fontSize: 11 }}', '<text fontSize="11">', 'a { font-size: 9pt }', 'a { font-size: 80% }', 'a { font-size: small }', 'a { font-size: 1.2vw }', 'a { font-size: var(--fs) }', 'a { font-size: calc(.8*var(--text-xs)) }', 'a { font: var(--fs)/1.4 var(--ui) }', '@media (width > 1px) { a { font-size: 11px } }', "style={{ font: '15px/1.4 var(--ui)' }}", "a: { 'font-size': '11px' }", 'text-[var(--x)]', 'text-(length:--x)', 'text-[small]', 'a { FONT-SIZE: 11px }']) assert.equal(rawSizes(bad).length, 1, bad)
+  assert.deepEqual(rawSizes('text-[color:red] text-2xl font-medium'), [])
+  assert.deepEqual(rawSizes('font: 500 var(--text-sm)/32px var(--ui); font-size: .92em; font-family: var(--ui); font-weight: 500'), [])
   assert.deepEqual(inlineStyle('<div style={{ width: 3 }}>'), ['style={'])
   assert.deepEqual(inlineStyle('<style>a{}</style>'), ['<style'])
   assert.deepEqual(inlineStyle('<div className="styled" data-style-x>'), [])
@@ -139,9 +153,9 @@ test('font roles are variables with a generic fallback (R-38)', () => {
     assert.match(v, /(?:^|,)\s*(?:ui-)?(?:serif|sans-serif|monospace)\s*$/, `--font-${n} ends with a generic family`)
   }
 })
-test('the type scale: t-hero 30, t-title 21, t-lead 17, body 15, t-meta 13.5, t-fine 13, runhead 13 (R-38)', () => {
-  const size = (sel: string) => rules(css).filter((r) => r.sel.split(',').map((s) => s.trim()).includes(sel)).map((r) => /font-size\s*:\s*([\d.]+)px/.exec(r.body)?.[1]).find(Boolean)
-  for (const [sel, px] of [['.t-hero', '30'], ['.t-title', '21'], ['.t-lead', '17'], ['body', '15'], ['.t-meta', '13.5'], ['.t-fine', '13'], ['.runhead', '13']] as const) assert.equal(size(sel), px, sel)
+test('each text role sits on its step of the scale: hero, title, lead, body, meta, fine, runhead (R-38, sizes of ST-230 R-2)', () => {
+  const step = (sel: string) => rules(css).filter((r) => r.sel.split(',').map((s) => s.trim()).includes(sel)).map((r) => /font-size\s*:\s*var\(--text-(\w+)\)/.exec(r.body)?.[1]).find(Boolean)
+  for (const [sel, t] of [['.t-hero', '2xl'], ['.t-title', 'xl'], ['.t-lead', 'lg'], ['body', 'base'], ['.t-meta', 'sm'], ['.t-fine', 'xs'], ['.runhead', 'xs']] as const) assert.equal(step(sel), t, sel)
   assert.ok(/\.runhead[^{]*\{[^}]*font-family\s*:\s*var\(--font-display\)/.test(css), '.runhead is set in Cinzel')
 })
 test('no font-size under 13 px, except gutters at 12 (R-38)', () => {
@@ -229,4 +243,21 @@ test('the floating bubble is gone and the old paths to the same screens are remo
 })
 test('the shell CSS is one delimited section of index.css (T-16)', () => {
   assert.equal(css.split('/* Shell (C.1b) */').length, 2)
+})
+
+// --- ST-230 one type scale ----------------------------------------------------------------------------------------
+test('every font size comes from the scale of index.css (ST-230 R-3)', () => {
+  const files = sources(/\.(css|tsx?)$/)
+  assert.ok(files.includes('g3.css') && files.includes('index.css') && files.includes('screens/Cockpit.tsx'))
+  assert.deepEqual(files.filter((f) => f !== 'screens/TerminalDock.tsx').flatMap((f) => rawSizes(read(f)).map((x) => `${f}: ${x}`)), [])
+})
+
+/** Tags that carry a message (a status, an alert, a warning or error colour) in the accessory size (ST-230 R-4). */
+const smallMessages = (s: string) => (s.match(/<\w+[^<>]*\b(?:text-xs|t-fine)\b[^<>]*>/g) ?? []).filter((t) => /\brole="(?:status|alert)"|\btext-(?:attention|error)\b/.test(t))
+test('a status, an alert, a warning or an error is never set in the accessory size (ST-230 R-4)', () => {
+  assert.equal(smallMessages('<p role="status" className="text-xs">').length, 1)
+  assert.equal(smallMessages('<span className="text-xs text-error">').length, 1)
+  assert.equal(smallMessages('<p role="status" className="t-fine">').length, 1)
+  assert.equal(smallMessages('<p role="status" className="text-sm">x</p><i className="text-xs text-soft">').length, 0)
+  assert.deepEqual(sources(/\.tsx$/).flatMap((f) => smallMessages(read(f)).map((x) => `${f}: ${x.slice(0, 90)}`)), [])
 })
