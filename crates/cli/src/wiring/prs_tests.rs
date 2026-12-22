@@ -6,7 +6,7 @@ use std::rc::Rc;
 use anvil_core::{ActionError, Author, Context, Module, ModuleStore, SimClock, Value};
 use anvil_prs::sim::{Script, SimPullForge};
 use anvil_prs::{
-    AccountError, CheckState, Listing, MergeAnswer, MergeError, Mergeable, Pr, PrState, PullForge,
+    AccountError, Check, CheckState, ItemState, Listing, MergeAnswer, MergeError, Mergeable, Pr, PrState, PullForge,
     ReadError, Role, Token,
 };
 use anvil_sqlite::SqliteStore;
@@ -1005,4 +1005,43 @@ fn the_merge_answer_names_the_head_branch_st_197() {
     f.bind("employer", "emp");
     let out = f.merge().expect("merged");
     assert_eq!(field(&out, "head_ref"), Value::Str("x".into()));
+}
+
+#[test]
+fn a_skipped_check_is_served_as_skipped_and_never_blocks_the_merge() {
+    // ST-220 C-1: the guard reads the rollup, the items say what each check said
+    let f = fixture("skipped");
+    f.bind("employer", "emp");
+    let mut p = clean();
+    let item = |name: &str, state| Check {
+        name: name.into(),
+        state,
+    };
+    p.items = vec![
+        item("ci", ItemState::Success),
+        item("deploy", ItemState::Skipped),
+        item("lint", ItemState::Neutral),
+    ];
+    f.sim.set_listing(
+        "emp",
+        Listing {
+            viewer: "emp".into(),
+            prs: vec![p],
+            truncated: false,
+        },
+    );
+    f.refresh(false).expect("refresh");
+    let Value::List(rows) = field(&f.list(), "prs") else {
+        panic!("list")
+    };
+    let Value::List(items) = field(&rows[0], "items") else {
+        panic!("items")
+    };
+    let states: Vec<Value> = items.iter().map(|i| field(i, "state")).collect();
+    assert_eq!(
+        states,
+        ["success", "skipped", "neutral"].map(|s| Value::Str(s.into()))
+    );
+    assert_eq!(field(&rows[0], "checks"), Value::Str("success".into()));
+    assert!(matches!(&rows[0], Value::Object(o) if !o.contains_key("blocker")));
 }

@@ -44,7 +44,10 @@ test('rules: held, weakened, violated, unreadable, not read', () => {
 })
 
 test('checks: success is "none failing" because skipped and neutral checks count in it', () => {
-  assert.deepEqual(checksRow(listed(), H), { label: 'Checks', state: 'info', word: 'none failing', text: '2 checks on this head: each succeeded, was skipped or is neutral; the list does not tell them apart.' })
+  assert.deepEqual(checksRow(listed(), H), { label: 'Checks', state: 'info', word: 'none failing', text: '2 checks on this head: 2 succeeded.' })
+  const three = [{ name: 'ci', state: 'success' }, { name: 'deploy', state: 'skipped' }, { name: 'lint', state: 'neutral' }]
+  assert.deepEqual(checksRow(listed({ items: three }), H), { label: 'Checks', state: 'info', word: 'none failing', text: '3 checks on this head: 1 succeeded, 1 skipped, 1 neutral.' })
+  assert.deepEqual(checksRow(listed({ items: three.slice(1) }), H), { label: 'Checks', state: 'unknown', text: 'No check succeeded on this head: 1 skipped, 1 neutral.' })
   assert.deepEqual(checksRow(listed({ items: [{ name: 'ci', state: 'success' }, { name: 'lint', state: 'failure' }] }), H), { label: 'Checks', state: 'unknown', text: 'GitHub sums the checks up as a success, but 1 of 2 checks does not say so: lint.' })
 })
 

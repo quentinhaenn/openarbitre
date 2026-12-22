@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { outcomeLine, toCard } from './card.ts'
 import { toSession } from './model.ts'
 import {
-  agentRequest, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
+  agentRequest, checksWords, blockerWords, confirmText, defaultTitle, footerText, githubUrl, holder, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, prsOfProject, projectOf, roleWords, toAccounts, usableLogins, toConnect, toDecisions, decisionsNote, toPrList,
 } from './prs.ts'
 
 const pr = { locator: 'acme/app#7', headRef: 'an/login/s-aaaaaaaaaaaa', crossRepo: false }
@@ -151,4 +151,12 @@ test('a project holds the PRs whose repo name is the last segment of one of its 
   const prs = [p('acme/app#1'), p('acme/other#2'), p('acme/App#3'), p('bad')]
   assert.deepEqual(prsOfProject(prs, ['/w/app/', '/w/lib']).map((x: { locator: string }) => x.locator), ['acme/app#1', 'acme/App#3'])
   assert.deepEqual(prsOfProject(prs, []), [])
+})
+
+test('the checks in words: what succeeded, was skipped or is neutral is counted apart', () => {
+  const words = (checks: string, ...states: string[]) => checksWords({ checks: checks as never, items: states.map((state) => ({ name: 'x', state })) })
+  assert.equal(words('success', 'success', 'success', 'skipped'), 'No check failing: 2 succeeded, 1 skipped')
+  assert.equal(words('success', 'neutral', 'skipped'), 'No check succeeded: 1 skipped, 1 neutral')
+  assert.equal(words('success'), 'No check listed')
+  assert.deepEqual([words('failure', 'failure'), words('pending', 'pending'), words('none')], ['Checks fail', 'Checks running', 'No checks'])
 })
