@@ -47,7 +47,7 @@ Fourteen, by hand. Three were wrong and are now tests: an accepted neighbour on 
 | N-2 | **High** | An acceptance older than the rejection took it over, when a branch went back and forth | Fixed, also when the rejection is inherited |
 | N-3 | Medium | An acknowledgement closed an unanswered question; against the pilot's precision on C-5 | Fixed |
 | N-4 | Medium | A successor that took more lines after its acceptance covered them | Fixed: the acceptance must be of the current revision |
-| N-5 | Medium | A rejected part undone, then put back as it was, is no longer owed once the successor of the rest is accepted: it comes back as a new decision, a warning at normal importance | **Not fixed**, stated under "Stated ceilings" of the specs and in contract row R-1: the record holds no content hash |
+| N-5 | Medium | A rejected part undone, then put back as it was, is no longer owed once the successor of the rest is accepted: it comes back as a new decision, a warning at normal importance | **Not fixed**, accepted by the pilot for PR 1 only, five conditions before PR 2 (specs); stated under "Stated ceilings" of the specs and in contract row R-1: the record holds no content hash |
 | N-6 | Low | Successors that do not count, empty revision, a comment | Fixed. The reason `change_removed` of a moved hunk stays: a tested ST-207 choice, no rule here reads it. Two lineage records of the same time: left as they are |
 | S-1 | Low | An acceptance or a question of another content closed the question | Fixed (C-5) |
 | S-2 | Low | A rejection already settled could be asked for once more | Fixed, one walk instead of two |

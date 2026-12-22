@@ -82,6 +82,12 @@
    "at": "2026-12-22T11:50:49+01:00",
    "pr": 2
   },
+  "T-6a": {
+   "status": "todo",
+   "note": "a rejected change put back stays rejected: content hash, five conditions of the pilot; blocks PR 2",
+   "at": "2026-12-22T15:30:00+01:00",
+   "pr": 2
+  },
   "T-7": {
    "status": "todo",
    "note": "PR body and base",

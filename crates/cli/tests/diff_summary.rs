@@ -60,6 +60,11 @@ fn git(dir: &Path, args: &[&str]) -> String {
             "user.email=t@t",
             "-c",
             "commit.gpgsign=false",
+            // no background maintenance: its lock comes and goes among the objects case 41 compares
+            "-c",
+            "maintenance.auto=false",
+            "-c",
+            "gc.auto=0",
         ])
         .args(args)
         .output()

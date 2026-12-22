@@ -2,6 +2,8 @@
 
 Terms. *Current report*: the report of the last head seen, named by `CURRENT/<pr>`, whatever its status. *Predecessor*: the last report with a decision list (ST-207 C6). *Carrier*: a decision that owes a rejection. Parts A, B, C and E's table are pure (`crates/diff`), computed at each read; nothing is cached.
 
+**Principle (pilot, 2026-12-22): a technical transformation of the change must never be enough to cancel a human decision.** Splitting, moving, removing, putting back, renaming or rebasing lines changes how a rejection is tracked, never whether it is owed; only an act of the pilot on that content clears it. Where a rule below falls short, it is a stated ceiling with a condition, not a choice.
+
 ## A. Review revision and state
 
 - **RG-ST223-1** `review_revision(d)` = sha256 of the canonical encoding of the evidence revision (ST-207 D1), category, importance, before, after, rationale, risks, questions, alternatives, each statement with its basis and the text of its quote, never the quote's id or revision (they change at each head or rebase). No editorial exemption. *(C-1)* It also covers the role and claim the model gives each source, which the pilot reads; not what Anvil itself says of the changed lines.
@@ -85,7 +87,17 @@ D-1 to D-5 accepted. D-6 accepted with RG-25, ST-208 PR 2 being prioritised. D-7
 | D-9 | Rejections already recorded with `diff.review` | Refused: dropping them. Each becomes an objection to re-examine, owed until the pilot resolves it (RG-24) |
 | D-10 | A rejected decision whose PR became too large to analyse | The pilot may clear it by a gesture of its own, with a reason, told that this head is not analysed; accepting the missing analysis never does it; if a later report shows the decision again, it is `to_review` |
 
-## Clarifications made at PR 1 (2026-12-22), to be confirmed by the pilot
+## Conditions before the merge gate goes live (pilot, 2026-12-22)
+
+The ceiling "`gone` is for good" is accepted for PR 1 only, because PR 1 wires no rule to a real action. **PR 2 is not merged, and no gate reads these rules, before all five hold:**
+
+1. A change rejected, removed, then put back is recognised: PR 2 proposes a content hash per block in `Report.withdrawn[]` as a contract row.
+2. Accepting the rest of the decision does not lift the rejection of the content put back.
+3. That case is told apart from an explicit acknowledgement by the pilot, which does clear it.
+4. A regression test runs the whole sequence: reject, remove, accept the rest, put back.
+5. The same content moved to another file, read as `gone` today, is examined and settled the same way or stated with its reason.
+
+## Clarifications made at PR 1 (2026-12-22), confirmed by the pilot
 
 The independent review of PR 1 found places where the rules said two things, or allowed what the pilot's arbitration forbids. The code follows the text above; each is reversible. **Confirmed by the pilot on 2026-12-22, with two precisions: C-2 never erases a rejection debt still active; C-5 holds only for an explicit acceptance, given after the question, on the decision concerned and at its current revision. The history is kept: nothing is deleted from the log.** The counter-review of the same day tightened C-3 and C-5 to meet them.
 
