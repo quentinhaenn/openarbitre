@@ -178,7 +178,10 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
         let of_copy = scoped_chantier_of_path(&self.data.to_string_lossy(), &s.copy);
         let same = match (anvil_agents::key::unscope(&self.key).0, of_copy) {
             (Some(mine), Some((Some(theirs), _))) => mine == theirs,
-            _ => scope::is_of(&scope::Registry(self.ctx.projects), &s.repo, &self.project),
+            _ => {
+                let reg = scope::Registry(self.ctx.projects);
+                scope::is_of(&reg, &s.repo, (&self.project, &self.repo))
+            }
         };
         s.chantier == self.name && same
     }

@@ -725,3 +725,42 @@ fn a_launch_for_a_repo_in_two_projects_is_refused_project_ambiguous_and_leaves_n
     assert_eq!(f.session_ids(), before);
     assert!(f.sim.launched().is_empty());
 }
+
+// ---- a name alone never ties a session to an item ----
+
+#[test]
+fn a_session_is_of_an_item_by_project_or_by_the_items_repository() {
+    let reg = Fake(vec![
+        ("a", "/ra"),
+        ("a", "/ra2"),
+        ("b", "/rb"),
+        ("c", "/two"),
+        ("d", "/two"),
+    ]);
+    // (item project, item repo, session repo)
+    for (project, item, session, want) in [
+        ("a", "/ra", "/ra2", true),
+        ("a", "/ra", "/rb", false),
+        ("a", "/ra", "/none", false),
+        ("", "/ra", "/ra2", true),
+        ("", "/ra", "/rb", false),
+        ("", "/ra", "/none", false),
+        ("", "/none", "/none", true),
+        ("", "/none", "/other", false),
+        ("", "/none", "/rb", false),
+        ("", "/two", "/none", false),
+        ("", "", "/rb", false),
+    ] {
+        let got = is_of(&reg, session, (project, item));
+        assert_eq!(got, want, "{project:?} {item} {session}");
+    }
+}
+
+#[test]
+fn two_repositories_no_project_owns_share_a_scope_only_when_they_are_one() {
+    let reg = Fake(vec![("a", "/ra"), ("a", "/ra2")]);
+    assert!(same_scope(&reg, "/ra", "/ra2"));
+    assert!(same_scope(&reg, "/none", "/none"));
+    assert!(!same_scope(&reg, "/none", "/other"));
+    assert!(!same_scope(&reg, "/ra", "/none"));
+}
