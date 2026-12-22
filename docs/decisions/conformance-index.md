@@ -1,6 +1,6 @@
 # The conformance test builds the code index once
 
-- Status: accepted (pilot, 2026-12-22)
+- Status: proposed, awaiting the pilot's validation of the revised version
 - Read with: `crates/cli/tests/conformance.rs` (frozen, this change authorised), the 10 s limit per call in `crates/cli/tests/support/`
 
 ## Problem
