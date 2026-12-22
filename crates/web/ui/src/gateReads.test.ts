@@ -43,7 +43,7 @@ test('rules: held, weakened, violated, unreadable, not read', () => {
   for (const g of [{ kind: 'loading' }, { kind: 'down' }, { kind: 'off' }, { kind: 'refused', id: 'x', text: 'x: y' }] as GateRead[]) assert.equal(rulesRow(g).state, 'unknown', g.kind)
 })
 
-test('checks: success is "none failing" because skipped and neutral checks count in it', () => {
+test('checks: a success says what succeeded, was skipped or is neutral', () => {
   assert.deepEqual(checksRow(listed(), H), { label: 'Checks', state: 'info', word: 'none failing', text: '2 checks on this head: 2 succeeded.' })
   const three = [{ name: 'ci', state: 'success' }, { name: 'deploy', state: 'skipped' }, { name: 'lint', state: 'neutral' }]
   assert.deepEqual(checksRow(listed({ items: three }), H), { label: 'Checks', state: 'info', word: 'none failing', text: '3 checks on this head: 1 succeeded, 1 skipped, 1 neutral.' })
