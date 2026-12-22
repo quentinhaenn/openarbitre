@@ -89,6 +89,11 @@ fn list_rows() -> Vec<Property> {
         "base",
     ];
     let mut rows: Vec<Property> = info.map(|n| word(n, "Session fact.", true)).into();
+    rows.push(word(
+        "project",
+        "Project the session was started for, empty when it has none.",
+        true,
+    ));
     rows.push(prop(
         "watched",
         "Rules that can only be reported, with the reason.",
@@ -1684,9 +1689,11 @@ impl<R: anvil_core::Repo> Agents<R> {
                 alert_word(state)
             };
             let text = |v: &str| Value::Str(v.into());
+            let project = scope::session_project(&reg, r).unwrap_or_default();
             let mut row = vec![
                 ("id", text(&r.id)),
                 ("chantier", text(&r.chantier)),
+                ("project", text(&project)),
                 ("role", text(&r.role)),
                 ("model_assigned", text(&assigned_text(r))),
                 ("model_effective", text(effective_text(r))),
@@ -1727,7 +1734,6 @@ impl<R: anvil_core::Repo> Agents<R> {
             }
             let life = r.lifecycle();
             let unavailable = life == Lifecycle::Running && since.is_some();
-            let project = scope::session_project(&reg, r).unwrap_or_default();
             let item = items[&(r.chantier.clone(), project)].as_ref();
             let held = super::chantier::held_recs(
                 &all.iter()

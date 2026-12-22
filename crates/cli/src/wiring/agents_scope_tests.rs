@@ -963,6 +963,23 @@ fn a_session_reads_the_project_its_copy_was_cut_for() {
 }
 
 #[test]
+fn the_session_list_names_the_project_each_session_was_started_for() {
+    let mut f = moved_twins("sc-list-project");
+    let listed = |f: &Fx| {
+        let out = f.run("agents.session.list", &[], &[]).unwrap();
+        let mut rows = pairs(&out, "sessions", "id", "project");
+        rows.sort();
+        rows
+    };
+    let row = |id: &str, p: &str| (id.to_string(), p.to_string());
+    // both repositories now belong to `b`
+    assert_eq!(listed(&f), [row("s-a", "a"), row("s-b", "b")]);
+    // `a` is removed: its session names no project, never the new owner
+    f.projects.remove(0);
+    assert_eq!(listed(&f), [row("s-a", ""), row("s-b", "b")]);
+}
+
+#[test]
 fn sessions_of_two_projects_on_one_projects_repositories_are_not_siblings() {
     let f = moved_twins("sc-kin");
     let all = run(session::recs(&view(&f))).unwrap();
