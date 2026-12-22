@@ -294,6 +294,11 @@ pub(super) fn run(
     let check =
         matches!(input, Value::Object(o) if matches!(o.get("check"), Some(Value::Bool(true))));
     let root = repo::root(cwd)?;
+    if check {
+        repo::refuse_left_out(&root, |p| {
+            p.starts_with("laws/") || p.ends_with(".rs") || p.ends_with("Cargo.toml")
+        })?;
+    }
     let names = repo::list(&root)?;
     let f = front(&root, &names)?;
     let mut lines: Vec<String> = f.typed.iter().map(|(p, _, d)| line_of(p, d)).collect();

@@ -278,6 +278,30 @@ fn git(d: &Path, args: &[&str]) -> String {
     String::from_utf8(o.stdout).unwrap().trim().to_string()
 }
 
+/// A law or the code it names hidden by a sparse checkout: refused, not checked in part.
+#[test]
+fn a_check_refuses_a_sparse_checkout_that_hides_a_law_or_code() {
+    for (tag, file) in [
+        ("sparse-law", "laws/pricing.law"),
+        ("sparse-code", "src/lib.rs"),
+    ] {
+        let d = repo(tag, LAW);
+        compile(&d, false).expect("compiles");
+        git(&d, &["add", "-A"]);
+        let who = ["-c", "user.name=t", "-c", "user.email=t@t"];
+        let commit = ["-c", "commit.gpgsign=false", "commit", "-qm", "c"];
+        git(&d, &[&who[..], &commit[..]].concat());
+        compile(&d, true).expect("checks");
+        let hide = format!("!/{file}");
+        git(&d, &["sparse-checkout", "set", "--no-cone", "/*", &hide]);
+        for e in [compile(&d, true), verify(&d)] {
+            let e = e.unwrap_err();
+            assert_eq!(e.id(), "repository_unreadable", "{e:?}");
+            assert!(e.message().contains(file), "{e:?}");
+        }
+    }
+}
+
 #[test]
 fn status_gives_source_spec_and_no_diagnostic_for_a_clean_domain() {
     let d = repo("status-clean", LAW);

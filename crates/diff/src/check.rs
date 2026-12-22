@@ -55,6 +55,13 @@ fn extension(path: &str) -> Option<&str> {
     path.rsplit('/').next()?.rsplit_once('.').map(|(_, e)| e)
 }
 
+/// Whether the check reads or lists `path`: code, or a manifest that names a crate.
+pub(crate) fn reads(path: &str, readers: &[Box<dyn Reader + '_>]) -> bool {
+    readers.iter().any(|r| r.handles(path))
+        || extension(path).is_some_and(|e| KNOWN.contains(&e))
+        || path.rsplit('/').next() == Some("Cargo.toml")
+}
+
 /// The report for declared `invariants` on `snapshot`.
 pub fn run(invariants: &Invariants, snapshot: &Snapshot, readers: &[&dyn Reader]) -> Report {
     run_detailed(invariants, snapshot, readers).0

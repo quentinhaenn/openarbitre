@@ -94,6 +94,26 @@ pub fn list(root: &Path) -> Result<Vec<String>, ActionError> {
     Ok(paths)
 }
 
+/// Refuses when a sparse checkout leaves out of the disk a tracked file that `needed` accepts.
+/// A tracked file missing for another reason was deleted: `list` leaves it out.
+pub fn refuse_left_out(root: &Path, needed: impl Fn(&str) -> bool) -> Result<(), ActionError> {
+    let out =
+        run(root, &["ls-files", "-z", "-t", "--cached"]).map_err(|e| repository_unreadable(&e))?;
+    let left: Vec<String> = out
+        .split(|b| *b == 0)
+        .filter_map(|e| e.strip_prefix(b"S "))
+        .map(|p| String::from_utf8_lossy(p).into_owned())
+        .filter(|p| needed(p) && fs::symlink_metadata(root.join(p)).is_err())
+        .collect();
+    let Some(first) = left.first() else {
+        return Ok(());
+    };
+    Err(repository_unreadable(&format!(
+        "the sparse checkout leaves out files the check reads ({first}, {} in all); run `git sparse-checkout disable`",
+        left.len()
+    )))
+}
+
 /// Reads `rel` under `root`; symbolic links are not followed (D-8).
 pub fn read_file(root: &Path, rel: &str) -> Result<String, FileProblem> {
     let full = root.join(rel);
