@@ -127,10 +127,12 @@ export function cardNeed(c: Card): Need {
 
 export const questionNeed = (statement: string): Need => need('arbitration', statement, 'Your answer is kept as a decision.', 'It stays open in Knowledge.')
 
+export const SESSION_LINK = { label: 'Open the session in Work', href: '#/agents' }
+
 /** The link that handles an entry when no served gesture does; null when the row's own buttons do (R-4). */
 export function handleOf(w: WorkRow, n: Need): { label: string; href: string } | null {
   if (n.nature === 'delivery') return null
-  if (n.session) return { label: 'Open the session in Work', href: '#/agents' }
+  if (n.session) return SESSION_LINK
   const { main } = groupVerbs(w.view?.verbs ?? [])
   if (asksDecision(w)) return main.some((v) => wayOf(v) === 'page') ? null : { label: 'Review and decide', href: askHref(w) }
   return main.length > 0 ? null : { label: 'Open in Work', href: askHref(w) }

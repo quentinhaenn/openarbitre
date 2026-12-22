@@ -111,7 +111,7 @@ const orderSessions = (ss: Session[], attempt: number): Session[] => {
 
 const prOf = (s: Story) => s.tasks.reduce((n, t) => t.pr || n, 0)
 
-const stepWaits = (s: Story) => `The ${stepWord(waitingStep(s))} waits for your review.`
+const stepWaits = (s: Story) => `Waiting for your review: ${stepWord(waitingStep(s))}.`
 
 /** The wait of the work item itself, from its declared state. Null: nothing declared holds it. */
 function storyWait(s: Story, live: boolean): Wait | null {
