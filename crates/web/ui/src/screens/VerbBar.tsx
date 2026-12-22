@@ -1,7 +1,8 @@
 // The served gestures of one row, sent through `sendVerb` only (docs/contract/ST-217.md, `VerbRow`).
 import { useEffect, useRef, useState } from 'react'
 import { pausedLine, confirmWords, groupVerbs, reasonWords, sendVerb, stillServed, wayOf, type Sent, type Verb } from '../pilotWrites.ts'
-import { NOTE_MAX } from '../progress.ts'
+import { clearIf } from '../card.ts'
+import { NOTE_MAX, NOTHING_SENT } from '../progress.ts'
 import { useStore } from '../store.tsx'
 import { Button } from '../ui.tsx'
 
@@ -13,6 +14,7 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
   const st = useStore()
   const [open, setOpen] = useState<Verb | null>(null)
   const [note, setNote] = useState('')
+  const noted = useRef('') // the gesture the note was typed for
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<Sent | null>(null)
   const opener = useRef<HTMLButtonElement | null>(null)
@@ -32,8 +34,9 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
       ? { ok: false, text: 'Fixture: nothing was sent.' }
       : await sendVerb((name, input) => st.runInWindow(name, input, `Open the Touch ID window to ${v.label.toLowerCase()}: ${what}.`), [v], v.action, { project, note, confirmed: v.confirm })
     setBusy(false)
+    if (out.ok && v.action === noted.current) setNote(clearIf(note))
     setSaid(out)
-    st.setSay(out) // the row may leave the list
+    if (out.text !== NOTHING_SENT) st.setSay(out) // the row may leave the list; the store already says why nothing left
     st.reload()
   }
   const cancel = () => {
@@ -48,7 +51,8 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
         setSaid(null)
         if (!v.takesNote && !v.confirm) return void send(v)
         opener.current = e.currentTarget
-        setNote('')
+        if (noted.current !== v.action) setNote('')
+        noted.current = v.action
         setOpen(v)
       }}>{v.label}</Button>
     )

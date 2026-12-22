@@ -3,9 +3,10 @@ import { BookOpen, Bot, Globe, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { list, str, type Obj } from '../api.ts'
 import { DEFAULT_ROLE, composeMessage, launchInput, launchState, mergeThread, referenceLine, resolveTarget, type Launch } from '../agentPanel.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { toSession } from '../model.ts'
 import { firstRepo, MY_AGENT, needsWindow, PASS, PUSHES, relayWords, RETIRE, SEND, splitCite, START, suggestions, THREAD, toPushes, toThread, type Relay, type ThreadRow } from '../orchestrator.ts'
+import { NOTHING_SENT } from '../progress.ts'
 import { useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useSelection } from '../selection.ts'
@@ -14,7 +15,6 @@ import { scopeLabel } from '../projects.ts'
 import { Badge, Button, Card, cx, UNSERVED } from '../ui.tsx'
 import { Bubble, useOrchestrators } from './Orchestrator.tsx'
 
-const CLOSED = 'Nothing was sent: the Touch ID window is closed.'
 
 /** The chat window, mounted only while open, so nothing is read when it is closed. Esc closes. */
 export function AgentPanel({ onClose }: { onClose: () => void }) {
@@ -56,8 +56,8 @@ export function AgentPanel({ onClose }: { onClose: () => void }) {
     setErr('')
     const r = await runInWindow(SEND, { id: target.session, text: msg.text }, 'Open the Touch ID window to message the agent.')
     setSending(false)
-    if (r === null) return setErr(CLOSED)
-    if (r.ok) setText('')
+    if (r === null) return setErr(NOTHING_SENT)
+    if (r.ok) setText(clearIf(text))
     else setErr(outcomeLine(r).text)
   }
 
@@ -205,7 +205,7 @@ function RelayCard({ id, relay, hasOrchestrator }: { id: string; relay: Relay; h
   const pass = async () => {
     setErr('')
     const r = await run(PASS, { message: id })
-    if (r === null) setErr('Nothing was sent: the window closed or another action is running.')
+    if (r === null) setErr(NOTHING_SENT)
     else if (!r.ok) setErr(outcomeLine(r).text)
   }
   return (
