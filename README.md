@@ -5,7 +5,13 @@
 
 # Anvil
 
-A local-first tool, written in Rust, to keep human mastery of a project built with AI agents: what waits for your decision, what the agents did, and why the code is the way it is. Direction, priorities and scope: [docs/product-direction.md](docs/product-direction.md); positioning: [docs/positioning.md](docs/positioning.md).
+**Own the software your AI agents build, without drowning in it.** Anvil weighs your workload against your real capacity, brings you the decisions only you can make, and shows what changed and why. Local-first, in Rust.
+
+- **What fits today?** Your tasks against the capacity you set, per day. When a day overflows, Anvil proposes what stays and what moves; you decide. Planned work becomes focus blocks in Google Calendar.
+- **What needs you?** One queue for the decisions and permissions your agents wait for. Routine progress stays out of it.
+- **What changed, and why?** Pull requests read as decisions rather than raw diffs, rules checked against the code, and a memory of past decisions linked to the files they concern.
+
+Direction, priorities and scope: [docs/product-direction.md](docs/product-direction.md). Positioning: [docs/positioning.md](docs/positioning.md).
 
 > **Status: early, used by its author, under an engine-first rebuild** ([docs/decisions/engine-first-refonte.md](docs/decisions/engine-first-refonte.md)). Commands, records and screens may change, GitHub workflows are off, and there is no release: build it from source. Developed on macOS; presence proofs, and so every pilot-only action that needs one, work only there.
 
@@ -22,7 +28,7 @@ Modules are enabled per device ([Modules](#modules)). Run `anvil <command> --hel
 
 | Command | Module or foundation | What it does |
 |---|---|---|
-| `plan` | module | Tasks, load per day against a capacity, focus blocks written to Google Calendar, questions to arbitrate. |
+| `plan` | module | Tasks, load per day against a capacity, the one thing to do now, what stays or moves when a day overflows, focus blocks written to Google Calendar. |
 | `prs` | module | Pull requests waiting for you, read from a stored snapshot that `prs refresh` fetches with `gh`. |
 | `diff` | module | Import, call and type boundaries of the repository, and the decision summary of a commit or pull request. |
 | `code` | module | Code map, symbols, impact of a change and context slices for an agent (Rust and TypeScript, tree-sitter). |
@@ -32,7 +38,7 @@ Modules are enabled per device ([Modules](#modules)). Run `anvil <command> --hel
 | `kg`, `memory` | foundation | Shared project memory: findings, decisions, traps and conventions, linked to the files they concern. |
 | `project`, `environment`, `item`, `roadmap`, `source` | foundation | Projects and environments, the items behind every list, the forecast, and reconciliation with the forge. |
 
-The web interface (`anvil serve`) has the screens Cockpit, Agenda, Review, Roadmap & C-TDD, Knowledge, Inbox, Projects, Agents and Settings. Calendar and pull requests are fetched when a screen that shows them is opened or refreshed; no timer calls Google or GitHub.
+The web interface (`anvil serve`) opens on four places: Needs you, Work (Review, Agents, Roadmap & C-TDD), Laws and Knowledge. The More menu holds the rest, including Agenda, Inbox, Projects and Settings. Calendar and pull requests are fetched when a screen that shows them is opened or refreshed; no timer calls Google or GitHub.
 
 Documentation: [diff check](docs/diff-check.md) (also a GitHub Action, `action.yml`), [Google Calendar setup](docs/google-calendar-setup.md), [glossary](docs/glossary.md), design decisions in [docs/decisions/](docs/decisions/).
 
