@@ -32,7 +32,7 @@ A journey of `crates/web/ui/render/` starts itself again under the same runner. 
 
 - **macOS removes the `DYLD_*` variables** when it starts a system program such as perl. nextest keeps a copy, which the runner gives back. Plain `cargo test` and `cargo run` do not get them. No test program or binary of this repository needs one (checked with `otool -L` on 113 programs).
 - After a killed run, its folder stays until the next run. So does the folder of a test whose child lives on.
-- A child that closes the files it inherits does not hold the lock: its folder can go when its test ends, even if it still runs. Node and Python's `subprocess` start their children that way.
+- A child that closes the files it inherits does not hold the lock: its folder can go when its test ends, even if it still runs. Node and Python's `subprocess` start their children that way. A script can hand it over: the number of the lock's file is in `ANVIL_TEST_LOCK` (the journeys give it to Chrome).
 - A folder that cannot be removed (a file locked by `chflags`, for instance) delays its test by 2 to 4 seconds, and stays. Nothing is printed.
 - A `TMPDIR` that does not exist stops every test, with a message.
 - A first launch that is killed can leave an empty `anvil-tests.<pid>` beside the root. It holds nothing and is not removed.
