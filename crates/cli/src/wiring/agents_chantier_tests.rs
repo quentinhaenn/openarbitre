@@ -2120,7 +2120,7 @@ fn extend_cap_goes_with_resume_or_back_only_and_never_with_a_session() {
 // ---- ST-163: the skeleton lock and the code-submit check (red until the coder) ----
 
 mod lock {
-    use super::super::{code_violations, lock_json, seal_at, seal_skeleton};
+    use super::super::{code_violations, lock_json, run_sealed, seal_at, seal_skeleton};
     use super::{git, rev};
     use anvil_codegraph::{extract_rust, rust::items::sha256_hex};
     use anvil_ctdd::lock::{Kind, Lock, Ran, RunResult, Sealed, Violation};
@@ -2175,6 +2175,48 @@ mod lock {
             ("laws/pricing.spec", SPEC),
             (TEST_FILE, TEST_SRC),
         ]
+    }
+
+    #[test]
+    fn a_sealed_run_builds_in_its_own_copy_whatever_the_caller_exports() {
+        const CHILD: &str = "ANVIL_TEST_SEALED_COPY";
+        if let Some(copy) = std::env::var_os(CHILD) {
+            let sealed = Sealed {
+                symbol: SYMBOL.into(),
+                body_hash: body_hash(TEST_SRC, "discount_above_half_is_refused"),
+            };
+            let got = run_sealed(Path::new(&copy), &[sealed]);
+            let red = RunResult {
+                test: SYMBOL.into(),
+                outcome: Ran::Failed,
+            };
+            assert_eq!(got, [red]);
+            return;
+        }
+        let manifest =
+            "[package]\nname = \"a\"\nversion = \"0.0.0\"\nedition = \"2024\"\n[workspace]\n";
+        let d = repo(
+            "sealed-dir",
+            &[
+                ("crates/a/Cargo.toml", manifest),
+                ("crates/a/src/lib.rs", ""),
+                (TEST_FILE, TEST_SRC),
+            ],
+        );
+        let elsewhere = d.join("elsewhere");
+        let name = std::thread::current().name().unwrap().to_owned();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &name])
+            .env(CHILD, &d)
+            .env("CARGO_TARGET_DIR", &elsewhere)
+            .env("CARGO_BUILD_BUILD_DIR", &elsewhere)
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&out.stdout);
+        assert!(out.status.success() && said.contains("1 passed"), "{said}");
+        assert!(d.join("target/debug").is_dir());
+        assert!(!elsewhere.exists(), "built in the caller's folder");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     fn viol(subject: &str, kind: Kind, detail: &str) -> Violation {
