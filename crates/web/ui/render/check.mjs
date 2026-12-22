@@ -48,7 +48,7 @@ export const pollUntil = async (fn, ms, everyMs = 25) => {
 /** Start headless Chrome (fresh mkdtemp profile), read DevToolsActivePort. Returns { pid, wsUrl, profileDir, proc }. */
 export const launchChrome = async (chromePath) => {
   const profileDir = mkdtempSync(join(tmpdir(), 'anvil-render-profile-'))
-  const proc = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', 'about:blank'], { stdio: 'ignore' })
+  const proc = spawn(chromePath, ['--disable-features=BackForwardCache', /* a page left behind keeps its connections: six and Chrome sends nothing more */ '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', 'about:blank'], { stdio: 'ignore' })
   const portFile = join(profileDir, 'DevToolsActivePort')
   const ready = await pollUntil(() => existsSync(portFile) && readFileSync(portFile, 'utf8').split('\n')[1], NAV_MS, 50)
   if (!ready) { proc.kill('SIGKILL'); throw new Error('Chrome did not publish DevToolsActivePort') }

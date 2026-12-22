@@ -1,21 +1,24 @@
-// Review by decision (C.3, G3 Lamp-lit desk). Live pull requests are read through diff.report, diff.excerpt and diff.summary; B's fixtures stay beside them. Verdicts are sent for live ones only.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+// Review by decision (C.3, G3 Lamp-lit desk). Live pull requests are read through diff.report, diff.excerpt and diff.summary; B's fixtures are the examples (ST-231). Verdicts are sent for live ones only.
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
 import '../g3.css'
 import { checksRow, linkDecisions, mergeHereOff, mergeRow, rulesRow, short, unjudgedWords, unsettledLine, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
 import { byPath, expand, hunks, pick, windowOf, type Excerpt, type Window } from '../excerpt.ts'
 import { FIXTURES, type Fixture } from '../fixtures/index.ts'
 import { hallmarkOf } from '../hallmark.ts'
 import { Rune } from '../marks.tsx'
-import { buildModel, type DecView, type EvView, type Model, type StmtView, type UnxView } from '../renderDecision.ts'
+import { buildModel, spelled, visible, type DecView, type EvView, type Model, type StmtView, type UnxView } from '../renderDecision.ts'
 import { gate, proofs, step } from '../proofs.ts'
 import { morph, morphTo } from '../morph.ts'
-import { mechanicalWords, readWords, REGISTER_HINT, ROLE_HINT, unexplainedWords } from '../reportWords.ts'
+import { mechanicalWords, readWords, REGISTER_HINT, ROLE_HINT, runWords, unexplainedWords } from '../reportWords.ts'
 import { blockRequests, excerptRef, live, loadReport, locatorOfSel, readWindow, selOf } from '../live.ts'
+import { countWords, groupPrs, readClosed, writeClosed, type RepoGroup } from '../prGroups.ts'
+import { NO_PROJECT } from '../projects.ts'
 import { ENVIRONMENTS } from '../prs.ts'
 import { mergeBlockedLines, reviewRows, type RDecision, type ReviewRow } from '../review.ts'
-import { go, hashOf, useRoute } from '../route.ts'
+import { go, hashOf, parseRoute, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
-import { snapshotLabel } from '../snapshot.ts'
+import { problemsOf, snapshotLabel, unread } from '../snapshot.ts'
 import { usePrSnapshots, useProjects } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
 import { GateSection, useGate, VerdictWell } from './GateReads.tsx'
@@ -23,8 +26,8 @@ import { MergeBox } from './MergeBox.tsx'
 
 const models = new WeakMap<object, Model>()
 const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison)), models.get(f.report)!)
-/** The declared repositories, `null` until the project list is read. */
-const useRepos = (): string[] | null => { const d = useProjects().data; return d ? [...new Set(d.projects.flatMap((p) => p.repos))] : null }
+/** The declared repositories, read once by the page: a panel that opens never waits for its own read. */
+const Repos = createContext<{ repos: string[] | null; refused: string | null }>({ repos: null, refused: null })
 const useLive = () => useSyncExternalStore(live.subscribe, live.snapshot)
 const useProofs = () => useSyncExternalStore(proofs.subscribe, proofs.snapshot)
 // ponytail: module-level state assumes one reader at a time; move into a ref/store if two readers can mount
@@ -63,11 +66,15 @@ const LSTATE = { unknown: ['perthro', 'calm'], need: ['naudiz', 'need'], info: [
 /** What a live page knows of the decision summary. */
 type Judge = { gate: GateRead; byId: Map<string, RDecision>; rest: RDecision[]; listed: Listed; again: () => void }
 
+/** The whole quote of a statement's source, when it says more than the statement. */
+const Quote = ({ q }: { q: StmtView['quote'] }) => q ? <><blockquote>{q.text}</blockquote><span className="by">{q.from}</span></> : null
+
 function Stmt({ s, label }: { s: StmtView; label?: string }) {
   return (
     <div className={`stmt ${s.register}`} data-register={s.register}>
       <span className="reg" title={REGISTER_HINT[s.register]}><Rune id={s.rune} />{label ?? s.word}</span>
       <p className="t">{s.text}</p>
+      <Quote q={s.quote} />
       {s.by && <span className="by">{s.by}</span>}
     </div>
   )
@@ -79,13 +86,15 @@ function Seal({ kind, result, words }: { kind?: string; result: string; words: s
 }
 
 function Code({ fx, ev, range, ctx = 2, onRead }: { fx: Fixture; ev: { side: string; path: string }; range: { start: number; end: number }; ctx?: number; onRead?: (read: boolean) => void }) {
-  const repos = useRepos()
+  const { repos, refused } = useContext(Repos)
   const [x, setX] = useState<Excerpt | null>(() => pick(fx.windows, ev.side, ev.path, range, ctx))
   const [err, setErr] = useState<string | null>(null)
   const ref = excerptRef(ev.side, fx.comparison)
   const key = repos?.join('|')
+  useEffect(() => setErr(null), [key]) // another list may hold the commit the last one did not
   useEffect(() => {
-    if (x || !fx.live || err || !repos) return
+    if (x || !fx.live || err) return
+    if (!repos) return refused ? setErr(`the declared repositories could not be read (${refused})`) : undefined
     if (!ref) return setErr('the report carries no comparison to name the commit')
     let off = false
     void readWindow(fx, repos, ev.path, ev.side, range, 12).then((r) => {
@@ -96,19 +105,19 @@ function Code({ fx, ev, range, ctx = 2, onRead }: { fx: Fixture; ev: { side: str
       got ? setX(got) : setErr('the excerpt does not cover the cited lines')
     })
     return () => { off = true }
-  }, [x, err, ref, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [x, err, ref, key, refused]) // eslint-disable-line react-hooks/exhaustive-deps
   const read = x ? true : err || !fx.live ? false : null // null: still reading
   useEffect(() => { if (read !== null) onRead?.(read) }, [read]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!x) {
-    if (!fx.live) return <p className="hintl">The text of this excerpt is not in the fixture (lines {range.start}–{range.end} of {ev.path}, {ev.side} side). </p>
-    return <p className="hintl" role="status">{err ? `The text of lines ${range.start}–${range.end} of ${ev.path} (${ev.side} side) could not be read: ${err}.` : `Reading lines ${range.start}–${range.end} of ${ev.path} through diff.excerpt…`}</p>
+    if (!fx.live) return <p className="hintl">The text of this excerpt is not in the fixture (lines {range.start}–{range.end} of {visible(ev.path)}, {ev.side} side). </p>
+    return <p className="hintl" role="status">{err ? `The text of lines ${range.start}–${range.end} of ${visible(ev.path)} (${ev.side} side) could not be read: ${err}.` : `Reading lines ${range.start}–${range.end} of ${visible(ev.path)} through diff.excerpt…`}</p>
   }
   const w = windowOf(fx.windows, x)
   return (
-    <div className="code" role="group" aria-label={`${x.path} lines ${x.range.start} to ${x.range.end}, ${x.side} side`}>
-      <div className="head"><span>{x.path} · {x.side === 'old' ? 'before' : 'after'} · l.{x.range.start}–{x.range.end}</span><span>{fx.live ? `read through diff.excerpt at ${short(ref ?? '')}` : 'fixture text'}</span></div>
+    <div className="code" role="group" aria-label={`${visible(x.path)} lines ${x.range.start} to ${x.range.end}, ${x.side} side`}>
+      <div className="head"><span>{visible(x.path)} · {x.side === 'old' ? 'before' : 'after'} · l.{x.range.start}–{x.range.end}</span><span>{fx.live ? `read through diff.excerpt at ${short(ref ?? '')}` : 'fixture text'}</span></div>
       <button className="more" disabled={!x.canUp} onClick={() => setX(expand(x, w, 'up'))}>↑ 5 more lines</button>
-      {x.rows.map((r) => <div key={r.n} className={`ln ${r.kind}${r.hit ? ' hit' : ''}`} style={r.hit ? { '--i': r.n - x.range.start } as CSSProperties : undefined}><span className="n">{r.n}</span><span className="sg">{SIGN[r.kind]}</span><span className="tx">{r.text}</span></div>)}
+      {x.rows.map((r) => <div key={r.n} className={`ln ${r.kind}${r.hit ? ' hit' : ''}`} style={r.hit ? { '--i': r.n - x.range.start } as CSSProperties : undefined}><span className="n">{r.n}</span><span className="sg">{SIGN[r.kind]}</span><span className="tx">{spelled(r.text)}</span></div>)}
       <button className="more" disabled={!x.canDown} onClick={() => setX(expand(x, w, 'down'))}>↓ 5 more lines</button>
     </div>
   )
@@ -188,7 +197,7 @@ function Evidence({ fx, e, id, next }: { fx: Fixture; e: EvView; id: string; nex
       <button className="evb" data-key={e.key} aria-pressed={here} aria-controls="ins" onClick={(ev) => (here ? closeInspect() : inspect(fx.id, id, e.key, ev.currentTarget))}>
         <span className="role" title={ROLE_HINT[e.role]}>{e.role === 'contradicts' && <Rune id="cross" />}{e.roleWord}</span>
         <span className="claim">{e.claim}</span>
-        <span className="where"><span className="mono">{e.path}</span> l.{e.range.start}–{e.range.end} · {e.side === 'old' ? 'before' : 'after'}</span>
+        <span className="where"><span className="mono">{visible(e.path)}</span> l.{e.range.start}–{e.range.end} · {e.side === 'old' ? 'before' : 'after'}</span>
         <span className="state">{here ? 'shown' : proofs.unread(fx.id, id, [e]) ? 'not readable' : seen ? <><Rune id="dagaz" />opened</> : <>open{next && <kbd title="Key o opens the next unopened source">o</kbd>}</>}</span>
       </button>
     </li>
@@ -244,7 +253,7 @@ function Arg({ role, s }: { role: string; s: StmtView }) {
   return (
     <div className={`arg stmt ${s.register}`} data-register={s.register}>
       <dt>{role}<span className="reg" title={REGISTER_HINT[s.register]}><Rune id={s.rune} />{s.word}</span></dt>
-      <dd><p className="t">{s.text}</p>{s.by && <span className="by">{s.by}</span>}</dd>
+      <dd><p className="t">{s.text}</p><Quote q={s.quote} />{s.by && <span className="by">{s.by}</span>}</dd>
     </div>
   )
 }
@@ -253,7 +262,7 @@ function Side({ label, s, none }: { label: string; s: StmtView | null; none: str
   return (
     <div className="side" data-register={s?.register}>
       <div className="lbl">{label}{s && <span className="reg" title={REGISTER_HINT[s.register]}><Rune id={s.rune} />{s.word}</span>}</div>
-      {s ? <p className="t">{s.text}</p> : <p className="hintl">{none}</p>}
+      {s ? <><p className="t">{s.text}</p><Quote q={s.quote} /></> : <p className="hintl">{none}</p>}
     </div>
   )
 }
@@ -302,7 +311,7 @@ function Unexplained({ fx, u }: { fx: Fixture; u: UnxView }) {
   const ls = sides(side)
   return (
     <div className="unx">
-      <p className="claim">{u.path ?? 'path not in the comparison'} · <span className="mono">{u.state === 'partial' ? 'uncited lines' : 'lines'} {u.lines.map((l) => `${l.side} ${l.line}`).join(', ') || '—'}</span></p>
+      <p className="claim">{u.path ? visible(u.path) : 'path not in the comparison'} · <span className="mono">{u.state === 'partial' ? 'uncited lines' : 'lines'} {u.lines.map((l) => `${l.side} ${l.line}`).join(', ') || '—'}</span></p>
       {u.path && ls.length > 0 && <Code fx={fx} ev={{ side, path: u.path }} range={{ start: Math.min(...ls), end: Math.max(...ls) }} />}
     </div>
   )
@@ -325,7 +334,7 @@ const DIFF_CAP = 60
 type Diff = { wins: Window[]; asked: number; total: number; failed: string | null } | 'loading'
 
 function FullDiff({ fx }: { fx: Fixture }) {
-  const repos = useRepos()
+  const { repos } = useContext(Repos)
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [diff, setDiff] = useState<Diff | null>(null)
@@ -341,7 +350,7 @@ function FullDiff({ fx }: { fx: Fixture }) {
   const wins = fx.live ? (diff && diff !== 'loading' ? diff.wins : []) : fx.windows
   const files = byPath(wins)
   const line = (n: number, text: string, kind: keyof typeof SIGN) => (
-    <div key={kind + n} className={`ln ${kind}`}><span className="n">{n}</span><span className="sg">{SIGN[kind]}</span><span className="tx">{text}</span></div>
+    <div key={kind + n} className={`ln ${kind}`}><span className="n">{n}</span><span className="sg">{SIGN[kind]}</span><span className="tx">{spelled(text)}</span></div>
   )
   return (
     <details className="fold file-diff" onToggle={(e) => { setOpen(e.currentTarget.open); if (fx.live && e.currentTarget.open && !diff) void loadDiff() }}>
@@ -366,7 +375,7 @@ function FullDiff({ fx }: { fx: Fixture }) {
               if (file.open && file.firstElementChild === document.activeElement) file.firstElementChild?.scrollIntoView({ block: 'start' })
             }}>
             <summary>
-              <span className="mono">{path}</span>
+              <span className="mono">{visible(path)}</span>
               {groups.length ? <><span className="add">+{added}</span><span className="del">−{removed}</span></> : <span className="t-fine">Context only</span>}
             </summary>
             {!full && groups.map((group, j) => (
@@ -420,8 +429,18 @@ function Leaf({ fx, m, cur, judge, row, refresh }: { fx: Fixture; m: Model; cur:
         {m.decisions === null && <div className="blk"><div className="m"><Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text: `${m.statusWords}. Anvil cannot say what changed, so nothing is listed and nothing is implied.`, quals: [] }} /></div></div>}
         {m.owed.length > 0 && (
           <div className="owed" role="group" aria-label="Refusals, independent of the current report">
-            {m.withdrawn.filter((w) => w.owed).map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: '15px/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at ? new Date(w.owed.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : ''} · {w.owed?.reason.replaceAll('_', ' ')}. The decision is withdrawn from the report (last state: {w.lastState.replaceAll('_', ' ')}, {w.reason.replaceAll('_', ' ')}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">{fx.live ? 'Acknowledge: not available yet.' : 'Acknowledge: not served by the fixture.'}</span></p></div>)}
+            {m.withdrawn.filter((w) => w.owed).map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: 'var(--text-base)/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at ? new Date(w.owed.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : ''} · {w.owed?.reason.replaceAll('_', ' ')}. The decision is withdrawn from the report (last state: {w.lastState.replaceAll('_', ' ')}, {w.reason.replaceAll('_', ' ')}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">{fx.live ? 'Acknowledge: not available yet.' : 'Acknowledge: not served by the fixture.'}</span></p></div>)}
           </div>
+        )}
+        {m.withdrawn.some((w) => !w.owed) && (
+          <><h2 className="dh"><span className="runhead">Withdrawn decisions</span></h2>
+            <ul>{m.withdrawn.filter((w) => !w.owed).map((w) => <li key={w.id}><span className="mono">{w.id}</span> · {w.reason.replaceAll('_', ' ')}</li>)}</ul></>
+        )}
+        {(m.declared.length > 0 || m.bodyUnread) && m.decisions !== null && (
+          <><h2 className="dh"><span className="runhead">Declared intent</span><span className="dt">Quoted from the author&apos;s documents and commits, not checked against the code</span></h2>
+            {m.bodyUnread && <p className="hintl">The pull request description is not read.</p>}
+            {m.declared.map((g) => <div key={g.role} className="declared"><h3 className="runhead">{g.title}</h3>
+              {g.items.map((x) => <div key={x.id} className="unad stmt"><p className="t">{x.text}</p><span className="by">{x.from}</span></div>)}</div>)}</>
         )}
         {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} m={m} judge={judge} />)}
         {fx.live && <GateSection gate={judge.gate} base={fx.report.base.resolved} rest={judge.rest} locator={fx.live.locator} head={m.head} listed={judge.listed} again={judge.again} />}
@@ -510,7 +529,7 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
   return (
     <>
     <div className="folio leaf">
-      <button className="btn backb" onClick={() => go({ page: 'review' })}>Back to list</button>
+      <button className="btn backb" onClick={() => go(fx.live ? { page: 'review' } : { page: 'review', m: 'examples' })}>Back to list</button>
       {cur === 'past' && ds.length > 0 && (
         <div className="runner" data-on={gone} inert={!gone}><span className="num">#{m.pr}</span><span className="runhead">{judge.rest.length ? 'Other decisions, accounting and file changes' : 'Accounting and file changes'}</span></div>
       )}
@@ -525,7 +544,8 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
         <p className="crumb"><span>{m.repo}</span><span className="fixture-note">{fx.live ? 'Live' : 'Fixture · read only'}</span></p>
         <h1>Pull request <span>#{m.pr}</span></h1>
         {fx.live && <p className="t-meta">{fx.label}</p>}
-        {fx.live && <p className="t-fine">Built by diff.report from the local clone: base {short(m.base)} ({fx.report.base.requested_ref ?? 'default branch'}), head {short(m.head)}. Reading stores the derived comparison. A verdict is recorded in the decision summary the merge gate reads.</p>}
+        {fx.live && <p className="t-fine">Built by diff.report from the local clone: base {short(m.base)} ({fx.report.base.requested_ref ?? 'default branch'}), head {short(m.head)}. Reading stores the derived comparison and, for the pull request’s current head, the report. A verdict is recorded in the decision summary the merge gate reads.</p>}
+        {fx.live && <p className="t-fine">{runWords(fx.report.interpretation)}</p>}
         <p className="stline"><span>{m.profile} profile</span><span>{m.statusWords}</span><span><span className="mono">{short(m.base)}</span> → <span className="mono">{short(m.head)}</span></span>{m.accounting && <span>{m.accounting.lines.cited} of {m.accounting.lines.total} lines cited</span>}</p>
         <Ledger rows={rows} live={!!fx.live} />
         {github && <p className="t-fine">Checks and blockers come from the GitHub list, {github.label}. <button type="button" className="btn quiet" disabled={github.refreshing} onClick={github.refresh}>{github.refreshing ? 'Refreshing…' : 'Refresh'}</button>{github.error && <span role="alert"> {github.error}</span>}</p>}
@@ -617,6 +637,17 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
 }
 
 type LiveRow = { head: string; title: string } | undefined
+/** The seconds since `since`, ticking; nothing before 1 s. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const s = Math.floor((now - since) / 1000)
+  return s >= 1 ? <p className="t-fine">{s} s so far.</p> : null
+}
+
 /** What stands in for the page of a live pull request until (or unless) its report exists, and the "read again" gesture. */
 function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: ReturnType<typeof live.get>; answered: boolean }) {
   const again = row && <button type="button" className="btn" onClick={() => void loadReport(loc, row.head, row.title)}>Read again</button>
@@ -631,10 +662,11 @@ function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: R
     </div>
   )
   if (!row) return block('not listed', answered ? 'This pull request is not in the current list or scope, so its head is not known. Nothing is read.' : 'Waiting for the pull request list. Nothing is read yet.')
-  if (!ls || ls.kind === 'loading') return block('reading', 'Reading the report through diff.report from the local clone. Nothing is fetched.')
-  if (ls.kind === 'down') return block('server', 'The server does not answer, so the report could not be read.', <p>{again}</p>)
+  if (!ls) return block('reading', 'Reading the report through diff.report from the local clone. Nothing is fetched.')
+  if (ls.kind === 'loading') return block('reading', 'The report is being computed from the local clone. Nothing is fetched. You can use the rest of Anvil meanwhile.', <Elapsed since={ls.since} />)
+  if (ls.kind === 'down') return block('no answer', 'No readable answer came back, so whether the report was built is unknown. The page does not ask again by itself: use Read again.', <p>{again}</p>)
   if (ls.kind === 'refused') return block('refused', ls.text, <>
-    {ls.id === 'head_unavailable' && <><p>Compute the decision summary to fetch this head into the clone, then the report is read again.</p><ComputeSummary pr={loc} head={row.head} onDone={() => void loadReport(loc, row.head, row.title)} /></>}
+    {ls.id === 'head_unavailable' && <><p>Compute the decision summary to fetch this head into the clone, then the report is read again.</p><ComputeSummary pr={loc} head={row.head} onDone={() => { if (locatorOfSel(parseRoute(location.hash).sel) === loc) void loadReport(loc, row.head, row.title) }} /></>}
     <p>{again}</p>
   </>)
   return ls.head === row.head ? null : (
@@ -642,9 +674,21 @@ function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: R
   )
 }
 
+/** One foldable header of the list (ST-231); `current` marks it while folded over the open pull request. */
+function Fold({ name, level, rows, open, current, onFold, children }: { name: string; level: 'project' | 'repo'; rows: ReviewRow[]; open: boolean; current: boolean; onFold: (open: boolean) => void; children: ReactNode }): ReactNode {
+  return (
+    <details {...{ [`data-${level}`]: name }} open={open} onToggle={(e) => {
+      if (e.currentTarget.open !== open) onFold(e.currentTarget.open)
+    }}>
+      <summary aria-current={current && !open ? 'true' : undefined}><ChevronRight size={14} aria-hidden="true" /><span className="nm">{name}</span><span className="ct">{countWords(rows)}</span></summary>
+      {children}
+    </details>
+  )
+}
+
 export function ReviewG3(): ReactNode {
   const r = useRoute()
-  const { envs, now, answered } = usePrSnapshots()
+  const { envs, now, answered, refused } = usePrSnapshots()
   const projects = useProjects()
   const [scope] = useScope()
   const opens = ENVIRONMENTS.map((e) => envs.find((x) => x.environment === e)?.open)
@@ -658,9 +702,40 @@ export function ReviewG3(): ReactNode {
   const listed: Listed = row ? { pr: row, old: !!env?.state.old } : null
   const github: GitHubRead = env?.state.meta ? { label: snapshotLabel(env.state.meta, now), error: env.state.refreshError, refreshing: env.state.refreshing, refresh: () => void env.refresh() } : null
   // explicit selection only: one diff.report per selected pull request, never repeated by a list refresh
-  useEffect(() => { if (loc && row && !live.get(loc)) void loadReport(loc, row.head, row.title) }, [loc, row?.head]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (loc && row && !live.get(loc)) void loadReport(loc, row.head, row.title) }, [loc, row?.head, !ls]) // eslint-disable-line react-hooks/exhaustive-deps
   const fx = loc ? (ls?.kind === 'ok' ? ls.fx : undefined) : FIXTURES.find((f) => f.id === r.sel)
   const picked = !!r.sel
+  const examples = r.m === 'examples' || (!!r.sel && !loc && !!fx)
+  const [closed, setClosed] = useState(() => readClosed())
+  const fold = (key: string) => (open: boolean) => setClosed((c) => writeClosed(c, key, open))
+  const prRow = (p: ReviewRow) => {
+    const st = live.get(p.locator)
+    const lm = st?.kind === 'ok' ? modelOf(st.fx) : null
+    const n = lm?.decisions?.length
+    const to = hashOf({ page: 'review', sel: selOf(p.locator) })
+    return (
+      <a key={`${p.environment}:${p.locator}`} className="li" href={to} title={p.title} onClick={(e) => morphTo(e, to)} aria-current={loc === p.locator ? 'true' : undefined}>
+        <span className="num">#{p.locator.slice(p.locator.indexOf('#') + 1)}</span><span className="t">{p.title}</span>
+        <span className="r">{n === undefined ? '' : plural(n, 'decision')}</span>
+        <span className="sub"><span>{!st ? 'not read' : st.kind === 'ok' ? readWords(lm!.status) : st.kind === 'loading' ? 'reading…' : 'refused'}</span>{p.draft && <span>draft</span>}{p.reviewRequested && <span>your review</span>}</span>
+        {loc === p.locator && <i className="bar" aria-hidden="true" />}
+      </a>
+    )
+  }
+  const repoFold = (repo: RepoGroup) => (
+    <Fold key={repo.key} level="repo" name={repo.repo} rows={repo.rows} open={!closed.has(repo.key)} current={repo.rows.some((p) => p.locator === loc)} onFold={fold(repo.key)}>
+      {repo.rows.map(prRow)}
+    </Fold>
+  )
+  // a selected project holds its rows itself, whatever folder name another one shares
+  const groups = groupPrs(rows, (projects.data?.projects ?? []).filter((p) => scope.project === null || p.name === scope.project))
+  // what is not read, failed or cut is said, never counted as none (ST-231)
+  const inScope = envs.filter((x) => scope.env === 'all' || x.environment === scope.env)
+  const reading = !answered || inScope.some((x) => unread(x.state)) || (rows.length === 0 && (inScope.some((x) => x.state.refreshing) || (scope.project !== null && projects.pending)))
+  const failed = inScope.flatMap((x) => { const why = problemsOf(x.state); return why.length ? [{ environment: x.environment, why: why.join(' ') }] : [] })
+  const cut = inScope.filter((x) => x.state.list?.truncated)
+  const partial = failed.length > 0 || cut.length > 0
+  const total = refused || reading || (partial && rows.length === 0) ? null : `${partial ? 'at least ' : ''}${countWords(rows)}`
   useProofs()
   const t = proofs.target()
   const insOpen = !!fx && t?.fx === fx.id
@@ -691,34 +766,42 @@ export function ReviewG3(): ReactNode {
   }, [fx])
   useEffect(() => { const tg = proofs.target(); if (tg && tg.fx !== fx?.id) (opener = null, proofs.inspect(null)) }, [fx])
   return (
+    <Repos value={{ repos: projects.data ? [...new Set(projects.data.projects.flatMap((p) => p.repos))] : null, refused: projects.refused }}>
     <div data-g3 data-sel={picked} data-ins={insOpen}>
       <nav className="lp" aria-label="Review list">
-        <div className="lh"><h2>Review</h2><span className="t-fine">Live · {rows.length} · Fixtures · {FIXTURES.length}</span></div>
+        <div className="lh"><h2>{examples ? 'Examples' : 'Review'}</h2>{!examples && total && <span className="t-fine">{total}</span>}</div>
         <nav className="views" aria-label="Work views"><a aria-current="page" href={hashOf({ page: 'review' })}>Review</a><a href={hashOf({ page: 'agents' })}>Agents</a><a href={hashOf({ page: 'roadmap' })}>Roadmap</a></nav>
         <div className="lb2">
-          <div className="gh"><span className="runhead">Live</span></div>
-          {rows.map((p) => {
-            const st = live.get(p.locator)
-            const lm = st?.kind === 'ok' ? modelOf(st.fx) : null
-            const n = lm?.decisions?.length
-            return (
-              <a key={`${p.environment}:${p.locator}`} className="li" href={hashOf({ page: 'review', sel: selOf(p.locator) })} onClick={(e) => morphTo(e, hashOf({ page: 'review', sel: selOf(p.locator) }))} aria-current={loc === p.locator ? 'true' : undefined}>
-                <span className="num">#{p.locator.slice(p.locator.indexOf('#') + 1)}</span><span className="t">{p.title}</span>
-                <span className="r">{n === undefined ? '' : plural(n, 'decision')}</span>
-                <span className="sub"><span>{p.locator.slice(0, p.locator.indexOf('#'))}</span><span>{!st ? 'not read' : st.kind === 'ok' ? readWords(lm!.status) : st.kind === 'loading' ? 'reading…' : 'refused'}</span></span>
-                {loc === p.locator && <i className="bar" aria-hidden="true" />}
-              </a>
-            )
-          })}
-          {rows.length === 0 && <p className="t-fine" style={{ padding: '0 14px' }}>{!answered ? 'Reading the pull request list…' : envs.length === 0 ? 'No GitHub account is set (Environments), or the prs module is off: no live pull request to list.' : 'No pull request matches the scope.'}</p>}
-          <div className="gh"><span className="runhead">Fixtures</span></div>
-          {FIXTURES.map((f) => {
+          {examples ? (
+            <p className="lnote">Made-up reports to learn the page. Nothing here is live. <a href={hashOf({ page: 'review' })}>Back to your pull requests</a></p>
+          ) : (
+            <>
+              {refused && <p className="lnote warn" role="alert">The GitHub accounts could not be read. {refused}</p>}
+              {reading && <p className="lnote" role="status">Reading the pull requests…</p>}
+              {failed.map((x) => <p key={x.environment} className="lnote warn" role="alert">{x.environment}: {x.why}</p>)}
+              {cut.map((x) => <p key={x.environment} className="lnote warn">The {x.environment} list is truncated: some pull requests are missing.</p>)}
+              {!projects.pending && !projects.data && <p className="lnote warn" role="alert">The projects could not be read. {projects.refused}</p>}
+              {!projects.data ? (
+                <>
+                  {projects.pending && rows.length > 0 && <p className="lph" role="status">Reading the projects…</p>}
+                  {groups.flatMap((g) => g.repos).map(repoFold)}
+                </>
+              ) : groups.map((g) => (
+                <Fold key={g.key} level="project" name={g.project} rows={g.rows} open={!closed.has(g.key)} current={g.rows.some((p) => p.locator === loc)} onFold={fold(g.key)}>
+                  {g.project === NO_PROJECT && <p className="lnote">No declared project holds this repository. <a href={hashOf({ page: 'projects' })}>Declare it in Projects</a></p>}
+                  {g.repos.map(repoFold)}
+                </Fold>
+              ))}
+              {rows.length === 0 && !refused && !reading && !partial && <p className="lnote">{envs.length === 0 ? 'No GitHub account is set (Environments), or the prs module is off: no live pull request to list.' : 'No pull request matches the scope.'}</p>}
+            </>
+          )}
+          {examples && FIXTURES.map((f) => {
             const m = modelOf(f)
             const ds = m.decisions ?? []
             const total = ds.reduce((n, d) => n + d.evidence.length, 0)
             const opened = ds.reduce((n, d) => n + proofs.count(f.id, d.id, d.evidence), 0)
             return (
-              <a key={f.id} className="li" href={hashOf({ page: 'review', sel: f.id })} onClick={(e) => morphTo(e, hashOf({ page: 'review', sel: f.id }))} aria-current={fx?.id === f.id ? 'true' : undefined}>
+              <a key={f.id} className="li" href={hashOf({ page: 'review', m: 'examples', sel: f.id })} onClick={(e) => morphTo(e, hashOf({ page: 'review', m: 'examples', sel: f.id }))} aria-current={fx?.id === f.id ? 'true' : undefined}>
                 <span className="num">#{m.pr}</span><span className="t">{f.label}</span>
                 <span className="r">{m.decisions ? plural(ds.length, 'decision') : '—'}</span>
                 <span className="sub"><span>{m.repo}</span>{m.alert && <span className="xm"><Rune id="cross" />contradicted</span>}</span>
@@ -727,13 +810,16 @@ export function ReviewG3(): ReactNode {
               </a>
             )
           })}
-          <p className="t-fine" style={{ padding: '0 14px' }}><a className="underline" href={hashOf({ page: 'review', m: 'live', sel: loc ? r.sel : undefined })}>Open the old list</a></p>
+          <p className="lfoot">
+            {!examples && <a href={hashOf({ page: 'review', m: 'examples' })}>Examples ({FIXTURES.length})</a>}
+            <a href={hashOf({ page: 'review', m: 'live', sel: loc ? r.sel : undefined })}>Open the old list</a>
+          </p>
         </div>
       </nav>
       <div className="fr" ref={restore} onScroll={(e) => fx && scrolls.set(fx.id, e.currentTarget.scrollTop)} key={fx?.id}>
         {loc && <LiveNote loc={loc} row={row} ls={ls} answered={answered} />}
         {fx ? <Folio fx={fx} listed={listed} row={row} github={github} /> : !picked && (
-          <div className="empty">
+          <div className="folio leaf empty">
             <img src="/anvil-emblem.png" alt="" width="132" height="132" />
             <p className="et">Pick a pull request</p>
             <p>Each one opens as a page of decisions. Open their sources, then judge.</p>
@@ -742,5 +828,6 @@ export function ReviewG3(): ReactNode {
       </div>
       {fx && insOpen && <Inspector fx={fx} m={modelOf(fx)} />}
     </div>
+    </Repos>
   )
 }

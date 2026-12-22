@@ -83,11 +83,7 @@ pub(crate) fn store_path() -> Result<PathBuf, ActionError> {
         .collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
     let scan = anvil_core::pre_scan(&words);
-    crate::store::location(
-        scan.store.map(OsStr::new),
-        |k| std::env::var_os(k),
-        std::env::consts::OS,
-    )
+    crate::store::selected(scan.store.map(OsStr::new))
 }
 
 pub(super) fn data_dir(store: &Path) -> PathBuf {

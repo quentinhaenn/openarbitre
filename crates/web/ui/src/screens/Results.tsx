@@ -49,7 +49,7 @@ function Close({ r, label, fixture }: { r: Awaited; label: string; fixture: bool
   }
 
   return (
-    <div className="mt-2 space-y-1 text-[13px]">
+    <div className="mt-2 space-y-1 text-sm">
       {!done && <Button className={WRAP} aria-label={`${label}: ${r.what}`} disabled={busy || !!paused} onClick={() => void send()}>{label}</Button>}
       {paused && <p className="text-attention">{paused}</p>}
       {said && (!said.ok || done) && <p ref={status} tabIndex={-1} role="status" className="break-words">{said.text}</p>}
@@ -68,17 +68,17 @@ function Ready({ r, fixture }: { r: Awaited; fixture: boolean }) {
     <article className="px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-72">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-soft">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
             <Badge className="bg-success/10 text-success ring-1 ring-success/40"><PackageCheck className="size-3.5" aria-hidden />Result ready</Badge>
             <span className="min-w-0 break-words">{r.project}{r.chantier && ` · ${r.chantier}`}</span>
           </p>
           <h3 className="mt-1.5 text-[15px] font-medium break-words text-ink">{r.what}</h3>
-          <p className="mt-0.5 text-[13px] break-words whitespace-pre-wrap text-soft">{r.result}</p>
-          {r.decision && <p className="mt-1 text-[13px] break-words text-ink">Decision expected: {r.decision}</p>}
-          <p className="mt-1 text-[13px] break-words text-soft">Delivered by {byWords(r.readyBy)} · {age((Date.now() - r.readyAt) / 1000)}</p>
-          <p className="text-[13px] break-words text-soft">Request recorded by {byWords(r.askedBy)}</p>
+          <p className="mt-0.5 text-sm break-words whitespace-pre-wrap text-soft">{r.result}</p>
+          {r.decision && <p className="mt-1 text-sm break-words text-ink">Decision expected: {r.decision}</p>}
+          <p className="mt-1 text-sm break-words text-soft">Delivered by {byWords(r.readyBy)} · {age((Date.now() - r.readyAt) / 1000)}</p>
+          <p className="text-sm break-words text-soft">Request recorded by {byWords(r.askedBy)}</p>
           {place && 'path' in place && (
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-[13px]">
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm">
               <code className="min-w-0 break-all">{place.path}</code>
               <Button className={WRAP} onClick={() => void copy(place.path)}>Copy path</Button>
             </div>
@@ -104,17 +104,17 @@ export function Results({ fixture }: { fixture?: Awaited[] }) {
     <Card className="overflow-hidden">
       <CardHead title={`Ready for you${rows.length ? ` · ${ready.length}` : ''}`} sub="Announced by whoever delivers it: available to read, neither checked nor approved." />
       <div className="divide-y divide-line border-t border-line">
-        {fixture && <p className="px-4 py-2 text-[13px] text-soft"><Badge>Fixture</Badge> The results below are fixtures.</p>}
-        {note && <p className="px-4 py-2 text-[13px] break-words">{note}</p>}
+        {fixture && <p className="px-4 py-2 text-sm text-soft"><Badge>Fixture</Badge> The results below are fixtures.</p>}
+        {note && <p className="px-4 py-2 text-sm break-words">{note}</p>}
         {ready.map((r) => <Ready key={JSON.stringify([r.project, r.key])} r={r} fixture={!!fixture} />)}
         {waiting.length > 0 && (
           <details className="px-4">
-            <summary className="flex min-h-11 cursor-pointer items-center text-[13px] text-soft md:min-h-9">{awaitedLine(rows, now)}</summary>
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm text-soft md:min-h-9">{awaitedLine(rows, now)}</summary>
             <ul className="divide-y divide-line">
               {waiting.map((r) => (
                 <li key={JSON.stringify([r.project, r.key])} className="py-2">
                   <p className="text-sm break-words text-ink">{r.what}</p>
-                  <p className="text-[13px] break-words text-soft">{r.project} · recorded by {byWords(r.askedBy)} · {age((now - r.askedAt) / 1000)}</p>
+                  <p className="text-sm break-words text-soft">{r.project} · recorded by {byWords(r.askedBy)} · {age((now - r.askedAt) / 1000)}</p>
                   <Close r={r} label="No longer awaited" fixture={!!fixture} />
                 </li>
               ))}

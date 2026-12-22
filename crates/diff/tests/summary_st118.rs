@@ -196,3 +196,26 @@ fn a_full_value_conforms_to_the_schema() {
     };
     assert_eq!(conforms(&output_schema(), &e.to_value()), Ok(()));
 }
+
+#[test]
+fn st225_an_old_body_says_nothing_of_the_base_rules() {
+    assert_eq!(plain().base_refused, None);
+    assert!(!encode(&plain().to_value()).contains("base_refused"));
+}
+
+#[test]
+fn st225_body_roundtrips_what_it_says_of_the_base_rules() {
+    for (said, key) in [
+        (true, "\"base_refused\":true"),
+        (false, "\"base_refused\":false"),
+    ] {
+        let s = Summary {
+            base_refused: Some(said),
+            ..plain()
+        };
+        assert!(encode(&s.to_value()).contains(key));
+        assert_eq!(Summary::from_body(HEAD, &s.to_body()), Some(s));
+    }
+    let bad = body_with("\"base_refused\":\"no\"");
+    assert_eq!(Summary::from_body(HEAD, &bad), None);
+}

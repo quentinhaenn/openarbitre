@@ -3,6 +3,7 @@ pub mod adapters {
     pub mod docker;
 }
 pub mod card;
+pub mod change;
 pub mod chantier;
 pub mod cycle;
 pub mod exec;

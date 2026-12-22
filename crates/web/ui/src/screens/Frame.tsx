@@ -79,18 +79,18 @@ export function Frame({ id, title, status, actions, fixture, layers, inspect }: 
 
   return (
     <section ref={root} data-frame data-layer={layer} onClickCapture={save} className="relative min-w-0 flex-1 md:flex md:items-start md:gap-4">
-      <button type="button" onClick={toList} className="min-h-11 cursor-pointer px-3 text-[13px] md:hidden">Back to list</button>
+      <button type="button" onClick={toList} className="min-h-11 cursor-pointer px-3 text-sm md:hidden">Back to list</button>
       <div className="leaf min-w-0 flex-1">
         <div ref={body} data-frame-body>
           <header data-frame-header className="sticky top-0 z-10 bg-surface px-5 py-3">
             {fixture && <p className="runhead"><span>Fixture</span></p>}
             <h1 tabIndex={-1} className="t-hero">{title}</h1>
-            <p className="flex items-center gap-1.5 text-[13px]">{status}</p>
+            <p className="flex items-center gap-1.5 text-sm">{status}</p>
             <div className="flex flex-wrap gap-2 py-2">
               {actions}
               <button ref={talk} type="button" aria-expanded={at === 'frame'} onClick={() => set(at === 'frame' ? null : 'frame')} className="h-8 cursor-pointer rounded-md border border-line-strong bg-surface px-3 text-sm font-medium whitespace-nowrap">Talk to the agent</button>
             </div>
-            <nav aria-label="Depth" className="flex gap-1 text-[13px]">
+            <nav aria-label="Depth" className="flex gap-1 text-sm">
               {LAYERS.map(({ n, label }) => (
                 <a key={n} href={hashOf({ ...r, sel: id, layer: n, at: undefined })} aria-current={n === layer ? 'true' : undefined} className={cx('flex min-h-9 items-center px-3', n === layer && 'font-medium')}>
                   {label}

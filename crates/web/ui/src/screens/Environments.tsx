@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import { useRead, useStore } from '../store.tsx'
 import { Button, Card, ChipInput, Field, UNSERVED } from '../ui.tsx'
 import { GetStarted } from './GetStarted.tsx'
-import { hasSecret, post, pilot, num } from '../api.ts'
-import { outcomeLine } from '../card.ts'
+import { hasSecret, isUnknown, post, pilot, num, sent } from '../api.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { ENVIRONMENTS, toAccounts, toConnect, usableLogins, type Connect } from '../prs.ts'
 import { canConnect, githubBinding, googleBinding, hoursToMinutes, minutesToHours, resumeEnv, shouldReport, shownCalendars, toEnvironments, toGoogle, totalText, type EnvRow, type Google } from '../environments.ts'
 
@@ -132,12 +132,10 @@ function Capacity({ row, minutes, other }: { row: EnvRow; minutes: number | unde
   const can = s.can(['plan.capacity.set']).real
   const save = async () => {
     if (m === null) return
-    const r = await post('plan.capacity.set', { environment: row.environment, minutes: m })
+    const r = await sent(post('plan.capacity.set', { environment: row.environment, minutes: m }))
     s.setSay(r.ok ? { ok: true, text: `${row.environment} capacity is ${minutesToHours(m)} h a day.` } : outcomeLine(r))
-    if (r.ok) {
-      setV('')
-      s.reload()
-    }
+    if (r.ok) setV(clearIf(v))
+    if (r.ok || isUnknown(r)) s.reload()
   }
   return (
     <Field label="Capacity" effect={`Hours a day for arbitration, in quarter hours (${row.environment === 'personal' ? '0 to 24' : '0.25 to 24'}).${other === undefined || minutes === undefined ? '' : ` Both environments: ${totalText(minutes, other)} a day.`}`}>
@@ -190,7 +188,7 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
   return (
     <Card>
       <h2 className="px-5 pt-4 text-lg font-medium">{e[0].toUpperCase() + e.slice(1)}</h2>
-      {!gh.can && <p className="px-5 py-3 text-[13px] text-soft">This server cannot connect GitHub from here: enable the prs module.</p>}
+      {!gh.can && <p className="px-5 py-3 text-sm text-soft">This server cannot connect GitHub from here: enable the prs module.</p>}
       <Field label="GitHub" effect={ghb.label}>
         <div className="text-right">
           <div className="flex flex-wrap justify-end gap-2">
@@ -200,7 +198,7 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
             {ghb.connect && <Button size="sm" disabled={!gh.can} onClick={() => void gh.connect(e)}>Connect GitHub</Button>}
           </div>
           {gh.env === e && gh.c?.state === 'running' && (
-            <p role="status" className="mt-2 text-[13px]">
+            <p role="status" className="mt-2 text-sm">
               {gh.c.code ? <>Type <code className="font-mono text-base font-medium">{gh.c.code}</code> at {gh.c.url ? <a className="text-action underline" href={gh.c.url} target="_blank" rel="noreferrer">{gh.c.url}</a> : 'GitHub'}.</> : 'Waiting for the code from gh…'}
             </p>
           )}
@@ -213,9 +211,9 @@ function Card1({ row, gh, go, minutes, other }: { row: EnvRow; gh: ReturnType<ty
             {gob.connect && <Button size="sm" disabled={!go.can} onClick={() => void go.connect(e)}>Connect Google</Button>}
             {gob.disconnect && <Button size="sm" v="danger" disabled={!canDisconnect} onClick={() => void disconnect()}>Disconnect</Button>}
           </div>
-          {go.missing?.env === e && <p role="alert" className="mt-2 text-left text-[13px] text-error">{go.missing.text}</p>}
+          {go.missing?.env === e && <p role="alert" className="mt-2 text-left text-sm text-error">{go.missing.text}</p>}
           {go.env === e && go.g?.state === 'running' && (
-            <p role="status" className="mt-2 text-[13px]">
+            <p role="status" className="mt-2 text-sm">
               {go.g.url ? <>Consent at <a className="text-action underline" href={go.g.url} target="_blank" rel="noreferrer">the Google page</a>.</> : 'Waiting for the consent link…'}
             </p>
           )}

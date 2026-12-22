@@ -28,12 +28,23 @@ export function parse(text: string): Result {
 /** The server does not answer (service down), as opposed to a refusal. */
 export class Unreachable extends Error {}
 
-export const UNKNOWN_OUTCOME = 'The server stopped answering: this may have been received. Read the state before trying again.'
+export const UNKNOWN_OUTCOME = 'No readable answer came back: this may have been done, or may still be finishing. Read the state before trying again.'
+const UNKNOWN: Result = { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }
 /** The result of a call that left and got no answer; anything else is thrown again. */
 export const unknownOutcome = (e: unknown): Result => {
-  if (e instanceof Unreachable) return { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }
+  if (e instanceof Unreachable) return UNKNOWN
   throw e
 }
+/** The answer of a write: a lost or unreadable one is an unknown outcome (ST-214). Never for a read. */
+export const sent = <T extends Result | null>(answer: Promise<T>): Promise<T | Result> =>
+  answer.then((r) => (r && !r.ok && r.id === 'unexpected' ? UNKNOWN : r), unknownOutcome)
+/** The page cannot say whether the write happened. */
+export const isUnknown = (r: Result | null): boolean => r?.ok === false && r.id === 'unreachable'
+/** How long a request may wait for its answer, in ms (ST-214 RG-23). */
+export const waitOf = (url: string): number => (/\/(law\.verify|anvil\.calendar\.connect|diff\.(summarize|report))$/.test(url.split('?')[0]) ? 600_000 : 120_000)
+
+/** The limit of a request, joined with the page's own reason to stop it. */
+const until = (limit: AbortSignal, stop?: AbortSignal | null) => (stop ? AbortSignal.any([stop, limit]) : limit)
 
 /** The window's secret (ST-85, D-9): JS memory only, never stored; a reload loses it. */
 let secret: string | null = null
@@ -90,7 +101,8 @@ async function send(url: string, init: RequestInit = {}): Promise<Result> {
   const headers = { ...(init.headers as Record<string, string> | undefined), ...(secret ? { 'X-Anvil-Presence': secret } : {}) }
   let text: string
   try {
-    text = await (await fetch(url, { ...init, headers })).text()
+    // no-store: Chrome holds a read behind an identical one still in flight
+    text = await (await fetch(url, { cache: 'no-store', ...init, headers, signal: until(AbortSignal.timeout(waitOf(url)), init.signal) })).text()
   } catch {
     throw new Unreachable()
   }
@@ -112,10 +124,10 @@ export const read = (action: string, input: Obj = {}): Promise<Result> =>
     : send(`/api/${action}?input=${encodeURIComponent(JSON.stringify(input))}`)
 
 /** `POST /api/<path>`: a presence verb; a pilot-only action goes through `pilot`. The window's secret is sent when held. */
-export const post = (path: string, body: Obj = {}, _secured = false): Promise<Result> =>
+export const post = (path: string, body: Obj = {}, _secured = false, init?: { signal?: AbortSignal; headers?: Record<string, string> }): Promise<Result> =>
   pilotOnly.has(path)
     ? pilot(path, { input: body })
-    : send(`/api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    : send(`/api/${path}`, { method: 'POST', body: JSON.stringify(body), signal: init?.signal, headers: { 'Content-Type': 'application/json', ...init?.headers } })
 
 /** `POST /api/pilot/<action>`: the one way a pilot action runs from this page. */
 export const pilot = async (action: string, body: Obj): Promise<Result> => {
@@ -124,17 +136,22 @@ export const pilot = async (action: string, body: Obj): Promise<Result> => {
   return r
 }
 
-/** Long poll: the next generation of the store, `null` on 204 (ask again), throws when down. */
-export async function changes(since: number): Promise<number | null> {
+/** Long poll: the next generation of the store, `null` to ask again (204, or nothing changed within the limit), throws when down. */
+export async function changes(since: number, stop?: AbortSignal): Promise<number | null> {
+  const url = `/api/changes?since=${since}`
+  const limit = AbortSignal.timeout(waitOf(url))
   let r: Response
+  let text: string
   try {
-    r = await fetch(`/api/changes?since=${since}`)
+    r = await fetch(url, { cache: 'no-store', signal: until(limit, stop) })
+    text = await r.text()
   } catch {
+    if (limit.aborted && !stop?.aborted) return null // the server holds this request while nothing changes
     throw new Unreachable()
   }
   if (r.status === 204) return null
   if (r.status !== 200) throw new Unreachable()
-  const g = (parse(await r.text()) as { data?: Obj }).data?.generation
+  const g = (parse(text) as { data?: Obj }).data?.generation
   if (typeof g !== 'number') throw new Unreachable()
   return g
 }

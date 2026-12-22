@@ -63,7 +63,7 @@ export function blockRequests(c: Pick<Comparison, 'blocks'>, cap: number): { sid
 
 // ---- loaders (explicit user action only) ----
 export type LiveState =
-  | { kind: 'loading' }
+  | { kind: 'loading'; since: number }
   | { kind: 'down' }
   | { kind: 'refused'; id: string; text: string }
   | { kind: 'ok'; fx: Fixture; head: string }
@@ -74,16 +74,32 @@ let ver = 0
 const set = (loc: string, s: LiveState) => (states.set(loc, s), ver++, subs.forEach((f) => f()))
 export const live = { get: (loc: string) => states.get(loc), subscribe: (f: () => void) => (subs.add(f), () => void subs.delete(f)), snapshot: () => ver }
 
-/** `diff.report` is mutating: this runs on an explicit selection or "Read again", never on a timer or a hover. */
+/** One id per page load, sent with every `diff.report` so the server drops the ones this page abandoned. */
+const PAGE = crypto.randomUUID()
+let flight: { loc: string; ctl: AbortController } | null = null
+
+/** `diff.report` is mutating: it runs on an explicit selection or "Read again" only, and a new one aborts the one in flight. */
 export async function loadReport(locator: string, head: string, title?: string): Promise<void> {
   if (states.get(locator)?.kind === 'loading') return
-  set(locator, { kind: 'loading' })
-  let r: Result
-  try {
-    r = await post('diff.report', reportInput(locator, head))
-  } catch {
-    return set(locator, { kind: 'down' })
+  if (flight) {
+    flight.ctl.abort()
+    states.delete(flight.loc)
   }
+  const ctl = new AbortController()
+  flight = { loc: locator, ctl }
+  set(locator, { kind: 'loading', since: Date.now() })
+  const ask = () => post('diff.report', reportInput(locator, head), false, { signal: ctl.signal, headers: { 'X-Anvil-Page': PAGE } })
+  let r: Result | null = null
+  try {
+    r = await ask()
+    // an abandoned request that reached the server late can take this one's place, once
+    if (!r.ok && r.id === 'superseded') r = await ask()
+  } catch {
+    // no answer: 'down' below, unless this call was aborted
+  }
+  if (ctl.signal.aborted) return
+  flight = null
+  if (!r) return set(locator, { kind: 'down' })
   const o = outcomeOf(r)
   if (o.kind === 'refused') return set(locator, o)
   const label = title ?? locator
@@ -94,6 +110,12 @@ const clones = new Map<string, string>() // owner/repo -> the declared directory
 const slug = (locator: string) => locator.slice(0, locator.indexOf('#'))
 const cache = new Map<string, Window>()
 
+/** The declared repositories, those whose folder is named like the pull request's repository first. */
+export const reposFor = (locator: string, repos: string[]): string[] => {
+  const named = (r: string) => r.replace(/\/+$/, '').endsWith(`/${slug(locator).split('/')[1]}`)
+  return [...repos.filter(named), ...repos.filter((r) => !named(r))]
+}
+
 /** One `diff.excerpt` read. The clone directory is not in the report: each declared repository is tried until one holds the commit (a commit id names one content). */
 export async function readWindow(fx: Fixture, repos: string[], path: string, side: string, r: { start: number; end: number }, context: number, kind: Kind = 'ctx'): Promise<{ ok: true; w: Window } | { ok: false; text: string }> {
   const t = excerptTarget(side, path, fx.comparison)
@@ -102,7 +124,7 @@ export async function readWindow(fx: Fixture, repos: string[], path: string, sid
   const hit = cache.get(k)
   if (hit) return { ok: true, w: hit }
   const known = clones.get(slug(fx.live!.locator))
-  const order = known ? [known] : repos
+  const order = known ? [known] : reposFor(fx.live!.locator, repos)
   let last = 'no declared project repository'
   for (const repo of order) {
     let res: Result

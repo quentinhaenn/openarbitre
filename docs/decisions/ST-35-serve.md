@@ -22,6 +22,18 @@
 - **Panics** in a handler answer `internal_error` (500) and the worker goes on.
 - **Idle**: no timer anywhere; main thread parked on the signal thread (ST-36 may run a run loop on it); documented thread set checked by `idle_threads` (Linux). `serve/refresh.rs` holds only ST-34's in-flight guard (no thread).
 
+## Long analyses (2026-12-22, ST-225)
+
+`diff.report`, `diff.summary` and `diff.summarize` can take minutes on a cold pull request, so the workers only check the HTTP rules and queue them, and three `compute` threads run them, two at most on reports and `diff.summarize`, the third for `diff.summary` reads: newest first (the pull request being looked at), identical waiting requests joined into one run, at most 8 waiting. More workers would not do: four cold reports already held all four, any higher count is filled the same way, and it would not bound how many run at once, drop abandoned ones or choose what runs next.
+
+### What a client sees of it
+
+| | Meaning |
+|---|---|
+| Request header `X-Anvil-Page` | Optional, any text, read on `/api/diff.report`, `/api/diff.summary` and `/api/diff.summarize` only. A new request with the same value pushes out the ones waiting under it. The page draws a random one at each load and sends it with `diff.report`. It grants nothing: authority is judged on the other headers. |
+| 503, JSON error document `superseded` | The request waited and was pushed out, by a newer one of the same page or as the oldest of nine. It never started; asking again is safe. |
+| 503, plain text `stopping` | `GET /api/changes` only: the server is stopping or no longer watches the store, so it cannot announce changes. |
+
 ## Thresholds
 
 CPU < 0.5 % and RSS < 50 MiB on the Mac (`scripts/local/serve-footprint.sh`, CI-35); 2 voluntary context switches per second on Linux in CI (S6; the first CI run decides whether to tighten).

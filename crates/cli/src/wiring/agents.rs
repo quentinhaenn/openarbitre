@@ -55,6 +55,7 @@ mod phase_docs;
 mod pilot;
 #[path = "agents_progress.rs"]
 mod progress;
+pub(crate) use progress::open_step;
 #[path = "agents_reconcile.rs"]
 mod reconcile;
 #[path = "agents_reply.rs"]
