@@ -4,13 +4,13 @@ Details RG-ST207-29, 31, 32, 42, 43, 45 and W2-E on top of PR 2a. Tasks T-13, T-
 
 ## Which report is current (T-16)
 
-- **S1** The forge says what the head is, never the caller and never ancestry. After `prs.refresh`, the wiring writes `pr-facts/<pr>` in B's store: `{head, base_ref, base_oid, at}` for each pull request returned (hook in `call.rs`, same pattern as `with_triage`). B.3 adds the body there. `<pr>` is `owner/repo#n` in lower case, in every key of this sheet.
-- **S2** A report is *current-able* when its head, base ref and base commit are those of `pr-facts`. For any other `diff.report` (unknown pull request, older head, other base) nothing changes from today: composed without `carry`, returned, not stored.
+- **S1** The forge says what the head is, never the caller and never ancestry. `prs.refresh` already keeps the head, base ref and base commit of each pull request in its snapshot; the wiring reads it and passes them to `diff.report` and `diff.interpret` (as `with_declared` does), replacing anything the caller sent under those names. No copy is stored. `<pr>` is `owner/repo#n` in lower case, in every key of this sheet.
+- **S2** A report is *current-able* when its head, base ref and base commit are those of the snapshot. For any other `diff.report` (unknown pull request, older head, other base) nothing changes from today: composed without `carry`, returned, not stored.
 - **S3** `report/<id>`: canonical body `{report, revisions: {decision id: evidence revision}, base_key, predecessor?, comparison?}`; `id` = sha256 of report key and predecessor id, so the same analysis after another predecessor is another record. Written once. `base_key` is the report key the same comparison and sources would have without a run. `comparison` is there only when `diff.report` did not store it (an analyzer failed): `carry` needs it.
 - **S4** `current/<pr>`: `report` (id of the current report) and `decided` (id of the last one with a decision list, C6). An `unavailable` report moves `report` only. Record, `current` and run record are written in one `apply`.
 - **S5** `diff.report` on a current-able head: the current record has the same `base_key`: served as stored, an interpreted one included. Otherwise it is composed with `carry` from `decided`, stored, and becomes current. A head that comes back after another (reset) is composed again from the last decided report, so nothing decided in between is lost.
 - **S6** One file lock, `diff-report.lock` in the directory of the store (`agents_exec::store_path`; tests give their own), is held from the read of `current` to the write, never during a model call.
-- **S7** (RB-R6) After a model call `current` and `pr-facts` are read again under the lock. If either changed, the report is stored and does not become current; the answer says so. There is no superseded marker: superseded is "not the one `current` names".
+- **S7** (RB-R6) After a model call `current` is read again under the lock. If it changed, the report is stored and does not become current; the answer says so. A head that moved without a new report is caught by the next `diff.report`, which carries from this one. There is no superseded marker: superseded is "not the one `current` names".
 - **S8** A body that does not decode: `report_unreadable`, naming the record; `current` does not move. `revalidate` reports it.
 
 ## Interpretation (T-13)
@@ -51,7 +51,7 @@ The profile a project requires (RB-R8) is decided and stored in B.3 (ST-223, D-2
 
 ## Red tests
 
-- `pr-facts`: written by a refresh; same head re-read gives the same bytes; H1, H2, reset to H1 keeps what was decided at H2; an older head or another base moves nothing; `O/R#7` and `o/r#7` are one pull request.
+- Facts of the snapshot win over the caller's; same head re-read gives the same bytes; H1, H2, reset to H1 keeps what was decided at H2; an older head or another base moves nothing; `O/R#7` and `o/r#7` are one pull request.
 - Two processes writing at once: one `current`, no lost decision. A head that moves during the call: stored aside.
 - With a fake binary that counts its spawns: 0 for every other action, for each refusal of I1 to I5, for a second click, and on a sandbox store; 1 for a run. After a failed run, the decision ids are those of before.
 - Killed between `started` and the end: the next run says `interrupted` and asks for `again`.
