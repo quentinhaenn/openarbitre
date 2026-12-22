@@ -434,16 +434,6 @@ fn status_ignores_an_ended_work_item_and_refuses_a_lock_that_does_not_decode() {
 
 // CTDD: RG-197-11
 #[test]
-fn a_repository_of_two_projects_shows_the_locks_of_neither() {
-    let d = repo("status-lock-shared", LAW);
-    let store = lock_store(&d, &d);
-    plant_lock(&store, "p", "st-1", "laws/pricing.law");
-    let out = status_of(&d);
-    assert_eq!(text(get(only_domain(&out), "skeleton_lock")), "free");
-}
-
-// CTDD: RG-197-11
-#[test]
 fn status_from_a_linked_worktree_sees_the_locks_of_its_repository() {
     let d = repo("status-lock-linked", LAW);
     let other = repo("status-lock-linked-other", LAW);

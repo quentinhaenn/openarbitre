@@ -390,7 +390,7 @@ fn store_verdicts(db: &Path, root: &Path, all: &[Verdict]) {
 }
 
 /// `(story, locked files)` of the `story_lock` records of the project owning `root` (ST-197 RG-197-11).
-/// No store, no project or two: none, and nothing is created. An ended work item locks nothing.
+/// No store or no project: none, and nothing is created. An ended work item locks nothing.
 fn story_locks(root: &Path) -> Result<Vec<(String, Vec<String>)>, ActionError> {
     let Some(db) = open_existing(&store_path()?)? else {
         return Ok(Vec::new());
@@ -400,10 +400,10 @@ fn story_locks(root: &Path) -> Result<Vec<(String, Vec<String>)>, ActionError> {
         .map_err(|e| anvil_diff::report::repository_unreadable(&e))?;
     let root = main.display().to_string();
     let projects = block_on(anvil_memory::ops::projects(&db))?.map_err(map_store)?;
-    let mut owners = projects
+    let Some(project) = projects
         .into_iter()
-        .filter(|p| p.repos.iter().any(|r| same_dir(r, &root)));
-    let (Some(project), None) = (owners.next(), owners.next()) else {
+        .find(|p| p.repos.iter().any(|r| same_dir(r, &root)))
+    else {
         return Ok(Vec::new());
     };
     // Same key as the lock: `<project>` and work item.

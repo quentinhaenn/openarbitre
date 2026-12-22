@@ -154,6 +154,6 @@ T-1 to T-6 conform. T-7: the `AGENTS.md` and `light-cycle.md` parts moved to T-2
 | R-4, R-5 | fixed: a malformed `.spec` refuses, a source that is not UTF-8 is skipped | `seal_at_refuses_a_malformed_spec_and_skips_a_source_that_is_not_utf8` |
 | R-6 | fixed: `note` and `pr` as fields; contract text completed | `a_bad_plan_is_refused_and_nothing_is_written` |
 | R-7 | fixed: an ended work item locks nothing | `status_ignores_an_ended_work_item_and_refuses_a_lock_that_does_not_decode` |
-| R-8 | `law.status`: fixed, a single owner is required. Hand-run story hidden by a same name in another project: left, known limit of `main` (`ponytail:` comment), hand-run stories end with the MVP | `a_repository_of_two_projects_shows_the_locks_of_neither` |
+| R-8 | `law.status`: cannot happen, a repository has one project (`memory_repo_taken`, `crates/memory/src/ops.rs:121`). Hand-run story hidden by a same name in another project: left, known limit of `main` (`ponytail:` comment), hand-run stories end with the MVP | |
 | R-9 | fixed, except `--store`, read only | same tests |
 | Over-engineering | one `story_task` decoder, `TASK_STATUS` deleted; the three test helpers stay | |
