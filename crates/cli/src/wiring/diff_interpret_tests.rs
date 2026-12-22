@@ -1255,7 +1255,9 @@ fn by_an_older_extractor(fx: &Fx, head: &str) -> (String, Comparison) {
         pr: 7,
         requested_ref: "main".into(),
     };
-    block_on(super::diff_read::store_comparison(&fx.view(), &c)).unwrap();
+    block_on(super::diff_read::store_comparison(&fx.view(), &c))
+        .unwrap()
+        .unwrap();
     let a = super::diff_read::Analysis::new(fx.repo.clone(), c.clone(), pr);
     let seen = block_on(super::diff_current::current(&fx.view(), "o/r#7"))
         .unwrap()
@@ -1266,6 +1268,7 @@ fn by_an_older_extractor(fx: &Fx, head: &str) -> (String, Comparison) {
         &a,
         seen.as_ref(),
     ))
+    .unwrap()
     .unwrap();
     (fx.current().unwrap(), c)
 }

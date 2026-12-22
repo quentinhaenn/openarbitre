@@ -399,12 +399,12 @@ mod report {
         assert_ne!(context_revision("release"), rev);
         assert_eq!(
             report_key(
-                "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b",
+                "3ac1911df6f9f835ea4a5c2c9ffa93705acfaf0d4f5c0a9e0108bb9a355346ab",
                 &rev,
                 "quentinhaenn/openarbitre",
                 476
             ),
-            "ae76568343434a67a4c2ce0fb2adb02a9a7e9ea0dfcfd17661d5736d33c49037"
+            "eb5c2fb75a85762de6374c8f1b3bc2a16dac2ad0ce66bb6b75f59b3670e1c267"
         );
     }
 
