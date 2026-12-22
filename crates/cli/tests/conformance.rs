@@ -57,10 +57,50 @@ fn switch(env: &Env, m: &str, on: bool) {
     assert_eq!(r.code, 0, "{verb} {m}: {}", r.stdout);
 }
 
-/// Copy of the store file into a new directory (same device, same data).
+/// Checks 5 and 7 start from a code index prepared in `base` (`ANVIL_CONFORMANCE_INDEX=prepared`)
+/// or build it at every call (`cold`, the default). `docs/decisions/conformance-index.md`.
+fn start(check: &str, base: &Env) {
+    let mode = std::env::var("ANVIL_CONFORMANCE_INDEX").unwrap_or_else(|_| "cold".into());
+    assert!(
+        ["cold", "prepared"].contains(&&*mode),
+        "unknown mode {mode:?}"
+    );
+    let worth = match &*mode {
+        "cold" => "complete",
+        _ => "NOT evidence of full conformance",
+    };
+    println!("conformance {check}: {mode} index, {worth}");
+    let index = base.store.with_file_name(INDEX);
+    assert!(!index.exists(), "an index before the start");
+    if mode == "prepared" {
+        warm(base);
+        assert!(index.exists(), "no index at {INDEX}: `copy` would miss it");
+    }
+}
+
+/// The code index an action builds beside the store.
+const INDEX: &str = "code-index.sqlite";
+
+/// Builds the code index of `env` once: each later `copy` starts with its own copy of it.
+fn warm(env: &Env) {
+    let all = toggleable(env);
+    let mut actions = all.iter().flat_map(|m| &m.actions);
+    let map = actions.find(|a| a["name"] == "code.map");
+    let map = map.expect("code.map");
+    call(env, map);
+    let again = call(env, map).doc;
+    assert_eq!(again["data"]["stats"]["parsed"], 0, "not indexed: {again}");
+}
+
+/// Copy of the store file, and of the code index if there is one, into a new directory (same
+/// device, same data). The copy shares nothing with `env`.
 fn copy(env: &Env, tag: &str) -> Env {
     let store = tmp(tag).join("anvil.db");
     std::fs::copy(&env.store, &store).expect("copy store");
+    let index = env.store.with_file_name(INDEX);
+    if index.exists() {
+        std::fs::copy(index, store.with_file_name(INDEX)).expect("copy index");
+    }
     Env {
         store,
         vars: env.vars.clone(),
@@ -192,6 +232,7 @@ fn checks_3_4_data_kept_and_namespace_isolated() {
 fn check_5_every_subset_works_alone() {
     let o = Observer::start(Mode::Cut);
     let base = fresh("conf-5", &o);
+    start("check 5", &base);
     let all = toggleable(&base);
     // Same data = same `(record, change)` pairs: stamps differ (`part` has extra writes).
     let data = |e: &Env, m: &str| -> Vec<_> {
@@ -291,6 +332,8 @@ fn check_7_parity_across_surfaces() {
     // RG-STA1-10.1: GUI \ pilot_only ⊆ CLI ⊆ MCP, same result on the intersection.
     let o = Observer::start(Mode::Cut);
     let base = fresh("conf-7", &o);
+    let cold = copy(&base, "conf-7-cold");
+    start("check 7", &base);
     let pilot = pilot_names(&base);
     let catalogue: BTreeSet<String> = toggleable(&base).iter().flat_map(names).collect();
     let all = surfaces::all();
@@ -331,10 +374,12 @@ fn check_7_parity_across_surfaces() {
             .filter(|a| !runs_tests(a) && !authority_by_surface(a))
         {
             let name = a["name"].as_str().expect("name");
+            // one index action is compared with no index, as every surface first meets it
+            let from = if name == "code.map" { &cold } else { &base };
             let calls: Vec<_> = seen
                 .iter()
                 .filter(|(_, actions)| actions.contains(name))
-                .map(|(s, _)| s.call(&copy(&base, "conf-7-call"), name, &input_of(a)))
+                .map(|(s, _)| s.call(&copy(from, "conf-7-call"), name, &input_of(a)))
                 .collect();
             for w in calls.windows(2) {
                 assert_eq!((w[0].code, &w[0].doc), (w[1].code, &w[1].doc), "{name}");

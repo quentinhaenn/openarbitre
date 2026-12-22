@@ -4,3 +4,8 @@
 [[profile.default.overrides]]
 filter = 'test(/^modules::law::/) | binary(s1_verdict)'
 threads-required = 'num-cpus'
+
+# conformance checks 5 and 7 print their mode: shown on a pass too (docs/decisions/conformance-index.md).
+[[profile.default.overrides]]
+filter = 'binary(conformance) and test(/^check_[57]_/)'
+success-output = "final"
