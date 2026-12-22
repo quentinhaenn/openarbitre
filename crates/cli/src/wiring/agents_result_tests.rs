@@ -219,10 +219,7 @@ fn a_closed_result_comes_back_only_when_corrected_s_5() {
     ask(&f, &Local, "bench", "p").unwrap();
     give(&f, &Local, "bench", "12 s", "p").unwrap();
     close(&f, &Pilot, "bench", 1, "").unwrap();
-    assert_eq!(
-        changed(&give(&f, &Local, "bench", "12 s", "p").unwrap()),
-        false
-    );
+    assert!(!changed(&give(&f, &Local, "bench", "12 s", "p").unwrap()));
     assert!(listed(&f, &Pilot, "").is_empty());
     assert_eq!(refused(ask(&f, &Local, "bench", "p")), "result_closed");
     give(&f, &Local, "bench", "14 s", "p").unwrap();
@@ -320,7 +317,7 @@ fn a_project_holds_twenty_open_results_s_10() {
         ask(&f, &Local, &format!("r-{i}"), "p").unwrap();
     }
     assert_eq!(refused(ask(&f, &Local, "one-more", "p")), "result_limit");
-    assert_eq!(changed(&ask(&f, &Local, "r-3", "p").unwrap()), false);
+    assert!(!changed(&ask(&f, &Local, "r-3", "p").unwrap()));
     ask(&f, &Local, "r-3", "q").unwrap();
     close(&f, &Pilot, "r-3", 0, "p").unwrap();
     ask(&f, &Local, "one-more", "p").unwrap();
