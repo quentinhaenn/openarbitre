@@ -1,21 +1,22 @@
 # A development build never opens the default store
 
-**Date**: 2026-12-22. **Status**: built; the new error id and the change in `agents_exec.rs` (zone `Full`) wait for the pilot.
+**Date**: 2026-12-22. **Story**: ST-227. **Status**: signed by the pilot (error id, change in `agents_exec.rs`). Contract: `docs/contract/ST-227.md`.
 
 ## Why
 
-On 2026-12-22 development builds opened the pilot's real store several times (`.ctdd/cadre/mvp/README.md`, night log). Two causes:
+On 2026-12-22 development builds opened the pilot's real store several times (`.ctdd/cadre/mvp/README.md`, night log). Three causes:
 
 - without `--store` or `ANVIL_STORE`, any build opens the platform default, which is the pilot's store;
-- with `--store` alone, the code index was still written beside the default store: `cache_db()` did not see the option.
+- with `--store` alone, the code index was still written beside the default store: `cache_db()` did not see the option;
+- unit tests that call the actions in their own process named no store: one opened the default store, others wrote its code index.
 
 A rule given to agents is not a technical guarantee (pilot).
 
 ## Decision
 
 1. **One function decides the store**: `store::selected` (`crates/cli/src/store.rs`). The commands, `serve`, `mcp`, the status line, the executor and the code index all use it.
-2. **A development build refuses the default**, with the error id `store_not_named` (category `tool_error`, exit 3). "Development" is `cfg!(debug_assertions)`. Naming the store, the real one included, always works. Help, usage and `--version` need no store.
-3. **The code index sits beside the selected store.** Without a location it stays in memory.
+2. **A development build refuses the default**, with the error id `store_not_named` (category `tool_error`, exit 3). "Development" is a build with debug assertions, or a unit test in any profile. Naming the store, the real one included, always works. Help, usage and `--version` need no store.
+3. **The code index sits beside the selected store.** Without a location it is a private temporary cache.
 4. **Test children name their store**: `cmd()` in `crates/cli/tests/support/mod.rs` sets `ANVIL_STORE` to a store in the test's own directory.
 
 ## Rejected
@@ -26,6 +27,8 @@ A rule given to agents is not a technical guarantee (pilot).
 ## Limits
 
 - **A release build still opens the default store**, wherever it was built: that is what the pilot runs. Agents that build one, for a drill or a measure, must name the store.
+- With a release build, `--store` as the last word, with no value, reads the default store before the usage error (`pre_scan`).
+- `scripts/build-ui.sh` ends with `serve install`: run in a worktree that has its own release binary, it copies that interface beside the real store and points the service at that binary. It does not open the store.
 - A build made before this change is not protected: rebuild each target directory.
 - The guard prevents accidents. It does not stop a program that names the real store.
-- The interface's terminal removes every `ANVIL_*` variable, and sessions started by Anvil are given none for the store. Both are kept: a development build run there names no store, so it is refused.
+- The interface's terminal and the executor remove every `ANVIL_*` variable, and sessions started by Anvil are given none for the store. A development build run there names no store, so it is refused; an installed release build opens the default store, even when the interface runs on another one.

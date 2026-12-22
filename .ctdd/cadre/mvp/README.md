@@ -56,8 +56,11 @@ Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by th
 | tests never open the login keychain | A | ST-222 |
 | B.3 review decisions, verdict freshness and merge | B | ST-223 |
 | in-app notifications for awaited results | C | ST-224 |
+| Review stays responsive while reports compute | B | ST-225 (p0-perf) |
+| Needs you says what each request is | C | ST-226 |
+| development builds never open the real store | A | ST-227 |
 
-**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-225.
+**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-228.
 
  Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 

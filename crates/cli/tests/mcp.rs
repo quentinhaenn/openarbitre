@@ -360,6 +360,8 @@ fn a_development_server_refuses_the_default_store() {
     c.handshake();
     let r = c.call("anvil_test_read", json!({}));
     assert_eq!(doc(&r)["error"]["id"], "store_not_named", "{r}");
+    let off = c.call("law_status", json!({}));
+    assert_eq!(doc(&off)["error"]["id"], "store_not_named", "{off}");
     c.close();
     let created = std::fs::read_dir(&home).unwrap().count();
     assert_eq!(created, 0, "nothing under HOME");

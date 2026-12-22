@@ -2074,6 +2074,8 @@ fn the_plan_counts_a_done_batch_unread_only_for_files_changed_since_its_head() {
 #[test]
 fn the_unread_action_lists_unread_files_largest_first_with_no_ratio() {
     let (f, first) = gitted("p-unread");
+    // SAFETY: set before any other thread of this test reads it.
+    unsafe { std::env::set_var("ANVIL_STORE", f.dir.join("s.db")) };
     f.batch("crates/x", "code", "done", &first, vec![]);
     f.batch("docs", "specs", "cut", &first, vec![]);
     f.track(

@@ -71,6 +71,7 @@ fn a_development_build_leaves_an_existing_default_store_alone() {
     let before = files();
     for args in [
         &["test", "read", "--json"][..],
+        &["law", "status", "--json"], // a module that is off
         &["serve", "--port", "0", "--json"],
     ] {
         let r = run(&mut unnamed(&home, args));
@@ -79,10 +80,26 @@ fn a_development_build_leaves_an_existing_default_store_alone() {
     }
     let r = run(unnamed(&home, &["status-line"]).stdin(Stdio::null()));
     assert_eq!(r.code, 0, "never breaks a session: {}", r.stderr);
+    assert!(r.stderr.contains("development build"), "{}", r.stderr);
     assert!(before == files(), "the default store was opened");
     // named, the same file opens
     let r = on_store(&home, &db, &["test", "read"], true);
     assert_eq!(r.code, 0, "{}", r.stderr);
+}
+
+/// The status line reads `--store` as the commands do.
+#[test]
+fn the_status_line_uses_the_store_it_is_given() {
+    let home = tmp("loc-status");
+    let (named, other) = (home.join("a.db"), home.join("b.db"));
+    let r = run(cmd(
+        &home,
+        &["status-line", &format!("--store={}", named.display())],
+    )
+    .env("ANVIL_STORE", &other)
+    .stdin(Stdio::null()));
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert_eq!((named.exists(), other.exists()), (true, false));
 }
 
 #[test]

@@ -12,14 +12,16 @@ use anvil_core::{ActionError, ApplyError, Cause, Damage, StoreError};
 use anvil_sqlite::{Options, SqliteStore};
 
 /// The store of this process, for every caller: `flag`, else the environment. A development
-/// build refuses the platform default (`docs/decisions/store-isolation.md`).
+/// build, tests included, refuses the platform default (`docs/decisions/store-isolation.md`).
+/// Absolute, so that a session started elsewhere finds the same file.
 pub fn selected(flag: Option<&OsStr>) -> Result<PathBuf, ActionError> {
-    location(
+    let path = location(
         flag,
         |k| std::env::var_os(k),
         std::env::consts::OS,
-        cfg!(debug_assertions),
-    )
+        cfg!(debug_assertions) || cfg!(test),
+    )?;
+    Ok(std::path::absolute(&path).unwrap_or(path))
 }
 
 /// Store file path: `flag` > non-empty `ANVIL_STORE` > platform default (RG-ST03-5.1).

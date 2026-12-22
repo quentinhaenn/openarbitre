@@ -44,10 +44,7 @@ fn ingest(store_flag: Option<&str>, report: String) -> Result<(), String> {
 
 /// Runs on `args` (what follows `status-line`); the exit code, always 0.
 pub fn run(args: &[&str]) -> u8 {
-    let store = match args {
-        ["--store", p] if !p.is_empty() => Some(*p),
-        _ => None,
-    };
+    let store = anvil_core::pre_scan(args).store;
     let mut report = String::new();
     let read = std::io::stdin()
         .take(MAX_STDIN + 1)
