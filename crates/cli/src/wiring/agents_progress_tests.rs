@@ -12,7 +12,7 @@ use super::super::chantier::{
 use super::*;
 
 fn steps_of(p: &Parsed) -> Vec<(&str, &str)> {
-    p.steps.iter().map(|(n, s, _)| (n.as_str(), *s)).collect()
+    p.steps.iter().map(|s| (s.name.as_str(), s.state)).collect()
 }
 
 fn ids(p: &Parsed) -> Vec<&str> {
@@ -52,7 +52,7 @@ fn a_task_carries_its_started_time_or_none_st86() {
 fn no_tasks_key_gives_no_tasks_case_3() {
     let p = read_state(r#"{"phases":{"1_story":{"status":"done"}}}"#).unwrap();
     assert!(p.tasks.is_empty());
-    assert_eq!(steps_of(&p), [("story", "validated")]);
+    assert_eq!(steps_of(&p), [("story", "done")]);
 }
 
 #[test]
@@ -79,26 +79,8 @@ fn waiting_and_current_steps_cases_7_8() {
             ("plan", "to_validate"),
             ("da", "in_progress"),
             ("code", "closed"),
-            ("late", "validated"),
-        ]
-    );
-}
-
-#[test]
-fn recorded_statuses_count_as_done_case_16() {
-    let json = r#"{"phases":{
-        "3_archi":{"status":"passe_avec_reserves"},
-        "7_impl":{"status":"done_pr2"},
-        "8_review_done_awaiting_pr":{"status":"done_pr1"},
-        "9_x":{}}}"#;
-    let p = read_state(json).unwrap();
-    assert_eq!(
-        steps_of(&p),
-        [
-            ("archi", "validated"),
-            ("impl", "validated"),
-            ("review_done_awaiting_pr", "validated"),
-            ("x", "closed"),
+            ("late", "done"),
+            ("nope", "done"),
         ]
     );
 }
@@ -111,9 +93,13 @@ fn a_skipped_step_keeps_its_reason_and_does_not_hold_the_story_case_24() {
         "3_x":{"status":"skipped: no code"},
         "4_y":{"status":"skipped"}}}"#;
     let p = read_state(json).unwrap();
-    let got: Vec<_> = p.steps.iter().map(|(_, s, r)| (*s, r.as_str())).collect();
+    let got: Vec<_> = p
+        .steps
+        .iter()
+        .map(|s| (s.state, s.reason.as_str()))
+        .collect();
     let want = [
-        ("validated", ""),
+        ("done", ""),
         ("skipped", "not required"),
         ("skipped", "no code"),
         ("skipped", ""),
@@ -143,7 +129,7 @@ fn any_current_phase_type_is_accepted_case_17() {
         let p = read_state(&format!(
             r#"{{{cur}"phases":{{"1_story":{{"status":"done"}}}}}}"#
         ));
-        assert_eq!(steps_of(&p.unwrap()), [("story", "validated")], "{cur}");
+        assert_eq!(steps_of(&p.unwrap()), [("story", "done")], "{cur}");
     }
 }
 
@@ -389,8 +375,8 @@ fn size_and_count_are_capped_case_20() {
         plant(&many, &format!("S-{i:03}"), DONE);
     }
     let rows = list_with(&f, &[many.to_str().unwrap()]);
-    assert_eq!(rows.len(), 200);
-    assert_eq!(txt(&rows[199], "story"), "S-199");
+    assert_eq!(rows.len(), 205); // the old cap of 200 hid five of them (ST-233)
+    assert_eq!(txt(&rows[204], "story"), "S-204");
 }
 
 #[test]
@@ -511,16 +497,321 @@ fn a_symlinked_worktree_file_or_root_is_refused_a7() {
 }
 
 #[test]
-fn worktree_stories_count_in_the_cap_of_200_a7() {
-    let f = fx("pr-wt-cap");
+fn a_full_checkout_never_hides_the_stories_of_its_worktrees_st233() {
+    let f = fx("pr-wt-full");
     let repo = f.dir.join("repo");
-    for i in 0..200 {
+    for i in 0..205 {
         plant(&repo, &format!("S-{i:03}"), DONE);
+        stamp(&repo, &format!("S-{i:03}"), 10);
     }
-    plant(&repo.join(".claude/worktrees/w1"), "Z-extra", DONE);
+    let wt = repo.join(".claude/worktrees/w1");
+    plant(&wt, "Z-extra", DONE);
+    plant(&wt, "S-000", &with_task("T-NEW"));
+    stamp(&wt, "S-000", 20);
     let rows = list_with(&f, &[repo.to_str().unwrap()]);
-    assert_eq!(rows.len(), 200);
-    assert!(!names_of(&rows).contains(&"Z-extra".to_string()));
+    assert_eq!(rows.len(), 206);
+    assert_eq!(txt(&rows[205], "story"), "Z-extra");
+    assert_eq!(task_ids(&rows[0]), ["T-NEW"]);
+}
+
+#[test]
+fn a_file_story_names_its_repository_even_from_a_worktree_st233() {
+    let f = fx("pr-repo");
+    let (one, two) = (f.dir.join("one"), f.dir.join("two"));
+    let (a, b) = (one.to_str().unwrap(), two.to_str().unwrap());
+    plant(&one, "ST-90", DONE);
+    plant(&one.join(".claude/worktrees/w1"), "ST-91", DONE);
+    plant(&one, "ST-92", "not json");
+    plant(&two, "ST-93", DONE);
+    let rows = list_with(&f, &[a, b]);
+    let got: Vec<_> = rows
+        .iter()
+        .map(|r| (txt(r, "story"), txt(r, "repo")))
+        .collect();
+    let want = [("ST-90", a), ("ST-91", a), ("ST-92", a), ("ST-93", b)];
+    assert_eq!(got, want.map(|(s, r)| (s.to_string(), r.to_string())));
+}
+
+/// Makes `root` a worktree created at `secs`.
+fn made_at(root: &Path, secs: u64) {
+    let git = root.join(".git");
+    std::fs::write(&git, "gitdir: elsewhere").unwrap();
+    let at = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000 + secs);
+    let f = std::fs::File::options().write(true).open(git).unwrap();
+    f.set_modified(at).unwrap();
+}
+
+#[test]
+fn a_copy_untouched_since_its_worktree_was_made_loses_to_an_edited_one_st233() {
+    let f = fx("pr-fresh");
+    let repo = f.dir.join("repo");
+    let (old, new) = (
+        repo.join(".claude/worktrees/a-old"),
+        repo.join(".claude/worktrees/b-new"),
+    );
+    for (story, main, edited) in [("ST-1", 10, 500), ("ST-2", 10, 10), ("ST-3", 700, 500)] {
+        plant(&repo, story, &with_task("T-MAIN"));
+        stamp(&repo, story, main);
+        plant(&old, story, &with_task("T-EDITED"));
+        stamp(&old, story, edited);
+        plant(&new, story, &with_task("T-UNTOUCHED"));
+        stamp(&new, story, 1_000 + 300); // still the checkout of the files
+    }
+    plant(&new, "ST-4", &with_task("T-ONLY"));
+    stamp(&new, "ST-4", 1_000);
+    made_at(&old, 0);
+    made_at(&new, 1_000);
+    let read = || {
+        let rows = list_with(&f, &[repo.to_str().unwrap()]);
+        rows.iter().flat_map(task_ids).collect::<Vec<_>>()
+    };
+    assert_eq!(read(), ["T-EDITED", "T-MAIN", "T-MAIN", "T-ONLY"]);
+    stamp(&new, "ST-1", 1_000 + 301);
+    assert_eq!(read()[0], "T-UNTOUCHED"); // one second more: edited there
+}
+
+#[test]
+fn an_unreadable_copy_loses_to_a_readable_one_whatever_the_dates_st233() {
+    let f = fx("pr-bad-copy");
+    let repo = f.dir.join("repo");
+    let wt = repo.join(".claude/worktrees/w1");
+    plant(&repo, "ST-1", &with_task("T-1"));
+    stamp(&repo, "ST-1", 10);
+    plant(&wt, "ST-1", "not json");
+    stamp(&wt, "ST-1", 20);
+    let rows = list_with(&f, &[repo.to_str().unwrap()]);
+    assert_eq!((rows.len(), task_ids(&rows[0])), (1, vec!["T-1".into()]));
+}
+
+#[test]
+fn a_thousand_stories_and_more_are_all_listed_st233() {
+    let f = fx("pr-many");
+    let repo = f.dir.join("repo");
+    for i in 0..1003 {
+        plant(&repo, &format!("S-{i:04}"), DONE);
+    }
+    for i in 0..203 {
+        let root = repo.join(format!(".claude/worktrees/w-{i:03}"));
+        plant(&root, &format!("W-{i:03}"), DONE);
+    }
+    let names = names_of(&list_with(&f, &[repo.to_str().unwrap()]));
+    assert_eq!(names.len(), 1206);
+    assert_eq!((&*names[1002], &*names[1205]), ("S-1002", "W-202"));
+}
+
+/// Steps with their reason and who validated or closed them.
+fn full_steps(p: &Parsed) -> Vec<(&str, &str, &str, &str)> {
+    p.steps
+        .iter()
+        .map(|s| (s.name.as_str(), s.state, s.reason.as_str(), s.by.as_str()))
+        .collect()
+}
+
+#[test]
+fn each_way_a_phase_ends_keeps_its_own_state_st233() {
+    let json = r#"{"current_phase":"14_n","phases":{
+        "1_a":{"status":"done","note":"validated by the pilot 2026-12-20"},
+        "2_b":{"status":"validated","by":"pilot"},
+        "3_c":{"status":"validated"},
+        "4_d":{"status":"validated","by":"planner"},
+        "5_e":{"status":"admin_closed","by":"pilot","reason":"merged in #478"},
+        "6_f":{"status":"deferred","reason":"until CI resumes"},
+        "7_g":{"status":"abandoned","reason":"cut"},
+        "8_h":{"status":"skipped","reason":"not required"},
+        "9_i":{"status":"done_pr1"},
+        "10_j":{"status":"Validated","by":"pilot"},
+        "11_k":{"status":3},
+        "12_l":{"status":""},
+        "13_m":{"status":"todo"},
+        "14_n":{"status":"todo"},
+        "15_o":{},
+        "15b_p":{"status":"done"},
+        "16_q":"done",
+        "17_r":{"status":"parked","reason":"waits for the tool"}}}"#;
+    let p = read_state(json).unwrap();
+    assert_eq!(
+        full_steps(&p),
+        [
+            ("a", "done", "", ""), // a note proves nothing
+            ("b", "validated", "", "pilot"),
+            ("c", "done", "", ""), // nobody named: unknown provenance
+            ("d", "done", "", "planner"),
+            ("e", "admin_closed", "merged in #478", "pilot"),
+            ("f", "deferred", "until CI resumes", ""),
+            ("g", "abandoned", "cut", ""),
+            ("h", "skipped", "not required", ""),
+            ("i", "unknown", "done_pr1", ""),
+            ("j", "unknown", "Validated", "pilot"),
+            ("k", "unknown", "3", ""),
+            ("l", "unknown", "", ""),
+            ("m", "closed", "", ""),
+            ("n", "in_progress", "", ""),
+            ("o", "closed", "", ""),
+            ("p", "done", "", ""),
+            ("q", "done", "", ""),
+            ("r", "unknown", "parked: waits for the tool", ""),
+        ]
+    );
+    let steps = val_list(&row("st", "repo", &p, ["", ""], false), "steps").to_vec();
+    assert_eq!(
+        (txt(&steps[4], "state"), txt(&steps[4], "by")),
+        ("admin_closed".into(), "pilot".into())
+    );
+}
+
+#[test]
+fn a_phase_with_no_number_comes_last_under_its_name_st233() {
+    let p = read_state(r#"{"phases":{"review":"to_validate","1_sheet":"done"}}"#).unwrap();
+    let got: Vec<_> = p.steps.iter().map(|s| (s.name.as_str(), s.state)).collect();
+    assert_eq!(got, [("sheet", "done"), ("review", "to_validate")]);
+}
+
+#[test]
+fn the_next_active_step_passes_over_what_is_put_off_or_closed_st233() {
+    let current = |statuses: &[&str]| {
+        let phases: Vec<_> = statuses
+            .iter()
+            .enumerate()
+            .map(|(i, s)| format!(r#""{i}_s{i}":{{"status":"{s}"}}"#))
+            .collect();
+        let json = format!(r#"{{"phases":{{{}}}}}"#, phases.join(","));
+        let r = row("st", "repo", &read_state(&json).unwrap(), ["", ""], false);
+        txt(&r, "current")
+    };
+    for over in ["done", "admin_closed", "deferred", "abandoned", "skipped"] {
+        assert_eq!(current(&[over, "pending"]), "s1", "{over}");
+        assert_eq!(current(&["done", over]), "", "{over}");
+    }
+    assert_eq!(current(&["odd", "pending"]), "s0"); // unknown: still open
+}
+
+#[test]
+fn a_merge_that_only_dates_a_copy_again_hides_no_edit_st233() {
+    let f = fx("pr-merged");
+    let repo = f.dir.join("repo");
+    let (merged, edited) = (
+        repo.join(".claude/worktrees/a-merged"),
+        repo.join(".claude/worktrees/b-edited"),
+    );
+    plant(&repo, "ST-1", &with_task("T-MAIN"));
+    plant(&merged, "ST-1", &with_task("T-MAIN"));
+    plant(&edited, "ST-1", &with_task("T-EDITED"));
+    for (root, at) in [(&repo, 1_000), (&edited, 2_000), (&merged, 9_000)] {
+        stamp(root, "ST-1", at);
+    }
+    made_at(&merged, 0);
+    made_at(&edited, 0);
+    let read = || task_ids(&list_with(&f, &[repo.to_str().unwrap()])[0]);
+    assert_eq!(read(), ["T-EDITED"]);
+    plant(&merged, "ST-1", &with_task("T-NEWS"));
+    stamp(&merged, "ST-1", 9_000);
+    assert_eq!(read(), ["T-NEWS"]); // the same size, other words: an edit
+}
+
+#[test]
+fn on_a_tie_the_checkout_wins_st233() {
+    let f = fx("pr-tie");
+    let repo = f.dir.join("repo");
+    let wt = repo.join(".claude/worktrees/w");
+    plant(&wt, "ST-1", &with_task("T-WORKTREE"));
+    plant(&repo, "ST-1", &with_task("T-MAIN"));
+    stamp(&wt, "ST-1", 5_000);
+    stamp(&repo, "ST-1", 5_000);
+    made_at(&wt, 0);
+    let rows = list_with(&f, &[repo.to_str().unwrap()]);
+    assert_eq!(task_ids(&rows[0]), ["T-MAIN"]);
+}
+
+#[test]
+fn a_deferred_plan_waits_for_nobody_st233() {
+    let json = r#"{"phases":{"1_story":{"status":"deferred"},"4_plan":{"status":"deferred"}}}"#;
+    let r = row("st", "repo", &read_state(json).unwrap(), ["", ""], false);
+    assert_eq!((txt(&r, "current"), txt(&r, "waiting")), Default::default());
+}
+
+#[test]
+fn an_abandoned_task_is_not_a_task_to_do_st233() {
+    let json = r#"{"phases":{},"tasks":{"T-1":{"status":"abandoned"},"T-2":{"status":"blocked"}}}"#;
+    let p = read_state(json).unwrap();
+    let st: Vec<_> = p.tasks.iter().map(|t| t.status).collect();
+    assert_eq!(st, ["abandoned", "blocked"]);
+}
+
+#[test]
+fn a_store_phase_is_validated_only_by_the_pilot_st233() {
+    let f = fx("pr-by");
+    let mut rec = f.up_to("st-52", 3);
+    let steps = |f: &super::super::chantier::tests::Fx| -> Vec<(String, String)> {
+        let rows = list_with(f, &[]);
+        let steps = val_list(&rows[0], "steps").iter();
+        steps.map(|s| (txt(s, "state"), txt(s, "by"))).collect()
+    };
+    let pair = |s: &str, b: &str| (s.to_string(), b.to_string());
+    assert_eq!(steps(&f)[..3], vec![pair("validated", "pilot"); 3]);
+    let of = |p: &str| {
+        let name = rec.phases[p.parse::<usize>().unwrap()].name.clone();
+        let hit = |e: &anvil_agents::chantier::Entry| e.kind == "validated" && e.phase == name;
+        rec.history.iter().position(hit).unwrap()
+    };
+    let (one, two) = (of("1"), of("2"));
+    rec.history[one].by = "s-1".into();
+    rec.history[one].actor = anvil_agents::chantier::Actor::Session;
+    rec.history[two].kind = "noted".into(); // its entry is gone
+    f.put("st-52", &rec);
+    let got = steps(&f);
+    assert_eq!(
+        got[..3],
+        [
+            pair("validated", "pilot"),
+            pair("done", "s-1"),
+            pair("done", "")
+        ]
+    );
+}
+
+#[test]
+fn a_story_without_a_state_is_listed_as_unreadable_st233() {
+    let f = fx("pr-nostate");
+    let repo = f.dir.join("nostate");
+    let folder = |root: &Path, n: &str| {
+        let d = root.join(".ctdd/stories").join(n);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    };
+    std::fs::write(folder(&repo, "ST-90").join("01_story.md"), "# x").unwrap();
+    std::fs::write(folder(&repo, "ST-91").join("01_story.md"), "# x").unwrap();
+    plant(&repo.join(".claude/worktrees/w"), "ST-91", DONE);
+    std::fs::write(folder(&repo, "ST-92").join("notes.md"), "x").unwrap();
+    plant(&repo, "ST-93", r#"{"phases":{"sheet":"done"}}"#); // no phase it can place
+    let rows = list_with(&f, &[repo.to_str().unwrap()]);
+    assert_eq!(names_of(&rows), ["ST-90", "ST-91", "ST-93"]);
+    let got = rows.iter().map(|r| obj_flag(r, "unreadable"));
+    assert_eq!(got.collect::<Vec<_>>(), [true, false, true]);
+    assert_eq!(txt(&rows[0], "repo"), repo.to_str().unwrap());
+}
+
+fn obj_flag(r: &Value, k: &str) -> bool {
+    matches!(r, Value::Object(o) if o.get(k) == Some(&Value::Bool(true)))
+}
+
+#[test]
+fn a_validation_declared_in_a_file_opens_nothing_st233() {
+    let f = fx("pr-declared");
+    f.up_to("st-52", 2);
+    f.hand_over("st-52", "planner");
+    let all = [
+        "1_sheet",
+        "2_specs",
+        "3_plan",
+        "4_da",
+        "5_skeleton",
+        "6_code",
+    ];
+    let phases = all.map(|p| format!(r#""{p}":{{"status":"validated","by":"pilot"}}"#));
+    let json = format!(r#"{{"phases":{{{}}}}}"#, phases.join(","));
+    plant(&f.wt("st-52", "s-1"), "ST-52", &json);
+    assert_eq!(plan_state(&f), ("plan".into(), "plan".into()));
+    assert_eq!(refused(f.open("st-52", "codeur")), "phase_waiting");
 }
 
 #[test]
@@ -589,7 +880,7 @@ fn kind_and_plan_reach_the_row_for_repo_and_store_stories_ac_52_9_10() {
         txt(plan, "watch"),
     ];
     assert_eq!(got, ["5 h", "2 PRs", "T-2"]);
-    assert_eq!(txt(&rows[0], "repo"), "");
+    assert_eq!(txt(&rows[0], "repo"), repo.to_str().unwrap());
     assert_eq!(txt(&rows[0], "title"), "ST-90 — Synonyms");
     assert_eq!(txt(&rows[1], "title"), "");
     assert_eq!(txt(&rows[2], "title"), "ST-90 — Synonyms");
