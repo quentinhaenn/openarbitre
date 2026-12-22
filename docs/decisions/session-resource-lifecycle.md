@@ -98,12 +98,12 @@ Callers, all existing:
 
 **Identity before any automatic end (pilot, Q-1).** No work item is ended on the sole match of a branch name. The system end (from `close_merged` or from reconcile) requires all of:
 
-- **project and repository**: the merged review's repository is the work item's repository (`st.repo`), and that repository belongs to the work item's project in the registry (`scope::is_of`); the work item key is the scoped `p-<hex>/<name>`, so a homonymous work item of another project never matches;
+- **project and repository**: the merged review's repository is that of the last submitter's session (a project may hold several, so not `st.repo`), and that repository belongs to the work item's project in the registry (`scope::is_of`); the work item key is the scoped `p-<hex>/<name>`, so a homonymous work item of another project never matches;
 - **work item and session**: the head branch is the `branch` of a session record of **this** work item and project, not released, whose id is the work item's last submitter (`last_submitter`);
 - **revision**: the forge's merged head equals the commit of the work item's last `submitted` entry, or that commit is an ancestor of it (a fix pushed after the submit and merged is not enough: the phases must have validated what merged);
 - **review**: when the work item stores a review locator, the merged object is that one.
 
-Today `close_merged` takes the first session record whose `branch` equals `head_ref` across all projects: the story replaces that lookup with the checks above. A reused branch name (a branch deleted and recreated, or a released session's name) fails the revision or the session check. Any mismatch ends nothing and is reported (`close_not_ready` or `merged_outside` with a reason in diagnostics); the pilot's `end` stays available.
+`close_merged` checks the repository (target and source of the merge told apart), the work item, the session and the review (RG-197-13 as amended); the story adds the revision and extends the checks to reconcile. A reused branch name (a branch deleted and recreated, or a released session's name) fails the revision or the session check. Any mismatch ends nothing and is reported (`close_not_ready` or `merged_outside` with a reason in diagnostics); the pilot's `end` stays available.
 
 **Idempotence and resumption.** No progress marker: each pass re-inventories reality (worktree list, compose list, claims, session directories) and each `release` treats absent as done. A cut at any point leaves a state the next pass completes: purge done but claim left → purged again (empty), claim removed; copy removed but branch left → branch step next pass; session files gone but record not marked → `release_session` again. Ceiling: bytes measured by a cut pass before its record write are not counted in `freed`.
 

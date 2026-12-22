@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use anvil_core::*;
-use anvil_sources::forge::{AccountForge, Gh, argv, parse, pr_locator};
+use anvil_sources::forge::{AccountForge, Gh, argv, locator_of_url, parse, pr_locator};
 
 fn tmp() -> PathBuf {
     static N: AtomicUsize = AtomicUsize::new(0);
@@ -212,6 +212,29 @@ fn a_large_answer_does_not_block_the_child() {
     let (bin, _) = fake(&say(&body));
     let o = read(&Gh::with_bin(&bin, 5000), ForgeKind::Review, "o/r#1").unwrap();
     assert_eq!(o.state, ForgeState::Open);
+}
+
+#[test]
+fn a_pull_request_url_gives_its_locator_and_nothing_else_does() {
+    let ok = "https://github.com/Acme/app/pull/36";
+    for tail in ["", "/", "/files", "/files?w=1", "?a=b", "#discussion_r1"] {
+        let got = locator_of_url(&format!("{ok}{tail}"));
+        assert_eq!(got.as_deref(), Some("Acme/app#36"), "{tail:?}");
+    }
+    for bad in [
+        "acme/app#36",
+        "http://github.com/acme/app/pull/36",
+        "https://github.com.evil.io/acme/app/pull/36",
+        "https://evil.io/https://github.com/acme/app/pull/36",
+        "https://github.com/acme/app/issues/36",
+        "https://github.com/acme/app/pull/",
+        "https://github.com/acme/app/pull/036",
+        "https://github.com/acme/../pull/36",
+        "https://github.com/acme/app",
+        "",
+    ] {
+        assert_eq!(locator_of_url(bad), None, "{bad:?}");
+    }
 }
 
 #[test]
