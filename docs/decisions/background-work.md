@@ -71,7 +71,7 @@ Rules:
 - **Build folders are another lock, Cargo's own.** Two builds in the same folder wait for each other, whatever this line does. So nobody runs a heavy suite in a folder that a targeted test or the pilot uses, and never in the main checkout's `target/`, where Verify builds by default.
 - **One command per line.** In `<line> a && b`, only `a` holds the lock. For several, `make <area>` or `sh -c 'a && b'`. Variables such as `CARGO_TARGET_DIR=…` go before `/usr/bin/perl`.
 - **Not run** gives an exit code other than 0: 142 after two hours of waiting, otherwise a code with a message (2 when the lock or the command is not found, 13 when it may not be run). A suite can return these codes too: the message decides. Do not relaunch in a loop.
-- **A wait that seems too long:** `lsof /Users/<you>/.cargo/anvil-heavy.lock` lists who holds the file and who waits. A person or the orchestrator decides what to stop. With the runner of ST-229, a child that outlives its test was seen for a moment only (25 of 5,036 tests, before the runner waited for them), never for minutes. A test that starts a server and does not stop it would do it.
+- **A wait that seems too long:** `lsof /Users/<you>/.cargo/anvil-heavy.lock` lists who holds the file and who waits. A person or the orchestrator decides what to stop. With the test runner of ST-228, a child that outlives its test was seen for a moment only (25 of 5,036 tests, before the runner waited for them), never for minutes. A test that starts a server and does not stop it would do it.
 - **Never inside a suite:** it would wait for itself, two hours.
 - **The file:** never delete it, or two callers can hold two different locks. Absolute path: another `HOME` would be another lock. Not in the temporary folder, which macOS cleans.
 - **It binds only those who use it.** A whole suite started without the line runs beside the others, and nothing prevents it.
@@ -87,7 +87,7 @@ It replaces the waiting part of these scripts, not their other uses (choosing a 
 
 - `lease.rs`: it takes a lock on an output file, looks at it, and stops the process group behind it. The executor uses all of it, the sessions only the lock. A background Verify would be the second user of the stop, and can use it as it is. **One danger to know:** a process that left the group keeps the file locked after the group is gone (tried on a small case). The group's number may then belong to someone else, so a second stop could kill the wrong process. Whoever adds a loop tries once.
 - `compute.rs`: a page's newest request replaces its older ones. That suits a screen, not a Verify. Review's preparation extends it in the same file.
-- The purge of build folders: safe because it acts in its own folder and knows what its own run will start.
+- The size of build folders: an automatic purge was dropped by ST-229 (not merged yet), because it could remove builds still in use. Its check refuses to start `nextest` above 8 GB in `target/debug` and removes nothing.
 - Build folders: never shared between two worktrees (ST-229: tests that pass on the wrong code).
 - Progress and resume: nothing in common today. The words of the states can be aligned when a page shows a second one.
 
