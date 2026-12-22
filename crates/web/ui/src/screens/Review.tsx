@@ -3,13 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import { read } from '../api.ts'
 import { locatorOfSel } from '../live.ts'
 import { useRoute } from '../route.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { ENVIRONMENTS, locatorText, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
 import { ageWords, groupRows, rowKey, scoreWords, SORT_MODES, toggleOpen, type SortMode } from '../review.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
-import { PR_NEEDS, snapshotLabel } from '../snapshot.ts'
+import { PR_NEEDS, problemsOf, snapshotLabel, unread } from '../snapshot.ts'
 import { usePrSnapshots, useProjects, useStore } from '../store.tsx'
 import { Badge, Button, Card, Empty, Loading, ModuleOff } from '../ui.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
@@ -33,9 +33,8 @@ export function Review() {
   const shown = reviewRows(envs.flatMap((x) => x.state.list ?? []), scope, (p) => projects.data?.projects.find((q) => q.name === p)?.repos ?? [])
   const old = envs.some((x) => x.state.old)
   const refreshing = envs.some((x) => x.state.refreshing)
-  const problems = [...new Set(envs.flatMap((x) => [x.state.refreshError, x.state.old ? x.state.error : '']).filter(Boolean))]
-  const problem = problems.map((t) => (/[.!?]$/.test(t) ? t : `${t}.`)).join(' ')
-  const loading = !answered || (shown.length === 0 && (refreshing || envs.some((x) => !x.state.list && !x.state.error)))
+  const problem = [...new Set(envs.flatMap((x) => problemsOf(x.state)))].join(' ')
+  const loading = !answered || (shown.length === 0 && (refreshing || envs.some((x) => unread(x.state))))
   // the pull request named by the route opens once, when the list first holds it
   const wanted = locatorOfSel(useRoute().sel)
   const hit = shown.find((p) => p.locator === wanted)
@@ -61,7 +60,7 @@ export function Review() {
         {envs.map((x) => x.state.meta && <span key={x.environment} className="text-xs text-soft">{x.environment}: {snapshotLabel(x.state.meta, now)}</span>)}
       </div>
       {(old || problem) && (
-        <p role="alert" className="flex items-center gap-2 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-[13px] text-attention">
+        <p role="alert" className="flex items-center gap-2 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-sm text-attention">
           <AlertTriangle className="size-4" aria-hidden />
           {problem}{old && ' This list is old: Merge is off until a refresh succeeds.'}
         </p>
@@ -73,7 +72,7 @@ export function Review() {
           <ul className="divide-y divide-line">
             {/* one flat keyed list, so an open row keeps its state when it moves */}
             {groupRows(shown, mode).flatMap(({ heading, rows }) => [
-              ...(heading ? [<li key={heading} className="px-4 py-1.5 text-[11px] font-medium tracking-wider text-soft uppercase"><h2>{heading}</h2></li>] : []),
+              ...(heading ? [<li key={heading} className="px-4 py-1.5 text-xs font-medium tracking-wider text-soft uppercase"><h2>{heading}</h2></li>] : []),
               ...rows.map((p) => {
                 const key = rowKey(p)
                 const on = key === openKey
@@ -156,7 +155,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
     const r = await st.runInWindow('diff.review', diffReviewInput(pr.locator, pr.head, d, state, text), `Open the Touch ID window to record your review of ${d.id}.`)
     if (!r) return
     if (!r.ok) st.setSay(outcomeLine(r))
-    else (setRejecting(null), setReason(''))
+    else (setRejecting((x) => (x === d.id ? null : x)), setReason(clearIf(reason)))
     setN((x) => x + 1)
   }
   const items = rv?.items ?? []
@@ -173,14 +172,14 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
           {rv && rv.kind === 'list' && <span className="text-soft">{counts.total} decisions: {counts.accepted} accepted, {counts.rejected} rejected, {counts.toReview} to review</span>}
         </p>
       </div>
-      {!canSummary && <p className="text-[13px] text-soft">Decision check not available yet.</p>}
-      {rv?.kind === 'absent' && <p className="text-[13px] text-soft">Decisions: not computed yet.</p>}
+      {!canSummary && <p className="text-sm text-soft">Decision check not available yet.</p>}
+      {rv?.kind === 'absent' && <p className="text-sm text-soft">Decisions: not computed yet.</p>}
       {rv?.kind === 'absent' && <ComputeSummary pr={pr.locator} head={pr.head} onDone={() => setN((x) => x + 1)} />}
-      {rv?.kind === 'too_large' && <p className="text-[13px] text-soft">Change too large to list its decisions.</p>}
-      {banner && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-[13px] text-attention ring-1 ring-attention/40">{banner}</p>}
+      {rv?.kind === 'too_large' && <p className="text-sm text-soft">Change too large to list its decisions.</p>}
+      {banner && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40">{banner}</p>}
       <ul className="space-y-3">
         {items.map((d) => (
-          <li key={d.id} className="rounded-lg border border-line px-3 py-2.5 text-[13px]">
+          <li key={d.id} className="rounded-lg border border-line px-3 py-2.5 text-sm">
             <p className="flex flex-wrap items-center gap-2">
               <b className="font-mono text-xs">{d.id}</b>
               <Badge className={REVIEW_TONE[d.review]}>{d.review.replace('_', ' ')}</Badge>
@@ -191,8 +190,8 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
             {d.reason && <p className="mt-1 text-xs text-soft">Reason: {d.reason}</p>}
             {rejecting === d.id ? (
               <div className="mt-2 space-y-1">
-                <input value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" placeholder="Why (one line, 200 characters)" className="h-8 w-full rounded-md border border-line-strong px-2 text-[13px]" />
-                {reason && reasonError(reason) && <p className="text-xs text-error">{reasonError(reason)}</p>}
+                <input value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason" placeholder="Why (one line, 200 characters)" className="h-8 w-full rounded-md border border-line-strong px-2 text-sm" />
+                {reason && reasonError(reason) && <p className="text-sm text-error">{reasonError(reason)}</p>}
                 <div className="flex gap-2"><Button v="risky" size="sm" disabled={reasonError(reason) !== null} onClick={() => void send(d, 'rejected', reason)}>Reject</Button><Button size="sm" onClick={() => setRejecting(null)}>Cancel</Button></div>
               </div>
             ) : (
@@ -204,8 +203,8 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
       {items.length > 0 && <p className="text-xs text-soft">Decisions by the rules that read their files: {cov.respects} without a violation, {cov.violates} with a violation, {cov.uncovered} read by no rule{cov.unknown > 0 && `, ${cov.unknown} unknown`}.</p>}
       {notes.length > 0 && (
         <section>
-          <h3 className="mb-1 text-[11px] font-medium tracking-wider text-soft uppercase">Memory notes</h3>
-          <ul className="space-y-1 text-[13px]">{notes.map((m) => <li key={m.id}>{m.statement}{m.stale && <Badge className="ml-2 bg-attention/10 text-attention">to recheck</Badge>}</li>)}</ul>
+          <h3 className="mb-1 text-xs font-medium tracking-wider text-soft uppercase">Memory notes</h3>
+          <ul className="space-y-1 text-sm">{notes.map((m) => <li key={m.id}>{m.statement}{m.stale && <Badge className="ml-2 bg-attention/10 text-attention">to recheck</Badge>}</li>)}</ul>
         </section>
       )}
       <MergeBox key={pr.head} pr={pr} off={mergeOff(pr, old)} blocked={mergeBlockedLines(items)} onMerged={onMerged} onRefused={(id) => (setN((x) => x + 1), onRefused(id))} />

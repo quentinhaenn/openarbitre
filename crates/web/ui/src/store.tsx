@@ -1,7 +1,7 @@
 // Page state: everything shown comes from `anvil serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { changes, hasSecret, list, num, pilot, pilotOnlyOf, post, read, setOnPresenceLost, setPilotOnly, str, Unreachable, UNKNOWN_OUTCOME, unknownOutcome, type Obj, type Result } from './api.ts'
-import { byDeferral, goPlan, liveCheck, LIVE_SAID, noVersionSentence, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
+import { changes, hasSecret, list, num, pilot, pilotOnlyOf, post, read, setOnPresenceLost, sent, setPilotOnly, isUnknown, str, Unreachable, UNKNOWN_OUTCOME, type Obj, type Result } from './api.ts'
+import { byDeferral, goPlan, lineMs, liveCheck, LIVE_SAID, noVersionSentence, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { lastOk, reviewCounts, type ReviewCounts } from './counters.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
@@ -16,6 +16,8 @@ export type Say = { ok: boolean; text: string }
 export type TouchAsk = { title: string; why: string; critical?: string; run: () => Promise<{ ok: true } | { ok: false; text: string }>; done: (ok: boolean) => void }
 export type ConfirmAsk = { text: string; done: (typed: string | null) => void }
 
+/** How long the page is held for the read that follows an answer (ST-214 RG-24). */
+const HOLD_MS = 5000
 const RETRY_MS = 2000
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -39,7 +41,8 @@ type Value = {
   setSay: (s: Say | null) => void
   touchAsk: TouchAsk | null
   confirmAsk: ConfirmAsk | null
-  act: (c: Card, a: Action, note?: string) => Promise<void>
+  /** True when the server accepted the gesture. */
+  act: (c: Card, a: Action, note?: string) => Promise<boolean>
   recheck: () => Promise<void>
   /** "Check live state" on an unknown outcome: settle lost runs, re-read sources, re-read cards. */
   checkLive: () => Promise<void>
@@ -59,6 +62,27 @@ type Value = {
   removeKey: (id: string) => Promise<void>
   toggleWindow: () => Promise<void>
   reload: () => void
+}
+
+/** The words of an action that was not sent (ST-214 RG-22). */
+const notSent = (why: string) => `Nothing was sent: ${why}`
+const HELD = notSent('another action is running.')
+const reason = (r: Result) => outcomeLine(r).text.replace(/^Refused: /, '')
+
+type Step = TouchAsk['run']
+/** A prompt's step before the send: any failure is "not sent", a dead server included (ST-214 RG-16). */
+const beforeSend = (step: Step, failed: (text: string) => void): Step => async () => {
+  let r: Awaited<ReturnType<Step>>
+  try {
+    r = await step()
+  } catch (e) {
+    if (!(e instanceof Unreachable)) throw e
+    r = { ok: false, text: 'the server cannot be reached.' }
+  }
+  if (r.ok) return r
+  const text = notSent(r.text)
+  failed(text)
+  return { ok: false, text }
 }
 
 const Ctx = createContext<Value | null>(null)
@@ -110,23 +134,67 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const cat = useRef<Set<string> | null>(null)
   const busy = useRef(false)
 
-  const refresh = useCallback(async () => {
-    const a = await read('actions')
+  // Read when an action starts: a chain of actions keeps the functions of the click that began it.
+  const windowOpen = useRef(false)
+  const openings = useRef(0)
+  /** The window's state; a read that an opening overtook says "closed" too late, so it is done again. */
+  const readWindow = useCallback(async (): Promise<Presence | null> => {
+    let n: number, p: Presence | null
+    do {
+      n = openings.current
+      p = await readPresence()
+    } while (n !== openings.current)
+    if (p) windowOpen.current = p.open
+    return p
+  }, [])
+  const looking = useRef(false)
+  /** Shows the window's state; one read at a time, or hung ones would take all the browser's connections. */
+  const showWindow = useCallback(async () => {
+    if (looking.current) return
+    looking.current = true
+    try {
+      const p = await readWindow()
+      if (p) setPresence(p)
+    } catch (e) {
+      if (!(e instanceof Unreachable)) throw e
+    } finally {
+      looking.current = false
+    }
+  }, [readWindow])
+  const started = useRef(0)
+  const shown = useRef(0)
+  const offer = (a: Result, m: Result) => {
     if (a.ok) {
       cat.current = catalogueOf(a.data)
       setPilotOnly(pilotOnlyOf(a.data))
       setCatalogue(cat.current)
     }
-    const m = await read('anvil.module.list')
     if (m.ok) setModules(modulesOf(m.data))
-    const all = await loadCards(cat.current ?? new Set())
+  }
+  /** Reads everything, then shows it at once; a read that ends after a newer one is dropped, its failure too (ST-214 RG-24). */
+  const refresh = useCallback(async () => {
+    const mine = ++started.current
+    let a: Result, m: Result, all: Awaited<ReturnType<typeof loadCards>>, p: Presence | null
+    try {
+      a = await read('actions')
+      m = await read('anvil.module.list')
+      if (!shown.current) offer(a, m) // the first load does not wait for the requests
+      all = await loadCards(a.ok ? catalogueOf(a.data) : (cat.current ?? new Set()))
+      p = await readWindow()
+    } catch (e) {
+      if (mine < shown.current) return
+      throw e
+    }
+    if (mine < shown.current) return
+    shown.current = mine
+    offer(a, m)
     const active = all.filter((x) => x.active).map((x) => x.card)
     active.forEach((c) => seen.current.add(c.id))
     const left = all.filter((x) => !x.active && seen.current.has(x.card.id)).map((x) => x.card)
     setCards(active)
     setNow(Date.now())
     setRecent(left.reverse())
-    setPresence(await readPresence())
+    setPresence(p)
     setLoaded(true)
     setConn('live')
     setGen((g) => g + 1)
@@ -134,14 +202,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Read, then wait for the store to change (long poll); a failed request marks the service down and retries.
   useEffect(() => {
-    let alive = true
+    const stop = new AbortController()
     ;(async () => {
       let seen = 0
-      while (alive) {
+      while (!stop.signal.aborted) {
         try {
           await refresh()
-          for (;;) {
-            const g = await changes(seen)
+          while (!stop.signal.aborted) {
+            const g = await changes(seen, stop.signal)
             if (g !== null) {
               seen = g
               break
@@ -149,21 +217,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         } catch (e) {
           if (!(e instanceof Unreachable)) throw e
+          if (stop.signal.aborted) return
           setConn('down')
           await sleep(RETRY_MS)
         }
       }
     })()
-    return () => {
-      alive = false
-    }
+    return () => stop.abort() // a poll left behind holds one of the browser's few connections
   }, [refresh, nudge])
 
   // While the window is open: count down each second, read it again every 5 s.
   useEffect(() => {
     if (!presence?.open) return
     const t = setInterval(() => setPresence((p) => (p ? { ...p, remainingS: Math.max(0, p.remainingS - 1) } : p)), 1000)
-    const r = setInterval(() => void readPresence().then((p) => p && setPresence(p)), 5000)
+    const r = setInterval(() => void showWindow(), 5000)
     return () => {
       clearInterval(t)
       clearInterval(r)
@@ -172,7 +239,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!say) return
-    const t = setTimeout(() => setSay(null), 6000)
+    const t = setTimeout(() => setSay(null), lineMs(say.text))
     return () => clearTimeout(t)
   }, [say])
 
@@ -181,22 +248,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(() => setNudge((n) => n + 1), [])
   // After a gesture: a failed read marks the service down and restarts the loop, which marks it live again.
   const refreshed = useCallback(() => refresh().catch(() => { setConn('down'); reload() }), [refresh, reload])
+  // The read after an answer holds the page a few seconds, against a second click; after an unknown outcome, not at all (ST-214 RG-24).
+  const reread = useCallback(async (r: Result) => {
+    const read = refreshed()
+    if (!isUnknown(r)) await Promise.race([read, sleep(HOLD_MS)])
+  }, [refreshed])
   const finish = useCallback(async (r: Result, text?: string) => {
     const o = outcomeLine(r)
     setSay({ ok: o.ok, text: text ?? o.text })
-    await refreshed()
-  }, [refresh])
+    await reread(r)
+  }, [reread])
 
   // One click: Touch ID is asked inside the click; the modal stays as the retry when the browser refuses it.
   const opening = useRef(false)
   const ensureWindow = useCallback(
     async (why: string) => {
-      if (presence?.open && hasSecret()) return true // open without our secret (reload): reopen
-      const run = async () => {
+      if (windowOpen.current && hasSecret()) return true // open without our secret (reload): reopen
+      let failed = ''
+      const run = beforeSend(async () => {
         const r = await openWindow(presence?.sandbox)
-        return r.ok ? { ok: true as const } : { ok: false as const, text: outcomeLine(r).text }
-      }
-      if (opening.current) return false
+        if (r.ok) {
+          windowOpen.current = true
+          openings.current++
+          void showWindow() // so that the page sees it close
+        }
+        return r.ok ? { ok: true } : { ok: false, text: reason(r) }
+      }, (text) => (failed = text))
+      if (opening.current) return (setSay({ ok: false, text: HELD }), false)
       opening.current = true
       setSay({ ok: true, text: why })
       try {
@@ -207,14 +285,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         opening.current = false
       }
       setSay(null)
-      return askTouch({ title: 'Touch ID', why, run })
+      const ok = await askTouch({ title: 'Touch ID', why, run })
+      if (!ok) setSay({ ok: false, text: failed })
+      return ok
     },
-    [presence?.open, presence?.sandbox, askTouch],
+    [presence?.sandbox, askTouch],
   )
 
   // A refused pilot call (window closed, or secret lost on reload): ask to reopen, once at a time.
   useEffect(() => {
     setOnPresenceLost(() => {
+      windowOpen.current = false
       if (!touchAsk && !busy.current) void ensureWindow('The Touch ID window must be reopened on this page.')
     })
     return () => setOnPresenceLost(null)
@@ -222,50 +303,54 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // One pilot action at a time: a second click while a prompt is open must not replace it.
   const alone = useCallback(async (f: () => Promise<void>) => {
-    if (busy.current) return
+    if (busy.current) return setSay({ ok: false, text: HELD })
     busy.current = true
     try {
       await f()
-    } catch (e) {
-      if (!(e instanceof Unreachable)) throw e
-      setSay({ ok: false, text: 'The server cannot be reached. Nothing was sent.' })
     } finally {
       busy.current = false
     }
   }, [])
 
   const act = useCallback(
-    (c: Card, a: Action, note = '') => alone(async () => {
-      const call = pilotCall(c, a, note)
-      if (!call) return setSay({ ok: false, text: noVersionSentence })
-      if (!(await ensureWindow(`Open the Touch ID window to answer “${c.title}”.`))) return
-      let confirm: string | undefined
-      let proof: Obj | undefined
-      if (a.t === 'go') {
-        const plan = goPlan(c)
-        if (plan.t === 'unnameable') return setSay({ ok: false, text: outcomeLine({ ok: false, id: 'nothing_to_name', message: '' }).text })
-        if (plan.t === 'confirm') {
-          const typed = await askConfirm(plan.text)
-          if (typed === null) return
-          confirm = typed
+    async (c: Card, a: Action, note = '') => {
+      let ok = false
+      await alone(async () => {
+        const call = pilotCall(c, a, note)
+        if (!call) return setSay({ ok: false, text: notSent(noVersionSentence) })
+        if (!(await ensureWindow(`Open the Touch ID window to answer “${c.title}”.`))) return
+        let confirm: string | undefined
+        let proof: Obj | undefined
+        if (a.t === 'go') {
+          const plan = goPlan(c)
+          if (plan.t === 'unnameable') return setSay({ ok: false, text: notSent(reason({ ok: false, id: 'nothing_to_name', message: '' })) })
+          if (plan.t === 'confirm') {
+            const typed = await askConfirm(plan.text)
+            if (typed === null) return setSay({ ok: false, text: notSent('the production confirmation was cancelled.') })
+            confirm = typed
+          }
+          if (c.critical) {
+            let failed = notSent('Touch ID was cancelled.')
+            const proven = await askTouch({
+              title: 'Touch ID required again',
+              why: `Authorize “${c.title}”.`,
+              critical: c.target ?? c.confirmText ?? 'critical target',
+              run: beforeSend(async () => {
+                const p = await touchId({ purpose: 'go', id: c.id, fingerprint: c.fingerprint })
+                if (!p.ok) return p
+                proof = p.proof
+                return { ok: true }
+              }, (text) => (failed = text)),
+            })
+            if (!proven) return setSay({ ok: false, text: failed })
+          }
         }
-        if (c.critical) {
-          const ok = await askTouch({
-            title: 'Touch ID required again',
-            why: `Authorize “${c.title}”.`,
-            critical: c.target ?? c.confirmText ?? 'critical target',
-            run: async () => {
-              const p = await touchId({ purpose: 'go', id: c.id, fingerprint: c.fingerprint })
-              if (!p.ok) return p
-              proof = p.proof
-              return { ok: true }
-            },
-          })
-          if (!ok) return
-        }
-      }
-      await finish(await pilot(call.name, withExtras(call.body, confirm, proof)))
-    }),
+        const r = await sent(pilot(call.name, withExtras(call.body, confirm, proof)))
+        ok = r.ok
+        await finish(r)
+      })
+      return ok
+    },
     [alone, ensureWindow, askConfirm, askTouch, finish],
   )
 
@@ -275,7 +360,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       let ok = false
       await alone(async () => {
         if (!(await ensureWindow('Open the Touch ID window to change a setting.'))) return
-        const r = await pilot(action, { input })
+        const r = await sent(pilot(action, { input }))
         ok = r.ok
         await finish(r)
       })
@@ -291,7 +376,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async (chantier: string, option: string, note = '', project = '', extend = false, rev?: number, digest?: string): Promise<boolean> => {
       let ok = false
       await alone(async () => {
-        const r = await pilot('agents.chantier.decide', { input: decideInput(chantier, option, note, project, extend, rev, digest) })
+        const r = await sent(pilot('agents.chantier.decide', { input: decideInput(chantier, option, note, project, extend, rev, digest) }))
         ok = r.ok
         const moved = !r.ok && (r.id === 'rev_stale' || r.id === 'gesture_changed')
         await finish(r, r.ok ? (noteLine(note, r.data) ?? undefined) : moved ? staleLine(r.data ?? {}) : undefined)
@@ -302,64 +387,56 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
   const run = useCallback(
     async (action: string, input: Obj): Promise<Result | null> => {
-      if (busy.current || !presence?.open) return null
+      const held = busy.current ? HELD : windowOpen.current ? null : notSent('the Touch ID window is closed.')
+      if (held) return (setSay({ ok: false, text: held }), null)
       busy.current = true
       try {
-        const r = await pilot(action, { input })
-        await refreshed()
+        const r = await sent(pilot(action, { input }))
+        await reread(r)
         return r
-      } catch (e) {
-        return unknownOutcome(e)
       } finally {
         busy.current = false
       }
     },
-    [presence?.open, refresh],
+    [reread],
   )
   const switchModule = useCallback(
     async (module: string, enabled: boolean): Promise<Result | null> => {
       const out: { r: Result | null } = { r: null }
       await alone(async () => {
         if (!(await ensureWindow(`Open the Touch ID window to turn the ${module} module ${enabled ? 'on' : 'off'}.`))) return
-        out.r = await pilot('anvil.module.switch', { input: { module, enabled } })
-        await refreshed()
+        out.r = await sent(pilot('anvil.module.switch', { input: { module, enabled } }))
+        await reread(out.r)
       })
       return out.r
     },
-    [alone, ensureWindow, refresh],
+    [alone, ensureWindow, reread],
   )
   const runInWindow = useCallback(async (action: string, input: Obj, why: string): Promise<Result | null> => {
-    if (busy.current) return null
+    if (busy.current) return (setSay({ ok: false, text: HELD }), null)
     busy.current = true
     try {
-      try {
-        if (!(await ensureWindow(why))) return null // null: no call left
-      } catch (e) {
-        if (!(e instanceof Unreachable)) throw e
-        setSay({ ok: false, text: 'The server cannot be reached. Nothing was sent.' })
-        return null
-      }
-      try {
-        return await pilot(action, { input })
-      } catch (e) {
-        const r = unknownOutcome(e)
+      if (!(await ensureWindow(why))) return null // null: no call left
+      const r = await sent(pilot(action, { input }))
+      if (isUnknown(r)) {
         setSay({ ok: false, text: UNKNOWN_OUTCOME })
-        return r
+        void reread(r)
       }
+      return r
     } finally {
       busy.current = false
     }
-  }, [ensureWindow])
-  const enrolHere =useCallback(async () => finish(await enrol()), [finish])
-  const removeKey = useCallback(async (id: string) => finish(await removeAuthenticator(id)), [finish])
-  const recheck = useCallback(async () => finish(await post('anvil.source.refresh')), [finish])
+  }, [ensureWindow, reread])
+  const enrolHere = useCallback(async () => finish(await sent(enrol())), [finish])
+  const removeKey = useCallback(async (id: string) => finish(await sent(removeAuthenticator(id))), [finish])
+  const recheck = useCallback(async () => finish(await sent(post('anvil.source.refresh'))), [finish])
   const checkLive = useCallback(async () => {
-    const r = await liveCheck((a) => post(a), (a) => availability(catalogue, [a]).real)
+    const r = await liveCheck((a) => sent(post(a)), (a) => availability(catalogue, [a]).real)
     setSay(r.ok ? { ok: true, text: LIVE_SAID } : outcomeLine(r))
-    await refreshed()
-  }, [catalogue, refresh])
+    await reread(r)
+  }, [catalogue, reread])
   const toggleWindow = useCallback(async () => {
-    if (presence?.open) return finish(await closeWindow())
+    if (presence?.open) return finish(await sent(closeWindow()))
     if (await ensureWindow('Open the Touch ID window: merges and approvals then need no touch until it closes.')) await refreshed()
   }, [presence?.open, finish, ensureWindow, refresh])
 
@@ -385,20 +462,25 @@ function sharedRead(action: string, input: string, gen: number, conn: Conn): Pro
   return p
 }
 
-/** Re-reads `action` whenever the store changes; keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
+/** Re-reads `action` whenever the store changes, an answer the next change overtook included (else a busy store starves a slow read); keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
 export function useRead(action: string, input: Obj = {}, enabled = true) {
   const { gen, conn } = useStore()
   const [r, setR] = useState<Result | null>(null)
   const key = JSON.stringify(input)
+  const turn = useRef({ of: '', asked: 0, shown: 0 }) // the question, how many times it was asked, which asking is on screen
   useEffect(() => {
+    const of = enabled ? `${action} ${key}` : ''
+    if (turn.current.of !== of) turn.current = { of, asked: 0, shown: 0 }
     if (!enabled) return
-    let alive = true
+    const t = turn.current
+    const n = ++t.asked
     sharedRead(action, key, gen, conn)
-      .then((x) => alive && setR(x))
+      .then((x) => {
+        if (turn.current !== t || n < t.shown) return
+        t.shown = n
+        setR(x)
+      })
       .catch(() => undefined)
-    return () => {
-      alive = false
-    }
   }, [action, key, gen, conn, enabled])
   return r
 }
@@ -411,17 +493,17 @@ export function useLastRead(action: string, input: Obj = {}, enabled = true) {
   return last.current
 }
 
-/** The project reading when the server offers it (`real`), re-read with the store; `data` is null until the first answer. */
-export function useProjects(): { real: boolean; data: Projects | null } {
+/** The project reading when the server offers it (`real`), re-read with the store. `data` is null until the first answer (`pending`), `refused` says why it stays so. */
+export function useProjects(): { real: boolean; pending: boolean; data: Projects | null; refused: string | null } {
   const { can } = useStore()
   const real = can([ACTION]).real
   const r = useLastRead(ACTION)
-  return { real, data: real && r?.ok ? toProjects(r.data) : null }
+  return { real, pending: real && !r, data: real && r?.ok ? toProjects(r.data) : null, refused: r && !r.ok ? `${r.id}: ${r.message}` : null }
 }
 
 type PrEnv = { environment: Environment; state: Snapshot; open: Controller['open']; refresh: Controller['refresh'] }
-type PrValue = { envs: PrEnv[]; now: number; answered: boolean }
-const PrCtx = createContext<PrValue>({ envs: [], now: 0, answered: false })
+type PrValue = { envs: PrEnv[]; now: number; answered: boolean; refused: string }
+const PrCtx = createContext<PrValue>({ envs: [], now: 0, answered: false, refused: '' })
 const IO: Io = { read, post, now: () => Date.now() }
 
 /** A new controller, hence an empty state, when the login changes. */
@@ -453,10 +535,11 @@ function PrSnapshots({ children }: { children: ReactNode }) {
     return () => clearInterval(t)
   }, [employer, personal])
   const answered = acc !== null
+  const refused = real && acc && !acc.ok ? outcomeLine(acc).text : '' // the accounts could not be read
   const value = useMemo<PrValue>(
-    () => ({ envs: [employer, personal].flatMap((c) => (c ? [{ environment: c.environment, state: c.state(), open: c.open, refresh: c.refresh }] : [])), now, answered }),
+    () => ({ envs: [employer, personal].flatMap((c) => (c ? [{ environment: c.environment, state: c.state(), open: c.open, refresh: c.refresh }] : [])), now, answered, refused }),
     // `changed`: a controller has a new state
-    [employer, personal, changed, now, answered],
+    [employer, personal, changed, now, answered, refused],
   )
   return <PrCtx.Provider value={value}>{children}</PrCtx.Provider>
 }

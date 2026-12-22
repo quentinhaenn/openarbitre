@@ -48,14 +48,14 @@ export function NewProject() {
             if (input) void s.setting('anvil.memory.project.set', input).then((ok) => ok && go(projectPage(input.name)))
           }}
         >
-          <label className="text-[13px] text-soft">Name<input autoFocus required value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} className="mt-1 h-8 w-full rounded-md border border-line-strong px-2.5" /></label>
-          <label className="text-[13px] text-soft">Environment
+          <label className="text-sm text-soft">Name<input autoFocus required value={v.name} onChange={(e) => setV({ ...v, name: e.target.value })} className="mt-1 h-8 w-full rounded-md border border-line-strong px-2.5" /></label>
+          <label className="text-sm text-soft">Environment
             <select value={v.environment} onChange={(e) => setV({ ...v, environment: e.target.value })} className="mt-1 h-8 w-full rounded-md border border-line-strong px-2">
               <option value="employer">employer</option>
               <option value="personal">personal</option>
             </select>
           </label>
-          <div className="col-span-2 text-[13px] text-soft">
+          <div className="col-span-2 text-sm text-soft">
             Repositories
             {!open && <p className="text-xs text-soft">The Touch ID window is not open on this page, so no repositories can be suggested. <button type="button" onClick={() => void s.reopenWindow('Open the Touch ID window to suggest repositories.')} className="cursor-pointer underline">Reopen the Touch ID window</button></p>}
             {found && (
@@ -63,7 +63,7 @@ export function NewProject() {
                 <input aria-label="Filter repositories" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter the repositories found" className="h-8 w-full rounded-md border border-line-strong px-2.5" />
                 <ul className="mt-1 max-h-48 overflow-auto rounded-md border border-line">
                   {filterRepos(found.repos, repos, q).map((r) => (
-                    <li key={r}><button type="button" onClick={() => setRepos([...repos, r])} className="w-full cursor-pointer px-2.5 py-1 text-left text-[13px] hover:bg-hover">{r.startsWith(found.home) ? `~${r.slice(found.home.length)}` : r}</button></li>
+                    <li key={r}><button type="button" onClick={() => setRepos([...repos, r])} className="w-full cursor-pointer px-2.5 py-1 text-left text-sm hover:bg-hover">{r.startsWith(found.home) ? `~${r.slice(found.home.length)}` : r}</button></li>
                   ))}
                   {filterRepos(found.repos, repos, q).length === 0 && <li className="px-2.5 py-1 text-xs text-soft">No repository found{q ? ' for this filter' : ''}.</li>}
                 </ul>

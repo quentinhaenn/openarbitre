@@ -22,6 +22,8 @@ Defaults below are taken (recorded in `state.json` as "default (pending Quentin)
 - **Options**: (a) base treated as none, with a note in the report; (b) fail closed (tool error), the repair PR can never pass.
 - **Recommendation**: (a). The base is a state the repository already accepted; failing closed deadlocks the fix.
 
+**Amended by the pilot, 2026-12-22 (ST-225)**: kept, on condition that the degraded check is visible in the verdict itself (`pass-without-base-rules`, and in the headline of a failure). It no longer applies when the head brings no valid rule: `invariants_refused`, with the base's problems. A base git cannot read is `base_unreadable`, never "none".
+
 ## A-5 : Protect `action.yml` in the judge
 - **Question**: the root `action.yml` is the check external repositories run, but it is not a protected path: a PR can change it with a green judge and no `ci-change` label.
 - **Options**: (a) add it to the judge's protected paths in PR 2 (exact path, `scripts/lib/judge.py` and `test_ci.py`, no `crates/`); (b) leave it, rely on review; (c) move the Action under `.github/` (not possible for a reusable root `action.yml`).

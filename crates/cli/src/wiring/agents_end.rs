@@ -120,6 +120,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                     true,
                     Schema::Enum(["release", "keep"].map(String::from).into()),
                 ),
+                super::scope::project_input(),
             ],
             ended_out(),
         )),
@@ -170,6 +171,20 @@ struct Env<'e, 'c, S, R> {
 impl<S: Store, R: Repo> Env<'_, '_, S, R> {
     async fn sessions(&self) -> Result<Vec<Rec>, Unavailable> {
         recs(&self.ctx.store).await.map_err(|_| Unavailable)
+    }
+
+    /// `s` worked for this work item, in its project: the one its copy was cut for, else the owner
+    /// of its repository (a repository may change project while its sessions live on).
+    fn owns(&self, s: &Rec) -> bool {
+        let of_copy = scoped_chantier_of_path(&self.data.to_string_lossy(), &s.copy);
+        let same = match (anvil_agents::key::unscope(&self.key).0, of_copy) {
+            (Some(mine), Some((Some(theirs), _))) => mine == theirs,
+            _ => {
+                let reg = scope::Registry(self.ctx.projects);
+                scope::is_of(&reg, &s.repo, (&self.project, &self.repo))
+            }
+        };
+        s.chantier == self.name && same
     }
 
     /// Paths of the copies of the work item: the worktrees listed under its directory (the
@@ -329,11 +344,7 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
     ) -> LocalBoxFuture<'a, Result<Vec<Resource>, Unavailable>> {
         Box::pin(async move {
             let all = self.0.sessions().await?;
-            let reg = scope::Registry(self.0.ctx.projects);
-            let own = |s: &Rec| scope::is_of(&reg, &s.repo, (&self.0.project, &self.0.repo));
-            let mine = all
-                .into_iter()
-                .filter(|s| s.chantier == c && own(s) && !s.released);
+            let mine = all.into_iter().filter(|s| self.0.owns(s) && !s.released);
             Ok(mine
                 .map(|s| resource("session", s.id, c, Some(0)))
                 .collect())
@@ -373,9 +384,8 @@ impl<S: Store, R: Repo> Compose<'_, '_, '_, S, R> {
                     .map(|n| n.to_string_lossy().into_owned()),
             );
         }
-        let reg = scope::Registry(self.0.ctx.projects);
         for s in self.0.sessions().await? {
-            if s.chantier == c && scope::is_of(&reg, &s.repo, (&self.0.project, &self.0.repo)) {
+            if self.0.owns(&s) {
                 ids.insert(s.id);
             }
         }

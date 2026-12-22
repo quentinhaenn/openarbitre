@@ -69,7 +69,7 @@ Where a screen has a local helper (`say`, `run`, `useSay`, `useSessionAct`), `se
 
 May close whatever the answer (AC-5): the Retire, Drop and Remove questions (`AgentPanel`, `Orchestrator`, `Epics`), the selections of `Inbox`, the push proposal of `Agenda`.
 
-Right with no edit, because they print the message or go through `outcomeLine`, and keep what was typed: `AgentPanel` (send, launch), `MergeBox`, `Review`, `GateReads`, `Environments` (accounts, calendars), `Unsettled`, `Story`, `Laws`, `Settings`. T-3 checks each one.
+Right with no edit, because they print the message or go through `outcomeLine`, and keep what was typed: `AgentPanel` (send, launch), `MergeBox`, `Review`, `GateReads`, `Environments` (accounts, calendars), `Unsettled`, `Story`, `Laws`, `Settings`. T-3 checks each one. Changed after that check: `AgentPanel` and `Story` blamed the closed window even when another action was running; they now use `NOTHING_SENT`.
 
 Left alone: `TerminalDock` (keystrokes and sizes, its own loop), `snapshot.ts` refreshes and `diff.report` (reads in effect).
 

@@ -200,29 +200,29 @@ fn strs_of(v: Value, k: &str) -> Result<Vec<String>, String> {
 }
 
 /// Strict reader of one JSON object: each key is taken once, `finish` rejects the leftovers.
-struct Fields(BTreeMap<String, Value>);
+pub(crate) struct Fields(BTreeMap<String, Value>);
 
 impl Fields {
-    fn new(v: &Value, what: &str) -> Result<Self, String> {
+    pub(crate) fn new(v: &Value, what: &str) -> Result<Self, String> {
         match v {
             Value::Object(m) => Ok(Self(m.clone())),
             _ => Err(format!("{what}: expected an object")),
         }
     }
 
-    fn take(&mut self, k: &str) -> Result<Value, String> {
+    pub(crate) fn take(&mut self, k: &str) -> Result<Value, String> {
         self.0.remove(k).ok_or_else(|| format!("missing key {k}"))
     }
 
-    fn opt(&mut self, k: &str) -> Option<Value> {
+    pub(crate) fn opt(&mut self, k: &str) -> Option<Value> {
         self.0.remove(k)
     }
 
-    fn text(&mut self, k: &str) -> Result<String, String> {
+    pub(crate) fn text(&mut self, k: &str) -> Result<String, String> {
         text_of(self.take(k)?, k)
     }
 
-    fn opt_text(&mut self, k: &str) -> Result<Option<String>, String> {
+    pub(crate) fn opt_text(&mut self, k: &str) -> Result<Option<String>, String> {
         self.opt(k).map(|v| text_of(v, k)).transpose()
     }
 
@@ -251,7 +251,7 @@ impl Fields {
         }
     }
 
-    fn finish(self) -> Result<(), String> {
+    pub(crate) fn finish(self) -> Result<(), String> {
         match self.0.keys().next() {
             Some(k) => Err(format!("unknown key {k}")),
             None => Ok(()),
@@ -669,6 +669,8 @@ pub struct Report {
     pub reason: Option<String>,
     /// B.2 field, opaque here.
     pub interpretation: Option<Value>,
+    /// Declared sources (`declared::Declared::to_value`), absent when there is none (ST-207 A8).
+    pub declared: Option<Value>,
     /// Absent when `unavailable`.
     pub decisions: Option<Vec<Decision>>,
     pub attributions: Attributions,
@@ -1035,7 +1037,7 @@ fn lists_of(v: Value, k: &str) -> Result<BTreeMap<String, Vec<String>>, String> 
     }
 }
 
-fn texts_of(v: Value, k: &str) -> Result<BTreeMap<String, String>, String> {
+pub(crate) fn texts_of(v: Value, k: &str) -> Result<BTreeMap<String, String>, String> {
     match v {
         Value::Object(m) => m
             .into_iter()
@@ -1087,6 +1089,7 @@ impl Report {
             status: m.text("status")?,
             reason: m.opt_text("reason")?,
             interpretation: m.opt("interpretation"),
+            declared: m.opt("declared"),
             decisions: m.opt_each("decisions", Decision::from_value)?,
             attributions: Attributions::from_value(&m.take("attributions")?)?,
             block_states: texts_of(m.take("block_states")?, "block_states")?,
@@ -1139,6 +1142,7 @@ impl Report {
         ]);
         put(&mut m, "reason", self.reason.as_deref().map(s));
         put(&mut m, "interpretation", self.interpretation.clone());
+        put(&mut m, "declared", self.declared.clone());
         put(
             &mut m,
             "decisions",

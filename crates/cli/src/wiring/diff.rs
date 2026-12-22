@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use anvil_codegraph::{Cache, EXTRACTOR_VERSION, Stats, blob_sha, extract_rust};
+use anvil_codegraph::{Cache, EXTRACTOR_VERSION, FileIndex, Stats, blob_sha, extract_rust};
 use anvil_core::{
     ActionDescriptor, ActionError, Change, Context, LocalBoxFuture, LoggedAs, Module, ModuleStore,
     Output, Problem, RecordId, Schema, Status, Store, StoreError, Value,
@@ -222,14 +222,9 @@ fn with_written(v: Value, written: bool) -> Value {
     Value::Object(m)
 }
 
-/// `anvil_diff::summarize_with` indexing through the blob cache at `db`; also the cache's `Stats` (ST-119).
+/// Runs `f` on the indexer of the blob cache at `db`; also the cache's `Stats` (ST-119).
 /// A cache that cannot open means everything is parsed.
-fn summarize_cached(
-    root: &Path,
-    head: Option<&str>,
-    base: Option<&str>,
-    db: &Path,
-) -> Result<(anvil_diff::Computed, Stats), ActionError> {
+fn with_cached_index<T>(db: &Path, f: impl FnOnce(&dyn Fn(&str) -> FileIndex) -> T) -> (T, Stats) {
     let cache = Cache::open(db, EXTRACTOR_VERSION).ok();
     let stats = Cell::new(Stats::default());
     let index = |text: &str| {
@@ -248,8 +243,21 @@ fn summarize_cached(
         stats.set(s);
         found
     };
-    let computed = anvil_diff::summarize_with(root, head, base, &index)?;
-    Ok((computed, stats.get()))
+    let out = f(&index);
+    (out, stats.get())
+}
+
+/// `anvil_diff::summarize_with` indexing through the blob cache at `db`; also the cache's `Stats`.
+fn summarize_cached(
+    root: &Path,
+    head: Option<&str>,
+    base: Option<&str>,
+    db: &Path,
+) -> Result<(anvil_diff::Computed, Stats), ActionError> {
+    let (computed, stats) = with_cached_index(db, |index| {
+        anvil_diff::summarize_with(root, head, base, &index)
+    });
+    Ok((computed?, stats))
 }
 
 async fn summarize<S: Store>(
@@ -422,10 +430,29 @@ async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, Act
             format!("run it from the repository root: {}", root.display()),
         ));
     }
+    let hooks = hooks_dir(&root)?;
+    let target = hook::target(&hooks);
+    let temporary = || {
+        let tmp = std::env::temp_dir().canonicalize();
+        matches!((&target, tmp), (Ok(f), Ok(t)) if f.starts_with(&t))
+    };
+    // docs/decisions/store-isolation.md, "Hooks"
+    if cfg!(debug_assertions) && !temporary() {
+        return Err(refusal(
+            "hook_development_build",
+            format!(
+                "a development build writes no hook at {}: use the installed `anvil`, or a repository in the temporary directory",
+                target.as_ref().unwrap_or(&hooks).display()
+            ),
+        ));
+    }
+    let unwritable =
+        |what: &str, e| ActionError::tool_error("hook_unwritable", format!("{what}: {e}"));
+    let target = target.map_err(|e| unwritable("pre-push", e))?;
     let binary = std::env::current_exe()
         .and_then(|b| b.canonicalize())
-        .map_err(|e| ActionError::tool_error("hook_unwritable", format!("binary path: {e}")))?;
-    let done = hook::install(&hooks_dir(&root)?, &binary).map_err(|e| match e {
+        .map_err(|e| unwritable("binary path", e))?;
+    let done = hook::install(&target, &binary).map_err(|e| match e {
         hook::HookError::Foreign(p) => refusal(
             "hook_foreign",
             format!(
@@ -563,6 +590,9 @@ impl<S: Store> Module<S> for Diff {
             diff_read::descriptor(),
             diff_read::report_descriptor(),
         ]
+        .into_iter()
+        .chain(diff_interpret::descriptors())
+        .collect()
     }
 
     fn execute<'a>(
@@ -579,6 +609,9 @@ impl<S: Store> Module<S> for Diff {
                 "diff.hook.install" => install_hook(&ctx.store).await,
                 "diff.excerpt" => diff_read::excerpt(&input),
                 "diff.report" => diff_read::report(&input, &ctx.store).await,
+                "diff.interpret" => diff_interpret::interpret(&input, ctx).await,
+                "diff.policy.set" => diff_interpret::set_policy(&input, ctx).await,
+                "diff.interpretation.purge" => diff_interpret::purge(&input, ctx).await,
                 _ => anvil_diff::check_against(&current_dir()?, text(&input, "base")),
             }
         })
@@ -627,10 +660,33 @@ impl<S: Store> Module<S> for Diff {
                     });
                 }
             }
+            for (category, id) in records.iter().filter(|(c, _)| c == diff_current::REPORT) {
+                let Some(st) = present(view.state(category, id).await?) else {
+                    continue;
+                };
+                if diff_current::unreadable(id, st.text("body").as_deref()) {
+                    problems.push(Problem {
+                        record: RecordId {
+                            module: view.module().into(),
+                            category: category.clone(),
+                            id: id.clone(),
+                        },
+                        id: "report_unreadable".into(),
+                        message: format!("report {id}: not a stored report of that id"),
+                    });
+                }
+            }
             Ok(problems)
         })
     }
 }
+
+#[path = "diff_current.rs"]
+mod diff_current;
+pub(crate) use diff_current::with_forge;
+
+#[path = "diff_interpret.rs"]
+mod diff_interpret;
 
 #[path = "diff_read.rs"]
 mod diff_read;
@@ -646,3 +702,9 @@ mod review_tests;
 #[cfg(test)]
 #[path = "diff_store_tests.rs"]
 mod store_tests;
+
+#[cfg(test)]
+#[path = "diff_interpret_tests.rs"]
+// The test shares `tests/support/fake_claude.rs` with the adapter tests.
+#[allow(clippy::duplicate_mod)]
+mod interpret_tests;

@@ -1,5 +1,6 @@
 // Milestones and epics with dates and forecast (restored, ST-173): was the What's left tab of Progress.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { outcomeLine } from '../card.ts'
 import { canReview } from '../progress.ts'
 import { href } from '../route.ts'
 import { countsLine, dayWords, FORECAST, forecastLine, LEFT, leftByProject, postable, SET, stepsText, toForecast, toLeft, type Forecast, type LeftStory } from '../left.ts'
@@ -10,7 +11,7 @@ import { useStories } from './Story.tsx'
 /** ST-86: one story left: what waits for the pilot, steps left, tasks left; finished work is not shown. */
 function LeftStoryRow({ s, reviewable }: { s: LeftStory; reviewable: boolean }) {
   return (
-    <li className="border-t border-line px-4 py-2.5 text-[13px]">
+    <li className="border-t border-line px-4 py-2.5 text-sm">
       <p className="flex items-center gap-2"><a href={href({ page: 'roadmap', g: s.id })} className="font-medium hover:underline">{s.id}</a><span className="truncate">{s.title}</span></p>
       <p className="text-soft"><span className="text-soft">Steps left: </span>{stepsText(s)}</p>
       {s.tasks.length > 0 && <p className="text-soft"><span className="text-soft">Tasks left: </span>{s.tasks.map((t) => (t.note ? `${t.id} ${t.note}` : t.id)).join(', ')}</p>}
@@ -32,14 +33,20 @@ const DATE_WINDOW = 'Open the Touch ID window to set a date.'
 
 /** A day input that posts on blur or Enter, only a full day or empty; typing alone writes nothing. */
 function DateInput({ label, value, input }: { label: string; value: string; input: Record<string, string> }) {
-  const { presence, run, can } = useStore()
+  const { presence, run, can, setSay } = useStore()
   const [v, setV] = useState(value)
+  const sentDate = useRef<string | null>(null)
   const off = !can([SET]).real || !presence?.open
-  const commit = () => {
+  const commit = async (leaving = false) => {
     if (!postable(v)) return setV(value)
-    if (v !== value) void run(SET, { ...input, [Object.keys(input)[0] === 'milestone' ? 'target' : 'end']: v })
+    if (v === value || (leaving && v === sentDate.current)) return // Enter may send the same day again, leaving the field may not
+    const before = sentDate.current
+    sentDate.current = v
+    const r = await run(SET, { ...input, [Object.keys(input)[0] === 'milestone' ? 'target' : 'end']: v })
+    if (r) setSay(outcomeLine(r))
+    else sentDate.current = before // nothing left
   }
-  return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} className="rounded border border-line-strong px-1.5 py-0.5 text-xs" />
+  return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={() => void commit(true)} onKeyDown={(e) => e.key === 'Enter' && void commit()} className="rounded border border-line-strong px-1.5 py-0.5 text-xs" />
 }
 
 /** The forecast words under a milestone's target; nothing when the forecast knows nothing of it. */
@@ -67,7 +74,7 @@ export function Milestones() {
   const groups = leftByProject(left.blocks, pr.data?.projects ?? [])
   return (
     <section aria-label="What's left" className="space-y-4">
-      <p className="text-[13px] font-medium text-ink">{countsLine(left.totals)}{groups.length > 1 && ` · ${groups.length} projects`}</p>
+      <p className="text-sm font-medium text-ink">{countsLine(left.totals)}{groups.length > 1 && ` · ${groups.length} projects`}</p>
       {groups.map((g) => (
         <div key={g.project} className="space-y-2">
           <h2 className="text-sm font-medium text-ink">{g.project} <span className="font-normal text-soft">{countsLine(g.counts)}</span></h2>
@@ -100,7 +107,7 @@ export function Milestones() {
         </div>
       ))}
       {fc && fc.assumptions.length > 0 && <p className="text-xs text-soft">Forecast {fc.assumptions.join('; ')}.</p>}
-      {left.reason && <p role="status" className="text-xs text-attention">Some progress is missing: {left.reason}.</p>}
+      {left.reason && <p role="status" className="text-sm text-attention">Some progress is missing: {left.reason}.</p>}
     </section>
   )
 }

@@ -147,9 +147,20 @@ fn a_complete_deterministic_report_over_a_registered_clone() {
     );
     assert_eq!(rep["segmentation"], "canon-2");
     assert_eq!(rep["comparison"], cmp["key"]);
-    assert_eq!(
+    // The commit message is a source, so the revision is no longer the one of a report without any (W-3).
+    assert_ne!(
         rep["context_revision"],
         "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c"
+    );
+    assert_eq!(
+        rep["declared"],
+        json!([{
+            "id": format!("s-commit-{}-1", &r.b[..12]),
+            "role": "unsorted",
+            "source": "commit",
+            "ref": {"type": "git_commit", "id": r.b, "revision": r.b},
+            "text": "c",
+        }])
     );
     let names: Vec<&str> = rep["analyzers"]
         .as_array()
