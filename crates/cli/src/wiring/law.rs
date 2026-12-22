@@ -1072,23 +1072,28 @@ fn verdict_line(v: &Verdict) -> String {
 }
 
 /// Gives the files of the checkout the current date, so that cargo builds what is on the disk (docs/decisions/verify-stale-build.md).
-fn renew_dates(root: &Path) -> Result<(), ActionError> {
-    let now = std::time::SystemTime::now();
-    let inside = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+fn renew_dates(root: &Path, target: &Path) -> Result<(), ActionError> {
+    let resolved = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+    let (inside, built) = (resolved(root), resolved(target));
+    // cargo reads an artefact dated as its source as fresh: a build folder within the checkout is left
+    let skipped = (built != inside && built.starts_with(&inside)).then_some(built);
     for name in repo::list(root)? {
-        let path = root.join(&name);
-        // a link is followed inside the checkout only
-        if path.is_symlink() && !path.canonicalize().is_ok_and(|p| p.starts_with(&inside)) {
-            continue;
-        }
-        std::fs::File::open(&path)
-            .and_then(|f| f.set_modified(now))
-            .map_err(|e| {
-                refusal(
+        let done = root.join(&name).canonicalize().and_then(|p| {
+            if !p.starts_with(&inside) || skipped.as_ref().is_some_and(|b| p.starts_with(b)) {
+                return Ok(());
+            }
+            std::fs::File::open(p)?.set_modified(std::time::SystemTime::now())
+        });
+        match done {
+            // deleted since the listing, or a link to nothing
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(refusal(
                     "law_unwritable",
                     format!("cannot give {name} the current date ({e}); no test was run"),
-                )
-            })?;
+                ));
+            }
+            _ => {}
+        }
     }
     Ok(())
 }
@@ -1354,7 +1359,7 @@ async fn verify<S: Store>(
             format!("cannot create {}", hits.display()),
         )
     })?;
-    if let Err(e) = renew_dates(&root) {
+    if let Err(e) = renew_dates(&root, &target) {
         let _ = std::fs::remove_dir_all(&hits);
         return Err(e);
     }
@@ -1362,6 +1367,14 @@ async fn verify<S: Store>(
     let mut skipped = Vec::new();
     let mut commands = Vec::new();
     for krate in &crates {
+        // another checkout's build in a shared folder would pass for ours (docs/decisions/verify-stale-build.md)
+        if !target.starts_with(&root) {
+            let _ = std::process::Command::new("cargo")
+                .args(["clean", "-p", krate])
+                .current_dir(&root)
+                .env("CARGO_TARGET_DIR", &target)
+                .output();
+        }
         let features = crate_list
             .iter()
             .find(|(n, _)| n == krate)

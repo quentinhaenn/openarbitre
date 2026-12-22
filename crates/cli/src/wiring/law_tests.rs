@@ -1293,15 +1293,73 @@ fn a_source_replaced_by_an_older_file_is_built_again() {
     assert_eq!(broken_old, fail, "the old program ran");
 }
 
+/// The verdict of the only rule: an answer, or the refusal a FAIL comes back as.
+fn verdict_in(d: &Path, target: &Path) -> String {
+    match verify_in(d, target) {
+        Ok(v) => lines(&v)[0].clone(),
+        Err(e) => {
+            assert_eq!(e.id(), "law_verify_failed", "{}", e.message());
+            e.message().to_string()
+        }
+    }
+}
+
+/// Dates every file under `dir` an hour ahead: a build made after any date `law.verify` gives.
+fn date_ahead(dir: &Path) {
+    let ahead = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    for e in std::fs::read_dir(dir).unwrap() {
+        let p = e.unwrap().path();
+        if p.is_dir() {
+            date_ahead(&p);
+        } else {
+            let f = std::fs::File::open(&p).unwrap();
+            f.set_modified(ahead).unwrap();
+        }
+    }
+}
+
+// docs/decisions/verify-stale-build.md: two checkouts give the same artefact name to the same crate
 #[test]
-fn a_build_folder_outside_keeps_the_programs_of_another_run() {
-    let d = plain_repo("outside");
-    let target = std::env::temp_dir().join(format!("anvil-law-out-{}", std::process::id()));
-    let _ = verify_in(&d, &target);
-    let other = target.join("debug/deps/pricing-0123456789abcdef");
-    std::fs::write(&other, "").unwrap();
-    let _ = verify_in(&d, &target);
-    assert!(other.exists(), "a run in progress there loses its program");
+fn a_build_of_another_checkout_in_a_folder_outside_is_not_taken() {
+    let code = |limit| {
+        let test = LIB.replace("refused() {}", "refused() { assert_eq!(limit(), 50); }");
+        format!("pub fn limit() -> u8 {{ {limit} }}\n{test}")
+    };
+    let (broken, right) = (plain_repo("shared-a"), plain_repo("shared-b"));
+    std::fs::write(broken.join("src/lib.rs"), code(51)).unwrap();
+    std::fs::write(right.join("src/lib.rs"), code(50)).unwrap();
+    let target = std::env::temp_dir().join(format!("anvil-law-shared-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&target);
+    let first = |d| verdict_in(d, &target);
+    let other = first(&right);
+    assert!(!other.contains("FAIL"), "{other}");
+    date_ahead(&target.join("debug"));
+    let ours = first(&broken);
+    assert!(
+        ours.contains("FAIL"),
+        "the other checkout's program ran: {ours}"
+    );
+}
+
+// cargo's own files, listed by git here, must stay newer than the sources
+#[test]
+fn a_build_folder_git_does_not_ignore_is_not_renewed() {
+    let code = |limit| {
+        let test = LIB.replace("refused() {}", "refused() { assert_eq!(limit(), 50); }");
+        format!("pub fn limit() -> u8 {{ {limit} }}\n{test}")
+    };
+    let d = repo("not-ignored", LAW);
+    std::fs::write(d.join("src/lib.rs"), code(50)).unwrap();
+    settle_lock(&d);
+    compile(&d, false).expect("compiles");
+    let first = || verdict_in(&d, Path::new("target"));
+    // the first build changes the tree by creating the folder
+    let _ = verify_in(&d, Path::new("target"));
+    let right = first();
+    assert!(!right.contains("FAIL"), "{right}");
+    put_old(&d.join("src/lib.rs"), &code(51));
+    let broken = first();
+    assert!(broken.contains("FAIL"), "the old program ran: {broken}");
 }
 
 #[cfg(unix)]
@@ -1319,6 +1377,8 @@ fn a_date_that_cannot_be_renewed_refuses_before_any_build() {
     assert_eq!(e.id(), "law_unwritable");
     assert!(e.message().contains("notes.txt"), "{}", e.message());
     assert!(!d.join("target/debug").exists(), "nothing was built");
+    let hits = std::fs::read_dir(d.join("target/law-hits")).unwrap();
+    assert_eq!(hits.count(), 0, "the hits folder is left");
 }
 
 #[cfg(unix)]
@@ -1329,6 +1389,20 @@ fn only_the_files_of_the_checkout_get_a_new_date() {
     put_old(&outside, "");
     put_old(&d.join("target.txt"), "");
     std::os::unix::fs::symlink(&outside, d.join("far.txt")).unwrap();
+    // a tracked folder replaced by a link to a folder outside
+    let away = std::env::temp_dir().join(format!("anvil-law-away-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&away);
+    std::fs::create_dir_all(d.join("data")).unwrap();
+    std::fs::write(d.join("data/x.txt"), "").unwrap();
+    git(&d, &["add", "data"]);
+    std::fs::rename(d.join("data"), &away).unwrap();
+    std::os::unix::fs::symlink(&away, d.join("data")).unwrap();
+    put_old(&away.join("x.txt"), "");
+    // ignored files, one of them behind a link that stays inside
+    std::fs::write(d.join(".gitignore"), "/target\n/kept.txt\n/real.txt\n").unwrap();
+    put_old(&d.join("kept.txt"), "");
+    put_old(&d.join("real.txt"), "");
+    std::os::unix::fs::symlink("real.txt", d.join("near.txt")).unwrap();
     let date = |p: &Path| std::fs::metadata(p).unwrap().modified().unwrap();
     let before = date(&outside);
     let stray = d.join("laws/stray.spec");
@@ -1343,6 +1417,16 @@ fn only_the_files_of_the_checkout_get_a_new_date() {
     std::fs::remove_file(&stray).unwrap();
     let _ = verify_in(&d, Path::new("target"));
     assert_eq!(date(&outside), before, "a link does not reach outside");
+    assert_eq!(
+        date(&away.join("x.txt")),
+        before,
+        "nor does a linked folder"
+    );
+    assert_eq!(date(&d.join("kept.txt")), before, "an ignored file is left");
+    assert!(
+        date(&d.join("real.txt")) > before,
+        "a link inside renews its target"
+    );
     assert!(
         date(&d.join("target.txt")) > before,
         "an untracked file is renewed"
