@@ -1375,9 +1375,25 @@ fn snapshot(root: &Path) -> Vec<String> {
         }
     }
     out.sort();
-    out.push(git(root, &["status", "--porcelain"]));
+    // Without it this very read would refresh `.git/index`.
+    out.push(git(root, &["--no-optional-locks", "status", "--porcelain"]));
     out.push(git(root, &["for-each-ref"]));
     out
+}
+
+// INV-209-6: a file touched with the same bytes is what makes `git status` rewrite the index.
+#[test]
+fn status_leaves_the_tree_and_the_index_as_they_are() {
+    let (f, d) = checked("st-readonly");
+    std::fs::File::options()
+        .write(true)
+        .open(d.join("src/lib.rs"))
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(60))
+        .unwrap();
+    let tree = snapshot(&d);
+    f.status(&d);
+    assert_eq!(snapshot(&d), tree);
 }
 
 #[test]

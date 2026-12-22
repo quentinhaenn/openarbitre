@@ -28,6 +28,8 @@ pub struct Rule {
     pub title: String,
     /// Line of the primitive keyword.
     pub line: u32,
+    /// Its column; not part of the canonical form.
+    pub col: u32,
     pub kind: RuleKind,
     /// First occurrence of each distinct path term, as written (RG-209-19); not part of the canonical form.
     pub terms: Vec<TermPos>,

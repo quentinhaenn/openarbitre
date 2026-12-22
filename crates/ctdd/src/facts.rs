@@ -112,11 +112,10 @@ fn facts_of(law: &Law, sorts: &Sorts, syms: &dyn Symbols, spec: &Spec) -> Vec<Ru
             RuleFacts {
                 id: compiled.id.clone(),
                 hash: compiled.hash.clone(),
-                // ponytail: the tree keeps no keyword column; an indented keyword reads col 1 until `Rule` carries it.
                 range: Some(Range {
                     start: Pos {
                         line: rule.line,
-                        col: 1,
+                        col: rule.col,
                     },
                     end: Pos {
                         line: rule.end.0,

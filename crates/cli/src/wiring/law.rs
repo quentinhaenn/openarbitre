@@ -437,10 +437,11 @@ fn check_crates<'a>(specs: impl Iterator<Item = &'a Spec>) -> BTreeSet<String> {
         .collect()
 }
 
-/// Trimmed standard output of a git command in `root`; `None` when it fails.
+/// Trimmed standard output of a git command in `root`, which leaves the index as it is; `None` when it fails.
 fn git(root: &Path, args: &[&str]) -> Option<String> {
     std::process::Command::new("git")
         .current_dir(root)
+        .arg("--no-optional-locks")
         .args(args)
         .output()
         .ok()

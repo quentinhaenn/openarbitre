@@ -632,7 +632,7 @@ impl P<'_> {
         let Some(&Tok::Keyword(k)) = self.peek() else {
             return Err(self.err("expected a primitive"));
         };
-        let line = self.t[0].line;
+        let (line, col) = (self.t[0].line, self.t[0].col);
         self.i = 1;
         let (id, id_line, id_col) = match self.peek() {
             Some(Tok::Id(s)) => (s.clone(), self.t[1].line, self.t[1].col),
@@ -658,6 +658,7 @@ impl P<'_> {
             id,
             title,
             line,
+            col,
             kind,
             terms: core::mem::take(&mut self.terms),
             end: (0, 0),

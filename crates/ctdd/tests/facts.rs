@@ -51,10 +51,14 @@ fn not_explored_reasons() {
 #[test]
 fn explored_counts_states_and_bound_from_a_known_law() {
     let src = "\\domain t\n\\transition TR-01 \"t\"\n\\initial s = A\n\\allow s A \\becomes B\n";
-    let Explored::Explored { states, bound } = explored_of(src) else {
-        panic!("explored")
-    };
-    assert!(states >= 2 && bound >= 1, "{states} {bound}");
+    // A and B, in a law with no list: one explored length, so the bound is 0.
+    assert_eq!(
+        explored_of(src),
+        Explored::Explored {
+            states: 2,
+            bound: 0
+        }
+    );
 }
 
 #[test]
@@ -165,6 +169,9 @@ fn rule_range_ends_on_the_last_character_of_the_last_line() {
         })
     );
     assert_eq!(f[1].range.unwrap().start, Pos { line: 9, col: 1 });
+    let indented = src.replace("\\refusal REF-02", "  \\refusal REF-02");
+    let f = facts_of(&indented, &FakeSymbols::new());
+    assert_eq!(f[1].range.unwrap().start, Pos { line: 9, col: 3 });
 }
 
 // T-11: the draft check.
