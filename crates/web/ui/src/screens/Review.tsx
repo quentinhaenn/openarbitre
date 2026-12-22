@@ -112,7 +112,7 @@ function Row({ p, on, onPick }: { p: ReviewRow; on: boolean; onPick: () => void 
       {score && <span className="text-xs whitespace-nowrap text-soft">{score}</span>}
       <span className="text-xs whitespace-nowrap text-soft tabular-nums">+{p.additions} -{p.deletions}</span>
       {age && <span className="w-8 text-right text-xs text-soft tabular-nums" title={p.updatedAt}>{age}</span>}
-      <CI className={`size-4 shrink-0 ${ct}`} aria-label={checksWords(p)} />
+      <span title={checksWords(p)}><CI className={`size-4 shrink-0 ${ct}`} aria-label={checksWords(p)} /></span>
     </button>
   )
 }

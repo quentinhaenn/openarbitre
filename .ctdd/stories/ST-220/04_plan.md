@@ -33,9 +33,13 @@ Rules of this part:
 
 ## T-5b: honest checks, then the merge gesture (2026-12-22, orchestrator mandate)
 
-- **C-1 A check says what it said.** Each item of `prs.list` keeps `skipped` and `neutral` apart from `success` (`ItemState`, a type of its own). The rollup `checks` stays GitHub's word: the merge guard (`crates/prs/src/rules.rs`, Full) reads it and is not changed. Add-only values of an open string field; no record migrated: a stored list shows the old values until its next refresh.
-- **C-2 In the interface**, a rollup is never summed up as a success on its own: the counts are shown, and a head where nothing succeeded reads "No check succeeded".
+- **C-1 A check says what it said.** Each item of `prs.list` keeps `skipped` and `neutral` apart from `success` (`ItemState`, a type of its own). The rollup `checks` stays GitHub's word: the merge guard (`crates/prs/src/rules.rs`, Full) reads it and is not changed. New values of an open string field; `success` on an item now means less than before. No record migrated: a stored list shows the old values until its next refresh (opening a review page asks for one after two minutes).
+- **C-2 In the interface**, a rollup is never summed up as a success on its own: the counts are shown, and a head where nothing succeeded reads "None of the checks listed succeeded".
 - **G-1 One merge gesture.** The page and the old list share one component calling `prs.merge` through the same presence window; the server's gate decides. The page adds one condition: the head listed is the head read. It never waits for more than the gate does, and says so when verdicts are missing.
+
+**Proposed contract row, to be signed by the pilot** (would become `docs/contract/ST-220.md`; not written there before the signature):
+
+> `prs.list`: `items[].state` may be `skipped` or `neutral`. Such a check was served as `success` before. The rollup `checks`, the blockers and `prs.merge` are unchanged. Migration: none; a stored list keeps the former values until its next refresh.
 
 | Task | What | Files |
 |---|---|---|

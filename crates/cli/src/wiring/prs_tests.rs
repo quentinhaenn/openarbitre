@@ -1008,7 +1008,7 @@ fn the_merge_answer_names_the_head_branch_st_197() {
 }
 
 #[test]
-fn a_skipped_check_is_served_as_skipped_and_never_blocks_the_merge() {
+fn a_skipped_check_is_served_as_skipped_and_adds_no_blocker() {
     // ST-220 C-1: the guard reads the rollup, the items say what each check said
     let f = fixture("skipped");
     f.bind("employer", "emp");
