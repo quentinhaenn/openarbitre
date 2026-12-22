@@ -3,6 +3,7 @@
 
 pub mod agent;
 pub mod changes;
+pub mod compute;
 pub mod expose;
 pub mod gate;
 pub mod lock;
@@ -19,10 +20,10 @@ mod tests_terminal;
 pub mod watch;
 pub mod webauthn;
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Instant;
 
 use anvil_core::ActionError;
@@ -47,6 +48,9 @@ struct Shared {
     started: Instant,
     /// False when the watch could not be set up or has stopped: no `live` state for pages.
     watching: Arc<AtomicBool>,
+    /// Analyses waiting and running, and the signal that one may start (ST-225).
+    queue: Mutex<compute::Queue<Request>>,
+    ready: Condvar,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -102,7 +106,13 @@ fn host_settings() -> (String, String) {
 }
 
 /// `serve install` and `serve uninstall` (RG-ST35-5.1, 5.2).
-fn manage(sub: &str, m: &clap::ArgMatches, path: PathBuf, json: bool) -> Done {
+/// `store` counts for `install` only.
+fn manage(
+    sub: &str,
+    m: &clap::ArgMatches,
+    store: Result<PathBuf, ActionError>,
+    json: bool,
+) -> Done {
     let Some(home) = std::env::var_os("HOME")
         .filter(|h| !h.is_empty())
         .map(PathBuf::from)
@@ -122,7 +132,7 @@ fn manage(sub: &str, m: &clap::ArgMatches, path: PathBuf, json: bool) -> Done {
     let r = if sub == "uninstall" {
         agent::uninstall(&host)
     } else {
-        install(&host, m, &path)
+        store.and_then(|p| install(&host, m, &p))
     };
     finish(r, json)
 }
@@ -198,19 +208,14 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
     let json = m.get_flag("json");
     let port = m.get_one::<u16>("port").copied().unwrap_or(DEFAULT_PORT);
     let flag = m.get_one::<String>("store").map(std::ffi::OsString::from);
-    let path = match store::location(
-        flag.as_deref(),
-        |k| std::env::var_os(k),
-        std::env::consts::OS,
-    ) {
-        Ok(p) => p,
-        Err(e) => return finish(Err(e), json),
-    };
-    // The watcher needs the directory of the store: a bare file name has none.
-    let path = std::path::absolute(&path).unwrap_or(path);
+    let path = store::selected(flag.as_deref());
     if let Some((sub, sm)) = m.subcommand() {
         return manage(sub, sm, path, json);
     }
+    let path = match path {
+        Ok(p) => p,
+        Err(e) => return finish(Err(e), json),
+    };
     // Never created by `serve` (P-12).
     match store::open_existing(&path) {
         Ok(Some(store)) => {
@@ -247,6 +252,8 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         log: Mutex::new(RefusalLog::new(0)),
         started: Instant::now(),
         watching: Arc::new(AtomicBool::new(false)),
+        queue: Mutex::default(),
+        ready: Condvar::new(),
     });
     match watch::spawn(
         &shared.ctx.store,
@@ -262,6 +269,12 @@ pub fn run(args: &[std::ffi::OsString]) -> Done {
         let _ = std::thread::Builder::new()
             .name("worker".into())
             .spawn(move || worker(&server, &shared));
+    }
+    for _ in 0..compute::THREADS {
+        let shared = Arc::clone(&shared);
+        let _ = std::thread::Builder::new()
+            .name("compute".into())
+            .spawn(move || compute_thread(&shared));
     }
     let stopper = {
         let shared = Arc::clone(&shared);
@@ -309,6 +322,9 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
         presence: header(presence::HEADER),
         content_length: rq.body_length().map(|n| n as u64),
     };
+    if compute::computes(&req.url) {
+        return enqueue(shared, req, header("X-Anvil-Page").into_iter().next(), rq);
+    }
     let handled = routes::handle(&shared.ctx, &req, rq.as_reader(), modules, call::call_as);
     match handled {
         Handled::Reply(r) => {
@@ -335,6 +351,69 @@ fn serve_one(shared: &Shared, modules: &Modules, mut rq: Request) {
             let respond = Box::new(move |a| send(rq, routes::changes_reply(a)));
             lock(&shared.changes).park(since, respond);
         }
+    }
+}
+
+/// Hands a request over to the compute threads; one the HTTP rules refuse is answered here and never waits.
+fn enqueue(shared: &Shared, req: routes::Req, page: Option<String>, mut rq: Request) {
+    let mut body = Vec::new();
+    let refused = routes::refusal(shared.ctx.port, &req).or_else(|| {
+        if !expose::body_ok(req.content_length) {
+            return Some(routes::too_large(&format!("{:?}", req.content_length)));
+        }
+        let read = rq
+            .as_reader()
+            .take(expose::MAX_BODY + 1)
+            .read_to_end(&mut body);
+        (read.is_err() || body.len() as u64 > expose::MAX_BODY)
+            .then(|| routes::too_large("unbounded"))
+    });
+    if let Some(r) = refused {
+        log_refusal(shared, &req, &r);
+        return send(rq, r);
+    }
+    let pushed_out = lock(&shared.queue).push(compute::Key { req, body }, page, rq);
+    shared.ready.notify_all();
+    for old in pushed_out {
+        let e = ActionError::tool_error(
+            "superseded",
+            "not started: newer requests took its place; ask again",
+        );
+        send(
+            old,
+            routes::document_reply(expose::Kind::Write, 503, &Err(e)),
+        );
+    }
+}
+
+/// Runs the waiting requests, one at a time (ST-225).
+///
+/// ponytail: a client that pipelines on one connection, or never reads its answer, can hold a thread in `send`;
+/// answer from a short-lived thread if one ever does.
+fn compute_thread(shared: &Shared) {
+    let modules = modules::all();
+    let mut queue = lock(&shared.queue);
+    loop {
+        let Some(key) = queue.take() else {
+            queue = shared.ready.wait(queue).unwrap_or_else(|p| p.into_inner());
+            continue;
+        };
+        drop(queue);
+        let body = &mut &key.body[..];
+        let reply = match routes::handle(&shared.ctx, &key.req, body, &modules, call::call_as) {
+            Handled::Reply(r) => {
+                log_refusal(shared, &key.req, &r);
+                r
+            }
+            _ => routes::text(500, "unexpected"),
+        };
+        let waiters = lock(&shared.queue).finish(&key);
+        // An identical request may start now.
+        shared.ready.notify_all();
+        for rq in waiters {
+            send(rq, reply.clone());
+        }
+        queue = lock(&shared.queue);
     }
 }
 

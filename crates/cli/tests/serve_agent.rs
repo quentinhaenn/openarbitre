@@ -219,8 +219,12 @@ fn uninstall_removes_the_agent_and_keeps_the_rest() {
         &format!("bootout gui/{}/dev.anvil.serve", uid())
     );
     let calls = r.calls().len();
-    let again = r.serve("macos", &["serve", "uninstall"]);
-    assert_eq!(again.code, 0);
+    // no store named: uninstall uses none (ST-227)
+    let again = run(cmd(&r.home, &["serve", "uninstall"])
+        .env_remove("ANVIL_STORE")
+        .env("ANVIL_LAUNCHCTL", &r.launchctl)
+        .env("ANVIL_TEST_OS", "macos"));
+    assert_eq!(again.code, 0, "{}", again.stderr);
     assert!(
         again.stdout.contains("status: not installed"),
         "{}",

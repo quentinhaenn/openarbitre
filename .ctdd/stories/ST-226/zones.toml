@@ -1,0 +1,14 @@
+# ST-226 zones: format in CONTRIBUTING.md. A file not listed gets Full. Interface only.
+Gen = [
+  "crates/web/ui/src/needs.ts",
+  "crates/web/ui/src/needs.test.ts",
+  "crates/web/ui/src/view.ts",
+  "crates/web/ui/src/view.test.ts",
+  "crates/web/ui/src/work.ts",
+  "crates/web/ui/src/work.test.ts",
+  "crates/web/ui/src/progress.ts",
+  "crates/web/ui/src/workFixture.ts",
+  "crates/web/ui/src/screens/Need.tsx",
+  "crates/web/ui/src/screens/Cockpit.tsx",
+  ".ctdd/stories/ST-226/**",
+]
