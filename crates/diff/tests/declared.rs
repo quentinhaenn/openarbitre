@@ -324,6 +324,7 @@ fn st207_a_heading_with_two_roles_or_a_negation_does_not_inherit() {
         ("Goals", "Out of scope", Role::Unsorted),
         ("Goals", "Goals and non-goals", Role::Unsorted),
         ("Tasks", "What does not change", Role::Unsorted),
+        ("What changes", "State before", Role::Unsorted),
     ] {
         let got = passages(&format!("## {parent}\n\n### {child}\n\ntext\n"));
         assert_eq!(got.len(), 1);
@@ -339,7 +340,7 @@ fn st207_no_attribution_line_and_no_address_is_published() {
     let h = commit(
         &d,
         &[("a.txt", "2\n")],
-        "subject\n\nNever for guests.\nCo-Authored-By: C <c@y.z>\n\nRefs: #12\nStand-by: never in tests\nSigned-off-by: X <x@y.z>\n\nReviewed-By: Z <z@y.z>",
+        "subject\n\nNever for guests.\nCo-Authored-By: C <c@y.z>\n\nRefs: #12\nStand-by: never in tests\nSigned-off-by:X <x@y.z>\n\nReviewed-By: Z <z@y.z>",
     );
     let s = collect(&d, &compared(&d, &b, &h));
     let texts: Vec<&str> = of(&s.items, "commit")

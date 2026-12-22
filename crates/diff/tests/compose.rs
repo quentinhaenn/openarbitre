@@ -715,6 +715,8 @@ fn st207_a_count_is_not_a_performance_claim() {
         ("Retries 3 times before failing", 0),
         ("Reads are 3 times faster", 1),
         ("Uses 3 times less memory", 1),
+        ("Reads are 3 times as fast", 1),
+        ("Asked 3 times as documented", 0),
     ] {
         let got = s.composed(NO, |_| {
             vec![answer("d-a", &f, &[("after", inferred(text))])]
@@ -784,6 +786,7 @@ fn st207_a_name_must_stand_as_a_word_and_an_english_word_is_not_a_symbol() {
                 anvil_core::Value::List(vec![
                     cite(&x, "context", "the new lock"),
                     cite(&x, "context", "`share` decides"),
+                    cite(&x, "context", "`() { x() }` is its body"),
                 ]),
             )],
         )]
@@ -794,5 +797,5 @@ fn st207_a_name_must_stand_as_a_word_and_an_english_word_is_not_a_symbol() {
         .filter(|e| e.kind != "changed")
         .map(|e| e.claim.as_str())
         .collect();
-    assert_eq!(kept, ["the new lock"]);
+    assert_eq!(kept, ["the new lock", "`() { x() }` is its body"]);
 }

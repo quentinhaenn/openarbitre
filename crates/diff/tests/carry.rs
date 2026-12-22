@@ -806,6 +806,24 @@ fn st207_two_decisions_of_one_block_never_swap_their_ids() {
             ("d-auth", "anyone may share", "rejected")
         ]
     );
+    // Alone in the block, but about another line: not the same decision, and `d-lock` is not lost.
+    let only = Carry {
+        changed: vec![changed[0].clone()],
+        ..Carry::default()
+    };
+    let new = sc.composed_with(Default::default(), &["d-lock"], |_| {
+        vec![answer("d-3", &part(6), &[])]
+    });
+    let r = report(
+        &sc.inputs(),
+        &pr(),
+        only,
+        Some(Run {
+            id: "run-1",
+            outcome: Ok(new),
+        }),
+    );
+    assert_eq!(ids(&r.decisions.unwrap()), ["d-lock", "d-3"]);
     // One decision for the whole block: which of the two it continues is unknown.
     let got = run(vec![answer("d-both", &sc.all_of(&["src/a.txt"]), &[])]);
     assert_eq!(ids(&got), ["d-lock", "d-auth", "d-both"]);
@@ -827,4 +845,74 @@ fn st207_a_new_addition_without_a_place_is_never_read_as_removed() {
         gone(&follow(&one, &ds, &[], &next).withdrawn),
         [("d-audit", "ambiguous")]
     );
+}
+
+#[test]
+fn st207_a_stripped_decision_stays_to_reinterpret_until_a_run_explains_it() {
+    let (d, b) = conf("car-again");
+    let one = conf_at(&d, &b, 2);
+    let ds = one
+        .composed(Default::default(), |_| {
+            vec![answer("d-wide", &one.all_of(&[CONF, "src/a.txt"]), &[])]
+        })
+        .decisions;
+    let next = conf_at(&d, &b, 3);
+    let first = report(&next.inputs(), &pr(), follow(&one, &ds, &[], &next), None);
+    // The same head read a second time says exactly the same thing.
+    let ds = first.decisions.clone().unwrap();
+    assert_eq!(ids(&ds), ["d-wide", "d-o-config-.config/nextest.toml"]);
+    let got = follow(&next, &ds, &[], &next);
+    assert_eq!((got.kept.len(), ids(&got.changed)), (0, vec!["d-wide"]));
+    let second = report(&next.inputs(), &pr(), got, None);
+    assert_eq!(second, first);
+}
+
+#[test]
+fn st207_a_fact_on_the_same_lines_does_not_make_a_decision_ambiguous() {
+    let (d, b) = conf("car-shared");
+    let two = conf_at(&d, &b, 2);
+    let mut ds = two
+        .composed(Default::default(), |_| {
+            vec![answer("d-model", &two.all_of(&[CONF]), &[])]
+        })
+        .decisions;
+    ds.extend(plain(&two));
+    let got = follow(&two, &ds, &[], &conf_at(&d, &b, 3));
+    assert_eq!(
+        (ids(&got.changed), ids(&got.facts), got.withdrawn.len()),
+        (vec!["d-model"], vec!["d-o-config-.config/nextest.toml"], 0)
+    );
+}
+
+#[test]
+fn st207_a_quote_moved_under_another_role_is_not_kept_as_declared() {
+    let d = repo("car-role");
+    let path = ".ctdd/stories/ST-1/01_story.md";
+    let story = |h: &str| format!("## {h}\n\nOnly admins may share.\n");
+    let b = commit(&d, &[("src/a.txt", "1\n"), (path, &story("After"))], "b");
+    let on = |heading: &str| {
+        git(&d, &["checkout", "-q", "--detach", &b]);
+        let state = (".ctdd/stories/ST-1/state.json", "{}\n");
+        let h = commit(
+            &d,
+            &[("src/a.txt", "2\n"), state, (path, &story(heading))],
+            "h",
+        );
+        scene(&d, &b, &h)
+    };
+    let one = on("After");
+    let text = "Only admins may share.";
+    let ds = one
+        .composed(CYCLE_DOCS, |x| {
+            let after = declared(text, &item(x, "cycle_doc", text));
+            vec![answer(
+                "d-a",
+                &one.all_of(&["src/a.txt"]),
+                &[("after", after)],
+            )]
+        })
+        .decisions;
+    assert_eq!(ids(&follow(&one, &ds, &[], &on("Goals")).kept), ["d-a"]);
+    let got = follow(&one, &ds, &[], &on("Before"));
+    assert_eq!((got.kept.len(), ids(&got.changed)), (0, vec!["d-a"]));
 }
