@@ -1294,7 +1294,7 @@ fn running_without_reference_stop_disabled_declare_ended_enabled() {
 }
 
 #[test]
-fn final_item_has_five_resume_work_item_final() {
+fn final_item_has_its_five_rows_then_its_cleanup() {
     let rows = others(&Scene::of(ended_item()));
     assert_eq!(
         brief(&rows),
@@ -1304,6 +1304,7 @@ fn final_item_has_five_resume_work_item_final() {
             ("declare_ended", false, "not_lost"),
             ("reconcile_now", true, ""),
             ("resume", false, "work_item_final"),
+            ("clean_up", true, ""),
         ]
     );
     assert!(Scene::of(ended_item()).view().actions.is_empty());
@@ -1340,8 +1341,28 @@ fn final_item_with_question_appends_two_settle_rows() {
 }
 
 #[test]
-fn final_item_without_question_has_five() {
-    assert_eq!(others(&Scene::of(ended_item())).len(), 5);
+fn final_item_without_question_offers_its_cleanup_rg_240_7() {
+    let s = Scene::of(ended_item());
+    let rows = others(&s);
+    assert_eq!(rows.len(), 6);
+    assert_eq!(
+        rows[5],
+        VerbRow {
+            action: "clean_up".into(),
+            label: "Clean up".into(),
+            name: "agents.chantier.end",
+            option: String::new(),
+            enabled: true,
+            reason: "",
+            takes_note: false,
+            confirm: true,
+            expects: Expects {
+                chantier: Some("at-10".into()),
+                rev: Some(ended_item().rev()),
+                ..Expects::default()
+            },
+        }
+    );
 }
 
 #[test]

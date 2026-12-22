@@ -243,8 +243,12 @@ fn no_main_review_and_all_phases_validated_ends_row_38() {
     let f = fx("no-review");
     f.up_to("c", 6);
     f.agents.repo.add("/r", "main", "h0");
+    f.session_in("s-1", "c", "", "stopped", "fk");
+    f.docker.add_project("s-1");
     let out = f.end("c").unwrap();
     assert_eq!(txt(&out, "end"), "ended");
+    // the first end frees without a merge to read (RG-240-5)
+    freed(&f);
 }
 
 #[test]
@@ -332,7 +336,10 @@ fn a_forge_failure_at_the_return_keeps_the_copy_unreadable_row_60() {
     f.agents.repo.set_clean(&copy, false);
     f.end("c").unwrap();
     f.agents.repo.set_clean(&copy, true);
-    f.forge.fail_next(PortError::Failed("rate limit".into()));
+    // every read of the review fails: once for the item, once for the copy
+    let mut rec = f.get("c");
+    rec.review = "acme/app#404".into();
+    f.put("c", &rec);
     let out = f.end("c").unwrap();
     assert_eq!(list_of(&out, "kept"), [format!("copy {copy}: unreadable")]);
     assert_eq!(f.listed(), [copy]);
@@ -607,7 +614,7 @@ fn a_foreign_copy_outside_the_data_directory_is_never_listed_or_returned_row_66(
 fn the_end_actions_flags_and_the_phase_order_of_a_release() {
     let f = fx("flags");
     let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
-    for n in [SETTLE, ABANDON] {
+    for n in [SETTLE, ABANDON, END] {
         let a = all.iter().find(|a| a.name == n).expect(n);
         assert!(a.pilot_only && a.mutating, "{n}");
         assert_eq!(
@@ -615,11 +622,8 @@ fn the_end_actions_flags_and_the_phase_order_of_a_release() {
             "pilot_only"
         );
     }
-    for n in [RESOURCES, END] {
-        let a = all.iter().find(|a| a.name == n).expect(n);
-        assert!(!a.pilot_only, "{n}");
-    }
-    assert!(!all.iter().find(|a| a.name == RESOURCES).unwrap().mutating);
+    let list = all.iter().find(|a| a.name == RESOURCES).unwrap();
+    assert!(!list.pilot_only && !list.mutating);
     assert_eq!(refused(f.end("ghost")), "chantier_unknown");
     assert_eq!(refused(f.settle("ghost", "keep")), "chantier_unknown");
     f.up_to("c", 1);
@@ -829,4 +833,173 @@ fn a_replayed_abandon_after_the_pilot_settled_asks_again_f_1() {
     assert_eq!(f.stored("c").question, "cl-c-2");
     assert_eq!(f.questions().len(), 2);
     assert_eq!(f.get("c").history.len(), len, "no new entry");
+}
+
+// ---- ST-240: only the pilot ends; an ended item frees nothing on an old merge ----
+
+#[test]
+fn only_the_authenticated_pilot_ends_a_work_item_rg_240_1() {
+    use anvil_core::Principal::{Agent, LocalCli, Pilot, UntrustedClient};
+    let f = fx("end-who");
+    let all = Module::<anvil_sqlite::SqliteStore>::actions(&f.agents);
+    let end = all.iter().find(|a| a.name == END).expect("declared");
+    let session = Some("s-1".to_string());
+    for who in [
+        LocalCli,
+        Agent { session: None },
+        Agent { session },
+        UntrustedClient,
+    ] {
+        let e = anvil_core::check_principal(end, &who).unwrap_err();
+        assert_eq!(e.id(), "pilot_only", "{who:?}");
+    }
+    assert!(anvil_core::check_principal(end, &Pilot).is_ok());
+}
+
+/// `c` recorded as `end` by the system, no cleanup pass yet: the stopped session `s-1`, its
+/// copy gone, and its container. The review is merged.
+fn ended_by_the_close(tag: &str, end: End) -> Fx {
+    let f = fx(tag);
+    f.merged("c");
+    f.session_in("s-1", "c", "", "stopped", "fk");
+    f.docker.add_project("s-1");
+    let rec = f.get("c").finish(end, "system", 2);
+    f.put("c", &rec);
+    f
+}
+
+/// Nothing of `ended_by_the_close` was freed.
+fn held(f: &Fx) {
+    assert_eq!(f.docker.downs(), Vec::<String>::new());
+    assert_eq!(f.released("s-1"), "");
+}
+
+fn freed(f: &Fx) {
+    assert_eq!(f.docker.downs(), ["s-1"]);
+    assert_eq!(f.released("s-1"), "1");
+}
+
+#[test]
+fn an_ended_item_frees_containers_and_sessions_once_the_merge_is_read_again_rg_240_2() {
+    for end in [End::Ended, End::OutsideCycle] {
+        let f = ended_by_the_close("again-merged", end);
+        let out = f.end("c").unwrap();
+        assert_eq!(int_of(&out, "released"), 2, "{end:?}");
+        assert_eq!(list_of(&out, "kept"), Vec::<String>::new());
+        freed(&f);
+    }
+}
+
+#[test]
+fn an_ended_item_whose_review_does_not_read_frees_nothing_rg_240_3() {
+    for end in [End::Ended, End::OutsideCycle] {
+        let f = ended_by_the_close("again-down", end);
+        let down = || PortError::Failed("rate limit".into());
+        let both = ["compose s-1: unreadable", "session s-1: unreadable"];
+        f.forge.fail_next(down());
+        let out = f.end("c").unwrap();
+        assert_eq!(list_of(&out, "kept"), both);
+        assert_eq!(f.questions().len(), 1);
+        // the pilot's answer does not replace a review that does not read
+        f.forge.fail_next(down());
+        let out = f.settle("c", "release").unwrap();
+        assert_eq!(list_of(&out, "kept"), both);
+        held(&f);
+        // the forge answers again: the next `end` frees them
+        f.end("c").unwrap();
+        freed(&f);
+    }
+}
+
+#[test]
+fn an_ended_item_whose_review_is_not_merged_waits_for_the_pilots_answer_rg_240_3() {
+    let f = ended_by_the_close("again-open", End::Ended);
+    let open = review(ForgeState::Open, "h1");
+    f.forge.put(ForgeKind::Review, REVIEW_AT, open);
+    let out = f.end("c").unwrap();
+    assert_eq!(
+        list_of(&out, "kept"),
+        ["compose s-1: not_proven", "session s-1: not_proven"]
+    );
+    held(&f);
+    f.settle("c", "release").unwrap();
+    freed(&f);
+}
+
+#[test]
+fn an_ended_item_that_names_no_review_waits_for_the_pilots_answer_rg_240_3() {
+    let f = ended_by_the_close("again-none", End::Ended);
+    let mut rec = f.get("c");
+    rec.review.clear();
+    f.put("c", &rec);
+    let out = f.end("c").unwrap();
+    assert_eq!(
+        list_of(&out, "kept"),
+        ["compose s-1: not_proven", "session s-1: not_proven"]
+    );
+    held(&f);
+}
+
+#[test]
+fn an_ended_item_whose_review_no_longer_exists_waits_for_the_pilots_answer_rg_240_3() {
+    let f = ended_by_the_close("again-gone", End::Ended);
+    let mut rec = f.get("c");
+    rec.review = "acme/app#404".into();
+    f.put("c", &rec);
+    let out = f.end("c").unwrap();
+    assert_eq!(
+        list_of(&out, "kept"),
+        ["compose s-1: not_proven", "session s-1: not_proven"]
+    );
+    f.settle("c", "release").unwrap();
+    freed(&f);
+}
+
+#[test]
+fn resources_of_an_ended_item_say_what_a_pass_would_do_rg_240_6() {
+    let f = ended_by_the_close("again-list", End::Ended);
+    let verdicts = |f: &Fx| {
+        let out = f.run(RESOURCES, &[("chantier", "c")], &[]).unwrap();
+        let Value::Object(o) = &out else { panic!() };
+        let Some(Value::List(rows)) = o.get("resources") else {
+            panic!()
+        };
+        let rows = rows.iter().map(|r| (txt(r, "kind"), txt(r, "verdict")));
+        rows.collect::<Vec<_>>()
+    };
+    let both = |v: &str| {
+        let row = |k: &str| (k.to_string(), v.to_string());
+        vec![row("compose"), row("session")]
+    };
+    assert_eq!(verdicts(&f), both("recoverable"));
+    let open = review(ForgeState::Open, "h1");
+    f.forge.put(ForgeKind::Review, REVIEW_AT, open);
+    assert_eq!(verdicts(&f), both("kept: not_proven"));
+    held(&f);
+}
+
+#[test]
+fn a_live_session_of_an_ended_item_keeps_its_own_reason_rg_240_3() {
+    let f = ended_by_the_close("again-live", End::Ended);
+    f.session_in("s-1", "c", "", "active", "fk");
+    let open = review(ForgeState::Open, "h1");
+    f.forge.put(ForgeKind::Review, REVIEW_AT, open);
+    let out = f.end("c").unwrap();
+    assert_eq!(
+        list_of(&out, "kept"),
+        ["compose s-1: not_proven", "session s-1: session_live"]
+    );
+    // the pilot's answer never ends a live session
+    let out = f.settle("c", "release").unwrap();
+    assert_eq!(list_of(&out, "kept"), ["session s-1: session_live"]);
+}
+
+#[test]
+fn an_abandoned_item_has_no_merge_to_wait_for_rg_240_5() {
+    let f = ended_by_the_close("again-abandoned", End::Abandoned);
+    let open = review(ForgeState::Open, "h1");
+    f.forge.put(ForgeKind::Review, REVIEW_AT, open);
+    let out = f.end("c").unwrap();
+    assert_eq!(list_of(&out, "kept"), Vec::<String>::new());
+    freed(&f);
 }

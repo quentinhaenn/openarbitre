@@ -118,7 +118,7 @@ impl Fx {
 
     /// The current `rev` a pilot write needs (ST-208 RG-208-50), when `args` sends none.
     fn rev_for(&self, args: &[&str]) -> Option<String> {
-        const PILOT: [&str; 6] = ["decide", "reopen", "amend", "end", "abandon", "review"];
+        const PILOT: [&str; 5] = ["decide", "reopen", "amend", "abandon", "review"];
         let pilot =
             args.len() > 2 && args[..2] == ["agents", "chantier"] && PILOT.contains(&args[2]);
         let at = args.iter().position(|a| *a == "--chantier")?;
@@ -455,85 +455,10 @@ impl Fx {
         let body = format!(r#"{{"state":"{state}","merged":{merged},"head":{{"sha":"{head}"}}}}"#);
         std::fs::write(self.dir.join("pr.json"), body).unwrap();
     }
-
-    fn items_with(&self, prefix: &str) -> usize {
-        let (_, d) = self.run(&["item", "list"], &[]);
-        let rows = d["items"].as_array().unwrap().clone();
-        let starts = |r: &&Json| r["id"].as_str().unwrap().starts_with(prefix);
-        rows.iter().filter(starts).count()
-    }
 }
 
-#[test]
-fn two_processes_ending_at_once_ask_one_question_and_return_once_prop_5() {
-    let f = fx("two-ends");
-    let a = session_of(&f.launch("alpha", "story-writer"));
-    let (code, d) = f.run(&["agents", "session", "stop", "--id", &a], &[]);
-    assert_eq!(code, 0, "{d}");
-    f.validate_all("alpha");
-    let give = [
-        "agents",
-        "chantier",
-        "review",
-        "--chantier",
-        "alpha",
-        "--locator",
-        "acme/app#7",
-    ];
-    assert_eq!(f.run(&give, &[]).0, 0);
-    // the review head is unknown here: the copy is kept (`unreadable`), the session goes
-    f.pr(true, &"f".repeat(40));
-    let rev = f
-        .rev_for(&["agents", "chantier", "end", "--chantier", "alpha"])
-        .unwrap();
-    let args = [
-        "agents",
-        "chantier",
-        "end",
-        "--chantier",
-        "alpha",
-        "--rev",
-        &rev,
-    ];
-    let spawn = || {
-        let mut c = f.c.cmd(&args, &f.vars(&[]));
-        c.stdout(std::process::Stdio::piped()).spawn().unwrap()
-    };
-    let (one, two) = (spawn(), spawn());
-    let (x, y) = (
-        one.wait_with_output().unwrap(),
-        two.wait_with_output().unwrap(),
-    );
-    let say = |o: &std::process::Output| String::from_utf8_lossy(&o.stdout).into_owned();
-    let codes = (x.status.code(), y.status.code());
-    assert_eq!(codes, (Some(0), Some(0)), "{} {}", say(&x), say(&y));
-    assert_eq!(f.items_with("cl-alpha-"), 1, "one question, not two");
-    let shown = f.show("alpha");
-    assert_eq!(shown["question"], "cl-alpha-1");
-    assert_eq!(shown["end"], "ended");
-    // the session was returned once: its private files are gone
-    assert!(
-        !f.c.store
-            .parent()
-            .unwrap()
-            .join("sessions")
-            .join(&a)
-            .exists()
-    );
-    // the copy is kept and intact
-    let copy =
-        f.c.store
-            .parent()
-            .unwrap()
-            .join("worktrees")
-            .join(anvil_agents::key::id("p-", "p"))
-            .join("alpha")
-            .join(&a);
-    assert!(copy.exists());
-}
-
-/// The review given and merged, the work item ready to end: `end` has to read the forge.
-fn ready_to_end(f: &Fx) {
+/// The review given and merged, one copy left: `resources` has to read the forge.
+fn merged_with_a_copy(f: &Fx) {
     let a = session_of(&f.launch("alpha", "story-writer"));
     assert_eq!(f.run(&["agents", "session", "stop", "--id", &a], &[]).0, 0);
     f.validate_all("alpha");
@@ -550,31 +475,36 @@ fn ready_to_end(f: &Fx) {
     f.pr(true, &"f".repeat(40));
 }
 
+const RESOURCES: [&str; 5] = ["agents", "chantier", "resources", "--chantier", "alpha"];
+
 fn gh_tokens(f: &Fx) -> Vec<String> {
     let log = std::fs::read_to_string(f.dir.join("gh-tokens")).unwrap_or_default();
     log.lines().map(String::from).collect()
 }
 
 #[test]
-fn the_end_reads_the_review_with_the_environment_account_never_the_ambient_login() {
+fn the_review_is_read_with_the_environment_account_never_the_ambient_login() {
     // ST-148 F-1: the agents module's forge.
     let f = fx("end-token");
-    ready_to_end(&f);
-    let (code, d) = f.run(&["agents", "chantier", "end", "--chantier", "alpha"], &[]);
+    merged_with_a_copy(&f);
+    let (code, d) = f.run(&RESOURCES, &[]);
     assert_eq!(code, 0, "{d}");
+    assert_eq!(d["resources"][0]["kind"], "copy", "{d}");
     let tokens = gh_tokens(&f);
     assert!(!tokens.is_empty());
     assert!(tokens.iter().all(|t| t == "tok-alice"), "{tokens:?}");
 }
 
 #[test]
-fn the_end_without_an_account_does_not_read_the_forge() {
+fn without_an_account_the_forge_is_not_read() {
     let f = fx_with("end-no-account", false);
-    ready_to_end(&f);
-    let (code, d) = f.run(&["agents", "chantier", "end", "--chantier", "alpha"], &[]);
-    // No account: the review is unreadable, so the chantier is not ended (as a forge outage).
-    assert_ne!(code, 0, "{d}");
-    assert_eq!(d["error"]["id"], "chantier_not_ended", "{d}");
+    merged_with_a_copy(&f);
+    let (code, d) = f.run(&RESOURCES, &[]);
+    // no account: the review does not read, so the copy is kept (as a forge outage)
+    assert_eq!(code, 0, "{d}");
+    let copy = &d["resources"][0];
+    assert_eq!(copy["kind"], "copy", "{d}");
+    assert_eq!(copy["verdict"], "kept: unreadable", "{d}");
     assert!(gh_tokens(&f).is_empty());
 }
 
@@ -582,8 +512,6 @@ fn the_end_without_an_account_does_not_read_the_forge() {
 fn every_write_of_a_work_item_waits_for_the_launch_lock_rg_1_11() {
     let f = fx("lock");
     f.launch("alpha", "story-writer");
-    f.validate_all("alpha");
-    f.pr(true, &"f".repeat(40));
     let data = f.c.store.parent().unwrap().to_path_buf();
     let held = std::fs::OpenOptions::new()
         .create(true)
@@ -592,14 +520,16 @@ fn every_write_of_a_work_item_waits_for_the_launch_lock_rg_1_11() {
         .unwrap();
     held.lock().unwrap();
     let rev = f
-        .rev_for(&["agents", "chantier", "end", "--chantier", "alpha"])
+        .rev_for(&["agents", "chantier", "review", "--chantier", "alpha"])
         .unwrap();
     let args = [
         "agents",
         "chantier",
-        "end",
+        "review",
         "--chantier",
         "alpha",
+        "--locator",
+        "acme/app#7",
         "--rev",
         &rev,
     ];
@@ -611,11 +541,11 @@ fn every_write_of_a_work_item_waits_for_the_launch_lock_rg_1_11() {
     std::thread::sleep(std::time::Duration::from_millis(800));
     assert!(
         child.try_wait().unwrap().is_none(),
-        "ended while the lock was held"
+        "written while the lock was held"
     );
     drop(held);
     assert_eq!(child.wait().unwrap().code(), Some(0));
-    assert_eq!(f.show("alpha")["end"], "ended");
+    assert_eq!(f.show("alpha")["review"], "acme/app#7");
 }
 
 #[test]

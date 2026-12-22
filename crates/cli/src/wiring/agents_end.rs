@@ -103,9 +103,9 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
             ],
         ),
-        mutating(action(
+        pilot(action(
             END,
-            "Returns what a finished work item created, and asks about the rest (idempotent). The pilot only.",
+            "Returns what a finished work item created, and asks about the rest (idempotent).",
             vec![name(), super::scope::project_input(), rev_input()],
             ended_out(),
         )),
@@ -165,6 +165,8 @@ struct Env<'e, 'c, S, R> {
     key: String,
     repo: String,
     review: String,
+    /// Why a pass on an ended work item may free no container and no session (RG-240-3).
+    unproven: Option<Reason>,
 }
 
 impl<S: Store, R: Repo> Env<'_, '_, S, R> {
@@ -352,7 +354,12 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
                 return Verdict::Kept(Reason::Unreadable);
             };
             let rec = all.iter().find(|s| s.id == r.id);
-            rec.map_or(Verdict::Recoverable, |s| session_verdict(s.lifecycle()))
+            let own = rec.map_or(Verdict::Recoverable, |s| session_verdict(s.lifecycle()));
+            // the session's own reason comes first (RG-240-3)
+            match (own, self.0.unproven) {
+                (Verdict::Recoverable, Some(why)) => Verdict::Kept(why),
+                (own, _) => own,
+            }
         })
     }
 
@@ -428,7 +435,7 @@ impl<S: Store, R: Repo> Kind for Compose<'_, '_, '_, S, R> {
     }
 
     fn verdict<'a>(&'a self, _: &'a Resource) -> LocalBoxFuture<'a, Verdict> {
-        Box::pin(async { Verdict::Recoverable })
+        Box::pin(async move { self.0.unproven.map_or(Verdict::Recoverable, Verdict::Kept) })
     }
 
     /// `docker compose -p <name> down`: never volumes, never images.
@@ -486,6 +493,7 @@ impl<R: Repo> Agents<R> {
         ctx: &'e Context<'c, S>,
         name: &str,
         st: &Stored,
+        unproven: Option<Reason>,
     ) -> Result<Env<'e, 'c, S, R>, ActionError> {
         Ok(Env {
             agents: self,
@@ -495,7 +503,24 @@ impl<R: Repo> Agents<R> {
             key: st.key.clone(),
             repo: st.repo.clone(),
             review: st.rec.review.clone(),
+            unproven,
         })
+    }
+
+    /// RG-240-2, 3: the merge of an ended work item, read again; `None` when merged or not ended.
+    async fn merge_read(&self, st: &Stored) -> Option<Reason> {
+        if !matches!(st.rec.end, End::Ended | End::OutsideCycle) {
+            return None;
+        }
+        if st.rec.review.is_empty() {
+            return Some(Reason::NotProven);
+        }
+        let read = self.forge.read(&st.repo, ForgeKind::Review, &st.rec.review);
+        match read.await {
+            Ok(o) if o.state == ForgeState::Merged => None,
+            Ok(_) | Err(PortError::NotFound) => Some(Reason::NotProven),
+            Err(_) => Some(Reason::Unreadable),
+        }
     }
 
     /// The names of the work items of the same project that ended (the one being closed included).
@@ -559,6 +584,8 @@ impl<R: Repo> Agents<R> {
             }
             None
         };
+        // read before the end is settled: the first `end` has already read it (RG-240-5)
+        let unproven = self.merge_read(&st).await;
         let st = match ev {
             Some(ev) => match pilot_apply(name, &st, &ev, rev, "", ctx.clock.now())? {
                 Applied::Step(step) => settle_end(ctx, st, step).await?,
@@ -566,14 +593,14 @@ impl<R: Repo> Agents<R> {
             },
             None => st,
         };
-        let env = self.env(ctx, name, &st).await?;
+        let env = self.env(ctx, name, &st, unproven).await?;
         let out = self.pass(&env, false).await?;
         self.record_pass(ctx, name, &st, &out).await?;
         let st = load(&ctx.store, &st.key).await?.ok_or_else(unknown)?;
         Ok(report(name, &st, &out))
     }
 
-    /// RG-ST39-2.3: the end `st` is in, read from the forge (this is its only reader).
+    /// RG-ST39-2.3: the end `st` is in, read from the forge (its only reader; see `merge_read`).
     async fn ended_state(&self, st: &Stored) -> Result<End, Refusal> {
         let not = |why: String| Refusal::new(CHANTIER_NOT_ENDED, "chantier", why);
         let merged = match st.rec.review.as_str() {
@@ -693,7 +720,8 @@ impl<R: Repo> Agents<R> {
         }
         let mut out = Outcome::default();
         if answer == "release" {
-            let env = self.env(ctx, name, &st).await?;
+            let unproven = self.merge_read(&st).await;
+            let env = self.env(ctx, name, &st, unproven).await?;
             out = self.pass(&env, true).await?;
         }
         let ops = close_item(&items, &st.question);
@@ -714,7 +742,8 @@ impl<R: Repo> Agents<R> {
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let st = read_stored(ctx, name, project).await?.ok_or_else(unknown)?;
-        let env = self.env(ctx, name, &st).await?;
+        let unproven = self.merge_read(&st).await;
+        let env = self.env(ctx, name, &st, unproven).await?;
         let compose = Compose(&env);
         let kinds: [&dyn Kind; 3] = [&compose, &Copies(&env), &Sessions(&env)];
         let (mut rows, mut unavailable, mut all) = (Vec::new(), Vec::new(), Vec::new());

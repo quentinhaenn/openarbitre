@@ -162,6 +162,13 @@ test('settling and declaring ended report what the engine did, and what it could
   assert.equal(await said(ended, { found: 'unknown', reconcile: 'due' }), 'Done: Declare s-7 ended. The tool could not be read: its process may still be running. The next agent can start: use Reconcile now.')
 })
 
+test('ST-240 cleaning up a closed work item asks first, and says it frees nothing on an old merge', async () => {
+  const clean = verb({ action: 'clean_up', label: 'Clean up', name: 'agents.chantier.end', input: { chantier: 'at-10', rev: 9 }, takesNote: false, confirm: true })
+  assert.equal(confirmWords(clean), 'The work item is already closed. Anvil frees its containers, ended sessions and clean copies. Unless it was abandoned, its merge is read again first. What Anvil keeps, it asks you about.')
+  const w = wire({ ok: true, data: { end: 'ended', released: 2, kept: [], unavailable: [] } })
+  assert.equal((await sendVerb(w.send, [clean], 'clean_up', { confirmed: true })).text, 'Ended as ended: 2 resources released, nothing kept.')
+})
+
 test('a note says where it went, and when no session could receive it', async () => {
   const said = async (sent_to: string, note: string, launched = '') => (await sendVerb(wire({ ok: true, data: { sent_to, launched } }).send, [verb()], 'resume', { note })).text
   assert.match(await said('orchestrator', 'x'), /^Done: Resume\. Your note went to the project's orchestrator\.$/)

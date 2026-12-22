@@ -331,3 +331,47 @@ fn timing_of_resources_on_a_copy_with_a_build_directory() {
     let Value::Object(o) = out else { panic!() };
     assert!(matches!(o.get("space"), Some(Value::Int(n)) if *n >= 40_000 * 64));
 }
+
+#[test]
+fn two_ends_at_once_ask_one_question_and_return_once_prop_5() {
+    let r = real("two-ends");
+    let copy = r.copy("c", "s-1");
+    r.finished("c");
+    // the review head is unknown here: the copy is kept (`unreadable`), the session goes
+    let head = "f".repeat(40);
+    r.review(ForgeState::Merged, &head);
+    let (dir, repo) = (r.dir.clone(), r.repo.clone());
+    let end = || {
+        let forge = Rc::new(SimForge::default());
+        let me = Real {
+            store: crate::store::open(&dir.join("s.db")).expect("store"),
+            agents: Agents::new(Git, Shared(forge.clone())).with_data(dir.clone()),
+            clock: SimClock::new(5_000),
+            dir: dir.clone(),
+            repo: repo.clone(),
+            forge,
+        };
+        me.review(ForgeState::Merged, &head);
+        let ended = me.end("c");
+        let Value::Object(o) = &ended else { panic!() };
+        let Some(Value::Int(n)) = o.get("released") else {
+            panic!()
+        };
+        (*n, txt(&ended, "question"))
+    };
+    let held = lock(&dir).unwrap();
+    let mut got = std::thread::scope(|s| {
+        let two = [s.spawn(end), s.spawn(end)];
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(
+            two.iter().all(|t| !t.is_finished()),
+            "both wait for the lock"
+        );
+        drop(held);
+        two.map(|t| t.join().expect("an end"))
+    });
+    got.sort();
+    let q = "cl-c-1".to_string();
+    assert_eq!(got, [(0, q.clone()), (1, q)], "returned once, asked once");
+    assert!(copy.exists());
+}

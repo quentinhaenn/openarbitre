@@ -1419,15 +1419,17 @@ fn settle_rows_are_accepted_and_a_stale_question_gives_no_row() {
         .run_as(None, SETTLE_ACTION, recipe(&release, ""))
         .expect("the row's expects are accepted");
     assert_eq!(text(&out, "chantier"), C);
-    // the question is closed: a read that still carried the rows would be stale; now none
+    // the question is closed: its rows leave, the cleanup row takes their place
     let s = shown(&f);
-    assert_eq!(action_ids(&s, "other_actions").len(), 5);
+    assert_eq!(action_ids(&s, "other_actions")[5..], ["clean_up"]);
     plant_question("cl-c-2", StoredStatus::Done);
-    assert_eq!(
-        action_ids(&shown(&f), "other_actions").len(),
-        5,
-        "a closed question gives no row"
-    );
+    let s = shown(&f);
+    assert_eq!(action_ids(&s, "other_actions")[5..], ["clean_up"]);
+    let clean = row_named(&s, "other_actions", "clean_up");
+    let out = f
+        .run_as(None, END_ACTION, recipe(&clean, ""))
+        .expect("the row's expects are accepted");
+    assert_eq!(text(&out, "chantier"), C);
 }
 
 // ---- T-9: golden samples (RG-217-30, 31, 32, 39) ----
@@ -1815,7 +1817,7 @@ fn golden_10_has_no_since() {
 }
 
 #[test]
-fn golden_21a_has_five_other_actions() {
+fn golden_21a_has_its_five_other_actions_then_its_cleanup() {
     assert_eq!(
         ids_of("21a_ended", "other_actions"),
         [
@@ -1823,7 +1825,8 @@ fn golden_21a_has_five_other_actions() {
             "declare_lost",
             "declare_ended",
             "reconcile_now",
-            "resume"
+            "resume",
+            "clean_up"
         ]
     );
     assert_eq!(
