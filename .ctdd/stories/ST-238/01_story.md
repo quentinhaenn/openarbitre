@@ -12,18 +12,19 @@ Full cycle (authorization), sheet in one document. Signed in principle by the pi
 ## Rules
 
 - **RG-238-1** `agents.chantier.end` is `pilot_only`. Any principal but the authenticated pilot is refused `pilot_only` at dispatch, nothing read or written. It leaves the CLI and MCP surfaces, as `abandon` and `settle` did.
-- **RG-238-2** `end` on a work item already `ended` or `outside_cycle` reads the review again before its cleanup pass. Merged: the pass runs as before.
-- **RG-238-3** Otherwise that pass frees no container and no session, and keeps each with a reason:
-  - the review does not read: `unreadable`, which the pilot's `release` does not cover (a later `end` tries again);
-  - the review reads and is not merged, or the work item names no review: `not_proven`, which `release` covers.
-  A session still live keeps its reason `session_live`. What is kept opens the end question, as today.
+- **RG-238-2** On a work item already `ended` or `outside_cycle`, a cleanup pass (`end` again, or `settle` with `release`) reads the review first. Merged: the pass runs as before.
+- **RG-238-3** Otherwise that pass frees a container or a session only on the pilot's answer, and never when the review does not read:
+  - the review does not read: `unreadable`, which `release` does not cover (a later pass tries again);
+  - the review is not merged, does not exist any more, or the work item names none: `not_proven`, which `release` covers.
+  A harder reason of a session comes first (`session_live`, its record unreadable). What `end` keeps opens the end question, as today.
 - **RG-238-4** Copies do not change: each already reads the merge and its head at every pass.
 - **RG-238-5** Unchanged, and why:
-  - the first `end` reads the merge to decide the end;
-  - `abandon`, and `end` on an `abandoned` work item: the pilot said there is no merge to wait for;
-  - `settle` with `release`: the pilot's answer to a question that lists what is kept.
+  - the first `end` decides the end: it reads the review, or, for a work item that names none with every phase validated, ends without one (signed in ST-39);
+  - `abandon`, and any pass on an `abandoned` work item: the pilot said there is no merge to wait for.
+- **RG-238-6** `agents.chantier.resources` gives these verdicts on an ended work item (it says what a pass would do now).
+- **RG-238-7** The page can always start the cleanup of a final work item: with no end question open, `other_actions` ends with the row `clean_up` (`agents.chantier.end`, `rev`, `confirm`, label `Clean up`). Until now only a terminal could: the close at merge opens no question and serves no verb.
 
-No new name, id, field or stored record.
+One new `action` value (`clean_up`); no new refusal id, field or stored record.
 
 ## Acceptance
 
@@ -31,26 +32,29 @@ No new name, id, field or stored record.
 |---|---|---|---|
 | AC-1 | any work item | `end` by a terminal without a session, an agent without or with a session, an untrusted client | refused `pilot_only`; the pilot passes |
 | AC-2 | ended, review merged, one ended session, one container | `end` again | both freed |
-| AC-3 | the same, the forge does not answer | `end` again | nothing freed; both kept `unreadable`; one question |
+| AC-3 | the same, the forge does not answer | `end` again, then `settle` `release` with the forge still down | nothing freed by either; both kept `unreadable`; one question. The forge answers: `end` frees both |
 | AC-4 | the same, the review reads open, then the pilot answers `release` | `end`, then `settle` | first kept `not_proven`; then freed |
-| AC-5 | ended with no review named | `end` again | both kept `not_proven` |
+| AC-5 | ended with no review named, or a review that no longer exists | `end` again | both kept `not_proven` |
 | AC-6 | `abandoned`, a session that ended since | `end` | freed, no forge read needed |
 | AC-7 | ended by the close at merge, never by `end`, the forge down | first `end` | nothing freed |
-| AC-8 | the same with a live session | `end` | `session_live`, not `not_proven` |
+| AC-8 | ended, a live session, the review open | `end`, then `release` | `session_live` both times: never released |
+| AC-9 | ended, the review open | `resources` | container and session `kept: not_proven` |
+| AC-10 | a final work item, no question open, then one open | `show` | `clean_up` last with the current `rev`; then the two `settle` rows and no `clean_up` |
+| AC-11 | the launch lock is held | two `end` at once | both wait; then one question, each resource returned once |
 
 ## Design
 
-- `wiring/agents_end.rs`: `END` goes through `pilot(...)`. `Env` gets `unproven: Option<Reason>`, set by `end_run` only on the already-ended path of `end`; the kinds `Compose` and `Sessions` answer it as their verdict. One new helper reads the review (`merge_read`).
-- The handler's refusal `not_pilot_action` stays as a second line; dispatch answers first.
-- The interface already sends `end` through the pilot route, like `abandon`: no change.
+- `wiring/agents_end.rs`: `END` goes through `pilot(...)`. `Env` gets `unproven: Option<Reason>`, read by one helper (`merge_read`) for a pass on an `ended` or `outside_cycle` work item, and in `resources`. `Compose` answers it as its verdict; `Sessions` only where it would answer `Recoverable`.
+- `agents/src/view.rs`: the row `clean_up` where the `settle` rows are built.
+- `crates/web/ui/src/pilotWrites.ts`: the words the pilot confirms for `clean_up`. The page already sends the served verbs of `other_actions`.
 - `crates/cli/tests/pilot_only/ST-238.txt` lists the name.
 
 ## Tests that lose their surface
 
-Four tests of `crates/cli/tests/agents_chantier.rs` call `end` through the binary. What each protects is kept elsewhere: the account used for the forge read, and no read without an account, through `agents.chantier.resources` (it reads the same review); the launch lock through `agents.chantier.review`; two ends at once in process, on two connections to one store.
+Four tests of `crates/cli/tests/agents_chantier.rs` call `end` through the binary. What each protects is kept: the account of the forge read, and no read without an account, through `agents.chantier.resources` with a copy present; the launch lock of a write through `agents.chantier.review`; the lock of `end` and two ends at once in process, on two connections to one store.
 
 ## Tasks
 
-- T-1 red tests (AC-1 to AC-8) and the four moved tests. Files: `agents_end_tests.rs`, `agents_end_real_tests.rs`, `agents_bound_tests.rs`, `tests/agents_chantier.rs`, `tests/pilot_only/ST-238.txt`.
-- T-2 code. File: `agents_end.rs`. Reuse: `pilot`, `Env`, `copy_verdict`'s reasons, `session_verdict`.
-- T-3 contract rows (`docs/contract/ST-238.md`), and the sentences of ST-197, ST-208 and the lifecycle decision that say otherwise.
+- T-1 red tests (AC-1 to AC-8) and the four moved tests. Files: `agents_end_tests.rs`, `agents_end_real_tests.rs`, `crates/agents/tests/view.rs`, `tests/agents_chantier.rs`, `tests/pilot_only/ST-238.txt`, `pilotWrites.test.ts`.
+- T-2 code. Files: `agents_end.rs`, `view.rs`, `pilotWrites.ts`. Reuse: `pilot`, `Env`, `copy_verdict`'s reasons, `session_verdict`.
+- T-3 contract rows (`docs/contract/ST-238.md`), and the sentences of ST-197, ST-208, ST-217 and the lifecycle decision that say otherwise.
