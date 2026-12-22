@@ -18,7 +18,7 @@ use super::foundation::{list, object, prop, string, text};
 use super::snapshot;
 use crate::serve::refresh::{FLIGHTS, Flights};
 
-const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
+pub(crate) const ENVIRONMENTS: [&str; 2] = ["employer", "personal"];
 
 pub struct Prs {
     forge: Box<dyn PullForge>,
@@ -288,7 +288,7 @@ fn pr_value(pr: &anvil_prs::Pr) -> Value {
     object(v)
 }
 
-async fn login_of<S: Store>(
+pub(crate) async fn login_of<S: Store>(
     view: &ModuleStore<'_, S>,
     env: &str,
 ) -> Result<Option<String>, StoreError> {

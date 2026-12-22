@@ -563,6 +563,9 @@ impl<S: Store> Module<S> for Diff {
             diff_read::descriptor(),
             diff_read::report_descriptor(),
         ]
+        .into_iter()
+        .chain(diff_interpret::descriptors())
+        .collect()
     }
 
     fn execute<'a>(
@@ -579,6 +582,9 @@ impl<S: Store> Module<S> for Diff {
                 "diff.hook.install" => install_hook(&ctx.store).await,
                 "diff.excerpt" => diff_read::excerpt(&input),
                 "diff.report" => diff_read::report(&input, &ctx.store).await,
+                "diff.interpret" => diff_interpret::interpret(&input, ctx).await,
+                "diff.policy.set" => diff_interpret::set_policy(&input, ctx).await,
+                "diff.interpretation.purge" => diff_interpret::purge(&input, ctx).await,
                 _ => anvil_diff::check_against(&current_dir()?, text(&input, "base")),
             }
         })
@@ -627,10 +633,33 @@ impl<S: Store> Module<S> for Diff {
                     });
                 }
             }
+            for (category, id) in records.iter().filter(|(c, _)| c == diff_current::REPORT) {
+                let Some(st) = present(view.state(category, id).await?) else {
+                    continue;
+                };
+                if diff_current::unreadable(id, st.text("body").as_deref()) {
+                    problems.push(Problem {
+                        record: RecordId {
+                            module: view.module().into(),
+                            category: category.clone(),
+                            id: id.clone(),
+                        },
+                        id: "report_unreadable".into(),
+                        message: format!("report {id}: not a stored report of that id"),
+                    });
+                }
+            }
             Ok(problems)
         })
     }
 }
+
+#[path = "diff_current.rs"]
+mod diff_current;
+pub(crate) use diff_current::with_forge;
+
+#[path = "diff_interpret.rs"]
+mod diff_interpret;
 
 #[path = "diff_read.rs"]
 mod diff_read;
@@ -646,3 +675,9 @@ mod review_tests;
 #[cfg(test)]
 #[path = "diff_store_tests.rs"]
 mod store_tests;
+
+#[cfg(test)]
+#[path = "diff_interpret_tests.rs"]
+// The test shares `tests/support/fake_claude.rs` with the adapter tests.
+#[allow(clippy::duplicate_mod)]
+mod interpret_tests;

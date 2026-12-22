@@ -178,3 +178,28 @@ Independent reviewer (Opus), read only, two passes, skills `reviewer` and `ponyt
 
 Each fixed behaviour has a test that failed before its fix, except F6 and F17 (speed) and the range check of a truncated commit in C8.
 Deletions proposed by ponytail-review: applied (test helpers shared, one constructor for a line range, one for a limit, `floor_high`).
+
+## PR 2b (2026-12-22, T-13, T-16, W2-E)
+
+Independent Opus reviewer on `8b83bd2f..554512b0`, by reading only: **approve after fixes**, 0 blocking, 7 major, 9 minor. No path to the model without an act of the pilot. The fixes below were not read again by the reviewer; each has a test that failed first unless said otherwise.
+
+| Id | Finding | Outcome |
+|---|---|---|
+| R-1 | a slow report of an old head replaced a newer one | fixed (S6) |
+| R-2 | a reset undone lost paid decisions (withdrawn, or kept without their text) | fixed (S5) |
+| R-3 | a transient analyzer failure stayed in the current report | fixed (S5) |
+| R-4 | one unreadable record blocked `diff.report` | fixed (S8); no repair action: known limit |
+| R-5 | `origin/main` and `main` gave two analyses, so a second payment without notice | fixed (S3) |
+| R-6 | production wiring and critical rules without a failing test | tests added, one through the real dispatch with a counted fake binary |
+| R-7 | a purge does not erase the quoted sources | text corrected: P2, L-3, X-1, X-5 |
+| R-8, R-9, R-13 | cost lost when storing fails; retargeted pull request; display | fixed; the screen itself was type-checked, not rendered |
+| R-10, R-16 | orphan request file; lock error named as a running run | fixed, no test |
+| R-11 | cost grows with every pull request | `ponytail:` note |
+| R-12 | read-only data directory | left: the store itself needs to write there |
+| R-14, R-15 | wording, state | fixed |
+
+Over-engineering: `unsent`, double comparison load and `int` done. Not done: sharing `private_write` and `lock` with `agents_session.rs`, because modules do not depend on each other.
+
+Known and left: the `base_key` of an `unavailable` report keeps `origin/` (at worst one duplicate record); when several earlier reports of one analysis hold the same decision with different texts, the first by record key is given back.
+
+Lot 2 (pilot, 2026-12-22): conditions L-2 and L-3 applied to the action texts, the Review page (`runWords`) and the contract. Text only; tested, not read again by an independent reviewer.

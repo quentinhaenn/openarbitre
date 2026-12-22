@@ -105,3 +105,13 @@ One change at a time on the source, suites `compose`, `carry` and `revision` run
 | a cited line is followed by its rank in the block | `st207_a_decision_on_part_of_a_block_never_slides_to_a_line_it_did_not_cite` |
 | two empty texts count as the same text | `st207_two_unrelated_additions_at_one_point_do_not_match` |
 | callers left out of the evidence revision | `st207_a_new_caller_or_a_raised_zone_changes_the_revision_of_identical_code`, `st207_identical_code_with_new_evidence_does_not_keep_its_text` |
+
+## PR 2b (2026-12-22)
+
+Each was tried alone, made at least one test fail, and was restored.
+
+- Stored report: id without the predecessor; base key without the sources; comparison never kept; withdrawn ids not counted; unknown key accepted.
+- Action: `current` moved after a late result; `already_interpreted` skipped; `ai_for_in` ignoring its list; request left in the run record; the caller's `forge` kept; `taken` empty; no `started` record; no carry at a new head.
+- After the review: no check that `current` moved; restore of withdrawn decisions only; no run record when storing fails; `with_forge` not called; `ai: None` in the dispatch; every failure treated as not sent; `unavailable` moving `decided`; a report's own comparison ignored.
+- Display: alert on a claim of the model; quote equal to the text shown twice; a hidden character left out; "no stated role" first.
+- After lot 2: "changed lines" said without "those of cycle documents included".

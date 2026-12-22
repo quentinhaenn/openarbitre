@@ -267,3 +267,23 @@ Rules added or changed: added 46, 47; changed 1, 4, 5, 6, 12 (V1), 14, 15, 17, 1
 | DA-13 | unrelated additions matched | C1, C3, W-6 |
 | DA-14 | display contradicts the principle | W2-E, in PR 2b |
 | DA-15 | id mapping; two cuts | B1, B6, A4 |
+
+## PR 2b, rules S1 to P4 (2026-12-22, Opus)
+
+On `02c_wave2b.md` v1, before any code. Verdict: do not start coding. 4 blocking, 7 major, 6 minor, all accepted; v2 was not reviewed again. The reviewer read code and specs and ran nothing.
+
+| Id | Objection | Folded into |
+|---|---|---|
+| B1 | ancestry cannot say which head is current (reset, moved base, any caller) | S1, S2 |
+| B2 | one key for two contents; an interpreted report lost | S3, S5 |
+| B3 | purge and retention did not erase | P2, L-3 |
+| B4 | ways to pay twice | I1, I4 |
+| M1 | a crash left a paid call without a trace | I6, S4, known limit |
+| M2 | "nothing left to explain" undefined | I5 |
+| M3 | the predecessor's comparison may be missing | S3 |
+| M4 | case of the repository name | S1 |
+| M5 | attempts lost on an error | I8 |
+| M6 | a failure without a call replaced a good report | I7 |
+| M7 | "cycle documents off" is not fully off | P1, L-2 |
+| Minor | unreadable report, words of I1 and I2, lock directory, `interpret_not_found`, server workers | S8, I1, I2, S6, P2, I3 |
+| L-1 | cost understated; other departures unnamed | L-1 to L-5 |
