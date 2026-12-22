@@ -1,6 +1,6 @@
 # ST-241: let a project's external sessions record results, and nothing else
 
-**Status: contract to sign by the pilot. No code before.** Zone Full (authorization, presence). Rows: `docs/contract/ST-241.md`.
+**Status: agreed in principle by the pilot on 2026-12-22 (D-1, D-3; D-2 for now, the terminal's rights go to ST-243). Signature suspended on two points: "A restored backup" and "Each way in", below. No code before.** Zone Full (authorization, presence). Rows: `docs/contract/ST-241.md`.
 
 ## Need
 
@@ -34,11 +34,12 @@ Vocabulary: an **external session** is an agent session Anvil did not start. An 
 1. In Settings > Agents, I choose a project, give a name ("chat"), see the three actions granted, and confirm with the presence window open.
 2. Anvil writes a private file and shows the command to copy: `claude --settings <file>`. The token is never displayed.
 3. A session started with that file, on the command line or over MCP, records and delivers results of that project. Needs you says "chat, project bulq".
-4. "Revoke": from the next call on, every session that keeps this identity is refused everything. One that drops it is a terminal again, as today.
+4. If I put an old backup back, no revoked access comes back to life, and the page tells me which ones stopped.
+5. "Revoke": from the next call on, every session that keeps this identity is refused everything. One that drops it is a terminal again, as today.
 
 ## Who made a write (P2)
 
-Two facts, never mixed:
+**The author is the registered access, never a person nor one conversation. Several conversations can share one access, and Anvil cannot tell them apart with certainty.** Two facts, never mixed:
 
 - **Proven: the enrolment.** The caller held the token of `chat`. Recorded in `asked_by` and `ready_by` as `external:<id>`.
 - **Declared: the conversation.** The tool gives each session an identifier (`CLAUDE_CODE_SESSION_ID`, seen in the environment of a session of 2026-12-22). Anvil records it by itself next to the author. It finds the chat again. It is **not** proof: a program can change it.
@@ -70,15 +71,58 @@ A correction does not erase the first author from the store file, which only add
 
 What A costs: a session that also uses memory or `law.*` through Anvil cannot do so with this identity. The refusal says which actions it holds, not how to drop the identity.
 
+## A restored backup
+
+**Today.** `anvil serve` writes one dated copy of the store a day beside it (`<store>.<date>.bak`), and `anvil.store.backup` makes one on demand. There is no restore command: restoring is copying a file by hand. Nothing in the store can tell that it is an old copy, so an access revoked since would live again.
+
+**The mark outside the store exists already: the access's own private file.** Revoking deletes it. So the file has to be there, and be the same one, for the access to hold:
+
+- at enrolment the store records the file's number given by the disk (its inode);
+- at every call Anvil checks that the file is there with that number, else it refuses.
+
+| What is put back | A revoked access | An access not revoked |
+|---|---|---|
+| the store file alone, by hand | refused: its file is gone | still holds |
+| the whole Anvil folder (Time Machine, `cp`, archive) | refused: a copied file has another number | **refused too**: every external access is invalidated |
+| the backup opened where it lies, or copied elsewhere | refused | in the same folder: still holds; elsewhere: refused |
+| the whole disk, from a snapshot | **lives again**: nothing changed for Anvil to see | still holds |
+
+Measured on this Mac (APFS): `cp -Rp`, a clone copy, `ditto`, `tar` and `rsync` each give the copy another number; `mv` keeps it; three files created after a deletion did not reuse it. Not measured: a real Time Machine restore, another disk format.
+
+**Nothing silent.** Settings > Agents shows each access as active, revoked, or "refused: its file is missing or was replaced. This happens after a restore. Register it again." The refused session gets the same reason.
+
+Rejected: a counter outside the store that invalidates every access when it does not match. It protects no better (a folder put back brings the counter back with it), adds a file to keep in step, and cuts accesses that were never revoked.
+
+## Each way in
+
+What a caller can do with `agents.result.await` and `.deliver`:
+
+| Way in | Without proof | Access registered for the project | Started session | Pilot |
+|---|---|---|---|---|
+| Command line | `identity_mismatch` | allowed, in its project | refused by its role card | has no proof there: `identity_mismatch` |
+| MCP | the same | allowed, in its project | the same | the same |
+| HTTP, no `Origin`, or one that is not the page's | 403 | 403 | 403 | 403 |
+| HTTP, the page's `Origin` only | `principal_forbidden` | the same | the same | the same |
+| HTTP, all the page's headers, no secret or a wrong one | `identity_mismatch` | the same: HTTP does not look at the identity | the same | the same |
+| HTTP, the page's headers and the secret of the open window | cannot have it without Touch ID, or without reading the page's memory | the same | the same | **allowed** |
+| HTTP, `/api/pilot/` | `not_pilot_action` | the same | the same | the same |
+
+So no write of a result passes over HTTP without the secret. The six refused HTTP cases have a test on a real throwaway server in #634 (`no_entrance_lets_an_unproven_caller_write_a_result`), written and not run yet. That the secret lets you write is read in the code, not tried.
+
+**What HTTP does not isolate**, for an access as for any program of your Unix user:
+
+- **reading**: every read of the page, the results included, needs no proof;
+- **the terminal's other writes**: with the page's headers, everything not reserved to you. That is ST-243.
+
 ## Rules
 
 - **RG-241-1 Enrol.** The pilot only, presence window open. `project` registered; `name` `[a-z0-9-]`, 1 to 32, unique among the project's enrolments not revoked. It grants exactly three actions, shown before the confirmation and stored with the enrolment: `agents.result.await`, `agents.result.deliver`, `agents.result.list`. A later release that offers more does not widen an existing enrolment.
-- **RG-241-2 Identity.** Id `ext-<16 hex>`, token `ext-<64 hex>`, both random. The store keeps the digest. The answer gives the path of the file, never the token.
+- **RG-241-2 Identity.** Id `ext-<16 hex>`, token `ext-<64 hex>`, both random. The store keeps the digest and the file's number. The answer gives the path of the file, never the token.
 - **RG-241-3 File.** `<data>/external/<id>/settings.json`, mode 0600 in a 0700 directory: `ANVIL_SESSION`, `ANVIL_SESSION_TOKEN`, and `ANVIL_STORE` when Anvil does not use its default store. Nothing else: no permission, no tool server. When it cannot be written, no enrolment is recorded.
-- **RG-241-4 Check.** On the command line and over MCP, a caller whose **name or token** begins with `ext-` must match an enrolment, not revoked, of the store that is open; else `identity_mismatch` on every action. **It is never taken for a terminal**: not with another store, a backup, an unreadable record, nor a token under another name. Then the action must be in its list, else `external_forbidden`. Both checks come before the input is read and before anything is shown or marked as read.
-- **RG-241-5 Revoke.** The pilot only, no confirmation beyond the window. The record stays, with `revoked_at`. The file is deleted; if it cannot be, the enrolment is revoked all the same and the answer says so. No undo: enrol again.
+- **RG-241-4 Check.** On the command line and over MCP, a caller whose **name or token** begins with `ext-` must match an enrolment, not revoked, of the store that is open; else `identity_mismatch` on every action. **It is never taken for a terminal**: not with another store, a backup, an unreadable record, nor a token under another name. The access's file must be there with the recorded number, else `external_stale`. Then the action must be in its list, else `external_forbidden`. These checks come before the input is read and before anything is shown or marked as read.
+- **RG-241-5 Revoke.** The pilot only, no confirmation beyond the window. The file is deleted first, then `revoked_at` is written; the record stays. If the file cannot be deleted, the enrolment is revoked all the same, and the answer and the page say to delete it by hand: until then a restored store would accept it. No undo: enrol again.
 - **RG-241-6 Project.** Every call works in the enrolment's project; another one named is `result_invalid`. The project removed: `project_required`, on every call.
-- **RG-241-7 Author.** `asked_by`, `ready_by` = `external:<id>`. `asked_from`, `ready_from` = the declared conversation, read from the environment by Anvil, `[A-Za-z0-9-]` up to 64, else empty. The page writes "chat (project bulq), enrolled" and "says it is conversation 1a2b…".
+- **RG-241-7 Author.** `asked_by`, `ready_by` = `external:<id>`. `asked_from`, `ready_from` = the declared conversation, read from the environment by Anvil, `[A-Za-z0-9-]` up to 64, else empty. The page writes "by the access chat (project bulq)", "several conversations may share it", and "says it is conversation 1a2b…".
 - **RG-241-8 Correction.** A request is reworded by who recorded it. A result already delivered is replaced by who delivered it or who asked for it. The pilot may do both, but no page offers it yet. When both are gone, the way out is to close the result and use a new key. What changes nothing today still changes nothing, whoever sends it.
 - **RG-241-9 List.** Like every read: open to the pilot, a terminal and the page, refused to an enrolled or started session. It gives no digest and no token. Over MCP, an enrolled session sees its three actions; a wrong or revoked one sees none.
 - **RG-241-10 HTTP.** The server uses neither variable, even when it is started from an enrolled shell.
@@ -98,6 +142,8 @@ What A costs: a session that also uses memory or `law.*` through Anvil cannot do
 | AC-8 | the server started from an enrolled shell; `agents` turned off | a read by the page; any action by `chat` | as without the variables; still refused |
 | AC-9 | `a` asked, `b` delivered, `c` of the same project | `c` rewords or replaces; `a` replaces | `result_not_yours`; accepted |
 | AC-10 | the conversation variable absent, too long, or with a line break | await | recorded with an empty conversation |
+| AC-12 | `chat` revoked, then the store file of before put back; the whole folder put back by copy | any action with its token; the list | `external_stale`; state `stale`, with the reason |
+| AC-13 | not revoked, the store file of before put back | await | accepted |
 | AC-11 | enrol, list, revoke | read every answer, log line and stored field | the token is in none of them |
 
 ## What stays unprotected
@@ -108,22 +154,22 @@ What A costs: a session that also uses memory or `law.*` through Anvil cannot do
 - **HTTP.** A program that sends the page's headers has the rights of a terminal there, whatever its identity. The server does not look at it.
 - **Commands that are not actions**: `anvil calendar connect` and `disconnect`, `anvil sandbox init`, `anvil serve` do not pass the check at dispatch. Refusing them to an enrolled session is easy (RG-241-11) but stops only one that keeps its identity.
 - The token is in the environment of every process the session starts: `env` prints it in the conversation.
-- Restoring a backup made before a revocation revives the token. Removing a project then creating one of the same name revives its enrolments. Revoke again.
+- A whole disk put back as it was (a volume snapshot) revives an access revoked since: see "A restored backup". Removing a project then creating one of the same name gives it back its accesses.
 
 ## To check on a real session before the code is declared done
 
 Not tried: that `claude --settings` adds these variables to your usual settings without replacing them, passes them to subagents and tool servers, and keeps them when a conversation is resumed; that a tool server started earlier gives the right conversation. The README tells people to set `ANVIL_SESSION` on the tool server: that name would replace the enrolment's. RG-241-4 then refuses the call (the token says it is an enrolment) and the README entry is corrected. If tool servers do not work, the enrolment serves the command line only, and the page says so.
 
-## Decisions asked
+## Decisions
 
-- **D-1** Several named enrolments per project, the conversation recorded as declared (recommended), or one token per session only?
-- **D-2** Outside its list, an enrolled session is refused (A, recommended), with "`local` loses its writes" as a separate item?
-- **D-3** A result is corrected only by who delivered it, who asked for it, or you (recommended)? Without it, any enrolment of the project can replace another's result.
-- **D-4** The rows of `docs/contract/ST-241.md`.
+- **D-1 yes**: several named accesses per project, each revoked on its own.
+- **D-2 for now**: outside its list an access is refused; the terminal's historical rights stay. ST-243 (one authorisation model for the command line, MCP and HTTP) takes them.
+- **D-3 yes**, with the author stated as the registered access.
+- **D-4, to sign**: `docs/contract/ST-241.md`, with "A restored backup" and "Each way in".
 
 ## Tasks, once signed
 
 - T-1 rules and record (pure): the enrolment, its checks, RG-241-8. Red tests first.
-- T-2 enrol, revoke, list, the file, the check at dispatch. Red tests: AC-1 to AC-11 through the real binary.
+- T-2 enrol, revoke, list, the file, the check at dispatch. Red tests: AC-1 to AC-13 through the real binary.
 - T-3 Settings > Agents and the words of Needs you (with the UX stream).
 - T-4 the live check above, then the user guide.
