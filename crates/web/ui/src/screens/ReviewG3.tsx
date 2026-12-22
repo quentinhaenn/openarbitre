@@ -1,7 +1,7 @@
 // Review by decision (C.3, G3 Lamp-lit desk). Live pull requests are read through diff.report, diff.excerpt and diff.summary; B's fixtures stay beside them. Verdicts are sent for live ones only.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import '../g3.css'
-import { checksRow, linkDecisions, mergeRow, rulesRow, short, unjudgedWords, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
+import { checksRow, linkDecisions, mergeHereOff, mergeRow, rulesRow, short, unjudgedWords, unsettledLine, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
 import { byPath, expand, hunks, pick, windowOf, type Excerpt, type Window } from '../excerpt.ts'
 import { FIXTURES, type Fixture } from '../fixtures/index.ts'
 import { hallmarkOf } from '../hallmark.ts'
@@ -12,13 +12,14 @@ import { morph, morphTo } from '../morph.ts'
 import { mechanicalWords, readWords, REGISTER_HINT, ROLE_HINT, unexplainedWords } from '../reportWords.ts'
 import { blockRequests, excerptRef, live, loadReport, locatorOfSel, readWindow, selOf } from '../live.ts'
 import { ENVIRONMENTS } from '../prs.ts'
-import { reviewRows, type RDecision } from '../review.ts'
+import { mergeBlockedLines, reviewRows, type RDecision, type ReviewRow } from '../review.ts'
 import { go, hashOf, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { snapshotLabel } from '../snapshot.ts'
 import { usePrSnapshots, useProjects } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
 import { GateSection, useGate, VerdictWell } from './GateReads.tsx'
+import { MergeBox } from './MergeBox.tsx'
 
 const models = new WeakMap<object, Model>()
 const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison)), models.get(f.report)!)
@@ -393,7 +394,7 @@ function FullDiff({ fx }: { fx: Fixture }) {
   )
 }
 
-function Leaf({ fx, m, cur, judge }: { fx: Fixture; m: Model; cur: string | null; judge: Judge }) {
+function Leaf({ fx, m, cur, judge, row, refresh }: { fx: Fixture; m: Model; cur: string | null; judge: Judge; row?: ReviewRow; refresh?: () => void }) {
   const alert = m.alert
   return (
     <section className="sheet" aria-label={`Review of pull request ${m.pr}`}>
@@ -453,6 +454,12 @@ function Leaf({ fx, m, cur, judge }: { fx: Fixture; m: Model; cur: string | null
         {m.decisions !== null && <FullDiff fx={fx} />}
         {m.limits.length > 0 && m.status === 'complete' && <div className="callout">{m.limits.map((l) => l.text).join(' · ')}</div>}
         {m.reviewFieldsUnavailable && <p className="t-fine" style={{ marginTop: 18 }}>Review history is unavailable. This report does not say who reviewed this revision.</p>}
+        {fx.live && row?.state === 'open' && (
+          <>
+            <h2 className="dh"><span className="runhead">Merge</span><span className="dt">For the whole pull request, apart from the verdicts</span></h2>
+            <MergeBox key={row.head} pr={row} off={mergeHereOff(judge.listed, m.head)} blocked={judge.gate.kind === 'read' ? mergeBlockedLines(judge.gate.review.items) : []} note={unsettledLine(judge.gate)} onRefused={() => (judge.again(), refresh?.())} />
+          </>
+        )}
       </div>
     </section>
   )
@@ -503,7 +510,7 @@ function Ledger({ rows, live }: { rows: LedgerRow[]; live: boolean }) {
 }
 
 type GitHubRead = { label: string; error: string; refreshing: boolean; refresh: () => void } | null
-function Folio({ fx, listed, github }: { fx: Fixture; listed: Listed; github: GitHubRead }) {
+function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?: ReviewRow; github: GitHubRead }) {
   const m = modelOf(fx)
   const { gate: summary, again } = useGate(fx.live, m.head)
   const judge: Judge = { gate: summary, ...linkDecisions(fx.report, summary), listed, again }
@@ -549,7 +556,7 @@ function Folio({ fx, listed, github }: { fx: Fixture; listed: Listed; github: Gi
           </details>
         )}
       </header>
-      <Leaf fx={fx} m={m} cur={cur} judge={judge} />
+      <Leaf fx={fx} m={m} cur={cur} judge={judge} row={row} refresh={github?.refresh} />
     </div>
     <div className="mnext"><NextStep fx={fx} ds={ds} cur={cur} /></div>
     <div className="dock">
@@ -734,12 +741,12 @@ export function ReviewG3(): ReactNode {
               </a>
             )
           })}
-          <p className="t-fine" style={{ padding: '0 14px' }}>{loc ? <a className="underline" href={hashOf({ page: 'review', m: 'live', sel: r.sel })}>Merge from the old list</a> : <><a className="underline" href={hashOf({ page: 'review', m: 'live' })}>Open the old list</a> (merge and checks).</>}</p>
+          <p className="t-fine" style={{ padding: '0 14px' }}><a className="underline" href={hashOf({ page: 'review', m: 'live', sel: loc ? r.sel : undefined })}>Open the old list</a></p>
         </div>
       </nav>
       <div className="fr" ref={restore} onScroll={(e) => fx && scrolls.set(fx.id, e.currentTarget.scrollTop)} key={fx?.id}>
         {loc && <LiveNote loc={loc} row={row} ls={ls} answered={answered} />}
-        {fx ? <Folio fx={fx} listed={listed} github={github} /> : !picked && (
+        {fx ? <Folio fx={fx} listed={listed} row={row} github={github} /> : !picked && (
           <div className="empty">
             <img src="/anvil-emblem.png" alt="" width="132" height="132" />
             <p className="et">Pick a pull request</p>

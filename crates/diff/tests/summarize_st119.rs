@@ -119,3 +119,29 @@ fn the_summary_is_the_one_the_checkout_reader_gave() {
     assert_eq!(impact.untouched_callers[0].symbol, "rust:fx::b::g");
     assert_eq!(impact.tests, Vec::<String>::new());
 }
+
+/// Without a cache behind the indexer, each distinct text is still indexed once per summary.
+#[test]
+fn a_summary_indexes_each_distinct_text_once() {
+    let d = repo("once");
+    let seen = std::cell::RefCell::new(Vec::new());
+    let index = |text: &str| {
+        seen.borrow_mut().push(text.to_string());
+        extract_rust(text)
+    };
+    summarize_with(&d, None, None, &index).unwrap();
+    let mut got = seen.into_inner();
+    got.sort();
+    // head: 5 files; base: the 2 the change touches
+    let mut want = [
+        "mod bad;\n",
+        "pub fn f() -> u32 { 1 }\n",
+        "pub fn f() -> u64 { 9 }\n",
+        "pub mod core;\npub mod a;\npub mod b;\n",
+        "use crate::a::f;\npub fn g() -> u32 { f() }\n",
+        "use std::fmt;\n",
+        "use std::fs;\n",
+    ];
+    want.sort();
+    assert_eq!(got, want);
+}

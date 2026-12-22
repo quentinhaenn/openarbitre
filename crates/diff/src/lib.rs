@@ -32,7 +32,8 @@ pub mod summary;
 pub mod verdict;
 pub mod zones;
 
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 pub use check::{check_snapshot, prepare, run, run_union};
@@ -267,6 +268,17 @@ pub fn summarize_with(
             "no base: origin/main and main are absent; pass --base",
         ));
     };
+    let seen: RefCell<HashMap<String, FileIndex>> = RefCell::default();
+    // The check, the radius and the decisions read the same files: each text is indexed once.
+    let once = |text: &str| {
+        if let Some(found) = seen.borrow().get(text) {
+            return found.clone();
+        }
+        let found = index(text);
+        seen.borrow_mut().insert(text.into(), found.clone());
+        found
+    };
+    let index: &dyn Fn(&str) -> FileIndex = &once;
     let owned = readers_with(index);
     let readers: Vec<&dyn Reader> = owned.iter().map(|r| r.as_ref()).collect();
     let (found, covered) = check_tree(&root, &head, &base, index)

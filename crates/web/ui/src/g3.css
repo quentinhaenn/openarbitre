@@ -261,6 +261,10 @@ html[data-theme=g3] [data-g3] .fr { background: radial-gradient(50rem 30rem at 5
   & .vwhy { display: flex; flex-direction: column; gap: 6px; font: 13px/1.45 var(--ui) }
   & .vwhy input { display: block; width: 100%; min-width: 0; height: 32px; margin-top: 4px; padding: 0 10px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--text) 22%, transparent); background: var(--surface); font: 14px var(--ui); color: var(--text) }
   & .other { padding-top: 18px } & .other > p { margin: 0 0 4px; overflow-wrap: anywhere } & .other .claim { font: 17px/1.4 var(--read) } & .other .mono { font-size: 13px } & .other .verdict { margin-top: 10px }
+  /* the merge of the whole pull request, under its own heading: the heading's rule is enough */
+  & .mergebox { border-top: 0; padding-top: 4px; overflow-wrap: anywhere; font-family: var(--ui) }
+  & .mergebox button { height: 32px; font: 14px var(--ui) }
+  & .mergebox :is(input, textarea) { background: var(--surface); color: var(--text) }
 
   & .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 4px; border: 1px solid color-mix(in srgb, var(--text) 22%, transparent); background: transparent; font: 500 14px var(--ui); color: var(--text) }
   & .btn:hover { background: var(--hover) }
