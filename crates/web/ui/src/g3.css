@@ -464,16 +464,13 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
   [data-shell=lintel] > nav[aria-label=Places] > div { display: flex; align-self: stretch }
   [data-shell=lintel] > nav[aria-label=Places] [role=menu] { top: 100%; bottom: auto; margin: 4px 0 0 }
 }
-@media (min-width: 768px) and (max-width: 1260px) {
+@media (min-width: 768px) and (max-width: 1365px) {
   /* Narrow bar: only the current place keeps its word, the rest keep their rune; the scope controls get the room. */
   [data-shell=lintel] > nav[aria-label=Places] { padding-left: 8px }
-  [data-shell=lintel] > nav[aria-label=Places] [data-brand] { margin-right: 8px; padding: 0 9px } [data-shell=lintel] > nav[aria-label=Places] [data-brand] span { display: none }
-  [data-shell=lintel] > nav[aria-label=Places] > a, [data-shell=lintel] > nav[aria-label=Places] button[aria-expanded] { padding: 0 12px }
   [data-shell=lintel] > nav[aria-label=Places] > a:not([aria-current]) > span, [data-shell=lintel] > nav[aria-label=Places] button[aria-expanded]:not([aria-current]) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 }
 @media (min-width: 768px) and (max-width: 1100px) {
   [data-shell-col] > header nav[aria-label="Where you are"] { display: none }
-  [data-shell-col] > header { gap: 8px; padding-left: 10px; padding-right: 10px }
 }
 /* Keep the title from competing with scope and status controls; keep those controls scroll reachable on phones. */
 /* The top bar holds the places and every chip from a laptop screen on (ST-230); measured by render/bar.mjs */
@@ -489,6 +486,7 @@ main:has([data-g3]) > nav[aria-label=Work] { display: none }
 @media (min-width: 768px) and (max-width: 1023px) {
   [data-shell=lintel] > nav[aria-label=Places] > a, [data-shell=lintel] > nav[aria-label=Places] button[aria-expanded] { padding: 0 8px }
   [data-shell-col] > header { gap: 4px }
+  [data-shell=lintel] > nav[aria-label=Places] > a[aria-current] > span:not([aria-label]), [data-shell=lintel] > nav[aria-label=Places] button[aria-current] > span:not([aria-label]) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
   [data-shell] [aria-label="Filter"] button { padding: 0 6px }
   [data-shell] [aria-label="Filter"] select { width: 76px }
   [data-shell] [data-offline] { padding: 0 6px; margin-left: 2px }

@@ -89,3 +89,60 @@ Inner overflow of 20 to 22 px, 9 to 11 px on `main`. The page itself does not sc
 - F-5: accepted as is: 10 px more inside a scrolling block of Settings, the page does not scroll sideways.
 - F-6: said in the story; the two breakpoints are gone.
 - ponytail: the repeated brand rule is gone.
+
+## Second pass
+
+Tree reviewed: `ed27165b`, only what changed since `a4776edb`.
+
+**Verdict: CHANGES REQUESTED, short list.** F-1 and F-2 are fixed for the usual states, and the merge lost nothing. One new defect on phones (S-1) should be fixed before the merge; S-2 is a small breakpoint change.
+
+### S-1 [MAJOR] On a phone, the "In progress" menu opens partly off screen
+`App.tsx`, `PinChip`: a `w-72` list anchored `right-0`. The chip is now short and sits further left, so at 390 px the list starts at -22 to -72 px depending on the state (-34 to -92 at 320 px). The start of every title is cut and cannot be scrolled to. On `main` it fits in the same states and widths. Seen on a capture at 390 px: "Deploy it" reads "y it".
+Fix: below 768 px, position the list against the header (`max-md:fixed max-md:inset-x-2`), and check the open menu in `render/bar.mjs`.
+
+### S-2 [MEDIUM] Offline with two-digit counts still covers "More"
+`render/bar.mjs` passes, but its counts are 0 to 3. With 14 requests, 28 pull requests (14 to review) and the service then stopped:
+
+| Page and Touch ID | 768 | 800 | 1261 | 1279 | 1280 |
+|---|---|---|---|---|---|
+| Needs you, window open here | 28 px over More, 26 over Knowledge | 26 | 32 | 14 | 63 |
+| Knowledge, open elsewhere | - | - | 45 | 27 | **76** |
+
+Online, the worst case is 3 px. Causes: at 1261 px all places regain their words, and at 1280 px (`max-xl`) "Offline" regains its own.
+Fix: move both to a wider breakpoint (1366 or 1440 px), and add this state and the widths 800 and 1279 to `bar.mjs`.
+
+### S-3 [MINOR] The size guard lost a case it used to catch
+A quoted inline style, `font: '15px/1.4 var(--ui)'`, now passes: the value pattern excludes a leading quote. This is the exact form this story replaced in `ReviewG3.tsx`. `font-size: '11px'` passes too. Also passing: `text-[var(--x)]`, `text-(length:--x)`, `text-[small]`, upper-case `FONT-SIZE`. None is in the source today. Fix: accept an optional quote before the value, and refuse `text-(length:`.
+
+### S-4 [MINOR] The quota chip leaves the window on narrow phones
+With 100 % and a weekday in the reset time, the 5 h chip passes the left edge at 320 px in every state, and at 390 px in one. `main` does it in one state at 320 px. The top bar is otherwise lower than on `main` at 390 px (133 px against 165).
+
+### Checked and right
+- **Merge.** With size classes ignored, `Agenda`, `Inbox`, `Panel`, `Project` and `Story` are identical to `origin/main` (`2e166b7a`). No message there is at `text-xs`.
+- **Messages.** The sites of F-2 are at 14 px or more in the code; the base rule `max(1em, var(--text-sm))` covers an alert inside accessory text.
+- **Names.** Each shortened chip keeps its full words in `sr-only` text: closed reason, time left and "critical still asks", "open elsewhere: Reopen here", "In progress", "Offline: saved data, actions paused". The quotas are in the page twice, but one copy is always `display: none`.
+- **Menus.** The pin and avatar menus open above the page at 320, 390, 600, 767, 768 and 1440 px.
+
+### Complexity (ponytail)
+- `g3.css`, 768-1260 block: delete: its brand rule and its `padding: 0 12px` for the places are overridden by the new 768-1599 block.
+- `g3.css`, 768-1100 block: delete: its header `gap` and padding are overridden by the new `min-width: 768px` rule.
+- `UsageChips.tsx`: delete: the `<span>` around `{label}` has no rule or use.
+- `render/bar.mjs`: shrink: `substeps`, `subs` and `sub_steps` carry the same data; keep `subs`, the one `toCard` reads. The stub server is now in several `render/*.mjs` files; a shared helper is a follow-up.
+- net: about -5 lines possible.
+
+### What I ran
+- `npx tsc --noEmit`: clean. `npm test`: 969 pass, 0 fail.
+- A scratch build of `ed27165b`; its `render/bar.mjs`: PASS.
+- A harsher copy of it: 6 states, 21 widths, two-digit counts, other pages, no usage reading.
+- A phone and menu probe on this branch and on `main`: 6 states, 6 widths. On `main` the "open here" state was not opened.
+- The guard on 37 strings.
+
+### Not run
+- Cargo, the other `render/*.mjs` scripts, a screen reader, the real service, a rendered Gantt.
+
+## Answers to the second pass (stream lead)
+- S-1: fixed; below 768 px the open list is placed against the window. `bar.mjs` opens it at 390 px in every state with a pinned request.
+- S-2: fixed; the places keep their words from 1366 px, "Offline" from 1440 px, and below 1024 px every place is an icon. `bar.mjs` now runs 7 states (two of them with two-digit counts, online and offline) at 19 widths.
+- S-3: fixed; quoted values, any `text-[…]` and `text-(…)` but a colour, and upper case are refused: 23 hostile strings.
+- S-4: the meter of a quota chip is not drawn on a phone; the figure stays.
+- ponytail: the overridden rules, the `<span>` and the repeated keys are gone.

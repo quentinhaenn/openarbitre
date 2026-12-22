@@ -150,7 +150,7 @@ function PinChip() {
         <span className="sr-only">In progress</span>
         {sum.done}/{sum.total}
       </summary>
-      <ul className="absolute right-0 z-20 mt-1 w-72 rounded-lg bg-surface p-1 shadow-pop ring-1 ring-line-strong">
+      <ul className="absolute right-0 z-20 mt-1 w-72 max-md:fixed max-md:inset-x-2 max-md:top-12 max-md:w-auto rounded-lg bg-surface p-1 shadow-pop ring-1 ring-line-strong">
         {pinned.map((c) => (
           <li key={c.id}>
             <a className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-page" href={href({ page: 'cockpit', g: c.id })}>
@@ -184,7 +184,7 @@ function TopBar({ usage }: { usage: Usage }) {
       {s.conn === 'down' && (
         <span data-offline role="alert" title="The local service does not answer. You see the last saved data; actions wait until it answers." className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-error ring-1 ring-error/40">
           <XCircle className="size-3.5" aria-hidden />
-          <span className="max-xl:sr-only">Offline<span className="sr-only">: saved data, actions paused</span></span>
+          <span className="max-[1440px]:sr-only">Offline<span className="sr-only">: saved data, actions paused</span></span>
         </span>
       )}
       <ScopeFilter />
