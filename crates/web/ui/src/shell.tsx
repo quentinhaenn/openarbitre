@@ -17,8 +17,8 @@ export type AgentAt = 'status' | 'frame' | null
 export const AgentSlot = createContext<{ at: AgentAt; set: Dispatch<SetStateAction<AgentAt>> }>({ at: null, set: () => {} })
 export const useAgent = () => useContext(AgentSlot)
 
-const ENTRY = 'flex min-h-11 min-w-[72px] items-center gap-2 text-[13px] max-md:flex-1 max-md:flex-col max-md:justify-center'
-const MENU_ITEM = 'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[13px]'
+const ENTRY = 'flex min-h-11 min-w-[72px] items-center gap-2 text-sm max-md:flex-1 max-md:flex-col max-md:justify-center'
+const MENU_ITEM = 'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm'
 const MORE: [Page, string][] = [['settings', 'Settings'], ['inbox', 'Inbox'], ['scenarios', 'Scenarios'], ['agenda', 'Agenda'], ['projects', 'Projects']]
 
 /** Review: waiting for you in amber, open non-draft in grey (counters.ts). */
@@ -26,7 +26,7 @@ function ReviewBadge() {
   const b = reviewBadge(useReviewCounts())
   if (b.waiting === null && b.open === null) return null
   return (
-    <span aria-label={b.label} title={b.label} className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums">
+    <span aria-label={b.label} title={b.label} className="inline-flex items-center gap-1 text-xs font-medium tabular-nums">
       {b.waiting !== null && <span className="rounded-full bg-attention/15 px-1.5 py-px text-attention ring-1 ring-attention/40">{b.waiting}</span>}
       {b.open !== null && <span className="rounded-full bg-surface px-1.5 py-px ring-1 ring-line-strong">{b.open}</span>}
     </span>
@@ -39,7 +39,7 @@ function InboxCount() {
   const inbox = useLastRead('inbox.list', { status: 'all' })
   const [scope] = useScope()
   const n = can(NEEDS).real && inbox?.ok ? inboxNew(toFrictions(inbox.data), scope, (p) => pr.data?.projects.find((x) => x.name === p)?.environment || undefined) : 0
-  return n > 0 ? <span className="rounded-full bg-surface px-1.5 py-px text-[11px] font-medium tabular-nums ring-1 ring-line-strong">{n}</span> : null
+  return n > 0 ? <span className="rounded-full bg-surface px-1.5 py-px text-xs font-medium tabular-nums ring-1 ring-line-strong">{n}</span> : null
 }
 
 /** The one `nav[aria-label="Places"]`: four places and the More menu; rail or bar by CSS. */
@@ -161,7 +161,7 @@ export function StatusLine({ fixture, onAgent, agentOpen }: { fixture: boolean; 
     was.current = agentOpen
   }, [agentOpen, at])
   return (
-    <div data-status-line data-conn={conn} className="flex shrink-0 items-center gap-4 border-t border-line px-5 py-1.5 text-[13px] text-soft max-md:mb-14">
+    <div data-status-line data-conn={conn} className="flex shrink-0 items-center gap-4 border-t border-line px-5 py-1.5 text-sm text-soft max-md:mb-14">
       <span>{conn === 'live' ? 'Local service: answering' : 'Local service: not answering'}</span>
       {fixture && <span>Fixture data</span>}
       <button ref={btn} type="button" aria-expanded={agentOpen} onClick={onAgent} className="ml-auto cursor-pointer rounded-md px-2 py-1 text-ink">Agent</button>

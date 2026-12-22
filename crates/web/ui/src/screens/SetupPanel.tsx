@@ -87,7 +87,7 @@ export function SetupPanel({ project }: { project: string }) {
         } />
         <ul className="divide-y divide-line border-t border-line">
           {repos.map((x) => (
-            <li key={x.key} className="flex flex-wrap items-center gap-2 px-4 py-2 text-[13px]">
+            <li key={x.key} className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
               <code className="font-mono text-xs">{x.repo}</code>
               {x.trusted ? <Badge className="bg-success/10 text-success">Trusted</Badge> : <Badge className="bg-attention/10 text-attention">Not trusted</Badge>}
               <span className="text-soft">{x.summary || `Setup: ${x.state === 'none' ? 'not started' : x.state}`}</span>
@@ -98,7 +98,7 @@ export function SetupPanel({ project }: { project: string }) {
           ))}
         </ul>
         {sure && (
-          <div className="space-y-2 border-t border-line bg-attention/10 px-4 py-3 text-[13px]">
+          <div className="space-y-2 border-t border-line bg-attention/10 px-4 py-3 text-sm">
             {untrusted.length > 0 ? <p>You are about to trust these repositories: setup agents will read them.</p> : <p>All repositories are already trusted. Setup will start again on each one that is not running.</p>}
             <ul className="list-disc pl-5">{untrusted.map((x) => <li key={x.key}><code className="font-mono text-xs">{x.repo}</code></li>)}</ul>
             <div className="flex gap-2">
@@ -141,7 +141,7 @@ export function SetupPanel({ project }: { project: string }) {
                               )}
                               <textarea className="w-full resize-y rounded border border-line-strong px-2 py-1 text-sm leading-snug" rows={Math.ceil(text.length / 100) + text.split('\n').length - 1} value={text} onChange={(e) => setEdits((d) => ({ ...d, [id]: e.target.value }))} />
                               <div className="flex flex-wrap gap-1">
-                                {i.files.map((f) => <code key={f} className="rounded bg-hover px-1.5 py-0.5 font-mono text-[11px] text-soft">{f}</code>)}
+                                {i.files.map((f) => <code key={f} className="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-soft">{f}</code>)}
                                 {i.kind === 'epic' && <span className="text-xs text-soft">{i.milestone} · {i.stories.join(', ')}</span>}
                               </div>
                             </div>

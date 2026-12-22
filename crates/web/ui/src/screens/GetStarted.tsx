@@ -43,11 +43,11 @@ export function GetStarted() {
   return (
     <Card className="space-y-2 px-4 py-3.5">
       <div className="flex items-center gap-2">
-        <h2 className="text-[15px] font-medium">Get started</h2>
+        <h2 className="text-base font-medium">Get started</h2>
         <span className="flex-1" />
         <Button size="sm" v="ghost" onClick={() => (localStorage.setItem(HIDE_KEY, '1'), setHidden(true))}>Hide</Button>
       </div>
-      <ul className="space-y-1.5 text-[13px]">
+      <ul className="space-y-1.5 text-sm">
         {list.map((r) => (
           <li key={r.id} className="flex flex-wrap items-baseline gap-x-2">
             <span className={r.state === 'done' ? 'text-success' : r.state === 'todo' ? 'text-attention' : 'text-soft'}>{MARK[r.state]}</span>
