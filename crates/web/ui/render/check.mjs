@@ -62,8 +62,9 @@ export const launchChrome = async (chromePath) => {
   const profile = `--user-data-dir=${profileDir}`
   // the input of this shell closes when the journey ends, even killed: Chrome never outlives it
   spawn('/bin/sh', ['-c', `trap '' INT TERM HUP; read _; pkill -KILL -f -- "$0"`, profile.replace(/[^\w/-]/g, '\\$&')], { stdio: ['pipe', 'ignore', 'ignore'], detached: true }).unref()
-  // Chrome ignores TMPDIR on macOS, and leaves a copy of itself when it is killed
-  const proc = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', profile, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-features=MacAppCodeSignClone', 'about:blank'], { stdio: 'ignore', env: { ...process.env, MAC_CHROMIUM_TMPDIR: tmpdir() } })
+  // BackForwardCache: a page left behind keeps its connections, six and Chrome sends nothing more.
+  // MacAppCodeSignClone: Chrome leaves a copy of itself when it is killed. It ignores TMPDIR on macOS.
+  const proc = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', profile, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-features=BackForwardCache,MacAppCodeSignClone', 'about:blank'], { stdio: 'ignore', env: { ...process.env, MAC_CHROMIUM_TMPDIR: tmpdir() } })
   const portFile = join(profileDir, 'DevToolsActivePort')
   const ready = await pollUntil(() => existsSync(portFile) && readFileSync(portFile, 'utf8').split('\n')[1], NAV_MS, 50)
   if (!ready) { proc.kill('SIGKILL'); throw new Error('Chrome did not publish DevToolsActivePort') }

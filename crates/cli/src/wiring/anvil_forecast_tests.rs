@@ -680,3 +680,20 @@ fn milestone_filter_with_two_repos_returns_both_rows() {
     same_milestone_name(&f);
     assert_eq!(mile_rows(&f.read(&[("milestone", "v1")])).len(), 2);
 }
+
+#[test]
+fn a_deferred_step_is_neither_work_left_nor_part_of_the_whole_st233() {
+    let f = fx("deferred", TUE_09);
+    let r = employer(&f);
+    let some = r#"{"current_phase":"3_review","phases":{"1_story":{"status":"done"},"2_code":{"status":"done"},"3_review":{"status":"pending"},"4_da":{"status":"deferred"}}}"#;
+    let only = r#"{"phases":{"1_code":{"status":"deferred"}}}"#;
+    f.plant(&r, "ST-1", some, "Std = [\"a\"]\n");
+    f.plant(&r, "ST-2", only, "Std = [\"a\"]\n");
+    f.epic("e", "M1", &r, &["ST-1=Some", "ST-2=Only"]);
+    f.size("ST-1", "S");
+    f.size("ST-2", "S");
+    let out = f.read(&[]);
+    let minutes = |id| num(story(&out, id), "minutes");
+    // one of the three steps kept is open: a third of the 75 minutes of a small story
+    assert_eq!((minutes("ST-1"), minutes("ST-2")), (25, 0));
+}

@@ -16,6 +16,8 @@ QUIET = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
 
 class Runner(unittest.TestCase):
     def setUp(self):
+        # A job started with `&` ignores SIGINT, and so would every command under test.
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
         self.base = tempfile.TemporaryDirectory(prefix="tmp-runner-")
         self.addCleanup(self.base.cleanup)
         self.root = Path(self.base.name) / "anvil-tests"
@@ -24,6 +26,13 @@ class Runner(unittest.TestCase):
 
     def left(self):
         return sorted(p.name for p in self.root.iterdir()) if self.root.is_dir() else []
+
+    def refused(self, why):
+        r = self.sh('touch "$TMPDIR/ran"; echo ran')
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.stdout, "", "the command does not start")
+        self.assertIn(str(self.root), r.stderr)
+        self.assertIn(why, r.stderr)
 
     def sh(self, script, **env):
         return subprocess.run([RUNNER, "sh", "-c", script], env={**self.env, **env}, capture_output=True, text=True, timeout=20)
@@ -75,6 +84,7 @@ class Runner(unittest.TestCase):
         self.assertEqual(self.left(), [])
 
     def test_a_folder_that_exists_is_never_given_again(self):
+        self.sh("true")
         used = 'd="$TMPDIR/anvil-tests/$$-0"; mkdir -p "$d"; touch "$d/stale"; exec "$0" sh -c \'ls "$TMPDIR"\''
         r = subprocess.run(["sh", "-c", used, RUNNER], env={**self.env, "NEXTEST_TEST_PHASE": "run"}, capture_output=True, text=True)
         self.assertEqual((r.returncode, r.stdout), (0, ""))
@@ -102,9 +112,9 @@ class Runner(unittest.TestCase):
 
     def test_it_gives_up_when_no_folder_can_be_used(self):
         r = subprocess.run(["sh", "-c", 'umask 777; exec "$0" true', RUNNER], env=self.env, capture_output=True, text=True, timeout=20)
-        self.root.chmod(0o700)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("anvil-tests", r.stderr)
+        self.assertIn(str(self.root), r.stderr)
+        self.assertEqual(self.left(), [])
 
     @unittest.skipIf(sys.executable.startswith("/usr/bin"), "macOS removes DYLD_* from its own programs")
     def test_the_library_paths_nextest_keeps_are_given_back(self):
@@ -149,7 +159,8 @@ class Runner(unittest.TestCase):
 
     def test_what_is_not_ours_or_cannot_be_read_is_kept(self):
         out = Path(self.base.name) / "elsewhere"
-        for d in (out, self.root, self.root / "other", self.root / "1-0"):
+        self.sh("true")
+        for d in (out, self.root / "other", self.root / "1-0"):
             d.mkdir()
         (out / "f").touch()
         (self.root / "2-0").symlink_to(out)
@@ -159,8 +170,47 @@ class Runner(unittest.TestCase):
         self.assertEqual(self.left(), ["1-0", "2-0", "other"])
         self.assertTrue((out / "f").exists())
 
+    def test_a_foreign_folder_at_the_place_of_the_root_is_refused_and_kept(self):
+        (self.root / "123-0").mkdir(parents=True)  # a name the runner would use itself
+        (self.root / "123-0/precious").write_text("x")
+        self.root.chmod(0o700)
+        self.refused("not made by")
+        self.assertEqual((self.root / "123-0/precious").read_text(), "x")
+        self.assertEqual(self.left(), ["123-0"])
+
+    def test_an_empty_foreign_folder_is_refused_and_kept(self):
+        self.root.mkdir(0o700)
+        inode = self.root.stat().st_ino
+        self.refused("not made by")
+        self.assertEqual((self.root.stat().st_ino, self.left()), (inode, []))
+
+    def test_a_root_that_others_can_open_is_refused(self):
+        self.sh("true")
+        (self.root / "123-0").mkdir()
+        self.root.chmod(0o1750)
+        self.refused("not private")
+        self.assertEqual(self.left(), ["123-0"])
+
+    def test_a_root_that_is_a_link_is_refused(self):
+        self.sh("true")
+        (self.root / "123-0").mkdir()
+        away = self.root.rename(self.root.with_name("away"))
+        self.root.symlink_to(away)
+        self.refused("not a folder")
+        self.assertTrue((away / "123-0").is_dir())
+
+    def test_the_first_runs_at_once_agree_on_the_root(self):
+        for i in range(8):
+            env = {**self.env, "TMPDIR": f"{self.base.name}/{i}/"}
+            Path(env["TMPDIR"]).mkdir()
+            ps = [subprocess.Popen([RUNNER, "true"], env=env, **QUIET) for _ in range(12)]
+            self.assertEqual([p.wait(20) for p in ps], [0] * 12)
+            self.assertEqual([p.name for p in Path(env["TMPDIR"]).iterdir()], ["anvil-tests"])
+            self.assertEqual(list((Path(env["TMPDIR"]) / "anvil-tests").iterdir()), [])
+
     def test_a_test_of_a_nextest_run_touches_its_own_folder_only(self):
-        (self.root / "1-0").mkdir(parents=True)
+        self.sh("true")
+        (self.root / "1-0").mkdir()
         self.sh('touch "$TMPDIR/used"', NEXTEST_TEST_PHASE="run")
         self.assertEqual(self.left(), ["1-0"])
         self.sh("true")
@@ -179,8 +229,8 @@ class Runner(unittest.TestCase):
         self.assertIn("not a git repository", r.stderr)
 
     def test_cargo_and_nextest_use_it_and_cargo_run_does_not(self):
-        crate = REPO / "target/st228-crate"  # inside the repository: cargo reads its .cargo/config.toml
-        shutil.rmtree(crate, ignore_errors=True)
+        (REPO / "target").mkdir(exist_ok=True)
+        crate = Path(tempfile.mkdtemp(prefix="st228-crate-", dir=REPO / "target"))  # inside the repository: cargo reads its .cargo/config.toml
         self.addCleanup(shutil.rmtree, crate, ignore_errors=True)
         (crate / "src").mkdir(parents=True)
         (crate / "Cargo.toml").write_text('[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n')

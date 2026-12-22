@@ -21,10 +21,10 @@
       "file": ".ctdd/stories/ST-151/04_plan.md"
     },
     "5b_devils_advocate": {
-      "status": "todo"
+      "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))"
     },
     "5c_skeleton": {
-      "status": "todo"
+      "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))"
     },
     "6_implementation": {
       "status": "skipped (superseded by ST-165 to ST-177 (refonte-6-epics.md))"

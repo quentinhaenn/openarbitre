@@ -352,7 +352,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         ),
         prop(
             "finished",
-            "At least one step, all validated or skipped.",
+            "At least one step, none open, unknown or deferred.",
             true,
             Schema::Boolean,
         ),
@@ -464,7 +464,7 @@ fn present(st: Option<RecordState>) -> Option<RecordState> {
     st.filter(|s| s.status == Status::Present)
 }
 
-/// Finished: at least one step (an unreadable record has none), every step validated or skipped.
+/// Finished: at least one step (an unreadable record has none), none open or deferred (ST-233).
 fn finished(row: &Value) -> bool {
     let Value::Object(o) = row else { return false };
     let Some(Value::List(steps)) = o.get("steps") else {
@@ -472,7 +472,8 @@ fn finished(row: &Value) -> bool {
     };
     let done = |s: &Value| match s {
         Value::Object(s) => {
-            matches!(s.get("state"), Some(Value::Str(x)) if x == "validated" || x == "skipped")
+            matches!(s.get("state"), Some(Value::Str(x))
+                if !super::progress::open_step(x) && x != "deferred")
         }
         _ => false,
     };

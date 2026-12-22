@@ -13,7 +13,17 @@ if ($ARGV[0] eq '--cargo') { # cargo's runner: tests only, `cargo run` keeps eve
 for (keys %ENV) { $ENV{$1} = $ENV{$_} if /^NEXTEST_(DYLD_\w+)$/ && !defined $ENV{$1} }
 
 (my $root = ($ENV{TMPDIR} || '/tmp') . '/anvil-tests') =~ s{//+}{/}g;
-mkdir $root, 0700;
+# The root is ours only if this script made it: a private folder with the sticky bit, set before it gets its name. Any other is left alone.
+sub refuse { die "$root $_[0]. Nothing was removed. Move it away, or set another TMPDIR.\n" }
+if (!lstat $root) {
+  my $new = "$root.$$";
+  mkdir $new, 0700 and chmod 01700, $new or refuse("cannot be made ($!)");
+  rename $new, $root or rmdir $new; # another run was first
+}
+my @root = lstat $root or refuse("cannot be read ($!)");
+-d _ && !-l _ or refuse('is not a folder');
+$root[4] == $> && !($root[2] & 077) or refuse('is not private to this user');
+$root[2] & 01000 or refuse('was not made by the test runner');
 
 my $RM = '/bin/rm -rf ' . ($^O eq 'darwin' ? '-x' : '--one-file-system') . ' "$1"';
 my $REMOVE = "{ $RM || { /usr/bin/find \"\$1\" -xdev -type d -exec /bin/chmod u+rwx {} \\; ; $RM; }; } 2>/dev/null";
@@ -53,7 +63,9 @@ $^F = 255; # the command inherits the lock: it ends with the last process that h
 my ($dir, $lock);
 for my $n (0 .. 99) { # a folder that exists is another run's
   $dir = "$root/$$-$n";
-  last if mkdir($dir, 0700) && ($lock = hold($dir));
+  mkdir $dir, 0700 or next;
+  last if $lock = hold($dir);
+  rmdir $dir;
 }
 $lock or die "no temp folder could be made in $root: $!\n";
 
