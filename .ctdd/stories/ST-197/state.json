@@ -1,5 +1,5 @@
 {
-  "feature": "ST-197 \u2014 Work state and cycle documents in the store, no more state.json",
+  "feature": "ST-197 — Work state and cycle documents in the store, no more state.json",
   "started_at": "2026-12-13T00:00:00+00:00",
   "source": "pilot decisions D-1..D-8, component interaction pass (2026-12-12/13)",
   "cycle": "full",
@@ -25,89 +25,118 @@
       "status": "done",
       "file": ".ctdd/stories/ST-197/01_story.md",
       "zones": ".ctdd/stories/ST-197/zones.toml",
-      "note": "four PRs, merge order PR 3, PR 1, PR 2, PR 4"
+      "note": "MVP re-plan appended to 01_story.md (S-A4): independent DA on the delta, then the pilot's wave-2 validation; PR 3 done, PR 4 deferred (AR-A1)"
     },
     "6_skeleton": {
-      "status": "in_progress",
-      "note": "PR 3 skeleton and red tests written; PR 1, PR 2, PR 4 not started"
+      "status": "done",
+      "note": "PR 1; the lead checked the T-2/T-4/T-5 red tests (pilot lifted his own reading, 2026-12-22)"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "in_progress",
+      "note": "PR 1 code done, PR 2 to come"
     },
     "8_review": {
-      "status": "pending"
+      "status": "in_progress",
+      "file": ".ctdd/stories/ST-197/07_review.md",
+      "note": "PR 1: independent Opus review, 2 majors and the minors fixed; pilot stop before merge. PR 2 to come"
     }
   },
   "plan": {
-    "effort": "L: three PRs, Full zones (chantier, precheck, submit gate)",
-    "delivery": "PR 3 close at merge and backup, PR 1 tasks/progress/lock, PR 2 documents, PR 4 generated files and hooks",
-    "watch": "in-flight stories on state.json; judge still reads zones.toml from the repo; ST-192 cards"
+    "effort": "XL, 2 PRs (PR 1 L, PR 2 L to XL), Full zones (chantier, precheck, submit gate, cards); wave 2",
+    "delivery": "PR 1 tasks, plan meta, lock, progress, restore drill; PR 2 documents, digests, cycle_doc_revision, cards, rules documents; both merge after S-A3, PR 2 before S-A5 PR 2",
+    "watch": "work items in flight at the cutover (RG-197-24 integer level; count first, P-2); hand-run stories keep files (P-7); restore drill on a read-only copy (pilot stop, one go for the count then the drill); cards re-accepted after each PR; docs/contract and rules documents signed; S-A1 PR 1 names (section 6, dedd6d70); one Full-zone stop per PR; laws renumbered at restore (RG-197-28); F-1..F-6 of stream A's review folded (M-3 block lives on PR #505, not main; law.rs after ST-209 PR 1; T-20 first)"
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "rules and task law (TF)",
-      "pr": 1
+      "status": "done",
+      "note": "task machine, plan rules, laws/task.law; 22 green, wrong case todo->done tried (3 red)",
+      "pr": 1,
+      "started": "2026-12-22T00:32:59+00:00",
+      "at": "2026-12-22T00:39:40+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "records and actions (TF)",
-      "pr": 1
+      "status": "done",
+      "note": "plan.set and task.set, cards, launch lines; test defects corrected by the lead: card count, clock order, unstarted session",
+      "pr": 1,
+      "started": "2026-12-22T00:40:47+00:00",
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "progress from the store (TF)",
-      "pr": 1
+      "status": "done",
+      "note": "progress from the store, hand-run stories from the project registry",
+      "pr": 1,
+      "started": "2026-12-22T00:40:48+00:00",
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "precheck tasks (TF)",
-      "pr": 1
+      "status": "done",
+      "note": "tasks gate from story_task, zone in the submit batch",
+      "pr": 1,
+      "started": "2026-12-22T00:40:48+00:00",
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "lock in the store (TF)",
-      "pr": 1
+      "status": "done",
+      "note": "lock recomputed at the skeleton commit (fail closed), story_lock index; linked worktree and emptied lock added",
+      "pr": 1,
+      "started": "2026-12-22T00:40:48+00:00",
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "interface (Gen)",
-      "pr": 1
+      "status": "done",
+      "note": "interface; merged with main's ST-210/211",
+      "pr": 1,
+      "started": "2026-12-22T00:40:48+00:00",
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "contract, docs, fixtures",
-      "pr": 1
+      "status": "done",
+      "note": "contract, glossary, consumer rows, RA-K3; pilot signature pending",
+      "pr": 1,
+      "started": "2026-12-22T00:40:48+00:00",
+      "at": "2026-12-22T01:12:00+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "document rules (TF)",
-      "pr": 2
+      "status": "done",
+      "note": "document rules and law",
+      "pr": 2,
+      "started": "2026-12-22T02:30:35+00:00",
+      "at": "2026-12-22T02:44:25Z"
     },
     "T-9": {
-      "status": "todo",
-      "note": "doc actions (TF)",
-      "pr": 2
+      "status": "done",
+      "note": "doc.submit and doc.show",
+      "pr": 2,
+      "started": "2026-12-22T02:30:35+00:00",
+      "at": "2026-12-22T02:44:25Z"
     },
     "T-10": {
-      "status": "todo",
-      "note": "documents and verdicts from the store (TF)",
-      "pr": 2
+      "status": "done",
+      "note": "documents and verdicts from the store, agents_phase_docs_tests fixtures migrate here (TF)",
+      "pr": 2,
+      "started": "2026-12-22T02:30:35+00:00",
+      "at": "2026-12-22T03:39:25Z"
     },
     "T-11": {
-      "status": "todo",
-      "note": "prechecks read revisions (TF)",
-      "pr": 2
+      "status": "done",
+      "note": "prechecks read revisions once, submission binds digests, doc_changed (TF); needs S-A1 PR 1; stop Full",
+      "pr": 2,
+      "started": "2026-12-22T02:30:35+00:00",
+      "at": "2026-12-22T03:39:25Z"
     },
     "T-12": {
-      "status": "todo",
-      "note": "role cards and launch lines",
-      "pr": 2
+      "status": "done",
+      "note": "role cards and launch lines, RG-197-25 literals; needs S-A1 PR 1; stop cards re-acceptance",
+      "pr": 2,
+      "started": "2026-12-22T02:30:35+00:00",
+      "at": "2026-12-22T03:39:25Z"
     },
     "T-13": {
-      "status": "todo",
-      "note": "interface and docs (Gen)",
-      "pr": 2
+      "status": "done",
+      "note": "interface and docs (Gen), drops repo plumbing",
+      "pr": 2,
+      "started": "2026-12-22T02:30:35+00:00",
+      "at": "2026-12-22T03:39:25Z"
     },
     "T-14": {
       "status": "done",
@@ -132,18 +161,46 @@
     },
     "T-17": {
       "status": "todo",
-      "note": "files sync, check, adopt (TF)",
+      "note": "files sync, check, adopt (TF) (deferred, AR-A1)",
       "pr": 4
     },
     "T-18": {
       "status": "todo",
-      "note": "hooks (TF)",
+      "note": "hooks (TF) (deferred, AR-A1)",
       "pr": 4
     },
     "T-19": {
       "status": "todo",
-      "note": "docs",
+      "note": "docs (deferred, AR-A1)",
       "pr": 4
+    },
+    "T-20": {
+      "status": "to_validate",
+      "note": "drill passed on the backup of 2026-12-22 01:36: 408 records, 1 work item, 0 not ended; to run again on a fresh backup with the final binary before the cutover",
+      "pr": 1,
+      "started": "2026-12-22T00:38:00+00:00",
+      "at": "2026-12-22T10:20:00+00:00"
+    },
+    "T-21": {
+      "status": "done",
+      "note": "DocRef, latest_doc_ref, doc_ref_exists",
+      "pr": 2,
+      "started": "2026-12-22T02:30:35+00:00",
+      "at": "2026-12-22T02:44:25Z"
+    },
+    "T-22": {
+      "status": "in_progress",
+      "note": "signed by the pilot, 2026-12-22",
+      "pr": 2,
+      "started": "2026-12-22T02:30:35+00:00",
+      "at": "2026-12-22T02:44:25Z"
+    },
+    "T-23": {
+      "status": "done",
+      "note": "end-to-end test with misleading files in the repository; real hand-overs to the lock; the ignored live test is dropped (cost)",
+      "pr": 2,
+      "started": "2026-12-22T03:39:25Z",
+      "at": "2026-12-22T03:39:25Z"
     }
   },
   "ddd_zone": "full"

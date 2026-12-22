@@ -4,6 +4,7 @@
 use anvil_agents::chantier::{Chantier, End, Entry, builtin_full};
 use anvil_agents::resource::{Reason, Verdict, session_verdict};
 use anvil_agents::session::*;
+use anvil_ctdd::rt::{case, when};
 
 const STATES: [State; 6] = [
     State::Active,
@@ -336,8 +337,10 @@ fn cycle_law_session_moves_equal_lifecycle_table() {
             ];
             for g in events {
                 let (a, b) = (lifecycle(&f).life(), lifecycle(&g).life());
-                if a != b {
-                    from_code.push(format!("{a:?}>{b:?}"));
+                let step = format!("{a:?}>{b:?}");
+                assert!(a == b || from_law.contains(&step), "{f:?} {g:?}: {step}");
+                if when("TR-05", case(&(f, g)), a != b) {
+                    from_code.push(step);
                 }
             }
         }

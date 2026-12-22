@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { linesOf, rulesOf } from './lawMode.ts'
-import { bindResults, compileInput, dayOf, findingsLine, findingsOf, lockLine, pickOf, placeOf, resolutionTable, resultOf, statusInput, toDomains, verdictBadge, verifyInput, verifyReduce, type Diag, type Verdict } from './laws.ts'
+import { bindResults, compileInput, dayOf, findingsLine, findingsOf, lockLine, pickOf, placeOf, resolutionTable, resultOf, statusInput, toDomains, verdictBadge, verifyInput, verifyLines, verifyReduce, type Diag, type Verdict } from './laws.ts'
 
 const raw = {
   domains: [{
@@ -28,7 +28,7 @@ test('a domain is read with its lock and verdicts', () => {
   assert.equal(free.locked, false)
 })
 
-const diag = (line: number, col: number, code = 'c'): Diag => ({ line, col, code, kind: 'resolve', message: 'm' })
+const diag = (line: number, col: number, code = 'c'): Diag => ({ file: 'laws/a.law', line, col, code, kind: 'resolve', message: 'm' })
 const verdict = (o: Partial<Verdict> = {}): Verdict => ({ id: 'REF-01', verdict: 'PASS', detail: '3 tests', at: 1700000000, head: 'abcdef0123', ...o })
 
 test('LW-101 a finding stays on its line, columns count characters', () => {
@@ -187,4 +187,24 @@ test('verify runs as a background task: one at a time', () => {
   assert.deepEqual(verifyReduce(run, { t: 'finish', ok: false, lines: ['A-2 FAIL'] }), { s: 'failed', lines: ['A-2 FAIL'] })
   assert.deepEqual(verifyReduce({ s: 'done', lines: [] }, { t: 'reset' }), { s: 'idle' })
   assert.deepEqual(verifyReduce({ s: 'idle' }, { t: 'finish', ok: true, lines: [] }), { s: 'idle' })
+})
+
+test('a finding of the .spec is not placed on the law, nor in its name table', () => {
+  const [d] = toDomains({ domains: [{ domain: 'a', law: 'one\ntwo', spec: 's', diagnostics: [{ file: 'laws/a.spec', line: 2, col: 1, code: 'missing', kind: 'resolve', message: 'm' }] }] })
+  const f = findingsOf(d, linesOf(d.law))
+  assert.equal(f.on.size, 0)
+  assert.deepEqual(f.outside.map((x) => [x.d.code, x.why]), [['missing', 'line 2 of laws/a.spec']])
+  assert.deepEqual(resolutionTable(d), [])
+})
+
+test('a verify answer says when nothing was recorded, and when the tree was not committed', () => {
+  const ok = (revisions: { clean: boolean }[]) => verifyLines({ ok: true, data: { verdicts: ['A-1 PASS 10 distinct cases'], revisions } })
+  const stale = 'Stale: the working copy had uncommitted changes.'
+  assert.deepEqual(ok([{ clean: true }]), ['A-1 PASS 10 distinct cases'])
+  assert.deepEqual(ok([{ clean: true }, { clean: false }]), ['A-1 PASS 10 distinct cases', stale])
+  assert.deepEqual(ok([]), ['A-1 PASS 10 distinct cases', 'No revision was recorded.'], 'no revision is not a clean one')
+  assert.deepEqual(verifyLines({ ok: false, id: 'verdict_not_recorded', message: 'A-1 PASS 10 distinct cases' }), ['No verdict was recorded.', 'A-1 PASS 10 distinct cases'])
+  assert.deepEqual(verifyLines({ ok: false, id: 'repo_not_declared', message: 'm' }), ['No verdict was recorded.', 'm'])
+  assert.deepEqual(verifyLines({ ok: false, id: 'unreachable', message: 'm' }), ['m'], 'a lost answer may have been recorded')
+  assert.deepEqual(verifyLines({ ok: false, id: 'law_verify_failed', message: 'A-1 PASS 1\nA-2 VACUOUS 0 of 10' }), ['Recorded, but the state of the working copy is not in this answer.', 'A-1 PASS 1', 'A-2 VACUOUS 0 of 10'])
 })

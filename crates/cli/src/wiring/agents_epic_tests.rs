@@ -397,6 +397,29 @@ fn a_story_is_finished_when_it_has_steps_all_validated_or_skipped() {
 }
 
 #[test]
+fn a_deferred_or_unknown_step_keeps_a_story_open_a_closed_one_does_not_st233() {
+    let f = fx("epic-ends");
+    let r = repo(&f, "r1");
+    let ends = ["admin_closed", "abandoned", "deferred", "parked"];
+    let ids: Vec<String> = (1..5).map(|i| format!("ST-{i}=S")).collect();
+    for (i, end) in ends.iter().enumerate() {
+        let st =
+            format!(r#"{{"phases":{{"1_a":{{"status":"done"}},"2_b":{{"status":"{end}"}}}}}}"#);
+        plant(&r, &format!("ST-{}", i + 1), &st);
+    }
+    open(
+        &f,
+        "e",
+        &r,
+        &ids.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
+    .unwrap();
+    let e = &epics_of(&listed(&f))[0];
+    let got: Vec<bool> = (0..4).map(|i| done_of(e, i)).collect();
+    assert_eq!(got, [true, true, false, false]);
+}
+
+#[test]
 fn the_epic_is_finished_for_all_stories_not_for_some_or_none() {
     let f = fx("epic-epic-finished");
     let r = repo(&f, "r1");

@@ -65,10 +65,11 @@ test('fold: projects with critical + high come first by count, the rest fold; th
 
 test('a card bar counts done, waiting and running of the stories of that project\'s repos only', () => {
   const s = toStories({ stories: [
-    { story: 'A', source: 'repo', steps: [{ name: 'story', state: 'validated' }] },
-    { story: 'B', source: 'repo', steps: [{ name: 'story', state: 'validated' }, { name: 'plan', state: 'to_validate' }], current: 'plan', waiting: 'plan' },
-    { story: 'C', source: 'repo', steps: [{ name: 'story', state: 'in_progress' }], current: 'story' },
-    { story: 'D', source: 'repo' },
+    { story: 'A', source: 'repo', repo: '/w/a', steps: [{ name: 'story', state: 'validated' }] },
+    { story: 'B', source: 'repo', repo: '/w/a', steps: [{ name: 'story', state: 'validated' }, { name: 'plan', state: 'to_validate' }], current: 'plan', waiting: 'plan' },
+    { story: 'C', source: 'repo', repo: '/w/a', steps: [{ name: 'story', state: 'in_progress' }], current: 'story' },
+    { story: 'D', source: 'repo', repo: '/w/a' },
+    { story: 'F', source: 'repo', repo: '/w/b', steps: [{ name: 'story', state: 'done' }] },
     { story: 'E', source: 'store', repo: '/w/other', steps: [{ name: 'story', state: 'validated' }] },
   ] })
   assert.deepEqual(summary(ofProject(s, ['/w/a'])), { total: 4, done: 1, waiting: 1, running: 1 })

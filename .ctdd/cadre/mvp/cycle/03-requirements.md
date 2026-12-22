@@ -160,7 +160,7 @@ Under `Running`, the observed words (`active`, `waiting_permission`, `inactive`,
 |---|---|---|
 | RA-K1 | Tasks and plan meta live in the store (ST-197 RG-197-1, 5, 6, 8, 10, 11); `task.set` from a session follows RA-T4: only the current attempt's session moves tasks | Wiring: two sessions, the fenced one's `task.set` refused |
 | RA-K2 | Sheet, DA and review documents are store revisions (ST-197 RG-197-2..4, 9); a submission records the digest of the latest revision of each kind; that digest replaces `sha256(commit, file)` as the `validate` digest | Wiring: revision after submit → `doc_not_open`; validate binds to the digest |
-| RA-K3 | No code path reads `state.json` for a work item created after the cutover; in-flight stories keep the old path until they end (ST-197 D-14, DA-13) | Deleting the readers is the check (RG-197-15) |
+| RA-K3 | No code path reads `state.json` for a work item. Strict cutover, no old path (amended by ST-197 P-2: 0 work item in flight, count of 2026-12-22); hand-run stories, which are not work items, keep their files until the MVP ends | Deleting the readers is the check (RG-197-15) |
 
 **Cut from the brief, for the pilot to confirm (AR-A12):** a per-task "awaiting verification" state (verification stays the code-submit prechecks plus the pilot's validation of the phase), and concurrent tasks inside one story (one session per attempt; the same answer ST-139 gave to an oversized pack: "solved by shorter stories, never by a machine change", `ST-139/01_story.md:20`). Stories run concurrently, tasks inside a story do not.
 

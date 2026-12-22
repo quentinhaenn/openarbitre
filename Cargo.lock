@@ -104,6 +104,7 @@ name = "anvil-agents"
 version = "0.1.0"
 dependencies = [
  "anvil-core",
+ "anvil-ctdd",
  "proptest",
  "serde_json",
 ]

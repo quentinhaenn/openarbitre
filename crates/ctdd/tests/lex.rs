@@ -46,7 +46,7 @@ fn an_unknown_keyword_is_located() {
     let (_, diags) = lex("\\domain x\n\\then y \\foo");
     assert_eq!(diags.len(), 1);
     assert_eq!(
-        (diags[0].code, diags[0].line, diags[0].col),
+        (diags[0].code, diags[0].line(), diags[0].col()),
         ("unknown_keyword", 2, 9)
     );
 }
@@ -166,7 +166,7 @@ fn a_title_is_one_line_and_hides_keywords() {
     let (_, diags) = lex("\\invariant INV-01 \"abc\n\\forall q");
     assert_eq!(diags.len(), 1);
     assert_eq!(
-        (diags[0].code, diags[0].line, diags[0].col),
+        (diags[0].code, diags[0].line(), diags[0].col()),
         ("title_unclosed", 1, 19)
     );
 }

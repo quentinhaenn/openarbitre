@@ -1,12 +1,13 @@
 //! `agents.progress.list`: stories with their steps and tasks, from the work item store and from
 //! `state.json` files (ST-52). Specs: `.ctdd/stories/ST-52/02_specs.md`.
 
-use std::collections::HashSet;
-use std::path::{Component, Path, PathBuf};
-use std::time::SystemTime;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
-use anvil_agents::chantier::Chantier;
-use anvil_agents::session::valid_name;
+use anvil_agents::chantier::{Actor, Chantier, Phase, State};
+use anvil_agents::work::TaskStatus;
+use anvil_core::{ProjectRef, RecordState};
 use serde_json::Value as Json;
 
 use super::chantier::CAT;
@@ -14,11 +15,10 @@ use super::*;
 
 pub const LIST: &str = "agents.progress.list";
 
-const MAX_REPOS: usize = 20;
-const MAX_DIRS: usize = 200;
+/// A worktree file this close to its `.git` date was only checked out (ST-233 R-3).
+const CHECKOUT_SLACK: Duration = Duration::from_secs(300);
 const MAX_BYTES: u64 = 1 << 20;
 const NOTE_MAX: usize = 200;
-const TASK_STATUS: [&str; 4] = ["todo", "in_progress", "done", "blocked"];
 
 pub struct Task {
     id: String,
@@ -35,18 +35,25 @@ pub(super) struct Row {
     pub(super) value: Value,
 }
 
+/// One phase as served (ST-233 R-7); `reason` and `by` are empty when not recorded.
+pub struct Step {
+    pub(super) name: String,
+    pub(super) state: &'static str,
+    reason: String,
+    by: String,
+}
+
 #[derive(Default)]
 pub struct Parsed {
-    /// `(name, state, reason)`; the reason is empty unless the step is skipped.
-    pub(super) steps: Vec<(String, &'static str, String)>,
+    pub(super) steps: Vec<Step>,
     tasks: Vec<Task>,
-    /// `plan.{effort, delivery, watch}` of the file, empty when absent.
+    /// Plan `effort`, `delivery`, `watch`, empty when absent.
     plan: [String; 3],
-    /// Strongest zone of the story's `zones.toml`: full, std, gen or empty.
+    /// Zone of the story's plan record or `zones.toml`: full, std, gen or empty.
     kind: &'static str,
     /// `feature` of the file, empty when absent.
     title: String,
-    /// The work item's repository path (store source), else empty.
+    /// Repository path of the story.
     repo: String,
 }
 
@@ -57,14 +64,27 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("name", "Step name.", true),
         word(
             "state",
-            "closed, in_progress, to_validate, validated or skipped.",
+            "closed, in_progress, to_validate, validated, done, skipped, admin_closed, deferred, abandoned or unknown.",
             true,
         ),
-        word("reason", "Why the step was skipped, else empty.", true),
+        word(
+            "reason",
+            "The recorded reason, after the raw value for an unknown status; else empty.",
+            true,
+        ),
+        word(
+            "by",
+            "Who validated or closed the step, empty when not recorded. Declared in a file: never a proof.",
+            true,
+        ),
     ];
     let task = vec![
         word("id", "Task id.", true),
-        word("status", "todo, in_progress, done or blocked.", true),
+        word(
+            "status",
+            "todo, in_progress, done, blocked or abandoned.",
+            true,
+        ),
         word("note", "One-line note, cut at 200 characters.", true),
         word("at", "Time the status was set.", true),
         word(
@@ -90,20 +110,15 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let row = vec![
         word("story", "Story name.", true),
         word("kind", "Kind of code: full, std, gen or empty.", true),
-        word("title", "`feature` of state.json, empty when absent.", true),
-        word(
-            "repo",
-            "Repository path of a store story, else empty.",
-            true,
-        ),
-        prop(
-            "plan",
-            "Plan summary from state.json.",
-            true,
-            Schema::Object(plan),
-        ),
+        word("title", "`feature` of a hand-run story, else empty.", true),
+        word("repo", "Repository path of the story.", true),
+        prop("plan", "Plan summary.", true, Schema::Object(plan)),
         word("source", "store or repo.", true),
-        word("current", "First step not validated.", true),
+        word(
+            "current",
+            "First step not started, in progress, to validate or unknown.",
+            true,
+        ),
         word("waiting", "plan when the plan waits for review.", true),
         word("end", "Empty, ended, outside_cycle or abandoned.", true),
         prop("steps", "Steps in order.", true, list(Schema::Object(step))),
@@ -119,13 +134,19 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     vec![action(
         LIST,
         "Lists stories with their steps and tasks.",
-        vec![prop(
-            "repo",
-            "Absolute repository path (at most 20) whose .ctdd/stories are read; may be empty.",
-            true,
-            list(string(None)),
-        )],
-        vec![prop("stories", "Stories.", true, list(Schema::Object(row)))],
+        vec![],
+        vec![
+            prop("stories", "Stories.", true, list(Schema::Object(row))),
+            prop(
+                "unread",
+                "Repositories of the registry that could not be read: stories may be missing.",
+                true,
+                list(Schema::Object(vec![
+                    word("repo", "Repository path.", true),
+                    word("reason", "Why it was not read.", true),
+                ])),
+            ),
+        ],
     )]
 }
 
@@ -138,33 +159,26 @@ pub fn read_state(text: &str) -> Option<Parsed> {
         Some(other) => other.to_string(),
         None => String::new(),
     };
+    // `5_plan`, `5b_skeleton` right after it; a key with no number keeps its name, at the end
+    let place = |key: &str| {
+        let (n, name) = key.split_once('_')?;
+        let n = n.trim_end_matches(|c: char| c.is_ascii_lowercase());
+        Some((n.parse::<u64>().ok()?, name.to_string()))
+    };
+    if !phases.is_empty() && phases.keys().all(|key| place(key).is_none()) {
+        return None;
+    }
     let mut keyed: Vec<_> = phases
         .iter()
-        .filter_map(|(key, v)| {
-            let (n, name) = key.split_once('_')?;
-            Some((n.parse::<u64>().ok()?, key, name, v))
+        .map(|(key, v)| {
+            let (n, name) = place(key).unwrap_or((u64::MAX, key.clone()));
+            (n, key, name, v)
         })
         .collect();
     keyed.sort_by_key(|(n, key, ..)| (*n, *key));
     let steps = keyed
         .into_iter()
-        .map(|(_, key, name, v)| {
-            let status = v.get("status").and_then(Json::as_str).unwrap_or("pending");
-            let state = match status {
-                "pending" if *key == current => "in_progress",
-                "pending" => "closed",
-                "to_validate" => "to_validate",
-                "in_progress" => "in_progress",
-                s if s.starts_with("skipped") => "skipped",
-                _ => "validated",
-            };
-            let reason = match status.strip_prefix("skipped") {
-                Some(r) => r.trim_matches(|c: char| c.is_whitespace() || "():-".contains(c)),
-                None => "",
-            };
-            let reason = reason.chars().take(NOTE_MAX).collect();
-            (name.to_string(), state, reason)
-        })
+        .map(|(_, key, name, v)| step_of(&name, *key == current, v))
         .collect();
     let mut tasks: Vec<Task> = doc
         .get("tasks")
@@ -194,6 +208,52 @@ pub fn read_state(text: &str) -> Option<Parsed> {
             .take(NOTE_MAX)
             .collect(),
     })
+}
+
+/// The phase states: `.ctdd/stories/ST-233/01_story.md`, R-7. `by` is declared in a file: never a
+/// proof for a transition or a merge (`docs/contract/ST-233.md`).
+fn step_of(name: &str, current: bool, v: &Json) -> Step {
+    let text = |k: &str| v.get(k).and_then(Json::as_str);
+    let cut = |t: &str| t.chars().take(NOTE_MAX).collect::<String>();
+    let raw = match v.get("status").or(v.as_str().map(|_| v)) {
+        None | Some(Json::Null) => "pending".to_string(),
+        Some(Json::String(s)) => s.clone(),
+        Some(other) => other.to_string(),
+    };
+    let by = text("by").unwrap_or_default();
+    let state = match raw.as_str() {
+        "pending" | "todo" if current => "in_progress",
+        "pending" | "todo" => "closed",
+        "validated" if by == "pilot" => "validated",
+        "done" | "validated" => "done",
+        "to_validate" => "to_validate",
+        "in_progress" => "in_progress",
+        "admin_closed" => "admin_closed",
+        "deferred" => "deferred",
+        "abandoned" => "abandoned",
+        s if s.starts_with("skipped") => "skipped",
+        _ => "unknown",
+    };
+    let reason = text("reason").unwrap_or_default();
+    let reason = match state {
+        "unknown" if reason.is_empty() => raw.clone(),
+        "unknown" => format!("{raw}: {reason}"),
+        "skipped" if reason.is_empty() => raw["skipped".len()..]
+            .trim_matches(|c: char| c.is_whitespace() || "():-".contains(c))
+            .to_string(),
+        _ => reason.to_string(),
+    };
+    Step {
+        name: name.to_string(),
+        state,
+        reason: cut(&reason),
+        by: cut(by),
+    }
+}
+
+/// Whether a step is still to be acted on (ST-233 R-8).
+pub(crate) fn open_step(state: &str) -> bool {
+    matches!(state, "closed" | "in_progress" | "to_validate" | "unknown")
 }
 
 /// Strongest zone with at least one path in a `zones.toml` (`Full` > `Std` > `Gen`); empty if none.
@@ -235,10 +295,11 @@ fn task_of(id: &str, t: &Json) -> Task {
     let status = text("status");
     Task {
         id: id.to_string(),
-        status: TASK_STATUS
-            .into_iter()
-            .find(|s| *s == status)
-            .unwrap_or("todo"),
+        // `abandoned` exists in a file only, never in the store
+        status: match status {
+            "abandoned" => "abandoned",
+            s => TaskStatus::parse(s).unwrap_or(TaskStatus::Todo).word(),
+        },
         note: text("note").chars().take(NOTE_MAX).collect(),
         at: text("at").to_string(),
         started: text("started").to_string(),
@@ -254,16 +315,21 @@ fn task_of(id: &str, t: &Json) -> Task {
 fn row(story: &str, source: &str, p: &Parsed, end_decision: [&str; 2], unreadable: bool) -> Value {
     let [end, decision] = end_decision;
     let text = |v: &str| Value::Str(v.into());
-    let open = |s: &str| s != "validated" && s != "skipped";
-    let current = p.steps.iter().find(|(_, s, _)| open(s));
+    let current = p.steps.iter().find(|s| open_step(s.state));
+    // RG-197-8: the step the pilot reviews, per source
+    let gate = if source == "store" { "sheet" } else { "plan" };
     let plan = p
         .steps
         .iter()
-        .any(|(n, s, _)| n == "plan" && *s == "to_validate");
-    let steps = p
-        .steps
-        .iter()
-        .map(|(n, s, r)| object([("name", text(n)), ("state", text(s)), ("reason", text(r))]));
+        .any(|s| s.name == gate && s.state == "to_validate");
+    let steps = p.steps.iter().map(|s| {
+        object([
+            ("name", text(&s.name)),
+            ("state", text(s.state)),
+            ("reason", text(&s.reason)),
+            ("by", text(&s.by)),
+        ])
+    });
     let tasks = p.tasks.iter().map(|t| {
         object([
             ("id", text(&t.id)),
@@ -288,7 +354,7 @@ fn row(story: &str, source: &str, p: &Parsed, end_decision: [&str; 2], unreadabl
             ]),
         ),
         ("source", text(source)),
-        ("current", text(current.map_or("", |(n, ..)| n))),
+        ("current", text(current.map_or("", |s| &s.name))),
         ("waiting", text(if plan { "plan" } else { "" })),
         ("end", text(end)),
         ("steps", Value::List(steps.collect())),
@@ -298,21 +364,25 @@ fn row(story: &str, source: &str, p: &Parsed, end_decision: [&str; 2], unreadabl
     ])
 }
 
-fn unreadable(story: &str, source: &str) -> Value {
-    row(story, source, &Parsed::default(), ["", ""], true)
+fn unreadable(story: &str, source: &str, repo: &str) -> Value {
+    let p = Parsed {
+        repo: repo.into(),
+        ..Parsed::default()
+    };
+    row(story, source, &p, ["", ""], true)
 }
 
 /// A regular file of at most 1 MiB, never through a symlink (RG-ST52-1).
-pub(super) fn regular(path: &Path) -> Option<std::fs::Metadata> {
+fn regular(path: &Path) -> Option<std::fs::Metadata> {
     let m = std::fs::symlink_metadata(path).ok()?;
     (m.is_file() && m.len() <= MAX_BYTES).then_some(m)
 }
 
-pub(super) fn plain_dir(path: &Path) -> bool {
+fn plain_dir(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir())
 }
 
-pub(super) fn names(dir: &Path) -> Vec<String> {
+fn names(dir: &Path) -> Vec<String> {
     let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
     let mut out: Vec<String> = entries
         .filter_map(|e| e.file_name().into_string().ok())
@@ -322,122 +392,246 @@ pub(super) fn names(dir: &Path) -> Vec<String> {
 }
 
 /// `<repo>/.ctdd/stories`, when no symlink is on the way.
-pub(super) fn stories_of(repo: &Path) -> Option<PathBuf> {
+fn stories_of(repo: &Path) -> Option<PathBuf> {
     let ctdd = repo.join(".ctdd");
     let stories = ctdd.join("stories");
     (plain_dir(&ctdd) && plain_dir(&stories)).then_some(stories)
 }
 
 /// The checkout and its `.claude/worktrees/*` (no symlink on the way), checkout first.
-pub(super) fn roots_of(repo: &Path) -> Vec<PathBuf> {
+fn roots_of(repo: &Path) -> Vec<PathBuf> {
     let mut roots = vec![repo.to_path_buf()];
     let wt = repo.join(".claude/worktrees");
     if plain_dir(&repo.join(".claude")) && plain_dir(&wt) {
-        let more = names(&wt).into_iter().take(MAX_DIRS).map(|n| wt.join(n));
+        let more = names(&wt).into_iter().map(|n| wt.join(n));
         roots.extend(more.filter(|r| plain_dir(r)));
     }
     roots
 }
 
-/// RG-ST52-1: the checkout and `<repo>/.claude/worktrees/*` are read alike; per story the file
-/// with the latest mtime wins (an unreadable one loses). One cap of 200 story directories per
-/// repo, checkout first.
-fn repo_rows(repo: &Path) -> Vec<Row> {
-    let roots = roots_of(repo);
-    let mut budget = MAX_DIRS;
-    let mut best: std::collections::BTreeMap<String, (SystemTime, Row)> = Default::default();
-    for root in roots {
-        let Some(stories) = stories_of(&root) else {
-            continue;
-        };
-        let dirs: Vec<String> = names(&stories).into_iter().take(budget).collect();
-        budget -= dirs.len();
-        for dir in dirs {
-            let Some((at, value)) = story_row(&stories, &dir) else {
-                continue;
-            };
-            let key = dir.to_lowercase();
-            if best.get(&key).is_none_or(|(old, _)| at > *old) {
-                best.insert(key.clone(), (at, Row { key, value }));
-            }
-        }
-    }
-    best.into_values().map(|(_, r)| r).collect()
+/// When git made this worktree; `None` for a checkout, whose `.git` is a folder.
+fn made(root: &Path) -> Option<SystemTime> {
+    let git = std::fs::symlink_metadata(root.join(".git")).ok()?;
+    git.is_file().then(|| git.modified().ok()).flatten()
 }
 
-/// The row of `<stories>/<dir>` and the mtime of its file; `None` when there is nothing to show.
-fn story_row(stories: &Path, dir: &str) -> Option<(SystemTime, Value)> {
-    let path = stories.join(dir);
-    let meta = std::fs::symlink_metadata(&path).ok()?;
-    let bad = || Some((SystemTime::UNIX_EPOCH, unreadable(dir, "repo")));
+/// Whether a copy dated `at` changed since its worktree was made (ST-233 R-3).
+/// ponytail: by date; a merge that brings newer words than the checkout's still counts as an edit.
+/// Compare with the worktree's HEAD if it matters.
+fn edited(made: Option<SystemTime>, at: SystemTime) -> bool {
+    made.is_none_or(|made| at > made + CHECKOUT_SLACK)
+}
+
+/// One copy of a story: its folder, and whether its `state.json` can be tried.
+struct Candidate {
+    /// In the checkout, not in a worktree.
+    main: bool,
+    edited: bool,
+    at: SystemTime,
+    name: String,
+    dir: PathBuf,
+    readable: bool,
+}
+
+/// The copies of every story of the checkout and its worktrees, the one to show
+/// first: `.ctdd/stories/ST-233/01_story.md`, R-2 to R-5.
+fn copies(repo: &Path) -> BTreeMap<String, Vec<Candidate>> {
+    let mut stories: BTreeMap<String, Vec<Candidate>> = BTreeMap::new();
+    for (i, root) in roots_of(repo).into_iter().enumerate() {
+        let Some(dir) = stories_of(&root) else {
+            continue;
+        };
+        let made = made(&root);
+        for name in names(&dir) {
+            let dir = dir.join(&name);
+            let Some((at, readable)) = candidate(&dir) else {
+                continue;
+            };
+            let edited = edited(made, at);
+            stories
+                .entry(name.to_lowercase())
+                .or_default()
+                .push(Candidate {
+                    main: i == 0,
+                    edited,
+                    at,
+                    name,
+                    dir,
+                    readable,
+                });
+        }
+    }
+    for copies in stories.values_mut() {
+        // stable: on a tie the checkout, listed first, stays first
+        copies.sort_by_key(|c| std::cmp::Reverse((c.edited, c.at)));
+        // one that says what the checkout says was only dated again, by a merge
+        if let Some(main) = copies.iter().position(|c| c.main) {
+            let said = copies[main].dir.clone();
+            let mut i = 0..;
+            copies.retain(|c| i.next() >= Some(main) || !same(&said, &c.dir));
+        }
+    }
+    stories
+}
+
+fn repo_rows(repo: &Path) -> Vec<Row> {
+    let stories = copies(repo);
+    let repo = repo.to_string_lossy();
+    let rows = stories.into_iter().filter_map(|(key, copies)| {
+        let read = copies.iter().filter(|c| c.readable);
+        let value = read.filter_map(|c| story_row(c, &repo)).next();
+        let value = value.or_else(|| {
+            let p = Parsed {
+                repo: repo.to_string(),
+                ..Parsed::default()
+            };
+            let first = copies.first()?;
+            Some(row(&first.name, "repo", &p, ["", ""], true))
+        })?;
+        Some(Row { key, value })
+    });
+    rows.collect()
+}
+
+/// Whether two copies of a story hold the same `state.json`.
+fn same(a: &Path, b: &Path) -> bool {
+    let (a, b) = (a.join("state.json"), b.join("state.json"));
+    let size = |p: &Path| regular(p).map(|m| m.len());
+    size(&a).is_some()
+        && size(&a) == size(&b)
+        && matches!((std::fs::read(&a), std::fs::read(&b)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// The date of a story folder's copy and whether it can be read, from metadata only (a symlink
+/// is never followed and dates from the epoch); `None` when there is nothing to show.
+fn candidate(dir: &Path) -> Option<(SystemTime, bool)> {
+    let link = Some((SystemTime::UNIX_EPOCH, false));
+    let meta = std::fs::symlink_metadata(dir).ok()?;
     if meta.is_symlink() {
-        return bad();
+        return link;
     }
     if !meta.is_dir() {
         return None;
     }
-    let file = path.join("state.json");
-    std::fs::symlink_metadata(&file).ok()?;
-    let Some(m) = regular(&file) else {
-        return bad();
+    let file = dir.join("state.json");
+    let meta = match std::fs::symlink_metadata(&file) {
+        Ok(meta) => meta,
+        // a story sheet without a state is a story whose record is missing
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return regular(&dir.join("01_story.md")).and(link);
+        }
+        Err(_) => return link,
     };
-    let parsed = std::fs::read_to_string(&file)
-        .ok()
-        .and_then(|t| read_state(&t));
-    let Some(p) = parsed else {
-        return bad();
-    };
-    let at = m.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-    let p = Parsed {
-        kind: kind_in(&path),
-        ..p
-    };
-    Some((at, row(dir, "repo", &p, ["", ""], false)))
+    if meta.is_symlink() {
+        return link;
+    }
+    let at = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+    Some((at, regular(&file).is_some()))
 }
 
-/// RG-ST52-2: tasks, plan and kind from the newest copy of the work item's project; empty when absent.
-fn store_copy_of(data: &Path, project: Option<&str>, name: &str) -> Parsed {
-    if !valid_name(name) {
-        return Parsed::default();
+/// The row of a copy; `None` when its file is not a state.
+fn story_row(copy: &Candidate, repo: &str) -> Option<Value> {
+    let p = read_state(&std::fs::read_to_string(copy.dir.join("state.json")).ok()?)?;
+    let p = Parsed {
+        kind: kind_in(&copy.dir),
+        repo: repo.to_string(),
+        ..p
+    };
+    Some(row(&copy.name, "repo", &p, ["", ""], false))
+}
+
+/// Epoch ms as ISO text, 0 as empty; `None` when out of range.
+pub(super) fn iso(ms: u64) -> Option<String> {
+    if ms == 0 {
+        return Some(String::new());
     }
-    let mut copies = data.join("worktrees");
-    if let Some(p) = project {
-        copies.push(anvil_agents::key::id("p-", p));
+    let at = jiff::Timestamp::from_millisecond(i64::try_from(ms).ok()?).ok()?;
+    Some(at.to_string())
+}
+
+fn stored_task(st: &RecordState) -> Option<Task> {
+    let (_, t) = super::work::decode(st)?;
+    Some(Task {
+        id: t.id,
+        status: t.status.word(),
+        note: t.note.chars().take(NOTE_MAX).collect(),
+        at: iso(t.at)?,
+        started: iso(t.started)?,
+        pr: t.pr.map_or(0, i64::from),
+    })
+}
+
+/// The `story_task` and `story_plan` records by (project, story); `None`: a task does not decode.
+type Work = HashMap<(String, String), Option<Parsed>>;
+
+/// RG-197-8, RG-197-23: one read per category.
+async fn store_work<S: Store>(
+    view: &ModuleStore<'_, S>,
+    projects: &impl scope::ProjectOf,
+    who: scope::Scope<'_>,
+) -> Result<Work, ActionError> {
+    let mut work = Work::new();
+    let mut tasks = scope::rows(view, projects, who, "story_task").await?;
+    tasks.sort_by_key(|r| r.state.text("order").and_then(|n| n.parse::<u32>().ok()));
+    for rec in tasks {
+        let story = rec.state.text("story").unwrap_or_default();
+        let slot = work
+            .entry((rec.project, story))
+            .or_insert_with(|| Some(Parsed::default()));
+        match (slot.as_mut(), stored_task(&rec.state)) {
+            (Some(p), Some(t)) => p.tasks.push(t),
+            _ => *slot = None,
+        }
     }
-    let copies = copies.join(name);
-    let newest = names(&copies)
-        .into_iter()
-        .filter_map(|session| {
-            let root = copies.join(session);
-            let stories = stories_of(&root).filter(|_| plain_dir(&root))?;
-            let dir = names(&stories)
-                .into_iter()
-                .find(|d| d.to_lowercase() == name)?;
-            let dir = stories.join(dir);
-            plain_dir(&dir).then_some(())?;
-            let meta = regular(&dir.join("state.json"))?;
-            Some((meta.modified().ok()?, dir))
-        })
-        .max_by_key(|(at, _)| *at);
-    let parsed = newest.and_then(|(_, dir)| {
-        let text = std::fs::read_to_string(dir.join("state.json")).ok()?;
-        read_state(&text).map(|p| Parsed {
-            kind: kind_in(&dir),
-            ..p
-        })
-    });
-    parsed.unwrap_or_default()
+    for rec in scope::rows(view, projects, who, "story_plan").await? {
+        let text = |k| rec.state.text(k).unwrap_or_default();
+        let slot = work
+            .entry((rec.project.clone(), rec.name.clone()))
+            .or_insert_with(|| Some(Parsed::default()));
+        if let Some(p) = slot {
+            p.plan =
+                ["effort", "delivery", "watch"].map(|k| text(k).chars().take(NOTE_MAX).collect());
+            let zone = text("zone");
+            p.kind = ZONES
+                .iter()
+                .find(|(_, k)| *k == zone)
+                .map_or("", |(_, k)| k);
+        }
+    }
+    Ok(work)
+}
+
+/// A store phase is `validated` only when its history says the pilot did it (ST-233 R-7).
+pub(super) fn store_step(c: &Chantier, p: &Phase) -> Step {
+    let mut by = String::new();
+    let mut state = p.state.as_str();
+    if p.state == State::Validated {
+        let mut log = c.history.iter().rev();
+        match log.find(|e| e.kind == "validated" && e.phase == p.name) {
+            Some(e) if e.actor == Actor::Pilot => by = "pilot".to_string(),
+            entry => {
+                state = "done";
+                by = entry.map_or_else(String::new, |e| e.by.clone());
+            }
+        }
+    }
+    Step {
+        name: p.name.clone(),
+        state,
+        reason: String::new(),
+        by,
+    }
 }
 
 /// The work item rows `who` may read, of `only` project when given (a legacy record
 /// counts for it while it is the one project).
 async fn store_rows<S: Store>(
     view: &ModuleStore<'_, S>,
-    data: &Path,
     projects: &impl scope::ProjectOf,
     who: scope::Scope<'_>,
     only: Option<&str>,
 ) -> Result<Vec<Row>, ActionError> {
+    let mut work = store_work(view, projects, who).await?;
     let mut out = Vec::new();
     for rec in scope::rows(view, projects, who, CAT).await? {
         let skip = only.is_some_and(|p| {
@@ -447,24 +641,22 @@ async fn store_rows<S: Store>(
             continue;
         }
         let (name, st) = (rec.name, rec.state);
-        let owner = (!rec.project.is_empty()).then_some(rec.project.as_str());
+        let repo = st.text("repo").unwrap_or_default();
         let value = match Chantier::decode(|k| st.text(k)) {
             Ok(Some(c)) => {
-                let steps = c
-                    .phases
-                    .iter()
-                    .map(|p| (p.name.clone(), p.state.as_str(), String::new()))
-                    .collect();
+                let steps = c.phases.iter().map(|p| store_step(&c, p)).collect();
                 let decision = st.text("decision").unwrap_or_default();
-                let p = Parsed {
-                    steps,
-                    repo: st.text("repo").unwrap_or_default(),
-                    ..store_copy_of(data, owner, &name)
-                };
-                row(&name, "store", &p, [c.end.as_str(), &decision], false)
+                let found = work.remove(&(rec.project, name.clone()));
+                match found.unwrap_or_else(|| Some(Parsed::default())) {
+                    Some(p) => {
+                        let p = Parsed { steps, repo, ..p };
+                        row(&name, "store", &p, [c.end.as_str(), &decision], false)
+                    }
+                    None => unreadable(&name, "store", &repo),
+                }
             }
             Ok(None) => continue,
-            Err(_) => unreadable(&name, "store"),
+            Err(_) => unreadable(&name, "store", &repo),
         };
         out.push(Row {
             key: name.to_lowercase(),
@@ -474,30 +666,68 @@ async fn store_rows<S: Store>(
     Ok(out)
 }
 
-/// RG-ST52-1: absolute paths without `..`, at most 20; else `input_invalid`.
-pub(super) fn check(repos: &[String]) -> Result<(), ActionError> {
-    let bad = |p: &String| {
-        let path = Path::new(p);
-        !path.is_absolute() || path.components().any(|c| c == Component::ParentDir)
-    };
-    if repos.len() > MAX_REPOS || repos.iter().any(bad) {
-        let why = "repo: at most 20 absolute paths without `..`";
-        return Err(ActionError::refusal("input_invalid", why));
+/// RG-197-30: the registry repositories whose hand-run stories `who` may read, all of them.
+pub(super) fn hand_run_repos(projects: &[ProjectRef], who: scope::Scope<'_>) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    projects
+        .iter()
+        .filter(|p| match who {
+            scope::Scope::Pilot => true,
+            scope::Scope::Session(mine) => p.name == mine,
+        })
+        .flat_map(|p| &p.repos)
+        .filter(|r| Path::new(r).is_absolute() && seen.insert(r.as_str()))
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// Why the stories of the checkout `repo` cannot be read; `None` when they are, or it has none.
+fn why_unread(repo: &Path) -> Option<String> {
+    use std::io::ErrorKind::{NotADirectory, NotFound};
+    if let Err(e) = std::fs::read_dir(repo) {
+        return Some(match e.kind() {
+            NotFound => "the folder does not exist".into(),
+            NotADirectory => "it is not a folder".into(),
+            kind => format!("the folder cannot be listed: {kind}"),
+        });
     }
-    Ok(())
+    for name in [".ctdd", ".ctdd/stories"] {
+        let path = repo.join(name);
+        let listed = match std::fs::symlink_metadata(&path) {
+            Ok(m) if m.is_symlink() => return Some(format!("{name} is a link, never followed")),
+            Ok(m) if !m.is_dir() => return Some(format!("{name} is not a folder")),
+            Ok(_) => std::fs::read_dir(&path).map(drop),
+            Err(e) => Err(e),
+        };
+        match listed {
+            Err(e) if e.kind() == NotFound => return None,
+            Err(e) => return Some(format!("{name} cannot be listed: {}", e.kind())),
+            Ok(()) => {}
+        }
+    }
+    None
+}
+
+/// The `unread` output: those of `repos` that cannot be read, with the reason.
+fn unread(repos: &[PathBuf]) -> Value {
+    let named = repos.iter().filter_map(|repo| {
+        let repo_text = Value::Str(repo.display().to_string());
+        let reason = Value::Str(why_unread(repo)?);
+        Some(object([("repo", repo_text), ("reason", reason)]))
+    });
+    Value::List(named.collect())
 }
 
 /// The rows of the list: store stories, then the `state.json` stories of `repos` the store does
 /// not know (store wins), sorted by lowercase name. Core of `agents.progress.list`; ST-63 calls it.
 pub(super) async fn rows<S: Store>(
     view: &ModuleStore<'_, S>,
-    data: &Path,
     repos: &[PathBuf],
     projects: &impl scope::ProjectOf,
     who: scope::Scope<'_>,
     only: Option<&str>,
 ) -> Result<Vec<Row>, ActionError> {
-    let mut all = store_rows(view, data, projects, who, only).await?;
+    let mut all = store_rows(view, projects, who, only).await?;
     // ponytail: rows match by story name only, not by repo; key by (repo, name) if two repos clash.
     let known: HashSet<String> = all.iter().map(|r| r.key.clone()).collect();
     for repo in repos {
@@ -511,25 +741,18 @@ pub(super) async fn rows<S: Store>(
 impl<R> Agents<R> {
     pub(super) async fn progress_list<S: Store>(
         &self,
-        input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let repos = strings(input, "repo");
-        check(&repos)?;
-        let repos: Vec<PathBuf> = repos.iter().map(PathBuf::from).collect();
         let who = scope::caller_project(ctx).await?;
+        let who = scope::Scope::of(&who);
+        let repos = hand_run_repos(ctx.projects, who);
         let reg = scope::Registry(ctx.projects);
-        let all = rows(
-            &ctx.store,
-            &self.data()?,
-            &repos,
-            &reg,
-            scope::Scope::of(&who),
-            None,
-        )
-        .await?;
+        let all = rows(&ctx.store, &repos, &reg, who, None).await?;
         let stories = all.into_iter().map(|r| r.value).collect();
-        Ok(object([("stories", Value::List(stories))]))
+        Ok(object([
+            ("stories", Value::List(stories)),
+            ("unread", unread(&repos)),
+        ]))
     }
 }
 

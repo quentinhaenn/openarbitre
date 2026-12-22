@@ -1,8 +1,8 @@
 # `cargo nextest` settings (AGENTS.md, "Before pushing").
 
-# law tests run `cargo test` themselves and miss their reads under load: each runs alone.
+# law tests run `cargo test` themselves, miss their reads under load and clean the same package in a shared target directory: each runs alone.
 [[profile.default.overrides]]
-filter = 'test(/^modules::law::/)'
+filter = 'test(/^modules::law::/) | binary(s1_verdict)'
 threads-required = 'num-cpus'
 
 # conformance checks 5 and 7 print their mode: shown on a pass too (docs/decisions/conformance-index.md).
