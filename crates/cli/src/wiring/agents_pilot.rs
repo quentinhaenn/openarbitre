@@ -7,7 +7,7 @@ use anvil_agents::pilot::{
     done, grant_checks, grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
 };
 use anvil_agents::refusal::{CHANGED, EXECUTING, Refusal, UNKNOWN};
-use anvil_agents::reply::{Carrier, allowed};
+use anvil_agents::reply::{Carrier, CopyCheck, allowed};
 use anvil_core::{
     ActionDescriptor, ActionError, Context, Item, ItemOp, Output, Recipient, Repo, Store,
     StoredStatus, Value, playable,
@@ -326,7 +326,14 @@ impl<R: Repo> Agents<R> {
         let [fingerprint, branch] = seen;
         let branch = if l.ext.scope == "merge" { branch } else { "" };
         if grant_checks(&l.facts(), fingerprint, branch).map_err(refused)? == Go::Unchanged {
-            return Ok(changed_obj(id, false));
+            let CopyCheck::Read(gone) = self.origin_check(ctx, &l.ext).await else {
+                return Ok(changed_obj(id, false));
+            };
+            let stale = grant_copy(&gone, ctx.clock.now() as i64).expect("a stale state");
+            let own = vec![("stale", stale.encode()), ("authorized", String::new())];
+            let w = fields(id, own);
+            ctx.store.apply(&w).await.map_err(map_apply)?;
+            return Err(refused(stale.refusal(&l.ext.revision)));
         }
         let merge = self.merge_read(&ctx.store, ctx.projects, &l.ext).await?;
         if let Some(m) = &merge {
@@ -340,7 +347,7 @@ impl<R: Repo> Agents<R> {
             self.merge_holds(&ctx.store, &l.ext, m).await?;
         }
         let state = self
-            .copy_state(&l.ext)
+            .go_state(ctx, &l.ext)
             .await
             .map_err(|Unreadable(why)| tool_error(why))?;
         let now = ctx.clock.now();
@@ -423,12 +430,12 @@ impl<R: Repo> Agents<R> {
         ]))
     }
 
-    /// RG-ST44-3.6: a deposit of an authorize gesture whose head moved since the stored
-    /// revision is sealed again; `None` means ST-33's replay applies.
+    /// RG-ST44-3.6: a deposit of an authorize gesture marked stale, or whose head or origin
+    /// moved since the stored ones, is sealed again; `None` means ST-33's replay applies.
     pub(super) async fn redeposit<S: Store>(
         &self,
         ctx: &Context<'_, S>,
-        d: &Deposit,
+        (d, verified): (&Deposit, bool),
         g: &Gesture,
         item: &Item,
         unblocks: &[String],
@@ -443,7 +450,11 @@ impl<R: Repo> Agents<R> {
         };
         let ext = Extension::read(|k| st.text(k));
         match self.repo.head(&g.copy).await {
-            Ok(h) if h == ext.revision => return Ok(None),
+            Ok(h)
+                if h == ext.revision && ext.stale.is_none() && g.origin.holds(&ext.fingerprint) =>
+            {
+                return Ok(None);
+            }
             Err(e @ (PortError::Unreachable | PortError::Failed(_))) => {
                 return Err(tool_error(format!("{e:?}")));
             }
@@ -476,6 +487,14 @@ impl<R: Repo> Agents<R> {
         let mut own_fields = vec![
             ("revision", sealed.revision.clone()),
             ("fingerprint", sealed.fingerprint.clone()),
+            ("repo", sealed.repo.clone()),
+            ("copy", sealed.copy.clone()),
+            // the copy, tool and session are one identity (ST-44): it passes to this depositor
+            (
+                "session",
+                ctx.principal.session().unwrap_or_default().into(),
+            ),
+            ("verified", if verified { "1" } else { "0" }.into()),
             ("authorized", String::new()),
             ("stale", String::new()),
         ];

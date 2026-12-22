@@ -707,3 +707,239 @@ fn two_repositories_no_project_owns_share_a_scope_only_when_they_are_one() {
     assert!(!same_scope(&reg, "/none", "/other"));
     assert!(!same_scope(&reg, "/ra", "/none"));
 }
+
+/// Projects `a` and `b` each hold `x`, with one session each (`s-a`, `s-b`) on a copy of its own.
+fn twin_sessions(f: &mut Fx) -> [String; 2] {
+    let (ra, rb) = two(f);
+    let data = f.dir.to_string_lossy().into_owned();
+    for (p, repo) in [("a", &ra), ("b", &rb)] {
+        open_in(f, "x", repo);
+        let id = format!("s-{p}");
+        let copy = anvil_agents::session::scoped_copy_path(&data, p, "x", &id);
+        for (k, v) in [("chantier", "x"), ("repo", repo), ("copy", &copy)] {
+            f.put_field("session", &id, k, v);
+        }
+    }
+    [ra, rb]
+}
+
+/// An authorized merge gesture of session `by`, which names no chantier when `named` is false.
+fn gesture_of(f: &Fx, by: &str, named: bool) -> anvil_agents::pilot::Extension {
+    let args = [
+        ("title", "Ship"),
+        ("tool", "t"),
+        ("repo", "r"),
+        ("copy", "/w"),
+        ("command", "true"),
+        ("scope", "draft"),
+        ("target", ""),
+        ("chantier", if named { "x" } else { "" }),
+    ];
+    let args = args.into_iter().filter(|(_, v)| !v.is_empty());
+    let args = args.collect::<Vec<_>>();
+    let lists: [(&str, &[&str]); 2] = [("unblocks", &[]), ("object", &["other:x"])];
+    f.agents.repo.add("/w", "main", "h1");
+    let out = f.run("agents.gesture.authorize", &args, &lists).unwrap();
+    let id = txt(&out, "id");
+    f.put_field("gesture", &id, "session", by);
+    f.put_field("gesture", &id, "verified", "1");
+    let ctx = f.ctx(None);
+    let mut ext = run(super::super::pilot::pilot_load(&ctx.store, &id))
+        .unwrap()
+        .ext;
+    ext.scope = "merge".into();
+    ext
+}
+
+fn rec_of(f: &Fx, id: &str) -> session::Rec {
+    let all = run(session::recs(&view(f))).unwrap();
+    all.into_iter().find(|r| r.id == id).expect("a session")
+}
+
+/// Whether the started session `who` may run the gesture `g`, naming `x`.
+fn runs(f: &Fx, who: &str, g: &anvil_agents::pilot::Extension) -> bool {
+    let id = f.items().last().expect("a gesture").id.clone();
+    let ctx = f.ctx(Some(who));
+    let by = rec_of(f, who);
+    let input = val(&[("gesture", &id), ("chantier", "x")], &[]);
+    let t = run(f.agents.ticket(&ctx, &id, Some(&by), &input)).unwrap();
+    run(f.agents.may_ask(&ctx, g, &t)).is_ok()
+}
+
+#[test]
+fn a_proven_session_never_runs_the_gesture_of_the_same_name_in_another_project() {
+    for named in [true, false] {
+        let mut f = fx(&format!("sc-run-{named}"));
+        twin_sessions(&mut f);
+        f.put_field("session", "s-b2", "chantier", "x");
+        let copy = rec_of(&f, "s-b").copy.replace("s-b", "s-b2");
+        f.put_field("session", "s-b2", "copy", &copy);
+        let g = gesture_of(&f, "s-b", named);
+        assert!(!runs(&f, "s-a", &g), "the other project, named {named}");
+        assert!(runs(&f, "s-b2", &g), "the same work item");
+        assert!(runs(&f, "s-b", &g), "the depositor");
+    }
+}
+
+#[test]
+fn a_proven_session_that_declares_another_work_item_is_refused() {
+    let mut f = fx("sc-contradict");
+    twin_sessions(&mut f);
+    gesture_of(&f, "s-a", true);
+    let id = f.items().last().expect("a gesture").id.clone();
+    let ask = |kv: &[(&str, &str)]| {
+        let kv = [&[("gesture", id.as_str())][..], kv].concat();
+        let ctx = f.ctx(Some("s-a"));
+        let by = rec_of(&f, "s-a");
+        let t = run(f.agents.ticket(&ctx, &id, Some(&by), &val(&kv, &[])));
+        t.map(|t| t.item)
+    };
+    let own = Ok(scoped("a", "x"));
+    assert_eq!(ask(&[]), own);
+    assert_eq!(ask(&[("chantier", "x")]), own);
+    assert_eq!(ask(&[("chantier", "x"), ("project", "a")]), own);
+    let no = "gesture_identity_contradicted";
+    assert_eq!(refused(ask(&[("chantier", "y")])), no);
+    assert_eq!(refused(ask(&[("project", "b")])), no);
+    assert_eq!(refused(ask(&[("chantier", "x"), ("project", "b")])), no);
+}
+
+#[test]
+fn a_session_keeps_its_work_item_when_its_repository_changes_project() {
+    let mut f = fx("sc-key");
+    let [ra, rb] = twin_sessions(&mut f);
+    let data = f.dir.to_string_lossy().into_owned();
+    let key = |f: &Fx, id: &str| session_item_key(&data, &Registry(&f.projects), &rec_of(f, id));
+    f.projects[0].repos.clear();
+    f.projects[1].repos = vec![ra, rb];
+    assert_eq!(key(&f, "s-a"), scoped("a", "x"));
+    assert_eq!(key(&f, "s-b"), scoped("b", "x"));
+    // a copy that names no project: the owner of the repository
+    f.put_field("session", "s-a", "copy", "/elsewhere");
+    assert_eq!(key(&f, "s-a"), scoped("b", "x"));
+}
+
+#[test]
+fn a_go_does_not_follow_a_repository_to_another_project_even_when_the_copy_names_the_first() {
+    let mut f = fx("sc-origin");
+    twin_sessions(&mut f);
+    f.projects[0].repos.push("/w".into());
+    let g = gesture_of(&f, "s-a", true);
+    let holds = |f: &Fx| {
+        let from = run(f.agents.origin_of(&f.ctx(None), &g)).unwrap();
+        (from.item.clone(), from.holds(&g.fingerprint))
+    };
+    let own = anvil_agents::gesture::WorkItem::Key(scoped("a", "x"));
+    assert_eq!(holds(&f), (own.clone(), true));
+    let w = f.projects[0].repos.pop().unwrap();
+    f.projects[1].repos.push(w);
+    assert_eq!(holds(&f), (own, false), "same work item, other project");
+}
+
+#[test]
+fn an_origin_that_does_not_read_is_not_another_origin() {
+    let mut f = fx("sc-unread");
+    twin_sessions(&mut f);
+    f.projects[0].repos.push("/w".into());
+    let g = gesture_of(&f, "s-a", true);
+    let external = anvil_agents::pilot::Extension {
+        verified: false,
+        session: "ext".into(),
+        ..g
+    };
+    let ctx = f.ctx(None);
+    let from = |g: &anvil_agents::pilot::Extension| run(f.agents.origin_of(&ctx, g));
+    assert!(from(&external).unwrap().holds(&external.fingerprint));
+    // the work item's record
+    f.put_field("chantier", &scoped("a", "x"), "phases", "garbage");
+    assert!(from(&external).is_err());
+    // a directory git does not read
+    let copy = f.dir.to_string_lossy().into_owned();
+    assert!(from(&anvil_agents::pilot::Extension { copy, ..external }).is_err());
+}
+
+#[test]
+fn a_session_whose_work_item_has_no_project_is_unresolved_not_a_name() {
+    let mut f = fx("sc-bare");
+    twin_sessions(&mut f);
+    f.put_field("session", "s-a", "copy", "/elsewhere");
+    let g = gesture_of(&f, "s-a", true);
+    f.projects.iter_mut().for_each(|p| p.repos.clear());
+    let ctx = f.ctx(None);
+    let item = |g: &anvil_agents::pilot::Extension| run(f.agents.origin_of(&ctx, g)).unwrap().item;
+    assert_eq!(item(&g), anvil_agents::gesture::WorkItem::Unresolved);
+    // only the authenticated pilot may ask: not a terminal, not even the session that deposited it
+    let asks = |principal: anvil_core::Principal| {
+        let who = super::super::exec_ticket::for_call(&principal, "g", 1);
+        run(f.agents.may_ask(&ctx, &g, &who)).map_err(|r| r.id)
+    };
+    let depositor = anvil_core::Principal::Agent {
+        session: Some("s-a".into()),
+    };
+    assert_eq!(asks(anvil_core::Principal::Pilot), Ok(()));
+    for other in [depositor, anvil_core::Principal::LocalCli] {
+        assert_eq!(asks(other), Err("gesture_identity_unresolved"));
+    }
+    // its session's record is gone
+    let gone = anvil_agents::pilot::Extension {
+        session: "s-gone".into(),
+        chantier: String::new(),
+        ..g
+    };
+    assert_eq!(item(&gone), anvil_agents::gesture::WorkItem::Unresolved);
+}
+
+#[test]
+fn a_merge_go_waits_for_the_phases_of_its_own_project_after_a_repository_moved() {
+    let mut f = fx("sc-gate");
+    let [ra, rb] = twin_sessions(&mut f);
+    f.projects[0].repos.clear();
+    f.projects[1].repos = vec![ra, rb];
+    // `a/x` is validated, `b/x` is not
+    let ctx = f.ctx(None);
+    let st = run(chantier::load(&ctx.store, &scoped("a", "x"))).unwrap();
+    let mut rec = st.expect("a record").rec;
+    while let Some(i) = rec.current() {
+        let role = rec.phases[i].roles[0].clone();
+        rec = rec.submit(&role, "s-a", 1).unwrap().next;
+        rec = rec.decide("validate", 1).unwrap().next;
+    }
+    let w = chantier::writes(&scoped("a", "x"), &rec, vec![("project", "a".into())]);
+    run(ctx.store.apply(&w)).unwrap();
+    let gate = |by: &str| {
+        let g = gesture_of(&f, by, false);
+        let ctx = f.ctx(None);
+        run(f.agents.merge_read(&ctx.store, ctx.projects, &g)).map(drop)
+    };
+    assert_eq!(gate("s-a"), Ok(()));
+    assert_eq!(refused(gate("s-b")), "phase_not_validated");
+}
+
+#[test]
+fn only_the_authenticated_pilot_gets_a_pilot_ticket() {
+    use super::super::exec_ticket::{issue, redeem};
+    let mut f = fx("sc-ticket");
+    twin_sessions(&mut f);
+    gesture_of(&f, "s-a", true);
+    let id = f.items().last().expect("a gesture").id.clone();
+    let pilot_of = |principal: anvil_core::Principal| {
+        let ctx = anvil_core::Context {
+            principal,
+            ..f.ctx(None)
+        };
+        let t = run(f.agents.ticket(&ctx, &id, None, &val(&[], &[]))).unwrap();
+        // as the envelope reads it back
+        let tid = run(issue(&ctx.store, &t)).unwrap();
+        let back = run(redeem(&ctx.store, &tid, &id, ctx.clock.now())).unwrap();
+        (back.pilot, back.item)
+    };
+    let nothing = String::new;
+    assert_eq!(pilot_of(anvil_core::Principal::Pilot), (true, nothing()));
+    assert_eq!(
+        pilot_of(anvil_core::Principal::LocalCli),
+        (false, nothing())
+    );
+    let session = Some("s-a".into());
+    let agent = anvil_core::Principal::Agent { session };
+    assert!(!pilot_of(agent).0);
+}

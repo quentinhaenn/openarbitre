@@ -858,12 +858,8 @@ impl Fx {
 
     /// What the envelope answers before it runs `id`, asked by the pilot.
     fn take(&self, id: &str) -> Result<(), ActionError> {
-        let who = super::super::exec::Who {
-            pilot: true,
-            session: String::new(),
-            chantier: String::new(),
-        };
         let ctx = self.ctx(None);
+        let who = super::super::exec_ticket::for_call(&ctx.principal, id, 0);
         let store = self.dir.join("s.db");
         let r = block_on(self.agents.take(&ctx, id, &who, &store)).unwrap();
         r.map(drop)

@@ -784,7 +784,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 playable: play.contains(&gid),
                 blockers: super::active_blockers(&items, &edges, &gid),
             };
-            let r = reading(&facts, &CopyCheck::Skipped);
+            // a go that holds no more is not announced, one that cannot be checked waits
+            let check = self.origin_check(ctx, &ext).await;
+            if matches!(check, CopyCheck::Unreadable(_)) {
+                continue;
+            }
+            let r = reading(&facts, &check);
             let (option, label) = r.answer.clone().unwrap_or_default();
             let note = r.note.clone().unwrap_or_default();
             let sent_at = ext.sent_back.as_ref().map_or(0, |s| s.at);

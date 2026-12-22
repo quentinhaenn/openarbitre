@@ -94,7 +94,7 @@ impl From<Result<CopyState, Unreadable>> for CopyCheck {
 pub struct Reading {
     pub state: State,
     /// Stale only: `head_moved`, `gesture_changed`, `tracked_modified`, `copy_missing`,
-    /// `target_moved`.
+    /// `target_moved`, `origin_changed`.
     pub reason: Option<String>,
     pub seen_head: Option<String>,
     /// Answered only: `(key, label)`.

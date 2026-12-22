@@ -365,9 +365,13 @@ pub fn grant_checks(f: &Facts, fingerprint: &str, branch: &str) -> Result<Go, Re
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CopyState {
     Conforming,
-    HeadMoved { seen: String },
+    HeadMoved {
+        seen: String,
+    },
     TrackedModified,
     Missing,
+    /// The copy conforms, but its work item or project is not the one the go was sealed for.
+    OriginChanged,
 }
 
 /// The copy could not be read (not absent): nothing is decided.
@@ -402,6 +406,7 @@ impl CopyState {
             Self::HeadMoved { seen } => Some(("head_moved", seen.clone())),
             Self::TrackedModified => Some(("tracked_modified", String::new())),
             Self::Missing => Some(("copy_missing", String::new())),
+            Self::OriginChanged => Some(("origin_changed", String::new())),
         }
     }
 }
@@ -425,6 +430,11 @@ impl Stale {
                 format!("head {} is not {revision}", self.seen_head),
             ),
             "tracked_modified" => ("copy", "tracked files modified".into()),
+            "origin_changed" => (
+                "chantier",
+                "its work item or project is not the one it was sealed for: deposit it again"
+                    .into(),
+            ),
             _ => ("copy", "missing".into()),
         };
         Refusal::new(REVISION_STALE, field, why)
