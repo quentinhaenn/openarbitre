@@ -2,7 +2,7 @@
 import { AlertTriangle, ArrowLeft, Ban, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, Lock, Pause, SkipForward, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { clearIf } from '../card.ts'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, NOTHING_SENT, joinStories, noteTarget, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, NOTHING_SENT, joinStories, notDone, noteTarget, openTasks, openTasksLine, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -35,7 +35,7 @@ const CELL: Record<CellState, string> = {
   na: 'border border-dashed border-line-strong bg-surface',
 }
 const KIND_BADGE: Record<string, string> = { Critical: 'bg-error/10 text-error ring-1 ring-error/40', Normal: 'bg-hover text-ink ring-1 ring-line-strong', Generic: 'bg-hover text-ink' }
-const STATE_BADGE: Record<string, string> = { waiting: 'bg-attention/10 text-attention ring-1 ring-attention/40', progress: 'bg-action/10 text-action ring-1 ring-action/40', done: 'bg-success/10 text-success ring-1 ring-success/40', deferred: 'bg-hover text-ink ring-1 ring-line-strong', abandoned: 'bg-hover text-ink ring-1 ring-line-strong', closed: 'bg-hover text-ink ring-1 ring-line-strong' }
+const STATE_BADGE: Record<string, string> = { waiting: 'bg-attention/10 text-attention ring-1 ring-attention/40', progress: 'bg-action/10 text-action ring-1 ring-action/40', done: 'bg-success/10 text-success ring-1 ring-success/40', deferred: 'bg-hover text-ink ring-1 ring-line-strong', abandoned: 'bg-hover text-ink ring-1 ring-line-strong', closed: 'bg-hover text-ink ring-1 ring-line-strong', inapplicable: 'bg-hover text-ink ring-1 ring-line-strong' }
 
 const MARKS: Record<(typeof CELL_MARK)[CellState], ReactNode> = {
   check: <Check className="size-3" aria-hidden />,
@@ -60,6 +60,12 @@ function CellMark({ cell, n }: { cell: Cell; n: number }) {
 }
 
 const KindBadge = ({ kind }: { kind: string }) => (kindWord(kind) ? <Badge className={KIND_BADGE[kindWord(kind)]}>{kindWord(kind)}</Badge> : null)
+
+/** Said next to the state of a story whose steps are over while tasks are not (ST-233). */
+export function OpenTasks({ s }: { s: Story }) {
+  const line = openTasksLine(openTasks(s))
+  return line ? <Badge className="bg-attention/10 text-attention ring-1 ring-attention/40"><AlertTriangle className="mr-1 inline size-3" aria-hidden />{line}</Badge> : null
+}
 
 /** The story row of frame 09.2, shared by the flat list and the epic cards. */
 export function StoryTable({ stories }: { stories: Story[] }) {
@@ -89,6 +95,7 @@ export function StoryTable({ stories }: { stories: Story[] }) {
               </td>
               <td className="px-2 py-2.5">
                 <Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge>
+                <span className="ml-1"><OpenTasks s={s} /></span>
                 {ALERT_SHORT[s.alert] && <span title={alertWord(s.alert)} className="ml-1"><Badge className="bg-attention/10 text-attention ring-1 ring-attention/40">{ALERT_SHORT[s.alert]}</Badge></span>}
               </td>
             </tr>
@@ -98,7 +105,7 @@ export function StoryTable({ stories }: { stories: Story[] }) {
   )
 }
 
-const TABS = [['Not done', (s: Story) => !finished(s)], ['Done', finished], ['All', () => true]] as const
+const TABS = [['Not done', notDone], ['Done', finished], ['All', () => true]] as const
 
 /** Frame 09.2: every story, its kind of code and its eight steps. */
 export function StoriesTable({ stories }: { stories: Story[] }) {
@@ -245,7 +252,7 @@ function PlanReview({ s }: { s: Story }) {
     <div className="space-y-5">
       <div>
         <a href={href({ page: 'roadmap' })} className="mb-2 inline-flex items-center gap-1 text-sm text-soft hover:underline"><ArrowLeft className="size-3.5" aria-hidden />All stories</a>
-        <p className="flex items-center gap-2 text-sm"><span className="font-medium">{s.story}</span><KindBadge kind={s.kind} /><Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge></p>
+        <p className="flex items-center gap-2 text-sm"><span className="font-medium">{s.story}</span><KindBadge kind={s.kind} /><Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge><OpenTasks s={s} /></p>
         <h1 className="text-2xl font-medium tracking-tight">{titleOf(s) || s.story}</h1>
       </div>
       <Card className="px-4 py-4">

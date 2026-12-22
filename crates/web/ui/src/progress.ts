@@ -126,11 +126,12 @@ export function titleOf(s: Story): string {
   return t.toLowerCase().startsWith(s.story.toLowerCase()) && /^[\s—–:-]/.test(rest) ? rest.replace(/^[\s—–:-]+/, '') : t
 }
 
-export type State = 'unreadable' | 'waiting' | 'ended' | 'deferred' | 'abandoned' | 'closed' | 'done' | 'progress' | 'todo'
+export type State = 'unreadable' | 'waiting' | 'ended' | 'deferred' | 'abandoned' | 'closed' | 'inapplicable' | 'done' | 'progress' | 'todo'
 /** What a story with no step finished is called: empty when one was, or when a step is neither skipped, closed nor abandoned (ST-233). */
-export const unfinished = (steps: Step[]): 'abandoned' | 'closed' | '' => {
+export const unfinished = (steps: Step[]): 'abandoned' | 'closed' | 'inapplicable' | '' => {
   if (steps.length === 0 || !steps.every((x) => ['skipped', 'admin_closed', 'abandoned'].includes(x.state))) return ''
-  return steps.some((x) => x.state === 'abandoned') ? 'abandoned' : 'closed'
+  if (steps.some((x) => x.state === 'abandoned')) return 'abandoned'
+  return steps.every((x) => x.state === 'skipped') ? 'inapplicable' : 'closed'
 }
 export function stateOf(s: Story): State {
   if (s.unreadable) return 'unreadable'
@@ -143,7 +144,7 @@ export function stateOf(s: Story): State {
 }
 
 const END: Record<string, string> = { ended: 'Ended', abandoned: 'Abandoned', outside_cycle: 'Outside the cycle' }
-export const STATE_WORDS: Record<Exclude<State, 'ended'>, string> = { unreadable: 'Unreadable', waiting: 'Waiting for you', deferred: 'Deferred', abandoned: 'Abandoned', closed: 'Closed', done: 'Done', progress: 'In progress', todo: 'Not started' }
+export const STATE_WORDS: Record<Exclude<State, 'ended'>, string> = { unreadable: 'Unreadable', waiting: 'Waiting for you', deferred: 'Deferred', abandoned: 'Abandoned', closed: 'Closed', inapplicable: 'No applicable step', done: 'Done', progress: 'In progress', todo: 'Not started' }
 export const stateWord = (s: Story): string => {
   const st = stateOf(s)
   return st === 'ended' ? (END[s.end] ?? 'Ended') : STATE_WORDS[st]
@@ -152,7 +153,15 @@ export const stateWord = (s: Story): string => {
 /** The step a declared story waits on; empty when it waits on none. */
 export const waitingStep = (s: Story): string => s.steps.find((x) => x.state === 'to_validate')?.name ?? s.waiting
 
-export const finished = (s: Story): boolean => ['done', 'abandoned', 'closed', 'ended'].includes(stateOf(s))
+export const finished = (s: Story): boolean => ['done', 'abandoned', 'closed', 'inapplicable', 'ended'].includes(stateOf(s))
+
+const OVER = ['done', 'validated', 'admin_closed', 'abandoned', 'skipped']
+/** Tasks still open in a story whose steps are all over (ST-233). */
+export const openTasks = (s: Story): number =>
+  s.steps.length > 0 && s.steps.every((x) => OVER.includes(x.state)) ? s.tasks.filter((t) => ['todo', 'in_progress', 'blocked'].includes(t.status)).length : 0
+export const openTasksLine = (n: number): string => (n ? `${n} ${n === 1 ? 'task' : 'tasks'} still open` : '')
+/** What a view that sets finished stories aside still shows. */
+export const notDone = (s: Story): boolean => !finished(s) || openTasks(s) > 0
 
 export function summary(all: Story[]) {
   const n = (st: State) => all.filter((s) => stateOf(s) === st).length

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story, cellWords, finished, CELL_MARK, repoGroups, joinStories } from './progress.ts'
+import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story, cellWords, finished, CELL_MARK, repoGroups, joinStories, openTasks, openTasksLine, notDone } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -248,7 +248,8 @@ test('a story where nothing was finished says so: "Abandoned" or "Closed", and i
     [of('abandoned', 'abandoned'), 'abandoned', 'Abandoned'],
     [of('skipped', 'abandoned'), 'abandoned', 'Abandoned'],
     [of('admin_closed', 'abandoned'), 'abandoned', 'Abandoned'],
-    [of('skipped', 'skipped'), 'closed', 'Closed'],
+    [of('skipped', 'skipped'), 'inapplicable', 'No applicable step'],
+    [of('admin_closed', 'admin_closed'), 'closed', 'Closed'],
     [of('admin_closed', 'skipped'), 'closed', 'Closed'],
     [of('done', 'abandoned'), 'done', 'Done'],
     [of('validated', 'skipped'), 'done', 'Done'],
@@ -262,4 +263,17 @@ test('the repositories are asked in groups of 20 and the answers joined: a store
   const row = (name: string, source: string, repo = '') => ({ story: name, source, repo })
   const joined = joinStories([{ stories: [row('b', 'repo', '/r0'), row('s', 'store')] }, { stories: [row('a', 'repo', '/r20'), row('s', 'store'), row('b', 'repo', '/r20')] }])
   assert.deepEqual(joined.map((s) => `${s.story}${s.repo}`), ['a/r20', 'b/r0', 'b/r20', 's'])
+})
+
+test('a story whose steps are all over with tasks still open says so and is not hidden with the finished ones (ST-233)', () => {
+  const task = (status: string) => ({ id: status, status, note: '', at: '', pr: 0 })
+  const of = (states: string[], ...tasks: string[]) => story({ story: 'ST-1', steps: states.map((x) => step('plan', x)), tasks: tasks.map(task) })
+  const over = ['done', 'validated', 'admin_closed', 'abandoned', 'skipped']
+  assert.equal(openTasks(of(over, 'todo', 'in_progress', 'blocked', 'done', 'abandoned')), 3)
+  assert.equal(openTasksLine(3), '3 tasks still open')
+  assert.equal(openTasksLine(1), '1 task still open')
+  assert.equal(openTasksLine(0), '')
+  for (const state of ['deferred', 'unknown', 'closed', 'in_progress', 'to_validate']) assert.equal(openTasks(of(['done', state], 'todo')), 0, state)
+  assert.equal(openTasks(of([], 'todo')), 0)
+  assert.deepEqual([notDone(of(['done'], 'blocked')), finished(of(['done'], 'blocked')), notDone(of(['done'], 'done')), notDone({ ...of(['closed'], 'done'), current: 'plan' })], [true, true, false, true])
 })

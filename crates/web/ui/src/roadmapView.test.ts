@@ -30,7 +30,7 @@ test('each way a step ends fills the bar, except deferred and unknown, which the
   assert.equal(one('unknown').name, 'Unknown status')
   assert.equal(one('done').name, 'Done')
   assert.equal(one('abandoned').name, 'Abandoned')
-  assert.equal(one('skipped').name, 'Closed')
+  assert.equal(one('skipped').name, 'No applicable step')
   assert.equal(one('admin_closed').name, 'Closed')
   const names = ['story', 'specs', 'archi', 'plan', 'da', 'skeleton', 'impl']
   assert.equal(phaseBar(story([...names.map((n) => [n, 'done'] as [string, string]), ['review', 'unknown']])).name, 'Unknown status')
