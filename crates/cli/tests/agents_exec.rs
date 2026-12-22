@@ -1313,12 +1313,10 @@ fn a_redeposited_gesture_runs_as_it_was_approved() {
 #[test]
 fn the_depositing_session_is_never_asked_for_a_project() {
     let c = ctx("twins-own");
-    let id = two_projects_gesture(&c);
-    c.put(&id, "session", "ext-1");
-    c.put(&id, "verified", "0");
-    c.seal_origin(&id, "?");
-    let vars = [("ANVIL_SESSION", "ext-1")];
-    let r = support::run(&mut c.run_cmd(&id, &vars, &["--chantier", "x"]));
+    copy_owned_by_b(&c);
+    let id = c.granted("own", "echo own", &["--chantier", "x"]);
+    assert_eq!(asked(&c, &id, &["--chantier", "x"]), "name_ambiguous");
+    let r = support::run(&mut c.run_cmd(&id, S1, &["--chantier", "x"]));
     assert_eq!(r.code, 0, "{}", r.stdout);
     assert_eq!(c.settled(&id)["result"], "success");
 }
@@ -1356,7 +1354,8 @@ fn a_known_work_item_is_no_go() {
 #[test]
 fn a_redeposit_from_another_copy_passes_the_gesture_to_its_session() {
     let c = ctx("handover");
-    let id = c.granted("hand", "touch ran.txt", &["--chantier", "alpha"]);
+    copy_owned_by_b(&c);
+    let id = c.granted("hand", "touch ran.txt", &["--chantier", "x"]);
     let other = c.store.parent().unwrap().join("other");
     std::fs::create_dir_all(&other).unwrap();
     std::fs::write(other.join("f"), "f").unwrap();
@@ -1368,6 +1367,7 @@ fn a_redeposit_from_another_copy_passes_the_gesture_to_its_session() {
         git(&other, args);
     }
     let copy = other.to_str().unwrap();
+    declare(&c, "b", copy);
     let args = [
         "agents",
         "gesture",
@@ -1385,7 +1385,7 @@ fn a_redeposit_from_another_copy_passes_the_gesture_to_its_session() {
         "--object",
         "other:x",
         "--chantier",
-        "alpha",
+        "x",
     ];
     let s2 = &[("ANVIL_SESSION", "s2")][..];
     let (code, d) = c.with(&args, s2);
@@ -1452,23 +1452,45 @@ fn a_go_dies_when_its_repository_changes_project() {
 
 #[test]
 fn a_gesture_whose_work_item_cannot_be_resolved_is_refused_never_matched_by_name() {
-    // resolved at the go, no longer at the run
+    // approved as such: neither the name nor the session that deposited it
     let c = ctx("lost-item");
-    copy_owned_by_b(&c);
-    let id = c.granted("lost", "touch ran.txt", &["--chantier", "x"]);
-    let own = ["--chantier", "x", "--project", "b"];
-    let other = c.store.parent().unwrap().join("rb");
-    std::fs::create_dir_all(&other).unwrap();
-    declare(&c, "b", other.to_str().unwrap());
-    assert_eq!(asked(&c, &id, &own), "gesture_identity_unresolved");
-    assert_eq!(c.refusal_of(&id, S1), "gesture_revision_stale");
-    // never resolved: the name alone is no proof, the depositing session still runs it
     let id = c.granted("never", "echo never", &["--chantier", "alpha"]);
     let named = asked(&c, &id, &["--chantier", "alpha"]);
     assert_eq!(named, "gesture_identity_unresolved");
-    assert_eq!(c.run(&id, S1).0, 0);
+    assert_eq!(c.refusal_of(&id, S1), "gesture_identity_unresolved");
+    assert!(c.log(&id).is_empty());
+    assert!(!c.field(&id, "authorized").is_empty(), "the go is kept");
+    // the authenticated pilot, with that go
+    put_ticket(&c, TID, &id, NOW + 30_000);
+    let (code, line) = envelope(&c, &id, &[], &format!("{TID}\n"));
+    assert_eq!((code, line.as_str()), (0, "taken"));
     assert_eq!(c.settled(&id)["result"], "success");
-    assert!(!c.copy.join("ran.txt").exists());
+    assert!(c.log(&id).contains("never"));
+}
+
+#[test]
+fn a_go_whose_work_item_is_lost_is_cleared_whoever_asks() {
+    let own = &["--chantier", "x", "--project", "b"][..];
+    let callers = [(S1, &[][..]), (&[("ANVIL_SESSION", "ext-1")], own)];
+    for (n, (vars, extra)) in callers.into_iter().enumerate() {
+        let c = ctx(&format!("lost-go-{n}"));
+        copy_owned_by_b(&c);
+        let id = c.granted("lost", "touch ran.txt", &["--chantier", "x"]);
+        let other = c.store.parent().unwrap().join("rb");
+        std::fs::create_dir_all(&other).unwrap();
+        declare(&c, "b", other.to_str().unwrap());
+        let ask = || {
+            let r = support::run(&mut c.run_cmd(&id, vars, extra));
+            failure(&doc(&r)).2
+        };
+        assert_eq!(ask(), "gesture_revision_stale");
+        assert_eq!(c.field(&id, "authorized"), "");
+        assert!(c.field(&id, "stale").contains("origin_changed"));
+        // the repository coming back revives nothing
+        copy_owned_by_b(&c);
+        assert_eq!(ask(), "gesture_not_authorized");
+        assert!(!c.copy.join("ran.txt").exists());
+    }
 }
 
 #[test]

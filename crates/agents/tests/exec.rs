@@ -60,7 +60,8 @@ fn allowed_by_pilot_or_depositing_session_whatever_the_work_item() {
         ..Caller::default()
     };
     let key = WorkItem::Key("p-b/x".into());
-    for item in [WorkItem::None, key, WorkItem::Unresolved] {
+    assert_eq!(allowed(&pilot, "s1", &WorkItem::Unresolved), Ok(()));
+    for item in [WorkItem::None, key] {
         assert_eq!(allowed(&pilot, "s1", &item), Ok(()));
         assert_eq!(allowed(&asks("s1", ""), "s1", &item), Ok(()));
         // control characters are stripped on both sides
@@ -86,10 +87,12 @@ fn a_work_item_is_matched_by_key_and_an_unresolved_one_by_nothing() {
     // deliberately tied to no work item: a caller that designates none
     assert_eq!(ask("", &WorkItem::None), Ok(()));
     assert_eq!(ask("p-b/x", &WorkItem::None), Err(NOT_YOURS));
-    // tied to one that cannot be found: its own reason, whoever asks
+    // tied to one that cannot be found: its own reason, whoever asks but the pilot
     for other in ["p-b/x", "x", "?", ""] {
         let got = ask(other, &WorkItem::Unresolved);
         assert_eq!(got, Err(IDENTITY_UNRESOLVED), "{other}");
+        let depositor = allowed(&asks("s1", other), "s1", &WorkItem::Unresolved);
+        assert_eq!(depositor.map_err(|r| r.id), Err(IDENTITY_UNRESOLVED));
     }
 }
 
@@ -410,7 +413,7 @@ proptest! {
     #[test]
     fn allowed_ignores_control(s in "[a-z0-9]{1,8}") {
         let noisy = format!("\u{200b}{s}\u{1b}[0m");
-        prop_assert_eq!(allowed(&asks(&noisy, ""), &s, &WorkItem::Unresolved), Ok(()));
+        prop_assert_eq!(allowed(&asks(&noisy, ""), &s, &WorkItem::Key("p-b/x".into())), Ok(()));
     }
 }
 
