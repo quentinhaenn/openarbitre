@@ -131,6 +131,28 @@ test('an abandoned report is read again when selected; an answered one stays whi
   }
 })
 
+test('a report read again keeps its id only while what it shows is the same (ST-235 R-2)', { timeout: 2000 }, async () => {
+  const f = heldFetch()
+  try {
+    const id = async (report: object) => {
+      const p = loadReport('acme/again#1', H)
+      f.open.at(-1)!.answer(report)
+      await p
+      const s = live.get('acme/again#1')
+      return s?.kind === 'ok' ? s.fx.id : null
+    }
+    const dec = (text: string, state: string) => ({ id: 'd-1', after: { text }, review: { state } })
+    const first = await id({ base: { resolved: B }, decisions: [dec('adds a', 'to_review')] })
+    assert.ok(first)
+    assert.equal(await id({ base: { resolved: B }, decisions: [dec('adds a', 'accepted')], interpretation: { run: 'r2' } }), first, 'a verdict or a new run changes no text')
+    const moved = await id({ base: { resolved: H }, decisions: [dec('adds a', 'to_review')] })
+    assert.notEqual(moved, first, 'another base: the old side is another text')
+    assert.notEqual(await id({ base: { resolved: H }, decisions: [dec('adds b', 'to_review')] }), moved, 'another decision text')
+  } finally {
+    f.restore()
+  }
+})
+
 test('the same selection twice sends one request, and loading says since when', { timeout: 2000 }, async () => {
   const f = heldFetch()
   try {

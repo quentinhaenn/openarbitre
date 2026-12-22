@@ -74,7 +74,7 @@ const answer = (action, input) => {
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
     case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
-    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : { report, comparison }
+    case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : S.moved ? { report: { ...report, base: { ...report.base, resolved: 'e'.repeat(40) } }, comparison: { ...comparison, base: { ...comparison.base, resolved: 'e'.repeat(40) } } } : { report, comparison }
     case 'diff.summary': return { base: S.base ?? report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
     case 'diff.excerpt': {
       S.asked.push(input.repo)
@@ -833,6 +833,42 @@ try {
       await p.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.textContent === 'Read the sources and accept').click())
       await wait((x) => document.activeElement?.id === x, 'the decision has the focus', id)
       assert.deepEqual(S.sent, [])
+    }
+  })
+
+  await rv('10 another text under the same head is read anew', async () => {
+    const opened = () => p.evaluate(() => document.querySelector('.dock .progress.cur, .dock .progress')?.textContent)
+    const readAgain = async (head) => {
+      const n = S.reports
+      S.head = head
+      await click('Refresh')
+      await wait(() => [...document.querySelectorAll('.callout')].some((c) => /The head moved since this report was built/.test(c.textContent)), `the list says ${head.slice(0, 4)}`)
+      await p.evaluate(() => [...document.querySelectorAll('.callout button')].find((b) => b.textContent === 'Read again').click())
+      await wait(() => document.querySelector('article') && ![...document.querySelectorAll('.callout')].some((c) => /The head moved since/.test(c.textContent)), 'read again')
+      assert.equal(S.reports, n + 1)
+    }
+    await open()
+    await openSource()
+    await wait(() => !!document.querySelector('.ins .ln.hit'), 'read')
+    assert.match(await opened(), /1\/1 opened/)
+    await readAgain('c'.repeat(40)) // the branch moves, then comes back
+    await readAgain(fresh().head)
+    assert.match(await opened(), /1\/1 opened/, 'the same text stays read')
+    await readAgain('c'.repeat(40))
+    S.moved = true
+    await readAgain(fresh().head)
+    assert.match(await opened(), /0\/1 opened/, 'the source shown before does not count for the new text')
+    assert.match(await why(), /^Accept is locked/)
+  })
+
+  await rv('11 the same decision asked again has the focus again', async () => {
+    await open()
+    const at = `${SEL}&g=${encodeURIComponent('module:apart')}`
+    for (const again of ['first', 'again']) {
+      await p.evaluate((h) => { location.hash = h }, at)
+      await wait(() => document.activeElement?.id === 'sum-module:apart', again)
+      await p.evaluate((h) => { document.activeElement.blur(); location.hash = h }, SEL)
+      await settled()
     }
   })
 

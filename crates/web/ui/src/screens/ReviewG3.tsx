@@ -554,6 +554,7 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
   const asked = useRoute().g // a decision of the summary, named by the old list
   const led = useRef<string>(undefined)
   useEffect(() => {
+    if (!asked) led.current = undefined
     if (!asked || led.current === asked || summary.kind !== 'read') return
     led.current = asked
     const to = [...judge.byId].find(([, s]) => s.id === asked)
