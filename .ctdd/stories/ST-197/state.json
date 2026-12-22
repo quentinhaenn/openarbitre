@@ -29,7 +29,7 @@
     },
     "6_skeleton": {
       "status": "in_progress",
-      "note": "PR 3 skeleton and red tests written; PR 1 and PR 2 start after S-A1 PR 1 (needs fence, rev, attempt, digest)"
+      "note": "PR 1: T-2, T-4, T-5 red tests, then the pilot stop before any coder on them"
     },
     "7_implementation": {
       "status": "pending"
@@ -52,9 +52,11 @@
       "at": "2026-12-22T00:39:40+00:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "records and actions, fence re-reading the session under the lock RG-197-19, store level RG-197-24, story_legacy, pilot twins with rev RG-197-29, cards and launch lines (TF); needs S-A1 PR 1",
-      "pr": 1
+      "status": "in_progress",
+      "note": "skeleton + red tests",
+      "pr": 1,
+      "started": "2026-12-22T00:40:47+00:00",
+      "at": "2026-12-22T00:40:47+00:00"
     },
     "T-3": {
       "status": "todo",
