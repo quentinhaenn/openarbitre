@@ -40,7 +40,7 @@ const engine = (S) => {
       'agents.chantier.list': () => ({ chantiers: projects.map(item) }),
       'agents.chantier.show': () => of(input.project) && item(of(input.project)),
       'agents.story.documents': () => of(input.project) && { found: true, digest: 'x', docs: Object.entries(S.docs).map(([name, text]) => ({ name, text, n: 1, at: '' })), phases: [] },
-      'repo.files': () => S.trees[input.rev] && { rev: input.rev, files: Object.keys(S.trees[input.rev]) },
+      'repo.files': () => S.trees[input.rev] && input.since && { rev: S.moved ?? input.rev, since: input.since, files: S.changes.map((c) => c.path), changes: S.changes },
       'repo.file': () => S.trees[input.rev]?.[input.path] !== undefined && { rev: input.rev, path: input.path, size: 1, kind: 'text', text: S.trees[input.rev][input.path] },
     }[action]?.()
     if (S.unread === action) return no('it is busy')
@@ -58,7 +58,8 @@ const at = (phase, o = {}) => ({
 })
 const state = (phase, o = {}) => ({
   items: { p: at(phase) }, docs: { sheet: SHEET, da: 'Objection one', review: 'Finding one' },
-  trees: { [H1]: { 'a.rs': 'fn a() {}\n', 'old.rs': 'x\n', 'same.rs': 's\n' }, [H2]: { 'a.rs': 'fn a() { 1 }\n', 't.rs': '// CTDD: RG-9-1\n#[test]\nfn red() {}\n', 'same.rs': 's\n' } },
+  trees: { [H1]: { 'a.rs': 'fn a() {}\n', 'old.rs': 'x\n', 'from.rs': 'moved\n' }, [H2]: { 'a.rs': 'fn a() { 1 }\n', 't.rs': '// CTDD: RG-9-1\n#[test]\nfn red() {}\n', 'to.rs': 'moved\n' } },
+  changes: [{ path: 'a.rs', kind: 'modified', file: true }, { path: 'link', kind: 'added', file: false }, { path: 'old.rs', kind: 'deleted', file: true }, { path: 't.rs', kind: 'added', file: true }, { path: 'to.rs', kind: 'renamed', old_path: 'from.rs', file: true }],
   actions: ['agents.session.list', 'agents.gesture.list', 'agents.progress.list', 'anvil.project.list', 'agents.chantier.list', 'agents.chantier.show', 'agents.story.documents', 'agents.orchestrator.list', 'repo.files', 'repo.file', DECIDE], ...o,
 })
 
@@ -123,11 +124,9 @@ const CASES = {
       const t = await open(state(phase))
       await t.says('Approve waits: open the change first.')
       await t.click('Open the change')
-      for (const words of ['a.rs', 't.rs', 'old.rs', 'fn a() { 1 }', 'fn red() {}']) await t.says(words)
+      for (const words of ['a.rs', 't.rs', 'old.rs', 'link', 'from.rs', 'to.rs', 'fn a() { 1 }', 'fn red() {}']) await t.says(words)
       const text = await t.text()
-      assert.ok(!text.includes('same.rs'), 'an unchanged file is not listed')
       assert.ok(text.indexOf('t.rs') < text.indexOf('fn a() { 1 }') || phase === 'code', 'red tests come first in the scaffold')
-      assert.match(text, /changed without being named in the sheet may not be listed/)
       assert.match(text, phase === 'code' ? /did not run the tests/ : /refused any that did not fail/)
       await t.click('Approve')
       assert.deepEqual(await t.sentOne(), [[DECIDE, call('validate')]])
@@ -135,8 +134,8 @@ const CASES = {
     }
   },
   'evidence that cannot be read locks Approve and never Request changes': async () => {
-    for (const [phase, unread, docs] of [['da', 'agents.story.documents'], ['review', '', {}], ['code', 'repo.files'], ['code', 'repo.file']]) {
-      const t = await open(state(phase, { unread, ...(docs && { docs }) }))
+    for (const [phase, unread, docs, more] of [['da', 'agents.story.documents'], ['review', '', {}], ['code', 'repo.files'], ['code', 'repo.file'], ['skeleton', '', null, { moved: H1 }], ['skeleton', '', null, { changes: [] }], ['code', '', null, { actions: [DECIDE, 'agents.progress.list', 'anvil.project.list', 'agents.chantier.list', 'agents.chantier.show', 'agents.story.documents'] }]]) {
+      const t = await open(state(phase, { unread, ...(docs && { docs }), ...more }))
       await t.says('Approve is locked')
       assert.equal(await t.off('Approve'), true)
       await t.note(' look again ')

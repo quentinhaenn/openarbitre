@@ -1,2 +1,3 @@
-# ST-239 zones: format in CONTRIBUTING.md. Interface only.
+# ST-239 zones: format in CONTRIBUTING.md.
+Full = ["crates/diff/src/checkout.rs", "crates/diff/src/reads.rs", "crates/cli/src/wiring/repo.rs"]
 Gen = ["crates/web/ui/src/**", "crates/web/ui/render/**", ".ctdd/stories/ST-239/**"]

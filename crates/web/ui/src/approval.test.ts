@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import type { Obj } from './api.ts'
-import { approveLock, changedFiles, checkedLines, citedRules, docKind, hunks, lineDiff, matching, namedFiles, stillShown, toWaiting } from './approval.ts'
+import { approveLock, checkedLines, citedRules, docKind, hunks, lineDiff, matching, stillShown, toChanges, toWaiting } from './approval.ts'
 import type { Story } from './progress.ts'
 
 const HEX = 'ab'.repeat(32)
@@ -61,16 +61,23 @@ test('the document approved is the one shown: another text or an unreadable one 
 })
 
 const SHEET = '# ST-9\n**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1, `REF-2`\n- Files: crates/a/src/x.rs, `crates/a/tests/y.rs`\n- Reuse: z\n**T-2 u**\n- Rules:\n- Files: crates/a/src/x.rs\n'
-test('the files and the rules of the tasks are read from the sheet, once each', () => {
-  assert.deepEqual(namedFiles(SHEET), ['crates/a/src/x.rs', 'crates/a/tests/y.rs'])
+test('the rules of the tasks are read from the sheet, once each', () => {
   assert.deepEqual(citedRules(SHEET), ['RG-9-1', 'REF-2'])
-  assert.deepEqual([namedFiles(''), citedRules('- Rules:\n')], [[], []])
+  assert.deepEqual(citedRules('- Rules:\n'), [])
 })
 
-test('the files to compare: added, removed, then named ones that exist on both sides', () => {
-  assert.deepEqual(changedFiles(['n.rs', 'gone.rs', 'nowhere.rs', 'new.rs'], ['n.rs', 'gone.rs', 'other.rs'], ['n.rs', 'new.rs', 'other.rs']), [
-    { path: 'gone.rs', kind: 'removed' }, { path: 'n.rs', kind: 'named' }, { path: 'new.rs', kind: 'added' },
-  ])
+const [BASE, HEAD] = ['1'.repeat(40), '2'.repeat(40)]
+const answer = (o: Obj = {}): Obj => ({ rev: HEAD, since: BASE, files: ['a'], changes: [{ path: 'a', kind: 'modified', file: true }], ...o })
+test('the list of changes keeps every kind, with the old path of a rename', () => {
+  const changes = [{ path: 'a', kind: 'added', file: true }, { path: 'b', kind: 'modified', file: false }, { path: 'c', kind: 'deleted', file: true }, { path: 'd', kind: 'renamed', old_path: 'e', file: true }]
+  assert.deepEqual(toChanges(answer({ changes }), BASE, HEAD), changes)
+  assert.deepEqual(toChanges(answer({ changes: [] }), BASE, HEAD), [])
+})
+
+test('a list for other commits, or one that cannot be read whole, is no list', () => {
+  const row = { path: 'a', kind: 'modified', file: true }
+  for (const o of [{ rev: BASE }, { since: HEAD }, { since: undefined }, { changes: undefined }, { changes: [row, 7] }, { changes: [row, { ...row, kind: 'moved' }] }, { changes: [{ ...row, path: '' }] }, { changes: [{ ...row, kind: 'renamed' }] }, { changes: [{ path: 'a', kind: 'modified' }] }])
+    assert.equal(toChanges(answer(o), BASE, HEAD), null, JSON.stringify(o))
 })
 
 test('a line diff keeps what is common and numbers both sides', () => {

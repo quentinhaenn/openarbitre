@@ -264,3 +264,46 @@ fn st206_no_session_role_card_lists_a_read() {
         }
     }
 }
+
+#[test]
+fn st239_repo_files_since_lists_every_change_on_every_surface() {
+    let f = fx("rr-since", &["repo"]);
+    std::fs::remove_file(f.repo.join("empty.txt")).unwrap();
+    git(&f.repo, &["mv", "AGENTS.md", "dir/AGENTS.md"]);
+    std::fs::write(f.repo.join("dir/b.rs"), "changed\n").unwrap();
+    std::fs::write(f.repo.join("new.rs"), "new\n").unwrap();
+    git(&f.repo, &["add", "-A"]);
+    git(&f.repo, &["commit", "-q", "-m", "d"]);
+    let rev = git(&f.repo, &["rev-parse", "HEAD"]);
+    for s in all() {
+        let ask = |rev: &str, since: &str| {
+            let input = f.input(rev, json!({"under": "", "since": since}));
+            s.call(&f.env, "repo.files", &input).doc
+        };
+        assert_eq!(
+            success(&ask(&rev, &f.sha)),
+            json!({
+                "rev": rev,
+                "since": f.sha,
+                "files": ["dir/AGENTS.md", "dir/b.rs", "empty.txt", "new.rs"],
+                "changes": [
+                    {"path": "dir/AGENTS.md", "kind": "renamed", "old_path": "AGENTS.md", "file": true},
+                    {"path": "dir/b.rs", "kind": "modified", "file": true},
+                    {"path": "empty.txt", "kind": "deleted", "file": true},
+                    {"path": "new.rs", "kind": "added", "file": true},
+                ],
+            }),
+            "{}",
+            s.name()
+        );
+        for (rev, since) in [
+            ("refs/heads/main", f.sha.as_str()),
+            (rev.as_str(), "refs/heads/main"),
+            (rev.as_str(), ""),
+            (rev.as_str(), "dddddddddddddddddddddddddddddddddddddddd"),
+        ] {
+            let d = ask(rev, since);
+            assert_eq!(failure(&d).2, "invalid_rev", "{} {rev} {since}", s.name());
+        }
+    }
+}
