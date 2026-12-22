@@ -1,8 +1,9 @@
-//! Tasks of a story (ST-197 PR 1, RG-197-5, 6, 17; law `laws/task.law`). Pure: no store, no clock
+//! Tasks and documents of a story (ST-197; laws `laws/task.law`, `laws/document.law`). Pure: no store, no clock
 //! (`now` is an argument). Times are ms; `started` 0 = not started.
 
 use std::collections::HashSet;
 
+use crate::chantier::State;
 use crate::refusal::{PLAN_INVALID, Refusal, TASK_INVALID, TASK_TRANSITION_REFUSED};
 
 pub const MAX_TASKS: usize = 60;
@@ -166,4 +167,81 @@ pub fn replan(old: &[WorkTask], new: &[TaskInput], now: u64) -> Vec<WorkTask> {
             },
         })
         .collect()
+}
+
+// ---- documents (ST-197 PR 2, RG-197-2, 3, 9, 21, 22; law `laws/document.law`) ----
+
+pub const DOC_MAX: usize = 262_144;
+
+/// Kinds of document, in digest order; each is owned by the phase of the same name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocKind {
+    Sheet,
+    Da,
+    Review,
+}
+
+impl DocKind {
+    pub const ALL: [Self; 3] = [Self::Sheet, Self::Da, Self::Review];
+
+    /// `sheet`, `da`, `review`; anything else is `None`.
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.word() == s)
+    }
+
+    /// The kind, also the name of its owner phase.
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Sheet => "sheet",
+            Self::Da => "da",
+            Self::Review => "review",
+        }
+    }
+}
+
+/// State of a document, derived, never stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocState {
+    Absent,
+    Open,
+    Waiting,
+    Approved,
+    Closed,
+}
+
+/// One revision, the shape of a `cycle_doc_revision` ref (RG-197-21).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DocRef {
+    pub story: String,
+    pub kind: DocKind,
+    pub n: u32,
+    /// sha256 of the text, hex.
+    pub digest: String,
+}
+
+impl DocRef {
+    /// `<story>.<kind>.<n>`.
+    pub fn id(&self) -> String {
+        todo!("ST-197 T-21")
+    }
+}
+
+/// `Absent` when `last_n` is 0, else from the owner phase.
+pub fn doc_state(_last_n: u32, _owner: State) -> DocState {
+    todo!("ST-197 T-8")
+}
+
+/// The number of the next revision, or `doc_not_open` (REF-05).
+pub fn next_revision(_state: DocState, _last_n: u32) -> Result<u32, Refusal> {
+    todo!("ST-197 T-8")
+}
+
+/// The text to store: control characters other than `\n` and `\t` removed; `doc_empty`, `doc_too_large`.
+pub fn doc_text(_raw: &str) -> Result<String, Refusal> {
+    todo!("ST-197 T-8")
+}
+
+/// What the documents digest hashes: `kind \0 digest \0` per latest revision, in kind order, any input order (RG-197-9).
+pub fn docs_preimage(_latest: &[DocRef]) -> String {
+    todo!("ST-197 T-8")
 }

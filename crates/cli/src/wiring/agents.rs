@@ -38,6 +38,8 @@ mod epic;
 #[path = "agents_exec.rs"]
 mod exec;
 pub(crate) use exec::store_path;
+#[path = "agents_docs.rs"]
+mod docs;
 #[path = "agents_exec_ticket.rs"]
 mod exec_ticket;
 #[cfg(test)]
