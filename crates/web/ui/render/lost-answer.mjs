@@ -63,8 +63,7 @@ const ACTIONS = [
 
 /** The `pilot_only` ones, as `crates/cli/tests/pilot.rs` checks them on the server. Like the server, the stub refuses an action sent by the other route. */
 const DECLARED = new URL('../../../cli/tests/pilot_only/', import.meta.url)
-const RESERVED = new Set(readdirSync(DECLARED).filter((f) => f.endsWith('.txt')).flatMap((f) =>
-  readFileSync(new URL(f, DECLARED), 'utf8').split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean)))
+const RESERVED = new Set(readdirSync(DECLARED).flatMap((f) => readFileSync(new URL(f, DECLARED), 'utf8').split('\n')))
 
 const READS = {
   actions: () => ({ actions: ACTIONS.map((name) => ({ name, pilot_only: RESERVED.has(name), inputs: name === 'plan.add' ? ['project'] : [] })) }),
