@@ -1009,6 +1009,17 @@ fn the_merge_answer_names_the_head_branch_st_197() {
 }
 
 #[test]
+fn the_merge_answer_says_the_branch_is_of_a_fork_st_197() {
+    let f = fixture("head-fork");
+    f.bind("employer", "emp");
+    let mut p = clean();
+    p.cross_repo = true;
+    f.sim.put(p);
+    let out = f.merge().expect("merged");
+    assert_eq!(field(&out, "cross_repo"), Value::Bool(true));
+}
+
+#[test]
 fn a_skipped_check_is_served_as_skipped_and_adds_no_blocker() {
     // ST-220 C-1: the guard reads the rollup, the items say what each check said
     let f = fixture("skipped");

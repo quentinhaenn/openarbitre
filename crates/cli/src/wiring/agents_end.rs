@@ -19,8 +19,8 @@ use anvil_diff::checkout;
 use anvil_sqlite::SqliteStore;
 
 use super::chantier::{
-    CAT, Stored, close_item, load, load_of, pilot_apply, read_stored, rev_input, rev_of,
-    stale_error, write_stored,
+    CAT, Stored, as_locator, close_item, load, load_of, pilot_apply, read_stored, rev_input,
+    rev_of, stale_error, write_stored,
 };
 use super::session::{Rec, lock, recs};
 use super::*;
@@ -829,19 +829,19 @@ pub(crate) async fn close_merged<S: Store>(
     let Ok(mut held) = recs(&ctx.store).await else {
         return Closed::Failed(String::new());
     };
-    held.retain(|r| r.branch == head_ref && !r.released);
+    held.retain(|r| r.branch == head_ref);
     let Some(first) = held.first().map(|r| r.chantier.clone()) else {
         return Closed::Nothing;
     };
     let Ok(_lock) = lock(data) else {
         return Closed::Failed(first);
     };
-    let mut found = match merged_items(ctx, merged, held).await {
+    let (mut found, elsewhere) = match merged_items(ctx, merged, held).await {
         Ok(found) => found,
         Err(name) => return Closed::Failed(name),
     };
     let Some((name, st, proven)) = found.pop() else {
-        return Closed::Nothing;
+        return elsewhere.map_or(Closed::Nothing, Closed::NotReady);
     };
     if !proven || !found.is_empty() || st.rec.gate(&name).is_err() {
         return Closed::NotReady(name);
@@ -866,34 +866,36 @@ pub(crate) async fn close_merged<S: Store>(
 }
 
 /// The work items not ended whose last submitter is one of `held`, with their name and whether
-/// the merged review is proven to be theirs. Left out: a session of another repository than the
-/// target, unless its work item names this review. `Err` names a work item that does not load.
+/// the merged review is proven to be theirs; then the name of one whose session is of another
+/// repository than the target and that does not name this review: a namesake, or the target was
+/// renamed. `Err` names a work item that does not load.
 async fn merged_items<S: Store>(
     ctx: &Context<'_, S>,
     merged: &Merged<'_>,
     held: Vec<Rec>,
-) -> Result<Vec<(String, Stored, bool)>, String> {
+) -> Result<(Vec<(String, Stored, bool)>, Option<String>), String> {
     let reg = scope::Registry(ctx.projects);
     let target = merged.target.rsplit_once('#').map_or("", |(r, _)| r);
-    let mut found = Vec::new();
+    let (mut found, mut elsewhere) = (Vec::new(), None);
     for r in held {
         let origin = checkout::origin_repo(Path::new(&r.repo)).map(|(o, n)| format!("{o}/{n}"));
         let here = origin.map(|o| o.eq_ignore_ascii_case(target));
         let Ok(Some(st)) = load_of(&ctx.store, &reg, &r.repo, &r.chantier).await else {
             return Err(r.chantier);
         };
-        let review = &st.rec.review;
-        let named = review.eq_ignore_ascii_case(merged.target);
-        if st.rec.end != End::None
-            || st.rec.last_submitter() != Some(r.id.as_str())
-            || (here == Some(false) && !named && !merged.fork)
-        {
+        if st.rec.end != End::None || st.rec.last_submitter() != Some(r.id.as_str()) {
             continue;
         }
-        let proven = !merged.fork && here == Some(true) && (named || review.is_empty());
-        found.push((r.chantier, st, proven));
+        let review = &st.rec.review;
+        let named = as_locator(review).eq_ignore_ascii_case(merged.target);
+        if here == Some(false) && !named {
+            elsewhere = Some(r.chantier);
+            continue;
+        }
+        let own = here == Some(true) && (named || review.is_empty());
+        found.push((r.chantier, st, own && !merged.fork && !r.released));
     }
-    Ok(found)
+    Ok((found, elsewhere))
 }
 
 /// After `prs.merge` (the `with_triage` pattern in `call::execute`): reads `head_ref` of the

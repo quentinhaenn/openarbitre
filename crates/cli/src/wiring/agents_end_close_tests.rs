@@ -216,7 +216,9 @@ fn in_a_project_of_two_repositories_the_one_of_the_session_counts() {
     let rb = f.projects.pop().unwrap().repos.remove(0);
     f.projects[0].repos.push(rb.clone());
     f.put_field("session", "s-a", "repo", &rb);
-    assert_eq!(f.close_in("acme/a#5", "an/c/s"), Closed::Nothing);
+    let other = f.close_in("acme/a#5", "an/c/s");
+    assert_eq!(other, Closed::NotReady("c".into()));
+    assert_eq!(f.twin_ends(), [End::None, End::None]);
     assert_eq!(f.close_in("acme/b#5", "an/c/s"), Closed::Ended("c".into()));
     assert_eq!(f.twin_ends(), [End::Ended, End::None]);
 }
@@ -231,12 +233,23 @@ fn two_projects_on_clones_of_the_merged_repository_end_nothing() {
 }
 
 #[test]
-fn a_merge_in_another_repository_closes_nothing() {
+fn a_clone_whose_origin_does_not_read_may_be_the_merged_one() {
+    let mut f = fx("close-alias");
+    f.twins(["git@work:acme/b.git", "https://github.com/acme/b"]);
+    let out = f.close_in("acme/b#5", "an/c/s");
+    assert_eq!(out, Closed::NotReady("c".into()));
+    assert_eq!(f.twin_ends(), [End::None, End::None]);
+}
+
+#[test]
+fn a_merge_in_another_repository_closes_nothing_and_says_so() {
     let f = fx("close-repo");
     f.staged("c", 6, false, "s-1");
     f.branch_of("s-1", "c");
-    assert_eq!(f.close_in("acme/other#36", "an/c/s-1"), Closed::Nothing);
-    assert_eq!(f.close_in("evil/app#36", "an/c/s-1"), Closed::Nothing);
+    for target in ["acme/other#36", "evil/app#36"] {
+        let out = f.close_in(target, "an/c/s-1");
+        assert_eq!(out, Closed::NotReady("c".into()), "{target}");
+    }
     assert_eq!(f.end_of("c"), End::None);
 }
 
@@ -260,6 +273,18 @@ fn the_review_a_work_item_names_is_the_only_one_that_ends_it() {
     let other = f.close_in("acme/app#37", "an/c/s-1");
     assert_eq!(other, Closed::NotReady("c".into()));
     assert_eq!(f.end_of("c"), End::None);
+    assert_eq!(f.close("an/c/s-1"), Closed::Ended("c".into()));
+}
+
+#[test]
+fn a_review_stored_as_its_url_is_the_one_it_points_to() {
+    let f = fx("close-url");
+    f.staged("c", 6, false, "s-1");
+    f.branch_of("s-1", "c");
+    let url = "https://github.com/Acme/App/pull/36";
+    f.put_field("chantier", "c", "review", url);
+    let other = f.close_in("acme/app#37", "an/c/s-1");
+    assert_eq!(other, Closed::NotReady("c".into()));
     assert_eq!(f.close("an/c/s-1"), Closed::Ended("c".into()));
 }
 
@@ -307,7 +332,7 @@ fn a_released_session_ends_nothing() {
     f.staged("c", 6, false, "s-1");
     f.branch_of("s-1", "c");
     f.put_field("session", "s-1", "released", "1");
-    assert_eq!(f.close("an/c/s-1"), Closed::Nothing);
+    assert_eq!(f.close("an/c/s-1"), Closed::NotReady("c".into()));
     assert_eq!(f.end_of("c"), End::None);
 }
 

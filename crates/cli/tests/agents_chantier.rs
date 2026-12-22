@@ -291,6 +291,12 @@ fn the_reviewer_gives_the_review_once_another_role_is_refused_and_the_pilot_may_
     assert_eq!(code, 0, "{d}");
     let (code, _) = f.as_session(&a, &give("acme/app#1"));
     assert_eq!(code, 0, "the same value again is not a change");
+    let url = "https://github.com/acme/app/pull/1";
+    let (code, _) = f.as_session(&a, &give(url));
+    assert_eq!(code, 0, "its URL is the same review");
+    f.plant("chantier", "alpha", "review", url);
+    let (code, _) = f.as_session(&a, &give(url));
+    assert_eq!(code, 0, "one stored as its URL before");
     let (code, d) = f.as_session(&a, &give("acme/app#2"));
     assert_eq!((code, failure(&d).2.as_str()), (1, "review_set"));
     assert_eq!(f.show("alpha")["review"], "acme/app#1");
