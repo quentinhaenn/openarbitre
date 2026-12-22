@@ -688,6 +688,9 @@ pub(crate) use diff_current::with_forge;
 #[path = "diff_interpret.rs"]
 mod diff_interpret;
 
+#[path = "diff_prepared.rs"]
+mod diff_prepared;
+
 #[path = "diff_read.rs"]
 mod diff_read;
 
@@ -698,6 +701,10 @@ mod tests;
 #[cfg(test)]
 #[path = "diff_review_tests.rs"]
 mod review_tests;
+
+#[cfg(test)]
+#[path = "diff_prepared_tests.rs"]
+mod prepared_tests;
 
 #[cfg(test)]
 #[path = "diff_store_tests.rs"]

@@ -804,7 +804,14 @@ mod st207_interpret {
     fn the_wiring_replaces_what_the_caller_says_of_the_forge() {
         let (dir, store) = open("facts");
         let dir = s(&dir.to_string_lossy());
-        let told = |name: &str, pr: &str| with_forge(name, asked(pr), &store);
+        // `prepared` is only for `diff.report`, and has its own test (ST-225)
+        let told = |name: &str, pr: &str| {
+            let Value::Object(mut m) = with_forge(name, asked(pr), &store) else {
+                panic!()
+            };
+            assert_eq!(m.remove("prepared").is_some(), name == "diff.report");
+            Value::Object(m)
+        };
         assert_eq!(
             told("diff.report", "o/r#7"),
             obj(&[("pr", s("o/r#7")), ("data_dir", dir.clone())])

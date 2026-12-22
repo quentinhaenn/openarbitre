@@ -359,3 +359,59 @@ fn a_reader_that_dies_drops_no_evidence() {
         "read one by one: {all:#?}"
     );
 }
+
+/// Fails when told to.
+struct Broken;
+
+impl Analyzer for Broken {
+    fn name(&self) -> &'static str {
+        "broken"
+    }
+    fn version(&self) -> &'static str {
+        "1"
+    }
+    fn run(&self, _: &Context) -> Result<Output, String> {
+        Err("no".into())
+    }
+}
+
+#[test]
+fn a_build_says_whether_every_read_of_it_worked() {
+    use anvil_diff::analyzers;
+    use anvil_diff::comparison::build_checked;
+    let d = repo("sound");
+    let lib = b"pub mod a;\npub mod big;\n";
+    let big = vec![b'/'; 1_100_000];
+    let base = commit(
+        &d,
+        &[
+            (
+                "Cargo.toml",
+                b"[package]\nname = \"x\"\nversion = \"0.1.0\"\n",
+            ),
+            ("src/lib.rs", lib),
+            ("src/big.rs", &big),
+            ("src/a.rs", b"pub fn one() {}\n"),
+        ],
+    );
+    let head = commit(&d, &[("src/a.rs", b"pub fn one() {}\npub fn two() {}\n")]);
+    let shipped = analyzers::all();
+    let build = |extra: Option<&dyn Analyzer>| {
+        let mut all: Vec<&dyn Analyzer> = shipped.iter().map(|a| a.as_ref()).collect();
+        all.extend(extra);
+        let (out, sound) =
+            build_checked(&d, &base, &head, &all, &anvil_codegraph::extract_rust).unwrap();
+        assert!(matches!(out, Outcome::Built(_)));
+        sound
+    };
+    assert!(build(None), "a file over the size limit is not a failure");
+    assert!(!build(Some(&Broken)));
+    // an unchanged file that only the analyzers read, gone from the object store
+    let oid = git(&d, &["rev-parse", "HEAD:src/lib.rs"]);
+    let at = d.join(".git/objects").join(&oid[..2]).join(&oid[2..]);
+    let away = d.join("away");
+    fs::rename(&at, &away).unwrap();
+    assert!(!build(None));
+    fs::rename(&away, &at).unwrap();
+    assert!(build(None));
+}

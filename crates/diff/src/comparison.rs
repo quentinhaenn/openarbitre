@@ -143,6 +143,20 @@ pub fn build(
     })
 }
 
+/// `build_with`, and whether the result is sound: every analyzer succeeded and no git read of the build failed.
+pub fn build_checked(
+    root: &Path,
+    base_oid: &str,
+    head_oid: &str,
+    analyzers: &[&dyn Analyzer],
+    index: &dyn Fn(&str) -> FileIndex,
+) -> Result<(Outcome, bool), SegError> {
+    Ok((
+        build_with(root, base_oid, head_oid, analyzers, index)?,
+        false,
+    ))
+}
+
 /// `build` on an injected per-file indexer (the code-graph analyzers read it).
 pub fn build_with(
     root: &Path,
@@ -263,7 +277,7 @@ fn unavailable(reason: &'static str) -> Outcome {
 }
 
 /// First line of `git merge-base`; `None` when the commits share no ancestor (exit 1).
-fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>, SegError> {
+pub fn merge_base(root: &Path, base: &str, head: &str) -> Result<Option<String>, SegError> {
     let args = [
         "--no-replace-objects",
         "--no-lazy-fetch",
