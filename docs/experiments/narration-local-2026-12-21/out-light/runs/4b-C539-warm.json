@@ -1,0 +1,74 @@
+{
+ "v": "C",
+ "n": "539",
+ "nonce": "warm",
+ "wall_s": 10.78,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Une modification est faite pour éviter que le daemon ne soit tué après l'arrêt normal de `run`.\",\n    \"Les symboles `list`, `launch`, `resume` et `stop` sont mis à jour pour gérer les cas d'erreur spécifiques.\",\n    \"Le comportement de lecture des flux est limité à 1 MiB avec une gestion d'erreur spécifique.\"\n  ],\n  \"units\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Les symboles `list`, `launch`, `resume` et `stop` sont mis à jour pour gérer les cas d'erreur spécifiques.\"\n    }\n  ],\n  \"interpretations\": [\n    {\n      \"type\": \"hypothese\",\n      \"refs\": [\"u1\"],\n      \"text\": \"Peut-il y avoir un problème si le daemon ne répond pas à la lecture des flux ?\"\n    },\n    {\n      \"type\": \"risque\",\n      \"refs\": [\"u1\"],\n      \"text\": \"À vérifier : la gestion des cas d'erreur pour les symboles `list`, `launch`, `resume` et `stop`.\"\n    },\n    {\n      \"type\": \"question\",\n      \"refs\": [\"u1\"],\n      \"text\": \"Peut-il y avoir une perte de session ID si le daemon continue d'écrire après l'arrêt de `run` ?\"\n    }\n  ],\n  \"purpose\": [\n    {\n      \"source\": \"story\",\n      \"text\": \"Après l'arrêt normal de `run`, le daemon doit rester actif et ne pas être tué.\"\n    },\n    {\n      \"source\": \"story\",\n      \"text\": \"Les flux de sortie et d'erreur doivent être lus jusqu'à leur taille maximale de 1 MiB.\"\n    },\n    {\n      \"source\": \"story\",\n      \"text\": \"Le daemon doit continuer d'écrire même après l'arrêt de `run` sans bloquer.\"\n    },\n    {\n      \"source\": \"story\",\n      \"text\": \"Les symboles `list`, `launch`, `resume` et `stop` doivent gérer les cas d'erreur spécifiques.\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 1979,
+ "eval_count": 484,
+ "prompt_eval_s": 3.156272,
+ "eval_s": 7.592758,
+ "load_s": 0.000629708,
+ "total_s": 10.776580083,
+ "tok_per_s": 63.74,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    3.7 GB    100% GPU     6144       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 3673906216,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T22:40:45.551085+01:00",
+    "size_vram": 3673906216,
+    "context_length": 6144,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1831.56,
+  "swap_max_mb": 1831.56,
+  "max_ollama_rss_mb": 3956,
+  "max_load1": 3.83,
+  "cargo_seen_running": false,
+  "min_free_pct": 62,
+  "samples": 5,
+  "abort": null
+ },
+ "plan": {
+  "v": "C",
+  "n": "539",
+  "bytes": 7389,
+  "est_tokens": 3881,
+  "num_predict": 1800,
+  "num_ctx": 6144,
+  "fits": true,
+  "kv_gib": 0.84
+ },
+ "load_end": 3.5556640625,
+ "free_pct_end": 62,
+ "phase": "warm",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1831.56,
+  "claude_procs": 2,
+  "free_pct": 62,
+  "load1": 3.83154296875
+ },
+ "truncation_in_server_log": true
+}

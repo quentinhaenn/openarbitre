@@ -1,0 +1,74 @@
+{
+ "v": "B",
+ "n": "505",
+ "nonce": "cold",
+ "wall_s": 33.14,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Des modules ont été créés pour tester des fonctionnalités spécifiques.\",\n    \"Des modifications ont été apportées à l'API publique de plusieurs fichiers.\",\n    \"Un fichier de loi a été modifié et un test a été supprimé.\"\n  ],\n  \"units\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Des modules de test ont été créés pour les agents.\"\n    },\n    {\n      \"ref\": \"u2\",\n      \"text\": \"Une configuration a été ajoutée dans le fichier zones.toml.\"\n    },\n    {\n      \"ref\": \"u3\",\n      \"text\": \"L'API publique du fichier chantier a été modifiée.\"\n    },\n    {\n      \"ref\": \"u4\",\n      \"text\": \"L'API publique du fichier lib a été modifiée.\"\n    },\n    {\n      \"ref\": \"u5\",\n      \"text\": \"L'API publique du fichier machine a été modifiée.\"\n    },\n    {\n      \"ref\": \"u6\",\n      \"text\": \"L'API publique du fichier refusal a été modifiée.\"\n    },\n    {\n      \"ref\": \"u7\",\n      \"text\": \"L'API publique du fichier wake a été modifiée.\"\n    },\n    {\n      \"ref\": \"u8\",\n      \"text\": \"Un fichier de loi a été modifié.\"\n    },\n    {\n      \"ref\": \"u9\",\n      \"text\": \"Un test a été supprimé.\"\n    },\n    {\n      \"ref\": \"u10\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u11\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u12\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u13\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u14\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u15\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u16\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u17\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u18\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u19\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u20\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u21\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u22\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u23\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u24\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    },\n    {\n      \"ref\": \"u25\",\n      \"text\": \"Des symboles ont été changés mais les appelants et tests ne sont pas modifiés.\"\n    }\n  ],\n  \"interpretations\": [\n    {\n      \"type\": \"hypothese\",\n      \"refs\": [\"u10\", \"u11\", \"u12\", \"u13\", \"u14\", \"u15\", \"u16\", \"u17\", \"u18\", \"u19\", \"u20\", \"u21\", \"u22\", \"u23\", \"u24\", \"u25\"],\n      \"text\": \"Les symboles changés pourraient affecter les appelants ou les tests non modifiés.\"\n    },\n    {\n      \"type\": \"risque\",\n      \"refs\": [\"u9\"],\n      \"text\": \"Le test supprimé pourrait avoir été utilisé pour vérifier un comportement spécifique.\"\n    },\n    {\n      \"type\": \"question\",\n      \"refs\": [\"u8\"],\n      \"text\": \"Le fichier de loi modifié pourrait avoir un impact sur le fonctionnement du système.\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 1199,
+ "eval_count": 1179,
+ "prompt_eval_s": 3.389919,
+ "eval_s": 28.9574,
+ "load_s": 0.775938208,
+ "total_s": 33.137140375,
+ "tok_per_s": 40.71,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:8b-q4_K_M    500a1f067a9f    5.1 GB    100% GPU     4096       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:8b-q4_K_M",
+    "model": "qwen3:8b-q4_K_M",
+    "size": 5059295313,
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "8.2B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T22:54:44.433388+01:00",
+    "size_vram": 5059295313,
+    "context_length": 4096,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1807.56,
+  "swap_max_mb": 1807.56,
+  "max_ollama_rss_mb": 5795,
+  "max_load1": 2.31,
+  "cargo_seen_running": false,
+  "min_free_pct": 56,
+  "samples": 16,
+  "abort": null
+ },
+ "plan": {
+  "v": "B",
+  "n": "505",
+  "bytes": 4234,
+  "est_tokens": 2468,
+  "num_predict": 1500,
+  "num_ctx": 4096,
+  "fits": true,
+  "kv_gib": 0.56
+ },
+ "load_end": 1.80859375,
+ "free_pct_end": 55,
+ "phase": "cold",
+ "model": "qwen3:8b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1807.56,
+  "claude_procs": 2,
+  "free_pct": 78,
+  "load1": 2.30517578125
+ },
+ "truncation_in_server_log": true
+}

@@ -1,0 +1,1444 @@
+{
+ "facts": {
+  "pr": "quentinhaenn/openarbitre#505",
+  "profile": "deterministic",
+  "status": "complete",
+  "decisions": 8,
+  "observations": 86,
+  "unaddressed": 78,
+  "blocks": {
+   "explained": 6,
+   "mechanical": 0,
+   "partial": 0,
+   "unexplained": 225
+  },
+  "explained_blocks": [
+   ".ctdd/stories/ST-208/zones.toml#1",
+   "crates/agents/src/chantier.rs#3",
+   "crates/agents/src/lib.rs#1",
+   "crates/agents/src/refusal.rs#1",
+   "crates/agents/src/transition.rs#1",
+   "crates/cli/src/wiring/agents_bound_tests.rs#1"
+  ],
+  "unexplained_blocks": [
+   ".ctdd/stories/ST-208/01_story.md#1",
+   ".ctdd/stories/ST-208/02_specs.md#1",
+   ".ctdd/stories/ST-208/03_archi.md#1",
+   ".ctdd/stories/ST-208/04_plan.md#1",
+   ".ctdd/stories/ST-208/05_da_review.md#1",
+   ".ctdd/stories/ST-208/06_skeleton.md#1",
+   ".ctdd/stories/ST-208/07_review.md#1",
+   ".ctdd/stories/ST-208/08_review_final.md#1",
+   ".ctdd/stories/ST-208/state.json#1",
+   "AGENTS.md#1",
+   "crates/agents/src/chantier.rs#1",
+   "crates/agents/src/chantier.rs#10",
+   "crates/agents/src/chantier.rs#11",
+   "crates/agents/src/chantier.rs#12",
+   "crates/agents/src/chantier.rs#13",
+   "crates/agents/src/chantier.rs#14",
+   "crates/agents/src/chantier.rs#15",
+   "crates/agents/src/chantier.rs#16",
+   "crates/agents/src/chantier.rs#2",
+   "crates/agents/src/chantier.rs#4",
+   "crates/agents/src/chantier.rs#5",
+   "crates/agents/src/chantier.rs#6",
+   "crates/agents/src/chantier.rs#7",
+   "crates/agents/src/chantier.rs#8",
+   "crates/agents/src/chantier.rs#9",
+   "crates/agents/src/machine.rs#1",
+   "crates/agents/src/machine.rs#2",
+   "crates/agents/src/machine.rs#3",
+   "crates/agents/src/wake.rs#1",
+   "crates/agents/src/wake.rs#2",
+   "crates/agents/src/wake.rs#3",
+   "crates/agents/tests/bound.rs#1",
+   "crates/agents/tests/transition.rs#1",
+   "crates/cli/src/wiring/agents.rs#1",
+   "crates/cli/src/wiring/agents.rs#2",
+   "crates/cli/src/wiring/agents.rs#3",
+   "crates/cli/src/wiring/agents.rs#4",
+   "crates/cli/src/wiring/agents.rs#5",
+   "crates/cli/src/wiring/agents.rs#6",
+   "crates/cli/src/wiring/agents_chantier.rs#1",
+   "crates/cli/src/wiring/agents_chantier.rs#10",
+   "crates/cli/src/wiring/agents_chantier.rs#11",
+   "crates/cli/src/wiring/agents_chantier.rs#12",
+   "crates/cli/src/wiring/agents_chantier.rs#13",
+   "crates/cli/src/wiring/agents_chantier.rs#14",
+   "crates/cli/src/wiring/agents_chantier.rs#15",
+   "crates/cli/src/wiring/agents_chantier.rs#16",
+   "crates/cli/src/wiring/agents_chantier.rs#17",
+   "crates/cli/src/wiring/agents_chantier.rs#18",
+   "crates/cli/src/wiring/agents_chantier.rs#19",
+   "crates/cli/src/wiring/agents_chantier.rs#2",
+   "crates/cli/src/wiring/agents_chantier.rs#20",
+   "crates/cli/src/wiring/agents_chantier.rs#21",
+   "crates/cli/src/wiring/agents_chantier.rs#22",
+   "crates/cli/src/wiring/agents_chantier.rs#23",
+   "crates/cli/src/wiring/agents_chantier.rs#24",
+   "crates/cli/src/wiring/agents_chantier.rs#25",
+   "crates/cli/src/wiring/agents_chantier.rs#26",
+   "crates/cli/src/wiring/agents_chantier.rs#27",
+   "crates/cli/src/wiring/agents_chantier.rs#28",
+   "crates/cli/src/wiring/agents_chantier.rs#29",
+   "crates/cli/src/wiring/agents_chantier.rs#3",
+   "crates/cli/src/wiring/agents_chantier.rs#30",
+   "crates/cli/src/wiring/agents_chantier.rs#31",
+   "crates/cli/src/wiring/agents_chantier.rs#32",
+   "crates/cli/src/wiring/agents_chantier.rs#33",
+   "crates/cli/src/wiring/agents_chantier.rs#34",
+   "crates/cli/src/wiring/agents_chantier.rs#35",
+   "crates/cli/src/wiring/agents_chantier.rs#36",
+   "crates/cli/src/wiring/agents_chantier.rs#37",
+   "crates/cli/src/wiring/agents_chantier.rs#38",
+   "crates/cli/src/wiring/agents_chantier.rs#39",
+   "crates/cli/src/wiring/agents_chantier.rs#4",
+   "crates/cli/src/wiring/agents_chantier.rs#40",
+   "crates/cli/src/wiring/agents_chantier.rs#41",
+   "crates/cli/src/wiring/agents_chantier.rs#42",
+   "crates/cli/src/wiring/agents_chantier.rs#43",
+   "crates/cli/src/wiring/agents_chantier.rs#44",
+   "crates/cli/src/wiring/agents_chantier.rs#45",
+   "crates/cli/src/wiring/agents_chantier.rs#46",
+   "crates/cli/src/wiring/agents_chantier.rs#47",
+   "crates/cli/src/wiring/agents_chantier.rs#48",
+   "crates/cli/src/wiring/agents_chantier.rs#49",
+   "crates/cli/src/wiring/agents_chantier.rs#5",
+   "crates/cli/src/wiring/agents_chantier.rs#50",
+   "crates/cli/src/wiring/agents_chantier.rs#51",
+   "crates/cli/src/wiring/agents_chantier.rs#52",
+   "crates/cli/src/wiring/agents_chantier.rs#53",
+   "crates/cli/src/wiring/agents_chantier.rs#54",
+   "crates/cli/src/wiring/agents_chantier.rs#55",
+   "crates/cli/src/wiring/agents_chantier.rs#56",
+   "crates/cli/src/wiring/agents_chantier.rs#57",
+   "crates/cli/src/wiring/agents_chantier.rs#58",
+   "crates/cli/src/wiring/agents_chantier.rs#59",
+   "crates/cli/src/wiring/agents_chantier.rs#6",
+   "crates/cli/src/wiring/agents_chantier.rs#60",
+   "crates/cli/src/wiring/agents_chantier.rs#61",
+   "crates/cli/src/wiring/agents_chantier.rs#7",
+   "crates/cli/src/wiring/agents_chantier.rs#8",
+   "crates/cli/src/wiring/agents_chantier.rs#9",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#1",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#10",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#11",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#12",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#13",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#14",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#15",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#16",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#17",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#18",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#19",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#2",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#20",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#21",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#22",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#23",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#24",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#25",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#26",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#27",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#28",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#29",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#3",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#30",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#31",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#32",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#33",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#34",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#35",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#36",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#37",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#38",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#39",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#4",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#40",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#41",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#42",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#5",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#6",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#7",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#8",
+   "crates/cli/src/wiring/agents_chantier_tests.rs#9",
+   "crates/cli/src/wiring/agents_end.rs#1",
+   "crates/cli/src/wiring/agents_end.rs#10",
+   "crates/cli/src/wiring/agents_end.rs#11",
+   "crates/cli/src/wiring/agents_end.rs#12",
+   "crates/cli/src/wiring/agents_end.rs#13",
+   "crates/cli/src/wiring/agents_end.rs#2",
+   "crates/cli/src/wiring/agents_end.rs#3",
+   "crates/cli/src/wiring/agents_end.rs#4",
+   "crates/cli/src/wiring/agents_end.rs#5",
+   "crates/cli/src/wiring/agents_end.rs#6",
+   "crates/cli/src/wiring/agents_end.rs#7",
+   "crates/cli/src/wiring/agents_end.rs#8",
+   "crates/cli/src/wiring/agents_end.rs#9",
+   "crates/cli/src/wiring/agents_end_real_tests.rs#1",
+   "crates/cli/src/wiring/agents_end_tests.rs#1",
+   "crates/cli/src/wiring/agents_end_tests.rs#2",
+   "crates/cli/src/wiring/agents_end_tests.rs#3",
+   "crates/cli/src/wiring/agents_end_tests.rs#4",
+   "crates/cli/src/wiring/agents_orchestrator_tests.rs#1",
+   "crates/cli/src/wiring/agents_orchestrator_tests.rs#2",
+   "crates/cli/src/wiring/agents_scope_tests.rs#1",
+   "crates/cli/src/wiring/agents_scope_tests.rs#2",
+   "crates/cli/src/wiring/agents_session.rs#1",
+   "crates/cli/src/wiring/agents_session.rs#10",
+   "crates/cli/src/wiring/agents_session.rs#2",
+   "crates/cli/src/wiring/agents_session.rs#3",
+   "crates/cli/src/wiring/agents_session.rs#4",
+   "crates/cli/src/wiring/agents_session.rs#5",
+   "crates/cli/src/wiring/agents_session.rs#6",
+   "crates/cli/src/wiring/agents_session.rs#7",
+   "crates/cli/src/wiring/agents_session.rs#8",
+   "crates/cli/src/wiring/agents_session.rs#9",
+   "crates/cli/src/wiring/agents_wake_tests.rs#1",
+   "crates/cli/src/wiring/agents_wake_tests.rs#2",
+   "crates/cli/tests/agents_chantier.rs#1",
+   "crates/cli/tests/agents_chantier.rs#2",
+   "crates/cli/tests/agents_chantier.rs#3",
+   "crates/cli/tests/agents_chantier.rs#4",
+   "crates/cli/tests/agents_chantier.rs#5",
+   "crates/cli/tests/agents_chantier.rs#6",
+   "crates/cli/tests/agents_session.rs#1",
+   "crates/cli/tests/agents_session.rs#2",
+   "crates/cli/tests/agents_wake.rs#1",
+   "crates/cli/tests/mvp_store_snapshot.rs#1",
+   "crates/cli/tests/mvp_store_snapshot.rs#2",
+   "crates/cli/tests/support/mvp_store_snapshot.rs#1",
+   "crates/cli/tests/support/mvp_store_snapshot.rs#2",
+   "crates/cli/tests/support/mvp_store_snapshot.rs#3",
+   "crates/cli/tests/support/mvp_store_snapshot.rs#4",
+   "crates/web/ui/src/api.ts#1",
+   "crates/web/ui/src/api.ts#2",
+   "crates/web/ui/src/progress.test.ts#1",
+   "crates/web/ui/src/progress.test.ts#2",
+   "crates/web/ui/src/progress.test.ts#3",
+   "crates/web/ui/src/progress.test.ts#4",
+   "crates/web/ui/src/progress.ts#1",
+   "crates/web/ui/src/progress.ts#2",
+   "crates/web/ui/src/progress.ts#3",
+   "crates/web/ui/src/progress.ts#4",
+   "crates/web/ui/src/screens/Story.tsx#1",
+   "crates/web/ui/src/screens/Story.tsx#2",
+   "crates/web/ui/src/screens/Story.tsx#3",
+   "crates/web/ui/src/store.tsx#1",
+   "crates/web/ui/src/store.tsx#2",
+   "crates/web/ui/src/store.tsx#3",
+   "crates/web/ui/src/store.tsx#4",
+   "crates/web/ui/src/store.tsx#5",
+   "crates/web/ui/ui-inputs.json#1",
+   "docs/contract/ST-208.md#1",
+   "docs/glossary.md#1",
+   "fixtures/mvp/store/expected.json#1",
+   "fixtures/mvp/store/expected.json#10",
+   "fixtures/mvp/store/expected.json#11",
+   "fixtures/mvp/store/expected.json#2",
+   "fixtures/mvp/store/expected.json#3",
+   "fixtures/mvp/store/expected.json#4",
+   "fixtures/mvp/store/expected.json#5",
+   "fixtures/mvp/store/expected.json#6",
+   "fixtures/mvp/store/expected.json#7",
+   "fixtures/mvp/store/expected.json#8",
+   "fixtures/mvp/store/expected.json#9",
+   "laws/cycle.law#1",
+   "laws/cycle.spec#1"
+  ],
+  "fragments": {
+   "cited": 1383,
+   "mechanical": 0,
+   "total": 6321,
+   "uncited": 4938
+  },
+  "limits": {
+   "file_unreadable": 4,
+   "review_fields_unavailable": 1
+  },
+  "unreadable_files": [
+   "crates/agents/src/transition.rs",
+   "crates/agents/tests/bound.rs",
+   "crates/agents/tests/transition.rs",
+   "crates/cli/src/wiring/agents_bound_tests.rs"
+  ],
+  "rationales": {
+   "unknown": 8
+  }
+ },
+ "units": [
+  {
+   "kind": "module",
+   "label": "modules créés",
+   "subject": "rust:anvil::wiring::agents_bound_tests, rust:anvil_agents::transition",
+   "facts": "2 module(s) créé(s)",
+   "ids": [
+    "d-o-module-rust:anvil::wiring::agents_bound_tests",
+    "d-o-module-rust:anvil_agents::transition"
+   ],
+   "rationale": "unknown",
+   "importance": "mixed",
+   "ref": "u1",
+   "paths": [
+    "crates/agents/src/transition.rs",
+    "crates/cli/src/wiring/agents_bound_tests.rs"
+   ],
+   "blocks": {
+    "crates/agents/src/transition.rs#1": "explained",
+    "crates/cli/src/wiring/agents_bound_tests.rs#1": "explained"
+   },
+   "obs_unaddressed": 0,
+   "obs_total": 0
+  },
+  {
+   "kind": "config",
+   "label": "configuration ajoutée",
+   "subject": ".ctdd/stories/ST-208/zones.toml",
+   "facts": "adds configuration .ctdd/stories/ST-208/zones.toml",
+   "ids": [
+    "d-o-config-.ctdd/stories/ST-208/zones.toml",
+    "o-config-.ctdd/stories/ST-208/zones.toml"
+   ],
+   "rationale": "unknown",
+   "importance": "high",
+   "ref": "u2",
+   "paths": [
+    ".ctdd/stories/ST-208/zones.toml"
+   ],
+   "blocks": {
+    ".ctdd/stories/ST-208/zones.toml#1": "explained"
+   },
+   "obs_unaddressed": 0,
+   "obs_total": 1
+  },
+  {
+   "kind": "public-api",
+   "label": "API publique modifiée",
+   "subject": "crates/agents/src/chantier.rs",
+   "facts": "changes the public API of crates/agents/src/chantier.rs: adds 22, removes 0, changes 1",
+   "ids": [
+    "d-o-public-api-crates/agents/src/chantier.rs",
+    "o-public-api-crates/agents/src/chantier.rs"
+   ],
+   "rationale": "unknown",
+   "importance": "high",
+   "ref": "u3",
+   "paths": [
+    "crates/agents/src/chantier.rs"
+   ],
+   "blocks": {
+    "crates/agents/src/chantier.rs#1": "unexplained",
+    "crates/agents/src/chantier.rs#10": "unexplained",
+    "crates/agents/src/chantier.rs#11": "unexplained",
+    "crates/agents/src/chantier.rs#12": "unexplained",
+    "crates/agents/src/chantier.rs#13": "unexplained",
+    "crates/agents/src/chantier.rs#14": "unexplained",
+    "crates/agents/src/chantier.rs#15": "unexplained",
+    "crates/agents/src/chantier.rs#16": "unexplained",
+    "crates/agents/src/chantier.rs#2": "unexplained",
+    "crates/agents/src/chantier.rs#3": "explained",
+    "crates/agents/src/chantier.rs#4": "unexplained",
+    "crates/agents/src/chantier.rs#5": "unexplained",
+    "crates/agents/src/chantier.rs#6": "unexplained",
+    "crates/agents/src/chantier.rs#7": "unexplained",
+    "crates/agents/src/chantier.rs#8": "unexplained",
+    "crates/agents/src/chantier.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 0,
+   "obs_total": 1
+  },
+  {
+   "kind": "public-api",
+   "label": "API publique modifiée",
+   "subject": "crates/agents/src/lib.rs",
+   "facts": "changes the public API of crates/agents/src/lib.rs: adds 1, removes 0, changes 0",
+   "ids": [
+    "d-o-public-api-crates/agents/src/lib.rs",
+    "o-public-api-crates/agents/src/lib.rs"
+   ],
+   "rationale": "unknown",
+   "importance": "normal",
+   "ref": "u4",
+   "paths": [
+    "crates/agents/src/lib.rs"
+   ],
+   "blocks": {
+    "crates/agents/src/lib.rs#1": "explained"
+   },
+   "obs_unaddressed": 0,
+   "obs_total": 1
+  },
+  {
+   "kind": "public-api",
+   "label": "API publique modifiée",
+   "subject": "crates/agents/src/machine.rs",
+   "facts": "changes the public API of crates/agents/src/machine.rs: adds 0, removes 0, changes 1",
+   "ids": [
+    "d-o-public-api-crates/agents/src/machine.rs",
+    "o-public-api-crates/agents/src/machine.rs"
+   ],
+   "rationale": "unknown",
+   "importance": "normal",
+   "ref": "u5",
+   "paths": [],
+   "blocks": {},
+   "obs_unaddressed": 0,
+   "obs_total": 1
+  },
+  {
+   "kind": "public-api",
+   "label": "API publique modifiée",
+   "subject": "crates/agents/src/refusal.rs",
+   "facts": "changes the public API of crates/agents/src/refusal.rs: adds 7, removes 0, changes 0",
+   "ids": [
+    "d-o-public-api-crates/agents/src/refusal.rs",
+    "o-public-api-crates/agents/src/refusal.rs"
+   ],
+   "rationale": "unknown",
+   "importance": "normal",
+   "ref": "u6",
+   "paths": [
+    "crates/agents/src/refusal.rs"
+   ],
+   "blocks": {
+    "crates/agents/src/refusal.rs#1": "explained"
+   },
+   "obs_unaddressed": 0,
+   "obs_total": 1
+  },
+  {
+   "kind": "public-api",
+   "label": "API publique modifiée",
+   "subject": "crates/agents/src/wake.rs",
+   "facts": "changes the public API of crates/agents/src/wake.rs: adds 0, removes 0, changes 1",
+   "ids": [
+    "d-o-public-api-crates/agents/src/wake.rs",
+    "o-public-api-crates/agents/src/wake.rs"
+   ],
+   "rationale": "unknown",
+   "importance": "normal",
+   "ref": "u7",
+   "paths": [],
+   "blocks": {},
+   "obs_unaddressed": 0,
+   "obs_total": 1
+  },
+  {
+   "kind": "law-changed",
+   "label": "fichier de loi modifié",
+   "subject": "law file laws/cycle.law changed",
+   "facts": "law file laws/cycle.law changed",
+   "ids": [
+    "o-law-changed-laws/cycle.law"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u8",
+   "paths": [],
+   "blocks": {},
+   "obs_unaddressed": 1,
+   "obs_total": 1
+  },
+  {
+   "kind": "test-removed",
+   "label": "test supprimé",
+   "subject": "test crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing removed",
+   "facts": "test crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing removed",
+   "ids": [
+    "o-test-removed-crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u9",
+   "paths": [],
+   "blocks": {},
+   "obs_unaddressed": 1,
+   "obs_total": 1
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/agents/src/chantier.rs",
+   "symbols": [
+    {
+     "name": "Actor",
+     "full": "crates/agents/src/chantier.rs::Actor",
+     "callers": 66,
+     "tests": 121,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Actor",
+      "o-tests-crates/agents/src/chantier.rs::Actor"
+     ]
+    },
+    {
+     "name": "Cite",
+     "full": "crates/agents/src/chantier.rs::Cite",
+     "callers": 66,
+     "tests": 121,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Cite",
+      "o-tests-crates/agents/src/chantier.rs::Cite"
+     ]
+    },
+    {
+     "name": "CiteTarget",
+     "full": "crates/agents/src/chantier.rs::CiteTarget",
+     "callers": 66,
+     "tests": 121,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::CiteTarget",
+      "o-tests-crates/agents/src/chantier.rs::CiteTarget"
+     ]
+    },
+    {
+     "name": "Entry",
+     "full": "crates/agents/src/chantier.rs::Entry",
+     "callers": 66,
+     "tests": 121,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Entry",
+      "o-tests-crates/agents/src/chantier.rs::Entry"
+     ]
+    },
+    {
+     "name": "Side",
+     "full": "crates/agents/src/chantier.rs::Side",
+     "callers": 66,
+     "tests": 121,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Side",
+      "o-tests-crates/agents/src/chantier.rs::Side"
+     ]
+    },
+    {
+     "name": "log_note",
+     "full": "crates/agents/src/chantier.rs::Chantier::log_note",
+     "callers": 29,
+     "tests": 91,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Chantier::log_note",
+      "o-tests-crates/agents/src/chantier.rs::Chantier::log_note"
+     ]
+    },
+    {
+     "name": "as_str",
+     "full": "crates/agents/src/chantier.rs::Actor::as_str",
+     "callers": 39,
+     "tests": 67,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Actor::as_str",
+      "o-tests-crates/agents/src/chantier.rs::Actor::as_str"
+     ]
+    },
+    {
+     "name": "rev",
+     "full": "crates/agents/src/chantier.rs::Chantier::rev",
+     "callers": 20,
+     "tests": 61,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Chantier::rev",
+      "o-tests-crates/agents/src/chantier.rs::Chantier::rev"
+     ]
+    },
+    {
+     "name": "attempt",
+     "full": "crates/agents/src/chantier.rs::Chantier::attempt",
+     "callers": 10,
+     "tests": 66,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Chantier::attempt",
+      "o-tests-crates/agents/src/chantier.rs::Chantier::attempt"
+     ]
+    },
+    {
+     "name": "create",
+     "full": "crates/agents/src/chantier.rs::Chantier::create",
+     "callers": 10,
+     "tests": 56,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Chantier::create",
+      "o-tests-crates/agents/src/chantier.rs::Chantier::create"
+     ]
+    },
+    {
+     "name": "stamp",
+     "full": "crates/agents/src/chantier.rs::Chantier::stamp",
+     "callers": 10,
+     "tests": 56,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Chantier::stamp",
+      "o-tests-crates/agents/src/chantier.rs::Chantier::stamp"
+     ]
+    },
+    {
+     "name": "fields",
+     "full": "crates/agents/src/chantier.rs::Chantier::fields",
+     "callers": 7,
+     "tests": 15,
+     "ids": [
+      "o-callers-crates/agents/src/chantier.rs::Chantier::fields",
+      "o-tests-crates/agents/src/chantier.rs::Chantier::fields"
+     ]
+    },
+    {
+     "name": "launch_allowed",
+     "full": "crates/agents/src/chantier.rs::Chantier::launch_allowed",
+     "callers": 0,
+     "tests": 1,
+     "ids": [
+      "o-tests-crates/agents/src/chantier.rs::Chantier::launch_allowed"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/agents/src/chantier.rs::Actor",
+    "o-tests-crates/agents/src/chantier.rs::Actor",
+    "o-callers-crates/agents/src/chantier.rs::Cite",
+    "o-tests-crates/agents/src/chantier.rs::Cite",
+    "o-callers-crates/agents/src/chantier.rs::CiteTarget",
+    "o-tests-crates/agents/src/chantier.rs::CiteTarget",
+    "o-callers-crates/agents/src/chantier.rs::Entry",
+    "o-tests-crates/agents/src/chantier.rs::Entry",
+    "o-callers-crates/agents/src/chantier.rs::Side",
+    "o-tests-crates/agents/src/chantier.rs::Side",
+    "o-callers-crates/agents/src/chantier.rs::Chantier::log_note",
+    "o-tests-crates/agents/src/chantier.rs::Chantier::log_note",
+    "o-callers-crates/agents/src/chantier.rs::Actor::as_str",
+    "o-tests-crates/agents/src/chantier.rs::Actor::as_str",
+    "o-callers-crates/agents/src/chantier.rs::Chantier::rev",
+    "o-tests-crates/agents/src/chantier.rs::Chantier::rev",
+    "o-callers-crates/agents/src/chantier.rs::Chantier::attempt",
+    "o-tests-crates/agents/src/chantier.rs::Chantier::attempt",
+    "o-callers-crates/agents/src/chantier.rs::Chantier::create",
+    "o-tests-crates/agents/src/chantier.rs::Chantier::create",
+    "o-callers-crates/agents/src/chantier.rs::Chantier::stamp",
+    "o-tests-crates/agents/src/chantier.rs::Chantier::stamp",
+    "o-callers-crates/agents/src/chantier.rs::Chantier::fields",
+    "o-tests-crates/agents/src/chantier.rs::Chantier::fields",
+    "o-tests-crates/agents/src/chantier.rs::Chantier::launch_allowed"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u10",
+   "paths": [
+    "crates/agents/src/chantier.rs"
+   ],
+   "blocks": {
+    "crates/agents/src/chantier.rs#1": "unexplained",
+    "crates/agents/src/chantier.rs#10": "unexplained",
+    "crates/agents/src/chantier.rs#11": "unexplained",
+    "crates/agents/src/chantier.rs#12": "unexplained",
+    "crates/agents/src/chantier.rs#13": "unexplained",
+    "crates/agents/src/chantier.rs#14": "unexplained",
+    "crates/agents/src/chantier.rs#15": "unexplained",
+    "crates/agents/src/chantier.rs#16": "unexplained",
+    "crates/agents/src/chantier.rs#2": "unexplained",
+    "crates/agents/src/chantier.rs#3": "explained",
+    "crates/agents/src/chantier.rs#4": "unexplained",
+    "crates/agents/src/chantier.rs#5": "unexplained",
+    "crates/agents/src/chantier.rs#6": "unexplained",
+    "crates/agents/src/chantier.rs#7": "unexplained",
+    "crates/agents/src/chantier.rs#8": "unexplained",
+    "crates/agents/src/chantier.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 25,
+   "obs_total": 25
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/agents/src/wake.rs",
+   "symbols": [
+    {
+     "name": "PushKind",
+     "full": "crates/agents/src/wake.rs::PushKind",
+     "callers": 6,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/agents/src/wake.rs::PushKind",
+      "o-tests-crates/agents/src/wake.rs::PushKind"
+     ]
+    },
+    {
+     "name": "push_text",
+     "full": "crates/agents/src/wake.rs::push_text",
+     "callers": 6,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/agents/src/wake.rs::push_text",
+      "o-tests-crates/agents/src/wake.rs::push_text"
+     ]
+    },
+    {
+     "name": "word",
+     "full": "crates/agents/src/wake.rs::PushKind::word",
+     "callers": 1,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/agents/src/wake.rs::PushKind::word"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/agents/src/wake.rs::PushKind",
+    "o-tests-crates/agents/src/wake.rs::PushKind",
+    "o-callers-crates/agents/src/wake.rs::push_text",
+    "o-tests-crates/agents/src/wake.rs::push_text",
+    "o-callers-crates/agents/src/wake.rs::PushKind::word"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u11",
+   "paths": [
+    "crates/agents/src/wake.rs"
+   ],
+   "blocks": {
+    "crates/agents/src/wake.rs#1": "unexplained",
+    "crates/agents/src/wake.rs#2": "unexplained",
+    "crates/agents/src/wake.rs#3": "unexplained"
+   },
+   "obs_unaddressed": 5,
+   "obs_total": 5
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/src/wiring/agents.rs",
+   "symbols": [
+    {
+     "name": "Agents",
+     "full": "crates/cli/src/wiring/agents.rs::Agents",
+     "callers": 1,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents.rs::Agents"
+     ]
+    },
+    {
+     "name": "Seam",
+     "full": "crates/cli/src/wiring/agents.rs::Seam",
+     "callers": 1,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents.rs::Seam"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/cli/src/wiring/agents.rs::Agents",
+    "o-callers-crates/cli/src/wiring/agents.rs::Seam"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u12",
+   "paths": [
+    "crates/cli/src/wiring/agents.rs"
+   ],
+   "blocks": {
+    "crates/cli/src/wiring/agents.rs#1": "unexplained",
+    "crates/cli/src/wiring/agents.rs#2": "unexplained",
+    "crates/cli/src/wiring/agents.rs#3": "unexplained",
+    "crates/cli/src/wiring/agents.rs#4": "unexplained",
+    "crates/cli/src/wiring/agents.rs#5": "unexplained",
+    "crates/cli/src/wiring/agents.rs#6": "unexplained"
+   },
+   "obs_unaddressed": 2,
+   "obs_total": 2
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/src/wiring/agents_chantier_tests.rs",
+   "symbols": [
+    {
+     "name": "open",
+     "full": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open",
+     "callers": 9,
+     "tests": 67,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open",
+      "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open"
+     ]
+    },
+    {
+     "name": "run_as",
+     "full": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as",
+     "callers": 11,
+     "tests": 52,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as",
+      "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as"
+     ]
+    },
+    {
+     "name": "with_rev",
+     "full": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev",
+     "callers": 11,
+     "tests": 52,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev",
+      "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev"
+     ]
+    },
+    {
+     "name": "pilot_rev",
+     "full": "crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev",
+     "callers": 11,
+     "tests": 52,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev",
+      "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev"
+     ]
+    },
+    {
+     "name": "keyed",
+     "full": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed",
+     "callers": 8,
+     "tests": 46,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed",
+      "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed"
+     ]
+    },
+    {
+     "name": "entry",
+     "full": "crates/cli/src/wiring/agents_chantier_tests.rs::entry",
+     "callers": 4,
+     "tests": 22,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::entry",
+      "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::entry"
+     ]
+    },
+    {
+     "name": "submit_as",
+     "full": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::submit_as",
+     "callers": 0,
+     "tests": 8,
+     "ids": [
+      "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::submit_as"
+     ]
+    },
+    {
+     "name": "launch_codeur_machine",
+     "full": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::launch_codeur_machine",
+     "callers": 0,
+     "tests": 6,
+     "ids": [
+      "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::launch_codeur_machine"
+     ]
+    },
+    {
+     "name": "code_session",
+     "full": "crates/cli/src/wiring/agents_chantier_tests.rs::Fx::code_session",
+     "callers": 0,
+     "tests": 4,
+     "ids": [
+      "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::code_session"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open",
+    "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::open",
+    "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as",
+    "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::run_as",
+    "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev",
+    "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::with_rev",
+    "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev",
+    "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::pilot_rev",
+    "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed",
+    "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::keyed",
+    "o-callers-crates/cli/src/wiring/agents_chantier_tests.rs::entry",
+    "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::entry",
+    "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::submit_as",
+    "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::launch_codeur_machine",
+    "o-tests-crates/cli/src/wiring/agents_chantier_tests.rs::Fx::code_session"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u13",
+   "paths": [
+    "crates/cli/src/wiring/agents_chantier_tests.rs"
+   ],
+   "blocks": {
+    "crates/cli/src/wiring/agents_chantier_tests.rs#1": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#10": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#11": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#12": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#13": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#14": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#15": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#16": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#17": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#18": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#19": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#2": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#20": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#21": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#22": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#23": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#24": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#25": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#26": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#27": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#28": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#29": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#3": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#30": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#31": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#32": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#33": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#34": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#35": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#36": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#37": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#38": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#39": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#4": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#40": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#41": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#42": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#5": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#6": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#7": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#8": "unexplained",
+    "crates/cli/src/wiring/agents_chantier_tests.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 15,
+   "obs_total": 15
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/src/wiring/agents_end.rs",
+   "symbols": [
+    {
+     "name": "close_merged",
+     "full": "crates/cli/src/wiring/agents_end.rs::close_merged",
+     "callers": 1,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_end.rs::close_merged"
+     ]
+    },
+    {
+     "name": "settle_end",
+     "full": "crates/cli/src/wiring/agents_end.rs::settle_end",
+     "callers": 1,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_end.rs::settle_end"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/cli/src/wiring/agents_end.rs::close_merged",
+    "o-callers-crates/cli/src/wiring/agents_end.rs::settle_end"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u14",
+   "paths": [
+    "crates/cli/src/wiring/agents_end.rs"
+   ],
+   "blocks": {
+    "crates/cli/src/wiring/agents_end.rs#1": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#10": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#11": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#12": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#13": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#2": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#3": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#4": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#5": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#6": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#7": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#8": "unexplained",
+    "crates/cli/src/wiring/agents_end.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 2,
+   "obs_total": 2
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/src/wiring/agents_end_real_tests.rs",
+   "symbols": [
+    {
+     "name": "run",
+     "full": "crates/cli/src/wiring/agents_end_real_tests.rs::Real::run",
+     "callers": 3,
+     "tests": 7,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_end_real_tests.rs::Real::run",
+      "o-tests-crates/cli/src/wiring/agents_end_real_tests.rs::Real::run"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/cli/src/wiring/agents_end_real_tests.rs::Real::run",
+    "o-tests-crates/cli/src/wiring/agents_end_real_tests.rs::Real::run"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u15",
+   "paths": [
+    "crates/cli/src/wiring/agents_end_real_tests.rs"
+   ],
+   "blocks": {
+    "crates/cli/src/wiring/agents_end_real_tests.rs#1": "unexplained"
+   },
+   "obs_unaddressed": 2,
+   "obs_total": 2
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/src/wiring/agents_orchestrator_tests.rs",
+   "symbols": [
+    {
+     "name": "hand_over",
+     "full": "crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over",
+     "callers": 1,
+     "tests": 3,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over",
+      "o-tests-crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over",
+    "o-tests-crates/cli/src/wiring/agents_orchestrator_tests.rs::O::hand_over"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u16",
+   "paths": [
+    "crates/cli/src/wiring/agents_orchestrator_tests.rs"
+   ],
+   "blocks": {
+    "crates/cli/src/wiring/agents_orchestrator_tests.rs#1": "unexplained",
+    "crates/cli/src/wiring/agents_orchestrator_tests.rs#2": "unexplained"
+   },
+   "obs_unaddressed": 2,
+   "obs_total": 2
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/src/wiring/agents_session.rs",
+   "symbols": [
+    {
+     "name": "Rec",
+     "full": "crates/cli/src/wiring/agents_session.rs::Rec",
+     "callers": 18,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_session.rs::Rec"
+     ]
+    },
+    {
+     "name": "Start",
+     "full": "crates/cli/src/wiring/agents_session.rs::Start",
+     "callers": 13,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_session.rs::Start"
+     ]
+    },
+    {
+     "name": "recs",
+     "full": "crates/cli/src/wiring/agents_session.rs::recs",
+     "callers": 11,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_session.rs::recs"
+     ]
+    },
+    {
+     "name": "start_of",
+     "full": "crates/cli/src/wiring/agents_session.rs::start_of",
+     "callers": 5,
+     "tests": 0,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_session.rs::start_of"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/cli/src/wiring/agents_session.rs::Rec",
+    "o-callers-crates/cli/src/wiring/agents_session.rs::Start",
+    "o-callers-crates/cli/src/wiring/agents_session.rs::recs",
+    "o-callers-crates/cli/src/wiring/agents_session.rs::start_of"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u17",
+   "paths": [
+    "crates/cli/src/wiring/agents_session.rs"
+   ],
+   "blocks": {
+    "crates/cli/src/wiring/agents_session.rs#1": "unexplained",
+    "crates/cli/src/wiring/agents_session.rs#10": "unexplained",
+    "crates/cli/src/wiring/agents_session.rs#2": "unexplained",
+    "crates/cli/src/wiring/agents_session.rs#3": "unexplained",
+    "crates/cli/src/wiring/agents_session.rs#4": "unexplained",
+    "crates/cli/src/wiring/agents_session.rs#5": "unexplained",
+    "crates/cli/src/wiring/agents_session.rs#6": "unexplained",
+    "crates/cli/src/wiring/agents_session.rs#7": "unexplained",
+    "crates/cli/src/wiring/agents_session.rs#8": "unexplained",
+    "crates/cli/src/wiring/agents_session.rs#9": "unexplained"
+   },
+   "obs_unaddressed": 4,
+   "obs_total": 4
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/src/wiring/agents_wake_tests.rs",
+   "symbols": [
+    {
+     "name": "call",
+     "full": "crates/cli/src/wiring/agents_wake_tests.rs::W::call",
+     "callers": 9,
+     "tests": 39,
+     "ids": [
+      "o-callers-crates/cli/src/wiring/agents_wake_tests.rs::W::call",
+      "o-tests-crates/cli/src/wiring/agents_wake_tests.rs::W::call"
+     ]
+    },
+    {
+     "name": "open",
+     "full": "crates/cli/src/wiring/agents_wake_tests.rs::W::open",
+     "callers": 0,
+     "tests": 2,
+     "ids": [
+      "o-tests-crates/cli/src/wiring/agents_wake_tests.rs::W::open"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/cli/src/wiring/agents_wake_tests.rs::W::call",
+    "o-tests-crates/cli/src/wiring/agents_wake_tests.rs::W::call",
+    "o-tests-crates/cli/src/wiring/agents_wake_tests.rs::W::open"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u18",
+   "paths": [
+    "crates/cli/src/wiring/agents_wake_tests.rs"
+   ],
+   "blocks": {
+    "crates/cli/src/wiring/agents_wake_tests.rs#1": "unexplained",
+    "crates/cli/src/wiring/agents_wake_tests.rs#2": "unexplained"
+   },
+   "obs_unaddressed": 3,
+   "obs_total": 3
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/tests/agents_chantier.rs",
+   "symbols": [
+    {
+     "name": "rev_for",
+     "full": "crates/cli/tests/agents_chantier.rs::Fx::rev_for",
+     "callers": 7,
+     "tests": 8,
+     "ids": [
+      "o-callers-crates/cli/tests/agents_chantier.rs::Fx::rev_for",
+      "o-tests-crates/cli/tests/agents_chantier.rs::Fx::rev_for"
+     ]
+    },
+    {
+     "name": "run",
+     "full": "crates/cli/tests/agents_chantier.rs::Fx::run",
+     "callers": 7,
+     "tests": 8,
+     "ids": [
+      "o-callers-crates/cli/tests/agents_chantier.rs::Fx::run",
+      "o-tests-crates/cli/tests/agents_chantier.rs::Fx::run"
+     ]
+    },
+    {
+     "name": "validate_all",
+     "full": "crates/cli/tests/agents_chantier.rs::Fx::validate_all",
+     "callers": 1,
+     "tests": 2,
+     "ids": [
+      "o-callers-crates/cli/tests/agents_chantier.rs::Fx::validate_all",
+      "o-tests-crates/cli/tests/agents_chantier.rs::Fx::validate_all"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/cli/tests/agents_chantier.rs::Fx::rev_for",
+    "o-tests-crates/cli/tests/agents_chantier.rs::Fx::rev_for",
+    "o-callers-crates/cli/tests/agents_chantier.rs::Fx::run",
+    "o-tests-crates/cli/tests/agents_chantier.rs::Fx::run",
+    "o-callers-crates/cli/tests/agents_chantier.rs::Fx::validate_all",
+    "o-tests-crates/cli/tests/agents_chantier.rs::Fx::validate_all"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u19",
+   "paths": [
+    "crates/cli/tests/agents_chantier.rs"
+   ],
+   "blocks": {
+    "crates/cli/tests/agents_chantier.rs#1": "unexplained",
+    "crates/cli/tests/agents_chantier.rs#2": "unexplained",
+    "crates/cli/tests/agents_chantier.rs#3": "unexplained",
+    "crates/cli/tests/agents_chantier.rs#4": "unexplained",
+    "crates/cli/tests/agents_chantier.rs#5": "unexplained",
+    "crates/cli/tests/agents_chantier.rs#6": "unexplained"
+   },
+   "obs_unaddressed": 6,
+   "obs_total": 6
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/tests/agents_session.rs",
+   "symbols": [
+    {
+     "name": "free_key",
+     "full": "crates/cli/tests/agents_session.rs::Fx::free_key",
+     "callers": 10,
+     "tests": 25,
+     "ids": [
+      "o-callers-crates/cli/tests/agents_session.rs::Fx::free_key",
+      "o-tests-crates/cli/tests/agents_session.rs::Fx::free_key"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/cli/tests/agents_session.rs::Fx::free_key",
+    "o-tests-crates/cli/tests/agents_session.rs::Fx::free_key"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u20",
+   "paths": [
+    "crates/cli/tests/agents_session.rs"
+   ],
+   "blocks": {
+    "crates/cli/tests/agents_session.rs#1": "unexplained",
+    "crates/cli/tests/agents_session.rs#2": "unexplained"
+   },
+   "obs_unaddressed": 2,
+   "obs_total": 2
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/tests/agents_wake.rs",
+   "symbols": [
+    {
+     "name": "run",
+     "full": "crates/cli/tests/agents_wake.rs::Fx::run",
+     "callers": 2,
+     "tests": 6,
+     "ids": [
+      "o-callers-crates/cli/tests/agents_wake.rs::Fx::run",
+      "o-tests-crates/cli/tests/agents_wake.rs::Fx::run"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-callers-crates/cli/tests/agents_wake.rs::Fx::run",
+    "o-tests-crates/cli/tests/agents_wake.rs::Fx::run"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u21",
+   "paths": [
+    "crates/cli/tests/agents_wake.rs"
+   ],
+   "blocks": {
+    "crates/cli/tests/agents_wake.rs#1": "unexplained"
+   },
+   "obs_unaddressed": 2,
+   "obs_total": 2
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/agents/src/machine.rs",
+   "symbols": [
+    {
+     "name": "Launch",
+     "full": "crates/agents/src/machine.rs::Launch",
+     "callers": 0,
+     "tests": 7,
+     "ids": [
+      "o-tests-crates/agents/src/machine.rs::Launch"
+     ]
+    },
+    {
+     "name": "next_launch",
+     "full": "crates/agents/src/machine.rs::next_launch",
+     "callers": 0,
+     "tests": 7,
+     "ids": [
+      "o-tests-crates/agents/src/machine.rs::next_launch"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-tests-crates/agents/src/machine.rs::Launch",
+    "o-tests-crates/agents/src/machine.rs::next_launch"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u22",
+   "paths": [
+    "crates/agents/src/machine.rs"
+   ],
+   "blocks": {
+    "crates/agents/src/machine.rs#1": "unexplained",
+    "crates/agents/src/machine.rs#2": "unexplained",
+    "crates/agents/src/machine.rs#3": "unexplained"
+   },
+   "obs_unaddressed": 2,
+   "obs_total": 2
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/src/wiring/agents_end_tests.rs",
+   "symbols": [
+    {
+     "name": "end_as",
+     "full": "crates/cli/src/wiring/agents_end_tests.rs::end_as",
+     "callers": 0,
+     "tests": 1,
+     "ids": [
+      "o-tests-crates/cli/src/wiring/agents_end_tests.rs::end_as"
+     ]
+    },
+    {
+     "name": "ended_by",
+     "full": "crates/cli/src/wiring/agents_end_tests.rs::ended_by",
+     "callers": 0,
+     "tests": 1,
+     "ids": [
+      "o-tests-crates/cli/src/wiring/agents_end_tests.rs::ended_by"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-tests-crates/cli/src/wiring/agents_end_tests.rs::end_as",
+    "o-tests-crates/cli/src/wiring/agents_end_tests.rs::ended_by"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u23",
+   "paths": [
+    "crates/cli/src/wiring/agents_end_tests.rs"
+   ],
+   "blocks": {
+    "crates/cli/src/wiring/agents_end_tests.rs#1": "unexplained",
+    "crates/cli/src/wiring/agents_end_tests.rs#2": "unexplained",
+    "crates/cli/src/wiring/agents_end_tests.rs#3": "unexplained",
+    "crates/cli/src/wiring/agents_end_tests.rs#4": "unexplained"
+   },
+   "obs_unaddressed": 2,
+   "obs_total": 2
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/src/wiring/agents_scope_tests.rs",
+   "symbols": [
+    {
+     "name": "open_in",
+     "full": "crates/cli/src/wiring/agents_scope_tests.rs::open_in",
+     "callers": 0,
+     "tests": 4,
+     "ids": [
+      "o-tests-crates/cli/src/wiring/agents_scope_tests.rs::open_in"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-tests-crates/cli/src/wiring/agents_scope_tests.rs::open_in"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u24",
+   "paths": [
+    "crates/cli/src/wiring/agents_scope_tests.rs"
+   ],
+   "blocks": {
+    "crates/cli/src/wiring/agents_scope_tests.rs#1": "unexplained",
+    "crates/cli/src/wiring/agents_scope_tests.rs#2": "unexplained"
+   },
+   "obs_unaddressed": 1,
+   "obs_total": 1
+  },
+  {
+   "kind": "impact",
+   "label": "appelants et tests non modifiés des symboles changés",
+   "subject": "crates/cli/tests/mvp_store_snapshot.rs",
+   "symbols": [
+    {
+     "name": "check_profile",
+     "full": "crates/cli/tests/mvp_store_snapshot.rs::check_profile",
+     "callers": 0,
+     "tests": 3,
+     "ids": [
+      "o-tests-crates/cli/tests/mvp_store_snapshot.rs::check_profile"
+     ]
+    }
+   ],
+   "facts": "",
+   "ids": [
+    "o-tests-crates/cli/tests/mvp_store_snapshot.rs::check_profile"
+   ],
+   "rationale": "n/a",
+   "importance": "",
+   "ref": "u25",
+   "paths": [
+    "crates/cli/tests/mvp_store_snapshot.rs"
+   ],
+   "blocks": {
+    "crates/cli/tests/mvp_store_snapshot.rs#1": "unexplained",
+    "crates/cli/tests/mvp_store_snapshot.rs#2": "unexplained"
+   },
+   "obs_unaddressed": 1,
+   "obs_total": 1
+  }
+ ],
+ "context": {
+  "pr-body": "PR title: ST-208 S-A1 bound transitions (MVP): wave 1 plan\n## ST-208 PR 1: Bound transitions (T-1..T-8; T-9 contract NOT yet written, pilot signature stop)\n\nPlan + code in one PR (draft until T-9 is signed).\n\n- T-1..T-4: pure core (`transition.rs` table, `rev`/`attempt`, `apply`, `submit_as`, fence), full payload hash as replay key.\n- T-5..T-8: pilot routes with `rev`, two-step submit, closing push, `launch_gate` by attempt, `cycle.law` (TR-04 only; INV-A1/A2/A4/A5 land with S-A5 PR 1), UI sends `rev` and digest.\n- Review (07_review.md): 4 blocking findings fixed (sheet replay `already`, idle by attempt, `cites` declared as string lines, vacuous law invariants removed); minor items M-1..M-9 listed there.\n- Test migration commits (e6f05e35, 650e4cf8 area) were written by the story session: old tests moved to the attempt/rev contract, no assertion weakened.\n\nChecks: fmt, clippy -D warnings, nextest anvil-agents + anvil 2140 passed, npm test 685, `anvil law compile --check`. Wrong case tried: `rev` check inverted, 3 agents tests red.\nKnown: a cli test run rewrites `laws/agents.spec` (fix in #518).\n\n\n\n\n\n## Update 2026-12-21 (head 8418b449): final review fixes\n\nFixes since b08af4b3: F-2 (old-shape `launch_exists` refusal shown), F-5 (`extend_cap` joins the replay key; a stale tab's \"Allow one more round\" after a plain resume is `rev_stale`, never `already`), F-6 (`rev_stale.state` kept under the lock), F-7 (review replay answers the keyed locator), F-9 tests, safe deletions (`Entry.actor` and `stale_error` kept on purpose). PENDING CODE FIX marks dropped from `docs/contract/ST-208.md`. Independent phase 8 pass (Opus, medium) on the delta: no blocker; its 2 majors (weak F-5 test, contract wording of the F-5 row) and 2 minors (F-6 wording, `rev_of` comment) folded.\n\n**Checks (final head):** fmt ok; clippy `-p anvil-agents -p anvil --all-targets --all-features -D warnings` ok; `cargo nextest run -p anvil-agents -p anvil --all-features`: 2259/2263 pass in the parallel run; the 4 failures were `conformance` tests (`check_6_network_open`, `check_6_network_cut`, `checks_3_4_*`, `check_7_*`), all \"no hang\" subprocess timeouts under machine load (load average 8.6); the whole `conformance` binary then passes 11/11 at `-j 1`; `cargo test --doc -p anvil-agents` ok; `npm test` 729/729; `anvil law compile --check` ok (`laws/agents.spec` untouched).\n\n**Conformance diagnosis:** on `a0ffab20` the 6 tests that failed earlier (`checks_3_4`, `check_5`, `check_6_network_open`, `check_6_network_cut`, `check_7_parity_across_surfaces`, `diff_base::dogfooding_with_base_head_changes_nothing`) pass 6/6 at `-j 1`; they also pass on main. Environmental (machine load, mass deletion in `$TMPDIR`), not a regression; the same load-induced timeouts reappeared in the parallel run above and clear at `-j 1`.\n\n**Wrong cases tried** (production code mutated, named test red, restored; table in `.ctdd/stories/ST-208/08_review_final.md`): F-2, F-5, F-6, F-7, F-9 (dead record in the launch gate; end question never reopened).\n\n**Reported, unchanged:** F-8, any principal without a session acts as the pilot on end/review (already on main). `canonical()` for `Validate` hashes `confirm`, while production keys `validate` on `digest\\ncycle\\nsize`.",
+  "commits": "- docs(ST-208): wave 1 plan, S-A1 bound transitions: story, specs, arch…\n- docs(ST-208): plan updated for canon-2 amendment\n- docs(ST-208): fold wave 1 validation amendments\n- test(ST-208): skeleton and red tests for T-1..T-4 (transition table, …\n- chore(ST-208): wiring skeleton signatures (Rec.attempt, launch_gate e…\n- test(ST-208): red wiring tests for T-5 and T-6, loader maps attempt\n- test(ST-208): cycle law and tagged pure tests (T-7)\n- test(ST-208): red UI test for a stale validate (T-8)\n- docs(ST-208): skeleton notes and state for PR 1\n- chore(ST-208): drop proptest regression seeds of red tests\n- feat(ST-208): transition table, rev/attempt, apply, submit_as and fen…\n- test(ST-208): launch_carries_the_attempt asserted a system-last case …\n- feat(ST-208): pilot routes with rev, two-step submit, closing push, s…\n- feat(ST-208): the UI sends rev and digest and shows the current state…\n- docs(ST-208): tasks T-5 to T-8 done in state.json\n- test(ST-208): migrate end tests to the rev contract (story session)\n- test(ST-208): migrate the wiring unit tests to the attempt and rev co…\n- test(ST-208): migrate the CLI integration tests to the attempt and re…\n- docs(ST-208): PR 1 review (phase 8): changes requested, 4 blocking\n- test(ST-208): red tests for the sheet replay, idle by attempt and cit…\n- fix(ST-208): sheet validate replay, resume idle by attempt, cites thr…\n- docs(ST-208): PR 1 contract rows, glossary, AGENTS.md work-state line…\n- fix(agents): pilot writes require rev, absent is input_invalid (ST-208)\n- fix(agents): validate requires a 64-hex digest, absent is input_inval…\n- fix(agents): submit re-reads the session authority under the lock (M-3)\n- ui: send cites: [] on every chantier decide\n- fix(agents): end on an ended item checks rev before any cleanup; repl…\n- fix(agents): rev_stale state is the show object, sheet view included …\n- fix(agents): cites is required on decide and reopen (RG-208-45)\n- fix(agents): launch refuses a live session without attempt; replay te…\n(+11 more not shown)",
+  "story": "Today the pilot's decisions on a phase carry no revision: a validation prepared before the agent resubmitted, before `resume`, or in a second tab, is applied to whatever the record is now. Sessions are keyed by `(phase, round)`, so an old session can still submit, a replayed event acts twice, and an `amend` that re-adds a phase already run reuses a key. A PR whose change was edited after the pilot validated it (or moved to an identical line elsewhere) merges as \"validated\", and a PR merged on the forge at another patch passes unnoticed. S-A1 binds every transition to what the pilot saw: the revision (`rev`), the attempt, the submission digest, the validated patch and its anchors.",
+  "spec-1": "docs/contract/ST-208.md row: | `gesture_changed` | `digest` | `validate` sent a `digest` that is not the latest submission's. The id was already in the catalogue (`refusal::CHANGED`); this story starts using it on `agents.chantier.decide` |",
+  "spec-2": "docs/contract/ST-208.md row: | `agents.chantier.decide`, `.reopen`, `.amend`, `.review`, `agents.chantier.end`, `.abandon` | `rev` | int, **required** from the pilot (optional in the descriptor only because a session's `review` carries none and is ignored): absent, negative or non-integer is refused `input_invalid` (field `rev`), never read as 0; `0` is accepted only on an item whose `rev` is 0, else `rev_stale` |",
+  "spec-3": "docs/contract/ST-208.md row: | `agents.chantier.decide` (option `validate`) | `digest` | string, the `digest` the pilot read in `show`; **required** (RG-208-8, M-1 reversed by the pilot 2026-12-21): absent, empty, non-string or not 64 lowercase hex is `input_invalid` (field `digest`), a well-formed wrong one is `gesture_changed` |",
+  "spec-4": "docs/contract/ST-208.md row: | `agents.chantier.decide`, `.reopen` | `cites` | **required list of strings** (an empty list when none), at most 20; one JSON line per citation. The catalogue forbids an object list and an optional list in an input, hence the line form. Line forms: `{\"pr\":\"<owner/repo#n>\",\"decision\":\"<id>\",\"review_revision\":\"<id>\"}` or `{\"pr\":\"<owner/repo#n>\",\"head\":\"<sha>\",\"path\":\"<p>\",\"side\":\"base\"\\|\"head\",\"lines\":{\"start\":<n>,\"end\":<n>}}` |",
+  "spec-5": "docs/contract/ST-208.md row: | `agents.chantier.decide`, `.reopen`, `.amend` | `rev` (int), `already` (bool) | `rev` = position of the entry written, or of the keyed entry on a replay; `already` is `true` when the same event key (`<rev>:<option>:<payload hash>`, below) was already recorded (nothing written, no launch). `extend_cap` is part of the key (test `extend_cap_is_part_of_the_replay_key`): a `resume` or `back-<q>` sent with `extend_cap` at the same `rev`, note and cit",
+  "spec-6": "docs/contract/ST-208.md row: | `agents.chantier.show` | `rev` (int), `attempt` (int), `digest` (string) | history length; current attempt, 0 when no phase is current; digest of the current phase's latest submission, else `\"\"` (an old submission with no stored digest gets the lazily computed one). `list` rows carry the same three |",
+  "code-1": "crates/agents/src/chantier.rs line 986:\n    pub fn rev(&self) -> u64 {\n        self.history.len() as u64\n    }\n\n    /// RG-208-3, derived, never stored.\n    pub fn attempt(&self) -> u32 {\n        const STARTS: [&str; 5] = [\"created\", \"validated\", \"resumed\", \"reopened\", \"amended\"];\n        if self.current().is_none() {\n            return 0;\n        }",
+  "code-2": "crates/agents/src/wake.rs line 73:\npub enum PushKind<'a> {\n    Authorized {\n        gesture: &'a str,\n        next: &'a str,\n    },\n    Answered {\n        gesture: &'a str,\n        option: &'a str,\n        label: &'a str,\n    },"
+ }
+}

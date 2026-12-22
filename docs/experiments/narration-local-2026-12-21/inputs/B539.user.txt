@@ -1,0 +1,2 @@
+Pull request quentinhaenn/openarbitre#539. Units to narrate (ref | kind | subject):
+u1 | appelants et tests non modifiés des symboles changés | crates/agents/src/adapters/claude_code.rs | symboles: list, Ran, read_stream, run, run_in, scratch, launch, stop

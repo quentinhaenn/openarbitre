@@ -1,0 +1,44 @@
+Pull request quentinhaenn/openarbitre#505. Observed units (ref | kind | subject), computed by the tool:
+u1 | modules créés | rust:anvil::wiring::agents_bound_tests, rust:anvil_agents::transition
+u2 | configuration ajoutée | .ctdd/stories/ST-208/zones.toml
+u3 | API publique modifiée | crates/agents/src/chantier.rs
+u4 | API publique modifiée | crates/agents/src/lib.rs
+u5 | API publique modifiée | crates/agents/src/machine.rs
+u6 | API publique modifiée | crates/agents/src/refusal.rs
+u7 | API publique modifiée | crates/agents/src/wake.rs
+u8 | fichier de loi modifié | law file laws/cycle.law changed
+u9 | test supprimé | test crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing removed
+u10 | appelants et tests non modifiés des symboles changés | crates/agents/src/chantier.rs | symboles: Actor, Cite, CiteTarget, Entry, Side, log_note, as_str, rev, attempt, create, stamp, fields
+u11 | appelants et tests non modifiés des symboles changés | crates/agents/src/wake.rs | symboles: PushKind, push_text, word
+u12 | appelants et tests non modifiés des symboles changés | crates/cli/src/wiring/agents.rs | symboles: Agents, Seam
+u13 | appelants et tests non modifiés des symboles changés | crates/cli/src/wiring/agents_chantier_tests.rs | symboles: open, run_as, with_rev, pilot_rev, keyed, entry, submit_as, launch_codeur_machine, code_session
+u14 | appelants et tests non modifiés des symboles changés | crates/cli/src/wiring/agents_end.rs | symboles: close_merged, settle_end
+u15 | appelants et tests non modifiés des symboles changés | crates/cli/src/wiring/agents_end_real_tests.rs | symboles: run
+u16 | appelants et tests non modifiés des symboles changés | crates/cli/src/wiring/agents_orchestrator_tests.rs | symboles: hand_over
+u17 | appelants et tests non modifiés des symboles changés | crates/cli/src/wiring/agents_session.rs | symboles: Rec, Start, recs, start_of
+u18 | appelants et tests non modifiés des symboles changés | crates/cli/src/wiring/agents_wake_tests.rs | symboles: call, open
+u19 | appelants et tests non modifiés des symboles changés | crates/cli/tests/agents_chantier.rs | symboles: rev_for, run, validate_all
+u20 | appelants et tests non modifiés des symboles changés | crates/cli/tests/agents_session.rs | symboles: free_key
+u21 | appelants et tests non modifiés des symboles changés | crates/cli/tests/agents_wake.rs | symboles: run
+u22 | appelants et tests non modifiés des symboles changés | crates/agents/src/machine.rs | symboles: Launch, next_launch
+u23 | appelants et tests non modifiés des symboles changés | crates/cli/src/wiring/agents_end_tests.rs | symboles: end_as, ended_by
+u24 | appelants et tests non modifiés des symboles changés | crates/cli/src/wiring/agents_scope_tests.rs | symboles: open_in
+u25 | appelants et tests non modifiés des symboles changés | crates/cli/tests/mvp_store_snapshot.rs | symboles: check_profile
+
+Elements written by hand, each with its block and source. Rephrase each one:
+[b1] block=before source=.ctdd/stories/ST-208/01_story.md Need
+The pilot's decisions on a phase carry no revision: a validation prepared before the agent resubmitted, before `resume`, or in a second tab, is applied to whatever the record is now.
+[b2] block=before source=.ctdd/stories/ST-208/01_story.md Need
+Sessions are keyed by `(phase, round)`, so an old session can still submit, a replayed event acts twice, and an `amend` that re-adds a phase already run reuses a key.
+[b3] block=before source=.ctdd/stories/ST-208/01_story.md Need
+A PR whose change was edited after the pilot validated it merges as "validated".
+[t1] block=target source=.ctdd/stories/ST-208/01_story.md Need
+Every transition is bound to what the pilot saw: the revision (`rev`), the attempt, the submission digest, the validated patch and its anchors.
+[t2] block=target source=PR #505 body, T-1..T-4
+Pure core: `transition.rs` table, `rev`/`attempt`, `apply`, `submit_as`, fence; the full payload hash is the replay key.
+[t3] block=target source=PR #505 body, T-5..T-8
+Pilot routes carry `rev`; two-step submit; closing push; `launch_gate` by attempt; `cycle.law` (TR-04 only); the UI sends `rev` and digest.
+[j1] block=justification source=.ctdd/stories/ST-208/01_story.md Need
+A stale validation (prepared before a resubmit, a `resume` or in a second tab) must not be applied to a record that has changed.
+[x1] block=unknown source=PR #505 body, Checks; diff.report limits
+The report runs no test; the PR body declares the checks it ran, which this report does not establish.
