@@ -21,6 +21,10 @@ After the full run, the lead added a wait of 2 seconds at most for a child that 
 
 All eight closed. One new low point: a signal during the removal went to a process number that no longer existed. Fixed after the pass, not read again.
 
+## After the review: the root folder (asked by the pilot on the PR)
+
+The runner now checks that the root is its own before anything else (AC-3b), with five tests, seen failing first. **Not read by the reviewer yet.**
+
 Ponytail: nothing to cut.
 
 ## Not checked

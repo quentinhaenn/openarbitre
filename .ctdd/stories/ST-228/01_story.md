@@ -15,6 +15,7 @@ One runner, `scripts/test-tmp.pl`, declared in `.cargo/config.toml`. Cargo and n
 - **AC-1** After a normal run (`cargo nextest`, `cargo test`), passed, failed or crashed tests included, no folder is left.
 - **AC-2** After a killed run, the next run removes what it left, from any worktree, even if the first one was deleted.
 - **AC-3** A folder is removed only when no process holds it: a run in progress, a test whose runner was killed, a child that outlives its test, an unreadable or unknown folder are kept.
+- **AC-3b** The root folder itself is used only if the runner made it (pilot, on the PR): foreign, not private or a link, it is refused and kept as it is.
 - **AC-4** The end of a test touches its own folder only. Recovery runs when a run starts, not at each test: the cost of a test does not grow with the number of folders.
 - **AC-5** `cargo run` is unchanged: the real `anvil` keeps the user's `TMPDIR`.
 - **AC-6** Exit codes, signals, standard streams, Ctrl-C and nextest timeouts work as without the runner.
