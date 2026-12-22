@@ -1,0 +1,39 @@
+{
+  "feature": "ST-231 — Work: pull requests by project and repository",
+  "cycle": "light",
+  "current_phase": "8_review",
+  "phases": {
+    "1_story": {
+      "status": "done",
+      "file": ".ctdd/stories/ST-231/01_story.md"
+    },
+    "6_implementation": {
+      "status": "done"
+    },
+    "8_review": {
+      "status": "in_progress"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "skeleton, red tests, red browser journey",
+      "at": "2026-12-22T13:08:54Z"
+    },
+    "T-2": {
+      "status": "done",
+      "note": "prGroups.ts",
+      "at": "2026-12-22T13:12:08Z"
+    },
+    "T-3": {
+      "status": "done",
+      "note": "list, examples path, styles",
+      "at": "2026-12-22T13:12:08Z"
+    },
+    "T-4": {
+      "status": "done",
+      "note": "type scale of ST-230 merged in, captures",
+      "at": "2026-12-22T14:00:00Z"
+    }
+  }
+}
