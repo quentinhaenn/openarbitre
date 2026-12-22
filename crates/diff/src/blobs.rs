@@ -18,7 +18,8 @@ pub struct Blobs<'a> {
     trees: RefCell<BTreeMap<String, Rc<Snapshot<'static>>>>,
     /// By `(oid, path)`; `None` when the path is not a regular file.
     // ponytail: every text read stays until the build ends, about 600 MB at worst (300 sections, two sides, 1 MiB
-    // each); drop the texts of a step that is over if a real change comes near it.
+    // each) and 300 MB for `declared::collect`, which has its own; drop the texts of a step that is over if a real
+    // change comes near it.
     files: RefCell<BTreeMap<(String, String), Option<File>>>,
 }
 

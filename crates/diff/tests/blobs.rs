@@ -260,12 +260,14 @@ fn counted_build_child() {
         "all verified"
     );
     let sources = anvil_diff::declared::collect(Path::new(&root), &c);
-    let comments = sources.items.iter().filter(|i| i.source == "comment");
+    let of = |source: &str| sources.items.iter().filter(|i| i.source == source).count();
     let files: BTreeSet<&str> = c.blocks.iter().map(|b| b.path.as_str()).collect();
-    assert_eq!(comments.count(), files.len(), "one comment per file");
+    let sheets = files.iter().filter(|f| f.starts_with(".ctdd/")).count();
+    assert_eq!(of("comment"), files.len() - sheets, "one comment per file");
+    assert_eq!((of("cycle_doc"), sheets * 2), (sheets, files.len()));
 }
 
-/// The git processes of one build of `files` changed files with `cites` evidence items each: `<GIT_NO_LAZY_FETCH> <args>`.
+/// The git processes of one build of `files` changed files and as many story sheets, with `cites` evidence items each: `<GIT_NO_LAZY_FETCH> <args>`.
 fn processes(tag: &str, files: usize, cites: usize) -> Vec<String> {
     processes_with(tag, files, cites, "")
 }
@@ -275,11 +277,16 @@ fn processes_with(tag: &str, files: usize, cites: usize, extra: &str) -> Vec<Str
     let d = repo(tag);
     let named = |v: u8| -> Vec<(String, Vec<u8>)> {
         (0..files)
-            .map(|i| {
-                (
-                    format!("src/f{i}.rs"),
-                    format!("// v{v}\npub fn f{i}() -> u8 {{\n    {v}\n}}\n").into_bytes(),
-                )
+            .flat_map(|i| {
+                let code = format!("// v{v}\npub fn f{i}() -> u8 {{\n    {v}\n}}\n");
+                let sheet = format!("## Why\n\nv{v}\n");
+                [
+                    (format!("src/f{i}.rs"), code.into_bytes()),
+                    (
+                        format!(".ctdd/stories/ST-{i}/01_story.md"),
+                        sheet.into_bytes(),
+                    ),
+                ]
             })
             .collect()
     };
