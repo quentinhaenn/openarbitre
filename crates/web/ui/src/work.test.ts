@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Session } from './model.ts'
 import type { View } from './view.ts'
-import { buildRows, countsLine, hhmm, needsRows, remainingOf, sessionFacts, sessionWait, since } from './work.ts'
+import { askHref, buildRows, countsLine, hhmm, needsRows, remainingOf, sessionFacts, sessionWait, since } from './work.ts'
 import { workFixture } from './workFixture.ts'
 
 const NOW = Date.parse('2026-12-21T12:00:00Z')
@@ -130,7 +130,7 @@ test('the fixture carries a normal wait, a lost session and a pilot-owned condit
 })
 
 // The served session facts (docs/contract/ST-216.md, PR 2).
-const base: Session = { ...fx.sessions[1], lifecycle: 'running', observation: 'active', attempt: 3, fenced: false }
+const base: Session = { ...fx.sessions[1], lifecycle: 'running', observation: 'active', attempt: 3 }
 const AT = NOW - 30 * 60_000
 
 test('a lost session is trouble and says since when and why in words', () => {
@@ -142,11 +142,21 @@ test('a lost session is trouble and says since when and why in words', () => {
   for (const c of causes) assert.doesNotMatch(c, /_/)
 })
 
-test('a fenced session never makes its row urgent', () => {
-  const old: Session = { ...base, id: 'old', fenced: true, lifecycle: 'lost', lostSince: AT, lostWhy: 'timed_out', attempt: 2 }
-  assert.equal(sessionWait(old).band, 'done')
-  assert.match(sessionWait(old).cause, /newer attempt/i)
-  assert.equal(buildRows([{ ...base, chantier: 'ZZ' }, { ...old, chantier: 'ZZ', shown: 'waiting_permission' }], [], NOW, 0)[0].band, 'working')
+test('only a session of an older attempt is replaced: it never makes its row urgent', () => {
+  const old: Session = { ...base, id: 'old', lifecycle: 'lost', lostSince: AT, lostWhy: 'timed_out', attempt: 2, chantier: 'ZZ', shown: 'waiting_permission' }
+  assert.equal(sessionWait(old, { attempt: 3 }).band, 'done')
+  assert.match(sessionWait(old, { attempt: 3 }).cause, /newer attempt/i)
+  const at3: View = { chantier: 'zz', project: '', attempt: 3 }
+  assert.equal(buildRows([{ ...base, chantier: 'ZZ' }, old], [], NOW, 0, [at3])[0].band, 'working')
+  // The current attempt, a session with no attempt and an unknown current attempt still ask.
+  for (const [attempt, current] of [[3, 3], [undefined, 3], [2, undefined]]) assert.equal(sessionWait({ ...base, attempt, state: 'waiting_permission', shown: 'waiting_permission' }, { attempt: current }).band, 'you', `${attempt}/${current}`)
+})
+
+test('a time of another day carries its date in the session sentences too', () => {
+  const day = new Date(2026, 0, 12, 9, 30).getTime()
+  const now = new Date(2026, 0, 15, 12, 0).getTime()
+  assert.match(sessionWait({ ...base, lifecycle: 'lost', lostSince: day }, { now }).cause, /since 12 Jan \d\d:\d\d/)
+  assert.match(sessionFacts({ ...base, observation: 'unavailable', observationSince: day }, { now }).join(), /since 12 Jan \d\d:\d\d/)
 })
 
 test('a running session that cannot be observed is trouble, never dead or stopped, whatever its age', () => {
@@ -167,8 +177,16 @@ test('the signal uses the served observation time, else the time of the read', (
 
 test('session facts: lifecycle, attempt, superseded, observation; nothing for an older server', () => {
   assert.deepEqual(sessionFacts(base), ['Running', 'a3', 'Observed: working'])
-  const off = sessionFacts({ ...base, observation: 'unavailable', observationSince: AT, fenced: true })
+  const off = sessionFacts({ ...base, observation: 'unavailable', observationSince: AT }, { attempt: 4 })
   assert.ok(off.includes(`Cannot observe since ${hhmm(AT)}`), off.join())
-  assert.match(off.join(), /superseded/i)
+  assert.ok(off.includes('superseded by a4'), off.join())
+  assert.equal(sessionFacts(base, { attempt: 3 }).some((f) => /superseded/.test(f)), false)
   assert.deepEqual(sessionFacts(fx.sessions[1]), [])
+})
+
+test('the row of a decision to take opens the work item, any other one opens Work', () => {
+  const [ask, wait] = served([view('at-1', 'waiting_pilot', 'pilot'), view('at-2', 'session_lost', 'pilot')], [])
+  assert.deepEqual([askHref(ask), askHref(wait)], ['#/roadmap?g=at-1', '#/agents'])
+  const plan = served([], [{ ...fx.stories[1], waiting: 'plan', current: 'plan', tasks: [], steps: [{ name: 'plan', state: 'waiting', reason: '' }] }])[0]
+  assert.equal(askHref(plan), '#/roadmap?g=FX-2')
 })

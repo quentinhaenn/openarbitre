@@ -20,6 +20,9 @@ export function needsQueue(i: QueueInput, s: Scope): NeedItem[] {
   return [...gestures.filter((g) => g.critical), ...gestures.filter((g) => !g.critical), ...plans, ...questions].filter((n) => inScope(s, n))
 }
 
+/** The queue without the plan reviews that a work row (by its key) already asks for. */
+export const oneAsk = (queue: NeedItem[], _rowKeys: string[]): NeedItem[] => queue
+
 export function toCapacity(d: Obj): { minutes: number; base: number; overridden: boolean } | null {
   const minutes = num(d, 'minutes')
   const base = num(d, 'base')

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Card } from './card.ts'
-import { capacitySetInput, nextSlots, needsQueue, slotsEmpty, toCapacity, todayIso } from './cockpit.ts'
+import { capacitySetInput, nextSlots, needsQueue, oneAsk, slotsEmpty, toCapacity, todayIso } from './cockpit.ts'
 import { toPrList } from './prs.ts'
 import { toQuestions } from './questions.ts'
 
@@ -72,4 +72,11 @@ test('no next slot says why: only a read calendar has nothing more today', () =>
   assert.equal(slotsEmpty('empty'), 'Calendar not fetched yet.')
   assert.equal(slotsEmpty('none'), 'No calendar is connected.')
   assert.equal(slotsEmpty('agenda_unreachable'), 'The calendar could not be read.')
+})
+
+test('a plan review already shown as a work row is asked once; every other ask stays', () => {
+  const q = needsQueue({ cards, questions, plans: [...plans, { id: 'plan:st-2', story: 'ST-2', title: 'Review the plan: y', project: 'p-emp' }], projectOf, envOf }, { env: 'all' } as never)
+  const keys = (rows: string[]) => oneAsk(q, rows).map((n) => n.key)
+  assert.deepEqual(keys(['st-2', 'c1']), q.map((n) => n.key).filter((k) => k !== 'p:plan:st-2'))
+  assert.deepEqual(keys([]), q.map((n) => n.key))
 })

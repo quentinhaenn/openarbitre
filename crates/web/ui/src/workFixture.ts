@@ -2,6 +2,7 @@
 import type { Session } from './model.ts'
 import type { Story } from './progress.ts'
 import type { View } from './view.ts'
+import type { Verb } from './pilotWrites.ts'
 
 const sess = (o: Partial<Session> & { id: string }): Session => ({ role: 'implementer', state: 'active', tool: 'claude', chantier: '', branch: '', copy: '', alert: '', watched: [], parent: '', orchestrates: '', shown: 'working', ...o })
 const task = (id: string, status: string, note: string, at: number, pr = 0) => ({ id, status, note, at: new Date(at).toISOString(), pr })
@@ -9,7 +10,14 @@ const story = (name: string, title: string, o: Partial<Story>): Story => ({ stor
 
 export function workFixture(now: number): { sessions: Session[]; stories: Story[]; views: View[] } {
   const m = 60_000
-  const view = (chantier: string, condition: string, owner: string, ago: number): View => ({ chantier, project: 'fixture', blocking: { condition, owner, since: now - ago * m, detail: [] } })
+  const verb = (action: string, label: string, name: string, input: Verb['input'], o: Partial<Verb> = {}): Verb => ({ action, label, name, input, enabled: true, reason: '', takesNote: false, confirm: false, ...o })
+  const common = (chantier: string): Verb[] => [verb('abandon', 'Abandon', 'agents.chantier.abandon', { chantier, rev: 1 }, { confirm: true }), verb('reconcile_now', 'Reconcile now', 'agents.reconcile', { chantier })]
+  const verbs: Record<string, Verb[]> = {
+    'fx-2': [verb('validate', 'Validate', 'agents.chantier.decide', { chantier: 'fx-2', option: 'validate', rev: 1 }), verb('resume', 'Resume', 'agents.chantier.decide', { chantier: 'fx-2', option: 'resume', rev: 1 }, { takesNote: true }), ...common('fx-2')],
+    'fx-3': [verb('declare_ended', 'Declare fx-stale ended', 'agents.session.declare-ended', { id: 'fx-stale', confirm: true }, { confirm: true }), verb('resume', 'Resume', 'agents.chantier.decide', { chantier: 'fx-3', option: 'resume', rev: 1 }, { takesNote: true, enabled: false, reason: 'session_lost' }), ...common('fx-3')],
+    'fx-4': common('fx-4'),
+  }
+  const view = (chantier: string, condition: string, owner: string, ago: number): View => ({ chantier, project: 'fixture', blocking: { condition, owner, since: now - ago * m, detail: [] }, verbs: verbs[chantier] })
   return {
     views: [view('fx-2', 'waiting_pilot', 'pilot', 5), view('fx-3', 'session_lost', 'pilot', 47), view('fx-4', 'waiting_external', 'event', 110)],
     sessions: [

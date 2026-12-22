@@ -1,11 +1,12 @@
 // The served view of a work item (`agents.chantier.list` row): docs/contract/ST-217.md. Pure, no clock. Tested by view.test.ts.
 // The served blocking view in words (docs/contract/ST-217.md; .ctdd/stories/ST-211/02_specs.md WK-20..22).
+import type { Verb } from './pilotWrites.ts'
 import { num, str, strings, type Obj } from './api.ts'
 import { hhmm, since, type Band } from './work.ts'
 
 export type Blocking = { condition: string; owner: string; since?: number; until?: number; detail: string[] }
 export type Transition = { rev: number; kind: string; phase: string; by: string; at: number }
-export type View = { chantier: string; project: string; attempt?: number; blocking?: Blocking; last?: Transition }
+export type View = { chantier: string; project: string; attempt?: number; blocking?: Blocking; last?: Transition; verbs?: Verb[] }
 export type BlockingLine = { what: string; owner: string; since?: string; until?: string; also?: string }
 
 const obj = (x: unknown): Obj => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Obj) : {})
