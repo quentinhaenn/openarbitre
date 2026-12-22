@@ -2,6 +2,9 @@
 Full = [
   "crates/cli/src/sandbox.rs",
   "crates/cli/src/call.rs",
+  "crates/cli/src/store.rs",
+  "crates/cli/src/wiring/agents_session.rs",
+  "crates/cli/src/wiring/agents_wake.rs",
   "crates/cli/src/serve/presence.rs",
 ]
 Gen = [

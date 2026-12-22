@@ -591,6 +591,78 @@ mod a_copy_of_the_store {
         assert_eq!(f.log("resume.log").trim(), "fk1");
     }
 
+    /// A finished copy of the original as `name`, in the same folder.
+    fn beside(f: &Fx, name: &str) -> PathBuf {
+        let path = f.c.store.with_file_name(name);
+        let s = SqliteStore::open(&f.c.store, &Options::default()).unwrap();
+        s.backup_to(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn a_dated_backup_is_opened_by_no_command() {
+        let (f, a) = original("copy-bak");
+        let bak = beside(&f, "anvil.db.2026-12-13.bak");
+        let before = std::fs::read(&bak).unwrap();
+        let resume = ["agents", "session", "resume", "--id", &a, "--prompt", "hi"];
+        for args in [
+            &["agents", "session", "refresh"][..],
+            &["agents", "session", "list"],
+            &resume,
+            &["serve", "--port", "0"],
+        ] {
+            let (code, d) = on_copy(&f, &bak, args);
+            assert_eq!(code, 1, "{args:?}: {d}");
+            assert_eq!(d["error"]["id"], "store_is_backup", "{args:?}");
+        }
+        untouched(&f);
+        assert_eq!(std::fs::read(&bak).unwrap(), before, "the backup is intact");
+        assert!(
+            !f.c.store
+                .with_file_name("anvil.db.2026-12-13.bak-wal")
+                .exists()
+        );
+    }
+
+    #[test]
+    fn a_renamed_copy_in_the_same_folder_acts_on_no_session() {
+        let (f, a) = original("copy-renamed");
+        let copy = beside(&f, "renamed.db");
+        let (code, d) = on_copy(&f, &copy, &["agents", "session", "refresh"]);
+        assert_eq!(code, 0, "{d}");
+        let resume = ["agents", "session", "resume", "--id", &a, "--prompt", "hi"];
+        let (code, d) = on_copy(&f, &copy, &resume);
+        assert_eq!(code, 1, "{d}");
+        assert_eq!(d["error"]["id"], "session_not_here", "{d}");
+        untouched(&f);
+    }
+
+    /// The restore runbook (`docs/decisions/ST-197-work-state-in-store.md`): files aside, `.bak` copied.
+    #[test]
+    fn a_backup_put_back_over_the_store_acts_on_its_sessions_again() {
+        let (f, _) = original("copy-restored");
+        let bak = beside(&f, "anvil.db.2026-12-13.bak");
+        for side in ["anvil.db", "anvil.db-wal", "anvil.db-shm"] {
+            let file = f.c.store.with_file_name(side);
+            if file.exists() {
+                std::fs::rename(&file, f.c.store.with_file_name(format!("aside-{side}"))).unwrap();
+            }
+        }
+        std::fs::copy(&bak, &f.c.store).unwrap();
+        f.ok(&["agents", "session", "refresh"]);
+        assert_eq!(f.log("resume.log").trim(), "fk1");
+    }
+
+    /// A session started before the store file was recorded: its folder decides.
+    #[test]
+    fn a_session_with_no_recorded_store_is_judged_by_its_folder() {
+        let (f, _) = original("copy-old-record");
+        let id = f.launch("beta");
+        f.put("session", &id, &[("store", "")]);
+        f.ok(&["agents", "session", "stop", "--id", &id]);
+        assert_eq!(f.log("stop.log").trim(), "fk2");
+    }
+
     #[test]
     fn a_sandbox_launches_nothing_and_leaves_the_clone_as_it_was() {
         let (f, _) = original("copy-launch");

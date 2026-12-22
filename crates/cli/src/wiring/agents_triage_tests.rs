@@ -269,3 +269,37 @@ fn the_triager_launches_tier_one() {
     assert_eq!(f.field(&id, "model_source"), "router");
     assert_eq!(f.field(&id, "tier"), "1");
 }
+
+/// ST-243 step 0, guard: whatever starts a session, its working copy lies in the store's folder and
+/// the pilot can stop it.
+#[test]
+fn every_kind_of_session_lives_in_the_stores_folder_and_can_be_stopped() {
+    let f = fixture("kinds");
+    let repo = f.repo.as_str();
+    let trust = [("project", "p"), ("repo", repo), ("trusted", "yes")];
+    f.call("agents.trust.set", &trust).unwrap();
+    let hand = [("chantier", "hand"), ("repo", repo), ("role", "planner")];
+    let of_project = [("project", "p"), ("repo", repo)];
+    let kinds: [(&str, &[(&str, &str)]); 5] = [
+        ("agents.session.launch", &hand),
+        (
+            "agents.story.draft",
+            &[("text", "a friction"), ("repo", repo)],
+        ),
+        (TRIAGE, &[("repo", repo)]),
+        ("agents.orchestrator.start", &of_project),
+        ("agents.setup.start", &of_project),
+    ];
+    let root = f.dir.join("worktrees");
+    for (name, kv) in kinds {
+        let out = f.call(name, kv).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        let id = input_text(&out, "session").unwrap().to_string();
+        let copy = f.field(&id, "copy");
+        assert!(
+            std::path::Path::new(&copy).starts_with(&root),
+            "{name}: {copy}"
+        );
+        let stopped = f.call("agents.session.stop", &[("id", id.as_str())]);
+        stopped.unwrap_or_else(|e| panic!("{name} cannot be stopped: {e:?}"));
+    }
+}
