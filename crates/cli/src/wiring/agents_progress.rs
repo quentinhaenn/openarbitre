@@ -602,7 +602,7 @@ async fn store_work<S: Store>(
 }
 
 /// A store phase is `validated` only when its history says the pilot did it (ST-233 R-7).
-fn store_step(c: &Chantier, p: &Phase) -> Step {
+pub(super) fn store_step(c: &Chantier, p: &Phase) -> Step {
     let mut by = String::new();
     let mut state = p.state.as_str();
     if p.state == State::Validated {

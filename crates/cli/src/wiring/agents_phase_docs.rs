@@ -21,7 +21,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("name", "Phase name.", true),
         word(
             "state",
-            "closed, in_progress, to_validate, validated or skipped.",
+            "closed, in_progress, to_validate, validated (by the pilot) or done.",
             true,
         ),
     ];
@@ -97,11 +97,12 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         // the record before the documents: a change in between only makes the digest stale
         let docs = latest(&revisions(&ctx.store, &st.project, &story).await?);
-        let phases = st
-            .rec
-            .phases
-            .iter()
-            .map(|p| object([("name", text(&p.name)), ("state", text(p.state.as_str()))]));
+        let phases = st.rec.phases.iter().map(|p| {
+            object([
+                ("name", text(&p.name)),
+                ("state", text(progress::store_step(&st.rec, p).state)),
+            ])
+        });
         let digest = digest(&st.rec, &docs);
         let mut rows = Vec::new();
         for r in docs {
