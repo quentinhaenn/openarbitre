@@ -1,5 +1,5 @@
 // Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, phase documents, rules and verdicts.
-import { AlertTriangle, ArrowLeft, Ban, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, Lock, Pause, SkipForward, X, TriangleAlert } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, Ban, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, Lock, Pause, SkipForward, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { clearIf } from '../card.ts'
 import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, groups, kindWord, NOTE_MAX, NOTHING_SENT, joinStories, notDone, noteTarget, openTasks, openTasksLine, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, twoCopiesLine, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
@@ -206,7 +206,7 @@ function PhaseReview({ s }: { s: Story }) {
   return (
     <Card className="space-y-3 p-4">
       <h2 className="flex items-center gap-2 font-medium"><ClipboardCheck className="size-4 text-attention" aria-hidden />Phase documents</h2>
-      {twoCopiesLine(d) && <p role="alert" className="flex items-start gap-2 text-sm text-attention"><TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{twoCopiesLine(d)}</p>}
+      {twoCopiesLine(d) && <p role="alert" className="flex items-start gap-2 text-sm text-attention"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />{twoCopiesLine(d)}</p>}
       {d.disagree.length > 0 && <p role="status" className="text-sm text-attention">Another copy of this story differs: {d.disagree.join(', ')}. You are reading {d.source}.</p>}
       {d.phases.some((p) => p.moved) && <p role="status" className="text-sm text-attention">Moved without your verdict: {d.phases.filter((p) => p.moved).map((p) => p.name).join(', ')}.</p>}
       {d.docs.map((x) => (
