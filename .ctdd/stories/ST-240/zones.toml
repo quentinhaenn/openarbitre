@@ -3,6 +3,6 @@ Gen = [
   "docs/contract/ST-240.md",
   "docs/contract/ST-197.md",
   "docs/contract/ST-208.md",
-  "docs/decisions/session-resource-lifecycle.md",
+  "docs/contract/ST-217.md",
   ".ctdd/stories/ST-240/**",
 ]

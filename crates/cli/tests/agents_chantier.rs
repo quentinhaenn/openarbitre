@@ -118,7 +118,7 @@ impl Fx {
 
     /// The current `rev` a pilot write needs (ST-208 RG-208-50), when `args` sends none.
     fn rev_for(&self, args: &[&str]) -> Option<String> {
-        const PILOT: [&str; 6] = ["decide", "reopen", "amend", "end", "abandon", "review"];
+        const PILOT: [&str; 5] = ["decide", "reopen", "amend", "abandon", "review"];
         let pilot =
             args.len() > 2 && args[..2] == ["agents", "chantier"] && PILOT.contains(&args[2]);
         let at = args.iter().position(|a| *a == "--chantier")?;
@@ -387,13 +387,6 @@ impl Fx {
         let state = if merged { "closed" } else { "open" };
         let body = format!(r#"{{"state":"{state}","merged":{merged},"head":{{"sha":"{head}"}}}}"#);
         std::fs::write(self.dir.join("pr.json"), body).unwrap();
-    }
-
-    fn items_with(&self, prefix: &str) -> usize {
-        let (_, d) = self.run(&["item", "list"], &[]);
-        let rows = d["items"].as_array().unwrap().clone();
-        let starts = |r: &&Json| r["id"].as_str().unwrap().starts_with(prefix);
-        rows.iter().filter(starts).count()
     }
 }
 

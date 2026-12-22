@@ -243,8 +243,12 @@ fn no_main_review_and_all_phases_validated_ends_row_38() {
     let f = fx("no-review");
     f.up_to("c", 6);
     f.agents.repo.add("/r", "main", "h0");
+    f.session_in("s-1", "c", "", "stopped", "fk");
+    f.docker.add_project("s-1");
     let out = f.end("c").unwrap();
     assert_eq!(txt(&out, "end"), "ended");
+    // the first end frees without a merge to read (RG-240-5)
+    freed(&f);
 }
 
 #[test]
@@ -888,21 +892,23 @@ fn an_ended_item_frees_containers_and_sessions_once_the_merge_is_read_again_rg_2
 
 #[test]
 fn an_ended_item_whose_review_does_not_read_frees_nothing_rg_240_3() {
-    let f = ended_by_the_close("again-down", End::Ended);
-    let down = || PortError::Failed("rate limit".into());
-    let both = ["compose s-1: unreadable", "session s-1: unreadable"];
-    f.forge.fail_next(down());
-    let out = f.end("c").unwrap();
-    assert_eq!(list_of(&out, "kept"), both);
-    assert_eq!(f.questions().len(), 1);
-    // the pilot's answer does not replace a review that does not read
-    f.forge.fail_next(down());
-    let out = f.settle("c", "release").unwrap();
-    assert_eq!(list_of(&out, "kept"), both);
-    held(&f);
-    // the forge answers again: the next `end` frees them
-    f.end("c").unwrap();
-    freed(&f);
+    for end in [End::Ended, End::OutsideCycle] {
+        let f = ended_by_the_close("again-down", end);
+        let down = || PortError::Failed("rate limit".into());
+        let both = ["compose s-1: unreadable", "session s-1: unreadable"];
+        f.forge.fail_next(down());
+        let out = f.end("c").unwrap();
+        assert_eq!(list_of(&out, "kept"), both);
+        assert_eq!(f.questions().len(), 1);
+        // the pilot's answer does not replace a review that does not read
+        f.forge.fail_next(down());
+        let out = f.settle("c", "release").unwrap();
+        assert_eq!(list_of(&out, "kept"), both);
+        held(&f);
+        // the forge answers again: the next `end` frees them
+        f.end("c").unwrap();
+        freed(&f);
+    }
 }
 
 #[test]

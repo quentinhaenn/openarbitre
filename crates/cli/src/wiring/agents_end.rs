@@ -591,11 +591,7 @@ impl<R: Repo> Agents<R> {
             None
         };
         // read before the end is settled: the first `end` has already read it (RG-240-5)
-        let unproven = if abandon {
-            None
-        } else {
-            self.merge_read(&st).await
-        };
+        let unproven = self.merge_read(&st).await;
         let st = match ev {
             Some(ev) => match pilot_apply(name, &st, &ev, rev, "", ctx.clock.now())? {
                 Applied::Step(step) => settle_end(ctx, st, step).await?,

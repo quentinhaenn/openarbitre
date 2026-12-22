@@ -57,4 +57,4 @@ Four tests of `crates/cli/tests/agents_chantier.rs` call `end` through the binar
 
 - T-1 red tests (AC-1 to AC-8) and the four moved tests. Files: `agents_end_tests.rs`, `agents_end_real_tests.rs`, `crates/agents/tests/view.rs`, `tests/agents_chantier.rs`, `tests/pilot_only/ST-240.txt`, `pilotWrites.test.ts`.
 - T-2 code. Files: `agents_end.rs`, `view.rs`, `pilotWrites.ts`. Reuse: `pilot`, `Env`, `copy_verdict`'s reasons, `session_verdict`.
-- T-3 contract rows (`docs/contract/ST-240.md`), and the sentences of ST-197, ST-208, ST-217 and the lifecycle decision that say otherwise.
+- T-3 contract rows (`docs/contract/ST-240.md`), and the sentences of ST-197, ST-208 and ST-217 that say otherwise.

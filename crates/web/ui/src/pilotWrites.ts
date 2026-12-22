@@ -58,7 +58,7 @@ export const reasonWords = (reason: string): string => REASONS.get(reason) ?? re
 const CONFIRM = new Map([
   ['abandon', ABANDON_WARNING],
   ['end', `It closes the work item, then one cleanup runs. ${CLEANUP_WARNING}`],
-  ['clean_up', 'The work item is already closed. Anvil reads its merge again, then frees its containers, ended sessions and clean copies. What it cannot prove merged is kept, and you are asked.'],
+  ['clean_up', 'The work item is already closed. Anvil frees its containers, ended sessions and clean copies. Unless it was abandoned, its merge is read again first. What Anvil keeps, it asks you about.'],
   ['declare_lost', 'Anvil marks the session lost. It stops nothing: the session still counts toward the session limit and blocks a resume until you declare it ended, and it may still be running.'],
   ['declare_ended', 'Anvil asks the tool to stop the session if it still finds it, then treats it as ended. A process it cannot find may still be running.'],
   ['settle_release', 'It releases what the end question covers, which can remove a clean copy not proven merged.'],
