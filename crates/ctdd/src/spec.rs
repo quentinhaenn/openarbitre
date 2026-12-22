@@ -48,6 +48,24 @@ pub struct Spec {
     pub terminals: Vec<String>,
 }
 
+/// Ids of the rules whose committed `\checks`, `\example` or `\min_activations` differ from `fresh` (RG-209-6).
+pub fn outdated<'a>(committed: &Spec, fresh: &'a Spec) -> Vec<&'a str> {
+    let differs = |new: &SpecRule| {
+        committed.rules.iter().any(|old| {
+            old.id == new.id
+                && (old.checks != new.checks
+                    || old.examples != new.examples
+                    || old.min_activations != new.min_activations)
+        })
+    };
+    fresh
+        .rules
+        .iter()
+        .filter(|r| differs(r))
+        .map(|r| r.id.as_str())
+        .collect()
+}
+
 pub fn build(law: &Law, sorts: &Sorts, syms: &dyn Symbols, exp: &Exploration) -> Spec {
     let tests = syms.tagged_tests();
     let min_activations = match law.rigor {

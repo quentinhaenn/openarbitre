@@ -14,10 +14,10 @@ use anvil_core::{
 use anvil_ctdd::check::{Exploration, Severity, explore};
 use anvil_ctdd::diag::{Pos, Range, Source};
 use anvil_ctdd::examples::Mark;
-use anvil_ctdd::facts::{Explored, RuleFacts, draft, explored, rule_facts};
+use anvil_ctdd::facts::{Explored, RuleFacts, draft, explored, mismatch, rule_facts};
 use anvil_ctdd::revision::{Revision, Row, VerdictRecord, sha256_hex, stale};
 use anvil_ctdd::sort::Sorts;
-use anvil_ctdd::spec::{Spec, build, parse as parse_spec, print};
+use anvil_ctdd::spec::{Spec, build, outdated, parse as parse_spec, print};
 use anvil_ctdd::symbols::{Report, Sym, SymKind, Symbols, TaggedTest};
 use anvil_ctdd::trace::{self, LawFile};
 use anvil_ctdd::verdict::{Kind as VKind, Outcome, Verdict, Words, guarantee, records, verdicts};
@@ -38,6 +38,8 @@ struct Index {
     by_name: BTreeMap<String, Vec<usize>>,
     by_id: BTreeMap<String, usize>,
     tests: Vec<TaggedTest>,
+    /// Ids of every function by last name, tests included.
+    fns: BTreeMap<String, Vec<String>>,
 }
 
 fn last(id: &str) -> &str {
@@ -63,8 +65,13 @@ impl Index {
             by_name: BTreeMap::new(),
             by_id: BTreeMap::new(),
             tests: Vec::new(),
+            fns: BTreeMap::new(),
         };
         for (id, n) in nodes {
+            if n.kind == Kind::Fn {
+                let same = ix.fns.entry(last(id).to_string()).or_default();
+                same.push(id.clone());
+            }
             if n.is_test {
                 if !n.tags.is_empty() {
                     ix.tests.push(TaggedTest {
@@ -97,6 +104,10 @@ impl Index {
             }
         }
         ix
+    }
+
+    fn functions(&self, name: &str) -> Vec<String> {
+        self.fns.get(name).cloned().unwrap_or_default()
     }
 
     fn add(&mut self, s: Sym) {
@@ -218,6 +229,15 @@ fn front(root: &Path, names: &[String]) -> Result<Front, ActionError> {
         if !diags.is_empty() {
             continue;
         }
+        // The file's stem names the domain (RG-209-26).
+        let stem = p.trim_start_matches("laws/").trim_end_matches(".law");
+        if law.domain != stem {
+            f.blocked = true;
+            let d = mismatch(stem, &text, &law.domain);
+            f.typed
+                .extend(d.map(|d| (p.clone(), "syntax", d.in_file(p))));
+            continue;
+        }
         let (sorts, sd) = infer(&law);
         f.blocked |= !sd.is_empty();
         f.typed
@@ -254,16 +274,38 @@ fn index(root: &Path, names: &[String], db: &Path) -> Index {
     Index::build(&Project::build(indexed, &crate_refs))
 }
 
+/// The committed spec at `path`, or why it cannot be used (RG-209-15).
+fn read_spec(root: &Path, path: &str) -> Result<Spec, Diagnostic> {
+    let text = repo::read_file(root, path).map_err(|_| Diagnostic {
+        file: path.to_string(),
+        range: None,
+        code: "spec_unreadable",
+        severity: Severity::Error,
+        source: Source::Verdict,
+        message: "cannot read the .spec".into(),
+    })?;
+    parse_spec(&text).map_err(|d| d.in_file(path))
+}
+
 /// Passes 4 and 5 (resolve against the code, trace against the committed specs) of the laws of `f`; the code index with the reports.
 fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Report>) {
     let index = index(root, names, db);
-    let committed: Vec<Spec> = f
-        .laws
-        .iter()
-        .filter_map(|l| repo::read_file(root, &spec_path(&l.law.domain)).ok())
-        .filter_map(|t| parse_spec(&t).ok())
-        .collect();
     let mut reports: Vec<Report> = Vec::new();
+    let mut committed: Vec<Spec> = Vec::new();
+    for l in &f.laws {
+        let path = spec_path(&l.law.domain);
+        if root.join(&path).symlink_metadata().is_err() {
+            continue;
+        }
+        match read_spec(root, &path) {
+            Ok(s) => committed.push(s),
+            Err(diag) => reports.push(Report {
+                severity: Severity::Error,
+                file: path,
+                diag,
+            }),
+        }
+    }
     for (l, (sorts, _)) in f.laws.iter().zip(&f.explored) {
         let r = anvil_ctdd::resolve::resolve(&l.law, sorts, &index, true);
         reports.extend(r.reports.into_iter().map(|mut x| {
@@ -280,6 +322,28 @@ fn back(root: &Path, names: &[String], db: &Path, f: &Front) -> (Index, Vec<Repo
         tasks: None,
         phase_skeleton_done: false,
     }));
+    // What the trace hashes do not cover: one `spec_drift` per rule (RG-209-6).
+    for (l, (sorts, exp)) in f.laws.iter().zip(&f.explored) {
+        let Some(old) = committed.iter().find(|s| s.domain == l.law.domain) else {
+            continue;
+        };
+        for id in outdated(old, &build(&l.law, sorts, &index, exp)) {
+            let said = format!("rule {id} ");
+            let known = reports.iter().any(|r| {
+                r.file == l.path && r.diag.code == "spec_drift" && r.diag.message.starts_with(&said)
+            });
+            let Some(rule) = l.law.rules.iter().find(|r| r.id == id && !known) else {
+                continue;
+            };
+            let message = format!("{said}differs from the committed .spec; compile again");
+            let diag = Diagnostic::at(Source::Trace, "spec_drift", rule.line, 1, message);
+            reports.push(Report {
+                severity: Severity::Error,
+                file: l.path.clone(),
+                diag: diag.in_file(&l.path),
+            });
+        }
+    }
     (index, reports)
 }
 
@@ -301,7 +365,8 @@ fn compile(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
         .iter()
         .any(|l| !root.join(spec_path(&l.law.domain)).is_file());
     if !check {
-        reports.retain(|r| r.diag.code != "spec_drift");
+        // This compile writes the specs again.
+        reports.retain(|r| r.diag.code != "spec_drift" && !r.file.ends_with(".spec"));
     }
     lines.extend(reports.iter().map(|r| line_of(&r.file, &r.diag)));
     let errors = reports.iter().any(|r| r.severity == Severity::Error);
@@ -449,7 +514,6 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
-// ponytail: the root `Cargo.lock` is not read as dirty (cargo rewrites it during the run); a hand edit of it never stales a verdict.
 /// Revision of `domain` read from the working tree now (RG-209-9); `clean` is the targeted `dirty` (D-1): tracked changes, and untracked files under `laws/` or in a verified package.
 fn revision(root: &Path, names: &[String], domain: &str, spec: Option<&Spec>) -> Revision {
     let wanted = check_crates(spec.into_iter());
@@ -473,18 +537,8 @@ fn revision(root: &Path, names: &[String], domain: &str, spec: Option<&Spec>) ->
         |p: String| std::fs::read(root.join(p)).map_or_else(|_| String::new(), |b| sha256_hex(&b));
     Revision {
         head: git(root, &["rev-parse", "HEAD"]).unwrap_or_default(),
-        clean: git(
-            root,
-            &[
-                "status",
-                "--porcelain",
-                "--untracked-files=no",
-                "--",
-                ".",
-                ":(exclude)Cargo.lock",
-            ],
-        )
-        .is_some_and(|s| s.is_empty())
+        clean: git(root, &["status", "--porcelain", "--untracked-files=no"])
+            .is_some_and(|s| s.is_empty())
             && git(root, &untracked).is_some_and(|s| s.is_empty()),
         law_hash: hash(format!("laws/{domain}.law")),
         spec_hash: hash(spec_path(domain)),
@@ -782,7 +836,7 @@ async fn status<S: Store>(
         diags.extend(
             reports
                 .iter()
-                .filter(|r| &r.file == p)
+                .filter(|r| r.file == *p || r.file == spec_path(domain))
                 .map(|r| typed_value("resolve", &r.diag)),
         );
         let now = revision(&root, &names, domain, parse_spec(&spec).ok().as_ref());
@@ -1018,7 +1072,11 @@ fn cargo_test(
 }
 
 /// Drifted rule ids per domain, then `explored` per domain.
-type Prechecked = (BTreeMap<String, Vec<String>>, BTreeMap<String, Explored>);
+type Prechecked = (
+    BTreeMap<String, Vec<String>>,
+    BTreeMap<String, Explored>,
+    Index,
+);
 
 /// The check-mode compile before the tests: refuses on anything but drift; the drifted ids come from the trace reports.
 fn precheck(root: &Path, names: &[String], db: &Path) -> Result<Prechecked, ActionError> {
@@ -1027,7 +1085,7 @@ fn precheck(root: &Path, names: &[String], db: &Path) -> Result<Prechecked, Acti
     if f.blocked {
         return Err(refusal("law_invalid", lines.join("\n")));
     }
-    let (_, reports) = back(root, names, db, &f);
+    let (index, reports) = back(root, names, db, &f);
     lines.extend(reports.iter().map(|r| line_of(&r.file, &r.diag)));
     let hard = reports
         .iter()
@@ -1060,21 +1118,58 @@ fn precheck(root: &Path, names: &[String], db: &Path) -> Result<Prechecked, Acti
             Some((d.to_string(), explored_of(&f, &l.path)))
         })
         .collect();
-    Ok((drift, models))
+    Ok((drift, models, index))
 }
 
 /// One `law.verify` at a time in this process.
 static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Gives the outcome of a test in a `#[path]` module the id the code index knows it by, when only one test can be meant.
-// ponytail: ST-209 review skeleton, changes nothing yet
+// ponytail: by crate and last name; two candidates on either side stay MISSING (RG-209-35).
 fn align(
-    outcomes: Vec<Outcome>,
+    mut outcomes: Vec<Outcome>,
     checks: &[String],
     same_name: &dyn Fn(&str) -> Vec<String>,
 ) -> Vec<Outcome> {
-    let _ = (checks, same_name);
+    let krate = |id: &str| id.split("::").next().unwrap_or(id).to_string();
+    for check in checks {
+        if outcomes.iter().any(|o| &o.test == check) {
+            continue;
+        }
+        let (k, name) = (krate(check), last(check));
+        let ids = same_name(name);
+        let free: Vec<&String> = ids
+            .iter()
+            .filter(|i| krate(i) == k && !outcomes.iter().any(|o| o.test == **i))
+            .collect();
+        let mut unknown = outcomes
+            .iter_mut()
+            .filter(|o| krate(&o.test) == k && last(&o.test) == name && !ids.contains(&o.test));
+        if let (true, Some(one), None) = (free == [check], unknown.next(), unknown.next()) {
+            one.test = check.clone();
+        }
+    }
     outcomes
+}
+
+/// The `laws/*.spec` of `root`, sorted: path and text.
+fn spec_texts(root: &Path) -> Result<Vec<(std::path::PathBuf, String)>, ActionError> {
+    let dir = std::fs::read_dir(root.join("laws"))
+        .map_err(|_| refusal("law_unreadable", "cannot read laws/"))?;
+    let mut files: Vec<_> = dir
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "spec"))
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .map(|f| {
+            let text = std::fs::read_to_string(&f)
+                .map_err(|_| refusal("law_unreadable", format!("cannot read {}", f.display())))?;
+            Ok((f, text))
+        })
+        .collect()
 }
 
 /// The revisions of the domains of `specs`, in order.
@@ -1093,25 +1188,46 @@ async fn verify<S: Store>(
     ctx: &Context<'_, S>,
 ) -> Result<Value, ActionError> {
     let root = repo::root(cwd)?;
+    // A target dir outside the repository may hold a same-named crate of another one, seen as fresh: clean the crate, one run at a time.
+    let one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let names = repo::list(&root)?;
-    let (drift, models) = precheck(&root, &names, db)?;
-    let mut specs = Vec::new();
-    let dir = std::fs::read_dir(root.join("laws"))
-        .map_err(|_| refusal("law_unreadable", "cannot read laws/"))?;
-    let mut files: Vec<_> = dir
+    // The revision is read before what it dates: specs here, laws and code in `precheck` (RG-209-9).
+    let texts = spec_texts(&root);
+    let parsed: Vec<_> = texts
+        .iter()
         .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "spec"))
+        .map(|(f, text)| (f, text, parse_spec(text)))
         .collect();
-    files.sort();
-    for f in files {
-        let text = std::fs::read_to_string(&f)
-            .map_err(|_| refusal("law_unreadable", format!("cannot read {}", f.display())))?;
-        specs.push(
-            parse_spec(&text)
-                .map_err(|d| refusal("law_unreadable", line_of(&f.display().to_string(), &d)))?,
-        );
+    let readable: Vec<Spec> = parsed
+        .iter()
+        .filter_map(|(_, _, s)| s.clone().ok())
+        .collect();
+    let before = revisions(&root, &names, &readable);
+    let (drift, models, index) = precheck(&root, &names, db)?;
+    let mut specs = Vec::new();
+    for (f, text, spec) in parsed {
+        let shown = f.display().to_string();
+        if !f.with_extension("law").is_file() {
+            return Err(refusal(
+                "law_check_failed",
+                format!("{shown} has no .law of the same name"),
+            ));
+        }
+        let spec = spec.map_err(|d| refusal("law_unreadable", line_of(&shown, &d)))?;
+        specs.push((spec, sha256_hex(text.as_bytes())));
     }
+    texts?;
+    if specs
+        .iter()
+        .zip(&before)
+        .any(|((_, read), rev)| *read != rev.spec_hash)
+    {
+        return Err(refusal(
+            "revision_moved",
+            "a .spec changed while it was read; run law.verify again",
+        ));
+    }
+    let specs: Vec<Spec> = specs.into_iter().map(|(s, _)| s).collect();
     let crates = check_crates(specs.iter());
     let crate_list = super::code::crates(&root, &names);
     let target = match input {
@@ -1128,15 +1244,14 @@ async fn verify<S: Store>(
     let hits = target
         .join("law-hits")
         .join(format!("{}-{n}", std::process::id()));
+    // A killed run with the same pid may have left hits.
+    let _ = std::fs::remove_dir_all(&hits);
     std::fs::create_dir_all(&hits).map_err(|_| {
         refusal(
             "law_unwritable",
             format!("cannot create {}", hits.display()),
         )
     })?;
-    // A target dir outside the repository may hold a same-named crate of another one, seen as fresh: clean the crate, one run at a time.
-    let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let before = revisions(&root, &names, &specs);
     let mut found = Vec::new();
     let mut commands = Vec::new();
     for krate in &crates {
@@ -1191,7 +1306,12 @@ async fn verify<S: Store>(
             "the law, the spec or the tree changed while the tests ran; run law.verify again",
         ));
     }
-    drop(_one);
+    drop(one);
+    let checks: Vec<String> = specs
+        .iter()
+        .flat_map(|s| s.rules.iter().flat_map(|r| r.checks.clone()))
+        .collect();
+    let found = align(found, &checks, &|name| index.functions(name));
     let (recs, diags) = records(&hit_text);
     let none = Vec::new();
     let all: Vec<(&Spec, Vec<Verdict>)> = specs
@@ -1229,8 +1349,10 @@ async fn verify<S: Store>(
     if ctx.store.apply(&writes).await.is_err() {
         return Err(refusal("verdict_not_recorded", lines.join("\n")));
     }
+    let notes: Vec<String> = diags.iter().map(|d| line_of(&d.file, d)).collect();
     if all.iter().flat_map(|(_, v)| v).any(|v| v.blocking) {
-        return Err(refusal("law_verify_failed", lines.join("\n")));
+        let said = [lines, notes].concat().join("\n");
+        return Err(refusal("law_verify_failed", said));
     }
     let rows: Vec<Value> = records
         .iter()
@@ -1261,7 +1383,7 @@ async fn verify<S: Store>(
         ),
         (
             "diagnostics",
-            Value::List(diags.iter().map(|d| Value::Str(line_of("", d))).collect()),
+            Value::List(notes.into_iter().map(Value::Str).collect()),
         ),
         ("rows", Value::List(rows)),
         ("revisions", Value::List(revs)),
