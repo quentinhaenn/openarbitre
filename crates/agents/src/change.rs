@@ -51,15 +51,13 @@ pub fn normalise(diff: &[u8]) -> Result<Normalised, String> {
     };
     for line in body.split(|&b| b == b'\n').filter(|_| !body.is_empty()) {
         if line.starts_with(b"index ") {
-            index = Some(line); // kept in a binary section only
+            index = Some(line); // kept in a binary section only, which always has its own
             continue;
         }
         if line.starts_with(b"similarity index ") {
             continue;
         }
-        if line.starts_with(b"diff --git ") {
-            index = None;
-        } else if line.starts_with(b"Binary files ") || line.starts_with(b"GIT binary patch") {
+        if line.starts_with(b"Binary files ") || line.starts_with(b"GIT binary patch") {
             index.take().into_iter().for_each(&mut keep);
         }
         keep(if line.starts_with(b"@@ ") {
