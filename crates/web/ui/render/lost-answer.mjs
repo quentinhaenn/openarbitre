@@ -809,6 +809,15 @@ const chainGoes = async () => {
   assert.equal(await p.evaluate(() => window.__asked), 1, 'Touch ID is asked once')
   assert.equal(await p.evaluate(() => window.__said), false, 'no "Nothing was sent" (RG-22)')
 }
+/** The read that follows the load asks for the window's state, is held, and lands with "closed" once the window is open. */
+const chainBeatsOldRead = async () => {
+  await onProject([repo('/r/a'), repo('/r/b')], { presence: ['ok', 'silent', 'ok'], 'pilot/agents.trust.set': ['slow', 'ok'] })
+  await until(() => S.held.length === 1, 'a read of the window was expected to be held')
+  await trustAll()
+  await requested('pilot/agents.trust.set')
+  S.held.forEach((end) => end())
+  await until(() => starts().length === 4, () => `two trusts and two starts were expected, the stub got ${starts().length}`)
+}
 /** Marks any moment the page showed `words`. */
 const watchSaid = (words) => p.evaluate((words) => {
   window.__said = false
@@ -853,6 +862,7 @@ const enterDate = async (mode) => {
 
 const otherSteps = [
   ['setup chain: started with the window closed, every call leaves on one Touch ID (RG-22)', chainGoes],
+  ['setup chain: goes on when an older read says the window is closed (RG-22)', chainBeatsOldRead],
   ['setup chain: stops when the first call gets no answer', chainStops(['lost'], 1)],
   ['setup chain: stops when a later call gets no answer', chainStops(['ok', 'lost'], 2)],
   ['replay setup: a lost start is unknown, never "Setup started"', async () => {
@@ -940,6 +950,7 @@ const ONLY = process.env.ANVIL_STEP
 const started = {}
 const dir = mkdtempSync(join(tmpdir(), 'anvil-lost-answer-'))
 let failed = 0
+let ran = 0
 try {
   started.server = await serve()
   started.chrome = await launchChrome(findChrome())
@@ -953,6 +964,7 @@ try {
   const run = async (page, steps) => {
     p = page
     for (const [name, fn] of steps.filter(([n]) => !ONLY || n.includes(ONLY))) {
+      ran++
       try { await fn(); console.log(`ok   ${name}`) } catch (e) { failed++; console.log(`FAIL ${name}: ${String(e.message).split('\n')[0]}`) }
       await p.evaluate(() => { location.href = 'about:blank' }).catch(() => {}) // drop the step's pending requests before the next state
       await sleep(100)
@@ -964,6 +976,7 @@ try {
   await run(await open(INIT, LIMITS, short({ '/api/actions': 600 })), silentReadSteps)
   await run(await open(INIT, LIMITS, short({ '/api/changes': 600 })), quietSteps)
 } finally { await cleanup(started) }
+if (!ran) (failed++, console.log(`no step matches ${ONLY}`))
 if (failed) console.log(`${failed} step(s) failed`)
 else console.log('PASS ST-214 lost answer')
 process.exitCode = failed ? 1 : 0
