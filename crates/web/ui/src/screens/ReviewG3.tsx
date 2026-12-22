@@ -24,7 +24,7 @@ import { MergeBox } from './MergeBox.tsx'
 const models = new WeakMap<object, Model>()
 const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison)), models.get(f.report)!)
 /** The declared repositories, `null` until the project list is read. */
-const useRepos = (): string[] | null => { const d = useProjects().data; return d ? [...new Set(d.projects.flatMap((p) => p.repos))] : null }
+const useRepos = (): { repos: string[] | null; refused: string | null } => { const { data: d, refused } = useProjects(); return { repos: d ? [...new Set(d.projects.flatMap((p) => p.repos))] : null, refused } }
 const useLive = () => useSyncExternalStore(live.subscribe, live.snapshot)
 const useProofs = () => useSyncExternalStore(proofs.subscribe, proofs.snapshot)
 // ponytail: module-level state assumes one reader at a time; move into a ref/store if two readers can mount
@@ -83,13 +83,14 @@ function Seal({ kind, result, words }: { kind?: string; result: string; words: s
 }
 
 function Code({ fx, ev, range, ctx = 2, onRead }: { fx: Fixture; ev: { side: string; path: string }; range: { start: number; end: number }; ctx?: number; onRead?: (read: boolean) => void }) {
-  const repos = useRepos()
+  const { repos, refused } = useRepos()
   const [x, setX] = useState<Excerpt | null>(() => pick(fx.windows, ev.side, ev.path, range, ctx))
   const [err, setErr] = useState<string | null>(null)
   const ref = excerptRef(ev.side, fx.comparison)
   const key = repos?.join('|')
   useEffect(() => {
-    if (x || !fx.live || err || !repos) return
+    if (x || !fx.live || err) return
+    if (!repos) return refused ? setErr(`the declared repositories could not be read (${refused})`) : undefined
     if (!ref) return setErr('the report carries no comparison to name the commit')
     let off = false
     void readWindow(fx, repos, ev.path, ev.side, range, 12).then((r) => {
@@ -100,7 +101,7 @@ function Code({ fx, ev, range, ctx = 2, onRead }: { fx: Fixture; ev: { side: str
       got ? setX(got) : setErr('the excerpt does not cover the cited lines')
     })
     return () => { off = true }
-  }, [x, err, ref, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [x, err, ref, key, refused]) // eslint-disable-line react-hooks/exhaustive-deps
   const read = x ? true : err || !fx.live ? false : null // null: still reading
   useEffect(() => { if (read !== null) onRead?.(read) }, [read]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!x) {
@@ -329,7 +330,7 @@ const DIFF_CAP = 60
 type Diff = { wins: Window[]; asked: number; total: number; failed: string | null } | 'loading'
 
 function FullDiff({ fx }: { fx: Fixture }) {
-  const repos = useRepos()
+  const { repos } = useRepos()
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [diff, setDiff] = useState<Diff | null>(null)

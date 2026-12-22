@@ -462,20 +462,24 @@ function sharedRead(action: string, input: string, gen: number, conn: Conn): Pro
   return p
 }
 
-/** Re-reads `action` whenever the store changes; keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
+/** Re-reads `action` whenever the store changes, an answer the next change overtook included (else a busy store starves a slow read); keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
 export function useRead(action: string, input: Obj = {}, enabled = true) {
   const { gen, conn } = useStore()
   const [r, setR] = useState<Result | null>(null)
   const key = JSON.stringify(input)
+  const shown = useRef({ of: '', gen: -1 }) // the question on screen and the store generation of its answer
   useEffect(() => {
+    const of = enabled ? `${action} ${key}` : ''
+    if (shown.current.of !== of) shown.current = { of, gen: -1 }
     if (!enabled) return
-    let alive = true
+    const mine = shown.current
     sharedRead(action, key, gen, conn)
-      .then((x) => alive && setR(x))
+      .then((x) => {
+        if (shown.current !== mine || gen < mine.gen) return
+        mine.gen = gen
+        setR(x)
+      })
       .catch(() => undefined)
-    return () => {
-      alive = false
-    }
   }, [action, key, gen, conn, enabled])
   return r
 }
@@ -488,12 +492,14 @@ export function useLastRead(action: string, input: Obj = {}, enabled = true) {
   return last.current
 }
 
-/** The project reading when the server offers it (`real`), re-read with the store; `data` is null until the first answer. */
-export function useProjects(): { real: boolean; data: Projects | null } {
+let lastProjects: Result | null = null
+/** The project reading when the server offers it (`real`), re-read with the store. A new mount starts from the last answer of the page; `data` is null until the first one, `refused` says why it stays so. */
+export function useProjects(): { real: boolean; data: Projects | null; refused: string | null } {
   const { can } = useStore()
   const real = can([ACTION]).real
-  const r = useLastRead(ACTION)
-  return { real, data: real && r?.ok ? toProjects(r.data) : null }
+  const r = lastOk(lastProjects, useLastRead(ACTION))
+  if (r?.ok) lastProjects = r
+  return { real, data: real && r?.ok ? toProjects(r.data) : null, refused: r && !r.ok ? `${r.id}: ${r.message}` : null }
 }
 
 type PrEnv = { environment: Environment; state: Snapshot; open: Controller['open']; refresh: Controller['refresh'] }
