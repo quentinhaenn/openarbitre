@@ -2,7 +2,7 @@
 
 Revision of 2026-12-22. It replaces the plan of 2026-12-21 (`3d0ed00e`, 61 sessions with the editor) after the pilot's [scope reduction](../../cadre/mvp/scope-reduction-2026-12-21.md) and after what landed on `main` since. The earlier text stays in git; it is the starting point when the editor returns.
 
-Unit C.4 of stream C. Zone `Gen` (interface only). **Not validated: nothing here is built before the pilot's answer** to the three questions below.
+Unit C.4 of stream C. Zone `Gen` (interface only). **Validated by the pilot on 2026-12-22**, yes to P-1, P-2 and P-3.
 
 ## Need
 

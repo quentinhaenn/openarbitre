@@ -1,6 +1,6 @@
 # ST-205: plan (reduced scope)
 
-Validation covers this file, `01_story.md` (P-1, P-2, P-3), `02_specs.md` and `03_archi.md`. The tasks below assume **yes** to the three questions.
+Validation covers this file, `01_story.md` (P-1, P-2, P-3), `02_specs.md` and `03_archi.md`. **Validated by the pilot on 2026-12-22**, yes to the three questions, `law.check` staying strictly advisory: its answer informs the pilot and never opens, blocks or satisfies a gate.
 
 | PR | Branch | Content | Starts | Sessions |
 |---|---|---|---|---|
