@@ -1167,7 +1167,8 @@ fn a_name_two_projects_hold_never_takes_the_go_of_the_other_one() {
     // a project that does not hold the name never falls back on the name
     let typo = ask(&["--chantier", "x", "--project", "c"]);
     assert_eq!(typo.0, 1, "{typo:?}");
-    // the depositing session needs no project, a gesture that names no chantier is still b/x
+    assert_eq!(ask(&[]), no("gesture_not_yours"), "names no work item");
+    // a gesture that names no chantier is still one of `b/x`
     c.put(&id, "chantier", "");
     let other = ask(&["--chantier", "x", "--project", "a"]);
     assert_eq!(other, no("gesture_not_yours"));
@@ -1197,10 +1198,7 @@ fn an_external_gesture_belongs_to_the_project_of_its_checkout() {
     assert_eq!(ask(&["--chantier", "x", "--project", "a"]), refused);
     // one that names no chantier answers any caller citing it
     c.put(&id, "chantier", "");
-    assert_eq!(
-        ask(&["--chantier", "x", "--project", "a"]),
-        (0, String::new())
-    );
+    assert_eq!(ask(&[]), (0, String::new()));
     assert_eq!(c.settled(&id)["result"], "success");
     c.put(&id, "chantier", "x");
     c.put(&id, "last_outcome", "");
@@ -1219,5 +1217,35 @@ fn the_depositing_session_is_never_asked_for_a_project() {
     let vars = [("ANVIL_SESSION", "ext-1")];
     let r = support::run(&mut c.run_cmd(&id, &vars, &["--chantier", "x"]));
     assert_eq!(r.code, 0, "{}", r.stdout);
+    assert_eq!(c.settled(&id)["result"], "success");
+}
+
+#[test]
+fn a_known_work_item_is_no_go() {
+    let c = ctx("twins-go");
+    let id = two_projects_gesture(&c);
+    let go = c.field(&id, "authorized");
+    let own = || {
+        let vars = [("ANVIL_SESSION", "ext-1")];
+        let args = ["--chantier", "x", "--project", "b"];
+        let r = support::run(&mut c.run_cmd(&id, &vars, &args));
+        let id = doc(&r)["error"]["id"].as_str().unwrap_or("").to_string();
+        (r.code, id)
+    };
+    let refused = (1, "gesture_not_authorized".to_string());
+    c.put(&id, "authorized", "");
+    assert_eq!(own(), refused, "no go");
+    c.put(&id, "authorized", r#"{"at":1,"fingerprint":"other"}"#);
+    assert_eq!(own(), refused, "the go of another order");
+    // the go is on this gesture, whose stored order is no longer the one it sealed
+    c.put(&id, "authorized", &go);
+    for (field, other) in [("command", "echo z >> ran.txt"), ("target", "prod")] {
+        let was = c.field(&id, field);
+        c.put(&id, field, other);
+        assert_eq!(own(), refused, "{field}");
+        c.put(&id, field, &was);
+    }
+    assert!(!c.copy.join("ran.txt").exists(), "nothing ran");
+    assert_eq!(own(), (0, String::new()));
     assert_eq!(c.settled(&id)["result"], "success");
 }

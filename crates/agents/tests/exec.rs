@@ -79,12 +79,14 @@ fn a_work_item_is_matched_by_key_never_by_name() {
     assert!(ok("p-b/x", "other", "p-b/x"));
     // a gesture that names no chantier
     assert!(!ok("p-a/x", "", "p-b/x"));
+    assert!(!ok("p-a/x", "", ""));
     assert!(ok("p-b/x", "", "p-b/x"));
-    assert!(ok("p-a/x", "", ""));
-    // a name no project holds: declared on both sides
-    assert!(ok("", "x", "p-b/x"));
-    assert!(!ok("", "y", "p-b/x"));
-    assert!(ok("", "", "p-b/x"));
+    // a caller of no known work item never runs the gesture of one
+    assert!(!ok("", "x", "p-b/x"));
+    assert!(!ok("", "", "p-b/x"));
+    // no work item on either side: declared, as before
+    assert!(ok("", "x", ""));
+    assert!(!ok("", "y", ""));
 }
 
 #[test]
@@ -402,4 +404,37 @@ proptest! {
         let noisy = format!("\u{200b}{s}\u{1b}[0m");
         prop_assert!(allowed(false, &party(&noisy, "", ""), &party(&s, "ch", "")));
     }
+}
+
+#[test]
+fn a_go_covers_only_the_order_it_sealed() {
+    let sealed = [
+        "make", "draft", "app", "acme/app", "/w", "c0ffee", "sub", "v1",
+    ];
+    let l = anvil_core::Value::List(sealed.map(|s| anvil_core::Value::Str(s.into())).into());
+    let fp = anvil_core::encode(&l);
+    let o = Order {
+        command: "make",
+        scope: "draft",
+        target: "app",
+        repo: "acme/app",
+        copy: "/w",
+        rel_dir: "sub",
+    };
+    assert!(bound(&fp, &o));
+    let others = [
+        Order { command: "x", ..o },
+        Order {
+            scope: "merge",
+            ..o
+        },
+        Order { target: "x", ..o },
+        Order { repo: "x", ..o },
+        Order { copy: "x", ..o },
+        Order { rel_dir: "x", ..o },
+    ];
+    for other in others {
+        assert!(!bound(&fp, &other), "{other:?}");
+    }
+    assert!(!bound("", &o));
 }

@@ -114,6 +114,7 @@ struct Gest {
     command: String,
     rel_dir: String,
     target: String,
+    repo: String,
     pending: String,
 }
 
@@ -126,6 +127,7 @@ async fn read<S: Store>(ctx: &Context<'_, S>, id: &str) -> Result<Gest, ActionEr
         command: t("command"),
         rel_dir: t("rel_dir"),
         target: t("target"),
+        repo: t("repo"),
         pending: t("pending_source_read"),
         l,
     })
@@ -243,14 +245,22 @@ impl<R: Repo> Agents<R> {
         take_checks(&g.l.facts(), ok).map_err(refused)?;
         self.merge_gate_in(&ctx.store, ctx.projects, &g.l.ext)
             .await?;
-        bound(&g.l.ext.fingerprint, &g.command, &g.rel_dir)
+        let order = Order {
+            command: &g.command,
+            scope: &g.l.ext.scope,
+            target: &g.target,
+            repo: &g.repo,
+            copy: &g.l.ext.copy,
+            rel_dir: &g.rel_dir,
+        };
+        bound(&g.l.ext.fingerprint, &order)
             .then_some(())
             .and_then(|()| rel_dir(&g.rel_dir))
             .ok_or_else(|| {
                 refused(Refusal::new(
                     NOT_AUTHORIZED,
                     "authorization",
-                    "command differs from the go",
+                    "the gesture differs from the go",
                 ))
             })?;
         let state = self.copy_state(&g.l.ext).await;
@@ -488,7 +498,7 @@ impl<R: Repo> Agents<R> {
     }
 
     /// The ticket of a run of gesture `id`, with the caller's work item: that of the session
-    /// `by` it proves, else the one work item its declared `chantier` names.
+    /// `by` it proves (declaring another one is refused), else the one its `chantier` names.
     pub(super) async fn ticket<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -499,12 +509,22 @@ impl<R: Repo> Agents<R> {
         let g = pilot_load(&ctx.store, id).await?;
         let chantier = s(input, "chantier");
         let mut t = for_call(&ctx.principal, id, &chantier, ctx.clock.now());
+        let project = s(input, "project");
         let depositor = !t.session.is_empty() && t.session == g.ext.session;
         let reg = scope::Registry(ctx.projects);
         if let Some(rec) = by {
             t.item = scope::session_item_key(&self.data()?.to_string_lossy(), &reg, rec);
+            let no = |field| {
+                let why = "another work item than the one of this session";
+                Err(refused(Refusal::new(IDENTITY_CONTRADICTED, field, why)))
+            };
+            if !chantier.is_empty() && chantier != rec.chantier {
+                return no("chantier");
+            }
+            if !project.is_empty() && key::scoped(&project, &rec.chantier) != t.item {
+                return no("project");
+            }
         } else if !t.pilot && !depositor && !chantier.is_empty() {
-            let project = s(input, "project");
             t.item = match scope::read(ctx, chantier::CAT, &chantier, &project).await? {
                 Some((key, _)) if key != chantier => key,
                 // a legacy record: the key its project gives it

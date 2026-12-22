@@ -734,6 +734,29 @@ fn a_proven_session_never_runs_the_gesture_of_the_same_name_in_another_project()
 }
 
 #[test]
+fn a_proven_session_that_declares_another_work_item_is_refused() {
+    let mut f = fx("sc-contradict");
+    twin_sessions(&mut f);
+    gesture_of(&f, "s-a", true);
+    let id = f.items().last().expect("a gesture").id.clone();
+    let ask = |kv: &[(&str, &str)]| {
+        let kv = [&[("gesture", id.as_str())][..], kv].concat();
+        let ctx = f.ctx(Some("s-a"));
+        let by = rec_of(&f, "s-a");
+        let t = run(f.agents.ticket(&ctx, &id, Some(&by), &val(&kv, &[])));
+        t.map(|t| t.item)
+    };
+    let own = Ok(scoped("a", "x"));
+    assert_eq!(ask(&[]), own);
+    assert_eq!(ask(&[("chantier", "x")]), own);
+    assert_eq!(ask(&[("chantier", "x"), ("project", "a")]), own);
+    let no = "gesture_identity_contradicted";
+    assert_eq!(refused(ask(&[("chantier", "y")])), no);
+    assert_eq!(refused(ask(&[("project", "b")])), no);
+    assert_eq!(refused(ask(&[("chantier", "x"), ("project", "b")])), no);
+}
+
+#[test]
 fn a_session_keeps_its_work_item_when_its_repository_changes_project() {
     let mut f = fx("sc-key");
     let [ra, rb] = twin_sessions(&mut f);

@@ -181,35 +181,54 @@ pub struct Party<'a> {
 }
 
 /// RG-ST37-1.2: the pilot, the depositing session, or a caller of the gesture's work item, by
-/// key. The declared names count only for a caller of no known work item; a gesture that names
-/// no chantier answers any caller but one of another work item.
+/// key. Without a work item on either side, the declared names: equal, or none on the gesture.
+/// It only says who may ask: the go is `taker_rule` and `bound`.
 pub fn allowed(pilot: bool, c: &Party, g: &Party) -> bool {
     let same = |a: &str, b: &str| {
         let (a, b) = (strip_control(a), strip_control(b));
         !a.is_empty() && a == b
     };
-    let open = strip_control(g.chantier).is_empty();
-    pilot
-        || same(c.session, g.session)
-        || match (c.item, g.item) {
-            ("", _) => open || same(c.chantier, g.chantier),
-            (_, "") => open,
-            (a, b) => a == b,
-        }
+    if pilot || same(c.session, g.session) {
+        return true;
+    }
+    if c.item.is_empty() && g.item.is_empty() {
+        return strip_control(g.chantier).is_empty() || same(c.chantier, g.chantier);
+    }
+    c.item == g.item
 }
 
 fn denied<T>(id: &'static str, field: &str, why: &str) -> Result<T, Refusal> {
     Err(Refusal::new(id, field, why))
 }
 
-/// The authorized fingerprint names this command and directory (INV-ST37-2): its first and
-/// seventh elements, as ST-33 seals them.
-pub fn bound(fingerprint: &str, command: &str, rel_dir: &str) -> bool {
+/// What a run executes, as the gesture stores it.
+#[derive(Debug, Clone, Copy)]
+pub struct Order<'a> {
+    pub command: &'a str,
+    pub scope: &'a str,
+    pub target: &'a str,
+    pub repo: &'a str,
+    pub copy: &'a str,
+    pub rel_dir: &'a str,
+}
+
+/// The authorized fingerprint seals this very order (INV-ST37-2), in the order of
+/// `Gesture::seal`; its commit is `copy_check`'s.
+pub fn bound(fingerprint: &str, o: &Order) -> bool {
     let Some(Value::List(l)) = decode(fingerprint) else {
         return false;
     };
-    let is = |i: usize, want: &str| matches!(l.get(i), Some(Value::Str(s)) if s == want);
-    is(0, command) && is(6, rel_dir)
+    let is = |(i, want): (usize, &str)| matches!(l.get(i), Some(Value::Str(s)) if s == want);
+    [
+        (0, o.command),
+        (1, o.scope),
+        (2, o.target),
+        (3, o.repo),
+        (4, o.copy),
+        (6, o.rel_dir),
+    ]
+    .into_iter()
+    .all(is)
 }
 
 /// The taker rule of ST-44, with the reason named; also the recheck of step 7.
