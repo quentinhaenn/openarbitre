@@ -1,5 +1,7 @@
 //! ST-197 T-1: the task machine and the plan rules (RG-197-5, 6, 17; law TR-01, INV-04, REF-04).
 
+use anvil_agents::chantier::{Chantier, Spec, State, builtin_full};
+use anvil_agents::machine::owed_launch;
 use anvil_agents::refusal::*;
 use anvil_agents::work::{
     Moved, TaskInput, TaskMove,
@@ -492,4 +494,70 @@ mod props {
             }
         }
     }
+}
+
+// ---- ST-197 T-2: the launch message names the store actions (RG-197-16) ----
+
+/// The message owed by a full cycle at `phase` in progress, for work item `name`.
+fn launch_message(cycle: &[Spec], phase: &str, name: &str, story: Option<&str>) -> String {
+    let mut c = Chantier::create(cycle, "system", 1);
+    let cur = c.phases.iter().position(|p| p.name == phase).unwrap();
+    for (i, p) in c.phases.iter_mut().enumerate().take(cur + 1) {
+        p.state = if i < cur {
+            State::Validated
+        } else {
+            State::InProgress
+        };
+    }
+    owed_launch(&c, name, story).expect("a launch").message
+}
+
+const HEAD: &str = "Files to read:\n\
+    - AGENTS.md, section \"Agents and tokens\"\n\
+    - .ctdd/stories/ST-9/01_story.md\n\
+    - .ctdd/stories/ST-9/arbitrations.md\n";
+
+// CTDD: RG-197-16
+#[test]
+fn the_planner_of_the_sheet_is_told_to_record_the_tasks() {
+    let got = launch_message(&builtin_full(), "sheet", "st-9", Some("ST-9"));
+    let want = format!(
+        "Work item st-9, phase sheet, round 1, role planner.\n{HEAD}\
+         Record the tasks with agents.story.plan.set.\n"
+    );
+    assert_eq!(got, want);
+}
+
+// CTDD: RG-197-16
+#[test]
+fn skeleton_and_code_are_told_to_move_their_tasks() {
+    let got = launch_message(&builtin_full(), "skeleton", "st-9", Some("ST-9"));
+    let want = format!(
+        "Work item st-9, phase skeleton, round 1, role skeleton.\n{HEAD}\
+         - .ctdd/stories/ST-9/05_da_review.md\n\
+         Move your tasks with agents.story.task.set.\n"
+    );
+    assert_eq!(got, want);
+    let got = launch_message(&builtin_full(), "code", "st-9", Some("ST-9"));
+    let want = format!(
+        "Work item st-9, phase code, round 1, role codeur.\n{HEAD}\
+         - the skeleton files committed by the skeleton phase\n\
+         Move your tasks with agents.story.task.set.\n"
+    );
+    assert_eq!(got, want);
+}
+
+// CTDD: RG-197-16
+#[test]
+fn another_role_or_a_work_item_with_no_story_is_told_neither() {
+    let writer = [Spec::new("sheet", &["story-writer"], true)];
+    let got = launch_message(&writer, "sheet", "st-9", Some("ST-9"));
+    let want = format!("Work item st-9, phase sheet, round 1, role story-writer.\n{HEAD}");
+    assert_eq!(got, want);
+    let got = launch_message(&builtin_full(), "code", "x", None);
+    assert_eq!(
+        got,
+        "Work item x, phase code, round 1, role codeur.\n\
+         Files to read:\n- AGENTS.md, section \"Agents and tokens\"\n"
+    );
 }

@@ -1621,6 +1621,26 @@ pub(super) fn session_fence(st: &Stored, by: &Rec) -> Result<(), ActionError> {
     anvil_agents::chantier::fenced(&st.rec, by.attempt, by.released).map_err(to_error)
 }
 
+/// RG-197-19: the caller's session record re-read under `lock(&data)`, then `session_fence`.
+pub(super) async fn fence_under_lock<S: Store>(
+    ctx: &Context<'_, S>,
+    st: &Stored,
+    by: &Rec,
+) -> Result<Rec, ActionError> {
+    // M-3: the session's authority is re-read under the lock (a release or fence in the gap).
+    let by = recs(&ctx.store)
+        .await?
+        .into_iter()
+        .find(|r| r.id == by.id)
+        .unwrap_or_else(|| {
+            let mut gone = by.clone();
+            gone.released = true;
+            gone
+        });
+    session_fence(st, &by)?;
+    Ok(by)
+}
+
 fn parse_size(v: &str) -> Result<Size, ActionError> {
     match v {
         "" | "L" => Ok(Size::L),
@@ -2816,17 +2836,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let st = write_stored(ctx, name, "")
             .await?
             .ok_or_else(unknown_chantier)?;
-        // M-3: the session's authority is re-read under the lock (a release or fence in the gap).
-        let by = recs(&ctx.store)
-            .await?
-            .into_iter()
-            .find(|r| r.id == by.id)
-            .unwrap_or_else(|| {
-                let mut gone = by.clone();
-                gone.released = true;
-                gone
-            });
-        session_fence(&st, &by)?;
+        let by = fence_under_lock(ctx, &st, by).await?;
         let who = Submitter {
             role: &by.role,
             id: &by.id,

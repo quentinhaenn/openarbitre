@@ -36,6 +36,12 @@ fn want_actions(role: &str) -> Vec<&'static str> {
     if !matches!(role, "setup" | "inbox-triager") {
         v.push("agents.push.list");
     }
+    // ST-197 RG-197-16: the plan and task writes, last (shared arrays grant both roles)
+    match role {
+        "planner" | "specificateur" => v.push("agents.story.plan.set"),
+        "skeleton" | "codeur" => v.push("agents.story.task.set"),
+        _ => {}
+    }
     // D-13 (F-3): the seven cycle cards read their chantier and report, right after submit
     if matches!(
         role,

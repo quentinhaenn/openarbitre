@@ -75,6 +75,8 @@ mod shown;
 mod subs;
 #[path = "agents_wake.rs"]
 mod wake;
+#[path = "agents_work.rs"]
+mod work;
 pub(crate) use end::with_close;
 pub(crate) use session::{Proven, Who, proven, session_facts, who};
 pub(crate) use setup::with_declared;
@@ -990,6 +992,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(chantier::descriptors())
         .chain(progress::descriptors())
         .chain(phase_docs::descriptors())
+        .chain(work::descriptors())
         .chain(end::descriptors())
         .chain(epic::descriptors())
         .chain(roadmap::descriptors())
@@ -1057,6 +1060,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 }
                 progress::LIST => self.progress_list(&input, ctx).await,
                 n if phase_docs::NAMES.contains(&n) => self.phase_docs_action(n, &input, ctx).await,
+                n if work::NAMES.contains(&n) => self.work_action(n, &input, ctx).await,
                 n if end::NAMES.contains(&n) => {
                     let r = self.end_action(n, &input, ctx).await;
                     self.restate(ctx, &input, r).await
