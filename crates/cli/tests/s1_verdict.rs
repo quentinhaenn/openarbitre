@@ -140,21 +140,38 @@ fn status_in(home: &Path, copy: &Path) -> serde_json::Value {
     success(&doc(&r))
 }
 
+struct Runs {
+    b0p: String,
+    first: serde_json::Value,
+    second: serde_json::Value,
+    /// Hit lines of two more runs, case keys included.
+    hits: [Vec<String>; 2],
+    status: serde_json::Value,
+}
+
+/// Sorted hit lines of one run of the copy's tests (`law verify` deletes its own).
+fn hits_of(copy: &Path, dir: PathBuf) -> Vec<String> {
+    std::fs::create_dir_all(&dir).unwrap();
+    let o = Command::new("cargo")
+        .args(["test", "-q", "-p", "atlas"])
+        .current_dir(copy)
+        .env("LAW_HITS_DIR", &dir)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let text = std::fs::read_to_string(dir.join("hits.tsv")).unwrap();
+    let mut hits: Vec<String> = text
+        .lines()
+        .filter(|l| l.starts_with("hit\t"))
+        .map(String::from)
+        .collect();
+    hits.sort();
+    hits
+}
+
 /// One verify and its re-run on the same revision (nested cargo builds are slow: once for the file).
-fn runs() -> &'static (
-    String,
-    PathBuf,
-    serde_json::Value,
-    serde_json::Value,
-    serde_json::Value,
-) {
-    static R: OnceLock<(
-        String,
-        PathBuf,
-        serde_json::Value,
-        serde_json::Value,
-        serde_json::Value,
-    )> = OnceLock::new();
+fn runs() -> &'static Runs {
+    static R: OnceLock<Runs> = OnceLock::new();
     R.get_or_init(|| {
         let home = tmp("s1-verdict");
         enable_law(&home);
@@ -162,14 +179,23 @@ fn runs() -> &'static (
         let copy = home.join("copy");
         let first = verify_in(&home, &copy);
         let second = verify_in(&home, &copy);
+        let hits = ["hits-1", "hits-2"].map(|n| hits_of(&copy, home.join(n)));
         let status = status_in(&home, &copy);
-        (b0p, copy, first, second, status)
+        Runs {
+            b0p,
+            first,
+            second,
+            hits,
+            status,
+        }
     })
 }
 
 #[test]
 fn s1_ref01_passes_with_14_distinct_cases() {
-    let (b0p, _, first, _, status) = runs();
+    let Runs {
+        b0p, first, status, ..
+    } = runs();
     let row = &first["rows"][0];
     assert_eq!(row["id"], "REF-01");
     assert_eq!(row["verdict"], "PASS");
@@ -204,9 +230,12 @@ fn s1_ref01_passes_with_14_distinct_cases() {
 
 #[test]
 fn s1_two_runs_identical_records() {
-    let (_, _, first, second, _) = runs();
-    assert_eq!(first["rows"], second["rows"]);
-    assert_eq!(first["revisions"], second["revisions"]);
+    let r = runs();
+    assert_eq!(r.first["rows"], r.second["rows"]);
+    assert_eq!(r.first["revisions"], r.second["revisions"]);
+    // The count alone would hide a key taken from a clock: 14 inputs give 14 keys either way.
+    assert_eq!(r.hits[0].len(), 14);
+    assert_eq!(r.hits[0], r.hits[1]);
 }
 
 // Wrong cases at the pure level (no cargo): the same rule fed by hit text.
