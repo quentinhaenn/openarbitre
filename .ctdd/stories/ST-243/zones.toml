@@ -1,0 +1,5 @@
+# ST-243 zones: format in CONTRIBUTING.md. Documents only.
+Gen = [
+  "docs/decisions/authorization-model.md",
+  ".ctdd/stories/ST-243/**",
+]
