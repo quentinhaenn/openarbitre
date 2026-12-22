@@ -72,11 +72,13 @@ The rule: **an observation or a limit of a kind this table does not know gets it
 |---|---|
 | Refusal given or kept from an earlier analysis, rule violated, checks failing, blocker of GitHub | first, as a blocker |
 | Report missing or partial, no analyser run, decisions unreadable or too many | first, "Anvil cannot say what changed", with the cause |
-| Decision contradicted by its source, source that cannot be read, decision without a source | a line, and in the row of the decision |
+| Decision or observation contradicted by a source, source that cannot be read, decision without a source | a line, and in the row of the decision |
 | Law changed, rule removed, rule weakened, zone lowered (#510: 3 laws, 2 rules) | a line, with their names |
+| Structural change no decision cites (dependency, public API, module, migration, configuration), change of file mode, symbolic link, submodule | a line per kind, with the number |
 | Test removed or checking less; widely used code in no decision; lines in no decision | a line |
 | No check reported, no rule on a decision, rules of the base refused or unknown | a line |
 | Files the analysers could not read (#634: 4), commits not all read (#510: 50 of 112), binary files (#629: 13) | a line, with the number |
+| Other limits of the report: rule absent from the specification, source dropped, narration failed, correspondence with the older report unavailable | a line per kind |
 | Risks and open questions the report gives for a decision, guarantee that failed, verdict given at another head | in the row of the decision |
 | Callers and tests the change does not touch, lockfiles, generated files, renames | in the fold only, counted |
 
@@ -243,3 +245,5 @@ One Opus reviewer, from the pilot's point of view, on the first version (capture
 
 Verdict: not ready, two blocking findings. Both are corrected here: the limits of the analysers had no place, and "no check" and "no rule" read as good news. Also corrected: the risk links reach their exact row, the threshold of "widely used" is stated, the test risk says how it counts, the heading filter of rule 1, the lost address, the focus after a reload, the phone targets, and the description moved before the relevance rule in the deliveries. 
 Second read, by the same reviewer, on the corrected version: both blocking findings corrected, the risk links, the lost address and the reload confirmed. One new blocking finding: a changed law, a removed rule or a lowered zone would be only inside a closed fold. Corrected here by the table "Where each risk is named", the rule on unknown kinds and AC-2; in the prototype, every kind of observation is now drawn and named. Also corrected: the row and the verdict of a decision say how many lines it does not explain and that no rule covers it; the merge link; the height of the next step. These last corrections were measured and looked at by the author, and will be read again with the review of delivery 1; #618 has no law or rule change, so no capture shows one.
+
+Third read, by another Opus reviewer with the code of delivery 1: every kind has a place through the rule on unknown kinds, but kinds the engine already emits were missing from the table, and a contradicted observation too. Added above; not re-read.
