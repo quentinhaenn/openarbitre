@@ -1098,7 +1098,7 @@ fn a_failed_launch_forgets_only_a_work_item_none_of_its_sessions_holds() {
 fn declaring_a_session_ended_looks_at_its_own_work_item() {
     let f = moved_twins("sc-declare");
     let declare = |f: &Fx| {
-        let input = object([
+        let input = super::super::object([
             ("id", Value::Str("s-a".into())),
             ("confirm", Value::Bool(true)),
         ]);
