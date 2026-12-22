@@ -5,13 +5,13 @@ import { announceNew, awaitedLine, byWords, closedLine, closeResultInput, placeO
 
 const H = 3600_000
 const served = { project: 'p', key: 'bench', what: 'The local narration bench', chantier: 'st-9', state: 'ready', rev: 2, asked_by: 'pilot', asked_at: 5, result: '12 s\nwarm', where: 'review:acme/app#7', decision: 'Keep it?', ready_at: 9, ready_by: 'session:s-1' }
-const row = (o: Partial<Awaited> = {}): Awaited => ({ project: 'p', key: 'bench', what: 'w', chantier: '', state: 'ready', rev: 1, askedBy: 'local', askedAt: 0, result: 'r', where: '', decision: '', readyAt: 0, readyBy: 'local', ...o })
+const row = (o: Partial<Awaited> = {}): Awaited => ({ project: 'p', key: 'bench', what: 'w', chantier: '', state: 'ready', rev: 1, askedBy: 'pilot', askedAt: 0, result: 'r', where: '', decision: '', readyAt: 0, readyBy: 'local', ...o })
 
 test('a served row is read whole, an awaited one without the times it has not', () => {
-  const wait = { project: 'p', key: 'later', what: 'x', chantier: '', state: 'awaited', rev: 0, asked_by: 'local', asked_at: 3, result: '', where: '', decision: '', ready_by: '' }
+  const wait = { project: 'p', key: 'later', what: 'x', chantier: '', state: 'awaited', rev: 0, asked_by: 'pilot', asked_at: 3, result: '', where: '', decision: '', ready_by: '' }
   assert.deepEqual(toResults({ results: [served, wait] }), [
     { project: 'p', key: 'bench', what: 'The local narration bench', chantier: 'st-9', state: 'ready', rev: 2, askedBy: 'pilot', askedAt: 5, result: '12 s\nwarm', where: 'review:acme/app#7', decision: 'Keep it?', readyAt: 9, readyBy: 'session:s-1' },
-    { project: 'p', key: 'later', what: 'x', chantier: '', state: 'awaited', rev: 0, askedBy: 'local', askedAt: 3, result: '', where: '', decision: '', readyAt: 0, readyBy: '' },
+    { project: 'p', key: 'later', what: 'x', chantier: '', state: 'awaited', rev: 0, askedBy: 'pilot', askedAt: 3, result: '', where: '', decision: '', readyAt: 0, readyBy: '' },
   ])
 })
 
@@ -25,7 +25,7 @@ test('a close sends the revision read', () => {
 })
 
 test('who wrote it is said, and what is not proven is said too', () => {
-  assert.deepEqual(['pilot', 'session:s-1', 'local', 'x'].map(byWords), ['you', 'session s-1', 'a local command, not verified', 'an unknown caller'])
+  assert.deepEqual(['pilot', 'session:s-1', 'local', 'x'].map(byWords), ['you', 'session s-1', 'an unknown caller', 'an unknown caller'])
 })
 
 test('only a pull request and a work item are links; a file is a path to copy', () => {

@@ -7,7 +7,8 @@ use anvil_agents::card::{CARDS, RoleCard, card_of, digest};
 use serde_json::{Value as Json, json};
 use support::agents::{field_of, plant_card};
 use support::memory::*;
-use support::surfaces::mcp::Client;
+use support::surfaces::gui::{Server, page};
+use support::surfaces::{Env, mcp::Client};
 use support::*;
 
 fn client(f: &Fx, id: &str, token: &str, extra: &[(&str, &str)]) -> Client {
@@ -227,6 +228,55 @@ fn a_wrong_token_is_an_identity_mismatch_for_any_action_outside_the_claimed_card
         let r = c.call(tool, args);
         assert_eq!(id(&r), Some("identity_mismatch"), "{tool}: {r}");
     }
+}
+
+// CTDD: RG-224-3
+#[test]
+fn no_entrance_lets_an_unproven_caller_write_a_result() {
+    let f = fx("result-unproven");
+    let (s, t) = f.launch("c0");
+    let ask = json!({"key": "bench", "what": "the bench", "project": "p"});
+    let give = json!({"key": "bench", "result": "12 s", "where": "file:/tmp/a", "project": "p"});
+    let calls = [("await", &ask), ("deliver", &give)];
+    let (name, token) = ("ANVIL_SESSION", "ANVIL_SESSION_TOKEN");
+    let claims: [&[(&str, &str)]; 5] = [
+        &[],
+        &[(token, &t)],
+        &[(name, &s)],
+        &[(name, "ghost")],
+        &[(name, "ghost"), (token, &t)],
+    ];
+    for vars in claims {
+        for (verb, input) in calls {
+            let flags = input.as_object().unwrap().iter();
+            let flags = flags.flat_map(|(k, v)| [format!("--{k}"), v.as_str().unwrap().into()]);
+            let flags: Vec<String> = flags.collect();
+            let mut args = vec!["agents", "result", verb];
+            args.extend(flags.iter().map(String::as_str));
+            let (code, d) = f.c.with(&args, vars);
+            let got = (code, failure(&d).2);
+            assert_eq!(got, (1, "identity_mismatch".into()), "{verb} {vars:?}");
+        }
+    }
+    for mut c in [anonymous(&f), client(&f, "ghost", "x", &[])] {
+        for (verb, input) in calls {
+            let r = c.call(&format!("agents_result_{verb}"), input.clone());
+            assert_eq!(id(&r), Some("identity_mismatch"), "mcp {verb}: {r}");
+        }
+    }
+    let env = Env {
+        store: f.c.store.clone(),
+        vars: vec![],
+    };
+    let server = Server::start(&env, &[]);
+    for (verb, input) in calls {
+        // the headers of the page, which any program can send; no presence window
+        let path = format!("/api/agents.result.{verb}");
+        let r = page(server.port, "POST", &path, &input.to_string());
+        assert_eq!(failure(&r.json()).2, "identity_mismatch", "http {verb}");
+    }
+    let left = f.c.ok(&["agents", "result", "list"]);
+    assert_eq!(left["results"], json!([]));
 }
 
 // CTDD: RG-192-17

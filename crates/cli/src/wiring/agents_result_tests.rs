@@ -41,6 +41,8 @@ enum As {
     Local,
     /// An agent that names a session Anvil did not start.
     Unstarted,
+    /// An agent that names no session (MCP without a name).
+    Nameless,
     Session(&'static str),
 }
 use As::*;
@@ -60,6 +62,7 @@ fn call(f: &Fx, who: &As, name: &str, input: Value) -> Result<Value, ActionError
                 session: Some("ghost".into()),
             }
         }
+        Nameless => ctx.principal = Principal::Agent { session: None },
         Session(id) => {
             ctx.principal = Principal::Agent {
                 session: Some((*id).into()),
@@ -177,10 +180,10 @@ fn a_result_asked_by_the_pilot_and_delivered_by_a_session_is_first_in_the_list_s
 #[test]
 fn the_same_delivery_twice_is_one_result_s_2() {
     let f = two("res-2");
-    ask(&f, &Local, "bench", "p").unwrap();
-    give(&f, &Local, "bench", "12 s", "p").unwrap();
+    ask(&f, &Pilot, "bench", "p").unwrap();
+    give(&f, &Pilot, "bench", "12 s", "p").unwrap();
     let at = field_of(&listed(&f, &Pilot, "")[0], "ready_at");
-    let again = give(&f, &Local, "bench", "12 s", "p").unwrap();
+    let again = give(&f, &Pilot, "bench", "12 s", "p").unwrap();
     assert_eq!((changed(&again), int_of(&again, "rev")), (false, 1));
     let rows = listed(&f, &Pilot, "");
     assert_eq!((rows.len(), field_of(&rows[0], "ready_at")), (1, at));
@@ -189,10 +192,10 @@ fn the_same_delivery_twice_is_one_result_s_2() {
 #[test]
 fn a_close_that_read_an_older_result_keeps_the_new_one_s_3() {
     let f = two("res-3");
-    ask(&f, &Local, "bench", "p").unwrap();
-    give(&f, &Local, "bench", "12 s", "p").unwrap();
+    ask(&f, &Pilot, "bench", "p").unwrap();
+    give(&f, &Pilot, "bench", "12 s", "p").unwrap();
     assert_eq!(refused(close(&f, &Pilot, "bench", 0, "p")), "rev_stale");
-    give(&f, &Local, "bench", "14 s", "p").unwrap();
+    give(&f, &Pilot, "bench", "14 s", "p").unwrap();
     assert_eq!(refused(close(&f, &Pilot, "bench", 1, "p")), "rev_stale");
     assert_eq!(lines(&listed(&f, &Pilot, "")), ["p/bench ready 2"]);
     close(&f, &Pilot, "bench", 2, "p").unwrap();
@@ -203,7 +206,7 @@ fn a_close_that_read_an_older_result_keeps_the_new_one_s_3() {
 fn what_nobody_asked_for_writes_nothing_s_4() {
     let f = two("res-4");
     assert_eq!(
-        refused(give(&f, &Local, "bench", "12 s", "p")),
+        refused(give(&f, &Pilot, "bench", "12 s", "p")),
         "result_not_awaited"
     );
     assert_eq!(
@@ -216,13 +219,13 @@ fn what_nobody_asked_for_writes_nothing_s_4() {
 #[test]
 fn a_closed_result_comes_back_only_when_corrected_s_5() {
     let f = two("res-5");
-    ask(&f, &Local, "bench", "p").unwrap();
-    give(&f, &Local, "bench", "12 s", "p").unwrap();
+    ask(&f, &Pilot, "bench", "p").unwrap();
+    give(&f, &Pilot, "bench", "12 s", "p").unwrap();
     close(&f, &Pilot, "bench", 1, "").unwrap();
-    assert!(!changed(&give(&f, &Local, "bench", "12 s", "p").unwrap()));
+    assert!(!changed(&give(&f, &Pilot, "bench", "12 s", "p").unwrap()));
     assert!(listed(&f, &Pilot, "").is_empty());
-    assert_eq!(refused(ask(&f, &Local, "bench", "p")), "result_closed");
-    give(&f, &Local, "bench", "14 s", "p").unwrap();
+    assert_eq!(refused(ask(&f, &Pilot, "bench", "p")), "result_closed");
+    give(&f, &Pilot, "bench", "14 s", "p").unwrap();
     assert_eq!(lines(&listed(&f, &Pilot, "")), ["p/bench ready 2"]);
 }
 
@@ -240,7 +243,7 @@ fn the_same_key_in_two_projects_never_meets_s_6() {
         "result_invalid"
     );
     assert_eq!(
-        refused(give(&f, &Local, "bench", "whose", "")),
+        refused(give(&f, &Pilot, "bench", "whose", "")),
         "name_ambiguous"
     );
     give(&f, &Session("s-q"), "bench", "mine", "q").unwrap();
@@ -262,7 +265,7 @@ fn the_same_key_in_two_projects_never_meets_s_6() {
 #[test]
 fn a_project_nobody_registered_is_refused_s_7() {
     let f = two("res-7");
-    assert_eq!(refused(ask(&f, &Local, "bench", "typo")), "project_invalid");
+    assert_eq!(refused(ask(&f, &Pilot, "bench", "typo")), "project_invalid");
     assert_eq!(refused(ask(&f, &Pilot, "bench", "")), "project_required");
     assert_eq!(
         refused(ask(&f, &Session("s-x"), "bench", "")),
@@ -273,26 +276,29 @@ fn a_project_nobody_registered_is_refused_s_7() {
 }
 
 #[test]
-fn only_the_interface_is_the_pilot_s_8() {
+fn only_the_pilot_or_a_proven_session_writes_s_8() {
     let f = two("res-8");
-    ask(&f, &Local, "a", "p").unwrap();
-    ask(&f, &Unstarted, "b", "p").unwrap();
-    ask(&f, &Pilot, "c", "p").unwrap();
-    give(&f, &Unstarted, "c", "ok", "p").unwrap();
+    ask(&f, &Pilot, "asked", "p").unwrap();
+    ask(&f, &Pilot, "ready", "p").unwrap();
+    give(&f, &Session("s-p"), "ready", "12 s", "").unwrap();
+    for who in [Local, Unstarted, Nameless] {
+        assert_eq!(refused(ask(&f, &who, "new", "p")), "identity_mismatch");
+        assert_eq!(refused(ask(&f, &who, "new", "typo")), "identity_mismatch");
+        assert_eq!(refused(ask(&f, &who, "asked", "p")), "identity_mismatch");
+        for key in ["asked", "ready"] {
+            let r = give(&f, &who, key, "forged", "p");
+            assert_eq!(refused(r), "identity_mismatch");
+        }
+    }
+    // reading stays open to a local command
     let rows = listed(&f, &Local, "");
-    let by: Vec<_> = rows
+    assert_eq!(lines(&rows), ["p/ready ready 1", "p/asked awaited 0"]);
+    assert_eq!(txt(&rows[0], "result"), "12 s");
+    let by = rows
         .iter()
-        .map(|r| (txt(r, "key"), txt(r, "asked_by"), txt(r, "ready_by")))
-        .collect();
-    let want = [
-        ("c", "pilot", "local"),
-        ("a", "local", ""),
-        ("b", "local", ""),
-    ];
-    assert_eq!(
-        by,
-        want.map(|(a, b, c)| (a.to_string(), b.to_string(), c.to_string()))
-    );
+        .map(|r| (txt(r, "asked_by"), txt(r, "ready_by")));
+    let want = [("pilot", "session:s-p"), ("pilot", "")];
+    assert!(by.eq(want.map(|(a, b)| (a.to_string(), b.to_string()))));
 }
 
 #[test]
@@ -314,42 +320,42 @@ fn close_is_the_pilot_s_alone_s_9() {
 fn a_project_holds_twenty_open_results_s_10() {
     let f = two("res-10");
     for i in 0..20 {
-        ask(&f, &Local, &format!("r-{i}"), "p").unwrap();
+        ask(&f, &Pilot, &format!("r-{i}"), "p").unwrap();
     }
-    assert_eq!(refused(ask(&f, &Local, "one-more", "p")), "result_limit");
-    assert!(!changed(&ask(&f, &Local, "r-3", "p").unwrap()));
-    ask(&f, &Local, "r-3", "q").unwrap();
+    assert_eq!(refused(ask(&f, &Pilot, "one-more", "p")), "result_limit");
+    assert!(!changed(&ask(&f, &Pilot, "r-3", "p").unwrap()));
+    ask(&f, &Pilot, "r-3", "q").unwrap();
     close(&f, &Pilot, "r-3", 0, "p").unwrap();
-    ask(&f, &Local, "one-more", "p").unwrap();
+    ask(&f, &Pilot, "one-more", "p").unwrap();
 }
 
 #[test]
 fn a_correction_does_not_reopen_a_result_beyond_twenty_s_13() {
     let f = two("res-13");
-    ask(&f, &Local, "old", "p").unwrap();
-    give(&f, &Local, "old", "12 s", "p").unwrap();
+    ask(&f, &Pilot, "old", "p").unwrap();
+    give(&f, &Pilot, "old", "12 s", "p").unwrap();
     close(&f, &Pilot, "old", 1, "p").unwrap();
     for i in 0..20 {
-        ask(&f, &Local, &format!("r-{i}"), "p").unwrap();
+        ask(&f, &Pilot, &format!("r-{i}"), "p").unwrap();
     }
     assert_eq!(
-        refused(give(&f, &Local, "old", "14 s", "p")),
+        refused(give(&f, &Pilot, "old", "14 s", "p")),
         "result_limit"
     );
     assert_eq!(listed(&f, &Pilot, "p").len(), 20);
     // the twenty themselves can still be delivered
-    give(&f, &Local, "r-0", "ok", "p").unwrap();
+    give(&f, &Pilot, "r-0", "ok", "p").unwrap();
     close(&f, &Pilot, "r-1", 0, "p").unwrap();
-    give(&f, &Local, "old", "14 s", "p").unwrap();
+    give(&f, &Pilot, "old", "14 s", "p").unwrap();
     assert_eq!(listed(&f, &Pilot, "p").len(), 20);
 }
 
 #[test]
 fn a_record_that_does_not_decode_hides_no_other_and_blocks_no_other_project_s_14() {
     let f = two("res-14");
-    ask(&f, &Local, "bench", "q").unwrap();
-    ask(&f, &Local, "good", "q").unwrap();
-    ask(&f, &Local, "bench", "p").unwrap();
+    ask(&f, &Pilot, "bench", "q").unwrap();
+    ask(&f, &Pilot, "good", "q").unwrap();
+    ask(&f, &Pilot, "bench", "p").unwrap();
     let ctx = f.ctx(None);
     let bad = record(CAT, &scoped("q", "bench"), vec![("rev", "x".to_string())]);
     block_on(ctx.store.apply(&bad)).unwrap().unwrap();
@@ -367,9 +373,9 @@ fn a_record_that_does_not_decode_hides_no_other_and_blocks_no_other_project_s_14
     assert_eq!(rows, ["q/good awaited 0", "p/bench awaited 0"]);
     assert_eq!(unread(&Pilot), ["q/bench"]);
     assert_eq!(unread(&Session("s-p")), Vec::<String>::new());
-    ask(&f, &Local, "next", "p").unwrap();
-    ask(&f, &Local, "next", "q").unwrap();
-    let e = give(&f, &Local, "bench", "12 s", "q").unwrap_err();
+    ask(&f, &Pilot, "next", "p").unwrap();
+    ask(&f, &Pilot, "next", "q").unwrap();
+    let e = give(&f, &Pilot, "bench", "12 s", "q").unwrap_err();
     assert_eq!(e.id(), "result_record_invalid");
 }
 
@@ -385,7 +391,7 @@ fn a_session_that_does_not_prove_itself_writes_nothing_s_15() {
 #[test]
 fn a_reopened_store_lists_the_same_s_11() {
     let mut f = two("res-11");
-    ask(&f, &Local, "bench", "p").unwrap();
+    ask(&f, &Pilot, "bench", "p").unwrap();
     ask(&f, &Pilot, "later", "q").unwrap();
     give(&f, &Session("s-p"), "bench", "12 s\nwarm", "").unwrap();
     let before = listed(&f, &Pilot, "");
@@ -397,7 +403,7 @@ fn a_reopened_store_lists_the_same_s_11() {
 #[test]
 fn a_delivery_does_not_wait_for_a_work_item_being_ended_s_16() {
     let f = two("res-16");
-    ask(&f, &Local, "bench", "p").unwrap();
+    ask(&f, &Pilot, "bench", "p").unwrap();
     // what `agents.chantier.end` holds while it returns containers
     let held = lock(&f.agents.data().unwrap()).unwrap();
     let (done, waits) = std::sync::mpsc::channel();
@@ -406,7 +412,7 @@ fn a_delivery_does_not_wait_for_a_work_item_being_ended_s_16() {
         drop(held);
         first.is_ok()
     });
-    give(&f, &Local, "bench", "12 s", "p").unwrap();
+    give(&f, &Pilot, "bench", "12 s", "p").unwrap();
     done.send(()).ok();
     assert!(end.join().unwrap(), "the delivery waited for the lock");
 }
@@ -423,9 +429,9 @@ fn an_unreadable_record_counts_unless_it_is_closed_s_17() {
     bad("open", "awaited");
     bad("gone", "closed");
     for i in 0..19 {
-        ask(&f, &Local, &format!("r-{i}"), "p").unwrap();
+        ask(&f, &Pilot, &format!("r-{i}"), "p").unwrap();
     }
-    assert_eq!(refused(ask(&f, &Local, "one-more", "p")), "result_limit");
+    assert_eq!(refused(ask(&f, &Pilot, "one-more", "p")), "result_limit");
     let out = call(&f, &Pilot, LIST, val(&[], &[])).unwrap();
     let Some(Value::List(l)) = field_of(&out, "unreadable") else {
         panic!("unreadable")
