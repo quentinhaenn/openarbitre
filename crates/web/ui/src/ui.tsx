@@ -53,7 +53,7 @@ export const CardHead = ({ title, sub, right }: { title: ReactNode; sub?: ReactN
   <div data-card-head className="flex items-center justify-between gap-3 px-4 pt-3.5 pb-2">
     <div>
       <h2 className="text-sm font-medium text-ink">{title}</h2>
-      {sub && <p className="text-xs text-soft">{sub}</p>}
+      {sub && <p className="text-sm text-soft">{sub}</p>}
     </div>
     {right}
   </div>
@@ -88,7 +88,7 @@ export function LevelCount({ critical, total }: { critical: number; total: numbe
   const { urgent, rest, label } = levelSplit(critical, total)
   if (!urgent && !rest) return null
   return (
-    <span aria-label={label} title={label} className="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums">
+    <span aria-label={label} title={label} className="inline-flex items-center gap-1 text-xs font-medium tabular-nums">
       {urgent > 0 && <span className="inline-flex items-center gap-1 rounded-full bg-error py-px pr-1.5 pl-1 text-on-status"><span className="size-1.5 rounded-full bg-surface" />{urgent}</span>}
       {rest > 0 && <span className="rounded-full bg-surface px-1.5 py-px ring-1 ring-line-strong">{rest}</span>}
     </span>
@@ -96,7 +96,7 @@ export function LevelCount({ critical, total }: { critical: number; total: numbe
 }
 
 export const Badge = ({ className, children }: { className?: string; children: ReactNode }) => (
-  <span className={cx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[13px] font-medium whitespace-nowrap', className ?? 'bg-hover text-ink')}>{children}</span>
+  <span className={cx('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-sm font-medium whitespace-nowrap', className ?? 'bg-hover text-ink')}>{children}</span>
 )
 
 const LEVEL = {
@@ -168,7 +168,7 @@ export const Empty = ({ icon: I = CircleDot, art, title, sub }: { icon?: typeof 
   <div className="flex flex-col items-center gap-1 px-6 py-10 text-center">
     {art ?? <I className="mb-1 size-6 text-soft" aria-hidden />}
     <p className="font-medium text-ink">{title}</p>
-    {sub && <p className="text-xs text-soft">{sub}</p>}
+    {sub && <p className="text-sm text-soft">{sub}</p>}
   </div>
 )
 
@@ -185,14 +185,14 @@ export function Loading() {
   }, [round])
   if (stalled)
     return (
-      <div role="alert" className="flex items-center gap-3 px-4 py-4 text-[13px] text-soft">
+      <div role="alert" className="flex items-center gap-3 px-4 py-4 text-sm text-soft">
         <span>This did not load: the server did not answer in time.</span>
         <Button size="sm" onClick={() => (reload(), setRound((n) => n + 1))}>Retry</Button>
       </div>
     )
   return (
     <div aria-busy="true" aria-label="Loading">
-      <p className="px-4 pt-3 text-[13px] text-soft">Loading…</p>
+      <p className="px-4 pt-3 text-sm text-soft">Loading…</p>
       {[0, 1, 2].map((i) => (
         <div key={i} className="mx-4 my-3 h-10 rounded bg-hover" />
       ))}
@@ -223,7 +223,7 @@ export function MoreMenu({ label, items }: { label: string; items: { label: stri
       {open && (
         <div role="menu" aria-label={label} className="absolute right-0 z-20 mt-1 flex min-w-44 flex-col rounded-md border border-line bg-surface py-1 shadow-pop">
           {items.map((it) => (
-            <button key={it.label} type="button" role="menuitem" disabled={it.disabled} title={it.title} onClick={() => (setOpen(false), it.onClick())} className="cursor-pointer px-3 py-1.5 text-left text-[13px] hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50">
+            <button key={it.label} type="button" role="menuitem" disabled={it.disabled} title={it.title} onClick={() => (setOpen(false), it.onClick())} className="cursor-pointer px-3 py-1.5 text-left text-sm hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50">
               {it.label}
             </button>
           ))}
@@ -238,7 +238,7 @@ export function ConfirmButton({ label, question, confirmLabel = 'Yes, remove', o
   const [ask, setAsk] = useState(false)
   if (!ask) return <Button size="sm" v="danger" onClick={() => setAsk(true)}>{label}</Button>
   return (
-    <span role="group" aria-label={question} className="flex flex-wrap items-center gap-2 text-[13px]">
+    <span role="group" aria-label={question} className="flex flex-wrap items-center gap-2 text-sm">
       <b>{question}</b>
       {children}
       <Button size="sm" v="risky" onClick={() => (setAsk(false), onConfirm())}>{confirmLabel}</Button>
@@ -251,13 +251,13 @@ export function ConfirmButton({ label, question, confirmLabel = 'Yes, remove', o
 export function NotYet({ part, inline, children }: { part: GreyedId; inline?: boolean; children?: ReactNode }) {
   const g = GREYED[part]
   return (
-    <div aria-disabled="true" className={cx('rounded-lg border border-dashed border-line-strong bg-page text-soft select-none', inline ? 'px-3 py-2 text-[13px]' : 'px-5 py-5')}>
+    <div aria-disabled="true" className={cx('rounded-lg border border-dashed border-line-strong bg-page text-soft select-none', inline ? 'px-3 py-2 text-sm' : 'px-5 py-5')}>
       <p className="flex items-center gap-2 font-medium text-soft">
         <Lock className="size-3.5" aria-hidden />
         {g.title}
         <Badge className="bg-track text-soft">Not implemented yet</Badge>
       </p>
-      <p className="mt-1 text-xs" title={`Made real by ${g.story}`}>{g.what}</p>
+      <p className="mt-1 text-sm" title={`Made real by ${g.story}`}>{g.what}</p>
       {children}
     </div>
   )
@@ -265,7 +265,7 @@ export function NotYet({ part, inline, children }: { part: GreyedId; inline?: bo
 
 /** A part whose module is off: says so and links to Settings › Modules; the link never flips by itself (ST-65). */
 export const ModuleOff = ({ module, className }: { module: string; className?: string }) => (
-  <p className={cx('text-[13px] text-soft', className)}>
+  <p className={cx('text-sm text-soft', className)}>
     {offSentence(module)} <a className="font-medium text-action underline" href={href({ page: 'settings', m: module })}>Turn on</a>
   </p>
 )
@@ -293,7 +293,7 @@ export function ChipInput({ label, values, onChange, tone, clean = (t) => t, onT
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5 rounded-md border border-line-strong bg-surface p-1.5">
       {values.map((v) => (
-        <span key={v} className={cx('inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-[13px] ring-1', tone?.(v) ?? 'bg-hover text-ink ring-line-strong')}>
+        <span key={v} className={cx('inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2.5 text-sm ring-1', tone?.(v) ?? 'bg-hover text-ink ring-line-strong')}>
           {v}
           <button type="button" aria-label={`Remove ${v}`} disabled={disabled} onClick={() => onChange(removeTarget(values, v))} className="cursor-pointer rounded-full p-0.5 hover:bg-black/10 disabled:cursor-not-allowed"><X className="size-3" aria-hidden /></button>
         </span>
@@ -307,7 +307,7 @@ export function ChipInput({ label, values, onChange, tone, clean = (t) => t, onT
         onChange={(e) => { setDraft(e.target.value); onType?.(e.target.value) }}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }}
         onBlur={add}
-        className="h-7 min-w-40 flex-1 bg-transparent px-1 text-[13px] outline-none"
+        className="h-7 min-w-40 flex-1 bg-transparent px-1 text-sm outline-none"
       />
       <datalist id={list}>{options.map((o) => <option key={o} value={o} />)}</datalist>
     </div>
@@ -318,7 +318,7 @@ export const Field = ({ label, effect, children }: { label: string; effect: stri
   <div className="flex items-center justify-between gap-8 border-t border-line px-5 py-4 first:border-t-0">
     <div>
       <p className="font-medium">{label}</p>
-      <p className="text-xs text-soft">{effect}</p>
+      <p className="text-sm text-soft">{effect}</p>
     </div>
     {children}
   </div>

@@ -50,7 +50,7 @@ function AddTask({ project }: { project: string }) {
   }
   return (
     <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (title.trim()) void add() }}>
-      <input aria-label="New task" placeholder="Add a task" value={title} disabled={!real} title={real ? undefined : 'This server cannot file a task under a project yet.'} onChange={(e) => setTitle(e.target.value)} className="h-8 flex-1 rounded-md border border-line-strong px-2.5 text-[13px] disabled:opacity-50" />
+      <input aria-label="New task" placeholder="Add a task" value={title} disabled={!real} title={real ? undefined : 'This server cannot file a task under a project yet.'} onChange={(e) => setTitle(e.target.value)} className="h-8 flex-1 rounded-md border border-line-strong px-2.5 text-sm disabled:opacity-50" />
       <Button type="submit" size="sm" disabled={!title.trim() || !real || busy}>Add</Button>
     </form>
   )
@@ -84,7 +84,7 @@ function Repositories({ project, repos }: { project: string; repos: string[] }) 
             <li key={repo} className="space-y-2 px-4 py-3">
               <div className="flex flex-wrap items-center gap-3">
                 <code className="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-ink">{repo}</code>
-                <span className="flex-1 text-[13px] text-soft">{x ? setupLine(x) : real ? 'Setup state not read.' : 'Setup state: not available yet from the local service.'}</span>
+                <span className="flex-1 text-sm text-soft">{x ? setupLine(x) : real ? 'Setup state not read.' : 'Setup state: not available yet from the local service.'}</span>
                 {x && <Button size="sm" disabled={!canReplay(x)} title={canReplay(x) ? undefined : 'Replay needs an ended setup on a trusted repository.'} onClick={() => void replay(x)}>Replay setup</Button>}
               </div>
               <RulesCard repo={repo} />
@@ -180,7 +180,7 @@ export function Project() {
             <Card className="overflow-hidden">
               <CardHead title="What this project knows" sub={<a className="underline" href={href({ page: 'knowledge', project: name })}>Open Knowledge</a>} />
               <ul className="divide-y divide-line border-t border-line">
-                {(notes ?? []).map((n) => <li key={n.id} className="px-4 py-2.5 text-[13px]">{n.statement}</li>)}
+                {(notes ?? []).map((n) => <li key={n.id} className="px-4 py-2.5 text-sm">{n.statement}</li>)}
               </ul>
               {notes && notes.length === 0 && (
                 <>
@@ -196,7 +196,7 @@ export function Project() {
           {stories ? <ProjectProgress stories={stories} /> : <Loading />}
           <Card className="overflow-hidden" id="settings">
             <CardHead title="Project settings" sub="Declared on this device." />
-            <div className="space-y-1 border-t border-line px-4 py-3 text-[13px]">
+            <div className="space-y-1 border-t border-line px-4 py-3 text-sm">
               <p className="font-medium">Repositories</p>
               <ul className="flex flex-wrap gap-1.5">{row.repos.map((r) => <li key={r}><code className="rounded bg-hover px-1.5 py-0.5 font-mono text-xs text-ink">{r}</code></li>)}</ul>
               <p className="text-xs text-soft">Project setup is above, under "Set up this project".</p>
