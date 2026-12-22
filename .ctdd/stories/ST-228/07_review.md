@@ -47,6 +47,10 @@ Wrong cases, all caught, tried before the lock was given to Chrome: no watcher (
 
 **A step that depended on chance.** In `lost-answer.mjs`, "the page is free while the reads hang" failed 2 times in 40: when the page had six reads waiting, they held all of Chrome's connections, and the next action could not leave. The stub now leaves only the reads that follow an action without an answer, four at most. Wrong case tried, a page that waits for its reads: the old and the new step fail on the same five actions of six (`runInWindow` passes in both: it does not go through the line that was changed). The second reading found that a page waiting only for the Touch ID window's state could pass: that read is held too now. A page that piles up reads until no connection is left is no longer caught here; it is the limit accepted in ST-214.
 
+## Final checks (2026-12-22, evening), after the amendments of the second reading
+
+On tree `e4161aba`: 26 tests of the runner; the six journeys (`lost-answer` 126 of 126); 32 render rules; leftovers 0 failures in 20; the step that depended on chance, 0 in 20; two wrong pages, each caught on 5 actions of 6; no Chrome and no folder left. Then `main` was merged (documents only) and the stub of `lost-answer.mjs` took its reserved actions from `crates/cli/tests/pilot_only/` instead of a copied list: same result for its 56 actions, `lost-answer` 126 of 126. These last changes were not read by the reviewer.
+
 ## Not checked
 
 Linux.

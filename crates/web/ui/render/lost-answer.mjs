@@ -1,7 +1,7 @@
 // ST-214 [J]. Run after the UI build: a lost, unreadable or missing answer, against a stubbed service. No engine, no network.
 // Rules: .ctdd/stories/ST-214/02_specs.md.
 import { cleanup, connect, findChrome, launchChrome, openPage, pollUntil, shots } from './check.mjs'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -61,12 +61,10 @@ const ACTIONS = [
   'prs.list', 'prs.account.list', 'prs.version', 'prs.merge', 'diff.summary', 'diff.summarize',
 ]
 
-/** The `pilot_only` ones, as the server declares them. Like the server, the stub refuses an action sent by the other route. */
-const RESERVED = new Set([
-  'agents.gesture.grant', 'agents.gesture.done', 'agents.gesture.send-back', 'agents.gesture.defer', 'agents.gesture.tick', 'agents.gesture.sub-add',
-  'agents.session.send', 'agents.orchestrator.thread', 'agents.chantier.decide', 'agents.chantier.reopen', 'agents.setup.start', 'agents.setup.mark', 'agents.trust.set', 'agents.story.draft',
-  'agents.roadmap.dates.set', 'anvil.kg.question.answer', 'anvil.module.switch', 'anvil.settings.set', 'inbox.triage', 'inbox.edit', 'inbox.accept', 'inbox.dismiss', 'prs.merge',
-])
+/** The `pilot_only` ones, as `crates/cli/tests/pilot.rs` checks them on the server. Like the server, the stub refuses an action sent by the other route. */
+const DECLARED = new URL('../../../cli/tests/pilot_only/', import.meta.url)
+const RESERVED = new Set(readdirSync(DECLARED).filter((f) => f.endsWith('.txt')).flatMap((f) =>
+  readFileSync(new URL(f, DECLARED), 'utf8').split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean)))
 
 const READS = {
   actions: () => ({ actions: ACTIONS.map((name) => ({ name, pilot_only: RESERVED.has(name), inputs: name === 'plan.add' ? ['project'] : [] })) }),
