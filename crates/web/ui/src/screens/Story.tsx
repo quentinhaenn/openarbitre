@@ -2,7 +2,7 @@
 import { AlertTriangle, ArrowLeft, Ban, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, Lock, Pause, SkipForward, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { clearIf } from '../card.ts'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, NOTHING_SENT, joinStories, notDone, noteTarget, openTasks, openTasksLine, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, groups, kindWord, NOTE_MAX, NOTHING_SENT, joinStories, notDone, noteTarget, openTasks, openTasksLine, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -18,7 +18,8 @@ export function useStories(repos: string[]): Story[] | null {
   const { can } = useStore()
   const r = useReads(ACTION, repoGroups(repos).map((repo) => ({ repo })))
   const c = useRead(CHANTIER_LIST, {}, can([CHANTIER_LIST]).real)
-  return can([ACTION]).real && r?.every((x) => x.ok) ? withAlerts(joinStories(r.map((x) => (x.ok ? x.data : {}))), c?.ok ? c.data : {}) : null
+  const stories = joinStories(r)
+  return can([ACTION]).real && stories ? withAlerts(stories, c?.ok ? c.data : {}) : null
 }
 
 const CELL: Record<CellState, string> = {
@@ -105,7 +106,7 @@ export function StoryTable({ stories }: { stories: Story[] }) {
   )
 }
 
-const TABS = [['Not done', notDone], ['Done', finished], ['All', () => true]] as const
+const TABS = [['Not done', notDone], ['Done', (s: Story) => !notDone(s)], ['All', () => true]] as const
 
 /** Frame 09.2: every story, its kind of code and its eight steps. */
 export function StoriesTable({ stories }: { stories: Story[] }) {

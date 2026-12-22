@@ -1,5 +1,5 @@
 // Story progress (ST-52): rows of `agents.progress.list` and the pure rules the screens use.
-import { list, num, str, strings, type Obj } from './api.ts'
+import { list, num, str, strings, type Obj, type Result } from './api.ts'
 import { ageWords } from './orchestrator.ts'
 
 export const ACTION = 'agents.progress.list'
@@ -60,9 +60,12 @@ export function repoGroups(repos: string[]): string[][] {
 /** The first 20 absolute repositories, for the actions asked once. */
 export const absolute = (repos: string[]): string[] => repoGroups(repos)[0]
 
-/** The answers to the groups as one list: each answer carries the whole store, so it is kept once. */
-export const joinStories = (answers: Obj[]): Story[] =>
-  answers.flatMap((d, i) => toStories(d).filter((s) => i === 0 || s.source !== 'store')).sort((a, b) => (a.story.toLowerCase() < b.story.toLowerCase() ? -1 : a.story.toLowerCase() > b.story.toLowerCase() ? 1 : 0))
+/** The answers to the groups as one list, a failed group left out; `null` when none answered. Each carries the whole store, kept once. */
+export function joinStories(answers: Result[] | null): Story[] | null {
+  const data = (answers ?? []).flatMap((a) => (a.ok ? [a.data] : []))
+  if (!data.length) return null
+  return data.flatMap((d, i) => toStories(d).filter((s) => i === 0 || s.source !== 'store')).sort((a, b) => (a.story.toLowerCase() < b.story.toLowerCase() ? -1 : a.story.toLowerCase() > b.story.toLowerCase() ? 1 : 0))
+}
 
 /** A project's stories: those whose repository is one of its own, whatever their source. */
 export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => repos.includes(s.repo))
@@ -82,6 +85,7 @@ function slots(name: string): number[] {
   if (name === 'code') return [5, 6]
   if (name.startsWith('impl')) return [6]
   if (name.startsWith('review')) return [7]
+  if (name.startsWith('devil')) return [4]
   const i = ['story', 'specs', 'archi', 'plan', 'da', 'skeleton'].indexOf(name)
   return i < 0 ? [] : [i]
 }
@@ -130,8 +134,8 @@ export type State = 'unreadable' | 'waiting' | 'ended' | 'deferred' | 'abandoned
 /** What a story with no step finished is called: empty when one was, or when a step is neither skipped, closed nor abandoned (ST-233). */
 export const unfinished = (steps: Step[]): 'abandoned' | 'closed' | 'inapplicable' | '' => {
   if (steps.length === 0 || !steps.every((x) => ['skipped', 'admin_closed', 'abandoned'].includes(x.state))) return ''
-  if (steps.some((x) => x.state === 'abandoned')) return 'abandoned'
-  return steps.every((x) => x.state === 'skipped') ? 'inapplicable' : 'closed'
+  if (steps.some((x) => x.state === 'admin_closed')) return 'closed'
+  return steps.some((x) => x.state === 'abandoned') ? 'abandoned' : 'inapplicable'
 }
 export function stateOf(s: Story): State {
   if (s.unreadable) return 'unreadable'

@@ -44,6 +44,7 @@ test('abandoned tasks and put-off steps are said for what they are (ST-233)', ()
   const one = (s: ReturnType<typeof of>) => buildRows([], [s], NOW, 0)[0]
   assert.equal(one(of(['done'])).step, 'All steps finished')
   assert.equal(one(of(['done', 'deferred'])).step, 'Remaining steps deferred')
+  assert.deepEqual([['abandoned', 'skipped'], ['skipped'], ['admin_closed', 'abandoned']].map((x) => one(of(x)).step), ['Abandoned', 'No applicable step', 'Closed'])
   assert.match(one(of(['done'])).wait.cause, /Declared complete with pull request #7/)
 })
 

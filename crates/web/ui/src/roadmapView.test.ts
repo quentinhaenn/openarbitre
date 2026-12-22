@@ -36,6 +36,14 @@ test('each way a step ends fills the bar, except deferred and unknown, which the
   assert.equal(phaseBar(story([...names.map((n) => [n, 'done'] as [string, string]), ['review', 'unknown']])).name, 'Unknown status')
 })
 
+test('a current or deferred step that no column shows is never "Done" (ST-233)', () => {
+  const of = (current: string, name: string, state: string) => phaseBar({ ...story([['story', 'done'], [name, state]]), current })
+  assert.deepEqual([of('devil_advocate', 'devil_advocate', 'to_validate').name, of('devil_advocate', 'devil_advocate', 'to_validate').segments[4]], ['Challenge', 'current'])
+  assert.equal(of('security', 'security', 'to_validate').name, 'security')
+  assert.equal(of('', 'security', 'deferred').name, 'Deferred')
+  assert.equal(of('security', 'security', 'unknown').name, 'Unknown status')
+})
+
 const rows = [
   { id: 's1', chantier: 'st-9', tier: '2', state: 'stopped', shown: 'finished' },
   { id: 's2', chantier: 'st-9', tier: '3', state: 'active', shown: 'working' },

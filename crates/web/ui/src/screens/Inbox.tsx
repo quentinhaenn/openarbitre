@@ -270,7 +270,7 @@ export function Inbox() {
   const canEdit = s.can(['inbox.edit']).real
   const win = needsWindow(s.presence?.open)
   const prog = useReads(ACTION, repoGroups(projects.flatMap((p) => p.repos)).map((repo) => ({ repo })), s.can([ACTION]).real)
-  const closed = new Set(joinStories((prog ?? []).map((x) => (x.ok ? x.data : {}))).filter(finished).map((x) => x.story.toUpperCase()))
+  const closed = new Set((joinStories(prog) ?? []).filter(finished).map((x) => x.story.toUpperCase()))
   const every = r?.ok ? toFrictions(r.data) : []
   const { fresh, refine, done, rest } = sections(inScopeRows(every, scope, envOf), closed)
   const linkGroup = async () => {

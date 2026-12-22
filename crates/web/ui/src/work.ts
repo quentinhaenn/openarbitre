@@ -1,6 +1,6 @@
 // Work rows: one per work item, from `agents.session.list` (observed) and `agents.progress.list` (declared). Pure; the page passes `now`. Tested by work.test.ts.
 import { shownOf, silentLine, type Session } from './model.ts'
-import { stateOf, stepWord, titleOf, waitingStep, type Story } from './progress.ts'
+import { stateOf, STATE_WORDS, stepWord, titleOf, unfinished, waitingStep, type Story } from './progress.ts'
 import { bandOf, conditionWords, ownerLabel, type Blocking, type View } from './view.ts'
 
 /** you: the pilot must act; trouble: failed or unobservable; working; waits: a normal wait; done. Order is the sort order. */
@@ -154,6 +154,8 @@ export function remainingOf(s?: Story): string {
 const stepOf = (s?: Story) => {
   if (s?.current) return `Step: ${s.current}`
   if (!s || s.steps.length === 0) return 'No step declared'
+  const none = unfinished(s.steps)
+  if (none) return STATE_WORDS[none]
   return s.steps.some((x) => x.state === 'deferred') ? 'Remaining steps deferred' : 'All steps finished'
 }
 

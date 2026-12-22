@@ -247,7 +247,7 @@ test('a story where nothing was finished says so: "Abandoned" or "Closed", and i
   for (const [s, state, word] of [
     [of('abandoned', 'abandoned'), 'abandoned', 'Abandoned'],
     [of('skipped', 'abandoned'), 'abandoned', 'Abandoned'],
-    [of('admin_closed', 'abandoned'), 'abandoned', 'Abandoned'],
+    [of('admin_closed', 'abandoned'), 'closed', 'Closed'],
     [of('skipped', 'skipped'), 'inapplicable', 'No applicable step'],
     [of('admin_closed', 'admin_closed'), 'closed', 'Closed'],
     [of('admin_closed', 'skipped'), 'closed', 'Closed'],
@@ -261,7 +261,13 @@ test('the repositories are asked in groups of 20 and the answers joined: a store
   assert.deepEqual(repoGroups([...repos, '/r0', 'owner/name']).map((g) => g.length), [20, 1])
   assert.deepEqual(repoGroups([]), [[]])
   const row = (name: string, source: string, repo = '') => ({ story: name, source, repo })
-  const joined = joinStories([{ stories: [row('b', 'repo', '/r0'), row('s', 'store')] }, { stories: [row('a', 'repo', '/r20'), row('s', 'store'), row('b', 'repo', '/r20')] }])
+  const answer = (...stories: ReturnType<typeof row>[]) => ({ ok: true as const, data: { stories } })
+  const failed = { ok: false as const, id: 'store_busy', message: 'no' }
+  const second = answer(row('a', 'repo', '/r20'), row('s', 'store'), row('b', 'repo', '/r20'))
+  assert.deepEqual(joinStories([failed, second])!.map((s) => s.story), ['a', 'b', 's'])
+  assert.equal(joinStories([failed, failed]), null)
+  assert.equal(joinStories(null), null)
+  const joined = joinStories([answer(row('b', 'repo', '/r0'), row('s', 'store')), second])!
   assert.deepEqual(joined.map((s) => `${s.story}${s.repo}`), ['a/r20', 'b/r0', 'b/r20', 's'])
 })
 
