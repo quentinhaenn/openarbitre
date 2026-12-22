@@ -1331,6 +1331,16 @@ fn only_the_files_of_the_checkout_get_a_new_date() {
     std::os::unix::fs::symlink(&outside, d.join("far.txt")).unwrap();
     let date = |p: &Path| std::fs::metadata(p).unwrap().modified().unwrap();
     let before = date(&outside);
+    let stray = d.join("laws/stray.spec");
+    std::fs::write(&stray, "").unwrap();
+    let e = verify_in(&d, Path::new("target")).expect_err("a spec without its law");
+    assert_eq!(e.id(), "law_check_failed");
+    assert_eq!(
+        date(&d.join("target.txt")),
+        before,
+        "refused first, no new date"
+    );
+    std::fs::remove_file(&stray).unwrap();
     let _ = verify_in(&d, Path::new("target"));
     assert_eq!(date(&outside), before, "a link does not reach outside");
     assert!(

@@ -1071,6 +1071,28 @@ fn verdict_line(v: &Verdict) -> String {
         .to_string()
 }
 
+/// Gives the files of the checkout the current date, so that cargo builds what is on the disk (docs/decisions/verify-stale-build.md).
+fn renew_dates(root: &Path) -> Result<(), ActionError> {
+    let now = std::time::SystemTime::now();
+    let inside = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    for name in repo::list(root)? {
+        let path = root.join(&name);
+        // a link is followed inside the checkout only
+        if path.is_symlink() && !path.canonicalize().is_ok_and(|p| p.starts_with(&inside)) {
+            continue;
+        }
+        std::fs::File::open(&path)
+            .and_then(|f| f.set_modified(now))
+            .map_err(|e| {
+                refusal(
+                    "law_unwritable",
+                    format!("cannot give {name} the current date ({e}); no test was run"),
+                )
+            })?;
+    }
+    Ok(())
+}
+
 /// Runs `cargo test` of `krate` with the hits going to `hits`; the merged output of both streams.
 fn cargo_test(
     root: &Path,
@@ -1266,7 +1288,7 @@ async fn verify<S: Store>(
     ctx: &Context<'_, S>,
 ) -> Result<Value, ActionError> {
     let root = repo::root(cwd)?;
-    // A target dir outside the repository may hold a same-named crate of another one, seen as fresh: clean the crate, one run at a time.
+    // One run at a time: runs may share a target dir.
     let one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let names = listed(&root)?;
     // The revision is read before what it dates: specs here, laws and code in `precheck` (RG-209-9).
@@ -1332,17 +1354,14 @@ async fn verify<S: Store>(
             format!("cannot create {}", hits.display()),
         )
     })?;
+    if let Err(e) = renew_dates(&root) {
+        let _ = std::fs::remove_dir_all(&hits);
+        return Err(e);
+    }
     let mut found = Vec::new();
     let mut skipped = Vec::new();
     let mut commands = Vec::new();
     for krate in &crates {
-        if !target.starts_with(&root) {
-            let _ = std::process::Command::new("cargo")
-                .args(["clean", "-p", krate])
-                .current_dir(&root)
-                .env("CARGO_TARGET_DIR", &target)
-                .output();
-        }
         let features = crate_list
             .iter()
             .find(|(n, _)| n == krate)
