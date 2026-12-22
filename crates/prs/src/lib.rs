@@ -7,7 +7,9 @@ pub mod rules;
 pub mod sim;
 pub mod triage;
 
-pub use model::{Check, CheckState, Listing, Mergeable, Pr, PrState, Role, Token, Verdict};
+pub use model::{
+    Check, CheckState, ItemState, Listing, Mergeable, Pr, PrState, Role, Token, Verdict,
+};
 pub use port::{AccountError, MergeAnswer, MergeError, PullForge, ReadError};
 pub use rules::{
     Checked, Refusal, blocker, decide, head_ok, login_ok, message_ok, message_with_override,

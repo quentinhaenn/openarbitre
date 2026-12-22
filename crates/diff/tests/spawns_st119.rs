@@ -9,6 +9,8 @@ use std::process::Command;
 use anvil_codegraph::extract_rust;
 use anvil_diff::summarize_with;
 
+const INV: &str = "format = 1\n[[invariant]]\nname = \"r\"\ndescription = \"d\"\nfrom = \"rust:fx::m1\"\nnever_imports = [\"rust:std::fs\"]\n";
+
 fn git(d: &Path, args: &[&str]) {
     let ok = Command::new("git")
         .current_dir(d)
@@ -34,6 +36,7 @@ fn repo(d: &Path) {
     for n in 0..10 {
         put(d, &format!(".ctdd/stories/ST-{n}/zones.toml"), "Gen = []\n");
     }
+    put(d, ".anvil/invariants.toml", INV);
     let mut lib = String::new();
     for i in 0..30 {
         put(d, &format!("src/m{i}.rs"), &format!("pub fn f{i}() {{}}\n"));
@@ -92,7 +95,10 @@ fn summarize_spawns_no_worktree_and_no_per_file_process() {
         .collect();
     let with = |needle: &str| calls.iter().filter(|c| c.contains(needle)).count();
     assert_eq!(with("worktree add"), 0, "{calls:#?}");
-    assert_eq!(with("cat-file blob"), 0, "{calls:#?}");
+    // the invariants file of head and base, each read by the check and for the rule names
+    assert_eq!(with("cat-file blob"), 4, "{calls:#?}");
     // one batch reader per tree read (head, base, tip, the list blobs), never one process per file
     assert!(with("cat-file --batch") <= 8, "{calls:#?}");
+    // whole trees: head for the check, head and base for the decisions; none for law checks
+    assert_eq!(with("--full-tree"), 3, "{calls:#?}");
 }

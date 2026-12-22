@@ -481,6 +481,9 @@ fn checks_in(
     checks: &[String],
     index: &dyn Fn(&str) -> anvil_codegraph::FileIndex,
 ) -> Vec<Sealed> {
+    if checks.is_empty() {
+        return Vec::new();
+    }
     let Ok(tree) = checkout::read_tree(root, sha) else {
         return Vec::new();
     };
