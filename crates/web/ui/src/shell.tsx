@@ -151,7 +151,7 @@ export function WorkTabs(): ReactNode {
 }
 
 /** Three things only: service state, the fixture word, the Agent button (R-46). */
-export function StatusLine({ fixture, onAgent, agentOpen }: { fixture: boolean; onAgent: () => void; agentOpen: boolean }): ReactNode {
+export function StatusLine({ fixture, onAgent, agentOpen, children }: { fixture: boolean; onAgent: () => void; agentOpen: boolean; children?: ReactNode }): ReactNode {
   const { conn } = useStore()
   const btn = useRef<HTMLButtonElement>(null)
   const was = useRef(false)
@@ -164,7 +164,8 @@ export function StatusLine({ fixture, onAgent, agentOpen }: { fixture: boolean; 
     <div data-status-line data-conn={conn} className="flex shrink-0 items-center gap-4 border-t border-line px-5 py-1.5 text-sm text-soft max-md:mb-14">
       <span>{conn === 'live' ? 'Local service: answering' : 'Local service: not answering'}</span>
       {fixture && <span>Fixture data</span>}
-      <button ref={btn} type="button" aria-expanded={agentOpen} onClick={onAgent} className="ml-auto cursor-pointer rounded-md px-2 py-1 text-ink">Agent</button>
+      <div className="ml-auto flex items-center gap-2 max-md:hidden">{children}</div>
+      <button ref={btn} type="button" aria-expanded={agentOpen} onClick={onAgent} className="cursor-pointer max-md:ml-auto rounded-md px-2 py-1 text-ink">Agent</button>
     </div>
   )
 }

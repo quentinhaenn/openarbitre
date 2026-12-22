@@ -5,7 +5,7 @@ import { hasSecret } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
 import { projectWaiting } from './counters.ts'
 import { isCaptureKey, NEEDS } from './inbox.ts'
-import { chipText, originNote } from './presence.ts'
+import { chipText, timeLeft, originNote } from './presence.ts'
 import { onOpenTerminal } from './terminal.ts'
 import { go, href, PAGE_TITLE, useRoute } from './route.ts'
 import { followRoute, useScope, type EnvFilter } from './scope.ts'
@@ -105,7 +105,7 @@ function Shell() {
           </div>
         </main>
         <TerminalDock show={dock} onHide={() => setDock(false)} />
-        <StatusLine fixture={r.page === 'scenarios' && !!r.sel} onAgent={() => setAgent(agent === 'status' ? null : 'status')} agentOpen={agent === 'status'} />
+        <StatusLine fixture={r.page === 'scenarios' && !!r.sel} onAgent={() => setAgent(agent === 'status' ? null : 'status')} agentOpen={agent === 'status'}><Quota usage={usage} /></StatusLine>
       </div>
       <TouchPrompt />
       <ConfirmPrompt />
@@ -134,6 +134,9 @@ function Toast() {
   )
 }
 
+/** The quotas: in the status line, in the top bar on a phone, which has no room below. */
+const Quota = ({ usage }: { usage: Usage }) => <><UsageChips usage={usage} />{!usage.greyed && usage.view?.mode && <ModeWord mode={usage.view.mode} />}</>
+
 /** The top-bar pin (frame 10a): sub-steps ticked over all of the open requests that have some; a click lists them. */
 function PinChip() {
   const { cards } = useStore()
@@ -142,11 +145,12 @@ function PinChip() {
   const sum = pinned.reduce((a, c) => ({ done: a.done + subsCount(c).done, total: a.total + subsCount(c).total }), { done: 0, total: 0 })
   return (
     <details className="relative">
-      <summary className="flex h-7 cursor-pointer list-none items-center gap-1.5 rounded-full bg-action/10 px-2.5 text-xs font-medium whitespace-nowrap text-action ring-1 ring-action/40">
+      <summary title={`In progress: ${sum.done} of ${sum.total} steps done`} className="flex h-7 cursor-pointer list-none items-center gap-1.5 rounded-full bg-action/10 px-2.5 text-xs font-medium whitespace-nowrap text-action ring-1 ring-action/40">
         <ListChecks className="size-3.5" aria-hidden />
-        In progress {sum.done}/{sum.total}
+        <span className="sr-only">In progress</span>
+        {sum.done}/{sum.total}
       </summary>
-      <ul className="absolute right-0 z-20 mt-1 w-72 rounded-lg bg-surface p-1 shadow-pop ring-1 ring-line-strong">
+      <ul className="absolute right-0 z-20 mt-1 w-72 max-md:fixed max-md:inset-x-2 max-md:top-12 max-md:w-auto rounded-lg bg-surface p-1 shadow-pop ring-1 ring-line-strong">
         {pinned.map((c) => (
           <li key={c.id}>
             <a className="flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm hover:bg-page" href={href({ page: 'cockpit', g: c.id })}>
@@ -180,12 +184,11 @@ function TopBar({ usage }: { usage: Usage }) {
       {s.conn === 'down' && (
         <span data-offline role="alert" title="The local service does not answer. You see the last saved data; actions wait until it answers." className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium whitespace-nowrap text-error ring-1 ring-error/40">
           <XCircle className="size-3.5" aria-hidden />
-          <span className="max-md:sr-only">Offline<span className="max-lg:hidden">: saved data, actions paused</span></span>
+          <span className="max-[1440px]:sr-only">Offline<span className="sr-only">: saved data, actions paused</span></span>
         </span>
       )}
       <ScopeFilter />
-      <UsageChips usage={usage} />
-      {!usage.greyed && usage.view?.mode && <ModeWord mode={usage.view.mode} />}
+      {!usage.greyed && <div className="contents md:hidden"><Quota usage={usage} /></div>}
       <PinChip />
       {p &&
         (p.open && !hasSecret() ? (
@@ -195,12 +198,13 @@ function TopBar({ usage }: { usage: Usage }) {
             className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-attention/10 px-2.5 text-sm font-medium whitespace-nowrap text-attention ring-1 ring-attention/40"
           >
             <Fingerprint className="size-3.5" aria-hidden />
-            Touch ID window open elsewhere · reopen here
+            <span className="sr-only">Touch ID window open elsewhere: </span><span className="max-lg:sr-only">Reopen here</span>
           </button>
         ) : p.open ? (
-          <span className="flex h-7 items-center gap-1.5 rounded-full bg-success/10 pr-1 pl-2.5 text-xs font-medium whitespace-nowrap text-success ring-1 ring-success/40" title="Critical targets still ask Touch ID on every go.">
+          <span className="flex h-7 items-center gap-1.5 rounded-full bg-success/10 pr-1 pl-2.5 text-xs font-medium whitespace-nowrap text-success ring-1 ring-success/40" title={`${chipText(p)}. Critical targets still ask Touch ID on every go.`}>
             <Fingerprint className="size-3.5" aria-hidden />
-            {chipText(p)} · critical still asks
+            <span className="sr-only">{chipText(p)}, critical still asks</span>
+            <span aria-hidden className="max-lg:hidden">{timeLeft(p)}</span>
             <button aria-label="Close the Touch ID window" onClick={() => void s.toggleWindow()} className="grid size-5 cursor-pointer place-items-center rounded-full hover:bg-success/15">
               <X className="size-3" />
             </button>
@@ -208,11 +212,11 @@ function TopBar({ usage }: { usage: Usage }) {
         ) : (
           <button
             onClick={() => void s.toggleWindow()}
-            title="Opening the window always asks Touch ID"
+            title={`${chipText(p)}. Opening it always asks Touch ID.`}
             className="flex h-7 cursor-pointer items-center gap-1.5 rounded-full bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-soft ring-1 ring-line-strong hover:bg-page"
           >
             <Fingerprint className="size-3.5" aria-hidden />
-            <span className="min-[900px]:max-[1399px]:sr-only">{chipText(p)}</span>
+            <span className="sr-only">{chipText(p)}</span>
           </button>
         ))}
       <Button v="ghost" size="icon" disabled={!ready} aria-label="Note a friction" title={ready ? 'Note a friction (F)' : 'Note a friction: turn the inbox on in the Inbox screen'} onClick={() => setCapture(true)}>
@@ -351,7 +355,7 @@ function ScopeFilter() {
 
 const MODE_TONE = { ok: 'text-soft ring-line-strong', warn: 'bg-attention/10 text-attention ring-attention/40', crit: 'bg-error/10 text-error ring-error/40' } as const
 const ModeWord = ({ mode }: { mode: { label: string; tone: keyof typeof MODE_TONE; hint: string } }) => (
-  <span title={`Quota mode (from the highest of the 5-hour and 7-day usage). ${mode.hint}`} className={cx('flex h-7 items-center rounded-full px-2.5 text-xs font-medium whitespace-nowrap ring-1', MODE_TONE[mode.tone])}>Quota: {mode.label.toLowerCase()}</span>
+  <span title={`Quota mode (from the highest of the 5-hour and 7-day usage). ${mode.hint}`} className={cx('flex h-7 items-center rounded-full px-2.5 text-sm font-medium whitespace-nowrap ring-1', MODE_TONE[mode.tone])}>Quota: {mode.label.toLowerCase()}</span>
 )
 
 /** The Projects view: every project, and New project. */

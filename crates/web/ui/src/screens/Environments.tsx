@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 import { useRead, useStore } from '../store.tsx'
 import { Button, Card, ChipInput, Field, UNSERVED } from '../ui.tsx'
 import { GetStarted } from './GetStarted.tsx'
-import { hasSecret, post, pilot, num } from '../api.ts'
-import { outcomeLine } from '../card.ts'
+import { hasSecret, isUnknown, post, pilot, num, sent } from '../api.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { ENVIRONMENTS, toAccounts, toConnect, usableLogins, type Connect } from '../prs.ts'
 import { canConnect, githubBinding, googleBinding, hoursToMinutes, minutesToHours, resumeEnv, shouldReport, shownCalendars, toEnvironments, toGoogle, totalText, type EnvRow, type Google } from '../environments.ts'
 
@@ -132,12 +132,10 @@ function Capacity({ row, minutes, other }: { row: EnvRow; minutes: number | unde
   const can = s.can(['plan.capacity.set']).real
   const save = async () => {
     if (m === null) return
-    const r = await post('plan.capacity.set', { environment: row.environment, minutes: m })
+    const r = await sent(post('plan.capacity.set', { environment: row.environment, minutes: m }))
     s.setSay(r.ok ? { ok: true, text: `${row.environment} capacity is ${minutesToHours(m)} h a day.` } : outcomeLine(r))
-    if (r.ok) {
-      setV('')
-      s.reload()
-    }
+    if (r.ok) setV(clearIf(v))
+    if (r.ok || isUnknown(r)) s.reload()
   }
   return (
     <Field label="Capacity" effect={`Hours a day for arbitration, in quarter hours (${row.environment === 'personal' ? '0 to 24' : '0.25 to 24'}).${other === undefined || minutes === undefined ? '' : ` Both environments: ${totalText(minutes, other)} a day.`}`}>

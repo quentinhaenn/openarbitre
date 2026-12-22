@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { read } from '../api.ts'
 import { locatorOfSel } from '../live.ts'
 import { useRoute } from '../route.ts'
-import { outcomeLine } from '../card.ts'
+import { clearIf, outcomeLine } from '../card.ts'
 import { ENVIRONMENTS, locatorText, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
 import { ageWords, groupRows, rowKey, scoreWords, SORT_MODES, toggleOpen, type SortMode } from '../review.ts'
@@ -155,7 +155,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
     const r = await st.runInWindow('diff.review', diffReviewInput(pr.locator, pr.head, d, state, text), `Open the Touch ID window to record your review of ${d.id}.`)
     if (!r) return
     if (!r.ok) st.setSay(outcomeLine(r))
-    else (setRejecting(null), setReason(''))
+    else (setRejecting((x) => (x === d.id ? null : x)), setReason(clearIf(reason)))
     setN((x) => x + 1)
   }
   const items = rv?.items ?? []
