@@ -116,6 +116,8 @@ For every wait, show the condition, how long it has lasted, who can lift it and 
 
 During a real workday, count unsolicited interruptions and the pilot’s “where are we?” requests. When a request is still necessary, record which fact or link was missing. Use those gaps to prioritise the next change.
 
+**Reference case (22 December 2026).** The local narration results were ready for an hour before the pilot knew; he had asked for them. A finished task whose result waits for the pilot without his knowledge is a product failure. Work and Needs you must announce a delivery the pilot asked for as soon as it is usable, apart from progress, with the result, where it is and any decision expected.
+
 ## 3. What to deliver, in order of user value
 
 The [usage milestones](positioning.md) describe behaviour to observe. The [S1–S5 scenarios](../.ctdd/cadre/mvp/scenarios/README.md) and R0–R6 rehearsals test integration. A merged PR or passing fixture alone establishes neither adoption nor mastery.
@@ -234,7 +236,7 @@ Evaluate forecasts on later work using only facts available at prediction time. 
 
 > Take responsibility for delivery within the agreed objective, budget and boundaries. Settle reversible technical and interaction choices yourself. Keep one accountable owner per workstream and group related tasks. Reuse accepted specifications. Reopen a decision only when new evidence changes it.
 >
-> Keep progress visible in Anvil. Spare me routine status messages. Continue independent work when one unit stops. Bring non-urgent decisions together at reception. For a real stop, describe the decision, the evidence, your recommendation, its cost and what it unblocks.
+> Keep progress visible in Anvil. Spare me routine status messages, but notify me at once when a result I asked for becomes usable, even while other work continues: the essential result, where it is and any decision expected, in one to three lines. A progress report is optional; a delivery notice is not. Verify in proportion to the blast radius and never twice on the same tree: this Mac is my workstation, not anyone's private CI runner. Continue independent work when one unit stops. Bring non-urgent decisions together at reception. For a real stop, describe the decision, the evidence, your recommendation, its cost and what it unblocks.
 >
 > At reception, show me what I can use, how to try it, what remains uncertain and what requires my authority. Keep the PR, test and review evidence available without making me reconstruct the work.
 
@@ -250,6 +252,8 @@ A session exit is not proof of completion. Reconcile work against Git, PRs, chec
 ## 7. How we decide what earns its place
 
 Use Anvil on real work now. Start the scored comparison only after the integrated exit, amended R6 and a frozen protocol. Compare with the pilot's actual **orchestre** setup, including its normal delegation and context. Keep rehearsal data separate, protect held-out cases, pin the assistance build, balance budgets and use independent blind review. Measure active time, interruptions, waiting, comprehension, defects caught and rework. A single-pilot study can inform this product without establishing a universal accessibility claim.
+
+**Proportionate experiments** (pilot, 22 December 2026). Start with the cheapest experiment that answers the question: one pass over each relevant case. Repetitions, cold and warm runs, several load regimes, stabilisation windows and extra statistics are justified only when the first result leaves an ambiguity that could change the decision. Stop as soon as the decision has what it needs. Optimise elapsed time, machine resources, tokens and the pilot's attention together.
 
 Measure the maintenance cost of controls alongside what they detect and the consequences of a silent failure. Preserve evidence of corrections, elapsed time and review rounds from existing traces. A safeguard that has never fired may still protect an irreversible boundary.
 

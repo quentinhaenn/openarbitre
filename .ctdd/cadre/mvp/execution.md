@@ -60,9 +60,11 @@ Decided by the pilot on 2026-12-20: **plans validated by wave; three stream sess
 
 **Independent reviews at the borders**: Q-B1 (A's cycle row in B's gate), `law.save` (S-A5 PR 2), S-A6 ↔ B.3 delivery, each C wiring task. The reviewer reads the contract row and the scenario, not the implementer's summary.
 
-**Merge.** Local checks of `AGENTS.md` on the touched crates (and `npm test` for the UI), `main` merged into the branch first, `anvil diff summarize` before push, merge commit. The orchestrator merges; a PR changing CI waits for the pilot's label.
+**Merge.** Local checks of `AGENTS.md` on the touched crates under its verification policy (A to D: proportionate tests, no rerun on an identical tree, conformance only when affected, one heavy suite at a time), `main` merged into the branch first, `anvil diff summarize` before push, merge commit. The orchestrator merges; a PR changing CI waits for the pilot's label.
 
 **State and resumption.** Task status lives in each story's `state.json` (`tasks`, `started`, `pr`); the README log gets a row per merge, stop or decision. A lead's report: unit, PR and head, what was demonstrated, next unit, blocker, decision needed. After an interruption the orchestrator rebuilds its view from: this file, the README log, `gh pr list`, each open story's `state.json`, and `git log origin/main`; it never infers completion from an agent's exit.
+
+**Delivery notices and proportionate experiments** ([product direction §6, §7](../../../docs/product-direction.md)). The orchestrator notifies the pilot at once when a result he asked for is usable, even mid-stream: result, location, decision expected, one to three lines; progress reports stay optional. An experiment starts with one pass per relevant case and stops when the decision has what it needs; repetitions and extra regimes only to settle an ambiguity that could change the decision.
 
 **Budget.** Three stream sessions; one subagent at a time inside each. Mutation testing stays suspended until the sprint's catch-up session.
 
