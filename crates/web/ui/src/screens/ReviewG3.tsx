@@ -1,5 +1,5 @@
 // Review by decision (C.3, G3 Lamp-lit desk). Live pull requests are read through diff.report, diff.excerpt and diff.summary; B's fixtures stay beside them. Verdicts are sent for live ones only.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import '../g3.css'
 import { checksRow, linkDecisions, mergeHereOff, mergeRow, rulesRow, short, unjudgedWords, unsettledLine, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
 import { byPath, expand, hunks, pick, windowOf, type Excerpt, type Window } from '../excerpt.ts'
@@ -23,8 +23,8 @@ import { MergeBox } from './MergeBox.tsx'
 
 const models = new WeakMap<object, Model>()
 const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison)), models.get(f.report)!)
-/** The declared repositories, `null` until the project list is read. */
-const useRepos = (): string[] | null => { const d = useProjects().data; return d ? [...new Set(d.projects.flatMap((p) => p.repos))] : null }
+/** The declared repositories, read once by the page: a panel that opens never waits for its own read. */
+const Repos = createContext<{ repos: string[] | null; refused: string | null }>({ repos: null, refused: null })
 const useLive = () => useSyncExternalStore(live.subscribe, live.snapshot)
 const useProofs = () => useSyncExternalStore(proofs.subscribe, proofs.snapshot)
 // ponytail: module-level state assumes one reader at a time; move into a ref/store if two readers can mount
@@ -83,13 +83,15 @@ function Seal({ kind, result, words }: { kind?: string; result: string; words: s
 }
 
 function Code({ fx, ev, range, ctx = 2, onRead }: { fx: Fixture; ev: { side: string; path: string }; range: { start: number; end: number }; ctx?: number; onRead?: (read: boolean) => void }) {
-  const repos = useRepos()
+  const { repos, refused } = useContext(Repos)
   const [x, setX] = useState<Excerpt | null>(() => pick(fx.windows, ev.side, ev.path, range, ctx))
   const [err, setErr] = useState<string | null>(null)
   const ref = excerptRef(ev.side, fx.comparison)
   const key = repos?.join('|')
+  useEffect(() => setErr(null), [key]) // another list may hold the commit the last one did not
   useEffect(() => {
-    if (x || !fx.live || err || !repos) return
+    if (x || !fx.live || err) return
+    if (!repos) return refused ? setErr(`the declared repositories could not be read (${refused})`) : undefined
     if (!ref) return setErr('the report carries no comparison to name the commit')
     let off = false
     void readWindow(fx, repos, ev.path, ev.side, range, 12).then((r) => {
@@ -100,7 +102,7 @@ function Code({ fx, ev, range, ctx = 2, onRead }: { fx: Fixture; ev: { side: str
       got ? setX(got) : setErr('the excerpt does not cover the cited lines')
     })
     return () => { off = true }
-  }, [x, err, ref, key]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [x, err, ref, key, refused]) // eslint-disable-line react-hooks/exhaustive-deps
   const read = x ? true : err || !fx.live ? false : null // null: still reading
   useEffect(() => { if (read !== null) onRead?.(read) }, [read]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!x) {
@@ -329,7 +331,7 @@ const DIFF_CAP = 60
 type Diff = { wins: Window[]; asked: number; total: number; failed: string | null } | 'loading'
 
 function FullDiff({ fx }: { fx: Fixture }) {
-  const repos = useRepos()
+  const { repos } = useContext(Repos)
   const [open, setOpen] = useState(false)
   const [expanded, setExpanded] = useState<string | null>(null)
   const [diff, setDiff] = useState<Diff | null>(null)
@@ -718,6 +720,7 @@ export function ReviewG3(): ReactNode {
   }, [fx])
   useEffect(() => { const tg = proofs.target(); if (tg && tg.fx !== fx?.id) (opener = null, proofs.inspect(null)) }, [fx])
   return (
+    <Repos value={{ repos: projects.data ? [...new Set(projects.data.projects.flatMap((p) => p.repos))] : null, refused: projects.refused }}>
     <div data-g3 data-sel={picked} data-ins={insOpen}>
       <nav className="lp" aria-label="Review list">
         <div className="lh"><h2>Review</h2><span className="t-fine">Live · {rows.length} · Fixtures · {FIXTURES.length}</span></div>
@@ -769,5 +772,6 @@ export function ReviewG3(): ReactNode {
       </div>
       {fx && insOpen && <Inspector fx={fx} m={modelOf(fx)} />}
     </div>
+    </Repos>
   )
 }
