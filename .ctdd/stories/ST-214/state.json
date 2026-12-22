@@ -3,7 +3,7 @@
   "started_at": "2026-12-21T00:00:00+00:00",
   "source": "Pilot decision 2026-12-21: option A of ST-205 I-3 / L-19, global correction in a separate PR",
   "cycle": "full",
-  "current_phase": 4,
+  "current_phase": 6,
   "phases": {
     "1_story": {
       "status": "done",
@@ -18,15 +18,15 @@
       "file": ".ctdd/stories/ST-214/03_archi.md"
     },
     "4_plan": {
-      "status": "to_validate",
+      "status": "done",
       "file": ".ctdd/stories/ST-214/04_plan.md",
       "zones": ".ctdd/stories/ST-214/zones.toml",
-      "note": "Second version, 2026-12-22, on main 4c59f0ba. Full zone (presence, authorization): the pilot signs the plan and answers arbitrations 1 to 6"
+      "note": "Validated by the pilot 2026-12-22 with four conditions (01_story.md): browser resend accepted for now, no replay by the page, a bounded wait that ends as unknown, typed text kept"
     },
     "5_devil_advocate": {
       "status": "done",
       "file": ".ctdd/stories/ST-214/05_da_review.md",
-      "note": "second version: two rounds by an independent Opus reviewer. Round 1 not ready (2 blockers), folded; round 2 no design blocker, five text corrections, applied and not reviewed again"
+      "note": "second version: two rounds by an independent Opus reviewer. Round 1 not ready (2 blockers), folded; round 2 no design blocker, five text corrections, applied and not reviewed again. RG-23 to RG-25 added at the validation, not reviewed yet"
     },
     "6_skeleton": {
       "status": "todo"
@@ -47,17 +47,20 @@
     "T-1": {
       "status": "todo",
       "note": "Red tests: api, card, setup, the lost-answer journey; after #584 and #586",
-      "size": "M"
+      "size": "M",
+      "at": "2026-12-22T11:39:35+01:00"
     },
     "T-2": {
       "status": "todo",
       "note": "Green: sent(), the window step helper, the screens",
-      "size": "M"
+      "size": "M",
+      "at": "2026-12-22T11:39:35+01:00"
     },
     "T-3": {
       "status": "todo",
       "note": "Checks and independent border review, then the go of the pilot",
-      "size": "S"
+      "size": "S",
+      "at": "2026-12-22T11:39:35+01:00"
     }
   }
 }

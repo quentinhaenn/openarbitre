@@ -35,6 +35,15 @@ The page must never say "Nothing was sent" or "Refused" for (3): the pilot would
 
 "Presence I-3: correct globally in a separate PR. Distinguish (1) cancelled before sending, (2) explicit refusal, (3) unknown result after a lost response. No automatic replay. Verify BOTH paths of store.tsx."
 
+**Validation of this plan (pilot, 2026-12-22)**, relayed by the orchestrator, with four conditions:
+
+1. The browser's own resend (RG-21) is accepted **for now**.
+2. The page never replays an action by itself.
+3. A wait without an answer ends in an unknown outcome the pilot can act on, never in a frozen page. The first text left this out (RG-23): it is now built.
+4. What the pilot typed is kept.
+
+The stop before the merge stays.
+
 ## Acceptance criteria
 
 - **AC-1** Every write of the page gives one of the three outcomes, in the words of `02_specs.md`. Outcome (1) is always said, and never as a refusal.
@@ -48,11 +57,13 @@ The page must never say "Nothing was sent" or "Refused" for (3): the pilot would
 - **AC-9** A successful re-read never turns an unknown outcome into a success or a failure.
 - **AC-10** What each action guarantees when sent twice is written before any resend by hand (`02_specs.md`).
 
+- **AC-11** No request of the page waits for ever: at its limit, a write is unknown, a window step is "Nothing was sent", a read shows the service as down, and the page is free (RG-23 to RG-25).
+
 ## Size, zone, stops
 
 Size **M**: three tasks, one PR (`04_plan.md`). Zone **Full**: `api.ts`, `store.tsx` and `Panel.tsx` carry presence and the authorization gesture. Full cycle.
 
-1. **The pilot signs the plan** before any red test, and gives a go on the PR after the border review: presence and authorization.
+1. **The pilot signs the plan** before any red test (done, 2026-12-22), and gives a go on the PR after the border review: presence and authorization.
 2. A need for a contract row, a server action or a request id: stop and report.
 3. A coder returns with a test file or a file outside `zones.toml`: reject.
 

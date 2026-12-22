@@ -24,6 +24,10 @@ export const sent = (answer: Promise<Result>): Promise<Result> =>
 
 One helper in `store.tsx`, used at both places. `App.tsx` and `presence.ts` do not change.
 
+**3. The limit.** `send` and `changes` (`api.ts`) pass `signal: AbortSignal.timeout(waitOf(path))` to `fetch`; it also covers the reading of the body. `send` already turns any failure of `fetch` into `Unreachable`, so the three cases of RG-23 need nothing else. `waitOf(path)` is pure: 10 min for the two long actions, 120 s otherwise. Tests shorten the wait by wrapping `AbortSignal.timeout`; the product has no setting for it.
+
+**4. The page is free at once.** `finish`, `run`, `runInWindow` and `switchModule` await the read that follows only when the outcome is known.
+
 ## `store.tsx`, function by function
 
 | Function | Change |

@@ -2,7 +2,7 @@
 
 Inputs: `01_story.md`, `02_specs.md`, `03_archi.md`, `zones.toml`. Interface only: no Rust, contract, server action or dependency.
 
-**The pilot signs this plan before T-1** (Full zone: presence, authorization), and answers the arbitrations of `02_specs.md` or accepts the recommendations.
+**Validated by the pilot on 2026-12-22** (Full zone: presence, authorization) with the four conditions of `01_story.md`; the arbitrations are accepted as recommended. RG-23 to RG-25 were added for condition 3 after the two review rounds: the border review of T-3 reads them first.
 
 ## Delivery
 
@@ -17,16 +17,16 @@ One PR, `story/st-214-outcomes`, about four agent sessions. The first version pl
 
 **T-2 Green** (M, fresh coder, Sonnet). After: T-1.
 - `api.ts`, `card.ts`, `store.tsx`, `setup.ts` and the screens of `03_archi.md`. No test file.
-- No new module, no retry, no timer.
+- No new module, no retry. The only new timer is the limit of RG-23.
 
 **T-3 Checks and border review** (S, lead, then a fresh Opus reviewer). After: T-2.
 - `npm test`, `npm run build`, `npm run render`, `node render/lost-answer.mjs`, `node render/review-live.mjs`, `node render/reading.mjs`; the changed files against `zones.toml`.
-- The reviewer reads the store functions one by one and looks for: a second send; a write without `sent`; a read with it; an unknown go shown as authorized or refused; a prompt that can still lock the page; a screen of the "no edit" list that moves on after an unknown outcome.
+- The reviewer reads the store functions one by one and looks for: a second send; a write without `sent`; a read with it; an unknown go shown as authorized or refused; a prompt that can still lock the page; a wait without a limit; a screen of the "no edit" list that moves on after an unknown outcome.
 - **Stop: the pilot's go before the merge.**
 
 ## Wrong cases to try
 
-Each must fail a test, and the PR says so: (a) `sent` also used on the window step; (b) `sent` that leaves `unexpected` alone; (c) one retry on a lost answer; (d) the prompt's `run` without its helper; (e) `alone` saying "Nothing was sent" for a lost send; (f) an unknown setup item left ticked; (g) "Refused:" before the unknown words; (h) an unknown outcome changed to a success when the next read works; (i) `sent` around a read; (j) a cancelled Touch ID said as refused, or not said; (k) a form that closes, or a text that goes, on an unknown outcome; (l) "Checked" after a lost second call of `liveCheck`; (m) a date sent twice, on Enter then on leaving the field.
+Each must fail a test, and the PR says so: (a) `sent` also used on the window step; (b) `sent` that leaves `unexpected` alone; (c) one retry on a lost answer; (d) the prompt's `run` without its helper; (e) `alone` saying "Nothing was sent" for a lost send; (f) an unknown setup item left ticked; (g) "Refused:" before the unknown words; (h) an unknown outcome changed to a success when the next read works; (i) `sent` around a read; (j) a cancelled Touch ID said as refused, or not said; (k) a form that closes, or a text that goes, on an unknown outcome; (l) "Checked" after a lost second call of `liveCheck`; (m) a date sent twice, on Enter then on leaving the field; (n) no limit on a send; (o) a limit reached while the window opens said as unknown; (p) a page still held while the state is read again after an unknown outcome.
 
 ## Not verified by this plan
 
