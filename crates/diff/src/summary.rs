@@ -99,6 +99,8 @@ pub struct Summary {
     pub impact: Option<Radius>,
     /// The base's rules file was refused: only the head's rules were applied. `None` in a body written before the key.
     pub base_refused: Option<bool>,
+    /// Version of the analysis that made it (`analyzers::indexed_version`). `None` in a body written before the key.
+    pub analysis: Option<String>,
 }
 
 /// The report cannot certify the head (RG-ST64-2.1); the message says why.
@@ -214,6 +216,9 @@ impl Summary {
         }
         if let Some(b) = self.base_refused {
             out.insert("base_refused".into(), Value::Bool(b));
+        }
+        if let Some(a) = &self.analysis {
+            out.insert("analysis".into(), s(a));
         }
         Value::Object(out)
     }
@@ -343,6 +348,11 @@ impl Summary {
             Some(Value::Bool(b)) => Some(*b),
             Some(_) => return None,
         };
+        let analysis = match field(&v, "analysis") {
+            None => None,
+            Some(Value::Str(a)) => Some(a.clone()),
+            Some(_) => return None,
+        };
         let summary = Summary {
             head,
             base: text("base")?,
@@ -353,6 +363,7 @@ impl Summary {
             decisions_error,
             impact,
             base_refused,
+            analysis,
         };
         (text("verdict")? == summary.verdict()).then_some(summary)
     }
@@ -467,6 +478,7 @@ pub fn from_report(
         decisions_error: None,
         impact: None,
         base_refused: None,
+        analysis: None,
     })
 }
 
@@ -643,6 +655,11 @@ pub fn output_schema() -> Schema {
             "zones_lowered",
             "Head-tree files whose zone the head lowered against the base.",
             Schema::List(Box::new(text())),
+        ),
+        opt(
+            "analysis",
+            "Version of the analysis that made the summary; absent when it was made before this key.",
+            text(),
         ),
         opt(
             "base_refused",

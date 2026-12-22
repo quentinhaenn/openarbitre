@@ -6,13 +6,14 @@ import type { Report } from './renderDecision.ts'
 import { decisionCounts, mergeBlockedLines, toReview, type RDecision, type Review } from './review.ts'
 
 export type LedgerRow = { label: string; state: 'unknown' | 'need' | 'info'; word?: string; text: string }
+export type Freshness = 'current' | 'stale' | 'unknown'
 export type Rule = { name: string; state: 'ok' | 'weakened' | 'violated' }
 export type GateRead =
   | { kind: 'loading' }
   | { kind: 'down' }
   | { kind: 'off' }
   | { kind: 'refused'; id: string; text: string }
-  | { kind: 'read'; base: string; rules: Rule[] | null; /** Whether the base's rules file was refused; `null` when the summary does not say. */ baseRefused: boolean | null; review: Review; /** Why the decisions are missing. */ error?: string }
+  | { kind: 'read'; base: string; rules: Rule[] | null; /** Whether the base's rules file was refused; `null` when the summary does not say. */ baseRefused: boolean | null; /** Whether the summary still describes this head. */ freshness: Freshness; staleBecause: string[]; review: Review; /** Why the decisions are missing. */ error?: string }
 /** The row of the pull request list; `old` when the list is not the latest one. */
 export type Listed = { pr: Pick<Pr, 'head' | 'state' | 'checks' | 'items' | 'draft' | 'blocker' | 'blockerText'>; old: boolean } | null
 
@@ -42,7 +43,7 @@ export function rulesOf(d: Obj): Rule[] | null {
 /** A `diff.summary` answer. */
 export function gateOf(r: Result): GateRead {
   if (!r.ok) return { kind: 'refused', id: r.id, text: refusalWords(r.id, r.message) }
-  return { kind: 'read', base: str(r.data, 'base') ?? '', rules: rulesOf(r.data), baseRefused: typeof r.data.base_refused === 'boolean' ? r.data.base_refused : null, review: toReview(r.data), error: str(r.data, 'decisions_error') }
+  return { kind: 'read', base: str(r.data, 'base') ?? '', rules: rulesOf(r.data), baseRefused: typeof r.data.base_refused === 'boolean' ? r.data.base_refused : null, freshness: r.data.freshness === 'current' || r.data.freshness === 'stale' ? r.data.freshness : 'unknown', staleBecause: Array.isArray(r.data.stale_because) ? r.data.stale_because.map(String) : [], review: toReview(r.data), error: str(r.data, 'decisions_error') }
 }
 /** Why the list says nothing about this head, `null` when it does. */
 function unlisted(l: Listed, head: string): string | null {
@@ -72,11 +73,26 @@ export function checksRow(l: Listed, head: string): LedgerRow {
   if (!anySucceeded(items)) return unknown('Checks', `None of the checks listed on this head succeeded: ${tally(items)}.`)
   return { label: 'Checks', state: 'info', word: 'none failing', text: `${total} ${noun} on this head: ${tally(items)}.` }
 }
+/** What must be said of the age of a summary next to any reading of it; empty when it is current. */
+export function freshWords(f: Freshness, because: string[]): string {
+  if (f === 'current') return ''
+  if (f === 'unknown') return 'Anvil cannot tell whether this summary is still current. Compute it again to know.'
+  const why = [because.includes('base') && 'the commit this head is compared with changed since', because.includes('analysis') && 'Anvil reads code differently since'].filter(Boolean).join(', and ')
+  return `This summary is out of date${why && `: ${why}`}. Compute it again.`
+}
+/** A row read from a summary: never clean when the summary is not current, and it says so. */
+function aged(g: GateRead, row: LedgerRow): LedgerRow {
+  const words = g.kind === 'read' ? freshWords(g.freshness, g.staleBecause) : ''
+  if (!words) return row
+  const text = `${row.text} ${words}`
+  return row.state === 'info' ? unknown(row.label, text) : { ...row, text }
+}
 export const BASE_UNKNOWN = 'Base evaluation unknown: this summary was made before Anvil recorded whether the rules of the base were applied. Compute it again to know.'
 const BASE_REFUSED = 'The rules file of the base is refused: only the rules of this head were applied.'
 /** What must be said of the base's rules next to any reading of the summary; empty when they were applied. */
 export const baseWords = (refused: boolean | null): string => (refused === null ? BASE_UNKNOWN : refused ? BASE_REFUSED : '')
-export function rulesRow(g: GateRead): LedgerRow {
+export const rulesRow = (g: GateRead): LedgerRow => aged(g, readRules(g))
+function readRules(g: GateRead): LedgerRow {
   if (g.kind !== 'read') return unknown('Rules', unreadText(g))
   const rules = g.rules
   if (!rules) return unknown('Rules', 'The declared rules could not be read.')
@@ -92,7 +108,8 @@ export function rulesRow(g: GateRead): LedgerRow {
   if (base) return unknown('Rules', base)
   return { label: 'Rules', state: 'info', word: 'none violated', text: `${all}, none violated at this head. The summary does not say whether each one reached code.` }
 }
-export function verdictsRow(g: GateRead, head: string): LedgerRow {
+export const verdictsRow = (g: GateRead, head: string): LedgerRow => aged(g, readVerdicts(g, head))
+function readVerdicts(g: GateRead, head: string): LedgerRow {
   if (g.kind !== 'read') return unknown('Verdicts', unreadText(g))
   if (g.review.kind === 'too_large') return unknown('Verdicts', 'The change is too large to list its decisions.')
   if (g.review.kind === 'absent') return unknown('Verdicts', g.error ? 'The decisions could not be extracted: review the full diff.' : 'The decision summary carries no decisions.')
