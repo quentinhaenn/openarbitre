@@ -1,4 +1,5 @@
 // Work rows: one per work item, from `agents.session.list` (observed) and `agents.progress.list` (declared). Pure; the page passes `now`. Tested by work.test.ts.
+import { hashOf } from './route.ts'
 import { shownOf, silentLine, type Session } from './model.ts'
 import { stateOf, STATE_WORDS, stepWord, titleOf, unfinished, waitingStep, type Story } from './progress.ts'
 import { bandOf, conditionWords, ownerLabel, type Blocking, type View } from './view.ts'
@@ -196,7 +197,7 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
     const sw = view?.blocking && !(story && stateOf(story) === 'unreadable') ? servedWait(view.blocking) : story ? storyWait(story, live) : null
     const wait = worst([...shown.filter((v) => v.wait.band !== 'done').map((v) => v.wait), ...(sw ? [sw] : []), ...(shown.length === 0 && !sw ? [{ band: 'waits' as const, cause: 'No session is running on it.', by: 'You, or an orchestrator.', resume: NOT_GUARANTEED }] : [])])
     const pr = story ? prOf(story) : 0
-    const links: Link[] = [...(story ? [{ label: 'Open the work item', href: `#/roadmap?g=${encodeURIComponent(story.story)}` }] : []), ...(pr ? [{ label: `Pull request #${pr} in Review`, href: '#/review' }] : [])]
+    const links: Link[] = [...(story ? [{ label: 'Open the work item', href: hashOf({ page: 'roadmap', project: view?.project || undefined, g: story.story }) }] : []), ...(pr ? [{ label: `Pull request #${pr} in Review`, href: '#/review' }] : [])]
     const at = k.indexOf('@')
     const name = story ? `${story.story} · ${titleOf(story) || 'untitled'}` : at < 0 ? k : (view?.chantier ?? k.slice(0, at))
     const title = at < 0 ? name : `${name} · ${k.slice(at + 1) || 'no project'}`
@@ -215,7 +216,7 @@ export const asksDecision = ({ view, story }: WorkRow): boolean => {
 }
 
 /** Where a Needs you row leads: a decision to take opens the work item, the rest opens Work. */
-export const askHref = (row: WorkRow): string => (asksDecision(row) ? `#/roadmap?g=${encodeURIComponent(row.story?.story ?? row.view!.chantier)}` : '#/agents')
+export const askHref = (row: WorkRow): string => (asksDecision(row) ? hashOf({ page: 'roadmap', project: row.view?.project || undefined, g: row.story?.story ?? row.view!.chantier }) : '#/agents')
 
 /** Sessions no work item holds: orchestrators and loose agents. */
 export const looseSessions = (sessions: Session[]): Session[] => underOrchestrator(sessions.filter((s) => !s.chantier))

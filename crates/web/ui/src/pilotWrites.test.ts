@@ -88,9 +88,31 @@ test('a call is the served input plus what only the page holds', async () => {
     ['agents.session.stop', { id: 's-7' }],
     ['agents.chantier.settle', { chantier: 'at-10', answer: 'keep', project: 'atlas' }],
   ])
-  const bare = wire()
-  await sendVerb(bare.send, [verb()], 'resume', { project: '', note: '   ' })
-  assert.deepEqual(bare.calls, [['agents.chantier.decide', { chantier: 'at-10', rev: 8, option: 'resume', cites: [] }]])
+})
+
+const HEX = 'ab'.repeat(32)
+const approve = (o: Obj = {}) => verb({ action: 'validate', label: 'Approve', takesNote: false, input: { chantier: 'at-10', rev: 8, digest: HEX, option: 'validate', ...o } })
+test('a decision carries project, work item and revision, an approval its digest; a missing one is said, never dropped (ST-239 R-7)', async () => {
+  const w = wire()
+  const said = async (v: Verb, project = 'atlas') => (await sendVerb(w.send, [v], v.action, { project, page: true })).text
+  assert.equal(await said(verb(), ''), 'Nothing was sent: the project of this work item is not known.')
+  assert.equal(await said(approve(), ''), 'Nothing was sent: the project of this work item is not known.')
+  assert.equal(await said(verb({ input: { rev: 8, option: 'resume' } })), 'Nothing was sent: the work item is not named.')
+  assert.equal(await said(verb({ input: { chantier: 'at-10', option: 'resume' } })), 'Nothing was sent: the revision of this work item is not known.')
+  for (const digest of [undefined, '', 'dg']) assert.equal(await said(approve({ digest })), 'Nothing was sent: what was handed over has no digest.')
+  assert.deepEqual(w.calls, [])
+})
+
+test('an approval leaves from the page that shows the evidence only, with the cycle it confirms (ST-239 R-9)', async () => {
+  const w = wire()
+  await sendVerb(w.send, [approve()], 'validate', { project: 'atlas' })
+  assert.deepEqual(w.calls, [])
+  await sendVerb(w.send, [approve()], 'validate', { project: 'atlas', page: true, extra: { cycle: 'light', size: 'S' } })
+  await sendVerb(w.send, [approve()], 'validate', { project: 'atlas', page: true })
+  assert.deepEqual(w.calls, [
+    ['agents.chantier.decide', { chantier: 'at-10', rev: 8, digest: HEX, option: 'validate', cites: [], project: 'atlas', cycle: 'light', size: 'S' }],
+    ['agents.chantier.decide', { chantier: 'at-10', rev: 8, digest: HEX, option: 'validate', cites: [], project: 'atlas' }],
+  ])
 })
 
 test('nothing is sent for a verb not served, refused by the engine, unconfirmed, or not sendable from a row', async () => {
@@ -101,24 +123,26 @@ test('nothing is sent for a verb not served, refused by the engine, unconfirmed,
   assert.deepEqual(said.map((s) => s.ok), [false, false, false, false, false])
   for (const s of said) assert.match(s.text, /Nothing was sent/)
   assert.ok(said[1].text.includes(reasonWords('session_lost')))
-  await sendVerb(w.send, vs, 'abandon', { confirmed: true })
+  await sendVerb(w.send, vs, 'abandon', { confirmed: true, project: 'atlas' })
   assert.equal(w.calls.length, 1)
 })
 
 test('a note: 500 characters pass, 501 or a control character do not, a line break does; none where the verb takes none', async () => {
   const w = wire()
-  assert.equal((await sendVerb(w.send, [verb()], 'resume', { note: '🙂'.repeat(NOTE_MAX) })).ok, true)
-  for (const note of ['a'.repeat(501), 'a\u0007b']) assert.equal((await sendVerb(w.send, [verb()], 'resume', { note })).ok, false)
+  assert.equal((await sendVerb(w.send, [verb()], 'resume', { project: 'atlas', note: '🙂'.repeat(NOTE_MAX) })).ok, true)
+  for (const note of ['a'.repeat(501), 'a\u0007b']) assert.equal((await sendVerb(w.send, [verb()], 'resume', { project: 'atlas', note })).ok, false)
   assert.equal(w.calls.length, 1)
-  assert.equal((await sendVerb(w.send, [verb()], 'resume', { note: 'a\nb' })).ok, true)
-  await sendVerb(w.send, [verb({ takesNote: false })], 'resume', { note: 'lost' })
+  assert.equal((await sendVerb(w.send, [verb()], 'resume', { project: 'atlas', note: 'a\nb' })).ok, true)
+  await sendVerb(w.send, [verb({ takesNote: false })], 'resume', { project: 'atlas', note: 'lost' })
   assert.equal('note' in w.calls.at(-1)![1], false)
+  await sendVerb(w.send, [verb()], 'resume', { project: 'atlas', note: '  \n ' })
+  assert.equal('note' in w.calls.at(-1)![1], false, 'a blank note is no note')
 })
 
 test('a refusal is said and never retried', async () => {
   const say = async (r: Result | null) => {
     const w = wire(r)
-    const s = await sendVerb(w.send, [verb()], 'resume')
+    const s = await sendVerb(w.send, [verb()], 'resume', { project: 'atlas' })
     assert.equal(w.calls.length, 1)
     assert.equal(s.ok, false)
     return s.text
@@ -131,7 +155,7 @@ test('a refusal is said and never retried', async () => {
 })
 
 test('done is said, and a launch the engine refused after the decision is not hidden', async () => {
-  const said = async (data: Obj, v = verb()) => (await sendVerb(wire({ ok: true, data }).send, [v], v.action, { confirmed: true })).text
+  const said = async (data: Obj, v = verb()) => (await sendVerb(wire({ ok: true, data }).send, [v], v.action, { project: 'atlas', confirmed: true })).text
   assert.equal(await said({}), 'Done: Resume.')
   assert.equal(await said({ launched: 's-12', launch_refused: '' }), 'Done: Resume. Session s-12 started.')
   assert.equal(await said({ launch_refused: 'cycle_cap_reached', launch_refused_message: 'The cap is reached.' }), 'Recorded: Resume. No session started: The cap is reached.')
@@ -140,7 +164,7 @@ test('done is said, and a launch the engine refused after the decision is not hi
 
 test('reconcile says what started, what was refused and what was left, never a bare Done', async () => {
   const v = verb({ action: 'reconcile_now', label: 'Reconcile now', name: 'agents.reconcile', input: { chantier: 'at-10' }, takesNote: false })
-  const said = async (data: Obj) => sendVerb(wire({ ok: true, data }).send, [v], v.action)
+  const said = async (data: Obj) => sendVerb(wire({ ok: true, data }).send, [v], v.action, { project: 'atlas' })
   assert.deepEqual(await said({ launched: [], refused: [], skipped: [], lost: [] }), { ok: true, text: 'Done: Reconcile now. Nothing to start.' })
   assert.deepEqual(await said({ launched: [{ chantier: 'at-10', session: 's-12', attempt: 3 }], refused: [], skipped: [], lost: [] }), { ok: true, text: 'Done: Reconcile now. Session s-12 started.' })
   assert.deepEqual(await said({ launched: [], refused: [{ chantier: 'at-10', attempt: 3, id: 'session_cap', class: 'transient' }], skipped: [], lost: [] }), { ok: false, text: 'Done: Reconcile now. No session started: session_cap.' })
@@ -151,7 +175,7 @@ test('reconcile says what started, what was refused and what was left, never a b
 })
 
 test('settling and declaring ended report what the engine did, and what it could not see', async () => {
-  const said = async (v: Verb, data: Obj) => (await sendVerb(wire({ ok: true, data }).send, [v], v.action, { confirmed: true })).text
+  const said = async (v: Verb, data: Obj) => (await sendVerb(wire({ ok: true, data }).send, [v], v.action, { project: 'atlas', confirmed: true })).text
   const settle = verb({ action: 'settle_release', label: 'Release', name: 'agents.chantier.settle', input: { chantier: 'at-10', answer: 'release' }, takesNote: false, confirm: true })
   assert.equal(await said(settle, { end: 'ended', released: 1, kept: ['copy /x: unmerged'], unavailable: ['docker'] }), 'Ended as ended: 1 resource released, kept: copy /x: unmerged. Not readable: docker.')
   const keep = verb({ ...settle, action: 'settle_keep', label: 'Keep', input: { chantier: 'at-10', answer: 'keep' } })
@@ -170,7 +194,7 @@ test('ST-240 cleaning up a closed work item asks first, and says it frees nothin
 })
 
 test('a note says where it went, and when no session could receive it', async () => {
-  const said = async (sent_to: string, note: string, launched = '') => (await sendVerb(wire({ ok: true, data: { sent_to, launched } }).send, [verb()], 'resume', { note })).text
+  const said = async (sent_to: string, note: string, launched = '') => (await sendVerb(wire({ ok: true, data: { sent_to, launched } }).send, [verb()], 'resume', { project: 'atlas', note })).text
   assert.match(await said('orchestrator', 'x'), /^Done: Resume\. Your note went to the project's orchestrator\.$/)
   assert.match(await said('', 'x'), /no session could receive it/)
   assert.equal(await said('', ''), 'Done: Resume.')

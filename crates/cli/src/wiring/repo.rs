@@ -187,18 +187,58 @@ fn at(extra: Property) -> Vec<Property> {
 }
 
 fn files_descriptor() -> ActionDescriptor {
+    let mut input = at(prop(
+        "under",
+        "A directory path, or empty for the whole tree.",
+        true,
+        string(Some(4096)),
+    ));
+    input.push(prop(
+        "since",
+        "A commit, 40 lowercase hex: list what changed from it to rev, which must then be hex too.",
+        false,
+        string(Some(200)),
+    ));
+    let change = Schema::Object(vec![
+        prop("path", "The changed path.", true, string(None)),
+        prop(
+            "kind",
+            "added, modified, deleted or renamed.",
+            true,
+            Schema::Enum(
+                ["added", "modified", "deleted", "renamed"]
+                    .map(String::from)
+                    .into(),
+            ),
+        ),
+        prop("old_path", "The path before a rename.", false, string(None)),
+        prop(
+            "file",
+            "Every side is a regular file.",
+            true,
+            Schema::Boolean,
+        ),
+        prop(
+            "mode_changed",
+            "True when the file became executable or stopped being so.",
+            false,
+            Schema::Boolean,
+        ),
+    ]);
     action(
         "repo.files",
-        "Lists the regular files of a commit's tree under a directory, from git objects only; never fetches.",
-        at(prop(
-            "under",
-            "A directory path, or empty for the whole tree.",
-            true,
-            string(Some(4096)),
-        )),
+        "Lists the regular files of a commit's tree under a directory, or with since every path changed between two commits, from git objects only; never fetches.",
+        input,
         vec![
             prop("rev", "The commit read, 40 hex.", true, string(None)),
             prop("files", "Paths, byte-sorted.", true, list(string(None))),
+            prop("since", "The commit compared with.", false, string(None)),
+            prop(
+                "changes",
+                "With since: one row per changed path.",
+                false,
+                list(change),
+            ),
         ],
     )
 }
@@ -240,6 +280,23 @@ fn file_descriptor() -> ActionDescriptor {
     )
 }
 
+/// One `changes` row; `old_path` and `mode_changed` only when they apply.
+fn change_row(c: &reads::Change) -> Value {
+    let s = |x: &str| Value::Str(x.into());
+    let mut row = vec![
+        ("path", s(&c.path)),
+        ("kind", s(c.kind.as_str())),
+        ("file", Value::Bool(c.file)),
+    ];
+    if let Some(old) = &c.old_path {
+        row.push(("old_path", s(old)));
+    }
+    if c.mode_changed {
+        row.push(("mode_changed", Value::Bool(true)));
+    }
+    object(row)
+}
+
 impl<S: Store> Module<S> for Repo {
     fn id(&self) -> &'static str {
         "repo"
@@ -260,8 +317,19 @@ impl<S: Store> Module<S> for Repo {
             let rev = text(&input, "rev").unwrap_or_default();
             let s = |x: &str| Value::Str(x.into());
             if action == "repo.files" {
-                let l = reads::list_under(root, rev, text(&input, "under").unwrap_or_default())
-                    .map_err(refused)?;
+                let under = text(&input, "under").unwrap_or_default();
+                if let Some(since) = text(&input, "since") {
+                    let c = reads::changes(root, rev, since, under).map_err(refused)?;
+                    let files = c.changes.iter().map(|r| s(&r.path)).collect();
+                    let rows = c.changes.iter().map(change_row).collect();
+                    return Ok(object([
+                        ("rev", s(&c.rev)),
+                        ("since", s(&c.since)),
+                        ("files", Value::List(files)),
+                        ("changes", Value::List(rows)),
+                    ]));
+                }
+                let l = reads::list_under(root, rev, under).map_err(refused)?;
                 let files = l.files.iter().map(|f| s(f)).collect();
                 return Ok(object([("rev", s(&l.rev)), ("files", Value::List(files))]));
             }

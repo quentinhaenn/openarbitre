@@ -1,11 +1,12 @@
 // Inputs the page builds, through its real builders: the source of `ui-inputs.json` (ST-166). Owner-written; a coder never edits it.
+import { changesInput, fileInput } from './approval.ts'
 import { excerptInput, reportInput } from './live.ts'
 import { declareInput } from './agentSettings.ts'
 import { SYNC_INPUT } from './calendarSync.ts'
 import { pilotCall, toCard, type Action } from './card.ts'
 import { stepCapacity } from './model.ts'
 import { addInput, projectEdit } from './projects.ts'
-import { decideInput, progressInput, storyInput } from './progress.ts'
+import { progressInput, storyInput } from './progress.ts'
 import { callInput, itemVerbs, sessionVerbs, type Verb } from './pilotWrites.ts'
 import { compileInput, statusInput, verifyInput } from './laws.ts'
 import { mergeInput } from './prs.ts'
@@ -91,7 +92,10 @@ export const CASES: Pair[] = [
   { action: 'plan.calendar.refresh', input: calendarRefreshInput(true) },
   { action: 'plan.blocks.preview', input: { ...SYNC_INPUT } },
   { action: 'plan.blocks.apply', input: { ...SYNC_INPUT } },
-  { action: 'agents.chantier.decide', input: decideInput('c1', 'approve') },
+  // The page's approval of a sheet: the served call, its identity and the cycle it confirms.
+  { action: 'agents.chantier.decide', input: { ...callInput(itemVerbs({ actions: [flat('validate', 'agents.chantier.decide', 'validate', { chantier: 'c1', rev: 3, digest: 'ab'.repeat(32) })] })[0], 'p1', ''), cycle: 'full', size: 'M' } },
+  { action: 'repo.files', input: changesInput('/r', 'a'.repeat(40), 'b'.repeat(40)) },
+  { action: 'repo.file', input: fileInput('/r', 'a'.repeat(40), 'src/a.rs') },
   { action: 'agents.progress.list', input: progressInput() },
   { action: 'agents.story.documents', input: storyInput('st-9', 'acme') },
   { action: RESOLVE, input: resolveInput('push-1', 'delivered') },
