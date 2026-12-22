@@ -3,7 +3,7 @@
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "MVP breakdown S-A5; pilot decisions D-1, D-2, AR-A8 and PR 2 carried requirement",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -34,10 +34,11 @@
       "note": "types, stubs and red tests for T-1, T-2, T-3a, T-3b, T-10, T-11, T-14, T-15, T-18 and the Laws-screen guard; T-4, T-13, T-16, T-17 not in this phase; workspace compiles, red tests fail on purpose"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "done"
     },
     "8_review": {
-      "status": "pending"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-209/07_review.md"
     }
   },
   "plan": {
@@ -117,8 +118,8 @@
       "pr": 1
     },
     "T-17": {
-      "status": "in_progress",
-      "note": "two review passes done and fixed; pilot: minimum of REF-04, REF-05, TR-02; contract and wording to sign",
+      "status": "to_validate",
+      "note": "final checks run once, listed in the PR body; pilot: contract and wording to sign, minimum of REF-04, REF-05, TR-02",
       "pr": 1
     },
     "T-18": {
