@@ -41,7 +41,7 @@ test('verdict words say what they cover', () => {
   assert.match(VERDICT_WORDS.ask.consequence, /not a verdict/)
 })
 
-import { mechanicalWords } from './reportWords.ts'
+import { mechanicalWords, readWords, unexplainedWords } from './reportWords.ts'
 test('mechanical words give the counts as reported, singular and plural', () => {
   assert.equal(mechanicalWords({ lines: { mechanical: 0 }, blocks: { mechanical: 0 } }), '0 lines · 0 blocks classified mechanical')
   assert.equal(mechanicalWords({ lines: { mechanical: 1 }, blocks: { mechanical: 2 } }), '1 line · 2 blocks classified mechanical')
@@ -52,4 +52,22 @@ test('singular: one untouched caller, counts above one stay plural', () => {
   assert.equal(singular('g: 1 untouched tests, 12 untouched callers'), 'g: 1 untouched test, 12 untouched callers')
   assert.equal(singular('1 callers'), '1 caller')
   assert.equal(singular('21 callers'), '21 callers')
+})
+
+test('a read report is not a complete review', () => {
+  assert.equal(readWords('complete'), 'report read')
+  assert.equal(readWords('partial'), 'partial report')
+  assert.equal(readWords('unavailable'), 'no report')
+  assert.equal(readWords('odd'), 'unknown status')
+})
+
+test('unexplained changes: "none" needs the accounting to say so', () => {
+  const acc = (o = {}) => ({ lines: { total: 4, cited: 4, mechanical: 0, uncited: 0 }, blocks: { explained: 1, partial: 0, unexplained: 0, mechanical: 0 }, ...o })
+  assert.equal(unexplainedWords(0, acc()), 'Every changed line is cited by a decision')
+  assert.equal(unexplainedWords(0, acc({ lines: { total: 4, cited: 1, mechanical: 3, uncited: 0 } })), 'No unexplained line: 1 cited, 3 classified mechanical')
+  assert.equal(unexplainedWords(0, acc({ lines: { total: 4, cited: 1, mechanical: 0, uncited: 3 } })), '3 lines are not cited; the report does not name their blocks')
+  assert.equal(unexplainedWords(0, acc({ lines: { total: 0, cited: 0, mechanical: 0, uncited: 0 } })), 'No changed line in this report')
+  assert.equal(unexplainedWords(0, null), 'Unknown: the report carries no line accounting')
+  assert.equal(unexplainedWords(1, null), '1 block is not fully explained by any decision')
+  assert.equal(unexplainedWords(2, acc()), '2 blocks are not fully explained by any decision')
 })

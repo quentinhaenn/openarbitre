@@ -104,3 +104,10 @@ test('Clean up ends the idle sessions the server still holds, not working, stopp
   const asking = toSession({ id: 'f', state: 'inactive', shown: 'waiting_answer' })!
   assert.deepEqual(cleanable([asking, s('a', 'inactive'), s('b', 'active'), s('c', 'stopped'), s('d', 'not_found'), s('e', 'weird')]).map((x) => x.id), ['a'])
 })
+
+test('a session reads the served lifecycle facts; absent or empty stays undefined', () => {
+  const s = toSession({ id: 's-7', lifecycle: 'lost', observation: 'unavailable', observation_since: 1768485500000, attempt: 3, lost_since: 1768480800000, lost_why: 'timed_out', ended_as: 'stopped', observed_at: 1768485000000 })!
+  assert.deepEqual([s.lifecycle, s.observation, s.observationSince, s.attempt, s.lostSince, s.lostWhy, s.endedAs, s.observedAt], ['lost', 'unavailable', 1768485500000, 3, 1768480800000, 'timed_out', 'stopped', 1768485000000])
+  const e = toSession({ id: 's-8', lifecycle: 'running', ended_as: '', lost_why: '', observation: '' })!
+  assert.deepEqual([e.lifecycle, e.endedAs, e.lostWhy, e.observation, e.attempt, e.lostSince], ['running', undefined, undefined, undefined, undefined, undefined])
+})

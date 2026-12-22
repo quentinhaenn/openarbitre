@@ -108,7 +108,7 @@ test('every refusal id of the server has a plain sentence', () => {
 
 test('after a merge the line says what the decision check did', () => {
   assert.equal(mergedText('acme/app#7', 'not_available'), 'Merged acme/app #7. Decision check not available yet.')
-  assert.equal(mergedText('acme/app#7', 'checked'), 'Merged acme/app #7. Decision check passed.')
+  assert.equal(mergedText('acme/app#7', 'checked'), 'Merged acme/app #7. The decision check found no violated rule and no refused decision.')
   assert.match(mergedText('acme/app#7', 'overridden'), /Merged anyway/)
 })
 

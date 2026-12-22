@@ -8,6 +8,7 @@ export type Step = { name: string; state: string; reason: string }
 export type Task = { id: string; status: string; note: string; at: string; pr: number }
 export type Story = {
   story: string
+  project?: string
   title: string
   kind: string
   repo: string
@@ -205,12 +206,14 @@ export const noteTarget = (project: string, hasOrchestrator: boolean): string =>
       : `${project} has no orchestrator: your note goes to the session that wrote the plan.`
 
 /** The line after an answer that carried a note, from where the server sent it; `null` when none was given (the usual line stands). */
-export const noteLine = (note: string, data: Obj): string | null => {
-  if (!note.trim()) return null
+export const noteLine = (note: string, data: Obj): string | null => (note.trim() ? `Plan sent back. ${noteWent(data)}` : null)
+
+/** Where the server says a note went. */
+export const noteWent = (data: Obj, author = 'the session that wrote the plan'): string => {
   const to = str(data, 'sent_to')
-  if (to === 'orchestrator') return "Plan sent back. Your note went to the project's orchestrator."
-  if (to === 'submitter') return 'Plan sent back. Your note went to the session that wrote the plan, because the project has no orchestrator.'
-  return 'Plan sent back. The note is kept in the history; no session could receive it.'
+  if (to === 'orchestrator') return "Your note went to the project's orchestrator."
+  if (to === 'submitter') return `Your note went to ${author}, because the project has no orchestrator.`
+  return 'The note is kept in the history; no session could receive it.'
 }
 
 export const CHANTIER_LIST = 'agents.chantier.list'
@@ -302,26 +305,29 @@ export const toVerdicts = (d: Obj, story: string): [string, string, string][] =>
 
 // ---- abandon (agents.chantier.abandon) ----
 
-export const ABANDON = 'agents.chantier.abandon'
+/** What the cleanup of an ended work item does, and no more (`agents_end.rs`, `resource.rs`). */
+export const CLEANUP_WARNING =
+  'The cleanup releases only what is proven safe: a clean working copy whose work is merged (with its local branch, only if fully merged), the private files of stopped sessions, and its local Docker compose projects, even if a session still uses them (never volumes or images). A copy with unmerged work is kept now; what is kept opens a question for you, and answering release can later remove a clean copy not proven merged. It never deletes the remote branch and never closes or touches a pull request.'
 
-/** Offered only on a work item that is not ended and whose `rev` was read (store stories); the server refuses a stale one. */
-export const canAbandon = (s: Story): boolean => !s.end && !s.unreadable && s.rev !== undefined
-
-export const abandonInput = (chantier: string, rev: number, project = ''): Obj => (project ? { chantier, project, rev } : { chantier, rev })
-
-/** What the pilot reads before confirming: only what the cleanup does (`agents_end.rs`, `resource.rs`). */
-export const ABANDON_WARNING =
-  'It is marked abandoned, then one cleanup runs. The cleanup releases only what is proven safe: a clean working copy whose work is merged (with its local branch, only if fully merged), the private files of stopped sessions, and its local Docker compose projects, even if a session still uses them (never volumes or images). A copy with unmerged work is kept now; what is kept opens a question for you, and answering release can later remove a clean copy not proven merged. It never deletes the remote branch and never closes or touches a pull request.'
+/** What the pilot reads before confirming an abandon. */
+export const ABANDON_WARNING = `It is marked abandoned, then one cleanup runs. ${CLEANUP_WARNING}`
 
 /** The result of an abandon: the end, what was released, what was kept and why. */
 export function abandonResult(d: Obj): { end: string; released: number; kept: string[]; unavailable: string[] } {
   return { end: str(d, 'end') ?? '', released: num(d, 'released') ?? 0, kept: strings(d, 'kept'), unavailable: strings(d, 'unavailable') }
 }
 
+/** Said only when no call left the page. */
+export const NOTHING_SENT = 'Nothing was sent: the Touch ID window is closed or another action is running.'
+
+/** A refusal in words; `bare` stands in for an empty message. */
+export const refusalLine = (r: { id: string; message: string; data?: Obj }, bare = r.id): string =>
+  r.id === 'rev_stale' || r.id === 'gesture_changed' ? staleLine(r.data ?? {}) : r.message || bare
+
 /** The line shown after the call: the result, or the refusal with its existing wording. */
 export function abandonLine(r: { ok: true; data: Obj } | { ok: false; id: string; message: string; data?: Obj } | null): string {
-  if (r === null) return 'Nothing was sent: the Touch ID window is closed or another action is running.'
-  if (!r.ok) return r.id === 'rev_stale' || r.id === 'gesture_changed' ? staleLine(r.data ?? {}) : r.message || r.id
+  if (r === null) return NOTHING_SENT
+  if (!r.ok) return refusalLine(r)
   const a = abandonResult(r.data)
   const released = `${a.released} resource${a.released === 1 ? '' : 's'} released`
   return `Ended as ${a.end || 'abandoned'}: ${released}${a.kept.length ? `, kept: ${a.kept.join('; ')}` : ', nothing kept'}${a.unavailable.length ? `. Not readable: ${a.unavailable.join(', ')}` : ''}.`

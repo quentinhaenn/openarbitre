@@ -5,7 +5,8 @@ import { SYNC_INPUT } from './calendarSync.ts'
 import { pilotCall, toCard, type Action } from './card.ts'
 import { stepCapacity } from './model.ts'
 import { addInput, projectEdit } from './projects.ts'
-import { abandonInput, decideInput } from './progress.ts'
+import { decideInput } from './progress.ts'
+import { callInput, itemVerbs, sessionVerbs, type Verb } from './pilotWrites.ts'
 import { compileInput, statusInput, verifyInput } from './laws.ts'
 import { mergeInput } from './prs.ts'
 import { diffReviewInput } from './review.ts'
@@ -42,6 +43,22 @@ const setup: Pair[] = [...startPlan('acme', [repo]), ...plan('acme', repo, repo.
 
 const kgForm = { cls: 'decision', statement: 'Use sqlite', polarity: '', name: '', level: 'project' as const, project: 'acme', environment: 'employer', concerns: [] }
 
+// One row per served call (docs/contract/ST-217.md, `VerbRow`; the session shape of docs/contract/ST-216.md).
+const flat = (action: string, name: string, option: string, expects: Obj, takes_note = false) => ({ action, label: action, name, option, enabled: true, reason: '', takes_note, confirm: false, expects })
+const item: Obj = { actions: [
+  flat('resume', 'agents.chantier.decide', 'resume', { chantier: 'c1', rev: 3 }, true),
+  flat('resume_extend_cap', 'agents.chantier.decide', 'resume', { chantier: 'c1', rev: 3, extend_cap: 'true' }, true),
+  flat('back-plan', 'agents.chantier.decide', 'back-plan', { chantier: 'c1', rev: 3 }, true),
+  flat('reopen-plan', 'agents.chantier.reopen', '', { chantier: 'c1', phase: 'plan', rev: 3 }),
+  flat('end', 'agents.chantier.end', '', { chantier: 'c1', rev: 3 }),
+  flat('abandon', 'agents.chantier.abandon', '', { chantier: 'c1', rev: 3 }),
+  flat('reconcile_now', 'agents.reconcile', '', { chantier: 'c1' }),
+  flat('settle_release', 'agents.chantier.settle', '', { chantier: 'c1', answer: 'release' }),
+] }
+const nested = (action: string, to: string, input: Obj) => ({ action, label: action, enabled: true, reason: '', expects: { action: to, input } })
+const sessionRow: Obj = { id: 's-1', other_actions: [nested('stop', 'agents.session.stop', { id: 's-1' }), nested('declare_lost', 'agents.session.declare-lost', { id: 's-1', confirm: true }), nested('declare_ended', 'agents.session.declare-ended', { id: 's-1', confirm: true })] }
+const verbs: Pair[] = [...itemVerbs(item), ...sessionVerbs(sessionRow)].map((v: Verb) => ({ action: v.name, input: callInput(v, 'p1', v.takesNote ? 'try again' : '') }))
+
 export const CASES: Pair[] = [
   { action: 'anvil.kg.search', input: searchInput('cache', { mode: 'project', project: 'acme' }, 'tok') },
   { action: 'anvil.kg.read', input: readInput('D1', 2) },
@@ -73,7 +90,7 @@ export const CASES: Pair[] = [
   { action: 'plan.blocks.preview', input: { ...SYNC_INPUT } },
   { action: 'plan.blocks.apply', input: { ...SYNC_INPUT } },
   { action: 'agents.chantier.decide', input: decideInput('c1', 'approve') },
-  { action: 'agents.chantier.abandon', input: abandonInput('c1', 3, 'p1') },
+  ...verbs,
   { action: 'prs.list', input: listInput('employer') },
   { action: 'prs.version', input: listInput('employer') },
   { action: 'prs.refresh', input: refreshInput('employer') },

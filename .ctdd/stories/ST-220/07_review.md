@@ -24,3 +24,14 @@ Rebased onto the merged G3 reference (#553): the wiring was re-applied on its co
 
 ## Fix: renamed and modified files
 The old side of a block whose file was renamed now reads `old_path` at `comparison.base.resolved` (diff.excerpt, reader, File changes, Full diff); the window is shown under the current path. Test: `live.test.ts` "a renamed and modified file". Wrong case tried: the old-path lookup disabled, the test failed, restored.
+
+## Fourth pass (T-5a): verdicts, rules, checks and merge state as the engine serves them
+
+One independent reviewer (Opus, read-only, `reviewer` + `ponytail-review`), two rounds. Round 1 on bacf9f18: blocking (2 blockers, 8 should-fix). Round 2 on the fixes: not blocking (3 should-fix, nits). The fixes made after round 2 were checked by tests and the browser journeys, not by a third review.
+
+Fixed, blockers: a source counted as opened before its text arrived, which unlocked Accept (it now counts once its text was shown or could not be read); the page said a verdict holds while the files stay the same, but its digest covers the sentence and the paths only (a verdict given at another head is now said as such, in the well and in the ledger).
+Fixed, others: the Merge row no longer uses facts of another head, of a merged or closed pull request, or of one that left the list; rules read "none violated", never "hold"; a decision without a source is matched on text and base (W-2 amended); the reason a decision has no verdict control is the true one; the summary can be read again, and computed again when it uses another base; a recorded verdict is announced; the GitHub list shows its age, a refresh and the refusal of a refresh; "none failing" needs every item to say success; unreadable decisions are not an empty list.
+Ponytail lens: the `live` option of `buildModel`, `src()` and two copies of `short` deleted.
+Left, with reason: `toReview` drops a decision without id or summary (the engine emits none); `j`/`k` do not reach "Other decisions" (B.3 brings one list); `o` stays on a source still being read, `]` moves on; `render/*.mjs` journeys are run by hand, like `reading.mjs`.
+Wrong cases tried, each made a test fail, then restored: link ignoring the base; zero rules reading as evaluated; the head check of a verdict removed; an unreadable source not counted; a source counted on opening; an unlisted pull request keeping its blocker; verdicts of another head not counted; a merged pull request accepting verdicts.
+Not checked: a verdict against the real service with a real Touch ID window. The journey uses a stubbed service.

@@ -52,13 +52,14 @@ test('decision counts for the selected PR', () => {
 test('the review model: impact, cards, digest 8 hex, unknown values flagged', () => {
   const m = toReview({
     impact: { untouched_callers: [{ symbol: 's', file: 'f' }, { symbol: 't', file: 'g' }], tests: ['x'] },
-    decisions: [D({ review: 'rejected', reason: 'no' }), D({ id: 'd2', digest: 'zz', risk: 'weird', coverage: '', review: 'odd' }), { id: '', summary: 'x' }],
+    decisions: [D({ review: 'rejected', reason: 'no' }), D({ id: 'd2', reviewed_head: 'f'.repeat(40), digest: 'zz', risk: 'weird', coverage: '', review: 'odd' }), { id: '', summary: 'x' }],
   })
   assert.equal(m.kind, 'list')
   assert.deepEqual(m.impact, { untouchedCallers: 2, tests: 1 })
   assert.equal(m.items.length, 2)
   assert.deepEqual(m.items[0], { id: 'd1', category: 'api', summary: 's', files: ['a.rs'], risk: 'high', coverage: 'respects', digest: '0123456789abcdef', digest8: '01234567', review: 'rejected', reason: 'no' })
   assert.equal(m.items[1].digest8, '')
+  assert.equal(m.items[1].reviewedHead, 'f'.repeat(40))
   assert.equal(m.items[1].risk, 'unknown')
   assert.equal(m.items[1].coverage, 'unknown')
   assert.equal(m.items[1].review, 'to_review')
