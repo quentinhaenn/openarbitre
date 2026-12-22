@@ -241,7 +241,7 @@ const submit = async (selector) => {
 /** Reads left without an answer by an earlier step: each holds one of Chrome's six connections to the stub. */
 const muted = new Set()
 /** The reads that follow an action, and no other: with six reads unanswered, Chrome could not send the next action. */
-const followUp = (own) => (action) => muted.size < 4 && (action === 'actions' || action === own)
+const followUp = (own) => (action) => muted.size < 4 && (action === 'actions' || action === 'presence' || action === own)
 const dropMuted = () => { muted.forEach((res) => res.destroy()); muted.clear() }
 /** A fresh page on `hash`, once presence is read: a click before that takes the real Touch ID path. */
 const goto = async (hash) => {
@@ -543,7 +543,7 @@ const notSentSteps = [
 const waited = async (ms = 120000) => assert.ok((await p.evaluate(() => window.__waits)).includes(ms), `a limit of ${ms} ms was expected to be asked (RG-23)`)
 const shorten = (part) => p.evaluate((part) => { window.__short = { [part]: 600 } }, part)
 const limitSteps = [
-  ...CASES.map((c) => [`${c.fn}: a silent write is unknown after 120 s, and the page is free while the reads hang`, async () => {
+  ...CASES.map((c) => [`${c.fn}: a silent write is unknown after 120 s, and the page is free while the reads that follow hang`, async () => {
     await start(c, 'silent')
     await shorten(c.action)
     await c.trigger()

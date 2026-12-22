@@ -1,10 +1,7 @@
 // ST-232. Run after the UI build: Needs you on the labelled fixture. No engine, no network.
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { cleanup, connect, findChrome, launchChrome, openPage, serveDist } from './check.mjs'
+import { cleanup, connect, findChrome, launchChrome, openPage, serveDist, shots } from './check.mjs'
 
 // An engine that answers from `cfg`; `__stub.bump(patch)` changes it and wakes the page's long poll.
 const engine = (cfg) => {
@@ -157,7 +154,7 @@ async function moves() {
   await p.close()
 }
 
-const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), 'anvil-needs-'))
+const out = process.argv[2] ?? shots('needs')
 const server = await serveDist(fileURLToPath(new URL('../../dist', import.meta.url)))
 const chrome = await launchChrome(findChrome())
 const cdp = await connect(chrome.wsUrl)

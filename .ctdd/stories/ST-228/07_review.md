@@ -41,9 +41,11 @@ Same reviewer, own worktree, on `bfc5680a`: **go with amendments**.
 | captures of an earlier run stayed beside the new ones | fixed: cleared at each run |
 | one failure of the "throws" case in 69 runs | explained after the review and fixed: Chrome, not dead yet, made its folder again 1 to 6 ms after the runner had removed it and ended. Chrome now holds the folder's lock too (`ANVIL_TEST_LOCK`), so the runner waits for its death. Before: 3 failures in 40 runs of the whole test, 3 in 60 of the two cases; after: 0 in 95 |
 
-These fixes were not read again by the reviewer. Wrong cases, all caught, tried before the lock was given to Chrome: no watcher (3 of 4 cases fail), name not escaped (3 of 4), Chrome's files elsewhere (4 of 4).
+Second reading, by the same reviewer and without running anything (`ffba47f3`): the four fixes hold, **go with amendments**. Applied: `bar.mjs` and `needs.mjs`, which came with main, printed the path of a folder that is removed; the lock is in the decision record. Accepted: a journey started by another Node program already under the runner would get the number of a lock it does not have (nothing does this today); on a machine where Chrome takes over 2 s to die, the folder stays until the next run and the test fails; on Linux, an apostrophe in `TMPDIR` would keep the watcher from finding Chrome.
 
-**A step that depended on chance.** In `lost-answer.mjs`, "the page is free while the reads hang" failed 2 times in 40: when the page had six reads waiting, they held all of Chrome's connections, and the next action could not leave. The stub now leaves only the reads that follow an action without an answer, four at most. Wrong case tried, a page that waits for its reads: the old and the new step fail on the same five actions of six (`runInWindow` passes in both). Not read by a reviewer.
+Wrong cases, all caught, tried before the lock was given to Chrome: no watcher (3 of 4 cases fail), name not escaped (3 of 4), Chrome's files elsewhere (4 of 4).
+
+**A step that depended on chance.** In `lost-answer.mjs`, "the page is free while the reads hang" failed 2 times in 40: when the page had six reads waiting, they held all of Chrome's connections, and the next action could not leave. The stub now leaves only the reads that follow an action without an answer, four at most. Wrong case tried, a page that waits for its reads: the old and the new step fail on the same five actions of six (`runInWindow` passes in both: it does not go through the line that was changed). The second reading found that a page waiting only for the Touch ID window's state could pass: that read is held too now. A page that piles up reads until no connection is left is no longer caught here; it is the limit accepted in ST-214.
 
 ## Not checked
 
