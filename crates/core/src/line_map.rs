@@ -275,6 +275,12 @@ impl LineMap {
         Ok(LineMap { sections })
     }
 
+    /// Base-side anchor of every hunk, with its base path, in diff order. Created files, binary
+    /// and mode-only sections have none.
+    pub fn anchors(&self) -> impl Iterator<Item = (&str, Anchor)> {
+        core::iter::empty() // ST-208 T-12
+    }
+
     /// Carries a base-side anchor of `path` through the diff; `Unmapped` is never a guess.
     pub fn carry(&self, path: &str, anchor: Anchor) -> Result<Carried, LineMapError> {
         if let Anchor::Range { start, end } = anchor

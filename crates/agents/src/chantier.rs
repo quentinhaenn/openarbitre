@@ -3,6 +3,7 @@
 
 use serde_json::{Value, json};
 
+use crate::change::{Change, PrChange};
 use crate::key::{id, strip_control};
 use crate::pilot::Malformed;
 use crate::reconcile::Held;
@@ -249,6 +250,8 @@ pub struct Entry {
     /// Submission digest of a `submitted` entry, empty on an old one.
     pub digest: String,
     pub cites: Vec<Cite>,
+    /// Merge base, patch and anchors of a `submitted` or `rebound` entry (RG-208-30, 33).
+    pub change: Option<Change>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -767,6 +770,12 @@ impl Chantier {
         }
     }
 
+    /// `end_for` once the merged patch was read (RG-208-27). `patch_ok`: the merged change is the
+    /// validated one, `false` when unreadable; ignored unless the PR is merged.
+    pub fn end_with(&self, _merged: Option<bool>, _patch_ok: bool) -> Option<End> {
+        todo!("T-14")
+    }
+
     /// The final state; `OutsideCycle` raises the alert and logs `cycle_bypassed`.
     pub fn finish(&self, end: End, by: &str, now: u64) -> Self {
         let mut n = self.clone();
@@ -866,7 +875,7 @@ impl Chantier {
     }
 }
 
-/// A pilot event (RG-208 "pilot event"); `Rebind` is PR 2.
+/// A pilot event (RG-208 "pilot event").
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PilotEvent<'a> {
     Validate {
@@ -894,10 +903,15 @@ pub enum PilotEvent<'a> {
     End {
         end: End,
     },
+    /// RG-208-42: `head` is what the pilot saw, `pr` the PR as read now (`None`: unreadable).
+    Rebind {
+        head: &'a str,
+        pr: Option<&'a PrChange>,
+    },
 }
 
 impl PilotEvent<'_> {
-    /// `validate`, `resume`, `back-code`, `reopen-sheet`, `amend`, `abandon`, `end`.
+    /// `validate`, `resume`, `back-code`, `reopen-sheet`, `amend`, `abandon`, `end`, `rebind`.
     pub fn option(&self) -> String {
         match self {
             PilotEvent::Validate { .. } => "validate".into(),
@@ -908,6 +922,7 @@ impl PilotEvent<'_> {
             PilotEvent::Amend { .. } => "amend".into(),
             PilotEvent::Abandon => "abandon".into(),
             PilotEvent::End { .. } => "end".into(),
+            PilotEvent::Rebind { .. } => "rebind".into(),
         }
     }
 
@@ -931,6 +946,7 @@ impl PilotEvent<'_> {
             PilotEvent::Amend { list } => encode_specs(list),
             PilotEvent::Abandon => String::new(),
             PilotEvent::End { end } => end.as_str().into(),
+            PilotEvent::Rebind { head, .. } => (*head).into(),
         }
     }
 }
@@ -1095,6 +1111,7 @@ impl Chantier {
             PilotEvent::Amend { .. } => Kind::Amend,
             PilotEvent::Abandon => Kind::Abandon,
             PilotEvent::End { .. } => Kind::End,
+            PilotEvent::Rebind { .. } => Kind::Rebind,
         };
         let row = at_of(self);
         if let Cell::Refuse(id) = cell(row, kind) {
@@ -1136,6 +1153,7 @@ impl Chantier {
             PilotEvent::Amend { list } => self.amend(list, now)?,
             PilotEvent::Abandon => done(self.finish(End::Abandoned, by, now)),
             PilotEvent::End { end } => done(self.finish(*end, by, now)),
+            PilotEvent::Rebind { .. } => todo!("T-14"),
         };
         step.next.stamp(self.history.len());
         if !system_end && let Some(e) = step.next.history.last_mut() {
@@ -1249,6 +1267,7 @@ fn entry_of(o: &Value) -> Result<Entry, Malformed> {
                 .map(cite_of)
                 .collect::<Result<_, _>>()?,
         },
+        change: None, // T-14: decode `merge_base`, `patch`, `anchors`
     })
 }
 

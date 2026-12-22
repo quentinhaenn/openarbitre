@@ -684,7 +684,7 @@ fn w_actions(f: &Facts) -> Vec<VerbRow> {
             base(),
         ));
     }
-    // `rebind` waits for `PilotEvent::Rebind` (S-A1 PR 2): never listed (RG-217-34)
+    // `rebind` waits for its action (ST-208 T-17b): never listed (RG-217-34)
     let snapshot = match f.pr {
         PrState::NoReview => Some(None),
         PrState::Open => Some(Some(false)),
