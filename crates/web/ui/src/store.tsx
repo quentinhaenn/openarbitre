@@ -1,5 +1,6 @@
 // Page state: everything shown comes from `anvil serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ask, newTurn } from './turn.ts'
 import { changes, hasSecret, list, num, pilot, pilotOnlyOf, post, read, setOnPresenceLost, sent, setPilotOnly, isUnknown, str, Unreachable, UNKNOWN_OUTCOME, type Obj, type Result } from './api.ts'
 import { byDeferral, goPlan, lineMs, liveCheck, LIVE_SAID, noVersionSentence, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { lastOk, reviewCounts, type ReviewCounts } from './counters.ts'
@@ -391,7 +392,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (held) return (setSay({ ok: false, text: held }), null)
       busy.current = true
       try {
-        const r = await sent(pilot(action, { input }))
+        const r = await sent(post(action, { ...input }))
         await reread(r)
         return r
       } finally {
@@ -462,24 +463,23 @@ function sharedRead(action: string, input: string, gen: number, conn: Conn): Pro
   return p
 }
 
-/** Re-reads `action` whenever the store changes, an answer the next change overtook included (else a busy store starves a slow read); keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
+/** `useReads` of one input; `null` until it has answered. */
 export function useRead(action: string, input: Obj = {}, enabled = true) {
+  return useReads(action, [input], enabled)?.[0] ?? null
+}
+
+/** Re-reads `action` for every input whenever the store changes, an answer the next change overtook included (else a busy store starves a slow read); keeps the last answers while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
+export function useReads(action: string, inputs: Obj[], enabled = true) {
   const { gen, conn } = useStore()
-  const [r, setR] = useState<Result | null>(null)
-  const key = JSON.stringify(input)
-  const turn = useRef({ of: '', asked: 0, shown: 0 }) // the question, how many times it was asked, which asking is on screen
+  const [r, setR] = useState<Result[] | null>(null)
+  const key = JSON.stringify(inputs.map((i) => JSON.stringify(i)))
+  const turn = useRef(newTurn())
   useEffect(() => {
-    const of = enabled ? `${action} ${key}` : ''
-    if (turn.current.of !== of) turn.current = { of, asked: 0, shown: 0 }
+    // switched off, the question is forgotten: a late answer must not come back
+    const show = ask(turn, enabled ? `${action} ${key}` : '')
     if (!enabled) return
-    const t = turn.current
-    const n = ++t.asked
-    sharedRead(action, key, gen, conn)
-      .then((x) => {
-        if (turn.current !== t || n < t.shown) return
-        t.shown = n
-        setR(x)
-      })
+    Promise.all((JSON.parse(key) as string[]).map((k) => sharedRead(action, k, gen, conn)))
+      .then((x) => show() && setR(x))
       .catch(() => undefined)
   }, [action, key, gen, conn, enabled])
   return r
@@ -493,17 +493,17 @@ export function useLastRead(action: string, input: Obj = {}, enabled = true) {
   return last.current
 }
 
-/** The project reading when the server offers it (`real`), re-read with the store. `data` is null until the first answer, `refused` says why it stays so. */
-export function useProjects(): { real: boolean; data: Projects | null; refused: string | null } {
+/** The project reading when the server offers it (`real`), re-read with the store. `data` is null until the first answer (`pending`), `refused` says why it stays so. */
+export function useProjects(): { real: boolean; pending: boolean; data: Projects | null; refused: string | null } {
   const { can } = useStore()
   const real = can([ACTION]).real
   const r = useLastRead(ACTION)
-  return { real, data: real && r?.ok ? toProjects(r.data) : null, refused: r && !r.ok ? `${r.id}: ${r.message}` : null }
+  return { real, pending: real && !r, data: real && r?.ok ? toProjects(r.data) : null, refused: r && !r.ok ? `${r.id}: ${r.message}` : null }
 }
 
 type PrEnv = { environment: Environment; state: Snapshot; open: Controller['open']; refresh: Controller['refresh'] }
-type PrValue = { envs: PrEnv[]; now: number; answered: boolean }
-const PrCtx = createContext<PrValue>({ envs: [], now: 0, answered: false })
+type PrValue = { envs: PrEnv[]; now: number; answered: boolean; refused: string }
+const PrCtx = createContext<PrValue>({ envs: [], now: 0, answered: false, refused: '' })
 const IO: Io = { read, post, now: () => Date.now() }
 
 /** A new controller, hence an empty state, when the login changes. */
@@ -535,10 +535,11 @@ function PrSnapshots({ children }: { children: ReactNode }) {
     return () => clearInterval(t)
   }, [employer, personal])
   const answered = acc !== null
+  const refused = real && acc && !acc.ok ? outcomeLine(acc).text : '' // the accounts could not be read
   const value = useMemo<PrValue>(
-    () => ({ envs: [employer, personal].flatMap((c) => (c ? [{ environment: c.environment, state: c.state(), open: c.open, refresh: c.refresh }] : [])), now, answered }),
+    () => ({ envs: [employer, personal].flatMap((c) => (c ? [{ environment: c.environment, state: c.state(), open: c.open, refresh: c.refresh }] : [])), now, answered, refused }),
     // `changed`: a controller has a new state
-    [employer, personal, changed, now, answered],
+    [employer, personal, changed, now, answered, refused],
   )
   return <PrCtx.Provider value={value}>{children}</PrCtx.Provider>
 }

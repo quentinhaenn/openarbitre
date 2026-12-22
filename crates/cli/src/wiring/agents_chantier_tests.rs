@@ -214,7 +214,9 @@ pub(crate) fn pilot_rev<S: Store>(ctx: &Context<'_, S>, name: &str, args: Value)
                 && no("digest")
                 && no("sheet_digest")
             {
-                let d = match digest_of(&st.rec, "") {
+                let docs = block_on(latest_docs(ctx, &st.project, &c));
+                let docs = docs_digest(&docs.expect("ready").expect("reads"));
+                let d = match digest_of(&st.rec, &docs) {
                     d if d.len() == 64 => d,
                     _ => "0".repeat(64),
                 };
@@ -947,11 +949,13 @@ fn the_builtin_cycle_is_what_a_missing_cycle_gives() {
 // ---- ST-76 PR 2: alert kind, session key, caps, confirmation on the sheet digest ----
 
 /// The commit of the copy once `SHEET` is committed (dates and identity are fixed).
-const COMMIT: &str = "e71dd124532dfab714f41c1d54d2ce615ca78cd6";
+const COMMIT: &str = "ed7270150c362a640e8cb1e16b90b9327f34d8c3";
 /// SHA-256 of `COMMIT`, a newline and `SHEET`.
-const DIGEST: &str = "63e0fff78e8fe7c64219c65d3ba5db3c4c32166ff99fdf3a14551b58f8ea6c4b";
+const DIGEST: &str = "d74c0d24535d3a2c270898524497dafd68de7acf6305506e6233e8445e28dbc4";
 const SHEET: &str =
     "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
+/// What the commits hold as `01_story.md`: a reader of the commit fails on it (RG-197-10).
+const STALE_SHEET: &str = "**RG-9-7 stale**\n**T-7 stale**\n- Files: crates/stale/src/s.rs\n";
 
 fn git(dir: &std::path::Path, args: &[&str]) {
     let cfg = [
@@ -1026,12 +1030,20 @@ impl Fx {
     /// from a clean copy at commit `c0ffee`; the pilot has yet to answer.
     fn sheeted(&self, zones: &str) {
         self.sheet_repo(zones);
-        let step = self.get("st-9").submit("planner", "s-1", 5).unwrap();
+        let step = self.get("st-9");
+        let step = step.submit_with("planner", "s-1", COMMIT, &[], 5).unwrap();
         self.put("st-9", &step.next);
     }
 
-    /// `sheeted` before the hand-over: the sheet is committed, its phase still `in_progress`.
+    /// `sheeted` before the hand-over: the sheet is a `story_doc` revision, its phase still
+    /// `in_progress`.
     fn sheet_repo(&self, zones: &str) {
+        self.bare_repo(zones);
+        self.sheet_doc(SHEET);
+    }
+
+    /// `sheet_repo` with no document in the store.
+    fn bare_repo(&self, zones: &str) {
         let root = self.dir.join("repo");
         std::fs::create_dir_all(root.join(".ctdd/stories/ST-8")).unwrap();
         std::fs::create_dir_all(root.join("scripts")).unwrap();
@@ -1051,7 +1063,7 @@ impl Fx {
         git(&root, &["commit", "-q", "-m", "c"]);
         let copy = self.dir.join("copy");
         std::fs::create_dir_all(copy.join(".ctdd/stories/ST-9")).unwrap();
-        std::fs::write(copy.join(".ctdd/stories/ST-9/01_story.md"), SHEET).unwrap();
+        std::fs::write(copy.join(".ctdd/stories/ST-9/01_story.md"), STALE_SHEET).unwrap();
         git(&copy, &["init", "-q", "-b", "main"]);
         git(&copy, &["add", "-A"]);
         git(&copy, &["commit", "-q", "-m", "sheet"]);
@@ -1062,6 +1074,7 @@ impl Fx {
         self.put_field(CAT, "st-9", "repo", &root);
         self.keyed("s-1", "st-9", "planner", "sheet", 1);
         self.put_field("session", "s-1", "copy", &copy);
+        self.put_field("session", "s-1", "base", &head);
         self.agents.repo.add(&root, "main", "r0");
     }
 
@@ -1118,7 +1131,7 @@ fn the_pilot_confirms_light_on_a_std_file_and_the_phase_base_is_stored() {
     assert_eq!(txt(&out, "current"), "code");
     assert_eq!(f.names("st-9"), ["sheet", "code", "review"]);
     let rec = f.get("st-9");
-    let e = rec.history.iter().find(|e| e.kind == "validated").unwrap();
+    let e = rec.history.iter().find(|e| e.kind == "submitted").unwrap();
     assert_eq!((e.phase.as_str(), e.base.as_str()), ("sheet", COMMIT));
     assert_eq!(rec.alert, Alert::None);
     assert_eq!(f.field(CAT, "st-9", "lightened"), "");
@@ -1142,7 +1155,7 @@ fn full_is_the_default_and_the_base_is_stored_too() {
         ["sheet", "da", "skeleton", "code", "review"]
     );
     let rec = f.get("st-9");
-    let e = rec.history.iter().find(|e| e.kind == "validated").unwrap();
+    let e = rec.history.iter().find(|e| e.kind == "submitted").unwrap();
     assert_eq!(e.base, COMMIT);
     assert_eq!(
         f.field(CAT, "st-9", "size"),
@@ -1193,10 +1206,8 @@ fn a_stale_digest_is_gesture_changed_a_missing_one_input_invalid_and_nothing_is_
     );
     // RG-208-8: absent is input_invalid, never compared
     assert_eq!(refused(f.validate_sheet(&[])), "input_invalid");
-    // the sheet is edited and committed after `show`
-    let path = f.dir.join("copy/.ctdd/stories/ST-9/01_story.md");
-    std::fs::write(path, format!("{SHEET}one more line\n")).unwrap();
-    f.commit_copy("edit");
+    // a new sheet revision lands after `show` (CTDD: RG-197-10)
+    f.sheet_doc(&format!("{SHEET}one more line\n"));
     assert_eq!(
         refused(f.validate_sheet(&[("sheet_digest", DIGEST)])),
         "gesture_changed"
@@ -1205,31 +1216,31 @@ fn a_stale_digest_is_gesture_changed_a_missing_one_input_invalid_and_nothing_is_
 }
 
 #[test]
-fn a_commit_of_another_file_after_show_changes_the_digest() {
-    let f = fx_builtin("sheet-other-file");
-    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
-    let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
-    let read = txt(&shown, "sheet_digest");
-    std::fs::write(f.dir.join("copy/other.txt"), "x").unwrap();
-    f.commit_copy("other");
-    assert_eq!(
-        refused(f.validate_sheet(&[("sheet_digest", &read)])),
-        "gesture_changed"
-    );
-    assert_eq!(f.get("st-9").phases[0].state, P::ToValidate);
+fn an_approval_covers_the_submitted_commit_never_a_later_one() {
+    for with in ["sheet_digest", "digest"] {
+        let f = fx_builtin(&format!("sheet-later-{with}"));
+        f.sheet_repo("Std = [\"crates/a/src/x.rs\"]\n");
+        f.submit_as("s-1").unwrap();
+        // the planner's session is still live and commits again
+        std::fs::write(f.dir.join("copy/other.txt"), "x").unwrap();
+        let later = f.commit_copy("other");
+        assert_ne!(later, COMMIT);
+        let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
+        assert_eq!(txt(&shown, "sheet_commit"), COMMIT);
+        assert_eq!(txt(&shown, "sheet_digest"), DIGEST);
+        f.validate_sheet(&[(with, &txt(&shown, with)), ("cycle", "full")])
+            .unwrap();
+        assert_eq!(f.get("st-9").handed_over("sheet"), Some(COMMIT));
+    }
 }
 
+// CTDD: RG-197-10
 #[test]
-fn an_untracked_sheet_is_not_read_and_validate_is_refused() {
-    let f = fx_builtin("sheet-untracked");
-    f.sheeted("Std = [\"crates/a/src/x.rs\"]\n");
-    let copy = f.dir.join("copy");
-    git(
-        &copy,
-        &["rm", "-q", "--cached", ".ctdd/stories/ST-9/01_story.md"],
-    );
-    std::fs::write(copy.join(".gitignore"), "01_story.md\n").unwrap();
-    f.commit_copy("untrack");
+fn with_no_sheet_revision_nothing_is_shown_and_validate_is_refused() {
+    let f = fx_builtin("sheet-norevision");
+    f.bare_repo("Std = [\"crates/a/src/x.rs\"]\n");
+    let step = f.get("st-9").submit("planner", "s-1", 5).unwrap();
+    f.put("st-9", &step.next);
     let shown = f.run(SHOW, &[("chantier", "st-9")], &[]).unwrap();
     assert_eq!(txt(&shown, "sheet_digest"), "");
     assert_eq!(
@@ -1584,10 +1595,54 @@ impl Fx {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     }
-}
 
-fn state_json(status: &str) -> String {
-    format!(r#"{{"tasks": {{"T-1": {{"status": "{status}"}}}}}}"#)
+    /// The next `sheet` revision of `st-9` (the fields of `DOC_CAT`, RG-197-1).
+    fn sheet_doc(&self, text: &str) {
+        self.doc("sheet", text);
+    }
+
+    fn doc(&self, kind: &str, text: &str) {
+        let key = |n: u32| anvil_agents::key::scoped("p", &format!("st-9.{kind}.{n}"));
+        let n = (1..)
+            .find(|n| self.field("story_doc", &key(*n), "n").is_empty())
+            .unwrap();
+        let digest = anvil_codegraph::rust::items::sha256_hex(text.as_bytes());
+        for (k, v) in [
+            ("project", "p"),
+            ("story", "st-9"),
+            ("kind", kind),
+            ("n", &n.to_string()),
+            ("author", "s-1"),
+            ("role", "planner"),
+            ("at", &anvil_core::Clock::now(&self.clock).to_string()),
+            ("digest", &digest),
+            ("text", text),
+        ] {
+            self.put_field("story_doc", &key(n), k, v);
+        }
+    }
+
+    /// A `story_task` record (RG-197-1) of `story` in `project`.
+    fn task_of(&self, project: &str, story: &str, id: &str, status: &str) {
+        let key = anvil_agents::key::scoped(project, &format!("{story}.{id}"));
+        for (k, v) in [
+            ("project", project),
+            ("story", story),
+            ("task", id),
+            ("status", status),
+            ("note", "n"),
+            ("at", "1"),
+            ("started", "1"),
+            ("order", "1"),
+        ] {
+            self.put_field("story_task", &key, k, v);
+        }
+    }
+
+    /// Task `id` of `st-9` in project `p`.
+    fn task(&self, id: &str, status: &str) {
+        self.task_of("p", "st-9", id, status);
+    }
 }
 
 #[test]
@@ -1607,7 +1662,7 @@ fn validating_the_sheet_launches_da_once_on_its_model_at_the_stored_base() {
     );
     assert!(prompt.starts_with(&lead), "{prompt}");
     assert!(
-        prompt.contains("- .ctdd/stories/ST-9/01_story.md\n"),
+        prompt.contains("- read: agents.story.doc.show {story: st-9, kind: sheet}\n"),
         "{prompt}"
     );
     assert_eq!(
@@ -1645,33 +1700,6 @@ fn a_launch_carries_the_cards_mode_rules_and_stamp() {
     assert_eq!(f.field("session", &id, "card"), digest(card));
 }
 
-// CTDD: REF-02, DA-13
-#[test]
-fn a_machine_launch_without_accepted_permissions_is_refused_by_its_id_and_the_phase_stays() {
-    let f = fx_builtin("machine-unaccepted");
-    f.put_field(
-        "card",
-        &anvil_agents::key::scoped("p", "devil-advocate"),
-        "digest",
-        "0000000000000000",
-    );
-    let out = f.validated(STD_X, "full");
-    assert_eq!(txt(&out, "launched"), "");
-    assert_eq!(txt(&out, "launch_refused"), "permissions_not_accepted");
-    assert_eq!(
-        txt(&out, "launch_refused_message"),
-        "the devil-advocate permissions are not accepted for project p: accept them in Settings > Agents"
-    );
-    assert_eq!(f.sim.launched().len(), 0);
-    let da = &f.get("st-9").phases[1];
-    assert_eq!((da.name.as_str(), da.state), ("da", P::InProgress));
-    assert_eq!(
-        f.session_ids().len(),
-        1,
-        "no session record of the refused launch"
-    );
-}
-
 #[test]
 fn a_restart_does_not_launch_a_second_time_launch_exists() {
     let f = fx_builtin("machine-restart");
@@ -1699,7 +1727,8 @@ fn a_failed_launch_keeps_the_existing_copy_and_leaves_the_phase_in_progress() {
     block_on(f.agents.repo.worktree_add(&f.root(), "/base-copy", "b"))
         .unwrap()
         .unwrap();
-    let step = f.get("st-9").submit("planner", "s-1", 5).unwrap();
+    let step = f.get("st-9");
+    let step = step.submit_with("planner", "s-1", COMMIT, &[], 5).unwrap();
     f.put("st-9", &step.next);
     f.sim.set_mode(Mode::Refuse("no".into()));
     let out = f.validate_sheet(&[("sheet_digest", DIGEST)]).unwrap();
@@ -1758,8 +1787,12 @@ fn back_code_with_a_note_launches_codeur_round_2_on_the_branch_tip() {
         "Work item st-9, phase code, round 2, role codeur.\n",
     );
     assert!(prompt.starts_with(&lead), "{prompt}");
-    let note = "Pilot's note: cover the edge\nReview: .ctdd/stories/ST-9/07_review.md\n";
-    assert!(prompt.contains(note), "{prompt}");
+    let review = "- read: agents.story.doc.show {story: st-9, kind: review}\n";
+    assert!(prompt.contains(review), "{prompt}");
+    assert!(
+        prompt.contains("Pilot's note: cover the edge\n"),
+        "{prompt}"
+    );
     let start = f.agents.repo.worktree_start(&f.root(), &last.copy);
     assert_eq!(start, Some("c5".to_string()));
     let made = f.rec_of(&txt(&out, "launched"));
@@ -1851,10 +1884,7 @@ fn a_sheet_leaving_a_new_law_rule_unplanned_is_refused_rule_not_planned() {
     f.sheet_repo(STD_X);
     let law = "\\domain pricing\n\n\\refusal REF-01 \"a\"\n\\when discount > 50%\n\\reject \\with x\n\n\\refusal REF-02 \"b\"\n\\when discount > 80%\n\\reject \\with y\n";
     f.write_copy("laws/pricing.law", law);
-    f.write_copy(
-        ".ctdd/stories/ST-9/01_story.md",
-        "**T-1 t**\n- Rules: REF-02\n- Files: crates/a/src/x.rs\n- Reuse: y\n",
-    );
+    f.sheet_doc("**T-1 t**\n- Rules: REF-02\n- Files: crates/a/src/x.rs\n- Reuse: y\n");
     f.commit_copy("law");
     let why = f.submit_as("s-1").unwrap_err();
     assert_eq!(why.id(), "precheck_failed");
@@ -1880,17 +1910,14 @@ fn code_is_refused_for_an_unplanned_file_and_for_a_task_not_done() {
     let f = fx_builtin("pre-code");
     f.validated(STD_X, "light");
     f.code_session();
-    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("todo"));
+    f.task("T-1", "todo");
     f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
     f.write_copy("crates/z/other.rs", "fn z() {}\n");
     f.commit_copy("code");
     let why = f.submit_as("s-2").unwrap_err();
     assert_eq!(why.id(), "precheck_failed");
     let m = why.message();
-    assert!(
-        m.contains("tasks_not_done .ctdd/stories/ST-9/state.json#T-1:0"),
-        "{m}"
-    );
+    assert!(m.contains("tasks_not_done story_task:T-1:0"), "{m}");
     assert!(m.contains("file_not_planned crates/z/other.rs:0"), "{m}");
     assert_eq!(f.get("st-9").phases[1].state, P::InProgress);
 }
@@ -1900,7 +1927,7 @@ fn code_with_tasks_done_and_named_files_passes_and_an_ignore_is_found_at_its_lin
     let f = fx_builtin("pre-code-ok");
     f.validated(STD_X, "light");
     f.code_session();
-    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("done"));
+    f.task("T-1", "done");
     f.write_copy("crates/a/src/x.rs", "fn x() {}\n\n#[ignore]\nfn t() {}\n");
     f.commit_copy("code");
     let why = f.submit_as("s-2").unwrap_err();
@@ -1921,7 +1948,7 @@ fn a_full_file_in_a_cycle_the_pilot_lightened_warns_and_the_warning_is_shown() {
     // the file has no zone on the base (Full): the proposal is Full, the pilot lightens it
     f.validated("Std = [\"crates/other/**\"]\n", "light");
     f.code_session();
-    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("done"));
+    f.task("T-1", "done");
     f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
     f.commit_copy("code");
     let out = f.submit_as("s-2").unwrap();
@@ -1947,7 +1974,7 @@ fn a_legacy_work_item_is_never_light_at_code_submit() {
     assert_eq!(rec.phases[rec.current().unwrap()].name, "code");
     f.put("st-9", &rec);
     f.code_session();
-    f.write_copy(".ctdd/stories/ST-9/state.json", &state_json("done"));
+    f.task("T-1", "done");
     f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
     f.commit_copy("code");
     let out = f.submit_as("s-2").unwrap();
@@ -1955,12 +1982,35 @@ fn a_legacy_work_item_is_never_light_at_code_submit() {
 }
 
 #[test]
-fn the_diff_reader_skips_a_deleted_file_and_keeps_a_plus_plus_line_as_content() {
+fn attributes_and_a_type_change_hide_no_line_from_the_diff_reader() {
+    let f = fx_builtin("diff-attributes");
+    f.sheet_repo(STD_X);
+    f.write_copy("a.rs", "a\n");
+    let before = f.commit_copy("old");
+    f.write_copy("z.rs", "#[ignore]\n");
+    let copy = f.dir.join("copy");
+    std::fs::remove_file(copy.join("a.rs")).unwrap();
+    std::os::unix::fs::symlink("z.rs", copy.join("a.rs")).unwrap();
+    let after = f.commit_copy("new");
+    // never committed: the submit reads the copy as the session left it
+    f.write_copy(".gitattributes", "*.rs -diff\n");
+    let got = added_lines(&copy, &before, &after).unwrap();
+    let seen: Vec<_> = got
+        .iter()
+        .map(|c| (c.path.as_str(), c.added.clone()))
+        .collect();
+    let line = |t: &str| vec![(1, t.to_string())];
+    assert_eq!(seen, [("a.rs", line("z.rs")), ("z.rs", line("#[ignore]"))]);
+}
+
+#[test]
+fn the_diff_reader_lists_deleted_and_empty_files_and_keeps_a_plus_plus_line_as_content() {
     let f = fx_builtin("diff-reader");
     f.sheet_repo(STD_X);
     f.write_copy("old.rs", "a\n");
     let before = f.commit_copy("old");
     std::fs::remove_file(f.dir.join("copy/old.rs")).unwrap();
+    f.write_copy("e.rs", "");
     f.write_copy("n.rs", "x\n++ y\n");
     let after = f.commit_copy("new");
     let copy = f.dir.join("copy");
@@ -1970,7 +2020,10 @@ fn the_diff_reader_skips_a_deleted_file_and_keeps_a_plus_plus_line_as_content() 
         .map(|c| (c.path.as_str(), c.added.clone()))
         .collect();
     let lines = vec![(1, "x".to_string()), (2, "++ y".to_string())];
-    assert_eq!(seen, [("n.rs", lines)]);
+    assert_eq!(
+        seen,
+        [("e.rs", vec![]), ("n.rs", lines), ("old.rs", vec![])]
+    );
 }
 
 /// `st-9` at `da`, three `da` launches already spent, the launch of the fourth refused.
@@ -2025,7 +2078,7 @@ fn extend_cap_goes_with_resume_or_back_only_and_never_with_a_session() {
 // ---- ST-163: the skeleton lock and the code-submit check (red until the coder) ----
 
 mod lock {
-    use super::super::{code_violations, lock_from_json, seal_skeleton, store_lock};
+    use super::super::{code_violations, lock_json, seal_at, seal_skeleton};
     use super::{git, rev};
     use anvil_codegraph::{extract_rust, rust::items::sha256_hex};
     use anvil_ctdd::lock::{Kind, Lock, Ran, RunResult, Sealed, Violation};
@@ -2074,12 +2127,11 @@ mod lock {
         vec!["REF-01".into()]
     }
 
-    fn skeleton_files() -> [(&'static str, &'static str); 4] {
+    fn skeleton_files() -> [(&'static str, &'static str); 3] {
         [
             ("laws/pricing.law", LAW),
             ("laws/pricing.spec", SPEC),
             (TEST_FILE, TEST_SRC),
-            (".ctdd/stories/ST-9/state.json", STATE),
         ]
     }
 
@@ -2135,9 +2187,9 @@ mod lock {
         assert_eq!(got.files, files);
     }
 
+    // CTDD: RG-197-1, RG-197-11
     #[test]
-    fn lock_round_trips_through_json() {
-        let d = repo("round", &[(".ctdd/stories/ST-9/state.json", STATE)]);
+    fn lock_json_has_the_story_lock_shape() {
         let lock = Lock {
             tests: vec![Sealed {
                 symbol: SYMBOL.into(),
@@ -2145,13 +2197,70 @@ mod lock {
             }],
             files: vec![("laws/pricing.law".into(), "h2".into())],
         };
-        let path = d.join(".ctdd/stories/ST-9/state.json");
-        store_lock(&d, "ST-9", &lock).unwrap();
-        let once = std::fs::read_to_string(&path).unwrap();
-        store_lock(&d, "ST-9", &lock).unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), once);
-        assert_eq!(lock_from_json(&once), Some(lock));
-        assert!(once.contains("\"T-1\""), "{once}");
+        let got: serde_json::Value = serde_json::from_str(&lock_json(&lock)).unwrap();
+        let want = serde_json::json!({
+            "tests": [{"symbol": SYMBOL, "body_hash": "h1"}],
+            "files": [["laws/pricing.law", "h2"]],
+        });
+        assert_eq!(got, want);
+    }
+
+    // CTDD: RG-197-26
+    #[test]
+    fn seal_at_gives_the_same_lock_for_a_base_whatever_came_after_it() {
+        let tagged = "// CTDD: RG-9-2\n#[test]\nfn t1() {\n    assert_eq!(1, 1);\n}\n";
+        let d = repo("seal-at", &[(TEST_FILE, tagged)]);
+        let base = rev(&d);
+        let cited = ["RG-9-2".to_string()];
+        let want = Lock {
+            tests: vec![Sealed {
+                symbol: "crates/a/tests/t.rs#t1".into(),
+                body_hash: body_hash(tagged, "t1"),
+            }],
+            files: vec![],
+        };
+        assert_eq!(seal_at(&d, &base, &cited), Ok(want.clone()));
+        let edited = tagged.replace("1, 1", "2, 2");
+        commit(&d, &[(TEST_FILE, &edited)], "edit");
+        assert_eq!(seal_at(&d, &base, &cited), Ok(want.clone()));
+        assert_eq!(
+            seal_at(&d, &base, &["RG-9-1".to_string()]).map(|l| l.tests),
+            Ok(vec![])
+        );
+    }
+
+    // CTDD: RG-197-26: fail closed
+    #[test]
+    fn seal_at_refuses_a_tree_or_a_blob_it_cannot_read() {
+        let d = repo("seal-unread", &[(TEST_FILE, TEST_SRC)]);
+        let base = rev(&d);
+        let absent = "f".repeat(40);
+        assert!(seal_at(&d, &absent, &cited()).is_err(), "no such commit");
+        let out = std::process::Command::new("git")
+            .current_dir(&d)
+            .args(["rev-parse", &format!("{base}:{TEST_FILE}")])
+            .output()
+            .unwrap();
+        let oid = String::from_utf8(out.stdout).unwrap().trim().to_string();
+        let object = d.join(".git/objects").join(&oid[..2]).join(&oid[2..]);
+        std::fs::remove_file(object).unwrap();
+        assert!(
+            seal_at(&d, &base, &cited()).is_err(),
+            "a listed blob is gone"
+        );
+    }
+
+    // CTDD: RG-197-26: a law that cannot be sealed refuses, a Latin-1 source does not
+    #[test]
+    fn seal_at_refuses_a_malformed_spec_and_skips_a_source_that_is_not_utf8() {
+        let d = repo("seal-latin1", &[(TEST_FILE, TEST_SRC)]);
+        let want = seal_at(&d, &rev(&d), &cited()).unwrap();
+        std::fs::write(d.join("crates/a/tests/latin.rs"), b"// \xe9\n").unwrap();
+        commit(&d, &[("n.md", "n")], "latin");
+        assert_eq!(seal_at(&d, &rev(&d), &cited()), Ok(want));
+        commit(&d, &[("laws/pricing.spec", "not a spec\n")], "spec");
+        let why = seal_at(&d, &rev(&d), &cited()).unwrap_err();
+        assert!(why.contains("laws/pricing.spec"), "{why}");
     }
 
     fn law_repo(tag: &str) -> (PathBuf, String) {
@@ -2176,7 +2285,7 @@ mod lock {
         let (d, base) = law_repo("law");
         let head = commit(&d, &[("laws/chantier.law", "two\n")], "edit the law");
         let allowed = ["crates/a/src/x.rs".to_string()];
-        let got = code_violations(&d, "ST-9", &lock_of_law(), (&base, &head), &allowed);
+        let got = code_violations(&d, "ST-9", &lock_of_law(), (&base, &head), &allowed).unwrap();
         assert_eq!(got, [viol("laws/chantier.law", Kind::LawLocked, "")]);
     }
 
@@ -2191,7 +2300,7 @@ mod lock {
         ];
         let head = commit(&d, &changes, "code");
         let allowed = ["crates/a/src/x.rs".to_string()];
-        let got = code_violations(&d, "ST-9", &lock_of_law(), (&base, &head), &allowed);
+        let got = code_violations(&d, "ST-9", &lock_of_law(), (&base, &head), &allowed).unwrap();
         assert_eq!(got, [viol("crates/b/src/y.rs", Kind::FileOutside, "")]);
     }
 
@@ -2209,7 +2318,7 @@ mod lock {
         let edited = TEST_SRC.replace("assert!(false)", "assert!(true)");
         let head = commit(&d, &[(TEST_FILE, &edited)], "weaken the test");
         let allowed = [TEST_FILE.to_string()];
-        let got = code_violations(&d, "ST-9", &lock, (&base, &head), &allowed);
+        let got = code_violations(&d, "ST-9", &lock, (&base, &head), &allowed).unwrap();
         let now = body_hash(&edited, "discount_above_half_is_refused");
         let detail = format!("{} -> {now}", lock.tests[0].body_hash);
         assert_eq!(got, [viol(SYMBOL, Kind::SealedChanged, &detail)]);
@@ -2382,19 +2491,33 @@ impl Fx {
     }
 
     /// `st-9` at `code` on a real repository (zones `zones`): the validated sheet commit and, in
-    /// a full cycle, the validated skeleton commit (with a sealed lock when `lock`).
+    /// a full cycle, the validated skeleton commit (with a test a cited rule tags when `lock`).
     fn coded(&self, zones: &str, full: bool, lock: bool, files: &[(&str, &str)]) -> String {
         self.sheet_repo(zones);
         let sheet = self.commit_root(
-            &[&[(".ctdd/stories/ST-9/01_story.md", SHEET)][..], files].concat(),
+            &[
+                &[(".ctdd/stories/ST-9/01_story.md", STALE_SHEET)][..],
+                files,
+            ]
+            .concat(),
             "sheet",
         );
-        let state = if lock {
-            r#"{"skeleton_lock":{"tests":[{"symbol":"t::a","body_hash":"h"}],"files":[["crates/a/src/x.rs","h"]]}}"#
-        } else {
-            "{}"
+        // CTDD: RG-197-26: the lock is what the skeleton tree seals; a `state.json` lock counts for nothing
+        let sealed = [(
+            "crates/a/tests/t.rs",
+            "// CTDD: RG-9-1\n#[test]\nfn t1() {}\n",
+        )];
+        let stale = [
+            ("crates/a/tests/t.rs", "#[test]\nfn t1() {}\n"),
+            (
+                ".ctdd/stories/ST-9/state.json",
+                r#"{"skeleton_lock":{"tests":[{"symbol":"t::a","body_hash":"h"}],"files":[["crates/a/src/x.rs","h"]]}}"#,
+            ),
+        ];
+        let skeleton = match lock {
+            true => self.commit_root(&sealed, "skeleton"),
+            false => self.commit_root(&stale, "skeleton"),
         };
-        let skeleton = self.commit_root(&[(".ctdd/stories/ST-9/state.json", state)], "skeleton");
         let mut rec = self.get("st-9");
         if !full {
             rec.phases
@@ -2407,11 +2530,11 @@ impl Fx {
                 _ => P::Validated,
             };
         }
-        let mut e = entry("validated", "sheet", "pilot");
+        let mut e = entry("submitted", "sheet", "s-1");
         e.base = sheet;
         rec.history.push(e);
         if full {
-            let mut e = entry("validated", "skeleton", "pilot");
+            let mut e = entry("submitted", "skeleton", "s-1");
             e.base = skeleton;
             rec.history.push(e);
         }
@@ -2964,8 +3087,7 @@ const PACK_SHEET: &str =
 const PACK_NO_FILES: &str = "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Reuse: y\n";
 const PACK_DOC_ONLY: &str =
     "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Files: docs/n.md\n- Reuse: y\n";
-const PACK_TEST: &str = "#[test]\nfn t1() { assert_eq!(1, 1); }\n";
-const PACK_STATE: &str = r#"{"skeleton_lock":{"tests":[{"symbol":"crates/a/tests/t.rs#t1","body_hash":"h"}],"files":[]}}"#;
+const PACK_TEST: &str = "// CTDD: RG-9-1\n#[test]\nfn t1() { assert_eq!(1, 1); }\n";
 const PACK_SPEC: &str = include_str!("../../../ctdd/tests/laws/pricing.spec");
 const PACK_INV: &str = "\\spec pricing \\rigor Full \\law_hash c95f9174d675cd5ce7e31db8fd6a754e65142080c665a34880f0a695e5d4410c
 \\rule INV-01 \\hash 6c3550574c7376d1641243e89862f5fcb71a4656e69a08dc392509ba93df8a7c
@@ -3013,8 +3135,9 @@ impl Fx {
     /// head). Returns the skeleton commit.
     fn packed(&self, sheet: &str, skeleton: &[(&str, &str)]) -> String {
         self.sheet_repo(GEN_X);
+        self.sheet_doc(sheet);
         let files = [
-            &[(".ctdd/stories/ST-9/01_story.md", sheet)][..],
+            &[(".ctdd/stories/ST-9/01_story.md", STALE_SHEET)][..],
             &ROOT_FILES,
         ]
         .concat();
@@ -3028,12 +3151,13 @@ impl Fx {
                 _ => P::Validated,
             };
         }
-        let mut e = entry("validated", "sheet", "pilot");
+        let mut e = entry("submitted", "sheet", "s-1");
         e.base = sheet_base;
         rec.history.push(e);
-        let mut e = entry("validated", "skeleton", "pilot");
+        let mut e = entry("submitted", "skeleton", "s-1");
         e.base = skeleton_base.clone();
         rec.history.push(e);
+        rec.history.push(entry("validated", "skeleton", "pilot"));
         self.put("st-9", &rec);
         let root = self.root();
         self.agents.repo.set_head(&root, &skeleton_base);
@@ -3044,7 +3168,6 @@ impl Fx {
         self.packed(
             PACK_SHEET,
             &[
-                (".ctdd/stories/ST-9/state.json", PACK_STATE),
                 ("laws/pricing.spec", PACK_SPEC),
                 ("crates/a/tests/t.rs", PACK_TEST),
             ],
@@ -3151,7 +3274,7 @@ fn a_memory_statement_is_clipped_to_300_characters() {
 #[test]
 fn a_launch_without_sources_is_byte_identical_to_before() {
     let f = fx_builtin("pack-none");
-    let base = f.packed(PACK_NO_FILES, &[(".ctdd/stories/ST-9/state.json", "{}")]);
+    let base = f.packed(PACK_NO_FILES, &[("docs/skeleton.md", "x\n")]);
     f.launch_codeur_machine(&base).unwrap();
     assert_eq!(f.sent_prompt(), Some(with_memory_line(MSG)));
 }
@@ -3159,7 +3282,7 @@ fn a_launch_without_sources_is_byte_identical_to_before() {
 #[test]
 fn an_empty_memory_store_leaves_the_prompt_bare() {
     let f = fx_builtin("pack-empty-memory");
-    let base = f.packed(PACK_DOC_ONLY, &[(".ctdd/stories/ST-9/state.json", "{}")]);
+    let base = f.packed(PACK_DOC_ONLY, &[("docs/skeleton.md", "x\n")]);
     f.launch_codeur_machine(&base).unwrap();
     assert_eq!(f.sent_prompt(), Some(with_memory_line(MSG)));
 }
@@ -3229,6 +3352,9 @@ fn a_reviewer_launch_has_no_pack() {
     );
 }
 
+#[path = "agents_gate_tests.rs"]
+mod gate_tests;
+
 #[cfg(test)]
 #[path = "agents_recovery_refusal_tests.rs"]
 mod recovery_refusal_tests;
@@ -3240,3 +3366,61 @@ mod recovery_decide_tests;
 #[cfg(test)]
 #[path = "agents_recovery_reconcile_tests.rs"]
 mod recovery_reconcile_tests;
+
+// CTDD: REF-02, DA-13
+#[test]
+fn a_machine_launch_without_accepted_permissions_is_refused_by_its_id_and_the_phase_stays() {
+    let f = fx_builtin("machine-unaccepted");
+    f.put_field(
+        "card",
+        &anvil_agents::key::scoped("p", "devil-advocate"),
+        "digest",
+        "0000000000000000",
+    );
+    let out = f.validated(STD_X, "full");
+    assert_eq!(txt(&out, "launched"), "");
+    assert_eq!(txt(&out, "launch_refused"), "permissions_not_accepted");
+    assert_eq!(
+        txt(&out, "launch_refused_message"),
+        "the devil-advocate permissions are not accepted for project p: accept them in Settings > Agents"
+    );
+    assert_eq!(f.sim.launched().len(), 0);
+    let da = &f.get("st-9").phases[1];
+    assert_eq!((da.name.as_str(), da.state), ("da", P::InProgress));
+    assert_eq!(
+        f.session_ids().len(),
+        1,
+        "no session record of the refused launch"
+    );
+}
+
+// ST-209 G1: the actions and the stored cycle
+#[test]
+fn a_document_phase_left_to_itself_is_refused_and_nothing_is_written() {
+    let f = fx_builtin("doc-auto");
+    for phases in [["sheet=planner:auto"], ["review=reviewer:auto"]] {
+        let e = f.run(CYCLE_SET, &[], &[("phase", &phases)]).unwrap_err();
+        assert_eq!(e.id(), "phase_invalid", "{phases:?}");
+        assert!(e.message().contains("phases[0].pilot"), "{}", e.message());
+    }
+    assert_eq!(f.field("cycle", "default", "phases"), "");
+    let f = fx("doc-auto-amend");
+    f.up_to("c", 3);
+    let before = f.field(CAT, "c", "phases");
+    let phases: &[&str] = &["code=codeur", "review=reviewer:auto"];
+    let e = f
+        .run(AMEND, &[("chantier", "c")], &[("phase", phases)])
+        .unwrap_err();
+    assert!(e.message().contains("phases[1].pilot"), "{}", e.message());
+    assert_eq!(f.field(CAT, "c", "phases"), before);
+}
+
+#[test]
+fn a_stored_cycle_with_a_document_phase_left_to_itself_never_runs() {
+    let f = fx_builtin("doc-auto-stored");
+    let stored = encode_specs(&[Spec::new("sheet", &["story-writer"], false)]);
+    f.put_field("cycle", "default", "phases", &stored);
+    f.open("c", "story-writer").unwrap();
+    assert_eq!(f.stored("c").source, "builtin");
+    assert!(f.get("c").phases.iter().all(|p| p.pilot));
+}

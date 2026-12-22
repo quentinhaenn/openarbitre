@@ -21,15 +21,15 @@ fn rev_ok(sha: &str) -> Result<(), String> {
     Ok(())
 }
 
-struct Entry {
+pub(crate) struct Entry {
     mode: String,
     kind: String,
-    oid: String,
-    path: String,
+    pub(crate) oid: String,
+    pub(crate) path: String,
 }
 
 /// The entries `git ls-tree -z` prints.
-fn tree_entries(root: &Path, args: &[&str]) -> Result<Vec<Entry>, String> {
+pub(crate) fn tree_entries(root: &Path, args: &[&str]) -> Result<Vec<Entry>, String> {
     // The tree the diff was built on, never a replaced one (RG-24, RG-25).
     let args: Vec<&str> = ["--no-replace-objects"]
         .into_iter()
@@ -251,12 +251,20 @@ pub fn default_base(root: &Path) -> Option<String> {
 
 /// The main working tree of the repository (the git directory for a bare one), also from a linked worktree.
 pub fn main_tree(root: &Path) -> Result<PathBuf, String> {
-    let out = text(run(root, &["worktree", "list", "--porcelain"])?);
-    out.lines()
+    worktrees(root)?
+        .into_iter()
         .next()
-        .and_then(|l| l.strip_prefix("worktree "))
-        .map(PathBuf::from)
         .ok_or_else(|| "no main working tree".into())
+}
+
+/// Every working tree git lists for the repository of `root`, the main one first.
+pub fn worktrees(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let out = text(run(root, &["worktree", "list", "--porcelain"])?);
+    Ok(out
+        .lines()
+        .filter_map(|l| l.strip_prefix("worktree "))
+        .map(PathBuf::from)
+        .collect())
 }
 
 /// `(owner, repo)` of a GitHub remote URL, lowercased: `git@github.com:o/r(.git)`,

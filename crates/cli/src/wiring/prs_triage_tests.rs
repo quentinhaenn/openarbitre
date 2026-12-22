@@ -269,6 +269,7 @@ fn a_row_carries_group_difficulty_crates_and_the_stored_decision_count() {
         decisions: Some((0..7).map(decision).collect()),
         decisions_error: None,
         impact: None,
+        base_refused: Some(false),
     };
     f.diff_record("summary", HEAD, "body", &summary.to_body());
     let big = Pr {

@@ -1,6 +1,6 @@
 // Work rows: one per work item, from `agents.session.list` (observed) and `agents.progress.list` (declared). Pure; the page passes `now`. Tested by work.test.ts.
 import { shownOf, silentLine, type Session } from './model.ts'
-import { stateOf, stepWord, titleOf, waitingStep, type Story } from './progress.ts'
+import { stateOf, STATE_WORDS, stepWord, titleOf, unfinished, waitingStep, type Story } from './progress.ts'
 import { bandOf, conditionWords, ownerLabel, type Blocking, type View } from './view.ts'
 
 /** you: the pilot must act; trouble: failed or unobservable; working; waits: a normal wait; done. Order is the sort order. */
@@ -107,6 +107,7 @@ const orderSessions = (ss: Session[], attempt: number): Session[] => {
   return [...ss].sort((a, b) => Number(!!b.orchestrates) - Number(!!a.orchestrates) || (n(a) === n(b) ? byText(a.id, b.id) : n(b) - n(a)))
 }
 
+const liveTasks = (s: Story) => s.tasks.filter((t) => t.status !== 'abandoned')
 const prOf = (s: Story) => s.tasks.reduce((n, t) => t.pr || n, 0)
 
 /** The wait of the work item itself, from its declared state. Null: nothing declared holds it. */
@@ -118,7 +119,8 @@ function storyWait(s: Story, live: boolean): Wait | null {
   const blocked = s.tasks.find((t) => t.status === 'blocked')
   if (blocked) return { band: 'trouble', cause: `Task ${blocked.id} is blocked${blocked.note ? `: ${blocked.note}` : ' (no reason declared)'}.`, by: 'Not declared.', resume: NOT_GUARANTEED }
   const pr = prOf(s)
-  if (!live && pr > 0 && s.tasks.length > 0 && s.tasks.every((t) => t.status === 'done')) return { band: 'waits', cause: `Declared complete with pull request #${pr}; its merge is not observed.`, by: 'The reviewer, or you in Review.', resume: NO_WATCH }
+  const tasks = liveTasks(s)
+  if (!live && pr > 0 && tasks.length > 0 && tasks.every((t) => t.status === 'done')) return { band: 'waits', cause: `Declared complete with pull request #${pr}; its merge is not observed.`, by: 'The reviewer, or you in Review.', resume: NO_WATCH }
   return null
 }
 
@@ -143,12 +145,19 @@ function progressOf(s: Story, lastVisit: number): WorkRow['progress'] {
 /** "8 of 10 tasks" counts tasks, not time; with no tasks the last milestone is all there is. */
 export function remainingOf(s?: Story): string {
   if (!s) return 'Unknown: no declared work item.'
-  if (s.tasks.length > 0) return `${s.tasks.filter((t) => t.status === 'done').length} of ${s.tasks.length} tasks done`
-  const last = [...s.steps].reverse().find((x) => x.state === 'validated')
+  const tasks = liveTasks(s)
+  if (tasks.length > 0) return `${tasks.filter((t) => t.status === 'done').length} of ${tasks.length} tasks done`
+  const last = [...s.steps].reverse().find((x) => x.state === 'validated' || x.state === 'done')
   return last ? `No task list. Last milestone: ${last.name}.` : 'No task list and no milestone yet.'
 }
 
-const stepOf = (s?: Story) => (s ? (s.current ? `Step: ${s.current}` : s.steps.length > 0 ? 'All steps validated' : 'No step declared') : 'No step declared')
+const stepOf = (s?: Story) => {
+  if (s?.current) return `Step: ${s.current}`
+  if (!s || s.steps.length === 0) return 'No step declared'
+  const none = unfinished(s.steps)
+  if (none) return STATE_WORDS[none]
+  return s.steps.some((x) => x.state === 'deferred') ? 'Remaining steps deferred' : 'All steps finished'
+}
 
 /** Worst band wins; the cause shown is the first of that band. */
 const worst = (ws: Wait[]): Wait => ws.slice().sort((a, b) => rank(a.band) - rank(b.band))[0] ?? { band: 'waits', cause: 'Nothing running.', by: '', resume: NOT_GUARANTEED }

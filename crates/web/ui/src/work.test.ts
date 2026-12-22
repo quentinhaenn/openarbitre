@@ -36,6 +36,18 @@ test('tasks are counted as tasks; without a list the last milestone is shown', (
   assert.equal(remainingOf(undefined), 'Unknown: no declared work item.')
 })
 
+test('abandoned tasks and put-off steps are said for what they are (ST-233)', () => {
+  const task = (id: string, status: string) => ({ id, status, note: '', at: '', pr: 7 })
+  const of = (states: string[], tasks = [task('T-1', 'done'), task('T-2', 'abandoned')]) => ({ ...fx.stories[0], current: '', tasks, steps: states.map((state) => ({ name: 'plan', state, reason: '' })) })
+  assert.equal(remainingOf(of(['done'])), '1 of 1 tasks done')
+  assert.equal(remainingOf(of(['done'], [task('T-2', 'abandoned')])), 'No task list. Last milestone: plan.')
+  const one = (s: ReturnType<typeof of>) => buildRows([], [s], NOW, 0)[0]
+  assert.equal(one(of(['done'])).step, 'All steps finished')
+  assert.equal(one(of(['done', 'deferred'])).step, 'Remaining steps deferred')
+  assert.deepEqual([['abandoned', 'skipped'], ['skipped'], ['admin_closed', 'abandoned']].map((x) => one(of(x)).step), ['Abandoned', 'No applicable step', 'Closed'])
+  assert.match(one(of(['done'])).wait.cause, /Declared complete with pull request #7/)
+})
+
 test('observation and last progress are separate; progress is fresh only after the last visit', () => {
   assert.match(row('fx-1').sessions[0].signal, /^Observed \d\d:\d\d · last activity 20 s ago$/)
   assert.equal(row('fx-1').progress!.fresh, true)

@@ -352,7 +352,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         ),
         prop(
             "finished",
-            "At least one step, all validated or skipped.",
+            "At least one step, none open, unknown or deferred.",
             true,
             Schema::Boolean,
         ),
@@ -464,7 +464,7 @@ fn present(st: Option<RecordState>) -> Option<RecordState> {
     st.filter(|s| s.status == Status::Present)
 }
 
-/// Finished: at least one step (an unreadable record has none), every step validated or skipped.
+/// Finished: at least one step (an unreadable record has none), none open or deferred (ST-233).
 fn finished(row: &Value) -> bool {
     let Value::Object(o) = row else { return false };
     let Some(Value::List(steps)) = o.get("steps") else {
@@ -472,7 +472,8 @@ fn finished(row: &Value) -> bool {
     };
     let done = |s: &Value| match s {
         Value::Object(s) => {
-            matches!(s.get("state"), Some(Value::Str(x)) if x == "validated" || x == "skipped")
+            matches!(s.get("state"), Some(Value::Str(x))
+                if !super::progress::open_step(x) && x != "deferred")
         }
         _ => false,
     };
@@ -539,7 +540,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         match name {
             OPEN => self.epic_open(input, ctx).await,
-            LIST => epic_list(&s(input, "epic"), &s(input, "project"), ctx, &self.data()?).await,
+            LIST => epic_list(&s(input, "epic"), &s(input, "project"), ctx).await,
             _ => epic_drop(&s(input, "epic"), &s(input, "project"), ctx).await,
         }
     }
@@ -646,7 +647,6 @@ pub(super) async fn epic_list<S: Store>(
     only: &str,
     project: &str,
     ctx: &Context<'_, S>,
-    data: &Path,
 ) -> Result<Output, ActionError> {
     let view = &ctx.store;
     let who = scope::caller_project(ctx).await?;
@@ -683,10 +683,7 @@ pub(super) async fn epic_list<S: Store>(
             .filter(|(.., q, _)| *q == p)
             .map(|(.., e)| &e.repo);
         let scoped = (!p.is_empty()).then_some(p.as_str());
-        by_project.insert(
-            p.clone(),
-            read_progress(repos, view, data, &reg, scoped).await,
-        );
+        by_project.insert(p.clone(), read_progress(repos, view, &reg, scoped).await);
         let mut z = Sizes::new();
         for s in epics
             .iter()
@@ -729,7 +726,6 @@ pub(super) async fn epic_list<S: Store>(
 async fn read_progress<'a, S: Store>(
     epic_repos: impl Iterator<Item = &'a String>,
     view: &ModuleStore<'_, S>,
-    data: &Path,
     reg: &scope::Registry<'_>,
     project: Option<&str>,
 ) -> (Progress, Option<String>) {
@@ -746,7 +742,7 @@ async fn read_progress<'a, S: Store>(
     let cut = repos.len().saturating_sub(REPOS_MAX);
     repos.truncate(REPOS_MAX);
     let pilot = scope::Scope::Pilot;
-    match super::progress::rows(view, data, &repos, reg, pilot, project).await {
+    match super::progress::rows(view, &repos, reg, pilot, project).await {
         Ok(rows) => {
             let note = (cut > 0)
                 .then(|| format!("progress not read for {cut} repositories beyond the first 20"));
