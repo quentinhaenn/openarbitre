@@ -2,7 +2,7 @@
 
 - Date: 2026-12-22 · Status: **proposed; the pilot answers Q-1 to Q-4 below.** Nothing here is built, except step A which is in progress.
 - Read with: [event waits](event-waits.md), [proportional compute](proportional-compute.md), ST-225 (`.ctdd/stories/ST-225/`), ST-234 (watched repositories).
-- An independent challenge (Opus, 2026-12-22) refused the first version. Its findings are folded in below.
+- Two independent readings (Opus, 2026-12-22): the first refused the first version, the second accepted this one with two blocking points. Their findings are folded in below.
 
 ## Goal (pilot, 2026-12-22)
 
@@ -21,24 +21,33 @@ Eight real pull requests of this repository, throwaway store, one trial per case
 | Size of a comparison | 1.4 MiB on average, 3.8 MiB at most here, 8 MiB at most by rule |
 | Merges into `main` on 2026-12-22 | about 50, with 16 open pull requests |
 
-1. **The key follows the tip of `main`, the content does not.** The signed key holds the requested base (RG-25). Each time the local `main` moves, the next opening rebuilds the comparison. The analyzers only see the merge base: #588 built against two positions of `main` with the same merge base gave two comparisons that differ only by `base.requested_oid` and `key`.
+1. **The key follows the tip of `main`, the content does not.** The signed key holds the requested base (RG-25). Each time the local `main` moves, the next opening rebuilds the comparison. The analyzers only see the merge base: #588 built against two positions of `main` with the same merge base gave two comparisons that differ only by `base.requested_oid` and `key`. One pull request only: step B checks the eight.
 2. **The main store never forgets.** It is an append-only log. Preparing each open pull request there after each merge could add 50 × 16 × 1.4 MiB, about 1.1 GB a day. Opening a report after `main` moved already adds a full copy today.
-3. **500 ms is not proven.** On #510 at load 20, the time left once the documents are read cheaply would still be about 0.5 to 1.2 s. The first opening after `main` moved also rereads the stored reports of every pull request (`reports_of`), which a throwaway store hides.
+3. **500 ms is not proven.** On #510 at load 20, the time left once the documents are read cheaply would still be about 0.5 to 1.2 s. Two more costs are not in the 78 %, because a throwaway store holds no decided report:
+   - `reports_of` reads the stored reports of every pull request;
+   - carrying the decisions (`carry.rs`, `placed`) computes a canonical diff again and segments it as soon as a block only adds lines, for the last decided report and for each earlier report of the same analysis, then reads the lines it compares.
+4. **The signed key already has a freshness hole.** It holds the segmentation and the analyzers' versions, all at "1". The symbols they read come from the extractor of `crates/codegraph`, which has its own version (`EXTRACTOR_VERSION`, 4 today) that only the parse cache uses. After an extractor change, a stored comparison is still served until the local `main` or the head moves.
 
 ## Decision proposed
 
 ### Step A. Make the opening itself light
 
-`declared::collect` reads through the shared reader of #607. A missing story sheet stays distinct from an unreadable one. No contract change. Then measure the first opening after `main` moved, on a store of realistic size, part by part, and decide what to do about `reports_of`.
+`declared::collect` reads through the shared reader of #607. A missing story sheet stays distinct from an unreadable one. No contract change. Then measure the first opening after `main` moved, on a throwaway store filled with decided reports, with three parts timed apart: the documents, `reports_of`, and carrying the decisions. What to do about the last two is decided on those numbers.
 
 ### Step B. One comparison per merge base
 
-A separate SQLite file beside the parse cache keeps the comparison under (segmentation, analyzer versions, **extractor version**, merge base, head). After the git guards, `diff.report` looks for the signed key as today, then for this entry, sets the two fields that name the requested base, and goes on through the existing path. A move of `main` then costs no analysis for a pull request whose merge base did not move.
+A separate SQLite file beside the parse cache keeps the comparison under (segmentation, analyzer versions, `EXTRACTOR_VERSION`, merge base, head). The extractor version is in this key so that the file does not make the hole of fact 4 last longer; closing the hole in the signed key is a contract change, left out here. After the git guards, `diff.report` looks for the signed key as today, then for this entry, sets the two fields that name the requested base, and goes on through the existing path. A move of `main` then costs no analysis for a pull request whose merge base did not move.
+
+- **Condition to ship:** on the eight pull requests, the comparison rebuilt from an entry is identical, byte for byte, to a fresh one. A single difference and this step is dropped.
+- **Conflict:** a comparison already stored under the signed key is served first, so the entry is not used. If another process stores a different body meanwhile, `diff.report` answers `comparison_conflict` as today, the entry is dropped, and the next opening uses the stored body.
+- **Bound to its store:** the file sits in the directory of the selected store, like the parse cache. A test or sandbox store in its own directory has its own file and cannot purge the entries of the real one. Two stores in one directory would share it: the file records which store it belongs to and is ignored for another.
 
 - **Only sound results are kept.** Every analyzer succeeded and no git read failed for a passing reason (process refused, timeout). Today such a failure lasts until `main` moves; without this rule the file would carry it to every later base. The build does not report this yet: step B adds it.
 - **A comparison too large to be kept** is stored as that reason, so it is not rebuilt at each opening.
 - **The file can disappear.** It is opened for each operation; an entry that does not decode or does not match its key is dropped; an unreadable file is recreated.
 - **Retention:** the current head of open pull requests. A replaced head or another version is dropped. A closed pull request is dropped only on a complete snapshot. Ceiling 256 MiB of content, checked before writing: at the ceiling nothing more is kept, and nothing current is evicted to make room, which would rebuild in a loop.
+- **Why 256 MiB:** the 16 pull requests open on 2026-12-22 take about 22 MiB at the measured average of 1.4 MiB, and 128 MiB if every one reached the 8 MiB limit. The ceiling is twice that worst case, or about 180 pull requests at the average.
+- **Without a list refreshed by the server (Q-2),** replaced heads and closed pull requests are only noticed when a page is open. They pile up meanwhile. At the ceiling, new pull requests open cold again, and the page says that the space limit is reached.
 - **The cleanup opens that file only.** Verdicts, decisions and stored reports are in the main store: it cannot reach them.
 
 ### Step C. Prepare ahead, on events. Not for signature now
@@ -48,7 +57,7 @@ One background thread in `serve` fills the same file, one pull request at a time
 | Trigger | Observable today | Missing |
 |---|---|---|
 | `serve` starts | yes | nothing |
-| The pull request snapshot changed | only while a page is open: only the page asks for `prs.refresh` | a refresh by the server (Q-2) |
+| The pull request snapshot changed | only while a page is open: only the page asks for `prs.refresh` | the answer to Q-2 |
 | A head arrives in the local clone, `main` moves locally | no | a cheap read of the refs at each pass |
 | A repository becomes watched or dormant | no | ST-234 |
 
@@ -62,10 +71,14 @@ The report, the carried decisions, the verdicts and the git guards are read at e
 
 ## Questions for the pilot
 
-- **Q-1** Sign step B: the separate file, its key, its rule on sound results and its 256 MiB ceiling?
-- **Q-2** For step C, may `serve` refresh the list of pull requests by itself, for watched repositories only? It reads GitHub and calls no model. Recommended: without it, a pull request pushed while no page is open is prepared only when the pilot opens Review, which is too late.
-- **Q-3** The main store keeps a full comparison each time a report is opened after `main` moved. Recommended: a separate study, because verdicts rely on those records (ST-206, ST-207). The alternative is to accept the growth for now.
-- **Q-4** A head that is not in the local clone stays unprepared, and the page says so. Recommended: fetching it would be a download nobody asked for.
+- **Q-1** Sign step B: the separate file, its key, its rule on sound results, its byte-for-byte condition and its 256 MiB ceiling?
+- **Q-2** For step C, who refreshes the list of pull requests? It is a read of GitHub, without a model, and it downloads no code; but nobody asks for it at that moment, so it needs an explicit yes.
+  - (a) `serve` at a slow, bounded pace, for watched repositories only. Reports are ready when the pilot arrives. Risks: network use while nobody watches; GitHub's request limits, shared with the agents; a failure that must be shown, with the age of the list, and retried at a growing interval.
+  - (b) At `serve` start and when Review opens. No unattended traffic. A pull request pushed overnight is prepared only when the pilot arrives.
+  - (c) A "Prepare" gesture. Nothing without a click, and the pilot has to think of it.
+  - Recommended: (b) first, because it costs almost nothing and its result can be measured; (a) if the wait on arrival is still felt.
+- **Q-3** The main store keeps a full comparison for each opening after `main` moved. Steps B and C do not change that: the opening still writes the completed comparison there. The growth follows the openings, not the merges. Recommended: a separate study, because verdicts rely on those records (ST-206, ST-207). The alternative is to accept the growth for now.
+- **Q-4** A head that is not in the local clone: leave it unprepared and say so, or add a "Fetch this pull request" gesture? Recommended: say so, and add the gesture if the case turns out to be frequent. Never fetch without a gesture.
 
 ## Not chosen
 
@@ -78,8 +91,8 @@ The report, the carried decisions, the verdicts and the git guards are read at e
 
 | Step | Needs | Check |
 |---|---|---|
-| A | nothing | same reports on the eight pull requests; git processes counted; time before and after at the same load |
-| B | Q-1 | `main` moves, same merge base: no analysis; merge base or extractor version moves: new analysis; a passing git failure is not kept; file deleted or damaged: rebuilt; ceiling reached: no loop |
+| A | nothing | same reports on the eight pull requests; git processes counted; time before and after at the same load; documents, `reports_of` and carried decisions timed apart, with decided reports |
+| B | Q-1 | rebuilt comparison identical byte for byte to a fresh one on the eight pull requests; `main` moves, same merge base: no analysis; merge base or extractor version moves: new analysis; a passing git failure is not kept; file deleted or damaged: rebuilt; ceiling reached: no loop |
 | C | Q-2, ST-234, its own plan and contract rows | five pull requests opened during a preparation; restart in the middle; several dozen known pull requests; no git process for a dormant repository |
 
 Cold opening, prepared opening and the response time of the other screens are measured apart.
