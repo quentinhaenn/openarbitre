@@ -10,6 +10,8 @@ pub struct Launch {
     /// A stored commit, empty for the first phase (the repository head).
     pub base: String,
     pub message: String,
+    /// The attempt the launch is owed for (`Chantier::attempt`).
+    pub attempt: u32,
 }
 
 /// The branch tip: the latest commit stored by a `submitted` or `validated` entry (the line is
@@ -28,19 +30,28 @@ fn tip(c: &Chantier) -> &str {
 /// round and a first launch both start on the branch tip.
 /// `story` is the story id (`ST-76`) when the work item is named after one.
 pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Launch> {
+    let last = c.history.last()?;
+    let decided = last.by == "pilot"
+        && matches!(
+            last.kind.as_str(),
+            "validated" | "resumed" | "reopened" | "amended"
+        );
+    decided.then(|| owed_launch(c, name, story)).flatten()
+}
+
+/// RG-216-4: the launch the current attempt owes, whatever the last entry or its author.
+pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Launch> {
     c.live().ok()?;
     let i = c.current()?;
     let phase = &c.phases[i];
-    let last = c.history.last()?;
-    let decided =
-        last.by == "pilot" && matches!(last.kind.as_str(), "validated" | "resumed" | "reopened");
-    if phase.state != State::InProgress || !decided {
+    if phase.state != State::InProgress {
         return None;
     }
+    let start = c.history.get((c.attempt() as usize).checked_sub(1)?)?;
     let role = phase.roles.first()?.clone();
     let round = phase.round + 1;
-    let note = matches!(last.kind.as_str(), "resumed" | "reopened")
-        .then_some(last.note.as_str())
+    let note = matches!(start.kind.as_str(), "resumed" | "reopened")
+        .then_some(start.note.as_str())
         .filter(|n| !n.is_empty());
     let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
     let message = message(name, &phase.name, round, &role, story, skeleton, note);
@@ -48,6 +59,7 @@ pub fn next_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
         role,
         base: tip(c).into(),
         message,
+        attempt: c.attempt(),
     })
 }
 

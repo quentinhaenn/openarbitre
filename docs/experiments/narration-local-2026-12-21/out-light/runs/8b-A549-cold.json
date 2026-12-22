@@ -1,0 +1,74 @@
+{
+ "v": "A",
+ "n": "549",
+ "nonce": "cold",
+ "wall_s": 88.84,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Le rapport présente les modifications apportées au module rust:anvil_diff::analyzers et aux interfaces publiques de crates/diff, avec des observations sur les appels et les tests affectés. [d-o-module-rust:anvil_diff::analyzers][d-o-public-api-crates/diff/src/checkout.rs]\",\n    \"Les observations montrent que plusieurs fonctions et méthodes ont été modifiées, affectant des appels et des tests sans changement apparent. [o-callers-crates/diff/src/checkout.rs::Batch::blob][o-tests-crates/diff/src/checkout.rs::Batch::blob]\",\n    \"Plusieurs blocs restent inexpliqués, et des limites techniques empêchent une analyse complète. [b:crates/diff/src/checkout.rs#1][lim-1]\"\n  ],\n  \"consequences\": [\n    \"Le module rust:anvil_diff::analyzers a été créé, avec des sous-modules comme files, impact, et tests. [d-o-module-rust:anvil_diff::analyzers::files][d-o-module-rust:anvil_diff::analyzers::tests][fait]\",\n    \"Les interfaces publiques de crates/diff ont été modifiées, avec des ajouts et des changements dans checkout.rs, comparison.rs, lib.rs et radius.rs. [d-o-public-api-crates/diff/src/checkout.rs][d-o-public-api-crates/diff/src/comparison.rs][fait]\",\n    \"Plusieurs appels et tests ont été affectés sans modification visible, ce qui pourrait indiquer des incohérences ou des erreurs non détectées. [o-callers-crates/diff/src/checkout.rs::Batch::blob][o-tests-crates/diff/src/checkout.rs::Batch::blob][interprétation]\",\n    \"Des blocs de code restent inexpliqués, et des fichiers sont inaccessibles pour une analyse approfondie. [b:.ctdd/stories/ST-206/04_plan.md#1][lim-1][interprétation]\"\n  ],\n  \"uncertainties\": [\n    \"Les raisons des modifications dans les interfaces publiques ne sont pas expliquées. [d-o-public-api-crates/diff/src/checkout.rs][interprétation]\",\n    \"Les impacts réels des changements dans les fonctions analyser ne sont pas clairs. [o-callers-crates/diff/src/analyzers/symbols.rs::Spans][interprétation]\",\n    \"Des blocs de code restent inexpliqués, et des fichiers ne peuvent pas être lus. [b:crates/diff/src/checkout.rs#1][lim-1][interprétation]\"\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 15525,
+ "eval_count": 596,
+ "prompt_eval_s": 66.17575,
+ "eval_s": 21.615777,
+ "load_s": 1.025083041,
+ "total_s": 88.837294125,
+ "tok_per_s": 27.57,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:8b-q4_K_M    500a1f067a9f    8.2 GB    100% GPU     24576      llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:8b-q4_K_M",
+    "model": "qwen3:8b-q4_K_M",
+    "size": 8217616711,
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "8.2B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T23:38:56.306392+01:00",
+    "size_vram": 8217616711,
+    "context_length": 24576,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1767.56,
+  "swap_max_mb": 1767.56,
+  "max_ollama_rss_mb": 8702,
+  "max_load1": 4.7,
+  "cargo_seen_running": true,
+  "min_free_pct": 37,
+  "samples": 43,
+  "abort": null
+ },
+ "plan": {
+  "v": "A",
+  "n": "549",
+  "bytes": 47296,
+  "est_tokens": 21749,
+  "num_predict": 2500,
+  "num_ctx": 24576,
+  "fits": true,
+  "kv_gib": 3.38
+ },
+ "load_end": 5.017578125,
+ "free_pct_end": 38,
+ "phase": "cold",
+ "model": "qwen3:8b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1767.56,
+  "claude_procs": 3,
+  "free_pct": 75,
+  "load1": 3.599609375
+ },
+ "truncation_in_server_log": true
+}

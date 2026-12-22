@@ -2,9 +2,10 @@
 //! 28, 29, 36 to 38 at rule level; PROP-ST39-1, 3).
 
 use anvil_agents::chantier::{
-    Alert, Chantier, Confirm, End, Spec, State, builtin_full, builtin_light, decode_specs,
-    encode_specs, validate_cycle,
+    Actor, Alert, Applied, Call, Chantier, Confirm, End, PilotEvent, Spec, State, builtin_full,
+    builtin_light, decode_specs, encode_specs, validate_cycle,
 };
+use anvil_agents::reconcile::Held;
 use anvil_agents::refusal::*;
 use proptest::prelude::*;
 
@@ -735,5 +736,89 @@ fn the_last_submitter_is_the_last_session_whatever_the_phase_st_197() {
         again.last_submitter(),
         Some("s-b"),
         "the latest of the same phase"
+    );
+}
+
+// ---- ST-216 T-9: `Resume { held }` (RG-216-23) ----
+
+fn resume_apply(c: &Chantier, held: Held, rev: u64) -> Result<Applied, Refusal> {
+    let ev = PilotEvent::Resume {
+        note: "",
+        cites: &[],
+        held,
+    };
+    let call = Call {
+        actor: Actor::Pilot,
+        rev,
+        payload: "p",
+        lazy_digest: "",
+        now: 10,
+    };
+    c.apply(&ev, &call)
+}
+
+fn lost() -> Held {
+    Held::Lost("s-7".into())
+}
+
+#[test]
+fn apply_resume_lost_is_session_lost_after_table_cell() {
+    let c = fresh();
+    let e = resume_apply(&c, lost(), 1).expect_err("a lost record");
+    assert_eq!((e.id, e.field.as_str()), (SESSION_LOST, "session"));
+    assert!(e.reason.contains("s-7"), "{}", e.reason);
+    // the table cell comes first: no phase waits or runs, so `resume` is refused by the table
+    let done = upto(6);
+    assert_eq!(done.current(), None);
+    let e = resume_apply(&done, lost(), done.rev()).expect_err("table");
+    assert_eq!(e.id, PHASE_TRANSITION_REFUSED);
+}
+
+#[test]
+fn stale_rev_wins_over_session_lost() {
+    let c = fresh();
+    let e = resume_apply(&c, lost(), 0).expect_err("stale");
+    assert_eq!(e.id, REV_STALE);
+    // an ended work item is refused before the held check as well
+    let ended = c.finish(End::Ended, "pilot", 5);
+    assert_eq!(
+        resume_apply(&ended, lost(), ended.rev())
+            .expect_err("ended")
+            .id,
+        CHANTIER_ENDED
+    );
+}
+
+#[test]
+fn resume_on_to_validate_accepted_unless_lost() {
+    let waiting = fresh().submit("story-writer", "s-1", 2).unwrap().next;
+    assert_eq!(states(&waiting)[0], "to_validate");
+    for held in [Held::Free, Held::Live] {
+        let Ok(Applied::Step(s)) = resume_apply(&waiting, held.clone(), 2) else {
+            panic!("{held:?}: accepted")
+        };
+        assert_eq!(s.next.history.last().unwrap().kind, "resumed");
+        assert_eq!(
+            s.next.phases[0].round, waiting.phases[0].round,
+            "a waiting phase keeps its round"
+        );
+    }
+    let e = resume_apply(&waiting, lost(), 2).expect_err("lost");
+    assert_eq!(e.id, SESSION_LOST);
+}
+
+#[test]
+fn resume_on_in_progress_follows_held() {
+    let c = fresh();
+    let Ok(Applied::Step(s)) = resume_apply(&c, Held::Free, 1) else {
+        panic!("free: accepted")
+    };
+    assert_eq!(s.next.phases[0].round, 1, "the round is bumped");
+    let e = resume_apply(&c, Held::Live, 1).expect_err("a live session of the attempt");
+    assert_eq!(e.id, PHASE_TRANSITION_REFUSED);
+    assert!(
+        e.reason.contains("resume needs every session ended"),
+        "{}",
+        e.reason
     );
 }

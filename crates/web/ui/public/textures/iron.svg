@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="420">
+<defs><filter id="r" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+  <feTurbulence type="fractalNoise" baseFrequency=".014" numOctaves="5" seed="4" stitchTiles="stitch"/>
+  <feDiffuseLighting surfaceScale="1.25" lighting-color="#fff"><feDistantLight azimuth="235" elevation="64"/></feDiffuseLighting>
+  <feComponentTransfer><feFuncR type="linear" slope="1.12" intercept="-0.5"/><feFuncG type="linear" slope="1.12" intercept="-0.5"/><feFuncB type="linear" slope="1.12" intercept="-0.5"/></feComponentTransfer>
+</filter><filter id="p" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+  <feTurbulence type="fractalNoise" baseFrequency=".42" numOctaves="2" seed="9" stitchTiles="stitch"/>
+  <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  10 0 0 0 -7.6"/>
+</filter></defs>
+<rect width="100%" height="100%" filter="url(#r)"/>
+<rect width="100%" height="100%" filter="url(#p)" opacity=".5"/>
+</svg>

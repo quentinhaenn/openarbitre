@@ -3,11 +3,21 @@
 
 use std::path::Path;
 
-use anvil_core::{ActionDescriptor, ActionError, Output, Schema, Value};
+use anvil_core::{
+    ActionDescriptor, ActionError, Change, ModuleStore, Output, Schema, Store, StoreError, Value,
+    decode,
+};
+use anvil_diff::account::{self, PrContext};
+use anvil_diff::comparison::{self, Outcome, Versions, key};
+use anvil_diff::model::{Comparison, Status};
 use anvil_diff::reads::{self, Content, ReadError};
+use anvil_diff::{analyzers, checkout, report_zones};
+use anvil_sources::forge::pr_locator;
 
+use super::{COMPARISON, clone_of, head_ok, present, refusal};
 use crate::modules::foundation::{action, list, object, prop, string, text};
 use crate::modules::repo::{int, refused};
+use crate::store::{map_apply, map_store};
 
 pub(super) fn descriptor() -> ActionDescriptor {
     action(
@@ -119,4 +129,229 @@ pub(super) fn excerpt(input: &Value) -> Result<Output, ActionError> {
         ("window", span(e.window.0, e.window.1)),
         ("lines", Value::List(lines)),
     ]))
+}
+
+/// The `body` writes of the comparison record in stamp order, those after the last Delete. The store has no
+/// conditional write, so concurrent writers of one key can leave several; the first is the one that counts.
+/// (`writes_of` sorts a Delete before every field write, so the cut is by stamp.)
+pub(super) async fn bodies<S: Store>(
+    view: &ModuleStore<'_, S>,
+    key: &str,
+) -> Result<Vec<Vec<u8>>, StoreError> {
+    let writes = view.writes_of(COMPARISON, key).await?;
+    let cut = writes
+        .iter()
+        .filter(|w| matches!(w.change, Change::Delete))
+        .map(|w| w.stamp)
+        .max();
+    Ok(writes
+        .into_iter()
+        .filter(|w| cut.is_none_or(|d| w.stamp > d))
+        .filter_map(|w| match w.change {
+            Change::Field { name, value } if name.0 == "body" => Some(value.0),
+            _ => None,
+        })
+        .collect())
+}
+
+/// The earliest body of the record: what every reader serves, never the record's current value (which a
+/// concurrent writer, or a process killed before its restore, can leave on another body).
+pub(super) async fn earliest_body<S: Store>(
+    view: &ModuleStore<'_, S>,
+    key: &str,
+) -> Result<Option<String>, StoreError> {
+    let all = bodies(view, key).await?;
+    Ok(all
+        .into_iter()
+        .next()
+        .and_then(|b| String::from_utf8(b).ok()))
+}
+
+/// Writes the comparison under its key unless it exists; `true` when written (RG-ST206-27).
+/// A different body under the key, before or after the write, is the tool error `comparison_conflict`.
+pub(super) async fn store_comparison<S: Store>(
+    view: &ModuleStore<'_, S>,
+    c: &Comparison,
+) -> Result<bool, ActionError> {
+    let body = anvil_diff::comparison::encode(c);
+    let conflict = || {
+        ActionError::tool_error(
+            "comparison_conflict",
+            format!(
+                "comparison {}: a different body is stored under that key",
+                c.key
+            ),
+        )
+    };
+    match earliest_body(view, &c.key).await.map_err(map_store)? {
+        Some(old) if old == body => return Ok(false),
+        Some(_) => return Err(conflict()),
+        None => {}
+    }
+    let change = Change::field("body", body.as_bytes());
+    view.apply(&[(COMPARISON.into(), c.key.clone(), change)])
+        .await
+        .map_err(map_apply)?;
+    // No conditional write exists: another body in the log means a writer raced us. Readers serve the earliest
+    // body only (`earliest_body`), so the record is safe before this point; putting the earliest body back
+    // only makes the current value agree with it.
+    let all = bodies(view, &c.key).await.map_err(map_store)?;
+    if all.iter().all(|b| b == body.as_bytes()) {
+        return Ok(true);
+    }
+    let first = all.into_iter().next().unwrap_or_default();
+    let current = view.state(COMPARISON, &c.key).await.map_err(map_store)?;
+    let current = present(current).and_then(|s| s.text("body"));
+    if current.map(String::into_bytes).as_ref() != Some(&first) {
+        let back = Change::field("body", &first);
+        view.apply(&[(COMPARISON.into(), c.key.clone(), back)])
+            .await
+            .map_err(map_apply)?;
+    }
+    Err(conflict())
+}
+
+/// The stored comparison under `key`, if present and readable; always its earliest body.
+pub(super) async fn stored_comparison<S: Store>(
+    view: &ModuleStore<'_, S>,
+    key: &str,
+) -> Result<Option<Comparison>, ActionError> {
+    let body = earliest_body(view, key).await.map_err(map_store)?;
+    Ok(body
+        .filter(|b| !comparison_unreadable(key, Some(b)))
+        .and_then(|b| decode_comparison(&b)))
+}
+
+fn decode_comparison(body: &str) -> Option<Comparison> {
+    Comparison::from_value(&decode(body)?).ok()
+}
+
+/// Whether the record `id` with `body` is not a comparison whose key is `sha256` of its key fields (RG-ST206-27).
+pub(super) fn comparison_unreadable(id: &str, body: Option<&str>) -> bool {
+    let Some(c) = body.and_then(decode_comparison) else {
+        return true;
+    };
+    let versions = Versions {
+        segmentation: c.segmentation.clone(),
+        analyzers: c
+            .analyzers
+            .iter()
+            .map(|a| (a.name.clone(), a.version.clone()))
+            .collect(),
+    };
+    c.key != id || key(&versions, &c.base.requested_oid, &c.head) != id
+}
+
+pub(super) fn report_descriptor() -> ActionDescriptor {
+    ActionDescriptor {
+        mutating: true,
+        ..action(
+            "diff.report",
+            "Builds the deterministic report of a pull request head against its base from the local clone, storing the comparison; never fetches.",
+            vec![
+                prop("pr", "Pull request <owner>/<repo>#<n>.", true, string(None)),
+                prop("head", "Head commit, 40 lowercase hex.", true, string(None)),
+                prop(
+                    "base",
+                    "Base commit, 40 lowercase hex (default: the default branch).",
+                    false,
+                    string(None),
+                ),
+                prop(
+                    "base_ref",
+                    "Name of the base ref, required with base.",
+                    false,
+                    string(Some(200)),
+                ),
+            ],
+            vec![
+                prop("report", "The report.", true, Schema::Any),
+                prop(
+                    "comparison",
+                    "The comparison; absent when unavailable.",
+                    false,
+                    Schema::Any,
+                ),
+            ],
+        )
+    }
+}
+
+fn input_invalid(m: &str) -> ActionError {
+    refusal("pr_input_invalid", m)
+}
+
+/// `diff.report`: the stored comparison under its key, else built from the local clone (RG-ST206-42).
+pub(super) async fn report<S: Store>(
+    input: &Value,
+    view: &ModuleStore<'_, S>,
+) -> Result<Output, ActionError> {
+    let (owner, repo_name, n) = text(input, "pr")
+        .and_then(pr_locator)
+        .ok_or_else(|| input_invalid("pr must be <owner>/<repo>#<n>"))?;
+    let head = text(input, "head")
+        .filter(|h| head_ok(h))
+        .ok_or_else(|| input_invalid("head must be 40 lowercase hex characters"))?;
+    let (base, base_ref) = (text(input, "base"), text(input, "base_ref"));
+    if base.is_some_and(|b| !head_ok(b))
+        || base_ref.is_some_and(|r| r.is_empty() || r.starts_with('-') || r.len() > 200)
+        || base.is_some() != base_ref.is_some()
+    {
+        return Err(input_invalid(
+            "base is 40 lowercase hex and comes with base_ref, a ref name of at most 200 bytes",
+        ));
+    }
+    let root = clone_of(view, owner, repo_name).await?;
+    comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
+    if !checkout::has_commit(&root, head) {
+        return Err(refusal(
+            "head_unavailable",
+            "the head is not in the local clone",
+        ));
+    }
+    let base_gone = || refusal("base_unavailable", "the base is not in the local clone");
+    let (oid, requested_ref) = match base {
+        Some(b) if checkout::has_commit(&root, b) => {
+            (b.to_string(), base_ref.unwrap_or_default().to_string())
+        }
+        Some(_) => return Err(base_gone()),
+        None => {
+            let name = checkout::default_base(&root).ok_or_else(base_gone)?;
+            (
+                checkout::commit_sha(&root, &name).ok_or_else(base_gone)?,
+                name,
+            )
+        }
+    };
+    let all = analyzers::all();
+    let refs: Vec<&dyn comparison::Analyzer> = all.iter().map(|a| a.as_ref()).collect();
+    let versions = Versions::of(&refs);
+    let pr = PrContext {
+        repo: format!("{owner}/{repo_name}"),
+        pr: u32::try_from(n).map_err(|_| input_invalid("pr number is over 4294967295"))?,
+        requested_ref,
+    };
+    let built = match stored_comparison(view, &key(&versions, &oid, head)).await? {
+        Some(c) => Outcome::Built(c),
+        // ponytail: uncached indexer; use the blob cache like summarize_cached if slow.
+        None => comparison::build_with(&root, &oid, head, &refs, &anvil_codegraph::extract_rust)
+            .map_err(|e| refusal(e.id(), format!("{e:?}")))?,
+    };
+    match built {
+        Outcome::Unavailable { reason } => {
+            let r = account::unavailable(&pr, &versions, (&oid, head), reason);
+            Ok(object([("report", r.to_value())]))
+        }
+        Outcome::Built(c) => {
+            if c.analyzers.iter().all(|a| a.status == Status::Ok) {
+                store_comparison(view, &c).await?;
+            }
+            let zones = report_zones(&root, &c.base.resolved, &c.head);
+            let r = account::report(&c, &pr, &zones);
+            Ok(object([
+                ("report", r.to_value()),
+                ("comparison", c.to_value()),
+            ]))
+        }
+    }
 }

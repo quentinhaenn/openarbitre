@@ -53,15 +53,17 @@ export function Places({ onTerminals }: { onTerminals: () => void }): ReactNode 
   }
   return (
     <nav aria-label="Places" data-place={here} className="flex shrink-0 gap-1 border-line bg-sidebar p-2 md:w-48 md:flex-col md:border-r max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-40 max-md:border-t">
+      <span data-brand className="hidden"><img src="/anvil-mark.svg" alt="" width="20" height="20" /><span>Anvil</span></span>
       {PLACES.map((p) => {
         const entry = PLACE_ENTRY[p]
         const cur = here === p ? ('page' as const) : undefined
         if (!entry) return <More key={p} current={cur} onTerminals={onTerminals} />
         return (
-          <a key={p} href={href({ page: entry, project: r.project })} aria-current={cur} className={ENTRY}>
+          <a key={p} href={href({ page: entry, project: r.project })} aria-current={cur} title={PLACE_LABEL[p]} className={ENTRY}>
             <Rune id={p} />
             <span>{PLACE_LABEL[p]}</span>
             {count[p]}
+            {cur && <i data-place-bar aria-hidden="true" />}
           </a>
         )
       })}
@@ -74,18 +76,45 @@ function More({ current, onTerminals }: { current?: 'page'; onTerminals: () => v
   const [open, setOpen] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
+  const initialFocus = useRef<number | null>(null)
   const id = useId()
+  const items = () => [...(box.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? [])]
   useEffect(() => {
     if (!open) return
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && (setOpen(false), btn.current?.focus())
+    if (initialFocus.current !== null) {
+      items().at(initialFocus.current)?.focus()
+      initialFocus.current = null
+    }
     const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false)
-    addEventListener('keydown', key)
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) (setOpen(false), btn.current?.focus()) } // focus may be on body after a mouse open (Safari)
     addEventListener('mousedown', away)
-    return () => (removeEventListener('keydown', key), removeEventListener('mousedown', away))
+    addEventListener('keydown', esc)
+    return () => (removeEventListener('mousedown', away), removeEventListener('keydown', esc))
   }, [open])
+  const key = (e: React.KeyboardEvent) => {
+    if (open && e.key === 'Escape') {
+      e.preventDefault()
+      setOpen(false)
+      btn.current?.focus()
+      return
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && !(open && (e.key === 'Home' || e.key === 'End'))) return
+    e.preventDefault()
+    if (!open) {
+      initialFocus.current = e.key === 'ArrowDown' ? 0 : -1
+      setOpen(true)
+      return
+    }
+    const all = items()
+    const i = all.indexOf(document.activeElement as HTMLElement)
+    if (e.key === 'Home') all[0]?.focus()
+    if (e.key === 'End') all.at(-1)?.focus()
+    if (e.key === 'ArrowDown') all[(i + 1) % all.length]?.focus()
+    if (e.key === 'ArrowUp') all.at(i <= 0 ? -1 : i - 1)?.focus()
+  }
   return (
-    <div ref={box} className="relative max-md:flex-1">
-      <button ref={btn} type="button" aria-expanded={open} aria-controls={id} aria-current={current} onClick={() => setOpen(!open)} className={cx(ENTRY, 'w-full cursor-pointer')}>
+    <div ref={box} onBlur={e => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false) }} onKeyDown={key} className="relative max-md:flex-1">
+      <button ref={btn} type="button" title={PLACE_LABEL.more} aria-haspopup="menu" aria-expanded={open} aria-controls={id} aria-current={current} onClick={() => setOpen(!open)} className={cx(ENTRY, 'w-full cursor-pointer')}>
         <Rune id="more" />
         <span>{PLACE_LABEL.more}</span>
       </button>
@@ -132,7 +161,7 @@ export function StatusLine({ fixture, onAgent, agentOpen }: { fixture: boolean; 
     was.current = agentOpen
   }, [agentOpen, at])
   return (
-    <div data-status-line className="flex shrink-0 items-center gap-4 border-t border-line px-5 py-1.5 text-[13px] text-soft max-md:mb-14">
+    <div data-status-line data-conn={conn} className="flex shrink-0 items-center gap-4 border-t border-line px-5 py-1.5 text-[13px] text-soft max-md:mb-14">
       <span>{conn === 'live' ? 'Local service: answering' : 'Local service: not answering'}</span>
       {fixture && <span>Fixture data</span>}
       <button ref={btn} type="button" aria-expanded={agentOpen} onClick={onAgent} className="ml-auto cursor-pointer rounded-md px-2 py-1 text-ink">Agent</button>

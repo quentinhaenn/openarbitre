@@ -19,6 +19,8 @@ pub enum ReadError {
     ListTooLarge,
     /// A needed object is not in the local object store; nothing is fetched (RG-49).
     ObjectNotLocal,
+    /// A partial clone (promisor remote, filter or `.promisor` pack): refused before any read (RG-49).
+    PartialCloneUnsupported,
     /// Git below 2.45.0 or unparseable; the detail names the binary path and version (RG-54).
     GitUnsupported(String),
     /// Any other git failure, first stderr line.
@@ -35,6 +37,7 @@ impl ReadError {
             Self::RangeInvalid => "range_invalid",
             Self::ListTooLarge => "list_too_large",
             Self::ObjectNotLocal => "object_not_local",
+            Self::PartialCloneUnsupported => "partial_clone_unsupported",
             Self::GitUnsupported(_) => "git_unsupported",
             Self::Git(_) => "repository_unreadable",
         }

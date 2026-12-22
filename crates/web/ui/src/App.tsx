@@ -1,6 +1,6 @@
 // The shell composition: places, top bar, banners, status line, and the prompts that stand between a click and a pilot action.
 import { Bell, CheckCircle2, Fingerprint, ListChecks, NotebookPen, User, X, XCircle } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { hasSecret } from './api.ts'
 import { isPinned, subsCount } from './card.ts'
 import { projectWaiting } from './counters.ts'
@@ -16,6 +16,7 @@ import { Scenarios } from './screens/Scenarios.tsx'
 import { NewProject } from './screens/NewProject.tsx'
 import { Cockpit } from './screens/Cockpit.tsx'
 import { Review } from './screens/Review.tsx'
+import { ReviewG3 } from './screens/ReviewG3.tsx'
 import { Roadmap } from './screens/Roadmap.tsx'
 import { Project } from './screens/Project.tsx'
 import { SessionsScreen } from './screens/Sessions.tsx'
@@ -25,7 +26,7 @@ import { Agenda } from './screens/Agenda.tsx'
 import { AgentPanel } from './screens/AgentPanel.tsx'
 import { AgentSlot, Announce, LiveRegion, Places, StatusLine, useAnnounce, WorkTabs, type AgentAt } from './shell.tsx'
 import { StoreProvider, useProjects, useStore } from './store.tsx'
-import { Button, cx, Modal } from './ui.tsx'
+import { Button, cx, Empty, Modal, PageHead } from './ui.tsx'
 import { UsageChips, useUsage, type Usage } from './UsageChips.tsx'
 
 export default function App() {
@@ -49,11 +50,17 @@ function Shell() {
   const [agent, setAgent] = useState<AgentAt>(null)
   useEffect(() => onOpenTerminal(() => setDock(true)), [])
   const [hidden, setHidden] = useState<string[]>([]) // banners hidden in this page; back after a reload
+  const firstPage = useRef(true)
+  useEffect(() => { // a new page takes the focus on its title, so keyboard and screen readers start there
+    if (firstPage.current) return void (firstPage.current = false)
+    const h = document.querySelector<HTMLElement>('main h1')
+    if (h) (h.tabIndex = -1, h.focus({ preventScroll: true }))
+  }, [r.page])
   const alerts = usage.greyed ? [] : (usage.view?.alerts ?? []).filter((a) => !hidden.includes(a.key))
   const screen: ReactNode = {
     cockpit: <Cockpit />,
     agenda: <Agenda />,
-    review: <Review />,
+    review: r.m === 'live' ? <Review /> : <ReviewG3 />,
     roadmap: <Roadmap />,
     knowledge: <Knowledge />,
     inbox: <InboxScreen />,
@@ -68,17 +75,11 @@ function Shell() {
   }[r.page]
   return (
     <AgentSlot.Provider value={{ at: agent, set: setAgent }}>
-    <div className="flex h-dvh overflow-clip">
+    <div data-shell={r.page === 'scenarios' ? 'rail' : 'lintel'} className="flex h-dvh overflow-clip">
       <Places onTerminals={() => setDock(!dock)} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div data-shell-col className="flex min-w-0 flex-1 flex-col">
         <TopBar usage={usage} />
         <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24">
-          {s.conn === 'down' && (
-            <div role="alert" className="mx-8 mt-4 flex items-center gap-2 rounded-lg border border-error/40 bg-error/10 px-3 py-2 text-error">
-              <XCircle className="size-4" aria-hidden />
-              The local service does not answer. What you see is the last known state, not live; actions wait until it answers.
-            </div>
-          )}
           {note && (
             <p role="alert" className="mx-8 mt-4 rounded-lg border border-attention/40 bg-attention/10 px-3 py-2 text-attention">
               {note}
@@ -176,6 +177,12 @@ function TopBar({ usage }: { usage: Usage }) {
       <nav aria-label="Where you are" className="flex min-w-0 flex-1 basis-0 items-center gap-1.5 text-[13px]">
         <span className="truncate font-medium text-ink" title={r.page === 'project' ? r.project : PAGE_TITLE[r.page]}>{r.page === 'project' ? r.project : PAGE_TITLE[r.page]}</span>
       </nav>
+      {s.conn === 'down' && (
+        <span data-offline role="alert" title="The local service does not answer. You see the last saved data; actions wait until it answers." className="flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-error ring-1 ring-error/40">
+          <XCircle className="size-3.5" aria-hidden />
+          <span className="max-md:sr-only">Offline<span className="max-lg:hidden">: saved data, actions paused</span></span>
+        </span>
+      )}
       <ScopeFilter />
       <UsageChips usage={usage} />
       {!usage.greyed && usage.view?.mode && <ModeWord mode={usage.view.mode} />}
@@ -350,20 +357,20 @@ const ModeWord = ({ mode }: { mode: { label: string; tone: keyof typeof MODE_TON
 /** The Projects view: every project, and New project. */
 function ProjectsList() {
   const pr = useProjects()
+  const { conn } = useStore()
+  const rows = pr.data?.projects ?? []
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-medium tracking-tight">Projects</h1>
-        <a className="text-[13px] text-action hover:underline" href={href({ page: 'new-project' })}>New project</a>
-      </div>
-      <ul className="divide-y divide-line rounded-xl border border-edge shadow-card bg-surface">
-        {(pr.data?.projects ?? []).map((p) => (
+      <PageHead title="Projects" right={<a className="text-[13px] text-action hover:underline" href={href({ page: 'new-project' })}>New project</a>} />
+      {!rows.length && (pr.data ? <Empty title="No project yet" sub="A project groups requests, sessions and knowledge. Create one with New project." /> : conn === 'down' && <p data-unoffered className="text-soft">The project list comes from the local service, which is not answering.</p>)}
+      {rows.length > 0 && <ul className="divide-y divide-line rounded-xl border border-edge shadow-card bg-surface">
+        {rows.map((p) => (
           <li key={p.name} className="flex items-center gap-3 px-4 py-3">
             <a className="flex-1 font-medium hover:underline" href={href({ page: 'project', project: p.name })}>{p.name}</a>
             <span className="text-xs text-soft">{p.environment} · {projectWaiting(p)} waiting · {p.live} running</span>
           </li>
         ))}
-      </ul>
+      </ul>}
     </div>
   )
 }

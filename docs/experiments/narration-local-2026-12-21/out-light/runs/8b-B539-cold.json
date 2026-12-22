@@ -1,0 +1,74 @@
+{
+ "v": "B",
+ "n": "539",
+ "nonce": "cold",
+ "wall_s": 9.5,
+ "error": null,
+ "content": "{\n  \"summary\": [\"Modification de symboles sans changement des appels et tests associés\"],\n  \"units\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Les symboles list, Ran, read_stream, run, run_in, scratch, launch et stop sont modifiés sans changement des appels et tests associés.\"\n    }\n  ],\n  \"interpretations\": [\n    {\n      \"type\": \"hypothese\",\n      \"refs\": [\"u1\"],\n      \"text\": \"Peut être nécessaire de vérifier si les modifications des symboles affectent les fonctionnalités dépendantes.\"\n    },\n    {\n      \"type\": \"risque\",\n      \"refs\": [\"u1\"],\n      \"text\": \"À vérifier si les symboles modifiés sont correctement utilisés dans d'autres parties du code.\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 399,
+ "eval_count": 190,
+ "prompt_eval_s": 1.149203,
+ "eval_s": 4.544429,
+ "load_s": 3.795146,
+ "total_s": 9.497783,
+ "tok_per_s": 41.81,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:8b-q4_K_M    500a1f067a9f    5.1 GB    100% GPU     4096       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:8b-q4_K_M",
+    "model": "qwen3:8b-q4_K_M",
+    "size": 5059295313,
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "8.2B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T22:53:02.322609+01:00",
+    "size_vram": 5059295313,
+    "context_length": 4096,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1807.56,
+  "swap_max_mb": 1807.56,
+  "max_ollama_rss_mb": 5716,
+  "max_load1": 2.16,
+  "cargo_seen_running": false,
+  "min_free_pct": 100,
+  "samples": 4,
+  "abort": null
+ },
+ "plan": {
+  "v": "B",
+  "n": "539",
+  "bytes": 1535,
+  "est_tokens": 1096,
+  "num_predict": 1500,
+  "num_ctx": 4096,
+  "fits": true,
+  "kv_gib": 0.56
+ },
+ "load_end": 1.982421875,
+ "free_pct_end": 56,
+ "phase": "cold",
+ "model": "qwen3:8b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1807.56,
+  "claude_procs": 2,
+  "free_pct": 77,
+  "load1": 2.255859375
+ },
+ "truncation_in_server_log": true
+}

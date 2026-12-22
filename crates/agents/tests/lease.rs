@@ -241,3 +241,20 @@ fn an_unopenable_log_is_unavailable_not_busy() {
         other => panic!("{other:?}"),
     }
 }
+
+#[test]
+fn session_lease_path_sits_beside_the_session_directory() {
+    let d = Path::new("/data");
+    assert_eq!(
+        session_lease_path(d, "s-1a2b"),
+        Some(PathBuf::from("/data/sessions/s-1a2b.lease"))
+    );
+}
+
+#[test]
+fn session_lease_path_refuses_an_id_that_is_a_path() {
+    let d = Path::new("/data");
+    for bad in ["", ".", "..", "../x", "a/b", "a b"] {
+        assert_eq!(session_lease_path(d, bad), None, "{bad:?}");
+    }
+}

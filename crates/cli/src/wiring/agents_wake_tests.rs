@@ -105,7 +105,8 @@ impl W {
 
     fn call(&self, name: &str, kv: &[(&str, &str)]) -> Result<Value, ActionError> {
         let (agents, ctx) = (self.agents(), self.ctx());
-        let run: LocalBoxFuture<'_, _> = agents.execute(name, val(kv), &ctx);
+        let args = super::super::chantier::tests::pilot_rev(&ctx, name, val(kv));
+        let run: LocalBoxFuture<'_, _> = agents.execute(name, args, &ctx);
         block_on(run).expect("ready")
     }
 
@@ -156,7 +157,7 @@ impl W {
     /// The first launch of `chantier` in `role`: the gate, then the record it returns.
     fn open(&self, chantier: &str, role: &str) {
         let (agents, ctx) = (self.agents(), self.ctx());
-        let writes = block_on(agents.launch_gate(&ctx, chantier, "/w", role))
+        let writes = block_on(agents.launch_gate(&ctx, chantier, "/w", role, None))
             .unwrap()
             .unwrap();
         block_on(ctx.store.apply(&writes.writes)).unwrap().unwrap();
@@ -1196,6 +1197,17 @@ fn no_note_queues_no_push_and_a_second_answer_is_refused_cases_35_43() {
     let w2 = w("note-twice");
     plan_waiting(&w2, true, STOPPED);
     changes(&w2, "once").unwrap();
+    // the phase runs again (attempt 7) with a live session: a second answer is refused
+    for (k, v) in [
+        ("chantier", "c"),
+        ("repo", "/w"),
+        ("role", "planner"),
+        ("state", "active"),
+        ("tool_ref", "t"),
+        ("attempt", "7"),
+    ] {
+        w2.set("s-b", k, v);
+    }
     assert_eq!(refused(changes(&w2, "twice")), "phase_transition_refused");
     assert_eq!(w2.pushes().len(), 1);
 }
@@ -1306,3 +1318,11 @@ mod shown_tests;
 
 #[path = "agents_ended_tests.rs"]
 mod ended_tests;
+
+#[cfg(test)]
+#[path = "agents_recovery_exit_tests.rs"]
+mod recovery_exit_tests;
+
+#[cfg(test)]
+#[path = "agents_wake_unconfirmed_tests.rs"]
+mod unconfirmed_tests;

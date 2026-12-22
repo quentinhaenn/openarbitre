@@ -16,7 +16,7 @@ import { calendarProblem, snapshotLabel } from '../snapshot.ts'
 import { useCalendar, useProjects, useRead, useStore } from '../store.tsx'
 import { clock, eventTitle, KIND, place, toTimeline } from '../timeline.ts'
 import { agendaNote, applyInput as weekApplyInput, applyOutcome as weekApplyOutcome, column, dayLabel, defaultChoice, toBlocks, toWeek, unplacedLine, windowFor, type Choice, type WeekDay } from '../week.ts'
-import { Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, NotYet } from '../ui.tsx'
+import { Badge, Button, Card, CardHead, cx, Empty, Loading, Modal, NotYet, PageHead } from '../ui.tsx'
 
 const ENVS = ['employer', 'personal'] as const
 type Env = (typeof ENVS)[number]
@@ -486,10 +486,7 @@ export function Agenda() {
   return (
     <div className="space-y-5">
       <div className="flex items-end justify-between gap-6">
-        <div>
-          <h1 className="text-2xl font-medium tracking-tight">Agenda</h1>
-          <p className="text-soft">{new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-        </div>
+        <PageHead title="Agenda" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
         {day && (
           <Card className="w-96 space-y-1.5 px-4 py-2.5">
             <div className="flex items-baseline justify-between text-xs text-soft">

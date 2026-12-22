@@ -184,3 +184,25 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | card digest (ST-192) | `card::digest`: FNV-1a of a card's canonical text (mode, tools, actions, rules); the pilot accepts it per project (`agents.card.accept`), the launch compares it, the session record stamps it (`card`) |
 | backup (ST-197) | `SqliteStore::backup_to` (`VACUUM INTO`), `crate::backup` (`<store>.<YYYY-MM-DD>.bak`, 7 kept), action `anvil.store.backup` |
 | close at merge (ST-197) | `close_merged` in `wiring/agents_end.rs`, run by `with_close` after `prs.merge`: ends the work item when the branch's session is the last submitter and `Chantier::gate` passes; the release stays in `agents.chantier.end` |
+
+## Bound transitions (ST-208)
+
+| Term | Code name |
+|---|---|
+| attempt | `Chantier::attempt()`: 1-based position of the latest `created`, `validated`, `resumed`, `reopened` or `amended` entry while a phase is current, 0 otherwise; derived, never stored; a session record holds the one it was launched for (`Rec.attempt`) and is fenced (`session_fenced`) when it is not current |
+| `rev` | `Chantier::rev()`: the history length; every pilot write sends the `rev` it read, a different one is `rev_stale` |
+| event key, payload digest | `<rev>:<option>:<full 64-hex SHA-256 of the payload>` in `history[].event`; the key of a replay (`already`); 8 hex characters are shown, never matched |
+
+## Recovery (ST-216)
+
+| Term | Code name |
+|---|---|
+| owed launch | `reconcile::owed(item, holders)`: a live work item whose current phase is `in_progress` and that no session record holds for its current attempt; `owed_launch` is the launch it calls for (role, base, message) |
+| lease | advisory `flock` on `<data>/sessions/<id>.lease`, held by the launching process from before the reserved record until the tool reference is written; a free lease on a `reserved` record means the launcher exited |
+| `lost` | `Lifecycle::Lost`: a session that may still run and that Anvil cannot tie to a tool entry; counts toward the cap, is not live, blocks `resume` and launches, is never deleted; left by `declare-ended` or a find by name (adoption) |
+| reconcile | `agents.reconcile`: one run that derives facts, plans (`plan_reconcile`) and executes: owed launches, `lost` marking, adoption, stop of fenced idle sessions; never writes a work-item entry |
+| observation (ST-216) | whether the tool's session list is being read: `observation_since(read_at, oldest_running_start, now)` is the last good read time once it is older than `D_OBSERVE_SECS` (300 s), else none; shown as `observation` on `agents.session.list` (the poll's word, or `unavailable`) and `observation.{available, since}` on the reconcile report; `observed_at` is the tool-list read time, apart from `declared` (what the session said it does) |
+| blocking condition (ST-217) | one of 20 closed ids (`view::CONDITIONS`) the view raises for a work item from observed and declared facts, with a closed priority; `show` and `list` serve the leading one as `blocking {condition, owner, since?, until?, detail}`; `waiting_external` is informative and lowest |
+| owner (of a blocking condition) | who must act: `pilot`, `system`, `provider`, `event`, `session <id>`, or `""` for an ended item |
+| last transition | `last_transition {kind, phase, rev, by, at}`: the latest history entry of the work item, in ms |
+| named session | the session a work item's `other_actions` rows talk about: the current holder, else the highest `s-<n>` among open records |

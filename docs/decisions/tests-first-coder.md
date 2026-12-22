@@ -11,10 +11,10 @@ Read against "Unhobbling agent harnesses" (claude.dev, 2026-12-08): drop fixed p
 ## Decision
 
 1. **Tests are the contract.** The session that owns the story's intent writes the skeleton (stubs with short docstrings) and the tests that define it, red, in their own commit. Full cycle: the skeleton phase. Light cycle: right after `01_story.md`.
-2. **A fresh coder makes them green.** The same session sends a fresh mechanical subagent (Haiku by default) with one brief: make these tests green, without touching a test. It reads the skeleton and the tests only. A fresh context keeps the author's assumptions out of the code. A second mechanical subagent may follow for fmt, clippy and cleanup.
+2. **A fresh coder makes them green.** The same session sends a fresh coder subagent (Sonnet, implementation on an established mandate; model policy in `AGENTS.md`) with one brief: make these tests green, without touching a test. It reads the skeleton and the tests only. A fresh context keeps the author's assumptions out of the code. A second mechanical subagent may follow for fmt, clippy and cleanup.
 3. **Contesting a test.** A coder that finds a test wrong stops and reports the test and the reason. The owning session fixes the test in its own commit, visible in the PR.
 4. **The guard is local, not CI.** The dispatching session records the start commit; on return it runs `git diff --name-only <start>..HEAD` and sends the work back, or opens the contest path, if a test file changed. No commit classification, no CI rule.
-5. **Delegation is a choice, not a rule.** Judgment work (story, specs, plan, skeleton, tests, review) stays in one Sonnet session per story; mechanical work is delegated where a closed brief exists. This replaces "one fresh subagent per plan task".
+5. **Delegation is a choice, not a rule.** Judgment work (story, specs, plan, skeleton, tests, review) stays in one session per story, on the model the policy in `AGENTS.md` gives its role; mechanical work is delegated where a closed brief exists. This replaces "one fresh subagent per plan task".
 6. **Unchanged:** devil's advocate on plans only, required pilot approvals, one PR per story, CI green before merge.
 
 ## Amendment 2026-12-09 (ST-117, `verify_task_bounds`)

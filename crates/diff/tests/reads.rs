@@ -510,13 +510,16 @@ fn partial_clone_refuses_without_fetching() {
 
     let b = entry_at(&clone, &sha, "big.txt").expect("trees are local");
     assert_eq!(read_at(&clone, &b), Err(ReadError::ObjectNotLocal));
+    for path in ["big.txt", "small.txt"] {
+        assert_eq!(
+            read_file(&clone, &sha, path),
+            Err(ReadError::PartialCloneUnsupported),
+            "row 10: refused before the read"
+        );
+    }
     assert_eq!(
-        read_file(&clone, &sha, "big.txt"),
-        Err(ReadError::ObjectNotLocal)
-    );
-    assert_eq!(
-        read_file(&clone, &sha, "small.txt"),
-        Err(ReadError::ObjectNotLocal)
+        list_under(&clone, &sha, ""),
+        Err(ReadError::PartialCloneUnsupported)
     );
 
     assert_eq!(
@@ -537,7 +540,7 @@ fn st206_a_partial_clone_refuses_a_missing_blob_and_fetches_nothing() {
 }
 
 #[test]
-fn st206_a_partial_clone_with_every_needed_blob_local_still_reads() {
+fn st206_a_partial_clone_with_every_needed_blob_local_is_still_refused() {
     let origin = init("pc2-origin");
     git(&origin, &["config", "uploadpack.allowFilter", "true"]);
     put(&origin, "big.txt", b"here\n");
@@ -546,8 +549,10 @@ fn st206_a_partial_clone_with_every_needed_blob_local_still_reads() {
     let url = format!("file://{}", origin.display());
     // The default checkout fetches the blobs of HEAD: they are local afterwards.
     git(&clone, &["clone", "-q", "--filter=blob:none", &url, "."]);
-    let r = read_file(&clone, &sha, "big.txt").unwrap();
-    assert_eq!(r.content, Content::Text("here\n".into()));
+    assert_eq!(
+        read_file(&clone, &sha, "big.txt"),
+        Err(ReadError::PartialCloneUnsupported)
+    );
 }
 
 #[test]

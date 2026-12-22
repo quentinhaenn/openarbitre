@@ -1,11 +1,11 @@
 // Page state: everything shown comes from `anvil serve`, re-read on each change of the store.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { changes, hasSecret, list, num, pilot, pilotOnlyOf, post, read, setOnPresenceLost, setPilotOnly, str, Unreachable, type Obj, type Result } from './api.ts'
+import { changes, hasSecret, list, num, pilot, pilotOnlyOf, post, read, setOnPresenceLost, setPilotOnly, str, Unreachable, UNKNOWN_OUTCOME, unknownOutcome, type Obj, type Result } from './api.ts'
 import { byDeferral, goPlan, liveCheck, LIVE_SAID, noVersionSentence, outcomeLine, pilotCall, toCard, withExtras, type Action, type Card } from './card.ts'
 import { lastOk, reviewCounts, type ReviewCounts } from './counters.ts'
 import { availability, catalogueOf, modulesOf, type Availability, type Mod } from './greyed.ts'
 import { ACTION, toProjects, type Projects } from './projects.ts'
-import { decideInput, noteLine } from './progress.ts'
+import { decideInput, noteLine, staleLine } from './progress.ts'
 import { toAccounts, type Environment, type PrList } from './prs.ts'
 import { useScope } from './scope.ts'
 import { closeWindow, enrol, needsFreshClick, openWindow, readPresence, removeAuthenticator, touchId, type Presence } from './presence.ts'
@@ -50,7 +50,7 @@ type Value = {
   /** Open the Touch ID window (prompt) unless this page already holds it; true when open. */
   reopenWindow: (why: string) => Promise<boolean>
   /** Answer the open phase decision of a story (`agents.chantier.decide`); the buttons wait for the open window. */
-  decide: (chantier: string, option: string, note?: string, project?: string, extend?: boolean) => Promise<boolean>
+  decide: (chantier: string, option: string, note?: string, project?: string, extend?: boolean, rev?: number, digest?: string) => Promise<boolean>
   /** A pilot action whose result the caller shows (message box, start, retire): window open, else nothing is sent (A-7, no prompt); null when it did not run. */
   run: (action: string, input: Obj) => Promise<Result | null>
   /** Like `run`, but opens the Touch ID window first (merge, account): window first, then the pilot route; `null` when nothing was sent. */
@@ -179,10 +179,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const askTouch = useCallback((a: Omit<TouchAsk, 'done'>) => new Promise<boolean>((res) => setTouchAsk({ ...a, done: (ok) => (setTouchAsk(null), res(ok)) })), [])
   const askConfirm = useCallback((text: string) => new Promise<string | null>((res) => setConfirmAsk({ text, done: (v) => (setConfirmAsk(null), res(v)) })), [])
   const reload = useCallback(() => setNudge((n) => n + 1), [])
+  // After a gesture: a failed read marks the service down and restarts the loop, which marks it live again.
+  const refreshed = useCallback(() => refresh().catch(() => { setConn('down'); reload() }), [refresh, reload])
   const finish = useCallback(async (r: Result, text?: string) => {
     const o = outcomeLine(r)
     setSay({ ok: o.ok, text: text ?? o.text })
-    await refresh().catch(() => setConn('down'))
+    await refreshed()
   }, [refresh])
 
   // One click: Touch ID is asked inside the click; the modal stays as the retry when the browser refuses it.
@@ -286,12 +288,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [ensureWindow],
   )
   const decide = useCallback(
-    async (chantier: string, option: string, note = '', project = '', extend = false): Promise<boolean> => {
+    async (chantier: string, option: string, note = '', project = '', extend = false, rev?: number, digest?: string): Promise<boolean> => {
       let ok = false
       await alone(async () => {
-        const r = await pilot('agents.chantier.decide', { input: decideInput(chantier, option, note, project, extend) })
+        const r = await pilot('agents.chantier.decide', { input: decideInput(chantier, option, note, project, extend, rev, digest) })
         ok = r.ok
-        await finish(r, r.ok ? (noteLine(note, r.data) ?? undefined) : undefined)
+        const moved = !r.ok && (r.id === 'rev_stale' || r.id === 'gesture_changed')
+        await finish(r, r.ok ? (noteLine(note, r.data) ?? undefined) : moved ? staleLine(r.data ?? {}) : undefined)
       })
       return ok
     },
@@ -303,11 +306,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       busy.current = true
       try {
         const r = await pilot(action, { input })
-        await refresh().catch(() => setConn('down'))
+        await refreshed()
         return r
       } catch (e) {
-        if (!(e instanceof Unreachable)) throw e
-        return { ok: false, id: 'unreachable', message: '' }
+        return unknownOutcome(e)
       } finally {
         busy.current = false
       }
@@ -320,7 +322,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       await alone(async () => {
         if (!(await ensureWindow(`Open the Touch ID window to turn the ${module} module ${enabled ? 'on' : 'off'}.`))) return
         out.r = await pilot('anvil.module.switch', { input: { module, enabled } })
-        await refresh().catch(() => setConn('down'))
+        await refreshed()
       })
       return out.r
     },
@@ -330,12 +332,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (busy.current) return null
     busy.current = true
     try {
-      if (!(await ensureWindow(why))) return null
-      return await pilot(action, { input })
-    } catch (e) {
-      if (!(e instanceof Unreachable)) throw e
-      setSay({ ok: false, text: 'The server cannot be reached. Nothing was sent.' })
-      return null
+      try {
+        if (!(await ensureWindow(why))) return null // null: no call left
+      } catch (e) {
+        if (!(e instanceof Unreachable)) throw e
+        setSay({ ok: false, text: 'The server cannot be reached. Nothing was sent.' })
+        return null
+      }
+      try {
+        return await pilot(action, { input })
+      } catch (e) {
+        const r = unknownOutcome(e)
+        setSay({ ok: false, text: UNKNOWN_OUTCOME })
+        return r
+      }
     } finally {
       busy.current = false
     }
@@ -346,11 +356,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const checkLive = useCallback(async () => {
     const r = await liveCheck((a) => post(a), (a) => availability(catalogue, [a]).real)
     setSay(r.ok ? { ok: true, text: LIVE_SAID } : outcomeLine(r))
-    await refresh().catch(() => setConn('down'))
+    await refreshed()
   }, [catalogue, refresh])
   const toggleWindow = useCallback(async () => {
     if (presence?.open) return finish(await closeWindow())
-    if (await ensureWindow('Open the Touch ID window: merges and approvals then need no touch until it closes.')) await refresh().catch(() => setConn('down'))
+    if (await ensureWindow('Open the Touch ID window: merges and approvals then need no touch until it closes.')) await refreshed()
   }, [presence?.open, finish, ensureWindow, refresh])
 
   const value = useMemo<Value>(
@@ -366,6 +376,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 }
 
+const inFlight = new Map<string, Promise<Result>>()
+/** One request for identical reads in flight; `gen` in the key, so none reuses one from before a write. */
+function sharedRead(action: string, input: string, gen: number, conn: Conn): Promise<Result> {
+  const k = JSON.stringify([action, input, gen, conn])
+  let p = inFlight.get(k)
+  if (!p) inFlight.set(k, (p = read(action, JSON.parse(input) as Obj).finally(() => inFlight.delete(k))))
+  return p
+}
+
 /** Re-reads `action` whenever the store changes; keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
 export function useRead(action: string, input: Obj = {}, enabled = true) {
   const { gen, conn } = useStore()
@@ -374,7 +393,7 @@ export function useRead(action: string, input: Obj = {}, enabled = true) {
   useEffect(() => {
     if (!enabled) return
     let alive = true
-    read(action, JSON.parse(key) as Obj)
+    sharedRead(action, key, gen, conn)
       .then((x) => alive && setR(x))
       .catch(() => undefined)
     return () => {

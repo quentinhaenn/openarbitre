@@ -1,8 +1,9 @@
 import { AlertTriangle, Bot, ChevronRight, CheckCircle2, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, XCircle } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { list, read, str } from '../api.ts'
 import { toSession } from '../model.ts'
-import { go } from '../route.ts'
+import { locatorOfSel } from '../live.ts'
+import { go, useRoute } from '../route.ts'
 import { outcomeLine } from '../card.ts'
 import { agentRequest, confirmText, defaultTitle, footerText, holder, ENVIRONMENTS, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
@@ -15,7 +16,7 @@ import { Badge, Button, Card, Empty, Loading, ModuleOff } from '../ui.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
 
 const STATE_ICON = { open: [GitPullRequest, 'text-success'], draft: [GitPullRequestDraft, 'text-soft'], merged: [GitMerge, 'text-action'], closed: [GitPullRequestClosed, 'text-error'] } as const
-const CHECK_ICON = { pass: [CheckCircle2, 'text-success'], fail: [XCircle, 'text-error'], running: [CircleDashed, 'text-attention'], none: [CircleDashed, 'text-soft'] } as const
+const CHECK_ICON = { pass: [CheckCircle2, 'text-soft'], fail: [XCircle, 'text-error'], running: [CircleDashed, 'text-attention'], none: [CircleDashed, 'text-soft'] } as const
 const REVIEW_TONE = { accepted: 'bg-success/10 text-success', rejected: 'bg-error/10 text-error', to_review: 'bg-hover text-ink' }
 
 export function Review() {
@@ -35,6 +36,16 @@ export function Review() {
   const problems = [...new Set(envs.flatMap((x) => [x.state.refreshError, x.state.old ? x.state.error : '']).filter(Boolean))]
   const problem = problems.map((t) => (/[.!?]$/.test(t) ? t : `${t}.`)).join(' ')
   const loading = !answered || (shown.length === 0 && (refreshing || envs.some((x) => !x.state.list && !x.state.error)))
+  // the pull request named by the route opens once, when the list first holds it
+  const wanted = locatorOfSel(useRoute().sel)
+  const hit = shown.find((p) => p.locator === wanted)
+  const hitKey = hit && rowKey(hit)
+  const opened = useRef<string | null>(null)
+  useEffect(() => {
+    if (!hitKey || opened.current === wanted) return
+    opened.current = wanted
+    setOpenKey(hitKey)
+  }, [wanted, hitKey])
   if (!real) return <Card className="px-5 py-5"><ModuleOff module="prs" /></Card>
   return (
     <div className="space-y-4">
@@ -228,7 +239,7 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
           </li>
         ))}
       </ul>
-      {items.length > 0 && <p className="text-xs text-soft">Rules: {cov.respects} respected, {cov.violates} violated, {cov.uncovered} uncovered{cov.unknown > 0 && `, ${cov.unknown} unknown`}.</p>}
+      {items.length > 0 && <p className="text-xs text-soft">Decisions by the rules that read their files: {cov.respects} without a violation, {cov.violates} with a violation, {cov.uncovered} read by no rule{cov.unknown > 0 && `, ${cov.unknown} unknown`}.</p>}
       {notes.length > 0 && (
         <section>
           <h3 className="mb-1 text-[11px] font-medium tracking-wider text-soft uppercase">Memory notes</h3>

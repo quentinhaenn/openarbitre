@@ -1,0 +1,74 @@
+{
+ "v": "A",
+ "n": "539",
+ "nonce": "warm",
+ "wall_s": 25.73,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Le rapport indique que 14 observations ont été notées, toutes concernant des modifications dans le fichier crates/agents/src/adapters/claude_code.rs, avec des changements de 2 appelants ou tests inutilisés.\",\n    \"Les 22 blocs non expliqués concernent des éléments non identifiés dans le code ou des documents externes non accessibles.\",\n    \"Le rapport ne fournit pas de décisions ou d'explications pour ces blocs non expliqués.\"\n  ],\n  \"consequences\": [\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::ClaudeCode::list ont 2 appelants inutilisés [o-callers-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::Ran ont 2 appelants inutilisés [o-callers-crates/agents/src/adapters/claude_code.rs::Ran].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::read_stream ont 2 appelants inutilisés [o-callers-crates/agents/src/adapters/claude_code.rs::read_stream].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::run ont 2 appelants inutilisés [o-callers-crates/agents/src/adapters/claude_code.rs::run].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::run_in ont 2 appelants inutilisés [o-callers-crates/agents/src/adapters/claude_code.rs::run_in].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::scratch ont 2 appelants inutilisés [o-callers-crates/agents/src/adapters/claude_code.rs::scratch].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::ClaudeCode::launch ont 1 test inutilisé [o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::launch].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::ClaudeCode::list ont 2 tests inutilisés [o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::ClaudeCode::stop ont 1 test inutilisé [o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::stop].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::Ran ont 2 tests inutilisés [o-tests-crates/agents/src/adapters/claude_code.rs::Ran].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::read_stream ont 2 tests inutilisés [o-tests-crates/agents/src/adapters/claude_code.rs::read_stream].\",\n    \"Les modifications dans crates/agents/src/adapters/claude_code.rs::run ont 2 tests inutilisés [o-tests-crates/agents/src/adapters/claude_code.rs::run].\"\n  ],\n  \"uncertainties\": [\n    \"Les blocs non expliqués [b:.ctdd/stories/ST-215/01_story.md#1], [b:.ctdd/stories/ST-215/03_design.md#1], [b:.ctdd/stories/ST-215/07_review.md#1], [b:.ctdd/stories/ST-215/state.json#1], [b:.ctdd/stories/ST-215/wrong_cases.md#1] sont inconnus.\",\n    \"Les blocs non expliqués [b:crates/agents/src/adapters/claude_code.rs#1], [b:crates/agents/src/adapters/claude_code.rs#10], [b:crates/agents/src/adapters/claude_code.rs#11], [b:crates/agents/src/adapters/claude_code.rs#12], [b:crates/agents/src/adapters/claude_code.rs#13], [b:crates/agents/src/adapters/claude_code.rs#14], [b:crates/agents/src/adapters/claude_code.rs#15], [b:crates/agents/src/adapt/\"]}",
+ "done_reason": "stop",
+ "prompt_eval_count": 4282,
+ "eval_count": 994,
+ "prompt_eval_s": 7.850975,
+ "eval_s": 17.823034,
+ "load_s": 0.000706375,
+ "total_s": 25.725022667,
+ "tok_per_s": 55.77,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    4.1 GB    100% GPU     9216       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 4133182504,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T23:14:12.006516+01:00",
+    "size_vram": 4133182504,
+    "context_length": 9216,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1767.56,
+  "swap_max_mb": 1767.56,
+  "max_ollama_rss_mb": 4671,
+  "max_load1": 3.72,
+  "cargo_seen_running": false,
+  "min_free_pct": 59,
+  "samples": 12,
+  "abort": null
+ },
+ "plan": {
+  "v": "A",
+  "n": "539",
+  "bytes": 13374,
+  "est_tokens": 6329,
+  "num_predict": 2500,
+  "num_ctx": 9216,
+  "fits": true,
+  "kv_gib": 1.27
+ },
+ "load_end": 3.71826171875,
+ "free_pct_end": 60,
+ "phase": "warm",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1767.56,
+  "claude_procs": 3,
+  "free_pct": 59,
+  "load1": 3.52294921875
+ },
+ "truncation_in_server_log": true
+}

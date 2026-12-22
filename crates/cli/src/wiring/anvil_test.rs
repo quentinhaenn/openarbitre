@@ -1,11 +1,14 @@
 //! Test actions `anvil.test.*` (feature `test-actions`, never shipped): one per ST-03 rule,
 //! plus `test.signal` (ST-04 DA F-1, F-2). Schemas are what `crates/cli/tests/` expect.
 
+use std::collections::BTreeSet;
+
 use anvil_core::{
-    ActionDescriptor, ActionError, Change, LocalChange, Position, RecordId, Schema, Store, Value,
+    ActionDescriptor, ActionError, AiError, Change, LocalChange, Network, Position, RecordId,
+    Schema, Store, Value, decode, encode,
 };
 
-use super::{Env, action, key, list, mutating, object, prop, string, text};
+use super::{Env, action, int, key, list, mutating, object, prop, string, text};
 use crate::store::{block_on, map_apply, wait};
 
 /// Inputs of `test.echo`: every subset type (mirror in `crates/core/tests/catalog.rs`).
@@ -146,6 +149,34 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             vec![],
             vec![prop("names", "Action names.", true, list(string(None)))],
         ),
+        ActionDescriptor {
+            requires_network: BTreeSet::from([Network::Ai]),
+            ..mutating(action(
+                "anvil.test.ai-probe",
+                "Calls the confined AI adapter once with a fixed synthetic request (ST-207).",
+                vec![prop(
+                    "pad",
+                    "Pad the request to this many bytes (at least its own size).",
+                    false,
+                    Schema::Integer {
+                        minimum: Some(0),
+                        maximum: Some(1_000_000),
+                    },
+                )],
+                vec![
+                    prop("outcome", "`ok` or the failure id.", true, string(None)),
+                    prop(
+                        "attempts",
+                        "Attempts spawned.",
+                        true,
+                        Schema::Integer {
+                            minimum: Some(0),
+                            maximum: Some(2),
+                        },
+                    ),
+                ],
+            ))
+        },
         action(
             "anvil.test-foundation",
             "A foundation action.",
@@ -185,6 +216,7 @@ pub fn execute(name: &str, input: Value, env: &Env<'_>) -> Result<Value, ActionE
         )),
         "anvil.test.relay" => relay(&input, env),
         "anvil.test.pilot-actions" => pilot_actions(env),
+        "anvil.test.ai-probe" => ai_probe(&input, env),
         // noop, bad-output (misses its required key), group, group.child, test-foundation
         _ => Ok(object([])),
     }
@@ -261,4 +293,54 @@ fn pilot_actions(env: &Env<'_>) -> Result<Value, ActionError> {
         .map(|a| Value::Str(a.name.clone()))
         .collect();
     Ok(object([("names", Value::List(names))]))
+}
+
+/// T-8: refuses without `ANVIL_CLAUDE` and on a sandbox store (RG-ST207-30, 31), runs `ClaudeAi` once on
+/// `fixtures/interpret/live-request.json` (padded to `pad` bytes), returns `{outcome, attempts}`.
+fn ai_probe(input: &Value, env: &Env<'_>) -> Result<Value, ActionError> {
+    use crate::modules::interpret_ai::{ClaudeAi, resolve_binary};
+    use anvil_diff::interpret::{Outcome, failure_error, outcome};
+    if crate::sandbox::is_sandbox(env.store.path()) {
+        return Err(ActionError::refusal(
+            "sandbox_no_write",
+            "a sandbox store cannot reach the outside",
+        ));
+    }
+    let parent: Vec<(String, String)> = std::env::vars().collect();
+    if !parent
+        .iter()
+        .any(|(k, v)| k == "ANVIL_CLAUDE" && !v.is_empty())
+    {
+        return Err(AiError::NotConfigured.into());
+    }
+    let mut request = decode(include_str!("fixtures/interpret/live-request.json").trim_end())
+        .expect("live-request.json is canonical");
+    if let (Some(n), Value::Object(r)) = (int(input, "pad"), &mut request) {
+        let base = encode(&Value::Object(r.clone())).len() as i64;
+        if let Some(Value::List(items)) = r.get_mut("items")
+            && let Some(Value::Object(first)) = items.first_mut()
+            && let Some(Value::Str(t)) = first.get_mut("text")
+        {
+            t.push_str(&"a".repeat((n - base).max(0) as usize));
+        }
+    }
+    let run = ClaudeAi::new(resolve_binary(&parent)).run(&request, 120_000);
+    let attempts = Value::Int(run.attempts.len() as i64);
+    match outcome(&run.result, &request) {
+        Outcome::Ok(_) => Ok(object([
+            ("outcome", Value::Str("ok".into())),
+            ("attempts", attempts),
+        ])),
+        Outcome::Failed {
+            id, offline: true, ..
+        } => Ok(object([
+            ("outcome", Value::Str(id)),
+            ("attempts", attempts),
+        ])),
+        // The two no-spawn failures keep their own id (RG-ST207-34); the rest is `output_invalid`.
+        Outcome::Failed { id, detail, .. } => match detail.as_deref() {
+            Some(d @ ("request_too_large" | "confinement_unsafe")) => Err(failure_error(d, None)),
+            _ => Err(failure_error(&id, detail.as_deref())),
+        },
+    }
 }

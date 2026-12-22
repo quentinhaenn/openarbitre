@@ -22,6 +22,11 @@ pub fn log_path(data_dir: &Path, id: &str) -> Option<PathBuf> {
     id_is_file_name(id).then(|| data_dir.join("exec").join(format!("{id}.log")))
 }
 
+/// `<data>/sessions/<id>.lease`; `None` unless `id` is a plain file name (RG-216-13).
+pub fn session_lease_path(data_dir: &Path, id: &str) -> Option<PathBuf> {
+    id_is_file_name(id).then(|| data_dir.join("sessions").join(format!("{id}.lease")))
+}
+
 #[derive(Debug)]
 pub enum TakeError {
     /// Another process of this gesture holds the lease.

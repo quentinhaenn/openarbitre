@@ -1,0 +1,217 @@
+// ST-220 T-11. Run after the UI build: the live review against a stubbed service, over B's report fixture. No engine, no network.
+import { cleanup, connect, findChrome, launchChrome, openPage } from './check.mjs'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import assert from 'node:assert/strict'
+
+const DIST = fileURLToPath(new URL('../../dist/', import.meta.url))
+const FIX = new URL('../../../diff/tests/fixtures/report/', import.meta.url)
+const fixture = (n) => JSON.parse(readFileSync(new URL(`${n}.json`, FIX), 'utf8'))
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' }
+
+const report = fixture('ex2-deterministic-complete')
+const comparison = fixture('comparison-f476')
+const LOC = `${report.repo}#${report.pr}`
+const HEAD = report.head
+const [dec] = report.decisions
+const SEL = `#/review?sel=${encodeURIComponent(`pr:${LOC}`)}`
+
+/** What the stub serves; each scenario starts from `fresh()`. */
+const fresh = () => ({
+  head: HEAD,
+  checks: 'success',
+  items: [{ name: 'ci', state: 'success' }],
+  blocker: undefined,
+  rules: [],
+  reviews: {},
+  stale: false,
+  noText: false,
+  textMs: 0,
+  down: false,
+  sent: [],
+})
+let S = fresh()
+const ACTIONS = ['prs.list', 'prs.account.list', 'prs.version', 'prs.refresh', 'prs.merge', 'anvil.project.list', 'anvil.module.list', 'diff.report', 'diff.summary', 'diff.summarize', 'diff.excerpt', 'diff.review']
+const decisions = () => [
+  { id: 'config:.config/nextest.toml', category: 'config', summary: dec.after.text, files: [dec.evidence[0].path], locations: [], risk: 'high', coverage: 'uncovered', digest: '0123456789abcdef' },
+  { id: 'module:apart', category: 'module', summary: 'a decision the report does not state', files: ['x.rs'], locations: [], risk: 'low', coverage: 'uncovered', digest: 'fedcba9876543210' },
+].map((d) => ({ ...d, review: 'to_review', ...S.reviews[d.id] }))
+
+const refuse = (id, message) => ({ ok: false, error: { id, message } })
+const answer = (action, input) => {
+  switch (action) {
+    case 'actions': return { actions: ACTIONS.map((name) => ({ name, pilot_only: name === 'diff.review' || name === 'prs.merge' })) }
+    case 'anvil.module.list': return { modules: ['prs', 'diff', 'anvil'].map((id) => ({ id, enabled: true })) }
+    case 'presence': return { open: false, authenticators: [], minutes: 15, sandbox: true }
+    case 'presence/open-simulated': return { secret: 's' }
+    case 'anvil.project.list': return { projects: [{ name: 'p', environment: 'personal', repos: ['/r/anvil'] }] }
+    case 'prs.account.list': return { accounts: [{ environment: 'personal', login: 'me' }] }
+    case 'prs.version': return { fetched_at: Date.now(), snapshot_version: 1, status: 'ok' }
+    case 'prs.list': return { environment: 'personal', viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: [{ locator: LOC, title: 'Nextest configuration', head: S.head, state: 'open', checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
+    case 'diff.report': return { report, comparison }
+    case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], decisions: decisions() }
+    case 'diff.excerpt': {
+      if (S.noText) return refuse('object_not_local', 'the blob is not local')
+      const start = Math.max(1, input.start - input.context)
+      const end = input.end + input.context
+      return { ref: input.ref, path: input.path, side: input.side, range: { start: input.start, end: input.end }, window: { start, end }, lines: Array.from({ length: end - start + 1 }, (_, i) => ({ line: start + i, text: `line ${start + i}`, in_range: true })) }
+    }
+    case 'diff.summarize': S.stale = false; return { ...answer('diff.summary', input), written: true }
+    case 'pilot/diff.review': {
+      S.sent.push(input.input)
+      if (S.stale) return refuse('review_stale', 'the decision is not in the stored summary of that head, or it changed')
+      const { decision, state, reason, head } = input.input
+      S.reviews[decision] = state === 'to_review' ? {} : { review: state, reviewed_head: head, ...(reason ? { reason } : {}) }
+      return { decision, state }
+    }
+    default: return refuse('unknown_action', action)
+  }
+}
+
+const serve = async () => {
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x')
+    if (url.pathname === '/api/changes') {
+      if (url.searchParams.get('since') !== '0') return void setTimeout(() => (res.writeHead(204), res.end()), 1000)
+      return res.end(JSON.stringify({ ok: true, data: { generation: 1 } }))
+    }
+    if (url.pathname.startsWith('/api/')) {
+      let body = ''
+      for await (const c of req) body += c
+      if (url.pathname === '/api/diff.excerpt' && S.textMs) await new Promise((r) => setTimeout(r, S.textMs))
+      if (url.pathname === '/api/diff.summary' && S.down) return res.destroy()
+      const d = answer(url.pathname.slice(5), JSON.parse(body || url.searchParams.get('input') || '{}'))
+      res.setHeader('Content-Type', 'application/json')
+      return res.end(JSON.stringify(d.ok === false ? d : { ok: true, data: d }))
+    }
+    const file = normalize(join(DIST, url.pathname === '/' ? 'index.html' : url.pathname))
+    const ok = file.startsWith(normalize(DIST)) && existsSync(file)
+    res.writeHead(ok ? 200 : 404, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' })
+    res.end(ok ? readFileSync(file) : '')
+  })
+  await new Promise((r) => server.listen(0, '127.0.0.1', r))
+  return { url: `http://localhost:${server.address().port}`, close: () => new Promise((r) => { server.close(r); server.closeAllConnections() }) }
+}
+
+const started = {}
+const dir = mkdtempSync(join(tmpdir(), 'anvil-review-live-'))
+console.log(dir)
+try {
+  started.server = await serve()
+  started.chrome = await launchChrome(findChrome())
+  started.cdp = await connect(started.chrome.wsUrl)
+  const p = await openPage(started.cdp, started.server.url, dir)
+  const text = (sel) => p.evaluate((s) => document.querySelector(s)?.textContent ?? '', sel)
+  const wait = async (fn, why, arg) => assert.ok(await p.waitFor(fn, 5000, arg), `${why} | page: ${(await p.evaluate(() => document.querySelector('.fr')?.innerText ?? document.body.innerText)).slice(0, 600)}`)
+  const shot = async (name) => p.save(name + '.png', await p.screenshot())
+  const button = (label) => p.evaluate((l) => { const b = [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent) === l); return b ? { off: b.disabled } : null }, label)
+  const click = (label) => p.evaluate((l) => [...document.querySelectorAll('button')].find((x) => (x.getAttribute('aria-label') ?? x.textContent) === l).click(), label)
+  const open = async (state = {}) => {
+    S = { ...fresh(), ...state }
+    await p.goto(SEL)
+    await wait(() => !!document.querySelector('article .verdict .vcons'), 'the linked decision has its verdict well')
+  }
+
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.setViewport(w, h)
+    await open()
+    const ledger = await text('.ledger')
+    assert.match(ledger, /none failing/, 'the checks of GitHub are shown')
+    assert.match(ledger, /declares no rule: nothing was evaluated/, 'no rule is not a pass')
+    assert.doesNotMatch(ledger, /none violated|pass/, 'nothing positive without a rule')
+    assert.match(ledger, /no merge verdict exists before that/)
+    assert.equal((await button('Accept decision 1')).off, true, 'verdicts wait for the sources')
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('h2.dh')].some((x) => x.textContent.includes('Other decisions the merge gate reads'))), true, 'the unmatched summary decision is listed apart')
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow')
+    await shot('live-' + w)
+
+    await p.evaluate(() => document.querySelector('article .evb').click())
+    await wait(() => !!document.querySelector('.ins .ln.hit'), 'the source is read')
+    await p.press('Escape')
+    await wait(() => !document.querySelector('.ins'), 'reader closed')
+    assert.equal((await button('Accept decision 1')).off, false, 'every source opened: the verdict is on')
+    await click('Accept decision 1')
+    await wait(() => /You accepted this decision/.test(document.querySelector('article .verdict')?.textContent), 'the recorded verdict is shown')
+    assert.deepEqual(S.sent, [{ pr: LOC, head: HEAD, decision: 'config:.config/nextest.toml', digest: '0123456789abcdef', state: 'accepted' }])
+    assert.match(await text('.ledger'), /1 accepted, 0 refused, 1 without a verdict/)
+    await shot('accepted-' + w)
+
+    await click('Refuse decision 1')
+    await wait(() => !!document.querySelector('article .verdict input'), 'a refusal asks for its reason')
+    await p.evaluate(() => { const i = document.querySelector('article .verdict input'); i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'too wide'); i.dispatchEvent(new Event('input', { bubbles: true })) })
+    await shot('reason-' + w)
+    await p.evaluate(() => [...document.querySelectorAll('article .verdict button')].find((b) => b.textContent.trim() === "Record refusal").click())
+    await wait(() => /You refused this decision at this head: too wide/.test(document.querySelector('article .verdict')?.textContent), 'the refusal and its reason are shown')
+    assert.equal(S.sent.at(-1).reason, 'too wide')
+    assert.match(await text('.mline'), /blocked/, 'the footer says the merge is blocked')
+    await shot('refused-' + w)
+    await p.evaluate(() => [...document.querySelectorAll('article .verdict button')].find((b) => /Take back/.test(b.textContent)).click())
+    await wait(() => !/You refused/.test(document.querySelector('article .verdict')?.textContent), 'a verdict can be taken back')
+    assert.equal(S.sent.at(-1).state, 'to_review')
+    assert.equal('reason' in S.sent.at(-1), false)
+  }
+
+  await p.setViewport(1440, 900)
+  await open({ rules: [{ name: 'layers', state: 'ok', violations: 0 }], blocker: 'pr_conflict', checks: 'failure', items: [{ name: 'ci', state: 'failure' }] })
+  assert.match(await text('.ledger'), /1 declared rule, none violated at this head/)
+  assert.match(await text('.ledger'), /1 of 1 check failing: ci/)
+  assert.match(await text('.ledger'), /merge conflict/)
+  await shot('blocked')
+
+  await open({ stale: true })
+  await p.evaluate(() => document.querySelector('article .evb').click())
+  await wait(() => !!document.querySelector('.ins .ln.hit'), 'source read')
+  await p.press('Escape')
+  await click('Accept decision 1')
+  await wait(() => !!document.querySelector('article .verdict [role="alert"]'), 'a refused act is said')
+  await new Promise((r) => setTimeout(r, 400))
+  assert.equal(S.sent.length, 1, 'and never retried')
+  await shot('stale')
+  await click('Compute decision summary')
+  await wait(() => !document.querySelector('article .verdict [role="alert"]'), 'computing the summary clears the refusal')
+
+  // a source closed before its text arrives is not opened
+  await open({ textMs: 600 })
+  await p.evaluate(() => document.querySelector('article .evb').click())
+  await wait(() => !!document.querySelector('.ins'), 'reader open, text on its way')
+  await p.press('Escape')
+  await wait(() => !document.querySelector('.ins'), 'closed before the text')
+  assert.equal((await button('Accept decision 1')).off, true, 'the verdict still waits')
+  assert.match(await text('article .verdict .gate'), /0 of 1 opened/)
+
+  // an acceptance given at another head says so
+  await open({ reviews: { 'config:.config/nextest.toml': { review: 'accepted', reviewed_head: 'd'.repeat(40) } } })
+  assert.match(await text('article .vnow'), /another head \(dddddddd\): the files may have changed since/)
+  assert.match(await text('.ledger'), /1 given at another head/)
+  await shot('carried')
+
+  // a summary that cannot be read claims nothing and can be read again
+  S = { ...fresh(), down: true }
+  await p.goto(SEL)
+  await wait(() => /did not answer/.test(document.querySelector('.fr')?.textContent), 'a lost summary is said')
+  assert.equal(await p.evaluate(() => document.querySelectorAll('.vcons').length), 0, 'and offers no verdict')
+  S.down = false
+  await click('Read the decision summary again')
+  await wait(() => !!document.querySelector('article .verdict .vcons'), 'the summary is read again')
+
+  await open({ noText: true })
+  await p.evaluate(() => document.querySelector('article .evb').click())
+  await wait(() => /could not be read/.test(document.querySelector('.ins')?.textContent), 'an unreadable source says so')
+  await p.press('Escape')
+  await wait(() => /1 of 1 could not be read/.test(document.querySelector('article .verdict .gate')?.textContent) && !document.querySelector('article .verdict .gate.ok') && !document.querySelector('.dock .next.done'), 'and never counts as a source seen')
+
+  await open({ head: 'c'.repeat(40) })
+  await wait(() => /head moved/i.test(document.querySelector('article .verdict .gate')?.textContent), 'another head on the list turns the verdicts off')
+  assert.equal((await button('Accept decision 1')).off, true)
+  assert.match(await text('.ledger'), /cccccccc/, 'the checks of the other head are not claimed')
+  await shot('moved')
+
+  S = fresh()
+  await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}`)
+  await wait(() => !!document.querySelector('button[aria-expanded="true"]') && [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Merge'), 'the old list opens on the pull request, with its merge')
+  await p.close()
+  console.log('PASS ST-220 live')
+} finally { await cleanup(started) }

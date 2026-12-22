@@ -1,5 +1,5 @@
 {
-  "feature": "ST-206 — B.1 Facts and evidence: reads, segmentation, comparison, analyzers, deterministic report",
+  "feature": "ST-206 \u2014 B.1 Facts and evidence: reads, segmentation, comparison, analyzers, deterministic report",
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "decision-diff revision 2.5 (frozen); wave 1 unit B.1; pilot points P-1..P-12 pending in 02_specs.md",
   "cycle": "full",
@@ -33,7 +33,8 @@
       "note": "PR 1 skeleton and red tests committed (T-2,T-18,T-3,T-4,T-5); PR 2 to 4 pending"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "in_progress",
+      "note": "PR 3a done, PR 3b pending"
     },
     "8_review": {
       "status": "pending"
@@ -46,9 +47,10 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "C fixtures ex1-ex6 + report_fixtures (exact file list), normative/informative split, draft branch first (needs #499)",
-      "pr": 2
+      "status": "done",
+      "note": "9 fixtures + report_fixtures (exact list, round trips, keys, ranges); local only, not published: wording of the B.3 marker awaits the pilot",
+      "pr": 2,
+      "at": "2026-12-21T02:30:00+00:00"
     },
     "T-2": {
       "status": "done",
@@ -86,59 +88,69 @@
       "at": "2026-12-20T20:11:49+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "model.rs report types (typed vs opaque), to_value, parse_fragment_id",
-      "pr": 2
+      "status": "done",
+      "note": "model.rs report types, strict from_value/to_value, REVIEW_UNAVAILABLE_* marker; contract text awaits the marker wording",
+      "pr": 2,
+      "at": "2026-12-21T02:30:00+00:00"
     },
     "T-8": {
-      "status": "todo",
-      "note": "blocks.rs: CANON_ARGS parity, ten-row hostile tests, bytes, sort, fragment cap (Full)",
-      "pr": 2
+      "status": "done",
+      "note": "blocks.rs green (35 tests); wrong case: --full-index removed -> parity and core_abbrev red",
+      "pr": 2,
+      "started": "2026-12-21T00:00:00+00:00",
+      "at": "2026-12-21T00:00:00+00:00"
     },
     "T-9": {
-      "status": "todo",
-      "note": "comparison.rs: key, statuses, caps, pin; library only (Full)",
-      "pr": 2
+      "status": "done",
+      "note": "comparison.rs green (11 tests); wrong case: head replaced by base in key preimage -> key test red",
+      "pr": 2,
+      "started": "2026-12-21T00:00:00+00:00",
+      "at": "2026-12-21T00:00:00+00:00"
     },
     "T-10": {
-      "status": "todo",
-      "note": "PR 2 contract doc, fixtures check, checks, close",
-      "pr": 2
+      "status": "in_progress",
+      "note": "requested_ref survey on 388d6a38 done (pr2_body_notes.md), contract updated; open: real git 2.45.0 run, pilot decision row 10",
+      "pr": 2,
+      "at": "2026-12-21T02:30:00+00:00"
     },
     "T-11": {
-      "status": "todo",
-      "note": "read_tree_capped, analyzers mod, files, rules (Sonnet)",
+      "status": "done",
+      "note": "done: capped trees, modes_at, files, rules",
       "pr": 3
     },
     "T-12": {
-      "status": "todo",
-      "note": "analyzers tests, impact per symbol, laws, structural",
+      "status": "done",
+      "note": "done: tests, impact per symbol, laws, structural",
       "pr": 3
     },
     "T-13": {
-      "status": "todo",
-      "note": "evidence.rs: seven verifiers, range and identifier checks (Full)",
-      "pr": 4
+      "status": "done",
+      "note": "evidence.rs: seven verifiers, range and identifier checks",
+      "pr": 4,
+      "at": "2026-12-21T12:00:00+00:00"
     },
     "T-14": {
-      "status": "todo",
-      "note": "mechanical.rs, account.rs, deterministic profile with all v1 decision fields",
-      "pr": 4
+      "status": "done",
+      "note": "mechanical, account, deterministic profile",
+      "pr": 4,
+      "at": "2026-12-21T12:00:00+00:00"
     },
     "T-15": {
-      "status": "todo",
-      "note": "diff.report wiring, build steps, regenerated fixtures, RB-E4 test, contract, close",
-      "pr": 4
+      "status": "done",
+      "note": "diff.report, evidence and mechanical steps in build, ex2/ex7 regenerated, Schema::Any (output-only, pilot-authorized)",
+      "pr": 4,
+      "at": "2026-12-21T12:00:00+00:00"
     },
     "T-16": {
-      "status": "todo",
-      "note": "PR 3a contract doc, checks, close",
+      "status": "in_progress",
+      "note": "contract section written, signature pending",
       "pr": 3
     },
     "T-17": {
-      "status": "todo",
-      "note": "comparison store write-if-absent + post-write check, revalidate, late results kept (RB-R6)",
-      "pr": 4
+      "status": "done",
+      "note": "comparison store, write if absent and checked after, revalidate",
+      "pr": 4,
+      "at": "2026-12-21T12:00:00+00:00"
     },
     "T-18": {
       "status": "done",
@@ -146,6 +158,18 @@
       "started": "2026-12-20T20:11:49+00:00",
       "at": "2026-12-20T20:18:01+00:00",
       "note": "C green: floor 2.45.0 probe once per process, GIT_ATTR_NOSYSTEM, read env"
+    },
+    "T-19": {
+      "status": "in_progress",
+      "note": "guard and script green; gpg tests skipped (no gpg); real 2.45.0 run waits for pinned fingerprint",
+      "pr": 2,
+      "started": "2026-12-21T00:00:00+00:00",
+      "at": "2026-12-21T00:00:00+00:00"
+    },
+    "T-20": {
+      "status": "done",
+      "note": "done: symbols on fragments and blocks",
+      "pr": 3
     }
   },
   "ddd_zone": "full"

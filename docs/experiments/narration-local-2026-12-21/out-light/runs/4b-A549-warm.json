@@ -1,0 +1,74 @@
+{
+ "v": "A",
+ "n": "549",
+ "nonce": "warm",
+ "wall_s": 94.68,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"[d-o-module-rust:anvil_diff::analyzers] Le module rust:anvil_diff::analyzers est créé. [d-o-module-rust:anvil_diff::analyzers::files] Le module rust:anvil_diff::analyzers::files est créé. [d-o-module-rust:anvil_diff::analyzers::impact] Le module rust:anvil_diff::analyzers::impact est créé. [d-o-module-rust:anvil_diff::analyzers::laws] Le module rust:anvil_diff::analyzers::laws est créé. [d-oModule\", \"d-o-module-rust:anvil_diff::analyzers::rules] Le module rust:anvil_diff::analyzers::rules est créé. [d-o-module-rust:anvil_diff::analyzers::structural] Le module rust:anvil_diff::analyzers::structural est créé. [d-o-module-rust:anvil_diff::analyzers::symbols] Le module rust:anvil_diff::analyzers::symbols est créé. [d-o-module-rust:anvil_diff::analyzers::tests] Le module rust:anvil_diff::analyzers~\",\n    \"[d-o-public-api-crates/diff/src/checkout.rs] Le public API de crates/diff/src/checkout.rs est modifié. [d-o-public-api-crates/diff/src/comparison.rs] Le public API de crates/diff/src/comparison.rs est modifié. [d-o-public-api-crates/diff/src/lib.rs] Le public API de crates/diff/src/lib.rs est modifié. [d-o-public-api-crates/diff/src/radius.rs] Le public API de crates/diff/src/radius.rs est modifié\"\n  ],\n  \"consequences\": [\n    \"[o-callers-crates/diff/src/analyzers/symbols.rs::Spans] Les appelants de crates/diff/src/analyzers/symbols.rs::Spans sont inconnus. [o-callers-crates/diff/src/analyzers/symbols.rs::annotate] Les appelants de crates/diff/src/analyzers/symbols.rs::annotate sont inconnus. [o-callers-crates/diff/src/analyzers/symbols.rs::innermost] Les appelants de crates/diff/src/analyzers/symbols.rs::innermost sont\", \"o-callers-crates/diff/src/analyzers/symbols.rs::load] Les appelants de crates/diff/src/analyzers/symbols.rs::load sont inconnus. [o-callers-crates/diff/src/checkout.rs::Batch::blob] Les appelants de crates/diff/src/checkout.rs::Batch::blob sont inconnus. [o-callers-crates/diff/src/checkout.rs::Batch::blob_capped] Les appelants de crates/diff/src/checkout.rs::Batch::blob_capped sont inconnus. [o-c\", \"o-callers-crates/diff/src/checkout.rs::read_run_capped] Les appelants de crates/diff/src/checkout.rs::read_run_capped sont inconnus. [o-callers-crates/diff/src/checkout.rs::read_tree] Les appelants de crates/diff/src/checkout.rs::read_tree sont inconnus. [o-callers-crates/diff/src/checkout.rs::tree_entries] Les appelants de crates/diff/src/checkout.rs::tree_entries sont inconnus. [o-callers-crates\", \"diff/src/checkout.rs::tree_files] Les appelants de crates/diff/src/checkout.rs::tree_files sont inconnus. [o-callers-crates/diff/src/checkout.rs::tree_snapshot] Les appelants de crates/diff/src/checkout.rs::tree_snapshot sont inconnus. [o-callers-crates/diff/src/comparison.rs::Analyzer] Les appelants de crates/diff/src/comparison.rs::Analyzer sont inconnus. [o-callers-crates/diff/src/comparison.rs\", \"Analyzer::run] Les appelants de crates/diff/src/comparison.rs::Analyzer::run sont inconnus. [o-callers-crates/diff/src/comparison.rs::Context] Les appelants de crates/diff/src/comparison.rs::Context sont inconnus. [o-callers-crates/diff/src/comparison.rs::Output] Les appelants de crates/diff/src/comparison.rs::Output sont inconnus. [o-callers-crates/diff/src/comparison.rs::build] Les appelants de\", \"crates/diff/src/comparison.rs::build sont inconnus. [o-callers-crates/diff/src/comparison.rs::build_with] Les appelants de crates/diff/src/comparison.rs::build_with sont inconnus. [o-callers-crates/diff/src/radius.rs::Core] Les appelants de crates/diff/src/radius.rs::Core sont inconnus. [o-callers-crates/diff/src/radius.rs::Core::untouched] Les appelants de crates/diff/src/radius.rs::Core::unt\", \"untouched sont inconnus. [o-callers-crates/diff/src/radius.rs::core] Les appelants de crates/diff/src/radius.rs::core sont inconnus. [o-callers-crates/diff/src/radius.rs::radius] Les appelants de crates/diff/src/radius.rs::radius sont inconnus. [o-tests-crates/diff/src/analyzers/symbols.rs::Spans] Les tests de crates/diff/src/analyzers/symbols.rs::Spans sont inconnus. [o-tests-crates/diff/src/anal\", \"yzer/symbols.rs::annotate] Les tests de crates/diff/src/analyzers/symbols.rs::annotate sont inconnus. [o-tests-crates/diff/src/analyzers/symbols.rs::innermost] Les tests de crates/diff/src/analyzers/symbols.rs::innermost sont inconnus. [o-tests-crates/diff/src/analyzers/symbols.rs::load] Les tests de crates/diff/src/analyzers/symbols.rs::load sont inconnus. [o-tests-crates/diff/src/checkout.rs::B\", \"atch::blob] Les tests de crates/diff/src/checkout.rs::Batch::blob sont inconnus. [o-tests-crates/diff/src/checkout.rs::Batch::blob_capped] Les tests de crates/diff/src/checkout.rs::Batch::blob_capped sont inconnus. [o-tests-crates/diff/src/checkout.rs::read_run_capped] Les tests de crates/diff/src/checkout.rs::read_run_capped sont inconnus. [o-tests-crates/diff/src/checkout.rs::read_tree] Les\", \"tests de crates/diff/src/checkout.rs::read_tree sont inconnus. [o-tests-crates/diff/src/checkout.rs::tree_entries] Les tests de crates/diff/src/checkout.rs::tree_entries sont inconnus. [o-tests-crates/diff/src/checkout.rs::tree_snapshot] Les tests de crates/diff/src/checkout.rs::tree_snapshot sont inconnus. [o-tests-crates/diff/src/comparison.rs::Analyzer] Les tests de\", \"crates/diff/src/comparison.rs::Analyzer sont inconnus. [o-tests-crates/diff/src/comparison.rs::Analyzer::run] Les tests de crates/diff/src/comparison.rs::Analyzer::run sont inconnus. [o-tests-crates/diff/src/comparison.rs::Context] Les tests de crates/diff/src/comparison.rs::Context sont inconnus. [o-tests-crates/diff/src/comparison.rs::Output] Les tests de\", \"crates/diff/src/comparison.rs::Output sont inconnus. [o-tests-crates/diff/src/comparison.rs::build] Les tests de crates/diff/src/comparison.rs::build sont inconnus. [o-tests-crates/diff/src/comparison.rs::build_with] Les tests de crates/diff/src/comparison.rs::build_with sont inconnus.\"\n  ],\n  \"uncertainties\": [\n    \"[lim-1] Le fichier crates/diff/src/analyzers/files.rs est non lisible. [lim-2] Le fichier crates/diff/src/analyzers/impact.rs est non lisible. [lim-3] Le fichier crates/diff/src/analyzers/laws.rs est non lisible. [lim-4] Le fichier crates/diff/src/analyzers/mod.rs est non lisible. [lim-5] Le fichier crates/diff/src/analyzers/rules.rs est non lisible. [lim-6] Le fichier crates/diff/src/analyzers/\", \"structural.rs est non lisible. [lim-7] Le fichier crates/diff/src/analyzers/symbols.rs est non lisible. [lim-8] Le fichier crates/diff/src/analyzers/tests.rs est non lisible. [lim-9] Le fichier crates/diff/tests/analyzers_files.rs est non lisible. [lim-10] Le fichier crates/diff/tests/analyzers_fixtures.rs est non lisible. [lim-11] Le fichier crates/diff/tests/analyzers_misc.rs est non lisible. [\", \"lim-12] Le fichier crates/diff/tests/analyzers_rules.rs est non lisible. [lim-13] Le fichier crates/diff/tests/analyzers_support/mod.rs est non lisible. [lim-14] Le fichier crates/diff/tests/analyzers_tests.rs est non lisible. [lim-15] Les champs de revue sont indisponibles jusqu'à B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor,\", \"Decision.review.at, Decision.review.reason, Decision.review.changed\"\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 15525,
+ "eval_count": 2091,
+ "prompt_eval_s": 41.189586,
+ "eval_s": 53.321039,
+ "load_s": 0.000825917,
+ "total_s": 94.678735208,
+ "tok_per_s": 39.22,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    6.4 GB    100% GPU     24576      llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 6429563944,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T23:16:44.797161+01:00",
+    "size_vram": 6429563944,
+    "context_length": 24576,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1767.56,
+  "swap_max_mb": 1767.56,
+  "max_ollama_rss_mb": 8520,
+  "max_load1": 3.88,
+  "cargo_seen_running": true,
+  "min_free_pct": 41,
+  "samples": 46,
+  "abort": null
+ },
+ "plan": {
+  "v": "A",
+  "n": "549",
+  "bytes": 47296,
+  "est_tokens": 21749,
+  "num_predict": 2500,
+  "num_ctx": 24576,
+  "fits": true,
+  "kv_gib": 3.38
+ },
+ "load_end": 3.1904296875,
+ "free_pct_end": 40,
+ "phase": "warm",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1767.56,
+  "claude_procs": 3,
+  "free_pct": 52,
+  "load1": 3.95166015625
+ },
+ "truncation_in_server_log": true
+}

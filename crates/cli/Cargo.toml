@@ -136,3 +136,11 @@ required-features = ["test-actions"]
 [[test]]
 name = "sandbox"
 required-features = ["test-actions"]
+
+[[test]]
+name = "ai_adapter"
+required-features = ["test-actions"]
+
+[[test]]
+name = "ai_live"
+required-features = ["test-actions"]

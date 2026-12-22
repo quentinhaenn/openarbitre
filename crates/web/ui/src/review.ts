@@ -78,7 +78,7 @@ export const nextList = (last: PrList | null, read: PrList | null): { list: PrLi
   read ? { list: read, old: false } : { list: last, old: last !== null }
 
 export type ReviewState = 'accepted' | 'rejected' | 'to_review'
-export type RDecision = { id: string; category: string; summary: string; files: string[]; risk: string; coverage: string; digest: string; digest8: string; review: ReviewState; reason?: string }
+export type RDecision = { id: string; category: string; summary: string; files: string[]; risk: string; coverage: string; digest: string; digest8: string; review: ReviewState; reason?: string; reviewedHead?: string }
 export type Stale = { decision: string; state: string; digest: string; head: string }
 export type Review =
   | { kind: 'absent' | 'too_large'; items: RDecision[]; impact: null; stale: Stale[] }
@@ -105,10 +105,11 @@ export function toReview(d: Obj): Review {
     const digest = str(o, 'digest') ?? ''
     const review = REVIEWS.find((r) => r === str(o, 'review')) ?? 'to_review'
     const reason = str(o, 'reason')
+    const reviewedHead = str(o, 'reviewed_head')
     return [{
       id, category: str(o, 'category') ?? '', summary, files: strings(o, 'files'),
       risk: RISKS.includes(risk) ? risk : 'unknown', coverage: COVERAGES.includes(coverage) ? coverage : 'unknown',
-      digest, digest8: /^[0-9a-f]{16}$/.test(digest) ? digest.slice(0, 8) : '', review, ...(reason ? { reason } : {}),
+      digest, digest8: /^[0-9a-f]{16}$/.test(digest) ? digest.slice(0, 8) : '', review, ...(reason ? { reason } : {}), ...(reviewedHead ? { reviewedHead } : {}),
     }]
   })
   const im = d.impact && typeof d.impact === 'object' ? (d.impact as Obj) : null
