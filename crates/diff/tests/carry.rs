@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use anvil_diff::account::PrContext;
-use anvil_diff::carry::{Carry, Previous, Withdrawn, carry};
+use anvil_diff::carry::{Carry, Fate, Previous, Withdrawn, carry};
 use anvil_diff::compose::{Run, report};
 use anvil_diff::declared::Sources;
 use anvil_diff::model::{Decision, Rationale};
@@ -638,6 +638,12 @@ fn st207_a_fact_explained_by_a_run_is_never_lost() {
             vec!["d-conf".to_string()]
         )
     );
+    // ST-223: its successor explains it all, nothing is left without a carrier.
+    let place = format!("{CONF}#1");
+    assert_eq!(
+        w.blocks,
+        BTreeMap::from([(place.clone(), Fate::Followed(vec![place]))])
+    );
 }
 
 #[test]
@@ -915,4 +921,183 @@ fn st207_a_quote_moved_under_another_role_is_not_kept_as_declared() {
     assert_eq!(ids(&follow(&one, &ds, &[], &on("Goals")).kept), ["d-a"]);
     let got = follow(&one, &ds, &[], &on("Before"));
     assert_eq!((got.kept.len(), ids(&got.changed)), (0, vec!["d-a"]));
+}
+
+// ---- ST-223 T-2: what became of each block of a withdrawn decision ----
+
+fn fates(w: &Withdrawn) -> Vec<(&str, Fate)> {
+    w.blocks
+        .iter()
+        .map(|(b, f)| (b.as_str(), f.clone()))
+        .collect()
+}
+
+fn to(x: &[&str]) -> Fate {
+    Fate::Followed(x.iter().map(|x| x.to_string()).collect())
+}
+
+/// Two edits under one decision; one is undone, then the other, then the first comes back.
+#[test]
+fn st223_each_block_of_a_withdrawn_decision_is_followed_on_its_own() {
+    let d = repo("car-fates");
+    let b = commit(&d, &[("src/a.txt", &lines(20, &[]))], "b");
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(20, &[(5, "five"), (15, "fifteen")])),
+    );
+    let ids: Vec<String> = one
+        .c
+        .blocks
+        .iter()
+        .flat_map(|b| b.fragments.iter().map(|f| f.id.clone()))
+        .collect();
+    let ds = one
+        .composed(Default::default(), |_| vec![answer("d-two", &ids, &[])])
+        .decisions;
+    let two = at(&d, &b, &head(&d, &b, &lines(20, &[(15, "fifteen")])));
+    let got = follow(&one, &ds, &[], &two).withdrawn;
+    assert_eq!(
+        fates(&got[0]),
+        [
+            ("src/a.txt#1", Fate::Gone),
+            ("src/a.txt#2", to(&["src/a.txt#1"]))
+        ]
+    );
+    // the names stay those of the head the decision was withdrawn from
+    let three = at(
+        &d,
+        &b,
+        &head(
+            &d,
+            &b,
+            &lines(20, &[(2, "two"), (5, "five"), (15, "fifteen")]),
+        ),
+    );
+    let later = follow(&two, &[], &got, &three).withdrawn;
+    assert_eq!(
+        fates(&later[0]),
+        [
+            ("src/a.txt#1", Fate::Gone),
+            ("src/a.txt#2", to(&["src/a.txt#3"]))
+        ]
+    );
+    let stored = Withdrawn::from_value(&later[0].to_value()).unwrap();
+    assert_eq!(stored, later[0]);
+    let four = at(&d, &b, &head(&d, &b, &lines(20, &[(2, "two")])));
+    let last = follow(&three, &[], &later, &four).withdrawn;
+    assert_eq!(
+        fates(&last[0]),
+        [("src/a.txt#1", Fate::Gone), ("src/a.txt#2", Fate::Gone)]
+    );
+}
+
+/// The base rewrites the lines: the change is neither there nor gone, for good.
+#[test]
+fn st223_a_block_that_cannot_be_mapped_stays_so() {
+    let d = repo("car-unmapped");
+    let b = commit(&d, &[("src/a.txt", &lines(20, &[]))], "b");
+    let one = at(&d, &b, &head(&d, &b, &lines(20, &[(5, "five")])));
+    let ds = decisions(&one, &[("d-five", 0)]);
+    let b2 = head(&d, &b, &lines(20, &[(5, "rewritten")]));
+    let two = at(&d, &b2, &head(&d, &b2, &lines(20, &[(5, "five")])));
+    let got = follow(&one, &ds, &[], &two).withdrawn;
+    assert_eq!(fates(&got[0]), [("src/a.txt#1", Fate::Unmapped)]);
+    let later = follow(&two, &[], &got, &two).withdrawn;
+    assert_eq!(fates(&later[0]), [("src/a.txt#1", Fate::Unmapped)]);
+    let stored = Withdrawn::from_value(&later[0].to_value()).unwrap();
+    assert_eq!(stored, later[0]);
+}
+
+#[test]
+fn st223_a_stored_withdrawal_without_its_blocks_still_reads() {
+    let w = Withdrawn {
+        id: "d-a".into(),
+        last_state: "to_review".into(),
+        reason: "ambiguous".into(),
+        successors: vec![],
+        candidates: vec!["src/a.txt#1".into()],
+        blocks: BTreeMap::from([
+            ("src/a.txt#1".to_string(), to(&["src/a.txt#1"])),
+            ("src/a.txt#2".to_string(), Fate::Gone),
+        ]),
+    };
+    let anvil_core::Value::Object(mut m) = w.to_value() else {
+        panic!("object")
+    };
+    assert_eq!(Withdrawn::from_value(&w.to_value()), Ok(w.clone()));
+    // unreadable is refused, absent is empty
+    m.insert("blocks".into(), anvil_core::Value::Str("x".into()));
+    assert!(Withdrawn::from_value(&anvil_core::Value::Object(m.clone())).is_err());
+    m.remove("blocks");
+    let read = Withdrawn::from_value(&anvil_core::Value::Object(m)).unwrap();
+    assert_eq!(read.blocks, BTreeMap::new());
+}
+
+/// A changed block without a place may be the former one: it cannot be told.
+#[test]
+fn st223_a_block_that_may_be_one_without_a_place_is_unmapped() {
+    let d = repo("car-fate-noplace");
+    let b = commit(&d, &[("src/a.txt", &lines(6, &[]))], "b");
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(6, &[(3, "line 3\naudit(user);")])),
+    );
+    let ds = decisions(&one, &[("d-audit", 0)]);
+    let mut next = at(&d, &b, &one.c.head);
+    next.c.blocks[0].content = "not the one git gives".into();
+    let got = follow(&one, &ds, &[], &next).withdrawn;
+    assert_eq!(fates(&got[0]), [("src/a.txt#1", Fate::Unmapped)]);
+}
+
+/// Followed on one head, then the base rewrites its lines: no longer told, never read as gone.
+#[test]
+fn st223_a_followed_block_can_become_unmapped() {
+    let d = repo("car-later-unmapped");
+    let b = commit(&d, &[("src/a.txt", &lines(20, &[]))], "b");
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(20, &[(5, "five"), (15, "fifteen")])),
+    );
+    let ds = one
+        .composed(Default::default(), |_| {
+            vec![answer("d-two", &one.all_of(&["src/a.txt"]), &[])]
+        })
+        .decisions;
+    let two = at(&d, &b, &head(&d, &b, &lines(20, &[(15, "fifteen")])));
+    let got = follow(&one, &ds, &[], &two).withdrawn;
+    let b2 = head(&d, &b, &lines(20, &[(15, "rewritten")]));
+    let three = at(&d, &b2, &head(&d, &b2, &lines(20, &[(15, "fifteen")])));
+    let later = follow(&two, &[], &got, &three).withdrawn;
+    assert_eq!(
+        fates(&later[0]),
+        [("src/a.txt#1", Fate::Gone), ("src/a.txt#2", Fate::Unmapped)]
+    );
+}
+
+/// Same text changed elsewhere in the file: the block may have moved there. The twin of another
+/// former block is not that.
+#[test]
+fn st223_a_hunk_moved_along_the_same_base_is_unmapped_and_a_known_twin_is_not() {
+    let d = repo("car-moved-hunk");
+    let body = |edit: &[(u32, &str)]| {
+        let mut all = vec![(8, "dup"), (15, "dup")];
+        all.retain(|(l, _)| edit.iter().all(|(e, _)| e != l));
+        all.extend(edit);
+        lines(20, &all)
+    };
+    let b = commit(&d, &[("src/a.txt", &body(&[]))], "b");
+    let first = at(&d, &b, &head(&d, &b, &body(&[(8, "new")])));
+    let ds = decisions(&first, &[("d-dup", 0)]);
+    let moved = at(&d, &b, &head(&d, &b, &body(&[(15, "new")])));
+    let got = follow(&first, &ds, &[], &moved).withdrawn;
+    assert_eq!(fates(&got[0]), [("src/a.txt#1", Fate::Unmapped)]);
+    // both were changed already, the first is undone
+    let both = at(&d, &b, &head(&d, &b, &body(&[(8, "new"), (15, "new")])));
+    let ds = decisions(&both, &[("d-one", 0), ("d-two", 1)]);
+    let got = follow(&both, &ds, &[], &moved);
+    assert_eq!(ids(&got.kept), ["d-two"]);
+    assert_eq!(fates(&got.withdrawn[0]), [("src/a.txt#1", Fate::Gone)]);
 }

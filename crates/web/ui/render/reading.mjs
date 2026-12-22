@@ -19,7 +19,7 @@ try {
   // bounded: an animation inside a closed <details> reports finished but never settles its promise
   const settle = () => p.evaluate(() => Promise.race([Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations === 1).map(a => a.finished.catch(() => {}))), new Promise(r => setTimeout(r, 2000))]).then(() => true))
   const shot = async name => (await settle(), p.save(name + '.png', await p.screenshot()))
-  for (const [w, h] of [[1920, 1080], [1440, 900], [1024, 768], [390, 844]]) {
+  for (const [w, h] of [[1920, 1080], [1440, 900], [1366, 768], [1024, 768], [390, 844]]) {
     await p.setViewport(w, h)
     await p.goto('#/review?sel=f476')
     await wait(() => document.querySelectorAll('.purpose a').length === 2, 'two decisions')
@@ -29,7 +29,7 @@ try {
       const css = getComputedStyle(el)
       return css.borderLeftWidth === '0px' && css.borderTopWidth === '1px'
     })), 'before and after have a single top rule')
-    if (w >= 1440) assert.ok(await p.evaluate(() => document.querySelector('.dock').getBoundingClientRect().height <= 56), 'single compact status row')
+    assert.ok(await p.evaluate(() => document.querySelector('.dock').getBoundingClientRect().height <= 56), `single compact status row at ${w}`)
     await p.evaluate(() => document.querySelector('nav[aria-label="Places"] button').click())
     await wait(() => {
       const r = document.querySelector('[role="menu"][aria-label="More"]')?.getBoundingClientRect()
