@@ -1784,11 +1784,12 @@ fn a_page_write_without_the_secret_verifies_declared_repositories_only() {
     assert_eq!(r.id(), "law_check_failed", "{}", r.json);
 }
 
-/// The spy stands for the dispatcher: without `repo` a run would be on this very repository.
-#[test]
-fn a_page_write_without_the_secret_or_repo_is_held_to_the_current_directory() {
-    let f = fx("law-cwd");
-    law_repo(&f, "cwd"); // turns the `law` module on
+fn boom(_: &ActionDescriptor, _: Value, _: Principal, _: &Modules, _: &SqliteStore) -> Outcome {
+    panic!("boom")
+}
+
+/// `POST /api/law.verify` from the page without the secret, answered by `call`.
+fn verify_by(f: &Fx, body: &str, call: super::routes::CallFn) -> serde_json::Value {
     let req = Req {
         method: "POST".into(),
         url: "/api/law.verify".into(),
@@ -1798,10 +1799,65 @@ fn a_page_write_without_the_secret_or_repo_is_held_to_the_current_directory() {
         presence: vec![],
         content_length: None,
     };
-    let Handled::Reply(r) = handle(&f.ctx, &req, &mut "{}".as_bytes(), &f.modules, spy) else {
+    let Handled::Reply(r) = handle(&f.ctx, &req, &mut body.as_bytes(), &f.modules, call) else {
         panic!("parked")
     };
-    let json: serde_json::Value = serde_json::from_slice(&r.body).unwrap();
+    serde_json::from_slice(&r.body).unwrap()
+}
+
+#[test]
+fn a_panic_in_a_verify_leaves_the_next_one_free() {
+    let f = fx("law-panic");
+    let d = law_repo(&f, "panic");
+    declare_repo(&f, &d);
+    let body = serde_json::json!({"repo": d}).to_string();
+    assert_eq!(verify_by(&f, &body, boom)["error"]["id"], "internal_error");
+    assert_eq!(verify_by(&f, &body, spy)["ok"], true);
+    assert_eq!(calls(), ["law.verify"]);
+}
+
+/// ST-238: what runs is told only to a caller that may verify.
+#[test]
+fn during_a_verify_a_caller_that_may_not_keeps_its_own_refusal() {
+    let f = fx("law-running");
+    let (d, other) = (law_repo(&f, "running"), law_repo(&f, "stranger"));
+    declare_repo(&f, &d);
+    let running = d.display().to_string();
+    *f.ctx.verifying.lock().unwrap() = Some(super::routes::Verifying {
+        repo: running.clone(),
+        since: NOW,
+    });
+    f.ctx.presence.open(15);
+    let secret = f.ctx.presence.secret().unwrap();
+    let ask = |repo: &std::path::Path, extra: &dyn Fn(&mut Req)| {
+        let body = serde_json::json!({ "repo": repo }).to_string();
+        real(&f, "POST", "/api/law.verify", &body, extra)
+    };
+    let pilot = |r: &mut Req| r.presence = vec![secret.clone()];
+
+    for (r, id) in [
+        (ask(&d, &|r| r.fetch_sites.clear()), "principal_forbidden"),
+        (ask(&other, &|_| {}), "repo_not_declared"),
+        (ask(&other, &pilot), "repo_not_declared"),
+    ] {
+        assert_eq!(r.id(), id, "{}", r.json);
+        assert!(!r.json.to_string().contains(&running), "{}", r.json);
+    }
+
+    for r in [ask(&d, &|_| {}), ask(&d, &pilot)] {
+        assert_eq!(r.id(), "law_verify_running", "{}", r.json);
+        let said = r.json["error"]["message"].as_str().unwrap();
+        assert!(said.contains(&running), "{said}");
+        assert!(said.contains("2026-01-15 14:05 UTC"), "{said}");
+    }
+}
+
+/// The spy stands for the dispatcher: without `repo` a run would be on this very repository.
+#[test]
+fn a_page_write_without_the_secret_or_repo_is_held_to_the_current_directory() {
+    let f = fx("law-cwd");
+    law_repo(&f, "cwd"); // turns the `law` module on
+    let json = verify_by(&f, "{}", spy);
     assert_eq!(json["error"]["id"], "repo_not_declared", "{json}");
     assert_eq!(calls(), Vec::<String>::new());
 }
