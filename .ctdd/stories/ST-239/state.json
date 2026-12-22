@@ -1,0 +1,38 @@
+{
+  "story": "ST-239",
+  "title": "Every phase is approved on the page, after its evidence was shown",
+  "cycle": "light",
+  "zone": "gen",
+  "phases": {
+    "story": {
+      "status": "validated",
+      "by": "pilot",
+      "at": "2026-12-22",
+      "note": "GO of 2026-12-22, relayed by the orchestrator"
+    },
+    "impl": {
+      "status": "in_progress"
+    },
+    "review": {
+      "status": "todo"
+    }
+  },
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "sheet, red tests"
+    },
+    "T-2": {
+      "status": "todo",
+      "note": "approval.ts, sendVerb"
+    },
+    "T-3": {
+      "status": "todo",
+      "note": "Approval.tsx, Story.tsx, links"
+    },
+    "T-4": {
+      "status": "todo",
+      "note": "real server, Full and Light"
+    }
+  }
+}

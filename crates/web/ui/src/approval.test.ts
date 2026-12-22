@@ -1,0 +1,117 @@
+// Approving a phase on evidence that was shown (ST-239). Run: node --test src/
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import type { Obj } from './api.ts'
+import { approveLock, changedFiles, checkedLines, citedRules, docKind, hunks, lineDiff, matching, namedFiles, stillShown, toWaiting } from './approval.ts'
+import type { Story } from './progress.ts'
+
+const HEX = 'ab'.repeat(32)
+const verb = (action: string, option: string, expects: Obj, takes_note = false) => ({ action, label: action, name: 'agents.chantier.decide', option, enabled: true, reason: '', takes_note, confirm: false, expects })
+const entry = (kind: string, phase: string, head = '', warnings: string[] = []) => ({ at: 1, kind, phase, by: 's-1', note: '', base: head, head, warnings })
+const show = (o: Obj = {}): Obj => ({
+  chantier: 'st-9', project: 'p', current: 'code', end: '', rev: 9, digest: HEX, review: '',
+  phases: [{ name: 'sheet', state: 'validated' }, { name: 'skeleton', state: 'validated' }, { name: 'code', state: 'to_validate' }, { name: 'review', state: 'closed' }],
+  history: [entry('created', ''), entry('submitted', 'sheet', 'a1'), entry('submitted', 'skeleton', 'b1'), entry('submitted', 'skeleton', 'b2'), entry('submitted', 'code', 'c1'), entry('submitted', 'code', 'c2', ['rule x.rs:0'])],
+  actions: [verb('validate', 'validate', { chantier: 'st-9', rev: 9, digest: HEX }), verb('resume', 'resume', { chantier: 'st-9', rev: 9 }, true)],
+  other_actions: [], ...o,
+})
+
+test('the waiting phase is read whatever its name, with its last hand-over and the one before it', () => {
+  const w = toWaiting(show())!
+  assert.deepEqual([w.chantier, w.project, w.phase, w.rev, w.digest, w.base, w.head, w.warnings], ['st-9', 'p', 'code', 9, HEX, 'b2', 'c2', ['rule x.rs:0']])
+  assert.equal(w.approve!.input.option, 'validate')
+  assert.equal(w.changes!.input.option, 'resume')
+})
+
+test('nothing waits when the phase runs, when the work item ended, or when no phase is current', () => {
+  const phases = [{ name: 'code', state: 'in_progress' }]
+  assert.deepEqual([toWaiting(show({ phases })), toWaiting(show({ end: 'abandoned' })), toWaiting(show({ current: '' })), toWaiting({})], [null, null, null, null])
+})
+
+test('a gesture the engine does not offer is not invented', () => {
+  const w = toWaiting(show({ actions: [] }))!
+  assert.deepEqual([w.approve, w.changes], [null, null])
+})
+
+test('a first phase has no base, and a hand-over without a commit has no head', () => {
+  const w = toWaiting(show({ current: 'sheet', phases: [{ name: 'sheet', state: 'to_validate' }], history: [entry('submitted', 'sheet')] }))!
+  assert.deepEqual([w.base, w.head], ['', ''])
+})
+
+test('three phases hand over a document, the others a change', () => {
+  assert.deepEqual(['sheet', 'da', 'review', 'skeleton', 'code', 'impl', 'constructor'].map(docKind), ['sheet', 'da', 'review', null, null, null, null])
+})
+
+test('approve waits for every part, and says the first reason', () => {
+  const p = (state: 'reading' | 'missing' | 'folded' | 'shown', title = 'the sheet', why = '') => ({ title, state, why })
+  assert.equal(approveLock([p('shown'), p('shown', 'the change')]), null)
+  assert.equal(approveLock([p('shown'), p('folded', 'the change')]), 'Approve waits: open the change first.')
+  assert.equal(approveLock([p('reading')]), 'Approve waits: reading the sheet.')
+  assert.equal(approveLock([p('folded'), p('missing', 'the change', 'the commit cannot be read')]), 'Approve is locked: the commit cannot be read. You can request changes.')
+  assert.equal(approveLock([]), 'Approve is locked: nothing was handed over to read. You can request changes.')
+})
+
+test('the document approved is the one shown: another text or an unreadable one stops the send', () => {
+  const docs = (text: string): Obj => ({ docs: [{ name: 'sheet', text, n: 1, at: '' }] })
+  assert.equal(stillShown('sheet', 'one', { ok: true, data: docs('one') }), null)
+  assert.equal(stillShown('sheet', 'one', { ok: true, data: docs('two') }), 'the document changed since you read it: read it again')
+  assert.equal(stillShown('da', 'one', { ok: true, data: docs('one') }), 'the document changed since you read it: read it again')
+  assert.equal(stillShown('sheet', 'one', { ok: false, id: 'x', message: 'busy' }), 'the document could not be read again: busy')
+})
+
+const SHEET = '# ST-9\n**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1, `REF-2`\n- Files: crates/a/src/x.rs, `crates/a/tests/y.rs`\n- Reuse: z\n**T-2 u**\n- Rules:\n- Files: crates/a/src/x.rs\n'
+test('the files and the rules of the tasks are read from the sheet, once each', () => {
+  assert.deepEqual(namedFiles(SHEET), ['crates/a/src/x.rs', 'crates/a/tests/y.rs'])
+  assert.deepEqual(citedRules(SHEET), ['RG-9-1', 'REF-2'])
+  assert.deepEqual([namedFiles(''), citedRules('- Rules:\n')], [[], []])
+})
+
+test('the files to compare: added, removed, then named ones that exist on both sides', () => {
+  assert.deepEqual(changedFiles(['n.rs', 'gone.rs', 'nowhere.rs', 'new.rs'], ['n.rs', 'gone.rs', 'other.rs'], ['n.rs', 'new.rs', 'other.rs']), [
+    { path: 'gone.rs', kind: 'removed' }, { path: 'n.rs', kind: 'named' }, { path: 'new.rs', kind: 'added' },
+  ])
+})
+
+test('a line diff keeps what is common and numbers both sides', () => {
+  assert.deepEqual(lineDiff('a\nb\nc\n', 'a\nB\nc\nd\n'), [
+    { t: ' ', text: 'a', a: 1, b: 1 }, { t: '-', text: 'b', a: 2 }, { t: '+', text: 'B', b: 2 }, { t: ' ', text: 'c', a: 3, b: 3 }, { t: '+', text: 'd', b: 4 },
+  ])
+  assert.deepEqual(lineDiff('', 'x\n'), [{ t: '+', text: 'x', b: 1 }])
+  assert.deepEqual(lineDiff('x', 'x'), [{ t: ' ', text: 'x', a: 1, b: 1 }])
+})
+
+test('hunks keep the changed lines with their context and join the close ones', () => {
+  const before = Array.from({ length: 30 }, (_, i) => `l${i + 1}`)
+  const after = before.map((l, i) => (i === 4 || i === 9 || i === 25 ? `${l}!` : l))
+  const got = hunks(lineDiff(before.join('\n'), after.join('\n')), 3)
+  assert.deepEqual(got.map((h) => [h[0].a, h.at(-1)!.a, h.filter((l) => l.t !== ' ').length]), [[2, 13, 4], [23, 29, 2]])
+  assert.deepEqual(hunks(lineDiff('same', 'same'), 3), [])
+})
+
+test('what Anvil checked is said by phase, and never more than it did', () => {
+  const at = (o: Partial<Parameters<typeof checkedLines>[0]>) => checkedLines({ chantier: 'st-9', phase: 'code', head: 'c2', sealed: true, cited: 1, ...o }).join(' ')
+  assert.match(at({ phase: 'skeleton' }), /ran the tests tagged with the rules the tasks cite, and refused any that did not fail/)
+  assert.match(at({ phase: 'skeleton', cited: 0 }), /cite no rule: Anvil ran no test/)
+  assert.match(at({}), /refused a task not done and a changed file outside the plan/)
+  assert.match(at({}), /none of the red tests changed/)
+  assert.doesNotMatch(at({ sealed: false }), /red tests/)
+  assert.doesNotMatch(at({ cited: 0 }), /red tests/)
+  assert.match(at({}), /It did not run the tests/)
+  for (const o of [{ chantier: 'triage-1' }, { head: '' }, { phase: 'impl' }]) assert.equal(at(o), 'Anvil checked nothing in this hand-over.')
+})
+
+test('a name held by two projects gives both, and the project of the address picks one', () => {
+  const s = (story: string, repo: string) => ({ story, repo }) as Story
+  const projects = [{ name: 'p', repos: ['/p'] }, { name: 'q', repos: ['/q'] }]
+  const all = [s('st-9', '/p'), s('ST-9', '/q'), s('st-8', '/p')]
+  assert.deepEqual(matching(all, 'ST-9', undefined, projects).map((x) => x.repo), ['/p', '/q'])
+  assert.deepEqual(matching(all, 'st-9', 'q', projects).map((x) => x.repo), ['/q'])
+  assert.deepEqual(matching(all, 'st-9', 'r', projects), [])
+})
+
+test('the golden row of a waiting sheet gives its two gestures', () => {
+  const g = JSON.parse(readFileSync(new URL('../../../cli/tests/golden/chantier_view/05_rejection_outstanding.json', import.meta.url), 'utf8')).list as Obj
+  const w = toWaiting({ ...g, current: 'code', end: '', phases: [{ name: 'code', state: 'to_validate' }], history: [] })!
+  assert.deepEqual([w.approve!.action, w.changes!.action], ['validate', 'resume'])
+})

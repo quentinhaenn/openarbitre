@@ -1,0 +1,52 @@
+# ST-239 - Every phase is approved on the page, after its evidence was shown
+
+Light cycle, size M, zone Gen (interface only). Pilot, 2026-12-22: "No acceptance without evidence that can be consulted and was actually consulted", then GO on both parts: the evidence rule, and Approve / Request changes on every phase that waits.
+
+Why Light: no action, input, output or error id changes, and who may approve does not move. `agents.chantier.decide` stays pilot only, behind presence, bound to `rev` and `digest`. The page uses the verbs the engine already serves (`docs/contract/ST-217.md`, `VerbRow`).
+
+## Found in the code
+- The Story page offered its buttons for the `sheet` phase only (`waiting` is `plan` or empty). `da`, `skeleton`, `code` and `review` wait for the pilot in both built-in cycles, and nothing in the interface could approve them.
+- `decideInput` sent `project` only with a note: Approve never named it, and "Allow one more round" dropped it. Two projects holding the name gave `name_ambiguous`.
+- The page never sent `cycle`, so a sheet approved there always confirmed the Full cycle.
+- The sheet was on the page, folded, and need not be opened. Its text and the `digest` sent came from two separate reads.
+
+## Rules
+- **R-1 where** The page offers Approve and Request changes on any phase of a store work item that `agents.chantier.show` says is `to_validate`, when the engine serves `validate` and `resume`. "Allow one more round" is the served `resume_extend_cap`.
+- **R-2 evidence per phase** Each part must have been opened on this page, with its content, before Approve.
+
+| Phase | Evidence |
+|---|---|
+| `sheet` | the sheet, folded until opened; the plan (tasks, effort, delivery, watch) is always in view |
+| `da` | the devil's advocate's document |
+| `skeleton` | what changed since the previous phase, files that tag a rule first; what Anvil checked |
+| `code` | what changed since the previous phase; the tasks; what Anvil checked, and that it ran no test |
+| `review` | the review document |
+| a phase of a custom cycle | what changed since the previous phase |
+
+- **R-3 nothing to read** No document, an unreadable one, no commit or no listed change: Approve is locked and says why. Reading is said while it lasts. A file that is not text, or too large, is named as not shown and does not lock.
+- **R-4 what was shown is what is approved** A new hand-over (`rev`, `digest`) folds everything again. At the click a document is read once more; if its text is not the one shown, or cannot be read, nothing is sent. The engine refuses a `rev` or `digest` that moved.
+- **R-5** The reason is beside the button, with a button that opens the next part to read and moves the focus to it.
+- **R-6** Request changes never waits for evidence, and keeps the note typed when the hand-over changes.
+- **R-7 identity** A decision always carries project, work item and `rev`, and an approval its `digest`. A missing one is said and nothing is sent. The page shows the project, the revision and the commit beside the buttons.
+- **R-8 homonyms** Links to a work item carry its project. A name held by two projects with no project in the address gives a choice, never a guess.
+- **R-9 cycle** Approving the sheet needs an explicit choice, Full or Light, with nothing preselected; the size may be given. What Anvil proposes is said beside it, with its reasons. Light against the proposal says what it lightens.
+
+## Limit
+With no pull request, no read lists the files changed between two commits. The page shows the files the sheet names and those added or removed, and says that an existing file changed without being named is not listed. Asked of the pilot: an optional `since` on `repo.files`.
+
+## Does the engine have to hold the rule too?
+No, and no contract row changes. The engine cannot know what a screen showed; what it can hold, it already does (`rev` and `digest` required, ST-208 RG-208-8).
+
+## Other places that accept without evidence (listed for the pilot, unchanged here)
+
+| Where | Today | Recommendation |
+|---|---|---|
+| Settings, role cards: one Accept for all the cards of a project | the tools and actions of each role are listed above it | Keep one Accept, show what changed since the last acceptance, and lock it while a card cannot be read. A card says what an agent may do: worth a story. |
+| Project setup: "Validate n ticked" | every item is on screen, ticked and editable one by one | Leave: the item is its own evidence. |
+| Inbox: Accept, Accept ticked, Accept all | the proposal is on its row | Leave: sorting of notes, reversible. |
+
+## Tasks
+- T-1: sheet, red tests (`approval.test.ts`, `pilotWrites.test.ts`, `render/approval.mjs`).
+- T-2: `approval.ts` (R-1 to R-4, R-8), `sendVerb` identity and page send (R-7, R-9); `decideInput` and `store.decide` go.
+- T-3: `screens/Approval.tsx`, `Story.tsx`, links (R-1 to R-9). Reuse `itemVerbs`, `sendVerb`, `toDocs`, `docHeading`, `warningWord`, `useReads`, `runInWindow`.
+- T-4: `render/approval-live.mjs`: Full and Light cycles on a real server and a throwaway store, with a fake `claude`.

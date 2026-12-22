@@ -1,0 +1,223 @@
+// ST-239. Run after the UI build: approving each phase on evidence that was shown. No engine, no network.
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { cleanup, connect, findChrome, launchChrome, openPage, serveDist } from './check.mjs'
+
+const HEX = 'ab'.repeat(32)
+const SHEET = '# ST-9\n**T-1 t**\n- Rules: RG-9-1\n- Files: a.rs, t.rs\n- Reuse: z\n'
+const DECIDE = 'agents.chantier.decide'
+
+/** An engine that answers from `S`; the page's writes are kept in `__sent`. */
+const engine = (S) => {
+  let generation = 0
+  let wake
+  window.__S = S
+  window.__sent = []
+  window.__bump = (patch) => { Object.assign(S, patch); generation++; wake?.() }
+  const reply = (body) => new Response(JSON.stringify(body))
+  const no = (message, id = 'refused') => reply({ ok: false, error: { id, message } })
+  const item = (project) => ({ ...S.items[project], actions: ['validate', 'resume'].map((option) => ({ action: option, label: option, name: 'agents.chantier.decide', option, enabled: true, reason: '', takes_note: option === 'resume', confirm: false, expects: { chantier: 'st-9', rev: S.items[project].rev, ...(option === 'validate' ? { digest: S.items[project].digest } : {}) } })) })
+  window.fetch = async (url, init) => {
+    const u = new URL(url, location.href)
+    const action = u.pathname.replace('/api/', '')
+    if (action === 'changes') { await new Promise((r) => (wake = r)); return reply({ ok: true, data: { generation } }) }
+    const input = init?.body ? JSON.parse(init.body) : JSON.parse(u.searchParams.get('input') ?? '{}')
+    if (action.startsWith('pilot/')) { window.__sent.push([action.slice(6), input.input]); return S.refuse ? reply({ ok: false, error: S.refuse }) : reply({ ok: true, data: { sent_to: 'submitter' } }) }
+    const projects = Object.keys(S.items)
+    const of = (p) => (p ? S.items[p] && p : projects.length === 1 ? projects[0] : undefined)
+    const data = {
+      actions: () => ({ actions: S.actions.map((name) => ({ name })) }),
+      presence: () => ({ open: true, remaining_s: 600, minutes: 15, sandbox: true, authenticators: [] }),
+      'anvil.module.list': () => ({ modules: [] }),
+      'agents.gesture.list': () => ({ gestures: [] }),
+      'agents.session.list': () => ({ sessions: [] }),
+      'agents.orchestrator.list': () => ({ orchestrators: [] }),
+      'anvil.project.list': () => ({ projects: projects.map((name) => ({ name, environment: 'personal', repos: [`/${name}`] })) }),
+      'agents.progress.list': () => ({ stories: projects.map((p) => ({ story: 'st-9', title: `Story of ${p}`, source: 'store', repo: `/${p}`, kind: 'std', waiting: S.items[p].current === 'sheet' ? 'plan' : '', current: S.items[p].current, decision: 'ph-1', end: '', steps: S.items[p].phases, tasks: [{ id: 'T-1', status: 'done', note: 'first task', pr: 1 }], plan: { effort: '1 h' } })), unread: [] }),
+      'agents.chantier.list': () => ({ chantiers: projects.map(item) }),
+      'agents.chantier.show': () => of(input.project) && item(of(input.project)),
+      'agents.story.documents': () => of(input.project) && { found: true, digest: 'x', docs: Object.entries(S.docs).map(([name, text]) => ({ name, text, n: 1, at: '' })), phases: [] },
+      'repo.files': () => S.trees[input.rev] && { rev: input.rev, files: Object.keys(S.trees[input.rev]) },
+      'repo.file': () => S.trees[input.rev]?.[input.path] !== undefined && { rev: input.rev, path: input.path, size: 1, kind: 'text', text: S.trees[input.rev][input.path] },
+    }[action]?.()
+    if (S.unread === action) return no('it is busy')
+    return data ? reply({ ok: true, data }) : no(action === 'agents.chantier.show' ? 'two projects hold this name' : `no ${action}`)
+  }
+}
+
+const CYCLE = ['sheet', 'da', 'skeleton', 'code', 'review']
+const [H1, H2] = ['1'.repeat(40), '2'.repeat(40)]
+/** The work item with `phase` handed over. */
+const at = (phase, o = {}) => ({
+  chantier: 'st-9', project: 'p', current: phase, end: '', alert: '', review: '', rev: 7, digest: HEX, warnings: [], proposal: { cycle: 'full', reasons: ['size_l'] },
+  phases: CYCLE.map((name, i) => ({ name, roles: ['r'], pilot: true, round: 1, state: i < CYCLE.indexOf(phase) ? 'validated' : name === phase ? 'to_validate' : 'closed' })),
+  history: CYCLE.slice(0, CYCLE.indexOf(phase) + 1).map((p) => ({ at: 1, kind: 'submitted', phase: p, by: 's-1', note: '', head: p === phase ? H2 : H1, warnings: [] })), ...o,
+})
+const state = (phase, o = {}) => ({
+  items: { p: at(phase) }, docs: { sheet: SHEET, da: 'Objection one', review: 'Finding one' },
+  trees: { [H1]: { 'a.rs': 'fn a() {}\n', 'old.rs': 'x\n', 'same.rs': 's\n' }, [H2]: { 'a.rs': 'fn a() { 1 }\n', 't.rs': '// CTDD: RG-9-1\n#[test]\nfn red() {}\n', 'same.rs': 's\n' } },
+  actions: ['agents.session.list', 'agents.gesture.list', 'agents.progress.list', 'anvil.project.list', 'agents.chantier.list', 'agents.chantier.show', 'agents.story.documents', 'agents.orchestrator.list', 'repo.files', 'repo.file', DECIDE], ...o,
+})
+
+const out = mkdtempSync(join(tmpdir(), 'anvil-approval-'))
+const server = await serveDist(join(fileURLToPath(import.meta.url), '..', '..', '..', 'dist'))
+const chrome = await launchChrome(findChrome())
+const cdp = await connect(chrome.wsUrl)
+
+const open = async (S, hash = '#/roadmap/p?g=st-9') => {
+  const p = await openPage(cdp, server.url, out)
+  await p.setViewport(1280, 1000)
+  await p.addInitScript(`(${engine})(${JSON.stringify(S)})`)
+  await p.goto(hash)
+  const it = {
+    p,
+    text: () => p.evaluate(() => document.querySelector('main').innerText),
+    says: async (what) => assert.ok(await p.waitFor((t) => document.querySelector('main')?.innerText.includes(t), 5000, what), `"${what}" was expected: ${await it.text()}`),
+    /** `null` when absent. */
+    off: (label) => p.evaluate((l) => [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === l)?.disabled ?? null, label),
+    ready: (label) => p.waitFor((l) => [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === l)?.disabled === false, 5000, label),
+    click: async (label) => { assert.ok(await it.ready(label), `an enabled "${label}" was expected: ${await it.text()}`); await p.evaluate((l) => [...document.querySelectorAll('main button')].find((b) => b.innerText.trim() === l).click(), label) },
+    choose: (label, value) => p.evaluate(([l, v]) => { const s = document.querySelector(`select[aria-label="${l}"]`); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })) }, [label, value]),
+    note: async (v) => { assert.ok(await p.waitFor(() => !!document.querySelector('[data-approval] textarea'), 5000), 'the note field was expected'); await p.evaluate((t) => { const a = document.querySelector('[data-approval] textarea'); Object.getOwnPropertyDescriptor(Object.getPrototypeOf(a), 'value').set.call(a, t); a.dispatchEvent(new Event('input', { bubbles: true })) }, v) },
+    why: () => p.evaluate(() => document.querySelector('[data-approval] [data-why]')?.innerText ?? ''),
+    sent: () => p.evaluate(() => window.__sent),
+    sentOne: async () => { assert.ok(await p.waitFor(() => window.__sent.length > 0, 5000), 'one request was expected'); return it.sent() },
+    opened: (part) => p.evaluate((n) => { const d = document.querySelector(`details[data-part="${n}"]`); return d && { open: d.open, focused: d.contains(document.activeElement) } }, part),
+  }
+  return it
+}
+const call = (option, more = {}) => ({ chantier: 'st-9', rev: 7, ...(option === 'validate' ? { digest: HEX } : {}), option, cites: [], project: 'p', ...more })
+
+const CASES = {
+  'each document phase waits for its document, then approves it': async () => {
+    for (const [phase, words, body] of [['da', "Open the devil's advocate", 'Objection one'], ['review', 'Open the review', 'Finding one']]) {
+      const t = await open(state(phase))
+      await t.says('Approve waits: open')
+      assert.deepEqual([await t.off('Approve'), await t.off('Request changes')], [true, false], phase)
+      await t.click(words)
+      await t.says(body)
+      assert.deepEqual(await t.opened(phase), { open: true, focused: true })
+      await t.click('Approve')
+      assert.deepEqual(await t.sentOne(), [[DECIDE, call('validate')]])
+      await t.p.close()
+    }
+  },
+  'the sheet needs an explicit cycle, said beside what Anvil proposes': async () => {
+    const t = await open(state('sheet'))
+    await t.click('Open the sheet')
+    await t.p.waitFor(() => document.querySelector('[data-approval] [data-why]')?.innerText.includes('choose'), 5000)
+    assert.match(await t.why(), /choose the Full or the Light cycle/)
+    assert.equal(await t.off('Approve'), true)
+    assert.match(await t.text(), /Anvil proposes Full/)
+    await t.choose('Cycle', 'light')
+    await t.choose('Size', 'S')
+    await t.click('Approve')
+    assert.deepEqual(await t.sentOne(), [[DECIDE, call('validate', { cycle: 'light', size: 'S' })]])
+    await t.p.close()
+  },
+  'a scaffold and a build show what changed, and what was not checked': async () => {
+    for (const phase of ['skeleton', 'code']) {
+      const t = await open(state(phase))
+      await t.says('Approve waits: open the change first.')
+      await t.click('Open the change')
+      for (const words of ['a.rs', 't.rs', 'old.rs', 'fn a() { 1 }', 'fn red() {}']) await t.says(words)
+      const text = await t.text()
+      assert.ok(!text.includes('same.rs'), 'an unchanged file is not listed')
+      assert.ok(text.indexOf('t.rs') < text.indexOf('fn a() { 1 }') || phase === 'code', 'red tests come first in the scaffold')
+      assert.match(text, /changed without being named in the sheet may not be listed/)
+      assert.match(text, phase === 'code' ? /did not run the tests/ : /refused any that did not fail/)
+      await t.click('Approve')
+      assert.deepEqual(await t.sentOne(), [[DECIDE, call('validate')]])
+      await t.p.close()
+    }
+  },
+  'evidence that cannot be read locks Approve and never Request changes': async () => {
+    for (const [phase, unread, docs] of [['da', 'agents.story.documents'], ['review', '', {}], ['code', 'repo.files'], ['code', 'repo.file']]) {
+      const t = await open(state(phase, { unread, ...(docs && { docs }) }))
+      await t.says('Approve is locked')
+      assert.equal(await t.off('Approve'), true)
+      await t.note(' look again ')
+      await t.click('Request changes')
+      assert.deepEqual(await t.sentOne(), [[DECIDE, call('resume', { note: 'look again' })]])
+      await t.p.close()
+    }
+  },
+  'two projects holding the name: a choice, then the right one': async () => {
+    const two = () => state('da', { items: { p: at('da'), q: at('da', { project: 'q', rev: 12, digest: 'cd'.repeat(32) }) } })
+    const t = await open(two(), '#/roadmap?g=st-9')
+    await t.says('Two projects hold this name')
+    assert.equal(await t.off('Approve'), null)
+    assert.deepEqual(await t.p.evaluate(() => [...document.querySelectorAll('main a')].map((a) => a.getAttribute('href')).filter((h) => h.includes('g=st-9'))), ['#/roadmap/p?g=st-9', '#/roadmap/q?g=st-9'])
+    await t.p.close()
+    const q = await open(two(), '#/roadmap/q?g=st-9')
+    await q.says('Story of q')
+    await q.click("Open the devil's advocate")
+    await q.click('Approve')
+    assert.deepEqual(await q.sentOne(), [[DECIDE, call('validate', { rev: 12, digest: 'cd'.repeat(32), project: 'q' })]])
+    await q.p.close()
+  },
+  'a new hand-over folds everything, asks again, and keeps the note': async () => {
+    const t = await open(state('da'))
+    await t.note('keep me')
+    await t.click("Open the devil's advocate")
+    assert.ok(await t.ready('Approve'))
+    await t.p.evaluate((items) => window.__bump({ items, docs: { da: 'Objection two' } }), { p: at('da', { rev: 9, digest: 'ef'.repeat(32) }) })
+    await t.says('Approve waits: open')
+    assert.equal(await t.off('Approve'), true)
+    assert.equal(await t.p.evaluate(() => document.querySelector('[data-approval] textarea').value), 'keep me')
+    await t.click("Open the devil's advocate")
+    await t.says('Objection two')
+    await t.click('Approve')
+    assert.deepEqual(await t.sentOne(), [[DECIDE, call('validate', { rev: 9, digest: 'ef'.repeat(32) })]])
+    await t.p.close()
+  },
+  'a document changed without the page knowing is not approved': async () => {
+    const t = await open(state('da'))
+    await t.click("Open the devil's advocate")
+    await t.p.evaluate(() => { window.__S.docs = { da: 'Objection two' } })
+    await t.click('Approve')
+    await t.says('Nothing was sent: the document changed since you read it')
+    assert.deepEqual(await t.sent(), [])
+    await t.p.close()
+  },
+  'a revision that moved is refused by the engine and said': async () => {
+    const t = await open(state('da', { refuse: { id: 'rev_stale', message: 'moved', data: { rev: 8, state: { current: 'da' } } } }))
+    await t.click("Open the devil's advocate")
+    await t.click('Approve')
+    await t.says('This story moved since you read it (now at revision 8, phase da)')
+    assert.equal((await t.sent()).length, 1)
+    await t.p.close()
+  },
+  'a work item with no digest or no project sends no approval': async () => {
+    const t = await open(state('da', { items: { p: at('da', { digest: '' }) } }))
+    await t.click("Open the devil's advocate")
+    await t.click('Approve')
+    await t.says('Nothing was sent: what was handed over has no digest')
+    assert.deepEqual(await t.sent(), [])
+    await t.p.close()
+  },
+  'a running phase offers nothing': async () => {
+    const running = at('code')
+    running.phases[3].state = 'in_progress'
+    const t = await open(state('code', { items: { p: running } }))
+    await t.says('Story of p')
+    await new Promise((r) => setTimeout(r, 400))
+    assert.deepEqual([await t.off('Approve'), await t.off('Request changes')], [null, null])
+    await t.p.close()
+  },
+}
+
+let failed = 0
+const only = process.argv[2]
+try {
+  await Promise.all(Object.entries(CASES).filter(([name]) => !only || name.includes(only)).map(async ([name, run]) => {
+    try { await run(); console.log(`ok   ${name}`) } catch (e) { failed++; console.log(`FAIL ${name}: ${String(e.message).slice(0, 600)}`) }
+  }))
+} finally {
+  await cleanup({ chrome, cdp, server })
+}
+console.log(failed ? `${failed} case(s) failed` : 'PASS ST-239 approval')
+process.exitCode = failed ? 1 : 0
