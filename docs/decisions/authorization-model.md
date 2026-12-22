@@ -37,7 +37,13 @@ On a throwaway store with a release build, as a started session and then as the 
 
 The quota line is a defect today: the sessions Anvil starts cannot feed the gauge, and anyone else can.
 
-**A copy of a store passes Touch ID.** `anvil sandbox init --copy-from <store>` makes a sandbox, and a sandbox gives simulated presence. The copy holds the original's sessions. Tried on throwaway stores, with a stub for `claude`: from the copy, three sessions of the original were stopped, with no touch. A sandbox is cut from GitHub and Google (`crates/cli/src/call.rs`), not from sessions, gestures or repositories.
+**A copy of a store acts on the original's sessions.** Tried on throwaway stores, with a stub for `claude`:
+
+- **serving a copy is enough**: with no click, its background work stopped a session of the original and resumed it with a message that was waiting, and stopped two more;
+- a sandbox made by `anvil sandbox init --copy-from` also gives simulated presence. From it, with no touch: sessions of the original stopped and resumed with any text, and a command waiting for the pilot's go approved and run;
+- out of its reach: a command already running, and the sessions' working copies.
+
+`docs/journeys/README.md` advises such a copy of the real store. A sandbox is cut from GitHub and Google (`crates/cli/src/call.rs`), not from sessions, gestures or hooks.
 
 **The merge check** (read in the code, not tried): with the `diff` module off, a merge goes on with "decision check not available" (`crates/prs/src/rules.rs`, `serve/gate.rs`). The pilot still merges by his own hand. But any process can switch that check off first.
 
@@ -64,7 +70,7 @@ So this model stops mistakes and shortcuts, and makes them visible. It is not a 
 | **Pilot** | the secret of an open presence window (Touch ID), on the page | everything |
 | **Session** (started by Anvil) | its name and its token | its role card, in its project; for a work item, its own. Writes end when it is stopped or released, or when its work item ends; reads stay, as in ST-134 |
 | **Access** (registered by the pilot, ST-241) | an `ext-` name and its token | its stored list, in its project |
-| **System** (Anvil's own background work) | made inside the server; no variable, option or header gives it | reads, and four writes: `agents.reconcile`, `agents.exec.recover`, `agents.session.refresh`, `anvil.source.refresh`. The executor (`exec-envelope`) is System too, held to the one run of its ticket |
+| **System** (Anvil's own background work) | made inside the server; no variable, option or header gives it | reads, and four writes: `agents.reconcile`, `agents.exec.recover`, `agents.session.refresh`, `anvil.source.refresh`. The executor (`exec-envelope`) is System too, held to the one run of its ticket. Anyone who starts a second server on a store makes these four run sooner; they take no input |
 | **Unproven** (a terminal, MCP without a name, the page without a window, a made-up name) | none | reads, and a short list of writes, the same on every surface. Where the surfaces differ today, the stricter one wins at step 2 |
 
 System is new. Today the background work and a nameless MCP server are the same caller, so closing one would stop the other.
@@ -83,8 +89,10 @@ The catalogue still shows `pilot_only`: the page depends on it.
 2. **A handler may only narrow** (this work item, this project). It receives the caller from the door and never widens. A `Named` action that takes a project, a repository or a session compares it with the caller's; `agents.session.launch` does not today.
 3. **A claim that fails is refused, never downgraded**: a wrong token, an unknown name with a token, an `ext-` name that does not match, a stopped session that writes, a stale presence secret on a write. A made-up name without a token stays what it is: a label, unproven.
 4. **A caller without proof is written down as `unproven`**, never as `pilot`. Three places write `pilot` today: `inbox.propose`, the origin of a resumed message, `stopped_by`.
-5. **A store that no one owns yet** (no Touch ID key was ever enrolled) leaves the terminal the calls step 2 takes from it, when they write only in that store. Without it, a first installation, the CI and the tests could not turn a module on. The last key cannot be removed, so an owned store never goes back. Until then any local program can enrol a key of its own and become the pilot of that store, as today: the installation guide must say to enrol first.
-6. **An action that acts outside the store says so in its descriptor** (sessions, gestures, laws, git hooks). In a sandbox, or in a store no one owns yet, it touches only what that store started itself, or a repository in the system temporary directory. This extends the hook rule of `store-isolation.md`.
+5. **A store that no one owns yet** (no Touch ID key was ever enrolled) leaves the terminal the calls step 2 takes from it, when they write only in that store. An action that acts outside it (session, gesture, law, hook) is not part of this, except on a repository whose working tree and common git folder both lie in the temporary folder: that is what the tests and the CI use. The last key cannot be removed, so an owned store never goes back.
+6. **A store acts only on its own sessions**: those whose working copy lies in its own data folder, links resolved. This holds for System too. **A sandbox starts nothing** (no session, no gesture, no hook) and enrols no key.
+
+Rules 5 and 6 have a limit: they do not stop a program written to get round them. It can enrol a software key in a store of its own, change `HOME` or `TMPDIR`, or edit the file. Such a program can also call `claude` and `git` itself; it is in the last rows of the table above. What a launched session or a gesture does is not contained either.
 
 **The record.** One line for each write and each refusal, in a private file beside the store: time, surface, caller, action, project, result, and the session whose copy the call came from, if any. Never the input. It is no proof against a program of the same Unix user. It shows a dropped name when the call comes from a session's copy. It cannot tell the pilot's terminal from an agent's elsewhere.
 
@@ -114,7 +122,7 @@ Each step is one PR, full cycle, and leaves `main` usable.
 
 | Step | Content | Size | What the pilot sees |
 |---|---|---|---|
-| **0. A sandbox touches nothing real** | rule 6 for sandboxes; the default store is never a sandbox | S | nothing |
+| **0. A copy touches nothing real** | rule 6; the default store is never a sandbox; the advice in `docs/journeys/README.md` | S to M | a sandbox no longer starts agents |
 | **1. Name the callers** | the five callers, `access` with today's values, the pinned list, the record, no more false `pilot`. The surface stays beside the caller; no right changes | M | the record only |
 | **2. Close the dangerous writes** | 14 become `Pilot`: modules (2), `agents.chantier.end`, `.reconcile`, `.exec.recover`, `.epic.open`, `.session.refresh`, links between items (2), knowledge `supersede`, `unlink`, `withdraw`, `restore`, `diff.hook.install`. 9 become `Named`: launch, stop, resume, `agents.chantier.review`, knowledge `node.add` and `link`, laws (2), the quota report. A launch stays in the caller's project; a session's writes end with its work; rules 5 and 6. Every started session may report its quota use: the reset time must fit the window (5 hours, 7 days), and the number goes down only once the stored window is over. Sessions, Knowledge, Inbox, Setup and the request panel ("Check live state") ask for the window first | M | one touch in more places |
 | **3. Failed claims and side doors** | rules 1 and 3; `calendar connect` and `disconnect` become the pilot's, on the page; `sandbox` and `serve` stay open to a terminal and are refused to a session or an access | S | the page drops a stale secret by itself |
@@ -123,7 +131,7 @@ Each step is one PR, full cycle, and leaves `main` usable.
 
 After step 4 the open writes are 23: 17 for his plan and inbox, 6 that only recompute from sources. They stay open and unproven: an agent can still move his day around. That is the gap that remains, visible in the record.
 
-Step 0 comes first: it closes a way past Touch ID that is open today, and waits for nothing. Step 2 is the one that matters. Step 1 cannot be skipped: without `System`, step 2 stops the background work.
+Step 0 comes first: it closes what a copy can do today, and waits for nothing. Step 2 is the one that matters. Step 1 cannot be skipped: without `System`, step 2 stops the background work.
 
 ### What the other stories keep
 
@@ -140,7 +148,7 @@ None has to wait. One signed row changes later, at step 4 (ST-37), and needs a n
 
 ## Asked of the pilot
 
-1. **Step 0 now**, as its own small fix. Recommended: **yes**. Cost: a sandbox made from a copy can no longer act on the copied sessions. Unblocks nothing else, closes a way past Touch ID.
+1. **Step 0 now**, as its own fix. Recommended: **yes**. Cost: a sandbox starts no agent, so a trial of a launch needs an ordinary throwaway store. Until it is in, no copy of the real store is served, by hand or as a sandbox.
 2. **Option A or B.** Recommended: **A**, reads left open for now. Cost: 23 commands leave the terminal, 4 with no other way; agents started by hand lose what is listed above. The limit accepted with it: without a name, a caller still reads every project (work items, waiting messages; the memory from the terminal and HTTP). Closing reads would cost a touch to look at the page. Unblocks steps 1 and 2.
-3. **A merge when the `diff` module is off.** Recommended: **refuse it unless he gives a reason**, as for a failed check. Cost: one sentence to type on a store that does not use the module. It touches the merge gate, so it is its own small story. Until step 2, any process can cause that case.
+3. **A merge when the `diff` module is off.** Recommended: **refuse it unless he gives a reason**, as for a failed check. Cost: one sentence to type on a store that does not use the module. **It need not wait for step 2**: the gate already refuses a check it cannot read, and the page already offers "Merge anyway" with a reason. Sending "unreadable" when the module is off is one line in `decision_input` (`crates/cli/src/serve/gate.rs`), its test, and the sentence of the page; no new error id. It touches the merge gate, so it is its own small PR. Afterwards any process can still turn the module off until step 2, but that only makes the pilot write a reason.
 4. **The store no one owns yet** (rule 5). Recommended: **yes**. Cost: until the first key, a terminal keeps the rights it has today inside that store, and any local program can become its pilot. Unblocks step 2 without changing how Anvil is installed.

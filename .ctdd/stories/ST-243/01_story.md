@@ -50,10 +50,18 @@ What it cannot see:
 | E-16 | the work item of a session is abandoned by the (simulated) pilot, then the session writes knowledge | written. `anvil agents` still shows it `running`; the released state was read in the code, not tried |
 
 Read in the code, not tried: the merge with the `diff` module off; a restored backup; `law.verify` outside a declared repository; `agents.gesture.run` by a typed work item name; the unread notices used up by a refused command; `stopped_by`; the behaviour of a real `claude`.
+| E-17 | a copy is served and nothing is asked of it for 45 s (three sessions of the original idle, one with a pending message, two of ended items) | the stub received a stop and a resume with the message, and stops for the two others, repeated |
+| E-18 | on the copy: approve a gesture waiting in the original, then `agents.gesture.run` | run: the file it writes exists in the repository |
+| E-19 | on the copy: `agents.session.stop` then `.resume` with a prompt, on the original's sessions | accepted for the four live ones |
+| E-20 | on the copy: `agents.session.launch`, `diff.hook.install` in the original's repository | a new branch and worktree in the real clone; hook installed. Any other store does the same |
+| E-21 | a command of the original is running; the copy starts, then interrupts it | the copy marks it lost **in its own records**, then answers `gesture_not_running`; the command goes on, and the original still shows it running |
+| E-22 | on the copy: abandon a work item whose session is stopped | the original's working copy stays. By reading: `docker compose down` goes by session id, so it would reach the original's containers |
 
 ## Review
 
-An independent Opus review (2026-12-22, by reading) tried to defeat the first version. Three blocking findings, reproduced here as E-14 to E-16, changed the model: rule 6 and step 0, the end of a session's rights, the project check of a launch. It also corrected the System list, the commands without a page button, the threat table, the quota rule, the restore mark, the reason to come back to option B, and three rows of the map. The corrected version was not reviewed again.
+An independent Opus review (2026-12-22, by reading) tried to defeat the first version. Three blocking findings, reproduced here as E-14 to E-16, changed the model: rule 6 and step 0, the end of a session's rights, the project check of a launch. It also corrected the System list, the commands without a page button, the threat table, the quota rule, the restore mark, the reason to come back to option B, and three rows of the map. 
+
+Second read by the same reviewer, on one question: do rule 5, rule 6 or `System` open something? Yes, as then written: rule 6 stopped at the first key, which any program can enrol; "the default store" follows `HOME`; "started by that store" cannot be read from copied records; a worktree in the temporary folder shares its clone's hooks; a second server runs the System writes. Rules 5 and 6 were rewritten on where a session's working copy lies, and the rest is named as a limit. That last rewrite was not read again.
 
 It could not defeat: the page's terminal, the executor's tickets, a wrong token, knowledge written across projects by a proven session, calls from one action to another.
 
