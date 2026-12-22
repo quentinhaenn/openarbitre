@@ -6,6 +6,7 @@ Full = [
   "crates/cli/src/serve/presence.rs",
   "crates/cli/src/serve/terminal_route.rs",
   "crates/cli/src/serve/refresh.rs",
+  "crates/cli/src/serve/mod.rs",
   "crates/cli/src/wiring/agents_setup.rs",
   "crates/sqlite/src/lib.rs",
 ]

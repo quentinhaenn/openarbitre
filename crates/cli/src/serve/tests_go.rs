@@ -384,6 +384,11 @@ impl Fx {
         post(self, "presence/open", &format!(r#"{{"proof":{p}}}"#))
     }
 
+    /// The refusal of a challenge to open.
+    fn open_id(&self) -> String {
+        post(self, "presence/challenge", r#"{"purpose":"open"}"#).id()
+    }
+
     fn enrolled_open(tag: &str) -> Fx {
         let f = fx(tag);
         assert_eq!(f.enrol().json["ok"], true);
@@ -1834,4 +1839,48 @@ fn the_compile_check_and_the_verify_of_the_page_reach_their_action() {
 /// Percent-encodes every byte of `s`.
 fn encoded(s: &str) -> String {
     s.bytes().map(|b| format!("%{b:02X}")).collect()
+}
+
+// ---- ST-243 step 0: a store and its keys ---------------------------------------------------------
+
+/// Writes `value` in `field` of the only enrolled key.
+fn damage_the_key(f: &Fx, field: &str, value: &str) {
+    let store = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
+    let keys = crate::store::wait(store.records("anvil", "authenticator")).unwrap();
+    assert_eq!(keys.len(), 1);
+    let c = anvil_core::LocalChange {
+        record: keys[0].0.clone(),
+        change: anvil_core::Change::field(field, value.as_bytes()),
+        author: Author::System,
+    };
+    block_on(store.apply_local(NOW, &[c])).unwrap().unwrap();
+}
+
+/// A key that cannot be read is not "no key yet": nobody may become the pilot of this store.
+#[test]
+fn a_store_whose_only_key_is_unreadable_enrols_no_new_one() {
+    let f = fx("key-unreadable");
+    assert_eq!(f.enrol().json["ok"], true);
+    damage_the_key(&f, "alg", "not a number");
+    let r = post(&f, "presence/challenge", r#"{"purpose":"enrol"}"#);
+    assert_eq!(r.id(), "presence_unreadable");
+    assert_eq!(f.open_id(), "presence_unreadable");
+}
+
+/// The pilot's touch must open the window on a copy, or he could never take it over: the key's
+/// counter moved, and a copy accepts no write.
+#[test]
+fn the_window_opens_on_a_copy_even_when_the_keys_counter_moved() {
+    let mut f = fx("copy-counter");
+    assert_eq!(f.enrol().json["ok"], true);
+    let copy = f.ctx.store.with_file_name("copy.db");
+    let store = SqliteStore::open(&f.ctx.store, &Options::default()).unwrap();
+    store.backup_to(&copy).unwrap();
+    drop(store);
+    f.ctx.store = copy;
+    let c = f.challenge(r#"{"purpose":"open"}"#);
+    let p = f.proof_counted(&c, 5);
+    let r = post(&f, "presence/open", &format!(r#"{{"proof":{p}}}"#));
+    assert_eq!(r.json["ok"], true, "{}", r.json);
+    assert_eq!(get_presence(&f).data()["copy"], true);
 }

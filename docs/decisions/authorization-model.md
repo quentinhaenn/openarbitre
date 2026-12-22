@@ -57,7 +57,7 @@ The quota line is a defect today: the sessions Anvil starts cannot feed the gaug
 | **A program under the pilot's Unix user** | no | no: it can rewrite the record too | yes |
 | **A restored backup** | revoked accesses, old approvals and old sessions stay dead | yes, at the first opening | a whole disk put back from a snapshot is not seen |
 
-Three facts set that limit. The command line and the MCP server check the caller **inside the caller's own process**, on a file that process can open. Tokens lie in files the same Unix user can read. And **the caller chooses the store**: rights protect what a store holds, so an action that acts outside it (a session, a repository, a git hook) needs its own rule (rule 6).
+Three facts set that limit. The command line and the MCP server check the caller **inside the caller's own process**, on a file that process can open. Tokens lie in files the same Unix user can read. And **the caller chooses the store**: rights protect what a store holds, so an action that acts outside it (a session, a repository, a git hook) needs its own rule (rules 5 and 6).
 
 So this model stops mistakes and shortcuts, and makes them visible. It is not a wall. A wall is a store that agents cannot read: another Unix user, or a sandbox around their shell with MCP as the only way in. That is a separate subject, and it needs this model first: a wall around doors that ask nothing protects nothing.
 
@@ -71,13 +71,13 @@ So this model stops mistakes and shortcuts, and makes them visible. It is not a 
 | **Session** (started by Anvil) | its name and its token | its role card, in its project; for a work item, its own. Writes end when it is stopped or released, or when its work item ends; reads stay, as in ST-134 |
 | **Access** (registered by the pilot, ST-241) | an `ext-` name and its token | its stored list, in its project |
 | **System** (Anvil's own background work) | made inside the server; no variable, option or header gives it | reads, and four writes: `agents.reconcile`, `agents.exec.recover`, `agents.session.refresh`, `anvil.source.refresh`. The executor (`exec-envelope`) is System too, held to the one run of its ticket. Anyone who starts a second server on a store makes these four run sooner; they take no input |
-| **Unproven** (a terminal, MCP without a name, the page without a window, a made-up name) | none | reads, and a short list of writes, the same on every surface. Where the surfaces differ today, the stricter one wins at step 2 |
+| **Unproven** (a terminal, MCP without a name, the page without a window, a made-up name) | none | reads, and a short list of writes, the same on every surface. Where the surfaces differ today, the stricter one wins at step 3 |
 
 System is new. Today the background work and a nameless MCP server are the same caller, so closing one would stop the other.
 
 **Three kinds of action.** `access` replaces `pilot_only` in the action's descriptor and has no default, so a new action does not compile until someone chooses.
 
-- `Pilot`: the pilot, and System for its four writes. The 70 of today, and 14 more at step 2.
+- `Pilot`: the pilot, and System for its four writes. The 70 of today, and 14 more at step 3.
 - `Named`: the pilot, or a session or access whose card or list holds it.
 - `Open`: anyone. A test holds the list of open writes in full; making it longer is a pilot decision.
 
@@ -89,10 +89,10 @@ The catalogue still shows `pilot_only`: the page depends on it.
 2. **A handler may only narrow** (this work item, this project). It receives the caller from the door and never widens. A `Named` action that takes a project, a repository or a session compares it with the caller's; `agents.session.launch` does not today.
 3. **A claim that fails is refused, never downgraded**: a wrong token, an unknown name with a token, an `ext-` name that does not match, a stopped session that writes, a stale presence secret on a write. A made-up name without a token stays what it is: a label, unproven.
 4. **A caller without proof is written down as `unproven`**, never as `pilot`. Three places write `pilot` today: `inbox.propose`, the origin of a resumed message, `stopped_by`.
-5. **A store that no one owns yet** (no Touch ID key was ever enrolled) leaves the terminal the calls step 2 takes from it, when they write only in that store. An action that acts outside it (session, gesture, law, hook) is not part of this, except on a repository whose working tree and common git folder both lie in the temporary folder: that is what the tests and the CI use. The last key cannot be removed, so an owned store never goes back.
-6. **A store acts only on its own sessions**: those whose working copy lies in its own data folder, links resolved. This holds for System too. **A sandbox starts nothing** (no session, no gesture, no hook) and enrols no key.
+5. **A new store is recorded as new, never guessed.** Beside the store, `.home` says whether a Touch ID key was ever enrolled. Only a store at its place that never had one leaves the terminal the calls step 3 takes from it, when they write only in that store. An action that acts outside it (session, gesture, law, hook) is not part of this, except on a repository whose working tree and common git folder both lie in the temporary folder: that is what the tests and the CI use. **If the key or this record is absent or unreadable in a store that exists, the store is closed, never open.**
+6. **A store acts only at its own place.** `.home` records the path, the file's number on the disk and the store's own number. Opened anywhere else, by hand, as a backup or as a sandbox, a store only reads, for System too, until the pilot takes it over with Touch ID (step 0).
 
-Rules 5 and 6 have a limit: they do not stop a program written to get round them. It can enrol a software key in a store of its own, change `HOME` or `TMPDIR`, or edit the file. Such a program can also call `claude` and `git` itself; it is in the last rows of the table above. What a launched session or a gesture does is not contained either.
+Rules 5 and 6 have a limit: they do not stop a program written to get round them. It can write a `.home` file, change `HOME` or `TMPDIR`, or edit the store. Such a program can also call `claude` and `git` itself; it is in the last rows of the table above. What a launched session or a gesture does is not contained either.
 
 **The record.** One line for each write and each refusal, in a private file beside the store: time, surface, caller, action, project, result, and the session whose copy the call came from, if any. Never the input. It is no proof against a program of the same Unix user. It shows a dropped name when the call comes from a session's copy. It cannot tell the pilot's terminal from an agent's elsewhere.
 
@@ -100,21 +100,54 @@ Rules 5 and 6 have a limit: they do not stop a program written to get round them
 
 ## The pilot's terminal: two options
 
-Common to both: 23 writes leave the unproven terminal in step 2 (14 become `Pilot`, 9 `Named`), and `agents.gesture.run` in step 4. His plan, his inbox and the refresh commands stay open.
+Common to both: 23 writes leave the unproven terminal in step 3 (14 become `Pilot`, 9 `Named`), and `agents.gesture.run` in step 5. His plan, his inbox and the refresh commands stay open.
 
 | | **A. The page is the pilot's place** (recommended) | **B. A, plus a pass for his terminal** |
 |---|---|---|
 | A closed command | done on the page | `anvil unlock`, one touch in the browser, then commands work in that shell while the window lasts |
 | Gestures | one touch per 15-minute window, then the click; from the terminal, opening the page first | one command and one touch per shell and per window, then none |
-| What he loses | 23 commands. 17 have a way on the page or run by themselves. 2 have half of one: `law.compile` (the page checks, it does not write), `agents.epic.open` (only while setting a project up). 4 have none: `agents.chantier.review`, `anvil.item.edge.retire`, `.restore`, `diff.hook.install` | nothing |
+| What he loses | nothing before its button exists (see below); in the end, the habit of typing 23 commands | nothing |
 | New risk | none | **an agent started from that shell inherits his rights**; a tool that prints its environment prints the pass |
 | Cost | small: five screens must ask for the window first | medium, and it changes presence: pilot stop, full cycle |
 
-**Recommendation: A now.** The refusal names the page and the button. Two weeks after step 2, he says whether he misses his terminal; the record gives the most it can have been, not the exact count. Of the 6 commands above, `law.compile` deserves a button; the others can wait.
+**Agreed in principle by the pilot on 2026-12-22: option A**, as relayed by the orchestrator, with three conditions. Each step comes back for signature.
 
-**What agents started by hand lose at step 2**, on either option: launching, laws, and knowledge written from a terminal. ST-241's list does not hold these. They keep asking the pilot for things (reports, gestures) until step 4.
+**Condition 1: no command leaves the terminal before the page does the same.** Read in the page's code, not tried:
 
-Rejected: a machine-wide "terminal unlocked" state, because any process would profit from it, agents first. Asking for the Mac password or a file only the pilot knows: the same Unix user reads it.
+| Commands | On the page today | Leaves the terminal |
+|---|---|---|
+| `anvil.module.enable`, `.disable` | Settings, the module's switch | step 3 |
+| `agents.chantier.end`, `agents.reconcile` | the work item's row | step 3 |
+| `agents.exec.recover` | "Check live state" of a request; also by itself when the service starts | step 3 |
+| `agents.session.launch`, `.stop` | Sessions; launch also in the agent panel | step 3 |
+| `anvil.kg.node.add`, `.link`, `.unlink`, `.supersede`, `.withdraw`, `.restore` | Knowledge | step 3 |
+| `law.verify` | Laws | step 3 |
+| `agents.session.refresh`, `agents.usage.ingest` | no button needed: the service refreshes by itself, a session reports its own quota | step 3 |
+| `agents.session.resume` | **half**: a message wakes the session, but nothing resumes it with a chosen text | with its button |
+| `law.compile` | **half**: the page checks, it does not write | with its button |
+| `agents.epic.open` | **half**: only while a project is set up | with its button |
+| `agents.chantier.review`, `anvil.item.edge.retire`, `.restore`, `diff.hook.install` | **none** | with its button |
+
+16 can go at step 3. The other 7 stay open to every program until their button exists, agents that drop their name included. Two of them matter: `agents.session.resume` gives a session any text, and `diff.hook.install` writes in a real repository. Their buttons come first.
+
+**Condition 2: when Touch ID is not available.**
+
+| Case | What he does | What proves it is him | State |
+|---|---|---|---|
+| closed lid, broken sensor | the same button. macOS should ask for the Mac's password instead: the page requires that the user is verified, not a finger | the Mac's password | no code. **To try once on his Mac**: the behaviour is reported for Safari and other tools; reports on Chrome with the lid closed are mixed |
+| one key lost, another enrolled | open the window with the other one, remove the lost one in Settings | the other key | exists, up to 8 keys. But the page only offers this Mac's own keys: accepting an outside key (USB, phone) is one line in `presence.ts` |
+| new Mac, key in iCloud Keychain | the take-over (step 0) | the key that followed | with step 0; to try |
+| new Mac, key in the Chrome profile; or every key lost | **the recovery code** | a code only he has | to build, step 2 |
+
+**The recovery code.** 128 random bits, shown once, when he asks for it in the open window; he keeps it off this Mac (on paper, on his phone). The store keeps only its digest. Typed on the page, it does one thing: enrol a new key. It then stops working and a new one is shown. It works on a copy only as part of a take-over. Its use is written in the record and shown at the next openings. Kept in a file on this Mac it proves nothing, since any program could read it.
+
+If he has neither a key nor the code, nothing opens the store as pilot, and that is meant: reading still works, and a new store can be started.
+
+**Condition 3: a new store and a store whose keys cannot be read are told apart** by what was written at creation, not by what is missing: rule 5. Today an unreadable key counts as no key, and the next one is enrolled without a touch. Closed by step 0.
+
+**What agents started by hand lose at step 3**, on either option: launching, laws, and knowledge written from a terminal. ST-241's list does not hold these. They keep asking the pilot for things (reports, gestures) until step 5.
+
+Rejected: a machine-wide "terminal unlocked" state, because any process would profit from it, agents first. A password typed in the terminal, or a file on this Mac: the same Unix user reads them.
 
 ## The way there
 
@@ -122,28 +155,29 @@ Each step is one PR, full cycle, and leaves `main` usable.
 
 | Step | Content | Size | What the pilot sees |
 |---|---|---|---|
-| **0. A copy touches nothing real** | rule 6; the default store is never a sandbox; the advice in `docs/journeys/README.md` | S to M | a sandbox no longer starts agents |
+| **0. A store acts only at its own place** | rules 5 (new or not) and 6, the take-over; the default store is never a sandbox | M to L | one touch after the update, or after moving the store |
 | **1. Name the callers** | the five callers, `access` with today's values, the pinned list, the record, no more false `pilot`. The surface stays beside the caller; no right changes | M | the record only |
-| **2. Close the dangerous writes** | 14 become `Pilot`: modules (2), `agents.chantier.end`, `.reconcile`, `.exec.recover`, `.epic.open`, `.session.refresh`, links between items (2), knowledge `supersede`, `unlink`, `withdraw`, `restore`, `diff.hook.install`. 9 become `Named`: launch, stop, resume, `agents.chantier.review`, knowledge `node.add` and `link`, laws (2), the quota report. A launch stays in the caller's project; a session's writes end with its work; rules 5 and 6. Every started session may report its quota use: the reset time must fit the window (5 hours, 7 days), and the number goes down only once the stored window is over. Sessions, Knowledge, Inbox, Setup and the request panel ("Check live state") ask for the window first | M | one touch in more places |
-| **3. Failed claims and side doors** | rules 1 and 3; `calendar connect` and `disconnect` become the pilot's, on the page; `sandbox` and `serve` stay open to a terminal and are refused to a session or an access | S | the page drops a stale secret by itself |
-| **4. Requests to the pilot** | deposits, their settling and `agents.gesture.run` become `Named`, **after** ST-241 is in use and its list can hold them: an agent he starts by hand needs an access first | S | he registers his own agents |
-| **5. Restore** | the mark, and the review on the page | M | a banner after a restore |
+| **2. Recovery** | the recovery code; outside keys accepted; the procedure in the README, each case tried | S to M | a code to keep |
+| **3. Close the dangerous writes** | the 16 commands whose page exists, then the 7 others, each in the PR that brings its button. In all, 14 become `Pilot`: modules (2), `agents.chantier.end`, `.reconcile`, `.exec.recover`, `.epic.open`, `.session.refresh`, links between items (2), knowledge `supersede`, `unlink`, `withdraw`, `restore`, `diff.hook.install`. 9 become `Named`: launch, stop, resume, `agents.chantier.review`, knowledge `node.add` and `link`, laws (2), the quota report. A launch stays in the caller's project; a session's writes end with its work; rules 5 and 6. Every started session may report its quota use: the reset time must fit the window (5 hours, 7 days), and the number goes down only once the stored window is over. Sessions, Knowledge, Inbox, Setup and the request panel ("Check live state") ask for the window first | M | one touch in more places |
+| **4. Failed claims and side doors** | rules 1 and 3; `calendar connect` and `disconnect` become the pilot's, on the page; `sandbox` and `serve` stay open to a terminal and are refused to a session or an access | S | the page drops a stale secret by itself |
+| **5. Requests to the pilot** | deposits, their settling and `agents.gesture.run` become `Named`, **after** ST-241 is in use and its list can hold them: an agent he starts by hand needs an access first | S | he registers his own agents |
+| **6. Restore** | the mark, and the review on the page | M | a banner after a restore |
 
-After step 4 the open writes are 23: 17 for his plan and inbox, 6 that only recompute from sources. They stay open and unproven: an agent can still move his day around. That is the gap that remains, visible in the record.
+After step 5 the open writes are 23: 17 for his plan and inbox, 6 that only recompute from sources. They stay open and unproven: an agent can still move his day around. That is the gap that remains, visible in the record.
 
-Step 0 comes first: it closes what a copy can do today, and waits for nothing. Step 2 is the one that matters. Step 1 cannot be skipped: without `System`, step 2 stops the background work.
+Step 0 comes first: it closes what a copy can do today, and waits for nothing. Step 3 is the one that matters. Step 1 cannot be skipped: without `System`, step 3 stops the background work.
 
 ### What the other stories keep
 
-None has to wait. One signed row changes later, at step 4 (ST-37), and needs a new signature then.
+None has to wait. One signed row changes later, at step 5 (ST-37), and needs a new signature then.
 
 | Story | Keep | Later |
 |---|---|---|
 | ST-224, awaited results | all | its check for a proven session moves to the door as `Named`, same error id |
-| ST-238, background Verify | reserved to the pilot, as he signed | nothing. `law.verify` itself is closed by step 2, which removes its special case over HTTP |
-| ST-240, end at merge | `agents.chantier.end` reserved to the pilot | nothing: step 2 finds it done |
-| ST-241, registered accesses | all of the contract, (a) and (b) included | its list becomes the general one; the requests to the pilot are added to it at step 4, for him to sign |
-| ST-37 (#618), who runs a gesture | all | step 4 refuses an unproven caller, also for a gesture tied to no work item, which its signed table opens to "any caller that designates none" |
+| ST-238, background Verify | reserved to the pilot, as he signed | nothing. `law.verify` itself is closed by step 3, which removes its special case over HTTP |
+| ST-240, end at merge | `agents.chantier.end` reserved to the pilot | nothing: step 3 finds it done |
+| ST-241, registered accesses | all of the contract, (a) and (b) included | its list becomes the general one; the requests to the pilot are added to it at step 5, for him to sign |
+| ST-37 (#618), who runs a gesture | all | step 5 refuses an unproven caller, also for a gesture tied to no work item, which its signed table opens to "any caller that designates none" |
 | ST-134 (#632), project of a session | all | that project is what the door gives the handlers |
 
 ## Open point, not for now: a merge an agent asks for
@@ -157,11 +191,11 @@ Calling the check when he authorises would cost:
 - **On the page:** "Authorise anyway" with a reason, as for "Merge anyway".
 - **For him:** the check is computed at his click, so it is slower; the time was not measured.
 
-**What it would not close.** The scope is what the agent declares: a merge asked as `draft` meets no check. And the branch can move between the approval and the run, unless the command names the commit. A sure answer is another one: agents ask for a merge, and Anvil makes it through `prs.merge`. That belongs with the requests to the pilot (step 4).
+**What it would not close.** The scope is what the agent declares: a merge asked as `draft` meets no check. And the branch can move between the approval and the run, unless the command names the commit. A sure answer is another one: agents ask for a merge, and Anvil makes it through `prs.merge`. That belongs with the requests to the pilot (step 5).
 
 ## Asked of the pilot
 
-1. **Step 0 now**, as its own fix. Recommended: **yes**. Cost: a sandbox starts no agent, so a trial of a launch needs an ordinary throwaway store. Until it is in, no copy of the real store is served, by hand or as a sandbox.
-2. **Option A or B.** Recommended: **A**, reads left open for now. Cost: 23 commands leave the terminal, 4 with no other way; agents started by hand lose what is listed above. The limit accepted with it: without a name, a caller still reads every project (work items, waiting messages; the memory from the terminal and HTTP). Closing reads would cost a touch to look at the page. Unblocks steps 1 and 2.
-3. **A merge when the `diff` module is off.** Recommended: **refuse it unless he gives a reason**, as for a failed check. Cost: one sentence to type on a store that does not use the module. **It need not wait for step 2**: the gate already refuses a check it cannot read, and the page already offers "Merge anyway" with a reason. Sending "unreadable" when the module is off is one line in `decision_input` (`crates/cli/src/serve/gate.rs`), its test, and the sentence of the page; no new error id. It touches the merge gate, so it is its own small PR. Afterwards any process can still turn the module off until step 2, but that only makes the pilot write a reason.
-4. **The store no one owns yet** (rule 5). Recommended: **yes**. Cost: until the first key, a terminal keeps the rights it has today inside that store, and any local program can become its pilot. Unblocks step 2 without changing how Anvil is installed.
+1. **Step 0**, as its own fix. Its rows are in `.ctdd/stories/ST-243/step-0.md`. Recommended: **sign them**. Cost: one touch after the update and after moving the store; a copy shows and does nothing, so a trial of an action needs an ordinary throwaway store. Until it is in, no command is run on a copy of the real store, a `.bak` included.
+2. **Option A: agreed in principle on 2026-12-22**, with the three conditions above. The limit accepted with it: without a name, a caller still reads every project (work items, waiting messages; the memory from the terminal and HTTP). Closing reads would cost a touch to look at the page. Steps 2 and 3 come back with their own rows.
+3. **A merge when the check was not made** (module `diff` off): **agreed on 2026-12-22**, with a reason that is mandatory, recorded and shown before the confirmation, and reserved to the pilot. Its own PR, #653.
+4. **The store no one owns yet** (rule 5). Recommended: **yes**. Cost: until the first key, a terminal keeps the rights it has today inside that store, and any local program can become its pilot. Unblocks step 3 without changing how Anvil is installed.

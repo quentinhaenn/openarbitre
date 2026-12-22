@@ -401,6 +401,7 @@ fn a_sandbox_made_from_a_store_cannot_act_with_its_window_open() {
         ("/api/terminal/open", r#"{"dir":"/","cols":80,"rows":24}"#),
         ("/api/presence/challenge", r#"{"purpose":"enrol"}"#),
         ("/api/presence/enrol", "{}"),
+        ("/api/presence/remove", r#"{"id":"x"}"#),
     ] {
         let r = ask(path, body);
         assert_eq!(error_id(&r), "store_is_copy", "{path}: {}", r.body);

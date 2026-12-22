@@ -589,14 +589,45 @@ mod a_copy_of_the_store {
         only_reads(&f, &a, &dir.join("anvil.db"));
     }
 
+    /// Each part of the place alone: the path, the number of the file on the disk, the store.
     #[test]
-    fn a_folder_copied_whole_only_reads() {
-        let (f, a) = original("copy-folder");
-        let home = f.c.store.parent().unwrap();
-        let dir = home.join("whole");
-        copy_to(&f, dir.join("anvil.db"));
-        std::fs::copy(home.join("anvil.db.home"), dir.join("anvil.db.home")).unwrap();
-        only_reads(&f, &a, &dir.join("anvil.db"));
+    fn one_wrong_part_of_the_place_is_enough_to_only_read() {
+        let (f, a) = original("copy-parts");
+        let folder = f.c.store.parent().unwrap().to_path_buf();
+        let place = folder.join("anvil.db.home");
+        assert!(place.exists(), "a new store records its place");
+
+        // the path: the folder is renamed, every file kept; put back, the store acts again
+        let moved = folder.with_file_name(format!("moved-{a}"));
+        std::fs::rename(&folder, &moved).unwrap();
+        let (code, d) = on_store(
+            &f,
+            &moved.join("anvil.db"),
+            &["agents", "session", "refresh"],
+        );
+        std::fs::rename(&moved, &folder).unwrap();
+        assert_eq!(code, 1, "{d}");
+        assert_eq!(d["error"]["id"], "store_is_copy", "{d}");
+        assert_eq!(f.log("resume.log"), "");
+
+        // the number: the same text at the same path, in another file
+        let kept = folder.join("kept");
+        std::fs::rename(&place, &kept).unwrap();
+        std::fs::copy(&kept, &place).unwrap();
+        only_reads(&f, &a, &f.c.store.clone());
+        std::fs::rename(&kept, &place).unwrap();
+
+        // the store: a copy put over another store that is at its place
+        let other = ctx("copy-over-another");
+        let bak = copy_to(&f, folder.join("anvil.db.2026-12-13.bak"));
+        for side in ["anvil.db-wal", "anvil.db-shm"] {
+            let _ = std::fs::remove_file(other.store.with_file_name(side));
+        }
+        std::fs::copy(&bak, &other.store).unwrap();
+        only_reads(&f, &a, &other.store);
+
+        f.ok(&["agents", "session", "refresh"]);
+        assert_eq!(f.log("resume.log").trim(), "fk1", "the original still acts");
     }
 
     /// The first opening after the update: no place is recorded, and none is taken in silence.

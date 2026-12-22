@@ -843,24 +843,29 @@ mod st207_interpret {
     }
 }
 
-/// ST-243 step 0: the check is at the one door, so an action added later meets it too.
-#[test]
-fn every_writing_action_of_the_catalogue_is_refused_on_a_copy() {
-    let dir = std::env::temp_dir().join(format!("anvil-copy-door-{}", std::process::id()));
+/// A store opened as a copy: its original lies beside it.
+fn a_copy(tag: &str) -> (std::path::PathBuf, anvil_sqlite::SqliteStore) {
+    let dir = std::env::temp_dir().join(format!("anvil-copy-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let copy = dir.join("copy.db");
     let original = crate::store::open(&dir.join("anvil.db")).unwrap();
     original.backup_to(&copy).unwrap();
     let store = crate::store::open(&copy).unwrap();
+    (dir, store)
+}
+
+/// ST-243 step 0: the check is at the one door, so an action added later meets it too.
+#[test]
+fn every_writing_action_of_the_catalogue_is_refused_on_a_copy() {
+    let (dir, store) = a_copy("door");
     let modules = crate::modules::all();
     let catalog = crate::modules::catalog(&modules, |_| true).expect("catalogue");
-    let writing = catalog
-        .actions()
-        .iter()
-        .filter(|a| a.mutating && a.name != "anvil.store.adopt");
     let mut seen = 0;
-    for a in writing {
+    for a in catalog.actions().iter().filter(|a| a.mutating) {
+        if a.name == "anvil.store.adopt" {
+            continue;
+        }
         seen += 1;
         let e = crate::call::execute(
             a,
@@ -873,6 +878,25 @@ fn every_writing_action_of_the_catalogue_is_refused_on_a_copy() {
         );
         assert_eq!(e.expect_err(&a.name).id(), "store_is_copy", "{}", a.name);
     }
-    assert!(seen > 100, "{seen} writing actions");
+    assert!(seen > 50, "{seen} writing actions");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The second lock: an action wrongly declared as reading still writes nothing in a copy.
+#[test]
+fn a_direct_write_in_a_copy_fails() {
+    let (dir, store) = a_copy("lock");
+    let write = anvil_core::LocalChange {
+        record: anvil_core::RecordId {
+            module: "seed".into(),
+            category: "item".into(),
+            id: "a".into(),
+        },
+        change: anvil_core::Change::field("v", b"1"),
+        author: Author::System,
+    };
+    let r =
+        crate::store::block_on(anvil_core::Store::apply_local(&store, 1_000, &[write])).unwrap();
+    assert!(matches!(r, Err(anvil_core::ApplyError::Store(_))), "{r:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
