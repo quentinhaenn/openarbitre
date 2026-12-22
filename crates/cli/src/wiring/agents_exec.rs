@@ -15,9 +15,9 @@ use anvil_agents::exec::*;
 use anvil_agents::gesture::{Origin, WorkItem};
 use anvil_agents::key::{self, rel_dir};
 use anvil_agents::lease::{self, Launch, Running, TakeError, Taken, log_path, probe, stop_group};
-use anvil_agents::pilot::{CopyState, Extension, Facts, Unreadable};
+use anvil_agents::pilot::{CopyState, Extension, Unreadable};
 use anvil_agents::refusal::*;
-use anvil_agents::reply::{CopyCheck, needs_copy};
+use anvil_agents::reply::CopyCheck;
 use anvil_core::{ActionDescriptor, ActionError, Author, Clock, Context, ItemOp, Output, Repo};
 use anvil_core::{ModuleStore, Store, StoredStatus, Value, decode, encode};
 use anvil_diff::checkout;
@@ -205,22 +205,27 @@ impl<R: Repo> Agents<R> {
         launched
     }
 
-    /// Where a gesture comes from, as the store and its checkout say it now (RG-ST37-1.2).
+    /// Where a gesture comes from, as the store and its checkout say it now (RG-ST37-1.2). What
+    /// does not read is `Unreadable`, never "no project".
     pub(super) async fn origin_of<S: Store>(
         &self,
         ctx: &Context<'_, S>,
         ext: &Extension,
-    ) -> Result<Origin, ActionError> {
+    ) -> Result<Origin, Unreadable> {
+        let no = |e: ActionError| Unreadable(e.message().to_string());
         let reg = scope::Registry(ctx.projects);
-        let owned = |r: PathBuf| {
+        let owned = |r: &Path| {
             let root = r.to_string_lossy().into_owned();
             scope::ProjectOf::of_repo(&reg, &root).map(|p| (root, p))
         };
-        let copy = PathBuf::from(&ext.copy);
-        let main = || checkout::main_tree(&copy).ok().and_then(owned);
-        let (root, project) = owned(copy.clone()).or_else(main).unwrap_or_default();
-        let sessions = session::recs(&ctx.store).await?;
-        let mut ties = tied(&self.data()?, ext, &sessions, &reg).into_iter();
+        let copy = Path::new(&ext.copy);
+        let owner = match owned(copy) {
+            None if copy.is_dir() => owned(&checkout::main_tree(copy).map_err(Unreadable)?),
+            o => o,
+        };
+        let (root, project) = owner.unwrap_or_default();
+        let sessions = session::recs(&ctx.store).await.map_err(no)?;
+        let mut ties = tied(&self.data().map_err(no)?, ext, &sessions, &reg).into_iter();
         let item = if let Some(key) = ties.find_map(|t| t.key) {
             // a key without a project is only a name
             match key::unscope(&key).0 {
@@ -231,7 +236,8 @@ impl<R: Repo> Agents<R> {
             WorkItem::None
         } else if !project.is_empty()
             && chantier::load_of(&ctx.store, &reg, &root, &ext.chantier)
-                .await?
+                .await
+                .map_err(no)?
                 .is_some()
         {
             WorkItem::Key(key::scoped(&project, &ext.chantier))
@@ -246,32 +252,29 @@ impl<R: Repo> Agents<R> {
         &self,
         ctx: &Context<'_, S>,
         ext: &Extension,
-    ) -> Result<Result<CopyState, Unreadable>, ActionError> {
-        let state = self.copy_state(ext).await;
-        if state != Ok(CopyState::Conforming) {
-            return Ok(state);
+    ) -> Result<CopyState, Unreadable> {
+        let state = self.copy_state(ext).await?;
+        let conforms = state == CopyState::Conforming;
+        if conforms && !self.origin_of(ctx, ext).await?.holds(&ext.fingerprint) {
+            return Ok(CopyState::OriginChanged);
         }
-        let holds = self.origin_of(ctx, ext).await?.holds(&ext.fingerprint);
-        Ok(Ok(if holds {
-            CopyState::Conforming
-        } else {
-            CopyState::OriginChanged
-        }))
+        Ok(state)
     }
 
-    /// For a reader that does not read the copy: an authorized gesture against its origin only.
+    /// For a reader that does not read the copy: the go, if any, against its origin only.
     pub(super) async fn origin_check<S: Store>(
         &self,
         ctx: &Context<'_, S>,
-        facts: &Facts<'_>,
-    ) -> Result<CopyCheck, ActionError> {
-        let ext = facts.ext;
-        let holds = !needs_copy(facts) || self.origin_of(ctx, ext).await?.holds(&ext.fingerprint);
-        Ok(if holds {
-            CopyCheck::Skipped
-        } else {
-            CopyCheck::Read(CopyState::OriginChanged)
-        })
+        ext: &Extension,
+    ) -> CopyCheck {
+        if ext.authorized.is_none() || ext.form != "authorize" {
+            return CopyCheck::Skipped;
+        }
+        match self.origin_of(ctx, ext).await {
+            Ok(o) if o.holds(&ext.fingerprint) => CopyCheck::Skipped,
+            Ok(_) => CopyCheck::Read(CopyState::OriginChanged),
+            Err(Unreadable(why)) => CopyCheck::Unreadable(why),
+        }
     }
 
     /// Step 3: `who` may ask for the gesture (RG-ST37-1.2).
@@ -280,14 +283,17 @@ impl<R: Repo> Agents<R> {
         ctx: &Context<'_, S>,
         ext: &Extension,
         who: &Ticket,
-    ) -> Result<Result<(), Refusal>, ActionError> {
+    ) -> Result<(), Refusal> {
         let caller = Caller {
             pilot: who.pilot,
             session: &who.session,
             item: &who.item,
         };
-        let from = self.origin_of(ctx, ext).await?;
-        Ok(allowed(&caller, &ext.session, &from.item))
+        match self.origin_of(ctx, ext).await {
+            Ok(from) => allowed(&caller, &ext.session, &from.item),
+            Err(Unreadable(why)) => allowed(&caller, &ext.session, &WorkItem::Unresolved)
+                .map_err(|_| Refusal::new(COPY_UNREADABLE, "copy", why)),
+        }
     }
 
     /// Steps 3 to 6 of RG-ST37-1.1; a stale copy writes its marker and clears the go.
@@ -297,7 +303,7 @@ impl<R: Repo> Agents<R> {
         g: &Gest,
         who: &Ticket,
     ) -> Result<(), ActionError> {
-        let who = self.may_ask(ctx, &g.l.ext, who).await?;
+        let who = self.may_ask(ctx, &g.l.ext, who).await;
         take_checks(&g.l.facts(), who).map_err(refused)?;
         self.merge_gate_in(&ctx.store, ctx.projects, &g.l.ext)
             .await?;
@@ -320,7 +326,7 @@ impl<R: Repo> Agents<R> {
                     "the gesture differs from the go",
                 ))
             })?;
-        let state = self.go_state(ctx, &g.l.ext).await?;
+        let state = self.go_state(ctx, &g.l.ext).await;
         let now = ctx.clock.now() as i64;
         if let Err(d) = copy_check(&g.l.ext.revision, &state, now) {
             if let Some(stale) = &d.stale {
@@ -346,6 +352,10 @@ impl<R: Repo> Agents<R> {
         let fresh = read(ctx, &g.id).await?;
         // ponytail: a revoke racing this recheck is ST-44's field-level last-writer-wins (ST-37-executor.md)
         taker_rule(&fresh.l.facts()).map_err(refused)?;
+        if fresh.l.ext.fingerprint != g.l.ext.fingerprint {
+            let why = "deposited again since the checks";
+            return Err(refused(Refusal::new(NOT_AUTHORIZED, "authorization", why)));
+        }
         // another take may have ended unknown since `take` read: the state read there is stale
         outcome_guard(&fresh.l.ext).map_err(refused)?;
         let settings = ctx
@@ -716,7 +726,7 @@ fn envelope_run(id: &str, store: &Path, line: &dyn Fn(String)) -> Result<(), Act
     let sqlite = crate::store::open(store)?;
     let clock = crate::clock::SystemClock;
     let author = Author::System;
-    let projects = crate::call::projects_of("agents", &sqlite);
+    let projects = crate::call::projects_of("agents", &sqlite)?;
     let ctx = Context {
         projects: &projects,
         author,

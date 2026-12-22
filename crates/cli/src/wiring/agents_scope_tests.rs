@@ -820,7 +820,7 @@ fn runs(f: &Fx, who: &str, g: &anvil_agents::pilot::Extension) -> bool {
     let by = rec_of(f, who);
     let input = val(&[("gesture", &id), ("chantier", "x")], &[]);
     let t = run(f.agents.ticket(&ctx, &id, Some(&by), &input)).unwrap();
-    run(f.agents.may_ask(&ctx, g, &t)).unwrap().is_ok()
+    run(f.agents.may_ask(&ctx, g, &t)).is_ok()
 }
 
 #[test]
@@ -894,12 +894,34 @@ fn a_go_does_not_follow_a_repository_to_another_project_even_when_the_copy_names
 }
 
 #[test]
+fn an_origin_that_does_not_read_is_not_another_origin() {
+    let mut f = fx("sc-unread");
+    twin_sessions(&mut f);
+    f.projects[0].repos.push("/w".into());
+    let g = gesture_of(&f, "s-a", true);
+    let external = anvil_agents::pilot::Extension {
+        verified: false,
+        session: "ext".into(),
+        ..g
+    };
+    let ctx = f.ctx(None);
+    let from = |g: &anvil_agents::pilot::Extension| run(f.agents.origin_of(&ctx, g));
+    assert!(from(&external).unwrap().holds(&external.fingerprint));
+    // the work item's record
+    f.put_field("chantier", &scoped("a", "x"), "phases", "garbage");
+    assert!(from(&external).is_err());
+    // a directory git does not read
+    let copy = f.dir.to_string_lossy().into_owned();
+    assert!(from(&anvil_agents::pilot::Extension { copy, ..external }).is_err());
+}
+
+#[test]
 fn a_session_whose_work_item_has_no_project_is_unresolved_not_a_name() {
     let mut f = fx("sc-bare");
     twin_sessions(&mut f);
     f.put_field("session", "s-a", "copy", "/elsewhere");
     let g = gesture_of(&f, "s-a", true);
-    f.projects.clear();
+    f.projects.iter_mut().for_each(|p| p.repos.clear());
     let ctx = f.ctx(None);
     let item = |g: &anvil_agents::pilot::Extension| run(f.agents.origin_of(&ctx, g)).unwrap().item;
     assert_eq!(item(&g), anvil_agents::gesture::WorkItem::Unresolved);

@@ -806,6 +806,19 @@ fn a_go_given_for_another_project_is_never_announced() {
         assert!(w.pushes().is_empty(), "go {at}");
         let shown = w.call("agents.gesture.show", &[("id", "g-1")]).unwrap();
         assert_eq!(txt(&shown, "state"), "stale", "go {at}");
+        let all = items(&w.call("agents.gesture.list", &[]).unwrap(), "gestures");
+        assert_eq!(txt(&all[0], "stale"), "yes", "go {at}");
+        // the pilot's same go again is no longer "unchanged"
+        let fp = w.field("gesture", "g-1", "fingerprint");
+        let again = w.call(
+            "agents.gesture.grant",
+            &[("id", "g-1"), ("fingerprint", &fp)],
+        );
+        assert_eq!(refused(again), "gesture_revision_stale", "go {at}");
+        assert_eq!(w.field("gesture", "g-1", "authorized"), "");
+        let why = w.field("gesture", "g-1", "stale");
+        assert!(why.contains("origin_changed"), "{why}");
+        w.put("gesture", "g-1", vec![("stale", String::new())]);
     }
     let fp = sealed_for(&own, "");
     w.put("gesture", "g-1", vec![("fingerprint", fp)]);

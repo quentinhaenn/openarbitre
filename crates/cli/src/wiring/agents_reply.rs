@@ -214,7 +214,7 @@ impl<R: Repo> Agents<R> {
             playable: is_playable,
             blockers: blockers.clone(),
         };
-        let mut r = reading(&facts, &self.origin_check(ctx, &facts).await?);
+        let mut r = reading(&facts, &self.origin_check(ctx, &ext).await);
         let lost = super::exec::is_lost(&id, &ext);
         mark_lost(&mut r, lost);
         let t = |k: &str| st.text(k).unwrap_or_default();
@@ -388,7 +388,7 @@ impl<R: Repo> Agents<R> {
                 blockers: Vec::new(),
             };
             let copy = match needs_copy(&facts) {
-                true => CopyCheck::from(self.go_state(ctx, ext).await?),
+                true => CopyCheck::from(self.go_state(ctx, ext).await),
                 false => CopyCheck::Skipped,
             };
             let mut r = reading(&facts, &copy);

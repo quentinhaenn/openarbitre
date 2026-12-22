@@ -664,10 +664,10 @@ fn the_wait_for_the_envelope_is_bounded() {
     assert_eq!(c.settled(&id)["result"], "success");
 }
 
-#[test]
-fn a_go_withdrawn_between_the_check_and_the_write_never_runs() {
+/// Runs a gesture and changes it with `during` between the checks and the launch: nothing runs.
+fn never_runs_when(tag: &str, during: impl FnOnce(&Ctx, &str)) {
     // row 11b, PROP-ST37-9
-    let c = ctx("recheck");
+    let c = ctx(tag);
     let id = c.granted("raced", "touch ran.txt", &[]);
     let pause = c.store.parent().unwrap().join("pause");
     std::fs::write(&pause, "").unwrap();
@@ -683,13 +683,23 @@ fn a_go_withdrawn_between_the_check_and_the_write_never_runs() {
         .spawn()
         .unwrap();
     until("the take reached the pause", || c.log_exists(&id));
-    c.put(&id, "authorized", "");
+    during(&c, &id);
     std::fs::remove_file(&pause).unwrap();
     let out = k.wait().unwrap();
     assert_eq!(out.code(), Some(1));
     std::thread::sleep(Duration::from_millis(300));
     assert!(!c.copy.join("ran.txt").exists());
     assert!(c.field(&id, "executing").is_empty());
+}
+
+#[test]
+fn a_go_withdrawn_between_the_check_and_the_write_never_runs() {
+    never_runs_when("recheck", |c, id| c.put(id, "authorized", ""));
+}
+
+#[test]
+fn a_gesture_sealed_and_approved_again_after_the_checks_does_not_run_the_checked_order() {
+    never_runs_when("recheck-seal", |c, id| c.seal_origin(id, "?"));
 }
 
 impl Ctx {
@@ -1422,7 +1432,7 @@ fn a_go_dies_when_its_repository_changes_project() {
         move_copy_to_a(&c);
         let r = c.reading(&id);
         assert_eq!(
-            (&r["state"], &r["reason"]),
+            (&r["state"], &r["stale"]["reason"]),
             (&json!("stale"), &json!("origin_changed"))
         );
         // even the session that deposited it, for which the pilot gave the go
@@ -1432,6 +1442,11 @@ fn a_go_dies_when_its_repository_changes_project() {
         copy_owned_by_b(&c);
         assert_eq!(c.refusal_of(&id, S1), "gesture_not_authorized");
         assert!(!c.copy.join("ran.txt").exists());
+        // deposited again from the same head, it can be approved again
+        assert_eq!(c.deposit_cmd("moved", "touch ran.txt", extra), id);
+        c.grant(&id);
+        assert_eq!(c.run(&id, S1).0, 0);
+        assert_eq!(c.settled(&id)["result"], "success");
     }
 }
 
@@ -1466,7 +1481,7 @@ fn a_go_given_before_the_origin_was_sealed_runs_nothing_until_deposited_again() 
     c.grant(&id);
     let r = c.reading(&id);
     assert_eq!(
-        (&r["state"], &r["reason"]),
+        (&r["state"], &r["stale"]["reason"]),
         (&json!("stale"), &json!("origin_changed"))
     );
     // deposited again from the same head: same gesture, the old go is gone

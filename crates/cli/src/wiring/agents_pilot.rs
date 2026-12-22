@@ -7,7 +7,7 @@ use anvil_agents::pilot::{
     done, grant_checks, grant_copy, resolve, revoke, send_back, validate_targets, withdraw,
 };
 use anvil_agents::refusal::{EXECUTING, Refusal, UNKNOWN};
-use anvil_agents::reply::{Carrier, allowed};
+use anvil_agents::reply::{Carrier, CopyCheck, allowed};
 use anvil_core::{
     ActionDescriptor, ActionError, Context, Item, ItemOp, Output, Recipient, Repo, Store,
     StoredStatus, Value, playable,
@@ -315,12 +315,19 @@ impl<R: Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         let l = pilot_load(&ctx.store, id).await?;
         if grant_checks(&l.facts(), fingerprint).map_err(refused)? == Go::Unchanged {
-            return Ok(changed_obj(id, false));
+            let CopyCheck::Read(gone) = self.origin_check(ctx, &l.ext).await else {
+                return Ok(changed_obj(id, false));
+            };
+            let stale = grant_copy(&gone, ctx.clock.now() as i64).expect("a stale state");
+            let own = vec![("stale", stale.encode()), ("authorized", String::new())];
+            let w = fields(id, own);
+            ctx.store.apply(&w).await.map_err(map_apply)?;
+            return Err(refused(stale.refusal(&l.ext.revision)));
         }
         self.merge_gate_in(&ctx.store, ctx.projects, &l.ext).await?;
         let state = self
             .go_state(ctx, &l.ext)
-            .await?
+            .await
             .map_err(|Unreadable(why)| tool_error(why))?;
         let now = ctx.clock.now();
         if let Some(stale) = grant_copy(&state, now as i64) {
@@ -401,8 +408,8 @@ impl<R: Repo> Agents<R> {
         ]))
     }
 
-    /// RG-ST44-3.6: a deposit of an authorize gesture whose head or origin moved since the
-    /// stored ones is sealed again; `None` means ST-33's replay applies.
+    /// RG-ST44-3.6: a deposit of an authorize gesture marked stale, or whose head or origin
+    /// moved since the stored ones, is sealed again; `None` means ST-33's replay applies.
     pub(super) async fn redeposit<S: Store>(
         &self,
         ctx: &Context<'_, S>,
@@ -421,7 +428,11 @@ impl<R: Repo> Agents<R> {
         };
         let ext = Extension::read(|k| st.text(k));
         match self.repo.head(&g.copy).await {
-            Ok(h) if h == ext.revision && g.origin.holds(&ext.fingerprint) => return Ok(None),
+            Ok(h)
+                if h == ext.revision && ext.stale.is_none() && g.origin.holds(&ext.fingerprint) =>
+            {
+                return Ok(None);
+            }
             Err(e @ (PortError::Unreachable | PortError::Failed(_))) => {
                 return Err(tool_error(format!("{e:?}")));
             }
