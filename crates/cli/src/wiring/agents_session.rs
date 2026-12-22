@@ -1203,9 +1203,10 @@ impl<R: anvil_core::Repo> Agents<R> {
             card: card::digest(card),
         };
         let (created, routed, coding, _lease) = self.reserve(ctx, &ask, &rec, &data, &pick).await?;
-        if let Some(c) = coding {
+        if let Some((c, sheet)) = coding {
             let root = Path::new(&ask.repo);
-            ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, &rec.base, &store);
+            let sheet = sheet.as_deref();
+            ask.prompt += &super::pack::pack_for(root, &ask.chantier, &c, sheet, &rec.base, &store);
         }
         (ask.model, ask.source, ask.effort) = (routed.model, routed.source, routed.effort);
         let memory = caps.contains(&Capability::Memory);
@@ -1355,7 +1356,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         (
             bool,
             Routed,
-            Option<anvil_agents::chantier::Chantier>,
+            Option<(anvil_agents::chantier::Chantier, Option<String>)>,
             lease::Taken,
         ),
         ActionError,
@@ -1402,7 +1403,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
             route = gate.route;
             if ask.role == "codeur" && gate.phase == "code" {
-                coding = Some(gate.rec.clone());
+                coding = Some((gate.rec.clone(), gate.sheet.clone()));
             }
             let task = task_of(&ask.role, &route);
             if router::tier_in(&task, pick.mode).is_err() {

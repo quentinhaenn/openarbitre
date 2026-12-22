@@ -93,8 +93,14 @@ fn excluded(path: &str, story: &str, named: &[String]) -> bool {
 }
 
 /// One `cycle_doc_in_repo` per changed cycle document of the story's own folder (ST-197 RG-197-12).
-pub fn cycle_docs_in_repo(_story_id: &str, _changed: &[Changed]) -> Vec<Finding> {
-    todo!("ST-197 T-11")
+pub fn cycle_docs_in_repo(story_id: &str, changed: &[Changed]) -> Vec<Finding> {
+    let dir = format!(".ctdd/stories/{story_id}/");
+    let doc = |c: &&Changed| {
+        let name = c.path.strip_prefix(&dir);
+        name.is_some_and(|n| n != "zones.toml" && n != "mutants_equivalents.toml")
+    };
+    let found = |c: &Changed| found("cycle_doc_in_repo", &c.path, 0);
+    changed.iter().filter(doc).map(found).collect()
 }
 
 /// An assertion that only checks presence, not a value (`AGENTS.md`, tests must be able to fail).
@@ -121,11 +127,13 @@ pub fn tasks_not_done(tasks: &[(String, TaskStatus)]) -> Vec<Finding> {
 pub fn precheck_code(i: &CodeInput, is_full: impl Fn(&str) -> bool) -> Outcome {
     let mut o = Outcome::default();
     o.findings.extend(tasks_not_done(i.tasks));
+    o.findings.extend(cycle_docs_in_repo(i.story_id, i.changed));
+    let own = format!(".ctdd/stories/{}/", i.story_id);
     for c in i.changed {
         if !excluded(&c.path, i.story_id, i.named) && !i.named.contains(&c.path) {
             o.findings.push(found("file_not_planned", &c.path, 0));
         }
-        if !c.path.ends_with(".rs") {
+        if !c.path.ends_with(".rs") || c.path.starts_with(&own) {
             continue;
         }
         for (n, text) in &c.added {
