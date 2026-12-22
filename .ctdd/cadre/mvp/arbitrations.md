@@ -11,7 +11,6 @@ Last update: 2026-12-22, late evening.
 | Id | Question | Recommended | Blocks |
 |---|---|---|---|
 | A-10 | **Not urgent; he hesitates** ("I do not know"): he asked whether encryption would not be the answer; it settles who reads the file, not which of two copies acts. A copy of the store only reads until he takes it over with Touch ID (ST-243 step 0). Rows to sign: "Contract, to sign" in `step-0.md` on #649 at `bcff6467`. **Cost:** one touch right after the deployment, and until it running agents are refused when they write. **Evidence:** what a copy does today was tried; the new rule was tried on a model only, no product code yet; the last corrections were not read again | yes | trials on copies of the store; A-11 may depend on it |
-| A-06 | Verify can say PASS on old code: before each run, renew the dates of the source files (never their contents); refuse with `law_unwritable`, before any build, when a date cannot be written. A build folder outside the checkout is still cleaned as today. **He agreed on condition of proof**; proved with the real `law.verify`: same broken file, FAIL with today's date, PASS with an old one, FAIL with the correction (#659, reviewed). Cost: 43 to 48 s per run. Not covered: a build of another checkout in a shared folder in the short gap between clean and test; sources outside the repository or ignored by git | yes | merge of #659 (targeted tests passed; no whole run, he asked why and the policy does not require it) |
 | A-03 | #654, the sealed run builds in its own folder: full cycle, or go on its short sheet (two lines, one test, no contract row)? Not urgent: the service is not affected | go on the sheet | #654 |
 | A-04 | #588, scoring: the pilot's blank labelling model | | #588 |
 | A-05 | Delete the backups of the ST-197 cutover, when he judges the new version proven | not yet | nothing |
@@ -20,6 +19,7 @@ Last update: 2026-12-22, late evening.
 
 | Id | Subject | What is missing | Who |
 |---|---|---|---|
+| A-06 | Verify can say PASS on old code. **Signature suspended by the pilot:** he recognises the defect and "the absolute need to correct it", but 45 s at each Verify is disproportionate. Study asked: fingerprint of contents, fingerprints Anvil already has, last verified state, rebuild only when freshness cannot be shown, Cargo's own mechanisms. "In case of uncertainty, rebuild or refuse." #659 stays a draft | Measures on four cases (nothing changed; a file changed; a file replaced by an older one; a local dependency changed). If nothing better is reliable, the 45 s are reconsidered | orchestrator, study under way |
 | A-11 | ST-241, registered accesses for external sessions: final signature | Two cases of the HTTP test with a Touch ID window open (wrong secret refused, right one accepted); whether A-10 changes its text | c-work-2212b |
 | A-12 | Authorisation model, step by step (ST-243, #647) | The three conditions of D-20 turned into steps, then one signature per step | auth-architecture |
 | A-13 | A merge asked by an agent never meets the decision check, module `diff` on or off | Cost of calling the check when the pilot gives his go | auth-architecture, b-diff-2212b |
@@ -66,7 +66,7 @@ Earlier decisions are in the [log](README.md), the [scope decision](scope-reduct
 
 | Subject | What changed |
 |---|---|
-| A-06 | 1: the dates replace the clean of an outside folder. 2: both, after the review reproduced a false PASS between two checkouts |
+| A-06 | 1: the dates replace the clean of an outside folder. 2: both, after the review reproduced a false PASS between two checkouts. 3: suspended, a way without a rebuild each time is studied |
 | A-10 | 1: a sandbox made from a copy stops real sessions. 2: serving any copy does, with no click. 3: any command on a daily backup does too. 4: signature withdrawn after the review, simpler rule under study. 5: a store acts only at its own place; rows complete |
 | A-16 | 1: automatic purge, 10 GB per worktree. 2: purge dropped, tests refuse to start above 8 GB, six worktrees at most. 3: cleaning at each deployment dropped, one mechanism only (D-13) |
 | A-06 (was A-19), A-20, A-21 | The background run came first; Verify is now made fast before it is made asynchronous |
