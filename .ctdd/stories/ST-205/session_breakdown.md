@@ -1,5 +1,7 @@
 # ST-205 + ST-213: where the 61 sessions (62 with the reserve) go, and what each reduction really saves
 
+> Record of the plan of 2026-12-21 (`3d0ed00e`), kept because the scope-reduction note computes from it. The current plan is `04_plan.md`.
+
 **Update 2026-12-21 (pilot decision).** Full scope validated: no reduction below is taken. The draft owner moves above the route switch (new task T-14b, 2 sessions, PR 3), which re-totals ST-205 to 46 and both stories to 61 (62 with the 1 remaining reserve session: the 2 sessions of T-14b come out of 2 of the 3 reserve sessions, envelope 62). Phase 8 review is mandatory (R6 refused). The tables below are corrected to these figures; reductions are kept as a record of what was refused.
 
 Read-only analysis of `ST-205/04_plan.md` (PR #526) and `ST-213/04_plan.md` (PR #531), their specs and archi. No code run. For the pilot, before any cut is proposed. Nothing here recommends a cut.

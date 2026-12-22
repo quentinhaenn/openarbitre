@@ -1,36 +1,37 @@
 {
-  "feature": "ST-205 \u2014 Laws, reader, editor and Bench (MVP C.4)",
+  "feature": "ST-205 — Read a law and see whether it holds (MVP C.4, reduced scope)",
   "started_at": "2026-12-20T00:00:00+00:00",
-  "source": "MVP framing .ctdd/cadre/mvp/workshop/07-breakdown.md C.4; wave 2 (fixtures, PR F and PR 1 to PR 4); T-0 spike merged; the wave 3 wiring (former PR 5, PR 6, T-23..T-25) moved to ST-213 on 2026-12-21",
+  "source": "07-breakdown.md C.4, reduced by scope-reduction-2026-12-21.md; replaces the plan of 3d0ed00e",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 5,
   "phases": {
     "0_spike": {
       "status": "done",
       "file": ".ctdd/stories/ST-205/spike-codemirror.md",
-      "note": "T-0 done; amendment validated by the pilot 2026-12-20, applied by T-1"
+      "note": "CodeMirror amendment validated 2026-12-20, not applied (P-1)"
     },
     "1_story": {
-      "status": "done",
-      "file": ".ctdd/stories/ST-205/01_story.md"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-205/01_story.md",
+      "note": "three questions for the pilot: P-1, P-2, P-3"
     },
     "2_specs": {
-      "status": "done",
+      "status": "to_validate",
       "file": ".ctdd/stories/ST-205/02_specs.md"
     },
     "3_architecture": {
-      "status": "done",
+      "status": "to_validate",
       "file": ".ctdd/stories/ST-205/03_archi.md"
     },
     "4_plan": {
-      "status": "done",
+      "status": "to_validate",
       "file": ".ctdd/stories/ST-205/04_plan.md",
       "zones": ".ctdd/stories/ST-205/zones.toml"
     },
     "5_devil_advocate": {
       "status": "done",
       "file": ".ctdd/stories/ST-205/05_da_review.md",
-      "note": "own pass (O-1..O-32) and an independent fresh Opus pass (I-1..I-29) folded in place; disposition at the end of 05_da_review.md; Q-7..Q-9, L-19 (now ST-214), I-3's engine half and the wiring tasks moved on 2026-12-21: see ST-213 (an independent DA pass will follow there)"
+      "note": "one independent Opus pass, go with amendments; 2 blocking and 8 major findings folded; the folded text has not been reviewed again"
     },
     "6_skeleton": {
       "status": "todo"
@@ -42,182 +43,64 @@
       "status": "todo"
     }
   },
-  "plan": {
-    "effort": "L; about 46 agent-sessions by the plan scale (S 1, M 2, L 3): PR F 4, PR 1 11, PR 2 8, PR 3 12 (T-14b the draft owner 2, T-16b adds 1), PR 4 11 (the first plan said 21; the independent pass counted 39 on the old sizing; the wiring, about 15, is ST-213's). Human estimate 7 to 9 days divided by 3: about 3 to 4 working days for PR F and PR 1 to PR 4 with two Chrome render rounds per PR, plus the pilot's review after PR 3; no critical-path figure claimed (PR F, PR 1 and T-12..T-14 run in parallel). Full scope validated by the pilot 2026-12-21 (61 sessions with ST-213, envelope 62 with 1 reserve session); phase 8 review mandatory",
-    "delivery": "Four PRs plus an early fifth: F story/st-205-frame-focus (Frame.tsx focus key, restorePlan, settle gate, focuser registry; ST-204 waits for it; tasks carry pr 0), 1 story/st-205-amend-model, 2 story/st-205-editor (src/lawEditor, loader, hosts, byte budget via npm run budget), 3 story/st-205-laws-read (place, frame, Reading, Bench, Proof, read-only editor, Compile and Verify kept) then a STOP: the pilot's functional review (T-16b), 4 story/st-205-laws-edit (draft lifecycle, check, save and conflict on the fixture port). All wave 2, nothing from A or B. The wiring (law.status v2, law.check, law.save, S1 demonstration) is ST-213, starting after PR 4. Local checks only: npm test, npm run budget, tsc, npm run build, npm run render.",
-    "watch": "Answers before T-2: L-5, L-6, L-21 (L-19 is ST-214's, stop 1, store.tsx not edited here); before T-12: L-8, L-11. Q-7, Q-8, Q-9 and L-7 (questions for A) are ST-213's. Byte budget 135000 gzip with about 9 kB of headroom (npm run budget; one chunk, no other JS chunk; stop 2 above). T-1 stops only on an install script of a package new in the lockfile diff (npm install-scripts ls --all). Stop after PR 3: pilot functional review (T-16b). Stop 4: PR 4 does not merge before the round-trip demo (type, select, edit twice, Knowledge and back; text, selection, undo kept; 1440 and 390 px) is recorded in 07_review.md or T-22 evidence and watched or signed by the pilot. Frame.tsx, route.ts, shell.tsx, rules.mjs, check.mjs shared with ST-210, ST-211, ST-204. The pilot-write surface on the fixture port gets an independent read at T-22; the engine border review is ST-213's."
-  },
   "tasks": {
     "T-0": {
       "status": "done",
-      "note": "CodeMirror spike merged: report and draft amendment; amendment validated by the pilot 2026-12-20",
+      "note": "CodeMirror spike, merged",
       "at": "2026-12-20T00:00:00+00:00"
     },
     "T-1": {
       "status": "todo",
-      "note": "Amendment, exact pins, install-scripts --all check (stop on a script of a package new in the lockfile diff), one copy of state, lockfile diff equals the pins; lead",
-      "pr": 1,
-      "wave": 2
+      "note": "red tests and skeleton",
+      "at": "2026-12-22T04:03:46+01:00",
+      "pr": 1
     },
     "T-2": {
       "status": "todo",
-      "note": "Red tests PR 1 (pure): LW-01..04, 06, 10..17, 20..27, 30..39, 40..45, 50..53, guards; literals recomputed by script",
-      "pr": 1,
-      "wave": 2
+      "note": "source and findings",
+      "at": "2026-12-22T04:03:46+01:00",
+      "pr": 1
     },
     "T-3": {
       "status": "todo",
-      "note": "Skeleton PR 1: pure module stubs, F-LAW data (F-ATLAS literals, ledger) and fixture port",
-      "pr": 1,
-      "wave": 2
+      "note": "page",
+      "at": "2026-12-22T04:03:46+01:00",
+      "pr": 1
     },
     "T-4": {
       "status": "todo",
-      "note": "Green A (Sonnet, I-24): lawMode, lawPlace, bench",
-      "pr": 1,
-      "wave": 2
+      "note": "checks, captures, review; then the pilot reads PR 1",
+      "at": "2026-12-22T04:03:46+01:00",
+      "pr": 1
     },
     "T-5": {
       "status": "todo",
-      "note": "Green B (Sonnet, size L): draft, lawChecks (six kinds, request bounds), lawVerdicts (names at the cursor), lawStore, lawFacts",
-      "pr": 1,
-      "wave": 2
+      "note": "served shapes, longest request, red tests; waits for #510",
+      "at": "2026-12-22T04:03:46+01:00",
+      "pr": 2
     },
     "T-6": {
       "status": "todo",
-      "note": "PR 1 checks, review, evidence",
-      "pr": 1,
-      "wave": 2
+      "note": "copies, comparison, Check",
+      "at": "2026-12-22T04:03:46+01:00",
+      "pr": 2
     },
     "T-7": {
       "status": "todo",
-      "note": "Red tests PR 2: language equality, lint glue, snapshot, canMount, theme guard, byte budget",
-      "pr": 2,
-      "wave": 2
+      "note": "exact words, guarantees, names, examples",
+      "at": "2026-12-22T04:03:46+01:00",
+      "pr": 2
     },
     "T-8": {
       "status": "todo",
-      "note": "Skeleton PR 2: lawEditor stubs and Host",
-      "pr": 2,
-      "wave": 2
-    },
-    "T-9": {
-      "status": "todo",
-      "note": "Green: language, theme, lint glue, snapshot, editor entry, Host; first byte measure (stop above 135000)",
-      "pr": 2,
-      "wave": 2
-    },
-    "T-10": {
-      "status": "todo",
-      "note": "Conflict view (MergeView), ConflictHost, one shared chunk, second measure",
-      "pr": 2,
-      "wave": 2
-    },
-    "T-11": {
-      "status": "todo",
-      "note": "PR 2 checks, measured chunk size, CHUNK_MEASURED, review",
-      "pr": 2,
-      "wave": 2
-    },
-    "T-12": {
-      "status": "todo",
-      "note": "Red render rules and guards PR 3: place rules after PR 1 + ST-210 PR 1; editor rules after PR 2; runner delay, status and type",
-      "pr": 3,
-      "wave": 2,
-      "waits": "ST-210 PR 1 (clean.ts, FIXTURES map) for the place rules; PR 2 for the editor rules"
-    },
-    "T-13": {
-      "status": "todo",
-      "note": "Skeleton PR 3: route fx widening, screens and lawSource stubs, probe",
-      "pr": 3,
-      "wave": 2
-    },
-    "T-14": {
-      "status": "todo",
-      "note": "Place, list, frame, layers 1 to 3",
-      "pr": 3,
-      "wave": 2
-    },
-    "T-14b": {
-      "status": "todo",
-      "note": "Draft owner above the route switch: LawStoreProvider in App.tsx (integrator file), snapshot slot, LW-98, LW-99 (pilot decision 2026-12-21)",
-      "pr": 3,
-      "wave": 2
-    },
-    "T-15": {
-      "status": "todo",
-      "note": "Layer 4 read-only editor in the frame, show in source, rule marks and names region (after PR 2)",
-      "pr": 3,
-      "wave": 2
-    },
-    "T-16": {
-      "status": "todo",
-      "note": "PR 3 render green, evidence, review",
-      "pr": 3,
-      "wave": 2
-    },
-    "T-17": {
-      "status": "todo",
-      "note": "Red render rules PR 4: toolbar, check, save, conflict, round trip (R side), head change",
-      "pr": 4,
-      "wave": 2,
-      "waits": "pilot functional review (T-16b) and PR 3 merged"
-    },
-    "T-18": {
-      "status": "todo",
-      "note": "Skeleton PR 4",
-      "pr": 4,
-      "wave": 2
-    },
-    "T-19": {
-      "status": "todo",
-      "note": "Edit mode, toolbar, check, diagnostics panel, discard, leave, persistence",
-      "pr": 4,
-      "wave": 2
-    },
-    "T-20": {
-      "status": "todo",
-      "note": "Save region, receipt, stale list, conflict view on the fixture port",
-      "pr": 4,
-      "wave": 2
-    },
-    "T-21": {
-      "status": "todo",
-      "note": "PR F (state pr 0): Frame.tsx focus key, restorePlan, settle gate, focuser registry",
-      "pr": 0,
-      "wave": 2
-    },
-    "T-21b": {
-      "status": "todo",
-      "note": "PR 4: Host hold and focuser wiring, seen-at on leave, rail mark, snapshot before destroy",
-      "pr": 4,
-      "wave": 2
-    },
-    "T-22": {
-      "status": "todo",
-      "note": "PR 4 render green, round-trip evidence, independent read of the pilot-write surface, review. MERGE CONDITION (stop 4): the draft/selection/undo round-trip demo is recorded and the pilot has watched or signed it",
-      "pr": 4,
-      "wave": 2
-    },
-    "T-26": {
-      "status": "todo",
-      "note": "PR F (state pr 0): red tests restorePlan, settle counter, focuser registry (frame.test.ts)",
-      "pr": 0,
-      "wave": 2
-    },
-    "T-27": {
-      "status": "todo",
-      "note": "PR F (state pr 0): checks and review",
-      "pr": 0,
-      "wave": 2
-    },
-    "T-16b": {
-      "status": "todo",
-      "note": "STOP after PR 3: pilot functional review of the read side (fixtures, Reading/Bench/Proof/Source at 1440 and 390, editor read-only); PR 4 waits for his go",
-      "pr": 3,
-      "wave": 2,
-      "size": "S",
-      "waits": "pilot"
+      "note": "S1 demonstration, checks, review",
+      "at": "2026-12-22T04:03:46+01:00",
+      "pr": 2
     }
+  },
+  "plan": {
+    "effort": "L; about 16 agent-sessions (PR 1 7, PR 2 9) against 38.75 in the reduction note",
+    "delivery": "PR 1 story/st-205-laws-read starts at validation; PR 2 story/st-205-laws-check waits for #510 with T-10, T-11 and the repo input",
+    "watch": "P-1 plain page instead of CodeMirror, P-2 repo input on law.check, P-3 no frame PR. The pilot reads PR 1 before PR 2."
   }
 }
