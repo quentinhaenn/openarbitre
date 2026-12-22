@@ -594,7 +594,7 @@ pub(super) fn plan_findings(
         };
         let id = r.diag.message.split_whitespace().nth(1).unwrap_or("");
         let file = if r.file.is_empty() {
-            "01_story.md".to_string()
+            "sheet".to_string()
         } else {
             format!("{}#{id}", r.file)
         };

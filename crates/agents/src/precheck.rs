@@ -21,7 +21,7 @@ fn found(rule: &'static str, file: &str, line: usize) -> Finding {
     }
 }
 
-const SHEET: &str = "01_story.md";
+const SHEET: &str = "sheet";
 
 /// `sheet` phase. `story` is the story number; `has_zone(file)`: the file has a zone on the base
 /// or is declared in the story's own `zones.toml`.
@@ -196,7 +196,7 @@ mod tests {
         let sheet = format!("{GOOD}\n**RG-76-3 Orphan**\n");
         assert_eq!(
             rules(&precheck_sheet(&sheet, "76", |_| true)),
-            [("rule_not_planned", "01_story.md", 7)]
+            [("rule_not_planned", "sheet", 7)]
         );
     }
 
@@ -205,7 +205,7 @@ mod tests {
         let sheet = "**T-1 Bare**\n- Rules: RG-76-1\n- Files: a.rs\n";
         assert_eq!(
             rules(&precheck_sheet(sheet, "76", |_| true)),
-            [("task_bullet_missing", "01_story.md", 1)]
+            [("task_bullet_missing", "sheet", 1)]
         );
     }
 
