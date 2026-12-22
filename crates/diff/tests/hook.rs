@@ -220,6 +220,9 @@ fn the_target_is_the_real_file_or_an_error() {
     fs::create_dir_all(&away).unwrap();
     symlink(&away, &dir).unwrap();
     assert_eq!(target(&dir).unwrap(), away.join("pre-push"));
+    let deep = target(&dir.join("a/b")).unwrap();
+    assert_eq!(deep, away.join("a/b/pre-push"), "a link above");
+    assert!(target(&d.join("a/../../b")).is_err(), "`..` of nothing");
     symlink(d.join("mine"), away.join("pre-push")).unwrap();
     assert!(target(&dir).is_err(), "the file leads nowhere");
     fs::write(d.join("mine"), "").unwrap();

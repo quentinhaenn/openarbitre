@@ -441,8 +441,8 @@ async fn install_hook<S: Store>(view: &ModuleStore<'_, S>) -> Result<Output, Act
         return Err(refusal(
             "hook_development_build",
             format!(
-                "a development build installs no hook in {}: use the installed `anvil`, or a repository in the temporary directory",
-                hooks.display()
+                "a development build writes no hook at {}: use the installed `anvil`, or a repository in the temporary directory",
+                target.as_ref().unwrap_or(&hooks).display()
             ),
         ));
     }

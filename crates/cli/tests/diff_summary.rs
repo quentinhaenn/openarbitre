@@ -956,7 +956,10 @@ fn a_development_build_follows_no_link_out_of_the_temporary_directory() {
         (hooks.join("nothing"), "a missing file inside"),
     ] {
         symlink(&to, hooks.join("pre-push")).unwrap();
-        assert_eq!(fails(&install()), refused, "{what}");
+        let got = install();
+        assert_eq!(fails(&got), refused, "{what}");
+        let says = doc(&got)["error"]["message"].to_string();
+        assert_eq!(says.contains("/away/there: "), to == there, "{says}");
         std::fs::remove_file(hooks.join("pre-push")).unwrap();
     }
     std::fs::remove_dir_all(&hooks).unwrap();
