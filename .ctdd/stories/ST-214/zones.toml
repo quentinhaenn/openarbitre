@@ -1,27 +1,27 @@
 # ST-214 zones: format in CONTRIBUTING.md. A file not listed gets Full.
-# Full by design (presence wrapper): store.tsx, pilotSend.ts and its test.
-# NOT edited, Full by omission: api.ts, presence.ts, App.tsx, any serve/ file, docs/contract/, any .rs file.
-# Right after PR 1 through `message` (I-4), not edited either: Review.tsx, Laws.tsx, Story.tsx, modules.ts.
+# Not edited: presence.ts, App.tsx, crates/cli/src/serve/, docs/contract/, any .rs file.
 Full = [
+  "crates/web/ui/src/api.ts",
+  "crates/web/ui/src/api.test.ts",
   "crates/web/ui/src/store.tsx",
-  "crates/web/ui/src/pilotSend.ts",
-  "crates/web/ui/src/pilotSend.test.ts",
+  "crates/web/ui/render/lost-answer.mjs",
 ]
 Std = [
   "crates/web/ui/src/card.ts",
   "crates/web/ui/src/card.test.ts",
 ]
 Gen = [
-  "crates/web/ui/src/agentPanel.ts",
-  "crates/web/ui/src/agentPanel.test.ts",
   "crates/web/ui/src/setup.ts",
   "crates/web/ui/src/setup.test.ts",
-  "crates/web/ui/src/screens/AgentPanel.tsx",
   "crates/web/ui/src/screens/SetupPanel.tsx",
-  "crates/web/ui/src/screens/Project.tsx",
-  "crates/web/ui/src/screens/Environments.tsx",
-  "crates/web/ui/src/screens/Agenda.tsx",
   "crates/web/ui/src/screens/Knowledge.tsx",
   "crates/web/ui/src/screens/ComputeSummary.tsx",
+  "crates/web/ui/src/screens/Agenda.tsx",
+  "crates/web/ui/src/screens/Inbox.tsx",
+  "crates/web/ui/src/screens/Project.tsx",
+  "crates/web/ui/src/screens/Sessions.tsx",
+  "crates/web/ui/src/screens/Cockpit.tsx",
+  "crates/web/ui/src/screens/Environments.tsx",
+  "crates/web/ui/render/review-live.mjs",
   ".ctdd/stories/ST-214/**",
 ]

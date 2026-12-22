@@ -147,3 +147,20 @@ Each finding was checked against the code on `origin/main` before acceptance (fe
 Additions of the pilot (not DA findings), applied in the same commit: P-1 (RG-17, outcome table, wrong case h, arbitration 9), P-2 (RG-14, RG-19, AC-3), P-3 (RG-18, AC-9), P-4 (RG-19, AC-10, "Guarantees per action"), the local-warning study (arbitration 8, `02_specs.md`).
 
 One point the pass did not see and the fold found: ST-208 PR 1 is not on `origin/main` (branch `origin/story/st-208-bound-transitions`), so the per-action table restates A's answers and is confirmed against that PR at T-3.
+
+---
+
+# Second version, 2026-12-22
+
+Everything above is about the first version (99cdf9cc). It was never signed. Between the two, `main` moved: #577 (ST-211) fixed `runInWindow` and `run` for a lost answer, with the id `unreachable`; ST-208 and ST-216 were merged and signed; #586 (ST-220) keeps an unknown merge written in its box.
+
+| First version | Second version | Why |
+|---|---|---|
+| new id `outcome_unknown`, constant `NOT_CONFIRMED` | `main`'s `unreachable` and `UNKNOWN_OUTCOME`, reworded (RG-04) | already used and tested on `main` |
+| new module `pilotSend.ts` with four flow functions (I-1, RG-15) | one function, `sent`, and the store as it is | I-1 asked for flows because no test could reach the store; a headless journey now can |
+| `guardPrompt` around the prompt (I-2) | the same guard inside `ensureWindow` and the critical proof | same effect, and it also covers the header's buttons |
+| `Agenda`, `Knowledge`, `ComputeSummary`, `SetupPanel` | the same, plus `Inbox`, `Project`, `Sessions`, `Cockpit`, `Environments` | they lose the doubt too (G-7) |
+| not seen | presence verbs called outside the paths (G-4, RG-20), the browser's own resend (RG-21) | found while rereading and by measure |
+| per-action table from stream A's answers | the table of the signed contracts | ST-208 and ST-216 are on `main` |
+| optional PR 3, a mark on each control | nothing generic (arbitration 4) | the riskiest screens keep the words in place |
+| two PRs, about six sessions | one PR, about three | less code |
