@@ -2,6 +2,7 @@
 //! Zones, diffs and file reads are the caller's: it passes data and closures.
 
 use crate::sheet::parse_sheet;
+use crate::work::TaskStatus;
 
 /// One reason a submit is refused (`precheck_failed`) or warned about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -57,8 +58,8 @@ pub struct Changed {
 pub struct CodeInput<'a> {
     /// `ST-76`: the id an `#[ignore]` reason must carry.
     pub story_id: &'a str,
-    /// Text of the story's `state.json`.
-    pub state_json: &'a str,
+    /// The story's tasks as the store holds them: `(T-n, status)` (ST-197 RG-197-10).
+    pub tasks: &'a [(String, TaskStatus)],
     /// Files named in the sheet's task bullets.
     pub named: &'a [String],
     pub changed: &'a [Changed],
@@ -104,20 +105,7 @@ fn weak(line: &str) -> bool {
 /// `code` phase; `is_full(path)`: zone `Full` on the base.
 pub fn precheck_code(i: &CodeInput, is_full: impl Fn(&str) -> bool) -> Outcome {
     let mut o = Outcome::default();
-    let state = format!(".ctdd/stories/{}/state.json", i.story_id);
-    let tasks = serde_json::from_str::<serde_json::Value>(i.state_json)
-        .ok()
-        .and_then(|v| v.get("tasks").and_then(|t| t.as_object().cloned()))
-        .unwrap_or_default();
-    if tasks.is_empty() {
-        o.findings.push(found("tasks_not_done", &state, 0));
-    }
-    for (id, t) in &tasks {
-        if t.get("status").and_then(|s| s.as_str()) != Some("done") {
-            o.findings
-                .push(found("tasks_not_done", &format!("{state}#{id}"), 0));
-        }
-    }
+    // ST-197 T-4: `tasks_not_done` from `i.tasks` (RG-197-10).
     for c in i.changed {
         if !excluded(&c.path, i.story_id, i.named) && !i.named.contains(&c.path) {
             o.findings.push(found("file_not_planned", &c.path, 0));
@@ -211,12 +199,22 @@ mod tests {
         );
     }
 
-    const DONE: &str = r#"{"tasks":{"T-2":{"status":"done"},"T-3":{"status":"done"}}}"#;
+    fn tasks(list: &[(&str, TaskStatus)]) -> Vec<(String, TaskStatus)> {
+        list.iter().map(|(id, s)| ((*id).into(), *s)).collect()
+    }
 
-    fn code<'a>(named: &'a [String], changed: &'a [Changed], state: &'a str) -> CodeInput<'a> {
+    fn done() -> Vec<(String, TaskStatus)> {
+        tasks(&[("T-2", TaskStatus::Done), ("T-3", TaskStatus::Done)])
+    }
+
+    fn code<'a>(
+        named: &'a [String],
+        changed: &'a [Changed],
+        tasks: &'a [(String, TaskStatus)],
+    ) -> CodeInput<'a> {
         CodeInput {
             story_id: "ST-76",
-            state_json: state,
+            tasks,
             named,
             changed,
             light: false,
@@ -251,34 +249,43 @@ mod tests {
         ];
         let n = named();
         assert_eq!(
-            precheck_code(&code(&n, &changed, DONE), |_| false),
+            precheck_code(&code(&n, &changed, &done()), |_| false),
             Outcome::default()
         );
     }
 
+    // CTDD: RG-197-10, RG-197-26
     #[test]
-    fn a_task_not_done_or_a_missing_map_is_refused() {
+    fn a_task_not_done_is_refused_by_its_id() {
         let n = named();
-        let todo = r#"{"tasks":{"T-2":{"status":"done"},"T-3":{"status":"todo"}}}"#;
-        let o = precheck_code(&code(&n, &[], todo), |_| false);
-        assert_eq!(
-            rules(&o.findings),
-            [("tasks_not_done", ".ctdd/stories/ST-76/state.json#T-3", 0)]
-        );
-        for bad in ["{}", r#"{"tasks":{}}"#, "not json"] {
-            let o = precheck_code(&code(&n, &[], bad), |_| false);
+        for bad in [
+            TaskStatus::Todo,
+            TaskStatus::InProgress,
+            TaskStatus::Blocked,
+        ] {
+            let t = tasks(&[("T-2", TaskStatus::Done), ("T-3", bad)]);
+            let o = precheck_code(&code(&n, &[], &t), |_| false);
             assert_eq!(
                 rules(&o.findings),
-                [("tasks_not_done", ".ctdd/stories/ST-76/state.json", 0)]
+                [("tasks_not_done", "story_task:T-3", 0)],
+                "{bad:?}"
             );
         }
+    }
+
+    // CTDD: RG-197-10, RG-197-26
+    #[test]
+    fn no_task_at_all_is_refused() {
+        let n = named();
+        let o = precheck_code(&code(&n, &[], &[]), |_| false);
+        assert_eq!(rules(&o.findings), [("tasks_not_done", "story_task:*", 0)]);
     }
 
     #[test]
     fn a_file_outside_the_sheet_is_refused_but_glue_of_another_crate_is_too() {
         let n = named();
         let changed = [ch("crates/a/src/y.rs", &[]), ch("crates/b/src/lib.rs", &[])];
-        let o = precheck_code(&code(&n, &changed, DONE), |_| false);
+        let o = precheck_code(&code(&n, &changed, &done()), |_| false);
         assert_eq!(
             rules(&o.findings),
             [
@@ -297,7 +304,7 @@ mod tests {
             ("#[ignore = \"live run, ST-76\"]", false),
         ] {
             let changed = [ch("crates/a/src/x.rs", &["assert_eq!(1, 1);", text])];
-            let o = precheck_code(&code(&n, &changed, DONE), |_| false);
+            let o = precheck_code(&code(&n, &changed, &done()), |_| false);
             let want: &[(&str, &str, usize)] = if refused {
                 &[("ignore_without_reason", "crates/a/src/x.rs", 2)]
             } else {
@@ -314,7 +321,7 @@ mod tests {
             "crates/a/src/x.rs",
             &["assert!(r.is_ok());", "assert!(!v.is_empty());"],
         )];
-        let o = precheck_code(&code(&n, &weak_only, DONE), |_| false);
+        let o = precheck_code(&code(&n, &weak_only, &done()), |_| false);
         assert_eq!(
             rules(&o.findings),
             [("weak_assertions_only", "crates/a/src/x.rs", 1)]
@@ -324,12 +331,12 @@ mod tests {
             &["assert!(r.is_ok());", "assert_eq!(v, 2);"],
         )];
         assert_eq!(
-            precheck_code(&code(&n, &mixed, DONE), |_| false),
+            precheck_code(&code(&n, &mixed, &done()), |_| false),
             Outcome::default()
         );
         let value = [ch("crates/a/src/x.rs", &["assert!(r.is_some() == true);"])];
         assert_eq!(
-            precheck_code(&code(&n, &value, DONE), |_| false),
+            precheck_code(&code(&n, &value, &done()), |_| false),
             Outcome::default()
         );
     }
@@ -342,7 +349,8 @@ mod tests {
             ch("crates/web/dist/app.js", &[]),
             ch("Cargo.lock", &[]),
         ];
-        let mut i = code(&n, &changed, DONE);
+        let t = done();
+        let mut i = code(&n, &changed, &t);
         i.light = true;
         assert_eq!(precheck_code(&i, |_| true), Outcome::default());
     }
@@ -351,7 +359,7 @@ mod tests {
     fn the_story_directory_is_the_story_id_not_the_lowercased_work_item() {
         let n = named();
         let changed = [ch(".ctdd/stories/st-76/state.json", &[])];
-        let o = precheck_code(&code(&n, &changed, DONE), |_| false);
+        let o = precheck_code(&code(&n, &changed, &done()), |_| false);
         assert_eq!(
             rules(&o.findings),
             [("file_not_planned", ".ctdd/stories/st-76/state.json", 0)]
@@ -362,7 +370,8 @@ mod tests {
     fn light_refuses_a_full_file_unless_the_pilot_lightened_then_it_warns() {
         let n = named();
         let changed = [ch("crates/a/src/x.rs", &[])];
-        let mut i = code(&n, &changed, DONE);
+        let t = done();
+        let mut i = code(&n, &changed, &t);
         i.light = true;
         let o = precheck_code(&i, |p| p == "crates/a/src/x.rs");
         assert_eq!(

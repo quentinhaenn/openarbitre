@@ -1412,6 +1412,18 @@ pub(super) async fn raise_cap<S: Store>(
         .map(drop)
 }
 
+/// What step 1 of a submit found (ST-197 RG-197-23, RG-197-26).
+// `lock` and `zone` are for the step-2 batch (T-4, T-5).
+#[allow(dead_code)]
+struct CheckedSubmit {
+    head: String,
+    warnings: Vec<String>,
+    /// The lock a skeleton submit sealed.
+    lock: Option<anvil_ctdd::lock::Lock>,
+    /// The strongest zone of a sheet submit.
+    zone: Option<&'static str>,
+}
+
 /// What the router and the code pack read at the validated bases of `rec`: the sheet's text and the story's lock.
 pub(super) struct Reads {
     pub num: String,
@@ -1637,6 +1649,18 @@ pub(super) fn story_of(name: &str) -> Option<(String, String)> {
         .then(|| (name.to_uppercase(), n.into()))
 }
 
+/// The strictest zone (`full`, `std`, `gen`) `zones` gives `files`; `""` when it covers none (ST-197 RG-197-23).
+#[cfg_attr(not(test), allow(dead_code))]
+fn strongest_zone(_files: &[String], _zones: &zones::Zones) -> &'static str {
+    todo!("ST-197 T-4")
+}
+
+/// The `lock` field of a `story_lock` record: `{tests, files}` (ST-197 RG-197-1).
+#[cfg_attr(not(test), allow(dead_code))]
+fn lock_json(_lock: &anvil_ctdd::lock::Lock) -> String {
+    todo!("ST-197 T-5")
+}
+
 /// `Zone` of the cycle rules from the diff crate's.
 fn zone_of(z: zones::Zone) -> Zone {
     match z {
@@ -1786,6 +1810,21 @@ fn seal_skeleton(
     cited: &[String],
     run: &dyn Fn(&Path, &[Sealed]) -> Vec<RunResult>,
 ) -> Result<anvil_ctdd::lock::Lock, Vec<Violation>> {
+    let lock = seal_at(copy, head, cited).map_err(|why| {
+        vec![Violation {
+            subject: why,
+            kind: Kind::NotRun,
+            detail: String::new(),
+        }]
+    })?;
+    let bad = anvil_ctdd::lock::check_red(&lock, &run(copy, &lock.tests));
+    if bad.is_empty() { Ok(lock) } else { Err(bad) }
+}
+
+/// The lock of the `cited` rules over the tree `head`: nothing is run (ST-197 RG-197-26).
+/// `Err` when the tree or a listed blob cannot be read: an unread base never gives an empty lock.
+// ST-197 T-5: git errors are still swallowed here.
+fn seal_at(copy: &Path, head: &str, cited: &[String]) -> Result<anvil_ctdd::lock::Lock, String> {
     let paths = checkout::tree_files(copy, head).unwrap_or_default();
     let tagged: Vec<(String, Sealed)> = tests_at(copy, head, &paths)
         .into_iter()
@@ -1818,9 +1857,7 @@ fn seal_skeleton(
             files,
         });
     }
-    let lock = anvil_ctdd::lock::seal(cited, &tagged, &domains);
-    let bad = anvil_ctdd::lock::check_red(&lock, &run(copy, &lock.tests));
-    if bad.is_empty() { Ok(lock) } else { Err(bad) }
+    Ok(anvil_ctdd::lock::seal(cited, &tagged, &domains))
 }
 
 /// Code submit: sealed tests, locked files (`Locked::Bytes`) and files outside `allowed` (plus the story folder and `Cargo.lock`), `base` to `head`; sorted.
@@ -2807,7 +2844,8 @@ impl<R: anvil_core::Repo> Agents<R> {
         session_fence(&before, by)?;
         let rev0 = before.rec.rev();
         let phase = current_name(&before.rec);
-        let (head, warnings) = self.check_submit(by, name, &before, &phase).await?;
+        let CheckedSubmit { head, warnings, .. } =
+            self.check_submit(by, name, &before, &phase, ctx).await?;
         let docs = sheet_docs(by, name, &phase, &head);
         let digest = digest_text(&head, &docs);
         self.seam("prechecked");
@@ -2863,19 +2901,26 @@ impl<R: anvil_core::Repo> Agents<R> {
     /// The head the next copy starts at, and the prechecks of RG-76-5 for a story's `sheet` and
     /// `code`: a finding refuses the submit (`precheck_failed`), a warning is returned. A
     /// session with no copy has no head (empty) and no precheck.
-    async fn check_submit(
+    async fn check_submit<S: Store>(
         &self,
         by: &Rec,
         name: &str,
         st: &Stored,
         phase: &str,
-    ) -> Result<(String, Vec<String>), ActionError> {
+        _ctx: &Context<'_, S>,
+    ) -> Result<CheckedSubmit, ActionError> {
+        let checked = |head: String, warnings: Vec<String>| CheckedSubmit {
+            head,
+            warnings,
+            lock: None,
+            zone: None,
+        };
         if by.copy.is_empty() {
-            return Ok((String::new(), Vec::new()));
+            return Ok(checked(String::new(), Vec::new()));
         }
         let head = self.repo.head(&by.copy).await.ok();
         let (Some((story, num)), "sheet" | "skeleton" | "code") = (story_of(name), phase) else {
-            return Ok((head.unwrap_or_default(), Vec::new()));
+            return Ok(checked(head.unwrap_or_default(), Vec::new()));
         };
         let fail = |why: String| to_error(Refusal::new(PRECHECK_FAILED, "phase", why));
         let head = head.ok_or_else(|| fail("the copy's head cannot be read".into()))?;
@@ -2957,10 +3002,9 @@ impl<R: anvil_core::Repo> Agents<R> {
                     .unwrap_or_default();
                 let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
                 let phases = |n: &str| st.rec.phases.iter().any(|p| p.name == n);
-                let state_json = at(&head, "state.json").ok().flatten().unwrap_or_default();
                 let input = CodeInput {
                     story_id: &story,
-                    state_json: &state_json,
+                    tasks: &[],
                     named: &named,
                     changed: &changed,
                     light: phases("sheet") && !phases("skeleton"),
@@ -2991,7 +3035,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             return Err(fail(all.join("; ")));
         }
         let warned = outcome.warnings.iter().map(show).collect();
-        Ok((head, warned))
+        Ok(checked(head, warned))
     }
 
     /// RG-ST39-2.3: a session sets the main review once, the pilot may change it (with `rev`,

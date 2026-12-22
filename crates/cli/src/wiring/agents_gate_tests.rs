@@ -1,0 +1,498 @@
+//! ST-197 T-4, T-5: the submit gate reads tasks from the store; lock and zone are written by the
+//! hand-over (RG-197-23, RG-197-26).
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use anvil_codegraph::rust::items::sha256_hex;
+use anvil_core::{
+    ApplyError, DeviceId, LocalChange, Position, RecordId, Report, Stamp, StoreError, Watermark,
+    Write,
+};
+
+use super::super::{strongest_zone, zones};
+use super::*;
+
+const LAW: &str = include_str!("../../../ctdd/tests/laws/pricing.law");
+const SPEC: &str = include_str!("../../../ctdd/tests/laws/pricing.spec");
+const LAW_SHEET: &str = "**T-1 t**\n- Rules: REF-01\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
+/// The sheet at the skeleton base cites RG-9-2; the one at the sheet base (`SHEET`) does not.
+const SKELETON_SHEET: &str = "**RG-9-1 x**\n**RG-9-2 y**\n**T-1 t**\n- Rules: RG-9-1, RG-9-2\n- Files: crates/a/src/x.rs\n- Reuse: y\n";
+const TEST_FILE: &str = "crates/a/tests/t.rs";
+const TEST: &str = "// CTDD: RG-9-2\n#[test]\nfn t1() {\n    assert_eq!(1, 1);\n}\n";
+const OWN: &str = ".ctdd/stories/ST-9/zones.toml";
+const STATE_FILE: &str = ".ctdd/stories/ST-9/state.json";
+
+fn p(name: &str) -> String {
+    anvil_agents::key::scoped("p", name)
+}
+
+/// Field `k` of the record `st-9` of `cat` in project `p`; `""` when absent.
+fn of_story(f: &Fx, cat: &str, k: &str) -> String {
+    f.field(cat, &p("st-9"), k)
+}
+
+impl Fx {
+    /// `st-9` with `phase` in progress, the earlier phases validated, entries at `bases`.
+    fn at_phase(&self, phase: &str, bases: &[(&str, &str)]) {
+        let mut rec = self.get("st-9");
+        let at = rec.phases.iter().position(|x| x.name == phase).unwrap();
+        for (i, x) in rec.phases.iter_mut().enumerate() {
+            x.state = match i.cmp(&at) {
+                std::cmp::Ordering::Less => P::Validated,
+                std::cmp::Ordering::Equal => P::InProgress,
+                std::cmp::Ordering::Greater => P::Closed,
+            };
+        }
+        for (name, base) in bases {
+            let mut e = entry("validated", name, "pilot");
+            e.base = (*base).into();
+            rec.history.push(e);
+        }
+        self.put("st-9", &rec);
+    }
+
+    /// A session `id` in the copy of `st-9`, launched at `base`.
+    fn copy_session(&self, id: &str, role: &str, phase: &str, base: &str) {
+        self.keyed(id, "st-9", role, phase, 1);
+        let copy = self.dir.join("copy").to_string_lossy().into_owned();
+        self.put_field("session", id, "copy", &copy);
+        self.put_field("session", id, "base", base);
+    }
+
+    fn copy_text(&self, file: &str) -> String {
+        std::fs::read_to_string(self.dir.join("copy").join(file)).unwrap()
+    }
+}
+
+/// `st-9` at `skeleton`, its session `s-3`, the laws in the copy: the submit seals them.
+fn skeleton_ready(tag: &str) -> Fx {
+    let f = fx_builtin(tag);
+    f.sheet_repo(STD_X);
+    f.write_copy(".ctdd/stories/ST-9/01_story.md", LAW_SHEET);
+    f.write_copy(STATE_FILE, "{}\n");
+    f.write_copy("laws/pricing.law", LAW);
+    f.write_copy("laws/pricing.spec", SPEC);
+    let head = f.commit_copy("skeleton");
+    f.at_phase("skeleton", &[("sheet", COMMIT)]);
+    f.copy_session("s-3", "skeleton", "skeleton", &head);
+    f
+}
+
+fn law_lock() -> serde_json::Value {
+    serde_json::json!({"tests": [], "files": [
+        ["laws/pricing.law", sha256_hex(LAW.as_bytes())],
+        ["laws/pricing.spec", sha256_hex(SPEC.as_bytes())],
+    ]})
+}
+
+fn stored_lock(f: &Fx) -> serde_json::Value {
+    let text = of_story(f, "story_lock", "lock");
+    assert_ne!(text, "", "no story_lock record");
+    serde_json::from_str(&text).unwrap()
+}
+
+/// Writes of the categories a hand-over touches.
+fn handover_writes(f: &Fx) -> usize {
+    let all = block_on(anvil_core::Store::writes_since(&f.store, Position::START))
+        .unwrap()
+        .unwrap();
+    let ours = ["chantier", "story_lock", "story_plan", "push"];
+    all.iter()
+        .filter(|(_, w)| ours.contains(&w.record.category.as_str()))
+        .count()
+}
+
+/// Records the categories of each batch.
+struct Batches<'a> {
+    inner: &'a anvil_sqlite::SqliteStore,
+    seen: RefCell<Vec<Vec<String>>>,
+}
+
+impl anvil_core::Store for Batches<'_> {
+    async fn device(&self) -> Result<DeviceId, StoreError> {
+        self.inner.device().await
+    }
+    async fn reserve_stamp(&self, pt: u64) -> Result<Stamp, ApplyError> {
+        self.inner.reserve_stamp(pt).await
+    }
+    async fn apply_local(&self, pt: u64, c: &[LocalChange]) -> Result<Vec<Write>, ApplyError> {
+        let cats = c.iter().map(|x| x.record.category.clone()).collect();
+        self.seen.borrow_mut().push(cats);
+        self.inner.apply_local(pt, c).await
+    }
+    async fn apply(&self, batch: &[Write]) -> Result<Report, ApplyError> {
+        let cats = batch.iter().map(|x| x.record.category.clone()).collect();
+        self.seen.borrow_mut().push(cats);
+        self.inner.apply(batch).await
+    }
+    async fn writes_of(&self, record: &RecordId) -> Result<Vec<Write>, StoreError> {
+        self.inner.writes_of(record).await
+    }
+    async fn state(&self, record: &RecordId) -> Result<Option<RecordState>, StoreError> {
+        self.inner.state(record).await
+    }
+    async fn records(
+        &self,
+        module: &str,
+        category: &str,
+    ) -> Result<Vec<(RecordId, RecordState)>, StoreError> {
+        self.inner.records(module, category).await
+    }
+    async fn writes_since(&self, from: Position) -> Result<Vec<(Position, Write)>, StoreError> {
+        self.inner.writes_since(from).await
+    }
+    async fn watermark(&self, peer: DeviceId) -> Result<Option<Watermark>, StoreError> {
+        self.inner.watermark(peer).await
+    }
+    async fn advance_watermark(&self, peer: DeviceId, to: Watermark) -> Result<(), StoreError> {
+        self.inner.advance_watermark(peer, to).await
+    }
+}
+
+/// An accepted submit of session `id`; returns the batches that wrote `category`.
+fn batches_writing(f: &Fx, id: &str, category: &str) -> Vec<Vec<String>> {
+    let now = f.get("st-9").attempt().to_string();
+    f.put_field("session", id, "attempt", &now);
+    f.put_field("session", id, "state", "active");
+    let by = f.rec_of(id);
+    let spy = Batches {
+        inner: &f.store,
+        seen: RefCell::default(),
+    };
+    let base = f.ctx(None);
+    let ctx = Context {
+        projects: base.projects,
+        author: base.author,
+        clock: &f.clock,
+        store: ModuleStore::new(&spy, "agents", base.author, &f.clock),
+        ai: None,
+        principal: base.principal.clone(),
+    };
+    block_on(f.agents.submit_by(&by, "st-9", &ctx))
+        .expect("ready")
+        .expect("accepted");
+    let seen = spy.seen.borrow();
+    seen.iter()
+        .filter(|b| b.iter().any(|c| c == category))
+        .cloned()
+        .collect()
+}
+
+/// The next submit fails at the hand-over: the work item moves between the two steps.
+fn move_in_the_gap(f: &Rc<Fx>) {
+    let g = f.clone();
+    let done = std::cell::Cell::new(false);
+    f.agents.set_seam(move |at| {
+        if at == "prechecked" && !done.replace(true) {
+            let mut rec = g.get("st-9");
+            rec.history.push(entry("law_saved", "", "pilot"));
+            g.put("st-9", &rec);
+        }
+    });
+}
+
+// ---- T-4: tasks ----
+
+// CTDD: RG-197-10, RG-197-26
+#[test]
+fn the_tasks_of_the_store_gate_the_code_submit_not_the_state_json_of_the_commit() {
+    let f = fx_builtin("gate-tasks");
+    f.validated(STD_X, "light");
+    f.code_session();
+    f.write_copy(STATE_FILE, r#"{"tasks":{"T-1":{"status":"done"}}}"#);
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.commit_copy("code");
+    f.task("T-1", "todo");
+    let why = f.submit_as("s-2").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let m = why.message();
+    assert!(m.contains("tasks_not_done story_task:T-1:0"), "{m}");
+    f.write_copy(STATE_FILE, r#"{"tasks":{"T-1":{"status":"todo"}}}"#);
+    f.commit_copy("file says todo");
+    f.task("T-1", "done");
+    let out = f.submit_as("s-2").unwrap();
+    assert_eq!(txt(&out, "state"), "to_validate");
+}
+
+// CTDD: RG-197-10
+#[test]
+fn only_the_tasks_of_this_story_in_this_project_count() {
+    let f = fx_builtin("gate-tasks-scope");
+    f.validated(STD_X, "light");
+    f.code_session();
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.commit_copy("code");
+    f.task_of("q", "st-9", "T-1", "done");
+    f.task_of("p", "st-8", "T-1", "done");
+    let why = f.submit_as("s-2").unwrap_err();
+    let m = why.message();
+    assert!(m.contains("tasks_not_done story_task:*:0"), "{m}");
+    f.task("T-1", "done");
+    f.task_of("p", "st-8", "T-2", "todo");
+    f.task_of("q", "st-9", "T-2", "todo");
+    let out = f.submit_as("s-2").unwrap();
+    assert_eq!(txt(&out, "state"), "to_validate");
+}
+
+// ---- T-4: zone ----
+
+// CTDD: RG-197-23
+#[test]
+fn strongest_zone_is_the_strictest_of_the_named_files_and_empty_when_none_is_listed() {
+    let toml = "Full = [\"f.rs\"]\nStd = [\"s.rs\"]\nGen = [\"g.rs\"]\n";
+    let z = zones::parse(&[("zones.toml", toml)]).unwrap();
+    for (files, want) in [
+        (&["g.rs"][..], "gen"),
+        (&["g.rs", "s.rs"], "std"),
+        (&["s.rs", "f.rs", "g.rs"], "full"),
+        // a file the story does not list is Full by omission
+        (&["s.rs", "new.rs"], "full"),
+        (&["new.rs"], ""),
+        (&[], ""),
+    ] {
+        assert_eq!(strongest_zone(&strs(files), &z), want, "{files:?}");
+    }
+}
+
+/// `st-9` at `sheet` with its own `zones.toml`, the sheet naming `x.rs` and `w.rs`.
+fn sheet_ready(tag: &str, own: &str) -> Fx {
+    let f = fx_builtin(tag);
+    f.sheet_repo("Std = [\"crates/a/src/x.rs\"]\nGen = [\"crates/a/src/w.rs\"]\n");
+    let two = SHEET.replace("crates/a/src/x.rs", "crates/a/src/x.rs, crates/a/src/w.rs");
+    f.write_copy(".ctdd/stories/ST-9/01_story.md", &two);
+    f.write_copy(OWN, own);
+    f.commit_copy("zones");
+    f
+}
+
+const BOTH_STD: &str = "Std = [\"crates/a/src/x.rs\", \"crates/a/src/w.rs\"]\n";
+
+// CTDD: RG-197-23
+#[test]
+fn a_sheet_submit_stores_the_strongest_zone_of_the_storys_zones() {
+    let x = "\"crates/a/src/x.rs\"";
+    let w = "\"crates/a/src/w.rs\"";
+    for (tag, own, want) in [
+        ("std", BOTH_STD.to_string(), "std"),
+        ("gen", format!("Gen = [{x}, {w}]\n"), "gen"),
+        ("one-full", format!("Std = [{x}]\nFull = [{w}]\n"), "full"),
+        ("unlisted", format!("Std = [{x}]\n"), "full"),
+    ] {
+        let f = sheet_ready(&format!("gate-zone-{tag}"), &own);
+        f.submit_as("s-1").unwrap();
+        assert_eq!(of_story(&f, "story_plan", "zone"), want, "{tag}");
+    }
+}
+
+// CTDD: RG-197-23, RG-197-26
+#[test]
+fn a_refused_sheet_submit_writes_no_zone_and_an_accepted_one_writes_it_with_the_entry() {
+    let f = Rc::new(sheet_ready("gate-zone-refused", BOTH_STD));
+    f.write_copy(".ctdd/stories/ST-9/01_story.md", "**T-1 bare**\n");
+    f.commit_copy("bad sheet");
+    assert_eq!(refused(f.submit_as("s-1")), "precheck_failed");
+    assert_eq!(of_story(&f, "story_plan", "zone"), "");
+    f.write_copy(".ctdd/stories/ST-9/01_story.md", SHEET);
+    f.commit_copy("good sheet");
+    move_in_the_gap(&f);
+    assert_eq!(refused(f.submit_as("s-1")), "phase_changed");
+    assert_eq!(of_story(&f, "story_plan", "zone"), "");
+    let batches = batches_writing(&f, "s-1", "story_plan");
+    assert_eq!(batches.len(), 1);
+    assert!(batches[0].iter().any(|c| c == "chantier"), "{batches:?}");
+    assert_eq!(of_story(&f, "story_plan", "zone"), "std");
+}
+
+// CTDD: RG-197-23
+#[test]
+fn a_later_sheet_submit_updates_the_zone_and_keeps_the_plan() {
+    let f = sheet_ready("gate-zone-later", BOTH_STD);
+    f.put_field("story_plan", &p("st-9"), "effort", "high");
+    f.submit_as("s-1").unwrap();
+    assert_eq!(of_story(&f, "story_plan", "zone"), "std");
+    let mut rec = f.get("st-9");
+    rec.phases[0].state = P::InProgress;
+    f.put("st-9", &rec);
+    f.write_copy(OWN, "Full = [\"crates/a/src/x.rs\"]\n");
+    f.commit_copy("full now");
+    f.submit_as("s-1").unwrap();
+    assert_eq!(of_story(&f, "story_plan", "zone"), "full");
+    assert_eq!(of_story(&f, "story_plan", "effort"), "high");
+}
+
+// ---- T-5: lock ----
+
+// CTDD: RG-197-11, RG-197-26
+#[test]
+fn an_accepted_skeleton_submit_writes_the_lock_with_the_entry_and_nothing_in_the_copy() {
+    let f = skeleton_ready("gate-lock-ok");
+    let batches = batches_writing(&f, "s-3", "story_lock");
+    assert_eq!(batches.len(), 1, "one batch writes the lock");
+    assert!(batches[0].iter().any(|c| c == "chantier"), "{batches:?}");
+    assert_eq!(stored_lock(&f), law_lock());
+    assert_eq!(of_story(&f, "story_lock", "project"), "p");
+    assert_eq!(f.copy_text(STATE_FILE), "{}\n");
+}
+
+// CTDD: RG-197-26
+#[test]
+fn a_skeleton_submit_refused_at_the_hand_over_leaves_no_lock() {
+    let f = Rc::new(skeleton_ready("gate-lock-refused"));
+    move_in_the_gap(&f);
+    assert_eq!(refused(f.submit_as("s-3")), "phase_changed");
+    assert_eq!(of_story(&f, "story_lock", "lock"), "");
+    assert_eq!(f.copy_text(STATE_FILE), "{}\n");
+    f.submit_as("s-3").unwrap();
+    assert_eq!(stored_lock(&f), law_lock());
+}
+
+// CTDD: RG-197-26
+#[test]
+fn a_replayed_skeleton_submit_writes_nothing_more() {
+    let f = skeleton_ready("gate-lock-replay");
+    f.submit_as("s-3").unwrap();
+    assert_eq!(stored_lock(&f), law_lock());
+    let before = handover_writes(&f);
+    assert_eq!(refused(f.submit_as("s-3")), "phase_transition_refused");
+    assert_eq!(handover_writes(&f), before);
+}
+
+/// `st-9` at `code`, tasks done: a test tagged by a rule that only the sheet at the skeleton
+/// base cites; the code session `s-2` launched at that base.
+fn code_ready(tag: &str) -> Fx {
+    let f = fx_builtin(tag);
+    f.sheet_repo(STD_X);
+    f.write_copy(".ctdd/stories/ST-9/01_story.md", SKELETON_SHEET);
+    f.write_copy(TEST_FILE, TEST);
+    let skeleton = f.commit_copy("skeleton");
+    f.at_phase("code", &[("sheet", COMMIT), ("skeleton", &skeleton)]);
+    f.copy_session("s-2", "codeur", "code", &skeleton);
+    f.task("T-1", "done");
+    f
+}
+
+fn plant_lock(f: &Fx, body_hash: &str) {
+    let lock = serde_json::json!({
+        "tests": [{"symbol": format!("{TEST_FILE}#t1"), "body_hash": body_hash}],
+        "files": [],
+    });
+    f.put_field("story_lock", &p("st-9"), "lock", &lock.to_string());
+    f.put_field("story_lock", &p("st-9"), "project", "p");
+}
+
+fn hash_of(src: &str) -> String {
+    let index = anvil_codegraph::extract_rust(src);
+    let t1 = index.symbols.iter().find(|s| s.symbol_id == "t1").unwrap();
+    t1.body_hash.clone()
+}
+
+/// The code commit weakens the sealed test and drops its rule from the sheet; returns the test.
+fn weaken(f: &Fx) -> String {
+    let edited = TEST.replace("1, 1", "2, 2");
+    f.write_copy(TEST_FILE, &edited);
+    f.write_copy(".ctdd/stories/ST-9/01_story.md", SHEET);
+    f.commit_copy("weaken");
+    edited
+}
+
+fn assert_sealed_changed(f: &Fx) {
+    let why = f.submit_as("s-2").unwrap_err();
+    assert_eq!(why.id(), "precheck_failed");
+    let m = why.message();
+    assert!(m.contains("sealed_changed crates/a/tests/t.rs#t1:0"), "{m}");
+}
+
+// CTDD: RG-197-26
+#[test]
+fn a_test_changed_after_the_skeleton_is_refused_with_no_lock_record() {
+    let f = code_ready("gate-code-norecord");
+    weaken(&f);
+    assert_sealed_changed(&f);
+    assert_eq!(of_story(&f, "story_lock", "lock"), "");
+}
+
+// CTDD: RG-197-26
+#[test]
+fn a_lock_record_that_matches_the_weakened_test_changes_nothing() {
+    let f = code_ready("gate-code-tampered");
+    let edited = weaken(&f);
+    plant_lock(&f, &hash_of(&edited));
+    assert_sealed_changed(&f);
+}
+
+// CTDD: RG-197-26: the sealed test passes, so a code submit that ran it as red would refuse.
+#[test]
+fn an_untouched_sealed_test_passes_whatever_the_lock_record_says() {
+    let f = code_ready("gate-code-ok");
+    plant_lock(&f, "bogus");
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.commit_copy("code");
+    let out = f.submit_as("s-2").unwrap();
+    assert_eq!(txt(&out, "state"), "to_validate");
+}
+
+// ---- fail closed ----
+
+fn assert_refused_and_nothing_written(f: &Fx, id: &str) {
+    let before = handover_writes(f);
+    assert_eq!(refused(f.submit_as(id)), "precheck_failed");
+    assert_eq!(handover_writes(f), before);
+}
+
+// CTDD: RG-197-26
+#[test]
+fn a_skeleton_base_that_is_not_a_commit_of_the_copy_refuses_the_code_submit() {
+    let f = code_ready("gate-closed-base");
+    weaken(&f);
+    let mut rec = f.get("st-9");
+    for e in rec.history.iter_mut().filter(|e| e.phase == "skeleton") {
+        e.base = "f".repeat(40);
+    }
+    f.put("st-9", &rec);
+    assert_refused_and_nothing_written(&f, "s-2");
+}
+
+// CTDD: RG-197-26
+#[test]
+fn a_skeleton_base_without_its_sheet_refuses_the_code_submit() {
+    let f = code_ready("gate-closed-sheet");
+    std::fs::remove_file(f.dir.join("copy/.ctdd/stories/ST-9/01_story.md")).unwrap();
+    let bare = f.commit_copy("no sheet");
+    let mut rec = f.get("st-9");
+    for e in rec.history.iter_mut().filter(|e| e.phase == "skeleton") {
+        e.base = bare.clone();
+    }
+    f.put("st-9", &rec);
+    f.put_field("session", "s-2", "base", &bare);
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.commit_copy("code");
+    assert_refused_and_nothing_written(&f, "s-2");
+}
+
+// CTDD: RG-197-26
+#[test]
+fn a_skeleton_submit_whose_head_tree_cannot_be_read_is_refused() {
+    let f = skeleton_ready("gate-closed-head");
+    let copy = f.dir.join("copy").to_string_lossy().into_owned();
+    f.agents.repo.set_head(&copy, &"f".repeat(40));
+    assert_refused_and_nothing_written(&f, "s-3");
+    assert_eq!(of_story(&f, "story_lock", "lock"), "");
+}
+
+// CTDD: RG-197-26: readable and no test tagged by a cited rule is no refusal.
+#[test]
+fn a_readable_skeleton_base_with_no_tagged_test_passes_the_code_submit() {
+    let f = fx_builtin("gate-closed-untagged");
+    f.sheet_repo(STD_X);
+    f.write_copy(".ctdd/stories/ST-9/01_story.md", SKELETON_SHEET);
+    f.write_copy(TEST_FILE, "#[test]\nfn t1() {}\n");
+    let skeleton = f.commit_copy("skeleton");
+    f.at_phase("code", &[("sheet", COMMIT), ("skeleton", &skeleton)]);
+    f.copy_session("s-2", "codeur", "code", &skeleton);
+    f.task("T-1", "done");
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.commit_copy("code");
+    let out = f.submit_as("s-2").unwrap();
+    assert_eq!(txt(&out, "state"), "to_validate");
+}
