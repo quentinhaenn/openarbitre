@@ -1114,6 +1114,8 @@ fn declaring_a_session_ended_looks_at_its_own_work_item() {
     // `s-a` held an older attempt: its own launch is owed, whatever `s-b` holds
     f.put_field("session", "s-b", "chantier", "x");
     f.put_field("session", "s-a", "attempt", "0");
+    f.put_field("session", "s-a", "state", "active");
+    f.put_field("session", "s-a", "ended_by_pilot", "");
     f.put_field("session", "s-a", "lost", "1");
     assert_eq!(declare(&f), "due");
 }
@@ -1135,14 +1137,13 @@ fn a_launch_waits_for_the_epic_of_the_project_it_lands_in_whoever_asks() {
     ];
     let lists: [(&str, &[&str]); 2] = [("story", &["ST-1=a", "ST-2=b"]), ("after", &["ST-2=ST-1"])];
     f.run(epic::OPEN, &kv, &lists).unwrap();
-    let kv = [
-        ("chantier", "st-2"),
-        ("repo", ra.as_str()),
-        ("role", "story-writer"),
-    ];
+    // the prerequisites come before the caller's proof, so a named session is enough here
     for by in [None, Some("s-a"), Some("s-b")] {
-        let r = f.run_as(by, "agents.session.launch", val(&kv, &[]));
-        assert_eq!(refused(r), "story_blocked", "{by:?}");
+        let ctx = f.ctx(by);
+        let go = f
+            .agents
+            .launch_machine("st-2", &ra, "story-writer", "", "go", None, &ctx);
+        assert_eq!(refused(run(go)), "story_blocked", "{by:?}");
     }
 }
 
