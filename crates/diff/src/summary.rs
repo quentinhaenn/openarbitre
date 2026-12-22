@@ -223,7 +223,12 @@ impl Summary {
     /// `to_value` with, on each decision, its `digest` and the `review` of `reviews` that applies
     /// (`to_review` when none, with `reason` and `reviewed_head` when one does), and `stale_reviews`
     /// for the reviews that apply to none; the key is absent when there are none (ST-149 RG-149-5).
-    pub fn reviewed(&self, reviews: &[crate::verdict::Review]) -> Value {
+    /// A rejection that still blocks, or a review that cannot be read (`unreadable`), is in `stale_reviews` with `blocks`.
+    pub fn reviewed(
+        &self,
+        reviews: &[crate::verdict::Review],
+        _unreadable: &[crate::verdict::Unreadable],
+    ) -> Value {
         let mut out = self.to_value();
         let ds = self.decisions.as_deref().unwrap_or_default();
         let digests: Vec<String> = ds.iter().map(SummaryDecision::digest).collect();

@@ -183,6 +183,7 @@ fn review_is_stored_and_read_back() {
             digest: d_api(),
             summary: "New endpoint".into(),
             at: NOW as i64,
+            analysis: Some(anvil_diff::analyzers::indexed_version().into()),
         }
     );
 }
@@ -523,4 +524,128 @@ fn a_summary_computed_for_the_read_is_current() {
     let f = fx("fresh-now");
     let c = cloned(&f, "fresh-now");
     assert_eq!(age(&f.read(PR, &c.head)), aged("current", &[]));
+}
+
+// ---- a rejection the new analysis no longer matches (ST-225, docs/contract/ST-118.md)
+
+/// The rows of `stale_reviews` that block: `(decision, state, summary, reason)`.
+fn held(v: &Value) -> Vec<(String, String, String, String)> {
+    let Value::Object(m) = v else {
+        panic!("object")
+    };
+    let Some(Value::List(l)) = m.get("stale_reviews") else {
+        return vec![];
+    };
+    let of = |r: &Value, k: &str| s(r, k).unwrap_or_default().to_string();
+    l.iter()
+        .filter(|r| matches!(r, Value::Object(o) if o.get("blocks") == Some(&Value::Bool(true))))
+        .map(|r| {
+            (
+                of(r, "decision"),
+                of(r, "state"),
+                of(r, "summary"),
+                of(r, "reason"),
+            )
+        })
+        .collect()
+}
+
+fn row(id: &str, state: &str, text: &str, reason: &str) -> (String, String, String, String) {
+    (id.into(), state.into(), text.into(), reason.into())
+}
+
+/// The rejection of `API` given on another analysis, then the summary of `head` by the current one.
+fn rejected_before(f: &Fx, head: &str, text: &str) {
+    f.keep(&Summary {
+        analysis: Some("1+extractor-0".into()),
+        ..summary(HEAD, "New endpoint")
+    });
+    f.review(PR, HEAD, API, &d_api(), "rejected", Some("too wide"))
+        .unwrap();
+    f.keep(&summary(head, text));
+}
+
+#[test]
+fn only_the_pilot_lifts_a_rejection_that_a_new_analysis_reworded() {
+    let f = fx("held");
+    rejected_before(&f, HEAD2, "New route");
+    let blocking = vec![row(API, "rejected", "New endpoint", "too wide")];
+    assert_eq!(held(&f.read(PR, HEAD2)), blocking);
+    // neither another digest nor an acceptance of words no longer shown answers it
+    let e = f.review(PR, HEAD2, API, "0000000000000000", "to_review", None);
+    assert_eq!(e.unwrap_err().id(), "review_stale");
+    let e = f.review(PR, HEAD2, API, &d_api(), "accepted", None);
+    assert_eq!(e.unwrap_err().id(), "review_stale");
+    assert_eq!(held(&f.read(PR, HEAD2)), blocking);
+    // taken back by its own digest
+    f.review(PR, HEAD2, API, &d_api(), "to_review", None)
+        .expect("taken back");
+    assert_eq!(held(&f.read(PR, HEAD2)), vec![]);
+    let kept = Review::from_body(&key(PR, API), f.body(PR, API).unwrap().as_bytes()).unwrap();
+    assert_eq!(
+        (kept.state, kept.reason, kept.summary.as_str(), kept.at),
+        (State::ToReview, None, "New endpoint", NOW as i64)
+    );
+}
+
+#[test]
+fn a_verdict_on_the_new_words_answers_the_old_rejection() {
+    for state in ["accepted", "rejected"] {
+        let f = fx(&format!("held-{state}"));
+        rejected_before(&f, HEAD2, "New route");
+        let now = digest_of(&summary(HEAD2, "New route"), API);
+        f.review(PR, HEAD2, API, &now, state, None).unwrap();
+        let read = f.read(PR, HEAD2);
+        assert_eq!(held(&read), vec![]);
+        assert_eq!(s(decision_row(&read, API), "review"), Some(state));
+    }
+}
+
+#[test]
+fn a_rejection_whose_decision_vanished_can_be_taken_back() {
+    let f = fx("held-gone");
+    rejected_before(&f, HEAD2, "New route");
+    let mut bare = summary(HEAD2, "New route");
+    bare.decisions = Some(vec![]);
+    f.keep(&bare);
+    assert_eq!(held(&f.read(PR, HEAD2)).len(), 1);
+    f.review(PR, HEAD2, API, &d_api(), "to_review", None)
+        .expect("taken back");
+    assert_eq!(held(&f.read(PR, HEAD2)), vec![]);
+}
+
+#[test]
+fn a_recorded_review_that_cannot_be_read_blocks_until_it_is_taken_back() {
+    let f = fx("held-bad");
+    let plant = |fields: Change| {
+        block_on(f.view().apply(&[("review".into(), key(PR, DEP), fields)]))
+            .unwrap()
+            .unwrap();
+    };
+    plant(Change::field("body", b"{\"state\":\"rejected\"}"));
+    let read = f.read(PR, HEAD);
+    assert_eq!(held(&read), vec![row(DEP, "unreadable", "", "")]);
+    assert_eq!(s(decision_row(&read, DEP), "review"), Some("to_review"));
+    // the review of another pull request is not this one's
+    assert_eq!(held(&f.read("acme/app#1", HEAD)), vec![]);
+    let Value::Object(m) = &read else { panic!() };
+    let Some(Value::List(l)) = m.get("stale_reviews") else {
+        panic!()
+    };
+    let digest = s(&l[0], "digest").expect("digest").to_string();
+    let e = f.review(PR, HEAD, DEP, "0000000000000000", "to_review", None);
+    assert_eq!(e.unwrap_err().id(), "review_stale");
+    f.review(PR, HEAD, DEP, &digest, "to_review", None)
+        .expect("taken back");
+    assert_eq!(held(&f.read(PR, HEAD)), vec![]);
+    // a record without a body is no better read
+    let f = fx("held-empty");
+    let other = Change::field("note", b"x");
+    block_on(f.view().apply(&[("review".into(), key(PR, DEP), other)]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        held(&f.read(PR, HEAD)),
+        vec![row(DEP, "unreadable", "", "")]
+    );
 }

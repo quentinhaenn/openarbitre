@@ -20,6 +20,7 @@ fn review(decision: &str, state: State, digest: &str, summary: &str, head: &str)
         digest: digest.into(),
         summary: summary.into(),
         at: 7,
+        analysis: None,
     }
 }
 
@@ -295,4 +296,20 @@ proptest! {
         prop_assert_eq!(out.decisions.len(), ds.len());
         prop_assert!(out.stale.windows(2).all(|w| w[0].decision <= w[1].decision));
     }
+}
+
+#[test]
+fn st225_a_review_names_the_analysis_it_was_given_on() {
+    let r = Review {
+        analysis: Some("1+extractor-4".into()),
+        ..review(D1, State::Accepted, "1:ab", S1, A)
+    };
+    let body = String::from_utf8(r.to_body()).unwrap();
+    assert!(
+        body.starts_with(r#"{"analysis":"1+extractor-4","at":7,"#),
+        "{body}"
+    );
+    assert_eq!(Review::from_body(&id(D1), body.as_bytes()), Some(r));
+    let bad = body.replace(r#""1+extractor-4""#, "4");
+    assert_eq!(Review::from_body(&id(D1), bad.as_bytes()), None);
 }

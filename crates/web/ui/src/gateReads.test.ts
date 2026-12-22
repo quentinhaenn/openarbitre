@@ -92,6 +92,28 @@ test('freshness: an old summary clears nothing, and what it holds against the ch
   assert.equal(verdictsRow(read({ decisions: [D({ review: 'accepted' })] }), H).state, 'info', 'a current one still counts')
 })
 
+const held = (o: Obj = {}): Obj => ({ decision: 'd1', state: 'rejected', digest: '0123456789abcdef', head: OTHER, summary: 'old words', reason: 'too wide', blocks: true, ...o })
+
+test('an earlier refusal that still blocks is said, whatever the new analysis lists (ST-225)', () => {
+  const said = '1 earlier refusal still blocks the merge.'
+  const v = verdictsRow(read({ decisions: [D({ review: 'accepted' })], stale_reviews: [held()] }), H)
+  assert.deepEqual([v.state, v.word], ['need', 'refused'])
+  assert.ok(v.text.endsWith(said), v.text)
+  assert.deepEqual(verdictsRow(read({ decisions: [], stale_reviews: [held()] }), H), { label: 'Verdicts', state: 'need', word: 'refused', text: `The decision summary lists no decision: there is nothing to judge. ${said}` })
+  const large = verdictsRow(read({ decisions: undefined, decisions_error: 'change_too_large', stale_reviews: [held(), held({ decision: 'd2' })] }), H)
+  assert.deepEqual([large.state, large.text], ['need', 'The change is too large to list its decisions. 2 earlier refusals still block the merge.'])
+  const bad = verdictsRow(read({ decisions: [], stale_reviews: [{ decision: 'd1', state: 'unreadable', digest: 'abcdabcdabcdabcd', blocks: true }] }), H)
+  assert.deepEqual([bad.state, bad.word], ['need', 'refused'])
+  assert.equal(verdictsRow(read({ decisions: [D({ review: 'accepted' })], stale_reviews: [held({ blocks: undefined })] }), H).word, 'given')
+})
+
+test('merge: an earlier refusal blocks it, in the words of the gate', () => {
+  const m = mergeRow(listed(), H, read({ decisions: [], stale_reviews: [held()] }))
+  assert.deepEqual(m, { label: 'Merge', state: 'need', word: 'blocked', text: 'Decision d1, refused before this analysis: too wide.' })
+  const u = unsettledLine(read({ decisions: [], stale_reviews: [held()] }))
+  assert.equal(u, '1 earlier refusal still blocks the merge. The merge is refused, then asks for a written reason.')
+})
+
 test('checks: a success says what succeeded, was skipped or is neutral', () => {
   assert.deepEqual(checksRow(listed(), H), { label: 'Checks', state: 'info', word: 'none failing', text: '2 checks on this head: 2 succeeded.' })
   const three = [{ name: 'ci', state: 'success' }, { name: 'deploy', state: 'skipped' }, { name: 'lint', state: 'neutral' }]

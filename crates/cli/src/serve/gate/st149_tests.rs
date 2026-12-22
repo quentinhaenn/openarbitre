@@ -121,6 +121,7 @@ fn a_rejected_review_fails_the_merge_through_the_real_summarize() {
         digest: digest.clone(),
         summary: text(&row, "summary").unwrap().into(),
         at: 1,
+        analysis: Some(anvil_diff::analyzers::indexed_version().into()),
     };
     let write = |r: Review| {
         let body = Change::field("body", &r.to_body());
@@ -139,4 +140,31 @@ fn a_rejected_review_fails_the_merge_through_the_real_summarize() {
     // Accepted afterwards (last review wins): the merge passes again.
     write(review(State::Accepted, None));
     assert_eq!(text(&merge(""), "decision_state"), Some("pass"));
+
+    // The rejection was given on other words by another analysis: it still blocks (ST-225).
+    let before = Review {
+        digest: "0000000000000000".into(),
+        head: "a".repeat(40),
+        analysis: Some("1+extractor-0".into()),
+        ..review(State::Rejected, Some("too wide"))
+    };
+    write(before.clone());
+    let out = merge("");
+    assert_eq!(text(&out, "decision_state"), Some("fail"));
+    assert_eq!(
+        text(&out, "decision_rules"),
+        Some("decision public_api:src/a.rs, refused before this analysis: too wide")
+    );
+    // Given on this very analysis, then pushed over: the rule of ST-27.
+    write(Review {
+        analysis: Some(anvil_diff::analyzers::indexed_version().into()),
+        ..before
+    });
+    assert_eq!(text(&merge(""), "decision_state"), Some("pass"));
+    // A record nobody can read is not "no rejection".
+    let bad = Change::field("body", b"{}");
+    block_on(view.apply(&[("review".into(), key(PR, DECISION), bad)]))
+        .unwrap()
+        .unwrap();
+    assert_eq!(text(&merge(""), "decision_state"), Some("fail"));
 }

@@ -420,6 +420,7 @@ fn old(decision: &str, state: verdict::State, at: i64) -> (String, Vec<u8>) {
         digest: "d1".into(),
         summary: format!("{decision} summary"),
         at,
+        analysis: None,
     };
     (verdict::key(PR, decision), r.to_body())
 }

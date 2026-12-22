@@ -80,7 +80,7 @@ export const nextList = (last: PrList | null, read: PrList | null): { list: PrLi
 
 export type ReviewState = 'accepted' | 'rejected' | 'to_review'
 export type RDecision = { id: string; category: string; summary: string; files: string[]; risk: string; coverage: string; digest: string; digest8: string; review: ReviewState; reason?: string; reviewedHead?: string }
-export type Stale = { decision: string; state: string; digest: string; head: string }
+export type Stale = { decision: string; state: string; digest: string; head: string; /** It still blocks the merge. */ blocks: boolean; summary?: string; reason?: string }
 export type Review =
   | { kind: 'absent' | 'too_large'; items: RDecision[]; impact: null; stale: Stale[] }
   | { kind: 'list'; items: RDecision[]; impact: { untouchedCallers: number; tests: number } | null; stale: Stale[] }
@@ -93,7 +93,7 @@ const REVIEWS: ReviewState[] = ['accepted', 'rejected', 'to_review']
 export function toReview(d: Obj): Review {
   const stale = list(d, 'stale_reviews').flatMap((o): Stale[] => {
     const decision = str(o, 'decision')
-    return decision ? [{ decision, state: str(o, 'state') ?? '', digest: str(o, 'digest') ?? '', head: str(o, 'head') ?? '' }] : []
+    return decision ? [{ decision, state: str(o, 'state') ?? '', digest: str(o, 'digest') ?? '', head: str(o, 'head') ?? '', blocks: false }] : []
   })
   if (str(d, 'decisions_error') === 'change_too_large') return { kind: 'too_large', items: [], impact: null, stale }
   if (!Array.isArray(d.decisions)) return { kind: 'absent', items: [], impact: null, stale }
@@ -142,6 +142,10 @@ export const mergeBlockedLines = (items: Pick<RDecision, 'id' | 'review' | 'reas
     return i.reason ? `decision ${id}: ${i.reason.replace(/\p{Cc}/gu, ' ')}` : `decision ${id}`
   })
 
+/** The refusals that a new analysis no longer matches, and the reviews nobody can read: they block until the pilot takes them back. */
+export const heldOf = (_stale: Stale[]): Stale[] => []
+/** The merge gate's line for one of them (gate.rs read_summary). */
+export const heldLine = (s: Stale): string => s.decision
 export const staleBanner = (stale: Stale[]): string | null =>
   stale.length === 0 ? null
     : stale.length === 1 ? `A review no longer applies: ${stale[0].decision} changed since head ${stale[0].head.slice(0, 7)} (digest ${/^[0-9a-f]{16}$/.test(stale[0].digest) ? stale[0].digest.slice(0, 8) : '?'}).`

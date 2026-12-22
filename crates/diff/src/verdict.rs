@@ -43,6 +43,16 @@ pub struct Review {
     pub digest: String,
     pub summary: String,
     pub at: i64,
+    /// Analysis of the summary it was given on (`Summary::analysis`); `None` in a record written before the key.
+    pub analysis: Option<String>,
+}
+
+/// A recorded review that does not decode: it may be a rejection.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreadable {
+    pub decision: String,
+    /// Of the stored bytes: what taking it back names.
+    pub digest: String,
 }
 
 /// A decision of the head read, with the review that applies to it.
@@ -155,7 +165,14 @@ impl Review {
             digest: text("digest")?,
             summary: text("summary")?,
             at: *at,
+            analysis: None,
         })
+    }
+
+    /// Whether this review, which applies to no decision of the summary of `head`, still blocks the merge
+    /// (ST-225, `docs/contract/ST-118.md`). `listed`: the summary has a decision list; `analysis`: its own.
+    pub fn holds(&self, _head: &str, _listed: bool, _analysis: Option<&str>) -> bool {
+        false
     }
 
     /// A review applies to the decision of the same id and the same digest (RG-ST27 glossary).

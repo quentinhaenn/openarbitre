@@ -295,7 +295,10 @@ async fn summarize<S: Store>(
         Some(p) => reviews_of(view, p).await?,
         None => Vec::new(),
     };
-    Ok(with_written(computed.summary.reviewed(&reviews), written))
+    Ok(with_written(
+        computed.summary.reviewed(&reviews, &[]),
+        written,
+    ))
 }
 
 async fn summary<S: Store>(
@@ -311,7 +314,7 @@ async fn summary<S: Store>(
     let pr = text(input, "pr").unwrap_or_default();
     let reviews = reviews_of(view, pr).await?;
     if let Some(found) = stored(view, head).await? {
-        return Ok(found.reviewed(&reviews));
+        return Ok(found.reviewed(&reviews, &[]));
     }
     let root = clone_of(view, owner, repo).await?;
     comparison::guards(&root).map_err(|e| refusal(e.id(), format!("{e:?}")))?;
@@ -325,7 +328,7 @@ async fn summary<S: Store>(
         summarize_cached(&root, Some(head), None, &super::code::cache_db())?
             .0
             .summary
-            .reviewed(&reviews),
+            .reviewed(&reviews, &[]),
     )
 }
 
@@ -399,6 +402,7 @@ async fn review<S: Store>(
         digest: digest.into(),
         summary: decided.summary,
         at: i64::try_from(now).unwrap_or(i64::MAX),
+        analysis: None,
     };
     let change = Change::field("body", &rec.to_body());
     view.apply(&[(REVIEW.into(), verdict::key(pr, id), change)])
