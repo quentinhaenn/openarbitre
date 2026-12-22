@@ -140,7 +140,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
         setRv(g.kind === 'read' ? g.review : toReview({}))
         setBase(g.kind === 'read' ? g.baseRefused : false)
       })
-      .catch(() => alive && setRv(toReview({})))
+      .catch(() => alive && (setRv(toReview({})), setBase(false)))
     return () => {
       alive = false
     }

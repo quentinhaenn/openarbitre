@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use anvil_core::{Property, Schema, Value, decode, encode};
-use anvil_ctdd::contract::{Contract, compile_contract, untested};
+use anvil_ctdd::contract::{Change, Contract, compile_contract, untested};
 use anvil_ctdd::lock::Sealed;
 
 use crate::checkout;
@@ -575,7 +575,10 @@ pub fn untested_rules(
         let both = [(&b.1, base), (&a.1, head)];
         unread.extend(both.iter().filter(|s| s.0.is_none()).map(|s| at(path, s.1)));
     }
-    let checks: Vec<String> = rules.iter().flat_map(|r| r.checks.clone()).collect();
+    // only a changed rule is judged: the check of an added or removed one is rightly absent on one side
+    let checks: Vec<String> = (rules.iter().filter(|r| r.change == Change::Changed))
+        .flat_map(|r| r.checks.clone())
+        .collect();
     let contract = Contract { rules };
     let sealed = |sha| checks_in(root, sha, &checks, index).map_err(|what| at(&what, sha));
     match (sealed(base), sealed(head)) {

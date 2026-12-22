@@ -180,6 +180,20 @@ fn st225_a_file_without_text_is_not_said_when_the_checks_are_found() {
     assert_eq!((rules, unread), (vec!["REF-01".to_string()], vec![]));
 }
 
+/// The check of a removed rule is not looked for: its absence hides no claim on a changed rule.
+#[test]
+fn st225_a_removed_rule_hides_no_claim_on_a_changed_one() {
+    let d = repo("removed-rule");
+    let spec = fs::read_to_string(d.join("laws/pricing.spec")).unwrap();
+    let (from, to) = (spec.find("\\rule INV-01"), spec.find("\\rule POL-01"));
+    let kept = [&spec[..from.unwrap()], &spec[to.unwrap()..]].concat();
+    put(&d, "laws/pricing.spec", &kept);
+    fs::write(d.join("src/other.rs"), b"// \xff\n").unwrap();
+    git(&d, &["add", "-A"]);
+    git(&d, &["commit", "-q", "-m", "a rule less"]);
+    assert_eq!(rules_of(&d), (vec!["REF-01".to_string()], vec![]));
+}
+
 /// Two reasons for a note are both kept.
 #[test]
 fn st225_the_note_keeps_the_refused_base_and_the_unread_spec() {

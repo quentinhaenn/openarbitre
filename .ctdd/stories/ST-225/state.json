@@ -60,16 +60,16 @@
       "pr": 620
     },
     "T-9": {
-      "status": "in_progress",
+      "status": "done",
       "note": "base_refused stored, served and shown",
       "started": "2026-12-22T14:20:00Z",
-      "at": "2026-12-22T14:40:00Z"
+      "at": "2026-12-22T16:05:00Z"
     },
     "T-10": {
-      "status": "in_progress",
+      "status": "done",
       "note": "unread law specs and tests named, never counted as absent",
       "started": "2026-12-22T14:20:00Z",
-      "at": "2026-12-22T14:40:00Z"
+      "at": "2026-12-22T16:05:00Z"
     }
   },
   "phases": {

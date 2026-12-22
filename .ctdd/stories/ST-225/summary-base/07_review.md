@@ -1,6 +1,36 @@
 # ST-225 review (a summary says what it could not check)
 
-Independent Opus reviewer, 2026-12-22, commit `729d08c7`, tree `b721267a`, diff against `origin/main` (`dd9a2422`). By reading only: the scenarios are traced in the code, not run.
+Independent Opus reviewer, 2026-12-22. By reading only, both passes: the scenarios are traced in the code, not run.
+
+## Final verdict: APPROVED at `f75aa3b5`, tree `a8a228c0` (second pass)
+
+Subject to the test and browser suites, which the author runs on that tree. S1 and S2 are one-line fixes, recommended before the merge; both err on the cautious side (nothing is shown as clean), so they do not block and need no third pass.
+
+| Finding | State at `f75aa3b5` |
+|---|---|
+| F1 | Fixed: `Review.tsx` shows `baseWords` and offers to compute again. The browser case covers the unknown state; the refused one shares the helper. See S2 |
+| F2 | Fixed: the missing-object test expects both sides named and no claim |
+| F3 | Fixed: a skipped file matters only when a check is not found. See S1 |
+| F4 | Fixed: the note names the file and says "cannot be read or parsed" |
+| F5 | Fixed, with a test |
+| Shrink | Not taken; optional, no objection |
+
+**S1, low. Checks of added and removed rules trigger the new `Err`.** `crates/diff/src/summary.rs:578`.
+`checks` holds those of every rule of the contract, but `untested` only judges `Changed` ones. Scenario: a repository with one `.rs` fixture that is not UTF-8; the head adds a rule with its new test and changes `REF-01` without touching its test. The new check is not at base, as expected, so the base side returns `Err`: the true claim on `REF-01` is dropped and the note names the fixture. Every added law rule would give that note there. A removed rule whose test is deleted does the same at head. The note says the comparison is incomplete, so nothing is hidden silently, and this repository has no such file.
+Fix: collect `checks` only from rules with `change == Change::Changed`. Test: the `bad-other` case with an added rule.
+
+**S2, low. The old list can keep the base sentence of an earlier read.** `crates/web/ui/src/screens/Review.tsx:143`.
+Scenario: an old summary is shown (`base` is `null`); a verdict or a computation reads it again and that answer is lost. `catch` resets `rv` but not `base`, so the page says "this summary was made before Anvil recorded..." next to "Decisions: not computed yet", about a summary it did not read. After a computation the sentence may be false.
+Fix: `setBase(false)` in the `catch` too. A refusal (`r.ok` false) already resets it, and nothing is said before the first answer.
+
+Also checked in this pass:
+
+- `checks_in`, false claims: a check missing on one side while a file was skipped always gives `Err`, so neither "untested" nor "moved" is concluded from it. One case remains, the known `ponytail:` limit: another file with the same local test path answers for the skipped one. It existed before for readable files.
+- `Err` drops the claims on every rule, not only the one concerned. The note says so ("not fully compared"); accepted.
+- Without `--full-tree`, `ls-tree` depends on the directory; both callers pass the top level from `repo::root`, as `zone_files` relies on.
+- The merge of `main` leaves the notes and the summary code as they were; its sparse checkout refusal runs before them.
+
+# First pass, commit `729d08c7`, tree `b721267a`
 
 ## Verdict: CHANGES REQUESTED (small)
 
@@ -52,3 +82,7 @@ Fix: in the empty case, return `BASE_UNKNOWN` when `baseRefused` is `null`.
 - The freshness amendment, recorded and not built here, beyond reading it.
 - Real stored records, on purpose. How many predate the key is unknown.
 - Old Anvil binaries sharing the store with this one, and Windows paths.
+
+## After pass 2 (author)
+
+S1 and S2 are fixed as proposed. S1 has its test (`st225_a_removed_rule_hides_no_claim_on_a_changed_one`), which fails when the checks of every rule are looked for. S2 has no test of its own.
