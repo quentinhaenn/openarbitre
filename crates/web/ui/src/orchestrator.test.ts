@@ -158,7 +158,8 @@ test('My agent is no longer a greyed stub', () => {
   assert.equal('overview' in GREYED, false)
 })
 
-import { settleTime, RESEND_WARNING, resolvedLine, resolveInput, toUnsettled } from './orchestrator.ts'
+import { settleTime } from './work.ts'
+import { RESEND_WARNING, resolvedLine, resolveInput, toUnsettled } from './orchestrator.ts'
 import { NOTHING_SENT } from './progress.ts'
 
 test('only unconfirmed pushes are to settle, whoever sent them, oldest first', () => {

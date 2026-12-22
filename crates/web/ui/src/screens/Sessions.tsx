@@ -138,7 +138,7 @@ export function SessionsScreen() {
     setProj(route.project ?? kept.project)
   }, [route.project])
   const pr = useProjects()
-  const proj = offeredProject(picked, pr.data)
+  const proj = picked === route.project ? picked : offeredProject(picked, pr.data)
   const at = placement(pr.data)
   const [form, setForm] = useState(false)
   const [v, setV] = useState({ repo: '', chantier: '', role: '' })
@@ -155,7 +155,7 @@ export function SessionsScreen() {
   const orchestrators = loose.filter((s) => s.orchestrates)
   const others = loose.filter((s) => !s.orchestrates)
   const rows = useSteady(work.rows ?? [])
-  const scroller = useKeptScroll('work', !!work.rows && work.viewRead)
+  const scroller = useKeptScroll('work', work.settled)
   const looseList = (heading: string, ss: Session[]) => (
     <>
       <p className="px-4 pt-3 text-[13px] font-medium text-soft">{heading}</p>

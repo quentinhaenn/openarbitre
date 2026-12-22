@@ -6,7 +6,7 @@ import { outcomeLine } from '../card.ts'
 import { capacityText } from '../agenda.ts'
 import { capacitySetInput, needsQueue, nextSlots, oneAsk, slotsEmpty, toCapacity, todayIso, type NeedItem } from '../cockpit.ts'
 import { sessionsRunning } from '../counters.ts'
-import { hm, toSession } from '../model.ts'
+import { hm, toSession, type Session } from '../model.ts'
 import { needsEntries, ofProject } from '../progress.ts'
 import { placement } from '../projects.ts'
 import { toQuestions } from '../kg.ts'
@@ -16,7 +16,7 @@ import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useSto
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem, PageHead, CardLabel } from '../ui.tsx'
 import { Rune } from '../marks.tsx'
-import { asksDecision, askHref, looseAsks, needsRows, owesSettling, sessionWait, BAND_WORDS } from '../work.ts'
+import { asking, asksDecision, askHref, looseAsks, needsRows, owesSettling, sessionWait, BAND_WORDS } from '../work.ts'
 import { useKeptScroll } from '../kept.ts'
 import { UnsettledList } from './Unsettled.tsx'
 import { useSteady, useWorkRows } from '../workSource.tsx'
@@ -80,7 +80,7 @@ export function Cockpit() {
   const needs = useSteady(needsRows(work.rows ?? []))
   const asks = oneAsk(queue, needs.filter((w) => asksDecision(w)).map((w) => w.key))
   const loose = looseAsks(work.sessions)
-  const scroller = useKeptScroll('needs', s.loaded && !!work.rows && work.viewRead)
+  const scroller = useKeptScroll('needs', s.loaded && work.settled)
   const partial = work.rows ? !work.viewRead : s.loaded // some work may be missing from the count
   const kpi = useReviewCounts()
   const agentsReal = s.can(['agents.session.list']).real
@@ -91,6 +91,16 @@ export function Cockpit() {
   const t = tl?.ok ? toTimeline(tl.data) : null
   const slots = t ? nextSlots(t, 3) : []
   const open_ = (n: NeedItem) => (n.kind === 'gesture' ? go({ page: 'cockpit', g: n.ref }) : go({ page: n.kind === 'kg_question' ? 'knowledge' : 'roadmap', g: n.kind === 'plan_review' ? n.ref : undefined }))
+  const looseRow = (x: Session) => (
+    <div key={x.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
+      <Rune id="naudiz" className="mt-0.5 shrink-0 text-attention" />
+      <div className="min-w-0 flex-1 basis-48 break-words">
+        <a className="flex min-h-11 items-center font-medium underline md:min-h-8" href={work.fixture ? href({ page: 'agents', m: 'fixture' }) : '#/agents'}>{x.orchestrates ? 'Orchestrator' : x.role || x.id}</a>
+        <span className="block text-[13px]">{sessionWait(x, { now: Date.now() }).cause}</span>
+        {owesSettling(x) && <UnsettledList session={x.id} fixture={work.fixture} />}
+      </div>
+    </div>
+  )
   return (
     <div ref={scroller} className="space-y-6">
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
@@ -103,16 +113,7 @@ export function Cockpit() {
             {!s.loaded && <Loading />}
             {work.fixture && <p className="px-4 py-2 text-[13px] text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
             {work.stale && <p role="status" className="px-4 py-2 text-[13px] text-attention">{work.stale}</p>}
-            {loose.map((x) => (
-              <div key={x.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
-                <Rune id="naudiz" className="mt-0.5 shrink-0 text-attention" />
-                <div className="min-w-0 flex-1 basis-48 break-words">
-                  <a className="flex min-h-11 items-center font-medium underline md:min-h-8" href={work.fixture ? href({ page: 'agents', m: 'fixture' }) : '#/agents'}>{x.orchestrates ? 'Orchestrator' : x.role || x.id}</a>
-                  <span className="block text-[13px]">{sessionWait(x, { now: Date.now() }).cause}</span>
-                  {owesSettling(x) && <UnsettledList session={x.id} fixture={work.fixture} />}
-                </div>
-              </div>
-            ))}
+            {loose.filter(asking).map(looseRow)}
             {needs.map((w) => {
               const to = askHref(w)
               return (
@@ -134,6 +135,7 @@ export function Cockpit() {
                 </div>
               )
             })}
+            {loose.filter((x) => !asking(x)).map(looseRow)}
             {asks.map((n) => (
               <button key={n.key} onClick={() => open_(n)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-page">
                 {n.kind === 'kg_question' ? <HelpCircle className="size-4 text-soft" aria-hidden /> : n.kind === 'plan_review' ? <ListChecks className="size-4 text-soft" aria-hidden /> : <Inbox className="size-4 text-soft" aria-hidden />}

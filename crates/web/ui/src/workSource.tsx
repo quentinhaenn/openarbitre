@@ -16,8 +16,8 @@ import { scopeWork } from './workScope.ts'
 const VISIT = 'anvil.work.visit'
 const readVisit = () => Number(localStorage.getItem(VISIT)) || 0
 
-/** `rows` is null until the sessions are read; `fixture` when the labelled fixture stands in; `viewRead` when the served blocking views are in. */
-export function useWorkRows(save = false, proj = ''): { rows: WorkRow[] | null; sessions: Session[]; fixture: boolean; off: boolean; viewRead: boolean; stale: string } {
+/** `rows` is null until the sessions are read; `fixture` when the labelled fixture stands in; `viewRead` when the served blocking views are in, `settled` when nothing more is awaited. */
+export function useWorkRows(save = false, proj = ''): { rows: WorkRow[] | null; sessions: Session[]; fixture: boolean; off: boolean; viewRead: boolean; settled: boolean; stale: string } {
   const st = useStore()
   const fixture = useRoute().m === 'fixture'
   const r = useRead('agents.session.list')
@@ -33,14 +33,14 @@ export function useWorkRows(save = false, proj = ''): { rows: WorkRow[] | null; 
     return () => { removeEventListener('pagehide', stamp); stamp() }
   }, [fixture, save])
   const off = !st.can(['agents.session.list']).real
-  if (fixture) { const f = workFixture(Date.now()); return { rows: buildRows(f.sessions, f.stories, Date.now(), seen.visit || Date.now() - 3600_000, f.views), sessions: f.sessions, fixture, off: false, viewRead: true, stale: '' } }
-  if (!r?.ok) return { rows: null, sessions: [], fixture, off, viewRead: false, stale: '' }
+  if (fixture) { const f = workFixture(Date.now()); return { rows: buildRows(f.sessions, f.stories, Date.now(), seen.visit || Date.now() - 3600_000, f.views), sessions: f.sessions, fixture, off: false, viewRead: true, settled: true, stale: '' } }
+  if (!r?.ok) return { rows: null, sessions: [], fixture, off, viewRead: false, settled: false, stale: '' }
   const { sessions, stories: told, views } = scopeWork({
     sessions: list(r.data, 'sessions').flatMap((o) => { const s = toSession(o); return s ? [{ ...s, verbs: sessionVerbs(o) }] : [] }),
     stories: stories ?? [],
     views: (c?.ok ? list(c.data, 'chantiers') : []).flatMap((o) => { const v = toView(o); return v ? [{ ...v, verbs: itemVerbs(o) }] : [] }),
   }, scope, proj, pr.data)
-  return { rows: buildRows(sessions, told, seen.at, seen.visit || Infinity, views), sessions, fixture, off, viewRead: c?.ok === true, stale: lastKnownLine(st.conn, true) }
+  return { rows: buildRows(sessions, told, seen.at, seen.visit || Infinity, views), sessions, fixture, off, viewRead: c?.ok === true, settled: !!c || !st.can([CHANTIER_LIST]).real, stale: lastKnownLine(st.conn, true) }
 }
 
 /** The rows keep their place while focus is in the list (`data-rows`): moving one would take the keyboard from a note being typed. */

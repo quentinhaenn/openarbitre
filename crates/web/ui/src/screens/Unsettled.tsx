@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { isPresenceLost } from '../api.ts'
 import { outcomeLine } from '../card.ts'
-import { PUSHES, RESEND_WARNING, RESOLVE, resolvedLine, resolveInput, settleTime, toUnsettled, type Outcome, type Unsettled } from '../orchestrator.ts'
+import { PUSHES, RESEND_WARNING, RESOLVE, resolvedLine, resolveInput, toUnsettled, type Outcome, type Unsettled } from '../orchestrator.ts'
 import { useRead, useStore } from '../store.tsx'
 import { Badge, Button } from '../ui.tsx'
 import { pausedLine } from '../pilotWrites.ts'
+import { settleTime } from '../work.ts'
 import { WRAP } from './VerbBar.tsx'
 
 /** The pilot says what became of an uncertain delivery; sent once, never retried. */

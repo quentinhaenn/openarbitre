@@ -2,7 +2,6 @@
 import { list, num, str, type Obj, type Result } from './api.ts'
 import { STATE } from './model.ts'
 import { NOTHING_SENT, refusalLine } from './progress.ts'
-import { stamp } from './work.ts'
 
 export const LIST = 'agents.orchestrator.list'
 export const THREAD = 'agents.orchestrator.thread'
@@ -160,9 +159,6 @@ const originWords = (origin: string): string =>
     : origin.startsWith('gesture:') ? `Anvil, for request ${origin.slice('gesture:'.length)}`
     : origin.startsWith('session:') ? `Session ${origin.slice('session:'.length)}`
     : origin
-
-/** " · 14:05" after the sender; nothing when no time is served. */
-export const settleTime = (at: number, now: number): string => (at ? ` · ${stamp(at, now)}` : '')
 
 export type Outcome = 'delivered' | 'resend'
 export const resolveInput = (id: string, outcome: Outcome): Obj => ({ id, outcome })

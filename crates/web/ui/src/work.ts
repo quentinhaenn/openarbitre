@@ -33,6 +33,8 @@ export const hhmm = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { h
 /** The time, with its date when it is not today's; no `now`, no date. */
 export const stamp = (at: number, now?: number) =>
   now === undefined || new Date(at).toDateString() === new Date(now).toDateString() ? hhmm(at) : `${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${hhmm(at)}`
+/** " · 14:05" after the sender; nothing when no time is served. */
+export const settleTime = (at: number, now: number): string => (at ? ` · ${stamp(at, now)}` : '')
 export const since = (secs: number) => (secs < 90 ? `${Math.max(0, Math.round(secs))} s` : secs < 5400 ? `${Math.round(secs / 60)} min` : secs < 172800 ? `${Math.round(secs / 3600)} h` : `${Math.round(secs / 86400)} d`)
 
 /** A session of an older attempt than the current one, both being known. */
@@ -211,7 +213,8 @@ export const askHref = (row: WorkRow): string => (asksDecision(row) ? `#/roadmap
 /** Sessions no work item holds: orchestrators and loose agents. */
 export const looseSessions = (sessions: Session[]): Session[] => underOrchestrator(sessions.filter((s) => !s.chantier))
 
-const asking = (s: Session) => ['waiting_permission', 'waiting_answer'].includes(shownOf(s))
+/** The session waits for a permission or an answer. */
+export const asking = (s: Session) => ['waiting_permission', 'waiting_answer'].includes(shownOf(s))
 const first = <T>(xs: T[], is: (x: T) => boolean): T[] => [...xs.filter(is), ...xs.filter((x) => !is(x))]
 
 /** The loose sessions that need the pilot, those asking first. */
