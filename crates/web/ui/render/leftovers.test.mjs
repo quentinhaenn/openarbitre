@@ -20,13 +20,12 @@ for (const [how, last, signal] of [['ends', 'await cleanup(started)'], ['throws'
       const journey = join(base, 'journey.mjs')
       writeFileSync(journey, `import { cleanup, findChrome, launchChrome } from ${JSON.stringify(new URL('./check.mjs', import.meta.url).href)}
 const started = { chrome: await launchChrome(findChrome()) }
-console.log('ready')
+console.log(started.chrome.pid)
 ${last}\n`)
       const run = (file) => spawn(process.execPath, [file], { env: { ...process.env, TMPDIR: `${base}/` }, stdio: ['ignore', 'pipe', 'ignore'] })
       const p = run(journey)
       const over = new Promise((r) => p.once('exit', (code, s) => r(s ?? code)))
-      await new Promise((r) => p.stdout.once('data', r))
-      assert.ok(using(base) > 0, 'Chrome runs')
+      assert.match(String(await new Promise((r) => p.stdout.once('data', r))), /^\d+$/m, 'Chrome was started')
       if (signal) p.kill(signal)
       assert.equal(await over, signal ?? (how === 'throws' ? 1 : 0))
       if (signal === 'SIGKILL') { // the journey outlives its killed runner, its folder is kept; then it is killed too

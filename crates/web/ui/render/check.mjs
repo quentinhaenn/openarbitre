@@ -58,7 +58,9 @@ export const pollUntil = async (fn, ms, everyMs = 25) => {
 /** Start headless Chrome (fresh mkdtemp profile), read DevToolsActivePort. Returns { pid, wsUrl, profileDir, proc }. */
 export const launchChrome = async (chromePath) => {
   const profileDir = mkdtempSync(join(tmpdir(), 'anvil-render-profile-'))
-  const proc = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', '--remote-debugging-pipe', `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] }) // the pipe is not read: Chrome quits when it closes, even if this process is killed
+  const proc = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', 'about:blank'], { stdio: 'ignore' })
+  // the input of this shell closes when the journey ends, even killed: Chrome never outlives it
+  spawn('/bin/sh', ['-c', `trap '' INT TERM HUP; read _; pkill -KILL -f -- "$0"`, `--user-data-dir=${profileDir}`], { stdio: ['pipe', 'ignore', 'ignore'], detached: true }).unref()
   const portFile = join(profileDir, 'DevToolsActivePort')
   const ready = await pollUntil(() => existsSync(portFile) && readFileSync(portFile, 'utf8').split('\n')[1], NAV_MS, 50)
   if (!ready) { proc.kill('SIGKILL'); throw new Error('Chrome did not publish DevToolsActivePort') }
@@ -140,9 +142,6 @@ export const cleanup = async (started) => {
 export const main = async (argv) => {
   const arg = (n) => argv.includes(n) ? argv[argv.indexOf(n) + 1] : undefined
   const started = { chrome: null, server: null, cdp: null }
-  const die = (code) => cleanup(started).finally(() => process.exit(code))
-  for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => die(130))
-  process.on('uncaughtException', (e) => { console.error(e); die(1) })
   const shotDir = shots('rules')
   let failed = 0
   try {
