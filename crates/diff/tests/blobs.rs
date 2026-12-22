@@ -142,6 +142,32 @@ fn every_path_reads_as_the_single_reads_did() {
     );
 }
 
+/// A tree git itself calls broken: a file's mode on a commit. Its bytes are no file's text.
+#[test]
+fn a_file_entry_naming_a_commit_has_no_text() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let d = repo("blobs-odd-tree");
+    let first = commit(&d, &[("a.txt", b"a\n")]);
+    let mut tree = b"100644 odd.txt\0".to_vec();
+    tree.extend((0..20).map(|i| u8::from_str_radix(&first[2 * i..2 * i + 2], 16).unwrap()));
+    let mut c = Command::new("git")
+        .current_dir(&d)
+        .args(["hash-object", "-t", "tree", "-w", "--literally", "--stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    c.stdin.take().unwrap().write_all(&tree).unwrap();
+    let out = c.wait_with_output().unwrap();
+    let tree = String::from_utf8(out.stdout).unwrap();
+    let head = git(&d, &["commit-tree", tree.trim(), "-m", "odd"]);
+    let blobs = Blobs::new(&d);
+    let listed = blobs.tree(&head).unwrap();
+    assert_eq!(listed.paths, ["odd.txt"]);
+    assert_eq!(blobs.text(&head, "odd.txt"), None);
+}
+
 #[test]
 fn two_commits_never_share_an_answer() {
     let d = repo("blobs-two");
@@ -305,6 +331,8 @@ fn the_git_processes_of_a_build_do_not_grow_with_files_or_evidence() {
         "one reader per commit: {large:#?}"
     );
     assert_eq!(of("cat-file blob"), 0, "{large:#?}");
+    let resolved = of("rev-parse --verify --end-of-options");
+    assert_eq!(resolved, 0, "both ids are known from the start: {large:#?}");
 }
 
 #[test]

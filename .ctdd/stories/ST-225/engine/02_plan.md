@@ -35,9 +35,9 @@ Not chosen: a cache of blobs across reports (the comparison itself is stored; th
 
 One blocking and four important findings on the first version of this plan. Taken: decomposed names, transient failures and incomplete trees (R-1, R-3 above, tests in `tests/blobs.rs`); exact process counts; every process checked for the download ban at `git_prog`. Kept as facts for the pilot:
 
-- R-4 reaches every git process of the crate, so `diff check` in a partial clone can no longer download a missing base invariants file: the base rules are then not enforced and a note says so. `diff.report` already refuses partial clones.
+- R-4 reaches every git process of the crate, so `diff check` in a partial clone can no longer download a missing base invariants file: the base rules are then not enforced and a note says so. `diff.report` already refuses partial clones. Closed by a separate pull request, to merge first: `diff check --base` then refuses a partial clone and a base it cannot read.
 - The parse cache separates extractors by `EXTRACTOR_VERSION` only. A stored comparison built from rows of another extractor under the same version would be kept. `diff.summarize` has lived with this; the guard test in `crates/codegraph/tests/rust_symbols.rs` gets a broader sample (T-6).
-- `cache_db` follows `ANVIL_STORE`, not `--store` (known, ST-227).
+- `cache_db` followed `ANVIL_STORE` only; it follows `--store` too since ST-227 (#598).
 - Texts asked by path stay in memory for the build: at most the changed files (300 sections, 1 MiB each side) and the evidence files. Measured in T-7.
 
 ## Measures (T-7, 2026-12-22)

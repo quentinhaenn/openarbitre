@@ -15,8 +15,10 @@ type File = Option<Rc<str>>;
 pub struct Blobs<'a> {
     root: &'a Path,
     commits: RefCell<BTreeMap<String, Option<String>>>,
-    trees: RefCell<BTreeMap<String, Result<Rc<Snapshot<'static>>, String>>>,
+    trees: RefCell<BTreeMap<String, Rc<Snapshot<'static>>>>,
     /// By `(oid, path)`; `None` when the path is not a regular file.
+    // ponytail: every text read stays until the build ends, about 600 MB at worst (300 sections, two sides, 1 MiB
+    // each); drop the texts of a step that is over if a real change comes near it.
     files: RefCell<BTreeMap<(String, String), Option<File>>>,
 }
 
@@ -50,13 +52,14 @@ impl<'a> Blobs<'a> {
             .insert(oid.into(), Some(oid.into()));
     }
 
-    /// `checkout::read_tree_capped`, once per commit.
+    /// `checkout::read_tree_capped`, once per commit; a failure is not kept.
     pub fn tree(&self, oid: &str) -> Result<Rc<Snapshot<'static>>, String> {
-        self.trees
-            .borrow_mut()
-            .entry(oid.into())
-            .or_insert_with(|| checkout::read_tree_capped(self.root, oid).map(Rc::new))
-            .clone()
+        if let Some(tree) = self.trees.borrow().get(oid) {
+            return Ok(tree.clone());
+        }
+        let tree = Rc::new(checkout::read_tree_capped(self.root, oid)?);
+        self.trees.borrow_mut().insert(oid.into(), tree.clone());
+        Ok(tree)
     }
 
     /// Whether `checkout::entry_at` finds the regular file `path` in the tree of `oid`.
