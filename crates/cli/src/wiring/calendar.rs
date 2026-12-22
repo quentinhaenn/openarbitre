@@ -218,11 +218,17 @@ fn file_selected(over: Option<OsString>, allowed: bool) -> bool {
 
 /// The login keychain on macOS, the 0600 files elsewhere (and when a test selects them).
 pub fn store() -> Option<Store> {
-    let file = file_selected(
-        std::env::var_os("ANVIL_CALENDAR_STORE"),
-        cfg!(feature = "test-actions"),
-    );
-    Some(Store::system(config_dir()?, file))
+    // A test build never opens the keychain: each new test binary would prompt (ST-222).
+    #[cfg(test)]
+    return Some(Store::memory());
+    #[cfg(not(test))]
+    {
+        let file = file_selected(
+            std::env::var_os("ANVIL_CALENDAR_STORE"),
+            cfg!(feature = "test-actions"),
+        );
+        Some(Store::system(config_dir()?, file))
+    }
 }
 
 /// The OAuth client configured on this device (env or `google-client.json`, ST-84 A-3).
@@ -468,6 +474,11 @@ pub fn agenda() -> Option<Box<dyn Agenda>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn st222_store_is_never_the_login_keychain() {
+        assert!(!super::store().expect("store").is_keychain());
+    }
+
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use anvil_calendar::Credential;
