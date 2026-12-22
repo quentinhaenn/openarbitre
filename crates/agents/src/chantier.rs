@@ -433,6 +433,17 @@ impl Chantier {
         last.map(|e| e.by.as_str())
     }
 
+    /// The approved commit of `phase` (ST-197 RG-197-26): the one of its latest hand-over, when
+    /// the cycle has the phase and it is validated. Empty when it was handed over with none.
+    pub fn handed_over(&self, phase: &str) -> Option<&str> {
+        let done = |p: &Phase| p.name == phase && p.state == State::Validated;
+        self.phases.iter().any(done).then(|| {
+            let submitted = |e: &&Entry| e.kind == "submitted" && e.phase == phase;
+            let last = self.history.iter().rev().find(submitted);
+            last.map_or("", |e| e.base.as_str())
+        })
+    }
+
     /// The session that made the last `submitted` entry, whatever the phase (ST-197 RG-197-13).
     pub fn last_submitter(&self) -> Option<&str> {
         let last = self.history.iter().rev().find(|e| e.kind == "submitted");
@@ -545,14 +556,7 @@ impl Chantier {
     fn validate_at(&mut self, i: usize, by: &str, now: u64) {
         self.phases[i].state = State::Validated;
         let name = self.phases[i].name.clone();
-        // The approved commit is the submitted one (ST-197 RG-197-26).
-        let submitted = |e: &&Entry| e.kind == "submitted" && e.phase == name;
-        let base = self.history.iter().rev().find(submitted);
-        let base = base.map(|e| e.base.clone()).unwrap_or_default();
         self.log("validated", &name, by, now);
-        if let Some(e) = self.history.last_mut() {
-            e.base = base;
-        }
         if let Some(next) = self.phases.get_mut(i + 1) {
             next.state = State::InProgress;
         }

@@ -1131,7 +1131,7 @@ fn the_pilot_confirms_light_on_a_std_file_and_the_phase_base_is_stored() {
     assert_eq!(txt(&out, "current"), "code");
     assert_eq!(f.names("st-9"), ["sheet", "code", "review"]);
     let rec = f.get("st-9");
-    let e = rec.history.iter().find(|e| e.kind == "validated").unwrap();
+    let e = rec.history.iter().find(|e| e.kind == "submitted").unwrap();
     assert_eq!((e.phase.as_str(), e.base.as_str()), ("sheet", COMMIT));
     assert_eq!(rec.alert, Alert::None);
     assert_eq!(f.field(CAT, "st-9", "lightened"), "");
@@ -1155,7 +1155,7 @@ fn full_is_the_default_and_the_base_is_stored_too() {
         ["sheet", "da", "skeleton", "code", "review"]
     );
     let rec = f.get("st-9");
-    let e = rec.history.iter().find(|e| e.kind == "validated").unwrap();
+    let e = rec.history.iter().find(|e| e.kind == "submitted").unwrap();
     assert_eq!(e.base, COMMIT);
     assert_eq!(
         f.field(CAT, "st-9", "size"),
@@ -1230,12 +1230,7 @@ fn an_approval_covers_the_submitted_commit_never_a_later_one() {
         assert_eq!(txt(&shown, "sheet_digest"), DIGEST);
         f.validate_sheet(&[(with, &txt(&shown, with)), ("cycle", "full")])
             .unwrap();
-        let rec = f.get("st-9");
-        let last = rec.history.last().unwrap();
-        assert_eq!(
-            (last.kind.as_str(), last.base.as_str()),
-            ("validated", COMMIT)
-        );
+        assert_eq!(f.get("st-9").handed_over("sheet"), Some(COMMIT));
     }
 }
 
@@ -2317,7 +2312,7 @@ mod lock {
         let (d, base) = law_repo("law");
         let head = commit(&d, &[("laws/chantier.law", "two\n")], "edit the law");
         let allowed = ["crates/a/src/x.rs".to_string()];
-        let got = code_violations(&d, "ST-9", &lock_of_law(), (&base, &head), &allowed);
+        let got = code_violations(&d, "ST-9", &lock_of_law(), (&base, &head), &allowed).unwrap();
         assert_eq!(got, [viol("laws/chantier.law", Kind::LawLocked, "")]);
     }
 
@@ -2332,7 +2327,7 @@ mod lock {
         ];
         let head = commit(&d, &changes, "code");
         let allowed = ["crates/a/src/x.rs".to_string()];
-        let got = code_violations(&d, "ST-9", &lock_of_law(), (&base, &head), &allowed);
+        let got = code_violations(&d, "ST-9", &lock_of_law(), (&base, &head), &allowed).unwrap();
         assert_eq!(got, [viol("crates/b/src/y.rs", Kind::FileOutside, "")]);
     }
 
@@ -2350,7 +2345,7 @@ mod lock {
         let edited = TEST_SRC.replace("assert!(false)", "assert!(true)");
         let head = commit(&d, &[(TEST_FILE, &edited)], "weaken the test");
         let allowed = [TEST_FILE.to_string()];
-        let got = code_violations(&d, "ST-9", &lock, (&base, &head), &allowed);
+        let got = code_violations(&d, "ST-9", &lock, (&base, &head), &allowed).unwrap();
         let now = body_hash(&edited, "discount_above_half_is_refused");
         let detail = format!("{} -> {now}", lock.tests[0].body_hash);
         assert_eq!(got, [viol(SYMBOL, Kind::SealedChanged, &detail)]);
@@ -2562,11 +2557,11 @@ impl Fx {
                 _ => P::Validated,
             };
         }
-        let mut e = entry("validated", "sheet", "pilot");
+        let mut e = entry("submitted", "sheet", "s-1");
         e.base = sheet;
         rec.history.push(e);
         if full {
-            let mut e = entry("validated", "skeleton", "pilot");
+            let mut e = entry("submitted", "skeleton", "s-1");
             e.base = skeleton;
             rec.history.push(e);
         }
@@ -3183,12 +3178,13 @@ impl Fx {
                 _ => P::Validated,
             };
         }
-        let mut e = entry("validated", "sheet", "pilot");
+        let mut e = entry("submitted", "sheet", "s-1");
         e.base = sheet_base;
         rec.history.push(e);
-        let mut e = entry("validated", "skeleton", "pilot");
+        let mut e = entry("submitted", "skeleton", "s-1");
         e.base = skeleton_base.clone();
         rec.history.push(e);
+        rec.history.push(entry("validated", "skeleton", "pilot"));
         self.put("st-9", &rec);
         let root = self.root();
         self.agents.repo.set_head(&root, &skeleton_base);

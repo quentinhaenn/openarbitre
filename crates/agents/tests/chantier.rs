@@ -634,7 +634,7 @@ fn entry_base_and_warnings_round_trip_and_old_entries_decode_rg_76_3() {
     let get = |k: &str| fields.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
     let back = Chantier::decode(get).unwrap().unwrap();
     assert_eq!(back, sheet);
-    assert_eq!(back.history.last().unwrap().base, "abc123");
+    assert_eq!(back.history[1].base, "abc123");
     // an entry with neither field (stored before ST-76) reads with empty ones
     assert!(
         sub.history
@@ -824,21 +824,44 @@ fn resume_on_in_progress_follows_held() {
     );
 }
 
-// CTDD: RG-197-26: the approved commit is the submitted one, for every phase
+// CTDD: RG-197-26
 #[test]
-fn validate_keeps_the_submitted_commit_on_its_entry() {
+fn handed_over_is_the_commit_of_a_validated_phase_of_the_cycle() {
     let mut c = Chantier::create(&builtin_full(), "system", 1);
-    for (role, base) in [
-        ("planner", "c1"),
-        ("devil-advocate", "c2"),
-        ("skeleton", "c3"),
+    for (role, name, base) in [
+        ("planner", "sheet", "c1"),
+        ("devil-advocate", "da", "c2"),
+        ("skeleton", "skeleton", "c3"),
     ] {
         c = c.submit_with(role, "s", base, &[], 2).unwrap().next;
+        assert_eq!(c.handed_over(name), None, "{name} waits for the pilot");
         c = c.decide("validate", 3).unwrap().next;
-        let last = c.history.last().unwrap();
-        assert_eq!(
-            (last.kind.as_str(), last.base.as_str()),
-            ("validated", base)
-        );
+        assert_eq!(c.handed_over(name), Some(base));
     }
+    // back to the sheet, then Light: the old skeleton is no longer of the cycle
+    let back = c.reopen("sheet", 4).unwrap().next;
+    assert_eq!(back.handed_over("skeleton"), None);
+    let again = back.submit_with("planner", "s", "c4", &[], 5).unwrap().next;
+    let light = Confirm {
+        light: true,
+        lightened: false,
+    };
+    let c = again.decide_in("validate", "", false, Some(&light), 6);
+    let c = c.unwrap().next;
+    assert_eq!(c.handed_over("sheet"), Some("c4"));
+    assert_eq!(c.handed_over("skeleton"), None);
+}
+
+// CTDD: RG-197-26: a phase no pilot validates, and a hand-over with no commit
+#[test]
+fn handed_over_covers_a_phase_validated_by_its_submit() {
+    let cycle = [
+        Spec::new("skeleton", &["skeleton"], false),
+        Spec::new("code", &["codeur"], true),
+    ];
+    let c = Chantier::create(&cycle, "system", 1);
+    let with = c.submit_with("skeleton", "s", "c3", &[], 2).unwrap().next;
+    assert_eq!(with.handed_over("skeleton"), Some("c3"));
+    let without = c.submit("skeleton", "s", 2).unwrap().next;
+    assert_eq!(without.handed_over("skeleton"), Some(""));
 }

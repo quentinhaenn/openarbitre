@@ -52,7 +52,6 @@ export function toStories(d: Obj): Story[] {
   })
 }
 
-
 /** What the page sends to `agents.progress.list`: nothing, the server reads the project registry. */
 export const progressInput = (): Obj => ({})
 

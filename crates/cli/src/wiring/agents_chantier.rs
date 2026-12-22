@@ -1438,12 +1438,9 @@ pub(super) fn reads_of(
     sheet: Option<&str>,
 ) -> Option<Reads> {
     let (_, num) = story_of(name)?;
-    let validated = |p: &str| {
-        rec.history
-            .iter()
-            .rev()
-            .find(|e| e.phase == p && e.kind == "validated" && !e.base.is_empty())
-            .map(|e| e.base.clone())
+    let validated = |p| {
+        let base = rec.handed_over(p).filter(|b| !b.is_empty());
+        base.map(String::from)
     };
     let sheet_base = validated("sheet")?;
     let skeleton_base = validated("skeleton");
@@ -1889,9 +1886,10 @@ fn code_violations(
     lock: &anvil_ctdd::lock::Lock,
     (base, head): (&str, &str),
     allowed: &[String],
-) -> Vec<Violation> {
+) -> Result<Vec<Violation>, String> {
     let mut out = Vec::new();
-    let changed = anvil_diff::repo::changed_between(copy, base, head).unwrap_or_default();
+    let changed = anvil_diff::repo::changed_between(copy, base, head)
+        .map_err(|_| "the files changed since the launch base cannot be read".to_string())?;
     let blob = |rev: &str, p: &str| checkout::blob_at(copy, rev, p).ok().flatten();
     let diff: Vec<Diffed> = changed
         .iter()
@@ -1955,7 +1953,7 @@ fn code_violations(
         .collect();
     out.extend(anvil_ctdd::lock::verify(lock, &now));
     out.sort();
-    out
+    Ok(out)
 }
 
 /// Runs each sealed test alone with `cargo test`; a test that did not run has no result.
@@ -2992,76 +2990,72 @@ impl<R: anvil_core::Repo> Agents<R> {
             .and_then(|f| zones::parse(&f).ok());
         let mut lock = None;
         let mut zone = None;
-        let outcome =
-            if phase == "sheet" {
-                let own = at(&head, "zones.toml").ok().flatten();
-                let own = own.and_then(|t| zones::parse(&[("zones.toml", t)]).ok());
-                let has = |f: &str| {
-                    let known = |z: &Option<zones::Zones>| {
-                        z.as_ref()
-                            .is_some_and(|z| zones::covered_zone(f, z).is_some())
-                    };
-                    known(&on_base) || known(&own)
+        let outcome = if phase == "sheet" {
+            let own = at(&head, "zones.toml").ok().flatten();
+            let own = own.and_then(|t| zones::parse(&[("zones.toml", t)]).ok());
+            let has = |f: &str| {
+                let known = |z: &Option<zones::Zones>| {
+                    z.as_ref()
+                        .is_some_and(|z| zones::covered_zone(f, z).is_some())
                 };
-                zone = Some(own.as_ref().map_or("", |z| strongest_zone(&named, z)));
-                let mut findings = precheck_sheet(sheet, &num, has);
-                findings.extend(law_findings(copy, &head, &by.base, sheet, &num).map_err(fail)?);
-                let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
-                findings.extend(cycle_docs_in_repo(&story, &changed));
-                Outcome {
-                    findings,
-                    warnings: Vec::new(),
-                }
-            } else if phase == "skeleton" {
-                let cited = cited_of(sheet, &num);
-                let mut findings = Vec::new();
-                // No rule cited: an empty lock replaces the record of an earlier pass.
-                if cited.is_empty() {
-                    lock = Some(anvil_ctdd::lock::Lock::default());
-                } else {
-                    match seal_skeleton(copy, &head, &cited, &run_sealed) {
-                        Ok(sealed) => lock = Some(sealed),
-                        Err(v) => findings = violation_findings(v),
-                    }
-                }
-                Outcome {
-                    findings,
-                    warnings: Vec::new(),
-                }
-            } else {
-                let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
-                let phases = |n: &str| st.rec.phases.iter().any(|p| p.name == n);
-                let tasks = task_states(ctx, &st.project, name).await?;
-                let input = CodeInput {
-                    story_id: &story,
-                    tasks: &tasks,
-                    named: &named,
-                    changed: &changed,
-                    light: phases("sheet") && !phases("skeleton"),
-                    lightened: !st.lightened.is_empty(),
-                };
-                let full = |p: &str| {
-                    on_base
-                        .as_ref()
-                        .is_none_or(|z| zones::zone_of(p, z) == zones::Zone::Full)
-                };
-                let mut outcome = precheck_code(&input, full);
-                let lock_at =
-                    st.rec.history.iter().rev().find(|e| {
-                        e.phase == "skeleton" && e.kind == "validated" && !e.base.is_empty()
-                    });
-                // Recomputed at the skeleton base, never read from the store (ST-197 RG-197-26).
-                if let Some(e) = lock_at {
-                    // Bounds follow the cited rules: an empty lock of a cited rule still bounds.
-                    let cited = cited_of(sheet, &num);
-                    if !cited.is_empty() {
-                        let lock = seal_at(copy, &e.base, &cited).map_err(fail)?;
-                        let v = code_violations(copy, &story, &lock, (&by.base, &head), &named);
-                        outcome.findings.extend(violation_findings(v));
-                    }
-                }
-                outcome
+                known(&on_base) || known(&own)
             };
+            zone = Some(own.as_ref().map_or("", |z| strongest_zone(&named, z)));
+            let mut findings = precheck_sheet(sheet, &num, has);
+            findings.extend(law_findings(copy, &head, &by.base, sheet, &num).map_err(fail)?);
+            let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
+            findings.extend(cycle_docs_in_repo(&story, &changed));
+            Outcome {
+                findings,
+                warnings: Vec::new(),
+            }
+        } else if phase == "skeleton" {
+            let cited = cited_of(sheet, &num);
+            let mut findings = Vec::new();
+            // No rule cited: an empty lock replaces the record of an earlier pass.
+            if cited.is_empty() {
+                lock = Some(anvil_ctdd::lock::Lock::default());
+            } else {
+                match seal_skeleton(copy, &head, &cited, &run_sealed) {
+                    Ok(sealed) => lock = Some(sealed),
+                    Err(v) => findings = violation_findings(v),
+                }
+            }
+            Outcome {
+                findings,
+                warnings: Vec::new(),
+            }
+        } else {
+            let changed = added_lines(copy, &by.base, &head).map_err(fail)?;
+            let phases = |n: &str| st.rec.phases.iter().any(|p| p.name == n);
+            let tasks = task_states(ctx, &st.project, name).await?;
+            let input = CodeInput {
+                story_id: &story,
+                tasks: &tasks,
+                named: &named,
+                changed: &changed,
+                light: phases("sheet") && !phases("skeleton"),
+                lightened: !st.lightened.is_empty(),
+            };
+            let full = |p: &str| {
+                on_base
+                    .as_ref()
+                    .is_none_or(|z| zones::zone_of(p, z) == zones::Zone::Full)
+            };
+            let mut outcome = precheck_code(&input, full);
+            // Recomputed at the skeleton base, never read from the store (ST-197 RG-197-26).
+            if let Some(base) = st.rec.handed_over("skeleton") {
+                // Bounds follow the cited rules: an empty lock of a cited rule still bounds.
+                let cited = cited_of(sheet, &num);
+                if !cited.is_empty() {
+                    let lock = seal_at(copy, base, &cited).map_err(fail)?;
+                    let v = code_violations(copy, &story, &lock, (&by.base, &head), &named)
+                        .map_err(fail)?;
+                    outcome.findings.extend(violation_findings(v));
+                }
+            }
+            outcome
+        };
         if !outcome.findings.is_empty() {
             let all: Vec<String> = outcome.findings.iter().take(20).map(show).collect();
             return Err(fail(all.join("; ")));
@@ -3422,19 +3416,28 @@ fn law_findings(
             p.strip_prefix("laws/")
                 .is_some_and(|r| r.ends_with(".law") && !r.contains('/'))
         })
-        .filter_map(|p| Some((p.clone(), tree.read(p).ok()?)))
-        .collect();
+        .map(|p| {
+            let text = tree.read(p);
+            Ok((p.clone(), text.map_err(|_| format!("{p}: cannot be read"))?))
+        })
+        .collect::<Result<_, String>>()?;
     if laws.is_empty() {
         return Ok(Vec::new());
     }
+    let unread = std::cell::Cell::new(false);
     let base_spec = |domain: &str| {
         let path = format!("laws/{domain}.spec");
-        checkout::blob_at(copy, base, &path).ok().flatten()
+        checkout::blob_at(copy, base, &path).unwrap_or_else(|_| {
+            unread.set(true);
+            None
+        })
     };
     let sheet = parse_sheet(sheet, num);
-    Ok(crate::modules::law::plan_findings(
-        &laws, &base_spec, &sheet,
-    ))
+    let found = crate::modules::law::plan_findings(&laws, &base_spec, &sheet);
+    match unread.get() {
+        true => Err("a law of the launch base cannot be read".into()),
+        false => Ok(found),
+    }
 }
 
 #[cfg(test)]

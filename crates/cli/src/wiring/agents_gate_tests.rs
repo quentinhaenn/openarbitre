@@ -45,9 +45,10 @@ impl Fx {
             };
         }
         for (name, base) in bases {
-            let mut e = entry("validated", name, "pilot");
+            let mut e = entry("submitted", name, "s-0");
             e.base = (*base).into();
             rec.history.push(e);
+            rec.history.push(entry("validated", name, "pilot"));
         }
         self.put("st-9", &rec);
     }
@@ -874,4 +875,38 @@ fn a_da_or_review_whose_head_cannot_be_read_is_refused() {
         assert_eq!(refused(f.submit_as("s-9")), "precheck_failed", "{phase}");
         assert_eq!(handover_writes(&f), before, "{phase}");
     }
+}
+
+// CTDD: RG-197-26: back to the sheet, then Light: the lock of the dropped skeleton is gone
+#[test]
+fn a_cycle_with_no_skeleton_any_more_has_no_lock() {
+    let f = code_ready("gate-dropped");
+    let mut rec = f.get("st-9");
+    rec.phases
+        .retain(|p| !matches!(p.name.as_str(), "da" | "skeleton"));
+    f.put("st-9", &rec);
+    weaken(&f);
+    // the cycle document `weaken` commits is refused on its own account
+    std::fs::remove_file(f.dir.join("copy/.ctdd/stories/ST-9/01_story.md")).unwrap();
+    git(
+        &f.dir.join("copy"),
+        &["checkout", "-q", "HEAD~1", "--", ".ctdd"],
+    );
+    f.commit_copy("no cycle document");
+    let out = f.submit_as("s-2").unwrap();
+    assert_eq!(txt(&out, "state"), "to_validate");
+}
+
+// CTDD: RG-197-26: fail closed
+#[test]
+fn a_skeleton_handed_over_with_no_commit_refuses_the_code_submit() {
+    let f = code_ready("gate-no-commit");
+    let mut rec = f.get("st-9");
+    for e in rec.history.iter_mut().filter(|e| e.phase == "skeleton") {
+        e.base = String::new();
+    }
+    f.put("st-9", &rec);
+    f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
+    f.commit_copy("code");
+    assert_refused_and_nothing_written(&f, "s-2");
 }

@@ -1,6 +1,6 @@
 //! ST-197 T-1: the task machine and the plan rules (RG-197-5, 6, 17; law TR-01, INV-04, REF-04).
 
-use anvil_agents::chantier::{Chantier, Spec, builtin_full, builtin_light};
+use anvil_agents::chantier::{Chantier, Spec, State, builtin_full, builtin_light};
 use anvil_agents::machine::owed_launch;
 use anvil_agents::refusal::*;
 use anvil_agents::work::{
@@ -662,4 +662,22 @@ fn a_phase_done_again_reads_the_documents_handed_over_so_far() {
         said(&back),
         want("sheet", "planner", rest).replace("round 1", "round 2")
     );
+}
+
+// CTDD: RG-197-25: the devil's advocate document of a dropped phase is not read
+#[test]
+fn a_cycle_made_light_no_longer_reads_da() {
+    let mut c = Chantier::create(&builtin_full(), "system", 1);
+    for role in ["planner", "devil-advocate"] {
+        c = c.submit_with(role, "s", "c", &[], 2).unwrap().next;
+        c = c.decide("validate", 3).unwrap().next;
+    }
+    c.phases
+        .retain(|p| !matches!(p.name.as_str(), "da" | "skeleton"));
+    c.phases[1].state = State::InProgress;
+    let said = owed_launch(&c, "st-9", Some("ST-9")).unwrap().message;
+    let rest = "Documents (Anvil store):\n\
+        - read: agents.story.doc.show {story: st-9, kind: sheet}\n\
+        Move your tasks with agents.story.task.set.\n";
+    assert_eq!(said, want("code", "codeur", rest));
 }

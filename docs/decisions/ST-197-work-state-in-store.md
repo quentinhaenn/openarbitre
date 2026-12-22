@@ -9,7 +9,7 @@ A work item kept its tasks in `state.json` and its documents in `.ctdd/stories/<
 ## Decision
 
 1. **One place.** Tasks, plan summary, test lock and documents of a work item are records in the store, written by actions. No gate and no screen reads them from a file.
-2. **Documents are immutable revisions** of three kinds: `sheet`, `da`, `review`. The state of a document comes from its phase and is never stored. A submission is bound to the commit and to the digest of the documents, so an approval covers both. The approved commit is the one handed over, stored on the `validated` entry of every phase; a later commit of the same session is not approved.
+2. **Documents are immutable revisions** of three kinds: `sheet`, `da`, `review`. The state of a document comes from its phase and is never stored. A submission is bound to the commit and to the digest of the documents, so an approval covers both. The approved commit is the one handed over, read from the hand-over itself; a later commit of the same session is not approved.
 3. **The test lock is recomputed** from the validated skeleton commit at each code submit. The stored lock is an index for display: changing it changes no gate.
 4. **`zones.toml` and `mutants_equivalents.toml` stay files**, edited and reviewed in the repository.
 5. **Hand-run stories keep their files** (`.ctdd/stories/<id>/`, `state.json`) until the MVP ends. They are shown from the repositories of the project registry.

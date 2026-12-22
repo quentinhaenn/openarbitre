@@ -473,4 +473,4 @@ The machine is the authority (AR-A9). The diff is kept reviewable as before/afte
 - **RG-197-20 (after the review).** A `da` or `review` revision counts only when written in the current attempt. An unreadable head refuses in every phase.
 - **RG-197-12 (after the review).** No fallback on the default branch: a session always has a base.
 - **RG-197-25 (after the review).** A launch reads every document handed over so far, the phase's own included, so a phase done again starts from its last revision; the call names the story.
-- **RG-197-26 (after the review).** `validated` entries carry the commit handed over. Before, only `sheet` had one, so no real cycle reached the lock check.
+- **RG-197-26 (after the review).** The approved commit of a phase is the one of its latest hand-over (`Chantier::handed_over`), while the phase is validated and in the cycle. Before, it was read from the `validated` entry, which only `sheet` filled, so no real cycle reached the lock check.

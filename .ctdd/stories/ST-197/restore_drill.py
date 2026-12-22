@@ -90,7 +90,8 @@ def main():
 
     # 1. source, read-only
     before, live_before = sha(source), stamp(live)
-    if any(t > source.stat().st_mtime_ns for t, _ in live_before):
+    stale = any(t > source.stat().st_mtime_ns for t, _ in live_before)
+    if stale:
         print("WARNING: the store changed after this backup: make a fresh one before the migration")
     pristine = out / "pristine.db"
     shutil.copy2(source, pristine)
@@ -139,7 +140,9 @@ def main():
     if stamp(live) != live_before:
         stop("the live store changed during the drill: run it again when nothing writes")
     print("backup and live store unchanged")
-    if flying:
+    if stale:
+        print("DRILL PASSED on a stale backup: not a go, the store changed since. Make a fresh one")
+    elif flying:
         print("DRILL PASSED, but the cutover must wait: work items are in flight (never close them for it)")
     else:
         print("DRILL PASSED, no work item in flight")

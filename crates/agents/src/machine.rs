@@ -54,7 +54,7 @@ pub fn owed_launch(c: &Chantier, name: &str, story: Option<&str>) -> Option<Laun
         .filter(|n| !n.is_empty());
     let skeleton = c.phases.iter().any(|p| p.name == "skeleton");
     // the documents handed over so far (ST-197 RG-197-25)
-    let done = |k: &str| c.submitter(k).is_some();
+    let done = |k: &str| c.submitter(k).is_some() && c.phases.iter().any(|p| p.name == k);
     let docs: Vec<&str> = ["sheet", "da", "review"]
         .into_iter()
         .filter(|k| done(k))
