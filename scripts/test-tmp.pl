@@ -14,20 +14,20 @@ for (keys %ENV) { $ENV{$1} = $ENV{$_} if /^NEXTEST_(DYLD_\w+)$/ && !defined $ENV
 (my $root = ($ENV{TMPDIR} || '/tmp') . '/anvil-tests') =~ s{//+}{/}g;
 mkdir $root, 0700;
 
-# Removes a folder nobody holds; held, unreadable or not ours: kept.
+# Removes a folder nobody holds; held, unreadable or not ours: kept. Silent; `tries`: a program such as Chrome may still be closing.
 sub drop {
-  my $d = shift;
+  my ($d, $tries) = @_;
   return if -l $d || !open my $h, '<', $d;
   return if !flock $h, LOCK_EX | LOCK_NB;
   return if rmdir $d;
-  system('/bin/rm', '-rf', $d) == 0 and return;
-  system('/bin/chmod', '-R', 'u+rwx', $d);
-  system('/bin/rm', '-rf', $d);
+  while (system('/bin/sh', '-c', '{ rm -rf "$1" || { chmod -R u+rwx "$1"; rm -rf "$1"; }; } 2>/dev/null', 'sh', $d) && --$tries > 0) {
+    select undef, undef, undef, 0.1;
+  }
 }
 
 # What killed runs left: when a run starts (nextest lists its tests first), never at each test.
 if (($ENV{NEXTEST_TEST_PHASE} // '') ne 'run' && opendir my $all, $root) {
-  drop("$root/$_") for grep { /^\d+-\d+$/ } readdir $all;
+  drop("$root/$_", 1) for grep { /^\d+-\d+$/ } readdir $all;
 }
 
 $^F = 255; # the command inherits the lock: it ends with the last process that holds it
@@ -50,7 +50,7 @@ kill $early, $pid if $early;
 1 while waitpid($pid, 0) != $pid;
 my $st = $?;
 close $lock;
-drop($dir);
+drop($dir, 20);
 if (my $s = $st & 127) { # end as the command did
   $SIG{$_} = 'DEFAULT' for qw(TERM INT HUP);
   kill $s, $$;
