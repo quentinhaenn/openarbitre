@@ -16,7 +16,7 @@ test('the four reception cases land in their band', () => {
 })
 
 test('a normal wait stays out of Needs you, a permission and a dead session are in', () => {
-  assert.deepEqual(needsRows(rows).map((r) => r.key), ['fx-2', 'fx-5', 'fx-6', 'fx-7', 'fx-8', 'fx-3'])
+  assert.deepEqual(needsRows(rows).map((r) => r.key), ['fx-2', 'fx-5', 'fx-6', 'fx-7', 'fx-8', 'fx-9', 'fx-10', 'fx-11', 'fx-12', 'fx-3'])
 })
 
 test('a merge wait says nothing watches the pull request and links Review', () => {
@@ -59,7 +59,7 @@ test('elapsed words', () => {
 })
 
 test('the counts line separates what needs the pilot from a normal wait', () => {
-  assert.equal(countsLine(rows), '5 need you · 1 failed or unobservable · 1 working · 1 waiting normally')
+  assert.equal(countsLine(rows), '6 need you · 4 failed or unobservable · 1 working · 1 waiting normally')
 })
 
 test('a story with a task still open is not waiting for a merge', () => {

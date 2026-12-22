@@ -43,6 +43,8 @@ never_typed_as = ["rust:f64", "rust:f32"]
 | 3 | `invariants_refused`, `not_a_repository`, `repository_unreadable`, `base_invalid`, `base_unreadable`, `partial_clone_unsupported` |
 | 4 | module `diff` not enabled |
 
+A sparse checkout that leaves out the invariants file, or any code or `Cargo.toml` of the repository when rules exist, is `repository_unreadable`: the check would cover part of the repository only. Left-out documents do not matter, and a file deleted on purpose is not a left-out file. `git sparse-checkout disable` brings the files back (in CI: no `sparse-checkout` input on `actions/checkout`). Not detected: the code of submodules is never checked, and a clone made with `--no-checkout` has no file to check, a tracked name that is not UTF-8 is not read.
+
 The report lists `violations`, `unreadable`, `bypassed`, `suspect` (an invariant whose `from` matches no code: probably a typo or a rename) and `not_checked` (source files in a language no reader handles). Violations and unreadable files make it `fail`; with `--base`, a refused base file turns `pass` into `pass-without-base-rules`.
 
 ## In CI: `--base` and the GitHub Action
@@ -86,6 +88,7 @@ What a branch does to the rules, in one place: `{verdict, head, base, rules: [{n
 | `check_failed_unreadable` | 1 | the check could not certify the head: unreadable file in scope, no base, bad `zones.toml`, checkout or check failure |
 | `summarize_input_invalid` | 1 | `--head` not 40 lowercase hex, or `--base` empty or an option |
 | `hook_foreign`, `hook_not_at_root` | 1 | a `pre-push` that is not ours; `hook install` not run from the repository root |
+| `hook_development_build` | 1 | a development build asked to write a hook outside the temporary directory, links followed, or where a link leads nowhere |
 
 Limits: a local `main` moved by the pusher moves the default base (the CI judge and the merge are the defence); the base of the clone path is not refreshed (a stale base can show a spurious `weakened`, never a spurious `violated`); records are never pruned; the hook delays the push by one check and has no timeout; `git push --no-verify` and a clone without the hook skip it (the push step covers them); `weakened` is an alert, never a verdict.
 

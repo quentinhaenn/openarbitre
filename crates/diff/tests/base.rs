@@ -394,6 +394,65 @@ fn a_partial_clone_refuses_a_check_against_a_base() {
     );
 }
 
+/// `git sparse-checkout` keeps `patterns`; git marks the rest as left out.
+fn sparse(d: &Path, patterns: &[&str]) {
+    let mut args = vec!["sparse-checkout", "set", "--no-cone"];
+    args.extend(patterns);
+    git(d, &args);
+}
+
+fn assert_left_out(d: &Path, base: Option<&str>, file: &str) {
+    let e = check_against(d, base).unwrap_err();
+    assert_eq!(
+        (e.category(), e.id()),
+        (Category::ToolError, "repository_unreadable")
+    );
+    assert!(
+        e.message().contains(&format!("({file}, 1 in all)")),
+        "{e:?}"
+    );
+}
+
+/// A sparse checkout hides something the check reads: refused, with and without a base.
+#[test]
+fn a_sparse_checkout_that_hides_code_or_rules_refuses_the_check() {
+    for (tag, file) in [
+        ("sp-rules", INV),
+        ("sp-code", "src/lib.rs"),
+        ("sp-manifest", "Cargo.toml"),
+        ("sp-other", "web/app.ts"),
+    ] {
+        let (d, a) = pr(tag, DIRTY, Some(&i2()), |d| put(d, "web/app.ts", "x\n"));
+        assert_eq!(check_against(&d, None).unwrap_err().id(), "check_failed");
+        sparse(&d, &["/*", &format!("!/{file}")]);
+        assert!(!d.join(file).exists(), "{file}");
+        assert_left_out(&d, None, file);
+        assert_left_out(&d, Some(&a), file);
+    }
+}
+
+/// What the check does not read may be left out, and a deleted file is not a hidden one.
+#[test]
+fn a_sparse_checkout_that_hides_only_documents_is_checked() {
+    let (d, a) = pr("sp-docs", CLEAN, Some(&i2()), |d| {
+        put(d, "docs/a.md", "x\n");
+        put(d, "src/old.rs", CLEAN);
+    });
+    sparse(&d, &["/*", "!/docs/"]);
+    assert!(!d.join("docs/a.md").exists());
+    fs::remove_file(d.join("src/old.rs")).unwrap();
+    assert!(check_against(&d, None).is_ok());
+    assert!(check_against(&d, Some(&a)).is_ok());
+}
+
+/// Without a rule the check reads no code: hidden code changes nothing.
+#[test]
+fn hidden_code_without_any_rule_still_declares_nothing() {
+    let (d, _) = pr("sp-none", CLEAN, None, |_| {});
+    sparse(&d, &["/*", "!/src/"]);
+    assert!(encode(&check_against(&d, None).unwrap()).contains("no invariant declared"));
+}
+
 /// The clone's state cannot be known: refused, not assumed complete.
 #[test]
 fn a_clone_whose_state_cannot_be_told_refuses_a_check_against_a_base() {

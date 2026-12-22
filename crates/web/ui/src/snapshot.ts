@@ -38,6 +38,12 @@ export const PR_NEEDS = ['prs.list', 'prs.account.list']
 
 export const EMPTY: Snapshot = { list: null, meta: null, old: false, error: '', refreshError: '', refreshing: false }
 
+/** Nothing read yet and nothing failed. */
+export const unread = (s: Snapshot): boolean => !s.list && !s.error
+
+/** Why a list is not the latest, or was never read, as sentences. */
+export const problemsOf = (s: Snapshot): string[] => [s.refreshError, s.old || !s.list ? s.error : ''].filter(Boolean).map((t) => (/[.!?]$/.test(t) ? t : `${t}.`))
+
 export const listInput = (environment: string): Obj => ({ environment })
 
 export const refreshInput = (environment: string, force = false): Obj => ({ environment, ...(force ? { force: 'yes' } : {}) })
