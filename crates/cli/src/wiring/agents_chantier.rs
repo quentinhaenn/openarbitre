@@ -2,6 +2,7 @@
 //! `anvil_agents::chantier`; this file reads, sequences and writes. The end and the cleanup
 //! are in `agents_end.rs`. Specs and decisions: `.ctdd/stories/ST-39/`.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -63,6 +64,11 @@ pub const NAMES: [&str; 8] = [SHOW, LIST, SUBMIT, DECIDE, REOPEN, AMEND, CYCLE_S
 pub(super) const CAT: &str = "chantier";
 const CYCLE: &str = "cycle";
 const LOCATOR_MAX: usize = 200;
+
+/// A review as its locator: a GitHub pull request URL becomes `<owner>/<repo>#<n>`.
+pub(super) fn as_locator(review: &str) -> Cow<'_, str> {
+    anvil_sources::forge::locator_of_url(review).map_or(review.into(), Cow::Owned)
+}
 
 fn pilot(a: ActionDescriptor) -> ActionDescriptor {
     ActionDescriptor {
@@ -3110,6 +3116,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             let why = "1 to 200 characters, no control character";
             return Err(to_error(Refusal::new(PHASE_INVALID, "locator", why)));
         }
+        let locator = &*as_locator(locator);
         let by = caller(&ctx.store, ctx.principal.session()).await?;
         let data = self.data()?;
         let _lock = lock(&data)?;
@@ -3125,7 +3132,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         };
         if let Some(b) = &by {
             session_fence(&st, b)?;
-            let moved = !st.rec.review.is_empty() && st.rec.review != locator;
+            let moved = !st.rec.review.is_empty() && as_locator(&st.rec.review) != locator;
             if b.chantier != name || moved {
                 let why = "a session gives the review of its own work item once";
                 return Err(to_error(Refusal::new(REVIEW_SET, "locator", why)));
