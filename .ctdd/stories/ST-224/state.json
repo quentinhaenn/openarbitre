@@ -3,7 +3,7 @@
   "title": "A result I asked for tells me it is ready",
   "kind": "std",
   "cycle": "full",
-  "current": "review",
+  "current": "to_validate",
   "phases": {
     "story": "done",
     "specs": "done",
@@ -11,7 +11,7 @@
     "da": "done",
     "skeleton": "done",
     "code": "done",
-    "review": "in_progress"
+    "review": "done"
   },
   "tasks": {
     "T-1": {
