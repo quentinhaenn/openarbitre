@@ -104,7 +104,7 @@ export function Project() {
   const act = useSessionAct()
   const orch = useOrchestrators().byProject?.get(name)
   const repos = pr.data?.projects.find((p) => p.name === name)?.repos ?? []
-  const all = useStories(repos)
+  const all = useStories()
   const stories = all ? ofProject(all, repos) : null
   const prs = prsOfProject(usePrLists().flatMap((l) => l.prs), repos)
   const know = useRead('anvil.kg.search', searchInput('', { mode: 'project', project: name }), useStore().can(['anvil.kg.search']).real)

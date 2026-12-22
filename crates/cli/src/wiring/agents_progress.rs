@@ -1,12 +1,13 @@
 //! `agents.progress.list`: stories with their steps and tasks, from the work item store and from
 //! `state.json` files (ST-52). Specs: `.ctdd/stories/ST-52/02_specs.md`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
 
 use anvil_agents::chantier::Chantier;
-use anvil_agents::session::valid_name;
+use anvil_agents::work::TaskStatus;
+use anvil_core::{ProjectRef, RecordState};
 use serde_json::Value as Json;
 
 use super::chantier::CAT;
@@ -40,13 +41,13 @@ pub struct Parsed {
     /// `(name, state, reason)`; the reason is empty unless the step is skipped.
     pub(super) steps: Vec<(String, &'static str, String)>,
     tasks: Vec<Task>,
-    /// `plan.{effort, delivery, watch}` of the file, empty when absent.
+    /// Plan `effort`, `delivery`, `watch`, empty when absent.
     plan: [String; 3],
-    /// Strongest zone of the story's `zones.toml`: full, std, gen or empty.
+    /// Zone of the story's plan record or `zones.toml`: full, std, gen or empty.
     kind: &'static str,
     /// `feature` of the file, empty when absent.
     title: String,
-    /// The work item's repository path (store source), else empty.
+    /// The repository path of the work item or of the hand-run story.
     repo: String,
 }
 
@@ -90,18 +91,9 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let row = vec![
         word("story", "Story name.", true),
         word("kind", "Kind of code: full, std, gen or empty.", true),
-        word("title", "`feature` of state.json, empty when absent.", true),
-        word(
-            "repo",
-            "Repository path of a store story, else empty.",
-            true,
-        ),
-        prop(
-            "plan",
-            "Plan summary from state.json.",
-            true,
-            Schema::Object(plan),
-        ),
+        word("title", "`feature` of a hand-run story, else empty.", true),
+        word("repo", "Repository path of the story.", true),
+        prop("plan", "Plan summary.", true, Schema::Object(plan)),
         word("source", "store or repo.", true),
         word("current", "First step not validated.", true),
         word("waiting", "plan when the plan waits for review.", true),
@@ -119,12 +111,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     vec![action(
         LIST,
         "Lists stories with their steps and tasks.",
-        vec![prop(
-            "repo",
-            "Absolute repository path (at most 20) whose .ctdd/stories are read; may be empty.",
-            true,
-            list(string(None)),
-        )],
+        vec![],
         vec![prop("stories", "Stories.", true, list(Schema::Object(row)))],
     )]
 }
@@ -256,10 +243,12 @@ fn row(story: &str, source: &str, p: &Parsed, end_decision: [&str; 2], unreadabl
     let text = |v: &str| Value::Str(v.into());
     let open = |s: &str| s != "validated" && s != "skipped";
     let current = p.steps.iter().find(|(_, s, _)| open(s));
+    // RG-197-8: the step the pilot reviews, per source
+    let gate = if source == "store" { "sheet" } else { "plan" };
     let plan = p
         .steps
         .iter()
-        .any(|(n, s, _)| n == "plan" && *s == "to_validate");
+        .any(|(n, s, _)| n == gate && *s == "to_validate");
     let steps = p
         .steps
         .iter()
@@ -298,8 +287,12 @@ fn row(story: &str, source: &str, p: &Parsed, end_decision: [&str; 2], unreadabl
     ])
 }
 
-fn unreadable(story: &str, source: &str) -> Value {
-    row(story, source, &Parsed::default(), ["", ""], true)
+fn unreadable(story: &str, source: &str, repo: &str) -> Value {
+    let p = Parsed {
+        repo: repo.into(),
+        ..Parsed::default()
+    };
+    row(story, source, &p, ["", ""], true)
 }
 
 /// A regular file of at most 1 MiB, never through a symlink (RG-ST52-1).
@@ -344,6 +337,7 @@ pub(super) fn roots_of(repo: &Path) -> Vec<PathBuf> {
 /// repo, checkout first.
 fn repo_rows(repo: &Path) -> Vec<Row> {
     let roots = roots_of(repo);
+    let repo_path = repo.display().to_string();
     let mut budget = MAX_DIRS;
     let mut best: std::collections::BTreeMap<String, (SystemTime, Row)> = Default::default();
     for root in roots {
@@ -353,7 +347,7 @@ fn repo_rows(repo: &Path) -> Vec<Row> {
         let dirs: Vec<String> = names(&stories).into_iter().take(budget).collect();
         budget -= dirs.len();
         for dir in dirs {
-            let Some((at, value)) = story_row(&stories, &dir) else {
+            let Some((at, value)) = story_row(&stories, &dir, &repo_path) else {
                 continue;
             };
             let key = dir.to_lowercase();
@@ -366,10 +360,10 @@ fn repo_rows(repo: &Path) -> Vec<Row> {
 }
 
 /// The row of `<stories>/<dir>` and the mtime of its file; `None` when there is nothing to show.
-fn story_row(stories: &Path, dir: &str) -> Option<(SystemTime, Value)> {
+fn story_row(stories: &Path, dir: &str, repo: &str) -> Option<(SystemTime, Value)> {
     let path = stories.join(dir);
     let meta = std::fs::symlink_metadata(&path).ok()?;
-    let bad = || Some((SystemTime::UNIX_EPOCH, unreadable(dir, "repo")));
+    let bad = || Some((SystemTime::UNIX_EPOCH, unreadable(dir, "repo", repo)));
     if meta.is_symlink() {
         return bad();
     }
@@ -390,54 +384,83 @@ fn story_row(stories: &Path, dir: &str) -> Option<(SystemTime, Value)> {
     let at = m.modified().unwrap_or(SystemTime::UNIX_EPOCH);
     let p = Parsed {
         kind: kind_in(&path),
+        repo: repo.into(),
         ..p
     };
     Some((at, row(dir, "repo", &p, ["", ""], false)))
 }
 
-/// RG-ST52-2: tasks, plan and kind from the newest copy of the work item's project; empty when absent.
-fn store_copy_of(data: &Path, project: Option<&str>, name: &str) -> Parsed {
-    if !valid_name(name) {
-        return Parsed::default();
+/// Epoch ms as ISO text, 0 as empty; `None` when not a number.
+fn iso(ms: Option<String>) -> Option<String> {
+    let ms: i64 = ms?.parse().ok()?;
+    if ms == 0 {
+        return Some(String::new());
     }
-    let mut copies = data.join("worktrees");
-    if let Some(p) = project {
-        copies.push(anvil_agents::key::id("p-", p));
+    let at = jiff::Timestamp::from_millisecond(ms).ok()?;
+    Some(at.to_string())
+}
+
+fn stored_task(st: &RecordState) -> Option<Task> {
+    let text = |k| st.text(k).unwrap_or_default();
+    Some(Task {
+        id: text("task"),
+        status: TaskStatus::parse(&text("status"))?.word(),
+        note: text("note").chars().take(NOTE_MAX).collect(),
+        at: iso(st.text("at"))?,
+        started: iso(st.text("started"))?,
+        pr: text("pr").parse::<u32>().map_or(0, i64::from),
+    })
+}
+
+/// The `story_task` and `story_plan` records by (project, story); `None`: a task does not decode.
+type Work = HashMap<(String, String), Option<Parsed>>;
+
+/// RG-197-8, RG-197-23: one read per category.
+async fn store_work<S: Store>(
+    view: &ModuleStore<'_, S>,
+    projects: &impl scope::ProjectOf,
+    who: scope::Scope<'_>,
+) -> Result<Work, ActionError> {
+    let mut work = Work::new();
+    let mut tasks = scope::rows(view, projects, who, "story_task").await?;
+    tasks.sort_by_key(|r| r.state.text("order").and_then(|n| n.parse::<u32>().ok()));
+    for rec in tasks {
+        let story = rec.state.text("story").unwrap_or_default();
+        let slot = work
+            .entry((rec.project, story))
+            .or_insert_with(|| Some(Parsed::default()));
+        match (slot.as_mut(), stored_task(&rec.state)) {
+            (Some(p), Some(t)) => p.tasks.push(t),
+            _ => *slot = None,
+        }
     }
-    let copies = copies.join(name);
-    let newest = names(&copies)
-        .into_iter()
-        .filter_map(|session| {
-            let root = copies.join(session);
-            let stories = stories_of(&root).filter(|_| plain_dir(&root))?;
-            let dir = names(&stories)
-                .into_iter()
-                .find(|d| d.to_lowercase() == name)?;
-            let dir = stories.join(dir);
-            plain_dir(&dir).then_some(())?;
-            let meta = regular(&dir.join("state.json"))?;
-            Some((meta.modified().ok()?, dir))
-        })
-        .max_by_key(|(at, _)| *at);
-    let parsed = newest.and_then(|(_, dir)| {
-        let text = std::fs::read_to_string(dir.join("state.json")).ok()?;
-        read_state(&text).map(|p| Parsed {
-            kind: kind_in(&dir),
-            ..p
-        })
-    });
-    parsed.unwrap_or_default()
+    for rec in scope::rows(view, projects, who, "story_plan").await? {
+        let text = |k| rec.state.text(k).unwrap_or_default();
+        let slot = work
+            .entry((rec.project.clone(), rec.name.clone()))
+            .or_insert_with(|| Some(Parsed::default()));
+        if let Some(p) = slot {
+            p.plan =
+                ["effort", "delivery", "watch"].map(|k| text(k).chars().take(NOTE_MAX).collect());
+            let zone = text("zone");
+            p.kind = ZONES
+                .iter()
+                .find(|(_, k)| *k == zone)
+                .map_or("", |(_, k)| k);
+        }
+    }
+    Ok(work)
 }
 
 /// The work item rows `who` may read, of `only` project when given (a legacy record
 /// counts for it while it is the one project).
 async fn store_rows<S: Store>(
     view: &ModuleStore<'_, S>,
-    data: &Path,
     projects: &impl scope::ProjectOf,
     who: scope::Scope<'_>,
     only: Option<&str>,
 ) -> Result<Vec<Row>, ActionError> {
+    let mut work = store_work(view, projects, who).await?;
     let mut out = Vec::new();
     for rec in scope::rows(view, projects, who, CAT).await? {
         let skip = only.is_some_and(|p| {
@@ -447,7 +470,7 @@ async fn store_rows<S: Store>(
             continue;
         }
         let (name, st) = (rec.name, rec.state);
-        let owner = (!rec.project.is_empty()).then_some(rec.project.as_str());
+        let repo = st.text("repo").unwrap_or_default();
         let value = match Chantier::decode(|k| st.text(k)) {
             Ok(Some(c)) => {
                 let steps = c
@@ -456,15 +479,17 @@ async fn store_rows<S: Store>(
                     .map(|p| (p.name.clone(), p.state.as_str(), String::new()))
                     .collect();
                 let decision = st.text("decision").unwrap_or_default();
-                let p = Parsed {
-                    steps,
-                    repo: st.text("repo").unwrap_or_default(),
-                    ..store_copy_of(data, owner, &name)
-                };
-                row(&name, "store", &p, [c.end.as_str(), &decision], false)
+                let found = work.remove(&(rec.project, name.clone()));
+                match found.unwrap_or_else(|| Some(Parsed::default())) {
+                    Some(p) => {
+                        let p = Parsed { steps, repo, ..p };
+                        row(&name, "store", &p, [c.end.as_str(), &decision], false)
+                    }
+                    None => unreadable(&name, "store", &repo),
+                }
             }
             Ok(None) => continue,
-            Err(_) => unreadable(&name, "store"),
+            Err(_) => unreadable(&name, "store", &repo),
         };
         out.push(Row {
             key: name.to_lowercase(),
@@ -487,17 +512,33 @@ pub(super) fn check(repos: &[String]) -> Result<(), ActionError> {
     Ok(())
 }
 
+/// RG-197-30: the registry repositories whose hand-run stories `who` may read.
+// ponytail: the first 20 of the registry, the others are not read; page if a registry outgrows it.
+pub(super) fn hand_run_repos(projects: &[ProjectRef], who: scope::Scope<'_>) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    projects
+        .iter()
+        .filter(|p| match who {
+            scope::Scope::Pilot => true,
+            scope::Scope::Session(mine) => p.name == mine,
+        })
+        .flat_map(|p| &p.repos)
+        .filter(|r| Path::new(r).is_absolute() && seen.insert(r.as_str()))
+        .take(MAX_REPOS)
+        .map(PathBuf::from)
+        .collect()
+}
+
 /// The rows of the list: store stories, then the `state.json` stories of `repos` the store does
 /// not know (store wins), sorted by lowercase name. Core of `agents.progress.list`; ST-63 calls it.
 pub(super) async fn rows<S: Store>(
     view: &ModuleStore<'_, S>,
-    data: &Path,
     repos: &[PathBuf],
     projects: &impl scope::ProjectOf,
     who: scope::Scope<'_>,
     only: Option<&str>,
 ) -> Result<Vec<Row>, ActionError> {
-    let mut all = store_rows(view, data, projects, who, only).await?;
+    let mut all = store_rows(view, projects, who, only).await?;
     // ponytail: rows match by story name only, not by repo; key by (repo, name) if two repos clash.
     let known: HashSet<String> = all.iter().map(|r| r.key.clone()).collect();
     for repo in repos {
@@ -511,23 +552,13 @@ pub(super) async fn rows<S: Store>(
 impl<R> Agents<R> {
     pub(super) async fn progress_list<S: Store>(
         &self,
-        input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let repos = strings(input, "repo");
-        check(&repos)?;
-        let repos: Vec<PathBuf> = repos.iter().map(PathBuf::from).collect();
         let who = scope::caller_project(ctx).await?;
+        let who = scope::Scope::of(&who);
+        let repos = hand_run_repos(ctx.projects, who);
         let reg = scope::Registry(ctx.projects);
-        let all = rows(
-            &ctx.store,
-            &self.data()?,
-            &repos,
-            &reg,
-            scope::Scope::of(&who),
-            None,
-        )
-        .await?;
+        let all = rows(&ctx.store, &repos, &reg, who, None).await?;
         let stories = all.into_iter().map(|r| r.value).collect();
         Ok(object([("stories", Value::List(stories))]))
     }

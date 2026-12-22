@@ -60,7 +60,7 @@ export function Cockpit() {
   const at = placement(pr.data)
   const rows = pr.data?.projects ?? []
   const envOf = (p: string) => rows.find((x) => x.name === p)?.environment || undefined
-  const stories = useStories(rows.flatMap((p) => p.repos))
+  const stories = useStories()
   const plans = [...new Map(rows.flatMap((p) => needsEntries(stories ? ofProject(stories, p.repos) : []).map((e) => [e.id, { ...e, project: p.name }] as const))).values()]
   const qNeed = s.can([QLIST])
   const [qr, setQr] = useState<Result | null>(null)

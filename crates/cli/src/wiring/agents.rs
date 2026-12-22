@@ -1058,7 +1058,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                     let r = self.chantier_action(n, &input, ctx).await;
                     self.restate(ctx, &input, r).await
                 }
-                progress::LIST => self.progress_list(&input, ctx).await,
+                progress::LIST => self.progress_list(ctx).await,
                 n if phase_docs::NAMES.contains(&n) => self.phase_docs_action(n, &input, ctx).await,
                 n if work::NAMES.contains(&n) => self.work_action(n, &input, ctx).await,
                 n if end::NAMES.contains(&n) => {

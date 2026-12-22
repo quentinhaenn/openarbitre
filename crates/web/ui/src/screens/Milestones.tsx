@@ -57,7 +57,7 @@ export function Milestones() {
   const r = useRead(LEFT, {}, real)
   const fr = useRead(FORECAST, {}, can([FORECAST]).real)
   const fc = fr?.ok ? toForecast(fr.data) : undefined
-  const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
+  const stories = useStories()
   const reviewable = new Set((stories ?? []).filter(canReview).map((x) => x.story.toLowerCase()))
   if (!real) return <Unoffered what="What is left cannot be read" action={LEFT} />
   if (!r) return <Loading />
