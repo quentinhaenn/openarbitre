@@ -1032,3 +1032,120 @@ fn a_resume_is_checked_against_the_sessions_own_work_item() {
     let r = f.run_as(None, super::super::wake::RESUME, val(&[("id", "s-a")], &[]));
     assert_eq!(refused(r), "chantier_ended");
 }
+
+#[test]
+fn the_pilots_resume_counts_the_work_items_own_sessions() {
+    let resume = |f: &Fx, p: &str| {
+        let kv = [("chantier", "x"), ("option", "resume"), ("project", p)];
+        f.run("agents.chantier.decide", &kv, &[])
+    };
+    // the session of `a` is live: its own work item waits for it
+    let f = moved_twins("sc-resume-live");
+    let e = resume(&f, "a").expect_err("s-a is live");
+    assert!(e.message().contains("resume needs every session ended"));
+    // it is lost: the work item of `b`, whose session ended, resumes
+    f.put_field("session", "s-a", "lost", "1");
+    f.put_field("session", "s-b", "state", "stopped");
+    assert_eq!(refused(resume(&f, "a")), "session_lost");
+    resume(&f, "b").expect("s-a is not of this work item");
+}
+
+#[test]
+fn a_launch_counts_the_work_items_own_sessions() {
+    let f = moved_twins("sc-gate");
+    let rb = f.projects[1].repos[1].clone();
+    f.put_field("session", "s-b", "chantier", "other");
+    let gate = |f: &Fx| {
+        run(f
+            .agents
+            .launch_gate(&f.ctx(None), "x", &rb, "story-writer", None))
+        .map(|_| ())
+    };
+    assert_eq!(gate(&f), Ok(()), "s-a is not of this work item");
+    f.put_field("session", "s-b", "chantier", "x");
+    assert_eq!(refused(gate(&f)), "launch_exists");
+}
+
+#[test]
+fn a_failed_launch_forgets_only_a_work_item_none_of_its_sessions_holds() {
+    let f = moved_twins("sc-forget");
+    f.put_field("session", "s-b", "chantier", "other");
+    for p in ["a", "b"] {
+        let key = scoped(p, "x");
+        run(f.agents.forget_chantier(&f.ctx(None), &key, &f.dir)).unwrap();
+    }
+    assert!(exists(&f, "chantier", &scoped("a", "x")), "s-a holds it");
+    assert!(!exists(&f, "chantier", &scoped("b", "x")));
+}
+
+#[test]
+fn declaring_a_session_ended_looks_at_its_own_work_item() {
+    let f = moved_twins("sc-declare");
+    let declare = |f: &Fx| {
+        let input = object([
+            ("id", Value::Str("s-a".into())),
+            ("confirm", Value::Bool(true)),
+        ]);
+        let out = f
+            .run_as(None, "agents.session.declare-ended", input)
+            .unwrap();
+        txt(&out, "reconcile")
+    };
+    // the work item of `b` has no session: a launch is owed there, not for `s-a`
+    f.put_field("session", "s-b", "chantier", "other");
+    f.put_field("session", "s-a", "lost", "1");
+    assert_eq!(declare(&f), "none");
+    // `s-a` held an older attempt: its own launch is owed, whatever `s-b` holds
+    f.put_field("session", "s-b", "chantier", "x");
+    f.put_field("session", "s-a", "attempt", "0");
+    f.put_field("session", "s-a", "lost", "1");
+    assert_eq!(declare(&f), "due");
+}
+
+#[test]
+fn a_launch_waits_for_the_epic_of_the_project_it_lands_in_whoever_asks() {
+    let f = moved_twins("sc-prereq");
+    let [ra, rb] = [0, 1].map(|i| f.projects[1].repos[i].clone());
+    for id in ["ST-1", "ST-2"] {
+        let d = std::path::Path::new(&rb).join(".ctdd/stories").join(id);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("state.json"), WAITING).unwrap();
+    }
+    let kv = [
+        ("name", "e"),
+        ("title", "E"),
+        ("milestone", "m"),
+        ("repo", &rb),
+    ];
+    let lists: [(&str, &[&str]); 2] = [("story", &["ST-1=a", "ST-2=b"]), ("after", &["ST-2=ST-1"])];
+    f.run(epic::OPEN, &kv, &lists).unwrap();
+    let kv = [
+        ("chantier", "st-2"),
+        ("repo", ra.as_str()),
+        ("role", "story-writer"),
+    ];
+    for by in [None, Some("s-a"), Some("s-b")] {
+        let r = f.run_as(by, "agents.session.launch", val(&kv, &[]));
+        assert_eq!(refused(r), "story_blocked", "{by:?}");
+    }
+}
+
+#[test]
+fn the_same_work_item_holds_both_ways() {
+    let mut f = moved_twins("sc-both-ways");
+    let same = |f: &Fx| {
+        let (a, b) = (rec_of(f, "s-a"), rec_of(f, "s-b"));
+        let reg = Registry(&f.projects);
+        [same_item(&reg, &a, &b), same_item(&reg, &b, &a)]
+    };
+    assert_eq!(same(&f), [false, false]);
+    // two copies that name no project, on repositories of one project, then of none
+    f.put_field("session", "s-a", "copy", "/w/x/s-a");
+    f.put_field("session", "s-b", "copy", "/w/x/s-b");
+    assert_eq!(same(&f), [true, true]);
+    f.projects[1].repos.clear();
+    assert_eq!(same(&f), [false, false], "two repositories no project owns");
+    let ra = f.field("session", "s-a", "repo");
+    f.put_field("session", "s-b", "repo", &ra);
+    assert_eq!(same(&f), [true, true], "the same repository");
+}

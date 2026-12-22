@@ -1024,8 +1024,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         ctx: &Context<'_, S>,
         ask: &Start,
     ) -> Result<(), ActionError> {
-        let listed = super::epic::epic_list("", "", ctx, &self.data()?).await?;
         let reg = scope::Registry(ctx.projects);
+        // the epics of the project the launch lands in, whoever asks
+        let project = scope::ProjectOf::of_repo(&reg, &ask.repo).unwrap_or_default();
+        let who = scope::Scope::Session(&project);
+        let listed = super::epic::epics_in(who, "", "", ctx, &self.data()?).await?;
         for dep in deps_of(&listed, &ask.chantier) {
             let name = dep.to_lowercase();
             let st = super::chantier::load_of(&ctx.store, &reg, &ask.repo, &name).await?;

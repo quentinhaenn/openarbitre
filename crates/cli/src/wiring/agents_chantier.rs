@@ -1269,8 +1269,9 @@ impl Tie {
 }
 
 /// The key of the work item `name` of a session on `repo`.
-pub(super) fn key_of(reg: &scope::Registry<'_>, repo: &str, name: &str) -> String {
-    scope::ProjectOf::of_repo(reg, repo).map_or_else(|| name.to_string(), |p| key::scoped(&p, name))
+pub(super) fn key_of(reg: &impl scope::ProjectOf, repo: &str, name: &str) -> String {
+    reg.of_repo(repo)
+        .map_or_else(|| name.to_string(), |p| key::scoped(&p, name))
 }
 
 /// Sessions' and gestures' work items a gesture is tied to (RG-ST39-2.1): its verified
@@ -2493,8 +2494,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             .await?
             .ok_or_else(unknown_chantier)?;
         let reg = scope::Registry(ctx.projects);
-        let of =
-            |r: &Rec| r.chantier == name && scope::is_of(&reg, &r.repo, (&st.project, &st.repo));
+        let of = |r: &Rec| scope::works_for(&reg, r, &st.key, &st.repo);
         let now = ctx.clock.now();
         let sessions = recs_now(&ctx.store, &data, now).await?;
         let own: Vec<&Rec> = sessions.iter().map(|(r, _)| r).filter(|r| of(r)).collect();
@@ -2675,10 +2675,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         let all = recs(&ctx.store).await?;
         let submitter = before.submitter(&e.phase).and_then(|who| {
             all.iter().find(|r| {
-                r.id == who
-                    && r.chantier == name
-                    && scope::is_of(&reg, &r.repo, (&st.project, &st.repo))
-                    && !r.released
+                r.id == who && scope::works_for(&reg, r, &st.key, &st.repo) && !r.released
             })
         });
         let (rec, to) = match of_project(&all, project) {
@@ -3097,9 +3094,7 @@ impl<R: anvil_core::Repo> Agents<R> {
             let all = recs_now(&ctx.store, &self.data()?, now).await?;
             let mine = || {
                 all.iter()
-                    .filter(|(r, _)| {
-                        r.chantier == name && scope::is_of(&reg, &r.repo, (&project, repo))
-                    })
+                    .filter(|(r, _)| scope::works_for(&reg, r, &key, repo))
                     .map(|(r, s)| (r, *s))
             };
             // RG-208-48: a live session of an old record holds no attempt; end it first
@@ -3170,11 +3165,7 @@ impl<R: anvil_core::Repo> Agents<R> {
     ) -> Result<(), ActionError> {
         let _lock = lock(data)?;
         let reg = scope::Registry(ctx.projects);
-        let (prefix, name) = key::unscope(key);
-        let held = |r: &Rec| {
-            let of = scope::ProjectOf::of_repo(&reg, &r.repo);
-            r.chantier == name && of.map(|p| key::id("p-", &p)).as_deref() == prefix
-        };
+        let held = |r: &Rec| scope::session_item_key(&reg, r) == key;
         if recs(&ctx.store).await?.iter().any(held) {
             return Ok(());
         }

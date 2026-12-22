@@ -3,6 +3,7 @@
 
 use anvil_agents::key;
 use anvil_agents::refusal::{LEGACY_UNSCOPED, NAME_AMBIGUOUS, PROJECT_REQUIRED};
+use anvil_agents::session::copy_prefix;
 use anvil_core::{
     ActionError, Change, Context, ModuleStore, ProjectRef, RecordState, Status, Store, StoreError,
 };
@@ -128,13 +129,6 @@ pub(super) fn is_of(
     }
 }
 
-/// The project prefix a session's copy was cut under (`<data>/worktrees/p-<hex>/…`).
-fn copy_prefix(copy: &str) -> Option<&str> {
-    let parts: Vec<&str> = copy.split('/').collect();
-    let cut = |w: &&[&str]| w[0] == "worktrees" && key::is_prefix(w[1]);
-    parts.windows(2).rfind(cut).map(|w| w[1])
-}
-
 /// The project session `rec` was started for: the one its copy was cut for, else the owner of its
 /// repository (a repository may change project while its sessions live on, RG-134-3).
 pub(super) fn session_project(
@@ -151,10 +145,7 @@ pub(super) fn session_project(
 pub(super) fn session_item_key(projects: &impl ProjectOf, rec: &super::session::Rec) -> String {
     match copy_prefix(&rec.copy) {
         Some(prefix) => format!("{prefix}/{}", rec.chantier),
-        None => match projects.of_repo(&rec.repo) {
-            Some(p) => key::scoped(&p, &rec.chantier),
-            None => rec.chantier.clone(),
-        },
+        None => super::chantier::key_of(projects, &rec.repo, &rec.chantier),
     }
 }
 
@@ -172,13 +163,15 @@ pub(super) fn works_for(
     }
 }
 
-/// Two sessions work for the same work item.
+/// Two sessions work for the same work item; two bare keys also need the same scope.
 pub(super) fn same_item(
     projects: &impl ProjectOf,
     a: &super::session::Rec,
     b: &super::session::Rec,
 ) -> bool {
-    works_for(projects, a, &session_item_key(projects, b), &b.repo)
+    let key = session_item_key(projects, a);
+    let bare = key::unscope(&key).0.is_none();
+    key == session_item_key(projects, b) && (!bare || same_scope(projects, &a.repo, &b.repo))
 }
 
 /// The work item `rec` works for: its own key's record, else the legacy one of its scope.
