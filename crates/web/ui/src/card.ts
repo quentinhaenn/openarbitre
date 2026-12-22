@@ -126,7 +126,7 @@ export function toCard(d: Obj): Card | null {
     waiting: undefined,
     blocked: `Blocked by: ${strings(d, 'blockers').map((b) => (b === 'unknown' ? 'unknown (source unreachable)' : b)).join(', ')}`,
     authorized: `Authorized at ${when('authorized_at')}`,
-    stale: `Source changed (${str(d, 'stale_reason') ?? ''}): ${str(d, 'stale_instruction') ?? ''}`,
+    stale: `${str(d, 'stale_reason') === 'origin_changed' ? 'Its work item or project changed' : `Source changed (${str(d, 'stale_reason') ?? ''})`}: ${str(d, 'stale_instruction') ?? ''}`,
     executing: `Running since ${when('executing_since')}`,
     answered: `Answered: ${answer ? (str(answer, 'label') ?? '') : ''}`,
     done: 'Done',
@@ -307,7 +307,7 @@ const SENTENCE: Record<string, [string, boolean]> = {
   not_verifiable: ['the pull request cannot be checked now.', true],
   gesture_changed: ['the agent changed this request; read it again.', false],
   gesture_not_playable: ['this request is blocked.', true],
-  gesture_revision_stale: ['the working copy moved.', true],
+  gesture_revision_stale: ['the working copy, the work item or the project of this request changed.', true],
   gesture_executing: ['this request is running.', false],
   gesture_not_authorizable: ['this request cannot be authorized.', true],
   gesture_note_invalid: ['the note must be one line of 200 characters at most.', false],
@@ -358,7 +358,7 @@ export const prOf = (c: Pick<Card, 'objects'>) => {
   return m ? { repo: m[1], n: m[2] } : null
 }
 /** Frame 07a "Dismiss": the closest existing action is send-back (the request leaves the pilot's list, the agent reads this note). */
-export const DISMISS_NOTE = 'Dismissed by the pilot: its source changed.'
+export const DISMISS_NOTE = 'Dismissed by the pilot: it is out of date.'
 
 /** What "Check live state" tells the pilot (ST-61 RG-3.1). */
 export const LIVE_SAID = 'Checked: runs settled, sources re-read. This cannot look inside a deploy target.'

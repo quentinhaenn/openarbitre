@@ -79,6 +79,12 @@ test('a stale card can only be sent back and says why', () => {
   assert.equal(c.status, 'Source changed (merged): re-check')
 })
 
+test('ST-37 a request whose work item or project changed says so, not that its source moved', () => {
+  const c = toCard(show({ state: 'stale', stale_reason: 'origin_changed', stale_instruction: 'deposit it again' }))!
+  assert.equal(c.status, 'Its work item or project changed: deposit it again')
+  assert.equal(sentence('gesture_revision_stale', 'why'), 'Refused: the working copy, the work item or the project of this request changed. why')
+})
+
 test('data that is not a gesture card is refused, not guessed', () => {
   assert.equal(toCard({ id: 'x' }), null)
   assert.equal(toCard(show({ form: 'chat' })), null)
@@ -239,7 +245,7 @@ test('a lost run with no recorded start drops the "since" part, nowhere an empty
 test('Dismiss on a stale request is a send-back carrying a one-line note the server accepts', () => {
   assert.ok(DISMISS_NOTE.length <= 200 && !/[\r\n]/.test(DISMISS_NOTE))
   const c = ran({ state: 'stale', stale_reason: 'merged', stale_instruction: 're-check' })
-  assert.deepEqual(pilotCall(c, { t: 'sendBack' }, DISMISS_NOTE).body.input, { id: 'g1', note: 'Dismissed by the pilot: its source changed.' })
+  assert.deepEqual(pilotCall(c, { t: 'sendBack' }, DISMISS_NOTE).body.input, { id: 'g1', note: 'Dismissed by the pilot: it is out of date.' })
 })
 
 test('the session id of the request is carried for Ask the session to check', () => {
