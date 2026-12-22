@@ -116,6 +116,7 @@ pub fn blocker(pr: &Pr) -> Option<Refusal> {
 pub fn decide(
     pr: &Pr,
     head: &str,
+    _base: &str,
     verdict: Option<&Verdict>,
     override_reason: Option<&str>,
 ) -> Result<Checked, Refusal> {

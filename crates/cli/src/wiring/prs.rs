@@ -571,7 +571,7 @@ impl Prs {
         let token = self.token(&ctx.store, env).await?;
         let pr = self.forge.get(&token, locator).map_err(read_error)?;
         let reason = text(input, "override_reason");
-        let checked = decide(&pr, head, verdict.as_ref(), reason).map_err(|r| refuse(&r))?;
+        let checked = decide(&pr, head, "", verdict.as_ref(), reason).map_err(|r| refuse(&r))?;
         let sent = match (checked, reason, &verdict) {
             (Checked::Overridden, Some(r), Some(v)) => message_with_override(message, r, v),
             _ => message.to_string(),

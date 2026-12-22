@@ -144,6 +144,7 @@ impl Fixture {
             ("environment", "employer"),
             ("locator", LOC),
             ("head", HEAD),
+            ("base", "main"),
             ("title", "Merge #7"),
             ("message", "body"),
         ];
@@ -360,6 +361,24 @@ fn a_stale_head_is_refused_before_any_merge_call() {
     assert!(f.merges().is_empty());
 }
 
+// CTDD: M-a, M-b (docs/contract/ST-208.md): retargeted at the same commit
+#[test]
+fn a_pull_request_moved_to_another_branch_is_not_merged() {
+    let f = fixture("retarget");
+    f.bind("employer", "emp");
+    let mut moved = clean();
+    moved.base = "release".into();
+    f.sim.put(moved);
+    let e = f.merge().unwrap_err();
+    assert_eq!(e.id(), "pr_target_moved");
+    assert!(e.message().contains("release"), "{}", e.message());
+    assert_eq!(f.calls("merge"), 0);
+    assert!(f.merges().is_empty());
+    // read again, the pilot sees the branch and merges there
+    f.merge_with(&[("base", "release")]).expect("merged");
+    assert_eq!(f.calls("merge"), 1);
+}
+
 #[test]
 fn a_head_that_moves_during_the_call_is_refused_by_github() {
     let f = fixture("race");
@@ -423,6 +442,7 @@ fn inputs_are_checked_and_the_message_goes_through_literally() {
         [("locator", "../x#1")],
         [("locator", "a/b#01")],
         [("head", "ABC")],
+        [("base", "")],
         [("title", "a\nb")],
         [("title", "")],
     ] {

@@ -312,7 +312,7 @@ const WRITES: [(&str, &str); 5] = [
     ("anvil.calendar.disconnect", r#"{"environment":"employer"}"#),
     (
         "prs.merge",
-        r#"{"environment":"employer","locator":"o/r#1","head":"abc","title":"t","message":""}"#,
+        r#"{"environment":"employer","locator":"o/r#1","head":"abc","base":"main","title":"t","message":""}"#,
     ),
     ("plan.blocks.apply", r#"{"span":1}"#),
     ("prs.account.connect", r#"{"environment":"employer"}"#),

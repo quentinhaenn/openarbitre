@@ -40,7 +40,7 @@ fn pr() -> Pr {
 }
 
 fn dec(p: &Pr, head: &str) -> Result<Checked, Refusal> {
-    decide(p, head, None, None)
+    decide(p, head, "main", None, None)
 }
 
 fn id(r: Result<Checked, Refusal>) -> &'static str {
@@ -207,7 +207,7 @@ fn fail(names: &[&str]) -> Verdict {
 fn a_fail_verdict_refuses_and_lists_the_violated_rules() {
     // row 47
     let v = fail(&["no token in the URL", "sessions expire"]);
-    let r = decide(&pr(), HEAD, Some(&v), None).unwrap_err();
+    let r = decide(&pr(), HEAD, "main", Some(&v), None).unwrap_err();
     assert_eq!(r.id(), "pr_decision_failed");
     assert_eq!(
         r.message(),
@@ -219,7 +219,7 @@ fn a_fail_verdict_refuses_and_lists_the_violated_rules() {
 fn a_pass_verdict_merges_and_says_it_was_checked() {
     // rows 48, 52
     assert_eq!(
-        decide(&pr(), HEAD, Some(&Verdict::Pass), None),
+        decide(&pr(), HEAD, "main", Some(&Verdict::Pass), None),
         Ok(Checked::Done)
     );
 }
@@ -227,13 +227,16 @@ fn a_pass_verdict_merges_and_says_it_was_checked() {
 #[test]
 fn no_verdict_merges_and_says_nothing_was_checked() {
     // row 49
-    assert_eq!(decide(&pr(), HEAD, None, None), Ok(Checked::NotAvailable));
+    assert_eq!(
+        decide(&pr(), HEAD, "main", None, None),
+        Ok(Checked::NotAvailable)
+    );
 }
 
 #[test]
 fn an_unreadable_summary_refuses() {
     // row 50
-    let r = decide(&pr(), HEAD, Some(&Verdict::Unreadable), None).unwrap_err();
+    let r = decide(&pr(), HEAD, "main", Some(&Verdict::Unreadable), None).unwrap_err();
     assert_eq!(r.id(), "pr_decision_unreadable");
 }
 
@@ -242,7 +245,7 @@ fn the_github_facts_refuse_before_the_verdict_and_the_message_is_bounded() {
     let mut p = pr();
     p.draft = true;
     assert_eq!(
-        decide(&p, HEAD, Some(&fail(&["x"])), None)
+        decide(&p, HEAD, "main", Some(&fail(&["x"])), None)
             .unwrap_err()
             .id(),
         "pr_draft"
@@ -265,16 +268,16 @@ fn a_fail_with_a_valid_reason_is_overridden() {
     // rows 54, 56
     let v = fail(&["a", "b"]);
     assert_eq!(
-        decide(&pr(), HEAD, Some(&v), Some(WHY)),
+        decide(&pr(), HEAD, "main", Some(&v), Some(WHY)),
         Ok(Checked::Overridden)
     );
     assert_eq!(
-        decide(&pr(), HEAD, Some(&v), Some("  padded  ")),
+        decide(&pr(), HEAD, "main", Some(&v), Some("  padded  ")),
         Ok(Checked::Overridden)
     );
     let u = Verdict::Unreadable;
     assert_eq!(
-        decide(&pr(), HEAD, Some(&u), Some(WHY)),
+        decide(&pr(), HEAD, "main", Some(&u), Some(WHY)),
         Ok(Checked::Overridden)
     );
 }
@@ -282,7 +285,7 @@ fn a_fail_with_a_valid_reason_is_overridden() {
 #[test]
 fn a_fail_without_a_reason_is_still_refused() {
     // row 53
-    let r = decide(&pr(), HEAD, Some(&fail(&["a"])), None).unwrap_err();
+    let r = decide(&pr(), HEAD, "main", Some(&fail(&["a"])), None).unwrap_err();
     assert_eq!(r.id(), "pr_decision_failed");
 }
 
@@ -298,12 +301,18 @@ fn a_blank_or_malformed_reason_is_refused_whatever_the_verdict() {
     ];
     for reason in &bad {
         for v in [None, Some(Verdict::Pass), Some(fail(&["a"]))] {
-            let r = decide(&pr(), HEAD, v.as_ref(), Some(reason)).unwrap_err();
+            let r = decide(&pr(), HEAD, "main", v.as_ref(), Some(reason)).unwrap_err();
             assert_eq!(r.id(), "pr_override_reason_invalid", "{reason:?}");
         }
     }
     assert_eq!(
-        decide(&pr(), HEAD, Some(&fail(&["a"])), Some(&"x".repeat(500))),
+        decide(
+            &pr(),
+            HEAD,
+            "main",
+            Some(&fail(&["a"])),
+            Some(&"x".repeat(500))
+        ),
         Ok(Checked::Overridden)
     );
 }
@@ -312,11 +321,11 @@ fn a_blank_or_malformed_reason_is_refused_whatever_the_verdict() {
 fn a_reason_with_a_pass_or_no_verdict_overrides_nothing() {
     // row 57
     assert_eq!(
-        decide(&pr(), HEAD, Some(&Verdict::Pass), Some(WHY)),
+        decide(&pr(), HEAD, "main", Some(&Verdict::Pass), Some(WHY)),
         Ok(Checked::Done)
     );
     assert_eq!(
-        decide(&pr(), HEAD, None, Some(WHY)),
+        decide(&pr(), HEAD, "main", None, Some(WHY)),
         Ok(Checked::NotAvailable)
     );
 }
@@ -328,6 +337,7 @@ fn an_override_passes_no_other_row() {
     let rows: Vec<FnRow> = vec![
         ("pr_draft", |p| p.draft = true),
         ("pr_head_moved", |p| p.head = "f".repeat(40)),
+        ("pr_target_moved", |p| p.base = "release".into()),
         ("pr_checks_failed", |p| p.checks = CheckState::Failure),
         ("pr_conflict", |p| p.mergeable = Mergeable::Conflicting),
         ("pr_blocked", |p| p.merge_state = "blocked".into()),
@@ -337,7 +347,9 @@ fn an_override_passes_no_other_row() {
         let mut p = pr();
         edit(&mut p);
         assert_eq!(
-            decide(&p, HEAD, Some(&v), Some(WHY)).unwrap_err().id(),
+            decide(&p, HEAD, "main", Some(&v), Some(WHY))
+                .unwrap_err()
+                .id(),
             want
         );
     }
@@ -370,6 +382,7 @@ fn the_override_leaves_two_trailer_lines_on_the_message() {
             decide(
                 &pr(),
                 HEAD,
+                "main",
                 Some(&Verdict::Fail(vec!["a".into()])),
                 Some(blank)
             ),
@@ -378,4 +391,21 @@ fn the_override_leaves_two_trailer_lines_on_the_message() {
         );
     }
     assert!(reason_ok("a\u{200B}b") && reason_ok("\u{200B}x"));
+}
+
+// CTDD: M-b (docs/contract/ST-208.md): `main` and `release` can be at one commit
+#[test]
+fn a_pull_request_that_goes_elsewhere_than_shown_is_refused() {
+    let to = |p: &Pr, base: &str| decide(p, HEAD, base, Some(&Verdict::Pass), None);
+    let mut p = pr();
+    assert_eq!(to(&p, "main"), Ok(Checked::Done));
+    p.base = "release".into();
+    let r = to(&p, "main").unwrap_err();
+    assert_eq!(r.id(), "pr_target_moved");
+    assert!(r.message().contains("release"), "{}", r.message());
+    // said before what blocks it, after what is no longer the same commit or open
+    p.draft = true;
+    assert_eq!(id(to(&p, "main")), "pr_target_moved");
+    p.head = "f".repeat(40);
+    assert_eq!(id(to(&p, "main")), "pr_head_moved");
 }
