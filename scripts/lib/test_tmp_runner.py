@@ -16,6 +16,8 @@ QUIET = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
 
 class Runner(unittest.TestCase):
     def setUp(self):
+        # A job started with `&` ignores SIGINT, and so would every command under test.
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
         self.base = tempfile.TemporaryDirectory(prefix="tmp-runner-")
         self.addCleanup(self.base.cleanup)
         self.root = Path(self.base.name) / "anvil-tests"
@@ -227,8 +229,8 @@ class Runner(unittest.TestCase):
         self.assertIn("not a git repository", r.stderr)
 
     def test_cargo_and_nextest_use_it_and_cargo_run_does_not(self):
-        crate = REPO / "target/st228-crate"  # inside the repository: cargo reads its .cargo/config.toml
-        shutil.rmtree(crate, ignore_errors=True)
+        (REPO / "target").mkdir(exist_ok=True)
+        crate = Path(tempfile.mkdtemp(prefix="st228-crate-", dir=REPO / "target"))  # inside the repository: cargo reads its .cargo/config.toml
         self.addCleanup(shutil.rmtree, crate, ignore_errors=True)
         (crate / "src").mkdir(parents=True)
         (crate / "Cargo.toml").write_text('[package]\nname = "probe"\nversion = "0.0.0"\nedition = "2021"\n[workspace]\n')

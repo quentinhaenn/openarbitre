@@ -25,6 +25,8 @@ All eight closed. One new low point: a signal during the removal went to a proce
 
 The runner now checks that the root is its own before anything else (AC-3b), with five tests, seen failing first. Third pass of the reviewer (`7f892d2f`): **go**, three low remarks. Two are limits in the record; the third (a private folder of the user that already has the sticky bit passes as ours) comes with the mark and is accepted. 2,400 first launches at once: no failure, nothing left.
 
+After that pass, two defects of the runner's own tests were fixed (the runner did not change): the signal test failed when the tests were started by a job that ignores SIGINT, and the cargo test used one fixed folder, so two runs in one worktree removed each other's. One error seen once before these fixes was not recorded in detail and did not come back; its cause is not established. These two fixes were not read by the reviewer.
+
 Ponytail: nothing to cut.
 
 ## Not checked
