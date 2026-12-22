@@ -1,6 +1,11 @@
 # ST-224: what to do about a session that drops its identity
 
-**Status: proposal, waiting for the pilot.** On 2026-12-22 the pilot did not accept that sessions Anvil did not start write results in the real store, nor the line proposed for `AGENTS.md`: a session that drops its identity becomes `local`. No code follows from this document before the answer.
+**Status: recommendation accepted by the pilot on 2026-12-22, in two steps.** The refusal is in ST-224. The enrolment is ST-241, whose contract the pilot signs before any code. This document is kept as it was put to him, with these corrections found by a later reading:
+
+- `local` can also reopen a result the pilot closed, by delivering another content.
+- "Start any session" is too wide: story draft and inbox triage starts are `pilot_only`. `stopped_by: pilot` is written for the command line and HTTP; a nameless MCP server writes `system`.
+- After the refusal alone, **nobody** can record a result, not only agents: the page lists and closes, and your terminal is refused.
+- An enrolled session limited to three actions is refused every other Anvil action it uses today as `local`. ST-241 deals with it.
 
 Read in code on branch `story/st-224-awaited-results` (eeaa57d0). Nothing was run. *(inferred)* marks what I deduced rather than read. Short paths: `wiring/`, `serve/`, `mcp/` are under `crates/cli/src/`.
 

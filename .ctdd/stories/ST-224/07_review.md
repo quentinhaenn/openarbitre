@@ -28,6 +28,6 @@ Left as they are: the token-proven path of a session is tested by its refusal on
 
 - Signed: `unreadable` in the answer of `agents.result.list`.
 - The card "Ready for you" sits below the list "Waiting for you" (RG-224-9). `captures/needs-*` still show it above; not taken again.
-- Not accepted: writes of `agents.result.await` and `.deliver` by sessions Anvil did not start, and the `AGENTS.md` line. Proposal in `08_identity_proposal.md`; the PR stays a draft until the answer.
+- Not accepted: writes of `agents.result.await` and `.deliver` by sessions Anvil did not start, and the `AGENTS.md` line. Then, on `08_identity_proposal.md`: both actions refuse every caller that is neither the pilot nor a proven session (RG-224-3). Enrolment is ST-241.
 
-These changes (interface order, its render checks, documents) had no independent review.
+**Round 4** (Opus, by reading, `532001ee..c76ee3c1`: the card below the list, contract, proposal): **go**. Five claims of the proposal checked against the code; its corrections are at the top of that document. One finding left for the interface stream: the bell leads to the top of Needs you, so with a long list the pilot does not see the card.

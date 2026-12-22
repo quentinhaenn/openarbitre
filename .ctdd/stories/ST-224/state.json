@@ -28,7 +28,7 @@
     },
     "T-4": {
       "status": "blocked",
-      "note": "the AGENTS.md line needs the pilot's own confirmation"
+      "note": "no AGENTS.md line: agents write nothing before ST-241"
     }
   }
 }

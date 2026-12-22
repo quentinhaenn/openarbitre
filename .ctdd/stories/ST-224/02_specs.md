@@ -16,7 +16,7 @@ Vocabulary: a **result** is what the pilot asked for. The word "delivery" stays 
 
 "Unchanged" answers `changed: false` and writes nothing. Each read, check and write runs under the results' own lock (`results.lock`), taken once: the sessions lock is held while a work item's containers stop, and a delivery does not wait for that.
 
-**RG-224-3 Who.** `asked_by` and `ready_by` are `pilot` (the interface, `Principal::Pilot`), `session:<id>` (proven by its token) or `local` (the command line, or an agent Anvil did not start). `await`, `deliver`: all three. `close`: the pilot only. `list`: a proven session reads its own project, the others every project. The interface writes "recorded by a local command, not verified" for `local`. Nothing stops a session from recording a request and delivering it itself: the provenance shown and the bound of RG-224-7 are the limits.
+**RG-224-3 Who.** `asked_by` and `ready_by` are `pilot` (the interface with its presence window open, `Principal::Pilot`) or `session:<id>` (proven by its token). `await`, `deliver`: these two only; any other caller (a command line without a name, a made-up name, an MCP server without a name, a request that only carries the page's headers) is `identity_mismatch`, before its input is read, and writes nothing. `close`: the pilot only. `list`: a proven session reads its own project, the others every project. (Pilot, 2026-12-22: before, such a caller wrote as `local`, so a session gained the right by dropping its identity.)
 
 **RG-224-4 Project.** A proven session: the one project that owns its repository, else `project_required`; an input `project` that names another one is `result_invalid` (field `project`). Any other caller: `await` requires `project` (`project_required`) and it must be registered (`project_invalid`); a result of a project removed since stays listed and can be closed; `deliver` and `close` may omit it when one project holds the key, else `name_ambiguous`. A repository that moves to another project: its session then delivers in the new one, where the request is unknown (`result_not_awaited`); the old request stays awaited until the pilot closes it.
 
@@ -42,9 +42,9 @@ Vocabulary: a **result** is what the pilot asked for. The word "delivery" stays 
 - S-3 another content: `rev` 2; `close` with `rev` 1 is `rev_stale` and the row stays `ready`. The same race from `awaited`: a `close` read at `rev` 0 after a deliver is `rev_stale`.
 - S-4 `deliver` on an unknown key: `result_not_awaited`, nothing written.
 - S-5 closed after ready: the same content stays closed; another content is `ready` again; `await` is `result_closed`.
-- S-6 projects `p` and `q` both await `bench`: a session of `q` delivers its own, the one of `p` stays `awaited`; the same session naming `p` is `result_invalid`; a local call without `project` is `name_ambiguous`.
+- S-6 projects `p` and `q` both await `bench`: a session of `q` delivers its own, the one of `p` stays `awaited`; the same session naming `p` is `result_invalid`; the pilot without `project` is `name_ambiguous`.
 - S-7 an unregistered project: `project_invalid`, nothing written. A proven session whose repository has no project: `project_required`.
-- S-8 a command line call without a session records `local`, never `pilot`.
+- S-8 a command line without a session, an unknown name, an agent without a name: `identity_mismatch` on `await` and `deliver`, nothing written nor replaced; `list` still answers. The same through the real binary: command line, MCP, HTTP with the page's headers.
 - S-9 `close` by a session or a local call: `pilot_only`.
 - S-10 the 21st open `await` of a project: `result_limit`; another project is not affected; a repeated `await` of an open key is not counted twice.
 - S-13 twenty open results: a correction of a closed one is `result_limit`, nothing written; delivering one of the twenty is not limited.
