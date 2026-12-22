@@ -38,7 +38,15 @@ python3 -I .ctdd/stories/ST-197/restore_drill.py \
   <the anvil binary to deploy> <a new private directory>
 ```
 
-**Result on the pilot's backup: not run yet** (pilot stop). Tried on a made-up store only: passes, and refuses a file that is not a backup, an existing directory, a damaged file, an altered field and an unreadable work item; warns when the live store, `-wal` included, is newer than the backup.
+**Result on the pilot's backup, 2026-12-22 11:20 (+0100): passed, not a go for the cutover** (the live store was written after this backup).
+
+- Run on a private copy of `anvil.db.2026-12-22.bak` (01:36:34, 2,379,776 bytes, sha256 `48385efbd9d941584e422f58709ecfc1c0670aae2b7a02a24ba2bf8942799c37`), with the binary of #510 before `main` was merged in.
+- `integrity_check`: ok on the backup, the opened copy, the restored store and a second backup made from it.
+- 408 records, the same fields after opening, after the restore and in the second backup; 1 work item, 0 not ended, 0 unreadable. 4 s in all.
+- The real store: file dates and sizes only, the same before and after. Stopping and starting `serve` was not rehearsed.
+- Run from a copy, the script cannot compare the backup with the live store: compare the dates by hand, or run it on the backup in place.
+
+Before that, tried on a made-up store: passes, and refuses a file that is not a backup, an existing directory, a damaged file, an altered field and an unreadable work item; warns when the live store, `-wal` included, is newer than the backup.
 
 ## Restore runbook
 
