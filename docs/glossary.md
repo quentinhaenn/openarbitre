@@ -184,6 +184,9 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | card digest (ST-192) | `card::digest`: FNV-1a of a card's canonical text (mode, tools, actions, rules); the pilot accepts it per project (`agents.card.accept`), the launch compares it, the session record stamps it (`card`) |
 | backup (ST-197) | `SqliteStore::backup_to` (`VACUUM INTO`), `crate::backup` (`<store>.<YYYY-MM-DD>.bak`, 7 kept), action `anvil.store.backup` |
 | close at merge (ST-197) | `close_merged` in `wiring/agents_end.rs`, run by `with_close` after `prs.merge`: ends the work item when the branch's session is the last submitter and `Chantier::gate` passes; the release stays in `agents.chantier.end` |
+| task, plan meta (ST-197) | `work::WorkTask` and its machine (`work.rs`, `laws/task.law`); records `agents/story_task` and `story_plan`; written by `agents.story.plan.set` (planner) and `agents.story.task.set` (skeleton, code), or the pilot with `rev` |
+| story lock (ST-197) | record `agents/story_lock`: the sealed tests and law files of an accepted skeleton submit, read by `law.status` only; the code submit recomputes the lock from the skeleton commit (`seal_at`) |
+| hand-run story (ST-197) | a story with no work item: its `state.json` files stay, read by `repo_rows` for `agents.progress.list` (`source: repo`) in the repositories of the project registry, until the MVP ends |
 
 ## Bound transitions (ST-208)
 
