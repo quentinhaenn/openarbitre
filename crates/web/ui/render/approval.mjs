@@ -17,6 +17,7 @@ const engine = (S) => {
   window.__S = S
   window.__sent = []
   window.__bump = (patch) => { Object.assign(S, patch); generation++; wake?.() }
+  const RESERVED = ['agents.chantier.decide', 'anvil.module.switch']
   const reply = (body) => new Response(JSON.stringify(body))
   const no = (message, id = 'refused') => reply({ ok: false, error: { id, message } })
   const item = (project) => ({ ...S.items[project], actions: ['validate', 'resume'].map((option) => ({ action: option, label: option, name: 'agents.chantier.decide', option, enabled: true, reason: '', takes_note: option === 'resume', confirm: false, expects: { chantier: 'st-9', rev: S.items[project].rev, ...(option === 'validate' ? { digest: S.items[project].digest } : {}) } })).concat(S.extend ? [{ action: 'resume_extend_cap', label: 'Resume with a higher cap', name: 'agents.chantier.decide', option: 'resume', enabled: true, reason: '', takes_note: true, confirm: false, expects: { chantier: 'st-9', rev: S.items[project].rev, extend_cap: 'true' } }] : []) })
@@ -25,11 +26,13 @@ const engine = (S) => {
     const action = u.pathname.replace('/api/', '')
     if (action === 'changes') { await new Promise((r) => (wake = r)); return reply({ ok: true, data: { generation } }) }
     const input = init?.body ? JSON.parse(init.body) : JSON.parse(u.searchParams.get('input') ?? '{}')
+    // like the server, an action sent by the other route is refused
+    if (action.startsWith('pilot/') !== RESERVED.includes(action.replace('pilot/', ''))) return no('this action goes by the other route', 'not_pilot_action')
     if (action.startsWith('pilot/')) { window.__sent.push([action.slice(6), input.input]); if (action === 'pilot/anvil.module.switch' && !S.refuse) { S.off = !input.input.enabled; generation++; wake?.() } return S.refuse ? reply({ ok: false, error: S.refuse }) : reply({ ok: true, data: { sent_to: 'submitter' } }) }
     const projects = Object.keys(S.items)
     const of = (p) => (p ? S.items[p] && p : projects.length === 1 ? projects[0] : undefined)
     const data = {
-      actions: () => ({ actions: S.actions.filter((n) => !S.off || !n.startsWith('repo.')).map((name) => ({ name })) }),
+      actions: () => ({ actions: S.actions.filter((n) => !S.off || !n.startsWith('repo.')).map((name) => ({ name, pilot_only: RESERVED.includes(name) })) }),
       presence: () => ({ open: true, remaining_s: 600, minutes: 15, sandbox: true, authenticators: [] }),
       'presence/open-simulated': () => ({ secret: 's' }),
       'anvil.module.list': () => ({ modules: [{ id: 'repo', enabled: !S.off }] }),
