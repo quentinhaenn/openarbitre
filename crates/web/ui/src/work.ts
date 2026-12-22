@@ -45,7 +45,7 @@ export function sessionWait(s: Session, { story, othersWork = false, attempt, no
   const over = s.lifecycle === 'ended' || s.lifecycle === 'released'
   if (replaced(s, attempt)) return { band: 'done', cause: over ? 'Ended.' : 'Replaced by a newer attempt.', by: '', resume: '' }
   // The engine describes the item: an ended session adds no cause.
-  if (served && (over || w === 'finished')) return { band: 'done', cause: 'Ended.', by: '', resume: '' }
+  if (served && (over || (w === 'finished' && s.lifecycle !== 'lost'))) return { band: 'done', cause: 'Ended.', by: '', resume: '' }
   if (s.lifecycle === 'lost') {
     const why = LOST_WHY.get(s.lostWhy ?? '')
     return { band: 'trouble', cause: `Session lost${s.lostSince === undefined ? '' : ` since ${stamp(s.lostSince, now)}`}${why ? `, ${why}` : ''}: it may still be running.`, by: 'You, from its terminal.', resume: NOT_GUARANTEED }
@@ -90,12 +90,14 @@ export const underOrchestrator = (ss: Session[]): Session[] => {
 
 const prOf = (s: Story) => s.tasks.reduce((n, t) => t.pr || n, 0)
 
+const PLAN_WAITS = 'The plan waits for your review.'
+
 /** The wait of the work item itself, from its declared state. Null: nothing declared holds it. */
 function storyWait(s: Story, live: boolean): Wait | null {
   const st = stateOf(s)
   if (st === 'unreadable') return { band: 'trouble', cause: 'Its record cannot be read.', by: 'You, in the repository.', resume: NOT_GUARANTEED }
   if (st === 'ended') return { band: 'done', cause: s.end === 'ended' ? 'Closed.' : `Closed: ${s.end.replace('_', ' ')}.`, by: '', resume: '' }
-  if (st === 'waiting') return { band: 'you', cause: 'The plan waits for your review.', by: 'You can lift it.', resume: 'Resumes once you validate the plan.' }
+  if (st === 'waiting') return { band: 'you', cause: PLAN_WAITS, by: 'You can lift it.', resume: 'Resumes once you validate the plan.' }
   const blocked = s.tasks.find((t) => t.status === 'blocked')
   if (blocked) return { band: 'trouble', cause: `Task ${blocked.id} is blocked${blocked.note ? `: ${blocked.note}` : ' (no reason declared)'}.`, by: 'Not declared.', resume: NOT_GUARANTEED }
   const pr = prOf(s)
@@ -174,9 +176,9 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
 }
 
 /** The row itself asks for the decision, first or behind another condition. */
-export const asksDecision = ({ view, story }: WorkRow): boolean => {
+export const asksDecision = ({ view, wait }: WorkRow): boolean => {
   const b = view?.blocking
-  return b ? b.condition === 'waiting_pilot' || b.detail.includes('waiting_pilot') : !!story && stateOf(story) === 'waiting'
+  return b ? b.condition === 'waiting_pilot' || b.detail.includes('waiting_pilot') : wait.cause === PLAN_WAITS
 }
 
 /** Where a Needs you row leads: a decision to take opens the work item, the rest opens Work. */

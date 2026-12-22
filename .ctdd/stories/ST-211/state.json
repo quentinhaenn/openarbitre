@@ -108,24 +108,32 @@
       "pr": 2
     },
     "T-13": {
-      "status": "todo",
-      "note": "WAITS S-A2: bind session rows, check and red; waits S-A2 and a golden sample asked of A (I-11)",
-      "pr": 3
+      "status": "done",
+      "note": "Session facts bound to the ST-216 fields, red tests first",
+      "pr": 3,
+      "at": "2026-12-22T01:13:47+00:00",
+      "started": "2026-12-22T01:40:15+01:00"
     },
     "T-14": {
-      "status": "todo",
-      "note": "WAITS S-A2: adapter green, border review",
-      "pr": 3
+      "status": "done",
+      "note": "toSession and sessionFacts green; session rows show stop, declare lost, declare ended",
+      "pr": 3,
+      "at": "2026-12-22T01:13:47+00:00",
+      "started": "2026-12-22T01:40:15+01:00"
     },
     "T-15": {
-      "status": "todo",
-      "note": "WAITS S-A3: bind work-item view, check and red (also ST-210 PR 3); waits S-A2 and S-A3, never S-A6 (I-2)",
-      "pr": 4
+      "status": "done",
+      "note": "View bound to the ST-217 goldens, red tests first",
+      "pr": 4,
+      "at": "2026-12-22T01:13:47+00:00",
+      "started": "2026-12-22T01:40:15+01:00"
     },
     "T-16": {
-      "status": "todo",
-      "note": "WAITS S-A3: view, served verbs, refusals, border review (also ST-210 PR 3)",
-      "pr": 4
+      "status": "done",
+      "note": "View, served verbs and refusals in the existing Agents tab (Sessions.tsx); the work-item frame (T-7..T-12) not built",
+      "pr": 4,
+      "at": "2026-12-22T01:13:47+00:00",
+      "started": "2026-12-22T01:40:15+01:00"
     },
     "T-17": {
       "status": "todo",

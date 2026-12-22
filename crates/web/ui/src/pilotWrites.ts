@@ -48,6 +48,8 @@ const REASONS = new Map([
   ['session_live', 'a session is still running on it'],
   ['session_lost', 'a session of this work item is lost'],
   ['phase_not_resumable', 'this phase cannot be resumed'],
+  ['cycle_cap_reached', 'the launch cap of this work item is reached'],
+  ['repo_not_trusted', 'the tool does not trust this repository yet'],
 ])
 
 /** A closed `reason` in words; an unknown one verbatim. */
@@ -108,6 +110,7 @@ const CLEANS = new Set(['agents.chantier.end', 'agents.chantier.abandon', 'agent
 
 /** The line of an accepted call, by verb name. */
 const doneLine = (v: Verb, data: Obj, note: string): Sent => {
+  if (v.action === 'settle_keep') return { ok: true, text: `Done: ${v.label}. Everything is kept and the question is closed.` }
   if (CLEANS.has(v.name)) return { ok: true, text: abandonLine({ ok: true, data }) }
   const say = (...more: (string | false | undefined)[]) => [`Done: ${v.label}.`, ...more].filter(Boolean).join(' ')
   if (v.name === 'agents.reconcile') {
@@ -125,7 +128,8 @@ const doneLine = (v: Verb, data: Obj, note: string): Sent => {
   const refused = str(data, 'launch_refused')
   if (refused) return { ok: false, text: `Recorded: ${v.label}. No session started: ${str(data, 'launch_refused_message') || refused}` }
   const launched = str(data, 'launched')
-  return { ok: true, text: say(note && noteWent(data), launched && `Session ${launched} started.`) }
+  const carried = !!note && !!launched && !str(data, 'sent_to') // the launch message holds the note
+  return { ok: true, text: say(note && !carried && noteWent(data, 'the session that handed this phase over'), launched && `Session ${launched} started${carried ? ' with your note' : ''}.`) }
 }
 
 /** Sends one served verb at most once, never retried; a refusal comes back in words. */

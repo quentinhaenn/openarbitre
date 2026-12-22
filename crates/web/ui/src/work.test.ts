@@ -229,5 +229,8 @@ test('a row asks for the decision when it is raised first, behind another condit
   assert.equal(askHref(lead('merged_outside', ['waiting_pilot'])), '#/roadmap?g=at-1')
   const plan = { ...fx.stories[1], waiting: 'plan', current: 'plan', tasks: [], steps: [{ name: 'plan', state: 'waiting', reason: '' }] }
   assert.equal(asksDecision(served([], [plan])[0]), true)
+  assert.equal(sessionWait({ ...base, lifecycle: 'lost', shown: 'finished' }, { served: true }).band, 'trouble')
   assert.equal(asksDecision(served([view('fx-2', 'session_lost', 'pilot')], [plan])[0]), false)
+  // Blocking view not read, a permission request first: the plan review must keep its own line.
+  assert.equal(asksDecision(served([], [plan], [fx.sessions[2]])[0]), false)
 })

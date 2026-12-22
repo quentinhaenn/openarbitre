@@ -19,7 +19,10 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
   const { main, more, off } = groupVerbs(verbs)
   const moved = open !== null && !stillServed(open, verbs)
   const status = useRef<HTMLParagraphElement>(null)
-  useEffect(() => { if (said) status.current?.focus() }, [said]) // the button that had focus is gone
+  // Only when the button that had focus is gone: the pilot may be typing elsewhere.
+  useEffect(() => { if (said && (!document.activeElement || document.activeElement === document.body)) status.current?.focus() }, [said])
+  const panel = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (moved && document.activeElement === document.body) panel.current?.focus() }, [moved])
 
   const send = async (v: Verb) => {
     setOpen(null)
@@ -67,7 +70,7 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
         </details>
       )}
       {open && (
-        <div key={open.action} role="group" aria-label={open.label} className="space-y-2 rounded-md border border-line-strong p-3 text-[13px]" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() } }}>
+        <div key={open.action} ref={panel} tabIndex={-1} role="group" aria-label={open.label} className="space-y-2 rounded-md border border-line-strong p-3 text-[13px]" onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel() } }}>
           {open.takesNote && (
             <label className="block">
               Note (optional)

@@ -209,10 +209,10 @@ export const noteTarget = (project: string, hasOrchestrator: boolean): string =>
 export const noteLine = (note: string, data: Obj): string | null => (note.trim() ? `Plan sent back. ${noteWent(data)}` : null)
 
 /** Where the server says a note went. */
-export const noteWent = (data: Obj): string => {
+export const noteWent = (data: Obj, author = 'the session that wrote the plan'): string => {
   const to = str(data, 'sent_to')
   if (to === 'orchestrator') return "Your note went to the project's orchestrator."
-  if (to === 'submitter') return 'Your note went to the session that wrote the plan, because the project has no orchestrator.'
+  if (to === 'submitter') return `Your note went to ${author}, because the project has no orchestrator.`
   return 'The note is kept in the history; no session could receive it.'
 }
 

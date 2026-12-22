@@ -4,7 +4,7 @@ import { list } from './api.ts'
 import { toSession, type Session } from './model.ts'
 import { useRoute } from './route.ts'
 import { useScope } from './scope.ts'
-import { CHANTIER_LIST, ofProject } from './progress.ts'
+import { CHANTIER_LIST } from './progress.ts'
 import { itemVerbs, sessionVerbs } from './pilotWrites.ts'
 import { toView } from './view.ts'
 import { useProjects, useRead, useStore } from './store.tsx'
@@ -35,10 +35,9 @@ export function useWorkRows(save = false, proj = ''): { rows: WorkRow[] | null; 
   const off = !st.can(['agents.session.list']).real
   if (fixture) { const f = workFixture(Date.now()); return { rows: buildRows(f.sessions, f.stories, Date.now(), seen.visit || Date.now() - 3600_000, f.views), sessions: f.sessions, fixture, off: false, viewRead: true } }
   if (!r?.ok) return { rows: null, sessions: [], fixture, off, viewRead: false }
-  const repos = pr.data?.projects.find((p) => p.name === proj)?.repos ?? []
   const { sessions, stories: told, views } = scopeWork({
     sessions: list(r.data, 'sessions').flatMap((o) => { const s = toSession(o); return s ? [{ ...s, verbs: sessionVerbs(o) }] : [] }),
-    stories: proj && stories ? ofProject(stories, repos) : (stories ?? []),
+    stories: stories ?? [],
     views: (c?.ok ? list(c.data, 'chantiers') : []).flatMap((o) => { const v = toView(o); return v ? [{ ...v, verbs: itemVerbs(o) }] : [] }),
   }, scope, proj, pr.data)
   return { rows: buildRows(sessions, told, seen.at, seen.visit || Infinity, views), sessions, fixture, off, viewRead: c?.ok === true }

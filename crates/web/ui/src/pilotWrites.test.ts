@@ -154,6 +154,8 @@ test('settling and declaring ended report what the engine did, and what it could
   const said = async (v: Verb, data: Obj) => (await sendVerb(wire({ ok: true, data }).send, [v], v.action, { confirmed: true })).text
   const settle = verb({ action: 'settle_release', label: 'Release', name: 'agents.chantier.settle', input: { chantier: 'at-10', answer: 'release' }, takesNote: false, confirm: true })
   assert.equal(await said(settle, { end: 'ended', released: 1, kept: ['copy /x: unmerged'], unavailable: ['docker'] }), 'Ended as ended: 1 resource released, kept: copy /x: unmerged. Not readable: docker.')
+  const keep = verb({ ...settle, action: 'settle_keep', label: 'Keep', input: { chantier: 'at-10', answer: 'keep' } })
+  assert.equal(await said(keep, { end: 'ended', released: 0, kept: [], unavailable: [] }), 'Done: Keep. Everything is kept and the question is closed.')
   const ended = verb({ action: 'declare_ended', label: 'Declare s-7 ended', name: 'agents.session.declare-ended', input: { id: 's-7', confirm: true }, takesNote: false, confirm: true })
   assert.equal(await said(ended, { found: 'yes', reconcile: 'none' }), 'Done: Declare s-7 ended. Anvil stopped it.')
   assert.equal(await said(ended, { found: 'no', reconcile: 'none' }), 'Done: Declare s-7 ended. The tool no longer lists it.')
@@ -161,10 +163,13 @@ test('settling and declaring ended report what the engine did, and what it could
 })
 
 test('a note says where it went, and when no session could receive it', async () => {
-  const said = async (sent_to: string, note: string) => (await sendVerb(wire({ ok: true, data: { sent_to } }).send, [verb()], 'resume', { note })).text
+  const said = async (sent_to: string, note: string, launched = '') => (await sendVerb(wire({ ok: true, data: { sent_to, launched } }).send, [verb()], 'resume', { note })).text
   assert.match(await said('orchestrator', 'x'), /^Done: Resume\. Your note went to the project's orchestrator\.$/)
   assert.match(await said('', 'x'), /no session could receive it/)
   assert.equal(await said('', ''), 'Done: Resume.')
+  // The launch message carries the note.
+  assert.equal(await said('', 'x', 's-12'), 'Done: Resume. Session s-12 started with your note.')
+  assert.equal(await said('submitter', 'x'), 'Done: Resume. Your note went to the session that handed this phase over, because the project has no orchestrator.')
 })
 
 test('a lost session still counts: the confirmation says so', () => {
