@@ -30,3 +30,7 @@ export const scopeWork = <T extends { sessions: Session[]; stories: Story[]; vie
     views: views.map((v) => ((count.get(v.chantier.toLowerCase()) ?? 0) > 1 && v.verbs ? { ...v, verbs: v.verbs.map((x) => (x.enabled && x.name === 'agents.reconcile' ? { ...x, enabled: false, reason: SHARED_NAME } : x)) } : v)),
   }
 }
+
+/** A project kept from an earlier visit, or none when the page no longer offers it: a filter is always shown. */
+export const offeredProject = (kept: string, p: Projects | null): string =>
+  !p || p.projects.some((r) => r.name === kept) || (kept === NO_PROJECT && p.unassigned) ? kept : ''

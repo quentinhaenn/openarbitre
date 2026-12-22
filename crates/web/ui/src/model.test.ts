@@ -111,3 +111,13 @@ test('a session reads the served lifecycle facts; absent or empty stays undefine
   const e = toSession({ id: 's-8', lifecycle: 'running', ended_as: '', lost_why: '', observation: '' })!
   assert.deepEqual([e.lifecycle, e.endedAs, e.lostWhy, e.observation, e.attempt, e.lostSince], ['running', undefined, undefined, undefined, undefined, undefined])
 })
+
+test('a session reads how many messages wait and how many are not confirmed', () => {
+  const s = toSession({ id: 's-7', pending_replies: 2, unconfirmed_replies: 1 })!
+  assert.deepEqual([s.pendingReplies, s.unconfirmedReplies], [2, 1])
+  assert.deepEqual([toSession({ id: 's-8' })!.pendingReplies, toSession({ id: 's-8', unconfirmed_replies: '1' })!.unconfirmedReplies], [undefined, undefined])
+})
+
+test('a session is fenced only when the server says so', () => {
+  assert.deepEqual([true, false, undefined, 'true'].map((fenced) => toSession({ id: 's', fenced })!.fenced), [true, undefined, undefined, undefined])
+})

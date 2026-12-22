@@ -139,6 +139,12 @@
       "status": "todo",
       "note": "WAITS S-A2 and S-A3: S4 walk-through on fixtures with the pilot (real restart is A: ST-216 T-18)",
       "pr": 4
+    },
+    "T-18": {
+      "status": "done",
+      "note": "Uncertain deliveries settled from Work and Needs you, authority, stale rows, context kept (night mandate)",
+      "at": "2026-12-22T02:37:24+01:00",
+      "started": "2026-12-22T02:00:00+01:00"
     }
   }
 }

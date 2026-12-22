@@ -67,3 +67,31 @@ Wrong cases tried: `waiting_external` in the pilot's band; `sendVerb` ignoring `
 - Blocking view not read, a permission request first: the plan review keeps its own line. Test added.
 
 The reviewer asked for no third full pass once these were in. Not covered by a test: the rendering of `VerbBar.tsx` and the filter that shows a session's gestures on its own row (seen in Chrome on the fixture only).
+
+# Uncertain deliveries, authority, context kept (after PR #577)
+
+Reviewer: one independent Opus pass on `673ea032`, given the contract, the specs and what the change claims, then a second pass by the same reviewer limited to the fixes (`a1d20155`). The ponytail pass was part of the first.
+
+## First pass: changes required, 1 blocker
+
+1. **Blocker.** The usual uncertain delivery reached no screen: the engine leaves the session stopped, so it is served `ended`, and the page excluded ended and lost sessions. Fixed: only a released session, or a finished work item, is quiet. The test that asserted the wrong rule is rewritten.
+2. A row that moved while a note was typed in it took the keyboard away. Fixed: `steady`, the order is held while focus is in the list.
+3. A permission request could sit below decisions that can wait. Fixed in Needs you.
+4. One failed read after a gesture left every gesture disabled. Fixed: `refreshed` in `store.tsx` restarts the read loop.
+5. The authority line could deny a session the engine names. Fixed: no line then; a served `fenced: true` is read.
+6. A kept project that no longer exists hid everything behind a select that did not show it. Fixed: `offeredProject`.
+7. Missing tests: added for the kept project and the paused gestures.
+
+Nits applied: reading and empty states, no invented date, the window button only when presence is what is missing, buttons gone after success, sessions on no work item that ask something are in Needs you.
+
+Ponytail: `lastKnownLine` is now called once, in `useWorkRows`. Not taken: one confirm panel shared by `VerbBar` and `Settle` (theirs differ by the note and the moved state), one function for the two session orders (they do not agree without an attempt).
+
+## Second pass: approved, no blocker
+
+Applied after it, not read again by the reviewer: sessions that only owe a settlement come after the permission requests; the scroll is restored when the blocking view is refused or not offered; a project from the route keeps filtering; `settleTime` moved, which removes the import cycle it created.
+
+Accepted: while focus is in the list, a new row goes last until focus leaves.
+
+Wrong cases tried, each caught by its own test, in a copy where the unbroken code passes: an ended session not to settle, a finished item ignored, `fenced` ignored, permission not first, order not held, any push to settle, a kept project always applied, gestures never paused.
+
+No test covers the hooks (`useKeptScroll`, `useSteady`), `refreshed`, or the rendering of `Unsettled.tsx`.
