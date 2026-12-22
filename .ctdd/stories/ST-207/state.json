@@ -22,7 +22,7 @@
    "status": "done",
    "file": ".ctdd/stories/ST-207/04_plan.md",
    "zones": ".ctdd/stories/ST-207/zones.toml",
-   "note": "v2 after the DA review: wave 1 detailed T-1..T-10 in PR 1a (pr 1) and PR 1b (pr 2); call.rs change moved to T-13; wave 2 T-11..T-17 listed (pr 3, 4, 5)"
+   "note": "v2 after the DA review: wave 1 detailed T-1..T-10 in PR 1a (pr 1) and PR 1b (pr 2); call.rs change moved to T-13; wave 2 T-11..T-17 listed (pr 3, 4, 5); wave 2 detailed in 02b_wave2.md (2026-12-22)"
   },
   "5_da": {
    "status": "done",
@@ -120,9 +120,11 @@
    "pr": 3
   },
   "T-12": {
-   "status": "todo",
-   "note": "wave 2: bases, support, RB-E6, RB-D5 (AC-11)",
-   "pr": 3
+   "status": "in_progress",
+   "note": "declared sources: skeleton and 10 red tests; bases follow with compose",
+   "pr": 3,
+   "started": "2026-12-22T01:17:51+00:00",
+   "at": "2026-12-22T01:17:51+00:00"
   },
   "T-13": {
    "status": "todo",

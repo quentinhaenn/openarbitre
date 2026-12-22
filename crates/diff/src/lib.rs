@@ -9,6 +9,7 @@ pub mod checkout;
 pub mod compare;
 pub mod comparison;
 pub mod coverage;
+pub mod declared;
 pub mod eval;
 pub mod evidence;
 pub mod extract;
