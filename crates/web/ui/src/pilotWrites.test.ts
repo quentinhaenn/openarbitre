@@ -135,6 +135,8 @@ test('a note: 500 characters pass, 501 or a control character do not, a line bre
   assert.equal((await sendVerb(w.send, [verb()], 'resume', { project: 'atlas', note: 'a\nb' })).ok, true)
   await sendVerb(w.send, [verb({ takesNote: false })], 'resume', { project: 'atlas', note: 'lost' })
   assert.equal('note' in w.calls.at(-1)![1], false)
+  await sendVerb(w.send, [verb()], 'resume', { project: 'atlas', note: '  \n ' })
+  assert.equal('note' in w.calls.at(-1)![1], false, 'a blank note is no note')
 })
 
 test('a refusal is said and never retried', async () => {

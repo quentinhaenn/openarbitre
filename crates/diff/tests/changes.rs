@@ -20,6 +20,7 @@ impl Drop for Repo {
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .current_dir(dir)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
         .args(["-c", "commit.gpgsign=false"])
         .args(args)
@@ -134,6 +135,32 @@ fn the_two_trees_are_compared_directly_whatever_the_branches() {
     // against the merge base only `keep` would show
     let want = ["edit modified - true", "keep modified - true"];
     assert_eq!(r.rows(&other, &side, ""), want);
+}
+
+#[test]
+fn a_rename_too_different_is_a_deletion_and_an_addition() {
+    let r = Repo::new("unlike");
+    let since = r.commit();
+    fs::remove_file(r.0.join("from")).unwrap();
+    let half = body("from").lines().take(3).collect::<Vec<_>>().join("\n");
+    r.write("to", &format!("{half}\n{}", body("other")));
+    let rev = r.commit();
+    let want = ["from deleted - true", "to added - true"];
+    assert_eq!(r.rows(&rev, &since, ""), want);
+}
+
+#[test]
+fn a_malformed_directory_and_a_partial_clone_are_refused() {
+    let r = Repo::new("doors");
+    let since = r.commit();
+    r.write("dir/in", "x\n");
+    let rev = r.commit();
+    for under in ["dir/", "/dir", "..", "a//b"] {
+        let e = changes(&r.0, &rev, &since, under).unwrap_err();
+        assert_eq!(e.id(), "path_absent", "{under:?}");
+    }
+    git(&r.0, &["config", "remote.o.promisor", "true"]);
+    assert_eq!(r.refused(&rev, &since), "partial_clone_unsupported");
 }
 
 #[test]

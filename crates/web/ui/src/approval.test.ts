@@ -8,7 +8,7 @@ import type { Story } from './progress.ts'
 
 const HEX = 'ab'.repeat(32)
 const verb = (action: string, option: string, expects: Obj, takes_note = false) => ({ action, label: action, name: 'agents.chantier.decide', option, enabled: true, reason: '', takes_note, confirm: false, expects })
-const entry = (kind: string, phase: string, head = '', warnings: string[] = []) => ({ at: 1, kind, phase, by: 's-1', note: '', base: head, head, warnings })
+const entry = (kind: string, phase: string, head = '', warnings: string[] = []) => ({ at: 1, kind, phase, by: 's-1', note: '', base: head && `not-${head}`, head, warnings })
 const approved = (phase: string) => ({ ...entry('validated', phase), by: 'pilot' })
 const starts = (id: string) => (id === 's-1' ? 'z0' : '')
 const show = (o: Obj = {}): Obj => ({
@@ -49,6 +49,11 @@ test('what was refused is still shown after the work went back to an earlier pha
 test('a phase that needed no approval is not a commit the pilot approved', () => {
   const past = [entry('submitted', 'sheet', 'a1'), approved('sheet'), entry('submitted', 'skeleton', 'b1'), entry('validated', 'skeleton'), entry('submitted', 'code', 'c1')]
   assert.equal(waits('code', past).base, 'a1')
+})
+
+test('a commit the pilot approved stays the base when its phase is reopened: it was seen', () => {
+  const past = [entry('submitted', 'sheet', 'a1'), approved('sheet'), entry('submitted', 'skeleton', 'b1'), approved('skeleton'), { ...entry('reopened', 'skeleton'), by: 'pilot' }, entry('submitted', 'skeleton', 'b3')]
+  assert.deepEqual([waits('skeleton', past).base, waits('skeleton', past).head], ['b1', 'b3'])
 })
 
 test('an approved hand-over without a commit is passed over, never taken as a base', () => {
@@ -141,7 +146,7 @@ test('a name held by two projects gives both, and the project of the address pic
   assert.deepEqual(matching(all, 'st-9', 'r', projects), [])
 })
 
-test('the golden row of a waiting sheet gives its two gestures', () => {
+test('the golden row of a waiting phase gives its two gestures', () => {
   const g = JSON.parse(readFileSync(new URL('../../../cli/tests/golden/chantier_view/05_rejection_outstanding.json', import.meta.url), 'utf8')).list as Obj
   const w = toWaiting({ ...g, current: 'code', end: '', phases: [{ name: 'code', state: 'to_validate' }], history: [] })!
   assert.deepEqual([w.approve!.action, w.changes!.action], ['validate', 'resume'])

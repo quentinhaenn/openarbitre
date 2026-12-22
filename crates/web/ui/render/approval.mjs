@@ -19,7 +19,7 @@ const engine = (S) => {
   window.__bump = (patch) => { Object.assign(S, patch); generation++; wake?.() }
   const reply = (body) => new Response(JSON.stringify(body))
   const no = (message, id = 'refused') => reply({ ok: false, error: { id, message } })
-  const item = (project) => ({ ...S.items[project], actions: ['validate', 'resume'].map((option) => ({ action: option, label: option, name: 'agents.chantier.decide', option, enabled: true, reason: '', takes_note: option === 'resume', confirm: false, expects: { chantier: 'st-9', rev: S.items[project].rev, ...(option === 'validate' ? { digest: S.items[project].digest } : {}) } })) })
+  const item = (project) => ({ ...S.items[project], actions: ['validate', 'resume'].map((option) => ({ action: option, label: option, name: 'agents.chantier.decide', option, enabled: true, reason: '', takes_note: option === 'resume', confirm: false, expects: { chantier: 'st-9', rev: S.items[project].rev, ...(option === 'validate' ? { digest: S.items[project].digest } : {}) } })).concat(S.extend ? [{ action: 'resume_extend_cap', label: 'Resume with a higher cap', name: 'agents.chantier.decide', option: 'resume', enabled: true, reason: '', takes_note: true, confirm: false, expects: { chantier: 'st-9', rev: S.items[project].rev, extend_cap: 'true' } }] : []) })
   window.fetch = async (url, init) => {
     const u = new URL(url, location.href)
     const action = u.pathname.replace('/api/', '')
@@ -44,6 +44,7 @@ const engine = (S) => {
       'repo.files': () => S.trees[input.rev] && input.since && { rev: S.moved ?? input.rev, since: input.since, files: S.changes.map((c) => c.path), changes: S.changes },
       'repo.file': () => S.trees[input.rev]?.[input.path] !== undefined && { rev: input.rev, path: input.path, size: 1, kind: 'text', text: S.trees[input.rev][input.path] },
     }[action]?.()
+    if (S.unshown?.[input.path] && action === 'repo.file') return no('refused by the engine', S.unshown[input.path])
     if (S.unread === action) return no('it is busy')
     return data ? reply({ ok: true, data }) : no(action === 'agents.chantier.show' ? 'two projects hold this name' : `no ${action}`)
   }
@@ -116,6 +117,7 @@ const CASES = {
     assert.equal(await t.off('Approve'), true)
     assert.match(await t.text(), /Anvil proposes Full/)
     await t.choose('Cycle', 'light')
+    await t.says('You choose Light against the proposal')
     await t.choose('Size', 'S')
     await t.click('Approve')
     assert.deepEqual(await t.sentOne(), [[DECIDE, call('validate', { cycle: 'light', size: 'S' })]])
@@ -125,6 +127,7 @@ const CASES = {
     for (const phase of ['skeleton', 'code']) {
       const t = await open(state(phase))
       await t.says('Approve waits: open the change first.')
+      await t.says(`p · st-9 · revision 7 · commit ${H2.slice(0, 7)}`)
       await t.click('Open the change')
       for (const words of ['a.rs', 't.rs', 'old.rs', 'link', 'from.rs', 'to.rs', 'executable', 'fn a() { 1 }', 'fn red() {}']) await t.says(words)
       const text = await t.text()
@@ -160,6 +163,22 @@ const CASES = {
     const lost = await open(state('sheet', { sessions: [] }))
     await lost.says('Approve is locked')
     assert.ok(await lost.off('Approve'))
+  },
+  'a file that is not text or too large is named, and locks nothing': async () => {
+    const t = await open(state('code', { unshown: { 'a.rs': 'too_large', 't.rs': 'not_text' } }))
+    await t.click('Open the change')
+    await t.says('it is too large')
+    await t.says('it is not text')
+    await t.click('Approve')
+    assert.deepEqual(await t.sentOne(), [[DECIDE, call('validate')]])
+  },
+  'one more round is offered at the launch cap, and sent as served': async () => {
+    const S = state('code')
+    Object.assign(S.items.p, { alert: 'cap_reached', phases: S.items.p.phases.map((x) => ({ ...x, state: x.name === 'code' ? 'in_progress' : x.state })) })
+    S.extend = true
+    const t = await open(S)
+    await t.click('Allow one more round')
+    assert.deepEqual(await t.sentOne(), [[DECIDE, call('resume', { extend_cap: 'true' })]])
   },
   'a hand-over that changes no file says so, and is opened like any other': async () => {
     const same = state('code', { off: true }) // the same commit: nothing to read
@@ -263,7 +282,7 @@ const CASES = {
     assert.equal((await t.sent()).length, 1)
     await t.p.close()
   },
-  'a work item with no digest or no project sends no approval': async () => {
+  'a work item with no digest sends no approval': async () => {
     const t = await open(state('da', { items: { p: at('da', { digest: '' }) } }))
     await t.click("Open the devil's advocate")
     await t.click('Approve')
