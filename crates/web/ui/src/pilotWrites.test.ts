@@ -86,7 +86,7 @@ test('a call is the served input plus what only the page holds', async () => {
     ['agents.chantier.reopen', { chantier: 'at-10', phase: 'plan', rev: 8, cites: [], project: 'atlas' }],
     ['agents.reconcile', { chantier: 'at-10', project: 'atlas' }],
     ['agents.session.stop', { id: 's-7' }],
-    ['agents.chantier.settle', { chantier: 'at-10', answer: 'keep' }], // its input takes no project
+    ['agents.chantier.settle', { chantier: 'at-10', answer: 'keep', project: 'atlas' }],
   ])
   const bare = wire()
   await sendVerb(bare.send, [verb()], 'resume', { project: '', note: '   ' })
