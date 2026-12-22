@@ -2,7 +2,7 @@
 // Hand-mirrored from crates/cli/src/serve (expose.rs security_headers, routes.rs content_type): a change there is NOT picked up automatically.
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -41,6 +41,7 @@ export const findChrome = (flag) => {
 /** Where a journey writes its captures: kept, replaced by the next run. */
 export const shots = (name) => {
   const dir = join(ROOT, 'target/render', name)
+  rmSync(dir, { recursive: true, force: true })
   mkdirSync(dir, { recursive: true })
   return dir
 }
@@ -58,9 +59,11 @@ export const pollUntil = async (fn, ms, everyMs = 25) => {
 /** Start headless Chrome (fresh mkdtemp profile), read DevToolsActivePort. Returns { pid, wsUrl, profileDir, proc }. */
 export const launchChrome = async (chromePath) => {
   const profileDir = mkdtempSync(join(tmpdir(), 'anvil-render-profile-'))
-  const proc = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`, '--no-first-run', '--no-default-browser-check', '--disable-gpu', 'about:blank'], { stdio: 'ignore' })
+  const profile = `--user-data-dir=${profileDir}`
   // the input of this shell closes when the journey ends, even killed: Chrome never outlives it
-  spawn('/bin/sh', ['-c', `trap '' INT TERM HUP; read _; pkill -KILL -f -- "$0"`, `--user-data-dir=${profileDir}`], { stdio: ['pipe', 'ignore', 'ignore'], detached: true }).unref()
+  spawn('/bin/sh', ['-c', `trap '' INT TERM HUP; read _; pkill -KILL -f -- "$0"`, profile.replace(/[^\w/-]/g, '\\$&')], { stdio: ['pipe', 'ignore', 'ignore'], detached: true }).unref()
+  // Chrome ignores TMPDIR on macOS, and leaves a copy of itself when it is killed
+  const proc = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', profile, '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-features=MacAppCodeSignClone', 'about:blank'], { stdio: 'ignore', env: { ...process.env, MAC_CHROMIUM_TMPDIR: tmpdir() } })
   const portFile = join(profileDir, 'DevToolsActivePort')
   const ready = await pollUntil(() => existsSync(portFile) && readFileSync(portFile, 'utf8').split('\n')[1], NAV_MS, 50)
   if (!ready) { proc.kill('SIGKILL'); throw new Error('Chrome did not publish DevToolsActivePort') }
