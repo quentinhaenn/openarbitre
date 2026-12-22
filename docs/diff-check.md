@@ -37,13 +37,13 @@ never_typed_as = ["rust:f64", "rust:f32"]
 
 | Exit | Meaning |
 |---|---|
-| 0 | pass, or no invariant declared |
+| 0 | pass (`pass-without-base-rules` included), or no invariant declared |
 | 1 | `check_failed`: a violation, or a file in scope the reader could not read entirely |
 | 2 | usage |
 | 3 | `invariants_refused`, `not_a_repository`, `repository_unreadable`, `base_invalid`, `base_unreadable`, `partial_clone_unsupported` |
 | 4 | module `diff` not enabled |
 
-The report lists `violations`, `unreadable`, `bypassed`, `suspect` (an invariant whose `from` matches no code: probably a typo or a rename) and `not_checked` (source files in a language no reader handles). Only violations and unreadable files change the verdict.
+The report lists `violations`, `unreadable`, `bypassed`, `suspect` (an invariant whose `from` matches no code: probably a typo or a rename) and `not_checked` (source files in a language no reader handles). Violations and unreadable files make it `fail`; with `--base`, a refused base file turns `pass` into `pass-without-base-rules`.
 
 ## In CI: `--base` and the GitHub Action
 

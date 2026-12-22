@@ -397,14 +397,13 @@ fn a_partial_clone_refuses_a_check_against_a_base() {
 /// The clone's state cannot be known: refused, not assumed complete.
 #[test]
 fn a_clone_whose_state_cannot_be_told_refuses_a_check_against_a_base() {
-    use std::os::unix::fs::PermissionsExt;
     let (d, a) = pr("unknown", CLEAN, Some(&i2()), |_| {});
     assert!(check_against(&d, Some(&a)).is_ok());
+    // a file where the directory of packs is expected: unreadable for root too
     let pack = d.join(".git/objects/pack");
-    fs::set_permissions(&pack, fs::Permissions::from_mode(0o000)).unwrap();
-    let e = check_against(&d, Some(&a));
-    fs::set_permissions(&pack, fs::Permissions::from_mode(0o755)).unwrap();
-    let e = e.unwrap_err();
+    fs::remove_dir(&pack).unwrap();
+    fs::write(&pack, "").unwrap();
+    let e = check_against(&d, Some(&a)).unwrap_err();
     assert_eq!(
         (e.category(), e.id()),
         (Category::ToolError, "repository_unreadable")
