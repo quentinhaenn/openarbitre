@@ -1024,7 +1024,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         ctx: &Context<'_, S>,
         ask: &Start,
     ) -> Result<(), ActionError> {
-        let listed = super::epic::epic_list("", "", ctx, &self.data()?).await?;
+        let listed = super::epic::epic_list("", "", ctx).await?;
         let reg = scope::Registry(ctx.projects);
         for dep in deps_of(&listed, &ask.chantier) {
             let name = dep.to_lowercase();

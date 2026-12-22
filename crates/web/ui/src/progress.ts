@@ -54,11 +54,11 @@ export function toStories(d: Obj): Story[] {
 /** The server takes absolute paths only and refuses the whole call otherwise; at most 20. */
 export const absolute = (repos: string[]): string[] => [...new Set(repos.filter((r) => r.startsWith('/')))].slice(0, 20)
 
-/** What the page sends to `agents.progress.list`. */
-export const progressInput = (repos: string[]): Obj => ({ repo: absolute(repos) })
+/** What the page sends to `agents.progress.list`: nothing, the server reads the project registry. */
+export const progressInput = (..._: string[][]): Obj => ({})
 
-/** A project's stories: repo stories were read from its repos; a store story counts when its repository is one of them. */
-export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => s.source === 'repo' || repos.includes(s.repo))
+/** A project's stories: those whose repository is one of its repos. */
+export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => repos.includes(s.repo))
 
 // ---- the 8 columns (frame 09.2) ----
 
@@ -68,6 +68,7 @@ export type Cell = { label: string; state: CellState }
 
 /** Columns (0-based) a step name fills; the store's `code` covers scaffold and build. */
 function slots(name: string): number[] {
+  if (name === 'sheet') return [0, 1, 2, 3]
   if (name === 'code') return [5, 6]
   if (name.startsWith('impl')) return [6]
   if (name.startsWith('review')) return [7]
@@ -160,7 +161,8 @@ export function sinceWords(at: string, now: number): string {
 }
 
 /** The empty task list of a story, by where it lives. */
-export const noTasksLine = (_s: Story): string => "The agent writes them in the story's state.json."
+export const noTasksLine = (s: Story): string =>
+  s.source === 'store' ? 'The planner has not set the tasks of this story yet.' : "The agent writes them in the story's state.json."
 
 export const TASK_WORDS: Record<string, string> = { todo: 'Not started', in_progress: 'In progress', done: 'Done', blocked: 'Blocked' }
 export const taskCounts = (tasks: Task[]) => ({

@@ -252,7 +252,7 @@ export function Inbox() {
   const [link, setLink] = useState('')
   const canEdit = s.can(['inbox.edit']).real
   const win = needsWindow(s.presence?.open)
-  const prog = useRead(ACTION, progressInput(projects.flatMap((p) => p.repos)), s.can([ACTION]).real)
+  const prog = useRead(ACTION, progressInput(), s.can([ACTION]).real)
   const closed = new Set((prog?.ok ? toStories(prog.data) : []).filter(finished).map((x) => x.story.toUpperCase()))
   const every = r?.ok ? toFrictions(r.data) : []
   const { fresh, refine, done, rest } = sections(inScopeRows(every, scope, envOf), closed)

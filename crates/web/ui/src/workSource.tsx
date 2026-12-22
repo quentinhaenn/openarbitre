@@ -21,7 +21,7 @@ export function useWorkRows(save = false, proj = ''): { rows: WorkRow[] | null; 
   const r = useRead('agents.session.list')
   const pr = useProjects()
   const [scope] = useScope()
-  const stories = useStories((pr.data?.projects ?? []).flatMap((p) => p.repos))
+  const stories = useStories()
   const [seen, setSeen] = useState(() => ({ at: Date.now(), visit: readVisit() }))
   useEffect(() => { if (r) setSeen((s) => ({ ...s, at: Date.now() })) }, [r])
   useEffect(() => { // the visit is the moment the pilot leaves the page

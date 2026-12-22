@@ -421,7 +421,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let listed = epic_list("", "", ctx, &self.data()?).await?;
+        let listed = epic_list("", "", ctx).await?;
         let (repo, milestone) = (s(input, "repo"), s(input, "milestone"));
         let dates = super::dates::read(&ctx.store).await?;
         let Value::Object(mut out) = remaining(

@@ -23,7 +23,7 @@ function WhatsLeft() {
   const { can } = useStore()
   const [scope] = useScope()
   const projects = pr.data?.projects ?? []
-  const stories = useStories(projects.flatMap((p) => p.repos))
+  const stories = useStories()
   const sr = useRead(SESSIONS, {}, can([SESSIONS]).real)
   const rows = sr?.ok ? list(sr.data, 'sessions') : []
   if (!can([ACTION]).real) return <Unoffered what="Stories cannot be read" action={ACTION} />
