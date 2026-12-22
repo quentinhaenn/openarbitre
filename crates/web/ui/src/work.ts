@@ -53,6 +53,10 @@ export function sessionWait(s: Session, { story, othersWork = false, attempt, no
   if (s.observation === 'unavailable') return { band: 'trouble', cause: `This session cannot be observed${s.observationSince === undefined ? '' : ` since ${stamp(s.observationSince, now)}`}.`, by: 'You, from its terminal.', resume: NOT_GUARANTEED }
   if (w === 'waiting_permission') return { band: 'you', cause: 'Asking a permission.', by: 'You can lift it.', resume: 'Resumes when you answer.' }
   if (w === 'waiting_answer') return { band: 'you', cause: 'Waiting for your answer.', by: 'You can lift it.', resume: 'Resumes when you answer.' }
+  if (owesSettling(s)) {
+    const n = s.unconfirmedReplies!
+    return { band: 'you', cause: `${n === 1 ? 'A message' : `${n} messages`} to this session may not have arrived: it gets no other until you say.`, by: 'You: say whether it arrived.', resume: 'Resumes when you answer.' }
+  }
   if (w === 'silent' && !s.lifecycle) return { band: 'trouble', cause: `${silentLine(s) ?? 'No sign of activity'}: the observation is stale, the process may still be alive.`, by: 'You, from its terminal.', resume: NOT_GUARANTEED }
   if (w === 'unknown' || w === 'not_found') return { band: 'trouble', cause: 'This session cannot be observed: no recent report.', by: 'You, from its terminal.', resume: NOT_GUARANTEED }
   if (w === 'finished') {
@@ -68,6 +72,8 @@ const LIFECYCLE = new Map([['reserved', 'Reserved'], ['running', 'Running'], ['e
 const ENDED_AS = new Map([['stopped', 'stopped'], ['not_found', 'not found']])
 const OBSERVED = new Map([['active', 'working'], ['waiting_permission', 'waiting for your permission'], ['inactive', 'idle'], ['stopped', 'stopped'], ['not_found', 'not found']])
 
+const count = (n: number | undefined, what: string) => (n ? `${n} message${n === 1 ? '' : 's'} ${what}` : '')
+
 /** The served facts of a session, in words; empty for a server without them (ST-211 WK-10, 11, 13). */
 export function sessionFacts(s: Session, { attempt, now }: { attempt?: number; now?: number } = {}): string[] {
   if (!s.lifecycle) return []
@@ -78,6 +84,8 @@ export function sessionFacts(s: Session, { attempt, now }: { attempt?: number; n
     Number.isInteger(s.attempt) && s.attempt! > 0 ? `a${s.attempt}` : '',
     replaced(s, attempt) ? `superseded by a${attempt}` : '',
     seen,
+    count(s.pendingReplies, 'waiting'),
+    count(s.unconfirmedReplies, 'not confirmed'),
   ].filter(Boolean)
 }
 
@@ -86,6 +94,14 @@ export const underOrchestrator = (ss: Session[]): Session[] => {
   const orch = new Set(ss.filter((s) => s.orchestrates).map((s) => s.id))
   const rank = (s: Session) => (s.orchestrates ? 0 : orch.has(s.parent) ? 1 : 2)
   return [...ss].sort((a, b) => rank(a) - rank(b))
+}
+
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** Orchestrating first, current attempt, then newest, then id; unnumbered last (ST-211 WK-15). */
+const orderSessions = (ss: Session[], attempt: number): Session[] => {
+  const n = (s: Session) => (s.attempt === attempt ? Infinity : (s.attempt ?? -Infinity))
+  return [...ss].sort((a, b) => Number(!!b.orchestrates) - Number(!!a.orchestrates) || (n(a) === n(b) ? byText(a.id, b.id) : n(b) - n(a)))
 }
 
 const prOf = (s: Story) => s.tasks.reduce((n, t) => t.pr || n, 0)
@@ -159,7 +175,8 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
   const rows = [...keys].map((k): WorkRow => {
     const view = byView.get(k)
     const story = byStory.get(k)
-    const ss = underOrchestrator(groups.get(k) ?? [])
+    const members = groups.get(k) ?? []
+    const ss = view?.attempt === undefined ? underOrchestrator(members) : orderSessions(members, view.attempt)
     const shown = ss.map((s): SessionView => ({ s, wait: sessionWait(s, { story, served: !!view, othersWork: ss.some((o) => o !== s && shownOf(o) === 'working'), attempt: view?.attempt, now: observedAt }), signal: `Observed ${hhmm(s.observedAt ?? observedAt)} · ${s.silentSecs === undefined ? 'last activity unknown' : `last activity ${since(s.silentSecs)} ago`}` }))
     const live = shown.some((v) => v.wait.band === 'working')
     // An unreadable record outranks what is served; else a served blocking replaces the story's wait.
@@ -172,8 +189,11 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
     const title = at < 0 ? name : `${name} · ${k.slice(at + 1) || 'no project'}`
     return { key: k, title, story, view, band: wait.band, step: stepOf(story), remaining: remainingOf(story), progress: story ? progressOf(story, lastVisit) : undefined, wait, links, sessions: shown }
   })
-  return rows.filter((r) => r.story || raised(r.view) || r.sessions.some((v) => v.wait.band !== 'done')).sort((a, b) => rank(a.band) - rank(b.band) || a.key.localeCompare(b.key))
+  return rows.filter((r) => r.story || raised(r.view) || r.sessions.some((v) => v.wait.band !== 'done')).sort((a, b) => rank(a.band) - rank(b.band) || lastAt(b) - lastAt(a) || byText(a.key, b.key))
 }
+
+// 0: no step served, sorts after those with one (ST-211 WK-32).
+const lastAt = (r: WorkRow) => r.view?.last?.at ?? 0
 
 /** The row itself asks for the decision, first or behind another condition. */
 export const asksDecision = ({ view, wait }: WorkRow): boolean => {
@@ -197,10 +217,21 @@ export const countsLine = (rows: WorkRow[]): string => {
 }
 
 /** The session has a message whose delivery only the pilot can settle; until then it gets no other. */
-export const owesSettling = (_s: Session): boolean => false
+export const owesSettling = (s: Session): boolean => (s.unconfirmedReplies ?? 0) > 0 && !['ended', 'released', 'lost'].includes(s.lifecycle ?? '')
 
 /** Who holds the current attempt, from served facts only; it never picks between two (ST-211 WK-14). */
-export const authorityLine = (_attempt: number | undefined, _sessions: Session[], _final: boolean): string => ''
+export const authorityLine = (attempt: number | undefined, sessions: Session[], final: boolean): string => {
+  if (final) return 'No session holds authority: the work item is final.'
+  if (attempt === undefined) return 'Authority is not reported yet.'
+  const byId = (ss: Session[]) => [...ss].sort((a, b) => byText(a.id, b.id))
+  const holders = byId(sessions.filter((s) => s.attempt === attempt && (s.lifecycle === 'running' || s.lifecycle === 'reserved')))
+  if (holders.length > 1) return `${holders.length === 2 ? 'Two' : holders.length} sessions claim attempt a${attempt}: ${holders.map((s) => s.id).join(', ')}. Anvil does not pick one.`
+  if (holders.length === 1) return `Session ${holders[0].id} holds authority: attempt a${attempt} is current and the session is ${holders[0].lifecycle === 'running' ? 'running' : 'starting'}.`
+  const maybe = byId(sessions.filter((s) => s.attempt !== undefined && ((s.lifecycle === 'lost' && s.attempt <= attempt) || (s.lifecycle === 'running' && s.attempt < attempt))))
+  if (maybe.length === 0) return `No session holds authority: no session of attempt a${attempt} is live.`
+  return `No session holds authority. Session${maybe.length === 1 ? '' : 's'} ${maybe.map((s) => `${s.id} (attempt a${s.attempt})`).join(', ')} may still be running.`
+}
 
 /** Said over rows that are no longer refreshed (ST-211 WK-45); empty when live or still loading. */
-export const lastKnownLine = (_conn: string, _hasRead: boolean): string => ''
+export const lastKnownLine = (conn: string, hasRead: boolean): string =>
+  hasRead && (conn === 'down' || conn === 'loading') ? 'Last known state, not live: the local service is not answering.' : ''

@@ -6,7 +6,8 @@ import { useStore } from '../store.tsx'
 import { Button } from '../ui.tsx'
 
 const TARGET = 'min-h-11 md:min-h-8'
-const WRAP = `${TARGET} h-auto py-1.5 whitespace-normal!`
+export const NOT_SERVING = 'The local service is not answering.'
+export const WRAP = `${TARGET} h-auto py-1.5 whitespace-normal!`
 const SUMMARY = 'min-h-11 cursor-pointer py-3 text-[13px] md:min-h-8 md:py-1.5'
 
 export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; project: string; what: string; fixture?: boolean }) {
@@ -17,6 +18,7 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
   const [said, setSaid] = useState<Sent | null>(null)
   const opener = useRef<HTMLButtonElement | null>(null)
   const { main, more, off } = groupVerbs(verbs)
+  const down = !fixture && st.conn !== 'live'
   const moved = open !== null && !stillServed(open, verbs)
   const status = useRef<HTMLParagraphElement>(null)
   // Only when the button that had focus is gone: the pilot may be typing elsewhere.
@@ -43,7 +45,7 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
     if (wayOf(v) === 'page') return <a key={v.action} className={`inline-flex items-center text-[13px] font-medium underline ${TARGET}`} href={`#/roadmap?g=${encodeURIComponent(String(v.input.chantier ?? ''))}`}>Review and decide</a>
     if (wayOf(v) === 'cli') return <p key={v.action} className="text-[13px]">{v.label}: from the command line, it needs a phase list.</p>
     return (
-      <Button key={v.action} className={WRAP} disabled={busy} onClick={(e) => {
+      <Button key={v.action} className={WRAP} disabled={busy || down} onClick={(e) => {
         setSaid(null)
         if (!v.takesNote && !v.confirm) return void send(v)
         opener.current = e.currentTarget
@@ -79,11 +81,12 @@ export function VerbBar({ verbs, project, what, fixture }: { verbs: Verb[]; proj
           )}
           {moved ? <p role="status">This moved since you opened it. Nothing was sent: close this and read it again.</p> : open.confirm && <p>{confirmWords(open)}</p>}
           <div className="flex flex-wrap gap-2">
-            {!moved && <Button v={open.confirm ? 'danger' : 'primary'} className={WRAP} disabled={busy} onClick={() => void send(open)}>{open.confirm ? `Confirm: ${open.label}` : open.label}</Button>}
+            {!moved && <Button v={open.confirm ? 'danger' : 'primary'} className={WRAP} disabled={busy || down} onClick={() => void send(open)}>{open.confirm ? `Confirm: ${open.label}` : open.label}</Button>}
             <Button v="ghost" autoFocus={!open.takesNote} className={WRAP} onClick={cancel}>{moved ? 'Close' : 'Cancel'}</Button>
           </div>
         </div>
       )}
+      {down && (main.length > 0 || more.length > 0 || open) && <p className="text-[13px] text-attention">{NOT_SERVING}</p>}
       {said && <p ref={status} tabIndex={-1} role="status" className="text-[13px] break-words">{said.text}</p>}
     </div>
   )

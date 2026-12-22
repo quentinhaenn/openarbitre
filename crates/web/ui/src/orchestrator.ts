@@ -1,6 +1,7 @@
 // Read model and words of the orchestrator line, its chat and the message boxes (ST-50, RG-ST50-4); no DOM, tested by orchestrator.test.ts.
 import { list, num, str, type Obj, type Result } from './api.ts'
 import { STATE } from './model.ts'
+import { NOTHING_SENT, refusalLine } from './progress.ts'
 
 export const LIST = 'agents.orchestrator.list'
 export const THREAD = 'agents.orchestrator.thread'
@@ -118,6 +119,8 @@ export const deliveryWords = (r: ThreadRow, who = 'the orchestrator'): string =>
       return `Not delivered after ${r.attempts} ${r.attempts === 1 ? 'try' : 'tries'}${r.error ? `: ${r.error}` : ''}`
     case 'skipped':
       return 'Not delivered: the session was returned'
+    case 'unconfirmed':
+      return 'Not confirmed: it may have arrived'
     default:
       return ''
   }
@@ -140,12 +143,31 @@ export const sendable = (text: string): string | null => text.trim() || null
 
 /** A push whose delivery is uncertain, whoever sent it (docs/contract/ST-221.md); `at` is when it became so. */
 export type Unsettled = { id: string; at: number; from: string; text: string }
-export const toUnsettled = (_d: Obj): Unsettled[] => []
+export const toUnsettled = (d: Obj): Unsettled[] =>
+  list(d, 'pushes')
+    .flatMap((o) => {
+      const id = str(o, 'id')
+      if (!id || str(o, 'state') !== 'unconfirmed') return []
+      const origin = str(o, 'origin') ?? ''
+      const text = str(o, 'text') ?? ''
+      return [{ id, at: Number(str(o, 'unconfirmed_at')) || 0, from: originWords(origin), text: origin === 'pilot' ? pilotText(text, id) : text }]
+    })
+    .sort((a, b) => a.at - b.at)
+
+const originWords = (origin: string): string =>
+  origin === 'pilot' ? 'You'
+    : origin.startsWith('gesture:') ? `Anvil, for request ${origin.slice('gesture:'.length)}`
+    : origin.startsWith('session:') ? `Session ${origin.slice('session:'.length)}`
+    : origin
 
 export type Outcome = 'delivered' | 'resend'
-export const resolveInput = (_id: string, _outcome: Outcome): Obj => ({})
+export const resolveInput = (id: string, outcome: Outcome): Obj => ({ id, outcome })
 
-export const RESEND_WARNING = ''
+export const RESEND_WARNING = 'Send it again only if the agent did not get it, otherwise it reads it twice.'
 
 /** What the pilot reads after settling a push. */
-export const resolvedLine = (_r: Result | null): { ok: boolean; text: string } => ({ ok: false, text: '' })
+export const resolvedLine = (r: Result | null): { ok: boolean; text: string } => {
+  if (r === null) return { ok: false, text: NOTHING_SENT }
+  if (!r.ok) return { ok: false, text: refusalLine(r, `Refused: ${r.id}`) }
+  return { ok: true, text: str(r.data, 'state') === 'pending' ? 'Recorded: Anvil will send it again.' : 'Recorded: it arrived. Later messages can go.' }
+}

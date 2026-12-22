@@ -4,7 +4,9 @@ import { Rune } from '../marks.tsx'
 import { useWorkRows } from '../workSource.tsx'
 import { blockingLine, lastLine } from '../view.ts'
 import { VerbBar } from './VerbBar.tsx'
-import { BAND_WORDS, countsLine, hhmm, looseSessions, sessionFacts, type Band, type SessionView, type WorkRow } from '../work.ts'
+import { UnsettledList } from './Unsettled.tsx'
+import { kept, useKeptScroll } from '../kept.ts'
+import { authorityLine, BAND_WORDS, countsLine, hhmm, lastKnownLine, looseSessions, owesSettling, sessionFacts, type Band, type SessionView, type WorkRow } from '../work.ts'
 import { useEffect, useState } from 'react'
 import { list, post, type Result } from '../api.ts'
 import { cleanable, SHOWN, shownOf, silentLine, toSession, type Session } from '../model.ts'
@@ -54,6 +56,7 @@ export function SessionRow({ s, onStop, project, note, fixture, attempt }: { s: 
         {live(s) && !s.verbs?.length && <Button size="sm" v="ghost" disabled={fixture} className="text-error" onClick={() => void onStop(post('agents.session.stop', { id: s.id }))}><Square className="size-3.5" aria-hidden />Stop</Button>}
       </div>
       {s.verbs && <div className="px-4 pb-2 empty:hidden"><VerbBar verbs={s.verbs} project="" what={`session ${s.id}`} fixture={fixture} /></div>}
+      {owesSettling(s) && <div className="px-4 pb-2"><UnsettledList session={s.id} fixture={fixture} /></div>}
     </li>
   )
 }
@@ -87,14 +90,24 @@ export function WorkRowView({ row, onStop, fixture }: { row: WorkRow; onStop: (p
   const look = BAND_LOOK[row.band]
   const w = row.wait
   const mine = new Set<unknown>(row.sessions.map((v) => v.s.id)) // their session row shows these
+  const [open, setOpen] = useState(() => kept.open.has(row.key))
+  const final = !!row.story?.end || row.view?.blocking?.condition === 'ended'
+  const attempt = row.view?.attempt
+  const authority = row.view && (attempt !== undefined || row.sessions.length > 0) ? authorityLine(attempt, row.sessions.map((v) => v.s), final) : ''
   return (
     <li>
-      <details>
+      <details open={open} onToggle={(e) => {
+        if (e.target !== e.currentTarget) return // a nested details
+        const now = e.currentTarget.open
+        if (now) kept.open.add(row.key)
+        else kept.open.delete(row.key)
+        setOpen(now)
+      }}>
         <summary className="flex min-h-11 cursor-pointer list-none items-start gap-3 px-4 py-3">
           <span className={cx('mt-0.5 inline-flex w-40 shrink-0 items-center gap-1.5 text-[13px] font-medium', look.tone)}><Rune id={look.rune} />{BAND_WORDS[row.band]}</span>
           <span className="min-w-0 flex-1">
             <span className="block font-medium">{row.title}</span>
-            <span className="block text-[13px] text-soft">Declared: {row.step} · {row.remaining}</span>
+            <span className="block text-[13px] text-soft">Declared: {row.step} · {row.remaining}{attempt !== undefined && ` · Attempt a${attempt}`}</span>
             {row.progress && <span className="block text-[13px] text-soft">Declared: latest progress at {hhmm(row.progress.at)}, {row.progress.text}{row.progress.fresh && <Badge className="ml-2 bg-hover text-ink">New since your visit</Badge>}</span>}
             <Blocked row={row} />
             {row.view?.last && <span className="block text-[13px] text-soft">Last step: {lastLine(row.view.last, Date.now())}</span>}
@@ -104,6 +117,7 @@ export function WorkRowView({ row, onStop, fixture }: { row: WorkRow; onStop: (p
         <div className="border-t border-line bg-page px-4 py-2">
           <p className="py-1 text-[13px]">{row.links.map((l, i) => <span key={l.href}>{i > 0 && ' · '}<a className="underline" href={l.href}>{l.label}</a></span>)}{row.links.length === 0 && <span className="text-soft">No link: nothing declared for it.</span>}</p>
           {row.view?.verbs && <VerbBar verbs={row.view.verbs.filter((v) => !mine.has(v.input.id))} project={row.view.project} what={row.title} fixture={fixture} />}
+          {authority && <p className="py-1 text-[13px]">{authority}</p>}
           {row.sessions.length === 0 && <p className="py-1 text-[13px] text-soft">No session. Last observation not available: nothing runs on it.</p>}
           <ul className="divide-y divide-line">
             {row.sessions.map((v: SessionView) => <SessionRow key={v.s.id} s={v.s} onStop={onStop} note={v.signal} fixture={fixture} attempt={row.view?.attempt} />)}
@@ -118,8 +132,8 @@ export function SessionsScreen() {
   const st = useStore()
   const r = useRead('agents.session.list')
   const route = useRoute()
-  const [proj, setProj] = useState(route.project ?? '')
-  useEffect(() => setProj(route.project ?? ''), [route.project])
+  const [proj, setProj] = useState(route.project ?? kept.project)
+  useEffect(() => setProj(route.project ?? kept.project), [route.project])
   const pr = useProjects()
   const at = placement(pr.data)
   const [form, setForm] = useState(false)
@@ -134,14 +148,24 @@ export function SessionsScreen() {
   const idle = cleanable(all)
   const work = useWorkRows(true, proj)
   const loose = looseSessions(work.sessions)
+  const orchestrators = loose.filter((s) => s.orchestrates)
+  const others = loose.filter((s) => !s.orchestrates)
+  const stale = work.fixture ? '' : lastKnownLine(st.conn, !!work.rows)
+  const scroller = useKeptScroll('work', !!work.rows)
+  const looseList = (heading: string, ss: Session[]) => (
+    <>
+      <p className="px-4 pt-3 text-[13px] font-medium text-soft">{heading}</p>
+      <ul className="divide-y divide-line">{ss.map((s) => <SessionRow key={s.id} s={s} onStop={act} fixture={work.fixture} project={pr.data ? at.session(s.id) : undefined} />)}</ul>
+    </>
+  )
   return (
-    <div className="space-y-5">
+    <div ref={scroller} className="space-y-5">
       <div className="flex items-end justify-between">
         <PageHead title="Agents" sub={work.rows ? countsLine(work.rows) : runningLine(all)} />
         {pr.data && (
           <label className="flex items-center gap-1.5 text-[13px] text-soft">
             Project
-            <select value={proj} onChange={(e) => setProj(e.target.value)} className="h-8 rounded-md border border-line-strong bg-surface px-1.5 text-[13px]">
+            <select value={proj} onChange={(e) => setProj((kept.project = e.target.value))} className="h-8 rounded-md border border-line-strong bg-surface px-1.5 text-[13px]">
               <option value="">All ({every.length})</option>
               {pr.data.projects.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.sessions.length})</option>)}
               {pr.data.unassigned && <option value={NO_PROJECT}>{NO_PROJECT} ({pr.data.unassigned.sessions.length})</option>}
@@ -173,16 +197,13 @@ export function SessionsScreen() {
         {work.rows && !work.viewRead && <p className="px-4 py-2 text-[13px]">{NOT_READ}</p>}
         {!work.rows && !work.off && <Loading />}
         {work.off && <p className="px-4 py-3 text-soft">The local service does not offer the session list: nothing can be observed.</p>}
+        {stale && <p role="status" className="px-4 py-2 text-[13px] text-attention">{stale}</p>}
+        {orchestrators.length > 0 && <div className="border-b border-line">{looseList('Orchestrators', orchestrators)}</div>}
         <ul className="divide-y divide-line">
           {(work.rows ?? []).map((row) => <WorkRowView key={row.key} row={row} onStop={act} fixture={work.fixture} />)}
         </ul>
         {work.rows && work.rows.length === 0 && <Empty icon={Bot} title="No work item here" sub="Work items appear as soon as an agent starts working." />}
-        {loose.length > 0 && (
-          <div className="border-t border-line">
-            <p className="px-4 pt-3 text-[13px] font-medium text-soft">Sessions on no work item</p>
-            <ul className="divide-y divide-line">{loose.map((s) => <SessionRow key={s.id} s={s} onStop={act} fixture={work.fixture} project={pr.data ? at.session(s.id) : undefined} />)}</ul>
-          </div>
-        )}
+        {others.length > 0 && <div className="border-t border-line">{looseList('Sessions on no work item', others)}</div>}
       </Card>
     </div>
   )

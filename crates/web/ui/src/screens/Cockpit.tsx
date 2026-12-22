@@ -16,7 +16,9 @@ import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useSto
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem, PageHead, CardLabel } from '../ui.tsx'
 import { Rune } from '../marks.tsx'
-import { asksDecision, askHref, needsRows, BAND_WORDS } from '../work.ts'
+import { asksDecision, askHref, lastKnownLine, looseSessions, needsRows, owesSettling, sessionWait, BAND_WORDS } from '../work.ts'
+import { useKeptScroll } from '../kept.ts'
+import { UnsettledList } from './Unsettled.tsx'
 import { useWorkRows } from '../workSource.tsx'
 import { Panel } from './Panel.tsx'
 import { Blocked, NOT_READ } from './Sessions.tsx'
@@ -77,6 +79,9 @@ export function Cockpit() {
   const work = useWorkRows()
   const needs = needsRows(work.rows ?? [])
   const asks = oneAsk(queue, needs.filter((w) => asksDecision(w)).map((w) => w.key))
+  const owing = looseSessions(work.sessions).filter(owesSettling)
+  const stale = work.fixture ? '' : lastKnownLine(s.conn, !!work.rows)
+  const scroller = useKeptScroll('needs', s.loaded && !!work.rows)
   const partial = work.rows ? !work.viewRead : s.loaded // some work may be missing from the count
   const kpi = useReviewCounts()
   const agentsReal = s.can(['agents.session.list']).real
@@ -88,16 +93,17 @@ export function Cockpit() {
   const slots = t ? nextSlots(t, 3) : []
   const open_ = (n: NeedItem) => (n.kind === 'gesture' ? go({ page: 'cockpit', g: n.ref }) : go({ page: n.kind === 'kg_question' ? 'knowledge' : 'roadmap', g: n.kind === 'plan_review' ? n.ref : undefined }))
   return (
-    <div className="space-y-6">
+    <div ref={scroller} className="space-y-6">
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Card className="overflow-hidden self-start">
-          <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${asks.length + needs.length}`} sub="Work that stopped on you first, then critical requests, plan reviews and memory questions. A normal wait stays in Work." />
+          <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${asks.length + needs.length + owing.length}`} sub="Work that stopped on you first, then critical requests, plan reviews and memory questions. A normal wait stays in Work." />
           <div className="divide-y divide-line border-t border-line">
             {work.rows && !work.viewRead && <p className="px-4 py-2 text-[13px]">{NOT_READ}</p>}
             {s.loaded && !work.rows && <p className="px-4 py-2 text-[13px]">Not read: the agents' sessions. Work that stopped on you may be missing here.</p>}
             {!s.loaded && <Loading />}
             {work.fixture && <p className="px-4 py-2 text-[13px] text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
+            {stale && <p role="status" className="px-4 py-2 text-[13px] text-attention">{stale}</p>}
             {needs.map((w) => {
               const to = askHref(w)
               return (
@@ -108,11 +114,27 @@ export function Cockpit() {
                     <Blocked row={w} />
                     {w.wait.resume && <span className="block text-[13px] text-soft">{w.wait.resume}</span>}
                     <VerbBar verbs={w.view?.verbs ?? []} project={w.view?.project ?? ''} what={w.title} fixture={work.fixture} />
+                    {w.sessions.filter((v) => owesSettling(v.s)).map((v) => (
+                      <div key={v.s.id}>
+                        <p className="text-[13px] font-medium">Session {v.s.id}</p>
+                        <UnsettledList session={v.s.id} fixture={work.fixture} />
+                      </div>
+                    ))}
                   </div>
                   <Badge>{w.band === 'you' ? 'Work' : BAND_WORDS[w.band]}</Badge>
                 </div>
               )
             })}
+            {owing.map((x) => (
+              <div key={x.id} className="flex flex-wrap items-start gap-3 px-4 py-3">
+                <Rune id="naudiz" className="mt-0.5 shrink-0 text-attention" />
+                <div className="min-w-0 flex-1 basis-48 break-words">
+                  <a className="flex min-h-11 items-center font-medium underline md:min-h-8" href={work.fixture ? href({ page: 'agents', m: 'fixture' }) : '#/agents'}>{x.orchestrates ? 'Orchestrator' : x.role || x.id}</a>
+                  <span className="block text-[13px]">{sessionWait(x, { now: Date.now() }).cause}</span>
+                  <UnsettledList session={x.id} fixture={work.fixture} />
+                </div>
+              </div>
+            ))}
             {asks.map((n) => (
               <button key={n.key} onClick={() => open_(n)} className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-page">
                 {n.kind === 'kg_question' ? <HelpCircle className="size-4 text-soft" aria-hidden /> : n.kind === 'plan_review' ? <ListChecks className="size-4 text-soft" aria-hidden /> : <Inbox className="size-4 text-soft" aria-hidden />}
@@ -124,7 +146,7 @@ export function Cockpit() {
                 <Badge>{WORD[n.kind]}</Badge>
               </button>
             ))}
-            {s.loaded && work.rows && work.viewRead && asks.length === 0 && needs.length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
+            {s.loaded && work.rows && work.viewRead && asks.length === 0 && needs.length === 0 && owing.length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
           </div>
         </Card>
         <div className="space-y-4">
