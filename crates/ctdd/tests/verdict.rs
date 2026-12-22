@@ -304,7 +304,7 @@ fn a_drifted_rule_is_drift_whatever_the_rest() {
         &["REF-01".to_string()],
     );
     assert_eq!((v.kind, v.blocking), (Kind::Drift, true));
-    assert_eq!(v.detail, "law changed since the .spec");
+    assert_eq!(v.detail, "differs from the .spec; compile again");
 }
 
 #[test]

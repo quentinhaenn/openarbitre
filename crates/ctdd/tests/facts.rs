@@ -260,3 +260,23 @@ fn drifted_committed_spec_does_not_leak() {
     };
     assert_ne!(h(&a), h(&b));
 }
+
+// Phase 8 review: a duplicate id cannot be looked for in a law that does not parse, so the draft says so.
+#[test]
+fn draft_reports_another_law_that_does_not_parse_under_its_own_file() {
+    let broken = "\\domain chantier\n\\refusal\n".to_string();
+    let d = draft(
+        "pricing",
+        DRAFT,
+        &FakeSymbols::pricing(),
+        &[("chantier".into(), broken)],
+    );
+    assert!(
+        d.diagnostics
+            .iter()
+            .any(|x| x.file == "laws/chantier.law" && x.code == "syntax"),
+        "{:?}",
+        d.diagnostics
+    );
+    assert_eq!(d.rules.len(), 1);
+}

@@ -45,6 +45,7 @@ fn repo(tag: &str, metadata: &str) -> PathBuf {
     std::fs::write(d.join("tests/needs.rs"), NEEDS).unwrap();
     std::fs::write(d.join("laws/pricing.law"), LAW).unwrap();
     std::fs::write(d.join(".gitignore"), "target/\n").unwrap();
+    super::tests::settle_lock(&d);
     git(&d, &["init", "-q"]);
     git(&d, &["add", "-A"]);
     let input = Value::Object(

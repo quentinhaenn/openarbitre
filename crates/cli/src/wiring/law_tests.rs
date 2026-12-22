@@ -115,6 +115,16 @@ const HEAD: &str = "pub struct Quote { pub discount: u8 }\npub enum Profile { Em
 const GOOD: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    for e in anvil_ctdd::rt::examples(\"REF-01\") {\n        e.get(\"discount\");\n    }\n    for i in 0..10 {\n        anvil_ctdd::rt::when(\"REF-01\", anvil_ctdd::rt::case(&i), true);\n    }\n}\n";
 const IDLE: &str = "// CTDD: REF-01\n#[test]\nfn discount_above_half_is_refused() {\n    anvil_ctdd::rt::when(\"REF-01\", anvil_ctdd::rt::case(&0), false);\n}\n";
 
+/// Rewrites the lock as the tests' cargo run would, so that the run leaves it alone.
+pub(super) fn settle_lock(d: &Path) {
+    let o = Command::new("cargo")
+        .args(["metadata", "--offline", "--format-version", "1"])
+        .current_dir(d)
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+}
+
 /// A repository with the crate `pricing` (runtime on), the law and its compiled spec, committed.
 fn rt_repo(tag: &str, test: &str) -> PathBuf {
     let d = repo(tag, FULL_LAW);
@@ -128,9 +138,10 @@ fn rt_repo(tag: &str, test: &str) -> PathBuf {
         ),
     )
     .unwrap();
-    // The outer lock resolves the dependencies of `anvil-ctdd` without the network.
-    std::fs::copy(outer.join("Cargo.lock"), d.join("Cargo.lock")).unwrap();
     std::fs::write(d.join("src/lib.rs"), format!("{HEAD}{test}")).unwrap();
+    // The outer lock resolves the dependencies of `anvil-ctdd` without the network; cargo then keeps what this crate needs.
+    std::fs::copy(outer.join("Cargo.lock"), d.join("Cargo.lock")).unwrap();
+    settle_lock(&d);
     compile(&d, false).expect("compiles");
     d
 }
@@ -893,7 +904,7 @@ fn drifted_law_emits_drift_verdict_after_running_the_tests() {
     assert_eq!(e.id(), "law_verify_failed");
     assert!(
         e.message()
-            .contains("REF-01 DRIFT law changed since the .spec"),
+            .contains("REF-01 DRIFT differs from the .spec; compile again"),
         "{}",
         e.message()
     );
@@ -969,6 +980,274 @@ fn failing_store_gives_verdict_not_recorded() {
         e.message().contains("REF-01 PASS 10 distinct cases"),
         "{}",
         e.message()
+    );
+}
+
+// Phase 8 review: a law whose `\domain` is not its file name escaped the drift check.
+#[test]
+fn a_law_whose_domain_is_not_its_file_name_blocks_every_action() {
+    let f = fx("stem");
+    let d = committed_rt("stem", GOOD);
+    std::fs::rename(d.join("laws/pricing.law"), d.join("laws/foo.law")).unwrap();
+    git(&d, &["add", "-A"]);
+    let said = "laws/foo.law:1:9 domain_mismatch";
+    for e in [
+        compile(&d, false).expect_err("compile"),
+        f.verify(&d).expect_err("verify"),
+    ] {
+        assert_eq!(e.id(), "law_invalid");
+        assert!(e.message().contains(said), "{}", e.message());
+    }
+    let out = f.status(&d);
+    let x = diag_of(only_domain(&out), "domain_mismatch");
+    assert_eq!(
+        (text(get(x, "file")), text(get(x, "source"))),
+        ("laws/foo.law", "parse")
+    );
+}
+
+#[test]
+fn a_spec_without_its_law_is_refused() {
+    let f = fx("orphan");
+    let d = committed_rt("orphan", GOOD);
+    std::fs::copy(d.join("laws/pricing.spec"), d.join("laws/old.spec")).unwrap();
+    commit(&d);
+    let e = f.verify(&d).expect_err("no law");
+    assert_eq!(e.id(), "law_check_failed");
+    assert!(e.message().contains("laws/old.spec"), "{}", e.message());
+}
+
+// Phase 8 review: the drift was read before the wait, the revision after it.
+#[test]
+fn a_law_edited_while_verify_waits_is_read_after_the_wait() {
+    let d = committed_rt("waits", GOOD);
+    let held = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let at = d.clone();
+    let run = std::thread::spawn(move || verify(&at).map_err(|e| e.message().to_string()));
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    std::fs::write(
+        d.join("laws/pricing.law"),
+        FULL_LAW.replace("> 50%", "> 51%"),
+    )
+    .unwrap();
+    commit(&d);
+    drop(held);
+    let said = run.join().unwrap().expect_err("the law drifted");
+    assert!(said.contains("REF-01 DRIFT"), "{said}");
+}
+
+// Phase 8 review: a check, an example or a minimum the committed `.spec` does not carry.
+#[test]
+fn a_tagged_test_the_spec_does_not_list_is_drift() {
+    let f = fx("newcheck");
+    let d = committed_rt("newcheck", GOOD);
+    let lib = read_to(&d, "src/lib.rs")
+        + "// CTDD: REF-01\n#[test]\nfn a_second_check_fails() { panic!() }\n";
+    std::fs::write(d.join("src/lib.rs"), lib).unwrap();
+    commit(&d);
+    let e = f.verify(&d).expect_err("the spec is out of date");
+    assert!(e.message().contains("REF-01 DRIFT"), "{}", e.message());
+    assert!(compile(&d, true).is_err());
+    compile(&d, false).expect("compiles");
+    let e = f.verify(&d).expect_err("the new check fails");
+    assert!(e.message().contains("REF-01 FAIL"), "{}", e.message());
+}
+
+#[test]
+fn an_edited_minimum_or_a_deleted_example_in_the_spec_is_drift() {
+    let edits: [fn(&str) -> String; 2] = [
+        |s| s.replace("\\min_activations 10", "\\min_activations 0"),
+        |s| {
+            let i = s.find("\\example").expect("an example");
+            let end = i + s[i..].find('\n').unwrap() + 1;
+            format!("{}{}", &s[..i], &s[end..])
+        },
+    ];
+    for (n, edit) in edits.iter().enumerate() {
+        let tag = format!("specedit{n}");
+        let f = fx(&tag);
+        let d = committed_rt(&tag, GOOD);
+        let old = read_to(&d, "laws/pricing.spec");
+        let new = edit(&old);
+        assert_ne!(old, new);
+        std::fs::write(d.join("laws/pricing.spec"), new).unwrap();
+        commit(&d);
+        let e = f.verify(&d).expect_err("the spec was edited by hand");
+        assert!(e.message().contains("REF-01 DRIFT"), "{}", e.message());
+        let out = f.status(&d);
+        assert_eq!(
+            text(get(diag_of(only_domain(&out), "spec_drift"), "source")),
+            "trace"
+        );
+    }
+}
+
+#[test]
+fn a_spec_that_cannot_be_read_is_a_diagnostic_and_fails_the_check() {
+    for (tag, bytes) in [
+        ("badspec", &b"<<<<<<< HEAD\n"[..]),
+        ("binspec", &[0xff, 0xfe, 0x00][..]),
+    ] {
+        let d = repo(tag, LAW);
+        compile(&d, false).expect("compiles");
+        std::fs::write(d.join("laws/pricing.spec"), bytes).unwrap();
+        let e = compile(&d, true).expect_err("not a spec");
+        assert!(
+            e.message().contains("laws/pricing.spec:"),
+            "{}",
+            e.message()
+        );
+        let out = status(&d);
+        let found = items(get(only_domain(&out), "diagnostics"))
+            .iter()
+            .any(|x| {
+                text(get(x, "file")) == "laws/pricing.spec" && text(get(x, "severity")) == "error"
+            });
+        assert!(found, "{out:?}");
+        // a compile writes it again
+        compile(&d, false).expect("compiles");
+        compile(&d, true).expect("clean");
+    }
+}
+
+#[test]
+fn a_changed_cargo_lock_makes_a_verdict_stale() {
+    let f = fx("lock");
+    let d = committed_rt("lock", GOOD);
+    f.verify(&d).expect("passes");
+    assert_eq!(
+        get(first_verdict(&f.status(&d)), "stale"),
+        &Value::Bool(false)
+    );
+    let lock = read_to(&d, "Cargo.lock") + "\n# edited\n";
+    std::fs::write(d.join("Cargo.lock"), lock).unwrap();
+    assert_eq!(reasons_of(first_verdict(&f.status(&d))), ["dirty"]);
+}
+
+#[test]
+fn hits_left_by_a_killed_run_are_not_counted() {
+    let target = std::env::var("CARGO_TARGET_DIR")
+        .unwrap_or_else(|_| format!("{}/../../target", env!("CARGO_MANIFEST_DIR")));
+    for n in 0..8 {
+        let left = Path::new(&target)
+            .join("law-hits")
+            .join(format!("{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&left).unwrap();
+        let hits: String = (0..10).map(|i| format!("hit\tREF-01\tk{i}\n")).collect();
+        std::fs::write(left.join("hits.tsv"), hits).unwrap();
+    }
+    let d = committed_rt("lefthits", IDLE);
+    let e = verify(&d).expect_err("vacuous");
+    assert!(
+        e.message().contains("REF-01 VACUOUS 0 of 10"),
+        "{}",
+        e.message()
+    );
+}
+
+#[test]
+fn a_malformed_hit_line_is_located_even_when_the_run_is_refused() {
+    let bad = "    { use std::io::Write; let p = std::path::Path::new(&std::env::var(\"LAW_HITS_DIR\").unwrap()).join(\"hits.tsv\"); writeln!(std::fs::OpenOptions::new().create(true).append(true).open(p).unwrap(), \"hit\\tREF-01\").unwrap(); }\n";
+    let said = "target/law-hits/hits.tsv:1:1 record_malformed";
+    let at = "fn discount_above_half_is_refused() {\n";
+    let d = committed_rt("malformed-ok", &GOOD.replace(at, &format!("{at}{bad}")));
+    let out = verify(&d).expect("passes");
+    assert!(
+        items(get(&out, "diagnostics"))
+            .iter()
+            .any(|x| text(x).contains(said)),
+        "{out:?}"
+    );
+    let d = committed_rt("malformed-no", &IDLE.replace(at, &format!("{at}{bad}")));
+    let e = verify(&d).expect_err("vacuous");
+    assert!(e.message().contains(said), "{}", e.message());
+}
+
+// RG-209-8: what `law.verify` writes, read back from the store.
+#[test]
+fn the_stored_record_names_its_time_and_its_commands() {
+    let f = fx("rec-fields");
+    let d = committed_rt("rec-fields", GOOD);
+    f.verify(&d).expect("passes");
+    let all = block_on(f.store.records("law", VERDICT_CATEGORY))
+        .unwrap()
+        .unwrap();
+    assert_eq!(all.len(), 1);
+    let json = all[0]
+        .1
+        .text(VERDICT_FIELD)
+        .expect("the record")
+        .to_string();
+    let r: serde_json::Value = serde_json::from_str(&json).unwrap();
+    assert_eq!(r["at"], 1_700_000); // seconds; the clock is in ms
+    assert_eq!(r["action"], "law.verify");
+    assert_eq!(
+        r["commands"],
+        serde_json::json!(["cargo test -p pricing --no-fail-fast --color never"])
+    );
+}
+
+// Phase 8 review: `cargo test` names a test by its module path, the code index by its file.
+#[test]
+fn a_check_in_a_path_module_is_matched_to_its_outcome() {
+    let f = fx("pathmod");
+    let d = committed_rt(
+        "pathmod",
+        "#[cfg(test)]\n#[path = \"w/a_tests.rs\"]\nmod a;\n",
+    );
+    std::fs::create_dir_all(d.join("src/w")).unwrap();
+    std::fs::write(d.join("src/w/a_tests.rs"), GOOD).unwrap();
+    git(&d, &["add", "-A"]);
+    compile(&d, false).expect("compiles");
+    commit(&d);
+    let spec = read_to(&d, "laws/pricing.spec");
+    assert!(
+        spec.contains("rust:pricing::w::a_tests::discount_above_half_is_refused"),
+        "{spec}"
+    );
+    let out = f.verify(&d).expect("passes");
+    assert_eq!(lines(&out), ["REF-01 PASS 10 distinct cases"]);
+}
+
+#[test]
+fn align_renames_only_when_one_test_can_be_meant() {
+    let ran = |ids: &[&str]| -> Vec<Outcome> {
+        ids.iter()
+            .map(|t| Outcome {
+                test: t.to_string(),
+                passed: true,
+            })
+            .collect()
+    };
+    let names = |got: Vec<Outcome>| -> Vec<String> { got.into_iter().map(|o| o.test).collect() };
+    let checks = ["rust:x::w::a_tests::t".to_string()];
+    let index = |ids: &'static [&'static str]| {
+        move |_: &str| ids.iter().map(|s| s.to_string()).collect::<Vec<_>>()
+    };
+    // one unknown outcome, one index id left: the same test
+    let one = index(&["rust:x::w::a_tests::t"]);
+    assert_eq!(names(align(ran(&["rust:x::a::t"]), &checks, &one)), checks);
+    // another test of that name that the index knows under its own id did run: the check did not
+    let two = index(&["rust:x::w::a_tests::t", "rust:x::b::t"]);
+    assert_eq!(
+        names(align(ran(&["rust:x::b::t"]), &checks, &two)),
+        ["rust:x::b::t"]
+    );
+    // two index ids left for one outcome: nobody knows which ran
+    let left = index(&["rust:x::w::a_tests::t", "rust:x::w::b_tests::t"]);
+    assert_eq!(
+        names(align(ran(&["rust:x::b::t"]), &checks, &left)),
+        ["rust:x::b::t"]
+    );
+    // two unknown outcomes for one index id
+    assert_eq!(
+        names(align(ran(&["rust:x::a::t", "rust:x::b::t"]), &checks, &one)),
+        ["rust:x::a::t", "rust:x::b::t"]
+    );
+    // another crate, another name
+    assert_eq!(
+        names(align(ran(&["rust:y::a::t", "rust:x::a::u"]), &checks, &one)),
+        ["rust:y::a::t", "rust:x::a::u"]
     );
 }
 

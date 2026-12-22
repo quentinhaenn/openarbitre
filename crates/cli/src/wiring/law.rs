@@ -1063,6 +1063,20 @@ fn precheck(root: &Path, names: &[String], db: &Path) -> Result<Prechecked, Acti
     Ok((drift, models))
 }
 
+/// One `law.verify` at a time in this process.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// Gives the outcome of a test in a `#[path]` module the id the code index knows it by, when only one test can be meant.
+// ponytail: ST-209 review skeleton, changes nothing yet
+fn align(
+    outcomes: Vec<Outcome>,
+    checks: &[String],
+    same_name: &dyn Fn(&str) -> Vec<String>,
+) -> Vec<Outcome> {
+    let _ = (checks, same_name);
+    outcomes
+}
+
 /// The revisions of the domains of `specs`, in order.
 fn revisions(root: &Path, names: &[String], specs: &[Spec]) -> Vec<Revision> {
     specs
@@ -1121,7 +1135,6 @@ async fn verify<S: Store>(
         )
     })?;
     // A target dir outside the repository may hold a same-named crate of another one, seen as fresh: clean the crate, one run at a time.
-    static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _one = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let before = revisions(&root, &names, &specs);
     let mut found = Vec::new();

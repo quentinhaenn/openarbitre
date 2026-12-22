@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compileInput, lawLines, lockLine, modelCheck, parseVerdictLine, resolutionTable, statusInput, toDomains, verdictBadge, verifyInput, verifyReduce } from './laws.ts'
+import { compileInput, lawLines, lockLine, modelCheck, parseVerdictLine, resolutionTable, statusInput, toDomains, verdictBadge, verifyInput, verifyLines, verifyReduce } from './laws.ts'
 
 const raw = {
   domains: [{
@@ -79,10 +79,10 @@ test('a verdict line is split into id, verdict and detail', () => {
   assert.deepEqual(parseVerdictLine('A-3 PASS'), { id: 'A-3', verdict: 'PASS', detail: '' })
 })
 
-test('a stale verdict is read as stale, a missing flag is fresh', () => {
+test('a verdict is fresh only when the server says so', () => {
   assert.equal(auth.verdicts[0].stale, true)
   const [fresh] = toDomains({ domains: [{ domain: 'x', verdicts: [{ id: 'A-1', verdict: 'PASS' }, { id: 'A-2', verdict: 'PASS', stale: false }] }] })
-  assert.deepEqual(fresh.verdicts.map((v) => v.stale), [false, false])
+  assert.deepEqual(fresh.verdicts.map((v) => v.stale), [true, false])
 })
 
 test('a stale PASS is never green: it reads "PASS · stale" in the warn tone', () => {
@@ -94,4 +94,15 @@ test('a stale PASS is never green: it reads "PASS · stale" in the warn tone', (
 test('staleness never hides a bad verdict: a stale FAIL stays bad', () => {
   assert.deepEqual(verdictBadge('FAIL', true), { label: 'FAIL · stale', tone: 'bad' })
   assert.equal(verdictBadge('VACUOUS', true).tone, 'warn')
+})
+
+test('a verify answer shows a badge only for a verdict that was recorded, and stale on a dirty tree', () => {
+  const ok = (clean: boolean) => verifyLines({ ok: true, data: { verdicts: ['A-1 PASS 10 distinct cases'], revisions: [{ domain: 'a', clean }] } })
+  assert.deepEqual(ok(true), { badges: [{ id: 'A-1', verdict: 'PASS', detail: '10 distinct cases', stale: false }], lines: [] })
+  assert.equal(ok(false).badges[0].stale, true)
+  const failed = verifyLines({ ok: false, id: 'law_verify_failed', message: 'A-1 PASS 10 distinct cases\nA-2 VACUOUS 0 of 10\ntarget/law-hits/hits.tsv:1:1 record_malformed not a hit record' })
+  assert.deepEqual(failed.badges.map((b) => [b.id, b.verdict]), [['A-2', 'VACUOUS']])
+  assert.deepEqual(failed.lines, ['A-1 PASS 10 distinct cases', 'target/law-hits/hits.tsv:1:1 record_malformed not a hit record'])
+  assert.deepEqual(verifyLines({ ok: false, id: 'verdict_not_recorded', message: 'A-1 PASS 10 distinct cases' }), { badges: [], lines: ['No verdict was recorded.', 'A-1 PASS 10 distinct cases'] })
+  assert.deepEqual(verifyLines({ ok: false, id: 'revision_moved', message: 'the law, the spec or the tree changed' }), { badges: [], lines: ['the law, the spec or the tree changed'] })
 })

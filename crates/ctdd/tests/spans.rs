@@ -180,3 +180,22 @@ fn missing_message_says_unresolved_name() {
         "unresolved name `link.grace_ends`: not in the code"
     );
 }
+
+// Phase 8 review: every name the resolver reports has its own range, not only the paths.
+#[test]
+fn a_called_name_a_reject_term_and_a_binder_have_their_range() {
+    let src = "\\domain t\n\\refusal REF-01 \"r\"\n\\when \\not has_cardd(a.c)\n\\reject \\with no_such_const\n";
+    for (term, start, end) in [
+        ("has_cardd", (3, 12), (3, 20)),
+        ("no_such_const", (4, 15), (4, 27)),
+    ] {
+        let r = missing_range(src, term);
+        assert_eq!(slice(src, r), term);
+        assert_eq!(
+            ((r.start.line, r.start.col), (r.end.line, r.end.col)),
+            (start, end)
+        );
+    }
+    let src = "\\domain t\n\\invariant INV-01 \"i\"\n\\forall ghost\n\\ensure ghost.mode > 1\n";
+    assert_eq!(missing_range(src, "ghost").start, Pos { line: 3, col: 9 });
+}
