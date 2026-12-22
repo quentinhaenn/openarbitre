@@ -83,7 +83,7 @@ page ── law.run.start ──> service ── spawns ──> runner (own grou
 
 **The page:** Verify becomes "Verify running: anvil (1 of 2), 1 240 tests done, 12 min" with Cancel, found again after a reload; then the end of the last run, its date and its revision, above the rules. It reads `law.run.show` every 3 s only while a run is in progress and the tab is visible.
 
-**Presence and authorization.** Starting and cancelling are `pilot_only`, behind the presence window (amendment B, section 8). The page already keeps Verify off without an open window, so this asks for no extra touch. What a caller gains over `law.verify`: the run outlives it.
+**Presence and authorization.** Starting and cancelling are `pilot_only`, behind the presence window (amendment B, section 8). The page already keeps Verify off without an open window; an extra touch is asked only after a reload. What a caller gains over `law.verify`: the run outlives it.
 
 **With the test runner of ST-228 and the build folders of ST-229** (read in `scripts/test-tmp.pl` and its decision; answers of the stream that owns them, 2026-12-22):
 
@@ -131,7 +131,14 @@ Not checked by anyone: launchd's behaviour with the runner's group, a binary sig
 
 ## 8. Amendments for the pilot's three reservations (2026-12-22)
 
-The pilot's answers, relayed by the orchestrator: P-0 go, its row signed; P-1 go on the architecture, with three reservations before its contract is signed; P-2 yes, with Touch ID; D-4 yes as a comparison, no coverage removed without proof that the guarantees are equal; D-5 one at a time per store. The amendments below were written after the review of section 7, which did not read them.
+The pilot's answers, relayed by the orchestrator: P-0 go, its row signed; P-1 go on the architecture, with three reservations before its contract is signed; P-2 yes, with Touch ID; D-4 yes as a comparison, no coverage removed without proof that the guarantees are equal; D-5 one at a time per store. The amendments below were written after the review of section 7.
+
+**Paused on 2026-12-22, and not to build as written.** The pilot's new order puts a faster Verify first (section 9). An independent review (Opus, tiny crates and reading) also found, and nothing below is corrected yet:
+
+- **C-3 is refused.** Its trigger misses a directory replaced by another one (`mv`): false PASS reproduced. It also fires after ordinary edits (`touch`, `sed -i`, an editor that saves by renaming), so its cost is not rare. Cleaning always would close it, but breaks another test run in progress in the same folder (reproduced) and its cost is not measured. **The defect itself stands**, and needs another answer.
+- **C-1, C-2:** keep today's scope for untracked files, else a note written anywhere loses a run; do not hash at each `law.status`; take the dates before the contents at the start and last at the end.
+- **A:** `settle` must empty the run lock's text while it cleans, else a dead run reads `running`; one attempt per run, because a stray process can keep the file held after the group is gone, and the group's number may then be someone else's; read the record after taking the lock.
+- **B:** the runner's own entry point needs the executor's one-time ticket, else a session starts it directly; after a page reload a touch **is** asked, since the secret is lost; `law.run.show` refused to a session and open to an unproven caller is an exception to the rule, to be written as one.
 
 ### A. A `cargo` that outlives its runner
 
@@ -167,7 +174,7 @@ Three different defects. The third was **tried on a throwaway crate and exists t
 | C-3 | Cargo compares dates. A file replaced by another one with an older date (`cp -p`, `rsync`, an archive) is not rebuilt: **the test of the old code passes and is recorded for the new code** | When a file has changed since the last such cleaning and its date does not say so (`ctime` later than `mtime`), the workspace's crates are cleaned before the run |
 
 - The hash of this repository takes 0.6 s (2 974 files, 63 MiB; one measure). No git filter runs: the files are read directly.
-- C-3 in a normal checkout costs nothing: none of the 2 974 files of a fresh worktree is in that case. A rename or a change of mode is, and then costs one longer build.
+- Refuted by the review: "C-3 costs nothing in a normal checkout".
 - It applies to `verify` itself, so to the command line and sessions too. It does not depend on the background run.
 - **Not covered**, and said in the contract: files git ignores, the compiler and the environment, dependencies outside the repository, a build folder another checkout also builds in (ST-229). This guards against accidents, not against a program that wants to deceive.
 - **Refused for now:** verifying a private copy of the files. It is stronger (the pilot could edit during a run), but needs a second build folder, about 10 GB, and a first build from zero. To take up again if editing during a run becomes a need.
@@ -175,3 +182,38 @@ Three different defects. The third was **tried on a throwaway crate and exists t
 Cost: M-, about 80 lines in `wiring/law.rs` and `crates/ctdd`, full cycle. **Recommended as its own delivery, before P-1,** because C-3 can give a false PASS today.
 
 **Option C-4**, a separate yes or no: with `files`, a verdict obtained before a commit can stay valid after it, since the contents are the same. `stale` would then compare contents instead of `head` and `dirty`. It changes signed rows of ST-209. Recommended: yes, after C-1 to C-3.
+
+## 9. A fast Verify first: only the tests the laws name (D-4)
+
+Condition set by the pilot: no reduction of coverage without a demonstration that the guarantees are equivalent.
+
+### What the other tests bring to a verdict today
+
+`law.verify` runs every test of `anvil` and `anvil-agents` (about 3 000); the laws name 50. Read in `verify`, `align`, `outcomes` (`wiring/law.rs`) and `verdicts` (`crates/ctdd/src/verdict.rs`).
+
+| What another test can do | Counts today? | With the named tests only |
+|---|---|---|
+| Fail | No. `verdicts` looks at the rule's own tests only, and the exit status of `cargo test` is not read | Same verdict. Lost: nothing recorded, but a reader who took Verify for "the whole suite passes" was already wrong; the page says so |
+| Not compile | Yes: no test runs, `law_test_run_failed` | Same: every test of the crate is still built |
+| Record a case or an example for a rule | Yes: any test's traces count | No longer counted. This can only lower a count, so only turn a PASS into VACUOUS. **None does today:** in the 7 files involved, every test that records is named (by reading; to confirm by running) |
+| Have a name close to a named test in a `#[path]` module | Yes: `align` gives a result to a check only if one test can be meant. 7 of the 50 are in that case | Kept: the full list of names is asked first (`--list`), and `align` works on it, as today |
+| Disturb a named test (shared state, load) or abort its process | Yes, by accident | No longer. A PASS stops meaning "also passes amid the 3 000 others" |
+
+| A named test that is | Today | With the named tests only |
+|---|---|---|
+| Missing or renamed | `MISSING` | Same: it is not in the list |
+| Ignored | `MISSING`, "did not run" | Same: `--exact` still reports it `ignored` (tried) |
+| In two programs under one name | One failure is enough for `FAIL` | Same: the filter runs it in both |
+| The only ones of a crate, all missing | `law_test_run_failed` or `MISSING` | `MISSING`. The command is **not** started: `--exact` without a name runs everything (tried) |
+
+**So the verdict of a rule is the same function of the same inputs, but for two things:** traces of tests that no law names, which can only make it stricter, and interference between tests.
+
+### Design
+
+For each crate: `cargo test … -- --list` (builds everything, gives the real names), then `align` on that list, then `cargo test … -- --exact <names>`. About 40 lines in `wiring/law.rs`. The recorded `commands` hold the exact command.
+
+### To measure before the contract row is signed
+
+- The 7 tests of the `anvil` library, never measured alone.
+- The 50 by this design against a full run, on the same tree: same `kind`, `cases` and `examples_unread` for the 14 rules, and the same set of distinct trace lines.
+- The duration, build included, cold and warm: it decides what of P-1 is still worth building.
