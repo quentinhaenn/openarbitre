@@ -1191,10 +1191,12 @@ fn check_unknown_domain() {
 fn check_unknown_worktree_is_refused_before_the_domain() {
     let (f, d) = checked("chk-wt");
     let outside = std::env::temp_dir();
-    let e = f
-        .exec_in(&d, "law.check", check_input("nope", LAW, Some(&outside)))
-        .expect_err("refused");
-    assert_eq!(e.id(), "worktree_unknown");
+    for bad in [outside.as_path(), Path::new(""), Path::new("../x")] {
+        let e = f
+            .exec_in(&d, "law.check", check_input("nope", LAW, Some(bad)))
+            .expect_err("refused");
+        assert_eq!(e.id(), "worktree_unknown", "{bad:?}");
+    }
 }
 
 #[test]
