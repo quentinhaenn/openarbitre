@@ -367,6 +367,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 }
 
+const inFlight = new Map<string, Promise<Result>>()
+/** One request for identical reads in flight; `gen` in the key, so none reuses one from before a write. */
+function sharedRead(action: string, input: string, gen: number, conn: Conn): Promise<Result> {
+  const k = JSON.stringify([action, input, gen, conn])
+  let p = inFlight.get(k)
+  if (!p) inFlight.set(k, (p = read(action, JSON.parse(input) as Obj).finally(() => inFlight.delete(k))))
+  return p
+}
+
 /** Re-reads `action` whenever the store changes; keeps the last answer while the service is down; reads nothing when `enabled` is false (action not in the catalogue). */
 export function useRead(action: string, input: Obj = {}, enabled = true) {
   const { gen, conn } = useStore()
@@ -375,7 +384,7 @@ export function useRead(action: string, input: Obj = {}, enabled = true) {
   useEffect(() => {
     if (!enabled) return
     let alive = true
-    read(action, JSON.parse(key) as Obj)
+    sharedRead(action, key, gen, conn)
       .then((x) => alive && setR(x))
       .catch(() => undefined)
     return () => {

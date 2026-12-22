@@ -6,6 +6,7 @@ import { useRoute } from './route.ts'
 import { inScope, useScope } from './scope.ts'
 import { placement, sessionsInScope } from './projects.ts'
 import { CHANTIER_LIST, ofProject } from './progress.ts'
+import { itemVerbs, sessionVerbs } from './pilotWrites.ts'
 import { toView } from './view.ts'
 import { useProjects, useRead, useStore } from './store.tsx'
 import { useStories } from './screens/Story.tsx'
@@ -34,11 +35,11 @@ export function useWorkRows(save = false, proj = ''): { rows: WorkRow[] | null; 
   const off = !st.can(['agents.session.list']).real
   if (fixture) { const f = workFixture(Date.now()); return { rows: buildRows(f.sessions, f.stories, Date.now(), seen.visit || Date.now() - 3600_000, f.views), sessions: f.sessions, fixture, off: false, viewRead: true } }
   if (!r?.ok) return { rows: null, sessions: [], fixture, off, viewRead: false }
-  const inProj = sessionsInScope(list(r.data, 'sessions').flatMap((o) => toSession(o) ?? []), scope, pr.data)
+  const inProj = sessionsInScope(list(r.data, 'sessions').flatMap((o) => { const s = toSession(o); return s ? [{ ...s, verbs: sessionVerbs(o) }] : [] }), scope, pr.data)
   const sessions = proj ? inProj.filter((s) => placement(pr.data).session(s.id) === proj) : inProj
   const repos = pr.data?.projects.find((p) => p.name === proj)?.repos ?? []
   // A view whose project cannot be placed shows only when nothing filters.
-  const views = (c?.ok ? list(c.data, 'chantiers') : []).flatMap((o) => toView(o) ?? []).filter((v) => {
+  const views = (c?.ok ? list(c.data, 'chantiers') : []).flatMap((o) => { const v = toView(o); return v ? [{ ...v, verbs: itemVerbs(o) }] : [] }).filter((v) => {
     const at = pr.data?.projects.find((p) => p.name === v.project)
     if (!at) return !proj && !scope.project && scope.env === 'all'
     return (!proj || proj === at.name) && inScope(scope, { env: at.environment || undefined, project: at.name })

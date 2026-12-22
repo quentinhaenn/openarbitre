@@ -1,8 +1,7 @@
-// The served view of a work item (`agents.chantier.list` row): docs/contract/ST-217.md. Pure, no clock. Tested by view.test.ts.
-// The served blocking view in words (docs/contract/ST-217.md; .ctdd/stories/ST-211/02_specs.md WK-20..22).
+// The served view of a work item (`agents.chantier.list` row) in words: docs/contract/ST-217.md; .ctdd/stories/ST-211/02_specs.md WK-20..22. Pure, no clock. Tested by view.test.ts.
 import type { Verb } from './pilotWrites.ts'
 import { num, str, strings, type Obj } from './api.ts'
-import { hhmm, since, type Band } from './work.ts'
+import { since, stamp, type Band } from './work.ts'
 
 export type Blocking = { condition: string; owner: string; since?: number; until?: number; detail: string[] }
 export type Transition = { rev: number; kind: string; phase: string; by: string; at: number }
@@ -31,8 +30,6 @@ export const toView = (row: Obj): View | null => {
 
 const WORDS = new Map(Object.entries({
   ended: 'Ended',
-  outside_cycle: 'Merged outside the cycle',
-  abandoned: 'Abandoned',
   merged_outside: 'Merged outside Anvil',
   rejection_outstanding: 'Rejected decision outstanding',
   rejection_unknown: 'Cannot read the rejections: merge blocked',
@@ -73,10 +70,6 @@ export const bandOf = (b: Blocking): Band => {
   if (b.condition === 'rejection_unknown' || b.condition === 'delivery_failed' || b.owner === 'pilot' || !(OWNERS.has(b.owner) || NAMED.test(b.owner))) return 'you'
   return b.condition === 'working' && b.owner.startsWith('session ') && !b.detail.some((d) => REJECTIONS.includes(d)) ? 'working' : 'waits'
 }
-
-/** The time, with its date when it is not today's. */
-const stamp = (at: number, now: number) =>
-  new Date(at).toDateString() === new Date(now).toDateString() ? hhmm(at) : `${new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} ${hhmm(at)}`
 
 export const blockingLine = (b: Blocking, now: number): BlockingLine => {
   const also = [...new Set(b.detail)].filter((d) => d !== b.condition).map((d) => conditionWords(d).words)

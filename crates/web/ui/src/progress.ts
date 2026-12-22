@@ -302,16 +302,12 @@ export const toVerdicts = (d: Obj, story: string): [string, string, string][] =>
 
 // ---- abandon (agents.chantier.abandon) ----
 
-export const ABANDON = 'agents.chantier.abandon'
+/** What the cleanup of an ended work item does, and no more (`agents_end.rs`, `resource.rs`). */
+export const CLEANUP_WARNING =
+  'The cleanup releases only what is proven safe: a clean working copy whose work is merged (with its local branch, only if fully merged), the private files of stopped sessions, and its local Docker compose projects, even if a session still uses them (never volumes or images). A copy with unmerged work is kept now; what is kept opens a question for you, and answering release can later remove a clean copy not proven merged. It never deletes the remote branch and never closes or touches a pull request.'
 
-/** Offered only on a work item that is not ended and whose `rev` was read (store stories); the server refuses a stale one. */
-export const canAbandon = (s: Story): boolean => !s.end && !s.unreadable && s.rev !== undefined
-
-export const abandonInput = (chantier: string, rev: number, project = ''): Obj => (project ? { chantier, project, rev } : { chantier, rev })
-
-/** What the pilot reads before confirming: only what the cleanup does (`agents_end.rs`, `resource.rs`). */
-export const ABANDON_WARNING =
-  'It is marked abandoned, then one cleanup runs. The cleanup releases only what is proven safe: a clean working copy whose work is merged (with its local branch, only if fully merged), the private files of stopped sessions, and its local Docker compose projects, even if a session still uses them (never volumes or images). A copy with unmerged work is kept now; what is kept opens a question for you, and answering release can later remove a clean copy not proven merged. It never deletes the remote branch and never closes or touches a pull request.'
+/** What the pilot reads before confirming an abandon. */
+export const ABANDON_WARNING = `It is marked abandoned, then one cleanup runs. ${CLEANUP_WARNING}`
 
 /** The result of an abandon: the end, what was released, what was kept and why. */
 export function abandonResult(d: Obj): { end: string; released: number; kept: string[]; unavailable: string[] } {
