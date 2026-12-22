@@ -1,5 +1,6 @@
 // Milestones and epics with dates and forecast (restored, ST-173): was the What's left tab of Progress.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { outcomeLine } from '../card.ts'
 import { canReview } from '../progress.ts'
 import { href } from '../route.ts'
 import { countsLine, dayWords, FORECAST, forecastLine, LEFT, leftByProject, postable, SET, stepsText, toForecast, toLeft, type Forecast, type LeftStory } from '../left.ts'
@@ -32,14 +33,20 @@ const DATE_WINDOW = 'Open the Touch ID window to set a date.'
 
 /** A day input that posts on blur or Enter, only a full day or empty; typing alone writes nothing. */
 function DateInput({ label, value, input }: { label: string; value: string; input: Record<string, string> }) {
-  const { presence, run, can } = useStore()
+  const { presence, run, can, setSay } = useStore()
   const [v, setV] = useState(value)
+  const sentDate = useRef<string | null>(null)
   const off = !can([SET]).real || !presence?.open
-  const commit = () => {
+  const commit = async (leaving = false) => {
     if (!postable(v)) return setV(value)
-    if (v !== value) void run(SET, { ...input, [Object.keys(input)[0] === 'milestone' ? 'target' : 'end']: v })
+    if (v === value || (leaving && v === sentDate.current)) return // Enter may send the same day again, leaving the field may not
+    const before = sentDate.current
+    sentDate.current = v
+    const r = await run(SET, { ...input, [Object.keys(input)[0] === 'milestone' ? 'target' : 'end']: v })
+    if (r) setSay(outcomeLine(r))
+    else sentDate.current = before // nothing left
   }
-  return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} className="rounded border border-line-strong px-1.5 py-0.5 text-xs" />
+  return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={() => void commit(true)} onKeyDown={(e) => e.key === 'Enter' && void commit()} className="rounded border border-line-strong px-1.5 py-0.5 text-xs" />
 }
 
 /** The forecast words under a milestone's target; nothing when the forecast knows nothing of it. */

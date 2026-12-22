@@ -1,11 +1,10 @@
 //! RG-ST206-22: the code-graph symbol of each fragment and block, added after segmentation (T-20).
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use anvil_codegraph::FileIndex;
 
-use crate::checkout::{entry_at, read_at};
+use crate::blobs::Blobs;
 use crate::model::{Block, Side};
 
 /// `(symbol id, first line, last line)` of each symbol of one file side.
@@ -21,13 +20,11 @@ fn innermost(spans: &Spans, path: &str, lo: u32, hi: u32) -> Option<String> {
 }
 
 /// Spans of the `.rs` blob of `path` at `rev`; empty when absent, over `MAX_READ`, not UTF-8 or not Rust.
-fn load(root: &Path, rev: &str, path: &str, index: &dyn Fn(&str) -> FileIndex) -> Spans {
+fn load(blobs: &Blobs, rev: &str, path: &str, index: &dyn Fn(&str) -> FileIndex) -> Spans {
     let text = path
         .ends_with(".rs")
-        .then(|| entry_at(root, rev, path).ok())
-        .flatten()
-        .and_then(|b| read_at(root, &b).ok())
-        .and_then(|b| String::from_utf8(b).ok());
+        .then(|| blobs.text(rev, path))
+        .flatten();
     text.map(|t| {
         index(&t)
             .symbols
@@ -46,7 +43,7 @@ fn load(root: &Path, rev: &str, path: &str, index: &dyn Fn(&str) -> FileIndex) -
 
 /// Sets `Fragment.symbol` and `Block.symbols` from one index per side and file; unreadable or unparsed files get none.
 pub fn annotate(
-    root: &Path,
+    blobs: &Blobs,
     base: &str,
     head: &str,
     blocks: &mut [Block],
@@ -66,7 +63,7 @@ pub fn annotate(
             let old = side == Side::Old;
             let spans = cache
                 .entry((old, path.clone()))
-                .or_insert_with(|| load(root, if old { base } else { head }, &path, index));
+                .or_insert_with(|| load(blobs, if old { base } else { head }, &path, index));
             let sym = range.and_then(|r| innermost(spans, &path, r.start, r.end));
             if old {
                 b.symbols.old = sym;

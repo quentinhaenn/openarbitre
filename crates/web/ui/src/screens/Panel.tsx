@@ -1,11 +1,11 @@
 // The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
 import { AlertTriangle, ArrowUpRight, BookOpen, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { closeAsk, closeLabel, deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, isDeferred, outcomeLine, prOf, SUB_MAX, SUBS_MAX, subsCount, subsOpen, whereWords, type Card as RequestCard } from '../card.ts'
+import { clearIf, closeAsk, closeLabel, deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, isDeferred, outcomeLine, prOf, SUB_MAX, SUBS_MAX, subsCount, subsOpen, whereWords, type Card as RequestCard } from '../card.ts'
 import { askCheck } from '../askCheck.ts'
 import { toSession } from '../model.ts'
 import { needsWindow, SEND } from '../orchestrator.ts'
-import { go } from '../route.ts'
+import { go, parseRoute } from '../route.ts'
 import { list, str } from '../api.ts'
 import { scopesOf } from '../projects.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
@@ -55,13 +55,17 @@ const SUBS = ['agents.gesture.tick', 'agents.gesture.sub-add']
 function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
   const s = useStore()
   const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
   const can = s.can(SUBS)
   const open = subsOpen(c)
   const { done, total } = subsCount(c)
   if (total === 0) return null
-  const add = () => {
+  const add = async () => {
     const v = text.trim()
-    if (v) void s.act(c, { t: 'subAdd', text: v }).then(() => setText(''))
+    if (!v || busy) return
+    setBusy(true)
+    if (await s.act(c, { t: 'subAdd', text: v })) setText(clearIf(text))
+    setBusy(false)
   }
   return (
     <Section title={`Sub-steps ${done}/${total}`}>
@@ -79,13 +83,13 @@ function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
       {!can.real && <p className="mt-2 text-xs text-soft" title={`Needs ${can.missing.join(', ')}`}>{UNSERVED}</p>}
       {can.real && open && (
         <>
-          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); add() }}>
+          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void add() }}>
             <input aria-label="Add a sub-step" placeholder="Add a sub-step" maxLength={SUB_MAX} value={text} onChange={(e) => setText(e.target.value)} className="h-8 min-w-0 flex-1 rounded-md border border-line-strong px-2.5 text-[13px]" />
-            <Button size="sm" disabled={!text.trim() || total >= SUBS_MAX} title={total >= SUBS_MAX ? `${SUBS_MAX} sub-steps at most` : undefined} onClick={add}>Add</Button>
+            <Button size="sm" disabled={busy || !text.trim() || total >= SUBS_MAX} title={total >= SUBS_MAX ? `${SUBS_MAX} sub-steps at most` : undefined}>Add</Button>
           </form>
           {c.actions.some((a) => a.t === 'done') && (
             <div className="mt-3">
-              <Button size="sm" v="primary" onClick={() => confirmed(c) && void s.act(c, { t: 'done' }).then(close)}>{closeLabel(c)}</Button>
+              <Button size="sm" v="primary" onClick={() => confirmed(c) && void s.act(c, { t: 'done' }).then((ok) => ok && close())}>{closeLabel(c)}</Button>
             </div>
           )}
         </>
@@ -148,7 +152,7 @@ function AskCheckButton({ c }: { c: RequestCard }) {
       title={why ?? undefined}
       onClick={() => {
         if (plan.t !== 'send') return
-        void run(SEND, { id: plan.session, text: plan.text }).then((x) => setSay(x === null ? { ok: false, text: 'Nothing was sent: the window closed or another action is running.' } : x.ok ? { ok: true, text: 'Asked the session to check.' } : outcomeLine(x)))
+        void run(SEND, { id: plan.session, text: plan.text }).then((x) => x && setSay(x.ok ? { ok: true, text: 'Asked the session to check.' } : outcomeLine(x)))
       }}
     >
       Ask the session to check
@@ -160,11 +164,18 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   const s = useStore()
   const [refusing, setRefusing] = useState(false)
   const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
     setRefusing(false)
     setNote('')
   }, [c.id])
   const has = (t: string) => c.actions.some((a) => a.t === t)
+  const refuse = async () => {
+    setBusy(true)
+    const ok = await s.act(c, { t: 'sendBack' }, note.trim())
+    setBusy(false)
+    if (ok) close()
+  }
   const win = s.presence
   const canDefer = s.can(['agents.gesture.defer']).real
   const unknown = (
@@ -222,7 +233,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         </label>
         <div className="mt-2 flex justify-end gap-2">
           <Button v="ghost" onClick={() => setRefusing(false)}>Cancel</Button>
-          <Button v="danger" onClick={() => void s.act(c, { t: 'sendBack' }, note.trim()).then(close)}>Refuse</Button>
+          <Button v="danger" disabled={busy} onClick={() => void refuse()}>Refuse</Button>
         </div>
       </div>
     )
@@ -252,13 +263,13 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         {isDeferred(c, Date.now()) && (
           <>
             <span className="text-soft">{deferredLine(c)}.</span>
-            {canDefer && <Button size="sm" onClick={() => void s.act(c, { t: 'defer', minutes: 0 }).then(close)}>Show now</Button>}
+            {canDefer && <Button size="sm" onClick={() => void s.act(c, { t: 'defer', minutes: 0 }).then((ok) => ok && close())}>Show now</Button>}
           </>
         )}
         <span className="text-soft">Remind me:</span>
         {canDefer ? (
           deferChoices(new Date()).map((d) => (
-            <Button key={d.label} size="sm" onClick={() => void s.act(c, { t: 'defer', minutes: d.minutes }).then(close)}>{d.label}</Button>
+            <Button key={d.label} size="sm" onClick={() => void s.act(c, { t: 'defer', minutes: d.minutes }).then((ok) => ok && close())}>{d.label}</Button>
           ))
         ) : (
           <>
@@ -283,7 +294,8 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
 export function Panel({ id }: { id?: string }) {
   const s = useStore()
   const c = id ? [...s.cards, ...s.recent].find((x) => x.id === id) : undefined
-  const close = () => go({ page: 'cockpit' })
+  /** A late answer must not close the request opened since. */
+  const close = () => { if (parseRoute(location.hash).g === id) go({ page: 'cockpit' }) }
   // a request that left the list (answered, withdrawn) closes its panel once the list is read
   useEffect(() => {
     if (id && s.loaded && !c) close()

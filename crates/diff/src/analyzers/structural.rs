@@ -1,7 +1,6 @@
 //! `structural` analyzer (ST-206 RG-ST206-35): the extractor's decisions of the pair, on the fragments they sit on.
 
 use super::{dedupe_ids, evidence, observation};
-use crate::checkout::read_tree_capped;
 use crate::comparison::{Analyzer, Context, Output};
 use crate::extract::extract;
 use crate::facts::Reader;
@@ -21,10 +20,7 @@ impl Analyzer for Structural {
         "1"
     }
     fn run(&self, ctx: &Context) -> Result<Output, String> {
-        let (base, head) = (
-            read_tree_capped(ctx.root, ctx.base)?,
-            read_tree_capped(ctx.root, ctx.head)?,
-        );
+        let (base, head) = (ctx.blobs.tree(ctx.base)?, ctx.blobs.tree(ctx.head)?);
         let changed: Vec<String> = ctx
             .blocks
             .iter()
