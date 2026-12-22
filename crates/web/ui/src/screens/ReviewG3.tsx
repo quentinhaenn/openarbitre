@@ -13,7 +13,7 @@ import { mechanicalWords, readWords, REGISTER_HINT, ROLE_HINT, unexplainedWords 
 import { blockRequests, excerptRef, live, loadReport, locatorOfSel, readWindow, selOf } from '../live.ts'
 import { ENVIRONMENTS } from '../prs.ts'
 import { mergeBlockedLines, reviewRows, type RDecision, type ReviewRow } from '../review.ts'
-import { go, hashOf, useRoute } from '../route.ts'
+import { go, hashOf, parseRoute, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { snapshotLabel } from '../snapshot.ts'
 import { usePrSnapshots, useProjects } from '../store.tsx'
@@ -617,6 +617,17 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
 }
 
 type LiveRow = { head: string; title: string } | undefined
+/** The seconds since `since`, ticking; nothing before 1 s. */
+function Elapsed({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [])
+  const s = Math.floor((now - since) / 1000)
+  return s >= 1 ? <p className="t-fine">{s} s so far.</p> : null
+}
+
 /** What stands in for the page of a live pull request until (or unless) its report exists, and the "read again" gesture. */
 function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: ReturnType<typeof live.get>; answered: boolean }) {
   const again = row && <button type="button" className="btn" onClick={() => void loadReport(loc, row.head, row.title)}>Read again</button>
@@ -631,10 +642,11 @@ function LiveNote({ loc, row, ls, answered }: { loc: string; row: LiveRow; ls: R
     </div>
   )
   if (!row) return block('not listed', answered ? 'This pull request is not in the current list or scope, so its head is not known. Nothing is read.' : 'Waiting for the pull request list. Nothing is read yet.')
-  if (!ls || ls.kind === 'loading') return block('reading', 'Reading the report through diff.report from the local clone. Nothing is fetched.')
+  if (!ls) return block('reading', 'Reading the report through diff.report from the local clone. Nothing is fetched.')
+  if (ls.kind === 'loading') return block('reading', 'The report is being computed from the local clone. Nothing is fetched. You can use the rest of Anvil meanwhile.', <Elapsed since={ls.since} />)
   if (ls.kind === 'down') return block('server', 'The server does not answer, so the report could not be read.', <p>{again}</p>)
   if (ls.kind === 'refused') return block('refused', ls.text, <>
-    {ls.id === 'head_unavailable' && <><p>Compute the decision summary to fetch this head into the clone, then the report is read again.</p><ComputeSummary pr={loc} head={row.head} onDone={() => void loadReport(loc, row.head, row.title)} /></>}
+    {ls.id === 'head_unavailable' && <><p>Compute the decision summary to fetch this head into the clone, then the report is read again.</p><ComputeSummary pr={loc} head={row.head} onDone={() => { if (locatorOfSel(parseRoute(location.hash).sel) === loc) void loadReport(loc, row.head, row.title) }} /></>}
     <p>{again}</p>
   </>)
   return ls.head === row.head ? null : (
@@ -658,7 +670,7 @@ export function ReviewG3(): ReactNode {
   const listed: Listed = row ? { pr: row, old: !!env?.state.old } : null
   const github: GitHubRead = env?.state.meta ? { label: snapshotLabel(env.state.meta, now), error: env.state.refreshError, refreshing: env.state.refreshing, refresh: () => void env.refresh() } : null
   // explicit selection only: one diff.report per selected pull request, never repeated by a list refresh
-  useEffect(() => { if (loc && row && !live.get(loc)) void loadReport(loc, row.head, row.title) }, [loc, row?.head]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (loc && row && !live.get(loc)) void loadReport(loc, row.head, row.title) }, [loc, row?.head, !ls]) // eslint-disable-line react-hooks/exhaustive-deps
   const fx = loc ? (ls?.kind === 'ok' ? ls.fx : undefined) : FIXTURES.find((f) => f.id === r.sel)
   const picked = !!r.sel
   useProofs()

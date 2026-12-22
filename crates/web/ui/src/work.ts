@@ -1,6 +1,6 @@
 // Work rows: one per work item, from `agents.session.list` (observed) and `agents.progress.list` (declared). Pure; the page passes `now`. Tested by work.test.ts.
 import { shownOf, silentLine, type Session } from './model.ts'
-import { stateOf, titleOf, type Story } from './progress.ts'
+import { stateOf, stepWord, titleOf, waitingStep, type Story } from './progress.ts'
 import { bandOf, conditionWords, ownerLabel, type Blocking, type View } from './view.ts'
 
 /** you: the pilot must act; trouble: failed or unobservable; working; waits: a normal wait; done. Order is the sort order. */
@@ -109,14 +109,12 @@ const orderSessions = (ss: Session[], attempt: number): Session[] => {
 
 const prOf = (s: Story) => s.tasks.reduce((n, t) => t.pr || n, 0)
 
-const PLAN_WAITS = 'The plan waits for your review.'
-
 /** The wait of the work item itself, from its declared state. Null: nothing declared holds it. */
 function storyWait(s: Story, live: boolean): Wait | null {
   const st = stateOf(s)
   if (st === 'unreadable') return { band: 'trouble', cause: 'Its record cannot be read.', by: 'You, in the repository.', resume: NOT_GUARANTEED }
   if (st === 'ended') return { band: 'done', cause: s.end === 'ended' ? 'Closed.' : `Closed: ${s.end.replace('_', ' ')}.`, by: '', resume: '' }
-  if (st === 'waiting') return { band: 'you', cause: PLAN_WAITS, by: 'You can lift it.', resume: 'Resumes once you validate the plan.' }
+  if (st === 'waiting') return { band: 'you', cause: `Waiting for your review: ${stepWord(waitingStep(s))}.`, by: 'You can lift it.', resume: 'Resumes once you validate it.' }
   const blocked = s.tasks.find((t) => t.status === 'blocked')
   if (blocked) return { band: 'trouble', cause: `Task ${blocked.id} is blocked${blocked.note ? `: ${blocked.note}` : ' (no reason declared)'}.`, by: 'Not declared.', resume: NOT_GUARANTEED }
   const pr = prOf(s)
@@ -202,9 +200,9 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
 const lastAt = (r: WorkRow) => r.view?.last?.at ?? 0
 
 /** The row itself asks for the decision, first or behind another condition. */
-export const asksDecision = ({ view, wait }: WorkRow): boolean => {
+export const asksDecision = ({ view, story }: WorkRow): boolean => {
   const b = view?.blocking
-  return b ? b.condition === 'waiting_pilot' || b.detail.includes('waiting_pilot') : wait.cause === PLAN_WAITS
+  return b ? b.condition === 'waiting_pilot' || b.detail.includes('waiting_pilot') : !!story && stateOf(story) === 'waiting'
 }
 
 /** Where a Needs you row leads: a decision to take opens the work item, the rest opens Work. */
