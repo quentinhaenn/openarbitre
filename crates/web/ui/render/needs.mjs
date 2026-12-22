@@ -10,17 +10,19 @@ import { cleanup, connect, findChrome, launchChrome, openPage, serveDist } from 
 const engine = (cfg) => {
   let generation = 0
   let wake
-  window.__stub = { bump: (patch) => { Object.assign(cfg.answers, patch); generation++; wake?.() } }
+  window.__stub = { asked: [], bump: (patch) => { Object.assign(cfg.answers, patch); generation++; wake?.() } }
   const reply = (body) => new Response(JSON.stringify(body))
   window.fetch = async (url) => {
     const action = String(url).split('?')[0].replace('/api/', '')
     if (action === 'changes') { await new Promise((r) => (wake = r)); return reply({ ok: true, data: { generation } }) }
+    window.__stub.asked.push([action, new URL(url, location.href).searchParams.get('input')])
     if (cfg.hold.includes(action)) await new Promise(() => {})
-    const data = cfg.refuse.includes(action) ? undefined : cfg.answers[action]
+    const said = new URL(url, location.href).searchParams.get('input') ?? ''
+    const data = cfg.refuse.some((x) => x === action || (x.startsWith(`${action} `) && said.includes(x.split(' ')[1]))) ? undefined : cfg.answers[action]
     return reply(data ? { ok: true, data } : { ok: false, error: { id: 'refused', message: 'refused' } })
   }
 }
-const SOURCES = ['agents.session.list', 'agents.gesture.list', 'agents.gesture.show', 'agents.progress.list', 'anvil.kg.question.list', 'anvil.project.list', 'agents.chantier.list', 'agents.roadmap.left']
+const SOURCES = ['agents.session.list', 'agents.gesture.list', 'agents.gesture.show', 'agents.progress.list', 'anvil.kg.question.list', 'anvil.project.list', 'agents.chantier.list', 'agents.roadmap.left', 'agents.story.documents', 'agents.story.verdicts']
 const EMPTY = { 'anvil.module.list': { modules: [] }, 'agents.session.list': { sessions: [] }, 'agents.gesture.list': { gestures: [] }, 'agents.progress.list': { stories: [] }, 'anvil.kg.question.list': { questions: [] }, 'anvil.project.list': { projects: [] }, 'agents.chantier.list': { chantiers: [] }, 'agents.roadmap.left': { blocks: [] } }
 
 async function served({ hold = [], refuse = [], without = [], answers = {} } = {}) {
@@ -77,6 +79,35 @@ async function hiddenRequests() {
     assert.match(got.head, /at least 0$/)
   }
   assert.equal((await says({ answers: gestures('done') }, 'Nothing waits for you')).status, '')
+}
+
+// The documents of a story come from the store only (ST-197): a file story asks for none and offers no verdict.
+async function documents() {
+  const row = (source, state) => ({ story: 'ST-1', title: 'one', repo: '/a', source, steps: [{ name: 'sheet', state }], tasks: [] })
+  const doc = { found: true, digest: 'd', docs: [{ name: 'sheet', n: 2, at: '', text: 'THE SHEET' }], phases: [] }
+  for (const [source, asked] of [['store', 1], ['repo', 0]]) {
+    const p = await served({ answers: { 'anvil.project.list': { projects: [{ id: 'p', name: 'p', repos: ['/a'] }] }, 'agents.progress.list': { stories: [row(source, 'to_validate')], unread: [] }, 'agents.story.documents': doc } })
+    await p.goto('#/roadmap?g=ST-1')
+    assert.ok(await p.waitFor((k) => [...document.querySelectorAll('h2')].some((h) => h.innerText.trim() === 'Documents') && (!k || document.body.innerText.includes('Sheet, revision 2')), 5000, asked), `${source}: the documents part`)
+    const got = await p.evaluate(() => ({ buttons: [...document.querySelectorAll('button')].map((b) => b.innerText), asked: window.__stub.asked.filter(([a]) => a.startsWith('agents.story.')).map(([a]) => a) }))
+    assert.deepEqual([...new Set(got.asked)], asked ? ['agents.story.documents'] : [], source)
+    assert.ok(!got.buttons.some((b) => /^(Approve sheet|Request changes)/.test(b)), `${source}: no verdict here`)
+    await p.close()
+  }
+}
+
+// One repository could not be read: every screen of stories keeps the others and names what is missing (ST-233).
+async function hole() {
+  const repos = [...Array.from({ length: 20 }, (_, i) => `/r${i}`), '/last']
+  const story = { story: 'ST-1', title: 'readable', repo: '/r0', source: 'repo', current: '4_plan', steps: [{ name: '4_plan', state: 'in_progress' }], tasks: [] }
+  const answers = { 'anvil.project.list': { projects: [{ id: 'p', name: 'p', repos }] }, 'agents.progress.list': { stories: [story], unread: [{ repo: '/last', reason: 'the folder does not exist' }] }, 'agents.roadmap.left': { blocks: [{ epic: 'e', title: 'e', repo: '/r0', stories: [] }] } }
+  for (const [page, keeps] of [['#/cockpit'], ['#/agents'], ['#/roadmap', 'ST-1'], ['#/project/p', 'ST-1'], ['#/roadmap?g=ST-2', 'No such story']]) {
+    const p = await served({ answers })
+    await p.goto(page)
+    const ok = await p.waitFor((k) => /Not read:[^.]*\/last: the folder does not exist/.test(document.body.innerText) && document.body.innerText.includes(k), 4000, keeps ?? '')
+    assert.ok(ok, `${page} does not name the repository that was not read: ${(await p.evaluate(() => document.body.innerText)).slice(-500)}`)
+    await p.close()
+  }
 }
 
 // The scroll place comes back even when a source is refused.
@@ -164,6 +195,8 @@ try {
   await states()
   await hiddenRequests()
   await scrolls()
+  await documents()
+  await hole()
   await moves()
   console.log(`PASS ST-232 needs you\nscreenshots: ${out}`)
 } finally {

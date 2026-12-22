@@ -115,6 +115,10 @@ fn copy_state_of_the_go() {
         (r.field.as_str(), r.reason.as_str()),
         ("copy", "tracked files modified")
     );
+    let stale = go(CopyState::OriginChanged).unwrap();
+    let r = stale.refusal("r1");
+    assert_eq!((r.id, r.field.as_str()), (REVISION_STALE, "chantier"));
+    assert_eq!(stale.reason, "origin_changed");
     let stale = go(CopyState::Missing).unwrap();
     assert_eq!(stale.reason, "copy_missing");
     assert_eq!(stale.refusal("r1").reason, "missing");

@@ -90,7 +90,7 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | suspected done (ST-34) | gesture the pilot flagged with `source suspect` (pilot-only): the only candidates of the grouped question `source-already-done-<n>` |
 | refusal record | `agents/refusal/<id>`: a refused deposit, kept with title and reason, listed by `anvil agents refusal list` (no signal) |
 | pilot action (ST-44) | `agents.gesture.grant`, `.revoke`, `.send-back`, `.done`, `.defer` (ST-58: `minutes` 0 to 10080 writes `deferred_until`, the request sits lower in the pilot's list; 0 clears), `agents.settings.set`, `agents.settings.exec-limit` (ST-37b: writes `d_exec_secs`, 1 to 86400), `agents.epic.drop` (ST-63): `pilot_only`, offered by the interface only. For a gesture the interface declares it done through `agents.gesture.done` (refuses blocked and executing gestures), never `anvil.item.done` |
-| authorization, stale, sent back | extension fields (canonical JSON, empty = absent): `authorized` `{fingerprint, at}`, `stale` `{reason, seen_head, at}` (`head_moved`, `tracked_modified`, `copy_missing`), `sent_back` `{note, at}`, `modified_at` (last content change: deposit or fingerprint-changing redeposit); written by the pilot actions, cleared by a redeposit |
+| authorization, stale, sent back | extension fields (canonical JSON, empty = absent): `authorized` `{fingerprint, at}`, `stale` `{reason, seen_head, at}` (`head_moved`, `tracked_modified`, `copy_missing`, `origin_changed`), `sent_back` `{note, at}`, `modified_at` (last content change: deposit or fingerprint-changing redeposit); written by the pilot actions, cleared by a redeposit |
 | executing, outcome (ST-37 contract) | fields read by ST-44, written by ST-37: `executing` `{started}`; `last_outcome` `{result: success\|failure\|unknown, at, copy_changed}` (add keys, never rename). **Taker rule**: a take is valid only if `authorized.fingerprint` equals the stored `fingerprint`, the recipient is the pilot and `stale` is empty. ST-37 reuses `pilot::conform` and `Stale`, and edits the `authorized` and `executing` `next` sentences in `reply.rs` |
 | reading, carrier identity | `agents.reply`: one state word (`waiting`, `authorized`, `stale`, `executing`, `answered`, `done`, `sent_back`, `withdrawn`) and one `next` line, for the session whose `(session, tool, copy)` equals the one stored at deposit; `agents.gesture.show`: open read-only card facts (`modified_at`, `critical`, `objects`, `state`, `playable`, `blockers`); `agents.gesture.resolve` closes a gesture sent back to it (`--as withdrawn` retires its own). A stranger and an unknown id get the same `gesture_unknown`. Delivery, not secrecy: `item show`, `gesture list` and `gesture show` stay open (a session declaring the same identity reads the answer: accepted risk) |
 | executor, envelope (ST-37) | `agents.gesture.run` spawns the hidden process `anvil exec-envelope <gesture> --store <path>` (never in a catalogue), which takes the lease, runs the command, writes the outcome and exits; the requester reads its first line (`taken` or the refusal) |
@@ -184,6 +184,23 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | card digest (ST-192) | `card::digest`: FNV-1a of a card's canonical text (mode, tools, actions, rules); the pilot accepts it per project (`agents.card.accept`), the launch compares it, the session record stamps it (`card`) |
 | backup (ST-197) | `SqliteStore::backup_to` (`VACUUM INTO`), `crate::backup` (`<store>.<YYYY-MM-DD>.bak`, 7 kept), action `anvil.store.backup` |
 | close at merge (ST-197) | `close_merged` in `wiring/agents_end.rs`, run by `with_close` after `prs.merge`: ends the work item when the branch's session is the last submitter and `Chantier::gate` passes; the release stays in `agents.chantier.end` |
+| task, plan meta (ST-197) | `work::WorkTask` and its machine (`work.rs`, `laws/task.law`); records `agents/story_task` and `story_plan`; written by `agents.story.plan.set` (planner) and `agents.story.task.set` (skeleton, code), or the pilot with `rev` |
+| story lock (ST-197) | record `agents/story_lock`: the sealed tests and law files of an accepted skeleton submit, read by `law.status` only; the code submit recomputes the lock from the skeleton commit (`seal_at`) |
+| cycle document, revision (ST-197) | a `sheet`, `da` or `review` of a work item: records `agents/story_doc` (`<story>.<kind>.<n>`), never changed once written; written by `agents.story.doc.submit`, read by `agents.story.doc.show`; its state is computed from its phase (`doc_state`, `laws/document.law`) |
+| documents digest (ST-197) | `docs_digest` in `wiring/agents_docs.rs`: hash of the latest revision of each kind; part of the digest of every submission, so an approval binds commit and documents |
+| hand-run story (ST-197) | a story with no work item: its `state.json` files stay, read by `repo_rows` for `agents.progress.list` (`source: repo`) in the repositories of the project registry, until the MVP ends |
+
+## Honest guarantees (ST-209)
+
+| Term | Code name |
+|---|---|
+| case key, distinct case | `rt::case(&input)`: first 16 hex characters of the sha256 of the input's debug form; a rule's count is the number of different keys among its hits. Stable across processes and binaries, not across toolchains |
+| execution revision | `revision::Revision {head, clean, law_hash, spec_hash}`, read from the working tree when the tests ran; every shown verdict carries it |
+| `law_hash`, `spec_hash` | sha256 of the bytes of the `.law` and `.spec` files. Not the `\law_hash` in the `.spec` header (hash of the canonical rules, used for drift): never compare the two |
+| `stale` | `revision::stale`: the verdict's revision differs from the current one (`head`, `law`, `spec`), or one of the two trees is not clean (`dirty`); computed on read, never stored |
+| `dirty` | a tracked change (`Cargo.lock` included), or an untracked file under `laws/` or in the directory of a verified package; another untracked file does not count |
+| the four words | `verdict::guarantee`: test passed, rule exercised, model checked, proof (always `none`); separate facts, never one "ok" |
+| diagnostic range | `diag::Range {start, end}`: 1-based characters, `end` included; none for a whole-file finding |
 
 ## Bound transitions (ST-208)
 

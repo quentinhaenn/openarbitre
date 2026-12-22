@@ -574,3 +574,84 @@ fn a_second_launch_of_the_same_phase_and_round_is_refused_after_a_restart() {
     assert_eq!(f.refused_launch("alpha", "planner"), "launch_exists");
     assert_eq!(f.show("alpha")["current"], "sheet");
 }
+
+/// Writes `files` in `dir` and commits them.
+fn commit(dir: &std::path::Path, files: &[(&str, &str)]) {
+    for (path, text) in files {
+        let at = dir.join(path);
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, text).unwrap();
+        git(dir, &["add", path]);
+    }
+    let who = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+    git(dir, &[&who[..], &["commit", "-q", "-m", "c"]].concat());
+}
+
+// CTDD: RG-197-27, RG-197-1, RG-197-10
+#[test]
+fn a_new_story_keeps_its_plan_and_its_sheet_in_the_store_whatever_the_repository_holds() {
+    let f = fx("story-store");
+    let stale = r#"{"title":"stale","phases":{},"tasks":{"T-99":{"status":"done"}}}"#;
+    commit(
+        &f.c.copy,
+        &[
+            (".ctdd/stories/ST-9/state.json", stale),
+            (".ctdd/stories/ST-9/01_story.md", "**T-99 stale**\n"),
+        ],
+    );
+    let s = session_of(&f.launch("st-9", "planner"));
+    let row = f.c.ok(&["agents", "session", "list"])["sessions"][0].clone();
+    let copy = PathBuf::from(row["copy"].as_str().expect("a copy"));
+    let submit = ["agents", "chantier", "submit", "--chantier", "st-9"];
+
+    // the sheet of the repository is not a sheet
+    let (code, d) = f.as_session(&s, &submit);
+    assert_eq!(code, 1, "{d}");
+    assert_eq!(failure(&d).2, "precheck_failed");
+    assert!(d.to_string().contains("sheet_missing"), "{d}");
+
+    let task = ["agents", "story", "plan", "set", "--task", "T-1=first"];
+    let (code, d) = f.as_session(&s, &[&task[..], &["--task", "T-2=second"]].concat());
+    assert_eq!(code, 0, "{d}");
+    let sheet = "**RG-9-1 x**\n**T-1 t**\n- Rules: RG-9-1\n- Files: src/x.rs\n- Reuse: y\n";
+    let doc = ["agents", "story", "doc", "submit", "--kind", "sheet"];
+    let (code, d) = f.as_session(&s, &[&doc[..], &["--text", sheet]].concat());
+    assert_eq!((code, d["n"].as_i64()), (0, Some(1)), "{d}");
+
+    // the red tests are committed with the sheet (I-9)
+    commit(
+        &copy,
+        &[
+            (".ctdd/stories/ST-9/zones.toml", "Std = [\"src/x.rs\"]\n"),
+            (
+                "tests/t.rs",
+                "#[test]\nfn t() {\n    assert_eq!(1, 2);\n}\n",
+            ),
+        ],
+    );
+    let (code, d) = f.as_session(&s, &submit);
+    assert_eq!((code, d["state"].as_str()), (0, Some("to_validate")), "{d}");
+
+    let shown =
+        f.c.ok(&["agents", "story", "doc", "show", "--story", "st-9"]);
+    let docs = shown["docs"].as_array().unwrap();
+    assert_eq!(docs.len(), 1);
+    assert_eq!(
+        (docs[0]["text"].as_str(), docs[0]["author"].as_str()),
+        (Some(sheet), Some(s.as_str()))
+    );
+    let rows = f.c.ok(&["agents", "progress", "list"])["stories"].clone();
+    let rows = rows.as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let ids: Vec<&str> = rows[0]["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["T-1", "T-2"]);
+    assert_eq!(
+        (rows[0]["source"].as_str(), rows[0]["waiting"].as_str()),
+        (Some("store"), Some("plan"))
+    );
+}

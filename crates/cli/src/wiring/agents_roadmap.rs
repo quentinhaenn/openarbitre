@@ -25,16 +25,20 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("state", "left, no_progress or unreadable.", true),
         prop(
             "steps",
-            "Steps not validated or skipped.",
+            "Steps not over: in progress, to validate, not started, unknown or deferred.",
             true,
             list(Schema::Object(vec![
                 word("name", "Step.", true),
-                word("state", "in_progress, not_started or to_validate.", true),
+                word(
+                    "state",
+                    "in_progress, not_started, to_validate, unknown or deferred.",
+                    true,
+                ),
             ])),
         ),
         prop(
             "tasks",
-            "Tasks not done.",
+            "Tasks neither done nor abandoned.",
             true,
             list(Schema::Object(vec![
                 word("id", "Task.", true),
@@ -154,17 +158,17 @@ struct Left {
 }
 
 /// Progress step state, its id in the answer, its words.
-const STEP_STATES: [(&str, &str, &str); 3] = [
+const STEP_STATES: [(&str, &str, &str); 5] = [
     ("in_progress", "in_progress", "in progress"),
     ("to_validate", "to_validate", "to validate"),
     ("closed", "not_started", "not started"),
+    ("unknown", "unknown", "status unknown"),
+    ("deferred", "deferred", "deferred"),
 ];
 
-/// `None` when the story is finished. `row` is a declared story of `agents.epic.list`.
+/// `None` when the story is finished and no task is open. `row` is a declared story of `agents.epic.list`.
 fn story_left(row: Obj) -> Option<Left> {
-    if matches!(row.get("finished"), Some(Value::Bool(true))) {
-        return None;
-    }
+    let finished = matches!(row.get("finished"), Some(Value::Bool(true)));
     let p = row.get("progress").map(obj);
     let state = match p {
         None => "no_progress",
@@ -187,7 +191,7 @@ fn story_left(row: Obj) -> Option<Left> {
         steps.push(object([("name", t(&name)), ("state", t(id))]));
     }
     for k in p.iter().flat_map(|p| items(p, "tasks")).map(obj) {
-        if txt(k, "status") != "done" {
+        if !matches!(txt(k, "status").as_str(), "done" | "abandoned") {
             let (i, st, note) = (txt(k, "id"), txt(k, "status"), txt(k, "note"));
             tasks.push(object([
                 ("id", t(&i)),
@@ -196,12 +200,16 @@ fn story_left(row: Obj) -> Option<Left> {
             ]));
         }
     }
+    if finished && tasks.is_empty() {
+        return None;
+    }
     if p.is_some_and(|p| !txt(p, "decision").is_empty()) {
         gestures.push(object([("label", t("answer the open decision"))]));
     }
     let steps_text = match state {
         "no_progress" => "not started, no progress yet".to_string(),
         "unreadable" => "progress cannot be read".to_string(),
+        _ if finished => "every step is over but tasks are open".to_string(),
         _ => words.join(", "),
     };
     let count = Count {
@@ -421,7 +429,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let listed = epic_list("", "", ctx, &self.data()?).await?;
+        let listed = epic_list("", "", ctx).await?;
         let (repo, milestone) = (s(input, "repo"), s(input, "milestone"));
         let dates = super::dates::read(&ctx.store).await?;
         let Value::Object(mut out) = remaining(

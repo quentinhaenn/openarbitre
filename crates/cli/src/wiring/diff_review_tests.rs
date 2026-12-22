@@ -42,6 +42,7 @@ fn summary(head: &str, api_text: &str) -> Summary {
         ]),
         decisions_error: None,
         impact: None,
+        base_refused: Some(false),
     }
 }
 
