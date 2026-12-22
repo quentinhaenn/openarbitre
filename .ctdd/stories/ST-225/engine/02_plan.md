@@ -8,9 +8,9 @@ Release build of `main` d28b009d, real pull requests of this repository, one rep
 
 ## Rules
 
-- R-1 (condition 1) `build_with` works on the resolved merge base and the 40-hex head only. A reference naming another revision is resolved once and its id reused.
+- R-1 (condition 1) `build_with` works on the resolved merge base and the 40-hex head only. Both ids are known to `Blobs` from the start and never resolved again; a reference naming another revision is resolved once.
 - R-2 During one build, each commit's tree is listed once and each file asked by path is read once, through one `cat-file --batch` per commit. Nothing is kept after the build.
-- R-3 `Blobs::text(rev, path)` answers exactly what `entry_at` + `read_at` + UTF-8 answered: a regular file (100644, 100755) looked up literally, at most `MAX_READ` bytes, UTF-8; anything else is `None`. A path holding U+FFFD goes through the old reads, because a tree listing shows a name that is not UTF-8 the same way.
+- R-3 `Blobs::text(rev, path)` answers exactly what `entry_at` + `read_at` + UTF-8 answered: a regular file (100644, 100755) looked up literally, at most `MAX_READ` bytes, UTF-8; anything else is `None`. The old reads (`entry_at`, `read_at`) still answer, once, when the path is not ASCII (a listing shows a name that is not UTF-8 as U+FFFD, and git on macOS does not find a decomposed name by path), when the listing failed, and when the batch reader could not read the file: one failure must not empty a comparison that is then stored for good.
 - R-4 (condition 2) Every git process of the crate runs with `GIT_NO_LAZY_FETCH=1` and `GIT_TERMINAL_PROMPT=0`, set in `repo::git_prog`, the one place they are all built. Today `cat-file --batch` and the `ls-tree` of `read_tree` lack it.
 - R-5 (condition 3) `diff.report` runs `comparison::guards` before it looks for a stored comparison, and `build_with` runs them before any object read; unchanged. What changes: the guards no longer run again for each evidence item. A clone made partial during a build is refused at the next one, and R-4 forbids a download meanwhile.
 - R-6 (condition 4) `MAX_READ`, `MAX_LS_BYTES`, `MAX_GIT_BYTES`, `MAX_SECTIONS`, `MAX_COMPARISON_BYTES` and every refusal are untouched.
@@ -30,3 +30,12 @@ Not chosen: a cache of blobs across reports (the comparison itself is stored; th
 - T-5 `comparison.rs`, `evidence.rs`, `mechanical.rs`, `analyzers/{symbols,impact,structural,laws}.rs` on `Blobs` (R-1, R-5, R-9). Tests: the count in `tests/blobs.rs`, the existing goldens.
 - T-6 `diff_read.rs`, `diff.rs`: the cached indexer (R-8). Test: `crates/cli/tests/diff_report_cache.rs`.
 - T-7 Measures (condition 6): processes, cold, warm, peak memory, byte identity.
+
+## Devil's advocate (Opus, 2026-12-22)
+
+One blocking and four important findings on the first version of this plan. Taken: decomposed names, transient failures and incomplete trees (R-1, R-3 above, tests in `tests/blobs.rs`); exact process counts; every process checked for the download ban at `git_prog`. Kept as facts for the pilot:
+
+- R-4 reaches every git process of the crate, so `diff check` in a partial clone can no longer download a missing base invariants file: the base rules are then not enforced and a note says so. `diff.report` already refuses partial clones.
+- The parse cache separates extractors by `EXTRACTOR_VERSION` only. A stored comparison built from rows of another extractor under the same version would be kept. `diff.summarize` has lived with this; the guard test in `crates/codegraph/tests/rust_symbols.rs` gets a broader sample (T-6).
+- `cache_db` follows `ANVIL_STORE`, not `--store` (known, ST-227).
+- Texts asked by path stay in memory for the build: at most the changed files (300 sections, 1 MiB each side) and the evidence files. Measured in T-7.

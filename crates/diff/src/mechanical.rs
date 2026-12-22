@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anvil_core::Value;
 
-use crate::checkout::{entry_at, read_at};
+use crate::blobs::Blobs;
 use crate::model::{Block, Comparison, Range};
 
 const LOCKFILES: [&str; 8] = [
@@ -46,7 +46,12 @@ const PROTECTED: [&str; 16] = [
 
 /// Sets `Block.mechanical` (`"whitespace"` or `"comment"`) on every eligible block of `c`; run after every analyzer.
 pub fn mark(root: &Path, c: &mut Comparison) {
-    let marks: Vec<Option<&'static str>> = c.blocks.iter().map(|b| reason(root, c, b)).collect();
+    mark_in(&Blobs::new(root), c);
+}
+
+/// `mark` on the reads of a build.
+pub(crate) fn mark_in(blobs: &Blobs, c: &mut Comparison) {
+    let marks: Vec<Option<&'static str>> = c.blocks.iter().map(|b| reason(blobs, c, b)).collect();
     for (b, m) in c.blocks.iter_mut().zip(marks) {
         b.mechanical = m.map(|s| Value::Str(s.into()));
     }
@@ -68,23 +73,22 @@ fn cited(c: &Comparison, b: &Block) -> bool {
     })
 }
 
-fn lines_at(root: &Path, oid: &str, path: &str, r: Option<Range>) -> Option<Vec<String>> {
+fn lines_at(blobs: &Blobs, oid: &str, path: &str, r: Option<Range>) -> Option<Vec<String>> {
     let Some(r) = r else { return Some(vec![]) };
-    let bytes = read_at(root, &entry_at(root, oid, path).ok()?).ok()?;
-    let text = String::from_utf8(bytes).ok()?;
+    let text = blobs.text(oid, path)?;
     let all: Vec<&str> = text.lines().collect();
     let slice = all.get(r.start.checked_sub(1)? as usize..r.end as usize)?;
     Some(slice.iter().map(|l| l.to_string()).collect())
 }
 
-fn reason(root: &Path, c: &Comparison, b: &Block) -> Option<&'static str> {
+fn reason(blobs: &Blobs, c: &Comparison, b: &Block) -> Option<&'static str> {
     let name = b.path.rsplit('/').next().unwrap_or(&b.path);
     if b.unreadable.is_some() || b.old_path.is_some() || LOCKFILES.contains(&name) || cited(c, b) {
         return None;
     }
     let ext = name.rsplit_once('.').map_or("", |(_, e)| e);
-    let old = lines_at(root, &c.base.resolved, &b.path, b.old)?;
-    let new = lines_at(root, &c.head, &b.path, b.new)?;
+    let old = lines_at(blobs, &c.base.resolved, &b.path, b.old)?;
+    let new = lines_at(blobs, &c.head, &b.path, b.new)?;
     let sensitive = SENSITIVE_EXT.contains(&ext) || SENSITIVE_NAMES.contains(&name);
     if !sensitive && whitespace_only(&old, &new) {
         return Some("whitespace");

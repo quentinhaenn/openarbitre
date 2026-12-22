@@ -87,6 +87,9 @@ fn every_path_reads_as_the_single_reads_did() {
     stage(&d, "120000", b"link", b"a.txt");
     stage(&d, "100644", b"bad\xff.txt", b"raw name\n");
     stage(&d, "100644", "real\u{FFFD}.txt".as_bytes(), b"real name\n");
+    // a decomposed name, as a Linux commit can hold: git on macOS does not find it by path
+    stage(&d, "100644", "e\u{301}te\u{301}.txt".as_bytes(), b"nfd\n");
+    stage(&d, "100644", "\u{e9}t\u{e9}.md".as_bytes(), b"nfc\n");
     git(&d, &["commit", "-qm", "odd"]);
     let head = git(&d, &["rev-parse", "HEAD"]);
 
@@ -105,6 +108,8 @@ fn every_path_reads_as_the_single_reads_did() {
         "absent.txt",
         "bad\u{FFFD}.txt",
         "real\u{FFFD}.txt",
+        "e\u{301}te\u{301}.txt",
+        "\u{e9}t\u{e9}.md",
         ":/a.txt",
         "A.TXT",
         "",
@@ -126,7 +131,8 @@ fn every_path_reads_as_the_single_reads_did() {
         }
         read += usize::from(old.is_some());
     }
-    assert_eq!(read, 6, "a, empty, in, max, run.sh, real");
+    let nfd = usize::from(!cfg!(target_os = "macos"));
+    assert_eq!(read, 7 + nfd, "a, empty, in, max, run.sh, real, nfc");
     assert_eq!(blobs.text(&"0".repeat(40), "a.txt"), None);
     assert_eq!(blobs.commit("refs/heads/main"), Some(head));
     assert_eq!(
@@ -146,6 +152,21 @@ fn two_commits_never_share_an_answer() {
     assert_eq!(blobs.text(&head, "a.txt").as_deref(), Some("new\n"));
     assert_eq!(blobs.text(&base, "b.txt"), None);
     assert_eq!(blobs.text(&head, "b.txt").as_deref(), Some("b\n"));
+}
+
+/// A listing of the whole tree fails when any subtree is missing; a file asked by its path does not need it.
+#[test]
+fn a_missing_subtree_hides_no_other_file() {
+    let d = repo("blobs-hole");
+    let head = commit(&d, &[("a.txt", b"a\n"), ("old/b.txt", b"b\n")]);
+    let sub = git(&d, &["rev-parse", "HEAD:old"]);
+    let object = d.join(".git/objects").join(&sub[..2]).join(&sub[2..]);
+    fs::remove_file(object).unwrap();
+    let blobs = Blobs::new(&d);
+    assert!(blobs.tree(&head).is_err());
+    assert_eq!(blobs.text(&head, "a.txt").as_deref(), Some("a\n"));
+    assert!(blobs.regular(&head, "a.txt"));
+    assert_eq!(blobs.text(&head, "old/b.txt"), None);
 }
 
 /// `n` evidence items on every changed file.
@@ -214,6 +235,11 @@ fn counted_build_child() {
 
 /// The git processes of one build of `files` changed files with `cites` evidence items each: `<GIT_NO_LAZY_FETCH> <args>`.
 fn processes(tag: &str, files: usize, cites: usize) -> Vec<String> {
+    processes_with(tag, files, cites, "")
+}
+
+/// `processes`, the shim running `extra` (shell) before git.
+fn processes_with(tag: &str, files: usize, cites: usize, extra: &str) -> Vec<String> {
     let d = repo(tag);
     let named = |v: u8| -> Vec<(String, Vec<u8>)> {
         (0..files)
@@ -238,7 +264,7 @@ fn processes(tag: &str, files: usize, cites: usize) -> Vec<String> {
         .output()
         .unwrap();
     let script = format!(
-        "#!/bin/sh\necho \"${{GIT_NO_LAZY_FETCH-unset}} $*\" >> '{}'\nexec '{}' \"$@\"\n",
+        "#!/bin/sh\necho \"${{GIT_NO_LAZY_FETCH-unset}} $*\" >> '{}'\n{extra}\nexec '{}' \"$@\"\n",
         log.display(),
         String::from_utf8(real.stdout).unwrap().trim()
     );
@@ -271,7 +297,14 @@ fn the_git_processes_of_a_build_do_not_grow_with_files_or_evidence() {
     let small = processes("blobs-count-s", 2, 1);
     let large = processes("blobs-count-l", 12, 20);
     assert_eq!(small.len(), large.len(), "{large:#?}");
-    assert!(small.len() <= 25, "{}: {small:#?}", small.len());
+    let of = |what: &str| large.iter().filter(|l| l.contains(what)).count();
+    assert_eq!(of(" ls-tree -r "), 2, "one listing per commit: {large:#?}");
+    assert_eq!(
+        of("cat-file --batch"),
+        2,
+        "one reader per commit: {large:#?}"
+    );
+    assert_eq!(of("cat-file blob"), 0, "{large:#?}");
 }
 
 #[test]
@@ -285,5 +318,16 @@ fn no_git_process_of_a_build_may_download() {
     assert!(
         all.iter().any(|l| l.contains("cat-file --batch")),
         "the long-lived reader is covered"
+    );
+}
+
+/// The child checks that every evidence item still verifies: a dead reader must not drop any.
+#[test]
+fn a_reader_that_dies_drops_no_evidence() {
+    let dead = "case \"$*\" in *'cat-file --batch'*) exit 1;; esac";
+    let all = processes_with("blobs-dead", 2, 3, dead);
+    assert!(
+        all.iter().any(|l| l.contains("cat-file blob")),
+        "read one by one: {all:#?}"
     );
 }
