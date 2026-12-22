@@ -12,7 +12,7 @@ use super::super::chantier::{
 use super::*;
 
 fn steps_of(p: &Parsed) -> Vec<(&str, &str)> {
-    p.steps.iter().map(|(n, s, _)| (n.as_str(), *s)).collect()
+    p.steps.iter().map(|s| (s.name.as_str(), s.state)).collect()
 }
 
 fn ids(p: &Parsed) -> Vec<&str> {
@@ -52,7 +52,7 @@ fn a_task_carries_its_started_time_or_none_st86() {
 fn no_tasks_key_gives_no_tasks_case_3() {
     let p = read_state(r#"{"phases":{"1_story":{"status":"done"}}}"#).unwrap();
     assert!(p.tasks.is_empty());
-    assert_eq!(steps_of(&p), [("story", "validated")]);
+    assert_eq!(steps_of(&p), [("story", "done")]);
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn waiting_and_current_steps_cases_7_8() {
             ("plan", "to_validate"),
             ("da", "in_progress"),
             ("code", "closed"),
-            ("late", "validated"),
+            ("late", "done"),
         ]
     );
 }
@@ -92,9 +92,13 @@ fn a_skipped_step_keeps_its_reason_and_does_not_hold_the_story_case_24() {
         "3_x":{"status":"skipped: no code"},
         "4_y":{"status":"skipped"}}}"#;
     let p = read_state(json).unwrap();
-    let got: Vec<_> = p.steps.iter().map(|(_, s, r)| (*s, r.as_str())).collect();
+    let got: Vec<_> = p
+        .steps
+        .iter()
+        .map(|s| (s.state, s.reason.as_str()))
+        .collect();
     let want = [
-        ("validated", ""),
+        ("done", ""),
         ("skipped", "not required"),
         ("skipped", "no code"),
         ("skipped", ""),
@@ -124,7 +128,7 @@ fn any_current_phase_type_is_accepted_case_17() {
         let p = read_state(&format!(
             r#"{{{cur}"phases":{{"1_story":{{"status":"done"}}}}}}"#
         ));
-        assert_eq!(steps_of(&p.unwrap()), [("story", "validated")], "{cur}");
+        assert_eq!(steps_of(&p.unwrap()), [("story", "done")], "{cur}");
     }
 }
 
@@ -594,62 +598,124 @@ fn a_thousand_stories_and_more_are_all_listed_st233() {
     assert_eq!((&*names[1002], &*names[1205]), ("S-1002", "W-202"));
 }
 
-/// Steps with their reason.
-fn full_steps(p: &Parsed) -> Vec<(&str, &str, &str)> {
+/// Steps with their reason and who validated or closed them.
+fn full_steps(p: &Parsed) -> Vec<(&str, &str, &str, &str)> {
     p.steps
         .iter()
-        .map(|(n, s, r)| (n.as_str(), *s, r.as_str()))
+        .map(|s| (s.name.as_str(), s.state, s.reason.as_str(), s.by.as_str()))
         .collect()
 }
 
 #[test]
-fn only_done_and_validated_read_as_validated_st233() {
-    let json = r#"{"current_phase":"9_i","phases":{
-        "1_a":{"status":"done"},
-        "2_b":{"status":"validated"},
-        "3_c":{"status":"deferred"},
-        "4_d":{"status":"deferred (until CI resumes)"},
-        "5_e":{"status":"done_pr1"},
-        "6_f":{"status":"Validated"},
-        "7_g":{"status":3},
-        "8_h":{"status":"todo"},
-        "9_i":{"status":"todo"},
-        "10_j":{"status":""},
-        "11_k":{}}}"#;
+fn each_way_a_phase_ends_keeps_its_own_state_st233() {
+    let json = r#"{"current_phase":"14_n","phases":{
+        "1_a":{"status":"done","note":"validated by the pilot 2026-12-20"},
+        "2_b":{"status":"validated","by":"pilot"},
+        "3_c":{"status":"validated"},
+        "4_d":{"status":"validated","by":"planner"},
+        "5_e":{"status":"admin_closed","by":"pilot","reason":"merged in #478"},
+        "6_f":{"status":"deferred","reason":"until CI resumes"},
+        "7_g":{"status":"abandoned","reason":"cut"},
+        "8_h":{"status":"skipped","reason":"not required"},
+        "9_i":{"status":"done_pr1"},
+        "10_j":{"status":"Validated","by":"pilot"},
+        "11_k":{"status":3},
+        "12_l":{"status":""},
+        "13_m":{"status":"todo"},
+        "14_n":{"status":"todo"},
+        "15_o":{}}}"#;
     let p = read_state(json).unwrap();
     assert_eq!(
         full_steps(&p),
         [
-            ("a", "validated", ""),
-            ("b", "validated", ""),
-            ("c", "deferred", ""),
-            ("d", "deferred", "until CI resumes"),
-            ("e", "unknown", "done_pr1"),
-            ("f", "unknown", "Validated"),
-            ("g", "unknown", "3"),
-            ("h", "closed", ""),
-            ("i", "in_progress", ""),
-            ("j", "unknown", ""),
-            ("k", "closed", ""),
+            ("a", "done", "", ""), // a note proves nothing
+            ("b", "validated", "", "pilot"),
+            ("c", "done", "", ""), // nobody named: unknown provenance
+            ("d", "done", "", "planner"),
+            ("e", "admin_closed", "merged in #478", "pilot"),
+            ("f", "deferred", "until CI resumes", ""),
+            ("g", "abandoned", "cut", ""),
+            ("h", "skipped", "not required", ""),
+            ("i", "unknown", "done_pr1", ""),
+            ("j", "unknown", "Validated", "pilot"),
+            ("k", "unknown", "3", ""),
+            ("l", "unknown", "", ""),
+            ("m", "closed", "", ""),
+            ("n", "in_progress", "", ""),
+            ("o", "closed", "", ""),
         ]
+    );
+    let steps = val_list(&row("st", "repo", &p, ["", ""], false), "steps").to_vec();
+    assert_eq!(
+        (txt(&steps[4], "state"), txt(&steps[4], "by")),
+        ("admin_closed".into(), "pilot".into())
     );
 }
 
 #[test]
-fn a_deferred_or_unknown_step_keeps_its_story_open_st233() {
-    let f = fx("pr-deferred");
-    let repo = f.dir.join("repo");
-    for (story, status) in [("ST-1", "deferred"), ("ST-2", "odd"), ("ST-3", "done")] {
-        let json = r#"{"phases":{"1_story":{"status":"done"},"2_review":{"status":"X"}}}"#;
-        plant(&repo, story, &json.replace('X', status));
+fn the_next_active_step_passes_over_what_is_put_off_or_closed_st233() {
+    let current = |statuses: &[&str]| {
+        let phases: Vec<_> = statuses
+            .iter()
+            .enumerate()
+            .map(|(i, s)| format!(r#""{i}_s{i}":{{"status":"{s}"}}"#))
+            .collect();
+        let json = format!(r#"{{"phases":{{{}}}}}"#, phases.join(","));
+        let r = row("st", "repo", &read_state(&json).unwrap(), ["", ""], false);
+        txt(&r, "current")
+    };
+    for over in ["done", "admin_closed", "deferred", "abandoned", "skipped"] {
+        assert_eq!(current(&[over, "pending"]), "s1", "{over}");
+        assert_eq!(current(&["done", over]), "", "{over}");
     }
-    let rows = list_with(&f, &[repo.to_str().unwrap()]);
-    let got: Vec<_> = rows
-        .iter()
-        .map(|r| (txt(r, "current"), txt(r, "waiting")))
-        .collect();
-    let want = [("review", ""), ("review", ""), ("", "")];
-    assert_eq!(got, want.map(|(c, w)| (c.to_string(), w.to_string())));
+    assert_eq!(current(&["odd", "pending"]), "s0"); // unknown: still open
+}
+
+#[test]
+fn a_deferred_plan_waits_for_nobody_st233() {
+    let json = r#"{"phases":{"1_story":{"status":"deferred"},"4_plan":{"status":"deferred"}}}"#;
+    let r = row("st", "repo", &read_state(json).unwrap(), ["", ""], false);
+    assert_eq!((txt(&r, "current"), txt(&r, "waiting")), Default::default());
+}
+
+#[test]
+fn an_abandoned_task_is_not_a_task_to_do_st233() {
+    let json = r#"{"phases":{},"tasks":{"T-1":{"status":"abandoned"},"T-2":{"status":"blocked"}}}"#;
+    let p = read_state(json).unwrap();
+    let st: Vec<_> = p.tasks.iter().map(|t| t.status).collect();
+    assert_eq!(st, ["abandoned", "blocked"]);
+}
+
+#[test]
+fn a_store_phase_is_validated_only_by_the_pilot_st233() {
+    let f = fx("pr-by");
+    let mut rec = f.up_to("st-52", 3);
+    let steps = |f: &super::super::chantier::tests::Fx| -> Vec<(String, String)> {
+        let rows = list_with(f, &[]);
+        let steps = val_list(&rows[0], "steps").iter();
+        steps.map(|s| (txt(s, "state"), txt(s, "by"))).collect()
+    };
+    let pair = |s: &str, b: &str| (s.to_string(), b.to_string());
+    assert_eq!(steps(&f)[..3], vec![pair("validated", "pilot"); 3]);
+    let of = |p: &str| {
+        let name = rec.phases[p.parse::<usize>().unwrap()].name.clone();
+        let hit = |e: &anvil_agents::chantier::Entry| e.kind == "validated" && e.phase == name;
+        rec.history.iter().position(hit).unwrap()
+    };
+    let (one, two) = (of("1"), of("2"));
+    rec.history[one].by = "s-1".into();
+    rec.history[one].actor = anvil_agents::chantier::Actor::Session;
+    rec.history[two].kind = "noted".into(); // its entry is gone
+    f.put("st-52", &rec);
+    let got = steps(&f);
+    assert_eq!(
+        got[..3],
+        [
+            pair("validated", "pilot"),
+            pair("done", "s-1"),
+            pair("done", "")
+        ]
+    );
 }
 
 #[test]

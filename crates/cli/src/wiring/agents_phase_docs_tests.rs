@@ -80,7 +80,7 @@ fn only_listed_files_are_read_and_phases_come_from_state_json() {
     assert_eq!(
         pair(&items(&d, "phases"), "name", "state"),
         [
-            ("story".into(), "validated".into()),
+            ("story".into(), "done".into()), // nobody named (ST-233)
             ("specs".into(), "to_validate".into())
         ]
     );

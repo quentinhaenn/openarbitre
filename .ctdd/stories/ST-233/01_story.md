@@ -14,8 +14,27 @@ Light cycle, size S, zone Std. The contract row is signed by the pilot (2026-12-
 - **R-4 no cap** (pilot, 2026-12-22: never again a silent disappearance, still valid at 1000 stories). The 200-folder budget goes, on stories and on worktrees; nothing is left out, so nothing has to be announced. Only names and dates are read for every copy (R-5).
 - **R-5** only the winning copies are read, not every copy of every worktree.
 - **R-6** the interface places these stories by their repository; a project page shows its own stories only.
-- **R-7 no fictitious validation.** Only `done` and `validated` read as `validated`. `deferred` reads `deferred`; any other value reads `unknown` with the raw value in `reason`; `todo`, the word of the tasks, reads as `pending`. Measured on the 202 files: 33 `deferred`, 31 `todo` and 5 other phases (`passe_avec_reserves` twice, `approved`, `done_pr1`, `done_pr2`) were shown as validated. This replaces ST-52's case 16, which counted every recorded word as done.
-- **R-8** a deferred or unknown step is neither done nor waiting for the pilot. It keeps its story open: the current step is that step, and the story says "Deferred".
+- **R-7 how a phase ended is a structured value, never read from a note** (pilot, 2026-12-22). `status` of a phase in `state.json`:
+
+  | `status` | Served `state` | Meaning |
+  |---|---|---|
+  | `done` | `done` | finished; nobody is recorded as having validated it |
+  | `validated` with `"by": "pilot"` | `validated` | the pilot validated it |
+  | `validated` naming nobody, or anyone else | `done` | provenance unknown |
+  | `admin_closed` | `admin_closed` | closed administratively, not validated |
+  | `deferred` | `deferred` | put off |
+  | `abandoned` | `abandoned` | given up |
+  | `skipped…` | `skipped` | as before |
+  | `pending`, `todo` or none | `closed`, or `in_progress` when current | not started |
+  | anything else | `unknown` | the raw value is in `reason` |
+
+  Optional fields of a phase: `by`, `reason`, and `ref` (the proof; kept in the file, not served). A task may be `abandoned`. A store phase is `validated` when its history says the pilot validated it, else `done`. Measured on the 202 files: 33 `deferred`, 31 `todo`, 5 other words and every `done` were shown as validated; 55 phases say `validated` and name nobody.
+- **R-8 the next active step** is the first one not started, in progress, to validate or unknown. A deferred, administratively closed, abandoned or skipped phase never is, and asks nobody for anything. A story whose only remaining phases are deferred says "Deferred", not "Done".
+- **R-9 the records of 2026-12-22 (#614) are moved to these values**, with the proof in `ref`.
 
 ## Tasks
-- T-1: red tests. - T-2: `agents_progress.rs`, `agents_epic.rs` (no note), `docs/contract/ST-233.md`. - T-3: `ofProject` and the comment of `workScope.ts`.
+- T-1: red tests. - T-2: `agents_progress.rs`, `agents_epic.rs` (no note), `docs/contract/ST-233.md`. - T-4: the phase states (R-7, R-8), Rust then interface. - T-5: the records (R-9). - T-3: `ofProject` and the comment of `workScope.ts`.
+
+## Out of scope
+- Recording a deferral or an administrative close in the store: a new transition of the state machine, full cycle.
+- Naming who validated the 55 old phases.
