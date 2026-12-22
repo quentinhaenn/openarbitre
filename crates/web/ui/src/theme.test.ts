@@ -352,3 +352,17 @@ test('g1, g2 and g3 keep their rule-under: forge #08121D, parchment #FFFFFF, lea
   assert.equal(hexOf(treat('g2'), 'rule-under'), '#FFFFFF')
   assert.equal(hexOf(leaf(), 'rule-under'), '#FFFFFF')
 })
+
+// --- ST-230 the type scale ----------------------------------------------------------------------------------------
+test('the scale has six sizes: 13 px at least, secondary 14, running text 15 to 16, each step larger (ST-230 R-2)', () => {
+  const size = (t: string) => Number(new RegExp(`--text-${t}:\\s*([\\d.]+)px`).exec(css)?.[1])
+  const [xs, sm, base, lg, xl, xxl] = ['xs', 'sm', 'base', 'lg', 'xl', '2xl'].map(size)
+  assert.ok(xs >= 13 && sm >= 14 && base >= 15 && base <= 16, `xs ${xs}, sm ${sm}, base ${base}`)
+  assert.ok(xs < sm && sm < base && base < lg && lg < xl && xl < xxl, [xs, sm, base, lg, xl, xxl].join(' < '))
+})
+
+test('both Alegreya families are enlarged to the x-height of a usual interface font, the others are not (ST-230 R-1)', () => {
+  const faces = [...css.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => ({ family: /font-family:\s*'([^']+)'/.exec(m[1])![1], adjust: /size-adjust:\s*([\d.]+)%/.exec(m[1])?.[1] }))
+  assert.ok(faces.length >= 11)
+  for (const f of faces) assert.equal(f.adjust, f.family.startsWith('Alegreya') ? '112' : undefined, f.family)
+})
