@@ -1,0 +1,28 @@
+{
+  "story": "ST-225",
+  "cycle": "light (PR 1), full (PR 2)",
+  "phase": "review (PR 1 approved)",
+  "tasks": {
+    "T-1": {
+      "status": "done",
+      "note": "compute queue",
+      "started": "2026-12-22T10:52:57Z",
+      "at": "2026-12-22T11:45:00Z",
+      "pr": 1
+    },
+    "T-2": {
+      "status": "done",
+      "note": "compute threads in serve, refusals before the queue",
+      "started": "2026-12-22T10:52:57Z",
+      "at": "2026-12-22T11:45:00Z",
+      "pr": 1
+    },
+    "T-3": {
+      "status": "done",
+      "note": "one report in flight in the page",
+      "started": "2026-12-22T10:52:57Z",
+      "at": "2026-12-22T11:45:00Z",
+      "pr": 1
+    }
+  }
+}
