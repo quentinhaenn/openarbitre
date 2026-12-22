@@ -743,7 +743,8 @@ mod tests {
                     None => anvil_core::Principal::Pilot,
                 },
             };
-            let agents = Agents::new(repo, SimForge::default());
+            let data = self.path.parent().unwrap().into();
+            let agents = Agents::new(repo, SimForge::default()).with_data(data);
             let run: LocalBoxFuture<'_, _> = agents.execute(name, args, &ctx);
             block_on(run).expect("ready")
         }
@@ -1019,7 +1020,8 @@ mod tests {
                     principal: anvil_core::Principal::Pilot,
                 };
                 let args = input(&[("id", &id), ("fingerprint", &fp)], &[]);
-                let agents = Agents::new(sim("h1", true), SimForge::default());
+                let agents = Agents::new(sim("h1", true), SimForge::default())
+                    .with_data(path.parent().unwrap().into());
                 block_on(agents.execute(GRANT, args, &ctx)).unwrap().is_ok()
             })
         };
