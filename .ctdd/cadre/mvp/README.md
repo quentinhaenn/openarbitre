@@ -52,7 +52,9 @@ Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by th
 | test `tmp()` guard (issue #535) | C | ST-218 |
 | the 13 other leaking test `tmp` helpers | C | ST-219 |
 | C.3 review by decision (visual on B.1 fixtures first, then wiring) | C | ST-220 |
-| B.3 review decisions, verdict freshness, one merge verdict | B | ST-223 |
+| `claude_code` resume whose delivery is uncertain | A | ST-221 |
+| tests never open the login keychain | A | ST-222 |
+| B.3 review decisions, verdict freshness and merge | B | ST-223 |
 
 **Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-224.
 
@@ -209,3 +211,7 @@ Append a dated row when a decision, ownership, blocker, revision or exit changes
 | 2026-12-22 | all | **#562 narration decision (pilot):** deterministic rendering alone until B.2; local narration stays experimental; report read, decision confirmed. The manual preparation of D is counted as a limit of the experiment. Lesson: correct provenance of a sentence does not guarantee its semantic fidelity; logical consequences, negations, conditions and business exceptions must not depend solely on a generative rephrasing. | Merge after independent review. |
 | 2026-12-22 | all | **Disk cleanup authorised (pilot):** unused build artefacts and clean worktrees whose work is fully pushed and backed up, nothing else. 5.5 GB now, then 6 GB and 15 GB as the matching workstreams finish. Excluded: global cleanup, branches with unmerged commits, `--force`, the keychain. Only the recovered volume and kept items are reported. | Orchestrator. |
 | 2026-12-22 | all | **Rule:** a review or verification is never declared done before it has actually run. The guard that caught this gap is kept. | — |
+| 2026-12-22 | all | **Merged:** #570 (ST-222, tests never open the login keychain); #573 (pilot signatures); #562 (local narration, deterministic rendering alone until B.2); #565 (ST-216 PR 2); #567, #571, #574 (ST-217 PR A, B, C); #572 (ST-221, resume whose delivery is uncertain); #575 (reconcile attempt typed integer, found by the PD-4 live trial, which failed before any launch; merged without the Full-zone pilot stop, an orchestrator lapse, reported); #576 (model allocation policy); #577 and #579 (Work and Needs you: blocking view, uncertain deliveries, holder, context kept); #578 (review page records verdicts). Signed deploy of `fda7fbdc`, plus UI deploys. | — |
+| 2026-12-22 | all | **Organisation:** stream leads moved from subagents to independent `claude --bg` sessions on Opus: A `a-sa4-2212`, C `c-work-2212`, B `b-diff-2212`, C.3 `c3-review-2212`. | — |
+| 2026-12-22 | all | **Waiting for the pilot:** #582 and #585 (Full zone); #583 and #589 (ST-197 PR 1 and 2: contract, restore drill, cards re-acceptance); #580 and #587 (ST-207 rows W, X, L); #581 (B.3 plan D-1..D-10); #584, then #586 (checks honesty row, merge from the review page); #532 (ST-214 plan); #526 (laws plan); #588 (scoring Q-1..Q-5). | Pilot: the items listed above. |
+| 2026-12-22 | A | **Incident:** stream A opened the real store read-only once (about 03:18). Nothing was written. | — |

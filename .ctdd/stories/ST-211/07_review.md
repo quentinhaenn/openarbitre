@@ -44,7 +44,7 @@ Reviewer: one independent Opus pass on `f829315a`, given the contracts and the s
 | 3 | Needs you hid the other raised conditions, and `oneAsk` then dropped the plan review | Fixed: `until` and `also` always shown; a plan review is dropped only when the row asks for that decision |
 | 4 | Two projects with one work item name: a live permission request was judged by the other project's attempt and disappeared | Fixed: sessions, stories and views join on (project, name); an unknown project gets its own row |
 | 5 | "Done: Reconcile now." said on a refused launch; settle and declare-ended hid what was kept or not seen | Fixed: one result line per action |
-| 6 | `agents.reconcile` ignores `project` and acts on every item of the name | Engine defect, reported. The page does not offer the gesture on a shared name |
+| 6 | `agents.reconcile` ignores `project` and acts on every item of the name | Engine defect, reported, then fixed (ST-216 `07_review.md`, "The `project` input"). The page offers the gesture on a shared name when the item's project is registered |
 | 7 | The confirmation could change target during a background refresh | Fixed: the opened gesture is kept, and refused once it is no longer the one served |
 | 8 | A quiet session called unobservable while the engine observes it | Fixed: silence is a state only for a server without `lifecycle` |
 | 9 | Filters dropped blocked items without a word | Fixed: one rule in `workScope.ts`, tested |
