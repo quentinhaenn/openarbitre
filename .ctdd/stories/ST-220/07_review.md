@@ -43,3 +43,19 @@ Fixed: a success rollup contradicted by its own checks is no longer drawn as a p
 Left, with reason: a list stored before the upgrade keeps `success` for a skipped check until its next refresh (no migration for a cache).
 Wrong cases tried, each made a test fail, then restored: `SKIPPED` read as a success in the engine; a success rollup always drawn as a pass; the contradicting checks ignored.
 The fixes after the review were checked by tests, not by a second review.
+
+## Sixth pass (T-14): the merge from the review page
+
+One independent reviewer (Opus, read-only, `reviewer` + `ponytail-review`), two rounds.
+
+**Round 1, on c6fa7b5e: blocking.** With the "a session is still working" question open, a push made "Yes, merge" send the new head, which the pilot had not read. Seven should-fix with it. Fixed: one condition stops the three merge buttons and `merge()` itself; a new head starts the box again (no reason or refusal survives it); no second merge after a success; GitHub is read again after an unconfirmed one, and its words stay in the box; the box names the account that merges; three sentences that claimed too much; the focus stays in the box; a check that could not fail.
+
+**Round 2, on 102e006f: not blocking.** One should-fix, introduced by round 1: in the old list, the refresh after `pr_head_moved` moved the row to a head nobody had read and removed the refusal. Fixed, with a journey case that failed first. Three nits fixed. These last fixes were checked by the tests and journeys, not by a third review.
+
+Left, with reason:
+- a pull request listed by both accounts opens with the first one (as before); the box names the account;
+- a rule refusal is silent when the pilot leaves the page while the merge is in flight (as in the old list): nothing was merged;
+- a merge already being refreshed is not refreshed twice: the outcome text stays in the box.
+
+Wrong cases tried, each made a journey fail, then restored: the question ignoring a moved head, or a blocked pull request; Merge on again after a success; GitHub not read again after a refusal; a refused decision that does not stop the merge.
+Not checked: a merge on real GitHub, and the real Touch ID prompt.

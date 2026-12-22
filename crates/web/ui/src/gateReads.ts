@@ -96,6 +96,7 @@ export function verdictsRow(g: GateRead, head: string): LedgerRow {
   if (c.toReview) return { label: 'Verdicts', state: 'need', word: 'to give', text }
   return { label: 'Verdicts', state: 'info', word: 'given', text }
 }
+const violated = (g: GateRead) => (g.kind === 'read' ? (g.rules ?? []).filter((r) => r.state === 'violated').map((r) => r.name) : [])
 /** Never `pass`: no merge verdict is served before the merge itself. */
 export function mergeRow(l: Listed, head: string, g: GateRead): LedgerRow {
   if (l && l.pr.state !== 'open') return { label: 'Merge', state: 'info', word: l.pr.state, text: `GitHub reports this pull request as ${l.pr.state}.` }
@@ -104,8 +105,8 @@ export function mergeRow(l: Listed, head: string, g: GateRead): LedgerRow {
   const facts: string[] = []
   if (g.kind === 'read') {
     facts.push(...mergeBlockedLines(g.review.items).map((line) => `You refused ${line.replace(/\.$/, '')}.`))
-    const violated = (g.rules ?? []).filter((r) => r.state === 'violated').map((r) => r.name)
-    if (violated.length) facts.push(`${violated.length === 1 ? 'Rule' : 'Rules'} violated: ${violated.join(', ')}.`)
+    const broken = violated(g)
+    if (broken.length) facts.push(`${broken.length === 1 ? 'Rule' : 'Rules'} violated: ${broken.join(', ')}.`)
   }
   const blocked = why === null ? mergeOff(l.pr, false) : null
   if (blocked) facts.push(blocked)
@@ -155,4 +156,24 @@ export function recordedWords(i: RDecision, head: string): string | null {
   const why = i.review === 'rejected' ? `: ${(i.reason ?? 'no reason recorded').replace(/\.$/, '')}` : ''
   const since = i.reviewedHead === head ? '' : i.review === 'rejected' ? '. The files may have changed since' : ': the files may have changed since'
   return `You ${i.review === 'accepted' ? 'accepted' : 'refused'} this decision ${at}${why}${since}${i.review === 'accepted' || since ? '.' : ''}`
+}
+/** Why Merge is off on the page, `null` when it is on: the head read must be the head listed, then what the old list asks. */
+export function mergeHereOff(l: Listed, head: string): string | null {
+  if (!l) return 'This pull request is not in the current list or scope: it cannot be merged from here.'
+  if (l.pr.state !== 'open') return `This pull request is ${l.pr.state}.`
+  if (l.pr.head !== head) return 'The head moved since this report was read: read it again before merging.'
+  return mergeOff(l.pr, l.old)
+}
+/** What to know before the merge, said next to the button; `null` when there is nothing. */
+export function unsettledLine(g: GateRead): string | null {
+  if (g.kind === 'off') return 'No decision check is offered here: the merge runs without one.'
+  if (g.kind !== 'read' || g.review.kind !== 'list') return 'The decisions are not read here. The server reads the summary itself when you merge.'
+  const { total, toReview: n } = decisionCounts(g.review.items)
+  const broken = violated(g)
+  if (total === 0 && broken.length === 0) return 'No decision to judge is listed here. The merge does not wait for one.'
+  const said = [
+    broken.length > 0 && `${broken.length === 1 ? 'Rule' : 'Rules'} violated: ${broken.join(', ')}. The merge is refused, then asks for a written reason.`,
+    n > 0 && `${count(n, 'decision')} ${n === 1 ? 'has' : 'have'} no verdict. The merge does not wait for ${n === 1 ? 'it' : 'them'}.`,
+  ].filter(Boolean)
+  return said.length ? said.join(' ') : null
 }

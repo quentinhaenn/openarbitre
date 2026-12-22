@@ -151,10 +151,6 @@ export function projectOf(session: Session | null, request: Card | null, at: { s
   return none
 }
 
-/** The sentence under the buttons (RG-ST53-6.4). */
-export const footerText = (windowOpen: boolean) =>
-  `${windowOpen ? 'No Touch ID needed (window open).' : 'Touch ID once, then the window stays open.'} Merge now and Hand to an agent exclude each other: handing it adds one request in Needs you, authorized once.`
-
 /** The question asked before a merge while the session works or a phase waits (RG-ST53-2.2); `null` when none is needed. `phase`: the work item's current (first unvalidated) phase. */
 export function confirmText(s: Session | null, phase: string): string | null {
   const busy = s && (s.state === 'active' || s.state === 'waiting_permission')

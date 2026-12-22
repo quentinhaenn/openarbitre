@@ -1,19 +1,19 @@
-import { AlertTriangle, Bot, ChevronRight, CheckCircle2, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, XCircle } from 'lucide-react'
+import { AlertTriangle, ChevronRight, CheckCircle2, CircleDashed, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, XCircle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { list, read, str } from '../api.ts'
-import { toSession } from '../model.ts'
+import { read } from '../api.ts'
 import { locatorOfSel } from '../live.ts'
-import { go, useRoute } from '../route.ts'
+import { useRoute } from '../route.ts'
 import { outcomeLine } from '../card.ts'
-import { agentRequest, confirmText, defaultTitle, footerText, holder, ENVIRONMENTS, locatorText, mergeAnywayOffered, mergedText, mergeInput, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
+import { ENVIRONMENTS, locatorText, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
 import { ageWords, groupRows, rowKey, scoreWords, SORT_MODES, toggleOpen, type SortMode } from '../review.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
 import { PR_NEEDS, snapshotLabel } from '../snapshot.ts'
-import { usePrSnapshots, useProjects, useRead, useStore } from '../store.tsx'
+import { usePrSnapshots, useProjects, useStore } from '../store.tsx'
 import { Badge, Button, Card, Empty, Loading, ModuleOff } from '../ui.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
+import { MergeBox } from './MergeBox.tsx'
 
 const STATE_ICON = { open: [GitPullRequest, 'text-success'], draft: [GitPullRequestDraft, 'text-soft'], merged: [GitMerge, 'text-action'], closed: [GitPullRequestClosed, 'text-error'] } as const
 const CHECK_ICON = { pass: [CheckCircle2, 'text-soft'], fail: [XCircle, 'text-error'], running: [CircleDashed, 'text-attention'], none: [CircleDashed, 'text-soft'] } as const
@@ -80,7 +80,7 @@ export function Review() {
                 return (
                   <li key={key}>
                     <Row p={p} on={on} onPick={() => setOpenKey(toggleOpen(openKey, key))} />
-                    {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} />}
+                    {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} onRefused={(id) => id !== 'pr_head_moved' && void envs.find((x) => x.environment === p.environment)?.refresh()} />}
                   </li>
                 )
               }),
@@ -117,34 +117,13 @@ function Row({ p, on, onPick }: { p: ReviewRow; on: boolean; onPick: () => void 
   )
 }
 
-function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: () => void }) {
+function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean; onMerged: () => void; onRefused: (id: string) => void }) {
   const st = useStore()
   const [rv, setRv] = useState<Rv | null>(null)
   const [n, setN] = useState(0)
   const [rejecting, setRejecting] = useState<string | null>(null)
   const [reason, setReason] = useState('')
   const [notes, setNotes] = useState<ReturnType<typeof memoryNotes>>([])
-  const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(null)
-  const [why, setWhy] = useState('')
-  const [title, setTitle] = useState(defaultTitle(pr))
-  const [message, setMessage] = useState('')
-  const [asking, setAsking] = useState(false)
-  const [phase, setPhase] = useState('')
-  const sess = useRead('agents.session.list')
-  const sessions = sess?.ok ? list(sess.data, 'sessions').flatMap((o) => toSession(o) ?? []) : null
-  const holding = holder(pr, sessions)
-  const req = agentRequest(pr, st.cards)
-  useEffect(() => {
-    setPhase('')
-    if (!holding?.chantier) return
-    let alive = true
-    read('agents.chantier.show', { chantier: holding.chantier })
-      .then((r) => alive && r.ok && setPhase(str(r.data, 'current') ?? ''))
-      .catch(() => undefined)
-    return () => {
-      alive = false
-    }
-  }, [holding?.chantier])
   useEffect(() => {
     setSelection('pr', { locator: pr.locator, head: pr.head || undefined, decision: rejecting ?? undefined })
     return () => setSelection('pr', undefined)
@@ -180,27 +159,10 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
     else (setRejecting(null), setReason(''))
     setN((x) => x + 1)
   }
-  const merge = async (reasonText = '') => {
-    setAsking(false)
-    const r = await st.runInWindow('prs.merge', mergeInput(pr.environment, pr, title, message, reasonText), `Open the Touch ID window to merge ${locatorText(pr.locator)}.`)
-    if (!r) return
-    if (r.ok) {
-      st.setSay({ ok: true, text: mergedText(pr.locator, str(r.data, 'decision_check') ?? '') })
-      st.reload()
-      return onMerged()
-    }
-    const o = outcomeLine(r)
-    if (mergeAnywayOffered(r.id) || r.id === 'pr_override_reason_invalid') return setRefusal({ id: r.id, text: o.text })
-    st.setSay(o)
-    setN((x) => x + 1)
-  }
   const items = rv?.items ?? []
   const counts = decisionCounts(items)
   const cov = ruleCoverage(items)
   const banner = rv ? staleBanner(rv.stale) : null
-  const blocked = mergeBlockedLines(items)
-  const off = mergeOff(pr, old)
-  const ask = confirmText(holding, phase)
   return (
     <div className="space-y-4 border-t border-line bg-page px-5 py-4">
       <div>
@@ -246,39 +208,7 @@ function Detail({ pr, old, onMerged }: { pr: ReviewRow; old: boolean; onMerged: 
           <ul className="space-y-1 text-[13px]">{notes.map((m) => <li key={m.id}>{m.statement}{m.stale && <Badge className="ml-2 bg-attention/10 text-attention">to recheck</Badge>}</li>)}</ul>
         </section>
       )}
-      <section className="border-t border-line pt-3">
-        {blocked.length > 0 && <ul className="mb-2 text-[13px] text-error">{blocked.map((l) => <li key={l}>{l}</li>)}</ul>}
-        {blocked.length === 0 && off && <p className="mb-2 text-[13px] text-attention">{off}</p>}
-        {refusal && (
-          <div role="alert" className="mb-2 rounded-lg bg-error/10 px-3 py-2.5 text-[13px] text-error ring-1 ring-error/40">
-            <p>{refusal.text}</p>
-            <input value={why} onChange={(e) => setWhy(e.target.value)} maxLength={500} aria-label="Reason to merge anyway" className="mt-2 h-8 w-full rounded-md border border-error/40 bg-surface px-2 text-[13px]" />
-            <div className="mt-2 flex gap-2"><Button v="risky" size="sm" disabled={!why.trim()} onClick={() => void merge(why)}>Merge anyway</Button><Button size="sm" onClick={() => setRefusal(null)}>Cancel</Button></div>
-          </div>
-        )}
-        {req ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge className="bg-action/10 text-action ring-1 ring-action/40"><Bot className="size-3" aria-hidden />Agent merge requested · #{req.id.slice(0, 4)}</Badge>
-            <Button v="primary" onClick={() => go({ page: 'cockpit', g: req.id })}><Bot className="size-4" aria-hidden />Open the agent’s request</Button>
-          </div>
-        ) : (
-          <>
-            <details className="mb-2 text-[13px]">
-              <summary className="cursor-pointer text-soft">Merge commit message</summary>
-              <label className="mt-2 block">Title<input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 h-8 w-full rounded-md border border-line-strong px-2 text-[13px]" /></label>
-              <label className="mt-2 block">Message<textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={3} className="mt-1 w-full rounded-md border border-line-strong px-2 py-1 text-[13px]" /></label>
-            </details>
-            {asking && ask && (
-              <div role="alert" className="mb-2 rounded-lg bg-attention/10 px-3 py-2.5 text-[13px] text-attention ring-1 ring-attention/40">
-                <p>{ask}</p>
-                <div className="mt-2 flex gap-2"><Button v="risky" size="sm" onClick={() => void merge()}>Yes, merge</Button><Button size="sm" onClick={() => setAsking(false)}>Cancel</Button></div>
-              </div>
-            )}
-            <Button v="primary" disabled={blocked.length > 0 || !!off} title={off ?? undefined} onClick={() => (ask ? setAsking(true) : void merge())}><GitMerge className="size-4" aria-hidden />Merge</Button>
-          </>
-        )}
-        <p className="mt-2 text-xs text-soft">{footerText(st.presence?.open === true)}</p>
-      </section>
+      <MergeBox key={pr.head} pr={pr} off={mergeOff(pr, old)} blocked={mergeBlockedLines(items)} onMerged={onMerged} onRefused={(id) => (setN((x) => x + 1), onRefused(id))} />
     </div>
   )
 }
