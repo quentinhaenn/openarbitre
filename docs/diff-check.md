@@ -87,6 +87,7 @@ What a branch does to the rules, in one place: `{verdict, head, base, rules: [{n
 | `check_failed_unreadable` | 1 | the check could not certify the head: unreadable file in scope, no base, bad `zones.toml`, checkout or check failure |
 | `summarize_input_invalid` | 1 | `--head` not 40 lowercase hex, or `--base` empty or an option |
 | `hook_foreign`, `hook_not_at_root` | 1 | a `pre-push` that is not ours; `hook install` not run from the repository root |
+| `hook_development_build` | 1 | a development build asked to write a hook outside the temporary directory, links followed, or where a link leads nowhere |
 
 Limits: a local `main` moved by the pusher moves the default base (the CI judge and the merge are the defence); the base of the clone path is not refreshed (a stale base can show a spurious `weakened`, never a spurious `violated`); records are never pruned; the hook delays the push by one check and has no timeout; `git push --no-verify` and a clone without the hook skip it (the push step covers them); `weakened` is an alert, never a verdict.
 

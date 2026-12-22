@@ -45,6 +45,12 @@ const fresh = () => ({
   session: false,
   refreshes: 0,
   sent: [],
+  prs: undefined,
+  projects: undefined,
+  accounts: [{ environment: 'personal', login: 'me' }],
+  hold: [], // actions never answered, "prs.list" or "prs.list:employer"
+  refused: [], // the same keys, answered by a refusal
+  truncated: false,
 })
 let S = fresh()
 let generation = 1
@@ -61,12 +67,12 @@ const answer = (action, input) => {
     case 'anvil.module.list': return { modules: ['prs', 'diff', 'anvil'].map((id) => ({ id, enabled: true })) }
     case 'presence': return { open: false, authenticators: [], minutes: 15, sandbox: true }
     case 'presence/open-simulated': return { secret: 's' }
-    case 'anvil.project.list': return S.noProjects ? refuse('store_busy', 'no list') : { projects: [{ name: 'p', environment: 'personal', repos: S.repos }] }
-    case 'prs.account.list': return { accounts: [{ environment: 'personal', login: 'me' }] }
+    case 'anvil.project.list': return S.noProjects ? refuse('store_busy', 'no list') : { projects: S.projects ?? [{ name: 'p', environment: 'personal', repos: S.repos }] }
+    case 'prs.account.list': return { accounts: S.accounts }
     case 'prs.version': return { fetched_at: Date.now(), snapshot_version: 1, status: 'ok' }
     case 'agents.session.list': return { sessions: S.session ? [{ id: 's1', role: 'coder', state: 'active', branch: 'work' }] : [] }
     case 'prs.refresh': S.refreshes++; return { environment: 'personal', status: 'ok' }
-    case 'prs.list': return { environment: 'personal', viewer: 'me', truncated: false, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
+    case 'prs.list': return { environment: input.environment, viewer: 'me', truncated: S.truncated, fetched_at: Date.now(), snapshot_version: 1, status: 'ok', prs: S.prs ?? [{ locator: LOC, title: 'Nextest configuration', head_ref: 'work', head: S.head, state: S.state, checks: S.checks, items: S.items, roles: [], updated_at: '2026-12-22T00:00:00Z', ...(S.blocker ? { blocker: S.blocker } : {}) }] }
     case 'diff.report': S.reports = (S.reports ?? 0) + 1; return S.lostReport ? 'lost' : { report, comparison }
     case 'diff.summary': return { base: report.base.resolved, head: input.head, verdict: 'pass', rules: S.rules, zones: [], zones_lowered: [], ...(S.oldSummary ? {} : { base_refused: false }), decisions: decisions() }
     case 'diff.excerpt': {
@@ -96,6 +102,7 @@ const answer = (action, input) => {
   }
 }
 
+const parked = [] // held requests: Chrome makes the next request for the same address wait on them
 const serve = async () => {
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
@@ -109,9 +116,13 @@ const serve = async () => {
       for await (const c of req) body += c
       if (url.pathname === '/api/diff.excerpt' && S.textMs) await new Promise((r) => setTimeout(r, S.textMs))
       if (url.pathname === '/api/diff.summary' && S.down) return res.destroy()
-      const d = answer(url.pathname.slice(5), JSON.parse(body || url.searchParams.get('input') || '{}'))
+      const action = url.pathname.slice(5)
+      const input = JSON.parse(body || url.searchParams.get('input') || '{}')
+      const hit = (keys) => keys.includes(action) || keys.includes(`${action}:${input.environment}`)
+      if (hit(S.hold)) return void parked.push(res)
+      const d = hit(S.refused) ? refuse('gh_failed', 'gh is signed out') : answer(action, input)
       // answered with what was declared when it was asked
-      if (url.pathname === '/api/anvil.project.list') {
+      if (action === 'anvil.project.list') {
         S.lists++
         await new Promise((r) => (S.held ? S.held.push(r) : setTimeout(r, S.projectsMs)))
       }
@@ -146,6 +157,143 @@ try {
     await p.goto(SEL)
     await wait(() => !!document.querySelector('article .verdict .vcons'), 'the linked decision has its verdict well')
   }
+
+  // ST-231: the list by project and repository. `--list` runs this part alone.
+  const row = (locator, more = {}) => ({ locator, title: `Title of ${locator}`, head_ref: 'x', head: 'a'.repeat(40), state: 'open', checks: 'success', items: [], roles: [], updated_at: '2026-12-22T00:00:00Z', ...more })
+  const GROUPED = {
+    projects: [{ name: 'Anvil', environment: 'personal', repos: ['/r/anvil'] }, { name: 'Shop', environment: 'personal', repos: ['/r/web', '/r/api'] }],
+    prs: [row('acme/web#1', { review_requested: true }), row('acme/api#2', { draft: true }), row('me/anvil#3'), row('acme/web#4', { draft: true }), row('x/other#5')],
+  }
+  const groups = () => p.evaluate(() => [...document.querySelectorAll('.lp details[data-project]')].map((d) => [d.dataset.project, d.open, d.querySelector('summary').innerText.replace(/\s+/g, ' ').trim(), [...d.querySelectorAll('details[data-repo]')].map((r) => [r.dataset.repo, r.open, r.querySelectorAll('a.li').length])]))
+  const fold = (sel) => p.evaluate((s) => document.querySelector(`${s} > summary`).click(), sel)
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await p.setViewport(w, h)
+    S = { ...fresh(), ...GROUPED }
+    await p.goto('#/review')
+    await p.evaluate(() => localStorage.clear())
+    await p.goto('#/review')
+    await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'five live rows, no fixture among them')
+    const g = await groups()
+    assert.deepEqual(g.map((x) => x[0]), ['Anvil', 'Shop', 'No project'])
+    assert.deepEqual(g[1][3], [['acme/web', true, 2], ['acme/api', true, 1]])
+    assert.match(g[1][2], /1 open · 2 drafts/)
+    assert.match(await text('.lp details[data-project="No project"]'), /No declared project holds/, 'it says why it is there')
+    assert.match(await text('.lp details[data-repo="acme/web"]'), /your review/)
+    assert.match(await text('.lp details[data-repo="acme/api"] a.li .sub'), /draft/, 'the row says draft')
+    assert.match(await text('.lp .lh'), /3 open · 2 drafts/, 'the head counts them all')
+    assert.deepEqual(await p.evaluate(() => { const a = document.querySelector('.lp details a.li'); return [a.title, getComputedStyle(a.querySelector('.t')).webkitLineClamp] }), ['Title of me/anvil#3', '3'])
+    assert.ok(await p.evaluate(() => getComputedStyle(document.querySelector('.fr .folio')).backgroundColor.match(/\d+/g).slice(0, 3).every((c) => c > 200)), 'the page is lit with nothing open')
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no horizontal overflow')
+    await shot('list-' + w)
+
+    await fold('.lp details[data-project="Shop"]')
+    await fold('.lp details[data-repo="me/anvil"]')
+    await p.goto('#/review')
+    await wait(() => document.querySelectorAll('.lp details[data-project]').length === 3, 'the list is back')
+    const again = await groups()
+    assert.deepEqual([again[0][1], again[0][3][0][1], again[1][1], again[2][1]], [true, false, false, true], 'what was folded stays folded after a reload')
+    await p.goto(`#/review?sel=${encodeURIComponent('pr:me/anvil#3')}`)
+    await wait(() => document.querySelector('.lp details[data-repo="me/anvil"] > summary')?.getAttribute('aria-current') === 'true', 'a folded header keeps the mark of the open pull request')
+
+    await p.evaluate(() => document.querySelector('.lp a[href="#/review?m=examples"]')?.click()) // the link at the bottom of the list
+    await wait(() => document.querySelectorAll('.lp a.li').length === 8 && !document.querySelector('.lp details[data-project]'), 'the examples, alone')
+    assert.match(await text('.lp'), /Examples/)
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('.lp a')].some((a) => a.getAttribute('href') === '#/review')), true, 'a way back to the live list')
+    await shot('examples-' + w)
+    await p.goto('#/review?sel=f476')
+    await wait(() => !!document.querySelector('.folio') && document.querySelectorAll('.lp a.li').length === 8, 'a link to one example still opens it')
+    await p.evaluate(() => [...document.querySelectorAll('.fr button')].find((b) => b.textContent === 'Back to list').click())
+    await wait(() => location.hash === '#/review?m=examples', 'back from an example stays in the examples')
+    assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.lp a.li .t')).webkitLineClamp), 'none', 'only the grouped list is cut')
+  }
+  // a list being read, refused or cut, and projects not yet read
+  await p.setViewport(1440, 900)
+  const two = [{ environment: 'personal', login: 'me' }, { environment: 'employer', login: 'work' }]
+  const list = async (state, closed = []) => {
+    S = { ...fresh(), ...GROUPED, ...state }
+    parked.splice(0).forEach((r) => r.destroy())
+    await p.goto('#/review')
+    await p.evaluate((c) => localStorage.setItem('anvil.work.closed', c), JSON.stringify(closed))
+    await p.goto('#/review')
+  }
+  const says = (re, why) => wait((s) => new RegExp(s, 'i').test(document.querySelector('.lp').textContent), why, re.source)
+  const head = () => text('.lp .lh')
+  const nothing = /No pull request matches/
+
+  await list({ hold: ['prs.list'] })
+  await says(/Reading the pull requests…/, 'it says it is reading')
+  assert.match(await text('.lp [role=status]'), /Reading the pull requests…/)
+  assert.doesNotMatch(await head(), /none|open|draft/, 'no total while reading')
+  assert.doesNotMatch(await text('.lp'), nothing)
+
+  await list({ accounts: two, hold: ['prs.list:employer'] })
+  await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'the read environment is listed')
+  await says(/Reading the pull requests…/, 'the other is still being read')
+  assert.doesNotMatch(await head(), /open|draft/)
+
+  await list({ accounts: two, refused: ['prs.list:employer'] })
+  await says(/employer: .*gh is signed out/, 'the failed environment is named with its cause')
+  await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'the other environment stays listed')
+  assert.match(await head(), /at least 3 open · 2 drafts/)
+
+  await list({ truncated: true })
+  await says(/personal list is truncated/, 'a cut list says so')
+  await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'its rows are listed')
+  assert.match(await head(), /at least 3 open/)
+
+  await list({ prs: [] })
+  await says(nothing, 'read and empty')
+  assert.match(await head(), /none/)
+
+  const shownRows = () => p.evaluate(() => [...document.querySelectorAll('.lp a.li')].filter((a) => a.checkVisibility()).length)
+  await list({ hold: ['anvil.project.list'] }, ['p:No project'])
+  await says(/Reading the projects…/, 'no project is claimed before they are read')
+  assert.equal(await shownRows(), 5, 'a saved fold hides nothing meanwhile')
+  assert.doesNotMatch(await text('.lp'), /No project|No declared project/)
+
+  await list({ refused: ['anvil.project.list'] }, ['p:No project'])
+  await says(/The projects could not be read\./, 'the failure is said')
+  await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'every row is still listed')
+  assert.equal(await shownRows(), 5)
+  assert.equal(await p.evaluate(() => document.querySelectorAll('.lp details[data-project]').length), 0, 'no project is claimed')
+  assert.doesNotMatch(await text('.lp'), /No project|No declared project/)
+  await p.evaluate(() => document.querySelectorAll('.lp details > summary').forEach((x) => x.click()))
+  await wait(() => !document.querySelector('.lp details[open]'), 'everything folded')
+  assert.ok(await p.evaluate(() => [...document.querySelectorAll('.lp .warn')].some((x) => x.checkVisibility() && /projects could not be read/.test(x.textContent))), 'folding never hides the warning')
+
+  await list({ refused: ['prs.account.list'] })
+  await says(/The GitHub accounts could not be read\..*gh is signed out/, 'the refused account list is said')
+  assert.doesNotMatch(await head(), /none|open|draft/, 'no total without the accounts')
+  assert.doesNotMatch(await text('.lp'), /No GitHub account is set|No pull request matches/)
+
+  const inBar = (label) => p.evaluate((l) => [...document.querySelectorAll('button[aria-pressed]')].find((x) => x.textContent === l).click(), label)
+  await list({ accounts: two, refused: ['prs.list:employer'] })
+  await says(/employer: /, 'every environment: the failure shows')
+  await inBar('Personal')
+  await wait(() => !/employer: /.test(document.querySelector('.lp').textContent) && document.querySelector('.lp .lh').textContent === 'Review3 open · 2 drafts', 'another environment selected: its failure is not the pilot\'s')
+
+  const twins = [{ name: 'Web A', environment: 'personal', repos: ['/a/web'] }, { name: 'Web B', environment: 'personal', repos: ['/b/web'] }]
+  await list({ projects: twins })
+  await wait(() => !!document.querySelector('.lp details[data-project="Web A"]'), 'all projects: the first one holds the rows')
+  await p.evaluate(() => {
+    const select = [...document.querySelectorAll('select')].find((x) => x.options[0]?.textContent === 'All projects')
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'Web B')
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await wait(() => [...document.querySelectorAll('.lp details[data-project]')].map((d) => d.dataset.project).join() === 'Web B', 'the selected project holds its own rows')
+
+  // the old list says why a first read was refused
+  S = { ...fresh(), accounts: two, refused: ['prs.list:employer'] }
+  await p.goto('#/review?m=live')
+  await wait(() => [...document.querySelectorAll('[role=alert]')].some((x) => /gh is signed out/.test(x.textContent)), 'the old list gives the reason')
+
+  await list({}, ['p:Anvil'])
+  await p.goto(`#/review?sel=${encodeURIComponent('pr:me/anvil#3')}`)
+  await wait(() => document.querySelector('.lp details[data-project="Anvil"] > summary')?.getAttribute('aria-current') === 'true', 'a folded project keeps the mark')
+
+  await p.evaluate(() => localStorage.clear())
+  console.log('PASS ST-231 list')
+  if (process.argv.includes('--list')) { await p.close(); await cleanup(started); process.exit(0) }
 
   for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.setViewport(w, h)

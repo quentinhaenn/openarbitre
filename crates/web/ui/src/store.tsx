@@ -493,17 +493,17 @@ export function useLastRead(action: string, input: Obj = {}, enabled = true) {
   return last.current
 }
 
-/** The project reading when the server offers it (`real`), re-read with the store. `data` is null until the first answer, `refused` says why it stays so. */
-export function useProjects(): { real: boolean; data: Projects | null; refused: string | null } {
+/** The project reading when the server offers it (`real`), re-read with the store. `data` is null until the first answer (`pending`), `refused` says why it stays so. */
+export function useProjects(): { real: boolean; pending: boolean; data: Projects | null; refused: string | null } {
   const { can } = useStore()
   const real = can([ACTION]).real
   const r = useLastRead(ACTION)
-  return { real, data: real && r?.ok ? toProjects(r.data) : null, refused: r && !r.ok ? `${r.id}: ${r.message}` : null }
+  return { real, pending: real && !r, data: real && r?.ok ? toProjects(r.data) : null, refused: r && !r.ok ? `${r.id}: ${r.message}` : null }
 }
 
 type PrEnv = { environment: Environment; state: Snapshot; open: Controller['open']; refresh: Controller['refresh'] }
-type PrValue = { envs: PrEnv[]; now: number; answered: boolean }
-const PrCtx = createContext<PrValue>({ envs: [], now: 0, answered: false })
+type PrValue = { envs: PrEnv[]; now: number; answered: boolean; refused: string }
+const PrCtx = createContext<PrValue>({ envs: [], now: 0, answered: false, refused: '' })
 const IO: Io = { read, post, now: () => Date.now() }
 
 /** A new controller, hence an empty state, when the login changes. */
@@ -535,10 +535,11 @@ function PrSnapshots({ children }: { children: ReactNode }) {
     return () => clearInterval(t)
   }, [employer, personal])
   const answered = acc !== null
+  const refused = real && acc && !acc.ok ? outcomeLine(acc).text : '' // the accounts could not be read
   const value = useMemo<PrValue>(
-    () => ({ envs: [employer, personal].flatMap((c) => (c ? [{ environment: c.environment, state: c.state(), open: c.open, refresh: c.refresh }] : [])), now, answered }),
+    () => ({ envs: [employer, personal].flatMap((c) => (c ? [{ environment: c.environment, state: c.state(), open: c.open, refresh: c.refresh }] : [])), now, answered, refused }),
     // `changed`: a controller has a new state
-    [employer, personal, changed, now, answered],
+    [employer, personal, changed, now, answered, refused],
   )
   return <PrCtx.Provider value={value}>{children}</PrCtx.Provider>
 }

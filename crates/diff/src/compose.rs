@@ -8,7 +8,7 @@ use anvil_core::Value;
 use crate::account::{self, PrContext};
 use crate::analyzers::rules::rule_ids;
 use crate::blobs::Blobs;
-use crate::carry::{Carry, withdrawn as withdraw};
+use crate::carry::{Carry, Fate, withdrawn as withdraw};
 use crate::declared::{Declared, Role, Sources};
 use crate::evidence::filter;
 use crate::interpret::{
@@ -896,8 +896,10 @@ pub fn report(i: &Inputs, p: &PrContext, carry: Carry, run: Option<Run>) -> Repo
             .iter()
             .any(|x| cites_all(x, f) && fragments_of(x) != fragments_of(f));
         if replaced {
-            let blocks = blocks_of(f).into_iter().map(String::from).collect();
-            withdrawn.push(withdraw(f, "superseded", blocks));
+            let places: Vec<String> = blocks_of(f).into_iter().map(String::from).collect();
+            let here = |b: &String| (b.clone(), Fate::Followed(vec![b.clone()]));
+            let blocks = places.iter().map(here).collect();
+            withdrawn.push(withdraw(f, "superseded", places, blocks));
         }
         !replaced
     });
