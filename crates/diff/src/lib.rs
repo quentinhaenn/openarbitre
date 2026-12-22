@@ -2,6 +2,7 @@
 
 pub mod account;
 pub mod analyzers;
+pub mod blobs;
 pub mod blocks;
 pub mod bounds;
 pub mod check;

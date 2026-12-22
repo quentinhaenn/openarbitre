@@ -1,0 +1,2 @@
+# ST-225 zones: format in CONTRIBUTING.md. A file not listed gets Full.
+Std = ["crates/diff/src/blobs.rs"]

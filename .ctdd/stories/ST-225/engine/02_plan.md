@@ -1,0 +1,32 @@
+# ST-225 PR 2: one comparison reads each tree and each file once
+
+Zone Full (`comparison.rs`, `evidence.rs`, `repo.rs`). Pilot go of 2026-12-22, with the conditions listed below. No contract change: keys, versions, shapes, refusals and stored bytes stay as they are.
+
+## Facts
+
+Release build of `main` d28b009d, real pull requests of this repository, one report at a time: cold 5.7 s (#538) to 226 s (#510), warm 0.10 to 0.38 s. #588 starts 7,709 git processes for 568 evidence items; its time is almost all in `evidence::filter`, which for each item runs the partial-clone guard (2 processes), `rev-parse`, `ls-tree`, then all of it again with `cat-file -s` and `cat-file blob`. `Context::text`, `symbols::annotate` and `mechanical::mark` pay 3 processes per file read, several times per file. On #583 the `impact` analyzer dominates (63 %), mostly parsing the whole head with an uncached indexer, although `diff.summarize` already keeps a blob-keyed index.
+
+## Rules
+
+- R-1 (condition 1) `build_with` works on the resolved merge base and the 40-hex head only. A reference naming another revision is resolved once and its id reused.
+- R-2 During one build, each commit's tree is listed once and each file asked by path is read once, through one `cat-file --batch` per commit. Nothing is kept after the build.
+- R-3 `Blobs::text(rev, path)` answers exactly what `entry_at` + `read_at` + UTF-8 answered: a regular file (100644, 100755) looked up literally, at most `MAX_READ` bytes, UTF-8; anything else is `None`. A path holding U+FFFD goes through the old reads, because a tree listing shows a name that is not UTF-8 the same way.
+- R-4 (condition 2) Every git process of the crate runs with `GIT_NO_LAZY_FETCH=1` and `GIT_TERMINAL_PROMPT=0`, set in `repo::git_prog`, the one place they are all built. Today `cat-file --batch` and the `ls-tree` of `read_tree` lack it.
+- R-5 (condition 3) `diff.report` runs `comparison::guards` before it looks for a stored comparison, and `build_with` runs them before any object read; unchanged. What changes: the guards no longer run again for each evidence item. A clone made partial during a build is refused at the next one, and R-4 forbids a download meanwhile.
+- R-6 (condition 4) `MAX_READ`, `MAX_LS_BYTES`, `MAX_GIT_BYTES`, `MAX_SECTIONS`, `MAX_COMPARISON_BYTES` and every refusal are untouched.
+- R-7 (condition 5) The encoded comparison is byte-identical to the one `main` builds, checked on the eight real pull requests.
+- R-8 `diff.report` indexes through the blob cache `diff.summarize` uses; a cache that cannot open means everything is parsed.
+- R-9 `evidence::filter`, `evidence::verify` and `mechanical::mark` keep their public signatures (stream B calls them): each opens its own `Blobs` for the call.
+
+## Design
+
+New `crates/diff/src/blobs.rs`, `Blobs<'a>` over a root, interior `RefCell` maps: `commit(rev)`, `tree(oid) -> Rc<Snapshot>` (`checkout::read_tree_capped`, once), `regular(oid, path)`, `text(oid, path)`. Only texts asked by path are kept, so a build holds the changed files and the evidence files, not a second copy of the tree. `Context` gains `blobs: &Blobs`; `impact` and `structural` take `ctx.blobs.tree(..)` instead of reading both trees each. `checkout.rs` is not edited.
+
+Not chosen: a cache of blobs across reports (the comparison itself is stored; the second reader is the parse cache, which exists), `gix`/`git2` (a dependency for what one batch process does), a bigger rewrite of `impact`.
+
+## Tasks
+
+- T-4 `blobs.rs` and `git_prog` (R-2, R-3, R-4). Tests: `tests/blobs.rs`.
+- T-5 `comparison.rs`, `evidence.rs`, `mechanical.rs`, `analyzers/{symbols,impact,structural,laws}.rs` on `Blobs` (R-1, R-5, R-9). Tests: the count in `tests/blobs.rs`, the existing goldens.
+- T-6 `diff_read.rs`, `diff.rs`: the cached indexer (R-8). Test: `crates/cli/tests/diff_report_cache.rs`.
+- T-7 Measures (condition 6): processes, cold, warm, peak memory, byte identity.
