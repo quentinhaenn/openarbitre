@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "key": "54916a028e04b2d6b03ba660d8e92bc09a8321a976deedf3835d45bea5190169",
+  "key": "a638342ccaab285a553d860f10b605e72fa06436f68d4a41d1eab54285570594",
   "repo": "example/synthetic",
   "pr": 12,
   "base": {
@@ -18,7 +18,7 @@
     },
     {
       "name": "impact",
-      "version": "1"
+      "version": "1+extractor-4"
     },
     {
       "name": "laws",
@@ -30,14 +30,14 @@
     },
     {
       "name": "structural",
-      "version": "1"
+      "version": "1+extractor-4"
     },
     {
       "name": "tests",
-      "version": "1"
+      "version": "1+extractor-4"
     }
   ],
-  "comparison": "929795405e8981714507f866e0852084a64e117a3610b792ac4d5f52c8049c28",
+  "comparison": "ba1e6a75604756b7e4849c5e7a4b471b9f1f5621e3361be51d53130b85bf9c48",
   "context_revision": "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c",
   "profile": "deterministic",
   "status": "complete",

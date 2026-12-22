@@ -1,5 +1,5 @@
 {
-  "key": "ae76568343434a67a4c2ce0fb2adb02a9a7e9ea0dfcfd17661d5736d33c49037",
+  "key": "eb5c2fb75a85762de6374c8f1b3bc2a16dac2ad0ce66bb6b75f59b3670e1c267",
   "analyzers": [
     {
       "name": "files",
@@ -7,7 +7,7 @@
     },
     {
       "name": "impact",
-      "version": "1"
+      "version": "1+extractor-4"
     },
     {
       "name": "laws",
@@ -19,11 +19,11 @@
     },
     {
       "name": "structural",
-      "version": "1"
+      "version": "1+extractor-4"
     },
     {
       "name": "tests",
-      "version": "1"
+      "version": "1+extractor-4"
     }
   ],
   "attributions": {
@@ -68,7 +68,7 @@
     "crates/cli/tests/support/conformance.rs#1": "unexplained",
     "crates/cli/tests/support/conformance.rs#2": "unexplained"
   },
-  "comparison": "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b",
+  "comparison": "3ac1911df6f9f835ea4a5c2c9ffa93705acfaf0d4f5c0a9e0108bb9a355346ab",
   "context_revision": "9670b5bfb5adf62f45dcee54bf3405a7d8b59ebe1f26bf76e8d787110ee6df9c",
   "contract": 1,
   "decisions": [

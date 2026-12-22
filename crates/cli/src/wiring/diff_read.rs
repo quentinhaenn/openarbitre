@@ -244,6 +244,12 @@ pub(super) fn comparison_unreadable(id: &str, body: Option<&str>) -> bool {
     c.key != id || key(&versions, &c.base.requested_oid, &c.head) != id
 }
 
+/// The versions a current analysis has: `diff.report` and `diff.interpret` agree on them.
+pub(super) fn shipped_versions() -> Versions {
+    let all = analyzers::all();
+    Versions::of(&all.iter().map(|a| a.as_ref()).collect::<Vec<_>>())
+}
+
 /// What a report of one comparison is composed from.
 pub(super) struct Analysis {
     pub root: PathBuf,
@@ -369,7 +375,7 @@ pub(super) async fn report<S: Store>(
     };
     let all = analyzers::all();
     let refs: Vec<&dyn comparison::Analyzer> = all.iter().map(|a| a.as_ref()).collect();
-    let versions = Versions::of(&refs);
+    let versions = shipped_versions();
     let mut pr = PrContext {
         repo: format!("{owner}/{repo_name}"),
         pr: u32::try_from(n).map_err(|_| input_invalid("pr number is over 4294967295"))?,

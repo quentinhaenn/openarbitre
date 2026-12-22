@@ -6,7 +6,7 @@ import { hashOf, useRoute } from '../route.ts'
 import { clearIf, outcomeLine } from '../card.ts'
 import { baseWords, freshWords, gateOf } from '../gateReads.ts'
 import { ENVIRONMENTS, locatorText, mergeOff, checksWords, COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
-import { checkKind, decisionCounts, diffReviewInput, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
+import { checkKind, decisionCounts, diffReviewInput, heldLine, heldOf, kgSeeds, memoryNotes, mergeBlockedLines, prState, reasonError, reviewRows, ruleCoverage, staleBanner, toReview, type RDecision, type Review as Rv, type ReviewRow } from '../review.ts'
 import { ageWords, groupRows, rowKey, scoreWords, SORT_MODES, toggleOpen, type SortMode } from '../review.ts'
 import { useScope } from '../scope.ts'
 import { setSelection } from '../selection.ts'
@@ -14,6 +14,7 @@ import { PR_NEEDS, problemsOf, snapshotLabel, unread } from '../snapshot.ts'
 import { usePrSnapshots, useProjects, useStore } from '../store.tsx'
 import { Badge, Button, Card, Empty, Loading, ModuleOff } from '../ui.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
+import { HeldRows } from './GateReads.tsx'
 import { MergeBox } from './MergeBox.tsx'
 
 const STATE_ICON = { open: [GitPullRequest, 'text-success'], draft: [GitPullRequestDraft, 'text-soft'], merged: [GitMerge, 'text-action'], closed: [GitPullRequestClosed, 'text-error'] } as const
@@ -186,6 +187,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
       {rv?.kind === 'absent' && <ComputeSummary pr={pr.locator} head={pr.head} onDone={() => setN((x) => x + 1)} />}
       {rv?.kind === 'too_large' && <p className="text-sm text-soft">Change too large to list its decisions.</p>}
       {banner && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40">{banner}</p>}
+      {rv && <HeldRows stale={rv.stale} items={items} locator={pr.locator} head={pr.head} listed={{ pr, old }} again={() => setN((x) => x + 1)} box="space-y-1 rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40" btn="h-7 cursor-pointer rounded-md border border-line-strong bg-surface px-2 text-xs text-ink disabled:opacity-50" />}
       {baseWords(base) && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40">{baseWords(base)}</p>}
       {aged && <p role="alert" className="rounded-lg bg-attention/10 px-3 py-2 text-sm text-attention ring-1 ring-attention/40">{aged}</p>}
       {(base === null || aged) && rv?.kind !== 'absent' && <ComputeSummary pr={pr.locator} head={pr.head} onDone={() => setN((x) => x + 1)} />}
@@ -219,7 +221,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
           <ul className="space-y-1 text-sm">{notes.map((m) => <li key={m.id}>{m.statement}{m.stale && <Badge className="ml-2 bg-attention/10 text-attention">to recheck</Badge>}</li>)}</ul>
         </section>
       )}
-      <MergeBox key={pr.head} pr={pr} off={mergeOff(pr, old)} blocked={mergeBlockedLines(items)} onMerged={onMerged} onRefused={(id) => (setN((x) => x + 1), onRefused(id))} />
+      <MergeBox key={pr.head} pr={pr} off={mergeOff(pr, old)} blocked={[...mergeBlockedLines(items), ...heldOf(rv?.stale ?? []).map(heldLine)]} onMerged={onMerged} onRefused={(id) => (setN((x) => x + 1), onRefused(id))} />
     </div>
   )
 }

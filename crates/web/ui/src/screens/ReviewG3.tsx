@@ -16,7 +16,7 @@ import { blockRequests, excerptRef, live, loadReport, locatorOfSel, readWindow, 
 import { countWords, groupPrs, readClosed, writeClosed, type RepoGroup } from '../prGroups.ts'
 import { NO_PROJECT } from '../projects.ts'
 import { ENVIRONMENTS } from '../prs.ts'
-import { mergeBlockedLines, reviewRows, type RDecision, type ReviewRow } from '../review.ts'
+import { heldLine, heldOf, mergeBlockedLines, reviewRows, type RDecision, type ReviewRow } from '../review.ts'
 import { go, hashOf, parseRoute, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useMedia } from '../shell.tsx'
@@ -572,7 +572,7 @@ function Leaf({ fx, m, cur, judge, row, refresh }: { fx: Fixture; m: Model; cur:
         {fx.live && row?.state === 'open' && (
           <>
             <h2 className="dh"><span className="runhead">Merge</span><span className="dt">For the whole pull request, apart from the verdicts</span></h2>
-            <MergeBox key={row.head} pr={row} off={mergeHereOff(judge.listed, m.head)} blocked={judge.gate.kind === 'read' ? mergeBlockedLines(judge.gate.review.items) : []} note={unsettledLine(judge.gate)} onRefused={() => (judge.again(), refresh?.())} />
+            <MergeBox key={row.head} pr={row} off={mergeHereOff(judge.listed, m.head)} blocked={judge.gate.kind === 'read' ? [...mergeBlockedLines(judge.gate.review.items), ...heldOf(judge.gate.review.stale).map(heldLine)] : []} note={unsettledLine(judge.gate)} onRefused={() => (judge.again(), refresh?.())} />
           </>
         )}
       </div>

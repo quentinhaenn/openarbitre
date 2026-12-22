@@ -533,7 +533,7 @@ fn keys_are_the_sha256_of_their_preimage() {
     );
     assert_eq!(
         comparison("comparison-f476.json").key,
-        "0ae14f2b72da7f609687848c4f244156229626e9739f372683f6d6736e7fc90b"
+        "3ac1911df6f9f835ea4a5c2c9ffa93705acfaf0d4f5c0a9e0108bb9a355346ab"
     );
 }
 

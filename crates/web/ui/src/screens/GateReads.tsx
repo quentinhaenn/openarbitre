@@ -5,7 +5,7 @@ import { clearIf, outcomeLine } from '../card.ts'
 import { acceptWaits, BASE_UNKNOWN, freshWords, gateOf, recordedWords, short, unlinkedLock, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
 import { COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
 import type { EvView } from '../renderDecision.ts'
-import { diffReviewInput, reasonError, staleBanner, type RDecision, type ReviewState } from '../review.ts'
+import { diffReviewInput, heldOf, reasonError, staleBanner, type RDecision, type ReviewState, type Stale } from '../review.ts'
 import { refusalDraft, sourceTitle } from '../sources.ts'
 import { useStore } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
@@ -131,6 +131,40 @@ export function VerdictWell({ item, locator, head, listed, open, total, unreadab
   )
 }
 
+/** The refusals that still block with no decision to carry them (ST-225); `box` and `btn` are the classes of the page that shows them. */
+export function HeldRows({ stale, items, locator, head, listed, again, box = 'callout', btn = 'btn' }: Target & { stale: Stale[]; items: RDecision[]; box?: string; btn?: string }) {
+  const st = useStore()
+  const [busy, setBusy] = useState(false)
+  const off = verdictOff({ offered: st.can(['diff.review']).real, listed: listed && listed.pr, head })
+  const takeBack = async (s: Stale) => {
+    setBusy(true)
+    try {
+      const r = await st.runInWindow('diff.review', diffReviewInput(locator, head, { id: s.decision, digest: s.digest }, 'to_review'), 'Open the Touch ID window to record your verdict.')
+      if (!r) return
+      st.setSay(r.ok ? { ok: true, text: `Verdict taken back on ${s.decision}, head ${short(head)}.` } : outcomeLine(r))
+      again()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return heldOf(stale).map((s) => {
+    const now = items.find((i) => i.id === s.decision)
+    return (
+      <div key={`${s.decision} ${s.digest}`} className={box} data-held={s.decision}>
+        {s.state === 'unreadable' ? <p>A recorded verdict on {s.decision} cannot be read: it blocks the merge until you take it back.</p> : (
+          <>
+            <p>A refusal from an earlier analysis still blocks the merge.</p>
+            <p>Refused on {s.decision}: {s.summary}</p>
+            <p>{s.reason ? `Reason: ${s.reason}` : 'No reason recorded.'} Given at head {short(s.head)}.</p>
+            <p>{now ? `The current analysis says under the same name: ${now.summary}` : 'The current analysis lists no decision under this name.'}</p>
+          </>
+        )}
+        <button type="button" className={btn} disabled={busy || !!off} title={off ?? undefined} aria-label={`Take back this refusal on ${s.decision}`} onClick={() => void takeBack(s)}>Take back this refusal</button>
+      </div>
+    )
+  })
+}
+
 /** The summary decisions no report decision carries, and what stands in the way of reading them. */
 export function GateSection({ gate, base, rest, ...target }: Target & { gate: GateRead; base: string; rest: RDecision[] }) {
   const { locator, head, again } = target
@@ -147,6 +181,7 @@ export function GateSection({ gate, base, rest, ...target }: Target & { gate: Ga
     <>
       {rest.length > 0 && <h2 className="dh"><span className="runhead">Other decisions the merge gate reads</span><span className="dt">In the decision summary, matched to no decision above</span></h2>}
       {stale && <p className="callout">{stale}</p>}
+      {gate.kind === 'read' && <HeldRows stale={gate.review.stale} items={gate.review.items} {...target} />}
       {why.length > 0 && <div className="callout">{why.map((w) => <p key={w}>{w}</p>)}{compute}</div>}
       {gate.kind === 'refused' && <div className="callout"><p>{gate.text}</p>{gate.id === 'head_unavailable' && <><p>Computing the decision summary fetches this head into the clone.</p>{compute}</>}</div>}
       {gate.kind !== 'loading' && gate.kind !== 'off' && <p className="hintl">{gate.kind === 'down' && 'The service did not answer: the decision summary is not read. '}<button type="button" className="btn quiet" onClick={again}>Read the decision summary again</button></p>}

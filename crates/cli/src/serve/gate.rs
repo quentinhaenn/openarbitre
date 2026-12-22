@@ -379,12 +379,12 @@ fn read_summary(v: &Value, head: &str) -> (&'static str, Vec<String>) {
         _ => return UNREADABLE,
     };
     let verdict_failed = text(v, "verdict") == Some("fail");
+    let one_line = |t: &str| t.replace(|c: char| c.is_control(), " ");
     if let Some(Value::List(ds)) = get(v, "decisions") {
         for d in ds {
             match text(d, "review") {
                 Some("rejected") => {
                     let id = text(d, "id").unwrap_or_default().replace(['\n', '\r'], " ");
-                    let one_line = |t: &str| t.replace(|c: char| c.is_control(), " ");
                     named.push(match text(d, "reason").filter(|r| !r.is_empty()) {
                         Some(r) => format!("decision {id}: {}", one_line(r)),
                         None => format!("decision {id}"),
@@ -394,6 +394,33 @@ fn read_summary(v: &Value, head: &str) -> (&'static str, Vec<String>) {
                 Some(_) => return UNREADABLE,
             }
         }
+    }
+    // Refusals of an earlier analysis and unreadable records (ST-225, `docs/contract/ST-118.md`).
+    let rows = match get(v, "stale_reviews") {
+        None => &[][..],
+        Some(Value::List(l)) => l,
+        Some(_) => return UNREADABLE,
+    };
+    for r in rows {
+        match get(r, "blocks") {
+            None | Some(Value::Bool(false)) => continue,
+            Some(Value::Bool(true)) => {}
+            Some(_) => return UNREADABLE,
+        }
+        let id = text(r, "decision")
+            .unwrap_or_default()
+            .replace(['\n', '\r'], " ");
+        named.push(if text(r, "state") == Some("unreadable") {
+            format!("decision {id}: its recorded review cannot be read")
+        } else {
+            match text(r, "reason").filter(|r| !r.is_empty()) {
+                Some(x) => format!(
+                    "decision {id}, refused before this analysis: {}",
+                    one_line(x)
+                ),
+                None => format!("decision {id}, refused before this analysis"),
+            }
+        });
     }
     if verdict_failed || !named.is_empty() {
         ("fail", named)

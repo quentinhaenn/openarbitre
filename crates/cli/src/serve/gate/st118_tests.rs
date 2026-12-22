@@ -278,3 +278,52 @@ fn a_reason_on_an_accepted_decision_is_not_a_rule() {
     assert_eq!(state(&out), Some("pass"));
     assert_eq!(text(&out, "decision_rules"), None);
 }
+
+#[test]
+fn a_rejection_from_an_earlier_analysis_fails_the_merge() {
+    // ST-225: wrong case: only the reviews that match a decision are read.
+    let row = |extra: &str| {
+        format!(
+            r#","decisions":[],"stale_reviews":[{{"decision":"d1","digest":"0","state":"rejected"{extra}}}]"#
+        )
+    };
+    let of = |extra: &str| {
+        let s = summary(&row(extra), PASS, "");
+        gate(s.clone(), s, &[]).0
+    };
+    let out = of(r#","blocks":true,"head":"h","reason":"too\nwide""#);
+    assert_eq!(text(&out, "decision_state"), Some("fail"));
+    assert_eq!(
+        text(&out, "decision_rules"),
+        Some("decision d1, refused before this analysis: too wide")
+    );
+    let out = of(r#","blocks":true,"head":"h""#);
+    assert_eq!(
+        text(&out, "decision_rules"),
+        Some("decision d1, refused before this analysis")
+    );
+    let out = of(r#","blocks":false,"head":"h""#);
+    assert_eq!(text(&out, "decision_state"), Some("pass"));
+    let out = of(r#","head":"h","reason":"too wide""#);
+    assert_eq!(text(&out, "decision_state"), Some("pass"));
+    let out = of(r#","blocks":"yes","head":"h""#);
+    assert_eq!(text(&out, "decision_state"), Some("unreadable"));
+}
+
+#[test]
+fn a_recorded_review_that_cannot_be_read_fails_the_merge() {
+    let s = summary(
+        r#","decisions":[],"stale_reviews":[{"blocks":true,"decision":"d1","digest":"0","state":"unreadable"}]"#,
+        PASS,
+        "",
+    );
+    let out = gate(s.clone(), s, &[]).0;
+    assert_eq!(text(&out, "decision_state"), Some("fail"));
+    assert_eq!(
+        text(&out, "decision_rules"),
+        Some("decision d1: its recorded review cannot be read")
+    );
+    let s = summary(r#","decisions":[],"stale_reviews":"none""#, PASS, "");
+    let out = gate(s.clone(), s, &[]).0;
+    assert_eq!(text(&out, "decision_state"), Some("unreadable"));
+}

@@ -226,7 +226,12 @@ impl Summary {
     /// `to_value` with, on each decision, its `digest` and the `review` of `reviews` that applies
     /// (`to_review` when none, with `reason` and `reviewed_head` when one does), and `stale_reviews`
     /// for the reviews that apply to none; the key is absent when there are none (ST-149 RG-149-5).
-    pub fn reviewed(&self, reviews: &[crate::verdict::Review]) -> Value {
+    /// A rejection that still blocks, or a review that cannot be read (`unreadable`), is in `stale_reviews` with `blocks`.
+    pub fn reviewed(
+        &self,
+        reviews: &[crate::verdict::Review],
+        unreadable: &[crate::verdict::Unreadable],
+    ) -> Value {
         let mut out = self.to_value();
         let ds = self.decisions.as_deref().unwrap_or_default();
         let digests: Vec<String> = ds.iter().map(SummaryDecision::digest).collect();
@@ -253,19 +258,36 @@ impl Summary {
                 }
             }
         }
-        if !resolved.stale.is_empty() {
-            let rows = resolved.stale.iter().map(|r| {
-                let mut m = BTreeMap::from([
-                    ("decision".to_string(), s(&r.decision)),
-                    ("state".into(), s(r.state.as_str())),
-                    ("digest".into(), s(&r.digest)),
-                    ("head".into(), s(&r.head)),
-                ]);
-                if let Some(x) = &r.reason {
-                    m.insert("reason".into(), s(x));
-                }
-                Value::Object(m)
-            });
+        let stale = resolved.stale.iter().map(|r| {
+            let mut m = BTreeMap::from([
+                ("decision".to_string(), s(&r.decision)),
+                ("state".into(), s(r.state.as_str())),
+                ("digest".into(), s(&r.digest)),
+                ("head".into(), s(&r.head)),
+                ("summary".into(), s(&r.summary)),
+            ]);
+            if let Some(x) = &r.reason {
+                m.insert("reason".into(), s(x));
+            }
+            let listed = self.decisions.is_some();
+            if r.holds(&self.head, listed, self.analysis.as_deref()) {
+                m.insert("blocks".into(), Value::Bool(true));
+            }
+            (&r.decision, m)
+        });
+        let unread = unreadable.iter().map(|u| {
+            let m = BTreeMap::from([
+                ("decision".to_string(), s(&u.decision)),
+                ("state".into(), s("unreadable")),
+                ("digest".into(), s(&u.digest)),
+                ("blocks".into(), Value::Bool(true)),
+            ]);
+            (&u.decision, m)
+        });
+        let mut rows: Vec<_> = stale.chain(unread).collect();
+        rows.sort_by_key(|(id, _)| *id);
+        if !rows.is_empty() {
+            let rows = rows.into_iter().map(|(_, m)| Value::Object(m));
             map.insert("stale_reviews".into(), Value::List(rows.collect()));
         }
         out
@@ -718,10 +740,20 @@ pub fn output_schema() -> Schema {
             "Reviews that apply to no decision of this head; absent when none.",
             Schema::List(Box::new(Schema::Object(vec![
                 prop("decision", "Decision id.", text()),
-                prop("state", "accepted, rejected or to_review.", text()),
+                prop(
+                    "state",
+                    "accepted, rejected or to_review; unreadable when the record does not decode.",
+                    text(),
+                ),
                 prop("digest", "Digest the review was tied to.", text()),
-                prop("head", "Head the review was given at.", text()),
+                opt("head", "Head the review was given at.", text()),
                 opt("reason", "Reason of the review.", text()),
+                opt("summary", "The words that were judged.", text()),
+                opt(
+                    "blocks",
+                    "True when it still blocks the merge; absent otherwise.",
+                    Schema::Boolean,
+                ),
             ]))),
         ),
         opt(
