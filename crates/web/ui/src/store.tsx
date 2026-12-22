@@ -263,42 +263,42 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const act = useCallback(
     async (c: Card, a: Action, note = '') => {
-     let ok = false
-     await alone(async () => {
-      const call = pilotCall(c, a, note)
-      if (!call) return setSay({ ok: false, text: notSent(noVersionSentence) })
-      if (!(await ensureWindow(`Open the Touch ID window to answer “${c.title}”.`))) return
-      let confirm: string | undefined
-      let proof: Obj | undefined
-      if (a.t === 'go') {
-        const plan = goPlan(c)
-        if (plan.t === 'unnameable') return setSay({ ok: false, text: notSent(reason({ ok: false, id: 'nothing_to_name', message: '' })) })
-        if (plan.t === 'confirm') {
-          const typed = await askConfirm(plan.text)
-          if (typed === null) return setSay({ ok: false, text: notSent('the production confirmation was cancelled.') })
-          confirm = typed
+      let ok = false
+      await alone(async () => {
+        const call = pilotCall(c, a, note)
+        if (!call) return setSay({ ok: false, text: notSent(noVersionSentence) })
+        if (!(await ensureWindow(`Open the Touch ID window to answer “${c.title}”.`))) return
+        let confirm: string | undefined
+        let proof: Obj | undefined
+        if (a.t === 'go') {
+          const plan = goPlan(c)
+          if (plan.t === 'unnameable') return setSay({ ok: false, text: notSent(reason({ ok: false, id: 'nothing_to_name', message: '' })) })
+          if (plan.t === 'confirm') {
+            const typed = await askConfirm(plan.text)
+            if (typed === null) return setSay({ ok: false, text: notSent('the production confirmation was cancelled.') })
+            confirm = typed
+          }
+          if (c.critical) {
+            let failed = notSent('Touch ID was cancelled.')
+            const proven = await askTouch({
+              title: 'Touch ID required again',
+              why: `Authorize “${c.title}”.`,
+              critical: c.target ?? c.confirmText ?? 'critical target',
+              run: beforeSend(async () => {
+                const p = await touchId({ purpose: 'go', id: c.id, fingerprint: c.fingerprint })
+                if (!p.ok) return p
+                proof = p.proof
+                return { ok: true }
+              }, (text) => (failed = text)),
+            })
+            if (!proven) return setSay({ ok: false, text: failed })
+          }
         }
-        if (c.critical) {
-          let failed = notSent('Touch ID was cancelled.')
-          const proven = await askTouch({
-            title: 'Touch ID required again',
-            why: `Authorize “${c.title}”.`,
-            critical: c.target ?? c.confirmText ?? 'critical target',
-            run: beforeSend(async () => {
-              const p = await touchId({ purpose: 'go', id: c.id, fingerprint: c.fingerprint })
-              if (!p.ok) return p
-              proof = p.proof
-              return { ok: true }
-            }, (text) => (failed = text)),
-          })
-          if (!proven) return setSay({ ok: false, text: failed })
-        }
-      }
-      const r = await sent(pilot(call.name, withExtras(call.body, confirm, proof)))
-      ok = r.ok
-      await finish(r)
-     })
-     return ok
+        const r = await sent(pilot(call.name, withExtras(call.body, confirm, proof)))
+        ok = r.ok
+        await finish(r)
+      })
+      return ok
     },
     [alone, ensureWindow, askConfirm, askTouch, finish],
   )
