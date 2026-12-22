@@ -38,7 +38,7 @@ export const settleTime = (at: number, now: number): string => (at ? ` · ${stam
 export const since = (secs: number) => (secs < 90 ? `${Math.max(0, Math.round(secs))} s` : secs < 5400 ? `${Math.round(secs / 60)} min` : secs < 172800 ? `${Math.round(secs / 3600)} h` : `${Math.round(secs / 86400)} d`)
 
 /** A session of an older attempt than the current one, both being known. */
-const replaced = (s: Session, attempt?: number) => s.attempt !== undefined && attempt !== undefined && s.attempt < attempt
+export const replaced = (s: Session, attempt?: number) => s.attempt !== undefined && attempt !== undefined && s.attempt < attempt
 
 /** What one session is doing, from the server's word only; a session that ended is judged against its story. */
 export function sessionWait(s: Session, { story, othersWork = false, attempt, now, served = false, final = false }: { story?: Story; othersWork?: boolean; attempt?: number; now?: number; served?: boolean; final?: boolean } = {}): Wait {
