@@ -67,6 +67,9 @@ export function joinStories(answers: Result[] | null): Story[] | null {
   return data.flatMap((d, i) => toStories(d).filter((s) => i === 0 || s.source !== 'store')).sort((a, b) => (a.story.toLowerCase() < b.story.toLowerCase() ? -1 : a.story.toLowerCase() > b.story.toLowerCase() ? 1 : 0))
 }
 
+/** The same list for a screen that shows every story: `null` while a group is missing, a hole is never silent (ST-233). */
+export const allStories = (answers: Result[] | null): Story[] | null => (answers?.every((a) => a.ok) ? joinStories(answers) : null)
+
 /** A project's stories: those whose repository is one of its own, whatever their source. */
 export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => repos.includes(s.repo))
 

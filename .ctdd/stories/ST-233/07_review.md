@@ -96,3 +96,17 @@ No gate or transition reads it, nor a `validated` read from a file.
 | F-16 | `AGENTS.md` updated. ST-52's specs are history; `docs/contract/ST-233.md` replaces them on these points. |
 
 Added since, on the pilot's request: a story whose steps are all over but which still has open tasks stays visible and says so (20 real stories).
+
+## Second and third passes (2026-12-22)
+
+The second pass (R2-1 to R2-10) led to `1cd02c0c` and `cd282c9c`: one implementation of the grouped read, "Abandoned" only when every step is abandoned or skipped, no "Done" over an open step, an unnumbered phase kept, a copy only dated again by a merge set aside. Not done: a finished epic with open tasks can read "overdue" (R2-8).
+
+The third pass looked at the pilot's two conditions on the documents. Condition 1 (`st-20` never reads `st-200`) held. Three findings, all fixed, each with a test seen failing first:
+
+| Finding | Answer |
+|---|---|
+| D-1, major: with one story name in two repositories, the page showed the progress of one and offered a verdict on the other, unannounced | The page asks for the documents, the verdicts and the decision in the repository whose progress it shows (`render/needs.mjs`). |
+| D-2: a copy dated again by a merge could hide the edited one from the documents | Set aside when its state and documents are the checkout's. |
+| D-3: a failed group of repositories vanished without a word | A screen that shows every story keeps "Loading" until every group has answered. |
+
+Known limit, left as is: a worktree edited after the page was read is not announced; the verdict stays bound to the digest and the source that were read.

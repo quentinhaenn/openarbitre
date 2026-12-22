@@ -311,6 +311,8 @@ fn an_untouched_worktree_copy_loses_to_the_checkout_as_in_the_list_st233() {
     later(60);
     assert_eq!(txt(&docs(&f, &main), "source"), main);
     later(900);
+    assert_eq!(txt(&docs(&f, &main), "source"), main); // only dated again
+    file(&wt, "02_specs.md", "revised");
     assert_eq!(txt(&docs(&f, &main), "source"), wt);
 }
 
@@ -346,6 +348,20 @@ fn a_worktree_of_st_200_never_supplies_the_documents_of_st_20_st233() {
     assert_eq!(read(), (wt("st-20-w1"), "from st-20-w1".into()));
     copy_at(&wt("st-20"), "ST-20", "from st-20", 700);
     assert_eq!(read(), (wt("st-20"), "from st-20".into()));
+}
+
+#[test]
+fn a_copy_only_dated_again_does_not_hide_the_one_that_was_edited_st233() {
+    let f = fx("pd-redated");
+    let main = f.dir.join("main").to_str().unwrap().to_string();
+    let wt = |n: &str| format!("{main}/.claude/worktrees/{n}");
+    copy_at(&main, "ST-197", "same", 0);
+    copy_at(&wt("st-197"), "ST-197", "same", 900); // a merge
+    copy_at(&wt("st-197-replan"), "ST-197", "edited", 600);
+    let d = f
+        .run(DOCUMENTS, &[("story", "ST-197")], &[("repo", &[&*main])])
+        .unwrap();
+    assert_eq!(txt(&d, "source"), wt("st-197-replan"));
 }
 
 #[test]

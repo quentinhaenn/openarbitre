@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { twoCopiesLine, abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story, cellWords, finished, CELL_MARK, repoGroups, joinStories, openTasks, openTasksLine, notDone } from './progress.ts'
+import { allStories, twoCopiesLine, abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story, cellWords, finished, CELL_MARK, repoGroups, joinStories, openTasks, openTasksLine, notDone } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -274,6 +274,9 @@ test('the repositories are asked in groups of 20 and the answers joined: a store
   assert.deepEqual(joinStories([failed, second])!.map((s) => s.story), ['a', 'b', 's'])
   assert.equal(joinStories([failed, failed]), null)
   assert.equal(joinStories(null), null)
+  assert.equal(allStories([failed, second]), null) // a list with a hole is not shown as the whole
+  assert.deepEqual(allStories([second])!.map((s) => s.story), ['a', 'b', 's'])
+  assert.equal(allStories(null), null)
   const joined = joinStories([answer(row('b', 'repo', '/r0'), row('s', 'store')), second])!
   assert.deepEqual(joined.map((s) => `${s.story}${s.repo}`), ['a/r20', 'b/r0', 'b/r20', 's'])
 })

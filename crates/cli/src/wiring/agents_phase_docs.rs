@@ -222,12 +222,24 @@ fn own_root(root: &Path, story: &str) -> bool {
 
 /// The newest copy (checkout first on a tie) and the roots of the others that differ.
 fn newest(repos: &[String], story: &str) -> Option<(Copy, Vec<String>)> {
-    let mut all: Vec<Copy> = repos
-        .iter()
-        .flat_map(|r| roots_of(Path::new(r)))
-        .filter(|root| own_root(root, story))
-        .filter_map(|root| read_copy(&root, story))
-        .collect();
+    let mut all: Vec<Copy> = Vec::new();
+    for repo in repos {
+        let mut checkout = None;
+        for (i, root) in roots_of(Path::new(repo)).into_iter().enumerate() {
+            let Some(c) = own_root(&root, story)
+                .then(|| read_copy(&root, story))
+                .flatten()
+            else {
+                continue;
+            };
+            if i == 0 {
+                checkout = Some(c.digest.clone());
+            } else if checkout.as_ref() == Some(&c.digest) {
+                continue; // the checkout's very files, only dated again by a merge
+            }
+            all.push(c);
+        }
+    }
     let mut best = 0;
     for (i, c) in all.iter().enumerate() {
         if c.rank > all[best].rank {

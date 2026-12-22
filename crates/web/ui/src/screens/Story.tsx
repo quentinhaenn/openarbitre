@@ -2,7 +2,7 @@
 import { AlertTriangle, ArrowLeft, Ban, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, Lock, Pause, SkipForward, X } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { clearIf } from '../card.ts'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, groups, kindWord, NOTE_MAX, NOTHING_SENT, joinStories, notDone, noteTarget, openTasks, openTasksLine, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, twoCopiesLine, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, groups, kindWord, NOTE_MAX, NOTHING_SENT, allStories, notDone, noteTarget, openTasks, openTasksLine, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, twoCopiesLine, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -18,7 +18,7 @@ export function useStories(repos: string[]): Story[] | null {
   const { can } = useStore()
   const r = useReads(ACTION, repoGroups(repos).map((repo) => ({ repo })))
   const c = useRead(CHANTIER_LIST, {}, can([CHANTIER_LIST]).real)
-  const stories = joinStories(r)
+  const stories = allStories(r)
   return can([ACTION]).real && stories ? withAlerts(stories, c?.ok ? c.data : {}) : null
 }
 
@@ -188,7 +188,7 @@ function PhaseReview({ s }: { s: Story }) {
   const { presence, run, can } = useStore()
   const [note, setNote] = useState('')
   const [said, setSaid] = useState('')
-  const repos = absolute([s.repo, ...(useProjects().data?.projects ?? []).flatMap((p) => p.repos)])
+  const repos = absolute([s.repo]) // the repository whose progress is shown, never one of the same story name
   const real = can([DOCUMENTS]).real
   const r = useRead(DOCUMENTS, { story: s.story, repo: repos }, real)
   const v = useRead(VERDICTS, { story: s.story, repo: repos }, real)

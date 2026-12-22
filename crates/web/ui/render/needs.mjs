@@ -10,17 +10,18 @@ import { cleanup, connect, findChrome, launchChrome, openPage, serveDist } from 
 const engine = (cfg) => {
   let generation = 0
   let wake
-  window.__stub = { bump: (patch) => { Object.assign(cfg.answers, patch); generation++; wake?.() } }
+  window.__stub = { asked: [], bump: (patch) => { Object.assign(cfg.answers, patch); generation++; wake?.() } }
   const reply = (body) => new Response(JSON.stringify(body))
   window.fetch = async (url) => {
     const action = String(url).split('?')[0].replace('/api/', '')
     if (action === 'changes') { await new Promise((r) => (wake = r)); return reply({ ok: true, data: { generation } }) }
+    window.__stub.asked.push([action, new URL(url, location.href).searchParams.get('input')])
     if (cfg.hold.includes(action)) await new Promise(() => {})
     const data = cfg.refuse.includes(action) ? undefined : cfg.answers[action]
     return reply(data ? { ok: true, data } : { ok: false, error: { id: 'refused', message: 'refused' } })
   }
 }
-const SOURCES = ['agents.session.list', 'agents.gesture.list', 'agents.gesture.show', 'agents.progress.list', 'anvil.kg.question.list', 'anvil.project.list', 'agents.chantier.list', 'agents.roadmap.left']
+const SOURCES = ['agents.session.list', 'agents.gesture.list', 'agents.gesture.show', 'agents.progress.list', 'anvil.kg.question.list', 'anvil.project.list', 'agents.chantier.list', 'agents.roadmap.left', 'agents.story.documents', 'agents.story.verdicts']
 const EMPTY = { 'anvil.module.list': { modules: [] }, 'agents.session.list': { sessions: [] }, 'agents.gesture.list': { gestures: [] }, 'agents.progress.list': { stories: [] }, 'anvil.kg.question.list': { questions: [] }, 'anvil.project.list': { projects: [] }, 'agents.chantier.list': { chantiers: [] }, 'agents.roadmap.left': { blocks: [] } }
 
 async function served({ hold = [], refuse = [], without = [], answers = {} } = {}) {
@@ -77,6 +78,20 @@ async function hiddenRequests() {
     assert.match(got.head, /at least 0$/)
   }
   assert.equal((await says({ answers: gestures('done') }, 'Nothing waits for you')).status, '')
+}
+
+// Two repositories hold a story of one name: the documents are asked for the one whose progress is shown (ST-233).
+async function documents() {
+  const row = (repo) => ({ story: 'ST-1', title: repo, repo, source: 'repo', steps: [{ name: '4_plan', state: 'to_validate' }], tasks: [] })
+  const found = { found: true, source: '/a', digest: 'd', disagree: [], progress_source: '/a/.claude/worktrees/lead', docs: [], phases: [{ name: '4_plan', state: 'to_validate' }] }
+  const p = await served({ answers: { 'anvil.project.list': { projects: [{ id: 'p', name: 'p', repos: ['/a', '/b'] }] }, 'agents.progress.list': { stories: [row('/a'), row('/b')] }, 'agents.story.documents': found, 'agents.story.verdicts': { verdicts: [] } } })
+  await p.goto('#/roadmap?g=ST-1')
+  assert.ok(await p.waitFor(() => [...document.querySelectorAll('button')].some((b) => /^Approve 4_plan/.test(b.innerText)), 5000), 'the verdict is offered')
+  const got = await p.evaluate(() => ({ text: document.body.innerText, asked: window.__stub.asked.filter(([a]) => a.startsWith('agents.story.')).map(([a, i]) => `${a} ${JSON.parse(i).repo.join()}`) }))
+  assert.deepEqual([...new Set(got.asked)].sort(), ['agents.story.documents /a', 'agents.story.verdicts /a'])
+  const line = got.text.indexOf('The progress shown above comes from another copy of this story: /a/.claude/worktrees/lead.')
+  assert.ok(line >= 0 && line < got.text.indexOf('Approve 4_plan'), 'another copy is said before the verdict')
+  await p.close()
 }
 
 // The scroll place comes back even when a source is refused.
@@ -164,6 +179,7 @@ try {
   await states()
   await hiddenRequests()
   await scrolls()
+  await documents()
   await moves()
   console.log(`PASS ST-232 needs you\nscreenshots: ${out}`)
 } finally {
