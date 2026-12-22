@@ -45,9 +45,11 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "rules and task law, restore laws/task.law from 3abf5d7a and renumber TR-01/INV-04/REF-04 (RG-197-28); exit compile --check zero duplicate_id (TF)",
-      "pr": 1
+      "status": "in_progress",
+      "note": "skeleton + red tests",
+      "pr": 1,
+      "started": "2026-12-22T00:32:59+00:00",
+      "at": "2026-12-22T00:32:59+00:00"
     },
     "T-2": {
       "status": "todo",

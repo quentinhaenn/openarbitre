@@ -119,3 +119,9 @@ impl Refusal {
         ActionError::refusal(self.id, message).with_data(Value::Object(data))
     }
 }
+
+pub const TASK_TRANSITION_REFUSED: &str = "task_transition_refused";
+pub const TASK_UNKNOWN: &str = "task_unknown";
+pub const TASK_INVALID: &str = "task_invalid";
+pub const PLAN_INVALID: &str = "plan_invalid";
+pub const TASK_PHASE_REFUSED: &str = "task_phase_refused";
