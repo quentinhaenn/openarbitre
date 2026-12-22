@@ -1,16 +1,19 @@
 //! Module `repo`: `repo.files`, `repo.file` (ST-206 PR 1, RG-ST206-8, 9, 12, 13, 43), and the
-//! declared-repository check the three reads share.
+//! declared-repository checks the reads and `law.verify` share.
 
 use std::path::Path;
 
 use anvil_core::{
-    ActionDescriptor, ActionError, Context, LocalBoxFuture, Module, ModuleStore, Output, Problem,
-    Property, Schema, Store, StoreError, Value,
+    ActionDescriptor, ActionError, Author, Clock, Context, LocalBoxFuture, Module, ModuleStore,
+    Output, Principal, Problem, Property, Schema, Store, StoreError, Value,
 };
+use anvil_diff::checkout;
 use anvil_diff::reads::{self, Content, ReadError};
+use anvil_memory::record::Project;
 use anvil_sqlite::SqliteStore;
 
 use super::foundation::{action, list, object, prop, string, text};
+use crate::modules::agents::proven;
 
 pub struct Repo;
 
@@ -23,11 +26,22 @@ pub(crate) fn int(minimum: i64, maximum: Option<i64>) -> Schema {
 }
 
 /// The reads that run on a repository the pilot declared, on every caller path (RG-12).
-pub(crate) const READS: [&str; 3] = ["repo.files", "repo.file", "diff.excerpt"];
+pub(crate) const READS: [&str; 4] = ["repo.files", "repo.file", "diff.excerpt", "law.check"];
 
-/// RG-12: `input.repo` belongs to a declared project, else `repo_not_declared`; `Ok` for any other action.
+/// RG-12: `input.repo` belongs to a declared project, else `repo_not_declared`; `law.verify` has its own
+/// rule (`verifiable`); `Ok` for any other action.
 /// Called once, by `call::execute`, the door every surface shares.
-pub(crate) fn declared(name: &str, input: &Value, store: &SqliteStore) -> Result<(), ActionError> {
+pub(crate) fn declared(
+    name: &str,
+    input: &Value,
+    store: &SqliteStore,
+    principal: &Principal,
+    clock: &dyn Clock,
+) -> Result<(), ActionError> {
+    if name == "law.verify" {
+        let cwd = std::env::current_dir().map_err(|_| not_allowed("no working directory"))?;
+        return verifiable(input, &cwd, principal, store, clock);
+    }
     if !READS.contains(&name) {
         return Ok(());
     }
@@ -35,10 +49,7 @@ pub(crate) fn declared(name: &str, input: &Value, store: &SqliteStore) -> Result
     let top = Some(Path::new(repo))
         .filter(|p| p.is_absolute())
         .and_then(|p| p.canonicalize().ok());
-    let projects = crate::store::block_on(anvil_memory::ops::projects(store))
-        .ok()
-        .and_then(|r| r.ok())
-        .unwrap_or_default();
+    let projects = projects(store).unwrap_or_default();
     let known = top.is_some()
         && projects
             .iter()
@@ -55,6 +66,78 @@ pub(crate) fn declared(name: &str, input: &Value, store: &SqliteStore) -> Result
         return Err(anvil_diff::report::not_a_repository(repo));
     }
     Ok(())
+}
+
+fn not_allowed(why: impl Into<String>) -> ActionError {
+    ActionError::refusal("repo_not_declared", why)
+}
+
+fn projects(store: &SqliteStore) -> Option<Vec<Project>> {
+    crate::store::block_on(anvil_memory::ops::projects(store))
+        .ok()
+        .and_then(|r| r.ok())
+}
+
+/// `top` (canonical) is one of `repos`, or a worktree git lists for one of them (RG-209-36).
+fn registered(top: &Path, repos: &[&String]) -> bool {
+    let is = |dir: &Path, want: &Path| dir.canonicalize().is_ok_and(|d| d == want);
+    let declared = |d: &Path| repos.iter().any(|r| is(Path::new(r), d));
+    // asked to the declared main checkout: the `.git` of `top` alone proves nothing
+    declared(top)
+        || checkout::main_tree(top)
+            .and_then(|m| m.canonicalize().map_err(|e| e.to_string()))
+            .is_ok_and(|main| {
+                declared(&main)
+                    && checkout::worktrees(&main).is_ok_and(|l| l.iter().any(|w| is(w, top)))
+            })
+}
+
+/// RG-209-36: where `law.verify` may run, per caller (docs/contract/ST-209.md), else `repo_not_declared`.
+pub(crate) fn verifiable(
+    input: &Value,
+    cwd: &Path,
+    principal: &Principal,
+    store: &SqliteStore,
+    clock: &dyn Clock,
+) -> Result<(), ActionError> {
+    let session = match principal {
+        // ponytail: no `ANVIL_SESSION` reads as the local command line; ceiling in the contract.
+        Principal::LocalCli => return Ok(()),
+        Principal::Pilot => None,
+        Principal::Agent { session } => session.as_deref(),
+        Principal::UntrustedClient => return Err(not_allowed("an untrusted client runs no test")),
+    };
+    let view = ModuleStore::new(store, "agents", Author::Assistant, clock);
+    let me = crate::store::block_on(proven(&view, session))
+        .and_then(|r| r)
+        .map_err(|e| not_allowed(format!("the session cannot be checked: {}", e.message())))?;
+    let dir = cwd.join(text(input, "repo").unwrap_or_default());
+    let top = anvil_diff::repo::root(&dir)?
+        .canonicalize()
+        .map_err(|_| not_allowed("the repository cannot be read"))?;
+    let projects = projects(store).ok_or_else(|| not_allowed("the projects cannot be read"))?;
+    let repos: Vec<&String> = match &me {
+        Some(s) => {
+            if !Path::new(&s.copy).canonicalize().is_ok_and(|c| c == top) {
+                return Err(not_allowed("a session verifies its own working copy only"));
+            }
+            let mine = |r: &String| crate::modules::foundation::memory::same_dir(r, &s.repo);
+            projects
+                .iter()
+                .filter(|p| p.repos.iter().any(mine))
+                .flat_map(|p| &p.repos)
+                .collect()
+        }
+        None => projects.iter().flat_map(|p| &p.repos).collect(),
+    };
+    if registered(&top, &repos) {
+        return Ok(());
+    }
+    Err(not_allowed(if me.is_some() {
+        "the working copy belongs to no repository of the session's project"
+    } else {
+        "neither a repository of a declared project nor a worktree git lists for one"
+    }))
 }
 
 /// A read refusal as the surfaces show it; a git failure is `repository_unreadable`.

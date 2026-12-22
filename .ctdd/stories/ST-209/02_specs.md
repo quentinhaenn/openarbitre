@@ -216,7 +216,7 @@ The legacy field `kind` of `law.status` diagnostics keeps today's values (`synta
 
 ### G. `law.check` (RA-G11, AC10, AC11)
 
-**RG-209-24 Action.** `law.check {repo?, domain, text, worktree?}` (amended 2026-12-22, pilot, P-2 of ST-205: `repo` names the repository, default the working directory, as in `law.status`; the answer stays strictly advisory, no gate reads it); neither `pilot_only` nor `mutating`; no presence. In PR 1 it is reachable by the pilot and the UI only: no role card lists `law.check`, so REF-03 refuses an agent session. Adding it to a card changes card digests (an authorization stop with re-acceptance) and is not planned here. Result: `{domain, file, diagnostics, law_hash, spec_hash, explored, not_explored, rules}`, the same shapes as RG-209-14, -20, -22 for the draft. `law_hash` is the sha256 of `text`'s bytes; `spec_hash` the sha256 of the spec text `law.compile` would write for the draft, `""` when the draft does not parse.
+**RG-209-24 Action.** `law.check {repo, domain, text, worktree?}` (amended 2026-12-22, pilot, P-2 of ST-205: `repo` names the repository; signed the same day: it is required and is the top level of a repository of a declared project, else `repo_not_declared` or `not_a_repository` (RG-12 of ST-206); the answer stays strictly advisory, no gate reads it); neither `pilot_only` nor `mutating`; no presence. In PR 1 it is reachable by the pilot and the UI only: no role card lists `law.check`, so REF-03 refuses an agent session. Adding it to a card changes card digests (an authorization stop with re-acceptance) and is not planned here. Result: `{domain, file, diagnostics, law_hash, spec_hash, explored, not_explored, rules}`, the same shapes as RG-209-14, -20, -22 for the draft. `law_hash` is the sha256 of `text`'s bytes; `spec_hash` the sha256 of the spec text `law.compile` would write for the draft, `""` when the draft does not parse.
 - Given a descriptor check → `pilot_only == false`, `mutating == false` (the catalog refuses `pilot_only` on a non-mutating action).
 - Given the same call twice → identical results.
 
@@ -242,6 +242,14 @@ The legacy field `kind` of `law.status` diagnostics keeps today's values (`synta
 
 **RG-209-30 `law.check` cannot invent values (S1-V9).** The result has no field that evaluates a rule; `rules[].examples` are the generated rows only (Q2). 
 - Given the v2 draft → no key named `evaluated`, `bench`, `outcome` or `value` outside `examples[].value`.
+
+**RG-209-36 Where `law.verify` runs** (signed 2026-12-22, pilot). `law.verify` is `mutating`. Before any test runs, the top level of the checkout holding `repo`, or the current directory when there is no `repo`, is checked per caller, else `repo_not_declared`:
+- pilot interface, and an agent with no session or with a name no session started: a repository of a declared project, or a worktree git lists for one (asked from its main checkout; the `.git` file of the checkout alone is not trusted);
+- session proven by its token: its own working copy only, and that copy belongs to a repository of the session's project; the role card check still runs;
+- local command line: no limit (current trust model). A caller is taken for it when `ANVIL_SESSION` is absent, so an agent that removes it escapes this rule; it could also run `cargo test` directly.
+A session, project list or repository that cannot be read refuses.
+- Given a session and the copy of another session → `repo_not_declared`, no test runs.
+- Given a separate clone of a declared repository, or a folder whose `.git` file points at it → `repo_not_declared`.
 
 ### H. The S1 verdict and the `agents` laws (AC12-AC16)
 

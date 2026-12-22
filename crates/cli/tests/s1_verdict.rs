@@ -9,9 +9,12 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
+use anvil_core::{Author, SimClock, ready};
 use anvil_ctdd::ast::Rigor;
 use anvil_ctdd::spec::{Spec, SpecRule};
 use anvil_ctdd::verdict::{Kind, Outcome, guarantee, records, verdicts};
+use anvil_memory::ops::{self, Ctx};
+use anvil_sqlite::{Options, SqliteStore};
 use support::*;
 
 const B0: &str = "b41400e5d9cf641ea953fbb70ed96ce2256d8e8e";
@@ -330,9 +333,19 @@ fn s1_four_distinct_reads_4_distinct_cases_minimum_10() {
 
 // T-15: the real `law.check` on the v2 draft.
 
+/// `dir` as the repository of a declared project: `law.check` reads no other.
+fn declare(home: &Path, dir: &Path) {
+    let db = SqliteStore::open(&store(home), &Options::default()).unwrap();
+    let clock = SimClock::new(1_800_000_000_000);
+    let ctx = Ctx::new(&clock, Author::UiUser, "declare");
+    let repos = [dir.display().to_string()];
+    ready(ops::set_project(&db, &ctx, "p", "employer", &repos)).unwrap();
+}
+
 fn check_in(dir: &Path, text: &str) -> serde_json::Value {
     let home = tmp("s1-check");
     enable_law(&home);
+    declare(&home, dir);
     let o = cmd(
         &home,
         &[
@@ -342,6 +355,8 @@ fn check_in(dir: &Path, text: &str) -> serde_json::Value {
             "sharing",
             "--text",
             text,
+            "--repo",
+            dir.to_str().unwrap(),
             "--store",
             store(&home).to_str().unwrap(),
             "--json",

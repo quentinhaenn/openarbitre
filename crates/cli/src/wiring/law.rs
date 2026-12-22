@@ -25,7 +25,7 @@ use anvil_ctdd::{Diagnostic, parse::parse, sort::infer};
 use anvil_diff::repo;
 
 use super::code::crates;
-use super::foundation::{action, list, object, prop, string, text};
+use super::foundation::{action, list, mutating, object, prop, string, text};
 use crate::modules::agents::store_path;
 use crate::modules::foundation::memory::same_dir;
 use crate::store::{block_on, map_store, open_existing};
@@ -1551,17 +1551,12 @@ fn worktree(root: &Path, asked: Option<&str>) -> Result<std::path::PathBuf, Acti
     let Some(asked) = asked else {
         return anvil_diff::checkout::main_tree(root).map_err(|e| unreadable(&e));
     };
-    let list = git(root, &["worktree", "list", "--porcelain"])
-        .ok_or_else(|| unreadable("cannot list the worktrees"))?;
+    let list = anvil_diff::checkout::worktrees(root).map_err(|e| unreadable(&e))?;
     let path = Path::new(asked);
     path.is_absolute()
         .then(|| path.canonicalize().ok())
         .flatten()
-        .filter(|p| {
-            list.lines()
-                .filter_map(|l| l.strip_prefix("worktree "))
-                .any(|w| Path::new(w).canonicalize().is_ok_and(|w| &w == p))
-        })
+        .filter(|p| list.iter().any(|w| w.canonicalize().is_ok_and(|w| &w == p)))
         .ok_or_else(|| {
             refusal(
                 "worktree_unknown",
@@ -1570,7 +1565,7 @@ fn worktree(root: &Path, asked: Option<&str>) -> Result<std::path::PathBuf, Acti
         })
 }
 
-/// `law.check {repo?, domain, text, worktree?}`: the diagnostics and facts of a draft, nothing written (RG-209-24..28).
+/// `law.check {repo, domain, text, worktree?}`: the diagnostics and facts of a draft, nothing written (RG-209-24..28).
 fn check(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
     let asked = text(input, "worktree");
     let root = worktree(&repo::root(cwd)?, asked)?;
@@ -1645,7 +1640,7 @@ fn descriptors() -> Vec<ActionDescriptor> {
                 ),
             ],
         ),
-        action(
+        mutating(action(
             "law.verify",
             "Run the tagged tests and print one verdict per rule (PASS, FAIL, VACUOUS, MISSING, DRIFT); stores a record per domain; fails on a blocking verdict.",
             vec![prop(
@@ -1689,7 +1684,7 @@ fn descriptors() -> Vec<ActionDescriptor> {
                     }),
                 ),
             ],
-        ),
+        )),
         action(
             "law.check",
             "Diagnostics and facts of a draft law text against the code of a worktree; evaluates nothing, writes nothing.",
@@ -1703,8 +1698,8 @@ fn descriptors() -> Vec<ActionDescriptor> {
                 prop("text", "The draft law text.", true, string(None)),
                 prop(
                     "repo",
-                    "Repository path (default: the working directory).",
-                    false,
+                    "Absolute path of a repository of a declared project (its top level).",
+                    true,
                     string(None),
                 ),
                 prop(
