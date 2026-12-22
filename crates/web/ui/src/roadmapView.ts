@@ -5,19 +5,25 @@ import type { GEpic } from './gantt.ts'
 import type { Forecast } from './left.ts'
 import { dayWords } from './left.ts'
 import { shownOf } from './model.ts'
-import { cells, type Story } from './progress.ts'
+import { cells, STATE_WORDS, stepWord, unfinished, type Cell, type CellState, type Story } from './progress.ts'
 import { projectOf } from './roadmap.ts'
 import { inScope, type Scope } from './scope.ts'
 
 type Proj = { name: string; environment: string; repos: string[] }
 
 export type Bar = { segments: ('done' | 'current' | 'todo')[]; name: string }
-/** 8 segments from the story's cells; `name` is the current phase, `Done` or `Not started`. */
+const PASSED: CellState[] = ['done', 'validated', 'skipped', 'admin', 'abandoned']
+/** 8 segments from the story's cells; `name` is the current phase, `Done`, `Deferred`, `Abandoned`, `Closed`, `Unknown status` or `Not started`. */
 export const phaseBar = (s: Story): Bar => {
   const cs = cells(s)
   const cur = cs.findIndex((c) => c.state === 'progress' || c.state === 'waiting')
-  const segments = cs.map((c, i): 'done' | 'current' | 'todo' => (c.state === 'done' || c.state === 'skipped' ? 'done' : i === cur ? 'current' : 'todo'))
-  const name = cur >= 0 ? cs[cur].label : !cs.some((c) => c.state === 'todo') && cs.some((c) => c.state === 'done') ? 'Done' : 'Not started'
+  const passed = (c: Cell) => PASSED.includes(c.state)
+  const segments = cs.map((c, i): 'done' | 'current' | 'todo' => (passed(c) ? 'done' : i === cur ? 'current' : 'todo'))
+  const has = (state: CellState) => cs.some((c) => c.state === state)
+  const none = unfinished(s.steps)
+  // a step no column shows still counts: it is never "Done" over a current or deferred one
+  const any = (state: string) => s.steps.some((x) => x.state === state)
+  const name = cur >= 0 ? cs[cur].label : any('unknown') ? 'Unknown status' : has('todo') ? 'Not started' : any('deferred') ? 'Deferred' : s.current ? stepWord(s.current) : none ? STATE_WORDS[none] : cs.some(passed) ? 'Done' : 'Not started'
   return { segments, name }
 }
 

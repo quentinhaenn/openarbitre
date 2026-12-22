@@ -1,0 +1,11 @@
+# ST-233 zones: format in CONTRIBUTING.md.
+Std = [
+  "crates/cli/src/wiring/agents_progress.rs",
+  "crates/cli/src/wiring/agents_progress_tests.rs",
+  "crates/cli/src/wiring/agents_epic.rs",
+]
+Gen = [
+  "crates/web/ui/src/**",
+  "docs/contract/ST-233.md",
+  ".ctdd/stories/ST-233/**",
+]
