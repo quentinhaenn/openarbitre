@@ -74,15 +74,17 @@ export function checksRow(l: Listed, head: string): LedgerRow {
 }
 export const BASE_UNKNOWN = 'Base evaluation unknown: this summary was made before Anvil recorded whether the rules of the base were applied. Compute it again to know.'
 const BASE_REFUSED = 'The rules file of the base is refused: only the rules of this head were applied.'
+/** What must be said of the base's rules next to any reading of the summary; empty when they were applied. */
+export const baseWords = (refused: boolean | null): string => (refused === null ? BASE_UNKNOWN : refused ? BASE_REFUSED : '')
 export function rulesRow(g: GateRead): LedgerRow {
   if (g.kind !== 'read') return unknown('Rules', unreadText(g))
   const rules = g.rules
   if (!rules) return unknown('Rules', 'The declared rules could not be read.')
-  if (rules.length === 0) return unknown('Rules', 'This repository declares no rule: nothing was evaluated.')
+  const base = baseWords(g.baseRefused)
+  if (rules.length === 0) return unknown('Rules', base || 'This repository declares no rule: nothing was evaluated.')
   const named = (state: Rule['state']) => rules.filter((r) => r.state === state).map((r) => r.name)
   const [violated, weakened] = [named('violated'), named('weakened')]
   const all = count(rules.length, 'declared rule')
-  const base = g.baseRefused === null ? BASE_UNKNOWN : g.baseRefused ? BASE_REFUSED : ''
   const also = base && ` ${base}`
   if (violated.length) return { label: 'Rules', state: 'need', word: 'violated', text: `${violated.length} of ${all} violated: ${violated.join(', ')}.${also}` }
   if (weakened.length) return { label: 'Rules', state: 'need', word: 'weakened', text: `This change weakens ${weakened.length} of ${all}: ${weakened.join(', ')}.${also}` }

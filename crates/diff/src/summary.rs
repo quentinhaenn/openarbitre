@@ -474,7 +474,7 @@ pub fn from_report(
 type Specs = BTreeMap<String, (String, Option<anvil_ctdd::spec::Spec>)>;
 
 fn specs_of(root: &std::path::Path, sha: &str) -> Result<Specs, String> {
-    let entries = checkout::tree_entries(root, &["ls-tree", "-r", "-z", "--full-tree", sha])?;
+    let entries = checkout::tree_entries(root, &["ls-tree", "-r", "-z", sha])?;
     let is_spec = |p: &str| {
         p.strip_prefix("laws/")
             .is_some_and(|r| r.ends_with(".spec") && !r.contains('/'))
@@ -492,7 +492,8 @@ fn specs_of(root: &std::path::Path, sha: &str) -> Result<Specs, String> {
         .collect())
 }
 
-/// The sealed form of each of `checks` in the tree `sha`: a test whose local id ends the check path.
+/// The sealed form of each of `checks` in the tree `sha`: a test whose local id ends the check path. `Err` names the
+/// first test file that has no text when a check was found in none of the others: it may be there.
 fn checks_in(
     root: &std::path::Path,
     sha: &str,
@@ -502,13 +503,17 @@ fn checks_in(
     if checks.is_empty() {
         return Ok(Vec::new());
     }
-    let tree = checkout::read_tree(root, sha)?;
+    let tree = checkout::read_tree(root, sha).map_err(|_| "tests".to_string())?;
     let mut tests: Vec<(String, String)> = Vec::new();
+    let mut skipped = None;
     for p in tree.paths.iter().filter(|p| p.ends_with(".rs")) {
         let text = match tree.read(p) {
             Ok(text) => text,
-            Err(FileProblem::CannotRead) => return Err(format!("{p} cannot be read")),
-            Err(FileProblem::NotUtf8 | FileProblem::Symlink) => continue,
+            Err(FileProblem::CannotRead | FileProblem::NotUtf8) => {
+                skipped.get_or_insert(p);
+                continue;
+            }
+            Err(FileProblem::Symlink) => continue,
         };
         let index = index(&text);
         let found = index.symbols.into_iter().filter(|s| s.is_test);
@@ -528,6 +533,8 @@ fn checks_in(
                 symbol: c.clone(),
                 body_hash: hash.clone(),
             });
+        } else if let Some(p) = skipped {
+            return Err(p.clone());
         }
     }
     Ok(out)
@@ -570,7 +577,7 @@ pub fn untested_rules(
     }
     let checks: Vec<String> = rules.iter().flat_map(|r| r.checks.clone()).collect();
     let contract = Contract { rules };
-    let sealed = |sha| checks_in(root, sha, &checks, index).map_err(|_| at("tests", sha));
+    let sealed = |sha| checks_in(root, sha, &checks, index).map_err(|what| at(&what, sha));
     match (sealed(base), sealed(head)) {
         (Ok(before), Ok(after)) => (untested(&contract, &before, &after), unread),
         (before, after) => {

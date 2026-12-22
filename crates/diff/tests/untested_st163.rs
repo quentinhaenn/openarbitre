@@ -119,6 +119,67 @@ fn st225_an_unreadable_spec_that_did_not_change_is_not_said() {
     assert_eq!(note(&check_against(&d, Some("main")).unwrap()), None);
 }
 
+/// Rule claims and what could not be read, straight from the two trees.
+fn rules_of(d: &Path) -> (Vec<String>, Vec<String>) {
+    let sha = |r: &str| {
+        let out = Command::new("git")
+            .current_dir(d)
+            .args(["rev-parse", r])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    anvil_diff::summary::untested_rules(
+        d,
+        (&sha("main"), &sha("HEAD")),
+        &anvil_codegraph::extract_rust,
+    )
+}
+
+/// A check found in no test file may be in the one that has no text: nothing is claimed, the file is named.
+#[test]
+fn st225_a_test_file_without_text_is_named_when_a_check_is_not_found() {
+    let d = repo("bad-test");
+    fs::write(
+        d.join("src/lib.rs"),
+        [LIB.as_bytes(), b"// \xff\n"].concat(),
+    )
+    .unwrap();
+    git(&d, &["commit", "-q", "-am", "not text"]);
+    let (rules, unread) = rules_of(&d);
+    assert_eq!(rules, Vec::<String>::new());
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert!(unread[0].starts_with("src/lib.rs at "), "{unread:?}");
+}
+
+/// The same with the object of the file missing from the clone.
+#[test]
+fn st225_a_missing_test_object_is_not_a_missing_test() {
+    let d = repo("lost-test");
+    let out = Command::new("git")
+        .current_dir(&d)
+        .args(["rev-parse", "main:src/lib.rs"])
+        .output()
+        .unwrap();
+    let oid = String::from_utf8(out.stdout).unwrap();
+    let (dir, file) = oid.trim().split_at(2);
+    fs::remove_file(d.join(".git/objects").join(dir).join(file)).unwrap();
+    let (rules, unread) = rules_of(&d);
+    assert_eq!(rules, Vec::<String>::new());
+    assert_eq!(unread.len(), 2, "both sides hold it: {unread:?}");
+}
+
+/// A file without text elsewhere is no news when every check is found.
+#[test]
+fn st225_a_file_without_text_is_not_said_when_the_checks_are_found() {
+    let d = repo("bad-other");
+    fs::write(d.join("src/other.rs"), b"// \xff\n").unwrap();
+    git(&d, &["add", "-A"]);
+    git(&d, &["commit", "-q", "-m", "a fixture"]);
+    let (rules, unread) = rules_of(&d);
+    assert_eq!((rules, unread), (vec!["REF-01".to_string()], vec![]));
+}
+
 /// Two reasons for a note are both kept.
 #[test]
 fn st225_the_note_keeps_the_refused_base_and_the_unread_spec() {

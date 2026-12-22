@@ -310,7 +310,7 @@ pub fn base_refused_note(problems: usize) -> String {
 /// Note when changed law rules could not be compared with their checks (ST-225).
 pub fn unread_rules_note(what: &[String]) -> String {
     format!(
-        "changed law rules not fully compared: {} cannot be read",
+        "changed law rules not fully compared: {} cannot be read or parsed",
         what.join(", ")
     )
 }

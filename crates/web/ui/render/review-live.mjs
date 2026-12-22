@@ -548,6 +548,11 @@ try {
   assert.match(await text('.ledger'), /cccccccc/, 'the checks of the other head are not claimed')
   await shot('moved')
 
+  // the old list says it too, and offers to compute again (ST-225)
+  S = { ...fresh(), oldSummary: true }
+  await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}&t=base`)
+  await wait(() => /Base evaluation unknown/.test(document.body.innerText) && [...document.querySelectorAll('button')].some((b) => /Compute decision summary/.test(b.textContent)), 'the old list says the base evaluation is unknown')
+
   S = fresh()
   await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}`)
   await wait(() => !!document.querySelector('button[aria-expanded="true"]') && [...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Merge'), 'the old list opens on the pull request, with its merge')

@@ -55,6 +55,7 @@ test('rules: a summary is clean only when it says the base rules were applied (S
   assert.equal(both.word, 'violated')
   assert.match(both.text, /^1 of 1 declared rule violated: a\. .*only the rules of this head were applied/)
   assert.match(rulesRow(read({ rules: [rule('a', 'weakened')], base_refused: undefined })).text, /Base evaluation unknown/)
+  assert.match(rulesRow(read({ rules: [], base_refused: undefined })).text, /Base evaluation unknown/, 'no rule may be a refused base')
   for (const g of [{ kind: 'loading' }, { kind: 'down' }, { kind: 'off' }, { kind: 'refused', id: 'x', text: 'x: y' }] as GateRead[]) assert.equal(rulesRow(g).state, 'unknown', g.kind)
 })
 
