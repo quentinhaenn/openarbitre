@@ -1,15 +1,19 @@
 //! Facts of a law for `law.status` v2 and `law.check` (RG-209-20..30): projections over the existing passes.
 use crate::{
     ast::{Law, Rule},
-    check::Exploration,
-    diag::{Diagnostic, Pos, Range},
+    check::{Exploration, Severity, explore},
+    diag::{Diagnostic, Pos, Range, Source},
     examples::{Example, of_rule},
+    lex::{Kw, Tok, lex},
+    parse::parse,
     resolve::{Status, resolve},
-    sort::Sorts,
-    spec::{Spec, build},
+    revision::sha256_hex,
+    sort::{Sorts, infer},
+    spec::{Spec, build, print},
     symbols::Symbols,
+    trace::{self, LawFile},
 };
-use alloc::{string::String, vec, vec::Vec};
+use alloc::{format, string::String, vec, vec::Vec};
 
 /// Exactly one of the two per domain (RG-209-20).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,13 +131,99 @@ fn facts_of(law: &Law, sorts: &Sorts, syms: &dyn Symbols, spec: &Spec) -> Vec<Ru
         .collect()
 }
 
-/// Compiles `text` as `laws/<domain>.law` against `syms`; `others` are `(domain, law text)` of the other laws; `spec_drift` is not raised.
+/// Compiles `text` as `laws/<domain>.law` against `syms`; `others` are `(domain, law text)` of the other laws; `spec_drift` is not raised (RG-209-25, -26).
 pub fn draft(
     domain: &str,
     text: &str,
     syms: &dyn Symbols,
     others: &[(String, String)],
 ) -> DraftResult {
-    let _ = (domain, text, syms, others);
-    todo!("ST-209 T-11: RG-209-25, RG-209-26")
+    let file = format!("laws/{domain}.law");
+    let law_hash = sha256_hex(text.as_bytes());
+    let (law, mut diagnostics) = parse(text);
+    if !diagnostics.is_empty() {
+        return DraftResult {
+            diagnostics: diagnostics.into_iter().map(|d| d.in_file(&file)).collect(),
+            law_hash,
+            spec_hash: String::new(),
+            explored: explored(None, None),
+            rules: Vec::new(),
+        };
+    }
+    if law.domain != domain {
+        diagnostics.extend(mismatch(domain, text, &law.domain));
+    }
+    let (sorts, sort_diags) = infer(&law);
+    diagnostics.extend(sort_diags);
+    let exp = explore(&law, &sorts);
+    diagnostics.extend(
+        exp.findings
+            .iter()
+            .filter(|f| f.severity != Severity::Note)
+            .map(|f| f.to_diagnostic(&law)),
+    );
+    diagnostics.extend(
+        resolve(&law, &sorts, syms, true)
+            .reports
+            .into_iter()
+            .map(|r| r.diag),
+    );
+    // The draft goes last: a rule id already taken is reported on it.
+    let mut laws: Vec<LawFile> = others
+        .iter()
+        .filter_map(|(d, t)| {
+            let (law, diags) = parse(t);
+            diags.is_empty().then(|| LawFile {
+                path: format!("laws/{d}.law"),
+                law,
+            })
+        })
+        .collect();
+    laws.push(LawFile {
+        path: file.clone(),
+        law: law.clone(),
+    });
+    let traced = trace::check(&trace::Input {
+        laws: &laws,
+        syms,
+        committed: &[],
+        base: &[],
+        tasks: None,
+        phase_skeleton_done: false,
+    });
+    diagnostics.extend(
+        traced
+            .into_iter()
+            .filter(|r| r.file == file)
+            .map(|r| r.diag),
+    );
+    let spec = build(&law, &sorts, syms, &exp);
+    DraftResult {
+        diagnostics: diagnostics.into_iter().map(|d| d.in_file(&file)).collect(),
+        law_hash,
+        spec_hash: sha256_hex(print(&spec).as_bytes()),
+        explored: explored(Some(&law), Some(&exp)),
+        rules: facts_of(&law, &sorts, syms, &spec),
+    }
+}
+
+/// `domain_mismatch` on the `\domain` term (RG-209-26).
+fn mismatch(domain: &str, text: &str, written: &str) -> Option<Diagnostic> {
+    let (toks, _) = lex(text);
+    let at = &toks
+        .windows(2)
+        .find(|w| w[0].kind == Tok::Keyword(Kw::Domain))?[1];
+    let mut d = Diagnostic::at(
+        Source::Parse,
+        "domain_mismatch",
+        at.line,
+        at.col,
+        format!("the draft is domain `{written}`, not `{domain}`"),
+    );
+    let end = u32::try_from(written.chars().count()).unwrap_or(u32::MAX);
+    d.range = d.range.map(|mut r| {
+        r.end.col = at.col.saturating_add(end).saturating_sub(1);
+        r
+    });
+    Some(d)
 }

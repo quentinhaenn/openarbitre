@@ -12,9 +12,9 @@ use anvil_core::{
     Problem, Property, Schema, Status, Store, StoreError, Value,
 };
 use anvil_ctdd::check::{Exploration, Severity, explore};
-use anvil_ctdd::diag::{Pos, Range};
+use anvil_ctdd::diag::{Pos, Range, Source};
 use anvil_ctdd::examples::Mark;
-use anvil_ctdd::facts::{Explored, RuleFacts, explored, rule_facts};
+use anvil_ctdd::facts::{Explored, RuleFacts, draft, explored, rule_facts};
 use anvil_ctdd::revision::{Revision, Row, VerdictRecord, sha256_hex, stale};
 use anvil_ctdd::sort::Sorts;
 use anvil_ctdd::spec::{Spec, build, parse as parse_spec, print};
@@ -437,18 +437,20 @@ fn check_crates<'a>(specs: impl Iterator<Item = &'a Spec>) -> BTreeSet<String> {
         .collect()
 }
 
+/// Trimmed standard output of a git command in `root`; `None` when it fails.
+fn git(root: &Path, args: &[&str]) -> Option<String> {
+    std::process::Command::new("git")
+        .current_dir(root)
+        .args(args)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+}
+
 // ponytail: the root `Cargo.lock` is not read as dirty (cargo rewrites it during the run); a hand edit of it never stales a verdict.
 /// Revision of `domain` read from the working tree now (RG-209-9); `clean` is the targeted `dirty` (D-1): tracked changes, and untracked files under `laws/` or in a verified package.
 fn revision(root: &Path, names: &[String], domain: &str, spec: Option<&Spec>) -> Revision {
-    let git = |args: &[&str]| {
-        std::process::Command::new("git")
-            .current_dir(root)
-            .args(args)
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-    };
     let wanted = check_crates(spec.into_iter());
     let mut untracked: Vec<String> = ["ls-files", "--others", "--exclude-standard", "--", "laws"]
         .map(String::from)
@@ -469,17 +471,20 @@ fn revision(root: &Path, names: &[String], domain: &str, spec: Option<&Spec>) ->
     let hash =
         |p: String| std::fs::read(root.join(p)).map_or_else(|_| String::new(), |b| sha256_hex(&b));
     Revision {
-        head: git(&["rev-parse", "HEAD"]).unwrap_or_default(),
-        clean: git(&[
-            "status",
-            "--porcelain",
-            "--untracked-files=no",
-            "--",
-            ".",
-            ":(exclude)Cargo.lock",
-        ])
+        head: git(root, &["rev-parse", "HEAD"]).unwrap_or_default(),
+        clean: git(
+            root,
+            &[
+                "status",
+                "--porcelain",
+                "--untracked-files=no",
+                "--",
+                ".",
+                ":(exclude)Cargo.lock",
+            ],
+        )
         .is_some_and(|s| s.is_empty())
-            && git(&untracked).is_some_and(|s| s.is_empty()),
+            && git(root, &untracked).is_some_and(|s| s.is_empty()),
         law_hash: hash(format!("laws/{domain}.law")),
         spec_hash: hash(spec_path(domain)),
     }
@@ -1311,14 +1316,75 @@ pub(super) fn run(
     crate::store::block_on(run_in(action, input, cwd, db, &ctx))?
 }
 
+/// The tree `law.check` reads: `asked` when it is a worktree of the repository of `root`, else the main checkout (RG-209-27).
+fn worktree(root: &Path, asked: Option<&str>) -> Result<std::path::PathBuf, ActionError> {
+    let unreadable = |e: &str| anvil_diff::report::repository_unreadable(e);
+    let Some(asked) = asked else {
+        return anvil_diff::checkout::main_tree(root).map_err(|e| unreadable(&e));
+    };
+    let list = git(root, &["worktree", "list", "--porcelain"])
+        .ok_or_else(|| unreadable("cannot list the worktrees"))?;
+    let path = Path::new(asked);
+    path.is_absolute()
+        .then(|| path.canonicalize().ok())
+        .flatten()
+        .filter(|p| {
+            list.lines()
+                .filter_map(|l| l.strip_prefix("worktree "))
+                .any(|w| Path::new(w).canonicalize().is_ok_and(|w| &w == p))
+        })
+        .ok_or_else(|| {
+            refusal(
+                "worktree_unknown",
+                format!("{asked:?} is no worktree of the repository"),
+            )
+        })
+}
+
 /// `law.check {domain, text, worktree?}`: the diagnostics and facts of a draft, nothing written (RG-209-24..28).
 fn check(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
-    let _ = (input, cwd, db);
-    // ponytail: a refusal, not todo!(): conformance calls every action; ST-209 T-11 replaces it
-    Err(refusal(
-        "law_check_unimplemented",
-        "ST-209 T-11: law.check is a skeleton",
-    ))
+    let asked = text(input, "worktree");
+    let root = worktree(&repo::root(cwd)?, asked)?;
+    let names = repo::list(&root)?;
+    let domain = text(input, "domain").unwrap_or_default();
+    let file = format!("laws/{domain}.law");
+    if !is_law_path(&file) || !names.contains(&file) {
+        return Err(refusal(
+            "domain_unknown",
+            format!("there is no {file} in {}", root.display()),
+        ));
+    }
+    let mut others = Vec::new();
+    for p in names.iter().filter(|p| is_law_path(p) && **p != file) {
+        let law = repo::read_file(&root, p)
+            .map_err(|_| refusal("law_unreadable", format!("cannot read {p}")))?;
+        let stem = p.trim_start_matches("laws/").trim_end_matches(".law");
+        others.push((stem.to_string(), law));
+    }
+    let draft_text = text(input, "text").unwrap_or_default();
+    let found = draft(domain, draft_text, &index(&root, &names, db), &others);
+    let diagnostics = found
+        .diagnostics
+        .iter()
+        .map(|d| {
+            let kind = match d.source {
+                Source::Parse => "syntax",
+                Source::Sort => "sort",
+                Source::Model => "model_check",
+                _ => "resolve",
+            };
+            typed_value(kind, d)
+        })
+        .collect();
+    Ok(object(vec![
+        ("domain", Value::Str(domain.to_string())),
+        ("file", Value::Str(file)),
+        ("diagnostics", Value::List(diagnostics)),
+        ("law_hash", Value::Str(found.law_hash)),
+        ("spec_hash", Value::Str(found.spec_hash)),
+        ("rules", rules_value(&found.rules)),
+        explored_entry(&found.explored),
+    ]))
 }
 
 fn descriptors() -> Vec<ActionDescriptor> {
@@ -1420,7 +1486,7 @@ fn descriptors() -> Vec<ActionDescriptor> {
                     "diagnostics",
                     "Typed diagnostics.",
                     true,
-                    list(Schema::Object(vec![])),
+                    list(diag_schema()),
                 ),
                 prop("law_hash", "sha256 of the text.", true, string(None)),
                 prop(
@@ -1429,12 +1495,9 @@ fn descriptors() -> Vec<ActionDescriptor> {
                     true,
                     string(None),
                 ),
-                prop(
-                    "rules",
-                    "Facts per rule.",
-                    true,
-                    list(Schema::Object(vec![])),
-                ),
+                prop("rules", "Facts per rule.", true, list(rule_schema())),
+                explored_prop(),
+                not_explored_prop(),
             ],
         ),
         action(
