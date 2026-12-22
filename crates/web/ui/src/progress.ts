@@ -4,7 +4,7 @@ import { ageWords } from './orchestrator.ts'
 
 export const ACTION = 'agents.progress.list'
 
-export type Step = { name: string; state: string; reason: string }
+export type Step = { name: string; state: string; reason: string; by?: string }
 export type Task = { id: string; status: string; note: string; at: string; pr: number }
 export type Story = {
   story: string
@@ -42,7 +42,7 @@ export function toStories(d: Obj): Story[] {
       current: str(o, 'current') ?? '',
       waiting: str(o, 'waiting') ?? '',
       end: str(o, 'end') ?? '',
-      steps: list(o, 'steps').map((s) => ({ name: str(s, 'name') ?? '', state: str(s, 'state') ?? '', reason: str(s, 'reason') ?? '' })),
+      steps: list(o, 'steps').map((s) => ({ name: str(s, 'name') ?? '', state: str(s, 'state') ?? '', reason: str(s, 'reason') ?? '', by: str(s, 'by') ?? '' })),
       tasks: list(o, 'tasks').flatMap((t) => (str(t, 'id') ? [{ id: str(t, 'id')!, status: str(t, 'status') ?? 'todo', note: str(t, 'note') ?? '', at: str(t, 'at') ?? '', pr: num(t, 'pr') ?? 0 }] : [])),
       plan: { effort: str(plan, 'effort') ?? '', delivery: str(plan, 'delivery') ?? '', watch: str(plan, 'watch') ?? '' },
       decision: str(o, 'decision') ?? '',
@@ -65,8 +65,8 @@ const STEP_WORDS = new Map([['archi', 'architecture'], ['da', 'challenge'], ['sk
 /** A step name in words; an unknown one verbatim. */
 export const stepWord = (name: string): string => STEP_WORDS.get(name) ?? name
 
-export type CellState = 'done' | 'progress' | 'waiting' | 'todo' | 'skipped' | 'na'
-export type Cell = { label: string; state: CellState }
+export type CellState = 'validated' | 'done' | 'admin' | 'deferred' | 'abandoned' | 'unknown' | 'progress' | 'waiting' | 'todo' | 'skipped' | 'na'
+export type Cell = { label: string; state: CellState; reason?: string }
 
 /** Columns (0-based) a step name fills; the store's `code` covers scaffold and build. */
 function slots(name: string): number[] {
@@ -78,7 +78,8 @@ function slots(name: string): number[] {
 }
 
 function cellOf(s: Step): CellState {
-  if (s.state === 'validated') return 'done'
+  if (s.state === 'validated' || s.state === 'done' || s.state === 'deferred' || s.state === 'abandoned' || s.state === 'unknown') return s.state
+  if (s.state === 'admin_closed') return 'admin'
   if (s.state === 'in_progress') return 'progress'
   if (s.state === 'to_validate') return 'waiting'
   if (s.state === 'skipped') return /not required/i.test(s.reason) ? 'na' : 'skipped'
@@ -88,11 +89,18 @@ function cellOf(s: Step): CellState {
 /** Eight cells; a step the story does not have is "not required" (light cycle, store cycle), none at all for an unreadable story. */
 export function cells(s: Story): Cell[] {
   const out: Cell[] = COLUMNS.map((label) => ({ label, state: s.unreadable ? 'todo' : 'na' }))
-  for (const step of s.steps) for (const i of slots(step.name)) out[i].state = cellOf(step)
+  for (const step of s.steps) {
+    const state = cellOf(step)
+    const reason = WITH_REASON.includes(state) ? step.reason : ''
+    for (const i of slots(step.name)) out[i] = { label: out[i].label, state, ...(reason && { reason }) }
+  }
   return out
 }
+const WITH_REASON: CellState[] = ['skipped', 'admin', 'deferred', 'abandoned', 'unknown']
 
-export const CELL_WORDS: Record<CellState, string> = { done: 'done', progress: 'in progress', waiting: 'waiting for you', todo: 'not started', skipped: 'skipped', na: 'not required for this kind of code' }
+export const CELL_WORDS: Record<CellState, string> = { validated: 'validated by the pilot', done: 'finished, no validation recorded', admin: 'closed administratively, not validated', deferred: 'deferred', abandoned: 'abandoned', unknown: 'unknown status', progress: 'in progress', waiting: 'waiting for you', todo: 'not started', skipped: 'skipped', na: 'not required for this kind of code' }
+/** A cell in words, with its recorded reason or raw status. */
+export const cellWords = (c: Cell): string => (c.reason ? (c.state === 'unknown' ? `${CELL_WORDS.unknown} “${c.reason}”` : `${CELL_WORDS[c.state]}: ${c.reason}`) : CELL_WORDS[c.state])
 
 // ---- kind of code, state ----
 
@@ -106,18 +114,19 @@ export function titleOf(s: Story): string {
   return t.toLowerCase().startsWith(s.story.toLowerCase()) && /^[\s—–:-]/.test(rest) ? rest.replace(/^[\s—–:-]+/, '') : t
 }
 
-export type State = 'unreadable' | 'waiting' | 'ended' | 'done' | 'progress' | 'todo'
+export type State = 'unreadable' | 'waiting' | 'ended' | 'deferred' | 'done' | 'progress' | 'todo'
 export function stateOf(s: Story): State {
   if (s.unreadable) return 'unreadable'
   if (s.end) return 'ended'
   if (s.waiting === 'plan' || s.steps.some((x) => x.state === 'to_validate')) return 'waiting'
+  if (s.current === '' && s.steps.some((x) => x.state === 'deferred')) return 'deferred'
   if (s.steps.length > 0 && s.current === '') return 'done'
-  if (s.steps.some((x) => x.state === 'validated' || x.state === 'in_progress')) return 'progress'
+  if (s.steps.some((x) => x.state === 'validated' || x.state === 'done' || x.state === 'in_progress')) return 'progress'
   return 'todo'
 }
 
 const END: Record<string, string> = { ended: 'Ended', abandoned: 'Abandoned', outside_cycle: 'Outside the cycle' }
-export const STATE_WORDS: Record<Exclude<State, 'ended'>, string> = { unreadable: 'Unreadable', waiting: 'Waiting for you', done: 'Done', progress: 'In progress', todo: 'Not started' }
+export const STATE_WORDS: Record<Exclude<State, 'ended'>, string> = { unreadable: 'Unreadable', waiting: 'Waiting for you', deferred: 'Deferred', done: 'Done', progress: 'In progress', todo: 'Not started' }
 export const stateWord = (s: Story): string => {
   const st = stateOf(s)
   return st === 'ended' ? (END[s.end] ?? 'Ended') : STATE_WORDS[st]
@@ -164,7 +173,7 @@ export function sinceWords(at: string, now: number): string {
   return Number.isNaN(t) ? at : (ageWords((now - t) / 1000) ?? 'just now')
 }
 
-export const TASK_WORDS: Record<string, string> = { todo: 'Not started', in_progress: 'In progress', done: 'Done', blocked: 'Blocked' }
+export const TASK_WORDS: Record<string, string> = { todo: 'Not started', in_progress: 'In progress', done: 'Done', blocked: 'Blocked', abandoned: 'Abandoned' }
 export const taskCounts = (tasks: Task[]) => ({
   all: tasks.length,
   todo: tasks.filter((t) => t.status === 'todo').length,

@@ -2,7 +2,7 @@
 import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { clearIf } from '../card.ts'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, NOTHING_SENT, noteTarget, OPTION, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, NOTHING_SENT, noteTarget, OPTION, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -22,7 +22,12 @@ export function useStories(repos: string[]): Story[] | null {
 }
 
 const CELL: Record<CellState, string> = {
-  done: 'bg-success text-on-status',
+  validated: 'bg-success text-on-status',
+  done: 'border border-success bg-surface text-success',
+  admin: 'bg-hover text-soft',
+  deferred: 'bg-hover text-soft',
+  abandoned: 'bg-hover text-soft',
+  unknown: 'bg-attention/10 text-attention ring-1 ring-attention/40',
   progress: 'bg-action text-on-action',
   waiting: 'bg-attention text-ink',
   todo: 'border border-line-strong bg-surface',
@@ -30,15 +35,17 @@ const CELL: Record<CellState, string> = {
   na: 'border border-dashed border-line-strong bg-surface',
 }
 const KIND_BADGE: Record<string, string> = { Critical: 'bg-error/10 text-error ring-1 ring-error/40', Normal: 'bg-hover text-ink ring-1 ring-line-strong', Generic: 'bg-hover text-ink' }
-const STATE_BADGE: Record<string, string> = { waiting: 'bg-attention/10 text-attention ring-1 ring-attention/40', progress: 'bg-action/10 text-action ring-1 ring-action/40', done: 'bg-success/10 text-success ring-1 ring-success/40' }
+const STATE_BADGE: Record<string, string> = { waiting: 'bg-attention/10 text-attention ring-1 ring-attention/40', progress: 'bg-action/10 text-action ring-1 ring-action/40', done: 'bg-success/10 text-success ring-1 ring-success/40', deferred: 'bg-hover text-ink ring-1 ring-line-strong' }
 
-function CellMark({ state, label, n }: { state: CellState; label: string; n: number }) {
+function CellMark({ cell, n }: { cell: Cell; n: number }) {
+  const { state, label } = cell
   return (
-    <span title={`${n} ${label}: ${CELL_WORDS[state]}`} className={cx('grid size-[18px] place-items-center rounded text-[10px] font-medium', CELL[state])}>
-      <span className="sr-only">{`${n} ${label}: ${CELL_WORDS[state]}`}</span>
-      {state === 'done' && <Check className="size-3" aria-hidden />}
+    <span title={`${n} ${label}: ${cellWords(cell)}`} className={cx('grid size-[18px] place-items-center rounded text-[10px] font-medium', CELL[state])}>
+      <span className="sr-only">{`${n} ${label}: ${cellWords(cell)}`}</span>
+      {(state === 'validated' || state === 'done') && <Check className="size-3" aria-hidden />}
       {state === 'progress' && <Loader className="size-3" aria-hidden />}
       {state === 'waiting' && '!'}
+      {state === 'unknown' && '?'}
     </span>
   )
 }
@@ -69,7 +76,7 @@ export function StoryTable({ stories }: { stories: Story[] }) {
                 </a>
               </td>
               <td className="px-2 py-2.5">
-                <span className="flex gap-[6px]">{cells(s).map((c, i) => <CellMark key={c.label} state={c.state} label={c.label} n={i + 1} />)}</span>
+                <span className="flex gap-[6px]">{cells(s).map((c, i) => <CellMark key={c.label} cell={c} n={i + 1} />)}</span>
               </td>
               <td className="px-2 py-2.5">
                 <Badge className={STATE_BADGE[stateOf(s)]}>{stateWord(s)}</Badge>
@@ -88,6 +95,7 @@ const TABS = [['Not done', (s: Story) => !finished(s)], ['Done', finished], ['Al
 export function StoriesTable({ stories }: { stories: Story[] }) {
   const [tab, setTab] = useState(0)
   const shown = stories.filter(TABS[tab][1])
+  const present = new Set(shown.flatMap((s) => cells(s).map((c) => c.state)))
   return (
     <Card className="overflow-hidden">
       <CardHead
@@ -105,7 +113,7 @@ export function StoriesTable({ stories }: { stories: Story[] }) {
       <StoryTable stories={shown} />
       {shown.length === 0 && <Empty title="No story here" />}
       <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-2.5 text-xs text-soft">
-        {(Object.keys(CELL) as CellState[]).map((k) => (
+        {(Object.keys(CELL) as CellState[]).filter((k) => present.has(k)).map((k) => (
           <span key={k} className="flex items-center gap-1.5"><span className={cx('size-3 rounded', CELL[k])} aria-hidden />{CELL_WORDS[k]}</span>
         ))}
         <span className="ml-auto">Steps: {COLUMNS.map((c, i) => `${i + 1} ${c}`).join(' · ')}</span>
@@ -218,6 +226,8 @@ function PlanReview({ s }: { s: Story }) {
   }, [s.story, project, s.current])
   const msg = windowMessage(presence?.open)
   const counts = taskCounts(s.tasks)
+  // an abandoned task is in neither number (ST-233)
+  const planned = s.tasks.filter((t) => t.status !== 'abandoned').length
   const { can } = useStore()
   const shown = useRead(CHANTIER_SHOW, { chantier: s.story.toLowerCase() }, can([CHANTIER_SHOW]).real && s.source === 'store')
   const warnings = shown?.ok ? warningsOf(shown.data) : []
@@ -233,7 +243,7 @@ function PlanReview({ s }: { s: Story }) {
         <ol className="flex justify-between">
           {cells(s).map((c, i) => (
             <li key={c.label} className="flex flex-col items-center gap-1.5 text-xs text-soft">
-              <CellMark state={c.state} label={c.label} n={i + 1} />
+              <CellMark cell={c} n={i + 1} />
               <span className={cx(c.state === 'waiting' && 'font-medium text-attention', c.state === 'na' && 'text-soft')}>{c.label}</span>
             </li>
           ))}
@@ -258,7 +268,7 @@ function PlanReview({ s }: { s: Story }) {
             <p className="mt-1 text-[13px] text-soft">Approving lets the orchestrator start the next step right away; it runs no command itself. The planned tasks are listed below.</p>
             <dl className="mt-3 grid grid-cols-[80px_1fr] gap-y-1 text-[13px]">
               <dt className="text-soft">Tasks</dt>
-              <dd>{counts.all}</dd>
+              <dd>{planned}</dd>
               {PLAN_ROWS.map(([label, key]) => (
                 <div key={key} className="contents">
                   <dt className="text-soft">{label}</dt>
@@ -297,7 +307,7 @@ function PlanReview({ s }: { s: Story }) {
       <Card className="overflow-hidden">
         <CardHead
           title="Implementation tasks"
-          sub={s.waiting === 'plan' && counts.all === counts.todo ? `${counts.all} planned tasks, not started: waiting for your review of the plan` : `${counts.done} of ${counts.all} done`}
+          sub={s.waiting === 'plan' && planned === counts.todo ? `${planned} planned tasks, not started: waiting for your review of the plan` : `${counts.done} of ${planned} done`}
           right={
             <div className="flex gap-1 text-xs">
               {([['all', 'All'], ['in_progress', 'In progress'], ['blocked', 'Blocked'], ['todo', 'Not started'], ['done', 'Done']] as const).map(([k, l]) => (
@@ -322,7 +332,7 @@ function PlanReview({ s }: { s: Story }) {
                 <code className="w-10 shrink-0 font-mono text-xs text-soft">{t.id}</code>
                 <span className="min-w-0 flex-1 truncate" title={t.note}>{t.note || 'no note'}</span>
                 <span className={cx('flex w-28 items-center gap-1.5', t.status === 'blocked' && 'font-medium text-error')}>
-                  {t.status === 'done' ? <Check className="size-3.5 text-success" aria-hidden /> : t.status === 'blocked' ? <X className="size-3.5" aria-hidden /> : <Hourglass className="size-3.5 text-soft" aria-hidden />}
+                  {t.status === 'done' ? <Check className="size-3.5 text-success" aria-hidden /> : t.status === 'blocked' || t.status === 'abandoned' ? <X className="size-3.5" aria-hidden /> : <Hourglass className="size-3.5 text-soft" aria-hidden />}
                   {TASK_WORDS[t.status] ?? t.status}
                 </span>
                 <span className="w-24 text-xs text-soft">{t.pr ? `PR ${t.pr}` : 'PR not said'}</span>

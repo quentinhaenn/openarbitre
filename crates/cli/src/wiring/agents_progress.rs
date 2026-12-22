@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use anvil_agents::chantier::Chantier;
+use anvil_agents::chantier::{Actor, Chantier, Phase, State};
 use anvil_agents::session::valid_name;
 use serde_json::Value as Json;
 
@@ -19,7 +19,7 @@ const MAX_REPOS: usize = 20;
 const CHECKOUT_SLACK: Duration = Duration::from_secs(60);
 const MAX_BYTES: u64 = 1 << 20;
 const NOTE_MAX: usize = 200;
-const TASK_STATUS: [&str; 4] = ["todo", "in_progress", "done", "blocked"];
+const TASK_STATUS: [&str; 5] = ["todo", "in_progress", "done", "blocked", "abandoned"];
 
 pub struct Task {
     id: String,
@@ -36,10 +36,17 @@ pub(super) struct Row {
     pub(super) value: Value,
 }
 
+/// One phase as served (ST-233 R-7); `reason` and `by` are empty when not recorded.
+pub struct Step {
+    pub(super) name: String,
+    pub(super) state: &'static str,
+    reason: String,
+    by: String,
+}
+
 #[derive(Default)]
 pub struct Parsed {
-    /// `(name, state, reason)`; the reason is empty unless the step is skipped.
-    pub(super) steps: Vec<(String, &'static str, String)>,
+    pub(super) steps: Vec<Step>,
     tasks: Vec<Task>,
     /// `plan.{effort, delivery, watch}` of the file, empty when absent.
     plan: [String; 3],
@@ -58,14 +65,27 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("name", "Step name.", true),
         word(
             "state",
-            "closed, in_progress, to_validate, validated or skipped.",
+            "closed, in_progress, to_validate, validated, done, skipped, admin_closed, deferred, abandoned or unknown.",
             true,
         ),
-        word("reason", "Why the step was skipped, else empty.", true),
+        word(
+            "reason",
+            "The recorded reason, or the raw value of an unknown status, else empty.",
+            true,
+        ),
+        word(
+            "by",
+            "Who validated or closed the step, empty when not recorded.",
+            true,
+        ),
     ];
     let task = vec![
         word("id", "Task id.", true),
-        word("status", "todo, in_progress, done or blocked.", true),
+        word(
+            "status",
+            "todo, in_progress, done, blocked or abandoned.",
+            true,
+        ),
         word("note", "One-line note, cut at 200 characters.", true),
         word("at", "Time the status was set.", true),
         word(
@@ -100,7 +120,11 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
             Schema::Object(plan),
         ),
         word("source", "store or repo.", true),
-        word("current", "First step not validated.", true),
+        word(
+            "current",
+            "First step not started, in progress, to validate or unknown.",
+            true,
+        ),
         word("waiting", "plan when the plan waits for review.", true),
         word("end", "Empty, ended, outside_cycle or abandoned.", true),
         prop("steps", "Steps in order.", true, list(Schema::Object(step))),
@@ -145,23 +169,7 @@ pub fn read_state(text: &str) -> Option<Parsed> {
     keyed.sort_by_key(|(n, key, ..)| (*n, *key));
     let steps = keyed
         .into_iter()
-        .map(|(_, key, name, v)| {
-            let status = v.get("status").and_then(Json::as_str).unwrap_or("pending");
-            let state = match status {
-                "pending" if *key == current => "in_progress",
-                "pending" => "closed",
-                "to_validate" => "to_validate",
-                "in_progress" => "in_progress",
-                s if s.starts_with("skipped") => "skipped",
-                _ => "validated",
-            };
-            let reason = match status.strip_prefix("skipped") {
-                Some(r) => r.trim_matches(|c: char| c.is_whitespace() || "():-".contains(c)),
-                None => "",
-            };
-            let reason = reason.chars().take(NOTE_MAX).collect();
-            (name.to_string(), state, reason)
-        })
+        .map(|(_, key, name, v)| step_of(name, *key == current, v))
         .collect();
     let mut tasks: Vec<Task> = doc
         .get("tasks")
@@ -191,6 +199,49 @@ pub fn read_state(text: &str) -> Option<Parsed> {
             .take(NOTE_MAX)
             .collect(),
     })
+}
+
+/// The phase states: `.ctdd/stories/ST-233/01_story.md`, R-7.
+fn step_of(name: &str, current: bool, v: &Json) -> Step {
+    let text = |k: &str| v.get(k).and_then(Json::as_str);
+    let cut = |t: &str| t.chars().take(NOTE_MAX).collect::<String>();
+    let raw = match v.get("status") {
+        None | Some(Json::Null) => "pending".to_string(),
+        Some(Json::String(s)) => s.clone(),
+        Some(other) => other.to_string(),
+    };
+    let by = text("by").unwrap_or_default();
+    let state = match raw.as_str() {
+        "pending" | "todo" if current => "in_progress",
+        "pending" | "todo" => "closed",
+        "validated" if by == "pilot" => "validated",
+        "done" | "validated" => "done",
+        "to_validate" => "to_validate",
+        "in_progress" => "in_progress",
+        "admin_closed" => "admin_closed",
+        "deferred" => "deferred",
+        "abandoned" => "abandoned",
+        s if s.starts_with("skipped") => "skipped",
+        _ => "unknown",
+    };
+    let fallback = match state {
+        "skipped" => {
+            raw["skipped".len()..].trim_matches(|c: char| c.is_whitespace() || "():-".contains(c))
+        }
+        "unknown" => &raw,
+        _ => "",
+    };
+    Step {
+        name: name.to_string(),
+        state,
+        reason: cut(text("reason").unwrap_or(fallback)),
+        by: cut(by),
+    }
+}
+
+/// Whether a step is still to be acted on (ST-233 R-8).
+pub(crate) fn open_step(state: &str) -> bool {
+    matches!(state, "closed" | "in_progress" | "to_validate" | "unknown")
 }
 
 /// Strongest zone with at least one path in a `zones.toml` (`Full` > `Std` > `Gen`); empty if none.
@@ -251,16 +302,19 @@ fn task_of(id: &str, t: &Json) -> Task {
 fn row(story: &str, source: &str, p: &Parsed, end_decision: [&str; 2], unreadable: bool) -> Value {
     let [end, decision] = end_decision;
     let text = |v: &str| Value::Str(v.into());
-    let open = |s: &str| s != "validated" && s != "skipped";
-    let current = p.steps.iter().find(|(_, s, _)| open(s));
+    let current = p.steps.iter().find(|s| open_step(s.state));
     let plan = p
         .steps
         .iter()
-        .any(|(n, s, _)| n == "plan" && *s == "to_validate");
-    let steps = p
-        .steps
-        .iter()
-        .map(|(n, s, r)| object([("name", text(n)), ("state", text(s)), ("reason", text(r))]));
+        .any(|s| s.name == "plan" && s.state == "to_validate");
+    let steps = p.steps.iter().map(|s| {
+        object([
+            ("name", text(&s.name)),
+            ("state", text(s.state)),
+            ("reason", text(&s.reason)),
+            ("by", text(&s.by)),
+        ])
+    });
     let tasks = p.tasks.iter().map(|t| {
         object([
             ("id", text(&t.id)),
@@ -285,7 +339,7 @@ fn row(story: &str, source: &str, p: &Parsed, end_decision: [&str; 2], unreadabl
             ]),
         ),
         ("source", text(source)),
-        ("current", text(current.map_or("", |(n, ..)| n))),
+        ("current", text(current.map_or("", |s| &s.name))),
         ("waiting", text(if plan { "plan" } else { "" })),
         ("end", text(end)),
         ("steps", Value::List(steps.collect())),
@@ -463,6 +517,28 @@ fn store_copy_of(data: &Path, project: Option<&str>, name: &str) -> Parsed {
     parsed.unwrap_or_default()
 }
 
+/// A store phase is `validated` only when its history says the pilot did it (ST-233 R-7).
+fn store_step(c: &Chantier, p: &Phase) -> Step {
+    let mut by = String::new();
+    let mut state = p.state.as_str();
+    if p.state == State::Validated {
+        let mut log = c.history.iter().rev();
+        match log.find(|e| e.kind == "validated" && e.phase == p.name) {
+            Some(e) if e.actor == Actor::Pilot => by = "pilot".to_string(),
+            entry => {
+                state = "done";
+                by = entry.map_or_else(String::new, |e| e.by.clone());
+            }
+        }
+    }
+    Step {
+        name: p.name.clone(),
+        state,
+        reason: String::new(),
+        by,
+    }
+}
+
 /// The work item rows `who` may read, of `only` project when given (a legacy record
 /// counts for it while it is the one project).
 async fn store_rows<S: Store>(
@@ -484,11 +560,7 @@ async fn store_rows<S: Store>(
         let owner = (!rec.project.is_empty()).then_some(rec.project.as_str());
         let value = match Chantier::decode(|k| st.text(k)) {
             Ok(Some(c)) => {
-                let steps = c
-                    .phases
-                    .iter()
-                    .map(|p| (p.name.clone(), p.state.as_str(), String::new()))
-                    .collect();
+                let steps = c.phases.iter().map(|p| store_step(&c, p)).collect();
                 let decision = st.text("decision").unwrap_or_default();
                 let p = Parsed {
                     steps,

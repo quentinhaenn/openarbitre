@@ -25,7 +25,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("state", "left, no_progress or unreadable.", true),
         prop(
             "steps",
-            "Steps not validated or skipped.",
+            "Steps in progress, to validate or not started.",
             true,
             list(Schema::Object(vec![
                 word("name", "Step.", true),
@@ -34,7 +34,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         ),
         prop(
             "tasks",
-            "Tasks not done.",
+            "Tasks neither done nor abandoned.",
             true,
             list(Schema::Object(vec![
                 word("id", "Task.", true),
@@ -187,7 +187,7 @@ fn story_left(row: Obj) -> Option<Left> {
         steps.push(object([("name", t(&name)), ("state", t(id))]));
     }
     for k in p.iter().flat_map(|p| items(p, "tasks")).map(obj) {
-        if txt(k, "status") != "done" {
+        if !matches!(txt(k, "status").as_str(), "done" | "abandoned") {
             let (i, st, note) = (txt(k, "id"), txt(k, "status"), txt(k, "note"));
             tasks.push(object([
                 ("id", t(&i)),

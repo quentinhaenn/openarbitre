@@ -48,12 +48,12 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("name", "Phase name.", true),
         word(
             "state",
-            "closed, in_progress, to_validate, validated or skipped.",
+            "closed, in_progress, to_validate, validated, done, skipped, admin_closed, deferred, abandoned or unknown.",
             true,
         ),
         prop(
             "moved_without_verdict",
-            "Validated with no approval recorded here, in a story that has verdicts.",
+            "Validated or done with no approval recorded here, in a story that has verdicts.",
             true,
             Schema::Boolean,
         ),
@@ -182,7 +182,7 @@ fn read_copy(root: &Path, story: &str) -> Option<Copy> {
         docs.push((name.to_string(), text));
     }
     let phases = read_state(&state)
-        .map(|p| p.steps.into_iter().map(|(n, s, _)| (n, s)).collect())
+        .map(|p| p.steps.into_iter().map(|s| (s.name, s.state)).collect())
         .unwrap_or_default();
     Some(Copy {
         source: root.to_string_lossy().into_owned(),
@@ -326,7 +326,8 @@ impl<R: anvil_core::Repo> Agents<R> {
             .position(|(n, _)| given.iter().any(|(p, _)| p == n));
         let phases = c.phases.iter().enumerate().map(|(i, (n, st))| {
             let approved = given.iter().any(|(p, v)| p == n && v == "approve");
-            let moved = *st == "validated" && first.is_some_and(|f| i >= f) && !approved;
+            let moved =
+                matches!(*st, "validated" | "done") && first.is_some_and(|f| i >= f) && !approved;
             object([
                 ("name", text(n)),
                 ("state", text(st)),
