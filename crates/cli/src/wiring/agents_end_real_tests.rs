@@ -525,6 +525,34 @@ fn what_was_merged_and_is_not_the_validated_change_ends_outside_the_cycle() {
 }
 
 // CTDD: RG-208-20, review F4 of PR 2a
+// CTDD: ST-208 RG-208-28: two repositories, the session works on the one that was merged
+#[test]
+fn the_validated_change_is_read_in_the_session_s_clone_not_the_work_item_s_repository() {
+    // the reconciler's end, then the pilot's `end`
+    for by_hand in [false, true] {
+        let r = real(&format!("two-repos-{by_hand}"));
+        let (_, head) = r.on_github();
+        r.validated("c", 6, &head);
+        let other = r.dir.join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        git(&other, &["init", "-q", "-b", "main"]);
+        let url = "https://github.com/acme/other.git";
+        git(&other, &["remote", "add", "origin", url]);
+        let ctx = r.ctx();
+        let extra = vec![("repo", other.display().to_string())];
+        // the review moved the record under its project's key
+        let w = writes(&scoped("p", "c"), &r.rec("c"), extra);
+        block_on(ctx.store.apply(&w)).unwrap().unwrap();
+        r.forge_merges(&head, MERGE);
+        if by_hand {
+            assert_eq!(txt(&r.end("c"), "end"), "ended");
+        } else {
+            assert_eq!(r.close(), Closed::Ended("c".into()));
+        }
+        assert_eq!(r.ending("c"), (End::Ended, Alert::None, vec![]));
+    }
+}
+
 #[test]
 fn a_work_item_that_moves_while_the_forge_is_read_is_not_ended() {
     let r = real("end-moved");

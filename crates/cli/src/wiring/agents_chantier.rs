@@ -970,9 +970,17 @@ pub(super) fn mine_of<'a>(all: &'a [Rec], reg: &scope::Registry<'_>, st: &Stored
     all.iter().filter(of).collect()
 }
 
+/// The clone the validated change was recorded from: the last submitter's, else the item's.
+pub(super) fn change_root<'a>(all: &'a [Rec], st: &'a Stored) -> &'a str {
+    let by = st.rec.last_submitter();
+    let rec = all.iter().find(|r| Some(r.id.as_str()) == by);
+    rec.map_or(&st.repo, |r| &r.repo)
+}
+
 /// The `change` member of `show`: how the pull request differs from the validated change `what`
 /// names, and what `rebind` would accept (RG-208-43).
 fn change_value(
+    root: &Path,
     st: &Stored,
     what: &str,
     pr: Option<&PrChange>,
@@ -1000,7 +1008,7 @@ fn change_value(
             .collect();
         let read = validated_entry(&st.rec)
             .ok_or_else(|| "no change was recorded when it was validated".to_string())
-            .and_then(|old| moves(Path::new(&st.repo), old, pr, &sessions));
+            .and_then(|old| moves(root, old, pr, &sessions));
         match read {
             Ok(m) => {
                 let line = |l: &LineMove| {
@@ -2335,7 +2343,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         // git is read only when the merge is next: every phase validated, the pull request open
         let mut now = None;
         if pr == PrState::Open && st.rec.all_validated() {
-            now = self.pr_now(st).await;
+            now = self.pr_now(&ctx.store, st).await;
             if now.as_ref().is_some_and(|(s, _)| *s == ForgeState::Merged) {
                 (pr, now) = (PrState::Merged, None);
             }
@@ -2366,7 +2374,11 @@ impl<R: anvil_core::Repo> Agents<R> {
             if let Value::Object(o) = &mut out {
                 let mine = mine_of(&seen.all, &reg, st);
                 let why = now.as_ref().and_then(|(_, r)| r.as_ref().err().cloned());
-                o.insert("change".into(), change_value(st, what, read, why, &mine));
+                let root = Path::new(change_root(&seen.all, st));
+                o.insert(
+                    "change".into(),
+                    change_value(root, st, what, read, why, &mine),
+                );
             }
         }
         Ok(with_view(out, &view(&facts)))
@@ -2530,7 +2542,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                     .await?
                     .ok_or_else(unknown_chantier)?;
                 // read outside the lock: `apply` refuses a `rev` that moved since
-                let pr = self.pr_now(&st).await.and_then(|(_, r)| r.ok());
+                let pr = self.pr_now(&ctx.store, &st).await.and_then(|(_, r)| r.ok());
                 self.seam("pr_read");
                 let ev = PilotEvent::Rebind {
                     head: &head,
@@ -2553,7 +2565,11 @@ impl<R: anvil_core::Repo> Agents<R> {
 
     /// The pull request of `st`, read now, and the change it brings; `None` without a review or
     /// when the forge cannot be read.
-    async fn pr_now(&self, st: &Stored) -> Option<(ForgeState, Result<PrChange, String>)> {
+    async fn pr_now<S: Store>(
+        &self,
+        view: &ModuleStore<'_, S>,
+        st: &Stored,
+    ) -> Option<(ForgeState, Result<PrChange, String>)> {
         let review = st.rec.review.as_str();
         if review.is_empty() {
             return None;
@@ -2561,7 +2577,9 @@ impl<R: anvil_core::Repo> Agents<R> {
         let o = self.forge.read(&st.repo, ForgeKind::Review, review).await;
         let o = o.ok()?;
         let old = validated_change(&st.rec);
-        Some((o.state, pr_at(Path::new(&st.repo), review, &o, old)))
+        let all = recs(view).await.ok()?;
+        let root = Path::new(change_root(&all, st));
+        Some((o.state, pr_at(root, review, &o, old)))
     }
 
     /// The one write path of a pilot event (RG-ST39-1.11, RG-208-6): under the lock, read, one
@@ -3553,9 +3571,11 @@ impl<R: anvil_core::Repo> Agents<R> {
         ext: &Extension,
         m: &MergeRead,
     ) -> Result<(), ActionError> {
+        let all = recs(view).await?;
         for (key, name, st) in &m.ties {
             let old = validated_change(&st.rec);
-            let pr = pr_at(Path::new(&st.repo), &ext.review, &m.pull, old);
+            let root = Path::new(change_root(&all, st));
+            let pr = pr_at(root, &ext.review, &m.pull, old);
             let pr = pr.map_err(|why| {
                 to_error(Refusal::new(
                     PR_PATCH_CHANGED,

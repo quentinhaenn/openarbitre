@@ -22,8 +22,8 @@ use anvil_sqlite::SqliteStore;
 
 use super::change::pr_at;
 use super::chantier::{
-    CAT, Stored, as_locator, close_item, load, pilot_apply, read_stored, rev_input, rev_of,
-    stale_error, write_stored,
+    CAT, Stored, as_locator, change_root, close_item, load, pilot_apply, read_stored, rev_input,
+    rev_of, stale_error, write_stored,
 };
 use super::session::{Rec, lock, recs};
 use super::*;
@@ -543,7 +543,7 @@ impl<R: Repo> Agents<R> {
             _ => None,
         };
         let seen = match seen {
-            Some(st) => Some((st.rec.rev(), self.ended_state(&st).await)),
+            Some(st) => Some((st.rec.rev(), self.ended_state(&ctx.store, &st).await)),
             None => None,
         };
         let _lock = lock(&data)?;
@@ -595,12 +595,20 @@ impl<R: Repo> Agents<R> {
 
     /// RG-ST39-2.3, RG-208-27: the end `st` is in, read from the forge and git, and why it is
     /// outside the cycle.
-    async fn ended_state(&self, st: &Stored) -> Result<(End, Option<&'static str>), Refusal> {
+    async fn ended_state<S: Store>(
+        &self,
+        view: &ModuleStore<'_, S>,
+        st: &Stored,
+    ) -> Result<(End, Option<&'static str>), Refusal> {
         let not = |why: String| Refusal::new(CHANTIER_NOT_ENDED, "chantier", why);
         let (merged, bypassed) = match st.rec.review.as_str() {
             "" => (None, None),
             loc => match self.forge.read(&st.repo, ForgeKind::Review, loc).await {
-                Ok(o) if o.state == ForgeState::Merged => (Some(true), bypass(st, loc, &o)),
+                Ok(o) if o.state == ForgeState::Merged => {
+                    let unread = |_| not("the sessions cannot be read".into());
+                    let all = recs(view).await.map_err(unread)?;
+                    (Some(true), bypass(st, change_root(&all, st), loc, &o))
+                }
                 Ok(_) => (Some(false), None),
                 Err(e) => {
                     return Err(not(format!(
@@ -780,12 +788,12 @@ impl<R: Repo> Agents<R> {
 
 /// Writes the final state and closes the open decision item in one batch.
 /// Why the merge of `o` is not one the cycle validated, `None` when it is (RG-208-27).
-fn bypass(st: &Stored, locator: &str, o: &ForgeObject) -> Option<&'static str> {
+fn bypass(st: &Stored, root: &str, locator: &str, o: &ForgeObject) -> Option<&'static str> {
     if st.rec.current().is_some() {
         return Some(PHASE_NOT_VALIDATED);
     }
     let old = validated_change(&st.rec);
-    let pr = pr_at(Path::new(&st.repo), locator, o, old);
+    let pr = pr_at(Path::new(root), locator, o, old);
     patch_differs(&st.rec, pr.as_ref().ok()).map(|what| match what {
         "unreadable" => PATCH_UNREADABLE,
         _ => PR_PATCH_CHANGED,
@@ -903,7 +911,10 @@ pub(crate) async fn close_merged<S: Store>(
     let Some(o) = read.ok().filter(|o| o.state == ForgeState::Merged) else {
         return Closed::Failed(name);
     };
-    let bypassed = bypass(&st, merged.target, &o);
+    let Ok(all) = recs(&ctx.store).await else {
+        return Closed::Failed(name);
+    };
+    let bypassed = bypass(&st, change_root(&all, &st), merged.target, &o);
     let Ok(_lock) = lock(data) else {
         return Closed::Failed(name);
     };
