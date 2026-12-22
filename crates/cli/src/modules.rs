@@ -25,6 +25,7 @@ mod law;
 
 #[path = "wiring/diff.rs"]
 mod diff;
+pub(crate) use diff::with_forge;
 
 #[path = "wiring/repo.rs"]
 pub(crate) mod repo;
@@ -35,8 +36,6 @@ mod connect;
 #[path = "wiring/envforge.rs"]
 pub(crate) mod envforge;
 
-// ponytail: only the test probe uses it until T-13 (wave 2); the lint is allowed outside `test-actions`.
-#[cfg_attr(not(feature = "test-actions"), allow(dead_code))]
 #[path = "wiring/interpret_ai.rs"]
 pub(crate) mod interpret_ai;
 
