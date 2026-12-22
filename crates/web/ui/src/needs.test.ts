@@ -73,6 +73,8 @@ test('why a launch was refused decides the question', () => {
   const gone = of({ id: 'story_blocked', message: 'm', cause: 'prerequisite_abandoned', after: 'st-3' })
   assert.deepEqual([gone.nature, gone.question, gone.act], ['arbitration', 'It waits for story st-3, which was abandoned. Drop the dependency, or this work?', ''])
   assert.equal(of({ id: 'story_blocked', cause: 'prerequisite_not_started', after: 'st-3' }).question, 'It waits for story st-3, which has not started. Start that one first?')
+  assert.equal(of({ id: 'cycle_cap_reached' }).question, 'It reached its launch limit. Allow another round?')
+  assert.deepEqual([of({ id: 'escalation_exhausted' }).nature, of({ id: 'escalation_exhausted' }).question], ['arbitration', 'Every tier of agent failed three times. What is the cause?'])
   assert.equal(of({ id: 'cycle_cap_reached' }).act, 'Resume with a higher cap starts a new attempt.')
 })
 
@@ -85,6 +87,17 @@ test('a story that waits on its specs asks for the specs, not the plan', () => {
   const r = row('fx-1', rowsOf([], [], [story]))
   assert.equal(r.wait.cause, 'Waiting for your review: specs.')
   assert.deepEqual([rowNeeds(r, NOW)[0].question, rowNeeds(r, NOW)[0].wait], ['Do you validate the specs?', 'It stays on this step.'])
+})
+
+test('a lost session forbids to resume the step it stopped on', () => {
+  const [n] = served('waiting_pilot', { current: 'sheet' }, { detail: ['session_lost'] })
+  assert.equal(n.act, 'Validate: this step is closed. To resume it instead, first declare its lost session ended.')
+})
+
+test('a blocked task no engine view covers does not hide a lost session', () => {
+  const story = { ...fx.stories[0], tasks: [{ ...fx.stories[0].tasks[0], id: 'T-9', status: 'blocked', note: 'no key' }] }
+  const got = rowNeeds(row('fx-1', rowsOf([], [{ ...base, chantier: 'FX-1', lifecycle: 'lost' }], [story])), NOW)
+  assert.deepEqual(got.map((n) => n.question), ['Is session s-1 (coder) still running?', 'What unblocks task T-9?'])
 })
 
 test('a permission request never hides the validation its declared story waits for', () => {

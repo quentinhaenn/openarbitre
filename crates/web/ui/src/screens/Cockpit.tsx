@@ -17,7 +17,7 @@ import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useSto
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem, PageHead, CardLabel } from '../ui.tsx'
 import { cardNeed, handleOf, naturesLine, phaseNeed, questionNeed, rowNeeds, sessionLink, sessionNeeds, type Need } from '../needs.ts'
-import { asking, asksDecision, askHref, looseAsks, needsRows, type WorkRow } from '../work.ts'
+import { asking, asksDecision, askHref, looseAsks, needsRows, sessionWait, type WorkRow } from '../work.ts'
 import { useKeptScroll } from '../kept.ts'
 import { UnsettledList } from './Unsettled.tsx'
 import { useSteady, useWorkRows } from '../workSource.tsx'
@@ -97,7 +97,7 @@ export function Cockpit() {
   const askNeed = (n: NeedItem): Need => {
     if (n.kind === 'kg_question') return questionNeed(n.title)
     const card = n.kind === 'gesture' && requests.find((c) => c.id === n.ref)
-    return card ? cardNeed(card) : phaseNeed('plan', 0, true)
+    return card ? cardNeed(card) : phaseNeed('plan', 0, { declared: true })
   }
   /** The work item of the session that deposited a request. */
   const itemOf = (id: string) => work.sessions.find((x) => x.id === requests.find((c) => c.id === id)?.session)?.chantier
@@ -109,7 +109,7 @@ export function Cockpit() {
         link={{ label: n.kind === 'gesture' ? 'Open the request' : n.kind === 'kg_question' ? 'Answer in Knowledge' : 'Review and decide', href: to }} />
     )
   }
-  const looseRow = (x: Session) => sessionNeeds(x).map((n) => (
+  const looseRow = (x: Session) => sessionNeeds(x, sessionWait(x, { now })).map((n) => (
     <NeedEntry key={`${x.id}-${n.nature}`} need={n} project={x.project || at.session(x.id)} link={n.nature === 'delivery' ? null : { ...sessionLink(x.id), href: local('#/agents') }}>
       {n.nature === 'delivery' && <UnsettledList session={x.id} fixture={work.fixture} />}
     </NeedEntry>
@@ -134,7 +134,7 @@ export function Cockpit() {
       </div>
     )
   }
-  const every = [...loose.flatMap((x) => sessionNeeds(x)), ...needs.flatMap((w) => rowNeeds(w, now)), ...asks.map(askNeed)]
+  const every = [...loose.flatMap((x) => sessionNeeds(x, sessionWait(x, { now }))), ...needs.flatMap((w) => rowNeeds(w, now)), ...asks.map(askNeed)]
   return (
     <div ref={scroller} className="space-y-6">
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />

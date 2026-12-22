@@ -53,11 +53,11 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const SPEC = ['sheet', 'story', 'specs', 'archi']
 const CODE = /^(review|code|impl)/
 
-/** The validation of `phase`; `pr`: the pull request the engine serves; `declared`: no engine record moves on the verdict, a session reads it. */
-export function phaseNeed(phase: string, pr = 0, declared = false): Need {
+/** The validation of `phase`; `pr`: the pull request the engine serves; `declared`: no engine record moves on the verdict, a session reads it; `lost`: a lost session forbids to resume. */
+export function phaseNeed(phase: string, pr = 0, { declared = false, lost = false } = {}): Need {
   const [act, wait] = declared
     ? ['Your verdict is recorded for the session that drives this work.', 'It stays on this step.']
-    : ['Validate: this step is closed. Resume: an agent takes it up again with your note.', 'It stays on this step, no agent works on it.']
+    : [`Validate: this step is closed. ${lost ? 'To resume it instead, first declare its lost session ended.' : 'Resume: an agent takes it up again with your note.'}`, 'It stays on this step, no agent works on it.']
   if (SPEC.includes(phase)) return need('spec', `Do you validate the ${stepWord(phase)}?`, act, wait)
   if (phase === 'plan') return need('plan', 'Do you validate the plan?', act, wait)
   if (pr > 0 && CODE.test(phase)) return need('pr_review', `Do you accept pull request #${pr}?`, `${act} Merging still needs your go.`, wait)
@@ -72,14 +72,13 @@ const CONDITION = new Map<string, Need>(Object.entries({
   observation_unavailable: need('intervention', 'Anvil cannot see its agent. Is it still working?', 'Check its terminal.', UNSEEN),
 }))
 
-const CAPPED = ['cycle_cap_reached', 'escalation_exhausted']
-
 /** Why no agent started decides what the pilot can do about it. */
 function refusedNeed(r?: Refusal): Need {
   const story = r?.after ? `story ${r.after}` : 'another story'
   if (r?.cause === 'prerequisite_abandoned') return need('arbitration', `It waits for ${story}, which was abandoned. Drop the dependency, or this work?`, '', 'It cannot start.')
   if (r?.cause === 'prerequisite_not_started') return need('arbitration', `It waits for ${story}, which has not started. Start that one first?`, '', 'It cannot start.')
-  if (r && CAPPED.includes(r.id)) return need('arbitration', 'It reached its launch limit. Allow another round?', 'Resume with a higher cap starts a new attempt.', 'Nobody works on it.')
+  if (r?.id === 'escalation_exhausted') return need('arbitration', 'Every tier of agent failed three times. What is the cause?', 'Resume with a higher cap starts a new attempt.', 'Nobody works on it.')
+  if (r?.id === 'cycle_cap_reached') return need('arbitration', 'It reached its launch limit. Allow another round?', 'Resume with a higher cap starts a new attempt.', 'Nobody works on it.')
   return need('intervention', 'No agent could start. Try again?', 'Resume tries again.', 'Nobody works on it.')
 }
 
@@ -96,11 +95,11 @@ function itemNeed(w: WorkRow, now: number): Need | null {
   const b = view?.blocking
   if (view && b) {
     if (!['you', 'trouble'].includes(bandOf(b)) && !asksDecision(w)) return null
-    const n = b.condition === 'waiting_pilot' ? phaseNeed(view.phase ?? '', view.pr) : b.condition === 'launch_refused' ? refusedNeed(view.refusal) : (CONDITION.get(b.condition) ?? need('intervention', conditionWords(b.condition).words))
+    const n = b.condition === 'waiting_pilot' ? phaseNeed(view.phase ?? '', view.pr, { lost: b.detail.includes('session_lost') }) : b.condition === 'launch_refused' ? refusedNeed(view.refusal) : (CONDITION.get(b.condition) ?? need('intervention', conditionWords(b.condition).words))
     return { ...n, fact: factOf(b, view, now) }
   }
   if (!story) return null
-  if (asksDecision(w)) return phaseNeed(waitingStep(story), 0, true)
+  if (asksDecision(w)) return phaseNeed(waitingStep(story), 0, { declared: true })
   const blocked = story.tasks.find((t) => t.status === 'blocked')
   return blocked ? need('intervention', `What unblocks task ${blocked.id}?`, '', '', blocked.note || 'No reason declared.') : null
 }
@@ -109,7 +108,7 @@ function itemNeed(w: WorkRow, now: number): Need | null {
 export function rowNeeds(w: WorkRow, now: number): Need[] {
   const item = itemNeed(w, now)
   const all = w.sessions.flatMap((v) => sessionNeeds(v.s, v.wait))
-  const out = item ? [...all.filter((n) => n.nature !== 'intervention'), item] : all
+  const out = item && w.view?.blocking ? [...all.filter((n) => n.nature !== 'intervention'), item] : [...all, ...(item ? [item] : [])]
   return out.length > 0 ? out : [need('intervention', w.wait.cause)]
 }
 
