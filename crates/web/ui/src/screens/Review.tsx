@@ -204,7 +204,7 @@ function Detail({ pr, old, onMerged, onRefused }: { pr: ReviewRow; old: boolean;
                 <div className="flex gap-2"><Button v="risky" size="sm" disabled={reasonError(reason) !== null} onClick={() => void reject(d, reason)}>Reject</Button><Button size="sm" onClick={() => setRejecting(null)}>Cancel</Button></div>
               </div>
             ) : (
-              <div className="mt-2 flex gap-2"><a className="self-center text-sm text-action hover:underline" href={hashOf({ page: 'review', sel: selOf(pr.locator), g: d.id })}>Read the sources and accept</a><Button v="danger" size="sm" onClick={() => (setRejecting(d.id), setReason(''))}>Reject</Button></div>
+              <div className="mt-2 flex gap-2"><a className="self-center text-sm text-action hover:underline" href={hashOf({ page: 'review', sel: selOf(pr.locator), g: d.id })}>Read the sources and decide</a><Button v="danger" size="sm" onClick={() => (setRejecting(d.id), setReason(''))}>Reject</Button></div>
             )}
           </li>
         ))}

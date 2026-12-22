@@ -158,7 +158,7 @@ try {
   await late.evaluate(() => window.deliver())
   const scroll = (...to) => late.evaluate(async (ys) => {
     const fr = document.querySelector('.fr')
-    for (const [i, y] of ys.entries()) { fr.scrollTo(0, y * fr.scrollHeight); while (window.held !== i + 1) await new Promise(requestAnimationFrame) }
+    for (const [i, y] of ys.entries()) { fr.scrollTo(0, y * fr.scrollHeight); for (let n = 0; window.held !== i + 1; n++) { if (n > 300) throw new Error(`crossing ${i + 1} never came`); await new Promise(requestAnimationFrame) } }
     window.deliver()
   }, to)
   await scroll(1)

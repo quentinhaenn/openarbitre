@@ -834,10 +834,10 @@ try {
     for (const [reworded, id] of [[false, `dec-${dec.id}`], [true, 'sum-config:.config/nextest.toml']]) {
       S = { ...fresh(), reworded }
       await p.goto(`#/review?m=live&sel=${encodeURIComponent(`pr:${LOC}`)}`)
-      await wait(() => [...document.querySelectorAll('a')].some((a) => a.textContent === 'Read the sources and accept'), 'the old list links to the page')
+      await wait(() => [...document.querySelectorAll('a')].some((a) => a.textContent === 'Read the sources and decide'), 'the old list links to the page')
       assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('main button')].map((b) => b.textContent.trim()).filter((t) => /accept/i.test(t))), [], 'no Accept in the old list')
       assert.equal(await p.evaluate(() => [...document.querySelectorAll('main button')].filter((b) => b.textContent.trim() === 'Reject').length), 2, 'Reject stays')
-      await p.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.textContent === 'Read the sources and accept').click())
+      await p.evaluate(() => [...document.querySelectorAll('a')].find((a) => a.textContent === 'Read the sources and decide').click())
       await wait((x) => document.activeElement?.id === x, 'the decision has the focus', id)
       assert.deepEqual(S.sent, [])
     }
@@ -896,7 +896,7 @@ try {
     S = { ...fresh(), noSource: true }
     await p.goto('#/review')
     await p.goto(SEL)
-    await wait(() => !!document.querySelector('article .verdict'), 'the decision is matched')
+    await wait(() => !!document.querySelector('article .verdict .vcons'), 'the decision is matched')
     assert.deepEqual(await p.evaluate(() => { const v = document.querySelector('article .verdict'), [a, r] = v.querySelectorAll('.vcons button'); return [document.querySelectorAll('article .evb').length, a.textContent, a.disabled, r.textContent, r.disabled, v.querySelector('.gate').textContent, v.querySelector('.gate').classList.contains('ok')] }),
       [0, 'Accept', true, 'Refuse', false, 'Accept is locked: the report gives no source for this decision. You can refuse it.', false])
   })

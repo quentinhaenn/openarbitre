@@ -75,3 +75,5 @@ Found while running the suites again: `reading` failed now and then on the runni
 ## After the pilot's decision of 2026-12-22 on a decision without any source
 
 Accept is locked when the report gives no source; Refuse stays (`acceptWaits`, sheet R-3). Unit test and browser case 12, both seen failing first.
+
+Seventh pass, short, on that commit: go for the code; no other path sends an acceptance. Its three small points are answered, not reviewed again: case 12 waits for the buttons, the scroll case has a limit, and the old list says "Read the sources and decide", since some decisions have none. The lock is in the interface only: the engine records what the pilot's window sends.
