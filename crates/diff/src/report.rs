@@ -66,6 +66,8 @@ pub struct Report {
     pub checked_files: usize,
     pub invariants: usize,
     pub note: Option<String>,
+    /// The base invariants file is refused: only the head's rules were applied.
+    pub base_refused: bool,
     pub not_checked: Vec<String>,
     pub suspect: Vec<Suspect>,
     pub unreadable: Vec<UnreadableEntry>,
@@ -96,6 +98,14 @@ impl Report {
     /// `fail` iff violations or unreadable entries (RG-ST22-2.3).
     pub fn failed(&self) -> bool {
         !self.violations.is_empty() || !self.unreadable.is_empty()
+    }
+
+    fn verdict(&self) -> &'static str {
+        match (self.failed(), self.base_refused) {
+            (true, _) => "fail",
+            (false, true) => "pass-without-base-rules",
+            (false, false) => "pass",
+        }
     }
 
     pub fn to_value(&self) -> Value {
@@ -158,7 +168,7 @@ impl Report {
                         .collect(),
                 ),
             ),
-            ("verdict", s(if self.failed() { "fail" } else { "pass" })),
+            ("verdict", s(self.verdict())),
             (
                 "violations",
                 Value::List(
@@ -237,7 +247,12 @@ impl Report {
         .filter(|(n, ..)| *n > 0)
         .map(|(n, w, tail)| plural(n, w) + tail)
         .collect();
-        format!("diff check failed: {}", parts.join(", "))
+        let tail = if self.base_refused {
+            "; the base's rules were not applied"
+        } else {
+            ""
+        };
+        format!("diff check failed: {}{tail}", parts.join(", "))
     }
 
     /// Success `Ok(value)`; failed `Err(check_failed)` carrying the value as `data`.
@@ -253,10 +268,19 @@ impl Report {
 
 /// `invariants_refused`, exit 3, `data = {problems}` (RG-ST22-1.6).
 pub fn refused(problems: &[Issue]) -> ActionError {
-    let msg = format!(
-        "invariants file refused, no invariant applied ({})",
-        plural(problems.len(), "problem")
-    );
+    refused_as("invariants file refused, no invariant applied", problems)
+}
+
+/// `invariants_refused` for a refused base file that the head replaces with no rule (ST-225).
+pub fn base_refused(problems: &[Issue]) -> ActionError {
+    refused_as(
+        "base invariants file refused and no valid rule replaces it, nothing would be checked",
+        problems,
+    )
+}
+
+fn refused_as(what: &str, problems: &[Issue]) -> ActionError {
+    let msg = format!("{what} ({})", plural(problems.len(), "problem"));
     let list = problems.iter().map(|p| s(&p.to_string())).collect();
     ActionError::tool_error("invariants_refused", msg)
         .with_data(obj([("problems", Value::List(list))]))
@@ -417,9 +441,13 @@ pub fn output_schema() -> Schema {
         ),
         prop(
             "verdict",
-            "pass or fail.",
+            "pass, fail, or pass-without-base-rules: the base invariants file is refused and only the head's rules were applied.",
             true,
-            Schema::Enum(vec!["pass".into(), "fail".into()]),
+            Schema::Enum(vec![
+                "pass".into(),
+                "pass-without-base-rules".into(),
+                "fail".into(),
+            ]),
         ),
         list_of(
             "violations",

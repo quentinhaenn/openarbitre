@@ -268,6 +268,18 @@ fn refused_base_file_is_a_note_and_the_head_rules_apply() {
     );
     assert_eq!(d["data"]["weakened"], serde_json::json!([]));
     assert_eq!(d["data"]["counts"]["violations"], 1);
+    assert_eq!(
+        d["error"]["message"],
+        "diff check failed: 1 violation; the base's rules were not applied"
+    );
+    put(&r.dir, "core/src/money.rs", CLEAN);
+    let out = r.check(&[&format!("--base={a}")]);
+    assert_eq!(out.code, 0, "{}", out.stderr);
+    assert!(
+        out.stdout.contains("verdict: pass-without-base-rules\n"),
+        "{}",
+        out.stdout
+    );
 }
 
 #[test]

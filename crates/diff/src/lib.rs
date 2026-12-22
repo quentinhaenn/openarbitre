@@ -66,15 +66,16 @@ fn check_report(
     let root = repo::root(cwd)?;
     if let Some(rev) = base {
         repo::check_rev(rev)?;
-        // Only a partial clone stops here: a git too old for the guard can still check a complete one.
-        if let Err(e @ reads::ReadError::PartialCloneUnsupported) =
-            checkout::partial_clone_guard(&root)
-        {
-            return Err(ActionError::tool_error(
-                e.id(),
-                "the base may be missing from a partial clone; clone again without --filter",
-            ));
-        }
+        checkout::partial_clone_guard_any_git(&root).map_err(|e| {
+            let why = match &e {
+                reads::ReadError::PartialCloneUnsupported => {
+                    "the base may be missing from a partial clone; clone again without --filter"
+                        .into()
+                }
+                other => format!("cannot tell whether this is a partial clone: {other}"),
+            };
+            ActionError::tool_error(e.id(), why)
+        })?;
     }
     let text = repo::read_invariants(&root).map_err(|i| report::refused(&[i]))?;
     check_body(
@@ -129,36 +130,32 @@ fn check_body<'s>(
     };
     let sha = repo::merge_base_at(root, rev, head)?;
     let (at_base, refused) = match repo::read_invariants_at(root, &sha) {
-        Ok(text) => prepare(text.as_deref(), &readers).map_err(|p| p.len()),
+        Ok(text) => prepare(text.as_deref(), &readers),
         Err(NoInvariants::Unreadable(d)) => {
             return Err(ActionError::tool_error(
                 "base_unreadable",
                 format!("cannot read the invariants of base {rev}: {d}"),
             ));
         }
-        Err(NoInvariants::Refused(_)) => Err(1),
+        Err(NoInvariants::Refused(i)) => Err(vec![i]),
     }
-    .map_or_else(
-        |n| (None, Some(report::base_refused_note(n))),
-        |b| (b, None),
-    );
+    .map_or_else(|p| (None, p), |b| (b, vec![]));
     let (at_base, head_inv) = (at_base.unwrap_or_default(), head_inv.unwrap_or_default());
     let changed = changed(&sha)?;
     if at_base.invariants.is_empty() && head_inv.invariants.is_empty() {
+        if !refused.is_empty() {
+            return Err(report::base_refused(&refused));
+        }
         let mut r = check::nothing_declared();
-        r.note = Some(
-            [r.note.take(), refused]
-                .into_iter()
-                .flatten()
-                .collect::<Vec<_>>()
-                .join("; "),
-        );
         (r.base, r.changed_files) = (Some(sha), changed);
         return Ok((r, BTreeSet::new()));
     }
     let (mut r, covered) =
         check::run_union_detailed(&at_base, &head_inv, (&sha, changed), &snap()?, &readers);
-    r.note = refused;
+    r.base_refused = !refused.is_empty();
+    r.note = r
+        .base_refused
+        .then(|| report::base_refused_note(refused.len()));
     r.untested_rules = summary::untested_rules(root, (&sha, head), index);
     Ok((r, covered))
 }
