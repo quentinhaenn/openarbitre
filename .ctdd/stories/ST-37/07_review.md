@@ -78,3 +78,11 @@ Third delta review (Opus, by reading, `936b2a86..3f4a4819` and the merge of `mai
 - a run refused for its fingerprint, or while another run holds the lease, leaves a dead go in place; it stays unusable while its origin differs.
 
 Not tested: a dead go is kept while its gesture is executing.
+
+## 2026-12-22, evening: what the whole run found
+
+The whole tests of `anvil-agents` and `anvil`, run on the merge with `main`, found what three readings had not:
+
+- **33 tests of deposits failed.** A deposit now asks for the data directory (the directory of the store this process uses). It compares the gesture's working copy with `<data>/worktrees/`, where Anvil cuts copies, to know which work item and project the copy was cut for. It resolves links in the two paths; **it opens no store and reads no file there.** Three test fixtures named no directory, so the path fell back to the default store's, which a development build refuses. The fixtures now give their own throwaway directory.
+- **Can a test or a tool reach the real store that way? No.** The path is only compared. A unit test is refused the default one in a release build too (`cfg!(test)`, `store.rs`); the tests of the binary always name a store in a temporary directory. The installed binary without `--store` compares with the directory of the store it already has open.
+- A method was named `conforms`, a word `tests/one_dispatcher.rs` keeps for the dispatcher. Renamed `refuse_changed`; same code.
