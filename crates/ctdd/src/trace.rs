@@ -123,15 +123,24 @@ pub fn check(input: &Input) -> Vec<Report> {
         let Some(spec) = input.committed.iter().find(|s| s.domain == f.law.domain) else {
             continue;
         };
+        // A `\rigor` change moves every rule's minimum (ST-209 T-18).
+        let rigor = (spec.rigor != f.law.rigor).then(|| {
+            format!(
+                ": \\rigor changed from {:?} to {:?}",
+                spec.rigor, f.law.rigor
+            )
+        });
         for r in &f.law.rules {
-            if spec
-                .rules
-                .iter()
-                .find(|x| x.id == r.id)
-                .is_none_or(|x| x.hash != rule_hash(r))
+            if rigor.is_some()
+                || spec
+                    .rules
+                    .iter()
+                    .find(|x| x.id == r.id)
+                    .is_none_or(|x| x.hash != rule_hash(r))
             {
+                let why = rigor.as_deref().unwrap_or("");
                 let m = format!(
-                    "rule {} differs from the committed .spec; compile again",
+                    "rule {} differs from the committed .spec{why}; compile again",
                     r.id
                 );
                 rep(Severity::Error, &f.path, r.line, "spec_drift", m);
