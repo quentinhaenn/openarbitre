@@ -4,7 +4,10 @@
 use std::collections::HashSet;
 
 use crate::chantier::State;
-use crate::refusal::{PLAN_INVALID, Refusal, TASK_INVALID, TASK_TRANSITION_REFUSED};
+use crate::refusal::{
+    DOC_EMPTY, DOC_NOT_OPEN, DOC_TOO_LARGE, PLAN_INVALID, Refusal, TASK_INVALID,
+    TASK_TRANSITION_REFUSED,
+};
 
 pub const MAX_TASKS: usize = 60;
 pub const TEXT_MAX: usize = 200;
@@ -230,26 +233,53 @@ pub struct DocRef {
 impl DocRef {
     /// `<story>.<kind>.<n>`.
     pub fn id(&self) -> String {
-        todo!("ST-197 T-21")
+        format!("{}.{}.{}", self.story, self.kind.word(), self.n)
     }
 }
 
 /// `Absent` when `last_n` is 0, else from the owner phase.
-pub fn doc_state(_last_n: u32, _owner: State) -> DocState {
-    todo!("ST-197 T-8")
+pub fn doc_state(last_n: u32, owner: State) -> DocState {
+    match owner {
+        _ if last_n == 0 => DocState::Absent,
+        State::InProgress => DocState::Open,
+        State::ToValidate => DocState::Waiting,
+        State::Validated => DocState::Approved,
+        State::Closed => DocState::Closed,
+    }
 }
 
 /// The number of the next revision, or `doc_not_open` (REF-05).
-pub fn next_revision(_state: DocState, _last_n: u32) -> Result<u32, Refusal> {
-    todo!("ST-197 T-8")
+pub fn next_revision(state: DocState, last_n: u32) -> Result<u32, Refusal> {
+    match state {
+        DocState::Absent | DocState::Open => Ok(last_n + 1),
+        _ => Err(Refusal::new(
+            DOC_NOT_OPEN,
+            "kind",
+            "the document takes no revision",
+        )),
+    }
 }
 
 /// The text to store: control characters other than `\n` and `\t` removed; `doc_empty`, `doc_too_large`.
-pub fn doc_text(_raw: &str) -> Result<String, Refusal> {
-    todo!("ST-197 T-8")
+pub fn doc_text(raw: &str) -> Result<String, Refusal> {
+    let text: String = raw
+        .chars()
+        .filter(|c| !c.is_control() || matches!(c, '\n' | '\t'))
+        .collect();
+    if text.trim().is_empty() {
+        Err(Refusal::new(DOC_EMPTY, "text", "blank"))
+    } else if text.len() > DOC_MAX {
+        Err(Refusal::new(DOC_TOO_LARGE, "text", "over 256 KiB"))
+    } else {
+        Ok(text)
+    }
 }
 
 /// What the documents digest hashes: `kind \0 digest \0` per latest revision, in kind order, any input order (RG-197-9).
-pub fn docs_preimage(_latest: &[DocRef]) -> String {
-    todo!("ST-197 T-8")
+pub fn docs_preimage(latest: &[DocRef]) -> String {
+    DocKind::ALL
+        .iter()
+        .flat_map(|k| latest.iter().filter(move |d| d.kind == *k))
+        .map(|d| format!("{}\0{}\0", d.kind.word(), d.digest))
+        .collect()
 }

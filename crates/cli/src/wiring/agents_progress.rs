@@ -387,7 +387,7 @@ fn story_row(stories: &Path, dir: &str, repo: &str) -> Option<(SystemTime, Value
 }
 
 /// Epoch ms as ISO text, 0 as empty; `None` when out of range.
-fn iso(ms: u64) -> Option<String> {
+pub(super) fn iso(ms: u64) -> Option<String> {
     if ms == 0 {
         return Some(String::new());
     }
