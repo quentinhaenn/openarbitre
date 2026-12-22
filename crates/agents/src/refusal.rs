@@ -86,6 +86,11 @@ pub const SESSION_LOST: &str = "session_lost";
 pub const CONFIRMATION_REQUIRED: &str = "confirmation_required";
 pub const OBSERVATION_AVAILABLE: &str = "observation_available";
 pub const SESSION_NOT_LOST: &str = "session_not_lost";
+pub const RESULT_UNKNOWN: &str = "result_unknown";
+pub const RESULT_NOT_AWAITED: &str = "result_not_awaited";
+pub const RESULT_CLOSED: &str = "result_closed";
+pub const RESULT_INVALID: &str = "result_invalid";
+pub const RESULT_LIMIT: &str = "result_limit";
 /// Problem id (not a refusal): a stored cycle that no longer satisfies RG-ST39-1.2.
 pub const PHASE_CYCLE_INVALID: &str = "phase_cycle_invalid";
 

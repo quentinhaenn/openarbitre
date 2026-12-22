@@ -19,6 +19,7 @@ import { acceptInput } from './cards.ts'
 import type { Obj } from './api.ts'
 import { RESOLVE, resolveInput } from './orchestrator.ts'
 import { composeMessage, launchInput } from './agentPanel.ts'
+import { CLOSE_RESULT, closeResultInput } from './results.ts'
 
 export type Pair = { action: string; input: Obj }
 
@@ -96,6 +97,7 @@ export const CASES: Pair[] = [
   { action: RESOLVE, input: resolveInput('push-1', 'delivered') },
   { action: RESOLVE, input: resolveInput('push-1', 'resend') },
   ...verbs,
+  { action: CLOSE_RESULT, input: closeResultInput({ project: 'p1', key: 'bench', rev: 1 }) },
   { action: 'prs.list', input: listInput('employer') },
   { action: 'prs.version', input: listInput('employer') },
   { action: 'prs.refresh', input: refreshInput('employer') },
