@@ -992,6 +992,10 @@ fn the_stop_of_a_push_ignores_the_go_authorized_in_that_copy_row_59() {
     let r = w.session("s-a", "c", IDLE);
     w.go("g-1", "s-a", 1);
     let copy = w.field("session", "s-a", "copy");
+    let git = std::process::Command::new("git")
+        .args(["init", "-q", &copy])
+        .status();
+    assert!(git.unwrap().success());
     w.put("gesture", "g-1", vec![("copy", copy)]);
     w.refresh();
     assert_eq!(w.sim.stopped(), vec![r]);
