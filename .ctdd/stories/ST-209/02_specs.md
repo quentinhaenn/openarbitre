@@ -20,7 +20,7 @@ Devil's advocate `05_da_review.md` (28 objections, go with amendments): all acce
 - RG-209-10 and OPEN-209-10: the definition of `dirty` stays strict as specified; a narrower one is an OPEN pilot decision [6].
 - RG-209-17, OPEN-209-6: the `precheck`/`lock` conversions move to PR 2 (dead code in PR 1); the eight-variant enum and its file test stay [20].
 - RG-209-19: the span end comes from the last token of the term [8].
-- RG-209-24: `repo?` dropped; the action is for the pilot and the UI only in PR 1 [18, 19].
+- RG-209-24: `repo?` dropped (back since 2026-12-22, P-2 of ST-205, see the rule); the action is for the pilot and the UI only in PR 1 [18, 19].
 - RG-209-28: the snapshot includes mtime [21]. RG-209-29: reads `cols` [22].
 - RG-209-31/-32: the 14 cases are a table of reasons asserting the production guard and `Err(LINK_EXPIRED)`; provenance is reproducible [9, 10]; the verdict moves from `B0` to `B0'`, a scenario outcome change [11].
 - RG-209-33: INV-01's guard is the `\ensure` [25]. Traceability: S1 step 4 is synthetic only [27].
@@ -216,7 +216,7 @@ The legacy field `kind` of `law.status` diagnostics keeps today's values (`synta
 
 ### G. `law.check` (RA-G11, AC10, AC11)
 
-**RG-209-24 Action.** `law.check {domain, text, worktree?}` (the contract row of `contracts.md:49`, no extra input); neither `pilot_only` nor `mutating`; no presence. In PR 1 it is reachable by the pilot and the UI only: no role card lists `law.check`, so REF-03 refuses an agent session. Adding it to a card changes card digests (an authorization stop with re-acceptance) and is not planned here. Result: `{domain, file, diagnostics, law_hash, spec_hash, explored, not_explored, rules}`, the same shapes as RG-209-14, -20, -22 for the draft. `law_hash` is the sha256 of `text`'s bytes; `spec_hash` the sha256 of the spec text `law.compile` would write for the draft, `""` when the draft does not parse.
+**RG-209-24 Action.** `law.check {repo?, domain, text, worktree?}` (amended 2026-12-22, pilot, P-2 of ST-205: `repo` names the repository, default the working directory, as in `law.status`; the answer stays strictly advisory, no gate reads it); neither `pilot_only` nor `mutating`; no presence. In PR 1 it is reachable by the pilot and the UI only: no role card lists `law.check`, so REF-03 refuses an agent session. Adding it to a card changes card digests (an authorization stop with re-acceptance) and is not planned here. Result: `{domain, file, diagnostics, law_hash, spec_hash, explored, not_explored, rules}`, the same shapes as RG-209-14, -20, -22 for the draft. `law_hash` is the sha256 of `text`'s bytes; `spec_hash` the sha256 of the spec text `law.compile` would write for the draft, `""` when the draft does not parse.
 - Given a descriptor check → `pilot_only == false`, `mutating == false` (the catalog refuses `pilot_only` on a non-mutating action).
 - Given the same call twice → identical results.
 

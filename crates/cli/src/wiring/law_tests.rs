@@ -1595,6 +1595,39 @@ fn check_unknown_worktree_is_refused_before_the_domain() {
     }
 }
 
+// RG-209-24, P-2 of ST-205: `repo` names the repository, whatever the server's folder.
+#[test]
+fn check_repo_picks_the_repository_and_its_worktrees() {
+    let (f, here) = checked("chk-repo-here");
+    let (_, there) = checked("chk-repo-there");
+    git(&here, &["rm", "-q", "laws/pricing.law"]);
+    commit(&here);
+    let ask = |repo: &str, worktree: Option<&Path>| {
+        let Value::Object(mut o) = check_input("pricing", LAW, worktree) else {
+            panic!()
+        };
+        o.insert("repo".into(), Value::Str(repo.into()));
+        let input = Value::Object(o);
+        let all = Module::<anvil_sqlite::SqliteStore>::actions(&Law);
+        let c = all.iter().find(|x| x.name == "law.check").unwrap();
+        assert_eq!(anvil_core::conforms(&c.input, &input), Ok(()));
+        f.exec_in(&here, "law.check", input)
+    };
+    let there_s = there.display().to_string();
+    assert_eq!(
+        ask(&here.display().to_string(), None).unwrap_err().id(),
+        "domain_unknown"
+    );
+    let out = ask(&there_s, None).expect("the other repository");
+    assert_eq!(text(get(&out, "file")), "laws/pricing.law");
+    ask(&there_s, Some(&there)).expect("its own checkout");
+    let e = ask(&there_s, Some(&here)).expect_err("a folder of another repository");
+    assert_eq!(e.id(), "worktree_unknown");
+    let none = std::env::temp_dir().join("anvil-no-such-repository");
+    let e = ask(&none.display().to_string(), None).expect_err("no repository");
+    assert_eq!(e.id(), "repository_unreadable");
+}
+
 #[test]
 fn check_domain_mismatch_is_one_parse_error_and_the_facts_come_back() {
     let (f, d) = checked("chk-mismatch");

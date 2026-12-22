@@ -1570,7 +1570,7 @@ fn worktree(root: &Path, asked: Option<&str>) -> Result<std::path::PathBuf, Acti
         })
 }
 
-/// `law.check {domain, text, worktree?}`: the diagnostics and facts of a draft, nothing written (RG-209-24..28).
+/// `law.check {repo?, domain, text, worktree?}`: the diagnostics and facts of a draft, nothing written (RG-209-24..28).
 fn check(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
     let asked = text(input, "worktree");
     let root = worktree(&repo::root(cwd)?, asked)?;
@@ -1701,6 +1701,12 @@ fn descriptors() -> Vec<ActionDescriptor> {
                     string(None),
                 ),
                 prop("text", "The draft law text.", true, string(None)),
+                prop(
+                    "repo",
+                    "Repository path (default: the working directory).",
+                    false,
+                    string(None),
+                ),
                 prop(
                     "worktree",
                     "Path of a worktree of the repository (default: the main checkout).",
