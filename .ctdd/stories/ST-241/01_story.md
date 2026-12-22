@@ -66,7 +66,7 @@ The first author is not lost by a correction: the store only adds writes, it era
 | B. Treated as the terminal | met | not met: the enrolled session keeps every right of the terminal |
 | C. A, and `local` loses its writes | met | met, but your own terminal loses them too |
 
-**Recommendation: A now, C as its own item.** B makes the enrolment meaningless. C is what closes the gap for good; ST-240 does it for one action (`agents.chantier.end`). It touches the 67 write actions declared today, some of them already yours alone, so it needs its own list and your choices.
+**Recommendation: A now, C as its own item.** B makes the enrolment meaningless. C is what closes the gap for good; ST-240 does it for one action (`agents.chantier.end`). It touches dozens of write actions, some of them already yours alone, so it needs its own list and your choices.
 
 What A costs: a session that also uses memory or `law.*` must call them without its name (`env -u ANVIL_SESSION`). The refusal says which actions it holds, not how to drop the name.
 
