@@ -87,6 +87,12 @@ class Runner(unittest.TestCase):
         self.sh("true")
         self.assertEqual(self.left(), [])
 
+    @unittest.skipUnless(shutil.which("chflags"), "needs a file that cannot be removed for a while")
+    def test_a_folder_still_being_closed_is_tried_again_without_a_word(self):
+        unlock = 'import os,subprocess as s; s.Popen(["sh","-c","sleep 0.6; chflags nouchg $TMPDIR/busy"], stdout=-3, stderr=-3)'  # closes the lock, as Chrome does
+        r = self.sh(f"touch $TMPDIR/busy; chflags uchg $TMPDIR/busy; python3 -c '{unlock}'")
+        self.assertEqual((r.returncode, r.stderr, self.left()), (0, "", []))
+
     def test_what_is_not_ours_or_cannot_be_read_is_kept(self):
         out = Path(self.base.name) / "elsewhere"
         for d in (out, self.root, self.root / "other", self.root / "1-0"):
