@@ -822,14 +822,16 @@ fn the_lock_binds_the_code_phase_reached_by_real_hand_overs() {
     f.sheet_doc(LAW_SHEET);
     f.write_copy("laws/pricing.law", LAW);
     f.write_copy("laws/pricing.spec", SPEC);
-    f.commit_copy("laws");
+    // the laws were there before the story
+    let base = f.commit_copy("laws");
+    f.put_field("session", "s-1", "base", &base);
     f.submit_as("s-1").unwrap();
     approve(&f);
-    f.copy_session("s-5", "devil-advocate", "da", COMMIT);
+    f.copy_session("s-5", "devil-advocate", "da", &base);
     f.doc("da", "no findings\n");
     f.submit_as("s-5").unwrap();
     approve(&f);
-    f.copy_session("s-6", "skeleton", "skeleton", COMMIT);
+    f.copy_session("s-6", "skeleton", "skeleton", &base);
     f.write_copy("crates/a/src/x.rs", "fn x() {}\n");
     let skeleton = f.commit_copy("skeleton");
     f.submit_as("s-6").unwrap();
