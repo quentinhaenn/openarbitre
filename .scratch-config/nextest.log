@@ -1,0 +1,169 @@
+   Compiling anvil-core v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/core)
+   Compiling anvil-codegraph v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/codegraph)
+   Compiling anvil-ctdd v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/ctdd)
+   Compiling anvil-prs v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/prs)
+   Compiling anvil-calendar v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/calendar)
+   Compiling anvil-agents v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/agents)
+   Compiling anvil-sqlite v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/sqlite)
+   Compiling anvil-memory v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/memory)
+   Compiling anvil-sources v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/sources)
+   Compiling anvil-inbox v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/inbox)
+   Compiling anvil-diff v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/diff)
+   Compiling anvil-plan v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/plan)
+   Compiling anvil v0.1.0 (/Users/quentin-pro/Perso/openarbitre/.claude/worktrees/a-st197/crates/cli)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 53.10s
+────────────
+ Nextest run ID 1d41403b-997e-4808-ba21-e3c992fba7cb with nextest profile: default
+    Starting 485 tests across 91 binaries (2316 tests skipped)
+        FAIL [  24.635s] (129/485) anvil::conformance check_6_network_open
+  stdout ───
+
+    running 1 test
+    test check_6_network_open ... FAILED
+
+    failures:
+
+    failures:
+        check_6_network_open
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 24.63s
+
+  stderr ───
+
+    thread 'check_6_network_open' (108880246) panicked at crates/cli/tests/support/surfaces/cli.rs:41:51:
+    no hang
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  27.444s] (146/485) anvil::conformance check_6_network_cut
+  stdout ───
+
+    running 1 test
+    test check_6_network_cut ... FAILED
+
+    failures:
+
+    failures:
+        check_6_network_cut
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 27.44s
+
+  stderr ───
+
+    thread 'check_6_network_cut' (108880219) panicked at crates/cli/tests/support/surfaces/cli.rs:41:51:
+    no hang
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   1.438s] (414/485) anvil::bin/anvil modules::agents::work::tests::after_a_resume_only_the_new_session_moves_the_task
+  stdout ───
+
+    running 1 test
+    test modules::agents::work::tests::after_a_resume_only_the_new_session_moves_the_task ... FAILED
+
+    failures:
+
+    failures:
+        modules::agents::work::tests::after_a_resume_only_the_new_session_moves_the_task
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1510 filtered out; finished in 1.42s
+
+  stderr ───
+
+    thread 'modules::agents::work::tests::after_a_resume_only_the_new_session_moves_the_task' (108908044) panicked at crates/cli/src/wiring/agents_work_tests.rs:731:5:
+    assertion `left == right` failed
+      left: "1025"
+     right: "1026"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   1.466s] (417/485) anvil::bin/anvil modules::agents::work::tests::an_absent_note_or_pr_keeps_the_stored_one
+  stdout ───
+
+    running 1 test
+    test modules::agents::work::tests::an_absent_note_or_pr_keeps_the_stored_one ... FAILED
+
+    failures:
+
+    failures:
+        modules::agents::work::tests::an_absent_note_or_pr_keeps_the_stored_one
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1510 filtered out; finished in 1.45s
+
+  stderr ───
+
+    thread 'modules::agents::work::tests::an_absent_note_or_pr_keeps_the_stored_one' (108908103) panicked at crates/cli/src/wiring/agents_work_tests.rs:481:5:
+    assertion `left == right` failed
+      left: "1016"
+     right: "1017"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [   1.168s] (436/485) anvil::bin/anvil modules::agents::work::tests::without_a_proven_session_only_the_pilot_may_write
+  stdout ───
+
+    running 1 test
+    test modules::agents::work::tests::without_a_proven_session_only_the_pilot_may_write ... FAILED
+
+    failures:
+
+    failures:
+        modules::agents::work::tests::without_a_proven_session_only_the_pilot_may_write
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1510 filtered out; finished in 1.15s
+
+  stderr ───
+
+    thread 'modules::agents::work::tests::without_a_proven_session_only_the_pilot_may_write' (108908999) panicked at crates/cli/src/wiring/agents_work_tests.rs:601:13:
+    assertion `left == right` failed: Agent { session: Some("s-unstarted") } agents.story.task.set
+      left: "identity_mismatch"
+     right: "phase_transition_refused"
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [  10.220s] (463/485) anvil-agents::card allow_rules_are_one_per_action_in_card_order_and_setup_and_triage_keep_today_s
+  stdout ───
+
+    running 1 test
+    test allow_rules_are_one_per_action_in_card_order_and_setup_and_triage_keep_today_s ... FAILED
+
+    failures:
+
+    failures:
+        allow_rules_are_one_per_action_in_card_order_and_setup_and_triage_keep_today_s
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'allow_rules_are_one_per_action_in_card_order_and_setup_and_triage_keep_today_s' (108914754) panicked at crates/agents/tests/card.rs:252:5:
+    assertion `left == right` failed
+      left: 20
+     right: 19
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        FAIL [ 115.494s] (485/485) anvil::conformance check_5_every_subset_works_alone
+  stdout ───
+
+    running 1 test
+    test check_5_every_subset_works_alone has been running for over 60 seconds
+    test check_5_every_subset_works_alone ... FAILED
+
+    failures:
+
+    failures:
+        check_5_every_subset_works_alone
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 10 filtered out; finished in 115.49s
+
+  stderr ───
+
+    thread 'check_5_every_subset_works_alone' (108880175) panicked at crates/cli/tests/support/surfaces/cli.rs:41:51:
+    no hang
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+────────────
+     Summary [ 122.429s] 485 tests run: 478 passed, 7 failed, 2316 skipped
+        FAIL [  24.635s] (129/485) anvil::conformance check_6_network_open
+        FAIL [  27.444s] (146/485) anvil::conformance check_6_network_cut
+        FAIL [   1.438s] (414/485) anvil::bin/anvil modules::agents::work::tests::after_a_resume_only_the_new_session_moves_the_task
+        FAIL [   1.466s] (417/485) anvil::bin/anvil modules::agents::work::tests::an_absent_note_or_pr_keeps_the_stored_one
+        FAIL [   1.168s] (436/485) anvil::bin/anvil modules::agents::work::tests::without_a_proven_session_only_the_pilot_may_write
+        FAIL [  10.220s] (463/485) anvil-agents::card allow_rules_are_one_per_action_in_card_order_and_setup_and_triage_keep_today_s
+        FAIL [ 115.494s] (485/485) anvil::conformance check_5_every_subset_works_alone
+error: test run failed

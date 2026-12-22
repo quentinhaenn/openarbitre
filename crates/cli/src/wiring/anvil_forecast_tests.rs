@@ -76,6 +76,25 @@ impl Fx {
         std::fs::write(d.join("zones.toml"), zones).unwrap();
     }
 
+    /// A work item of `project` with one `code` phase in `state`, and the zone of its plan.
+    fn item(&self, project: &str, repo: &str, story: &str, state: &str, zone: &str) {
+        let name = story.to_lowercase();
+        let phases = format!(
+            r#"[{{"name":"code","roles":["codeur"],"pilot":true,"state":"{state}","round":1}}]"#
+        );
+        let key = anvil_agents::key::scoped(project, &name);
+        let w: Vec<_> = [("project", project), ("repo", repo), ("phases", &phases)]
+            .iter()
+            .map(|(k, v)| {
+                let change = Change::field(k, v.as_bytes());
+                ("chantier".to_string(), key.clone(), change)
+            })
+            .collect();
+        let view = ModuleStore::new(&self.store, "agents", Author::UiUser, &self.clock);
+        block_on(view.apply(&w)).unwrap().unwrap();
+        crate::modules::story_records::plan(&self.store, project, &name, &[("zone", zone)]);
+    }
+
     fn epic(&self, name: &str, milestone: &str, repo: &str, stories: &[&str]) {
         let input = object([
             ("name", s(name)),
@@ -480,6 +499,52 @@ fn durations_are_learned_from_three_finished_stories_of_the_same_zone_and_size()
     );
     assert_eq!(
         go("learned2", &t[..2]),
+        ("plan".into(), "2026-12-08".into(), 75)
+    );
+}
+
+// CTDD: RG-197-23
+#[test]
+fn store_stories_are_calibrated_by_the_zone_of_their_plan_and_their_task_records() {
+    let go = |tag: &str, open_zone: &str| {
+        let f = fx(tag, TUE_09);
+        let r = f.repo("emp");
+        f.project("acme", "employer", &[&r]);
+        f.capacity("employer", 100);
+        // 2026-12-07T10:00:00Z, spans of 120, 60 and 180 minutes
+        let ends = ["1796644800000", "1796641200000", "1796648400000"];
+        for (i, at) in ends.iter().enumerate() {
+            let id = format!("ST-{}", i + 1);
+            f.item("acme", &r, &id, "validated", "full");
+            let done = [
+                ("status", "done"),
+                ("at", *at),
+                ("started", "1796637600000"),
+            ];
+            let name = id.to_lowercase();
+            crate::modules::story_records::task(&f.store, "acme", &name, "T-1", 0, &done);
+        }
+        f.item("acme", &r, "ST-99", "in_progress", open_zone);
+        let lines = ["ST-1=Done", "ST-2=Done", "ST-3=Done", "ST-99=Open"];
+        f.epic("e", "M1", &r, &lines);
+        for id in ["ST-1", "ST-2", "ST-3", "ST-99"] {
+            f.size(id, "S");
+        }
+        let out = f.read(&[]);
+        let m = milestone(&out, "M1");
+        (
+            txt(m, "estimate").to_string(),
+            txt(m, "finish").to_string(),
+            num(&rows(&out, "stories")[0], "minutes"),
+        )
+    };
+    assert_eq!(
+        go("zone-full", "full"),
+        ("learned (3 samples)".into(), "2026-12-09".into(), 120)
+    );
+    // another zone has no sample: the plan's 75 minutes stand
+    assert_eq!(
+        go("zone-std", "std"),
         ("plan".into(), "2026-12-08".into(), 75)
     );
 }

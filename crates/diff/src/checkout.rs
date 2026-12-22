@@ -251,12 +251,20 @@ pub fn default_base(root: &Path) -> Option<String> {
 
 /// The main working tree of the repository (the git directory for a bare one), also from a linked worktree.
 pub fn main_tree(root: &Path) -> Result<PathBuf, String> {
-    let out = text(run(root, &["worktree", "list", "--porcelain"])?);
-    out.lines()
+    worktrees(root)?
+        .into_iter()
         .next()
-        .and_then(|l| l.strip_prefix("worktree "))
-        .map(PathBuf::from)
         .ok_or_else(|| "no main working tree".into())
+}
+
+/// Every working tree git lists for the repository of `root`, the main one first.
+pub fn worktrees(root: &Path) -> Result<Vec<PathBuf>, String> {
+    let out = text(run(root, &["worktree", "list", "--porcelain"])?);
+    Ok(out
+        .lines()
+        .filter_map(|l| l.strip_prefix("worktree "))
+        .map(PathBuf::from)
+        .collect())
 }
 
 /// `(owner, repo)` of a GitHub remote URL, lowercased: `git@github.com:o/r(.git)`,
