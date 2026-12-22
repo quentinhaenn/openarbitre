@@ -1,7 +1,7 @@
 {
   "story": "ST-225",
   "cycle": "light (PR 1), full (PR 2)",
-  "phase": "source waits (P0)",
+  "phase": "a summary says what it could not check",
   "tasks": {
     "T-1": {
       "status": "done",
@@ -53,10 +53,23 @@
       "pr": 607
     },
     "T-8": {
-      "status": "in_progress",
+      "status": "done",
       "note": "a source opens without waiting for the project list",
       "started": "2026-12-22T13:27:00Z",
-      "at": "2026-12-22T14:00:00Z"
+      "at": "2026-12-22T14:20:00Z",
+      "pr": 620
+    },
+    "T-9": {
+      "status": "done",
+      "note": "base_refused stored, served and shown",
+      "started": "2026-12-22T14:20:00Z",
+      "at": "2026-12-22T16:05:00Z"
+    },
+    "T-10": {
+      "status": "done",
+      "note": "unread law specs and tests named, never counted as absent",
+      "started": "2026-12-22T14:20:00Z",
+      "at": "2026-12-22T16:05:00Z"
     }
   },
   "phases": {
@@ -76,7 +89,7 @@
     },
     "7_implementation": {
       "status": "in_progress",
-      "note": "599, 602 and 607 merged; sparse checkout and source waits in progress"
+      "note": "599, 602, 607 and 620 merged; sparse checkout and summaries in progress"
     },
     "8_review": {
       "status": "in_progress",

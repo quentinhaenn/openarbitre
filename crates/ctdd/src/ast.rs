@@ -28,7 +28,21 @@ pub struct Rule {
     pub title: String,
     /// Line of the primitive keyword.
     pub line: u32,
+    /// Its column; not part of the canonical form.
+    pub col: u32,
     pub kind: RuleKind,
+    /// First occurrence of each distinct path term, as written (RG-209-19); not part of the canonical form.
+    pub terms: Vec<TermPos>,
+    /// Last character of the rule's last token, `(line, col)`, 1-based inclusive (RG-209-23).
+    pub end: (u32, u32),
+}
+
+/// A term's text (canonical, spaces removed) and its source span: `start` is the first segment token, `end` the last character of the last token.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TermPos {
+    pub text: String,
+    pub start: (u32, u32),
+    pub end: (u32, u32),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

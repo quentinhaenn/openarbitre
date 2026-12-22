@@ -4,7 +4,7 @@ use crate::{
         Binder, Call, CmpOp, DeadlineArg, DeadlineKind, Expr, Forbidden, Given, Law, Move, Operand,
         RuleKind, TrItem, When,
     },
-    diag::Diagnostic,
+    diag::{Diagnostic, Source},
     lex::Lit,
 };
 use alloc::{
@@ -130,12 +130,8 @@ struct Inf {
 
 impl Inf {
     fn diag(&mut self, code: &'static str, line: u32, message: String) {
-        self.diags.push(Diagnostic {
-            code,
-            line,
-            col: 1,
-            message,
-        });
+        self.diags
+            .push(Diagnostic::at(Source::Sort, code, line, 1, message));
     }
 
     fn key(&self, p: &[String]) -> String {

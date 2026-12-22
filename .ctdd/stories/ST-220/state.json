@@ -1,7 +1,12 @@
 {
   "feature": "ST-220 — Review by decision (MVP C.3)",
   "cycle": "full",
-  "current_phase": 8,
+  "current_phase": "6_implementation",
+  "phases": {
+    "4_plan": {"status": "done", "file": ".ctdd/stories/ST-220/04_plan.md"},
+    "6_implementation": {"status": "in_progress"},
+    "8_review": {"status": "pending", "reason": "T-8 to T-14 are reviewed (07_review.md); T-5 is not built"}
+  },
   "tasks": {
     "T-5": {"status": "todo", "note": "allowed_actions, requests, merge_verdict rows: waits for B.3"},
     "T-8": {"status": "done", "note": "red tests and skeleton of T-5a", "started": "2026-12-22T01:05:00Z", "at": "2026-12-22T01:15:00Z"},

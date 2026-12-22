@@ -78,29 +78,30 @@ async function hiddenRequests() {
   assert.equal((await says({ answers: gestures('done') }, 'Nothing waits for you')).status, '')
 }
 
-// Two repositories hold a story of one name: the documents are asked for the one whose progress is shown (ST-233).
+// The documents of a story come from the store only (ST-197): a file story asks for none and offers no verdict.
 async function documents() {
-  const row = (repo) => ({ story: 'ST-1', title: repo, repo, source: 'repo', steps: [{ name: '4_plan', state: 'to_validate' }], tasks: [] })
-  const found = { found: true, source: '/a', digest: 'd', disagree: [], progress_source: '/a/.claude/worktrees/lead', docs: [], phases: [{ name: '4_plan', state: 'to_validate' }] }
-  const p = await served({ answers: { 'anvil.project.list': { projects: [{ id: 'p', name: 'p', repos: ['/a', '/b'] }] }, 'agents.progress.list': { stories: [row('/a'), row('/b')] }, 'agents.story.documents': found, 'agents.story.verdicts': { verdicts: [] } } })
-  await p.goto('#/roadmap?g=ST-1')
-  assert.ok(await p.waitFor(() => [...document.querySelectorAll('button')].some((b) => /^Approve 4_plan/.test(b.innerText)), 5000), 'the verdict is offered')
-  const got = await p.evaluate(() => ({ text: document.body.innerText, asked: window.__stub.asked.filter(([a]) => a.startsWith('agents.story.')).map(([a, i]) => `${a} ${JSON.parse(i).repo.join()}`) }))
-  assert.deepEqual([...new Set(got.asked)].sort(), ['agents.story.documents /a', 'agents.story.verdicts /a'])
-  const line = got.text.indexOf('The progress shown above comes from another copy of this story: /a/.claude/worktrees/lead.')
-  assert.ok(line >= 0 && line < got.text.indexOf('Approve 4_plan'), 'another copy is said before the verdict')
-  await p.close()
+  const row = (source, state) => ({ story: 'ST-1', title: 'one', repo: '/a', source, steps: [{ name: 'sheet', state }], tasks: [] })
+  const doc = { found: true, digest: 'd', docs: [{ name: 'sheet', n: 2, at: '', text: 'THE SHEET' }], phases: [] }
+  for (const [source, asked] of [['store', 1], ['repo', 0]]) {
+    const p = await served({ answers: { 'anvil.project.list': { projects: [{ id: 'p', name: 'p', repos: ['/a'] }] }, 'agents.progress.list': { stories: [row(source, 'to_validate')], unread: [] }, 'agents.story.documents': doc } })
+    await p.goto('#/roadmap?g=ST-1')
+    assert.ok(await p.waitFor((k) => [...document.querySelectorAll('h2')].some((h) => h.innerText.trim() === 'Documents') && (!k || document.body.innerText.includes('Sheet, revision 2')), 5000, asked), `${source}: the documents part`)
+    const got = await p.evaluate(() => ({ buttons: [...document.querySelectorAll('button')].map((b) => b.innerText), asked: window.__stub.asked.filter(([a]) => a.startsWith('agents.story.')).map(([a]) => a) }))
+    assert.deepEqual([...new Set(got.asked)], asked ? ['agents.story.documents'] : [], source)
+    assert.ok(!got.buttons.some((b) => /^(Approve sheet|Request changes)/.test(b)), `${source}: no verdict here`)
+    await p.close()
+  }
 }
 
-// One group of repositories is refused: every screen of stories keeps the others and names what is missing (ST-233).
+// One repository could not be read: every screen of stories keeps the others and names what is missing (ST-233).
 async function hole() {
   const repos = [...Array.from({ length: 20 }, (_, i) => `/r${i}`), '/last']
   const story = { story: 'ST-1', title: 'readable', repo: '/r0', source: 'repo', current: '4_plan', steps: [{ name: '4_plan', state: 'in_progress' }], tasks: [] }
-  const answers = { 'anvil.project.list': { projects: [{ id: 'p', name: 'p', repos }] }, 'agents.progress.list': { stories: [story] }, 'agents.roadmap.left': { blocks: [{ epic: 'e', title: 'e', repo: '/r0', stories: [] }] } }
+  const answers = { 'anvil.project.list': { projects: [{ id: 'p', name: 'p', repos }] }, 'agents.progress.list': { stories: [story], unread: [{ repo: '/last', reason: 'the folder does not exist' }] }, 'agents.roadmap.left': { blocks: [{ epic: 'e', title: 'e', repo: '/r0', stories: [] }] } }
   for (const [page, keeps] of [['#/cockpit'], ['#/agents'], ['#/roadmap', 'ST-1'], ['#/project/p', 'ST-1'], ['#/roadmap?g=ST-2', 'No such story']]) {
-    const p = await served({ refuse: ['agents.progress.list /last'], answers })
+    const p = await served({ answers })
     await p.goto(page)
-    const ok = await p.waitFor((k) => /Not read:[^.]*\/last: refused/.test(document.body.innerText) && document.body.innerText.includes(k), 4000, keeps ?? '')
+    const ok = await p.waitFor((k) => /Not read:[^.]*\/last: the folder does not exist/.test(document.body.innerText) && document.body.innerText.includes(k), 4000, keeps ?? '')
     assert.ok(ok, `${page} does not name the repository that was not read: ${(await p.evaluate(() => document.body.innerText)).slice(-500)}`)
     await p.close()
   }

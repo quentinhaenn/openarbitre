@@ -2,6 +2,7 @@
 //! Zones, diffs and file reads are the caller's: it passes data and closures.
 
 use crate::sheet::parse_sheet;
+use crate::work::TaskStatus;
 
 /// One reason a submit is refused (`precheck_failed`) or warned about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +21,7 @@ fn found(rule: &'static str, file: &str, line: usize) -> Finding {
     }
 }
 
-const SHEET: &str = "01_story.md";
+const SHEET: &str = "sheet";
 
 /// `sheet` phase. `story` is the story number; `has_zone(file)`: the file has a zone on the base
 /// or is declared in the story's own `zones.toml`.
@@ -57,8 +58,8 @@ pub struct Changed {
 pub struct CodeInput<'a> {
     /// `ST-76`: the id an `#[ignore]` reason must carry.
     pub story_id: &'a str,
-    /// Text of the story's `state.json`.
-    pub state_json: &'a str,
+    /// The story's tasks as the store holds them: `(T-n, status)` (ST-197 RG-197-10).
+    pub tasks: &'a [(String, TaskStatus)],
     /// Files named in the sheet's task bullets.
     pub named: &'a [String],
     pub changed: &'a [Changed],
@@ -91,6 +92,17 @@ fn excluded(path: &str, story: &str, named: &[String]) -> bool {
     glue && crate_of(path).is_some_and(|c| named.iter().any(|n| crate_of(n) == Some(c)))
 }
 
+/// One `cycle_doc_in_repo` per changed cycle document of the story's own folder (ST-197 RG-197-12).
+pub fn cycle_docs_in_repo(story_id: &str, changed: &[Changed]) -> Vec<Finding> {
+    let dir = format!(".ctdd/stories/{story_id}/");
+    let doc = |c: &&Changed| {
+        let name = c.path.strip_prefix(&dir);
+        name.is_some_and(|n| n != "zones.toml" && n != "mutants_equivalents.toml")
+    };
+    let found = |c: &Changed| found("cycle_doc_in_repo", &c.path, 0);
+    changed.iter().filter(doc).map(found).collect()
+}
+
 /// An assertion that only checks presence, not a value (`AGENTS.md`, tests must be able to fail).
 fn weak(line: &str) -> bool {
     let l = line.trim();
@@ -101,28 +113,27 @@ fn weak(line: &str) -> bool {
             || l.contains("!") && l.contains(".is_empty()"))
 }
 
+/// One finding per task not done; `*` when the story has none (ST-197 RG-197-10).
+pub fn tasks_not_done(tasks: &[(String, TaskStatus)]) -> Vec<Finding> {
+    if tasks.is_empty() {
+        return vec![found("tasks_not_done", "story_task:*", 0)];
+    }
+    let open = tasks.iter().filter(|(_, s)| *s != TaskStatus::Done);
+    open.map(|(id, _)| found("tasks_not_done", &format!("story_task:{id}"), 0))
+        .collect()
+}
+
 /// `code` phase; `is_full(path)`: zone `Full` on the base.
 pub fn precheck_code(i: &CodeInput, is_full: impl Fn(&str) -> bool) -> Outcome {
     let mut o = Outcome::default();
-    let state = format!(".ctdd/stories/{}/state.json", i.story_id);
-    let tasks = serde_json::from_str::<serde_json::Value>(i.state_json)
-        .ok()
-        .and_then(|v| v.get("tasks").and_then(|t| t.as_object().cloned()))
-        .unwrap_or_default();
-    if tasks.is_empty() {
-        o.findings.push(found("tasks_not_done", &state, 0));
-    }
-    for (id, t) in &tasks {
-        if t.get("status").and_then(|s| s.as_str()) != Some("done") {
-            o.findings
-                .push(found("tasks_not_done", &format!("{state}#{id}"), 0));
-        }
-    }
+    o.findings.extend(tasks_not_done(i.tasks));
+    o.findings.extend(cycle_docs_in_repo(i.story_id, i.changed));
+    let own = format!(".ctdd/stories/{}/", i.story_id);
     for c in i.changed {
         if !excluded(&c.path, i.story_id, i.named) && !i.named.contains(&c.path) {
             o.findings.push(found("file_not_planned", &c.path, 0));
         }
-        if !c.path.ends_with(".rs") {
+        if !c.path.ends_with(".rs") || c.path.starts_with(&own) {
             continue;
         }
         for (n, text) in &c.added {
@@ -185,7 +196,7 @@ mod tests {
         let sheet = format!("{GOOD}\n**RG-76-3 Orphan**\n");
         assert_eq!(
             rules(&precheck_sheet(&sheet, "76", |_| true)),
-            [("rule_not_planned", "01_story.md", 7)]
+            [("rule_not_planned", "sheet", 7)]
         );
     }
 
@@ -194,7 +205,7 @@ mod tests {
         let sheet = "**T-1 Bare**\n- Rules: RG-76-1\n- Files: a.rs\n";
         assert_eq!(
             rules(&precheck_sheet(sheet, "76", |_| true)),
-            [("task_bullet_missing", "01_story.md", 1)]
+            [("task_bullet_missing", "sheet", 1)]
         );
     }
 
@@ -211,12 +222,22 @@ mod tests {
         );
     }
 
-    const DONE: &str = r#"{"tasks":{"T-2":{"status":"done"},"T-3":{"status":"done"}}}"#;
+    fn tasks(list: &[(&str, TaskStatus)]) -> Vec<(String, TaskStatus)> {
+        list.iter().map(|(id, s)| ((*id).into(), *s)).collect()
+    }
 
-    fn code<'a>(named: &'a [String], changed: &'a [Changed], state: &'a str) -> CodeInput<'a> {
+    fn done() -> Vec<(String, TaskStatus)> {
+        tasks(&[("T-2", TaskStatus::Done), ("T-3", TaskStatus::Done)])
+    }
+
+    fn code<'a>(
+        named: &'a [String],
+        changed: &'a [Changed],
+        tasks: &'a [(String, TaskStatus)],
+    ) -> CodeInput<'a> {
         CodeInput {
             story_id: "ST-76",
-            state_json: state,
+            tasks,
             named,
             changed,
             light: false,
@@ -240,10 +261,11 @@ mod tests {
     }
 
     #[test]
-    fn a_clean_code_submit_passes_with_state_and_dist_and_lock_changed() {
+    fn a_clean_code_submit_passes_with_zones_and_dist_and_lock_changed() {
         let changed = [
             ch("crates/a/src/x.rs", &["assert_eq!(f(), 3);"]),
-            ch(".ctdd/stories/ST-76/state.json", &[]),
+            ch(".ctdd/stories/ST-76/zones.toml", &[]),
+            ch(".ctdd/stories/ST-76/mutants_equivalents.toml", &[]),
             ch("crates/web/dist/app.js", &[]),
             ch("Cargo.lock", &[]),
             ch("crates/a/src/lib.rs", &[]),
@@ -251,34 +273,43 @@ mod tests {
         ];
         let n = named();
         assert_eq!(
-            precheck_code(&code(&n, &changed, DONE), |_| false),
+            precheck_code(&code(&n, &changed, &done()), |_| false),
             Outcome::default()
         );
     }
 
+    // CTDD: RG-197-10, RG-197-26
     #[test]
-    fn a_task_not_done_or_a_missing_map_is_refused() {
+    fn a_task_not_done_is_refused_by_its_id() {
         let n = named();
-        let todo = r#"{"tasks":{"T-2":{"status":"done"},"T-3":{"status":"todo"}}}"#;
-        let o = precheck_code(&code(&n, &[], todo), |_| false);
-        assert_eq!(
-            rules(&o.findings),
-            [("tasks_not_done", ".ctdd/stories/ST-76/state.json#T-3", 0)]
-        );
-        for bad in ["{}", r#"{"tasks":{}}"#, "not json"] {
-            let o = precheck_code(&code(&n, &[], bad), |_| false);
+        for bad in [
+            TaskStatus::Todo,
+            TaskStatus::InProgress,
+            TaskStatus::Blocked,
+        ] {
+            let t = tasks(&[("T-2", TaskStatus::Done), ("T-3", bad)]);
+            let o = precheck_code(&code(&n, &[], &t), |_| false);
             assert_eq!(
                 rules(&o.findings),
-                [("tasks_not_done", ".ctdd/stories/ST-76/state.json", 0)]
+                [("tasks_not_done", "story_task:T-3", 0)],
+                "{bad:?}"
             );
         }
+    }
+
+    // CTDD: RG-197-10, RG-197-26
+    #[test]
+    fn no_task_at_all_is_refused() {
+        let n = named();
+        let o = precheck_code(&code(&n, &[], &[]), |_| false);
+        assert_eq!(rules(&o.findings), [("tasks_not_done", "story_task:*", 0)]);
     }
 
     #[test]
     fn a_file_outside_the_sheet_is_refused_but_glue_of_another_crate_is_too() {
         let n = named();
         let changed = [ch("crates/a/src/y.rs", &[]), ch("crates/b/src/lib.rs", &[])];
-        let o = precheck_code(&code(&n, &changed, DONE), |_| false);
+        let o = precheck_code(&code(&n, &changed, &done()), |_| false);
         assert_eq!(
             rules(&o.findings),
             [
@@ -297,7 +328,7 @@ mod tests {
             ("#[ignore = \"live run, ST-76\"]", false),
         ] {
             let changed = [ch("crates/a/src/x.rs", &["assert_eq!(1, 1);", text])];
-            let o = precheck_code(&code(&n, &changed, DONE), |_| false);
+            let o = precheck_code(&code(&n, &changed, &done()), |_| false);
             let want: &[(&str, &str, usize)] = if refused {
                 &[("ignore_without_reason", "crates/a/src/x.rs", 2)]
             } else {
@@ -314,7 +345,7 @@ mod tests {
             "crates/a/src/x.rs",
             &["assert!(r.is_ok());", "assert!(!v.is_empty());"],
         )];
-        let o = precheck_code(&code(&n, &weak_only, DONE), |_| false);
+        let o = precheck_code(&code(&n, &weak_only, &done()), |_| false);
         assert_eq!(
             rules(&o.findings),
             [("weak_assertions_only", "crates/a/src/x.rs", 1)]
@@ -324,12 +355,12 @@ mod tests {
             &["assert!(r.is_ok());", "assert_eq!(v, 2);"],
         )];
         assert_eq!(
-            precheck_code(&code(&n, &mixed, DONE), |_| false),
+            precheck_code(&code(&n, &mixed, &done()), |_| false),
             Outcome::default()
         );
         let value = [ch("crates/a/src/x.rs", &["assert!(r.is_some() == true);"])];
         assert_eq!(
-            precheck_code(&code(&n, &value, DONE), |_| false),
+            precheck_code(&code(&n, &value, &done()), |_| false),
             Outcome::default()
         );
     }
@@ -338,11 +369,12 @@ mod tests {
     fn light_does_not_count_the_excluded_files_even_when_their_zone_is_full() {
         let n = named();
         let changed = [
-            ch(".ctdd/stories/ST-76/state.json", &[]),
+            ch(".ctdd/stories/ST-76/zones.toml", &[]),
             ch("crates/web/dist/app.js", &[]),
             ch("Cargo.lock", &[]),
         ];
-        let mut i = code(&n, &changed, DONE);
+        let t = done();
+        let mut i = code(&n, &changed, &t);
         i.light = true;
         assert_eq!(precheck_code(&i, |_| true), Outcome::default());
     }
@@ -351,18 +383,54 @@ mod tests {
     fn the_story_directory_is_the_story_id_not_the_lowercased_work_item() {
         let n = named();
         let changed = [ch(".ctdd/stories/st-76/state.json", &[])];
-        let o = precheck_code(&code(&n, &changed, DONE), |_| false);
+        let o = precheck_code(&code(&n, &changed, &done()), |_| false);
         assert_eq!(
             rules(&o.findings),
             [("file_not_planned", ".ctdd/stories/st-76/state.json", 0)]
         );
     }
 
+    // CTDD: RG-197-12
+    #[test]
+    fn a_cycle_document_of_the_own_folder_is_found_the_two_toml_files_are_not() {
+        let changed = [
+            ch(".ctdd/stories/ST-9/01_story.md", &[]),
+            ch(".ctdd/stories/ST-9/06_skeleton.md", &[]),
+            ch(".ctdd/stories/ST-9/state.json", &[]),
+            ch(".ctdd/stories/ST-9/zones.toml", &[]),
+            ch(".ctdd/stories/ST-9/mutants_equivalents.toml", &[]),
+            ch(".ctdd/stories/ST-90/01_story.md", &[]),
+            ch("crates/a/src/x.rs", &[]),
+        ];
+        assert_eq!(
+            rules(&cycle_docs_in_repo("ST-9", &changed)),
+            [
+                ("cycle_doc_in_repo", ".ctdd/stories/ST-9/01_story.md", 0),
+                ("cycle_doc_in_repo", ".ctdd/stories/ST-9/06_skeleton.md", 0),
+                ("cycle_doc_in_repo", ".ctdd/stories/ST-9/state.json", 0),
+            ]
+        );
+    }
+
+    // CTDD: RG-197-12
+    #[test]
+    fn a_code_submit_finds_the_cycle_document_even_when_a_task_names_it() {
+        let path = ".ctdd/stories/ST-76/01_story.md";
+        let named = vec![path.to_string()];
+        let changed = [ch(path, &[])];
+        let t = done();
+        let mut i = code(&named, &changed, &t);
+        i.light = true;
+        let o = precheck_code(&i, |_| true);
+        assert_eq!(rules(&o.findings), [("cycle_doc_in_repo", path, 0)]);
+    }
+
     #[test]
     fn light_refuses_a_full_file_unless_the_pilot_lightened_then_it_warns() {
         let n = named();
         let changed = [ch("crates/a/src/x.rs", &[])];
-        let mut i = code(&n, &changed, DONE);
+        let t = done();
+        let mut i = code(&n, &changed, &t);
         i.light = true;
         let o = precheck_code(&i, |p| p == "crates/a/src/x.rs");
         assert_eq!(

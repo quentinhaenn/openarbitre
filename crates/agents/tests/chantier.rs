@@ -7,6 +7,7 @@ use anvil_agents::chantier::{
 };
 use anvil_agents::reconcile::Held;
 use anvil_agents::refusal::*;
+use anvil_agents::work::DocKind;
 use proptest::prelude::*;
 
 /// Six-phase fixture the machine tests were written on (ST-39); the built-ins are tested below.
@@ -620,10 +621,12 @@ fn entry_base_and_warnings_round_trip_and_old_entries_decode_rg_76_3() {
     let confirm = Confirm {
         light: false,
         lightened: false,
-        base: "abc123",
     };
     let mut sheet = Chantier::create(&builtin_full(), "system", 1);
-    sheet = sheet.submit("planner", "s-a", 2).unwrap().next;
+    sheet = sheet
+        .submit_with("planner", "s-a", "abc123", &[], 2)
+        .unwrap()
+        .next;
     sheet = sheet
         .decide_in("validate", "", false, Some(&confirm), 3)
         .unwrap()
@@ -632,7 +635,7 @@ fn entry_base_and_warnings_round_trip_and_old_entries_decode_rg_76_3() {
     let get = |k: &str| fields.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
     let back = Chantier::decode(get).unwrap().unwrap();
     assert_eq!(back, sheet);
-    assert_eq!(back.history.last().unwrap().base, "abc123");
+    assert_eq!(back.history[1].base, "abc123");
     // an entry with neither field (stored before ST-76) reads with empty ones
     assert!(
         sub.history
@@ -653,7 +656,6 @@ fn light_drops_da_and_skeleton_and_goes_with_the_sheet_only_rg_76_2() {
     let confirm = |light| Confirm {
         light,
         lightened: light,
-        base: "b",
     };
     let mut c = Chantier::create(&builtin_full(), "system", 1);
     c = c.submit("planner", "s", 2).unwrap().next;
@@ -821,4 +823,73 @@ fn resume_on_in_progress_follows_held() {
         "{}",
         e.reason
     );
+}
+
+// CTDD: RG-197-26
+#[test]
+fn handed_over_is_the_commit_of_a_validated_phase_of_the_cycle() {
+    let mut c = Chantier::create(&builtin_full(), "system", 1);
+    for (role, name, base) in [
+        ("planner", "sheet", "c1"),
+        ("devil-advocate", "da", "c2"),
+        ("skeleton", "skeleton", "c3"),
+    ] {
+        c = c.submit_with(role, "s", base, &[], 2).unwrap().next;
+        assert_eq!(c.handed_over(name), None, "{name} waits for the pilot");
+        c = c.decide("validate", 3).unwrap().next;
+        assert_eq!(c.handed_over(name), Some(base));
+    }
+    // back to the sheet, then Light: the old skeleton is no longer of the cycle
+    let back = c.reopen("sheet", 4).unwrap().next;
+    assert_eq!(back.handed_over("skeleton"), None);
+    let again = back.submit_with("planner", "s", "c4", &[], 5).unwrap().next;
+    let light = Confirm {
+        light: true,
+        lightened: false,
+    };
+    let c = again.decide_in("validate", "", false, Some(&light), 6);
+    let c = c.unwrap().next;
+    assert_eq!(c.handed_over("sheet"), Some("c4"));
+    assert_eq!(c.handed_over("skeleton"), None);
+}
+
+// CTDD: RG-197-26: a phase no pilot validates, and a hand-over with no commit
+#[test]
+fn handed_over_covers_a_phase_validated_by_its_submit() {
+    let cycle = [
+        Spec::new("skeleton", &["skeleton"], false),
+        Spec::new("code", &["codeur"], true),
+    ];
+    let c = Chantier::create(&cycle, "system", 1);
+    let with = c.submit_with("skeleton", "s", "c3", &[], 2).unwrap().next;
+    assert_eq!(with.handed_over("skeleton"), Some("c3"));
+    let without = c.submit("skeleton", "s", 2).unwrap().next;
+    assert_eq!(without.handed_over("skeleton"), Some(""));
+}
+
+// ST-209 G1: a phase that owns a document never runs without the pilot's approval
+#[test]
+fn a_document_phase_without_the_pilot_is_refused() {
+    for kind in DocKind::ALL {
+        let list = [
+            Spec::new("code", &["codeur"], true),
+            Spec::new(kind.word(), &["planner"], false),
+        ];
+        let e = validate_cycle(&list).expect_err(kind.word());
+        assert_eq!(
+            (e.id, e.field.as_str()),
+            (PHASE_INVALID, "phases[1].pilot"),
+            "{}",
+            kind.word()
+        );
+        let c = Chantier::create(&[Spec::new("x", &["codeur"], true)], "system", 1);
+        let e = c.amend(&list, 2).expect_err("amend");
+        assert_eq!(e.field, "phases[1].pilot");
+        assert!(decode_specs(&encode_specs(&list)).is_err(), "stored");
+    }
+    let auto = [
+        Spec::new("skeleton", &["skeleton"], false),
+        Spec::new("code", &["codeur"], false),
+    ];
+    assert!(validate_cycle(&auto).is_ok());
 }

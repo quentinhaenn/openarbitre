@@ -1,0 +1,24 @@
+% Cycle documents of a story in the store (ST-197). Code: crates/agents/src/work.rs.
+\domain document
+\rigor Full
+
+\transition TR-02 "Life of a document of a story"
+\forall work_doc
+\initial work_doc.state = Absent
+\allow work_doc.state Absent \becomes Open
+\allow work_doc.state Open \becomes Waiting
+\allow work_doc.state Waiting \becomes Approved
+\allow work_doc.state Waiting \becomes Open
+\allow work_doc.state Approved \becomes Open
+\allow work_doc.state Open \becomes Closed
+\allow work_doc.state Waiting \becomes Closed
+\allow work_doc.state Approved \becomes Closed
+\allow work_doc.state Closed \becomes Open
+
+\invariant INV-05 "A revision number is its rank, from 1, without gap"
+\forall work_doc
+\ensure work_doc.revisions = work_doc.last_n
+
+\refusal REF-05 "A revision is refused unless the document is absent or open (waiting, approved and closed refuse)"
+\when work_doc.state \in [Waiting, Approved, Closed]
+\reject \with doc_not_open
