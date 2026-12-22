@@ -3,7 +3,7 @@
   "started_at": "2026-12-20T00:00:00+00:00",
   "source": "07-breakdown.md C.4, reduced by scope-reduction-2026-12-21.md; replaces the plan of 3d0ed00e",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 7,
   "phases": {
     "0_spike": {
       "status": "done",
@@ -34,10 +34,11 @@
       "note": "one independent Opus pass, go with amendments; 2 blocking and 8 major findings folded; the folded text has not been reviewed again"
     },
     "6_skeleton": {
-      "status": "todo"
+      "status": "done",
+      "note": "PR 1: lawMode.ts and laws.ts signatures, red tests, render/laws.mjs"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "in_progress"
     },
     "8_review": {
       "status": "todo"
@@ -50,22 +51,25 @@
       "at": "2026-12-20T00:00:00+00:00"
     },
     "T-1": {
-      "status": "todo",
-      "note": "red tests and skeleton",
-      "at": "2026-12-22T04:03:46+01:00",
-      "pr": 1
+      "status": "done",
+      "note": "21 unit tests and render/laws.mjs seen failing",
+      "at": "2026-12-22T11:23:33+01:00",
+      "pr": 1,
+      "started": "2026-12-22T11:23:33+01:00"
     },
     "T-2": {
-      "status": "todo",
+      "status": "in_progress",
       "note": "source and findings",
-      "at": "2026-12-22T04:03:46+01:00",
-      "pr": 1
+      "at": "2026-12-22T11:23:33+01:00",
+      "pr": 1,
+      "started": "2026-12-22T11:23:33+01:00"
     },
     "T-3": {
-      "status": "todo",
+      "status": "in_progress",
       "note": "page",
-      "at": "2026-12-22T04:03:46+01:00",
-      "pr": 1
+      "at": "2026-12-22T11:23:33+01:00",
+      "pr": 1,
+      "started": "2026-12-22T11:23:33+01:00"
     },
     "T-4": {
       "status": "todo",
