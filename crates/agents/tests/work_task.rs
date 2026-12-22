@@ -8,6 +8,7 @@ use anvil_agents::work::{
     TaskStatus::{self, *},
     WorkTask, move_task, replan, skips_a_step, validate_plan,
 };
+use anvil_ctdd::rt::{case, when};
 
 const ALL: [TaskStatus; 4] = [Todo, InProgress, Done, Blocked];
 
@@ -36,7 +37,14 @@ fn refused_id(r: Result<Moved, anvil_agents::refusal::Refusal>) -> &'static str 
 fn every_cell_of_the_table_is_decided() {
     for from in ALL {
         for to in ALL {
-            let r = move_task(TaskMove { from, to }, 500, 100);
+            let mv = TaskMove { from, to };
+            let r = move_task(mv, 500, 100);
+            // TR-01: every pair is a move or a transition refusal
+            let decided = match &r {
+                Ok(_) => true,
+                Err(e) => e.id == TASK_TRANSITION_REFUSED,
+            };
+            assert!(when("TR-01", case(&(mv, 500u64, 100u64)), decided));
             if legal(from, to) {
                 assert!(r.is_ok(), "{from:?} -> {to:?} must pass");
             } else {
@@ -246,22 +254,51 @@ fn a_task_in_progress_or_done_has_a_start_time_after_any_legal_move() {
             }
         }
     }
+    // (from, to, now, started before, started after)
+    let rows = [
+        (Todo, Todo, 77, 0, 0),
+        (Todo, Blocked, 77, 0, 0),
+        (Todo, InProgress, 77, 0, 77),
+        (Todo, InProgress, 700, 0, 700),
+        (Blocked, InProgress, 800, 0, 800),
+        (Blocked, InProgress, 800, 123, 123),
+        (Blocked, Blocked, 900, 50, 50),
+        (InProgress, InProgress, 900, 50, 50),
+        (InProgress, Done, 800, 123, 123),
+        (InProgress, Blocked, 800, 123, 123),
+        (Done, Done, 900, 50, 50),
+        (Done, InProgress, 900, 100, 100),
+    ];
+    for (from, to, now, before, after) in rows {
+        let m = move_task(TaskMove { from, to }, now, before).unwrap();
+        assert_eq!(m.started, after, "{from:?} -> {to:?}");
+        // INV-04: the case is the task after the move
+        assert!(when(
+            "INV-04",
+            case(&(to, m.started)),
+            !matches!(to, InProgress | Done) || m.started > 0
+        ));
+    }
 }
 
 // CTDD: REF-04
 #[test]
 fn todo_to_done_is_refused_and_names_the_id() {
-    assert_eq!(
-        refused_id(move_task(
-            TaskMove {
-                from: Todo,
-                to: Done
-            },
-            500,
-            0
-        )),
-        "task_transition_refused"
-    );
+    let mv = TaskMove {
+        from: Todo,
+        to: Done,
+    };
+    // the refusal depends on neither the clock nor the start time
+    for now in [0u64, 1, 500, 900, u64::MAX] {
+        for started in [0u64, 1, 500] {
+            assert!(when("REF-04", case(&(mv, now, started)), skips_a_step(mv)));
+            assert_eq!(
+                refused_id(move_task(mv, now, started)),
+                "task_transition_refused",
+                "{now} {started}"
+            );
+        }
+    }
     assert_eq!(TASK_TRANSITION_REFUSED, "task_transition_refused");
 }
 

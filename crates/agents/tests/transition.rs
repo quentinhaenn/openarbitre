@@ -3,6 +3,7 @@
 use anvil_agents::chantier::{Chantier, End, builtin_light};
 use anvil_agents::refusal::*;
 use anvil_agents::transition::{Cell, Kind, RecordRow, all, at_of, cell};
+use anvil_ctdd::rt::{case, when};
 
 /// `sheet` in progress.
 fn in_progress() -> Chantier {
@@ -126,7 +127,10 @@ fn table_cells_match_rg_208_11() {
     ];
     for (at, cells) in rows {
         for (k, want) in KINDS.into_iter().zip(cells) {
-            assert_eq!(cell(at, k), want, "{at:?} x {k:?}");
+            let got = cell(at, k);
+            assert_eq!(got, want, "{at:?} x {k:?}");
+            // TR-04: the table decides every pair
+            assert!(when("TR-04", case(&(at, k)), matches!(got, O | R(_))));
         }
     }
 }

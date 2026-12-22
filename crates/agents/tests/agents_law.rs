@@ -16,6 +16,7 @@ fn every_action() -> Vec<&'static str> {
 }
 
 // INV-01: its guard is the `\ensure` (always true); the 12 cards carry both modes.
+// CTDD: INV-01, RG-209-33
 #[test]
 fn every_card_runs_in_auto_or_dont_ask() {
     for (i, c) in CARDS.iter().enumerate() {
@@ -30,6 +31,7 @@ fn every_card_runs_in_auto_or_dont_ask() {
 }
 
 // INV-02: listed implies allowed; guard sides: not listed (true), listed and allowed (true).
+// CTDD: INV-02, RG-209-33
 #[test]
 fn a_listed_action_is_an_allowed_one() {
     let (mut listed, mut unlisted) = (0, 0);
@@ -49,6 +51,7 @@ fn a_listed_action_is_an_allowed_one() {
 }
 
 // INV-03: output and question are among the actions.
+// CTDD: INV-03, RG-209-33
 #[test]
 fn every_card_lists_its_output_and_question() {
     for c in &CARDS {
@@ -62,6 +65,7 @@ fn every_card_lists_its_output_and_question() {
 }
 
 // REF-01: roles without a card are refused `role_has_no_card`; a role with a card is not.
+// CTDD: REF-01, RG-209-33
 #[test]
 fn a_role_without_a_card_is_refused_and_a_role_with_one_is_not() {
     let none = [
@@ -101,6 +105,7 @@ fn a_role_without_a_card_is_refused_and_a_role_with_one_is_not() {
 }
 
 // REF-02: no accepted current digest for the project: refused `permissions_not_accepted`; the current digest passes.
+// CTDD: REF-02, RG-209-33
 #[test]
 fn a_card_without_its_current_digest_is_refused_for_the_project() {
     for c in CARDS.iter().filter(|c| c.role != "my-agent") {
@@ -129,6 +134,7 @@ fn a_card_without_its_current_digest_is_refused_for_the_project() {
 }
 
 // REF-03: an action outside the card is refused with the card's id.
+// CTDD: REF-03, RG-209-33
 #[test]
 fn an_action_outside_the_card_is_refused_with_its_id() {
     for c in &CARDS {

@@ -5,6 +5,7 @@ use anvil_agents::refusal::Refusal;
 use anvil_agents::work::{
     DocKind, DocRef, DocState, doc_state, doc_text, docs_preimage, next_revision,
 };
+use anvil_ctdd::rt::{case, when};
 
 const OWNERS: [State; 4] = [
     State::InProgress,
@@ -38,8 +39,16 @@ fn a_document_with_a_revision_follows_its_owner_phase() {
         (State::Closed, DocState::Closed),
     ];
     for (owner, want) in cases {
-        assert_eq!(doc_state(1, owner), want, "{owner:?}");
-        assert_eq!(doc_state(7, owner), want, "{owner:?}");
+        for last_n in [1u32, 7] {
+            let got = doc_state(last_n, owner);
+            assert_eq!(got, want, "{last_n} {owner:?}");
+            // TR-02: absent, the initial state, exactly when there is no revision
+            assert!(when(
+                "TR-02",
+                case(&(last_n, owner)),
+                (got == DocState::Absent) == (last_n == 0)
+            ));
+        }
     }
 }
 
@@ -47,7 +56,9 @@ fn a_document_with_a_revision_follows_its_owner_phase() {
 #[test]
 fn a_document_with_no_revision_is_absent_in_every_phase_state() {
     for owner in OWNERS {
-        assert_eq!(doc_state(0, owner), DocState::Absent, "{owner:?}");
+        let got = doc_state(0, owner);
+        assert_eq!(got, DocState::Absent, "{owner:?}");
+        assert!(when("TR-02", case(&(0u32, owner)), got == DocState::Absent));
     }
 }
 
@@ -59,17 +70,45 @@ fn the_first_revision_is_one_and_the_next_is_the_last_plus_one() {
     assert_eq!(next_revision(DocState::Absent, 0).unwrap(), 1);
     assert_eq!(next_revision(DocState::Open, 1).unwrap(), 2);
     assert_eq!(next_revision(DocState::Open, 9).unwrap(), 10);
+    let rows = [
+        (DocState::Absent, 0, 1),
+        (DocState::Open, 1, 2),
+        (DocState::Open, 2, 3),
+        (DocState::Open, 3, 4),
+        (DocState::Open, 4, 5),
+        (DocState::Open, 5, 6),
+        (DocState::Open, 9, 10),
+        (DocState::Open, 10, 11),
+        (DocState::Open, 99, 100),
+        (DocState::Open, 1000, 1001),
+    ];
+    for (state, last_n, want) in rows {
+        let got = next_revision(state, last_n).unwrap();
+        assert_eq!(got, want, "{state:?} {last_n}");
+        // INV-05: the new revision's number is its rank
+        assert!(when("INV-05", case(&(state, last_n)), got == last_n + 1));
+    }
 }
 
 // CTDD: REF-05, RG-197-2
 #[test]
 fn a_waiting_approved_or_closed_document_takes_no_revision() {
     for state in [DocState::Waiting, DocState::Approved, DocState::Closed] {
-        assert_eq!(
-            refused(next_revision(state, 1)),
-            "doc_not_open",
-            "{state:?}"
-        );
+        for last_n in [1u32, 2, 7, 40] {
+            assert!(when(
+                "REF-05",
+                case(&(state, last_n)),
+                matches!(
+                    state,
+                    DocState::Waiting | DocState::Approved | DocState::Closed
+                )
+            ));
+            assert_eq!(
+                refused(next_revision(state, last_n)),
+                "doc_not_open",
+                "{state:?} {last_n}"
+            );
+        }
     }
 }
 
