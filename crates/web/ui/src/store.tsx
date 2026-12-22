@@ -412,11 +412,11 @@ export function useLastRead(action: string, input: Obj = {}, enabled = true) {
 }
 
 /** The project reading when the server offers it (`real`), re-read with the store; `data` is null until the first answer. */
-export function useProjects(): { real: boolean; data: Projects | null } {
+export function useProjects(): { real: boolean; pending: boolean; data: Projects | null } {
   const { can } = useStore()
   const real = can([ACTION]).real
   const r = useLastRead(ACTION)
-  return { real, data: real && r?.ok ? toProjects(r.data) : null }
+  return { real, pending: real && !r, data: real && r?.ok ? toProjects(r.data) : null }
 }
 
 type PrEnv = { environment: Environment; state: Snapshot; open: Controller['open']; refresh: Controller['refresh'] }
