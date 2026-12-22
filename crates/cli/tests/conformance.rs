@@ -57,10 +57,31 @@ fn switch(env: &Env, m: &str, on: bool) {
     assert_eq!(r.code, 0, "{verb} {m}: {}", r.stdout);
 }
 
-/// Copy of the store file into a new directory (same device, same data).
+/// The code index an action builds beside the store.
+const INDEX: &str = "code-index.sqlite";
+
+/// Builds the code index of `env` once: each later `copy` starts with its own copy of it.
+/// Why, and which checks stay cold: `docs/decisions/conformance-index.md`.
+fn warm(env: &Env) {
+    let all = toggleable(env);
+    let mut actions = all.iter().flat_map(|m| &m.actions);
+    let map = actions.find(|a| a["name"] == "code.map");
+    assert_eq!(call(env, map.expect("code.map")).code, 0);
+    let index = env.store.with_file_name(INDEX);
+    assert!(index.exists(), "no index was built");
+    let open = index.with_file_name(format!("{INDEX}-wal"));
+    assert!(!open.exists(), "the index is not whole in its file");
+}
+
+/// Copy of the store file, and of the code index if there is one, into a new directory (same
+/// device, same data). The copy shares nothing with `env`.
 fn copy(env: &Env, tag: &str) -> Env {
     let store = tmp(tag).join("anvil.db");
     std::fs::copy(&env.store, &store).expect("copy store");
+    let index = env.store.with_file_name(INDEX);
+    if index.exists() {
+        std::fs::copy(index, store.with_file_name(INDEX)).expect("copy index");
+    }
     Env {
         store,
         vars: env.vars.clone(),
@@ -192,6 +213,7 @@ fn checks_3_4_data_kept_and_namespace_isolated() {
 fn check_5_every_subset_works_alone() {
     let o = Observer::start(Mode::Cut);
     let base = fresh("conf-5", &o);
+    warm(&base);
     let all = toggleable(&base);
     // Same data = same `(record, change)` pairs: stamps differ (`part` has extra writes).
     let data = |e: &Env, m: &str| -> Vec<_> {
@@ -324,6 +346,9 @@ fn check_7_parity_across_surfaces() {
     if let (Some(cli), Some(mcp)) = (of("cli"), of("mcp")) {
         assert!(cli.is_subset(mcp), "CLI within MCP");
     }
+    let cold = copy(&base, "conf-7-cold");
+    assert!(!cold.store.with_file_name(INDEX).exists(), "not cold");
+    warm(&base);
     for m in toggleable(&base) {
         for a in m
             .actions
@@ -331,10 +356,12 @@ fn check_7_parity_across_surfaces() {
             .filter(|a| !runs_tests(a) && !authority_by_surface(a))
         {
             let name = a["name"].as_str().expect("name");
+            // one index action is compared with no index, as every surface first meets it
+            let from = if name == "code.map" { &cold } else { &base };
             let calls: Vec<_> = seen
                 .iter()
                 .filter(|(_, actions)| actions.contains(name))
-                .map(|(s, _)| s.call(&copy(&base, "conf-7-call"), name, &input_of(a)))
+                .map(|(s, _)| s.call(&copy(from, "conf-7-call"), name, &input_of(a)))
                 .collect();
             for w in calls.windows(2) {
                 assert_eq!((w[0].code, &w[0].doc), (w[1].code, &w[1].doc), "{name}");
