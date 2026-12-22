@@ -6,7 +6,9 @@ use std::collections::BTreeSet;
 use crate::chantier::{
     Actor, Applied, Call, Chantier, CiteTarget, End, PilotEvent, State, option_label,
 };
-use crate::reconcile::{HeldRec, Prereq, owed, resume_sessions};
+use crate::reconcile::{
+    HeldRec, Prereq, SessionVerbFacts, owed, resume_guard, resume_sessions, session_verbs,
+};
 use crate::session::{EndedAs, Lifecycle};
 use crate::transition::{Cell, Kind, at_of, cell};
 
@@ -236,12 +238,13 @@ pub fn view(f: &Facts) -> View {
             detail: (0..ids.len()).filter(|j| *j != k).map(|j| ids[j]).collect(),
         }
     });
+    let actions = w_actions(f);
     View {
         blocking,
         last_transition: last_transition(f.rec),
         attempt: f.rec.attempt(),
-        actions: w_actions(f),
-        other_actions: other_actions(f),
+        other_actions: other_actions(f, &actions),
+        actions,
     }
 }
 
@@ -411,11 +414,140 @@ fn last_transition(rec: &Chantier) -> Option<LastTransition> {
     })
 }
 
-/// RG-217-23. Skeleton (T-5): empty until the coder builds the five rows through
-/// `reconcile::session_verbs` and `reconcile::resume_guard`.
-fn other_actions(f: &Facts) -> Vec<VerbRow> {
-    let _ = f;
-    Vec::new()
+fn lifecycle_of(l: Life) -> Lifecycle {
+    match l {
+        Life::Reserved => Lifecycle::Reserved,
+        Life::Running => Lifecycle::Running,
+        Life::Lost => Lifecycle::Lost,
+        Life::Ended => Lifecycle::Ended(EndedAs::Stopped),
+        Life::Released => Lifecycle::Released,
+    }
+}
+
+/// The non-released records as the reconcile guards read them.
+fn held_of(f: &Facts) -> Vec<HeldRec> {
+    let live = f.records.iter().filter(|r| r.life != Life::Released);
+    live.map(|r| HeldRec {
+        id: r.id.clone(),
+        attempt: r.attempt,
+        lifecycle: lifecycle_of(r.life),
+    })
+    .collect()
+}
+
+/// RG-217-23: the five rows of the named session, plus `settle_*` on a final item with an open
+/// question. The per-record guard is `reconcile::session_verbs`, never re-derived here.
+fn other_actions(f: &Facts, actions: &[VerbRow]) -> Vec<VerbRow> {
+    let live = |r: &&RecordFact| r.life != Life::Released;
+    let ns = holder(f).filter(live).or_else(|| {
+        let open = |r: &&RecordFact| matches!(r.life, Life::Reserved | Life::Running | Life::Lost);
+        f.records
+            .iter()
+            .filter(open)
+            .max_by_key(|r| (r.id.len(), r.id.as_str())) // ponytail: ids `s-<n>`, numeric order
+    });
+    let verbs = ns.map_or_else(
+        || {
+            session_verbs(&SessionVerbFacts {
+                lifecycle: Lifecycle::Released,
+                has_ref: false,
+                observation_since: None,
+            })
+        },
+        |r| {
+            session_verbs(&SessionVerbFacts {
+                lifecycle: lifecycle_of(r.life),
+                has_ref: r.has_ref,
+                observation_since: r.observation_since,
+            })
+        },
+    );
+    let item = |name, label: &str, option: &str, note, confirm, expects| VerbRow {
+        action: String::new(),
+        label: label.into(),
+        name,
+        option: option.into(),
+        enabled: true,
+        reason: "",
+        takes_note: note,
+        confirm,
+        expects,
+    };
+    let id = ns.map(|r| r.id.clone());
+    let chantier = Some(f.name.to_string());
+    let mut rows = Vec::new();
+    for (k, (action, on)) in verbs.into_iter().enumerate() {
+        let (name, confirm, word) = [
+            ("agents.session.stop", false, ""),
+            ("agents.session.declare-lost", true, "lost"),
+            ("agents.session.declare-ended", true, "ended"),
+        ][k];
+        let label = match (&id, action) {
+            (Some(i), "stop") => format!("Stop {i}"),
+            (None, "stop") => "Stop".into(),
+            (Some(i), _) => format!("Declare {i} {word}"),
+            (None, _) => format!("Declare {word}"),
+        };
+        let expects = Expects {
+            id: id.clone(),
+            confirm: confirm.then_some(true),
+            ..Expects::default()
+        };
+        rows.push(VerbRow {
+            action: action.into(),
+            enabled: on.is_ok(),
+            reason: on.err().unwrap_or(""),
+            ..item(name, &label, "", false, confirm, expects)
+        });
+    }
+    let own = Expects {
+        chantier: chantier.clone(),
+        ..Expects::default()
+    };
+    rows.push(VerbRow {
+        action: "reconcile_now".into(),
+        ..item("agents.reconcile", "Reconcile now", "", false, false, own)
+    });
+    let resume = match actions.iter().find(|r| r.action == "resume") {
+        Some(r) => r.clone(),
+        None => {
+            let why = resume_guard(Some(f.rec), &held_of(f)).err();
+            let expects = Expects {
+                chantier: chantier.clone(),
+                rev: Some(f.rec.rev()),
+                ..Expects::default()
+            };
+            VerbRow {
+                action: "resume".into(),
+                enabled: false,
+                reason: why.unwrap_or("phase_not_resumable"),
+                ..item(
+                    "agents.chantier.decide",
+                    "Resume",
+                    "resume",
+                    true,
+                    false,
+                    expects,
+                )
+            }
+        }
+    };
+    rows.push(resume);
+    if f.question_open && f.rec.end != End::None {
+        for answer in ["release", "keep"] {
+            let expects = Expects {
+                chantier: chantier.clone(),
+                answer: Some(answer.into()),
+                ..Expects::default()
+            };
+            let label = format!("Settle: {answer}");
+            rows.push(VerbRow {
+                action: format!("settle_{answer}"),
+                ..item("agents.chantier.settle", &label, "", false, true, expects)
+            });
+        }
+    }
+    rows
 }
 
 /// The pilot's gestures: each candidate goes through `Chantier::apply` as a dry run (RG-217-19).
@@ -449,22 +581,7 @@ fn w_actions(f: &Facts) -> Vec<VerbRow> {
         Ok(Applied::Step(_)) => true,
         _ => false, // Replay cannot occur: the payload is no hash
     };
-    let held: Vec<HeldRec> = f
-        .records
-        .iter()
-        .filter(|r| r.life != Life::Released)
-        .map(|r| HeldRec {
-            id: r.id.clone(),
-            attempt: r.attempt,
-            lifecycle: match r.life {
-                Life::Reserved => Lifecycle::Reserved,
-                Life::Running => Lifecycle::Running,
-                Life::Lost => Lifecycle::Lost,
-                Life::Ended => Lifecycle::Ended(EndedAs::Stopped),
-                Life::Released => unreachable!("filtered above"),
-            },
-        })
-        .collect();
+    let held = held_of(f);
     let decide = "agents.chantier.decide";
     let mut rows = Vec::new();
     let hex = f.digest.len() == 64

@@ -219,8 +219,18 @@ pub type Verb = (&'static str, Result<(), &'static str>);
 /// RG-216-25, one guard for `session.list` and the view: `stop`, `declare_lost`,
 /// `declare_ended`, in that order. Reasons: `not_running`, `observation_available`, `not_lost`.
 pub fn session_verbs(f: &SessionVerbFacts) -> [Verb; 3] {
-    let _ = f;
-    todo!("T-5: S-A2 amendment A1")
+    let running = f.lifecycle == Lifecycle::Running;
+    let gate = |ok: bool, why| if ok { Ok(()) } else { Err(why) };
+    let ended = f.lifecycle == Lifecycle::Lost || (running && !f.has_ref);
+    [
+        ("stop", gate(running && f.has_ref, "not_running")),
+        (
+            "declare_lost",
+            gate(running, "not_running")
+                .and(gate(f.observation_since.is_some(), "observation_available")),
+        ),
+        ("declare_ended", gate(ended, "not_lost")),
+    ]
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
