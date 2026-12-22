@@ -29,7 +29,7 @@ Who may approve does not move: `agents.chantier.decide` stays pilot only, behind
 - **R-4 what was shown is what is approved** A new hand-over (`rev`, `digest`) folds everything again. At the click a document is read once more; if its text is not the one shown, or cannot be read, nothing is sent. The engine refuses a `rev` or `digest` that moved.
 - **R-5** The reason is beside the button, with a button that opens the next part to read and moves the focus to it.
 - **R-6** Request changes never waits for evidence, and keeps the note typed when the hand-over changes.
-- **R-7 identity** A decision always carries project, work item and `rev`, and an approval its `digest`. A missing one is said and nothing is sent. The page shows the project, the revision and the commit beside the buttons.
+- **R-7 identity** (it wins over R-6: a work item whose repository belongs to no project says so, and both buttons are off) A decision always carries project, work item and `rev`, and an approval its `digest`. A missing one is said and nothing is sent. The page shows the project, the revision and the commit beside the buttons.
 - **R-8 homonyms** Links to a work item carry its project. A name held by two projects with no project in the address gives a choice, never a guess.
 - **R-9 cycle** Approving the sheet needs an explicit choice, Full or Light, with nothing preselected; the size may be given. What Anvil proposes is said beside it, with its reasons. Light against the proposal says what it lightens.
 - **R-10 the whole change** `repo.files` with `since` lists every path that differs between the two exact commits, with its kind, or refuses. It never returns a shortened list.

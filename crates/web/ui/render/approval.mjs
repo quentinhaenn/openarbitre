@@ -53,6 +53,7 @@ const engine = (S) => {
       window.__most = Math.max(window.__most ?? 0, (window.__now = (window.__now ?? 0) + 1))
       await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0) }) // a timer is throttled in a background tab
       window.__now--
+      if (S.hold === input.path) return new Promise(() => {})
     }
     if (S.unshown?.[input.path] && action === 'repo.file') return no('refused by the engine', S.unshown[input.path])
     if (S.unread === action) return no('it is busy')
@@ -327,6 +328,37 @@ const CASES = {
     await t.click('Open the change')
     await t.says('fn a() { 3 }')
     assert.ok(!(await t.text()).includes('fn a() { 1 }'))
+    await t.p.close()
+  },
+  'a change half read cannot be opened, and a failed read is tried again': async () => {
+    const t = await open(state('code', { hold: 't.rs' }))
+    await t.says('reads done')
+    await new Promise((r) => setTimeout(r, 300))
+    assert.equal(await t.opened('change'), null, 'nothing to open while a side is missing')
+    assert.equal(await t.off('Approve'), true)
+    await t.p.close()
+    const f = await open(state('code', { unread: 'repo.file' }))
+    await f.says('Approve is locked')
+    await f.p.evaluate(() => window.__bump({ unread: '' }))
+    await f.click('Open the change')
+    await f.says('fn a() { 1 }')
+    await f.p.close()
+  },
+  'a new hand-over of the same text is read again': async () => {
+    const t = await open(state('da'))
+    await t.click("Open the devil's advocate")
+    assert.ok(await t.ready('Approve'))
+    await t.p.evaluate((items) => window.__bump({ items }), { p: at('da', { rev: 9, digest: 'ef'.repeat(32) }) })
+    await t.says('revision 9')
+    await t.says("Approve waits: open the devil's advocate first.")
+    assert.equal(await t.off('Approve'), true)
+    await t.p.close()
+  },
+  'a work item of no project says so before any click': async () => {
+    const t = await open(state('da', { loose: 'q', items: { q: at('da', { project: '' }) } }), '#/roadmap?g=st-9')
+    await t.says('its repository belongs to no project')
+    assert.deepEqual([await t.off('Approve'), await t.off('Request changes')], [true, true])
+    assert.ok(!(await t.text()).includes('Sessions of this story can read it'))
     await t.p.close()
   },
   'a large change is read once, a few files at a time, whatever moves in the store': async () => {

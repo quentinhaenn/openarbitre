@@ -1,11 +1,11 @@
 // Markdown as data blocks (ST-173, R-UI-8): plain strings only, never HTML.
 export type Block = { t: 'h'; level: number; text: string } | { t: 'p'; text: string } | { t: 'ul'; items: string[] } | { t: 'ol'; items: string[] } | { t: 'code'; text: string }
 
-const FENCE_END = /^\s*```\s*$/
-/** The first lines of a block: what follows its fence, unless a lone word (the language). */
+const FENCE_END = /^\s*`{3,}\s*$/
+/** The first lines of a block: what follows its fence, unless a language name. */
 const fenced = (opening: string): string[] => {
-  const rest = opening.trim().slice(3).trim()
-  return /\s/.test(rest) ? [rest] : []
+  const rest = opening.trim().replace(/^`+/, '').trim()
+  return !rest || /^[a-z][a-z0-9+#.-]*$/.test(rest) ? [] : [rest]
 }
 
 /** Blocks of a markdown text; every text is plain (never HTML). */

@@ -218,4 +218,6 @@ test('no word of a fence is lost: the text after it is shown, a lone language na
   assert.deepEqual(mdBlocks('```rust\nlet a\n```'), [{ t: 'code', text: 'let a' }])
   assert.deepEqual(mdBlocks('```also drops the audit\nlet a\n```'), [{ t: 'code', text: 'also drops the audit\nlet a' }])
   assert.deepEqual(mdBlocks('```\nlet a\n``` and more\n```\nend'), [{ t: 'code', text: 'let a\n``` and more' }, { t: 'p', text: 'end' }])
+  assert.deepEqual(mdBlocks('```DELETE_AUTH```\nafter'), [{ t: 'code', text: 'DELETE_AUTH```\nafter' }])
+  assert.deepEqual(mdBlocks('````md\nlet a\n````\nend'), [{ t: 'code', text: 'let a' }, { t: 'p', text: 'end' }])
 })

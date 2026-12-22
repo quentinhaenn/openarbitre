@@ -55,6 +55,8 @@ const LIST_REFUSALS = new Map([
 ])
 /** Refusals that name a file as not shown and lock nothing. */
 const UNSHOWN = new Map([['not_text', 'it is not text'], ['too_large', 'it is too large']])
+/** Why nothing can be decided on a work item whose project is not known (R-7). */
+const NAMELESS = 'its repository belongs to no project. Add it to one in Projects, then decide here.'
 const SUMMARY = 'cursor-pointer px-3 py-2 text-sm font-medium'
 
 /** `gaps`: the unchanged lines left out before each hunk, then after the last. */
@@ -219,13 +221,12 @@ function Evidence({ s, w, docs, proposal, sealed, busy, setBusy, setSaid }: Prop
   /** What each part shows now; absent until it can be opened. */
   const content: Record<string, string | undefined> = { ...(kind && { [kind]: why ? undefined : doc?.text }), change: change?.files && `${w.base} ${w.head}` }
   const part = (name: string, title: string, locked: string): Part & { name: string } => ({ name, title, why: locked, state: locked ? 'missing' : content[name] === undefined ? 'reading' : seen[name] === content[name] ? 'shown' : 'folded' })
-  const reading = change?.total && !change.files && !change.why ? ` (${change.done} of ${change.total} reads done)` : ''
   const parts = [
     ...(kind ? [part(kind, { sheet: 'the sheet', da: "the devil's advocate", review: 'the review' }[kind], why)] : []),
-    ...(change ? [part('change', `the change${reading}`, change.why)] : []),
+    ...(change ? [part('change', 'the change', change.why)] : []),
   ]
   const next = parts.find((p) => p.state === 'folded')
-  const lock = approveLock(parts) ?? (w.phase === 'sheet' && !cycle ? 'Approve waits: choose the Full or the Light cycle.' : null)
+  const lock = (w.project ? null : `Approve is locked: ${NAMELESS}`) ?? approveLock(parts) ?? (w.phase === 'sheet' && !cycle ? 'Approve waits: choose the Full or the Light cycle.' : null)
   const since = w.approved ? 'since the last commit you approved' : 'since the work started'
   const paused = pausedLine(st.conn)
   const planned = s.tasks.filter((t) => t.status !== 'abandoned')
@@ -259,9 +260,7 @@ function Evidence({ s, w, docs, proposal, sealed, busy, setBusy, setSaid }: Prop
         const now = await read(DOCUMENTS, storyInput(s.story, w.project)).catch((): Result => ({ ok: false, id: 'unreachable', message: 'the server cannot be reached.' }))
         const moved = stillShown(kind, doc!.text, now)
         if (moved) {
-          root.current?.querySelectorAll('details').forEach((d) => (d.open = false))
-          setSeen({})
-          st.reload()
+          st.reload() // the new text folds by itself
           return setSaid({ ok: false, text: `Nothing was sent: ${moved.replace(/\.$/, '')}.` })
         }
       }
@@ -327,6 +326,7 @@ function Evidence({ s, w, docs, proposal, sealed, busy, setBusy, setSaid }: Prop
         <div className="flex flex-wrap items-center gap-3">
           <Button v="primary" aria-describedby={whyId} disabled={busy || !!paused || !!lock} onClick={() => void approve()}><Check className="size-4" aria-hidden />Approve</Button>
           <p data-why id={whyId} role="status" className="text-sm text-attention">{lock ?? paused}</p>
+          {!!change?.total && !change.files && !change.why && <span className="text-sm text-soft">{change.done} of {change.total} reads done</span>}
           {next && <Button onClick={() => unfold(next.name)}>Open {next.title}</Button>}
           {offered && switchable && <Button disabled={switching || !!paused} onClick={() => void turnOn()}>Turn on repository reading</Button>}
         </div>
@@ -375,8 +375,8 @@ export function Approval({ note, setNote, ...p }: Props & { note: string; setNot
               className="w-full rounded-md border border-line-strong px-2.5 py-2 text-sm"
             />
             <p className="text-right text-xs text-soft">{note.length} / {NOTE_MAX}</p>
-            <p className="text-xs text-soft">{noteTarget(w.project, hasOrchestrator)} Sessions of this story can read it.</p>
-            <Button disabled={busy || !!paused} onClick={() => void changes()}>Request changes</Button>
+            <p className="text-xs text-soft">{w.project ? `${noteTarget(w.project, hasOrchestrator)} Sessions of this story can read it.` : `No change can be requested: ${NAMELESS}`}</p>
+            <Button disabled={busy || !!paused || !w.project} onClick={() => void changes()}>Request changes</Button>
           </div>
         )}
         {said && <p role="status" className={cx('flex items-center gap-1.5 text-sm break-words', !said.ok && 'text-attention')}>{!said.ok && <AlertTriangle className="size-4 shrink-0" aria-hidden />}{said.text}</p>}
