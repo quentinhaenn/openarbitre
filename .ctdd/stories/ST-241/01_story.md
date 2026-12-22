@@ -113,7 +113,7 @@ What a caller can do with `agents.result.await` and `.deliver`:
 | HTTP, the page's headers and the secret of the open window | cannot have it without Touch ID, or without reading the page's memory | the same | the same | **allowed** |
 | HTTP, `/api/pilot/` | `not_pilot_action` | the same | the same | the same |
 
-So no write of a result passes over HTTP without the secret. The six refused HTTP cases have a test on a real throwaway server in #634 (`no_entrance_lets_an_unproven_caller_write_a_result`), which passes on `55a4cb5e` (2026-12-22). With the refusal removed, the same test fails: the page's headers alone then write. That the secret lets you write is read in the code, not tried.
+So no write of a result passes over HTTP without the secret. The six refused HTTP cases have a test on a real throwaway server in #634 (`no_entrance_lets_an_unproven_caller_write_a_result`), which passes on `55a4cb5e` (2026-12-22). With the refusal removed, the same test fails: the page's headers alone then write. With a window open, `with_a_window_open_only_its_secret_writes_a_result` shows the same: no secret, an empty, a made-up and a one-character-off one write nothing, the real one writes.
 
 **What HTTP does not isolate**, for an access as for any program of your Unix user:
 
