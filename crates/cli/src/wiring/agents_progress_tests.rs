@@ -80,6 +80,7 @@ fn waiting_and_current_steps_cases_7_8() {
             ("da", "in_progress"),
             ("code", "closed"),
             ("late", "done"),
+            ("nope", "done"),
         ]
     );
 }
@@ -659,6 +660,13 @@ fn each_way_a_phase_ends_keeps_its_own_state_st233() {
 }
 
 #[test]
+fn a_phase_with_no_number_comes_last_under_its_name_st233() {
+    let p = read_state(r#"{"phases":{"review":"to_validate","1_sheet":"done"}}"#).unwrap();
+    let got: Vec<_> = p.steps.iter().map(|s| (s.name.as_str(), s.state)).collect();
+    assert_eq!(got, [("sheet", "done"), ("review", "to_validate")]);
+}
+
+#[test]
 fn the_next_active_step_passes_over_what_is_put_off_or_closed_st233() {
     let current = |statuses: &[&str]| {
         let phases: Vec<_> = statuses
@@ -675,6 +683,29 @@ fn the_next_active_step_passes_over_what_is_put_off_or_closed_st233() {
         assert_eq!(current(&["done", over]), "", "{over}");
     }
     assert_eq!(current(&["odd", "pending"]), "s0"); // unknown: still open
+}
+
+#[test]
+fn a_merge_that_only_dates_a_copy_again_hides_no_edit_st233() {
+    let f = fx("pr-merged");
+    let repo = f.dir.join("repo");
+    let (merged, edited) = (
+        repo.join(".claude/worktrees/a-merged"),
+        repo.join(".claude/worktrees/b-edited"),
+    );
+    plant(&repo, "ST-1", &with_task("T-MAIN"));
+    plant(&merged, "ST-1", &with_task("T-MAIN"));
+    plant(&edited, "ST-1", &with_task("T-EDITED"));
+    for (root, at) in [(&repo, 1_000), (&edited, 2_000), (&merged, 9_000)] {
+        stamp(root, "ST-1", at);
+    }
+    made_at(&merged, 0);
+    made_at(&edited, 0);
+    let read = || task_ids(&list_with(&f, &[repo.to_str().unwrap()])[0]);
+    assert_eq!(read(), ["T-EDITED"]);
+    plant(&merged, "ST-1", &with_task("T-NEWS"));
+    stamp(&merged, "ST-1", 9_000);
+    assert_eq!(read(), ["T-NEWS"]); // the same size, other words: an edit
 }
 
 #[test]

@@ -312,6 +312,13 @@ fn open_tasks_keep_a_story_whose_steps_are_over_in_what_is_left_st233() {
     epic(&f, "e", "M", &r, &["ST-5=Five", "ST-6=Six"]);
     let out = left(&f, &[]).unwrap();
     assert_eq!(counts(at(&out, &["totals"])), [1, 1, 0]);
+    let Value::List(blocks) = at(&out, &["blocks"]) else {
+        panic!()
+    };
+    let Value::List(milestones) = at(&blocks[0], &["milestones"]) else {
+        panic!()
+    };
+    assert_eq!(at(&milestones[0], &["done"]), &Value::Bool(false));
     let story = story_at(&out);
     assert_eq!(txt(story, "id"), "ST-5");
     let Value::List(tasks) = at(story, &["tasks"]) else {

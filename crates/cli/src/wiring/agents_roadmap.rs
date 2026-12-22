@@ -25,7 +25,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
         word("state", "left, no_progress or unreadable.", true),
         prop(
             "steps",
-            "Steps in progress, to validate or not started.",
+            "Steps not over: in progress, to validate, not started, unknown or deferred.",
             true,
             list(Schema::Object(vec![
                 word("name", "Step.", true),

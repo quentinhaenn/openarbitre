@@ -159,22 +159,26 @@ pub fn read_state(text: &str) -> Option<Parsed> {
         Some(other) => other.to_string(),
         None => String::new(),
     };
-    let mut keyed: Vec<_> = phases
-        .iter()
-        .filter_map(|(key, v)| {
-            // `5_plan`, and `5b_skeleton` right after it
-            let (n, name) = key.split_once('_')?;
-            let n = n.trim_end_matches(|c: char| c.is_ascii_lowercase());
-            Some((n.parse::<u64>().ok()?, key, name, v))
-        })
-        .collect();
-    if keyed.is_empty() && !phases.is_empty() {
+    // `5_plan`, `5b_skeleton` right after it; a key with no number keeps its name, at the end
+    let place = |key: &str| {
+        let (n, name) = key.split_once('_')?;
+        let n = n.trim_end_matches(|c: char| c.is_ascii_lowercase());
+        Some((n.parse::<u64>().ok()?, name.to_string()))
+    };
+    if !phases.is_empty() && phases.keys().all(|key| place(key).is_none()) {
         return None;
     }
+    let mut keyed: Vec<_> = phases
+        .iter()
+        .map(|(key, v)| {
+            let (n, name) = place(key).unwrap_or((u64::MAX, key.clone()));
+            (n, key, name, v)
+        })
+        .collect();
     keyed.sort_by_key(|(n, key, ..)| (*n, *key));
     let steps = keyed
         .into_iter()
-        .map(|(_, key, name, v)| step_of(name, *key == current, v))
+        .map(|(_, key, name, v)| step_of(&name, *key == current, v))
         .collect();
     let mut tasks: Vec<Task> = doc
         .get("tasks")
@@ -405,13 +409,16 @@ pub(super) fn made(root: &Path) -> Option<SystemTime> {
 }
 
 /// Whether a copy dated `at` changed since its worktree was made (ST-233 R-3).
-/// ponytail: by date; a merge in a worktree dates its files again. Compare with its HEAD if it matters.
+/// ponytail: by date; a merge that brings newer words than the checkout's still counts as an edit.
+/// Compare with the worktree's HEAD if it matters.
 pub(super) fn edited(made: Option<SystemTime>, at: SystemTime) -> bool {
     made.is_none_or(|made| at > made + CHECKOUT_SLACK)
 }
 
 /// One copy of a story: its folder, and whether its `state.json` can be tried.
 struct Candidate {
+    /// In the checkout, not in a worktree.
+    main: bool,
     edited: bool,
     at: SystemTime,
     name: String,
@@ -423,7 +430,7 @@ struct Candidate {
 /// `.ctdd/stories/ST-233/01_story.md`, R-2 to R-5.
 fn repo_rows(repo: &Path) -> Vec<Row> {
     let mut stories: BTreeMap<String, Vec<Candidate>> = BTreeMap::new();
-    for root in roots_of(repo) {
+    for (i, root) in roots_of(repo).into_iter().enumerate() {
         let Some(dir) = stories_of(&root) else {
             continue;
         };
@@ -438,6 +445,7 @@ fn repo_rows(repo: &Path) -> Vec<Row> {
                 .entry(name.to_lowercase())
                 .or_default()
                 .push(Candidate {
+                    main: i == 0,
                     edited,
                     at,
                     name,
@@ -450,6 +458,12 @@ fn repo_rows(repo: &Path) -> Vec<Row> {
     let rows = stories.into_iter().filter_map(|(key, mut copies)| {
         // stable: on a tie the checkout, listed first, stays first
         copies.sort_by_key(|c| std::cmp::Reverse((c.edited, c.at)));
+        // one that says what the checkout says was only dated again, by a merge
+        if let Some(main) = copies.iter().position(|c| c.main) {
+            let said = copies[main].dir.clone();
+            let mut i = 0..;
+            copies.retain(|c| i.next() >= Some(main) || !same(&said, &c.dir));
+        }
         let read = copies.iter().filter(|c| c.readable);
         let value = read.filter_map(|c| story_row(c, &repo)).next();
         let value = value.or_else(|| {
@@ -463,6 +477,15 @@ fn repo_rows(repo: &Path) -> Vec<Row> {
         Some(Row { key, value })
     });
     rows.collect()
+}
+
+/// Whether two copies of a story hold the same `state.json`.
+fn same(a: &Path, b: &Path) -> bool {
+    let (a, b) = (a.join("state.json"), b.join("state.json"));
+    let size = |p: &Path| regular(p).map(|m| m.len());
+    size(&a).is_some()
+        && size(&a) == size(&b)
+        && matches!((std::fs::read(&a), std::fs::read(&b)), (Ok(a), Ok(b)) if a == b)
 }
 
 /// The date of a story folder's copy and whether it can be read, from metadata only (a symlink
