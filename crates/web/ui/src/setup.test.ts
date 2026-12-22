@@ -1,8 +1,8 @@
 // The setup read model, pages and call plan (ST-78 RG-78-6). Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Obj, Result } from './api.ts'
-import { canSetup, canValidate, groups, label, pending, startPlan, plan, toSetup, validate } from './setup.ts'
+import { UNKNOWN_OUTCOME, type Obj, type Result } from './api.ts'
+import { canSetup, canValidate, groups, label, pending, startPlan, plan, staysTicked, toSetup, validate } from './setup.ts'
 
 const k = (id: string, extra: Obj = {}): Obj => ({ id, kind: 'trap', class: 'trap', text: `text ${id}`, files: ['a.rs', 'b.rs'], state: 'pending', ...extra })
 const e = (id: string, extra: Obj = {}): Obj => ({ id, name: 'login', title: 'Login', milestone: 'v1', stories: ['S-1=Form'], state: 'pending', exists: false, ...extra })
@@ -42,14 +42,6 @@ test('validate writes each item, goes on after a failure, then marks the written
   const out = await validate('acme', r, plan('acme', r, pending(r), new Set(['k1', 'k2', 'e1']), {}), run, run)
   assert.deepEqual(seen, ['anvil.kg.node.add text k1', 'anvil.kg.node.add text k2', 'agents.epic.open login', 'mark k2,e1'])
   assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'memory_refused: no' }, { id: 'k2', ok: true, why: '' }, { id: 'e1', ok: true, why: '' }])
-})
-
-test('a call that was not sent is reported and not marked', async () => {
-  const r = show()
-  const seen: string[] = []
-  const out = await validate('acme', r, plan('acme', r, r.items, new Set(['k1']), {}), async (a) => { seen.push(a); return null }, async (a) => { seen.push(a); return null })
-  assert.deepEqual(seen, ['anvil.kg.node.add'])
-  assert.deepEqual(out, [{ id: 'k1', ok: false, why: 'nothing was sent' }])
 })
 
 test('writes go on the write route and the mark on the pilot route; a failed mark is reported', async () => {
@@ -92,14 +84,29 @@ test('Set up needs the trust and no running session; Validate needs the trust', 
 const repo = { repo: '/r', name: 'r', key: '/r', trusted: true, state: 'none', summary: '', items: [], dropped: [] }
 const one = [{ id: 'i1', action: 'a', input: {} }]
 
-test('a_throwing_write_is_a_failed_outcome', async () => {
-  const mark = async () => ({ ok: true as const, data: {} })
-  assert.deepEqual(await validate('p', repo, one, async () => { throw new Error('x') }, mark), [{ id: 'i1', ok: false, why: 'nothing was sent' }])
+const lost: Result = { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }
+const good = async (): Promise<Result> => ({ ok: true, data: {} })
+
+test('ST-214 RG-11 an unknown write is said as such, not marked, and the others go on', async () => {
+  const r = show()
+  const marked: unknown[] = []
+  const write = async (_a: string, input: Obj): Promise<Result> => (input.statement === 'text k1' ? lost : { ok: true, data: {} })
+  const out = await validate('acme', r, plan('acme', r, pending(r), new Set(['k1', 'k2']), {}), write, async (_a, input) => (marked.push(input.applied), good()))
+  assert.deepEqual(marked, [['k2']])
+  assert.deepEqual(out, [{ id: 'k1', ok: false, why: UNKNOWN_OUTCOME, unknown: true }, { id: 'k2', ok: true, why: '' }])
 })
 
-test('a_throwing_mark_keeps_the_writes_and_says_so', async () => {
-  const write = async () => ({ ok: true as const, data: {} })
-  assert.deepEqual(await validate('p', repo, one, write, async () => { throw new Error('x') }), [{ id: 'i1', ok: true, why: 'written, but not marked' }])
+test('ST-214 RG-11 only a refused item stays ticked', async () => {
+  assert.equal(staysTicked({ id: 'a', ok: false, why: 'memory_refused: no' }), true)
+  assert.equal(staysTicked({ id: 'a', ok: false, why: UNKNOWN_OUTCOME, unknown: true }), false)
+  assert.equal(staysTicked({ id: 'a', ok: true, why: 'written, but not marked' }), false)
+})
+
+test('ST-214 RG-11 the mark: unknown, refused or not sent are three different words', async () => {
+  const why = async (mark: Result | null) => (await validate('p', repo, one, good, async () => mark))[0]
+  assert.deepEqual(await why(lost), { id: 'i1', ok: true, why: 'written, mark not confirmed' })
+  assert.deepEqual(await why({ ok: false, id: 'presence_required', message: '' }), { id: 'i1', ok: true, why: 'written, but not marked' })
+  assert.deepEqual(await why(null), { id: 'i1', ok: true, why: 'written, but not marked' })
 })
 
 test('a knowledge link names the repository as the registry does, not by its path (ST-193)', () => {

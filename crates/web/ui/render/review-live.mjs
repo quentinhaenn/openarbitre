@@ -235,7 +235,7 @@ try {
   // a lost answer is unknown, and is not sent again
   await open({ mergeAnswer: 'lost' })
   await click('Merge')
-  await wait(() => /may have been received/.test(document.body.innerText), 'a lost answer is said as unknown')
+  await wait(() => /this may have been done, or may still be finishing/.test(document.body.innerText), 'a lost answer is said as unknown')
   await wait(() => /reports this pull request as merged/.test(document.querySelector('.ledger')?.textContent), 'the list is read again: it did merge')
   await new Promise((r) => setTimeout(r, 400))
   assert.equal(S.merges.length, 1, 'and never retried')

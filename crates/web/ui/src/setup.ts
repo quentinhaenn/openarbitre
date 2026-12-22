@@ -73,7 +73,10 @@ export function plan(project: string, r: SetupRepo, page: Item[], ticked: Set<st
     })
 }
 
-export type Outcome = { id: string; ok: boolean; why: string }
+/** `unknown`: no readable answer, the write may have happened. */
+export type Outcome = { id: string; ok: boolean; why: string; unknown?: true }
+/** Only an item the server refused stays ticked: validating again never sends an unknown one by itself (ST-214 RG-11). */
+export const staysTicked = (_o: Outcome): boolean => { throw new Error('ST-214 T-2') }
 
 /** Runs the plan: each write, then `agents.setup.mark [id]` right after its success; a failure is kept and the others still go. */
 type Send = (action: string, input: Obj) => Promise<Result | null>

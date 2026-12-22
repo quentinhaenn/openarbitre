@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { pilot, post, read, setOnPresenceLost, setSecret, Unreachable, UNKNOWN_OUTCOME, unknownOutcome } from './api.ts'
+import { createServer, type ServerResponse } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { changes, isUnknown, pilot, post, read, sent, setOnPresenceLost, setSecret, Unreachable, UNKNOWN_OUTCOME, unknownOutcome, waitOf } from './api.ts'
 import { closeWindow, openWindow, removeAuthenticator } from './presence.ts'
 
+const realFetch = globalThis.fetch
 const seen: { url: string; header?: string }[] = []
 const buf = new Uint8Array([1, 2, 3]).buffer
 Object.defineProperty(globalThis, 'navigator', {
@@ -74,4 +77,78 @@ test('a call that left and got no answer is not said unsent; any other error is 
   assert.deepEqual(unknownOutcome(new Unreachable()), { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME })
   assert.doesNotMatch(UNKNOWN_OUTCOME, /nothing was sent/i)
   assert.throws(() => unknownOutcome(new TypeError('bug')), TypeError)
+})
+
+// --- ST-214: the three outcomes, over a real connection ---------------------------------------------------------
+const UNKNOWN = { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }
+
+/** Runs `f` with `fetch` sent to a server that answers with `reply`; gives the number of requests received. Waits last 1/1000 of their time. */
+async function served(reply: (res: ServerResponse) => void, f: () => Promise<void>): Promise<{ n: number; waits: number[] }> {
+  const saw = { n: 0, waits: [] as number[] }
+  const server = createServer((req, res) => (saw.n++, req.resume(), reply(res)))
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const [stub, timeout] = [globalThis.fetch, AbortSignal.timeout]
+  const real = realFetch
+  Object.assign(globalThis, { fetch: (u: string, i?: RequestInit) => real(`http://127.0.0.1:${(server.address() as AddressInfo).port}${u}`, i) })
+  AbortSignal.timeout = (ms) => (saw.waits.push(ms), timeout.call(AbortSignal, ms / 1000))
+  try {
+    await f()
+  } finally {
+    Object.assign(globalThis, { fetch: stub })
+    AbortSignal.timeout = timeout
+    server.closeAllConnections()
+    await new Promise((r) => server.close(r))
+  }
+  return saw
+}
+const cut = (res: ServerResponse) => (res.writeHead(200, { 'Content-Length': 100 }), res.write('{', () => res.destroy()))
+const text = (s: string, code = 200) => (res: ServerResponse) => (res.writeHead(code), res.end(s))
+
+test('RG-17 an answer cut, cut short or in plain text is unknown, and is asked once', async () => {
+  for (const reply of [cut, text('{"ok":true,"da'), text('not found', 404), text('{}')]) {
+    const saw = await served(reply, async () => assert.deepEqual(await sent(pilot('agents.gesture.done', { input: {} })), UNKNOWN))
+    assert.equal(saw.n, 1)
+  }
+})
+
+test('RG-02 a refusal or a success of the server is given as it is', async () => {
+  await served(text('{"ok":false,"error":{"id":"rev_stale","message":"moved","data":{"rev":4}}}', 409), async () =>
+    assert.deepEqual(await sent(pilot('agents.chantier.decide', {})), { ok: false, id: 'rev_stale', message: 'moved', data: { rev: 4 } }))
+  await served(text('{"ok":true,"data":{"already":true}}'), async () => assert.deepEqual(await sent(post('plan.add')), { ok: true, data: { already: true } }))
+})
+
+test('RG-23 a server that never answers ends as unknown at the limit, asked once', async () => {
+  for (const silent of [() => undefined, (res: ServerResponse) => (res.writeHead(200, { 'Content-Length': 100 }), res.write('{'))]) {
+    const saw = await served(silent, async () => assert.deepEqual(await sent(post('plan.add')), UNKNOWN))
+    assert.deepEqual(saw, { n: 1, waits: [120_000] })
+  }
+})
+
+test('RG-23 every request has a limit, longer for tests to run or a person to sign in', async () => {
+  assert.equal(waitOf('/api/pilot/law.verify'), 600_000)
+  assert.equal(waitOf('/api/pilot/anvil.calendar.connect'), 600_000)
+  assert.equal(waitOf('/api/pilot/anvil.calendar.connection'), 120_000)
+  assert.equal(waitOf('/api/plan.list?input=%7B%22q%22%3A%22/law.verify%22%7D'), 120_000)
+  const saw = await served(() => undefined, async () => {
+    await assert.rejects(read('plan.list'), Unreachable)
+    await assert.rejects(changes(0), Unreachable)
+    await assert.rejects(openWindow(), Unreachable)
+  })
+  assert.deepEqual(saw.waits, [120_000, 120_000, 120_000])
+})
+
+test('RG-13 a read is never an unknown outcome', async () => {
+  await served(cut, async () => { await assert.rejects(read('plan.list'), Unreachable) })
+  await served(text('nope'), async () => { const r = await read('plan.list'); assert.equal(!r.ok && r.id, 'unexpected') })
+})
+
+test('sent lets a mistake of the page through', async () => {
+  await assert.rejects(sent(Promise.reject(new TypeError('bug'))), TypeError)
+})
+
+test('only the missing answer is unknown', () => {
+  assert.equal(isUnknown(unknownOutcome(new Unreachable())), true)
+  assert.equal(isUnknown({ ok: false, id: 'rev_stale', message: '' }), false)
+  assert.equal(isUnknown({ ok: true, data: {} }), false)
+  assert.equal(isUnknown(null), false)
 })

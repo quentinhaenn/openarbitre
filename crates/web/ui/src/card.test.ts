@@ -1,8 +1,8 @@
 // The API client mapping: show data to card, card to pilot call, refusal sentences. Run: node --test src/
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parse, UNEXPECTED, type Obj, type Result } from './api.ts'
-import { closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall as pilotCallOrNull, noVersionSentence, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
+import { parse, UNEXPECTED, UNKNOWN_OUTCOME, type Obj, type Result } from './api.ts'
+import { lineMs, closeAsk, closeLabel, isPinned, subsCount, subsOpen, byDeferral, deferChoices, deferredLine, isDeferred, DISMISS_NOTE, liveCheck, folder, goPlan, levelOf, outcomeLine, pilotCall as pilotCallOrNull, noVersionSentence, prOf, rowVerb, sentence, toCard, withExtras } from './card.ts'
 
 const pilotCall = (...a: Parameters<typeof pilotCallOrNull>) => pilotCallOrNull(...a)!
 
@@ -317,4 +317,25 @@ test('a_card_without_fingerprint_sends_nothing', () => {
 
 test('refusal_sentence_is_stable', () => {
   assert.equal(noVersionSentence, 'This request has no version to confirm: reload.')
+})
+
+test('ST-214 RG-04 an unknown outcome is said alone, never as a refusal', () => {
+  for (const s of [sentence('unreachable', 'x'), outcomeLine({ ok: false, id: 'unreachable', message: 'x' }).text]) assert.equal(s, UNKNOWN_OUTCOME)
+  assert.equal(sentence('pr_merge_unconfirmed', 'x'), 'The merge may or may not have happened: refresh the list before trying again.')
+  for (const s of [UNKNOWN_OUTCOME, sentence('pr_merge_unconfirmed', '')]) assert.doesNotMatch(s, /nothing was sent|refused|failed|not applied/i)
+})
+test('ST-214 RG-04 what the page itself says is not a refusal of the server', () => {
+  assert.equal(sentence('touch_id', 'Touch ID did not complete: NotAllowedError'), 'Touch ID did not complete: NotAllowedError')
+  assert.equal(sentence('enrol', 'Enrolment did not complete: x'), 'Enrolment did not complete: x')
+  assert.equal(sentence('unexpected', 'The server answered something'), 'The server answered something')
+  assert.equal(sentence('rev_stale_or_other', 'moved'), 'Refused: moved')
+})
+test('ST-214 RG-08 a line that says unknown stays longer', () => {
+  assert.equal(lineMs(UNKNOWN_OUTCOME), 20_000)
+  assert.equal(lineMs(`k1: ${UNKNOWN_OUTCOME}`), 20_000)
+  assert.equal(lineMs('Done.'), 6_000)
+})
+test('ST-214 RG-20 a live check whose second answer is not good says so', async () => {
+  const lost: Result = { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }
+  assert.equal(await liveCheck(async (a) => (a === 'anvil.source.refresh' ? lost : { ok: true, data: {} }), () => true), lost)
 })

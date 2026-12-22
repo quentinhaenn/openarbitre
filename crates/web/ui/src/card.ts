@@ -329,6 +329,9 @@ export function sentence(id: string, message: string): string {
   return s[1] && message ? `Refused: ${s[0]} ${message}` : `Refused: ${s[0]}`
 }
 
+/** How long a status line stays, in ms: longer when it says that an outcome is unknown (ST-214 RG-08). */
+export const lineMs = (_text: string): number => { throw new Error('ST-214 T-2') }
+
 /** The line shown after a pilot request. */
 export const outcomeLine = (r: Result): { ok: boolean; text: string } =>
   r.ok ? { ok: true, text: r.data.changed === false ? 'Already answered.' : 'Done.' } : { ok: false, text: sentence(r.id, r.message) }

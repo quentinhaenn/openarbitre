@@ -28,12 +28,18 @@ export function parse(text: string): Result {
 /** The server does not answer (service down), as opposed to a refusal. */
 export class Unreachable extends Error {}
 
-export const UNKNOWN_OUTCOME = 'The server stopped answering: this may have been received. Read the state before trying again.'
+export const UNKNOWN_OUTCOME = 'No readable answer came back: this may have been done, or may still be finishing. Read the state before trying again.'
 /** The result of a call that left and got no answer; anything else is thrown again. */
 export const unknownOutcome = (e: unknown): Result => {
   if (e instanceof Unreachable) return { ok: false, id: 'unreachable', message: UNKNOWN_OUTCOME }
   throw e
 }
+/** The answer of a write: a lost or unreadable one is an unknown outcome (ST-214). Never for a read. */
+export const sent = (_answer: Promise<Result>): Promise<Result> => { throw new Error('ST-214 T-2') }
+/** The page cannot say whether the write happened. */
+export const isUnknown = (_r: Result | null): boolean => { throw new Error('ST-214 T-2') }
+/** How long a request may wait for its answer, in ms (ST-214 RG-23). */
+export const waitOf = (_url: string): number => { throw new Error('ST-214 T-2') }
 
 /** The window's secret (ST-85, D-9): JS memory only, never stored; a reload loses it. */
 let secret: string | null = null
