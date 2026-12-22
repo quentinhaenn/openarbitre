@@ -494,11 +494,11 @@ export function useLastRead(action: string, input: Obj = {}, enabled = true) {
 }
 
 /** The project reading when the server offers it (`real`), re-read with the store. `data` is null until the first answer (`pending`), `refused` says why it stays so. */
-export function useProjects(): { real: boolean; pending: boolean; data: Projects | null; refused: string | null } {
+export function useProjects(): { real: boolean; pending: boolean; data: Projects | null; refused: string | null; answer: Result | null } {
   const { can } = useStore()
   const real = can([ACTION]).real
   const r = useLastRead(ACTION)
-  return { real, pending: real && !r, data: real && r?.ok ? toProjects(r.data) : null, refused: r && !r.ok ? `${r.id}: ${r.message}` : null }
+  return { real, pending: real && !r, data: real && r?.ok ? toProjects(r.data) : null, refused: r && !r.ok ? `${r.id}: ${r.message}` : null, answer: r }
 }
 
 type PrEnv = { environment: Environment; state: Snapshot; open: Controller['open']; refresh: Controller['refresh'] }

@@ -137,17 +137,22 @@ export function linkDecisions(r: Pick<Report, 'base' | 'decisions'>, g: GateRead
   return { byId, rest: g.review.items.filter((s) => !linked.has(s)) }
 }
 /** Why Accept and Refuse are off, `null` when they are on. */
-export function verdictOff(a: { offered: boolean; listed: Pick<Pr, 'head' | 'state'> | null; head: string; open: number; total: number }): string | null {
+export function verdictOff(a: { offered: boolean; listed: Pick<Pr, 'head' | 'state'> | null; head: string }): string | null {
   if (!a.offered) return 'This service does not record verdicts.'
   if (!a.listed) return 'This pull request is not in the current list or scope: no verdict can be recorded.'
   if (a.listed.state !== 'open') return `This pull request is ${a.listed.state}: no verdict can change it.`
   if (a.listed.head !== a.head) return 'The head moved since this report was read: read it again.'
-  return a.open < a.total ? `Open every source first: ${a.open} of ${a.total} opened.` : null
+  return null
 }
-/** What the opened sources are worth, once none is left to open. */
-export function openedWords(total: number, unread: number): string {
-  if (total === 0) return 'No source is attached to this decision: nothing backs it here.'
-  return unread ? `Every source opened, but ${unread} of ${total} could not be read: what ${unread === 1 ? 'it shows' : 'they show'} is unknown.` : 'Every source opened.'
+/** Why Accept is off for a decision of the summary left apart: its sources are not on the page (ST-235 R-3). */
+export const unlinkedLock = (g: GateRead, base: string): string =>
+  `Accept is locked: this decision could not be matched to the report's sources.${g.kind === 'read' && g.base !== base ? ' Compute the decision summary again.' : ''}`
+/** Why Accept alone is off, `null` when there are sources and every one was shown (ST-235 R-3). */
+export function acceptWaits(open: number, total: number, unread: number): string | null {
+  if (total === 0) return 'Accept is locked: the report gives no source for this decision. You can refuse it.'
+  if (open >= total) return null
+  if (open + unread >= total) return `Accept is locked: ${count(unread, 'source')} could not be read. Retry ${unread === 1 ? 'it' : 'them'}, or refuse.`
+  return `Open every source to accept: ${open} of ${total} opened${unread ? `, ${unread} could not be read` : ''}.`
 }
 /** Why a report decision carries no verdict control. */
 export function unjudgedWords(g: GateRead, base: string): string {
