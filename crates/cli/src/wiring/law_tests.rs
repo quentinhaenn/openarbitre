@@ -1340,6 +1340,16 @@ fn check_uses_worktree_symbols_not_main() {
         .unwrap();
     assert!(!missing(&on_wt), "{on_wt:?}");
     assert!(missing(&on_main), "{on_main:?}");
+    // RG-209-27: no `worktree` is the main checkout, even from a linked one.
+    let from_wt = f
+        .exec_in(&wt, "law.check", check_input("pricing", &draft, None))
+        .unwrap();
+    assert!(missing(&from_wt), "{from_wt:?}");
+    std::fs::remove_file(wt.join("laws/pricing.law")).unwrap();
+    let gone = f
+        .exec_in(&d, "law.check", check_input("pricing", LAW, Some(&wt)))
+        .expect_err("no law file in that worktree");
+    assert_eq!(gone.id(), "domain_unknown");
 }
 
 /// sha256 and mtime of every file of `root` but `.git/objects` and `target`, plus refs and status.
