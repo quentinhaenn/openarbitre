@@ -236,7 +236,8 @@ impl Analyzer for Cites {
     }
 }
 
-/// Child half of the count: one build of every shipped analyzer and `Cites`, on what the parent prepared.
+/// Child half of the count: one build of every shipped analyzer and `Cites`, then its declared sources, on what the
+/// parent prepared.
 #[test]
 fn counted_build_child() {
     let var = |k: &str| std::env::var(k).ok();
@@ -257,6 +258,9 @@ fn counted_build_child() {
         cites.0 * c.blocks.len(),
         "all verified"
     );
+    let sources = anvil_diff::declared::collect(Path::new(&root), &c);
+    let comments = sources.items.iter().filter(|i| i.source == "comment");
+    assert_eq!(comments.count(), c.blocks.len(), "every comment is quoted");
 }
 
 /// The git processes of one build of `files` changed files with `cites` evidence items each: `<GIT_NO_LAZY_FETCH> <args>`.
@@ -272,7 +276,7 @@ fn processes_with(tag: &str, files: usize, cites: usize, extra: &str) -> Vec<Str
             .map(|i| {
                 (
                     format!("src/f{i}.rs"),
-                    format!("pub fn f{i}() -> u8 {{\n    {v}\n}}\n").into_bytes(),
+                    format!("// v{v}\npub fn f{i}() -> u8 {{\n    {v}\n}}\n").into_bytes(),
                 )
             })
             .collect()
@@ -324,10 +328,11 @@ fn the_git_processes_of_a_build_do_not_grow_with_files_or_evidence() {
     let large = processes("blobs-count-l", 12, 20);
     assert_eq!(small.len(), large.len(), "{large:#?}");
     let of = |what: &str| large.iter().filter(|l| l.contains(what)).count();
-    assert_eq!(of(" ls-tree -r "), 2, "one listing per commit: {large:#?}");
+    // the declared sources read the head through a reader of their own
+    assert_eq!(of(" ls-tree -r "), 3, "one listing per commit: {large:#?}");
     assert_eq!(
         of("cat-file --batch"),
-        2,
+        3,
         "one reader per commit: {large:#?}"
     );
     assert_eq!(of("cat-file blob"), 0, "{large:#?}");
