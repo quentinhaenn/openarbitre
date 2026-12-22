@@ -1,6 +1,6 @@
 # ST-207 PR 2c: the scored run (T-17, RG-ST207-44)
 
-PROPOSED, v2, 2026-12-22, after its devil's advocate review (`05_da_review.md`, "PR 2c"). Not signed. No scorer code exists: it waits for the pilot's answers below. Nothing here comes from a corpus sheet: neither this session nor the reviewer has read one.
+PROPOSED, v2, 2026-12-22, after its devil's advocate review (`05_da_review.md`, "PR 2c"). Pilot's answers of 2026-12-22 are recorded under "Questions": Q-3, Q-4 and Q-5 accepted, Q-1 and Q-2 pending together. The definitions are therefore not frozen and no scorer code exists. Nothing here comes from a corpus sheet: neither this session nor the reviewer has read one.
 
 The threshold values are those of AR-5, unchanged, in `eval/decision-diff/thresholds.toml`. AR-5 does not say what is counted out of what; this file does, before any result is seen, because it decides the result as much as the values do.
 
@@ -44,11 +44,11 @@ The threshold values are those of AR-5, unchanged, in `eval/decision-diff/thresh
 
 ## Questions for the pilot
 
-- **Q-1 Label format.** The empty template, or the field names and allowed values, with no case content. If a sheet has no importance, critical mark or changed lines, the pilot adds them, dated, before any run.
-- **Q-2 Definitions and rules.** Recommended: accept. The three that change the result most: the strict match, the reading of "established", and M3 (`inconclusive` is a possible outcome). Sign together with Q-1 or after it, since a missing field would change a definition.
-- **Q-3 Reading time.** The pilot reads each published decision of the interpreted report once. Recommended: accept; a model judging would grade the same kind of text it writes.
-- **Q-4 Is the held-out run worth its cost?** The held-out cases other than C-05 carry no decision (log, 2026-12-20), so the deciding recall rests on C-05 alone, annotated by Codex. Recommended: run the development cases first, then decide; label one more held-out case with decisions if a recall conclusion is wanted.
-- **Q-5 What the repository receives** (M11). Recommended: outcomes only until the evaluation is closed, counts afterwards.
+- **Q-1 Label format. PENDING**, until the pilot gives the empty template. The empty template, or the field names and allowed values, with no case content. If a sheet has no importance, critical mark or changed lines, the pilot adds them, dated, before any run.
+- **Q-2 Definitions and rules. PENDING**, with Q-1. Recommended: accept. The three that change the result most: the strict match, the reading of "established", and M3 (`inconclusive` is a possible outcome). Sign together with Q-1 or after it, since a missing field would change a definition.
+- **Q-3 Reading time. ACCEPTED 2026-12-22.** The pilot reads each published decision of the interpreted report once. Recommended: accept; a model judging would grade the same kind of text it writes.
+- **Q-4 Is the held-out run worth its cost? ACCEPTED 2026-12-22: development cases first.** The held-out cases other than C-05 carry no decision (log, 2026-12-20), so the deciding recall rests on C-05 alone, annotated by Codex. Recommended: run the development cases first, then decide; label one more held-out case with decisions if a recall conclusion is wanted.
+- **Q-5 What the repository receives** (M11). **ACCEPTED 2026-12-22.** Recommended: outcomes only until the evaluation is closed, counts afterwards.
 
 ## Build, once Q-1 and Q-2 are answered
 
