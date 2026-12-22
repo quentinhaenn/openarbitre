@@ -1095,7 +1095,7 @@ impl Fx {
         .unwrap();
         std::fs::write(
             root.join("CONTRIBUTING.md"),
-            "# C\n\n## Frozen contract (ST-04)\n\n- Tooling `crates/f/`.\n\n## Next\n",
+            "# C\n\n## Frozen contract\n\n- Tooling `crates/a/`: prose, no rule for the cycle.\n",
         )
         .unwrap();
         git(&root, &["init", "-q", "-b", "main"]);

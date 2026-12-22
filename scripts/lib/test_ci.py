@@ -382,8 +382,10 @@ class TestJudge(unittest.TestCase):
         self.assertFalse(rouge)
         self.assertTrue(any("scripts/lib/mutation.py" in l for l in lines))
 
-    def test_label_and_crates_red(self):
-        self.assertTrue(self.judge(["scripts/lib/mutation.py", "crates/core/src/hlc.rs"], labels={"ci-change"})[0])
+    def test_label_covers_scripts_and_crates_together(self):
+        changes = ["scripts/lib/mutation.py", "crates/core/src/hlc.rs"]
+        self.assertTrue(self.judge(changes)[0])
+        self.assertFalse(self.judge(changes, labels={"ci-change"})[0])
 
     def test_changed_zones_lowering_full_path_red(self):
         zones = ".ctdd/stories/ST-05/zones.toml"
