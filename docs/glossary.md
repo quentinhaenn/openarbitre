@@ -190,6 +190,18 @@ Spec terms and code names, moved from `CONTRIBUTING.md`. Read it when a term is 
 | documents digest (ST-197) | `docs_digest` in `wiring/agents_docs.rs`: hash of the latest revision of each kind; part of the digest of every submission, so an approval binds commit and documents |
 | hand-run story (ST-197) | a story with no work item: its `state.json` files stay, read by `repo_rows` for `agents.progress.list` (`source: repo`) in the repositories of the project registry, until the MVP ends |
 
+## Honest guarantees (ST-209)
+
+| Term | Code name |
+|---|---|
+| case key, distinct case | `rt::case(&input)`: first 16 hex characters of the sha256 of the input's debug form; a rule's count is the number of different keys among its hits. Stable across processes and binaries, not across toolchains |
+| execution revision | `revision::Revision {head, clean, law_hash, spec_hash}`, read from the working tree when the tests ran; every shown verdict carries it |
+| `law_hash`, `spec_hash` | sha256 of the bytes of the `.law` and `.spec` files. Not the `\law_hash` in the `.spec` header (hash of the canonical rules, used for drift): never compare the two |
+| `stale` | `revision::stale`: the verdict's revision differs from the current one (`head`, `law`, `spec`), or one of the two trees is not clean (`dirty`); computed on read, never stored |
+| `dirty` | a tracked change, or an untracked file under `laws/` or in the directory of a verified package; another untracked file does not count |
+| the four words | `verdict::guarantee`: test passed, rule exercised, model checked, proof (always `none`); separate facts, never one "ok" |
+| diagnostic range | `diag::Range {start, end}`: 1-based characters, `end` included; none for a whole-file finding |
+
 ## Bound transitions (ST-208)
 
 | Term | Code name |

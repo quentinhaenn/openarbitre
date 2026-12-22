@@ -234,22 +234,25 @@ Each term and each called term (`price(...)`, `authorize(...)`) is resolved by n
 A check is a test whose lead comment carries the rule id (L-25): `// CTDD: INV-01`. codegraph already reads these tags for `RG-` ids (`crates/codegraph/src/rust/symbols.rs`); the prefix list widens to the seven primitives. Inside the test, the runtime marks each case where the rule's guard held:
 
 ```rust
+use anvil_ctdd::rt::{self, when};
+
 // CTDD: REF-01
 #[test]
 fn discount_above_half_is_refused() {
     for case in cases() {
-        if law::when("REF-01", case.discount > pct(50) && case.profile != Management) {
+        let guard = case.discount > pct(50) && case.profile != Management;
+        if when("REF-01", rt::case(&case), guard) {
             assert_eq!(price(&case), Err(AuthorizationRequired));
         }
     }
 }
 ```
 
-`law::examples(id)` hands the test the rule's boundary examples read from the `.spec`; each example the test reads is counted (L-24). `law::when(id, guard)` returns `guard` and counts it (calls and activations) into `target/law-hits/`. A simulator is an existing fake port; the runtime adds nothing there.
+`rt::examples(id)` hands the test the rule's boundary examples read from the `.spec`; each example the test reads with `get` is counted (L-24). `rt::when(id, case, guard)` returns `guard`; it writes one `call` line, and one `hit` line with the case key when `guard` holds, into `target/law-hits/`. `rt::case(&input)` builds the key from the debug form of the input given to the production code (first 16 hex characters of its sha256), and nothing else builds one: ten runs on the same input are one case (ST-209). The key is stable across processes, not across toolchains. A test can still forge keys through its choice of input: the review checks that the case is the production input and the guard the rule's own. A simulator is an existing fake port; the runtime adds nothing there.
 
 ## 7.3 Another language
 
-A backend is two things: a codegraph extractor (it exists for TypeScript) and a runtime `when(id, guard)` that writes the same JSON lines. The compiler, the sorts, the model checker and the `.spec` are language-free.
+A backend is two things: a codegraph extractor (it exists for TypeScript) and a runtime `when(id, case, guard)` that writes the same lines. The compiler, the sorts, the model checker and the `.spec` are language-free.
 
 # 8. The generated `.spec`
 
@@ -286,11 +289,13 @@ The verifier runs the tagged tests and reads the hits. One verdict per obligatio
 
 | Verdict | When | Blocks |
 |---|---|---|
-| `PASS` | all checks green, activations at least the minimum, every `\example` hit | no |
+| `PASS` | all checks ran and are green, distinct cases at least the minimum, every `\example` read | no |
 | `FAIL` | a check fails | yes |
-| `VACUOUS` | activations under the minimum, or an `\example` never hit | yes in `Full`, warning in `Std` and `Gen` |
-| `MISSING` | no check | yes |
-| `DRIFT` | the law changed since the `.spec` | yes |
+| `VACUOUS` | distinct cases under the minimum, or an `\example` never read | yes in `Full`, warning in `Std` and `Gen` |
+| `MISSING` | no check, or a check that did not run (ignored, renamed, behind a feature that is off) | yes |
+| `DRIFT` | the rule, or the law's `\rigor` in either direction, changed since the `.spec`; the tests still run | yes |
+
+When several apply, the first of `FAIL`, `MISSING`, `DRIFT`, `VACUOUS` is given. A verdict is served as four separate words (test passed, rule exercised, model checked, proof: none) with the revision it was computed on (commit, clean tree, file hashes of the law and the spec); once that revision is no longer the current one it is `stale`. A package whose checks sit behind a cargo feature lists it under `[package.metadata.law] features`, and `verify` enables it.
 
 Attack strategy by primitive (what the generated obligation demands of the checks):
 
@@ -307,6 +312,12 @@ Attack strategy by primitive (what the generated obligation demands of the check
 ## 9.3 Model checking, at `compile`
 
 For each domain, the state is the product of the enum terms that appear in `\transition` and `\temporal` rules; a term reached through `\in` a list is one variable per element, the list having from 0 to `\bound` elements (8 by default, L-16). Only reached states count against the cap: the phase cycle reaches 2n + 1 states for n phases, so 12 phases stay small. A temporal rule adds one boolean variable, *armed*: its `\when` event (`\created`, or a `\becomes` step) arms it; a firing step, possible in any state where it is armed and its `\unless` does not hold, applies the `\then` effect and disarms it; any other step leaves it as it is. Time itself is not modelled: the firing may happen at any point. From the `\initial` states, a breadth-first search follows every `\allow` and every `\then` of a temporal rule. State variables are the full paths: `quote.status` and `go_gesture.status` are two variables, each over the members the law names for it. A guard that is not a comparison of enum paths with values (a call such as `validated_by(Pilot)`, a numeric comparison) is abstracted as unknown: both outcomes are explored. A deadline is an event that may happen in any state where its rule is armed. The exploration thus over-approximates: `unreachable` and `contradiction` are certain; `invariant_broken` comes with its path, which may go through an abstracted guard, and is then reported as a warning that names that guard. Findings: a state never reached (`unreachable`); reached states with no way out, listed in the `.spec` as `\terminal` lines for the reviewer (there is no keyword to declare a final state: a terminal state is a fact to read, not an error); an `\allow` and a `\forbid` on the same move (`contradiction`), an `\invariant` over enum terms false in a reached state (`invariant_broken`, with the path that reaches it). Above 10^6 states the check stops with `state_space_too_large`, never silently. A domain without `\initial` is not explored (warning).
+
+## 9.4 Diagnostics
+
+Every finding has one shape: `{file, range, code, severity, source, message}`. `source` says which pass speaks: `parse`, `sort`, `model`, `resolve`, `trace`, `verdict`, and `precheck` and `lock` for the submit checks. `range` is `{start, end}` in lines and characters, 1-based, `end` included; a point has `end` equal to `start`, a whole-file finding has no range. A name that resolves to nothing has the code `missing`, reads "unresolved name `t`: not in the code", and its range covers exactly the term as written, at its first occurrence in the rule.
+
+`anvil law check` gives the diagnostics and facts of a draft text without writing it anywhere; it evaluates no rule.
 
 # 10. What the C-TDD chantier gets
 

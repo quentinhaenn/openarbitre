@@ -47,13 +47,13 @@
   },
   "tasks": {
     "G-1": {
-      "status": "todo",
-      "note": "graph.py ALLOWED[anvil-agents] += anvil-ctdd; own PR, ci-change label by the pilot, merged before T-4 (mandatory stop)",
+      "status": "done",
+      "note": "merged as #520 before T-4",
       "pr": 0
     },
     "T-13": {
-      "status": "todo",
-      "note": "contract rows first, glossary (law_hash vs .spec \\law_hash); pilot signature before merge",
+      "status": "to_validate",
+      "note": "contract rows first, glossary (law_hash vs .spec \\law_hash); pilot signature before merge | written; pilot signature before merge",
       "pr": 1
     },
     "T-1": {
@@ -112,8 +112,8 @@
       "pr": 1
     },
     "T-16": {
-      "status": "todo",
-      "note": "lang.md, scenario S1 wording and step 2 B0'->, AC5/AC7 amendments (stops)",
+      "status": "to_validate",
+      "note": "lang.md, scenario S1 wording and step 2 B0'->, AC5/AC7 amendments (stops) | written; pilot signature before merge",
       "pr": 1
     },
     "T-17": {
