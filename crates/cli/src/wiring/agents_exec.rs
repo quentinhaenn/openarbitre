@@ -216,11 +216,12 @@ impl<R: Repo> Agents<R> {
             chantier: &who.chantier,
             item: &who.item,
         };
-        // else the project that owns the checkout of a depositor Anvil did not start
+        // else the declared chantier, in the project that owns the checkout
         let of_checkout = || {
-            let root = checkout::main_tree(Path::new(&ext.copy)).ok()?;
-            let project = scope::ProjectOf::of_repo(&reg, &root.to_string_lossy())?;
-            Some(key::scoped(&project, &ext.chantier))
+            let owner = |r: &Path| scope::ProjectOf::of_repo(&reg, &r.to_string_lossy());
+            let copy = Path::new(&ext.copy);
+            let project = owner(copy).or_else(|| owner(&checkout::main_tree(copy).ok()?))?;
+            (!ext.chantier.is_empty()).then(|| key::scoped(&project, &ext.chantier))
         };
         let tie = ties.into_iter().find_map(|t| t.key);
         let owner = Party {

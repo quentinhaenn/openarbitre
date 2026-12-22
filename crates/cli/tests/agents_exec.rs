@@ -1195,6 +1195,16 @@ fn an_external_gesture_belongs_to_the_project_of_its_checkout() {
     assert_eq!(ask(&["--chantier", "x", "--project", "b"]), refused);
     declare(&c, "b", &c.copy());
     assert_eq!(ask(&["--chantier", "x", "--project", "a"]), refused);
+    // one that names no chantier answers any caller citing it
+    c.put(&id, "chantier", "");
+    assert_eq!(
+        ask(&["--chantier", "x", "--project", "a"]),
+        (0, String::new())
+    );
+    assert_eq!(c.settled(&id)["result"], "success");
+    c.put(&id, "chantier", "x");
+    c.put(&id, "last_outcome", "");
+    c.grant(&id);
     let own = ask(&["--chantier", "x", "--project", "b"]);
     assert_eq!(own, (0, String::new()));
     assert_eq!(c.settled(&id)["result"], "success");
