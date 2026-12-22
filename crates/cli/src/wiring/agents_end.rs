@@ -172,6 +172,17 @@ impl<S: Store, R: Repo> Env<'_, '_, S, R> {
         recs(&self.ctx.store).await.map_err(|_| Unavailable)
     }
 
+    /// `s` worked for this work item, in its project: the one its copy was cut for, else the owner
+    /// of its repository (a repository may change project while its sessions live on).
+    fn owns(&self, s: &Rec) -> bool {
+        let of_copy = scoped_chantier_of_path(&self.data.to_string_lossy(), &s.copy);
+        let same = match (anvil_agents::key::unscope(&self.key).0, of_copy) {
+            (Some(mine), Some((Some(theirs), _))) => mine == theirs,
+            _ => scope::is_of(&scope::Registry(self.ctx.projects), &s.repo, &self.project),
+        };
+        s.chantier == self.name && same
+    }
+
     /// Paths of the copies of the work item: the worktrees listed under its directory (the
     /// marker, RG-ST39-3.1).
     async fn copies(&self) -> Result<BTreeSet<String>, Unavailable> {
@@ -329,11 +340,7 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
     ) -> LocalBoxFuture<'a, Result<Vec<Resource>, Unavailable>> {
         Box::pin(async move {
             let all = self.0.sessions().await?;
-            let reg = scope::Registry(self.0.ctx.projects);
-            let own = |s: &Rec| scope::is_of(&reg, &s.repo, &self.0.project);
-            let mine = all
-                .into_iter()
-                .filter(|s| s.chantier == c && own(s) && !s.released);
+            let mine = all.into_iter().filter(|s| self.0.owns(s) && !s.released);
             Ok(mine
                 .map(|s| resource("session", s.id, c, Some(0)))
                 .collect())
@@ -373,9 +380,8 @@ impl<S: Store, R: Repo> Compose<'_, '_, '_, S, R> {
                     .map(|n| n.to_string_lossy().into_owned()),
             );
         }
-        let reg = scope::Registry(self.0.ctx.projects);
         for s in self.0.sessions().await? {
-            if s.chantier == c && scope::is_of(&reg, &s.repo, &self.0.project) {
+            if self.0.owns(&s) {
                 ids.insert(s.id);
             }
         }
