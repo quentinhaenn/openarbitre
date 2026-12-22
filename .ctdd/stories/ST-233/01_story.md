@@ -10,9 +10,9 @@ Light cycle, size S, zone Std. The contract row is signed by the pilot (2026-12-
 ## Rules
 - **R-1** `repo` is the repository path as it was asked for, also when the copy that won lives in a worktree of it, and also for an unreadable record. A store row is unchanged.
 - **R-2** every story of the checkout and of its worktrees is listed, once. No shared budget.
-- **R-3 which copy wins.** The checkout's copies, and those of a worktree changed more than 60 s after that worktree was made (the date of its `.git` file), come before untouched ones; then the latest date; on a tie, the checkout. A copy that cannot be read loses to one that can. Without a `.git` file a copy counts as changed.
+- **R-3 which copy wins.** The checkout's copies, and those of a worktree changed more than 5 min after that worktree was made (the date of its `.git` file), come before untouched ones; then the latest date; on a tie, the checkout. A copy that cannot be read loses to one that can. Without a `.git` file a copy counts as changed. 5 min: an untouched worktree was measured with files 93 s younger than its `.git`. Known limit: a merge in a worktree dates its files again. The documents of a story (`agents.story.documents`) follow the same choice.
 - **R-4 no cap** (pilot, 2026-12-22: never again a silent disappearance, still valid at 1000 stories). The 200-folder budget goes, on stories and on worktrees; nothing is left out, so nothing has to be announced. Only names and dates are read for every copy (R-5).
-  A folder with a `01_story.md` and no `state.json` is listed too, as an unreadable record: found on the real records, where ST-37b, ST-212, ST-221 and ST-222 were left out without a word.
+  A folder with a `01_story.md` and no `state.json` is listed too, as an unreadable record: found on the real records, where ST-37b, ST-212, ST-221 and ST-222 were left out without a word. So is a record none of whose phases can be read (ST-226).
 - **R-5** only the winning copies are read, not every copy of every worktree.
 - **R-6** the interface places these stories by their repository; a project page shows its own stories only.
 - **R-7 how a phase ended is a structured value, never read from a note** (pilot, 2026-12-22). `status` of a phase in `state.json`:
@@ -33,11 +33,16 @@ Light cycle, size S, zone Std. The contract row is signed by the pilot (2026-12-
 
   Optional fields of a phase: `by`, `reason`, and `ref` (the proof; kept in the file, not served). A task may be `abandoned`. A store phase is `validated` when its history says the pilot validated it, else `done`. Measured on the 202 files: 33 `deferred`, 31 `todo`, 5 other words and every `done` were shown as validated; 55 phases say `validated` and name nobody.
 - **R-8 the next active step** is the first one not started, in progress, to validate or unknown. A deferred, administratively closed, abandoned or skipped phase never is, and asks nobody for anything. A story whose only remaining phases are deferred says "Deferred", not "Done".
+  A story whose steps are all over but which still has open tasks stays in what is left and says so (pilot; 20 real stories). It counts as finished for its epic.
+  On screen (pilot): all steps abandoned or skipped, at least one abandoned: "Abandoned"; all skipped: "No applicable step".
 - **R-9 the records of 2026-12-22 (#614) are moved to these values**, with the proof in `ref`.
 
 ## Tasks
 - T-1: red tests. - T-2: `agents_progress.rs`, `agents_epic.rs` (no note), `docs/contract/ST-233.md`. - T-4: the phase states (R-7, R-8), Rust then interface. - T-5: the records (R-9). - T-3: `ofProject` and the comment of `workScope.ts`.
 
 ## Out of scope
+- Two stories of the same name in two repositories give one row, as before: ST-237.
+- The forecast still gives a finish date to a story whose only step left is deferred.
+- The merge gate still refuses an `abandoned` task: an agent writes that file (ST-236).
 - Recording a deferral or an administrative close in the store: ST-236, full cycle.
 - Naming who validated the 55 old phases.

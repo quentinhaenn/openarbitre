@@ -76,3 +76,23 @@ No gate or transition reads it, nor a `validated` read from a file.
 - Run: `npx tsc --noEmit` clean; `npm test` 971 of 971 pass; the interface functions on hand-made stories (F-3, F-5, F-10, F-12).
 - Cost: a script making the same kind of metadata reads on the real checkout (29 roots, 205 stories, 10,350 reads) took 1.24 s on the first run, then 0.12 s and 0.03 s. Not measured in Rust, nor at 1,000 stories in 29 worktrees.
 - Not run: any cargo command, so no Rust test, clippy or mutation. The Rust findings and the surviving mutations come from reading. The screens were not opened in a browser.
+
+## Answers
+
+| Finding | Answer |
+|---|---|
+| F-1 | Fixed: 5 min instead of 60 s, the merge limit named in the code and in R-3. |
+| F-2 | Fixed: `deferred` and `unknown` are listed in what is left. Signed. |
+| F-3 | Not here: ST-237 (pilot). Named in the sheet. |
+| F-4, F-10, F-12, F-14, F-17 | Fixed. |
+| F-5 | Fixed, with the pilot's words: "Abandoned", "No applicable step"; both finished for the epic. |
+| F-6 | Tests added in `agents_epic`, `agents_roadmap`, `agents_progress`, `agents_phase_docs`, `work`, `roadmapView`. `.rev()` in `store_step` has no test of its own. |
+| F-7 | Fixed: asked in groups of 20. |
+| F-8 | Fixed: `5b_x` phases (11 records), phases written as a word, folders that cannot be entered, folders without a `state.json`. A record none of whose phases can be placed is unreadable (ST-226). |
+| F-9 | Not here: the forecast keeps its date. Named in the sheet. |
+| F-11 | Rows added and signed on 2026-12-22. The forecast has no new output. |
+| F-13 | Fixed: one choice of copy for the list and the documents. |
+| F-15 | ST-169 T-3 is done by `65bbc025` (pilot); ST-217 cites its PRs. The deferrals of ST-160, 161 and 162 are the pilot's word of 2026-12-22, recorded here for the first time. |
+| F-16 | `AGENTS.md` updated. ST-52's specs are history; `docs/contract/ST-233.md` replaces them on these points. |
+
+Added since, on the pilot's request: a story whose steps are all over but which still has open tasks stays visible and says so (20 real stories).
