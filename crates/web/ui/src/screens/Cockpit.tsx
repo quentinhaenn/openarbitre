@@ -23,6 +23,7 @@ import { UnsettledList } from './Unsettled.tsx'
 import { useSteady, useWorkRows } from '../workSource.tsx'
 import { Panel } from './Panel.tsx'
 import { NeedEntry } from './Need.tsx'
+import { Results } from './Results.tsx'
 import { NOT_READ } from './Sessions.tsx'
 import { useStories } from './Story.tsx'
 import { VerbBar } from './VerbBar.tsx'
@@ -139,21 +140,24 @@ export function Cockpit() {
     <div ref={scroller} className="space-y-6">
       <PageHead title="Needs you" kicker={new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })} />
       <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Card className="overflow-hidden self-start">
-          <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${every.length}`} sub={naturesLine(every)} />
-          <div data-rows className="divide-y divide-line border-t border-line">
-            {work.rows && !work.viewRead && <p className="px-4 py-2 text-[13px]">{NOT_READ}</p>}
-            {s.loaded && !work.rows && <p className="px-4 py-2 text-[13px]">Not read: the agents' sessions. Work that stopped on you may be missing here.</p>}
-            {!s.loaded && <Loading />}
-            {work.fixture && <p className="px-4 py-2 text-[13px] text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
-            {work.stale && <p role="status" className="px-4 py-2 text-[13px] text-attention">{work.stale}</p>}
-            {loose.filter(asking).map(looseRow)}
-            {needs.map(itemRow)}
-            {loose.filter((x) => !asking(x)).map(looseRow)}
-            {asks.map(askRow)}
-            {s.loaded && work.rows && work.viewRead && asks.length === 0 && needs.length === 0 && loose.length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
-          </div>
-        </Card>
+        <div className="min-w-0 space-y-4 self-start">
+          <Results fixture={work.fixture ? work.results : undefined} />
+          <Card className="overflow-hidden">
+            <CardHead title={`Waiting for you · ${partial ? 'at least ' : ''}${every.length}`} sub={naturesLine(every)} />
+            <div data-rows className="divide-y divide-line border-t border-line">
+              {work.rows && !work.viewRead && <p className="px-4 py-2 text-[13px]">{NOT_READ}</p>}
+              {s.loaded && !work.rows && <p className="px-4 py-2 text-[13px]">Not read: the agents' sessions. Work that stopped on you may be missing here.</p>}
+              {!s.loaded && <Loading />}
+              {work.fixture && <p className="px-4 py-2 text-[13px] text-soft"><Badge>Fixture</Badge> The work items below are fixtures.</p>}
+              {work.stale && <p role="status" className="px-4 py-2 text-[13px] text-attention">{work.stale}</p>}
+              {loose.filter(asking).map(looseRow)}
+              {needs.map(itemRow)}
+              {loose.filter((x) => !asking(x)).map(looseRow)}
+              {asks.map(askRow)}
+              {s.loaded && work.rows && work.viewRead && asks.length === 0 && needs.length === 0 && loose.length === 0 && <Empty art={<Emblem className="mb-3 w-56" />} title="Nothing waits for you" sub="Agents ask here when they need you." />}
+            </div>
+          </Card>
+        </div>
         <div className="space-y-4">
           <Card className="px-4 py-3.5">
             <CardLabel>Pull requests</CardLabel>

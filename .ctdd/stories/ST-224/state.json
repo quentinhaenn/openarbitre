@@ -1,0 +1,14 @@
+{
+  "story": "ST-224",
+  "title": "A result I asked for tells me it is ready",
+  "kind": "std",
+  "cycle": "full",
+  "current": "review",
+  "phases": { "story": "done", "specs": "done", "plan": "done", "da": "done", "skeleton": "done", "code": "in_progress", "review": "in_progress" },
+  "tasks": {
+    "T-1": { "status": "done", "note": "rules: 11 tests pass with rustc alone, cargo still to run" },
+    "T-2": { "status": "in_progress", "note": "written, never compiled: disk full" },
+    "T-3": { "status": "done", "note": "card, bell, fixture; 948 interface tests" },
+    "T-4": { "status": "blocked", "note": "waits for the pilot: may agents write results in the real store" }
+  }
+}

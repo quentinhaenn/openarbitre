@@ -1,7 +1,17 @@
 //! Results the pilot asked for: `agents.result.*` (ST-224 RG-224-3, 4, 7, 9). The rules are in
 //! `anvil_agents::result`; this file reads the caller and the project, and stores.
 
-use super::session::{Rec, caller};
+use anvil_agents::key::scoped;
+use anvil_agents::refusal::{
+    PROJECT_INVALID, PROJECT_REQUIRED, RESULT_INVALID, RESULT_LIMIT, Refusal,
+};
+use anvil_agents::result::{Content, Event, OPEN_MAX, Row, State, check_key, listed, step};
+use anvil_core::{RecordState, Status};
+
+use super::super::foundation::int as input_int;
+use super::pilot::refused;
+use super::scope::{Found, ProjectOf, Registry, project_of_repo, resolve};
+use super::session::{Rec, caller, lock};
 use super::*;
 
 pub const AWAIT: &str = "agents.result.await";
@@ -151,9 +161,201 @@ impl<R: Repo> Agents<R> {
         input: &Value,
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
-        let _ = (who, name, input, ctx, CAT);
-        todo!("ST-224 T-2")
+        let asked = s(input, "project");
+        let registry = Registry(ctx.projects);
+        let no = |id, why: &str| refused(Refusal::new(id, "project", why));
+        // RG-224-4
+        let mine = match who {
+            Some(rec) => {
+                let p = project_of_repo(&registry, &rec.repo)?;
+                if !asked.is_empty() && asked != p {
+                    return Err(no(RESULT_INVALID, "a session works in its own project"));
+                }
+                Some(p)
+            }
+            None => None,
+        };
+        if name == LIST {
+            let only = mine.or((!asked.is_empty()).then_some(asked));
+            let rows = all(ctx).await?.into_iter();
+            let rows = rows
+                .filter(|x| only.as_ref().is_none_or(|p| *p == x.project))
+                .map(|x| ((x.key, x.project), x.row))
+                .collect();
+            let rows = listed(rows)
+                .into_iter()
+                .map(|((key, project), row)| shown(project, key, row));
+            return Ok(object([("results", Value::List(rows.collect()))]));
+        }
+        let key = s(input, "key");
+        check_key(&key).map_err(refused)?;
+        let event = match name {
+            AWAIT => Event::Await {
+                what: s(input, "what"),
+                chantier: s(input, "chantier"),
+            },
+            DELIVER => Event::Deliver(Content {
+                result: s(input, "result"),
+                place: s(input, "where"),
+                decision: s(input, "decision"),
+            }),
+            _ => Event::Close {
+                rev: input_int(input, "rev").map_or(u64::MAX, |n| n as u64),
+            },
+        };
+        let proven = mine.is_some();
+        let project = match mine {
+            Some(p) => p,
+            None if name == AWAIT => {
+                if asked.is_empty() {
+                    return Err(no(PROJECT_REQUIRED, "give the project of this result"));
+                }
+                if !registry.names().contains(&asked) {
+                    return Err(no(PROJECT_INVALID, "not a registered project"));
+                }
+                asked
+            }
+            None => asked,
+        };
+        let data = self.data()?;
+        let _lock = lock(&data)?;
+        let current = if proven || name == AWAIT {
+            let id = scoped(&project, &key);
+            let st = ctx.store.state(CAT, &id).await.map_err(map_store)?;
+            st.filter(|st| st.status == Status::Present)
+                .map(|st| stored(&id, &st))
+                .transpose()?
+        } else {
+            match resolve(ctx, CAT, &key, &project).await? {
+                Found::One { key: id, state, .. } => Some(stored(&id, &state)?),
+                _ => None,
+            }
+        };
+        let before = current.as_ref().map(|c| &c.row);
+        let by = match who {
+            _ if ctx.principal.is_pilot() => "pilot".to_string(),
+            Some(rec) => format!("session:{}", rec.id),
+            None => "local".to_string(),
+        };
+        let next = step(before, &event, &by, ctx.clock.now()).map_err(refused)?;
+        let project = current.as_ref().map_or(project, |c| c.project.clone());
+        if let Some(row) = &next {
+            // RG-224-7
+            if before.is_none() {
+                let open = all(ctx).await?;
+                let open = open
+                    .iter()
+                    .filter(|x| x.project == project && x.row.state != State::Closed);
+                if open.count() >= OPEN_MAX {
+                    return Err(no(
+                        RESULT_LIMIT,
+                        "20 results are not closed in this project",
+                    ));
+                }
+            }
+            let id = scoped(&project, &key);
+            let writes = record(CAT, &id, fields(&project, &key, row));
+            ctx.store.apply(&writes).await.map_err(map_apply)?;
+        }
+        let changed = next.is_some();
+        let row = next
+            .as_ref()
+            .or(before)
+            .expect("an unchanged event has a row");
+        Ok(object([
+            ("project", Value::Str(project)),
+            ("key", Value::Str(key)),
+            ("state", Value::Str(row.state.as_str().into())),
+            ("rev", Value::Int(row.rev as i64)),
+            ("changed", Value::Bool(changed)),
+        ]))
     }
+}
+
+/// One stored record (RG-224-1).
+struct Stored {
+    project: String,
+    key: String,
+    row: Row,
+}
+
+fn stored(id: &str, st: &RecordState) -> Result<Stored, ActionError> {
+    let bad = || {
+        let why = format!("result {id}: a stored field does not decode");
+        ActionError::tool_error("result_record_invalid", why)
+    };
+    let t = |k: &str| st.text(k).ok_or_else(bad);
+    let n = |k: &str| t(k)?.parse::<u64>().map_err(|_| bad());
+    Ok(Stored {
+        project: t("project")?,
+        key: t("key")?,
+        row: Row {
+            what: t("what")?,
+            chantier: t("chantier")?,
+            asked_by: t("asked_by")?,
+            asked_at: n("asked_at")?,
+            state: State::parse(&t("state")?).ok_or_else(bad)?,
+            rev: n("rev")?,
+            content: Content {
+                result: t("result")?,
+                place: t("where")?,
+                decision: t("decision")?,
+            },
+            ready_by: t("ready_by")?,
+            ready_at: n("ready_at")?,
+            closed_at: n("closed_at")?,
+        },
+    })
+}
+
+async fn all<S: Store>(ctx: &Context<'_, S>) -> Result<Vec<Stored>, ActionError> {
+    let records = ctx.store.records(CAT).await.map_err(map_store)?;
+    records
+        .iter()
+        .filter(|(_, st)| st.status == Status::Present)
+        .map(|(id, st)| stored(id, st))
+        .collect()
+}
+
+fn fields(project: &str, key: &str, r: &Row) -> Vec<(&'static str, String)> {
+    vec![
+        ("project", project.into()),
+        ("key", key.into()),
+        ("what", r.what.clone()),
+        ("chantier", r.chantier.clone()),
+        ("asked_by", r.asked_by.clone()),
+        ("asked_at", r.asked_at.to_string()),
+        ("state", r.state.as_str().into()),
+        ("rev", r.rev.to_string()),
+        ("result", r.content.result.clone()),
+        ("where", r.content.place.clone()),
+        ("decision", r.content.decision.clone()),
+        ("ready_at", r.ready_at.to_string()),
+        ("ready_by", r.ready_by.clone()),
+        ("closed_at", r.closed_at.to_string()),
+    ]
+}
+
+/// A row of `agents.result.list`.
+fn shown(project: String, key: String, r: Row) -> Value {
+    let mut o = vec![
+        ("project", Value::Str(project)),
+        ("key", Value::Str(key)),
+        ("what", Value::Str(r.what)),
+        ("chantier", Value::Str(r.chantier)),
+        ("state", Value::Str(r.state.as_str().into())),
+        ("rev", Value::Int(r.rev as i64)),
+        ("asked_by", Value::Str(r.asked_by)),
+        ("asked_at", Value::Int(r.asked_at as i64)),
+        ("result", Value::Str(r.content.result)),
+        ("where", Value::Str(r.content.place)),
+        ("decision", Value::Str(r.content.decision)),
+        ("ready_by", Value::Str(r.ready_by)),
+    ];
+    if r.ready_at > 0 {
+        o.push(("ready_at", Value::Int(r.ready_at as i64)));
+    }
+    object(o)
 }
 
 #[cfg(test)]

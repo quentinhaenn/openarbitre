@@ -15,6 +15,8 @@ import { Laws } from './screens/Laws.tsx'
 import { Scenarios } from './screens/Scenarios.tsx'
 import { NewProject } from './screens/NewProject.tsx'
 import { Cockpit } from './screens/Cockpit.tsx'
+import { useResults } from './screens/Results.tsx'
+import { announceNew } from './results.ts'
 import { Review } from './screens/Review.tsx'
 import { ReviewG3 } from './screens/ReviewG3.tsx'
 import { Roadmap } from './screens/Roadmap.tsx'
@@ -219,11 +221,37 @@ function TopBar({ usage }: { usage: Usage }) {
         <NotebookPen className="size-4" />
       </Button>
       {capture && <Capture onClose={() => setCapture(false)} />}
-      <Button v="ghost" size="icon" disabled aria-label="Notifications (not implemented yet)" title="Notifications: not implemented yet">
-        <Bell className="size-4" />
-      </Button>
+      <ResultsBell />
       <Avatar />
     </header>
+  )
+}
+
+/** The bell: how many results are ready, a link to Needs you, and each new one spoken once (ST-224 RG-224-9). */
+function ResultsBell() {
+  const { real, rows, failed } = useResults()
+  const announce = useAnnounce()
+  const known = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!rows) return
+    const next = announceNew(rows, known.current)
+    known.current = next.known
+    if (next.text) announce(next.text)
+  }, [rows])
+  if (!real) {
+    return (
+      <Button v="ghost" size="icon" disabled aria-label="Results (not offered by the server)" title="Results: the server does not offer them">
+        <Bell className="size-4" />
+      </Button>
+    )
+  }
+  const n = rows?.filter((r) => r.state === 'ready').length
+  const name = failed ? 'Results could not be read' : n === undefined ? 'Results not read yet' : n === 0 ? 'No result ready' : `${n} result${n === 1 ? '' : 's'} ready`
+  return (
+    <a className="relative grid size-8 shrink-0 place-items-center rounded-md hover:bg-hover" href={href({ page: 'cockpit' })} aria-label={name} title={name}>
+      <Bell className="size-4" aria-hidden />
+      {!!n && <span aria-hidden className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-success px-1 text-center text-[11px] leading-4 font-medium text-on-status tabular-nums">{n}</span>}
+    </a>
   )
 }
 
