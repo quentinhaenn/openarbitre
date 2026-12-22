@@ -1,5 +1,6 @@
 //! Session rules, pure (ST-38a). Specs: `.ctdd/stories/ST-38a/02_specs.md`.
 
+use crate::chantier::Chantier;
 use crate::launcher::{Capability, Observation, ReadError};
 
 /// Defaults of the settings (RG-ST38a-1.3, 2.1, 2.2, 2.5).
@@ -7,6 +8,10 @@ pub const N_SESSIONS: usize = 4;
 pub const A_SESSION_MS: u64 = 30_000;
 pub const P_SESSION_SECS: u64 = 10;
 pub const T_READ_SECS: u64 = 8;
+/// An unavailable observation is shown after this long without a good read (RG-216-17).
+pub const D_OBSERVE_SECS: u64 = 300;
+/// A listing may lag a fresh launch: `NotFound` is final only after this long (RG-216-30).
+pub const D_LISTING_GRACE_SECS: u64 = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -393,4 +398,107 @@ pub fn plan_poll(sessions: &[Tracked], read: &Result<Vec<Observation>, ReadError
         }
     }
     out
+}
+
+/// The session word of RG-216-1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lifecycle {
+    Reserved,
+    Running,
+    Ended(EndedAs),
+    Lost,
+    Released,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EndedAs {
+    Stopped,
+    NotFound,
+}
+
+/// The stored facts `lifecycle` reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SessionFacts {
+    pub released: bool,
+    pub lost: bool,
+    pub adopted: bool,
+    pub ended_by_pilot: bool,
+    pub has_tool_ref: bool,
+    pub state: Option<State>,
+}
+
+/// RG-216-1: first matching row wins.
+pub fn lifecycle(f: &SessionFacts) -> Lifecycle {
+    let seen = f.has_tool_ref || f.ended_by_pilot;
+    match f.state {
+        _ if f.released => Lifecycle::Released,
+        Some(State::Stopped) if seen => Lifecycle::Ended(EndedAs::Stopped),
+        Some(State::NotFound) if seen => Lifecycle::Ended(EndedAs::NotFound),
+        _ if f.lost => Lifecycle::Lost,
+        _ if f.has_tool_ref || f.adopted => Lifecycle::Running,
+        _ => Lifecycle::Reserved,
+    }
+}
+
+/// `Lifecycle` without its payload: the entity `session_life` of `laws/cycle.law` (TR-05).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SessionLife {
+    Reserved,
+    Running,
+    Ended,
+    Lost,
+    Released,
+}
+
+impl Lifecycle {
+    pub fn life(self) -> SessionLife {
+        match self {
+            Lifecycle::Reserved => SessionLife::Reserved,
+            Lifecycle::Running => SessionLife::Running,
+            Lifecycle::Ended(_) => SessionLife::Ended,
+            Lifecycle::Lost => SessionLife::Lost,
+            Lifecycle::Released => SessionLife::Released,
+        }
+    }
+
+    /// `Reserved` and `Running`.
+    pub fn live(self) -> bool {
+        matches!(self, Lifecycle::Reserved | Lifecycle::Running)
+    }
+
+    /// `Reserved`, `Running` and `Lost`.
+    pub fn counts_toward_cap(self) -> bool {
+        self.live() || self == Lifecycle::Lost
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Lifecycle::Reserved => "reserved",
+            Lifecycle::Running => "running",
+            Lifecycle::Ended(_) => "ended",
+            Lifecycle::Lost => "lost",
+            Lifecycle::Released => "released",
+        }
+    }
+}
+
+/// RG-216-2: `false` when `item` is `None` (a pseudo work item), else `fenced(..)` is an error.
+pub fn session_fenced(item: Option<&Chantier>, attempt: Option<u32>, released: bool) -> bool {
+    item.is_some_and(|c| crate::chantier::fenced(c, attempt, released).is_err())
+}
+
+/// RG-216-17: the time of the last good read when it is older than `D_OBSERVE_SECS`.
+/// Base is the later of `read_at` and the earliest running start (F-5).
+pub fn observation_since(
+    read_at: Option<u64>,
+    earliest_running_started: Option<u64>,
+    now: u64,
+) -> Option<u64> {
+    let base = earliest_running_started?.max(read_at.unwrap_or(0));
+    (now.saturating_sub(base) > D_OBSERVE_SECS * 1000).then_some(base)
+}
+
+/// RG-216-30: `NotFound` is stored only once the listing grace has passed.
+pub fn not_found_is_final(started_at: u64, now: u64) -> bool {
+    now.saturating_sub(started_at) >= D_LISTING_GRACE_SECS * 1000
 }

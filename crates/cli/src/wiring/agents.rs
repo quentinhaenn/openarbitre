@@ -55,6 +55,8 @@ mod phase_docs;
 mod pilot;
 #[path = "agents_progress.rs"]
 mod progress;
+#[path = "agents_reconcile.rs"]
+mod reconcile;
 #[path = "agents_reply.rs"]
 mod reply;
 #[path = "agents_roadmap.rs"]
@@ -94,6 +96,9 @@ pub struct Agents<R> {
     /// event may land, so a test orders it without threads.
     #[cfg(test)]
     seam: std::cell::RefCell<Option<Seam>>,
+    /// Test seam (ST-216): labels at which a write is made to fail; see `fails`.
+    #[cfg(test)]
+    failing: std::cell::RefCell<Vec<String>>,
 }
 
 impl<R> Agents<R> {
@@ -108,6 +113,8 @@ impl<R> Agents<R> {
             data: None,
             #[cfg(test)]
             seam: std::cell::RefCell::new(None),
+            #[cfg(test)]
+            failing: std::cell::RefCell::new(Vec::new()),
         }
     }
 
@@ -123,6 +130,24 @@ impl<R> Agents<R> {
     #[cfg(not(test))]
     #[inline(always)]
     pub(super) fn seam(&self, _at: &str) {}
+
+    /// Whether a test made the write at `at` fail. Label `marker`: the write of `launching = 1`
+    /// before `launcher.launch` (ST-216 T-6a, RG-216-13).
+    #[cfg(test)]
+    pub(super) fn fails(&self, at: &str) -> bool {
+        self.failing.borrow().iter().any(|l| l == at)
+    }
+
+    #[cfg(not(test))]
+    #[inline(always)]
+    pub(super) fn fails(&self, _at: &str) -> bool {
+        false
+    }
+
+    #[cfg(test)]
+    pub(super) fn fail_at(&self, at: &str) {
+        self.failing.borrow_mut().push(at.into());
+    }
 
     #[cfg(test)]
     pub(super) fn set_seam(&self, f: impl FnMut(&str) + 'static) {
@@ -972,6 +997,7 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
         .chain(setup::descriptors())
         .chain(subs::descriptors())
         .chain(card::descriptors())
+        .chain(reconcile::descriptors())
         .collect()
     }
 
@@ -1021,6 +1047,8 @@ impl<S: Store, R: anvil_core::Repo> Module<S> for Agents<R> {
                 limit::SHOW => self.limits_show(ctx).await,
                 session::SESSION_LIMIT => session::session_limit(&input, ctx).await,
                 session::TIER_SET => session::tier_set(&input, ctx).await,
+                reconcile::RECONCILE => self.reconcile(&input, ctx).await,
+                reconcile::DECLARE_ENDED => self.declare_ended(&input, ctx).await,
                 n if chantier::NAMES.contains(&n) => {
                     let r = self.chantier_action(n, &input, ctx).await;
                     self.restate(ctx, &input, r).await

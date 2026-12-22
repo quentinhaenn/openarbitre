@@ -1050,31 +1050,33 @@ fn cites_go_through_the_catalogue_input_check_and_show_returns_them() {
 }
 
 /// `resume` on `c` (legacy cycle, `specs` in progress, attempt 3) with the session records `recs`
-/// `(id, attempt, state, released)` planted.
-fn resume_with(tag: &str, recs: &[(&str, &str, &str, bool)]) -> Result<Value, ActionError> {
+/// `(id, attempt, state, released)` planted: the kind of the entry it wrote.
+fn resume_with(tag: &str, recs: &[(&str, &str, &str, bool)]) -> Result<String, ActionError> {
     let f = world(tag);
     f.up_to("c", 1);
     assert_eq!(f.get("c").attempt(), 3);
     for (id, attempt, state, released) in recs {
         f.session(id, "c", "planner");
         f.put_field("session", id, "attempt", attempt);
+        f.put_field("session", id, "tool_ref", "t");
         f.put_field("session", id, "state", state);
         if *released {
             f.put_field("session", id, "released", "1");
         }
     }
     let kv = [("chantier", "c"), ("option", "resume")];
-    at_rev(&f, DECIDE, &kv, len(&f, "c"))
+    at_rev(&f, DECIDE, &kv, len(&f, "c"))?;
+    Ok(f.get("c").history.last().unwrap().kind.clone())
 }
 
 #[test]
 fn resume_idle_is_keyed_by_the_current_attempt_rg_208_13() {
-    let ok = |r: Result<Value, ActionError>| r.expect("accepted");
+    // RG-216-23: only a live record of the current attempt refuses
+    let ok = |r: Result<String, ActionError>| assert_eq!(r.expect("accepted"), "resumed");
     ok(resume_with("idle-current", &[("a", "3", "stopped", false)]));
-    let e = resume_with("idle-older", &[("a", "1", "stopped", false)]).expect_err("owed");
-    assert_eq!(e.id(), "phase_transition_refused", "older records only");
-    let e = resume_with("idle-released", &[("a", "3", "stopped", true)]).expect_err("owed");
-    assert_eq!(e.id(), "phase_transition_refused", "released only");
+    ok(resume_with("idle-older", &[("a", "1", "stopped", false)]));
+    ok(resume_with("idle-released", &[("a", "3", "stopped", true)]));
+    ok(resume_with("idle-none", &[]));
     let e = resume_with("idle-live", &[("a", "3", "active", false)]).expect_err("live");
     assert_eq!(
         e.id(),
@@ -1120,13 +1122,19 @@ fn raw(f: &Fx, name: &str, rev: Option<Value>) -> Result<Value, ActionError> {
     block_on(f.agents.execute(name, args, &ctx)).expect("ready")
 }
 
+/// `c` opened with its history cleared: rev 0.
+fn fresh_item(tag: &str) -> Fx {
+    let f = world(tag);
+    f.open("c", "story-writer").unwrap();
+    let mut rec = f.get("c");
+    rec.history.clear();
+    f.put("c", &rec);
+    f
+}
+
 /// Work item `c` in four states: fresh (rev 0), in progress, to validate, ended.
 fn states(tag: &str) -> Vec<(&'static str, Fx)> {
-    let fresh = world(&format!("{tag}-fresh"));
-    fresh.open("c", "story-writer").unwrap();
-    let mut rec = fresh.get("c");
-    rec.history.clear();
-    fresh.put("c", &rec);
+    let fresh = fresh_item(&format!("{tag}-fresh"));
     let progress = world(&format!("{tag}-progress"));
     progress.up_to("c", 1);
     let waiting = world(&format!("{tag}-waiting"));
@@ -1224,13 +1232,26 @@ fn rev_zero_is_the_current_rev_only_of_a_rev_zero_item() {
     for (state, f) in states("rev-zero") {
         let rev = f.get("c").history.len();
         for name in PILOT_WRITES {
-            let r = raw(&f, name, Some(Value::Int(0)));
+            // an accepted write moves the item off rev 0: each gets its own fresh item
+            let own;
+            let f = if rev == 0 {
+                own = fresh_item(&format!("rev-zero-w-{}", name.replace('.', "-")));
+                &own
+            } else {
+                &f
+            };
+            let r = raw(f, name, Some(Value::Int(0)));
             let id = r.as_ref().err().map(|e| e.id().to_string());
             if rev == 0 {
                 assert!(
                     !matches!(id.as_deref(), Some("rev_stale" | "input_invalid")),
                     "{name} in {state}: rev 0 is current, got {id:?}"
                 );
+                if name == DECIDE {
+                    // resume with no session ever run is accepted (RG-216-23)
+                    assert_eq!(id, None, "{name} in {state}");
+                    assert_eq!(f.get("c").history.len(), 1, "{name} in {state}");
+                }
             } else if state != "ended" {
                 // `end` of an item not yet ended answers first (specifics before `rev_stale`)
                 let end = name == "agents.chantier.end";

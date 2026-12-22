@@ -980,6 +980,7 @@ impl Fx {
             ("repo", self.repo_of(c)),
             ("role", role.into()),
             ("state", "stopped".into()),
+            ("tool_ref", format!("tool-{id}")),
             ("phase", phase.into()),
             ("round", round.to_string()),
             // a past attempt, never the current one (a session of the current attempt: `put_field`)
@@ -1460,20 +1461,23 @@ fn resume_acts_on_an_in_progress_phase_whose_sessions_all_ended_and_bumps_the_ro
             &[],
         )
     };
-    // no session ever ran: nothing crashed
-    assert_eq!(refused(resume("")), "phase_transition_refused");
-    // a live session: refused
+    // no session ever ran: accepted, a new round (RG-216-23)
+    resume("first").unwrap();
+    let rec = f.get("c");
+    assert_eq!((rec.attempt(), rec.phases[0].round), (2, 1));
+    // a live session of the current attempt 2: refused
     f.session("s-live", "c", "planner");
+    f.put_field("session", "s-live", "attempt", "2");
+    f.put_field("session", "s-live", "tool_ref", "t");
     assert_eq!(refused(resume("")), "phase_transition_refused");
-    assert_eq!(f.get("c").phases[0].round, 0);
-    // every session ended: a new round (RG-208-13: a record of the current attempt 1)
+    assert_eq!(f.get("c").phases[0].round, 1);
+    // every session ended: a new round
     f.put_field("session", "s-live", "state", "stopped");
-    f.put_field("session", "s-live", "attempt", "1");
     resume("retry").unwrap();
     let rec = f.get("c");
     assert_eq!(
         (rec.phases[0].round, rec.phases[0].state),
-        (1, P::InProgress)
+        (2, P::InProgress)
     );
     let e = rec.history.last().unwrap();
     assert_eq!((e.kind.as_str(), e.note.as_str()), ("resumed", "retry"));
@@ -1538,6 +1542,7 @@ impl Fx {
     fn submit_as(&self, id: &str) -> Result<Value, ActionError> {
         let now = self.get("st-9").attempt().to_string();
         self.put_field("session", id, "attempt", &now);
+        self.put_field("session", id, "state", "active"); // an ended session is fenced (RG-216-15)
         let by = self.rec_of(id);
         let ctx = self.ctx(None);
         block_on(self.agents.submit_by(&by, "st-9", &ctx)).expect("ready")
@@ -1548,6 +1553,7 @@ impl Fx {
         self.keyed("s-2", "st-9", "codeur", "code", 1);
         let attempt = self.get("st-9").attempt().to_string();
         self.put_field("session", "s-2", "attempt", &attempt);
+        self.put_field("session", "s-2", "state", "active");
         let copy = self.dir.join("copy").to_string_lossy().into_owned();
         self.put_field("session", "s-2", "copy", &copy);
         self.put_field("session", "s-2", "base", COMMIT);
@@ -3202,3 +3208,15 @@ fn a_reviewer_launch_has_no_pack() {
         ))
     );
 }
+
+#[cfg(test)]
+#[path = "agents_recovery_refusal_tests.rs"]
+mod recovery_refusal_tests;
+
+#[cfg(test)]
+#[path = "agents_recovery_decide_tests.rs"]
+mod recovery_decide_tests;
+
+#[cfg(test)]
+#[path = "agents_recovery_reconcile_tests.rs"]
+mod recovery_reconcile_tests;

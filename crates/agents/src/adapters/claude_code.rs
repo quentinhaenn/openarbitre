@@ -30,6 +30,7 @@ pub const BUDGET_VAR: &str = "ANVIL_CLAUDE_BUDGET_USD";
 pub struct ClaudeCode {
     bin: String,
     budget: Option<String>,
+    launch_timeout: Duration,
 }
 
 impl ClaudeCode {
@@ -37,7 +38,14 @@ impl ClaudeCode {
         Self {
             bin: bin.into(),
             budget: None,
+            launch_timeout: LAUNCH_TIMEOUT,
         }
+    }
+
+    /// A shorter wait for the `--bg` call (tests).
+    pub fn with_launch_timeout(mut self, limit: Duration) -> Self {
+        self.launch_timeout = limit;
+        self
     }
 
     pub fn from_env() -> Self {
@@ -45,6 +53,7 @@ impl ClaudeCode {
         Self {
             bin: var(BIN_VAR).unwrap_or_else(|| "claude".into()),
             budget: var(BUDGET_VAR),
+            launch_timeout: LAUNCH_TIMEOUT,
         }
     }
 }
@@ -414,7 +423,7 @@ impl Launcher for ClaudeCode {
         scrub(&mut cmd)
             .args(launch_args(&spec))
             .current_dir(&spec.copy);
-        let (stdout, short) = match run(cmd, LAUNCH_TIMEOUT) {
+        let (stdout, short) = match run(cmd, self.launch_timeout) {
             Ran::Done {
                 ok: true, stdout, ..
             } => {
@@ -422,8 +431,14 @@ impl Launcher for ClaudeCode {
                 (stdout, short)
             }
             Ran::Done { stderr, stdout, .. } => return Err(launch_failure(&stderr, &stdout)),
-            Ran::TimedOut => return Err(LaunchError::Other("the tool did not answer".into())),
-            Ran::SpawnFailed(e) | Ran::Unreadable(e) => return Err(LaunchError::Other(e)),
+            Ran::TimedOut => {
+                return Err(LaunchError::Unconfirmed("the tool did not answer".into()));
+            }
+            Ran::SpawnFailed(e) => return Err(LaunchError::Other(e)),
+            // started, answer unread: may be running (RG-216-14)
+            Ran::Unreadable(e) => {
+                return Err(LaunchError::Unconfirmed(format!("answer not read: {e}")));
+            }
         };
         // The entry named after the session is the reference; the stdout id is the fallback.
         let by_name = self
@@ -433,7 +448,7 @@ impl Launcher for ClaudeCode {
             .map(|o| o.tool_ref);
         by_name
             .or(short)
-            .ok_or_else(|| LaunchError::Other(format!("no session reference in: {stdout}")))
+            .ok_or_else(|| LaunchError::Unconfirmed(format!("no session reference in: {stdout}")))
     }
 
     fn read(&self, timeout: Duration) -> Result<Vec<Observation>, ReadError> {

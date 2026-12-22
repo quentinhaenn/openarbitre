@@ -240,6 +240,7 @@ fn resume_error(e: &LaunchError) -> ActionError {
         ),
         LaunchError::Refused(why) => refuse("resume_refused", why.clone()),
         LaunchError::Other(why) => ActionError::tool_error("resume_failed", why.clone()),
+        LaunchError::Unconfirmed(why) => refuse("session_lost", format!("{why}: may be running")),
     }
 }
 
@@ -320,8 +321,7 @@ impl<R: anvil_core::Repo> Agents<R> {
         }
         let live = siblings(&all, rec, &reg)
             .into_iter()
-            .filter(|r| !r.released)
-            .filter(|r| live_of(r).live())
+            .filter(|r| r.lifecycle().counts_toward_cap())
             .count();
         check_cap(live, cfg.n_sessions).map_err(|r| refuse(r.id, r.message))?;
         let w = record(
@@ -903,3 +903,7 @@ pub(super) fn new_push(
 #[cfg(test)]
 #[path = "agents_wake_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "agents_recovery_resume_tests.rs"]
+mod recovery_resume_tests;

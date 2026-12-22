@@ -215,13 +215,78 @@ fn to_log(last: &mut Option<String>, now: Option<String>) -> Option<String> {
     now
 }
 
+/// `agents.reconcile` as the system; `Ok` and empty when the store or the agents module is absent.
+fn reconcile(path: &std::path::Path, modules: &Modules) -> Outcome {
+    let none = || Ok(Value::Object(Default::default()));
+    let Ok(Some(st)) = store::open_existing(path) else {
+        return none();
+    };
+    let Ok(enabled) = foundation::enabled(&st, modules) else {
+        return none();
+    };
+    let Ok(catalog) = modules::catalog(modules, |m| enabled.contains(m)) else {
+        return none();
+    };
+    match catalog
+        .actions()
+        .iter()
+        .find(|a| a.name == "agents.reconcile")
+    {
+        Some(a) => call::call(
+            a,
+            Value::Object(Default::default()),
+            Author::System,
+            modules,
+            &st,
+        ),
+        None => none(),
+    }
+}
+
+/// One reconcile run of the serve loops (RG-216-8): one flight per (action, store path), its
+/// error text through `to_log`.
+fn reconcile_step(
+    last: &mut Option<String>,
+    flights: &Flights,
+    environment: &str,
+    run: impl FnOnce() -> Outcome,
+) -> Option<String> {
+    let r = flights.joined("agents.reconcile", environment, run);
+    to_log(last, r.err().map(|e| e.message().to_string()))
+}
+
+/// The reconcile run under `catch_unwind`, its error logged once.
+fn reconcile_logged(path: &std::path::Path, modules: &Modules, last: &mut Option<String>) {
+    let env = path.to_string_lossy();
+    let run = || reconcile(path, modules);
+    let r = catch_unwind(AssertUnwindSafe(|| {
+        reconcile_step(last, &FLIGHTS, &env, run)
+    }));
+    let m = r.unwrap_or_else(|_| Some("reconcile panicked".into()));
+    if let Some(m) = m {
+        eprintln!("reconcile failed: {m}");
+    }
+}
+
+/// The `refresh` thread's order (PD-5): recover, the start reconcile, then the wake-ups until
+/// `wake` answers `false`.
+fn refresh_order(
+    recover: impl FnOnce(),
+    start_reconcile: impl FnOnce(),
+    mut wake: impl FnMut() -> bool,
+) {
+    recover();
+    start_reconcile();
+    while wake() {}
+}
+
 /// The session loop, named `session` (idle test), every `P_SESSION` (ST-38a RG-ST38a-2.5).
 fn spawn_sessions(path: PathBuf) {
     let _ = std::thread::Builder::new()
         .name("session".into())
         .spawn(move || {
             let modules = modules::all();
-            let mut last = None;
+            let (mut last, mut last_reconcile) = (None, None);
             loop {
                 std::thread::sleep(Duration::from_secs(P_SESSION_SECS));
                 let r = catch_unwind(AssertUnwindSafe(|| poll_sessions(&path, &modules)));
@@ -229,6 +294,7 @@ fn spawn_sessions(path: PathBuf) {
                 if let Some(m) = to_log(&mut last, r) {
                     eprintln!("session poll failed: {m}");
                 }
+                reconcile_logged(&path, &modules, &mut last_reconcile);
             }
         });
 }
@@ -241,12 +307,16 @@ pub fn spawn(path: PathBuf) {
         .name("refresh".into())
         .spawn(move || {
             let modules = modules::all();
-            recover(&path, &modules);
             let start = Instant::now();
-            loop {
-                wake(&path, &modules, start);
-                std::thread::sleep(PACE);
-            }
+            refresh_order(
+                || recover(&path, &modules),
+                || reconcile_logged(&path, &modules, &mut None),
+                || {
+                    wake(&path, &modules, start);
+                    std::thread::sleep(PACE);
+                    true
+                },
+            );
         });
 }
 
@@ -377,5 +447,102 @@ mod tests {
         assert!(!due(&v(false)));
         assert!(!due(&Ok(Value::Int(1))));
         assert!(!due(&Err(anvil_core::ActionError::tool_error("x", "y"))));
+    }
+
+    fn flights_and_env() -> (Flights, &'static str) {
+        (Flights::new(), "/data/anvil.db")
+    }
+
+    #[test]
+    fn two_simultaneous_system_calls_share_one_flight() {
+        let (flights, env) = flights_and_env();
+        let runs = AtomicUsize::new(0);
+        let slow = || {
+            runs.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(300));
+            Ok(Value::Int(1))
+        };
+        thread::scope(|s| {
+            let a = s.spawn(|| reconcile_step(&mut None, &flights, env, slow));
+            thread::sleep(Duration::from_millis(100));
+            let b = s.spawn(|| {
+                reconcile_step(&mut None, &flights, env, || {
+                    runs.fetch_add(1, Ordering::SeqCst);
+                    Ok(Value::Int(2))
+                })
+            });
+            assert_eq!((a.join().unwrap(), b.join().unwrap()), (None, None));
+        });
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
+        // another store path is another flight
+        let other = reconcile_step(&mut None, &flights, "/other/anvil.db", || {
+            runs.fetch_add(1, Ordering::SeqCst);
+            Ok(Value::Int(3))
+        });
+        assert_eq!((other, runs.load(Ordering::SeqCst)), (None, 2));
+    }
+
+    #[test]
+    fn error_logged_once_until_it_changes() {
+        let (flights, env) = flights_and_env();
+        let mut last = None;
+        let mut step = |r: Outcome| reconcile_step(&mut last, &flights, env, || r);
+        let down = || Err(anvil_core::ActionError::tool_error("x", "tool down"));
+        let other = || Err(anvil_core::ActionError::tool_error("x", "store busy"));
+        let said = |m: &str| Some(m.to_string());
+        assert_eq!(step(Ok(Value::Int(1))), None);
+        assert_eq!(step(down()), said("tool down"));
+        assert_eq!(step(down()), None);
+        assert_eq!(step(other()), said("store busy"));
+        assert_eq!(step(Ok(Value::Int(1))), None);
+        assert_eq!(step(down()), said("tool down"));
+    }
+
+    #[test]
+    fn start_run_called_once_before_the_first_wake() {
+        let events = std::cell::RefCell::new(Vec::new());
+        let mut wakes = 0;
+        refresh_order(
+            || events.borrow_mut().push("recover"),
+            || events.borrow_mut().push("reconcile"),
+            || {
+                events.borrow_mut().push("wake");
+                wakes += 1;
+                wakes < 3
+            },
+        );
+        assert_eq!(
+            events.into_inner(),
+            ["recover", "reconcile", "wake", "wake", "wake"]
+        );
+    }
+
+    #[test]
+    fn start_and_first_tick_share_the_flight() {
+        let (flights, env) = flights_and_env();
+        let runs = AtomicUsize::new(0);
+        thread::scope(|s| {
+            let start = s.spawn(|| {
+                reconcile_step(&mut None, &flights, env, || {
+                    runs.fetch_add(1, Ordering::SeqCst);
+                    thread::sleep(Duration::from_millis(300));
+                    Err(anvil_core::ActionError::tool_error("x", "tool down"))
+                })
+            });
+            thread::sleep(Duration::from_millis(100));
+            let tick = s.spawn(|| {
+                reconcile_step(&mut None, &flights, env, || {
+                    runs.fetch_add(1, Ordering::SeqCst);
+                    Ok(Value::Int(9))
+                })
+            });
+            // the tick got the start run's result: its error, logged by its own `last`
+            let said = Some("tool down".to_string());
+            assert_eq!(
+                (start.join().unwrap(), tick.join().unwrap()),
+                (said.clone(), said)
+            );
+        });
+        assert_eq!(runs.load(Ordering::SeqCst), 1);
     }
 }

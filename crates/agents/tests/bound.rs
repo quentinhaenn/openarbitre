@@ -6,6 +6,7 @@ use anvil_agents::chantier::{
     Submission, Submitter, builtin_light, fenced,
 };
 use anvil_agents::machine::next_launch;
+use anvil_agents::reconcile::Held;
 use anvil_agents::refusal::*;
 use proptest::prelude::*;
 
@@ -69,7 +70,7 @@ fn resume(idle: bool) -> PilotEvent<'static> {
     PilotEvent::Resume {
         note: "",
         cites: &[],
-        idle,
+        held: if idle { Held::Free } else { Held::Live },
     }
 }
 
@@ -599,7 +600,7 @@ fn cites_over_twenty_or_wrong_pr_are_cite_invalid() {
         let ev = PilotEvent::Resume {
             note: "",
             cites,
-            idle: false,
+            held: Held::Live,
         };
         c.apply(&ev, &call(2, P1))
     };
@@ -645,7 +646,7 @@ fn cites_over_twenty_or_wrong_pr_are_cite_invalid() {
         &PilotEvent::Resume {
             note: "",
             cites: &[lines("acme/app#33", 1, 1)],
-            idle: false,
+            held: Held::Live,
         },
         &call(2, P1),
     ));

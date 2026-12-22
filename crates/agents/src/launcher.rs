@@ -55,6 +55,8 @@ pub enum LaunchError {
     Refused(String),
     Untrusted,
     Other(String),
+    /// The tool may have started the session but gave no reference (RG-216-14).
+    Unconfirmed(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

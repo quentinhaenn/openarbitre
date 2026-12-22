@@ -644,6 +644,8 @@ fn the_gap_and_the_alert_words_come_from_the_session_rows_24_67() {
     f.refresh();
     assert_eq!(txt(&f.row(ACME), "alert"), "waiting for permission");
     f.sim.vanish(&name, 0);
+    // RG-216-30: NotFound is held for the listing grace after the launch
+    f.clock.advance(61_000);
     f.refresh();
     let r = f.row(ACME);
     assert_eq!(
