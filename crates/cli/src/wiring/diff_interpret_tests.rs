@@ -560,7 +560,8 @@ fn a_reset_undone_brings_back_the_decisions_with_their_text() {
     };
     let before = of(&told).unwrap();
     fx.move_to(&fx.h1);
-    assert_eq!(of(&fx.report(&fx.h1)), None);
+    let meanwhile = of(&fx.report(&fx.h1)).unwrap();
+    assert_ne!(txt(&meanwhile, "after.text"), "new state");
     fx.move_to(&fx.h2);
     let back = fx.report(&fx.h2);
     assert_eq!(of(&back), Some(before));
@@ -569,6 +570,35 @@ fn a_reset_undone_brings_back_the_decisions_with_their_text() {
         .map(|w| txt(w, "id"))
         .collect();
     assert!(!gone.contains(&"d-line-30".into()), "{gone:?}");
+    let asks = |(code, text): &(String, String)| {
+        code == "reinterpretation_needed" && text.contains("d-line-30")
+    };
+    assert!(!limits(&back).iter().any(asks), "{:?}", limits(&back));
+}
+
+#[test]
+fn a_change_undone_then_made_again_brings_back_its_decision() {
+    let fx = fixture("redone");
+    let id = txt(&fx.report(&fx.h1), "id");
+    let told = fx.interpret(&id, false, &fake(&[5])).unwrap();
+    let of = |v: &Value| {
+        let mut l = list(v, "report.decisions").iter();
+        l.find(|d| txt(d, "id") == "d-line-5").cloned()
+    };
+    git(&fx.repo, &["checkout", "-q", "--detach", &fx.base]);
+    let without = commit(&fx.repo, &[("src/a.txt", &text("line 5", "thirty"))]);
+    fx.move_to(&without);
+    let next = fx.report(&without);
+    assert_eq!(of(&next), None);
+    let gone = |v: &Value| {
+        let l = list(v, "report.withdrawn").iter();
+        l.map(|w| txt(w, "id")).collect::<Vec<_>>()
+    };
+    assert_eq!(gone(&next), ["d-line-5"]);
+    fx.move_to(&fx.h1);
+    let back = fx.report(&fx.h1);
+    assert_eq!(of(&back), of(&told));
+    assert_eq!(gone(&back), Vec::<String>::new());
 }
 
 #[test]
