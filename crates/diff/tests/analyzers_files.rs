@@ -130,7 +130,7 @@ fn st206_the_capped_tree_reads_one_mebibyte_and_marks_one_byte_more_unreadable()
             ("ok.txt", b("fine\n")),
         ],
     );
-    let t = read_tree_capped(&d, &sha).unwrap();
+    let t = read_tree_capped(&d, &sha, Default::default()).unwrap();
     assert_eq!(t.read("exact.txt").unwrap().len(), MAX_READ as usize);
     assert_eq!(t.read("over.txt"), Err(FileProblem::CannotRead));
     assert_eq!(

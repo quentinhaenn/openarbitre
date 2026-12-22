@@ -12,12 +12,12 @@ The signed key of a comparison holds the tip of `main`. Each merge into `main` m
 - AC-2 It is byte for byte the comparison a fresh build gives. Permanent test; on the eight pull requests of the decision, one difference drops the step.
 - AC-3 Another merge base, head, analyzer version, segmentation or extractor version is a new analysis.
 - AC-4 Only a sound result is kept: every analyzer succeeded and no git read failed. The signal stays out of the comparison.
-- AC-5 The git guards, and the lookup under the signed key, come first. Only the current head and base of a pull request, as the last list says, are read or kept.
+- AC-5 The git guards, and the lookup under the signed key, come first. Only the head the last list gives for an open pull request, against the local default base, is read or kept: a call that names its own base does neither.
 - AC-6 Each entry has a fingerprint over its key and its text. An entry that does not hold together is dropped.
 - AC-7 One entry per pull request. A write drops the entries of other versions, of a head the list replaced and, on a whole list, of a pull request it no longer has open.
 - AC-8 At 256 MiB of content nothing more is kept and nothing kept is evicted.
 - AC-9 The file can be deleted or damaged at any time: no verdict, decision, stored report or stored comparison changes.
-- AC-10 The file names the store it belongs to and is ignored for any other.
+- AC-10 The file names the store it belongs to (its file name) and is ignored for any other. A healthy database that is not this file is never deleted, a store of the same name included.
 
 ## Tasks
 

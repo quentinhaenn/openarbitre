@@ -115,3 +115,19 @@ fn a_damaged_file_is_made_again() {
     }
     assert!(Prepared::open(&at.join("no/such/dir"), "s").is_none());
 }
+
+#[test]
+fn a_healthy_database_that_is_not_ours_is_never_deleted() {
+    let at = file("foreign");
+    let theirs = rusqlite::Connection::open(&at).unwrap();
+    theirs
+        .execute_batch("CREATE TABLE verdicts (id TEXT); INSERT INTO verdicts VALUES ('d1');")
+        .unwrap();
+    assert!(Prepared::open(&at, "s").is_none());
+    drop(theirs);
+    let theirs = rusqlite::Connection::open(&at).unwrap();
+    let left: String = theirs
+        .query_row("SELECT id FROM verdicts", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(left, "d1");
+}

@@ -6,8 +6,8 @@ use std::process::Command;
 
 use anvil_codegraph::{EXTRACTOR_VERSION, extract_rust};
 use anvil_core::{
-    Author, Change, Context, Module, ModuleStore, Position, Principal, SimClock, Store, Value,
-    encode,
+    ActionError, Author, Change, Context, Module, ModuleStore, Position, Principal, SimClock,
+    Store, Value, encode,
 };
 use anvil_diff::analyzers;
 use anvil_diff::comparison::{self, Outcome, Versions, build_with};
@@ -135,6 +135,17 @@ impl Fx {
     }
 
     fn lists_in(&self, store: &SqliteStore, rows: &[(&str, &str, &str)], truncated: bool) {
+        self.lists_of(store, "personal", "5000", rows, truncated);
+    }
+
+    fn lists_of(
+        &self,
+        store: &SqliteStore,
+        environment: &str,
+        fetched_at: &str,
+        rows: &[(&str, &str, &str)],
+        truncated: bool,
+    ) {
         let rows = rows.iter().map(|(locator, head, state)| {
             obj(&[
                 ("locator", s(locator)),
@@ -150,14 +161,14 @@ impl Fx {
         ]));
         let put = |category: &str, field: &str, text: &str| {
             let change = Change::field(field, text.as_bytes());
-            (category.to_string(), "personal".to_string(), change)
+            (category.to_string(), environment.to_string(), change)
         };
         let view = ModuleStore::new(store, "prs", Author::System, &self.clock);
         block_on(view.apply(&[
             put("account", "login", "me"),
             put("snapshot", "account", "me"),
             put("snapshot", "body", &body),
-            put("snapshot", "fetched_at", "5000"),
+            put("snapshot", "fetched_at", fetched_at),
         ]))
         .unwrap()
         .unwrap();
@@ -165,7 +176,11 @@ impl Fx {
 
     /// `diff.report` as the dispatcher runs it.
     fn report_in(&self, store: &SqliteStore, pr: &str, head: &str) -> Value {
-        let asked = obj(&[("pr", s(pr)), ("head", s(head))]);
+        self.asked(store, obj(&[("pr", s(pr)), ("head", s(head))]))
+            .unwrap()
+    }
+
+    fn asked(&self, store: &SqliteStore, asked: Value) -> Result<Value, ActionError> {
         let ctx = Context {
             author: Author::UiUser,
             clock: &self.clock,
@@ -175,9 +190,7 @@ impl Fx {
             projects: &[],
         };
         let input = with_forge("diff.report", asked, store);
-        block_on(Diff.execute("diff.report", input, &ctx))
-            .unwrap()
-            .unwrap()
+        block_on(Diff.execute("diff.report", input, &ctx)).unwrap()
     }
 
     fn report(&self) -> Value {
@@ -534,4 +547,98 @@ fn what_the_caller_says_of_the_file_is_replaced() {
     assert_eq!(at(&told, "prepared"), listed(&f.store).as_ref());
     let told = with_forge("diff.interpret", asked, &f.store);
     assert_eq!(at(&told, "prepared"), None);
+}
+
+#[test]
+fn the_git_guards_come_before_what_is_kept() {
+    let f = fixture("guards");
+    f.report();
+    f.main_moves();
+    let info = f.repo.join(".git/info");
+    std::fs::create_dir_all(&info).unwrap();
+    std::fs::write(info.join("attributes"), "*.rs -diff\n").unwrap();
+    let asked = || obj(&[("pr", s(PR)), ("head", s(&f.head))]);
+    let refused = f.asked(&f.store, asked()).unwrap_err();
+    assert_eq!(refused.id(), "unsafe_attributes");
+    std::fs::remove_file(info.join("attributes")).unwrap();
+    assert!(f.asked(&f.store, asked()).is_ok());
+}
+
+#[test]
+fn what_the_store_holds_is_served_before_what_the_file_keeps() {
+    let f = fixture("first");
+    f.report();
+    f.plant();
+    assert!(!planted(&f.report()));
+}
+
+#[test]
+fn a_report_against_a_base_the_caller_chose_neither_reads_nor_replaces_the_entry() {
+    let f = fixture("chosen-base");
+    f.report();
+    f.plant();
+    let main = f.main_moves();
+    for base in [&main, &f.mid] {
+        let asked = obj(&[
+            ("pr", s(PR)),
+            ("head", s(&f.head)),
+            ("base", s(base)),
+            ("base_ref", s("main")),
+        ]);
+        assert!(!planted(&f.asked(&f.store, asked).unwrap()));
+    }
+    let Some(Outcome::Built(left)) = f.entry(PR, &f.base, &f.head) else {
+        panic!("still kept")
+    };
+    assert!(comparison::encode(&left).contains(PLANTED));
+}
+
+#[test]
+fn a_store_that_has_the_name_of_the_file_keeps_nothing_and_loses_nothing() {
+    let f = fixture("same-name");
+    for name in [FILE, "Comparison-Cache.SQLite"] {
+        let dir = f.dir.join(format!("in-{name}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = open(&dir, name);
+        f.clone_in(&store);
+        f.lists_in(&store, &[(PR, &f.head, "open")], false);
+        assert_eq!(listed(&store), None);
+        assert!(at(&f.report_in(&store, PR, &f.head), "id").is_some());
+        drop(store);
+        let again = open(&dir, name);
+        assert!(at(&f.report_in(&again, PR, &f.head), "id").is_some());
+        assert!(
+            !wait(again.writes_since(Position::START))
+                .unwrap()
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn a_store_made_again_under_its_name_finds_its_file() {
+    let mut f = fixture("made-again");
+    f.report();
+    f.plant();
+    f.store = open(&f.dir, "elsewhere.db");
+    for suffix in ["", "-wal", "-shm"] {
+        let _ = std::fs::remove_file(f.dir.join(format!("s.db{suffix}")));
+    }
+    f.store = open(&f.dir, "s.db");
+    f.clone_in(&f.store);
+    f.lists(&[(PR, &f.head, "open")], false);
+    assert!(planted(&f.report()));
+}
+
+#[test]
+fn the_latest_list_of_a_pull_request_says_its_head() {
+    let f = fixture("two-lists");
+    for (at_ms, head) in [("4000", &f.head), ("6000", &f.mid)] {
+        f.lists_of(&f.store, "employer", at_ms, &[(PR, &f.mid, "open")], false);
+        let told = listed(&f.store).unwrap();
+        let Some(Value::Object(open)) = at(&told, "open") else {
+            panic!("open")
+        };
+        assert_eq!(open.get(PR), Some(&s(head)), "read at {at_ms}");
+    }
 }
