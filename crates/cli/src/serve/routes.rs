@@ -74,6 +74,7 @@ impl Ctx {
 const FORGE_TIMEOUT_MS: u64 = 5_000;
 
 /// The parts of a request the rules read.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Req {
     pub method: String,
     /// Path and query as sent.
@@ -87,11 +88,13 @@ pub struct Req {
 }
 
 /// A refusal to log: rule id and the offending value.
+#[derive(Clone)]
 pub struct Refusal {
     pub rule: &'static str,
     pub value: String,
 }
 
+#[derive(Clone)]
 pub struct Reply {
     pub status: u16,
     pub headers: Vec<(String, String)>,
@@ -190,6 +193,36 @@ pub fn pct_decode(s: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// The answer to a request the HTTP rules refuse, whatever its action: host, fetch site, method, origin.
+pub(super) fn refusal(port: u16, req: &Req) -> Option<Reply> {
+    let path = req.url.split('?').next().unwrap_or_default();
+    let hosts: Vec<&str> = req.hosts.iter().map(String::as_str).collect();
+    if !expose::host_ok(&hosts, port) {
+        let v = req.hosts.join(",");
+        return Some(refused(text(421, "misdirected request"), "3.1", &v));
+    }
+    let sites: Vec<&str> = req.fetch_sites.iter().map(String::as_str).collect();
+    if !expose::fetch_site_ok(&sites) {
+        let v = req.fetch_sites.join(",");
+        return Some(refused(text(403, "forbidden"), "3.2", &v));
+    }
+    let method = req.method.as_str();
+    if !matches!(method, "GET" | "HEAD" | "POST") {
+        return Some(text(405, "method not allowed"));
+    }
+    let origins: Vec<&str> = req.origins.iter().map(String::as_str).collect();
+    if !expose::origin_ok(method, path, &origins, port) {
+        let v = req.origins.join(",");
+        return Some(refused(text(403, "forbidden"), "3.2", &v));
+    }
+    None
+}
+
+/// The answer to a body over the limit, or cut before its end.
+pub(super) fn too_large(value: &str) -> Reply {
+    refused(text(413, "body too large"), "3.7", value)
+}
+
 pub fn handle(
     ctx: &Ctx,
     req: &Req,
@@ -198,25 +231,10 @@ pub fn handle(
     call: CallFn,
 ) -> Handled {
     let (path, query) = req.url.split_once('?').unwrap_or((&req.url, ""));
-    let hosts: Vec<&str> = req.hosts.iter().map(String::as_str).collect();
-    if !expose::host_ok(&hosts, ctx.port) {
-        let v = req.hosts.join(",");
-        return done(refused(text(421, "misdirected request"), "3.1", &v));
-    }
-    let sites: Vec<&str> = req.fetch_sites.iter().map(String::as_str).collect();
-    if !expose::fetch_site_ok(&sites) {
-        let r = refused(text(403, "forbidden"), "3.2", &req.fetch_sites.join(","));
+    if let Some(r) = refusal(ctx.port, req) {
         return done(r);
     }
     let method = req.method.as_str();
-    if !matches!(method, "GET" | "HEAD" | "POST") {
-        return done(text(405, "method not allowed"));
-    }
-    let origins: Vec<&str> = req.origins.iter().map(String::as_str).collect();
-    if !expose::origin_ok(method, path, &origins, ctx.port) {
-        let r = refused(text(403, "forbidden"), "3.2", &req.origins.join(","));
-        return done(r);
-    }
     let Some(name) = path.strip_prefix("/api/") else {
         let ok = expose::method_allowed(Kind::Page, method);
         return done(if ok {
@@ -513,16 +531,12 @@ pub(super) fn input(req: &Req, query: &str, body: &mut dyn Read) -> Result<Value
     };
     let raw = if kind == Kind::Write {
         if !expose::body_ok(req.content_length) {
-            return Err(refused(
-                text(413, "body too large"),
-                "3.7",
-                &format!("{:?}", req.content_length),
-            ));
+            return Err(too_large(&format!("{:?}", req.content_length)));
         }
         let mut buf = Vec::new();
         let read = body.take(MAX_BODY + 1).read_to_end(&mut buf);
         if read.is_err() || buf.len() as u64 > MAX_BODY {
-            return Err(refused(text(413, "body too large"), "3.7", "unbounded"));
+            return Err(too_large("unbounded"));
         }
         String::from_utf8(buf).map_err(|_| invalid(kind, "the body is not UTF-8"))?
     } else {
