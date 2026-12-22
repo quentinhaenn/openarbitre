@@ -175,7 +175,7 @@ pub fn refuse_left_out(root: &Path, needed: impl Fn(&str) -> bool) -> Result<(),
         return Ok(());
     };
     Err(repository_unreadable(&format!(
-        "the sparse checkout leaves out files the check reads ({first}, {} in all); run `git sparse-checkout disable`",
+        "the sparse checkout leaves out files this action reads ({first}, {} in all); run `git sparse-checkout disable`",
         left.len()
     )))
 }

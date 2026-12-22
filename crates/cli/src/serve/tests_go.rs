@@ -1778,6 +1778,10 @@ fn a_page_write_without_the_secret_verifies_declared_repositories_only() {
     let body = serde_json::json!({"repo": d}).to_string();
     let r = real(&f, "POST", "/api/law.verify", &body, |_| {});
     assert_eq!(r.id(), "repo_not_declared", "{}", r.json);
+    let write = serde_json::json!({"check": false, "repo": d}).to_string();
+    let r = real(&f, "POST", "/api/law.compile", &write, |_| {});
+    assert_eq!(r.id(), "repo_not_declared", "{}", r.json);
+    assert!(!d.join("laws/pricing.spec").exists());
     // declared, the same request reaches the action
     declare_repo(&f, &d);
     let r = real(&f, "POST", "/api/law.verify", &body, |_| {});

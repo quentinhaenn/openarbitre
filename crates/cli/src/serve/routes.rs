@@ -405,9 +405,10 @@ fn api(
         ctx.port,
         ctx.presence.secret_ok(&req.presence),
     );
-    // RG-209-36: over HTTP `law.verify` never gets the command line's freedom
-    let verify = action.name == "law.verify" && who != Principal::UntrustedClient;
-    let input = if verify {
+    // RG-209-36: over HTTP these actions never get the command line's freedom
+    let trusted = who != Principal::UntrustedClient;
+    let verify = trusted && action.name == "law.verify";
+    let input = if trusted && modules::repo::HELD.contains(&action.name.as_str()) {
         let held =
             modules::repo::declared(&action.name, input, &store, &Principal::Pilot, &SystemClock);
         match held {
