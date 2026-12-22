@@ -3,7 +3,7 @@
   "started_at": "2026-12-13T00:00:00+00:00",
   "source": "pilot decisions D-1..D-8, component interaction pass (2026-12-12/13)",
   "cycle": "full",
-  "current_phase": 5,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -22,20 +22,22 @@
       "file": ".ctdd/stories/ST-197/05_da_review.md"
     },
     "5_plan": {
-      "status": "in_progress",
+      "status": "done",
       "file": ".ctdd/stories/ST-197/01_story.md",
       "zones": ".ctdd/stories/ST-197/zones.toml",
       "note": "MVP re-plan appended to 01_story.md (S-A4): independent DA on the delta, then the pilot's wave-2 validation; PR 3 done, PR 4 deferred (AR-A1)"
     },
     "6_skeleton": {
-      "status": "in_progress",
-      "note": "PR 1: T-2, T-4, T-5 red tests, then the pilot stop before any coder on them"
+      "status": "done",
+      "note": "PR 1; the lead checked the T-2/T-4/T-5 red tests (pilot lifted his own reading, 2026-12-22)"
     },
     "7_implementation": {
-      "status": "pending"
+      "status": "in_progress",
+      "note": "PR 1 code done, PR 2 to come"
     },
     "8_review": {
-      "status": "pending"
+      "status": "in_progress",
+      "note": "PR 1"
     }
   },
   "plan": {
@@ -52,36 +54,46 @@
       "at": "2026-12-22T00:39:40+00:00"
     },
     "T-2": {
-      "status": "in_progress",
-      "note": "skeleton + red tests",
+      "status": "done",
+      "note": "plan.set and task.set, cards, launch lines; test defects corrected by the lead: card count, clock order, unstarted session",
       "pr": 1,
       "started": "2026-12-22T00:40:47+00:00",
-      "at": "2026-12-22T00:40:47+00:00"
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "progress from the store, kind from plan zone written at sheet submit; fixtures migrate here; repo_rows kept if P-7 (a), repositories from the project registry not an input (RG-197-30) (TF); after T-4 (reads story_plan.zone written via CheckedSubmit.zone, F-3)",
-      "pr": 1
+      "status": "done",
+      "note": "progress from the store, hand-run stories from the project registry",
+      "pr": 1,
+      "started": "2026-12-22T00:40:48+00:00",
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-4": {
-      "status": "todo",
-      "note": "precheck tasks: check_submit returns CheckedSubmit{head,warnings,lock,zone}, gains ctx to read tasks in step 1, strongest-zone helper + story_plan.zone in the step-2 batch (F-3, F-4); legacy skip tasks_unchecked; precheck.rs fixtures migrate here (TF); needs S-A1 PR 1",
-      "pr": 1
+      "status": "done",
+      "note": "tasks gate from story_task, zone in the submit batch",
+      "pr": 1,
+      "started": "2026-12-22T00:40:48+00:00",
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-5": {
-      "status": "todo",
-      "note": "lock in the store as locked_by index (store, project, domain), merges after ST-209 PR 1 (F-2); pure seal_at split from seal_skeleton so code submit never re-runs red tests (F-5); lock via CheckedSubmit.lock; fixtures migrate here (TF); needs S-A1 PR 1",
-      "pr": 1
+      "status": "done",
+      "note": "lock recomputed at the skeleton commit (fail closed), story_lock index; linked worktree and emptied lock added",
+      "pr": 1,
+      "started": "2026-12-22T00:40:48+00:00",
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-6": {
-      "status": "todo",
-      "note": "interface (Gen)",
-      "pr": 1
+      "status": "done",
+      "note": "interface; merged with main's ST-210/211",
+      "pr": 1,
+      "started": "2026-12-22T00:40:48+00:00",
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-7": {
-      "status": "todo",
-      "note": "contract, glossary, consumer rows in contracts.md (size S, fixtures moved to T-3/T-4/T-5); stop docs/contract signature",
-      "pr": 1
+      "status": "done",
+      "note": "contract, glossary, consumer rows, RA-K3; pilot signature pending",
+      "pr": 1,
+      "started": "2026-12-22T00:40:48+00:00",
+      "at": "2026-12-22T01:12:00+00:00"
     },
     "T-8": {
       "status": "todo",
@@ -150,9 +162,11 @@
       "pr": 4
     },
     "T-20": {
-      "status": "todo",
-      "note": "restore drill: step 1 (count in-flight work items) runs FIRST, before T-1 (F-6); rest of the drill at PR 1 head; pilot stop",
-      "pr": 1
+      "status": "in_progress",
+      "note": "step 1 done: backup of 2026-12-22 01:36 (+0100), 1 work item, 0 not ended -> strict cutover; rest of the drill: pilot stop",
+      "pr": 1,
+      "started": "2026-12-22T00:38:00+00:00",
+      "at": "2026-12-22T01:35:13+00:00"
     },
     "T-21": {
       "status": "todo",
