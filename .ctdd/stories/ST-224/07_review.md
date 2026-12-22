@@ -23,3 +23,11 @@ Two independent Opus reviews, by reading; neither ran a test.
 Not done: the tasks of `state.json` carry no `started` nor `at`; they were not recorded at the time and are not made up here.
 
 Left as they are: the token-proven path of a session is tested by its refusal only (S-15); no test runs two calls at once; `await` said again keeps `rev`, so a close may end a request reworded meanwhile (as specified).
+
+## 2026-12-22, evening: the pilot's decisions
+
+- Signed: `unreadable` in the answer of `agents.result.list`.
+- The card "Ready for you" sits below the list "Waiting for you" (RG-224-9). `captures/needs-*` still show it above; not taken again.
+- Not accepted: writes of `agents.result.await` and `.deliver` by sessions Anvil did not start, and the `AGENTS.md` line. Proposal in `08_identity_proposal.md`; the PR stays a draft until the answer.
+
+These changes (interface order, its render checks, documents) had no independent review.
