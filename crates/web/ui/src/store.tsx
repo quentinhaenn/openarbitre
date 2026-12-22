@@ -497,8 +497,8 @@ export function useProjects(): { real: boolean; pending: boolean; data: Projects
 }
 
 type PrEnv = { environment: Environment; state: Snapshot; open: Controller['open']; refresh: Controller['refresh'] }
-type PrValue = { envs: PrEnv[]; now: number; answered: boolean }
-const PrCtx = createContext<PrValue>({ envs: [], now: 0, answered: false })
+type PrValue = { envs: PrEnv[]; now: number; answered: boolean; refused: string }
+const PrCtx = createContext<PrValue>({ envs: [], now: 0, answered: false, refused: '' })
 const IO: Io = { read, post, now: () => Date.now() }
 
 /** A new controller, hence an empty state, when the login changes. */
@@ -530,10 +530,11 @@ function PrSnapshots({ children }: { children: ReactNode }) {
     return () => clearInterval(t)
   }, [employer, personal])
   const answered = acc !== null
+  const refused = real && acc && !acc.ok ? outcomeLine(acc).text : '' // the accounts could not be read
   const value = useMemo<PrValue>(
-    () => ({ envs: [employer, personal].flatMap((c) => (c ? [{ environment: c.environment, state: c.state(), open: c.open, refresh: c.refresh }] : [])), now, answered }),
+    () => ({ envs: [employer, personal].flatMap((c) => (c ? [{ environment: c.environment, state: c.state(), open: c.open, refresh: c.refresh }] : [])), now, answered, refused }),
     // `changed`: a controller has a new state
-    [employer, personal, changed, now, answered],
+    [employer, personal, changed, now, answered, refused],
   )
   return <PrCtx.Provider value={value}>{children}</PrCtx.Provider>
 }

@@ -6,7 +6,7 @@ Light cycle, size M, zone Gen (interface only). Asked by the pilot on 2026-12-22
 Work opens on one flat list: twelve pull requests of every repository, then eight fixtures under the same look. The pilot cannot fold what he is not working on, and nothing separates the list he navigates from the page he reads.
 
 ## Rules
-- **R-1 groups.** The list is grouped by declared project, then by repository (`owner/name`). Projects keep the order the server gives; a repository no declared project holds sits last under "No project", which says why it is there and links to Projects. Inside a repository the order of the engine (its triage) is kept.
+- **R-1 groups.** The list is grouped by declared project, then by repository (`owner/name`). Projects keep the order the server gives; a repository no declared project holds sits last under "No project", which says why it is there and links to Projects. Inside a repository the order of the engine (its triage) is kept. With a project selected, only that project groups the rows. While the project list is pending or if it failed, rows are grouped by repository only, under a line that says so and that no fold hides.
 - **R-2 counters.** Each header counts what is open and what is a draft: "3 open · 2 drafts"; a zero part is left out. The head of the list counts all of them.
 - **R-3 fold.** Each project and each repository folds. The closed ones are remembered on this device (`localStorage`); a new project or repository starts open. Unreadable or refused storage means everything open, never an error.
 - **R-4 the current one is never lost.** A closed header that hides the selected pull request carries the current mark.

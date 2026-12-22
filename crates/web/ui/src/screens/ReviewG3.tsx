@@ -686,7 +686,7 @@ function Fold({ name, level, rows, open, current, onFold, children }: { name: st
 
 export function ReviewG3(): ReactNode {
   const r = useRoute()
-  const { envs, now, answered } = usePrSnapshots()
+  const { envs, now, answered, refused } = usePrSnapshots()
   const projects = useProjects()
   const [scope] = useScope()
   const opens = ENVIRONMENTS.map((e) => envs.find((x) => x.environment === e)?.open)
@@ -725,14 +725,15 @@ export function ReviewG3(): ReactNode {
       {repo.rows.map(prRow)}
     </Fold>
   )
-  const groups = groupPrs(rows, projects.data?.projects ?? [])
+  // a selected project holds its rows itself, whatever folder name another one shares
+  const groups = groupPrs(rows, (projects.data?.projects ?? []).filter((p) => scope.project === null || p.name === scope.project))
   // what is not read, failed or cut is said, never counted as none (ST-231)
   const inScope = envs.filter((x) => scope.env === 'all' || x.environment === scope.env)
   const reading = !answered || inScope.some((x) => unread(x.state)) || (rows.length === 0 && (inScope.some((x) => x.state.refreshing) || (scope.project !== null && projects.pending)))
   const failed = inScope.flatMap((x) => { const why = problemsOf(x.state); return why.length ? [{ environment: x.environment, why: why.join(' ') }] : [] })
   const cut = inScope.filter((x) => x.state.list?.truncated)
   const partial = failed.length > 0 || cut.length > 0
-  const total = reading || (partial && rows.length === 0) ? null : `${partial ? 'at least ' : ''}${countWords(rows)}`
+  const total = refused || reading || (partial && rows.length === 0) ? null : `${partial ? 'at least ' : ''}${countWords(rows)}`
   useProofs()
   const t = proofs.target()
   const insOpen = !!fx && t?.fx === fx.id
@@ -772,26 +773,23 @@ export function ReviewG3(): ReactNode {
             <p className="lnote">Made-up reports to learn the page. Nothing here is live. <a href={hashOf({ page: 'review' })}>Back to your pull requests</a></p>
           ) : (
             <>
+              {refused && <p className="lnote warn" role="alert">The GitHub accounts could not be read. {refused}</p>}
               {reading && <p className="lnote" role="status">Reading the pull requests…</p>}
               {failed.map((x) => <p key={x.environment} className="lnote warn" role="alert">{x.environment}: {x.why}</p>)}
               {cut.map((x) => <p key={x.environment} className="lnote warn">The {x.environment} list is truncated: some pull requests are missing.</p>)}
-              {projects.pending ? rows.length > 0 && (
+              {!projects.pending && !projects.data && <p className="lnote warn" role="alert">The projects could not be read.</p>}
+              {!projects.data ? (
                 <>
-                  <p className="lph" role="status">Reading the projects…</p>
+                  {projects.pending && rows.length > 0 && <p className="lph" role="status">Reading the projects…</p>}
                   {groups.flatMap((g) => g.repos).map(repoFold)}
                 </>
-              ) : groups.map((g) => {
-                const key = projects.data ? g.key : `${g.key}?` // unread projects: the saved "No project" fold does not apply
-                return (
-                  <Fold key={key} level="project" name={g.project} rows={g.rows} open={!closed.has(key)} current={g.rows.some((p) => p.locator === loc)} onFold={fold(key)}>
-                    {g.project === NO_PROJECT && (projects.data
-                      ? <p className="lnote">No declared project holds this repository. <a href={hashOf({ page: 'projects' })}>Declare it in Projects</a></p>
-                      : <p className="lnote warn">The projects could not be read.</p>)}
-                    {g.repos.map(repoFold)}
-                  </Fold>
-                )
-              })}
-              {rows.length === 0 && !reading && !partial && <p className="lnote">{envs.length === 0 ? 'No GitHub account is set (Environments), or the prs module is off: no live pull request to list.' : 'No pull request matches the scope.'}</p>}
+              ) : groups.map((g) => (
+                <Fold key={g.key} level="project" name={g.project} rows={g.rows} open={!closed.has(g.key)} current={g.rows.some((p) => p.locator === loc)} onFold={fold(g.key)}>
+                  {g.project === NO_PROJECT && <p className="lnote">No declared project holds this repository. <a href={hashOf({ page: 'projects' })}>Declare it in Projects</a></p>}
+                  {g.repos.map(repoFold)}
+                </Fold>
+              ))}
+              {rows.length === 0 && !refused && !reading && !partial && <p className="lnote">{envs.length === 0 ? 'No GitHub account is set (Environments), or the prs module is off: no live pull request to list.' : 'No pull request matches the scope.'}</p>}
             </>
           )}
           {examples && FIXTURES.map((f) => {

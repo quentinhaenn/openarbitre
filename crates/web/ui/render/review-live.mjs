@@ -236,8 +236,39 @@ try {
 
   await list({ refused: ['anvil.project.list'] }, ['p:No project'])
   await says(/The projects could not be read\./, 'the failure is said')
+  await wait(() => document.querySelectorAll('.lp a.li').length === 5, 'every row is still listed')
   assert.equal(await shownRows(), 5)
-  assert.doesNotMatch(await text('.lp'), /No declared project/)
+  assert.equal(await p.evaluate(() => document.querySelectorAll('.lp details[data-project]').length), 0, 'no project is claimed')
+  assert.doesNotMatch(await text('.lp'), /No project|No declared project/)
+  await p.evaluate(() => document.querySelectorAll('.lp details > summary').forEach((x) => x.click()))
+  await wait(() => !document.querySelector('.lp details[open]'), 'everything folded')
+  assert.ok(await p.evaluate(() => [...document.querySelectorAll('.lp .warn')].some((x) => x.checkVisibility() && /projects could not be read/.test(x.textContent))), 'folding never hides the warning')
+
+  await list({ refused: ['prs.account.list'] })
+  await says(/The GitHub accounts could not be read\..*gh is signed out/, 'the refused account list is said')
+  assert.doesNotMatch(await head(), /none|open|draft/, 'no total without the accounts')
+  assert.doesNotMatch(await text('.lp'), /No GitHub account is set|No pull request matches/)
+
+  const inBar = (label) => p.evaluate((l) => [...document.querySelectorAll('button[aria-pressed]')].find((x) => x.textContent === l).click(), label)
+  await list({ accounts: two, refused: ['prs.list:employer'] })
+  await says(/employer: /, 'every environment: the failure shows')
+  await inBar('Personal')
+  await wait(() => !/employer: /.test(document.querySelector('.lp').textContent) && document.querySelector('.lp .lh').textContent === 'Review3 open · 2 drafts', 'another environment selected: its failure is not the pilot\'s')
+
+  const twins = [{ name: 'Web A', environment: 'personal', repos: ['/a/web'] }, { name: 'Web B', environment: 'personal', repos: ['/b/web'] }]
+  await list({ projects: twins })
+  await wait(() => !!document.querySelector('.lp details[data-project="Web A"]'), 'all projects: the first one holds the rows')
+  await p.evaluate(() => {
+    const select = [...document.querySelectorAll('select')].find((x) => x.options[0]?.textContent === 'All projects')
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, 'Web B')
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  await wait(() => [...document.querySelectorAll('.lp details[data-project]')].map((d) => d.dataset.project).join() === 'Web B', 'the selected project holds its own rows')
+
+  // the old list says why a first read was refused
+  S = { ...fresh(), accounts: two, refused: ['prs.list:employer'] }
+  await p.goto('#/review?m=live')
+  await wait(() => [...document.querySelectorAll('[role=alert]')].some((x) => /gh is signed out/.test(x.textContent)), 'the old list gives the reason')
 
   await list({}, ['p:Anvil'])
   await p.goto(`#/review?sel=${encodeURIComponent('pr:me/anvil#3')}`)
