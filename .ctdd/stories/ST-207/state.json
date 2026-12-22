@@ -157,9 +157,11 @@
    "started": "2026-12-22T03:19:50+01:00"
   },
   "T-17": {
-   "status": "todo",
-   "note": "wave 2: scored run, thresholds file first (AC-14)",
-   "pr": 5
+   "status": "blocked",
+   "note": "definitions and thresholds proposed (02d_scoring.md); scorer waits for the label format and the pilot",
+   "pr": 5,
+   "at": "2026-12-22T04:42:31+01:00",
+   "started": "2026-12-22T04:42:31+01:00"
   },
   "T-18": {
    "status": "dropped",
