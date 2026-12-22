@@ -8,9 +8,9 @@
     "8_review": { "status": "pending" }
   },
   "tasks": {
-    "T-1": { "status": "in_progress", "note": "sheet, red tests", "started": "2026-12-22T15:00:00Z" },
-    "T-2": { "status": "todo", "note": "" },
-    "T-3": { "status": "todo", "note": "" },
-    "T-4": { "status": "todo", "note": "" }
+    "T-1": { "status": "done", "note": "sheet, red tests", "at": "2026-12-22T14:19:00Z", "started": "2026-12-22T15:00:00Z" },
+    "T-2": { "status": "done", "note": "one older proofs test contradicts R-2 and is still red", "at": "2026-12-22T14:19:00Z", "started": "2026-12-22T14:00:00Z" },
+    "T-3": { "status": "done", "note": "screen, rules R-1 to R-11", "at": "2026-12-22T14:19:00Z", "started": "2026-12-22T14:00:00Z" },
+    "T-4": { "status": "done", "note": "browser journey, captures", "at": "2026-12-22T14:19:00Z", "started": "2026-12-22T14:00:00Z" }
   }
 }

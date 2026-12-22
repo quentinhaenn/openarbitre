@@ -1,10 +1,12 @@
 // What the merge gate reads, on the review page: the decision summary and its verdicts (.ctdd/stories/ST-220/04_plan.md, T-5a).
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { read } from '../api.ts'
 import { clearIf, outcomeLine } from '../card.ts'
-import { gateOf, openedWords, recordedWords, short, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
+import { acceptWaits, gateOf, recordedWords, short, verdictOff, type GateRead, type Listed } from '../gateReads.ts'
 import { COVERAGE_WORDS, RISK_WORDS } from '../prs.ts'
+import type { EvView } from '../renderDecision.ts'
 import { diffReviewInput, reasonError, staleBanner, type RDecision, type ReviewState } from '../review.ts'
+import { refusalDraft, sourceTitle } from '../sources.ts'
 import { useStore } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
 
@@ -33,11 +35,13 @@ export function useGate(live: { locator: string } | undefined, head: string): { 
 type Target = { locator: string; head: string; listed: Listed; again: () => void }
 
 /** The verdict recorded on one decision of the summary, and the gestures that change it. */
-export function VerdictWell({ item, locator, head, listed, open, total, unread, name, again }: Target & { item: RDecision; open: number; total: number; unread: number; name: string }) {
+export function VerdictWell({ item, locator, head, listed, open, total, unreadable, name, again }: Target & { item: RDecision; open: number; total: number; unreadable: EvView[]; name: string }) {
   const st = useStore()
   const [busy, setBusy] = useState(false)
   const [refusing, setRefusing] = useState(false)
   const [reason, setReason] = useState('')
+  const drafted = useRef('') // the last prefilled reason: a text the pilot typed is never replaced
+  const whyId = useId()
   const [refusal, setRefusal] = useState<{ id: string; text: string } | null>(null)
   const acceptRef = useRef<HTMLButtonElement>(null)
   const refuseRef = useRef<HTMLButtonElement>(null)
@@ -49,9 +53,9 @@ export function VerdictWell({ item, locator, head, listed, open, total, unread, 
     if (document.activeElement === document.body) (back.current.disabled ? well.current : back.current)?.focus({ preventScroll: true })
     back.current = null
   }, [busy])
-  const at = { offered: st.can(['diff.review']).real, listed: listed && listed.pr, head, total }
-  const off = verdictOff({ ...at, open })
-  const takeOff = verdictOff({ ...at, open: total })
+  const off = verdictOff({ offered: st.can(['diff.review']).real, listed: listed && listed.pr, head })
+  const wait = acceptWaits(open, total, unreadable.length)
+  const why = off ?? wait ?? (total === 0 ? 'No source is attached to this decision: nothing backs it here.' : 'Every source opened.')
   const send = async (state: ReviewState, from: HTMLButtonElement | null, text?: string) => {
     setBusy(true)
     setRefusal(null)
@@ -73,19 +77,22 @@ export function VerdictWell({ item, locator, head, listed, open, total, unread, 
   return (
     <section className="verdict" ref={well} tabIndex={-1} aria-label={`Verdict on ${name}`}>
       <h3 className="runhead">Verdict</h3>
-      <p className={`gate${!off && total > 0 && !unread ? ' ok' : ''}`} role="status">{off ?? openedWords(total, unread)}</p>
       {item.review !== 'to_review' && (
         <p className="vnow">
           <span>{recordedWords(item, head)}</span>
-          <button type="button" className="btn quiet" disabled={busy || !!takeOff} title={takeOff ?? undefined} aria-label={`Take back your verdict on ${name}`} onClick={() => void send('to_review', acceptRef.current)}>Take back</button>
+          <button type="button" className="btn quiet" disabled={busy || !!off} title={off ?? undefined} aria-label={`Take back your verdict on ${name}`} onClick={() => void send('to_review', acceptRef.current)}>Take back</button>
         </p>
       )}
       <div className="vcons">
-        <button ref={acceptRef} type="button" className="btn primary" disabled={busy || !!off} title={off ?? undefined} aria-label={`Accept ${name}`} onClick={() => void send('accepted', acceptRef.current)}>Accept</button>
+        <button ref={acceptRef} type="button" className="btn primary" disabled={busy || !!off || !!wait} title={off ?? wait ?? undefined} aria-label={`Accept ${name}`} aria-describedby={whyId} onClick={() => void send('accepted', acceptRef.current)}>Accept</button>
+        <p className={`gate${!off && !wait && total > 0 ? ' ok' : ''}`} id={whyId} role="status">{why}{unreadable.length > 0 && ` Unreadable: ${unreadable.map(sourceTitle).join('; ')}.`}</p>
         <span className="t-meta">Records your acceptance of this decision in the decision summary the merge gate reads. It covers nothing else: not the other decisions, not the unexplained lines, not the merge.</span>
       </div>
       <div className="vcons">
-        <button ref={refuseRef} type="button" className="btn" disabled={busy || !!off} title={off ?? undefined} aria-label={`Refuse ${name}`} aria-expanded={refusing} onClick={() => setRefusing(true)}>Refuse</button>
+        <button ref={refuseRef} type="button" className="btn" disabled={busy || !!off} title={off ?? undefined} aria-label={`Refuse ${name}`} aria-describedby={off ? whyId : undefined} aria-expanded={refusing} onClick={() => {
+          if (!reason || reason === drafted.current) setReason((drafted.current = refusalDraft(unreadable)))
+          setRefusing(true)
+        }}>Refuse</button>
         <span className="t-meta">Records your refusal with its reason. Merge is off here while this refusal stands in the summary.</span>
         {refusing && (
           <form className="vwhy" onSubmit={(e) => { e.preventDefault(); if (!busy && !off && !bad) void send('rejected', refuseRef.current, reason) }}>
@@ -137,7 +144,7 @@ export function GateSection({ gate, base, rest, ...target }: Target & { gate: Ga
           <p className="claim">{d.summary}</p>
           {d.files.length > 0 && <p className="mono">{d.files.join(', ')}</p>}
           <p className="t-meta">{RISK_WORDS[d.risk]} · {COVERAGE_WORDS[d.coverage]}</p>
-          <VerdictWell item={d} open={0} total={0} unread={0} name={d.summary} {...target} />
+          <VerdictWell item={d} open={0} total={0} unreadable={[]} name={d.summary} {...target} />
         </div>
       ))}
     </>

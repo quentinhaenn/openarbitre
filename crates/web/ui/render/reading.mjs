@@ -144,8 +144,10 @@ try {
     await p.goto('#/review?sel=f476')
     await wait(() => !!document.querySelector('.folio'), 'vellum')
     await settle()
+    // the vellum ends where the source column starts (ST-235 R-1)
+    const right = await p.evaluate(() => document.querySelector('[data-g3] .folio').getBoundingClientRect().right)
     await p.evaluate(() => document.querySelectorAll('[data-g3] .folio *, [data-g3] .mnext').forEach((e) => { e.style.visibility = 'hidden' }))
-    const ground = darkest(decodePng(await p.screenshot()), box)
+    const ground = darkest(decodePng(await p.screenshot()), { ...box, x1: Math.min(box.x1, right - 24) })
     for (const [ink, rgb] of Object.entries(INKS)) assert.ok(ratio(luminance(rgb), ground) >= 4.5, `${ink} at ${w}: ${ratio(luminance(rgb), ground).toFixed(2)}:1 over the darkest vellum`)
   }
   await p.emulateMedia({ 'prefers-reduced-motion': 'reduce' })
