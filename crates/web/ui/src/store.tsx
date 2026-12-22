@@ -480,6 +480,24 @@ export function useRead(action: string, input: Obj = {}, enabled = true) {
   return r
 }
 
+/** `useRead` over several inputs of one action; `null` until all have answered. */
+export function useReads(action: string, inputs: Obj[], enabled = true) {
+  const { gen, conn } = useStore()
+  const [r, setR] = useState<Result[] | null>(null)
+  const key = JSON.stringify(inputs.map((i) => JSON.stringify(i)))
+  useEffect(() => {
+    if (!enabled) return
+    let alive = true
+    Promise.all((JSON.parse(key) as string[]).map((k) => sharedRead(action, k, gen, conn)))
+      .then((x) => alive && setR(x))
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [action, key, gen, conn, enabled])
+  return r
+}
+
 /** `useRead` for a count: a failed read keeps the last good answer (`lastOk`, counters.ts). */
 export function useLastRead(action: string, input: Obj = {}, enabled = true) {
   const r = useRead(action, input, enabled)

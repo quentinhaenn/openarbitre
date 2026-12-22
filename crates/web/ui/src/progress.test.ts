@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from './api.ts'
-import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story, cellWords, finished } from './progress.ts'
+import { abandonLine, ABANDON_WARNING, absolute, staleLine, alertsOf, alertWord, canReview, warningsOf, warningWord, withAlerts, cells, decideInput, noteLine, noteTarget, NOTE_MAX, groups, kindWord, sinceWords, needsEntries, ofProject, OPTION, stateOf, stateWord, summary, taskCounts, titleOf, toStories, toDocs, toVerdicts, verdictInput, verdictLine, waitingPhase, waitingForPlan, windowMessage, type Story, cellWords, finished, CELL_MARK, repoGroups, joinStories } from './progress.ts'
 
 const step = (name: string, state: string, reason = '') => ({ name, state, reason })
 const story = (o: Partial<Story> & { story: string }): Story => ({ title: '', kind: '', repo: '', source: 'repo', current: '', waiting: '', end: '', steps: [], tasks: [], plan: { effort: '', delivery: '', watch: '' }, decision: '', alert: '', unreadable: false, ...o })
@@ -222,10 +222,10 @@ test('abandon refusals: a stale revision is said with where the work item is; ot
 
 test('each way a step ends is said in its own words, and only a named validation is one (ST-233)', () => {
   const s = story({ story: 'ST-1', steps: [
-    { ...step('story', 'validated'), by: 'pilot' }, step('specs', 'done'), { ...step('archi', 'admin_closed', 'merged in #478'), by: 'pilot' }, step('plan', 'abandoned', 'cut'),
+    step('story', 'validated'), step('specs', 'done'), step('archi', 'admin_closed', 'merged in #478'), step('plan', 'abandoned', 'cut'),
     step('da', 'unknown', 'done_pr1'), step('skeleton', 'skipped', 'by hand'), step('impl', 'closed'), step('review', 'deferred', 'until CI resumes')] })
   assert.deepEqual(states(s), ['validated', 'done', 'admin', 'abandoned', 'unknown', 'skipped', 'todo', 'deferred'])
-  assert.deepEqual(cells(s).map(cellWords), ['validated by the pilot', 'finished, no validation recorded', 'closed administratively, not validated: merged in #478', 'abandoned: cut', 'unknown status “done_pr1”', 'skipped: by hand', 'not started', 'deferred: until CI resumes'])
+  assert.deepEqual(cells(s).map(cellWords), ['validated by the pilot', 'finished, no validation recorded', 'closed administratively, not validated: merged in #478', 'abandoned: cut', 'unknown status: done_pr1', 'skipped: by hand', 'not started', 'deferred: until CI resumes'])
   assert.equal(cellWords(cells(story({ story: 'a', steps: [step('review', 'deferred')] }))[7]), 'deferred')
 })
 
@@ -236,4 +236,30 @@ test('a story with nothing left but deferred steps is "Deferred": neither done, 
   assert.equal(stateOf(story({ story: 'ST-2', current: 'plan', steps: [step('story', 'deferred'), step('plan', 'to_validate')] })), 'waiting')
   assert.equal(stateOf(story({ story: 'ST-3', current: 'plan', steps: [step('story', 'done'), step('specs', 'deferred'), step('plan', 'closed')] })), 'progress')
   assert.equal(stateOf(story({ story: 'ST-4', steps: [step('story', 'done'), step('plan', 'admin_closed'), step('da', 'abandoned')] })), 'done')
+})
+
+test('skipped, closed administratively, deferred and abandoned differ without colour: one mark each (ST-233)', () => {
+  assert.deepEqual([CELL_MARK.skipped, CELL_MARK.admin, CELL_MARK.deferred, CELL_MARK.abandoned], ['skip', 'lock', 'pause', 'ban'])
+})
+
+test('a story where nothing was finished says so: "Abandoned" or "Closed", and it still counts as finished (ST-233)', () => {
+  const of = (...states: string[]) => story({ story: 'ST-1', steps: states.map((x, i) => step(['story', 'specs', 'plan'][i], x)) })
+  for (const [s, state, word] of [
+    [of('abandoned', 'abandoned'), 'abandoned', 'Abandoned'],
+    [of('skipped', 'abandoned'), 'abandoned', 'Abandoned'],
+    [of('admin_closed', 'abandoned'), 'abandoned', 'Abandoned'],
+    [of('skipped', 'skipped'), 'closed', 'Closed'],
+    [of('admin_closed', 'skipped'), 'closed', 'Closed'],
+    [of('done', 'abandoned'), 'done', 'Done'],
+    [of('validated', 'skipped'), 'done', 'Done'],
+  ] as const) assert.deepEqual([stateOf(s), stateWord(s), finished(s)], [state, word, true])
+})
+
+test('the repositories are asked in groups of 20 and the answers joined: a store story once, every file story, in name order (ST-233)', () => {
+  const repos = Array.from({ length: 21 }, (_, i) => `/r${i}`)
+  assert.deepEqual(repoGroups([...repos, '/r0', 'owner/name']).map((g) => g.length), [20, 1])
+  assert.deepEqual(repoGroups([]), [[]])
+  const row = (name: string, source: string, repo = '') => ({ story: name, source, repo })
+  const joined = joinStories([{ stories: [row('b', 'repo', '/r0'), row('s', 'store')] }, { stories: [row('a', 'repo', '/r20'), row('s', 'store'), row('b', 'repo', '/r20')] }])
+  assert.deepEqual(joined.map((s) => `${s.story}${s.repo}`), ['a/r20', 'b/r0', 'b/r20', 's'])
 })

@@ -4,7 +4,7 @@ import { ageWords } from './orchestrator.ts'
 
 export const ACTION = 'agents.progress.list'
 
-export type Step = { name: string; state: string; reason: string; by?: string }
+export type Step = { name: string; state: string; reason: string }
 export type Task = { id: string; status: string; note: string; at: string; pr: number }
 export type Story = {
   story: string
@@ -42,7 +42,7 @@ export function toStories(d: Obj): Story[] {
       current: str(o, 'current') ?? '',
       waiting: str(o, 'waiting') ?? '',
       end: str(o, 'end') ?? '',
-      steps: list(o, 'steps').map((s) => ({ name: str(s, 'name') ?? '', state: str(s, 'state') ?? '', reason: str(s, 'reason') ?? '', by: str(s, 'by') ?? '' })),
+      steps: list(o, 'steps').map((s) => ({ name: str(s, 'name') ?? '', state: str(s, 'state') ?? '', reason: str(s, 'reason') ?? '' })),
       tasks: list(o, 'tasks').flatMap((t) => (str(t, 'id') ? [{ id: str(t, 'id')!, status: str(t, 'status') ?? 'todo', note: str(t, 'note') ?? '', at: str(t, 'at') ?? '', pr: num(t, 'pr') ?? 0 }] : [])),
       plan: { effort: str(plan, 'effort') ?? '', delivery: str(plan, 'delivery') ?? '', watch: str(plan, 'watch') ?? '' },
       decision: str(o, 'decision') ?? '',
@@ -52,8 +52,17 @@ export function toStories(d: Obj): Story[] {
   })
 }
 
-/** The server takes absolute paths only and refuses the whole call otherwise; at most 20. */
-export const absolute = (repos: string[]): string[] => [...new Set(repos.filter((r) => r.startsWith('/')))].slice(0, 20)
+/** The server takes absolute paths only and refuses the whole call otherwise, at most 20 a call: every repository, in groups (ST-233). */
+export function repoGroups(repos: string[]): string[][] {
+  const all = [...new Set(repos.filter((r) => r.startsWith('/')))]
+  return Array.from({ length: Math.max(1, Math.ceil(all.length / 20)) }, (_, i) => all.slice(i * 20, (i + 1) * 20))
+}
+/** The first 20 absolute repositories, for the actions asked once. */
+export const absolute = (repos: string[]): string[] => repoGroups(repos)[0]
+
+/** The answers to the groups as one list: each answer carries the whole store, so it is kept once. */
+export const joinStories = (answers: Obj[]): Story[] =>
+  answers.flatMap((d, i) => toStories(d).filter((s) => i === 0 || s.source !== 'store')).sort((a, b) => (a.story.toLowerCase() < b.story.toLowerCase() ? -1 : a.story.toLowerCase() > b.story.toLowerCase() ? 1 : 0))
 
 /** A project's stories: those whose repository is one of its own, whatever their source. */
 export const ofProject = (all: Story[], repos: string[]): Story[] => all.filter((s) => repos.includes(s.repo))
@@ -100,9 +109,12 @@ const WITH_REASON: CellState[] = ['skipped', 'admin', 'deferred', 'abandoned', '
 
 export const CELL_WORDS: Record<CellState, string> = { validated: 'validated by the pilot', done: 'finished, no validation recorded', admin: 'closed administratively, not validated', deferred: 'deferred', abandoned: 'abandoned', unknown: 'unknown status', progress: 'in progress', waiting: 'waiting for you', todo: 'not started', skipped: 'skipped', na: 'not required for this kind of code' }
 /** A cell in words, with its recorded reason or raw status. */
-export const cellWords = (c: Cell): string => (c.reason ? (c.state === 'unknown' ? `${CELL_WORDS.unknown} “${c.reason}”` : `${CELL_WORDS[c.state]}: ${c.reason}`) : CELL_WORDS[c.state])
+export const cellWords = (c: Cell): string => (c.reason ? `${CELL_WORDS[c.state]}: ${c.reason}` : CELL_WORDS[c.state])
 
 // ---- kind of code, state ----
+
+/** The mark of each state, so none is told by colour alone (ST-233). */
+export const CELL_MARK: Record<CellState, 'check' | 'loader' | 'bang' | 'question' | 'skip' | 'lock' | 'pause' | 'ban' | ''> = { validated: 'check', done: 'check', admin: 'lock', deferred: 'pause', abandoned: 'ban', unknown: 'question', progress: 'loader', waiting: 'bang', todo: '', skipped: 'skip', na: '' }
 
 const KIND: Record<string, string> = { full: 'Critical', std: 'Normal', gen: 'Generic' }
 export const kindWord = (kind: string): string => KIND[kind] ?? ''
@@ -114,19 +126,24 @@ export function titleOf(s: Story): string {
   return t.toLowerCase().startsWith(s.story.toLowerCase()) && /^[\s—–:-]/.test(rest) ? rest.replace(/^[\s—–:-]+/, '') : t
 }
 
-export type State = 'unreadable' | 'waiting' | 'ended' | 'deferred' | 'done' | 'progress' | 'todo'
+export type State = 'unreadable' | 'waiting' | 'ended' | 'deferred' | 'abandoned' | 'closed' | 'done' | 'progress' | 'todo'
+/** What a story with no step finished is called: empty when one was, or when a step is neither skipped, closed nor abandoned (ST-233). */
+export const unfinished = (steps: Step[]): 'abandoned' | 'closed' | '' => {
+  if (steps.length === 0 || !steps.every((x) => ['skipped', 'admin_closed', 'abandoned'].includes(x.state))) return ''
+  return steps.some((x) => x.state === 'abandoned') ? 'abandoned' : 'closed'
+}
 export function stateOf(s: Story): State {
   if (s.unreadable) return 'unreadable'
   if (s.end) return 'ended'
   if (s.waiting === 'plan' || s.steps.some((x) => x.state === 'to_validate')) return 'waiting'
   if (s.current === '' && s.steps.some((x) => x.state === 'deferred')) return 'deferred'
-  if (s.steps.length > 0 && s.current === '') return 'done'
+  if (s.steps.length > 0 && s.current === '') return unfinished(s.steps) || 'done'
   if (s.steps.some((x) => x.state === 'validated' || x.state === 'done' || x.state === 'in_progress')) return 'progress'
   return 'todo'
 }
 
 const END: Record<string, string> = { ended: 'Ended', abandoned: 'Abandoned', outside_cycle: 'Outside the cycle' }
-export const STATE_WORDS: Record<Exclude<State, 'ended'>, string> = { unreadable: 'Unreadable', waiting: 'Waiting for you', deferred: 'Deferred', done: 'Done', progress: 'In progress', todo: 'Not started' }
+export const STATE_WORDS: Record<Exclude<State, 'ended'>, string> = { unreadable: 'Unreadable', waiting: 'Waiting for you', deferred: 'Deferred', abandoned: 'Abandoned', closed: 'Closed', done: 'Done', progress: 'In progress', todo: 'Not started' }
 export const stateWord = (s: Story): string => {
   const st = stateOf(s)
   return st === 'ended' ? (END[s.end] ?? 'Ended') : STATE_WORDS[st]
@@ -135,7 +152,7 @@ export const stateWord = (s: Story): string => {
 /** The step a declared story waits on; empty when it waits on none. */
 export const waitingStep = (s: Story): string => s.steps.find((x) => x.state === 'to_validate')?.name ?? s.waiting
 
-export const finished = (s: Story): boolean => ['done', 'ended'].includes(stateOf(s))
+export const finished = (s: Story): boolean => ['done', 'abandoned', 'closed', 'ended'].includes(stateOf(s))
 
 export function summary(all: Story[]) {
   const n = (st: State) => all.filter((s) => stateOf(s) === st).length

@@ -5,7 +5,7 @@ import type { GEpic } from './gantt.ts'
 import type { Forecast } from './left.ts'
 import { dayWords } from './left.ts'
 import { shownOf } from './model.ts'
-import { cells, type Cell, type CellState, type Story } from './progress.ts'
+import { cells, STATE_WORDS, unfinished, type Cell, type CellState, type Story } from './progress.ts'
 import { projectOf } from './roadmap.ts'
 import { inScope, type Scope } from './scope.ts'
 
@@ -13,14 +13,15 @@ type Proj = { name: string; environment: string; repos: string[] }
 
 export type Bar = { segments: ('done' | 'current' | 'todo')[]; name: string }
 const PASSED: CellState[] = ['done', 'validated', 'skipped', 'admin', 'abandoned']
-/** 8 segments from the story's cells; `name` is the current phase, `Done`, `Deferred` or `Not started`. */
+/** 8 segments from the story's cells; `name` is the current phase, `Done`, `Deferred`, `Abandoned`, `Closed`, `Unknown status` or `Not started`. */
 export const phaseBar = (s: Story): Bar => {
   const cs = cells(s)
   const cur = cs.findIndex((c) => c.state === 'progress' || c.state === 'waiting')
   const passed = (c: Cell) => PASSED.includes(c.state)
   const segments = cs.map((c, i): 'done' | 'current' | 'todo' => (passed(c) ? 'done' : i === cur ? 'current' : 'todo'))
-  const open = cs.some((c) => c.state === 'todo' || c.state === 'unknown')
-  const name = cur >= 0 ? cs[cur].label : open ? 'Not started' : cs.some((c) => c.state === 'deferred') ? 'Deferred' : cs.some(passed) ? 'Done' : 'Not started'
+  const has = (state: CellState) => cs.some((c) => c.state === state)
+  const none = unfinished(s.steps)
+  const name = cur >= 0 ? cs[cur].label : has('unknown') ? 'Unknown status' : has('todo') ? 'Not started' : has('deferred') ? 'Deferred' : none ? STATE_WORDS[none] : cs.some(passed) ? 'Done' : 'Not started'
   return { segments, name }
 }
 

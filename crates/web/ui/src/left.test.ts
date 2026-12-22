@@ -82,3 +82,8 @@ test('an empty forecast reads as nothing and an epic keeps its alert', () => {
   assert.equal(toForecast(fc).epics[0].alert, 'end_late')
   assert.equal(forecastLine({ milestone: 'X', verdict: 'none', estimate: 'plan', flags: [] }), '')
 })
+
+test('a deferred or unknown step left is said in words (ST-233)', () => {
+  const s = { id: 'ST-1', title: '', state: 'left', steps: [{ name: 'da', state: 'unknown' }, { name: 'review', state: 'deferred' }], tasks: [], gestures: [] }
+  assert.equal(stepsText(s), 'da (unknown status), review (deferred)')
+})

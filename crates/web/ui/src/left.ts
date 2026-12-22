@@ -40,7 +40,7 @@ export function toLeft(d: Obj): Left {
   return { blocks, totals, reason: str(d, 'reason') }
 }
 
-export const STEP_WORDS: Record<string, string> = { in_progress: 'in progress', not_started: 'not started', to_validate: 'to validate' }
+export const STEP_WORDS: Record<string, string> = { in_progress: 'in progress', not_started: 'not started', to_validate: 'to validate', deferred: 'deferred', unknown: 'unknown status' }
 
 /** Plain words of a story's steps: `code (in progress), review (not started)`. */
 export const stepsText = (s: LeftStory) => (s.state === 'no_progress' ? 'not started, no progress yet' : s.state === 'unreadable' ? 'progress cannot be read' : s.steps.map((x) => `${x.name} (${STEP_WORDS[x.state] ?? x.state})`).join(', '))

@@ -1,8 +1,8 @@
 // Story page (frames 09 and 06) and the story list pieces: eight steps, plan review, phase documents, rules and verdicts.
-import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { AlertTriangle, ArrowLeft, Ban, Check, ClipboardCheck, GitPullRequest, Hourglass, Loader, Lock, Pause, SkipForward, X } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { clearIf } from '../card.ts'
-import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, NOTHING_SENT, noteTarget, OPTION, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toStories, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
+import { ACTION, absolute, ALERT_SHORT, alertWord, canReview, CELL_MARK, CELL_WORDS, cellWords, CHANTIER_LIST, CHANTIER_SHOW, warningsOf, warningWord, withAlerts, cells, COLUMNS, finished, groups, kindWord, NOTE_MAX, NOTHING_SENT, joinStories, noteTarget, OPTION, repoGroups, sinceWords, stateOf, stateWord, summary, taskCounts, TASK_WORDS, titleOf, toDocs, toVerdicts, DOCUMENTS, VERDICT, VERDICTS, verdictInput, verdictLine, waitingPhase, windowMessage, type Cell, type CellState, type Story } from '../progress.ts'
 import { mdBlocks } from '../markdown.ts'
 import { go, href } from '../route.ts'
 import { projectOf } from '../roadmap.ts'
@@ -10,15 +10,15 @@ import { NO_PROJECT } from '../projects.ts'
 import { setSelection } from '../selection.ts'
 import { useOrchestrators } from './Orchestrator.tsx'
 import { RulesCard } from './Laws.tsx'
-import { useProjects, useRead, useStore } from '../store.tsx'
+import { useProjects, useRead, useReads, useStore } from '../store.tsx'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Unoffered } from '../ui.tsx'
 
 /** The stories of the store plus those of `repos`; `null` until the first answer or when the server lacks the action. */
 export function useStories(repos: string[]): Story[] | null {
   const { can } = useStore()
-  const r = useRead(ACTION, { repo: absolute(repos) })
+  const r = useReads(ACTION, repoGroups(repos).map((repo) => ({ repo })))
   const c = useRead(CHANTIER_LIST, {}, can([CHANTIER_LIST]).real)
-  return can([ACTION]).real && r?.ok ? withAlerts(toStories(r.data), c?.ok ? c.data : {}) : null
+  return can([ACTION]).real && r?.every((x) => x.ok) ? withAlerts(joinStories(r.map((x) => (x.ok ? x.data : {}))), c?.ok ? c.data : {}) : null
 }
 
 const CELL: Record<CellState, string> = {
@@ -35,17 +35,26 @@ const CELL: Record<CellState, string> = {
   na: 'border border-dashed border-line-strong bg-surface',
 }
 const KIND_BADGE: Record<string, string> = { Critical: 'bg-error/10 text-error ring-1 ring-error/40', Normal: 'bg-hover text-ink ring-1 ring-line-strong', Generic: 'bg-hover text-ink' }
-const STATE_BADGE: Record<string, string> = { waiting: 'bg-attention/10 text-attention ring-1 ring-attention/40', progress: 'bg-action/10 text-action ring-1 ring-action/40', done: 'bg-success/10 text-success ring-1 ring-success/40', deferred: 'bg-hover text-ink ring-1 ring-line-strong' }
+const STATE_BADGE: Record<string, string> = { waiting: 'bg-attention/10 text-attention ring-1 ring-attention/40', progress: 'bg-action/10 text-action ring-1 ring-action/40', done: 'bg-success/10 text-success ring-1 ring-success/40', deferred: 'bg-hover text-ink ring-1 ring-line-strong', abandoned: 'bg-hover text-ink ring-1 ring-line-strong', closed: 'bg-hover text-ink ring-1 ring-line-strong' }
+
+const MARKS: Record<(typeof CELL_MARK)[CellState], ReactNode> = {
+  check: <Check className="size-3" aria-hidden />,
+  loader: <Loader className="size-3" aria-hidden />,
+  bang: '!',
+  question: '?',
+  skip: <SkipForward className="size-3" aria-hidden />,
+  lock: <Lock className="size-3" aria-hidden />,
+  pause: <Pause className="size-3" aria-hidden />,
+  ban: <Ban className="size-3" aria-hidden />,
+  '': null,
+}
 
 function CellMark({ cell, n }: { cell: Cell; n: number }) {
   const { state, label } = cell
   return (
     <span title={`${n} ${label}: ${cellWords(cell)}`} className={cx('grid size-[18px] place-items-center rounded text-xs font-medium', CELL[state])}>
       <span className="sr-only">{`${n} ${label}: ${cellWords(cell)}`}</span>
-      {(state === 'validated' || state === 'done') && <Check className="size-3" aria-hidden />}
-      {state === 'progress' && <Loader className="size-3" aria-hidden />}
-      {state === 'waiting' && '!'}
-      {state === 'unknown' && '?'}
+      {MARKS[CELL_MARK[state]]}
     </span>
   )
 }
@@ -114,7 +123,7 @@ export function StoriesTable({ stories }: { stories: Story[] }) {
       {shown.length === 0 && <Empty title="No story here" />}
       <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line px-4 py-2.5 text-xs text-soft">
         {(Object.keys(CELL) as CellState[]).filter((k) => present.has(k)).map((k) => (
-          <span key={k} className="flex items-center gap-1.5"><span className={cx('size-3 rounded', CELL[k])} aria-hidden />{CELL_WORDS[k]}</span>
+          <span key={k} className="flex items-center gap-1.5"><span className={cx('grid size-[18px] place-items-center rounded text-xs font-medium', CELL[k])} aria-hidden>{MARKS[CELL_MARK[k]]}</span>{CELL_WORDS[k]}</span>
         ))}
         <span className="ml-auto">Steps: {COLUMNS.map((c, i) => `${i + 1} ${c}`).join(' · ')}</span>
       </p>
@@ -171,7 +180,7 @@ function PhaseReview({ s }: { s: Story }) {
   const { presence, run, can } = useStore()
   const [note, setNote] = useState('')
   const [said, setSaid] = useState('')
-  const repos = absolute((useProjects().data?.projects ?? []).flatMap((p) => p.repos))
+  const repos = absolute([s.repo, ...(useProjects().data?.projects ?? []).flatMap((p) => p.repos)])
   const real = can([DOCUMENTS]).real
   const r = useRead(DOCUMENTS, { story: s.story, repo: repos }, real)
   const v = useRead(VERDICTS, { story: s.story, repo: repos }, real)
