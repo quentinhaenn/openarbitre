@@ -50,7 +50,8 @@
     },
     "T-3": {
       "status": "done",
-      "note": "abandoned: Needs.tsx and Questions.tsx kept, Project.tsx and Knowledge.tsx still import them; closed 2026-12-22 (pilot)"
+      "note": "Needs.tsx and Questions.tsx deleted on 2026-12-12 by 65bbc025 (ST-175, ST-176); confirmed by the pilot 2026-12-22",
+      "ref": "65bbc025"
     }
   }
 }

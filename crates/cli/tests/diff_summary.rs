@@ -193,7 +193,7 @@ fn case01_violation() {
     let d = summarized(&r, &[]);
     // ST-118 (add-only keys, 02_specs.md paragraph 1): `decisions` and `impact` join the summary.
     let want = json!({"verdict": "fail", "head": b, "base": a, "written": true, "zones": ["Full"], "zones_lowered": [],
-        "rules": [rule("core-alone", "ok", 0), rule("core-no-std", "violated", 1)],
+        "rules": [rule("core-alone", "ok", 0), rule("core-no-std", "violated", 1)], "base_refused": false,
         "decisions": [], "impact": {"tests": [], "untouched_callers": []}});
     assert_eq!(d, want);
 }
@@ -898,6 +898,96 @@ fn hook_install_wants_the_repository_root() {
         (1, "hook_not_at_root".into())
     );
     assert!(!r.dir.join(".git/hooks/pre-push").exists());
+}
+
+/// The pilot's clone is not a throwaway one: here, a repository outside the temporary directory the
+/// command is given. The hooks it would write count, not the directory it runs in.
+#[test]
+fn a_development_build_installs_no_hook_outside_the_temporary_directory() {
+    let (r, _) = g1("s33c", true);
+    let tmp = r.dir.with_extension("tmp");
+    let copy = tmp.join("copy");
+    std::fs::create_dir_all(&tmp).unwrap();
+    git(&r.dir, &["worktree", "add", "-q", copy.to_str().unwrap()]);
+    let hook = r.dir.join(".git/hooks/pre-push");
+    let install = |cwd: &Path| {
+        let mut c = on(&r.store(), &r.vars, &["diff", "hook", "install", "--json"]);
+        run(c.current_dir(cwd).env("TMPDIR", &tmp))
+    };
+    let refused = (1, "hook_development_build".to_string());
+    assert_eq!(fails(&install(&r.dir)), refused);
+    assert_eq!(
+        fails(&install(&copy)),
+        refused,
+        "a worktree shares the hooks"
+    );
+    assert!(!hook.exists());
+    // the hooks of the clone sent elsewhere, the clone itself being a throwaway one
+    let own = tmp.join("own");
+    std::fs::create_dir_all(&own).unwrap();
+    git(&own, &["init", "-q"]);
+    let away = r.dir.join(".git/hooks");
+    git(&own, &["config", "core.hooksPath", away.to_str().unwrap()]);
+    assert_eq!(fails(&install(&own)), refused, "core.hooksPath");
+    git(&own, &["config", "--unset", "core.hooksPath"]);
+    assert_eq!(r.ok(&install(&own))["state"], "installed");
+    assert!(!hook.exists());
+}
+
+/// The hooks directory lies in the temporary directory, the file written would not.
+#[test]
+fn a_development_build_follows_no_link_out_of_the_temporary_directory() {
+    use std::os::unix::fs::symlink;
+    let (r, _) = g1("s33d", true);
+    let tmp = r.dir.with_extension("tmp");
+    let hooks = tmp.join(".git/hooks");
+    std::fs::create_dir_all(&tmp).unwrap();
+    git(&tmp, &["init", "-q", "--template="]);
+    let install = || {
+        let mut c = on(&r.store(), &r.vars, &["diff", "hook", "install", "--json"]);
+        run(c.current_dir(&tmp).env("TMPDIR", &tmp))
+    };
+    let away = r.dir.join("away");
+    std::fs::create_dir_all(&away).unwrap();
+    let refused = (1, "hook_development_build".to_string());
+    let old = "#!/bin/sh\n# anvil-diff-summarize v1\n";
+    let there = away.join("there");
+    std::fs::write(&there, old).unwrap();
+
+    std::fs::create_dir_all(&hooks).unwrap();
+    for (to, what) in [
+        (there.clone(), "a file outside"),
+        (away.join("nothing"), "a missing file outside"),
+        (hooks.join("nothing"), "a missing file inside"),
+    ] {
+        symlink(&to, hooks.join("pre-push")).unwrap();
+        let got = install();
+        assert_eq!(fails(&got), refused, "{what}");
+        let says = doc(&got)["error"]["message"].to_string();
+        assert_eq!(says.contains("/away/there: "), to == there, "{says}");
+        std::fs::remove_file(hooks.join("pre-push")).unwrap();
+    }
+    std::fs::remove_dir_all(&hooks).unwrap();
+    for (to, what) in [
+        (away.clone(), "a directory outside"),
+        (away.join("nowhere"), "a missing directory outside"),
+        (tmp.join("nowhere"), "a missing directory inside"),
+    ] {
+        symlink(&to, &hooks).unwrap();
+        assert_eq!(fails(&install()), refused, "{what}");
+        std::fs::remove_file(&hooks).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&there).unwrap(), old);
+    assert_eq!(std::fs::read_dir(&away).unwrap().count(), 1);
+
+    // a link that stays inside is followed
+    let kept = tmp.join("kept");
+    std::fs::write(&kept, old).unwrap();
+    std::fs::create_dir_all(&hooks).unwrap();
+    symlink(&kept, hooks.join("pre-push")).unwrap();
+    assert_eq!(r.ok(&install())["state"], "installed");
+    assert_ne!(std::fs::read_to_string(&kept).unwrap(), old);
+    assert!(hooks.join("pre-push").is_symlink());
 }
 
 /// G1 with the hook installed and a bare `origin`; `anvil` is on the `PATH` of pushes.

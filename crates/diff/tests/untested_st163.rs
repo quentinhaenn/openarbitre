@@ -76,3 +76,139 @@ fn diff_reports_untested_rules_without_failing() {
     let want = Value::List(vec![Value::Str("REF-01".into())]);
     assert_eq!(untested(&out), Some(&want));
 }
+
+fn note(v: &Value) -> Option<String> {
+    match v {
+        Value::Object(m) => match m.get("note")? {
+            Value::Str(s) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A spec that cannot be read is said; it is not a spec that is not there.
+#[test]
+fn st225_an_unreadable_spec_is_said_and_a_missing_one_is_not() {
+    let d = repo("unread");
+    fs::write(d.join("laws/pricing.spec"), b"\xff\xfe\n").unwrap();
+    git(&d, &["commit", "-q", "-am", "not text"]);
+    let out = check_against(&d, Some("main")).unwrap();
+    assert_eq!(untested(&out), None, "nothing is claimed of its rules");
+    let said = note(&out).expect("a note");
+    assert!(
+        said.starts_with("changed law rules not fully compared: laws/pricing.spec at "),
+        "{said}"
+    );
+    fs::remove_file(d.join("laws/pricing.spec")).unwrap();
+    git(&d, &["commit", "-q", "-am", "removed"]);
+    assert_eq!(note(&check_against(&d, Some("main")).unwrap()), None);
+}
+
+/// A spec that was already unreadable and did not change is no news of this change.
+#[test]
+fn st225_an_unreadable_spec_that_did_not_change_is_not_said() {
+    let d = repo("old-unread");
+    git(&d, &["checkout", "-q", "main"]);
+    fs::write(d.join("laws/pricing.spec"), b"\xff\n").unwrap();
+    git(&d, &["commit", "-q", "-am", "unreadable base"]);
+    git(&d, &["checkout", "-q", "-b", "elsewhere"]);
+    put(&d, "README.md", "x\n");
+    git(&d, &["add", "-A"]);
+    git(&d, &["commit", "-q", "-m", "elsewhere"]);
+    assert_eq!(note(&check_against(&d, Some("main")).unwrap()), None);
+}
+
+/// Rule claims and what could not be read, straight from the two trees.
+fn rules_of(d: &Path) -> (Vec<String>, Vec<String>) {
+    let sha = |r: &str| {
+        let out = Command::new("git")
+            .current_dir(d)
+            .args(["rev-parse", r])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    anvil_diff::summary::untested_rules(
+        d,
+        (&sha("main"), &sha("HEAD")),
+        &anvil_codegraph::extract_rust,
+    )
+}
+
+/// A check found in no test file may be in the one that has no text: nothing is claimed, the file is named.
+#[test]
+fn st225_a_test_file_without_text_is_named_when_a_check_is_not_found() {
+    let d = repo("bad-test");
+    fs::write(
+        d.join("src/lib.rs"),
+        [LIB.as_bytes(), b"// \xff\n"].concat(),
+    )
+    .unwrap();
+    git(&d, &["commit", "-q", "-am", "not text"]);
+    let (rules, unread) = rules_of(&d);
+    assert_eq!(rules, Vec::<String>::new());
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert!(unread[0].starts_with("src/lib.rs at "), "{unread:?}");
+}
+
+/// The same with the object of the file missing from the clone.
+#[test]
+fn st225_a_missing_test_object_is_not_a_missing_test() {
+    let d = repo("lost-test");
+    let out = Command::new("git")
+        .current_dir(&d)
+        .args(["rev-parse", "main:src/lib.rs"])
+        .output()
+        .unwrap();
+    let oid = String::from_utf8(out.stdout).unwrap();
+    let (dir, file) = oid.trim().split_at(2);
+    fs::remove_file(d.join(".git/objects").join(dir).join(file)).unwrap();
+    let (rules, unread) = rules_of(&d);
+    assert_eq!(rules, Vec::<String>::new());
+    assert_eq!(unread.len(), 2, "both sides hold it: {unread:?}");
+}
+
+/// A file without text elsewhere is no news when every check is found.
+#[test]
+fn st225_a_file_without_text_is_not_said_when_the_checks_are_found() {
+    let d = repo("bad-other");
+    fs::write(d.join("src/other.rs"), b"// \xff\n").unwrap();
+    git(&d, &["add", "-A"]);
+    git(&d, &["commit", "-q", "-m", "a fixture"]);
+    let (rules, unread) = rules_of(&d);
+    assert_eq!((rules, unread), (vec!["REF-01".to_string()], vec![]));
+}
+
+/// The check of a removed rule is not looked for: its absence hides no claim on a changed rule.
+#[test]
+fn st225_a_removed_rule_hides_no_claim_on_a_changed_one() {
+    let d = repo("removed-rule");
+    let spec = fs::read_to_string(d.join("laws/pricing.spec")).unwrap();
+    let (from, to) = (spec.find("\\rule INV-01"), spec.find("\\rule POL-01"));
+    let kept = [&spec[..from.unwrap()], &spec[to.unwrap()..]].concat();
+    put(&d, "laws/pricing.spec", &kept);
+    fs::write(d.join("src/other.rs"), b"// \xff\n").unwrap();
+    git(&d, &["add", "-A"]);
+    git(&d, &["commit", "-q", "-m", "a rule less"]);
+    assert_eq!(rules_of(&d), (vec!["REF-01".to_string()], vec![]));
+}
+
+/// Two reasons for a note are both kept.
+#[test]
+fn st225_the_note_keeps_the_refused_base_and_the_unread_spec() {
+    let d = repo("two-notes");
+    git(&d, &["checkout", "-q", "main"]);
+    put(&d, ".anvil/invariants.toml", "format = 2\n");
+    git(&d, &["commit", "-q", "-am", "refused base"]);
+    git(&d, &["checkout", "-q", "-b", "both"]);
+    put(&d, ".anvil/invariants.toml", INV);
+    fs::write(d.join("laws/pricing.spec"), b"\xff\n").unwrap();
+    git(&d, &["commit", "-q", "-am", "head"]);
+    let said = note(&check_against(&d, Some("main")).unwrap()).expect("a note");
+    assert!(said.contains("base invariants file refused"), "{said}");
+    assert!(
+        said.contains("; changed law rules not fully compared: "),
+        "{said}"
+    );
+}

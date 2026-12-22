@@ -13,7 +13,7 @@ type Root = { dataset: Record<string, string | undefined> }
 type Key = 'theme'
 const CHOICES: Record<Key, readonly { id: string }[]> = { theme: THEMES }
 
-function safeStore(): Store | undefined {
+export function safeStore(): Store | undefined {
   try {
     return localStorage
   } catch {
