@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anvil_codegraph::EXTRACTOR_VERSION;
 use anvil_codegraph::rust::items::sha256_hex;
 use anvil_core::{Value, decode, encode};
 use anvil_diff::comparison::{self, Outcome, PASSES_VERSION, Versions};
@@ -113,7 +112,7 @@ impl Kept {
     /// What was kept, now asked against the base `requested`; an entry that does not hold together is dropped.
     pub(super) fn read(&self, requested: &str) -> Option<Outcome> {
         let db = self.db()?;
-        let label = versions_text(&self.versions, EXTRACTOR_VERSION);
+        let label = versions_text(&self.versions);
         let row = db.get(&self.pr, &label, &self.merge_base, &self.head)?;
         let outcome = self.outcome(&row, requested);
         if outcome.is_none() {
@@ -147,7 +146,7 @@ impl Kept {
         };
         let mut row = Row {
             pr: self.pr.clone(),
-            versions: versions_text(&self.versions, EXTRACTOR_VERSION),
+            versions: versions_text(&self.versions),
             merge_base: self.merge_base.clone(),
             head: self.head.clone(),
             sum: String::new(),
@@ -182,10 +181,10 @@ fn sum(row: &Row) -> String {
     sha256_hex(encode(&Value::List(parts.to_vec())).as_bytes())
 }
 
-/// The versions an entry is good for: segmentation, analyzers, passes and code extractor.
-pub(super) fn versions_text(versions: &Versions, extractor: u32) -> String {
+/// The versions an entry is good for: segmentation, passes and analyzers, the code extractor in theirs (`indexed_version`).
+pub(super) fn versions_text(versions: &Versions) -> String {
     let segmentation = &versions.segmentation;
-    let mut out = format!("{segmentation} passes={PASSES_VERSION} extractor={extractor}");
+    let mut out = format!("{segmentation} passes={PASSES_VERSION}");
     for (name, version) in &versions.analyzers {
         out.push_str(&format!(" {name}={version}"));
     }

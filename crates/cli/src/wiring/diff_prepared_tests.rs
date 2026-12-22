@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use anvil_codegraph::{EXTRACTOR_VERSION, extract_rust};
+use anvil_codegraph::extract_rust;
 use anvil_core::{
     ActionError, Author, Change, Context, Module, ModuleStore, Position, Principal, SimClock,
     Store, Value, encode,
@@ -323,14 +323,13 @@ fn another_merge_base_is_another_analysis_and_replaces_the_entry() {
 #[test]
 fn an_entry_of_other_versions_is_not_served() {
     let v = versions();
-    let now = versions_text(&v, EXTRACTOR_VERSION);
-    assert_ne!(now, versions_text(&v, EXTRACTOR_VERSION + 1));
+    let now = versions_text(&v);
     let mut other = v.clone();
     other.analyzers.insert("rules".into(), "0".into());
-    assert_ne!(now, versions_text(&other, EXTRACTOR_VERSION));
+    assert_ne!(now, versions_text(&other));
     let mut other = v.clone();
     other.segmentation = "canon-0".into();
-    assert_ne!(now, versions_text(&other, EXTRACTOR_VERSION));
+    assert_ne!(now, versions_text(&other));
     // the row on disk names the extractor: the same row under another one is a miss
     let f = fixture("versions");
     f.report();
@@ -339,7 +338,11 @@ fn an_entry_of_other_versions_is_not_served() {
     let row = db
         .get(PR, &now, &f.base, &f.head)
         .expect("under these versions");
-    let older = versions_text(&v, EXTRACTOR_VERSION - 1);
+    let mut other = v.clone();
+    other
+        .analyzers
+        .insert("structural".into(), "1+extractor-3".into());
+    let older = versions_text(&other);
     let moved = anvil_sqlite::prepared::Row {
         versions: older,
         ..row
@@ -439,7 +442,7 @@ fn an_entry_that_does_not_hold_together_is_dropped() {
     f.report();
     f.plant();
     let db = Prepared::open(&f.file(), &f.owner()).unwrap();
-    let now = versions_text(&versions(), EXTRACTOR_VERSION);
+    let now = versions_text(&versions());
     let good = db.get(PR, &now, &f.base, &f.head).unwrap();
     let altered = |row: anvil_sqlite::prepared::Row| {
         assert!(db.put(&row, u64::MAX, &|_, _| true));
@@ -471,7 +474,8 @@ fn a_pull_request_leaves_the_file_when_its_head_moved_or_a_whole_list_no_longer_
     };
     // `(rows of the list, truncated, is #8 still kept once #7 is written)`
     let (h, m) = (f.head.as_str(), f.mid.as_str());
-    let cases: [(&[(&str, &str, &str)], bool, bool); 6] = [
+    type Case<'a> = (&'a [(&'a str, &'a str, &'a str)], bool, bool);
+    let cases: [Case; 6] = [
         (&[(PR, h, "open"), ("O/r#8", h, "open")], false, true),
         (&[(PR, h, "open"), (other, m, "open")], false, false),
         (&[(PR, h, "open"), (other, m, "open")], true, false),
