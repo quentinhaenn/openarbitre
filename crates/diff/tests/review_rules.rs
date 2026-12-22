@@ -5,9 +5,13 @@ mod review_common;
 use std::collections::BTreeMap;
 
 use anvil_core::Value;
-use anvil_diff::model::{Decision, Rationale, Stmt};
+use anvil_diff::model::{Decision, Evidence, Qualification, Range, Rationale, Ref, Stmt};
 use anvil_diff::review::{State, Verdict, compare, presented, review_revision, snapshot, state};
 use review_common::*;
+
+type Edit = (&'static str, fn(&mut Decision));
+/// What, verdicts with their revision, answered, state at `r1`.
+type Case = (&'static str, Vec<(Verdict, &'static str)>, bool, State);
 
 fn quoted(text: &str, id: &str, quote: &str) -> Stmt {
     let source = [
@@ -24,6 +28,29 @@ fn quoted(text: &str, id: &str, quote: &str) -> Stmt {
     }
 }
 
+/// `by`: the scope of what vouches for the claim.
+fn source(by: &str, claim: &str) -> Evidence {
+    Evidence {
+        kind: "context".into(),
+        reference: Ref {
+            ty: "git_blob".into(),
+            id: "src/a.rs".into(),
+            revision: "h1".into(),
+        },
+        path: None,
+        side: None,
+        range: Some(Range { start: 4, end: 4 }),
+        symbol: None,
+        role: "supports".into(),
+        claim: claim.into(),
+        support: vec![Qualification {
+            kind: "inferred".into(),
+            scope: by.into(),
+            reference: None,
+        }],
+    }
+}
+
 fn full() -> Decision {
     Decision {
         before: quoted("one lock", "pr-1", "we take one lock"),
@@ -31,6 +58,7 @@ fn full() -> Decision {
         risks: vec![quoted("a race", "pr-1", "may race")],
         questions: vec!["is it safe?".into()],
         alternatives: vec![s("two locks")],
+        evidence: vec![source("engine", "line 4 changed"), source("model", "held")],
         ..decision("d-lock", &["src/a.rs#1:new:4"])
     }
 }
@@ -39,7 +67,7 @@ fn full() -> Decision {
 fn st223_each_presented_field_moves_the_review_revision() {
     let base = review_revision(&full(), "ev-1");
     assert_eq!(base.len(), 64);
-    let edits: [(&str, fn(&mut Decision)); 11] = [
+    let edits: [Edit; 13] = [
         ("category", |d| d.category = "data".into()),
         ("importance", |d| d.importance = "high".into()),
         ("before", |d| d.before.text = "no lock".into()),
@@ -55,6 +83,12 @@ fn st223_each_presented_field_moves_the_review_revision() {
         }),
         ("question", |d| d.questions.clear()),
         ("alternative", |d| d.alternatives.push(s("three"))),
+        ("role of a source", |d| {
+            d.evidence[1].role = "contradicts".into()
+        }),
+        ("claim of a source", |d| {
+            d.evidence[1].claim = "not held".into()
+        }),
     ];
     for (what, edit) in edits {
         let mut d = full();
@@ -68,7 +102,14 @@ fn st223_each_presented_field_moves_the_review_revision() {
 #[test]
 fn st223_ids_and_places_do_not_move_the_review_revision() {
     let base = review_revision(&full(), "ev-1");
-    let edits: [(&str, fn(&mut Decision)); 4] = [
+    let edits: [Edit; 5] = [
+        (
+            "place of a source, and what Anvil says of the change",
+            |d| {
+                d.evidence[1].range = None;
+                d.evidence[0].claim = "line 9 changed".into();
+            },
+        ),
         ("source id", |d| {
             d.before = quoted("one lock", "pr-2", "we take one lock")
         }),
@@ -96,6 +137,7 @@ fn st223_presented_names_every_field_with_the_quote_text() {
             "alternatives",
             "before",
             "category",
+            "claims",
             "importance",
             "questions",
             "rationale",
@@ -116,7 +158,7 @@ fn st223_presented_names_every_field_with_the_quote_text() {
 #[test]
 fn st223_state_table() {
     use Verdict::*;
-    let cases: [(&str, Vec<(Verdict, &str)>, bool, State); 12] = [
+    let cases: [Case; 13] = [
         ("none", vec![], false, State::ToReview),
         ("accepted", vec![(Accepted, "r1")], false, State::Accepted),
         ("rejected", vec![(Rejected, "r1")], false, State::Rejected),
@@ -174,6 +216,12 @@ fn st223_state_table() {
             false,
             State::Stale,
         ),
+        (
+            "acknowledged, back with another content",
+            vec![(Rejected, "r0"), (Acknowledged, "r0")],
+            false,
+            State::ToReview,
+        ),
     ];
     for (what, log, answered, want) in cases {
         let mut log: Vec<_> = log.into_iter().map(|(v, r)| entry("d-a", v, r)).collect();
@@ -209,6 +257,7 @@ fn st223_compare_names_what_holds_and_both_values_of_what_differs() {
             "alternatives",
             "before",
             "category",
+            "claims",
             "evidence.floor",
             "questions",
             "rationale",

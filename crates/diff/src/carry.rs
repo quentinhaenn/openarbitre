@@ -21,7 +21,7 @@ use crate::revision;
 pub enum Fate {
     /// Still changed, at these occurrences of the current head.
     Followed(Vec<String>),
-    /// Its lines are no longer changed.
+    /// Its lines are no longer changed, nor its text elsewhere in the file.
     Gone,
     /// Cannot be told; never read as gone.
     Unmapped,
@@ -37,7 +37,7 @@ pub struct Withdrawn {
     pub successors: Vec<String>,
     /// Occurrences of the current head that were candidates.
     pub candidates: Vec<String>,
-    /// Each block it cited, and what became of it; empty when it was not recorded.
+    /// Each block it cited, and what became of it; empty: not recorded, or no block cited.
     pub blocks: BTreeMap<String, Fate>,
 }
 
@@ -290,18 +290,23 @@ fn occurrences(found: &[&Found], next: &[Placed]) -> Vec<String> {
     set.into_iter().map(String::from).collect()
 }
 
-/// What became of one previous block (ST-223 RG-7).
-fn fate(found: Option<&Found>, next: &[Placed]) -> Fate {
-    let Some(f) = found.filter(|f| f.mapped) else {
+/// What became of the previous block `p` (ST-223 RG-7); `claimed` counts the former blocks each
+/// block of `next` matches.
+// ponytail: a hunk moved to another file reads as gone, its content hash holds the path.
+fn fate(p: Option<(&Placed, &Found)>, next: &[Placed], claimed: &[usize]) -> Fate {
+    let Some((p, f)) = p.filter(|(_, f)| f.mapped) else {
         return Fate::Unmapped;
     };
-    let mut touching = f.touching.iter().map(|n| next.get(*n));
-    if touching.any(|b| b.is_none_or(|b| b.anchor.is_none())) {
+    let unplaced = |n: &usize| next.get(*n).is_none_or(|b| b.anchor.is_none());
+    let mut twins = next.iter().zip(claimed);
+    if f.touching.iter().any(unplaced) {
         Fate::Unmapped
-    } else if f.touching.is_empty() {
-        Fate::Gone
-    } else {
+    } else if !f.touching.is_empty() {
         Fate::Followed(occurrences(&[f], next))
+    } else if twins.any(|(b, n)| *n == 0 && b.block.content == p.block.content) {
+        Fate::Unmapped
+    } else {
+        Fate::Gone
     }
 }
 
@@ -531,6 +536,11 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
         .enumerate()
         .map(|(n, p)| (p.block.occurrence.as_str(), n))
         .collect();
+    let of_block = |o: &str| {
+        let n = index.get(o);
+        let p = n.and_then(|n| Some((before.get(*n)?, found.get(*n)?)));
+        fate(p, &next, &claimed)
+    };
     let mut out = Carry::default();
     if matches!(base, Base::Unknown) {
         out.limits.push(limit(
@@ -544,8 +554,10 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
             .iter()
             .filter_map(|o| found.get(*index.get(o.as_str())?))
             .collect();
-        let now = |o: &str| fate(index.get(o).and_then(|n| found.get(*n)), &next);
-        let blocks = w.blocks.iter().map(|(b, f)| (b.clone(), later(f, now)));
+        let blocks = w
+            .blocks
+            .iter()
+            .map(|(b, f)| (b.clone(), later(f, of_block)));
         out.withdrawn.push(Withdrawn {
             blocks: blocks.collect(),
             candidates: occurrences(&of, &next),
@@ -614,10 +626,7 @@ pub fn carry(i: &Inputs, prev: &Previous) -> Carry {
             } else {
                 "ambiguous"
             };
-            let blocks = cited.iter().map(|o| {
-                let found = index.get(o).and_then(|n| found.get(*n));
-                (o.to_string(), fate(found, &next))
-            });
+            let blocks = cited.iter().map(|o| (o.to_string(), of_block(o)));
             let places = occurrences(&of, &next);
             out.withdrawn
                 .push(withdrawn(d, reason, places, blocks.collect()));

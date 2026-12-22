@@ -2,12 +2,15 @@
 
 mod review_common;
 
+use std::collections::BTreeMap;
+
 use anvil_diff::carry::Fate;
 use anvil_diff::lineage::{
-    Carrier, Objection, Outcome, Outstanding, Resolution, carriers, objections, outstanding, owes,
-    resolve,
+    Carrier, Lineage, Objection, Outstanding, Resolution, Resolved, carriers, last_revision,
+    objections, outstanding, owes, resolve,
 };
 use anvil_diff::model::Decision;
+use anvil_diff::request::{Now, Pointed, allowed_actions};
 use anvil_diff::review::{Entry, Verdict};
 use anvil_diff::verdict;
 use review_common::*;
@@ -123,6 +126,89 @@ fn st223_a_part_no_successor_explains_is_still_owed_by_the_withdrawn_one() {
     assert_eq!(carriers(&ds, &v, &l), [gone("d-a")]);
 }
 
+/// A neighbour on the same block, accepted before it became a successor, clears nothing: the
+/// pilot had not been told that it takes the rejection over.
+#[test]
+fn st223_an_acceptance_older_than_the_succession_clears_nothing() {
+    let at = |d: &str, v: Verdict, at: i64| Entry {
+        at,
+        ..entry(d, v, "r1")
+    };
+    let named = |at: i64| Lineage {
+        at,
+        ..lineage(
+            "d-a",
+            &["d-x"],
+            &[(B1, followed(&[B1])), ("src/a.rs#9", Fate::Gone)],
+        )
+    };
+    let ds = [on("d-x", &[B1])];
+    let before = [at("d-x", Accepted, 1), at("d-a", Rejected, 2)];
+    assert_eq!(carriers(&ds, &before, &[named(5)]), [gone("d-a")]);
+    let late = [at("d-a", Rejected, 2), at("d-x", Accepted, 3)];
+    assert_eq!(carriers(&ds, &late, &[named(5)]), [gone("d-a")]);
+    // neither a question nor an acceptance of the very moment is a later verdict
+    let mut v = before.to_vec();
+    v.push(at("d-x", ClarificationRequested, 6));
+    assert_eq!(carriers(&ds, &v, &[named(5)]), [gone("d-a")]);
+    assert_eq!(carriers(&ds, &before, &[named(1)]), [gone("d-a")]);
+    // cleared by the acknowledgement, or by a verdict given once it was named
+    let mut acked = before.to_vec();
+    acked.push(at("d-a", Acknowledged, 6));
+    assert_eq!(carriers(&ds, &acked, &[named(5)]), []);
+    v.push(at("d-x", Accepted, 7));
+    assert_eq!(carriers(&ds, &v, &[named(5)]), []);
+    // the next reports write the lineage again: the first naming counts
+    assert_eq!(carriers(&ds, &v, &[named(5), named(9)]), []);
+}
+
+/// The store does not list lineages by time.
+#[test]
+fn st223_the_order_of_the_lineage_records_does_not_matter() {
+    let old = lineage("d-a", &["d-b"], &[(B1, followed(&[B1]))]);
+    let new = Lineage {
+        at: 5,
+        ..lineage("d-a", &["d-b"], &[(B1, Fate::Unmapped)])
+    };
+    let v = log(&[("d-a", Rejected), ("d-b", Accepted)]);
+    let ds = [on("d-b", &[B1])];
+    for l in [[old.clone(), new.clone()], [new, old]] {
+        assert_eq!(carriers(&ds, &v, &l), [gone("d-a")]);
+    }
+}
+
+/// Every withdrawn carrier can be cleared, a damaged store included: otherwise nothing would ever
+/// merge again.
+#[test]
+fn st223_every_withdrawn_carrier_can_be_acknowledged() {
+    let l = [lineage("d-a", &["d-b"], &[(B1, followed(&[B1]))])];
+    let v = log(&[("d-a", Rejected), ("d-lost", Rejected)]);
+    let got = carriers(&[], &v, &l);
+    assert_eq!(got, [gone("d-a"), gone("d-b"), gone("d-lost")]);
+    let revision = |id: &str| last_revision(id, &v, &l);
+    assert_eq!(revision("d-a"), "r-gone", "its lineage first");
+    assert_eq!(revision("d-lost"), "r1", "else its last verdict");
+    let ids = ["d-a", "d-b", "d-lost"];
+    let now = Now {
+        head: "h".into(),
+        analysed: true,
+        decisions: BTreeMap::new(),
+        owed: ids.map(|d| (d.to_string(), revision(d))).into(),
+        blocks: BTreeMap::new(),
+    };
+    for decision in ids {
+        let review_revision = &revision(decision);
+        assert!(!review_revision.is_empty());
+        let at = Pointed::Decision {
+            decision,
+            review_revision,
+        };
+        let got = allowed_actions("h", at, &now);
+        let got: Vec<Verdict> = got.iter().map(|a| a.verdict).collect();
+        assert_eq!(got, [Acknowledged], "{decision}");
+    }
+}
+
 /// The successor is withdrawn in turn: later reports no longer name it, the rejection goes on.
 #[test]
 fn st223_a_rejection_goes_through_a_withdrawn_successor() {
@@ -204,7 +290,7 @@ fn settled(id: &str, at: i64) -> Resolution {
     Resolution {
         objection: id.into(),
         at,
-        outcome: Outcome::Settled,
+        outcome: Resolved::Settled,
         reason: "seen again".into(),
     }
 }
@@ -239,7 +325,7 @@ fn st223_an_unreadable_old_record_is_unknown_never_silence() {
         got.as_ref().is_err_and(|e| e.contains("api.changed")),
         "{got:?}"
     );
-    let Outstanding::Unknown(why) = outstanding(vec![live("d-a")], got) else {
+    let Outstanding::Unknown(why) = outstanding(Ok(vec![live("d-a")]), got) else {
         panic!("known")
     };
     assert!(why.contains("api.changed"));
@@ -247,42 +333,51 @@ fn st223_an_unreadable_old_record_is_unknown_never_silence() {
 
 #[test]
 fn st223_outstanding_lists_carriers_then_objections() {
-    let got = outstanding(vec![live("d-a")], Ok(vec![objection("api.changed", 5)]));
+    let got = outstanding(Ok(vec![live("d-a")]), Ok(vec![objection("api.changed", 5)]));
     let want = [live("d-a"), Carrier::Objection("api.changed".into())];
     assert_eq!(got, Outstanding::Known(want.to_vec()));
-    assert_eq!(outstanding(vec![], Ok(vec![])), Outstanding::Known(vec![]));
+    assert_eq!(
+        outstanding(Ok(vec![]), Ok(vec![])),
+        Outstanding::Known(vec![])
+    );
+}
+
+#[test]
+fn st223_an_unreadable_log_or_lineage_is_unknown() {
+    let got = outstanding(Err("lineage d-a".into()), Ok(vec![]));
+    assert_eq!(got, Outstanding::Unknown("lineage d-a".into()));
 }
 
 #[test]
 fn st223_resolving_an_objection() {
     let open = [objection("api.changed", 5)];
-    let go = |id: &str, outcome: Outcome, reason: &str| {
+    let go = |id: &str, outcome: Resolved, reason: &str| {
         resolve(&open, id, outcome, reason, |d| d == "d-rejected")
     };
     assert_eq!(
-        go("api.changed", Outcome::Settled, "seen again"),
+        go("api.changed", Resolved::Settled, "seen again"),
         Ok(settled("api.changed", 5))
     );
     let moved = go(
         "api.changed",
-        Outcome::Moved("d-rejected".into()),
+        Resolved::Moved("d-rejected".into()),
         "same one",
     )
     .unwrap();
-    assert_eq!(moved.outcome, Outcome::Moved("d-rejected".into()));
-    let other = Outcome::Moved("d-accepted".into());
+    assert_eq!(moved.outcome, Resolved::Moved("d-rejected".into()));
+    let other = Resolved::Moved("d-accepted".into());
     assert_eq!(
         go("api.changed", other, "x"),
         Err("objection_target_invalid")
     );
     assert_eq!(
-        go("nope", Outcome::Settled, "x"),
+        go("nope", Resolved::Settled, "x"),
         Err("objection_not_found")
     );
     let long = "x".repeat(201);
     for bad in ["", "a\nb", &long] {
-        let got = go("api.changed", Outcome::Settled, bad);
+        let got = go("api.changed", Resolved::Settled, bad);
         assert_eq!(got, Err("review_reason_invalid"), "{bad:?}");
     }
-    assert!(go("api.changed", Outcome::Settled, &long[..200]).is_ok());
+    assert!(go("api.changed", Resolved::Settled, &long[..200]).is_ok());
 }

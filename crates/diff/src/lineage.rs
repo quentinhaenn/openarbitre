@@ -10,12 +10,15 @@ use crate::review::{Entry, Verdict};
 use crate::verdict;
 
 /// One lineage record, written when a report withdraws `decision` and at each later report.
-/// Given oldest first: predecessors are read from all of them, the blocks from the last.
+/// Predecessors are read from all of them, the blocks from the latest.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lineage {
     pub decision: String,
+    pub at: i64,
+    /// Its review revision when it was withdrawn.
+    pub review_revision: String,
     pub successors: Vec<String>,
-    /// Former block to what became of it; empty when it was not recorded.
+    /// Former block to what became of it; empty: not recorded, or no block cited.
     pub blocks: BTreeMap<String, Fate>,
 }
 
@@ -44,7 +47,7 @@ pub struct Objection {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Outcome {
+pub enum Resolved {
     Settled,
     /// To a decision that already carries the pilot's rejection.
     Moved(String),
@@ -55,7 +58,7 @@ pub enum Outcome {
 pub struct Resolution {
     pub objection: String,
     pub at: i64,
-    pub outcome: Outcome,
+    pub outcome: Resolved,
     pub reason: String,
 }
 
@@ -71,8 +74,8 @@ pub fn owes(id: &str, log: &[Entry], lineages: &[Lineage]) -> bool {
             .filter(|l| l.successors.iter().any(|s| s == id));
         naming.map(|l| l.decision.as_str()).collect::<Vec<_>>()
     };
-    use Verdict::{Accepted, Acknowledged, Rejected};
-    if let Some(v) = last(id, &[Accepted, Rejected, Acknowledged]) {
+    use Verdict::{Accepted, Rejected};
+    if let Some(v) = last(id, &CLEARING) {
         return v == Rejected;
     }
     let (mut seen, mut todo) = (BTreeSet::new(), preds(id));
@@ -89,16 +92,33 @@ pub fn owes(id: &str, log: &[Entry], lineages: &[Lineage]) -> bool {
     false
 }
 
-/// RG-9: the live decisions, then the withdrawn ones, that owe. `live` is the last decision list.
+const CLEARING: [Verdict; 3] = [Verdict::Accepted, Verdict::Rejected, Verdict::Acknowledged];
+
+/// RG-9: the live decisions that owe, then the withdrawn ones whose rejection no successor took
+/// over. `live` is the last decision list.
 pub fn carriers(live: &[Decision], log: &[Entry], lineages: &[Lineage]) -> Vec<Carrier> {
     let is_live = |id: &str| live.iter().any(|d| d.id == id);
+    // A verdict given before the pilot could know of the succession takes nothing over.
+    let judged_since = |id: &str, by: &str| {
+        let naming = lineages
+            .iter()
+            .filter(|l| l.decision == id && l.successors.iter().any(|s| s == by));
+        let named = naming.map(|l| l.at).min();
+        log.iter()
+            .any(|e| e.decision == by && CLEARING.contains(&e.verdict) && Some(e.at) > named)
+    };
     let taken_over = |id: &str| {
-        let Some(l) = lineages.iter().rev().find(|l| l.decision == id) else {
+        let Some(l) = latest(id, lineages) else {
             return false;
         };
+        let successors: Vec<_> = live
+            .iter()
+            .filter(|d| l.successors.contains(&d.id))
+            .filter(|d| owes(&d.id, log, lineages) || judged_since(id, &d.id))
+            .collect();
         let cited = |place: &String| {
-            live.iter()
-                .any(|d| l.successors.contains(&d.id) && blocks_of(d).contains(place.as_str()))
+            let mut by = successors.iter();
+            by.any(|d| blocks_of(d).contains(place.as_str()))
         };
         !l.successors.is_empty()
             && !l.blocks.is_empty()
@@ -153,7 +173,7 @@ pub fn objections(
 pub fn resolve(
     open: &[Objection],
     id: &str,
-    outcome: Outcome,
+    outcome: Resolved,
     reason: &str,
     rejected: impl Fn(&str) -> bool,
 ) -> Result<Resolution, &'static str> {
@@ -164,7 +184,7 @@ pub fn resolve(
     if !verdict::valid_reason(reason) {
         return Err("review_reason_invalid");
     }
-    if matches!(&outcome, Outcome::Moved(d) if !rejected(d)) {
+    if matches!(&outcome, Resolved::Moved(d) if !rejected(d)) {
         return Err("objection_target_invalid");
     }
     Ok(Resolution {
@@ -175,11 +195,29 @@ pub fn resolve(
     })
 }
 
-/// RG-10.
-pub fn outstanding(carriers: Vec<Carrier>, open: Result<Vec<Objection>, String>) -> Outstanding {
-    match open {
+/// The review revision an acknowledgement of the withdrawn `id` names: its lineage's, else its
+/// last verdict's, else a fixed word, so that no carrier is out of reach.
+pub fn last_revision(id: &str, log: &[Entry], lineages: &[Lineage]) -> String {
+    let verdict = || log.iter().rev().find(|e| e.decision == id);
+    latest(id, lineages)
+        .map(|l| &l.review_revision)
+        .or_else(|| verdict().map(|e| &e.review_revision))
+        .map_or_else(|| "unrecorded".into(), String::clone)
+}
+
+fn latest<'a>(id: &str, lineages: &'a [Lineage]) -> Option<&'a Lineage> {
+    let of = lineages.iter().filter(|l| l.decision == id);
+    of.max_by_key(|l| l.at)
+}
+
+/// RG-10. `Err`: a log, lineage or old review record of the PR cannot be read.
+pub fn outstanding(
+    carriers: Result<Vec<Carrier>, String>,
+    open: Result<Vec<Objection>, String>,
+) -> Outstanding {
+    match carriers.and_then(|c| Ok((c, open?))) {
         Err(why) => Outstanding::Unknown(why),
-        Ok(open) => {
+        Ok((carriers, open)) => {
             let old = open.into_iter().map(|o| Carrier::Objection(o.id));
             Outstanding::Known(carriers.into_iter().chain(old).collect())
         }

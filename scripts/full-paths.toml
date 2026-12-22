@@ -21,6 +21,8 @@ Full = [
   "crates/diff/src/lib.rs",
   "crates/diff/src/summary.rs",
   "crates/diff/src/bounds.rs",
+  "crates/diff/src/carry.rs",
+  "crates/diff/src/compose.rs",
   "crates/diff/src/review.rs",
   "crates/diff/src/lineage.rs",
   "crates/diff/src/request.rs",

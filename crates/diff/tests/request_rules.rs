@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use anvil_diff::carry::Fate;
 use anvil_diff::request::*;
-use anvil_diff::review::State;
+use anvil_diff::review::{State, Verdict};
 use review_common::*;
 
 const PR: &str = "acme/app#33";
@@ -67,8 +67,9 @@ fn st223_a_target_applies_while_what_it_names_is_current() {
         (about("d-gone", "r1"), false),
         (lines("b#1"), true),
         (lines("b#3"), false),
-        (lines("b#4"), false),
-        (lines("b#5"), false),
+        // it cannot be told: the question stays
+        (lines("b#4"), true),
+        (lines("b#5"), true),
     ] {
         assert_eq!(applies(&t, &revisions, &fates), want, "{t:?}");
     }
@@ -140,10 +141,10 @@ fn st223_answer_records_once_and_says_whether_it_applies() {
     assert_eq!(other, Err("request_other_pr"));
 }
 
-fn act(kind: Kind) -> Action {
+fn act(verdict: Verdict) -> Action {
     Action {
-        kind,
-        reason_required: kind == Kind::Reject,
+        verdict,
+        reason_required: verdict == Verdict::Rejected,
         note: "",
     }
 }
@@ -172,13 +173,22 @@ fn point<'a>(decision: &'a str, review_revision: &'a str) -> Pointed<'a> {
 
 #[test]
 fn st223_allowed_actions_per_state() {
-    use Kind::{Accept, Ask, Reject};
+    use Verdict::{Accepted, ClarificationRequested, Rejected};
     for (state, want) in [
-        (State::ToReview, vec![Accept, Reject, Ask]),
-        (State::Stale, vec![Accept, Reject, Ask]),
-        (State::ClarificationRequested, vec![Accept, Reject, Ask]),
-        (State::Accepted, vec![Reject, Ask]),
-        (State::Rejected, vec![Accept, Ask]),
+        (
+            State::ToReview,
+            vec![Accepted, Rejected, ClarificationRequested],
+        ),
+        (
+            State::Stale,
+            vec![Accepted, Rejected, ClarificationRequested],
+        ),
+        (
+            State::ClarificationRequested,
+            vec![Accepted, Rejected, ClarificationRequested],
+        ),
+        (State::Accepted, vec![Rejected, ClarificationRequested]),
+        (State::Rejected, vec![Accepted, ClarificationRequested]),
     ] {
         let want: Vec<Action> = want.into_iter().map(act).collect();
         let n = now(state);
@@ -209,8 +219,8 @@ fn st223_allowed_actions_per_state() {
 fn st223_only_an_unexplained_line_can_be_asked_about() {
     let n = now(State::ToReview);
     let on = |b| allowed_actions("h2", Pointed::Block(b), &n);
-    assert_eq!(on("b#1"), [act(Kind::Ask)]);
-    assert_eq!(on("b#2"), [act(Kind::Ask)]);
+    assert_eq!(on("b#1"), [act(Verdict::ClarificationRequested)]);
+    assert_eq!(on("b#2"), [act(Verdict::ClarificationRequested)]);
     for b in ["b#3", "b#4", "b#9"] {
         assert_eq!(on(b), [], "{b}");
     }
@@ -221,7 +231,7 @@ fn st223_only_an_unexplained_line_can_be_asked_about() {
 fn st223_a_withdrawn_carrier_can_only_be_acknowledged() {
     let n = now(State::ToReview);
     let got = allowed_actions("h2", point("d-w", "r5"), &n);
-    assert_eq!(got, [act(Kind::Acknowledge)]);
+    assert_eq!(got, [act(Verdict::Acknowledged)]);
     assert_eq!(allowed_actions("h2", point("d-w", "r4"), &n), []);
     assert_eq!(allowed_actions("h1", point("d-w", "r5"), &n), []);
 }
@@ -235,7 +245,7 @@ fn st223_without_analysis_a_carrier_is_cleared_by_its_own_gesture() {
         ..now(State::Rejected)
     };
     let want = Action {
-        kind: Kind::Acknowledge,
+        verdict: Verdict::Acknowledged,
         reason_required: true,
         note: NOT_ANALYSED,
     };

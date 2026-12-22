@@ -61,12 +61,16 @@ pub fn entry(decision: &str, verdict: Verdict, revision: &str) -> Entry {
         decision: decision.into(),
         verdict,
         review_revision: revision.into(),
+        at: 10,
     }
 }
 
+/// Written before every verdict of `entry`.
 pub fn lineage(decision: &str, successors: &[&str], blocks: &[(&str, Fate)]) -> Lineage {
     Lineage {
         decision: decision.into(),
+        at: 0,
+        review_revision: "r-gone".into(),
         successors: strings(successors),
         blocks: blocks
             .iter()

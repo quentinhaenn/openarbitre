@@ -18,7 +18,7 @@ pub enum Cycle {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Outcome {
+pub enum Ran {
     /// No result at this head.
     NotRun,
     /// Why: failed, drifted, vacuous or missing.
@@ -29,7 +29,7 @@ pub enum Outcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Check {
     pub name: String,
-    pub outcome: Outcome,
+    pub outcome: Ran,
 }
 
 /// The report against the required profile.
@@ -59,7 +59,7 @@ pub struct Facts {
     pub laws: Read<Vec<Check>>,
     pub tests: Read<Vec<Check>>,
     pub analysis: Read<Analysis>,
-    /// The decisions, and how many requests are open.
+    /// The decisions, and how many questions on lines are open: one on a decision is in its state.
     pub review: Read<(Vec<Reviewed>, usize)>,
     /// Lines or facts nobody explains: in a Full zone, then elsewhere.
     pub residuals: Read<(u32, u32)>,
@@ -165,7 +165,7 @@ fn overridable(code: &str, text: impl Into<String>) -> Reason {
 fn warning(code: &str, text: impl Into<String>) -> Reason {
     Reason {
         level: Level::Warning,
-        ..overridable(code, text)
+        ..refused(code, text)
     }
 }
 
@@ -250,15 +250,15 @@ fn checks(noun: &str, all: &[Check], not_run: fn(&str, String) -> Reason) -> Vec
         return vec![warning(&format!("{noun}s_absent"), text)];
     }
     let reason = |Check { name, outcome }: &Check| match outcome {
-        Outcome::NotRun => {
+        Ran::NotRun => {
             let text = format!("The {noun} {name} has no result at this head.");
             Some(not_run(&format!("{noun}_not_run"), text))
         }
-        Outcome::Failed(why) => {
+        Ran::Failed(why) => {
             let text = format!("The {noun} {name} does not pass: {why}.");
             Some(overridable(&format!("{noun}_failed"), text))
         }
-        Outcome::Passed => None,
+        Ran::Passed => None,
     };
     all.iter().filter_map(reason).collect()
 }
@@ -361,6 +361,7 @@ pub fn lift(mut rows: Vec<Row>, o: Option<&Override>, now: &Bound) -> Vec<Row> {
     for r in rows.iter_mut().flat_map(|r| &mut r.reasons) {
         if r.level == Level::Refused && r.override_allowed && o.codes.contains(&r.code) {
             r.level = Level::Warning;
+            r.override_allowed = false;
         }
     }
     rows

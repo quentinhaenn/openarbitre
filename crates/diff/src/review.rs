@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use anvil_core::Value;
 
 use crate::account::digest;
+use crate::compose::by_model;
 use crate::model::{Decision, Rationale, Stmt};
 use crate::revision::{quote, s};
 
@@ -22,6 +23,8 @@ pub struct Entry {
     pub decision: String,
     pub verdict: Verdict,
     pub review_revision: String,
+    /// Same clock as `Lineage::at`.
+    pub at: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,13 +37,16 @@ pub enum State {
     Stale,
 }
 
-/// The fields the pilot is shown, sources reduced to the text of their quote (RG-1).
+/// The fields the pilot is shown (RG-1). A quote is its text alone, `claims` what the model says of
+/// each source: ids, revisions and places change at each head.
 pub fn presented(d: &Decision) -> BTreeMap<String, Value> {
     let stmt = |x: &Stmt| {
         let mut m = BTreeMap::from([("text".into(), s(&x.text)), ("basis".into(), s(&x.basis))]);
         m.extend(quote(x).map(|q| ("quote".into(), s(q))));
         Value::Object(m)
     };
+    let claims = d.evidence.iter().filter(|e| by_model(e));
+    let claims = claims.map(|e| Value::List(vec![s(&e.role), s(&e.claim)]));
     let rationale = match &d.rationale {
         Rationale::Stmt(x) => stmt(x),
         Rationale::Unknown => s("unknown"),
@@ -50,6 +56,7 @@ pub fn presented(d: &Decision) -> BTreeMap<String, Value> {
         ("alternatives", Value::List(d.alternatives.clone())),
         ("before", stmt(&d.before)),
         ("category", s(&d.category)),
+        ("claims", Value::List(claims.collect())),
         ("importance", s(&d.importance)),
         (
             "questions",
@@ -81,14 +88,13 @@ pub fn state(decision: &str, now: &str, log: &[Entry], answered: bool) -> State 
     let Some(last) = log.iter().rev().find(|e| e.decision == decision) else {
         return State::ToReview;
     };
-    if last.review_revision != now {
-        return State::Stale;
-    }
     match last.verdict {
+        Verdict::Acknowledged => State::ToReview,
+        _ if last.review_revision != now => State::Stale,
         Verdict::Accepted => State::Accepted,
         Verdict::Rejected => State::Rejected,
         Verdict::ClarificationRequested if !answered => State::ClarificationRequested,
-        Verdict::ClarificationRequested | Verdict::Acknowledged => State::ToReview,
+        Verdict::ClarificationRequested => State::ToReview,
     }
 }
 

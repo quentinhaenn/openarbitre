@@ -9,7 +9,7 @@ fn good() -> Facts {
     let passed = || {
         vec![Check {
             name: "c".into(),
-            outcome: Outcome::Passed,
+            outcome: Ran::Passed,
         }]
     };
     Facts {
@@ -36,7 +36,7 @@ fn judged(importance: &str, state: State) -> Reviewed {
     }
 }
 
-fn check(outcome: Outcome) -> Read<Vec<Check>> {
+fn check(outcome: Ran) -> Read<Vec<Check>> {
     Ok(vec![Check {
         name: "expiry".into(),
         outcome,
@@ -58,6 +58,15 @@ fn said(f: &Facts) -> Vec<(&'static str, Level, Vec<String>, bool)> {
 }
 
 type Edit = fn(&mut Facts);
+/// What, edit, then the only row that speaks: dimension, state, codes, override allowed.
+type Case = (
+    &'static str,
+    Edit,
+    &'static str,
+    Level,
+    &'static [&'static str],
+    bool,
+);
 
 const NO: bool = false;
 const YES: bool = true;
@@ -84,11 +93,11 @@ fn st223_all_good_merges_with_nine_ok_rows_in_the_order_of_the_matrix() {
     assert!(merges(&rows));
 }
 
-/// RG-19, one fact at a time: `(what, edit, row, state, codes, override)`.
+/// RG-19, one fact at a time.
 #[test]
 fn st223_the_matrix() {
     use Level::{Refused, Warning};
-    let cases: Vec<(&str, Edit, &str, Level, &[&str], bool)> = vec![
+    let cases: Vec<Case> = vec![
         (
             "no work item",
             |f| f.cycle = Ok(Cycle::NoWorkItem),
@@ -189,7 +198,7 @@ fn st223_the_matrix() {
         ),
         (
             "law not run",
-            |f| f.laws = check(Outcome::NotRun),
+            |f| f.laws = check(Ran::NotRun),
             "laws",
             Refused,
             &["law_not_run"],
@@ -197,7 +206,7 @@ fn st223_the_matrix() {
         ),
         (
             "law fails",
-            |f| f.laws = check(Outcome::Failed("vacuous".into())),
+            |f| f.laws = check(Ran::Failed("vacuous".into())),
             "laws",
             Refused,
             &["law_failed"],
@@ -213,7 +222,7 @@ fn st223_the_matrix() {
         ),
         (
             "test not run",
-            |f| f.tests = check(Outcome::NotRun),
+            |f| f.tests = check(Ran::NotRun),
             "tests",
             Warning,
             &["test_not_run"],
@@ -221,7 +230,7 @@ fn st223_the_matrix() {
         ),
         (
             "test fails",
-            |f| f.tests = check(Outcome::Failed("red".into())),
+            |f| f.tests = check(Ran::Failed("red".into())),
             "tests",
             Refused,
             &["test_failed"],
@@ -297,7 +306,14 @@ fn st223_the_matrix() {
         edit(&mut f);
         let codes: Vec<String> = codes.iter().map(|c| c.to_string()).collect();
         assert_eq!(said(&f), [(row, state, codes, free)], "{what}");
-        assert_eq!(merges(&merge_verdict(&f)), state != Refused, "{what}");
+        let rows = merge_verdict(&f);
+        assert_eq!(merges(&rows), state != Refused, "{what}");
+        // nothing to override in a warning
+        let mut all = rows.iter().flat_map(|r| &r.reasons);
+        assert!(
+            all.all(|r| r.level == Refused || !r.override_allowed),
+            "{what}"
+        );
     }
 }
 
@@ -496,4 +512,49 @@ fn st223_a_rejection_on_an_unavailable_head_takes_both_gestures() {
     assert!(merged(&f, Some(&o)), "both");
     f.rejections = Outstanding::Known(vec![Carrier::Withdrawn("d-a".into())]);
     assert!(!merged(&f, Some(&o)), "overridden, not acknowledged");
+}
+
+#[test]
+fn st223_absent_checks_are_said_beside_a_refusal_of_the_cycle() {
+    let mut f = good();
+    f.cycle = Ok(Cycle::Item {
+        refusals: vec!["code is in_progress".into()],
+        checks_absent: true,
+    });
+    let codes = vec!["cycle_refused".to_string(), "checks_absent".into()];
+    assert_eq!(said(&f), [("cycle", Level::Refused, codes, NO)]);
+}
+
+#[test]
+fn st223_a_lifted_refusal_is_not_offered_for_override_again() {
+    let mut f = good();
+    f.analysis = Ok(Analysis::Partial("x".into()));
+    let o = over(&["analysis_partial"]);
+    let lifted = lift(merge_verdict(&f), Some(&o), &o.bound);
+    assert!(!override_allowed(&lifted, &o.codes));
+    assert!(
+        lifted
+            .iter()
+            .flat_map(|r| &r.reasons)
+            .all(|r| !r.override_allowed)
+    );
+}
+
+/// Each sentence names the decision, and says "acknowledge" only where that is the way out.
+#[test]
+fn st223_the_texts_of_a_rejection_name_it_and_its_way_out() {
+    let mut f = good();
+    f.rejections = Outstanding::Known(vec![
+        Carrier::Decision("d-live".into()),
+        Carrier::Withdrawn("d-gone".into()),
+        Carrier::Objection("api.old".into()),
+    ]);
+    let rows = merge_verdict(&f);
+    let texts: Vec<&str> = rows[2].reasons.iter().map(|r| r.text.as_str()).collect();
+    let says = |n: usize, id: &str, way: bool| {
+        texts[n].contains(id) && texts[n].contains("acknowledge") == way
+    };
+    assert!(says(0, "d-live", false), "{texts:?}");
+    assert!(says(1, "d-gone", true), "{texts:?}");
+    assert!(says(2, "api.old", false), "{texts:?}");
 }

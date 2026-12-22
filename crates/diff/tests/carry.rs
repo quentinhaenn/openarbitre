@@ -1050,3 +1050,54 @@ fn st223_a_block_that_may_be_one_without_a_place_is_unmapped() {
     let got = follow(&one, &ds, &[], &next).withdrawn;
     assert_eq!(fates(&got[0]), [("src/a.txt#1", Fate::Unmapped)]);
 }
+
+/// Followed on one head, then the base rewrites its lines: no longer told, never read as gone.
+#[test]
+fn st223_a_followed_block_can_become_unmapped() {
+    let d = repo("car-later-unmapped");
+    let b = commit(&d, &[("src/a.txt", &lines(20, &[]))], "b");
+    let one = at(
+        &d,
+        &b,
+        &head(&d, &b, &lines(20, &[(5, "five"), (15, "fifteen")])),
+    );
+    let ds = one
+        .composed(Default::default(), |_| {
+            vec![answer("d-two", &one.all_of(&["src/a.txt"]), &[])]
+        })
+        .decisions;
+    let two = at(&d, &b, &head(&d, &b, &lines(20, &[(15, "fifteen")])));
+    let got = follow(&one, &ds, &[], &two).withdrawn;
+    let b2 = head(&d, &b, &lines(20, &[(15, "rewritten")]));
+    let three = at(&d, &b2, &head(&d, &b2, &lines(20, &[(15, "fifteen")])));
+    let later = follow(&two, &[], &got, &three).withdrawn;
+    assert_eq!(
+        fates(&later[0]),
+        [("src/a.txt#1", Fate::Gone), ("src/a.txt#2", Fate::Unmapped)]
+    );
+}
+
+/// Same text changed elsewhere in the file: the block may have moved there. The twin of another
+/// former block is not that.
+#[test]
+fn st223_a_hunk_moved_along_the_same_base_is_unmapped_and_a_known_twin_is_not() {
+    let d = repo("car-moved-hunk");
+    let body = |edit: &[(u32, &str)]| {
+        let mut all = vec![(8, "dup"), (15, "dup")];
+        all.retain(|(l, _)| edit.iter().all(|(e, _)| e != l));
+        all.extend(edit);
+        lines(20, &all)
+    };
+    let b = commit(&d, &[("src/a.txt", &body(&[]))], "b");
+    let first = at(&d, &b, &head(&d, &b, &body(&[(8, "new")])));
+    let ds = decisions(&first, &[("d-dup", 0)]);
+    let moved = at(&d, &b, &head(&d, &b, &body(&[(15, "new")])));
+    let got = follow(&first, &ds, &[], &moved).withdrawn;
+    assert_eq!(fates(&got[0]), [("src/a.txt#1", Fate::Unmapped)]);
+    // both were changed already, the first is undone
+    let both = at(&d, &b, &head(&d, &b, &body(&[(8, "new"), (15, "new")])));
+    let ds = decisions(&both, &[("d-one", 0), ("d-two", 1)]);
+    let got = follow(&both, &ds, &[], &moved);
+    assert_eq!(ids(&got.kept), ["d-two"]);
+    assert_eq!(fates(&got.withdrawn[0]), [("src/a.txt#1", Fate::Gone)]);
+}

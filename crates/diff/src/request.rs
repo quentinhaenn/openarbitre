@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::carry::Fate;
-use crate::review::State;
+use crate::review::{State, Verdict};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
@@ -47,7 +47,7 @@ pub struct Answer {
     pub at: i64,
 }
 
-/// RG-13. `revisions`: review revision per live decision; `fates`: what became of the blocks of
+/// RG-13; a block nobody can follow still applies: only the pilot closes its question. `revisions`: review revision per live decision; `fates`: what became of the blocks of
 /// the report the request names.
 pub fn applies(
     target: &Target,
@@ -59,7 +59,7 @@ pub fn applies(
             decision,
             review_revision,
         } => revisions.get(decision) == Some(review_revision),
-        Target::Lines { block, .. } => matches!(fates.get(block), Some(Fate::Followed(_))),
+        Target::Lines { block, .. } => fates.get(block) != Some(&Fate::Gone),
     }
 }
 
@@ -118,17 +118,10 @@ pub fn answer(
     }))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
-    Accept,
-    Reject,
-    Ask,
-    Acknowledge,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Action {
-    pub kind: Kind,
+    /// `ClarificationRequested` to ask, on a line too.
+    pub verdict: Verdict,
     pub reason_required: bool,
     /// What to tell the pilot first, empty when nothing.
     pub note: &'static str,
@@ -163,19 +156,23 @@ pub struct Now {
 
 /// RG-15; the writes call it too. Empty when the head or the review revision is not current.
 pub fn allowed_actions(head: &str, at: Pointed, now: &Now) -> Vec<Action> {
+    use Verdict::{Accepted, Acknowledged, ClarificationRequested, Rejected};
     if head != now.head {
         return vec![];
     }
-    let act = |kind| Action {
-        kind,
-        reason_required: kind == Kind::Reject,
+    let act = |verdict| Action {
+        verdict,
+        reason_required: verdict == Rejected,
         note: "",
     };
     let (decision, revision) = match at {
         Pointed::Block(block) => {
             let state = now.blocks.get(block).map(String::as_str);
             let asks = now.analysed && matches!(state, Some("unexplained" | "partial"));
-            return asks.then(|| act(Kind::Ask)).into_iter().collect();
+            return asks
+                .then(|| act(ClarificationRequested))
+                .into_iter()
+                .collect();
         }
         Pointed::Decision {
             decision,
@@ -185,21 +182,21 @@ pub fn allowed_actions(head: &str, at: Pointed, now: &Now) -> Vec<Action> {
     let owed = now.owed.get(decision).is_some_and(|r| r == revision);
     if !now.analysed {
         let clear = Action {
-            kind: Kind::Acknowledge,
+            verdict: Acknowledged,
             reason_required: true,
             note: NOT_ANALYSED,
         };
         return owed.then_some(clear).into_iter().collect();
     }
     let live = now.decisions.get(decision).filter(|(r, _)| r == revision);
-    let kinds: &[Kind] = match live.map(|(_, state)| state) {
+    let verdicts: &[Verdict] = match live.map(|(_, state)| state) {
         Some(State::ToReview | State::Stale | State::ClarificationRequested) => {
-            &[Kind::Accept, Kind::Reject, Kind::Ask]
+            &[Accepted, Rejected, ClarificationRequested]
         }
-        Some(State::Accepted) => &[Kind::Reject, Kind::Ask],
-        Some(State::Rejected) => &[Kind::Accept, Kind::Ask],
-        None if owed => &[Kind::Acknowledge],
+        Some(State::Accepted) => &[Rejected, ClarificationRequested],
+        Some(State::Rejected) => &[Accepted, ClarificationRequested],
+        None if owed => &[Acknowledged],
         None => &[],
     };
-    kinds.iter().copied().map(act).collect()
+    verdicts.iter().copied().map(act).collect()
 }
