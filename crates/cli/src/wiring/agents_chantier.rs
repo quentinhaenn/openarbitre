@@ -243,7 +243,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
     let phases = || {
         lines(
             "phase",
-            "NAME=ROLE[,ROLE...] (add :auto when the pilot need not validate), in order.",
+            "NAME=ROLE[,ROLE...] (add :auto when the pilot need not validate; a document phase always needs the pilot), in order.",
         )
     };
     let listed = vec![

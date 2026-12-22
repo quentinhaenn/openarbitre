@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use anvil_agents::resource::scoped_chantier_of_path;
 use anvil_core::{
     ActionDescriptor, ActionError, Author, Clock, Context, LocalBoxFuture, Module, ModuleStore,
     Output, Principal, Problem, Property, Schema, Store, StoreError, Value,
@@ -13,7 +14,7 @@ use anvil_memory::record::Project;
 use anvil_sqlite::SqliteStore;
 
 use super::foundation::{action, list, object, prop, string, text};
-use crate::modules::agents::proven;
+use crate::modules::agents::{data_dir, proven};
 
 pub struct Repo;
 
@@ -130,10 +131,16 @@ pub(crate) fn verifiable(
             if !Path::new(&s.copy).canonicalize().is_ok_and(|c| c == top) {
                 return Err(not_allowed("a session verifies its own working copy only"));
             }
+            let data = data_dir(store.path()).display().to_string();
+            // ST-209 G3: the project the copy was cut for, else the repository's (#594)
+            let cut = scoped_chantier_of_path(&data, &s.copy).and_then(|(p, _)| p);
             let mine = |r: &String| crate::modules::foundation::memory::same_dir(r, &s.repo);
             projects
                 .iter()
-                .filter(|p| p.repos.iter().any(mine))
+                .filter(|p| match &cut {
+                    Some(c) => *c == anvil_agents::key::id("p-", &p.name),
+                    None => p.repos.iter().any(mine),
+                })
                 .flat_map(|p| &p.repos)
                 .collect()
         }

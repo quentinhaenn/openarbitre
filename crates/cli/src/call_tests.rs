@@ -603,6 +603,32 @@ mod st209_verify_in_execute {
         assert!(!f.ran());
     }
 
+    /// G3: the project the copy was cut for, though the repository has moved since.
+    #[test]
+    fn a_session_answers_to_the_project_its_copy_was_cut_for() {
+        let f = fx("cut");
+        let data = f.home.display().to_string();
+        let copy = PathBuf::from(anvil_agents::session::scoped_copy_path(
+            &data, "p", "c", "s-cut",
+        ));
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        git(
+            &f.declared,
+            &["worktree", "add", "-q", "-b", "cut", copy.to_str().unwrap()],
+        );
+        f.session("s-cut", &f.declared, &copy, TOKEN);
+        let me = agent(Some("s-cut"));
+        f.passes(&me, &copy);
+        // `declared` leaves project `p` for project `q`
+        let clock = SimClock::new(1_800_000_000_001);
+        let ctx = Ctx::new(&clock, Author::UiUser, "move");
+        for (name, repos) in [("p", vec![&f.other]), ("q", vec![&f.theirs, &f.declared])] {
+            let repos: Vec<String> = repos.iter().map(|r| r.display().to_string()).collect();
+            ready(ops::set_project(&f.store, &ctx, name, "employer", &repos)).unwrap();
+        }
+        f.refused(&me, &copy);
+    }
+
     #[test]
     fn the_local_command_line_has_no_limit() {
         let f = fx("cli");
@@ -665,14 +691,24 @@ mod st209_verify_in_execute {
             )]
             .into(),
         );
-        let e = d
-            .call(&Principal::UntrustedClient, "law.verify", input)
-            .map_err(DispatchError::into_action_error)
-            .expect_err("refused");
-        assert_eq!(
-            (e.category(), e.id()),
-            (Category::Refusal, "principal_forbidden")
-        );
+        let refused = |action: &str, input: Value| {
+            let e = d
+                .call(&Principal::UntrustedClient, action, input)
+                .map_err(DispatchError::into_action_error)
+                .expect_err("refused");
+            assert_eq!(
+                (e.category(), e.id()),
+                (Category::Refusal, "principal_forbidden"),
+                "{action}"
+            );
+        };
+        let Value::Object(mut check) = input.clone() else {
+            panic!("object")
+        };
+        check.insert("check".into(), Value::Bool(true));
+        refused("law.verify", input);
+        // ST-209 G2: the flag is on the action, `check` or not
+        refused("law.compile", Value::Object(check));
     }
 }
 

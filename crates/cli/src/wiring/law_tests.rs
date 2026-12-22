@@ -1858,3 +1858,14 @@ fn status_runs_no_program_of_the_repository() {
     f.status(&d);
     assert!(!marker.exists(), "a program of the repository ran");
 }
+
+// ST-209 G2: `law.compile` writes files
+#[test]
+fn compile_is_mutating_and_not_pilot_only() {
+    let a = Module::<anvil_sqlite::SqliteStore>::actions(&Law);
+    let c = a
+        .iter()
+        .find(|x| x.name == "law.compile")
+        .expect("law.compile");
+    assert_eq!((c.pilot_only, c.mutating), (false, true));
+}

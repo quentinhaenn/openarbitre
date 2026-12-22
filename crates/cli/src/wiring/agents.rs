@@ -83,7 +83,7 @@ pub(crate) use end::with_close;
 pub(crate) use session::{Proven, Who, proven, session_facts, who};
 pub(crate) use setup::with_declared;
 
-pub(crate) use exec::{ENVELOPE, envelope};
+pub(crate) use exec::{ENVELOPE, data_dir, envelope};
 
 #[cfg(test)]
 type Seam = Box<dyn FnMut(&str)>;

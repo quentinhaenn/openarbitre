@@ -3393,3 +3393,34 @@ fn a_machine_launch_without_accepted_permissions_is_refused_by_its_id_and_the_ph
         "no session record of the refused launch"
     );
 }
+
+// ST-209 G1: the actions and the stored cycle
+#[test]
+fn a_document_phase_left_to_itself_is_refused_and_nothing_is_written() {
+    let f = fx_builtin("doc-auto");
+    for phases in [["sheet=planner:auto"], ["review=reviewer:auto"]] {
+        let e = f.run(CYCLE_SET, &[], &[("phase", &phases)]).unwrap_err();
+        assert_eq!(e.id(), "phase_invalid", "{phases:?}");
+        assert!(e.message().contains("phases[0].pilot"), "{}", e.message());
+    }
+    assert_eq!(f.field("cycle", "default", "phases"), "");
+    let f = fx("doc-auto-amend");
+    f.up_to("c", 3);
+    let before = f.field(CAT, "c", "phases");
+    let phases: &[&str] = &["code=codeur", "review=reviewer:auto"];
+    let e = f
+        .run(AMEND, &[("chantier", "c")], &[("phase", phases)])
+        .unwrap_err();
+    assert!(e.message().contains("phases[1].pilot"), "{}", e.message());
+    assert_eq!(f.field(CAT, "c", "phases"), before);
+}
+
+#[test]
+fn a_stored_cycle_with_a_document_phase_left_to_itself_never_runs() {
+    let f = fx_builtin("doc-auto-stored");
+    let stored = encode_specs(&[Spec::new("sheet", &["story-writer"], false)]);
+    f.put_field("cycle", "default", "phases", &stored);
+    f.open("c", "story-writer").unwrap();
+    assert_eq!(f.stored("c").source, "builtin");
+    assert!(f.get("c").phases.iter().all(|p| p.pilot));
+}

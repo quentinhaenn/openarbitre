@@ -1813,7 +1813,8 @@ fn the_compile_check_and_the_verify_of_the_page_reach_their_action() {
     declare_repo(&f, &d);
     let input = serde_json::json!({"check": true, "repo": d}).to_string();
     let url = format!("/api/law.compile?input={}", encoded(&input));
-    let r = real(&f, "GET", &url, "", |_| {});
+    assert_eq!(real(&f, "GET", &url, "", |_| {}).status, 405);
+    let r = real(&f, "POST", "/api/law.compile", &input, |_| {});
     assert_eq!(
         (r.status, r.id().as_str()),
         (200, "law_check_failed"),

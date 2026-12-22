@@ -43,17 +43,17 @@ export function RulesCard({ repo }: { repo: string }) {
   )
 }
 
-/** The server refuses both actions on the route `run` uses: off until #510, which sends them another way and removes this. */
-const WAITING = 'Compile and Verify arrive on this page with the store cutover.'
+const CLOSED = 'Open the Touch ID window first.'
 const BUSY = 'Another action is running: try again when it ends.'
 /** An answer is dated: the laws may change after it. */
 const dated = (lines: string[]) => [`Answer of ${clockText(Date.now())}`, ...lines]
 
 /** Compile (check) and Verify of one repo; Verify runs in the background (one at a time). */
 function Actions({ repo }: { repo: string }) {
-  const { run } = useStore()
+  const { run, presence } = useStore()
   const [v, dispatch] = useReducer(verifyReduce, { s: 'idle' })
   const [said, setSaid] = useState<string[]>([])
+  const open = !!presence?.open
   const compile = () =>
     void run(COMPILE, compileInput(repo)).then((x) => {
       const says = x?.ok ? strings(x.data, 'diagnostics') : []
@@ -67,10 +67,11 @@ function Actions({ repo }: { repo: string }) {
   return (
     <div className="acts">
       <p>
-        <button type="button" className="btn" disabled onClick={compile}>Compile (check)</button>
-        <button type="button" className="btn" disabled onClick={verify}>Verify</button>
+        <button type="button" className="btn" disabled={!open} onClick={compile}>Compile (check)</button>
+        <button type="button" className="btn" disabled={!open || v.s === 'running'} onClick={verify}>Verify</button>
       </p>
-      <p className="t-fine">{WAITING}</p>
+      <p className="t-fine">Both act on the main checkout of this repository.</p>
+      {!open && <p className="t-fine">{CLOSED}</p>}
       {said.length > 0 && <ul role="status" className="t-fine">{said.map((l, i) => <li key={i}>{shown(l)}</li>)}</ul>}
       {v.s === 'running' && <p role="status" className="t-fine">Verify running in the background</p>}
       {(v.s === 'done' || v.s === 'failed') && (

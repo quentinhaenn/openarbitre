@@ -7,6 +7,7 @@ use anvil_agents::chantier::{
 };
 use anvil_agents::reconcile::Held;
 use anvil_agents::refusal::*;
+use anvil_agents::work::DocKind;
 use proptest::prelude::*;
 
 /// Six-phase fixture the machine tests were written on (ST-39); the built-ins are tested below.
@@ -864,4 +865,31 @@ fn handed_over_covers_a_phase_validated_by_its_submit() {
     assert_eq!(with.handed_over("skeleton"), Some("c3"));
     let without = c.submit("skeleton", "s", 2).unwrap().next;
     assert_eq!(without.handed_over("skeleton"), Some(""));
+}
+
+// ST-209 G1: a phase that owns a document never runs without the pilot's approval
+#[test]
+fn a_document_phase_without_the_pilot_is_refused() {
+    for kind in DocKind::ALL {
+        let list = [
+            Spec::new("code", &["codeur"], true),
+            Spec::new(kind.word(), &["planner"], false),
+        ];
+        let e = validate_cycle(&list).expect_err(kind.word());
+        assert_eq!(
+            (e.id, e.field.as_str()),
+            (PHASE_INVALID, "phases[1].pilot"),
+            "{}",
+            kind.word()
+        );
+        let c = Chantier::create(&[Spec::new("x", &["codeur"], true)], "system", 1);
+        let e = c.amend(&list, 2).expect_err("amend");
+        assert_eq!(e.field, "phases[1].pilot");
+        assert!(decode_specs(&encode_specs(&list)).is_err(), "stored");
+    }
+    let auto = [
+        Spec::new("skeleton", &["skeleton"], false),
+        Spec::new("code", &["codeur"], false),
+    ];
+    assert!(validate_cycle(&auto).is_ok());
 }

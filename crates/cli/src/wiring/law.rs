@@ -1597,7 +1597,7 @@ fn check(input: &Value, cwd: &Path, db: &Path) -> Result<Value, ActionError> {
 
 fn descriptors() -> Vec<ActionDescriptor> {
     vec![
-        action(
+        mutating(action(
             "law.compile",
             "Compile every laws/*.law: print diagnostics, write laws/<domain>.spec; with check, write nothing and fail on any error or drift.",
             vec![
@@ -1623,7 +1623,7 @@ fn descriptors() -> Vec<ActionDescriptor> {
                     list(string(None)),
                 ),
             ],
-        ),
+        )),
         mutating(action(
             "law.verify",
             "Run the tagged tests and print one verdict per rule (PASS, FAIL, VACUOUS, MISSING, DRIFT); stores a record per domain; fails on a blocking verdict.",

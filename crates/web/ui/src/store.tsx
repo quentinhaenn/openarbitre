@@ -305,7 +305,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (busy.current || !presence?.open) return null
       busy.current = true
       try {
-        const r = await pilot(action, { input })
+        const r = await post(action, { ...input })
         await refreshed()
         return r
       } catch (e) {
