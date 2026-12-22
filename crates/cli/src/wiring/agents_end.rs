@@ -836,7 +836,7 @@ pub(crate) async fn close_merged<S: Store>(
     let Ok(_lock) = lock(data) else {
         return Closed::Failed(first);
     };
-    let (mut found, elsewhere) = match merged_items(ctx, merged, held).await {
+    let (mut found, elsewhere) = match merged_items(ctx, data, merged, held).await {
         Ok(found) => found,
         Err(name) => return Closed::Failed(name),
     };
@@ -865,12 +865,14 @@ pub(crate) async fn close_merged<S: Store>(
     }
 }
 
-/// The work items not ended whose last submitter is one of `held`, with their name and whether
+/// The work items not ended whose last submitter is one of `held`, each read in the project that
+/// session was started for, with their name and whether
 /// the merged review is proven to be theirs; then the name of one whose session is of another
 /// repository than the target and that does not name this review: a namesake, or the target was
 /// renamed. `Err` names a work item that does not load.
 async fn merged_items<S: Store>(
     ctx: &Context<'_, S>,
+    data: &Path,
     merged: &Merged<'_>,
     held: Vec<Rec>,
 ) -> Result<(Vec<(String, Stored, bool)>, Option<String>), String> {
@@ -880,7 +882,13 @@ async fn merged_items<S: Store>(
     for r in held {
         let origin = checkout::origin_repo(Path::new(&r.repo)).map(|(o, n)| format!("{o}/{n}"));
         let here = origin.map(|o| o.eq_ignore_ascii_case(target));
-        let Ok(Some(st)) = load_of(&ctx.store, &reg, &r.repo, &r.chantier).await else {
+        // the project the session was started for, which its repository may have left since
+        let cut = scoped_chantier_of_path(&data.to_string_lossy(), &r.copy).and_then(|(p, _)| p);
+        let st = match cut {
+            Some(p) => load(&ctx.store, &format!("{p}/{}", r.chantier)).await,
+            None => load_of(&ctx.store, &reg, &r.repo, &r.chantier).await,
+        };
+        let Ok(Some(st)) = st else {
             return Err(r.chantier);
         };
         if st.rec.end != End::None || st.rec.last_submitter() != Some(r.id.as_str()) {
