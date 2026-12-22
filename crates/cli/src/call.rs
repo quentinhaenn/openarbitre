@@ -159,6 +159,7 @@ pub(crate) fn execute(
         r
     };
     let r = modules::prs_triage::with_triage(&action.name, r, store, author, clock);
+    let r = modules::prs_triage::with_merge(&action.name, r, store, author, clock);
     settle(action, r)
 }
 

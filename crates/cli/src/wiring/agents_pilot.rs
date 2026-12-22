@@ -302,7 +302,7 @@ impl<R: Repo> Agents<R> {
     ) -> Result<Output, ActionError> {
         match name {
             GRANT => {
-                let seen = [s(input, "fingerprint"), s(input, "target_branch")];
+                let seen = ["fingerprint", "target_branch", "head"].map(|k| s(input, k));
                 self.grant(&s(input, "id"), &seen, ctx).await
             }
             REVOKE => revoke_gesture(&s(input, "id"), ctx).await,
@@ -316,20 +316,23 @@ impl<R: Repo> Agents<R> {
     }
 
     /// RG-ST44-1.1: checks 1 to 6 from the store, the pull request of a merge (ST-208 T-d) and
-    /// the copy outside any write, one apply. `seen`: the fingerprint and the branch displayed.
+    /// the copy outside any write, one apply. `seen`: the fingerprint, the branch
+    /// and the head displayed.
     async fn grant<S: Store>(
         &self,
         id: &str,
-        seen: &[String; 2],
+        seen: &[String; 3],
         ctx: &Context<'_, S>,
     ) -> Result<Output, ActionError> {
         let l = pilot_load(&ctx.store, id).await?;
-        let [fingerprint, branch] = seen;
-        let branch = if l.ext.scope == "merge" { branch } else { "" };
+        let [fingerprint, branch, head] = seen;
+        let merging = l.ext.scope == "merge";
+        let branch = if merging { branch.as_str() } else { "" };
+        let head = if merging { head.as_str() } else { "" };
         let shown = Shown {
             fingerprint,
             branch,
-            head: "",
+            head,
         };
         if grant_checks(&l.facts(), &shown).map_err(refused)? == Go::Unchanged {
             let CopyCheck::Read(gone) = self.origin_check(ctx, &l.ext).await else {
@@ -350,6 +353,10 @@ impl<R: Repo> Agents<R> {
                 );
                 return Err(refused(Refusal::new(CHANGED, "target_branch", why)));
             }
+            if m.head != head {
+                let why = format!("the pull request is at {}: display it again", m.head);
+                return Err(refused(Refusal::new(CHANGED, "head", why)));
+            }
             self.merge_holds(&ctx.store, &l.ext, m).await?;
         }
         let state = self
@@ -366,7 +373,7 @@ impl<R: Repo> Agents<R> {
             fingerprint: fingerprint.clone(),
             at: now as i64,
             target_branch: branch.into(),
-            head: String::new(),
+            head: head.into(),
         };
         let w = fields(
             id,

@@ -72,6 +72,7 @@ fn stale_next(reason: &str) -> &'static str {
         "tracked_modified" => NEXT_COMMIT,
         "copy_missing" => NEXT_RESTORE,
         "target_moved" => NEXT_RETARGETED,
+        "pr_head_moved" => NEXT_PUSHED,
         _ => NEXT_REDEPOSIT,
     }
 }

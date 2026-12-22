@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use anvil_core::{Author, Clock, ModuleStore, Value};
+use anvil_core::{Author, Clock, ModuleStore, Value, decode};
 use anvil_diff::zones::{Zone, Zones, declared_zone};
 use anvil_prs::triage::{self, Key};
 use anvil_sqlite::SqliteStore;
@@ -13,6 +13,72 @@ use crate::cli::Outcome;
 use crate::store::block_on;
 
 type Row = BTreeMap<String, Value>;
+
+/// Before its go, a merge gesture of `agents.gesture.show` gets `target_branch`, `head` and the
+/// derived `command` from the last `prs.refresh` (ST-208 T-f). No forge call; unknown stays absent.
+pub(crate) fn with_merge(
+    name: &str,
+    mut r: Outcome,
+    store: &SqliteStore,
+    author: Author,
+    clock: &dyn Clock,
+) -> Outcome {
+    if name == "agents.gesture.show"
+        && let Ok(Value::Object(out)) = &mut r
+        && text(out, "scope") == "merge"
+        && !out.contains_key("head")
+        && let Some((locator, branch, head)) = listed_pull(out, store, author, clock)
+    {
+        let command = super::pulls::merge_text(&locator, &head);
+        let found = [
+            ("target_branch", Some(branch)),
+            ("head", Some(head)),
+            ("command", command),
+        ];
+        for (k, v) in found {
+            if let Some(v) = v.filter(|v| !v.is_empty()) {
+                out.entry(k.into()).or_insert(Value::Str(v));
+            }
+        }
+    }
+    r
+}
+
+/// `(locator, base, head)` of the gesture's pull request, as the account of its repository's
+/// environment last listed it.
+fn listed_pull(
+    gesture: &Row,
+    store: &SqliteStore,
+    author: Author,
+    clock: &dyn Clock,
+) -> Option<(String, String, String)> {
+    let Some(Value::List(objects)) = gesture.get("objects") else {
+        return None;
+    };
+    let Some(Value::Object(first)) = objects.first() else {
+        return None;
+    };
+    let locator = text(first, "locator");
+    let projects = block_on(anvil_memory::ops::projects(store)).ok()?.ok()?;
+    let env = super::envforge::environment_of(text(gesture, "repo"), &projects)?;
+    let view = ModuleStore::new(store, "prs", author, clock);
+    let login = block_on(super::prs::login_of(&view, env)).ok()?.ok()??;
+    let snap = super::snapshot::read(&view, env, &login).ok()??;
+    let Some(Value::Object(body)) = decode(&snap.body) else {
+        return None;
+    };
+    let Some(Value::List(rows)) = body.get("prs") else {
+        return None;
+    };
+    rows.iter().find_map(|row| match row {
+        Value::Object(row) if text(row, "locator") == locator => Some((
+            locator.to_string(),
+            text(row, "base").to_string(),
+            text(row, "head").to_string(),
+        )),
+        _ => None,
+    })
+}
 
 /// Adds `group, zone, impact, decisions, difficulty, crates_touched` to the rows of `prs.list` and
 /// sorts them; any other action or a failure passes through. Local git reads only.

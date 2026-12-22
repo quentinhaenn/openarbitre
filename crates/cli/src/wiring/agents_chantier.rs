@@ -3488,6 +3488,10 @@ impl<R: anvil_core::Repo> Agents<R> {
         if ext.scope != "merge" {
             return Ok(None);
         }
+        // a gesture deposited before merges stopped carrying a command
+        if !ext.command.is_empty() {
+            return Err(to_error(anvil_agents::gesture::merge_with_command()));
+        }
         let sessions = recs(view).await?;
         let reg = scope::Registry(projects);
         let mut ties: Vec<(String, String, Stored)> = Vec::new();
@@ -3508,7 +3512,14 @@ impl<R: anvil_core::Repo> Agents<R> {
         let pull = pull.map_err(|_| unread("the pull request cannot be read"))?;
         let branch = pull.base.clone().filter(|b| !b.is_empty());
         let branch = branch.ok_or_else(|| unread("the target branch is unknown"))?;
-        Ok(Some(MergeRead { branch, pull, ties }))
+        let head = pull.head.clone().filter(|h| !h.is_empty());
+        let head = head.ok_or_else(|| unread("the head commit is unknown"))?;
+        Ok(Some(MergeRead {
+            branch,
+            head,
+            pull,
+            ties,
+        }))
     }
 
     /// RG-208-40, 41: the pull request read in `m` brings the validated change of every tied work
@@ -3545,6 +3556,8 @@ impl<R: anvil_core::Repo> Agents<R> {
 pub(super) struct MergeRead {
     /// The branch it merges into, never empty.
     pub(super) branch: String,
+    /// The commit it would merge, never empty.
+    pub(super) head: String,
     pull: anvil_core::ForgeObject,
     /// `(key, name, record)`.
     ties: Vec<(String, String, Stored)>,

@@ -112,6 +112,12 @@ pub fn get_argv(locator: &str) -> Result<Vec<String>, PortError> {
     Ok(vec![s("api"), s("graphql"), s("-f"), format!("query={q}")])
 }
 
+/// What a merge gesture shows as its command: the call, derived from the record.
+pub fn merge_text(locator: &str, head: &str) -> Option<String> {
+    let args = merge_argv(locator, head, None).ok()?;
+    Some(format!("gh {}", args.join(" ")))
+}
+
 /// The one merge call of Anvil: merge commit, bound to `head`. `words` are the title and the
 /// message of the commit; without them GitHub writes its own.
 pub fn merge_argv(

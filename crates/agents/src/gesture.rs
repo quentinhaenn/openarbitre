@@ -306,6 +306,15 @@ fn authorize_form(command: &str, copy: &str) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// A merge gesture that carries a command (ST-208 N-a): refused at deposit, go and run.
+pub fn merge_with_command() -> Refusal {
+    Refusal::new(
+        MERGE_NOT_PINNED,
+        "command",
+        "a merge names its pull request and carries no command: deposit it again without one",
+    )
+}
+
 fn by_hand_form(
     raw_steps: &[String],
     raw_address: &str,
@@ -584,8 +593,12 @@ pub fn check(d: &Deposit, settings: &Settings) -> Result<Gesture, Refusal> {
     };
     match d.form {
         Form::Authorize => {
-            authorize_form(&d.command, &d.copy)?;
-            g.command = d.command.clone();
+            if d.scope != "merge" {
+                authorize_form(&d.command, &d.copy)?;
+                g.command = d.command.clone();
+            } else if !d.command.is_empty() {
+                return Err(merge_with_command());
+            }
             (g.scope, g.target) = scope_rules(d, &d.command, settings)?;
             g.objects = objects(d, &g.scope)?;
         }
@@ -672,7 +685,11 @@ impl Gesture {
                     format!("{declared} is not the head {head}"),
                 );
             }
-            let seen = self.objects.first().map_or("", |o| o.version.as_str());
+            // a merge has no command: its pull request is what tells two apart
+            let seen = match self.objects.first() {
+                Some(o) if self.scope == "merge" => o.to_text(),
+                o => o.map_or_else(String::new, |o| o.version.clone()),
+            };
             let [item, project] = self.origin.sealed();
             self.fingerprint = encode(&texts(&[
                 self.command.clone(),
@@ -684,7 +701,7 @@ impl Gesture {
                 self.rel_dir.clone(),
                 item,
                 project,
-                seen.to_string(),
+                seen,
             ]));
         }
         self.revision = head.clone();

@@ -1,14 +1,14 @@
 // The request panel (frames 01c, 03b, 07a): what it asks, the action bar, the detail. Real data, greyed where the API has none.
 import { AlertTriangle, ArrowUpRight, BookOpen, Check, ExternalLink, MessageSquare, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { clearIf, closeAsk, closeLabel, deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, isDeferred, outcomeLine, prOf, SUB_MAX, SUBS_MAX, subsCount, subsOpen, whereWords, type Card as RequestCard } from '../card.ts'
+import { clearIf, closeAsk, closeLabel, deferChoices, deferredLine, DISMISS_NOTE, effectWords, folder, goAgain, isDeferred, outcomeLine, prOf, SUB_MAX, SUBS_MAX, subsCount, subsOpen, whereWords, type Card as RequestCard } from '../card.ts'
 import { askCheck } from '../askCheck.ts'
 import { toSession } from '../model.ts'
 import { needsWindow, SEND } from '../orchestrator.ts'
 import { go, parseRoute } from '../route.ts'
 import { list, str } from '../api.ts'
 import { scopesOf } from '../projects.ts'
-import { useProjects, useRead, useStore } from '../store.tsx'
+import { usePrSnapshots, useProjects, useRead, useStore } from '../store.tsx'
 import { ago, Button, cx, GreyButton, LevelBadge, NotYet, Sheet, UNSERVED } from '../ui.tsx'
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -18,18 +18,39 @@ const Section = ({ title, children }: { title: string; children: React.ReactNode
   </section>
 )
 
+const Head = ({ sha }: { sha: string }) => <code className="font-mono text-xs" title={sha}>{sha.slice(0, 7)}</code>
+
+/** Why a merge cannot be authorized yet, and the way out: a refresh of the pull requests (ST-208). */
+function Locked({ id, why }: { id: string; why: string }) {
+  const { reload } = useStore()
+  const { envs } = usePrSnapshots()
+  const busy = envs.some((e) => e.state.refreshing)
+  const failed = envs.map((e) => e.state.refreshError).filter(Boolean).join(' ')
+  return (
+    <div className="space-y-2">
+      <p id={id} className="rounded-lg bg-attention/10 px-3 py-2.5 text-sm text-attention ring-1 ring-attention/40">{why}</p>
+      {envs.length > 0 ? (
+        <Button size="sm" disabled={busy} onClick={() => void Promise.all(envs.map((e) => e.refresh())).then(reload)}>Refresh the pull requests</Button>
+      ) : (
+        <a className="text-sm text-action hover:underline" href="#/review">Open the pull requests</a>
+      )}
+      {failed && <p role="status" className="text-sm text-error">{failed}</p>}
+    </div>
+  )
+}
+
 function What({ c }: { c: RequestCard }) {
   const pr = prOf(c)
-  const where = whereWords(c.scope)
+  const where = whereWords(c.scope, c.targetBranch)
   const what =
     c.kind === 'authorize'
       ? pr && c.scope === 'merge'
-        ? `The agent merges PR #${pr.n} into main of ${pr.repo}`
+        ? <>Anvil merges PR #{pr.n} of {pr.repo}{c.head && <> at <Head sha={c.head} /></>}{c.targetBranch && ` into ${c.targetBranch}`}</>
         : `Run ${c.command ?? 'a command'}${where ? ` on ${where}` : ''}`
       : c.kind === 'decision'
         ? 'Answer a question from the agent'
         : 'Steps only you can do'
-  const effect = c.state === 'stale' ? 'None as is: its source changed.' : c.kind === 'authorize' ? effectWords(c.scope) : undefined
+  const effect = c.state === 'stale' && !goAgain(c) ? 'None as is: its source changed.' : c.kind === 'authorize' ? effectWords(c.scope, c.targetBranch) : undefined
   return (
     <div className="mx-6 mb-3 space-y-0.5 rounded-lg bg-page px-3 py-2 text-sm ring-1 ring-line-strong">
       <p><b className="font-medium">What:</b> {what}</p>
@@ -201,7 +222,8 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         </div>
       </div>
     )
-  if (c.state === 'stale')
+  const again = goAgain(c)
+  if (c.state === 'stale' && !again)
     return (
       <div className="space-y-2">
         <p className="flex items-start gap-2 rounded-lg bg-attention/10 px-3 py-2.5 text-sm text-attention ring-1 ring-attention/40">
@@ -214,7 +236,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
         </div>
       </div>
     )
-  if (c.state !== 'waiting')
+  if (c.state !== 'waiting' && !again)
     return (
       <div aria-live="polite" className="space-y-2 rounded-lg bg-page px-3 py-2.5">
         <p className="text-sm font-medium text-ink">{c.status}</p>
@@ -241,6 +263,8 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
   return (
     <div className="space-y-3">
       {c.run === 'unknown' && unknown}
+      {again && <p role="status" className="rounded-lg bg-attention/10 px-3 py-2.5 text-sm text-attention ring-1 ring-attention/40">{c.status}</p>}
+      {c.goLocked && <Locked id="go-locked" why={c.goLocked} />}
       {c.run === 'failed' && <p role="status" className="rounded-lg bg-error/10 px-3 py-2 text-sm text-error ring-1 ring-error/40">{c.status}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {c.kind === 'decision' && <span className="text-sm text-soft">Choose an option below, or:</span>}
@@ -250,7 +274,7 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
           </Button>
         )}
         {c.kind === 'authorize' && (
-          <Button v={crit || c.scope === 'production' ? 'risky' : 'primary'} onClick={() => void s.act(c, { t: 'go' })}>
+          <Button v={crit || c.scope === 'production' ? 'risky' : 'primary'} disabled={!!c.goLocked} aria-describedby={c.goLocked ? 'go-locked' : undefined} onClick={() => void s.act(c, { t: 'go' })}>
             {crit ? 'Authorize (Touch ID)' : c.scope === 'merge' ? 'Authorize merge' : 'Authorize'}
           </Button>
         )}
@@ -307,7 +331,7 @@ export function Panel({ id }: { id?: string }) {
       <div className="px-6 pt-5 pb-4">
         <div className="mb-2 flex items-center gap-2">
           <LevelBadge c={c} full />
-          {c.state === 'stale' && <span className="rounded-md bg-attention/15 px-1.5 py-0.5 text-sm font-medium text-attention">Source changed</span>}
+          {c.state === 'stale' && <span className="rounded-md bg-attention/15 px-1.5 py-0.5 text-sm font-medium text-attention">{goAgain(c) ? 'Pull request moved' : 'Source changed'}</span>}
           {!c.verified && <span className="text-xs text-soft">unverified depositor</span>}
         </div>
         <h2 className="text-xl font-medium tracking-tight text-ink">{c.title}</h2>
@@ -324,11 +348,11 @@ export function Panel({ id }: { id?: string }) {
       <Section title="What will happen">
         {c.kind === 'authorize' && (
           <>
-            {c.state === 'stale' && <p className="mb-1 text-sm font-medium text-attention">Obsolete: its source changed, this command will not run.</p>}
-            <pre className={cx('overflow-x-auto rounded-lg px-3.5 py-2.5 font-mono text-xs', c.state === 'stale' ? 'bg-hover text-soft line-through' : 'bg-term text-term-text')}>$ {c.command}</pre>
+            {c.state === 'stale' && !goAgain(c) && <p className="mb-1 text-sm font-medium text-attention">Obsolete: its source changed, this command will not run.</p>}
+            {c.command && <pre className={cx('overflow-x-auto rounded-lg px-3.5 py-2.5 font-mono text-xs', c.state === 'stale' && !goAgain(c) ? 'bg-hover text-soft line-through' : 'bg-term text-term-text')}>$ {c.command}</pre>}
             <dl className="mt-3 grid grid-cols-[120px_1fr] gap-y-1.5 text-sm">
-              {whereWords(c.scope) && (<><dt className="text-soft">Where</dt><dd>{whereWords(c.scope)}</dd></>)}
-              {effectWords(c.scope) && (<><dt className="text-soft">Effect</dt><dd>{effectWords(c.scope)}</dd></>)}
+              {whereWords(c.scope, c.targetBranch) && (<><dt className="text-soft">Where</dt><dd>{whereWords(c.scope, c.targetBranch)}</dd></>)}
+              {effectWords(c.scope, c.targetBranch) && (<><dt className="text-soft">Effect</dt><dd>{effectWords(c.scope, c.targetBranch)}</dd></>)}
               {c.critical && (<><dt className="text-soft">Critical target</dt><dd className="font-medium text-error">{c.target ?? c.confirmText}</dd></>)}
               {c.copy && (<><dt className="text-soft">Working copy</dt><dd className="font-mono text-xs break-all">{c.copy}</dd></>)}
               {pr && (
@@ -337,6 +361,8 @@ export function Panel({ id }: { id?: string }) {
                   <dd><a className="inline-flex items-center gap-1 text-action hover:underline" href={`https://github.com/${pr.repo}/pull/${pr.n}`} target="_blank" rel="noopener noreferrer">{pr.repo} #{pr.n}<ArrowUpRight className="size-3" aria-hidden /></a></dd>
                 </>
               )}
+              {c.scope === 'merge' && c.head && (<><dt className="text-soft">Head commit</dt><dd><Head sha={c.head} /></dd></>)}
+              {c.scope === 'merge' && c.targetBranch && (<><dt className="text-soft">Target branch</dt><dd className="font-mono text-xs break-all">{c.targetBranch}</dd></>)}
             </dl>
           </>
         )}
