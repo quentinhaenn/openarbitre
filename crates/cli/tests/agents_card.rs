@@ -7,7 +7,8 @@ use anvil_agents::card::{CARDS, RoleCard, card_of, digest};
 use serde_json::{Value as Json, json};
 use support::agents::{field_of, plant_card};
 use support::memory::*;
-use support::surfaces::mcp::Client;
+use support::surfaces::gui::{Server, send};
+use support::surfaces::{Env, mcp::Client};
 use support::*;
 
 fn client(f: &Fx, id: &str, token: &str, extra: &[(&str, &str)]) -> Client {
@@ -226,6 +227,138 @@ fn a_wrong_token_is_an_identity_mismatch_for_any_action_outside_the_claimed_card
     for (tool, args) in [("agents_epic_list", json!({})), ("inbox_list", json!({}))] {
         let r = c.call(tool, args);
         assert_eq!(id(&r), Some("identity_mismatch"), "{tool}: {r}");
+    }
+}
+
+// CTDD: RG-224-3
+#[test]
+fn no_entrance_lets_an_unproven_caller_write_a_result() {
+    let f = fx("result-unproven");
+    let (s, t) = f.launch("c0");
+    let ask = json!({"key": "bench", "what": "the bench", "project": "p"});
+    let give = json!({"key": "bench", "result": "12 s", "where": "file:/tmp/a", "project": "p"});
+    let calls = [("await", &ask), ("deliver", &give)];
+    let (name, token) = ("ANVIL_SESSION", "ANVIL_SESSION_TOKEN");
+    let claims: [&[(&str, &str)]; 5] = [
+        &[],
+        &[(token, &t)],
+        &[(name, &s)],
+        &[(name, "ghost")],
+        &[(name, "ghost"), (token, &t)],
+    ];
+    for vars in claims {
+        for (verb, input) in calls {
+            let flags = input.as_object().unwrap().iter();
+            let flags = flags.flat_map(|(k, v)| [format!("--{k}"), v.as_str().unwrap().into()]);
+            let flags: Vec<String> = flags.collect();
+            let mut args = vec!["agents", "result", verb];
+            args.extend(flags.iter().map(String::as_str));
+            let (code, d) = f.c.with(&args, vars);
+            let got = (code, failure(&d).2);
+            assert_eq!(got, (1, "identity_mismatch".into()), "{verb} {vars:?}");
+        }
+    }
+    for mut c in [anonymous(&f), client(&f, "ghost", "x", &[])] {
+        for (verb, input) in calls {
+            let r = c.call(&format!("agents_result_{verb}"), input.clone());
+            assert_eq!(id(&r), Some("identity_mismatch"), "mcp {verb}: {r}");
+        }
+    }
+    let env = Env {
+        store: f.c.store.clone(),
+        vars: vec![],
+    };
+    let server = Server::start(&env, &[]);
+    // no presence window is open: every header below is one any program can send
+    let origin = format!("http://localhost:{}", server.port);
+    let host = format!("localhost:{}", server.port);
+    let bare = vec![("Host", host.as_str())];
+    let own = [bare.clone(), vec![("Origin", &origin)]].concat();
+    let page = [own.clone(), vec![("Sec-Fetch-Site", "same-origin")]].concat();
+    let secret = [page.clone(), vec![("X-Anvil-Presence", "made-up")]].concat();
+    let ways = [
+        ("/api/", &bare, 403, ""),
+        ("/api/", &own, 200, "principal_forbidden"),
+        ("/api/", &page, 200, "identity_mismatch"),
+        ("/api/", &secret, 200, "identity_mismatch"),
+        ("/api/pilot/", &page, 200, "not_pilot_action"),
+        ("/api/pilot/", &secret, 200, "not_pilot_action"),
+    ];
+    for (route, headers, status, want) in ways {
+        for (verb, input) in calls {
+            let path = format!("{route}agents.result.{verb}");
+            let body = match route {
+                "/api/" => input.to_string(),
+                _ => json!({ "input": input }).to_string(),
+            };
+            let r = send(server.port, "POST", &path, headers, &body);
+            assert_eq!(r.status, status, "{path} {headers:?}");
+            if status == 200 {
+                assert_eq!(failure(&r.json()).2, want, "{path} {headers:?}");
+            }
+        }
+    }
+    let left = f.c.ok(&["agents", "result", "list"]);
+    assert_eq!(left["results"], json!([]));
+}
+
+// CTDD: RG-224-3
+#[test]
+fn with_a_window_open_only_its_secret_writes_a_result() {
+    let f = fx("result-window");
+    // simulated presence: a sandbox's window opens without Touch ID
+    std::fs::write(f.c.store.with_file_name("sandbox"), "anvil-sandbox v1\n").unwrap();
+    let env = Env {
+        store: f.c.store.clone(),
+        vars: vec![],
+    };
+    let server = Server::start(&env, &[]);
+    let origin = format!("http://localhost:{}", server.port);
+    let host = format!("localhost:{}", server.port);
+    let post = |path: &str, secret: Option<&str>, body: &str| {
+        let mut headers = vec![
+            ("Host", host.as_str()),
+            ("Origin", origin.as_str()),
+            ("Sec-Fetch-Site", "same-origin"),
+        ];
+        headers.extend(secret.map(|s| ("X-Anvil-Presence", s)));
+        send(server.port, "POST", path, &headers, body).json()
+    };
+    let opened = post("/api/presence/open-simulated", None, "{}");
+    let real = opened["data"]["secret"].as_str().expect("secret");
+    // same length, last character changed
+    let (head, last) = real.split_at(real.len() - 1);
+    let near = format!("{head}{}", if last == "A" { "B" } else { "A" });
+    let wrong = [None, Some(""), Some("made-up"), Some(near.as_str())];
+    let rows = || f.c.ok(&["agents", "result", "list"])["results"].clone();
+    let steps = [
+        (
+            "await",
+            json!({"key": "bench", "what": "the bench", "project": "p"}),
+            "awaited",
+            "",
+        ),
+        (
+            "deliver",
+            json!({"key": "bench", "result": "12 s", "where": "file:/tmp/a", "project": "p"}),
+            "ready",
+            "pilot",
+        ),
+    ];
+    for (verb, input, state, ready_by) in steps {
+        let (path, body) = (format!("/api/agents.result.{verb}"), input.to_string());
+        let before = rows();
+        for secret in wrong {
+            let r = post(&path, secret, &body);
+            assert_eq!(failure(&r).2, "identity_mismatch", "{verb} {secret:?}");
+        }
+        assert_eq!(rows(), before, "{verb}: a refused call wrote");
+        let r = post(&path, Some(real), &body);
+        assert_eq!(r["ok"], true, "{verb}: {r}");
+        let all = rows();
+        assert_eq!(all.as_array().unwrap().len(), 1);
+        let got = ["state", "asked_by", "ready_by"].map(|k| all[0][k].as_str().unwrap());
+        assert_eq!(got, [state, "pilot", ready_by]);
     }
 }
 
