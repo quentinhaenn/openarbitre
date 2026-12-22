@@ -964,7 +964,7 @@ fn control_characters_are_removed_from_the_texts() {
     let f = staged("control", "sheet", "planner");
     let args = plan_args(&["T-1=a\u{1b}[31mb\nc"], &[("watch", "w\u{7}x")]);
     f.run_as(Some("s-1"), PLAN_SET, args).expect("accepted");
-    assert_eq!(field(&f, "T-1", "note"), "a[31mbc");
+    assert_eq!(field(&f, "T-1", "note"), "abc");
     assert_eq!(meta(&f)[2], "wx");
     let args = twin(set_args("T-1", "in_progress"), ITEM, 1);
     let args = with(args, "note", Value::Str("d\r\u{0}e".into()));
