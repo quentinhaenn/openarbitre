@@ -1,6 +1,7 @@
 // Work rows: one per work item, from `agents.session.list` (observed) and `agents.progress.list` (declared). Pure; the page passes `now`. Tested by work.test.ts.
 import { shownOf, silentLine, type Session } from './model.ts'
 import { stateOf, titleOf, type Story } from './progress.ts'
+import type { View } from './view.ts'
 
 /** you: the pilot must act; trouble: failed or unobservable; working; waits: a normal wait; done. Order is the sort order. */
 export const BANDS = ['you', 'trouble', 'working', 'waits', 'done'] as const
@@ -21,6 +22,7 @@ export type WorkRow = {
   wait: Wait
   links: Link[]
   sessions: SessionView[]
+  view?: View
 }
 
 const NOT_GUARANTEED = 'Automatic resume: not guaranteed.'
@@ -44,6 +46,9 @@ export function sessionWait(s: Session, story?: Story, othersWork = false): Wait
   if (w === 'idle') return { band: 'waits', cause: 'Idle: it asks nothing.', by: 'Whoever hands it work.', resume: NOT_GUARANTEED }
   return { band: 'working', cause: '', by: '', resume: '' }
 }
+
+/** The served facts of a session, in words; empty for a server without them. */
+export const sessionFacts = (_s: Session): string[] => []
 
 /** Agents under their orchestrator: it first, then the sessions it started, then the rest (server order kept). */
 export const underOrchestrator = (ss: Session[]): Session[] => {
@@ -87,7 +92,7 @@ const stepOf = (s?: Story) => (s ? (s.current ? `Step: ${s.current}` : s.steps.l
 /** Worst band wins; the cause shown is the first of that band. */
 const worst = (ws: Wait[]): Wait => ws.slice().sort((a, b) => rank(a.band) - rank(b.band))[0] ?? { band: 'waits', cause: 'Nothing running.', by: '', resume: NOT_GUARANTEED }
 
-export function buildRows(sessions: Session[], stories: Story[], observedAt: number, lastVisit: number): WorkRow[] {
+export function buildRows(sessions: Session[], stories: Story[], observedAt: number, lastVisit: number, _views: View[] = []): WorkRow[] {
   const byStory = new Map(stories.map((s) => [s.story.toLowerCase(), s]))
   const groups = new Map<string, Session[]>()
   for (const s of sessions) {
