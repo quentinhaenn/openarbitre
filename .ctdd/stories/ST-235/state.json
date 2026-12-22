@@ -1,0 +1,16 @@
+{
+  "feature": "ST-235 — Review: legible, and honest about unreadable sources",
+  "cycle": "light",
+  "current_phase": "6_implementation",
+  "phases": {
+    "1_story": { "status": "done", "file": ".ctdd/stories/ST-235/01_story.md" },
+    "6_implementation": { "status": "in_progress" },
+    "8_review": { "status": "pending" }
+  },
+  "tasks": {
+    "T-1": { "status": "in_progress", "note": "sheet, red tests", "started": "2026-12-22T15:00:00Z" },
+    "T-2": { "status": "todo", "note": "" },
+    "T-3": { "status": "todo", "note": "" },
+    "T-4": { "status": "todo", "note": "" }
+  }
+}
