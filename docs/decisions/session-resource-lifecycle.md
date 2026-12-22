@@ -1,6 +1,6 @@
 # Decision: resources are released after a work item ends, by the existing end pass
 
-- Date: 2026-12-22 · Status: **proposed**, waiting for the pilot (open questions and contract deltas at the end).
+- Date: 2026-12-22 · Status: **accepted in principle (pilot, 2026-12-22); contract deltas signed at implementation.** The pilot's amendments to Q-1, Q-2, Q-5 and Q-7 are folded in below.
 - Read with: [event waits](event-waits.md), [ST-39 end of a work item](ST-39-chantier.md), [ST-70 session states](ST-70-session-states.md), [store isolation](store-isolation.md), ST-216 (S-A2 recovery, `.ctdd/stories/ST-216/`), ST-197 PR 3 (close at merge).
 - Guiding principle (pilot, 2026-12-22): **no optimisation of time, memory or storage may degrade the validity of evidence.** Every rule below yields to it.
 
@@ -33,7 +33,7 @@ What is missing: (1) nothing releases after a merge made outside `prs.merge` (th
 
 ### Ownership: what proves a resource is held by one work item alone
 
-Anvil releases only what it can prove it allocated for this work item. Anything it cannot attribute with certainty is listed apart (like the compose projects in `resources.outside`) and never touched.
+Anvil releases only what it can prove it allocated for this work item **and** proves idle now. Anything it cannot attribute with certainty is listed apart (like the compose projects in `resources.outside`) and never touched. Both conditions hold for every kind: copies, branches, build directories, private temporary directories, Compose projects and session files.
 
 | Resource | Proof of exclusive ownership | Never released |
 |---|---|---|
@@ -44,6 +44,15 @@ Anvil releases only what it can prove it allocated for this work item. Anything 
 | Auxiliary process | Compose project named after one of the item's copies (exists). Executor groups: their gesture lease. The session's own descendants: the session lease `<data>/sessions/<id>.lease`, if it is inherited like the executor's (to verify, Q-7). | No process found by name, cwd or pid scan. A held lease is never broken by the release: it keeps the copy (`go_running`, `session_live`). |
 | Session private files | Existing: record of this item, `Ended` or `Released` (`session_verdict`). | The conversation (the tool's retention, ST-39 A-1). |
 
+**Inactivity must be established, not assumed (pilot, Q-7).** A resource is released automatically only when Anvil proves that no user process uses it. If that cannot be established, the automatic release is refused (kept, `unreadable`, never covered by the accord in the automatic pass); a documented limit is not enough. The proof, read at the verdict, for the resource's path:
+
+1. every lease of the work item is free: its sessions' leases `<data>/sessions/<id>.lease` and its gestures' executor leases (`lease::probe`; an unreadable lease counts as held, as today);
+2. no terminal of the interface (`serve/terminal.rs`) has its working directory under the path;
+3. no process of the account has its working directory under the path (one system read, used only to refuse, never to attribute or to signal); a failed read refuses;
+4. per kind: a build directory's build lock (ST-228/229) is free; a Compose project's copy passes 1 to 3 and its containers were created from that copy (compose labels `com.docker.compose.project` and working directory); a private temporary directory passes 1 to 3.
+
+Point 1 covers the session's descendants only if the session lease is inherited by the tool and every process it starts, like the executor's. Q-7 verifies it before the plan; if it does not hold, the launch is changed to pass the lease to the tool, and until then copies, temporary directories and builds of Anvil sessions are never released automatically.
+
 **Build directories (pilot rule, 2026-12-22).** A build directory belongs to one worktree for its whole life. Reassignment requires a prior purge of its artefacts, or a sharing mechanism whose isolation has been demonstrated. Reason: two worktrees on one `CARGO_TARGET_DIR` let cargo reuse the other worktree's artefacts (it judges local sources by file dates), so a test can run on the wrong code. Two concerns stay apart: **concurrency control** (one build at a time on a directory: a lock, like `lease.rs`) and **artefact sharing** (none across worktrees until a content-addressed mechanism is proven). This record covers ownership and release; the durable fix (claim, purge, regression test of two worktrees differing only in a function body with adverse timestamps) is built by ST-228/229. The 2026-12-21 rule "delete a session's build dir once its unit merges, at most two alive" stays manual until the pass below exists.
 
 **Always kept**: store records (work item history and decisions, gestures, diff reports and summaries, knowledge), executor logs `<data>/exec/<id>.log`, the PR on the forge, committed documents, and every commit a record cites (see branches below).
@@ -52,13 +61,20 @@ Anvil releases only what it can prove it allocated for this work item. Anything 
 
 | Order | Kind | Recoverable when | Release | If refused |
 |---|---|---|---|---|
-| 1 | compose | Named after a copy of the item (exists). | `docker compose -p <name> down`, never `-v`. | `unreadable`, retried. |
-| 2 | build (pool slot) | Its copy's verdict is `recoverable` (read first, not after). | Purge the slot's contents, then delete the claim. | Kept with its copy's reason. |
-| 3 | copy | `copy_verdict` (exists): clean, review merged per the forge, copy head equal to or an ancestor of the review head, no authorized or executing go, no live session; plus not `shared` and session lease free. | `git worktree remove`, no force (the in-copy `target/` goes with it). | `changes`, `go_running`, `session_live`, `shared`, `unreadable`: hard, never overridden. |
-| 4 | branch | Its copy is gone. Tip reachable from the default branch, or tip equal to the merged review head. | First case `branch -d` (exists inside `worktree_remove`). Second case (squash or rebase merge): write `refs/anvil/kept/<item>/<session>` at the tip, then delete the branch. | Any other tip: kept, `not_proven`. |
-| 5 | session | `Ended` or `Released` (exists). | `release_session`: removes `<data>/sessions/<id>` (private files and `tmp`), marks the record `released`. | `session_live`. |
+| 1 | compose | Named after a copy of the item (exists), containers created from that copy, and the copy's inactivity proof. | `docker compose -p <name> down`, never `-v`. | `unreadable`, retried. |
+| 2 | build (pool slot) | Its copy's verdict is `recoverable` (read first, not after) and its build lock is free. | Purge the slot's contents, then delete the claim. | Kept with its copy's reason. |
+| 3 | copy | `copy_verdict` (exists): clean, review merged per the forge, copy head equal to or an ancestor of the review head, no authorized or executing go, no live session; plus not `shared` and the inactivity proof above. | `git worktree remove`, no force (the in-copy `target/` goes with it). | `changes`, `go_running`, `session_live`, `shared`, `unreadable`: hard, never overridden. |
+| 4 | branch | Its copy is gone, and the evidence check below passes. | `branch -d` when the tip is reachable from the default branch (exists inside `worktree_remove`); otherwise (squash or rebase merge) the keep-ref, then the deletion. | Any failure of the evidence check: kept, `not_proven`. |
+| 5 | session | `Ended` or `Released` (exists), and its private `tmp` passes the inactivity proof. | `release_session`: removes `<data>/sessions/<id>` (private files and `tmp`), marks the record `released`. | `session_live`. |
 
-The keep-ref is what lets a branch go without breaking evidence: chantier history stores submitted commits (`base`), ST-208 stores patch digests on them, diff reports name heads. After a squash merge those commits are reachable only from the branch; deleting it would let `git gc` prune them. A ref costs a few bytes and no checkout.
+**Evidence check before any branch deletion (pilot, Q-2).** Chantier history stores submitted commits (`base`), ST-208 stores patch digests on them, diff reports and summaries name heads. After a squash or rebase merge those commits are reachable only from the branch; deleting it would let `git gc` prune them. Before deleting, in this order, under the launch lock:
+
+1. Collect the cited commits: every non-empty `base` of the work item's history, the heads named by its stored diff reports and summaries for its review, and the branch tip.
+2. If any cited commit is not reachable from the default branch: write `refs/anvil/kept/<project>/<item>/<session>` at the tip (no overwrite if it exists with another value: then kept, `not_proven`).
+3. Verify, for each cited commit: the object exists (`git cat-file -e <c>^{commit}`) and is an ancestor of the default branch or of a `refs/anvil/kept/` ref (`Repo::is_ancestor`, exists). Read the keep-ref back and compare it with the tip.
+4. Delete the branch only if every check passed; any failure, unreadable result or missing object keeps it.
+
+A cited commit that is already missing before the release is reported (diagnostics) and keeps the branch. The keep-ref is local: no forge ref (`refs/pull/...`) is relied on, since other forges differ. Refs survive `git gc` and cost a few bytes.
 
 ### The pass, and where it runs
 
@@ -76,13 +92,24 @@ after_end(item):                        # under the launch lock, as end_run
 
 Callers, all existing:
 
-1. `close_merged` (after `prs.merge`): `Closed::Ended(name)` → `after_end(name)`.
+1. `close_merged` (after `prs.merge`): `Closed::Ended(name)` → `after_end(name)`, with the identity check below.
 2. `end_run` and `abandon` (pilot): already run the pass; they switch to `after_end` so both paths share one function.
 3. `agents.reconcile`: (a) the start run and pilot runs already read the forge (D-3); a live item with a merged review and a passing gate is ended by the system with the same code as `close_merged` (today only reported as `merged_outside`, Q-1); (b) every run calls `after_end` for each finished item that still has a known resource and whose retry is due. Ticks read the forge only through the copy verdict of those items, so an idle machine with nothing pending reads nothing.
 
+**Identity before any automatic end (pilot, Q-1).** No work item is ended on the sole match of a branch name. The system end (from `close_merged` or from reconcile) requires all of:
+
+- **project and repository**: the merged review's repository is the work item's repository (`st.repo`), and that repository belongs to the work item's project in the registry (`scope::is_of`); the work item key is the scoped `p-<hex>/<name>`, so a homonymous work item of another project never matches;
+- **work item and session**: the head branch is the `branch` of a session record of **this** work item and project, not released, whose id is the work item's last submitter (`last_submitter`);
+- **revision**: the forge's merged head equals the commit of the work item's last `submitted` entry, or that commit is an ancestor of it (a fix pushed after the submit and merged is not enough: the phases must have validated what merged);
+- **review**: when the work item stores a review locator, the merged object is that one.
+
+Today `close_merged` takes the first session record whose `branch` equals `head_ref` across all projects: the story replaces that lookup with the checks above. A reused branch name (a branch deleted and recreated, or a released session's name) fails the revision or the session check. Any mismatch ends nothing and is reported (`close_not_ready` or `merged_outside` with a reason in diagnostics); the pilot's `end` stays available.
+
 **Idempotence and resumption.** No progress marker: each pass re-inventories reality (worktree list, compose list, claims, session directories) and each `release` treats absent as done. A cut at any point leaves a state the next pass completes: purge done but claim left → purged again (empty), claim removed; copy removed but branch left → branch step next pass; session files gone but record not marked → `release_session` again. Ceiling: bytes measured by a cut pass before its record write are not counted in `freed`.
 
-**Startup and offline.** The `serve` start run is the catch-up: it reads the forge for live items (merges that happened while Anvil or the machine was off), ends them, then releases. Forge unreachable: `unreadable`, nothing released, nothing asked, retried with `backoff_ms` (`reconcile.rs`). When event waits land, the merge of a work item's review becomes a persisted wait; its resume calls the same `after_end`, and the start-run forge sweep reduces to the reconciliation event waits already require.
+**Startup and offline.** The `serve` start run is the catch-up: it reads the forge for live items (merges that happened while Anvil or the machine was off), ends those that pass the identity check, then releases. Forge unreachable: `unreadable`, nothing released, nothing asked, retried with `backoff_ms` (`reconcile.rs`).
+
+**Transient failures (pilot, Q-5): silent in Needs you, visible in diagnostics.** A transient refusal opens no question and no request. It stays observable: the work item's `release_retry` (tries, next attempt, last reason) in Work's detail and in `agents.chantier.resources`; the reconcile output lists it; the `serve` log writes it once per change (the `to_log` pattern of `refresh.rs`). A retry that keeps failing past `MAX_TRIES` becomes a hard keep and opens the end question. When event waits land, the merge of a work item's review becomes a persisted wait; its resume calls the same `after_end`, and the start-run forge sweep reduces to the reconciliation event waits already require.
 
 ### Session polling: from a fixed tick to events plus reconciliation (pilot, 2026-12-22)
 
@@ -109,7 +136,7 @@ Merge state comes only from the `Forge` port (`state`, `head`); the end keys on 
 
 - No generic hook, trigger table or automation engine; no new thread or loop.
 - No release on a session end, a task end or a PR event alone.
-- No force (`worktree remove --force`, `branch -D` without a keep-ref, `compose down -v`), no killing of a held lease, no process scan.
+- No force (`worktree remove --force`, `branch -D` without the evidence check, `compose down -v`), no killing of a held lease, no process found by scan ever attributed or signalled (the working-directory read only refuses).
 - No purge of conversations, logs, records, documents or forge objects.
 - No change to ST-228's temp-leak fix or to the build-directory mechanism of ST-228/229: this record states what they must expose (a claim naming one copy, a purge), not how.
 - No shared build cache across worktrees.
@@ -121,18 +148,18 @@ Merge state comes only from the `Forge` port (`state`, `head`); the end keys on 
 - **Forge cost.** One read per copy of a finished item per due pass; bounded by the backoff and by stopping once nothing is recoverable.
 - **Fresh builds cost time.** In-copy `target/` means each copy builds from scratch. Accepted under the guiding principle; ST-228/229 may later prove a sharing mechanism.
 - **Keep-refs accumulate.** A few bytes each; pruning them would be a pilot decision on evidence retention, not part of this record.
-- **A descendant of an ended session outlives it** and writes into a removed copy. Mitigated if the session lease is inherited (Q-7); otherwise stated as a ceiling.
+- **A process outside Anvil's knowledge uses a resource** (a shell of the pilot, an editor). The inactivity proof refuses when a process's working directory is under the path; a process holding only an open file there, with its working directory elsewhere, is not seen. Accepted: such a process does not lose data when a clean copy is removed (no-force removal), and the copy verdict already requires a clean tree.
 - **A slower poll hides a session started outside Anvil longer.** Bounded by the reconciliation cadence; the interface shows the observation age (ST-216).
 
-## Open questions for the pilot (recommendation first)
+## Pilot answers (2026-12-22)
 
-- **Q-1** Let the start run and pilot reconcile runs end a merged live item as the system (same gate as `close_merged`) instead of reporting `merged_outside` only. **Recommended: yes**; it is the only way to catch merges made outside Anvil without a new poller. Changes RG-216-27.
-- **Q-2** Squash or rebase merged branch: keep-ref then delete, or keep the branch forever (today). **Recommended: keep-ref.**
-- **Q-3** Give each launched session `TMPDIR=<data>/sessions/<id>/tmp`. **Recommended: yes**: temp release comes free with `release_session`.
-- **Q-4** Build directory of an Anvil-launched session: its own in-copy `target/` by default, pool slots only through the ST-228/229 claim and purge. **Recommended: yes.**
-- **Q-5** Transient refusals (`unreadable`, unavailable kind) retried silently with backoff; only hard and soft reasons open the end question. **Recommended: yes**: otherwise an offline hour fills Needs you.
-- **Q-6** Traceability as a `released` history entry on the work item rather than a new record kind. **Recommended: history entry.**
-- **Q-7** (technical, before the plan) Verify that the session lease is inherited by the tool's descendants like the executor's; if not, the copy verdict cannot see a lingering descendant and the ceiling is written.
+- **Q-1** Accepted, amended: the start run and pilot reconcile runs end a merged live item as the system, only after the identity check above (project, repository, work item, session, merged revision; homonyms and reused branches covered). Changes RG-216-27.
+- **Q-2** Accepted, amended: keep-ref, then deletion only after the evidence check verifies every cited commit is kept, after squash and rebase included.
+- **Q-3** Accepted: `TMPDIR=<data>/sessions/<id>/tmp`, released with `release_session` once its inactivity is proven.
+- **Q-4** Accepted: in-copy `target/` by default; pool slots only through the ST-228/229 claim, purge and build lock.
+- **Q-5** Accepted, amended: transient failures silent in Needs you, observable in diagnostics.
+- **Q-6** Accepted: a `released` history entry.
+- **Q-7** Amended into a rule: no proof of inactivity, no automatic release. The technical check (lease inheritance) runs before the plan; its outcome decides whether the launch must change first.
 
 ## Placement
 
@@ -155,7 +182,9 @@ Each item needs signed contract rows or a foundation amendment before code:
 1. `agents.reconcile`: ends a merged live item (behaviour change of RG-216-27) and its output gains `ended: [chantier]` and `released: [{chantier, released, freed}]`.
 2. Work item history: new entry kind `released` (note format above) and field `release_retry` (add-only).
 3. `agents.chantier.resources` and `end` outputs: new resource kinds `build` and `branch`.
-4. `Repo` port (foundation, `anvil_core::ports`): a method to write a ref and delete a branch whose tip it holds; the git adapter and `SimRepo` follow.
+4. `Repo` port (foundation, `anvil_core::ports`): methods to check that a commit object exists, write a ref without overwrite, and delete a branch whose tip a kept ref holds; the git adapter and `SimRepo` follow.
 5. Session launch: `TMPDIR` in the launched tool's environment (ST-38a launch rules).
-6. Copy verdict: the session lease as an input of RG-ST39-4.1 (if Q-7 holds).
-7. Later, adaptive session polling: any change to `P_SESSION_SECS`, `T_READ_SECS` or the observation threshold of ST-216 is a contract row; none is proposed now.
+6. Copy, compose, build and session verdicts: the inactivity proof as an input of RG-ST39-4.1, and its refusal mapped to `unreadable`.
+7. `close_merged` and the reconcile end: the identity check (RG-197-13 and RG-216-27 rewritten); diagnostics reasons for a refused end.
+8. Session launch, if Q-7 fails: the session lease passed to the tool.
+9. Later, adaptive session polling: any change to `P_SESSION_SECS`, `T_READ_SECS` or the observation threshold of ST-216 is a contract row; none is proposed now.
