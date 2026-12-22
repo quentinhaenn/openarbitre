@@ -3,7 +3,7 @@
  "started_at": "2026-12-22T00:00:00+00:00",
  "source": "decision-diff rev 2.5 (frozen); execution.md unit B.3",
  "cycle": "full",
- "current_phase": 5,
+ "current_phase": 6,
  "phases": {
   "1_story": {
    "status": "done",
@@ -23,18 +23,86 @@
    "file": ".ctdd/stories/ST-223/04_plan.md"
   },
   "5_da": {
-   "status": "to_validate",
+   "status": "done",
    "file": ".ctdd/stories/ST-223/05_da_review.md",
-   "note": "two reviews (15 and 15 findings) folded in; plan waits for the pilot's validation (D-1 to D-10)"
+   "note": "two reviews folded in; plan validated by the pilot 2026-12-22 with conditions (D-6 to D-10), folded into v4"
   },
   "6_skeleton": {
-   "status": "pending"
+   "status": "in_progress"
   },
   "7_implementation": {
    "status": "pending"
   },
   "8_review": {
    "status": "pending"
+  }
+ },
+ "tasks": {
+  "T-1": {
+   "status": "todo",
+   "note": "review revision, state, changed, checks",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 1
+  },
+  "T-2": {
+   "status": "todo",
+   "note": "rejections, lineage, old objections",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 1
+  },
+  "T-3": {
+   "status": "todo",
+   "note": "requests, allowed actions",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 1
+  },
+  "T-4": {
+   "status": "todo",
+   "note": "merge table and override",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 1
+  },
+  "T-5": {
+   "status": "todo",
+   "note": "lock, records, CURRENT and predecessor",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 2
+  },
+  "T-6": {
+   "status": "todo",
+   "note": "actions, pilot-only list",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 2
+  },
+  "T-7": {
+   "status": "todo",
+   "note": "PR body and base",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 2
+  },
+  "T-8": {
+   "status": "todo",
+   "note": "facts function and hooks; waits for ST-208 PR 2",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 3
+  },
+  "T-9": {
+   "status": "todo",
+   "note": "prs.merge inputs",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 3
+  },
+  "T-10": {
+   "status": "todo",
+   "note": "Review screen, diff.review removed",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 3
+  },
+  "T-11": {
+   "status": "todo",
+   "note": "path tests",
+   "at": "2026-12-22T11:50:49+01:00",
+   "pr": 3
   }
  }
 }
