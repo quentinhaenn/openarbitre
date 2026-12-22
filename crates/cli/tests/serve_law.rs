@@ -89,8 +89,8 @@ fn repo(env: &Env, dir: &Path) -> PathBuf {
     std::fs::write(dir.join("laws/pricing.law"), LAW).unwrap();
     let git = |args: &[&str]| {
         let id = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
-        let out = Command::new("git").current_dir(dir).args(id).args(args);
-        let out = out.output().unwrap();
+        let mut cmd = Command::new("git");
+        let out = cmd.current_dir(dir).args(id).args(args).output().unwrap();
         assert!(out.status.success(), "git {args:?}: {out:?}");
     };
     git(&["init", "-q", "-b", "main"]);
