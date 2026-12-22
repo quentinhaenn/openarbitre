@@ -113,13 +113,13 @@ With `--json`, standard output carries exactly one document, whatever the outcom
 - success: `{"data": <output>, "format": 1, "ok": true}`;
 - failure: `{"error": {"category": "<JSON category>", "code": <exit code>, "id": "<error id>", "message": "<text>"}, "format": 1, "ok": false}`, plus a top-level `"data"` key only when the failure carries structured details.
 
-Keys are sorted and no whitespace is written. Messages are not stable. These error ids never disappear: `storage_full`, `storage_corrupted`, `storage_busy`, `storage_incompatible_version`, `storage_unavailable`, `write_rejected`, `no_default_store`, `catalog_invalid`, `output_mismatch`, `internal_error`, `output_failed`. Other ids (usage ids in particular) may change.
+Keys are sorted and no whitespace is written. Messages are not stable. These error ids never disappear: `storage_full`, `storage_corrupted`, `storage_busy`, `storage_incompatible_version`, `storage_unavailable`, `write_rejected`, `no_default_store`, `store_not_named`, `catalog_invalid`, `output_mismatch`, `internal_error`, `output_failed`. Other ids (usage ids in particular) may change.
 
 An existing store that cannot be read makes every command exit 3 (`storage_corrupted` or another store id), help and usage errors included: without its state, `anvil` cannot tell a malformed command from a module that is not enabled. Only `--version` still exits 0. The file is never written.
 
 A failed command changes nothing, with one exception: if a mutating command commits and then cannot write its result (`output_failed`, exit 3), the change has been applied.
 
-Store location: `--store <PATH>`, else a non-empty `ANVIL_STORE`, else the platform default (`$XDG_DATA_HOME/anvil/anvil.db` when absolute, else `$HOME/.local/share/anvil/anvil.db` on Linux and other Unix; `$HOME/Library/Application Support/anvil/anvil.db` on macOS). With none of these usable, the command fails with `no_default_store` (exit 3).
+Store location: `--store <PATH>`, else a non-empty `ANVIL_STORE`, else the platform default (`$XDG_DATA_HOME/anvil/anvil.db` when absolute, else `$HOME/.local/share/anvil/anvil.db` on Linux and other Unix; `$HOME/Library/Application Support/anvil/anvil.db` on macOS). With none of these usable, the command fails with `no_default_store` (exit 3). A development build refuses the platform default with `store_not_named` (exit 3): name the store ([why](docs/decisions/store-isolation.md)).
 
 ## The local interface
 

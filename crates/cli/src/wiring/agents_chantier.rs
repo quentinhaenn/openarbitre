@@ -603,7 +603,7 @@ pub(super) async fn load<S: Store>(
 }
 
 /// The work item stored under `name` as `st` holds it; `None` when it is no work item.
-pub(super) fn stored_from(name: &str, st: &RecordState) -> Result<Option<Stored>, ActionError> {
+fn stored_from(name: &str, st: &RecordState) -> Result<Option<Stored>, ActionError> {
     let bad = || {
         let why = format!("chantier {name}: a stored field does not decode");
         ActionError::tool_error("chantier_record_invalid", why)

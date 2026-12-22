@@ -1,4 +1,4 @@
-//! ST-197 T-10: documents and verdicts of a story come from the store (RG-197-4, 9, 15, 22, 30).
+//! ST-197 T-10: documents of a story come from the store (RG-197-4, 9, 15, 22, 30).
 
 use anvil_agents::chantier::Chantier;
 use anvil_agents::key::scoped;
@@ -17,8 +17,8 @@ const V2_DEVIL: &str = "58d72540080a0b23098946ae8d3eeac22190b6b6e40e049a68c574e6
 const WAITING_V2_DEVIL: &str = "92e20809fcf929c5986bf479f6c189152bedb44b8af5ed794c81855ca2b2ec6e";
 /// sha256 over `\0specs\02`: no document, `specs` is the second hand-over.
 const WAITING_NO_DOC: &str = "df59427310802aba7ee0d8ca5b47bfdb5041bb8d23493f3435707953cf15d307";
-/// sha256 over `\0review\06`.
-const REVIEW_NO_DOC: &str = "17c578e6f969454d31b33f14c707fce1a36072bc487d8b190b4842a7266ffb88";
+/// sha256 over `<V2_DEVIL>\0specs\03`: the third hand-over.
+const AGAIN_V2_DEVIL: &str = "4c190558bcb3c5294897686cd4794c5d98f348bb7b65b6934bf77f1df746817e";
 /// 2023-11-14T22:13:20Z.
 const AT: u64 = 1_700_000_000_000;
 
@@ -84,41 +84,6 @@ fn number(v: &Value, k: &str) -> i64 {
 fn pairs(v: &Value, list: &str, a: &str, b: &str) -> Vec<(String, String)> {
     let rows = items(v, list);
     rows.iter().map(|r| (txt(r, a), txt(r, b))).collect()
-}
-
-fn give_in(
-    f: &Fx,
-    extra: &[(&str, &str)],
-    digest: &str,
-    phase: &str,
-    verdict: &str,
-    note: &str,
-) -> Result<Value, ActionError> {
-    let mut kv = vec![
-        ("story", "ST-88"),
-        ("phase", phase),
-        ("verdict", verdict),
-        ("note", note),
-        ("digest", digest),
-    ];
-    kv.extend_from_slice(extra);
-    f.run(VERDICT, &kv, &[])
-}
-
-fn give(f: &Fx, digest: &str, phase: &str, verdict: &str) -> Result<Value, ActionError> {
-    give_in(f, &[], digest, phase, verdict, "")
-}
-
-fn verdicts(f: &Fx, kv: &[(&str, &str)]) -> Value {
-    f.run(VERDICTS, kv, &[]).unwrap()
-}
-
-fn pending(f: &Fx) -> Vec<(String, String)> {
-    pairs(&verdicts(f, &[]), "verdicts", "phase", "state")
-}
-
-fn one(phase: &str, state: &str) -> [(String, String); 1] {
-    [(phase.to_string(), state.to_string())]
 }
 
 // CTDD: RG-197-4
@@ -206,162 +171,28 @@ fn a_bad_story_name_and_a_repo_input_are_refused() {
     // the catalogue check every surface runs before the module
     let modules = crate::modules::all();
     let repo: &[(&str, &[&str])] = &[("repo", &["/r"])];
-    let calls: [(&str, &[(&str, &str)]); 3] = [
-        (DOCUMENTS, &[("story", "ST-88")]),
-        (
-            VERDICT,
-            &[
-                ("story", "ST-88"),
-                ("phase", "specs"),
-                ("verdict", "approve"),
-                ("digest", ""),
-            ],
-        ),
-        (VERDICTS, &[]),
-    ];
-    for (name, kv) in calls {
-        let pilot = anvil_core::Principal::Pilot;
-        assert!(prepare(&modules, &pilot, name, val(kv, &[])).is_ok());
-        let e = prepare(&modules, &pilot, name, val(kv, repo)).unwrap_err();
-        let e = format!("{e:?}");
-        assert!(
-            e.contains("UnknownKey") && e.contains("repo"),
-            "{name}: {e}"
-        );
-    }
+    let kv: &[(&str, &str)] = &[("story", "ST-88")];
+    let pilot = anvil_core::Principal::Pilot;
+    assert!(prepare(&modules, &pilot, DOCUMENTS, val(kv, &[])).is_ok());
+    let e = prepare(&modules, &pilot, DOCUMENTS, val(kv, repo)).unwrap_err();
+    let e = format!("{e:?}");
+    assert!(e.contains("UnknownKey") && e.contains("repo"), "{e}");
 }
 
-// CTDD: RG-197-9
+// CTDD: RG-197-9 (a digest is for one hand-over, never the next one)
 #[test]
-fn a_verdict_is_stored_and_listed_pending() {
-    let f = fx("pd-ok");
-    waiting(&f);
-    doc(&f, "sheet", 1, "v2");
-    doc(&f, "da", 1, "devil");
-    let out = give_in(
-        &f,
-        &[],
-        WAITING_V2_DEVIL,
-        "specs",
-        "changes",
-        " fix the title ",
-    )
-    .unwrap();
-    assert_eq!(txt(&out, "digest"), WAITING_V2_DEVIL);
-    let all = verdicts(&f, &[("story", "ST-88")]);
-    let rows = items(&all, "verdicts");
-    assert_eq!(rows.len(), 1);
-    let row = &rows[0];
-    let got = [
-        "story", "project", "phase", "verdict", "note", "state", "digest",
-    ]
-    .map(|k| txt(row, k));
-    assert_eq!(
-        got,
-        [
-            "st-88",
-            "p",
-            "specs",
-            "changes",
-            "fix the title",
-            "pending",
-            WAITING_V2_DEVIL
-        ]
-    );
-    assert!(!has(row, "source"));
-    assert_eq!(f.field("phase_verdict", "st-88.specs", "source"), "");
-    let other = verdicts(&f, &[("story", "ST-9")]);
-    assert_eq!(items(&other, "verdicts").len(), 0);
-}
-
-#[test]
-fn refusals_leave_nothing_stored() {
-    let f = fx("pd-refuse");
-    waiting(&f);
-    doc(&f, "sheet", 1, "v2");
-    doc(&f, "da", 1, "devil");
-    let d = WAITING_V2_DEVIL;
-    for phase in ["story", "nope"] {
-        let e = give(&f, d, phase, "approve");
-        assert_eq!(refused(e), "phase_not_waiting", "{phase}");
-    }
-    let blank = give_in(&f, &[], d, "specs", "changes", "  ");
-    assert_eq!(refused(blank), "note_required");
-    let maybe = give(&f, d, "specs", "maybe");
-    assert_eq!(refused(maybe), "input_invalid");
-    let long = give_in(&f, &[], d, "specs", "changes", &"x".repeat(501));
-    assert_eq!(refused(long), "input_invalid");
-    let stale = give(&f, "0", "specs", "approve");
-    assert_eq!(refused(stale), "gesture_changed");
-    let kv = [
-        ("story", "ST-9"),
-        ("phase", "specs"),
-        ("verdict", "approve"),
-        ("digest", d),
-    ];
-    assert_eq!(refused(f.run(VERDICT, &kv, &[])), "story_unknown");
-    assert_eq!(pending(&f), []);
-}
-
-// CTDD: RG-197-9
-#[test]
-fn a_new_revision_makes_the_verdict_stale() {
-    let f = fx("pd-stale");
-    waiting(&f);
-    doc(&f, "sheet", 1, "v2");
-    doc(&f, "da", 1, "devil");
-    give(&f, WAITING_V2_DEVIL, "specs", "approve").unwrap();
-    assert_eq!(pending(&f), one("specs", "pending"));
-    doc(&f, "sheet", 2, "v3");
-    assert_eq!(pending(&f), one("specs", "stale"));
-    let old = give(&f, WAITING_V2_DEVIL, "specs", "approve");
-    assert_eq!(refused(old), "gesture_changed");
-}
-
-// CTDD: RG-197-9
-#[test]
-fn an_applied_verdict_is_gone_and_stale_when_the_phase_waits_on_new_documents() {
-    let f = fx("pd-replay");
-    waiting(&f);
-    doc(&f, "sheet", 1, "v2");
-    doc(&f, "da", 1, "devil");
-    give(&f, WAITING_V2_DEVIL, "specs", "approve").unwrap();
-    save(&f, "p", "st-88", &record_at(2, false));
-    assert_eq!(pending(&f), []);
-    doc(&f, "sheet", 2, "v3");
-    waiting(&f);
-    assert_eq!(pending(&f), one("specs", "stale"));
-}
-
-// CTDD: RG-197-9 (an approval is for one hand-over, never the next one)
-#[test]
-fn an_old_verdict_is_stale_when_the_phase_waits_again_on_the_same_documents() {
-    let f = fx("pd-again");
-    waiting(&f);
-    doc(&f, "sheet", 1, "v2");
-    doc(&f, "da", 1, "devil");
-    give(&f, WAITING_V2_DEVIL, "specs", "approve").unwrap();
+fn the_digest_changes_when_the_phase_waits_again_on_the_same_documents() {
     let resumed = record_at(1, true).decide("resume", 2).unwrap().next;
-    let again = resumed.submit("specificateur", "s", 3).unwrap().next;
-    save(&f, "p", "st-88", &again);
-    assert_eq!(pending(&f), one("specs", "stale"));
-    let old = give(&f, WAITING_V2_DEVIL, "specs", "approve");
-    assert_eq!(refused(old), "gesture_changed");
-}
-
-// CTDD: RG-197-9: `amend` starts the rounds of a phase again
-#[test]
-fn an_old_verdict_is_stale_after_an_amend_that_keeps_the_phase() {
-    let f = fx("pd-amend");
-    waiting(&f);
-    doc(&f, "sheet", 1, "v2");
-    doc(&f, "da", 1, "devil");
-    give(&f, WAITING_V2_DEVIL, "specs", "approve").unwrap();
     let amended = record_at(1, true).amend(&legacy_specs()[1..], 2).unwrap();
-    let again = amended.next.submit("specificateur", "s", 3).unwrap().next;
-    assert_eq!(again.phases[1].round, 1);
-    save(&f, "p", "st-88", &again);
-    assert_eq!(pending(&f), one("specs", "stale"));
+    // `amend` starts the rounds of the phase again
+    for (name, rec) in [("pd-again", resumed), ("pd-amend", amended.next)] {
+        let f = fx(name);
+        let again = rec.submit("specificateur", "s", 3).unwrap().next;
+        save(&f, "p", "st-88", &again);
+        doc(&f, "sheet", 1, "v2");
+        doc(&f, "da", 1, "devil");
+        assert_eq!(txt(&docs(&f), "digest"), AGAIN_V2_DEVIL, "{name}");
+    }
 }
 
 // CTDD: RG-197-9
@@ -372,56 +203,6 @@ fn with_no_phase_waiting_the_digest_is_the_documents_only() {
     doc(&f, "sheet", 1, "v2");
     doc(&f, "da", 1, "devil");
     assert_eq!(txt(&docs(&f), "digest"), V2_DEVIL);
-}
-
-// CTDD: RG-197-9 (the digest is read under the lock)
-#[test]
-fn a_revision_between_the_call_and_the_lock_refuses_the_verdict() {
-    let f = std::rc::Rc::new(fx("pd-gap"));
-    waiting(&f);
-    doc(&f, "sheet", 1, "v2");
-    doc(&f, "da", 1, "devil");
-    let g = f.clone();
-    let once = std::cell::Cell::new(false);
-    f.agents.set_seam(move |at| {
-        if at == "called" && !once.replace(true) {
-            doc(&g, "sheet", 2, "v3");
-        }
-    });
-    let late = give(&f, WAITING_V2_DEVIL, "specs", "approve");
-    assert_eq!(refused(late), "gesture_changed");
-    assert_eq!(f.present("phase_verdict"), vec![]);
-}
-
-fn moved(f: &Fx) -> Vec<bool> {
-    let d = docs(f);
-    let phases = items(&d, "phases");
-    phases
-        .iter()
-        .map(|p| flag(p, "moved_without_verdict"))
-        .collect()
-}
-
-#[test]
-fn a_phase_validated_without_your_verdict_is_flagged_only_after_the_first_verdict() {
-    let f = fx("pd-moved");
-    waiting(&f);
-    assert_eq!(moved(&f), [false; 6], "no verdict yet: no flag");
-    give(&f, WAITING_NO_DOC, "specs", "approve").unwrap();
-    save(&f, "p", "st-88", &record_at(3, false));
-    assert_eq!(
-        moved(&f),
-        [false, false, true, false, false, false],
-        "story predates verdicts, specs approved, plan moved by chat"
-    );
-}
-
-#[test]
-fn one_approve_on_the_last_phase_flags_nothing() {
-    let f = fx("pd-last");
-    save(&f, "p", "st-88", &record_at(5, true));
-    give(&f, REVIEW_NO_DOC, "review", "approve").unwrap();
-    assert_eq!(moved(&f), [false; 6]);
 }
 
 fn projects_a_b(f: &mut Fx) {
@@ -441,7 +222,7 @@ fn projects_a_b(f: &mut Fx) {
 // CTDD: RG-197-4
 // CTDD: RG-197-9
 #[test]
-fn the_same_name_in_two_projects_never_mixes_documents_or_verdicts() {
+fn the_same_name_in_two_projects_never_mixes_documents() {
     let mut f = fx("pd-two");
     projects_a_b(&mut f);
     let of = |p: &str| {
@@ -459,34 +240,30 @@ fn the_same_name_in_two_projects_never_mixes_documents_or_verdicts() {
 
     let unnamed = f.run(DOCUMENTS, &[("story", "ST-88")], &[]);
     assert_eq!(refused(unnamed), "name_ambiguous");
-    let unnamed = give(&f, &a, "specs", "approve");
-    assert_eq!(refused(unnamed), "name_ambiguous");
-    let crossed = give_in(&f, &[("project", "b")], &a, "specs", "approve", "");
-    assert_eq!(refused(crossed), "gesture_changed");
-
-    give_in(&f, &[("project", "a")], &a, "specs", "approve", "").unwrap();
-    let all = verdicts(&f, &[]);
-    assert_eq!(
-        pairs(&all, "verdicts", "project", "state"),
-        [pair("a", "pending")]
-    );
-    let in_b = verdicts(&f, &[("project", "b")]);
-    assert_eq!(items(&in_b, "verdicts").len(), 0);
 }
 
 #[test]
-fn only_the_verdict_is_a_pilot_action() {
-    let all = descriptors();
-    let flags: Vec<(&str, bool, bool)> = all
-        .iter()
-        .map(|a| (a.name.as_str(), a.pilot_only, a.mutating))
+fn the_verdict_actions_are_gone_and_phases_carry_name_and_state_only() {
+    let modules = crate::modules::all();
+    let pilot = anvil_core::Principal::Pilot;
+    for gone in ["agents.story.verdict", "agents.story.verdicts"] {
+        let e = prepare(&modules, &pilot, gone, val(&[], &[])).unwrap_err();
+        assert!(
+            format!("{e:?}").starts_with("UnknownAction"),
+            "{gone}: {e:?}"
+        );
+    }
+    let flags: Vec<(String, bool, bool)> = descriptors()
+        .into_iter()
+        .map(|a| (a.name, a.pilot_only, a.mutating))
         .collect();
-    assert_eq!(
-        flags,
-        [
-            (DOCUMENTS, false, false),
-            (VERDICT, true, true),
-            (VERDICTS, false, false)
-        ]
-    );
+    assert_eq!(flags, [(DOCUMENTS.to_string(), false, false)]);
+    let f = fx("pd-shape");
+    waiting(&f);
+    let phases = items(&docs(&f), "phases");
+    assert_eq!(phases.len(), 6);
+    for p in phases {
+        let Value::Object(o) = p else { panic!() };
+        assert_eq!(o.keys().collect::<Vec<_>>(), ["name", "state"]);
+    }
 }

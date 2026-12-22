@@ -1,4 +1,4 @@
-//! ST-134 red tests: project scope of the four categories (RG-134-1 to 4, INV-134-1).
+//! ST-134 red tests: project scope of the categories (RG-134-1 to 4, INV-134-1).
 //! Seam tests use a fake registry; action tests run the real actions with `Fx.projects` set.
 
 use anvil_agents::chantier::Chantier;
@@ -6,15 +6,14 @@ use anvil_agents::key::scoped;
 use anvil_core::{ActionError, Author, ModuleStore, ProjectRef, Status, Value};
 
 use super::super::chantier::tests::{Fx, fx, legacy_specs, refused, txt, val};
-use super::super::{chantier, dates, epic, phase_docs, record, session};
+use super::super::{chantier, dates, epic, record, session};
 use super::*;
 use crate::store::block_on;
 
-const CATS: [(&str, &str); 4] = [
+const CATS: [(&str, &str); 3] = [
     ("chantier", "st-1"),
     ("epic", "v1"),
     ("milestone", "M1 / beta"),
-    ("phase_verdict", "st-1.specs"),
 ];
 const WAITING: &str =
     r#"{"phases":{"1_story":{"status":"validated"},"2_specs":{"status":"to_validate"}}}"#;
@@ -400,49 +399,6 @@ fn the_epic_end_date_of_a_does_not_move_b() {
 }
 
 #[test]
-fn a_verdict_of_project_a_is_not_visible_to_project_b() {
-    let mut f = fx("sc-verdict");
-    two(&mut f);
-    let rec = Chantier::create(&legacy_specs(), "system", 1);
-    let rec = rec.submit("story-writer", "s", 1).unwrap().next;
-    let extra = vec![("project", "a".to_string())];
-    let w = chantier::writes(&scoped("a", "st-1"), &rec, extra);
-    run(f.ctx(None).store.apply(&w)).unwrap();
-    let kv = [
-        ("story", "ST-1"),
-        ("phase", "story"),
-        ("verdict", "approve"),
-        ("note", ""),
-        // sha256 over `\0story\01`: no document, `story` handed over once
-        (
-            "digest",
-            "d90dbb7419646543074ae155a41d05e3c0408a4a2a37ca9fe1b19f2efe4601e8",
-        ),
-    ];
-    f.run(phase_docs::VERDICT, &kv, &[]).unwrap();
-    assert_eq!(
-        f.field("phase_verdict", &scoped("a", "st-1.story"), "verdict"),
-        "approve"
-    );
-    let out = f.run(phase_docs::VERDICTS, &[], &[]).unwrap();
-    let want = [("story".to_string(), "a".to_string())];
-    assert_eq!(pairs(&out, "verdicts", "phase", "project"), want);
-    let reg = Registry(&f.projects);
-    let cat = "phase_verdict";
-    assert!(
-        run(rows(&view(&f), &reg, Scope::Session("b"), cat))
-            .unwrap()
-            .is_empty()
-    );
-    assert_eq!(
-        run(rows(&view(&f), &reg, Scope::Session("a"), cat))
-            .unwrap()
-            .len(),
-        1
-    );
-}
-
-#[test]
 fn the_epic_cap_counts_per_project() {
     let mut f = fx("sc-cap");
     let (ra, rb) = two(&mut f);
@@ -455,7 +411,7 @@ fn the_epic_cap_counts_per_project() {
 
 // ---- T-4: legacy adoption ----
 
-/// Legacy records of the four categories under bare keys, all belonging to repo `repo`.
+/// Legacy records of the categories under bare keys, all belonging to repo `repo`.
 fn legacy(f: &Fx, repo: &str) {
     f.put("st-1", &Chantier::create(&legacy_specs(), "system", 1));
     f.put_field("chantier", "st-1", "repo", repo);
@@ -466,9 +422,6 @@ fn legacy(f: &Fx, repo: &str) {
     }
     f.put_field("epic", "v1", "end", "");
     f.put_field("milestone", "M1 / beta", "target", "2026-12-20");
-    for (k, v) in [("verdict", "approve"), ("digest", "d"), ("source", "s")] {
-        f.put_field("phase_verdict", "st-1.specs", k, v);
-    }
 }
 
 fn bare(f: &Fx) -> Vec<bool> {
@@ -493,10 +446,6 @@ fn a_single_project_adopts_its_legacy_records_on_the_first_write() {
         f.field("milestone", &scoped("a", "M1 / beta"), "target"),
         "2026-12-20"
     );
-    assert_eq!(
-        f.field("phase_verdict", &scoped("a", "st-1.specs"), "verdict"),
-        "approve"
-    );
 }
 
 #[test]
@@ -508,8 +457,7 @@ fn a_read_never_adopts() {
     f.run(epic::LIST, &[], &[]).unwrap();
     f.run(chantier::LIST, &[], &[]).unwrap();
     f.run(chantier::SHOW, &[("chantier", "st-1")], &[]).unwrap();
-    f.run(phase_docs::VERDICTS, &[], &[]).unwrap();
-    assert_eq!(bare(&f), [true; 4]);
+    assert_eq!(bare(&f), [true; 3]);
     for (cat, name) in CATS {
         assert!(!exists(&f, cat, &scoped("a", name)), "{cat}");
     }
@@ -530,7 +478,7 @@ fn with_two_projects_legacy_stays_and_a_write_is_refused() {
     assert_eq!(pairs(&out, "chantiers", "chantier", "project"), want);
     let kv = [("epic", "v1"), ("end", "2026-12-31")];
     assert_eq!(refused(f.run(dates::SET, &kv, &[])), "legacy_unscoped");
-    assert_eq!(bare(&f), [true; 4]);
+    assert_eq!(bare(&f), [true; 3]);
     for (cat, name) in CATS {
         assert!(!exists(&f, cat, &scoped("a", name)), "{cat}");
     }
@@ -554,7 +502,7 @@ fn adoption_is_idempotent() {
     assert_eq!(f.field("chantier", &key, "history"), before);
     assert_eq!(f.field("chantier", &key, "project"), "a");
     assert_eq!(f.field("epic", &scoped("a", "v1"), "end"), "2026-12-31");
-    assert_eq!(bare(&f), [false; 4]);
+    assert_eq!(bare(&f), [false; 3]);
 }
 
 #[test]

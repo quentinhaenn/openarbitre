@@ -62,11 +62,7 @@ fn locate(
     store_flag: Option<&str>,
     modules: &Modules,
 ) -> Result<(Located, BTreeSet<&'static str>), ActionError> {
-    let path = store::location(
-        store_flag.map(OsStr::new),
-        |k| std::env::var_os(k),
-        std::env::consts::OS,
-    );
+    let path = store::selected(store_flag.map(OsStr::new));
     let handle = match &path {
         Ok(p) => store::open_existing(p)?,
         Err(_) => None,
@@ -156,7 +152,8 @@ fn run(args: &[OsString], scan: PreScan) -> Done {
         Err(e) => return unreadable(args, &modules, e, json),
     };
     if let Some(e) = not_enabled(scan.first_word, &modules, &enabled) {
-        return finish(Err(e), json);
+        // with no store, no module state was read: the location error is the real one
+        return finish(Err(located.path.err().unwrap_or(e)), json);
     }
     let catalog = modules::catalog(&modules, |m| enabled.contains(m))
         .expect("a subset of a valid build is valid");
