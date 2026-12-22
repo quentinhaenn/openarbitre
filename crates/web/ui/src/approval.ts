@@ -58,6 +58,10 @@ export const citedRules = (sheet: string): string[] => [
   ...new Set([...sheet.matchAll(/^[ \t]*- Rules:(.*)$/gm)].flatMap((m) => m[1].split(',').map((x) => x.replaceAll('`', '').trim()).filter(Boolean))),
 ]
 
+/** The two reads of a change: every path that differs between two commits, then one side of a file. */
+export const changesInput = (repo: string, base: string, head: string): Obj => ({ repo, rev: head, under: '', since: base })
+export const fileInput = (repo: string, rev: string, path: string): Obj => ({ repo, rev, path })
+
 const KINDS = ['added', 'modified', 'deleted', 'renamed'] as const
 export type Change = { path: string; kind: (typeof KINDS)[number]; old_path?: string; file: boolean; mode_changed?: true }
 

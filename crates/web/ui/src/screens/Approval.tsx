@@ -2,7 +2,7 @@
 import { AlertTriangle, Check, ClipboardCheck } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { read, str, strings, type Obj, type Result } from '../api.ts'
-import { approveLock, checkedLines, citedRules, docKind, hunks, lineDiff, stillShown, toChanges, type Change, type Line, type Part, type Waiting } from '../approval.ts'
+import { approveLock, changesInput, checkedLines, citedRules, docKind, fileInput, hunks, lineDiff, stillShown, toChanges, type Change, type Line, type Part, type Waiting } from '../approval.ts'
 import { clearIf } from '../card.ts'
 import { mdBlocks } from '../markdown.ts'
 import { pausedLine, sendVerb, type Sent, type Verb } from '../pilotWrites.ts'
@@ -88,9 +88,9 @@ function useChange(s: Story, w: Waiting): { files?: File[]; why: string; off?: b
   const real = reading.real
   const wanted = !docKind(w.phase) || (!!w.head && w.head !== w.base)
   const enabled = wanted && real && !!w.head && !!w.base && w.head !== w.base
-  const listed = useReads('repo.files', [{ repo: s.repo, rev: w.head, under: '', since: w.base }], enabled)?.[0]
+  const listed = useReads('repo.files', [changesInput(s.repo, w.base, w.head)], enabled)?.[0]
   const changes = useMemo(() => (listed?.ok ? toChanges(listed.data, w.base, w.head) : null), [listed, w.base, w.head])
-  const inputs = (changes ?? []).filter((c) => c.file).flatMap((c) => sidesOf(c, w.base, w.head).flatMap((x) => (x ? [{ repo: s.repo, ...x }] : [])))
+  const inputs = (changes ?? []).filter((c) => c.file).flatMap((c) => sidesOf(c, w.base, w.head).flatMap((x) => (x ? [fileInput(s.repo, x.rev, x.path)] : [])))
   const contents = useReads('repo.file', inputs, enabled && inputs.length > 0)
   const compared = useMemo(() => {
     if (!changes) return null

@@ -123,7 +123,7 @@ test('nothing is sent for a verb not served, refused by the engine, unconfirmed,
   assert.deepEqual(said.map((s) => s.ok), [false, false, false, false, false])
   for (const s of said) assert.match(s.text, /Nothing was sent/)
   assert.ok(said[1].text.includes(reasonWords('session_lost')))
-  await sendVerb(w.send, vs, 'abandon', { confirmed: true })
+  await sendVerb(w.send, vs, 'abandon', { confirmed: true, project: 'atlas' })
   assert.equal(w.calls.length, 1)
 })
 

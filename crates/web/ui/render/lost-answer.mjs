@@ -555,6 +555,7 @@ const limitSteps = [
     S.mute = true
     await unknownOnce(c.action, c.body)
     await waited()
+    if (c.fn === 'decide') { S.mute = S.muteAfterWrite = false; for (const end of S.held.splice(0)) end() } // an approval first reads its document again (ST-239 R-4)
     await c.trigger()
     await requested(c.action, 2)
   }]),

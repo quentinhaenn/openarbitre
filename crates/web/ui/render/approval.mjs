@@ -31,6 +31,7 @@ const engine = (S) => {
     const data = {
       actions: () => ({ actions: S.actions.filter((n) => !S.off || !n.startsWith('repo.')).map((name) => ({ name })) }),
       presence: () => ({ open: true, remaining_s: 600, minutes: 15, sandbox: true, authenticators: [] }),
+      'presence/open-simulated': () => ({ secret: 's' }),
       'anvil.module.list': () => ({ modules: [{ id: 'repo', enabled: !S.off }] }),
       'agents.gesture.list': () => ({ gestures: [] }),
       'agents.session.list': () => ({ sessions: S.sessions }),
