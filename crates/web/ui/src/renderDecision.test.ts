@@ -227,3 +227,13 @@ test('declared passages are readable without a model, by role, with their source
   const none = buildModel(report('ex2-deterministic-complete'), f476)
   assert.deepEqual([none.declared, none.bodyUnread], [[], false])
 })
+
+test('every bidirectional and zero-width character is shown, ordinary text is not touched', () => {
+  const hidden = [0x061c, 0x200b, 0x200c, 0x200d, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2060, 0x2066, 0x2067, 0x2068, 0x2069, 0xfeff]
+  const r = report('ex1-enriched-complete')
+  const d = r.decisions!.find((x) => x.id === 'd-subsets')!
+  d.questions = [hidden.map((c) => String.fromCodePoint(c)).join('|'), 'é – “q” 漢字 😀\ttab']
+  const v = buildModel(r, f476).decisions!.find((x) => x.id === 'd-subsets')!
+  assert.equal(v.questions[0].text, hidden.map((c) => `[U+${c.toString(16).toUpperCase().padStart(4, '0')}]`).join('|'))
+  assert.equal(v.questions[1].text, 'é – “q” 漢字 😀\ttab')
+})
