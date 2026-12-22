@@ -21,11 +21,15 @@ The page must never say "Nothing was sent" or "Refused" for (3): the pilot would
 | G-1 | `alone` (`store.tsx`), so `act` (authorize, send back…), `setting`, `decide`, `switchModule` | a lost send says "The server cannot be reached. Nothing was sent." |
 | G-2 | every write whose answer is cut or unreadable (`parse` gives `unexpected`) | "Refused: The server answered something this page does not understand." |
 | G-3 | the Touch ID prompt, when the server cannot be reached | the prompt stays on "busy", and every later action is ignored until a reload |
-| G-4 | `enrolHere`, `removeKey`, `recheck`, closing or opening the window from the header | nothing at all: the error is not caught |
+| G-4 | `enrolHere`, `removeKey`, `recheck`, `checkLive`, closing or opening the window from the header | nothing at all: the error is not caught |
 | G-5 | `card.ts` `sentence` | "Refused: the server stopped answering; this may have been received" |
 | G-6 | writes on the plain route: `Knowledge`, `ComputeSummary`, `SetupPanel` | "Nothing was sent" |
-| G-7 | other plain-route writes: `Agenda`, `Inbox`, `Project`, `Sessions`, `Cockpit` | "The server cannot be reached.", with no word on the doubt |
+| G-7 | other plain-route writes: `Agenda`, `Inbox`, `Project`, `Sessions`, `Cockpit`, `Environments` (capacity) | "The server cannot be reached." with no word on the doubt, or nothing |
 | G-8 | the status line | gone after 6 seconds, the only trace of the doubt on most screens |
+| G-9 | a cancelled Touch ID | "Refused: Touch ID did not complete", or nothing at all; nothing either when another action holds the page |
+| G-10 | `Panel`, `VerbBar`, `Inbox`, `Agenda`, `Project`, `Sessions` | the form closes or the typed text is lost, whatever the answer; `Milestones` shows no outcome at all |
+| G-11 | `Inbox`, handing an item to an agent | when marking the item gets no answer: "could not be marked: it stays new" |
+| G-12 | `pr_merge_unconfirmed`, a doubt the server itself states | "Refused: the merge may or may not have happened" |
 
 ## Decision of the pilot (recorded, 2026-12-21)
 
@@ -33,20 +37,20 @@ The page must never say "Nothing was sent" or "Refused" for (3): the pilot would
 
 ## Acceptance criteria
 
-- **AC-1** Every write of the page gives one of the three outcomes, in the words of `02_specs.md`.
+- **AC-1** Every write of the page gives one of the three outcomes, in the words of `02_specs.md`. Outcome (1) is always said, and never as a refusal.
 - **AC-2** A lost or unreadable answer is never worded "Nothing was sent", "Refused" or "failed".
-- **AC-3** The page never sends an action a second time without a new click of the pilot. A sequence stops at the first unknown outcome. (What the browser itself may do: RG-21.)
+- **AC-3** The page never sends an action a second time without a new click of the pilot. A sequence stops at the first unknown outcome; independent items sent together each get their own. (What the browser itself may do: RG-21.)
 - **AC-4** A server that cannot be reached while the window opens is outcome (1), and never locks the page.
-- **AC-5** No screen clears an input, ticks an item, closes or moves on after an unknown outcome.
+- **AC-5** What the pilot typed stays, and the form that holds it stays open, until the server has accepted. A confirmation question or a selection may close: the next send then needs a new choice.
 - **AC-6** Reads keep their behaviour.
 - **AC-7** No `.rs` file, `docs/contract/`, `presence.ts`, `App.tsx`, server action or dependency changes.
-- **AC-8** ST-213 and ST-205 read the three outcomes with one adapter: `null` not sent, id `unreachable` unknown, any other id refused.
+- **AC-8** ST-213 and ST-205 read the three outcomes with one adapter: `null` not sent, id `unreachable` unknown, any other id refused. Two server ids state a doubt and count as unknown too: `pr_merge_unconfirmed`, and `session_lost` as the answer of a launch.
 - **AC-9** A successful re-read never turns an unknown outcome into a success or a failure.
 - **AC-10** What each action guarantees when sent twice is written before any resend by hand (`02_specs.md`).
 
 ## Size, zone, stops
 
-Size **S to M**: three tasks, one PR (`04_plan.md`). Zone **Full**: `api.ts` and `store.tsx` carry presence and the authorization gesture. Full cycle.
+Size **M**: three tasks, one PR (`04_plan.md`). Zone **Full**: `api.ts`, `store.tsx` and `Panel.tsx` carry presence and the authorization gesture. Full cycle.
 
 1. **The pilot signs the plan** before any red test, and gives a go on the PR after the border review: presence and authorization.
 2. A need for a contract row, a server action or a request id: stop and report.
@@ -61,4 +65,6 @@ Size **S to M**: three tasks, one PR (`04_plan.md`). Zone **Full**: `api.ts` and
 
 ## Dependencies
 
-None. Shared interface files are also edited by stream C (Work, Needs you): `store.tsx`, `api.ts`, `card.ts`, `Sessions.tsx` and `Cockpit.tsx` are announced to it before T-2.
+PRs #584 and #586 (ST-220) merge first: #586 brings the merge box, and a journey that matches the present words of an unknown outcome.
+
+Stream C (Work, Needs you) also edits shared files: `store.tsx`, `api.ts`, `card.ts`, `Panel.tsx`, `VerbBar.tsx`, `Sessions.tsx` and `Cockpit.tsx` are announced to it before T-2.

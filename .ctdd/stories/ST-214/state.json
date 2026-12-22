@@ -39,20 +39,20 @@
     }
   },
   "plan": {
-    "effort": "S to M: three tasks of size S, about three agent sessions",
+    "effort": "M: three tasks (M, M, S), about four agent sessions",
     "delivery": "One PR, story/st-214-outcomes. ST-213 and ST-205 consume the three outcomes and are not blocked",
     "watch": "Stops: the signature of the plan, the go on the PR after the border review. No replay by the page, no request id, no contract change. Shared interface files: tell stream C before T-2"
   },
   "tasks": {
     "T-1": {
       "status": "todo",
-      "note": "Red tests: api, card, setup, the lost-answer journey",
-      "size": "S"
+      "note": "Red tests: api, card, setup, the lost-answer journey; after #584 and #586",
+      "size": "M"
     },
     "T-2": {
       "status": "todo",
       "note": "Green: sent(), the window step helper, the screens",
-      "size": "S"
+      "size": "M"
     },
     "T-3": {
       "status": "todo",

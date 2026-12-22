@@ -5,6 +5,7 @@ Full = [
   "crates/web/ui/src/api.test.ts",
   "crates/web/ui/src/store.tsx",
   "crates/web/ui/render/lost-answer.mjs",
+  "crates/web/ui/src/screens/Panel.tsx",
 ]
 Std = [
   "crates/web/ui/src/card.ts",
@@ -22,6 +23,8 @@ Gen = [
   "crates/web/ui/src/screens/Sessions.tsx",
   "crates/web/ui/src/screens/Cockpit.tsx",
   "crates/web/ui/src/screens/Environments.tsx",
+  "crates/web/ui/src/screens/VerbBar.tsx",
+  "crates/web/ui/src/screens/Milestones.tsx",
   "crates/web/ui/render/review-live.mjs",
   ".ctdd/stories/ST-214/**",
 ]

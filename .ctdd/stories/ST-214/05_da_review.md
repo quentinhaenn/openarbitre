@@ -159,8 +159,28 @@ Everything above is about the first version (99cdf9cc). It was never signed. Bet
 | new id `outcome_unknown`, constant `NOT_CONFIRMED` | `main`'s `unreachable` and `UNKNOWN_OUTCOME`, reworded (RG-04) | already used and tested on `main` |
 | new module `pilotSend.ts` with four flow functions (I-1, RG-15) | one function, `sent`, and the store as it is | I-1 asked for flows because no test could reach the store; a headless journey now can |
 | `guardPrompt` around the prompt (I-2) | the same guard inside `ensureWindow` and the critical proof | same effect, and it also covers the header's buttons |
-| `Agenda`, `Knowledge`, `ComputeSummary`, `SetupPanel` | the same, plus `Inbox`, `Project`, `Sessions`, `Cockpit`, `Environments` | they lose the doubt too (G-7) |
+| `Agenda`, `Knowledge`, `ComputeSummary`, `SetupPanel` | the same, plus nine more (`03_archi.md`) | they lose the doubt, or what was typed (G-7, G-10) |
 | not seen | presence verbs called outside the paths (G-4, RG-20), the browser's own resend (RG-21) | found while rereading and by measure |
 | per-action table from stream A's answers | the table of the signed contracts | ST-208 and ST-216 are on `main` |
 | optional PR 3, a mark on each control | nothing generic (arbitration 4) | the riskiest screens keep the words in place |
-| two PRs, about six sessions | one PR, about three | less code |
+| two PRs, about six sessions | one PR, about four | less code |
+
+Measure behind RG-21 (headless Chrome, local stub, one `fetch` of a POST, requests the stub received). Connection closed with no byte of answer: 1, 6, 1. The same with `Connection: close` on every answer: 1, 1. Answer cut after its headers: 1, 1. Few runs: enough to show that a resend happens, not how often.
+
+## Independent pass on the second version, round 1
+
+One fresh reviewer (Opus, read-only, `devil-advocate` and `ponytail-review`) on 5bce0725. **Not ready to sign**: 2 blockers, 7 major, 8 minor. It found the design of `sent` and of the window step sound, and no lock left. Each finding below was checked in the code.
+
+| Finding | Decision |
+|---|---|
+| B-1 screens lose what was typed or close on any outcome; the "no edit" list was wrong | accepted: G-10, AC-5 restated, screens table rewritten, `Panel`, `VerbBar`, `Milestones` added |
+| B-2 a cancelled Touch ID reads "Refused", or says nothing | accepted: G-9, RG-22, RG-04 |
+| M-1 `Inbox`, the mark after a launch | accepted: G-11, RG-11 |
+| M-2 `checkLive` left out | accepted: G-4, RG-20 |
+| M-3 rules given as unit tests that cannot be | accepted: RG-11, 13, 14 move to the journey or to `fetch`; the untick becomes a pure function |
+| M-4 the plan needs #586 | accepted: dependency written |
+| M-5 doubts stated by the server | accepted: G-12, AC-8 |
+| M-6 the table of second sends incomplete, `already` misread | accepted: "read the state first" for all, a row for every other write |
+| M-7 the read after a plain-route write | accepted: RG-06 |
+| m-1 to m-8 | accepted; m-5 becomes RG-23, m-8 is the measure above |
+| Ponytail: one test less in `sent`, `sent` inside the local helpers, RG-15 deleted | accepted |
