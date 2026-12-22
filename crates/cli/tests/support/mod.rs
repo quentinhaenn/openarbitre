@@ -62,6 +62,8 @@ pub fn cmd(home: &Path, args: &[&str]) -> Command {
     c.args(args)
         .env_remove("XDG_DATA_HOME")
         .env_remove("ANVIL_STORE")
+        .env_remove("XDG_CONFIG_HOME")
+        .env("ANVIL_CALENDAR_STORE", "file")
         .env("HOME", home);
     c
 }
