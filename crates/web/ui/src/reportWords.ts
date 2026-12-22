@@ -60,12 +60,18 @@ export const ROLE_HINT: Record<string, string> = {
 }
 
 /** The report status in the list: what was read, never "complete" alone (RC-R1). */
-export function readWords(_status: string): string {
-  throw new Error('T-9')
+export function readWords(status: string): string {
+  const words: Record<string, string> = { complete: 'report read', partial: 'partial report', unavailable: 'no report' }
+  return Object.hasOwn(words, status) ? words[status] : 'unknown status'
 }
 
 type Accounting = { lines: { total: number; cited: number; mechanical: number; uncited: number } }
 /** The line under "Unexplained changes": `n` blocks listed as unexplained or partial. */
-export function unexplainedWords(_n: number, _a: Accounting | null): string {
-  throw new Error('T-9')
+export function unexplainedWords(n: number, a: Accounting | null): string {
+  if (n > 0) return `${n} block${n === 1 ? ' is' : 's are'} not fully explained by any decision`
+  if (!a) return 'Unknown: the report carries no line accounting'
+  const { total, cited, mechanical, uncited } = a.lines
+  if (total === 0) return 'No changed line in this report'
+  if (uncited > 0) return `${uncited} ${uncited === 1 ? 'line is' : 'lines are'} not cited; the report does not name their blocks`
+  return mechanical > 0 ? `No unexplained line: ${cited} cited, ${mechanical} classified mechanical` : 'Every changed line is cited by a decision'
 }

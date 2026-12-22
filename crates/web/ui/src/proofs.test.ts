@@ -53,3 +53,15 @@ test('stepping moves one proof and stops at the ends', () => {
   assert.equal(step(ks, 'a', -1), 'a')
   assert.equal(step(ks, 'zz', 1), 'a')
 })
+
+test('a proof whose text could not be read is counted apart until it is read', () => {
+  const p = createProofs()
+  const t = { fx: 'f', dec: 'd1', key: 'a' }
+  p.inspect(t)
+  p.mark(t, false)
+  assert.equal(p.count('f', 'd1', evs), 1)
+  assert.equal(p.unread('f', 'd1', evs), 1)
+  assert.equal(p.unread('f', 'd2', evs), 0)
+  p.mark(t, true)
+  assert.equal(p.unread('f', 'd1', evs), 0)
+})

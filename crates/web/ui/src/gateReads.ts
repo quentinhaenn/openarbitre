@@ -1,8 +1,9 @@
 // What the merge gate reads today (ST-220 T-5a): checks, declared rules, recorded verdicts. Pure; anything not served is `unknown`.
-import type { Obj, Result } from './api.ts'
-import type { Pr } from './prs.ts'
+import { list, str, type Obj, type Result } from './api.ts'
+import { refusalWords } from './live.ts'
+import { mergeOff, type Pr } from './prs.ts'
 import type { Report } from './renderDecision.ts'
-import type { RDecision, Review } from './review.ts'
+import { decisionCounts, mergeBlockedLines, toReview, type RDecision, type Review } from './review.ts'
 
 export type LedgerRow = { label: string; state: 'unknown' | 'need' | 'pass' | 'info'; word?: string; text: string }
 export type Rule = { name: string; state: 'ok' | 'weakened' | 'violated' }
@@ -15,32 +16,125 @@ export type GateRead =
 /** The row of the pull request list; `old` when the list is not the latest one. */
 export type Listed = { pr: Pick<Pr, 'head' | 'checks' | 'items' | 'draft' | 'blocker' | 'blockerText'>; old: boolean } | null
 
+const STATES: Rule['state'][] = ['ok', 'weakened', 'violated']
+/** The engine lists at most this many checks. */
+const CHECKS_CAP = 50
+const UNREAD = {
+  loading: 'The decision summary is being read.',
+  down: 'The service does not answer: the decision summary is not read.',
+  off: 'This service does not serve decision summaries.',
+}
+const unreadText = (g: Exclude<GateRead, { kind: 'read' }>) => (g.kind === 'refused' ? g.text : UNREAD[g.kind])
+const unknown = (label: string, text: string): LedgerRow => ({ label, state: 'unknown', text })
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+
 /** The declared rules of a summary; `null` when one of them is unreadable. */
-export function rulesOf(_d: Obj): Rule[] | null {
-  throw new Error('T-9')
+export function rulesOf(d: Obj): Rule[] | null {
+  if (!Array.isArray(d.rules)) return null
+  const rules = list(d, 'rules').flatMap((o): Rule[] => {
+    const name = str(o, 'name')
+    const state = STATES.find((s) => s === str(o, 'state'))
+    return name && state ? [{ name, state }] : []
+  })
+  return rules.length === d.rules.length ? rules : null
 }
 /** A `diff.summary` answer. */
-export function gateOf(_r: Result): GateRead {
-  throw new Error('T-9')
+export function gateOf(r: Result): GateRead {
+  if (!r.ok) return { kind: 'refused', id: r.id, text: refusalWords(r.id, r.message) }
+  return { kind: 'read', base: str(r.data, 'base') ?? '', rules: rulesOf(r.data), review: toReview(r.data) }
 }
-export function checksRow(_l: Listed, _head: string): LedgerRow {
-  throw new Error('T-9')
+/** Why the list says nothing about this head, `null` when it does. */
+function unlisted(l: Listed, head: string): string | null {
+  if (!l) return 'The pull request is not in the current list.'
+  if (l.pr.head !== head) return `The list shows head ${l.pr.head.slice(0, 8)}, this report was read at ${head.slice(0, 8)}.`
+  return l.old ? 'The list is old: read it again.' : null
 }
-export function rulesRow(_g: GateRead): LedgerRow {
-  throw new Error('T-9')
+export function checksRow(l: Listed, head: string): LedgerRow {
+  const why = unlisted(l, head)
+  if (why !== null) return unknown('Checks', why)
+  const { checks, items } = l!.pr
+  const total = items.length >= CHECKS_CAP ? `${CHECKS_CAP} or more` : `${items.length}`
+  const noun = items.length === 1 ? 'check' : 'checks'
+  const named = (state: string) => items.filter((i) => i.state === state).map((i) => i.name)
+  if (checks === 'failure') {
+    const bad = named('failure')
+    return { label: 'Checks', state: 'need', word: 'failing', text: bad.length ? `${bad.length} of ${total} ${noun} failing: ${bad.join(', ')}.` : 'GitHub reports failing checks.' }
+  }
+  if (checks === 'pending') {
+    const running = named('pending')
+    return unknown('Checks', running.length ? `${running.length} of ${total} ${noun} still running: ${running.join(', ')}.` : 'GitHub reports checks still running.')
+  }
+  if (checks === 'none' || items.length === 0) return unknown('Checks', 'GitHub reports no check on this head.')
+  return { label: 'Checks', state: 'info', word: 'none failing', text: `${total} ${noun} on this head: ${items.length === 1 ? 'it' : 'each'} succeeded, was skipped or is neutral (GitHub does not say which here).` }
 }
-export function verdictsRow(_g: GateRead): LedgerRow {
-  throw new Error('T-9')
+export function rulesRow(g: GateRead): LedgerRow {
+  if (g.kind !== 'read') return unknown('Rules', unreadText(g))
+  const rules = g.rules
+  if (!rules) return unknown('Rules', 'The declared rules could not be read.')
+  if (rules.length === 0) return unknown('Rules', 'This repository declares no rule: nothing was evaluated.')
+  const named = (state: Rule['state']) => rules.filter((r) => r.state === state).map((r) => r.name)
+  const [violated, weakened] = [named('violated'), named('weakened')]
+  const all = count(rules.length, 'declared rule')
+  if (violated.length) return { label: 'Rules', state: 'need', word: 'violated', text: `${violated.length} of ${all} violated: ${violated.join(', ')}.` }
+  if (weakened.length) return { label: 'Rules', state: 'need', word: 'weakened', text: `This change weakens ${weakened.length} of ${all}: ${weakened.join(', ')}.` }
+  return { label: 'Rules', state: 'pass', word: 'hold', text: `${all} evaluated at this head, none violated.` }
+}
+export function verdictsRow(g: GateRead): LedgerRow {
+  if (g.kind !== 'read') return unknown('Verdicts', unreadText(g))
+  if (g.review.kind === 'too_large') return unknown('Verdicts', 'The change is too large to list its decisions.')
+  if (g.review.kind === 'absent') return unknown('Verdicts', 'The decision summary carries no decisions.')
+  const c = decisionCounts(g.review.items)
+  if (c.total === 0) return unknown('Verdicts', 'The decision summary lists no decision: there is nothing to judge.')
+  const text = `${count(c.total, 'decision')} in the summary: ${c.accepted} accepted, ${c.rejected} refused, ${c.toReview} without a verdict.`
+  if (c.rejected) return { label: 'Verdicts', state: 'need', word: 'refused', text }
+  if (c.toReview) return { label: 'Verdicts', state: 'need', word: 'to give', text }
+  return { label: 'Verdicts', state: 'info', word: 'given', text }
 }
 /** Never `pass`: no merge verdict is served before the merge itself. */
-export function mergeRow(_l: Listed, _head: string, _g: GateRead): LedgerRow {
-  throw new Error('T-9')
+export function mergeRow(l: Listed, head: string, g: GateRead): LedgerRow {
+  const facts: string[] = []
+  if (g.kind === 'read') {
+    facts.push(...mergeBlockedLines(g.review.items).map((line) => `You refused ${line.replace(/\.$/, '')}.`))
+    const violated = (g.rules ?? []).filter((r) => r.state === 'violated').map((r) => r.name)
+    if (violated.length) facts.push(`${violated.length === 1 ? 'Rule' : 'Rules'} violated: ${violated.join(', ')}.`)
+  }
+  const why = unlisted(l, head)
+  const blocked = why === null ? mergeOff(l!.pr, false) : null
+  if (blocked) facts.push(blocked)
+  const unread = g.kind === 'read' ? '' : ' The decision summary is not read, so nothing is claimed about it.'
+  if (facts.length) return { label: 'Merge', state: 'need', word: 'blocked', text: facts.join(' ') + unread }
+  const tested = unread ? 'GitHub reports no blocker.' : 'GitHub reports no blocker. The decision check runs when you merge: no merge verdict exists before that.'
+  return unknown('Merge', (why ?? tested) + unread)
 }
 /** The summary decision each report decision states, when exactly one says the same text on the same file against the same base; the others stay apart. */
-export function linkDecisions(_r: Pick<Report, 'base' | 'decisions'>, _g: GateRead): { byId: Map<string, RDecision>; rest: RDecision[] } {
-  throw new Error('T-9')
+export function linkDecisions(r: Pick<Report, 'base' | 'decisions'>, g: GateRead): { byId: Map<string, RDecision>; rest: RDecision[] } {
+  const byId = new Map<string, RDecision>()
+  if (g.kind !== 'read') return { byId, rest: [] }
+  const mine = r.base.resolved === g.base ? (r.decisions ?? []) : []
+  const same = (d: (typeof mine)[number], s: RDecision) => d.after.text === s.summary && d.evidence.some((e) => s.files.includes(e.path))
+  for (const d of mine) {
+    const found = g.review.items.filter((s) => same(d, s))
+    if (found.length === 1 && mine.filter((o) => same(o, found[0])).length === 1) byId.set(d.id, found[0])
+  }
+  const linked = new Set(byId.values())
+  return { byId, rest: g.review.items.filter((s) => !linked.has(s)) }
 }
 /** Why Accept and Refuse are off, `null` when they are on. */
-export function verdictOff(_a: { offered: boolean; listedHead: string | undefined; head: string; open: number; total: number }): string | null {
-  throw new Error('T-9')
+export function verdictOff(a: { offered: boolean; listedHead: string | undefined; head: string; open: number; total: number }): string | null {
+  if (!a.offered) return 'This service does not record verdicts.'
+  if (a.listedHead === undefined) return 'This pull request is not in the current list: no verdict can be recorded.'
+  if (a.listedHead !== a.head) return 'The head moved since this report was read: read it again.'
+  return a.open < a.total ? `Open every source first: ${a.open} of ${a.total} opened.` : null
+}
+/** What the opened sources are worth, once none is left to open. */
+export function openedWords(total: number, unread: number): string {
+  if (total === 0) return 'No source is attached to this decision: nothing backs it here.'
+  return unread ? `Every source opened, but ${unread} of ${total} could not be read: what ${unread === 1 ? 'it shows' : 'they show'} is unknown.` : 'Every source opened.'
+}
+/** Why a report decision carries no verdict control. */
+export function unjudgedWords(g: GateRead): string {
+  if (g.kind === 'loading') return 'Reading the decision summary…'
+  return g.kind === 'read' && g.review.kind === 'list'
+    ? 'No verdict can be recorded on this decision yet: no decision of the summary the merge gate reads states the same change.'
+    : 'No verdict can be recorded on this decision: the list of decisions the merge gate reads is not available.'
 }

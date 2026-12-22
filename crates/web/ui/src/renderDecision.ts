@@ -1,5 +1,6 @@
 // What to draw from what B's report gives (C.3, RC-R13, RC-R15): pure; draws nothing without data, invents nothing.
 import { evidenceMark, qualWords, roleWord, singular, statusWords, VERDICT_WORDS, type Limit, type Support, type VerdictId } from './reportWords.ts'
+import type { LedgerRow } from './gateReads.ts'
 import type { Register } from './registers.ts'
 import { registerOf } from './registers.ts'
 
@@ -43,11 +44,11 @@ export type Model = {
   owed: { id: string; at: string; reason: string }[]
   limits: Limit[]; reviewFieldsUnavailable: boolean; noAnalyzers: boolean
   alert: { decision: DecView; evidence: EvView; text: string; where: string } | null
-  ledger: { label: string; state: 'unknown' | 'need' | 'pass'; text: string }[]
+  ledger: LedgerRow[]
   verdicts: { id: VerdictId; label: string; consequence: string; enabled: false; reason: string }[]
 }
 
-const NO_ACTIONS = (live: boolean) => (live ? 'The report carries no allowed_actions yet (B.3): a verdict cannot be recorded here.' : 'Sample data: a verdict cannot be recorded here.')
+const NO_ACTIONS = (live: boolean) => (live ? 'A verdict on this decision is not available yet.' : 'Sample data: a verdict cannot be recorded here.')
 const GKIND: Record<string, 'L' | 'T' | 'I' | 'P'> = { law: 'L', test: 'T', invariant: 'I', proof: 'P' }
 const IMPORTANCE = ['high', 'normal', 'low']
 

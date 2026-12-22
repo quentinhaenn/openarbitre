@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Obj } from './api.ts'
-import { checksRow, gateOf, linkDecisions, mergeRow, rulesOf, rulesRow, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
+import { checksRow, gateOf, linkDecisions, mergeRow, openedWords, rulesOf, rulesRow, unjudgedWords, verdictOff, verdictsRow, type GateRead, type Listed } from './gateReads.ts'
 import { report } from './reviewFixtures.test-util.ts'
 
 const H = 'a'.repeat(40)
@@ -114,4 +114,16 @@ test('verdicts are on only at the listed head, once every source is open', () =>
   assert.match(verdictOff({ ...on, listedHead: OTHER })!, /head moved/)
   assert.match(verdictOff({ ...on, listedHead: undefined })!, /not in the current list/)
   assert.match(verdictOff({ ...on, offered: false })!, /does not record verdicts/)
+})
+
+test('a source that could not be read is never part of "every source opened"', () => {
+  assert.equal(openedWords(2, 0), 'Every source opened.')
+  assert.equal(openedWords(2, 1), 'Every source opened, but 1 of 2 could not be read: what it shows is unknown.')
+  assert.equal(openedWords(0, 0), 'No source is attached to this decision: nothing backs it here.')
+})
+
+test('why a report decision has no verdict: only a read list says that nothing matches', () => {
+  assert.match(unjudgedWords(read({ decisions: [] })), /no decision of the summary the merge gate reads states the same change/)
+  for (const g of [{ kind: 'down' }, { kind: 'off' }, { kind: 'refused', id: 'x', text: 'x: y' }, read({ decisions: undefined })] as GateRead[]) assert.equal(unjudgedWords(g), 'No verdict can be recorded on this decision: the list of decisions the merge gate reads is not available.', g.kind)
+  assert.equal(unjudgedWords({ kind: 'loading' }), 'Reading the decision summary…')
 })
