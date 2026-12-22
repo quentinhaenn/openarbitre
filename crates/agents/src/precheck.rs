@@ -105,7 +105,14 @@ fn weak(line: &str) -> bool {
 /// `code` phase; `is_full(path)`: zone `Full` on the base.
 pub fn precheck_code(i: &CodeInput, is_full: impl Fn(&str) -> bool) -> Outcome {
     let mut o = Outcome::default();
-    // ST-197 T-4: `tasks_not_done` from `i.tasks` (RG-197-10).
+    // Tasks not done (ST-197 RG-197-10).
+    if i.tasks.is_empty() {
+        o.findings.push(found("tasks_not_done", "story_task:*", 0));
+    }
+    for (id, _) in i.tasks.iter().filter(|(_, s)| *s != TaskStatus::Done) {
+        let record = format!("story_task:{id}");
+        o.findings.push(found("tasks_not_done", &record, 0));
+    }
     for c in i.changed {
         if !excluded(&c.path, i.story_id, i.named) && !i.named.contains(&c.path) {
             o.findings.push(found("file_not_planned", &c.path, 0));
