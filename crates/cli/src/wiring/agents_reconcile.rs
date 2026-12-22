@@ -331,7 +331,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             };
             let mine: Vec<&Rec> = all
                 .iter()
-                .filter(|r| r.chantier == row.name && scope::is_of(&reg, &r.repo, &row.project))
+                .filter(|r| {
+                    r.chantier == row.name && scope::is_of(&reg, &r.repo, (&row.project, &st.repo))
+                })
                 .collect();
             let holders: Vec<Option<u32>> = mine.iter().map(|r| r.attempt).collect();
             let any_lost = mine.iter().any(|r| r.lifecycle() == Lifecycle::Lost);
@@ -339,7 +341,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             // a launch goes to the repository's project: none when that is no longer the given one
             let moved = !project.is_empty()
                 && scope::ProjectOf::of_repo(&reg, &st.repo).is_some_and(|p| p != project);
-            let owed = owed(&st.rec, &holders).filter(|_| !moved);
+            // a legacy record is read-only while several projects exist (RG-134-4)
+            let frozen = row.project.is_empty() && scope::ProjectOf::count(&reg) > 1;
+            let owed = owed(&st.rec, &holders).filter(|_| !moved && !frozen);
             let launch = owed.and(owed_launch(&st.rec, &row.name, story.as_deref()));
             let open = !close_item(&stored_items, &st.decision).is_empty();
             items.push(ItemFacts {
@@ -357,13 +361,19 @@ impl<R: anvil_core::Repo> Agents<R> {
                     _ => None,
                 },
             });
-            chantiers.push((row.name.clone(), row.project.clone(), st.rec));
+            chantiers.push((
+                row.name.clone(),
+                row.project.clone(),
+                st.repo.clone(),
+                st.rec,
+            ));
             info.insert(row.key, (row.name, st.repo, launch));
         }
         items.sort_by(|a, b| a.key.cmp(&b.key));
         let mut sessions = Vec::new();
         let asked = |r: &&Rec| {
-            (only.is_empty() || r.chantier == only) && scope::is_of(&reg, &r.repo, project)
+            (only.is_empty() || r.chantier == only)
+                && (project.is_empty() || scope::is_of(&reg, &r.repo, (project, "")))
         };
         for r in all.iter().filter(asked) {
             let lifecycle = r.lifecycle();
@@ -375,11 +385,12 @@ impl<R: anvil_core::Repo> Agents<R> {
                 .flatten()
                 .map(|t| t.map(|g| guards.push(g)).is_ok());
             let name = tool_name(&r.id);
+            // the last match: rows sort a legacy record before a scoped one of the same name
             // ponytail: O(items x records) scan, an index by (name, project) if it ever shows
             let item = chantiers
                 .iter()
-                .find(|(n, p, _)| *n == r.chantier && scope::is_of(&reg, &r.repo, p))
-                .map(|(_, _, c)| c);
+                .rfind(|(n, p, c, _)| *n == r.chantier && scope::is_of(&reg, &r.repo, (p, c)))
+                .map(|(_, _, _, c)| c);
             let fenced = session_fenced(item, r.attempt, r.released);
             let copy_in_use = fenced && self.copy_in_use(ctx, r).await.is_err();
             sessions.push(SessionRow {
@@ -540,7 +551,9 @@ impl<R: anvil_core::Repo> Agents<R> {
             .filter(|r| r.chantier == rec.chantier && scope::same_scope(&reg, &r.repo, &rec.repo))
             .map(|r| r.attempt)
             .collect();
-        let project = scope::ProjectOf::of_repo(&reg, &rec.repo).unwrap_or_default();
+        let Some(project) = scope::ProjectOf::of_repo(&reg, &rec.repo) else {
+            return Ok(false);
+        };
         let st = super::chantier::write_stored(ctx, &rec.chantier, &project).await?;
         Ok(st.is_some_and(|s| owed(&s.rec, &holders).is_some()))
     }

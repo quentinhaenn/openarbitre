@@ -329,7 +329,7 @@ impl<S: Store, R: Repo> Kind for Sessions<'_, '_, '_, S, R> {
         Box::pin(async move {
             let all = self.0.sessions().await?;
             let reg = scope::Registry(self.0.ctx.projects);
-            let own = |s: &Rec| scope::is_of(&reg, &s.repo, &self.0.project);
+            let own = |s: &Rec| scope::is_of(&reg, &s.repo, (&self.0.project, &self.0.repo));
             let mine = all
                 .into_iter()
                 .filter(|s| s.chantier == c && own(s) && !s.released);
@@ -374,7 +374,7 @@ impl<S: Store, R: Repo> Compose<'_, '_, '_, S, R> {
         }
         let reg = scope::Registry(self.0.ctx.projects);
         for s in self.0.sessions().await? {
-            if s.chantier == c && scope::is_of(&reg, &s.repo, &self.0.project) {
+            if s.chantier == c && scope::is_of(&reg, &s.repo, (&self.0.project, &self.0.repo)) {
                 ids.insert(s.id);
             }
         }
