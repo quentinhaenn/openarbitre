@@ -76,7 +76,7 @@ pub fn descriptors() -> Vec<ActionDescriptor> {
                 ),
                 word(
                     "digest",
-                    "Digest of the documents read, empty when none.",
+                    "Digest of the documents read and of the hand-over that waits, if any; empty when neither.",
                     true,
                 ),
                 prop("docs", "Documents.", true, list(Schema::Object(doc))),
@@ -199,6 +199,7 @@ impl<R: anvil_core::Repo> Agents<R> {
                 "changes needs a note",
             ));
         }
+        self.seam("called");
         let _lock = lock(&self.data()?)?;
         todo!("ST-197 T-10")
     }

@@ -413,7 +413,11 @@ fn a_verdict_of_project_a_is_not_visible_to_project_b() {
         ("phase", "story"),
         ("verdict", "approve"),
         ("note", ""),
-        ("digest", ""),
+        // sha256 over `\0story\01`: no document, `story` handed over once
+        (
+            "digest",
+            "d90dbb7419646543074ae155a41d05e3c0408a4a2a37ca9fe1b19f2efe4601e8",
+        ),
     ];
     f.run(phase_docs::VERDICT, &kv, &[]).unwrap();
     assert_eq!(

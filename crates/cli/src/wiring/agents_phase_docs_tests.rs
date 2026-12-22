@@ -11,8 +11,14 @@ use crate::dispatch::prepare;
 use crate::modules::story_records::story_doc;
 use crate::store::block_on;
 
-/// sha256 over `sheet\0sha256("v2")\0da\0sha256("devil")\0` (RG-197-9).
-const DIGEST_V2_DEVIL: &str = "58d72540080a0b23098946ae8d3eeac22190b6b6e40e049a68c574e64004f23c";
+/// sha256 over `sheet\0sha256("v2")\0da\0sha256("devil")\0` (RG-197-9), no phase waiting.
+const V2_DEVIL: &str = "58d72540080a0b23098946ae8d3eeac22190b6b6e40e049a68c574e64004f23c";
+/// sha256 over `<V2_DEVIL>\0specs\01`: `specs` handed over once.
+const WAITING_V2_DEVIL: &str = "72996dbb83e556902c1263bcb5a69f298fb49c8117575cd5b5fad71b75a696ea";
+/// sha256 over `\0specs\01`: no document, `specs` handed over once.
+const WAITING_NO_DOC: &str = "26aecfeca08127fb2dbc8d2170509b3df38f2d470395c37229950b76d84fee92";
+/// sha256 over `\0review\01`.
+const REVIEW_NO_DOC: &str = "775c8b71f82880743d37826ab86e7e4e88a3fe6320b08b4709d75e2aeddcb18a";
 /// 2023-11-14T22:13:20Z.
 const AT: u64 = 1_700_000_000_000;
 
@@ -137,7 +143,7 @@ fn documents_are_the_latest_revision_of_each_kind_and_no_file_is_read() {
     doc(&f, "da", 1, "devil");
     let d = docs(&f);
     assert!(flag(&d, "found"));
-    assert_eq!(txt(&d, "digest"), DIGEST_V2_DEVIL);
+    assert_eq!(txt(&d, "digest"), WAITING_V2_DEVIL);
     let got: Vec<(String, String, i64, String)> = items(&d, "docs")
         .iter()
         .map(|x| (txt(x, "name"), txt(x, "text"), number(x, "n"), txt(x, "at")))
@@ -180,7 +186,7 @@ fn found_means_a_work_item_exists_even_with_no_document() {
     waiting(&f);
     let d = docs(&f);
     assert!(flag(&d, "found"));
-    assert_eq!(txt(&d, "digest"), "");
+    assert_eq!(txt(&d, "digest"), WAITING_NO_DOC);
     assert_eq!(items(&d, "docs").len(), 0);
     let none = f.run(DOCUMENTS, &[("story", "ST-9")], &[]).unwrap();
     assert!(!flag(&none, "found"));
@@ -235,13 +241,13 @@ fn a_verdict_is_stored_and_listed_pending() {
     let out = give_in(
         &f,
         &[],
-        DIGEST_V2_DEVIL,
+        WAITING_V2_DEVIL,
         "specs",
         "changes",
         " fix the title ",
     )
     .unwrap();
-    assert_eq!(txt(&out, "digest"), DIGEST_V2_DEVIL);
+    assert_eq!(txt(&out, "digest"), WAITING_V2_DEVIL);
     let all = verdicts(&f, &[("story", "ST-88")]);
     let rows = items(&all, "verdicts");
     assert_eq!(rows.len(), 1);
@@ -259,7 +265,7 @@ fn a_verdict_is_stored_and_listed_pending() {
             "changes",
             "fix the title",
             "pending",
-            DIGEST_V2_DEVIL
+            WAITING_V2_DEVIL
         ]
     );
     assert!(!has(row, "source"));
@@ -274,7 +280,7 @@ fn refusals_leave_nothing_stored() {
     waiting(&f);
     doc(&f, "sheet", 1, "v2");
     doc(&f, "da", 1, "devil");
-    let d = DIGEST_V2_DEVIL;
+    let d = WAITING_V2_DEVIL;
     for phase in ["story", "nope"] {
         let e = give(&f, d, phase, "approve");
         assert_eq!(refused(e), "phase_not_waiting", "{phase}");
@@ -304,11 +310,11 @@ fn a_new_revision_makes_the_verdict_stale() {
     waiting(&f);
     doc(&f, "sheet", 1, "v2");
     doc(&f, "da", 1, "devil");
-    give(&f, DIGEST_V2_DEVIL, "specs", "approve").unwrap();
+    give(&f, WAITING_V2_DEVIL, "specs", "approve").unwrap();
     assert_eq!(pending(&f), one("specs", "pending"));
     doc(&f, "sheet", 2, "v3");
     assert_eq!(pending(&f), one("specs", "stale"));
-    let old = give(&f, DIGEST_V2_DEVIL, "specs", "approve");
+    let old = give(&f, WAITING_V2_DEVIL, "specs", "approve");
     assert_eq!(refused(old), "gesture_changed");
 }
 
@@ -319,12 +325,57 @@ fn an_applied_verdict_is_gone_and_stale_when_the_phase_waits_on_new_documents() 
     waiting(&f);
     doc(&f, "sheet", 1, "v2");
     doc(&f, "da", 1, "devil");
-    give(&f, DIGEST_V2_DEVIL, "specs", "approve").unwrap();
+    give(&f, WAITING_V2_DEVIL, "specs", "approve").unwrap();
     save(&f, "p", "st-88", &record_at(2, false));
     assert_eq!(pending(&f), []);
     doc(&f, "sheet", 2, "v3");
     waiting(&f);
     assert_eq!(pending(&f), one("specs", "stale"));
+}
+
+// CTDD: RG-197-9 (an approval is for one hand-over, never the next one)
+#[test]
+fn an_old_verdict_is_stale_when_the_phase_waits_again_on_the_same_documents() {
+    let f = fx("pd-again");
+    waiting(&f);
+    doc(&f, "sheet", 1, "v2");
+    doc(&f, "da", 1, "devil");
+    give(&f, WAITING_V2_DEVIL, "specs", "approve").unwrap();
+    let mut again = record_at(1, true);
+    again.phases[1].round = 2;
+    save(&f, "p", "st-88", &again);
+    assert_eq!(pending(&f), one("specs", "stale"));
+    let old = give(&f, WAITING_V2_DEVIL, "specs", "approve");
+    assert_eq!(refused(old), "gesture_changed");
+}
+
+// CTDD: RG-197-9
+#[test]
+fn with_no_phase_waiting_the_digest_is_the_documents_only() {
+    let f = fx("pd-idle");
+    save(&f, "p", "st-88", &record_at(1, false));
+    doc(&f, "sheet", 1, "v2");
+    doc(&f, "da", 1, "devil");
+    assert_eq!(txt(&docs(&f), "digest"), V2_DEVIL);
+}
+
+// CTDD: RG-197-9 (the digest is read under the lock)
+#[test]
+fn a_revision_between_the_call_and_the_lock_refuses_the_verdict() {
+    let f = std::rc::Rc::new(fx("pd-gap"));
+    waiting(&f);
+    doc(&f, "sheet", 1, "v2");
+    doc(&f, "da", 1, "devil");
+    let g = f.clone();
+    let once = std::cell::Cell::new(false);
+    f.agents.set_seam(move |at| {
+        if at == "called" && !once.replace(true) {
+            doc(&g, "sheet", 2, "v3");
+        }
+    });
+    let late = give(&f, WAITING_V2_DEVIL, "specs", "approve");
+    assert_eq!(refused(late), "gesture_changed");
+    assert_eq!(f.present("phase_verdict"), vec![]);
 }
 
 fn moved(f: &Fx) -> Vec<bool> {
@@ -341,7 +392,7 @@ fn a_phase_validated_without_your_verdict_is_flagged_only_after_the_first_verdic
     let f = fx("pd-moved");
     waiting(&f);
     assert_eq!(moved(&f), [false; 6], "no verdict yet: no flag");
-    give(&f, "", "specs", "approve").unwrap();
+    give(&f, WAITING_NO_DOC, "specs", "approve").unwrap();
     save(&f, "p", "st-88", &record_at(3, false));
     assert_eq!(
         moved(&f),
@@ -354,7 +405,7 @@ fn a_phase_validated_without_your_verdict_is_flagged_only_after_the_first_verdic
 fn one_approve_on_the_last_phase_flags_nothing() {
     let f = fx("pd-last");
     save(&f, "p", "st-88", &record_at(5, true));
-    give(&f, "", "review", "approve").unwrap();
+    give(&f, REVIEW_NO_DOC, "review", "approve").unwrap();
     assert_eq!(moved(&f), [false; 6]);
 }
 
@@ -385,7 +436,7 @@ fn the_same_name_in_two_projects_never_mixes_documents_or_verdicts() {
     };
     let (a, a_docs) = of("a");
     let (b, b_docs) = of("b");
-    assert_eq!(a, DIGEST_V2_DEVIL);
+    assert_eq!(a, WAITING_V2_DEVIL);
     let pair = |k: &str, t: &str| (k.to_string(), t.to_string());
     assert_eq!(a_docs, [pair("sheet", "v2"), pair("da", "devil")]);
     assert_eq!(b_docs, [pair("sheet", "other")]);

@@ -261,63 +261,23 @@ export function warningWord(w: string): string {
 /** The warnings of the last submit, from `agents.chantier.show`. */
 export const warningsOf = (d: Obj): string[] => (Array.isArray(d.warnings) ? d.warnings.filter((w): w is string => typeof w === 'string') : [])
 
-// ---- cycle documents and verdicts of a store story (ST-88, ST-197 T-13) ----
+// ---- cycle documents of a store story (ST-197 T-13) ----
 
 export const DOCUMENTS = 'agents.story.documents'
-export const VERDICT = 'agents.story.verdict'
-export const VERDICTS = 'agents.story.verdicts'
 
 export type Doc = { name: string; text: string; n: number; at: string }
 
-export type PhaseDocs = {
-  found: boolean
-  digest: string
-  docs: Doc[]
-  phases: { name: string; state: string; moved: boolean }[]
-}
+/** The `docs` of `agents.story.documents`; ST-197 T-13 stub. */
+export const toDocs = (_d: Obj): Doc[] => []
 
-export function toDocs(d: Obj): PhaseDocs {
-  return {
-    found: d.found === true,
-    digest: str(d, 'digest') ?? '',
-    // ST-197 T-13: `n` and `at` are not read yet
-    docs: list(d, 'docs').map((o) => ({ name: str(o, 'name') ?? '', text: str(o, 'text') ?? '', n: 0, at: '' })),
-    phases: list(d, 'phases').map((o) => ({ name: str(o, 'name') ?? '', state: str(o, 'state') ?? '', moved: o.moved_without_verdict === true })),
-  }
-}
-
-/** The phase waiting for the pilot, if any. */
-export const waitingPhase = (d: PhaseDocs): string => d.phases.find((p) => p.state === 'to_validate')?.name ?? ''
-
-/** Input of `agents.story.documents` and `agents.story.verdicts`; ST-197 T-13 stub. */
-export const storyInput = (story: string, _project = ''): Obj => ({ story, repo: [] })
-
-/** Input of `agents.story.verdict`, bound to the digest that was read; ST-197 T-13 stub. */
-export const verdictInput = (story: string, d: PhaseDocs, verdict: 'approve' | 'changes', note = '', _project = ''): Obj => ({
-  story,
-  repo: [],
-  phase: waitingPhase(d),
-  verdict,
-  note: note.trim(),
-  digest: d.digest,
-  source: '',
-})
+/** Input of `agents.story.documents`, `project` only when known; ST-197 T-13 stub. */
+export const storyInput = (_story: string, _project = ''): Obj => ({})
 
 /** Heading of a document, by kind and revision; ST-197 T-13 stub. */
 export const docHeading = (d: Doc): string => d.name
 
 /** Why a story shows no document here, `null` when its documents are read; ST-197 T-13 stub. */
 export const documentsNote = (_s: Story): string | null => null
-
-/** What the pilot reads once a verdict is recorded and until the orchestrator applies it. */
-export const verdictLine = (phase: string, verdict: string, state: string): string =>
-  state === 'stale'
-    ? `Your ${verdict === 'approve' ? 'approval' : 'change request'} of ${phase} is out of date: the files changed since. Read them and decide again.`
-    : `Sent: ${verdict === 'approve' ? 'approved' : 'changes requested'} on ${phase}. Waiting for the orchestrator to apply it.`
-
-/** Verdicts still listed for a story: `[phase, verdict, state]`. */
-export const toVerdicts = (d: Obj, story: string): [string, string, string][] =>
-  list(d, 'verdicts').filter((o) => str(o, 'story') === story.toLowerCase()).map((o) => [str(o, 'phase') ?? '', str(o, 'verdict') ?? '', str(o, 'state') ?? ''])
 
 // ---- abandon (agents.chantier.abandon) ----
 
