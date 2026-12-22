@@ -27,6 +27,8 @@ A rule given to agents is not a technical guarantee (pilot).
 
 Limits: a hooks directory replaced by a link in the instant between the check and the write can receive a temporary file, removed at once, and empty directories, which stay; a build with `TMPDIR` set to a parent of a real clone is not stopped, nor is a release build.
 
+**These limits are accepted provisionally** (pilot, 2026-12-22), for the current local setting only. The trust given to `TMPDIR` is not to be widened: any new use of it as a guard needs its own decision.
+
 ## Rejected
 
 - Comparing the default path with the pilot's home: a test with its own `HOME` would pass and hide a call that names no store.
