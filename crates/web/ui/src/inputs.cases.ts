@@ -102,7 +102,7 @@ export const CASES: Pair[] = [
   { action: 'prs.version', input: listInput('employer') },
   { action: 'prs.refresh', input: refreshInput('employer') },
   { action: 'prs.refresh', input: refreshInput('personal', true) },
-  { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc' }, 'Merge', 'msg') },
+  { action: 'prs.merge', input: mergeInput('employer', { locator: 'o/r#7', head: 'abc', base: 'main' }, 'Merge', 'msg') },
   { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'rejected', 'too risky') },
   { action: 'diff.review', input: diffReviewInput('o/r#7', 'a'.repeat(40), { id: 'd1', digest: '0123456789abcdef' }, 'accepted') },
   { action: 'diff.summarize', input: summarizeInput('o/r#7', 'a'.repeat(40)) },

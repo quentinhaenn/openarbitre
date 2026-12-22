@@ -80,7 +80,7 @@ export function Review() {
                 return (
                   <li key={key}>
                     <Row p={p} on={on} onPick={() => setOpenKey(toggleOpen(openKey, key))} />
-                    {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} onRefused={(id) => id !== 'pr_head_moved' && void envs.find((x) => x.environment === p.environment)?.refresh()} />}
+                    {on && <Detail pr={p} old={old} onMerged={() => setOpenKey(null)} onRefused={(id) => id !== 'pr_head_moved' && id !== 'pr_target_moved' && void envs.find((x) => x.environment === p.environment)?.refresh()} />}
                   </li>
                 )
               }),
