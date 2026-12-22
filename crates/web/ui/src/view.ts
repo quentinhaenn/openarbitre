@@ -5,7 +5,9 @@ import { since, stamp, type Band } from './work.ts'
 
 export type Blocking = { condition: string; owner: string; since?: number; until?: number; detail: string[] }
 export type Transition = { rev: number; kind: string; phase: string; by: string; at: number }
-export type View = { chantier: string; project: string; attempt?: number; blocking?: Blocking; last?: Transition; verbs?: Verb[]; phase?: string; pr?: number; refusal?: string }
+/** Why the engine started no agent (docs/contract/ST-217.md, `launch_refused`). */
+export type Refusal = { id: string; message: string; cause: string; after: string }
+export type View = { chantier: string; project: string; attempt?: number; blocking?: Blocking; last?: Transition; verbs?: Verb[]; phase?: string; pr?: number; refusal?: Refusal }
 export type BlockingLine = { what: string; owner: string; since?: string; until?: string; also?: string }
 
 /** Null without a work item name; a malformed part reads as absent. */
@@ -16,7 +18,8 @@ export const toView = (row: Obj): View | null => {
   const t = obj(row.last_transition)
   const [attempt, from, until] = [num(row, 'attempt'), num(b, 'since'), num(b, 'until')]
   const condition = str(b, 'condition')
-  const [phase, pr, refusal] = [str(row, 'current'), num(row, 'pr'), str(obj(row.launch_refused), 'message')]
+  const [phase, pr, no] = [str(row, 'current'), num(row, 'pr'), obj(row.launch_refused)]
+  const refused = str(no, 'id')
   const [rev, at, kind, by] = [num(t, 'rev'), num(t, 'at'), str(t, 'kind'), str(t, 'by')]
   return {
     chantier,
@@ -25,7 +28,7 @@ export const toView = (row: Obj): View | null => {
     ...(condition ? { blocking: { condition, owner: str(b, 'owner') ?? '', ...(from === undefined ? {} : { since: from }), ...(until === undefined ? {} : { until }), detail: strings(b, 'detail') } } : {}),
     ...(phase ? { phase } : {}),
     ...(pr === undefined ? {} : { pr }),
-    ...(refusal ? { refusal } : {}),
+    ...(refused ? { refusal: { id: refused, message: str(no, 'message') ?? '', cause: str(no, 'cause') ?? '', after: str(no, 'after') ?? '' } } : {}),
     ...(rev === undefined || at === undefined || !kind || !by ? {} : { last: { rev, kind, phase: str(t, 'phase') ?? '', by, at } }),
   }
 }

@@ -13,16 +13,17 @@ Every entry shows at once: the nature of the intervention, the question asked, t
 | Nature | Read from |
 |---|---|
 | Authorization | a session `waiting_permission`; an `authorize` request whose scope is not `merge` |
-| PR review | an `authorize` request of scope `merge`; phase `review`, `code` or `impl` to validate with a pull request; `merged_outside`, `rejection_outstanding`, `pr_patch_changed` |
+| PR review | an `authorize` request of scope `merge`; phase `review`, `code` or `impl` to validate with the pull request the engine serves (never the number planned in a task); `merged_outside` |
 | Spec validation | phase `sheet`, `story`, `specs` or `archi` to validate |
-| Plan validation | phase `plan` to validate; `law_changed_since_plan` |
+| Plan validation | phase `plan` to validate |
 | Step validation | any other phase to validate |
-| Arbitration | a `decision` request; a memory question; a session `waiting_answer`; an abandoned or missing prerequisite |
-| Session intervention | a lost, silent, unobservable or resultless session; a refused launch; an unknown condition |
-| Uncertain delivery | a message whose delivery is not confirmed; `delivery_failed` |
+| Arbitration | a `decision` request; a memory question; a session `waiting_answer`; a launch refused for an abandoned or not started prerequisite, or a reached launch limit |
+| Session intervention | a lost, silent, unobservable or resultless session; any other refused launch; a condition not listed here, in its own words |
+| Uncertain delivery | a message whose delivery is not confirmed |
 | By hand | a `by_hand` request |
 
-- **R-2 one entry per question.** A work item that asks two things (a permission and an uncertain message) shows two entries under its one name. Session troubles show only when the item asks nothing else: the engine's condition already covers them.
+- **R-2 one entry per question.** A work item that asks two things (a permission and an uncertain message) shows two entries under its one name, the sessions' first, the work item's own last, above its buttons. Session troubles show only when the work item itself asks nothing: the engine's condition already covers them. The buttons keep one place in the row, so a refresh never drops a note being typed.
+- **R-3a** Conditions no story feeds yet (`docs/contract/ST-217.md`) get their sentence with the story that raises them, ST-223 first.
 - **R-3 honest consequences.** A consequence is written only when the engine guarantees it (`docs/contract/ST-216.md`, `ST-217.md`); otherwise the line is absent. An unknown condition is shown verbatim, with no consequence.
 - **R-4 action.** The served gestures stay the way to act (`VerbBar`, `Settle`). An entry with none carries one link to the page that handles it.
 - **R-5 not by colour alone.** Each nature has its word and its icon; colour only groups them.

@@ -231,8 +231,8 @@ test('a row asks for the decision when it is raised first, behind another condit
   assert.equal(asksDecision(served([], [plan])[0]), true)
   assert.equal(sessionWait({ ...base, lifecycle: 'lost', shown: 'finished' }, { served: true }).band, 'trouble')
   assert.equal(asksDecision(served([view('fx-2', 'session_lost', 'pilot')], [plan])[0]), false)
-  // Blocking view not read, a permission request first: the plan review must keep its own line.
-  assert.equal(asksDecision(served([], [plan], [fx.sessions[2]])[0]), false)
+  // A permission request first: the row still asks for the plan, in its own entry (ST-226 R-2).
+  assert.equal(asksDecision(served([], [plan], [fx.sessions[2]])[0]), true)
 })
 
 test('a message that may not have arrived is the pilot\'s, after a permission request, and stays so when the session ended', () => {

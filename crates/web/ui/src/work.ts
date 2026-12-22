@@ -21,8 +21,6 @@ export type WorkRow = {
   progress?: { text: string; at: number; fresh: boolean }
   wait: Wait
   links: Link[]
-  /** The pull request its tasks name; 0 when none. */
-  pr: number
   sessions: SessionView[]
   view?: View
 }
@@ -111,14 +109,12 @@ const orderSessions = (ss: Session[], attempt: number): Session[] => {
 
 const prOf = (s: Story) => s.tasks.reduce((n, t) => t.pr || n, 0)
 
-const stepWaits = (s: Story) => `Waiting for your review: ${stepWord(waitingStep(s))}.`
-
 /** The wait of the work item itself, from its declared state. Null: nothing declared holds it. */
 function storyWait(s: Story, live: boolean): Wait | null {
   const st = stateOf(s)
   if (st === 'unreadable') return { band: 'trouble', cause: 'Its record cannot be read.', by: 'You, in the repository.', resume: NOT_GUARANTEED }
   if (st === 'ended') return { band: 'done', cause: s.end === 'ended' ? 'Closed.' : `Closed: ${s.end.replace('_', ' ')}.`, by: '', resume: '' }
-  if (st === 'waiting') return { band: 'you', cause: stepWaits(s), by: 'You can lift it.', resume: 'Resumes once you validate it.' }
+  if (st === 'waiting') return { band: 'you', cause: `Waiting for your review: ${stepWord(waitingStep(s))}.`, by: 'You can lift it.', resume: 'Resumes once you validate it.' }
   const blocked = s.tasks.find((t) => t.status === 'blocked')
   if (blocked) return { band: 'trouble', cause: `Task ${blocked.id} is blocked${blocked.note ? `: ${blocked.note}` : ' (no reason declared)'}.`, by: 'Not declared.', resume: NOT_GUARANTEED }
   const pr = prOf(s)
@@ -195,7 +191,7 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
     const at = k.indexOf('@')
     const name = story ? `${story.story} · ${titleOf(story) || 'untitled'}` : at < 0 ? k : (view?.chantier ?? k.slice(0, at))
     const title = at < 0 ? name : `${name} · ${k.slice(at + 1) || 'no project'}`
-    return { key: k, title, story, view, band: wait.band, step: stepOf(story), remaining: remainingOf(story), pr, progress: story ? progressOf(story, lastVisit) : undefined, wait, links, sessions: shown }
+    return { key: k, title, story, view, band: wait.band, step: stepOf(story), remaining: remainingOf(story), progress: story ? progressOf(story, lastVisit) : undefined, wait, links, sessions: shown }
   })
   return rows.filter((r) => r.story || raised(r.view) || r.sessions.some((v) => v.wait.band !== 'done')).sort((a, b) => rank(a.band) - rank(b.band) || lastAt(b) - lastAt(a) || byText(a.key, b.key))
 }
@@ -204,9 +200,9 @@ export function buildRows(sessions: Session[], stories: Story[], observedAt: num
 const lastAt = (r: WorkRow) => r.view?.last?.at ?? 0
 
 /** The row itself asks for the decision, first or behind another condition. */
-export const asksDecision = ({ view, wait, story }: WorkRow): boolean => {
+export const asksDecision = ({ view, story }: WorkRow): boolean => {
   const b = view?.blocking
-  return b ? b.condition === 'waiting_pilot' || b.detail.includes('waiting_pilot') : !!story && stateOf(story) === 'waiting' && wait.cause === stepWaits(story)
+  return b ? b.condition === 'waiting_pilot' || b.detail.includes('waiting_pilot') : !!story && stateOf(story) === 'waiting'
 }
 
 /** Where a Needs you row leads: a decision to take opens the work item, the rest opens Work. */

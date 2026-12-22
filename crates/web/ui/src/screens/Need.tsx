@@ -30,7 +30,7 @@ export function NeedEntry({ need, critical, project, item, link, children }: { n
             {critical && <Badge className="bg-error text-on-status">Critical</Badge>}
             <span className="min-w-0 break-words">
               {project}
-              {item && <> · {item.href ? <a className="underline" href={item.href}>{item.text}</a> : item.text}</>}
+              {item && <> · {item.href ? <a className="inline-flex min-h-11 items-center underline md:min-h-0" href={item.href}>{item.text}</a> : item.text}</>}
             </span>
           </p>
           <h3 className="mt-1.5 line-clamp-4 text-[15px] font-medium break-words text-ink">{need.question}</h3>

@@ -16,7 +16,7 @@ import { useScope } from '../scope.ts'
 import { useCalendar, useLastRead, useProjects, useRead, useReviewCounts, useStore } from '../store.tsx'
 import { clock, toTimeline } from '../timeline.ts'
 import { Badge, Button, Card, CardHead, cx, Empty, Loading, Emblem, PageHead, CardLabel } from '../ui.tsx'
-import { cardNeed, handleOf, naturesLine, phaseNeed, questionNeed, rowNeeds, SESSION_LINK, sessionNeeds, type Need } from '../needs.ts'
+import { cardNeed, handleOf, naturesLine, phaseNeed, questionNeed, rowNeeds, sessionLink, sessionNeeds, type Need } from '../needs.ts'
 import { asking, asksDecision, askHref, looseAsks, needsRows, type WorkRow } from '../work.ts'
 import { useKeptScroll } from '../kept.ts'
 import { UnsettledList } from './Unsettled.tsx'
@@ -109,27 +109,28 @@ export function Cockpit() {
         link={{ label: n.kind === 'gesture' ? 'Open the request' : n.kind === 'kg_question' ? 'Answer in Knowledge' : 'Review and decide', href: to }} />
     )
   }
-  const looseRow = (x: Session) => sessionNeeds(x).map((n, i) => (
-    <NeedEntry key={`${x.id}-${i}`} need={n} project={x.project || at.session(x.id)} link={n.nature === 'delivery' ? null : { ...SESSION_LINK, href: local(SESSION_LINK.href) }}>
+  const looseRow = (x: Session) => sessionNeeds(x).map((n) => (
+    <NeedEntry key={`${x.id}-${n.nature}`} need={n} project={x.project || at.session(x.id)} link={n.nature === 'delivery' ? null : { ...sessionLink(x.id), href: local('#/agents') }}>
       {n.nature === 'delivery' && <UnsettledList session={x.id} fixture={work.fixture} />}
     </NeedEntry>
   ))
   const itemRow = (w: WorkRow) => {
-    const all = rowNeeds(w, now)
-    const buttons = Math.max(0, all.findIndex((n) => !n.session)) // the served gestures go with what the work item asks
     const first = w.sessions[0]?.s
     const project = w.view?.project || w.story?.project || (w.story ? projectOf(w.story.repo, rows) : first ? first.project || at.session(first.id) : NO_PROJECT)
     return (
-      <div key={w.key} className="divide-y divide-line">
-        {all.map((n, i) => {
-          const link = handleOf(w, n)
-          return (
-            <NeedEntry key={i} need={n} project={project} item={{ text: w.title, href: local(askHref(w)) }} link={link && { ...link, href: local(link.href) }}>
-              {i === buttons && <VerbBar verbs={w.view?.verbs ?? []} project={w.view?.project ?? ''} what={w.title} fixture={work.fixture} />}
-              {n.nature === 'delivery' && n.session && <UnsettledList session={n.session} fixture={work.fixture} />}
-            </NeedEntry>
-          )
-        })}
+      <div key={w.key}>
+        <div className="divide-y divide-line">
+          {rowNeeds(w, now).map((n) => {
+            const link = handleOf(w, n)
+            return (
+              <NeedEntry key={n.session ? `${n.session}-${n.nature}` : 'item'} need={n} project={project} item={{ text: w.title, href: local(askHref(w)) }} link={link && { ...link, href: local(link.href) }}>
+                {n.nature === 'delivery' && n.session && <UnsettledList session={n.session} fixture={work.fixture} />}
+              </NeedEntry>
+            )
+          })}
+        </div>
+        {/* A fixed place: an entry that comes or goes must not drop the note being typed. */}
+        <div className="px-4 pb-2 empty:hidden"><VerbBar verbs={w.view?.verbs ?? []} project={w.view?.project ?? ''} what={w.title} fixture={work.fixture} /></div>
       </div>
     )
   }
