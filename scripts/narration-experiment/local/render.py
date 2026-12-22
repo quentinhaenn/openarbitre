@@ -77,6 +77,45 @@ def render(data, ans, variant):
     out += [f'- {names.get(i.get("type"), i.get("type"))} : {i["text"]} ({", ".join(i.get("refs", []))})' for i in ans.get("interpretations", []) if ok(i["text"], "interp")]
     return "\n".join(out), {"dropped": dropped, "missing_units": missing}
 
+BLOCKS = [("before", "État avant le changement"), ("target", "État visé par le changement"), ("justification", "Justification déclarée"), ("unknown", "Inconnues et limites déclarées")]
+
+def render_d(data, ans=None):
+    """Variant D. ans=None: deterministic rendering (element texts quoted as written, French frame). Else the model's rephrasing."""
+    F, U, E = data["facts"], data["units"], data["elements"]
+    allowed = " ".join(u["subject"] + " " + " ".join(s["name"] for s in u.get("symbols", [])) for u in U) + " " + " ".join(e["text"] for e in E.values())
+    ctx = " ".join(e["text"] for e in E.values()); dropped = []
+    by = {i.get("ref"): i.get("text", "") for i in (ans or {}).get("items", [])}
+    def say(ref, own):
+        t = by.get(ref)
+        if t:
+            why = check(t, own, ctx)
+            if why: dropped.append((ref, why, t)); return None
+        return t
+    bl, fr = F["blocks"], F["fragments"]
+    out = [f'# {F["pr"]} — rendu {"déterministe, sans modèle" if ans is None else "reformulé par le modèle"} (préparation manuelle des blocs, voir la doc)', "",
+           "## Faits observés (calculés par le code)",
+           f'- {F["decisions"]} décisions, {F["observations"]} observations dont {F["unaddressed"]} sans décision associée.',
+           f'- Blocs : {bl["explained"]} expliqués, {bl["unexplained"]} non expliqués. Fragments : {fr["cited"]} cités sur {fr["total"]}.',
+           f'- Fichiers illisibles : {len(F["unreadable_files"])}.']
+    if ans is not None:
+        out += ["", "## En bref (modèle)"] + [f"- {x}" for x in ans.get("summary", []) if not check(x, allowed, ctx) or dropped.append(("summary", check(x, allowed, ctx), x))]
+    for u in U:
+        t = say(u["ref"], u["subject"] + " " + " ".join(x["name"] for x in u.get("symbols", [])))
+        out.append(f'- **{u["label"]}** : `{u["subject"]}`' + (f" — {t}" if t else ""))
+        out.append(f'  - Fait (rapport) : {unit_facts(u)}.')
+    for k, title in BLOCKS:
+        out += ["", f"## {title}"]
+        for i, e in E.items():
+            if e["block"] != k: continue
+            t = say(i, e["text"]) if ans is not None else None
+            out.append(f'- {t}' if t else f'- « {e["text"]} »')
+            out.append(f'  - Source : {e["prov"]}' + ("" if t or ans is None else " (texte du modèle absent ou écarté: citation d'origine)"))
+        if k == "unknown":
+            if F["rationales"].get("unknown"): out.append(f'- Le rapport ne donne aucune raison pour {F["rationales"]["unknown"]} décision(s) (code).')
+            else: out.append("- Le rapport ne contient aucune décision, donc aucune raison déclarée (code).")
+            if F["unreadable_files"]: out.append(f'- Fichiers que l\'analyse n\'a pas pu lire : {", ".join(F["unreadable_files"])} (code).')
+    return "\n".join(out), {"dropped": dropped}
+
 if __name__ == "__main__":
     d = json.load(open(sys.argv[1])); a = json.load(open(sys.argv[2]))
     t, m = render(d, a, "C" if d["context"] else "B"); print(t); print("\n<!--", json.dumps(m, ensure_ascii=False), "-->")

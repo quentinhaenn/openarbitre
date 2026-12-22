@@ -7,7 +7,7 @@ import json, os, re, signal, socket, subprocess, sys, threading, time, urllib.re
 HERE = os.path.dirname(os.path.abspath(__file__)); EXP = os.path.dirname(HERE)
 TAG = "qwen3:8b-q4_K_M"          # set per block in main()
 HOST = "127.0.0.1:11434"; URL = "http://" + HOST
-PRS = ["539", "549", "505"]; NUM_PREDICT = {"A": 2500, "B": 1500, "C": 1800}; MAX_CTX = 40960
+PRS = ["539", "549", "505"]; NUM_PREDICT = {"A": 2500, "B": 1500, "C": 1800, "D": 2500}; MAX_CTX = 40960
 KV_PER_TOKEN = 36 * 8 * 128 * 2 * 2   # layers * kv heads * head dim * (K,V) * f16 bytes; re-read from `ollama show` at run time
 OPTS = {"temperature": 0.3, "seed": 1}
 SWAP_ABORT_MB = 1024
@@ -36,6 +36,13 @@ def schema(v):
             "type": {"enum": ["hypothese", "risque", "question"]}, "refs": {"type": "array", "items": refs}, "text": {"type": "string", "maxLength": 300}}}}}}
     return s
 
+def d_schema(data):
+    refs = [u["ref"] for u in data["units"]] + list(data["elements"])
+    return {"type": "object", "additionalProperties": False, "required": ["summary", "items"], "properties": {
+        "summary": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 400}},
+        "items": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["ref", "text"],
+                  "properties": {"ref": {"enum": refs}, "text": {"type": "string", "maxLength": 450}}}}}}
+
 def with_enums(s, v, data):  # refs and sources constrained to ids that exist: an invented ref cannot be generated
     if v == "A": return s
     s = json.loads(json.dumps(s)); refs = [u["ref"] for u in data["units"]]
@@ -51,6 +58,7 @@ def build(v, n, d):
     if v == "A":
         return open(EXP + "/prompt.txt").read().strip(), open(f"{d}/A{n}.json", encoding="utf-8").read(), schema("A"), None
     data = json.load(open(f"{d}/{v}{n}.units.json"))
+    if v == "D": return open(HERE + "/prompt_d.txt").read().strip(), open(f"{d}/D{n}.user.txt", encoding="utf-8").read(), d_schema(data), data
     sysm = open(HERE + "/prompt_bc.txt").read().strip() + ("\n" + open(HERE + "/prompt_c_extra.txt").read().strip() if v == "C" else "")
     return sysm, open(f"{d}/{v}{n}.user.txt", encoding="utf-8").read(), with_enums(schema(v), v, data), data
 
@@ -148,8 +156,10 @@ def stop(srv):
     except Exception: srv.kill()
 
 def main():
-    global TAG
+    global TAG, BLOCKS
     d, out = sys.argv[1], sys.argv[2]; dry = "--dry-run" in sys.argv
+    quick = "--d" in sys.argv   # variant D: one generation per model and PR, no hold, no warm series; guards unchanged
+    if quick: BLOCKS = [("4b", ["D"], PRS), ("8b", ["D"], PRS)]
     os.makedirs(out + "/runs", exist_ok=True)
     plans = {(v, n): plan(v, n, d) for _, vs, ns in BLOCKS for v in vs for n in ns}
     for k, p in plans.items(): print(k, {x: p[x] for x in ("bytes", "est_tokens", "num_ctx", "kv_gib", "fits")})
@@ -157,12 +167,13 @@ def main():
     if dry:
         import render
         for (v, n), p in plans.items():
-            if v != "A": render.render(json.load(open(f"{d}/{v}{n}.units.json")), {"summary": [], "units": [], "interpretations": [], "purpose": []}, v)
+            if v == "D": render.render_d(json.load(open(f"{d}/D{n}.units.json")))
+            elif v != "A": render.render(json.load(open(f"{d}/{v}{n}.units.json")), {"summary": [], "units": [], "interpretations": [], "purpose": []}, v)
         json.dump(list(plans.values()), open(out + "/plans.json", "w"), indent=1); print("dry run ok (no server, no model call)"); return
     if not socket.socket().connect_ex(("127.0.0.1", 11434)): sys.exit("port 11434 already served: refusing to run next to another server")
     for m, vs, ns in BLOCKS:
         TAG = MODELS[m]
-        if not gate():
+        if not (wait_ready(lambda: level() == 1 and claudes() <= 10, "quick", 600) if quick else gate()):
             json.dump({"limit": f"gate not met within {GATE_HOURS} h, run stopped", "level": level(), "claude": claudes(), "swap_mb": swap_mb()}, open(f"{out}/runs/{m}-gate-limit.json", "w")); print("GATE NOT MET, stopping"); return
         srv = serve(out)
         try:
@@ -171,18 +182,18 @@ def main():
             for v in vs:
                 for n in ns:
                     p = plans[(v, n)]; base = f"{out}/runs/{m}-{v}{n}"
-                    if os.path.exists(base + "-warm.json"): continue
+                    if os.path.exists(base + ("-cold.json" if quick else "-warm.json")): continue
                     if not p["fits"]: json.dump({"limit": "input does not fit MAX_CTX", "plan": p}, open(base + "-limit.json", "w")); continue
-                    if not wait_ready(lambda: not cargo_running(), "cargo", 3600): print("cargo never idle"); continue
+                    if not wait_ready(lambda: not cargo_running(), "cargo", 300 if quick else 3600) and not quick: print("cargo never idle"); continue
                     if level() != 1 and not gate(): print("gate lost"); return
-                    for phase in ("cold", "warm"):
+                    for phase in (("cold",) if quick else ("cold", "warm")):
                         if phase == "cold": unload(); time.sleep(3)
                         init = {"level": level(), "swap_mb": swap_mb(), "claude_procs": claudes(), "free_pct": free_pct(), "load1": load()}
                         r = generate(v, n, d, p, phase); r.update(phase=phase, model=TAG, initial=init)
                         r["truncation_in_server_log"] = bool(re.search(r"truncated = [1-9]|truncating input", open(out + "/serve.log", errors="replace").read()[-200000:], re.I))
                         json.dump(r, open(f"{base}-{phase}.json", "w"), ensure_ascii=False, indent=1)
                         print(m, v, n, phase, r["wall_s"], r["prompt_eval_count"], r["eval_count"], r["tok_per_s"], r["error"], r["monitor"]["max_pressure_level"], flush=True)
-                        unload() if phase == "warm" or r["error"] else None
+                        unload() if phase == "warm" or quick or r["error"] else None
                         if r["error"]:
                             json.dump({"limit": r["error"], "plan": p}, open(base + "-limit.json", "w")); gate(); break
         finally:

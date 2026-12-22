@@ -576,4 +576,530 @@
 <h4>Interprétations (modèle, non vérifiées)</h4>
 <p class=b>Hypothèse : Les fonctions <code>list</code>, <code>launch</code>, <code>resume</code>, <code>stop</code> pourraient avoir des comportements différents en raison des changements dans la gestion des fichiers temporaires. (u1)</p>
 <p class=b>Risque : Les fichiers temporaires non liés pourraient rester sur le disque si le démon ne s&#x27;arrête pas, ce qui constitue un risque de stockage. (u1)</p><div class=m>prompt 1979 tok, sortie 460 tok, 38.77 tok/s, froid 18.31 s, mémoire modèle 6105 Mo RSS; départ: niveau 1, swap 1807.56 Mo, 2 processus claude; contrôles: dropped=1 missing_units=0</div><div class=m><b>Jugement:</b> Meilleur du lot sur #539: but exact (fichiers temporaires au lieu de tubes pour ne pas bloquer), risque exact tiré de la PR (fichiers non liés qui restent sur le disque). Erreur: dit que list, launch, stop, run... « ne sont pas modifiés » alors que ce sont les symboles changés (seuls leurs appelants et tests ne le sont pas).</div></div>
+</div><h1>Variante D: blocs séparés avec provenance (préparation MANUELLE), rendu déterministe contre reformulation par le modèle</h1><p><b>Les blocs avant, état visé, justification et inconnues ont été écrits à la main à partir des sources citées (corps de PR, story, spec): ce n'est pas automatisé.</b> Les faits observés et les inconnues du rapport sont produits par le code. Le modèle ne fait que reformuler en français courant.</p>
+<h2>#505</h2><div class=g><div class=c><h2>Déterministe, sans modèle</h2><h3>quentinhaenn/openarbitre#505 — rendu déterministe, sans modèle (préparation manuelle des blocs, voir la doc)</h3>
+
+<h4>Faits observés (calculés par le code)</h4>
+<p class=b>8 décisions, 86 observations dont 78 sans décision associée.</p>
+<p class=b>Blocs : 6 expliqués, 225 non expliqués. Fragments : 1383 cités sur 6321.</p>
+<p class=b>Fichiers illisibles : 4.</p>
+<p class=b><b>modules créés</b> : <code>rust:anvil::wiring::agents_bound_tests, rust:anvil_agents::transition</code></p>
+<p class=s>- Fait (rapport) : 2 module(s) créé(s); raison déclarée dans le rapport : inconnue; blocs : 2 expliqué(s).</p>
+<p class=b><b>configuration ajoutée</b> : <code>.ctdd/stories/ST-208/zones.toml</code></p>
+<p class=s>- Fait (rapport) : raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/chantier.rs</code></p>
+<p class=s>- Fait (rapport) : 22 ajouts, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s), 15 non expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/lib.rs</code></p>
+<p class=s>- Fait (rapport) : 1 ajout, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/machine.rs</code></p>
+<p class=s>- Fait (rapport) : 0 ajout, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/refusal.rs</code></p>
+<p class=s>- Fait (rapport) : 7 ajouts, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/wake.rs</code></p>
+<p class=s>- Fait (rapport) : 0 ajout, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>fichier de loi modifié</b> : <code>law file laws/cycle.law changed</code></p>
+<p class=s>- Fait (rapport) : raison déclarée dans le rapport : n/a; 1 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>test supprimé</b> : <code>test crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing removed</code></p>
+<p class=s>- Fait (rapport) : raison déclarée dans le rapport : n/a; 1 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/chantier.rs</code></p>
+<p class=s>- Fait (rapport) : Actor (66 appelants, 121 tests), Cite (66 appelants, 121 tests), CiteTarget (66 appelants, 121 tests), Entry (66 appelants, 121 tests), Side (66 appelants, 121 tests), log_note (29 appelants, 91 tests), et 7 autres symboles; 25 observation(s) sur 25 sans décision associée; blocs : 1 expliqué(s), 15 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/wake.rs</code></p>
+<p class=s>- Fait (rapport) : PushKind (6 appelants, 2 tests), push_text (6 appelants, 2 tests), word (1 appelants, 0 tests); 5 observation(s) sur 5 sans décision associée; blocs : 3 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents.rs</code></p>
+<p class=s>- Fait (rapport) : Agents (1 appelants, 0 tests), Seam (1 appelants, 0 tests); 2 observation(s) sur 2 sans décision associée; blocs : 6 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_chantier_tests.rs</code></p>
+<p class=s>- Fait (rapport) : open (9 appelants, 67 tests), run_as (11 appelants, 52 tests), with_rev (11 appelants, 52 tests), pilot_rev (11 appelants, 52 tests), keyed (8 appelants, 46 tests), entry (4 appelants, 22 tests), et 3 autres symboles; 15 observation(s) sur 15 sans décision associée; blocs : 42 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_end.rs</code></p>
+<p class=s>- Fait (rapport) : close_merged (1 appelants, 0 tests), settle_end (1 appelants, 0 tests); 2 observation(s) sur 2 sans décision associée; blocs : 13 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_end_real_tests.rs</code></p>
+<p class=s>- Fait (rapport) : run (3 appelants, 7 tests); 2 observation(s) sur 2 sans décision associée; blocs : 1 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_orchestrator_tests.rs</code></p>
+<p class=s>- Fait (rapport) : hand_over (1 appelants, 3 tests); 2 observation(s) sur 2 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_session.rs</code></p>
+<p class=s>- Fait (rapport) : Rec (18 appelants, 0 tests), Start (13 appelants, 0 tests), recs (11 appelants, 0 tests), start_of (5 appelants, 0 tests); 4 observation(s) sur 4 sans décision associée; blocs : 10 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_wake_tests.rs</code></p>
+<p class=s>- Fait (rapport) : call (9 appelants, 39 tests), open (0 appelants, 2 tests); 3 observation(s) sur 3 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/agents_chantier.rs</code></p>
+<p class=s>- Fait (rapport) : rev_for (7 appelants, 8 tests), run (7 appelants, 8 tests), validate_all (1 appelants, 2 tests); 6 observation(s) sur 6 sans décision associée; blocs : 6 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/agents_session.rs</code></p>
+<p class=s>- Fait (rapport) : free_key (10 appelants, 25 tests); 2 observation(s) sur 2 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/agents_wake.rs</code></p>
+<p class=s>- Fait (rapport) : run (2 appelants, 6 tests); 2 observation(s) sur 2 sans décision associée; blocs : 1 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/machine.rs</code></p>
+<p class=s>- Fait (rapport) : Launch (0 appelants, 7 tests), next_launch (0 appelants, 7 tests); 2 observation(s) sur 2 sans décision associée; blocs : 3 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_end_tests.rs</code></p>
+<p class=s>- Fait (rapport) : end_as (0 appelants, 1 tests), ended_by (0 appelants, 1 tests); 2 observation(s) sur 2 sans décision associée; blocs : 4 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_scope_tests.rs</code></p>
+<p class=s>- Fait (rapport) : open_in (0 appelants, 4 tests); 1 observation(s) sur 1 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/mvp_store_snapshot.rs</code></p>
+<p class=s>- Fait (rapport) : check_profile (0 appelants, 3 tests); 1 observation(s) sur 1 sans décision associée; blocs : 2 non expliqué(s).</p>
+
+<h4>État avant le changement</h4>
+<p class=b>« The pilot&#x27;s decisions on a phase carry no revision: a validation prepared before the agent resubmitted, before <code>resume</code>, or in a second tab, is applied to whatever the record is now. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need</p>
+<p class=b>« Sessions are keyed by <code>(phase, round)</code>, so an old session can still submit, a replayed event acts twice, and an <code>amend</code> that re-adds a phase already run reuses a key. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need</p>
+<p class=b>« A PR whose change was edited after the pilot validated it merges as &quot;validated&quot;. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need</p>
+
+<h4>État visé par le changement</h4>
+<p class=b>« Every transition is bound to what the pilot saw: the revision (<code>rev</code>), the attempt, the submission digest, the validated patch and its anchors. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need</p>
+<p class=b>« Pure core: <code>transition.rs</code> table, <code>rev</code>/<code>attempt</code>, <code>apply</code>, <code>submit_as</code>, fence; the full payload hash is the replay key. »</p>
+<p class=s>- Source : PR #505 body, T-1..T-4</p>
+<p class=b>« Pilot routes carry <code>rev</code>; two-step submit; closing push; <code>launch_gate</code> by attempt; <code>cycle.law</code> (TR-04 only); the UI sends <code>rev</code> and digest. »</p>
+<p class=s>- Source : PR #505 body, T-5..T-8</p>
+
+<h4>Justification déclarée</h4>
+<p class=b>« A stale validation (prepared before a resubmit, a <code>resume</code> or in a second tab) must not be applied to a record that has changed. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need</p>
+
+<h4>Inconnues et limites déclarées</h4>
+<p class=b>« The report runs no test; the PR body declares the checks it ran, which this report does not establish. »</p>
+<p class=s>- Source : PR #505 body, Checks; diff.report limits</p>
+<p class=b>Le rapport ne donne aucune raison pour 8 décision(s) (code).</p>
+<p class=b>Fichiers que l&#x27;analyse n&#x27;a pas pu lire : crates/agents/src/transition.rs, crates/agents/tests/bound.rs, crates/agents/tests/transition.rs, crates/cli/src/wiring/agents_bound_tests.rs (code).</p><div class=m>aucun calcul de modèle</div></div>
+<div class=c><h2>Qwen3 4B · reformulation</h2><h3>quentinhaenn/openarbitre#505 — rendu reformulé par le modèle (préparation manuelle des blocs, voir la doc)</h3>
+
+<h4>Faits observés (calculés par le code)</h4>
+<p class=b>8 décisions, 86 observations dont 78 sans décision associée.</p>
+<p class=b>Blocs : 6 expliqués, 225 non expliqués. Fragments : 1383 cités sur 6321.</p>
+<p class=b>Fichiers illisibles : 4.</p>
+
+<h4>En bref (modèle)</h4>
+<p class=b>Des modules de test ont été créés pour des fonctionnalités liées aux agents. Des API ont été modifiées pour gérer les transitions et les validations.</p>
+<p class=b>Un fichier de loi a été modifié pour gérer les cycles, et certains tests ont été supprimés car ils ne sont plus nécessaires.</p>
+<p class=b><b>modules créés</b> : <code>rust:anvil::wiring::agents_bound_tests, rust:anvil_agents::transition</code> — modules créés</p>
+<p class=s>- Fait (rapport) : 2 module(s) créé(s); raison déclarée dans le rapport : inconnue; blocs : 2 expliqué(s).</p>
+<p class=b><b>configuration ajoutée</b> : <code>.ctdd/stories/ST-208/zones.toml</code> — configuration ajoutée</p>
+<p class=s>- Fait (rapport) : raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/chantier.rs</code> — API publique modifiée</p>
+<p class=s>- Fait (rapport) : 22 ajouts, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s), 15 non expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/lib.rs</code> — API publique modifiée</p>
+<p class=s>- Fait (rapport) : 1 ajout, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/machine.rs</code> — API publique modifiée</p>
+<p class=s>- Fait (rapport) : 0 ajout, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/refusal.rs</code> — API publique modifiée</p>
+<p class=s>- Fait (rapport) : 7 ajouts, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/wake.rs</code> — API publique modifiée</p>
+<p class=s>- Fait (rapport) : 0 ajout, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>fichier de loi modifié</b> : <code>law file laws/cycle.law changed</code> — fichier de loi modifié</p>
+<p class=s>- Fait (rapport) : raison déclarée dans le rapport : n/a; 1 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>test supprimé</b> : <code>test crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing removed</code> — test supprimé</p>
+<p class=s>- Fait (rapport) : raison déclarée dans le rapport : n/a; 1 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/chantier.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : Actor (66 appelants, 121 tests), Cite (66 appelants, 121 tests), CiteTarget (66 appelants, 121 tests), Entry (66 appelants, 121 tests), Side (66 appelants, 121 tests), log_note (29 appelants, 91 tests), et 7 autres symboles; 25 observation(s) sur 25 sans décision associée; blocs : 1 expliqué(s), 15 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/wake.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : PushKind (6 appelants, 2 tests), push_text (6 appelants, 2 tests), word (1 appelants, 0 tests); 5 observation(s) sur 5 sans décision associée; blocs : 3 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : Agents (1 appelants, 0 tests), Seam (1 appelants, 0 tests); 2 observation(s) sur 2 sans décision associée; blocs : 6 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_chantier_tests.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : open (9 appelants, 67 tests), run_as (11 appelants, 52 tests), with_rev (11 appelants, 52 tests), pilot_rev (11 appelants, 52 tests), keyed (8 appelants, 46 tests), entry (4 appelants, 22 tests), et 3 autres symboles; 15 observation(s) sur 15 sans décision associée; blocs : 42 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_end.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : close_merged (1 appelants, 0 tests), settle_end (1 appelants, 0 tests); 2 observation(s) sur 2 sans décision associée; blocs : 13 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_end_real_tests.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : run (3 appelants, 7 tests); 2 observation(s) sur 2 sans décision associée; blocs : 1 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_orchestrator_tests.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : hand_over (1 appelants, 3 tests); 2 observation(s) sur 2 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_session.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : Rec (18 appelants, 0 tests), Start (13 appelants, 0 tests), recs (11 appelants, 0 tests), start_of (5 appelants, 0 tests); 4 observation(s) sur 4 sans décision associée; blocs : 10 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_wake_tests.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : call (9 appelants, 39 tests), open (0 appelants, 2 tests); 3 observation(s) sur 3 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/agents_chantier.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : rev_for (7 appelants, 8 tests), run (7 appelants, 8 tests), validate_all (1 appelants, 2 tests); 6 observation(s) sur 6 sans décision associée; blocs : 6 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/agents_session.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : free_key (10 appelants, 25 tests); 2 observation(s) sur 2 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/agents_wake.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : run (2 appelants, 6 tests); 2 observation(s) sur 2 sans décision associée; blocs : 1 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/machine.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : Launch (0 appelants, 7 tests), next_launch (0 appelants, 7 tests); 2 observation(s) sur 2 sans décision associée; blocs : 3 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_end_tests.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : end_as (0 appelants, 1 tests), ended_by (0 appelants, 1 tests); 2 observation(s) sur 2 sans décision associée; blocs : 4 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_scope_tests.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : open_in (0 appelants, 4 tests); 1 observation(s) sur 1 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/mvp_store_snapshot.rs</code> — appelants et tests non modifiés des symboles changés</p>
+<p class=s>- Fait (rapport) : check_profile (0 appelants, 3 tests); 1 observation(s) sur 1 sans décision associée; blocs : 2 non expliqué(s).</p>
+
+<h4>État avant le changement</h4>
+<p class=b>« The pilot&#x27;s decisions on a phase carry no revision: a validation prepared before the agent resubmitted, before <code>resume</code>, or in a second tab, is applied to whatever the record is now. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+<p class=b>« Sessions are keyed by <code>(phase, round)</code>, so an old session can still submit, a replayed event acts twice, and an <code>amend</code> that re-adds a phase already run reuses a key. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+<p class=b>« A PR whose change was edited after the pilot validated it merges as &quot;validated&quot;. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+
+<h4>État visé par le changement</h4>
+<p class=b>« Every transition is bound to what the pilot saw: the revision (<code>rev</code>), the attempt, the submission digest, the validated patch and its anchors. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+<p class=b>« Pure core: <code>transition.rs</code> table, <code>rev</code>/<code>attempt</code>, <code>apply</code>, <code>submit_as</code>, fence; the full payload hash is the replay key. »</p>
+<p class=s>- Source : PR #505 body, T-1..T-4 (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+<p class=b>« Pilot routes carry <code>rev</code>; two-step submit; closing push; <code>launch_gate</code> by attempt; <code>cycle.law</code> (TR-04 only); the UI sends <code>rev</code> and digest. »</p>
+<p class=s>- Source : PR #505 body, T-5..T-8 (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+
+<h4>Justification déclarée</h4>
+<p class=b>« A stale validation (prepared before a resubmit, a <code>resume</code> or in a second tab) must not be applied to a record that has changed. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+
+<h4>Inconnues et limites déclarées</h4>
+<p class=b>« The report runs no test; the PR body declares the checks it ran, which this report does not establish. »</p>
+<p class=s>- Source : PR #505 body, Checks; diff.report limits (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+<p class=b>Le rapport ne donne aucune raison pour 8 décision(s) (code).</p>
+<p class=b>Fichiers que l&#x27;analyse n&#x27;a pas pu lire : crates/agents/src/transition.rs, crates/agents/tests/bound.rs, crates/agents/tests/transition.rs, crates/cli/src/wiring/agents_bound_tests.rs (code).</p><div class=m>prompt 1729 tok, sortie 837 tok, 65.53 tok/s, 17.33 s, RSS 3569 Mo, niveau de pression max 1, phrases écartées 0</div><div class=m><b>Jugement:</b> S&#x27;arrête après 25 éléments sur 33: les 8 éléments des blocs avant/cible/justification/inconnues ne sont pas reformulés (citation d&#x27;origine affichée). Les phrases par unité sont les libellés répétés. Synthèse en français mais « ne sont plus nécessaires » est une raison inventée pour le test supprimé. C&#x27;est le cas qui comptait et il n&#x27;est pas traité.</div></div>
+<div class=c><h2>Qwen3 8B · reformulation</h2><h3>quentinhaenn/openarbitre#505 — rendu reformulé par le modèle (préparation manuelle des blocs, voir la doc)</h3>
+
+<h4>Faits observés (calculés par le code)</h4>
+<p class=b>8 décisions, 86 observations dont 78 sans décision associée.</p>
+<p class=b>Blocs : 6 expliqués, 225 non expliqués. Fragments : 1383 cités sur 6321.</p>
+<p class=b>Fichiers illisibles : 4.</p>
+
+<h4>En bref (modèle)</h4>
+<p class=b>Des modules et des tests ont été créés pour gérer les transitions et les validations dans le système.</p>
+<p class=b><b>modules créés</b> : <code>rust:anvil::wiring::agents_bound_tests, rust:anvil_agents::transition</code> — Des modules ont été créés pour gérer les transitions et les validations.</p>
+<p class=s>- Fait (rapport) : 2 module(s) créé(s); raison déclarée dans le rapport : inconnue; blocs : 2 expliqué(s).</p>
+<p class=b><b>configuration ajoutée</b> : <code>.ctdd/stories/ST-208/zones.toml</code> — Un fichier de configuration a été ajouté pour gérer les zones liées à la validation.</p>
+<p class=s>- Fait (rapport) : raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/chantier.rs</code> — L&#x27;API publique a été modifiée pour gérer les validations et les transitions.</p>
+<p class=s>- Fait (rapport) : 22 ajouts, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s), 15 non expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/lib.rs</code> — L&#x27;API publique a été modifiée pour gérer les transitions et les validations.</p>
+<p class=s>- Fait (rapport) : 1 ajout, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/machine.rs</code> — L&#x27;API publique a été modifiée pour gérer les transitions et les validations.</p>
+<p class=s>- Fait (rapport) : 0 ajout, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/refusal.rs</code> — L&#x27;API publique a été modifiée pour gérer les refus et les validations.</p>
+<p class=s>- Fait (rapport) : 7 ajouts, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/agents/src/wake.rs</code> — L&#x27;API publique a été modifiée pour gérer les transitions et les validations.</p>
+<p class=s>- Fait (rapport) : 0 ajout, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>fichier de loi modifié</b> : <code>law file laws/cycle.law changed</code> — Un fichier de loi a été modifié pour gérer les validations et les transitions.</p>
+<p class=s>- Fait (rapport) : raison déclarée dans le rapport : n/a; 1 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>test supprimé</b> : <code>test crates/cli/src/wiring/agents_chantier_tests.rs::a_stale_or_missing_digest_is_refused_gesture_changed_and_writes_nothing removed</code> — Un test a été supprimé pour gérer les validations et les transitions.</p>
+<p class=s>- Fait (rapport) : raison déclarée dans le rapport : n/a; 1 observation(s) sur 1 sans décision associée.</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/chantier.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : Actor (66 appelants, 121 tests), Cite (66 appelants, 121 tests), CiteTarget (66 appelants, 121 tests), Entry (66 appelants, 121 tests), Side (66 appelants, 121 tests), log_note (29 appelants, 91 tests), et 7 autres symboles; 25 observation(s) sur 25 sans décision associée; blocs : 1 expliqué(s), 15 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/wake.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : PushKind (6 appelants, 2 tests), push_text (6 appelants, 2 tests), word (1 appelants, 0 tests); 5 observation(s) sur 5 sans décision associée; blocs : 3 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : Agents (1 appelants, 0 tests), Seam (1 appelants, 0 tests); 2 observation(s) sur 2 sans décision associée; blocs : 6 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_chantier_tests.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : open (9 appelants, 67 tests), run_as (11 appelants, 52 tests), with_rev (11 appelants, 52 tests), pilot_rev (11 appelants, 52 tests), keyed (8 appelants, 46 tests), entry (4 appelants, 22 tests), et 3 autres symboles; 15 observation(s) sur 15 sans décision associée; blocs : 42 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_end.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : close_merged (1 appelants, 0 tests), settle_end (1 appelants, 0 tests); 2 observation(s) sur 2 sans décision associée; blocs : 13 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_end_real_tests.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : run (3 appelants, 7 tests); 2 observation(s) sur 2 sans décision associée; blocs : 1 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_orchestrator_tests.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : hand_over (1 appelants, 3 tests); 2 observation(s) sur 2 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_session.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : Rec (18 appelants, 0 tests), Start (13 appelants, 0 tests), recs (11 appelants, 0 tests), start_of (5 appelants, 0 tests); 4 observation(s) sur 4 sans décision associée; blocs : 10 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_wake_tests.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : call (9 appelants, 39 tests), open (0 appelants, 2 tests); 3 observation(s) sur 3 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/agents_chantier.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : rev_for (7 appelants, 8 tests), run (7 appelants, 8 tests), validate_all (1 appelants, 2 tests); 6 observation(s) sur 6 sans décision associée; blocs : 6 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/agents_session.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : free_key (10 appelants, 25 tests); 2 observation(s) sur 2 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/agents_wake.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : run (2 appelants, 6 tests); 2 observation(s) sur 2 sans décision associée; blocs : 1 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/machine.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : Launch (0 appelants, 7 tests), next_launch (0 appelants, 7 tests); 2 observation(s) sur 2 sans décision associée; blocs : 3 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_end_tests.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : end_as (0 appelants, 1 tests), ended_by (0 appelants, 1 tests); 2 observation(s) sur 2 sans décision associée; blocs : 4 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/src/wiring/agents_scope_tests.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : open_in (0 appelants, 4 tests); 1 observation(s) sur 1 sans décision associée; blocs : 2 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/cli/tests/mvp_store_snapshot.rs</code> — Les symboles changés ne sont pas modifiés par les tests ou les appelants.</p>
+<p class=s>- Fait (rapport) : check_profile (0 appelants, 3 tests); 1 observation(s) sur 1 sans décision associée; blocs : 2 non expliqué(s).</p>
+
+<h4>État avant le changement</h4>
+<p class=b>Les décisions du pilote sur une phase ne comportent pas de révision : une validation préparée avant la soumission ou un <code>resume</code> n&#x27;est pas appliquée si le record a changé.</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need</p>
+<p class=b>« Sessions are keyed by <code>(phase, round)</code>, so an old session can still submit, a replayed event acts twice, and an <code>amend</code> that re-adds a phase already run reuses a key. »</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+<p class=b>Une PR dont le changement a été modifié après la validation du pilote est fusionnée comme &#x27;validée&#x27;.</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need</p>
+
+<h4>État visé par le changement</h4>
+<p class=b>Toute transition est liée à ce que le pilote a vu : la révision (<code>rev</code>), l&#x27;essai, le digest de soumission, le patch validé et ses ancrages.</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need</p>
+<p class=b>Le <code>transition.rs</code> contient une table, <code>rev</code>/<code>attempt</code>, <code>apply</code>, <code>submit_as</code>, un filtre ; le hash complet est la clé de répétition.</p>
+<p class=s>- Source : PR #505 body, T-1..T-4</p>
+<p class=b>« Pilot routes carry <code>rev</code>; two-step submit; closing push; <code>launch_gate</code> by attempt; <code>cycle.law</code> (TR-04 only); the UI sends <code>rev</code> and digest. »</p>
+<p class=s>- Source : PR #505 body, T-5..T-8 (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+
+<h4>Justification déclarée</h4>
+<p class=b>Une validation périmée (préparée avant une soumission, un <code>resume</code> ou dans un onglet secondaire) ne doit pas s&#x27;appliquer à un record modifié.</p>
+<p class=s>- Source : .ctdd/stories/ST-208/01_story.md Need</p>
+
+<h4>Inconnues et limites déclarées</h4>
+<p class=b>« The report runs no test; the PR body declares the checks it ran, which this report does not establish. »</p>
+<p class=s>- Source : PR #505 body, Checks; diff.report limits (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+<p class=b>Le rapport ne donne aucune raison pour 8 décision(s) (code).</p>
+<p class=b>Fichiers que l&#x27;analyse n&#x27;a pas pu lire : crates/agents/src/transition.rs, crates/agents/tests/bound.rs, crates/agents/tests/transition.rs, crates/cli/src/wiring/agents_bound_tests.rs (code).</p><div class=m>prompt 1729 tok, sortie 1472 tok, 39.64 tok/s, 42.88 s, RSS 6099 Mo, niveau de pression max 1, phrases écartées 4</div><div class=m><b>Jugement:</b> Le test de #505: le blocs avant (« les décisions du pilote ne portent pas de révision », « les sessions sont clés par (phase, round) ») est présenté comme AVANT, la cible comme cible: plus d&#x27;inversion de l&#x27;état avant/après. Mais b1 inverse la conséquence de l&#x27;avant: « une validation … n&#x27;est pas appliquée si le record a changé » alors que la source dit qu&#x27;elle est appliquée (c&#x27;est le défaut). Synthèse correcte (but: validations anciennes ne s&#x27;appliquent pas aux enregistrements modifiés). Quatre phrases écartées par la barrière (mots-nombres français pour « twice », « two-step »: faux positifs) remplacées par la citation.</div></div>
+</div>
+<h2>#549</h2><div class=g><div class=c><h2>Déterministe, sans modèle</h2><h3>quentinhaenn/openarbitre#549 — rendu déterministe, sans modèle (préparation manuelle des blocs, voir la doc)</h3>
+
+<h4>Faits observés (calculés par le code)</h4>
+<p class=b>12 décisions, 49 observations dont 37 sans décision associée.</p>
+<p class=b>Blocs : 13 expliqués, 104 non expliqués. Fragments : 1006 cités sur 2736.</p>
+<p class=b>Fichiers illisibles : 14.</p>
+<p class=b><b>modules créés</b> : <code>rust:anvil_diff::analyzers, rust:anvil_diff::analyzers::files, rust:anvil_diff::analyzers::impact, rust:anvil_diff::analyzers::laws, rust:anvil_diff::analyzers::rules, rust:anvil_diff::analyzers::structural, rust:anvil_diff::analyzers::symbols, rust:anvil_diff::analyzers::tests</code></p>
+<p class=s>- Fait (rapport) : 8 module(s) créé(s); raison déclarée dans le rapport : inconnue; blocs : 8 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/checkout.rs</code></p>
+<p class=s>- Fait (rapport) : 2 ajouts, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s), 9 non expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/comparison.rs</code></p>
+<p class=s>- Fait (rapport) : 5 ajouts, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 2 expliqué(s), 7 non expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/lib.rs</code></p>
+<p class=s>- Fait (rapport) : 1 ajout, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/radius.rs</code></p>
+<p class=s>- Fait (rapport) : 3 ajouts, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s), 10 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/analyzers/symbols.rs</code></p>
+<p class=s>- Fait (rapport) : Spans (3 appelants, 32 tests), annotate (3 appelants, 32 tests), innermost (3 appelants, 32 tests), load (3 appelants, 32 tests); 8 observation(s) sur 8 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/checkout.rs</code></p>
+<p class=s>- Fait (rapport) : read_run_capped (29 appelants, 83 tests), blob_capped (20 appelants, 4 tests), tree_entries (19 appelants, 4 tests), blob (18 appelants, 2 tests), read_tree (7 appelants, 2 tests), tree_snapshot (7 appelants, 2 tests), et 1 autres symboles; 13 observation(s) sur 13 sans décision associée; blocs : 1 expliqué(s), 9 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/comparison.rs</code></p>
+<p class=s>- Fait (rapport) : Analyzer (4 appelants, 32 tests), run (3 appelants, 32 tests), Context (3 appelants, 32 tests), Output (3 appelants, 32 tests), build (3 appelants, 32 tests), build_with (3 appelants, 32 tests); 12 observation(s) sur 12 sans décision associée; blocs : 2 expliqué(s), 7 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/radius.rs</code></p>
+<p class=s>- Fait (rapport) : Core (3 appelants, 0 tests), untouched (3 appelants, 0 tests), core (3 appelants, 0 tests), radius (3 appelants, 0 tests); 4 observation(s) sur 4 sans décision associée; blocs : 1 expliqué(s), 10 non expliqué(s).</p>
+
+<h4>État avant le changement</h4>
+<p class=b>« PR 2 left <code>Fragment.symbol</code> and <code>Block.symbols</code> empty, and the plan had no owner for <code>symbols</code> (RG-22). »</p>
+<p class=s>- Source : PR #549 body</p>
+<p class=b>« <code>radius</code> excludes whole files from callers and tests; with that rule PR #33 yields nothing because the caller <code>may_share</code> sits in the same file. »</p>
+<p class=s>- Source : PR #549 body, Spec refinement to sign</p>
+
+<h4>État visé par le changement</h4>
+<p class=b>« Library only: six analyzers (<code>files</code>, <code>impact</code>, <code>laws</code>, <code>rules</code>, <code>structural</code>, <code>tests</code>), <code>symbols</code>, capped tree reads, <code>radius::per_symbol</code>, and <code>comparison::build_with</code>. No action, no wiring, no store (that is PR 3b). »</p>
+<p class=s>- Source : PR #549 body</p>
+<p class=b>« <code>impact</code> counts a caller or test as untouched when its own text is unchanged, even in a touched file. »</p>
+<p class=s>- Source : PR #549 body, Spec refinement to sign</p>
+<p class=b>« The contract section <code>docs/contract/ST-206.md</code> &quot;PR 3a&quot; is proposed; the pilot&#x27;s signature is pending. »</p>
+<p class=s>- Source : PR #549 body</p>
+
+<h4>Justification déclarée</h4>
+<p class=b>« Symbols were added as a new task (T-20) because the plan had no owner for them. »</p>
+<p class=s>- Source : PR #549 body</p>
+<p class=b>« A reviewer must get facts that depend on no model: the PR cut into blocks and fragments, observations from six analyzers, and references verified before they are published. »</p>
+<p class=s>- Source : .ctdd/stories/ST-206/01_story.md Need</p>
+
+<h4>Inconnues et limites déclarées</h4>
+<p class=b>« Declared limits: <code>generated</code> is detected by marker only for head files of at most 1 MiB and UTF-8; the speed-up of <code>impact</code> is not measured yet. »</p>
+<p class=s>- Source : PR #549 body, Limits</p>
+<p class=b>Le rapport ne donne aucune raison pour 12 décision(s) (code).</p>
+<p class=b>Fichiers que l&#x27;analyse n&#x27;a pas pu lire : crates/diff/src/analyzers/files.rs, crates/diff/src/analyzers/impact.rs, crates/diff/src/analyzers/laws.rs, crates/diff/src/analyzers/mod.rs, crates/diff/src/analyzers/rules.rs, crates/diff/src/analyzers/structural.rs, crates/diff/src/analyzers/symbols.rs, crates/diff/src/analyzers/tests.rs, crates/diff/tests/analyzers_files.rs, crates/diff/tests/analyzers_fixtures.rs, crates/diff/tests/analyzers_misc.rs, crates/diff/tests/analyzers_rules.rs, crates/diff/tests/analyzers_support/mod.rs, crates/diff/tests/analyzers_tests.rs (code).</p><div class=m>aucun calcul de modèle</div></div>
+<div class=c><h2>Qwen3 4B · reformulation</h2><h3>quentinhaenn/openarbitre#549 — rendu reformulé par le modèle (préparation manuelle des blocs, voir la doc)</h3>
+
+<h4>Faits observés (calculés par le code)</h4>
+<p class=b>12 décisions, 49 observations dont 37 sans décision associée.</p>
+<p class=b>Blocs : 13 expliqués, 104 non expliqués. Fragments : 1006 cités sur 2736.</p>
+<p class=b>Fichiers illisibles : 14.</p>
+
+<h4>En bref (modèle)</h4>
+<p class=b>The symbols module was added as a new task to address a missing owner in the plan. The changes focus on analyzing code differences without modifying existing callers or tests.</p>
+<p class=b><b>modules créés</b> : <code>rust:anvil_diff::analyzers, rust:anvil_diff::analyzers::files, rust:anvil_diff::analyzers::impact, rust:anvil_diff::analyzers::laws, rust:anvil_diff::analyzers::rules, rust:anvil_diff::analyzers::structural, rust:anvil_diff::analyzers::symbols, rust:anvil_diff::analyzers::tests</code> — New modules were created for analyzing differences in code.</p>
+<p class=s>- Fait (rapport) : 8 module(s) créé(s); raison déclarée dans le rapport : inconnue; blocs : 8 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/checkout.rs</code> — The public API of the file <code>checkout.rs</code> was modified.</p>
+<p class=s>- Fait (rapport) : 2 ajouts, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s), 9 non expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/comparison.rs</code> — The public API of the file <code>comparison.rs</code> was modified.</p>
+<p class=s>- Fait (rapport) : 5 ajouts, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 2 expliqué(s), 7 non expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/lib.rs</code> — The public API of the file <code>lib.rs</code> was modified.</p>
+<p class=s>- Fait (rapport) : 1 ajout, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/radius.rs</code> — The public API of the file <code>radius.rs</code> was modified.</p>
+<p class=s>- Fait (rapport) : 3 ajouts, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s), 10 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/analyzers/symbols.rs</code> — Callers and tests for the symbol <code>Spans</code> were not modified.</p>
+<p class=s>- Fait (rapport) : Spans (3 appelants, 32 tests), annotate (3 appelants, 32 tests), innermost (3 appelants, 32 tests), load (3 appelants, 32 tests); 8 observation(s) sur 8 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/checkout.rs</code> — Callers and tests for the symbol <code>read_run_capped</code> were not modified.</p>
+<p class=s>- Fait (rapport) : read_run_capped (29 appelants, 83 tests), blob_capped (20 appelants, 4 tests), tree_entries (19 appelants, 4 tests), blob (18 appelants, 2 tests), read_tree (7 appelants, 2 tests), tree_snapshot (7 appelants, 2 tests), et 1 autres symboles; 13 observation(s) sur 13 sans décision associée; blocs : 1 expliqué(s), 9 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/comparison.rs</code> — Callers and tests for the symbol <code>Analyzer</code> were not modified.</p>
+<p class=s>- Fait (rapport) : Analyzer (4 appelants, 32 tests), run (3 appelants, 32 tests), Context (3 appelants, 32 tests), Output (3 appelants, 32 tests), build (3 appelants, 32 tests), build_with (3 appelants, 32 tests); 12 observation(s) sur 12 sans décision associée; blocs : 2 expliqué(s), 7 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/radius.rs</code> — Callers and tests for the symbol <code>Core</code> were not modified.</p>
+<p class=s>- Fait (rapport) : Core (3 appelants, 0 tests), untouched (3 appelants, 0 tests), core (3 appelants, 0 tests), radius (3 appelants, 0 tests); 4 observation(s) sur 4 sans décision associée; blocs : 1 expliqué(s), 10 non expliqué(s).</p>
+
+<h4>État avant le changement</h4>
+<p class=b>The <code>symbols</code> task had no owner in the plan before the change.</p>
+<p class=s>- Source : PR #549 body</p>
+<p class=b>The <code>radius</code> rule excludes whole files from callers and tests.</p>
+<p class=s>- Source : PR #549 body, Spec refinement to sign</p>
+
+<h4>État visé par le changement</h4>
+<p class=b>« Library only: six analyzers (<code>files</code>, <code>impact</code>, <code>laws</code>, <code>rules</code>, <code>structural</code>, <code>tests</code>), <code>symbols</code>, capped tree reads, <code>radius::per_symbol</code>, and <code>comparison::build_with</code>. No action, no wiring, no store (that is PR 3b). »</p>
+<p class=s>- Source : PR #549 body (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+<p class=b>The <code>impact</code> rule considers a caller or test as untouched if its text is unchanged.</p>
+<p class=s>- Source : PR #549 body, Spec refinement to sign</p>
+<p class=b>A contract document for the pilot&#x27;s signature is proposed.</p>
+<p class=s>- Source : PR #549 body</p>
+
+<h4>Justification déclarée</h4>
+<p class=b>The <code>symbols</code> module was added as a new task to address a missing owner.</p>
+<p class=s>- Source : PR #549 body</p>
+<p class=b>A reviewer must get facts that depend on no model before publication.</p>
+<p class=s>- Source : .ctdd/stories/ST-206/01_story.md Need</p>
+
+<h4>Inconnues et limites déclarées</h4>
+<p class=b>The <code>generated</code> marker is only detected for head files of at most 1 MiB and UTF-8.</p>
+<p class=s>- Source : PR #549 body, Limits</p>
+<p class=b>Le rapport ne donne aucune raison pour 12 décision(s) (code).</p>
+<p class=b>Fichiers que l&#x27;analyse n&#x27;a pas pu lire : crates/diff/src/analyzers/files.rs, crates/diff/src/analyzers/impact.rs, crates/diff/src/analyzers/laws.rs, crates/diff/src/analyzers/mod.rs, crates/diff/src/analyzers/rules.rs, crates/diff/src/analyzers/structural.rs, crates/diff/src/analyzers/symbols.rs, crates/diff/src/analyzers/tests.rs, crates/diff/tests/analyzers_files.rs, crates/diff/tests/analyzers_fixtures.rs, crates/diff/tests/analyzers_misc.rs, crates/diff/tests/analyzers_rules.rs, crates/diff/tests/analyzers_support/mod.rs, crates/diff/tests/analyzers_tests.rs (code).</p><div class=m>prompt 1182 tok, sortie 615 tok, 66.76 tok/s, 12.85 s, RSS 3425 Mo, niveau de pression max 1, phrases écartées 2</div><div class=m><b>Jugement:</b> Reste en ANGLAIS, deux phrases écartées par la barrière (mot-nombre « Six »). La synthèse dit « Six new modules » alors que le texte parle de six analyseurs plus symbols: confusion module/analyseur. Contenu fidèle sinon, mais rien de gagné en lisibilité.</div></div>
+<div class=c><h2>Qwen3 8B · reformulation</h2><h3>quentinhaenn/openarbitre#549 — rendu reformulé par le modèle (préparation manuelle des blocs, voir la doc)</h3>
+
+<h4>Faits observés (calculés par le code)</h4>
+<p class=b>12 décisions, 49 observations dont 37 sans décision associée.</p>
+<p class=b>Blocs : 13 expliqués, 104 non expliqués. Fragments : 1006 cités sur 2736.</p>
+<p class=b>Fichiers illisibles : 14.</p>
+
+<h4>En bref (modèle)</h4>
+<p class=b>Des modules et des fonctions sont ajoutés pour gérer des symboles et des analyses dans le logiciel.</p>
+<p class=b>Ces changements visent à mieux gérer les symboles et à améliorer l&#x27;analyse des fichiers.</p>
+<p class=b><b>modules créés</b> : <code>rust:anvil_diff::analyzers, rust:anvil_diff::analyzers::files, rust:anvil_diff::analyzers::impact, rust:anvil_diff::analyzers::laws, rust:anvil_diff::analyzers::rules, rust:anvil_diff::analyzers::structural, rust:anvil_diff::analyzers::symbols, rust:anvil_diff::analyzers::tests</code> — Des modules nouveaux sont créés pour gérer des analyses et des symboles dans le logiciel.</p>
+<p class=s>- Fait (rapport) : 8 module(s) créé(s); raison déclarée dans le rapport : inconnue; blocs : 8 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/checkout.rs</code> — Une partie de l&#x27;API publique a été modifiée dans un fichier spécifique.</p>
+<p class=s>- Fait (rapport) : 2 ajouts, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s), 9 non expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/comparison.rs</code> — Une autre partie de l&#x27;API publique a été modifiée dans un autre fichier.</p>
+<p class=s>- Fait (rapport) : 5 ajouts, 0 suppression, 1 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 2 expliqué(s), 7 non expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/lib.rs</code> — Une troisième partie de l&#x27;API publique a été modifiée dans un autre fichier.</p>
+<p class=s>- Fait (rapport) : 1 ajout, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>API publique modifiée</b> : <code>crates/diff/src/radius.rs</code> — Une quatrième partie de l&#x27;API publique a été modifiée dans un autre fichier.</p>
+<p class=s>- Fait (rapport) : 3 ajouts, 0 suppression, 0 modification; raison déclarée dans le rapport : inconnue; 0 observation(s) sur 1 sans décision associée; blocs : 1 expliqué(s), 10 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/analyzers/symbols.rs</code> — Les utilisateurs et les tests ne sont pas modifiés pour les symboles changés.</p>
+<p class=s>- Fait (rapport) : Spans (3 appelants, 32 tests), annotate (3 appelants, 32 tests), innermost (3 appelants, 32 tests), load (3 appelants, 32 tests); 8 observation(s) sur 8 sans décision associée; blocs : 1 expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/checkout.rs</code> — Les utilisateurs et les tests ne sont pas modifiés pour les symboles changés.</p>
+<p class=s>- Fait (rapport) : read_run_capped (29 appelants, 83 tests), blob_capped (20 appelants, 4 tests), tree_entries (19 appelants, 4 tests), blob (18 appelants, 2 tests), read_tree (7 appelants, 2 tests), tree_snapshot (7 appelants, 2 tests), et 1 autres symboles; 13 observation(s) sur 13 sans décision associée; blocs : 1 expliqué(s), 9 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/comparison.rs</code> — Les utilisateurs et les tests ne sont pas modifiés pour les symboles changés.</p>
+<p class=s>- Fait (rapport) : Analyzer (4 appelants, 32 tests), run (3 appelants, 32 tests), Context (3 appelants, 32 tests), Output (3 appelants, 32 tests), build (3 appelants, 32 tests), build_with (3 appelants, 32 tests); 12 observation(s) sur 12 sans décision associée; blocs : 2 expliqué(s), 7 non expliqué(s).</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/diff/src/radius.rs</code> — Les utilisateurs et les tests ne sont pas modifiés pour les symboles changés.</p>
+<p class=s>- Fait (rapport) : Core (3 appelants, 0 tests), untouched (3 appelants, 0 tests), core (3 appelants, 0 tests), radius (3 appelants, 0 tests); 4 observation(s) sur 4 sans décision associée; blocs : 1 expliqué(s), 10 non expliqué(s).</p>
+
+<h4>État avant le changement</h4>
+<p class=b>Avant ce changement, les symboles <code>Fragment.symbol</code> et <code>Block.symbols</code> étaient vides, et il n&#x27;y avait pas de responsable pour gérer les symboles.</p>
+<p class=s>- Source : PR #549 body</p>
+<p class=b>Avant ce changement, le <code>radius</code> excluait entièrement les fichiers des utilisateurs et des tests, ce qui rendait inutile le PR #33 car le <code>may_share</code> était dans le même fichier.</p>
+<p class=s>- Source : PR #549 body, Spec refinement to sign</p>
+
+<h4>État visé par le changement</h4>
+<p class=b>« Library only: six analyzers (<code>files</code>, <code>impact</code>, <code>laws</code>, <code>rules</code>, <code>structural</code>, <code>tests</code>), <code>symbols</code>, capped tree reads, <code>radius::per_symbol</code>, and <code>comparison::build_with</code>. No action, no wiring, no store (that is PR 3b). »</p>
+<p class=s>- Source : PR #549 body (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+<p class=b>L&#x27;analyse <code>impact</code> compte maintenant un utilisateur ou un test comme non modifié si son propre texte n&#x27;a pas changé, même s&#x27;il est dans un fichier modifié.</p>
+<p class=s>- Source : PR #549 body, Spec refinement to sign</p>
+<p class=b>Un document de contrat <code>docs/contract/ST-206.md</code> intitulé &#x27;PR 3a&#x27; est proposé, mais la signature du pilote est en attente.</p>
+<p class=s>- Source : PR #549 body</p>
+
+<h4>Justification déclarée</h4>
+<p class=b>Les symboles ont été ajoutés comme une nouvelle tâche (T-20) car il n&#x27;y avait pas de responsable pour gérer les symboles.</p>
+<p class=s>- Source : PR #549 body</p>
+<p class=b>« A reviewer must get facts that depend on no model: the PR cut into blocks and fragments, observations from six analyzers, and references verified before they are published. »</p>
+<p class=s>- Source : .ctdd/stories/ST-206/01_story.md Need (texte du modèle absent ou écarté: citation d&#x27;origine)</p>
+
+<h4>Inconnues et limites déclarées</h4>
+<p class=b>Des limites déclarées : <code>generated</code> est détecté uniquement par un marqueur pour les fichiers de tête d&#x27;une taille maximale de 1 Mo et en UTF-8 ; la vitesse d&#x27;<code>impact</code> n&#x27;a pas encore été mesurée.</p>
+<p class=s>- Source : PR #549 body, Limits</p>
+<p class=b>Le rapport ne donne aucune raison pour 12 décision(s) (code).</p>
+<p class=b>Fichiers que l&#x27;analyse n&#x27;a pas pu lire : crates/diff/src/analyzers/files.rs, crates/diff/src/analyzers/impact.rs, crates/diff/src/analyzers/laws.rs, crates/diff/src/analyzers/mod.rs, crates/diff/src/analyzers/rules.rs, crates/diff/src/analyzers/structural.rs, crates/diff/src/analyzers/symbols.rs, crates/diff/src/analyzers/tests.rs, crates/diff/tests/analyzers_files.rs, crates/diff/tests/analyzers_fixtures.rs, crates/diff/tests/analyzers_misc.rs, crates/diff/tests/analyzers_rules.rs, crates/diff/tests/analyzers_support/mod.rs, crates/diff/tests/analyzers_tests.rs (code).</p><div class=m>prompt 1182 tok, sortie 802 tok, 40.28 tok/s, 23.99 s, RSS 5951 Mo, niveau de pression max 1, phrases écartées 2</div><div class=m><b>Jugement:</b> Français, bloc avant respecté. Contresens: « callers » rendu par « utilisateurs » (appelants), ce qui fausse la règle d&#x27;impact; « rendait inutile le PR #33 » est une extension (la source dit que la règle ne produit rien pour #33). La synthèse ajoute un but (« améliorer l&#x27;analyse des fichiers ») qu&#x27;aucun élément ne formule. Deux phrases écartées (mot-nombre, mot d&#x27;état) et remplacées par la citation d&#x27;origine.</div></div>
+</div>
+<h2>#539</h2><div class=g><div class=c><h2>Déterministe, sans modèle</h2><h3>quentinhaenn/openarbitre#539 — rendu déterministe, sans modèle (préparation manuelle des blocs, voir la doc)</h3>
+
+<h4>Faits observés (calculés par le code)</h4>
+<p class=b>0 décisions, 14 observations dont 14 sans décision associée.</p>
+<p class=b>Blocs : 0 expliqués, 22 non expliqués. Fragments : 0 cités sur 476.</p>
+<p class=b>Fichiers illisibles : 0.</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/adapters/claude_code.rs</code></p>
+<p class=s>- Fait (rapport) : list (2 appelants, 2 tests), Ran (2 appelants, 2 tests), read_stream (2 appelants, 2 tests), run (2 appelants, 2 tests), run_in (2 appelants, 2 tests), scratch (2 appelants, 2 tests), et 2 autres symboles; 14 observation(s) sur 14 sans décision associée; blocs : 17 non expliqué(s).</p>
+
+<h4>État avant le changement</h4>
+<p class=b>« After a normal exit, <code>run</code> joined two drain threads without bound. The <code>claude</code> daemon, after <code>claude --bg</code>, inherits the pipes, so <code>list</code>, <code>launch</code>, <code>resume</code> and <code>stop</code> could block forever. »</p>
+<p class=s>- Source : PR #539 body; .ctdd/stories/ST-215/01_story.md Need</p>
+
+<h4>État visé par le changement</h4>
+<p class=b>« <code>run</code> gives the child two private temp files (mode 0600, created exclusively), unlinked right after opening: no pipe and no reader thread. After the main process exits, each file is read up to its size. »</p>
+<p class=s>- Source : PR #539 body, Change</p>
+<p class=b>« Each stream is capped at 1 MiB; over the cap, or on any read error, the result is the new <code>Ran::Unreadable</code>, never a truncated result. »</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>« <code>list</code>, <code>launch</code>, <code>resume</code> and <code>stop</code> each get one new arm, mapped to their existing failure variant. »</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+
+<h4>Justification déclarée</h4>
+<p class=b>« The daemon must not be killed. »</p>
+<p class=s>- Source : PR #539 body; ST-215 story Need</p>
+<p class=b>« A regular file has no read end, so the daemon&#x27;s next write cannot fail with SIGPIPE; closing the read end of a pipe could kill it. »</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>« The 1 MiB cap is a decision of the pilot. »</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+
+<h4>Inconnues et limites déclarées</h4>
+<p class=b>« Declared residual risk: a daemon holding the unlinked file can keep growing it until it exits or the disk fills, and nobody can see or delete it. »</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>« Known: <code>stop</code> with exit 0 and over-cap output reports an error; <code>launch</code> and <code>resume</code> over the cap lose the session id. »</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>Le rapport ne contient aucune décision, donc aucune raison déclarée (code).</p><div class=m>aucun calcul de modèle</div></div>
+<div class=c><h2>Qwen3 4B · reformulation</h2><h3>quentinhaenn/openarbitre#539 — rendu reformulé par le modèle (préparation manuelle des blocs, voir la doc)</h3>
+
+<h4>Faits observés (calculés par le code)</h4>
+<p class=b>0 décisions, 14 observations dont 14 sans décision associée.</p>
+<p class=b>Blocs : 0 expliqués, 22 non expliqués. Fragments : 0 cités sur 476.</p>
+<p class=b>Fichiers illisibles : 0.</p>
+
+<h4>En bref (modèle)</h4>
+<p class=b>The <code>run</code> function now uses private files instead of pipes, preventing background daemons from blocking. Changes limit stream size and adjust error handling for better control.</p>
+<p class=b>The change reduces risks by ensuring files are unlinked and capped, but could leave unlinked files growing indefinitely if not monitored.</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/adapters/claude_code.rs</code> — symboles: list, Ran, read_stream, run, run_in, scratch, launch, stop</p>
+<p class=s>- Fait (rapport) : list (2 appelants, 2 tests), Ran (2 appelants, 2 tests), read_stream (2 appelants, 2 tests), run (2 appelants, 2 tests), run_in (2 appelants, 2 tests), scratch (2 appelants, 2 tests), et 2 autres symboles; 14 observation(s) sur 14 sans décision associée; blocs : 17 non expliqué(s).</p>
+
+<h4>État avant le changement</h4>
+<p class=b>After a normal exit, <code>run</code> joined two drain threads without bound.</p>
+<p class=s>- Source : PR #539 body; .ctdd/stories/ST-215/01_story.md Need</p>
+
+<h4>État visé par le changement</h4>
+<p class=b><code>run</code> gives the child two private temp files (mode 0600, created exclusively), unlinked right after opening: no pipe and no reader thread.</p>
+<p class=s>- Source : PR #539 body, Change</p>
+<p class=b>Each stream is capped at 1 MiB; over the cap, or on any read error, the result is the new <code>Ran::Unreadable</code>, never a truncated result.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b><code>list</code>, <code>launch</code>, <code>resume</code> and <code>stop</code> each get one new arm, mapped to their existing failure variant.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+
+<h4>Justification déclarée</h4>
+<p class=b>The daemon must not be killed.</p>
+<p class=s>- Source : PR #539 body; ST-215 story Need</p>
+<p class=b>A regular file has no read end, so the daemon&#x27;s next write cannot fail with SIGPIPE; closing the read end of a pipe could kill it.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>The 1 MiB cap is a decision of the pilot.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+
+<h4>Inconnues et limites déclarées</h4>
+<p class=b>Declared residual risk: a daemon holding the unlinked file can keep growing it until it exits or the disk fills, and nobody can see or delete it.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>Known: <code>stop</code> with exit 0 and over-cap output reports an error; <code>launch</code> and <code>resume</code> over the cap lose the session id.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>Le rapport ne contient aucune décision, donc aucune raison déclarée (code).</p><div class=m>prompt 938 tok, sortie 498 tok, 60.74 tok/s, 11.47 s, RSS 3419 Mo, niveau de pression max 1, phrases écartées 0</div><div class=m><b>Jugement:</b> Reste en ANGLAIS: copie le texte source au lieu de le reformuler (9 éléments sur 9 recopiés presque mot à mot). Les deux phrases de synthèse sont en anglais et la seconde ajoute un jugement (« reduces risks ») qu&#x27;aucun élément ne dit. Aucune inversion avant/après, mais aucune lecture pour un non-développeur.</div></div>
+<div class=c><h2>Qwen3 8B · reformulation</h2><h3>quentinhaenn/openarbitre#539 — rendu reformulé par le modèle (préparation manuelle des blocs, voir la doc)</h3>
+
+<h4>Faits observés (calculés par le code)</h4>
+<p class=b>0 décisions, 14 observations dont 14 sans décision associée.</p>
+<p class=b>Blocs : 0 expliqués, 22 non expliqués. Fragments : 0 cités sur 476.</p>
+<p class=b>Fichiers illisibles : 0.</p>
+
+<h4>En bref (modèle)</h4>
+<p class=b>Le <code>run</code> ne crée plus de tubes et utilise des fichiers temporaires pour éviter les blocages infinis.</p>
+<p class=b>Cela permet au démon <code>claude</code> de ne pas être tué lors de la lecture des données.</p>
+<p class=b><b>appelants et tests non modifiés des symboles changés</b> : <code>crates/agents/src/adapters/claude_code.rs</code> — Les symboles <code>run</code>, <code>list</code>, <code>launch</code>, <code>resume</code>, <code>stop</code>, <code>read_stream</code>, <code>scratch</code> et <code>launch</code> ont été modifiés.</p>
+<p class=s>- Fait (rapport) : list (2 appelants, 2 tests), Ran (2 appelants, 2 tests), read_stream (2 appelants, 2 tests), run (2 appelants, 2 tests), run_in (2 appelants, 2 tests), scratch (2 appelants, 2 tests), et 2 autres symboles; 14 observation(s) sur 14 sans décision associée; blocs : 17 non expliqué(s).</p>
+
+<h4>État avant le changement</h4>
+<p class=b>Avant le changement, <code>run</code> ne fermait pas correctement les tubes, ce qui pouvait bloquer indéfiniment les commandes comme <code>list</code> ou <code>stop</code>.</p>
+<p class=s>- Source : PR #539 body; .ctdd/stories/ST-215/01_story.md Need</p>
+
+<h4>État visé par le changement</h4>
+<p class=b>Maintenant, <code>run</code> utilise des fichiers temporaires privés pour transmettre les données, sans tubes ni thread de lecture.</p>
+<p class=s>- Source : PR #539 body, Change</p>
+<p class=b>Les données sont limitées à 1 Mo, et si elles dépassent cette taille, le résultat est marqué comme inlisible.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>Les commandes <code>list</code>, <code>launch</code>, <code>resume</code> et <code>stop</code> gèrent maintenant les erreurs de lecture avec un nouveau type d&#x27;erreur.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+
+<h4>Justification déclarée</h4>
+<p class=b>Le démon <code>claude</code> ne doit pas être tué, même si une erreur survient lors de la lecture.</p>
+<p class=s>- Source : PR #539 body; ST-215 story Need</p>
+<p class=b>Un fichier normal ne peut pas provoquer un SIGPIPE, ce qui empêche le démon de mourir lors d&#x27;une lecture.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>La limite de 1 Mo est une décision prise par l&#x27;équipe qui gère le projet.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+
+<h4>Inconnues et limites déclarées</h4>
+<p class=b>Il reste un risque : le démon pourrait garder un fichier temporaire en croissance jusqu&#x27;à ce qu&#x27;il s&#x27;arrête ou que le disque soit plein.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>Si le fichier dépasse la taille limite ou qu&#x27;une erreur survient, certaines commandes comme <code>stop</code> ou <code>launch</code> perdent des informations.</p>
+<p class=s>- Source : PR #539 body, Trade-offs</p>
+<p class=b>Le rapport ne contient aucune décision, donc aucune raison déclarée (code).</p><div class=m>prompt 938 tok, sortie 549 tok, 42.08 tok/s, 19.76 s, RSS 5889 Mo, niveau de pression max 1, phrases écartées 0</div><div class=m><b>Jugement:</b> Français clair, blocs respectés: l&#x27;avant (tubes qui pouvaient bloquer), la cible (fichiers temporaires, plafond 1 Mo), la justification (le démon ne doit pas être tué), le risque résiduel. Défauts: « décision prise par l&#x27;équipe qui gère le projet » pour « the pilot » (le pilote est le propriétaire), et x2 perd la nuance (« certaines commandes perdent des informations » au lieu de: stop signale une erreur, launch et resume perdent l&#x27;identifiant de session). « démon » est utilisé sans être expliqué.</div></div>
 </div>

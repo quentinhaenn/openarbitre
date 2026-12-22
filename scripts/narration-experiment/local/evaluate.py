@@ -49,13 +49,7 @@ hdr = ("| Model | Variant, PR | Start: level / swap MB / claude procs | `num_ctx
 open(mdp, "w").write(hdr + "\n".join(rows) + "\n")
 
 H = haiku()
-def md2html(t):
-    o = []
-    for l in t.splitlines():
-        e = html.escape(l)
-        e = re.sub(r"\*\*(.+?)\*\*", r"<b>\1</b>", e); e = re.sub(r"`(.+?)`", r"<code>\1</code>", e)
-        o.append(f"<h4>{e[3:]}</h4>" if l.startswith("## ") else f"<h3>{e[2:]}</h3>" if l.startswith("# ") else f"<p class=b>{e[2:]}</p>" if l.startswith("- ") else f"<p class=s>{e.strip()}</p>" if l.startswith("  ") else f"<p>{e}</p>" if e else "")
-    return "\n".join(o)
+from evaluate_lib import md2html
 page = ["<!doctype html><meta charset=utf-8><title>Narration locale, 2026-12-21</title><style>body{font:14px/1.45 system-ui;margin:1em;color:#222}.g{display:flex;gap:10px;overflow-x:auto;align-items:flex-start}.c{flex:0 0 420px;border:1px solid #bbb;padding:8px;border-radius:6px}.c h2{font-size:15px;margin:0 0 4px}.m{font:11px monospace;color:#555;border-top:1px dashed #bbb;margin-top:6px;padding-top:4px}p{margin:3px 0}.b{margin-left:12px}.s{margin-left:24px;color:#666;font-size:12px}h3{font-size:14px}h4{font-size:13px;margin:8px 0 2px}code{background:#eee}</style><h1>Narrations côte à côte</h1><p>Haiku (résultats #559, aucun nouvel appel), Qwen3 4B et 8B en local. A: entrée Haiku; B: entrée compactée; C: B plus contexte humain. Pour B et C, les chiffres, états et identifiants sont écrits par le code, pas par le modèle. Texte tel que généré.</p>"]
 for n in PRS:
     page.append(f"<h2>{NAMES[n]}</h2><div class=g>")

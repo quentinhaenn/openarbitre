@@ -90,7 +90,38 @@ An **adaptive policy**: postpone non-urgent generations while local resources ar
 
 ## Conclusion on the question
 
-On these three PRs, **the code-rendered page (counters, states, residues, ids, limits) carries the information; a 4B or 8B model adds readable sentences but little meaning on B**. The minimum generative step that adds something is **C with the 8B**, restricted to purpose sentences tied to a context id, with a human or a rule checking the before/after of any "changed" claim; the 4B is fast (about 65 tok/s) but its French and its precision fall short of that role. Open: a check of purpose sentences against their cited block (not general semantic verification: one quoted span per sentence), and a retry with a larger output cap for the 4B C #505 case.
+On these three PRs, **the code-rendered page (counters, states, residues, ids, limits) carries the information; a 4B or 8B model adds readable sentences but little meaning on B**. The minimum generative step that adds something is, **provisionally**, **C with the 8B** (see variant D below: structure fixes the #505 ambiguity without a model), restricted to purpose sentences tied to a context id, with a human or a rule checking the before/after of any "changed" claim; the 4B is fast (about 65 tok/s) but its French and its precision fall short of that role. Open: a check of purpose sentences against their cited block (not general semantic verification: one quoted span per sentence), and a retry with a larger output cap for the 4B C #505 case.
+
+## Variant D: separated blocks with provenance (manual preparation), 2026-12-22
+
+Why: on #505 the story's `Need` describes the state *before* the change and 8B C presented it as what the PR introduces: an ambiguity in the context preparation. D tests whether separating the blocks removes it. Protocol (product direction section 7): the 3 PRs, the two installed models, **one generation per model and PR (6 in all)**, no stabilisation wait, no cold/warm series, no repeat; guards unchanged (level 2 aborts, one generation at a time, unload after). No download, no remote call, nothing changed in production. The gate before the run was level 1 held and at most 10 `claude` processes (the 10-minute hold was dropped for D, as the pilot asked).
+
+**Preparation is MANUAL, not automated.** `d_manual.py` holds hand-written elements, each with its block (before, target, justification, unknown) and its provenance (PR body section, story `Need`, spec row), copied or condensed from the cited sources; what no source states is absent. The observed facts (counters, blocks, units, residues, unreadable files) are still computed by the code from `diff.report`, as in B and C. Automating D (finding the before/after in a PR body or story) is real development and belongs to B.2; it was not attempted. The manual step is part of the cost of D and is not measured.
+
+**Three renderings per PR, same structured data** (page: section "Variante D"):
+- **Deterministic, no model**: French frame (headings, counters, per-unit facts) and the element texts **quoted as written, in English**, each with its source. No model call.
+- **4B** and **8B**: the model rephrases each element and unit in plain French for a non-developer (prompt `prompt_d.txt`), refs constrained by schema enums, the same drop-not-edit gate. A dropped sentence falls back to the original quote.
+
+Results (one run each; start state for all six: level 1, swap 1.7 GB of 3 GB, 3 `claude` processes, load 4 to 8, cargo seen running):
+
+| Model | Variant, PR | Start: level / swap MB / claude procs | Prompt tokens | Output tokens | Wall s | tok/s | RSS peak MB | Peak level | Dropped |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4b | D 505 | 1 / 1703.56 / 3 | 1729 | 837 | 17.33 | 65.53 | 3569 | 1 | 0 |
+| 8b | D 505 | 1 / 1703.56 / 3 | 1729 | 1472 | 42.88 | 39.64 | 6099 | 1 | 4 |
+| 4b | D 549 | 1 / 1703.56 / 3 | 1182 | 615 | 12.85 | 66.76 | 3425 | 1 | 2 |
+| 8b | D 549 | 1 / 1703.56 / 3 | 1182 | 802 | 23.99 | 40.28 | 5951 | 1 | 2 |
+| 4b | D 539 | 1 / 1703.56 / 3 | 938 | 498 | 11.47 | 60.74 | 3419 | 1 | 0 |
+| 8b | D 539 | 1 / 1703.56 / 3 | 938 | 549 | 19.76 | 42.08 | 5889 | 1 | 0 |
+
+**Fidelity** (by hand, against the sources):
+- **8B**: no before/after inversion on any PR: the "before" block is stated as before and the target as target, including #505, which was the point. Defects remain: #505 `b1` inverts the *consequence* of the before state ("a validation ... is not applied if the record changed", the source says it **is** applied, which is the defect); #549 "callers" translated as "utilisateurs"; #539 "the pilot" rendered as "l'équipe qui gère le projet"; a nuance lost in `x2`; two summaries add a purpose no element states (#549). 6 sentences dropped by the gate (2 on #549, 4 on #505, quote shown instead); at least 3 are false positives, the French number word translating a number word of the quoted source ("twice", "two-step", "six analyzers"): the gate compares against the English text.
+- **4B**: stays in **English** and copies the elements nearly word for word on #539 and #549 (no rephrasing, no plain-language gain); the #539 summary adds a judgement ("reduces risks"). On #505 it stops after 25 of 33 items: none of the 8 elements is rephrased (quote shown), and the summary invents a reason for the removed test ("no longer needed"). The case that mattered is not handled.
+
+**Readability / understanding gained over the deterministic rendering.** The deterministic rendering already carries every element and its provenance, in the order before, target, justification, unknown; the ambiguity on #505 is gone *because of the structure*, with or without a model. What the model adds is (a) translation of the English sources into French and (b) some glosses (a daemon "must not be killed"). The 8B does (a) acceptably and (b) barely (the word "démon" stays unexplained); the 4B does neither. A non-developer reads the 8B rendering more easily than the English quotes, at the price of the defects above, which a reader cannot spot without the source. Given the elements are written in English only because the repository is, the same gain would come from writing them in French at the source, or from a deterministic translation of a closed vocabulary: not tested.
+
+**Cost.** Six generations, no stabilisation: 4B 11 to 17 s, 3.4 to 3.6 GB RSS; 8B 20 to 43 s, 5.9 to 6.1 GB; prompts 938 to 1 729 tokens, outputs 498 to 837 (4B) and 549 to 1 472 (8B); pressure stayed at level 1; about 2 minutes of generation in all. The preparation by hand dominates the real cost.
+
+**Reading.** D confirms that **structure beats model size** here: separating before, target, justification and unknowns fixes the #505 ambiguity at no generation cost. A model rephrase is a locale/readability layer, and only the 8B is usable for it, with a mandatory check of before/after and of consequence words ("applied", "not applied"), which the gate does not do. Provisional, like the rest: 3 PRs, one run, one reader, manual input.
 
 ## Limits
 
@@ -103,5 +134,7 @@ python3 -I scripts/narration-experiment/local/run.py <inputs> <out> --dry-run   
 python3 -I scripts/narration-experiment/local/run.py <inputs> <out>             # blocks 4B B,C; 8B B,C; 4B A; 8B A, with the gate
 python3 -I scripts/narration-experiment/local/evaluate.py <inputs> <out> <page.html> <metrics.md> [judgments.json]
 ```
+
+D: `d_manual.py` (manual elements), `run.py ... --d`, `evaluate_d.py`.
 
 Inputs: `anvil diff report` on a scratch store, `build_input.py` (A), `compact.py` (B, C; C needs `gh pr view --json title,body,commits`, read only).
