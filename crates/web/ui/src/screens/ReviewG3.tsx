@@ -8,7 +8,7 @@ import { FIXTURES, type Fixture } from '../fixtures/index.ts'
 import { hallmarkOf } from '../hallmark.ts'
 import { Rune } from '../marks.tsx'
 import { buildModel, spelled, visible, type DecView, type EvView, type Model, type StmtView, type UnxView } from '../renderDecision.ts'
-import { gate, proofs, step } from '../proofs.ts'
+import { gate, proofs, step, type Target } from '../proofs.ts'
 import { morph, morphTo } from '../morph.ts'
 import { mechanicalWords, readWords, REGISTER_HINT, ROLE_HINT, runWords, unexplainedWords } from '../reportWords.ts'
 import { blockRequests, excerptRef, live, loadReport, locatorOfSel, readWindow, selOf } from '../live.ts'
@@ -18,8 +18,11 @@ import { ENVIRONMENTS } from '../prs.ts'
 import { mergeBlockedLines, reviewRows, type RDecision, type ReviewRow } from '../review.ts'
 import { go, hashOf, parseRoute, useRoute } from '../route.ts'
 import { useScope } from '../scope.ts'
+import { useMedia } from '../shell.tsx'
+import { LOAD_TIMEOUT_MS } from '../loading.ts'
 import { problemsOf, snapshotLabel, unread } from '../snapshot.ts'
-import { usePrSnapshots, useProjects } from '../store.tsx'
+import { missingLine, sourceTitle } from '../sources.ts'
+import { usePrSnapshots, useProjects, useStore } from '../store.tsx'
 import { ComputeSummary } from './ComputeSummary.tsx'
 import { GateSection, useGate, VerdictWell } from './GateReads.tsx'
 import { MergeBox } from './MergeBox.tsx'
@@ -27,7 +30,9 @@ import { MergeBox } from './MergeBox.tsx'
 const models = new WeakMap<object, Model>()
 const modelOf = (f: Fixture) => models.get(f.report) ?? (models.set(f.report, buildModel(f.report, f.comparison)), models.get(f.report)!)
 /** The declared repositories, read once by the page: a panel that opens never waits for its own read. */
-const Repos = createContext<{ repos: string[] | null; refused: string | null }>({ repos: null, refused: null })
+// `answer` changes with each answer of the list, an identical refusal included
+const Repos = createContext<{ repos: string[] | null; refused: string | null; answer: unknown }>({ repos: null, refused: null, answer: null })
+const DRAWER = '(max-width: 1279px)' // below the source column of g3.css
 const useLive = () => useSyncExternalStore(live.subscribe, live.snapshot)
 const useProofs = () => useSyncExternalStore(proofs.subscribe, proofs.snapshot)
 // ponytail: module-level state assumes one reader at a time; move into a ref/store if two readers can mount
@@ -40,17 +45,19 @@ const inspect = (fx: string, dec: string, key: string, from?: HTMLElement) => {
   if (proofs.target()) open()
   else morph(open)
 }
-/** Closes the reader; focus goes back to what opened it, or to `then`. */
-const closeInspect = (then?: () => void) => {
+/** Closes the reader; focus goes back to what opened it. */
+const closeInspect = () => {
   const o = opener
   const t = proofs.target()
   opener = null
   const free = () => !document.activeElement || document.activeElement === document.body // a key pressed during the transition keeps its focus
   // the opener may be gone (Next source turns into "Every source opened"): fall back to the row shown, then to its decision
   const back = () => (o?.isConnected ? o : t && (document.querySelector<HTMLElement>(`.evb[data-key="${CSS.escape(t.key)}"]`) ?? document.getElementById(`dec-${t.dec}`)))
-  morph(() => proofs.inspect(null), then ?? (() => { const b = back(); if (b && free()) (b.focus({ preventScroll: true }), b.scrollIntoView({ block: 'nearest' })) }))
+  // another source may be opened before the transition starts: it stays
+  morph(() => { if (proofs.target() === t) proofs.inspect(null) }, () => { const b = back(); if (b && !proofs.target() && free()) (b.focus({ preventScroll: true }), b.scrollIntoView({ block: 'nearest' })) })
 }
-const focusDec = (id: string) => { const el = document.getElementById(`dec-${id}`); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
+const focusId = (id: string) => { const el = document.getElementById(id); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
+const focusDec = (id: string) => focusId(`dec-${id}`)
 /** The reading column follows the proof shown beside it: a row out of view comes to the middle, a visible one stays put. */
 const scrollNear = (el: HTMLElement | null) => {
   const box = el?.closest('.fr')?.getBoundingClientRect()
@@ -85,37 +92,54 @@ function Seal({ kind, result, words }: { kind?: string; result: string; words: s
   return <span className={`seal ${h.shape}`} data-hallmark={h.shape}><span className="stamp"><Rune id={h.shape} /></span><span>{words}</span></span>
 }
 
-function Code({ fx, ev, range, ctx = 2, onRead }: { fx: Fixture; ev: { side: string; path: string }; range: { start: number; end: number }; ctx?: number; onRead?: (read: boolean) => void }) {
-  const { repos, refused } = useContext(Repos)
+/** The text of one source; `at` is the proof it counts for, once shown or failed. */
+function Code({ fx, ev, range, ctx = 2, at }: { fx: Fixture; ev: { side: string; path: string }; range: { start: number; end: number }; ctx?: number; at?: Target }) {
+  const { repos, refused, answer } = useContext(Repos)
+  const { reload } = useStore()
   const [x, setX] = useState<Excerpt | null>(() => pick(fx.windows, ev.side, ev.path, range, ctx))
   const [err, setErr] = useState<string | null>(null)
+  const [retried, setRetried] = useState<unknown>(undefined) // the refusal Retry was pressed on
+  const listRefused = !repos && refused !== null && answer !== retried
   const ref = excerptRef(ev.side, fx.comparison)
   const key = repos?.join('|')
   useEffect(() => setErr(null), [key]) // another list may hold the commit the last one did not
   useEffect(() => {
     if (x || !fx.live || err) return
-    if (!repos) return refused ? setErr(`the declared repositories could not be read (${refused})`) : undefined
+    if (listRefused) return setErr(`the declared repositories could not be read (${refused})`)
     if (!ref) return setErr('the report carries no comparison to name the commit')
     let off = false
-    void readWindow(fx, repos, ev.path, ev.side, range, 12).then((r) => {
+    const late = setTimeout(() => setErr(`no answer after ${LOAD_TIMEOUT_MS / 1000} s`), LOAD_TIMEOUT_MS)
+    if (repos) void readWindow(fx, repos, ev.path, ev.side, range, 12).then((r) => {
       if (off) return
       if (!r.ok) return setErr(r.text)
       if (!fx.windows.includes(r.w)) fx.windows.push(r.w)
       const got = pick(fx.windows, ev.side, ev.path, range, ctx)
       got ? setX(got) : setErr('the excerpt does not cover the cited lines')
     })
-    return () => { off = true }
-  }, [x, err, ref, key, refused]) // eslint-disable-line react-hooks/exhaustive-deps
-  const read = x ? true : err || !fx.live ? false : null // null: still reading
-  useEffect(() => { if (read !== null) onRead?.(read) }, [read]) // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { off = true; clearTimeout(late) }
+  }, [x, err, ref, key, listRefused]) // eslint-disable-line react-hooks/exhaustive-deps
+  const failed = x ? null : fx.live ? err : 'its text is not in the fixture'
+  useEffect(() => { if (at) x ? proofs.mark(at) : failed && proofs.fail(at, failed) }, [!x, failed]) // eslint-disable-line react-hooks/exhaustive-deps
+  const retry = (from: HTMLElement) => {
+    from.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true }) // the button goes away with the failure
+    if (!repos && refused) (setRetried(answer), reload()) // the list of repositories is what failed: ask for it again
+    setErr(null)
+  }
   if (!x) {
     if (!fx.live) return <p className="hintl">The text of this excerpt is not in the fixture (lines {range.start}–{range.end} of {visible(ev.path)}, {ev.side} side). </p>
-    return <p className="hintl" role="status">{err ? `The text of lines ${range.start}–${range.end} of ${visible(ev.path)} (${ev.side} side) could not be read: ${err}.` : `Reading lines ${range.start}–${range.end} of ${visible(ev.path)} through diff.excerpt…`}</p>
+    if (!err) return <p className="hintl" role="status">Reading lines {range.start}–{range.end} of {visible(ev.path)} through diff.excerpt…</p>
+    return (
+      <div className="unreadable" role="status">
+        <p><Rune id="perthro" /><b>Source unreadable</b></p>
+        <p className="hintl">The text of lines {range.start}–{range.end} of {visible(ev.path)} ({ev.side} side) could not be read: {err}.</p>
+        <button type="button" className="btn" onClick={(e) => retry(e.currentTarget)}>Retry</button>
+      </div>
+    )
   }
   const w = windowOf(fx.windows, x)
   return (
-    <div className="code" role="group" aria-label={`${visible(x.path)} lines ${x.range.start} to ${x.range.end}, ${x.side} side`}>
-      <div className="head"><span>{visible(x.path)} · {x.side === 'old' ? 'before' : 'after'} · l.{x.range.start}–{x.range.end}</span><span>{fx.live ? `read through diff.excerpt at ${short(ref ?? '')}` : 'fixture text'}</span></div>
+    <div className="code" role="group" aria-label={sourceTitle(x)}>
+      <div className="head"><span>{sourceTitle(x)}</span><span>{fx.live ? `read through diff.excerpt at ${short(ref ?? '')}` : 'fixture text'}</span></div>
       <button className="more" disabled={!x.canUp} onClick={() => setX(expand(x, w, 'up'))}>↑ 5 more lines</button>
       {x.rows.map((r) => <div key={r.n} className={`ln ${r.kind}${r.hit ? ' hit' : ''}`} style={r.hit ? { '--i': r.n - x.range.start } as CSSProperties : undefined}><span className="n">{r.n}</span><span className="sg">{SIGN[r.kind]}</span><span className="tx">{spelled(r.text)}</span></div>)}
       <button className="more" disabled={!x.canDown} onClick={() => setX(expand(x, w, 'down'))}>↓ 5 more lines</button>
@@ -132,7 +156,8 @@ function Pips({ fx, d }: { fx: Fixture; d: DecView }) {
       {d.evidence.map((e) => {
         const here = cur?.fx === fx.id && cur.dec === d.id && cur.key === e.key
         const seen = proofs.count(fx.id, d.id, [e]) === 1
-        return <button key={e.key} type="button" tabIndex={-1} className={`pip ${e.role}${seen ? ' seen' : ''}${here ? ' here' : ''}`} title={`${e.roleWord}: ${e.claim}${seen ? ' (opened)' : ''}`} aria-label={`${e.roleWord}: ${e.claim}`} onClick={(ev) => inspect(fx.id, d.id, e.key, ev.currentTarget)} />
+        const name = `${sourceTitle(e)}. ${e.roleWord}: ${e.claim}`
+        return <button key={e.key} type="button" tabIndex={-1} className={`pip ${e.role}${seen ? ' seen' : ''}${here ? ' here' : ''}`} title={`${name}${seen ? ' (opened)' : proofs.unread(fx.id, d.id, [e]) ? ' (could not be read)' : ''}`} aria-label={name} onClick={(ev) => inspect(fx.id, d.id, e.key, ev.currentTarget)} />
       })}
     </span>
   )
@@ -142,7 +167,7 @@ function Pips({ fx, d }: { fx: Fixture; d: DecView }) {
 function nextSource(fx: Fixture, ds: DecView[], from: number): { d: DecView; e: EvView } | null {
   for (let i = 0; i < ds.length; i++) {
     const d = ds[(from + i) % ds.length]
-    const e = d.evidence.find((x) => proofs.count(fx.id, d.id, [x]) === 0)
+    const e = d.evidence.find((x) => proofs.count(fx.id, d.id, [x]) === 0 && proofs.unread(fx.id, d.id, [x]) === 0) // a failed one waits for its Retry
     if (e) return { d, e }
   }
   return null
@@ -160,7 +185,7 @@ function NextStep({ fx, ds, cur }: { fx: Fixture; ds: DecView[]; cur: string | n
   if (!ds.some((d) => d.evidence.length)) return null
   const unread = ds.reduce((s, d) => s + proofs.unread(fx.id, d.id, d.evidence), 0)
   return n
-    ? <button type="button" className="next" onClick={(ev) => openNext(fx, from, ev.currentTarget)}><span className="nl">Next source</span><span className="nc">Decision {n.d.index} · {n.e.claim}</span><kbd aria-label="key o">o</kbd></button>
+    ? <button type="button" className="next" title={sourceTitle(n.e)} onClick={(ev) => openNext(fx, from, ev.currentTarget)}><span className="nl">Next source</span><span className="nc">Decision {n.d.index} · {n.e.claim}</span><kbd aria-label="key o">o</kbd></button>
     : unread ? <span className="next"><Rune id="perthro" />{plural(unread, 'source')} could not be read</span> : <span className="next done"><Rune id="dagaz" />Every source opened</span>
 }
 
@@ -197,8 +222,8 @@ function Evidence({ fx, e, id, next }: { fx: Fixture; e: EvView; id: string; nex
       <button className="evb" data-key={e.key} aria-pressed={here} aria-controls="ins" onClick={(ev) => (here ? closeInspect() : inspect(fx.id, id, e.key, ev.currentTarget))}>
         <span className="role" title={ROLE_HINT[e.role]}>{e.role === 'contradicts' && <Rune id="cross" />}{e.roleWord}</span>
         <span className="claim">{e.claim}</span>
-        <span className="where"><span className="mono">{visible(e.path)}</span> l.{e.range.start}–{e.range.end} · {e.side === 'old' ? 'before' : 'after'}</span>
-        <span className="state">{here ? 'shown' : proofs.unread(fx.id, id, [e]) ? 'not readable' : seen ? <><Rune id="dagaz" />opened</> : <>open{next && <kbd title="Key o opens the next unopened source">o</kbd>}</>}</span>
+        <span className="where mono">{sourceTitle(e)}</span>
+        <span className="state">{proofs.unread(fx.id, id, [e]) ? 'not readable' : here ? 'shown' : seen ? <><Rune id="dagaz" />opened</> : <>open{next && <kbd title="Key o opens the next unopened source">o</kbd>}</>}</span>
       </button>
     </li>
   )
@@ -210,7 +235,8 @@ function Verdicts({ fx, d, m, judge }: { fx: Fixture; d: DecView; m: Model; judg
   const g = gate(open, d.evidence.length)
   if (fx.live) {
     const item = judge.byId.get(d.id)
-    if (item) return <VerdictWell key={item.id} item={item} locator={fx.live.locator} head={m.head} listed={judge.listed} open={open} total={d.evidence.length} unread={proofs.unread(fx.id, d.id, d.evidence)} name={`decision ${d.index}`} again={judge.again} />
+    const unreadable = d.evidence.filter((e) => proofs.cause({ fx: fx.id, dec: d.id, key: e.key }) !== null)
+    if (item) return <VerdictWell key={item.id} item={item} locator={fx.live.locator} head={m.head} listed={judge.listed} open={open} total={d.evidence.length} unreadable={unreadable} name={`decision ${d.index}`} again={judge.again} />
     return (
       <section className="verdict" aria-label={`Verdict on decision ${d.index}`}>
         <h3 className="runhead">Verdict</h3>
@@ -223,7 +249,7 @@ function Verdicts({ fx, d, m, judge }: { fx: Fixture; d: DecView; m: Model; judg
       <h3 className="runhead">Verdict</h3>
       <p className={`gate${g.opened ? ' ok' : ''}`} role="status">{g.text}</p>
       {m.verdicts.map((v) => {
-        const wait = open < d.evidence.length && v.id !== 'ask'
+        const wait = open < d.evidence.length && v.id === 'accept'
         return (
           <div key={v.id} className="vcons">
             <button type="button" disabled title={v.reason} className={`btn${v.id === 'accept' ? ' primary' : ''}`}>{v.label}</button>
@@ -258,11 +284,11 @@ function Arg({ role, s }: { role: string; s: StmtView }) {
   )
 }
 
-function Side({ label, s, none }: { label: string; s: StmtView | null; none: string }) {
+function Side({ label, s }: { label: string; s: StmtView }) {
   return (
-    <div className="side" data-register={s?.register}>
-      <div className="lbl">{label}{s && <span className="reg" title={REGISTER_HINT[s.register]}><Rune id={s.rune} />{s.word}</span>}</div>
-      {s ? <><p className="t">{s.text}</p><Quote q={s.quote} /></> : <p className="hintl">{none}</p>}
+    <div className={`side ${label.toLowerCase()}`} data-register={s.register}>
+      <div className="lbl">{label}<span className="reg" title={REGISTER_HINT[s.register]}><Rune id={s.rune} />{s.word}</span></div>
+      <p className="t">{s.text}</p><Quote q={s.quote} />
     </div>
   )
 }
@@ -270,19 +296,25 @@ function Side({ label, s, none }: { label: string; s: StmtView | null; none: str
 function Decision({ fx, d, m, judge }: { fx: Fixture; d: DecView; m: Model; judge: Judge }) {
   useProofs()
   const opened = proofs.count(fx.id, d.id, d.evidence)
-  const next = d.evidence.find((e) => proofs.count(fx.id, d.id, [e]) === 0)?.key
+  const next = d.evidence.find((e) => proofs.count(fx.id, d.id, [e]) === 0 && proofs.unread(fx.id, d.id, [e]) === 0)?.key
+  // the model words an unknown reason as a statement: the report says which it is
+  const reason = fx.report.decisions?.find((x) => x.id === d.id)?.rationale === 'unknown' ? null : d.rationale
+  const missing = missingLine({ before: d.before, after: d.after, reason })
   return (
     <article id={`dec-${d.id}`} tabIndex={-1} aria-labelledby={`dec-${d.id}-h`}>
       <h2 className="decision-title" id={`dec-${d.id}-h`}>
         <span className="runhead">Decision {d.index}</span>
         <span className="category">{d.category} · {d.importance}</span>
       </h2>
-      <div className="ba">
-        <Side label="Before" s={d.before} none="Nothing before: the report gives no earlier text." />
-        <Side label="After" s={d.after} none="The report gives no later text." />
-      </div>
+      {(d.before || d.after) && (
+        <div className="ba">
+          {d.before && <Side label="Before" s={d.before} />}
+          {d.after && <Side label="After" s={d.after} />}
+        </div>
+      )}
+      {missing && <p className="hintl missing">{missing}</p>}
       <dl className="argue">
-        <Arg role="Reason" s={d.rationale} />
+        {reason && <Arg role="Reason" s={reason} />}
         {d.risks.map((r) => <Arg key={r.text} role="Risk" s={r} />)}
         {d.questions.length > 0 && (
           <div className="arg stmt unknown questions" data-register="unknown">
@@ -310,7 +342,7 @@ function Unexplained({ fx, u }: { fx: Fixture; u: UnxView }) {
   const side = sides('new').length ? 'new' : 'old'
   const ls = sides(side)
   return (
-    <div className="unx">
+    <div className="unx" tabIndex={-1}>
       <p className="claim">{u.path ? visible(u.path) : 'path not in the comparison'} · <span className="mono">{u.state === 'partial' ? 'uncited lines' : 'lines'} {u.lines.map((l) => `${l.side} ${l.line}`).join(', ') || '—'}</span></p>
       {u.path && ls.length > 0 && <Code fx={fx} ev={{ side, path: u.path }} range={{ start: Math.min(...ls), end: Math.max(...ls) }} />}
     </div>
@@ -416,7 +448,7 @@ function Leaf({ fx, m, cur, judge, row, refresh }: { fx: Fixture; m: Model; cur:
                 {alert?.decision.id === d.id && (
                   <div className="alert">
                     <p><span className="al" title={ROLE_HINT[alert.evidence.role]}><Rune id="cross" />{alert.evidence.roleWord}</span>{alert.evidence.claim}</p>
-                    <button className="btn primary alert-inspect" aria-controls="ins" onClick={(ev) => inspect(fx.id, alert.decision.id, alert.evidence.key, ev.currentTarget)}>View source <span aria-hidden>→</span></button>
+                    <button className="btn primary alert-inspect" aria-controls="ins" title={sourceTitle(alert.evidence)} onClick={(ev) => inspect(fx.id, alert.decision.id, alert.evidence.key, ev.currentTarget)}>View source <span aria-hidden>→</span></button>
                     <span className="wh mono">{alert.where}</span>
                   </div>
                 )}
@@ -491,7 +523,7 @@ function useGone(ref: { current: HTMLElement | null }, key: string): boolean {
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const io = new IntersectionObserver(([e]) => setGone(!e.isIntersecting && e.boundingClientRect.top < 0))
+    const io = new IntersectionObserver((es) => { const e = es.at(-1)!; setGone(!e.isIntersecting && e.boundingClientRect.top < 0) }) // one delivery can hold several crossings
     io.observe(el)
     return () => io.disconnect()
   }, [key])
@@ -519,6 +551,15 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
   const m = modelOf(fx)
   const { gate: summary, again } = useGate(fx.live, m.head)
   const judge: Judge = { gate: summary, ...linkDecisions(fx.report, summary), listed, again }
+  const asked = useRoute().g // a decision of the summary, named by the old list
+  const led = useRef<string>(undefined)
+  useEffect(() => {
+    if (!asked) led.current = undefined
+    if (!asked || led.current === asked || summary.kind !== 'read') return
+    led.current = asked
+    const to = [...judge.byId].find(([, s]) => s.id === asked)
+    focusId(to ? `dec-${to[0]}` : `sum-${asked}`)
+  }, [asked, summary.kind]) // eslint-disable-line react-hooks/exhaustive-deps
   const merge = fx.live ? mergeRow(listed, m.head, summary) : null
   const rows = merge ? [checksRow(listed, m.head), rulesRow(summary), verdictsRow(summary, m.head), merge] : m.ledger
   const ds = m.decisions ?? []
@@ -556,7 +597,7 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
               <li>Each decision is one change the agent made. Read what changed (Before, After), why, and what could break.</li>
               <li>Sources are the proof. Open each one: its mark <span className="pip" aria-hidden="true" /> turns <span className="pip seen" aria-hidden="true" /> once you have looked.</li>
               <li>A red <span className="xw"><Rune id="cross" />contradicts</span> means a source disagrees with the decision. Look at it first.</li>
-              <li>{fx.live ? 'When every source is open, you can judge: accept or refuse. Asking a question is not available yet.' : 'When every source is open, you can judge: accept, refuse, or ask. Not on this sample data.'}</li>
+              <li>{fx.live ? 'You can refuse at any time, and accept once every source is open. A decision without a source cannot be accepted. Asking a question is not available yet.' : 'Accept waits for every source to be open; refuse and ask never do. Not on this sample data.'}</li>
               <li><b>Next source</b>, at the bottom, always shows the next step. Keys: <kbd>j</kbd> <kbd>k</kbd> move between decisions, <kbd>o</kbd> opens the next source, <kbd>esc</kbd> goes back.</li>
             </ol>
           </details>
@@ -581,9 +622,9 @@ function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?:
 
 type Proof = { key: string; label: string; ev?: EvView; g?: DecView['guarantees'][number] }
 /** The proofs the Inspect panel can step through for one decision (or unaddressed observation), in reading order. */
-function proofList(m: Model, dec: string): { index: number | null; of: number; proofs: Proof[] } {
+function proofList(m: Model, dec: string): { index: number | null; of: number; says?: string; proofs: Proof[] } {
   const d = m.decisions?.find((x) => x.id === dec)
-  if (d) return { index: d.index, of: d.of, proofs: [...d.evidence.map((e) => ({ key: e.key, label: e.claim, ev: e })), ...d.guarantees.map((g, i) => ({ key: `g${i}`, label: g.words, g }))] }
+  if (d) return { index: d.index, of: d.of, says: d.headline, proofs: [...d.evidence.map((e) => ({ key: e.key, label: e.claim, ev: e })), ...d.guarantees.map((g, i) => ({ key: `g${i}`, label: g.words, g }))] }
   const u = m.unaddressed.find((x) => x.id === dec)
   return { index: null, of: 0, proofs: (u?.evidence ?? []).map((e) => ({ key: e.key, label: e.claim, ev: e })) }
 }
@@ -591,13 +632,13 @@ function proofList(m: Model, dec: string): { index: number | null; of: number; p
 function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
   const t = proofs.target()
   if (!t || t.fx !== fx.id) return null
-  const { index, proofs: ps } = proofList(m, t.dec)
+  const { index, says, proofs: ps } = proofList(m, t.dec)
   const i = ps.findIndex((p) => p.key === t.key)
   const p = ps[i]
   if (!p) return null
   const to = (key: string, dir: number) => { stepDir = dir; proofs.inspect({ fx: fx.id, dec: t.dec, key }) }
   return (
-    <aside className="ins" aria-label="Inspect" id="ins" tabIndex={-1} ref={(el) => { if (el && el.dataset.f !== '1') (el.dataset.f = '1', el.focus({ preventScroll: true })) }}>
+    <aside className="ins" aria-label={p.ev ? sourceTitle(p.ev) : 'Inspect'} id="ins" tabIndex={-1} ref={(el) => { if (el && el.dataset.f !== '1') (el.dataset.f = '1', el.focus({ preventScroll: true })) }}>
       <div className="itabs">
         <span className="tt1">{index ? `Decision ${index}` : 'Observation'}</span>
         <span className="t-fine">{p.ev ? `source ${i + 1} of ${ps.filter((x) => x.ev).length}` : `check ${i + 1 - ps.filter((x) => x.ev).length} of ${ps.filter((x) => x.g).length}`}</span>
@@ -608,8 +649,10 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
         <button className="wx" aria-label="Close the Inspect panel (Escape)" onClick={() => closeInspect()}><Rune id="cross" /></button>
       </div>
       <div className="ib" key={`${t.dec}|${t.key}`} data-dir={stepDir}>
+        {says && <p className="idec">{says}</p>}
         {p.ev ? (
           <>
+            <h2 className="stitle mono">{sourceTitle(p.ev)}</h2>
             <p className={`roleh ${p.ev.role}`}>{p.ev.role === 'contradicts' && <Rune id="cross" />}{p.ev.roleWord}</p>
             <p className="iclaim">{p.ev.claim}</p>
             <p className="imeta">
@@ -617,7 +660,7 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
               {p.ev.quals.map((q) => <span key={q}>{q}</span>)}
               <span>revision <span className="mono" title={p.ev.revision}>{short(p.ev.revision)}</span></span>
             </p>
-            <Code key={t.key} fx={fx} ev={p.ev} range={p.ev.range} ctx={4} onRead={(read) => proofs.mark(t, read)} />
+            <Code key={t.key} fx={fx} ev={p.ev} range={p.ev.range} ctx={4} at={t} />
           </>
         ) : p.g && (
           <>
@@ -626,10 +669,10 @@ function Inspector({ fx, m }: { fx: Fixture; m: Model }) {
             <p className="hintl" style={{ marginTop: 10 }}>The report includes the result only. The test or law is unavailable.</p>
           </>
         )}
-        <div className="istep"><button className="btn quiet" onClick={() => closeInspect(() => focusDec(t.dec))}>Back to {index ? `decision ${index}` : 'the observation'}</button></div>
+        <div className="istep"><button className="btn quiet" onClick={() => closeInspect()}>Back to {index ? `decision ${index}` : 'the observation'}</button></div>
         <h3 className="sh plh"><span className="runhead">{index ? `Proofs of decision ${index}` : 'Proofs of this observation'}</span></h3>
         <ol className="plist">
-          {ps.map((x, j) => <li key={x.key}><button aria-current={j === i ? 'true' : undefined} onClick={() => to(x.key, Math.sign(j - i))}><span className="cn">{j + 1}</span><span>{x.label}</span></button></li>)}
+          {ps.map((x, j) => <li key={x.key}><button title={x.ev && sourceTitle(x.ev)} aria-current={j === i ? 'true' : undefined} onClick={() => to(x.key, Math.sign(j - i))}><span className="cn">{j + 1}</span><span>{x.label}</span></button></li>)}
         </ol>
       </div>
     </aside>
@@ -739,6 +782,9 @@ export function ReviewG3(): ReactNode {
   useProofs()
   const t = proofs.target()
   const insOpen = !!fx && t?.fx === fx.id
+  // a report with sources keeps a column for them on a wide screen, so that opening one moves nothing (ST-235 R-1)
+  const column = !!fx && [...(modelOf(fx).decisions ?? []).map((d) => d.evidence.length + d.guarantees.length), ...modelOf(fx).unaddressed.map((u) => u.evidence.length)].some(Boolean)
+  const covered = useMedia(DRAWER) && insOpen // the panel lies over the page: nothing under it is reached (ST-235 R-1)
   // restores the reading position once per pull request; a fresh callback each render would reset it on every state change
   const restore = useCallback((el: HTMLDivElement | null) => { if (el && fx) el.scrollTop = scrolls.get(fx.id) ?? 0 }, [fx?.id])
   useEffect(() => {
@@ -766,8 +812,8 @@ export function ReviewG3(): ReactNode {
   }, [fx])
   useEffect(() => { const tg = proofs.target(); if (tg && tg.fx !== fx?.id) (opener = null, proofs.inspect(null)) }, [fx])
   return (
-    <Repos value={{ repos: projects.data ? [...new Set(projects.data.projects.flatMap((p) => p.repos))] : null, refused: projects.refused }}>
-    <div data-g3 data-sel={picked} data-ins={insOpen}>
+    <Repos value={{ repos: projects.data ? [...new Set(projects.data.projects.flatMap((p) => p.repos))] : null, refused: projects.refused, answer: projects.answer }}>
+    <div data-g3 data-sel={picked} data-col={column}>
       <nav className="lp" aria-label="Review list">
         <div className="lh"><h2>{examples ? 'Examples' : 'Review'}</h2>{!examples && total && <span className="t-fine">{total}</span>}</div>
         <nav className="views" aria-label="Work views"><a aria-current="page" href={hashOf({ page: 'review' })}>Review</a><a href={hashOf({ page: 'agents' })}>Agents</a><a href={hashOf({ page: 'roadmap' })}>Roadmap</a></nav>
@@ -816,7 +862,7 @@ export function ReviewG3(): ReactNode {
           </p>
         </div>
       </nav>
-      <div className="fr" ref={restore} onScroll={(e) => fx && scrolls.set(fx.id, e.currentTarget.scrollTop)} key={fx?.id}>
+      <div className="fr" inert={covered} ref={restore} onScroll={(e) => fx && scrolls.set(fx.id, e.currentTarget.scrollTop)} key={fx?.id}>
         {loc && <LiveNote loc={loc} row={row} ls={ls} answered={answered} />}
         {fx ? <Folio fx={fx} listed={listed} row={row} github={github} /> : !picked && (
           <div className="folio leaf empty">
@@ -826,7 +872,7 @@ export function ReviewG3(): ReactNode {
           </div>
         )}
       </div>
-      {fx && insOpen && <Inspector fx={fx} m={modelOf(fx)} />}
+      {fx && insOpen ? <Inspector fx={fx} m={modelOf(fx)} /> : column && <div className="nosource"><p>Open a source to read it here.</p></div>}
     </div>
     </Repos>
   )
