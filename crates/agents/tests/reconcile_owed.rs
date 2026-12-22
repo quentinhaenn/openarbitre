@@ -94,7 +94,8 @@ fn created_is_owed_attempt_1() {
         format!(
             "Work item st-1, phase sheet, round 1, role planner.\n{FILES}\
              - .ctdd/stories/ST-1/01_story.md\n\
-             - .ctdd/stories/ST-1/arbitrations.md\n"
+             - .ctdd/stories/ST-1/arbitrations.md\n\
+             Record the tasks with agents.story.plan.set.\n"
         )
     );
 }
@@ -115,7 +116,8 @@ fn owed_launch_after_law_saved_is_attempt_3_role_codeur() {
         format!(
             "Work item st-9, phase code, round 1, role codeur.\n{FILES}\
              - .ctdd/stories/ST-9/01_story.md\n\
-             - .ctdd/stories/ST-9/arbitrations.md\n"
+             - .ctdd/stories/ST-9/arbitrations.md\n\
+             Move your tasks with agents.story.task.set.\n"
         )
     );
     // next_launch itself still sees no decision as the last entry
