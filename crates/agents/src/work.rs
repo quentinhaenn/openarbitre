@@ -209,6 +209,14 @@ pub enum DocState {
     Closed,
 }
 
+/// A document as the law sees it (`laws/document.law`); never stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorkDoc {
+    pub state: DocState,
+    pub revisions: u32,
+    pub last_n: u32,
+}
+
 /// One revision, the shape of a `cycle_doc_revision` ref (RG-197-21).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DocRef {

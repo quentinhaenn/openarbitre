@@ -13,6 +13,53 @@ pub const NAMES: [&str; 2] = [SUBMIT, SHOW];
 /// Record `<story>.<kind>.<n>`, scoped by project; fields `story`, `kind`, `n`, `author`, `role`, `at` (ms), `digest`, `text`, `project`.
 pub(super) const DOC_CAT: &str = "story_doc";
 
+pub fn descriptors() -> Vec<ActionDescriptor> {
+    let submit = vec![
+        word("kind", "sheet, da or review.", true),
+        word("text", "The whole document, at most 256 KiB.", true),
+    ];
+    let show = vec![
+        word("story", "Work item.", true),
+        word(
+            "kind",
+            "sheet, da or review; absent: the latest of each.",
+            false,
+        ),
+        prop("n", "Revision number.", false, int()),
+        super::scope::project_input(),
+    ];
+    let row = vec![
+        word("story", "Work item.", true),
+        word("kind", "Document kind.", true),
+        prop("n", "Revision number.", true, int()),
+        word("author", "Session id.", true),
+        word("role", "Role of the author.", true),
+        word("at", "Time of the revision.", true),
+        word("digest", "sha256 of the text, hex.", true),
+        word("text", "The document.", true),
+        word("ref", "`<story>.<kind>.<n>`.", true),
+    ];
+    vec![
+        mutating(action(
+            SUBMIT,
+            "Writes a new revision of a document of your work item (role of its phase).",
+            submit,
+            vec![
+                word("story", "Work item.", true),
+                word("kind", "Document kind.", true),
+                prop("n", "Revision number.", true, int()),
+                word("digest", "sha256 of the stored text, hex.", true),
+            ],
+        )),
+        action(
+            SHOW,
+            "Reads the revisions of the documents of a work item.",
+            show,
+            vec![prop("docs", "Revisions.", true, list(Schema::Object(row)))],
+        ),
+    ]
+}
+
 /// One stored revision.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Revision {
@@ -61,3 +108,19 @@ pub(crate) async fn doc_ref_exists<S: Store>(
 ) -> Result<bool, String> {
     todo!("ST-197 T-21")
 }
+
+impl<R: anvil_core::Repo> Agents<R> {
+    /// `doc.submit` (a proven session on its own work item) and `doc.show`.
+    pub(super) async fn docs_action<S: Store>(
+        &self,
+        _action: &str,
+        _input: &Value,
+        _ctx: &Context<'_, S>,
+    ) -> Result<Output, ActionError> {
+        todo!("ST-197 T-9")
+    }
+}
+
+#[cfg(test)]
+#[path = "agents_docs_tests.rs"]
+mod tests;
