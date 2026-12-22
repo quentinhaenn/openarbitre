@@ -167,10 +167,10 @@
       "started": "2026-12-22T12:30:00+01:00"
     },
     "T-17b": {
-      "status": "in_progress",
-      "note": "action, view and tests written; not compiled (no build before the ST-197 cutover)",
+      "status": "done",
+      "note": "action, view, real-git tests; eight wrong cases caught; conformance not run yet",
       "pr": 2,
-      "at": "2026-12-22T17:30:00+01:00",
+      "at": "2026-12-22T18:02:00+01:00",
       "started": "2026-12-22T17:12:00+01:00"
     },
     "T-18": {
@@ -182,7 +182,7 @@
     },
     "T-19": {
       "status": "todo",
-      "note": "citations, Git half",
+      "note": "citations, Git half; its own PR (2c) after PR 2b: nothing sends a line citation yet",
       "pr": 2
     },
     "T-20": {

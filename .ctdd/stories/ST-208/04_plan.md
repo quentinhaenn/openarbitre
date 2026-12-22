@@ -117,7 +117,8 @@ The pilot signed amendment A1 on 2026-12-20 and it is on `main` in `docs/contrac
 
 **Split in two (2026-12-22), same tasks and stops.** ST-197 (#583, #589) rewrites `agents_chantier.rs`, so:
 - **PR 2a, pure core**: `change.rs`, `chantier.rs`, `refusal.rs`; T-14 whole, the pure half of T-12, T-13 and T-15. Nothing calls it yet, so no behaviour changes.
-- **PR 2b, wiring**, after ST-197 merges: T-10, T-11, T-16 to T-20, and the real-git half of T-12, T-13 and T-15.
+- **PR 2b, wiring**, after ST-197 merges: T-10, T-11, T-16 to T-18, T-20, and the real-git half of T-12, T-13 and T-15.
+- **PR 2c, citations** (2026-12-22): T-19. The interface sends no line citation yet, and it does not bear on what may merge; PR 2b keeps to the merge gate.
 
 Choices made in PR 2a, where it differs from the text below or from `03_archi.md`:
 | Text | PR 2a | Reason |
