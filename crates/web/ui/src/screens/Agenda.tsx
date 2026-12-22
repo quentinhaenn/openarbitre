@@ -439,7 +439,7 @@ export function Agenda() {
     const ok = await say(post('plan.add', addInput(title, minutes, addReal ? picked : '')))
     setAdding(false)
     if (!ok) return
-    setTitle('')
+    setTitle((t) => (t === title ? '' : t)) // what was typed meanwhile stays
     setMinutes('')
     setProject(null)
   }

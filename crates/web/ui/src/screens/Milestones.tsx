@@ -37,15 +37,16 @@ function DateInput({ label, value, input }: { label: string; value: string; inpu
   const [v, setV] = useState(value)
   const sentDate = useRef<string | null>(null)
   const off = !can([SET]).real || !presence?.open
-  const commit = async () => {
+  const commit = async (leaving = false) => {
     if (!postable(v)) return setV(value)
-    if (v === value || v === sentDate.current) return
+    if (v === value || (leaving && v === sentDate.current)) return // Enter may send the same day again, leaving the field may not
+    const before = sentDate.current
     sentDate.current = v
     const r = await run(SET, { ...input, [Object.keys(input)[0] === 'milestone' ? 'target' : 'end']: v })
     if (r) setSay(outcomeLine(r))
-    else sentDate.current = null // nothing left
+    else sentDate.current = before // nothing left
   }
-  return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={() => void commit()} onKeyDown={(e) => e.key === 'Enter' && void commit()} className="rounded border border-line-strong px-1.5 py-0.5 text-xs" />
+  return <input type="date" aria-label={label} value={v} disabled={off} title={off ? DATE_WINDOW : undefined} onChange={(e) => setV(e.target.value)} onBlur={() => void commit(true)} onKeyDown={(e) => e.key === 'Enter' && void commit()} className="rounded border border-line-strong px-1.5 py-0.5 text-xs" />
 }
 
 /** The forecast words under a milestone's target; nothing when the forecast knows nothing of it. */

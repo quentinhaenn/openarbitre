@@ -44,7 +44,7 @@ function AddTask({ project }: { project: string }) {
     setBusy(true)
     const r = await sent(post('plan.add', addInput(title, '', project)))
     s.setSay(outcomeLine(r))
-    if (r.ok) setTitle('')
+    if (r.ok) setTitle((t) => (t === title ? '' : t)) // what was typed meanwhile stays
     setBusy(false)
     s.reload()
   }

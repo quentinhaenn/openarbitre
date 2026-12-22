@@ -1,5 +1,5 @@
 // Inbox of frictions: a one-line capture from any screen (`Capture`), the list, triage, and the proposals of the triage agent. Real: inbox.add, list; the gestures (triage, edit, accept, dismiss, delete) are pilot actions. Off until the module is enabled.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { isUnknown, list, post, sent, type Obj, type Result } from '../api.ts'
 import { outcomeLine } from '../card.ts'
 import { inboxNew } from '../counters.ts'
@@ -27,7 +27,18 @@ function useSay() {
 const ENVS = ['employer', 'personal'] as const
 
 /** The one-line capture, opened from the top bar or the F key on any screen. */
+/** Closes this box only while it is on screen: a late answer must not close one opened since. */
+function useDone(onClose: () => void) {
+  const shown = useRef(false)
+  useEffect(() => {
+    shown.current = true
+    return () => { shown.current = false }
+  }, [])
+  return () => { if (shown.current) onClose() }
+}
+
 export function Capture({ onClose }: { onClose: () => void }) {
+  const done = useDone(onClose)
   const route = useRoute()
   const say = useSay()
   const [scope] = useScope()
@@ -51,7 +62,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
     const screenshot = shot?.trim()
     const ok = await say(sent(post('inbox.add', { text: text.trim(), kind, ...contextOf(route), project: project || undefined, ...(screenshot ? { screenshot } : {}) })), 'Noted in the inbox.')
     setBusy(false)
-    if (ok) onClose()
+    if (ok) done()
   }
   return (
     <Modal title="Note a friction or a need" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
@@ -95,6 +106,7 @@ export function Capture({ onClose }: { onClose: () => void }) {
 
 /** Hand a friction to a story-writer session (ST-67): editable text, repository, then the item is triaged `story`. */
 function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose: () => void }) {
+  const done = useDone(onClose)
   const { run, setSay, reload } = useStore()
   const [text, setText] = useState(f.text)
   const [repo, setRepo] = useState(repos[0] ?? '')
@@ -113,7 +125,7 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
     const t = await run('inbox.triage', { id: f.id, to: 'story' })
     setSay(t?.ok ? { ok: true, text: 'A story-writer session started on it.' } : { ok: false, text: isUnknown(t) ? 'A session started, but marking the item is not confirmed.' : 'A session started, but the item could not be marked: it stays new.' })
     reload()
-    onClose()
+    done()
   }
   return (
     <Modal title="Hand to an agent" onClose={onClose} className="fixed top-[12%] left-1/2 w-[560px] max-w-[92vw] -translate-x-1/2">
@@ -144,6 +156,7 @@ function HandBox({ f, repos, onClose }: { f: Friction; repos: string[]; onClose:
 
 /** Refine a provisional item (ST-91): its text and the story or PR it became. */
 function RefineBox({ f, onClose }: { f: Friction; onClose: () => void }) {
+  const done = useDone(onClose)
   const say = useSay()
   const { run } = useStore()
   const [text, setText] = useState(f.text)
@@ -154,7 +167,7 @@ function RefineBox({ f, onClose }: { f: Friction; onClose: () => void }) {
     setBusy(true)
     const ok = await say(run('inbox.edit', { id: f.id, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) }), 'Saved.')
     setBusy(false)
-    if (ok) onClose()
+    if (ok) done()
   }
   return (
     <Modal title="Refine" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">
@@ -174,6 +187,7 @@ function RefineBox({ f, onClose }: { f: Friction; onClose: () => void }) {
 
 /** Rewrite the proposal of an item (ST-94): target, text and group, through `inbox.propose`. */
 function ProposeBox({ f, onClose }: { f: Friction; onClose: () => void }) {
+  const done = useDone(onClose)
   const say = useSay()
   const [to, setTo] = useState(f.proposal?.to ?? 'backlog')
   const [text, setText] = useState(f.proposal?.text ?? f.text)
@@ -184,7 +198,7 @@ function ProposeBox({ f, onClose }: { f: Friction; onClose: () => void }) {
     setBusy(true)
     const ok = await say(sent(post('inbox.propose', { id: f.id, to, text: text.trim(), ...(ref.trim() ? { ref: ref.trim() } : {}) })), 'Proposal saved.')
     setBusy(false)
-    if (ok) onClose()
+    if (ok) done()
   }
   return (
     <Modal title="Edit the proposal" onClose={onClose} className="fixed top-[12%] left-1/2 w-[520px] max-w-[92vw] -translate-x-1/2">

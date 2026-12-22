@@ -5,7 +5,7 @@ import { closeAsk, closeLabel, deferChoices, deferredLine, DISMISS_NOTE, effectW
 import { askCheck } from '../askCheck.ts'
 import { toSession } from '../model.ts'
 import { needsWindow, SEND } from '../orchestrator.ts'
-import { go } from '../route.ts'
+import { go, parseRoute } from '../route.ts'
 import { list, str } from '../api.ts'
 import { scopesOf } from '../projects.ts'
 import { useProjects, useRead, useStore } from '../store.tsx'
@@ -64,7 +64,7 @@ function SubSteps({ c, close }: { c: RequestCard; close: () => void }) {
     const v = text.trim()
     if (!v || busy) return
     setBusy(true)
-    if (await s.act(c, { t: 'subAdd', text: v })) setText('')
+    if (await s.act(c, { t: 'subAdd', text: v })) setText((t) => (t === text ? '' : t)) // what was typed meanwhile stays
     setBusy(false)
   }
   return (
@@ -294,7 +294,8 @@ function Bar({ c, close }: { c: RequestCard; close: () => void }) {
 export function Panel({ id }: { id?: string }) {
   const s = useStore()
   const c = id ? [...s.cards, ...s.recent].find((x) => x.id === id) : undefined
-  const close = () => go({ page: 'cockpit' })
+  /** A late answer must not close the request opened since. */
+  const close = () => { if (parseRoute(location.hash).g === id) go({ page: 'cockpit' }) }
   // a request that left the list (answered, withdrawn) closes its panel once the list is read
   useEffect(() => {
     if (id && s.loaded && !c) close()
