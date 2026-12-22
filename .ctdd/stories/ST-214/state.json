@@ -3,7 +3,7 @@
   "started_at": "2026-12-21T00:00:00+00:00",
   "source": "Pilot decision 2026-12-21: option A of ST-205 I-3 / L-19, global correction in a separate PR",
   "cycle": "full",
-  "current_phase": 7,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -33,10 +33,12 @@
       "note": "sent, isUnknown, waitOf, lineMs, staysTicked; 13 red tests"
     },
     "7_implementation": {
-      "status": "in_progress"
+      "status": "done"
     },
     "8_review": {
-      "status": "todo"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-214/07_review.md",
+      "note": "three passes by an independent Opus reviewer; the last blocker fixed after it; waits for the pilot's go on the PR"
     }
   },
   "plan": {
@@ -46,10 +48,10 @@
   },
   "tasks": {
     "T-1": {
-      "status": "in_progress",
-      "note": "unit and real-connection tests red; the lost-answer journey is being written",
+      "status": "done",
+      "note": "unit tests and the lost-answer journey",
       "size": "M",
-      "at": "2026-12-22T11:42:20+01:00",
+      "at": "2026-12-22T14:01:07+01:00",
       "started": "2026-12-22T11:42:20+01:00"
     },
     "T-2": {
@@ -60,10 +62,10 @@
       "started": "2026-12-22T11:42:20+01:00"
     },
     "T-3": {
-      "status": "in_progress",
-      "note": "independent border review running; the lost-answer journey is being finished",
+      "status": "done",
+      "note": "three review passes, fixes folded, main taken in",
       "size": "S",
-      "at": "2026-12-22T11:59:27+01:00",
+      "at": "2026-12-22T14:01:07+01:00",
       "started": "2026-12-22T11:59:27+01:00"
     }
   }

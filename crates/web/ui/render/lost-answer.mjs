@@ -353,11 +353,11 @@ const windowSteps = [
   }]),
   ['the window is not asked again while a first read of it hangs: a write still leaves (RG-24)', async () => {
     const c = CASES[0]
-    S = { ...fresh(), open: true }
+    // two reads hang: the full read that follows the load, and the 5 s look
+    S = { ...fresh(), open: true, plan: { presence: ['ok', 'silent'] } }
     await goto(c.hash)
-    S.plan.presence = 'silent'
     await sleep(16000)
-    assert.ok(S.held.length <= 1, `one read of the window at most was expected to hang, the stub holds ${S.held.length}`)
+    assert.equal(S.held.length, 2, 'the reads of the window were expected not to pile up')
     await c.trigger()
     await requested(c.action)
   }],
