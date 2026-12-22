@@ -1,9 +1,10 @@
 # ST-214 zones: format in CONTRIBUTING.md. A file not listed gets Full.
-# Not edited: presence.ts, App.tsx, crates/cli/src/serve/, docs/contract/, any .rs file.
+# presence.ts: one line, the limit of the Touch ID step (RG-23). Not edited: App.tsx, crates/cli/src/serve/, docs/contract/, any .rs file.
 Full = [
   "crates/web/ui/src/api.ts",
   "crates/web/ui/src/api.test.ts",
   "crates/web/ui/src/store.tsx",
+  "crates/web/ui/src/presence.ts",
   "crates/web/ui/render/lost-answer.mjs",
   "crates/web/ui/src/screens/Panel.tsx",
 ]
@@ -26,5 +27,12 @@ Gen = [
   "crates/web/ui/src/screens/VerbBar.tsx",
   "crates/web/ui/src/screens/Milestones.tsx",
   "crates/web/ui/render/review-live.mjs",
+  "crates/web/ui/src/agentPanel.ts",
+  "crates/web/ui/src/agentPanel.test.ts",
+  "crates/web/ui/src/screens/AgentPanel.tsx",
+  "crates/web/ui/src/screens/Story.tsx",
+  "crates/web/ui/src/screens/Laws.tsx",
+  "crates/web/ui/src/screens/GateReads.tsx",
+  "crates/web/ui/src/screens/Review.tsx",
   ".ctdd/stories/ST-214/**",
 ]

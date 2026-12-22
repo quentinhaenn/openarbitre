@@ -7,9 +7,10 @@ use anvil_core::Value;
 
 use crate::account::{self, PrContext};
 use crate::analyzers::rules::rule_ids;
+use crate::blobs::Blobs;
 use crate::carry::{Carry, Fate, withdrawn as withdraw};
 use crate::declared::{Declared, Role, Sources};
-use crate::evidence::{filter, text_at};
+use crate::evidence::filter;
 use crate::interpret::{
     Answer, Basis, Built, Candidate, Evidence as Cite, Importance, Kind, Statement, apply_floor,
 };
@@ -70,25 +71,26 @@ pub struct Composed {
 
 /// Files read once per `(revision, path)`.
 pub(crate) struct Files<'a> {
-    root: &'a Path,
+    blobs: Blobs<'a>,
     read: BTreeMap<(String, String), Option<Vec<String>>>,
 }
 
 impl<'a> Files<'a> {
     pub(crate) fn new(root: &'a Path) -> Self {
         Self {
-            root,
+            blobs: Blobs::new(root),
             read: BTreeMap::new(),
         }
     }
 
     /// Lines of `path` at `rev`; `None` when unreadable.
     pub(crate) fn lines(&mut self, rev: &str, path: &str) -> Option<&[String]> {
-        let root = self.root;
+        let blobs = &self.blobs;
         self.read
             .entry((rev.into(), path.into()))
             .or_insert_with(|| {
-                text_at(root, rev, path).map(|t| t.lines().map(String::from).collect())
+                let text = blobs.commit(rev).and_then(|oid| blobs.text(&oid, path))?;
+                Some(text.lines().map(String::from).collect())
             })
             .as_deref()
     }

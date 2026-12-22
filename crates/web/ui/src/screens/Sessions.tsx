@@ -9,7 +9,7 @@ import { kept, useKeptScroll } from '../kept.ts'
 import { offeredProject } from '../workScope.ts'
 import { authorityFor, BAND_WORDS, countsLine, hhmm, looseSessions, owesSettling, sessionFacts, type Band, type SessionView, type WorkRow } from '../work.ts'
 import { useEffect, useState } from 'react'
-import { list, post, type Result } from '../api.ts'
+import { isUnknown, list, post, sent, type Result } from '../api.ts'
 import { cleanable, SHOWN, shownOf, silentLine, toSession, type Session } from '../model.ts'
 import { outcomeLine } from '../card.ts'
 import { runningLine } from '../counters.ts'
@@ -22,20 +22,18 @@ import { Badge, Button, Card, CardHead, cx, Empty, Loading, ModuleOff, PageHead 
 
 const live = (s: Session) => s.state !== 'stopped' && s.state !== 'not_found'
 
-/** Stop a session (or any call on a session): say the outcome, then re-read. */
+/** Stop a session (or any write on a session): say the outcome, then re-read; true when the server accepted. */
 export function useSessionAct() {
   const st = useStore()
   return async (p: Promise<Result>) => {
-    try {
-      st.setSay(outcomeLine(await p))
-    } catch {
-      st.setSay({ ok: false, text: 'The server cannot be reached.' })
-    }
+    const r = await sent(p)
+    st.setSay(outcomeLine(r))
     st.reload()
+    return r.ok
   }
 }
 
-export function SessionRow({ s, onStop, project, note, fixture, attempt }: { s: Session; onStop: (p: Promise<Result>) => Promise<void>; project?: string; note?: string; fixture?: boolean; attempt?: number }) {
+export function SessionRow({ s, onStop, project, note, fixture, attempt }: { s: Session; onStop: (p: Promise<Result>) => Promise<unknown>; project?: string; note?: string; fixture?: boolean; attempt?: number }) {
   const quiet = s.lifecycle ? undefined : silentLine(s) // with a lifecycle, silence is only an age (in the signal)
   const facts = sessionFacts(s, { attempt, now: Date.now() }).join(' · ')
   const { presence } = useStore()
@@ -87,7 +85,7 @@ export function Blocked({ row }: { row: WorkRow }) {
 }
 
 /** One work item: the scan lines always visible, the sessions and links when opened. */
-export function WorkRowView({ row, onStop, fixture }: { row: WorkRow; onStop: (p: Promise<Result>) => Promise<void>; fixture?: boolean }) {
+export function WorkRowView({ row, onStop, fixture }: { row: WorkRow; onStop: (p: Promise<Result>) => Promise<unknown>; fixture?: boolean }) {
   const look = BAND_LOOK[row.band]
   const w = row.wait
   const mine = new Set<unknown>(row.sessions.map((v) => v.s.id)) // their session row shows these
@@ -141,6 +139,7 @@ export function SessionsScreen() {
   const proj = picked === route.project ? picked : offeredProject(picked, pr.data)
   const at = placement(pr.data)
   const [form, setForm] = useState(false)
+  const [starting, setStarting] = useState(false)
   const [v, setV] = useState({ repo: '', chantier: '', role: '' })
   const [scope] = useScope()
   const every = r?.ok ? sessionsInScope(list(r.data, 'sessions').flatMap((o) => toSession(o) ?? []), scope, pr.data) : []
@@ -150,6 +149,13 @@ export function SessionsScreen() {
   const moduleOff = need.real ? undefined : need.moduleOff
   const act = useSessionAct()
   const idle = cleanable(all)
+  const launch = async () => {
+    if (starting) return
+    setStarting(true)
+    const ok = await act(post('agents.session.launch', v))
+    setStarting(false)
+    if (ok) setForm(false)
+  }
   const work = useWorkRows(true, proj)
   const loose = looseSessions(work.sessions)
   const orchestrators = loose.filter((s) => s.orchestrates)
@@ -176,12 +182,12 @@ export function SessionsScreen() {
             </select>
           </label>
         )}
-        {idle.length > 0 && <Button disabled={off} onClick={() => void act(Promise.all(idle.map((x) => post('agents.session.stop', { id: x.id }))).then((rs) => rs.find((x) => !x.ok) ?? rs[0]))}><Eraser className="size-3.5" aria-hidden />Clean up {idle.length} idle</Button>}
+        {idle.length > 0 && <Button disabled={off} onClick={() => void act(Promise.all(idle.map((x) => sent(post('agents.session.stop', { id: x.id })))).then((rs) => rs.find(isUnknown) ?? rs.find((x) => !x.ok) ?? rs[0]))}><Eraser className="size-3.5" aria-hidden />Clean up {idle.length} idle</Button>}
         <Button v="primary" disabled={off} onClick={() => setForm(!form)}><Plus className="size-4" aria-hidden />Start a session</Button>
       </div>
       {form && (
         <Card className="p-4">
-          <form className="grid grid-cols-3 gap-3" onSubmit={(e) => { e.preventDefault(); void act(post('agents.session.launch', v)).then(() => setForm(false)) }}>
+          <form className="grid grid-cols-3 gap-3" onSubmit={(e) => { e.preventDefault(); void launch() }}>
             {(['repo', 'chantier', 'role'] as const).map((k) => (
               <label key={k} className="text-[13px] text-soft">
                 {k === 'chantier' ? 'Story' : k === 'repo' ? 'Repository' : 'Role'}
@@ -190,7 +196,7 @@ export function SessionsScreen() {
             ))}
             <div className="col-span-3 flex justify-end gap-2">
               <Button type="button" v="ghost" onClick={() => setForm(false)}>Cancel</Button>
-              <Button type="submit" v="primary">Start</Button>
+              <Button type="submit" v="primary" disabled={starting}>Start</Button>
             </div>
           </form>
         </Card>

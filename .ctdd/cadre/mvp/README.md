@@ -59,8 +59,15 @@ Execution: started 2026-12-20, wave 0 in planning. Story ids are allocated by th
 | Review stays responsive while reports compute | B | ST-225 (p0-perf) |
 | Needs you says what each request is | C | ST-226 |
 | development builds never open the real store | A | ST-227 |
+| test temp directories never leak (consolidates ST-218, ST-219) | c3 | ST-228 |
+| build directories owned per worktree, disk budget | c3 | ST-229 |
+| G3 type scale and legibility on desktop | UX | ST-230 |
+| Work: PRs grouped by project then repository, fixtures out of the daily path | UX | ST-231 |
+| Needs you: explainable urgency, grouped diagnostics | UX | ST-232 |
+| `agents.progress.list` serves the repository of file stories | UX | ST-233 |
+| watched-repository scope (re-examines ST-190 and #466 first) | B | ST-234 |
 
-**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-228.
+**Reservation rule (pilot, 2026-12-21):** only the orchestrator allocates an id, and records it in this table before anyone uses it. Next free id: ST-235.
 
  Apply [AGENTS.md](../../../AGENTS.md), [CONTRIBUTING.md](../../../CONTRIBUTING.md) and the [rebuild decision](../../../docs/decisions/engine-first-refonte.md).
 

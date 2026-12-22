@@ -376,9 +376,11 @@ pub(super) async fn report<S: Store>(
     };
     let built = match stored_comparison(view, &key(&versions, &oid, head)).await? {
         Some(c) => Outcome::Built(c),
-        // ponytail: uncached indexer; use the blob cache like summarize_cached if slow.
-        None => comparison::build_with(&root, &oid, head, &refs, &anvil_codegraph::extract_rust)
-            .map_err(|e| refusal(e.id(), format!("{e:?}")))?,
+        None => super::with_cached_index(&crate::modules::code::cache_db(), |index| {
+            comparison::build_with(&root, &oid, head, &refs, &index)
+        })
+        .0
+        .map_err(|e| refusal(e.id(), format!("{e:?}")))?,
     };
     let data = diff_current::current_able(input, head, base.zip(base_ref), &pr.requested_ref);
     if data.is_some() {

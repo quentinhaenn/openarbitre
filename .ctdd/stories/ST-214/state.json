@@ -3,7 +3,7 @@
   "started_at": "2026-12-21T00:00:00+00:00",
   "source": "Pilot decision 2026-12-21: option A of ST-205 I-3 / L-19, global correction in a separate PR",
   "cycle": "full",
-  "current_phase": 6,
+  "current_phase": 8,
   "phases": {
     "1_story": {
       "status": "done",
@@ -29,13 +29,16 @@
       "note": "second version: two rounds by an independent Opus reviewer. Round 1 not ready (2 blockers), folded; round 2 no design blocker, five text corrections, applied and not reviewed again. RG-23 to RG-25 added at the validation, not reviewed yet"
     },
     "6_skeleton": {
-      "status": "todo"
+      "status": "done",
+      "note": "sent, isUnknown, waitOf, lineMs, staysTicked; 13 red tests"
     },
     "7_implementation": {
-      "status": "todo"
+      "status": "done"
     },
     "8_review": {
-      "status": "todo"
+      "status": "to_validate",
+      "file": ".ctdd/stories/ST-214/07_review.md",
+      "note": "three passes by an independent Opus reviewer; the last blocker fixed after it; waits for the pilot's go on the PR"
     }
   },
   "plan": {
@@ -45,22 +48,25 @@
   },
   "tasks": {
     "T-1": {
-      "status": "todo",
-      "note": "Red tests: api, card, setup, the lost-answer journey; after #584 and #586",
+      "status": "done",
+      "note": "unit tests and the lost-answer journey",
       "size": "M",
-      "at": "2026-12-22T11:39:35+01:00"
+      "at": "2026-12-22T14:01:07+01:00",
+      "started": "2026-12-22T11:42:20+01:00"
     },
     "T-2": {
-      "status": "todo",
-      "note": "Green: sent(), the window step helper, the screens",
+      "status": "done",
+      "note": "core and screens merged, main taken in; 931 unit tests, every existing journey green",
       "size": "M",
-      "at": "2026-12-22T11:39:35+01:00"
+      "at": "2026-12-22T11:59:27+01:00",
+      "started": "2026-12-22T11:42:20+01:00"
     },
     "T-3": {
-      "status": "todo",
-      "note": "Checks and independent border review, then the go of the pilot",
+      "status": "done",
+      "note": "three review passes, fixes folded, main taken in",
       "size": "S",
-      "at": "2026-12-22T11:39:35+01:00"
+      "at": "2026-12-22T14:01:07+01:00",
+      "started": "2026-12-22T11:59:27+01:00"
     }
   }
 }
