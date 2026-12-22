@@ -158,7 +158,7 @@ fn st223_presented_names_every_field_with_the_quote_text() {
 #[test]
 fn st223_state_table() {
     use Verdict::*;
-    let cases: [Case; 20] = [
+    let cases: [Case; 22] = [
         ("none", vec![], false, State::ToReview),
         ("accepted", vec![(Accepted, "r1")], false, State::Accepted),
         ("rejected", vec![(Rejected, "r1")], false, State::Rejected),
@@ -247,6 +247,28 @@ fn st223_state_table() {
                 (Rejected, "r1"),
                 (ClarificationRequested, "r1"),
                 (Acknowledged, "r1"),
+            ],
+            false,
+            State::ClarificationRequested,
+        ),
+        // what was said of another content closes nothing here
+        (
+            "asked, accepted elsewhere, then acknowledged",
+            vec![
+                (ClarificationRequested, "r1"),
+                (Accepted, "r0"),
+                (Rejected, "r0"),
+                (Acknowledged, "r0"),
+            ],
+            false,
+            State::ClarificationRequested,
+        ),
+        (
+            "asked, asked elsewhere, then acknowledged",
+            vec![
+                (ClarificationRequested, "r1"),
+                (ClarificationRequested, "r0"),
+                (Acknowledged, "r0"),
             ],
             false,
             State::ClarificationRequested,

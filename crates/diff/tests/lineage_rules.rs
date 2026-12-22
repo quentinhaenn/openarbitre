@@ -245,6 +245,41 @@ fn st223_an_inherited_rejection_keeps_its_own_time() {
     assert_eq!(carriers(&ds, &v, &l), []);
 }
 
+/// The branch went back and forth: a rejection the pilot settled since is not counted again.
+#[test]
+fn st223_a_settled_rejection_of_a_predecessor_does_not_come_back() {
+    let ds = [on("d-p", &[B1])];
+    let l = [named_at("d-p", "d-a", 3), named_at("d-a", "d-p", 8)];
+    let mut v = vec![
+        verdict_at("d-a", Rejected, 4),
+        verdict_at("d-p", Rejected, 9),
+    ];
+    assert_eq!(carriers(&ds, &v, &l), [live("d-p")]);
+    v.push(verdict_at("d-p", Accepted, 10));
+    assert_eq!(carriers(&ds, &v, &l), []);
+}
+
+#[test]
+fn st223_of_two_inherited_rejections_the_latest_counts() {
+    let ds = [on("d-b", &[B1])];
+    let v = [
+        verdict_at("d-q", Rejected, 4),
+        verdict_at("d-b", Accepted, 7),
+        verdict_at("d-p", Rejected, 9),
+        verdict_at("d-p", Acknowledged, 9),
+        verdict_at("d-q", Acknowledged, 9),
+    ];
+    for [p, q] in [["d-p", "d-q"], ["d-q", "d-p"]] {
+        let l = [
+            named_at(p, "d-a", 3),
+            named_at(q, "d-a", 3),
+            named_at("d-a", "d-b", 5),
+            named_at("d-a", "d-b", 11),
+        ];
+        assert_eq!(carriers(&ds, &v, &l), [gone("d-a")]);
+    }
+}
+
 /// The successor took more lines after the pilot accepted it.
 #[test]
 fn st223_an_acceptance_of_another_content_clears_nothing() {

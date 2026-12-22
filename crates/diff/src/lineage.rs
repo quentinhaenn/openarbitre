@@ -62,49 +62,39 @@ pub struct Resolution {
     pub reason: String,
 }
 
-/// The withdrawn decisions `id` succeeded to.
-fn predecessors<'a>(id: &str, lineages: &'a [Lineage]) -> Vec<&'a str> {
-    let named = |l: &&Lineage| l.successors.iter().any(|s| s == id);
-    let of = lineages.iter().filter(named);
-    of.map(|l| l.decision.as_str()).collect()
-}
-
 /// RG-8: `id` itself owes a rejection.
 pub fn owes(id: &str, log: &[Entry], lineages: &[Lineage]) -> bool {
+    owed_since(id, log, lineages).is_some()
+}
+
+/// When the rejection `id` owes was given: its own, else the latest it succeeded to.
+fn owed_since(id: &str, log: &[Entry], lineages: &[Lineage]) -> Option<i64> {
     use Verdict::{Accepted, Acknowledged, Rejected};
     let last = |id: &str, kinds: &[Verdict]| {
         let mut on = log.iter().rev().filter(|e| e.decision == id);
-        on.find(|e| kinds.contains(&e.verdict)).map(|e| e.verdict)
+        on.find(|e| kinds.contains(&e.verdict))
+            .map(|e| (e.verdict == Rejected).then_some(e.at))
     };
-    if let Some(v) = last(id, &[Accepted, Rejected, Acknowledged]) {
-        return v == Rejected;
+    let predecessors = |id: &str| {
+        let named = |l: &&Lineage| l.successors.iter().any(|s| s == id);
+        let of = lineages.iter().filter(named);
+        of.map(|l| l.decision.as_str()).collect::<Vec<_>>()
+    };
+    if let Some(own) = last(id, &[Accepted, Rejected, Acknowledged]) {
+        return own;
     }
-    let (mut seen, mut todo) = (BTreeSet::new(), predecessors(id, lineages));
+    let (mut seen, mut todo) = (BTreeSet::new(), predecessors(id));
+    let mut since = None;
     while let Some(p) = todo.pop() {
         if !seen.insert(p) {
             continue;
         }
         match last(p, &[Accepted, Rejected]) {
-            Some(Rejected) => return true,
-            Some(_) => {}
-            None => todo.extend(predecessors(p, lineages)),
+            Some(rejected) => since = since.max(rejected),
+            None => todo.extend(predecessors(p)),
         }
     }
-    false
-}
-
-/// When `id`, or a decision it succeeded to, was last rejected.
-fn rejected_at(id: &str, log: &[Entry], lineages: &[Lineage]) -> Option<i64> {
-    let (mut seen, mut todo) = (BTreeSet::new(), vec![id]);
-    while let Some(p) = todo.pop() {
-        if seen.insert(p) {
-            todo.extend(predecessors(p, lineages));
-        }
-    }
-    let on = log.iter().filter(|e| seen.contains(e.decision.as_str()));
-    on.filter(|e| e.verdict == Verdict::Rejected)
-        .map(|e| e.at)
-        .max()
+    since
 }
 
 /// RG-9: the live decisions that owe, then the withdrawn ones whose rejection no successor took
@@ -118,7 +108,7 @@ pub fn carriers(
     let is_live = |id: &str| live.iter().any(|d| d.id == id);
     // C-3: an acceptance of what `by` is now, given once it was named after the rejection.
     let accepted_for = |id: &str, by: &str| {
-        let rejected = rejected_at(id, log, lineages);
+        let rejected = owed_since(id, log, lineages);
         let naming = lineages
             .iter()
             .filter(|l| l.decision == id && l.successors.iter().any(|s| s == by));

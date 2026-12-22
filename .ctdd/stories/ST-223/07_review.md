@@ -5,13 +5,13 @@ Reviewer: independent, Opus, read-only, on commit `7ce250ef`. Two passes: correc
 
 ## Verdict
 
-**Changes requested**, one High. All findings are settled below. The fixes were not read again by an independent reviewer: they rest on tests that were red first, and on the wrong cases listed at the end.
+**Changes requested**, one High. All findings are settled below. The fixes were then read twice by a second independent reviewer (Opus, who wrote none of them): see "Counter-review".
 
 ## Findings
 
 | F | Severity | Finding | Outcome |
 |---|---|---|---|
-| F-1 | **High** | A rejection vanished with no act of the pilot: a neighbour on the same block, accepted before the rejected decision was withdrawn, took it over | Fixed. A successor takes over only while it owes, or once judged after the first lineage record naming it. `Entry` and `Lineage` carry a time. Spec: C-3 |
+| F-1 | **High** | A rejection vanished with no act of the pilot: a neighbour on the same block, accepted before the rejected decision was withdrawn, took it over | Fixed. A successor takes over only while it owes, or once accepted after the first lineage record naming it (tightened by N-1, N-2 and N-4). `Entry` and `Lineage` carry a time. Spec: C-3 |
 | F-2 | Medium | A hunk moved unchanged in the same file read as `gone`, so accepting the successor of another block cleared the rejection | Fixed: `unmapped`. Ceiling, in the code: a move to another file still reads as `gone` |
 | F-3 | Medium | A withdrawn carrier with no lineage record could never be acknowledged, and blocked the PR for good | Fixed: `last_revision` always gives a revision |
 | F-4 | Medium | A question on a decision still refused after the pilot accepted that decision | Rule clarified (C-5): the row counts questions on lines; the count itself is PR 2 |
@@ -35,6 +35,24 @@ Fourteen, by hand. Three were wrong and are now tests: an accepted neighbour on 
 
 - Before the review: 36. 34 caught, one did not compile (the visited set of `owes`), one survived: in `later()` of `carry.rs`, a followed block that can no longer be told. A test was added; it now fails on that case.
 - On the fixes: 15. 14 caught, one did not compile (the order of `Acknowledged` in `state`).
+- On the counter-review's: 21 different ones (some tried again after a change). 18 were caught at once; three survived and have a test since: an acceptance at the very moment of the naming, a question on older content, the latest of two inherited rejections.
+
+## Counter-review (2026-12-22, on `42854c36`, then on `d6ba8926`)
+
+**First reading: changes requested**, two High. **Second reading: approved once R-1 and its test are in**, with no third reading needed. Both are in, R-2 too. By hand, nothing run by the reviewer.
+
+| Id | Severity | Finding | Outcome |
+|---|---|---|---|
+| N-1 | **High** | Acknowledging a successor erased the rejection of the decision it came from; against the pilot's precision on C-2 | Fixed: only an acceptance takes over |
+| N-2 | **High** | An acceptance older than the rejection took it over, when a branch went back and forth | Fixed, also when the rejection is inherited |
+| N-3 | Medium | An acknowledgement closed an unanswered question; against the pilot's precision on C-5 | Fixed |
+| N-4 | Medium | A successor that took more lines after its acceptance covered them | Fixed: the acceptance must be of the current revision |
+| N-5 | Medium | A rejected part undone, then put back as it was, is no longer owed once the successor of the rest is accepted: it comes back as a new decision, a warning at normal importance | **Not fixed**, stated in RG-24 and R-1: the record holds no content hash |
+| N-6 | Low | Successors that do not count, empty revision, a comment | Fixed. The reason `change_removed` of a moved hunk stays: a tested ST-207 choice, no rule here reads it. Two lineage records of the same time: left as they are |
+| R-1 | Low | An acceptance or a question of another content closed the question | Fixed (C-5) |
+| R-2 | Low | A rejection already settled could be asked for once more | Fixed, one walk instead of two |
+
+PR 2 must give `carriers` the current review revision of every live decision, and the log oldest first.
 
 ## Not checked
 

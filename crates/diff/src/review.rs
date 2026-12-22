@@ -92,8 +92,8 @@ pub fn state(decision: &str, now: &str, log: &[Entry], answered: bool) -> State 
     // C-5: an acknowledgement leaves a question open, only an acceptance or an answer closes it
     let closing = [Verdict::Accepted, Verdict::ClarificationRequested];
     let asked = || {
-        let e = on().find(|e| closing.contains(&e.verdict));
-        e.is_some_and(|e| e.verdict != Verdict::Accepted && e.review_revision == now)
+        let e = on().find(|e| e.review_revision == now && closing.contains(&e.verdict));
+        e.is_some_and(|e| e.verdict != Verdict::Accepted)
     };
     match last.verdict {
         Verdict::Acknowledged if !answered && asked() => State::ClarificationRequested,
