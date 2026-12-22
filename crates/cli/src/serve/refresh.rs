@@ -22,6 +22,9 @@ pub const PACE: Duration = Duration::from_secs(30);
 /// A run lasting this long is logged once, after it ends.
 pub const SLOW: Duration = Duration::from_secs(20);
 
+/// A session poll that succeeds but lasts longer than this is logged.
+const SLOW_POLL: Duration = Duration::from_secs(4);
+
 /// Calls that arrive while a run is in progress share its result.
 pub struct Flight {
     done: AtomicU64,
@@ -215,6 +218,21 @@ fn to_log(last: &mut Option<String>, now: Option<String>) -> Option<String> {
     now
 }
 
+/// The log line of a session poll ended at `at` (ISO) after `took`: a new error, or a slow success.
+fn poll_line(
+    last: &mut Option<String>,
+    at: &str,
+    error: Option<String>,
+    took: Duration,
+) -> Option<String> {
+    let slow = error.is_none() && took > SLOW_POLL;
+    let ms = took.as_millis();
+    match to_log(last, error) {
+        Some(m) => Some(format!("{at} session poll failed: {m} ({ms} ms)")),
+        None => slow.then(|| format!("{at} session poll slow ({ms} ms)")),
+    }
+}
+
 /// `agents.reconcile` as the system; `Ok` and empty when the store or the agents module is absent.
 fn reconcile(path: &std::path::Path, modules: &Modules) -> Outcome {
     let none = || Ok(Value::Object(Default::default()));
@@ -289,10 +307,12 @@ fn spawn_sessions(path: PathBuf) {
             let (mut last, mut last_reconcile) = (None, None);
             loop {
                 std::thread::sleep(Duration::from_secs(P_SESSION_SECS));
+                let start = Instant::now();
                 let r = catch_unwind(AssertUnwindSafe(|| poll_sessions(&path, &modules)));
                 let r = r.unwrap_or_else(|_| Some("session poll panicked".into()));
-                if let Some(m) = to_log(&mut last, r) {
-                    eprintln!("session poll failed: {m}");
+                let at = jiff::Timestamp::now().to_string();
+                if let Some(line) = poll_line(&mut last, &at, r, start.elapsed()) {
+                    eprintln!("{line}");
                 }
                 reconcile_logged(&path, &modules, &mut last_reconcile);
             }
@@ -426,6 +446,27 @@ mod tests {
         let err = || Err(anvil_core::ActionError::tool_error("x", "forge down"));
         assert_eq!(tick(true, || true, err, || secs(0), &mut log), Tick::Failed);
         assert_eq!(lines, ["refresh panicked", "refresh failed: forge down"]);
+    }
+
+    #[test]
+    fn a_poll_line_carries_its_time_and_its_duration() {
+        let mut last = None;
+        let at = "2026-12-22T16:20:00Z";
+        let mut line = |error: Option<&str>, ms| {
+            let took = Duration::from_millis(ms);
+            poll_line(&mut last, at, error.map(String::from), took)
+        };
+        let some = |s: &str| Some(s.to_string());
+        assert_eq!(line(None, 4000), None);
+        let slow = some("2026-12-22T16:20:00Z session poll slow (4001 ms)");
+        assert_eq!(line(None, 4001), slow);
+        let failed = some("2026-12-22T16:20:00Z session poll failed: timed out (8003 ms)");
+        assert_eq!(line(Some("timed out"), 8003), failed);
+        // the same error again, however long: said once
+        assert_eq!(line(Some("timed out"), 8010), None);
+        assert_eq!(line(None, 10), None);
+        let again = some("2026-12-22T16:20:00Z session poll failed: timed out (5 ms)");
+        assert_eq!(line(Some("timed out"), 5), again);
     }
 
     #[test]
