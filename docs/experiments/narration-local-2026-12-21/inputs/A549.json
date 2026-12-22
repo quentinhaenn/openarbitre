@@ -1,0 +1,1689 @@
+{
+ "pr": {
+  "repo": "quentinhaenn/openarbitre",
+  "number": 549
+ },
+ "status": "complete",
+ "profile": "deterministic",
+ "counts": {
+  "decisions": 12,
+  "observations": 49,
+  "unaddressed_observations": 37,
+  "blocks_unexplained": 104,
+  "blocks_explained": 13,
+  "fragments_total": 2736,
+  "fragments_cited": 1006
+ },
+ "decisions": [
+  {
+   "id": "d-o-module-rust:anvil_diff::analyzers",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "creates module rust:anvil_diff::analyzers",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-module-rust:anvil_diff::analyzers"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/mod.rs",
+     "lines": "1-104",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-module-rust:anvil_diff::analyzers::files",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "creates module rust:anvil_diff::analyzers::files",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-module-rust:anvil_diff::analyzers::files"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/files.rs",
+     "lines": "1-113",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-module-rust:anvil_diff::analyzers::impact",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "creates module rust:anvil_diff::analyzers::impact",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-module-rust:anvil_diff::analyzers::impact"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/impact.rs",
+     "lines": "1-114",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-module-rust:anvil_diff::analyzers::laws",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "creates module rust:anvil_diff::analyzers::laws",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-module-rust:anvil_diff::analyzers::laws"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/laws.rs",
+     "lines": "1-64",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-module-rust:anvil_diff::analyzers::rules",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "creates module rust:anvil_diff::analyzers::rules",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-module-rust:anvil_diff::analyzers::rules"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/rules.rs",
+     "lines": "1-195",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-module-rust:anvil_diff::analyzers::structural",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "creates module rust:anvil_diff::analyzers::structural",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-module-rust:anvil_diff::analyzers::structural"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/structural.rs",
+     "lines": "1-88",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-module-rust:anvil_diff::analyzers::symbols",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "creates module rust:anvil_diff::analyzers::symbols",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-module-rust:anvil_diff::analyzers::symbols"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/symbols.rs",
+     "lines": "1-81",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-module-rust:anvil_diff::analyzers::tests",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "creates module rust:anvil_diff::analyzers::tests",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-module-rust:anvil_diff::analyzers::tests"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/tests.rs",
+     "lines": "1-130",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-public-api-crates/diff/src/checkout.rs",
+   "category": "architecture",
+   "importance": "high",
+   "before": "",
+   "after": "changes the public API of crates/diff/src/checkout.rs: adds 2, removes 0, changes 0",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-public-api-crates/diff/src/checkout.rs"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/checkout.rs",
+     "lines": "123-131",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-public-api-crates/diff/src/comparison.rs",
+   "category": "architecture",
+   "importance": "high",
+   "before": "",
+   "after": "changes the public API of crates/diff/src/comparison.rs: adds 5, removes 0, changes 1",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-public-api-crates/diff/src/comparison.rs"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/comparison.rs",
+     "lines": "22-60",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-public-api-crates/diff/src/lib.rs",
+   "category": "architecture",
+   "importance": "high",
+   "before": "",
+   "after": "changes the public API of crates/diff/src/lib.rs: adds 1, removes 0, changes 0",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-public-api-crates/diff/src/lib.rs"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/lib.rs",
+     "lines": "3-3",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "d-o-public-api-crates/diff/src/radius.rs",
+   "category": "architecture",
+   "importance": "normal",
+   "before": "",
+   "after": "changes the public API of crates/diff/src/radius.rs: adds 3, removes 0, changes 0",
+   "rationale": "unknown",
+   "questions": [],
+   "risks": [],
+   "observations": [
+    "o-public-api-crates/diff/src/radius.rs"
+   ],
+   "evidence": [
+    {
+     "path": "crates/diff/src/radius.rs",
+     "lines": "149-219",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  }
+ ],
+ "observations": [
+  {
+   "id": "o-callers-crates/diff/src/analyzers/symbols.rs::Spans",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/analyzers/symbols.rs::Spans changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "111-121",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_refused_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "124-132",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_served_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/report_engine.rs",
+     "lines": "100-102",
+     "role": "context",
+     "claim": "crates/diff/tests/report_engine.rs::run"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/analyzers/symbols.rs::annotate",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/analyzers/symbols.rs::annotate changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "111-121",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_refused_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "124-132",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_served_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/report_engine.rs",
+     "lines": "100-102",
+     "role": "context",
+     "claim": "crates/diff/tests/report_engine.rs::run"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/analyzers/symbols.rs::innermost",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/analyzers/symbols.rs::innermost changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "111-121",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_refused_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "124-132",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_served_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/report_engine.rs",
+     "lines": "100-102",
+     "role": "context",
+     "claim": "crates/diff/tests/report_engine.rs::run"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/analyzers/symbols.rs::load",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/analyzers/symbols.rs::load changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "111-121",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_refused_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "124-132",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_served_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/report_engine.rs",
+     "lines": "100-102",
+     "role": "context",
+     "claim": "crates/diff/tests/report_engine.rs::run"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/checkout.rs::Batch::blob",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::Batch::blob changed: 18 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "765-775",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::sheet_docs"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "986-1012",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::reads_of"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1016-1050",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::route_in"
+    },
+    {
+     "more": 15
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/checkout.rs::Batch::blob_capped",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::Batch::blob_capped changed: 20 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "765-775",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::sheet_docs"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "986-1012",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::reads_of"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1016-1050",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::route_in"
+    },
+    {
+     "more": 17
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/checkout.rs::read_run_capped",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::read_run_capped changed: 29 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/diff_read.rs",
+     "lines": "86-122",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/diff_read.rs::excerpt"
+    },
+    {
+     "path": "crates/cli/src/wiring/repo.rs",
+     "lines": "150-186",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/repo.rs::Repo::execute"
+    },
+    {
+     "path": "crates/diff/src/blocks.rs",
+     "lines": "156-163",
+     "role": "context",
+     "claim": "crates/diff/src/blocks.rs::partial_clone_guard"
+    },
+    {
+     "more": 26
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/checkout.rs::read_tree",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::read_tree changed: 7 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1016-1050",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::route_in"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1053-1066",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::fan_in_at"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "2196-2325",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::Agents::check_submit"
+    },
+    {
+     "more": 4
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/checkout.rs::tree_entries",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::tree_entries changed: 19 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "765-775",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::sheet_docs"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "986-1012",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::reads_of"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1016-1050",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::route_in"
+    },
+    {
+     "more": 16
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/checkout.rs::tree_files",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::tree_files changed: 5 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1340-1381",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::seal_skeleton"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "2196-2325",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::Agents::check_submit"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_pack.rs",
+     "lines": "136-177",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_pack.rs::pack_for"
+    },
+    {
+     "more": 2
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/checkout.rs::tree_snapshot",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::tree_snapshot changed: 7 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1016-1050",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::route_in"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1053-1066",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::fan_in_at"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "2196-2325",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::Agents::check_submit"
+    },
+    {
+     "more": 4
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/comparison.rs::Analyzer",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::Analyzer changed: 4 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/diff/src/comparison.rs",
+     "lines": "72-80",
+     "role": "context",
+     "claim": "crates/diff/src/comparison.rs::Versions::of"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "111-121",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_refused_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "124-132",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_served_everywhere"
+    },
+    {
+     "more": 1
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/comparison.rs::Analyzer::run",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::Analyzer::run changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "111-121",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_refused_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "124-132",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_served_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/report_engine.rs",
+     "lines": "100-102",
+     "role": "context",
+     "claim": "crates/diff/tests/report_engine.rs::run"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/comparison.rs::Context",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::Context changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "111-121",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_refused_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "124-132",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_served_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/report_engine.rs",
+     "lines": "100-102",
+     "role": "context",
+     "claim": "crates/diff/tests/report_engine.rs::run"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/comparison.rs::Output",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::Output changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "111-121",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_refused_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "124-132",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_served_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/report_engine.rs",
+     "lines": "100-102",
+     "role": "context",
+     "claim": "crates/diff/tests/report_engine.rs::run"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/comparison.rs::build",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::build changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "111-121",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_refused_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "124-132",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_served_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/report_engine.rs",
+     "lines": "100-102",
+     "role": "context",
+     "claim": "crates/diff/tests/report_engine.rs::run"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/comparison.rs::build_with",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::build_with changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "111-121",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_refused_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "124-132",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::assert_served_everywhere"
+    },
+    {
+     "path": "crates/diff/tests/report_engine.rs",
+     "lines": "100-102",
+     "role": "context",
+     "claim": "crates/diff/tests/report_engine.rs::run"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/radius.rs::Core",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/radius.rs::Core changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1016-1050",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::route_in"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1053-1066",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::fan_in_at"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "2400-2483",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::Agents::launch_gate"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/radius.rs::Core::untouched",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/radius.rs::Core::untouched changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1016-1050",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::route_in"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1053-1066",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::fan_in_at"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "2400-2483",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::Agents::launch_gate"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/radius.rs::core",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/radius.rs::core changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1016-1050",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::route_in"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1053-1066",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::fan_in_at"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "2400-2483",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::Agents::launch_gate"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/diff/src/radius.rs::radius",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/diff/src/radius.rs::radius changed: 3 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1016-1050",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::route_in"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "1053-1066",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::fan_in_at"
+    },
+    {
+     "path": "crates/cli/src/wiring/agents_chantier.rs",
+     "lines": "2400-2483",
+     "role": "context",
+     "claim": "crates/cli/src/wiring/agents_chantier.rs::Agents::launch_gate"
+    }
+   ]
+  },
+  {
+   "id": "o-module-rust:anvil_diff::analyzers",
+   "kind": "module",
+   "analyzer": "structural",
+   "text": "creates module rust:anvil_diff::analyzers",
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/mod.rs",
+     "lines": "1-104",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-module-rust:anvil_diff::analyzers::files",
+   "kind": "module",
+   "analyzer": "structural",
+   "text": "creates module rust:anvil_diff::analyzers::files",
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/files.rs",
+     "lines": "1-113",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-module-rust:anvil_diff::analyzers::impact",
+   "kind": "module",
+   "analyzer": "structural",
+   "text": "creates module rust:anvil_diff::analyzers::impact",
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/impact.rs",
+     "lines": "1-114",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-module-rust:anvil_diff::analyzers::laws",
+   "kind": "module",
+   "analyzer": "structural",
+   "text": "creates module rust:anvil_diff::analyzers::laws",
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/laws.rs",
+     "lines": "1-64",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-module-rust:anvil_diff::analyzers::rules",
+   "kind": "module",
+   "analyzer": "structural",
+   "text": "creates module rust:anvil_diff::analyzers::rules",
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/rules.rs",
+     "lines": "1-195",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-module-rust:anvil_diff::analyzers::structural",
+   "kind": "module",
+   "analyzer": "structural",
+   "text": "creates module rust:anvil_diff::analyzers::structural",
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/structural.rs",
+     "lines": "1-88",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-module-rust:anvil_diff::analyzers::symbols",
+   "kind": "module",
+   "analyzer": "structural",
+   "text": "creates module rust:anvil_diff::analyzers::symbols",
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/symbols.rs",
+     "lines": "1-81",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-module-rust:anvil_diff::analyzers::tests",
+   "kind": "module",
+   "analyzer": "structural",
+   "text": "creates module rust:anvil_diff::analyzers::tests",
+   "evidence": [
+    {
+     "path": "crates/diff/src/analyzers/tests.rs",
+     "lines": "1-130",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-public-api-crates/diff/src/checkout.rs",
+   "kind": "public-api",
+   "analyzer": "structural",
+   "text": "changes the public API of crates/diff/src/checkout.rs: adds 2, removes 0, changes 0",
+   "evidence": [
+    {
+     "path": "crates/diff/src/checkout.rs",
+     "lines": "123-131",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-public-api-crates/diff/src/comparison.rs",
+   "kind": "public-api",
+   "analyzer": "structural",
+   "text": "changes the public API of crates/diff/src/comparison.rs: adds 5, removes 0, changes 1",
+   "evidence": [
+    {
+     "path": "crates/diff/src/comparison.rs",
+     "lines": "22-60",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-public-api-crates/diff/src/lib.rs",
+   "kind": "public-api",
+   "analyzer": "structural",
+   "text": "changes the public API of crates/diff/src/lib.rs: adds 1, removes 0, changes 0",
+   "evidence": [
+    {
+     "path": "crates/diff/src/lib.rs",
+     "lines": "3-3",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-public-api-crates/diff/src/radius.rs",
+   "kind": "public-api",
+   "analyzer": "structural",
+   "text": "changes the public API of crates/diff/src/radius.rs: adds 3, removes 0, changes 0",
+   "evidence": [
+    {
+     "path": "crates/diff/src/radius.rs",
+     "lines": "149-219",
+     "role": "supports",
+     "claim": "after"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/analyzers/symbols.rs::Spans",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/analyzers/symbols.rs::Spans changed: 32 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_entry_on_2_44"
+    },
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "444-452",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_calls"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "134-138",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::st206_a_normal_clone_is_served"
+    },
+    {
+     "more": 29
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/analyzers/symbols.rs::annotate",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/analyzers/symbols.rs::annotate changed: 32 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_entry_on_2_44"
+    },
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "444-452",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_calls"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "134-138",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::st206_a_normal_clone_is_served"
+    },
+    {
+     "more": 29
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/analyzers/symbols.rs::innermost",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/analyzers/symbols.rs::innermost changed: 32 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_entry_on_2_44"
+    },
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "444-452",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_calls"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "134-138",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::st206_a_normal_clone_is_served"
+    },
+    {
+     "more": 29
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/analyzers/symbols.rs::load",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/analyzers/symbols.rs::load changed: 32 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_entry_on_2_44"
+    },
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "444-452",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_calls"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "134-138",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::st206_a_normal_clone_is_served"
+    },
+    {
+     "more": 29
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/checkout.rs::Batch::blob",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::Batch::blob changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/checkout.rs",
+     "lines": "83-117",
+     "role": "context",
+     "claim": "crates/diff/tests/checkout.rs::zone_files_are_read_at_the_sha"
+    },
+    {
+     "path": "crates/diff/tests/checkout.rs",
+     "lines": "183-190",
+     "role": "context",
+     "claim": "crates/diff/tests/checkout.rs::blob_at_reads_the_committed_text_and_none_for_an_absent_path"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/checkout.rs::Batch::blob_capped",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::Batch::blob_capped changed: 4 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/checkout.rs",
+     "lines": "83-117",
+     "role": "context",
+     "claim": "crates/diff/tests/checkout.rs::zone_files_are_read_at_the_sha"
+    },
+    {
+     "path": "crates/diff/tests/checkout.rs",
+     "lines": "183-190",
+     "role": "context",
+     "claim": "crates/diff/tests/checkout.rs::blob_at_reads_the_committed_text_and_none_for_an_absent_path"
+    },
+    {
+     "path": "crates/diff/tests/read_tree_st119.rs",
+     "lines": "56-83",
+     "role": "context",
+     "claim": "crates/diff/tests/read_tree_st119.rs::the_tree_in_memory_has_literal_paths_and_readings"
+    },
+    {
+     "more": 1
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/checkout.rs::read_run_capped",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::read_run_capped changed: 83 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/blocks.rs",
+     "lines": "241-245",
+     "role": "context",
+     "claim": "crates/diff/tests/blocks.rs::hostile_submodule_ignore_gitmodules"
+    },
+    {
+     "path": "crates/diff/tests/blocks.rs",
+     "lines": "247-258",
+     "role": "context",
+     "claim": "crates/diff/tests/blocks.rs::hostile_submodule_ignore_config"
+    },
+    {
+     "path": "crates/diff/tests/blocks.rs",
+     "lines": "260-268",
+     "role": "context",
+     "claim": "crates/diff/tests/blocks.rs::hostile_submodule_format_log_and_diff"
+    },
+    {
+     "more": 80
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/checkout.rs::read_tree",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::read_tree changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/read_tree_st119.rs",
+     "lines": "56-83",
+     "role": "context",
+     "claim": "crates/diff/tests/read_tree_st119.rs::the_tree_in_memory_has_literal_paths_and_readings"
+    },
+    {
+     "path": "crates/diff/tests/read_tree_st119.rs",
+     "lines": "85-91",
+     "role": "context",
+     "claim": "crates/diff/tests/read_tree_st119.rs::a_bad_revision_is_an_error"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/checkout.rs::tree_entries",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::tree_entries changed: 4 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/checkout.rs",
+     "lines": "83-117",
+     "role": "context",
+     "claim": "crates/diff/tests/checkout.rs::zone_files_are_read_at_the_sha"
+    },
+    {
+     "path": "crates/diff/tests/checkout.rs",
+     "lines": "183-190",
+     "role": "context",
+     "claim": "crates/diff/tests/checkout.rs::blob_at_reads_the_committed_text_and_none_for_an_absent_path"
+    },
+    {
+     "path": "crates/diff/tests/read_tree_st119.rs",
+     "lines": "56-83",
+     "role": "context",
+     "claim": "crates/diff/tests/read_tree_st119.rs::the_tree_in_memory_has_literal_paths_and_readings"
+    },
+    {
+     "more": 1
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/checkout.rs::tree_snapshot",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/checkout.rs::tree_snapshot changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/read_tree_st119.rs",
+     "lines": "56-83",
+     "role": "context",
+     "claim": "crates/diff/tests/read_tree_st119.rs::the_tree_in_memory_has_literal_paths_and_readings"
+    },
+    {
+     "path": "crates/diff/tests/read_tree_st119.rs",
+     "lines": "85-91",
+     "role": "context",
+     "claim": "crates/diff/tests/read_tree_st119.rs::a_bad_revision_is_an_error"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/comparison.rs::Analyzer",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::Analyzer changed: 32 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_entry_on_2_44"
+    },
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "444-452",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_calls"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "134-138",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::st206_a_normal_clone_is_served"
+    },
+    {
+     "more": 29
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/comparison.rs::Analyzer::run",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::Analyzer::run changed: 32 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_entry_on_2_44"
+    },
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "444-452",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_calls"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "134-138",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::st206_a_normal_clone_is_served"
+    },
+    {
+     "more": 29
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/comparison.rs::Context",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::Context changed: 32 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_entry_on_2_44"
+    },
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "444-452",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_calls"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "134-138",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::st206_a_normal_clone_is_served"
+    },
+    {
+     "more": 29
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/comparison.rs::Output",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::Output changed: 32 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_entry_on_2_44"
+    },
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "444-452",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_calls"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "134-138",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::st206_a_normal_clone_is_served"
+    },
+    {
+     "more": 29
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/comparison.rs::build",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::build changed: 32 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_entry_on_2_44"
+    },
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "444-452",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_calls"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "134-138",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::st206_a_normal_clone_is_served"
+    },
+    {
+     "more": 29
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/diff/src/comparison.rs::build_with",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/diff/src/comparison.rs::build_with changed: 32 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "421-435",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_entry_on_2_44"
+    },
+    {
+     "path": "crates/diff/tests/git_floor.rs",
+     "lines": "444-452",
+     "role": "context",
+     "claim": "crates/diff/tests/git_floor.rs::child_comparison_calls"
+    },
+    {
+     "path": "crates/diff/tests/partial_clone.rs",
+     "lines": "134-138",
+     "role": "context",
+     "claim": "crates/diff/tests/partial_clone.rs::st206_a_normal_clone_is_served"
+    },
+    {
+     "more": 29
+    }
+   ]
+  }
+ ],
+ "unaddressed": [
+  "o-callers-crates/diff/src/analyzers/symbols.rs::Spans",
+  "o-callers-crates/diff/src/analyzers/symbols.rs::annotate",
+  "o-callers-crates/diff/src/analyzers/symbols.rs::innermost",
+  "o-callers-crates/diff/src/analyzers/symbols.rs::load",
+  "o-callers-crates/diff/src/checkout.rs::Batch::blob",
+  "o-callers-crates/diff/src/checkout.rs::Batch::blob_capped",
+  "o-callers-crates/diff/src/checkout.rs::read_run_capped",
+  "o-callers-crates/diff/src/checkout.rs::read_tree",
+  "o-callers-crates/diff/src/checkout.rs::tree_entries",
+  "o-callers-crates/diff/src/checkout.rs::tree_files",
+  "o-callers-crates/diff/src/checkout.rs::tree_snapshot",
+  "o-callers-crates/diff/src/comparison.rs::Analyzer",
+  "o-callers-crates/diff/src/comparison.rs::Analyzer::run",
+  "o-callers-crates/diff/src/comparison.rs::Context",
+  "o-callers-crates/diff/src/comparison.rs::Output",
+  "o-callers-crates/diff/src/comparison.rs::build",
+  "o-callers-crates/diff/src/comparison.rs::build_with",
+  "o-callers-crates/diff/src/radius.rs::Core",
+  "o-callers-crates/diff/src/radius.rs::Core::untouched",
+  "o-callers-crates/diff/src/radius.rs::core",
+  "o-callers-crates/diff/src/radius.rs::radius",
+  "o-tests-crates/diff/src/analyzers/symbols.rs::Spans",
+  "o-tests-crates/diff/src/analyzers/symbols.rs::annotate",
+  "o-tests-crates/diff/src/analyzers/symbols.rs::innermost",
+  "o-tests-crates/diff/src/analyzers/symbols.rs::load",
+  "o-tests-crates/diff/src/checkout.rs::Batch::blob",
+  "o-tests-crates/diff/src/checkout.rs::Batch::blob_capped",
+  "o-tests-crates/diff/src/checkout.rs::read_run_capped",
+  "o-tests-crates/diff/src/checkout.rs::read_tree",
+  "o-tests-crates/diff/src/checkout.rs::tree_entries",
+  "o-tests-crates/diff/src/checkout.rs::tree_snapshot",
+  "o-tests-crates/diff/src/comparison.rs::Analyzer",
+  "o-tests-crates/diff/src/comparison.rs::Analyzer::run",
+  "o-tests-crates/diff/src/comparison.rs::Context",
+  "o-tests-crates/diff/src/comparison.rs::Output",
+  "o-tests-crates/diff/src/comparison.rs::build",
+  "o-tests-crates/diff/src/comparison.rs::build_with"
+ ],
+ "limits": [
+  {
+   "id": "lim-1",
+   "code": "file_unreadable",
+   "text": "crates/diff/src/analyzers/files.rs"
+  },
+  {
+   "id": "lim-2",
+   "code": "file_unreadable",
+   "text": "crates/diff/src/analyzers/impact.rs"
+  },
+  {
+   "id": "lim-3",
+   "code": "file_unreadable",
+   "text": "crates/diff/src/analyzers/laws.rs"
+  },
+  {
+   "id": "lim-4",
+   "code": "file_unreadable",
+   "text": "crates/diff/src/analyzers/mod.rs"
+  },
+  {
+   "id": "lim-5",
+   "code": "file_unreadable",
+   "text": "crates/diff/src/analyzers/rules.rs"
+  },
+  {
+   "id": "lim-6",
+   "code": "file_unreadable",
+   "text": "crates/diff/src/analyzers/structural.rs"
+  },
+  {
+   "id": "lim-7",
+   "code": "file_unreadable",
+   "text": "crates/diff/src/analyzers/symbols.rs"
+  },
+  {
+   "id": "lim-8",
+   "code": "file_unreadable",
+   "text": "crates/diff/src/analyzers/tests.rs"
+  },
+  {
+   "id": "lim-9",
+   "code": "file_unreadable",
+   "text": "crates/diff/tests/analyzers_files.rs"
+  },
+  {
+   "id": "lim-10",
+   "code": "file_unreadable",
+   "text": "crates/diff/tests/analyzers_fixtures.rs"
+  },
+  {
+   "id": "lim-11",
+   "code": "file_unreadable",
+   "text": "crates/diff/tests/analyzers_misc.rs"
+  },
+  {
+   "id": "lim-12",
+   "code": "file_unreadable",
+   "text": "crates/diff/tests/analyzers_rules.rs"
+  },
+  {
+   "id": "lim-13",
+   "code": "file_unreadable",
+   "text": "crates/diff/tests/analyzers_support/mod.rs"
+  },
+  {
+   "id": "lim-14",
+   "code": "file_unreadable",
+   "text": "crates/diff/tests/analyzers_tests.rs"
+  },
+  {
+   "id": "lim-15",
+   "code": "review_fields_unavailable",
+   "text": "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed"
+  }
+ ],
+ "unexplained_blocks": [
+  {
+   "id": "b:.ctdd/stories/ST-206/04_plan.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-206/04_plan.md#2"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-206/04_plan.md#3"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-206/state.json#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-206/state.json#2"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-206/state.json#3"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-206/state.json#4"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-206/state.json#5"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-206/state.json#6"
+  },
+  {
+   "id": "b:crates/diff/src/checkout.rs#1"
+  },
+  {
+   "id": "b:crates/diff/src/checkout.rs#10"
+  },
+  {
+   "id": "b:crates/diff/src/checkout.rs#2"
+  },
+  {
+   "id": "b:crates/diff/src/checkout.rs#3"
+  },
+  {
+   "id": "b:crates/diff/src/checkout.rs#4"
+  },
+  {
+   "id": "b:crates/diff/src/checkout.rs#5"
+  },
+  {
+   "id": "b:crates/diff/src/checkout.rs#7"
+  },
+  {
+   "id": "b:crates/diff/src/checkout.rs#8"
+  },
+  {
+   "id": "b:crates/diff/src/checkout.rs#9"
+  },
+  {
+   "id": "b:crates/diff/src/comparison.rs#1"
+  },
+  {
+   "id": "b:crates/diff/src/comparison.rs#2"
+  },
+  {
+   "id": "b:crates/diff/src/comparison.rs#5"
+  },
+  {
+   "id": "b:crates/diff/src/comparison.rs#6"
+  },
+  {
+   "id": "b:crates/diff/src/comparison.rs#7"
+  },
+  {
+   "id": "b:crates/diff/src/comparison.rs#8"
+  },
+  {
+   "id": "b:crates/diff/src/comparison.rs#9"
+  },
+  {
+   "id": "b:crates/diff/src/radius.rs#1"
+  },
+  {
+   "id": "b:crates/diff/src/radius.rs#10"
+  },
+  {
+   "id": "b:crates/diff/src/radius.rs#2"
+  },
+  {
+   "id": "b:crates/diff/src/radius.rs#3"
+  },
+  {
+   "id": "b:crates/diff/src/radius.rs#4"
+  },
+  {
+   "id": "b:crates/diff/src/radius.rs#5"
+  },
+  {
+   "id": "b:crates/diff/src/radius.rs#6"
+  },
+  {
+   "id": "b:crates/diff/src/radius.rs#7"
+  },
+  {
+   "id": "b:crates/diff/src/radius.rs#8"
+  },
+  {
+   "id": "b:crates/diff/src/radius.rs#9"
+  },
+  {
+   "id": "b:crates/diff/tests/analyzers_files.rs#1"
+  },
+  {
+   "id": "b:crates/diff/tests/analyzers_fixtures.rs#1"
+  },
+  {
+   "id": "b:crates/diff/tests/analyzers_misc.rs#1"
+  },
+  {
+   "id": "b:crates/diff/tests/analyzers_rules.rs#1"
+  },
+  {
+   "id": "b:crates/diff/tests/analyzers_support/mod.rs#1"
+  },
+  {
+   "more": 64
+  }
+ ]
+}

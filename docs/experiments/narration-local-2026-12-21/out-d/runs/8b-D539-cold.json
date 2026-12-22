@@ -1,0 +1,74 @@
+{
+ "v": "D",
+ "n": "539",
+ "nonce": "cold",
+ "wall_s": 19.76,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"Le `run` ne crée plus de tubes et utilise des fichiers temporaires pour éviter les blocages infinis.\",\n    \"Cela permet au démon `claude` de ne pas être tué lors de la lecture des données.\"\n  ],\n  \"items\": [\n    {\n      \"ref\": \"u1\",\n      \"text\": \"Les symboles `run`, `list`, `launch`, `resume`, `stop`, `read_stream`, `scratch` et `launch` ont été modifiés.\"\n    },\n    {\n      \"ref\": \"b1\",\n      \"text\": \"Avant le changement, `run` ne fermait pas correctement les tubes, ce qui pouvait bloquer indéfiniment les commandes comme `list` ou `stop`.\"\n    },\n    {\n      \"ref\": \"t1\",\n      \"text\": \"Maintenant, `run` utilise des fichiers temporaires privés pour transmettre les données, sans tubes ni thread de lecture.\"\n    },\n    {\n      \"ref\": \"t2\",\n      \"text\": \"Les données sont limitées à 1 Mo, et si elles dépassent cette taille, le résultat est marqué comme inlisible.\"\n    },\n    {\n      \"ref\": \"t3\",\n      \"text\": \"Les commandes `list`, `launch`, `resume` et `stop` gèrent maintenant les erreurs de lecture avec un nouveau type d'erreur.\"\n    },\n    {\n      \"ref\": \"j1\",\n      \"text\": \"Le démon `claude` ne doit pas être tué, même si une erreur survient lors de la lecture.\"\n    },\n    {\n      \"ref\": \"j2\",\n      \"text\": \"Un fichier normal ne peut pas provoquer un SIGPIPE, ce qui empêche le démon de mourir lors d'une lecture.\"\n    },\n    {\n      \"ref\": \"j3\",\n      \"text\": \"La limite de 1 Mo est une décision prise par l'équipe qui gère le projet.\"\n    },\n    {\n      \"ref\": \"x1\",\n      \"text\": \"Il reste un risque : le démon pourrait garder un fichier temporaire en croissance jusqu'à ce qu'il s'arrête ou que le disque soit plein.\"\n    },\n    {\n      \"ref\": \"x2\",\n      \"text\": \"Si le fichier dépasse la taille limite ou qu'une erreur survient, certaines commandes comme `stop` ou `launch` perdent des informations.\"\n    }\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 938,
+ "eval_count": 549,
+ "prompt_eval_s": 2.658327,
+ "eval_s": 13.04531,
+ "load_s": 4.04803075,
+ "total_s": 19.763903417,
+ "tok_per_s": 42.08,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:8b-q4_K_M    500a1f067a9f    5.3 GB    100% GPU     5120       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:8b-q4_K_M",
+    "model": "qwen3:8b-q4_K_M",
+    "size": 5308866887,
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "8.2B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-22T01:12:25.339196+01:00",
+    "size_vram": 5308866887,
+    "context_length": 5120,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1703.56,
+  "swap_max_mb": 1703.56,
+  "max_ollama_rss_mb": 5889,
+  "max_load1": 6.76,
+  "cargo_seen_running": true,
+  "min_free_pct": 52,
+  "samples": 9,
+  "abort": null
+ },
+ "plan": {
+  "v": "D",
+  "n": "539",
+  "bytes": 3533,
+  "est_tokens": 1873,
+  "num_predict": 2500,
+  "num_ctx": 5120,
+  "fits": true,
+  "kv_gib": 0.7
+ },
+ "load_end": 5.63720703125,
+ "free_pct_end": 53,
+ "phase": "cold",
+ "model": "qwen3:8b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1703.56,
+  "claude_procs": 3,
+  "free_pct": 79,
+  "load1": 7.1748046875
+ },
+ "truncation_in_server_log": false
+}

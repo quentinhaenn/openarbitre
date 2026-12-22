@@ -1,0 +1,379 @@
+{
+ "pr": {
+  "repo": "quentinhaenn/openarbitre",
+  "number": 539
+ },
+ "status": "complete",
+ "profile": "deterministic",
+ "counts": {
+  "decisions": 0,
+  "observations": 14,
+  "unaddressed_observations": 14,
+  "blocks_unexplained": 22,
+  "blocks_explained": 0,
+  "fragments_total": 476,
+  "fragments_cited": 0
+ },
+ "decisions": [],
+ "observations": [
+  {
+   "id": "o-callers-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::list changed: 2 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "439-441",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::read"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "170-200",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::watch"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/adapters/claude_code.rs::Ran",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::Ran changed: 2 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "439-441",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::read"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "170-200",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::watch"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/adapters/claude_code.rs::read_stream",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::read_stream changed: 2 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "439-441",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::read"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "170-200",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::watch"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/adapters/claude_code.rs::run",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::run changed: 2 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "439-441",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::read"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "170-200",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::watch"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/adapters/claude_code.rs::run_in",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::run_in changed: 2 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "439-441",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::read"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "170-200",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::watch"
+    }
+   ]
+  },
+  {
+   "id": "o-callers-crates/agents/src/adapters/claude_code.rs::scratch",
+   "kind": "callers",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::scratch changed: 2 untouched callers",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "439-441",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::read"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "170-200",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::watch"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::launch",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::launch changed: 1 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "57-166",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::a_confined_session_runs_no_hook_and_reads_nothing_outside_its_copy"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::list changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "495-521",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::tests::a_timeout_kills_the_grandchild_too"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "57-166",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::a_confined_session_runs_no_hook_and_reads_nothing_outside_its_copy"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::stop",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::ClaudeCode::stop changed: 1 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "57-166",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::a_confined_session_runs_no_hook_and_reads_nothing_outside_its_copy"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/adapters/claude_code.rs::Ran",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::Ran changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "495-521",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::tests::a_timeout_kills_the_grandchild_too"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "57-166",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::a_confined_session_runs_no_hook_and_reads_nothing_outside_its_copy"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/adapters/claude_code.rs::read_stream",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::read_stream changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "495-521",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::tests::a_timeout_kills_the_grandchild_too"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "57-166",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::a_confined_session_runs_no_hook_and_reads_nothing_outside_its_copy"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/adapters/claude_code.rs::run",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::run changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "495-521",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::tests::a_timeout_kills_the_grandchild_too"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "57-166",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::a_confined_session_runs_no_hook_and_reads_nothing_outside_its_copy"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/adapters/claude_code.rs::run_in",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::run_in changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "495-521",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::tests::a_timeout_kills_the_grandchild_too"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "57-166",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::a_confined_session_runs_no_hook_and_reads_nothing_outside_its_copy"
+    }
+   ]
+  },
+  {
+   "id": "o-tests-crates/agents/src/adapters/claude_code.rs::scratch",
+   "kind": "tests",
+   "analyzer": "impact",
+   "text": "crates/agents/src/adapters/claude_code.rs::scratch changed: 2 untouched tests",
+   "evidence": [
+    {
+     "path": "crates/agents/src/adapters/claude_code.rs",
+     "lines": "495-521",
+     "role": "context",
+     "claim": "crates/agents/src/adapters/claude_code.rs::tests::a_timeout_kills_the_grandchild_too"
+    },
+    {
+     "path": "crates/cli/tests/agents_setup_live.rs",
+     "lines": "57-166",
+     "role": "context",
+     "claim": "crates/cli/tests/agents_setup_live.rs::a_confined_session_runs_no_hook_and_reads_nothing_outside_its_copy"
+    }
+   ]
+  }
+ ],
+ "unaddressed": [
+  "o-callers-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list",
+  "o-callers-crates/agents/src/adapters/claude_code.rs::Ran",
+  "o-callers-crates/agents/src/adapters/claude_code.rs::read_stream",
+  "o-callers-crates/agents/src/adapters/claude_code.rs::run",
+  "o-callers-crates/agents/src/adapters/claude_code.rs::run_in",
+  "o-callers-crates/agents/src/adapters/claude_code.rs::scratch",
+  "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::launch",
+  "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::list",
+  "o-tests-crates/agents/src/adapters/claude_code.rs::ClaudeCode::stop",
+  "o-tests-crates/agents/src/adapters/claude_code.rs::Ran",
+  "o-tests-crates/agents/src/adapters/claude_code.rs::read_stream",
+  "o-tests-crates/agents/src/adapters/claude_code.rs::run",
+  "o-tests-crates/agents/src/adapters/claude_code.rs::run_in",
+  "o-tests-crates/agents/src/adapters/claude_code.rs::scratch"
+ ],
+ "limits": [
+  {
+   "id": "lim-1",
+   "code": "review_fields_unavailable",
+   "text": "unavailable until B.3: Decision.evidence_revision, Decision.review_revision, Decision.review.reviewed_revision, Decision.review.actor, Decision.review.at, Decision.review.reason, Decision.review.changed"
+  }
+ ],
+ "unexplained_blocks": [
+  {
+   "id": "b:.ctdd/stories/ST-215/01_story.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-215/03_design.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-215/07_review.md#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-215/state.json#1"
+  },
+  {
+   "id": "b:.ctdd/stories/ST-215/wrong_cases.md#1"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#1"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#10"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#11"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#12"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#13"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#14"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#15"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#16"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#17"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#2"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#3"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#4"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#5"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#6"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#7"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#8"
+  },
+  {
+   "id": "b:crates/agents/src/adapters/claude_code.rs#9"
+  }
+ ]
+}

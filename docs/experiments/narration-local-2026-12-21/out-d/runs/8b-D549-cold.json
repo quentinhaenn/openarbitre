@@ -1,0 +1,74 @@
+{
+ "v": "D",
+ "n": "549",
+ "nonce": "cold",
+ "wall_s": 23.99,
+ "error": null,
+ "content": "{\n  \"summary\": [\"Des modules et des fonctions sont ajoutés pour gérer des symboles et des analyses dans le logiciel.\", \"Ces changements visent à mieux gérer les symboles et à améliorer l'analyse des fichiers.\"],\n  \"items\": [\n    {\"ref\": \"u1\", \"text\": \"Des modules nouveaux sont créés pour gérer des analyses et des symboles dans le logiciel.\"},\n    {\"ref\": \"u2\", \"text\": \"Une partie de l'API publique a été modifiée dans un fichier spécifique.\"},\n    {\"ref\": \"u3\", \"text\": \"Une autre partie de l'API publique a été modifiée dans un autre fichier.\"},\n    {\"ref\": \"u4\", \"text\": \"Une troisième partie de l'API publique a été modifiée dans un autre fichier.\"},\n    {\"ref\": \"u5\", \"text\": \"Une quatrième partie de l'API publique a été modifiée dans un autre fichier.\"},\n    {\"ref\": \"u6\", \"text\": \"Les utilisateurs et les tests ne sont pas modifiés pour les symboles changés.\"},\n    {\"ref\": \"u7\", \"text\": \"Les utilisateurs et les tests ne sont pas modifiés pour les symboles changés.\"},\n    {\"ref\": \"u8\", \"text\": \"Les utilisateurs et les tests ne sont pas modifiés pour les symboles changés.\"},\n    {\"ref\": \"u9\", \"text\": \"Les utilisateurs et les tests ne sont pas modifiés pour les symboles changés.\"},\n    {\"ref\": \"b1\", \"text\": \"Avant ce changement, les symboles `Fragment.symbol` et `Block.symbols` étaient vides, et il n'y avait pas de responsable pour gérer les symboles.\"},\n    {\"ref\": \"b2\", \"text\": \"Avant ce changement, le `radius` excluait entièrement les fichiers des utilisateurs et des tests, ce qui rendait inutile le PR #33 car le `may_share` était dans le même fichier.\"},\n    {\"ref\": \"t1\", \"text\": \"Les changements introduisent six nouveaux analyseurs, des symboles, des lectures de l'arbre limitées, et des fonctions spécifiques sans action ni stockage.\"},\n    {\"ref\": \"t2\", \"text\": \"L'analyse `impact` compte maintenant un utilisateur ou un test comme non modifié si son propre texte n'a pas changé, même s'il est dans un fichier modifié.\"},\n    {\"ref\": \"t3\", \"text\": \"Un document de contrat `docs/contract/ST-206.md` intitulé 'PR 3a' est proposé, mais la signature du pilote est en attente.\"},\n    {\"ref\": \"j1\", \"text\": \"Les symboles ont été ajoutés comme une nouvelle tâche (T-20) car il n'y avait pas de responsable pour gérer les symboles.\"},\n    {\"ref\": \"j2\", \"text\": \"Un réviewer doit obtenir des faits indépendants de tout modèle : le PR a été divisé en blocs et fragments, des observations provenant de six analyseurs, et des références vérifiées avant publication.\"},\n    {\"ref\": \"x1\", \"text\": \"Des limites déclarées : `generated` est détecté uniquement par un marqueur pour les fichiers de tête d'une taille maximale de 1 Mo et en UTF-8 ; la vitesse d'`impact` n'a pas encore été mesurée.\"}\n  ]\n}",
+ "done_reason": "stop",
+ "prompt_eval_count": 1182,
+ "eval_count": 802,
+ "prompt_eval_s": 3.289641,
+ "eval_s": 19.909301,
+ "load_s": 0.776126125,
+ "total_s": 23.987912375,
+ "tok_per_s": 40.28,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:8b-q4_K_M    500a1f067a9f    5.3 GB    100% GPU     5120       llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:8b-q4_K_M",
+    "model": "qwen3:8b-q4_K_M",
+    "size": 5308866887,
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "8.2B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-22T01:12:52.436811+01:00",
+    "size_vram": 5308866887,
+    "context_length": 5120,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1703.56,
+  "swap_max_mb": 1703.56,
+  "max_ollama_rss_mb": 5951,
+  "max_load1": 5.33,
+  "cargo_seen_running": true,
+  "min_free_pct": 53,
+  "samples": 11,
+  "abort": null
+ },
+ "plan": {
+  "v": "D",
+  "n": "549",
+  "bytes": 4372,
+  "est_tokens": 2274,
+  "num_predict": 2500,
+  "num_ctx": 5120,
+  "fits": true,
+  "kv_gib": 0.7
+ },
+ "load_end": 6.42529296875,
+ "free_pct_end": 52,
+ "phase": "cold",
+ "model": "qwen3:8b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1703.56,
+  "claude_procs": 3,
+  "free_pct": 76,
+  "load1": 5.265625
+ },
+ "truncation_in_server_log": false
+}

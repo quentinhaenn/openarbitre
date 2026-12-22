@@ -1,0 +1,74 @@
+{
+ "v": "A",
+ "n": "549",
+ "nonce": "cold",
+ "wall_s": 54.95,
+ "error": null,
+ "content": "{\n  \"summary\": [\n    \"[d-o-module-rust:anvil_diff::analyzers] Module rust:anvil_diff::analyzers is created. [d-o-module-rust:anvil_diff::analyzers::files] Module rust:anvil_diff::analyzers::files is created. [d-o-module-rust:anvil_diff::analyzers::impact] Module rust:anvil_diff::analyzers::impact is created. [d-o-module-rust:anvil_diff::analyzers::laws] Module rust:anvil_diff::analyzers::laws is created. [d-o-module-r锈\" ],\n    \"consequences\": [\n      \"[d-o-module-rust:anvil_diff::analyzers] The module rust:anvil_diff::analyzers is created. [d-o-module-rust:anvil_diff::analyzers::files] The module rust:anvil_diff::analyzers::files is created. [d-o-module-rust:anvil_diff::analyzers::impact] The module rust:anvil_diff::analyzers::impact is created. [d-o-module-rust:anvil_diff::analyzers::laws] The module rust:anvil_diff::analyzers::laws is created\",\n      \"[d-o-module-rust:anvil_diff::analyzers::rules] The module rust:anvil_diff::analyzers::rules is created. [d-o-module-rust:anvil_diff::analyzers::structural] The module rust:anvil_diff::analyzers::structural is created. [d-o-module-rust:anvil_diff::analyzers::symbols] The module rust:anvil_diff::analyzers::symbols is created. [d-o-module-rust:anvil_diff::analyzers::tests] The module rust:anvil_diff・\" ],\n      \"uncertainties\": [\n        \"[o-callers-crates/diff/src/analyzers/symbols.rs::Spans] The callers of crates/diff/src/analyzers/symbols.rs::Spans are unknown. [o-callers-crates/diff/src/analyzers/symbols.rs::annotate] The callers of crates/diff/src/analyzers/symbols.rs::annotate are unknown. [o-callers-crates/diff/src/analyzers/symbols.rs::innermost] The callers of crates/diff/src/analyzers/symbols.rs::innermost are unknown\"\n      ]\n    }",
+ "done_reason": "stop",
+ "prompt_eval_count": 15525,
+ "eval_count": 505,
+ "prompt_eval_s": 41.675624,
+ "eval_s": 12.470513,
+ "load_s": 0.775162959,
+ "total_s": 54.95152525,
+ "tok_per_s": 40.5,
+ "ps": "NAME               ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen3:4b-q4_K_M    2bfd38a7daaf    6.4 GB    100% GPU     24576      llamacpp    9 minutes from now",
+ "ps_json": {
+  "models": [
+   {
+    "name": "qwen3:4b-q4_K_M",
+    "model": "qwen3:4b-q4_K_M",
+    "size": 6429563944,
+    "digest": "2bfd38a7daaf4b1037efe517ccb73d1a3bbd4822cf89f1a82be1569050a114e0",
+    "details": {
+     "parent_model": "",
+     "format": "gguf",
+     "family": "qwen3",
+     "families": [
+      "qwen3"
+     ],
+     "parameter_size": "4.0B",
+     "quantization_level": "Q4_K_M"
+    },
+    "expires_at": "2026-12-21T23:15:10.063243+01:00",
+    "size_vram": 6429563944,
+    "context_length": 24576,
+    "runner": "llamacpp"
+   }
+  ]
+ },
+ "monitor": {
+  "max_pressure_level": 1,
+  "swap_start_mb": 1767.56,
+  "swap_max_mb": 1767.56,
+  "max_ollama_rss_mb": 6258,
+  "max_load1": 4.94,
+  "cargo_seen_running": false,
+  "min_free_pct": 50,
+  "samples": 26,
+  "abort": null
+ },
+ "plan": {
+  "v": "A",
+  "n": "549",
+  "bytes": 47296,
+  "est_tokens": 21749,
+  "num_predict": 2500,
+  "num_ctx": 24576,
+  "fits": true,
+  "kv_gib": 3.38
+ },
+ "load_end": 3.95166015625,
+ "free_pct_end": 52,
+ "phase": "cold",
+ "model": "qwen3:4b-q4_K_M",
+ "initial": {
+  "level": 1,
+  "swap_mb": 1767.56,
+  "claude_procs": 3,
+  "free_pct": 77,
+  "load1": 3.71826171875
+ },
+ "truncation_in_server_log": true
+}

@@ -1,0 +1,22 @@
+('B', '539') {'bytes': 1535, 'est_tokens': 1096, 'num_ctx': 4096, 'kv_gib': 0.56, 'fits': True}
+('B', '549') {'bytes': 2506, 'est_tokens': 1581, 'num_ctx': 4096, 'kv_gib': 0.56, 'fits': True}
+('B', '505') {'bytes': 4234, 'est_tokens': 2468, 'num_ctx': 4096, 'kv_gib': 0.56, 'fits': True}
+('C', '539') {'bytes': 7389, 'est_tokens': 3881, 'num_ctx': 6144, 'kv_gib': 0.84, 'fits': True}
+('C', '549') {'bytes': 9317, 'est_tokens': 4833, 'num_ctx': 7168, 'kv_gib': 0.98, 'fits': True}
+('C', '505') {'bytes': 13685, 'est_tokens': 6920, 'num_ctx': 9216, 'kv_gib': 1.27, 'fits': True}
+('A', '539') {'bytes': 13374, 'est_tokens': 6329, 'num_ctx': 9216, 'kv_gib': 1.27, 'fits': True}
+('A', '549') {'bytes': 47296, 'est_tokens': 21749, 'num_ctx': 24576, 'kv_gib': 3.38, 'fits': True}
+ollama on PATH: /opt/homebrew/bin/ollama | pressure level: 1 | swap MB: 7291.62 | claude procs: 10 | cargo running: True | load: 4.30322265625
+4b B 539 cold 6.2 399 243 68.78 None 1
+4b B 539 warm 4.31 399 253 68.84 None 1
+4b B 549 cold 10.87 688 614 67.46 None 1
+4b B 549 warm 11.12 688 674 67.19 None 1
+4b B 505 cold 23.37 1199 1351 64.45 None 1
+4b B 505 warm 24.51 1199 1452 64.26 None 1
+4b C 539 cold 11.25 1979 481 63.59 None 1
+4b C 539 warm 10.86 1979 484 63.53 None 1
+4b C 549 cold 18.64 2624 837 60.91 None 1
+4b C 549 warm 16.78 2624 746 61.19 None 1
+4b C 505 cold 43.04 4001 1800 51.21 None 1
+4b C 505 warm 7.97 None None None aborted: memory pressure level 2 2
+ollama processes left: none
