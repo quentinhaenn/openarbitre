@@ -1,23 +1,24 @@
 // Review by decision (C.3, G3 Lamp-lit desk). Live pull requests are read through diff.report, diff.excerpt and diff.summary; B's fixtures are the examples (ST-231). Verdicts are sent for live ones only.
-import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronRight } from 'lucide-react'
 import '../g3.css'
-import { checksRow, linkDecisions, mergeHereOff, mergeRow, rulesRow, short, unjudgedWords, unsettledLine, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
+import { checksRow, linkDecisions, mergeHereOff, mergeRow, recordedWords, rulesRow, short, unjudgedWords, unsettledLine, verdictsRow, type GateRead, type LedgerRow, type Listed } from '../gateReads.ts'
 import { byPath, expand, hunks, pick, windowOf, type Excerpt, type Window } from '../excerpt.ts'
-import { groupBy, observationWarnings, quoteFolds, quoteWords, reading, storyWords, unexplainedWarning } from '../folds.ts'
+import { groupBy, observationWarnings, quoteFolds, quoteWords, rankDecisions, risks, storyWords, unexplainedWarning, usesOf, type Ranked, type Risk } from '../folds.ts'
 import { FIXTURES, type Fixture } from '../fixtures/index.ts'
 import { hallmarkOf } from '../hallmark.ts'
 import { Rune } from '../marks.tsx'
-import { buildModel, spelled, visible, type DecView, type EvView, type Model, type StmtView, type UnxView } from '../renderDecision.ts'
+import { buildModel, spelled, visible, type DecView, type EvView, type Model, type ObsView, type StmtView, type UnxView } from '../renderDecision.ts'
 import { gate, proofs, step, type Target } from '../proofs.ts'
 import { morph, morphTo } from '../morph.ts'
 import { mechanicalWords, readWords, REGISTER_HINT, ROLE_HINT, runWords, unexplainedWords } from '../reportWords.ts'
 import { blockRequests, excerptRef, live, loadReport, locatorOfSel, readWindow, selOf } from '../live.ts'
 import { countWords, groupPrs, readClosed, writeClosed, type RepoGroup } from '../prGroups.ts'
 import { NO_PROJECT } from '../projects.ts'
-import { ENVIRONMENTS } from '../prs.ts'
+import { COVERAGE_WORDS, ENVIRONMENTS, RISK_WORDS } from '../prs.ts'
 import { mergeBlockedLines, reviewRows, type RDecision, type ReviewRow } from '../review.ts'
-import { go, hashOf, parseRoute, useRoute } from '../route.ts'
+import { go, hashOf, parseRoute, useRoute, type Route } from '../route.ts'
 import { useScope } from '../scope.ts'
 import { useMedia } from '../shell.tsx'
 import { LOAD_TIMEOUT_MS } from '../loading.ts'
@@ -57,8 +58,6 @@ const closeInspect = () => {
   // another source may be opened before the transition starts: it stays
   morph(() => { if (proofs.target() === t) proofs.inspect(null) }, () => { const b = back(); if (b && !proofs.target() && free()) (b.focus({ preventScroll: true }), b.scrollIntoView({ block: 'nearest' })) })
 }
-const focusId = (id: string) => { const el = document.getElementById(id); el?.scrollIntoView({ block: 'start' }); el?.focus({ preventScroll: true }) }
-const focusDec = (id: string) => focusId(`dec-${id}`)
 /** The reading column follows the proof shown beside it: a row out of view comes to the middle, a visible one stays put. */
 const scrollNear = (el: HTMLElement | null) => {
   const box = el?.closest('.fr')?.getBoundingClientRect()
@@ -67,7 +66,36 @@ const scrollNear = (el: HTMLElement | null) => {
 }
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const SIGN = { add: '+', del: '−', ctx: ' ' }
-const scrolls = new Map<string, number>()
+const scrolls = new Map<string, number[]>() // the place left on each summary: [.fr, main]
+const scrollers = () => [document.querySelector('[data-g3] .fr'), document.querySelector('main')]
+const positions = () => scrollers().map((x) => x?.scrollTop ?? 0)
+/** From the summary one history entry is added; from a decision it is replaced, so Back returns in one step (AC-6). */
+function toDecision(r: Route, id: string, fx: Fixture, shown: string | null) {
+  if (shown === id) return
+  if (shown === null) {
+    scrolls.set(fx.id, positions())
+    location.hash = hashOf({ ...r, g: id })
+    history.replaceState({ g3: true }, '')
+  } else {
+    history.replaceState(history.state, '', hashOf({ ...r, g: id }))
+    dispatchEvent(new HashChangeEvent('hashchange'))
+  }
+}
+function toSummary(r: Route) {
+  if (history.state?.g3) return history.back()
+  history.replaceState(null, '', hashOf({ ...r, g: undefined }))
+  dispatchEvent(new HashChangeEvent('hashchange'))
+}
+/** Opens what holds a row (`path`, outermost first), then scrolls to it and gives it the focus. */
+function reveal(path: string[], tries = 30): void {
+  const el = document.querySelector<HTMLElement>(`[data-g3] .folio ${path[0]}, [data-g3] ${path[0]}`)
+  if (!el) return void (tries && requestAnimationFrame(() => reveal(path, tries - 1)))
+  for (let d = el.parentElement?.closest('details'); d; d = d.parentElement?.closest('details')) d.open = true
+  if (path.length > 1) return ((el as HTMLDetailsElement).open = true, reveal(path.slice(1)))
+  if (el instanceof HTMLDetailsElement && el.dataset.fold) el.open = true
+  const to = el instanceof HTMLDetailsElement ? el.querySelector('summary')! : el
+  requestAnimationFrame(() => (to.focus({ preventScroll: true }), to.scrollIntoView({ block: 'center' })))
+}
 const openFolds = new Set<string>() // the folds left open, so that a restored position means the same thing
 
 const St = ({ rune, tone, children }: { rune: string; tone?: string; children: ReactNode }) => <span className={`st ${tone ?? ''}`}><Rune id={rune} />{children}</span>
@@ -174,49 +202,28 @@ function nextSource(fx: Fixture, ds: DecView[], from: number): { d: DecView; e: 
   }
   return null
 }
-const openNext = (fx: Fixture, from: number, by?: HTMLElement) => {
-  const n = nextSource(fx, modelOf(fx).decisions ?? [], from)
-  if (n) inspect(fx.id, n.d.id, n.e.key, by ?? document.querySelector<HTMLElement>(`.evb[data-key="${CSS.escape(n.e.key)}"]`) ?? undefined)
+/** Opens the next unread source, on the page of its decision. */
+function openNext(fx: Fixture, ds: DecView[], from: number, r: Route, shown: string | null, by?: HTMLElement) {
+  const n = nextSource(fx, ds, from)
+  if (!n) return
+  const there = n.d.id === shown
+  if (!there) toDecision(r, n.d.id, fx, shown)
+  // a row not drawn yet cannot take the focus back: a detached node makes closeInspect look for it
+  inspect(fx.id, n.d.id, n.e.key, by ?? (there ? document.querySelector<HTMLElement>(`.evb[data-key="${CSS.escape(n.e.key)}"]`) ?? undefined : document.createElement('i')))
 }
 
-/** The one next step, always in the same place: open the next unread source, until none is left. */
-function NextStep({ fx, ds, cur }: { fx: Fixture; ds: DecView[]; cur: string | null }) {
+/** The one next step, always in the same place: the first decision, then the next unread source, until none is left. */
+function NextStep({ fx, ds, shown }: { fx: Fixture; ds: DecView[]; shown: string | null }) {
   useProofs()
-  const from = Math.max(0, ds.findIndex((d) => d.id === cur))
+  const r = useRoute()
+  if (shown === null) return ds.length ? <a className="next" href={hashOf({ ...r, g: ds[0].id })} onClick={(e) => (e.preventDefault(), toDecision(r, ds[0].id, fx, null))}><span className="nl">Start with decision 1</span><kbd aria-label="key j">j</kbd></a> : null
+  const from = Math.max(0, ds.findIndex((d) => d.id === shown))
   const n = nextSource(fx, ds, from)
   if (!ds.some((d) => d.evidence.length)) return null
   const unread = ds.reduce((s, d) => s + proofs.unread(fx.id, d.id, d.evidence), 0)
   return n
-    ? <button type="button" className="next" title={sourceTitle(n.e)} onClick={(ev) => openNext(fx, from, ev.currentTarget)}><span className="nl">Next source</span><span className="nc">Decision {n.d.index} · {n.e.claim}</span><kbd aria-label="key o">o</kbd></button>
+    ? <button type="button" className="next" title={sourceTitle(n.e)} onClick={(ev) => openNext(fx, ds, from, r, shown, n.d.id === shown ? ev.currentTarget : undefined)}><span className="nl">Next source</span><span className="nc">Decision {n.d.index} · {n.e.claim}</span><kbd aria-label="key o">o</kbd></button>
     : unread ? <span className="next"><Rune id="perthro" />{plural(unread, 'source')} could not be read</span> : <span className="next done"><Rune id="dagaz" />Every source opened</span>
-}
-
-/** The decision under the reading line (35 % down the window), read from where the articles sit; 'past' below the last one. */
-function useCurrent(fx: Fixture, ids: string[]): string | null {
-  const [cur, setCur] = useState<string | null>(null)
-  useEffect(() => {
-    const pick = () => {
-      const line = innerHeight * 0.35
-      let c: string | null = null
-      for (const id of ids) if ((document.getElementById(`dec-${id}`)?.getBoundingClientRect().top ?? Infinity) <= line) c = id
-      const last = document.getElementById(`dec-${ids.at(-1)}`)
-      // a short page ends before the last decision can pass the line
-      const page = scrollers.find((s) => s && getComputedStyle(s).overflowY !== 'visible') // .fr, or main on a phone
-      const atEnd = !!page && page.scrollTop > 0 && page.scrollTop + page.clientHeight >= page.scrollHeight - 2
-      setCur(last && last.getBoundingClientRect().bottom < (atEnd ? innerHeight / 2 : line) ? 'past' : c)
-    }
-    const scrollers = [document.querySelector('[data-g3] .fr'), document.querySelector('main')]
-    let raf = 0
-    const on = () => (cancelAnimationFrame(raf), (raf = requestAnimationFrame(pick)))
-    scrollers.forEach((s) => s?.addEventListener('scroll', on, { passive: true }))
-    addEventListener('resize', on)
-    const sized = new ResizeObserver(on) // a fold opened or closed moves the decisions without a scroll
-    const sheet = document.querySelector('[data-g3] .sheet')
-    if (sheet) sized.observe(sheet)
-    pick()
-    return () => (cancelAnimationFrame(raf), sized.disconnect(), scrollers.forEach((s) => s?.removeEventListener('scroll', on)), removeEventListener('resize', on))
-  }, [fx.id])
-  return cur
 }
 
 /** One source row: the whole row opens it in the reader, the one place its text is shown. */
@@ -292,9 +299,9 @@ function Arg({ role, s }: { role: string; s: StmtView }) {
   )
 }
 
-function Side({ label, s }: { label: string; s: StmtView }) {
+function Side({ label, s, side }: { label: string; s: StmtView; side: 'before' | 'after' }) {
   return (
-    <div className={`side ${label.toLowerCase()}`} data-register={s.register}>
+    <div className={`side ${side}`} data-register={s.register}>
       <div className="lbl">{label}<span className="reg" title={REGISTER_HINT[s.register]}><Rune id={s.rune} />{s.word}</span></div>
       <p className="t">{s.text}</p><Quote q={s.quote} />
     </div>
@@ -308,16 +315,18 @@ function Decision({ fx, d, m, judge }: { fx: Fixture; d: DecView; m: Model; judg
   // the model words an unknown reason as a statement: the report says which it is
   const reason = fx.report.decisions?.find((x) => x.id === d.id)?.rationale === 'unknown' ? null : d.rationale
   const missing = missingLine({ before: d.before, after: d.after, reason })
+  const covered = coverage(judge, d.id)
+  const uncited = loose(m, d)
   return (
     <article id={`dec-${d.id}`} tabIndex={-1} aria-labelledby={`dec-${d.id}-h`}>
       <h2 className="decision-title" id={`dec-${d.id}-h`}>
-        <span className="runhead">Decision {d.index}</span>
-        <span className="category">{d.category} · {d.importance}</span>
+        <span className="runhead">Decision {d.index} of {d.of}</span>
+        <span className="category">{RISK_WORDS[judge.byId.get(d.id)?.risk ?? 'unknown']} · {d.category}</span>
       </h2>
       {(d.before || d.after) && (
         <div className="ba">
-          {d.before && <Side label="Before" s={d.before} />}
-          {d.after && <Side label="After" s={d.after} />}
+          {d.before && <Side label="Before" side="before" s={d.before} />}
+          {d.after && <Side label={d.before ? 'After' : 'What changes'} side="after" s={d.after} />}
         </div>
       )}
       {missing && <p className="hintl missing">{missing}</p>}
@@ -331,6 +340,7 @@ function Decision({ fx, d, m, judge }: { fx: Fixture; d: DecView; m: Model; judg
           </div>
         )}
       </dl>
+      <Consequences fx={fx} d={d} m={m} />
       <section className="evd" aria-label={`Sources of decision ${d.index}`}>
         <div className="eh">
           <h3 className="runhead">Sources</h3>
@@ -341,6 +351,7 @@ function Decision({ fx, d, m, judge }: { fx: Fixture; d: DecView; m: Model; judg
         {d.guarantees.length > 0 && <ul className="guars">{d.guarantees.map((g, i) => <GuarRow key={g.words} fx={fx} d={d} g={g} i={i} />)}</ul>}
       </section>
       <Verdicts fx={fx} d={d} m={m} judge={judge} />
+      <p className="hintl">{covered ? `${COVERAGE_WORDS[covered]}.` : 'Whether a rule covers it is not known.'}{uncited > 0 && ` ${plural(uncited, 'changed line')} of its files ${uncited === 1 ? 'is' : 'are'} in no decision.`}</p>
     </article>
   )
 }
@@ -355,6 +366,39 @@ function Unexplained({ fx, u }: { fx: Fixture; u: UnxView }) {
       {u.path && ls.length > 0 && <Code fx={fx} ev={{ side, path: u.path }} range={{ start: Math.min(...ls), end: Math.max(...ls) }} />}
     </div>
   )
+}
+
+/** One observation of an analyzer: its sources under one closed row. */
+function Observation({ fx, u }: { fx: Fixture; u: ObsView }) {
+  return u.evidence.length > 0
+    ? <Lazy id={`${fx.id} observation:${u.id}`} data-observation={u.id} className="fold sub" summary={<><span title={REGISTER_HINT.fact}><St rune="struck-block">observed</St></span><span>{u.text}</span><span className="t-fine">{plural(u.evidence.length, 'source')}</span>{u.evidence.some((e) => e.role === 'contradicts') && <span className="xw"><Rune id="cross" />contradicts</span>}</>}>
+        {() => <ol className="evl">{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</ol>}
+      </Lazy>
+    : <div data-observation={u.id} tabIndex={-1} className="unad"><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} /></div>
+}
+
+/** What the analyzers observed about a decision; the first three, then the rest folded. */
+function Consequences({ fx, d, m }: { fx: Fixture; d: DecView; m: Model }) {
+  const ids = fx.report.decisions?.find((x) => x.id === d.id)?.observations ?? []
+  const own = ids.flatMap((id) => m.observations.find((o) => o.id === id) ?? []).sort((a, b) => b.evidence.length - a.evidence.length)
+  if (!own.length) return <p className="hintl missing">The report cites no observation for this decision.</p>
+  return (
+    <section className="csq" aria-label={`Consequences of decision ${d.index}`}>
+      <h3 className="runhead">Consequences</h3>
+      {own.slice(0, 3).map((u) => <Observation key={u.id} fx={fx} u={u} />)}
+      {own.length > 3 && <Lazy id={`${fx.id} more:${d.id}`} className="fold sub" summary={<span>{own.length - 3} more observations</span>}>{() => own.slice(3).map((u) => <Observation key={u.id} fx={fx} u={u} />)}</Lazy>}
+    </section>
+  )
+}
+
+/** The changed lines of the files of a decision that no decision cites. */
+const loose = (m: Model, d: DecView) => m.unexplained.filter((u) => d.evidence.some((e) => e.path === u.path)).reduce((n, u) => n + u.lines.length, 0)
+
+/** The coverage of a decision, `null` when nothing says it. */
+function coverage(judge: Judge, id: string): string | null {
+  if (judge.gate.kind === 'read' && judge.gate.rules?.length === 0) return 'uncovered'
+  const c = judge.byId.get(id)?.coverage
+  return c === undefined || c === 'unknown' ? null : c
 }
 
 /** A closed section: what it holds is built only while it is open. `id` keeps it open when the page comes back. */
@@ -380,20 +424,22 @@ function Passages({ m, items }: { m: Model; items: { id: string }[] }) {
   })
 }
 
-function Quotes({ fx, m }: { fx: Fixture; m: Model }) {
-  const q = quoteFolds(fx.report.declared, fx.comparison)
-  const group = (key: string, title: string, items: { id: string }[]) => <Lazy key={key} id={`${fx.id} ${key}`} className="fold sub" summary={<Head as="h4" title={title} words={plural(items.length, 'passage')} />}>{() => <Passages m={m} items={items} />}</Lazy>
+/** `only` limits the depth to the files of one decision (AC-5); `scope` keeps its folds apart. */
+function Quotes({ fx, m, only }: { fx: Fixture; m: Model; only?: { files: Set<string>; scope: string } }) {
+  const q = quoteFolds(only ? fx.report.declared?.filter((x) => x.source === 'comment' && only.files.has(x.path ?? '')) : fx.report.declared, fx.comparison)
+  const id = `${fx.id} ${only?.scope ?? ''}`
+  const group = (key: string, title: string, items: { id: string }[]) => <Lazy key={key} id={`${id} ${key}`} className="fold sub" summary={<Head as="h4" title={title} words={plural(items.length, 'passage')} />}>{() => <Passages m={m} items={items} />}</Lazy>
   return (
     <>
       {q.changed.length + q.unchanged.length > 0 && (
-        <Lazy id={`${fx.id} stories`} data-fold="stories" summary={<Head as="h3" title="Stories and specifications" words={storyWords(q)} />}>{() => <>
+        <Lazy id={`${id} stories`} data-fold="stories" summary={<Head as="h3" title="Stories and specifications" words={storyWords(q)} />}>{() => <>
           {q.changed.length > 0 && <><h3 className="runhead">Changed here</h3><Passages m={m} items={q.changed} /></>}
           {q.compared && q.unchanged.length > 0 && <h3 className="runhead">Not changed here</h3>}
           {q.unchanged.map((g) => group(`story:${g.story}`, visible(g.story), g.items))}
         </>}</Lazy>
       )}
       {q.commits.length + q.comments.length + q.other.length > 0 && (
-        <Lazy id={`${fx.id} quotes`} data-fold="quotes" summary={<Head as="h3" title="Commit messages and comments" words={quoteWords(q)} />}>{() => <>
+        <Lazy id={`${id} quotes`} data-fold="quotes" summary={<Head as="h3" title={only ? 'Code comments' : 'Commit messages and comments'} words={quoteWords(q)} />}>{() => <>
           {q.commits.length > 0 && group('commits', 'Commit messages', q.commits)}
           {q.comments.map((g) => group(`comment:${g.path}`, visible(g.path), g.items))}
           <Passages m={m} items={q.other} />
@@ -407,23 +453,22 @@ function Observations({ fx, m }: { fx: Fixture; m: Model }) {
   const warn = observationWarnings(m.unaddressed.map((u) => u.id), fx.comparison).join(' · ')
   return (
     <Lazy id={`${fx.id} observations`} data-fold="observations" summary={<Head title="Unaddressed observations" words={`${m.unaddressed.length} seen by an analyzer, cited by no decision`} warn={warn} />}>
-      {() => m.unaddressed.map((u) => u.evidence.length > 0
-          ? <Lazy key={u.id} id={`${fx.id} observation:${u.id}`} data-observation={u.id} className="fold sub" summary={<><span title={REGISTER_HINT.fact}><St rune="struck-block">observed</St></span><span>{u.text}</span><span className="t-fine">{plural(u.evidence.length, 'source')}</span>{u.evidence.some((e) => e.role === 'contradicts') && <span className="xw"><Rune id="cross" />contradicts</span>}</>}>
-              {() => <ol className="evl">{u.evidence.map((e) => <Evidence key={e.key} fx={fx} e={e} id={u.id} />)}</ol>}
-            </Lazy>
-          : <div key={u.id} data-observation={u.id} className="unad"><Stmt s={{ register: 'fact', word: 'observed', rune: 'struck-block', text: u.text, quals: [] }} /></div>)}
+      {() => m.unaddressed.map((u) => <Observation key={u.id} fx={fx} u={u} />)}
     </Lazy>
   )
 }
 
 /** One closed fold per file; the code of a file is read when it opens. */
-function Unexplaineds({ fx, m }: { fx: Fixture; m: Model }) {
-  if (!m.unexplained.length) return <h2 className="dh"><span className="runhead">Unexplained changes</span><span className="dt">{unexplainedWords(0, m.accounting)}</span></h2>
+function Unexplaineds({ fx, m, only }: { fx: Fixture; m: Model; only?: { files: Set<string>; scope: string } }) {
+  const us = only ? m.unexplained.filter((u) => only.files.has(u.path ?? '')) : m.unexplained
+  if (!us.length) return only ? null : <h2 className="dh"><span className="runhead">Unexplained changes</span><span className="dt">{unexplainedWords(0, m.accounting)}</span></h2>
+  const id = `${fx.id} ${only?.scope ?? ''}`
+  const lines = us.reduce((n, u) => n + u.lines.length, 0)
   return (
-    <Lazy id={`${fx.id} unexplained`} data-fold="unexplained" summary={<Head title="Unexplained changes" words={unexplainedWords(m.unexplained.length, m.accounting)} warn={unexplainedWarning(m.accounting)} />}>{() => <>
-      {groupBy(m.unexplained, (u) => u.path ?? '').map(([path, us]) => (
-        <Lazy key={path} id={`${fx.id} file:${path}`} data-file={path} className="fold sub" summary={<><span className="mono">{path ? visible(path) : 'path not in the comparison'}</span><span className="t-fine">{plural(us.length, 'block')}</span></>}>
-          {() => us.map((u) => <Unexplained key={u.key} fx={fx} u={u} />)}
+    <Lazy id={`${id} unexplained`} data-fold="unexplained" summary={<Head title="Unexplained changes" words={only ? plural(us.length, 'block') : unexplainedWords(us.length, m.accounting)} warn={only ? `${plural(lines, 'line')} no decision explains` : unexplainedWarning(m.accounting)} />}>{() => <>
+      {groupBy(us, (u) => u.path ?? '').map(([path, in_]) => (
+        <Lazy key={path} id={`${id} file:${path}`} data-file={path} className="fold sub" summary={<><span className="mono">{path ? visible(path) : 'path not in the comparison'}</span><span className="t-fine">{plural(in_.length, 'block')}</span></>}>
+          {() => in_.map((u) => <Unexplained key={u.key} fx={fx} u={u} />)}
         </Lazy>
       ))}
       <p className="hintl">{fx.live ? 'Asking about these lines or for a correction is not available yet.' : 'Ask about these lines, ask for a correction and examine: not served by the fixture.'}</p>
@@ -447,14 +492,15 @@ function Mechanical({ m }: { m: Model }) {
 const DIFF_CAP = 60
 type Diff = { wins: Window[]; asked: number; total: number; failed: string | null } | 'loading'
 
-function FullDiff({ fx }: { fx: Fixture }) {
+function FullDiff({ fx, only }: { fx: Fixture; only?: { files: Set<string>; scope: string } }) {
   const { repos } = useContext(Repos)
-  const [open, setOpen] = useState(false)
+  const id = `${fx.id} ${only?.scope ?? ''} diff`
+  const [open, setOpen] = useState(openFolds.has(id))
   const [expanded, setExpanded] = useState<string | null>(null)
   const [diff, setDiff] = useState<Diff | null>(null)
   const loadDiff = async () => {
     if (!repos) return
-    const all = fx.comparison ? blockRequests(fx.comparison, Infinity) : []
+    const all = (fx.comparison ? blockRequests(fx.comparison, Infinity) : []).filter((q) => !only || only.files.has(q.path))
     const asked = all.slice(0, DIFF_CAP)
     setDiff('loading')
     const rs = await Promise.all(asked.map((q) => readWindow(fx, repos, q.path, q.side, q, 0, q.side === 'old' ? 'del' : 'add')))
@@ -462,12 +508,12 @@ function FullDiff({ fx }: { fx: Fixture }) {
     setDiff({ wins: rs.flatMap((r) => (r.ok ? [r.w] : [])), asked: asked.length, total: all.length, failed: bad && !bad.ok ? bad.text : null })
   }
   const wins = fx.live ? (diff && diff !== 'loading' ? diff.wins : []) : fx.windows
-  const files = byPath(wins)
+  const files = byPath(wins).filter((f) => !only || only.files.has(f.path))
   const line = (n: number, text: string, kind: keyof typeof SIGN) => (
     <div key={kind + n} className={`ln ${kind}`}><span className="n">{n}</span><span className="sg">{SIGN[kind]}</span><span className="tx">{spelled(text)}</span></div>
   )
   return (
-    <details className="fold file-diff" onToggle={(e) => { setOpen(e.currentTarget.open); if (fx.live && e.currentTarget.open && !diff) void loadDiff() }}>
+    <details className="fold file-diff" data-fold="diff" open={open} onToggle={(e) => { if (e.target !== e.currentTarget) return; const on = e.currentTarget.open; openFolds[on ? 'add' : 'delete'](id); setOpen(on); if (fx.live && on && !diff) void loadDiff() }}>
       <summary><span className="runhead">File changes</span><span className="t-fine">{fx.live ? (diff === 'loading' ? 'reading through diff.excerpt…' : diff ? `${files.length} files · the changed ranges of ${diff.wins.length} of ${diff.total} block sides` : 'read when opened') : files.length ? `${files.length} files · excerpts only` : 'No excerpts available'}</span></summary>
       {fx.live && !fx.comparison && <p className="hintl">The report carries no comparison, so no changed range is known to read.</p>}
       {fx.live && diff && diff !== 'loading' && <p className="hintl">Only the changed ranges of the comparison&apos;s blocks, no context{diff.total > diff.asked ? `; the first ${diff.asked} of ${diff.total} are read` : ''}{diff.failed ? `. Some could not be read: ${diff.failed}` : ''}.</p>}
@@ -513,88 +559,6 @@ function FullDiff({ fx }: { fx: Fixture }) {
   )
 }
 
-function Leaf({ fx, m, cur, judge, row, refresh }: { fx: Fixture; m: Model; cur: string | null; judge: Judge; row?: ReviewRow; refresh?: () => void }) {
-  const alert = m.alert
-  return (
-    <section className="sheet" aria-label={`Review of pull request ${m.pr}`}>
-      <div className="lf">
-        {m.decisions && m.decisions.length > 0 && (
-          <nav className="toc" aria-label="Decisions in this pull request">
-            <h2 className="sh"><span className="runhead">{m.decisions.length === 1 ? 'One decision' : `${m.decisions.length} decisions`}</span></h2>
-            <ol className="purpose">{m.decisions.map((d) => (
-              <li key={d.id} className={cur === d.id ? 'cur' : undefined}>
-                <a href={hashOf({ page: 'review', sel: fx.live ? selOf(fx.live.locator) : fx.id })} onClick={(e) => (e.preventDefault(), focusDec(d.id))}>
-                  <span className="num">{String(d.index).padStart(2, '0')}</span><span className="hl">{d.headline}</span>
-                  <span className="importance">{d.category} · {d.importance}</span>
-                </a>
-                {alert?.decision.id === d.id && (
-                  <div className="alert">
-                    <p><span className="al" title={ROLE_HINT[alert.evidence.role]}><Rune id="cross" />{alert.evidence.roleWord}</span>{alert.evidence.claim}</p>
-                    <button className="btn primary alert-inspect" aria-controls="ins" title={sourceTitle(alert.evidence)} onClick={(ev) => inspect(fx.id, alert.decision.id, alert.evidence.key, ev.currentTarget)}>View source <span aria-hidden>→</span></button>
-                    <span className="wh mono">{alert.where}</span>
-                  </div>
-                )}
-              </li>))}</ol>
-          </nav>
-        )}
-        {m.noDecisions && <div className="blk"><div className="m">{m.noAnalyzers
-          ? <Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text: 'No analyzer ran. Only change counts are available. Decisions, impact and test coverage are unknown.', quals: [] }} />
-          : <Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text: 'The analyzers ran and this report holds no decision.', quals: [] }} />}</div></div>}
-        {m.decisions === null && <div className="blk"><div className="m"><Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text: `${m.statusWords}. Anvil cannot say what changed, so nothing is listed and nothing is implied.`, quals: [] }} /></div></div>}
-        {m.owed.length > 0 && (
-          <div className="owed" role="group" aria-label="Refusals, independent of the current report">
-            {m.withdrawn.filter((w) => w.owed).map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: 'var(--text-base)/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at ? new Date(w.owed.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : ''} · {w.owed?.reason.replaceAll('_', ' ')}. The decision is withdrawn from the report (last state: {w.lastState.replaceAll('_', ' ')}, {w.reason.replaceAll('_', ' ')}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">{fx.live ? 'Acknowledge: not available yet.' : 'Acknowledge: not served by the fixture.'}</span></p></div>)}
-          </div>
-        )}
-        {m.withdrawn.some((w) => !w.owed) && (
-          <><h2 className="dh"><span className="runhead">Withdrawn decisions</span></h2>
-            <ul>{m.withdrawn.filter((w) => !w.owed).map((w) => <li key={w.id}><span className="mono">{w.id}</span> · {w.reason.replaceAll('_', ' ')}</li>)}</ul></>
-        )}
-        {(m.declared.length > 0 || m.bodyUnread) && m.decisions !== null && (
-          <><h2 className="dh"><span className="runhead">Declared intent</span><span className="dt">Quoted from the author&apos;s documents and commits, not checked against the code</span></h2>
-            {m.bodyUnread && <p className="hintl">The pull request description is not read.</p>}
-            <Quotes fx={fx} m={m} /></>
-        )}
-        {m.decisions?.map((d) => <Decision key={d.id} fx={fx} d={d} m={m} judge={judge} />)}
-        {fx.live && <GateSection gate={judge.gate} base={fx.report.base.resolved} rest={judge.rest} locator={fx.live.locator} head={m.head} listed={judge.listed} again={judge.again} />}
-        {m.unaddressed.length > 0 && <Observations fx={fx} m={m} />}
-        {(m.unexplained.length > 0 || m.accounting) && m.decisions !== null && (
-          <>
-            <Unexplaineds fx={fx} m={m} />
-            {m.accounting && <p className="counts"><b>{m.accounting.lines.total} changed lines</b> · {m.accounting.lines.cited} cited by a decision · {m.accounting.lines.uncited} not cited · blocks: {m.accounting.blocks.explained} explained, {m.accounting.blocks.partial} partial, {m.accounting.blocks.unexplained} unexplained</p>}
-            {m.noAnalyzers && m.unexplained.length > 0 && <p className="callout">Unexplained because nothing was run, not because nothing was found.</p>}
-          </>
-        )}
-        {m.accounting && m.decisions !== null && <Mechanical m={m} />}
-        {m.decisions !== null && <FullDiff fx={fx} />}
-        {m.limits.length > 0 && m.status === 'complete' && <div className="callout">{m.limits.map((l) => l.text).join(' · ')}</div>}
-        {m.reviewFieldsUnavailable && <p className="t-fine" style={{ marginTop: 18 }}>Review history is unavailable. This report does not say who reviewed this revision.</p>}
-        {fx.live && row?.state === 'open' && (
-          <>
-            <h2 className="dh"><span className="runhead">Merge</span><span className="dt">For the whole pull request, apart from the verdicts</span></h2>
-            <MergeBox key={row.head} pr={row} off={mergeHereOff(judge.listed, m.head)} blocked={judge.gate.kind === 'read' ? mergeBlockedLines(judge.gate.review.items) : []} note={unsettledLine(judge.gate)} onRefused={() => (judge.again(), refresh?.())} />
-          </>
-        )}
-      </div>
-    </section>
-  )
-}
-
-function DockRow({ fx, d, cur }: { fx: Fixture; d: DecView; cur: boolean }) {
-  useProofs()
-  const open = proofs.count(fx.id, d.id, d.evidence)
-  const g = gate(open, d.evidence.length)
-  return (
-    <div className={`progress${cur ? ' cur' : ''}`}>
-      <button className="progress-link" onClick={() => focusDec(d.id)} title={d.headline} aria-current={cur ? 'step' : undefined}>
-        Decision {d.index}
-        <span className={g.opened && !proofs.unread(fx.id, d.id, d.evidence) ? 'ok' : ''}>{d.evidence.length ? `${open}/${d.evidence.length} opened` : 'No evidence'}</span>
-      </button>
-      <Pips fx={fx} d={d} />
-    </div>
-  )
-}
-
 /** True once `ref` has scrolled above the top of its scroller. */
 function useGone(ref: { current: HTMLElement | null }, key: string): boolean {
   const [gone, setGone] = useState(false)
@@ -624,79 +588,345 @@ function Ledger({ rows, live }: { rows: LedgerRow[]; live: boolean }) {
   )
 }
 
-type GitHubRead = { label: string; error: string; refreshing: boolean; refresh: () => void } | null
-function Folio({ fx, listed, row, github }: { fx: Fixture; listed: Listed; row?: ReviewRow; github: GitHubRead }) {
-  const m = modelOf(fx)
-  const { gate: summary, again } = useGate(fx.live, m.head)
+/** The pull request's decisions, ranked, with what the gate says of them: one numbering for the whole page. */
+function useRanked(fx: Fixture | undefined, listed: Listed) {
+  const base = fx ? modelOf(fx) : null
+  const { gate: summary, again } = useGate(fx?.live, base?.head ?? '')
+  if (!fx || !base) return null
   const judge: Judge = { gate: summary, ...linkDecisions(fx.report, summary), listed, again }
-  const asked = useRoute().g // a decision of the summary, named by the old list
-  const led = useRef<string>(undefined)
-  useEffect(() => {
-    if (!asked) led.current = undefined
-    if (!asked || led.current === asked || summary.kind !== 'read') return
-    led.current = asked
-    const to = [...judge.byId].find(([, s]) => s.id === asked)
-    focusId(to ? `dec-${to[0]}` : `sum-${asked}`)
-  }, [asked, summary.kind]) // eslint-disable-line react-hooks/exhaustive-deps
-  const merge = fx.live ? mergeRow(listed, m.head, summary) : null
-  const rows = merge ? [checksRow(listed, m.head), rulesRow(summary), verdictsRow(summary, m.head), merge] : m.ledger
+  const rows = (base.decisions ?? []).map((d): Ranked => {
+    const item = judge.byId.get(d.id)
+    const ids = fx.report.decisions?.find((x) => x.id === d.id)?.observations ?? []
+    const cites = (fx.comparison?.observations ?? []).filter((o) => ids.includes(o.id))
+    return {
+      id: d.id, path: d.evidence[0]?.path ?? item?.files[0] ?? d.id, uses: cites.reduce((n, o) => n + usesOf(o), 0),
+      risk: item?.risk === 'high' || item?.risk === 'medium' || item?.risk === 'low' ? item.risk : null,
+      refused: item?.review === 'rejected', contradicted: [d, ...cites].some((x) => x.evidence.some((e) => e.role === 'contradicts')),
+    }
+  })
+  const rank = rankDecisions(rows)
+  const order = [...rank.listed, ...rank.rest]
+  const ds = base.decisions && order.map((id, i) => ({ ...base.decisions!.find((d) => d.id === id)!, index: i + 1 }))
+  const alert = base.alert && ds ? { ...base.alert, decision: ds.find((d) => d.id === base.alert!.decision.id)! } : base.alert
+  return { m: { ...base, decisions: ds, alert }, judge, rank, rows: new Map(rows.map((x) => [x.id, x])) }
+}
+type Ranking = NonNullable<ReturnType<typeof useRanked>>
+
+/** One ranked row: the sentence, then what there is to know before opening it. */
+function Row({ fx, d, view }: { fx: Fixture; d: DecView; view: Ranking }) {
+  useProofs()
+  const r = useRoute()
+  const { m, judge, rows } = view
+  const row = rows.get(d.id)!
+  const item = judge.byId.get(d.id)
+  const covered = coverage(judge, d.id)
+  const uncited = loose(m, d)
+  const failed = d.guarantees.filter((g) => ['fail', 'failed', 'violated'].includes(g.result)).length
+  const opened = proofs.count(fx.id, d.id, d.evidence)
+  const meta = [
+    RISK_WORDS[item?.risk ?? 'unknown'], d.category,
+    row.uses ? `used in ${plural(row.uses, 'place')} this change does not touch` : !m.noAnalyzers && 'no other use observed',
+    covered ? COVERAGE_WORDS[covered].toLowerCase() : 'rule coverage unknown',
+    uncited > 0 && `${plural(uncited, 'line')} it does not explain`,
+    row.contradicted && 'contradicted by a source',
+    d.risks.length > 0 && plural(d.risks.length, 'risk'),
+    d.questions.length > 0 && plural(d.questions.length, 'open question'),
+    failed > 0 && `${plural(failed, 'guarantee')} failed`,
+    item && recordedWords(item, m.head),
+    !item && judge.gate.kind === 'read' && 'not matched in the decision summary',
+  ].filter(Boolean).join(' · ')
+  const alert = m.alert
+  return (
+    <li>
+      <a data-dec={d.id} href={hashOf({ ...r, g: d.id })} onClick={(e) => (e.preventDefault(), toDecision(r, d.id, fx, null))}>
+        <span className="num">{String(d.index).padStart(2, '0')}</span><span className="hl">{d.headline}</span>
+        <span className="importance">{meta} · <b>{d.evidence.length ? `${plural(d.evidence.length, 'source')}, ${opened} opened` : 'no source: refuse only'}</b></span>
+      </a>
+      {alert?.decision.id === d.id && (
+        <div className="alert">
+          <p><span className="al" title={ROLE_HINT[alert.evidence.role]}><Rune id="cross" />{alert.evidence.roleWord}</span>{alert.evidence.claim}</p>
+          <button className="btn primary alert-inspect" aria-controls="ins" title={sourceTitle(alert.evidence)} onClick={(ev) => inspect(fx.id, alert.decision.id, alert.evidence.key, ev.currentTarget)}>View source <span aria-hidden>→</span></button>
+          <span className="wh mono">{alert.where}</span>
+        </div>
+      )}
+    </li>
+  )
+}
+
+/** What blocks the merge, as far as the page knows; it never says the merge is clear. */
+function blockersOf(rows: LedgerRow[]): { words: string; need: boolean }[] {
+  const by = (label: string) => rows.find((l) => l.label === label)
+  const merge = by('Merge')!
+  const need = [merge, by('Checks'), merge.state === 'need' ? undefined : by('Rules')].filter((l) => l?.state === 'need' && !(l.label === 'Rules' && l.word !== 'violated'))
+  if (need.length) return need.map((l) => ({ words: l!.text, need: true }))
+  return [{ words: merge.text.startsWith('GitHub reports no blocker') ? 'No blocker reported. The decision check runs when you merge' : merge.text, need: false }]
+}
+
+/** Where "Show it" goes: the row it is about, else its section; `null` when it has no place. */
+function placeOf(x: Risk, m: Model, report: Fixture['report']): string[] | null {
+  const at = x.at[0]
+  if (at !== undefined) {
+    if (m.unaddressed.some((u) => u.id === at)) return ['[data-fold=observations]', `[data-observation="${CSS.escape(at)}"]`]
+    // a decision, or the one that cites the observation
+    const d = m.decisions?.find((y) => y.id === at)?.id ?? report.decisions?.find((y) => y.observations?.includes(at))?.id
+    if (d) return [`.purpose a[data-dec="${CSS.escape(d)}"]`]
+  }
+  if (x.fold === 'merge') return ['[data-merge]']
+  if (x.fold === 'other') return ['[data-other]']
+  return x.fold ? [`[data-fold=${x.fold}]`] : null
+}
+
+/** "Risks and blockers": never folded, one closed line per risk (AC-2). */
+function Risks({ fx, view, list, rows }: { fx: Fixture; view: Ranking; list: Risk[]; rows: LedgerRow[] }) {
+  const { m, judge } = view
+  const blockers = blockersOf(rows).filter((b) => b.need || !m.owed.length)
+  return (
+    <section data-risks tabIndex={-1} aria-label="Risks and blockers">
+      <h2 className="dh first"><span className="runhead">Risks and blockers</span></h2>
+      <div data-blocker>
+        {m.owed.length > 0 && (
+          <div className="owed" role="group" aria-label="Refusals, independent of the current report">
+            {m.withdrawn.filter((w) => w.owed).map((w) => <div key={w.id} style={{ padding: '6px 0' }}><St rune="ehwaz" tone="need">{w.id} · still owed</St><p style={{ margin: '4px 0 0', font: 'var(--text-base)/1.4 var(--ui)' }}>Refused by you ({w.owed?.actor}) · {w.owed?.at ? new Date(w.owed.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }) + ' UTC' : ''} · {w.owed?.reason.replaceAll('_', ' ')}. The decision is withdrawn from the report (last state: {w.lastState.replaceAll('_', ' ')}, {w.reason.replaceAll('_', ' ')}). The refusal stays owed until you acknowledge the withdrawal. <span className="t-fine">{fx.live ? 'Acknowledge: not available yet.' : 'Acknowledge: not served by the fixture.'}</span></p></div>)}
+          </div>
+        )}
+        {blockers.map((b) => <p key={b.words} className="blk0"><St rune={b.need ? 'naudiz' : 'perthro'} tone={b.need ? 'need' : 'calm'}>{b.words}</St></p>)}
+      </div>
+      {judge.gate.kind === 'loading' && <p className="hintl" role="status">Reading the decision summary…</p>}
+      <ul className="risks">
+        {list.map((x) => { const place = placeOf(x, m, fx.report); return (
+          <li key={x.id}>
+            <details className="risk" data-risk={x.id} open={openFolds.has(`${fx.id} risk:${x.id}`)} onToggle={(e) => openFolds[e.currentTarget.open ? 'add' : 'delete'](`${fx.id} risk:${x.id}`)}>
+              <summary><Rune id="naudiz" /><span className="rt">{x.words}</span></summary>
+              <p className="rs">{x.names.join('; ')} {place && <button type="button" className="btn quiet" onClick={() => reveal(place)}>Show it</button>}</p>
+            </details>
+          </li>
+        ) })}
+      </ul>
+    </section>
+  )
+}
+
+/** Level 1 (AC-1): risks, then the ranked decisions. */
+function Summary({ fx, view, list, rows }: { fx: Fixture; view: Ranking; list: Risk[]; rows: LedgerRow[] }) {
+  const { m, judge, rank } = view
   const ds = m.decisions ?? []
-  const cur = useCurrent(fx, ds.map((d) => d.id))
-  const hero = useRef<HTMLElement>(null)
-  const gone = useGone(hero, fx.id)
-  const head = reading(cur, ds)
-  const d = head?.at === 'decision' ? ds.find((x) => x.id === head.id) : undefined
+  const ranked = (xs: DecView[]) => <ol className="purpose">{xs.map((d) => <Row key={d.id} fx={fx} d={d} view={view} />)}</ol>
+  const restId = `${fx.id} rest`
   return (
     <>
-    <div className="folio leaf">
+      <Risks fx={fx} view={view} list={list} rows={rows} />
+      {ds.length > 0 && (
+        <nav className="toc" aria-label="Decisions in this pull request">
+          <h2 className="dh"><span className="runhead">{ds.length === 1 ? 'One decision for you' : `${ds.length} decisions for you`}</span><span className="dt">Refused or contradicted first, then the highest risk, then the most used elsewhere</span></h2>
+          {ranked(ds.slice(0, rank.listed.length))}
+          {rank.rest.length > 0 && (
+            <details className="fold" data-rest open={openFolds.has(restId)} onToggle={(e) => openFolds[e.currentTarget.open ? 'add' : 'delete'](restId)}>
+              <summary><span className="runhead">{plural(rank.rest.length, 'more decision')}</span><span className="t-fine">highest risk inside: {rank.highest ?? 'unknown'}</span></summary>
+              {ranked(ds.slice(rank.listed.length))}
+            </details>
+          )}
+        </nav>
+      )}
+      {m.noDecisions && <div className="blk"><div className="m">{m.noAnalyzers
+        ? <Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text: 'No analyzer ran. Only change counts are available. Decisions, impact and test coverage are unknown.', quals: [] }} />
+        : <Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text: 'The analyzers ran and this report holds no decision.', quals: [] }} />}</div></div>}
+      {m.decisions === null && <div className="blk"><div className="m"><Stmt s={{ register: 'unknown', word: 'unknown', rune: 'perthro', text: `${m.statusWords}. Anvil cannot say what changed, so nothing is listed and nothing is implied.`, quals: [] }} /></div></div>}
+      {m.withdrawn.some((w) => !w.owed) && (
+        <><h2 className="dh"><span className="runhead">Withdrawn decisions</span></h2>
+          <ul>{m.withdrawn.filter((w) => !w.owed).map((w) => <li key={w.id}><span className="mono">{w.id}</span> · {w.reason.replaceAll('_', ' ')}</li>)}</ul></>
+      )}
+      {fx.live && <div data-other tabIndex={-1}><GateSection gate={judge.gate} base={fx.report.base.resolved} rest={judge.rest} locator={fx.live.locator} head={m.head} listed={judge.listed} again={judge.again} /></div>}
+    </>
+  )
+}
+
+/** "How this report was made": what the page does not need to judge. */
+function HowMade({ fx, m }: { fx: Fixture; m: Model }) {
+  return (
+    <Lazy id={`${fx.id} report`} data-fold="report" summary={<Head title="How this report was made" words={`${m.profile} profile · ${m.statusWords}`} />}>{() => <>
+      {fx.live && <p className="t-fine">Built by diff.report from the local clone: base {short(m.base)} ({fx.report.base.requested_ref ?? 'default branch'}), head {short(m.head)}. Reading stores the derived comparison and, for the pull request’s current head, the report. A verdict is recorded in the decision summary the merge gate reads.</p>}
+      {fx.live && <p className="t-fine">{runWords(fx.report.interpretation)}</p>}
+      <p className="stline"><span>{m.profile} profile</span><span>{m.statusWords}</span><span><span className="mono">{short(m.base)}</span> → <span className="mono">{short(m.head)}</span></span>{m.accounting && <span>{m.accounting.lines.cited} of {m.accounting.lines.total} lines cited</span>}</p>
+      {m.accounting && m.decisions !== null && <p className="counts"><b>{m.accounting.lines.total} changed lines</b> · {m.accounting.lines.cited} cited by a decision · {m.accounting.lines.uncited} not cited · blocks: {m.accounting.blocks.explained} explained, {m.accounting.blocks.partial} partial, {m.accounting.blocks.unexplained} unexplained</p>}
+      {m.noAnalyzers && m.unexplained.length > 0 && <p className="callout">Unexplained because nothing was run, not because nothing was found.</p>}
+      {m.limits.length > 0 && <div className="callout">{m.limits.map((l) => l.text).join(' · ')}</div>}
+      {m.reviewFieldsUnavailable && <p className="t-fine">Review history is unavailable. This report does not say who reviewed this revision.</p>}
+      {m.accounting && m.decisions !== null && <Mechanical m={m} />}
+      {!!m.decisions?.length && (
+        <details className="legend">
+          <summary>New here? How to read this page</summary>
+          <ol>
+            <li>Each decision is one change the agent made. Read what changed (Before, After), why, and what could break.</li>
+            <li>Sources are the proof. Open each one: its mark <span className="pip" aria-hidden="true" /> turns <span className="pip seen" aria-hidden="true" /> once you have looked.</li>
+            <li>A red <span className="xw"><Rune id="cross" />contradicts</span> means a source disagrees with the decision. Look at it first.</li>
+            <li>{fx.live ? 'You can refuse at any time, and accept once every source is open. A decision without a source cannot be accepted. Asking a question is not available yet.' : 'Accept waits for every source to be open; refuse and ask never do. Not on this sample data.'}</li>
+            <li><b>Next source</b>, at the bottom, always shows the next step. Keys: <kbd>j</kbd> <kbd>k</kbd> move between decisions, <kbd>o</kbd> opens the next source, <kbd>esc</kbd> goes back.</li>
+          </ol>
+        </details>
+      )}
+    </>}</Lazy>
+  )
+}
+
+/** The title of the open fold being read, `null` above the depth. */
+function useReadingFold(): string | null {
+  const [name, setName] = useState<string | null>(null)
+  useEffect(() => {
+    const [fr, main] = scrollers()
+    const read = () => {
+      const top = fr && getComputedStyle(fr).overflowY !== 'visible' ? fr : main // main scrolls on a phone
+      const line = (top?.getBoundingClientRect().top ?? 0) + 90
+      const at = [...document.querySelectorAll('[data-g3] details.fold[data-fold][open]')].find((d) => { const b = d.getBoundingClientRect(); return b.top < line && b.bottom > line })
+      setName(at?.querySelector('.runhead')?.textContent ?? null)
+    }
+    const on = () => void requestAnimationFrame(read)
+    ;[fr, main].forEach((x) => x?.addEventListener('scroll', on, { passive: true }))
+    read()
+    return () => [fr, main].forEach((x) => x?.removeEventListener('scroll', on))
+  }, [])
+  return name
+}
+
+type GitHubRead = { label: string; error: string; refreshing: boolean; refresh: () => void } | null
+/** One pull request: the summary, or one decision. `side` is the column the merge part takes on a wide screen. */
+function Folio({ fx, view, shown, lost, row, github, side }: { fx: Fixture; view: Ranking; shown: string | null; lost: boolean; row?: ReviewRow; github: GitHubRead; side: HTMLElement | null }) {
+  useProofs()
+  const r = useRoute()
+  const { m, judge } = view
+  const ds = m.decisions ?? []
+  const d = ds.find((x) => x.id === shown)
+  const merge = fx.live ? mergeRow(judge.listed, m.head, judge.gate) : null
+  const rows = merge ? [checksRow(judge.listed, m.head), rulesRow(judge.gate), verdictsRow(judge.gate, m.head), merge] : m.ledger
+  const mergeLine = rows.find((l) => l.label === 'Merge')!
+  const list = risks(fx.report, fx.comparison, judge.gate, rows[0])
+  const unread = ds.filter((x) => proofs.unread(fx.id, x.id, x.evidence) > 0)
+  if (unread.length) {
+    const limit = list.findIndex((x) => x.id.startsWith('limit:'))
+    list.splice(limit < 0 ? list.length : limit, 0, { id: 'unreadable', words: `A source of ${plural(unread.length, 'decision')} could not be read`, names: unread.map((x) => x.headline), at: unread.map((x) => x.id) })
+  }
+  const head = useRef<HTMLElement>(null)
+  const gone = useGone(head, `${fx.id} ${shown}`)
+  const fold = useReadingFold()
+
+  // the merge part is moved between its two places, never recreated: a typed message survives (AC-8)
+  const [node] = useState(() => Object.assign(document.createElement('div'), { className: 'mpart' }))
+  const inline = useRef<HTMLDivElement>(null)
+  const wide = !useMedia(DRAWER)
+  useLayoutEffect(() => {
+    const to = (wide && side) || inline.current
+    if (to && node.parentNode !== to) to.appendChild(node)
+  })
+  useEffect(() => () => node.remove(), [node])
+
+  // between the levels: the source of another decision closes; a return finds its place, folds and row (AC-6)
+  const was = useRef(shown)
+  useLayoutEffect(() => {
+    const from = was.current
+    was.current = shown
+    if (from === shown) return
+    const tg = proofs.target()
+    if (tg && tg.dec !== shown && ds.some((x) => x.id === tg.dec)) (opener = null, proofs.inspect(null))
+    if (shown !== null) {
+      scrollers().forEach((x) => x && (x.scrollTop = 0))
+      if (!proofs.target()) document.getElementById(`dec-${shown}`)?.focus({ preventScroll: true })
+      return
+    }
+    const back = document.querySelector<HTMLElement>(`.purpose a[data-dec="${CSS.escape(from!)}"]`)
+    const folded = back?.closest('details')
+    if (folded) folded.open = true
+    const at = scrolls.get(fx.id)
+    scrollers().forEach((x, i) => x && (x.scrollTop = at?.[i] ?? 0))
+    back?.focus({ preventScroll: true })
+  }, [shown]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a decision of the summary matched to none of the report has no page: it is focused where it is listed
+  const apart = r.g && !shown && judge.rest.some((x) => x.id === r.g) ? r.g : null
+  const led = useRef<string>(undefined) // once per address: a summary read again takes no focus
+  useEffect(() => {
+    if (!r.g) led.current = undefined
+    if (!apart || led.current === apart) return
+    led.current = apart
+    reveal([`#${CSS.escape(`sum-${apart}`)}`])
+  }, [r.g, apart])
+
+  const at = d ? ds.indexOf(d) : -1
+  const dec = (i: number) => toDecision(r, ds[i].id, fx, shown)
+  const nav = (ref?: typeof head) => d && (
+    <header className="dnav" ref={ref}>
+      <button type="button" className="btn quiet" onClick={() => toSummary(r)}>Back to the summary</button>
+      <button type="button" className="btn" disabled={at === 0} onClick={() => dec(at - 1)}>Previous<kbd>k</kbd></button>
+      <button type="button" className="btn" disabled={at === ds.length - 1} onClick={() => dec(at + 1)}>Next<kbd>j</kbd></button>
+    </header>
+  )
+  const only = d && { files: new Set(d.evidence.map((e) => e.path)), scope: d.id }
+  const toRisks = () => { if (shown !== null) toSummary(r); reveal(['[data-risks]']) }
+  const riskLink = (
+    <button type="button" className="risklink" onClick={toRisks}>
+      <St rune={mergeLine.state === 'need' ? 'naudiz' : 'perthro'} tone={mergeLine.state === 'need' ? 'need' : 'calm'}>{mergeLine.state === 'need' ? 'blocked' : mergeLine.text.startsWith('GitHub reports no blocker') ? 'no blocker reported' : 'blockers unknown'} · {plural(list.length, 'risk')}</St>
+    </button>
+  )
+  return (
+    <>
+    <div className="folio leaf" data-level={d ? 'decision' : 'summary'}>
       <button className="btn backb" onClick={() => go(fx.live ? { page: 'review' } : { page: 'review', m: 'examples' })}>Back to list</button>
-      {head?.at === 'before' && (
-        <div className="runner" data-on={gone} inert={!gone}><span className="num">#{m.pr}</span><span className="runhead">{head.words}</span></div>
+      <div className="runner" data-on={gone} inert={!gone}>
+        <span className="num">#{m.pr}</span>
+        {d
+          ? <><button type="button" className="rd" onClick={() => reveal([`#${CSS.escape(`dec-${d.id}`)}`])}><span className="runhead">Decision {d.index} of {ds.length}</span><span className="hl">{d.headline}</span></button><Pips fx={fx} d={d} /></>
+          : <><span className="runhead">Summary</span><span className="hl">{fold ?? (ds.length ? `${plural(ds.length, 'decision')} for you` : '')}</span></>}
+      </div>
+      {!d && (
+        <header className="hero" ref={head}>
+          {lost && <p className="callout" role="status" data-lost>The decision in this address is not in this report. Here is the summary.</p>}
+          <p className="crumb"><span>{m.repo}</span><span className="fixture-note">{fx.live ? 'Live' : 'Fixture · read only'}</span></p>
+          <h1>Pull request <span>#{m.pr}</span></h1>
+          <p className="why">{visible(fx.label)}</p>
+          {m.bodyUnread && <p className="hintl">The pull request description is not read.</p>}
+        </header>
       )}
-      {head?.at === 'past' && (
-        <div className="runner" data-on={gone} inert={!gone}><span className="num">#{m.pr}</span><span className="runhead">{judge.rest.length ? 'Other decisions, accounting and file changes' : 'Accounting and file changes'}</span></div>
-      )}
-      {d && (
-        <div className="runner" data-on={gone} inert={!gone}>
-          <span className="num">#{m.pr}</span>
-          <button type="button" className="rd" onClick={() => focusDec(d.id)}><span className="runhead">Decision {d.index}</span><span className="hl">{d.headline}</span></button>
-          <Pips fx={fx} d={d} />
+      <section className="sheet" aria-label={`Review of pull request ${m.pr}`}>
+        <div className="lf">
+          {d
+            ? <>{nav(head)}<Decision key={d.id} fx={fx} d={d} m={m} judge={judge} /></>
+            : <Summary fx={fx} view={view} list={list} rows={rows} />}
+          <div ref={inline} />
+          {d ? (
+            only && only.files.size > 0 && (
+              <section aria-label="In depth on this decision" key={d.id}>
+                <h2 className="dh"><span className="runhead">In depth, {only.files.size === 1 ? 'this file' : 'these files'}</span><span className="dt mono">{[...only.files].map(visible).join(', ')}</span></h2>
+                <Quotes fx={fx} m={m} only={only} />
+                <Unexplaineds fx={fx} m={m} only={only} />
+                <FullDiff fx={fx} only={only} />
+              </section>
+            )
+          ) : (
+            <section aria-label="In depth">
+              <h2 className="dh"><span className="runhead">In depth</span><span className="dt">Quoted text is the author&apos;s, not checked against the code</span></h2>
+              <Quotes fx={fx} m={m} />
+              {m.unaddressed.length > 0 && <Observations fx={fx} m={m} />}
+              {(m.unexplained.length > 0 || m.accounting) && m.decisions !== null && <Unexplaineds fx={fx} m={m} />}
+              {m.decisions !== null && <FullDiff fx={fx} />}
+              <HowMade fx={fx} m={m} />
+            </section>
+          )}
+          {nav()}
         </div>
-      )}
-      <header className="hero" ref={hero}>
-        <p className="crumb"><span>{m.repo}</span><span className="fixture-note">{fx.live ? 'Live' : 'Fixture · read only'}</span></p>
-        <h1>Pull request <span>#{m.pr}</span></h1>
-        {fx.live && <p className="t-meta">{fx.label}</p>}
-        {fx.live && <p className="t-fine">Built by diff.report from the local clone: base {short(m.base)} ({fx.report.base.requested_ref ?? 'default branch'}), head {short(m.head)}. Reading stores the derived comparison and, for the pull request’s current head, the report. A verdict is recorded in the decision summary the merge gate reads.</p>}
-        {fx.live && <p className="t-fine">{runWords(fx.report.interpretation)}</p>}
-        <p className="stline"><span>{m.profile} profile</span><span>{m.statusWords}</span><span><span className="mono">{short(m.base)}</span> → <span className="mono">{short(m.head)}</span></span>{m.accounting && <span>{m.accounting.lines.cited} of {m.accounting.lines.total} lines cited</span>}</p>
+      </section>
+    </div>
+    {createPortal(
+      <section data-merge tabIndex={-1} hidden={!!d} aria-label="Merge">
+        <h2 className="dh"><span className="runhead">Merge</span><span className="dt">For the whole pull request, apart from the verdicts</span></h2>
         <Ledger rows={rows} live={!!fx.live} />
         {github && <p className="t-fine">Checks and blockers come from the GitHub list, {github.label}. <button type="button" className="btn quiet" disabled={github.refreshing} onClick={github.refresh}>{github.refreshing ? 'Refreshing…' : 'Refresh'}</button>{github.error && <span role="alert"> {github.error}</span>}</p>}
-        {ds.length > 0 && (
-          <details className="legend">
-            <summary>New here? How to read this page</summary>
-            <ol>
-              <li>Each decision is one change the agent made. Read what changed (Before, After), why, and what could break.</li>
-              <li>Sources are the proof. Open each one: its mark <span className="pip" aria-hidden="true" /> turns <span className="pip seen" aria-hidden="true" /> once you have looked.</li>
-              <li>A red <span className="xw"><Rune id="cross" />contradicts</span> means a source disagrees with the decision. Look at it first.</li>
-              <li>{fx.live ? 'You can refuse at any time, and accept once every source is open. A decision without a source cannot be accepted. Asking a question is not available yet.' : 'Accept waits for every source to be open; refuse and ask never do. Not on this sample data.'}</li>
-              <li><b>Next source</b>, at the bottom, always shows the next step. Keys: <kbd>j</kbd> <kbd>k</kbd> move between decisions, <kbd>o</kbd> opens the next source, <kbd>esc</kbd> goes back.</li>
-            </ol>
-          </details>
+        {fx.live && row?.state === 'open' && (
+          <MergeBox key={row.head} pr={row} off={mergeHereOff(judge.listed, m.head)} blocked={judge.gate.kind === 'read' ? mergeBlockedLines(judge.gate.review.items) : []} note={unsettledLine(judge.gate)} onRefused={() => (judge.again(), github?.refresh())} />
         )}
-      </header>
-      <Leaf fx={fx} m={m} cur={cur} judge={judge} row={row} refresh={github?.refresh} />
-    </div>
-    <div className="mnext"><NextStep fx={fx} ds={ds} cur={cur} /></div>
+      </section>, node)}
+    <div className="mnext"><NextStep fx={fx} ds={ds} shown={shown} />{riskLink}</div>
     <div className="dock">
-      {ds.length > 0 && (
-        <div className="vbar" role="group" aria-label="Reading progress">
-          {ds.map((x) => <DockRow key={x.id} fx={fx} d={x} cur={x.id === cur} />)}
-        </div>
-      )}
-      <NextStep fx={fx} ds={ds} cur={cur} />
       {ds.length > 0 && <p className="keys"><kbd>j</kbd><kbd>k</kbd>decisions<kbd>esc</kbd>back</p>}
-      <div className="mline" title={merge?.text}><span className="runhead">Merge</span>{merge?.state === 'need' ? <St rune="naudiz" tone="need">{merge.word}</St> : <St rune="perthro" tone="calm">{merge?.word ?? 'No verdict'}</St>}</div>
+      <NextStep fx={fx} ds={ds} shown={shown} />
+      <div className="mline" title={merge?.text}><span className="runhead">Merge</span>{riskLink}</div>
     </div>
     </>
   )
@@ -707,7 +937,7 @@ type Proof = { key: string; label: string; ev?: EvView; g?: DecView['guarantees'
 function proofList(m: Model, dec: string): { index: number | null; of: number; says?: string; proofs: Proof[] } {
   const d = m.decisions?.find((x) => x.id === dec)
   if (d) return { index: d.index, of: d.of, says: d.headline, proofs: [...d.evidence.map((e) => ({ key: e.key, label: e.claim, ev: e })), ...d.guarantees.map((g, i) => ({ key: `g${i}`, label: g.words, g }))] }
-  const u = m.unaddressed.find((x) => x.id === dec)
+  const u = m.observations.find((x) => x.id === dec) ?? m.unaddressed.find((x) => x.id === dec)
   return { index: null, of: 0, proofs: (u?.evidence ?? []).map((e) => ({ key: e.key, label: e.claim, ev: e })) }
 }
 
@@ -864,38 +1094,43 @@ export function ReviewG3(): ReactNode {
   useProofs()
   const t = proofs.target()
   const insOpen = !!fx && t?.fx === fx.id
-  // a report with sources keeps a column for them on a wide screen, so that opening one moves nothing (ST-235 R-1)
-  const column = !!fx && [...(modelOf(fx).decisions ?? []).map((d) => d.evidence.length + d.guarantees.length), ...modelOf(fx).unaddressed.map((u) => u.evidence.length)].some(Boolean)
+  const view = useRanked(fx, listed)
+  // `g` names a decision of the report, or the one of the summary matched to it
+  const dec = r.g ? view?.m.decisions?.find((d) => d.id === r.g) ?? view?.m.decisions?.find((d) => view.judge.byId.get(d.id)?.id === r.g) : undefined
+  const shown = dec?.id ?? null
+  const lost = !!r.g && !!view && !dec && view.judge.gate.kind !== 'loading' && !view.judge.rest.some((x) => x.id === r.g)
+  const [side, setSide] = useState<HTMLElement | null>(null)
   const covered = useMedia(DRAWER) && insOpen // the panel lies over the page: nothing under it is reached (ST-235 R-1)
   // restores the reading position once per pull request; a fresh callback each render would reset it on every state change
-  const restore = useCallback((el: HTMLDivElement | null) => { if (el && fx) el.scrollTop = scrolls.get(fx.id) ?? 0 }, [fx?.id])
+  const restore = useCallback((el: HTMLDivElement | null) => { if (el && fx) el.scrollTop = shown === null ? scrolls.get(fx.id)?.[0] ?? 0 : 0 }, [fx?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!fx) return
+    if (!fx || !view) return
+    const ds = view.m.decisions ?? []
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.('input, textarea, select, [contenteditable=true], [role=menu]') || document.querySelector('dialog[open]')) return
       const tg = proofs.target()
       if (tg && e.key === 'Escape') { e.preventDefault(); return closeInspect() }
       if (tg && (e.key === '[' || e.key === ']')) {
-        const keys = proofList(modelOf(fx), tg.dec).proofs.map((x) => x.key)
+        const keys = proofList(view.m, tg.dec).proofs.map((x) => x.key)
         const k = step(keys, tg.key, e.key === ']' ? 1 : -1)
         if (k !== tg.key) (stepDir = e.key === ']' ? 1 : -1, proofs.inspect({ ...tg, key: k }))
         return
       }
-      if (e.key !== 'j' && e.key !== 'k' && e.key !== 'o') return
-      const arts = [...document.querySelectorAll<HTMLElement>('[data-g3] article')]
-      if (!arts.length) return
+      if (e.key === 'Escape' && shown !== null) { e.preventDefault(); return toSummary(r) }
+      if ((e.key !== 'j' && e.key !== 'k' && e.key !== 'o') || !ds.length) return
       e.preventDefault()
-      const at = arts.findLastIndex((a) => a.getBoundingClientRect().top <= innerHeight * 0.35) // -1 above the first decision
-      if (e.key === 'o') return openNext(fx, Math.max(0, at))
-      focusDec(arts[Math.min(arts.length - 1, Math.max(0, at + (e.key === 'j' ? 1 : -1)))].id.slice(4))
+      const at = ds.findIndex((d) => d.id === shown) // -1 on the summary
+      if (e.key === 'o') return openNext(fx, ds, Math.max(0, at), r, shown)
+      const to = at < 0 ? (e.key === 'j' ? ds[0] : undefined) : ds[at + (e.key === 'j' ? 1 : -1)]
+      if (to) toDecision(r, to.id, fx, shown)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [fx])
+  })
   useEffect(() => { const tg = proofs.target(); if (tg && tg.fx !== fx?.id) (opener = null, proofs.inspect(null)) }, [fx])
   return (
     <Repos value={{ repos: projects.data ? [...new Set(projects.data.projects.flatMap((p) => p.repos))] : null, refused: projects.refused, answer: projects.answer }}>
-    <div data-g3 data-sel={picked} data-col={column}>
+    <div data-g3 data-sel={picked} data-col={!!fx}>
       <nav className="lp" aria-label="Review list">
         <div className="lh"><h2>{examples ? 'Examples' : 'Review'}</h2>{!examples && total && <span className="t-fine">{total}</span>}</div>
         <nav className="views" aria-label="Work views"><a aria-current="page" href={hashOf({ page: 'review' })}>Review</a><a href={hashOf({ page: 'agents' })}>Agents</a><a href={hashOf({ page: 'roadmap' })}>Roadmap</a></nav>
@@ -944,9 +1179,9 @@ export function ReviewG3(): ReactNode {
           </p>
         </div>
       </nav>
-      <div className="fr" inert={covered} ref={restore} onScroll={(e) => fx && scrolls.set(fx.id, e.currentTarget.scrollTop)} key={fx?.id}>
+      <div className="fr" inert={covered} ref={restore} onScroll={() => fx && shown === null && scrolls.set(fx.id, positions())} key={fx?.id}>
         {loc && <LiveNote loc={loc} row={row} ls={ls} answered={answered} />}
-        {fx ? <Folio fx={fx} listed={listed} row={row} github={github} /> : !picked && (
+        {fx && view ? <Folio fx={fx} view={view} shown={shown} lost={lost} row={row} github={github} side={side} /> : !picked && (
           <div className="folio leaf empty">
             <img src="/anvil-emblem.png" alt="" width="132" height="132" />
             <p className="et">Pick a pull request</p>
@@ -954,7 +1189,9 @@ export function ReviewG3(): ReactNode {
           </div>
         )}
       </div>
-      {fx && insOpen ? <Inspector fx={fx} m={modelOf(fx)} /> : column && <div className="nosource"><p>Open a source to read it here.</p></div>}
+      {/* the merge part on a wide screen: under an opened source, hidden on a decision, never unmounted (AC-8) */}
+      {fx && <aside className="pane" aria-label="Merge state" ref={setSide} hidden={shown !== null} inert={insOpen} />}
+      {fx && view && (insOpen ? <Inspector fx={fx} m={view.m} /> : shown !== null && <div className="nosource"><p>Open a source to read it here.</p></div>)}
     </div>
     </Repos>
   )

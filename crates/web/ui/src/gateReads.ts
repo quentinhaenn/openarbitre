@@ -1,5 +1,5 @@
 // What the merge gate reads today (ST-220 T-5a): checks, declared rules, recorded verdicts. Pure; anything not served is `unknown`.
-import { list, str, type Obj, type Result } from './api.ts'
+import { list, str, strings, type Obj, type Result } from './api.ts'
 import { refusalWords } from './live.ts'
 import { anySucceeded, mergeOff, oddChecks, tally, type Pr } from './prs.ts'
 import type { Report } from './renderDecision.ts'
@@ -12,7 +12,7 @@ export type GateRead =
   | { kind: 'down' }
   | { kind: 'off' }
   | { kind: 'refused'; id: string; text: string }
-  | { kind: 'read'; base: string; rules: Rule[] | null; /** Whether the base's rules file was refused; `null` when the summary does not say. */ baseRefused: boolean | null; review: Review; /** Why the decisions are missing. */ error?: string }
+  | { kind: 'read'; base: string; rules: Rule[] | null; /** Whether the base's rules file was refused; `null` when the summary does not say. */ baseRefused: boolean | null; review: Review; /** Why the decisions are missing. */ error?: string; zonesLowered: string[] }
 /** The row of the pull request list; `old` when the list is not the latest one. */
 export type Listed = { pr: Pick<Pr, 'head' | 'state' | 'checks' | 'items' | 'draft' | 'blocker' | 'blockerText'>; old: boolean } | null
 
@@ -42,7 +42,7 @@ export function rulesOf(d: Obj): Rule[] | null {
 /** A `diff.summary` answer. */
 export function gateOf(r: Result): GateRead {
   if (!r.ok) return { kind: 'refused', id: r.id, text: refusalWords(r.id, r.message) }
-  return { kind: 'read', base: str(r.data, 'base') ?? '', rules: rulesOf(r.data), baseRefused: typeof r.data.base_refused === 'boolean' ? r.data.base_refused : null, review: toReview(r.data), error: str(r.data, 'decisions_error') }
+  return { kind: 'read', base: str(r.data, 'base') ?? '', rules: rulesOf(r.data), baseRefused: typeof r.data.base_refused === 'boolean' ? r.data.base_refused : null, review: toReview(r.data), error: str(r.data, 'decisions_error'), zonesLowered: strings(r.data, 'zones_lowered') }
 }
 /** Why the list says nothing about this head, `null` when it does. */
 function unlisted(l: Listed, head: string): string | null {
